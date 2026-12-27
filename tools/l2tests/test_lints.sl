@@ -223,19 +223,19 @@ word explain-codes
             let t tn in
                 t tn "word dg-explain" index_of
                 strlist_new
-                with at sl in
-                    at @ 0 < if sl @ ret end
+                let at sl in
+                    at 0 < if sl ret end
                     begin
-                        t tn "~~~ " at @ index_of_from
-                        dup 0 < if drop sl @ ret end
+                        t tn "~~~ " at index_of_from
+                        dup 0 < if drop sl ret end
                         let i in
-                            i 4 + at swap !
+                            i 4 + at!
                             i 1 >= if t i + 1 - u8@ '"' == else 0 end
                             i 2 >= if t i + 2 - 2 "\\n" streq else 0 end or if
                                 t tn "\\n" i index_of_from
                                 dup i 4 + > if
-                                    sl @ t i + 4 + 2 pick i - 4 - strlist_push sl swap !
-                                    at swap !
+                                    sl t i + 4 + 2 pick i - 4 - strlist_push sl!
+                                    at!
                                 else drop end
                             end
                         end
@@ -375,7 +375,7 @@ word main Colour.red as int puti cr one 2drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
-# What a block's `end` compiles (a let's or with's locals, a defer's body, an
+# What a block's `end` compiles (a let's locals, a defer's body, an
 # arena-scope's or a try's frame) is not code after the call that ends the
 # path; a word written after the block is.
 test "-W unreachable and the ends of blocks"
@@ -383,7 +383,7 @@ test "-W unreachable and the ends of blocks"
 import except.sl
 import arena.sl
 word f let a b in \"x\" throw_msg end end noreturn
-word f1 with a b in \"x\" throw_msg end end noreturn
+word f1 let a b in \"x\" throw_msg end end noreturn
 word f2 defer 1 drop end \"x\" throw_msg end noreturn
 word f3 arena-scope \"x\" throw_msg end end noreturn
 word f4 let a in let b in 1 exit end end end
@@ -536,7 +536,7 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
     ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
     ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
-    ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 with tally in 1 tally! end end" "" )
+    ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 let tally_ in 1 tally! end end" "" )
     ( "a library's local, a global of the program" "import gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
     ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
     let what whatn t tn want wantn in

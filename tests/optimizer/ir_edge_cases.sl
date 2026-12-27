@@ -7,7 +7,7 @@ import gvars.sl
 # return stack too), the caller's return stack cells taken and cells left
 # there (as many as taken), rpick at a depth not known, match guards of words called, word
 # addresses, strings and control flow, a string pattern longer than 256
-# bytes, and `with` locals whose addresses are taken (kept in the frame).
+# bytes, and `let` locals whose addresses are taken (kept in the frame).
 
 global zero
 
@@ -63,7 +63,7 @@ end
 word bump dup @ 1 + ! end
 
 #locals [* | x] -> [* | r]
-word locals with x in x bump x @ x 0 u8! x @ + end end
+word locals let x in &x bump x &x 0 u8! x + end end
 
 word main
     5 3 shifts puti cr -1000 70 shifts puti cr

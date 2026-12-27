@@ -62,7 +62,7 @@ word test_time_limits
     let x y b in
         0 got! 0 wrong!
         task-group
-            q( y | y @ 20000 send_stream ) task_start
+            q( y | y 20000 send_stream ) task_start
             1
             while dup do
                 drop 1
@@ -89,14 +89,14 @@ word test_many
             600 for i in
                 pair fds i 16 * + swap ! as int fds i 16 * + 8 + swap !
                 q( fds i | 8 halloc let b in
-                    fds @ i @ 16 * + @ as Fd b 8 async_read 1 == b u8@ i @ 255 band == and if done @ 1 + done! end
+                    fds i 16 * + @ as Fd b 8 async_read 1 == b u8@ i 255 band == and if done @ 1 + done! end
                     b hfree
                 end ) task_start
             end
             q( fds | 8 halloc let b in
                 600 for i in
                     b i 7 * 600 % 255 band u8!
-                    fds @ i 7 * 600 % 16 * + 8 + @ as Fd b 1 async_write_all ignore
+                    fds i 7 * 600 % 16 * + 8 + @ as Fd b 1 async_write_all ignore
                 end
                 b hfree
             end ) task_start
@@ -114,7 +114,7 @@ word test_large
         1000000 for i in from i + i 251 % u8! end
         0 got! 0 wrong! 0 done!
         task-group
-            q( y from | y @ from @ 1000000 async_write_all done! y @ close ignore ) task_start
+            q( y from | y from 1000000 async_write_all done! y close ignore ) task_start
             begin
                 x to 40000 async_read dup 0 <= if drop break end
                 to swap take
@@ -133,9 +133,9 @@ word test_pipe
         p u32@ as Fd p 4 + u32@ as Fd 16 halloc
         let r w b in
             task-group
-                q( r b | r @ b @ 16 async_read 3 == b @ 3 "abc" streq and "a pipe" say
-                         r @ b @ 16 async_read 0 == "its end" say ) task_start
-                q( w | yield w @ "abc" async_write_all ignore 2 async_sleep_ms w @ close ignore ) task_start
+                q( r b | r b 16 async_read 3 == b 3 "abc" streq and "a pipe" say
+                         r b 16 async_read 0 == "its end" say ) task_start
+                q( w | yield w "abc" async_write_all ignore 2 async_sleep_ms w close ignore ) task_start
             end
             r close ignore b hfree
         end
@@ -163,10 +163,10 @@ word test_close
     pair 16 halloc
     let x y b in
         task-group
-            q( x b | x @ b @ 16 async_read EBADF neg == "a read whose descriptor is closed" say ) task_start
-            q( x y | 2 async_sleep_ms x @ close ignore yield yield yield
+            q( x b | x b 16 async_read EBADF neg == "a read whose descriptor is closed" say ) task_start
+            q( x y | 2 async_sleep_ms x close ignore yield yield yield
                      # (the file is really closed: the peer sees its end)
-                     16 halloc let c in y @ c 16 async_read 0 == "and the peer sees the end" say c hfree end ) task_start
+                     16 halloc let c in y c 16 async_read 0 == "and the peer sees the end" say c hfree end ) task_start
         end
         # the number is a file's now
         "/dev/zero" O_RDONLY 0 open_file
@@ -186,7 +186,7 @@ word test_connect
         let ls in
             sa "127.0.0.1" ls sock_local_port sockaddr_ip! drop
             task-group
-                q( ls | ls @ async_accept let c in
+                q( ls | ls async_accept let c in
                     c 0 >= "accepted" say
                     8 halloc let b in c b 8 async_read c b rot async_write_all ignore b hfree end
                     c close ignore
@@ -246,7 +246,7 @@ word test_fork
     pair 8 halloc
     let x y b in
         task-group
-            q( x b | x @ b @ 8 async_read done! ) task_start
+            q( x b | x b 8 async_read done! ) task_start
             2 async_sleep_ms
             fork
             let pid in
@@ -254,7 +254,7 @@ word test_fork
                     # (one of the two gets the byte: here its own socket's)
                     pair let u v in
                         task-group
-                            q( u b | u @ b @ 8 async_read drop ) task_start
+                            q( u b | u b 8 async_read drop ) task_start
                             v "c" async_write_all ignore
                         end
                     end
@@ -307,7 +307,7 @@ word thread_tasks
         pair let x y in
             0 let sum in
                 task-group
-                    q( y n | n @ for i in y @ "12345678" async_write_all ignore yield end y @ close ignore ) task_start
+                    q( y n | n for i in y "12345678" async_write_all ignore yield end y close ignore ) task_start
                     64 halloc let b in
                         begin x b 64 async_read dup 0 <= if drop break end sum + sum! again
                         b hfree

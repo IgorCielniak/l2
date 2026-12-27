@@ -292,24 +292,24 @@ end
 # Adds the .sl files in ROOT/DIR (nested: in its directories too, but
 # skip-dir?'s) to sl as DIR/NAME paths (new strings), in name order.
 word find-sl
-    with sl r rn d dn nested in
-        r @ rn @ d @ dn @ path_join
-        with fa fn in fa @ fn @ listdir fa @ fn @ str_free end
-        dup 0 < if drop sl @ ret end
+    let sl r rn d dn nested in
+        r rn d dn path_join
+        let fa fn in fa fn listdir fa fn str_free end
+        dup 0 < if drop sl ret end
         let dl in
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 let na nn in
-                    d @ dn @ na nn path_join
+                    d dn na nn path_join
                     let p pn in
-                        r @ rn @ p pn dir-entry? if
-                            nested @ na nn skip-dir? not and if
-                                sl @ r @ rn @ p pn 1 find-sl sl swap !
+                        r rn p pn dir-entry? if
+                            nested na nn skip-dir? not and if
+                                sl r rn p pn 1 find-sl sl!
                             end
                             p pn str_free
                         else
                             na nn ".sl" ends_with? if
-                                sl @ p pn strlist_push sl swap !
+                                sl p pn strlist_push sl!
                             else
                                 p pn str_free
                             end
@@ -318,7 +318,7 @@ word find-sl
                 end
             end
             dl dl_free
-            sl @
+            sl
         end
     end
 end
@@ -326,18 +326,18 @@ end
 #default-set [*, sl, root | root_len] -> [* | sl]
 # Adds the programs of the default set in the tree.
 word default-set
-    with sl r rn in
-        sl @ r @ rn @ "tests" 1 find-sl
-        r @ rn @ "examples" 1 find-sl
-        r @ rn @ "extra_tests" 1 find-sl
-        r @ rn @ "tools" 0 find-sl
-        r @ rn @ "tools/l2tests" 0 find-sl
-        r @ rn @ "libs" 0 find-sl
-        r @ rn @ "stdlib" 0 find-sl
-        r @ rn @ "selfhost/l2s.sl" path_join
-        with fa fn in
-            fa @ fn @ is_file? if "selfhost/l2s.sl" strlist_push end
-            fa @ fn @ str_free
+    let sl r rn in
+        sl r rn "tests" 1 find-sl
+        r rn "examples" 1 find-sl
+        r rn "extra_tests" 1 find-sl
+        r rn "tools" 0 find-sl
+        r rn "tools/l2tests" 0 find-sl
+        r rn "libs" 0 find-sl
+        r rn "stdlib" 0 find-sl
+        r rn "selfhost/l2s.sl" path_join
+        let fa fn in
+            fa fn is_file? if "selfhost/l2s.sl" strlist_push end
+            fa fn str_free
         end
     end
 end
@@ -374,22 +374,20 @@ end
 word add-named
     tidy-path
     0
-    with sl p pn seen in
-        2 upto
-            with s in
-                s @ side-root p @ pn @ dir-entry? if
-                    sl @ s @ side-root p @ pn @ 1 find-sl sl swap ! seen 1 !
-                else
-                    s @ side-root p @ pn @ path_join
-                    with fa fn in
-                        fa @ fn @ is_file? if sl @ p @ pn @ strlist_push sl swap ! seen 1 ! end
-                        fa @ fn @ str_free
-                    end
+    let sl p pn seen_ in
+        2 for s in
+            s side-root p pn dir-entry? if
+                sl s side-root p pn 1 find-sl sl! 1 seen_!
+            else
+                s side-root p pn path_join
+                let fa fn in
+                    fa fn is_file? if sl p pn strlist_push sl! 1 seen_! end
+                    fa fn str_free
                 end
             end
         end
-        seen @ not if p @ pn @ " is in neither tree" str_cat usage-error end
-        sl @
+        seen_ not if p pn " is in neither tree" str_cat usage-error end
+        sl
     end
 end
 
@@ -397,17 +395,15 @@ end
 # The list sorted, each string once (a new list).
 word uniq
     strlist_sort strlist_new
-    with sl out in
-        sl @ strlist_len upto
-            let i in
-                sl @ i strlist_get
-                let a n in
-                    i 0 == if 1 else sl @ i 1 - strlist_get a n streq not end
-                    if out @ a n strlist_push out swap ! end
-                end
+    let sl out_ in
+        sl strlist_len for i in
+            sl i strlist_get
+            let a n in
+                i 0 == if 1 else sl i 1 - strlist_get a n streq not end
+                if out_ a n strlist_push out_! end
             end
         end
-        out @
+        out_
     end
 end
 
@@ -418,7 +414,7 @@ word program-set
     let ap in
         strlist_new
         ap ap_pos_len 0 > if
-            ap ap_pos_len upto ap swap ap_pos add-named end
+            ap ap_pos_len for j in j ap swap ap_pos add-named end
         else
             g_root0 @ g_root0n @ default-set
             g_root0 @ g_root0n @ g_root1 @ g_root1n @ streq not if g_root1 @ g_root1n @ default-set end
@@ -451,27 +447,27 @@ end
 # new list (empty when the node is no list).
 word meta-args
     strlist_new 0
-    with n sl skip in
-        n @ 0 == if sl @ ret end
-        n @ json_type JSON_ARRAY != if sl @ ret end
-        n @ json_len upto
-            n @ swap json_at
+    let n sl skip in
+        n 0 == if sl ret end
+        n json_type JSON_ARRAY != if sl ret end
+        n json_len for j in
+            j n swap json_at
             dup json_type JSON_STRING == if
                 json_str
                 let a an in
-                    skip @ if
-                        skip 0 !
+                    skip if
+                        0 skip!
                     else
                         a an dropped-arg
-                        dup 2 == if skip 1 ! end
-                        0 == if sl @ a an str_copy strlist_push sl swap ! end
+                        dup 2 == if 1 skip! end
+                        0 == if sl a an str_copy strlist_push sl! end
                     end
                 end
             else
                 drop
             end
         end
-        sl @
+        sl
     end
 end
 
@@ -489,16 +485,14 @@ end
 # An "env" object's names and values (NAME, value, ...), a new list.
 word meta-env
     strlist_new
-    with e sl in
-        e @ 0 == if sl @ ret end
-        e @ json_type JSON_OBJECT != if sl @ ret end
-        e @ json_len upto
-            let k in
-                sl @ e @ k json_key_at str_copy strlist_push
-                e @ k json_at env-value strlist_push sl swap !
-            end
+    let e sl in
+        e 0 == if sl ret end
+        e json_type JSON_OBJECT != if sl ret end
+        e json_len for k in
+            sl e k json_key_at str_copy strlist_push
+            e k json_at env-value strlist_push sl!
         end
-        sl @
+        sl
     end
 end
 
@@ -512,19 +506,19 @@ end
 # Build s of program i: whether the side's tree has the program, and the
 # options and environment of its .meta.json there.
 word read-meta
-    with i s in
-        i @ s @ build
-        with b in
-            b @ strlist_new Build.cargs!
-            b @ strlist_new Build.env!
-            s @ side-root i @ prog-path path_join
-            with fa fn in
-                b @ fa @ fn @ is_file? Build.found!
-                fa @ fn @ str_free
+    let i s in
+        i s build
+        let b in
+            b strlist_new Build.cargs!
+            b strlist_new Build.env!
+            s side-root i prog-path path_join
+            let fa fn in
+                b fa fn is_file? Build.found!
+                fa fn str_free
             end
-            b @ Build.found@ not if ret end
-            i @ prog-path ".sl" ends_with? not if ret end
-            s @ side-root i @ prog-path meta-path
+            b Build.found@ not if ret end
+            i prog-path ".sl" ends_with? not if ret end
+            s side-root i prog-path meta-path
             let ma mn in ma mn file_read ma mn str_free end
             not if 2drop ret end
             let ta tn in
@@ -532,11 +526,11 @@ word read-meta
                 let m in
                     m if
                         m json_type JSON_OBJECT == if
-                            b @ m "compile_args" json_get meta-args Build.cargs!
-                            b @ m "env" json_get meta-env Build.env!
+                            b m "compile_args" json_get meta-args Build.cargs!
+                            b m "env" json_get meta-env Build.env!
                             m "skip" json_get
                             dup if dup json_type JSON_BOOL == if json_bool else drop 0 end end
-                            b @ swap Build.skip!
+                            b swap Build.skip!
                         end
                         m json_free
                     end
@@ -586,7 +580,7 @@ end
 # Adds the list's strings as arguments.
 word args-push
     let sl in
-        sl strlist_len upto sl swap strlist_get cmd_arg end
+        sl strlist_len for j in j sl swap strlist_get cmd_arg end
     end
 end
 
@@ -602,8 +596,8 @@ end
 word flags-push
     "--fast-build" strlist_contains?
     let fast in
-        g_flags @ strlist_len upto
-            g_flags @ swap strlist_get
+        g_flags @ strlist_len for j in
+            j g_flags @ swap strlist_get
             let a n in
                 fast a n opt-level? and not if a n cmd_arg end
             end
@@ -615,8 +609,8 @@ end
 # Sets the environment variables of the list (NAME, value, ...).
 word env-push
     let sl in
-        sl strlist_len 2 / upto
-            2 *
+        sl strlist_len 2 / for j in
+            j 2 *
             let k in sl k strlist_get sl k 1 + strlist_get cmd_env end
         end
     end
@@ -742,10 +736,8 @@ end
 word live-index
     -1 swap
     let pid in
-        g_live @ da_len upto
-            let j in
-                g_live @ j da_get k-build Build.pid@ pid == if drop j end
-            end
+        g_live @ da_len for j in
+            g_live @ j da_get k-build Build.pid@ pid == if drop j end
         end
     end
 end
@@ -776,8 +768,8 @@ end
 word check-time
     monotonic_ns
     let now in
-        g_live @ da_len upto
-            g_live @ swap da_get k-build
+        g_live @ da_len for j in
+            j g_live @ swap da_get k-build
             let b:Build in
                 b.late@ not now b.start@ - g_timeout @ 1000000000 * > and if
                     1 b.late!
@@ -791,7 +783,7 @@ end
 #stop-all [*] -> [*]
 # Interrupted: the builds killed, the run's directory removed, exit 130.
 word stop-all
-    g_live @ da_len upto g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
+    g_live @ da_len for j in j g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
     begin -1 0 waitpid ignore 0 <= if break end again
     g_tmp @ g_tmpn @ rm_tree ignore
     "asm_same: interrupted" eputs 130 exit
@@ -801,14 +793,14 @@ end
 # Every build, g_jobs at once, in g_order's order.
 word run-all
     0
-    with next in
-        while next @ g_order @ da_len < g_running @ 0 > or do
+    let next in
+        while next g_order @ da_len < g_running @ 0 > or do
             g_stop @ if stop-all end
             0 while reap do drop 1 end
             check-time
-            while next @ g_order @ da_len < g_running @ g_jobs @ < and do
-                g_order @ next @ da_get dup 2 / swap 2 % start
-                next next @ 1 + !
+            while next g_order @ da_len < g_running @ g_jobs @ < and do
+                g_order @ next da_get dup 2 / swap 2 % start
+                next 1 + next!
             end
             not if 2 sleep_ms end
         end
@@ -879,8 +871,8 @@ word indent-lines
     let sb a n pa pn mx in
         a n rtrim lines
         let ls in
-            ls strlist_len mx min upto
-                sb "\n    " strbuf_append pa pn strbuf_append ls rot strlist_get cut-line drop
+            ls strlist_len mx min for j in
+                j sb "\n    " strbuf_append pa pn strbuf_append ls rot strlist_get cut-line drop
             end
             ls strlist_len mx > if sb "\n    " strbuf_append pa pn strbuf_append "..." strbuf_append drop end
             ls strlist_free
@@ -918,7 +910,7 @@ end
 word back-lines
     let a k n in
         k
-        n upto drop dup 0 > if 1 - a swap line-start end end
+        n for dup 0 > if 1 - a swap line-start end end
     end
 end
 
@@ -985,8 +977,8 @@ word db-line?
             a k db-label? not if 0 ret end
             n k - 3 > not if 0 ret end
             1
-            n k - 3 - upto
-                a k + 3 + + u8@
+            n k - 3 - for j in
+                j a k + 3 + + u8@
                 dup is_digit? over 44 == or swap 32 == or and
             end
         end
@@ -1013,17 +1005,17 @@ end
 word db-decode
     let sb a n in
         a n "db " index_of 3 + 0 0
-        with k v any in
-            sb a k @ strbuf_append "`" strbuf_append drop
-            n k @ - upto
-                a k @ + + u8@
+        let k v any in
+            sb a k strbuf_append "`" strbuf_append drop
+            n k - for j in
+                j a k + + u8@
                 dup is_digit? if
-                    '0' - v @ 10 * + v swap ! any 1 !
+                    '0' - v 10 * + v! 1 any!
                 else
-                    44 == if sb v @ db-char drop v 0 ! any 0 ! end
+                    44 == if sb v db-char drop 0 v! 0 any! end
                 end
             end
-            any @ if sb v @ db-char drop end
+            any if sb v db-char drop end
             sb "`" strbuf_append
         end
     end
@@ -1036,17 +1028,17 @@ end
 word db-text
     let a n in
         n 16 + strbuf_new 0
-        with sb pos in
-            while pos @ n < do
-                a pos @ + n pos @ - 10 index_of_byte
-                dup 0 < if drop n pos @ - end
+        let sb pos in
+            while pos n < do
+                a pos + n pos - 10 index_of_byte
+                dup 0 < if drop n pos - end
                 let len in
-                    a pos @ + len 2dup db-line? if sb @ -rot db-decode drop else sb @ -rot strbuf_append drop end
-                    pos @ len + n < if sb @ 10 strbuf_append_char drop end
-                    pos pos @ len + 1 + !
+                    a pos + len 2dup db-line? if sb -rot db-decode drop else sb -rot strbuf_append drop end
+                    pos len + n < if sb 10 strbuf_append_char drop end
+                    pos len + 1 + pos!
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -1093,32 +1085,32 @@ word code-only
         # read since the last byte written; last: that byte, 10 at a line's
         # start)
         0 0 0 10
-        with at q sp last in
-            while at @ n < do
-                a at @ + u8@
+        let at q sp last_ in
+            while at n < do
+                a at + u8@
                 let c in
                     c 10 == if
-                        last @ 10 != if 10 strbuf_append_char end
-                        q 0 ! sp 0 ! last 10 !
-                    elif q @ 0 != if
-                        c strbuf_append_char last c !
-                        c '\\' == q @ '`' == and at @ 1 + n < and if
-                            at @ 1 + at swap !
-                            a at @ + u8@ strbuf_append_char
-                        elif c q @ == if
-                            q 0 !
+                        last_ 10 != if 10 strbuf_append_char end
+                        0 q! 0 sp! 10 last_!
+                    elif q 0 != if
+                        c strbuf_append_char c last_!
+                        c '\\' == q '`' == and at 1 + n < and if
+                            at 1 + at!
+                            a at + u8@ strbuf_append_char
+                        elif c q == if
+                            0 q!
                         end
                     elif c ';' == if
-                        at a at @ + n at @ - 10 index_of_byte dup 0 < if drop n at @ - end at @ + 1 - !
+                        a at + n at - 10 index_of_byte dup 0 < if drop n at - end at + 1 - at!
                     elif c 32 <= if
-                        sp 1 !
+                        1 sp!
                     else
-                        sp @ last @ 10 != and last @ asm-joint? not and c asm-joint? not and if 32 strbuf_append_char end
-                        c strbuf_append_char last c ! sp 0 !
-                        c '"' == c 39 == or c '`' == or if q c ! end
+                        sp last_ 10 != and last_ asm-joint? not and c asm-joint? not and if 32 strbuf_append_char end
+                        c strbuf_append_char c last_! 0 sp!
+                        c '"' == c 39 == or c '`' == or if c q! end
                     end
                 end
-                at at @ 1 + !
+                at 1 + at!
             end
         end
         a n str_free
@@ -1229,10 +1221,8 @@ word modes-differ
         i Result.diff i "DIFF" status-line
         ": the old side built it " strbuf_append i 0 build mode-text strbuf_append
         ", the new side " strbuf_append i 1 build mode-text strbuf_append
-        2 upto
-            let s in
-                i s build Build.mode@ first-mode != if i s first-mode log-head-mode end
-            end
+        2 for s in
+            i s build Build.mode@ first-mode != if i s first-mode log-head-mode end
         end
         strbuf_detach set-result
     end
@@ -1340,7 +1330,7 @@ end
 word tidy
     let i in
         i prog Prog.result@ Result.diff == if ret end
-        2 upto i swap build-dir 2dup rm_tree ignore str_free end
+        2 for j in j i swap build-dir 2dup rm_tree ignore str_free end
     end
 end
 
@@ -1382,28 +1372,28 @@ end
 # Makes TO a symbolic link with FROM's target.
 word copy-link
     4097 alloc
-    with f fn t tn buf in
-        f @ fn @ str_copy drop buf @ 4096 syscall.readlink
+    let f fn t tn buf in
+        f fn str_copy drop buf 4096 syscall.readlink
         dup 0 > if
-            drop buf @ t @ tn @ str_copy drop syscall.symlink drop
+            drop buf t tn str_copy drop syscall.symlink drop
         else
             drop
         end
-        buf @ 4097 free
+        buf 4097 free
     end
 end
 
 #copy-entry [*, from, from_len, to, to_len | type] -> [*]
 # Copies a directory (all of it), a file or a symbolic link.
 word copy-entry
-    with f fn t tn ty in
-        ty @ DT_UNKNOWN == if
-            f @ fn @ is_symlink? if DT_LNK elif f @ fn @ is_dir? if DT_DIR else DT_REG end
-            ty swap !
+    let f fn t tn ty in
+        ty DT_UNKNOWN == if
+            f fn is_symlink? if DT_LNK elif f fn is_dir? if DT_DIR else DT_REG end
+            ty!
         end
-        ty @ DT_LNK == if f @ fn @ t @ tn @ copy-link ret end
-        ty @ DT_DIR == if f @ fn @ t @ tn @ 0 copy-tree ret end
-        ty @ DT_REG == if f @ fn @ t @ tn @ copy_file ignore end
+        ty DT_LNK == if f fn t tn copy-link ret end
+        ty DT_DIR == if f fn t tn 0 copy-tree ret end
+        ty DT_REG == if f fn t tn copy_file ignore end
     end
 end
 
@@ -1411,26 +1401,24 @@ end
 # Copies the directory's entries into TO (made), at a tree's top (top 1)
 # without skip-top?'s.
 word copy-tree
-    with f fn t tn top in
-        t @ tn @ mkdir_p drop
-        f @ fn @ listdir
+    let f fn t tn top in
+        t tn mkdir_p drop
+        f fn listdir
         dup 0 < if drop ret end
-        with dl in
-            dl @ dl_len upto
-                with i in
-                    dl @ i @ dl_name
-                    with na nn in
-                        top @ na @ nn @ skip-top? and not if
-                            f @ fn @ na @ nn @ path_join t @ tn @ na @ nn @ path_join
-                            let sa sn da dn in
-                                sa sn da dn dl @ i @ dl_type copy-entry
-                                sa sn str_free da dn str_free
-                            end
+        let dl in
+            dl dl_len for i in
+                dl i dl_name
+                let na nn in
+                    top na nn skip-top? and not if
+                        f fn na nn path_join t tn na nn path_join
+                        let sa sn da dn in
+                            sa sn da dn dl i dl_type copy-entry
+                            sa sn str_free da dn str_free
                         end
                     end
                 end
             end
-            dl @ dl_free
+            dl dl_free
         end
     end
 end
@@ -1482,28 +1470,22 @@ word new-programs
         sl strlist_len g_n!
         g_n @ Prog.size * 1 max alloc g_progs!
         g_n @ 2 * Build.size * 1 max alloc g_builds!
-        g_n @ upto
-            let i in
-                i prog sl i strlist_get
-                let p:Prog a n in a p.path! n p.path_len! end
-                2 upto
-                    let s in
-                        i s read-meta
-                        i s build first-mode Build.mode!
-                    end
+        g_n @ for i in
+            i prog sl i strlist_get
+            let p:Prog a n in a p.path! n p.path_len! end
+            2 for s in
+                i s read-meta
+                i s build first-mode Build.mode!
+            end
+            2 for s in
+                i s build Build.found@ not i prog Prog.result@ 0 == and if
+                    i Result.diff i "DIFF" status-line ": not in the " strbuf_append
+                    s side-name strbuf_append " tree" strbuf_append strbuf_detach set-result
                 end
-                2 upto
-                    let s in
-                        i s build Build.found@ not i prog Prog.result@ 0 == and if
-                            i Result.diff i "DIFF" status-line ": not in the " strbuf_append
-                            s side-name strbuf_append " tree" strbuf_append strbuf_detach set-result
-                        end
-                    end
-                end
-                i 0 build Build.skip@ i 1 build Build.skip@ or i prog Prog.result@ 0 == and if
-                    i Result.skip i "skip" status-line " (its .meta.json skips it)" strbuf_append
-                    strbuf_detach set-result
-                end
+            end
+            i 0 build Build.skip@ i 1 build Build.skip@ or i prog Prog.result@ 0 == and if
+                i Result.skip i "skip" status-line " (its .meta.json skips it)" strbuf_append
+                strbuf_detach set-result
             end
         end
     end
@@ -1515,16 +1497,12 @@ end
 # first, as they take the longest.
 word build-order
     g_n @ 2 * 1 max da_new g_order!
-    2 upto
-        let pass in
-            g_n @ upto
-                let i in
-                    i prog Prog.result@ 0 == if
-                        g_root0 @ g_root0n @ i prog-path path_join 2dup file_size -rot str_free
-                        100000 >= pass 0 == == if
-                            g_order @ i 2 * da_push i 2 * 1 + da_push g_order!
-                        end
-                    end
+    2 for pass in
+        g_n @ for i in
+            i prog Prog.result@ 0 == if
+                g_root0 @ g_root0n @ i prog-path path_join 2dup file_size -rot str_free
+                100000 >= pass 0 == == if
+                    g_order @ i 2 * da_push i 2 * 1 + da_push g_order!
                 end
             end
         end
@@ -1534,16 +1512,14 @@ end
 #list-programs [*] -> [*]
 # --list: each program and its options (the old side's).
 word list-programs
-    g_n @ upto
-        let i in
-            256 strbuf_new i prog-path strbuf_append
-            i 0 build Build.cargs@
-            let sl in
-                sl strlist_len upto swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted end
-            end
-            i prog Prog.result@ Result.diff == if "  (in one tree only)" strbuf_append end
-            dup strbuf_str puts strbuf_free
+    g_n @ for i in
+        256 strbuf_new i prog-path strbuf_append
+        i 0 build Build.cargs@
+        let sl in
+            sl strlist_len for j in j swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted end
         end
+        i prog Prog.result@ Result.diff == if "  (in one tree only)" strbuf_append end
+        dup strbuf_str puts strbuf_free
     end
 end
 
@@ -1551,7 +1527,7 @@ end
 # The programs of that result.
 word count
     0 swap
-    let r in g_n @ upto prog Prog.result@ r == if 1 + end end end
+    let r in g_n @ for j in j prog Prog.result@ r == if 1 + end end end
 end
 
 #built? [* | i] -> [* | flag]
@@ -1588,7 +1564,7 @@ end
 # The programs i for which fn [* | i] -> [* | flag] gives 1.
 word tally
     0 swap
-    with fn in g_n @ upto fn @ call if 1 + end end end
+    let fn in g_n @ for j in j fn call if 1 + end end end
 end
 
 #summary [* | start] -> [*]
@@ -1663,10 +1639,8 @@ word main
             flush
             t0 summary
             Result.diff count
-            2 upto
-                let s in
-                    s side-build s side-root streq not if s side-build rm_tree ignore end
-                end
+            2 for s in
+                s side-build s side-root streq not if s side-build rm_tree ignore end
             end
             dup if
                 "the programs that differ are kept in " g_tmp @ g_tmpn @ str_cat

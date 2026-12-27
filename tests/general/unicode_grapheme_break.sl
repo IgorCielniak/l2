@@ -1205,47 +1205,47 @@ end
 word check
     32 split_char
     64 strbuf_new 16 da_new
-    with toks sb ends in
-        toks @ strlist_len upto
-            toks @ swap strlist_get
+    let toks sb ends in
+        toks strlist_len for j in
+            j toks swap strlist_get
             2dup "÷" streq if
-                2drop ends @ sb @ strbuf_len da_push ends swap !
+                2drop ends sb strbuf_len da_push ends!
             else
                 2dup "×" streq if 2drop else
-                    parse_hex drop sb @ swap strbuf_append_utf8 sb swap !
+                    parse_hex drop sb swap strbuf_append_utf8 sb!
                 end
             end
         end
-        toks @ strlist_free
-        sb @ strbuf_detach
-        1 0 0 with s n ok pos i in
-            while pos @ n @ < do
-                s @ pos @ + n @ pos @ - grapheme_len pos @ + pos swap !
-                i @ ends @ da_len >= if 0 ok swap ! else
-                    ends @ i @ da_get pos @ != if 0 ok swap ! end
+        toks strlist_free
+        sb strbuf_detach
+        1 0 0 let s n ok pos i in
+            while pos n < do
+                s pos + n pos - grapheme_len pos + pos!
+                i ends da_len >= if 0 ok! else
+                    ends i da_get pos != if 0 ok! end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            i @ ends @ da_len != if 0 ok swap ! end
-            s @ n @ str_free
-            ends @ da_free
-            ok @
+            i ends da_len != if 0 ok! end
+            s n str_free
+            ends da_free
+            ok
         end
     end
 end
 
 word main
-    0 0 with good bad in
+    0 0 let good bad_ in
         cases lines
-        dup strlist_len upto
-            over swap strlist_get 2dup check if
-                2drop good good @ 1 + !
+        dup strlist_len for j in
+            j over swap strlist_get 2dup check if
+                2drop good 1 + good!
             else
-                "fails: " write_buf puts bad bad @ 1 + !
+                "fails: " write_buf puts bad_ 1 + bad_!
             end
         end
         strlist_free
-        good @ puti " cases pass, " write_buf bad @ puti " fail" puts
-        bad @ 0 != if 1 else 0 end
+        good puti " cases pass, " write_buf bad_ puti " fail" puts
+        bad_ 0 != if 1 else 0 end
     end
 end

@@ -110,7 +110,7 @@ word insns
         let oa on in
             "perf" cmd_new "stat" cmd_arg "-x," cmd_arg "-e" cmd_arg "instructions:u" cmd_arg
             "-o" cmd_arg oa on cmd_arg "--" cmd_arg
-            args strlist_len upto args swap strlist_get cmd_arg end
+            args strlist_len for j in j args swap strlist_get cmd_arg end
             capture-ok str_free
             oa on file_read not if 2drop 0 ret end
             let ta tn in
@@ -120,19 +120,19 @@ word insns
                 # the line: COUNT,,instructions:u,...
                 ta tn lines
                 0
-                with lines n in
-                    lines @ strlist_len upto
-                        lines @ swap strlist_get
+                let lines n in
+                    lines strlist_len for j in
+                        j lines swap strlist_get
                         2dup "instructions" index_of 0 >= if
                             2dup "," index_of
                             let a l c in
-                                c 0 > if a c parse_int if n swap ! else drop end end
+                                c 0 > if a c parse_int if n! else drop end end
                             end
                         else
                             2drop
                         end
                     end
-                    n @
+                    n
                 end
             end
         end
@@ -149,7 +149,7 @@ end
 word command-of
     let args in
         args 0 strlist_get cmd_new
-        args strlist_len 1 - upto args swap 1 + strlist_get cmd_arg end
+        args strlist_len 1 - for j in j args swap 1 + strlist_get cmd_arg end
     end
 end
 
@@ -159,17 +159,17 @@ end
 # array.
 word measure
     -1 0
-    with args refs runs best n in
-        runs @ for
-            args @ command-of child-us
-            best @ 0 < over best @ < or if best swap ! else drop end
-            refs @ dup @ ref-run da_push !
+    let args refs runs best n in
+        runs for
+            args command-of child-us
+            best 0 < over best < or if best! else drop end
+            refs dup @ ref-run da_push !
         end
         bh_perf @ if
-            args @ insns n swap !
+            args insns n!
         end
-        json_new_object "us" best @ json_new_int json_set
-        n @ 0 > if "insns" n @ json_new_int json_set end
+        json_new_object "us" best json_new_int json_set
+        n 0 > if "insns" n json_new_int json_set end
     end
 end
 
@@ -222,8 +222,8 @@ word record
         let items refs in
             compile-files split_ws bh_tmp @ bh_tmp_n @ "a.asm" path_join
             let files asm asm_n in
-                files strlist_len upto
-                    files swap strlist_get
+                files strlist_len for j in
+                    j files swap strlist_get
                     let pa pn in
                         strlist_new "selfhost/l2s" strlist_push pa pn strlist_push
                         "--emit-asm" strlist_push "--no-cache" strlist_push "-o" strlist_push
@@ -236,18 +236,18 @@ word record
             "tools/bench/runtime" listdir
             dup 0 < if "bench_history: no tools/bench/runtime (run from the repository)" fail-run end
             strlist_new
-            with dl names in
-                dl @ dl_len upto
-                    dl @ swap dl_name
+            let dl names_ in
+                dl dl_len for j in
+                    j dl swap dl_name
                     2dup ".sl" ends_with? if
-                        names @ -rot str_copy strlist_push names swap !
+                        names_ -rot str_copy strlist_push names_!
                     else
                         2drop
                     end
                 end
-                names @ strlist_sort
-                dup strlist_len upto
-                    over swap strlist_get
+                names_ strlist_sort
+                dup strlist_len for j in
+                    j over swap strlist_get
                     2dup path_stem str_copy
                     bh_tmp @ bh_tmp_n @ 2over path_join
                     let na nn sa sn ea en in
@@ -299,18 +299,18 @@ word load
         fa fn file_read not if "bench_history: cannot read " fa fn str_cat fail-run end
         lines
         16 da_new
-        with lines runs in
-            lines @ strlist_len upto
-                lines @ swap strlist_get trim
+        let lines runs_ in
+            lines strlist_len for j in
+                j lines swap strlist_get trim
                 dup if
                     json_parse
                     dup 0 == if "bench_history: a line of the history is not JSON" fail-run end
-                    runs @ swap da_push runs swap !
+                    runs_ swap da_push runs_!
                 else
                     2drop
                 end
             end
-            runs @
+            runs_
         end
     end
 end
@@ -334,13 +334,13 @@ end
 # The median of the item's costs over the runs from..to-1 that have it.
 word median-of
     16 da_new
-    with runs from to k kn ui vals in
-        to @ from @ - upto
-            runs @ swap from @ + da_get k @ kn @ ui @ value
-            dup 0 > if vals @ swap da_push vals swap ! else drop end
+    let runs from to k kn ui vals_ in
+        to from - for j in
+            j runs swap from + da_get k kn ui value
+            dup 0 > if vals_ swap da_push vals_! else drop end
         end
-        vals @ da_len 0 == if 0 ret end
-        vals @ da_sorted
+        vals_ da_len 0 == if 0 ret end
+        vals_ da_sorted
         let s in
             s da_len 2 % if
                 s s da_len 2 / da_get
@@ -354,11 +354,11 @@ end
 #all-have-insns [*, runs, key | key_len] -> [* | flag]
 word all-have-insns
     1
-    with runs k kn all in
-        runs @ da_len upto
-            runs @ swap da_get k @ kn @ 1 value 0 == if all 0 ! end
+    let runs k kn all_ in
+        runs da_len for j in
+            j runs swap da_get k kn 1 value 0 == if 0 all_! end
         end
-        all @
+        all_
     end
 end
 
@@ -393,29 +393,29 @@ end
 # The trend of one CPU model's runs (the window): 1 when something drifted.
 word trend-cpu
     0 0 0
-    with runs last mx drift logs n in
-        runs @ da_len
+    let runs last mx drift logs n in
+        runs da_len
         let size in
-            256 strbuf_new "CPU: " strbuf_append runs @ 0 da_get "cpu" field-str strbuf_append
+            256 strbuf_new "CPU: " strbuf_append runs 0 da_get "cpu" field-str strbuf_append
             "\n" strbuf_append size strbuf_append_int " runs, " strbuf_append
-            runs @ 0 da_get "commit" field-str strbuf_append " (" strbuf_append
-            runs @ 0 da_get "date" field-str strbuf_append ") to " strbuf_append
-            runs @ size 1 - da_get "commit" field-str strbuf_append " (" strbuf_append
-            runs @ size 1 - da_get "date" field-str strbuf_append ")" strbuf_append
+            runs 0 da_get "commit" field-str strbuf_append " (" strbuf_append
+            runs 0 da_get "date" field-str strbuf_append ") to " strbuf_append
+            runs size 1 - da_get "commit" field-str strbuf_append " (" strbuf_append
+            runs size 1 - da_get "date" field-str strbuf_append ")" strbuf_append
             dup strbuf_str puts strbuf_free
-            size last @ 2 * < if
-                "  too few runs to judge a drift (need " last @ 2 * int>str str_cat ")" str_cat puts
+            size last 2 * < if
+                "  too few runs to judge a drift (need " last 2 * int>str str_cat ")" str_cat puts
                 0 ret
             end
-            runs @ size 1 - da_get "items" json_get
+            runs size 1 - da_get "items" json_get
             let items in
-                items json_len upto
-                    items swap json_key_at
+                items json_len for j in
+                    j items swap json_key_at
                     let k kn in
-                        runs @ k kn all-have-insns
+                        runs k kn all-have-insns
                         let ui in
-                            runs @ 0 last @ k kn ui median-of
-                            runs @ size last @ - size k kn ui median-of
+                            runs 0 last k kn ui median-of
+                            runs size last - size k kn ui median-of
                             let old now in
                                 256 strbuf_new "  " strbuf_append k kn strbuf_append
                                 52 32 strbuf_pad_to
@@ -427,10 +427,10 @@ word trend-cpu
                                     let d t in
                                         d signed-pct
                                         68 32 strbuf_pad_to
-                                        runs @ k kn ui append-costs
-                                        t mx @ > if "  DRIFT" strbuf_append drift 1 ! end
-                                        logs logs @ now int>float old int>float f/ flog f+ !
-                                        n n @ 1 + !
+                                        runs k kn ui append-costs
+                                        t mx > if "  DRIFT" strbuf_append 1 drift! end
+                                        logs now int>float old int>float f/ flog f+ logs!
+                                        n 1 + n!
                                     end
                                 end
                                 dup strbuf_str puts strbuf_free
@@ -439,16 +439,16 @@ word trend-cpu
                     end
                 end
             end
-            n @ if
-                logs @ n @ int>float f/ fexp 1 int>float f- 1000 int>float f* fround float>int
+            n if
+                logs n int>float f/ fexp 1 int>float f- 1000 int>float f* fround float>int
                 let g in
                     256 strbuf_new "  geometric mean" strbuf_append 58 32 strbuf_pad_to g signed-pct
-                    g mx @ > if "  DRIFT" strbuf_append drift 1 ! end
+                    g mx > if "  DRIFT" strbuf_append 1 drift! end
                     dup strbuf_str puts strbuf_free
                 end
             end
         end
-        drift @
+        drift
     end
 end
 
@@ -456,50 +456,48 @@ end
 # Every CPU model's trend over its latest WINDOW runs.
 word trend
     0
-    with fa fn win last mx drift in
-        fa @ fn @ load
+    let fa fn win last mx drift in
+        fa fn load
         let runs in
-            runs da_len upto
-                let i in
-                    runs i da_get "cpu" field-str
-                    let ca cn in
-                        # once a model: at its first run
-                        1
-                        with fresh in
-                            i upto
-                                runs swap da_get "cpu" field-str ca cn streq if fresh 0 ! end
-                            end
-                            fresh @ if
-                                16 da_new
-                                with same in
-                                    runs da_len upto
-                                        runs swap da_get
-                                        dup "cpu" field-str ca cn streq if
-                                            same @ swap da_push same swap !
-                                        else
-                                            drop
-                                        end
+            runs da_len for i in
+                runs i da_get "cpu" field-str
+                let ca cn in
+                    # once a model: at its first run
+                    1
+                    let fresh in
+                        i for j in
+                            j runs swap da_get "cpu" field-str ca cn streq if 0 fresh! end
+                        end
+                        fresh if
+                            16 da_new
+                            let same in
+                                runs da_len for j in
+                                    j runs swap da_get
+                                    dup "cpu" field-str ca cn streq if
+                                        same swap da_push same!
+                                    else
+                                        drop
                                     end
-                                    16 da_new
-                                    with kept in
-                                        same @ da_len win @ - 0 max
-                                        let from in
-                                            same @ da_len from - upto
-                                                same @ swap from + da_get kept @ swap da_push kept swap !
-                                            end
-                                        end
-                                        kept @ last @ mx @ trend-cpu if drift 1 ! end
-                                        kept @ da_free
-                                    end
-                                    same @ da_free
                                 end
+                                16 da_new
+                                let kept in
+                                    same da_len win - 0 max
+                                    let from in
+                                        same da_len from - for j in
+                                            j same swap from + da_get kept swap da_push kept!
+                                        end
+                                    end
+                                    kept last mx trend-cpu if 1 drift! end
+                                    kept da_free
+                                end
+                                same da_free
                             end
                         end
                     end
                 end
             end
         end
-        drift @
+        drift
     end
 end
 

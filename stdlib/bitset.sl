@@ -89,8 +89,8 @@ endif
 #bitset_count [* | bs:ptr] -> [* | n:int]
 # How many numbers are in the set.
 word bitset_count
-    0 swap dup __bitset_cells upto
-        over swap 1 + cell@ popcount rot + swap
+    0 swap dup __bitset_cells for j in
+        j over swap 1 + cell@ popcount rot + swap
     end
     drop
 end
@@ -105,16 +105,16 @@ end
 # The smallest number in the set at or above from, or -1.
 word bitset_next
     0 max
-    with bs i in
+    let bs i in
         begin
-            i @ bs @ @ >= if -1 ret end
-            bs @ i @ __bitset_at swap @ swap neg band
+            i bs @ >= if -1 ret end
+            bs i __bitset_at swap @ swap neg band
             # (the bits of the cell from bit i % 64 on)
             dup if
-                ctz i @ -64 band + ret
+                ctz i -64 band + ret
             end
             drop
-            i i @ -64 band 64 + !
+            i -64 band 64 + i!
         again
     end
 end
@@ -124,8 +124,8 @@ end
 # (over the cells both have).
 word __bitset_op
     let a b op in
-        a __bitset_cells b __bitset_cells min upto
-            1 + dup a swap cell@ over b swap cell@ op qcall
+        a __bitset_cells b __bitset_cells min for j in
+            j 1 + dup a swap cell@ over b swap cell@ op qcall
             a -rot cell!
         end
         a

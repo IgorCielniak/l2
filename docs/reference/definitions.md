@@ -98,7 +98,7 @@ end
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
 | `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect comment): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](core_words.md#strings)) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
-| `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
+| `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
 | `word ... end compile-only` | the word runs only at compile time; a call from runtime code is an error (`emission-compile-only-word`) |
 | `word ... end runtime-only` (or `runtime`) | the word cannot run at compile time (`ct-runtime-only-target`), nor in the `main` that `--ct-run-main`, `--script` and `--leak-check` run at compile time |
@@ -393,7 +393,7 @@ comments too.
 | `&NAME` | push the address of the word NAME (a word pointer); of a `let` name in scope, the [address of its cell](locals.md#the-address-of-a-local-x) |
 | `call` | `[*, args ... \| ptr] -> [*, results ...]`: call the word at the address |
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
-| `ret` | return from the current word now (dropping its `with` frames) |
+| `ret` | return from the current word now (dropping its `let` frames) |
 | `?ret` | `[* \| r] -> [* \| r]`: when r is negative, return it from the current word now (see below) |
 | `fail-ret` | `[* \| err] -> [*]`: return the error, an errno like `ENOENT` or a negative number, from the current word (see below) |
 | `?fail "MSG"` | `[* \| r] -> [* \| r]`: when r is negative, throw an error record with code r and the message (see below) |
@@ -435,7 +435,7 @@ value on top from the current word when it is negative, as `ret` would, and
 goes on with it when it is not. At it the stack must hold what the word returns
 at its other returns, the value on top: the stack-effect check reports a `?ret`
 where the depth differs (`emission-early-return-depth`). As `ret` does, it
-leaves the word's `with` frames and drops the counters of the `for` loops it is
+leaves the word's `let` frames and drops the counters of the `for` loops it is
 in; cells moved to the return stack with `>r` it leaves, and so is a `?ret`
 inside a `try` body: it leaves the try's handler in place.
 

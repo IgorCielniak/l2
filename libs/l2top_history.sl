@@ -612,7 +612,7 @@ end
 word __hist_mark
     let uses by n least in
         q( by | let u:HistUse in
-            by @ match
+            by match
                 [TopBy.cpu] => u.cpu@
                 [TopBy.memory] => u.memory@
                 [TopBy.read] => u.read@
@@ -620,7 +620,7 @@ word __hist_mark
             end
         end )
         let q in
-            uses q( q | let a b in b q @ qcall a q @ qcall - end ) let order in order HistUses.sort_by order qfree end uses!
+            uses q( q | let a b in b q qcall a q qcall - end ) let order in order HistUses.sort_by order qfree end uses!
             uses HistUses.len n min for i in
                 uses i HistUses.get let u:HistUse in u q qcall least >= if 1 u.taken! end end
             end

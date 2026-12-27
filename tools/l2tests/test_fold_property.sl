@@ -36,20 +36,20 @@ word ult INT64_MIN bxor swap INT64_MIN bxor swap < end
 # a time.
 word udivmod
     0 0
-    with n d q r in
+    let n d q r_ in
         64 for
             r@ 1 -
             let i in
                 # (a remainder of 2^63 or more doubled is past d)
-                r @ 63 shr
-                r @ 1 shl n @ i shr 1 band bor r swap !
-                r @ d @ ult not or if
-                    r @ d @ - r swap !
-                    q @ 1 i shl bor q swap !
+                r_ 63 shr
+                r_ 1 shl n i shr 1 band bor r_!
+                r_ d ult not or if
+                    r_ d - r_!
+                    q 1 i shl bor q!
                 end
             end
         end
-        q @ r @
+        q r_
     end
 end
 
@@ -269,15 +269,11 @@ end
 word fold-source
     let cs in
         4096 strbuf_new "import stdlib.sl\n\n" +s
-        cs da_len upto
-            let i in
-                "word e" +s i +n " " +s cs i da_get dup @ swap 8 + @ +s " end\n" +s
-            end
+        cs da_len for i in
+            "word e" +s i +n " " +s cs i da_get dup @ swap 8 + @ +s " end\n" +s
         end
         "\nword main\n" +s
-        cs da_len upto
-            let i in "    e" +s i +n " puti cr\n" +s end
-        end
+        cs da_len for i in "    e" +s i +n " puti cr\n" +s end
         "    0\nend\n" +s
         strbuf_detach
     end
@@ -319,8 +315,8 @@ word folded-left
         strlist_new
         s sn lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get ltrim
+            sl strlist_len for j in
+                j sl swap strlist_get ltrim
                 2dup "word " starts_with? if
                     5 - swap 5 + swap ltrim split_ws 0 strlist_get "w_" 2swap str_cat strlist_push
                 else 2drop end
@@ -328,31 +324,31 @@ word folded-left
         end
         strlist_new 0
         a an lines
-        with wanted found keep al in
-            al @ strlist_len upto
-                al @ swap strlist_get
+        let wanted found keep al in
+            al strlist_len for j in
+                j al swap strlist_get
                 let l ln in
                     ln 0 > if l u8@ is_space? not else 0 end
                     if
                         l ln rtrim ":" ends_with? if
                             l ln 58 str_cut drop 2drop
                             2dup "w_" starts_with? if
-                                wanted @ -rot strlist_contains? keep swap !
+                                wanted -rot strlist_contains? keep!
                             else
-                                2dup "L_" starts_with? -rot "." starts_with? or not if keep 0 ! end
+                                2dup "L_" starts_with? -rot "." starts_with? or not if 0 keep! end
                             end
                         else
-                            keep 0 !
+                            0 keep!
                         end
                     end
-                    keep @ if
+                    keep if
                         l ln rtrim arith? if
-                            found @ l ln ltrim split_ws 0 strlist_get strlist_push found swap !
+                            found l ln ltrim split_ws 0 strlist_get strlist_push found!
                         end
                     end
                 end
             end
-            found @
+            found
         end
     end
 end
@@ -363,11 +359,9 @@ word uniq
     strlist_sort
     let sl in
         strlist_new
-        sl strlist_len upto
-            let i in
-                i 0 == if 1 else sl i strlist_get sl i 1 - strlist_get streq not end
-                if sl i strlist_get strlist_push end
-            end
+        sl strlist_len for i in
+            i 0 == if 1 else sl i strlist_get sl i 1 - strlist_get streq not end
+            if sl i strlist_get strlist_push end
         end
     end
 end
@@ -378,33 +372,33 @@ end
 # run at compile time (a `compile-time main` directive) and no list.  A build or run that fails fails
 # the test.
 word fold-build
-    with s sn f fn in
-        "b" f @ fn @ "-" "_" replace 32 split_char "" join str_cat
-        with tag tagn in
-            f @ fn @ "--no-artifact" contains?
+    let s sn f fn in
+        "b" f fn "-" "_" replace 32 split_char "" join str_cat
+        let tag tagn in
+            f fn "--no-artifact" contains?
             let ct in
-                "fold_property.sl" s @ sn @ ct if "compile-time main\n" str_cat end write-scratch
+                "fold_property.sl" s sn ct if "compile-time main\n" str_cat end write-scratch
             end
-            with p pn in
-                f @ fn @ "--no-artifact" contains? if
-                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
-                    f @ fn @ args run
+            let p pn in
+                f fn "--no-artifact" contains? if
+                    l2s p pn cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag tagn str_cat scratch-path cmd_arg
+                    f fn args run
                     code if "exited " code int>s str_cat "\n" str_cat err 2000 char-tail str_cat fail-test end
                     out str_copy 0 ret
                 end
                 # the program, then its asm
-                tag @ tagn @ scratch-path tag @ tagn @ ".asm" str_cat scratch-path
-                with e en asm asmn in
-                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
-                    f @ fn @ args "-o" cmd_arg e @ en @ cmd_arg run
+                tag tagn scratch-path tag tagn ".asm" str_cat scratch-path
+                let e en asm asmn in
+                    l2s p pn cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag tagn str_cat scratch-path cmd_arg
+                    f fn args "-o" cmd_arg e en cmd_arg run
                     code if "compile failed\n" err 2000 char-tail str_cat fail-test end
-                    l2s p @ pn @ cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag @ tagn @ str_cat scratch-path cmd_arg
-                    f @ fn @ args "--emit-asm" cmd_arg "-o" cmd_arg asm @ asmn @ cmd_arg run
+                    l2s p pn cmd_arg "--no-cache" cmd_arg "--temp-dir" cmd_arg "t" tag tagn str_cat scratch-path cmd_arg
+                    f fn args "--emit-asm" cmd_arg "-o" cmd_arg asm asmn cmd_arg run
                     code if "compile failed (--emit-asm)\n" err 2000 char-tail str_cat fail-test end
-                    e @ en @ cmd_new 60000 cmd_timeout run
+                    e en cmd_new 60000 cmd_timeout run
                     code if "the program exited " rc int>s str_cat fail-test end
                     out str_copy
-                    asm @ asmn @ file_read not if 2drop "" end s @ sn @ folded-left
+                    asm asmn file_read not if 2drop "" end s sn folded-left
                 end
             end
         end
@@ -413,44 +407,42 @@ end
 
 @timeout 900000
 test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0" ) ( "--no-folding --no-artifact" )
-    with f fn in
+    let f fn in
         fold-cases
-        with cs in
-            cs @ fold-source f @ fn @ fold-build
-            with o on left in
+        let cs in
+            cs fold-source f fn fold-build
+            let o on left in
                 # the folded build computes every expression while compiling
-                fn @ 0 == if
-                    left @ strlist_len if
-                        "not folded: " left @ strlist_len int>s str_cat " arithmetic instructions left (" str_cat
-                        left @ uniq ", " join str_cat ")" str_cat ""
+                fn 0 == if
+                    left strlist_len if
+                        "not folded: " left strlist_len int>s str_cat " arithmetic instructions left (" str_cat
+                        left uniq ", " join str_cat ")" str_cat ""
                         "l2s" " default" str_cat "the default build folds every expression" _l2t_streq
                     end
                 end
-                o @ on @ split_ws 0
-                with got wrong in
-                    cs @ da_len upto
-                        with i in
-                            cs @ i @ da_get
-                            with c in
-                                i @ got @ strlist_len < if got @ i @ strlist_get else "(nothing)" end
-                                c @ 16 + @ int>s
-                                with h hn w wn in
-                                    h @ hn @ w @ wn @ streq not if
-                                        wrong @ 10 < "L2_FOLD_VERBOSE" env-set? or if
-                                            h @ hn @ w @ wn @
-                                            "l2s" " " str_cat f @ fn @ dup 0 == if 2drop "default" end str_cat
-                                            ": e" str_cat i @ int>s str_cat
-                                            c @ @ c @ 8 + @
-                                            _l2t_streq
-                                        end
-                                        wrong 1 +!
+                o on split_ws 0
+                let got wrong_ in
+                    cs da_len for i in
+                        cs i da_get
+                        let c in
+                            i got strlist_len < if got i strlist_get else "(nothing)" end
+                            c 16 + @ int>s
+                            let h hn w wn in
+                                h hn w wn streq not if
+                                    wrong_ 10 < "L2_FOLD_VERBOSE" env-set? or if
+                                        h hn w wn
+                                        "l2s" " " str_cat f fn dup 0 == if 2drop "default" end str_cat
+                                        ": e" str_cat i int>s str_cat
+                                        c @ c 8 + @
+                                        _l2t_streq
                                     end
+                                    wrong_ 1 + wrong_!
                                 end
                             end
                         end
                     end
                     # (the count wrong, of all)
-                    wrong @ 0 assert=
+                    wrong_ 0 assert=
                 end
             end
         end

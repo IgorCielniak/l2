@@ -33,18 +33,18 @@ end
 word item-at
     let a n s i in
         0 0
-        with start k in
+        let start k in
             0
             while dup n < do
                 a over + u8@ s == if
-                    k @ i == if a start @ + swap start @ - ret end
-                    k @ 1 + k swap !
-                    dup 1 + start swap !
+                    k i == if a start + swap start - ret end
+                    k 1 + k!
+                    dup 1 + start!
                 end
                 1 +
             end
             drop
-            a start @ + n start @ -
+            a start + n start -
         end
     end
 end

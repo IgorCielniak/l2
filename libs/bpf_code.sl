@@ -1175,15 +1175,15 @@ word __b-frame-word
         w "__with_enter_" string-starts-with? if
             w "_" string-split list-last try-string>int drop let n in
                 g "top" __bg let was in
-                    g n 8 * __b-room let off in g "frames" __bg "with" off was __bl3 list-append drop end
+                    g n 8 * __b-room let off in g "frames" __bg "let" off was __bl3 list-append drop end
                 end
             end
             1 ret
         end
-        w "__with_leave" string-equal? if g "with" __b-leave drop 1 ret end
+        w "__with_leave" string-equal? if g "let" __b-leave drop 1 ret end
         w "__wl_" string-starts-with? if
             w "_" string-split let p in
-                g "with" p p list-length 2 - list-get try-string>int drop __b-frame
+                g "let" p p list-length 2 - list-get try-string>int drop __b-frame
                 p list-last try-string>int not if g "too many locals" _bpf-fail end
                 let f k in
                     f nil? if g "a local outside of its block" _bpf-fail end

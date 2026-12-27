@@ -104,7 +104,7 @@ word main
     5 5 - puti 5 6 - puti K K - puti &sq &sq - puti 3 1 + puti
     \"x\" 2drop 2.5 drop K drop T 2drop
     \"yo\" let s:str in s s nip puti 2drop end
-    2 for i in i i - puti end 9 with p in p p - puti end cr
+    2 for i in i i - puti end 9 let p in &p &p - puti end cr
     0
 end
 " "020-10042000\n" 11 uses
@@ -121,7 +121,7 @@ word main
     1 2 begin swap 1 if break end again swap puti puti
     1 2 two 3 swap drop puti puti
     3 let sq in sq dup * puti end
-    4 upto sq in sq dup * puti end
+    4 for sq in sq dup * puti end
     cr 0
 end
 " "1221212190149\n" 0 uses
@@ -237,7 +237,7 @@ end
 test "a trusted law is used all the same"
     "trusted-law @ drop => drop
 trusted-law [* | b:byte] 255 band =>
-word main 5 with p in p @ drop end 65 255 band puti cr 0 end
+word main 5 let p in &p @ drop end 65 255 band puti cr 0 end
 " "65\n" 2 uses
 end
 

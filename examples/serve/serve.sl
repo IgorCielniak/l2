@@ -218,11 +218,10 @@ end
 # none of it passes through the program's.
 word send_file
     let c:Conn start count in
-        # (a let name is its value, a with name the cell it is in, which is
-        # what sendfile wants: it moves `first` on by itself)
-        start with first in
+        # (sendfile takes the address of `first`: it moves it on by itself)
+        start let first in
             while count 0 > do
-                c.socket@ c.file@ first count FILE_PIECE min syscall.sendfile
+                c.socket@ c.file@ &first count FILE_PIECE min syscall.sendfile
                 dup EAGAIN neg == if
                     drop c.socket@ await_writable
                 elif dup EINTR neg == if

@@ -16,9 +16,9 @@ word inc3 3 + end noinline
 #times-of [*, x, n | f] -> [* | y]
 # f run n times on x: in a loop, past an early return.
 word times-of
-    with x n f in
-        n @ 0 <= if -1 ret end
-        x @ n @ for f @ qcall end
+    let x n f in
+        n 0 <= if -1 ret end
+        x n for f qcall end
     end
 end
 
@@ -58,10 +58,10 @@ word pass-on let x f in x 2 f times-of f fours end end
 #changed [*, x | f] -> [* | y]
 # Its local is set: no copy.
 word changed
-    with x f in
-        x @ f @ qcall
-        q( 100 + ) f swap !
-        f @ qcall
+    let x f in
+        x f qcall
+        q( 100 + ) f!
+        f qcall
     end
 end
 
@@ -78,7 +78,7 @@ word shadow
 end
 
 #show [*, a | n] -> [*]
-word show let a n in n upto a swap cell@ puti 32 putc end end cr end
+word show let a n in n for j in j a swap cell@ puti 32 putc end end cr end
 
 word main
     [ 5 3 9 1 7 2 8 6 4 0 5 3 11 19 17 12 18 10 13 16 15 14 ] 8 +
@@ -88,7 +88,7 @@ word main
         a 22 q( swap - ) sort_by a 22 show
         a 22 q( - ) sort_by a 22 show
         # (one with a cell is not known)
-        a 22 1 q( with a b m in a @ b @ - m @ * end ) curry sort_by a 22 show
+        a 22 1 q( let a b m in a b - m * end ) curry sort_by a 22 show
         a 8 - 23 8 * free
     end
     1 5 &inc3 quot times-of puti cr

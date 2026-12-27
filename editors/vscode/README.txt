@@ -14,7 +14,7 @@ Files
   client.js                       the LSP client
   language-configuration.json     comments, brackets, indentation rules
   syntaxes/l2.tmLanguage.json     the TextMate grammar (scope source.l2)
-  snippets/l2.json                word, if, for, while, with, match, macro,
+  snippets/l2.json                word, if, for, while, let, match, macro,
                                   :asm, struct, extern, ...
 
 Install

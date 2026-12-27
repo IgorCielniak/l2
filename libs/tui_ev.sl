@@ -2,11 +2,11 @@
 #
 #   ev_new
 #   tui_init drop  tui_term_size tui_screen_new
-#   with loop scr in
-#       loop @ q( loop scr | on-key ) tui_ev_attach     # te
+#   let loop scr in
+#       loop q( loop scr | on-key ) tui_ev_attach     # te
 #       ... (timers, descriptors, children on the same loop)
-#       loop @ ev_run
-#       tui_ev_detach  scr @ tui_screen_free  tui_end  loop @ ev_free
+#       loop ev_run
+#       tui_ev_detach  scr tui_screen_free  tui_end  loop ev_free
 #   end
 #
 # tui_ev_attach watches stdin and SIGWINCH on the loop and calls the

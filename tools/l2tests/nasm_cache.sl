@@ -111,8 +111,8 @@ word find-real
     let path pathn self selfn at in
         path pathn 58 split_char
         let dirs in
-            dirs strlist_len upto
-                dirs swap strlist_get
+            dirs strlist_len for j in
+                j dirs swap strlist_get
                 let d dn in
                     d dn "nasm" path_join
                     let p pn in
@@ -141,7 +141,7 @@ end
 # The real nasm in this process's place.
 word run-real
     real @ real_n @ cmd_new "PATH" rest @ rest_n @ cmd_env
-    argc 1 > if argc 1 - upto 1 + arg cmd_arg end end
+    argc 1 > if argc 1 - for j in j 1 + arg cmd_arg end end
     cmd_exec ignore "cannot run nasm" fail
 end
 
@@ -157,25 +157,25 @@ end
 word read-args
     "bin" format_n! format!
     1
-    with i in
-        while i @ argc < do
-            i @ arg
+    let i in
+        while i argc < do
+            i arg
             let a n in
                 a n "-o" streq if
-                    i @ 1 + argc >= if 0 ret end
-                    i @ 1 + arg output_n! output!
-                    i i @ 2 + !
+                    i 1 + argc >= if 0 ret end
+                    i 1 + arg output_n! output!
+                    i 2 + i!
                 elif a n "-f" streq a n "-F" streq or a n "--before" streq or if
-                    i @ 1 + argc >= if 0 ret end
-                    a n keyed i @ 1 + arg keyed
-                    a n "-f" streq if i @ 1 + arg format_n! format! end
-                    i i @ 2 + !
+                    i 1 + argc >= if 0 ret end
+                    a n keyed i 1 + arg keyed
+                    a n "-f" streq if i 1 + arg format_n! format! end
+                    i 2 + i!
                 elif a n "-g" streq a n "-O0" streq or a n "-O1" streq or a n "-Ox" streq or a n "-w-all" streq or if
-                    a n keyed i i @ 1 + !
+                    a n keyed i 1 + i!
                 elif a n "-" starts_with? source @ or if
                     0 ret
                 else
-                    a source! n source_n! i i @ 1 + !
+                    a source! n source_n! i 1 + i!
                 end
             end
         end
@@ -190,31 +190,31 @@ end
 word reads-more?
     let a n in
         0
-        with i in
-            while i @ n < do
-                a i @ + u8@
+        let i in
+            while i n < do
+                a i + u8@
                 dup '%' == if
-                    drop i @ 1 + n < if
-                        a i @ + 1 + u8@
+                    drop i 1 + n < if
+                        a i + 1 + u8@
                         dup '!' == if drop 1 ret end
                         32 bor dup 'i' == over 'd' == or swap 'p' == or if
-                            a i @ + n i @ - 12 min to_lower
+                            a i + n i - 12 min to_lower
                             2dup "%include" starts_with? 2 pick 2 pick "%depend" starts_with? or
                             -rot "%pathsearch" starts_with? or if 1 ret end
                         end
                     end
                 elif 32 bor 'i' == if
-                    a i @ + n i @ - 6 min to_lower "incbin" streq if 1 ret end
-                elif a i @ + u8@ '_' == i @ 1 + n < and if
-                    a i @ + 1 + u8@ '_' == if
-                        a i @ + 2 + n i @ - 2 - 0 max
+                    a i + n i - 6 min to_lower "incbin" streq if 1 ret end
+                elif a i + u8@ '_' == i 1 + n < and if
+                    a i + 1 + u8@ '_' == if
+                        a i + 2 + n i - 2 - 0 max
                         2dup "?" starts_with? if 1 - swap 1 + swap end
                         2dup "DATE" starts_with? 2 pick 2 pick "TIME" starts_with? or
                         2 pick 2 pick "UTC_" starts_with? or 2 pick 2 pick "POSIX_" starts_with? or
                         -rot "FILE" starts_with? or if 1 ret end
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
         0
@@ -224,8 +224,8 @@ end
 #zeros? [*, addr | len] -> [* | flag]
 word zeros?
     let a n in
-        n 8 / upto 8 * a + @ if 0 ret end end
-        n 8 % upto a + n 8 / 8 * + u8@ if 0 ret end end
+        n 8 / for j in j 8 * a + @ if 0 ret end end
+        n 8 % for j in j a + n 8 / 8 * + u8@ if 0 ret end end
         1
     end
 end
@@ -240,17 +240,17 @@ word write-sparse
             fd 0 < if 0 ret end
             hn if fd h hn write_all 0 < if fd close ignore 0 ret end end
             0
-            with i in
-                while i @ n < do
+            let i in
+                while i n < do
                     # (blocks of the file: the first ends HEAD's)
-                    4096 i @ hn + 4096 % - n i @ - min
+                    4096 i hn + 4096 % - n i - min
                     let k in
-                        d i @ + k zeros? if
+                        d i + k zeros? if
                             fd k 1 syscall.lseek drop
                         else
-                            fd d i @ + k write_all 0 < if fd close ignore 0 ret end
+                            fd d i + k write_all 0 < if fd close ignore 0 ret end
                         end
-                        i i @ k + !
+                        i k + i!
                     end
                 end
             end
@@ -298,35 +298,35 @@ word by-time @ swap @ swap - end
 word trim-store
     256 alloc 64 da_new 0
     "L2_NASM_CACHE_MB" getenv if parse_int not if drop 256 end else 2drop 256 end 1048576 *
-    with d dn st files total limit in
-        d @ dn @ listdir
+    let d dn st files total_ limit in
+        d dn listdir
         dup 0 < if drop ret end
         let dl in
-            dl dl_len upto
-                d @ dn @ dl 3 pick dl_name path_join rot drop
+            dl dl_len for j in
+                j d dn dl 3 pick dl_name path_join rot drop
                 let p pn in
-                    p pn str_copy drop st @ syscall.stat 0 == if
+                    p pn str_copy drop st syscall.stat 0 == if
                         # [time used, disk space, path]
                         24 alloc
                         let f in
-                            f st @ 88 + @ 1000000000 * st @ 96 + @ + !
-                            f 8 + st @ 64 + @ 512 * !
+                            f st 88 + @ 1000000000 * st 96 + @ + !
+                            f 8 + st 64 + @ 512 * !
                             f 16 + p pn str_copy drop !
-                            total total @ f 8 + @ + !
-                            files files @ f da_push !
+                            total_ f 8 + @ + total_!
+                            files f da_push files!
                         end
                     end
                 end
             end
         end
-        total @ limit @ <= if ret end
-        files @ q( by-time ) da_sort_by drop
-        files @ da_len upto
-            files @ swap da_get
+        total_ limit <= if ret end
+        files q( by-time ) da_sort_by drop
+        files da_len for j in
+            j files swap da_get
             let f in
-                total @ limit @ 4 / 3 * > if
+                total_ limit 4 / 3 * > if
                     f 16 + @ dup strlen unlink ignore
-                    total total @ f 8 + @ - !
+                    total_ f 8 + @ - total_!
                 end
             end
         end
@@ -355,7 +355,7 @@ word main
             dir dirn hash hashn path_join entry_n! entry!
             hit if 0 ret end
             real @ real_n @ cmd_new "PATH" rest @ rest_n @ cmd_env
-            argc 1 - upto 1 + arg cmd_arg end
+            argc 1 - for j in j 1 + arg cmd_arg end
             cmd_capture
             let oa on ea en code in
                 oa on write_buf ea en ewrite_buf

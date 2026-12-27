@@ -76,15 +76,6 @@
       "again"
     ]
   },
-  "with": {
-    "prefix": "with",
-    "body": [
-      "with ${1:a b} in",
-      "    $0",
-      "end"
-    ],
-    "description": "Pop the top values into named locals"
-  },
   "let": {
     "prefix": "let",
     "body": [

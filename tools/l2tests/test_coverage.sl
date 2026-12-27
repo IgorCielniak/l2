@@ -51,27 +51,25 @@ word point-lines
         e en ".covmap" str_cat file_read not if "no .covmap" fail-test end lines
         "l2cov.out" scratch-path file_read not if "no l2cov.out" fail-test end
         let seen sl c cn in
-            sl strlist_len upto
-                let i in
-                    sl i strlist_get 9 split_char
-                    let f in
-                        f strlist_len 3 assert=
-                        f 0 strlist_get s sn streq if
-                            f 1 strlist_get parse_int drop
-                            let line in
-                                line 0 >= line 64 < and if
-                                    i cn < if c i + u8@ 0 != else 0 end
-                                    seen line cells + @ 1 == or
-                                    seen line cells + swap !
-                                end
+            sl strlist_len for i in
+                sl i strlist_get 9 split_char
+                let f in
+                    f strlist_len 3 assert=
+                    f 0 strlist_get s sn streq if
+                        f 1 strlist_get parse_int drop
+                        let line in
+                            line 0 >= line 64 < and if
+                                i cn < if c i + u8@ 0 != else 0 end
+                                seen line cells + @ 1 == or
+                                seen line cells + swap !
                             end
                         end
                     end
                 end
             end
             ""
-            64 upto
-                seen over cells + @ dup 0 < if 2drop else
+            64 for j in
+                j seen over cells + @ dup 0 < if 2drop else
                     let line ran in
                         dup if " " str_cat end
                         line int>s str_cat ":" str_cat ran int>s str_cat
@@ -317,8 +315,8 @@ end
         "loop.lines" read-scratch lines "lines.out" read-scratch
         let names c cn in
             0
-            names strlist_len upto
-                let seen i in
+            names strlist_len for j in
+                j let seen i in
                     names i strlist_get "loop.sl\t5\tmain" contains? if c i cells + @ 50 assert= seen 1 + seen! end
                     names i strlist_get "loop.sl\t7\tmain" contains? if c i cells + @ 1 assert= seen 1 + seen! end
                     seen

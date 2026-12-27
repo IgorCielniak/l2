@@ -20,15 +20,15 @@ callback int by_cell(const void* a, const void* b)
 # literals use its capture block, labs is a C call from inside it.
 word sorted_spread
     0 swap
-    with acc n in
+    let acc n in
         300 for
-            [ n @ 7 + n @ 1 + n @ 9 + n @ 3 + n @ 5 + ]
+            [ n 7 + n 1 + n 9 + n 3 + n 5 + ]
             dup arr_data 5 8 by_cell.cb qsort
             dup arr_data @ over arr_data 32 + @ - labs
-            acc swap acc @ + !
+            acc + acc!
             arr_free
         end
-        acc @
+        acc
     end
 end
 

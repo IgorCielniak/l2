@@ -32,13 +32,13 @@ word busy-group
     let depth in
         rand 2 % if
             task-group
-                rand 4 % for q( depth | depth @ 1 - busy ) task_start end
+                rand 4 % for q( depth | depth 1 - busy ) task_start end
                 rand 3 % nap
                 rand 20 % 0 == if 8 throw end
             end
         else
             rand 30 % task-group-ms
-                rand 4 % for q( depth | depth @ 1 - busy ) task_start end
+                rand 4 % for q( depth | depth 1 - busy ) task_start end
                 rand 3 % nap
                 rand 3 % 0 == if
                     q( rand 9 % async_sleep_ms 7 ) task_call
@@ -91,8 +91,8 @@ test-async "results"
         q( rand 9 % async_sleep_ms 5 ) task_call
         q( rand 9 % async_sleep_ms 60000 async_sleep_ms ) task_call
         let a b in
-            q( a | a @ task_result 5 assert= ) task_start
-            q( b | try b @ task_result drop 1 0 assert= catch ECANCELED neg assert= end ) task_start
+            q( a | a task_result 5 assert= ) task_start
+            q( b | try b task_result drop 1 0 assert= catch ECANCELED neg assert= end ) task_start
             rand 5 % async_sleep_ms
             a task_result 5 assert=
             b task_cancel
@@ -133,7 +133,7 @@ word echo-server
     let fd:Fd in
         defer fd close ignore end
         task-group
-            begin fd async_accept let c:Fd in q( c | c @ as Fd echo-conn ) task_start end again
+            begin fd async_accept let c:Fd in q( c | c as Fd echo-conn ) task_start end again
         end
     end
 end
@@ -155,9 +155,9 @@ test-async "a server and its clients"
     0 started! 0 ended!
     free-fd mem_listener let low l in
         task-group
-            q( l | l @ as Fd echo-server ) task_call let server in
+            q( l | l as Fd echo-server ) task_call let server in
                 task-group
-                    5 for q( l | rand 30 % async_sleep_ms l @ as Fd echo-client ) task_start end
+                    5 for q( l | rand 30 % async_sleep_ms l as Fd echo-client ) task_start end
                 end
                 server task_cancel
             end
@@ -239,8 +239,8 @@ end
 # A connection of the server with that client.
 word served
     mem_pair let client a:Fd b:Fd in
-        q( a | a @ as Fd http-conn ) task_start
-        q( client b | b @ as Fd client @ call ) task_start
+        q( a | a as Fd http-conn ) task_start
+        q( client b | b as Fd client call ) task_start
     end
 end
 
@@ -290,7 +290,7 @@ test-async "HTTP requests one after another"
     0 started!
     halloc_count mem_pair let blocks a:Fd b:Fd in
         task-group
-            q( a | a @ as Fd http-keep ) task_start
+            q( a | a as Fd http-keep ) task_start
             4096 alloc let buf in
                 defer buf 4096 free b close ignore end
                 b "GET /first HTTP/1.1\r\nHost: x\r\n\r\n" async_write_all ignore
@@ -308,7 +308,7 @@ test-async "HTTP requests sent before the first is answered"
     0 started!
     halloc_count mem_pair let blocks a:Fd b:Fd in
         task-group
-            q( a | a @ as Fd http-keep ) task_start
+            q( a | a as Fd http-keep ) task_start
             4096 alloc let buf in
                 defer buf 4096 free b close ignore end
                 b "GET /first HTTP/1.1\r\n\r\nPOST /posted HTTP/1.1\r\nContent-Length: 5\r\n\r\nhelloGET /third HTTP/1.1\r\n\r\nGET /fo" async_write_all ignore
@@ -333,11 +333,11 @@ global the-loop
 test-async "a loop's timers"
     0 started! 0 ended!
     monotonic_ns ev_new let t0 loop in
-        loop 10 10 q( t0 | drop started 1 +! t0 @ elapsed_ms started @ 10 * assert= ) ev_timer let w in
-            loop 35 0 q( t0 | drop t0 @ elapsed_ms 35 assert= ended 1 +! ) ev_timer drop
-            loop 36 0 q( w | drop w @ ev_cancel ) ev_timer drop
+        loop 10 10 q( t0 | drop started 1 +! t0 elapsed_ms started @ 10 * assert= ) ev_timer let w in
+            loop 35 0 q( t0 | drop t0 elapsed_ms 35 assert= ended 1 +! ) ev_timer drop
+            loop 36 0 q( w | drop w ev_cancel ) ev_timer drop
         end
-        loop 1000 0 q( t0 | drop t0 @ elapsed_ms 1000 assert= ended 1 +! ) ev_timer drop
+        loop 1000 0 q( t0 | drop t0 elapsed_ms 1000 assert= ended 1 +! ) ev_timer drop
         loop ev_run
         started @ 3 assert= ended @ 2 assert=
         loop ev_free
@@ -371,7 +371,7 @@ test-async "tasks write, a watcher reads"
     0 started! 0 ended!
     ev_new mem_pair let loop a:Fd b:Fd in
         loop 5 5 q( drop started 1 +! ) ev_timer
-        loop a EPOLLIN q( a | drop a @ as Fd take ) ev_on_fd
+        loop a EPOLLIN q( a | drop a as Fd take ) ev_on_fd
         let ticks reads in
             loop 8 sched_new &give b sched_spawn_arg &give b sched_spawn_arg ev_sched_run sched_free
             while ended @ 30 < do loop -1 ev_run_once drop end
@@ -430,8 +430,8 @@ test-async "timers run once, or until cancelled"
         loop 1000 0 q( drop 1 in-order ) ev_timer drop
         loop 3000 0 q( drop 3 in-order ) ev_timer drop
         0 box_new let n in
-            loop 600 600 q( n | n @ dup box@ rot + box! ) ev_timer
-            let w in loop 4000 0 q( w | drop w @ ev_cancel 4 in-order ) ev_timer drop end
+            loop 600 600 q( n | n dup box@ rot + box! ) ev_timer
+            let w in loop 4000 0 q( w | drop w ev_cancel 4 in-order ) ev_timer drop end
             loop ev_run
             n box@ 6 assert=
             n box_free
@@ -479,7 +479,7 @@ test-async "tasks, watchers and a pipe on one loop"
     pipe-r @ as Fd set_nonblocking drop
     monotonic_ns ev_new 8 sched_new 0 box_new let t0 loop sched ticks in
         loop the-loop! sched the-sched!
-        loop 1000 1000 q( ticks | ticks @ dup box@ rot + box! ) ev_timer let w in
+        loop 1000 1000 q( ticks | ticks dup box@ rot + box! ) ev_timer let w in
             sched &step-reader sched_spawn &step-file sched_spawn
             loop swap ev_sched_run sched_free
             w ev_cancel
@@ -502,7 +502,7 @@ global to-cancel    # the group a timer of the loop will cancel (0: none)
 word fed-by-timer
     mem_pair let a:Fd b:Fd in
         defer a close ignore b close ignore end
-        the-loop @ rand 10 % 0 q( b | drop b @ as Fd "x" syscall.write drop ) ev_timer drop
+        the-loop @ rand 10 % 0 q( b | drop b as Fd "x" syscall.write drop ) ev_timer drop
         rand 2 % if a await_readable else rand 5 % async_sleep_ms end
         15 async_sleep_ms
     end
@@ -531,7 +531,7 @@ word loop-busy
         depth 0 > rand 3 % 0 == and if
             try
                 rand 30 % 1 + task-group-ms
-                    rand 4 % for q( depth | depth @ 1 - loop-busy ) task_start end
+                    rand 4 % for q( depth | depth 1 - loop-busy ) task_start end
                     rand 3 % nap
                     rand 5 % 0 == if cut-by-timer end
                 end
@@ -580,10 +580,10 @@ test-async "a quotation of a loop runs a round of it"
         # (both are due at once; the first waits for the others itself)
         loop 5 0 q( loop |
             drop 1 in-order
-            while order @ 100 < do loop @ -1 ev_run_once drop end
+            while order @ 100 < do loop -1 ev_run_once drop end
             4 in-order ) ev_timer drop
         loop 5 0 q( drop 2 in-order ) ev_timer drop
-        loop 7 0 q( loop | drop 3 in-order loop @ 0 ev_run_once 0 assert= ) ev_timer drop
+        loop 7 0 q( loop | drop 3 in-order loop 0 ev_run_once 0 assert= ) ev_timer drop
         loop ev_run
         order @ 1234 == order @ 2134 == or 1 assert=
         loop ev_free

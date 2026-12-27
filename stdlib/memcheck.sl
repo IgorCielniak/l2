@@ -407,10 +407,10 @@ word _mc_own?
     let a n in
         n 4 >= if a 4 "_mc_" streq if 1 ret end end
         0
-        with i in
-            while i @ 2 + n < do
-                a i @ + u8@ ':' == a i @ + 1 + u8@ '_' == and a i @ + 2 + u8@ '_' == and if 1 ret end
-                i i @ 1 + !
+        let i in
+            while i 2 + n < do
+                a i + u8@ ':' == a i + 1 + u8@ '_' == and a i + 2 + u8@ '_' == and if 1 ret end
+                i 1 + i!
             end
         end
         0
@@ -428,22 +428,22 @@ word _mc_line
         "  " _mc_s la ln _mc_s
         nn if " by " _mc_s na nn _mc_s end
         0 nn 0 > 1
-        with i k lead in
-            while i @ ch @ < k @ 7 < and do
-                ch 8 + i @ 8 * + @ _mc_name
+        let i k lead in
+            while i ch @ < k 7 < and do
+                ch 8 + i 8 * + @ _mc_name
                 let a n in
                     n 0 > if
-                        lead @ if a n _mc_own? nn if a n na nn streq or end else 0 end if
+                        lead if a n _mc_own? nn if a n na nn streq or end else 0 end if
                         else
-                            lead 0 !
-                            k @ 0 == if " by " elif k @ 1 == if " in " else " <- " end _mc_s
+                            0 lead!
+                            k 0 == if " by " elif k 1 == if " in " else " <- " end _mc_s
                             a n _mc_s
-                            k k @ 1 + !
-                            a n "main" streq if k 7 ! end
+                            k 1 + k!
+                            a n "main" streq if 7 k! end
                         end
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
         "\n" _mc_s
@@ -564,13 +564,13 @@ word _mc_home 4 shr 0x9E3779B97F4A7C15 * 32 shr _mc_st 8 + @ 1 - band end wrappi
 word _mc_find
     _mc_st 8 + @ 0 == if drop 0 ret end
     dup _mc_home
-    with u s in
+    let u s in
         begin
-            _mc_st @ s @ 8 * + @
+            _mc_st @ s 8 * + @
             dup 0 == if ret end
-            dup 1 != if dup @ u @ == if ret end end
+            dup 1 != if dup @ u == if ret end end
             drop
-            s s @ 1 + _mc_st 8 + @ 1 - band !
+            s 1 + _mc_st 8 + @ 1 - band s!
         again
     end
 end
@@ -579,13 +579,13 @@ end
 # Into the table, which has room.
 word _mc_put_raw
     dup @ _mc_home
-    with r s in
-        while _mc_st @ s @ 8 * + @ 1 u> do
-            s s @ 1 + _mc_st 8 + @ 1 - band !
+    let r s in
+        while _mc_st @ s 8 * + @ 1 u> do
+            s 1 + _mc_st 8 + @ 1 - band s!
         end
-        _mc_st @ s @ 8 * +
+        _mc_st @ s 8 * +
         dup @ 0 == if _mc_st 16 + dup @ 1 + ! end
-        r @ !
+        r !
         _mc_st 24 + dup @ 1 + !
     end
 end
@@ -617,17 +617,17 @@ end
 # The block's record out of the table (its slot a tombstone).
 word _mc_del
     dup _mc_home
-    with u s in
+    let u s in
         begin
-            _mc_st @ s @ 8 * + dup @
+            _mc_st @ s 8 * + dup @
             dup 0 == if 2drop ret end
             dup 1 != if
-                @ u @ == if 1 ! _mc_st 24 + dup @ 1 - ! ret end
+                @ u == if 1 ! _mc_st 24 + dup @ 1 - ! ret end
             else
                 drop
             end
             drop
-            s s @ 1 + _mc_st 8 + @ 1 - band !
+            s 1 + _mc_st 8 + @ 1 - band s!
         again
     end
 end
@@ -708,18 +708,18 @@ end
 word _mc_pg_del
     let p r in
         p _mc_bucket
-        with c in
-            while c @ @ do
-                c @ @
+        let c_ in
+            while c_ @ do
+                c_ @
                 let n in
                     n @ p == n 8 + @ r == and if
-                        c @ n 16 + @ !
+                        c_ n 16 + @ !
                         n 16 + _mc_st 112 + @ !
                         _mc_st 112 + n !
                         p _mc_unmark
                         ret
                     end
-                    c n 16 + !
+                    n 16 + c_!
                 end
             end
         end
@@ -732,10 +732,10 @@ word _mc_span
     let r lo hi xt in
         hi lo > if
             lo 12 shr
-            with p in
-                while p @ hi 1 - 12 shr <= do
-                    p @ r xt call
-                    p p @ 1 + !
+            let p in
+                while p hi 1 - 12 shr <= do
+                    p r xt call
+                    p 1 + p!
                 end
             end
         end

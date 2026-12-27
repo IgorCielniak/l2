@@ -52,7 +52,7 @@
           "include": "#quotation"
         },
         {
-          "include": "#with-locals"
+          "include": "#let-locals"
         },
         {
           "include": "#compile-time"
@@ -783,9 +783,9 @@
         }
       }
     },
-    "with-locals": {
-      "comment": "with a b c in, let a n:int in",
-      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(with|let)(?![^\\s()\\[\\]{};,#\\\"'`])((?:\\s+(?!in(?![^\\s()\\[\\]{};,#\\\"'`]))[^\\s()\\[\\]{};,#\\\"'`]+)*)\\s+(in)(?![^\\s()\\[\\]{};,#\\\"'`])",
+    "let-locals": {
+      "comment": "let a n:int in",
+      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(let)(?![^\\s()\\[\\]{};,#\\\"'`])((?:\\s+(?!in(?![^\\s()\\[\\]{};,#\\\"'`]))[^\\s()\\[\\]{};,#\\\"'`]+)*)\\s+(in)(?![^\\s()\\[\\]{};,#\\\"'`])",
       "captures": {
         "1": {
           "name": "keyword.control.l2"
@@ -829,7 +829,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(for|while|do|begin|again|break|continue|foreach|foreachwith|foreach_gen|da_foreach|strlist_foreach|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(for|while|do|begin|again|break|continue|foreach|foreach_gen|da_foreach|strlist_foreach|range)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "keyword.control.loop.l2"
@@ -853,7 +853,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(end|with|let|defer|arena-scope|task-group|task-group-ms|and-if|or-if|in|match|when)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(end|let|defer|arena-scope|task-group|task-group-ms|and-if|or-if|in|match|when)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "keyword.control.l2"

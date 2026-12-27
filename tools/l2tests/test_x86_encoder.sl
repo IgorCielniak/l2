@@ -96,8 +96,8 @@ word all? tuck band == end
 # The operand's size in bits (its first size bit, 33 to 40), 0 for none.
 word size-of
     let f in
-        8 upto
-            f over 33 + 1 swap shl band if
+        8 for j in
+            j f over 33 + 1 swap shl band if
                 match [0] => 8 [1] => 16 [2] => 32 [3] => 64 [4] => 80 [5] => 128 [6] => 256 [_] => 512 end
                 ret
             end
@@ -153,8 +153,8 @@ word registers
             end
             f 3 cls-bit has? if f 1 sub-bit has? if "st0" else "st3|st0" end ret end
             f 4 cls-bit has? if "mm3" ret end
-            3 upto
-                dup 5 + cls-bit f swap has? if
+            3 for j in
+                j dup 5 + cls-bit f swap has? if
                     match [0] => "xmm" [1] => "ymm" [_] => "zmm" end
                     let p pn in
                         f 1 sub-bit has? if p pn "0" str_cat ret end
@@ -188,7 +188,7 @@ end
 word prefixed
     let sl p pn in
         strlist_new
-        sl strlist_len upto sl swap strlist_get p pn 2swap str_cat strlist_push end
+        sl strlist_len for j in j sl swap strlist_get p pn 2swap str_cat strlist_push end
     end
 end
 
@@ -197,7 +197,7 @@ end
 word take
     let sl n in
         strlist_new
-        sl strlist_len n min upto sl swap strlist_get strlist_push end
+        sl strlist_len n min for j in j sl swap strlist_get strlist_push end
     end
 end
 
@@ -276,15 +276,15 @@ word operand-forms
             else strlist_new end end end end
             f X86_TO has? if "to " prefixed end
             strlist_new
-            with out dec in
-                out @ strlist_len upto
-                    out @ swap strlist_get
+            let out dec in
+                out strlist_len for j in
+                    j out swap strlist_get
                     let v vn in
-                        dec @ v vn strlist_push dec swap !
+                        dec v vn strlist_push dec!
                         dc X86_OPMASK_MASK has? if
-                            dec @ v vn "{k2}" str_cat strlist_push dec swap !
+                            dec v vn "{k2}" str_cat strlist_push dec!
                             dc X86_Z_MASK has? if
-                                dec @ v vn "{k5}{z}" str_cat strlist_push dec swap !
+                                dec v vn "{k5}{z}" str_cat strlist_push dec!
                             end
                         end
                         dc X86_BRDCAST_MASK has? v vn last-field "[" starts_with? and if
@@ -297,13 +297,13 @@ word operand-forms
                             let br in
                                 br size 0 != and if
                                     v vn last-field "{1to" str_cat size br / int>s str_cat "}" str_cat
-                                    dec @ -rot strlist_push dec swap !
+                                    dec -rot strlist_push dec!
                                 end
                             end
                         end
                     end
                 end
-                dec @
+                dec
             end
         end
     end
@@ -314,20 +314,20 @@ end
 # its VSIB kind ('x', 'y', 'z', or 0).
 word code-kinds
     from_hex drop 0 0 0
-    with b bn i rel vs in
-        while i @ bn @ < do
-            b @ i @ + u8@ i i @ 1 + !
+    let b bn i rel_ vs_ in
+        while i bn < do
+            b i + u8@ i 1 + i!
             let c in
-                c 1 >= c 4 <= and if i i @ c + !
-                elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if i i @ 1 + !
-                elif c 160 >= c 163 <= and c 168 == or if i i @ 3 + !
-                elif c 176 >= c 179 <= and c 184 == or if i i @ 2 + !
-                elif c 40 >= c 43 <= and c 52 >= c 59 <= and or c 248 == or c 249 == or if 1 rel swap !
-                elif c 252 >= c 254 <= and if 'x' c 252 - + vs swap !
+                c 1 >= c 4 <= and if i c + i!
+                elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if i 1 + i!
+                elif c 160 >= c 163 <= and c 168 == or if i 3 + i!
+                elif c 176 >= c 179 <= and c 184 == or if i 2 + i!
+                elif c 40 >= c 43 <= and c 52 >= c 59 <= and or c 248 == or c 249 == or if 1 rel_!
+                elif c 252 >= c 254 <= and if 'x' c 252 - + vs_!
                 end
             end
         end
-        rel @ vs @
+        rel_ vs_
     end
 end
 
@@ -349,9 +349,9 @@ end
 # with an operand of no form is left out; no line comes twice.
 word corpus
     table-rows strlist_new strlist_new 4096 smap_new
-    with tl plain rel seen in
-        tl @ strlist_len upto
-            tl @ swap strlist_get split_ws
+    let tl plain rel_ seen_ in
+        tl strlist_len for k in
+            k tl swap strlist_get split_ws
             let f in
                 f strlist_len 3 >= if
                     f 1 strlist_get parse_int drop
@@ -359,57 +359,53 @@ word corpus
                         f 2 nops 2 * + strlist_get parse_hex drop
                         f strlist_len 3 nops 2 * + > if f 3 nops 2 * + strlist_get else "" end code-kinds
                         16 da_new 1
-                        with iflags relative vsib forms ok in
-                            nops upto
-                                let j in
-                                    f 2 j + strlist_get parse_hex drop
-                                    f 2 nops + j + strlist_get parse_hex drop
-                                    iflags @ 22 shr 1 band vsib @ operand-forms
-                                    dup strlist_len 0 == if 0 ok swap ! end
-                                    forms @ swap da_push forms swap !
-                                end
+                        let iflags relative vsib forms ok in
+                            nops for j in
+                                f 2 j + strlist_get parse_hex drop
+                                f 2 nops + j + strlist_get parse_hex drop
+                                iflags 22 shr 1 band vsib operand-forms
+                                dup strlist_len 0 == if 0 ok! end
+                                forms swap da_push forms!
                             end
-                            ok @ if
+                            ok if
                                 strlist_new
-                                with ls in
-                                    nops 0 == if ls @ f 0 strlist_get strlist_push ls swap ! end
-                                    nops upto
-                                        let j in
-                                            forms @ j da_get
-                                            let fj in
-                                                fj strlist_len upto
-                                                    fj swap strlist_get
-                                                    let v vn in
-                                                        strlist_new
-                                                        nops upto
-                                                            dup j == if drop v vn else forms @ swap da_get 0 strlist_get end
-                                                            strlist_push
-                                                        end
-                                                        f 0 strlist_get rot __x86_join
-                                                        ls @ -rot strlist_push ls swap !
+                                let ls in
+                                    nops 0 == if ls f 0 strlist_get strlist_push ls! end
+                                    nops for j in
+                                        forms j da_get
+                                        let fj in
+                                            fj strlist_len for m in
+                                                m fj swap strlist_get
+                                                let v vn in
+                                                    strlist_new
+                                                    nops for u in
+                                                        u dup j == if drop v vn else forms swap da_get 0 strlist_get end
+                                                        strlist_push
                                                     end
+                                                    f 0 strlist_get rot __x86_join
+                                                    ls -rot strlist_push ls!
                                                 end
                                             end
                                         end
                                     end
                                     # rounding / suppress-all-exceptions operands
-                                    nops upto
-                                        f swap 2 nops + + strlist_get parse_hex drop
+                                    nops for j in
+                                        j f swap 2 nops + + strlist_get parse_hex drop
                                         let d in
                                             d X86_STATICRND_MASK has? if
-                                                ls @ ls @ 0 strlist_get ", {rz-sae}" str_cat strlist_push ls swap !
-                                                ls @ ls @ 0 strlist_get ", {rn-sae}" str_cat strlist_push ls swap !
+                                                ls ls 0 strlist_get ", {rz-sae}" str_cat strlist_push ls!
+                                                ls ls 0 strlist_get ", {rn-sae}" str_cat strlist_push ls!
                                             else d X86_SAE_MASK has? if
-                                                ls @ ls @ 0 strlist_get ", {sae}" str_cat strlist_push ls swap !
+                                                ls ls 0 strlist_get ", {sae}" str_cat strlist_push ls!
                                             end end
                                         end
                                     end
-                                    ls @ strlist_len upto
-                                        ls @ swap strlist_get
-                                        seen @ 2 pick 2 pick smap_contains? if 2drop else
-                                            seen @ 2 pick 2 pick 1 smap_set seen swap !
-                                            relative @ if rel @ -rot strlist_push rel swap !
-                                            else plain @ -rot strlist_push plain swap ! end
+                                    ls strlist_len for j in
+                                        j ls swap strlist_get
+                                        seen_ 2 pick 2 pick smap_contains? if 2drop else
+                                            seen_ 2 pick 2 pick 1 smap_set seen_!
+                                            relative if rel_ -rot strlist_push rel_!
+                                            else plain -rot strlist_push plain! end
                                         end
                                     end
                                 end
@@ -419,7 +415,7 @@ word corpus
                 end
             end
         end
-        plain @ rel @
+        plain rel_
     end
 end
 
@@ -433,31 +429,31 @@ end
 # was found (also for a line past the kept ones).
 word error-lines
     0 0
-    with fl t tn pos any in
-        while t @ tn @ ": error" pos @ index_of_from dup 0 >= do
+    let fl t tn pos any in
+        while t tn ": error" pos index_of_from dup 0 >= do
             dup
-            with p j in
-                while j @ 0 > if t @ j @ + 1 - u8@ is_digit? else 0 end do j j @ 1 - ! end
-                j @ p @ < j @ 0 > and if t @ j @ + 1 - u8@ ':' == else 0 end if
-                    1 any swap !
-                    t @ j @ + p @ j @ - parse_int drop 2 -
-                    dup 0 >= over fl @ da_len < and if fl @ swap 1 da_set_at else drop end
+            let p j in
+                while j 0 > if t j + 1 - u8@ is_digit? else 0 end do j 1 - j! end
+                j p < j 0 > and if t j + 1 - u8@ ':' == else 0 end if
+                    1 any!
+                    t j + p j - parse_int drop 2 -
+                    dup 0 >= over fl da_len < and if fl swap 1 da_set_at else drop end
                 end
-                p @ 7 + pos swap !
+                p 7 + pos!
             end
         end
-        drop any @
+        drop any
     end
 end
 
 #hex-run [*, addr, len | i] -> [* | j]
 # The index past the run of uppercase hexadecimal digits at i.
 word hex-run
-    with a n i in
-        while i @ n @ < if a @ i @ + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or else 0 end do
-            i i @ 1 + !
+    let a n i in
+        while i n < if a i + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or else 0 end do
+            i 1 + i!
         end
-        i @
+        i
     end
 end
 
@@ -467,27 +463,27 @@ end
 # has none.
 word listing-row
     0
-    with a n i in
-        while i @ n @ < if a @ i @ + u8@ is_space? else 0 end do i i @ 1 + ! end
-        i @
-        while i @ n @ < if a @ i @ + u8@ is_digit? else 0 end do i i @ 1 + ! end
+    let a n i in
+        while i n < if a i + u8@ is_space? else 0 end do i 1 + i! end
+        i
+        while i n < if a i + u8@ is_digit? else 0 end do i 1 + i! end
         let s in
-            i @ s == if 0 0 0 0 ret end
-            a @ s + i @ s - parse_int drop
+            i s == if 0 0 0 0 ret end
+            a s + i s - parse_int drop
         end
         let no in
-            i @ n @ >= if 0 0 0 0 ret end
-            a @ i @ + u8@ 32 != if 0 0 0 0 ret end
-            a @ n @ i @ 1 + hex-run i @ 9 + != if 0 0 0 0 ret end
-            i @ 9 + n @ >= if 0 0 0 0 ret end
-            a @ i @ 9 + + u8@ 32 != if 0 0 0 0 ret end
-            a @ n @ i @ 10 + hex-run
-            dup i @ 10 + == if drop 0 0 0 0 ret end
+            i n >= if 0 0 0 0 ret end
+            a i + u8@ 32 != if 0 0 0 0 ret end
+            a n i 1 + hex-run i 9 + != if 0 0 0 0 ret end
+            i 9 + n >= if 0 0 0 0 ret end
+            a i 9 + + u8@ 32 != if 0 0 0 0 ret end
+            a n i 10 + hex-run
+            dup i 10 + == if drop 0 0 0 0 ret end
             let e in
                 e
-                dup n @ < if a @ over + u8@ '-' == if 1 + end end
-                dup n @ >= if drop 0 else a @ swap + u8@ is_space? end
-                if no a @ i @ 10 + + e i @ 10 + - 1 else 0 0 0 0 end
+                dup n < if a over + u8@ '-' == if 1 + end end
+                dup n >= if drop 0 else a swap + u8@ is_space? end
+                if no a i 10 + + e i 10 + - 1 else 0 0 0 0 end
             end
         end
     end
@@ -501,45 +497,45 @@ end
 word nasm-bytes
     let sl t tn in
         sl strlist_len da_new
-        sl strlist_len upto da_push end
+        sl strlist_len for j in j da_push end
         t tn "n.asm" path_join t tn "n.lst" path_join t tn "n.err" path_join
-        with keep src srcn lst lstn er ern in
+        let keep src srcn lst lstn er ern in
             0 0
-            with tries done in
-                while tries @ 20 < done @ not and do
+            let tries done_ in
+                while tries 20 < done_ not and do
                     sl strlist_len 32 * strbuf_new "bits 64\n" strbuf_append
-                    keep @ da_len upto
-                        keep @ swap da_get sl swap strlist_get strbuf_append 10 strbuf_append_char
+                    keep da_len for j in
+                        j keep swap da_get sl swap strlist_get strbuf_append 10 strbuf_append_char
                     end
-                    strbuf_detach src @ srcn @ 2swap file_write ignore
-                    er @ ern @ unlink drop
-                    "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg "-l" cmd_arg lst @ lstn @ cmd_arg
-                    "-Z" cmd_arg er @ ern @ cmd_arg src @ srcn @ cmd_arg "-o" cmd_arg t tn "n.bin" path_join cmd_arg run
-                    keep @ da_len da_new
-                    keep @ da_len upto drop 0 da_push end
+                    strbuf_detach src srcn 2swap file_write ignore
+                    er ern unlink drop
+                    "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg "-l" cmd_arg lst lstn cmd_arg
+                    "-Z" cmd_arg er ern cmd_arg src srcn cmd_arg "-o" cmd_arg t tn "n.bin" path_join cmd_arg run
+                    keep da_len da_new
+                    keep da_len for 0 da_push end
                     let fl in
-                        er @ ern @ file_read not if 2drop "" end
+                        er ern file_read not if 2drop "" end
                         fl -rot error-lines
                         if
-                            keep @ da_len da_new
-                            keep @ da_len upto
-                                dup fl swap da_get if drop else keep @ swap da_get da_push end
+                            keep da_len da_new
+                            keep da_len for j in
+                                j dup fl swap da_get if drop else keep swap da_get da_push end
                             end
-                            keep swap !
-                        else 1 done swap ! end
+                            keep!
+                        else 1 done_! end
                     end
-                    tries tries @ 1 + !
+                    tries 1 + tries!
                 end
             end
             sl strlist_len da_new
-            sl strlist_len upto drop 0 da_push end
-            lst @ lstn @ file_read not if 2drop "" end lines
+            sl strlist_len for 0 da_push end
+            lst lstn file_read not if 2drop "" end lines
             let out ls in
-                ls strlist_len upto
-                    ls swap strlist_get " " str_cat listing-row if
+                ls strlist_len for j in
+                    j ls swap strlist_get " " str_cat listing-row if
                         let no h hn in
-                            no 2 - dup 0 >= over keep @ da_len < and if
-                                keep @ swap da_get
+                            no 2 - dup 0 >= over keep da_len < and if
+                                keep swap da_get
                                 let orig in
                                     out orig da_get dup 0 == if drop 16 strbuf_new end
                                     h hn to_lower strbuf_append
@@ -588,54 +584,52 @@ end
 word compare
     let seed fuzz in
         corpus
-        with plain rel in
-            plain @ strlist_len 2 * smap_new
-            plain @ strlist_len upto plain @ swap strlist_get 1 smap_set end
+        let plain rel in
+            plain strlist_len 2 * smap_new
+            plain strlist_len for j in j plain swap strlist_get 1 smap_set end
             seed fuzz random-instructions
             let seen fz in
-                fz strlist_len upto
-                    fz swap strlist_get seen 2 pick 2 pick smap_contains? if 2drop else
-                        seen 2 pick 2 pick 1 smap_set drop plain @ -rot strlist_push plain swap !
+                fz strlist_len for j in
+                    j fz swap strlist_get seen 2 pick 2 pick smap_contains? if 2drop else
+                        seen 2 pick 2 pick 1 smap_set drop plain -rot strlist_push plain!
                     end
                 end
             end
-            plain @ scratch nasm-bytes
+            plain scratch nasm-bytes
             strlist_new strlist_new
-            with ref ins want in
-                plain @ strlist_len upto
-                    dup ref @ swap da_get dup if
-                        strbuf_str want @ -rot strlist_push want swap !
-                        plain @ swap strlist_get ins @ -rot strlist_push ins swap !
+            let ref ins want_ in
+                plain strlist_len for j in
+                    j dup ref swap da_get dup if
+                        strbuf_str want_ -rot strlist_push want_!
+                        plain swap strlist_get ins -rot strlist_push ins!
                     else 2drop end
                 end
-                rel @ strlist_len upto
-                    rel @ swap strlist_get 2dup scratch nasm-one
+                rel strlist_len for j in
+                    j rel swap strlist_get 2dup scratch nasm-one
                     dup if
-                        want @ -rot strlist_push want swap ! ins @ -rot strlist_push ins swap !
+                        want_ -rot strlist_push want_! ins -rot strlist_push ins!
                     else 2drop 2drop end
                 end
-                ins @ scratch own-bytes
+                ins scratch own-bytes
                 "L2_X86_SHOW" 40 env-int 0 1024 strbuf_new
-                with own show bad sb in
-                    own @ strlist_len ins @ strlist_len != if
-                        sb @ "the own assembler gave " strbuf_append own @ strlist_len strbuf_append_int
-                        " lines for " strbuf_append ins @ strlist_len strbuf_append_int " instructions\n" strbuf_append drop
+                let own show bad_ sb in
+                    own strlist_len ins strlist_len != if
+                        sb "the own assembler gave " strbuf_append own strlist_len strbuf_append_int
+                        " lines for " strbuf_append ins strlist_len strbuf_append_int " instructions\n" strbuf_append drop
                     end
-                    own @ strlist_len ins @ strlist_len min upto
-                        let i in
-                            own @ i strlist_get want @ i strlist_get streq not if
-                                bad @ show @ < if
-                                    sb @ ins @ i strlist_get strbuf_append "\n    nasm " strbuf_append
-                                    want @ i strlist_get strbuf_append "\n    own  " strbuf_append
-                                    own @ i strlist_get strbuf_append 10 strbuf_append_char drop
-                                end
-                                bad bad @ 1 + !
+                    own strlist_len ins strlist_len min for i in
+                        own i strlist_get want_ i strlist_get streq not if
+                            bad_ show < if
+                                sb ins i strlist_get strbuf_append "\n    nasm " strbuf_append
+                                want_ i strlist_get strbuf_append "\n    own  " strbuf_append
+                                own i strlist_get strbuf_append 10 strbuf_append_char drop
                             end
+                            bad_ 1 + bad_!
                         end
                     end
-                    ins @ strlist_len
-                    bad @ own @ strlist_len ins @ strlist_len != if 1 max end
-                    sb @ strbuf_str
+                    ins strlist_len
+                    bad_ own strlist_len ins strlist_len != if 1 max end
+                    sb strbuf_str
                 end
             end
         end

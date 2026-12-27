@@ -962,7 +962,7 @@ word mz-digits
 end
 
 #mz-frame-op? [* | op:LogOp] -> [* | flag]
-# A with's or let's: its frame made or left, or a local's address.
+# A let's: its frame made or left, or a local's address.
 word mz-frame-op?
     let o:LogOp in
         o.a@ o.n@ let a n in

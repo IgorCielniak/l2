@@ -47,12 +47,12 @@ word main
             swap buf 2 pick num_str intern drop swap 1 +
         end drop
         dup intern_len puti cr                # 3004
-        0 0 with total i in
-            while i @ 3000 < do
-                buf i @ num_str intern total @ + total swap !
-                i i @ 1 + !
+        0 0 let total_ i in
+            while i 3000 < do
+                buf i num_str intern total_ + total_!
+                i 1 + i!
             end
-            total @ puti cr                     # 4 + 5 + .. + 3003 = 4504500 + 3000*4
+            total_ puti cr                      # 4 + 5 + .. + 3003 = 4504500 + 3000*4
         end
         dup buf 2999 num_str intern_id puti space
         dup 3003 intern_str puts                # 3003 s2999

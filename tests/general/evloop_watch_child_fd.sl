@@ -36,40 +36,40 @@ word main
     "evtest" mkdtemp ignore
     open_pipe
     0 box_new
-    with loop d dn r w ww in
+    let loop d dn r w ww in
         # the pipe: read what the watcher writes, then end
-        loop @ r @ EPOLLIN 0 box_new
-        with rw in
+        loop r EPOLLIN 0 box_new
+        let rw in
             q( r rw |
                 drop
                 {}:8 8 +
                 let buf in
-                    r @ buf 64 syscall.read buf swap "read " write_buf puts
+                    r buf 64 syscall.read buf swap "read " write_buf puts
                 end
-                rw @ box@ ev_cancel rw @ box_free ) ev_on_fd
-            rw @ swap box!
+                rw box@ ev_cancel rw box_free ) ev_on_fd
+            rw swap box!
         end
         # the directory: show the events; after the delete, write to the pipe
-        loop @ d @ dn @ IN_CREATE IN_MODIFY bor IN_MOVE bor IN_DELETE bor
+        loop d dn IN_CREATE IN_MODIFY bor IN_MOVE bor IN_DELETE bor
         q( ww w |
             2 pick IN_DELETE band
             let del in
                 show
                 del if
-                    ww @ box@ ev_cancel
-                    w @ "hello" write_all ignore
+                    ww box@ ev_cancel
+                    w "hello" write_all ignore
                 end
             end ) ev_watch
-        ww @ swap box!
+        ww swap box!
         # a child: show its exit code, then make the file events
         fork dup 0 == if drop 7 exit end
-        loop @ swap q( d dn | "child exited " write_buf puti cr d @ dn @ files ) ev_child drop
-        loop @ ev_run
-        r @ close ignore w @ close ignore ww @ box_free
-        d @ dn @ rmdir puti cr
-        d @ dn @ str_free
-        loop @ ev_count puti cr
-        loop @ ev_free
+        loop swap q( d dn | "child exited " write_buf puti cr d dn files ) ev_child drop
+        loop ev_run
+        r close ignore w close ignore ww box_free
+        d dn rmdir puti cr
+        d dn str_free
+        loop ev_count puti cr
+        loop ev_free
     end
     0
 end

@@ -56,11 +56,9 @@ word lookup
         pa pn split_ws
         let sl in
             0 0
-            sl strlist_len 2 / upto
-                let i in
-                    sl i 2 * strlist_get ka kn streq if
-                        2drop sl i 2 * 1 + strlist_get parse_int drop 1
-                    end
+            sl strlist_len 2 / for i in
+                sl i 2 * strlist_get ka kn streq if
+                    2drop sl i 2 * 1 + strlist_get parse_int drop 1
                 end
             end
             sl strlist_free
@@ -165,26 +163,26 @@ global ev_fail
 word uncomment
     let a n in
         n strbuf_new 0
-        with sb i in
-            while i @ n < do
-                a n "/*" i @ index_of_from
+        let sb i in
+            while i n < do
+                a n "/*" i index_of_from
                 let j in
                     j 0 < if
-                        sb @ a i @ + n i @ - strbuf_append drop i n !
+                        sb a i + n i - strbuf_append drop n i!
                     else
-                        sb @ a i @ + j i @ - strbuf_append drop
+                        sb a i + j i - strbuf_append drop
                         a n "*/" j 2 + index_of_from
                         dup 0 < if
                             # (an open comment: the rest stays, as the regex
                             # leaves it)
-                            drop sb @ a j + n j - strbuf_append drop i n !
+                            drop sb a j + n j - strbuf_append drop n i!
                         else
-                            i swap 2 + !
+                            &i swap 2 + !
                         end
                     end
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -207,13 +205,13 @@ word read-defines
                     gx_macs @ na nn gx_mparams @ da_len smap_set drop
                     a ps + pe ps - 44 split_char
                     strlist_new
-                    with raw params in
-                        raw @ strlist_len upto
-                            raw @ swap strlist_get trim
-                            dup 0 == if 2drop else params @ -rot str_copy strlist_push params swap ! end
+                    let raw params in
+                        raw strlist_len for j in
+                            j raw swap strlist_get trim
+                            dup 0 == if 2drop else params -rot str_copy strlist_push params! end
                         end
-                        gx_mparams @ params @ da_push drop
-                        raw @ strlist_free
+                        gx_mparams @ params da_push drop
+                        raw strlist_free
                     end
                     gx_mbodies @ ba bn strlist_push gx_mbodies!
                 else
@@ -327,10 +325,8 @@ word ev-call
                     ps strlist_len nargs != if ev-bad ret end
                     16 smap_new
                     let env in
-                        nargs upto
-                            let i in
-                                env ps i strlist_get args i da_get smap_set drop
-                            end
+                        nargs for i in
+                            env ps i strlist_get args i da_get smap_set drop
                         end
                         gx_mbodies @ m strlist_get env ev-text
                         not if drop ev-bad end
@@ -469,7 +465,7 @@ word read-constants
         sa sn "include/nasm.h" path_join file_read not if "cannot read include/nasm.h" fail-run end
         read-defines
         # (every define, as Python's passes over them do)
-        gx_dnames @ strlist_len upto gx_dnames @ swap strlist_get ev-define 2drop end
+        gx_dnames @ strlist_len for j in j gx_dnames @ swap strlist_get ev-define 2drop end
         gx_k @ "RM_K" "RM_OPMASK" k smap_set drop
         gx_k @ "KREG" "OPMASKREG" k smap_set drop
     end
@@ -501,7 +497,7 @@ word hex2? 2 != if drop 0 ret end dup u8@ hex? swap 1 + u8@ hex? and end
 # Whether the text is not empty and every byte passes TEST.
 word digits?
     let a n t in
-        n 0 > n upto a swap + u8@ t call and end
+        n 0 > n for j in j a swap + u8@ t call and end
     end
 end
 
@@ -523,38 +519,38 @@ word vex-fields
     let ta tn ev in
         -1 2 -1 0
         ev if "0f 1 0f38 2 0f3a 3 map5 5 map6 6" else "0f 1 0f38 2 0f3a 3" end
-        with mv w l p ma mn in
+        let mv w l p ma mn in
             ta tn 46 split_char
             let subs in
-                subs strlist_len 1 max 1 - upto
-                    1 + subs swap strlist_get
+                subs strlist_len 1 max 1 - for j in
+                    j 1 + subs swap strlist_get
                     let sa sn in
                         sa sn "128" streq sa sn "l0" streq or sa sn "lz" streq or
                         ev if sa sn "lig" streq or end
                         if
-                            l 0 !
+                            0 l!
                         elif sa sn "256" streq sa sn "l1" streq or if
-                            l 1 !
+                            1 l!
                         elif sa sn "lig" streq ev not and if
-                            l 2 !
+                            2 l!
                         elif sa sn "512" streq sa sn "l2" streq or ev and if
-                            l 2 !
+                            2 l!
                         elif "w0 0 w1 1 wig 2 ww 3" sa sn lookup if
-                            w swap !
+                            w!
                         elif drop "np 0 p0 0 66 1 p1 1 f3 2 p2 2 f2 3 p3 3" sa sn lookup if
-                            p swap !
-                        elif drop ma @ mn @ sa sn lookup if
-                            mv swap !
+                            p!
+                        elif drop ma mn sa sn lookup if
+                            mv!
                         elif drop sa sn ev map-number if
-                            mv swap !
+                            mv!
                         elif drop sa sn "nds" streq sa sn "ndd" streq or sa sn "dds" streq or not if
                             ev if "EVEX" else "VEX" end " subcode " str_cat sa sn str_cat where-fail
                         end
                     end
                 end
             end
-            mv @ 0 < l @ 0 < or if "a VEX or EVEX code without a map or a length" where-fail end
-            mv @ w @ l @ p @
+            mv 0 < l 0 < or if "a VEX or EVEX code without a map or a length" where-fail end
+            mv w l p
         end
     end
 end
@@ -575,15 +571,15 @@ end
 word byte-code
     let ta tn relax in
         gx_codes @ 0 da_truncate drop
-        256 upto gx_oppos @ swap ABSENT da_set_at end
+        256 for j in j gx_oppos @ swap ABSENT da_set_at end
         # ("OPR:TUPLE:" or "OPR:" before the codes)
         0
         while dup tn < if ta over + u8@ dup is_space? swap 58 == or not else 0 end do 1 + end
         let i in
             0 0 0 0 0
-            with oa on ua un rest in
+            let oa on_ ua un rest_ in
                 i tn < if ta i + u8@ 58 == else 0 end if
-                    oa ta ! on i !
+                    ta oa! i on_!
                     i
                     while dup tn < if ta over + u8@ 58 == else 0 end do 1 + end
                     let c in
@@ -591,85 +587,85 @@ word byte-code
                         while dup tn < if ta over + u8@ dup is_space? swap 58 == or not else 0 end do 1 + end
                         let e in
                             e tn < if ta e + u8@ 58 == else 0 end if
-                                ua ta c + ! un e c - ! rest e 1 + !
+                                ta c + ua! e c - un! e 1 + rest_!
                             else
-                                rest c !
+                                c rest_!
                             end
                         end
                     end
-                    ta rest @ + tn rest @ - trim nip 0 == if on 0 ! un 0 ! rest 0 ! end
+                    ta rest_ + tn rest_ - trim nip 0 == if 0 on_! 0 un! 0 rest_! end
                 end
-                ta rest @ + tn rest @ - trim
+                ta rest_ + tn rest_ - trim
                 dup 0 == if "cannot parse [" ta tn str_cat "]" str_cat where-fail end
                 to_lower
                 let ca cn in
                     # (the operands' positions)
                     0 relax
-                    with opn rx in
-                        on @ upto
-                            oa @ swap + u8@ char_lower
+                    let opn rx in
+                        on_ for j in
+                            j oa swap + u8@ char_lower
                             let c in
                                 c 43 == if
-                                    opn opn @ 1 - !
+                                    opn 1 - opn!
                                 else
-                                    rx @ 1 band if opn opn @ 1 - ! end
-                                    rx rx @ 1 sar !
-                                    gx_oppos @ c opn @ da_set_at
-                                    opn opn @ 1 + !
+                                    rx 1 band if opn 1 - opn! end
+                                    rx 1 sar rx!
+                                    gx_oppos @ c opn da_set_at
+                                    opn 1 + opn!
                                 end
                             end
                         end
                     end
-                    ua @ un @ to_lower tuple-code not if
+                    ua un to_lower tuple-code not if
                         drop "unknown tuple" where-fail
                     end
                     192 +
                     104 1 -1
-                    with tup last pok litix in
+                    let tup last_ pok litix in
                         # (the tokens: split at white space and before / and \)
                         ca cn tokens
                         let tl in
-                            tl strlist_len upto
-                                tl swap strlist_get
+                            tl strlist_len for j in
+                                j tl swap strlist_get
                                 let sa sn in
                                     sa sn plain-code if
                                         code
-                                    elif drop pok @ sa sn "66" streq sa sn "f2" streq or sa sn "f3" streq or and if
+                                    elif drop pok sa sn "66" streq sa sn "f2" streq or sa sn "f3" streq or and if
                                         "66 241 f2 218 f3 219" sa sn lookup drop code
                                     elif sa sn hex2? if
                                         sa sn parse_hex drop
                                         let v in
-                                            litix @ 0 >= if
-                                                litix @ gx_codes @ litix @ da_get + 1 + gx_codes @ da_len ==
-                                                gx_codes @ litix @ da_get 4 < and
+                                            litix 0 >= if
+                                                litix gx_codes @ litix da_get + 1 + gx_codes @ da_len ==
+                                                gx_codes @ litix da_get 4 < and
                                             else
                                                 0
                                             end
                                             if
-                                                gx_codes @ litix @ gx_codes @ litix @ da_get 1 + da_set_at
+                                                gx_codes @ litix gx_codes @ litix da_get 1 + da_set_at
                                                 v code
                                             else
-                                                gx_codes @ da_len litix swap !
+                                                gx_codes @ da_len litix!
                                                 1 code v code
                                             end
                                         end
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn "/r" streq if
                                         109 op 4 band if 6 else 0 end 114 op 4 band if 5 else 0 end bor
                                         dup if code else drop end
                                         120 op? if 12 120 op 3 band + code end
                                         64 109 op 3 band 3 shl + 114 op 3 band + code
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn slash-digit? if
                                         109 op 4 band if 6 code end
                                         128 109 op 3 band 3 shl + sa 1 + u8@ 48 - + code
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn slash-r-digit? if
                                         114 op 4 band if 5 code end
                                         121 code
                                         sn 4 == if sa 1 + u8@ 48 - else 0 end 6 shl
                                         114 op 3 band 3 shl + sa sn + 1 - u8@ 48 - + code
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn vex-tok? if
                                         sa sn "xop" starts_with? if 1 else 0 end
                                         sa sn 0 vex-fields
@@ -678,21 +674,21 @@ word byte-code
                                             kind 6 shl mv + code
                                             w 4 shl l 2 shl + p + code
                                         end
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn "evex" streq sa sn "evex." starts_with? or if
                                         sa sn 1 vex-fields
                                         let mv w l p in
                                             118 op? if 160 118 op 3 band + else 168 end code
                                             128 mv + code
                                             w 4 shl l 2 shl + p + code
-                                            tup @ code
+                                            tup code
                                         end
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn imm-code if
-                                        sa sn "seg" streq not if last last @ 1 + ! end
-                                        last @ op 4 band if 5 code end
-                                        last @ op 3 band + code
-                                        pok 0 !
+                                        sa sn "seg" streq not if last_ 1 + last_! end
+                                        last_ op 4 band if 5 code end
+                                        last_ op 3 band + code
+                                        0 pok!
                                     elif drop sa sn "/is4" streq if
                                         105 op? if
                                             122 code 115 op 3 shl 105 op + code
@@ -700,15 +696,15 @@ word byte-code
                                             115 op 4 band if 5 code end
                                             124 115 op 3 band + code
                                         end
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn "/is4=" starts_with? sn 5 > and if
                                         sa 5 + sn 5 - &is_digit? digits? not if "unknown operation " sa sn str_cat where-fail end
                                         123 code 115 op 4 shl sa 5 + sn 5 - parse_int drop + code
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn hex-plus-r? if
                                         114 op 4 band if 5 code end
                                         8 114 op 3 band + code sa 2 parse_hex drop code
-                                        pok 0 !
+                                        0 pok!
                                     elif sa sn backslash? if
                                         sa 1 + sn 1 - &oct? digits? not if "unknown operation " sa sn str_cat where-fail end
                                         sa 1 + sn 1 - 8 parse_base drop code
@@ -774,19 +770,19 @@ end
 word tokens
     let a n in
         strlist_new 0 0
-        with sl start i in
-            while i @ n < do
-                a i @ + u8@
+        let sl start i in
+            while i n < do
+                a i + u8@
                 let c in
                     c is_space? c 47 == or c 92 == or if
-                        i @ start @ > if sl @ a start @ + i @ start @ - strlist_push sl swap ! end
-                        c is_space? if i @ 1 + else i @ end start swap !
+                        i start > if sl a start + i start - strlist_push sl! end
+                        c is_space? if i 1 + else i end start!
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            n start @ > if sl @ a start @ + n start @ - strlist_push sl swap ! end
-            sl @
+            n start > if sl a start + n start - strlist_push sl! end
+            sl
         end
     end
 end
@@ -810,11 +806,11 @@ word operand-flags
             xa xn 44 split_char "b16 b32 b64 mask z er sae" split_ws
             16 da_new 16 da_new
             let ops marks flags decos in
-                ops strlist_len upto
-                    ops swap strlist_get 124 split_char 0 0
-                    with parts value deco in
-                        parts @ strlist_len upto
-                            parts @ swap strlist_get
+                ops strlist_len for j in
+                    j ops swap strlist_get 124 split_char 0 0
+                    let parts value deco in
+                        parts strlist_len for m in
+                            m parts swap strlist_get
                             let pa pn in
                                 marks pa pn strlist_contains? if
                                     pa pn "mask" streq if
@@ -822,26 +818,26 @@ word operand-flags
                                     else
                                         pa pn "z" streq if "Z" else pa pn to_upper end
                                     end
-                                    k deco @ bor deco swap !
+                                    k deco bor deco!
                                 else
                                     pa pn size-suffix
                                     let qa qn bits in
                                         qa qn part-name evex not if l16 end
                                         let ra rn in
-                                            rn if ra rn to_upper k value @ bor value swap ! end
+                                            rn if ra rn to_upper k value bor value! end
                                         end
-                                        bits if "BITS" bits int>str str_cat k value @ bor value swap ! end
+                                        bits if "BITS" bits int>str str_cat k value bor value! end
                                     end
                                 end
                             end
                         end
-                        flags value @ da_push drop decos deco @ da_push drop parts @ strlist_free
+                        flags value da_push drop decos deco da_push drop parts strlist_free
                     end
                 end
                 ops strlist_free marks strlist_free
                 sb flags da_len strbuf_append_int
-                flags da_len upto flags swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
-                decos da_len upto decos swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
+                flags da_len for j in j flags swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
+                decos da_len for j in j decos swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
             end
         end
     end
@@ -901,25 +897,25 @@ end
 #form [*, name, name_len, ops, ops_len, code, code_len, flags, flags_len | relax] -> [*]
 # One template: its table line.
 word form
-    with na nn oa on ca cn fa fn relax in
-        "DB DW DD DQ DT DO DY DZ RESB RESW RESD RESQ REST RESO RESY RESZ INCBIN EQU" split_ws na @ nn @ strlist_contains?
-        oa @ on @ "ignore" streq or if ret end
-        fa @ fn @ 44 split_char
+    let na nn oa on ca cn fa fn relax in
+        "DB DW DD DQ DT DO DY DZ RESB RESW RESD RESQ REST RESO RESY RESZ INCBIN EQU" split_ws na nn strlist_contains?
+        oa on "ignore" streq or if ret end
+        fa fn 44 split_char
         let fl in
             fl "NOLONG" strlist_contains? fl "IA64" strlist_contains? or if ret end
-            ca @ cn @ trim
+            ca cn trim
             2dup "[" starts_with? 2 pick 2 pick "]" ends_with? and over 2 >= and not if
                 2drop "raw code string" where-fail
             end
             2 - swap 1 + swap
             # (no ] inside)
             2dup "]" contains? if 2drop "raw code string" where-fail end
-            relax @ byte-code
-            gx_table @ na @ nn @ to_lower strbuf_append 32 strbuf_append_char
-            oa @ on @ ca @ cn @ operand-flags 32 strbuf_append_char
+            relax byte-code
+            gx_table @ na nn to_lower strbuf_append 32 strbuf_append_char
+            oa on ca cn operand-flags 32 strbuf_append_char
             0
-            fl strlist_len upto
-                fl swap strlist_get
+            fl strlist_len for j in
+                j fl swap strlist_get
                 2dup iflag-bit if
                     nip nip 1 swap shl bor
                 else
@@ -928,14 +924,14 @@ word form
                     if drop 2 + u8@ 48 - 1 + IF_AR_SHIFT shl bor else 2drop end
                 end
             end
-            ca @ cn @ "evex." contains? if
+            ca cn "evex." contains? if
                 1 IF_EVEX shl bor
             else
-                ca @ cn @ "vex." contains? ca @ cn @ "xop." contains? or if 1 IF_VEX shl bor end
+                ca cn "vex." contains? ca cn "xop." contains? or if 1 IF_VEX shl bor end
             end
             strbuf_append_hex 32 strbuf_append_char
-            gx_codes @ da_len upto
-                gx_codes @ swap da_get dup 16 < if swap 48 strbuf_append_char swap end strbuf_append_hex
+            gx_codes @ da_len for j in
+                j gx_codes @ swap da_get dup 16 < if swap 48 strbuf_append_char swap end strbuf_append_hex
             end
             10 strbuf_append_char drop
         end
@@ -945,27 +941,27 @@ end
 #cond-forms [*, name, name_len, ops, ops_len, code, code_len, flags, flags_len | relax] -> [*]
 # The template, or with cc in its name each condition's.
 word cond-forms
-    with na nn oa on ca cn fa fn relax in
-        na @ nn @ "cc" index_of
+    let na nn oa on ca cn fa fn relax in
+        na nn "cc" index_of
         dup 0 < if
-            drop na @ nn @ oa @ on @ ca @ cn @ fa @ fn @ relax @ form ret
+            drop na nn oa on ca cn fa fn relax form ret
         end
         conds
-        with at cl in
-            cl @ strlist_len upto
-                cl @ swap strlist_get
-                with ka kn in
-                    nn @ kn @ + 16 + strbuf_new na @ at @ strbuf_append ka @ kn @ to_upper
+        let at cl in
+            cl strlist_len for j in
+                j cl swap strlist_get
+                let ka kn in
+                    nn kn + 16 + strbuf_new na at strbuf_append ka kn to_upper
                     let ua un in ua un strbuf_append ua un str_free end
-                    na @ at @ + 2 + nn @ at @ - 2 - strbuf_append strbuf_detach
-                    ca @ cn @ ka @ kn @ cond-value drop cond-code
-                    with xa xn ya yn in
-                        xa @ xn @ oa @ on @ ya @ yn @ fa @ fn @ relax @ form
-                        xa @ xn @ str_free ya @ yn @ str_free
+                    na at + 2 + nn at - 2 - strbuf_append strbuf_detach
+                    ca cn ka kn cond-value drop cond-code
+                    let xa xn ya yn in
+                        xa xn oa on ya yn fa fn relax form
+                        xa xn str_free ya yn str_free
                     end
                 end
             end
-            cl @ strlist_free
+            cl strlist_free
         end
     end
 end
@@ -1003,30 +999,26 @@ end
 # The template, and with its starred operands left out each form of it
 # (relax: the operands left out).
 word relaxed-forms
-    with na nn oa on ca cn fa fn in
-        na @ nn @ oa @ on @ ca @ cn @ fa @ fn @ 0 cond-forms
-        oa @ on @ "*" contains? not if ret end
-        oa @ on @ 44 split_char 0
-        with ops mask in
-            ops @ strlist_len upto
-                let i in
-                    i 0 > ops @ i strlist_get "*" ends_with? and if mask mask @ 1 i shl bor ! end
-                end
+    let na nn oa on ca cn fa fn in
+        na nn oa on ca cn fa fn 0 cond-forms
+        oa on "*" contains? not if ret end
+        oa on 44 split_char 0
+        let ops mask in
+            ops strlist_len for i in
+                i 0 > ops i strlist_get "*" ends_with? and if mask 1 i shl bor mask! end
             end
-            1 ops @ strlist_len shl 1 max 1 - upto
-                1 +
-                with oi in
-                    oi @ mask @ bnot band 0 == if
+            1 ops strlist_len shl 1 max 1 - for m in
+                m 1 +
+                let oi in
+                    oi mask bnot band 0 == if
                         strlist_new
-                        ops @ strlist_len upto
-                            let j in
-                                oi @ j sar 1 band not if ops @ j strlist_get strlist_push end
-                            end
+                        ops strlist_len for j in
+                            oi j sar 1 band not if ops j strlist_get strlist_push end
                         end
                         dup "," join
-                        with kept ka kn in
-                            na @ nn @ ka @ kn @ ca @ cn @ fa @ fn @ oi @ cond-forms
-                            kept @ strlist_free
+                        let kept ka kn in
+                            na nn ka kn ca cn fa fn oi cond-forms
+                            kept strlist_free
                         end
                     end
                 end
@@ -1098,8 +1090,8 @@ word read-table
     "x86/insns.dat" path_join file_read not if "cannot read x86/insns.dat" fail-run end
     lines
     let ls in
-        ls strlist_len upto
-            dup 1 + gx_where!
+        ls strlist_len for j in
+            j dup 1 + gx_where!
             ls swap strlist_get insn-line
         end
     end
@@ -1116,8 +1108,8 @@ word registers
         sa sn "x86/regs.dat" path_join file_read not if "cannot read x86/regs.dat" fail-run end
         lines
         let ls in
-            ls strlist_len upto
-                ls swap strlist_get 35 str_cut drop 2drop trim
+            ls strlist_len for m in
+                m ls swap strlist_get 35 str_cut drop 2drop trim
                 dup 0 == if 2drop else
                     split_ws
                     let f in
@@ -1126,12 +1118,10 @@ word registers
                             na nn reg-range
                             let pa pn from to xa xn ok in
                                 ok if
-                                    to 1 + from - upto
-                                        let j in
-                                            sb pa pn strbuf_append from j + strbuf_append_int
-                                            xa xn strbuf_append 32 strbuf_append_char flags strbuf_append_hex
-                                            32 strbuf_append_char base j + strbuf_append_int "\\n" strbuf_append drop
-                                        end
+                                    to 1 + from - for j in
+                                        sb pa pn strbuf_append from j + strbuf_append_int
+                                        xa xn strbuf_append 32 strbuf_append_char flags strbuf_append_hex
+                                        32 strbuf_append_char base j + strbuf_append_int "\\n" strbuf_append drop
                                     end
                                 else
                                     sb na nn strbuf_append 32 strbuf_append_char
@@ -1202,8 +1192,8 @@ word table-text
         "\" drop !\n" strbuf_append
         notice lines
         let ls in
-            ls strlist_len upto
-                ls swap strlist_get "    # " 2swap str_cat rtrim strbuf_append 10 strbuf_append_char
+            ls strlist_len for j in
+                j ls swap strlist_get "    # " 2swap str_cat rtrim strbuf_append 10 strbuf_append_char
             end
             ls strlist_free
         end
@@ -1212,8 +1202,8 @@ word table-text
         # (stable)
         dup da_data over strlist_len 16 q( by-mnemonic ) sort_records
         let tl in
-            tl strlist_len upto
-                tl swap strlist_get strbuf_append "\\n" strbuf_append
+            tl strlist_len for j in
+                j tl swap strlist_get strbuf_append "\\n" strbuf_append
             end
             tl strlist_free
         end
@@ -1235,7 +1225,7 @@ word main
         let sa sn in
             sa sn read-constants
             65536 strbuf_new gx_table! 64 da_new gx_codes! 256 da_new gx_oppos!
-            256 upto drop gx_oppos @ ABSENT da_push drop end
+            256 for gx_oppos @ ABSENT da_push drop end
             sa sn read-table
             ap "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end
             TARGET file_read not if "cannot read selfhost/l2s_ssa_c.sl (run it in the repository)" fail-run end

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- One way per job: `with`, `upto` and `foreachwith` are gone. `let` names values and `&x` is a local's address; `N for i in ... end` is the counted loop. Each old form is an error that says what to write (`parser-form-removed`), and `l2 migrate --write FILES` rewrites a program: it runs these rules without being asked now. A program may define words of these names. The rule `let` of `l2 migrate` is gone, `with` does all of it.
+- `range` needs a name: `A B range i in ... end`. It pushes nothing.
+- In a quotation with copies, `q( a b | ... )`, `a` is the value, as everywhere: `a @` was needed before. `-D L2_QUOT_LET` is gone. A global in the list is copied by its value.
+- `l2 effects` names a word's inputs by the `let` it begins with, with their kinds (`with` before).
 - Stack effects are part of the language: `[*, dst:ptr, src:ptr | int] -> [* | ptr]` on the lines above a word, types with names where they help. A wrong
   one is an error, as is a type that there is none of, and one written otherwise is answered with the line written right. `(int int -> int)` is code with its effect, `R: [* | int] -> [*]` the return stack's, `T|Errno`
   a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
@@ -76,7 +80,7 @@ l2c's said `(l2c)`).
 - Fixed: `l2 fuzz` said nothing when it could not run the compiler.
 - An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
 - `l2 migrate --rule add` writes `x V + x!`, `x 3 - x!` and `p.f@ V + p.f!` as `V x+!`, `-3 x+!` and `V p.f+!`. It runs only when named, and lists the places where the code between may change `x`.
-- `l2 migrate --rule with --rule upto --rule range` writes `with` blocks as `let` blocks and gives the loops of `upto` and `range` a name. They run only when named.
+- `l2 migrate` has the rules `with`, `upto` and `range`: `with` blocks as `let` blocks, and a name for the loops of `upto` and `range`.
 - A store in a local that a quotation captured (`q( a | a x da_push a! )`) changes the copy of that call only. When nothing in the body reads it, that is a warning now, `quotation-capture-store`, which says to capture the address.
 - `x 3 + x!`, `x y - x!`, `3 x+!` and the like on a `let` local that is in memory are one add or subtract there, as `&x 3 +!` is, and a local of an outer block is read and set in registers, not through the stack.
 - An option that writes a file does not write over a source: `l2s --events-stream app.sl` and `l2s x.sl -o app.sl` replaced `app.sl`, and `l2s app -o app` its own source; each is an error now that says the right order. `--events-stream` and `--emit-model` also leave a file alone that has something else than JSON in it.

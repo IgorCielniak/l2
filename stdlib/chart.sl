@@ -327,9 +327,9 @@ word strbuf_append_amount
                     elif size 0.9995 f>= size 0.0 f== or if 2
                     else
                         # (three digits after the zeros)
-                        2 size 1.0 with digits small up in
-                            while small @ up @ f* 1.0 f< digits @ 12 < and do digits 1 +! up up @ 10.0 f* ! end
-                            digits @
+                        2 size 1.0 let digits small up in
+                            while small up f* 1.0 f< digits 12 < and do digits 1 + digits! up 10.0 f* up! end
+                            digits
                         end
                     end
                 end

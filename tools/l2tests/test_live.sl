@@ -458,8 +458,8 @@ test "the options it goes with, and those it does not"
     # each of these takes a word
     "-O0\n--debug\n--libc\n--crash-handler" lines
     let flags in
-        flags strlist_len upto
-            flags swap strlist_get
+        flags strlist_len for j in
+            j flags swap strlist_get
             let f fn in
                 f fn build-app "" start
                 "tick 101" wait-line

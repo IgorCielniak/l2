@@ -60,15 +60,15 @@ end
 # The last n characters (UTF-8 code points) of the text, as Python's
 # s[-n:] of the decoded text: a part of it.
 word char-tail
-    with a an k in
+    let a an k in
         # back from the end over k starts of characters (bytes that are
         # not 10xxxxxx)
-        an @
-        while dup 0 > k @ 0 > and do
+        an
+        while dup 0 > k 0 > and do
             1 -
-            a @ over + u8@ 192 band 128 != if k @ 1 - k swap ! end
+            a over + u8@ 192 band 128 != if k 1 - k! end
         end
-        a @ over + an @ rot -
+        a over + an rot -
     end
 end
 
@@ -87,31 +87,31 @@ end
 # \n, \r and \xNN for the other control characters; characters past ASCII
 # as they are (\xa0 and \xad, which Python does not print, escaped).
 word repr-str
-    with sb a n in
+    let sb a n in
         39
-        a @ n @ "'" contains? a @ n @ "\"" contains? not and if drop 34 end
+        a n "'" contains? a n "\"" contains? not and if drop 34 end
         let q in
-            sb @ q strbuf_append_char drop
-            while n @ 0 > do
-                a @ n @ utf8_decode
+            sb q strbuf_append_char drop
+            while n 0 > do
+                a n utf8_decode
                 let cp size in
                     cp q == cp 92 == or if
-                        sb @ 92 strbuf_append_char cp strbuf_append_char drop
+                        sb 92 strbuf_append_char cp strbuf_append_char drop
                     elif cp 9 == if
-                        sb @ "\\t" strbuf_append drop
+                        sb "\\t" strbuf_append drop
                     elif cp 10 == if
-                        sb @ "\\n" strbuf_append drop
+                        sb "\\n" strbuf_append drop
                     elif cp 13 == if
-                        sb @ "\\r" strbuf_append drop
+                        sb "\\r" strbuf_append drop
                     elif cp 32 < cp 127 >= cp 161 < and or cp 173 == or if
-                        sb @ "\\x" strbuf_append cp __hex2 drop
+                        sb "\\x" strbuf_append cp __hex2 drop
                     else
-                        sb @ cp strbuf_append_utf8 drop
+                        sb cp strbuf_append_utf8 drop
                     end
-                    a a @ size + ! n n @ size - !
+                    a size + a! n size - n!
                 end
             end
-            sb @ q strbuf_append_char
+            sb q strbuf_append_char
         end
     end
 end
@@ -146,19 +146,19 @@ end
 # needs, the change of depth), appended when the stack (D deep) is deep
 # enough and keeps a cell: the new depth.
 word +shuffle
-    with sb d in
+    let sb d in
         12 g-below
         let k in
             { 1 1 2 2 3 3 2 2 2 2 4 4 } k 1 + 8 * + @
             { 1 -1 0 1 0 0 -1 1 2 -2 0 2 } k 1 + 8 * + @
             let need delta in
-                d @ need >= d @ delta + 1 >= and if
-                    sb @ part "dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over" 32 k item-at +s drop
-                    d @ delta + d swap !
+                d need >= d delta + 1 >= and if
+                    sb part "dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over" 32 k item-at +s drop
+                    d delta + d!
                 end
             end
         end
-        sb @ d @
+        sb d
     end
 end
 
@@ -170,72 +170,72 @@ end
 word sc-block
     let depth size nest cells in
         64 strbuf_new depth 0
-        with sb d c in
+        let sb d c_ in
             size for
-                g-rnd c swap !
-                c @ 0.18 f< d @ 1 < or if
-                    sb @ part "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255" g-pick +s drop
-                    d @ 1 + d swap !
-                elif c @ 0.38 f< d @ 2 >= and if
-                    sb @ part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop
-                    d @ 1 - d swap !
-                elif c @ 0.46 f< if
-                    sb @ part "neg bnot inc dec not abs" g-pick +s drop
-                elif c @ 0.50 f< d @ 2 >= and if
+                g-rnd c_!
+                c_ 0.18 f< d 1 < or if
+                    sb part "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255" g-pick +s drop
+                    d 1 + d!
+                elif c_ 0.38 f< d 2 >= and if
+                    sb part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop
+                    d 1 - d!
+                elif c_ 0.46 f< if
+                    sb part "neg bnot inc dec not abs" g-pick +s drop
+                elif c_ 0.50 f< d 2 >= and if
                     # shifts by a constant, division by a nonzero constant
-                    sb @ part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
-                elif c @ 0.54 f< if
-                    sb @ part "3 -7 1 10 8 -16 1000000007 -1" g-pick +s " " +s "/ %" g-pick +s drop
-                elif c @ 0.70 f< if
-                    sb @ d @ +shuffle d swap ! drop
-                elif c @ 0.76 f< cells 0 != and if
+                    sb part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
+                elif c_ 0.54 f< if
+                    sb part "3 -7 1 10 8 -16 1000000007 -1" g-pick +s " " +s "/ %" g-pick +s drop
+                elif c_ 0.70 f< if
+                    sb d +shuffle d! drop
+                elif c_ 0.76 f< cells 0 != and if
                     cells g-below
                     let cell in
                         0.5 g-chance if
-                            sb @ part "v" +s cell +n " @" +s drop
-                            d @ 1 + d swap !
+                            sb part "v" +s cell +n drop
+                            d 1 + d!
                         else
-                            d @ 1 >= if
-                                sb @ part "v" +s cell +n " swap !" +s drop
-                                d @ 1 - d swap !
+                            d 1 >= if
+                                sb part "v" +s cell +n "!" +s drop
+                                d 1 - d!
                             end
                         end
                     end
-                elif c @ 0.80 f< if
-                    sb @ part ">r r@ r> +" +s drop
-                elif c @ 0.86 f< nest 2 < and d @ 1 >= and if
-                    d @ 1 - 1 6 g-int nest 1 + cells sc-block
-                    d @ 1 - 1 6 g-int nest 1 + cells sc-block
+                elif c_ 0.80 f< if
+                    sb part ">r r@ r> +" +s drop
+                elif c_ 0.86 f< nest 2 < and d 1 >= and if
+                    d 1 - 1 6 g-int nest 1 + cells sc-block
+                    d 1 - 1 6 g-int nest 1 + cells sc-block
                     let ia ian ob obn in
-                        sb @ part "if " +s ia ian +t " else " +s ob obn +t " end" +s drop
+                        sb part "if " +s ia ian +t " else " +s ob obn +t " end" +s drop
                     end
-                    d @ 1 - d swap !
-                elif c @ 0.90 f< nest 2 < and if
-                    d @ 1 6 g-int nest 1 + cells sc-block
+                    d 1 - d!
+                elif c_ 0.90 f< nest 2 < and if
+                    d 1 6 g-int nest 1 + cells sc-block
                     let b bn in
-                        sb @ part 0 4 g-int +n " for " +s b bn +t " r@ drop end" +s drop
+                        sb part 0 4 g-int +n " for " +s b bn +t " r@ drop end" +s drop
                     end
-                elif c @ 0.92 f< nest 2 < and if
+                elif c_ 0.92 f< nest 2 < and if
                     # loops that jump back: while ... do ... end and begin ... again
                     # (the counter waits on the return stack while the body runs)
-                    d @ 1 5 g-int nest 1 + cells sc-block
+                    d 1 5 g-int nest 1 + cells sc-block
                     let b bn in
                         0.5 g-chance if
-                            sb @ part "0 while dup " +s 0 3 g-int +n " < do >r " +s b bn +t " r> 1 + end drop" +s drop
+                            sb part "0 while dup " +s 0 3 g-int +n " < do >r " +s b bn +t " r> 1 + end drop" +s drop
                         else
-                            sb @ part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end >r " +s
+                            sb part "0 begin 1 + dup " +s 1 3 g-int +n " > if break end >r " +s
                             b bn +t " r> again drop" +s drop
                         end
                     end
                 else
                     # (the draw only when d >= 1, as Python's `and` makes it)
-                    d @ 1 >= if 0.5 g-chance else 0 end
+                    d 1 >= if 0.5 g-chance else 0 end
                     if
-                        sb @ part "dup puti cr" +s drop
+                        sb part "dup puti cr" +s drop
                     else
-                        d @ 2 >= if
+                        d 2 >= if
                             # an :asm word that pops into a register, after a shuffle
-                            sb @ part
+                            sb part
                             "swap dup 10 % 48 + putc 10 putc swap,over 7 band 65 + putc 10 putc,dup 9 % 49 + putc 10 putc"
                             44 g-pick-by +s drop
                         end
@@ -243,21 +243,21 @@ word sc-block
                 end
             end
             # back to the starting depth
-            while d @ depth > do
-                sb @ part "+ bxor drop nip -" g-pick +s drop
-                d @ 1 - d swap !
+            while d depth > do
+                sb part "+ bxor drop nip -" g-pick +s drop
+                d 1 - d!
             end
-            while d @ depth < do
-                sb @ part "42" +s drop
-                d @ 1 + d swap !
+            while d depth < do
+                sb part "42" +s drop
+                d 1 + d!
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
 
 #sc-program [*] -> [*, addr | len]
-# gen_program: a program whose body (in main, inside a `with` of 0 to 3
+# gen_program: a program whose body (in main, inside a `let` of 0 to 3
 # cells v0.., or a word of its own when there are none) is an sc-block
 # from 3 cells deep, printing them after (a new string).
 word sc-program
@@ -271,7 +271,7 @@ word sc-program
             256 strbuf_new
             cells if
                 "import stdlib.sl\n\nword main\n    11 22 33\n    " +s is isn +s
-                "\n    with " +s nm nmn +s " in\n        " +s b bn +s
+                "\n    let " +s nm nmn +s " in\n        " +s b bn +s
                 "\n    end\n    puti cr puti cr puti cr\n    0\nend\n" +s
             else
                 "import stdlib.sl\n\nword body\n    " +s b bn +s

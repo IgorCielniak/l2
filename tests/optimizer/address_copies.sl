@@ -20,7 +20,7 @@ word plus3 3 + end noinline
 word each-sum let a n f in 0 0 while dup n < do dup 8 * a + @ f call rot + swap 1 + end drop end end
 
 #fold [*, a:ptr, n:int, x | f] -> [* | y]
-word fold with a n x f in n @ for i in a @ i 8 * + @ x @ f @ call x swap ! end x @ end end
+word fold let a n x f in n for i in a i 8 * + @ x f call x! end x end end
 
 #tree [*, n | f] -> [* | sum]
 # Calls itself with the address; leaves a loop and the word.
@@ -36,7 +36,7 @@ word pass-on let a n f in a n f each-sum a n 1 - f each-sum - end end
 
 #changed [*, x | f] -> [* | y]
 # Its local is set: no copy.
-word changed with x f in x @ f @ call f &half ! f @ call end end
+word changed let x f in x f call &half f! f call end end
 
 #either2 [*, how:flag, x | f:any] -> [* | y]
 # Runs an address or a quotation: a copy for each, by what it is given.

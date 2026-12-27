@@ -470,7 +470,7 @@ word __nv-op-word
     let fs ops i line file in
         ops i list-get "data" _nv-get let n in
             n _nv-def let r in
-                # (none: a cell of with, let or for, or a word to come)
+                # (none: a cell of let or for, or a word to come)
                 r nil? if
                     n "__wl_" string-starts-with? n "__with_" string-starts-with? or n "__loop_index_" string-starts-with? or not if
                         fs n line file __nv-calls

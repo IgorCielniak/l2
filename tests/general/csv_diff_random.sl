@@ -34,7 +34,7 @@ end
 word of
     let n set m in
         n 1 + strbuf_new
-        n upto drop set m rnd + u8@ strbuf_append_char end
+        n for set m rnd + u8@ strbuf_append_char end
         strbuf_detach
     end
 end
@@ -42,10 +42,10 @@ end
 word parsed
     let text:str sep in
         text sep csv_parse_sep let rows in
-            rows da_len upto rows swap da_get let row in
+            rows da_len for j in j rows swap da_get let row in
                 out @ row strlist_len strbuf_append_int "[" strbuf_append drop
-                row strlist_len upto
-                    row swap strlist_get let s:str in
+                row strlist_len for k in
+                    k row swap strlist_get let s:str in
                         out @ s strbuf_append "|" strbuf_append drop
                         s + u8@ if "a field without its NUL" puts end
                     end
@@ -64,7 +64,7 @@ end
 word numbers
     let n k in
         16 strbuf_new
-        n upto drop
+        n for
             k rnd strbuf_append_int k 2 % if "x, a line with some more text" strbuf_append end
             "\n" strbuf_append
         end

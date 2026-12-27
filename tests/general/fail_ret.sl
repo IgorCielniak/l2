@@ -20,11 +20,11 @@ word chosen dup 5 < if 10 * else drop EPERM fail-ret end end
 # In loops and frames: their cells are dropped.
 #deep [* | n:int] -> [* | res:int]
 word deep
-    with n in
+    let n in
         defer "left" puts end
         3 for i in
             2 for k in
-                i 10 * k + n @ == if ENOSPC fail-ret end
+                i 10 * k + n == if ENOSPC fail-ret end
             end
         end
     end

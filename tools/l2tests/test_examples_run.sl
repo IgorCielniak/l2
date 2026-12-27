@@ -238,8 +238,8 @@ word header
     let nm nmn in
         __head @ __headn @ "\r\n" split
         let sl in
-            sl strlist_len upto
-                dup if
+            sl strlist_len for j in
+                j dup if
                     sl swap strlist_get 58 str_cut
                     let h hn t tn found in
                         found h hn nm nmn streq and if t tn trim ret end
@@ -366,7 +366,7 @@ end
 word first-lines
     let sl n in
         ""
-        sl strlist_len n min upto sl swap strlist_get str_cat "\n" str_cat end
+        sl strlist_len n min for j in j sl swap strlist_get str_cat "\n" str_cat end
     end
 end
 
@@ -481,14 +481,14 @@ test "the async HTTP server"
             # then the replies are read
             50 cells alloc
             let fds in
-                50 upto
-                    port connect-to
+                50 for j in
+                    j port connect-to
                     dup 0 >= if dup "GET" "/hello" port request-text send-text end
                     fds rot rot cell!
                 end
                 0
-                50 upto
-                    fds swap cell@
+                50 for j in
+                    j fds swap cell@
                     dup 0 >= if
                         reply-of 0 parse-reply
                         status 200 == body "Hello from L2!\n" streq and if 1 + end

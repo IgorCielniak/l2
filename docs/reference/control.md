@@ -5,7 +5,7 @@ Decisions, loops and `match`. (Part of the [language reference](README.md).)
 - [`if`, `elif` and `else`](#if-elif-and-else)
 - [`and-if` and `or-if`](#and-if-and-or-if)
 - [`for`](#for)
-- [`upto` and `range`](#upto-and-range)
+- [`range`](#range)
 - [`while ... do ... end`](#while--do--end)
 - [`begin ... again`](#begin--again)
 - [`break` and `continue`](#break-and-continue)
@@ -22,7 +22,7 @@ there is one. `elif` chains another test: `c1 if A elif c2 if B else C end`
 runs A when c1 holds, else B when c2 holds, else C, and one `end` closes the whole
 chain. The code between an `elif` and its `if` is the next condition, written as
 any code (it runs only when the tests before it failed); it may hold whole blocks
-(a `for`, a `with`, a `match`, an `if` inside one of those), and the first `if` at
+(a `for`, a `let`, a `match`, an `if` inside one of those), and the first `if` at
 the `elif`'s own level is the one that continues the chain:
 
 ```l2
@@ -57,7 +57,7 @@ An `elif` that no `if` follows before the branch ends, and an `elif` outside an
 
 An `if` after an `else` is a block of its own, with its own `end`:
 `c1 if A else c2 if B else C end end` is the chain above written as nested blocks.
-Loops, `with` and `match` always need their own `end`, and so does the definition.
+Loops, `let` and `match` always need their own `end`, and so does the definition.
 Older code chained by layout (an `if` on the same line as an `else` continued the
 else's chain, and the parser counted the `end`s that followed); `build/l2migrate`
 (tools/migrate.sl) rewrites such code into `elif` chains, given an l2s from before
@@ -123,9 +123,9 @@ A loop can read its index, counting up from 0 to N - 1:
 `N for NAME in BODY end` names it, and NAME in the body pushes it (`for`, a
 name, then `in`); `K loop-index` pushes the index of the loop K loops out from
 the innermost one around it (K an integer literal, 0 the innermost), named or
-not. A read reaches any loop of the same definition around it, through `with`
+not. A read reaches any loop of the same definition around it, through `let`
 blocks, cells moved with `>r`, `match`, `try`, `if` and `else` and other loops
-between, and `r@` still reads the counter. A `with` local of the same name
+between, and `r@` still reads the counter. A `let` local of the same name
 opened inside the loop hides the loop's name, and a loop's name an outer local's.
 
 A loop whose index is read keeps N on the return stack beside its counter (the
@@ -155,27 +155,19 @@ end
 04 13 22 31 
 ```
 
-## `upto` and `range`
+## `range`
 
-arr.sl's counted loops: `N upto BODY end` runs the body for each i from 0 to
-N - 1, and `A B range BODY end` for each i from A to B - 1, with i pushed at the
-start of each iteration (the body takes it). A limit at or below the start runs
-the body not at all. The counter and the limit live in a `with` frame, not on
-the return stack, so `r@` inside reads an enclosing `for`'s counter, and `ret`,
-`break` and `continue` need nothing dropped.
-
-Both take a name for the index as `for` does: `N upto NAME in BODY end`
-and `A B range NAME in BODY end` push nothing at the start of each iteration,
-and NAME in the body pushes the index (from 0, or from A). Each is a `for` loop
-then (range's keeps B on the return stack under its counter), so `loop-index`
-reads it too, and `r@` reads its counter.
+arr.sl's `A B range NAME in BODY end` runs BODY with NAME A, A + 1, ... B - 1, and not at all
+when B is A or less. It is a `for` loop of B - A turns (with B kept on the return stack under
+its counter), so `loop-index` reads its index too, and `r@` its counter. The name must be given:
+to have the index on the stack, write it (`2 5 range i in i ... end`).
 
 ```l2
 import stdlib.sl
 import arr.sl
 
 word main
-  4 upto i in i puti end cr                             # 0123
+  4 for i in i puti end cr                             # 0123
   2 5 range i in i puti 0 loop-index puti end cr        # 223344
   0
 end
@@ -191,9 +183,9 @@ import stdlib.sl
 import arr.sl
 
 word main
-  4 upto puti end cr                                    # 0123
-  2 5 range puti end cr                                 # 234
-  0 10 upto + end puti cr                               # 45
+  4 for j in j puti end cr                                    # 0123
+  2 5 range j in j puti end cr                                 # 234
+  0 10 for j in j + end puti cr                               # 45
   0
 end
 ```
@@ -219,7 +211,7 @@ They work in `for`, `while` and `begin` loops and act on the innermost one.
 `break` leaves it (dropping a `for` loop's counter); `continue` goes on with the
 next iteration (in `for` it counts the iteration, in `while` it tests the
 condition again, in `begin` it goes back to `begin`). Outside a loop they are an
-error. Leaving a `with` block this way drops its frame.
+error. Leaving a `let` block this way drops its frame.
 
 ```l2
 import stdlib.sl

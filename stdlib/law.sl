@@ -18,7 +18,7 @@
 #
 # LEFT and RIGHT are code without branches: words, constants, literals, &word
 # and holes.  A hole stands for one value that costs nothing to make: a literal,
-# a constant, &word, or the name of a `let`, `with` or `for`.
+# a constant, &word, or the name of a `let` or `for`.
 #
 #   $x           any such value of one cell
 #   $x:int       a literal: int, float, char or string (a string is two cells)
@@ -142,7 +142,7 @@ compile-only
 # as the body of a word, which it would end or change.
 word _law-no-block
     let t in
-        "if else elif end while do begin again for upto range in let with match defer try catch finally ret break continue word macro struct law trusted-law `" " " string-split t token-lexeme list-contains? if
+        "if else elif end while do begin again for range in let match defer try catch finally ret break continue word macro struct law trusted-law `" " " string-split t token-lexeme list-contains? if
             "`" t token-lexeme string-append "`: a law is code without branches and blocks: words, constants, literals and holes" string-append t _law-bad
         end
     end

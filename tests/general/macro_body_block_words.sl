@@ -1,10 +1,10 @@
-# A macro's body goes on past the end of an upto or range block in
+# A macro's body goes on past the end of a for or range block in
 # it, and of a match around one.
 import stdlib.sl
 import arr.sl
 
 macro counted ()
-    0 4 upto + end 6 == if `"counted"` emit else `"wrong"` emit end
+    0 4 for j in j + end 6 == if `"counted"` emit else `"wrong"` emit end
 ;
 
 # (compile-time code: the match tests the token after the macro)

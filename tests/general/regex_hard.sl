@@ -12,9 +12,9 @@ import arr.sl
 #show [* | re:ptr] -> [*]
 word show
     let re in
-        re regex_groups upto let g in
+        re regex_groups for g in
             " " write_buf re g regex_group swap puti "-" write_buf puti
-        end end
+        end
     end
 end
 
@@ -26,9 +26,9 @@ word t
             # pieces of 1000 bytes
             s 999 + 1000 / dup 1 + 16 * halloc
             let a n ps in
-                n upto let i in
+                n for i in
                     ps i 16 * + dup a i 1000 * + ! 8 + s nip i 1000 * - 1000 min !
-                end end
+                end
                 " |" write_buf
                 re ps n 0 regex_search_pieces if re show else " none" write_buf end cr
                 ps hfree
@@ -56,9 +56,7 @@ word first
         p 0 regex_compile let re in
             re 0 == if regex_error puts ret end
             re t regex_search not if "none" puts re regex_free ret end
-            re regex_groups 4 min upto
-                let g in re g regex_group swap puti "-" write_buf puti " " write_buf end
-            end cr
+            re regex_groups 4 min for g in re g regex_group swap puti "-" write_buf puti " " write_buf end cr
             re regex_free
         end
     end

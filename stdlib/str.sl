@@ -87,8 +87,8 @@ end
 #ends_with? [*, addr:ptr, len:int, suffix_addr:ptr | suffix_len:int] -> [* | flag:flag]
 # 1 when the string ends with suffix, else 0.
 word ends_with?
-    with s n p m in
-        m @ n @ > if 0 else s @ n @ + m @ - p @ m @ memeq end
+    let s n p m in
+        m n > if 0 else s n + m - p m memeq end
     end
 end
 
@@ -213,15 +213,15 @@ end
 # The index of the first occurrence of sub at or after start, or -1.  An
 # empty sub is found at start itself (when start is within the string).
 word index_of_from
-    with s n sub m start in
-        start @ 0 < start @ n @ > or if -1 ret end
-        m @ 0 == if start @ ret end
-        n @ m @ - start @ < if -1 ret end
-        m @ 1 == if
-            s @ start @ + n @ start @ - sub @ u8@ index_of_byte
-            dup 0 >= if start @ + end ret
+    let s n sub m start in
+        start 0 < start n > or if -1 ret end
+        m 0 == if start ret end
+        n m - start < if -1 ret end
+        m 1 == if
+            s start + n start - sub u8@ index_of_byte
+            dup 0 >= if start + end ret
         end
-        s @ n @ sub @ m @ start @ __str_find
+        s n sub m start __str_find
     end
 end
 
@@ -232,15 +232,15 @@ word index_of 0 index_of_from end
 #last_index_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | index:int]
 # The index of the last occurrence of sub, or -1 (len for an empty sub).
 word last_index_of
-    with s n sub m in
-        m @ n @ > if -1 ret end
-        m @ 0 == if n @ ret end
+    let s n sub m in
+        m n > if -1 ret end
+        m 0 == if n ret end
         # the places from the last on: those of sub's first byte
-        n @ m @ - 1 +
+        n m - 1 +
         begin
-            s @ swap sub @ u8@ last_index_of_byte
+            s swap sub u8@ last_index_of_byte
             ?ret
-            s @ over + sub @ m @ memeq if ret end
+            s over + sub m memeq if ret end
         again
     end
 end
@@ -295,13 +295,13 @@ word contains? index_of 0 >= end
 #count_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | n:int]
 # The number of non-overlapping occurrences of sub (0 for an empty sub).
 word count_of
-    0 0 with s n sub m count pos in
-        m @ 0 == if 0 ret end
+    0 0 let s n sub m count_ pos in
+        m 0 == if 0 ret end
         begin
-            s @ n @ sub @ m @ pos @ index_of_from
-            dup 0 < if drop count @ ret end
-            m @ + pos swap !
-            count count @ 1 + !
+            s n sub m pos index_of_from
+            dup 0 < if drop count_ ret end
+            m + pos!
+            count_ 1 + count_!
         again
     end
 end
@@ -336,16 +336,16 @@ word strlist_free da_free end
 # parts of the string itself.  Empty parts are kept ("a,,b" gives a, "",
 # b); an empty sep gives the whole string as the only part.
 word split
-    0 with s n sep m pos in
+    0 let s n sep m pos in
         strlist_new
-        m @ 0 == if s @ n @ strlist_push ret end
+        m 0 == if s n strlist_push ret end
         begin
-            s @ n @ sep @ m @ pos @ index_of_from
+            s n sep m pos index_of_from
             dup 0 < if
-                drop s @ pos @ + n @ pos @ - strlist_push ret
+                drop s pos + n pos - strlist_push ret
             end
-            >r s @ pos @ + r@ pos @ - strlist_push
-            r> m @ + pos swap !
+            >r s pos + r@ pos - strlist_push
+            r> m + pos!
         again
     end
 end
@@ -353,15 +353,15 @@ end
 #split_char [*, addr:ptr, len:int | byte:byte] -> [* | own sl:ptr]
 # The parts of the string between occurrences of the byte (see split).
 word split_char
-    0 with s n c pos in
+    0 let s n c pos in
         strlist_new
         begin
-            s @ pos @ + n @ pos @ - c @ index_of_byte
+            s pos + n pos - c index_of_byte
             dup 0 < if
-                drop s @ pos @ + n @ pos @ - strlist_push ret
+                drop s pos + n pos - strlist_push ret
             end
-            >r s @ pos @ + r@ strlist_push
-            r> pos @ + 1 + pos swap !
+            >r s pos + r@ strlist_push
+            r> pos + 1 + pos!
         again
     end
 end
@@ -372,22 +372,22 @@ end
 # last line and does not start another ("" has no lines).  A carriage
 # return before a newline stays in its line.
 word lines
-    with s n in
-        n @ 0 == if strlist_new ret end
-        s @ n @ + 1 - u8@ 10 == if n n @ 1 - ! end
-        s @ n @ 10 split_char
+    let s n in
+        n 0 == if strlist_new ret end
+        s n + 1 - u8@ 10 == if n 1 - n! end
+        s n 10 split_char
     end
 end
 
 #join [*, sl:ptr, sep_addr:ptr | sep_len:int] -> [*, own addr:ptr | len:int]
 # The strings of the list with sep between them, as a new string.
 word join
-    with sl sep m in
+    let sl sep m in
         64 strbuf_new
-        sl @ strlist_len for
-            sl @ strlist_len r@ -
-            dup 0 > if swap sep @ m @ strbuf_append swap end
-            sl @ swap strlist_get strbuf_append
+        sl strlist_len for
+            sl strlist_len r@ -
+            dup 0 > if swap sep m strbuf_append swap end
+            sl swap strlist_get strbuf_append
         end
         strbuf_detach
     end
@@ -491,18 +491,18 @@ word to_lower str_copy to_lower! end
 # A copy of the string with every (non-overlapping) occurrence of old
 # replaced by new; an empty old replaces nothing.
 word replace
-    0 with s n old m new k pos in
-        n @ 16 + strbuf_new
-        m @ 0 > if
+    0 let s n old m new k pos in
+        n 16 + strbuf_new
+        m 0 > if
             begin
-                s @ n @ old @ m @ pos @ index_of_from
+                s n old m pos index_of_from
                 dup 0 < if drop break end
-                >r s @ pos @ + r@ pos @ - strbuf_append
-                new @ k @ strbuf_append
-                r> m @ + pos swap !
+                >r s pos + r@ pos - strbuf_append
+                new k strbuf_append
+                r> m + pos!
             again
         end
-        s @ pos @ + n @ pos @ - strbuf_append
+        s pos + n pos - strbuf_append
         strbuf_detach
     end
 end
@@ -597,26 +597,26 @@ end
 # the signed 64-bit range; the others may use all 64 bits
 # (0xffffffffffffffff is -1).  ok is 0 (and value 0) for anything else.
 word parse_int
-    0 with s n negative in
-        n @ 0 > if
-            s @ u8@ 45 == s @ u8@ 43 == or if
-                s @ u8@ 45 == negative swap !
-                s s @ 1 + ! n n @ 1 - !
+    0 let s n negative in
+        n 0 > if
+            s u8@ 45 == s u8@ 43 == or if
+                s u8@ 45 == negative!
+                s 1 + s! n 1 - n!
             end
         end
-        s @ n @ __base_prefix
-        with base in
-            base @ parse_base
+        s n __base_prefix
+        let base in
+            base parse_base
             not if drop 0 0 ret end
-            base @ 10 == if
-                negative @ if
+            base 10 == if
+                negative if
                     dup 1 63 shl u> if drop 0 0 ret end
                     neg
                 else
                     dup 0 < if drop 0 0 ret end
                 end
             else
-                negative @ if neg end
+                negative if neg end
             end
             1
         end
@@ -657,9 +657,9 @@ __str_reserve
 # buffer that the next int>str, int>hex or int>base call overwrites; ""
 # for another base.
 word int>base
-    with n base in
-        base @ 2 < base @ 36 > or if __str_num_buf 0 ret end
-        __str_num_buf dup n @ base @ 0 uint>buf over -
+    let n base in
+        base 2 < base 36 > or if __str_num_buf 0 ret end
+        __str_num_buf dup n base 0 uint>buf over -
     end
 end
 
@@ -722,9 +722,9 @@ end
 # rest of the string and the code point.
 word utf8_next
     2dup utf8_decode
-    with cp size in
-        swap size @ + swap size @ -
-        cp @
+    let cp size in
+        swap size + swap size -
+        cp
     end
 end
 
@@ -751,9 +751,9 @@ word utf8_valid?
             8 - swap 8 + swap
         else
             2dup utf8_decode
-            with cp size in
-                cp @ 65533 == size @ 1 == and if 2drop 0 ret end
-                swap size @ + swap size @ -
+            let cp size in
+                cp 65533 == size 1 == and if 2drop 0 ret end
+                swap size + swap size -
             end
         end
     end
@@ -765,26 +765,26 @@ end
 # number of bytes; a value that is no code point (negative, a surrogate,
 # past U+10FFFF) is written as U+FFFD.
 word utf8_encode
-    with buf cp in
-        cp @ 0 < cp @ 1114111 > or cp @ 55296 >= cp @ 57343 <= and or if
-            cp 65533 !
+    let buf cp in
+        cp 0 < cp 1114111 > or cp 55296 >= cp 57343 <= and or if
+            65533 cp!
         end
-        cp @ 128 < if buf @ cp @ u8! 1 ret end
-        cp @ 2048 < if
-            buf @ cp @ 6 shr 192 bor u8!
-            buf @ 1 + cp @ 63 band 128 bor u8!
+        cp 128 < if buf cp u8! 1 ret end
+        cp 2048 < if
+            buf cp 6 shr 192 bor u8!
+            buf 1 + cp 63 band 128 bor u8!
             2 ret
         end
-        cp @ 65536 < if
-            buf @ cp @ 12 shr 224 bor u8!
-            buf @ 1 + cp @ 6 shr 63 band 128 bor u8!
-            buf @ 2 + cp @ 63 band 128 bor u8!
+        cp 65536 < if
+            buf cp 12 shr 224 bor u8!
+            buf 1 + cp 6 shr 63 band 128 bor u8!
+            buf 2 + cp 63 band 128 bor u8!
             3 ret
         end
-        buf @ cp @ 18 shr 240 bor u8!
-        buf @ 1 + cp @ 12 shr 63 band 128 bor u8!
-        buf @ 2 + cp @ 6 shr 63 band 128 bor u8!
-        buf @ 3 + cp @ 63 band 128 bor u8!
+        buf cp 18 shr 240 bor u8!
+        buf 1 + cp 12 shr 63 band 128 bor u8!
+        buf 2 + cp 6 shr 63 band 128 bor u8!
+        buf 3 + cp 63 band 128 bor u8!
         4
     end
 end
@@ -792,9 +792,9 @@ end
 #strbuf_append_utf8 [*, sb:ptr | cp:int] -> [* | sb:ptr]
 # Appends the code point as UTF-8.
 word strbuf_append_utf8
-    with sb cp in
-        sb @ 4 strbuf_reserve
-        dup strbuf_data over strbuf_len + cp @ utf8_encode
+    let sb cp in
+        sb 4 strbuf_reserve
+        dup strbuf_data over strbuf_len + cp utf8_encode
         over strbuf_len + over 8 + swap !
     end
 end
@@ -809,29 +809,29 @@ end
 # whether it matched, and the index after the class (i itself when the
 # class has no "]").
 word __str_glob_class
-    with c p pn i in
-        i @ 1 + 0 0
-        with j ng m in
-            j @ pn @ < if p @ j @ + u8@ dup '!' == swap '^' == or if 1 ng swap ! j @ 1 + j swap ! end end
-            j @
-            with start in
+    let c p pn i in
+        i 1 + 0 0
+        let j ng m in
+            j pn < if p j + u8@ dup '!' == swap '^' == or if 1 ng! j 1 + j! end end
+            j
+            let start in
                 begin
-                    j @ pn @ >= if 0 i @ ret end
-                    p @ j @ + u8@ ']' == j @ start @ > and if break end
-                    j @ 2 + pn @ < if
-                        p @ j @ + 1 + u8@ '-' == p @ j @ + 2 + u8@ ']' != and
+                    j pn >= if 0 i ret end
+                    p j + u8@ ']' == j start > and if break end
+                    j 2 + pn < if
+                        p j + 1 + u8@ '-' == p j + 2 + u8@ ']' != and
                     else
                         0
                     end
                     if
-                        c @ p @ j @ + u8@ >= c @ p @ j @ + 2 + u8@ <= and if 1 m swap ! end
-                        j @ 3 + j swap !
+                        c p j + u8@ >= c p j + 2 + u8@ <= and if 1 m! end
+                        j 3 + j!
                     else
-                        c @ p @ j @ + u8@ == if 1 m swap ! end
-                        j @ 1 + j swap !
+                        c p j + u8@ == if 1 m! end
+                        j 1 + j!
                     end
                 again
-                m @ ng @ if not end j @ 1 +
+                m ng if not end j 1 +
             end
         end
     end
@@ -842,49 +842,49 @@ end
 # bytes, ? any one byte, [abc] [a-z] a byte of the class, [!abc] (or
 # [^abc]) a byte not in it; any other byte matches itself, as fnmatch's.
 word glob_match?
-    with s sn p pn in
+    let s sn p pn in
         0 0 -1 0
-        with si pi star mark in
+        let si pi star mark in
             begin
-                si @ sn @ >= if break end
-                pi @ pn @ < if p @ pi @ + u8@ else 0 end
-                with pc in
-                    pi @ pn @ < pc @ '*' == and if
-                        pi @ star swap ! si @ mark swap ! pi @ 1 + pi swap !
+                si sn >= if break end
+                pi pn < if p pi + u8@ else 0 end
+                let pc in
+                    pi pn < pc '*' == and if
+                        pi star! si mark! pi 1 + pi!
                     else
                         0
-                        pi @ pn @ < if
-                            pc @ '?' == if
-                                drop 1 pi @ 1 + pi swap !
+                        pi pn < if
+                            pc '?' == if
+                                drop 1 pi 1 + pi!
                             else
-                                pc @ '[' == if
-                                    s @ si @ + u8@ p @ pn @ pi @ __str_glob_class
-                                    dup pi @ == if
+                                pc '[' == if
+                                    s si + u8@ p pn pi __str_glob_class
+                                    dup pi == if
                                         2drop
-                                        s @ si @ + u8@ '[' == if drop 1 pi @ 1 + pi swap ! end
+                                        s si + u8@ '[' == if drop 1 pi 1 + pi! end
                                     else
-                                        swap if pi swap ! drop 1 else drop end
+                                        swap if pi! drop 1 else drop end
                                     end
                                 else
-                                    s @ si @ + u8@ pc @ == if drop 1 pi @ 1 + pi swap ! end
+                                    s si + u8@ pc == if drop 1 pi 1 + pi! end
                                 end
                             end
                         end
                         if
-                            si @ 1 + si swap !
+                            si 1 + si!
                         else
-                            star @ 0 < if 0 ret end
-                            star @ 1 + pi swap ! mark @ 1 + dup mark swap ! si swap !
+                            star 0 < if 0 ret end
+                            star 1 + pi! mark 1 + dup mark! si!
                         end
                     end
                 end
             again
             begin
-                pi @ pn @ < if p @ pi @ + u8@ '*' == else 0 end
+                pi pn < if p pi + u8@ '*' == else 0 end
                 not if break end
-                pi @ 1 + pi swap !
+                pi 1 + pi!
             again
-            pi @ pn @ ==
+            pi pn ==
         end
     end
 end
@@ -897,12 +897,12 @@ end
 # the part after it, and 1; without one, the whole string, an empty tail
 # at its end, and 0.
 word str_cut
-    with a n c in
-        a @ n @ c @ index_of_byte
+    let a n c in
+        a n c index_of_byte
         dup 0 < if
-            drop a @ n @ a @ n @ + 0 0
+            drop a n a n + 0 0
         else
-            with i in a @ i @ a @ i @ + 1 + n @ i @ - 1 - 1 end
+            let i in a i a i + 1 + n i - 1 - 1 end
         end
     end
 end
@@ -911,11 +911,11 @@ end
 # The string without the prefix, and 1, when it starts with it; else the
 # string and 0.
 word strip_prefix
-    with a n p pn in
-        a @ n @ p @ pn @ starts_with? if
-            a @ pn @ + n @ pn @ - 1
+    let a n p pn in
+        a n p pn starts_with? if
+            a pn + n pn - 1
         else
-            a @ n @ 0
+            a n 0
         end
     end
 end
@@ -924,11 +924,11 @@ end
 # The string without the suffix, and 1, when it ends with it; else the
 # string and 0.
 word strip_suffix
-    with a n p pn in
-        a @ n @ p @ pn @ ends_with? if
-            a @ n @ pn @ - 1
+    let a n p pn in
+        a n p pn ends_with? if
+            a n pn - 1
         else
-            a @ n @ 0
+            a n 0
         end
     end
 end
@@ -1018,14 +1018,14 @@ end
 word split_ws
     over +                              # a end
     strlist_new
-    with a end_ sl in
+    let a end_ sl in
         begin
-            a @ end_ @ 0 __str_ws dup end_ @ >= if drop break end
-            dup end_ @ 1 __str_ws       # a field's start and end
-            dup a swap !
-            over - sl @ -rot strlist_push sl swap !
+            a end_ 0 __str_ws dup end_ >= if drop break end
+            dup end_ 1 __str_ws         # a field's start and end
+            dup a!
+            over - sl -rot strlist_push sl!
         again
-        sl @
+        sl
     end
 end
 
@@ -1034,49 +1034,49 @@ end
 # neighbours that turn a into b (the optimal string alignment distance),
 # or limit + 1 once it is known to be more than limit.
 word edit_distance
-    with a n b m lim in
-        n @ m @ - abs lim @ > if lim @ 1 + ret end
-        m @ 1 + 24 * halloc
-        dup dup m @ 1 + 8 * + dup m @ 1 + 8 * + -1
-        with buf p2 p cr res in
-            m @ 1 + upto p @ swap dup cell! end
+    let a n b m lim in
+        n m - abs lim > if lim 1 + ret end
+        m 1 + 24 * halloc
+        dup dup m 1 + 8 * + dup m 1 + 8 * + -1
+        let buf p2 p cr res in
+            m 1 + for j in j p swap dup cell! end
             1
-            with i in
-                while i @ n @ <= res @ 0 < and do
-                    cr @ 0 i @ cell!
-                    i @
-                    with best in
+            let i in
+                while i n <= res 0 < and do
+                    cr 0 i cell!
+                    i
+                    let best in
                         1
-                        with j in
-                            while j @ m @ <= do
-                                a @ i @ + 1 - u8@ b @ j @ + 1 - u8@ != 
-                                with cost in
-                                    p @ j @ cell@ 1 +
-                                    cr @ j @ 1 - cell@ 1 + min
-                                    p @ j @ 1 - cell@ cost @ + min
-                                    i @ 1 > j @ 1 > and if
-                                        a @ i @ + 1 - u8@ b @ j @ + 2 - u8@ ==
-                                        a @ i @ + 2 - u8@ b @ j @ + 1 - u8@ == and if
-                                            p2 @ j @ 2 - cell@ 1 + min
+                        let j in
+                            while j m <= do
+                                a i + 1 - u8@ b j + 1 - u8@ != 
+                                let cost in
+                                    p j cell@ 1 +
+                                    cr j 1 - cell@ 1 + min
+                                    p j 1 - cell@ cost + min
+                                    i 1 > j 1 > and if
+                                        a i + 1 - u8@ b j + 2 - u8@ ==
+                                        a i + 2 - u8@ b j + 1 - u8@ == and if
+                                            p2 j 2 - cell@ 1 + min
                                         end
                                     end
-                                    dup cr @ j @ rot cell!
-                                    best @ min best swap !
+                                    dup cr j rot cell!
+                                    best min best!
                                 end
-                                j 1 +!
+                                j 1 + j!
                             end
                         end
-                        best @ lim @ > if res lim @ 1 + ! end
+                        best lim > if lim 1 + res! end
                     end
-                    p2 @ p @ cr @
-                    with t0 t1 t2 in
-                        p2 t1 @ ! p t2 @ ! cr t0 @ !
+                    p2 p cr
+                    let t0 t1 t2 in
+                        t1 p2! t2 p! t0 cr!
                     end
-                    i 1 +!
+                    i 1 + i!
                 end
             end
-            res @ 0 < if p @ m @ cell@ else res @ end
-            buf @ hfree
+            res 0 < if p m cell@ else res end
+            buf hfree
         end
     end
 end
@@ -1127,9 +1127,9 @@ end
 #str_repeat [*, addr:ptr, len:int | n:int] -> [*, own addr:ptr | len:int]
 # The string n times over, as a new string (free it with str_free).
 word str_repeat
-    with a k n in
-        k @ n @ 0 max * 1 + strbuf_new
-        n @ for a @ k @ strbuf_append end
+    let a k n in
+        k n 0 max * 1 + strbuf_new
+        n for a k strbuf_append end
         strbuf_detach
     end
 end
@@ -1138,10 +1138,10 @@ end
 # A new string (free it with str_free): the string with copies of the
 # byte before it up to width bytes (a longer string as it is).
 word pad_left
-    with a n w c in
-        w @ n @ max 1 + strbuf_new
-        w @ 0 max n @ - c @ _strbuf_fill
-        a @ n @ strbuf_append strbuf_detach
+    let a n w c in
+        w n max 1 + strbuf_new
+        w 0 max n - c _strbuf_fill
+        a n strbuf_append strbuf_detach
     end
 end
 
@@ -1149,10 +1149,10 @@ end
 # A new string (free it with str_free): the string with copies of the
 # byte after it up to width bytes.
 word pad_right
-    with a n w c in
-        w @ n @ max 1 + strbuf_new
-        a @ n @ strbuf_append
-        w @ 0 max n @ - c @ _strbuf_fill
+    let a n w c in
+        w n max 1 + strbuf_new
+        a n strbuf_append
+        w 0 max n - c _strbuf_fill
         strbuf_detach
     end
 end
@@ -1160,8 +1160,8 @@ end
 #__str_line [*, addr:ptr, len:int | i:int] -> [* | n:int]
 # The length of the line starting at index i, without its newline.
 word __str_line
-    with a n i in
-        a @ i @ + n @ i @ - 10 index_of_byte dup 0 < if drop n @ i @ - end
+    let a n i in
+        a i + n i - 10 index_of_byte dup 0 < if drop n i - end
     end
 end
 
@@ -1180,19 +1180,19 @@ end
 # not blank (only spaces, tabs and carriage returns), as Python's
 # textwrap.indent.
 word indent
-    with a len k in
-        len @ 2 * 16 + strbuf_new 0
-        with sb i in
-            while i @ len @ < do
-                a @ len @ i @ __str_line
-                with ln in
-                    a @ i @ + ln @ __str_blank? not if sb @ k @ 32 _strbuf_fill drop end
+    let a len k in
+        len 2 * 16 + strbuf_new 0
+        let sb i in
+            while i len < do
+                a len i __str_line
+                let ln in
+                    a i + ln __str_blank? not if sb k 32 _strbuf_fill drop end
                     # the line and its newline (when it has one)
-                    sb @ a @ i @ + ln @ i @ + 1 + len @ min i @ - strbuf_append drop
-                    i i @ ln @ + 1 + !
+                    sb a i + ln i + 1 + len min i - strbuf_append drop
+                    i ln + 1 + i!
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -1202,47 +1202,47 @@ end
 # spaces and tabs all lines that are not blank begin with taken away, and
 # lines of only spaces and tabs emptied.
 word dedent
-    with a n in
+    let a n in
         # the margin: the longest run of spaces and tabs every line that is
         # not blank starts with
         0 -1 0
-        with m mn i in
-            while i @ n @ < do
-                a @ n @ i @ __str_line
-                with ln in
-                    0 while dup ln @ < if a @ i @ + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
-                    with k in
-                        k @ ln @ < if
-                            mn @ 0 < if
-                                m a @ i @ + ! mn k @ !
+        let m mn i in
+            while i n < do
+                a n i __str_line
+                let ln in
+                    0 while dup ln < if a i + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                    let k in
+                        k ln < if
+                            mn 0 < if
+                                a i + m! k mn!
                             else
                                 0
-                                while dup mn @ < over k @ < and if
-                                    m @ over + u8@ a @ i @ + 2 pick + u8@ ==
+                                while dup mn < over k < and if
+                                    m over + u8@ a i + 2 pick + u8@ ==
                                 else 0 end do 1 + end
-                                mn swap !
+                                mn!
                             end
                         end
                     end
-                    i i @ ln @ + 1 + !
+                    i ln + 1 + i!
                 end
             end
-            mn @ 0 max mn swap !
-            n @ 1 + strbuf_new
-            i 0 !
-            with sb in
-                while i @ n @ < do
-                    a @ n @ i @ __str_line
-                    with ln in
-                        0 while dup ln @ < if a @ i @ + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
-                        ln @ < if
-                            sb @ a @ i @ + mn @ + ln @ mn @ - strbuf_append drop
+            mn 0 max mn!
+            n 1 + strbuf_new
+            0 i!
+            let sb in
+                while i n < do
+                    a n i __str_line
+                    let ln in
+                        0 while dup ln < if a i + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                        ln < if
+                            sb a i + mn + ln mn - strbuf_append drop
                         end
-                        i @ ln @ + n @ < if sb @ 10 strbuf_append_char drop end
-                        i i @ ln @ + 1 + !
+                        i ln + n < if sb 10 strbuf_append_char drop end
+                        i ln + 1 + i!
                     end
                 end
-                sb @ strbuf_detach
+                sb strbuf_detach
             end
         end
     end
@@ -1251,8 +1251,8 @@ end
 #__str_esc_byte [*, sb:ptr | byte:byte] -> [* | sb:ptr]
 # Appends the byte, escaped as in a C string when it needs to be.
 word __str_esc_byte
-    with c in
-        c @ match
+    let c in
+        c match
             [10] => "\\n" strbuf_append
             [9] => "\\t" strbuf_append
             [13] => "\\r" strbuf_append
@@ -1260,12 +1260,12 @@ word __str_esc_byte
             [34] => "\\\"" strbuf_append
             [92] => "\\\\" strbuf_append
             [_] =>
-                c @ 32 < c @ 127 == or if
+                c 32 < c 127 == or if
                     "\\x" strbuf_append
-                    c @ 4 shr hex_char strbuf_append_char
-                    c @ 15 band hex_char strbuf_append_char
+                    c 4 shr hex_char strbuf_append_char
+                    c 15 band hex_char strbuf_append_char
                 else
-                    c @ strbuf_append_char
+                    c strbuf_append_char
                 end
         end
     end
@@ -1276,20 +1276,20 @@ end
 # string literal, \n \t \r \0 \" \\ for those bytes and \xHH for the
 # other control bytes (bytes from 128 on stay as they are).
 word str_escape
-    with a n in
-        n @ 2 * 1 + strbuf_new
+    let a n in
+        n 2 * 1 + strbuf_new
         # the bytes that stay, a run at a time
         0
-        while dup n @ < do
+        while dup n < do
             # (of 64 at most: 127 is a control byte here too, and looked for
             # in the run)
-            a @ over + n @ 2 pick - 64 min 2dup _plain_len
+            a over + n 2 pick - 64 min 2dup _plain_len
             nip 2dup 127 index_of_byte dup 0 >= if nip else drop end
             nip over +
-            with i j in
-                a @ i @ + j @ i @ - strbuf_append
-                j @ n @ < if a @ j @ + u8@ __str_esc_byte end
-                j @ 1 +
+            let i j in
+                a i + j i - strbuf_append
+                j n < if a j + u8@ __str_esc_byte end
+                j 1 +
             end
         end
         drop
@@ -1321,44 +1321,44 @@ end
 # UTF-8); ok is 0 (and the string what was read before it) at a backslash
 # followed by anything else, or ending the string.
 word str_unescape
-    with a n in
-        n @ 1 + strbuf_new 0 1
-        with sb i ok in
-            while i @ n @ < ok @ and do
+    let a n in
+        n 1 + strbuf_new 0 1
+        let sb i ok in
+            while i n < ok and do
                 # the bytes before the next backslash, a run at a time
-                a @ i @ + n @ i @ - 2dup 92 index_of_byte
+                a i + n i - 2dup 92 index_of_byte
                 dup if
                     dup 0 < if drop else nip end
-                    dup i swap +! sb @ -rot strbuf_append drop
+                    dup i + i! sb -rot strbuf_append drop
                 else
-                    2drop drop i @ 1 + n @ >= if
-                        ok 0 !
+                    2drop drop i 1 + n >= if
+                        0 ok!
                     else
-                        a @ i @ + 1 + u8@ match
+                        a i + 1 + u8@ match
                             ['n'] => 10 ['t'] => 9 ['r'] => 13 ['0'] => 0
                             ['a'] => 7 ['b'] => 8 ['f'] => 12 ['v'] => 11
                             ['e'] => 27 ['\\'] => 92 ['"'] => 34 ['\''] => 39
                             ['x'] =>
-                                i @ 3 + n @ < if
-                                    a @ i @ + 2 + u8@ hex_digit_value 4 shl
-                                    a @ i @ + 3 + u8@ hex_digit_value bor
-                                    a @ i @ + 2 + u8@ hex_digit_value 0 <
-                                    a @ i @ + 3 + u8@ hex_digit_value 0 < or if drop -1 else i 2 +! end
+                                i 3 + n < if
+                                    a i + 2 + u8@ hex_digit_value 4 shl
+                                    a i + 3 + u8@ hex_digit_value bor
+                                    a i + 2 + u8@ hex_digit_value 0 <
+                                    a i + 3 + u8@ hex_digit_value 0 < or if drop -1 else i 2 + i! end
                                 else
                                     -1
                                 end
                             ['u'] =>
-                                a @ i @ + 2 + n @ i @ - 2 - _str_code_point let cp k in
-                                    k if sb @ cp strbuf_append_utf8 drop k 2 + i swap +! continue end
+                                a i + 2 + n i - 2 - _str_code_point let cp k in
+                                    k if sb cp strbuf_append_utf8 drop k 2 + i + i! continue end
                                 end
                                 -1
                             [_] => -1
                         end
-                        dup 0 < if drop ok 0 ! else sb @ swap strbuf_append_char drop i 2 +! end
+                        dup 0 < if drop 0 ok! else sb swap strbuf_append_char drop i 2 + i! end
                     end
                 end
             end
-            sb @ strbuf_detach ok @
+            sb strbuf_detach ok
         end
     end
 end
@@ -1367,12 +1367,12 @@ end
 # The byte offset of code point i of the UTF-8 string (counting from 0),
 # or len when it has fewer.
 word utf8_offset
-    with a n k in
+    let a n k in
         0
-        while dup n @ < k @ 0 > and do
+        while dup n < k 0 > and do
             1 +
-            while dup n @ < if a @ over + u8@ 192 band 128 == else 0 end do 1 + end
-            k -1 +!
+            while dup n < if a over + u8@ 192 band 128 == else 0 end do 1 + end
+            k -1 + k!
         end
     end
 end
@@ -1381,20 +1381,20 @@ end
 # The longest start of the UTF-8 string no longer than max bytes that
 # does not cut a code point in two.
 word utf8_truncate
-    with a n m in
-        a @
-        n @ m @ 0 max <= if n @ ret end
-        m @ 0 max
-        while dup 0 > if a @ over + u8@ 192 band 128 == else 0 end do 1 - end
+    let a n m in
+        a
+        n m 0 max <= if n ret end
+        m 0 max
+        while dup 0 > if a over + u8@ 192 band 128 == else 0 end do 1 - end
     end
 end
 
 #strlist_index_of [*, sl:ptr, addr:ptr | len:int] -> [* | index:int]
 # The index of the first string of the list equal to the string, or -1.
 word strlist_index_of
-    with sl a n in
-        sl @ strlist_len upto
-            sl @ over strlist_get a @ n @ streq if ret end
+    let sl a n in
+        sl strlist_len for j in
+            j sl over strlist_get a n streq if ret end
             drop
         end
         -1
@@ -1430,8 +1430,8 @@ endif
 # Calls the quotation fn [*, ..., text:str] -> [*, ...] with each string of the
 # list, first to last, on top of the caller's stack.
 word strlist_each
-    with sl fn in
-        sl @ strlist_len upto sl @ swap strlist_get fn @ qcall end
+    let sl fn in
+        sl strlist_len for j in j sl swap strlist_get fn qcall end
     end
 end
 
@@ -1439,8 +1439,8 @@ end
 # Adds the strings of the list other at the end of sl (the list may move:
 # use the one returned).
 word strlist_extend
-    with o in
-        o @ strlist_len upto >r o @ r> strlist_get strlist_push end
+    let o in
+        o strlist_len for j in j >r o r> strlist_get strlist_push end
     end
 end
 

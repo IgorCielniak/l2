@@ -1,12 +1,12 @@
 warning[quotation-capture]: 'a' is no local here: q( NAMES | BODY ) keeps copies of locals; to name what the quotation takes from the stack, write q( let a in ... end )
   --> quot_capture_unknown.sl:7:12
     |
-  7 |     5 7 q( a | a @ - ) qcall drop
+  7 |     5 7 q( a | a - ) qcall drop
     |            ^
 error[emission-unknown-word]: unknown word 'a'
   --> quot_capture_unknown.sl:7:12
     |
-  7 |     5 7 q( a | a @ - ) qcall drop
+  7 |     5 7 q( a | a - ) qcall drop
     |            ^
     | = note: while emitting 'main'
     |

@@ -45,11 +45,11 @@ end
 #put [*, tree, tree_len, file, file_len, text | text_len] -> [*]
 # Writes TREE/FILE in the scratch directory, its directory made.
 word put
-    with ta tn fa fn xa xn in
-        ta @ tn @ "/" str_cat fa @ fn @ str_cat
+    let ta tn fa fn xa xn in
+        ta tn "/" str_cat fa fn str_cat
         let pa pn in
             pa pn scratch-path path_dir mkdir_p drop
-            pa pn xa @ xn @ write-scratch 2drop
+            pa pn xa xn write-scratch 2drop
         end
     end
 end

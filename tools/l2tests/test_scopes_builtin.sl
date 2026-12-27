@@ -99,7 +99,7 @@ word main
   1 2 let a b in
     7 let a in a a + a! a puti cr end
     a b + b! b puti cr
-    9 with c in c @ puti cr end
+    9 let c in c puti cr end
     # (an if in a let in an elif's condition is not the elif's)
     a 0 == if 1 elif b let c in c if \"if\" else \"\" end puts c end if 2 else 3 end puti cr
     q( defer \"quot\" puts end 6 let n in n puti cr end ) qcall

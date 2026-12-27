@@ -7,7 +7,7 @@ Runtime files for .sl files:
   syntax/l2.vim       highlighting: definitions and their names, macro
                       parameters, quotations with splices, effect comments,
                       strings, characters, numbers, imports, externs and
-                      callbacks, structs, directives, with locals; :asm
+                      callbacks, structs, directives, let locals; :asm
                       bodies with Vim's NASM syntax (let g:l2_asm_syntax = 0
                       for plain text)
   indent/l2.vim       indentation as `l2 fmt` writes it: 4 spaces per block,

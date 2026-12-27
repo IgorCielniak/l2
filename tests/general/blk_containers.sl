@@ -21,31 +21,31 @@ word main
 
     # dynamic array: 100000 cells is 800 KB
     4 da_new
-    100000 upto da_push end
+    100000 for j in j da_push end
     dup da_len puti 32 putc dup 99999 da_get puti 32 putc dup 31337 da_get puti cr
     da_free
 
     # hash map: 40000 keys, 65536 slots of 17 bytes
     8 hm_new
-    40000 upto dup 3 * hm_set end
+    40000 for j in j dup 3 * hm_set end
     dup hm_len puti 32 putc dup 39999 hm_find puti puti 32 putc dup 40000 hm_find puti puti cr
     hm_free
 
     # priority queue: 20000 entries of 24 bytes
     pq_new
-    20000 upto dup 20000 swap - swap pq_push end
+    20000 for j in j dup 20000 swap - swap pq_push end
     dup pq_len puti 32 putc pq_pop puti 32 putc puti cr
     pq_free
 
     # deque: 40000 cells grow to 65536
     8 dq_new
-    40000 upto dq_push_back end
+    40000 for j in j dq_push_back end
     dup dq_len puti 32 putc dup 39999 dq_get puti 32 putc dq_pop_front puti cr
     dq_free
 
     # string buffer: 300000 bytes, then detached
     16 strbuf_new
-    300000 upto 26 % 65 + strbuf_append_char end
+    300000 for j in j 26 % 65 + strbuf_append_char end
     dup strbuf_len puti 32 putc dup strbuf_cap blk_big? puti cr
     # its own contents appended: the source follows the buffer when it moves
     dup dup strbuf_str strbuf_append drop

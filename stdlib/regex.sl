@@ -909,15 +909,15 @@ word __re_first_set
             np halloc dup np memzero
             np 8 * halloc
             0                                # the failure flag
-            with set vis stk bad in
+            let set vis stk bad_ in
                 32 halloc
                 let st in
-                    st vis @ !
-                    st 8 + stk @ !
-                    st 24 + set @ !
+                    st vis !
+                    st 8 + stk !
+                    st 24 + set !
                     st 16 + 0 !
                     st 0 __re_fs_visit
-                    while st 16 + @ 0 > bad @ 0 == and do
+                    while st 16 + @ 0 > bad_ 0 == and do
                         st 16 + @ 1 - dup st 16 + swap !
                         st 8 + @ swap 8 * + @
                         24 * re @ + let ins in
@@ -934,17 +934,17 @@ word __re_first_set
                                     256 for ch in
                                         ins 8 + @ ch + u8@ if st ch __re_fs_bit end
                                     end
-                                else bad 1 ! end
+                                else 1 bad_! end
                             end
                         end
                     end
                     st hfree
                 end
-                vis @ hfree stk @ hfree
-                bad @ if
-                    set @ hfree
+                vis hfree stk hfree
+                bad_ if
+                    set hfree
                 else
-                    re 72 + set @ !
+                    re 72 + set !
                     re 56 + 4 !
                 end
             end
@@ -986,16 +986,16 @@ end
 # Notes at each choice the bytes its two ways start with, in the upper half
 # of the operation's cell (16 bits each).
 word __re_note_ways
-    __re_nprog @ upto
-        dup __re_ins let i ins in
+    __re_nprog @ for j in
+        j dup __re_ins let i ins in
             ins @ __RE_SPLIT == if
                 ins 4 + ins 8 + @ __re_way ins 16 + @ __re_way 16 shl bor u32!
             end
         end
     end
     # (a loop's jump back to its choice is that choice)
-    __re_nprog @ upto
-        __re_ins let ins in
+    __re_nprog @ for j in
+        j __re_ins let ins in
             ins @ __RE_JMP == if
                 ins 8 + @ __re_ins let to in
                     to u32@ __RE_SPLIT == if ins to 24 memcpy 2drop end
@@ -1115,13 +1115,13 @@ word __rx_cent
         __rx_ch @ __rx_ci @ 24 * + let e in
             p e @ >= if p e @ e 16 + @ + < if e ret end end
         end
-        0 __rx_cn @ 1 - with lo hi in
-            while lo @ hi @ < do
-                lo @ hi @ + 1 + 2 / let mid in
-                    __rx_ch @ mid 24 * + @ p <= if lo mid ! else hi mid 1 - ! end
+        0 __rx_cn @ 1 - let lo hi in
+            while lo hi < do
+                lo hi + 1 + 2 / let mid in
+                    __rx_ch @ mid 24 * + @ p <= if mid lo! else mid 1 - hi! end
                 end
             end
-            lo @ __rx_ci!
+            lo __rx_ci!
         end
         __rx_ch @ __rx_ci @ 24 * +
     end
@@ -1181,12 +1181,12 @@ word __rx_bref
             s 0 < e s < or if 0 ret end
             e s - let len in
                 __rx_sp @ len + __rx_n @ > if 0 ret end
-                0 with i in
-                    while i @ len < do
-                        s i @ + __rx_byte __rx_sp @ i @ + __rx_byte
+                0 let i in
+                    while i len < do
+                        s i + __rx_byte __rx_sp @ i + __rx_byte
                         ic if __rx_fold swap __rx_fold swap end
                         != if 0 ret end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
                 __rx_sp dup @ len + !
@@ -1571,22 +1571,22 @@ end
 word __rx_cskip
     let re kind p in
         p __rx_cent __rx_ci @
-        with e i in
-            p e @ @ - with loc in
-                while i @ __rx_cn @ < do
-                    e __rx_ch @ i @ 24 * + !
-                    e @ 8 + @ loc @ + e @ 16 + @ loc @ -
+        let e i in
+            p e @ - let loc in
+                while i __rx_cn @ < do
+                    __rx_ch @ i 24 * + e!
+                    e 8 + @ loc + e 16 + @ loc -
                     let a len in
                         kind 4 == if
                             a len re 72 + @ 0 __re_set_skip
-                            dup len < if e @ @ loc @ + + ret end drop
+                            dup len < if e @ loc + + ret end drop
                         else
                             a len kind 1 == if re 64 + @ else 10 end index_of_byte
-                            dup 0 >= if e @ @ loc @ + + kind 2 == if 1 + end ret end drop
+                            dup 0 >= if e @ loc + + kind 2 == if 1 + end ret end drop
                         end
                     end
-                    loc 0 !
-                    i i @ 1 + !
+                    0 loc!
+                    i 1 + i!
                 end
             end
         end
@@ -1744,12 +1744,12 @@ end
 word regex_search_pieces
     let re ps cn st in
         cn 1 max __rx_table
-        with tab in
-            cn upto
-                tab @ over 16 * ps + dup @ swap 8 + @ __rx_put tab swap !
+        let tab in
+            cn for j in
+                j tab over 16 * ps + dup @ swap 8 + @ __rx_put tab!
                 drop
             end
-            re tab @ st __rx_run_chunks
+            re tab st __rx_run_chunks
         end
     end
 end
@@ -1763,16 +1763,16 @@ end
 word regex_search_chunks
     let re q st in
         8 __rx_table
-        with tab in
-            0 with i in
-                while tab @ 0 != do
-                    i @ q qcall
+        let tab in
+            0 let i in
+                while tab 0 != do
+                    i q qcall
                     over 0 == if 2drop break end
-                    tab @ -rot __rx_put tab swap !
-                    i i @ 1 + !
+                    tab -rot __rx_put tab!
+                    i 1 + i!
                 end
             end
-            re tab @ st __rx_run_chunks
+            re tab st __rx_run_chunks
         end
     end
 end
@@ -1818,38 +1818,38 @@ end
 # Appends the replacement of the last match.
 word __re_expand
     0
-    with sb re t r rn i in
+    let sb re t r rn i in
         begin
-            i @ rn @ >= if break end
-            r @ i @ + u8@ i @ 1 + i swap !
-            dup '\\' == i @ rn @ < and if
-                drop r @ i @ + u8@ i @ 1 + i swap !
+            i rn >= if break end
+            r i + u8@ i 1 + i!
+            dup '\\' == i rn < and if
+                drop r i + u8@ i 1 + i!
                 dup __re_isdigit if
-                    '0' - >r sb @ re @ t @ r> __re_repl_group drop
+                    '0' - >r sb re t r> __re_repl_group drop
                 else
                     dup 'g' == if
                         drop 0
-                        i @ rn @ < if
-                            r @ i @ + u8@ '<' == if
-                                i @ 1 + i swap !
-                                while i @ rn @ < if r @ i @ + u8@ __re_isdigit else 0 end do
-                                    10 * r @ i @ + u8@ '0' - + i @ 1 + i swap !
+                        i rn < if
+                            r i + u8@ '<' == if
+                                i 1 + i!
+                                while i rn < if r i + u8@ __re_isdigit else 0 end do
+                                    10 * r i + u8@ '0' - + i 1 + i!
                                 end
-                                i @ rn @ < if i @ 1 + i swap ! end
+                                i rn < if i 1 + i! end
                             end
                         end
-                        >r sb @ re @ t @ r> __re_repl_group drop
+                        >r sb re t r> __re_repl_group drop
                     else
                         dup 'n' == if drop 10 end
                         dup 't' == if drop 9 end
-                        sb @ swap strbuf_append_char drop
+                        sb swap strbuf_append_char drop
                     end
                 end
             else
-                sb @ swap strbuf_append_char drop
+                sb swap strbuf_append_char drop
             end
         again
-        sb @
+        sb
     end
 end
 
@@ -1862,24 +1862,24 @@ word regex_replace
     let re t n r rn in
         n 16 + strbuf_new
         0
-        with sb pos in
+        let sb pos in
             begin
-                pos @ n > if break end
-                re t n pos @ regex_search_from not if break end
+                pos n > if break end
+                re t n pos regex_search_from not if break end
                 re 0 regex_group
                 let ms me in
-                    sb @ t pos @ + ms pos @ - strbuf_append drop
-                    sb @ re t r rn __re_expand drop
+                    sb t pos + ms pos - strbuf_append drop
+                    sb re t r rn __re_expand drop
                     me ms == if
-                        me n < if sb @ t me + u8@ strbuf_append_char drop end
-                        me 1 + pos swap !
+                        me n < if sb t me + u8@ strbuf_append_char drop end
+                        me 1 + pos!
                     else
-                        me pos swap !
+                        me pos!
                     end
                 end
             again
-            pos @ n < if sb @ t pos @ + n pos @ - strbuf_append drop end
-            sb @ strbuf_detach
+            pos n < if sb t pos + n pos - strbuf_append drop end
+            sb strbuf_detach
         end
     end
 end
@@ -1903,8 +1903,8 @@ end
 word regex_escape
     let a n in
         n 2 * 1 + strbuf_new
-        n upto
-            a + u8@
+        n for j in
+            j a + u8@
             dup __re_special? if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end
@@ -1935,16 +1935,16 @@ end
 word regex_split
     let re t n in
         strlist_new 0 0 0
-        with sl last pos must in
+        let sl last_ pos must in
             begin
-                re t n pos @ must @ __re_next_match not if 2drop break end
+                re t n pos must __re_next_match not if 2drop break end
                 let ms me in
-                    sl @ t last @ + ms last @ - strlist_push sl swap !
-                    me ms == must swap !
-                    me last swap ! me pos swap !
+                    sl t last_ + ms last_ - strlist_push sl!
+                    me ms == must!
+                    me last_! me pos!
                 end
             again
-            sl @ t last @ + n last @ - strlist_push
+            sl t last_ + n last_ - strlist_push
         end
     end
 end
@@ -1956,16 +1956,16 @@ end
 word regex_find_all
     let re t n in
         strlist_new 0 0
-        with sl pos must in
+        let sl pos must in
             begin
-                re t n pos @ must @ __re_next_match not if 2drop break end
+                re t n pos must __re_next_match not if 2drop break end
                 let ms me in
-                    sl @ t ms + me ms - strlist_push sl swap !
-                    me ms == must swap !
-                    me pos swap !
+                    sl t ms + me ms - strlist_push sl!
+                    me ms == must!
+                    me pos!
                 end
             again
-            sl @
+            sl
         end
     end
 end

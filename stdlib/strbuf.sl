@@ -43,15 +43,15 @@ word strbuf_cap 16 + @ end
 # own): the buffer keeps it for its growth and strbuf_free.
 word strbuf_new_in
     swap 16 max swap
-    with cap a in
-        a @ 32 a_alloc
+    let cap a in
+        a 32 a_alloc
         dup 0 == if "strbuf: out of memory" die end
-        a @ cap @ a_alloc
+        a cap a_alloc
         dup 0 == if "strbuf: out of memory" die end
         over swap !
         dup 8 + 0 !
-        dup 16 + cap @ !
-        dup 24 + a @ !
+        dup 16 + cap !
+        dup 24 + a !
     end
 end
 must-use
@@ -60,14 +60,14 @@ must-use
 # A new, empty buffer with room for `capacity` bytes (at least 16).
 word strbuf_new
     16 max
-    with cap in
+    let cap in
         32 halloc
         dup 0 == if "strbuf: out of memory" die end
-        cap @ blk_alloc
+        cap blk_alloc
         dup 0 == if "strbuf: out of memory" die end
         over swap !
         dup 8 + 0 !
-        dup 16 + cap @ !
+        dup 16 + cap !
         dup 24 + 0 !
     end
 end
@@ -137,21 +137,21 @@ end
 # program ends with "strbuf: out of memory" (a buffer that did not grow
 # would be written past its end).
 word strbuf_reserve
-    with sb extra in
-        sb @ strbuf_len extra @ +
-        dup sb @ strbuf_cap > if
+    let sb extra in
+        sb strbuf_len extra +
+        dup sb strbuf_cap > if
             dup 0 < if "strbuf: out of memory" die end
-            sb @ strbuf_cap 2 * max
-            with cap in
-                sb @ strbuf_allocator sb @ strbuf_data sb @ strbuf_cap cap @ a_realloc
+            sb strbuf_cap 2 * max
+            let cap in
+                sb strbuf_allocator sb strbuf_data sb strbuf_cap cap a_realloc
                 dup 0 == if "strbuf: out of memory" die end
-                sb @ swap !
-                sb @ 16 + cap @ !
+                sb swap !
+                sb 16 + cap !
             end
         else
             drop
         end
-        sb @
+        sb
     end
 end
 
@@ -218,9 +218,9 @@ wrapping
 #strbuf_append_uint [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends the unsigned n in decimal.
 word strbuf_append_uint
-    with sb n in
-        sb @ 128 strbuf_reserve
-        dup strbuf_data over strbuf_len + n @ 10 0 uint>buf
+    let sb n in
+        sb 128 strbuf_reserve
+        dup strbuf_data over strbuf_len + n 10 0 uint>buf
         over strbuf_data - over 8 + swap !
     end
 end
@@ -228,9 +228,9 @@ end
 #strbuf_append_hex [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends the unsigned n in lowercase hexadecimal, without 0x.
 word strbuf_append_hex
-    with sb n in
-        sb @ 128 strbuf_reserve
-        dup strbuf_data over strbuf_len + n @ 16 0 uint>buf
+    let sb n in
+        sb 128 strbuf_reserve
+        dup strbuf_data over strbuf_len + n 16 0 uint>buf
         over strbuf_data - over 8 + swap !
     end
 end
@@ -239,19 +239,19 @@ end
 # Appends n / 10^decimals with that many digits after the point (n is a
 # count of 10^-decimals units: 12345 2 gives 123.45, -5 3 gives -0.005).
 word strbuf_append_fixed
-    with sb n d in
-        n @ 0 < if sb @ 45 strbuf_append_char drop end
-        1 d @ for 10 * end
-        with p in
-            sb @ n @ abs p @ u/ strbuf_append_uint drop
-            d @ 0 > if
-                sb @ 46 strbuf_append_char
+    let sb n d in
+        n 0 < if sb 45 strbuf_append_char drop end
+        1 d for 10 * end
+        let p in
+            sb n abs p u/ strbuf_append_uint drop
+            d 0 > if
+                sb 46 strbuf_append_char
                 128 strbuf_reserve
-                dup strbuf_data over strbuf_len + n @ abs p @ u% 10 d @ uint>buf
+                dup strbuf_data over strbuf_len + n abs p u% 10 d uint>buf
                 over strbuf_data - over 8 + swap !
                 drop
             end
-            sb @
+            sb
         end
     end
 end wrapping
@@ -259,10 +259,10 @@ end wrapping
 #strbuf_append_le [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the lowest first.
 word strbuf_append_le
-    with sb x k in
-        sb @ 8 strbuf_reserve
-        dup strbuf_data over strbuf_len + x @ !
-        dup 8 + over strbuf_len k @ 8 min + !
+    let sb x k in
+        sb 8 strbuf_reserve
+        dup strbuf_data over strbuf_len + x !
+        dup 8 + over strbuf_len k 8 min + !
     end
 end
 
@@ -338,29 +338,29 @@ end
 #strbuf_append_be [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the highest first.
 word strbuf_append_be
-    with sb x k in
-        sb @ k @ for x @ r@ 1 - 8 * shr 255 band strbuf_append_char end
+    let sb x k in
+        sb k for x r@ 1 - 8 * shr 255 band strbuf_append_char end
     end
 end
 
 #strbuf_append_zeros [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n zero bytes.
 word strbuf_append_zeros
-    with sb n in
-        sb @ n @ 0 max strbuf_reserve
-        dup strbuf_data over strbuf_len + n @ 0 max memzero
-        dup 8 + over strbuf_len n @ 0 max + !
+    let sb n in
+        sb n 0 max strbuf_reserve
+        dup strbuf_data over strbuf_len + n 0 max memzero
+        dup 8 + over strbuf_len n 0 max + !
     end
 end
 
 #_strbuf_fill [*, sb:ptr, n:int | byte:byte] -> [* | sb:ptr]
 # Appends n copies of the byte (none for an n of 0 or less).
 word _strbuf_fill
-    with n c in
-        n @ 0 <= if ret end
-        n @ strbuf_reserve
-        dup strbuf_data over strbuf_len + n @ c @ memset_bytes
-        dup 8 + over strbuf_len n @ + !
+    let n c in
+        n 0 <= if ret end
+        n strbuf_reserve
+        dup strbuf_data over strbuf_len + n c memset_bytes
+        dup 8 + over strbuf_len n + !
     end
 end
 
@@ -368,7 +368,7 @@ end
 # Appends copies of the byte until the buffer holds len bytes (nothing
 # when it holds that many already).
 word strbuf_pad_to
-    with n c in dup strbuf_len n @ swap - c @ _strbuf_fill end
+    let n c in dup strbuf_len n swap - c _strbuf_fill end
 end
 
 #strbuf_truncate [*, sb:ptr | len:int] -> [* | sb:ptr]
@@ -380,12 +380,12 @@ end
 #strbuf_insert [*, sb:ptr, pos:int, addr:ptr | len:int] -> [* | sb:ptr]
 # Inserts the bytes at index pos (0 to the length; past it, at the end).
 word strbuf_insert
-    with sb pos a n in
-        pos @ 0 max sb @ strbuf_len min pos swap !
-        sb @ n @ strbuf_reserve drop
-        sb @ strbuf_data pos @ + dup n @ + swap sb @ strbuf_len pos @ - memmove
-        sb @ strbuf_data pos @ + a @ n @ memcpy 2drop
-        sb @ 8 + sb @ strbuf_len n @ + !
-        sb @
+    let sb pos a n in
+        pos 0 max sb strbuf_len min pos!
+        sb n strbuf_reserve drop
+        sb strbuf_data pos + dup n + swap sb strbuf_len pos - memmove
+        sb strbuf_data pos + a n memcpy 2drop
+        sb 8 + sb strbuf_len n + !
+        sb
     end
 end

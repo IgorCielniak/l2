@@ -17,7 +17,7 @@ import strbuf.sl
 word t_da
     let a n in
         4 a da_new_in
-        n upto da_push end
+        n for j in j da_push end
         dup da_len puti 32 putc dup n 1 - da_get puti 32 putc
         dup da_clone dup da_allocator a == puti 32 putc dup da_len puti da_free 32 putc
         dup da_allocator a == puti cr
@@ -29,7 +29,7 @@ end
 word t_hm
     let a n in
         8 a hm_new_in
-        n upto dup 3 * hm_set end
+        n for j in j dup 3 * hm_set end
         dup hm_len puti 32 putc dup n 1 - hm_find puti puti 32 putc dup n hm_find puti puti 32 putc
         dup hm_allocator a == puti cr
         hm_free
@@ -40,7 +40,7 @@ end
 word t_pq
     let a n in
         a pq_new_in
-        n upto n over - swap pq_push end
+        n for j in j n over - swap pq_push end
         dup pq_len puti 32 putc pq_pop puti 32 putc puti 32 putc
         dup pq_allocator a == puti cr
         pq_free
@@ -51,7 +51,7 @@ end
 word t_dq
     let a n in
         8 a dq_new_in
-        n upto dq_push_back end
+        n for j in j dq_push_back end
         0 dq_push_front
         dup dq_len puti 32 putc dup n dq_get puti 32 putc dq_pop_front puti 32 putc
         dup dq_allocator a == puti cr
@@ -63,7 +63,7 @@ end
 word t_sb
     let a n in
         16 a strbuf_new_in
-        n upto drop "ab" strbuf_append end
+        n for "ab" strbuf_append end
         dup strbuf_len puti 32 putc dup strbuf_allocator a == puti 32 putc
         strbuf_detach dup puti 32 putc over u8@ puti 32 putc 2dup + 1 - u8@ puti cr
         str_free

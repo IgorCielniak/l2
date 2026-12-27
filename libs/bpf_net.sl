@@ -119,7 +119,7 @@ end
 # Calls body [*, pid:Pid, sent:int | received:int] -> [*] for each process.
 word net_each
     let body in
-    q( body | swap u32@ swap dup NetUse.sent@ swap NetUse.received@ body @ qcall ) let q in
+    q( body | swap u32@ swap dup NetUse.sent@ swap NetUse.received@ body qcall ) let q in
         _net_uses q bpf_each q qfree
     end
     end

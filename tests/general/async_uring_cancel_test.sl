@@ -63,8 +63,8 @@ word main
     q( let x y b in
         pair let p r in
             task-group
-                q( p b | p @ b @ 32 + 1 async_read drop task_group_current task_group_cancel ) task_start
-                q( r y | 3 for yield end r @ 1 send y @ 10 send -1 sent @ + sent! ) task_start
+                q( p b | p b 32 + 1 async_read drop task_group_current task_group_cancel ) task_start
+                q( r y | 3 for yield end r 1 send y 10 send -1 sent @ + sent! ) task_start
                 x b read_some
             end
             p close ignore r close ignore
@@ -74,7 +74,7 @@ word main
     # the bytes come, and nobody has looked when it is given up
     q( let x y b in
         task-group
-            q( y | 3 for yield end y @ 10 send task_group_current task_group_cancel ) task_start
+            q( y | 3 for yield end y 10 send task_group_current task_group_cancel ) task_start
             x b read_some
         end
     end ) "the read is done, nobody has seen it" given_up
@@ -82,7 +82,7 @@ word main
     # given up first
     q( let x y b in
         task-group
-            q( y | 3 for yield end task_group_current task_group_cancel y @ 10 send ) task_start
+            q( y | 3 for yield end task_group_current task_group_cancel y 10 send ) task_start
             x b read_some
         end
     end ) "given up, then the bytes come" given_up
@@ -100,7 +100,7 @@ word main
     # the limit is over while the bytes come
     q( let x y b in
         1 task-group-ms
-            q( y | yield 2 busy_ms y @ 10 send ) task_start
+            q( y | yield 2 busy_ms y 10 send ) task_start
             x b read_some
         end
     end ) "the limit ends as the bytes come" given_up

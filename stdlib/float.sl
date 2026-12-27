@@ -199,11 +199,11 @@ const F_E 0x4005bf0a8b145769
 # round).
 word fround
     dup ftrunc
-    with x t in
-        x @ t @ f- fabs 0x3fe0000000000000 f>= if
-            t @ x @ 0 < if 0xbff0000000000000 else 0x3ff0000000000000 end f+
+    let x t in
+        x t f- fabs 0x3fe0000000000000 f>= if
+            t x 0 < if 0xbff0000000000000 else 0x3ff0000000000000 end f+
         else
-            t @
+            t
         end
     end
 end
@@ -230,25 +230,25 @@ end
 # 1.0 0.1 gives 9.0 and 0.09999999999999995 (1.0 0.1 f/ ffloor is 10.0).
 # A 0.0 x2 gives nan twice.
 word ffloordivmod
-    with x y in
-        x @ y @ fmod
-        x @ over f- y @ f/
-        with m d in
-            m @ 0.0 f== if
-                m y @ 0 < if -0.0 else 0.0 end !          # copysign(0, y)
+    let x y in
+        x y fmod
+        x over f- y f/
+        let m d in
+            m 0.0 f== if
+                y 0 < if -0.0 else 0.0 end m!             # copysign(0, y)
             else
-                y @ 0.0 f< m @ 0.0 f< != if
-                    m m @ y @ f+ !
-                    d d @ 1.0 f- !
+                y 0.0 f< m 0.0 f< != if
+                    m y f+ m!
+                    d 1.0 f- d!
                 end
             end
-            d @ 0.0 f== if
-                x @ y @ f/ 0 < if -0.0 else 0.0 end       # copysign(0, x / y)
+            d 0.0 f== if
+                x y f/ 0 < if -0.0 else 0.0 end           # copysign(0, x / y)
             else
-                d @ ffloor
-                d @ over f- 0.5 f> if 1.0 f+ end
+                d ffloor
+                d over f- 0.5 f> if 1.0 f+ end
             end
-            m @
+            m
         end
     end
 end
@@ -418,12 +418,12 @@ word __f_int? dup ftrunc f== end
 # x^n by squaring, for an integer n >= 0.
 word __f_ipow
     0x3ff0000000000000 rot rot
-    with r x n in
-        r @
-        while n @ 0 > do
-            n @ 1 band if x @ f* end
-            x x @ x @ f* !
-            n n @ 1 shr !
+    let r x n in
+        r
+        while n 0 > do
+            n 1 band if x f* end
+            x x f* x!
+            n 1 shr n!
         end
     end
 end
@@ -432,27 +432,27 @@ end
 # x raised to the power y (C's pow for the common cases: an integral y of
 # any x, 1 for y = 0, NaN for a negative x and a fractional y).
 word fpow
-    with x y in
-        y @ 0 f== if 0x3ff0000000000000 ret end
-        x @ fnan? y @ fnan? or if F_NAN ret end
-        y @ __f_int? y @ fabs 0x41e0000000000000 f< and if
-            y @ float>int
+    let x y in
+        y 0 f== if 0x3ff0000000000000 ret end
+        x fnan? y fnan? or if F_NAN ret end
+        y __f_int? y fabs 0x41e0000000000000 f< and if
+            y float>int
             dup 0 < if
-                neg x @ swap __f_ipow 0x3ff0000000000000 swap f/
+                neg x swap __f_ipow 0x3ff0000000000000 swap f/
             else
-                x @ swap __f_ipow
+                x swap __f_ipow
             end
             ret
         end
-        x @ 0 f== if y @ 0 < if F_INF else 0 end ret end
-        x @ 0 < if F_NAN ret end
-        x @ F_INF == if y @ 0 < if 0 else F_INF end ret end
-        y @ finf? if
+        x 0 f== if y 0 < if F_INF else 0 end ret end
+        x 0 < if F_NAN ret end
+        x F_INF == if y 0 < if 0 else F_INF end ret end
+        y finf? if
             # an infinite y: 0 or infinity, by whether |x| is below 1
-            x @ fabs 0x3ff0000000000000 f== if 0x3ff0000000000000 ret end
-            x @ fabs 0x3ff0000000000000 f< y @ 0 < == if F_INF else 0 end ret
+            x fabs 0x3ff0000000000000 f== if 0x3ff0000000000000 ret end
+            x fabs 0x3ff0000000000000 f< y 0 < == if F_INF else 0 end ret
         end
-        x @ y @ __f_powpos
+        x y __f_powpos
     end
 end
 
@@ -534,14 +534,14 @@ word __f_limb! swap 8 * __f_limbs + swap ! end
 #__f_mul [* | k] -> [*]
 # Multiplies the number by k (below 2^31).
 word __f_mul
-    0 0 with k carry i in
-        while i @ __f_n@ < do
-            i @ __f_limb@ k @ * carry @ +
-            carry over 32 shr !
-            i @ swap 4294967295 band __f_limb!
-            i i @ 1 + !
+    0 0 let k carry i in
+        while i __f_n@ < do
+            i __f_limb@ k * carry +
+            &carry over 32 shr !
+            i swap 4294967295 band __f_limb!
+            i 1 + i!
         end
-        carry @ if __f_n@ carry @ __f_limb! __f_n@ 1 + __f_n! end
+        carry if __f_n@ carry __f_limb! __f_n@ 1 + __f_n! end
     end
 end
 
@@ -557,25 +557,25 @@ end
 # Shifts the number left by s bits.
 word __f_shl
     dup 5 shr swap 31 band 0 0
-    with q b carry i in
-        b @ if
-            while i @ __f_n@ < do
-                i @ __f_limb@ b @ shl carry @ bor
-                carry over 32 shr !
-                i @ swap 4294967295 band __f_limb!
-                i i @ 1 + !
+    let q b carry i in
+        b if
+            while i __f_n@ < do
+                i __f_limb@ b shl carry bor
+                &carry over 32 shr !
+                i swap 4294967295 band __f_limb!
+                i 1 + i!
             end
-            carry @ if __f_n@ carry @ __f_limb! __f_n@ 1 + __f_n! end
+            carry if __f_n@ carry __f_limb! __f_n@ 1 + __f_n! end
         end
-        q @ if
+        q if
             # whole pieces up by q, zeros under them
             __f_n@
             while dup 0 > do
-                1 - dup q @ + over __f_limb@ __f_limb!
+                1 - dup q + over __f_limb@ __f_limb!
             end
             drop
-            q @ for r@ 1 - 0 __f_limb! end
-            __f_n@ q @ + __f_n!
+            q for r@ 1 - 0 __f_limb! end
+            __f_n@ q + __f_n!
         end
     end
 end
@@ -590,9 +590,9 @@ end
 # Nonzero when a bit of the number under bit i is set.
 word __f_below
     dup 5 shr swap 31 band
-    with j b in
-        j @ __f_limb@ 1 b @ shl 1 - band
-        j @ __f_n@ min
+    let j b in
+        j __f_limb@ 1 b shl 1 - band
+        j __f_n@ min
         for r@ 1 - __f_limb@ bor end
     end
 end
@@ -601,17 +601,17 @@ end
 # Shifts the number right by k bits (the bits shifted out are lost).
 word __f_shr
     dup 5 shr swap 31 band 0 0
-    with q b i m in
-        q @ __f_n@ >= if 0 __f_n! ret end
-        m __f_n@ q @ - !
-        while i @ m @ < do
-            i @
-            i @ q @ + __f_limb@ b @ shr
-            i @ q @ + 1 + __f_limb@ 32 b @ - shl bor 4294967295 band
+    let q b i m in
+        q __f_n@ >= if 0 __f_n! ret end
+        __f_n@ q - m!
+        while i m < do
+            i
+            i q + __f_limb@ b shr
+            i q + 1 + __f_limb@ 32 b - shl bor 4294967295 band
             __f_limb!
-            i i @ 1 + !
+            i 1 + i!
         end
-        m @ __f_n!
+        m __f_n!
     end
 end
 
@@ -634,11 +634,11 @@ end
 # the even neighbour; sticky is nonzero when the number stands for a value
 # a little above it (bits already cut off below).
 word __f_shr_round
-    with k sticky in
+    let k sticky in
         # the bit under the cut, and whether anything below that one is set
-        k @ 1 - __f_bit
-        k @ 1 - __f_below sticky @ or
-        k @ __f_shr
+        k 1 - __f_bit
+        k 1 - __f_below sticky or
+        k __f_shr
         swap if
             0 __f_limb@ 1 band or if __f_inc end
         else
@@ -685,8 +685,8 @@ end
 # the even neighbour.
 word __f_div10_round
     1 - __f_div10 10 __f_divk
-    with sticky d in
-        d @ 5 > d @ 5 == sticky @ 0 __f_limb@ 1 band or and or if __f_inc end
+    let sticky d in
+        d 5 > d 5 == sticky 0 __f_limb@ 1 band or and or if __f_inc end
     end
 end
 
@@ -695,8 +695,8 @@ end
 # 2^e.
 word __f_load
     dup 52 shr 2047 band swap 4503599627370495 band
-    with be m in
-        be @ if m @ 4503599627370496 bor be @ 1075 - else m @ -1074 end
+    let be m in
+        be if m 4503599627370496 bor be 1075 - else m -1074 end
         swap dup 4294967295 band 0 swap __f_limb!
         32 shr 1 swap __f_limb!
         2 __f_n!
@@ -708,15 +708,15 @@ end
 # to the even one).
 word __f_scaled
     swap as int __f_load
-    with s e in
-        s @ 0 >= if
-            s @ __f_mul10
-            e @ 0 >= if e @ __f_shl else e @ neg 0 __f_shr_round end
+    let s e in
+        s 0 >= if
+            s __f_mul10
+            e 0 >= if e __f_shl else e neg 0 __f_shr_round end
         else
-            e @ 0 >= if
-                e @ __f_shl s @ neg __f_div10_round
+            e 0 >= if
+                e __f_shl s neg __f_div10_round
             else
-                s @ neg __f_div10 e @ neg swap __f_shr_round
+                s neg __f_div10 e neg swap __f_shr_round
             end
         end
     end
@@ -1077,27 +1077,27 @@ end
 # digits), rounded to the nearest (a tie to even); inf or nan as f>str_f.
 word f>str_e
     0 max 40 min
-    with x p in
+    let x p in
         __f_begin
-        x @ __f_special not if
-            x @ 0 f== if 0 else x @ __f_log10_est end
-            with e in
+        x __f_special not if
+            x 0 f== if 0 else x __f_log10_est end
+            let e in
                 begin
                     __f_begin
-                    x @ p @ e @ - p @ __f_put_scaled
-                    __f_state 16 + @ p @ 1 + > if
-                        e e @ 1 + ! continue
+                    x p e - p __f_put_scaled
+                    __f_state 16 + @ p 1 + > if
+                        e 1 + e! continue
                     end
-                    __f_state @ u8@ 48 == x @ 0 f!= and if
-                        e e @ 1 - ! continue
+                    __f_state @ u8@ 48 == x 0 f!= and if
+                        e 1 - e! continue
                     end
                     break
                 again
-                __f_state 40 + e @ !
-                e @ __f_append_exp
+                __f_state 40 + e !
+                e __f_append_exp
             end
         end
-        x @ __f_text_of
+        x __f_text_of
     end
 end
 
@@ -1106,14 +1106,14 @@ end
 # point, and the point when nothing is left after it, moving the rest of
 # the text down.
 word __f_strip
-    with a n k in
-        a @ k @ 46 index_of_byte 0 < if a @ n @ ret end
-        k @
-        while dup 1 - a @ + u8@ 48 == do 1 - end
-        dup 1 - a @ + u8@ 46 == if 1 - end
-        with j in
-            a @ j @ + a @ k @ + n @ k @ - memmove
-            a @ n @ k @ j @ - -
+    let a n k in
+        a k 46 index_of_byte 0 < if a n ret end
+        k
+        while dup 1 - a + u8@ 48 == do 1 - end
+        dup 1 - a + u8@ 46 == if 1 - end
+        let j in
+            a j + a k + n k - memmove
+            a n k j - -
         end
     end
 end
@@ -1125,13 +1125,13 @@ end
 # fraction (nor a point with nothing after it).
 word f>str_g
     dup 0 == if drop 1 end 40 min
-    with x p in
-        x @ fnan? x @ finf? or if x @ 0 f>str_f ret end
-        x @ p @ 1 - f>str_e
+    let x p in
+        x fnan? x finf? or if x 0 f>str_f ret end
+        x p 1 - f>str_e
         __f_state 40 + @
-        with e in
-            e @ -4 >= e @ p @ < and if
-                2drop x @ p @ 1 - e @ - __f_fixed dup
+        let e in
+            e -4 >= e p < and if
+                2drop x p 1 - e - __f_fixed dup
             else
                 2dup 101 last_index_of_byte
             end
@@ -1308,9 +1308,9 @@ inline word __fp_limb 1 + 8 * + end
 #__fp_trim [* | b] -> [*]
 # No zero pieces at the top.
 word __fp_trim
-    with b in
-        while b @ @ 0 > if b @ b @ @ 1 - __fp_limb @ 0 == else 0 end do
-            b @ -1 +!
+    let b in
+        while b @ 0 > if b b @ 1 - __fp_limb @ 0 == else 0 end do
+            b -1 +!
         end
     end
 end
@@ -1318,10 +1318,10 @@ end
 #__fp_set [*, b | v] -> [*]
 # b = v (below 2^32).
 word __fp_set
-    with b v in
-        b @ 1 !
-        b @ 0 __fp_limb v @ !
-        b @ __fp_trim
+    let b v in
+        b 1 !
+        b 0 __fp_limb v !
+        b __fp_trim
     end
 end
 
@@ -1329,16 +1329,16 @@ end
 # b = b * m + a (m and a below 2^31).
 word __fp_mul_add
     0
-    with b m carry i in
-        while i @ b @ @ < do
-            b @ i @ __fp_limb dup @ m @ * carry @ +
-            dup 32 shr carry swap !
+    let b m carry i in
+        while i b @ < do
+            b i __fp_limb dup @ m * carry +
+            dup 32 shr carry!
             0xffffffff band !
-            i 1 +!
+            i 1 + i!
         end
-        carry @ 0 != if
-            b @ b @ @ __fp_limb carry @ !
-            b @ 1 +!
+        carry 0 != if
+            b b @ __fp_limb carry !
+            b 1 +!
         end
     end
 end
@@ -1346,36 +1346,36 @@ end
 #__fp_shl [*, b | k] -> [*]
 # b = b * 2^k.
 word __fp_shl
-    with b k in
-        b @ __fp_trim
-        b @ @ 0 == if ret end
-        k @ 32 % 0 0
-        with bits carry i in
-            bits @ 0 > if
-                while i @ b @ @ < do
-                    b @ i @ __fp_limb dup @ bits @ shl carry @ bor
-                    dup 32 shr carry swap !
+    let b k in
+        b __fp_trim
+        b @ 0 == if ret end
+        k 32 % 0 0
+        let bits carry i in
+            bits 0 > if
+                while i b @ < do
+                    b i __fp_limb dup @ bits shl carry bor
+                    dup 32 shr carry!
                     0xffffffff band !
-                    i 1 +!
+                    i 1 + i!
                 end
-                carry @ 0 != if
-                    b @ b @ @ __fp_limb carry @ !
-                    b @ 1 +!
+                carry 0 != if
+                    b b @ __fp_limb carry !
+                    b 1 +!
                 end
             end
         end
-        k @ 32 /
-        with w in
-            w @ 0 > if
-                b @ @
-                with i in
-                    while i @ 0 > do
-                        i -1 +!
-                        b @ i @ w @ + __fp_limb b @ i @ __fp_limb @ !
+        k 32 /
+        let w in
+            w 0 > if
+                b @
+                let i in
+                    while i 0 > do
+                        i -1 + i!
+                        b i w + __fp_limb b i __fp_limb @ !
                     end
                 end
-                w @ for b @ r@ 1 - __fp_limb 0 ! end
-                b @ w @ +!
+                w for b r@ 1 - __fp_limb 0 ! end
+                b w +!
             end
         end
     end
@@ -1385,10 +1385,10 @@ end
 # The length of b in bits.
 word __fp_bits
     dup __fp_trim
-    with b in
-        b @ @ 0 == if 0 ret end
-        b @ @ 1 - 32 *
-        b @ b @ @ 1 - __fp_limb @
+    let b in
+        b @ 0 == if 0 ret end
+        b @ 1 - 32 *
+        b b @ 1 - __fp_limb @
         while dup 0 > do 1 shr swap 1 + swap end
         drop
     end
@@ -1398,14 +1398,14 @@ end
 # -1, 0 or 1: a compared with b.
 word __fp_cmp
     over __fp_trim dup __fp_trim
-    with a b in
-        a @ @ b @ @ < if -1 ret end
-        a @ @ b @ @ > if 1 ret end
-        a @ @
-        with i in
-            while i @ 0 > do
-                i -1 +!
-                a @ i @ __fp_limb @ b @ i @ __fp_limb @
+    let a b in
+        a @ b @ < if -1 ret end
+        a @ b @ > if 1 ret end
+        a @
+        let i in
+            while i 0 > do
+                i -1 + i!
+                a i __fp_limb @ b i __fp_limb @
                 2dup < if 2drop -1 ret end
                 > if 1 ret end
             end
@@ -1418,20 +1418,20 @@ end
 # a = a - b (b not above a).
 word __fp_sub
     0 0
-    with a b borrow i in
-        while i @ a @ @ < do
-            a @ i @ __fp_limb @
-            i @ b @ @ < if b @ i @ __fp_limb @ else 0 end -
-            borrow @ -
+    let a b borrow i in
+        while i a @ < do
+            a i __fp_limb @
+            i b @ < if b i __fp_limb @ else 0 end -
+            borrow -
             dup 0 < if
-                1 32 shl + borrow 1 !
+                1 32 shl + 1 borrow!
             else
-                borrow 0 !
+                0 borrow!
             end
-            a @ i @ __fp_limb swap !
-            i 1 +!
+            a i __fp_limb swap !
+            i 1 + i!
         end
-        a @ __fp_trim
+        a __fp_trim
     end
 end
 
@@ -1440,72 +1440,72 @@ end
 # digits, with the sign.
 word __fp_double
     0x7ff0000000000000
-    with minus nsig x inf in
+    let minus nsig x inf in
         __fp_m __fp_bits 0 == if
             0
-        elif nsig @ x @ + 310 > if
-            inf @
-        elif nsig @ x @ + -324 < if
+        elif nsig x + 310 > if
+            inf
+        elif nsig x + -324 < if
             0
         else
             __fp_d 1 __fp_set
-            x @ 0 > if x @ for __fp_m 10 0 __fp_mul_add end end
-            x @ 0 < if x @ neg for __fp_d 10 0 __fp_mul_add end end
+            x 0 > if x for __fp_m 10 0 __fp_mul_add end end
+            x 0 < if x neg for __fp_d 10 0 __fp_mul_add end end
             54 __fp_m __fp_bits __fp_d __fp_bits - -
             0 0
-            with k q sticky in
-                k @ 0 > if __fp_m k @ __fp_shl else __fp_d k @ neg __fp_shl end
+            let k q sticky in
+                k 0 > if __fp_m k __fp_shl else __fp_d k neg __fp_shl end
                 __fp_d 54 __fp_shl
                 55 for
-                    q q @ 2 * !
+                    q 2 * q!
                     __fp_m __fp_d __fp_cmp 0 >= if
                         __fp_m __fp_d __fp_sub
-                        q 1 +!
+                        q 1 + q!
                     end
                     __fp_m 1 __fp_shl
                 end
-                sticky __fp_m __fp_bits 0 != !
-                q @ 1 54 shl >= if
-                    sticky sticky @ q @ 1 band or !
-                    q q @ 1 shr !
-                    k -1 +!
+                __fp_m __fp_bits 0 != sticky!
+                q 1 54 shl >= if
+                    sticky q 1 band or sticky!
+                    q 1 shr q!
+                    k -1 + k!
                 end
                 # below the normal range: fewer bits
-                k @ 1075 - 0 max
-                with sh in
-                    sh @ 60 > if
-                        sticky sticky @ q @ 0 != or !
-                        q 0 !
+                k 1075 - 0 max
+                let sh in
+                    sh 60 > if
+                        sticky q 0 != or sticky!
+                        0 q!
                     else
-                        sh @ for
-                            sticky sticky @ q @ 1 band or !
-                            q q @ 1 shr !
+                        sh for
+                            sticky q 1 band or sticky!
+                            q 1 shr q!
                         end
                     end
-                    k k @ sh @ - !
+                    k sh - k!
                 end
-                q @ 1 shr 1076 k @ -
-                with m be in
-                    q @ 1 band sticky @ m @ 1 band or and if m 1 +! end
-                    be @ 2047 >= if
-                        inf @
+                q 1 shr 1076 k -
+                let m be in
+                    q 1 band sticky m 1 band or and if m 1 + m! end
+                    be 2047 >= if
+                        inf
                     else
-                        be @ 1 - 52 shl m @ + inf @ min
+                        be 1 - 52 shl m + inf min
                     end
                 end
             end
         end
-        minus @ if 1 63 shl bor end
+        minus if 1 63 shl bor end
     end
 end
 
 #__fp_word? [*, addr, len, word_addr | word_len] -> [* | flag]
 # 1 when the string is the word, ignoring the case of ASCII letters.
 word __fp_word?
-    with a n w wn in
-        n @ wn @ != if 0 ret end
-        n @ for
-            a @ r@ 1 - + u8@ 32 bor w @ r@ 1 - + u8@ != if 0 ret end
+    let a n w wn in
+        n wn != if 0 ret end
+        n for
+            a r@ 1 - + u8@ 32 bor w r@ 1 - + u8@ != if 0 ret end
         end
         1
     end
@@ -1660,55 +1660,55 @@ word str>float
         end
     end
     0 0
-    with p n i minus in
-        n @ 0 == if 0.0 0 ret end
-        p @ u8@ dup 45 == swap 43 == or if
-            minus p @ u8@ 45 == ! i 1 !
+    let p n i minus in
+        n 0 == if 0.0 0 ret end
+        p u8@ dup 45 == swap 43 == or if
+            p u8@ 45 == minus! 1 i!
         end
-        p @ i @ + n @ i @ -
-        with s sn in
-            s @ sn @ "inf" __fp_word? s @ sn @ "infinity" __fp_word? or if
-                minus @ if 0xfff0000000000000 as float else F_INF end 1 ret
+        p i + n i -
+        let s sn in
+            s sn "inf" __fp_word? s sn "infinity" __fp_word? or if
+                minus if 0xfff0000000000000 as float else F_INF end 1 ret
             end
-            s @ sn @ "nan" __fp_word? if minus @ if 0xfff8000000000000 as float else F_NAN end 1 ret end
+            s sn "nan" __fp_word? if minus if 0xfff8000000000000 as float else F_NAN end 1 ret end
         end
         # (up to 18 digits are kept in small, more in the big integer M)
         0 0 0 0 0 0 0 0 0 0
-        with point inexp eneg ev edig ndig nsig scale trunc small in
-            while i @ n @ < do
-                p @ i @ + u8@
-                with c in
-                    c @ 48 >= c @ 57 <= and if
-                        c @ 48 -
-                        with d in
-                            inexp @ if
-                                ev @ 100000 < if ev ev @ 10 * d @ + ! end
-                                edig 1 +!
+        let point inexp eneg ev edig ndig nsig scale trunc small in
+            while i n < do
+                p i + u8@
+                let c in
+                    c 48 >= c 57 <= and if
+                        c 48 -
+                        let d in
+                            inexp if
+                                ev 100000 < if ev 10 * d + ev! end
+                                edig 1 + edig!
                             else
-                                ndig 1 +!
-                                nsig @ 800 < if
-                                    nsig @ 0 > d @ 0 != or if nsig 1 +! end
-                                    nsig @ 18 <= if
-                                        small small @ 10 * d @ + !
+                                ndig 1 + ndig!
+                                nsig 800 < if
+                                    nsig 0 > d 0 != or if nsig 1 + nsig! end
+                                    nsig 18 <= if
+                                        small 10 * d + small!
                                     else
-                                        nsig @ 19 == if small @ __fp_load end
-                                        __fp_m 10 d @ __fp_mul_add
+                                        nsig 19 == if small __fp_load end
+                                        __fp_m 10 d __fp_mul_add
                                     end
-                                    point @ if scale -1 +! end
+                                    point if scale -1 + scale! end
                                 else
-                                    point @ not if scale 1 +! end
-                                    d @ 0 != if trunc 1 ! end
+                                    point not if scale 1 + scale! end
+                                    d 0 != if 1 trunc! end
                                 end
                             end
                         end
-                    elif c @ 46 == point @ not and inexp @ not and if
-                        point 1 !
-                    elif c @ 32 bor 101 == inexp @ not and ndig @ 0 > and if
-                        inexp 1 !
-                        i @ 1 + n @ < if
-                            p @ i @ + 1 + u8@
+                    elif c 46 == point not and inexp not and if
+                        1 point!
+                    elif c 32 bor 101 == inexp not and ndig 0 > and if
+                        1 inexp!
+                        i 1 + n < if
+                            p i + 1 + u8@
                             dup 45 == over 43 == or if
-                                eneg swap 45 == ! i 1 +!
+                                &eneg swap 45 == ! i 1 + i!
                             else
                                 drop
                             end
@@ -1717,19 +1717,19 @@ word str>float
                         0.0 0 ret
                     end
                 end
-                i 1 +!
+                i 1 + i!
             end
-            ndig @ 0 == inexp @ edig @ 0 == and or if 0.0 0 ret end
-            trunc @ if
+            ndig 0 == inexp edig 0 == and or if 0.0 0 ret end
+            trunc if
                 __fp_m 10 1 __fp_mul_add
-                scale -1 +!
-                nsig 1 +!
+                scale -1 + scale!
+                nsig 1 + nsig!
             end
-            scale @ eneg @ if ev @ neg else ev @ end +
-            nsig @ 18 <= if
-                small @ __fp_load
+            scale eneg if ev neg else ev end +
+            nsig 18 <= if
+                small __fp_load
             end
-            minus @ nsig @ rot __fp_double as float
+            minus nsig rot __fp_double as float
             1
         end
     end

@@ -260,15 +260,15 @@ word mkdir 511 mkdir_mode end
 #mkdir_p [*, addr:ptr | len:int] -> [* | res:int]
 # Creates a directory and any missing parents; 0 also when it exists.
 word mkdir_p
-    1 with a n i in
-        while i @ n @ < do
-            a @ i @ + u8@ 47 == if
-                a @ i @ mkdir dup 0 < over -17 != and if ret end drop
+    1 let a n i in
+        while i n < do
+            a i + u8@ 47 == if
+                a i mkdir dup 0 < over -17 != and if ret end drop
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        a @ n @ mkdir
-        dup -17 == if drop a @ n @ is_dir? if 0 else -17 end end
+        a n mkdir
+        dup -17 == if drop a n is_dir? if 0 else -17 end end
     end
 end
 
@@ -343,20 +343,20 @@ must-use
 # bytes read, or a negative errno.  It reads until buf is full or the file
 # ends; an error after some bytes were read gives those bytes.
 word file_read_into
-    0 with pa pl buf cap got in
-        pa @ pl @ O_RDONLY O_CLOEXEC bor 0 open_file
+    0 let pa pl buf cap got_ in
+        pa pl O_RDONLY O_CLOEXEC bor 0 open_file
         ?ret
         let fd in
             begin
-                got @ cap @ >= if break end
-                fd buf @ got @ + cap @ got @ - read
+                got_ cap >= if break end
+                fd buf got_ + cap got_ - read
                 dup -4 == if drop continue end
-                dup 0 < if got @ 0 > if drop else fd syscall.close drop ret end break end
+                dup 0 < if got_ 0 > if drop else fd syscall.close drop ret end break end
                 dup 0 == if drop break end
-                got @ + got swap !
+                got_ + got_!
             again
             fd syscall.close drop
-            got @
+            got_
         end
     end
 end
@@ -482,18 +482,18 @@ end
 # Sorts the entries by name (Shell sort).
 word __dl_sort
     dup dl_len 2 / 0 0
-    with dl gap i j in
-        while gap @ 0 > do
-            i gap @ !
-            while i @ dl @ dl_len < do
-                j i @ !
-                while j @ gap @ >= if dl @ j @ dup gap @ - __dl_less? else 0 end do
-                    dl @ j @ __dl_entry dl @ j @ gap @ - __dl_entry __dl_swap
-                    j j @ gap @ - !
+    let dl gap i j in
+        while gap 0 > do
+            gap i!
+            while i dl dl_len < do
+                i j!
+                while j gap >= if dl j dup gap - __dl_less? else 0 end do
+                    dl j __dl_entry dl j gap - __dl_entry __dl_swap
+                    j gap - j!
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            gap gap @ 2 / !
+            gap 2 / gap!
         end
     end
 end
@@ -589,34 +589,34 @@ word path_normalize
     let a n in
         n 1 + strbuf_new strlist_new
         a n is_absolute?
-        with sb parts abs in
+        let sb parts abs in
             a n 47 split_char
             let all in
-                all strlist_len upto
-                    all swap strlist_get
+                all strlist_len for j in
+                    j all swap strlist_get
                     2dup "" streq >r 2dup "." streq r> or if
                         2drop
                     elif 2dup ".." streq if
-                        parts @ strlist_len 0 > if
-                            parts @ dup strlist_len 1 - strlist_get ".." streq not
+                        parts strlist_len 0 > if
+                            parts dup strlist_len 1 - strlist_get ".." streq not
                         else 0 end
                         if
-                            2drop parts @ da_pop drop da_pop drop drop
+                            2drop parts da_pop drop da_pop drop drop
                         else
-                            abs @ if 2drop else parts @ -rot strlist_push parts swap ! end
+                            abs if 2drop else parts -rot strlist_push parts! end
                         end
                     else
-                        parts @ -rot strlist_push parts swap !
+                        parts -rot strlist_push parts!
                     end
                 end
                 all strlist_free
             end
-            abs @ if sb @ 47 strbuf_append_char drop end
-            parts @ "/" join
-            let ja jn in sb @ ja jn strbuf_append drop ja jn str_free end
-            sb @ strbuf_len 0 == if sb @ 46 strbuf_append_char drop end
-            parts @ strlist_free
-            sb @ strbuf_detach
+            abs if sb 47 strbuf_append_char drop end
+            parts "/" join
+            let ja jn in sb ja jn strbuf_append drop ja jn str_free end
+            sb strbuf_len 0 == if sb 46 strbuf_append_char drop end
+            parts strlist_free
+            sb strbuf_detach
         end
     end
 end
@@ -662,12 +662,12 @@ must-use
 # of parts of it.
 word __fs_parts
     47 split_char strlist_new
-    with all parts in
-        all @ strlist_len upto
-            all @ swap strlist_get dup if parts @ -rot strlist_push parts swap ! else 2drop end
+    let all parts in
+        all strlist_len for j in
+            j all swap strlist_get dup if parts -rot strlist_push parts! else 2drop end
         end
-        all @ strlist_free
-        parts @
+        all strlist_free
+        parts
     end
 end
 
@@ -687,11 +687,11 @@ word path_relative
             else 0 end do 1 + end
             let common in
                 64 strbuf_new
-                bs strlist_len common - upto
-                    drop dup strbuf_len if 47 strbuf_append_char end ".." strbuf_append
+                bs strlist_len common - for
+                    dup strbuf_len if 47 strbuf_append_char end ".." strbuf_append
                 end
-                common ps strlist_len range
-                    >r dup strbuf_len if 47 strbuf_append_char end
+                common ps strlist_len range j in
+                    j >r dup strbuf_len if 47 strbuf_append_char end
                     ps r> strlist_get strbuf_append
                 end
                 dup strbuf_len 0 == if 46 strbuf_append_char end
@@ -745,13 +745,13 @@ must-use
 # Copies the file's contents to a new or emptied file with the same
 # permission bits: 0, or a negative errno.
 word copy_file
-    with f fn t tn in
-        f @ fn @ O_RDONLY O_CLOEXEC bor 0 open_file
+    let f fn t tn in
+        f fn O_RDONLY O_CLOEXEC bor 0 open_file
         dup 0 < if ret end
         dup _fs_stat_buf syscall.fstat drop
         _fs_stat_buf 24 + @ 4095 band
         let src mode in
-            t @ tn @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode open_file
+            t tn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode open_file
             dup 0 < if src syscall.close drop ret end
             let out in
                 0
@@ -783,15 +783,15 @@ word rm_tree
         a n listdir
         ?ret
         0
-        with dl res in
-            dl @ dl_len upto
-                dl @ swap dl_name a n 2swap path_join
-                2dup rm_tree res @ 0 == if res swap ! else drop end
+        let dl res in
+            dl dl_len for j in
+                j dl swap dl_name a n 2swap path_join
+                2dup rm_tree res 0 == if res! else drop end
                 str_free
             end
-            dl @ dl_free
-            a n rmdir res @ 0 == if res swap ! else drop end
-            res @
+            dl dl_free
+            a n rmdir res 0 == if res! else drop end
+            res
         end
     end
 end
@@ -805,31 +805,29 @@ must-use
 # during the call.  0, or the negative errno of a directory that could not
 # be listed (the walk goes on past it).
 word walk
-    0 with a n fn res in
-        a @ n @ listdir
+    0 let a n fn res in
+        a n listdir
         dup 0 < if ret end
-        with dl in
-            dl @ dl_len upto
-                with i in
-                    dl @ i @ dl_name a @ n @ 2swap path_join
-                    dl @ i @ dl_type
-                    with p pn type in
-                        type @ DT_UNKNOWN == if
-                            p @ pn @ is_symlink? if DT_LNK else
-                            p @ pn @ is_dir? if DT_DIR else DT_REG end end
-                            type swap !
-                        end
-                        p @ pn @ type @ fn @ qcall
-                        type @ DT_DIR == if
-                            p @ pn @ fn @ walk dup res @ 0 == and if res swap ! else drop end
-                        end
-                        p @ pn @ str_free
+        let dl in
+            dl dl_len for i in
+                dl i dl_name a n 2swap path_join
+                dl i dl_type
+                let p pn type in
+                    type DT_UNKNOWN == if
+                        p pn is_symlink? if DT_LNK else
+                        p pn is_dir? if DT_DIR else DT_REG end end
+                        type!
                     end
+                    p pn type fn qcall
+                    type DT_DIR == if
+                        p pn fn walk dup res 0 == and if res! else drop end
+                    end
+                    p pn str_free
                 end
             end
-            dl @ dl_free
+            dl dl_free
         end
-        res @
+        res
     end
 end
 must-use
@@ -851,8 +849,8 @@ word __fs_tmp_name
         16 alloc
         let sb buf in
             buf 12 0 syscall.getrandom drop
-            12 upto
-                buf swap + u8@ 36 % hex_char
+            12 for j in
+                j buf swap + u8@ 36 % hex_char
                 sb swap strbuf_append_char drop
             end
             buf 16 free

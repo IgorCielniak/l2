@@ -443,21 +443,21 @@ word which
             ret
         end
         "PATH" getenv not if 2drop "/usr/local/bin:/usr/bin:/bin" end
-        with dirs dn in
+        let dirs dn in
             begin
-                dirs @ dn @ 58 index_of_byte dup 0 < if drop dn @ end
+                dirs dn 58 index_of_byte dup 0 < if drop dn end
                 let len in
                     64 strbuf_new
-                    len 0 == if "." else dirs @ len end strbuf_append
+                    len 0 == if "." else dirs len end strbuf_append
                     47 strbuf_append_char prog n strbuf_append
                     0 strbuf_append_char
                     dup strbuf_data __cmd_runnable? if
                         strbuf_detach 1 - 1 ret
                     end
                     strbuf_free
-                    len dn @ >= if 0 0 0 ret end
-                    dirs dirs @ len + 1 + !
-                    dn dn @ len - 1 - !
+                    len dn >= if 0 0 0 ret end
+                    dirs len + 1 + dirs!
+                    dn len - 1 - dn!
                 end
             again
         end
@@ -492,14 +492,14 @@ word __cmd_changed?
         e __cmd_name_len
         cmd 16 + @ strbuf_data
         0
-        cmd 24 + @ upto
-            with k p found i in
-                found @ 0 == i @ from >= and if
-                    p @ __cmd_name_len k @ == if
-                        p @ e k @ memeq if 1 found swap ! end
+        cmd 24 + @ for j in
+            j let k p found i in
+                found 0 == i from >= and if
+                    p __cmd_name_len k == if
+                        p e k memeq if 1 found! end
                     end
                 end
-                k @ p @ dup strlen + 1 + found @
+                k p dup strlen + 1 + found
             end
         end
         nip nip
@@ -515,30 +515,30 @@ word _cmd_envp
         0 envp while dup @ do 8 + swap 1 + swap end drop
         cmd 24 + @ + 1 + cells halloc
         0
-        with out n in
+        let out n in
             # the program's variables no change names
             envp
             while dup @ do
                 cmd over @ 0 __cmd_changed? not if
-                    dup @ out @ n @ cells + swap ! n 1 +!
+                    dup @ out n cells + swap ! n 1 + n!
                 end
                 8 +
             end
             drop
             # the variables set (each the last change of its name)
             cmd 16 + @ strbuf_data
-            cmd 24 + @ upto
-                let p i in
+            cmd 24 + @ for j in
+                j let p i in
                     p dup strlen 61 index_of_byte 0 >=
                     cmd p i 1 + __cmd_changed? not and if
-                        out @ n @ cells + p ! n 1 +!
+                        out n cells + p ! n 1 + n!
                     end
                     p dup strlen + 1 +
                 end
             end
             drop
-            out @ n @ cells + 0 !
-            out @
+            out n cells + 0 !
+            out
         end
     end
 end
@@ -583,28 +583,28 @@ word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
 # become its stdin, stdout and stderr (the command's stdin text, when it
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
 word _cmd_fork3
-    with cmd in_fd out_fd err_fd in
-        -1 in_fd @ 0 < if
-            drop cmd @ __cmd_stdin_fd
+    let cmd in_fd out_fd err_fd in
+        -1 in_fd 0 < if
+            drop cmd __cmd_stdin_fd
             dup 0 < if nip as Pid ret end
-            drop dup in_fd swap !
+            drop dup in_fd!
         end
-        cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
+        cmd _cmd_path cmd _cmd_argv cmd _cmd_envp
         let own_in path argv env in
-            cmd @ _cmd_fork
+            cmd _cmd_fork
             dup 0 == if
-                cmd @ 56 + @ if 0 0 syscall.setpgid drop end
-                in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
-                out_fd @ 0 >= if out_fd @ 1 syscall.dup2 drop end
-                err_fd @ 0 >= if err_fd @ 2 syscall.dup2 drop end
-                cmd @ 32 + @ if
-                    cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
+                cmd 56 + @ if 0 0 syscall.setpgid drop end
+                in_fd 0 >= if in_fd 0 syscall.dup2 drop end
+                out_fd 0 >= if out_fd 1 syscall.dup2 drop end
+                err_fd 0 >= if err_fd 2 syscall.dup2 drop end
+                cmd 32 + @ if
+                    cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                 end
-                cmd @ _cmd_child
+                cmd _cmd_child
                 path 0 != if path argv env execve ignore end
                 127 exit
             end
-            cmd @ 56 + @ over 0 > and if dup dup syscall.setpgid drop end
+            cmd 56 + @ over 0 > and if dup dup syscall.setpgid drop end
             own_in 0 >= if own_in syscall.close drop end
             path hfree
             argv hfree
@@ -686,24 +686,24 @@ word _cmd_read
     let fd dl in
         4096 strbuf_new
         8 alloc 0
-        with sb pfd res in
+        let sb pfd res in
             begin
                 dl monotonic_ns - 1000000 / 1 +
                 dup 1 < if drop break end
-                pfd @ fd 1 32 shl bor !
-                pfd @ 1 rot syscall.poll
+                pfd fd 1 32 shl bor !
+                pfd 1 rot syscall.poll
                 dup -4 == if drop continue end
-                dup 0 < if res swap ! break end
+                dup 0 < if res! break end
                 0 == if break end
-                sb @ 4096 strbuf_reserve
+                sb 4096 strbuf_reserve
                 dup strbuf_data over strbuf_len + fd swap 4096 syscall.read
                 dup -4 == if 2drop continue end
-                dup 0 < if res swap ! drop break end
+                dup 0 < if res! drop break end
                 dup 0 == if 2drop break end
                 over 8 + swap over @ + ! drop
             again
-            pfd @ 8 free
-            sb @ strbuf_detach res @
+            pfd 8 free
+            sb strbuf_detach res
         end
     end
 end
@@ -1107,11 +1107,11 @@ end
 word strbuf_append_shell_quoted
     let sb a n in
         n 0 > 1
-        n upto a + u8@ __shell_safe? and end
+        n for j in j a + u8@ __shell_safe? and end
         and if sb a n strbuf_append ret end
         sb 39 strbuf_append_char drop
-        n upto
-            a + u8@ dup 39 == if
+        n for j in
+            j a + u8@ dup 39 == if
                 drop sb "'\\''" strbuf_append drop
             else
                 sb swap strbuf_append_char drop

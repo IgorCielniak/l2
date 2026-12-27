@@ -1,4 +1,4 @@
-# An :asm body after a definition with blocks (a with around a loop, an
+# An :asm body after a definition with blocks (a let around a loop, an
 # if) is text: an apostrophe in its comments is no character literal for
 # the scans that match blocks' ends, a preserve or priority line before it
 # included.
@@ -8,11 +8,11 @@ import stdlib.sl
 #walk [* | n] -> [* | sum]
 word walk
     0
-    with n s in
-        while n @ 0 != do
-            s s @ n @ + ! n n @ 1 - !
+    let n s in
+        while n 0 != do
+            s n + s! n 1 - n!
         end
-        s @
+        s
     end
 end
 

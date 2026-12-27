@@ -20,7 +20,7 @@
 # the result or the error, two cells left on the data and return stacks
 # around it, and whether an arena scope or a try was left open.
 #
-# What is made: let and with (nested, shadowing, NAME!), if/elif/else, for
+# What is made: let (nested, shadowing, NAME!, &NAME), if/elif/else, for
 # (named and unnamed, read by loop-index), while, begin, break, continue,
 # ret, ?ret, ?fail, defer in every kind of scope (one that throws too),
 # throw, try/catch/finally across words, arena-scope, match on numbers
@@ -37,8 +37,8 @@
 #
 # Not made, as the language does not have them: a ret, break or continue
 # out of a try's body, a finally part or a defer (nor a break in a defer's
-# own loop), a ?fail in a defer; a defer, a name of an enum, an unnamed
-# upto or a store to a with cell in a pure word; a macro whose expansion is
+# own loop), a ?fail in a defer; a defer, a name of an enum, a store
+# through a local's address in a pure word; a macro whose expansion is
 # a defer of the scope around it; a gen_yield in what gen_free runs.
 
 import stdlib.sl
@@ -70,7 +70,7 @@ const E_QUOT 11         # x how it is called, y its parameter, z its first
                         # captured copy; argument, body, the variables captured
 const E_RS 12           # a kept on the return stack while b runs, added
 const E_QRET 13         # a ?ret
-const E_LET 14          # x the variable, y 1: with; value, body
+const E_LET 14          # x the variable, value, body
 const E_ARENA 15        # whether an arena scope is open
 const E_FAIL 16         # a ?fail, a brought near 0
 const E_ENUM 17         # x the name's number (0 1 2: Hue's, 3 4 5: Perm's)
@@ -83,10 +83,10 @@ const S_BLOCK 30        # statements
 const S_PRINT 31        # e
 const S_DROP 32         # e
 const S_SET 33          # x the variable, y 1: added to; e
-const S_LET 34          # x the first variable, y 1: with, z how many; values, body
+const S_LET 34          # x the first variable, z how many; values, body
 const S_IF 35           # y 1: nested ifs; c1 b1 c2 b2 ... [else]
-const S_FOR 36          # x the index's variable, y 1: unnamed, 2: upto NAME, 3: range
-                        # NAME (from z), 4: upto; count, body
+const S_FOR 36          # x the index's variable, y 1: unnamed, 2: range NAME
+                        # (from z); count, body
 const S_WHILE 37        # x the counter's variable, y 1: on the stack; count, body
 const S_BEGIN 38        # x how many times; body
 const S_BREAK 39
@@ -101,16 +101,15 @@ const S_ARENA 46        # x a cell's variable, y 1: by alloc; its value, body
 const S_MATCH 47        # x 1: Hue's names, not str-of's; the value, then a pattern and a block per clause
 const S_GEN 48          # x the value's variable, y the generator; argument, body
 const S_YIELD 49        # e
-const S_EACH 50         # x the element's variable, y 0: a list by foreach, 1:
-                        # foreachwith, 2: a dyn_arr, 3: its indexes named, z how
-                        # many; elements, body
+const S_EACH 50         # x the element's variable, y 0: a list by foreach, 1: a
+                        # dyn_arr, 2: its indexes named, z how many; elements, body
 const S_MARK 51         # y 0: a scope a macro opens, its defer prints a's value,
                         # 1: a for loop's; a, body
 const N_PAT 60          # x what kind, y, z
 
 # Variables' kinds
 const V_LET 0
-const V_WITH 1
+const V_ADDR 1          # a let read and set through its address
 const V_LOOP 2
 const V_GLOBAL 3
 const V_CELL 4          # a let of a cell's address
@@ -124,7 +123,7 @@ const W_NOINLINE 8
 const W_GEN 16
 const W_FUEL 64         # its first parameter counts its recursion down
 const W_FLAT 128        # written on one line
-const W_WITH 256        # its parameters taken by with
+const W_ADDR 256        # its parameters read and set through their addresses
 const W_LATE 512        # written after the words that call it
 const W_REG 1024        # made of what -O3 compiles on registers, with many
                         # :asm words and calls: values kept across those
@@ -391,8 +390,9 @@ word o-var
                 v loop-at dup 0 < if drop bad 0 end on " loop-index" o ret
             end
             v seen? need
+            v ff-vkind t@ V_ADDR == if "&" o end
             v o-name
-            v ff-vkind t@ dup V_WITH == over V_GLOBAL == or swap V_CELL == or if " @" o end
+            v ff-vkind t@ dup V_ADDR == over V_GLOBAL == or swap V_CELL == or if " @" o end
         end
     end
 end
@@ -479,9 +479,6 @@ word o-match
     end
 end
 
-#o-let [* | with] -> [*]
-word o-let if " with " else " let " end o end
-
 #o-drop-of [* | e] -> [*]
 # The value of e, just written, dropped (a must-use word's by `ignore`).
 word o-drop-of
@@ -545,7 +542,7 @@ word o-expr
                 c-ret @ c-d @ 0 == and c-gen @ not and need
                 n 0 kid o-expr " ?ret" o
             [E_LET] =>
-                n 0 kid o-expr n ny o-let n nx o-bind " in " o
+                n 0 kid o-expr " let " o n nx o-bind " in " o
                 ctx-save n nx see n 1 kid o-expr ctx-back
                 " end" o
             [E_ARENA] => c-pure @ if bad end "arena_current 0 !=" o
@@ -1030,24 +1027,22 @@ word o-stmt
             [S_LET] =>
                 n nz for i in n i kid o-expr " " o 1 c-d+ end
                 n nz neg c-d+
-                n ny if "with " else "let " end o
+                "let " o
                 n nz for i in n nx i + o-bind " " o end
                 "in" o
                 ctx-save n nz for i in n nx i + see end n n nz kid o-body ctx-back
                 "end" o
             [S_IF] => n 0 o-if "end" o
             [S_FOR] =>
-                n ny 3 == if n nz on " " o 1 c-d+ end
+                n ny 2 == if n nz on " " o 1 c-d+ end
                 n 0 kid o-expr " 3 band " o
-                n ny 3 == if n nz on " + " o -1 c-d+ end
-                n ny match [0 | 1] => "for " [3] => "range " [_] => "upto " end o
-                n ny 4 == if "let " o end
+                n ny 2 == if n nz on " + " o -1 c-d+ end
+                n ny 2 == if "range " else "for " end o
                 n ny 1 != if n nx o-name " in" o end
                 ctx-save ctx-loop
-                n ny 4 == c-pure @ and if bad end
-                n ny 4 != if n nx see-loop end n ny 1 != if n nx see end
+                n nx see-loop n ny 1 != if n nx see end
                 n 1 kid o-body ctx-back
-                n ny 4 == if "end " o end "end" o
+                "end" o
             [S_WHILE] =>
                 n 0 kid o-expr " 3 band " o
                 ctx-save
@@ -1134,24 +1129,23 @@ end
 word o-each
     let n in
         c-pure @ n nlen n nz 1 + != or if bad end
-        n nx ff-vkind t@ V_WITH == n ny 1 == == need
-        n ny 2 < if
+        n ny 0 == if
             # (the elements of a list are read on its own stack)
             "[ " o n nz for i in n i kid dup nk E_NUM == over nk E_VAR == or need o-expr " " o end "] " o
-            n ny if "foreachwith " o n nx o-name else "foreach let " o n nx o-bind " in" o end
+            "foreach let " o n nx o-bind " in" o
             ctx-save ctx-loop
         else
             "4 da_new " o 1 c-d+
             n nz for i in n i kid o-expr " da_push " o end
             -1 c-d+
             "let L in L da_foreach " o
-            n ny 3 == if "i in " o end "let " o n nx o-bind " in" o
-            n ny 3 == if " i 1 band drop" o end
+            n ny 2 == if "i in " o end "let " o n nx o-bind " in" o
+            n ny 2 == if " i 1 band drop" o end
             ctx-save ctx-loop
-            n ny 3 == if -1 see-loop end
+            n ny 2 == if -1 see-loop end
         end
         n nx see n n nz kid o-body ctx-back
-        n ny match [0] => "end end" [1] => "end" [_] => "end end L da_free end" end o
+        n ny if "end end L da_free end" else "end end" end o
     end
 end
 
@@ -1161,7 +1155,7 @@ word o-set
         n nx let v in
             v seen? need
             # (a pure word's stores are followed for NAME! only)
-            v ff-vkind t@ V_WITH == c-pure @ and if bad end
+            v ff-vkind t@ V_ADDR == c-pure @ and if bad end
             v ff-vkind t@ match
                 [V_LET] =>
                     n ny if v o-name " " o 1 c-d+ end
@@ -1169,9 +1163,11 @@ word o-set
                     n ny if -1 c-d+ " +" o end
                     " " o v o-name "!" o
                 [V_GLOBAL] => n 0 kid o-expr " " o v o-name n ny if "+!" else "!" end o
-                [V_WITH | V_CELL] =>
-                    v o-name " " o 1 c-d+
-                    n ny if v o-name " @ " o 1 c-d+ end
+                [V_ADDR | V_CELL] =>
+                    v ff-vkind t@ V_ADDR == let by in
+                    by if "&" o end v o-name " " o 1 c-d+
+                    n ny if by if "&" o end v o-name " @ " o 1 c-d+ end
+                    end
                     n 0 kid o-expr
                     n ny if " +" o -1 c-d+ end
                     -1 c-d+ " !" o
@@ -1195,7 +1191,7 @@ word o-def
             w W_INLINE w-flag? if "inline " o end
             "word " o w o-word
             w W_FLAT w-flag? if -1 else 1 end ff-ind!
-            o-nl w W_WITH w-flag? if "with " else "let " end o
+            o-nl "let " o
             np for i in w ff-wv0 t@ i + dup o-bind " " o see end
             "in" o o-in
             w W_GEN w-flag? if w ff-wbody t@ o-block else o-nl w ff-wbody t@ o-expr end
@@ -1730,7 +1726,7 @@ word run-stmt
             [S_FOR] =>
                 n 0 kid run-expr r-st @ if drop ret end
                 3 band for i in
-                    n nx r-var i n ny 3 == if n nz + end !
+                    n nx r-var i n ny 2 == if n nz + end !
                     n 1 kid run-scope
                     loop-end? if break end
                 end
@@ -2014,7 +2010,7 @@ word m-quot
                 end
                 let arg caps in
                     q 24 + ff-nv @ !
-                    caps da_len for i in V_WITH caps i da_get ff-vname t@ new-var drop end
+                    caps da_len for i in V_ADDR caps i da_get ff-vname t@ new-var drop end
                     q 16 + V_LET m-name new-var !
                     ctx-save
                     ctx-word
@@ -2133,8 +2129,8 @@ word m-expr
                 end
             else
                 0.4 g-chance let w in
-                    w if V_WITH else V_LET end m-name new-var let v in
-                        E_LET v w nd f 1 - m-expr n+
+                    w if V_ADDR else V_LET end m-name new-var let v in
+                        E_LET v 0 nd f 1 - m-expr n+
                         ctx-save v see
                         0.4 g-chance if f 1 - m-body else f 1 - m-expr end
                         swap ctx-back n+
@@ -2214,12 +2210,12 @@ word m-in let s n f in f m-block s ctx-back n swap n+ end end
 #m-set [* | fuel] -> [* | n]
 word m-set
     let f in
-        # let, with, global, cell
+        # let, one by its address, global, cell
         c-pure @ if 1 else 27 end m-var let v in
             v 0 < if S_DROP 0 0 nd f 1 - m-expr n+ ret end
             v ff-vkind t@ let k in
                 S_SET v 0.4 g-chance nd
-                k V_WITH == k V_CELL == or if 1 else 0 end let up in
+                k V_ADDR == k V_CELL == or if 1 else 0 end let up in
                     up c-d+ f 1 - m-expr up neg c-d+
                 end
                 n+
@@ -2252,14 +2248,15 @@ end
 word m-each
     let f in
         0 3 g-int 0 3 g-int let how k in
+            how 0 > how 3 == + how!
             S_EACH 0 how nd
             let n in
                 n 24 + k !
-                how 1 > if 1 c-d+ end
-                k for i in n how 1 > if f 1 - m-expr else m-leaf dup nk E_VAR == if dup ny if drop 5 num end end end n+ drop end
-                how 1 > if -1 c-d+ end
-                n 8 + how 1 == if V_WITH else V_LET end m-name new-var !
-                n ctx-save swap ctx-loop how 3 == if -1 see-loop end n nx see
+                how if 1 c-d+ end
+                k for i in n how if f 1 - m-expr else m-leaf dup nk E_VAR == if dup ny if drop 5 num end end end n+ drop end
+                how if -1 c-d+ end
+                n 8 + 0.3 g-chance if V_ADDR else V_LET end m-name new-var !
+                n ctx-save swap ctx-loop how 2 == if -1 see-loop end n nx see
                 f 1 - m-in
             end
         end
@@ -2303,7 +2300,7 @@ word m-stmt
             elif r 24 < if f m-set
             elif r 35 < if
                 1 3 g-int 0.4 g-chance let c w in
-                    S_LET ff-nv @ w nd dup 24 + c !
+                    S_LET ff-nv @ 0 nd dup 24 + c !
                     let n in
                         c for i in n f 1 - m-expr n+ drop 1 c-d+ end
                         c neg c-d+
@@ -2319,7 +2316,7 @@ word m-stmt
                                     drop m-name
                                 again
                             end
-                            w if V_WITH else V_LET end swap new-var drop
+                            w if V_ADDR else V_LET end swap new-var drop
                         end
                         c for i in n nx i + see end
                         n f 1 - m-in
@@ -2330,9 +2327,9 @@ word m-stmt
                 1 3 g-int for f m-cond n+ f 1 - m-block n+ end
                 0.6 g-chance if f 1 - m-block n+ end
             elif r 53 < if
-                V_LOOP m-name new-var c-pure @ if "0 1 2 3" else "0 0 0 1 1 2 3 4" end g-pick parse_int drop let v how in
+                V_LOOP m-name new-var "0 0 0 1 1 2" g-pick parse_int drop let v how in
                     S_FOR v how nd dup 24 + -2 2 g-int ! 0.6 g-chance if 1 3 g-int num else f 1 - m-expr end n+
-                    ctx-save swap ctx-loop how 4 != if v see-loop end how 1 != if v see end
+                    ctx-save swap ctx-loop v see-loop how 1 != if v see end
                     f 1 - m-in
                 end
             elif r 58 < if
@@ -2403,7 +2400,7 @@ word m-def
             fl W_REG band m-reg!
             w ff-wnp t@ for i in
                 i 0 == fl W_FUEL band and if V_FIXED
-                elif fl W_WITH band if V_WITH
+                elif fl W_ADDR band if V_ADDR
                 else V_LET end
                 "abc" drop i + u8@ new-var see
             end
@@ -2422,7 +2419,7 @@ word m-flags
     let last in
         m-regs @ last not 0.15 g-chance and or if
             W_REG W_PURE bor W_NOINLINE bor
-            0.4 g-chance if W_WITH bor end ret
+            0.4 g-chance if W_ADDR bor end ret
         end
         0
         0 9 g-int let r in
@@ -2437,7 +2434,7 @@ word m-flags
         end
         dup W_PURE W_INLINE bor band 0 == if 0.35 g-chance if W_LATE bor end end
         0.3 g-chance if W_FLAT bor end
-        dup W_FUEL band 0 == if 0.4 g-chance if W_WITH bor end end
+        dup W_FUEL band 0 == if 0.4 g-chance if W_ADDR bor end end
     end
 end
 

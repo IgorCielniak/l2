@@ -44,8 +44,8 @@ word diff_free da_free end
 #diff_changed? [* | edits:ptr] -> [* | flag:flag]
 # 1 when an edit removes or adds a line.
 word diff_changed?
-    0 swap dup diff_len upto
-        over swap diff_kind DIFF_SAME != rot or swap
+    0 swap dup diff_len for j in
+        j over swap diff_kind DIFF_SAME != rot or swap
     end
     drop
 end
@@ -78,18 +78,18 @@ word diff_lines
                 n hi - lo - m hi - lo -
                 let rn rm in
                     16 da_new
-                    lo upto DIFF_SAME swap __diff_push end
+                    lo for j in j DIFF_SAME swap __diff_push end
                     # (large: the time goes by how many lines differ, not by
                     # the size; the edits are the same)
                     rn rm * 65536 > if a b lo rn rm __diff_far else 0 end if
                         # (done)
                     elif rn 4096 > rm 4096 > or if
-                        rn upto lo + DIFF_DEL swap __diff_push end
-                        rm upto lo + DIFF_ADD swap __diff_push end
+                        rn for j in j lo + DIFF_DEL swap __diff_push end
+                        rm for j in j lo + DIFF_ADD swap __diff_push end
                     else
                         a b lo rn rm __diff_lcs
                     end
-                    hi upto n hi - + DIFF_SAME swap __diff_push end
+                    hi for j in j n hi - + DIFF_SAME swap __diff_push end
                 end
             end
         end
@@ -203,22 +203,22 @@ end
 # their ends.
 word __diff_lcs
     let edits a b lo rn rm in
-        rn 0 == if rm upto lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
-        rm 0 == if rn upto lo + edits DIFF_DEL rot __diff_push edits! end edits ret end
+        rn 0 == if rm for j in j lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
+        rm 0 == if rn for j in j lo + edits DIFF_DEL rot __diff_push edits! end edits ret end
         # each line as a number, the same for the same text
         rn rm + cells alloc
         16 while dup rn rm + 2 * < do 2 * end
         dup 24 * alloc
         let ids slots tab in
             1
-            rn upto let i in
+            rn for i in
                 a lo i + tab slots 1 - 4 pick __diff_id
                 ids i cells + over ! over == if 1 + end
-            end end
-            rm upto let j in
+            end
+            rm for j in
                 b lo j + tab slots 1 - 4 pick __diff_id
                 ids rn j + cells + over ! over == if 1 + end
-            end end
+            end
             drop
             tab slots 24 * free
             rm 1 + 2 * dup rn 1 + * alloc
@@ -359,28 +359,28 @@ word diff_write
         # (a longer context is all of them, and twice it stays a number)
         edits diff_len ctx min ctx!
         edits diff_len 0
-        with total i in
-            while i @ total @ < do
-                edits i @ diff_kind DIFF_SAME == ctx 0 >= and if
-                    i @ dup
-                    while dup total @ < if edits over diff_kind DIFF_SAME == else 0 end do 1 + end
+        let total i in
+            while i total < do
+                edits i diff_kind DIFF_SAME == ctx 0 >= and if
+                    i dup
+                    while dup total < if edits over diff_kind DIFF_SAME == else 0 end do 1 + end
                     let start stop in
                         stop start - ctx 2 * > if
                             start 0 != if
-                                ctx upto start + sb a b edits 4 pick __diff_edit drop drop end
+                                ctx for j in j start + sb a b edits 4 pick __diff_edit drop drop end
                             end
                             sb "...\n" strbuf_append drop
-                            stop total @ != if
-                                ctx upto stop ctx - + sb a b edits 4 pick __diff_edit drop drop end
+                            stop total != if
+                                ctx for j in j stop ctx - + sb a b edits 4 pick __diff_edit drop drop end
                             end
                         else
-                            stop start - upto start + sb a b edits 4 pick __diff_edit drop drop end
+                            stop start - for j in j start + sb a b edits 4 pick __diff_edit drop drop end
                         end
-                        i stop !
+                        stop i!
                     end
                 else
-                    sb a b edits i @ __diff_edit drop
-                    i 1 +!
+                    sb a b edits i __diff_edit drop
+                    i 1 + i!
                 end
             end
         end

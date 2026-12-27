@@ -25,7 +25,7 @@ word number
     let limbs in
         16 strbuf_new
         2 rnd if 45 strbuf_append_char end
-        limbs upto drop
+        limbs for
             6 rnd match
                 [0] => "000000000"
                 [1] => "999999999"

@@ -26,19 +26,19 @@ word main
 
     # growth past the first table, then every key back (int>str's buffer
     # is static: the map keeps copies)
-    1000 upto
-        dup int>str let i ka kn in ka kn i smap_set end
+    1000 for j in
+        j dup int>str let i ka kn in ka kn i smap_set end
     end
     dup smap_len puti space
-    0 1000 upto
-        dup int>str let i ka kn in
+    0 1000 for j in
+        j dup int>str let i ka kn in
             swap dup ka kn smap_find swap i == and rot +
         end
     end
     puti space
     # removal leaves the rest findable; a removed key can come back
-    500 upto
-        int>str let ka kn in ka kn smap_remove drop end
+    500 for j in
+        j int>str let ka kn in ka kn smap_remove drop end
     end
     "7" smap_remove puti space
     dup smap_len puti space

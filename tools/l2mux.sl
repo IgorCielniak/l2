@@ -182,9 +182,9 @@ word run-alone
                         cwd str_free
                     end
                     c_ mux_fit
-                    loop SIGWINCH q( c_ | drop c_ @ as MuxClient mux_tty_size ) ev_signal drop
-                    loop SIGTERM q( c_ | drop c_ @ as MuxClient "ended by a signal" mux_client_leave ) ev_signal drop
-                    loop SIGHUP q( c_ | drop c_ @ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal drop
+                    loop SIGWINCH q( c_ | drop c_ as MuxClient mux_tty_size ) ev_signal drop
+                    loop SIGTERM q( c_ | drop c_ as MuxClient "ended by a signal" mux_client_leave ) ev_signal drop
+                    loop SIGHUP q( c_ | drop c_ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal drop
                     c_ mux_tty_on
                     begin
                         m mux_turn let wait in

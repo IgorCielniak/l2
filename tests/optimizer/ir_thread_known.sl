@@ -31,11 +31,11 @@ end noinline
 #first_over [*, limit | n] -> [* | i]
 word first_over
     0 1
-    with limit n i ok in
-        while ok @ i @ n @ < and do
-            i @ i @ * limit @ > if ok 0 ! else i i @ 1 + ! end
+    let limit n i ok in
+        while ok i n < and do
+            i i * limit > if 0 ok! else i 1 + i! end
         end
-        ok @ if -1 else i @ end
+        ok if -1 else i end
     end
 end noinline
 

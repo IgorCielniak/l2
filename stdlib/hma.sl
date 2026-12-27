@@ -513,17 +513,17 @@ endif
             dup 0 < if drop drop ret end
         end
     end
-    with size base in
-        base @ 0 !
-        base @ 8 + _h_regions@ !
-        base @ 16 + size @ !
-        _h_regions@ dup 0 != if base @ ! else drop end
-        base @ __h_regions!
-        base @ 24 + 16 1 __h_block_set drop
+    let size base in
+        base 0 !
+        base 8 + _h_regions@ !
+        base 16 + size !
+        _h_regions@ dup 0 != if base ! else drop end
+        base __h_regions!
+        base 24 + 16 1 __h_block_set drop
         # its free block is the top now, the top before in a list
         h_state 8 + @ dup if __h_free_list_insert else drop end
-        h_state 8 + base @ 40 + size @ 56 - 0 __h_block_set !
-        base @ size @ + 16 - 16 1 __h_block_set drop
+        h_state 8 + base 40 + size 56 - 0 __h_block_set !
+        base size + 16 - 16 1 __h_block_set drop
     end
 end
 
@@ -555,10 +555,10 @@ end
 # Takes the region out of the list and retires it (__h_region_retire).
 word __h_unmap_region
     dup __h_region_prev@ over _h_region_next@
-    with r prev next in
-        prev @ 0 == if next @ __h_regions! else prev @ 8 + next @ ! end
-        next @ 0 != if next @ prev @ ! end
-        r @ __h_region_retire
+    let r prev next in
+        prev 0 == if next __h_regions! else prev 8 + next ! end
+        next 0 != if next prev ! end
+        r __h_region_retire
     end
 end
 
@@ -684,15 +684,15 @@ end
 # __halloc when the free lists have no block for the size.
 word __halloc_slow
     dup __h_req_block_size
-    with size need in
+    let size need in
         _h_init_flag@ 0 == if
             __h_ensure_init
-            need @ 0 == if 0 ret end
-            size @ __h_take dup if ret end drop
+            need 0 == if 0 ret end
+            size __h_take dup if ret end drop
         end
-        need @ 0 == if 0 ret end
-        need @ __h_new_top not if need @ __h_grow end
-        size @ __h_take
+        need 0 == if 0 ret end
+        need __h_new_top not if need __h_grow end
+        size __h_take
     end
 end noinline
 

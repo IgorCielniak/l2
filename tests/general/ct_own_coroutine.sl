@@ -21,13 +21,13 @@ word fiber_main 64 alloc dup 40 + 1 ! end
 # to it) on stacks of its own: data 4096 bytes, return 4096, native 20480.
 word fiber_new
     FIBER_BLOCK alloc
-    with fn f in
-        f @ f @ 64 + 4096 + !
-        f @ 8 + f @ 8192 + 64 + !
-        f @ 16 + f @ FIBER_BLOCK + 64 - !
-        f @ 32 + fn @ !
-        f @ 40 + 0 !
-        f @
+    let fn f in
+        f f 64 + 4096 + !
+        f 8 + f 8192 + 64 + !
+        f 16 + f FIBER_BLOCK + 64 - !
+        f 32 + fn !
+        f 40 + 0 !
+        f
     end
 end
 
@@ -70,14 +70,14 @@ global MAIN
 global PROD
 
 #squares [* | first] -> never
-# Hands 1, 4, 9, ... to MAIN, one per switch to it (with locals and a loop
+# Hands 1, 4, 9, ... to MAIN, one per switch to it (let locals and a loop
 # across the switches).
 word squares
     drop 1
-    with n in
+    let n in
         begin
-            n @ dup * PROD @ MAIN @ fiber_switch drop
-            n 1 +!
+            n dup * PROD @ MAIN @ fiber_switch drop
+            n 1 + n!
         again
     end
 end

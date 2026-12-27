@@ -15,7 +15,7 @@ effect comment.
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
 | `simd.sl` | vectors of 128 bits (SSE2), each a value of two cells of a kind of its own: `v2f` (2 doubles), `v4f` (4 floats), `v2i` and `v4i` (integers of 64 and 32 bits), `v16b` (16 bytes); loads and stores (`v4f@`, `v4f!`, `v4f_aligned@`), `v4f_splat`, `v4f_make`, lanes (`v4f_0`, `v4f_lane`, `v4f_set_lane`), arithmetic (`v4f+`, `v4f_min`, `v4f_sqrt`; `v16b_adds` saturates), comparisons to masks with `v4f_select` and `v4f_mask`, bits, shifts, shuffles (`v4f_reverse`, `v4f_zip_lo`), `v4f_sum`, conversions (`v4i>v4f`); at `-O3` they stay in xmm registers; see [tutorials/performance.md](../tutorials/performance.md#several-numbers-at-once) |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); `da_foreach` and `strlist_foreach`, the same loop over a `dyn_arr` and a string list (`da da_foreach i in ... end` names the index); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); `da_foreach` and `strlist_foreach`, the same loop over a `dyn_arr` and a string list (`da da_foreach i in ... end` names the index); the counted loop `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `blk.sl` | the memory of the containers: `blk_alloc`, `blk_alloc0`, `blk_free`, `blk_realloc` (each given the block's size): hma's `halloc` up to `BLK_BIG` (256 KiB) bytes, a mapping of its own above, grown with `mremap` |
 | `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size] -> [* \| ptr]`, free `[*, ptr \| size] -> [*]` and realloc `[*, ptr, old \| new] -> [* \| ptr']`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
@@ -51,7 +51,7 @@ effect comment.
 | `values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
 | `find.sl`, `find_all.sl`, `plugins/find.sl` | what `l2 find` puts into the program it runs: the search for words by an example, and the modules it looks in (see [Finding a word by an example](find.md)) |
 | `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
+| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw or a `?ret` of a negative value leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
@@ -135,7 +135,7 @@ Connection timed out
 | `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
 | `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
 
-**Quotations.** `q( fd | fd @ client ) task_start` gives the task a copy of `fd`. The group
+**Quotations.** `q( fd | fd client ) task_start` gives the task a copy of `fd`. The group
 frees the quotation. A new task first runs when the code that started it waits.
 
 **Without a scheduler.** In `main`, or anywhere outside a task, a group brings its own
@@ -291,7 +291,7 @@ test-async "the quick answer wins"
         task-group
             task_group_current let group in
                 q( 3600000 async_sleep_ms 1 0 assert= ) task_start
-                q( group | 2000 async_sleep_ms group @ task_group_cancel ) task_start
+                q( group | 2000 async_sleep_ms group task_group_cancel ) task_start
             end
         end
         start elapsed_ms 2000 assert=
@@ -584,7 +584,7 @@ word main
     q( sizes | let row col in
         col match
           [0] => row match [0] => "Mercury" [1] => "Venus" [_] => "Earth" end strbuf_append
-          [_] => sizes @ row arr_get strbuf_append_int
+          [_] => sizes row arr_get strbuf_append_int
         end
       end ) let cells:Quot in
       cells tui_table_new let t:TuiTable in

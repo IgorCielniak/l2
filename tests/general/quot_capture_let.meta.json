@@ -1,4 +1,3 @@
 {
-  "compile_args": ["-D", "L2_QUOT_LET"],
-  "description": "quot.sl with captured names as let locals (-D L2_QUOT_LET): values, stores, addresses, a str, a loop index, a name given anew, a quotation in a quotation"
+  "description": "quot.sl: values, stores, addresses, a str, a loop index, a global, a name given anew, a quotation in a quotation"
 }

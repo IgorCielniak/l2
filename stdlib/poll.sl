@@ -3,7 +3,7 @@
 #   poller_new                                  # ep (or a negative errno)
 #   dup sock EPOLLIN sock poller_add drop       # watch sock, data = sock
 #   dup evbuf 16 1000 poller_wait               # n events, 1 s at most
-#   0 upto evbuf swap poll_event ... end        # events data
+#   for i in evbuf i poll_event ... end         # events data
 #
 # A poller is an epoll descriptor: close it with close.  Each watched
 # descriptor carries a cell of data, given back with its events.  An event
@@ -85,15 +85,15 @@ end
 # timeout_ms passes (-1: no limit): the events it has (POLLERR, POLLHUP
 # or POLLNVAL, 32, too), 0 when the time ran out, or a negative errno.
 word wait_fd
-    0 with fd ev ms pfd in
+    0 let fd ev ms pfd in
         # (the struct pollfd, 8 bytes, in a local)
-        pfd fd @ u32! pfd 4 + ev @ u16! pfd 6 + 0 u16!
+        &pfd fd u32! &pfd 4 + ev u16! &pfd 6 + 0 u16!
         begin
-            pfd 1 ms @ syscall.poll
+            &pfd 1 ms syscall.poll
             dup -4 != if break end
             drop
         again
-        dup 0 > if drop pfd 6 + u16@ end
+        dup 0 > if drop &pfd 6 + u16@ end
     end
 end
 
@@ -122,9 +122,9 @@ end
 # How many times the timer expired since the last read (0 when none, as
 # the timer is nonblocking), or a negative errno.
 word timerfd_read
-    0 with fd buf in
-        fd @ buf 8 syscall.read
-        dup 8 == if drop buf @ elif dup -11 == if drop 0 end
+    0 let fd buf in
+        fd &buf 8 syscall.read
+        dup 8 == if drop buf elif dup -11 == if drop 0 end
     end
 end
 
@@ -138,8 +138,8 @@ must-use
 #eventfd_signal [*, fd:Fd | n:int] -> [* | res:int]
 # Adds n to the counter: 0 or a negative errno.
 word eventfd_signal
-    with fd n in
-        fd @ n 8 syscall.write
+    let fd n in
+        fd &n 8 syscall.write
         dup 8 == if drop 0 end
     end
 end

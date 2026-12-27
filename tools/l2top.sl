@@ -1093,12 +1093,12 @@ end
 word go-to
     let app:App time dir in
         q( time dir | let app:App in
-            app.history@ time @ dir @ hist_find let its span found in
+            app.history@ time dir hist_find let its span found in
                 found not if
                     app.history@ hist_ends let first last any in
                         any not if app "nothing is recorded yet" say 0 ret end
-                        app dir @ 0 < if "the record begins here" else "the record ends here" end say
-                        app.history@ dir @ 0 < if first else last end -1 hist_find drop span! its!
+                        app dir 0 < if "the record begins here" else "the record ends here" end say
+                        app.history@ dir 0 < if first else last end -1 hist_find drop span! its!
                     end
                 end
                 its app.time! span app.span! 1
@@ -1270,7 +1270,7 @@ word app-new
         SIGNALS split_ws let names in app.signals@ names strlist_len tui_list_set_count names strlist_free end
         64 strbuf_new app.said!
 
-        q( app | app @ proc-cell ) tui_table_new let table:TuiTable in
+        q( app | app proc-cell ) tui_table_new let table:TuiTable in
             table app.table!
             table "PID" 7 TUI_COL_NUMBER TUI_COL_FIT bor tui_table_column
             table "USER" 9 0 tui_table_column
@@ -1286,13 +1286,13 @@ word app-new
             table "RECV/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "TIME" 9 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COMMAND" 20 TUI_COL_REST tui_table_column
-            q( app | app @ swap proc-at let p:TopProc in p.pid@ as int 48 shl p.start@ bxor end ) table.keys!
-            q( app | app @ proc-shown? ) table.where!
-            q( app | app @ proc-look ) table.style!
-            q( app | let by dir in app @ as App let app:App in by app.by! dir app.dir! app arrange end end ) table.sorter!
+            q( app | app swap proc-at let p:TopProc in p.pid@ as int 48 shl p.start@ bxor end ) table.keys!
+            q( app | app proc-shown? ) table.where!
+            q( app | app proc-look ) table.style!
+            q( app | let by dir in app as App let app:App in by app.by! dir app.dir! app arrange end end ) table.sorter!
         end
 
-        q( app | app @ disk-cell ) tui_table_new let table:TuiTable in
+        q( app | app disk-cell ) tui_table_new let table:TuiTable in
             table app.disks!
             table "MOUNTED ON" 14 TUI_COL_REST tui_table_column
             table "DEVICE" 10 TUI_COL_REST tui_table_column
@@ -1303,13 +1303,13 @@ word app-new
             table "USE%" 5 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "READ/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "WRITE/s" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
-            q( app | app @ disk-value ) table.values!
+            q( app | app disk-value ) table.values!
             q( app | let row col attr in
-                col 6 == attr 0 == and if row col app @ disk-value level-attr else attr end
+                col 6 == attr 0 == and if row col app disk-value level-attr else attr end
             end ) table.style!
         end
 
-        q( app | app @ net-cell ) tui_table_new let table:TuiTable in
+        q( app | app net-cell ) tui_table_new let table:TuiTable in
             table app.nets!
             table "INTERFACE" 12 TUI_COL_REST tui_table_column
             table "IN/s" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
@@ -1317,7 +1317,7 @@ word app-new
             table "IN" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "OUT" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "ERRORS" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
-            q( app | app @ net-value ) table.values!
+            q( app | app net-value ) table.values!
         end
         app
     end

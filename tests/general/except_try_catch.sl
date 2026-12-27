@@ -5,7 +5,7 @@ import except.sl
 
 # except.sl's try ... catch ... end: a throw ends the innermost try's body
 # from any depth, with the data stack, the return stack (for counters,
-# with locals) and the native stack as they were at its try; the catch
+# let locals) and the native stack as they were at its try; the catch
 # part gets the error.  Codes and records, rethrow, a try without catch.
 
 #check [* | n] -> [* | m]
@@ -17,7 +17,7 @@ word check
 end
 
 #deep [* | n] -> [*]
-# Recurses n times, then throws, a with frame and a for counter on each
+# Recurses n times, then throws, a let frame and a for counter on each
 # level.
 word deep
     let n in

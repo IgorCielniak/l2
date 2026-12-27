@@ -122,9 +122,9 @@ word __lc_load
         end
         let ta tn ba bn in
             ta tn lines 0
-            with sl i in
-                while i @ sl @ strlist_len < do
-                    sl @ i @ strlist_get 9 split_char
+            let sl i in
+                while i sl strlist_len < do
+                    sl i strlist_get 9 split_char
                     let f in
                         f strlist_len 3 == if
                             f 1 strlist_get parse_int
@@ -141,9 +141,9 @@ word __lc_load
                         end
                         f strlist_free
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
-                sl @ strlist_free
+                sl strlist_free
             end
         end
         1
@@ -193,9 +193,9 @@ word __lc_index
     16 da_new __lc_maxl!
     64 smap_new_borrowed __lc_words!
     __lc_points @ da_len 6 / 0
-    with n i in
-        while i @ n @ < do
-            i @ 0 __lc_point i @ 1 __lc_point
+    let n i in
+        while i n < do
+            i 0 __lc_point i 1 __lc_point
             let a l in
                 __lc_files @ a l smap_find nip not if
                     __lc_files @ a l __lc_paths @ strlist_len smap_set __lc_files!
@@ -203,36 +203,36 @@ word __lc_index
                     __lc_maxl @ 0 da_push __lc_maxl!
                 end
             end
-            i @ __lc_file_of
+            i __lc_file_of
             let fi in
-                __lc_maxl @ i @ 2 __lc_point __lc_maxl @ fi da_get max fi swap da_set_at
+                __lc_maxl @ i 2 __lc_point __lc_maxl @ fi da_get max fi swap da_set_at
             end
             # (a word ran when any of its points did)
-            i @ 3 __lc_point i @ 4 __lc_point
+            i 3 __lc_point i 4 __lc_point
             let a l in
-                __lc_words @ a l smap_find drop i @ 5 __lc_point or
+                __lc_words @ a l smap_find drop i 5 __lc_point or
                 let v in
                     __lc_words @ a l v smap_set __lc_words!
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
         # (each file's lines: a byte each, 0 none, 1 not run, 2 run)
         16 da_new __lc_state!
-        i 0 !
-        while i @ __lc_paths @ strlist_len < do
-            __lc_state @ __lc_maxl @ i @ da_get 2 + alloc da_push __lc_state!
-            i i @ 1 + !
+        0 i!
+        while i __lc_paths @ strlist_len < do
+            __lc_state @ __lc_maxl @ i da_get 2 + alloc da_push __lc_state!
+            i 1 + i!
         end
-        i 0 !
-        while i @ n @ < do
-            __lc_state @ i @ __lc_file_of da_get i @ 2 __lc_point
+        0 i!
+        while i n < do
+            __lc_state @ i __lc_file_of da_get i 2 __lc_point
             dup 0 >= if
-                + dup u8@ i @ 5 __lc_point if 2 else 1 end max u8!
+                + dup u8@ i 5 __lc_point if 2 else 1 end max u8!
             else
                 2drop
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -268,28 +268,28 @@ end
 # matches it.
 word __lc_def
     0
-    with a n i in
-        while a @ n @ i @ __lc_sp? do i i @ 1 + ! end
+    let a n i in
+        while a n i __lc_sp? do i 1 + i! end
         # (inline and whitespace before the keyword, when a keyword follows)
-        a @ i @ + n @ i @ - "inline" starts_with? if
-            i @ 6 +
-            with k in
-                a @ n @ k @ __lc_sp? if
-                    while a @ n @ k @ __lc_sp? do k k @ 1 + ! end
-                    a @ k @ + n @ k @ - __lc_keyword 0 > if i k @ ! end
+        a i + n i - "inline" starts_with? if
+            i 6 +
+            let k in
+                a n k __lc_sp? if
+                    while a n k __lc_sp? do k 1 + k! end
+                    a k + n k - __lc_keyword 0 > if k i! end
                 end
             end
         end
-        a @ i @ + n @ i @ - __lc_keyword
+        a i + n i - __lc_keyword
         dup 0 == if drop 0 0 0 ret end
-        i swap i @ + !
-        a @ n @ i @ __lc_sp? not if 0 0 0 ret end
-        while a @ n @ i @ __lc_sp? do i i @ 1 + ! end
-        i @
+        i + i!
+        a n i __lc_sp? not if 0 0 0 ret end
+        while a n i __lc_sp? do i 1 + i! end
+        i
         let s in
-            while i @ n @ < dup if drop a @ n @ i @ __lc_sp? not end do i i @ 1 + ! end
-            i @ s == if 0 0 0 ret end
-            a @ s + i @ s - 1
+            while i n < dup if drop a n i __lc_sp? not end do i 1 + i! end
+            i s == if 0 0 0 ret end
+            a s + i s - 1
         end
     end
 end
@@ -297,10 +297,10 @@ end
 #__lc_ran? [*, state:ptr, from:int, to:int | max:int] -> [* | flag]
 # Whether a line from FROM up to, not including, TO ran.
 word __lc_ran?
-    with st m to mx in
-        while m @ to @ < m @ mx @ <= and do
-            st @ m @ + u8@ 2 == if 1 ret end
-            m m @ 1 + !
+    let st m to mx in
+        while m to < m mx <= and do
+            st m + u8@ 2 == if 1 ret end
+            m 1 + m!
         end
         0
     end
@@ -312,39 +312,39 @@ end
 # inlined word's code is its caller's in the map.
 word __lc_never
     32 da_new 0 0
-    with src st mx starts j first in
-        while j @ src @ strlist_len < do
-            src @ j @ strlist_get __lc_def if
+    let src st mx starts j first in
+        while j src strlist_len < do
+            src j strlist_get __lc_def if
                 let na nl in
-                    starts @ j @ 1 + da_push na da_push nl da_push starts swap !
+                    starts j 1 + da_push na da_push nl da_push starts!
                 end
             else
                 2drop
             end
-            j j @ 1 + !
+            j 1 + j!
         end
-        j 0 !
-        while j @ starts @ da_len 3 / < do
-            starts @ j @ 3 * da_get starts @ j @ 3 * 1 + da_get starts @ j @ 3 * 2 + da_get
+        0 j!
+        while j starts da_len 3 / < do
+            starts j 3 * da_get starts j 3 * 1 + da_get starts j 3 * 2 + da_get
             let num na nl in
                 na nl "main" streq
                 __lc_words @ na nl smap_find drop or not if
-                    j @ 1 + starts @ da_len 3 / < if
-                        starts @ j @ 1 + 3 * da_get
+                    j 1 + starts da_len 3 / < if
+                        starts j 1 + 3 * da_get
                     else
-                        src @ strlist_len 1 +
+                        src strlist_len 1 +
                     end
-                    st @ num rot mx @ __lc_ran? not if
-                        first @ if ", " else "  words that never ran: " end __lc_append
-                        first 1 !
+                    st num rot mx __lc_ran? not if
+                        first if ", " else "  words that never ran: " end __lc_append
+                        1 first!
                         na nl __lc_append " (" __lc_append num __lc_int ")" __lc_append
                     end
                 end
             end
-            j j @ 1 + !
+            j 1 + j!
         end
-        first @ if "" __lc_put end
-        starts @ da_free
+        first if "" __lc_put end
+        starts da_free
     end
 end
 
@@ -372,34 +372,34 @@ word __lc_file
                 pa pn oa on streq not if 0 0 ret end
             end
             0 0 1
-            with ran total k in
-                while k @ mx <= do
-                    st k @ + u8@ dup 0 > if total total @ 1 + ! end
-                    2 == if ran ran @ 1 + ! end
-                    k k @ 1 + !
+            let ran total_ k in
+                while k mx <= do
+                    st k + u8@ dup 0 > if total_ 1 + total_! end
+                    2 == if ran 1 + ran! end
+                    k 1 + k!
                 end
-                pa pn __lc_append ": " __lc_append ran @ __lc_int "/" __lc_append total @ __lc_int
-                " lines (" __lc_append ran @ total @ __lc_percent "%)" __lc_put
+                pa pn __lc_append ": " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
+                " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
                 # (the source's lines: split at newlines, as Python's split)
                 pa pn file_read if 10 split_char else 2drop strlist_new end
                 let src in
-                    k 1 !
-                    while k @ mx <= do
-                        st k @ + u8@ 1 == if
-                            "  not run " __lc_append k @ __lc_int ": " __lc_append
-                            k @ src strlist_len <= if
-                                src k @ 1 - strlist_get __lc_strip
+                    1 k!
+                    while k mx <= do
+                        st k + u8@ 1 == if
+                            "  not run " __lc_append k __lc_int ": " __lc_append
+                            k src strlist_len <= if
+                                src k 1 - strlist_get __lc_strip
                             else
                                 ""
                             end
                             __lc_put
                         end
-                        k k @ 1 + !
+                        k 1 + k!
                     end
                     src st mx __lc_never
                     src strlist_free
                 end
-                ran @ total @
+                ran total_
             end
         end
     end
@@ -431,53 +431,53 @@ end
 # --all, --file PATH, -h): the report on stdout, and its exit status.
 word l2cov_run
     0 0 -1 strlist_new 0
-    with args all oa on pos i in
-        while i @ args @ strlist_len < do
-            args @ i @ strlist_get
+    let args all_ oa on_ pos i in
+        while i args strlist_len < do
+            args i strlist_get
             let t tn in
                 t tn "--all" streq if
-                    all 1 !
+                    1 all_!
                 else
                     t tn "--file" streq if
-                        i i @ 1 + !
-                        i @ args @ strlist_len < if
-                            args @ i @ strlist_get on swap ! oa swap !
+                        i 1 + i!
+                        i args strlist_len < if
+                            args i strlist_get on_! oa!
                         end
                     else
                         t tn "-h" streq t tn "--help" streq or if __lc_usage puts 0 ret end
-                        pos @ t tn strlist_push pos swap !
+                        pos t tn strlist_push pos!
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        pos @ strlist_len 0 == if __lc_usage puts 2 ret end
+        pos strlist_len 0 == if __lc_usage puts 2 ret end
         4096 strbuf_new __lc_out!
-        pos @ 0 strlist_get
-        pos @ strlist_len 1 > if pos @ 1 strlist_get else "l2cov.out" end
+        pos 0 strlist_get
+        pos strlist_len 1 > if pos 1 strlist_get else "l2cov.out" end
         __lc_load not if
             1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore 1 ret
         end
         __lc_index
-        on @ 0 >= if
-            oa @ on @ __lc_absolute on swap ! oa swap !
+        on_ 0 >= if
+            oa on_ __lc_absolute on_! oa!
         end
         __lc_stdlib
         # (the files in order of their paths)
         __lc_paths @ strlist_len dup da_new 0
-        with sa sn nf order k in
-            while k @ nf @ < do order @ k @ da_push order swap ! k k @ 1 + ! end
-            order @ q( __lc_cmp ) da_sort_by drop
+        let sa sn nf order_ k in
+            while k nf < do order_ k da_push order_! k 1 + k! end
+            order_ q( __lc_cmp ) da_sort_by drop
             0 0
-            with ran total in
-                k 0 !
-                while k @ nf @ < do
-                    order @ k @ da_get sa @ sn @ all @ oa @ on @ __lc_file
-                    total swap total @ + ! ran swap ran @ + !
-                    k k @ 1 + !
+            let ran total_ in
+                0 k!
+                while k nf < do
+                    order_ k da_get sa sn all_ oa on_ __lc_file
+                    total_ + total_! ran + ran!
+                    k 1 + k!
                 end
-                "total: " __lc_append ran @ __lc_int "/" __lc_append total @ __lc_int
-                " lines (" __lc_append ran @ total @ __lc_percent "%)" __lc_put
+                "total: " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
+                " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
             end
         end
         1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore
@@ -489,11 +489,11 @@ end
 # l2cov_run on the program's arguments (after its name).
 word l2cov_main
     strlist_new 1
-    with sl i in
-        while i @ argc < do
-            sl @ i @ arg strlist_push sl swap !
-            i i @ 1 + !
+    let sl i in
+        while i argc < do
+            sl i arg strlist_push sl!
+            i 1 + i!
         end
-        sl @ l2cov_run
+        sl l2cov_run
     end
 end

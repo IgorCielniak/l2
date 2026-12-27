@@ -70,7 +70,7 @@ const RACE "word add n @ yield 1 + n! end
 test-async \"a race\"
     0 n!
     task-group
-        3 for i in q( i | i @ 10 * async_sleep_ms add ) task_start end
+        3 for i in q( i | i 10 * async_sleep_ms add ) task_start end
         q( 25 async_sleep_ms add ) task_start
         q( 20 async_sleep_ms add ) task_start
     end
@@ -146,7 +146,7 @@ test "a race only other orders have: the seed gives the same steps"
 end end
 test-async \"in order\"
     0 n!
-    task-group 4 for i in q( i | i @ 1 + digit ) task_start end end
+    task-group 4 for i in q( i | i 1 + digit ) task_start end end
     n @ 1234 assert=
 end
 " "" program
@@ -196,7 +196,7 @@ test-async \"stuck\"
     mem_pair let a:Fd b:Fd in
     task-group
         q( 10 async_sleep_ms lost ) task_start
-        q( a | a @ as Fd await_readable ) task_start
+        q( a | a as Fd await_readable ) task_start
     end
     end
 end
@@ -250,7 +250,7 @@ test-async \"a child\"
             fork let pid in
                 pid 0 == if 30 syscall_sleep ends 4 + u32@ \"x\" syscall.write drop 0 exit end
                 task-group
-                    q( ends | ends @ u32@ as Fd first_byte 1 assert= 1 n! ) task_start
+                    q( ends | ends u32@ as Fd first_byte 1 assert= 1 n! ) task_start
                 end
                 pid waitpid drop
                 task-group q( 3600000 async_sleep_ms 2 n! ) task_start end
@@ -276,7 +276,7 @@ test-each "a clock and an order outside a test" ( "" ) ( "-O3" ) ( "--check-memo
         "word main
     7 async_fake
     monotonic_ns let t0 in
-        task-group 6 for i in q( i | 1000 async_sleep_ms 3 for yield end i @ puti ) task_start end end
+        task-group 6 for i in q( i | 1000 async_sleep_ms 3 for yield end i puti ) task_start end end
         \" \" puts t0 elapsed_ms puti cr
     end
     async_fake_off

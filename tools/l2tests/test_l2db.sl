@@ -54,9 +54,9 @@ end
 #build [*, source, source_len, flags | flags_len] -> [*]
 # Builds the source as the scratch directory's p, with the flags.
 word build
-    with s sn f fn in
-        "p.sl" s @ sn @ write-scratch 2drop
-        "p.sl --no-cache -o p " f @ fn @ str_cat comp ok
+    let s sn f fn in
+        "p.sl" s sn write-scratch 2drop
+        "p.sl --no-cache -o p " f fn str_cat comp ok
     end
 end
 
@@ -234,7 +234,7 @@ word look
     let b:Box r:float s:str in
         5 for i in
             i leaf
-            i with u in u @ drop end
+            i let u in u drop end
         end
         b.at.x@ s nip +
     end

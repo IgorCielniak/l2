@@ -1,5 +1,4 @@
-# A macro's backtick argument in the body of foreach, foreachwith, upto and
-# range (their bodies are read token by token, and injected), and what
+# A macro's backtick argument in the body of foreach, for and range (their bodies are read token by token, and injected), and what
 # ct-parser-peek and ct-parser-eof? say inside a quotation read so.
 import stdlib.sl
 import arr.sl
@@ -37,12 +36,12 @@ compile-only
 
 word main
     [ 1 2 ] dup foreach let y in marked 0 `y puti cr` end end arr_free
-    [ 3 ] dup foreachwith x marked 9 ` x @ puti cr ` end arr_free
-    2 upto let y in marked 5 `
+    [ 3 ] dup foreach let x in marked 9 ` x puti cr ` end end arr_free
+    2 for y in marked 5 `
         y if 5 puti cr end
-    ` end end
+    ` end
     0 2 range i in marked 8 `i puti "a ` b" puts` end
-    2 upto let y in twice `y puti` cr end end
+    2 for y in twice `y puti` cr end
     look `a b "x" \` 1 ` c `d` e ( 1 ) zz 7 puti cr
     ahead `a b c d` c zz 8 puti cr
     0

@@ -292,13 +292,13 @@ inline word ad-in AsmDecl.ins@ swap OperandIn.[] end
 # Its output k.
 inline word ad-out AsmDecl.outs@ swap OperandOut.[] end
 
-# A local of a with or let block being read (locals).
+# A local of a let block being read (locals).
 struct Local
     field name ptr
     field name_len int
     field depth int         # how many blocks were open, this one with them
     field cell int          # its frame's cell
-    field flags int         # 0 a with name, 1 a let name, 2 a str's two cells
+    field flags int         # 1 a value, 2 a str's two cells
     field kind ptr          # its kind's name (0: none)
     field kind_len int
     field kind_id int       # and the kind (-1: none)
@@ -515,8 +515,7 @@ end
 struct ReadToken
     field at ptr
     field len_line int      # its length, its line above 32 bits
-    field file 8            # its File (0 or a lexeme of its own above bit 62: 0 none,
-                            # 1 swap, 2 !, 3 a with's cell __wl_0_K), K from bit 48
+    field file 8            # its File, bit 48: a token the source does not have there
     field cur ptr           # (0: none the reader can be put in)
     field line int          # above its 32 bits the latest state with text injected
                             # there (see pl-push)
@@ -652,7 +651,7 @@ struct CopyLabel
     field copy int          # and M, the copy's
 end
 
-# A line and a column (wpos: of each depth's with; lstp: of each list literal
+# A line and a column (lstp: of each list literal
 # open).
 struct Place
     field line int
@@ -864,7 +863,7 @@ struct BlockFrame
     field given int         # an if's or else's: -1 an if's, -2 an elif's (else an
                             # else's; see if-block-name)
     field line int          # where it opens
-    field withs int         # the with frames open before it (wdepth)
+    field withs int         # the let frames open before it (wdepth)
     field col int
 end
 

@@ -645,9 +645,37 @@ h
 Other kinds (`n:int`, `p:Point`) are notes for readers and tools. They do not
 change the code.
 
-`with` is the older form. Its names push the address of a cell, so you read
-with `x @` and write with `x 5 !`. Use `with` when you need an address, for
-example to pass a cell to another word. Use `let` everywhere else.
+Sometimes another word shall write a result into your local. It needs to know where the local
+is: `&x` is the address of `x`. The word stores with `!`, and `x` has the new value:
+
+```l2
+import stdlib.sl
+
+#half [*, n:int, result:ptr | rest:ptr] -> [*]
+# n / 2 into result, what is left over into rest.
+word half
+  let n result rest in
+    result n 2 / !
+    rest n 2 % !
+  end
+end
+
+word main
+  0 0 let r left in
+    7 &r &left half
+    r puti cr
+    left puti cr
+  end
+  0
+end
+```
+
+```output
+3
+1
+```
+
+The address is good until the block's `end`.
 
 ### Try it: names in order
 
@@ -1014,8 +1042,8 @@ Worth keeping: A `ret` in a loop ends the whole word as soon as the answer is kn
 
 ## Cleaning up: `defer`
 
-`defer BODY end` runs BODY when the scope it is in is left: the word, a `let` or
-`with` block, or one run of a loop body. It runs at the `end`, at a `ret` or
+`defer BODY end` runs BODY when the scope it is in is left: the word, a `let`
+block, or one run of a loop body. It runs at the `end`, at a `ret` or
 `?ret`, at `break` and `continue`, and when an exception passes. Several defers
 run in reverse order. Write the cleanup next to the thing it cleans up, and you
 cannot forget it on an early return:

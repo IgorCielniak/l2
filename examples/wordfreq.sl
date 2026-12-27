@@ -126,7 +126,7 @@ word ranked
         dup da_new
         let n ids in
             n for i in ids i da_push ids! end
-            q( f | f @ before? )
+            q( f | f before? )
             let order in ids order da_sort_by order qfree end
         end
     end

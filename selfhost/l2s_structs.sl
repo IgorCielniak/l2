@@ -950,7 +950,7 @@ word let-kind-of
     tok @ swap locals nlocals @ find-in
     let i in
         i floor @ < if -1 ret end
-        i locals entry dup Local.flags@ 3 band 1 == if Local.kind_id@ else drop -1 end
+        i locals entry dup Local.flags@ 1 == if Local.kind_id@ else drop -1 end
     end
 end
 

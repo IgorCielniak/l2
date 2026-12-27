@@ -20,13 +20,13 @@ word f2 defer say2 end f3 "in f2" puts end
 word f1 defer say1 end f2 "in f1" puts end
 
 word main
-    # (a with block a scope of its own: its defers run at its end)
-    0 with x in
+    # (a let block a scope of its own: its defers run at its end)
+    0 let x in
         defer a end
         defer b end
     end
 
-    0 with x in
+    0 let x in
         defer b end
         defer a end
     end

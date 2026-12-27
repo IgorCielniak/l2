@@ -14,7 +14,7 @@ sized_global key 32
 #heap [*] -> [*]
 word heap 32 halloc let b in b 7 ! b @ puti b 32 secret_wipe b hfree end end
 #local [*] -> [*]
-word local 0 with pin in 1234 pin swap ! pin @ puti pin 8 secret_wipe end end
+word local 0 let pin in 1234 pin! pin puti &pin 8 secret_wipe end end
 #glob [*] -> [*]
 word glob key 77 ! key @ puti key 32 secret_wipe end
 word main heap local glob \"abc\" \"abd\" secret_eq? puti cr 0 end

@@ -813,7 +813,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `q( names i | ... ) task_start` starts a task with both values. In it, `names @ i @ strlist_get`
+1. `q( names i | ... ) task_start` starts a task with both values. In it, `names i strlist_get`
    is the name.
 2. `async_file_read` leaves `addr len ok`. When `ok` is 1, add the length to `total` and free the
    string. When it is 0, drop the two others.
@@ -838,7 +838,7 @@ word all-bytes
     task-group
       names strlist_len for i in
         q( names i |
-          names @ i @ strlist_get async_file_read if
+          names i strlist_get async_file_read if
             dup total @ + total!
             str_free
           else
@@ -977,9 +977,9 @@ word main
         # every 50 ms; the third time stops the loop
         loop 50 50 q( loop n |
             drop
-            n @ dup box@ 1 + box!
-            "tick " write_buf n @ box@ puti cr
-            n @ box@ 3 == if loop @ ev_stop end ) ev_timer drop
+            n dup box@ 1 + box!
+            "tick " write_buf n box@ puti cr
+            n box@ 3 == if loop ev_stop end ) ev_timer drop
         loop SIGUSR1 q( "got signal " write_buf puti cr ) ev_signal drop
         SIGUSR1 raise ignore
         loop ev_run

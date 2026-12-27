@@ -18,21 +18,21 @@ word main
     # a timer's accuracy: 50 ms, not early
     monotonic_ns t0!
     ev_new
-    with loop in
-        loop @ 50 0 q( drop ms-since 50 500 within "on time " write_buf puti cr ) ev_timer drop
+    let loop in
+        loop 50 0 q( drop ms-since 50 500 within "on time " write_buf puti cr ) ev_timer drop
         # a repeating timer: 4 runs, 20 ms apart
         0 box_new
-        with n in
-            loop @ 20 20 q( loop n |
-                drop n @ dup box@ 1 + box!
-                n @ box@ 4 == if
+        let n in
+            loop 20 20 q( loop n |
+                drop n dup box@ 1 + box!
+                n box@ 4 == if
                     ms-since 80 600 within "four ticks " write_buf puti cr
-                    loop @ ev_stop
+                    loop ev_stop
                 end ) ev_timer drop
-            loop @ ev_run
-            n @ box_free
+            loop ev_run
+            n box_free
         end
-        loop @ ev_free
+        loop ev_free
     end
     0
 end

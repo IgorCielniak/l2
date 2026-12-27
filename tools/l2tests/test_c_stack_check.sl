@@ -32,11 +32,11 @@ word count-items
     44 split_char
     let parts in
         0
-        parts strlist_len upto
-            parts swap strlist_get 124 split_char
+        parts strlist_len for j in
+            j parts swap strlist_get 124 split_char
             let sl in
-                sl strlist_len upto
-                    sl swap strlist_get trim
+                sl strlist_len for k in
+                    k sl swap strlist_get trim
                     2dup "*" streq not -rot nip 0 != and if 1 + end
                 end
             end
@@ -63,26 +63,26 @@ word documented-rows
     end
     "(?m)^[- ] `([^`]+)` `\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
     strlist_new strlist_new 0
-    with t tn re seen rows at in
+    let t tn re seen_ rows at in
         begin
-            re @ t @ tn @ at @ regex_search_from not if break end
-            re @ 0 regex_group nip at swap !
-            re @ 1 regex_group over - swap t @ + swap
+            re t tn at regex_search_from not if break end
+            re 0 regex_group nip at!
+            re 1 regex_group over - swap t + swap
             let na nn in
-                seen @ na nn strlist_contains? not if
-                    seen @ na nn strlist_push seen swap !
-                    re @ 2 regex_group over - swap t @ + swap count-items
-                    re @ 3 regex_group over - swap t @ + swap count-items
+                seen_ na nn strlist_contains? not if
+                    seen_ na nn strlist_push seen_!
+                    re 2 regex_group over - swap t + swap count-items
+                    re 3 regex_group over - swap t + swap count-items
                     let i o in
                         i 0 >= o 0 >= and if
-                            rows @ na nn i o row strlist_push rows swap !
+                            rows na nn i o row strlist_push rows!
                         end
                     end
                 end
             end
         again
-        re @ regex_free
-        rows @ strlist_sort
+        re regex_free
+        rows strlist_sort
     end
 end
 
@@ -109,21 +109,21 @@ word table-rows
         over - swap t + swap
     end
     "\\n" split strlist_new strlist_new
-    with items names rows in
-        items @ strlist_len upto
-            items @ swap strlist_get split_ws
+    let items names_ rows in
+        items strlist_len for j in
+            j items swap strlist_get split_ws
             let f in
                 f strlist_len 3 == if
-                    names @ f 0 strlist_get strlist_contains? not if
-                        names @ f 0 strlist_get strlist_push names swap !
-                        rows @ f 0 strlist_get
+                    names_ f 0 strlist_get strlist_contains? not if
+                        names_ f 0 strlist_get strlist_push names_!
+                        rows f 0 strlist_get
                         f 1 strlist_get parse_int drop f 2 strlist_get parse_int drop
-                        row strlist_push rows swap !
+                        row strlist_push rows!
                     end
                 end
             end
         end
-        rows @ strlist_sort
+        rows strlist_sort
     end
 end
 
@@ -147,18 +147,18 @@ end
 # root, sorted.
 word sources
     strlist_new
-    with sl in
+    let sl in
         "tests" "examples" "extra_tests" "tools/stack_check_cases"
         4 for
             ".sl" files-under
             let found in
-                found strlist_len upto
-                    found swap strlist_get
-                    2dup in-build? if 2drop else sl @ -rot strlist_push sl swap ! end
+                found strlist_len for j in
+                    j found swap strlist_get
+                    2dup in-build? if 2drop else sl -rot strlist_push sl! end
                 end
             end
         end
-        sl @ strlist_sort
+        sl strlist_sort
     end
 end
 
@@ -184,8 +184,8 @@ word warnings
         out py-text "\n" str_cat err py-text str_cat py-splitlines
         let sl in
             strlist_new
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 2dup warning? if rel-root strlist_push else 2drop end
             end
             strlist_sort join-lines
@@ -219,19 +219,17 @@ test-each "warnings as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     sources
     let shard sl in
         sl strlist_len 0 assert>
-        sl strlist_len upto
-            let i in
-                i shard 8 shard? if
-                    sl i strlist_get
-                    let p pn in
-                        p pn warnings
-                        let t tn ok in
-                            ok if p pn t tn as-recorded end
-                            # every case compiles and is warned about
-                            p pn "tools/stack_check_cases/" starts_with? if
-                                ok not tn 0 == or if
-                                    p pn ": a case not compiled, or not warned about" str_cat "" assert-str=
-                                end
+        sl strlist_len for i in
+            i shard 8 shard? if
+                sl i strlist_get
+                let p pn in
+                    p pn warnings
+                    let t tn ok in
+                        ok if p pn t tn as-recorded end
+                        # every case compiles and is warned about
+                        p pn "tools/stack_check_cases/" starts_with? if
+                            ok not tn 0 == or if
+                                p pn ": a case not compiled, or not warned about" str_cat "" assert-str=
                             end
                         end
                     end

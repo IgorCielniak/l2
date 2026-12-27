@@ -114,13 +114,12 @@ test "effects above words"
     2dup format assert-str=
 end
 
-# (arr.sl's upto and range blocks; a program's own word of the name is
-# a word)
-test "upto and range blocks"
-    "word main\n5 upto\nputi\nend\n1 4 range\ndrop\nend\n0\nend\n" format
-    "word main\n    5 upto\n        puti\n    end\n    1 4 range\n        drop\n    end\n    0\nend\n" assert-str=
-    "word upto 0 end\nword main\n3 upto\ndrop 0\nend\n" format
-    "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
+# (arr.sl's range blocks; a program's own word of the name is a word)
+test "range blocks"
+    "word main\n5 for j in\nj puti\nend\n1 4 range j in\n\nend\n0\nend\n" format
+    "word main\n    5 for j in\n        j puti\n    end\n    1 4 range j in\n\n    end\n    0\nend\n" assert-str=
+    "word range 0 end\nword main\n3 range\ndrop 0\nend\n" format
+    "word range 0 end\nword main\n    3 range\n    drop 0\nend\n" assert-str=
 end
 
 # (format.sl's at the top level: lines of fields, which may be called anything)
@@ -138,8 +137,8 @@ end
 
 test "tokens end where the compiler ends them"
     # (a vertical tab and a form feed are whitespace, \x1c is not)
-    "word main\n5 upto\x0b\nputi\nend\x0c\n0 a\x1c\nend\n" format
-    "word main\n    5 upto\n        puti\n    end\n    0 a\x1c\nend\n" assert-str=
+    "word main\n5 for j in\x0b\nj puti\nend\x0c\n0 a\x1c\nend\n" format
+    "word main\n    5 for j in\n        j puti\n    end\n    0 a\x1c\nend\n" assert-str=
 end
 
 test "enum, bits and variant blocks"
@@ -210,8 +209,8 @@ end
 # A line opening several blocks is one level; their closers on one line
 # go back to it.
 test "one level for each line that opens blocks"
-    "word f\nwhile dup 3 < if\ndup 1 ==\nelse 0 end do\n1 +\nend\nn @ upto with i in\ni @\nend end\nend\n" format
-    "word f\n    while dup 3 < if\n        dup 1 ==\n    else 0 end do\n        1 +\n    end\n    n @ upto with i in\n        i @\n    end end\nend\n" assert-str=
+    "word f\nwhile dup 3 < if\ndup 1 ==\nelse 0 end do\n1 +\nend\nn @ for i in\ni\nend\nend\n" format
+    "word f\n    while dup 3 < if\n        dup 1 ==\n    else 0 end do\n        1 +\n    end\n    n @ for i in\n        i\n    end\nend\n" assert-str=
 end
 
 # A match clause's body is one level in from its pattern; the next
@@ -238,10 +237,10 @@ end
 test "elif chains"
     "word f\nx if\n1\nelif y if\n2\nelif z if\n3\nelse\n4\nend\n5\nend\n" format
     "word f\n    x if\n        1\n    elif y if\n        2\n    elif z if\n        3\n    else\n        4\n    end\n    5\nend\n" assert-str=
-    "word f\nx if 1\nelif\ny with a in a @ end if\n2\nelif for 1 if 2 end end if\n3\nend\nend\n" format
-    "word f\n    x if 1\n    elif\n        y with a in a @ end if\n        2\n    elif for 1 if 2 end end if\n        3\n    end\nend\n" assert-str=
-    "word f\nx if 1\nelif with a in\na @ 0 >\nend if\n2\nend\nend\n" format
-    "word f\n    x if 1\n    elif with a in\n            a @ 0 >\n        end if\n        2\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif\ny let a in a end if\n2\nelif for 1 if 2 end end if\n3\nend\nend\n" format
+    "word f\n    x if 1\n    elif\n        y let a in a end if\n        2\n    elif for 1 if 2 end end if\n        3\n    end\nend\n" assert-str=
+    "word f\nx if 1\nelif let a in\na 0 >\nend if\n2\nend\nend\n" format
+    "word f\n    x if 1\n    elif let a in\n            a 0 >\n        end if\n        2\n    end\nend\n" assert-str=
     "word f\nx if\na if 1\nelif b if 2\nend\nelif y if\n3\nend\nend\n" format
     "word f\n    x if\n        a if 1\n        elif b if 2\n        end\n    elif y if\n        3\n    end\nend\n" assert-str=
     "word f\nx if 1\nelif y if 2\nelse z if 3\nelse 4\nend\n5\nend\nend\n" format
@@ -258,8 +257,8 @@ end
 test "try, catch and finally; defer"
     "import except.sl\nword f\ntry\n1 throw\ncatch\ndrop\nend\ntry 2\nfinally\n3 drop\nend\nend\n" format
     "import except.sl\nword f\n    try\n        1 throw\n    catch\n        drop\n    end\n    try 2\n    finally\n        3 drop\n    end\nend\n" assert-str=
-    "word f\nwith try in\ntry @\nend\nend\n" format
-    "word f\n    with try in\n        try @\n    end\nend\n" assert-str=
+    "word f\nlet try in\ntry\nend\nend\n" format
+    "word f\n    let try in\n        try\n    end\nend\n" assert-str=
     "word g\ndefer h\nend\n1 if\n2\nend\nend\n" format
     "word g\n    defer h\n    end\n    1 if\n        2\n    end\nend\n" assert-str=
 end
@@ -318,8 +317,8 @@ word sl-files
         d dn listdir
         dup 0 < if drop ret end
         let dl in
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 2dup ".sl" ends_with? if
                     d dn 2swap path_join DT_REG __fmt_visit
                 else 2drop end
@@ -351,8 +350,8 @@ word tokens
         256 strbuf_new
         out lines
         let sb sl in
-            sl strlist_len upto
-                sl swap strlist_get 9 str_cut drop 2swap 2drop
+            sl strlist_len for j in
+                j sl swap strlist_get 9 str_cut drop 2swap 2drop
                 sb -rot strbuf_append 10 strbuf_append_char drop
             end
             sb strbuf_detach 1
@@ -371,8 +370,8 @@ test "the repository's tokens are kept"
         # Copies of each file, a/N.sl as it is and b/N.sl to format: the
         # formatter formats every b/N.sl in place, at once.
         l2fmt
-        files strlist_len upto
-            let cmd i in
+        files strlist_len for j in
+            j let cmd i in
                 files i strlist_get file_read drop
                 let t tn in
                     "before/" i int>s str_cat ".sl" str_cat scratch-path t tn file_write drop
@@ -387,22 +386,20 @@ test "the repository's tokens are kept"
         code 0 != if err fail-test end
         # formatting the formatted files changes nothing
         l2fmt "--check" cmd_arg
-        files strlist_len upto
-            int>s "after/" 2swap str_cat ".sl" str_cat scratch-path cmd_arg
+        files strlist_len for j in
+            j int>s "after/" 2swap str_cat ".sl" str_cat scratch-path cmd_arg
         end
         600000 cmd_timeout run
         code 0 assert=
         out "" assert-str=
-        files strlist_len upto
-            let i in
-                "before/" i int>s str_cat ".sl" str_cat scratch-path tokens
-                let b bn ok in
-                    ok if
-                        "after/" i int>s str_cat ".sl" str_cat scratch-path tokens drop
-                        b bn streq not if
-                            "the tokens of " files i strlist_get str_cat
-                            " changed when formatted" str_cat fail-test
-                        end
+        files strlist_len for i in
+            "before/" i int>s str_cat ".sl" str_cat scratch-path tokens
+            let b bn ok in
+                ok if
+                    "after/" i int>s str_cat ".sl" str_cat scratch-path tokens drop
+                    b bn streq not if
+                        "the tokens of " files i strlist_get str_cat
+                        " changed when formatted" str_cat fail-test
                     end
                 end
             end

@@ -417,14 +417,14 @@ end
 # them).  fn may delete entries but must not add any
 # (that can rehash the map).
 word hm_each
-    0 with hm fn i in
-        while i @ hm @ hm_cap < do
-            hm @ hm_flags i @ + u8@ 1 == if
-                hm @ hm_keys i @ 8 * + @
-                hm @ hm_vals i @ 8 * + @
-                fn @ qcall
+    0 let hm fn i in
+        while i hm hm_cap < do
+            hm hm_flags i + u8@ 1 == if
+                hm hm_keys i 8 * + @
+                hm hm_vals i 8 * + @
+                fn qcall
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end

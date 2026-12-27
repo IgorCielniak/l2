@@ -112,10 +112,10 @@ extern int X509_sign(void* x509, void* pkey, void* md)
 # A NUL-terminated copy of the string (free it with __tls_cstr_free).
 word __tls_cstr
     dup 1 + alloc
-    with s n c in
-        c @ s @ n @ memcpy 2drop
-        c @ n @ + 0 u8!
-        c @
+    let s n c in
+        c s n memcpy 2drop
+        c n + 0 u8!
+        c
     end
 end
 
@@ -349,18 +349,18 @@ end
 # would block: len, or a negative code (a failed wait's errno).
 word tls_write_all
     0
-    with ssl buf len done in
+    let ssl buf len done in
         0
-        while dup 0 == done @ len @ < and do
+        while dup 0 == done len < and do
             drop
-            ssl @ buf @ done @ + len @ done @ - tls_write
-            dup 0 > if done done @ 2 pick + ! drop 0 else
-                dup TLS_WANT_READ == if drop ssl @ 1 __tls_wait else
-                dup TLS_WANT_WRITE == if drop ssl @ 4 __tls_wait end
+            ssl buf done + len done - tls_write
+            dup 0 > if &done done 2 pick + ! drop 0 else
+                dup TLS_WANT_READ == if drop ssl 1 __tls_wait else
+                dup TLS_WANT_WRITE == if drop ssl 4 __tls_wait end
                 end
             end
         end
-        dup 0 == if drop done @ end
+        dup 0 == if drop done end
     end
 end
 

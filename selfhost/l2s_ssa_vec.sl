@@ -105,7 +105,7 @@ end
 # whether its registers are its operands' or xmm ones it writes itself.
 word ir_simd_read
     0 0 0
-    let ra:IrAsmRegs p first used lines in 0 with extra in
+    let ra:IrAsmRegs p first used lines in 0 let extra in
         while p u8@ do
             # (a line: the instruction, then its operands)
             p ir_simd_token
@@ -146,10 +146,10 @@ word ir_simd_read
         # (at most three to work in besides the one it is made in)
         0 first!
         while first 16 < do
-            used first shr 1 band if first 16 + ra.out_reg@ != else 0 end if extra extra @ 1 + ! end
+            used first shr 1 band if first 16 + ra.out_reg@ != else 0 end if extra 1 + extra! end
             first 1 + first!
         end
-        extra @ 3 <=
+        extra 3 <=
     end end
 end
 

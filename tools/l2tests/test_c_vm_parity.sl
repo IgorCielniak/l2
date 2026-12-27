@@ -1069,7 +1069,7 @@ word snippets-31
     "ct-modifier-name" "drop ct-modifier-name puts cr" "0 puti cr" mod-snip
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
-        "1 2 \"s\" let a s:str in 4 with b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
+        "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
     "ct-definition-kinds" "#two [* | n:int] -> [*, n | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
         "dk" snip
     "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip
@@ -1175,27 +1175,27 @@ end
 word builtins
     "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
     strlist_new
-    with t tn sl in
-        t @ tn @ "\nword ct-builtin-id\n" index_of
-        dup 0 < if drop "selfhost/l2s.sl has no ct-builtin-id" fail-test sl @ ret end
-        t @ tn @ "\nend\n" 4 pick index_of_from
-        with at to in
-            to @ 0 < if "selfhost/l2s.sl's ct-builtin-id has no end" fail-test sl @ ret end
+    let t tn sl in
+        t tn "\nword ct-builtin-id\n" index_of
+        dup 0 < if drop "selfhost/l2s.sl has no ct-builtin-id" fail-test sl ret end
+        t tn "\nend\n" 4 pick index_of_from
+        let at to in
+            to 0 < if "selfhost/l2s.sl's ct-builtin-id has no end" fail-test sl ret end
             begin
-                t @ tn @ "[\"" at @ index_of_from
-                dup 0 < over to @ > or if drop break end
+                t tn "[\"" at index_of_from
+                dup 0 < over to > or if drop break end
                 2 +
-                t @ tn @ "\"] => " 4 pick index_of_from
-                dup 0 < over to @ > or if 2drop break end
+                t tn "\"] => " 4 pick index_of_from
+                dup 0 < over to > or if 2drop break end
                 # (the name: from past its [" up to its "]; the next search
                 # from there)
-                dup at swap !
-                over - swap t @ + swap
-                sl @ -rot strlist_push sl swap !
+                dup at!
+                over - swap t + swap
+                sl -rot strlist_push sl!
             again
         end
-        sl @ strlist_len 0 == if "selfhost/l2s.sl's ct-builtin-id names no built-in" fail-test end
-        sl @
+        sl strlist_len 0 == if "selfhost/l2s.sl's ct-builtin-id names no built-in" fail-test end
+        sl
     end
 end
 
@@ -1217,16 +1217,14 @@ end
 # A new list of the list's strings, sorted, each once.
 word uniq
     strlist_sort strlist_new
-    with sl out in
-        sl @ strlist_len upto
-            let i in
-                sl @ i strlist_get
-                i 0 > if
-                    2dup sl @ i 1 - strlist_get streq if 2drop else out @ -rot strlist_push out swap ! end
-                else out @ -rot strlist_push out swap ! end
-            end
+    let sl out_ in
+        sl strlist_len for i in
+            sl i strlist_get
+            i 0 > if
+                2dup sl i 1 - strlist_get streq if 2drop else out_ -rot strlist_push out_! end
+            else out_ -rot strlist_push out_! end
         end
-        out @
+        out_
     end
 end
 
@@ -1235,8 +1233,8 @@ end
 word minus
     let a b in
         strlist_new
-        a strlist_len upto
-            a swap strlist_get
+        a strlist_len for j in
+            j a swap strlist_get
             2dup b -rot strlist_contains? if 2drop else strlist_push end
         end
         uniq
@@ -1247,22 +1245,22 @@ end
 # The list's strings, a line each (a new string).
 word show
     let sl in
-        "" sl strlist_len upto sl swap strlist_get str_cat "\n" str_cat end
+        "" sl strlist_len for j in j sl swap strlist_get str_cat "\n" str_cat end
     end
 end
 
 @timeout 600000
 test "the built-ins a runtime word cannot call"
     strlist_new
-    with sl in
+    let sl in
         builtins
         let all in
-            all strlist_len upto
-                all swap strlist_get
-                2dup refused? if sl @ -rot strlist_push sl swap ! else 2drop end
+            all strlist_len for j in
+                j all swap strlist_get
+                2dup refused? if sl -rot strlist_push sl! else 2drop end
             end
         end
-        "test_c_vm_parity" "compile-only built-ins" sl @ uniq show golden
+        "test_c_vm_parity" "compile-only built-ins" sl uniq show golden
     end
 end
 
@@ -1317,8 +1315,8 @@ word c-outputs
         lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
         let lib libn in
             1024 strbuf_new "extern eval_program 2 1\nimport stdlib.sl\nword main\n" strbuf_append
-            names strlist_len upto
-                let sb i in
+            names strlist_len for j in
+                j let sb i in
                     "import stdlib.sl\n" pres i strlist_get str_cat "\nword main " str_cat
                     bodies i strlist_get str_cat " 0 end\n" str_cat
                     let src srcn in
@@ -1337,20 +1335,20 @@ word c-outputs
     # (the lines after an "@@NAME" line, each with its newline, are NAME's)
     strlist_new __vm_keys! strlist_new __vm_texts!
     out lines 0
-    with sl cur in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl cur in
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "@@" starts_with? if
-                cur @ if cur @ keep-text end
+                cur if cur keep-text end
                 2 - swap 2 + swap __vm_keys @ -rot strlist_push __vm_keys!
-                64 strbuf_new cur swap !
+                64 strbuf_new cur!
             else
-                cur @ if
-                    cur @ -rot strbuf_append 10 strbuf_append_char drop
+                cur if
+                    cur -rot strbuf_append 10 strbuf_append_char drop
                 else 2drop end
             end
         end
-        cur @ if cur @ keep-text end
+        cur if cur keep-text end
     end
 end
 
@@ -1383,17 +1381,17 @@ word prune-goldens
             "test_c_vm_parity" golden-path file_read if json_parse else 2drop 0 end
             dup 0 != if
                 0 0
-                with doc i gone in
-                    while i @ doc @ json_len < do
-                        doc @ i @ json_key_at keep -rot strlist_contains? if
-                            i @ 1 + i swap !
+                let doc i gone in
+                    while i doc json_len < do
+                        doc i json_key_at keep -rot strlist_contains? if
+                            i 1 + i!
                         else
-                            doc @ doc @ i @ json_key_at json_remove 2drop 1 gone swap !
+                            doc doc i json_key_at json_remove 2drop 1 gone!
                         end
                     end
-                    gone @ if
-                        doc @ json-sort drop
-                        4096 strbuf_new doc @ 1 json_emit_pretty 10 strbuf_append_char strbuf_str
+                    gone if
+                        doc json-sort drop
+                        4096 strbuf_new doc 1 json_emit_pretty 10 strbuf_append_char strbuf_str
                         "test_c_vm_parity" golden-path 2swap file_write ignore
                     end
                 end
@@ -1410,8 +1408,8 @@ test "every snippet prints what is recorded"
     table drop drop
     let names in
         strlist_new
-        names strlist_len upto
-            names swap strlist_get
+        names strlist_len for j in
+            j names swap strlist_get
             let n nn in
                 n nn output-of if
                     "test_c_vm_parity" 2swap n nn 2swap golden
@@ -1469,8 +1467,8 @@ test "cimport reads the system's headers"
     # compiled, without failing)
     "math.h string.h stdio.h stdlib.h pthread.h" 32 split_char
     let headers in
-        headers strlist_len upto
-            headers swap strlist_get "/usr/include/" 2swap str_cat
+        headers strlist_len for j in
+            j headers swap strlist_get "/usr/include/" 2swap str_cat
             2dup exists? if
                 let h hn in
                     "header.sl" "cimport \"" h hn str_cat "\"\nword main 0 end\n" str_cat write-scratch

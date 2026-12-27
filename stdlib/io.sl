@@ -13,10 +13,10 @@ must-use
 # A new pipe: bytes written to write_fd are read from read_fd.  Both ends
 # are closed on exec.  On failure both are the negative errno.
 word open_pipe
-    0 with fds in
-        fds 524288 syscall.pipe2
+    0 let fds in
+        &fds 524288 syscall.pipe2
         dup 0 < if dup ret end
-        drop fds u32@ as Fd fds 4 + u32@ as Fd
+        drop &fds u32@ as Fd &fds 4 + u32@ as Fd
     end
 end
 must-use
@@ -24,8 +24,8 @@ must-use
 #input [*, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
 word input
-    with buf len in
-        FD_STDIN buf @ len @ read
+    let buf len in
+        FD_STDIN buf len read
     end
 end
 must-use
@@ -35,14 +35,14 @@ must-use
 # error is kept only when nothing was transferred.
 #io-transfer-step [*, total:int | n:int] -> [*, total':int | go:flag]
 word io-transfer-step
-    with total n in
-        n @ 0 > if
-            total @ n @ + 1
+    let total n in
+        n 0 > if
+            total n + 1
         else
-            n @ -4 == if
-                total @ 1
+            n -4 == if
+                total 1
             else
-                n @ 0 < total @ 0 == and if n @ else total @ end 0
+                n 0 < total 0 == and if n else total end 0
             end
         end
     end
@@ -52,14 +52,14 @@ end
 # Reads until len bytes arrived or the input ended (one read() can return
 # less, e.g. from a pipe or terminal).
 word read_all
-    with fd buf len in
+    let fd buf len in
         0 1
         while do
-            with total in
-                total @ len @ >= if
-                    total @ 0
+            let total in
+                total len >= if
+                    total 0
                 else
-                    total @ fd @ buf @ total @ + len @ total @ - syscall.read io-transfer-step
+                    total fd buf total + len total - syscall.read io-transfer-step
                 end
             end
         end
@@ -70,14 +70,14 @@ must-use
 #write_all [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_written:int] || [* | neg_errno:int]
 # Writes all len bytes, retrying partial writes.
 word write_all
-    with fd buf len in
+    let fd buf len in
         0 1
         while do
-            with total in
-                total @ len @ >= if
-                    total @ 0
+            let total in
+                total len >= if
+                    total 0
                 else
-                    total @ fd @ buf @ total @ + len @ total @ - syscall.write io-transfer-step
+                    total fd buf total + len total - syscall.write io-transfer-step
                 end
             end
         end
@@ -461,9 +461,9 @@ word putuln putu cr end
 # Writes the n cells at addr in decimal, a space between them, and a
 # newline.
 word put_cells
-    with a n in
-        n @ for
-            a @ n @ r@ - cells + @ puti
+    let a n in
+        n for
+            a n r@ - cells + @ puti
             r@ 1 > if 32 putc end
         end
         cr
@@ -485,11 +485,11 @@ end
 #arg_commented? [*, addr:ptr | len:int] -> [* | flag:flag]
 # The argument is commented out: "-/..." or "--/...".
 word arg_commented?
-    with a n in
-        n @ 2 < if 0 ret end
-        a @ u8@ '-' != if 0 ret end
-        a @ 1 + u8@ '/' == if 1 ret end
-        n @ 3 >= if a @ 1 + u8@ '-' == a @ 2 + u8@ '/' == and else 0 end
+    let a n in
+        n 2 < if 0 ret end
+        a u8@ '-' != if 0 ret end
+        a 1 + u8@ '/' == if 1 ret end
+        n 3 >= if a 1 + u8@ '-' == a 2 + u8@ '/' == and else 0 end
     end
 end
 
@@ -498,15 +498,15 @@ end
 # "--/jobs" of "--jobs" and "-/j" of "-j" (not "--/jobs=4", which takes
 # its value with it). For a program to drop the value that follows too.
 word arg_comments_out?
-    with a n o on in
-        a @ n @ arg_commented? not if 0 ret end
-        a @ 1 + u8@ '/' == if 1 else 2 end
-        with d in
-            n @ on @ 1 + != if 0 ret end
-            on @ d @ <= if 0 ret end
-            a @ o @ d @ memeq not if 0 ret end
-            o @ d @ + u8@ '-' == if 0 ret end
-            a @ d @ + 1 + o @ d @ + on @ d @ - memeq
+    let a n o on in
+        a n arg_commented? not if 0 ret end
+        a 1 + u8@ '/' == if 1 else 2 end
+        let d in
+            n on 1 + != if 0 ret end
+            on d <= if 0 ret end
+            a o d memeq not if 0 ret end
+            o d + u8@ '-' == if 0 ret end
+            a d + 1 + o d + on d - memeq
         end
     end
 end
@@ -516,17 +516,17 @@ end
 # one counts), the program's name included.
 word active_argc
     0 0 0
-    with i k past in
-        while i @ argc < do
-            i @ arg
-            past @ if 2drop 1
-            elif 2dup "--" streq if 2drop past 1 ! 1
+    let i k past in
+        while i argc < do
+            i arg
+            past if 2drop 1
+            elif 2dup "--" streq if 2drop 1 past! 1
             else arg_commented? not
             end
-            if k k @ 1 + ! end
-            i i @ 1 + !
+            if k 1 + k! end
+            i 1 + i!
         end
-        k @
+        k
     end
 end
 
@@ -535,21 +535,21 @@ end
 # there is none: arg on the command line as written without its comments.
 word active_arg
     0 0
-    with n i past in
-        n @ 0 < if 0 0 ret end
-        while i @ argc < do
-            i @ arg
-            past @ if 0
-            elif 2dup "--" streq if past 1 ! 0
+    let n i past in
+        n 0 < if 0 0 ret end
+        while i argc < do
+            i arg
+            past if 0
+            elif 2dup "--" streq if 1 past! 0
             else 2dup arg_commented?
             end
             if
                 2drop
             else
-                n @ 0 == if ret end
-                2drop n n @ 1 - !
+                n 0 == if ret end
+                2drop n 1 - n!
             end
-            i i @ 1 + !
+            i 1 + i!
         end
         0 0
     end
@@ -559,21 +559,21 @@ end
 # The value of a variable in env, a NULL-terminated array of "NAME=value"
 # C strings; found is 0 (and addr len 0 0) when it is not there.
 word env_lookup
-    with e na nl in
+    let e na nl in
         begin
-            e @ @ dup 0 == if drop 0 0 0 ret end
-            with s in
+            e @ dup 0 == if drop 0 0 0 ret end
+            let s in
                 # "NAME=value": the name, then '=' (a byte at a time: the
                 # variable may be shorter than the name)
                 0
-                while dup nl @ < if s @ over + u8@ na @ 2 pick + u8@ == else 0 end do 1 + end
-                nl @ >= if
-                    s @ nl @ + u8@ 61 == if
-                        s @ nl @ + 1 + dup strlen 1 ret
+                while dup nl < if s over + u8@ na 2 pick + u8@ == else 0 end do 1 + end
+                nl >= if
+                    s nl + u8@ 61 == if
+                        s nl + 1 + dup strlen 1 ret
                     end
                 end
             end
-            e e @ 8 + !
+            e 8 + e!
         again
     end
 end

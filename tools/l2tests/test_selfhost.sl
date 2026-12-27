@@ -92,11 +92,11 @@ word labelled 2swap "\n" str_cat 2swap str_cat end
 # assert-str= of the two texts, each after the label; when they differ,
 # a first failure names the case (a long diff may not show the label).
 word same
-    with l ln a an e en in
-        a @ an @ e @ en @ streq not if
-            "differs: " l @ ln @ str_cat "differs: (none)" assert-str=
+    let l ln a an e en in
+        a an e en streq not if
+            "differs: " l ln str_cat "differs: (none)" assert-str=
         end
-        l @ ln @ a @ an @ labelled l @ ln @ e @ en @ labelled assert-str=
+        l ln a an labelled l ln e en labelled assert-str=
     end
 end
 
@@ -104,7 +104,7 @@ end
 # same, with the expected text first (it was there before the label and
 # the actual one).
 word vs
-    with e en l ln a an in l @ ln @ a @ an @ e @ en @ same end
+    let e en l ln a an in l ln a an e en same end
 end
 
 #semi-args [*, cmd, addr | len] -> [* | cmd]
@@ -112,21 +112,21 @@ end
 # arguments with spaces).
 word semi-args
     59 split_char
-    with cmd sl in
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            dup if cmd @ -rot cmd_arg drop else 2drop end
+    let cmd sl in
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
+            dup if cmd -rot cmd_arg drop else 2drop end
         end
-        cmd @
+        cmd
     end
 end
 
 #write-at [*, path, path_len, text | text_len] -> [*]
 # Writes the text to the file, making its directory first.
 word write-at
-    with p pn t tn in
-        p @ pn @ path_dir str_copy mkdir_p drop
-        p @ pn @ t @ tn @ file_write 0 < if "cannot write " p @ pn @ str_cat fail-test end
+    let p pn t tn in
+        p pn path_dir str_copy mkdir_p drop
+        p pn t tn file_write 0 < if "cannot write " p pn str_cat fail-test end
     end
 end
 
@@ -138,9 +138,9 @@ word read-at file_read not if 2drop "" end end
 # Runs the sh script in DIR (for cp, ln and the like); the test fails when
 # it fails.
 word shell
-    with d dn s sn in
-        d @ dn @ "sh" cmd-in "-c" cmd_arg s @ sn @ cmd_arg run
-        code if "sh -c " s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
+    let d dn s sn in
+        d dn "sh" cmd-in "-c" cmd_arg s sn cmd_arg run
+        code if "sh -c " s sn str_cat " failed:\n" str_cat err str_cat fail-test end
     end
 end
 
@@ -159,10 +159,10 @@ end
 #joined [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
 word joined
-    with sl in
+    let sl in
         256 strbuf_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get strbuf_append 10 strbuf_append_char
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get strbuf_append 10 strbuf_append_char
         end
         strbuf_detach
     end
@@ -171,10 +171,10 @@ end
 #sorted-unique [* | sl] -> [* | sl]
 # A new list of the strings, sorted, each once (Python's sorted(set(...))).
 word sorted-unique
-    with sl in
+    let sl in
         strlist_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
+        sl strlist_len for
+            sl sl strlist_len r@ - strlist_get
             2 pick 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         strlist_sort
@@ -185,11 +185,11 @@ end
 # The strings of list a that list b lacks, a line each (to show what a
 # subset check missed).
 word missing-of
-    with a b in
+    let a b in
         strlist_new
-        a @ strlist_len for
-            a @ a @ strlist_len r@ - strlist_get
-            b @ 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
+        a strlist_len for
+            a a strlist_len r@ - strlist_get
+            b 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         joined
     end
@@ -229,26 +229,26 @@ end
 # program's path and 0, or 1 when nasm failed, 2 when ld did (err says
 # why).
 word assemble-in
-    with d dn a an nm nmn objs libs in
-        d @ dn @ nm @ nmn @ path_join
-        with p pn in
-            p @ pn @ ".asm" str_cat a @ an @ write-at
-            d @ dn @ "nasm" cmd-in "-f" cmd_arg "elf64" cmd_arg p @ pn @ ".asm" str_cat cmd_arg
-            "-o" cmd_arg p @ pn @ ".o" str_cat cmd_arg run
-            code if p @ pn @ 1 ret end
-            d @ dn @ "ld" cmd-in p @ pn @ ".o" str_cat cmd_arg
-            objs @ if
-                objs @ strlist_len for objs @ objs @ strlist_len r@ - strlist_get cmd_arg end
+    let d dn a an nm nmn objs libs in
+        d dn nm nmn path_join
+        let p pn in
+            p pn ".asm" str_cat a an write-at
+            d dn "nasm" cmd-in "-f" cmd_arg "elf64" cmd_arg p pn ".asm" str_cat cmd_arg
+            "-o" cmd_arg p pn ".o" str_cat cmd_arg run
+            code if p pn 1 ret end
+            d dn "ld" cmd-in p pn ".o" str_cat cmd_arg
+            objs if
+                objs strlist_len for objs objs strlist_len r@ - strlist_get cmd_arg end
             end
-            "-o" cmd_arg p @ pn @ cmd_arg
-            a @ an @ "\nextern " contains? if
+            "-o" cmd_arg p pn cmd_arg
+            a an "\nextern " contains? if
                 "-dynamic-linker" cmd_arg "/lib64/ld-linux-x86-64.so.2" cmd_arg "-lc" cmd_arg "-lm" cmd_arg
-                libs @ if
-                    libs @ strlist_len for libs @ libs @ strlist_len r@ - strlist_get cmd_arg end
+                libs if
+                    libs strlist_len for libs libs strlist_len r@ - strlist_get cmd_arg end
                 end
             end
             run
-            p @ pn @ code if 2 else 0 end
+            p pn code if 2 else 0 end
         end
     end
 end
@@ -257,9 +257,9 @@ end
 # The assembly assembled and linked in the scratch directory (assemble-in):
 # the program's path; the test fails when nasm or ld fails.
 word link
-    with a an nm nmn in
-        scratch a @ an @ nm @ nmn @ 0 0 assemble-in
-        dup if drop 2drop "building " nm @ nmn @ str_cat " failed:\n" str_cat err str_cat fail-test 0 0 0 end
+    let a an nm nmn in
+        scratch a an nm nmn 0 0 assemble-in
+        dup if drop 2drop "building " nm nmn str_cat " failed:\n" str_cat err str_cat fail-test 0 0 0 end
         drop
     end
 end
@@ -270,12 +270,12 @@ end
 # l2s_min with the file's text on stdin.  code, out and err give what it
 # did.
 word compile-file
-    with c cn s sn bp in
-        bp @ if
-            s @ sn @ path_dir c @ cn @ cmd-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
-            s @ sn @ path_base cmd_arg
+    let c cn s sn bp in
+        bp if
+            s sn path_dir c cn cmd-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
+            s sn path_base cmd_arg
         else
-            scratch c @ cn @ cmd-in s @ sn @ read-at cmd_stdin
+            scratch c cn cmd-in s sn read-at cmd_stdin
         end
         300000 cmd_timeout run
     end
@@ -285,10 +285,10 @@ end
 # Runs the compiler on the text (stdin), its assembly on stdout (l2s
 # asked for it: it builds the program by default).
 word compile-text
-    with c cn t tn bp in
-        scratch c @ cn @ cmd-in
-        bp @ if "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg end
-        t @ tn @ cmd_stdin 300000 cmd_timeout run
+    let c cn t tn bp in
+        scratch c cn cmd-in
+        bp if "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg end
+        t tn cmd_stdin 300000 cmd_timeout run
     end
 end
 
@@ -305,30 +305,30 @@ end
 # as "native backend: l2s itself" checks.  "" when it went well, else what
 # failed.
 word bootstrap
-    with s sn d dn bp in
-        d @ dn @ mkdir_p drop
-        s @ sn @ root-path
-        with src srcn in
-            root compiler-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
-            "-o" cmd_arg d @ dn @ "stage0" path_join cmd_arg
-            "--temp-dir" cmd_arg d @ dn @ "tmp_stage0" path_join cmd_arg run
-            code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
-            d @ dn @ "stage0" path_join src @ srcn @ bp @ compile-file
-            code if "stage 0 failed on " s @ sn @ str_cat ":\n" str_cat err str_cat ret end
-            d @ dn @ "stage1.asm" path_join out file_write ignore
-            bp @ if
-                d @ dn @ "stage0" path_join read-at compiler-path read-at streq if
-                    root "cp" cmd-in d @ dn @ "stage0" path_join cmd_arg d @ dn @ "stage1" path_join cmd_arg run
+    let s sn d dn bp in
+        d dn mkdir_p drop
+        s sn root-path
+        let src srcn in
+            root compiler-path cmd-in src srcn cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
+            "-o" cmd_arg d dn "stage0" path_join cmd_arg
+            "--temp-dir" cmd_arg d dn "tmp_stage0" path_join cmd_arg run
+            code if compiler-path " " str_cat s sn str_cat " failed:\n" str_cat err str_cat ret end
+            d dn "stage0" path_join src srcn bp compile-file
+            code if "stage 0 failed on " s sn str_cat ":\n" str_cat err str_cat ret end
+            d dn "stage1.asm" path_join out file_write ignore
+            bp if
+                d dn "stage0" path_join read-at compiler-path read-at streq if
+                    root "cp" cmd-in d dn "stage0" path_join cmd_arg d dn "stage1" path_join cmd_arg run
                     code if "stage 1 was not copied:\n" err str_cat ret end
                     "" ret
                 end
-                src @ srcn @ path_dir d @ dn @ "stage0" path_join cmd-in
-                src @ srcn @ path_base cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
-                "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
-                "--temp-dir" cmd_arg d @ dn @ "tmp_stage1" path_join cmd_arg 600000 cmd_timeout run
+                src srcn path_dir d dn "stage0" path_join cmd-in
+                src srcn path_base cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
+                "-o" cmd_arg d dn "stage1" path_join cmd_arg
+                "--temp-dir" cmd_arg d dn "tmp_stage1" path_join cmd_arg 600000 cmd_timeout run
                 code if "stage 0 did not build stage 1:\n" err str_cat ret end
             else
-                d @ dn @ out "stage1" 0 0 assemble-in nip nip
+                d dn out "stage1" 0 0 assemble-in nip nip
                 if "stage 1 did not assemble:\n" err str_cat ret end
             end
             ""
@@ -342,9 +342,9 @@ word boot-min
     g_min_dir @ if ret end
     tools-ok? not if ret end
     "boot-min" scratch-path
-    with d dn in
-        g_min_dir d @ ! g_min_dirn dn @ !
-        "selfhost/l2s_min.sl" d @ dn @ 0 bootstrap
+    let d dn in
+        g_min_dir d ! g_min_dirn dn !
+        "selfhost/l2s_min.sl" d dn 0 bootstrap
         g_min_failn! g_min_fail!
     end
 end
@@ -355,9 +355,9 @@ word boot-l2s
     g_l2s_dir @ if ret end
     tools-ok? not if ret end
     "boot-l2s" scratch-path
-    with d dn in
-        g_l2s_dir d @ ! g_l2s_dirn dn @ !
-        "selfhost/l2s.sl" d @ dn @ 1 bootstrap
+    let d dn in
+        g_l2s_dir d ! g_l2s_dirn dn !
+        "selfhost/l2s.sl" d dn 1 bootstrap
         g_l2s_failn! g_l2s_fail!
     end
 end
@@ -365,10 +365,10 @@ end
 #need-boot [*, dir, fail | fail_len] -> [*]
 # Skips the test without the tools; fails it when its bootstrap failed.
 word need-boot
-    with d f fn in
+    let d f fn in
         need-tools
-        d @ 0 == if "the bootstrap did not run (its suite's before-all)" fail-test end
-        fn @ if "the bootstrap failed: " f @ fn @ str_cat fail-test end
+        d 0 == if "the bootstrap did not run (its suite's before-all)" fail-test end
+        fn if "the bootstrap failed: " f fn str_cat fail-test end
     end
 end
 
@@ -406,10 +406,10 @@ word boot-asm "stage1.asm" path_join read-at end
 # intermediate files in a directory of their own (OUT_tmp); the test fails
 # when it fails.
 word build-with
-    with s sn o on f fn in
-        root compiler-path cmd-in s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
-        "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg o @ on @ "_tmp" str_cat cmd_arg run
-        code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
+    let s sn o on f fn in
+        root compiler-path cmd-in s sn cmd_arg "--no-cache" cmd_arg f fn args
+        "-o" cmd_arg o on cmd_arg "--temp-dir" cmd_arg o on "_tmp" str_cat cmd_arg run
+        code if compiler-path " " str_cat s sn str_cat " failed:\n" str_cat err str_cat fail-test end
     end
 end
 
@@ -418,10 +418,10 @@ end
 # linked by link) run with the arguments (split at spaces), from the
 # root: its stdout and status.
 word run-stage1
-    with s sn a an c cn bp in
-        c @ cn @ s @ sn @ bp @ compile-file ran-ok
-        out s @ sn @ path_stem link
-        with p pn in root p @ pn @ cmd-in a @ an @ args run end
+    let s sn a an c cn bp in
+        c cn s sn bp compile-file ran-ok
+        out s sn path_stem link
+        let p pn in root p pn cmd-in a an args run end
         out rc
     end
 end
@@ -518,10 +518,10 @@ const VARS_ALIASES " m-nwords "
 #vars-line [*, a, n | i] -> [*, addr | len]
 # The line of the text that byte i is in.
 word vars-line
-    with a n i in
-        a @ i @ "\n" last_index_of 1 +
-        with b in
-            a @ b @ + n @ b @ -
+    let a n i in
+        a i "\n" last_index_of 1 +
+        let b in
+            a b + n b -
             2dup "\n" index_of dup 0 >= if nip else drop end
         end
     end
@@ -533,25 +533,25 @@ end
 # (`inline :asm NAME ... lea rax, [rel l2s_vars + 0xN]`) at the place of
 # another, which seen has; the others' places are added to seen.
 word vars-uses
-    with seen bad size a n in
+    let seen bad size a n in
         0
-        with i in
-            while a @ i @ + n @ i @ - "l2s_vars + 0x" index_of dup 0 >= do
-                i @ + 13 + i swap !
-                0 i @
-                with v p in
-                    while a @ p @ + u8@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
-                    a @ n @ i @ vars-line
-                    with l ln in
-                        v @ 8 + size @ > if
-                            bad @ "past the end: " strbuf_append l @ ln @ strbuf_append "\n" strbuf_append drop
+        let i in
+            while a i + n i - "l2s_vars + 0x" index_of dup 0 >= do
+                i + 13 + i!
+                0 i
+                let v p in
+                    while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! p 1 + p! end drop
+                    a n i vars-line
+                    let l ln in
+                        v 8 + size > if
+                            bad "past the end: " strbuf_append l ln strbuf_append "\n" strbuf_append drop
                         end
-                        l @ ln @ "inline :asm " starts_with?
-                        l @ ln @ "{ lea rax, [rel l2s_vars + 0x" index_of 0 >= and if
-                            seen @ v @ iset_add nip not if
-                                l @ 12 + ln @ 12 - " " split 0 strlist_get
+                        l ln "inline :asm " starts_with?
+                        l ln "{ lea rax, [rel l2s_vars + 0x" index_of 0 >= and if
+                            seen v iset_add nip not if
+                                l 12 + ln 12 - " " split 0 strlist_get
                                 VARS_ALIASES 2swap " " 2swap str_cat " " str_cat index_of 0 < if
-                                    bad @ "taken: " strbuf_append l @ ln @ strbuf_append "\n" strbuf_append drop
+                                    bad "taken: " strbuf_append l ln strbuf_append "\n" strbuf_append drop
                                 end
                             end
                         end
@@ -567,44 +567,44 @@ end
 word vars-size
     "selfhost/l2s.sl" root-path file_read assert-true
     2dup "l2s_vars: resb 0x" index_of
-    with a n i in
-        i @ 0 >= assert-true
-        0 i @ 17 +
-        with v p in
-            while a @ p @ + u8@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
-            a @ n @ str_free
-            v @
+    let a n i in
+        i 0 >= assert-true
+        0 i 17 +
+        let v p in
+            while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! p 1 + p! end drop
+            a n str_free
+            v
         end
     end
 end
 
 test "l2s_vars: each cell of the compiler's sources at a place of its own, inside it"
     4096 iset_new 256 strbuf_new vars-size
-    with seen bad size in
+    let seen bad size in
         "selfhost" root-path listdir
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
+        let dl in
+            dl dl_len for j in
+                j dl swap dl_name
                 2dup ".sl" ends_with? if
                     "selfhost/" 2swap str_cat root-path file_read assert-true
-                    with a n in
-                        seen @ bad @ size @ a @ n @ vars-uses
-                        a @ n @ str_free
+                    let a n in
+                        seen bad size a n vars-uses
+                        a n str_free
                     end
                 else 2drop end
             end
-            dl @ dl_free
+            dl dl_free
         end
-        bad @ strbuf_str "" assert-str=
+        bad strbuf_str "" assert-str=
         # (and some there: the pattern still finds them)
-        seen @ iset_len 1000 > assert-true
+        seen iset_len 1000 > assert-true
     end
 end
 
 test "l2s_vars: what the check finds"
     64 iset_new 64 strbuf_new
-    with seen bad in
-        seen @ bad @ 0x20
+    let seen bad in
+        seen bad 0x20
         "x
 inline :asm a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
 inline :asm b { lea rax, [rel l2s_vars + 0x18]
@@ -612,11 +612,11 @@ inline :asm m-nwords [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18] } ;
     mov rax, [rel l2s_vars + 0x8]
 inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
     mov rax, [rel l2s_vars + 0x20]" vars-uses
-        bad @ strbuf_str
+        bad strbuf_str
         "taken: inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
 past the end:     mov rax, [rel l2s_vars + 0x20]
 " assert-str=
-        seen @ iset_len 2 assert=
+        seen iset_len 2 assert=
     end
 end
 
@@ -629,12 +629,12 @@ end
 @timeout 300000
 test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
     need-min
-    with lv lvn in
+    let lv lvn in
         "selfhost/l2s_min.sl" root-path
-        "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
-        with s sn o on in
-            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
-            o @ on @ s @ sn @ 0 compile-file
+        "stage0" lv lvn "-" "_" replace str_cat scratch-path
+        let s sn o on in
+            s sn o on lv lvn " --backend native" str_cat build-with
+            o on s sn 0 compile-file
             out g_min_dir @ g_min_dirn @ boot-asm assert-str=
         end
     end
@@ -652,9 +652,9 @@ end
 test-each "errors" ( "word main frob end\n" "l2s: unknown word: frob\n" )
     ( ":asm nop { } ;\n" "l2s: unknown word: main\n" )
     need-min
-    with t tn m mn in
-        "err.sl" t @ tn @ write-scratch min-s1 2swap 0 compile-file
-        rep-err "exit 1\n--- stderr\n" m @ mn @ str_cat assert-str=
+    let t tn m mn in
+        "err.sl" t tn write-scratch min-s1 2swap 0 compile-file
+        rep-err "exit 1\n--- stderr\n" m mn str_cat assert-str=
     end
 end
 
@@ -666,7 +666,7 @@ end-suite
 
 #drop-front [*, addr, len | k] -> [*, addr | len]
 # The string without its first k bytes (a slice).
-word drop-front with a n k in a @ k @ + n @ k @ - end end
+word drop-front let a n k in a k + n k - end end
 
 #rel [*, path | path_len] -> [*, addr | len]
 # The absolute path relative to the root (a slice).
@@ -693,9 +693,9 @@ word norm "\r\n" "\n" replace rstrip-nl end
 # a list is a page of its own, and clean asks for each key of each event).
 word one-of?
     32 split_char
-    with a n sl in
-        0 sl @ strlist_len upto sl @ swap strlist_get a @ n @ streq or end
-        sl @ strlist_free
+    let a n sl in
+        0 sl strlist_len for j in j sl swap strlist_get a n streq or end
+        sl strlist_free
     end
 end
 
@@ -704,16 +704,16 @@ end
 # somewhere in the text.
 word re-search?
     regex_compile dup 0 == if nip nip ret end
-    with re in re @ -rot regex_search re @ regex_free end
+    let re in re -rot regex_search re regex_free end
 end
 
 #group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text ("" when it did not take
 # part).
 word group
-    with re t g in
-        re @ g @ regex_group over 0 < if 2drop "" ret end
-        over - swap t @ + swap
+    let re t g in
+        re g regex_group over 0 < if 2drop "" ret end
+        over - swap t + swap
     end
 end
 
@@ -721,20 +721,20 @@ end
 # Group g of each match of the pattern in the text, in order (as
 # re.findall).
 word find-all
-    with t tn p pn f g in
+    let t tn p pn f g in
         strlist_new
-        p @ pn @ f @ regex_compile
+        p pn f regex_compile
         dup 0 == if drop ret end
         0
-        with re pos in
-            while pos @ tn @ <= if re @ t @ tn @ pos @ regex_search_from else 0 end do
-                re @ t @ g @ group strlist_push
-                re @ 0 regex_group
-                with ms me in
-                    me @ ms @ == if me @ 1 + else me @ end pos swap !
+        let re pos in
+            while pos tn <= if re t tn pos regex_search_from else 0 end do
+                re t g group strlist_push
+                re 0 regex_group
+                let ms me in
+                    me ms == if me 1 + else me end pos!
                 end
             end
-            re @ regex_free
+            re regex_free
         end
     end
 end
@@ -743,12 +743,12 @@ end
 # The text with every match of the pattern replaced (regex_replace: \1 and
 # \g<1> for a group), as re.sub.
 word re-replace
-    with t tn p pn f r rn in
-        p @ pn @ f @ regex_compile
-        dup 0 == if drop "bad pattern " p @ pn @ str_cat fail-test "" ret end
-        with re in
-            re @ t @ tn @ r @ rn @ regex_replace
-            re @ regex_free
+    let t tn p pn f r rn in
+        p pn f regex_compile
+        dup 0 == if drop "bad pattern " p pn str_cat fail-test "" ret end
+        let re in
+            re t tn r rn regex_replace
+            re regex_free
         end
     end
 end
@@ -776,8 +776,8 @@ end
 #int-of [*, node, key, key_len | default] -> [* | n]
 # The object's integer member, or the default when it has none.
 word int-of
-    with n k kn d in
-        n @ k @ kn @ json_get dup if json_int else drop d @ end
+    let n k kn d in
+        n k kn json_get dup if json_int else drop d end
     end
 end
 
@@ -785,8 +785,8 @@ end
 # Adds the list's strings (0: none) as arguments.
 word add-list
     dup 0 == if drop ret end
-    with sl in
-        sl @ strlist_len upto sl @ swap strlist_get cmd_arg end
+    let sl in
+        sl strlist_len for j in j sl swap strlist_get cmd_arg end
     end
 end
 
@@ -794,8 +794,8 @@ end
 # Adds the strings of the JSON array (0: none) as arguments.
 word add-json-args
     dup 0 == if drop ret end
-    with a in
-        a @ json_len upto a @ swap json_at json_str cmd_arg end
+    let a in
+        a json_len for j in j a swap json_at json_str cmd_arg end
     end
 end
 
@@ -807,11 +807,11 @@ global g_walk_sfxn
 # walk's callback: keeps a file whose name ends with the suffix and whose
 # path from the root has no directory named build.
 word __collect
-    with p pn t in
-        t @ DT_DIR == if ret end
-        p @ pn @ g_walk_sfx @ g_walk_sfxn @ ends_with? not if ret end
-        p @ pn @ root nip drop-front "/build/" contains? if ret end
-        g_walk_sl @ p @ pn @ str_copy strlist_push g_walk_sl!
+    let p pn t in
+        t DT_DIR == if ret end
+        p pn g_walk_sfx @ g_walk_sfxn @ ends_with? not if ret end
+        p pn root nip drop-front "/build/" contains? if ret end
+        g_walk_sl @ p pn str_copy strlist_push g_walk_sl!
     end
 end
 
@@ -820,10 +820,10 @@ end
 # directory named build) whose names end with the suffix: absolute paths,
 # sorted (Path.rglob).
 word files-under
-    with d dn x xn in
+    let d dn x xn in
         strlist_new g_walk_sl!
-        g_walk_sfx x @ ! g_walk_sfxn xn @ !
-        d @ dn @ root-path q( __collect ) walk ignore
+        g_walk_sfx x ! g_walk_sfxn xn !
+        d dn root-path q( __collect ) walk ignore
         g_walk_sl @ strlist_sort
     end
 end
@@ -832,15 +832,15 @@ end
 # The files of DIR itself (a path from the root) whose names end with the
 # suffix: absolute paths, sorted (Path.glob).
 word files-in
-    with d dn x xn in
+    let d dn x xn in
         strlist_new
-        d @ dn @ root-path listdir
+        d dn root-path listdir
         dup 0 < if drop ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
-                2dup x @ xn @ ends_with? if
-                    d @ dn @ root-path 2swap path_join strlist_push
+        let dl in
+            dl dl_len for j in
+                j dl swap dl_name
+                2dup x xn ends_with? if
+                    d dn root-path 2swap path_join strlist_push
                 else 2drop end
             end
         end
@@ -851,27 +851,27 @@ end
 #__tree [*, sl, dir, dir_len, prefix | prefix_len] -> [* | sl]
 # Adds the paths under DIR, PREFIX before each, to the list.
 word __tree
-    with sl d dn p pn in
-        d @ dn @ listdir
-        dup 0 < if drop sl @ ret end
-        with dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
-                with e en in
-                    p @ pn @ e @ en @ str_cat
-                    with r rn in
-                        sl @ r @ rn @ strlist_push sl swap !
-                        d @ dn @ e @ en @ path_join
-                        with j jn in
-                            j @ jn @ is_dir? j @ jn @ is_symlink? not and if
-                                sl @ j @ jn @ r @ rn @ "/" str_cat __tree sl swap !
+    let sl d dn p pn in
+        d dn listdir
+        dup 0 < if drop sl ret end
+        let dl in
+            dl dl_len for k in
+                k dl swap dl_name
+                let e en in
+                    p pn e en str_cat
+                    let r rn in
+                        sl r rn strlist_push sl!
+                        d dn e en path_join
+                        let j jn in
+                            j jn is_dir? j jn is_symlink? not and if
+                                sl j jn r rn "/" str_cat __tree sl!
                             end
                         end
                     end
                 end
             end
         end
-        sl @
+        sl
     end
 end
 
@@ -891,29 +891,29 @@ word tree strlist_new -rot "" __tree strlist_sort end
 # --fast-build, --no-dce), which these builds do without, are dropped.  0
 # when another is there (the test is not one l2s builds here).
 word program-options
-    with f in
+    let f in
         strlist_new
-        f @ 0 == if ret end
+        f 0 == if ret end
         0
-        with sl i in
-            while i @ f @ json_len < do
-                f @ i @ json_at json_str
-                i @ 1 + i swap !
-                with a n in
-                    a @ n @ "-D --artifact" one-of? i @ f @ json_len < and if
-                        sl @ a @ n @ strlist_push f @ i @ json_at json_str strlist_push sl swap !
-                        i @ 1 + i swap !
+        let sl i in
+            while i f json_len < do
+                f i json_at json_str
+                i 1 + i!
+                let a n in
+                    a n "-D --artifact" one-of? i f json_len < and if
+                        sl a n strlist_push f i json_at json_str strlist_push sl!
+                        i 1 + i!
                     else
-                        a @ n @ "--check-rstack --check-dstack --stack-guard --crash-handler --source-embed --word-table --c-abi"
+                        a n "--check-rstack --check-dstack --stack-guard --crash-handler --source-embed --word-table --c-abi"
                         one-of? if
-                            sl @ a @ n @ strlist_push sl swap !
+                            sl a n strlist_push sl!
                         else
-                            a @ n @ "--no-cache --no-auto-inline --fast-build --no-dce" one-of? not if 0 ret end
+                            a n "--no-cache --no-auto-inline --fast-build --no-dce" one-of? not if 0 ret end
                         end
                     end
                 end
             end
-            sl @
+            sl
         end
     end
 end
@@ -923,15 +923,15 @@ end
 # for it: libNAME.a or .so in tools/vendor, or libNAME.so in the system's
 # library directories.
 word lib-present?
-    with a n in
-        "lib" a @ n @ str_cat
-        with la ln in
-            la @ ln @ ".a" str_cat "tools/vendor" root-path 2swap path_join exists?
-            la @ ln @ ".so" str_cat "tools/vendor" root-path 2swap path_join exists? or
-            "/usr/lib/x86_64-linux-gnu" la @ ln @ ".so" str_cat path_join exists? or
-            "/usr/lib64" la @ ln @ ".so" str_cat path_join exists? or
-            "/usr/lib" la @ ln @ ".so" str_cat path_join exists? or
-            "/usr/local/lib" la @ ln @ ".so" str_cat path_join exists? or
+    let a n in
+        "lib" a n str_cat
+        let la ln in
+            la ln ".a" str_cat "tools/vendor" root-path 2swap path_join exists?
+            la ln ".so" str_cat "tools/vendor" root-path 2swap path_join exists? or
+            "/usr/lib/x86_64-linux-gnu" la ln ".so" str_cat path_join exists? or
+            "/usr/lib64" la ln ".so" str_cat path_join exists? or
+            "/usr/lib" la ln ".so" str_cat path_join exists? or
+            "/usr/local/lib" la ln ".so" str_cat path_join exists? or
         end
     end
 end
@@ -940,8 +940,8 @@ end
 # Whether every library the test requires is there.
 word requires-ok?
     "requires" json_get
-    with r in
-        1 r @ if r @ json_len upto r @ swap json_at json_str lib-present? and end end
+    let r in
+        1 r if r json_len for j in j r swap json_at json_str lib-present? and end end
     end
 end
 
@@ -951,30 +951,30 @@ end
 # output (or stdout_regex), status and stderr_regex are the expected ones,
 # else 2.
 word run-built
-    with p pn b bn m in
+    let p pn b bn m in
         root "bash" cmd-in "-c" cmd_arg "exec -a \"$0\" \"$@\"" cmd_arg
-        "./build/" b @ bn @ path_base str_cat cmd_arg p @ pn @ cmd_arg
-        b @ bn @ ".args" str_cat 2dup exists? if
+        "./build/" b bn path_base str_cat cmd_arg p pn cmd_arg
+        b bn ".args" str_cat 2dup exists? if
             read-at split_ws add-list
         else
-            2drop m @ "args" json_get add-json-args
+            2drop m "args" json_get add-json-args
         end
-        b @ bn @ ".stdin" str_cat 2dup exists? if read-at else 2drop "" end cmd_stdin
-        m @ "env" json_get
-        with e in
-            e @ if e @ json_len upto e @ over json_key_at rot e @ swap json_at json_str cmd_env end end
+        b bn ".stdin" str_cat 2dup exists? if read-at else 2drop "" end cmd_stdin
+        m "env" json_get
+        let e in
+            e if e json_len for j in j e over json_key_at rot e swap json_at json_str cmd_env end end
         end
         30000 cmd_timeout run
         out norm
-        with a an in
-            m @ "stdout_regex" json_get
+        let a an in
+            m "stdout_regex" json_get
             dup if
-                json_str a @ an @ 2swap 0 re-search?
+                json_str a an 2swap 0 re-search?
             else
-                drop a @ an @ b @ bn @ ".expected" str_cat read-at norm streq
+                drop a an b bn ".expected" str_cat read-at norm streq
             end
-            rc m @ "expected_exit" 0 int-of == and
-            m @ "stderr_regex" json_get dup if json_str err 2swap 0 re-search? and else drop end
+            rc m "expected_exit" 0 int-of == and
+            m "stderr_regex" json_get dup if json_str err 2swap 0 re-search? and else drop end
             if 1 else 2 end
         end
     end
@@ -985,21 +985,21 @@ end
 # the test's C program, as the test runner builds them: 1 when the program
 # prints what the test expects, else 2.
 word external-caller
-    with s sn b bn m opts in
-        m @ "binary" json_get json_str scratch-path
-        with lib libn in
-            root s1-in opts @ add-list "-o" cmd_arg lib @ libn @ cmd_arg s @ sn @ rel cmd_arg
+    let s sn b bn m opts in
+        m "binary" json_get json_str scratch-path
+        let lib libn in
+            root s1-in opts add-list "-o" cmd_arg lib libn cmd_arg s sn rel cmd_arg
             60000 cmd_timeout run ran-ok
-            lib @ libn @ path_stem 2dup "lib" starts_with? if 3 drop-front end
-            with nm nmn in
+            lib libn path_stem 2dup "lib" starts_with? if 3 drop-front end
+            let nm nmn in
                 scratch "cc" cmd-in "-O2" cmd_arg "-I" cmd_arg scratch cmd_arg
-                s @ sn @ path_dir m @ "external_caller" json_get json_str path_join cmd_arg
-                "-L" cmd_arg scratch cmd_arg "-l" nm @ nmn @ str_cat cmd_arg
+                s sn path_dir m "external_caller" json_get json_str path_join cmd_arg
+                "-L" cmd_arg scratch cmd_arg "-l" nm nmn str_cat cmd_arg
                 "-Wl,-rpath," scratch str_cat cmd_arg "-o" cmd_arg "caller" scratch-path cmd_arg run ran-ok
             end
             scratch "caller" scratch-path cmd-in 30000 cmd_timeout run
-            rc m @ "expected_exit" 0 int-of ==
-            out norm b @ bn @ ".expected" str_cat read-at norm streq and
+            rc m "expected_exit" 0 int-of ==
+            out norm b bn ".expected" str_cat read-at norm streq and
             if 1 else 2 end
         end
     end
@@ -1011,53 +1011,53 @@ end
 # it) and runs it (run-built); 0 when stage 1 or ld refuses it, or libl2
 # is not built.
 word run-program
-    with s sn b bn m opts in
-        root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg opts @ add-list s @ sn @ rel cmd_arg
+    let s sn b bn m opts in
+        root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg opts add-list s sn rel cmd_arg
         60000 cmd_timeout run
         code if 0 ret end
         out strlist_new strlist_new
-        with asm asmn objs libs in
-            b @ bn @ ".c" str_cat
-            with c cn in
-                c @ cn @ exists? if
-                    scratch "cc" cmd-in "-O2" cmd_arg "-fno-stack-protector" cmd_arg "-c" cmd_arg c @ cn @ cmd_arg
+        let asm asmn objs libs in
+            b bn ".c" str_cat
+            let c cn in
+                c cn exists? if
+                    scratch "cc" cmd-in "-O2" cmd_arg "-fno-stack-protector" cmd_arg "-c" cmd_arg c cn cmd_arg
                     "-o" cmd_arg "fixture.o" scratch-path cmd_arg run ran-ok
-                    objs @ "fixture.o" scratch-path strlist_push objs swap !
+                    objs "fixture.o" scratch-path strlist_push objs!
                 end
             end
-            m @ "use_l2" json_get dup 0 == if drop m @ "use_l2eval" json_get end truthy? if
+            m "use_l2" json_get dup 0 == if drop m "use_l2eval" json_get end truthy? if
                 "build/libl2.a" root-path exists? not if 0 ret end
-                objs @ "build/libl2.a" root-path strlist_push objs swap !
+                objs "build/libl2.a" root-path strlist_push objs!
             end
-            m @ "libs" json_get
-            with ls in
-                ls @ if
-                    ls @ json_len upto
-                        ls @ swap json_at json_str
-                        with l ln in
-                            l @ ln @ "/" contains? if
-                                l @ ln @ root-path
-                                objs @ 2 pick 2 pick strlist_contains? if 2drop else objs @ -rot strlist_push objs swap ! end
+            m "libs" json_get
+            let ls in
+                ls if
+                    ls json_len for j in
+                        j ls swap json_at json_str
+                        let l ln in
+                            l ln "/" contains? if
+                                l ln root-path
+                                objs 2 pick 2 pick strlist_contains? if 2drop else objs -rot strlist_push objs! end
                             else
-                                l @ ln @ "libc.so.6 libm.so.6 c m" one-of? not if
-                                    libs @ l @ ln @ "lib" starts_with? if "-l:" else "-l" end l @ ln @ str_cat
-                                    strlist_push libs swap !
+                                l ln "libc.so.6 libm.so.6 c m" one-of? not if
+                                    libs l ln "lib" starts_with? if "-l:" else "-l" end l ln str_cat
+                                    strlist_push libs!
                                 end
                             end
                         end
                     end
                 end
             end
-            scratch asm @ asmn @ "suite" objs @ libs @ assemble-in
-            with p pn st in
-                st @ 1 == if "nasm failed on " s @ sn @ rel str_cat ":\n" str_cat err str_cat fail-test end
-                st @ 2 == if
-                    asm @ asmn @ "\nextern " contains? not if
-                        "ld failed on " s @ sn @ rel str_cat ":\n" str_cat err str_cat fail-test
+            scratch asm asmn "suite" objs libs assemble-in
+            let p pn st in
+                st 1 == if "nasm failed on " s sn rel str_cat ":\n" str_cat err str_cat fail-test end
+                st 2 == if
+                    asm asmn "\nextern " contains? not if
+                        "ld failed on " s sn rel str_cat ":\n" str_cat err str_cat fail-test
                     end
                     0 ret
                 end
-                p @ pn @ b @ bn @ m @ run-built
+                p pn b bn m run-built
             end
         end
     end
@@ -1070,21 +1070,21 @@ end
 # missing, a compile flag program-options does not take, stage 1 or ld
 # refusing it), 1 when it prints what it expects, 2 when it does not.
 word check-program
-    with s sn in
-        s @ sn @ ".sl" strip_suffix drop
-        with b bn in
-            b @ bn @ ".expected" str_cat exists? not if 0 ret end
-            b @ bn @ ".meta.json" str_cat read-json
-            with m in
-                m @ "expect_compile_error" json_get m @ "compile_only" json_get or if 0 ret end
-                m @ requires-ok? not if 0 ret end
-                m @ "compile_args" json_get program-options
+    let s sn in
+        s sn ".sl" strip_suffix drop
+        let b bn in
+            b bn ".expected" str_cat exists? not if 0 ret end
+            b bn ".meta.json" str_cat read-json
+            let m in
+                m "expect_compile_error" json_get m "compile_only" json_get or if 0 ret end
+                m requires-ok? not if 0 ret end
+                m "compile_args" json_get program-options
                 dup 0 == if ret end
-                with opts in
-                    m @ "external_caller" json_get if
-                        s @ sn @ b @ bn @ m @ opts @ external-caller
+                let opts in
+                    m "external_caller" json_get if
+                        s sn b bn m opts external-caller
                     else
-                        s @ sn @ b @ bn @ m @ opts @ run-program
+                        s sn b bn m opts run-program
                     end
                 end
             end
@@ -1120,14 +1120,12 @@ const SHARDS 4
 word programs-total
     g_l2s_dir @ 0 == if ret end
     0 1
-    with sum all in
-        SHARDS upto
-            with i in
-                g_l2s_dir @ g_l2s_dirn @ "programs-" i @ int>s str_cat path_join
-                2dup exists? if read-at parse_int drop sum @ + sum swap ! else 2drop 0 all swap ! end
-            end
+    let sum_ all_ in
+        SHARDS for i in
+            g_l2s_dir @ g_l2s_dirn @ "programs-" i int>s str_cat path_join
+            2dup exists? if read-at parse_int drop sum_ + sum_! else 2drop 0 all_! end
         end
-        all @ if sum @ PASSING assert>= end
+        all_ if sum_ PASSING assert>= end
     end
 end
 
@@ -1144,12 +1142,12 @@ global g_doc_outs
 # not a shell command.
 word looks-like-l2?
     trim
-    with a n in
-        n @ 0 == if 0 ret end
-        a @ n @ "<[A-Za-z_][^>\\n]*>" 0 re-search? if 0 ret end
-        a @ n @ "$" starts_with? a @ n @ "python " starts_with? or a @ n @ "python3 " starts_with? or
-        a @ n @ "cc " starts_with? or a @ n @ "./" starts_with? or if 0 ret end
-        a @ n @ "\\b(word|macro|:asm|:py|compile-time|compile-only|runtime|runtime-only|extern|import|struct|cstruct)\\b" 0 re-search?
+    let a n in
+        n 0 == if 0 ret end
+        a n "<[A-Za-z_][^>\\n]*>" 0 re-search? if 0 ret end
+        a n "$" starts_with? a n "python " starts_with? or a n "python3 " starts_with? or
+        a n "cc " starts_with? or a n "./" starts_with? or if 0 ret end
+        a n "\\b(word|macro|:asm|:py|compile-time|compile-only|runtime|runtime-only|extern|import|struct|cstruct)\\b" 0 re-search?
     end
 end
 
@@ -1160,16 +1158,16 @@ word doc-source
     dedent trim
     2dup looks-like-l2? not if 2drop 0 0 0 ret end
     lines 256 strbuf_new
-    with sl sb in
-        sl @ strlist_len upto
-            sl @ over strlist_get
-            with i a n in
-                while n @ 0 > if a @ n @ + 1 - u8@ is_space? else 0 end do n @ 1 - n swap ! end
-                sb @ a @ n @ strbuf_append drop
-                i @ sl @ strlist_len 1 - < if sb @ 10 strbuf_append_char drop end
+    let sl sb in
+        sl strlist_len for j in
+            j sl over strlist_get
+            let i a n in
+                while n 0 > if a n + 1 - u8@ is_space? else 0 end do n 1 - n! end
+                sb a n strbuf_append drop
+                i sl strlist_len 1 - < if sb 10 strbuf_append_char drop end
             end
         end
-        sb @ strbuf_str trim
+        sb strbuf_str trim
         dup 0 == if 2drop 0 0 0 ret end
         2dup "^\\s*import\\s+" REGEX_MULTILINE re-search? not if
             "import stdlib/stdlib.sl\n\n" 2swap str_cat
@@ -1187,19 +1185,19 @@ word md-outputs
     "```([^\\n`]*)\\n(.*?)```" REGEX_DOTALL regex_compile
     "\\A\\s*\\n```output\\n(.*?)```" REGEX_DOTALL regex_compile
     0
-    with t tn re ore pos in
-        while re @ t @ tn @ pos @ regex_search_from do
-            re @ 0 regex_group nip pos swap !
-            re @ t @ 1 group trim to_lower
+    let t tn re ore pos in
+        while re t tn pos regex_search_from do
+            re 0 regex_group nip pos!
+            re t 1 group trim to_lower
             2dup "l2" streq -rot "sl" streq or if
-                re @ t @ 2 group strip-nl
+                re t 2 group strip-nl
                 2dup "^\\s*(?:#\\s*)?(?:docs:skip-check|l2-test:skip)\\b" REGEX_MULTILINE REGEX_ICASE bor
                 re-search? if 2drop else
                     doc-source if
-                        with x xn in
-                            ore @ t @ pos @ + tn @ pos @ - regex_search if
-                                g_doc_texts @ x @ xn @ strlist_push g_doc_texts!
-                                g_doc_outs @ ore @ t @ pos @ + 1 group strlist_push g_doc_outs!
+                        let x xn in
+                            ore t pos + tn pos - regex_search if
+                                g_doc_texts @ x xn strlist_push g_doc_texts!
+                                g_doc_outs @ ore t pos + 1 group strlist_push g_doc_outs!
                             end
                         end
                     else 2drop end
@@ -1213,10 +1211,10 @@ end
 # Whether example i's text is shown with an output again later (the last
 # one counts, as in test.py's dict).
 word shown-later?
-    with i in
+    let i in
         0
-        i @ 1 + g_doc_texts @ strlist_len range
-            g_doc_texts @ swap strlist_get g_doc_texts @ i @ strlist_get streq or
+        i 1 + g_doc_texts @ strlist_len range j in
+            j g_doc_texts @ swap strlist_get g_doc_texts @ i strlist_get streq or
         end
     end
 end
@@ -1240,7 +1238,7 @@ end
 # tools/goldens/test_selfhost.json (L2_UPDATE_GOLDENS=1 records it).
 word gold
     normed
-    with k kn a an in "test_selfhost" k @ kn @ a @ an @ golden end
+    let k kn a an in "test_selfhost" k kn a an golden end
 end
 
 #digest [*, addr | len] -> [*, addr | len]
@@ -1252,11 +1250,11 @@ word digest fnv1a64 32 strbuf_new swap strbuf_append_hex strbuf_detach end
 # its last line (a new string).
 word summary
     2dup digest
-    with a n h hn in
-        a @ n @ line-list
-        with sl in
-            sl @ strlist_len int>s " lines, hash " str_cat h @ hn @ str_cat
-            sl @ strlist_len if ", the last: " str_cat sl @ dup strlist_len 1 - strlist_get str_cat end
+    let a n h hn in
+        a n line-list
+        let sl in
+            sl strlist_len int>s " lines, hash " str_cat h hn str_cat
+            sl strlist_len if ", the last: " str_cat sl dup strlist_len 1 - strlist_get str_cat end
             "\n" str_cat
         end
     end
@@ -1276,8 +1274,8 @@ word keyed "\n" " / " replace end
 # Stage 1 (with -I ROOT -I ROOT/stdlib) run in DIR with the arguments
 # (split at spaces): its status and stderr (rep-err).
 word s1-err
-    with d dn a an in
-        d @ dn @ s1-own-in a @ an @ args run rep-err
+    let d dn a an in
+        d dn s1-own-in a an args run rep-err
     end
 end
 
@@ -1285,8 +1283,8 @@ end
 # Stage 1 with --no-artifact and the arguments in DIR: its status, stderr
 # and stdout (the stack and extern-type check lines) in one text.
 word stack-check-text
-    with d dn a an in
-        d @ dn @ s1-own-in "--no-artifact" cmd_arg a @ an @ args run
+    let d dn a an in
+        d dn s1-own-in "--no-artifact" cmd_arg a an args run
         rep-err "--- stdout\n" str_cat out str_cat
     end
 end
@@ -1351,12 +1349,12 @@ test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
     # (at -O3 it is the bootstrap's own stage 0, built by the same command,
     # whose text stage1.asm is)
     2dup "-O3" streq if 2drop ret end
-    with lv lvn in
+    let lv lvn in
         "selfhost/l2s.sl" root-path
-        "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
-        with s sn o on in
-            s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
-            o @ on @ s @ sn @ 1 compile-file ran-ok
+        "stage0" lv lvn "-" "_" replace str_cat scratch-path
+        let s sn o on in
+            s sn o on lv lvn " --backend native" str_cat build-with
+            o on s sn 1 compile-file ran-ok
             out g_l2s_dir @ g_l2s_dirn @ boot-asm assert-str=
         end
     end
@@ -1375,7 +1373,7 @@ test "hello"
     need-l2s
     s1 "selfhost/hello.sl" root-path 1 compile-file ran-ok
     out "hello" link
-    with p pn in root p @ pn @ cmd-in run end
+    let p pn in root p pn cmd-in run end
     rep-out "exit 0\n--- stdout\nhello\n" assert-str=
 end
 
@@ -1388,21 +1386,21 @@ end
 test-each "suite programs" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     need-l2s
     corpus-tested? if drop ret end
-    with shard in
+    let shard in
         program-sources 0 strlist_new
-        with srcs passed wrong in
-            srcs @ strlist_len upto
-                dup SHARDS % shard @ == if
-                    srcs @ swap strlist_get
-                    with p pn in
-                        p @ pn @ check-program
-                        dup 1 == if passed @ 1 + passed swap ! end
-                        2 == if wrong @ p @ pn @ rel strlist_push wrong swap ! end
+        let srcs passed wrong_ in
+            srcs strlist_len for j in
+                j dup SHARDS % shard == if
+                    srcs swap strlist_get
+                    let p pn in
+                        p pn check-program
+                        dup 1 == if passed 1 + passed! end
+                        2 == if wrong_ p pn rel strlist_push wrong_! end
                     end
                 else drop end
             end
-            wrong @ joined "" assert-str=
-            g_l2s_dir @ g_l2s_dirn @ "programs-" shard @ int>s str_cat path_join passed @ int>s file_write drop
+            wrong_ joined "" assert-str=
+            g_l2s_dir @ g_l2s_dirn @ "programs-" shard int>s str_cat path_join passed int>s file_write drop
         end
     end
 end
@@ -1414,33 +1412,31 @@ test "doc examples"
     strlist_new g_doc_texts! strlist_new g_doc_outs!
     "README.md" root-path md-outputs
     "docs" ".md" files-under
-    with mds in mds @ strlist_len upto mds @ swap strlist_get md-outputs end end
+    let mds in mds strlist_len for j in j mds swap strlist_get md-outputs end end
     0 strlist_new
-    with checked wrong in
-        g_doc_texts @ strlist_len upto
-            with i in
-                i @ shown-later? not if
-                    checked @ 1 + checked swap !
-                    "doc_example.sl" g_doc_texts @ i @ strlist_get write-scratch
-                    with p pn in
-                        root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg p @ pn @ cmd_arg 60000 cmd_timeout run
-                        code 0 == if
-                            scratch out "doc" 0 0 assemble-in
-                            dup 1 == if "nasm failed on a doc example:\n" err str_cat fail-test end
-                            0 == if
-                                root 2swap cmd-in "" cmd_stdin 30000 cmd_timeout run
-                                out rstrip-nl g_doc_outs @ i @ strlist_get rstrip-nl streq
-                            else 2drop 0 end
-                        else 0 end
-                        not if
-                            wrong @ g_doc_texts @ i @ strlist_get 100 min str_copy strlist_push wrong swap !
-                        end
+    let checked wrong_ in
+        g_doc_texts @ strlist_len for i in
+            i shown-later? not if
+                checked 1 + checked!
+                "doc_example.sl" g_doc_texts @ i strlist_get write-scratch
+                let p pn in
+                    root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg p pn cmd_arg 60000 cmd_timeout run
+                    code 0 == if
+                        scratch out "doc" 0 0 assemble-in
+                        dup 1 == if "nasm failed on a doc example:\n" err str_cat fail-test end
+                        0 == if
+                            root 2swap cmd-in "" cmd_stdin 30000 cmd_timeout run
+                            out rstrip-nl g_doc_outs @ i strlist_get rstrip-nl streq
+                        else 2drop 0 end
+                    else 0 end
+                    not if
+                        wrong_ g_doc_texts @ i strlist_get 100 min str_copy strlist_push wrong_!
                     end
                 end
             end
         end
-        wrong @ joined "" assert-str=
-        checked @ 0 assert>
+        wrong_ joined "" assert-str=
+        checked 0 assert>
     end
 end
 
@@ -1448,38 +1444,38 @@ end
 test "asm required"
     need-l2s
     "tests" ".asm.require" files-under strlist_new
-    with reqs missing in
-        reqs @ strlist_len upto
-            reqs @ swap strlist_get
-            with r rn in
-                r @ rn @ ".asm.require" strip_suffix drop ".sl" str_cat
-                with s sn in
+    let reqs missing in
+        reqs strlist_len for j in
+            j reqs swap strlist_get
+            let r rn in
+                r rn ".asm.require" strip_suffix drop ".sl" str_cat
+                let s sn in
                     # (without an -O the words with loops go through the SSA form)
                     root s1-in "-O1" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
-                    s @ sn @ ".sl" strip_suffix drop ".meta.json" str_cat read-json "compile_args" json_get
-                    with f in
-                        f @ if
-                            f @ json_len upto
-                                f @ swap json_at json_str
+                    s sn ".sl" strip_suffix drop ".meta.json" str_cat read-json "compile_args" json_get
+                    let f in
+                        f if
+                            f json_len for k in
+                                k f swap json_at json_str
                                 2dup "--emit-asm" streq if 2drop else cmd_arg end
                             end
                         end
                     end
-                    s @ sn @ rel cmd_arg 60000 cmd_timeout run ran-ok
-                    out r @ rn @ read-at line-list
-                    with a an ls in
-                        ls @ strlist_len upto
-                            ls @ swap strlist_get trim
-                            with pt ptn in
-                                ptn @ 0 == pt @ ptn @ "#" starts_with? or not if
-                                    pt @ ptn @ "re:" starts_with? if
-                                        a @ an @ pt @ ptn @ 3 drop-front REGEX_MULTILINE re-search?
+                    s sn rel cmd_arg 60000 cmd_timeout run ran-ok
+                    out r rn read-at line-list
+                    let a an ls in
+                        ls strlist_len for k in
+                            k ls swap strlist_get trim
+                            let pt ptn in
+                                ptn 0 == pt ptn "#" starts_with? or not if
+                                    pt ptn "re:" starts_with? if
+                                        a an pt ptn 3 drop-front REGEX_MULTILINE re-search?
                                     else
-                                        a @ an @ pt @ ptn @ contains?
+                                        a an pt ptn contains?
                                     end
                                     not if
-                                        missing @ r @ rn @ rel ": " str_cat pt @ ptn @ str_cat strlist_push
-                                        missing swap !
+                                        missing r rn rel ": " str_cat pt ptn str_cat strlist_push
+                                        missing!
                                     end
                                 end
                             end
@@ -1488,7 +1484,7 @@ test "asm required"
                 end
             end
         end
-        missing @ joined "" assert-str=
+        missing joined "" assert-str=
     end
 end
 
@@ -1509,20 +1505,20 @@ test "build"
     "build/args.sl" scratch-path
     "import stdlib.sl\nword main 1 argv@ dup strlen puts 2 argv@ dup strlen puts 5 end\n" write-at
     "build" scratch-path
-    with w wn in
+    let w wn in
         "hello.sl\ta.out" "--artifact obj hello.sl\thello.o" "--artifact static hello.sl\tlibhello.a"
         "--artifact shared hello.sl\tlibhello.so" "--emit-asm hello.sl\thello.asm"
         5 for
             9 str_cut drop
-            with o on f fn in
-                w @ wn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg o @ on @ args run
-                o @ on @ rep-err "exit 0\n--- stderr\n" same
-                w @ wn @ f @ fn @ path_join exists? assert-true
+            let o on f fn in
+                w wn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg o on args run
+                o on rep-err "exit 0\n--- stderr\n" same
+                w wn f fn path_join exists? assert-true
             end
         end
-        root w @ wn @ "a.out" path_join cmd-in run
+        root w wn "a.out" path_join cmd-in run
         rep-out "exit 0\n--- stdout\nhello\n" assert-str=
-        w @ wn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "args.sl -o args --run -- one" args "it's" cmd_arg run
+        w wn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "args.sl -o args --run -- one" args "it's" cmd_arg run
         rep-out "exit 5\n--- stdout\n[info] built args\none\nit's\n" assert-str=
         root s1-in "--help" cmd_arg run
         code 0 assert=
@@ -1534,9 +1530,9 @@ end
 # Appends "PATH HASH" and a newline: the path from the root, the digest
 # of the text normed (a line of a golden of the whole corpus).
 word hash-line
-    with sb p pn t tn in
-        sb @ p @ pn @ rel strbuf_append 32 strbuf_append_char
-        t @ tn @ normed digest strbuf_append 10 strbuf_append_char
+    let sb p pn t tn in
+        sb p pn rel strbuf_append 32 strbuf_append_char
+        t tn normed digest strbuf_append 10 strbuf_append_char
     end
 end
 
@@ -1545,20 +1541,20 @@ end
 @timeout 900000
 test-each "options: --emit-tokens" ( 0 ) ( 1 )
     need-l2s
-    with shard in
+    let shard in
         "tests" ".sl" files-under "stdlib" ".sl" files-in strlist_extend
         "selfhost/l2s.sl" root-path strlist_push 4096 strbuf_new
-        with sl sb in
-            sl @ strlist_len upto
-                dup 2 % shard @ == if
-                    sl @ swap strlist_get
-                    with p pn in
-                        root s1-in "--emit-tokens" cmd_arg p @ pn @ cmd_arg run
-                        sb @ p @ pn @ rep-all hash-line drop
+        let sl sb in
+            sl strlist_len for j in
+                j dup 2 % shard == if
+                    sl swap strlist_get
+                    let p pn in
+                        root s1-in "--emit-tokens" cmd_arg p pn cmd_arg run
+                        sb p pn rep-all hash-line drop
                     end
                 else drop end
             end
-            "--emit-tokens: shard " shard @ int>s str_cat sb @ strbuf_str gold
+            "--emit-tokens: shard " shard int>s str_cat sb strbuf_str gold
         end
     end
 end
@@ -1573,23 +1569,23 @@ test "options: --explain"
     "\nword dg-explain\n" split dup strlist_len 2 assert>=
     1 strlist_get "\nend\n" split 0 strlist_get
     "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all 4096 strbuf_new
-    with codes sb in
-        codes @ strlist_len 100 assert>
-        codes @ strlist_len upto
-            codes @ swap strlist_get
-            with c cn in
-                root s1-in "--explain" cmd_arg c @ cn @ cmd_arg run
-                c @ cn @ rep-all labelled c @ cn @ "exit 0\n--- stdout\n" c @ cn @ str_cat "\n" str_cat labelled
+    let codes sb in
+        codes strlist_len 100 assert>
+        codes strlist_len for j in
+            j codes swap strlist_get
+            let c cn in
+                root s1-in "--explain" cmd_arg c cn cmd_arg run
+                c cn rep-all labelled c cn "exit 0\n--- stdout\n" c cn str_cat "\n" str_cat labelled
                 assert-starts-with
-                sb @ c @ cn @ strbuf_append 32 strbuf_append_char rep-all digest strbuf_append 10 strbuf_append_char drop
+                sb c cn strbuf_append 32 strbuf_append_char rep-all digest strbuf_append 10 strbuf_append_char drop
             end
         end
-        "--explain: the table's codes" sb @ strbuf_str gold
+        "--explain: the table's codes" sb strbuf_str gold
         "parser-control-mismatc" "no-such-code"
         2 for
-            with c cn in
-                root s1-in "--explain" cmd_arg c @ cn @ cmd_arg run
-                "--explain " c @ cn @ str_cat rep-all gold
+            let c cn in
+                root s1-in "--explain" cmd_arg c cn cmd_arg run
+                "--explain " c cn str_cat rep-all gold
             end
         end
     end
@@ -1598,11 +1594,11 @@ end
 @timeout 300000
 test-each "options: limits" ( "deep.sl" "--ct-max-depth 50 deep.sl" ) ( "k.sl" "--macro-expansion-limit=10 k.sl" )
     need-l2s
-    with f fn o on in
+    let f fn o on in
         "deep.sl" "word r r end\ncompile-time r\nword main 0 end\n" write-scratch 2drop
         "k.sl" "const k k\nword main k 0 end\n" write-scratch 2drop
-        scratch s1-in o @ on @ args run
-        "limits: " o @ on @ str_cat rep-err gold
+        scratch s1-in o on args run
+        "limits: " o on str_cat rep-err gold
     end
 end
 
@@ -1610,12 +1606,12 @@ end
 test-each "options: diagnostics as records" ( "const_address_unknown" "json" ) ( "const_address_unknown" "sarif" )
     ( "compile_error_handler_bad_source" "json" ) ( "compile_error_handler_bad_source" "sarif" )
     need-l2s
-    with nm nmn fm fmn in
-        "--diagnostics-format " fm @ fmn @ str_cat " " str_cat nm @ nmn @ str_cat ".sl -o " str_cat
+    let nm nmn fm fmn in
+        "--diagnostics-format " fm fmn str_cat " " str_cat nm nmn str_cat ".sl -o " str_cat
         "x" scratch-path str_cat
-        with a an in
-            "tests/general" root-path s1-in "-I" cmd_arg root cmd_arg a @ an @ args run
-            "diagnostics as records: " nm @ nmn @ str_cat " " str_cat fm @ fmn @ str_cat rep-err gold
+        let a an in
+            "tests/general" root-path s1-in "-I" cmd_arg root cmd_arg a an args run
+            "diagnostics as records: " nm nmn str_cat " " str_cat fm fmn str_cat rep-err gold
         end
     end
 end
@@ -1661,10 +1657,10 @@ test-each "lints"
     ( "" "refs.sl --check-references" )
     ( "" "refs.sl --check-references --diagnostics-format json" )
     need-l2s
-    with d dn a an in
+    let d dn a an in
         "refs.sl" "import stdlib.sl\nword f dupp frob &mian end\nword main 0 end\n" write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end "--no-artifact " a @ an @ str_cat s1-err
-        "lints: " d @ dn @ str_cat " " str_cat a @ an @ str_cat 2swap gold
+        dn if d dn root-path else scratch end "--no-artifact " a an str_cat s1-err
+        "lints: " d dn str_cat " " str_cat a an str_cat 2swap gold
     end
 end
 
@@ -1672,15 +1668,15 @@ end
 test "stack checks: the cases"
     need-l2s
     "tools/stack_check_cases" ".sl" files-in
-    with sl in
-        sl @ strlist_len upto
-            sl @ swap strlist_get path_base
+    let sl in
+        sl strlist_len for j in
+            j sl swap strlist_get path_base
             2dup "effects_compile_time.sl" streq if 2drop else
-                with nm nmn in
-                    "stack checks: the cases: " nm @ nmn @ str_cat
-                    "tools/stack_check_cases" root-path nm @ nmn @ stack-check-text gold
-                    "stack checks: the cases: " nm @ nmn @ str_cat " --check-rstack" str_cat
-                    "tools/stack_check_cases" root-path nm @ nmn @ " --check-rstack" str_cat stack-check-text gold
+                let nm nmn in
+                    "stack checks: the cases: " nm nmn str_cat
+                    "tools/stack_check_cases" root-path nm nmn stack-check-text gold
+                    "stack checks: the cases: " nm nmn str_cat " --check-rstack" str_cat
+                    "tools/stack_check_cases" root-path nm nmn " --check-rstack" str_cat stack-check-text gold
                 end
             end
         end
@@ -1697,11 +1693,11 @@ test-each "stack checks"
     ( "tests/general" "rstack_check.sl --check-rstack" )
     ( "" "first.sl" )
     need-l2s
-    with d dn a an in
+    let d dn a an in
         "first.sl" "import stdlib.sl\n# bad [* | a] -> [*]\nword bad dup end\nword main frob 0 end\n"
         write-scratch 2drop
-        "stack checks: " d @ dn @ str_cat " " str_cat a @ an @ str_cat
-        dn @ if d @ dn @ root-path else scratch end a @ an @ stack-check-text gold
+        "stack checks: " d dn str_cat " " str_cat a an str_cat
+        dn if d dn root-path else scratch end a an stack-check-text gold
     end
 end
 
@@ -1717,16 +1713,16 @@ end
 # runs there and in its subdirectories, with --temp-dir: each run's
 # status and output, then the tree left, in one text.
 word clean-runs
-    with d dn p pn in
+    let d dn p pn in
         "build/sub/deep/c" "build/a" "kept/build/out" "kept/build/x/y" "t/elsewhere/z"
-        5 for d @ dn @ 2swap path_join "x" write-at end
+        5 for d dn 2swap path_join "x" write-at end
         256 strbuf_new
-        d @ dn @ p @ pn @ cmd-in "--clean" cmd_arg run rep-all strbuf_append
-        d @ dn @ p @ pn @ cmd-in "--clean" cmd_arg run rep-all strbuf_append
-        d @ dn @ "kept" path_join p @ pn @ cmd-in "--clean" cmd_arg run rep-all strbuf_append
-        d @ dn @ "t" path_join p @ pn @ cmd-in "--temp-dir elsewhere --clean" args run rep-all strbuf_append
-        d @ dn @ "t" path_join p @ pn @ cmd-in "--clean --temp-dir none" args run rep-all strbuf_append
-        "--- tree\n" strbuf_append d @ dn @ tree joined strbuf_append
+        d dn p pn cmd-in "--clean" cmd_arg run rep-all strbuf_append
+        d dn p pn cmd-in "--clean" cmd_arg run rep-all strbuf_append
+        d dn "kept" path_join p pn cmd-in "--clean" cmd_arg run rep-all strbuf_append
+        d dn "t" path_join p pn cmd-in "--temp-dir elsewhere --clean" args run rep-all strbuf_append
+        d dn "t" path_join p pn cmd-in "--clean --temp-dir none" args run rep-all strbuf_append
+        "--- tree\n" strbuf_append d dn tree joined strbuf_append
         strbuf_detach
     end
 end
@@ -1741,10 +1737,10 @@ end
 # The lines of the assembly that are --annotate-asm's comments for fib.sl.
 word annotations
     line-list
-    with sl in
+    let sl in
         strlist_new
-        sl @ strlist_len upto
-            sl @ swap strlist_get 2dup "    ; fib.sl:" starts_with? if strlist_push else 2drop end
+        sl strlist_len for j in
+            j sl swap strlist_get 2dup "    ; fib.sl:" starts_with? if strlist_push else 2drop end
         end
     end
 end
@@ -1756,30 +1752,30 @@ test "housekeeping: --annotate-asm"
     run ran-ok
     "fib1.asm" scratch-path read-at annotations
     "tests/fib.sl" root-path read-at line-list strlist_new
-    with s src bad in
+    let s src bad_ in
         # (each comment of l2s's is the source line it names)
-        s @ strlist_len upto
-            s @ swap strlist_get
-            with ln lnn in
-                ln @ lnn @ 6 drop-front
+        s strlist_len for j in
+            j s swap strlist_get
+            let ln lnn in
+                ln lnn 6 drop-front
                 2dup "  " index_of
-                with t tn i in
-                    i @ 0 < if t @ tn @ "" else t @ i @ t @ tn @ i @ 2 + drop-front end
-                    with pl pln tx txn in
-                        pl @ pln @ 58 str_cut drop 2swap 2drop parse_int drop 1 -
-                        dup 0 >= over src @ strlist_len < and if
-                            src @ swap strlist_get trim tx @ txn @ streq
+                let t tn i in
+                    i 0 < if t tn "" else t i t tn i 2 + drop-front end
+                    let pl pln tx txn in
+                        pl pln 58 str_cut drop 2swap 2drop parse_int drop 1 -
+                        dup 0 >= over src strlist_len < and if
+                            src swap strlist_get trim tx txn streq
                         else drop 0 end
-                        not if bad @ ln @ lnn @ strlist_push bad swap ! end
+                        not if bad_ ln lnn strlist_push bad_! end
                     end
                 end
             end
         end
-        bad @ joined "" assert-str=
+        bad_ joined "" assert-str=
         # (the lines named: some lines' code is merged by the optimizer)
-        "--annotate-asm: tests/fib.sl" s @ joined gold
+        "--annotate-asm: tests/fib.sl" s joined gold
         # (none twice)
-        s @ strlist_len s @ sorted-unique strlist_len assert=
+        s strlist_len s sorted-unique strlist_len assert=
     end
 end
 
@@ -1804,14 +1800,14 @@ end
 # status run there, and whether `file` calls it a pie executable, in one
 # text.
 word pie-case
-    with d dn nm nmn o on in
+    let d dn nm nmn o on in
         "p" scratch-path
-        with p pn in
-            d @ dn @ s1-own-in
-            nm @ nmn @ cmd_arg o @ on @ args "-o" cmd_arg p @ pn @ cmd_arg run ran-ok
-            scratch "file" cmd-in "-b" cmd_arg p @ pn @ cmd_arg run out "pie executable" contains?
+        let p pn in
+            d dn s1-own-in
+            nm nmn cmd_arg o on args "-o" cmd_arg p pn cmd_arg run ran-ok
+            scratch "file" cmd-in "-b" cmd_arg p pn cmd_arg run out "pie executable" contains?
             # (quick: game_of_life without its pauses, 4 generations)
-            d @ dn @ p @ pn @ cmd-in "quick" cmd_arg 30000 cmd_timeout run
+            d dn p pn cmd-in "quick" cmd_arg 30000 cmd_timeout run
             rep-out "pie: " str_cat rot int>s str_cat
         end
     end
@@ -1820,15 +1816,15 @@ end
 @timeout 300000
 test-each "--pie and --libc" ( "" "c.sl" ) ( "tests" "fib.sl" ) ( "examples" "game_of_life.sl" )
     need-l2s
-    with d dn nm nmn in
+    let d dn nm nmn in
         "c.sl" c-source write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end
-        with w wn in
+        dn if d dn root-path else scratch end
+        let w wn in
             "" "--pie" "--libc" "--libc --pie"
             4 for
-                with o on in
-                    "--pie and --libc: " nm @ nmn @ str_cat " " str_cat o @ on @ str_cat
-                    w @ wn @ nm @ nmn @ o @ on @ pie-case brief gold
+                let o on in
+                    "--pie and --libc: " nm nmn str_cat " " str_cat o on str_cat
+                    w wn nm nmn o on pie-case brief gold
                 end
             end
         end
@@ -1858,10 +1854,10 @@ end
 @timeout 300000
 test-each "docs" ( "" ) ( "--docs-query;list" ) ( "--docs-query;nothing such" )
     need-l2s
-    with x xn in
+    let x xn in
         beside-stdlib
-        scratch "l2s" scratch-path cmd-in "--docs" cmd_arg x @ xn @ semi-args run
-        "docs: " x @ xn @ str_cat
+        scratch "l2s" scratch-path cmd-in "--docs" cmd_arg x xn semi-args run
+        "docs: " x xn str_cat
         "exit " rc int>s str_cat "\n--- stdout\n" str_cat
         out "stdlib" scratch-path "stdlib" root-path replace brief str_cat
         "--- stderr\n" str_cat err str_cat
@@ -1873,20 +1869,20 @@ end
 @timeout 300000
 test-each "docs: --docs-html and --docs-serve" ( "--docs-html" ) ( "--docs-serve" )
     need-l2s
-    with o on in
+    let o on in
         beside-stdlib
-        scratch "l2s" scratch-path cmd-in o @ on @ cmd_arg "x.html" cmd_arg run
-        code 0 assert!= err "unknown option: " o @ on @ str_cat assert-contains
+        scratch "l2s" scratch-path cmd-in o on cmd_arg "x.html" cmd_arg run
+        code 0 assert!= err "unknown option: " o on str_cat assert-contains
     end
 end
 
 @timeout 300000
 test-each "--backend" ( "nasm" ) ( "native" ) ( "bogus" )
     need-l2s
-    with c cn in
-        "tests" root-path s1-own-in "fib.sl --backend" args c @ cn @ cmd_arg "-o" cmd_arg
+    let c cn in
+        "tests" root-path s1-own-in "fib.sl --backend" args c cn cmd_arg "-o" cmd_arg
         "s" scratch-path cmd_arg run
-        "--backend " c @ cn @ str_cat rep-err gold
+        "--backend " c cn str_cat rep-err gold
         code 0 == if
             root "s" scratch-path cmd-in run out norm "tests/fib.expected" root-path read-at norm assert-str=
         end
@@ -1900,18 +1896,18 @@ end
 # from its directory as features is built.  Its stdout; the test fails
 # when it fails.
 word native-build
-    with s sn o on f fn e en in
-        s @ sn @ path_dir "selfhost/tests" root-path streq if
-            s @ sn @ path_dir s1-in
+    let s sn o on f fn e en in
+        s sn path_dir "selfhost/tests" root-path streq if
+            s sn path_dir s1-in
         else
             root s1-own-in
         end
-        s @ sn @ cmd_arg f @ fn @ args "-o" cmd_arg o @ on @ cmd_arg
+        s sn cmd_arg f fn args "-o" cmd_arg o on cmd_arg
         "L2_BACKEND" cmd_unset_env
         # (an object, compared with nasm's: the own assembler keeps a loop's jumps
         # off 32-byte boundaries, which nasm is not told)
-        f @ fn @ "--artifact obj" contains? if "L2_IR_OFF" "ir_place_jumps" cmd_env end
-        en @ if e @ en @ 61 str_cut drop cmd_env end
+        f fn "--artifact obj" contains? if "L2_IR_OFF" "ir_place_jumps" cmd_env end
+        en if e en 61 str_cut drop cmd_env end
         120000 cmd_timeout run ran-ok
         out
     end
@@ -1920,9 +1916,9 @@ end
 #section [*, obj, obj_len, name | name_len] -> [*, addr | len]
 # The bytes of the object's section (objcopy).
 word section
-    with o on nm nmn in
-        scratch "objcopy" cmd-in "-O" cmd_arg "binary" cmd_arg "--only-section=" nm @ nmn @ str_cat cmd_arg
-        o @ on @ cmd_arg "section.bin" scratch-path cmd_arg run ran-ok
+    let o on nm nmn in
+        scratch "objcopy" cmd-in "-O" cmd_arg "binary" cmd_arg "--only-section=" nm nmn str_cat cmd_arg
+        o on cmd_arg "section.bin" scratch-path cmd_arg run ran-ok
         "section.bin" scratch-path read-at
     end
 end
@@ -1931,29 +1927,29 @@ end
 # The object's .bss size and its relocations (offset and type), as
 # readelf shows them, in one text.
 word layout
-    with o on in
+    let o on in
         256 strbuf_new "bss:" strbuf_append
-        scratch "readelf" cmd-in "-SW" cmd_arg o @ on @ cmd_arg run out line-list
-        with sb sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+        scratch "readelf" cmd-in "-SW" cmd_arg o on cmd_arg run out line-list
+        let sb sl in
+            sl strlist_len for j in
+                j sl swap strlist_get
                 2dup " .bss " contains? if
                     93 str_cut drop 2swap 2drop split_ws 4 strlist_get
-                    sb @ -rot strbuf_append 32 strbuf_append_char drop
+                    sb -rot strbuf_append 32 strbuf_append_char drop
                 else 2drop end
             end
-            sb @ "\nrelocations:\n" strbuf_append drop
-            scratch "readelf" cmd-in "-rW" cmd_arg o @ on @ cmd_arg run out line-list
-            with rl in
-                rl @ strlist_len upto
-                    rl @ swap strlist_get
+            sb "\nrelocations:\n" strbuf_append drop
+            scratch "readelf" cmd-in "-rW" cmd_arg o on cmd_arg run out line-list
+            let rl in
+                rl strlist_len for j in
+                    j rl swap strlist_get
                     2dup " R_X86_64_" contains? if
-                        split_ws dup 0 strlist_get sb @ -rot strbuf_append 32 strbuf_append_char drop
-                        2 strlist_get sb @ -rot strbuf_append 10 strbuf_append_char drop
+                        split_ws dup 0 strlist_get sb -rot strbuf_append 32 strbuf_append_char drop
+                        2 strlist_get sb -rot strbuf_append 10 strbuf_append_char drop
                     else 2drop end
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -1969,23 +1965,23 @@ test-each "native backend" ( "tests/fib.sl" ) ( "tests/alloc.sl" ) ( "tests/gene
     ( "tests/general/threads_test.sl" ) ( "tests/general/extern_implicit_int.sl" )
     ( "selfhost/tests/features.sl" )
     need-l2s
-    with r rn in
-        "native" scratch-path 2dup mkdir_p drop r @ rn @ path_stem path_join
-        with b bn in
-            r @ rn @ root-path b @ bn @ ".nasm" str_cat "--backend nasm" "" native-build
-            "[info] built " b @ bn @ str_cat ".nasm\n" str_cat assert-str=
-            r @ rn @ root-path b @ bn @ ".own" str_cat "--backend native" "" native-build
-            "[info] built " b @ bn @ str_cat ".own\n" str_cat assert-str=
-            root b @ bn @ ".nasm" str_cat cmd-in "a b" args 30000 cmd_timeout run rep-out
-            r @ rn @ root b @ bn @ ".own" str_cat cmd-in "a b" args 30000 cmd_timeout run rep-out vs
+    let r rn in
+        "native" scratch-path 2dup mkdir_p drop r rn path_stem path_join
+        let b bn in
+            r rn root-path b bn ".nasm" str_cat "--backend nasm" "" native-build
+            "[info] built " b bn str_cat ".nasm\n" str_cat assert-str=
+            r rn root-path b bn ".own" str_cat "--backend native" "" native-build
+            "[info] built " b bn str_cat ".own\n" str_cat assert-str=
+            root b bn ".nasm" str_cat cmd-in "a b" args 30000 cmd_timeout run rep-out
+            r rn root b bn ".own" str_cat cmd-in "a b" args 30000 cmd_timeout run rep-out vs
             # (features's compile-only words are not a library's)
-            r @ rn @ path_stem "features" streq not if
-                r @ rn @ root-path b @ bn @ ".nasm.o" str_cat "--artifact obj --backend nasm" "" native-build 2drop
-                r @ rn @ root-path b @ bn @ ".own.o" str_cat "--artifact obj" "L2_BACKEND=native" native-build 2drop
+            r rn path_stem "features" streq not if
+                r rn root-path b bn ".nasm.o" str_cat "--artifact obj --backend nasm" "" native-build 2drop
+                r rn root-path b bn ".own.o" str_cat "--artifact obj" "L2_BACKEND=native" native-build 2drop
                 nasm-reference? if
-                    b @ bn @ ".own.o" str_cat ".text" section b @ bn @ ".nasm.o" str_cat ".text" section assert-str=
-                    b @ bn @ ".own.o" str_cat ".data" section b @ bn @ ".nasm.o" str_cat ".data" section assert-str=
-                    b @ bn @ ".own.o" str_cat layout b @ bn @ ".nasm.o" str_cat layout assert-str=
+                    b bn ".own.o" str_cat ".text" section b bn ".nasm.o" str_cat ".text" section assert-str=
+                    b bn ".own.o" str_cat ".data" section b bn ".nasm.o" str_cat ".data" section assert-str=
+                    b bn ".own.o" str_cat layout b bn ".nasm.o" str_cat layout assert-str=
                 end
             end
         end
@@ -1996,33 +1992,33 @@ end
 test "native backend: libraries, the default, what goes to nasm"
     need-l2s
     "selfhost/hello.sl" root-path "native" scratch-path 2dup mkdir_p drop
-    with h hn w wn in
-        "PATH=" w @ wn @ "none" path_join str_cat
-        with nopath nopathn in
+    let h hn w wn in
+        "PATH=" w wn "none" path_join str_cat
+        let nopath nopathn in
             # (a library, linked from the own object)
-            h @ hn @ w @ wn @ "libhello.so" path_join "--artifact shared --backend native" "" native-build 2drop
-            h @ hn @ w @ wn @ "libhello.a" path_join "--artifact static --backend native" "" native-build 2drop
-            scratch "nm" cmd-in w @ wn @ "libhello.a" path_join cmd_arg run
+            h hn w wn "libhello.so" path_join "--artifact shared --backend native" "" native-build 2drop
+            h hn w wn "libhello.a" path_join "--artifact static --backend native" "" native-build 2drop
+            scratch "nm" cmd-in w wn "libhello.a" path_join cmd_arg run
             out "w_main" assert-contains
             # (the default: no nasm for a static program, nothing said when
             # it goes to nasm)
-            h @ hn @ w @ wn @ "dflt" path_join "" nopath @ nopathn @ native-build
-            "[info] built " w @ wn @ "dflt" path_join str_cat "\n" str_cat assert-str=
-            h @ hn @ w @ wn @ "dflt_dbg" path_join "--debug" "" native-build
-            "[info] built " w @ wn @ "dflt_dbg" path_join str_cat "\n" str_cat assert-str=
+            h hn w wn "dflt" path_join "" nopath nopathn native-build
+            "[info] built " w wn "dflt" path_join str_cat "\n" str_cat assert-str=
+            h hn w wn "dflt_dbg" path_join "--debug" "" native-build
+            "[info] built " w wn "dflt_dbg" path_join str_cat "\n" str_cat assert-str=
             # (a --debug program and object carry their own DWARF information:
             # no nasm)
-            h @ hn @ w @ wn @ "dbg" path_join "--backend native --debug" nopath @ nopathn @ native-build
-            "[info] built " w @ wn @ "dbg" path_join str_cat "\n" str_cat assert-str=
-            h @ hn @ w @ wn @ "dbg.o" path_join "--backend native --debug --artifact obj" "" native-build
-            line-list 0 strlist_get "[info] built " w @ wn @ "dbg.o" path_join str_cat assert-str=
+            h hn w wn "dbg" path_join "--backend native --debug" nopath nopathn native-build
+            "[info] built " w wn "dbg" path_join str_cat "\n" str_cat assert-str=
+            h hn w wn "dbg.o" path_join "--backend native --debug --artifact obj" "" native-build
+            line-list 0 strlist_get "[info] built " w wn "dbg.o" path_join str_cat assert-str=
             # (an instruction outside the hand-written cases: nasm's table, no
             # nasm run)
-            w @ wn @ "odd.sl" path_join ":asm odd {\n    fsqrt\n    vpaddq ymm0, ymm1, ymm2\n} ;\nword main odd 0 end\n"
+            w wn "odd.sl" path_join ":asm odd {\n    fsqrt\n    vpaddq ymm0, ymm1, ymm2\n} ;\nword main odd 0 end\n"
             write-at
-            w @ wn @ "odd.sl" path_join w @ wn @ "odd" path_join "--backend native" nopath @ nopathn @ native-build
-            "[info] built " w @ wn @ "odd" path_join str_cat "\n" str_cat assert-str=
-            root s1-own-in h @ hn @ cmd_arg "-o" cmd_arg w @ wn @ "bad" path_join cmd_arg
+            w wn "odd.sl" path_join w wn "odd" path_join "--backend native" nopath nopathn native-build
+            "[info] built " w wn "odd" path_join str_cat "\n" str_cat assert-str=
+            root s1-own-in h hn cmd_arg "-o" cmd_arg w wn "bad" path_join cmd_arg
             "L2_BACKEND" "bogus" cmd_env run
             rep-err "exit 1\n--- stderr\n[error] unknown backend 'bogus' (nasm or native)\n" assert-str=
         end
@@ -2033,11 +2029,11 @@ end
 test "native backend: l2s itself, a fixed point through its own assembler"
     need-l2s
     "selfhost/l2s.sl" root-path "native" scratch-path 2dup mkdir_p drop
-    with s sn w wn in
-        s @ sn @ w @ wn @ "l2s_own" path_join "--backend native -O3" "" native-build
-        "[info] built " w @ wn @ "l2s_own" path_join str_cat "\n" str_cat assert-str=
+    let s sn w wn in
+        s sn w wn "l2s_own" path_join "--backend native -O3" "" native-build
+        "[info] built " w wn "l2s_own" path_join str_cat "\n" str_cat assert-str=
         # (stage 1, whose build this is, is stage 0's by the same assembler)
-        w @ wn @ "l2s_own" path_join read-at s1 read-at streq assert-true
+        w wn "l2s_own" path_join read-at s1 read-at streq assert-true
     end
 end
 
@@ -2048,25 +2044,25 @@ end
 test "pie self"
     need-l2s
     "selfhost/l2s.sl" root-path "pie" scratch-path 2dup mkdir_p drop
-    with s sn w wn in
+    let s sn w wn in
         root s1-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
-        s @ sn @ cmd_arg "--pie --backend native -o" args w @ wn @ "l2s_pie" path_join cmd_arg
+        s sn cmd_arg "--pie --backend native -o" args w wn "l2s_pie" path_join cmd_arg
         "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
-        scratch "readelf" cmd-in "-h" cmd_arg w @ wn @ "l2s_pie" path_join cmd_arg run
+        scratch "readelf" cmd-in "-h" cmd_arg w wn "l2s_pie" path_join cmd_arg run
         out "DYN" assert-contains
         # (what an executable l2s, stage 1, builds)
-        s @ sn @ w @ wn @ "by_s1" path_join "--backend native" "" native-build 2drop
-        root w @ wn @ "l2s_pie" path_join cmd-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
-        s @ sn @ cmd_arg "--backend native -o" args w @ wn @ "by_pie" path_join cmd_arg
+        s sn w wn "by_s1" path_join "--backend native" "" native-build 2drop
+        root w wn "l2s_pie" path_join cmd-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
+        s sn cmd_arg "--backend native -o" args w wn "by_pie" path_join cmd_arg
         "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
-        w @ wn @ "by_pie" path_join read-at w @ wn @ "by_s1" path_join read-at streq assert-true
+        w wn "by_pie" path_join read-at w wn "by_s1" path_join read-at streq assert-true
         "ct/ct_extern_libm.sl" "ct/ct_halloc.sl" "ct/ct_globals.sl" 3 for
             "tests/" 2swap str_cat root-path
-            with p pn in
-                root w @ wn @ "l2s_pie" path_join cmd-in p @ pn @ cmd_arg "-o" cmd_arg w @ wn @ "prog" path_join cmd_arg
+            let p pn in
+                root w wn "l2s_pie" path_join cmd-in p pn cmd_arg "-o" cmd_arg w wn "prog" path_join cmd_arg
                 "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
-                root w @ wn @ "prog" path_join cmd-in 30000 cmd_timeout run
-                p @ pn @ rel out p @ pn @ ".sl" strip_suffix drop ".expected" str_cat read-at same
+                root w wn "prog" path_join cmd-in 30000 cmd_timeout run
+                p pn rel out p pn ".sl" strip_suffix drop ".expected" str_cat read-at same
             end
         end
     end
@@ -2079,13 +2075,11 @@ end
 test "table slots"
     need-l2s
     1048576 strbuf_new "import stdlib.sl\n" strbuf_append
-    40000 upto
-        with i in "word w" strbuf_append i @ strbuf_append_int 32 strbuf_append_char i @ strbuf_append_int " end\n" strbuf_append end
-    end
+    40000 for i in "word w" strbuf_append i strbuf_append_int 32 strbuf_append_char i strbuf_append_int " end\n" strbuf_append end
     "word main w39999 w123 + puti cr 0 end\n" strbuf_append strbuf_detach
     "many.sl" 2swap write-scratch
-    with m mn in
-        root s1-in "-I" cmd_arg "stdlib" root-path cmd_arg m @ mn @ cmd_arg "-o" cmd_arg "many" scratch-path cmd_arg
+    let m mn in
+        root s1-in "-I" cmd_arg "stdlib" root-path cmd_arg m mn cmd_arg "-o" cmd_arg "many" scratch-path cmd_arg
         120000 cmd_timeout run ran-ok
         root "many" scratch-path cmd-in run out "40122\n" assert-str=
     end
@@ -2097,8 +2091,8 @@ test "table slots"
     0 strlist_get 2 drop-front parse_hex drop 536870912 +
     "import stdlib.sl\nword poke " rot int>s str_cat " 1 ! end\ncompile-time poke\nword main 0 end\n" str_cat
     "poke.sl" 2swap write-scratch
-    with p pn in
-        root s1-in "-I" cmd_arg "stdlib" root-path cmd_arg p @ pn @ cmd_arg "--no-artifact" cmd_arg 60000 cmd_timeout run
+    let p pn in
+        root s1-in "-I" cmd_arg "stdlib" root-path cmd_arg p pn cmd_arg "--no-artifact" cmd_arg 60000 cmd_timeout run
         rep-err "exit 2\n--- stderr\nl2s: out of room: its table 'dict' is full\n" assert-str=
     end
 end
@@ -2114,8 +2108,8 @@ end
 # PROG --repl in the scratch directory with the input: its stdout,
 # status, and whether it wrote to stderr.
 word repl-run
-    with p pn t tn in
-        scratch p @ pn @ cmd-in "--repl" cmd_arg t @ tn @ cmd_stdin 120000 cmd_timeout run
+    let p pn t tn in
+        scratch p pn cmd-in "--repl" cmd_arg t tn cmd_stdin 120000 cmd_timeout run
         rep-out "stderr: " str_cat err nip 0 != int>s str_cat
     end
 end
@@ -2123,10 +2117,10 @@ end
 @timeout 300000
 test-each "repl" ( "" ) ( ":quit\n:stack\n" ) ( "frobnicate\n:stack\n4 sq\n:stack\n" )
     need-l2s
-    with t tn in
+    let t tn in
         beside-stdlib
-        "repl: " t @ tn @ keyed str_cat
-        "l2s" scratch-path repl-session t @ tn @ str_cat repl-run gold
+        "repl: " t tn keyed str_cat
+        "l2s" scratch-path repl-session t tn str_cat repl-run gold
     end
 end
 
@@ -2134,10 +2128,10 @@ end
 # As repl-run, with the arguments (separated by semicolons) and, when
 # color is not 0, L2_FORCE_COLOR=1.
 word repl-run-with
-    with p pn a an col t tn in
-        scratch p @ pn @ cmd-in a @ an @ semi-args
-        col @ if "L2_FORCE_COLOR" "1" cmd_env end
-        t @ tn @ cmd_stdin 120000 cmd_timeout run
+    let p pn a an col t tn in
+        scratch p pn cmd-in a an semi-args
+        col if "L2_FORCE_COLOR" "1" cmd_env end
+        t tn cmd_stdin 120000 cmd_timeout run
         rep-out "stderr: " str_cat err nip 0 != int>s str_cat
     end
 end
@@ -2161,11 +2155,11 @@ test-each "repl commands"
     ( "--repl" 0 "word sq dup * end 3 sq\n:stack\nword decl \"sq\" 1 1 ct-definition-set-effect drop end\ncompile-time decl\n:effect sq\nword h '#' '\"' + end h\n:stack\n:type syscall\n:type ct-definition-set-effect\n:doc ct-definition-set-effect\n" )
     ( "--repl" 0 "import str.sl\n\"ab\" drop u8@ puti cr\n\"ab\" str_copy puts\n\"abc\" \"def\" str_cat puts\nword f \"x\" \"y\" str_cat puts end\nf\n\"hi\" puti cr drop\n1 1 + puti cr\n" )
     need-l2s
-    with aa an col ia in_ in
+    let aa an col ia in_ in
         beside-stdlib
         repl-files
-        "repl commands: " aa @ an @ str_cat " " str_cat col @ int>s str_cat " " str_cat ia @ in_ @ keyed str_cat
-        "l2s" scratch-path aa @ an @ col @ ia @ in_ @ repl-run-with gold
+        "repl commands: " aa an str_cat " " str_cat col int>s str_cat " " str_cat ia in_ keyed str_cat
+        "l2s" scratch-path aa an col ia in_ repl-run-with gold
     end
 end
 
@@ -2176,18 +2170,18 @@ end
 # assembly size, backend, assemble, link, total) and the asm post-opt's
 # counts (ao-report's).
 word vb-report
-    with p pn f fn l ln in
-        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
-        "-o" cmd_arg "vb.asm" scratch-path cmd_arg "-v" cmd_arg l @ ln @ cmd_arg 300000 cmd_timeout run
+    let p pn f fn l ln in
+        scratch p pn cmd-in f fn root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+        "-o" cmd_arg "vb.asm" scratch-path cmd_arg "-v" cmd_arg l ln cmd_arg 300000 cmd_timeout run
         err line-list
-        with sl in
+        let sl in
             strlist_new
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get
-                with a n in
-                    a @ n @ "^\\[v[1-4]\\] " 0 re-search?
-                    a @ n @ "^\\[v1\\] (load and preprocess|parse|checks, optimization and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
-                    if a @ n @ "[0-9.]+ms$" 0 "Tms" re-replace strlist_push end
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get
+                let a n in
+                    a n "^\\[v[1-4]\\] " 0 re-search?
+                    a n "^\\[v1\\] (load and preprocess|parse|checks, optimization and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
+                    if a n "[0-9.]+ms$" 0 "Tms" re-replace strlist_push end
                 end
             end
             joined
@@ -2199,16 +2193,16 @@ end
 # passes' diffs) as recorded (brief).
 @timeout 600000
 test-each "verbose levels"
-    ( "tests/general/for_with_unroll.sl" "4" ) ( "tests/general/goto.sl" "4" )
+    ( "tests/general/for_let_unroll.sl" "4" ) ( "tests/general/goto.sl" "4" )
     ( "tests/general/callbacks.sl" "3" ) ( "tests/general/float_compare_nan.sl" "4" )
     ( "tests/general/custom_control_structures.sl" "4" ) ( "tests/general/cimport_structs.sl" "2" )
     ( "tests/optimizer/ir_dead_stores.sl" "4" ) ( "tests/general/rstack_effects.sl" "4" )
     need-l2s
-    with f fn l ln in
+    let f fn l ln in
         beside-stdlib
-        "l2s" scratch-path f @ fn @ l @ ln @ vb-report
+        "l2s" scratch-path f fn l ln vb-report
         2dup "[v1] definitions: " assert-contains
-        "verbose levels: " f @ fn @ str_cat " -v " str_cat l @ ln @ str_cat 2swap brief gold
+        "verbose levels: " f fn str_cat " -v " str_cat l ln str_cat 2swap brief gold
     end
 end
 
@@ -2216,17 +2210,17 @@ end
 # PROG's -v LEVEL asm post-opt lines of the file's compile at -O1 (the SSA
 # form's code is not the pass's), without its time.
 word ao-report
-    with p pn f fn l ln in
-        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "-O1 --no-cache" args "--emit-asm" cmd_arg
-        "-o" cmd_arg "ao.asm" scratch-path cmd_arg "-v" cmd_arg l @ ln @ cmd_arg 300000 cmd_timeout run
+    let p pn f fn l ln in
+        scratch p pn cmd-in f fn root-path cmd_arg "-O1 --no-cache" args "--emit-asm" cmd_arg
+        "-o" cmd_arg "ao.asm" scratch-path cmd_arg "-v" cmd_arg l ln cmd_arg 300000 cmd_timeout run
         err line-list
-        with sl in
+        let sl in
             strlist_new
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get
-                with a n in
-                    a @ n @ "asm post-opt" 0 re-search? a @ n @ "ms$" 0 re-search? not and
-                    if a @ n @ strlist_push end
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get
+                let a n in
+                    a n "asm post-opt" 0 re-search? a n "ms$" 0 re-search? not and
+                    if a n strlist_push end
                 end
             end
             joined
@@ -2241,11 +2235,11 @@ end
 test-each "asm post-opt counts"
     ( "examples/calc.sl" "4" ) ( "tests/general/bigint_test.sl" "2" ) ( "tests/general/vt_screen.sl" "2" )
     need-l2s
-    with f fn l ln in
+    let f fn l ln in
         beside-stdlib
-        "l2s" scratch-path f @ fn @ l @ ln @ ao-report
+        "l2s" scratch-path f fn l ln ao-report
         2dup "[v1] asm post-opt: " assert-contains
-        "asm post-opt counts: " f @ fn @ str_cat " -v " str_cat l @ ln @ str_cat 2swap gold
+        "asm post-opt counts: " f fn str_cat " -v " str_cat l ln str_cat 2swap gold
     end
 end
 
@@ -2264,9 +2258,9 @@ end
 # PROG building the file in the scratch directory with NAME=VALUE (none
 # when NAME is empty) in its environment: its status and stderr.
 word diag-run
-    with p pn f fn k kn v vn in
-        scratch p @ pn @ cmd-in f @ fn @ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "out" cmd_arg
-        kn @ if k @ kn @ v @ vn @ cmd_env end
+    let p pn f fn k kn v vn in
+        scratch p pn cmd-in f fn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "out" cmd_arg
+        kn if k kn v vn cmd_env end
         120000 cmd_timeout run
         rep-err
     end
@@ -2280,11 +2274,11 @@ test-each "diagnostics"
     ( "err.sl" "L2_FORCE_COLOR" "1" ) ( "err.sl" "CLICOLOR_FORCE" "1" ) ( "err.sl" "L2_FORCE_COLOR" "0" )
     ( "err.sl" "CLICOLOR" "0" ) ( "warn.sl" "L2_FORCE_COLOR" "yes" ) ( "redef.sl" "" "" )
     need-l2s
-    with f fn k kn v vn in
+    let f fn k kn v vn in
         beside-stdlib
         diag-files
-        "diagnostics: " f @ fn @ str_cat " " str_cat k @ kn @ str_cat "=" str_cat v @ vn @ str_cat
-        "l2s" scratch-path f @ fn @ k @ kn @ v @ vn @ diag-run gold
+        "diagnostics: " f fn str_cat " " str_cat k kn str_cat "=" str_cat v vn str_cat
+        "l2s" scratch-path f fn k kn v vn diag-run gold
     end
 end
 
@@ -2292,8 +2286,8 @@ end
 test "--ct-break"
     need-l2s
     "ct_store_values.sl --no-artifact --ct-break ct-store-set --ct-break _ct-store-save"
-    with a an in
-        "tests/ct" root-path s1-own-in a @ an @ args run "--ct-break" err gold
+    let a an in
+        "tests/ct" root-path s1-own-in a an args run "--ct-break" err gold
     end
 end
 
@@ -2301,7 +2295,7 @@ end
 # Whether the string is not empty and all digits.
 word digits?
     dup 0 == if 2drop 0 ret end
-    with a n in 1 n @ upto a @ + u8@ is_digit? and end end
+    let a n in 1 n for j in j a + u8@ is_digit? and end end
 end
 
 #profile-rows [*, addr | len] -> [*, addr | len]
@@ -2310,23 +2304,23 @@ end
 # decide, are the clock's).
 word profile-rows
     line-list strlist_new strlist_new
-    with sl head body in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            with l ln in
-                l @ ln @ "[ct-profile]" starts_with? l @ ln @ "     calls" starts_with? or if
-                    head @ l @ ln @ strlist_push head swap !
+    let sl head body_ in
+        sl strlist_len for j in
+            j sl swap strlist_get
+            let l ln in
+                l ln "[ct-profile]" starts_with? l ln "     calls" starts_with? or if
+                    head l ln strlist_push head!
                 else
-                    l @ ln @ 10 min trim digits? l @ ln @ split_ws strlist_len 3 == and if
-                        l @ ln @ split_ws
-                        with f in
-                            body @ f @ 0 strlist_get "\t" str_cat f @ 2 strlist_get str_cat strlist_push body swap !
+                    l ln 10 min trim digits? l ln split_ws strlist_len 3 == and if
+                        l ln split_ws
+                        let f in
+                            body_ f 0 strlist_get "\t" str_cat f 2 strlist_get str_cat strlist_push body_!
                         end
                     end
                 end
             end
         end
-        head @ joined "--- rows\n" str_cat body @ strlist_sort joined str_cat
+        head joined "--- rows\n" str_cat body_ strlist_sort joined str_cat
     end
 end
 
@@ -2335,10 +2329,10 @@ end
 # tests/ct/ct_store_values.sl: the rows of each stream and of the file,
 # and the status, in one text.
 word ct-profile-case
-    with w wn in
+    let w wn in
         "p.txt" scratch-path unlink drop
         "tests/ct" root-path s1-own-in
-        "--ct-profile" cmd_arg w @ wn @ args "ct_store_values.sl --no-artifact" args run
+        "--ct-profile" cmd_arg w wn args "ct_store_values.sl --no-artifact" args run
         "exit " rc int>s str_cat "\n--- stderr\n" str_cat err profile-rows str_cat
         "--- stdout\n" str_cat out profile-rows str_cat
         "--- file\n" str_cat "p.txt" read-scratch profile-rows str_cat
@@ -2348,10 +2342,10 @@ end
 @timeout 300000
 test-each "--ct-profile" ( "" ) ( "stdout" ) ( "FILE" )
     need-l2s
-    with w wn in
-        w @ wn @ "FILE" streq if "p.txt" scratch-path else w @ wn @ end
-        with x xn in
-            "--ct-profile: " w @ wn @ str_cat x @ xn @ ct-profile-case gold
+    let w wn in
+        w wn "FILE" streq if "p.txt" scratch-path else w wn end
+        let x xn in
+            "--ct-profile: " w wn str_cat x xn ct-profile-case gold
         end
     end
 end
@@ -2360,21 +2354,21 @@ end
 # The lines of fib.sl the program's DWARF line table names (objdump; a
 # sequence's end, "-", left out), each once.
 word dwarf-lines
-    with p pn in
-        scratch "objdump" cmd-in "--dwarf=decodedline" cmd_arg p @ pn @ cmd_arg run
+    let p pn in
+        scratch "objdump" cmd-in "--dwarf=decodedline" cmd_arg p pn cmd_arg run
         out line-list strlist_new
-        with sl keep in
-            sl @ strlist_len upto
-                sl @ swap strlist_get split_ws
-                with f in
-                    f @ strlist_len 2 > if
-                        f @ 0 strlist_get "fib.sl" ends_with? f @ 1 strlist_get "-" streq not and if
-                            keep @ f @ 1 strlist_get parse_int drop int>s strlist_push keep swap !
+        let sl keep in
+            sl strlist_len for j in
+                j sl swap strlist_get split_ws
+                let f in
+                    f strlist_len 2 > if
+                        f 0 strlist_get "fib.sl" ends_with? f 1 strlist_get "-" streq not and if
+                            keep f 1 strlist_get parse_int drop int>s strlist_push keep!
                         end
                     end
                 end
             end
-            keep @ sorted-unique
+            keep sorted-unique
         end
     end
 end
@@ -2384,9 +2378,9 @@ test "--debug"
     need-l2s
     "tests" root-path s1-own-in "fib.sl --debug -o" args "s" scratch-path cmd_arg run ran-ok
     "s" scratch-path dwarf-lines
-    with s in
-        s @ strlist_len 0 assert>
-        "--debug: the lines of tests/fib.sl" s @ joined gold
+    let s in
+        s strlist_len 0 assert>
+        "--debug: the lines of tests/fib.sl" s joined gold
     end
     "tests" root-path s1-own-in "fib.sl -o" args "p" scratch-path cmd_arg run
     code 0 assert=
@@ -2403,9 +2397,9 @@ end
 test-each "--debug: --run and --dbg without an executable" ( "--dbg --no-artifact" ) ( "--run --no-artifact" )
     ( "--run --artifact obj" ) ( "--dbg --artifact static" )
     need-l2s
-    with x xn in
-        "tests" root-path s1-own-in "fib.sl" args x @ xn @ args "-o" cmd_arg "x" scratch-path cmd_arg run
-        "--debug: " x @ xn @ str_cat rep-err gold
+    let x xn in
+        "tests" root-path s1-own-in "fib.sl" args x xn args "-o" cmd_arg "x" scratch-path cmd_arg run
+        "--debug: " x xn str_cat rep-err gold
     end
 end
 
@@ -2415,20 +2409,20 @@ end
 # of the program its covmap lists (sorted, each once, a line each).
 word coverage-of
     "s" scratch-path
-    with p pn in
+    let p pn in
         scratch s1-own-in
-        "tests/fib.sl" root-path cmd_arg "--coverage -o" args p @ pn @ cmd_arg run ran-ok
+        "tests/fib.sl" root-path cmd_arg "--coverage -o" args p pn cmd_arg run ran-ok
         "l2cov.out" scratch-path unlink drop
-        scratch p @ pn @ cmd-in run code 0 assert=
+        scratch p pn cmd-in run code 0 assert=
         "l2cov.out" scratch-path exists? assert-true
-        l2cov-cmd p @ pn @ cmd_arg "l2cov.out" scratch-path cmd_arg run
+        l2cov-cmd p pn cmd_arg "l2cov.out" scratch-path cmd_arg run
         out
-        p @ pn @ ".covmap" str_cat read-at line-list strlist_new
-        with sl keep in
-            sl @ strlist_len upto
-                sl @ swap strlist_get 2dup "/tests/fib.sl" contains? if keep @ -rot strlist_push keep swap ! else 2drop end
+        p pn ".covmap" str_cat read-at line-list strlist_new
+        let sl keep in
+            sl strlist_len for j in
+                j sl swap strlist_get 2dup "/tests/fib.sl" contains? if keep -rot strlist_push keep! else 2drop end
             end
-            keep @ sorted-unique joined
+            keep sorted-unique joined
         end
     end
 end
@@ -2437,10 +2431,10 @@ end
 test "--coverage"
     need-l2s
     coverage-of
-    with sr srn sp spn in
-        sr @ srn @ "lines" assert-contains
-        "--coverage: the report" sr @ srn @ gold
-        "--coverage: the points" sp @ spn @ gold
+    let sr srn sp spn in
+        sr srn "lines" assert-contains
+        "--coverage: the report" sr srn gold
+        "--coverage: the points" sp spn gold
     end
 end
 
@@ -2460,9 +2454,9 @@ end
 #field [*, line, line_len | i] -> [*, addr | len]
 # Field i of the line split at white space ("" when it has fewer).
 word field
-    with a n i in
-        a @ n @ split_ws
-        dup strlist_len i @ > if i @ strlist_get else drop "" end
+    let a n i in
+        a n split_ws
+        dup strlist_len i > if i strlist_get else drop "" end
     end
 end
 
@@ -2474,32 +2468,32 @@ test "--profile"
     scratch "busy" scratch-path cmd-in run out "200000000\n" assert-str=
     l2prof-cmd "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg run
     out line-list
-    with sl in
+    let sl in
         # (the rows after the two lines of the head: spin first, no branch
         # label of l2s's among them)
-        sl @ strlist_len 2 assert>
+        sl strlist_len 2 assert>
         strlist_new
-        2 sl @ strlist_len range
-            sl @ swap strlist_get 2dup trim nip if strlist_push else 2drop end
+        2 sl strlist_len range j in
+            j sl swap strlist_get 2dup trim nip if strlist_push else 2drop end
         end
-        with rows in
-            rows @ strlist_len 0 assert>
-            rows @ 0 strlist_get 2 field "spin" assert-str=
-            0 rows @ strlist_len upto rows @ swap strlist_get 2 field "L" starts_with? or end assert-false
+        let rows in
+            rows strlist_len 0 assert>
+            rows 0 strlist_get 2 field "spin" assert-str=
+            0 rows strlist_len for j in j rows swap strlist_get 2 field "L" starts_with? or end assert-false
         end
-        sl @ 0 strlist_get "with their whole call chain" assert-contains
+        sl 0 strlist_get "with their whole call chain" assert-contains
     end
     # (each sample with the words it was called from, walked with l2s's
     # frame table)
     l2prof-cmd "busy" scratch-path cmd_arg "l2prof.out" scratch-path cmd_arg
     "--callers spin" args run
     out "callers of spin" split
-    with sl in
-        sl @ strlist_len 1 assert>
-        sl @ 1 strlist_get line-list
-        with ls in
-            ls @ strlist_len 2 assert>
-            ls @ 2 strlist_get 3 field "main" assert-str=
+    let sl in
+        sl strlist_len 1 assert>
+        sl 1 strlist_get line-list
+        let ls in
+            ls strlist_len 2 assert>
+            ls 2 strlist_get 3 field "main" assert-str=
         end
     end
 end
@@ -2507,11 +2501,11 @@ end
 @timeout 300000
 test-each "--hot-words" ( "hot.txt" ) ( "missing.txt" )
     need-l2s
-    with h hn in
+    let h hn in
         "busy.sl" busy-source write-scratch 2drop
         "hot.txt" "# hot\nspin\n" write-scratch 2drop
-        scratch s1-own-in "busy.sl --hot-words" args h @ hn @ cmd_arg "-o h" args run
-        "--hot-words " h @ hn @ str_cat rep-err gold
+        scratch s1-own-in "busy.sl --hot-words" args h hn cmd_arg "-o h" args run
+        "--hot-words " h hn str_cat rep-err gold
     end
 end
 
@@ -2523,19 +2517,19 @@ global g_wlog
 # The next line read from fd (a new string, without its newline), or
 # 0 0 0 at the end of its output.
 word next-line
-    with fd in
+    let fd in
         g_wtmp @ 0 == if 4096 alloc g_wtmp! end
         begin
             g_wbuf @ strbuf_str 10 index_of_byte
             dup 0 >= if
-                with i in
-                    g_wbuf @ strbuf_str drop i @ str_copy
-                    256 strbuf_new g_wbuf @ strbuf_str i @ 1 + drop-front strbuf_append g_wbuf!
+                let i in
+                    g_wbuf @ strbuf_str drop i str_copy
+                    256 strbuf_new g_wbuf @ strbuf_str i 1 + drop-front strbuf_append g_wbuf!
                     1 ret
                 end
             end
             drop
-            fd @ g_wtmp @ 4096 read
+            fd g_wtmp @ 4096 read
             dup 0 <= if drop 0 0 0 ret end
             g_wbuf @ g_wtmp @ rot strbuf_append drop
         again
@@ -2546,14 +2540,14 @@ end
 # Reads the watcher's lines (keeping those of [watch] in g_wlog) up to one
 # holding the text; the test fails when the output ends first.
 word watch-until
-    with fd t tn in
+    let fd t tn in
         begin
-            fd @ next-line not if
-                2drop "--watch stopped before '" t @ tn @ str_cat "': " str_cat g_wlog @ joined str_cat fail-test ret
+            fd next-line not if
+                2drop "--watch stopped before '" t tn str_cat "': " str_cat g_wlog @ joined str_cat fail-test ret
             end
-            with l ln in
-                l @ ln @ "[watch]" starts_with? if g_wlog @ l @ ln @ strlist_push g_wlog! end
-                l @ ln @ t @ tn @ contains? if ret end
+            let l ln in
+                l ln "[watch]" starts_with? if g_wlog @ l ln strlist_push g_wlog! end
+                l ln t tn contains? if ret end
             end
         again
     end
@@ -2566,27 +2560,27 @@ end
 # under sub/, then the program itself.  The [watch] lines it wrote, a line
 # each.
 word watch-log
-    with d dn in
-        "sub" "build" ".hidden" 3 for d @ dn @ 2swap path_join "x.sl" path_join "" write-at end
+    let d dn in
+        "sub" "build" ".hidden" 3 for d dn 2swap path_join "x.sl" path_join "" write-at end
         "inc/y.sl" scratch-path "" write-at
-        d @ dn @ "a.sl" path_join "import stdlib/stdlib.sl\nword main 7 puti cr 0 end\n" write-at
-        d @ dn @ s1-in "-I" cmd_arg "inc" scratch-path cmd_arg
+        d dn "a.sl" path_join "import stdlib/stdlib.sl\nword main 7 puti cr 0 end\n" write-at
+        d dn s1-in "-I" cmd_arg "inc" scratch-path cmd_arg
         "a.sl --watch -o prog" args
         open_pipe "/dev/null" O_RDWR 0 open_file
-        with cmd r w nul in
-            cmd @ nul @ w @ nul @ _cmd_fork3
-            w @ syscall.close drop nul @ syscall.close drop
-            with pid in
+        let cmd r w nul in
+            cmd nul w nul _cmd_fork3
+            w syscall.close drop nul syscall.close drop
+            let pid in
                 256 strbuf_new g_wbuf! strlist_new g_wlog!
-                r @ "watching" watch-until
-                "build/x.sl" ".hidden/x.sl" "sub/x.sl" 3 for d @ dn @ 2swap path_join "# changed\n" write-at end
-                r @ "changed" watch-until
-                r @ "watching" watch-until
-                d @ dn @ "a.sl" path_join "# more\n" file_append drop
-                r @ "changed" watch-until
-                r @ "watching" watch-until
-                pid @ 9 kill ignore pid @ 0 waitpid ignore drop
-                r @ syscall.close drop
+                r "watching" watch-until
+                "build/x.sl" ".hidden/x.sl" "sub/x.sl" 3 for d dn 2swap path_join "# changed\n" write-at end
+                r "changed" watch-until
+                r "watching" watch-until
+                d dn "a.sl" path_join "# more\n" file_append drop
+                r "changed" watch-until
+                r "watching" watch-until
+                pid 9 kill ignore pid 0 waitpid ignore drop
+                r syscall.close drop
                 g_wlog @ joined
             end
         end
@@ -2609,16 +2603,16 @@ end
 # The lines of a report but for the [warn] and [info] ones, a line each.
 word preview-lines
     line-list strlist_new
-    with sl keep in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            with l ln in
-                l @ ln @ "[warn]" starts_with? l @ ln @ "[info]" starts_with? or not if
-                    keep @ l @ ln @ strlist_push keep swap !
+    let sl keep in
+        sl strlist_len for j in
+            j sl swap strlist_get
+            let l ln in
+                l ln "[warn]" starts_with? l ln "[info]" starts_with? or not if
+                    keep l ln strlist_push keep!
                 end
             end
         end
-        keep @ joined
+        keep joined
     end
 end
 
@@ -2627,17 +2621,17 @@ end
 # (separated by single spaces), or up to its first space when it has
 # fewer (a slice).
 word rsplit3
-    with a n in
-        n @ 3
-        with pos k in
-            while k @ 0 > pos @ 0 > and do
-                pos @ 1 - pos swap !
-                a @ pos @ + u8@ 32 == if k @ 1 - k swap ! end
+    let a n in
+        n 3
+        let pos k in
+            while k 0 > pos 0 > and do
+                pos 1 - pos!
+                a pos + u8@ 32 == if k 1 - k! end
             end
-            k @ 0 == if
-                a @ pos @
+            k 0 == if
+                a pos
             else
-                a @ n @ 32 index_of_byte dup 0 < if drop a @ n @ else a @ swap end
+                a n 32 index_of_byte dup 0 < if drop a n else a swap end
             end
         end
     end
@@ -2649,14 +2643,14 @@ end
 # order of the rows they decide is the clock's).
 word macro-profile-rows
     line-list strlist_new
-    with sl rows in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            2dup "[macro-profile]" starts_with? if rsplit3 rows @ -rot strlist_push rows swap ! else 2drop end
+    let sl rows in
+        sl strlist_len for j in
+            j sl swap strlist_get
+            2dup "[macro-profile]" starts_with? if rsplit3 rows -rot strlist_push rows! else 2drop end
         end
-        rows @ strlist_len 0 == if "" ret end
-        rows @ 0 strlist_get "\n--- rows\n" str_cat
-        strlist_new 1 rows @ strlist_len range rows @ swap strlist_get strlist_push end
+        rows strlist_len 0 == if "" ret end
+        rows 0 strlist_get "\n--- rows\n" str_cat
+        strlist_new 1 rows strlist_len range j in j rows swap strlist_get strlist_push end
         strlist_sort joined str_cat
     end
 end
@@ -2666,10 +2660,10 @@ end
 # program NAME in DIR: the rows of each stream and of the file, and
 # whether stdout says it wrote the file, in one text.
 word macro-profile-case
-    with d dn nm nmn w wn in
+    let d dn nm nmn w wn in
         "p.txt" scratch-path unlink drop
-        d @ dn @ s1-own-in
-        nm @ nmn @ cmd_arg "--no-artifact --macro-profile" args w @ wn @ args run
+        d dn s1-own-in
+        nm nmn cmd_arg "--no-artifact --macro-profile" args w wn args run
         "--- stderr\n" err macro-profile-rows str_cat "\n--- stdout\n" str_cat out macro-profile-rows str_cat
         "\n--- file\n" str_cat "p.txt" read-scratch macro-profile-rows str_cat
         "\nwrote: " str_cat out "[info] wrote macro profile to" contains? int>s str_cat
@@ -2680,16 +2674,16 @@ end
 test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct" "ct_store_values.sl" )
     ( "tests/macros" "macro_variadic_args.sl" ) ( "tests/macros" "match_alternatives.sl" )
     need-l2s
-    with d dn nm nmn in
-        d @ dn @ root-path
-        with w wn in
-            "--macro-preview: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat
-            w @ wn @ s1-own-in nm @ nmn @ cmd_arg "--no-artifact --macro-preview" args run err preview-lines gold
+    let d dn nm nmn in
+        d dn root-path
+        let w wn in
+            "--macro-preview: " d dn str_cat "/" str_cat nm nmn str_cat
+            w wn s1-own-in nm nmn cmd_arg "--no-artifact --macro-preview" args run err preview-lines gold
             "" "stdout" "p.txt" scratch-path
             3 for
-                with x xn in
-                    "--macro-profile: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat " " str_cat x @ xn @ normed str_cat
-                    w @ wn @ nm @ nmn @ x @ xn @ macro-profile-case gold
+                let x xn in
+                    "--macro-profile: " d dn str_cat "/" str_cat nm nmn str_cat " " str_cat x xn normed str_cat
+                    w wn nm nmn x xn macro-profile-case gold
                 end
             end
         end
@@ -2739,15 +2733,15 @@ end
 # letter, digit or _ as itself, another byte as _XX (hex), _ before a
 # leading digit.
 word safe-label
-    with a n in
-        n @ 3 * 2 + strbuf_new
-        n @ upto
-            a @ + u8@
-            with c in
-                c @ 128 < if c @ is_alnum? c @ 95 == or else 0 end if
-                    c @ strbuf_append_char
+    let a n in
+        n 3 * 2 + strbuf_new
+        n for j in
+            j a + u8@
+            let c in
+                c 128 < if c is_alnum? c 95 == or else 0 end if
+                    c strbuf_append_char
                 else
-                    95 strbuf_append_char c @ 4 shr hex_char strbuf_append_char c @ 15 band hex_char strbuf_append_char
+                    95 strbuf_append_char c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
                 end
             end
         end
@@ -2765,25 +2759,25 @@ word word-names "^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" REGEX_MULTILINE 1 
 # first seen; nums is a list of "KIND\tKEY\tN" (a new key is added: use
 # the list returned).
 word number-of
-    with nums k kn y yn in
-        k @ kn @ "\t" str_cat
-        with kp kpn in
-            kp @ kpn @ y @ yn @ str_cat "\t" str_cat
-            with p pn in
+    let nums k kn y yn in
+        k kn "\t" str_cat
+        let kp kpn in
+            kp kpn y yn str_cat "\t" str_cat
+            let p pn in
                 -1 0
-                with found cnt in
-                    nums @ strlist_len upto
-                        nums @ swap strlist_get
-                        2dup p @ pn @ starts_with? if
-                            pn @ drop-front parse_int drop found swap !
+                let found cnt in
+                    nums strlist_len for j in
+                        j nums swap strlist_get
+                        2dup p pn starts_with? if
+                            pn drop-front parse_int drop found!
                         else
-                            kp @ kpn @ starts_with? if cnt @ 1 + cnt swap ! end
+                            kp kpn starts_with? if cnt 1 + cnt! end
                         end
                     end
-                    found @ 0 >= if
-                        nums @ found @
+                    found 0 >= if
+                        nums found
                     else
-                        nums @ p @ pn @ cnt @ int>s str_cat strlist_push cnt @
+                        nums p pn cnt int>s str_cat strlist_push cnt
                     end
                 end
             end
@@ -2796,23 +2790,23 @@ end
 # L_..., str and flt) numbered in order of first sight (nums keeps the
 # numbers given).
 word renumber
-    with nums a n re in
-        n @ 16 + strbuf_new 0
-        with sb pos in
-            while pos @ n @ <= if re @ a @ n @ pos @ regex_search_from else 0 end do
-                re @ 0 regex_group
-                with ms me in
-                    sb @ a @ pos @ + ms @ pos @ - strbuf_append drop
-                    re @ a @ 1 group re @ a @ 2 group
-                    with g1 g1n g2 g2n in
-                        nums @ g1 @ g1n @ g2 @ g2n @ number-of swap nums swap !
-                        sb @ g1 @ g1n @ strbuf_append "_" strbuf_append swap strbuf_append_int drop
+    let nums a n re in
+        n 16 + strbuf_new 0
+        let sb pos in
+            while pos n <= if re a n pos regex_search_from else 0 end do
+                re 0 regex_group
+                let ms me in
+                    sb a pos + ms pos - strbuf_append drop
+                    re a 1 group re a 2 group
+                    let g1 g1n g2 g2n in
+                        nums g1 g1n g2 g2n number-of swap nums!
+                        sb g1 g1n strbuf_append "_" strbuf_append swap strbuf_append_int drop
                     end
-                    me @ pos swap !
+                    me pos!
                 end
             end
-            pos @ n @ < if sb @ a @ pos @ + n @ pos @ - strbuf_append drop end
-            nums @ sb @ strbuf_detach
+            pos n < if sb a pos + n pos - strbuf_append drop end
+            nums sb strbuf_detach
         end
     end
 end
@@ -2830,43 +2824,43 @@ end
 # directives that follow it), its labels L_..., str_N and flt_N numbered
 # in order.
 word golden-word-asm
-    with a an s sn in
+    let a an s sn in
         strlist_new
-        s @ sn @ word-names
-        with wanted names in
-            names @ strlist_len upto
-                names @ swap strlist_get safe-label dup 0 == if 2drop "anon" end "w_" 2swap str_cat
-                wanted @ -rot strlist_push wanted swap !
+        s sn word-names
+        let wanted names in
+            names strlist_len for j in
+                j names swap strlist_get safe-label dup 0 == if 2drop "anon" end "w_" 2swap str_cat
+                wanted -rot strlist_push wanted!
             end
-            wanted @
+            wanted
         end
         "\\b(L_[A-Za-z_]*?|str|flt)_(\\d+)\\b" 0 regex_compile
-        a @ an @ line-list 0 strlist_new 256 strbuf_new
-        with wanted re sl keep nums sb in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with l ln in
-                    ln @ if l @ u8@ is_space? not else 0 end if
-                        l @ ln @ asm-head
-                        with h hn hd in
-                            hd @ h @ hn @ "w_" starts_with? and if
-                                wanted @ h @ hn @ strlist_contains? keep swap !
+        a an line-list 0 strlist_new 256 strbuf_new
+        let wanted re sl keep nums sb in
+            sl strlist_len for j in
+                j sl swap strlist_get
+                let l ln in
+                    ln if l u8@ is_space? not else 0 end if
+                        l ln asm-head
+                        let h hn hd in
+                            hd h hn "w_" starts_with? and if
+                                wanted h hn strlist_contains? keep!
                             else
-                                hd @ not h @ hn @ "L_" starts_with? h @ hn @ "." starts_with? or not or if
-                                    0 keep swap !
+                                hd not h hn "L_" starts_with? h hn "." starts_with? or not or if
+                                    0 keep!
                                 end
                             end
                         end
                     end
-                    keep @ if
-                        nums @ l @ ln @ rtrim re @ renumber
-                        sb @ -rot strbuf_append 10 strbuf_append_char drop
-                        nums swap !
+                    keep if
+                        nums l ln rtrim re renumber
+                        sb -rot strbuf_append 10 strbuf_append_char drop
+                        nums!
                     end
                 end
             end
-            re @ regex_free
-            sb @ strbuf_detach
+            re regex_free
+            sb strbuf_detach
         end
     end
 end
@@ -2875,11 +2869,11 @@ end
 # The text kept under the name in a list of name, text pairs (the last
 # one).
 word pairs-get
-    with ps nm nmn in
+    let ps nm nmn in
         0 0 0
-        ps @ strlist_len 2 / upto
-            2 * with i in
-                ps @ i @ strlist_get nm @ nmn @ streq if drop 2drop ps @ i @ 1 + strlist_get 1 end
+        ps strlist_len 2 / for j in
+            j 2 * let i in
+                ps i strlist_get nm nmn streq if drop 2drop ps i 1 + strlist_get 1 end
             end
         end
     end
@@ -2890,9 +2884,9 @@ end
 # program NAME in DIR with the options; the test fails when stage 1
 # fails.
 word asm-of
-    with d dn nm nmn o on in
-        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
-        nm @ nmn @ cmd_arg "--emit-asm -o -" args o @ on @ args run ran-ok
+    let d dn nm nmn o on in
+        d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
+        nm nmn cmd_arg "--emit-asm -o -" args o on args run ran-ok
         out
     end
 end
@@ -2900,17 +2894,17 @@ end
 @timeout 300000
 test-each "optimizer: the peephole's snapshots" ( "peephole_words" ) ( "peephole_literals" )
     need-l2s
-    with nm nmn in
-        "tests/optimizer/" nm @ nmn @ str_cat root-path
-        with b bn in
+    let nm nmn in
+        "tests/optimizer/" nm nmn str_cat root-path
+        let b bn in
             "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--emit-asm -o -" args
-            nm @ nmn @ ".sl" str_cat cmd_arg
-            b @ bn @ ".meta.json" str_cat exists? if
-                b @ bn @ ".meta.json" str_cat read-json "compile_args" json_get add-json-args
+            nm nmn ".sl" str_cat cmd_arg
+            b bn ".meta.json" str_cat exists? if
+                b bn ".meta.json" str_cat read-json "compile_args" json_get add-json-args
             end
             run ran-ok
-            out b @ bn @ ".sl" str_cat read-at golden-word-asm
-            b @ bn @ ".asm.golden" str_cat read-at assert-str=
+            out b bn ".sl" str_cat read-at golden-word-asm
+            b bn ".asm.golden" str_cat read-at assert-str=
         end
     end
 end
@@ -2922,7 +2916,7 @@ word opt-source
 word sq dup * end
 word sum3 0 3 for r@ + end end
 word f 1.5 drop 0.1 drop \"a\\tb\" drop 2 3 + drop 1 if 2 else 3 end drop &sq drop end
-word g with a b in a @ b @ + end end
+word g let a b in a b + end end
 word h 5 match [1] => 2 [_] => 3 end end
 word k [ 1 2 ] drop begin 1 again end
 word w while 1 do 2 drop end 3 for break end end
@@ -2935,12 +2929,12 @@ end
 # The code of w_WORD in the assembly, up to the next w_ label ("" when
 # it is not there).
 word body
-    with a an w wn in
-        "\nw_" w @ wn @ str_cat ":\n" str_cat
-        with h hn in
-            a @ an @ h @ hn @ index_of
+    let a an w wn in
+        "\nw_" w wn str_cat ":\n" str_cat
+        let h hn in
+            a an h hn index_of
             dup 0 < if drop "" ret end
-            a @ an @ rot hn @ + drop-front
+            a an rot hn + drop-front
             2dup "\nw_" index_of dup 0 >= if nip else drop end
         end
     end
@@ -2951,16 +2945,16 @@ test "optimizer: its switches"
     need-l2s
     "opt.sl" opt-source write-scratch 2drop
     strlist_new
-    with outs in
+    let outs in
         "" "-O0" "-O2" "--no-peephole" "--no-auto-inline" "--no-asm-opt" "--no-loop-unroll --no-folding"
         "--no-string-dedup"
         8 for
-            with o on in
-                scratch "opt.sl" o @ on @ asm-of outs @ o @ on @ strlist_push -rot strlist_push outs swap !
-                scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--run opt.sl -o opt" args o @ on @ args run
-                o @ on @ out line-list
-                with sl in
-                    "" sl @ strlist_len 3 - 0 max sl @ strlist_len range sl @ swap strlist_get str_cat "\n" str_cat end
+            let o on in
+                scratch "opt.sl" o on asm-of outs o on strlist_push -rot strlist_push outs!
+                scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--run opt.sl -o opt" args o on args run
+                o on out line-list
+                let sl in
+                    "" sl strlist_len 3 - 0 max sl strlist_len range j in j sl swap strlist_get str_cat "\n" str_cat end
                 end
                 "9\n6\n9\n" same
             end
@@ -2968,15 +2962,15 @@ test "optimizer: its switches"
         # (a jmp in tail position at each level, tw noinline so that it is
         # called and written, not copied into main and left out; and the
         # copy of sq, not at -O0)
-        outs @ "" pairs-get drop "tw" body "    jmp w_puti" assert-contains
-        outs @ "-O0" pairs-get drop "tw" body "    jmp w_puti" assert-contains
-        outs @ "" pairs-get drop "main" body "call w_sq" assert-not-contains
-        outs @ "-O0" pairs-get drop "main" body "call w_sq" assert-contains
-        outs @ "" pairs-get drop outs @ "--no-asm-opt" pairs-get drop assert-str!=
+        outs "" pairs-get drop "tw" body "    jmp w_puti" assert-contains
+        outs "-O0" pairs-get drop "tw" body "    jmp w_puti" assert-contains
+        outs "" pairs-get drop "main" body "call w_sq" assert-not-contains
+        outs "-O0" pairs-get drop "main" body "call w_sq" assert-contains
+        outs "" pairs-get drop outs "--no-asm-opt" pairs-get drop assert-str!=
         scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--emit-asm -o - opt.sl" args
         "L2_OPT_DISABLE" "asm nop,asm self-move,asm trivial-arith,asm thread-jumps,asm jump-to-next,asm unreachable,asm invert-branch,asm label-collapse,asm forward-loads,asm dead-stores,asm blank-runs"
         cmd_env run
-        out outs @ "--no-asm-opt" pairs-get drop assert-str=
+        out outs "--no-asm-opt" pairs-get drop assert-str=
     end
 end
 
@@ -2984,13 +2978,13 @@ end
 test-each "optimizer: --emit-ir" ( "" "opt.sl" ) ( "tests/optimizer" "codegen.sl" ) ( "tests/general" "else_if_chains.sl" )
     ( "tests/general" "str_test.sl" )
     need-l2s
-    with d dn nm nmn in
+    let d dn nm nmn in
         "opt.sl" opt-source write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end
-        with w wn in
-            w @ wn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg nm @ nmn @ cmd_arg
+        dn if d dn root-path else scratch end
+        let w wn in
+            w wn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg nm nmn cmd_arg
             "--emit-ir" cmd_arg run
-            "optimizer: --emit-ir: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat rep-out gold
+            "optimizer: --emit-ir: " d dn str_cat " " str_cat nm nmn str_cat rep-out gold
         end
     end
 end
@@ -3001,22 +2995,22 @@ end
 @timeout 1200000
 test-each "--emit-ir" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     need-l2s
-    with shard in
+    let shard in
         "tests" ".sl" files-under "extra_tests" ".sl" files-under strlist_extend
         "examples" ".sl" files-under strlist_extend "docs" ".sl" files-under strlist_extend
         4096 strbuf_new
-        with sl sb in
-            sl @ strlist_len 0 assert>
-            sl @ strlist_len upto
-                dup 4 % shard @ == if
-                    sl @ swap strlist_get
-                    with p pn in
-                        root s1-in p @ pn @ cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run
-                        sb @ p @ pn @ out hash-line drop
+        let sl sb in
+            sl strlist_len 0 assert>
+            sl strlist_len for j in
+                j dup 4 % shard == if
+                    sl swap strlist_get
+                    let p pn in
+                        root s1-in p pn cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run
+                        sb p pn out hash-line drop
                     end
                 else drop end
             end
-            "--emit-ir: shard " shard @ int>s str_cat sb @ strbuf_str gold
+            "--emit-ir: shard " shard int>s str_cat sb strbuf_str gold
         end
     end
 end
@@ -3061,9 +3055,9 @@ word asm-words "^(w_\\S+):" REGEX_MULTILINE 1 find-all sorted-unique end
 # The words stage 1 (-I ROOT/stdlib -I ROOT) writes for the program NAME
 # in DIR with the options; the test fails when it fails.
 word dce-words
-    with d dn nm nmn o on in
-        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
-        "--emit-asm -o -" args nm @ nmn @ cmd_arg o @ on @ args run ran-ok
+    let d dn nm nmn o on in
+        d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
+        "--emit-asm -o -" args nm nmn cmd_arg o on args run ran-ok
         out asm-words
     end
 end
@@ -3073,18 +3067,18 @@ test "dce"
     need-l2s
     "dce.sl" dce-source write-scratch 2drop
     scratch "dce.sl" "" dce-words
-    with written in
+    let written in
         "w_main w_used w_pointed w_asm_called w_kept" 32 split_char
-        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_contains? assert-true end end
+        let sl in sl strlist_len for j in j sl swap strlist_get written -rot strlist_contains? assert-true end end
         "w_unused w_unused_too w_tiny w_calls_it" 32 split_char
-        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_contains? assert-false end end
-        "dce: dce.sl" written @ joined gold
+        let sl in sl strlist_len for j in j sl swap strlist_get written -rot strlist_contains? assert-false end end
+        "dce: dce.sl" written joined gold
     end
     "w_unused\nw_unused_too\nw_tiny\n" line-list scratch "dce.sl" "--no-dce" dce-words missing-of "" assert-str=
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "--run dce.sl -o dce" args run
     out line-list
-    with sl in
-        "" sl @ strlist_len 3 - 0 max sl @ strlist_len range sl @ swap strlist_get str_cat "\n" str_cat end
+    let sl in
+        "" sl strlist_len 3 - 0 max sl strlist_len range j in j sl swap strlist_get str_cat "\n" str_cat end
         "43\n7\n5\n" assert-str=
     end
 end
@@ -3092,9 +3086,9 @@ end
 #but-syscall [* | sl] -> [*, addr | len]
 # The list but w_syscall, a line each.
 word but-syscall
-    with sl in
+    let sl in
         strlist_new
-        sl @ strlist_len upto sl @ swap strlist_get 2dup "w_syscall" streq if 2drop else strlist_push end end
+        sl strlist_len for j in j sl swap strlist_get 2dup "w_syscall" streq if 2drop else strlist_push end end
         joined
     end
 end
@@ -3104,10 +3098,10 @@ test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/ge
     ( "tests/general" "inline_preserve.sl" ) ( "tests/optimizer" "peephole_words.sl" )
     ( "tests/general" "else_if_chains.sl" )
     need-l2s
-    with d dn nm nmn in
-        "dce: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat
+    let d dn nm nmn in
+        "dce: " d dn str_cat "/" str_cat nm nmn str_cat
         # (at -O1: without an -O more are copied into the words with loops)
-        d @ dn @ root-path nm @ nmn @ "-O1" dce-words but-syscall gold
+        d dn root-path nm nmn "-O1" dce-words but-syscall gold
     end
 end
 
@@ -3125,19 +3119,19 @@ end
 # -I ROOT) writes for the program NAME in DIR, a line each (with sorted
 # keys).
 word eliminated
-    with d dn nm nmn in
+    let d dn nm nmn in
         "dce.jsonl" scratch-path unlink drop
-        d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
-        nm @ nmn @ cmd_arg "--no-artifact --events-stream" args "dce.jsonl" scratch-path cmd_arg
+        d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
+        nm nmn cmd_arg "--no-artifact --events-stream" args "dce.jsonl" scratch-path cmd_arg
         "--events-filter dce.*" args run
         stream-ended
         "dce.jsonl" read-scratch line-list 256 strbuf_new
-        with sl sb in
-            sl @ strlist_len upto
-                sl @ swap strlist_get json_parse "payload" json_get py-json sb @ -rot strbuf_append
+        let sl sb in
+            sl strlist_len for j in
+                j sl swap strlist_get json_parse "payload" json_get py-json sb -rot strbuf_append
                 10 strbuf_append_char drop
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -3145,13 +3139,13 @@ end
 @timeout 300000
 test-each "dce: dce.eliminate" ( "" "dce.sl" ) ( "tests" "core_bitops.sl" ) ( "tests" "arr_dynamic.sl" )
     need-l2s
-    with d dn nm nmn in
+    let d dn nm nmn in
         "dce.sl" dce-source write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end
-        with w wn in
-            w @ wn @ nm @ nmn @ eliminated
+        dn if d dn root-path else scratch end
+        let w wn in
+            w wn nm nmn eliminated
             dup 0 assert>
-            "dce.eliminate: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat 2swap gold
+            "dce.eliminate: " d dn str_cat " " str_cat nm nmn str_cat 2swap gold
         end
     end
 end
@@ -3189,7 +3183,7 @@ end
 @timeout 300000
 test-each "stack cache" ( "-O1" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-auto-inline" ) ( "--no-asm-opt" )
     need-l2s
-    with o on in
+    let o on in
         "sys.sl" sys-source write-scratch 2drop
         "tests/optimizer/codegen.sl" "tests/optimizer/peephole_words.sl" "tests/optimizer/peephole_literals.sl"
         "tests/general/else_if_chains.sl" "tests/general/unsigned.sl" "SCRATCH/sys.sl"
@@ -3198,18 +3192,18 @@ test-each "stack cache" ( "-O1" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--n
         "tests/general/inline_word_pointer.sl"
         12 for
             2dup "SCRATCH/" starts_with? if 8 drop-front scratch-path else root-path end
-            with p pn in
-                p @ pn @ path_dir p @ pn @ path_base o @ on @ asm-of p @ pn @ read-at golden-word-asm
-                with w wn in
-                    wn @ 0 == if p @ pn @ rel " " str_cat o @ on @ str_cat ": none of its words written" str_cat fail-test end
+            let p pn in
+                p pn path_dir p pn path_base o on asm-of p pn read-at golden-word-asm
+                let w wn in
+                    wn 0 == if p pn rel " " str_cat o on str_cat ": none of its words written" str_cat fail-test end
                     # (the cache's registers at -O1: not with it off)
-                    p @ pn @ "/codegen.sl" ends_with? if
-                        "\n" w @ wn @ str_cat "count_2din_2drange" body
+                    p pn "/codegen.sl" ends_with? if
+                        "\n" w wn str_cat "count_2din_2drange" body
                         dup 0 > assert-true
-                        o @ on @ "-O1" streq if
+                        o on "-O1" streq if
                             "r10" assert-contains
                         else
-                            o @ on @ "-O0 --no-peephole --no-auto-inline" one-of? if
+                            o on "-O0 --no-peephole --no-auto-inline" one-of? if
                                 "r10" assert-not-contains
                             else 2drop end
                         end
@@ -3224,9 +3218,9 @@ end
 # Stage 1 (-I ROOT/stdlib) on tests/optimizer/NAME at -O3 with
 # --ir-report, its assembly on stdout.
 word ssa-cmd
-    with nm nmn in
+    let nm nmn in
         "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg
-        nm @ nmn @ cmd_arg "-O3 --ir-report --emit-asm -o -" args
+        nm nmn cmd_arg "-O3 --ir-report --emit-asm -o -" args
     end
 end
 
@@ -3234,20 +3228,20 @@ end
 # The lines of an --ir-report about the words the source defines (not the
 # stdlib's), a line each.
 word own-report
-    with r rn s sn in
-        s @ sn @ word-names r @ rn @ line-list strlist_new
-        with own sl report in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with l ln in
-                    l @ ln @ "[ir] " starts_with? if
-                        own @ l @ ln @ 5 drop-front 58 str_cut drop 2drop strlist_contains? if
-                            report @ l @ ln @ strlist_push report swap !
+    let r rn s sn in
+        s sn word-names r rn line-list strlist_new
+        let own sl report in
+            sl strlist_len for j in
+                j sl swap strlist_get
+                let l ln in
+                    l ln "[ir] " starts_with? if
+                        own l ln 5 drop-front 58 str_cut drop 2drop strlist_contains? if
+                            report l ln strlist_push report!
                         end
                     end
                 end
             end
-            report @ joined
+            report joined
         end
     end
 end
@@ -3256,9 +3250,9 @@ end
 # Stage 1 (-I ROOT/stdlib) building tests/optimizer/NAME (with .sl) at -O3
 # into OUT and running it (--run).
 word o3-run
-    with nm nmn o on in
-        "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg nm @ nmn @ cmd_arg
-        "-O3 --run -o" args o @ on @ cmd_arg
+    let nm nmn o on in
+        "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg nm nmn cmd_arg
+        "-O3 --run -o" args o on cmd_arg
     end
 end
 
@@ -3266,16 +3260,16 @@ end
 # The last run's stdout but its [info] lines is what the .expected file
 # of tests/optimizer/NAME (with .sl) holds.
 word ran-as-expected
-    with nm nmn in
+    let nm nmn in
         out line-list
-        with sl in
+        let sl in
             256 strbuf_new
-            sl @ strlist_len upto
-                sl @ swap strlist_get 2dup "[info]" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
+            sl strlist_len for j in
+                j sl swap strlist_get 2dup "[info]" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
             end
             strbuf_detach
         end
-        "tests/optimizer/" nm @ nmn @ ".sl" strip_suffix drop str_cat ".expected" str_cat root-path read-at
+        "tests/optimizer/" nm nmn ".sl" strip_suffix drop str_cat ".expected" str_cat root-path read-at
         assert-str=
     end
 end
@@ -3293,15 +3287,15 @@ test-each "SSA form"
     ( "ir_sign_flags" ) ( "ir_sink_adj" ) ( "ir_sink_counts" ) ( "ir_slot_ops" ) ( "ir_thread_known" )
     ( "ir_asm_regs" )
     need-l2s
-    with nm nmn in
-        nm @ nmn @ ".sl" str_cat
-        with f fn in
-            f @ fn @ ssa-cmd run ran-ok
-            err "tests/optimizer/" f @ fn @ str_cat root-path read-at own-report
+    let nm nmn in
+        nm nmn ".sl" str_cat
+        let f fn in
+            f fn ssa-cmd run ran-ok
+            err "tests/optimizer/" f fn str_cat root-path read-at own-report
             dup 0 assert>
-            "SSA form: " nm @ nmn @ str_cat 2swap gold
-            f @ fn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run run
-            f @ fn @ ran-as-expected
+            "SSA form: " nm nmn str_cat 2swap gold
+            f fn nm nmn "_o3" str_cat scratch-path o3-run run
+            f fn ran-as-expected
         end
     end
 end
@@ -3314,19 +3308,19 @@ end
 test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_ops,ir_split_frame,ir_gvn_keep_loads" )
     ( "L2_IR_REGS=3" ) ( "L2_IR_NO_REGISTER_CALLS=1" ) ( "L2_IR_SKIP=ack,is_even" ) ( "L2_IR_VERIFY=1" )
     need-l2s
-    with e en in
-        e @ en @ 61 str_cut drop
-        with k kn v vn in
+    let e en in
+        e en 61 str_cut drop
+        let k kn v vn in
             "ir_rotate" "ir_late_saves" "ir_register_calls"
             3 for
                 ".sl" str_cat
-                with nm nmn in
-                    nm @ nmn @ ssa-cmd k @ kn @ v @ vn @ cmd_env run ran-ok
-                    err "tests/optimizer/" nm @ nmn @ str_cat root-path read-at own-report
+                let nm nmn in
+                    nm nmn ssa-cmd k kn v vn cmd_env run ran-ok
+                    err "tests/optimizer/" nm nmn str_cat root-path read-at own-report
                     dup 0 assert>
-                    "SSA form: its switches: " e @ en @ str_cat " " str_cat nm @ nmn @ str_cat 2swap gold
-                    nm @ nmn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run k @ kn @ v @ vn @ cmd_env run
-                    nm @ nmn @ ran-as-expected
+                    "SSA form: its switches: " e en str_cat " " str_cat nm nmn str_cat 2swap gold
+                    nm nmn nm nmn "_o3" str_cat scratch-path o3-run k kn v vn cmd_env run
+                    nm nmn ran-as-expected
                 end
             end
         end
@@ -3339,12 +3333,12 @@ end
 @timeout 300000
 test-each "SSA form: few registers" ( "1" ) ( "2" )
     need-l2s
-    with n nn in
+    let n nn in
         "ir_kept_slots.sl" "ir_flag_ops.sl" "ir_regroup.sl" "simd_flow.sl"
         4 for
-            with nm nmn in
-                nm @ nmn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n @ nn @ cmd_env run
-                nm @ nmn @ ran-as-expected
+            let nm nmn in
+                nm nmn nm nmn "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n nn cmd_env run
+                nm nmn ran-as-expected
             end
         end
     end
@@ -3360,10 +3354,10 @@ test-each "--preview" ( "tests/ct" "ct_store_values.sl" "--preview" )
     ( "tests/macros" "macro_variadic_args.sl" "--preview" ) ( "tests/general" "flags_preview.sl" "" )
     ( "extra_tests" "fn_dsl_test.sl" "--preview" )
     need-l2s
-    with d dn nm nmn f fn in
-        d @ dn @ root-path s1-own-in nm @ nmn @ cmd_arg "--no-artifact" args f @ fn @ args run
+    let d dn nm nmn f fn in
+        d dn root-path s1-own-in nm nmn cmd_arg "--no-artifact" args f fn args run
         out "[preview] end" assert-contains
-        "--preview: " d @ dn @ str_cat " " str_cat nm @ nmn @ str_cat " " str_cat f @ fn @ str_cat
+        "--preview: " d dn str_cat " " str_cat nm nmn str_cat " " str_cat f fn str_cat
         rep-out "\n--- stderr\n" str_cat err preview-warnless str_cat gold
     end
 end
@@ -3372,11 +3366,11 @@ end
 # The lines but for the [warn] ones, a line each.
 word preview-warnless
     line-list strlist_new
-    with sl keep in
-        sl @ strlist_len upto
-            sl @ swap strlist_get 2dup "[warn]" starts_with? if 2drop else keep @ -rot strlist_push keep swap ! end
+    let sl keep in
+        sl strlist_len for j in
+            j sl swap strlist_get 2dup "[warn]" starts_with? if 2drop else keep -rot strlist_push keep! end
         end
-        keep @ joined
+        keep joined
     end
 end
 
@@ -3389,15 +3383,13 @@ end
 # of the keys (split at spaces); the node itself when it is not an
 # object.
 word without-keys
-    with o k kn in
-        o @ json_type JSON_OBJECT != if o @ ret end
+    let o k kn in
+        o json_type JSON_OBJECT != if o ret end
         json_new_object
-        o @ json_len upto
-            with i in
-                o @ i @ json_key_at
-                with key keyn in
-                    key @ keyn @ k @ kn @ one-of? not if key @ keyn @ o @ i @ json_at json_set end
-                end
+        o json_len for i in
+            o i json_key_at
+            let key keyn in
+                key keyn k kn one-of? not if key keyn o i json_at json_set end
             end
         end
     end
@@ -3408,39 +3400,37 @@ end
 # flags, a restore point's id and position; a string starting with byte 1
 # starts with byte 0 instead.
 word clean
-    with v in
-        v @ json_type match
+    let v in
+        v json_type match
             [JSON_STRING] =>
-                v @ json_str dup if over u8@ 1 == else 0 end if
-                    with a n in 16 strbuf_new 0 strbuf_append_char a @ n @ 1 drop-front strbuf_append strbuf_detach end
+                v json_str dup if over u8@ 1 == else 0 end if
+                    let a n in 16 strbuf_new 0 strbuf_append_char a n 1 drop-front strbuf_append strbuf_detach end
                     json_new_str
-                else 2drop v @ end
+                else 2drop v end
             [JSON_ARRAY] =>
-                json_new_array v @ json_len upto v @ swap json_at clean json_push end
+                json_new_array v json_len for j in j v swap json_at clean json_push end
             [JSON_OBJECT] =>
-                v @ "kind" json_get dup if
+                v "kind" json_get dup if
                     json_str "DefinitionHandle RewriteHandle TokenHookHandle EventSubscriptionHandle" one-of?
                 else drop 0 end
                 if
-                    json_new_object "kind" v @ "kind" json_get json_str json_new_str json_set
+                    json_new_object "kind" v "kind" json_get json_str json_new_str json_set
                 else
                     json_new_object
-                    v @ json_len upto
-                        with i in
-                            v @ i @ json_key_at
-                            with key keyn in
-                                key @ keyn @
-                                "timestamp_ns duration_ns restore-point-id compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?"
-                                one-of? not if
-                                    key @ keyn @ v @ i @ json_at clean
-                                    key @ keyn @ "restore-point" streq if "id pos" without-keys end
-                                    json_set
-                                end
+                    v json_len for i in
+                        v i json_key_at
+                        let key keyn in
+                            key keyn
+                            "timestamp_ns duration_ns restore-point-id compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?"
+                            one-of? not if
+                                key keyn v i json_at clean
+                                key keyn "restore-point" streq if "id pos" without-keys end
+                                json_set
                             end
                         end
                     end
                 end
-            [_] => v @
+            [_] => v
         end
     end
 end
@@ -3462,30 +3452,30 @@ end
 # keys; without size_bytes and bytes_appended, a rewrite's start and end)
 # after a word.compile.end of the emission left out.
 word event-rows
-    with d dn a an nm nmn in
+    let d dn a an nm nmn in
         "e.jsonl" scratch-path unlink drop
-        d @ dn @ s1-own-in
-        a @ an @ semi-args "--no-artifact --events-stream" args "e.jsonl" scratch-path cmd_arg 120000 cmd_timeout run
+        d dn s1-own-in
+        a an semi-args "--no-artifact --events-stream" args "e.jsonl" scratch-path cmd_arg 120000 cmd_timeout run
         stream-ended
         "e.jsonl" read-scratch line-list 0 1024 strbuf_new
-        with sl emitting sb in
-            sl @ strlist_len upto
-                sl @ swap strlist_get json_parse
-                with row in
-                    row @ "event" json_get json_str
-                    with e en in
-                        e @ en @ "optimization.begin dce.eliminate emit.section compile.end" one-of? if 1 emitting swap ! end
-                        nm @ nmn @ "*" streq e @ en @ nm @ nmn @ one-of? or
-                        emitting @ e @ en @ "word.compile.end" streq and not and if
-                            row @ "payload" json_get clean "size_bytes bytes_appended" without-keys
-                            e @ en @ "rewrite.applied" streq if "start end" without-keys end
-                            sb @ e @ en @ strbuf_append 32 strbuf_append_char swap py-json strbuf_append
+        let sl emitting sb in
+            sl strlist_len for j in
+                j sl swap strlist_get json_parse
+                let row in
+                    row "event" json_get json_str
+                    let e en in
+                        e en "optimization.begin dce.eliminate emit.section compile.end" one-of? if 1 emitting! end
+                        nm nmn "*" streq e en nm nmn one-of? or
+                        emitting e en "word.compile.end" streq and not and if
+                            row "payload" json_get clean "size_bytes bytes_appended" without-keys
+                            e en "rewrite.applied" streq if "start end" without-keys end
+                            sb e en strbuf_append 32 strbuf_append_char swap py-json strbuf_append
                             10 strbuf_append_char drop
                         end
                     end
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -3496,27 +3486,27 @@ end
 # line each (a new string).
 word event-summary
     2dup digest
-    with a n h hn in
-        a @ n @ line-list strlist_new
-        with sl names in
-            sl @ strlist_len upto
-                sl @ swap strlist_get 32 str_cut drop 2drop names @ -rot strlist_push names swap !
+    let a n h hn in
+        a n line-list strlist_new
+        let sl names_ in
+            sl strlist_len for j in
+                j sl swap strlist_get 32 str_cut drop 2drop names_ -rot strlist_push names_!
             end
-            names @ strlist_sort drop
-            256 strbuf_new names @ strlist_len strbuf_append_int " events, hash " strbuf_append h @ hn @ strbuf_append
+            names_ strlist_sort drop
+            256 strbuf_new names_ strlist_len strbuf_append_int " events, hash " strbuf_append h hn strbuf_append
             10 strbuf_append_char 0
-            with sb i in
-                while i @ names @ strlist_len < do
-                    names @ i @ strlist_get 1
-                    with w wn c in
-                        while i @ c @ + names @ strlist_len < if names @ i @ c @ + strlist_get w @ wn @ streq else 0 end do
-                            c c @ 1 + !
+            let sb i in
+                while i names_ strlist_len < do
+                    names_ i strlist_get 1
+                    let w wn c_ in
+                        while i c_ + names_ strlist_len < if names_ i c_ + strlist_get w wn streq else 0 end do
+                            c_ 1 + c_!
                         end
-                        sb @ w @ wn @ strbuf_append 32 strbuf_append_char c @ strbuf_append_int 10 strbuf_append_char drop
-                        i i @ c @ + !
+                        sb w wn strbuf_append 32 strbuf_append_char c_ strbuf_append_int 10 strbuf_append_char drop
+                        i c_ + i!
                     end
                 end
-                sb @ strbuf_detach
+                sb strbuf_detach
             end
         end
     end
@@ -3572,7 +3562,7 @@ test-each "--events-stream"
     ( "tests/general" "callback_narrow.sl;-O0" "dce.eliminate" )
     ( "tests" "fib.sl;-O0" "emit.section word.compile.end" )
     ( "tests" "fib.sl" "@events" )
-    ( "tests/general" "with_frames.sl" "@events" )
+    ( "tests/general" "let_frames.sl" "@events" )
     ( "tests/ct" "event_handler.sl" "@events" )
     ( "tests/ct" "event_objects.sl" "@events" )
     ( "" "defs.sl" "@events" )
@@ -3608,13 +3598,13 @@ test-each "--events-stream"
     ( "extra_tests" "fn_dsl_test.sl;-O0" "*" )
     ( "tests/ct" "ct_asm_invalid_instruction.sl;-O0" "*" )
     need-l2s
-    with d dn a an nm nmn in
+    let d dn a an nm nmn in
         "defs.sl" defs-source write-scratch 2drop
-        dn @ if d @ dn @ root-path else scratch end nm @ nmn @ event-names
-        with w wn e en in
-            w @ wn @ a @ an @ e @ en @ event-rows
+        dn if d dn root-path else scratch end nm nmn event-names
+        let w wn e en in
+            w wn a an e en event-rows
             dup 0 assert>
-            "--events-stream: " d @ dn @ str_cat " " str_cat a @ an @ str_cat " " str_cat nm @ nmn @ str_cat
+            "--events-stream: " d dn str_cat " " str_cat a an str_cat " " str_cat nm nmn str_cat
             2swap events-brief gold
         end
     end
@@ -3624,12 +3614,12 @@ end
 test-each "--events-stream: its options' errors" ( "--events-filter;x" ) ( "--events-stream;@/e.jsonl;--no-events" )
     ( "--events-stream;@/e.jsonl;--no-events-json" ) ( "--events-stream;@/missing/e.jsonl" )
     need-l2s
-    with a an in
+    let a an in
         "defs.sl" defs-source write-scratch 2drop
-        a @ an @ "@" scratch replace
-        with x xn in
-            scratch s1-own-in "defs.sl" args x @ xn @ semi-args run
-            "--events-stream: its options' errors: " a @ an @ str_cat
+        a an "@" scratch replace
+        let x xn in
+            scratch s1-own-in "defs.sl" args x xn semi-args run
+            "--events-stream: its options' errors: " a an str_cat
             "exit " rc int>s str_cat "\n" str_cat err 58 str_cut drop 2drop str_cat gold
         end
     end
@@ -3641,27 +3631,27 @@ end
 @timeout 900000
 test-each "compile error suite" ( 0 ) ( 1 )
     need-l2s
-    with shard in
+    let shard in
         "tests" ".meta.json" files-under
-        with metas in
-            metas @ strlist_len upto
-                dup 2 % shard @ == if
-                    metas @ swap strlist_get
-                    with m mn in
-                        m @ mn @ ".meta.json" strip_suffix drop
-                        with b bn in
-                            m @ mn @ read-json
-                            with info in
-                                info @ "expect_compile_error" json_get truthy?
-                                b @ bn @ ".compile.expected" str_cat exists? and
-                                b @ bn @ path_base "ctvm_leak_check_fail" streq not and if
-                                    b @ bn @ path_dir s1-own-in b @ bn @ path_base ".sl" str_cat cmd_arg
-                                    info @ "compile_args" json_get add-json-args "--no-artifact" cmd_arg
+        let metas in
+            metas strlist_len for j in
+                j dup 2 % shard == if
+                    metas swap strlist_get
+                    let m mn in
+                        m mn ".meta.json" strip_suffix drop
+                        let b bn in
+                            m mn read-json
+                            let info in
+                                info "expect_compile_error" json_get truthy?
+                                b bn ".compile.expected" str_cat exists? and
+                                b bn path_base "ctvm_leak_check_fail" streq not and if
+                                    b bn path_dir s1-own-in b bn path_base ".sl" str_cat cmd_arg
+                                    info "compile_args" json_get add-json-args "--no-artifact" cmd_arg
                                     120000 cmd_timeout run
-                                    b @ bn @ rel code 0 != int>s "nonzero exit: " 2swap str_cat "nonzero exit: 1" same
-                                    err b @ bn @ path_dir "/" str_cat "" replace root "/" str_cat "" replace
+                                    b bn rel code 0 != int>s "nonzero exit: " 2swap str_cat "nonzero exit: 1" same
+                                    err b bn path_dir "/" str_cat "" replace root "/" str_cat "" replace
                                     "^(\\[ctvm\\]   .*?)0x[0-9a-f]+" REGEX_MULTILINE "\\g<1>0x<addr>" re-replace trim
-                                    b @ bn @ rel 2swap b @ bn @ ".compile.expected" str_cat read-at trim same
+                                    b bn rel 2swap b bn ".compile.expected" str_cat read-at trim same
                                 end
                             end
                         end
@@ -3675,22 +3665,22 @@ end
 #fake-nasm [*, dir, dir_len, log | log_len] -> [*]
 # Writes DIR/nasm, a script that logs its arguments to LOG and runs nasm.
 word fake-nasm
-    with d dn l ln in
+    let d dn l ln in
         "nasm" which drop
-        with nz nzn in
-            d @ dn @ "nasm" path_join
-            "#!/bin/sh\necho \"$*\" >> " l @ ln @ str_cat "\nexec " str_cat nz @ nzn @ str_cat " \"$@\"\n" str_cat
+        let nz nzn in
+            d dn "nasm" path_join
+            "#!/bin/sh\necho \"$*\" >> " l ln str_cat "\nexec " str_cat nz nzn str_cat " \"$@\"\n" str_cat
             write-at
         end
-        d @ dn @ "nasm" path_join 493 chmod ignore
+        d dn "nasm" path_join 493 chmod ignore
     end
 end
 
 #with-path [*, cmd, dir | dir_len] -> [* | cmd]
 # The command with DIR first in its PATH.
 word with-path
-    with d dn in
-        "PATH" d @ dn @ ":" str_cat "PATH" getenv drop str_cat cmd_env
+    let d dn in
+        "PATH" d dn ":" str_cat "PATH" getenv drop str_cat cmd_env
     end
 end
 
@@ -3739,54 +3729,54 @@ end
 test "eval library"
     need-l2s
     "libl2s" scratch-path
-    with lib libn in
+    let lib libn in
         # (the matrix's own, when stage 1 is the compiler that built them)
         corpus-tested? if
-            lib @ libn @ mkdir_p ignore
-            root "cp" cmd-in "build/libl2s.a" cmd_arg "build/libl2s.so" cmd_arg lib @ libn @ cmd_arg run ran-ok
+            lib libn mkdir_p ignore
+            root "cp" cmd-in "build/libl2s.a" cmd_arg "build/libl2s.so" cmd_arg lib libn cmd_arg run ran-ok
         else
-            root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib @ libn @ cmd_env
+            root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib libn cmd_env
             1800000 cmd_timeout run ran-ok
             err "[note]" assert-not-contains
         end
         # (built with --library-dce: the words its entries reach; l2_cli's
         # and l2_build_run's are l2s's main and the driver)
-        scratch "nm" cmd-in lib @ libn @ "libl2s.so" path_join cmd_arg run ran-ok out nm-words
-        with names in
-            names @ "w_cevalc" strlist_contains? assert-true
-            names @ "w_libjit" strlist_contains? assert-true
-            names @ "w_libcli" strlist_contains? assert-true
-            names @ "w_main" strlist_contains? assert-true
+        scratch "nm" cmd-in lib libn "libl2s.so" path_join cmd_arg run ran-ok out nm-words
+        let names in
+            names "w_cevalc" strlist_contains? assert-true
+            names "w_libjit" strlist_contains? assert-true
+            names "w_libcli" strlist_contains? assert-true
+            names "w_main" strlist_contains? assert-true
         end
         # (libl2s.a, linked into the programs with an eval: without l2_cli,
         # so fewer words than l2s's, main not among them; --full:
         # libl2s-full.a, the static library with it)
         root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--full" cmd_arg "L2S" s1 cmd_env
-        "L2S_OUT" lib @ libn @ cmd_env 1800000 cmd_timeout run ran-ok
+        "L2S_OUT" lib libn cmd_env 1800000 cmd_timeout run ran-ok
         # (the stdlib's exit under the library's own is no news)
         err "[note]" assert-not-contains
-        scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s.a" path_join cmd_arg run ran-ok
+        scratch "nm" cmd-in "--defined-only" cmd_arg lib libn "libl2s.a" path_join cmd_arg run ran-ok
         out nm-words
         scratch "nm" cmd-in s1 cmd_arg run ran-ok out nm-words
-        with names words in
-            names @ "w_cevalc" strlist_contains? assert-true
-            names @ "w_main" strlist_contains? assert-false
-            names @ strlist_len words @ strlist_len 9 * 10 / assert<
+        let names words in
+            names "w_cevalc" strlist_contains? assert-true
+            names "w_main" strlist_contains? assert-false
+            names strlist_len words strlist_len 9 * 10 / assert<
         end
         # (all of libs/l2.h's entries but l2_cli and l2_build_*; those, and
         # l2build.sl's l2s_build, too in the full library and the shared one)
-        lib @ libn @ "libl2s.a" path_join c-entries
-        lib @ libn @ "libl2s-full.a" path_join c-entries
-        lib @ libn @ "libl2s.so" path_join c-entries
-        with core full so in
-            core @ "l2_cli" strlist_contains? assert-false
-            core @ "l2_build_run" strlist_contains? assert-false
-            core @ "l2s_build" strlist_contains? assert-false
-            core @ "eval_env l2_eval l2_compile l2_ctx_eval l2_ks_assemble l2_source_catalog_lookup" has-each
-            full @ "l2_cli l2s_build l2_build_new l2_build_option l2_build_source l2_build_set_timeout l2_build_run l2_build_diag_count l2_build_diag l2_build_output l2_build_free" has-each
-            full @ strlist_len core @ strlist_len 11 + assert=
-            core @ so @ all-in
-            full @ so @ all-in
+        lib libn "libl2s.a" path_join c-entries
+        lib libn "libl2s-full.a" path_join c-entries
+        lib libn "libl2s.so" path_join c-entries
+        let core full so in
+            core "l2_cli" strlist_contains? assert-false
+            core "l2_build_run" strlist_contains? assert-false
+            core "l2s_build" strlist_contains? assert-false
+            core "eval_env l2_eval l2_compile l2_ctx_eval l2_ks_assemble l2_source_catalog_lookup" has-each
+            full "l2_cli l2s_build l2_build_new l2_build_option l2_build_source l2_build_set_timeout l2_build_run l2_build_diag_count l2_build_diag l2_build_output l2_build_free" has-each
+            full strlist_len core strlist_len 11 + assert=
+            core so all-in
+            full so all-in
         end
         "evlib.sl" evlib-source write-scratch 2drop
         # (the program's words given by its text again, or by its word
@@ -3796,18 +3786,18 @@ test "eval library"
         "libl2s.a --source-embed" "libl2s.a --word-table" "libl2s-full.a --source-embed" "libl2s-full.a --word-table"
         4 for
             32 str_cut drop
-            with lb lbn o on in
-                scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "evlib.sl" cmd_arg o @ on @ cmd_arg
-                "-o evlib" args "L2S_LIB" lib @ libn @ lb @ lbn @ path_join cmd_env run ran-ok
+            let lb lbn o on in
+                scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "evlib.sl" cmd_arg o on cmd_arg
+                "-o evlib" args "L2S_LIB" lib libn lb lbn path_join cmd_env run ran-ok
                 root "evlib" scratch-path cmd-in 120000 cmd_timeout run
-                lb @ lbn @ " " str_cat o @ on @ str_cat
-                with l ln in
-                    l @ ln @ "exit " rc int>s str_cat "\n" str_cat out split_ws " " join str_cat
+                lb lbn " " str_cat o on str_cat
+                let l ln in
+                    l ln "exit " rc int>s str_cat "\n" str_cat out split_ws " " join str_cat
                     "exit 0\n1 3 15 42 1 12 15 0 1 0 7 1 43 1 320 180 done" same
                     err "unknown word 'nosuchword'" assert-contains
                     err "<eval>:1:3" assert-contains
-                    l @ ln @ err labelled "[warn]" assert-not-contains
-                    l @ ln @ err labelled "[note]" assert-not-contains
+                    l ln err labelled "[warn]" assert-not-contains
+                    l ln err labelled "[note]" assert-not-contains
                 end
             end
         end
@@ -3816,7 +3806,7 @@ test "eval library"
         # results those of the code as written)
         "evopt.sl" evopt-source write-scratch 2drop
         scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "evopt.sl --source-embed -o evopt" args
-        "L2S_LIB" lib @ libn @ "libl2s.a" path_join cmd_env run ran-ok
+        "L2S_LIB" lib libn "libl2s.a" path_join cmd_env run ran-ok
         root "evopt" scratch-path cmd-in "L2S_EVAL_ASM" "1" cmd_env 120000 cmd_timeout run
         "exit " rc int>s str_cat "\n" str_cat out split_ws " " join str_cat
         "exit 0\n82 3 36 3628800 1000 20 42 10 0 5 7" assert-str=
@@ -3825,8 +3815,8 @@ test "eval library"
         err "__l2s_top_1" eval-word "w_sq2" assert-not-contains
         err "__l2s_top_3" eval-word "w_sq2" assert-not-contains
         scratch "cc" cmd-in "-o" cmd_arg "ctx_threads" scratch-path cmd_arg "tools/c_api/ctx_threads.c" root-path cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg lib @ libn @ "libl2s.so" path_join cmd_arg
-        "-Wl,-rpath," lib @ libn @ str_cat cmd_arg "-ldl -lpthread" args run ran-ok
+        "-I" "libs" root-path str_cat cmd_arg lib libn "libl2s.so" path_join cmd_arg
+        "-Wl,-rpath," lib libn str_cat cmd_arg "-ldl -lpthread" args run ran-ok
         root "ctx_threads" scratch-path cmd-in 300000 cmd_timeout run
         rep-out
         "exit 0\n--- stdout\na: 42\nb: 3\nsandbox syscall: 1\nhi\nsandbox puts: 0 7\nsandbox asm: 1\nthread 0: 100\nthread 1: 200\nthread 2: 300\nthread 3: 400\n"
@@ -3839,23 +3829,23 @@ end
 # The library's exported functions that are libs/l2.h's or stdlib/eval.sl's
 # entries (nm's T lines: l2_NAME, l2s_NAME, eval and eval_NAME).
 word c-entries
-    with l ln in
-        scratch "nm" cmd-in "--defined-only" cmd_arg "-g" cmd_arg l @ ln @ cmd_arg run ran-ok
+    let l ln in
+        scratch "nm" cmd-in "--defined-only" cmd_arg "-g" cmd_arg l ln cmd_arg run ran-ok
     end
     out line-list strlist_new
-    with sl names in
-        sl @ strlist_len upto
-            sl @ swap strlist_get split_ws
-            with f in
-                f @ strlist_len 3 == if f @ 1 strlist_get "T" streq else 0 end if
-                    f @ 2 strlist_get
+    let sl names_ in
+        sl strlist_len for j in
+            j sl swap strlist_get split_ws
+            let f in
+                f strlist_len 3 == if f 1 strlist_get "T" streq else 0 end if
+                    f 2 strlist_get
                     2dup "l2" starts_with? if 1 else 2dup "eval" starts_with? end
-                    if names @ -rot strlist_push names swap ! else 2drop end
+                    if names_ -rot strlist_push names_! else 2drop end
                 end
-                f @ strlist_free
+                f strlist_free
             end
         end
-        names @
+        names_
     end
 end
 
@@ -3863,10 +3853,10 @@ end
 # Each of the names (spaces between) is in the list, else the test fails.
 word has-each
     32 split_char
-    with sl names in
-        names @ strlist_len upto
-            names @ swap strlist_get
-            2dup sl @ -rot strlist_contains? if 2drop else "no entry " 2swap str_cat fail-test end
+    let sl names in
+        names strlist_len for j in
+            j names swap strlist_get
+            2dup sl -rot strlist_contains? if 2drop else "no entry " 2swap str_cat fail-test end
         end
     end
 end
@@ -3874,7 +3864,7 @@ end
 #all-in [*, sl | in] -> [*]
 # Each of the first list's strings is in the second.
 word all-in
-    with sl in2 in sl @ " " join in2 @ -rot has-each end
+    let sl in2 in sl " " join in2 -rot has-each end
 end
 
 #nm-words [*, addr | len] -> [* | sl]
@@ -3883,23 +3873,23 @@ end
 # symbols are tens of thousands of lines)
 word nm-words
     line-list strlist_new
-    with sl keep in
-        sl @ strlist_len upto
-            sl @ swap strlist_get split_ws
-            with f in
-                f @ strlist_len if
-                    f @ dup strlist_len 1 - strlist_get
+    let sl keep in
+        sl strlist_len for j in
+            j sl swap strlist_get split_ws
+            let f in
+                f strlist_len if
+                    f dup strlist_len 1 - strlist_get
                     # (-O3's body with registers alone: wr_NAME; the list keeps
                     # views, so the new string stays)
-                    2dup "wr_" starts_with? if 3 - swap 3 + swap "w_" 2swap str_cat keep @ -rot strlist_push keep swap !
-                    else 2dup "w_" starts_with? if keep @ -rot strlist_push keep swap ! else 2drop end end
+                    2dup "wr_" starts_with? if 3 - swap 3 + swap "w_" 2swap str_cat keep -rot strlist_push keep!
+                    else 2dup "w_" starts_with? if keep -rot strlist_push keep! else 2drop end end
                 end
-                f @ strlist_free
+                f strlist_free
             end
         end
-        sl @ strlist_free
-        keep @ sorted-unique
-        keep @ strlist_free
+        sl strlist_free
+        keep sorted-unique
+        keep strlist_free
     end
 end
 
@@ -3907,12 +3897,12 @@ end
 # The code L2S_EVAL_ASM showed for w_NAME: up to the next w_ label or
 # section ("" when it is not there).
 word eval-word
-    with t tn w wn in
-        "\nw_" w @ wn @ str_cat ":\n" str_cat
-        with h hn in
-            t @ tn @ h @ hn @ index_of
+    let t tn w wn in
+        "\nw_" w wn str_cat ":\n" str_cat
+        let h hn in
+            t tn h hn index_of
             dup 0 < if drop "" ret end
-            t @ tn @ rot hn @ + drop-front
+            t tn rot hn + drop-front
             2dup "\nw_" index_of dup 0 >= if nip else drop end
             2dup "\nsection" index_of dup 0 >= if nip else drop end
         end
@@ -3933,11 +3923,11 @@ preserve word twice 2 * end
 # n -- sum: twenty evals, each of the thread's own text
 word worker
     0 swap
-    with sum n in
+    let sum_ n in
         20 for
-            n @ \"dup *\" eval drop sum sum @ rot + !
+            n \"dup *\" eval drop sum_ + sum_!
         end
-        sum @
+        sum_
     end
 end
 
@@ -3983,7 +3973,7 @@ word main
     \"word fact dup 1 > if dup 1 - fact * end end 10 fact\" eval drop puti cr
     \"word cnt 0 swap for 1 + end end 1000 cnt\" eval drop puti cr
     \"word m match [1] => 10 [2] => 20 [_] => 30 end end 2 m\" eval drop puti cr
-    \"word w with a b in a @ b @ - end end 50 8 w\" eval drop puti cr
+    \"word w let a b in a b - end end 50 8 w\" eval drop puti cr
     \"word sq2 1 + end 9 sq2\" eval drop puti cr
     \"word bad nosuch end\" eval puti cr
     \"word bad 5 end bad\" eval drop puti cr
@@ -4004,15 +3994,15 @@ test-each "compile-time run modes" ( "" "extra_tests/args.sl --script --ct-argv 
     ( "" "extra_tests/ct_test.sl --ct-run-main --no-artifact" ) ( "" "extra_tests/ct_test.sl --leak-check" )
     ( "@" "c.sl --script -l @/libadd.so" )
     need-l2s
-    with d dn a an in
+    let d dn a an in
         "add.c" "long add3(long a, long b, long c) { return a + b + c; }\n" write-scratch 2drop
         scratch "cc -shared -fPIC add.c -o libadd.so" shell
         "c.sl" "import stdlib.sl\nextern long add3(long a, long b, long c)\nword main 1 2 3 add3 puti cr 0 end\n"
         write-scratch 2drop
-        dn @ if scratch else root end a @ an @ "@" scratch replace
-        with w wn x xn in
-            w @ wn @ s1-own-in x @ xn @ args run
-            "compile-time run modes: " d @ dn @ str_cat " " str_cat a @ an @ str_cat rep-out gold
+        dn if scratch else root end a an "@" scratch replace
+        let w wn x xn in
+            w wn s1-own-in x xn args run
+            "compile-time run modes: " d dn str_cat " " str_cat a an str_cat rep-out gold
         end
     end
 end
@@ -4037,12 +4027,12 @@ test "the compile-time helper's cache"
     "nasm.log" scratch-path exists? if
         drop
         "nasm.log" read-scratch line-list
-        with sl in 0 sl @ strlist_len upto sl @ swap strlist_get "elf64" contains? + end end
+        let sl in 0 sl strlist_len for j in j sl swap strlist_get "elf64" contains? + end end
     end
     1 assert<=
     "cache/l2s" scratch-path listdir
-    with dl in
-        0 dl @ 0 >= if dl @ dl_len upto dl @ swap dl_name "helper-" starts_with? + end end 1 assert=
+    let dl in
+        0 dl 0 >= if dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end end 1 assert=
     end
 end
 
@@ -4062,18 +4052,18 @@ test "the compile-time helper without nasm, ld or cc"
         out "7\n2.500000\n" assert-starts-with
     end
     "cache/l2s" scratch-path listdir
-    with dl in
-        0 dl @ 0 >= if dl @ dl_len upto dl @ swap dl_name "helper-" starts_with? + end end 1 assert=
+    let dl in
+        0 dl 0 >= if dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end end 1 assert=
         # (an executable, ET_EXEC, needing libm)
         0 0
-        with na nn in
-            dl @ dl_len upto
-                dl @ swap dl_name 2dup "helper-" starts_with? if nn swap ! na swap ! else 2drop end
+        let na nn in
+            dl dl_len for j in
+                j dl swap dl_name 2dup "helper-" starts_with? if nn! na! else 2drop end
             end
-            "cache/l2s" scratch-path na @ nn @ path_join file_read drop
-            with ha hn in
-                ha @ 16 + u8@ 2 assert=
-                ha @ hn @ "libm.so.6" contains? assert-true
+            "cache/l2s" scratch-path na nn path_join file_read drop
+            let ha hn in
+                ha 16 + u8@ 2 assert=
+                ha hn "libm.so.6" contains? assert-true
             end
         end
     end
@@ -4084,7 +4074,7 @@ test "stdin"
     need-l2s
     s1 ":asm nop { } ;\nword main nop 3 end\n" 1 compile-text ran-ok
     out "stdin" link
-    with p pn in root p @ pn @ cmd-in run end
+    let p pn in root p pn cmd-in run end
     code 3 assert=
 end
 
@@ -4111,8 +4101,8 @@ test-each "errors"
     ( 0 "macro m match [ x ] => end ;\nword main m y end\n" )
     ( 0 "word f \"a\" 1 string-append end\nimmediate\nf\n" )
     ( 0 "word f end\n" )
-    ( 0 "word main with 1x in end end\n" )
-    ( 0 "word main 1 with x in x\n" )
+    ( 0 "word main let 1x in end end\n" )
+    ( 0 "word main 1 let x in x\n" )
     ( 0 "word main 1 [ 2\n" )
     ( 0 "word w 1 end\nword s \"p\" ct-lang-create drop \"p\" \"w\" ct-lang-register-word drop end compile-only\ncompile-time s\nword main w end\n" )
     ( 0 "word main \"abc\n" )
@@ -4130,13 +4120,13 @@ test-each "errors"
     ( 0 "macro m `nosuchword` emit ;\nword main m 0 end\n" )
     ( 0 "macro m ( ) `1 nosuchword` emit ;\nword main\n   m 0 end\n" )
     need-l2s
-    with f t tn in
-        f @ if "import " "stdlib/stdlib.sl" root-path str_cat "\n" str_cat t @ tn @ str_cat else t @ tn @ end
+    let f t tn in
+        f if "import " "stdlib/stdlib.sl" root-path str_cat "\n" str_cat t tn str_cat else t tn end
         "err.sl" 2swap write-scratch
-        with p pn in
-            s1 p @ pn @ 1 compile-file
+        let p pn in
+            s1 p pn 1 compile-file
             code 1 assert=
-            "errors: " f @ if "the stdlib, " str_cat end t @ tn @ keyed str_cat rep-err gold
+            "errors: " f if "the stdlib, " str_cat end t tn keyed str_cat rep-err gold
         end
     end
 end
@@ -4145,11 +4135,11 @@ end
 test "errors: an import found nowhere"
     need-l2s
     "err.sl" "import nothere.sl\n" write-scratch
-    with p pn in
-        s1 p @ pn @ 1 compile-file
+    let p pn in
+        s1 p pn 1 compile-file
         code 1 assert=
         err
-        "error[import-unresolved]: cannot import 'nothere.sl' from " p @ pn @ str_cat "\ntried:\n  - " str_cat
+        "error[import-unresolved]: cannot import 'nothere.sl' from " p pn str_cat "\ntried:\n  - " str_cat
         scratch str_cat "/nothere.sl\n  - " str_cat scratch str_cat "/stdlib/nothere.sl\n" str_cat
         assert-starts-with
     end
@@ -4176,10 +4166,10 @@ end
 # An aliased cimport before the first file is read, and before any import.
 test-each "cimport ... as c, first in a program" ( "" ) ( "--events-stream e.jsonl" ) ( "--events-stream e.jsonl -O0" )
     need-l2s
-    with a an in
+    let a an in
         "z.h" "int zz(int bb);\n#define ZZ 5\n" write-scratch 2drop
         "p.sl" "cimport \"z.h\" as c\nimport stdlib.sl\nword main c.ZZ puti cr 0 end\n" write-scratch 2drop
-        scratch s1-own-in "p.sl --no-cache -o p" args a @ an @ args run ran-ok
+        scratch s1-own-in "p.sl --no-cache -o p" args a an args run ran-ok
         "p" scratch-path cmd_new run ran-ok
         out "5\n" assert-str=
     end
@@ -4194,23 +4184,23 @@ test "L2S_FULL_EVAL: l2s.NAME and l2s-eval"
     need-l2s
     root s1-in "selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o" args "l2s-full" scratch-path cmd_arg run ran-ok
     "l2s-full" scratch-path
-    with fa fn in
+    let fa fn in
         "p.sl" "import stdlib.sl\nword answer 42 end\nword probe\n    \"answer\" l2s.find-name 0 != puti cr\n    \"nosuch\" l2s.find-name puti cr\n    \"word sq dup * end\\nword hi 5 puti cr end compile-time hi\\n\" l2s-eval\nend\ncompile-time probe\nword gen \"word late 100 + end\" l2s-eval end immediate\nword main 7 sq puti cr gen 1 late puti cr 0 end\n"
         write-scratch 2drop
-        fa @ fn @ cmd_new "p.sl" scratch-path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg run ran-ok
+        fa fn cmd_new "p.sl" scratch-path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg run ran-ok
         out "1\n0\n5\n" assert-starts-with
         "p" scratch-path cmd_new run ran-ok
         out "49\n101\n" assert-str=
         # (an error in the text: the compile's, at its line)
         "e.sl" "import stdlib.sl\nword t \"word ok 1 end\\nword bad nosuch end\\n\" l2s-eval end\ncompile-time t\nword main bad 0 end\n"
         write-scratch 2drop
-        fa @ fn @ cmd_new "e.sl" scratch-path cmd_arg run
+        fa fn cmd_new "e.sl" scratch-path cmd_arg run
         code 0 assert!=
         err "unknown word 'nosuch'" assert-contains
         err "<l2s-eval>:2:10" assert-contains
         # (runtime code)
         "r.sl" "import stdlib.sl\nword main \"x\" l2s.find-name drop 0 end\n" write-scratch 2drop
-        fa @ fn @ cmd_new "r.sl" scratch-path cmd_arg run
+        fa fn cmd_new "r.sl" scratch-path cmd_arg run
         code 0 assert!=
         err "unknown word 'l2s.find-name'" assert-contains
     end

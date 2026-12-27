@@ -53,10 +53,8 @@ end
 word failing-alike
     out split_ws
     let sl in
-        0 sl strlist_len 1 range
-            let i in
-                sl i strlist_get "failing" streq if drop sl i 1 - strlist_get parse_int drop end
-            end
+        0 sl strlist_len 1 range i in
+            sl i strlist_get "failing" streq if drop sl i 1 - strlist_get parse_int drop end
         end
     end
 end
@@ -87,7 +85,10 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     1800000 cmd_timeout run
     # (a part of a tool does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)
-    differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages\n" assert-str=
+    # (a let block of compile-time code: its errors have the compile-time stack too)
+    differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages
+DIFF tests/general/let_name_struct.sl: fails on both sides (exit 1), with different output
+" assert-str=
     out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifiers_builtin.sl" assert-contains
     out "+ 2. compile-time _scp-defs @<root>/stdlib/scopes_builtin.sl" assert-contains
     # (the programs of compile errors, about 200: not a tree that builds

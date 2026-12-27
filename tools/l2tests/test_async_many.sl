@@ -55,7 +55,7 @@ word many
         crowd-open
         task-group
             on not if sched_current 136 + 1 ! end
-            CROWD for i in q( i | crowd @ i @ 16 * + @ as Fd await_readable ) task_start end
+            CROWD for i in q( i | crowd @ i 16 * + @ as Fd await_readable ) task_start end
             150 for yield end
             epoll? on assert=
             # (epoll has two descriptors: the numbers are the same without it)
@@ -78,7 +78,7 @@ word reads-and-writes
     new_pipe new_pipe let r1 w1 r2 w2 in
         0 done!
         task-group
-            q( r1 w2 | 300 for r1 @ as Fd get 1 assert= w2 @ as Fd put end ) task_start
+            q( r1 w2 | 300 for r1 as Fd get 1 assert= w2 as Fd put end ) task_start
             300 for w1 put r2 get 1 assert= done 1 +! end
         end
         done @ 300 assert=
@@ -91,7 +91,7 @@ test "a task that reads what another writes" &reads-and-writes 1 many end
 word sleeps
     monotonic_ns 0 done!
     let t0 in
-        task-group 3 for i in q( i | 20 i @ 5 * + async_sleep_ms done @ i @ assert= done 1 +! ) task_start end end
+        task-group 3 for i in q( i | 20 i 5 * + async_sleep_ms done @ i assert= done 1 +! ) task_start end end
         monotonic_ns t0 - 30000000 assert>=
         epoll? assert-true
     end
@@ -103,7 +103,7 @@ word one-number
     0 200 for
         new_pipe let r w in
             dup if r over assert= else drop r end
-            q( w | yield yield w @ as Fd put ) task_start
+            q( w | yield yield w as Fd put ) task_start
             r get 1 assert=
             r close ignore w close ignore
         end
@@ -118,7 +118,7 @@ word two-readers
     new_pipe let r w in
         0 done!
         task-group
-            3 for q( r | r @ as Fd await_readable done 1 +! ) task_start end
+            3 for q( r | r as Fd await_readable done 1 +! ) task_start end
             5 for yield end done @ 0 assert=
             w put
             5 for yield end done @ 3 assert=
@@ -137,9 +137,9 @@ word reader-and-writer
                 while a buf 65536 syscall.write 0 > do end
                 0 done!
                 task-group
-                    q( a | a @ as Fd await_writable done @ 10 + done! ) task_start
-                    q( a | a @ as Fd await_readable done @ 1 + done! ) task_start
-                    q( a | a @ as Fd await_writable done @ 10 + done! ) task_start
+                    q( a | a as Fd await_writable done @ 10 + done! ) task_start
+                    q( a | a as Fd await_readable done @ 1 + done! ) task_start
+                    q( a | a as Fd await_writable done @ 10 + done! ) task_start
                     5 for yield end done @ 0 assert=
                     b put
                     5 for yield end done @ 1 assert=
@@ -161,8 +161,8 @@ word a-file
     "/proc/self/exe" file_open_read let f:Fd in
         0 done!
         task-group
-            q( f | f @ as Fd await_readable done 1 +! ) task_start
-            q( f | f @ as Fd get 8 assert= done 1 +! ) task_start
+            q( f | f as Fd await_readable done 1 +! ) task_start
+            q( f | f as Fd get 8 assert= done 1 +! ) task_start
             5 for yield end
             done @ 2 assert=
         end
@@ -177,7 +177,7 @@ word closed-while-waiting
     new_pipe let r w in
         0 done!
         task-group
-            q( r | r @ as Fd get done! ) task_start
+            q( r | r as Fd get done! ) task_start
             3 for yield end
             # (not by `close`: nothing in the library sees it)
             r syscall.close drop
@@ -192,7 +192,7 @@ word taken-over
     new_pipe let r w in
         0 done!
         task-group
-            q( r | r @ as Fd get done! ) task_start
+            q( r | r as Fd get done! ) task_start
             3 for yield end
             r syscall.close drop
             new_pipe let r2 w2 in
@@ -213,14 +213,14 @@ word old-by-dup
     new_pipe let r w in
         w put r get 1 assert=
         # (epoll was asked to tell of it, and has not yet)
-        task-group q( r | r @ as Fd get drop ) task_start 3 for yield end crowd-end end
+        task-group q( r | r as Fd get drop ) task_start 3 for yield end crowd-end end
         r syscall.dup as Fd let copy in
             r close ignore
             new_pipe let r2 w2 in
                 r2 r assert=
                 0 done!
                 task-group
-                    q( r2 | r2 @ as Fd await_readable done 1 +! ) task_start
+                    q( r2 | r2 as Fd await_readable done 1 +! ) task_start
                     3 for yield end
                     w put
                     10 for yield end
@@ -241,12 +241,12 @@ test "the descriptor a number had before, open by a dup, wakes no one" &old-by-d
 word given-up
     new_pipe new_pipe let r w r2 w2 in
         100 for
-            task-group q( r | r @ as Fd get drop ) task_start 2 for yield end crowd-end end
+            task-group q( r | r as Fd get drop ) task_start 2 for yield end crowd-end end
         end
-        try 5 task-group-ms q( r | r @ as Fd get drop ) task_start end 0 catch end ETIMEDOUT neg assert=
+        try 5 task-group-ms q( r | r as Fd get drop ) task_start end 0 catch end ETIMEDOUT neg assert=
         0 done!
         task-group
-            q( r2 | r2 @ as Fd get done! ) task_start
+            q( r2 | r2 as Fd get done! ) task_start
             3 for yield end
             w put 3 for yield end done @ 0 assert=
             w2 put
@@ -271,8 +271,8 @@ word all-busy
         w put
         # (these are ready each time)
         task-group
-            CROWD for q( r | 150 for r @ as Fd await_readable end ) task_start end
-            q( r | 140 for r @ as Fd await_readable end epoll? done! ) task_start
+            CROWD for q( r | 150 for r as Fd await_readable end ) task_start end
+            q( r | 140 for r as Fd await_readable end epoll? done! ) task_start
         end
         done @ 0 assert=
         r close ignore w close ignore
@@ -289,9 +289,9 @@ word all-busy-long
     new_pipe let r w in
         w put
         task-group
-            CROWD for q( r | 10 for r @ as Fd await_readable end ) task_start end
+            CROWD for q( r | 10 for r as Fd await_readable end ) task_start end
             # (after the others, whose turns have set the time)
-            q( r | 10 for r @ as Fd await_readable 30 sleep_ms end epoll? done! ) task_start
+            q( r | 10 for r as Fd await_readable 30 sleep_ms end epoll? done! ) task_start
         end
         done @ 0 assert=
         r close ignore w close ignore
@@ -306,9 +306,9 @@ test "a child of fork and its parent go on, each with its own"
     crowd-open
     new_pipe new_pipe let r w r2 w2 in
         task-group
-            CROWD for i in q( i | crowd @ i @ 16 * + @ as Fd await_readable ) task_start end
+            CROWD for i in q( i | crowd @ i 16 * + @ as Fd await_readable ) task_start end
             150 for yield end epoll? assert-true
-            q( r | r @ as Fd get done! ) task_start
+            q( r | r as Fd get done! ) task_start
             5 for yield end
             epoll-fd fork let shared pid in
                 pid 0 == if
@@ -317,13 +317,13 @@ test "a child of fork and its parent go on, each with its own"
                     150 for yield end
                     epoll? if epoll-fd shared == else 1 end if 3 syscall.exit_group drop end
                     new_pipe let r3 w3 in
-                        q( w3 | 5 async_sleep_ms w3 @ as Fd put ) task_start
+                        q( w3 | 5 async_sleep_ms w3 as Fd put ) task_start
                         r3 get 1 == if w2 put 0 else 4 end syscall.exit_group drop
                     end
                 end
                 r2 get 1 assert=
                 epoll? assert-true
-                50 for q( w | w @ as Fd drop yield ) task_start yield end
+                50 for q( w | w as Fd drop yield ) task_start yield end
                 w put
                 5 async_sleep_ms
                 done @ 1 assert=
@@ -354,7 +354,7 @@ word step
             elif op 7 == if
                 # (numbers used again and again)
                 new_pipe let r w in
-                    q( w | rand 3 % for yield end w @ as Fd put ) task_start
+                    q( w | rand 3 % for yield end w as Fd put ) task_start
                     r get me 3 rot say
                     me 3 r say
                     r close ignore w close ignore
@@ -368,7 +368,7 @@ word steps
     PIPES 8 * alloc pipes!
     PIPES for i in pipes @ i 8 * + O_NONBLOCK syscall.pipe2 0 assert= end
     task-group
-        30 for i in q( i | 40 for i @ step end ) task_start end
+        30 for i in q( i | 40 for i step end ) task_start end
         0 by_epoll!
         400 for yield epoll? if by_epoll 1 +! end PIPES for i in pipes @ i 8 * + 4 + u32@ as Fd "q" syscall.write drop end end
         task_group_current task_group_cancel
@@ -415,7 +415,7 @@ word op-task task-group q( 0 drop ) task_start end end
 word op-client
     new_pipe let r w in
         task-group
-            q( r | 30000 task-group-ms r @ as Fd get 1 assert= end ) task_start
+            q( r | 30000 task-group-ms r as Fd get 1 assert= end ) task_start
             yield w put
         end
         r close ignore w close ignore
@@ -457,9 +457,9 @@ word set-from-outside
         task-group
             q( current_task sleeper! task_park done 1 +! ) task_start
             q( r w |
-                sleeper @ let t in t 56 + r @ ! t 64 + POLLIN ! t TASK_WAITING task_set_status end
+                sleeper @ let t in t 56 + r ! t 64 + POLLIN ! t TASK_WAITING task_set_status end
                 1 async_sleep_ms
-                w @ as Fd put
+                w as Fd put
                 5 for yield end done @ 2 assert=
             ) task_start
         end
@@ -475,9 +475,9 @@ word ends-beside-others
     new_pipe let r w in
         0 done! 0 log!
         task-group
-            q( r | defer log 1 +! end r @ as Fd await_readable done 100 +! ) task_call
-            3 for q( r | r @ as Fd await_readable done 1 +! ) task_start end
-            q( r | try 1 task-group-ms r @ as Fd await_readable done 100 +! end catch ETIMEDOUT neg assert= log 10 +! end ) task_start
+            q( r | defer log 1 +! end r as Fd await_readable done 100 +! ) task_call
+            3 for q( r | r as Fd await_readable done 1 +! ) task_start end
+            q( r | try 1 task-group-ms r as Fd await_readable done 100 +! end catch ETIMEDOUT neg assert= log 10 +! end ) task_start
             3 for yield end
             task_cancel
             while log @ 11 < do 1 async_sleep_ms end
@@ -497,14 +497,14 @@ word same-turn
     50 for
         new_pipe let r w in
             task-group
-                q( r | r @ as Fd await_readable done 1000 +! ) task_call
+                q( r | r as Fd await_readable done 1000 +! ) task_call
                 yield
                 # (all this before any other task runs)
                 task_cancel
                 r close ignore w close ignore
                 new_pipe let r2 w2 in
                     r2 r assert=
-                    q( r2 | r2 @ as Fd get 1 assert= done 1 +! ) task_start
+                    q( r2 | r2 as Fd get 1 assert= done 1 +! ) task_start
                     3 for yield end
                     w2 put
                     5 for yield end
@@ -528,8 +528,8 @@ test "1500 tasks that wait, each with a time limit: one more costs what it costs
                 r syscall.dup i 3 % 0 == if 300 else 600000 end
                 let fd ms in
                     q( fd ms |
-                        defer fd @ as Fd close ignore end
-                        try ms @ task-group-ms fd @ as Fd await_readable done 1 +! end
+                        defer fd as Fd close ignore end
+                        try ms task-group-ms fd as Fd await_readable done 1 +! end
                         catch ETIMEDOUT neg assert= log 1 +! end
                     ) task_start
                 end
@@ -605,7 +605,7 @@ end
 word loop-work
     new_pipe let r w in
         200 for
-            task-group q( r | r @ as Fd get 1 assert= done 1 +! ) task_start yield w put end
+            task-group q( r | r as Fd get 1 assert= done 1 +! ) task_start yield w put end
         end
         # (the timer's turn too, by its descriptor alone)
         3 for 2 async_sleep_ms end
@@ -642,13 +642,13 @@ test "on an event loop: a task waits for a descriptor that a watcher has too, an
                 loop 8 sched_new
                 q( r w watcher |
                     task-group
-                        q( r | r @ as Fd await_readable done 1 +! ) task_start
+                        q( r | r as Fd await_readable done 1 +! ) task_start
                         q( "/proc/self/exe" file_open_read let f:Fd in f get 8 assert= f close ignore done 10 +! end ) task_start
                         5 for yield end
                         done @ 10 assert= ticks @ 0 assert=
-                        w @ as Fd put
+                        w as Fd put
                         while done @ 11 < ticks @ 0 == or do yield end
-                        watcher @ ev_cancel
+                        watcher ev_cancel
                     end
                 ) swap over &qcall swap sched_spawn_arg nip ev_sched_run sched_free
             end

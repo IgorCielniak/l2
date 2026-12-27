@@ -81,10 +81,10 @@ end
 # An arena whose chunks are of chunk_size bytes at least; 0 when there is
 # no memory for it.
 word __arena_new
-    with h cs in
-        h @ if cs @ 64 max 15 + -16 band else cs @ 4096 max 4095 + -4096 band end
-        cs swap !
-        h @ cs @ __arena_chunk
+    let h cs in
+        h if cs 64 max 15 + -16 band else cs 4096 max 4095 + -4096 band end
+        cs!
+        h cs __arena_chunk
         dup 0 == if ret end
         dup 0 !
         dup 16 + over !
@@ -95,8 +95,8 @@ ifdef __L2_CHECK_MEMORY
 elsedef
         dup 24 + over 48 + !
 endif
-        dup 32 + over cs @ + !
-        dup 40 + cs @ !
+        dup 32 + over cs + !
+        dup 40 + cs !
         16 +
     end
 end
@@ -146,16 +146,16 @@ elsedef
 # below 0 or over 2^62, or when there is no memory for a new chunk.
 word arena_alloc
 endif
-    with a n in
-        n @ 0 < n @ 4611686018427387904 > or if 0 ret end
-        n @ 7 + -8 band n swap !
-        a @ 8 + @ n @ + a @ 16 + @ u> if
-            a @ n @ __arena_grow not if 0 ret end
+    let a n in
+        n 0 < n 4611686018427387904 > or if 0 ret end
+        n 7 + -8 band n!
+        a 8 + @ n + a 16 + @ u> if
+            a n __arena_grow not if 0 ret end
         end
-        a @ 8 + @
-        a @ 8 + over n @ + !
+        a 8 + @
+        a 8 + over n + !
 ifdef __L2_HEAP_PROFILE
-        n @ 3 _hp_count
+        n 3 _hp_count
 endif
     end
 end
@@ -347,8 +347,8 @@ end
 # a new block, and when the arena has no memory the block is 0.  Free the
 # record with allocator_free (the arena stays).
 word arena_allocator
-    with a in
-        q( a | a @ swap arena_alloc ) q( 2drop ) q( a | a @ __arena_realloc ) allocator_new
+    let a in
+        q( a | a swap arena_alloc ) q( 2drop ) q( a | a __arena_realloc ) allocator_new
     end
 end
 

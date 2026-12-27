@@ -3,7 +3,7 @@ import stdlib.sl
 import quot.sl
 global g
 word main
-    1 g! q( g | g @ ) drop
-    5 7 q( a | a @ - ) qcall drop
+    1 g! q( g | g ) drop
+    5 7 q( a | a - ) qcall drop
     0
 end

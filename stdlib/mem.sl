@@ -746,9 +746,9 @@ end
 # realloc's mremap failed: the out-of-memory handler, one more try, then the end.
 word __realloc_failed
     _oom_call
-    with addr old new in
-        addr @ old @ new @ 1 _mremap
-        dup 0 < if drop new @ "realloc" _oom_die end
+    let addr old new in
+        addr old new 1 _mremap
+        dup 0 < if drop new "realloc" _oom_die end
     end
 end
 
@@ -757,22 +757,22 @@ end
 # bytes at addr, from map_alloc: the mapping is resized with mremap, moved when it must be, and
 # its new bytes are 0); the old block is gone.  Memory that cannot be had is as in map_alloc.
 word map_realloc
-    with addr old new in
-        addr @ 0 > old @ 0 > and new @ 0 > and if
+    let addr old new in
+        addr 0 > old 0 > and new 0 > and if
 ifdef __L2_HEAP_PROFILE
-            addr @ 0 _hp_gone
+            addr 0 _hp_gone
 endif
-            addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
-            dup 0 < if drop addr @ old @ new @ __realloc_failed end
+            addr old new 1 _mremap           # MREMAP_MAYMOVE
+            dup 0 < if drop addr old new __realloc_failed end
 ifdef __L2_HEAP_PROFILE
-            dup new @ 2 _hp_new
+            dup new 2 _hp_new
 endif
             # a shrink keeps the rest of its last page: zeroed, for a later growth
-            new @ old @ < if dup new @ + new @ neg 4095 band memzero end
+            new old < if dup new + new neg 4095 band memzero end
         else
-            new @ map_alloc
-            dup addr @ old @ new @ min memcpy 2drop
-            addr @ old @ map_free
+            new map_alloc
+            dup addr old new min memcpy 2drop
+            addr old map_free
         end
     end
 end
@@ -786,16 +786,16 @@ word realloc
 ifdef __L2_HEAP_PROFILE
     map_realloc
 elsedef
-    with addr old new in
-        addr @ 0 > old @ 0 > and new @ 0 > and if
-            addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
-            dup 0 < if drop addr @ old @ new @ __realloc_failed end
+    let addr old new in
+        addr 0 > old 0 > and new 0 > and if
+            addr old new 1 _mremap           # MREMAP_MAYMOVE
+            dup 0 < if drop addr old new __realloc_failed end
             # a shrink keeps the rest of its last page: zeroed, for a later growth
-            new @ old @ < if dup new @ + new @ neg 4095 band memzero end
+            new old < if dup new + new neg 4095 band memzero end
         else
-            new @ alloc
-            dup addr @ old @ new @ min memcpy 2drop
-            addr @ old @ free
+            new alloc
+            dup addr old new min memcpy 2drop
+            addr old free
         end
     end
 endif
@@ -889,7 +889,7 @@ must-use
 # 0 0 is the thread's own.  The bounds are the thread's (in its block,
 # core.sl's tls, at TLS_DSTACK).
 word stack_bounds_set
-    tls TLS_DSTACK + with b in b @ 8 + swap ! b @ swap ! end
+    tls TLS_DSTACK + let b in b 8 + swap ! b swap ! end
 end
 
 #native_stack_bounds_estimate [*] -> [*, low:ptr | high:ptr]
@@ -1006,14 +1006,14 @@ end
 # frames of the callers and the argument and environment strings count.  Best-effort: the
 # lower bound is an estimate.
 word is_native_stack_addr?
-    with addr in
+    let addr in
         _native_stack_top
         native_stack_soft_limit_bytes
         dup -1 == if drop native_stack_pointer
         elif dup 0 < if 2drop 0 ret
         else over swap - end
-        with top low in
-            addr @ low @ >= addr @ top @ < and
+        let top low in
+            addr low >= addr top < and
         end
     end
 end
@@ -1109,9 +1109,9 @@ end
 # negative when the first sorts before the second, 0 when they are equal,
 # positive otherwise.  A string sorts before a longer one it is a prefix of.
 word strcmp
-    with a alen b blen in
-        a @ b @ alen @ blen @ min memcmp
-        dup 0 == if drop alen @ blen @ - end
+    let a alen b blen in
+        a b alen blen min memcmp
+        dup 0 == if drop alen blen - end
     end
 end
 

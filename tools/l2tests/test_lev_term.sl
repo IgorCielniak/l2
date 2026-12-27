@@ -74,7 +74,7 @@ end
 #wait-log [*, text | text_len] -> [*]
 # Until the compiler's log is the text.
 word wait-log
-    let a n in q( a n | "log" read-scratch a @ n @ streq ) "the log\n" a n str_cat wait-until end
+    let a n in q( a n | "log" read-scratch a n streq ) "the log\n" a n str_cat wait-until end
 end
 
 test "a :w during the check of the text before ends that check"

@@ -15,20 +15,20 @@ end noinline
 # The number of the first line starting with x (0: none).
 word find-x
     0 0
-    with ta tn found ln in
+    let ta tn found ln in
         0
-        with i in
-            while i @ tn @ < found @ 0 == and do
-                i @
-                while dup tn @ < if ta @ over + u8@ '\n' != else 0 end do 1 + end
+        let i in
+            while i tn < found 0 == and do
+                i
+                while dup tn < if ta over + u8@ '\n' != else 0 end do 1 + end
                 let e in
-                    ln ln @ 1 + !
-                    ta @ i @ + e i @ - starts-x? if found ln @ ! end
-                    i e 1 + !
+                    ln 1 + ln!
+                    ta i + e i - starts-x? if ln found! end
+                    e 1 + i!
                 end
             end
         end
-        found @
+        found
     end
 end
 

@@ -181,16 +181,16 @@ word alias-name
     end
     let a n in
         64 strbuf_new
-        n upto
-            a swap + u8@
-            with c in
-                c @ is_alnum? c @ 95 == or not if c 95 ! end
-                c @ 95 == if
+        n for j in
+            j a swap + u8@
+            let c_ in
+                c_ is_alnum? c_ 95 == or not if 95 c_! end
+                c_ 95 == if
                     # (none at the start, one for a run)
                     dup strbuf_len 0 == if 1 else dup strbuf_str + 1 - u8@ 95 == end
                     not if 95 strbuf_append_char end
                 else
-                    c @ strbuf_append_char
+                    c_ strbuf_append_char
                 end
             end
         end
@@ -216,9 +216,9 @@ word main
     lines
     65536 strbuf_new header strbuf_append
     64 sset_new -1
-    with ls sb seen last in
-        ls @ strlist_len upto
-            ls @ swap strlist_get trim
+    let ls sb seen last_ in
+        ls strlist_len for j in
+            j ls swap strlist_get trim
             2dup "#" starts_with? over 0 == or if
                 2drop
             else
@@ -229,16 +229,16 @@ word main
                         let argc ok1 num ok2 in
                             # (numbers from 512 are the x32 ABI's, which the 64-bit kernel table lists after the others)
                             ok1 ok2 and num 512 < and if
-                                num last @ < if "gen_linux_sl: syscall_64.tbl is not in the order of the numbers" fail-run end
-                                last num !
+                                num last_ < if "gen_linux_sl: syscall_64.tbl is not in the order of the numbers" fail-run end
+                                num last_!
                                 f 2 strlist_get 47 split_char
                                 let al in
-                                    al strlist_len upto
-                                        al swap strlist_get alias-name
+                                    al strlist_len for k in
+                                        k al swap strlist_get alias-name
                                         let na nn in
                                             nn 0 > if
-                                                seen @ na nn sset_add nip if
-                                                    sb @ na nn argc num entry drop
+                                                seen na nn sset_add nip if
+                                                    sb na nn argc num entry drop
                                                 end
                                             end
                                         end
@@ -253,7 +253,7 @@ word main
             end
         end
         # (no blank line at the end: one newline)
-        sb @ dup strbuf_len 1 - strbuf_truncate
+        sb dup strbuf_len 1 - strbuf_truncate
         "stdlib/linux.sl" 2 pick strbuf_str file_write 0 < if "gen_linux_sl: cannot write stdlib/linux.sl" fail-run end
         drop "wrote stdlib/linux.sl" puts
     end

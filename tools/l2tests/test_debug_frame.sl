@@ -4,7 +4,7 @@
 # written by nasm and by the own assemblers, the labels it needs kept out
 # of the symbols, and a default build without it.  gdb's backtrace (its own
 # unwinder: the CFI) goes from the faulting word to _start at -O0 and -O3,
-# through `with` locals, -O3's pushed registers (their values in the
+# through `let` locals, -O3's pushed registers (their values in the
 # callers' frames) and a C function; `finish` returns to the caller; libdw
 # (perf's unwinder) walks a running program the same way (a small L2
 # program calling libdw, which starts the program it walks: ptrace needs a
@@ -73,26 +73,26 @@ test-each "the sections" ( "--crash-handler" ) ( "--crash-handler --backend nasm
     # and nasm), not in a default one; no frame table labels in the
     # symbols; readelf reads it all.
     require-binutils
-    with f fn in
+    let f fn in
         debug-compilers "deep" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "deep_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        exe @ exen @ unlink drop
-                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                        "readelf" "-S -W" exe @ exen @ tool ".debug_frame" contains? fn @ 0 != assert=
-                        "nm" "" exe @ exen @ tool
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "deep_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        exe exen unlink drop
+                        c cn src srcn exe exen f fn build-in
+                        "readelf" "-S -W" exe exen tool ".debug_frame" contains? fn 0 != assert=
+                        "nm" "" exe exen tool
                         2dup "l2pf" assert-not-contains "l2cfi" assert-not-contains
-                        fn @ if
+                        fn if
                             "--debug-dump=frames" "--debug-dump=frames-interp"
                             2 for
-                                "readelf" 2swap exe @ exen @ tool err str_cat "Warning" assert-not-contains
+                                "readelf" 2swap exe exen tool err str_cat "Warning" assert-not-contains
                             end
                             # (_start's code ends the walk)
-                            "readelf" "--debug-dump=frames" exe @ exen @ tool
+                            "readelf" "--debug-dump=frames" exe exen tool
                             "DW_CFA_undefined: r16" assert-contains
                         end
                     end
@@ -107,21 +107,21 @@ test-each "gdb's backtrace" ( "--crash-handler -O0" ) ( "--crash-handler -O3" ) 
     # gdb's bt from the faulting word to _start, its frames found with the
     # CFI alone.
     require-binutils require-gdb
-    with f fn in
+    let f fn in
         debug-compilers "deep" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    c @ cn @ path_base
-                    with name namen in
-                        "deep_" name @ namen @ str_cat scratch-path
-                        with exe exen in
-                            c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                            exe @ exen @ "run\nbt" gdb-out
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    c cn path_base
+                    let name namen in
+                        "deep_" name namen str_cat scratch-path
+                        let exe exen in
+                            c cn src srcn exe exen f fn build-in
+                            exe exen "run\nbt" gdb-out
                             let o on in
                                 o on "SIGFPE" assert-contains
-                                o on exe @ exen @ words-of backtrace show DEEP_WORDS assert-str=
+                                o on exe exen words-of backtrace show DEEP_WORDS assert-str=
                                 o on "Backtrace stopped" assert-not-contains
                             end
                         end
@@ -145,8 +145,8 @@ test "gdb's registers in callers' frames"
     require-binutils require-gdb
     debug-compilers "regs" source
     let cs src srcn in
-        cs strlist_len upto
-            cs swap strlist_get
+        cs strlist_len for j in
+            j cs swap strlist_get
             let c cn in
                 "regs_" c cn path_base str_cat scratch-path
                 let exe exen in
@@ -191,8 +191,8 @@ test-each "gdb's backtrace from a C function" ( "-O0" ) ( "-O3" )
     let lv lvn in
         debug-compilers "ccall" source
         let cs src srcn in
-            cs strlist_len upto
-                cs swap strlist_get
+            cs strlist_len for j in
+                j cs swap strlist_get
                 let c cn in
                     "ccall_" c cn path_base str_cat scratch-path
                     let exe exen in
@@ -226,17 +226,17 @@ end
 test-each "gdb's finish" ( "--crash-handler -O0" ) ( "--debug -O0" )
     # finish returns to the caller (gdb finds the return address).
     require-binutils require-gdb
-    with f fn in
+    let f fn in
         debug-compilers "calls" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "calls_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                        exe @ exen @ words-of
-                        exe @ exen @ "break w_inner\nrun\nfinish\np/x $pc" gdb-out last-pc
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "calls_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen f fn build-in
+                        exe exen words-of
+                        exe exen "break w_inner\nrun\nfinish\np/x $pc" gdb-out last-pc
                         word-at "outer" assert-str=
                     end
                 end
@@ -278,19 +278,19 @@ callback int on_frame(ptr state, ptr arg)
 # Prints the frames of the process: 0, or 3 when it cannot attach.
 word walk_frames
     32 alloc dup 32 memzero
-    with pid cb in
-        cb @ 0 \"dwfl_linux_proc_find_elf\" drop dlsym !
-        cb @ 8 + 0 \"dwfl_standard_find_debuginfo\" drop dlsym !
-        cb @ dwfl_begin
-        with dwfl in
+    let pid cb in
+        cb 0 \"dwfl_linux_proc_find_elf\" drop dlsym !
+        cb 8 + 0 \"dwfl_standard_find_debuginfo\" drop dlsym !
+        cb dwfl_begin
+        let dwfl in
             3
-            dwfl @ pid @ dwfl_linux_proc_report 0 == if
-                dwfl @ 0 0 dwfl_report_end drop
-                dwfl @ pid @ 0 dwfl_linux_proc_attach 0 == if
-                    drop dwfl @ pid @ on_frame.cb 0 dwfl_getthread_frames drop 0
+            dwfl pid dwfl_linux_proc_report 0 == if
+                dwfl 0 0 dwfl_report_end drop
+                dwfl pid 0 dwfl_linux_proc_attach 0 == if
+                    drop dwfl pid on_frame.cb 0 dwfl_getthread_frames drop 0
                 end
             end
-            dwfl @ dwfl_end
+            dwfl dwfl_end
         end
     end
 end
@@ -298,12 +298,12 @@ end
 word main
     8 alloc pcbuf swap ! 8 alloc actbuf swap !
     1 arg cmd_new cmd_spawn_pipes
-    with pid in_fd out_fd in
-        pid @ 0 < if \"cannot start the program\" eputs ecr 2 ret end
+    let pid in_fd out_fd in
+        pid 0 < if \"cannot start the program\" eputs ecr 2 ret end
         300 sleep_ms
-        pid @ walk_frames
-        pid @ 9 kill drop pid @ 0 waitpid 2drop
-        in_fd @ close drop out_fd @ close drop
+        pid walk_frames
+        pid 9 kill drop pid 0 waitpid 2drop
+        in_fd close drop out_fd close drop
     end
 end
 "
@@ -315,8 +315,8 @@ word libdw-path
     "ldconfig" have? if
         "ldconfig" "-p" "" tool lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 let a n in
                     a n trim "libdw.so.1 (" starts_with? a n "x86-64" contains? and if
                         a n "=> " index_of dup 0 >= if
@@ -352,8 +352,8 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
             end
             debug-compilers "calls" source
             let cs src srcn in
-                cs strlist_len upto
-                    cs swap strlist_get
+                cs strlist_len for j in
+                    j cs swap strlist_get
                     let c cn in
                         "calls_" c cn path_base str_cat scratch-path
                         let exe exen in
@@ -367,8 +367,8 @@ test-each "libdw walks a running program" ( "-O0" ) ( "-O3" )
                                 # return address less 1)
                                 strlist_new
                                 0
-                                sl strlist_len upto
-                                    sl swap strlist_get parse_int drop
+                                sl strlist_len for k in
+                                    k sl swap strlist_get parse_int drop
                                     dup 0x7f0000000000 u< if
                                         over if 1 - end
                                         words swap word-at
@@ -417,17 +417,17 @@ word main twice 7 puti cr 0 end
 "
 
 test-each "nasm's macros in an :asm body" ( "--profile" ) ( "--crash-handler" ) ( "--crash-handler --backend nasm" ) ( "--debug" )
-    with f fn in
+    let f fn in
         debug-compilers "macros.sl" MACROS write-scratch
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "macros_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        exe @ exen @ unlink drop
-                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                        exe @ exen @ cmd_new scratch cmd_cwd run
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "macros_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        exe exen unlink drop
+                        c cn src srcn exe exen f fn build-in
+                        exe exen cmd_new scratch cmd_cwd run
                         code 0 assert= out "7\n" assert-str=
                     end
                 end

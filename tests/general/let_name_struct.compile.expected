@@ -1,0 +1,9 @@
+error[parser-let-invalid]: invalid variable name in 'let'
+  --> let_name_struct.sl:7:19
+    |
+  7 |         1 2 let a struct in
+    |                   ^^^^^^
+    | = note: while parsing definition 'nest'
+    | = note: inside 'let' block opened at 6:11
+
+1 error(s) emitted

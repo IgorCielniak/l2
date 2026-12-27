@@ -2,7 +2,7 @@ import stdlib.sl
 import arr.sl
 
 # A ret inside for loops drops their counters (a named loop's two cells,
-# a named range's three) and leaves the cells >r moved; inside a with
+# a named range's three) and leaves the cells >r moved; inside a let
 # block the frame goes with them.  The same in compile-time code.
 
 #first-over [* | limit] -> [* | i]

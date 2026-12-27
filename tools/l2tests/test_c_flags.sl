@@ -85,7 +85,7 @@ word last-lines
             strlist_new
             sl strlist_len n - 0 max sl strlist_len
             let from to in
-                to from - upto from + sl swap strlist_get strlist_push end
+                to from - for j in j from + sl swap strlist_get strlist_push end
             end
         end
     end
@@ -98,7 +98,7 @@ word line-count
         0
         a an py-splitlines
         let sl in
-            sl strlist_len upto sl swap strlist_get l ln streq if 1 + end end
+            sl strlist_len for j in j sl swap strlist_get l ln streq if 1 + end end
         end
     end
 end
@@ -294,30 +294,30 @@ word unused 7 end
 word main \"hi\" puts \"hi\" puts 0 end
 " write-scratch
     "out.asm" scratch-path
-    with src srcn asm asmn in
+    let src srcn asm asmn in
         # the assembly of the program compiled with the flag ("" for none)
         "" "--no-string-dedup" "--no-dce" "--word-table" "--source-embed"
         5 for
-            with f fn in
-                compile src @ srcn @ cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg asm @ asmn @ cmd_arg
-                fn @ if f @ fn @ cmd_arg end
+            let f fn in
+                compile src srcn cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg asm asmn cmd_arg
+                fn if f fn cmd_arg end
                 temp-dir run
                 assert-ok
-                asm @ asmn @ tfile
-                with t tn in
-                    f @ fn @ match
+                asm asmn tfile
+                let t tn in
+                    f fn match
                         [""] =>
-                            t @ tn @ ": db 104, 105, 0" count_of 1 assert=
-                            t @ tn @ "w_unused:" assert-not-contains
+                            t tn ": db 104, 105, 0" count_of 1 assert=
+                            t tn "w_unused:" assert-not-contains
                         ["--no-string-dedup"] =>
-                            t @ tn @ ": db 104, 105, 0" count_of 2 assert=
+                            t tn ": db 104, 105, 0" count_of 2 assert=
                         ["--no-dce"] =>
-                            t @ tn @ "w_unused:" assert-contains
+                            t tn "w_unused:" assert-contains
                         ["--word-table"] =>
-                            t @ tn @ "l2_word_table:" assert-contains
+                            t tn "l2_word_table:" assert-contains
                         [_] =>
-                            t @ tn @ "l2_source_embed:" assert-contains
-                            t @ tn @ "l2_source_catalog:" assert-contains
+                            t tn "l2_source_embed:" assert-contains
+                            t tn "l2_source_catalog:" assert-contains
                     end
                 end
             end
@@ -338,15 +338,15 @@ end
 word help-options
     "(?m)(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)" 0 regex_compile
     strlist_new 0
-    with t tn re sl at in
+    let t tn re sl at in
         begin
-            re @ t @ tn @ at @ regex_search_from not if break end
-            re @ 0 regex_group nip at swap !
-            re @ 1 regex_group over - swap t @ + swap
-            2dup sl @ -rot strlist_contains? if 2drop else sl @ -rot strlist_push sl swap ! end
+            re t tn at regex_search_from not if break end
+            re 0 regex_group nip at!
+            re 1 regex_group over - swap t + swap
+            2dup sl -rot strlist_contains? if 2drop else sl -rot strlist_push sl! end
         again
-        re @ regex_free
-        sl @ strlist_sort
+        re regex_free
+        sl strlist_sort
     end
 end
 
@@ -361,8 +361,8 @@ test "--help"
     tout help-options
     let src srcn sl in
         sl strlist_len 0 assert>
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let o on in
                 # (--repl and --watch run until stopped)
                 o on "-h" streq o on "--help" streq or
@@ -556,7 +556,7 @@ word dir-text
     listdir
     let dl in
         strlist_new
-        dl dl_len upto dl swap dl_name strlist_push end
+        dl dl_len for j in j dl swap dl_name strlist_push end
         strlist_sort "\n" join
         dl dl_free
     end
@@ -704,8 +704,8 @@ test "--help OPTION"
     compile "--help" cmd_arg run
     tout help-options
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let o on in
                 compile "--help" cmd_arg o on cmd_arg run
                 o on ": " str_cat rc int>str str_cat o on ": 0" str_cat assert-str=
@@ -808,11 +808,11 @@ end
 # A check: the source built to the output (a path in the scratch
 # directory) with the option and its value succeeds, the output there.
 word build-into
-    with s sn o on f fn v vn in
-        compile s @ sn @ cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
-        f @ fn @ cmd_arg v @ vn @ cmd_arg temp-dir run
+    let s sn o on f fn v vn in
+        compile s sn cmd_arg "-o" cmd_arg o on scratch-path cmd_arg
+        f fn cmd_arg v vn cmd_arg temp-dir run
         assert-ok
-        o @ on @ scratch-path exists? assert-true
+        o on scratch-path exists? assert-true
     end
 end
 

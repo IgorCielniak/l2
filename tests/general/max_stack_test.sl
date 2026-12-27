@@ -28,7 +28,7 @@ word show puti cr end
 
 max-stack 8192 word early 5 fib show end
 word known &show each_twice end max-stack 4096
-word unknown 21 let x in 0 with cell in cell &twice ! x cell through show end end end max-stack 4096
+word unknown 21 let x in 0 let cell_ in &twice cell_! x &cell_ through show end end end max-stack 4096
 word guarded try 7 throw catch show end end max-stack 65536
 word pair 20 even show end max-stack data 512 return 512 native 8192
 
@@ -36,9 +36,9 @@ word pair 20 even show end max-stack data 512 return 512 native 8192
 word work
     let n in
         0 100 for i in i + end
-        with total in
-            defer total @ show end
-            n fib total @ +
+        let total in
+            defer total show end
+            n fib total +
         end
     end
 end max-stack 8192

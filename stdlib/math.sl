@@ -57,18 +57,18 @@ end
 #floordiv [*, a:int | b:int] -> [* | q:int]
 # a / b rounded down (toward minus infinity), not toward 0 as `/`.
 word floordiv
-    with a b in
-        a @ b @ /
+    let a b in
+        a b /
         # a remainder whose sign differs from b's: one less
-        a @ b @ % dup 0 != swap 0 < b @ 0 < != and if 1 - end
+        a b % dup 0 != swap 0 < b 0 < != and if 1 - end
     end
 end
 
 #floormod [*, a:int | b:int] -> [* | r:int]
 # The remainder of floordiv: 0 or with b's sign.
 word floormod
-    with a b in
-        a @ b @ % dup 0 != over 0 < b @ 0 < != and if b @ + end
+    let a b in
+        a b % dup 0 != over 0 < b 0 < != and if b + end
     end
 end
 
@@ -76,23 +76,23 @@ end
 # base to the power exp, wrapping like *.  A negative exp gives the integer
 # part of 1 / base^-exp: 0, except for the bases 1 and -1.
 word ipow
-    with b e in
-        e @ 0 < if
-            b @ 1 == if
+    let b e in
+        e 0 < if
+            b 1 == if
                 1
             else
-                b @ -1 == if
-                    e @ 1 band if -1 else 1 end
+                b -1 == if
+                    e 1 band if -1 else 1 end
                 else
                     0
                 end
             end
         else
             1
-            while e @ 0 > do
-                e @ 1 band if b @ * end
-                b b @ dup * !
-                e e @ 1 shr !
+            while e 0 > do
+                e 1 band if b * end
+                b dup * b!
+                e 1 shr e!
             end
         end
     end
@@ -125,11 +125,11 @@ wrapping
 # The least common multiple of |a| and |b| (0 when either is 0), wrapping
 # when it does not fit.
 word lcm
-    with a b in
-        a @ b @ gcd dup 0 == if
+    let a b in
+        a b gcd dup 0 == if
             drop 0
         else
-            a @ abs swap u/ b @ abs *
+            a abs swap u/ b abs *
         end
     end
 end
@@ -380,10 +380,10 @@ wrapping
 #div_round [*, a:int | b:int] -> [* | q:int]
 # a / b rounded to the nearest integer, halves away from zero.
 word div_round
-    with a b in
-        a @ b @ /
-        a @ b @ % abs 2 * b @ abs >= if
-            a @ 0 < b @ 0 < != if 1 - else 1 + end
+    let a b in
+        a b /
+        a b % abs 2 * b abs >= if
+            a 0 < b 0 < != if 1 - else 1 + end
         end
     end
 end

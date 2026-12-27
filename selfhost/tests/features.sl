@@ -17,29 +17,29 @@ end
 word sq dup * end
 
 word hyp2
-    with a b in
-        a @ a @ * b @ b @ * +
+    let a b in
+        a a * b b * +
     end
 end
 
 word shadow
     1 2
-    with x y in
-        x @ putn sp
+    let x y in
+        x putn sp
         10
-        with x in
-            x @ putn sp y @ putn sp
-            x 11 !
-            x @ putn sp
+        let x in
+            x putn sp y putn sp
+            11 x!
+            x putn sp
         end
-        x @ putn cr
+        x putn cr
     end
 end
 
 word early
-    with n in
+    let n in
         10 for
-            n @ r@ == if
+            n r@ == if
                 r@ ret
             end
         end
@@ -63,10 +63,10 @@ word loops
     -3 for 99 putn end
     4 for
         r@
-        with k in
-            k @ 2 == if continue end
-            k @ 1 == if break end
-            k @ putn
+        let k in
+            k 2 == if continue end
+            k 1 == if break end
+            k putn
         end
     end cr
 end
@@ -88,15 +88,15 @@ const plus +
 inline word twice 2 * end
 
 inline word clamp0
-    with v in
-        v @ 0 < if 0 else v @ end
+    let v in
+        v 0 < if 0 else v end
     end
 end
 
 # a name the caller binds too: the caller's is hidden here
 inline word tally
-    with n in
-        n @ 1 +
+    let n in
+        n 1 +
     end
 end
 
@@ -117,7 +117,7 @@ word consts-and-inline
     3 4 plus putn sp
     21 twice putn sp
     -5 clamp0 putn sp 7 clamp0 putn sp
-    100 with n in 5 tally putn sp n @ putn end cr
+    100 let n in 5 tally putn sp n putn end cr
     4 for r@ twice putn end sp kept plain + putn cr
 end
 
@@ -238,26 +238,26 @@ macro square-of (n) `$( $n token-lexeme try-string>int drop dup * )` emit ;
 
 word ct-sum
     "3 4 5" " " string-split 0
-    with parts total in
-        parts @ list-length for
-            total parts @ r@ 1 - list-get try-string>int drop total @ + !
+    let parts total in
+        parts list-length for
+            parts r@ 1 - list-get try-string>int drop total + total!
         end
-        `$( total @ )` emit
+        `$( total )` emit
     end
 end
 immediate compile-only
 
 word count-cps
     "héllo" "" source-cursor-new 0
-    with c n in
+    let c n in
         begin
-            c @ source-cursor-eof? if
+            c source-cursor-eof? if
                 break
             end
-            c @ source-cursor-read drop drop
-            n n @ 1 + !
+            c source-cursor-read drop drop
+            n 1 + n!
         again
-        `$( n @ )` emit
+        `$( n )` emit
     end
 end
 immediate compile-only
@@ -296,20 +296,20 @@ word set-me 1 end
 word ct-defs
     "twice-m" ct-definition-exists? "no-such-word" ct-definition-exists? 2 * +
     "twice-m" ct-macro-get-by-name drop
-    with acc m in
-        acc acc @ m @ "parameters" map-get drop list-length + !
-        acc acc @ m @ "body" map-get drop syntax-length 10 * + !
-        acc acc @ m @ "metadata" map-get drop map-length + !
+    let acc m in
+        acc m "parameters" map-get drop list-length + acc!
+        acc m "body" map-get drop syntax-length 10 * + acc!
+        acc m "metadata" map-get drop map-length + acc!
         "twice-m" map-new "metadata" map-new "k" 700 map-set map-set ct-macro-set-by-name drop
         "twice-m" ct-macro-get-by-name drop "metadata" map-get drop "k" map-get drop
-        acc swap acc @ + !
+        acc + acc!
         "twice-m" map-new "body" `\`\$x 3 *\` emit` map-set ct-macro-set-by-name drop
         "asm-two" ct-definition-asm-by-name drop string-length 0 >
-        acc swap 1000 * acc @ + !
+        1000 * acc + acc!
         "set-me" `40` ct-definition-set-body-by-name drop
         "set-m" ct-definition-list-names-prefix list-length
-        acc swap 10000 * acc @ + !
-        `$( acc @ )` emit
+        10000 * acc + acc!
+        `$( acc )` emit
     end
 end
 immediate compile-only
@@ -384,11 +384,11 @@ compile-time pk-setup
 
 word pk-info
     "pk" ct-lang-status drop
-    with st in
-        st @ "token_hooks" map-get drop list-length 1000 *
-        st @ "words" map-get drop list-length 100 * +
-        st @ "grammar_rewrites" map-get drop list-length 10 * +
-        st @ "active" map-get drop +
+    let st in
+        st "token_hooks" map-get drop list-length 1000 *
+        st "words" map-get drop list-length 100 * +
+        st "grammar_rewrites" map-get drop list-length 10 * +
+        st "active" map-get drop +
     end
     "pk" ct-lang-get-meta drop "v" map-get drop 10000 * +
     ct-lang-list-active list-length 100000 * +

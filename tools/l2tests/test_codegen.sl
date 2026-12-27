@@ -23,9 +23,9 @@ end
 # Compiles SRC to OUT with --no-cache and the flags (split at spaces), in
 # the root; the test fails when the compiler does.
 word compile
-    with s sn o on f fn in
-        l2s s @ sn @ cmd_arg "-o" cmd_arg o @ on @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
-        "compiling with '" f @ fn @ str_cat "'" str_cat ok
+    let s sn o on f fn in
+        l2s s sn cmd_arg "-o" cmd_arg o on cmd_arg "--no-cache" cmd_arg f fn args run
+        "compiling with '" f fn str_cat "'" str_cat ok
     end
 end
 
@@ -91,12 +91,12 @@ end
 # Builds SOURCE with the flags, checks the program's output, and gives
 # main's code from its assembly (--emit-asm with the same flags).
 word levels-asm
-    with f fn in
+    let f fn in
         "p.sl" SOURCE write-scratch
-        with src srcn in
-            src @ srcn @ "p" scratch-path f @ fn @ compile
+        let src srcn in
+            src srcn "p" scratch-path f fn compile
             "p" scratch-path stdout-of "9\n8\n16\n10\n" assert-str=
-            src @ srcn @ "p.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
+            src srcn "p.asm" scratch-path f fn " --emit-asm" str_cat compile
             "p.asm" read-scratch main-body
         end
     end
@@ -164,11 +164,11 @@ word main 10 scale puti cr argc 9 + scale puti cr 0 end
 # Builds SCALE with the flags (an executable and its assembly), checks the
 # output and gives main's code.
 word scale-body
-    with f fn in
+    let f fn in
         "c.sl" SCALE write-scratch
-        with src srcn in
-            src @ srcn @ "c.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
-            src @ srcn @ "c" scratch-path f @ fn @ compile
+        let src srcn in
+            src srcn "c.asm" scratch-path f fn " --emit-asm" str_cat compile
+            src srcn "c" scratch-path f fn compile
             "c" scratch-path stdout-of "33\n33\n" assert-str=
             "c.asm" read-scratch main-body
         end
@@ -201,7 +201,7 @@ test "the last call of an inline word copied at a body's end is a jump"
 word g 1 + dup 3 * swap 7 % + end noinline
 inline word last g end
 inline word deep last end
-inline word framed with x in x @ g end end
+inline word framed let x in x g end end
 inline word early dup 0 > if ret end g end
 word a 2 * deep end noinline
 word b framed end noinline
@@ -240,28 +240,28 @@ end
 
 test "--strip and --small"
     "h.sl" "import stdlib.sl\nword main 65 putc 10 putc 0 end\n" write-scratch
-    with src srcn in
+    let src srcn in
         0 0 0
-        with plain stripped small in
+        let plain stripped small in
             "" "--strip" "--small"
             3 for
-                with f fn in
-                    "h" f @ fn @ str_cat scratch-path
-                    with exe exen in
-                        src @ srcn @ exe @ exen @ f @ fn @ compile
-                        exe @ exen @ stdout-of "A\n" assert-str=
+                let f fn in
+                    "h" f fn str_cat scratch-path
+                    let exe exen in
+                        src srcn exe exen f fn compile
+                        exe exen stdout-of "A\n" assert-str=
                         # the symbols only without a flag
-                        exe @ exen @ has-symtab? fn @ 0 == assert=
-                        exe @ exen @ file_size
-                        f @ fn @ "--strip" streq if stripped swap !
-                        elif f @ fn @ "--small" streq if small swap !
-                        else plain swap !
+                        exe exen has-symtab? fn 0 == assert=
+                        exe exen file_size
+                        f fn "--strip" streq if stripped!
+                        elif f fn "--small" streq if small!
+                        else plain!
                         end
                     end
                 end
             end
-            stripped @ plain @ assert<
-            small @ 2048 assert<
+            stripped plain assert<
+            small 2048 assert<
         end
     end
 end
@@ -439,11 +439,11 @@ word mad f* f+ end noinline
 
 word sum
     let a n in
-        0.0 with acc in
+        0.0 let acc in
             n for
-                a r@ 1 - 8 * + @ acc @ f+ acc swap !
+                a r@ 1 - 8 * + @ acc f+ acc!
             end
-            acc @ 0.5 f*
+            acc 0.5 f*
         end
     end
 end noinline
@@ -613,18 +613,18 @@ end
 end
 
 # (reads of the innermost and outer loops, by name and by number, past
-# cells of the return stack and in a with; ret, break and continue in them)
+# cells of the return stack and in a let; ret, break and continue in them)
 test "-O3: words that read a loop's index go through the SSA form"
     "li.sl" "import stdlib.sl
-word sumsq with n in 0 n @ for i in i i * + end end end noinline
+word sumsq let n in 0 n for i in i i * + end end end noinline
 word nest 0 swap for i in 5 for j in i j * + 1 loop-index 0 loop-index - + end end end noinline
 word mix 0 swap for r@ + r@ 2 % if r@ >r 3 for k in k + end r> + end end end noinline
-word find with a n x in n @ for i in a @ i 8 * + @ x @ == if i ret end end -1 end end noinline
+word find let a n x in n for i in a i 8 * + @ x == if i ret end end -1 end end noinline
 word brk 0 swap for i in i 5 == if break end i 2 % if continue end i + end end noinline
 word iret 0 swap for i in dup 20 > if i 100 * + ret end i + 4 for dup 1000 > if ret end end end end noinline
 word two for i in i 3 == if i ret end end -1 end
 word calls 0 swap for i in i two + i 1 + for j in j + end end end noinline
-word stringy with a n in 0 n @ for i in a @ i + u8@ '0' - i 1 + * + end end end noinline
+word stringy let a n in 0 n for i in a i + u8@ '0' - i 1 + * + end end end noinline
 word main
     10 sumsq puti cr 6 nest puti cr 7 mix puti cr
     [ 4 8 15 16 23 42 ] dup 8 + 6 16 find puti cr dup 8 + 6 17 find puti cr drop
@@ -688,14 +688,14 @@ word gcd while dup 0 != do swap over % end drop end pure noinline
 word gcd2 while dup 0 != do swap over % end drop end pure
 #dm [*, a | b] -> [*, q | r]
 word dm 2dup / >r % r> swap end pure noinline
-word one with x y in x @ y @ gcd2 x @ y @ gcd2 + end end noinline
-word diff with x y in x @ y @ gcd2 y @ 5 gcd2 + end end noinline
-word maybe with x y n in 0 n @ for r@ 100 == if x @ y @ dm + + end end end end noinline
-word late with x y n in 0 n @ for r@ puti cr x @ y @ dm + + end end end noinline
-word early with x y n p in 0 n @ for p @ r@ ! x @ y @ dm + + end end end noinline
-word nest with x y n in 0 n @ for 3 for x @ y @ dm + + end end end end noinline
-word whil with x y n in 0 0 while dup n @ < do 1 + swap x @ y @ dm + + swap end drop end end noinline
-word loads with p x y in p @ @ x @ y @ dm + p @ @ + + x @ y @ dm - + end end noinline
+word one let x y in x y gcd2 x y gcd2 + end end noinline
+word diff let x y in x y gcd2 y 5 gcd2 + end end noinline
+word maybe let x y n in 0 n for r@ 100 == if x y dm + + end end end end noinline
+word late let x y n in 0 n for r@ puti cr x y dm + + end end end noinline
+word early let x y n p in 0 n for p r@ ! x y dm + + end end end noinline
+word nest let x y n in 0 n for 3 for x y dm + + end end end end noinline
+word whil let x y n in 0 0 while dup n < do 1 + swap x y dm + + swap end drop end end noinline
+word loads let p x y in p @ x y dm + p @ + + x y dm - + end end noinline
 global g
 word main
     12 18 one puti cr 12 18 diff puti cr
@@ -731,8 +731,8 @@ end
 test "-O3: a register an :asm word called does not write is kept across the call"
     "am.sl" "import stdlib.sl
 word f
-    with a n in
-        0 n @ for a @ r@ + a @ 1 + n @ 7 - memmove a @ r@ + u8@ + end
+    let a n in
+        0 n for a r@ + a 1 + n 7 - memmove a r@ + u8@ + end
     end
 end noinline
 word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
@@ -766,7 +766,7 @@ word fa 0 swap for r@ da 1023 band end end noinline
 word fb 0 swap for r@ db 1023 band end end noinline
 word fc 0 swap for r@ ua 1023 band end end noinline
 word fd 0 swap for 1 2 r@ three + + 2swap drop drop nip + end end noinline
-word sums 0 with s in 4 for r@ fa r@ fb + r@ fc + r@ fd + s @ + s swap ! end s @ end end noinline
+word sums 0 let s in 4 for r@ fa r@ fb + r@ fc + r@ fd + s + s! end s end end noinline
 word main sums puti cr 0 end
 " write-scratch
     let src srcn in
@@ -815,22 +815,22 @@ word main
     gbuf u8@ puti cr gbuf 1 + u8@ puti cr
     g1 if 1 else 0 end puti cr
     g1 g2 == puti cr g1 g1 == puti cr
-    g1 with p in p @ @ puti cr end
+    g1 let p in p @ puti cr end
     3 for g1 dup @ 1 + ! end g1 @ puti cr
     0
 end
 "
 
 test-each "a global's address is a value of the stack cache's" ( "" ) ( "-O2" ) ( "-O0" ) ( "-O3" )
-    with f fn in
+    let f fn in
         "gl.sl" GLOBALS write-scratch
-        with src srcn in
-            src @ srcn @ "gl" scratch-path f @ fn @ compile
+        let src srcn in
+            src srcn "gl" scratch-path f fn compile
             "gl" scratch-path stdout-of "5\n13\n13\n65\n66\n1\n0\n1\n5\n8\n" assert-str=
             # (at -O1 and -O2: its reads and writes [rel g1_global], its
             # accessor's body not copied)
-            f @ fn @ "" streq f @ fn @ "-O2" streq or if
-                src @ srcn @ "gl.asm" scratch-path f @ fn @ " --emit-asm" str_cat compile
+            f fn "" streq f fn "-O2" streq or if
+                src srcn "gl.asm" scratch-path f fn " --emit-asm" str_cat compile
                 "gl.asm" read-scratch main-body
                 2dup "mov [rel g1_global], " assert-contains
                 "[rel g1_global]\nsub r12, 8" assert-not-contains
@@ -852,8 +852,8 @@ word main 2 3 + 4 * 1 - 10 == 7 3 % + 20 4 / + 3 5 < + exitc end
 "
 
 test-each "the folding takes the operators without the stdlib" ( "" ) ( "-O2" ) ( "-O3" )
-    with f fn in
-        "b.sl" BARE write-scratch "b" scratch-path f @ fn @ compile
+    let f fn in
+        "b.sl" BARE write-scratch "b" scratch-path f fn compile
         "b" scratch-path exit-of 7 assert=
     end
 end
@@ -878,16 +878,16 @@ word main 1 drop 3 4 swap swap 2drop 9 dup drop drop seven exitc end
 "
 
 test-each "the peephole takes the stack words without the stdlib" ( "" ) ( "-O2" ) ( "-O3" ) ( "--emit-ir" )
-    with f fn in
-        "s.sl" BARE_STACK write-scratch "s" scratch-path f @ fn @ compile
-        f @ fn @ "--emit-ir" streq not if "s" scratch-path exit-of 7 assert= end
+    let f fn in
+        "s.sl" BARE_STACK write-scratch "s" scratch-path f fn compile
+        f fn "--emit-ir" streq not if "s" scratch-path exit-of 7 assert= end
     end
 end
 
 # (jcc over a jmp made one jcc: not when the jmp is through a register or
 # memory, which no jcc is)
 test-each "a jump through a register or memory after a conditional one" ( "" ) ( "-O0" ) ( "-O3" ) ( "--backend nasm" )
-    with f fn in
+    let f fn in
         "j.sl" "import stdlib.sl
 :asm by-reg { lea rax, [rel .out]
  cmp qword [r12], 7
@@ -910,7 +910,7 @@ test-each "a jump through a register or memory after a conditional one" ( "" ) (
  pop rax
 } ; noinline
 word main 7 by-reg 5 by-reg 7 by-mem 5 by-mem + + + 16 != end
-" write-scratch "j" scratch-path f @ fn @ compile
+" write-scratch "j" scratch-path f fn compile
         "j" scratch-path exit-of 0 assert=
     end
 end

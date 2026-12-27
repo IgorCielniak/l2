@@ -77,13 +77,13 @@ word edit
         else
             0 random_text
         end
-        with pos del ia il in
-            del @ model_n @ pos @ - min del swap !
-            tb pos @ del @ ia @ il @ tb_replace
-            model @ model_n @ pos @ del @ ia @ il @ splice model_n! model!
-            m0_pos m0_pos @ pos @ del @ il @ 0 mark_move !
-            m1_pos m1_pos @ pos @ del @ il @ 1 mark_move !
-            ia @ il @ str_free
+        let pos del ia il in
+            del model_n @ pos - min del!
+            tb pos del ia il tb_replace
+            model @ model_n @ pos del ia il splice model_n! model!
+            m0_pos m0_pos @ pos del il 0 mark_move !
+            m1_pos m1_pos @ pos del il 1 mark_move !
+            ia il str_free
         end
     end
 end
@@ -98,16 +98,14 @@ word check
             t tn str_free
         end
         # (a part from every position, past the end too)
-        model_n @ 1 + upto
-            let from in
-                from 7 * 13 %
-                let len in
-                    tb from len tb_slice
-                    let t tn in
-                        t tn model @ from + model_n @ from - len min streq not if "slice" fail end
-                        t tn + u8@ 0 != if "a slice's end" fail end
-                        t tn str_free
-                    end
+        model_n @ 1 + for from in
+            from 7 * 13 %
+            let len in
+                tb from len tb_slice
+                let t tn in
+                    t tn model @ from + model_n @ from - len min streq not if "slice" fail end
+                    t tn + u8@ 0 != if "a slice's end" fail end
+                    t tn str_free
                 end
             end
         end
@@ -115,15 +113,13 @@ word check
         tb tb_len model_n @ != if "length" fail end
         model @ model_n @ 10 count_byte 1 + tb tb_line_count != if "line count" fail end
         # each line's start, and the line of each position
-        0 0 with line at in
+        0 0 let line at in
             tb 0 tb_line_start 0 != if "line 0" fail end
-            model_n @ upto
-                let i in
-                    tb i tb_line_of line @ != if "line of" fail end
-                    model @ i + u8@ 10 == if
-                        line line @ 1 + !
-                        tb line @ tb_line_start i 1 + != if "line start" fail end
-                    end
+            model_n @ for i in
+                tb i tb_line_of line != if "line of" fail end
+                model @ i + u8@ 10 == if
+                    line 1 + line!
+                    tb line tb_line_start i 1 + != if "line start" fail end
                 end
             end
         end
@@ -191,8 +187,8 @@ word main
         tb 0 "x" tb_insert
         tb tb_undo drop
         tb tb_branches puti cr
-        texts @ da_len 2 / upto
-            texts @ over 2 * da_get texts @ rot 2 * 1 + da_get str_free
+        texts @ da_len 2 / for j in
+            j texts @ over 2 * da_get texts @ rot 2 * 1 + da_get str_free
         end
         texts @ da_free
         tb tb_free

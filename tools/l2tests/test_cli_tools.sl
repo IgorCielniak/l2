@@ -139,30 +139,28 @@ end
 word rebuild-report
     "m.sl -o m --temp-dir t " 2swap str_cat cli ok
     out+err lines strlist_new strlist_new
-    with sl plain prof in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl plain prof in
+        sl strlist_len for j in
+            j sl swap strlist_get
             let l ln in
                 l ln "[info]" starts_with? not if
                     l ln "[macro-profile]" starts_with? if
                         l ln split_ws
                         let w in
-                            "" w strlist_len 4 min upto
-                                let i in
-                                    i if " " str_cat end
-                                    w i strlist_get str_cat
-                                end
+                            "" w strlist_len 4 min for i in
+                                i if " " str_cat end
+                                w i strlist_get str_cat
                             end
                             w strlist_free
                         end
-                        prof @ -rot strlist_push prof swap !
+                        prof -rot strlist_push prof!
                     else
-                        plain @ l ln strlist_push plain swap !
+                        plain l ln strlist_push plain!
                     end
                 end
             end
         end
-        plain @ strlist-show prof @ strlist_sort strlist-show str_cat
+        plain strlist-show prof strlist_sort strlist-show str_cat
     end
 end
 
@@ -171,9 +169,9 @@ end
 test-each "reports on unchanged rebuilds" ( "--ct-break probe" ) ( "--macro-preview" ) ( "--macro-profile" )
     "m.sl" "import stdlib.sl\nword probe 1 drop end\ncompile-time probe
 macro twice (x) `$x $x` emit ;\nword main 3 twice + puti cr 0 end\n" write-scratch 2drop
-    with f fn in
-        f @ fn @ rebuild-report
-        f @ fn @ rebuild-report
+    let f fn in
+        f fn rebuild-report
+        f fn rebuild-report
         let a an b bn in
             an 0 assert>
             a an b bn assert-str=
@@ -199,23 +197,23 @@ word main two three + puti cr 0 end\n" write-scratch 2drop
     "a.sl --align --emit-asm -o a.asm --no-cache" cli ok
     # the stripped lines that are not empty
     "a.asm" read-scratch lines strlist_new
-    with all sl in
-        all @ strlist_len upto
-            all @ swap strlist_get trim dup if sl @ -rot strlist_push sl swap ! else 2drop end
+    let all sl in
+        all strlist_len for j in
+            j all swap strlist_get trim dup if sl -rot strlist_push sl! else 2drop end
         end
-        sl @ "w_two:" line-before "align 16" assert-str=
-        sl @ "w_three:" line-before "align 16" assert-str=
-        sl @ "w_main:" line-before "align 16" assert-str=
+        sl "w_two:" line-before "align 16" assert-str=
+        sl "w_three:" line-before "align 16" assert-str=
+        sl "w_main:" line-before "align 16" assert-str=
     end
 end
 
 # -lPATH (joined) links the library at PATH, as -l PATH does.
 test-each "a joined library path" ( "-l ./libtwo.a" ) ( "-l./libtwo.a" )
-    with f fn in
+    let f fn in
         "two.c" "long two(void) { return 2; }\n" write-scratch 2drop
         "cc -c -o two.o two.c && ar rcs libtwo.a two.o" sh-ok
         "uses.sl" "import stdlib.sl\nextern long two()\nword main two puti cr 0 end\n" write-scratch 2drop
-        "uses.sl --no-cache -o uses " f @ fn @ str_cat cli ok
+        "uses.sl --no-cache -o uses " f fn str_cat cli ok
         "uses" exe-out "2\n" assert-str=
     end
 end
@@ -268,12 +266,12 @@ end
 # The assembly's lines that are code: not a comment, not empty.
 word code-of
     lines strlist_new
-    with all sl in
-        all @ strlist_len upto
-            all @ swap strlist_get trim
-            2dup ";" starts_with? over 0 == or if 2drop else sl @ -rot strlist_push sl swap ! end
+    let all sl in
+        all strlist_len for j in
+            j all swap strlist_get trim
+            2dup ";" starts_with? over 0 == or if 2drop else sl -rot strlist_push sl! end
         end
-        sl @ strlist-show
+        sl strlist-show
     end
 end
 
@@ -410,15 +408,15 @@ test "--time-report-format json and --time-report-stacks"
             d "definitions" json_get json_len 0 assert>
             # (ct-sq's row: its calls and its caller)
             d "compile_time" json_get 0 0
-            with ct row i in
-                while i @ ct @ json_len < do
-                    ct @ i @ json_at dup "name" json_get json_str "ct-sq" streq if row swap ! else drop end
-                    i i @ 1 + !
+            let ct row i in
+                while i ct json_len < do
+                    ct i json_at dup "name" json_get json_str "ct-sq" streq if row! else drop end
+                    i 1 + i!
                 end
-                row @ 0 assert!=
-                row @ if
-                    row @ "calls" json_get json_int 2 assert=
-                    row @ "callers" json_get 0 json_at "name" json_get json_str "ct-four" assert-str=
+                row 0 assert!=
+                row if
+                    row "calls" json_get json_int 2 assert=
+                    row "callers" json_get 0 json_at "name" json_get json_str "ct-four" assert-str=
                 end
             end
             d json_free
@@ -428,10 +426,8 @@ test "--time-report-format json and --time-report-stacks"
 end
 
 test "--time-report: every caller of a word, and calls nested 4500 deep"
-    "" 100 upto
-        let i in
-            "word c" str_cat i int>s str_cat " leaf end compile-only\ncompile-time c" str_cat i int>s str_cat "\n" str_cat
-        end
+    "" 100 for i in
+        "word c" str_cat i int>s str_cat " leaf end compile-only\ncompile-time c" str_cat i int>s str_cat "\n" str_cat
     end
     "many.sl" 2swap "import stdlib.sl\nword leaf 1 drop end compile-only\n" 2swap str_cat
     "word deep dup 0 > if 1 - deep end end compile-only\nword go 4500 deep drop end compile-only\ncompile-time go\nword main 0 end\n" str_cat
@@ -444,8 +440,8 @@ test "--time-report: every caller of a word, and calls nested 4500 deep"
             d "compile_time" json_get
             let ct in
                 0
-                ct json_len upto
-                    let found i in
+                ct json_len for j in
+                    j let found i in
                         ct i json_at
                         let row in
                             row "name" json_get json_str "leaf" streq if
@@ -476,14 +472,12 @@ end
 # Sources of one name share <temp>/<stem>.asm and .o: builds of them at
 # once wait for each other.
 test "builds of one name at once"
-    8 upto
-        let i in
-            "d" i int>s str_cat
-            let d dn in
-                d dn mkdir-scratch 2drop
-                d dn "/prog.sl" str_cat
-                "import stdlib.sl\nword main " i int>s str_cat " puti cr 0 end\n" str_cat write-scratch 2drop
-            end
+    8 for i in
+        "d" i int>s str_cat
+        let d dn in
+            d dn mkdir-scratch 2drop
+            d dn "/prog.sl" str_cat
+            "import stdlib.sl\nword main " i int>s str_cat " puti cr 0 end\n" str_cat write-scratch 2drop
         end
     end
     # (the eight builds started together by the shell, each one's output
@@ -491,16 +485,14 @@ test "builds of one name at once"
     "sh" cmd_new "-c" cmd_arg
     "for i in 0 1 2 3 4 5 6 7; do (\"$0\" d$i/prog.sl --no-cache -o d$i/prog > d$i/log 2>&1; echo $? > d$i/rc) & done; wait"
     cmd_arg compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env cache-env run
-    8 upto
-        let i in
-            "d" i int>s str_cat
-            let d dn in
-                d dn "/rc" str_cat read-scratch "0\n" streq not if
-                    "the build of " d dn str_cat "/prog.sl failed:\n" str_cat
-                    d dn "/log" str_cat read-scratch str_cat fail-test
-                end
-                d dn "/prog" str_cat exe-out i int>s "\n" str_cat assert-str=
+    8 for i in
+        "d" i int>s str_cat
+        let d dn in
+            d dn "/rc" str_cat read-scratch "0\n" streq not if
+                "the build of " d dn str_cat "/prog.sl failed:\n" str_cat
+                d dn "/log" str_cat read-scratch str_cat fail-test
             end
+            d dn "/prog" str_cat exe-out i int>s "\n" str_cat assert-str=
         end
     end
 end
@@ -564,20 +556,20 @@ word require-l2s "selfhost/l2s" root-path "the l2 entry point's compiler" requir
 # (-O3 with --release)
 test-each "the l2 entry point" ( "" ) ( "--release" )
     require-l2s
-    with f fn in
-        "demo" f @ fn @ "-" "_" replace str_cat
-        with name nn in
-            "." "new " name @ nn @ str_cat l2-in
+    let f fn in
+        "demo" f fn "-" "_" replace str_cat
+        let name nn in
+            "." "new " name nn str_cat l2-in
             code 0 assert=
-            name @ nn @ "run " f @ fn @ str_cat l2-in
+            name nn "run " f fn str_cat l2-in
             code 0 assert=
-            out "Hello from " name @ nn @ str_cat "!\n" str_cat assert-str=
-            name @ nn @ "test " f @ fn @ str_cat l2-in
+            out "Hello from " name nn str_cat "!\n" str_cat assert-str=
+            name nn "test " f fn str_cat l2-in
             code 0 == not if "l2 test failed:\n" report str_cat fail-test end
             out "1 passed, 0 failed" assert-contains
-            name @ nn @ "build " f @ fn @ str_cat l2-in
+            name nn "build " f fn str_cat l2-in
             code 0 assert=
-            name @ nn @ "/build/" str_cat name @ nn @ str_cat scratch-path exists? assert-true
+            name nn "/build/" str_cat name nn str_cat scratch-path exists? assert-true
         end
     end
 end
@@ -608,21 +600,21 @@ word l2-env-in
 end
 
 # l2 effects: the effect comments a file's definitions lack, made from what
-# l2s --emit-effects infers (a leading with's names, else a b ... and x y
+# l2s --emit-effects infers (a leading let's names, else a b ... and x y
 # ...); --write puts them above the definitions and their comment blocks,
 # after which none lack one.
 test "l2 effects"
     require-l2s
     "fx" mkdir-scratch 2drop
-    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\nword gone drop drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword main 0 end\n"
+    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice let n in n 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\nword gone drop drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword say let s:str n:int in s puts n puti end end\nword main 0 end\n"
     write-scratch 2drop
     "fx" "effects e.sl" l2-in
     code 0 assert=
-    out "e.sl:3: #twice [* | n] -> [* | x]\ne.sl:7: #gone [*, a | b] -> [*]\ne.sl:8: #put8 [*] -> [* | x]\ne.sl:13: #main [*] -> [* | x]\n" assert-str=
+    out "e.sl:3: #twice [* | n] -> [* | x]\ne.sl:7: #gone [*, a | b] -> [*]\ne.sl:8: #put8 [*] -> [* | x]\ne.sl:13: #say [*, s:str | n:int] -> [*]\ne.sl:14: #main [*] -> [* | x]\n" assert-str=
     "fx" "effects --write e.sl" l2-in
     code 0 assert=
     "fx/e.sl" read-scratch
-    "import stdlib.sl\n\n#twice [* | n] -> [* | x]\n# Doubles.\nword twice with n in n @ 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\n#gone [*, a | b] -> [*]\nword gone drop drop end\n#put8 [*] -> [* | x]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n#main [*] -> [* | x]\nword main 0 end\n"
+    "import stdlib.sl\n\n#twice [* | n] -> [* | x]\n# Doubles.\nword twice let n in n 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\n#gone [*, a | b] -> [*]\nword gone drop drop end\n#put8 [*] -> [* | x]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n#say [*, s:str | n:int] -> [*]\nword say let s:str n:int in s puts n puti end end\n#main [*] -> [* | x]\nword main 0 end\n"
     assert-str=
     "fx" "effects e.sl" l2-in
     code 0 assert= out "" assert-str=
@@ -705,14 +697,14 @@ test "l2s --emit-effects"
     "fx2" mkdir-scratch 2drop
     "fx2/f.sl" "import stdlib.sl\nword w1 dup + end\n#w2 [*, a | b] -> [* | c]\nword w2 swap drop end\nword w3 drop 5 end\nword w4 1 + dup 0 < if drop ret end drop end\nword w5 0 exit end\nword main 0 end\n"
     write-scratch
-    with fa fn in
-        "selfhost/l2s" root-path cmd_new fa @ fn @ cmd_arg "--emit-effects" cmd_arg scratch cmd_cwd run
+    let fa fn in
+        "selfhost/l2s" root-path cmd_new fa fn cmd_arg "--emit-effects" cmd_arg scratch cmd_cwd run
         code 0 assert=
         out lines
-        with sl in
-            "" sl @ strlist_len upto
-                sl @ swap strlist_get 2dup fa @ fn @ contains? if
-                    fa @ fn @ "" replace "\n" str_cat str_cat
+        let sl in
+            "" sl strlist_len for j in
+                j sl swap strlist_get 2dup fa fn contains? if
+                    fa fn "" replace "\n" str_cat str_cat
                 else 2drop end
             end
             "w1 1 1 :2\nw2 2 1 :4 commented\nw3 1 1 :5\nw4 1 0 :6\nw5 0 noreturn :7\nmain 0 1 :8\n" assert-str=
@@ -736,15 +728,15 @@ test "the l2 entry point's compiler"
     "fake" mkdir-scratch 2drop
     "pick/v.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
     fake-compiler
-    with fa fn in
+    let fa fn in
         # (--compiler, L2_COMPILER, then project.sl's line; l2s without them)
         "pick" "" "version" l2-env-in out "(l2s)" assert-contains
         "pick" "" "--version" l2-env-in out "(l2s)" assert-contains
-        "pick" "" "version --compiler " fa @ fn @ str_cat l2-env-in out "(fake)" assert-contains
-        "pick" fa @ fn @ "version" l2-env-in out "(fake)" assert-contains
-        "pick" fa @ fn @ "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
-        "pick" fa @ fn @ "version --l2s" l2-env-in out "(l2s)" assert-contains
-        "pick/project.sl" "# compiler: " fa @ fn @ str_cat "\nimport v.sl\n" str_cat write-scratch 2drop
+        "pick" "" "version --compiler " fa fn str_cat l2-env-in out "(fake)" assert-contains
+        "pick" fa fn "version" l2-env-in out "(fake)" assert-contains
+        "pick" fa fn "version --compiler l2s" l2-env-in out "(l2s)" assert-contains
+        "pick" fa fn "version --l2s" l2-env-in out "(l2s)" assert-contains
+        "pick/project.sl" "# compiler: " fa fn str_cat "\nimport v.sl\n" str_cat write-scratch 2drop
         "pick" "" "version" l2-env-in out "(fake)" assert-contains
         "pick" "" "run" l2-env-in code 0 assert=
     end

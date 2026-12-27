@@ -114,6 +114,7 @@ global cur_rule     # the rule running
 global t_changed    # the files changed (or to change)
 global t_edits
 global t_noted      # the files with places not decided
+global t_quiet      # 1: edits are made, nothing counted or listed
 global t_notes
 global t_error      # 1 after an error
 global t_descs      # each rule's kinds of edits ("RULE: WHAT", a string list)
@@ -211,12 +212,12 @@ end
 word lx-quoted
     let a n i q in
         i 1 +
-        with j in
-            while j @ n < if a j @ + u8@ q != else 0 end do
-                a j @ + u8@ '\\' == if j j @ 1 + ! end
-                j j @ 1 + !
+        let j in
+            while j n < if a j + u8@ q != else 0 end do
+                a j + u8@ '\\' == if j 1 + j! end
+                j 1 + j!
             end
-            j @ n < if j @ 1 + else n end
+            j n < if j 1 + else n end
         end
     end
 end
@@ -235,27 +236,27 @@ end
 # `;` comments (a :py body's `#` ones) run to the line's end, an :asm
 # body's quotes to their match on the line, as the compiler reads it.
 word lx-raw-end
-    with a n i py in
-        while i @ n @ < do
-            a @ i @ + u8@
+    let a n i py in
+        while i n < do
+            a i + u8@
             let c in
-                c '}' == if i @ ret end
-                c py @ if '#' else ';' end == if
-                    a @ n @ i @ lx-line-end i swap !
+                c '}' == if i ret end
+                c py if '#' else ';' end == if
+                    a n i lx-line-end i!
                     continue
                 end
-                py @ not if c '\'' == c '"' == or c '`' == or else 0 end if
-                    i @ 1 +
-                    with j in
-                        while j @ n @ < if a @ j @ + u8@ dup 10 != swap c != and else 0 end do j j @ 1 + ! end
-                        a @ n @ j @ c lx-at? if j @ 1 + else j @ end i swap !
+                py not if c '\'' == c '"' == or c '`' == or else 0 end if
+                    i 1 +
+                    let j in
+                        while j n < if a j + u8@ dup 10 != swap c != and else 0 end do j 1 + j! end
+                        a n j c lx-at? if j 1 + else j end i!
                     end
                     continue
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
-        n @
+        n
     end
 end
 
@@ -337,11 +338,11 @@ word lx-step
             end
             c lx-single? if a n i 1 lx-word ret end
             i 1 +
-            with j in
-                while a n j @ lx-word-end? not do j j @ 1 + ! end
+            let j in
+                while a n j lx-word-end? not do j 1 + j! end
                 # (a [] right after a word is a part of it: S.tags[])
-                a n j @ '[' lx-at? if a n j @ 1 + ']' lx-at? if j j @ 2 + ! end end
-                a n i j @ i - lx-word
+                a n j '[' lx-at? if a n j 1 + ']' lx-at? if j 2 + j! end end
+                a n i j i - lx-word
             end
         end
     end
@@ -354,19 +355,19 @@ word lex
     1024 da_new cur_toks!
     0 lx_st! 0 lx_py! 0 lx_inq!
     cur_text @ cur_text_n @ 0
-    with a n i in
-        while i @ n @ < do a @ n @ i @ lx-step i swap ! end
+    let a n i in
+        while i n < do a n i lx-step i! end
     end
     cur_lines @ dup if da_free else drop end
     256 da_new 0 da_push 0
-    with ls p in
+    let ls p in
         begin
-            cur_text @ p @ + cur_text_n @ p @ - 10 index_of_byte
+            cur_text @ p + cur_text_n @ p - 10 index_of_byte
             dup 0 < if drop break end
-            p @ + 1 + p swap !
-            ls @ p @ da_push ls swap !
+            p + 1 + p!
+            ls p da_push ls!
         again
-        cur_lines ls @ !
+        cur_lines ls !
     end
 end
 
@@ -416,14 +417,14 @@ word cur-index cur_i @ end
 word line-of
     let o in
         0 cur_lines @ da_len
-        with lo hi in
-            while hi @ lo @ - 1 > do
-                lo @ hi @ + 2 /
+        let lo hi in
+            while hi lo - 1 > do
+                lo hi + 2 /
                 let m in
-                    cur_lines @ m da_get o <= if lo m ! else hi m ! end
+                    cur_lines @ m da_get o <= if m lo! else m hi! end
                 end
             end
-            lo @ 1 +
+            lo 1 +
         end
     end
 end
@@ -433,12 +434,12 @@ end
 word col-of
     let o in
         cur_lines @ o line-of 1 - da_get 1
-        with p c in
-            while p @ o < do
-                cur_text @ p @ + u8@ 0xc0 band 0x80 != if c c @ 1 + ! end
-                p p @ 1 + !
+        let p c_ in
+            while p o < do
+                cur_text @ p + u8@ 0xc0 band 0x80 != if c_ 1 + c_! end
+                p 1 + p!
             end
-            c @
+            c_
         end
     end
 end
@@ -497,15 +498,11 @@ word note-at swap 4 * + cur_notes @ swap da_get end
 #forget-file [*] -> [*]
 # The edits and notes of the file migrated freed.
 word forget-file
-    nedits upto
-        let e in
-            e 2 edit-at e 3 edit-at str_free
-            e 5 edit-at e 6 edit-at str_free
-        end
+    nedits for e in
+        e 2 edit-at e 3 edit-at str_free
+        e 5 edit-at e 6 edit-at str_free
     end
-    nnotes upto
-        let k in k 2 note-at k 3 note-at str_free end
-    end
+    nnotes for k in k 2 note-at k 3 note-at str_free end
     cur_edits @ da_clear drop cur_notes @ da_clear drop
 end
 
@@ -517,20 +514,16 @@ word by-offset
     let arr w in
         arr da_len w /
         dup 16 max da_new
-        with n ord in
-            n @ upto
-                let k in
-                    arr k w * da_get 16777216 * k +
-                    ord @ swap da_push ord swap !
-                end
+        let n ord in
+            n for k in
+                arr k w * da_get 16777216 * k +
+                ord swap da_push ord!
             end
-            ord @ da_sort drop
-            n @ upto
-                let k in
-                    ord @ k over k da_get 16777215 band da_set_at
-                end
+            ord da_sort drop
+            n for k in
+                ord k over k da_get 16777215 band da_set_at
             end
-            ord @
+            ord
         end
     end
 end
@@ -563,31 +556,29 @@ end
 # such place listed).
 word apply
     1
-    with ord ok in
-        ord @ da_len 1 > if
-            ord @ da_len 1 - upto
-                let k in
-                    ord @ k da_get ord @ k 1 + da_get
-                    let e f in
-                        f 0 edit-at e 0 edit-at e 1 edit-at + <
-                        f 0 edit-at e 0 edit-at == e f puts-before? not and or if e f overlap ok 0 ! end
-                    end
+    let ord ok in
+        ord da_len 1 > if
+            ord da_len 1 - for k in
+                ord k da_get ord k 1 + da_get
+                let e f in
+                    f 0 edit-at e 0 edit-at e 1 edit-at + <
+                    f 0 edit-at e 0 edit-at == e f puts-before? not and or if e f overlap 0 ok! end
                 end
             end
         end
-        ok @ not if "" str_copy 0 ret end
+        ok not if "" str_copy 0 ret end
         cur_text_n @ 64 + strbuf_new 0
-        with sb pos in
-            ord @ da_len upto
-                ord @ swap da_get
+        let sb pos in
+            ord da_len for j in
+                j ord swap da_get
                 let e in
-                    sb @ cur_text @ pos @ + e 0 edit-at pos @ - strbuf_append
+                    sb cur_text @ pos + e 0 edit-at pos - strbuf_append
                     e 2 edit-at e 3 edit-at strbuf_append drop
-                    pos e 0 edit-at e 1 edit-at + !
+                    e 0 edit-at e 1 edit-at + pos!
                 end
             end
-            sb @ cur_text @ pos @ + cur_text_n @ pos @ - strbuf_append drop
-            sb @ strbuf_detach 1
+            sb cur_text @ pos + cur_text_n @ pos - strbuf_append drop
+            sb strbuf_detach 1
         end
     end
 end
@@ -661,8 +652,8 @@ end
 # Each edit (by offset): "PATH:LINE:COLUMN: RULE: WHAT".
 word list-edits
     let ord in
-        ord da_len upto
-            ord swap da_get
+        ord da_len for j in
+            j ord swap da_get
             let e in
                 out @ e 0 edit-at place ": " strbuf_append r_names @ e 4 edit-at strlist_get strbuf_append
                 ": " strbuf_append e 5 edit-at e 6 edit-at strbuf_append 10 strbuf_append_char drop
@@ -677,8 +668,8 @@ end
 word list-notes
     cur_notes @ 4 by-offset
     let ord in
-        ord da_len upto
-            ord swap da_get
+        ord da_len for j in
+            j ord swap da_get
             let k in
                 notes-buf k 0 note-at place ": " strbuf_append r_names @ k 1 note-at strlist_get strbuf_append
                 ": undecided: " strbuf_append k 2 note-at k 3 note-at strbuf_append 10 strbuf_append_char drop
@@ -698,15 +689,17 @@ word rule-made
                 ord apply let na nn ok in
                     ok if
                         ord da_len made!
-                        made for i in ord i da_get tally end
-                        o_mode @ 0 == if ord list-edits end
+                        t_quiet @ not if
+                            made for i in ord i da_get tally end
+                            o_mode @ 0 == if ord list-edits end
+                        end
                     end
-                    nnotes if t_notes @ nnotes + t_notes! list-notes end
+                    nnotes t_quiet @ not and if t_notes @ nnotes + t_notes! list-notes end
                     ok if cur_text @ cur_text_n @ str_free na cur_text! nn cur_text_n! else na nn str_free end
                 end
                 ord da_free
             end
-        elif nnotes if t_notes @ nnotes + t_notes! list-notes end
+        elif nnotes t_quiet @ not and if t_notes @ nnotes + t_notes! list-notes end
         forget-file
         made
     end
@@ -811,19 +804,17 @@ word add-dir
         d dn listdir
         dup 0 < if drop "cannot list" d dn error-of ret end
         let dl in
-            dl dl_len upto
-                let i in
-                    dl i dl_name
-                    let na nn in
-                        d dn na nn path_join
-                        let p pn in
-                            dl i p pn entry-type DT_DIR == if
-                                na u8@ '.' != if p pn add-dir end
-                            else
-                                na nn dir-file? if p pn add-input end
-                            end
-                            p pn str_free
+            dl dl_len for i in
+                dl i dl_name
+                let na nn in
+                    d dn na nn path_join
+                    let p pn in
+                        dl i p pn entry-type DT_DIR == if
+                            na u8@ '.' != if p pn add-dir end
+                        else
+                            na nn dir-file? if p pn add-input end
                         end
+                        p pn str_free
                     end
                 end
             end
@@ -835,14 +826,14 @@ end
 #add-inputs [*] -> [*]
 # The files named, and those in the directories named.
 word add-inputs
-    o_args @ strlist_len upto
-        o_args @ swap strlist_get
+    o_args @ strlist_len for j in
+        j o_args @ swap strlist_get
         let p pn in
             p pn is_dir? if p pn add-dir else p pn add-input end
         end
     end
     strlist_new
-    in_reals @ strlist_len upto drop "" strlist_push end
+    in_reals @ strlist_len for "" strlist_push end
     in_status!
 end
 
@@ -854,15 +845,15 @@ word root-of
     path_dir str_copy
     let d0 d0n in
         d0 d0n str_copy
-        with d dn in
+        let d dn in
             begin
-                d @ dn @ ".git" path_join
+                d dn ".git" path_join
                 let g gn in g gn exists? g gn str_free end
-                if d0 d0n str_free d @ dn @ ret end
-                dn @ 1 <= if break end
-                d @ dn @ path_dir str_copy d @ dn @ str_free dn swap ! d swap !
+                if d0 d0n str_free d dn ret end
+                dn 1 <= if break end
+                d dn path_dir str_copy d dn str_free dn! d!
             again
-            d @ dn @ str_free
+            d dn str_free
             d0 d0n
         end
     end
@@ -914,25 +905,25 @@ global j_null       # /dev/null
 # The file a report's path names (relative to base when not absolute),
 # when it is one of the files migrated, else -1.
 word resolve-input
-    with b bn p pn in
-        64 strbuf_new b @ bn @ strbuf_append "\t" strbuf_append p @ pn @ strbuf_append strbuf_detach
-        with ka kn in
-            e_cache @ ka @ kn @ smap_find
+    let b bn p pn in
+        64 strbuf_new b bn strbuf_append "\t" strbuf_append p pn strbuf_append strbuf_detach
+        let ka kn in
+            e_cache @ ka kn smap_find
             let v found in
-                found if ka @ kn @ str_free v ret end
+                found if ka kn str_free v ret end
             end
-            b @ bn @ p @ pn @ path_from
-            with fa fn in
-                fa @ fn @ realpath
+            b bn p pn path_from
+            let fa fn in
+                fa fn realpath
                 let ra rn res in
                     res 0 == if in_set @ ra rn smap_find not if drop -1 end else -1 end
                     ra rn str_free
                 end
-                fa @ fn @ str_free
+                fa fn str_free
             end
             let k in
-                e_cache @ ka @ kn @ k smap_set drop
-                ka @ kn @ str_free
+                e_cache @ ka kn k smap_set drop
+                ka kn str_free
                 k
             end
         end
@@ -997,16 +988,16 @@ word read-report
     let p pn b bn in
         p pn file_read not if 2drop 0 ret end
         0
-        with t tn i in
-            while i @ tn @ < do
-                t @ i @ + tn @ i @ - 10 index_of_byte
-                dup 0 < if drop tn @ i @ - end
+        let t tn i in
+            while i tn < do
+                t i + tn i - 10 index_of_byte
+                dup 0 < if drop tn i - end
                 let ll in
-                    t @ i @ + ll b bn report-line
-                    i i @ ll + 1 + !
+                    t i + ll b bn report-line
+                    i ll + 1 + i!
                 end
             end
-            t @ tn @ str_free
+            t tn str_free
         end
         1
     end
@@ -1092,13 +1083,13 @@ end
 word first-error
     lines
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get trim
+        sl strlist_len for j in
+            j sl swap strlist_get trim
             2dup "error" contains? if 200 min sl strlist_free ret end
             2drop
         end
-        sl strlist_len upto
-            sl swap strlist_get trim
+        sl strlist_len for j in
+            j sl swap strlist_get trim
             dup 0 > if 200 min sl strlist_free ret end
             2drop
         end
@@ -1165,13 +1156,11 @@ word job-reap
     -1 WNOHANG waitpid
     let pid st in
         pid 0 <= if 0 ret end
-        in_reals @ strlist_len upto
-            let k in
-                j_pid @ k da_get pid == if
-                    j_pid @ k 0 da_set_at
-                    k st exit_code job-done
-                    1 ret
-                end
+        in_reals @ strlist_len for k in
+            j_pid @ k da_get pid == if
+                j_pid @ k 0 da_set_at
+                k st exit_code job-done
+                1 ret
             end
         end
         0
@@ -1183,13 +1172,11 @@ end
 word job-check-time
     monotonic_ns
     let now in
-        in_reals @ strlist_len upto
-            let k in
-                j_pid @ k da_get 0 > j_late @ k da_get not and if
-                    now j_start @ k da_get - o_timeout @ 1000000000 * > if
-                        j_late @ k 1 da_set_at
-                        j_pid @ k da_get SIGKILL kill ignore
-                    end
+        in_reals @ strlist_len for k in
+            j_pid @ k da_get 0 > j_late @ k da_get not and if
+                now j_start @ k da_get - o_timeout @ 1000000000 * > if
+                    j_late @ k 1 da_set_at
+                    j_pid @ k da_get SIGKILL kill ignore
                 end
             end
         end
@@ -1200,7 +1187,7 @@ end
 # A dynamic array of n zeros.
 word zeros
     dup 16 max da_new swap
-    upto drop 0 da_push end
+    for 0 da_push end
 end
 
 #reports? [*] -> [* | ok]
@@ -1262,14 +1249,14 @@ word compile-all
         n 2 * zeros j_cwd!
         "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
         0 0
-        with next running in
-            while next @ n < running @ 0 > or do
-                running @ o_jobs @ < next @ n < and if
-                    next @ job-start if running running @ 1 + ! end
-                    next next @ 1 + !
+        let next running in
+            while next n < running 0 > or do
+                running o_jobs @ < next n < and if
+                    next job-start if running 1 + running! end
+                    next 1 + next!
                 else
                     job-reap if
-                        running running @ 1 - !
+                        running 1 - running!
                     else
                         job-check-time 5 sleep_ms
                     end
@@ -1338,11 +1325,9 @@ word elif-prepare
     in_reals @ strlist_len dup zeros e_count! zeros e_seen!
     64 smap_new e_cache!
     o_reports @ strlist_len 0 == if choose-l2s if compile-all end ret end
-    o_reports @ strlist_len upto
-        let i in
-            o_reports @ i strlist_get o_rep_cwds @ i strlist_get read-report not if
-                "cannot read the report" o_reports @ i strlist_get error-of
-            end
+    o_reports @ strlist_len for i in
+        o_reports @ i strlist_get o_rep_cwds @ i strlist_get read-report not if
+            "cannot read the report" o_reports @ i strlist_get error-of
         end
     end
 end
@@ -1370,11 +1355,11 @@ end
 word if-follows?
     let i in
         i tok-off line-of i 1 +
-        with ln j in
-            while j @ ntoks < do
-                j @ tok-off line-of ln @ != if 0 ret end
-                j @ "if" tok= if 1 ret end
-                j j @ 1 + !
+        let ln j in
+            while j ntoks < do
+                j tok-off line-of ln != if 0 ret end
+                j "if" tok= if 1 ret end
+                j 1 + j!
             end
             0
         end
@@ -1501,27 +1486,27 @@ word elif-string
     let i in
         i tok-off 1 + s_base!
         cur_text @ s_base @ + i tok-len 2 - 0 max 0
-        with a n j in
+        let a n j in
             -1 s_word! -1 s_else! 0 s_comment!
-            while j @ n @ < do
-                a @ j @ + u8@
+            while j n < do
+                a j + u8@
                 let c in
                     c '\\' == if
-                        a @ n @ j @ 1 + 'n' lx-at? if a @ j @ str-line-end else a @ j @ str-word-end end
-                        j j @ 2 + !
+                        a n j 1 + 'n' lx-at? if a j str-line-end else a j str-word-end end
+                        j 2 + j!
                         continue
                     end
-                    c 10 == if a @ j @ str-line-end j j @ 1 + ! continue end
-                    s_comment @ if j j @ 1 + ! continue end
+                    c 10 == if a j str-line-end j 1 + j! continue end
+                    s_comment @ if j 1 + j! continue end
                     c lx-space? c lx-single? or c '"' == or c '\'' == or c '`' == or if
-                        a @ j @ str-word-end j j @ 1 + ! continue
+                        a j str-word-end j 1 + j! continue
                     end
-                    c '#' == if a @ j @ str-word-end 1 s_comment! j j @ 1 + ! continue end
-                    s_word @ 0 < if s_word j @ ! end
-                    j j @ 1 + !
+                    c '#' == if a j str-word-end 1 s_comment! j 1 + j! continue end
+                    s_word @ 0 < if s_word j ! end
+                    j 1 + j!
                 end
             end
-            a @ n @ str-word-end
+            a n str-word-end
         end
     end
 end
@@ -1552,12 +1537,10 @@ end
 #elif-file [*] -> [*]
 # The rule elif on the file being migrated.
 word elif-file
-    ntoks upto
-        let i in
-            i "else" tok= if i elif-else end
-            i "end" tok= if i elif-end end
-            i tok-kind Kind.string == if i elif-string end
-        end
+    ntoks for i in
+        i "else" tok= if i elif-else end
+        i "end" tok= if i elif-end end
+        i tok-kind Kind.string == if i elif-string end
     end
     e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
         e_map @ q( elif-stray ) hm_each
@@ -1608,29 +1591,29 @@ end
 # bound (g_bad).
 word gv-mark-macros
     ntoks 1 + da_new
-    ntoks upto drop 0 da_push end
+    ntoks for 0 da_push end
     g_mac!
     0
-    with i in
-        while i @ ntoks < do
-            i @ "macro" tok= if
-                i @ 1 + ntoks < if i @ 1 + gv-bad end
-                i @ 2 + "(" gv= if
-                    i @ 3 +
-                    with j in
-                        while j @ ntoks < if j @ ")" tok= not else 0 end do
-                            j @ gv-bad j j @ 1 + !
+    let i in
+        while i ntoks < do
+            i "macro" tok= if
+                i 1 + ntoks < if i 1 + gv-bad end
+                i 2 + "(" gv= if
+                    i 3 +
+                    let j in
+                        while j ntoks < if j ")" tok= not else 0 end do
+                            j gv-bad j 1 + j!
                         end
                     end
                 end
                 begin
-                    i @ ntoks >= if break end
-                    g_mac @ i @ 1 da_set_at
-                    i @ ";" tok= if break end
-                    i i @ 1 + !
+                    i ntoks >= if break end
+                    g_mac @ i 1 da_set_at
+                    i ";" tok= if break end
+                    i 1 + i!
                 again
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -1641,26 +1624,24 @@ word gv-scan
     64 smap_new g_ok! 64 smap_new g_bad!
     gv-mark-macros
     0
-    with inwith in
-        ntoks upto
-            let i in
-                i tok-code? g_mac @ i da_get 0 == and if
-                    i "with" tok= if inwith 1 ! end
-                    i "in" tok= if
-                        inwith 0 !
-                        i 0 > if i 1 - gv-bad end
-                    else
-                        inwith @ if i "with" tok= not if i gv-bad end end
-                    end
-                    i 1 + ntoks < if
-                        i "word" tok= i ":asm" tok= or i "const" tok= or
-                        i "let" tok= or i "struct" tok= or i "extern" tok= or
-                        i "enum" tok= or i "field" tok= or
-                        if i 1 + gv-bad end
-                        i "global" tok= i "sized_global" tok= or if
-                            i 1 + tok-kind Kind.plain == if
-                                g_ok @ i 1 + tok-text 1 smap_set g_ok!
-                            end
+    let inwith in
+        ntoks for i in
+            i tok-code? g_mac @ i da_get 0 == and if
+                i "with" tok= if 1 inwith! end
+                i "in" tok= if
+                    0 inwith!
+                    i 0 > if i 1 - gv-bad end
+                else
+                    inwith if i "with" tok= not if i gv-bad end end
+                end
+                i 1 + ntoks < if
+                    i "word" tok= i ":asm" tok= or i "const" tok= or
+                    i "let" tok= or i "struct" tok= or i "extern" tok= or
+                    i "enum" tok= or i "field" tok= or
+                    if i 1 + gv-bad end
+                    i "global" tok= i "sized_global" tok= or if
+                        i 1 + tok-kind Kind.plain == if
+                            g_ok @ i 1 + tok-text 1 smap_set g_ok!
                         end
                     end
                 end
@@ -1696,26 +1677,26 @@ word gv-number?
         i ntoks >= if 0 ret end
         i tok-kind Kind.plain == not if 0 ret end
         i tok-text
-        with a n in
-            n @ 0 > if a @ u8@ '-' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
-            n @ 0 == if 0 ret end
-            n @ 2 > if a @ n @ "0x" starts_with? else 0 end if
+        let a n in
+            n 0 > if a u8@ '-' == else 0 end if a 1 + a! n 1 - n! end
+            n 0 == if 0 ret end
+            n 2 > if a n "0x" starts_with? else 0 end if
                 2
-                with k in
-                    while k @ n @ < do
-                        a @ k @ + u8@
+                let k in
+                    while k n < do
+                        a k + u8@
                         let c in
                             c '0' >= c '9' <= and
                             c 'a' >= c 'f' <= and or
                             c 'A' >= c 'F' <= and or
                             not if 0 ret end
                         end
-                        k k @ 1 + !
+                        k 1 + k!
                     end
                 end
                 1 ret
             end
-            n @ upto a @ swap + u8@ dup '0' < swap '9' > or if 0 ret end end
+            n for j in j a swap + u8@ dup '0' < swap '9' > or if 0 ret end end
             1
         end
     end
@@ -1726,12 +1707,12 @@ end
 word gv-tight?
     let i j in
         i tok-off i tok-len + j tok-off
-        with s e in
-            while s @ e @ < do
-                cur_text @ s @ + u8@ lx-space? not if
-                    cur_text @ s @ + u8@ 10 != if 0 ret end
+        let s e in
+            while s e < do
+                cur_text @ s + u8@ lx-space? not if
+                    cur_text @ s + u8@ 10 != if 0 ret end
                 end
-                s s @ 1 + !
+                s 1 + s!
             end
         end
         1
@@ -1743,13 +1724,13 @@ end
 word gv-run-tight?
     let i j in
         i
-        with k in
-            while k @ j <= do
-                k @ ntoks >= if 0 ret end
-                k @ tok-code? k @ tok-kind Kind.char == or not if 0 ret end
-                g_mac @ k @ da_get if 0 ret end
-                k @ j < if k @ k @ 1 + gv-tight? not if 0 ret end end
-                k k @ 1 + !
+        let k in
+            while k j <= do
+                k ntoks >= if 0 ret end
+                k tok-code? k tok-kind Kind.char == or not if 0 ret end
+                g_mac @ k da_get if 0 ret end
+                k j < if k k 1 + gv-tight? not if 0 ret end end
+                k 1 + k!
             end
         end
         1
@@ -1771,16 +1752,16 @@ end
 word gv-code-end
     let i in
         0 i
-        with d k in
-            while k @ ntoks < k @ i 12 + < and do
-                k @ "!" gv= if d @ 1 == k @ i > and if k @ else -1 end ret end
-                k @ gv-number? k @ tok-kind Kind.char == or if
-                    d d @ 1 + ! k k @ 1 + !
-                else k @ gv-global? if k @ 1 + "@" gv= else 0 end if
-                    d d @ 1 + ! k k @ 2 + !
-                elif k @ gv-binop? if
-                    d @ 2 < if -1 ret end
-                    d d @ 1 - ! k k @ 1 + !
+        let d k in
+            while k ntoks < k i 12 + < and do
+                k "!" gv= if d 1 == k i > and if k else -1 end ret end
+                k gv-number? k tok-kind Kind.char == or if
+                    d 1 + d! k 1 + k!
+                else k gv-global? if k 1 + "@" gv= else 0 end if
+                    d 1 + d! k 2 + k!
+                elif k gv-binop? if
+                    d 2 < if -1 ret end
+                    d 1 - d! k 1 + k!
                 else
                     -1 ret
                 end end
@@ -1893,30 +1874,21 @@ word gv-file
     g_ok @ smap_len 0 == or
     not if
         0
-        with i in
-            while i @ ntoks < do i i @ gv-at ! end
+        let i in
+            while i ntoks < do i gv-at i! end
         end
     end
     g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
 end
 
 # ---------------------------------------------------------------------------
-#  The rule let: with blocks that only read their names, as let blocks
+#  The blocks an end closes (for the rules with, upto, range and short)
 # ---------------------------------------------------------------------------
 #
-# A let block's name pushes its cell's value, as a with block's name
-# followed by @ does, in the same frame.  The rule writes a `with a b in
-# ... end` whose names are each used in its block only as `NAME @` (white
-# space between, no comment) as `let a b in ... end`, each `NAME @` as
-# `NAME`.  The block's end is found by counting the blocks opened in it
-# (if, for, while, begin ... again, with, let, match, defer, arena-scope,
-# struct, cstruct, cunion, and the words compile-time code registers as
-# block openers: the stdlib's, and those the files name in a
-# `"NAME" ct-parser-register-block-opener`; an if right after an elif
-# continues its chain).  A with is left as it is when its block holds a
-# quotation, a definition or a NAME! of one of its names (in a let block
-# that word is the name's store), when it is in a macro's body, or when
-# the file defines @, with or let.
+# if, for, while, begin ... again, with, let, match, defer, arena-scope, struct,
+# cstruct, cunion, and the words compile-time code registers as block openers: the
+# stdlib's, and those the files name in a
+# `"NAME" ct-parser-register-block-opener`.
 
 global lt_open      # the block openers (a smap)
 global lt_all       # those of all files, for the rule let (lt-prepare)
@@ -1938,17 +1910,17 @@ word lt-scan-openers
         "\" ct-parser-register-block-opener"
         let pa pn in
             0
-            with i in
-                while i @ pn + n <= do
-                    a i @ + pn pa pn streq if
-                        i @ 1 -
-                        with j in
-                            while j @ 0 >= if a j @ + u8@ '"' != else 0 end do j j @ 1 - ! end
-                            j @ 0 >= if a j @ + 1 + i @ j @ - 1 - lt-open-add end
+            let i in
+                while i pn + n <= do
+                    a i + pn pa pn streq if
+                        i 1 -
+                        let j in
+                            while j 0 >= if a j + u8@ '"' != else 0 end do j 1 - j! end
+                            j 0 >= if a j + 1 + i j - 1 - lt-open-add end
                         end
-                        i i @ pn + !
+                        i pn + i!
                     else
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
             end
@@ -1963,132 +1935,6 @@ word lt-quote?
         i "q" tok= i 1 + ntoks < and if
             i 1 + "(" tok= i tok-off i tok-len + i 1 + tok-off == and
         else 0 end
-    end
-end
-
-#lt-end [* | i] -> [* | j]
-# The end of the block whose body starts at token i, or -1 (none found, or
-# the body holds what the rule leaves alone).
-word lt-end
-    let i in
-        0 0 i
-        with d pend k in
-            while k @ ntoks < do
-                k @ tok-kind dup Kind.tick == swap Kind.quoted == or if -1 ret end
-                k @ tok-code? if
-                    k @ "end" tok= if
-                        d @ 0 == if k @ ret end
-                        pend pend @ 1 d @ shl bnot band !
-                        d d @ 1 - !
-                    elif k @ "again" tok= if
-                        d @ 0 == if -1 ret end
-                        d d @ 1 - !
-                    elif k @ "elif" tok= if
-                        d @ 62 > if -1 ret end
-                        pend pend @ 1 d @ shl bor !
-                    elif k @ "if" tok= if
-                        pend @ 1 d @ shl band if
-                            pend pend @ 1 d @ shl bnot band !
-                        else
-                            d d @ 1 + !
-                        end
-                    elif k @ lt-opener? if
-                        d d @ 1 + !
-                    elif k @ "word" tok= k @ ":asm" tok= or k @ ";" tok= or k @ "macro" tok= or
-                        k @ "q(" tok= or k @ "[:" tok= or k @ "fn" tok= or k @ "compile-time" tok= or
-                        k @ lt-quote? or
-                    if
-                        -1 ret
-                    end
-                end
-                k k @ 1 + !
-            end
-            -1
-        end
-    end
-end
-
-#lt-name-of [*, names, i | n] -> [* | flag]
-# Whether token i is one of the n names starting at token `names`.
-word lt-name-of
-    let s i n in
-        n for
-            s n + r@ - tok-text
-            i tok-text streq if 1 ret end
-        end
-        0
-    end
-end
-
-#lt-store-of? [*, names, i | n] -> [* | flag]
-# Whether token i is NAME! for one of the n names.
-word lt-store-of?
-    let s i n in
-        i tok-text
-        let a an in
-            an 2 < if 0 ret end
-            a an + 1 - u8@ '!' != if 0 ret end
-            n for
-                s n + r@ - tok-text a an 1 - streq if 1 ret end
-            end
-        end
-        0
-    end
-end
-
-#lt-at [* | i] -> [* | next]
-# The with at token i rewritten when its names are only read; the token
-# to go on at.
-word lt-at
-    let i in
-        i "with" tok= not if i 1 + ret end
-        g_mac @ i da_get if i 1 + ret end
-        # (its names, up to its in)
-        i 1 +
-        with k in
-            while k @ ntoks < if k @ "in" tok= not k @ tok-code? and else 0 end do k k @ 1 + ! end
-            k @ ntoks >= if i 1 + ret end
-            k @ "in" tok= not if i 1 + ret end
-            k @ i - 1 -
-            let n in
-                n 0 == if i 1 + ret end
-                k @ 1 + lt-end
-                let e in
-                    e 0 < if i 1 + ret end
-                    # (each use NAME @, tight; no NAME!)
-                    k @ 1 +
-                    with j in
-                        while j @ e < do
-                            j @ tok-code? if
-                                i 1 + j @ n lt-store-of? if i 1 + ret end
-                                i 1 + j @ n lt-name-of if
-                                    j @ 1 + "@" gv= if j @ j @ 1 + gv-tight? else 0 end
-                                    not if i 1 + ret end
-                                    j j @ 1 + !
-                                end
-                            end
-                            j j @ 1 + !
-                        end
-                    end
-                    i tok-off 4 "let" "with -> let (its names only read)" edit
-                    k @ 1 +
-                    with j in
-                        while j @ e < do
-                            j @ tok-code? if
-                                i 1 + j @ n lt-name-of if
-                                    j @ tok-off j @ tok-len + j @ 1 + tok-off 1 + over -
-                                    "" "NAME @ -> NAME" edit
-                                    j j @ 1 + !
-                                end
-                            end
-                            j j @ 1 + !
-                        end
-                    end
-                    # (on after its names: a with inside is tried too)
-                    k @ 1 +
-                end
-            end
-        end
     end
 end
 
@@ -2121,22 +1967,6 @@ word lt-known-openers
     "task-group" lt-open-add "task-group-ms" lt-open-add "test-async" lt-open-add
 end
 
-#lt-file [*] -> [*]
-# The rule let on the file being migrated.
-word lt-file
-    # (the rules bytes, order and with have made and freed their own)
-    lt_all @ lt_open!
-    gv-scan
-    g_bad @ "@" smap_contains? g_bad @ "with" smap_contains? or g_bad @ "let" smap_contains? or
-    not if
-        0
-        with i in
-            while i @ ntoks < do i i @ lt-at ! end
-        end
-    end
-    g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
-end
-
 # ---------------------------------------------------------------------------
 #  The rule qret: `dup 0 < if ret end` as `?ret`
 # ---------------------------------------------------------------------------
@@ -2155,15 +1985,15 @@ end
 word qr-def-ok?
     let i in
         i 1 -
-        with k in
-            while k @ 0 >= do
-                k @ tok-code? if
-                    k @ "word" tok= if 1 ret end
-                    k @ "for" tok= k @ "elif" tok= or k @ "[:" tok= or k @ ";" tok= or
-                    k @ "macro" tok= or k @ ":asm" tok= or k @ "q(" tok= or k @ "fn" tok= or
+        let k in
+            while k 0 >= do
+                k tok-code? if
+                    k "word" tok= if 1 ret end
+                    k "for" tok= k "elif" tok= or k "[:" tok= or k ";" tok= or
+                    k "macro" tok= or k ":asm" tok= or k "q(" tok= or k "fn" tok= or
                     if 0 ret end
                 end
-                k k @ 1 - !
+                k 1 - k!
             end
         end
         0
@@ -2193,15 +2023,15 @@ word qr-prepare end
 word qr-file
     gv-scan
     0
-    with skip in
+    let skip in
         g_bad @ "dup" smap_contains? g_bad @ "<" smap_contains? or g_bad @ "if" smap_contains? or
         g_bad @ "ret" smap_contains? or g_bad @ "end" smap_contains? or g_bad @ "?ret" smap_contains? or
-        skip swap !
-        ntoks upto dup "control-override" gv= if skip 1 ! end drop end
-        skip @ not if
+        skip!
+        ntoks for j in j dup "control-override" gv= if 1 skip! end drop end
+        skip not if
             0
-            with i in
-                while i @ ntoks < do i i @ qr-at ! end
+            let i in
+                while i ntoks < do i qr-at i! end
             end
         end
     end
@@ -2224,37 +2054,33 @@ word df-prepare end
 #df-file [*] -> [*]
 word df-file
     0 0
-    with hand uses in
-        ntoks upto
-            let i in
-                i "defer_frame" tok= i "run_defers" tok= or if hand 1 ! i tok-off "defer.sl's frames by hand: write them as defer blocks" undecided end
-                i "func" tok= i "fend" tok= or i "defer" tok= or if uses 1 ! end
-                i 0 > if i 1 - "word" tok= i 1 - "macro" tok= or else 0 end
-                i "func" tok= i "fend" tok= or i "defer" tok= or and if hand 1 ! end
-            end
+    let hand uses in
+        ntoks for i in
+            i "defer_frame" tok= i "run_defers" tok= or if 1 hand! i tok-off "defer.sl's frames by hand: write them as defer blocks" undecided end
+            i "func" tok= i "fend" tok= or i "defer" tok= or if 1 uses! end
+            i 0 > if i 1 - "word" tok= i 1 - "macro" tok= or else 0 end
+            i "func" tok= i "fend" tok= or i "defer" tok= or and if 1 hand! end
         end
-        hand @ uses @ not or if ret end
-        ntoks upto
-            let i in
-                i "func" tok= if i tok-off 4 "word" "func -> word" edit end
-                i "fend" tok= if i tok-off 4 "end" "fend -> end" edit end
-                i "defer" tok= i 0 > and if
-                    i 1 - tok-text
-                    let a n in
-                        n 1 > if a u8@ 38 == else 0 end i 1 - tok-code? and if
-                            i 1 - tok-off i tok-off i tok-len + i 1 - tok-off -
-                            n 16 + strbuf_new "defer " strbuf_append a 1 + n 1 - strbuf_append " end" strbuf_append strbuf_detach
-                            let ta tn in ta tn "&W defer -> defer W end" edit ta tn str_free end
-                        end
+        hand uses not or if ret end
+        ntoks for i in
+            i "func" tok= if i tok-off 4 "word" "func -> word" edit end
+            i "fend" tok= if i tok-off 4 "end" "fend -> end" edit end
+            i "defer" tok= i 0 > and if
+                i 1 - tok-text
+                let a n in
+                    n 1 > if a u8@ 38 == else 0 end i 1 - tok-code? and if
+                        i 1 - tok-off i tok-off i tok-len + i 1 - tok-off -
+                        n 16 + strbuf_new "defer " strbuf_append a 1 + n 1 - strbuf_append " end" strbuf_append strbuf_detach
+                        let ta tn in ta tn "&W defer -> defer W end" edit ta tn str_free end
                     end
                 end
-                i "import" tok= i 1 + ntoks < and if
-                    i 1 + tok-text "defer.sl" streq if
-                        # (the line: the import and its newline)
-                        i tok-off i 1 + tok-off i 1 + tok-len + i tok-off -
-                        2dup + cur-text drop + u8@ 10 == if 1 + end
-                        "" "import defer.sl dropped" edit
-                    end
+            end
+            i "import" tok= i 1 + ntoks < and if
+                i 1 + tok-text "defer.sl" streq if
+                    # (the line: the import and its newline)
+                    i tok-off i 1 + tok-off i 1 + tok-len + i tok-off -
+                    2dup + cur-text drop + u8@ 10 == if 1 + end
+                    "" "import defer.sl dropped" edit
                 end
             end
         end
@@ -3793,14 +3619,16 @@ end
 #   - `x @` is `x`;
 #   - `V x swap !` is `V x!`, `x V !` is `V x!`, `x V +!` is `x V + x!`, where
 #     V is code that makes one value and takes none (wt-store: the words'
-#     effects are the compiler's, l2s --emit-effects);
+#     effects are the compiler's, l2s --emit-effects, see wt_drafts);
 #   - every other x is `&x`, which is the same as x was: also where V calls a
 #     word whose effect is not known or takes from deep in the stack (pick,
 #     roll, qcall), and `x V +!` where the address of x is taken elsewhere;
 #   - a name x that hides a word `x!` the block uses, or would hide one that is
 #     defined, gets another (`x_`).
 # The copies of `q( a b | BODY )` are let locals too then: in BODY `a @` is `a`,
-# and so on (not where a is a str: it was a let local before).
+# and so on (not where a is a str: it was a let local before).  `a @` is right in
+# new code too, for a copy that is an address: so this is done where a with block
+# says that the code is old, or when the rule is named.
 #
 # `n upto` and `lo hi range` pushed the index before each run of the body.  The
 # rules upto and range name it:
@@ -3912,6 +3740,7 @@ global is_first     # its first token
 global is_wide      # how many tokens its value is
 global is_took      # 1: it takes the value
 global is_made      # 1: the file has a chain written anew
+global wt_old       # 1: the text read is from before let: a quotation's copy is an address
 global wt_texts     # the strings of the text read: offset, length each
 
 const WT_WHY_END "no end found for this block: write it by hand"
@@ -4075,7 +3904,7 @@ word wt-quotation
                         i 2 + k + tok-text 2dup ':' index_of_byte dup 0 < if drop else nip end
                         b.floor@ wt-find-from let was:WtName in
                             i 2 + k + b
-                            was if was.sort@ WtSort.pair == else 0 end if WtSort.pair else WtSort.cell end
+                            was if was.sort@ WtSort.pair == else 0 end if WtSort.pair elif wt_old @ if WtSort.cell else WtSort.value end
                             wt-name let nm:WtName in was nm.from! end
                             was if was.sort@ WtSort.cell == if 1 was.copied! end end
                         end
@@ -4802,14 +4631,6 @@ word wt-line-start?
     dup 0 == if drop 1 else cur_text @ + 1 - u8@ 10 == end
 end
 
-#wt-line-end? [* | i] -> [* | flag]
-# Token i is the last thing on its line.
-word wt-line-end?
-    dup tok-off swap tok-len +
-    while dup cur_text_n @ < if cur_text @ over + u8@ ' ' == else 0 end do 1 + end
-    dup cur_text_n @ >= if drop 1 else cur_text @ + u8@ 10 == end
-end
-
 #wt-line-of [* | i] -> [* | offset]
 # Where the line of token i starts (in the text).
 word wt-line-of tok-off while dup 0 > if cur_text @ over + 1 - u8@ 10 != else 0 end do 1 - end end
@@ -5261,22 +5082,35 @@ word wt-note-trail-to
     end
 end
 
+#wt-with-here? [*] -> [* | flag]
+# Whether the text has a with block (`with NAME ... in` in code).
+word wt-with-here?
+    ntoks for i in
+        i "with" tok= if
+            i 1 + while dup ntoks < if dup wt-name-token? over "in" tok= not and else 0 end do 1 + end
+            dup ntoks < if dup "in" tok= swap i 1 + > and else drop 0 end if 1 ret end
+        end
+    end
+    0
+end
+
 #wt-text [*, text, len, base | part] -> [*]
 # A text in the file (at base) read as code and rewritten, then its strings
 # (part 1: it is a string's itself).
 word wt-text
     let t tn base part in
-        cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @
-        let ct cn ck cl cb cp cs in
+        cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @ wt_old @
+        let ct cn ck cl cb cp cs old in
             t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base wt_base! part wt_part! 16 da_new wt_texts!
-            lex wt-scan
+            lex wt_old @ if 1 else wt-with-here? end wt_old!
+            wt-scan
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
             wt_rule @ if wt-own-loop? else 0 end not if wt_blocks @ da_len else 0 end for k in
                 wt_blocks @ k da_get as WtBlock let b:WtBlock in
                     wt_rule @ 0 == if
-                        b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and or if b wt-convert end
+                        b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and wt_old @ and or if b wt-convert end
                     elif wt_rule @ 3 < if b wt-loop end
                 end
             end
@@ -5285,11 +5119,12 @@ word wt-text
             wt_rule @ if wt-dedent-all wt_deep @ tn 1 max 8 * free end
             wt-unscan cur_toks @ da_free cur_lines @ da_free
             wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-string end
-            part not if
+            # (a word upto in a string is one of old code only where there is some)
+            part not wt_rule @ 1 != o_rules @ strlist_len 0 > or nedits 0 > or and if
                 wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-say-left end
             end
             wt_texts @ da_free
-            ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb wt_base! cp wt_part! cs wt_texts!
+            ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb wt_base! cp wt_part! cs wt_texts! old wt_old!
         end
     end
 end
@@ -5706,15 +5541,123 @@ word wt-names-of
     end
 end
 
-#wt-start [*, k | out_fd] -> [* | pid]
+# The compiler refuses the old forms, so it is given the program as the rules
+# write it with no effect known, which is right too (`&NAME` in more places): each
+# file so as K.sl in the temporary directory, its imports of the others by those
+# names.
+global wt_drafts    # 1: the files are there
+
+#wt-draft-of [*, path, len, name | len] -> [* | k]
+# Which .sl file the import NAME of the file at path is (-1: none of them), and
+# its place when it is beside it.
+word wt-draft-of
+    let p pn a an in
+        p pn root-of let r rn in
+            3 for i in
+                i match
+                    [0] => p pn path_dir a an path_join
+                    [1] => r rn a an path_join
+                    [_] => r rn "/stdlib/" str_cat let b bn in b bn a an str_cat b bn str_free end
+                end
+                let f fn in
+                    f fn realpath f fn str_free let q qn res in
+                        res 0 == if in_set @ q qn smap_get rot drop q qn str_free else 0 0 end
+                    end
+                end
+                if r rn str_free ret end drop
+            end
+            r rn str_free
+        end
+        -1
+    end
+end
+
+#wt-draft-imports [* | path:str] -> [*]
+# The imports of the draft of the file at path: of another draft, or by the whole
+# path of a file beside it.
+word wt-draft-imports
+    let p pn in
+        lex
+        ntoks 1 - 0 max for i in
+            i "import" tok= i 1 + tok-code? and not if continue end
+            i 1 + tok-text let a an in
+                p pn a an wt-draft-of let k in
+                    k 0 >= if
+                        32 strbuf_new k strbuf_append_int ".sl" strbuf_append strbuf_detach
+                    else
+                        p pn path_dir a an path_join 2dup exists? not if str_free continue end
+                    end
+                    let t tn in i 1 + tok-off an t tn "a draft's import" edit t tn str_free end
+                end
+            end
+        end
+        rule-made drop
+    end
+end
+
+#wt-draft [* | k] -> [*, text | len]
+# File k as the rules write it with no effect known.
+word wt-draft
+    let k in
+        k cur_i! in_paths @ k strlist_get cur_path_n! cur_path!
+        in_reals @ k strlist_get file_read not if 2drop "" str_copy end cur_text_n! cur_text!
+        1 t_quiet!
+        r_names @ strlist_len for r in
+            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short " 2swap wt-listed? not r_on @ r da_get and or if
+                r cur_rule! lex
+                r_file @ r da_get call
+                rule-made drop
+            end
+        end
+        in_reals @ k strlist_get wt-draft-imports
+        0 t_quiet!
+        cur_text @ cur_text_n @ 0 cur_text! 0 cur_text_n!
+    end
+end
+
+#wt-old-file? [* | k] -> [* | flag]
+# Whether file k is an .sl file with one of the old forms.
+word wt-old-file?
+    let k in
+        in_paths @ k strlist_get ".sl" ends_with? not if 0 ret end
+        in_reals @ k strlist_get file_read not if str_free 0 ret end
+        let t tn in
+            t tn "with" contains? t tn "upto" contains? or t tn "range" contains? or
+            t tn str_free
+        end
+    end
+end
+
+#wt-draft-file [*, dir, len | k] -> [*, path | len]
+word wt-draft-file let d dn k in 64 strbuf_new d dn strbuf_append "/" strbuf_append k strbuf_append_int ".sl" strbuf_append strbuf_detach end end
+
+#wt-write-drafts [*, dir | len] -> [*]
+# The drafts, when a file has an old form.
+word wt-write-drafts
+    let d dn in
+        0 in_reals @ strlist_len for k in k wt-old-file? if drop 1 break end end wt_drafts!
+        wt_drafts @ not if ret end
+        in_reals @ strlist_len for k in
+            in_paths @ k strlist_get ".sl" ends_with? not if continue end
+            k wt-draft let t tn in
+                d dn k wt-draft-file let q qn in q qn t tn file_write ignore q qn str_free end
+                t tn str_free
+            end
+        end
+    end
+end
+
+#wt-start [*, dir, len, k | out_fd] -> [* | pid]
 # The compiler asked for the effects of the words of file k.
 word wt-start
-    let k fd in
+    let d dn k fd in
         in_reals @ k strlist_get let p pn in
-            o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p pn root-of end let c cn in
-                o_l2s @ o_l2s_n @ cmd_new p pn cmd_arg "--emit-effects" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg c cn cmd_cwd
+            o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p pn root-of end
+            wt_drafts @ if d dn k wt-draft-file else p pn str_copy end
+            let c cn q qn in
+                o_l2s @ o_l2s_n @ cmd_new q qn cmd_arg "--emit-effects" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg c cn cmd_cwd
                 let cmd in cmd j_null @ fd j_null @ cmd_spawn_fds cmd cmd_free end
-                c cn str_free
+                c cn str_free q qn str_free
             end
         end
     end
@@ -5759,6 +5702,7 @@ word wt-prepare
         1 o_optional! choose-l2s not if ret end
         "l2migrate-" mkdtemp let d dn res in
             res 0 != if "cannot make a temporary directory" error ret end
+            d dn wt-write-drafts
             "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
             0 while dup n < do
                 let first in
@@ -5769,7 +5713,7 @@ word wt-prepare
                                     in_paths @ k strlist_get ".sl" ends_with? not if continue end
                                     d dn m wt-out-file let p pn in
                                         p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file let fd in
-                                            fd 0 >= if pids k fd wt-start m swap da_set_at fd close ignore end
+                                            fd 0 >= if pids d dn k fd wt-start m swap da_set_at fd close ignore end
                                         end
                                         p pn str_free
                                     end
@@ -5804,6 +5748,7 @@ word wt-out-file let d dn m in 64 strbuf_new d dn strbuf_append "/" strbuf_appen
 word wt-file
     wt_rule!
     cur-text wt-has-one? not if ret end
+    o_rules @ strlist_len 0 > wt_old!
     lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
     wt_files @ cur_i @ da_get wt_mine! 32 da_new wt_trails!
     cur_path @ cur_path_n @ ".sl" ends_with? if
@@ -6914,8 +6859,6 @@ word rules
     &gv-prepare &gv-file add-rule
     "qret" "`dup 0 < if ret end` written ?ret, outside for loops"
     &qr-prepare &qr-file add-rule
-    "let" "with blocks whose names are only read (NAME @) written as let blocks (NAME)"
-    &lt-prepare &lt-file add-rule
     "defer" "defer.sl's func NAME ... fend written as a word, its &W defer as a defer block (defer W end)"
     &df-prepare &df-file add-rule
     "bytes" "c@ and c! written with their names today, u8@ and u8!; a c! that sets a let name c stays (in Markdown files too)"
@@ -6993,11 +6936,9 @@ end
 #list-rules [*] -> [*]
 # Each rule and what it does.
 word list-rules
-    r_names @ strlist_len upto
-        let r in
-            64 strbuf_new r_names @ r strlist_get strbuf_append ": " strbuf_append
-            r_docs @ r strlist_get strbuf_append dup strbuf_str puts strbuf_free
-        end
+    r_names @ strlist_len for r in
+        64 strbuf_new r_names @ r strlist_get strbuf_append ": " strbuf_append
+        r_docs @ r strlist_get strbuf_append dup strbuf_str puts strbuf_free
     end
 end
 
@@ -7110,17 +7051,17 @@ end
 # --help, --list-rules or a mistake).
 word parse-args
     1 0
-    with i rest in
-        while i @ argc < do
-            i @ arg
+    let i rest_ in
+        while i argc < do
+            i arg
             let a n in
-                rest @ not n 1 > and if a u8@ '-' == else 0 end if
-                    a n "--" streq if rest 1 ! i i @ 1 + ! continue end
+                rest_ not n 1 > and if a u8@ '-' == else 0 end if
+                    a n "--" streq if 1 rest_! i 1 + i! continue end
                     a n "-h" streq a n "--help" streq or if usage-text puts 0 ret end
                     a n "--list-rules" streq if list-rules 0 ret end
-                    i @ parse-option i swap !
+                    i parse-option i!
                 else
-                    o_args @ a n strlist_push o_args! i i @ 1 + !
+                    o_args @ a n strlist_push o_args! i 1 + i!
                 end
             end
         end
@@ -7132,16 +7073,15 @@ end
 
 #choose-rules [*] -> [* | ok]
 # The rules --rule names chosen to run; without one every rule but elif, for
-# which an l2s from before that change is needed, and with, upto and range,
-# which the library is not ready for (quot.sl without L2_QUOT_LET), and short,
-# as what it changes works as it is.
+# which an l2s from before that change is needed, and short, as what it changes
+# works as it is.
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif with upto range short add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
+        r_names @ strlist_len for r in " elif short add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
         1 ret
     end
-    o_rules @ strlist_len upto
-        o_rules @ swap strlist_get
+    o_rules @ strlist_len for j in
+        j o_rules @ swap strlist_get
         let na nn in
             r_names @ na nn strlist_index_of
             dup 0 < if drop "no rule" na nn error-of else r_on @ swap 1 da_set_at end
@@ -7170,11 +7110,9 @@ word summary
             t_noted @ strbuf_append_int t_noted @ 1 == if " file" else " files" end strbuf_append
         end
         10 strbuf_append_char drop
-        t_descs @ strlist_len upto
-            let k in
-                sb "  " strbuf_append t_descs @ k strlist_get strbuf_append ": " strbuf_append
-                t_desc_n @ k da_get strbuf_append_int 10 strbuf_append_char drop
-            end
+        t_descs @ strlist_len for k in
+            sb "  " strbuf_append t_descs @ k strlist_get strbuf_append ": " strbuf_append
+            t_desc_n @ k da_get strbuf_append_int 10 strbuf_append_char drop
         end
     end
     flush
@@ -7195,13 +7133,11 @@ word main
     choose-rules not if 3 ret end
     add-inputs
     t_error @ if 3 ret end
-    r_names @ strlist_len upto
-        let r in
-            r_on @ r da_get r_prep @ r da_get and if r_prep @ r da_get call end
-        end
+    r_names @ strlist_len for r in
+        r_on @ r da_get r_prep @ r da_get and if r_prep @ r da_get call end
     end
     t_error @ if 3 ret end
-    in_reals @ strlist_len upto migrate-file end
+    in_reals @ strlist_len for j in j migrate-file end
     summary
     t_error @ if 3 ret end
     t_notes @ if 2 ret end

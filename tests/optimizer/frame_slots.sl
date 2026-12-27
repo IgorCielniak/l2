@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# `with` locals read again from the register a first read left them in,
+# `let` locals read again from the register a first read left them in,
 # until something may change them: a store to the slot (whole or a byte),
 # a store through a pointer (which may be the slot's address), a call, a
 # label.  Division and other code that takes registers drops the copy.
@@ -9,18 +9,18 @@ import stdlib.sl
 word twice let x in x x + end end noinline
 
 # Changed in between.
-word restored with x in x @ x 5 ! x @ + end end noinline
+word restored let x in x 5 x! x + end end noinline
 
 # A byte of the slot changed.
-word byte_store with x in x @ x 0 u8! x @ + end end noinline
+word byte_store let x in x &x 0 u8! x + end end noinline
 
 # A store through a pointer that holds the slot's address.
 word through_pointer
-    0 with x p in
-        p x !
-        x @
-        p @ 99 !
-        x @ +
+    0 let x p in
+        &x p!
+        x
+        p 99 !
+        x +
     end
 end noinline
 
@@ -30,13 +30,13 @@ word divided let x in x 7 / x 7 % + x + end end noinline
 word bump let p in p @ 1 + p swap ! end end
 
 # A call in between may change it through the slot's address.
-word called with x in x @ x bump x @ + end end noinline
+word called let x in x &x bump x + end end noinline
 
 # In a loop: changed each time round.
 word loop_locals
-    0 with n acc in
-        n @ for acc @ n @ + acc swap ! n @ 1 - n swap ! end
-        acc @
+    0 let n acc in
+        n for acc n + acc! n 1 - n! end
+        acc
     end
 end noinline
 

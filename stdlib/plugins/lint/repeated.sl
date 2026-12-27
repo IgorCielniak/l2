@@ -229,9 +229,7 @@ word flaw-bits
             end
             op "addr" string-equal? if set n "def" map-has? not ret end
             op "break continue" one-of? if set 2 ret end
-            op "if while begin for with let match list elif else do clause" one-of?
-            op "block" string-equal? if n "token" get token-lexeme "upto" string-equal? or end
-            not if set 1 ret end
+            op "if while begin for let match list elif else do clause" one-of? not if set 1 ret end
             bound n names-bound 0 let inner bits in
                 "children parts" " " string-split let keys in
                     2 for i in
@@ -240,7 +238,7 @@ word flaw-bits
                         else drop end
                     end
                 end
-                op "while begin for block" one-of? if bits 5 band bits! end
+                op "while begin for" one-of? if bits 5 band bits! end
                 op "for" string-equal? if n "names" map-has? not if bits 3 band bits! end end
                 set bits
             end

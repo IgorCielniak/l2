@@ -42,9 +42,9 @@ What the tree looks like
   compile-only, inline, preserve, noinline, noreturn, returns-twice,
   must-use, pure, wrapping, takes-format, runtime, runtime-only).
   Code: if_block (elif_clause, else_clause), for_block,
-  while_block, begin_block, with_block (local names), match_block
+  while_block, begin_block, let_block (local names), match_block
   (match_arm with a pattern and an optional guard), loop_block (the
-  stdlib's foreach, foreachwith, foreach_gen, da_foreach, strlist_foreach, upto, range), try_block
+  stdlib's foreach, foreach_gen, da_foreach, strlist_foreach, range), try_block
   (except.sl's: catch_clause, finally_clause), list, quotation, string
   (escape_sequence), char, number, splice ($name), word_pointer (&name),
   comment, effect_comment (#name [..] -> [..]).  Everything else is a

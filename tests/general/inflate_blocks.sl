@@ -19,12 +19,12 @@ word t
                 d str_free
             end
             0
-            n upto let k in
+            n for k in
                 # (a block of its own size)
                 k 1 max halloc dup z k memcpy 2drop
                 dup k inflate if str_free swap 1 + swap else 2drop end
                 hfree
-            end end
+            end
             if "a cut text was taken" puts end
             z n str_free
         end

@@ -177,18 +177,18 @@ end
 # More input (the bytes read; 0 at its end, or on an error).
 word __lsp_fill
     __lsp_in @
-    with sb in
+    let sb in
         # (what was taken goes)
         __lsp_in_at @ 0 > if
-            sb @ strbuf_data dup __lsp_in_at @ + sb @ strbuf_len __lsp_in_at @ - memmove
-            sb @ sb @ strbuf_len __lsp_in_at @ - strbuf_truncate drop
+            sb strbuf_data dup __lsp_in_at @ + sb strbuf_len __lsp_in_at @ - memmove
+            sb sb strbuf_len __lsp_in_at @ - strbuf_truncate drop
             0 __lsp_in_at!
         end
-        sb @ 65536 strbuf_reserve __lsp_in!
-        sb __lsp_in @ !
-        0 sb @ strbuf_data sb @ strbuf_len + 65536 syscall.read
+        sb 65536 strbuf_reserve __lsp_in!
+        __lsp_in @ sb!
+        0 sb strbuf_data sb strbuf_len + 65536 syscall.read
         dup 0 <= if drop 0 ret end
-        dup sb @ 8 + sb @ strbuf_len rot + !
+        dup sb 8 + sb strbuf_len rot + !
     end
 end
 
@@ -223,31 +223,31 @@ end
 # The Content-Length the headers give (-1: none).
 word __lsp_length
     lines -1 0
-    with sl n i in
-        while i @ sl @ strlist_len < do
-            sl @ i @ strlist_get
-            with a l in
-                l @ 0 > if
-                    a @ l @ + 1 - u8@ 13 == if l l @ 1 - ! end
+    let sl n i in
+        while i sl strlist_len < do
+            sl i strlist_get
+            let a l in
+                l 0 > if
+                    a l + 1 - u8@ 13 == if l 1 - l! end
                 end
-                a @ l @ 58 index_of_byte
+                a l 58 index_of_byte
                 let c in
                     c 0 > if
-                        a @ c to_lower
+                        a c to_lower
                         2dup "content-length" streq
                         let ka kn yes in
                             ka kn str_free
                             yes if
-                                a @ c + 1 + l @ c - 1 - trim parse_int if n swap ! else drop end
+                                a c + 1 + l c - 1 - trim parse_int if n! else drop end
                             end
                         end
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        sl @ strlist_free
-        n @
+        sl strlist_free
+        n
     end
 end
 
@@ -358,22 +358,22 @@ end
 # UTF-16 code units from 0), clamped to its line's end and the text's.
 word lsp_offset
     0 0
-    with a n line ch at k in
+    let a n line ch at k in
         # (the line's start)
-        while k @ line @ < at @ n @ < and do
-            a @ at @ + n @ at @ - 10 index_of_byte
-            dup 0 < if drop at n @ ! else at at @ rot + 1 + ! k k @ 1 + ! end
+        while k line < at n < and do
+            a at + n at - 10 index_of_byte
+            dup 0 < if drop n at! else &at at rot + 1 + ! k 1 + k! end
         end
         0
-        while dup ch @ < at @ n @ < and do
-            a @ at @ + u8@ 10 == if drop at @ ret end
-            a @ at @ + n @ at @ - utf8_decode
+        while dup ch < at n < and do
+            a at + u8@ 10 == if drop at ret end
+            a at + n at - utf8_decode
             let cp size in
                 cp 65535 > if 2 else 1 end +
-                at at @ size + !
+                at size + at!
             end
         end
-        drop at @
+        drop at
     end
 end
 
@@ -382,30 +382,30 @@ end
 # text.
 word lsp_position
     0 0 0
-    with a n off line ch at in
+    let a n off line ch_ at in
         # (the lines before it)
-        off @ n @ min
+        off n min
         let e in
             begin
-                e at @ > if a @ at @ + e at @ - 10 index_of_byte else -1 end
+                e at > if a at + e at - 10 index_of_byte else -1 end
                 dup 0 < if drop break end
-                at at @ rot + 1 + ! line line @ 1 + !
+                &at at rot + 1 + ! line 1 + line!
             again
         end
-        while at @ off @ < at @ n @ < and do
-            a @ at @ + u8@ 10 == if
-                line line @ 1 + ! ch 0 ! at at @ 1 + !
-            elif a @ at @ + u8@ 128 < if
-                ch ch @ 1 + ! at at @ 1 + !
+        while at off < at n < and do
+            a at + u8@ 10 == if
+                line 1 + line! 0 ch_! at 1 + at!
+            elif a at + u8@ 128 < if
+                ch_ 1 + ch_! at 1 + at!
             else
-                a @ at @ + n @ at @ - utf8_decode
+                a at + n at - utf8_decode
                 let cp size in
-                    ch ch @ cp 65535 > if 2 else 1 end + !
-                    at at @ size + !
+                    ch_ cp 65535 > if 2 else 1 end + ch_!
+                    at size + at!
                 end
             end
         end
-        line @ ch @
+        line ch_
     end
 end
 
@@ -413,19 +413,19 @@ end
 # The UTF-16 code units of the UTF-8 text (LSP's length of it).
 word lsp_utf16_len
     0
-    with a n c in
-        while n @ 0 > do
-            a @ u8@ 128 < if
-                c c @ 1 + ! a a @ 1 + ! n n @ 1 - !
+    let a n c_ in
+        while n 0 > do
+            a u8@ 128 < if
+                c_ 1 + c_! a 1 + a! n 1 - n!
             else
-                a @ n @ utf8_decode
+                a n utf8_decode
                 let cp size in
-                    c c @ cp 65535 > if 2 else 1 end + !
-                    a a @ size + ! n n @ size - !
+                    c_ cp 65535 > if 2 else 1 end + c_!
+                    a size + a! n size - n!
                 end
             end
         end
-        c @
+        c_
     end
 end
 
@@ -471,20 +471,20 @@ word __lsp_hex_upper hex_char dup 96 > if 32 - end end
 word lsp_path_to_uri
     let a n in
         n 8 + strbuf_new "file://" strbuf_append 0
-        with sb i in
-            while i @ n < do
-                a i @ + u8@
+        let sb i in
+            while i n < do
+                a i + u8@
                 let b in
                     b __lsp_unreserved? if
-                        sb @ b strbuf_append_char sb swap !
+                        sb b strbuf_append_char sb!
                     else
-                        sb @ 37 strbuf_append_char b 4 shr __lsp_hex_upper strbuf_append_char
-                        b 15 band __lsp_hex_upper strbuf_append_char sb swap !
+                        sb 37 strbuf_append_char b 4 shr __lsp_hex_upper strbuf_append_char
+                        b 15 band __lsp_hex_upper strbuf_append_char sb!
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -504,28 +504,28 @@ word lsp_uri_to_path
     end
     let a n in
         n 1 + strbuf_new 0
-        with sb i in
-            while i @ n < do
-                a i @ + u8@
+        let sb i in
+            while i n < do
+                a i + u8@
                 let b in
-                    b 37 == i @ 2 + n < and if
-                        a i @ + 1 + u8@ hex_digit_value a i @ + 2 + u8@ hex_digit_value
+                    b 37 == i 2 + n < and if
+                        a i + 1 + u8@ hex_digit_value a i + 2 + u8@ hex_digit_value
                         let h l in
                             h 0 >= l 0 >= and if
-                                sb @ h 16 * l + strbuf_append_char sb swap !
-                                i i @ 3 + !
+                                sb h 16 * l + strbuf_append_char sb!
+                                i 3 + i!
                             else
-                                sb @ b strbuf_append_char sb swap !
-                                i i @ 1 + !
+                                sb b strbuf_append_char sb!
+                                i 1 + i!
                             end
                         end
                     else
-                        sb @ b strbuf_append_char sb swap !
-                        i i @ 1 + !
+                        sb b strbuf_append_char sb!
+                        i 1 + i!
                     end
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -573,12 +573,12 @@ end
 word lsp_docs
     __lsp_init
     strlist_new 0
-    with sl i in
-        while i @ __lsp_doc_uris @ strlist_len < do
-            __lsp_doc_texts @ i @ da_get if sl @ __lsp_doc_uris @ i @ strlist_get strlist_push sl swap ! end
-            i i @ 1 + !
+    let sl i in
+        while i __lsp_doc_uris @ strlist_len < do
+            __lsp_doc_texts @ i da_get if sl __lsp_doc_uris @ i strlist_get strlist_push sl! end
+            i 1 + i!
         end
-        sl @
+        sl
     end
 end
 
@@ -634,12 +634,12 @@ word __lsp_edit
             r "start" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
             sb strbuf_data sb strbuf_len
             r "end" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_offset
-            with s e in
-                e @ s @ < if e s @ ! end
+            let s e in
+                e s < if s e! end
                 # (the text after the range, kept, then the new text and it)
-                sb strbuf_data e @ + sb strbuf_len e @ - str_copy
+                sb strbuf_data e + sb strbuf_len e - str_copy
                 let ka kn in
-                    sb s @ strbuf_truncate ta tn strbuf_append ka kn strbuf_append drop
+                    sb s strbuf_truncate ta tn strbuf_append ka kn strbuf_append drop
                     ka kn str_free
                 end
             end

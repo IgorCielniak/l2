@@ -88,12 +88,12 @@ word iset_clear hm_clear end
 # Calls the quotation fn [*, ... | member] -> [*, ...] with each member on top
 # of the caller's stack.  fn may remove members but must not add any.
 word iset_each
-    0 with s fn i in
-        while i @ s @ hm_cap < do
-            s @ hm_flags i @ + u8@ 1 == if
-                s @ hm_keys i @ 8 * + @ fn @ qcall
+    0 let s fn i in
+        while i s hm_cap < do
+            s hm_flags i + u8@ 1 == if
+                s hm_keys i 8 * + @ fn qcall
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -327,11 +327,11 @@ end
 # of the caller's stack.  fn may remove members but must not add
 # any.
 word sset_each
-    0 with s fn i in
-        while i @ s @ 8 + @ < do
-            s @ __sset_slots i @ 32 * +
-            dup 8 + @ 1 u> if sset_slot_str fn @ qcall else drop end
-            i i @ 1 + !
+    0 let s fn i in
+        while i s 8 + @ < do
+            s __sset_slots i 32 * +
+            dup 8 + @ 1 u> if sset_slot_str fn qcall else drop end
+            i 1 + i!
         end
     end
 end

@@ -20,9 +20,9 @@ import net.sl
 # an empty stdin and the build directory t in the scratch directory; not
 # yet run.
 word ct-cmd
-    with p pn f fn in
-        p @ pn @ "/" starts_with? not if p @ pn @ scratch-path pn swap ! p swap ! end
-        l2s p @ pn @ cmd_arg f @ fn @ args "--temp-dir" cmd_arg "t" scratch-path cmd_arg
+    let p pn f fn in
+        p pn "/" starts_with? not if p pn scratch-path pn! p! end
+        l2s p pn cmd_arg f fn args "--temp-dir" cmd_arg "t" scratch-path cmd_arg
         target-env "" cmd_stdin
     end
 end
@@ -37,8 +37,8 @@ word ct-run ct-cmd run end
 word program-output
     out lines
     let sl in
-        "" sl strlist_len upto
-            sl swap strlist_get
+        "" sl strlist_len for j in
+            j sl swap strlist_get
             let l ln in
                 l ln "[info]" starts_with? l ln "[ctvm]" starts_with? or not if
                     l ln str_cat "\n" str_cat
@@ -163,13 +163,13 @@ test-each "--leak-check tracks mmap system calls"
     ( "two_regions" "raw_mmap raw_mmap 2dup < if swap end drop 16384 raw_munmap" -1 "munmap_calls=1" )
     ( "sites" "helper helper make-list drop" 1
     "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n[ctvm]   32 bytes at 0x" )
-    with n nn b bn leaks f fn in
+    let n nn b bn leaks f fn in
         # (middle: unmapping the end, then the start, of a region, the
         # kernel's ranges; two_regions: one munmap over two neighbouring
         # regions; sites: each leak names the word that mapped it and that
         # word's callers)
-        mmap-prelude n @ nn @ b @ bn @ leaks @ leak-case
-        f @ fn @ assert-contains
+        mmap-prelude n nn b bn leaks leak-case
+        f fn assert-contains
     end
 end
 
@@ -227,13 +227,13 @@ test-each "--leak-check tracks file descriptors"
     "close of fd 3, which is not open (closed twice?), in main" )
     ( "dup2" "open-file dup 9 syscall.dup2 drop syscall.close drop" 1 "fd 9 (dup2) still open, opened in main" )
     ( "stdio" "1 syscall.close drop" 0 "leaked_fds=0" )
-    with n nn b bn leaks f fn in
-        "fd_" n @ nn @ str_cat ".sl" str_cat
-        fd-prelude "word main " str_cat b @ bn @ str_cat " 0 end\n" str_cat write-scratch
+    let n nn b bn leaks f fn in
+        "fd_" n nn str_cat ".sl" str_cat
+        fd-prelude "word main " str_cat b bn str_cat " 0 end\n" str_cat write-scratch
         "--leak-check" ct-run
-        out+err "fd leak check " leaks @ if "failed" else "passed" end str_cat assert-contains
-        out+err f @ fn @ assert-contains
-        rc leaks @ assert=
+        out+err "fd leak check " leaks if "failed" else "passed" end str_cat assert-contains
+        out+err f fn assert-contains
+        rc leaks assert=
     end
 end
 
@@ -317,13 +317,13 @@ end
 # A line read from the descriptor, without its newline ("" at its end).
 word read-line
     64 strbuf_new 1 alloc
-    with fd sb c in
+    let fd sb c in
         begin
-            fd @ c @ 1 read 1 < if break end
-            c @ u8@ 10 == if break end
-            sb @ c @ u8@ strbuf_append_char sb swap !
+            fd c 1 read 1 < if break end
+            c u8@ 10 == if break end
+            sb c u8@ strbuf_append_char sb!
         again
-        sb @ strbuf_detach
+        sb strbuf_detach
     end
 end
 
@@ -353,13 +353,13 @@ test "an async HTTP server runs under --script"
             port "/hello" request "200 Hello from L2!\n" assert-str=
             # twenty at once: all connected and asked, then read
             20 da_new
-            with conns in
+            let conns in
                 20 for
                     port connect dup port "/hello" request-text send-text
-                    conns @ swap da_push conns swap !
+                    conns swap da_push conns!
                 end
-                conns @ da_len upto
-                    conns @ swap da_get recv-all response "200 Hello from L2!\n" assert-str=
+                conns da_len for j in
+                    j conns swap da_get recv-all response "200 Hello from L2!\n" assert-str=
                 end
             end
             idle "TP/1.1\r\n\r\n" send-text

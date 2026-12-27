@@ -17,7 +17,7 @@
 # is the call's: a breakpoint at the line has a place, and a debugger comes
 # to the call before it goes into the macro.
 #
-# The locals (with, let and a named for's index) are variables: a %line is
+# The locals (let and a named for's index) are variables: a %line is
 # followed by `;%l2at N SET` too, SET what the code after it sees (dw-see,
 # an id into dw-sets).  Where that changes a span starts, and each span is a
 # block of the word's (dw-children) with its locals, each one's place found
@@ -68,7 +68,6 @@ end
 
 # The types of locals and of structs' fields.
 const DW_T_CELL 0       # a number
-const DW_T_WITH 1       # a with block's cell: a number (its name reads as its address)
 const DW_T_STR 2
 const DW_T_PTR 3
 const DW_T_FLOAT 4
@@ -277,7 +276,7 @@ word dw-kind-type
 end
 
 #dw-see-local [*, first:int | i:int] -> [*]
-# The local i of a with or let block (a str's parts, NAME.ptr and NAME.len,
+# The local i of a let block (a str's parts, NAME.ptr and NAME.len,
 # are its own cells).
 word dw-see-local
     let first i in
@@ -287,7 +286,7 @@ word dw-see-local
             e.name_len@ 0x4000000000000000 band if ret end
             e.name@ e.name_len@ '.' oa-chr 0 >= if ret end
             first e.name@ e.name_len@ e.flags@ 2 band 0 !=
-            e.flags@ 2 band if DW_T_STR elif e.flags@ 1 band if e.kind_id@ dw-kind-type else DW_T_WITH end
+            e.flags@ 2 band if DW_T_STR else e.kind_id@ dw-kind-type end
             wdepth @ e.depth@ - e.cell@ dw-see
         end
     end
@@ -758,7 +757,6 @@ word dw-type-ref "    dd " type dw-type-label " - ..@l2dw_info" say end
 word dw-type-out
     match
         [0] => "    db 10, 'int', 0, 5, 8" say
-        [1] => "    db 10, 'cell', 0, 5, 8" say
         [2] =>
             "    db 11, 'str', 0, 16" say
             "    db 12, 'len', 0" say DW_T_CELL dw-type-ref
@@ -1168,7 +1166,8 @@ end
 # The types the locals use.
 word dw-types
     dw-nspans 0 == if ret end
-    DW_T_STRUCT for i in i dw-type-label ":" say i dw-type-out end
+    # (1 is none)
+    DW_T_STRUCT for i in i 1 != if i dw-type-label ":" say i dw-type-out end end
     # (the structs and enums named by the ones written too)
     begin
         0

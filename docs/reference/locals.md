@@ -1,11 +1,9 @@
 # Locals and scopes
 
-Names for values (`let`, `with`), and code that runs when a block is left (`defer`,
-`arena-scope`). (Part of the [language reference](README.md).)
+Names for values (`let`), and code that runs when a block is left (`defer`, `arena-scope`). (Part of the [language reference](README.md).)
 
 - [`let` locals](#let-locals)
 - [The address of a local: `&x`](#the-address-of-a-local-x)
-- [`with` locals](#with-locals)
 - [`defer`](#defer)
 - [`arena-scope`](#arena-scope)
 - [`let`, `defer` and `arena-scope` written in L2](#let-defer-and-arena-scope-written-in-l2)
@@ -17,14 +15,15 @@ let NAME1 NAME2 ... in BODY end
 let NAME:KIND ... in BODY end
 ```
 
-takes its values off the stack as `with` does (the last name gets the top), into
-the same kind of frame, but a name pushes its value: `x`, one load, where `with`
-needs `x @`. `NAME!` sets it (`0 x!`) and `NAME+!` adds to it: `V x+!` is `V x + x!`. Both
-exist only inside the block, and hide words of those names there: with a local `cell`, `cell!`
-sets the local. The compiler warns of it (`warning-local-hides-word`); another name for the local
-ends the doubt.
-`let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
-leave them as they leave `with` blocks.
+takes a value off the stack for each name (the last name gets the top) and gives it that name in
+BODY. A name pushes its value, `NAME!` sets it (`0 x!`) and `NAME+!` adds to it: `V x+!` is
+`V x + x!`. Both exist only inside the block, and hide words of those names there: with a local
+`cell`, `cell!` sets the local. The compiler warns of it (`warning-local-hides-word`); another name
+for the local ends the doubt.
+
+Each run of the block has its own cells, in a frame on the return stack: recursion, other words
+with the same names and async tasks each see their own. Blocks nest, and an inner block's name hides
+an outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue` out of the block.
 
 A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
 a [kind](kinds.md) and does not change the code, except one of two cells: `s:str` takes two
@@ -33,7 +32,9 @@ cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each a
 added to: a pointer and an integer is a pointer. With `float.sl` imported `NAME+!` adds floats when both
 are known to be floats, as `+` does ([kinds](kinds.md)). A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
-`parser-let-invalid`.
+`parser-let-invalid`. The words that open, close or leave blocks and forms are no names (`end`,
+`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `let`, `defer`, `arena-scope`, `match`,
+`word`, `struct`, `cstruct`, `cunion`, `ret`, `jmp`, `break`, `continue`).
 
 A name with a struct's kind has the words of the struct's fields, by the name: on `let
 p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `n p.pos.x+!`
@@ -44,7 +45,8 @@ A field the struct does not have is an error, `let-field-unknown`, unless a word
 whole name. Compile-time code and the interpreter have these words too. A library can give its own kinds
 such words (`ct-kind-fields`): `i ps.x@` on a `Soa` of [soa.sl](stdlib.md).
 
-`l2 migrate --rule with` writes `with` blocks as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
+Older programs have `with` blocks, whose names pushed the address of their cell. `l2 migrate` writes
+them as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
 
 ```l2
 import stdlib.sl
@@ -153,58 +155,8 @@ end
   addresses of its cells. A `for` loop's index has no cell to write to: `i let x in ... &x ... end`.
 - **A local hides a word.** `&x` is the word `x`'s address where no local is named `x`.
 - **Cost.** A local whose address is taken is kept in memory. All others are not changed by it.
-- `&x` of a `with` name is the same address as `x` alone gives.
 
 Compile-time code and the interpreter have `&x` too, and l2db's `print` knows it.
-
-## `with` locals
-
-```
-with NAME1 NAME2 ... in BODY end
-```
-
-pops one cell per name (the last name gets the top of the stack) into a frame of
-cells on the return stack, addressed through `rbp`. Inside the body a name pushes
-the address of its cell, as a global does: `x @` reads it and `x VALUE !` writes it.
-Each run of the block gets its own frame, so recursion, other words using the same
-names and async tasks each see their own locals; an inner block's name shadows an
-outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
-out of the block. The cells are valid only inside the block. A name is an
-identifier other than the words that open, close or leave blocks and forms (`end`,
-`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `let`,
-`defer`, `arena-scope`, `match`, `word`, `struct`, `cstruct`, `cunion`, `ret`,
-`jmp`, `break`, `continue`).
-
-```l2
-import stdlib.sl
-
-#hyp2 [*, a | b] -> [* | a*a+b*b]
-word hyp2
-  with a b in
-    a @ a @ *
-    b @ b @ * +
-  end
-end
-
-#fact [* | n] -> [* | n!]
-word fact
-  with n in
-    n @ 1 <= if 1 ret end
-    n @ 1 - fact n @ *
-  end
-end
-
-word main
-  3 4 hyp2 puti cr               # 25
-  10 fact puti cr
-  0
-end
-```
-
-```output
-25
-3628800
-```
 
 ## `defer`
 
@@ -212,9 +164,9 @@ end
 defer BODY end
 ```
 
-runs BODY where the scope it is in is left: the definition's body, a `with` or
+runs BODY where the scope it is in is left: the definition's body, a
 `let` block, or one run of a loop's body (`for`, `while`, `begin`, and the
-stdlib's loops built on them: `upto`, `range`, `foreach`, ...), whichever is
+stdlib's loops built on them: `range`, `foreach`, ...), whichever is
 innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
 `?ret`, `break`, `continue`), the latest defer first, and when a throw (except.sl)
 leaves the scope. Its tokens are compiled again at each of those places, with the
@@ -226,7 +178,7 @@ body belongs to the scope around the `try`.
 
 A scope whose defers may not all have run where it is left (one inside an `if`),
 or with a defer and a call that may throw, keeps a frame of three cells on the return
-stack, as a `with` block does: the previous scope on the thread's chain, the code
+stack, as a `let` block does: the previous scope on the thread's chain, the code
 running its defers on a throw, and a mask of the defers that ran. A call may throw
 when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
 call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
@@ -350,7 +302,7 @@ runs BODY with an arena of its own (arena.sl, which must be imported): `arena_cu
 it until the block ends, and it is freed (`arena_free`) wherever the block is left, as a
 `defer`'s body would run: its end, `ret`, `?ret`, `break`, `continue`, and a throw that
 leaves it (with except.sl imported before the code). The block is a scope for `defer` as a
-`with` block is. Scopes nest: the inner one is current until it ends, then the outer one
+`let` block is. Scopes nest: the inner one is current until it ends, then the outer one
 again. `1 arena_redirect` in a scope makes `alloc`, `free` and `realloc` (mem.sl) take the
 arena's memory until the scope ends, in the scopes inside it too: alloc gives the arena's
 memory (zeroed, 8-byte aligned), free of it does nothing (other memory is unmapped), realloc

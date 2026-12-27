@@ -13,17 +13,17 @@ inline word cap
 end
 
 #deep [* | a] -> [* | r]
-# Out of a loop in a with in a let, with a defer in each.
+# Out of a loop in a let in a let, with a defer in each.
 inline word deep
     let a in
         defer "A" write_buf end
-        0 with b in
+        0 let b in
             defer "B" write_buf end
-            b a 10 * !
+            a 10 * b!
             4 for i in
                 0 2 range j in
                     defer "j" write_buf end
-                    i 2 == if b @ i + j + ret end
+                    i 2 == if b i + j + ret end
                 end
             end
         end
@@ -77,7 +77,7 @@ end
 #frames [* | x] -> [*]
 word frames
     let x in
-        5 x with y z in
+        5 x let y z in
             defer "u" write_buf cr end
             2 for i in
                 9 >r
@@ -85,7 +85,7 @@ word frames
                 x i + deep puti "," write_buf
                 r> 9 != if "lost" write_buf end
             end
-            y @ puti z @ puti x puti
+            y puti z puti x puti
         end
     end
 end

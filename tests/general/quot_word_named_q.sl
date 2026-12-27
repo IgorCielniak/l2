@@ -8,7 +8,7 @@ word q 42 end
 word sq dup * end
 
 word add-to
-    with n in q( n | n @ + ) end
+    let n in q( n | n + ) end
 end
 
 word main

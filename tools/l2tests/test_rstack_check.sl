@@ -29,7 +29,7 @@ end
 # stdlib/*.sl then libs/*.sl, each in name order, as paths from the root.
 word modules
     strlist_new
-    with sl in
+    let sl in
         "libs" "stdlib"
         2 for
             let dir dirn in
@@ -38,13 +38,13 @@ word modules
                     dl dl_len for
                         dl dl dl_len r@ - dl_name
                         2dup ".sl" ends_with? if
-                            dir dirn "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
+                            dir dirn "/" str_cat 2swap str_cat sl -rot strlist_push sl!
                         else 2drop end
                     end
                 end
             end
         end
-        sl @
+        sl
     end
 end
 

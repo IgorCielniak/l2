@@ -17,6 +17,7 @@ error[parser-control-unclosed]: unclosed control structure at EOF
   12 |         2
      |         ^
      | = note: control-flow blocks must be explicitly closed
+     | = note: inside 'if' block opened at 11:7
      |
      = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
 note[ct-note-raised]: unclosed control structure at EOF

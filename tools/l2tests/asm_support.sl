@@ -114,9 +114,9 @@ word ra-mem
             2 - __ra_index @ swap strlist_get "*" s+ "1 2 4 8" ra-words s+ strlist_push
         else drop end
         "0 0 8 -8 127 -128 128 4096 -74565" ra-pick-int
-        with parts disp in
-            disp @ 0 != parts @ strlist_len 0 == or if parts @ disp @ int>s strlist_push parts swap ! end
-            parts @ " + " join "+ -" "- " replace "[" 2swap s+ "]" s+
+        let parts disp in
+            disp 0 != parts strlist_len 0 == or if parts disp int>s strlist_push parts! end
+            parts " + " join "+ -" "- " replace "[" 2swap s+ "]" s+
             size if size size-word " " s+ 2swap s+ end
         end
     end
@@ -142,26 +142,26 @@ word ra-rm 2 ra-below if ra-m else ra-r end end
 # An instruction of the kind (0 .. 19), or ok 0 when the kind does not fit
 # the instruction's size.
 word ra-kind
-    __ra_size @ with kind size in
-        kind @ match
+    __ra_size @ let kind size in
+        kind match
             [0] => "mov" ra-r ra-r op2
             [1] =>
                 2 ra-below if "mov" ra-m ra-r op2 else "mov" ra-r ra-m op2 end
             [2] =>
-                size @ 8 == if 18 ra-below dup 16 < if ra-imms else 16 == if 4886718345 else -4886718345 end end
+                size 8 == if 18 ra-below dup 16 < if ra-imms else 16 == if 4886718345 else -4886718345 end end
                 else __ra_imm @ end
-                with value in
-                    2 ra-below if "mov" ra-m ra-i op2 else "mov" ra-r value @ int>s op2 end
+                let value in
+                    2 ra-below if "mov" ra-m ra-i op2 else "mov" ra-r value int>s op2 end
                 end
             [3 | 4] =>
                 "add or adc sbb and sub xor cmp" ra-words
-                with o on in
+                let o on in
                     5 ra-below match
-                        [0] => o @ on @ ra-r ra-r op2
-                        [1] => o @ on @ ra-r ra-m op2
-                        [2] => o @ on @ ra-m ra-r op2
-                        [3] => o @ on @ ra-r ra-i op2
-                        [_] => o @ on @ ra-m ra-i op2
+                        [0] => o on ra-r ra-r op2
+                        [1] => o on ra-r ra-m op2
+                        [2] => o on ra-m ra-r op2
+                        [3] => o on ra-r ra-i op2
+                        [_] => o on ra-m ra-i op2
                     end
                 end
             [5] =>
@@ -171,11 +171,11 @@ word ra-kind
                     [_] => "test" ra-r ra-i op2
                 end
             [6] =>
-                size @ 1 == if "" 0 ret end
+                size 1 == if "" 0 ret end
                 "lea" ra-r 0 ra-mem op2
             [7] => "inc dec neg not mul div idiv" ra-words ra-rm op1
             [8] =>
-                size @ 1 == if "" 0 ret end
+                size 1 == if "" 0 ret end
                 5 ra-below match
                     [0] => "imul" ra-r ra-r op2
                     [1] => "imul" ra-r ra-m op2
@@ -192,18 +192,18 @@ word ra-kind
                 end
                 op2
             [10] =>
-                size @ 1 == if "" 0 ret end
-                size @ 2 == if 1 else 2 ra-below 1 + end
-                with src in
+                size 1 == if "" 0 ret end
+                size 2 == if 1 else 2 ra-below 1 + end
+                let src in
                     "movzx movsx" ra-words ra-r
-                    2 ra-below if src @ ra-mem else src @ ra-regs ra-pick end
+                    2 ra-below if src ra-mem else src ra-regs ra-pick end
                     op2
                 end
             [11] =>
                 "set" "e ne l g le ge b a z nz s ae be" ra-words s+
                 2 ra-below if 1 ra-mem else _ra_r8 @ ra-pick end op1
             [12] =>
-                size @ 1 == if "" 0 ret end
+                size 1 == if "" 0 ret end
                 "cmov" "e ne l g le ge b a" ra-words s+ ra-r
                 2 ra-below if ra-m else ra-r end op2
             [13] =>
@@ -216,20 +216,20 @@ word ra-kind
             [14] =>
                 "xmm" 16 ra-below int>s s+ "xmm" 16 ra-below int>s s+
                 "addsd subsd mulsd divsd sqrtsd ucomisd xorpd comisd" ra-words
-                with x xn y yn o on in
+                let x xn y yn o on in
                     8 ra-below match
-                        [0] => o @ on @ x @ xn @ y @ yn @ op2
-                        [1] => o @ on @ x @ xn @ 0 ra-mem op2
-                        [2] => "movq" x @ xn @ _ra_r64 @ ra-pick op2
-                        [3] => "movq" _ra_r64 @ ra-pick x @ xn @ op2
-                        [4] => "cvtsi2sd" x @ xn @ 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick op2
-                        [5] => "cvttsd2si" 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick x @ xn @ op2
-                        [6] => "movsd" x @ xn @ 0 ra-mem op2
-                        [_] => "movsd" 0 ra-mem x @ xn @ op2
+                        [0] => o on x xn y yn op2
+                        [1] => o on x xn 0 ra-mem op2
+                        [2] => "movq" x xn _ra_r64 @ ra-pick op2
+                        [3] => "movq" _ra_r64 @ ra-pick x xn op2
+                        [4] => "cvtsi2sd" x xn 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick op2
+                        [5] => "cvttsd2si" 2 ra-below if _ra_r32 @ else _ra_r64 @ end ra-pick x xn op2
+                        [6] => "movsd" x xn 0 ra-mem op2
+                        [_] => "movsd" 0 ra-mem x xn op2
                     end
                 end
             [15] =>
-                size @ 1 == if "" 0 ret end
+                size 1 == if "" 0 ret end
                 2 ra-below if "xchg" ra-r ra-m op2 else "xchg" ra-r ra-r op2 end
             [16] =>
                 10 ra-below match
@@ -237,7 +237,7 @@ word ra-kind
                     [5] => "rep movsb" [6] => "rep stosb" [7] => "cld" [8] => "leave" [_] => "ud2"
                 end
             [17] =>
-                size @ 4 < if "" 0 ret end
+                size 4 < if "" 0 ret end
                 6 ra-below match
                     [0] => "bswap" ra-r op1
                     [1] => "bt" ra-r 31 ra-below int>s op2
@@ -255,11 +255,11 @@ word ra-kind
                 end
             [_] =>
                 "cmpxchg xadd" ra-words
-                with o on in
+                let o on in
                     6 ra-below match
-                        [0] => o @ on @ ra-r ra-r op2
-                        [1] => o @ on @ ra-m ra-r op2
-                        [2] => "lock " o @ on @ s+ ra-m ra-r op2
+                        [0] => o on ra-r ra-r op2
+                        [1] => o on ra-m ra-r op2
+                        [2] => "lock " o on s+ ra-m ra-r op2
                         [3] => "lock " "inc dec" ra-words s+ ra-m op1
                         [4] => "mfence"
                         [_] => "pause"

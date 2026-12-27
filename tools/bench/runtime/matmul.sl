@@ -13,13 +13,9 @@ word at swap N * + 8 * + end
 #fill [*, m | k:float] -> [*]
 word fill
     let m k in
-        N upto
-            let i in
-                N upto
-                    let j in
-                        m i j at i j - int>float k f* i j + int>float f+ !
-                    end
-                end
+        N for i in
+            N for j in
+                m i j at i j - int>float k f* i j + int>float f+ !
             end
         end
     end
@@ -28,19 +24,15 @@ end
 #product [*, c, a | b] -> [*]
 word product
     let c a b in
-        N upto
-            let i in
-                N upto
-                    let j in
-                        c i j at 0.0
-                        0 while dup N < do
-                            swap over a i rot at @
-                            2 pick b swap j at @
-                            f* f+ swap 1 +
-                        end drop
-                        !
-                    end
-                end
+        N for i in
+            N for j in
+                c i j at 0.0
+                0 while dup N < do
+                    swap over a i rot at @
+                    2 pick b swap j at @
+                    f* f+ swap 1 +
+                end drop
+                !
             end
         end
     end

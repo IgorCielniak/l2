@@ -52,9 +52,9 @@ end
 # "--macro-profile FILE"); a check that it exits with 0 (a failure shows
 # stderr).
 word compile
-    with s sn f fn in
-        l2s 300000 cmd_timeout s @ sn @ cmd_arg "--no-artifact" cmd_arg
-        "--temp-dir" cmd_arg "build" scratch-path cmd_arg f @ fn @ args run
+    let s sn f fn in
+        l2s 300000 cmd_timeout s sn cmd_arg "--no-artifact" cmd_arg
+        "--temp-dir" cmd_arg "build" scratch-path cmd_arg f fn args run
         rc 0 == if ret end
         "exit " rc int>s str_cat ":\n" str_cat err py-text str_cat "" assert-str=
     end
@@ -100,17 +100,17 @@ end
 # it, joined by newlines (a new string).
 word previews
     py-splitlines
-    0 with sl keep in
+    0 let sl keep in
         strlist_new
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let a n in
                 a n "[macro-preview]" starts_with? a n "[rewrite-preview]" starts_with? or if
-                    keep 1 !
+                    1 keep!
                 else a n "  " starts_with? not if
-                    keep 0 !
+                    0 keep!
                 end end
-                keep @ if a n strlist_push end
+                keep if a n strlist_push end
             end
         end
         "\n" join
@@ -135,8 +135,8 @@ word profile-rows
     py-splitlines
     let sl in
         strlist_new
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "[macro-profile]" starts_with? -rot 2dup "total-ms" contains? not
             let ok a n inner in
                 ok inner and if
@@ -145,8 +145,8 @@ word profile-rows
                     a n split_ws
                     let f in
                         64 strbuf_new
-                        f strlist_len 4 min 1 max 1 - upto
-                            dup if swap 1 strbuf_append_char swap end
+                        f strlist_len 4 min 1 max 1 - for k in
+                            k dup if swap 1 strbuf_append_char swap end
                             f swap 1 + strlist_get strbuf_append
                         end
                         strbuf_detach strlist_push

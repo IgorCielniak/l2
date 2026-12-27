@@ -211,7 +211,7 @@ word acceptor_task
             let fd in
                 # (out of descriptors: some will be back soon)
                 fd 0 < if 100 async_sleep_ms continue end
-                q( fd | fd @ client_task ) task_start
+                q( fd | fd client_task ) task_start
             end
         again
     end
@@ -239,7 +239,7 @@ word main
         listener set_nonblocking drop
         "listening on http://127.0.0.1:" write_buf port puti cr
         task-group
-            q( listener | listener @ acceptor_task ) task_call acceptor!
+            q( listener | listener acceptor_task ) task_call acceptor!
         end
     end
     "served " write_buf served @ putu " requests, shutting down\n" write_buf

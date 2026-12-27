@@ -126,16 +126,16 @@ end
 # Where the byte next occurs from AT on (escaped ones, after a
 # backslash, skipped, but for a comment's newline), or the text's end.
 word __ll_skip_to
-    with a n at b in
-        while at @ n @ < do
-            a @ at @ + u8@
+    let a n at b in
+        while at n < do
+            a at + u8@
             let c in
-                c b @ == if at @ ret end
-                c 92 == b @ 96 != and b @ 10 != and if at at @ 1 + ! end
+                c b == if at ret end
+                c 92 == b 96 != and b 10 != and if at 1 + at! end
             end
-            at at @ 1 + !
+            at 1 + at!
         end
-        n @
+        n
     end
 end
 
@@ -165,79 +165,79 @@ word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
 # FROM that is one of OLD's, from its token I on, DELTA bytes further, in the
 # same state: I is that token, or how many OLD has.
 word __ll_lex
-    with a n toks at line lstart asm old oi from delta in
-        while at @ n @ < do
-            a @ n @ at @ __ll_space?
+    let a n toks at line lstart asm old oi from delta in
+        while at n < do
+            a n at __ll_space?
             let sp in
                 sp if
-                    a @ at @ + u8@ 10 == if line line @ 1 + ! lstart at @ 1 + ! end
-                    at at @ sp + !
+                    a at + u8@ 10 == if line 1 + line! at 1 + lstart! end
+                    at sp + at!
                 else
-                    old @ if
-                        lstart @ from @ > if
-                            old @ ll_ntoks at @ delta @ -
+                    old if
+                        lstart from > if
+                            old ll_ntoks at delta -
                             let on want in
-                                while oi @ on < if old @ oi @ 0 ll_tok want < else 0 end do oi oi @ 1 + ! end
-                                oi @ on < if
-                                    old @ oi @ 0 ll_tok want == if old @ oi @ __ll_tok_state asm @ == if toks @ oi @ ret end end
+                                while oi on < if old oi 0 ll_tok want < else 0 end do oi 1 + oi! end
+                                oi on < if
+                                    old oi 0 ll_tok want == if old oi __ll_tok_state asm == if toks oi ret end end
                                 end
                             end
                         end
                     end
-                    a @ at @ + u8@ at @ line @ at @ lstart @ -
+                    a at + u8@ at line at lstart -
                     let b s l c in
                         b 35 == if
                             # (a comment, to the end of the line)
-                            a @ n @ at @ 10 __ll_skip_to
+                            a n at 10 __ll_skip_to
                             let e in
-                                toks @ s e l c LK_COMMENT asm @ 8 shl bor __ll_push_tok toks swap !
-                                at e !
+                                toks s e l c LK_COMMENT asm 8 shl bor __ll_push_tok toks!
+                                e at!
                             end
                         else
-                            asm @ 2 == b 123 == and if
+                            asm 2 == b 123 == and if
                                 # (an :asm body, raw to its })
-                                a @ n @ at @ 125 __ll_skip_to 1 + n @ min
+                                a n at 125 __ll_skip_to 1 + n min
                                 let e in
-                                    toks @ s e l c LK_ASM asm @ 8 shl bor __ll_push_tok toks swap !
+                                    toks s e l c LK_ASM asm 8 shl bor __ll_push_tok toks!
                                     s
                                     while dup e < do
-                                        a @ over + u8@ 10 == if line line @ 1 + ! dup 1 + lstart swap ! end
+                                        a over + u8@ 10 == if line 1 + line! dup 1 + lstart! end
                                         1 +
                                     end
                                     drop
-                                    at e ! asm 0 !
+                                    e at! 0 asm!
                                 end
                             else
                                 b 34 == b 96 == or if
                                     # (a string or a backtick's text, to its closing quote)
-                                    a @ n @ at @ 1 + b __ll_skip_to 1 + n @ min
+                                    a n at 1 + b __ll_skip_to 1 + n min
                                     let e in
-                                        toks @ s e l c b 34 == if LK_STRING else LK_QUOTE end asm @ 8 shl bor __ll_push_tok
-                                        toks swap !
+                                        toks s e l c b 34 == if LK_STRING else LK_QUOTE end asm 8 shl bor __ll_push_tok
+                                        toks!
                                         s
                                         while dup e < do
-                                            a @ over + u8@ 10 == if line line @ 1 + ! dup 1 + lstart swap ! end
+                                            a over + u8@ 10 == if line 1 + line! dup 1 + lstart! end
                                             1 +
                                         end
                                         drop
-                                        at e !
+                                        e at!
                                     end
                                 else
-                                    b __ll_punct? if 1 else a @ n @ s __ll_pointer_star? end if
-                                        toks @ s s 1 + l c LK_PUNCT asm @ 8 shl bor __ll_push_tok toks swap !
-                                        at at @ 1 + !
+                                    b __ll_punct? if 1 else a n s __ll_pointer_star? end if
+                                        toks s s 1 + l c LK_PUNCT asm 8 shl bor __ll_push_tok toks!
+                                        at 1 + at!
                                     else
-                                        a @ n @ at @ __ll_word_end
+                                        a n at __ll_word_end
                                         let e kind in
-                                            toks @ s e l c kind asm @ 8 shl bor __ll_push_tok toks swap !
-                                            at e !
+                                            toks s e l c kind asm 8 shl bor __ll_push_tok toks!
+                                            e at!
                                             # (a newline between quotes)
                                             kind LK_CHAR == if
-                                                e s 1 + range a @ over + u8@ 10 == if line line @ 1 + ! 1 + lstart swap ! else drop end end
+                                                e s 1 + range j in j a over + u8@ 10 == if line 1 + line! 1 + lstart! else drop end end
                                             end
                                             # (`:asm NAME ... {`: the body after it)
-                                            a @ s + e s - ":asm" streq if asm 1 ! else
-                                                asm @ 1 == if asm 2 ! end
+                                            a s + e s - ":asm" streq if 1 asm! else
+                                                asm 1 == if 2 asm! end
                                             end
                                         end
                                     end
@@ -248,7 +248,7 @@ word __ll_lex
                 end
             end
         end
-        toks @ old @ if old @ ll_ntoks else 0 end
+        toks old if old ll_ntoks else 0 end
     end
 end
 
@@ -415,8 +415,8 @@ end
 # before them has.
 word ll_drop_defs
     let from in
-        ll_ndefs from - 0 max upto
-            from + dup ll_def_name
+        ll_ndefs from - 0 max for j in
+            j from + dup ll_def_name
             let d na nn in
                 ll_names @ na nn smap_remove drop ll_names!
                 d 7 ll_def 0 > if d 6 ll_def d 7 ll_def str_free end
@@ -545,10 +545,10 @@ end
 word __ll_field_type
     let pa pn f at in
         f at _ll_next
-        with t in
-            f t @ _ll_tok_text "struct" streq if t f t @ _ll_next ! end
-            t @ f _ll_ftoks ll_ntoks >= if -1 1 0 ret end
-            f t @ _ll_tok_text
+        let t_ in
+            f t_ _ll_tok_text "struct" streq if f t_ _ll_next t_! end
+            t_ f _ll_ftoks ll_ntoks >= if -1 1 0 ret end
+            f t_ _ll_tok_text
             let ta tn in
                 pa pn ta tn __ll_name
                 let na nn in
@@ -557,15 +557,15 @@ word __ll_field_type
                     na nn str_free
                     ta tn _ll_number? if ta tn "1" streq ta tn "2" streq or ta tn "4" streq or ta tn "8" streq or else 1 end
                     # (a count: the last token before the next field or end)
-                    t f t @ _ll_next !
-                    while t @ f _ll_ftoks ll_ntoks < do
-                        f t @ _ll_tok_text
+                    f t_ _ll_next t_!
+                    while t_ f _ll_ftoks ll_ntoks < do
+                        f t_ _ll_tok_text
                         let xa xn in
                             xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
                             xa xn _ll_number? if 1 ret end
                             xa xn "..." streq if 2 ret end
                         end
-                        t f t @ _ll_next !
+                        f t_ _ll_next t_!
                     end
                     0
                 end
@@ -611,16 +611,16 @@ word __ll_inner_words
         # read: only those there now)
         d ll_def_name nip
         d 1 + ll_ndefs
-        with sn i nd in
-            while i @ nd @ < if i @ 2 ll_def LD_FIELD == i @ ll_def_name d ll_def_name starts_with? and else 0 end do
-                i @ ll_def_name sn @ - swap sn @ + swap
+        let sn i nd in
+            while i nd < if i 2 ll_def LD_FIELD == i ll_def_name d ll_def_name starts_with? and else 0 end do
+                i ll_def_name sn - swap sn + swap
                 let xa xn in
                     # (the struct's own .size and .align and its .[] are at its name)
-                    i @ 4 ll_def d 4 ll_def != if
-                        pa pn ba bn f at kw xa xn i @ ll_effect __ll_field_word
+                    i 4 ll_def d 4 ll_def != if
+                        pa pn ba bn f at kw xa xn i ll_effect __ll_field_word
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
     end
@@ -692,13 +692,13 @@ word __ll_struct
                 end
             end
             f s _ll_next
-            with j in
-                while j @ f _ll_ftoks ll_ntoks < do
-                    f j @ _ll_tok_text
+            let j in
+                while j f _ll_ftoks ll_ntoks < do
+                    f j _ll_tok_text
                     let ta tn in
-                        ta tn "end" streq if f j @ _ll_next ret end
+                        ta tn "end" streq if f j _ll_next ret end
                         ta tn "field" streq ta tn "cfield" streq or if
-                            f j @ _ll_next
+                            f j _ll_next
                             let fl in
                                 fl f _ll_ftoks ll_ntoks < if
                                     pa pn f s f _ll_ftoks i 0 ll_tok fl
@@ -707,9 +707,9 @@ word __ll_struct
                             end
                         end
                     end
-                    j f j @ _ll_next !
+                    f j _ll_next j!
                 end
-                j @
+                j
             end
         end
     end
@@ -1248,7 +1248,7 @@ word __ll_free
     ll_paths @ 0 == if ret end
     __ll_hole_t 0 !
     __ll_stamps @ da_free
-    __ll_missed @ strlist_len upto __ll_missed @ swap strlist_get str_free end
+    __ll_missed @ strlist_len for j in j __ll_missed @ swap strlist_get str_free end
     __ll_missed @ strlist_free
     0
     while dup ll_paths @ strlist_len < do
@@ -1267,7 +1267,7 @@ word __ll_free
     drop
     ll_paths @ strlist_free ll_texts @ strlist_free ll_toks @ da_free ll_defs @ da_free
     ll_names @ smap_free ll_seen @ smap_free
-    ll_made @ strlist_len upto ll_made @ swap strlist_get str_free end
+    ll_made @ strlist_len for j in j ll_made @ swap strlist_get str_free end
     ll_made @ strlist_free ll_made_at @ smap_free
     __ll_forms @ if
         __ll_forms @ smap_free 0 __ll_forms!
@@ -1398,7 +1398,7 @@ end
 
 #__ll_newlines [*, addr | len] -> [* | n]
 word __ll_newlines
-    let a n in 0 n upto a + u8@ 10 == if 1 + end end end
+    let a n in 0 n for j in j a + u8@ 10 == if 1 + end end end
 end
 
 #__ll_def_word? [*, addr | len] -> [* | flag]
@@ -1478,11 +1478,11 @@ end
 # Whether the imported files are as they were read, and the imports that
 # named none still do.
 word __ll_files_same?
-    ll_paths @ strlist_len 1 - upto
-        1 + dup ll_paths @ swap strlist_get file_mtime_ns swap __ll_stamps @ swap da_get != if 0 ret end
+    ll_paths @ strlist_len 1 - for j in
+        j 1 + dup ll_paths @ swap strlist_get file_mtime_ns swap __ll_stamps @ swap da_get != if 0 ret end
     end
-    __ll_missed @ strlist_len 2 / upto
-        2 * dup __ll_missed @ swap strlist_get rot 1 + __ll_missed @ swap strlist_get
+    __ll_missed @ strlist_len 2 / for j in
+        j 2 * dup __ll_missed @ swap strlist_get rot 1 + __ll_missed @ swap strlist_get
         __ll_resolve if str_free 0 ret end 2drop
     end
     1
@@ -1625,12 +1625,10 @@ end
 # a C type: that depends on the two tokens before (__ll_type_name?).
 word __ll_structs_at
     let i in
-        0 2 upto
-            let k in
-                i k + 0 _ll_ftoks ll_ntoks < if
-                    0 i k + _ll_tok_text "struct" streq if
-                        0 i k + __ll_type_name? if k 1 + bor end
-                    end
+        0 2 for k in
+            i k + 0 _ll_ftoks ll_ntoks < if
+                0 i k + _ll_tok_text "struct" streq if
+                    0 i k + __ll_type_name? if k 1 + bor end
                 end
             end
         end
@@ -1682,26 +1680,26 @@ end
 # trimmed (a new string).
 word _ll_effect_in
     0
-    with a n p in
-        while p @ n @ < do
-            a @ p @ + u8@ 91 == if
-                a @ p @ + n @ p @ - 93 index_of_byte
+    let a n p in
+        while p n < do
+            a p + u8@ 91 == if
+                a p + n p - 93 index_of_byte
                 let q in
                     q 0 >= if
-                        p @ q + 1 +
-                        while dup n @ < if a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                        p q + 1 +
+                        while dup n < if a over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
                         let r in
-                            a @ r + n @ r - "->" starts_with? if
+                            a r + n r - "->" starts_with? if
                                 r 2 +
-                                while dup n @ < if a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                                while dup n < if a over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
                                 let s in
-                                    s n @ < if
-                                        a @ s + u8@ 91 == if
-                                            a @ s + n @ s - 93 index_of_byte
+                                    s n < if
+                                        a s + u8@ 91 == if
+                                            a s + n s - 93 index_of_byte
                                             let t in
                                                 t 0 >= if
-                                                    "[" a @ p @ + 1 + q 1 - trim str_cat "] -> [" __ll_cat_on
-                                                    a @ s + 1 + t 1 - trim __ll_cat_on "]" __ll_cat_on 1 ret
+                                                    "[" a p + 1 + q 1 - trim str_cat "] -> [" __ll_cat_on
+                                                    a s + 1 + t 1 - trim __ll_cat_on "]" __ll_cat_on 1 ret
                                                 end
                                             end
                                         end
@@ -1712,7 +1710,7 @@ word _ll_effect_in
                     end
                 end
             end
-            p p @ 1 + !
+            p 1 + p!
         end
         0 0 0
     end
@@ -1784,20 +1782,20 @@ word __ll_effect_find
             let ls le in
                 # (its own line, then the comment block above it, nearest first)
                 16 da_new ls da_push le da_push ls
-                with lines cursor in
-                    while cursor @ 0 > lines @ da_len 80 < and do
-                        a n cursor @ 1 - _ll_line_at
+                let lines cursor_ in
+                    while cursor_ 0 > lines da_len 80 < and do
+                        a n cursor_ 1 - _ll_line_at
                         let ps pe in
                             a ps + pe ps - ltrim
                             let ta tn in
                                 ta tn __ll_starts? not if
-                                    lines @ da_len 2 == a ps + pe ps - _ll_modifier_line? and if
-                                        lines @ ps da_push pe da_push lines swap ! cursor ps !
+                                    lines da_len 2 == a ps + pe ps - _ll_modifier_line? and if
+                                        lines ps da_push pe da_push lines! ps cursor_!
                                     else
-                                        cursor 0 !
+                                        0 cursor_!
                                     end
                                 else
-                                    lines @ ps da_push pe da_push lines swap ! cursor ps !
+                                    lines ps da_push pe da_push lines! ps cursor_!
                                 end
                             end
                         end
@@ -1806,8 +1804,8 @@ word __ll_effect_find
                     while dup 0 >= do
                         let headers in
                             0
-                            while dup lines @ da_len < do
-                                lines @ over da_get lines @ 2 pick 1 + da_get
+                            while dup lines da_len < do
+                                lines over da_get lines 2 pick 1 + da_get
                                 let s e in
                                     a s + e s - 35 index_of_byte
                                     let h in
@@ -1815,7 +1813,7 @@ word __ll_effect_find
                                             a s + h + e s - h -
                                             let ca cn in
                                                 headers not ca cn __ll_header? or if
-                                                    ca 1 + cn 1 - _ll_effect_in if lines @ da_free rot drop ret end
+                                                    ca 1 + cn 1 - _ll_effect_in if lines da_free rot drop ret end
                                                     2drop
                                                 end
                                             end
@@ -1829,7 +1827,7 @@ word __ll_effect_find
                         end
                     end
                     drop
-                    lines @ da_free
+                    lines da_free
                 end
             end
         end
@@ -1848,28 +1846,28 @@ word ll_doc
             a n at _ll_effect_above if drop else 2drop at end a n rot
             _ll_line_at drop
             strlist_new
-            with cursor sl in
-                while cursor @ 0 > do
-                    a n cursor @ 1 - _ll_line_at
+            let cursor_ sl in
+                while cursor_ 0 > do
+                    a n cursor_ 1 - _ll_line_at
                     let ps pe in
                         a ps + pe ps - ltrim
                         let ta tn in
                             ta tn __ll_starts? if
-                                sl @ ta 1 + tn 1 - trim strlist_push sl swap ! cursor ps !
+                                sl ta 1 + tn 1 - trim strlist_push sl! ps cursor_!
                             else
-                                cursor 0 !
+                                0 cursor_!
                             end
                         end
                     end
                 end
-                256 strbuf_new sl @ strlist_len
+                256 strbuf_new sl strlist_len
                 while dup 0 > do
                     1 -
-                    over sl @ 2 pick strlist_get strbuf_append drop
+                    over sl 2 pick strlist_get strbuf_append drop
                     dup if over 10 strbuf_append_char drop end
                 end
                 drop strbuf_detach
-                sl @ strlist_free
+                sl strlist_free
             end
         end
     end
@@ -1887,14 +1885,14 @@ word ll_tok_index
         f _ll_ftoks
         let t in
             0 t ll_ntoks
-            with lo hi in
-                while lo @ hi @ < do
-                    lo @ hi @ + 2 /
+            let lo hi in
+                while lo hi < do
+                    lo hi + 2 /
                     let mid in
-                        t mid 0 ll_tok off > if hi mid ! else lo mid 1 + ! end
+                        t mid 0 ll_tok off > if mid hi! else mid 1 + lo! end
                     end
                 end
-                lo @ 1 -
+                lo 1 -
             end
         end
     end
@@ -1932,14 +1930,14 @@ word ll_body
         d 3 ll_def _ll_ftoks ll_ntoks
         let f from n in
             from from
-            with k last in
-                while k @ n < dup if drop f k @ _ll_toplevel? not end do
-                    f k @ _ll_tok_kind LK_WORD == if
-                        f k @ _ll_tok_text "end" streq if last k @ ! end
+            let k last_ in
+                while k n < dup if drop f k _ll_toplevel? not end do
+                    f k _ll_tok_kind LK_WORD == if
+                        f k _ll_tok_text "end" streq if k last_! end
                     end
-                    k k @ 1 + !
+                    k 1 + k!
                 end
-                from last @
+                from last_
             end
         end
     end
@@ -2034,22 +2032,22 @@ end
 # its two cells, NAME.ptr and NAME.len.
 word __ll_side
     strlist_new 0 0
-    with a n sl s i in
-        while i @ n @ <= do
-            i @ n @ == a @ i @ n @ __ll_sep? or if
-                a @ s @ + i @ s @ - trim _ll_no_register __ll_no_mark
+    let a n sl s i in
+        while i n <= do
+            i n == a i n __ll_sep? or if
+                a s + i s - trim _ll_no_register __ll_no_mark
                 let ta tn in
                     ta tn ":str" ends_with? if
-                        sl @ ta tn 4 - ".ptr" __ll_name2 strlist_push ta tn 4 - ".len" __ll_name2 strlist_push sl swap !
+                        sl ta tn 4 - ".ptr" __ll_name2 strlist_push ta tn 4 - ".len" __ll_name2 strlist_push sl!
                     elif tn 0 > ta tn "*" streq not and if
-                        sl @ ta tn strlist_push sl swap !
+                        sl ta tn strlist_push sl!
                     end
                 end
-                s i @ 1 + !
+                i 1 + s!
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        sl @
+        sl
     end
 end
 
@@ -2105,8 +2103,8 @@ end
 const BK_IF 1
 const BK_WHILE 2
 const BK_BEGIN 3
-const BK_FOR 4          # upto and range too
-const BK_LET 5          # with too, and arena-scope: its end changes nothing
+const BK_FOR 4          # range too
+const BK_LET 5          # arena-scope too: its end changes nothing
 const BK_MATCH 6
 const BK_DEFER 7
 const BK_TRY 8
@@ -2115,7 +2113,7 @@ const BK_TRY 8
 # Whether the word is a loop that runs its body once for each number or
 # element.
 word __ll_loop?
-    "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" 2swap _ll_word_in?
+    "for range foreach da_foreach strlist_foreach foreach_gen" 2swap _ll_word_in?
 end
 
 #__ll_st_copy [* | st] -> [* | st]
@@ -2284,7 +2282,7 @@ word __ll_walk_close
 end
 
 #__ll_walk_header [*, w:StackWalk, i | to] -> [* | next]
-# The names after the let or with at token i, up to its in: taken off the
+# The names after the let at token i, up to its in: taken off the
 # stack, in scope.
 word __ll_walk_header
     let w:StackWalk i to in
@@ -2318,7 +2316,7 @@ word __ll_walk_header
 end
 
 #__ll_walk_loop [*, w:StackWalk, i | to] -> [* | next]
-# The for, upto, range or foreach at token i: what it takes, the name it
+# The for, range or foreach at token i: what it takes, the name it
 # gives its index (`for NAME in`), and what each turn finds on top.
 word __ll_walk_loop
     let w:StackWalk i to in
@@ -2328,13 +2326,10 @@ word __ll_walk_loop
             w a n "range" streq if 2 else a n "foreach_gen" streq not end __ll_walk_pop
             w BK_FOR w.st@ __ll_st_copy __ll_walk_open drop
             i 2 + to < if w.file@ i 2 + "in" _ll_tok_is? else 0 end
-            a n "foreachwith" streq or i 1 + to < and
             let named in
                 named if w.locals@ w.file@ i 1 + _ll_tok_text strlist_push w.locals! end
-                a n "upto" streq a n "range" streq or named not and if w "i" __ll_walk_push end
                 "foreach da_foreach foreach_gen" a n _ll_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
                 a n "strlist_foreach" streq if w "addr" __ll_walk_push w "len" __ll_walk_push end
-                a n "foreachwith" streq if i 2 + ret end
                 named if i 3 + else i 1 + end
             end
         end
@@ -2447,7 +2442,7 @@ word __ll_walk_block
                 dup 0 < if drop i 1 + else w i rot __ll_walk_clause end ret
             end
             w.file@ i _ll_tok_kind LK_WORD != if 0 ret end
-            a n "let" streq a n "with" streq or if w i to __ll_walk_header ret end
+            a n "let" streq if w i to __ll_walk_header ret end
             i 1 +
             a n "if" streq if
                 w 1 __ll_walk_pop
@@ -2555,7 +2550,7 @@ word __ll_ends_even?
                             else open 0 da_push open! end
                         elif a n "elif" streq if
                             open da_len if open open da_len 1 - 1 da_set_at end
-                        elif "let with while begin match defer arena-scope task-group task-group-ms and-if or-if try" a n _ll_word_in? a n __ll_loop? or if
+                        elif "let while begin match defer arena-scope task-group task-group-ms and-if or-if try" a n _ll_word_in? a n __ll_loop? or if
                             open 0 da_push open!
                         elif a n "end" streq a n "again" streq or if
                             open da_len 0 == if open da_free 0 ret end
@@ -2717,7 +2712,7 @@ const LS_QUOTATION 2        # a q( ), which sees its copies alone
 const LS_MATCH 3
 
 global __lu_blocks          # those open (a dyn_arr of LlScope)
-global __lu_names           # the names in scope: the token, what it declares (a token), 1 for a value
+global __lu_names           # the names in scope: the token, and what it declares (a token)
 global __lu_floor           # the first one that can be seen
 global __lu_of              # per token from __lu_from on: the declaration it names + 1, 0 for none
 global __lu_from
@@ -2754,28 +2749,26 @@ word __lu_inner __lu_blocks @ dup da_len if da_last LlScope.kind@ else drop -1 e
 #__lu_mark [*, i:int | decl:int] -> [*]
 word __lu_mark let i d in __lu_of @ i __lu_from @ - 8 * + d 1 + ! end end
 
-#__lu_declare [*, i:int, decl:int | value:flag] -> [*]
+#__lu_declare [*, i:int | decl:int] -> [*]
 # Token i names a local from here on.
 word __lu_declare
-    let i d v in
+    let i d in
         i d __lu_mark
-        __lu_names @ i da_push d da_push v da_push __lu_names!
+        __lu_names @ i da_push d da_push __lu_names!
     end
 end
 
-#__lu_find [*, name:ptr | len:int] -> [*, decl:int | value:flag]
-# What declares the name (-1 0: nothing that can be seen here).
+#__lu_find [*, name:ptr | len:int] -> [* | decl:int]
+# What declares the name (-1: nothing that can be seen here).
 word __lu_find
     let a n in
         __lu_names @ da_len let i in
             while i __lu_floor @ > do
-                i 3 - i!
-                __lu_names @ i da_get __lu_text 58 _ll_cut a n streq if
-                    __lu_names @ i 1 + da_get __lu_names @ i 2 + da_get ret
-                end
+                i 2 - i!
+                __lu_names @ i da_get __lu_text 58 _ll_cut a n streq if __lu_names @ i 1 + da_get ret end
             end
         end
-        -1 0
+        -1
     end
 end
 
@@ -2784,25 +2777,25 @@ end
 word __lu_use
     let i in
         i __lu_text let a n in
-            a n __lu_find drop dup 0 >= if i swap __lu_mark ret end drop
-            n 1 > if a u8@ '&' == else 0 end if a 1 + n 1 - __lu_find drop dup 0 >= if i swap __lu_mark else drop end ret end
+            a n __lu_find dup 0 >= if i swap __lu_mark ret end drop
+            n 1 > if a u8@ '&' == else 0 end if a 1 + n 1 - __lu_find dup 0 >= if i swap __lu_mark else drop end ret end
             a n ll_local_set for cut in
-                a n 1 - cut - __lu_find if i swap __lu_mark ret end drop
+                a n 1 - cut - __lu_find dup 0 >= if i swap __lu_mark ret end drop
             end
             a n 46 _ll_cut let ba bn in
-                bn 0 > bn n < and if ba bn __lu_find if i swap __lu_mark else drop end end
+                bn 0 > bn n < and if ba bn __lu_find dup 0 >= if i swap __lu_mark else drop end end
             end
         end
     end
 end
 
-#__lu_names_to [*, i:int | value:flag] -> [* | j:int]
+#__lu_names_to [* | i:int] -> [* | j:int]
 # The names from token i up to `in`, declared after it; the token after it.
 word __lu_names_to
-    let i v in
+    let i in
         i while dup __lu_to @ < if dup "in" __lu_is? not else 0 end do 1 + end
         let j in
-            j i - 0 max for k in __lu_f @ i k + _ll_tok_kind LK_WORD == if i k + i k + v __lu_declare end end
+            j i - 0 max for k in __lu_f @ i k + _ll_tok_kind LK_WORD == if i k + dup __lu_declare end end
             j 1 +
         end
     end
@@ -2818,8 +2811,8 @@ word __lu_quotation
             LS_QUOTATION __lu_open
             __lu_names @ da_len let first in
                 bar i 2 + - 0 max for k in
-                    i 2 + k + dup __lu_text 58 _ll_cut __lu_find let t d v in
-                        t d 0 < if t else d end 1 __lu_declare
+                    i 2 + k + dup __lu_text 58 _ll_cut __lu_find let t d in
+                        t d 0 < if t else d end __lu_declare
                     end
                 end
                 first __lu_floor!
@@ -2836,9 +2829,9 @@ word __lu_clause
         __lu_names @ __lu_blocks @ da_last LlScope.names@ da_truncate __lu_names!
         __lu_f @ i __lu_to @ _ll_clause_end let e in
             i 1 + __lu_text 46 index_of_byte 0 > i 2 + "|" __lu_is? not and __lu_f @ i 1 + _ll_tok_kind LK_WORD == and if
-                e i - 2 - 0 max for k in i 2 + k + dup 1 __lu_declare end
+                e i - 2 - 0 max for k in i 2 + k + dup __lu_declare end
             else
-                __lu_f @ i __lu_to @ _ll_clause_name dup 0 > if dup 1 __lu_declare else drop end
+                __lu_f @ i __lu_to @ _ll_clause_name dup 0 > if dup __lu_declare else drop end
             end
             e 1 +
         end
@@ -2850,8 +2843,8 @@ end
 word __lu_opener?
     let a n in
         a n match
-            ["if" | "while" | "for" | "upto" | "range" | "begin" | "defer" | "arena-scope" | "task-group" | "task-group-ms"
-                | "and-if" | "or-if" | "try" | "foreach" | "foreachwith" | "da_foreach" | "strlist_foreach" | "foreach_gen"
+            ["if" | "while" | "for" | "range" | "begin" | "defer" | "arena-scope" | "task-group" | "task-group-ms"
+                | "and-if" | "or-if" | "try" | "foreach" | "da_foreach" | "strlist_foreach" | "foreach_gen"
                 | "sq-insert" | "sq-update" | "sq-transaction"] => 1
             [_] => a n ".foreach" ends_with?
         end
@@ -2873,8 +2866,8 @@ word __lu_step
         end
         __lu_f @ i _ll_tok_kind LK_WORD != if i 1 + ret end
         i "q" __lu_is? i 1 + "(" __lu_is? and if i 1 + __lu_text drop i __lu_text drop 1 + == if i __lu_quotation ret end end
-        i "let" __lu_is? i "sq-each" __lu_is? or i "with" __lu_is? or if
-            LS_BLOCK __lu_open i 1 + i "with" __lu_is? not __lu_names_to ret
+        i "let" __lu_is? i "sq-each" __lu_is? or if
+            LS_BLOCK __lu_open i 1 + __lu_names_to ret
         end
         i "end" __lu_is? i "again" __lu_is? or if __lu_close i 1 + ret end
         # (elif takes the if after it back)
@@ -2882,7 +2875,7 @@ word __lu_step
         i "match" __lu_is? if LS_MATCH __lu_open i 1 + ret end
         # (the name of a loop, `N for NAME in`, and of a library's block)
         i 2 + "in" __lu_is? if __lu_f @ i 1 + _ll_tok_kind LK_WORD == i 1 + "|" __lu_is? not and else 0 end if
-            i 1 + "end" __lu_is? not if LS_BLOCK __lu_open i 1 + 1 __lu_names_to ret end
+            i 1 + "end" __lu_is? not if LS_BLOCK __lu_open i 1 + __lu_names_to ret end
         end
         i __lu_text __lu_opener? if LS_BLOCK __lu_open i 1 + ret end
         i __lu_use i 1 +
@@ -2936,8 +2929,8 @@ end
 word __ll_str_local?
     let sl a n in
         0
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let ea en in
                 en n 4 + == if ea n a n streq ea n + 4 ":str" streq and else 0 end if drop 1 end
             end
@@ -2948,50 +2941,50 @@ end
 #__ll_step [*, file, i, kind, text, text_len, stack:ptr | locals] -> [* | stack:ptr]
 # The stack after token i (0: not known from here on).
 word __ll_step
-    with f i kind ta tn st locals in
-        kind @ LK_STRING == if st @ "addr" strlist_push "len" strlist_push ret end
-        kind @ LK_CHAR == if st @ ta @ tn @ strlist_push ret end
-        ta @ tn @ _ll_number? if st @ ta @ tn @ strlist_push ret end
-        locals @ ta @ tn @ strlist_contains? if
+    let f i kind ta tn st locals in
+        kind LK_STRING == if st "addr" strlist_push "len" strlist_push ret end
+        kind LK_CHAR == if st ta tn strlist_push ret end
+        ta tn _ll_number? if st ta tn strlist_push ret end
+        locals ta tn strlist_contains? if
             # (a str local: its two cells)
-            locals @ ta @ tn @ __ll_str_local? if
-                st @ ta @ tn @ ".ptr" __ll_name2 strlist_push ta @ tn @ ".len" __ll_name2 strlist_push ret
+            locals ta tn __ll_str_local? if
+                st ta tn ".ptr" __ll_name2 strlist_push ta tn ".len" __ll_name2 strlist_push ret
             end
-            st @ ta @ tn @ strlist_push ret
+            st ta tn strlist_push ret
         end
         # (NAME! sets a let local, NAME+! adds to it: its cells taken)
-        ta @ tn @ ll_local_set for cut in
-            locals @ ta @ tn @ 1 - cut - strlist_contains? if
-                st @ locals @ ta @ tn @ 1 - cut - __ll_str_local? if 2 else 1 end __ll_pop not if 0 ret end
-                st @ ret
+        ta tn ll_local_set for cut in
+            locals ta tn 1 - cut - strlist_contains? if
+                st locals ta tn 1 - cut - __ll_str_local? if 2 else 1 end __ll_pop not if 0 ret end
+                st ret
             end
         end
-        tn @ 1 > ta @ u8@ 38 == and if st @ ta @ tn @ strlist_push ret end
-        ta @ tn @ ll_find
-        dup 0 < if drop f @ i @ ll_field_def 1 else 0 end
+        tn 1 > ta u8@ 38 == and if st ta tn strlist_push ret end
+        ta tn ll_find
+        dup 0 < if drop f i ll_field_def 1 else 0 end
         let d local in
             d 0 < if
                 # (a global's words)
-                ta @ tn @ ll_global_part 0 == if 0 ret end
-                ta @ tn @ + 1 - u8@ '@' == if st @ ta @ tn @ strlist_push ret end
-                st @ 1 __ll_pop if st @ else 0 end ret
+                ta tn ll_global_part 0 == if 0 ret end
+                ta tn + 1 - u8@ '@' == if st ta tn strlist_push ret end
+                st 1 __ll_pop if st else 0 end ret
             end
-            d 2 ll_def dup LD_CONST == swap LD_GLOBAL == or if st @ ta @ tn @ strlist_push ret end
+            d 2 ll_def dup LD_CONST == swap LD_GLOBAL == or if st ta tn strlist_push ret end
             d ll_effect d ll_def_name _ll_items
             let ins outs ok in
                 ok not if 0 ret end
                 # (p.x@: the struct's address is p's)
-                st @ ins strlist_len local - 0 max __ll_pop
+                st ins strlist_len local - 0 max __ll_pop
                 ins strlist_free
                 not if outs strlist_free 0 ret end
                 0
                 while dup outs strlist_len < do
-                    st @ outs 2 pick strlist_get strlist_push st swap !
+                    st outs 2 pick strlist_get strlist_push st!
                     1 +
                 end
                 drop
                 outs strlist_free
-                st @
+                st
             end
         end
     end
@@ -3033,9 +3026,9 @@ end
 word _ll_cut
     let a n ch in
         0
-        with j in
-            while j @ n < if a j @ + u8@ ch != else 0 end do j j @ 1 + ! end
-            a j @
+        let j in
+            while j n < if a j + u8@ ch != else 0 end do j 1 + j! end
+            a j
         end
     end
 end
@@ -3064,8 +3057,8 @@ word _ll_set_root
     end
     strlist_push "/usr/local/share/l2" strlist_push "/usr/share/l2" strlist_push "/usr/lib/l2" strlist_push
     let ea en dirs in
-        dirs strlist_len upto
-            dirs swap strlist_get
+        dirs strlist_len for j in
+            j dirs swap strlist_get
             2dup __ll_tree? if
                 str_copy ll_root_n! ll_root!
                 ea en str_free dirs 0 strlist_get str_free dirs strlist_free ret

@@ -169,22 +169,22 @@ word spawn_food
         rand syscall.getpid + CELLS %
         0
         0
-        with start tried found in
-            while tried @ CELLS < do
-                start @ tried @ + CELLS %
+        let start tried found in
+            while tried CELLS < do
+                start tried + CELLS %
                 dup b swap 1 - arr_get 0 == if
                     dup WIDTH % s swap state_food_x!
                     dup WIDTH / s swap state_food_y!
                     drop
-                    1 found swap !
-                    CELLS tried swap !
+                    1 found!
+                    CELLS tried!
                 else
                     drop
-                    tried @ 1 + tried swap !
+                    tried 1 + tried!
                 end
             end
 
-            found @ 0 == if
+            found 0 == if
                 s 1 state_win!
             end
         end

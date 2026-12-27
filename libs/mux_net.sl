@@ -407,7 +407,7 @@ word __accept
             MuxLink.size halloc dup MuxLink.size memzero as MuxLink let l:MuxLink in
                 sv l.sv! fd as Fd l.fd! -1 as Fd l.tty!
                 256 strbuf_new l.in! 256 strbuf_new l.out!
-                sv.m@ Mux.loop@ fd as Fd EPOLLIN q( l | l @ as MuxLink __link_event ) ev_on_fd l.watch!
+                sv.m@ Mux.loop@ fd as Fd EPOLLIN q( l | l as MuxLink __link_event ) ev_on_fd l.watch!
                 sv.links@ l da_push sv.links!
             end
         end
@@ -417,7 +417,7 @@ end
 #__sv_listens [* | sv:MuxServer] -> [*]
 word __sv_listens
     let sv:MuxServer in
-        sv.m@ Mux.loop@ sv.listen@ EPOLLIN q( sv | drop sv @ as MuxServer __accept ) ev_on_fd sv.watch!
+        sv.m@ Mux.loop@ sv.listen@ EPOLLIN q( sv | drop sv as MuxServer __accept ) ev_on_fd sv.watch!
         sv.path@ __node sv.node!
     end
 end
@@ -523,8 +523,8 @@ word mux_serve
                     # (blocked, not ignored: the programs in the panes start with a clean mask)
                     # (HUP INT QUIT PIPE TSTP TTIN TTOU)
                     1 2 3 13 20 21 22 7 for let sig in loop sig q( drop ) ev_signal drop end end
-                    loop SIGTERM q( m | drop m @ 1 Mux.stop! ) ev_signal drop
-                    loop SIGUSR1 q( sv | drop sv @ as MuxServer __again ) ev_signal drop
+                    loop SIGTERM q( m | drop m 1 Mux.stop! ) ev_signal drop
+                    loop SIGUSR1 q( sv | drop sv as MuxServer __again ) ev_signal drop
                     # (somebody who is connected and says nothing, or does not read
                     # what he is told, does not keep a server that has nothing to do)
                     monotonic_ns 0 let started since in
@@ -698,7 +698,7 @@ word __self_frame
                 1 me.attached!
                 # signals are for the server from now on
                 __SIGWINCH MuxSays.resize SIGCONT MuxSays.wake SIGTERM MuxSays.leave SIGINT MuxSays.leave 4 for
-                    let sig say in me.loop@ sig q( me say | drop me @ as MuxSelf say @ as MuxSays __self_say ) ev_signal drop end
+                    let sig say in me.loop@ sig q( me say | drop me as MuxSelf say as MuxSays __self_say ) ev_signal drop end
                 end
                 # (it may have changed while nobody listened)
                 me MuxSays.resize __self_say
@@ -766,7 +766,7 @@ word mux_ask_server
                     frame strbuf_free
                 end
             end
-            me.loop@ sock EPOLLIN q( me | drop me @ as MuxSelf __self_read ) ev_on_fd drop
+            me.loop@ sock EPOLLIN q( me | drop me as MuxSelf __self_read ) ev_on_fd drop
             while me.code@ 0 < do me.loop@ -1 ev_run_once drop end
             me.code@
             me.loop@ ev_free me.in@ strbuf_free me hfree

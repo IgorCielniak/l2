@@ -1,7 +1,7 @@
 # Compile-time code can go to every position it was at, or that is before
 # it: also into what the parser reads as one token (a quotation), and among
-# those the source does not have as they are read (a constant's value, the
-# cells of a with, an :asm body).
+# those the source does not have as they are read (a constant's value, an
+# :asm body), and to a let's names.
 import stdlib.sl
 
 const K 42
@@ -51,13 +51,13 @@ word left
 end immediate compile-only
 
 #ahead [*] -> [*]
-# The 12 tokens from the with before it on, looked at from there.
+# The 6 tokens from the let before it on, looked at from there.
 word ahead
     ct-parser-get-pos ""
     let here s in
-        here 12 - ct-parser-set-pos drop
-        12 for i in s i ct-parser-peek token-lexeme string-append "|" string-append s! end
-        s "with|a|b|in|__wl_0_1|swap|!|__wl_0_0|swap|!|a|ahead|" string-equal? not if s ct-parser-error end
+        here 6 - ct-parser-set-pos drop
+        6 for i in s i ct-parser-peek token-lexeme string-append "|" string-append s! end
+        s "let|a|b|in|&a|ahead|" string-equal? not if s ct-parser-error end
         here ct-parser-set-pos drop
     end
 end immediate compile-only
@@ -81,8 +81,8 @@ end immediate compile-only
 word asm-body seven last 14 puti cr end
 word quoted two `3 4 *` puti cr last 9 left end
 word const-value K puti cr last 4 end
-word with-cells 1 2 with a b in a @ b @ - puti cr last 20 left end end
-word cells-ahead 1 2 with a b in a ahead @ puti cr end end
+word let-names 1 2 let a b in a b - puti cr last 12 left end end
+word cells-ahead 1 2 let a b in &a ahead @ puti cr end end
 word again-value K once 1 + puti cr end
-word again-cells 5 6 7 with a b in once 3 a @ b @ - puti cr end end
-word main asm-body quoted const-value with-cells cells-ahead again-value again-cells 0 end
+word again-names 7 let a in a once 1 - puti cr end end
+word main asm-body quoted const-value let-names cells-ahead again-value again-names 0 end

@@ -69,7 +69,7 @@ word try-build
     let ra rn ca cn sa sn oa on fl in
         cn if ca cn else ra rn "selfhost/l2s" path_join end
         cmd_new sa sn cmd_arg "-o" cmd_arg oa on cmd_arg "--no-cache" cmd_arg
-        fl strlist_len upto fl swap strlist_get cmd_arg end
+        fl strlist_len for j in j fl swap strlist_get cmd_arg end
         ra rn cmd_cwd
         dup cmd_capture
         let cmd xa xn ea en code in
@@ -223,25 +223,25 @@ word main
             vc dup br_cpu! if c-compiler vc! end
             vs if va vn split_ws else 0 end
             json_new_object 0 abn if aba abn realpath ignore else 0 0 end
-            with vflags results failed bra brn in
+            let vflags results failed bra brn in
                 "l2-bench-run-" scratch_dir ignore br_tmp_n! br_tmp!
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
                 let da dn in
                     da dn listdir
                     dup 0 < if "bench_runtime: no tools/bench/runtime" fail-run end
                     strlist_new
-                    with dl names in
-                        dl @ dl_len upto
-                            dl @ swap dl_name
+                    let dl names_ in
+                        dl dl_len for j in
+                            j dl swap dl_name
                             2dup ".sl" ends_with? if
-                                names @ -rot str_copy strlist_push names swap !
+                                names_ -rot str_copy strlist_push names_!
                             else
                                 2drop
                             end
                         end
-                        names @ strlist_sort
-                        dup strlist_len upto
-                            over swap strlist_get
+                        names_ strlist_sort
+                        dup strlist_len for j in
+                            j over swap strlist_get
                             2dup path_stem str_copy
                             3 pick 3 pick da dn 2swap path_join
                             let na nn stem stn src srcn in
@@ -253,12 +253,12 @@ word main
                                     abn vs or
                                     abn if
                                         # (the same program for both; its own copy when it does not know a word of this one)
-                                        bra @ brn @ "" src srcn base basen flags try-build -rot str_free
+                                        bra brn "" src srcn base basen flags try-build -rot str_free
                                         dup not if
-                                            bra @ brn @ "tools/bench/runtime" path_join let da dn in da dn na nn path_join da dn str_free end
+                                            bra brn "tools/bench/runtime" path_join let da dn in da dn na nn path_join da dn str_free end
                                             let own own_n in
                                                 own own_n is_file? if
-                                                    drop bra @ brn @ "" own own_n base basen flags try-build -rot str_free
+                                                    drop bra brn "" own own_n base basen flags try-build -rot str_free
                                                 end
                                                 own own_n str_free
                                             end
@@ -266,40 +266,40 @@ word main
                                         not if drop 0 end
                                     end
                                     vs if
-                                        br_root @ br_root_n @ ca cn src srcn base basen vflags @ build
+                                        br_root @ br_root_n @ ca cn src srcn base basen vflags build
                                     end
                                     vc if drop vc stem stn base basen build-c end
                                     -1 -1 0 0
-                                    with two best bbest oa on in
+                                    let two best bbest oa on_ in
                                         runs for
-                                            oa @ if oa @ on @ str_free end
-                                            exe exen run-once on swap ! oa swap !
-                                            best @ 0 < over best @ < or if best swap ! else drop end
-                                            two @ if
+                                            oa if oa on_ str_free end
+                                            exe exen run-once on_! oa!
+                                            best 0 < over best < or if best! else drop end
+                                            two if
                                                 base basen run-once
                                                 let ns2 ba bn in
-                                                    ba bn oa @ on @ streq not if
+                                                    ba bn oa on_ streq not if
                                                         stem stn write_buf ": output differs from the base: " write_buf
-                                                        oa @ on @ write_buf " vs " write_buf ba bn puts
-                                                        failed 1 !
+                                                        oa on_ write_buf " vs " write_buf ba bn puts
+                                                        1 failed!
                                                     end
                                                     ba bn str_free
-                                                    bbest @ 0 < ns2 bbest @ < or if bbest ns2 ! end
+                                                    bbest 0 < ns2 bbest < or if ns2 bbest! end
                                                 end
                                             end
                                         end
-                                        json_new_object "seconds" best @ seconds json_set
-                                        "output" oa @ on @ json_new_str json_set
+                                        json_new_object "seconds" best seconds json_set
+                                        "output" oa on_ json_new_str json_set
                                         256 strbuf_new stem stn strbuf_append 12 32 strbuf_pad_to
-                                        " " strbuf_append best @ ms-tenths 9 tenths " ms" strbuf_append
+                                        " " strbuf_append best ms-tenths 9 tenths " ms" strbuf_append
                                         let entry sb in
-                                            two @ if
-                                                entry vc if "c_seconds" else "base_seconds" end bbest @ seconds json_set drop
-                                                best @ bbest @ change-tenths
+                                            two if
+                                                entry vc if "c_seconds" else "base_seconds" end bbest seconds json_set drop
+                                                best bbest change-tenths
                                                 let ch in
-                                                    sb vc if "   C " else "   base " end strbuf_append bbest @ ms-tenths 9 tenths
+                                                    sb vc if "   C " else "   base " end strbuf_append bbest ms-tenths 9 tenths
                                                     " ms   " strbuf_append
-                                                    vc if best @ bbest @ ratio "   " strbuf_append end
+                                                    vc if best bbest ratio "   " strbuf_append end
                                                     ch 0 >= if "+" else "" end
                                                     16 strbuf_new -rot strbuf_append ch 1 strbuf_append_fixed
                                                     let cs in
@@ -308,21 +308,21 @@ word main
                                                         cs strbuf_free
                                                     end
                                                     drop
-                                                    best @ bbest @ max short < if
+                                                    best bbest max short < if
                                                         sb "   too short to be judged" strbuf_append drop
                                                     elif maxr 0 >= ch maxr 10 * > and if
                                                         sb "   REGRESSION" strbuf_append drop
-                                                        failed 1 !
+                                                        1 failed!
                                                     end
                                                 end
                                             end
-                                            two @ 0 == abn vc or 0 != and if
+                                            two 0 == abn vc or 0 != and if
                                                 sb "   " strbuf_append vc if "no C version" else "the base cannot build it" end strbuf_append
                                                 ": not compared" strbuf_append drop
                                             end
-                                            sb "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
+                                            sb "   " strbuf_append oa on_ strbuf_append strbuf_str puts
                                             sb strbuf_free
-                                            results @ stem stn entry json_set drop
+                                            results stem stn entry json_set drop
                                         end
                                     end
                                 end
@@ -334,13 +334,13 @@ word main
                 br_tmp @ br_tmp_n @ rm_tree ignore
                 ap "json" ap_get if
                     let ja jn in
-                        256 strbuf_new results @ 2 json_emit_pretty 10 strbuf_append_char strbuf_str
+                        256 strbuf_new results 2 json_emit_pretty 10 strbuf_append_char strbuf_str
                         ja jn 2swap file_write ignore
                     end
                 else
                     2drop
                 end
-                failed @
+                failed
             end
         end
     end

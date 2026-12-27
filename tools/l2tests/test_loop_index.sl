@@ -1,7 +1,7 @@
 # A for loop's index read from its body, and the early returns:
 # `N for NAME in ... end` (NAME pushing the index, 0 up to N - 1),
 # `K loop-index` (the index of the loop K out from the innermost), arr.sl's
-# named upto and range, read from any depth of with blocks, >r cells,
+# range, read from any depth of let blocks, >r cells,
 # match, try, if and else and other loops; what is an error; r@ still the
 # counter; a loop whose index nothing reads compiled as before; `?ret` and
 # `?fail`.
@@ -87,17 +87,17 @@ end
 
 
 # ---------------------------------------------------------------------------
-#  Programs nesting loops and other blocks, against with locals counting
+#  Programs nesting loops and other blocks, against locals counting
 # ---------------------------------------------------------------------------
 #
 # A case is a nesting of up to five blocks, each one of: a named for (0),
-# an unnamed one (1), a with block (2), a cell moved to the return stack
+# an unnamed one (1), a let block (2), a cell moved to the return stack
 # (3), a match clause (4), a try body (5), an if (6), an else (7), a named
-# upto (8) and a named range (9).  After each block opens, and again after
+# range from 0 (8) and one from 1 (9).  After each block opens, and again after
 # each one inside it closes, the body prints every loop's index around it
 # (by name when it has one, and by its position), r@ after a loop opens,
-# and each with local's value.  The same program with every index kept in
-# a with local of its own, counted by hand, prints what it must.
+# and each local's value.  The same program with every index kept in
+# a local of its own, counted by hand, prints what it must.
 
 global g_seed
 
@@ -151,15 +151,15 @@ word app-reads
                         end
                         let pos in
                             o if
-                                k named-kind? if sb "i" j app-name "@ puti" app drop end
-                                sb "i" j app-name "@ puti" app drop
+                                k named-kind? if sb "i" j app-name "puti" app drop end
+                                sb "i" j app-name "puti" app drop
                             else
                                 k named-kind? if sb "i" j app-name "puti" app drop end
                                 sb pos app-num "loop-index puti" app drop
                             end
                         end
                     end
-                    k 2 == if sb "w" j app-name "@ puti" app drop end
+                    k 2 == if sb "w" j app-name "puti" app drop end
                 end
             end
         end
@@ -173,16 +173,16 @@ word app-open
     let sb k lv o in
         k loop-kind? if
             o if
-                sb k 9 == if "1" else "0" end app "with" app "i" lv app-name "in 2 for" app drop
+                sb k 9 == if "1" else "0" end app "let" app "i" lv app-name "in 2 for" app drop
             else
                 k 0 == if sb "2 for" app "i" lv app-name "in" app drop end
                 k 1 == if sb "2 for" app drop end
-                k 8 == if sb "2 upto" app "i" lv app-name "in" app drop end
+                k 8 == if sb "0 2 range" app "i" lv app-name "in" app drop end
                 k 9 == if sb "1 3 range" app "i" lv app-name "in" app drop end
             end
             sb "r@ puti" app drop
         end
-        k 2 == if sb lv 10 + app-num "with" app "w" lv app-name "in" app drop end
+        k 2 == if sb lv 10 + app-num "let" app "w" lv app-name "in" app drop end
         k 3 == if sb lv 20 + app-num ">r" app drop end
         k 4 == if sb lv app-num "match [" strbuf_append lv strbuf_append_int "] =>" app drop end
         k 5 == if sb "try" app drop end
@@ -197,7 +197,7 @@ end
 word app-close
     let sb k lv o in
         k loop-kind? if
-            o if sb "i" lv app-name "i" lv app-name "@ 1 + ! end" app drop end
+            o if sb "i" lv app-name "1 + i" strbuf_append lv strbuf_append_int "! end" app drop end
             sb "end" app drop
         end
         k 2 == if sb "end" app drop end
@@ -216,16 +216,16 @@ word app-case
         sb "#t" strbuf_append n strbuf_append_int " [*] -> [*]\nword t" strbuf_append
         n strbuf_append_int "\n" strbuf_append drop
         0
-        with lv in
-            while lv @ d < do
-                sb ks lv @ kind-at lv @ o app-open
-                ks lv @ o app-reads "\n" strbuf_append drop
-                lv @ 1 + lv swap !
+        let lv in
+            while lv d < do
+                sb ks lv kind-at lv o app-open
+                ks lv o app-reads "\n" strbuf_append drop
+                lv 1 + lv!
             end
-            while lv @ 0 > do
-                lv @ 1 - lv swap !
-                sb ks lv @ kind-at lv @ o app-close drop
-                lv @ 0 > if sb ks lv @ 1 - o app-reads drop end
+            while lv 0 > do
+                lv 1 - lv!
+                sb ks lv kind-at lv o app-close drop
+                lv 0 > if sb ks lv 1 - o app-reads drop end
                 sb "\n" strbuf_append drop
             end
         end
@@ -235,7 +235,7 @@ end
 
 #cases-source [*, count | oracle] -> [*, addr | len]
 # A program of count cases (the same ones for both forms): the one reading
-# indexes, or (oracle) the one counting them in with locals.
+# indexes, or (oracle) the one counting them in locals.
 word cases-source
     let cnt o in
         12345 g_seed!
@@ -244,9 +244,9 @@ word cases-source
         8 alloc
         let sb ks in
             0
-            with n in
-                while n @ cnt < do
-                    n @ 5 % 1 +
+            let n in
+                while n cnt < do
+                    n 5 % 1 +
                     let d in
                         0
                         d for
@@ -255,9 +255,9 @@ word cases-source
                         end
                         # a case has a loop
                         not if ks 0 u8! end
-                        sb ks d n @ o app-case drop
+                        sb ks d n o app-case drop
                     end
-                    n @ 1 + n swap !
+                    n 1 + n!
                 end
                 sb "word main\n" strbuf_append drop
                 cnt for sb "t" cnt r@ - app-name drop end
@@ -317,17 +317,17 @@ end
 " "302112\n00 01 10 11 \n" same-in-modes
 end
 
-test "a read reaches over with frames, cells on the return stack and calls"
+test "a read reaches over let frames, cells on the return stack and calls"
     "import stdlib.sl
 #keep [* | x] -> [* | x]  R: [*] -> [*]
 word keep end
 #main [*] -> [* | code]
 word main
     3 for i in
-        7 8 with a b in
-            i puti a @ puti
+        7 8 let a b in
+            i puti a puti
             9 >r
-            2 for j in i puti j puti 1 loop-index puti r@ puti b @ puti 32 putc end
+            2 for j in i puti j puti 1 loop-index puti r@ puti b puti 32 putc end
             r> puti
         end
         i keep puti
@@ -338,32 +338,30 @@ end
 " "0700028 01018 90\n1710128 11118 91\n2720228 21218 92\n" same-in-modes
 end
 
-test "a with local hides an outer loop's name; a loop's name an outer local's"
+test "a let local hides an outer loop's name; a loop's name an outer local's"
     "import stdlib.sl
 #main [*] -> [* | code]
 word main
-    2 for i in 5 with i in i @ puti end i puti end cr
-    7 with i in 2 for i in i puti end i @ puti end cr
+    2 for i in 5 let i in i puti end i puti end cr
+    7 let i in 2 for i in i puti end i puti end cr
     0
 end
 " "5051\n017\n" same-in-modes
 end
 
-test "arr.sl's upto and range with a name"
+test "arr.sl's range with a name"
     "import stdlib.sl
 import arr.sl
 #main [*] -> [* | code]
 word main
-    4 upto puti end cr
-    4 upto i in i puti end cr
-    3 7 range puti end cr
-    3 6 range i in i puti 2 upto j in i puti j puti 0 loop-index puti end 32 putc end cr
+    3 7 range j in j puti end cr
+    3 6 range i in i puti 2 for j in i puti j puti 0 loop-index puti end 32 putc end cr
     -2 1 range i in 0 loop-index puti end cr
     0 0 range i in 1 puti end 5 2 range i in 1 puti end
     0 5 range i in i 3 == if break end i puti end cr
     0
 end
-" "0123\n0123\n3456\n3300311 4400411 5500511 \n-2-10\n012\n" same-in-modes
+" "3456\n3300311 4400411 5500511 \n-2-10\n012\n" same-in-modes
 end
 
 test "a read after a block whose last way leaves the loop or the word"
@@ -554,7 +552,7 @@ word first
 end
 #framed [* | x] -> [* | r]
 word framed
-    5 with a in 2 for 9 >r ?ret r> drop end a @ + end
+    5 let a in 2 for 9 >r ?ret r> drop end a + end
 end
 
 #main [*] -> [* | code]

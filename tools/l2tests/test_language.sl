@@ -90,27 +90,27 @@ word main
   S.size puti cr
   S.p.offset puti S.q.offset show S.p.size show S.q.size show S.n.size show S.e.size show cr
   S.size alloc
-  with s in
-    s @ S.size 255 memset
-    s @ 0x1ff S.a! s @ S.a@ puti
-    s @ 0x1ffff S.b! s @ S.b@ show
-    s @ 0x1ffffffff S.c! s @ S.c@ show
-    s @ -5 S.d! s @ S.d@ show cr
-    s @ -1 S.e! s @ S.e@ puti
-    s @ 200 S.e! s @ S.e@ show
-    s @ -1 S.f! s @ S.f@ show
-    s @ -2 S.g! s @ S.g@ show
-    s @ 65535 S.h! s @ S.h@ show
-    s @ -3 S.i! s @ S.i@ show
-    s @ 0xffffffff S.i! s @ S.i@ show
-    s @ -1 S.j! s @ S.j@ show cr
-    s @ -7 S.k! s @ S.k@ puti
-    s @ -7 S.l! s @ S.l@ show
-    s @ s @ S.m! s @ S.m@ s @ == show cr
-    s @ 1 int>float 4 int>float f/ S.n! s @ S.n@ 1000 int>float f* float>int puti
-    s @ 3 int>float S.o! s @ S.o@ float>int show cr
-    s @ S.p.addr s @ - puti s @ S.q.addr s @ - show cr
-    s @ S.size free
+  let s in
+    s S.size 255 memset
+    s 0x1ff S.a! s S.a@ puti
+    s 0x1ffff S.b! s S.b@ show
+    s 0x1ffffffff S.c! s S.c@ show
+    s -5 S.d! s S.d@ show cr
+    s -1 S.e! s S.e@ puti
+    s 200 S.e! s S.e@ show
+    s -1 S.f! s S.f@ show
+    s -2 S.g! s S.g@ show
+    s 65535 S.h! s S.h@ show
+    s -3 S.i! s S.i@ show
+    s 0xffffffff S.i! s S.i@ show
+    s -1 S.j! s S.j@ show cr
+    s -7 S.k! s S.k@ puti
+    s -7 S.l! s S.l@ show
+    s s S.m! s S.m@ s == show cr
+    s 1 int>float 4 int>float f/ S.n! s S.n@ 1000 int>float f* float>int puti
+    s 3 int>float S.o! s S.o@ float>int show cr
+    s S.p.addr s - puti s S.q.addr s - show cr
+    s S.size free
   end
   0
 end
@@ -176,19 +176,19 @@ end
 # The struct's address that puts the field (off, size) at the end of the
 # page at base, the bytes before the field's end (and 16 more) 0xaa.
 word place
-  with base off size in
-    base @ 4096 + off @ - size @ -
-    dup 16 - off @ 16 + size @ + 0xaa memset
+  let base off size in
+    base 4096 + off - size -
+    dup 16 - off 16 + size + 0xaa memset
   end
 end
 
 #outside [*, p, off | size] -> [* | n]
 # The bytes from p - 16 to the field's start that are not 0xaa.
 word outside
-  with p off size in
+  let p off size in
     0
-    off @ 16 + for
-      p @ off @ + r@ - u8@ 0xaa != if 1 + end
+    off 16 + for
+      p off + r@ - u8@ 0xaa != if 1 + end
     end
   end
 end
@@ -198,38 +198,38 @@ word show puti 32 putc outside puti cr end
 
 word main
   8192 alloc
-  with base in
-    base @ 4096 + 4096 0 3 10 syscall puti cr
-    base @ T.a.offset T.a.size place
-    with p in p @ 0x1ff T.a! p @ T.a.offset T.a.size p @ T.a@ show end
-    base @ T.b.offset T.b.size place
-    with p in p @ 0x18000 T.b! p @ T.b.offset T.b.size p @ T.b@ show end
-    base @ T.c.offset T.c.size place
-    with p in p @ -1 T.c! p @ T.c.offset T.c.size p @ T.c@ show end
-    base @ T.d.offset T.d.size place
-    with p in p @ -2 T.d! p @ T.d.offset T.d.size p @ T.d@ show end
-    base @ T.e.offset T.e.size place
-    with p in p @ 0x180 T.e! p @ T.e.offset T.e.size p @ T.e@ show end
-    base @ T.g.offset T.g.size place
-    with p in p @ 3 int>float 2 int>float f/ T.g! p @ T.g.offset T.g.size p @ T.g@ 4 int>float f* float>int show end
-    base @ T.h.offset T.h.size place
-    with p in p @ 0x1ff T.h! p @ T.h.offset T.h.size p @ T.h@ show end
-    base @ T.i.offset T.i.size place
-    with p in p @ -1 T.i! p @ T.i.offset T.i.size p @ T.i@ show end
-    base @ T.j.offset T.j.size place
-    with p in p @ -1 T.j! p @ T.j.offset T.j.size p @ T.j@ show end
-    base @ T.k.offset T.k.size place
-    with p in p @ -1 T.k! p @ T.k.offset T.k.size p @ T.k@ show end
-    base @ T.l.offset T.l.size place
-    with p in p @ 0x80000000 T.l! p @ T.l.offset T.l.size p @ T.l@ show end
-    base @ T.f.offset T.f.size place
-    with p in
-      p @ T.f.addr p @ - puti 32 putc
-      p @ T.f.addr 3 0 memset
-      p @ T.f.offset T.f.size p @ T.f.addr u8@ p @ T.f.addr 2 + u8@ + show
+  let base in
+    base 4096 + 4096 0 3 10 syscall puti cr
+    base T.a.offset T.a.size place
+    let p in p 0x1ff T.a! p T.a.offset T.a.size p T.a@ show end
+    base T.b.offset T.b.size place
+    let p in p 0x18000 T.b! p T.b.offset T.b.size p T.b@ show end
+    base T.c.offset T.c.size place
+    let p in p -1 T.c! p T.c.offset T.c.size p T.c@ show end
+    base T.d.offset T.d.size place
+    let p in p -2 T.d! p T.d.offset T.d.size p T.d@ show end
+    base T.e.offset T.e.size place
+    let p in p 0x180 T.e! p T.e.offset T.e.size p T.e@ show end
+    base T.g.offset T.g.size place
+    let p in p 3 int>float 2 int>float f/ T.g! p T.g.offset T.g.size p T.g@ 4 int>float f* float>int show end
+    base T.h.offset T.h.size place
+    let p in p 0x1ff T.h! p T.h.offset T.h.size p T.h@ show end
+    base T.i.offset T.i.size place
+    let p in p -1 T.i! p T.i.offset T.i.size p T.i@ show end
+    base T.j.offset T.j.size place
+    let p in p -1 T.j! p T.j.offset T.j.size p T.j@ show end
+    base T.k.offset T.k.size place
+    let p in p -1 T.k! p T.k.offset T.k.size p T.k@ show end
+    base T.l.offset T.l.size place
+    let p in p 0x80000000 T.l! p T.l.offset T.l.size p T.l@ show end
+    base T.f.offset T.f.size place
+    let p in
+      p T.f.addr p - puti 32 putc
+      p T.f.addr 3 0 memset
+      p T.f.offset T.f.size p T.f.addr u8@ p T.f.addr 2 + u8@ + show
     end
     T.size puti cr
-    base @ 8192 free
+    base 8192 free
   end
   0
 end
@@ -486,7 +486,7 @@ end
 
 #let-prog [*] -> [*, addr | len]
 # let blocks: names pushing their values, NAME! setting them, kinds
-# recorded, a str's two cells, nesting with with blocks and loops (their
+# recorded, a str's two cells, nesting with other blocks and loops (their
 # index and names seen inside), ret, break and ?ret out of them.
 word let-prog
     "import stdlib.sl
@@ -504,12 +504,12 @@ word strs
     end
 end
 word nest
-    7 with a in
+    7 let a in
         8 let b in
-            a @ b + puti
-            9 a swap ! a @ b * show
+            a b + puti
+            9 a! a b * show
             100 let a in a b + show end
-            a @ show cr
+            a show cr
         end
     end
 end
@@ -583,7 +583,7 @@ word ctg
         s.len n + n!
         n
         1 2 s! s.len + s + +
-        7 with w in w @ let v in v w @ * + end end
+        7 let w in w let v in v w * + end end
     end
 end compile-only
 word ctl 0 let acc in 4 for i in i acc + acc! end acc end end compile-only
@@ -709,13 +709,13 @@ word c
         defer \"iter-end\" puts end
         r@ puti cr
     end
-    5 0 with n i in
-        while i @ n @ < do
+    5 0 let n i in
+        while i n < do
             defer \"w\" puts end
-            i @ 2 == if i i @ 1 + ! continue end
-            i @ 3 == if break end
-            i @ puti cr
-            i i @ 1 + !
+            i 2 == if i 1 + i! continue end
+            i 3 == if break end
+            i puti cr
+            i 1 + i!
         end
     end
 end
@@ -956,7 +956,7 @@ test "defer's errors"
     "bad" "import stdlib.sl\nword w defer 1 drop" "-o bad" build
     code 1 assert=
     err "error[parser-defer-invalid]: 'defer' without 'end'" assert-contains
-    "word w 1 with defer in end end" "invalid variable name" let-error
+    "word w 1 let defer in end end" "invalid variable name" let-error
     "word w defer 1 end end" "error[parser-defer-effect]: a defer's body must leave the stack as it found it ([*] -> [*]): this one changes it by +1" let-error
     "word w defer dup if 1 drop end drop end end" "this one takes 1 value from below it" let-error
     "ok" "import stdlib.sl\nword w 5 let x in defer x drop end end end\nword main w 0 end\n" "-o ok" build
@@ -1428,9 +1428,7 @@ end
 word lines-of
     let a an n in
         an n * strbuf_new
-        n upto
-            let i in a an "%" i int>s replace strbuf_append end
-        end
+        n for i in a an "%" i int>s replace strbuf_append end
         strbuf_detach
     end
 end
@@ -1479,12 +1477,12 @@ end
 
 test "tables that grow: the places of 67000 tokens compile-time code gave"
     "places" "import stdlib.sl\nimport arr.sl\n"
-    "word w% let n in n upto let i in n upto let j in j i + drop end end end end end end\n" 1300 lines-of str_cat
-    "word last\n    5 upto\n        let i in i\n            nosuchword drop\n        end\n    end\nend\nword main last 0 end\n" str_cat
+    "word w% let n in n for i in n for j in j i + drop end end end end\n" 1300 lines-of str_cat
+    "word last\n    5 for i in i\n        nosuchword drop\n    end\nend\nword main last 0 end\n" str_cat
     "-o places" build
     code 1 assert=
     err "unknown word 'nosuchword'" assert-contains
-    err ".sl:1306:13" assert-contains
+    err ".sl:1305:9" assert-contains
 end
 
 # ---------------------------------------------------------------------------

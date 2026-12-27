@@ -182,7 +182,7 @@ test "what a failed eval left open does not reach the next one's text"
     if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
     if (!ev(\"word q let a in\")) return 2;
     run(\"word a 7 end word b a end b\");
-    for (int i = 0; i < 70000; i++) if (!ev(\"word q 3 for with x in x defer\")) return 3;
+    for (int i = 0; i < 70000; i++) if (!ev(\"word q 3 for let x in x defer\")) return 3;
     run(\"word c let x in defer x end x 1 + end end 4 c +\");
     run(\"word d 0 5 for i in i 3 == if break end i + end end d\");
 " evals
@@ -265,7 +265,7 @@ end
 # lines is full (1 MB at most): it does not grow during the evals then.
 word memo-full
     100000 strbuf_new -rot strbuf_append "\n:asm memo_full [*] -> [*] {\n" strbuf_append
-    4000 upto 100000 + swap "mov rax, " strbuf_append swap strbuf_append_int "\n" strbuf_append end
+    4000 for j in j 100000 + swap "mov rax, " strbuf_append swap strbuf_append_int "\n" strbuf_append end
     "} ;\n" strbuf_append strbuf_detach
 end
 

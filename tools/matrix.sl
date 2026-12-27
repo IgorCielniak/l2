@@ -96,11 +96,11 @@ global m_skipped   # how many suites --changed left out
 # The words of the text (split at spaces) added to the list.
 word push-words
     split_ws
-    with sl words in
-        words @ strlist_len upto
-            sl @ words @ rot strlist_get strlist_push sl swap !
+    let sl words in
+        words strlist_len for j in
+            j sl words rot strlist_get strlist_push sl!
         end
-        sl @
+        sl
     end
 end
 
@@ -153,16 +153,16 @@ word l2-tests
         strlist_new
         m_root @ m_root_n @ "tools/l2tests" path_join listdir
         dup 0 < if drop ret end
-        with sl dl in
-            dl @ dl_len upto
-                dl @ swap dl_name
+        let sl dl in
+            dl dl_len for j in
+                j dl swap dl_name
                 let na nn in
                     na nn "test_" starts_with? na nn ".sl" ends_with? and if
-                        "tools/l2tests" na nn path_join sl @ -rot strlist_push sl swap !
+                        "tools/l2tests" na nn path_join sl -rot strlist_push sl!
                     end
                 end
             end
-            sl @ strlist_sort
+            sl strlist_sort
         end
     end
 end
@@ -172,8 +172,8 @@ end
 word l2-suites
     l2-tests
     let pa pn tests in
-        tests strlist_len upto
-            tests swap strlist_get
+        tests strlist_len for j in
+            j tests swap strlist_get
             let ta tn in
                 "L2: " ta tn str_cat
                 strlist_new pa pn push-words "bash" strlist_push "tools/l2tests/run.sh" strlist_push
@@ -227,19 +227,19 @@ end
 word slug
     let na nn in
         nn strbuf_new 1
-        with sb gap in
-            nn upto
-                na + u8@
+        let sb gap in
+            nn for j in
+                j na + u8@
                 dup is_alnum? if
-                    gap @ sb @ strbuf_len 0 > and if sb @ 95 strbuf_append_char drop end
-                    gap 0 !
+                    gap sb strbuf_len 0 > and if sb 95 strbuf_append_char drop end
+                    0 gap!
                     dup 65 >= over 90 <= and if 32 + end
-                    sb @ swap strbuf_append_char drop
+                    sb swap strbuf_append_char drop
                 else
-                    drop gap 1 !
+                    drop 1 gap!
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -269,15 +269,13 @@ word corpus? L2TEST strlist_contains? end
 #add-build-dirs [*] -> [*]
 # Each corpus suite's command with --build-dir and its directory.
 word add-build-dirs
-    m_cmds @ da_len upto
-        let i in
-            m_cmds @ i da_get
-            dup corpus? if
-                "--build-dir" strlist_push i build-dir strlist_push
-                m_cmds @ i rot da_set_at
-            else
-                drop
-            end
+    m_cmds @ da_len for i in
+        m_cmds @ i da_get
+        dup corpus? if
+            "--build-dir" strlist_push i build-dir strlist_push
+            m_cmds @ i rot da_set_at
+        else
+            drop
         end
     end
 end
@@ -290,16 +288,14 @@ word only
         m_names @ m_cmds @ m_pre @
         strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
         let names cmds pres in
-            names strlist_len upto
-                let i in
-                    names i strlist_get
-                    let na nn in
-                        pres i da_get 0
-                        texts strlist_len upto
-                            texts swap strlist_get na nn 2swap contains? or
-                        end
-                        or if na nn cmds i da_get pres i da_get add-suite end
+            names strlist_len for i in
+                names i strlist_get
+                let na nn in
+                    pres i da_get 0
+                    texts strlist_len for j in
+                        j texts swap strlist_get na nn 2swap contains? or
                     end
+                    or if na nn cmds i da_get pres i da_get add-suite end
                 end
             end
         end
@@ -362,10 +358,10 @@ end
 word git
     let a an p pn in
         "git" cmd_new
-        a an split_ws let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
+        a an split_ws let sl in sl strlist_len for j in j sl swap strlist_get cmd_arg end end
         pn if
             "--" cmd_arg
-            p pn split_ws let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
+            p pn split_ws let sl in sl strlist_len for j in j sl swap strlist_get cmd_arg end end
         end
         m_root @ m_root_n @ cmd_cwd
         dup cmd_capture
@@ -453,9 +449,9 @@ end
 # Finds an L2_ variable that changes what the suites test (m_env).
 word find-env
     envp
-    with e in
-        while e @ @ do
-            e @ @ dup strlen
+    let e in
+        while e @ do
+            e @ dup strlen
             2dup "L2_" starts_with?
             2 pick 2 pick "L2_TEST_REBUILT=" starts_with? not and
             2 pick 2 pick "L2_REQUIRE_TARGET=" starts_with? not and
@@ -465,7 +461,7 @@ word find-env
             2 pick 2 pick "L2_CORPUS_JOBS=" starts_with? not and
             2 pick 2 pick "L2_CHANGED=" starts_with? not and
             if str_copy drop m_env! else 2drop end
-            e e @ 8 + !
+            e 8 + e!
         end
     end
 end
@@ -564,22 +560,20 @@ word only-changed
     m_names @ m_cmds @ m_pre @
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
     let names cmds pres in
-        names strlist_len upto
-            let i in
-                names i strlist_get
-                let na nn in
-                    na nn OWN_ASM_SUITE streq if
-                        LARGE_OBJECTS 2dup skip-reason say-reason if
-                            na nn strlist_new "env" strlist_push NO_LARGE strlist_push
-                            cmds i da_get strlist_extend 0 add-suite
-                        else
-                            na nn cmds i da_get 0 add-suite
-                        end
-                    elif na nn 2dup skip-reason say-reason if
-                        m_skipped m_skipped @ 1 + !
+        names strlist_len for i in
+            names i strlist_get
+            let na nn in
+                na nn OWN_ASM_SUITE streq if
+                    LARGE_OBJECTS 2dup skip-reason say-reason if
+                        na nn strlist_new "env" strlist_push NO_LARGE strlist_push
+                        cmds i da_get strlist_extend 0 add-suite
                     else
-                        na nn cmds i da_get pres i da_get add-suite
+                        na nn cmds i da_get 0 add-suite
                     end
+                elif na nn 2dup skip-reason say-reason if
+                    m_skipped m_skipped @ 1 + !
+                else
+                    na nn cmds i da_get pres i da_get add-suite
                 end
             end
         end
@@ -692,8 +686,8 @@ end
 # The run has the default corpus and the nasm backend's.
 word corpus-jobs?
     0
-    m_names @ strlist_len upto
-        m_names @ swap strlist_get
+    m_names @ strlist_len for j in
+        j m_names @ swap strlist_get
         2dup "l2s runtime suite" streq -rot "l2s nasm backend" streq or +
     end
     2 ==
@@ -721,8 +715,8 @@ word start
         m_cmds @ i da_get
         let fd sl in
             sl 0 strlist_get cmd_new
-            sl strlist_len upto
-                dup 0 == if
+            sl strlist_len for j in
+                j dup 0 == if
                     drop
                 else
                     sl swap strlist_get cmd_arg
@@ -750,7 +744,7 @@ end
 #running [*] -> [* | n]
 # The suites running now.
 word running
-    0 m_state @ da_len upto m_state @ swap da_get 1 == if 1 + end end
+    0 m_state @ da_len for j in j m_state @ swap da_get 1 == if 1 + end end
 end
 
 #reap [*] -> [* | flag]
@@ -759,12 +753,10 @@ word reap
     -1 WNOHANG waitpid
     let pid st in
         pid 0 <= if 0 ret end
-        m_pid @ da_len upto
-            let i in
-                m_pid @ i da_get pid == m_state @ i da_get 1 == and if
-                    m_code @ st exit_code i swap da_set_at
-                    i finished
-                end
+        m_pid @ da_len for i in
+            m_pid @ i da_get pid == m_state @ i da_get 1 == and if
+                m_code @ st exit_code i swap da_set_at
+                i finished
             end
         end
         1
@@ -776,13 +768,11 @@ end
 word check-time
     monotonic_ns
     let now in
-        m_state @ da_len upto
-            let i in
-                m_state @ i da_get 1 == m_late @ i da_get not and if
-                    now m_start @ i da_get - m_timeout @ 1000000000 * > if
-                        m_late @ i 1 da_set_at
-                        m_pid @ i da_get SIGKILL kill ignore
-                    end
+        m_state @ da_len for i in
+            m_state @ i da_get 1 == m_late @ i da_get not and if
+                now m_start @ i da_get - m_timeout @ 1000000000 * > if
+                    m_late @ i 1 da_set_at
+                    m_pid @ i da_get SIGKILL kill ignore
                 end
             end
         end
@@ -801,22 +791,20 @@ end
 # The builds one after the other, then the others JOBS at a time.
 word run-all
     let jobs in
-        m_names @ strlist_len upto
-            let i in
-                m_pre @ i da_get if
-                    i start
-                    while m_state @ i da_get 2 != do wait-some end
-                end
+        m_names @ strlist_len for i in
+            m_pre @ i da_get if
+                i start
+                while m_state @ i da_get 2 != do wait-some end
             end
         end
         0
-        with next in
+        let next in
             while
-                while next @ m_names @ strlist_len < if m_pre @ next @ da_get else 0 end do next next @ 1 + ! end
-                next @ m_names @ strlist_len < running 0 > or
+                while next m_names @ strlist_len < if m_pre @ next da_get else 0 end do next 1 + next! end
+                next m_names @ strlist_len < running 0 > or
             do
-                next @ m_names @ strlist_len < running jobs < and if
-                    next @ start next next @ 1 + !
+                next m_names @ strlist_len < running jobs < and if
+                    next start next 1 + next!
                 else
                     wait-some
                 end
@@ -938,8 +926,8 @@ word passed-line
         a at ", " split
         let parts in
             1
-            parts strlist_len upto
-                parts over strlist_get rot part-ok? and
+            parts strlist_len for j in
+                j parts over strlist_get rot part-ok? and
             end
             parts strlist_free
         end
@@ -986,8 +974,8 @@ word lower-word-count?
             d 0 > d 1 + n < and not if 0 ret end
             a d + u8@ 32 != if 0 ret end
             1
-            n d - 1 - upto
-                a d + 1 + + u8@ dup 97 >= swap 122 <= and and
+            n d - 1 - for j in
+                j a d + 1 + + u8@ dup 97 >= swap 122 <= and and
             end
         end
     end
@@ -1063,27 +1051,25 @@ word print-table
                 " SECONDS  DETAIL" strbuf_append tw print-line
                 tw strbuf_new tw 45 strbuf_pad_to tw print-line
                 0
-                m_names @ strlist_len upto
-                    let i in
-                        i pass? if 1 + end
-                        i error-text
-                        dup 0 == if
-                            str_free m_out @ i da_get m_out_n @ i da_get detail-of
-                            2dup flatten 2swap str_free
+                m_names @ strlist_len for i in
+                    i pass? if 1 + end
+                    i error-text
+                    dup 0 == if
+                        str_free m_out @ i da_get m_out_n @ i da_get detail-of
+                        2dup flatten 2swap str_free
+                    end
+                    2dup dw cut 2swap str_free
+                    m_names @ i strlist_get nw cut
+                    let da dn na nn in
+                        256 strbuf_new na nn strbuf_append nw 32 strbuf_pad_to "  " strbuf_append
+                        i status strbuf_append nw 9 + 32 strbuf_pad_to "  " strbuf_append
+                        64 strbuf_new m_ns @ i da_get secs
+                        let ts in
+                            dup strbuf_len 8 + ts strbuf_len - 32 strbuf_pad_to ts strbuf_str strbuf_append
+                            ts strbuf_free
                         end
-                        2dup dw cut 2swap str_free
-                        m_names @ i strlist_get nw cut
-                        let da dn na nn in
-                            256 strbuf_new na nn strbuf_append nw 32 strbuf_pad_to "  " strbuf_append
-                            i status strbuf_append nw 9 + 32 strbuf_pad_to "  " strbuf_append
-                            64 strbuf_new m_ns @ i da_get secs
-                            let ts in
-                                dup strbuf_len 8 + ts strbuf_len - 32 strbuf_pad_to ts strbuf_str strbuf_append
-                                ts strbuf_free
-                            end
-                            "  " strbuf_append da dn strbuf_append tw print-line
-                            da dn str_free na nn str_free
-                        end
+                        "  " strbuf_append da dn strbuf_append tw print-line
+                        da dn str_free na nn str_free
                     end
                 end
                 "\nOverall: " write_buf puti "/" write_buf m_names @ strlist_len puti " suites passed" write_buf
@@ -1096,17 +1082,15 @@ end
 #list-all [*] -> [*]
 # --list: each suite and its command, quoted for the shell.
 word list-all
-    m_names @ strlist_len upto
-        let i in
-            256 strbuf_new m_names @ i strlist_get strbuf_append ":" strbuf_append
-            m_cmds @ i da_get
-            let sl in
-                sl strlist_len upto
-                    swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted
-                end
+    m_names @ strlist_len for i in
+        256 strbuf_new m_names @ i strlist_get strbuf_append ":" strbuf_append
+        m_cmds @ i da_get
+        let sl in
+            sl strlist_len for j in
+                j swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted
             end
-            dup strbuf_str puts strbuf_free
         end
+        dup strbuf_str puts strbuf_free
     end
 end
 
@@ -1135,8 +1119,7 @@ word new-results
         n da_new m_state! n da_new m_pid! n da_new m_start!
         n da_new m_ns! n da_new m_code! n da_new m_err!
         n da_new m_commit! n da_new m_late! n da_new m_out! n da_new m_out_n!
-        n upto
-            drop
+        n for
             m_state @ 0 da_push drop m_pid @ 0 da_push drop m_start @ 0 da_push drop
             m_ns @ 0 da_push drop m_code @ 0 da_push drop m_err @ 0 da_push drop
             m_commit @ 0 da_push drop m_late @ 0 da_push drop m_out @ 0 da_push drop m_out_n @ 0 da_push drop
@@ -1196,7 +1179,7 @@ word main
                 new-results
                 jobs run-all
                 print-table
-                0 m_names @ strlist_len upto pass? not or end
+                0 m_names @ strlist_len for j in j pass? not or end
             end
         end
     end

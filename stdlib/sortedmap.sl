@@ -129,18 +129,18 @@ end
 word __sm_search
     over 8 + @ 0 == if __sm_search_int ret end
     let s k in
-        s 32 + @ s 24 + @ 1 - with x lvl in
-            while lvl @ 0 >= do
+        s 32 + @ s 24 + @ 1 - let x lvl in
+            while lvl 0 >= do
                 begin
-                    x @ 24 + lvl @ 8 * + @
+                    x 24 + lvl 8 * + @
                     dup 0 == if drop break end
                     dup @ k s __sm_cmp 0 < not if drop break end
-                    x swap !
+                    x!
                 again
-                s 40 + lvl @ 8 * + x @ !
-                lvl lvl @ 1 - !
+                s 40 + lvl 8 * + x !
+                lvl 1 - lvl!
             end
-            x @ 24 + @
+            x 24 + @
         end
     end
 end
@@ -291,11 +291,11 @@ end
 # order, on top of the caller's stack.  fn may delete the entry it
 # was given, but no other, and must not add entries.
 word sm_each
-    with s fn in
-        s @ sm_first
+    let s fn in
+        s sm_first
         while dup 0 != do
             dup 24 + @ >r
-            dup @ swap 8 + @ fn @ qcall
+            dup @ swap 8 + @ fn qcall
             r>
         end
         drop

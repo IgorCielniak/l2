@@ -44,7 +44,7 @@ word spawner
     show
 end
 
-# `with` locals across yields: both tasks run this word at once, and each
+# `let` locals across yields: both tasks run this word at once, and each
 # keeps its own values.
 word keeper
     let id in

@@ -544,7 +544,7 @@ Large letters do the same. Any other byte, also the 0, does nothing.
 #read_key [*] -> [* | c:byte]
 # The key that was pressed, 0 for none (standard input does not wait).
 word read_key
-    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf u8@ else 0 end end
+    0 let buf in FD_STDIN &buf 1 syscall.read 1 == if &buf u8@ else 0 end end
 end
 
 #key [*, g:Game | c:byte] -> [*]

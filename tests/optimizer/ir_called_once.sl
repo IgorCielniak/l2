@@ -107,7 +107,7 @@ end
 global g_shape
 
 word main
-    0 with t in
+    0 let t in
         Tally.size alloc
         let q:Tally in
             q Tally.size 0 memset 9999 q.low!

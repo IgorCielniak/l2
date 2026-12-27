@@ -10,7 +10,7 @@
 ;; A major mode for L2 (.sl files): highlighting (definitions and their
 ;; names, macro parameters, quotations and splices, effect comments,
 ;; strings, characters, numbers, imports, externs, structs, directives,
-;; `with' and `let' locals, the `;' comments of :asm bodies), indentation as
+;; `let' locals, the `;' comments of :asm bodies), indentation as
 ;; `l2 fmt' writes it, imenu, formatting with `l2 fmt' and checking with
 ;; `l2 check'.
 ;;
@@ -162,8 +162,8 @@
 
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
-    "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
-    "upto" "range" "try" "catch" "finally" "throw" "rethrow")
+    "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreach_gen" "da_foreach" "strlist_foreach"
+    "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
 (defconst l2-modifiers
@@ -266,8 +266,8 @@
     (,(concat "\\_<\\(extern\\|callback\\)\\_>[^(\n#]*?\\([^ \t(*\n]+\\)[ \t]*(\\(?:[^*\n]\\|$\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face))
-    ;; with a b c in, let a n:int in
-    (,(concat "\\_<\\(with\\|let\\)\\_>\\(\\(?:[ \t]+" l2--name-re "\\)*?\\)[ \t]+\\(in\\)\\_>")
+    ;; let a n:int in
+    (,(concat "\\_<\\(let\\)\\_>\\(\\(?:[ \t]+" l2--name-re "\\)*?\\)[ \t]+\\(in\\)\\_>")
      (1 font-lock-keyword-face)
      (2 font-lock-variable-name-face)
      (3 font-lock-keyword-face))
@@ -323,8 +323,8 @@
 ;; token is a name.
 
 (defconst l2--block-openers
-  '("word" "if" "for" "while" "begin" "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "match" "struct" "cstruct" "cunion"
-    "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach" "upto" "range" "try")
+  '("word" "if" "for" "while" "begin" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "match" "struct" "cstruct" "cunion"
+    "foreach" "foreach_gen" "da_foreach" "strlist_foreach" "range" "try")
   "Words that open a block closed by end (or again).")
 
 (defconst l2--test-words
@@ -344,7 +344,7 @@
   "A label in an :asm body.")
 
 (defvar-local l2--own nil
-  "upto, range and try when the buffer defines a word of the name (try also
+  "range and try when the buffer defines a word of the name (try also
 when it does not name except.sl): not blocks.")
 
 (defvar-local l2--func nil
@@ -363,9 +363,9 @@ defines them, and those it registers).")
       (re-search-forward (concat "^[ \t]*word[ \t]+" (regexp-quote name) "\\(?:[ \t]\\|$\\)") nil t))))
 
 (defun l2--refresh ()
-  "Find the buffer's own upto, range, try and q and its extra block openers."
+  "Find the buffer's own range, try and q and its extra block openers."
   (setq l2--own nil)
-  (dolist (w '("upto" "range" "try" "q"))
+  (dolist (w '("range" "try" "q"))
     (when (l2--defines-p w)
       (push w l2--own)))
   ;; (try is except.sl's: a block only in a buffer that imports it, or

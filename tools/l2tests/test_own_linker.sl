@@ -122,9 +122,9 @@ end
 test-each "a program, by the own linker and by ld" ( "" ) ( "--pie" ) ( "--libc" ) ( "--libc --pie" )
     need-tools c-archive
     "p.sl" program write-scratch 2drop
-    with f fn in
-        "p.sl --no-cache libfx.a -o p-own --linker own " f @ fn @ str_cat build
-        "p.sl --no-cache libfx.a -o p-ld --linker ld " f @ fn @ str_cat build
+    let f fn in
+        "p.sl --no-cache libfx.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libfx.a -o p-ld --linker ld " f fn str_cat build
         "p-own" exe-out
         "p-ld" exe-out assert-str=
         # (puts's buffer flushed only when the C library ends the program)
@@ -373,31 +373,31 @@ word rela>rel
             a 40 + @ a + a 60 + u16@
             let sh shn in
                 0
-                with k in
-                    while k @ shn < do
-                        sh k @ 64 * +
-                        with h in
-                            h @ 4 + u32@ 4 == if
-                                a sh h @ 44 + u32@ 64 * + 24 + @ + a h @ 24 + @ + h @ 32 + @ 24 /
-                                with d e cnt in
+                let k in
+                    while k shn < do
+                        sh k 64 * +
+                        let h in
+                            h 4 + u32@ 4 == if
+                                a sh h 44 + u32@ 64 * + 24 + @ + a h 24 + @ + h 32 + @ 24 /
+                                let d e cnt in
                                     0
-                                    with j in
-                                        while j @ cnt @ < do
-                                            e @ j @ 24 * + dup @ over 8 + @ rot 16 + @
-                                            with off info add in
-                                                info @ 0xffffffff band rel-width
-                                                dup 8 == if drop d @ off @ + add @ !
-                                                elif 4 == if d @ off @ + add @ u32! end
-                                                e @ j @ 16 * + dup off @ ! 8 + info @ !
+                                    let j in
+                                        while j cnt < do
+                                            e j 24 * + dup @ over 8 + @ rot 16 + @
+                                            let off info add in
+                                                info 0xffffffff band rel-width
+                                                dup 8 == if drop d off + add !
+                                                elif 4 == if d off + add u32! end
+                                                e j 16 * + dup off ! 8 + info !
                                             end
-                                            j j @ 1 + !
+                                            j 1 + j!
                                         end
                                     end
-                                    h @ 4 + 9 u32! h @ 32 + cnt @ 16 * ! h @ 56 + 16 !
+                                    h 4 + 9 u32! h 32 + cnt 16 * ! h 56 + 16 !
                                 end
                             end
                         end
-                        k k @ 1 + !
+                        k 1 + k!
                     end
                 end
             end
@@ -586,11 +586,11 @@ extern int printf(const char *fmt, ...)
 word main \"C %d\\n\" drop 42 1 printf drop 0 end
 " write-scratch 2drop
     "empty" mkdir-scratch
-    with d dn in
-        "p.sl --no-cache -o p --libc" comp-cmd no-env "PATH" d @ dn @ cmd_env run ok
-        "p.sl --no-cache -o q --libc --pie" comp-cmd no-env "PATH" d @ dn @ cmd_env run ok
-        "p.sl --no-cache --artifact shared -o libq.so" comp-cmd no-env "PATH" d @ dn @ cmd_env run ok
-        "p.sl --no-cache --artifact static -o libq.a" comp-cmd no-env "PATH" d @ dn @ cmd_env run ok
+    let d dn in
+        "p.sl --no-cache -o p --libc" comp-cmd no-env "PATH" d dn cmd_env run ok
+        "p.sl --no-cache -o q --libc --pie" comp-cmd no-env "PATH" d dn cmd_env run ok
+        "p.sl --no-cache --artifact shared -o libq.so" comp-cmd no-env "PATH" d dn cmd_env run ok
+        "p.sl --no-cache --artifact static -o libq.a" comp-cmd no-env "PATH" d dn cmd_env run ok
     end
     "p" exe-out "C 42\n" assert-str=
     "q" exe-out "C 42\n" assert-str=
@@ -647,8 +647,8 @@ end
 #cxx-exe [*, flags | len] -> [*]
 # The program of the C++ code linked by the own linker with the flags.
 word cxx-exe
-    with f fn in
-        "p.sl --no-cache --force libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o p --linker own" f @ fn @ str_cat build
+    let f fn in
+        "p.sl --no-cache --force libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o p --linker own" f fn str_cat build
     end
     "p" exe-out "48\ncaught negative\n-1\ncaught big\n-1\n" assert-str=
     "readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
@@ -657,8 +657,8 @@ end
 #cxx-shared [*, linker | len] -> [*]
 # The library of the C++ code linked by the linker, called from C.
 word cxx-shared
-    with l ln in
-        "lib.sl --no-cache --force --artifact shared --c-abi libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o lib.so --linker " l @ ln @ str_cat build
+    let l ln in
+        "lib.sl --no-cache --force --artifact shared --c-abi libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o lib.so --linker " l ln str_cat build
     end
     "cc m.c -o m ./lib.so" sh-ok
     "m" exe-out "caught negative\n" assert-str=
@@ -711,12 +711,12 @@ end
 #start-stop [*, linker | len] -> [*]
 # The program, a PIE and a library of p.sl linked by the linker.
 word start-stop
-    with l ln in
-        "p.sl --no-cache --force s1.o s2.o -o p --linker " l @ ln @ str_cat build
+    let l ln in
+        "p.sl --no-cache --force s1.o s2.o -o p --linker " l ln str_cat build
         "p" exe-out "963\n" assert-str=
-        "p.sl --no-cache --force s1.o s2.o --pie -o p --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force s1.o s2.o --pie -o p --linker " l ln str_cat build
         "p" exe-out "963\n" assert-str=
-        "p.sl --no-cache --force s1.o s2.o --artifact shared --c-abi -o p.so --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force s1.o s2.o --artifact shared --c-abi -o p.so --linker " l ln str_cat build
     end
     "cc m.c -o m ./p.so" sh-ok
     "m" exe-out "963\n" assert-str=
@@ -748,16 +748,16 @@ end
 # libex.so.1 (which -lex does not find) named exactly, as :FILE and
 # FILE, linked by the linker.
 word exact-lib
-    with l ln in
-        "p.sl --no-cache --force -L . -l :libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+    let l ln in
+        "p.sl --no-cache --force -L . -l :libex.so.1 -Wl,-rpath,. -o p --linker " l ln str_cat build
         "p" exe-out "7\n" assert-str=
-        "p.sl --no-cache --force -L. -l:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force -L. -l:libex.so.1 -Wl,-rpath,. -o p --linker " l ln str_cat build
         "p" exe-out "7\n" assert-str=
-        "p.sl --no-cache --force -L . -l libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force -L . -l libex.so.1 -Wl,-rpath,. -o p --linker " l ln str_cat build
         "p" exe-out "7\n" assert-str=
-        "p.sl --no-cache --force -L . -l :arch.o -o p --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force -L . -l :arch.o -o p --linker " l ln str_cat build
         "p" exe-out "7\n" assert-str=
-        "p.sl --no-cache --force -L . -l :nosuch.so.1|:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p.sl --no-cache --force -L . -l :nosuch.so.1|:libex.so.1 -Wl,-rpath,. -o p --linker " l ln str_cat build
         "p" exe-out "7\n" assert-str=
     end
 end

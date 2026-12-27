@@ -7,9 +7,9 @@
 #   "a.out" elf_open                         # elf (0: not an ELF64 file)
 #   dup ".text" elf_section                  # file offset, size, address, found
 #   ... 2drop 2drop
-#   dup elf_sym_count upto ... end           # elf_sym_name elf_sym_value ...
+#   dup elf_sym_count for i in ... end       # elf_sym_name elf_sym_value ...
 #   dup elf_lines                            # the line table (0: none)
-#   dup elf_line_count upto ... end          # elf_line_row: address, file, line
+#   dup elf_line_count for i in ... end      # elf_line_row: address, file, line
 #   2dup elf_inlines                         # the inlined functions: elf_inline_at ...
 #   ... dup address elf_block_at             # the locals: elf_local_name ... elf_type
 #   elf_inlines_free  elf_lines_free  elf_free
@@ -71,15 +71,13 @@ word elf_open
             e Elf.shoff@ e Elf.shnum@ 64 * + n > if e 0 Elf.shnum! end
             e Elf.shnum@ if e e e e 62 __elf_u16 __elf_sh 24 + __elf_u64 Elf.shstr! end
             # (.symtab, and the names its sh_link names)
-            e Elf.shnum@ upto
-                let i in
-                    e i __elf_sh
-                    let h in
-                        e h 4 + __elf_u32 2 == if
-                            e e h 24 + __elf_u64 Elf.symoff!
-                            e e h 32 + __elf_u64 24 / Elf.symnum!
-                            e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
-                        end
+            e Elf.shnum@ for i in
+                e i __elf_sh
+                let h in
+                    e h 4 + __elf_u32 2 == if
+                        e e h 24 + __elf_u64 Elf.symoff!
+                        e e h 32 + __elf_u64 24 / Elf.symnum!
+                        e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
                     end
                 end
             end
@@ -117,8 +115,8 @@ end
 # when there is none).
 word elf_section
     let e na nn in
-        e Elf.shnum@ upto
-            e swap __elf_sh
+        e Elf.shnum@ for j in
+            j e swap __elf_sh
             let h in
                 e e Elf.shstr@ e h __elf_u32 + __elf_cstr na nn streq if
                     e h 24 + __elf_u64 e h 32 + __elf_u64 e h 16 + __elf_u64 1 ret
@@ -205,10 +203,8 @@ end
 # The symbol of that name's value.
 word elf_sym_find
     let e na nn in
-        e elf_sym_count upto
-            let i in
-                e i elf_sym_name na nn streq if e i elf_sym_value 1 ret end
-            end
+        e elf_sym_count for i in
+            e i elf_sym_name na nn streq if e i elf_sym_value 1 ret end
         end
         0 0
     end
@@ -304,42 +300,42 @@ word __elf_line_unit
                             drop
                             # (the program: a state machine whose rows are kept)
                             prog 0 1 1
-                            with pc addr file line in
-                                while pc @ e < do
-                                    pc @ u8@ pc pc @ 1 + !
+                            let pc addr file_ line in
+                                while pc e < do
+                                    pc u8@ pc 1 + pc!
                                     let op in
                                         op obase >= if
                                             op obase -
                                             let adj in
-                                                addr addr @ adj lrange / mininst * + !
-                                                line line @ lbase + adj lrange % + !
-                                                t addr @ file @ fbase + line @ 0 __elf_row
+                                                addr adj lrange / mininst * + addr!
+                                                line lbase + adj lrange % + line!
+                                                t addr file_ fbase + line 0 __elf_row
                                             end
                                         else
                                             op 0 == if
-                                                pc @ __elf_uleb
+                                                pc __elf_uleb
                                                 let len at in
                                                     at u8@
                                                     let sub in
                                                         sub 1 == if
-                                                            t addr @ file @ fbase + line @ 1 __elf_row
-                                                            addr 0 ! file 1 ! line 1 !
+                                                            t addr file_ fbase + line 1 __elf_row
+                                                            0 addr! 1 file_! 1 line!
                                                         end
-                                                        sub 2 == if addr at 1 + @ ! end
+                                                        sub 2 == if at 1 + @ addr! end
                                                     end
-                                                    pc at len + !
+                                                    at len + pc!
                                                 end
                                             else
-                                                op 1 == if t addr @ file @ fbase + line @ 0 __elf_row end
-                                                op 2 == if pc @ __elf_uleb pc swap ! mininst * addr @ + addr swap ! end
-                                                op 3 == if pc @ __elf_sleb pc swap ! line @ + line swap ! end
-                                                op 4 == if pc @ __elf_uleb pc swap ! file swap ! end
-                                                op 5 == op 12 == or if pc @ __elf_uleb pc swap ! drop end
-                                                op 8 == if addr addr @ 255 obase - lrange / mininst * + ! end
-                                                op 9 == if addr addr @ pc @ u16@ + ! pc pc @ 2 + ! end
+                                                op 1 == if t addr file_ fbase + line 0 __elf_row end
+                                                op 2 == if pc __elf_uleb pc! mininst * addr + addr! end
+                                                op 3 == if pc __elf_sleb pc! line + line! end
+                                                op 4 == if pc __elf_uleb pc! file_! end
+                                                op 5 == op 12 == or if pc __elf_uleb pc! drop end
+                                                op 8 == if addr 255 obase - lrange / mininst * + addr! end
+                                                op 9 == if addr pc u16@ + addr! pc 2 + pc! end
                                                 # (an opcode this reader does not know: its arguments skipped)
                                                 op 12 > if
-                                                    q 4 + op 1 - + u8@ for pc @ __elf_uleb pc swap ! drop end
+                                                    q 4 + op 1 - + u8@ for pc __elf_uleb pc! drop end
                                                 end
                                             end
                                         end
@@ -366,16 +362,16 @@ word elf_lines
             let t in
                 t 64 da_new ElfLines.rows! t strlist_new ElfLines.files! t 8 da_new ElfLines.units!
                 e Elf.data@ off +
-                with p in
-                    p @ size +
+                let p in
+                    p size +
                     let end_ in
-                        while p @ 4 + end_ <= do
-                            p @ u32@
+                        while p 4 + end_ <= do
+                            p u32@
                             let len in
                                 len 0xfffffff0 >= if break end
-                                t t ElfLines.units@ p @ e Elf.data@ off + - da_push t ElfLines.files@ strlist_len da_push ElfLines.units!
-                                t p @ 4 + p @ 4 + len + end_ min __elf_line_unit
-                                p p @ 4 + len + !
+                                t t ElfLines.units@ p e Elf.data@ off + - da_push t ElfLines.files@ strlist_len da_push ElfLines.units!
+                                t p 4 + p 4 + len + end_ min __elf_line_unit
+                                p 4 + len + p!
                             end
                         end
                     end
@@ -393,14 +389,14 @@ end
 word elf_line_find
     let t a in
         0 t elf_line_count
-        with lo hi in
-            while lo @ hi @ < do
-                lo @ hi @ + 2 /
+        let lo hi in
+            while lo hi < do
+                lo hi + 2 /
                 let m in
-                    t ElfLines.rows@ m 4 * da_get a <= if lo m 1 + ! else hi m ! end
+                    t ElfLines.rows@ m 4 * da_get a <= if m 1 + lo! else m hi! end
                 end
             end
-            lo @ 1 -
+            lo 1 -
         end
     end
 end
@@ -726,7 +722,7 @@ end
 
 #elf_block_at [*, inlines | address] -> [*, first, count | frames]
 # The locals the code at the address sees (elf_local's numbers, the
-# innermost first) and the frames its word has open there: the with and let
+# innermost first) and the frames its word has open there: the let
 # frames of rbp's chain, or with none the cells its loops keep on the
 # return stack * 65536.
 word elf_block_at
@@ -773,7 +769,7 @@ end
 
 #elf_type [*, inlines, out:ElfType | type] -> [* | ok]
 # The type read into out: 0 when it is none this knows.  l2s's: int (a
-# number), cell (a with block's), f64, u8 ... f32, char, a pointer, an
+# number), f64, u8 ... f32, char, a pointer, an
 # array, a str (a struct of its len and ptr) and the program's structs, enums,
 # sets of bits and variants.
 word elf_type
@@ -898,20 +894,20 @@ word __elf_hex2
         at 3 + n > if -1 ret end
         a at + u8@ 95 != if -1 ret end
         0 1
-        with v k in
-            while k @ 3 < do
-                a at + k @ + u8@
+        let v k in
+            while k 3 < do
+                a at + k + u8@
                 let c in
                     c 48 >= c 57 <= and if
-                        v v @ 16 * c 48 - + !
+                        v 16 * c 48 - + v!
                     else
                         c 97 >= c 102 <= and not if -1 ret end
-                        v v @ 16 * c 87 - + !
+                        v 16 * c 87 - + v!
                     end
                 end
-                k k @ 1 + !
+                k 1 + k!
             end
-            v @
+            v
         end
     end
 end
@@ -959,14 +955,14 @@ end
 word __elf_seq
     let a n at b seq need in
         seq b u8! 1 at 3 +
-        with got follow in
-            while got @ need < do
-                a n follow @ __elf_hex2
-                dup 128 < over 191 > or if drop got @ follow @ ret end
-                seq got @ + swap u8!
-                got got @ 1 + ! follow follow @ 3 + !
+        let got_ follow in
+            while got_ need < do
+                a n follow __elf_hex2
+                dup 128 < over 191 > or if drop got_ follow ret end
+                seq got_ + swap u8!
+                got_ 1 + got_! follow 3 + follow!
             end
-            got @ follow @
+            got_ follow
         end
     end
 end
@@ -984,37 +980,37 @@ word elf_word_name
         2 - swap 2 + swap
     end
     0 over 1 + strbuf_new 8 alloc
-    with a n at sb seq in
-        while at @ n @ < do
-            a @ n @ at @ __elf_hex2 0
-            with b done in
-                b @ 0 >= b @ 128 < and b @ __elf_alnum? not and b @ 95 != and if
-                    sb @ b @ strbuf_append_char sb swap !
-                    at at @ 3 + !
-                    done 1 !
+    let a n at sb seq in
+        while at n < do
+            a n at __elf_hex2 0
+            let b done_ in
+                b 0 >= b 128 < and b __elf_alnum? not and b 95 != and if
+                    sb b strbuf_append_char sb!
+                    at 3 + at!
+                    1 done_!
                 end
-                done @ not b @ 194 >= and if
-                    b @ __elf_need
+                done_ not b 194 >= and if
+                    b __elf_need
                     let need in
-                        a @ n @ at @ b @ seq @ need __elf_seq
+                        a n at b seq need __elf_seq
                         let got follow in
                             got need == if
-                                seq @ got __elf_utf8? if
-                                    sb @ seq @ got strbuf_append sb swap !
-                                    at follow !
-                                    done 1 !
+                                seq got __elf_utf8? if
+                                    sb seq got strbuf_append sb!
+                                    follow at!
+                                    1 done_!
                                 end
                             end
                         end
                     end
                 end
-                done @ not if
-                    sb @ a @ at @ + u8@ strbuf_append_char sb swap !
-                    at at @ 1 + !
+                done_ not if
+                    sb a at + u8@ strbuf_append_char sb!
+                    at 1 + at!
                 end
             end
         end
-        seq @ 8 free
-        sb @ strbuf_detach
+        seq 8 free
+        sb strbuf_detach
     end
 end

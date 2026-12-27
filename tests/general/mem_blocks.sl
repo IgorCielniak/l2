@@ -32,19 +32,19 @@ end
 #mix [*] -> [*]
 # New bytes in the area (few different ones), and the same in want.
 word mix
-    AREA 8 / upto let i in
+    AREA 8 / for i in
         1 60 shl rnd 0x0101010101010101 band
         dup area @ i cells + swap ! want @ i cells + swap !
-    end end
+    end
 end
 
 #check [*, n:int, name:ptr | len:int] -> [*]
 # The area is what want says, to the byte.
 word check
     let n a len in
-        AREA 8 / upto let i in
+        AREA 8 / for i in
             area @ i cells + @ want @ i cells + @ != if n a len fail ret end
-        end end
+        end
     end
 end
 
@@ -52,15 +52,15 @@ end
 # memmove, and memcpy when the two do not overlap, from one offset to another.
 word copy
     let d s n in
-        n 0 max upto let i in
+        n 0 max for i in
             d s > if n 1 - i - else i end
             let j in want @ d + j + want @ s + j + u8@ u8! end
-        end end
+        end
         area @ d + area @ s + n memmove
         n "memmove" check
         d s - abs n >= if
             mix
-            n 0 max upto let i in want @ d + i + want @ s + i + u8@ u8! end end
+            n 0 max for i in want @ d + i + want @ s + i + u8@ u8! end
             area @ d + area @ s + n memcpy n != swap area @ d + != or if n "memcpy's result" fail end
             n "memcpy" check
         end
@@ -89,14 +89,14 @@ end
 #fills [* | n:int] -> [*]
 word fills
     let n in
-        3 upto let k in
+        3 for k in
             k 0 == if 0 elif k 1 == if AREA n - else AREA n - 1 + rnd end
             let at in
-                n upto want @ at + + 0x15 u8! end
+                n for j in j want @ at + + 0x15 u8! end
                 area @ at + n 0x715 memset_bytes
                 n "memset_bytes" check
             end
-        end end
+        end
     end
 end
 
@@ -113,7 +113,7 @@ word compares
         let p q in
             q p n memmove
             p q n memcmp p q n memeq 1 != or if n "memcmp of the same" fail end
-            4 upto let k in
+            4 for k in
                 k 0 == if 0 elif k 1 == if n 1 - else n rnd end
                 let i in
                     q i + u8@ let was in
@@ -127,7 +127,7 @@ word compares
                         q p n memmove
                     end
                 end
-            end end
+            end
         end
     end
 end
@@ -135,7 +135,7 @@ end
 #find [*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find
     let a n b in
-        n 0 max upto let i in a i + u8@ b == if i ret end end end
+        n 0 max for i in a i + u8@ b == if i ret end end
         -1
     end
 end
@@ -143,7 +143,7 @@ end
 #find-last [*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find-last
     let a n b in
-        n 0 max upto let i in a n + 1 - i - u8@ b == if n 1 - i - ret end end end
+        n 0 max for i in a n + 1 - i - u8@ b == if n 1 - i - ret end end
         -1
     end
 end
@@ -152,7 +152,7 @@ end
 # A byte outside the string is there too, just before and after it.
 word searches
     let n in
-        6 upto let k in
+        6 for k in
             area @ AREA 1 memset_bytes
             k 0 == if 0
             elif k 1 == if AREA n -
@@ -167,7 +167,7 @@ word searches
                 a n 1 last_index_of_byte a n 1 find-last != if n "last_index_of_byte" fail end
                 a n 263 index_of_byte -1 != a n 263 last_index_of_byte -1 != or if n "no byte" fail end
             end
-        end end
+        end
         # strlen, the 0 the last byte there is
         n AREA < if
             area @ AREA 200 memset_bytes
@@ -206,7 +206,7 @@ word main
     dup AREA 2 * + AREA munmap drop
     AREA + area!
     12345 seed!
-    71 upto all end
+    71 for j in j all end
     [ 95 96 97 127 128 129 143 144 145 191 192 193 255 256 767 768 769 1023 1024 1025 1040 2048 ]
     dup foreach all end
     arr_free

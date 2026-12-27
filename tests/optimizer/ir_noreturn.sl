@@ -3,7 +3,7 @@ import stdlib.sl
 # -O3: a path that ends at a call of a word that does not return (die,
 # exit: noreturn) ends there: no code after the call, no state where the
 # ways join (the word keeps its arguments in registers); a word whose
-# every path ends so; such a path in a with block and in a for loop.
+# every path ends so; such a path in a let block and in a for loop.
 
 #check [* | x] -> [* | y]
 word check dup 0 < if "negative" die end 2 * end noinline

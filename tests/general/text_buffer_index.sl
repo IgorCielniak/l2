@@ -30,7 +30,7 @@ word main
             end
             puti cr
             0 0
-            with nl bad in
+            let nl bad_ in
                 tn 1 + for
                     # the line of each position: the newlines before it
                     t r@ 1 - 10 count_byte drop
@@ -38,9 +38,9 @@ word main
                 tn for
                     tb r@ 1 - tb_line_of
                     t r@ 1 - 10 count_byte
-                    != bad @ + bad swap !
+                    != bad_ + bad_!
                 end
-                bad @ puti cr
+                bad_ puti cr
             end
             tb tn tb_byte puti cr
             t tn str_free

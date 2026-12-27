@@ -307,97 +307,22 @@ word main 4 squares puti cr 4 squares2 puti cr 0 end
 " becomes
 end
 
-test "a with local: by its value when it is only read, by its address when it is set"
+test "locals that are only read"
     "word show
-    with a n in
-        «a @ n @ trim puts»
+    let a n in
+        «a n trim puts»
     end
 end
-word more
-    with n in
-        n n @ 1 + !
-        n @ puti cr
-        n @
-    end
-end
-word main \"  hi \" show 5 more puti cr 0 end
+word main \"  hi \" show 0 end
 " "[*, a:ptr | n:int] -> [*]
 word part trim puts end
 
 word show
-    with a n in
-        a @ n @ part
+    let a n in
+        a n part
     end
 end
-word more
-    with n in
-        n n @ 1 + !
-        n @ puti cr
-        n @
-    end
-end
-word main \"  hi \" show 5 more puti cr 0 end
-" becomes
-    "word show
-    with a n in
-        a @ n @ trim puts
-    end
-end
-word more
-    with n in
-        «n n @ 1 + !
-        n @ puti cr»
-        n @
-    end
-end
-word main \"  hi \" show 5 more puti cr 0 end
-" "word show
-    with a n in
-        a @ n @ trim puts
-    end
-end
-[* | n:ptr] -> [*]
-word part
-    let n in
-        n n @ 1 + !
-        n @ puti cr
-    end
-end
-
-word more
-    with n in
-        n part
-        n @
-    end
-end
-word main \"  hi \" show 5 more puti cr 0 end
-" becomes
-end
-
-test "a with local that has the name of the byte store"
-    "word fill
-    with p u8 in
-        «p @ u8 @ u8!
-        p @ 1 + u8 @ u8!»
-        p @ u8@ u8 @ + puti cr
-    end
-end
-word main 8 alloc 'a' fill 0 end
-" "[*, p:any | u8:any] -> [*]
-word part
-    with p u8 in
-        p @ u8 @ u8!
-        p @ 1 + u8 @ u8!
-    end
-end
-
-word fill
-    with p u8 in
-        p @ u8 @ part
-        p @ u8@ u8 @ + puti cr
-    end
-end
-word main 8 alloc 'a' fill 0 end
+word main \"  hi \" show 0 end
 " becomes
 end
 

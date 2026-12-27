@@ -318,7 +318,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "mk 8 + point" ) ( "mk mk - num mk mk == num mk 0 == num" ) ( "mk same swap 2drop 5 num" )
     ( "mk if 1 drop end 3 as Fd if 1 drop end mk not num" ) ( "\"ab\" seq \"ab\" as Seq seq" )
     ( "\"ab\" let s:str in s as Seq seq s.ptr addr s.len num end" ) ( "0 mk Point.next@ point drop" )
-    ( "0 let p in mk p! p point end" ) ( "0 with p in p mk ! p @ point end" )
+    ( "0 let p in mk p! p point end" ) ( "0 let p in &p mk ! p point end" )
     ( "1 if mk else 0 end point" ) ( "1 2 < if 1 else mk end drop" )
     ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
@@ -327,7 +327,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "Same_eleven 1 + num Eleven num" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
-    ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 with a b in a mk ! b a ! b @ @ point end" )
+    ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 let a b in &a mk ! &a b! b @ point end" )
     let b bn in
         b bn "-O0" checked
         err "" assert-str=
@@ -422,7 +422,7 @@ end
 test-each "a descriptor below 0 is an errno in one branch, a local too"
     ( "dup 0 < if ret end drop 1" "" ) ( "dup 0 >= if drop 1 end" "" ) ( "0 over 0 < if drop ret end 2drop 1" "" )
     ( "let f in f 0 < if f ret end 1 end" "" ) ( "let f in f 0 >= if 1 else f end end" "" )
-    ( "let f:Fd in f 0 < if f ret end 1 end" "" ) ( "with f in f @ 0 < if f @ ret end 1 end" "" )
+    ( "let f:Fd in f 0 < if f ret end 1 end" "" ) ( "let f in f 0 < if f ret end 1 end" "" )
     ( "&main let f p in p 0 == if p ret end 1 end" "" )
     ( "dup 0 == if ret end drop 1" "'t' leaves a Fd for its output r:int" )
     ( "let f in f 0 < if 1 else f end end" "'t' leaves a Fd for its output r:int" )
@@ -486,7 +486,7 @@ end
 
 test-each "a C function's integer result fits a kind over int, and is an int elsewhere"
     ( "3 labs fdin 3 labs sockin 3 labs num" "" ) ( "3 labs let f in f fdin f num end" "" )
-    ( "3 labs with f in f @ fdin end" "" ) ( "3 labs let f:Fd in f fdin end" "" ) ( "0 let f:Fd in 3 labs f! end" "" )
+    ( "3 labs let f in f fdin end" "" ) ( "3 labs let f:Fd in f fdin end" "" ) ( "0 let f:Fd in 3 labs f! end" "" )
     ( "0 let f in 3 labs f! f fdin end" "" ) ( "1 2 < if 3 labs else -1 end fdin" "" )
     ( "1 2 < if 3 labs else 3 as Fd end fdin" "" ) ( "3 labs 3 as Fd == drop 3 as Fd 3 labs != drop" "" )
     ( "3 labs dup 0 < if drop ret end fdin" "" ) ( "3 labs same fdin" "" ) ( "\"%d\" drop 1 printf fdin" "" )
@@ -547,7 +547,7 @@ test-each "what does not fit"
     ( "mk 0 pick 2drop mk dup point num" "'num' takes n:int, but gets a Point" )
     ( "\"ab\" as Seq let q:Seq in 1 q fd_w drop end" "'fd_w' takes s:str (ptr int), but gets a Seq" )
     ( "0 let p in mk p! p num end" "'num' takes n:int, but gets a Point" )
-    ( "0 with p in p mk ! p @ num end" "'num' takes n:int, but gets a Point" )
+    ( "0 let p in &p mk ! p num end" "'num' takes n:int, but gets a Point" )
     ( "5 let p:Point in p drop end" "'p' is a Point; an int is stored in it" )
     ( "0 let p:Point in 7 p! end" "'p' is a Point; an int is stored in it" )
     ( "\"ab\" let s:str in 5 6 s! end" "'s' is a str; an int is stored in it" )
@@ -579,7 +579,7 @@ test-each "what does not fit"
 end
 
 test-each "the address of a local left behind"
-    ( "5 let n in &n end addr" 1 ) ( "5 let n in &n end drop" 1 ) ( "5 with n in n end addr" 1 )
+    ( "5 let n in &n end addr" 1 ) ( "5 let n in &n end drop" 1 ) ( "5 let n in &n end addr" 1 )
     ( "5 let n in &n let p in p end end addr" 1 ) ( "5 let n in &n ret end 0" 1 )
     ( "5 let n in &n &n end 2drop" 2 ) ( "5 let n in 1 2 < if &n else 0 end end drop" 0 )
     ( "0 let q in 5 let n in &n q! end q addr end" 0 ) ( "3 for i in i let n in &n end drop end" 1 )
@@ -749,7 +749,7 @@ word far +. end
 #cmp [*, a:float | b:float] -> [* | n]
 word cmp let a b in a b <. a b ==. or a b !=. and a b >. a b <=. or and a b >=. or end end
 #acc [* | n] -> [* | r:float]
-word acc 0.0 with n s in n @ for s s @ 1.5 +. ! end s @ 2.0 /. end end
+word acc 0.0 let n s in n for &s s 1.5 +. ! end s 2.0 /. end end
 word clause match [1] => 1.5 [2] => 2.5 [_] => 3.5 end 1.0 +. end
 word under 1.5 swap match [1] => 2.0 +. [2] => 3.0 *. end 1.0 +. end
 word either if 1.5 else 2.5 end 0.5 -. end
@@ -1089,12 +1089,12 @@ test-each "code that fits what the word calls it as"
     ( "q( + drop ) each_ 0 q( + + ) each_ drop 0 0 q( let x y in swap x + swap y + end ) each_ 2drop" )
     ( "&bare thr &same drop" )
     ( "q( with_side ) sorted &with_side quot sorted &side quot sorted" )
-    ( "5 q( + + ) curry sorted n q( drop drop drop 1 ) curry sorted q( n | - n @ + ) sorted" )
+    ( "5 q( + + ) curry sorted n q( drop drop drop 1 ) curry sorted q( n | - n + ) sorted" )
     ( "q( 1 2 3 ) free_ q( ) free_" )
     ( "q( drop ) g.cells! q( n | drop ) g.cells! q( nip ) q( swap ) compose drop q( 1 2 ) g.key! q( 1 2 ) g.other!" )
     ( "0 sorted 0 g.cells! g.cells@ sorted" )
     ( "n if q( - ) else q( + ) end sorted" )
-    ( "q( n | n @ if drop else nip end ) sorted q( dup if + ret end 2drop 0 ) sorted" )
+    ( "q( n | n if drop else nip end ) sorted q( dup if + ret end 2drop 0 ) sorted" )
     let b bn in
         b bn code-body
         err "" assert-str=
@@ -1251,7 +1251,7 @@ end
 
 test-each "a main that takes what nobody has put there"
     ( "let a in a puti end 0" "word 'main' takes 1 cell that nothing has put there (line 2): the stack is empty when the program starts" )
-    ( "with a b in end 0" "word 'main' takes 2 cells that nothing has put there" )
+    ( "let a b in end 0" "word 'main' takes 2 cells that nothing has put there" )
     ( "for i in end 0" "word 'main' takes 1 cell" )
     ( "drop 0" "in 'main': 'drop' needs 1 value, but only 0 on the stack" )
     ( "1 let a in a puti end 0" "" )

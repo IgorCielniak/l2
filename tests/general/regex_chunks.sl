@@ -43,14 +43,14 @@ word snap
     let re dst found in
         dst found !
         found if
-            0 with g in
-                while g @ re regex_groups < do
-                    re g @ regex_group
+            0 let g_ in
+                while g_ re regex_groups < do
+                    re g_ regex_group
                     let s e in
-                        dst 8 g @ 16 * + + s !
-                        dst 16 g @ 16 * + + e !
+                        dst 8 g_ 16 * + + s !
+                        dst 16 g_ 16 * + + e !
                     end
-                    g g @ 1 + !
+                    g_ 1 + g_!
                 end
             end
         end
@@ -61,10 +61,10 @@ end
 # 1 when the two snapshots differ.
 word differ
     regex_groups 2 * 1 + let n in
-        0 with i in
-            while i @ n < do
-                g_a @ i @ 8 * + @ g_b @ i @ 8 * + @ != if 1 ret end
-                i i @ 1 + !
+        0 let i in
+            while i n < do
+                g_a @ i 8 * + @ g_b @ i 8 * + @ != if 1 ret end
+                i 1 + i!
             end
         end
         0
@@ -77,12 +77,12 @@ word one
     let re from in
         re g_text @ g_tlen @ from regex_search_from
         re g_a @ rot snap
-        0 0 with c1 c2 in
-            while c1 @ g_tlen @ <= do
-                c1 @ g_cut1!
-                c2 c1 @ !
-                while c2 @ g_tlen @ <= do
-                    c2 @ g_cut2!
+        0 0 let c1 c2 in
+            while c1 g_tlen @ <= do
+                c1 g_cut1!
+                c1 c2!
+                while c2 g_tlen @ <= do
+                    c2 g_cut2!
                     fill_pieces
                     re g_pieces @ 3 from regex_search_pieces
                     re g_b @ rot snap
@@ -90,9 +90,9 @@ word one
                     re q( chunk_reader ) from regex_search_chunks
                     re g_b @ rot snap
                     re differ g_bad+!
-                    c2 c2 @ 1 + !
+                    c2 1 + c2!
                 end
-                c1 c1 @ 1 + !
+                c1 1 + c1!
             end
         end
     end
@@ -106,10 +106,10 @@ word t
         p pn fl regex_compile
         let re in
             re 0 == if "bad pattern: " write_buf p pn puts ret end
-            0 with from in
-                while from @ tn <= do
-                    re from @ one
-                    from from @ 1 + !
+            0 let from in
+                while from tn <= do
+                    re from one
+                    from 1 + from!
                 end
             end
             p pn write_buf " differing: " write_buf g_bad @ puti cr

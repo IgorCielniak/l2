@@ -188,10 +188,10 @@ end
 # back, on top of the caller's stack.  fn must not push or pop this
 # deque.
 word dq_each
-    0 with q fn i in
-        while i @ q @ 24 + @ < do
-            q @ i @ __dq_slot @ fn @ qcall
-            i i @ 1 + !
+    0 let q fn i in
+        while i q 24 + @ < do
+            q i __dq_slot @ fn qcall
+            i 1 + i!
         end
     end
 end

@@ -17,7 +17,6 @@
   (for_block)
   (while_block)
   (begin_block)
-  (with_block)
   (let_block)
   (defer_block)
   (arena_scope_block)

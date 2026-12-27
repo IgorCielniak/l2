@@ -81,11 +81,11 @@ end
 # The j-th word (split at white space) of line i of the list ("" when
 # there is no such line or word).
 word field
-    with sl i j in
-        i @ sl @ strlist_len >= if "" ret end
-        sl @ i @ strlist_get split_ws
-        dup strlist_len j @ <= if drop "" ret end
-        j @ strlist_get
+    let sl i j in
+        i sl strlist_len >= if "" ret end
+        sl i strlist_get split_ws
+        dup strlist_len j <= if drop "" ret end
+        j strlist_get
     end
 end
 
@@ -93,19 +93,19 @@ end
 # Whether the decimal number in the text is more than n (0 when it is not
 # a number).
 word more-than?
-    with a an n in
-        a @ an @ str>float not if drop 0 ret end
-        n @ int>float f>
+    let a an n in
+        a an str>float not if drop 0 ret end
+        n int>float f>
     end
 end
 
 #after [*, addr, len, sub | sub_len] -> [*, addr | len]
 # The text after the first SUB in it (the test fails when it has none).
 word after
-    with a an s sn in
-        a @ an @ s @ sn @ index_of
-        dup 0 < if drop "no '" s @ sn @ str_cat "' in:\n" str_cat a @ an @ str_cat fail-test 0 end
-        sn @ + a @ over + an @ rot -
+    let a an s sn in
+        a an s sn index_of
+        dup 0 < if drop "no '" s sn str_cat "' in:\n" str_cat a an str_cat fail-test 0 end
+        sn + a over + an rot -
     end
 end
 
@@ -113,8 +113,8 @@ end
 # Runs the profile tool (tools/l2prof.sl) with the arguments (split at
 # spaces) in the scratch directory.
 word l2prof
-    with a an in
-        l2prof-cmd a @ an @ args 300000 cmd_timeout run
+    let a an in
+        l2prof-cmd a an args 300000 cmd_timeout run
     end
 end
 
@@ -126,39 +126,39 @@ word in-scratch cmd_new scratch cmd_cwd 300000 cmd_timeout run end
 # Builds SRC into EXE with --no-cache --profile and the flags, in the
 # scratch directory, by the command (L2_BACKEND=BACKEND).
 word profile-build
-    with c s sn e en b bn f fn in
-        c @ "L2_BACKEND" b @ bn @ cmd_env
-        s @ sn @ cmd_arg "--no-cache --profile" args f @ fn @ args "-o" cmd_arg e @ en @ cmd_arg
+    let c s sn e en b bn f fn in
+        c "L2_BACKEND" b bn cmd_env
+        s sn cmd_arg "--no-cache --profile" args f fn args "-o" cmd_arg e en cmd_arg
         300000 cmd_timeout run
         "the --profile build" ok
     end
 end
 
 test-each "profile and hot words" ( "nasm" ) ( "native" )
-    with b bn in
+    let b bn in
         "p.sl" PROGRAM write-scratch
-        with src srcn in
-            "p_" "l2s" str_cat "_" str_cat b @ bn @ str_cat scratch-path
-            with exe exen in
-                scratch l2s-in src @ srcn @ exe @ exen @ b @ bn @ "" profile-build
-                exe @ exen @ in-scratch
+        let src srcn in
+            "p_" "l2s" str_cat "_" str_cat b bn str_cat scratch-path
+            let exe exen in
+                scratch l2s-in src srcn exe exen b bn "" profile-build
+                exe exen in-scratch
                 code 0 assert= out "180000600\n" assert-str=
                 "l2prof.out" scratch-path file_size 80 assert>
-                exe @ exen @ " l2prof.out --hot hot.txt" str_cat l2prof
+                exe exen " l2prof.out --hot hot.txt" str_cat l2prof
                 "l2prof" ok
                 out lines
-                with sl in
-                    sl @ 2 2 field "slow" assert-str=
-                    sl @ 2 0 field 80 more-than? assert-true
+                let sl in
+                    sl 2 2 field "slow" assert-str=
+                    sl 2 0 field 80 more-than? assert-true
                 end
                 "hot.txt" read-scratch split_ws "slow" strlist_contains? assert-true
                 "l2prof.out" scratch-path unlink drop
             end
             # --hot-words inlines the hot word
-            scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O1 --emit-asm -o -" args 300000 cmd_timeout run
+            scratch l2s-in src srcn cmd_arg "--no-cache -O1 --emit-asm -o -" args 300000 cmd_timeout run
             "--emit-asm" ok
             out "call w_slow" assert-contains
-            scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O1 --emit-asm -o - --hot-words" args
+            scratch l2s-in src srcn cmd_arg "--no-cache -O1 --emit-asm -o - --hot-words" args
             "hot.txt" scratch-path cmd_arg 300000 cmd_timeout run
             "--emit-asm --hot-words" ok
             out "call w_slow" assert-not-contains
@@ -170,28 +170,28 @@ end
 # unrolled, and what never ran goes after the rest)
 const GUIDED "import stdlib.sl
 word big
-    with a b in
-        a @ b @ bxor 13 shl b @ + 7 * dup 11 shr bxor
-        b @ a @ bxor 17 shl a @ + 5 * dup 13 shr bxor +
-        a @ b @ + 3 * dup 5 shr bxor a @ 9 * + b @ 11 bxor + 21 * +
-        dup 7 band 3 == if a @ + else b @ - end
-        dup 31 band 9 == if b @ 3 * + else a @ 9 / + end
-        dup 15 band 5 == if b @ 11 * + end
+    let a b in
+        a b bxor 13 shl b + 7 * dup 11 shr bxor
+        b a bxor 17 shl a + 5 * dup 13 shr bxor +
+        a b + 3 * dup 5 shr bxor a 9 * + b 11 bxor + 21 * +
+        dup 7 band 3 == if a + else b - end
+        dup 31 band 9 == if b 3 * + else a 9 / + end
+        dup 15 band 5 == if b 11 * + end
     end
 end
 word hot 0 swap for r@ 7 big + end end noinline
 word cold 3 4 big 1 + end noinline
 word sum
     0 0
-    with a n i s in
-        while i @ n @ < do s s @ a @ i @ + u8@ + ! i i @ 1 + ! end
-        s @
+    let a n i s in
+        while i n < do s a i + u8@ + s! i 1 + i! end
+        s
     end
 end noinline
 word main
     4096 alloc dup 4096 1 memset
-    with a in
-        0 60000 for drop a @ 4093 sum end puti cr
+    let a in
+        0 60000 for drop a 4093 sum end puti cr
         20000000 hot puti cr
         cold puti cr
     end
@@ -202,30 +202,30 @@ end
 #calls [*, word, word_len, callee | callee_len] -> [* | n]
 # How many times the last run's assembly has CALLEE called in WORD's code.
 word calls
-    with w wn c cn in
-        out "\n" w @ wn @ str_cat ":" str_cat split
+    let w wn c cn in
+        out "\n" w wn str_cat ":" str_cat split
         let parts in
             parts strlist_len 2 assert=
-            parts 1 strlist_get "\nw" split 0 strlist_get c @ cn @ count_of
+            parts 1 strlist_get "\nw" split 0 strlist_get c cn count_of
         end
     end
 end
 
 test "--profile-use"
     "g.sl" GUIDED write-scratch
-    with src srcn in
+    let src srcn in
         "g" scratch-path "g2" scratch-path
-        with a an b bn in
-            scratch l2s-in src @ srcn @ a @ an @ "native" "-O3" profile-build
-            a @ an @ in-scratch "the training run" ok
+        let a an b bn in
+            scratch l2s-in src srcn a an "native" "-O3" profile-build
+            a an in-scratch "the training run" ok
             out str_copy
-            with want wantn in
+            let want wantn in
                 # (the profile of an -O3 build, with its lines: l2prof reads it)
-                a @ an @ " l2prof.out" str_cat l2prof "l2prof" ok
+                a an " l2prof.out" str_cat l2prof "l2prof" ok
                 out "hot" assert-contains
-                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o -" args 300000 cmd_timeout run
+                scratch l2s-in src srcn cmd_arg "--no-cache -O3 --emit-asm -o -" args 300000 cmd_timeout run
                 "wr_hot" "call wr_big" calls 1 assert=
-                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
+                scratch l2s-in src srcn cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
                 "--profile-use" ok
                 "wr_hot" "call wr_big" calls 0 assert=
                 "wr_cold" "call wr_big" calls 1 assert=
@@ -233,22 +233,22 @@ test "--profile-use"
                 "wr_sum" "movzx" calls 5 assert=
                 # (lines put above leave the profile good)
                 "g.sl" "# a line\n# more\n" GUIDED str_cat write-scratch 2drop
-                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --profile-use l2prof.out -o" args b @ bn @ cmd_arg 300000 cmd_timeout run
+                scratch l2s-in src srcn cmd_arg "--no-cache -O3 --profile-use l2prof.out -o" args b bn cmd_arg 300000 cmd_timeout run
                 "--profile-use of the changed file" ok
-                b @ bn @ in-scratch "the program" ok
-                out want @ wantn @ assert-str=
-                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
+                b bn in-scratch "the program" ok
+                out want wantn assert-str=
+                scratch l2s-in src srcn cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
                 "wr_hot" "call wr_big" calls 0 assert=
             end
-            scratch l2s-in src @ srcn @ cmd_arg "-O2 --profile-use l2prof.out -o g2" args run
+            scratch l2s-in src srcn cmd_arg "-O2 --profile-use l2prof.out -o g2" args run
             code 2 assert= err "[error] --profile-use needs -O3" assert-contains
             # (one of an -O2 build has no lines)
-            scratch l2s-in src @ srcn @ a @ an @ "native" "-O2" profile-build
-            a @ an @ in-scratch "the -O2 build" ok
-            scratch l2s-in src @ srcn @ cmd_arg "-O3 --profile-use l2prof.out -o g2" args run
+            scratch l2s-in src srcn a an "native" "-O2" profile-build
+            a an in-scratch "the -O2 build" ok
+            scratch l2s-in src srcn cmd_arg "-O3 --profile-use l2prof.out -o g2" args run
             code 1 assert=
             err "l2prof.out is no profile of a program built with -O3 --profile" assert-contains
-            scratch l2s-in src @ srcn @ cmd_arg "-O3 --profile-use none.out -o g2" args run
+            scratch l2s-in src srcn cmd_arg "-O3 --profile-use none.out -o g2" args run
             code 1 assert= err "[error] --profile-use: cannot read none.out" assert-contains
         end
     end
@@ -279,8 +279,8 @@ end
 
 test "l2 prof"
     "p.sl" PROGRAM write-scratch
-    with src srcn in
-        "l2" root-path cmd_new "prof" cmd_arg src @ srcn @ cmd_arg scratch cmd_cwd
+    let src srcn in
+        "l2" root-path cmd_new "prof" cmd_arg src srcn cmd_arg scratch cmd_cwd
         "XDG_CACHE_HOME" ".c" scratch-path cmd_env 300000 cmd_timeout run
         "l2 prof" ok
         out "180000600" assert-contains
@@ -294,15 +294,15 @@ end
 # all counts.
 word chain-counts
     lines
-    with sl in
+    let sl in
         0 0
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup " " last_index_of
             dup 0 < if drop 2drop else
-                with a an i in
-                    a @ i @ + 1 + an @ i @ - 1 - parse_int drop
-                    a @ i @ "_start;main;top;mid;leaf" streq if
+                let a an i in
+                    a i + 1 + an i - 1 - parse_int drop
+                    a i "_start;main;top;mid;leaf" streq if
                         dup rot + swap rot + swap
                     else + end
                 end
@@ -313,27 +313,27 @@ end
 
 @timeout 600000
 test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "-O3" "native" )
-    with lv lvn b bn in
+    let lv lvn b bn in
         "c.sl" CHAINS write-scratch
-        with src srcn in
-            "c" lv @ lvn @ str_cat "_" str_cat b @ bn @ str_cat scratch-path
-            with exe exen in
+        let src srcn in
+            "c" lv lvn str_cat "_" str_cat b bn str_cat scratch-path
+            let exe exen in
                 compiler-path "the compiler under test" require
-                compiler-path cmd_new scratch cmd_cwd src @ srcn @ exe @ exen @ b @ bn @ lv @ lvn @ profile-build
-                exe @ exen @ in-scratch
+                compiler-path cmd_new scratch cmd_cwd src srcn exe exen b bn lv lvn profile-build
+                exe exen in-scratch
                 "the program" ok
                 "l2prof.out" read-scratch
                 24 assert>=
                 # (an -O3 build's has its lines before the samples: format 3)
-                dup @ lv @ lvn @ "-O3" streq if 1 56 shl - end magic assert=
+                dup @ lv lvn "-O3" streq if 1 56 shl - end magic assert=
                 16 + @ 64 assert=
-                exe @ exen @ " l2prof.out --callers leaf --callees top --tree --collapsed stacks.txt" str_cat l2prof
+                exe exen " l2prof.out --callers leaf --callees top --tree --collapsed stacks.txt" str_cat l2prof
                 "l2prof" ok
                 out lines 0 strlist_get
                 "([\\d.]+)% with their whole call chain" 0 regex_compile
-                with fa fan re in
-                    re @ fa @ fan @ regex_search assert-true
-                    re @ 1 regex_group over - fa @ rot + swap
+                let fa fan re in
+                    re fa fan regex_search assert-true
+                    re 1 regex_group over - fa rot + swap
                     95 more-than? assert-true
                 end
                 out "callers of leaf" after lines
@@ -341,8 +341,8 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
                 2 0 field 95 more-than? assert-true
                 out "callees of top" after lines 2 3 field "mid" assert-str=
                 "stacks.txt" read-scratch chain-counts
-                with whole total in
-                    whole @ 10 * total @ 9 * assert>
+                let whole total in
+                    whole 10 * total 9 * assert>
                 end
                 "l2prof.out" scratch-path unlink drop
             end
@@ -355,39 +355,39 @@ end
 # each as "CODE=DISTANCE", the distance the frame table gives it (None
 # when it gives none).
 word frame-states
-    with a an l ln in
-        a @ an @ lines
+    let a an l ln in
+        a an lines
         strlist_new strlist_new
         "^\\s*dq (\\.\\.@l2pf_\\d+), (-?\\d+)$" 0 regex_compile
-        with sl keys vals re in
+        let sl keys_ vals_ re in
             # the table: dq LABEL, DISTANCE
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with t tn in
-                    re @ t @ tn @ regex_search if
-                        keys @ re @ 1 regex_group over - swap t @ + swap strlist_push keys swap !
-                        vals @ re @ 2 regex_group over - swap t @ + swap strlist_push vals swap !
+            sl strlist_len for j in
+                j sl swap strlist_get
+                let t tn in
+                    re t tn regex_search if
+                        keys_ re 1 regex_group over - swap t + swap strlist_push keys_!
+                        vals_ re 2 regex_group over - swap t + swap strlist_push vals_!
                     end
                 end
             end
             "" "None" 0
-            with state staten inside in
-                sl @ strlist_len upto
-                    sl @ swap strlist_get
+            let state staten inside in
+                sl strlist_len for j in
+                    j sl swap strlist_get
                     59 str_cut drop 2drop trim
-                    with c cn in
-                        cn @ 0 == if
-                        else c @ cn @ "..@l2pf_" starts_with? c @ cn @ ":" ends_with? and if
-                            keys @ c @ cn @ 1 - strlist_index_of
-                            dup 0 < if drop "None" else vals @ swap strlist_get end
-                            staten swap ! state swap !
+                    let c cn in
+                        cn 0 == if
+                        else c cn "..@l2pf_" starts_with? c cn ":" ends_with? and if
+                            keys_ c cn 1 - strlist_index_of
+                            dup 0 < if drop "None" else vals_ swap strlist_get end
+                            staten! state!
                         # (-O3's lines' labels)
-                        else c @ cn @ "..@l2ln_" starts_with? if
-                        else c @ cn @ "^[A-Za-z_][\\w.]*:$" regex_matches? if
-                            inside @ if break end
-                            c @ cn @ l @ ln @ ":" str_cat streq inside swap !
-                        else inside @ if
-                            c @ cn @ str_cat "=" str_cat state @ staten @ str_cat "\n" str_cat
+                        else c cn "..@l2ln_" starts_with? if
+                        else c cn "^[A-Za-z_][\\w.]*:$" regex_matches? if
+                            inside if break end
+                            c cn l ln ":" str_cat streq inside!
+                        else inside if
+                            c cn str_cat "=" str_cat state staten str_cat "\n" str_cat
                         end end end end end
                     end
                 end
@@ -400,16 +400,16 @@ end
 # The distance of a line of frame-states: the text after its last "=".
 word state-of
     2dup "=" last_index_of 1 +
-    with a n i in a @ i @ + n @ i @ - end
+    let a n i in a i + n i - end
 end
 
 #add-built [*, sl, path | path_len] -> [* | sl]
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
 word add-built
-    with sl p pn in
-        sl @
-        p @ pn @ exists? sl @ p @ pn @ strlist_contains? not and if p @ pn @ strlist_push end
+    let sl p pn in
+        sl
+        p pn exists? sl p pn strlist_contains? not and if p pn strlist_push end
     end
 end
 
@@ -417,20 +417,20 @@ test "the frame table of an :asm word"
     # The distances of an :asm word's lines, from selfhost/l2s and the
     # compiler under test.
     "f.sl" FRAMES write-scratch
-    with src srcn in
+    let src srcn in
         strlist_new
         "selfhost/l2s" root-path add-built compiler-path add-built
-        with built in
-            built @ strlist_len 0 == if "no compiler built" skip-test end
-            built @ strlist_len upto
-                built @ swap strlist_get
-                with c cn in
+        let built in
+            built strlist_len 0 == if "no compiler built" skip-test end
+            built strlist_len for j in
+                j built swap strlist_get
+                let c cn in
                     "-O0" "-O3"
                     2 for
-                        with lv lvn in
-                            c @ cn @ cmd_new scratch cmd_cwd src @ srcn @ cmd_arg "--profile" cmd_arg
-                            lv @ lvn @ cmd_arg "--emit-asm -o -" args 300000 cmd_timeout run
-                            c @ cn @ " " str_cat lv @ lvn @ str_cat ok
+                        let lv lvn in
+                            c cn cmd_new scratch cmd_cwd src srcn cmd_arg "--profile" cmd_arg
+                            lv lvn cmd_arg "--emit-asm -o -" args 300000 cmd_timeout run
+                            c cn " " str_cat lv lvn str_cat ok
                             out "w_frames" frame-states FRAMES_STATES assert-str=
                             out "_start" frame-states lines 0 strlist_get state-of "-2" assert-str=
                         end
@@ -466,39 +466,39 @@ test "the two formats of l2prof.out"
     # any program's symbols (the tool's own).
     l2prof-cmd drop
     tools-dir "l2prof" path_join
-    with exe exen in
+    let exe exen in
         3 cells alloc
-        with b in
-            b @ 0 0x401000 cell! b @ 1 0x401010 cell! b @ 2 0x401000 cell!
-            "old.out" b @ 3 cells write-scratch 2drop
+        let b in
+            b 0 0x401000 cell! b 1 0x401010 cell! b 2 0x401000 cell!
+            "old.out" b 3 cells write-scratch 2drop
         end
-        exe @ exen @ " old.out --collapsed old.txt" str_cat l2prof
+        exe exen " old.out --collapsed old.txt" str_cat l2prof
         "l2prof" ok
         out "3 samples (3 ms of CPU time)\n" starts_with? assert-true
         out "whole call chain" assert-not-contains
         "old.txt" read-scratch "[unknown];" starts_with? assert-true
         # (--time: a row of the heat map for each word, 3 ms in all)
-        exe @ exen @ " old.out --time" str_cat l2prof
+        exe exen " old.out --time" str_cat l2prof
         "l2prof" ok
         out "when they ran, by CPU time" after " 100%" assert-contains
         out "when they ran, by CPU time" after "2 ms" assert-contains
         11 cells alloc
-        with b in
-            b @ 0 magic cell! b @ 1 0x401234 cell! b @ 2 64 cell!
-            b @ 3 3 cell! b @ 4 0x401000 cell! b @ 5 0x401100 cell! b @ 6 0x401200 cell!
+        let b in
+            b 0 magic cell! b 1 0x401234 cell! b 2 64 cell!
+            b 3 3 cell! b 4 0x401000 cell! b 5 0x401100 cell! b 6 0x401200 cell!
             # (UNKNOWN_FRAME in the high half)
-            b @ 7 1 1 32 shl bor cell! b @ 8 0x401010 cell!
+            b 7 1 1 32 shl bor cell! b 8 0x401010 cell!
             # (cut short)
-            b @ 9 5 cell! b @ 10 0x401000 cell!
-            "new.out" b @ 11 cells write-scratch 2drop
+            b 9 5 cell! b 10 0x401000 cell!
+            "new.out" b 11 cells write-scratch 2drop
         end
-        exe @ exen @ " new.out --collapsed new.txt" str_cat l2prof
+        exe exen " new.out --collapsed new.txt" str_cat l2prof
         "l2prof" ok
         out "2 samples (2 ms of CPU time); 50.0% with their whole call chain\n" starts_with? assert-true
         "new.txt" read-scratch lines
-        with sl in
-            sl @ strlist_len 2 assert=
-            sl @ 0 strlist_get "[unknown];" starts_with? sl @ 1 strlist_get "[unknown];" starts_with? != assert-true
+        let sl in
+            sl strlist_len 2 assert=
+            sl 0 strlist_get "[unknown];" starts_with? sl 1 strlist_get "[unknown];" starts_with? != assert-true
         end
     end
 end

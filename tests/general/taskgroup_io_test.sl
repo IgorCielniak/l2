@@ -42,7 +42,7 @@ word server
         task-group
             begin
                 fd async_accept
-                let c:Fd in q( c | c @ as Fd connection ) task_start end
+                let c:Fd in q( c | c as Fd connection ) task_start end
             again
         end
     end
@@ -87,8 +87,8 @@ word sockets
         let port in
             try
                 task-group
-                    q( fd | fd @ as Fd server ) task_start
-                    3 for q( port | port @ client ) task_start end
+                    q( fd | fd as Fd server ) task_start
+                    3 for q( port | port client ) task_start end
                     while echoes @ 3 < do yield end
                     42 thr
                 end
@@ -116,7 +116,7 @@ word blocked-write
     SOCK_STREAM socketpair
     let low a:Fd b:Fd in
         a set_nonblocking drop
-        try 20 task-group-ms q( a | a @ fill ) task_start end catch err_msg puts end
+        try 20 task-group-ms q( a | a fill ) task_start end catch err_msg puts end
         a close ignore b close ignore
         "none leaked" lowest low == say
     end
@@ -129,7 +129,7 @@ word two-in-one
     let n in
         try
             task-group
-                q( n | n @ 1 + nap n @ 100 + thr ) task_start
+                q( n | n 1 + nap n 100 + thr ) task_start
                 q( 50 nap ) task_start
                 n 1 == if 50 nap end
             end
@@ -163,7 +163,7 @@ word looped
             task_group_current
             let g in
                 # a watcher of the loop, no task, cancels the group
-                g_loop @ 5 0 q( g | drop "watcher" puts g @ task_group_cancel ) ev_timer drop
+                g_loop @ 5 0 q( g | drop "watcher" puts g task_group_cancel ) ev_timer drop
                 q( 60000 async_sleep_ms ) task_start
                 q( 60000 async_sleep_ms ) task_start
             end
@@ -214,7 +214,7 @@ end
 # A group whose task has not run yet, its quotation on the heap.
 word fresh
     8 let x in
-        task-group q( x | "not here" x @ say ) task_start end
+        task-group q( x | "not here" x say ) task_start end
     end
 end
 
@@ -258,7 +258,7 @@ end
 # A generator with a group around each value it finds.
 word numbers
     3 for i in
-        task-group q( i | 2 nap i @ 10 * ) task_call task_result end
+        task-group q( i | 2 nap i 10 * ) task_call task_result end
         gen_yield
     end
 end
@@ -305,7 +305,7 @@ word busy
         depth 0 > 3 random 0 == and if
             try
                 task-group
-                    4 random for q( depth | depth @ 1 - busy ) task_start end
+                    4 random for q( depth | depth 1 - busy ) task_start end
                     3 random nap
                     20 random 0 == if 8 thr end
                 end
@@ -342,11 +342,11 @@ word many
     end
     # more at once than there are tries in except.sl
     task-group
-        2000 for i in q( i | 3 nap i @ 1999 == if "the last one" puts end ) task_start end
+        2000 for i in q( i | 3 nap i 1999 == if "the last one" puts end ) task_start end
     end
     try
         task-group
-            2000 for i in q( i | i @ 1500 == if 3 nap 15 thr else 50 nap end ) task_start end
+            2000 for i in q( i | i 1500 == if 3 nap 15 thr else 50 nap end ) task_start end
         end
     catch code end
 end

@@ -448,7 +448,7 @@ word df-form
         ":asm" tok= if l df-asm ret end
         "macro" tok= if l ";" df-until ret end
         df-lists? if l "end" df-until ret end
-        "static-assert" tok= "if" tok= or "while" tok= or "for" tok= or "begin" tok= or "with" tok= or
+        "static-assert" tok= "if" tok= or "while" tok= or "for" tok= or "begin" tok= or
         "match" tok= or block-opener? or if l df-body ret end
         1
     end

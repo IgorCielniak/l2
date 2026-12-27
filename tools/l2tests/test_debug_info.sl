@@ -75,8 +75,8 @@ end
 word first
     let sl n in
         ""
-        sl strlist_len n min upto
-            dup if >r " " str_cat r> end
+        sl strlist_len n min for j in
+            j dup if >r " " str_cat r> end
             sl swap strlist_get str_cat
         end
     end
@@ -142,8 +142,8 @@ word names-of
     32 split_char
     let sl in
         ""
-        sl strlist_len upto
-            sl swap strlist_get 61 str_cut drop 2drop
+        sl strlist_len for j in
+            j sl swap strlist_get 61 str_cut drop 2drop
             2swap dup if " " str_cat end 2swap str_cat
         end
     end
@@ -155,8 +155,8 @@ word has-all?
     32 split_char
     let sl want in
         1
-        want strlist_len upto
-            want swap strlist_get sl -rot strlist_contains? and
+        want strlist_len for j in
+            j want swap strlist_get sl -rot strlist_contains? and
         end
     end
 end
@@ -168,19 +168,19 @@ end
 # them, readelf reading them without a warning and a subprogram for each
 # of sq, sumsq and main.  Its dwarf-sections text.
 word backend-sections
-    with c cn s sn f fn w wn b bn in
-        "lines_" c @ cn @ path_base str_cat "_" str_cat b @ bn @ str_cat scratch-path
-        with exe exen in
-            c @ cn @ s @ sn @ exe @ exen @ f @ fn @ " --backend " str_cat b @ bn @ str_cat build-in
-            "nm" "" exe @ exen @ tool
+    let c cn s sn f fn w wn b bn in
+        "lines_" c cn path_base str_cat "_" str_cat b bn str_cat scratch-path
+        let exe exen in
+            c cn s sn exe exen f fn " --backend " str_cat b bn str_cat build-in
+            "nm" "" exe exen tool
             2dup "l2ln" assert-not-contains "l2dw" assert-not-contains
-            wn @ if
-                "readelf" "--debug-dump=info,abbrev,line" exe @ exen @ tool err str_cat
+            wn if
+                "readelf" "--debug-dump=info,abbrev,line" exe exen tool err str_cat
                 "Warning" assert-not-contains
-                exe @ exen @ subprograms "sq sumsq main" has-all? assert-true
+                exe exen subprograms "sq sumsq main" has-all? assert-true
             end
-            exe @ exen @ dwarf-sections
-            2dup names-of w @ wn @ assert-str=
+            exe exen dwarf-sections
+            2dup names-of w wn assert-str=
         end
     end
 end
@@ -192,24 +192,24 @@ test-each "the sections" ( "--crash-handler" ) ( "--debug" ) ( "--debug -O3" ) (
     # (but for the addresses); none in a default or --profile build; no
     # labels of theirs in the symbols; readelf reads them.
     require-binutils
-    with f fn in
+    let f fn in
         # (what the flags give)
-        f @ fn @ "--crash-handler" starts_with? if ".debug_info .debug_abbrev"
-        elif f @ fn @ "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line"
+        f fn "--crash-handler" starts_with? if ".debug_info .debug_abbrev"
+        elif f fn "--debug" starts_with? if ".debug_info .debug_abbrev .debug_line"
         else ""
         end
         debug-compilers "lines" source
-        with want wantn cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
+        let want wantn cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
                     # the same sections from both, their dumps of the same length
-                    c @ cn @ src @ srcn @ f @ fn @ want @ wantn @ "native" backend-sections
-                    c @ cn @ src @ srcn @ f @ fn @ want @ wantn @ "nasm" backend-sections
+                    c cn src srcn f fn want wantn "native" backend-sections
+                    c cn src srcn f fn want wantn "nasm" backend-sections
                     assert-str=
                     # .debug_abbrev's bytes the same
-                    "lines_" c @ cn @ path_base str_cat "_native" str_cat scratch-path ".debug_abbrev" hex-dump
-                    "lines_" c @ cn @ path_base str_cat "_nasm" str_cat scratch-path ".debug_abbrev" hex-dump
+                    "lines_" c cn path_base str_cat "_native" str_cat scratch-path ".debug_abbrev" hex-dump
+                    "lines_" c cn path_base str_cat "_nasm" str_cat scratch-path ".debug_abbrev" hex-dump
                     assert-str=
                 end
             end
@@ -232,7 +232,7 @@ L_mine_1:
 ;
 word pick
     let n in
-        n 3 > if n 2 * else 0 with i in while i @ n < do i @ putc i i @ 1 + ! end i @ end end
+        n 3 > if n 2 * else 0 let i in while i n < do i putc i 1 + i! end i end end
     end
 end noinline
 word twice let q in 3 q qcall q qcall end end noinline
@@ -265,13 +265,13 @@ test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( 
     "exported.sl" EXPORTED write-scratch 2drop
     "blocks.sl" BLOCKS write-scratch
     let f fn src srcn in
-        debug-compilers dup strlist_len upto
-            over swap strlist_get
+        debug-compilers dup strlist_len for j in
+            j over swap strlist_get
             let c cn in
                 "native nasm" 32 split_char
                 let bs in
-                    2 upto
-                        bs swap strlist_get
+                    2 for k in
+                        k bs swap strlist_get
                         let b bn in
                             f fn " --backend " str_cat b bn str_cat
                             let o on in
@@ -362,8 +362,8 @@ test "the object's sections"
     require-binutils
     debug-compilers "lines" source
     let cs src srcn in
-        cs strlist_len upto
-            cs swap strlist_get
+        cs strlist_len for j in
+            j cs swap strlist_get
             let c cn in
                 c cn src srcn "native" obj-sections
                 c cn src srcn "nasm" obj-sections
@@ -380,8 +380,8 @@ test-each "a subprogram for every word" ( "-O0" ) ( "-O3" )
     let lv lvn in
         debug-compilers "regs" source
         let cs src srcn in
-            cs strlist_len upto
-                cs swap strlist_get
+            cs strlist_len for j in
+                j cs swap strlist_get
                 let c cn in
                     "regs_" c cn path_base str_cat scratch-path
                     let exe exen in
@@ -390,14 +390,14 @@ test-each "a subprogram for every word" ( "-O0" ) ( "-O3" )
                         "nm" "" exe exen tool " [tT] wr?_(\\w+)$" REGEX_MULTILINE 1 find-groups
                         let names words in
                             words strlist_len 0 assert>
-                            words strlist_len upto
-                                words swap strlist_get
+                            words strlist_len for k in
+                                k words swap strlist_get
                                 2dup names -rot strlist_contains? if 2drop else
                                     "no subprogram " 2swap str_cat " in: " str_cat names show str_cat fail-test
                                 end
                             end
-                            names strlist_len upto
-                                names swap strlist_get
+                            names strlist_len for k in
+                                k names swap strlist_get
                                 let a n in
                                     a n "w_" starts_with? a n "wr_" starts_with? or a n "L_" starts_with? or
                                     if "an internal label named: " a n str_cat fail-test end
@@ -415,16 +415,16 @@ end
 test-each "gdb's frame names" ( "--debug -O0" ) ( "--debug -O3" ) ( "--crash-handler -O3" )
     # gdb's bt names each frame by its word (no internal labels).
     require-binutils require-gdb
-    with f fn in
+    let f fn in
         debug-compilers "deep" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "deep_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                        exe @ exen @ "run\nbt" gdb-out frame-names show DEEP_WORDS assert-str=
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "deep_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen f fn build-in
+                        exe exen "run\nbt" gdb-out frame-names show DEEP_WORDS assert-str=
                     end
                 end
             end
@@ -441,26 +441,26 @@ test-each "gdb's break WORD" ( "--debug -O0" ) ( "--crash-handler -O3" )
     # break WORD stops at the word's entry (-O3's register body when it
     # has one).
     require-binutils require-gdb
-    with f fn in
+    let f fn in
         debug-compilers "regs" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "regs_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ f @ fn @ build-in
-                        exe @ exen @ "break d2\nrun\np/x $pc\nbt" gdb-out
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "regs_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen f fn build-in
+                        exe exen "break d2\nrun\np/x $pc\nbt" gdb-out
                         let o on in
                             o on pcs
                             dup strlist_len 0 == if "gdb printed no $pc" fail-test end
                             dup strlist_len 1 - strlist_get parse_int drop
                             # (the entries of w_d2 and wr_d2)
-                            "nm" "" exe @ exen @ tool "^([0-9a-f]+) [tT] wr?_d2$" REGEX_MULTILINE 1 find-groups
+                            "nm" "" exe exen tool "^([0-9a-f]+) [tT] wr?_d2$" REGEX_MULTILINE 1 find-groups
                             let pc entries in
                                 0
-                                entries strlist_len upto
-                                    entries swap strlist_get parse_hex drop pc == or
+                                entries strlist_len for k in
+                                    k entries swap strlist_get parse_hex drop pc == or
                                 end
                                 assert-true
                             end
@@ -478,16 +478,16 @@ test-each "gdb's source lines" ( "-O0" ) ( "-O3" ) ( "-O0 --backend nasm" )
     # break FILE:LINE, list, step into a word and next over one, at -O0
     # and -O3, from nasm's assembly and the own assembler's.
     require-binutils require-gdb
-    with f fn in
+    let f fn in
         debug-compilers "lines" source
-        with cs src srcn in
-            cs @ strlist_len upto
-                cs @ swap strlist_get
-                with c cn in
-                    "lines_" c @ cn @ path_base str_cat scratch-path
-                    with exe exen in
-                        c @ cn @ src @ srcn @ exe @ exen @ "--debug " f @ fn @ str_cat build-in
-                        exe @ exen @
+        let cs src srcn in
+            cs strlist_len for j in
+                j cs swap strlist_get
+                let c cn in
+                    "lines_" c cn path_base str_cat scratch-path
+                    let exe exen in
+                        c cn src srcn exe exen "--debug " f fn str_cat build-in
+                        exe exen
                         "break lines.sl:12\nrun\ninfo line *$pc\nstep\ninfo line *$pc\nstep\ninfo line *$pc\nfinish\ninfo line *$pc\nnext\ninfo line *$pc\nbt\nlist 2,4"
                         gdb-out
                         let o on in
@@ -500,7 +500,7 @@ test-each "gdb's source lines" ( "-O0" ) ( "-O3" ) ( "-O0 --backend nasm" )
                             o on "dup *" assert-contains
                         end
                         # (break at a word's name and its file's line agree)
-                        exe @ exen @ "break sq\nbreak lines.sl:3\ninfo breakpoints" gdb-out
+                        exe exen "break sq\nbreak lines.sl:3\ninfo breakpoints" gdb-out
                         "^\\d+\\s+breakpoint\\s+keep\\s+y\\s+(0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups
                         let bp in
                             bp strlist_len 2 assert=
@@ -586,25 +586,21 @@ word inlined
         strlist_new strlist_new
         let refs names in
             # (the macros' own entries, by their places)
-            sl strlist_len upto
-                let i in
-                    sl i strlist_get "(DW_TAG_subprogram)" contains? if
-                        refs sl i strlist_get "<[0-9a-f]+><([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_push refs!
-                        names sl i 1 + strlist_get ":\\s*(\\S+)\\s*$" 0 1 find-groups 0 strlist_get strlist_push names!
-                    end
+            sl strlist_len for i in
+                sl i strlist_get "(DW_TAG_subprogram)" contains? if
+                    refs sl i strlist_get "<[0-9a-f]+><([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_push refs!
+                    names sl i 1 + strlist_get ":\\s*(\\S+)\\s*$" 0 1 find-groups 0 strlist_get strlist_push names!
                 end
             end
             ""
-            sl strlist_len upto
-                let i in
-                    sl i strlist_get "(DW_TAG_inlined_subroutine)" contains? if
-                        dup if ", " str_cat end
-                        sl i strlist_get "<([0-9a-f]+)><" 0 1 find-groups 0 strlist_get str_cat " " str_cat
-                        refs sl i 1 + strlist_get "<0x([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_index_of
-                        names swap strlist_get str_cat " " str_cat
-                        sl i 4 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat ":" str_cat
-                        sl i 5 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat
-                    end
+            sl strlist_len for i in
+                sl i strlist_get "(DW_TAG_inlined_subroutine)" contains? if
+                    dup if ", " str_cat end
+                    sl i strlist_get "<([0-9a-f]+)><" 0 1 find-groups 0 strlist_get str_cat " " str_cat
+                    refs sl i 1 + strlist_get "<0x([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_index_of
+                    names swap strlist_get str_cat " " str_cat
+                    sl i 4 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat ":" str_cat
+                    sl i 5 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat
                 end
             end
         end
@@ -669,8 +665,8 @@ word g
         3 for i in
             n i + leaf drop
         end
-        with n in n @ drop
-            n @ drop
+        let n in n drop
+            n drop
         end
         s puts 1 twice drop
     end
@@ -685,7 +681,7 @@ word main
 end
 "
 
-test-each "gdb's info locals: let, with and named for, in the callers too" ( "" ) ( "--backend nasm" )
+test-each "gdb's info locals: let and named for, in the callers too" ( "" ) ( "--backend nasm" )
     require-gdb
     let fl fn in
         "locals.sl" LOCALS write-scratch 2drop
@@ -697,7 +693,7 @@ test-each "gdb's info locals: let, with and named for, in the callers too" ( "" 
             o on "\ni = 2\nn = 1\ns = {len = 3, ptr = 0x" assert-contains
             o on "\nk = 0\nj = 1\n" assert-contains
         end
-        # (a with's n hides the let's)
+        # (the inner n hides the outer)
         "locals" scratch-path "break 14\nrun\ninfo locals\n" gdb-out
         "\nn = 9\ns = {len = 3, ptr = 0x" assert-contains
     end

@@ -29,17 +29,17 @@ end
 # the last results.
 word handshake
     TLS_WANT_READ TLS_WANT_READ 0
-    with c s cr sr k in
+    let c s cr sr k in
         while
-            cr @ 1 != cr @ 0 < and cr @ TLS_WANT_READ == cr @ TLS_WANT_WRITE == or and
-            sr @ 1 != sr @ 0 < and sr @ TLS_WANT_READ == sr @ TLS_WANT_WRITE == or and
-            or k @ 50 < and
+            cr 1 != cr 0 < and cr TLS_WANT_READ == cr TLS_WANT_WRITE == or and
+            sr 1 != sr 0 < and sr TLS_WANT_READ == sr TLS_WANT_WRITE == or and
+            or k 50 < and
         do
-            cr @ TLS_WANT_READ == cr @ TLS_WANT_WRITE == or if cr c @ tls_handshake ! end
-            sr @ TLS_WANT_READ == sr @ TLS_WANT_WRITE == or if sr s @ tls_handshake ! end
-            k k @ 1 + !
+            cr TLS_WANT_READ == cr TLS_WANT_WRITE == or if c tls_handshake cr! end
+            sr TLS_WANT_READ == sr TLS_WANT_WRITE == or if s tls_handshake sr! end
+            k 1 + k!
         end
-        cr @ sr @
+        cr sr
     end
 end
 

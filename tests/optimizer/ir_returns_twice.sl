@@ -6,7 +6,7 @@ import except.sl
 # after, as its second return (a throw) leaves them; the code after it
 # reads nothing made before it but constants, else the word is not
 # compiled (a value in a register or a slot is not put back); one inside
-# a `with` block is not either.
+# a `let` block is not either.
 
 #risky [* | x] -> [* | y]
 # x * 10, or throws -22 when x is 0 or less.

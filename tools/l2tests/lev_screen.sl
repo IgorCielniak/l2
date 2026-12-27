@@ -131,7 +131,7 @@ end
 #wait-file [*, name | name_len] -> [*]
 # Until the scratch directory has the file.
 word wait-file
-    let a n in q( a n | a @ n @ scratch-path exists? ) a n wait-until end
+    let a n in q( a n | a n scratch-path exists? ) a n wait-until end
 end
 
 #lev-end [*] -> [*, written, written_len | code]

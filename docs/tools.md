@@ -568,8 +568,8 @@ l2 migrate --write .    # written
 
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
-the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
-`upto`, `range`, `short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
+the program at once: some rules look a name up in the file that defines it. The rules `elif`,
+`short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `path_join` always joins
 
@@ -588,7 +588,7 @@ The rule is `bytes`: `l2 migrate --rule bytes --write .` runs only this one. A d
 calls `l2_eval`, an editor's file) is named itself.
 
 - `c@` is always the byte. `c!` stays where a local `c` is in scope: a `let` block's, one before a
-  library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
+  library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). An old `with`
   block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
 - Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
   A text that only looks like code (`"the key c!"`) changes with them: read `--diff` for the strings.
@@ -662,8 +662,9 @@ The rule is `containers`. It needs an l2s, which says what each word takes and l
 
 ### `with` blocks as `let` blocks, and loops with a name
 
-Three rules that run only when they are named, one after the other:
-`l2 migrate --rule with --rule upto --rule range --write .`
+The language had a second block with names, `with`, and a second counted loop, `upto`. Three rules
+write them as `let` and `for`: `l2 migrate --rule with --rule upto --rule range --write .` runs only
+these.
 
 `with` writes each `with` block as a `let` block. A name in it is then its value, `x!` sets it and
 `&x` is its address:
@@ -678,13 +679,14 @@ Three rules that run only when they are named, one after the other:
 
 - `V` is code that makes one value and takes none from before it. The compiler says what each word
   takes and leaves (`l2s --emit-effects`); where that is not known the name becomes `&x`, which does
-  what `x` did.
+  what `x` did. A program of several files: give them all, so that it knows their words.
 - `x V +!` stays an add through the address (`&x V +!`) where the address of `x` is used elsewhere in
   the block: V could change x.
 - A name `x` gets another (`x_`) when a word `x!` is used in the block, or one is defined that the
   store would hide.
-- The copies of a quotation, `q( a b | ... )`, change in the same way. This needs quot.sl with
-  `-D L2_QUOT_LET`, where they are `let` locals.
+- The copies of a quotation, `q( a b | ... )`, change in the same way: they were addresses too. In new
+  code `a @` in a quotation reads through the address that `a` is, so without `--rule with` they change
+  only where a `with` block shows that the code is old.
 
 `upto` and `range` name the index of a loop that pushed it: `n upto let i in ... end end` is
 `n for i in ... end`, `n upto drop ... end` is `n for ... end`, and any other body starts with the new
@@ -968,7 +970,7 @@ main at prog.sl:15
 15          7 sq puti cr
 ```
 
-`locals` shows what the code sees by its name: `let` and `with` locals and the index of a
+`locals` shows what the code sees by its name: `let` locals and the index of a
 named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
 a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
 `Perm.r|Perm.w`, a `char*` or a pointer with its length as a text;
@@ -2119,7 +2121,7 @@ analysis of the file and its imports):
 - under the windows, the stack after the token at the cursor, as `l2 stack`
   follows it (`:set nostack` hides it); `:set stackhints` shows the stack after
   each line of a word after the line (`:set stackline`: the cursor's line only);
-- the words that name macros, compile-time words, `:asm` words and locals (`with`'s
+- the words that name macros, compile-time words, `:asm` words and locals (`let`'s
   names, a named loop's) coloured by kind (`:set nowordkinds`);
 - the compiler's diagnostics (`--check`, run in the background on a copy of the
   text after each `:w`, and by `:check`; opening a file runs none of its code): the place underlined, the line
@@ -2392,7 +2394,7 @@ and commands), and every other word of the editor's is callable too. What a scri
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
 too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
-words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `upto`/`range`,
+words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `range`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate
 copies, with state of their own.

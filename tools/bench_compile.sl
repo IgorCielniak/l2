@@ -88,28 +88,26 @@ word generate-large
         "# Uses only constructs whose names and syntax the CT API refactor keeps." line
         "import stdlib/stdlib.sl" line "import stdlib/io.sl" line "" line
         "word bench_ct_table" line "    list-new" line
-        64 upto
-            7 * 101 % swap "    " strbuf_append swap num " list-append" line
+        64 for j in
+            j 7 * 101 % swap "    " strbuf_append swap num " list-append" line
         end
         "    list-length drop" line
         "    map-new 1 2 map-set 3 4 map-set map-length drop" line
         "end" line "compile-time bench_ct_table" line "" line
-        words upto
-            let i in
-                i 13 % 1 + i 7 % 2 + i 5 %
-                let a b c in
-                    "word bench_w" strbuf_append i num "" line
-                    "    " strbuf_append a num " " strbuf_append b num " + dup " strbuf_append c num
-                    " > if" line
-                    "        " strbuf_append b num " * " strbuf_append i 9 % num " -" line
-                    "    else" line
-                    "        " strbuf_append a num " swap -" line
-                    "    end" line
-                    i 3 % 0 == if "    0 " strbuf_append i 4 % 2 + num " for 1 + end" line end
-                    i 4 % 0 == if "    0 while dup 3 < do 1 + end drop" line end
-                    i 5 % 0 == i 0 > and if "    bench_w" strbuf_append i 1 - num " +" line end
-                    "end" line "" line
-                end
+        words for i in
+            i 13 % 1 + i 7 % 2 + i 5 %
+            let a b c in
+                "word bench_w" strbuf_append i num "" line
+                "    " strbuf_append a num " " strbuf_append b num " + dup " strbuf_append c num
+                " > if" line
+                "        " strbuf_append b num " * " strbuf_append i 9 % num " -" line
+                "    else" line
+                "        " strbuf_append a num " swap -" line
+                "    end" line
+                i 3 % 0 == if "    0 " strbuf_append i 4 % 2 + num " for 1 + end" line end
+                i 4 % 0 == if "    0 while dup 3 < do 1 + end drop" line end
+                i 5 % 0 == i 0 > and if "    bench_w" strbuf_append i 1 - num " +" line end
+                "end" line "" line
             end
         end
         "word main" line
@@ -173,14 +171,14 @@ end
 #da-min [* | da] -> [* | x]
 word da-min
     let d in
-        d 0 da_get d da_len upto d swap da_get min end
+        d 0 da_get d da_len for j in j d swap da_get min end
     end
 end
 
 #da-max [* | da] -> [* | x]
 word da-max
     let d in
-        d 0 da_get d da_len upto d swap da_get max end
+        d 0 da_get d da_len for j in j d swap da_get max end
     end
 end
 
@@ -213,22 +211,20 @@ end
 # file, in bc_files' order).
 word results
     json_new_object json_new_object 0
-    with times obj fs total in
-        bc_files @ strlist_len upto
-            let i in
-                times @ i da_get
-                dup median
-                let t m in
-                    total total @ m + !
-                    json_new_object "median" m ns>json json_set
-                    "min" t da-min ns>json json_set "max" t da-max ns>json json_set
-                    let e in
-                        fs @ bc_files @ i strlist_get e json_set drop
-                    end
+    let times obj fs total_ in
+        bc_files @ strlist_len for i in
+            times i da_get
+            dup median
+            let t m in
+                total_ m + total_!
+                json_new_object "median" m ns>json json_set
+                "min" t da-min ns>json json_set "max" t da-max ns>json json_set
+                let e in
+                    fs bc_files @ i strlist_get e json_set drop
                 end
             end
         end
-        obj @ "files" fs @ json_set "total_median" total @ ns>json json_set
+        obj "files" fs json_set "total_median" total_ ns>json json_set
     end
 end
 
@@ -254,7 +250,7 @@ end
 # An empty list of times for each file.
 word new-times
     16 da_new
-    bc_files @ strlist_len upto drop 16 da_new da_push end
+    bc_files @ strlist_len for 16 da_new da_push end
 end
 
 #run [* | runs] -> [* | node]
@@ -262,16 +258,14 @@ end
 word run
     new-times
     let runs times in
-        bc_files @ strlist_len upto
-            let i in
-                bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once drop
-                runs for
-                    times i da_get bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once da_push drop
-                end
-                times i da_get median
-                256 strbuf_new "  " strbuf_append bc_files @ i strlist_get strbuf_append 36 32 strbuf_pad_to
-                " median " strbuf_append swap secs "s" strbuf_append dup strbuf_str puts strbuf_free
+        bc_files @ strlist_len for i in
+            bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once drop
+            runs for
+                times i da_get bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once da_push drop
             end
+            times i da_get median
+            256 strbuf_new "  " strbuf_append bc_files @ i strlist_get strbuf_append 36 32 strbuf_pad_to
+            " median " strbuf_append swap secs "s" strbuf_append dup strbuf_str puts strbuf_free
         end
         times results
         dup "commit" head-commit json_new_str json_set drop
@@ -300,28 +294,24 @@ word run-ab
     new-times new-times
     let ba bn runs btimes times in
         # (the warm-up)
-        bc_files @ strlist_len upto
-            bc_files @ swap strlist_get
+        bc_files @ strlist_len for j in
+            j bc_files @ swap strlist_get
             2dup ba bn 2swap ba bn 2swap base-path compile-once drop bc_root @ bc_root_n @ 2swap compile-once drop
         end
-        runs upto
-            let round in
-                bc_files @ strlist_len upto
-                    let i in
-                        bc_files @ i strlist_get
-                        let pa pn in
-                            round 2 % 0 == if
-                                btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
-                                times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
-                            else
-                                times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
-                                btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
-                            end
-                        end
+        runs for round in
+            bc_files @ strlist_len for i in
+                bc_files @ i strlist_get
+                let pa pn in
+                    round 2 % 0 == if
+                        btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
+                        times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
+                    else
+                        times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
+                        btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
                     end
                 end
-                "  round " write_buf round 1 + int>str write_buf "/" write_buf runs int>str write_buf " done" puts
             end
+            "  round " write_buf round 1 + int>str write_buf "/" write_buf runs int>str write_buf " done" puts
         end
         btimes results dup "commit" ba bn path_base json_new_str json_set drop
         dup "runs" runs json_new_int json_set drop
@@ -359,43 +349,41 @@ end
 word compare
     let cur base mf mg in
         1 0 int>float 0
-        with ok logs nr in
+        let ok logs nr in
             cr
             256 strbuf_new "file" strbuf_append 34 32 strbuf_pad_to " " strbuf_append "base" 8 pad-left
             " " strbuf_append "now" 8 pad-left " " strbuf_append "change" 8 pad-left
             dup strbuf_str puts strbuf_free
             cur "files" json_get
             let cf in
-                cf json_len upto
-                    let i in
-                        cf i json_key_at
-                        let pa pn in
-                            cf pa pn json_get "median" json_get json>ns
-                            base "files" json_get pa pn json_get
-                            let now old in
-                                256 strbuf_new pa pn strbuf_append 34 32 strbuf_pad_to " " strbuf_append
-                                old 0 == if
-                                    "-" 8 pad-left " " strbuf_append now 8 secs-right " " strbuf_append
-                                    "new" 8 pad-left
-                                else
-                                    old "median" json_get json>ns
-                                    let on in
-                                        on 8 secs-right " " strbuf_append now 8 secs-right " " strbuf_append
-                                        now on change
-                                        let d in
-                                            d 7 pct
-                                            mf -99999 != d mf > and if
-                                                "  OVER the " strbuf_append mf 0 pct
-                                                " per-file limit" strbuf_append
-                                                ok 0 !
-                                            end
+                cf json_len for i in
+                    cf i json_key_at
+                    let pa pn in
+                        cf pa pn json_get "median" json_get json>ns
+                        base "files" json_get pa pn json_get
+                        let now old in
+                            256 strbuf_new pa pn strbuf_append 34 32 strbuf_pad_to " " strbuf_append
+                            old 0 == if
+                                "-" 8 pad-left " " strbuf_append now 8 secs-right " " strbuf_append
+                                "new" 8 pad-left
+                            else
+                                old "median" json_get json>ns
+                                let on in
+                                    on 8 secs-right " " strbuf_append now 8 secs-right " " strbuf_append
+                                    now on change
+                                    let d in
+                                        d 7 pct
+                                        mf -99999 != d mf > and if
+                                            "  OVER the " strbuf_append mf 0 pct
+                                            " per-file limit" strbuf_append
+                                            0 ok!
                                         end
-                                        logs logs @ now int>float on int>float f/ flog f+ !
-                                        nr nr @ 1 + !
                                     end
+                                    logs now int>float on int>float f/ flog f+ logs!
+                                    nr 1 + nr!
                                 end
-                                dup strbuf_str puts strbuf_free
                             end
+                            dup strbuf_str puts strbuf_free
                         end
                     end
                 end
@@ -406,8 +394,8 @@ word compare
                 tb 8 secs-right " " strbuf_append tn 8 secs-right " " strbuf_append
                 tn tb change 7 pct dup strbuf_str puts strbuf_free
             end
-            nr @ if
-                logs @ nr @ int>float f/ fexp
+            nr if
+                logs nr int>float f/ fexp
             else
                 1 int>float
             end
@@ -420,10 +408,10 @@ word compare
                 mg -99999 != geo mg > and if
                     256 strbuf_new "Geometric mean OVER the " strbuf_append mg 0 pct
                     " limit" strbuf_append dup strbuf_str puts strbuf_free
-                    ok 0 !
+                    0 ok!
                 end
             end
-            ok @
+            ok
         end
     end
 end

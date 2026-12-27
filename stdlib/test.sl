@@ -502,7 +502,7 @@ compile-only
 
 # test, test-each, property and the fixtures open blocks that `end` closes:
 # the compiler's scans ahead for an `end` (an else-if chain's closed by one
-# `end`, a with's) count them as such, so the ends of a test after a word
+# `end`, a let's) count them as such, so the ends of a test after a word
 # are not taken for the word's.
 #__l2t-register [*] -> [*]
 word __l2t-register
@@ -1408,10 +1408,10 @@ end
 # Whether two texts have the same lines (they may differ in a final
 # newline).
 word __l2t_lines_equal
-    with a an b bn in
-        an @ 0 > if a @ an @ + 1 - u8@ 10 == if an an @ 1 - ! end end
-        bn @ 0 > if b @ bn @ + 1 - u8@ 10 == if bn bn @ 1 - ! end end
-        a @ an @ b @ bn @ streq
+    let a an b bn in
+        an 0 > if a an + 1 - u8@ 10 == if an 1 - an! end end
+        bn 0 > if b bn + 1 - u8@ 10 == if bn 1 - bn! end end
+        a an b bn streq
     end
 end
 
@@ -1586,28 +1586,28 @@ end
 word __l2t_capture
     __l2t_memfd
     over syscall.dup
-    with fn fd m saved in
-        m @ fd @ syscall.dup2 drop
+    let fn fd m saved in
+        m fd syscall.dup2 drop
         # (the fd is put back also when CODE ends the test, which then ends)
-        fd @ 2 == if 1000 else 1 end __l2t_captures @ + __l2t_captures!
-        fn @ __l2t_call
-        __l2t_captures @ fd @ 2 == if 1000 else 1 end - __l2t_captures!
-        saved @ fd @ syscall.dup2 drop
-        saved @ syscall.close drop
-        if m @ syscall.close drop __l2t_leave end
-        m @ __l2t_slurp
-        m @ syscall.close drop
+        fd 2 == if 1000 else 1 end __l2t_captures @ + __l2t_captures!
+        fn __l2t_call
+        __l2t_captures @ fd 2 == if 1000 else 1 end - __l2t_captures!
+        saved fd syscall.dup2 drop
+        saved syscall.close drop
+        if m syscall.close drop __l2t_leave end
+        m __l2t_slurp
+        m syscall.close drop
     end
 end
 
 #__l2t_out_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr, expr_len:int, fd:Fd, kind:ptr | kind_len:int] -> [*]
 # assert-stdout / assert-stderr.
 word __l2t_out_is
-    with e en fn la ll ea el fd ka kl in
-        fn @ fd @ __l2t_capture
-        2dup e @ en @ streq if str_free __l2t_pass ret end
-        la @ ll @ ea @ el @ ka @ kl @ __l2t_failhead
-        2dup e @ en @ __l2t_strdiff
+    let e en fn la ll ea el fd ka kl in
+        fn fd __l2t_capture
+        2dup e en streq if str_free __l2t_pass ret end
+        la ll ea el ka kl __l2t_failhead
+        2dup e en __l2t_strdiff
         str_free
     end
 end
@@ -1667,8 +1667,8 @@ end
 # stdout and stderr (new strings).
 word __l2t_forked
     __l2t_memfd __l2t_memfd 4096 __l2t_shared
-    with fn ofd efd flag in
-        flag @ 0 !
+    let fn ofd efd flag in
+        flag 0 !
         __l2t_timer
         syscall.fork
         dup 0 == if
@@ -1676,17 +1676,17 @@ word __l2t_forked
             1 9 0 0 0 syscall.prctl drop      # it does not outlive the test
             0 __l2t_slot!
             1 __l2t_forkchild! 0 __l2t_childfail!
-            ofd @ 1 syscall.dup2 drop
-            efd @ 2 syscall.dup2 drop
-            fn @ call
-            flag @ 1 !
+            ofd 1 syscall.dup2 drop
+            efd 2 syscall.dup2 drop
+            fn call
+            flag 1 !
             0 syscall.exit_group
         end
         __l2t_wait
-        flag @ @
-        ofd @ __l2t_slurp efd @ __l2t_slurp
-        ofd @ syscall.close drop efd @ syscall.close drop
-        flag @ 4096 munmap drop
+        flag @
+        ofd __l2t_slurp efd __l2t_slurp
+        ofd syscall.close drop efd syscall.close drop
+        flag 4096 munmap drop
     end
 end
 
@@ -1729,13 +1729,13 @@ end
 #_l2t_raises [*, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-raises.
 word _l2t_raises
-    with fn la ll ea el in
-        fn @ __l2t_forked
+    let fn la ll ea el in
+        fn __l2t_forked
         let st rv oa on xa xn in
             rv not st 0 != and if
                 oa on xa xn __l2t_child_passed __l2t_pass
             else
-                la @ ll @ ea @ el @ "assert-raises" __l2t_failhead
+                la ll ea el "assert-raises" __l2t_failhead
                 "    expected the code to fail (a signal or a nonzero exit status)\n" __l2t_out
                 st rv __l2t_how
                 oa on xa xn __l2t_child_out
@@ -1747,14 +1747,14 @@ end
 #_l2t_exits [*, code:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-exits.
 word _l2t_exits
-    with code fn la ll ea el in
-        fn @ __l2t_forked
+    let code fn la ll ea el in
+        fn __l2t_forked
         let st rv oa on xa xn in
-            rv not st 127 band 0 == and st 8 shr 255 band code @ 255 band == and if
+            rv not st 127 band 0 == and st 8 shr 255 band code 255 band == and if
                 oa on xa xn __l2t_child_passed __l2t_pass
             else
-                la @ ll @ ea @ el @ "assert-exits" __l2t_failhead
-                "    expected the code to exit with status " __l2t_out code @ __l2t_outi "\n" __l2t_out
+                la ll ea el "assert-exits" __l2t_failhead
+                "    expected the code to exit with status " __l2t_out code __l2t_outi "\n" __l2t_out
                 st rv __l2t_how
                 oa on xa xn __l2t_child_out
             end
@@ -1765,15 +1765,15 @@ end
 #_l2t_signal [*, sig:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-signal.
 word _l2t_signal
-    with sig fn la ll ea el in
-        fn @ __l2t_forked
+    let sig fn la ll ea el in
+        fn __l2t_forked
         let st rv oa on xa xn in
-            rv not st 127 band sig @ == and st 127 band 0 != and if
+            rv not st 127 band sig == and st 127 band 0 != and if
                 oa on xa xn __l2t_child_passed __l2t_pass
             else
-                la @ ll @ ea @ el @ "assert-signal" __l2t_failhead
-                "    expected the code to be ended by signal " __l2t_out sig @ __l2t_outi
-                " (" __l2t_out sig @ __l2t_signame __l2t_out ")\n" __l2t_out
+                la ll ea el "assert-signal" __l2t_failhead
+                "    expected the code to be ended by signal " __l2t_out sig __l2t_outi
+                " (" __l2t_out sig __l2t_signame __l2t_out ")\n" __l2t_out
                 st rv __l2t_how
                 oa on xa xn __l2t_child_out
             end
@@ -1956,10 +1956,10 @@ word __l2t_case_fails
         end
         dup 0 < if
             neg
-            with t in
+            let t in
                 s0 __l2t_dtop!
                 0 __l2t_quiet!
-                __l2t_casefail "the property's body took " __l2t_out t @ __l2t_cells
+                __l2t_casefail "the property's body took " __l2t_out t __l2t_cells
                 " it was not given\n    input: " __l2t_out
                 __l2t_show_vals "\n" __l2t_out
                 abort-test
@@ -2292,10 +2292,10 @@ word __l2t_exec
             __l2t_call if __l2t_slot @ 1 ! ret end
         else drop end
         depth 0
-        with d1 r1 in
-            r1 __l2t_rtop !
+        let d1 r1 in
+            __l2t_rtop r1!
             &__l2t_main_body __l2t_call drop
-            __l2t_rtop r1 @ - CT if drop 0 end dup 0 != if
+            __l2t_rtop r1 - CT if drop 0 end dup 0 != if
                 __l2t_casefail "the test changed the return stack by " __l2t_out
                 8 / neg __l2t_outi " cells\n" __l2t_out
                 __l2t_slot @ 1 ! ret
@@ -2303,14 +2303,14 @@ word __l2t_exec
             drop
             depth d0 < if
                 depth neg d0 +
-                with t in
+                let t in
                     s0 __l2t_dtop!
-                    __l2t_casefail "the test took " __l2t_out t @ __l2t_cells
+                    __l2t_casefail "the test took " __l2t_out t __l2t_cells
                     " from the data stack that it was not given\n" __l2t_out
                 end
                 __l2t_slot @ 1 ! ret
             end
-            depth d1 @ -
+            depth d1 -
             dup 0 < if
                 __l2t_casefail "the test took " __l2t_out neg __l2t_cells
                 " of before-each's (they are after-each's)\n" __l2t_out
@@ -3260,13 +3260,13 @@ word __l2t_junit_end
                 dup __l2t_casesel
                 let first in
                     0 0 0 0
-                    with nt nf ns t in
+                    let nt nf ns t_ in
                         0 while dup __l2t_nsel @ < do
                             dup __l2t_casesel dup L2tCase.done@ over first __l2t_same_suite and if
-                                nt @ 1 + nt swap !
-                                dup L2tCase.ns@ t @ + t swap !
-                                L2tCase.status@ dup __l2t_bad? if nf @ 1 + nf swap ! end
-                                dup L2T_PASS != swap __l2t_bad? not and if ns @ 1 + ns swap ! end
+                                nt 1 + nt!
+                                dup L2tCase.ns@ t_ + t_!
+                                L2tCase.status@ dup __l2t_bad? if nf 1 + nf! end
+                                dup L2T_PASS != swap __l2t_bad? not and if ns 1 + ns! end
                             else
                                 drop
                             end
@@ -3275,10 +3275,10 @@ word __l2t_junit_end
                         drop
                         "  <testsuite name=\"" __l2t_p
                         first L2tCase.suite_len@ 0 > if first L2tCase.suite@ first L2tCase.suite_len@ else __l2t_progname @ __l2t_progname_len @ end __l2t_px
-                        "\" tests=\"" __l2t_p nt @ __l2t_pi
-                        "\" failures=\"" __l2t_p nf @ __l2t_pi
-                        "\" errors=\"0\" skipped=\"" __l2t_p ns @ __l2t_pi
-                        "\" time=\"" __l2t_p t @ __l2t_psec "\">\n" __l2t_p
+                        "\" tests=\"" __l2t_p nt __l2t_pi
+                        "\" failures=\"" __l2t_p nf __l2t_pi
+                        "\" errors=\"0\" skipped=\"" __l2t_p ns __l2t_pi
+                        "\" time=\"" __l2t_p t_ __l2t_psec "\">\n" __l2t_p
                         0 while dup __l2t_nsel @ < do
                             dup __l2t_casesel dup L2tCase.done@ over first __l2t_same_suite and if
                                 __l2t_junit_case
@@ -3529,11 +3529,11 @@ word __l2t_complete
             c shm 40 + @ L2tCase.cases!
             256 strbuf_new shm L2T_SLOT_HDR + shm 32 + @ strbuf_append
             L2T_FAIL
-            with sb s in
+            let sb s in
                 j 56 + @ if
                     c __l2t_limit
                     let ms in
-                        sb @ c __l2t_sbloc
+                        sb c __l2t_sbloc
                         j 56 + @ 2 == if
                             "the test had not ended after " strbuf_append ms PROCESS_WAITS * strbuf_append_int
                             " ms, most of them spent waiting (its time limit is " strbuf_append ms strbuf_append_int " ms)\n" strbuf_append
@@ -3548,40 +3548,40 @@ word __l2t_complete
                     shm @ 1 == if
                         # (skip-test after a failed check: a failure)
                         shm 24 + @ 1 == shm 16 + @ 0 == and if
-                            L2T_SKIPPED s swap !
+                            L2T_SKIPPED s!
                         elif shm 16 + @ 0 == st 0 != and if
                             # (__l2t_child: --check-memory's last checks)
-                            sb @ c __l2t_sbloc "the test uses memory wrongly (--check-memory's report is in its stderr)\n" strbuf_append drop
+                            sb c __l2t_sbloc "the test uses memory wrongly (--check-memory's report is in its stderr)\n" strbuf_append drop
                         else
-                            shm 16 + @ 0 == if L2T_PASS s swap ! end
+                            shm 16 + @ 0 == if L2T_PASS s! end
                         end
                     else
                         st 127 band 0 != if
-                            sb @ c __l2t_sbloc "the test crashed: signal " strbuf_append
+                            sb c __l2t_sbloc "the test crashed: signal " strbuf_append
                             st 127 band strbuf_append_int " (" strbuf_append
                             st 127 band __l2t_signame strbuf_append ")\n" strbuf_append drop
                         else
-                            sb @ c __l2t_sbloc "the test exited with status " strbuf_append
+                            sb c __l2t_sbloc "the test exited with status " strbuf_append
                             st 8 shr 255 band strbuf_append_int " before it ended\n" strbuf_append drop
                         end
                     end
                 end
                 c L2tCase.flags@ L2T_XFAIL band if
-                    s @ L2T_FAIL == if L2T_XFAILED s swap ! else
-                        s @ L2T_PASS == if
-                            L2T_XPASSED s swap !
-                            sb @ c __l2t_sbloc "the test passed, but it is marked @xfail\n" strbuf_append drop
+                    s L2T_FAIL == if L2T_XFAILED s! else
+                        s L2T_PASS == if
+                            L2T_XPASSED s!
+                            sb c __l2t_sbloc "the test passed, but it is marked @xfail\n" strbuf_append drop
                         end
                     end
                 end
-                c L2tCase.flags@ L2T_TODO band s @ L2T_FAIL == and if L2T_TODOED s swap ! end
-                c s @ L2tCase.status!
-                sb @ strbuf_detach c swap L2tCase.msg_len! c swap L2tCase.msg!
-                s @ L2T_SKIPPED == c L2tCase.reason_len@ 0 == and if
+                c L2tCase.flags@ L2T_TODO band s L2T_FAIL == and if L2T_TODOED s! end
+                c s L2tCase.status!
+                sb strbuf_detach c swap L2tCase.msg_len! c swap L2tCase.msg!
+                s L2T_SKIPPED == c L2tCase.reason_len@ 0 == and if
                     c dup L2tCase.msg@ L2tCase.reason!
                     c dup L2tCase.msg_len@ L2tCase.reason_len!
                 end
-                s @ __l2t_bad? if
+                s __l2t_bad? if
                     1 __l2t_failed_any!
                     __l2t_stop @ if 1 __l2t_stopping! end
                 end

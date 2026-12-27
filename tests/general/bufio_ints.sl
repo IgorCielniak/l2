@@ -76,12 +76,12 @@ word main
     60 for
         40 rnd text let t in
             t strbuf_str 65536 ints let want in
-                16 40 range let cap in
+                16 40 range cap in
                     t strbuf_str cap ints let got in
                         got strbuf_str want strbuf_str streq not if bad 1 +! got strbuf_str puts want strbuf_str puts end
                         got strbuf_free
                     end
-                end end
+                end
                 want strbuf_free
             end
             t strbuf_free

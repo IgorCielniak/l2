@@ -243,13 +243,13 @@ end
 #   [32] the fields' values
 
 #_format_le24@ [* | p:ptr] -> [* | x:int]
-word _format_le24@ dup u16@ swap 2 + c@ 16 shl bor end
+word _format_le24@ dup u16@ swap 2 + u8@ 16 shl bor end
 #_format_be24@ [* | p:ptr] -> [* | x:int]
-word _format_be24@ dup be16@ 8 shl swap 2 + c@ bor end
+word _format_be24@ dup be16@ 8 shl swap 2 + u8@ bor end
 #_format_le24! [*, p:ptr | x:int] -> [*]
-word _format_le24! let p x in p x u16! p 2 + x 16 shr c! end end
+word _format_le24! let p x in p x u16! p 2 + x 16 shr u8! end end
 #_format_be24! [*, p:ptr | x:int] -> [*]
-word _format_be24! let p x in p x 8 shr be16! p 2 + x c! end end
+word _format_be24! let p x in p x 8 shr be16! p 2 + x u8! end end
 #_format_be16s@ [* | p:ptr] -> [* | x:int]
 word _format_be16s@ be16@ sext16 end
 #_format_be32s@ [* | p:ptr] -> [* | x:int]
@@ -692,7 +692,7 @@ word _format_show_text
     let sb a n in
         sb "\"" strbuf_append drop
         n 80 min for i in
-            a i + c@ let c in
+            a i + u8@ let c in
                 c '"' == c '\\' == or if sb "\\" strbuf_append c strbuf_append_char drop
                 elif c 32 >= c 127 != and if sb c strbuf_append_char drop
                 else sb "\\x" strbuf_append c 4 shr _format_digit strbuf_append_char c 15 band _format_digit strbuf_append_char drop end
@@ -709,7 +709,7 @@ word _format_digit dup 10 < if '0' else 'a' 10 - end + end
 word _format_show_bytes
     let sb a n in
         sb "<" strbuf_append drop
-        n 16 min for i in a i + c@ let c in sb c 4 shr _format_digit strbuf_append_char c 15 band _format_digit strbuf_append_char drop end end
+        n 16 min for i in a i + u8@ let c in sb c 4 shr _format_digit strbuf_append_char c 15 band _format_digit strbuf_append_char drop end end
         n 16 > if sb "... " strbuf_append n strbuf_append_int " bytes" strbuf_append drop end
         sb ">" strbuf_append drop
     end

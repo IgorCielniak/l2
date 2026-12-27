@@ -371,9 +371,9 @@ word __rel_bad 0 __RelCheck.ok! end
 word __rel_todo
     let v visit bits off in
         bits off 3 shr + let at in
-            at c@ 1 off 7 band shl let had bit in
+            at u8@ 1 off 7 band shl let had bit in
                 had bit band if ret end
-                at had bit bor c!
+                at had bit bor u8!
             end
         end
         v v __RelCheck.work@ visit da_push v __RelCheck.base@ off + da_push __RelCheck.work!

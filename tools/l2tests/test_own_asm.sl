@@ -64,7 +64,7 @@ word add-sl-into
         let dl in
             dl dl_len upto
                 dl swap dl_name
-                2dup ".sl" ends_with? 2 pick c@ '.' != and if
+                2dup ".sl" ends_with? 2 pick u8@ '.' != and if
                     d @ dn @ "/" str_cat 2swap str_cat root-path sl @ -rot strlist_push sl swap !
                 else 2drop end
             end
@@ -93,7 +93,7 @@ word programs
         dl @ 0 >= if
             dl @ dl_len upto
                 dl @ swap dl_name
-                over c@ '.' != if
+                over u8@ '.' != if
                     "tests/" 2swap str_cat subs @ -rot add-sl-into subs swap !
                 else 2drop end
             end
@@ -219,7 +219,7 @@ word elf-symbol
     let d st k in
         d st 24 + @ + k 24 * +
         let sym in
-            sym 4 + c@ 15 band 3 == if
+            sym 4 + u8@ 15 band 3 == if
                 d d sym 6 + u16@ elf-header elf-name ret
             end
             sym u32@ dup 0 == if drop "" ret end
@@ -269,7 +269,7 @@ word first-diff
     let a an b bn in
         an bn min
         dup upto
-            dup a + c@ over b + c@ != if nip ret end drop
+            dup a + u8@ over b + u8@ != if nip ret end drop
         end
     end
 end
@@ -470,7 +470,7 @@ end
 # so that a program stays in its shard when others come and go.
 word shard-of
     rel 0 with a n h in
-        n @ upto a @ + c@ h @ 31 * + h swap ! end
+        n @ upto a @ + u8@ h @ 31 * + h swap ! end
         h @ 1 shr SHARDS %
     end
 end
@@ -550,7 +550,7 @@ end
 word digits?
     let a n in
         n 0 == if 0 ret end
-        n upto a + c@ is_digit? not if 0 ret end end
+        n upto a + u8@ is_digit? not if 0 ret end end
         1
     end
 end
@@ -731,7 +731,7 @@ word value-program
         "import stdlib.sl\n:asm zz {\n"
         sl @ strlist_len upto
             sl @ swap strlist_get
-            dup 0 > if over c@ '%' == else 0 end if
+            dup 0 > if over u8@ '%' == else 0 end if
                 str_cat "\n" str_cat
             else
                 n n @ 1 + !
@@ -821,7 +821,7 @@ word data-program
     "    \"db 3\" ct-output-append-data\n" str_cat
     "end\nimmediate compile-only\n__d\n" str_cat
     ":asm zz {\n    lea rax, [rel zq]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
-    "word main zz 57 for dup c@ puti cr 1 + end drop 0 end\n" str_cat
+    "word main zz 57 for dup u8@ puti cr 1 + end drop 0 end\n" str_cat
 end
 
 test "data: escapes in `...` strings, dw/dd/dq strings padded, align's fill"
@@ -843,7 +843,7 @@ word text-program
     "    lea rax, [rel .e]\n    sub r12, 8\n    mov [r12], rax\n    jmp .e\n    align 16\n.a:\n" str_cat
     "    mov rax, [rel 0x1000]\n    align 16, int3\n    db 0x55\n    align 8, nop\n    db 0x66\n" str_cat
     "    align 8, db 0x41\n    db 0x77\n    alignb 8\n.e:\n}\n;\n" str_cat
-    "word main zz over - dup puti cr for dup c@ puti cr 1 + end drop 0 end\n" str_cat
+    "word main zz over - dup puti cr for dup u8@ puti cr 1 + end drop 0 end\n" str_cat
 end
 
 test "code: [rel NUMBER] is absolute, align's fill, alignb's zeros"
@@ -859,7 +859,7 @@ test "compile-time .data at its alignment"
     # 16-alignment puts it)
     "import stdlib.sl\nword __d1\n    \"zc_x: db 1, 2, 3\" ct-output-append-data\nend\nimmediate compile-only\n__d1\n"
     ":asm zcx {\n    lea rax, [rel zc_x]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat
-    "word __s1 zcx c@ puti cr end\nimmediate compile-only\n__s1\n" str_cat
+    "word __s1 zcx u8@ puti cr end\nimmediate compile-only\n__s1\n" str_cat
     "word __d\n    \"zc_w: db 5\" ct-output-append-data\n    \"align 64\" ct-output-append-data\n" str_cat
     "    \"zc_y: dq 77\" ct-output-append-data\nend\nimmediate compile-only\n__d\n" str_cat
     ":asm zcy {\n    lea rax, [rel zc_y]\n    sub r12, 8\n    mov [r12], rax\n}\n;\n" str_cat

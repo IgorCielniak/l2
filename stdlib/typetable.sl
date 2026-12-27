@@ -239,7 +239,7 @@ word _tt_cell
     let a n what in
         what TM_FLOAT == n 4 == and if a f32@ ret end
         n match
-            [1] => a c@ what TM_UINT != if 56 shl 56 sar end
+            [1] => a u8@ what TM_UINT != if 56 shl 56 sar end
             [2] => what TM_UINT == if a u16@ else a i16@ end
             [4] => what TM_UINT == if a u32@ else a i32@ end
             [_] => a @
@@ -536,7 +536,7 @@ word strbuf_append_quoted
     0 let sb a n i in
         sb 34 strbuf_append_char sb!
         while i n _TS_TEXT min < do
-            a i + c@ let c in
+            a i + u8@ let c in
                 c 128 >= if a i + n i - utf8_decode nip else 1 end
                 let k in
                     k 1 > if sb a i + k strbuf_append

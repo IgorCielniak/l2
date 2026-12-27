@@ -137,7 +137,7 @@ word worth
 end
 
 #first [* | s:str] -> [* | n:int]
-word first match [\"a\" s] => s.len [_ s] => s.ptr s.len + c@ drop s.len 5 * 3 + end end
+word first match [\"a\" s] => s.len [_ s] => s.ptr s.len + u8@ drop s.len 5 * 3 + end end
 
 word main '7' worth puti \"abc\" first puti cr 0 end
 " write-scratch 2drop
@@ -206,10 +206,10 @@ word peek @ 1 + end
 word saved \"/tmp/none\" 65 420 open_file close ignore 1 + end
 
 #start [* | s:str] -> [* | c:int]
-word start let a n in n if a c@ else 0 end end end
+word start let a n in n if a u8@ else 0 end end end
 
 #raw [* | s:str] -> [* | c:int]
-word raw drop c@ end
+word raw drop u8@ end
 
 #dead [* | n:int] -> [* | n:int]
 word dead drop 0 @ end
@@ -219,10 +219,10 @@ word __own 3 & 1 + end
 
 word main 3 total puti 2 __own puti 0 end
 " "3 & 1 +" "3 band 1 +" replace write-scratch 2drop
-    "o.sl" read-scratch "word start let a n in n if a c@ else 0" "word start let a n in n 0 != if a c@ 1 + 1 - else 0 5 *" replace
+    "o.sl" read-scratch "word start let a n in n if a u8@ else 0" "word start let a n in n 0 != if a u8@ 1 + 1 - else 0 5 *" replace
     "n.sl" 2over write-scratch 2drop
     "--check o.sl n.sl" extract ok out "same code: start compiles to what it was\n" assert-str=
-    "drop c@ end" "drop c@ 3 * 3 / end" replace
+    "drop u8@ end" "drop u8@ 3 * 3 / end" replace
     "n.sl" 2over write-scratch 2drop
     "--check o.sl n.sl --time 2" extract ok
     out "no difference found: start, raw\n  start: the same code\n  raw: no difference in " starts_with? assert-true

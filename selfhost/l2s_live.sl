@@ -84,7 +84,7 @@ end
 #live-rename [* | entry:Entry] -> [*, addr | n]
 # Its code's label made v_NAME: NAME, mangled.
 word live-rename
-    dup Entry.label@ obuf @ + 'v' c!
+    dup Entry.label@ obuf @ + 'v' u8!
     label-text let a n in a 2 + n 2 - end
 end
 
@@ -112,7 +112,7 @@ word live-path
     let a n in
         ct-tb-n @
         let s in
-            n 0 > if a c@ '/' != else 1 end if
+            n 0 > if a u8@ '/' != else 1 end if
                 s ct-tb + 4096 syscall.getcwd
                 dup 0 > if 1 - ct-tb-n s rot + ! '/' tb-byte else drop end
             end
@@ -141,7 +141,7 @@ word live-file?
         i files entry
         let f:File in
             f.path_len@ 0 == if 0 ret end
-            f.path@ c@ '<' == if 0 ret end
+            f.path@ u8@ '<' == if 0 ret end
             f pg-added if 0 ret end
             f.path@ f.path_len@ live-path str-text
             let a n in

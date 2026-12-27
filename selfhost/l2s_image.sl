@@ -354,13 +354,13 @@ end
 # The session begins: the descriptors it was given.
 word im-note-fds
     IM-MAX-FD ct-alloc im-fds0!
-    IM-MAX-FD for i in im-fds0 @ i + i 1 0 syscall.fcntl 0 >= c! end
+    IM-MAX-FD for i in im-fds0 @ i + i 1 0 syscall.fcntl 0 >= u8! end
 end
 
 #im-fd-opened? [* | fd:int] -> [* | flag:flag]
 # A descriptor the session opened.
 word im-fd-opened?
-    let fd in fd 2 > im-fds0 @ fd + c@ 0 == and if fd 1 0 syscall.fcntl 0 >= else 0 end end
+    let fd in fd 2 > im-fds0 @ fd + u8@ 0 == and if fd 1 0 syscall.fcntl 0 >= else 0 end end
 end
 
 #im-open-fds [* | head:ImageHead] -> [*]
@@ -452,7 +452,7 @@ word im-hex
     0
     let a x in
         begin
-            a c@
+            a u8@
             let c in
                 c '0' >= c '9' <= and if c '0' - elif c 'a' >= c 'f' <= and if c 'a' - 10 + else a x ret end
                 x 4 shl + x!
@@ -478,18 +478,18 @@ word im-list-maps
                 n + n!
             again
             fd syscall.close drop
-            while text c@ do
+            while text u8@ do
                 text im-hex swap 1 + im-hex swap 1 +
                 let from to flags in
-                    flags c@ 'r' == flags 1 + c@ 'w' == 2 * + flags 2 + c@ 'x' == 4 * +
-                    flags 3 + c@ 's' ==
+                    flags u8@ 'r' == flags 1 + u8@ 'w' == 2 * + flags 2 + u8@ 'x' == 4 * +
+                    flags 3 + u8@ 's' ==
                     # (the offset, the device and the inode before the path)
                     flags 5 +
-                    3 for while dup c@ ' ' != do 1 + end 1 + end
-                    while dup c@ dup ' ' != swap '\n' != and do 1 + end
-                    while dup c@ ' ' == do 1 + end
+                    3 for while dup u8@ ' ' != do 1 + end 1 + end
+                    while dup u8@ dup ' ' != swap '\n' != and do 1 + end
+                    while dup u8@ ' ' == do 1 + end
                     dup
-                    while dup c@ '\n' != do 1 + end
+                    while dup u8@ '\n' != do 1 + end
                     dup 1 + text!
                     let prot shared path end_ in
                         path end_ path - o.exe.addr o.exe_len@ s=
@@ -573,9 +573,9 @@ word im-core
                 let at in
                     at 0 < if 0 ret end
                     cells at + 8 +
-                    while dup c@ dup ' ' == swap '\t' == or do 1 + end
+                    while dup u8@ dup ' ' == swap '\t' == or do 1 + end
                     # (0 kB)
-                    dup c@ '0' == swap 1 + c@ ' ' == and
+                    dup u8@ '0' == swap 1 + u8@ ' ' == and
                 end
             end
         end
@@ -1002,7 +1002,7 @@ word im-tried
     envp @ dup if dup strlen "L2_IMAGE_TRY=" starts_with? end not if ret end
     envp @ 13 + 0
     let a n in
-        while a c@ do n 10 * a c@ + '0' - n! a 1 + a! end
+        while a u8@ do n 10 * a u8@ + '0' - n! a 1 + a! end
         n im-tries!
     end
     # (the arguments one cell up, over it: envp comes after them)
@@ -1050,7 +1050,7 @@ word im-begin
         argc 1 - 0 max for i in
             argv i 1 + 8 * + @
             let a in
-                a dup strlen "--repl" s= if 1 repl! elif a c@ '-' != if a file! end
+                a dup strlen "--repl" s= if 1 repl! elif a u8@ '-' != if a file! end
             end
         end
         repl 0 == if ret end
@@ -1125,12 +1125,12 @@ word im-processes
             4096 ct-alloc
             let buf in
                 fd buf 4095 syscall.read drop fd syscall.close drop
-                while buf c@ do
+                while buf u8@ do
                     buf 0
-                    while over c@ '0' >= do 10 * over c@ + '0' - swap 1 + swap end
+                    while over u8@ '0' >= do 10 * over u8@ + '0' - swap 1 + swap end
                     let next kid in
                         kid im-other? if n 1 + n! end
-                        next while dup c@ ' ' == do 1 + end buf!
+                        next while dup u8@ ' ' == do 1 + end buf!
                     end
                 end
             end
@@ -1325,7 +1325,7 @@ word im-complete?
     nwords @ 8 * zero-pages 0 1
     let p e:Entry seen list i n in
         list e !
-        seen e entry-no + 1 c!
+        seen e entry-no + 1 u8!
         while i n < do
             list i 8 * + @ e!
             i 1 + i!
@@ -1353,8 +1353,8 @@ word im-complete?
                                 dict -
                                 let at in
                                     at 0 >= at nwords @ Entry.size * < and if
-                                        seen at Entry.size / + c@ 0 == if
-                                            seen at Entry.size / + 1 c!
+                                        seen at Entry.size / + u8@ 0 == if
+                                            seen at Entry.size / + 1 u8!
                                             list n 8 * + dict at + !
                                             n 1 + n!
                                         end
@@ -1374,7 +1374,7 @@ end
 # Compile-time code finds a word of that name (see ct-late).
 word im-known?
     let a n in
-        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
         a n find-name 0 != a n ct-builtin-id 0 != or a n sw-late 0 != or a n tail-late or
     end
 end
@@ -1449,7 +1449,7 @@ word im-strip-lines
         nfiles @ for i in
             i files entry
             let f:File in
-                f.path@ f.path_len@ "<repl>" s= kept i + c@ 0 == and if f.start@ f.end@ f.start@ - im-blank end
+                f.path@ f.path_len@ "<repl>" s= kept i + u8@ 0 == and if f.start@ f.end@ f.start@ - im-blank end
             end
         end
     end
@@ -1460,7 +1460,7 @@ end
 word im-keep
     let kept a in
         a srcbuf >= a src-free @ < and if
-            a addr-file dup if files - File.size / kept + 1 c! else drop end
+            a addr-file dup if files - File.size / kept + 1 u8! else drop end
         end
     end
 end
@@ -1508,7 +1508,7 @@ word im-strip-paths
                 f.path@ f.path_len@
                 let a n in
                     # (what another file of that path left)
-                    while n 0 > if a c@ 0 == else 0 end do a 1 + a! n 1 - n! end
+                    while n 0 > if a u8@ 0 == else 0 end do a 1 + a! n 1 - n! end
                     n on 7 + > if a on own on s= a on + 7 "stdlib/" s= and else 0 end if on else a n "/" last_index_of 1 + end
                     let k in
                         a k + f.path! n k - f.path_len!
@@ -1549,10 +1549,10 @@ word im-hide-in
     let from to what dn n in
         dn n +
         let len in
-            what c@
+            what u8@
             let first in
                 while from len + to <= do
-                    from c@ first == if from len what len s= else 0 end if from dn im-blank end
+                    from u8@ first == if from len what len s= else 0 end if from dn im-blank end
                     from 1 + from!
                 end
             end

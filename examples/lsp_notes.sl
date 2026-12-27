@@ -24,9 +24,9 @@ end
 word word-at
     let a n off in
         off
-        while dup 0 > if a over + 1 - c@ word-byte? else 0 end do 1 - end
+        while dup 0 > if a over + 1 - u8@ word-byte? else 0 end do 1 - end
         off
-        while dup n < if a over + c@ word-byte? else 0 end do 1 + end
+        while dup n < if a over + u8@ word-byte? else 0 end do 1 + end
     end
 end
 
@@ -36,7 +36,7 @@ word count-word
     0 0
     with a n wa wn count at in
         while at @ n @ < do
-            a @ at @ + c@ word-byte? if
+            a @ at @ + u8@ word-byte? if
                 # (a word starts here: the whole of it, then past it)
                 a @ n @ at @ word-at
                 let s e in

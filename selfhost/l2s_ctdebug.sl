@@ -104,7 +104,7 @@ word cd-option
         0 0 0
         let i c v in
             while i n < do
-                a i + c@
+                a i + u8@
                 let ch in
                     ch ',' == c 0 == and if v cd-in! 0 v! 1 c!
                     elif ch '0' >= ch '9' <= and if v 10 * ch '0' - + v!
@@ -162,7 +162,7 @@ end
 word cd-line
     0
     let k in
-        while k cd-ibuf-n @ < if cd-ibuf @ k + c@ '\n' != else 0 end do k 1 + k! end
+        while k cd-ibuf-n @ < if cd-ibuf @ k + u8@ '\n' != else 0 end do k 1 + k! end
         k cd-ibuf-n @ >= if 0 0 0 ret end
         k 1 + halloc
         let a in
@@ -179,8 +179,8 @@ end
 word cd-number
     0
     let a n v in
-        while n 0 > if a c@ '0' >= a c@ '9' <= and else 0 end do
-            v 10 * a c@ '0' - + v! a 1 + a! n 1 - n!
+        while n 0 > if a u8@ '0' >= a u8@ '9' <= and else 0 end do
+            v 10 * a u8@ '0' - + v! a 1 + a! n 1 - n!
         end
         n 0 > if a 1 + a! n 1 - n! end
         a n v
@@ -196,12 +196,12 @@ word cd-break-add
         n 1 + halloc dup a n memmove a!
         n
         let c in
-            while c 0 > if a c + 1 - c@ dup '0' >= swap '9' <= and else 0 end do c 1 - c! end
+            while c 0 > if a c + 1 - u8@ dup '0' >= swap '9' <= and else 0 end do c 1 - c! end
             cd-breaks @ cd-nbreaks @ CdBreak.[]
             let b:CdBreak in
                 num b.num!
                 # (NAME:3 is a line of the file NAME)
-                c 1 > c n < and if a c + 1 - c@ ':' == else 0 end if
+                c 1 > c n < and if a c + 1 - u8@ ':' == else 0 end if
                     a b.name! c 1 - b.name_len!
                     a c + n c - cd-number b.line! 2drop
                 else
@@ -230,7 +230,7 @@ end
 word cd-command
     0
     let a n stopped k in
-        while k n < if a k + c@ ' ' != else 0 end do k 1 + k! end
+        while k n < if a k + u8@ ' ' != else 0 end do k 1 + k! end
         a k 1 + + n k - 1 - 0 max
         let b m in
             a k "go" s= if
@@ -463,7 +463,7 @@ word cd-text-end?
         n m < if 0 ret end
         a n m - + m b m s= not if 0 ret end
         n m == if 1 ret end
-        a n m - 1 - + c@ '/' ==
+        a n m - 1 - + u8@ '/' ==
     end
 end
 
@@ -734,11 +734,11 @@ word cd-quoted
     let a n q in
         q tb-byte
         n CD_VALUE min for i in
-            a i + c@
+            a i + u8@
             let c in
                 c '\n' == if "\\n" tb-append
                 elif c '\t' == if "\\t" tb-append
-                elif c 32 < if "\\x" tb-append "0123456789abcdef" drop dup c 4 shr + c@ tb-byte c 15 band + c@ tb-byte
+                elif c 32 < if "\\x" tb-append "0123456789abcdef" drop dup c 4 shr + u8@ tb-byte c 15 band + u8@ tb-byte
                 elif c q == c '\\' == or q '`' != and if '\\' tb-byte c tb-byte
                 else c tb-byte end
             end
@@ -799,7 +799,7 @@ word cd-base
     let a n in
         n
         let k in
-            while k 0 > if a k + 1 - c@ '/' != else 0 end do k 1 - k! end
+            while k 0 > if a k + 1 - u8@ '/' != else 0 end do k 1 - k! end
             a k + n k -
         end
     end
@@ -1012,7 +1012,7 @@ end
 word cd-blanks-at
     0
     let a n in
-        while a n + c@ dup 0 != swap c-space? and do n 1 + n! end
+        while a n + u8@ dup 0 != swap c-space? and do n 1 + n! end
         n
     end
 end
@@ -1105,7 +1105,7 @@ end
 word cd-word-len
     0
     let a n in
-        while a n + c@ dup 0 != swap c-space? not and do n 1 + n! end
+        while a n + u8@ dup 0 != swap c-space? not and do n 1 + n! end
         n
     end
 end

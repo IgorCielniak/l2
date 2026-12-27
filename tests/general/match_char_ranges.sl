@@ -59,7 +59,7 @@ end
 word show write_buf " " write_buf end
 
 word main
-    "0" drop c@ kind show 'q' kind show '_' kind show '\n' kind show '.' kind show '/' kind show
+    "0" drop u8@ kind show 'q' kind show '_' kind show '\n' kind show '.' kind show '/' kind show
     'é' kind show 'ê' kind show 300 kind show 301 kind show 0 kind show cr
     '7' hex puti ' ' putc 'b' hex puti ' ' putc 'f' hex puti ' ' putc 'D' hex puti ' ' putc 'g' hex puti cr
     'c' vowels puti 'q' vowels puti '1' vowels puti cr

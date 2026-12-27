@@ -23,7 +23,7 @@ import http_async.sl
 # Prints the bytes with each carriage return as "\r", and a newline.
 word show_crlf
     for
-        dup c@ dup 13 == if drop "\\r" write_buf else putc end
+        dup u8@ dup 13 == if drop "\\r" write_buf else putc end
         1 +
     end
     drop cr

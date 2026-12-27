@@ -276,7 +276,7 @@ end
 word __tb_from
     176 halloc
     let a n tb in
-        176 for tb 176 r@ - + 0 c! end
+        176 for tb 176 r@ - + 0 u8! end
         tb a !
         tb 8 + n !
         tb 16 + 64 strbuf_new !
@@ -319,7 +319,7 @@ end
 word __tb_crlfs
     let a n in
         0 n upto
-            dup a + c@ 10 == if dup 0 > if a over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
+            dup a + u8@ 10 == if dup 0 > if a over + 1 - u8@ 13 == else 0 end if swap 1 + swap end end drop
         end
     end
 end
@@ -338,8 +338,8 @@ word __tb_crlf
             n nl - strbuf_new
             n upto
                 let i in
-                    a i + c@ 13 == i 1 + n < and if a i + 1 + c@ 10 == else 0 end
-                    not if a i + c@ strbuf_append_char end
+                    a i + u8@ 13 == i 1 + n < and if a i + 1 + u8@ 10 == else 0 end
+                    not if a i + u8@ strbuf_append_char end
                 end
             end
             strbuf_detach a n str_free 1
@@ -382,7 +382,7 @@ word __tb_crlf_text?
         # (the first line ending says: none of the usual files is CR LF)
         a n 10 index_of_byte
         dup 1 < if drop 0 ret end
-        a over + 1 - c@ 13 != if drop 0 ret end
+        a over + 1 - u8@ 13 != if drop 0 ret end
         drop
         a n __tb_nl
         let nl in
@@ -521,7 +521,7 @@ word _tb_slice_to
                     end
                 end
             end
-            out got + 0 c!
+            out got + 0 u8!
             got
         end
     end
@@ -549,7 +549,7 @@ word tb_byte
         pos 0 < pos tb tb_len >= or if -1 ret end
         tb pos __tb_piece_at
         let i at in
-            tb tb i __tb_pget __tb_ptext drop pos at - + c@
+            tb tb i __tb_pget __tb_ptext drop pos at - + u8@
         end
     end
 end
@@ -1471,7 +1471,7 @@ word tb_save
             tb tb_crlf? if
                 let ca cn in
                     cn ca cn 10 count_byte + strbuf_new
-                    cn upto ca swap + c@ dup 10 == if swap 13 strbuf_append_char swap end strbuf_append_char end
+                    cn upto ca swap + u8@ dup 10 == if swap 13 strbuf_append_char swap end strbuf_append_char end
                     strbuf_detach ca cn str_free
                 end
             end

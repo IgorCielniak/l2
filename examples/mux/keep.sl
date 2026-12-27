@@ -20,7 +20,7 @@ word file ".local/state/l2/mux-sessions" home end
 # A new text (freed), without what the file's lines are divided by.
 word put
     let sb text:str in
-        text.len for i in text.ptr i + c@ let c_ in c_ 32 >= if sb c_ strbuf_append_char sb! end end end
+        text.len for i in text.ptr i + u8@ let c_ in c_ 32 >= if sb c_ strbuf_append_char sb! end end end
         text str_free sb
     end
 end

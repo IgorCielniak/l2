@@ -126,8 +126,8 @@ word misc
     mt_free
     16 alloc let u in
         u uuid4_bytes
-        u 6 + c@ 4 shr puti 32 putc
-        u 8 + c@ 6 shr puti cr
+        u 6 + u8@ 4 shr puti 32 putc
+        u 8 + u8@ 6 shr puti cr
         u 16 free
     end
 end

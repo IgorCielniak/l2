@@ -56,7 +56,7 @@ word roff
         sb
         tn upto
             let i in
-                ta i + c@
+                ta i + u8@
                 let c in
                     c 92 == if
                         "\\e" strbuf_append
@@ -80,7 +80,7 @@ end
 # Whether byte i of the text starts a line.
 word line-start?
     dup 0 == if 2drop 1 ret end
-    + 1 - c@ 10 ==
+    + 1 - u8@ 10 ==
 end
 
 #line [*, sb, addr | len] -> [* | sb]
@@ -119,8 +119,8 @@ end
 word option-spec?
     let la ln in
         ln 3 < if 0 ret end
-        la 2 "  " streq la 2 + c@ 45 == and
-        ln 3 > if la 3 + c@ 32 != else 1 end and
+        la 2 "  " streq la 2 + u8@ 45 == and
+        ln 3 > if la 3 + u8@ 32 != else 1 end and
         not if 0 ret end
         la 2 + ln 2 - spec-end
         let sn in

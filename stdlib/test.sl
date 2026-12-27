@@ -1012,7 +1012,7 @@ word __l2t_rel
     __l2t_cwd_len @ 0 == if ret end
     2dup __l2t_cwd @ __l2t_cwd_len @ starts_with? if
         dup __l2t_cwd_len @ > if
-            over __l2t_cwd_len @ + c@ '/' == if
+            over __l2t_cwd_len @ + u8@ '/' == if
                 __l2t_cwd_len @ 1 + -
                 swap __l2t_cwd_len @ 1 + + swap
             end
@@ -1038,7 +1038,7 @@ end
 #__l2t_outc [* | byte:byte] -> [*]
 # Adds one byte to the messages.
 word __l2t_outc
-    __l2t_tmp swap c! __l2t_tmp 1 __l2t_out
+    __l2t_tmp swap u8! __l2t_tmp 1 __l2t_out
 end
 
 #__l2t_outi [* | n:int] -> [*]
@@ -1081,7 +1081,7 @@ word __l2t_outq
     let a n in
         "\"" __l2t_out
         0 while dup n L2T_SHOW min < do
-            a over + c@ __l2t_outesc 1 +
+            a over + u8@ __l2t_outesc 1 +
         end drop
         "\"" __l2t_out
         n L2T_SHOW > if
@@ -1295,7 +1295,7 @@ word __l2t_mismatch
     let a an b bn in
         0
         while dup an bn min < do
-            a over + c@ b 2 pick + c@ != if ret end
+            a over + u8@ b 2 pick + u8@ != if ret end
             1 +
         end
     end
@@ -1314,7 +1314,7 @@ end
 word __l2t_outline
     let a n in
         0 while dup n 200 min < do
-            a over + c@
+            a over + u8@
             dup 32 < over 127 == or if
                 dup 9 == if drop "\\t" __l2t_out else "\\x" __l2t_out __l2t_outhex end
             else
@@ -1409,8 +1409,8 @@ end
 # newline).
 word __l2t_lines_equal
     with a an b bn in
-        an @ 0 > if a @ an @ + 1 - c@ 10 == if an an @ 1 - ! end end
-        bn @ 0 > if b @ bn @ + 1 - c@ 10 == if bn bn @ 1 - ! end end
+        an @ 0 > if a @ an @ + 1 - u8@ 10 == if an an @ 1 - ! end end
+        bn @ 0 > if b @ bn @ + 1 - u8@ 10 == if bn bn @ 1 - ! end end
         a @ an @ b @ bn @ streq
     end
 end
@@ -1418,7 +1418,7 @@ end
 #__l2t_ends_nl [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Adds "one" or "none": whether the text ends with a newline.
 word __l2t_ends_nl
-    dup 0 > if 2dup + 1 - c@ 10 == else 0 end
+    dup 0 > if 2dup + 1 - u8@ 10 == else 0 end
     if "one" else "none" end __l2t_out
 end
 
@@ -1444,7 +1444,7 @@ word __l2t_strdiff
         a an e en __l2t_mismatch
         dup L2T_SHOW < if
             15 0 while dup 3 pick < do
-                en over > if e over + c@ __l2t_escw else 1 end
+                en over > if e over + u8@ __l2t_escw else 1 end
                 rot + swap 1 +
             end drop
             for 32 __l2t_outc end
@@ -1537,7 +1537,7 @@ word __l2t_outbytes
     let a f t in
         f while dup t < do
             dup f != if 32 __l2t_outc end
-            a over + c@ __l2t_outhex 1 +
+            a over + u8@ __l2t_outhex 1 +
         end drop
     end
 end
@@ -1898,7 +1898,7 @@ word __l2t_draw
             __l2t_rng @ g 8 + @ g 16 + @ rng_range
             dup 1 + halloc
             0 while dup 3 pick < do
-                2dup + __l2t_rng @ 32 126 rng_range c!
+                2dup + __l2t_rng @ 32 126 rng_range u8!
                 1 +
             end drop
             s swap ! s 8 + swap !
@@ -2074,9 +2074,9 @@ word __l2t_shrink_str
             i s 1 + n 1 - __l2t_try if 1 ret end
         end
         0 while dup n 32 min < do
-            s over + c@ 'a' != if
+            s over + u8@ 'a' != if
                 n 1 + halloc s n memcpy drop
-                dup 2 pick + 'a' c!
+                dup 2 pick + 'a' u8!
                 i swap n __l2t_try if drop 1 ret end
             end
             1 +
@@ -2678,9 +2678,9 @@ end
 word __l2t_opt
     0 __l2t_hasval!
     2dup __l2t_on! __l2t_oa!
-    over c@ '-' != over 1 <= or if __l2t_add_pattern ret end
+    over u8@ '-' != over 1 <= or if __l2t_add_pattern ret end
     2dup "--" streq if 2drop ret end
-    over 1 + c@ '-' == if
+    over 1 + u8@ '-' == if
         2dup '=' index_of_byte dup 0 > if
             1 __l2t_hasval!
             2 pick over + 1 + __l2t_va!
@@ -2774,7 +2774,7 @@ word __l2t_split_args
     let a n in
         0 0
         while dup n < do
-            a over + c@ dup 32 == swap 9 == or if
+            a over + u8@ dup 32 == swap 9 == or if
                 2dup < if a 2 pick + over 3 pick - __l2t_av_add end
                 nip dup 1 + swap
             end
@@ -2869,7 +2869,7 @@ word __l2t_pindent
         1
         0 while dup n < do
             swap if pa pn __l2t_p end
-            a over + c@ dup __l2t_pc 10 == swap 1 +
+            a over + u8@ dup __l2t_pc 10 == swap 1 +
         end
         drop
         not if "\n" __l2t_p end
@@ -3097,7 +3097,7 @@ word __l2t_pj
     let a n in
         '"' __l2t_pc
         0 while dup n < do
-            a over + c@
+            a over + u8@
             dup '"' == if drop "\\\"" __l2t_p else
                 dup '\\' == if drop "\\\\" __l2t_p else
                     dup 10 == if drop "\\n" __l2t_p else
@@ -3166,7 +3166,7 @@ end
 word __l2t_px
     let a n in
         0 while dup n < do
-            a over + c@
+            a over + u8@
             dup '&' == if drop "&amp;" __l2t_p else
                 dup '<' == if drop "&lt;" __l2t_p else
                     dup '>' == if drop "&gt;" __l2t_p else

@@ -192,12 +192,12 @@ word __peg_got
     let sb peg:Peg in
         peg.far@ peg.end@ let a e in
             a e >= if sb ", got the end of the text" strbuf_append drop ret end
-            a c@ '\n' == if sb ", got the end of the line" strbuf_append drop ret end
+            a u8@ '\n' == if sb ", got the end of the line" strbuf_append drop ret end
             a let b in
-                while b e < if b c@ dup is_alnum? swap dup '_' == swap 127 > or or else 0 end do b 1 + b! end
+                while b e < if b u8@ dup is_alnum? swap dup '_' == swap 127 > or or else 0 end do b 1 + b! end
                 a b == if b 1 + b! end
                 b a - 30 > let cut in
-                    cut if a 30 + b! while b c@ 0xc0 band 0x80 == do b 1 - b! end end
+                    cut if a 30 + b! while b u8@ 0xc0 band 0x80 == do b 1 - b! end end
                     sb ", got '" strbuf_append a b a - strbuf_append cut if "..." strbuf_append end "'" strbuf_append drop
                 end
             end
@@ -212,15 +212,15 @@ word __peg_names
         # (each name followed by a \t, in the order noted)
         peg.far_n@ for i in
             peg.sets@ let s in
-                i peg.ids@[] for while s c@ '\n' != do s 1 + s! end s 1 + s! end
-                while s c@ '\n' != do
+                i peg.ids@[] for while s u8@ '\n' != do s 1 + s! end s 1 + s! end
+                while s u8@ '\n' != do
                     s let e in
-                        while e c@ '\t' != do e 1 + e! end
+                        while e u8@ '\t' != do e 1 + e! end
                         e 1 + e!
                         # (there already?)
                         all strbuf_str let have hn in
                             have while dup have hn + < if dup s e s - memeq not else 0 end do
-                                while dup c@ '\t' != do 1 + end 1 +
+                                while dup u8@ '\t' != do 1 + end 1 +
                             end
                             have hn + == if all s e s - strbuf_append drop end
                         end
@@ -233,7 +233,7 @@ word __peg_names
             a n + let stop in
                 a while dup stop < do
                     let s in
-                        s while dup c@ '\t' != do 1 + end let e in
+                        s while dup u8@ '\t' != do 1 + end let e in
                             s a != if sb e 1 + stop < if ", " else " or " end strbuf_append drop end
                             sb s e s - strbuf_append drop
                             e 1 +
@@ -253,7 +253,7 @@ word _peg_error
     64 strbuf_new let peg:Peg sb in
         peg.msg@ nip if peg.msg_at@ else peg.far@ end peg.start@ 1 1 let at s line col in
             while s at < do
-                s c@ '\n' == if line 1 + line! 1 col! else s c@ 0xc0 band 0x80 != if col 1 + col! end end
+                s u8@ '\n' == if line 1 + line! 1 col! else s u8@ 0xc0 band 0x80 != if col 1 + col! end end
                 s 1 + s!
             end
             sb "line " strbuf_append line strbuf_append_int ":" strbuf_append col strbuf_append_int ": " strbuf_append drop
@@ -278,8 +278,8 @@ word _peg_parsed let peg:Peg root in root 8 - peg.block@ ! root end end
 #_peg_line [*, lines:ptr | i:int] -> [*, addr:ptr | len:int]
 # Line i of the lines.
 word _peg_line
-    for while dup c@ '\n' != do 1 + end 1 + end
-    dup while dup c@ '\n' != do 1 + end over -
+    for while dup u8@ '\n' != do 1 + end 1 + end
+    dup while dup u8@ '\n' != do 1 + end over -
 end
 
 #_peg_show [*, sb:ptr, node:PegNode | names:ptr] -> [* | sb:ptr]

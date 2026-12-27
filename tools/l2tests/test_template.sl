@@ -186,7 +186,7 @@ Ints.push|da_push
 Ints.pop|da_pop
 Ints.get|da_get
 Ints.get_or|da_get_or
-Ints.set|da_set
+Ints.set_at|da_set_at
 Ints.last|da_last
 Ints.insert|da_insert
 Ints.remove|da_remove
@@ -212,7 +212,7 @@ Jobs.pop_back|dq_pop_back
 Jobs.front|dq_front
 Jobs.back|dq_back
 Jobs.get|dq_get
-Jobs.set|dq_set
+Jobs.set_at|dq_set_at
 Jobs.clear|dq_clear
 Jobs.each|dq_each
 Ages.new|hm_new
@@ -295,7 +295,7 @@ end
 # The end of the name at at.
 word label-end
     let a n i in
-        while i n < if a i + c@ dup is_alnum? swap '_' == or else 0 end do i 1 + i! end
+        while i n < if a i + u8@ dup is_alnum? swap '_' == or else 0 end do i 1 + i! end
         i
     end
 end
@@ -306,7 +306,7 @@ end
 word labels-numbered
     64 smap_new 256 strbuf_new 0 let a n seen sb i in
         while i n < do
-            i 0 > if a i 1 - + c@ dup is_alnum? swap '_' == or not else 1 end
+            i 0 > if a i 1 - + u8@ dup is_alnum? swap '_' == or not else 1 end
             a i + n i - "L_" starts_with? and if
                 a n i label-end let e in
                     seen a i + e i - smap_has? nip not if
@@ -316,7 +316,7 @@ word labels-numbered
                     e i!
                 end
             else
-                sb a i + c@ strbuf_append_char drop
+                sb a i + u8@ strbuf_append_char drop
                 i 1 + i!
             end
         end

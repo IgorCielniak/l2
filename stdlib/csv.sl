@@ -56,7 +56,7 @@ word __csv_quoted
                 sb a i + k strbuf_append drop
                 i k + 1 + i!
             end
-            i n < if a i + c@ 34 == else 0 end not if break end
+            i n < if a i + u8@ 34 == else 0 end not if break end
             sb 34 strbuf_append_char drop
             i 1 + i!
         again
@@ -76,7 +76,7 @@ word csv_parse_sep
         with rows row i in
             begin
                 # a field: the bytes up to its end, or a quoted one
-                i @ n @ < if a @ i @ + c@ 34 == else 0 end if
+                i @ n @ < if a @ i @ + u8@ 34 == else 0 end if
                     32 strbuf_new let sb in
                         a @ n @ i @ 1 + sep @ sb __csv_quoted i swap !
                         sb strbuf_detach
@@ -99,12 +99,12 @@ word csv_parse_sep
                         break
                     end
                     row @ s strlist_push row swap !
-                    a @ i @ + c@ dup sep @ == if
+                    a @ i @ + u8@ dup sep @ == if
                         drop
                     else
                         # \r\n or \n (or a \r) ends the row
                         13 == if
-                            i @ 1 + n @ < if a @ i @ + 1 + c@ 10 == if i 1 +! end end
+                            i @ 1 + n @ < if a @ i @ + 1 + u8@ 10 == if i 1 +! end end
                         end
                         rows @ row @ da_push rows swap !
                         strlist_new row swap !

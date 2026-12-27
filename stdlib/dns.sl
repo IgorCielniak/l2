@@ -72,20 +72,20 @@ const DNS_E_NAME -1007
 # the root.
 word __dns_encode_name
     with p s n in
-        n @ 0 > if s @ n @ + 1 - c@ 46 == if n n @ 1 - ! end end
+        n @ 0 > if s @ n @ + 1 - u8@ 46 == if n n @ 1 - ! end end
         p @ 0 1
         with q i ok in
             # what is left must not end with a dot ("a.." or "..")
-            n @ 0 > if s @ n @ + 1 - c@ 46 == if ok 0 ! end end
+            n @ 0 > if s @ n @ + 1 - u8@ 46 == if ok 0 ! end end
             while ok @ i @ n @ < and do
                 i @
-                while dup n @ < if dup s @ + c@ 46 != else 0 end do 1 + end
+                while dup n @ < if dup s @ + u8@ 46 != else 0 end do 1 + end
                 let j in
                     # (a label of 1 to 63 bytes, the name 255 bytes at most
                     # with it and the root's: checked before writing)
                     j i @ - dup 0 == swap 63 >
                     or q @ j i @ - + 2 + p @ - 255 > or if ok 0 ! else
-                        q @ j i @ - c!
+                        q @ j i @ - u8!
                         q @ 1 + s @ i @ + j i @ - memcpy 2drop
                         q q @ j i @ - 1 + + !
                         i j 1 + !
@@ -93,7 +93,7 @@ word __dns_encode_name
                 end
             end
             ok @ if
-                q @ 0 c!
+                q @ 0 u8!
                 q @ 1 + dup p @ - 255 > if drop 0 end
             else
                 0
@@ -131,7 +131,7 @@ word dns_name_skip
     with m n off res in
         while res @ 0 == do
             off @ n @ >= if res DNS_E_FORMAT ! else
-                m @ off @ + c@
+                m @ off @ + u8@
                 dup 0 == if drop res off @ 1 + ! else
                 dup 192 band 192 == if
                     drop
@@ -157,7 +157,7 @@ word dns_name_read
     with m n pos out olen next err limit in
         while err @ 0 == if pos @ 0 >= else 0 end do
             pos @ n @ >= if err 1 ! else
-                m @ pos @ + c@
+                m @ pos @ + u8@
                 dup 0 == if
                     drop
                     next @ 0 < if next pos @ 1 + ! end
@@ -166,7 +166,7 @@ word dns_name_read
                 dup 192 band 192 == if
                     63 band 8 shl
                     pos @ 1 + n @ >= if drop err 1 ! else
-                        m @ pos @ + 1 + c@ bor
+                        m @ pos @ + 1 + u8@ bor
                         next @ 0 < if next pos @ 2 + ! end
                         dup limit @ >= if drop err 1 ! else dup limit swap ! pos swap ! end
                     end
@@ -174,7 +174,7 @@ word dns_name_read
                 dup 192 band 0 != if drop err 1 ! else
                     let l in
                         pos @ 1 + l + n @ > olen @ l + 254 > or if err 1 ! else
-                            olen @ 0 > if out @ olen @ + 46 c! olen olen @ 1 + ! end
+                            olen @ 0 > if out @ olen @ + 46 u8! olen olen @ 1 + ! end
                             out @ olen @ + m @ pos @ + 1 + l memcpy 2drop
                             olen olen @ l + !
                             pos pos @ l + 1 + !
@@ -205,7 +205,7 @@ word __dns_name_eq
             1 0
             with ok i in
                 while ok @ i @ an < and do
-                    a i @ + c@ __dns_lower b i @ + c@ __dns_lower != if ok 0 ! end
+                    a i @ + u8@ __dns_lower b i @ + u8@ __dns_lower != if ok 0 ! end
                     i i @ 1 + !
                 end
                 ok @
@@ -299,9 +299,9 @@ end
 word dns_answers
     let m n id qtype out max in
         n 12 < if DNS_E_FORMAT else
-        m be16@ id != m 2 + c@ 128 band 0 == or if DNS_E_ID else
-        m 2 + c@ 2 band if DNS_E_TRUNCATED else
-        m 3 + c@ 15 band
+        m be16@ id != m 2 + u8@ 128 band 0 == or if DNS_E_ID else
+        m 2 + u8@ 2 band if DNS_E_TRUNCATED else
+        m 3 + u8@ 15 band
         dup 3 == if drop DNS_E_NXDOMAIN else
         0 != if DNS_E_SERVFAIL else
             m n qtype out max __dns_scan
@@ -325,19 +325,19 @@ word dns_server_parse
     0 0
     with s n sa i found in
         while found @ 0 == i @ n @ < and do
-            while i @ n @ < if s @ i @ + c@ __dns_blank? else 0 end do i i @ 1 + ! end
+            while i @ n @ < if s @ i @ + u8@ __dns_blank? else 0 end do i i @ 1 + ! end
             i @
-            while dup n @ < if dup s @ + c@ 10 != else 0 end do 1 + end
+            while dup n @ < if dup s @ + u8@ 10 != else 0 end do 1 + end
             let e in
                 e i @ - 10 > if
                     s @ i @ + "nameserver" memeq
-                    s @ i @ + 10 + c@ __dns_blank? and if
+                    s @ i @ + 10 + u8@ __dns_blank? and if
                         i @ 10 +
-                        while dup e < if dup s @ + c@ __dns_blank? else 0 end do 1 + end
+                        while dup e < if dup s @ + u8@ __dns_blank? else 0 end do 1 + end
                         dup
                         while
                             dup e < if
-                                dup s @ + c@ dup __dns_blank? swap 37 == or 0 ==
+                                dup s @ + u8@ dup __dns_blank? swap 37 == or 0 ==
                             else 0 end
                         do 1 + end
                         let ts te in
@@ -538,7 +538,7 @@ must-use
 # is blank (blank 0); e when there is none.
 word __dns_skip
     with s i e blank in
-        while i @ e @ < if s @ i @ + c@ __dns_blank? blank @ == else 0 end do
+        while i @ e @ < if s @ i @ + u8@ __dns_blank? blank @ == else 0 end do
             i i @ 1 + !
         end
         i @
@@ -558,10 +558,10 @@ end
 # The IPv4 address ip (host order) as its 4 bytes in network order at addr.
 word __dns_put_ip4
     let addr ip in
-        addr ip 24 shr 255 band c!
-        addr 1 + ip 16 shr 255 band c!
-        addr 2 + ip 8 shr 255 band c!
-        addr 3 + ip 255 band c!
+        addr ip 24 shr 255 band u8!
+        addr 1 + ip 16 shr 255 band u8!
+        addr 2 + ip 8 shr 255 band u8!
+        addr 3 + ip 255 band u8!
     end
 end
 

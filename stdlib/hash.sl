@@ -626,7 +626,7 @@ word sha256_final
     let ctx out in
         ctx 40 + @ with used in
             # the 1 bit after the message, then zeros up to the length field
-            ctx 48 + used @ + 0x80 c!
+            ctx 48 + used @ + 0x80 u8!
             used used @ 1 + !
             used @ 56 > if
                 ctx 48 + used @ + 64 used @ - memzero
@@ -1013,7 +1013,7 @@ end
 word sha1_final
     let ctx out in
         ctx 40 + @ with used in
-            ctx 48 + used @ + 0x80 c!
+            ctx 48 + used @ + 0x80 u8!
             used used @ 1 + !
             used @ 56 > if
                 ctx 48 + used @ + 64 used @ - memzero
@@ -1057,10 +1057,10 @@ word hmac_sha256
             else
                 buf 112 + ka kn memcpy 2drop
             end
-            64 upto buf 112 + + dup c@ 0x36 bxor c! end
+            64 upto buf 112 + + dup u8@ 0x36 bxor u8! end
             buf sha256_init buf 112 + 64 sha256_update ma mn sha256_update
             buf 176 + sha256_final
-            64 upto buf 112 + + dup c@ 0x6a bxor c! end
+            64 upto buf 112 + + dup u8@ 0x6a bxor u8! end
             buf sha256_init buf 112 + 64 sha256_update buf 176 + 32 sha256_update
             out sha256_final
             # (nothing of the key stays in the heap)
@@ -1737,7 +1737,7 @@ end
 word sha512_final
     let ctx out in
         ctx 72 + @ with used in
-            ctx 80 + used @ + 0x80 c!
+            ctx 80 + used @ + 0x80 u8!
             used used @ 1 + !
             used @ 112 > if
                 ctx 80 + used @ + 128 used @ - memzero

@@ -278,15 +278,15 @@ word __sym_append
     2drop
     over strbuf_len
     let name at in
-        while name c@ dup do
-            '_' == name 1 + c@ hex_digit_value 0 >= and if
-                name 1 + c@ hex_digit_value 16 * name 2 + c@ hex_digit_value 0 max +
+        while name u8@ dup do
+            '_' == name 1 + u8@ hex_digit_value 0 >= and if
+                name 1 + u8@ hex_digit_value 16 * name 2 + u8@ hex_digit_value 0 max +
             else 0 end
             # (_XX is a character no label may have)
             dup 32 > over 127 < and over is_alnum? not and over '_' != and if
                 name 3 + name!
             else
-                drop name c@ name 1 + name!
+                drop name u8@ name 1 + name!
             end
             dup ':' == if drop at strbuf_truncate else strbuf_append_char end
         end
@@ -311,9 +311,9 @@ end
 word __return?
     let v in
         v __code @ 8 + < v __code_end @ >= or if 0 ret end
-        v 5 - c@ 232 ==
-        v 2 - c@ 255 == v 1 - c@ 56 band 16 == and or
-        v 3 - c@ 255 == v 2 - c@ 56 band 16 == and or
+        v 5 - u8@ 232 ==
+        v 2 - u8@ 255 == v 1 - u8@ 56 band 16 == and or
+        v 3 - u8@ 255 == v 2 - u8@ 56 band 16 == and or
     end
 end
 
@@ -893,8 +893,8 @@ word __watched
         let text:str at n in
             while text "tfd:" at index_of_from dup 0 >= do
                 4 + at!
-                while text drop at + c@ 32 == do at 1 + at! end
-                0 while text drop at + c@ is_digit? do 10 * text drop at + c@ '0' - + at 1 + at! end
+                while text drop at + u8@ 32 == do at 1 + at! end
+                0 while text drop at + u8@ is_digit? do 10 * text drop at + u8@ '0' - + at 1 + at! end
                 n 8 * __fds @ + swap !
                 n 1 + __FDS_SIZE 1024 - 8 / min n!
             end

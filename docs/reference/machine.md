@@ -86,7 +86,7 @@ after a free, a double free or a free of what is no block is reported on stderr
 at the free or at exit, with the words that allocated and freed the block, and the
 program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
 `realloc` and `free` are checked the same way, the libraries' own calls too.
-`--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
+`--check-memory=full` also checks each `@`, `!`, `u8@`, `u8!` and
 `+!`, what `memcpy`, `memmove`, `memcmp`, `memeq`, `memset_bytes`, `strlen` and
 `index_of_byte` use, and before each system call the memory it reads or fills: a buffer with
 its length, a path, a struct, the pieces of `writev` (the program is built as `-O0`). It does

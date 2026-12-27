@@ -29,7 +29,7 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "bss_sized " write_buf 0 "import stdlib.sl\n{ 7 }:5 @" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "string_cells " write_buf 0 "import stdlib.sl\n\"hello\" drop 1 + c@" get_stack_top eval_env
+    "string_cells " write_buf 0 "import stdlib.sl\n\"hello\" drop 1 + u8@" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "string_len " write_buf 0 "import stdlib.sl\n\"hello\" nip" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

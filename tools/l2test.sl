@@ -66,13 +66,13 @@ end
 #rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
 word rstrip-nl
-    while dup 0 > if 2dup + 1 - c@ 10 == else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end
 end
 
 #strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
 word strip-nl
-    while dup 0 > if over c@ 10 == else 0 end do swap 1 + swap 1 - end
+    while dup 0 > if over u8@ 10 == else 0 end do swap 1 + swap 1 - end
     rstrip-nl
 end
 
@@ -83,9 +83,9 @@ word translate-newlines
         n 16 + strbuf_new 0
         with sb i in
             while i @ n < do
-                a i @ + c@ dup 13 == if
+                a i @ + u8@ dup 13 == if
                     drop sb @ 10 strbuf_append_char drop
-                    i @ 1 + n < if a i @ + 1 + c@ 10 == if i @ 1 + i swap ! end end
+                    i @ 1 + n < if a i @ + 1 + u8@ 10 == if i @ 1 + i swap ! end end
                 else
                     sb @ swap strbuf_append_char drop
                 end
@@ -227,8 +227,8 @@ word path<?
     0 with a an b bn i in
         begin
             i @ an @ >= i @ bn @ >= or if an @ bn @ < ret end
-            a @ i @ + c@ dup '/' == if drop 0 end
-            b @ i @ + c@ dup '/' == if drop 0 end
+            a @ i @ + u8@ dup '/' == if drop 0 end
+            b @ i @ + u8@ dup '/' == if drop 0 end
             2dup != if < ret end
             2drop
             i @ 1 + i swap !
@@ -446,14 +446,14 @@ word json-secs>ms
     dup json_type JSON_INT == if json_int 1000 * ret end
     json_str 0 0 0 1000
     with a n i whole frac scale in
-        while i @ n @ < if a @ i @ + c@ '.' != else 0 end do
-            whole @ 10 * a @ i @ + c@ '0' - + whole swap !
+        while i @ n @ < if a @ i @ + u8@ '.' != else 0 end do
+            whole @ 10 * a @ i @ + u8@ '0' - + whole swap !
             i @ 1 + i swap !
         end
         i @ 1 + i swap !
         while i @ n @ < scale @ 1 > and do
             scale @ 10 / scale swap !
-            frac @ a @ i @ + c@ '0' - scale @ * + frac swap !
+            frac @ a @ i @ + u8@ '0' - scale @ * + frac swap !
             i @ 1 + i swap !
         end
         whole @ 1000 * frac @ +
@@ -670,7 +670,7 @@ word doc-source
         sl strlist_len for
             r@ sl sl strlist_len r@ - strlist_get
             with left a n in
-                while n @ 0 > if a @ n @ + 1 - c@ is_space? else 0 end do n @ 1 - n swap ! end
+                while n @ 0 > if a @ n @ + 1 - u8@ is_space? else 0 end do n @ 1 - n swap ! end
                 sb a @ n @ strbuf_append drop
                 left @ 1 > if sb 10 strbuf_append_char drop end
             end
@@ -692,7 +692,7 @@ word doc-slug
         n 1 + strbuf_new 0 0
         with sb i gap in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 dup 'A' >= over 'Z' <= and if 32 + end
                 dup 'a' >= over 'z' <= and over '0' >= 2 pick '9' <= and or if
                     gap @ sb @ strbuf_len 0 > and if sb @ '_' strbuf_append_char drop end
@@ -704,7 +704,7 @@ word doc-slug
                 i @ 1 + i swap !
             end
             sb @ strbuf_str 72 min
-            while dup 0 > if 2dup + 1 - c@ '_' == else 0 end do 1 - end
+            while dup 0 > if 2dup + 1 - u8@ '_' == else 0 end do 1 - end
             dup 0 == if 2drop "unknown" end
             str_copy
         end
@@ -773,7 +773,7 @@ word json-esc
     let sb a n in
         sb '"' strbuf_append_char drop
         n for
-            a n + r@ - c@
+            a n + r@ - u8@
             dup '"' == over '\\' == or if sb '\\' strbuf_append_char swap strbuf_append_char drop
             elif dup 10 == if drop sb "\\n" strbuf_append drop
             elif dup 32 < if
@@ -874,7 +874,7 @@ end
 # Whether the path is in the directory (at any depth).
 word under?
     let p pn d dn in
-        p pn d dn starts_with? if pn dn > if p dn + c@ '/' == else 0 end else 0 end
+        p pn d dn starts_with? if pn dn > if p dn + u8@ '/' == else 0 end else 0 end
     end
 end
 
@@ -883,7 +883,7 @@ end
 word resolve
     with p pn in
         p @ pn @ "./" starts_with? if p @ 2 + p swap ! pn @ 2 - pn swap ! end
-        while pn @ 1 > if p @ pn @ + 1 - c@ '/' == else 0 end do pn @ 1 - pn swap ! end
+        while pn @ 1 > if p @ pn @ + 1 - u8@ '/' == else 0 end do pn @ 1 - pn swap ! end
         g_root @ g_rootn @ p @ pn @ path_from
     end
 end
@@ -1052,7 +1052,7 @@ word env-get
             e e strlist_len r@ - strlist_get
             let a n in
                 n kn > if
-                    a kn k kn streq a kn + c@ '=' == and if
+                    a kn k kn streq a kn + u8@ '=' == and if
                         drop 2drop a kn + 1 + n kn - 1 - 1
                     end
                 end
@@ -1069,7 +1069,7 @@ word env-set
         e strlist_len for
             e e strlist_len r@ - strlist_get
             let a n in
-                n kn > if a kn k kn streq a kn + c@ '=' == and else 0 end
+                n kn > if a kn k kn streq a kn + u8@ '=' == and else 0 end
                 not if a n strlist_push end
             end
         end
@@ -1120,7 +1120,7 @@ word quote-arg
     let sb a n in
         n 0 == if sb "''" strbuf_append ret end
         1 n for
-            a n + r@ - c@
+            a n + r@ - u8@
             dup is_alnum? over "@%+=:,./-_" rot index_of_byte 0 >= or nip
             not if drop 0 end
         end
@@ -1214,7 +1214,7 @@ word timeout-note
         let sb in
             sb a n strbuf_append drop
             n 0 > if
-                sb strbuf_str + 1 - c@ 10 != if sb 10 strbuf_append_char drop end
+                sb strbuf_str + 1 - u8@ 10 != if sb 10 strbuf_append_char drop end
             end
             sb "<timed out after " strbuf_append tmo 1000 / strbuf_append_int "." strbuf_append drop
             tmo 1000 % dup 0 == if drop sb "0" strbuf_append drop else
@@ -1649,7 +1649,7 @@ word asm-hits
                 pats @ strlist_len for
                     pats @ pats @ strlist_len r@ - strlist_get trim
                     let q qn in
-                        qn 0 > if q c@ '#' != else 0 end if
+                        qn 0 > if q u8@ '#' != else 0 end if
                             q qn "re:" starts_with? if
                                 asm @ asmn @ q 3 + qn 3 - REGEX_MULTILINE re-search?
                             else
@@ -1714,9 +1714,9 @@ end
 word word-label
     let a n in
         n 8 + strbuf_new "w_" strbuf_append
-        n 0 > if a c@ '0' >= a c@ '9' <= and if '_' strbuf_append_char end end
+        n 0 > if a u8@ '0' >= a u8@ '9' <= and if '_' strbuf_append_char end end
         n for
-            a n + r@ - c@
+            a n + r@ - u8@
             dup is_alnum? over '_' == or over 128 < and if
                 strbuf_append_char
             else
@@ -1748,7 +1748,7 @@ word golden-asm
                 ls @ strlist_len for
                     ls @ ls @ strlist_len r@ - strlist_get
                     let l ln in
-                        ln 0 > if l c@ is_space? not else 0 end if
+                        ln 0 > if l u8@ is_space? not else 0 end if
                             l ln trim nip 0 > l ln rtrim ":" ends_with? and if
                                 l ln ":" 0 index_of_from l swap
                                 let h hn in
@@ -1793,7 +1793,7 @@ word golden-asm
                                                 0 keys @ strlist_len for
                                                     keys @ keys @ strlist_len r@ - strlist_get
                                                     g1 g1n starts_with? if
-                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + c@ 32 == if 1 + end
+                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + u8@ 32 == if 1 + end
                                                     end
                                                 end
                                                 keys @ key keyn strlist_push keys swap !
@@ -1850,12 +1850,12 @@ word runtime-args
     strlist_new 256 strbuf_new 0 0 0
     with a n sl sb i quote any in
         while i @ n @ < do
-            a @ i @ + c@
+            a @ i @ + u8@
             let ch in
                 quote @ if
                     ch quote @ == if 0 quote swap ! else
                         ch '\\' == quote @ '"' == and i @ 1 + n @ < and if
-                            i @ 1 + i swap ! sb @ a @ i @ + c@ strbuf_append_char drop
+                            i @ 1 + i swap ! sb @ a @ i @ + u8@ strbuf_append_char drop
                         else sb @ ch strbuf_append_char drop end
                     end
                 else
@@ -1865,7 +1865,7 @@ word runtime-args
                         1 any swap !
                         ch '\'' == ch '"' == or if ch quote swap ! else
                             ch '\\' == i @ 1 + n @ < and if
-                                i @ 1 + i swap ! sb @ a @ i @ + c@ strbuf_append_char drop
+                                i @ 1 + i swap ! sb @ a @ i @ + u8@ strbuf_append_char drop
                             else sb @ ch strbuf_append_char drop end
                         end
                     end
@@ -1937,7 +1937,7 @@ end
 word collect-output
     let p:Proc in
         p p-out p.err_len@ if
-            dup 0 > if 2dup + 1 - c@ 10 != if "\n" str_cat end end
+            dup 0 > if 2dup + 1 - u8@ 10 != if "\n" str_cat end end
             p p-err str_cat
         end
     end

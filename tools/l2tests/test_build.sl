@@ -250,7 +250,7 @@ word main
         argc 1 - for i in
             i 1 + arg
             let a n in
-                a c@ '-' == if else
+                a u8@ '-' == if else
                     compilation-new \"./waitc\" compilation-compiler a n compilation-output
                     \"word x 1 end\" compilation-add-source
                     0 compilation-opt list swap da_push list!
@@ -287,7 +287,7 @@ word most-at-once
     0 0 "log" read-scratch
     let now most a n in
         n for i in
-            a i + c@ dup '+' == if now 1 + now! end '-' == if now 1 - now! end
+            a i + u8@ dup '+' == if now 1 + now! end '-' == if now 1 - now! end
             now most max most!
         end
         most

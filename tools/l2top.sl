@@ -189,7 +189,7 @@ word proc-look
                         ['T' | 't'] => TUI_YELLOW tui_color
                         [_] => TUI_DIM
                     end
-                [TopBy.command] => p.command@ c@ '[' == if TUI_DIM else 0 end
+                [TopBy.command] => p.command@ u8@ '[' == if TUI_DIM else 0 end
                 [_] => 0
             end
         end
@@ -639,7 +639,7 @@ word columns
                 end
             end
         end
-        4 for i in app.disks@ "\x01\x02\x07\x08" drop i + c@ app.past@ not tui_table_show end
+        4 for i in app.disks@ "\x01\x02\x07\x08" drop i + u8@ app.past@ not tui_table_show end
         3 for i in app.nets@ i 3 + app.past@ not tui_table_show end
     end
 end

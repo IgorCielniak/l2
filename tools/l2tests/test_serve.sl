@@ -71,8 +71,8 @@ word line-of
         begin
             fd POLLIN 10000 wait_fd 0 <= if break end
             fd b 1 read 1 != if break end
-            b c@ 10 == if break end
-            sb b c@ strbuf_append_char drop
+            b u8@ 10 == if break end
+            sb b u8@ strbuf_append_char drop
         again
         b 8 free
         sb strbuf_detach

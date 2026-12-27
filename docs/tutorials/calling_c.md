@@ -140,7 +140,7 @@ extern char* setlocale(int category, const char* name)
 word main
     4096 alloc let buf in                           # memory for C to write into
         buf 4096 getcwd 0 == if "no directory" puts end
-        buf c@ putc cr                              # its first character
+        buf u8@ putc cr                             # its first character
         buf 4096 free
     end
     0 0 setlocale dup strlen puts                   # a string that C keeps

@@ -94,10 +94,10 @@ word tui_put_sgr
                 end
                 s.len if
                     # ESC [ numbers letter; ESC and one byte
-                    s.len 1 > if s.ptr 1 + c@ '[' == else 0 end if
-                        2 while dup s.len < if dup s.ptr + c@ '@' < else 0 end do 1 + end
+                    s.len 1 > if s.ptr 1 + u8@ '[' == else 0 end if
+                        2 while dup s.len < if dup s.ptr + u8@ '@' < else 0 end do 1 + end
                         let end_ in
-                            end_ s.len < if s.ptr end_ + c@ 'm' == else 0 end if
+                            end_ s.len < if s.ptr end_ + u8@ 'm' == else 0 end if
                                 s.ptr 2 + end_ 2 - now attr __tui_sgr_attr now!
                             end
                             end_ 1 + s.len min let used in s.ptr used + s.len used - s! end

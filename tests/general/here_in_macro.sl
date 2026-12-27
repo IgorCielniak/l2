@@ -7,7 +7,7 @@ macro wh `here` emit ;
 #tail [*, addr | n] -> [*, addr | n]
 # The text after its first ':'.
 word tail
-    while dup 0 > if over c@ ':' != else 0 end do 1 - swap 1 + swap end
+    while dup 0 > if over u8@ ':' != else 0 end do 1 - swap 1 + swap end
     dup 0 > if 1 - swap 1 + swap end
 end
 

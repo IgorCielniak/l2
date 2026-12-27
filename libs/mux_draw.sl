@@ -50,7 +50,7 @@ const __BLANK 32
 word __color_named
     let s:str in
         s "default" streq_ci s "terminal" streq_ci or if 0 ret end
-        s.len 0 > if s.ptr c@ '#' == else 0 end if s vt_parse_color let rgb in rgb 0 < if -1 else rgb VT_RGB bor end ret end end
+        s.len 0 > if s.ptr u8@ '#' == else 0 end if s vt_parse_color let rgb in rgb 0 < if -1 else rgb VT_RGB bor end ret end end
         0 let at in
             s "colour" starts_with? if 6 at! elif s "color" starts_with? if 5 at! end
             at if s.ptr at + s.len at - parse_int let n ok in ok n 256 u< and if n 1 + else -1 end ret end end
@@ -319,7 +319,7 @@ word mux_put_styled
                     s.ptr at + s.len at - s!
                 end
                 s.len 0 == if break end
-                s.len 1 > if s.ptr 1 + c@ else 0 end let k in
+                s.len 1 > if s.ptr 1 + u8@ else 0 end let k in
                     k '[' == if
                         s ']' index_of_byte let e in
                             e 0 < if s.len 1 - e! end
@@ -550,8 +550,8 @@ word __draw_status
                                 end
                                 c_ row start lw room + attr list mux_put_styled drop
                                 c_.tabs@ da_len 3 / for i in
-                                    c_.tabs@ dup i 3 * 1 + da_get start + lw max i 3 * 1 + da_set
-                                    c_.tabs@ dup i 3 * 2 + da_get start + lw room + min i 3 * 2 + da_set
+                                    c_.tabs@ i 3 * 1 + over i 3 * 1 + da_get start + lw max da_set_at
+                                    c_.tabs@ i 3 * 2 + over i 3 * 2 + da_get start + lw room + min da_set_at
                                 end
                             end
                             c_ row 0 lw attr mux_fill
@@ -600,7 +600,7 @@ word __draw_numbers
                             p.rows@ 6 >= p.cols@ text.len 7 * 2 + >= and if
                                 row p.rows@ 5 - 2 / + row! col p.cols@ text.len 7 * 1 - - 2 / + col!
                                 text.len for k in
-                                    text.ptr k + c@ '0' - __digit_bits let bits in
+                                    text.ptr k + u8@ '0' - __digit_bits let bits in
                                         15 for b in
                                             bits 14 b - shr 1 band if
                                                 row b 3 / + col k 7 * + b 3 % 2 * + let r at in
@@ -1100,7 +1100,7 @@ word mux_client_text
             c_.rows@ for r in
                 sb strbuf_len let from in
                     c_.cols@ for k in sb c_.m@ Mux.pool@ c_ r k __back @ vt_append_char sb! end
-                    while sb strbuf_len from > if sb strbuf_data sb strbuf_len 1 - + c@ ' ' == else 0 end do sb dup strbuf_len 1 - strbuf_truncate sb! end
+                    while sb strbuf_len from > if sb strbuf_data sb strbuf_len 1 - + u8@ ' ' == else 0 end do sb dup strbuf_len 1 - strbuf_truncate sb! end
                     sb '\n' strbuf_append_char sb!
                 end
             end

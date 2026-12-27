@@ -224,7 +224,7 @@ word fsm-emit-words
     "fsm.states" ct-store-get drop
     with states in
         `word $(fsm-name).step
-            swap 256 * + $(fsm-name).table + c@
+            swap 256 * + $(fsm-name).table + u8@
             dup 255 == if drop -1 end
         end` emit
 
@@ -270,7 +270,7 @@ immediate compile-only
 word fsm-run
     0 with s n table state in
         n @ for
-            table @ state @ 256 * + s @ c@ + c@
+            table @ state @ 256 * + s @ u8@ + u8@
             dup 255 == if drop -1 state swap ! break end
             state swap !
             s 1 +!
@@ -335,7 +335,7 @@ word trace
     0 -rot                                       # state addr len
     0 number.state-name " " write_buf write_buf
     for
-        dup c@ rot swap number.step              # addr state'
+        dup u8@ rot swap number.step             # addr state'
         dup number.state-name " -> " write_buf write_buf
         dup 0 < if break end
         swap 1 +

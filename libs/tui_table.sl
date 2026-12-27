@@ -301,18 +301,18 @@ word __tui_number
         s "-" starts_with? let minus in
             minus if s.ptr 1 + s.len 1 - s! end
             0 0 let digits from in
-                while digits s.len < if s.ptr digits + c@ '0' - 10 u< else 0 end do
-                    s.ptr digits + c@ '0' == from digits == and if from 1 + from! end
+                while digits s.len < if s.ptr digits + u8@ '0' - 10 u< else 0 end do
+                    s.ptr digits + u8@ '0' == from digits == and if from 1 + from! end
                     digits 1 + digits!
                 end
                 digits 1 + let at in
-                    digits s.len < if s.ptr digits + c@ '.' == else 0 end if
-                        while at s.len < if s.ptr at + c@ '0' - 10 u< else 0 end do at 1 + at! end
+                    digits s.len < if s.ptr digits + u8@ '.' == else 0 end if
+                        while at s.len < if s.ptr at + u8@ '0' - 10 u< else 0 end do at 1 + at! end
                     end
                     at digits 1 + - let after in
                         digits after or 0 == if -2 "" "" ret end
                         # (zeros at the end say nothing)
-                        while after if s.ptr digits + after + c@ '0' == else 0 end do after 1 - after! end
+                        while after if s.ptr digits + after + u8@ '0' == else 0 end do after 1 - after! end
                         digits from - after or 0 == if 0
                         elif minus if -1
                         else 1 end

@@ -33,7 +33,7 @@ word nibble dup 10 < if 48 + else 87 + end putc end
 word sa_bytes
     let sa in
         0 28 for
-            sa over + c@ dup 4 shr nibble 15 band nibble
+            sa over + u8@ dup 4 shr nibble 15 band nibble
             1 +
         end
         drop cr

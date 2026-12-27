@@ -47,7 +47,7 @@ word main
     list 3 da_get puti cr           # index 3
     list da_foreach puti 32 putc end cr
     list da_pop puti cr drop        # [* | arr] -> [*, arr | x]
-    list 100 0 da_set               # [*, arr, x | i]
+    list 0 100 da_set_at            # [*, arr, i | x]
     list da_sort da_foreach puti 32 putc end cr
     list da_free
   end
@@ -995,7 +995,7 @@ word balanced?
   open.clear
   let text:str in
     text.len for i in
-      text.ptr i + c@ let c in
+      text.ptr i + u8@ let c in
         c '(' == c '[' == or c '{' == or if c >open end
         c opener let want in
           # when want is not 0: it must be on top. Take it off, or leave 0.
@@ -1049,7 +1049,7 @@ word balanced?
   open.clear
   let text:str in
     text.len for i in
-      text.ptr i + c@ let c in
+      text.ptr i + u8@ let c in
         c '(' == c '[' == or c '{' == or if c >open end
         c opener let want in
           want if

@@ -14,8 +14,8 @@ import strbuf.sl
 # the kernel's random numbers.
 word uuid4_bytes
     dup 16 0 syscall.getrandom drop
-    dup 6 + dup c@ 15 band 64 bor c!
-    8 + dup c@ 63 band 128 bor c!
+    dup 6 + dup u8@ 15 band 64 bor u8!
+    8 + dup u8@ 63 band 128 bor u8!
 end
 
 #uuid_format [* | bytes:ptr] -> [*, own addr:ptr | len:int]
@@ -27,7 +27,7 @@ word uuid_format
         dup 4 == over 6 == or over 8 == or over 10 == or if
             rot 45 strbuf_append_char -rot
         end
-        over + c@
+        over + u8@
         rot over 4 shr hex_char strbuf_append_char
         swap 15 band hex_char strbuf_append_char
         swap
@@ -53,13 +53,13 @@ word uuid_parse
             begin
                 i @ 36 >= if 1 ret end
                 i @ 8 == i @ 13 == or i @ 18 == or i @ 23 == or if
-                    a i @ + c@ 45 != if 0 ret end
+                    a i @ + u8@ 45 != if 0 ret end
                     i 1 +!
                     continue
                 end
-                a i @ + c@ hex_digit_value a i @ + 1 + c@ hex_digit_value
+                a i @ + u8@ hex_digit_value a i @ + 1 + u8@ hex_digit_value
                 2dup bor 0 < if 2drop 0 ret end
-                swap 4 shl bor buf k @ + swap c!
+                swap 4 shl bor buf k @ + swap u8!
                 i 2 +! k 1 +!
             again
         end

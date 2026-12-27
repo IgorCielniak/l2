@@ -25,9 +25,9 @@ end noinline
 #byte_ops [*, p | x] -> [*]
 word byte_ops
     let p x in
-        p 3 + dup c@ 5 + c!
-        p 4 + dup c@ x - c!
-        p 5 + dup c@ 15 band c!
+        p 3 + dup u8@ 5 + u8!
+        p 4 + dup u8@ x - u8!
+        p 5 + dup u8@ 15 band u8!
     end
 end noinline
 

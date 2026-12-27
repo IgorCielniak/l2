@@ -181,7 +181,7 @@ word lb-option
         b LibBuild.args@ b LibBuild.argscap@ b LibBuild.argsn@ n + 1 + lb-room
         b swap LibBuild.argscap! b swap LibBuild.args!
         b LibBuild.args@ b LibBuild.argsn@ +
-        let to in to a n copy-to to n + 0 c! end
+        let to in to a n copy-to to n + 0 u8! end
         b b LibBuild.argsn@ n + 1 + LibBuild.argsn!
         b b LibBuild.nargs@ 1 + LibBuild.nargs!
     end
@@ -193,7 +193,7 @@ word copy-to memcpy 2drop end
 #lb-copy [*, addr | n] -> [* | addr']
 # A copy with a NUL after it (n + 1 bytes of alloc's).
 word lb-copy
-    let a n in n 1 + alloc let to in to a n copy-to to n + 0 c! to end end
+    let a n in n 1 + alloc let to in to a n copy-to to n + 0 u8! to end end
 end
 
 #lb-source [*, b, name, name_n, text | text_n] -> [*]
@@ -410,7 +410,7 @@ word lb-take
             while i en < do
                 i
                 let e in
-                    while e en < if ea e + c@ '\n' != else 0 end do e 1 + e! end
+                    while e en < if ea e + u8@ '\n' != else 0 end do e 1 + e! end
                     ea i + e i -
                     let la ln in
                         ln 13 > if la 13 "{\"severity\":\"" s= else 0 end if b la ln lb-diagnostic
@@ -431,7 +431,7 @@ word lb-say
     let b a n in
         b LibBuild.out@ b LibBuild.outn@ + a n copy-to
         b b LibBuild.outn@ n + LibBuild.outn!
-        b LibBuild.out@ b LibBuild.outn@ + 0 c!
+        b LibBuild.out@ b LibBuild.outn@ + 0 u8!
     end
 end
 
@@ -444,7 +444,7 @@ word lb-diagnostic
         b LibBuild.diags@ b LibBuild.ndiags@ LibDiag.size * +
         let d in
             d lb-w @ LibDiag.json!
-            lb-w @ la ln copy-to lb-w @ ln + 0 c!
+            lb-w @ la ln copy-to lb-w @ ln + 0 u8!
             # (read from the copy: a NUL ends it)
             lb-p lb-w @ ! lb-w lb-w @ ln + 1 + !
             d lb-string LibDiag.severity! d lb-string LibDiag.code!
@@ -460,8 +460,8 @@ end
 word lb-value
     lb-p @
     let p in
-        while p c@ dup 0 != swap ':' != and do p 1 + p! end
-        p c@ if p 1 + p! end
+        while p u8@ dup 0 != swap ':' != and do p 1 + p! end
+        p u8@ if p 1 + p! end
         lb-p p !
         p
     end
@@ -471,14 +471,14 @@ end
 word lb-number
     lb-value 0
     let p v in
-        while p c@ dup '0' >= swap '9' <= and do v 10 * p c@ + '0' - v! p 1 + p! end
+        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ + '0' - v! p 1 + p! end
         lb-p p !
         v
     end
 end
 
 #lb-put [* | byte] -> [*]
-word lb-put lb-w @ swap c! lb-w lb-w @ 1 + ! end
+word lb-put lb-w @ swap u8! lb-w lb-w @ 1 + ! end
 
 #lb-put-char [* | code] -> [*]
 # The character in UTF-8.
@@ -500,7 +500,7 @@ word lb-hex4
     0
     let p v in
         4 for i in
-            p i + c@
+            p i + u8@
             let c in
                 v 4 shl
                 c '9' <= if c '0' - elif c 'F' <= if c 'A' - 10 + else c 'a' - 10 + end
@@ -515,7 +515,7 @@ end
 # What is after a backslash.
 word lb-escape
     let p in
-        p c@
+        p u8@
         let c in
             c 'u' == if
                 p 1 + lb-hex4 p 5 + p!
@@ -540,12 +540,12 @@ end
 word lb-string
     lb-value lb-w @
     let p at in
-        p c@ '"' != if 0 ret end
+        p u8@ '"' != if 0 ret end
         p 1 + p!
-        while p c@ dup 0 != swap '"' != and do
-            p c@ '\\' == if p 1 + lb-escape p! else p c@ lb-put p 1 + p! end
+        while p u8@ dup 0 != swap '"' != and do
+            p u8@ '\\' == if p 1 + lb-escape p! else p u8@ lb-put p 1 + p! end
         end
-        p c@ if p 1 + p! end
+        p u8@ if p 1 + p! end
         0 lb-put
         lb-p p !
         at

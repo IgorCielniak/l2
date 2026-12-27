@@ -133,7 +133,7 @@ word app-num strbuf_append_int " " strbuf_append end
 
 #kind-at [*, ks | level] -> [* | k]
 # The kind of the case's block at the level.
-word kind-at + c@ end
+word kind-at + u8@ end
 
 #app-reads [*, sb, ks, level | oracle] -> [* | sb]
 # The prints of the reads at the level.
@@ -250,11 +250,11 @@ word cases-source
                     let d in
                         0
                         d for
-                            10 rnd dup ks d r@ - + swap c!
+                            10 rnd dup ks d r@ - + swap u8!
                             loop-kind? or
                         end
                         # a case has a loop
-                        not if ks 0 c! end
+                        not if ks 0 u8! end
                         sb ks d n @ o app-case drop
                     end
                     n @ 1 + n swap !

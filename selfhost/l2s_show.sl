@@ -31,7 +31,7 @@ word ko-asked?
         ko-tab @ 0 == if 0 ret end
         e ko-one @ == if 1 ret end
         # (the REPL's own text too)
-        ko-one @ if e lw-rec Def.file@ let f:File in f if f.path@ else 0 end dup if c@ '<' == end end ret end
+        ko-one @ if e lw-rec Def.file@ let f:File in f if f.path@ else 0 end dup if u8@ '<' == end end ret end
         e pm-place drop dup if own-file? 0 != end
     end
 end
@@ -112,7 +112,7 @@ word ko-fields
                 ko-seenc @ + c ko-seenc @ - 0 fill-bytes c ko-seenc!
             end
         end
-        ko-seen @ e entry-no + dup c@ if drop ret end 1 c!
+        ko-seen @ e entry-no + dup u8@ if drop ret end 1 u8!
         e lw-rec dup Def.logged@ if dup Def.ops@ swap Def.ops_end@ else drop 0 0 end
         let o:LogOp end_ in
             while o end_ < do

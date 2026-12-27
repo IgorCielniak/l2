@@ -242,9 +242,9 @@ end
 test "atomic against plain, bytes of a cell, a system call's buffer"
     "import linux.sl
 #a [* | p] -> [*]
-word a drop x 1 atomic_add drop y 1 c! end
+word a drop x 1 atomic_add drop y 1 u8! end
 #b [* | p] -> [*]
-word b drop x @ drop y 1 + 1 c! y 7 + c@ drop end
+word b drop x @ drop y 1 + 1 u8! y 7 + u8@ drop end
 #c1 [* | p] -> [*]
 word c1 drop 1 n 1 syscall.write drop end
 #c2 [* | p] -> [*]
@@ -565,7 +565,7 @@ word random-op
                     3 rnd match
                         [0] => "1 c" t+ l n+ "+! " t+
                         [1] => "c" t+ l n+ " @ 3 * c" t+ l n+ "! " t+
-                        [_] => "b" t+ l n+ " " t+ 16 rnd n+ " + " t+ 100 rnd n+ " c! " t+
+                        [_] => "b" t+ l n+ " " t+ 16 rnd n+ " + " t+ 100 rnd n+ " u8! " t+
                     end
                     l 2 < deep 0 == and 3 rnd 0 == and if
                         "m" t+ l 1 + n+ " mutex_lock 2 c" t+ l 1 + n+ "+! m" t+ l 1 + n+ " mutex_unlock " t+
@@ -577,7 +577,7 @@ word random-op
             elif k 5 == if
                 "  own " t+ t 8 * n+ " + dup @ " t+ 9 rnd n+ " + !\n" t+
             elif k 6 == if
-                "  bytes " t+ t n+ " + dup c@ 1 + 255 band c!\n" t+
+                "  bytes " t+ t n+ " + dup u8@ 1 + 255 band u8!\n" t+
             elif k 7 == if
                 "  ro " t+ 4 rnd 8 * n+ " + @ drop\n" t+
             elif k 8 == if

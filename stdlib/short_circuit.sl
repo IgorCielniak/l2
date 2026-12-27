@@ -2,7 +2,7 @@
 # when it matters.
 #
 #   p 0 != and-if p @ 5 == end if ... end         # p @ only when p is not 0
-#   n 0 == or-if text c@ '#' == end if ... end    # text c@ only when n is not 0
+#   n 0 == or-if text u8@ '#' == end if ... end    # text u8@ only when n is not 0
 #
 # `and` and `or` compute both sides.  `A and-if B end` runs B only when A is not
 # 0, and is 0 else; `A or-if B end` runs B only when A is 0, and is 1 else.

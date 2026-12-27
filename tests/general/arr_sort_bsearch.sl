@@ -32,7 +32,7 @@ word check_sorted8
     let a n in
         1
         1 while dup n < do
-            dup a + c@ over 1 - a + c@ < if swap drop 0 swap end
+            dup a + u8@ over 1 - a + u8@ < if swap drop 0 swap end
             1 +
         end drop
     end
@@ -56,17 +56,17 @@ word trial
         let q b in
             0 while dup n < do
                 dup 8 * q + 200 rnd 100 - !
-                dup b + 256 rnd c!
+                dup b + 256 rnd u8!
                 1 +
             end drop
             q n sum
-            b 0 n for over c@ + swap 1 + swap end nip
+            b 0 n for over u8@ + swap 1 + swap end nip
             let qsum bsum in
                 q n sort b n sort8
                 q n check_sorted
                 b n check_sorted8 band
                 q n sum qsum == band
-                b 0 n for over c@ + swap 1 + swap end nip bsum == band
+                b 0 n for over u8@ + swap 1 + swap end nip bsum == band
             end
             q n 8 * 8 + free b n 8 + free
         end

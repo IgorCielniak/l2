@@ -1328,7 +1328,7 @@ test-each "walks that stay open find each row, also after changes" ( 1 512 7 ) (
                             old 0 < if db "t" sq-insert id:int a:int s:str in near new new "w%d" sprintf end drop
                             elif new 1 band if db "t" near sq-update a:int s:str in new new "w%d" sprintf end 1 assert=
                             else db "t" near sq_delete 1 assert=  -1 new! end
-                            vals new near da_set
+                            vals new near swap da_set_at
                         elif what 6 < if
                             table near sq_find old 0 >= assert=
                             old 0 >= if

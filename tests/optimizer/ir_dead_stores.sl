@@ -26,7 +26,7 @@ word noop end noinline
 word called dup 3 ! noop dup 4 ! @ end noinline
 
 #widths [* | p] -> [* | v]
-word widths dup 300 c! dup 1234567 ! dup 9 c! @ end noinline
+word widths dup 300 u8! dup 1234567 ! dup 9 u8! @ end noinline
 
 word main
     32 alloc

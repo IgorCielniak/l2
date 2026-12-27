@@ -52,10 +52,10 @@ word statement
                 [6] => 3 rnd let g in g global-name strbuf_append " @ b + b!\n" strbuf_append end
                 [7] => "monotonic_ns " strbuf_append 3 rnd global-name strbuf_append "!\n" strbuf_append
                 [8] => "ticks 255 band b + b!\n" strbuf_append
-                [9] => "gbuf @ 64 + gbuf @ " strbuf_append 60 rnd 1 + strbuf_append_int " memcpy 2drop  a gbuf @ " strbuf_append 60 rnd strbuf_append_int " + swap c!\n" strbuf_append
+                [9] => "gbuf @ 64 + gbuf @ " strbuf_append 60 rnd 1 + strbuf_append_int " memcpy 2drop  a gbuf @ " strbuf_append 60 rnd strbuf_append_int " + swap u8!\n" strbuf_append
                 [10] => "gbuf @ 24 0 syscall.getrandom drop  gbuf @ @ b!\n" strbuf_append
                 [11] => "a " strbuf_append 3 rnd global-name strbuf_append "!\n" strbuf_append
-                [_] => "a " strbuf_append 9 rnd 1 + strbuf_append_int 32 strbuf_append_char "+*-" drop 3 rnd + c@ strbuf_append_char " a!\n" strbuf_append
+                [_] => "a " strbuf_append 9 rnd 1 + strbuf_append_int 32 strbuf_append_char "+*-" drop 3 rnd + u8@ strbuf_append_char " a!\n" strbuf_append
             end
         end
     end
@@ -439,9 +439,9 @@ word main
     64 alloc buf!
     3 for i in
         \"echo hello; exit 3\" shell_output
-        let a l r in a c@ r + step-on end
+        let a l r in a u8@ r + step-on end
         buf @ 16 0 syscall.getrandom drop
-        buf @ c@ step-on
+        buf @ u8@ step-on
     end
     0
 end
@@ -623,7 +623,7 @@ word read-until
     let fd t tn b in
         begin
             fd b 1 read 0 <= if break end
-            g_said @ b c@ strbuf_append_char g_said!
+            g_said @ b u8@ strbuf_append_char g_said!
             tn if g_said @ strbuf_str t tn ends_with? if break end end
         again
         b 64 free

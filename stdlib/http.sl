@@ -266,7 +266,7 @@ word __http_find_header
                 t i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end
                 let ln in
                     t i @ + ln
-                    dup 0 > if 2dup + 1 - c@ 13 == if 1 - end end
+                    dup 0 > if 2dup + 1 - u8@ 13 == if 1 - end end
                     let la lnn in
                         lnn 0 == if 0 0 0 ret end
                         la lnn 58 index_of_byte
@@ -417,8 +417,8 @@ word __http_dechunk
             begin
                 0 0
                 with sz nd in
-                    while i @ n < nd @ 15 < and if a i @ + c@ hex_digit_value 0 >= else 0 end do
-                        sz @ 4 shl a i @ + c@ hex_digit_value + sz swap !
+                    while i @ n < nd @ 15 < and if a i @ + u8@ hex_digit_value 0 >= else 0 end do
+                        sz @ 4 shl a i @ + u8@ hex_digit_value + sz swap !
                         nd 1 +! i 1 +!
                     end
                     nd @ 0 == if break end
@@ -428,8 +428,8 @@ word __http_dechunk
                     sz @ n i @ - min
                     sb @ a i @ + 2 pick strbuf_append drop
                     i swap +!
-                    i @ n < if a i @ + c@ 13 == if i 1 +! end end
-                    i @ n < if a i @ + c@ 10 == if i 1 +! end end
+                    i @ n < if a i @ + u8@ 13 == if i 1 +! end end
+                    i @ n < if a i @ + u8@ 10 == if i 1 +! end end
                 end
             again
             sb @ strbuf_detach

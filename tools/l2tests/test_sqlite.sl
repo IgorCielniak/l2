@@ -92,7 +92,7 @@ test "what is only in the WAL file, up to its last transaction"
             path 0 db-text "1\n1|1|first\n" assert-str=
             path "-wal" str_cat w.ptr 32 536 + 100 + file_write 0 assert>=
             path 0 db-text "2\n1|1|first\n2|2|second\n" assert-str=
-            w.ptr 100 + 7 c!
+            w.ptr 100 + 7 u8!
             path "-wal" str_cat w file_write 0 assert>=
             path 0 db-text "1\n1|1|first\n" assert-str=
         end

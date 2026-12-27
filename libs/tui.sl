@@ -280,12 +280,12 @@ word __tui_csi
     2 0 0 0 0 0 0
     with s n i p1 p2 p3 np mouse private in
         n @ 2 > if
-            s @ 2 + c@ 60 == if mouse 1 ! i 3 ! end
+            s @ 2 + u8@ 60 == if mouse 1 ! i 3 ! end
             # (ESC [ ? or ESC [ >: a terminal's answer, no key)
-            s @ 2 + c@ 63 == s @ 2 + c@ 62 == or if private 1 ! i 3 ! end
+            s @ 2 + u8@ 63 == s @ 2 + u8@ 62 == or if private 1 ! i 3 ! end
         end
         while i @ n @ < do
-            s @ i @ + c@
+            s @ i @ + u8@
             let b in
                 b 48 >= b 57 <= and if
                     np @ 0 == if p1 p1 @ 10 * b 48 - + ! end
@@ -317,15 +317,15 @@ end
 word tui_key_decode
     let s n in
         n 0 <= if TUI_KEY_NONE 0 ret end
-        s c@
+        s u8@
         let b in
             b 27 == if
                 n 1 == if TUI_KEY_ESC 1 ret end
-                s 1 + c@
+                s 1 + u8@
                 let b1 in
                     b1 91 == if s n __tui_csi ret end
                     b1 79 == n 2 > and if
-                        s 2 + c@ __tui_letter_key 3 ret
+                        s 2 + u8@ __tui_letter_key 3 ret
                     end
                     b1 27 == if TUI_KEY_ESC 1 ret end
                     s 1 + n 1 - tui_key_decode
@@ -435,8 +435,8 @@ word __tui_raw_mode
     # c_lflag: not ECHO ECHONL ICANON ISIG IEXTEN
     __tui_work 12 + dup u32@ 32843 bnot band u32!
     # c_cc[VTIME] 0, c_cc[VMIN] 1
-    __tui_work 22 + 0 c!
-    __tui_work 23 + 1 c!
+    __tui_work 22 + 0 u8!
+    __tui_work 23 + 1 u8!
     0 21506 __tui_work syscall.ioctl 0 ==
 end
 
@@ -714,7 +714,7 @@ word tui_kitty_keys __tui_kitty "\e[>1u" "\e[<u" __tui_mode end
 word tui_title
     let a n in
         n 16 + strbuf_new "\e]2;" strbuf_append
-        n upto a swap + c@ dup 32 < over 127 == or if drop else strbuf_append_char end end
+        n upto a swap + u8@ dup 32 < over 127 == or if drop else strbuf_append_char end end
         7 strbuf_append_char
         dup strbuf_str __tui_write strbuf_free
     end
@@ -788,8 +788,8 @@ word tui_take_interrupt
         0 __tui_poll 0 > if _tui_read_more drop end
         old @ w swap !
         __tui_qn @ old @ - upto
-            old @ + __tui_q + c@
-            dup 3 == if drop found 1 ! else __tui_q w @ + swap c! w w @ 1 + ! end
+            old @ + __tui_q + u8@
+            dup 3 == if drop found 1 ! else __tui_q w @ + swap u8! w w @ 1 + ! end
         end
         __tui_qn w @ !
         found @
@@ -818,13 +818,13 @@ end
 # more: an ESC alone, or ESC [ with no final byte yet.
 word _tui_incomplete?
     __tui_qn @ 0 == if 0 ret end
-    __tui_q c@ 27 != if 0 ret end
+    __tui_q u8@ 27 != if 0 ret end
     __tui_qn @ 1 == if 1 ret end
-    __tui_q 1 + c@ dup 91 != swap 79 != and if 0 ret end
+    __tui_q 1 + u8@ dup 91 != swap 79 != and if 0 ret end
     __tui_qn @ 2 == if 1 ret end
-    __tui_q 1 + c@ 79 == if 0 ret end
+    __tui_q 1 + u8@ 79 == if 0 ret end
     2 while dup __tui_qn @ < do
-        __tui_q over + c@ dup 64 >= swap 126 <= and if drop 0 ret end
+        __tui_q over + u8@ dup 64 >= swap 126 <= and if drop 0 ret end
         1 +
     end
     drop 1
@@ -1047,7 +1047,7 @@ word tui_expand_tabs
     0 0 with s n col i in
         n @ 16 + strbuf_new
         while i @ n @ < do
-            s @ i @ + c@
+            s @ i @ + u8@
             let b in
                 b 9 == if
                     8 col @ 8 % - for 32 strbuf_append_char end
@@ -1436,7 +1436,7 @@ word tui_text
                             dup 0 > if sb @ swap __tui_append_low sb swap ! else drop end
                         end
                         # (the spaces at the end of the row)
-                        while sb @ strbuf_len start > if sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == else 0 end do
+                        while sb @ strbuf_len start > if sb @ strbuf_data sb @ strbuf_len + 1 - u8@ 32 == else 0 end do
                             sb @ sb @ strbuf_len 1 - strbuf_truncate drop
                         end
                     end
@@ -1563,11 +1563,11 @@ word tui_has_ci? 0 tui_find_ci 0 >= end
 # get: those spaces, and two more after a "- " or "* " list mark.
 word __tui_indent
     let s ls le in
-        0 while ls over + le < s ls + 2 pick + c@ 32 == and do 1 + end
+        0 while ls over + le < s ls + 2 pick + u8@ 32 == and do 1 + end
         dup
         ls over + 1 + le < if
-            s ls + over + c@ dup 45 == swap 42 == or
-            s ls + 2 pick + 1 + c@ 32 == and if 2 + end
+            s ls + over + u8@ dup 45 == swap 42 == or
+            s ls + 2 pick + 1 + u8@ 32 == and if 2 + end
         end
     end
 end
@@ -1576,7 +1576,7 @@ end
 # The end of a row with the spaces at its end left out.
 word __tui_row_end
     let s at e in
-        e while dup at > s 2 pick + 1 - c@ 32 == and do 1 - end
+        e while dup at > s 2 pick + 1 - u8@ 32 == and do 1 - end
     end
 end
 
@@ -1595,7 +1595,7 @@ word __tui_wrap_line
         with lead ind at cont in
             while at @ le @ < do
                 cont @ if
-                    while at @ le @ < s @ at @ + c@ 32 == and do at at @ 1 + ! end
+                    while at @ le @ < s @ at @ + u8@ 32 == and do at at @ 1 + ! end
                     at @ le @ >= if break end
                 end
                 w @ cont @ if ind @ - end 1 max
@@ -1647,7 +1647,7 @@ word _tui_spaces 0 max for 32 strbuf_append_char end end
 # at the end does not start another line; an empty text is one empty row.
 word tui_wrap
     0 with s n w at in
-        n @ 0 > if s @ n @ + 1 - c@ 10 == if n n @ 1 - ! end end
+        n @ 0 > if s @ n @ + 1 - u8@ 10 == if n n @ 1 - ! end end
         64 da_new
         begin
             s @ at @ + n @ at @ - 10 index_of_byte
@@ -2471,8 +2471,8 @@ end
 word __tui_word_left
     let cur s in
         cur
-        while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
-        while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+        while dup 0 > s 2 pick + 1 - u8@ 32 == and do 1 - end
+        while dup 0 > s 2 pick + 1 - u8@ 32 != and do 1 - end
     end
 end
 
@@ -2499,8 +2499,8 @@ word tui_input_key
                 end
                 k TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
                     cur
-                    while dup n < s 2 pick + c@ 32 != and do 1 + end
-                    while dup n < s 2 pick + c@ 32 == and do 1 + end
+                    while dup n < s 2 pick + u8@ 32 != and do 1 + end
+                    while dup n < s 2 pick + u8@ 32 == and do 1 + end
                     inp swap TuiInput.cur! TUI_INPUT_MOVED ret
                 end
                 k TUI_KEY_BACKSPACE == if

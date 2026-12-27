@@ -66,7 +66,7 @@ test-each "the errors of a format"
     ( "format A field x u32le = 1 field y u16:C field z f32 = 1 end" "an integer is always a number, `bytes` and `text` always a text or a number in hex" "8:54" )
     ( "format A field a u32 field b u8 field s u32 sum crc32 b .. a end" "a sum's last field comes after its first: 'a' is before 'b'" "8:" )
     ( "format A field a u8 sum crc32 b end" "a sum is over fields: 'b' is none" "8:" )
-    ( "format A field a u8 if ( here c@ ) field b u8 end end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
+    ( "format A field a u8 if ( here u8@ ) field b u8 end end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field a u8 at ( left 4 - ) end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field k u8 match k [_] => field a u8 [1] => field b u8 end end" "[_] is the last clause of a match" "8:" )
     ( "format A field k u8 match k [1] => field a u8 [2 1] => field b u8 end end" "the match has 1 already" "8:" )

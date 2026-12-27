@@ -444,7 +444,7 @@ end
 # The sample's lines (without its final newline).
 word sample-lines
     sample
-    while dup 0 > if 2dup + 1 - c@ 10 == else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end
     10 split_char
 end
 
@@ -455,7 +455,7 @@ word dedented-sample
     let sl in
         "" sl strlist_len upto
             sl swap strlist_get
-            while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
+            while dup 0 > if over u8@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
             str_cat "\n" str_cat
         end
     end
@@ -568,14 +568,14 @@ word parse-query
         16 da_new json_new_array da_push 0
         with st i in
             while i @ n < do
-                t i @ + c@
+                t i @ + u8@
                 let c in
                     c 34 == if
                         # a string, up to its closing quote (with backslash
                         # escapes); an unclosed one is skipped
                         i @ 1 +
-                        while dup n < if t over + c@ 34 != else 0 end do
-                            t over + c@ 92 == if 2 + else 1 + end
+                        while dup n < if t over + u8@ 34 != else 0 end do
+                            t over + u8@ 92 == if 2 + else 1 + end
                         end
                         dup n < if
                             t i @ + over i @ - 1 + json_parse
@@ -586,7 +586,7 @@ word parse-query
                         else drop i @ 1 + i swap ! end
                     else
                         c 59 == if
-                            while i @ n < if t i @ + c@ 10 != else 0 end do i @ 1 + i swap ! end
+                            while i @ n < if t i @ + u8@ 10 != else 0 end do i @ 1 + i swap ! end
                         else
                             c 40 == c 91 == or if
                                 st @ json_new_array t i @ + 1 json_new_str json_push da_push drop
@@ -611,7 +611,7 @@ word parse-query
                                         i @ 1 + i swap !
                                     else
                                         i @
-                                        while dup n < if t over + c@ query-sym-end? not else 0 end do 1 + end
+                                        while dup n < if t over + u8@ query-sym-end? not else 0 end do 1 + end
                                         "sym" t i @ + 3 pick i @ - item
                                         st @ da_last swap json_push drop
                                         i swap !
@@ -760,7 +760,7 @@ word word-byte? dup is_alnum? swap 95 == or end
 # Where the run of word bytes from i ends.
 word word-end
     let t n i in
-        i while dup n < if t over + c@ word-byte? else 0 end do 1 + end
+        i while dup n < if t over + u8@ word-byte? else 0 end do 1 + end
     end
 end
 
@@ -771,7 +771,7 @@ word tree-names
     let t n in
         0
         while dup n < do
-            dup t + c@ 40 == if
+            dup t + u8@ 40 == if
                 1 + t n 2 pick word-end
                 let s j in
                     j s > if __qnodes t s + j s - add end
@@ -782,10 +782,10 @@ word tree-names
         drop
         0
         while dup n < do
-            dup t + c@ word-byte? if
+            dup t + u8@ word-byte? if
                 t n 2 pick word-end
                 let s j in
-                    j n < if t j + c@ 58 == else 0 end
+                    j n < if t j + u8@ 58 == else 0 end
                     if
                         __qfields t s + j s - add
                     end
@@ -802,7 +802,7 @@ end
 word rule-line?
     let a n b in
         n 3 < if 0 ret end
-        1 n upto a + c@ b == and end
+        1 n upto a + u8@ b == and end
     end
 end
 
@@ -1149,21 +1149,21 @@ word onig>re
         with sb i in
             while i @ pn < do
                 p i @ + pn i @ - "(?<" starts_with?
-                i @ 3 + pn < and if p i @ + 3 + c@ dup is_alpha? swap 95 == or else 0 end
+                i @ 3 + pn < and if p i @ + 3 + u8@ dup is_alpha? swap 95 == or else 0 end
                 if
                     p pn i @ 4 + word-end
                     let j in
-                        j pn < if p j + c@ 62 == else 0 end
+                        j pn < if p j + u8@ 62 == else 0 end
                         if
                             sb @ "(?P<" strbuf_append p i @ + 3 + j i @ - 3 - strbuf_append
                             ">" strbuf_append drop
                             j 1 + i swap !
                         else
-                            sb @ p i @ + c@ strbuf_append_char drop i @ 1 + i swap !
+                            sb @ p i @ + u8@ strbuf_append_char drop i @ 1 + i swap !
                         end
                     end
                 else
-                    sb @ p i @ + c@ strbuf_append_char drop i @ 1 + i swap !
+                    sb @ p i @ + u8@ strbuf_append_char drop i @ 1 + i swap !
                 end
             end
             sb @ strbuf_detach
@@ -1803,8 +1803,8 @@ global __scan_quote
 word closing
     let a n i q in
         i
-        while dup n < if a over + c@ q != else 0 end do
-            q 34 == if a over + c@ 92 == else 0 end
+        while dup n < if a over + u8@ q != else 0 end do
+            q 34 == if a over + u8@ 92 == else 0 end
             if 2 + else 1 + end
         end
         dup n < not if drop -1 end
@@ -1824,7 +1824,7 @@ word split-tokens
                 dup 0 < if drop sl @ ret end
                 1 + i swap ! 0 __scan_quote!
             else
-                a @ i @ + c@
+                a @ i @ + u8@
                 let c in
                     c 32 == c 9 == or if
                         i @ 1 + i swap !
@@ -1834,11 +1834,11 @@ word split-tokens
                         else
                             i @
                             let start in
-                                while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do
-                                    a @ i @ + c@ dup 34 == swap 96 == or if
-                                        a @ n @ i @ 1 + a @ i @ + c@ closing
+                                while i @ n @ < if a @ i @ + u8@ dup 32 != swap 9 != and else 0 end do
+                                    a @ i @ + u8@ dup 34 == swap 96 == or if
+                                        a @ n @ i @ 1 + a @ i @ + u8@ closing
                                         dup 0 < if
-                                            drop a @ i @ + c@ __scan_quote!
+                                            drop a @ i @ + u8@ __scan_quote!
                                             sl @ a @ start + n @ start - strlist_push ret
                                         end
                                         i swap !
@@ -1878,7 +1878,7 @@ word kept-lines
                             r rn split-tokens drop
                         else
                             r rn
-                            while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
+                            while dup 0 > if over u8@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
                             split-tokens
                             let toks in
                                 toks ":asm" strlist_index_of
@@ -1968,7 +1968,7 @@ word elisp-balanced?
     0 0
     with t n level i in
         while i @ n @ < do
-            t @ i @ + c@
+            t @ i @ + u8@
             let c in
                 c 59 == if
                     t @ i @ + n @ i @ - 10 index_of_byte
@@ -1976,13 +1976,13 @@ word elisp-balanced?
                 else
                     c 34 == if
                         i @ 1 +
-                        while dup n @ < if t @ over + c@ 34 != else 0 end do
-                            t @ over + c@ 92 == if 2 + else 1 + end
+                        while dup n @ < if t @ over + u8@ 34 != else 0 end do
+                            t @ over + u8@ 92 == if 2 + else 1 + end
                         end
                         1 + i swap !
                     else
                         c 63 == if
-                            i @ 1 + n @ < if t @ i @ + 1 + c@ 92 == else 0 end
+                            i @ 1 + n @ < if t @ i @ + 1 + u8@ 92 == else 0 end
                             if 3 else 2 end i @ + i swap !
                         else
                             c 92 == if
@@ -2049,7 +2049,7 @@ word text-words
         let from in
             tn 1 + upto
                 let i in
-                    i tn < if ta i + c@ dup word-byte? swap 45 == or else 0 end if
+                    i tn < if ta i + u8@ dup word-byte? swap 45 == or else 0 end if
                         from 0 < if i from! end
                     elif from 0 >= if
                         ta from + i from - strlist_push -1 from!

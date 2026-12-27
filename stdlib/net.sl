@@ -163,7 +163,7 @@ end
 #_hex_at [*, addr:ptr, len:int | i:int] -> [* | v:int]
 # The hex value of the byte at index i, or -1 (past the end too).
 word _hex_at
-    2dup <= if drop 2drop -1 else nip + c@ hex_digit_value end
+    2dup <= if drop 2drop -1 else nip + u8@ hex_digit_value end
 end
 
 #__num_at [*, addr:ptr, len:int, i:int, base:int | max:int] -> [*, value:int | next:int]
@@ -192,14 +192,14 @@ word ipv4_parse
             s @ n @ i @ 10 3 __num_at
             let v j in
                 j i @ == v 255 > or
-                j i @ - 1 > if s @ i @ + c@ 48 == or end
+                j i @ - 1 > if s @ i @ + u8@ 48 == or end
                 if ok 0 ! end
                 ip ip @ 8 shl v bor !
                 i j !
             end
             part part @ 1 + !
             ok @ part @ 4 < and if
-                i @ n @ < if s @ i @ + c@ 46 == else 0 end
+                i @ n @ < if s @ i @ + u8@ 46 == else 0 end
                 if i i @ 1 + ! else ok 0 ! end
             end
         end
@@ -213,8 +213,8 @@ end
 word __v6_dotted?
     with s n i in
         0
-        while i @ n @ < if s @ i @ + c@ 58 != else 0 end do
-            s @ i @ + c@ 46 == if drop 1 end
+        while i @ n @ < if s @ i @ + u8@ 58 != else 0 end do
+            s @ i @ + u8@ 46 == if drop 1 end
             i i @ 1 + !
         end
     end
@@ -232,10 +232,10 @@ word ipv6_parse
         0 0 -1 1
         with i cnt gap ok in
             n 2 >= if
-                s c@ 58 == s 1 + c@ 58 == and if gap 0 ! i 2 ! end
+                s u8@ 58 == s 1 + u8@ 58 == and if gap 0 ! i 2 ! end
             end
             n 0 > if
-                s c@ 58 == i @ 0 == and if ok 0 ! end
+                s u8@ 58 == i @ 0 == and if ok 0 ! end
             else
                 ok 0 !
             end
@@ -257,9 +257,9 @@ word ipv6_parse
                             cnt cnt @ 1 + !
                             i j !
                             i @ n < if
-                                s i @ + c@ 58 != if ok 0 ! else
+                                s i @ + u8@ 58 != if ok 0 ! else
                                     i i @ 1 + !
-                                    i @ n < if s i @ + c@ 58 == else 0 end if
+                                    i @ n < if s i @ + u8@ 58 == else 0 end if
                                         gap @ 0 >= if ok 0 ! end
                                         gap cnt @ !
                                         i i @ 1 + !
@@ -293,9 +293,9 @@ end
 # Writes ip (host byte order) as a dotted quad at p.
 word __put_ipv4
     let ip in
-        ip 24 shr 255 band 10 0 uint>buf dup 46 c! 1 +
-        ip 16 shr 255 band 10 0 uint>buf dup 46 c! 1 +
-        ip 8 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip 24 shr 255 band 10 0 uint>buf dup 46 u8! 1 +
+        ip 16 shr 255 band 10 0 uint>buf dup 46 u8! 1 +
+        ip 8 shr 255 band 10 0 uint>buf dup 46 u8! 1 +
         ip 255 band 10 0 uint>buf
     end
 end
@@ -329,8 +329,8 @@ end
 #__v6_mapped? [* | a:ptr] -> [* | flag:flag]
 # 1 for an IPv4-mapped address (::ffff:a.b.c.d).
 word __v6_mapped?
-    dup @ 0 == over 8 + c@ 0 == and over 9 + c@ 0 == and
-    over 10 + c@ 255 == and swap 11 + c@ 255 == and
+    dup @ 0 == over 8 + u8@ 0 == and over 9 + u8@ 0 == and
+    over 10 + u8@ 255 == and swap 11 + u8@ 255 == and
 end
 
 #ipv6_format [*, a:ptr | buf:ptr] -> [*, addr:ptr | len:int]
@@ -349,11 +349,11 @@ word ipv6_format
                 buf 0
                 while dup 8 < do
                     dup bs == if
-                        swap dup 58 c! 1 + dup 58 c! 1 + swap
+                        swap dup 58 u8! 1 + dup 58 u8! 1 + swap
                         bl +
                     else
                         dup 0 > over bs bl + != and if
-                            swap dup 58 c! 1 + swap
+                            swap dup 58 u8! 1 + swap
                         end
                         swap over a swap 2 * + be16@ 16 0 uint>buf swap
                         1 +
@@ -450,12 +450,12 @@ end
 word sockaddr_format
     let sa buf in
         sa sockaddr_family AF_INET6 == if
-            buf 91 c!
-            sa 8 + buf 1 + ipv6_format + dup 93 c! 1 +
+            buf 91 u8!
+            sa 8 + buf 1 + ipv6_format + dup 93 u8! 1 +
         else
             sa sockaddr_ip4 buf ipv4_format +
         end
-        dup 58 c! 1 +
+        dup 58 u8! 1 +
         sa sockaddr_port 10 0 uint>buf
         buf swap over -
     end

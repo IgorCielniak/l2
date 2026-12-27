@@ -69,7 +69,7 @@ const WNOHANG 1
 word __said_at?
     let t n i p m in
         i m + n > if 0 ret end
-        m for k in t i + k + c@ p k + c@ != if 0 ret end end
+        m for k in t i + k + u8@ p k + u8@ != if 0 ret end end
         1
     end
 end
@@ -101,7 +101,7 @@ end
 word crash_brief
     let t n in
         t n 0 "error: " __said_at? if t 7 + t! n 7 - n! end
-        n for i in t i + c@ '\n' == if i n! break end end
+        n for i in t i + u8@ '\n' == if i n! break end end
         t n __crash_kind dup if
             let k in
                 n k - for i in
@@ -927,7 +927,7 @@ word __proc_thread_busy
         let a n in
             a n ")" last_index_of
             let at in
-                at 0 < at 2 + n >= or if 0 else a at 2 + + c@ end
+                at 0 < at 2 + n >= or if 0 else a at 2 + + u8@ end
             end
             a n str_free
         end
@@ -1107,11 +1107,11 @@ end
 word strbuf_append_shell_quoted
     let sb a n in
         n 0 > 1
-        n upto a + c@ __shell_safe? and end
+        n upto a + u8@ __shell_safe? and end
         and if sb a n strbuf_append ret end
         sb 39 strbuf_append_char drop
         n upto
-            a + c@ dup 39 == if
+            a + u8@ dup 39 == if
                 drop sb "'\\''" strbuf_append drop
             else
                 sb swap strbuf_append_char drop

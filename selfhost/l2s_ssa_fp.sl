@@ -32,8 +32,8 @@ word ir_xmm_bit
         0 3
         let v i in
             while i n < do
-                s i + c@ c-isdigit not if 0 ret end
-                v 10 * s i + c@ '0' - + v!
+                s i + u8@ c-isdigit not if 0 ret end
+                v 10 * s i + u8@ '0' - + v!
                 i 1 + i!
             end
             v 16 < if 1 v 10 + shl else 0 end
@@ -46,7 +46,7 @@ end
 word ir_float?
     g_ir_fcls @ 0 == if drop 0 ret end
     dup 0 < if drop 0 ret end
-    g_ir_fcls @ + c@
+    g_ir_fcls @ + u8@
 end
 
 #ir_xmm? [* | place] -> [* | flag]
@@ -110,13 +110,13 @@ end
 word ir_fp_body
     let s a z in
         while a 0 > do
-            while s c@ '\n' != do s 1 + s! end
+            while s u8@ '\n' != do s 1 + s! end
             s 1 + s! a 1 - a!
         end
         s dup c-strlen
         while z 0 > do
             1 -
-            while dup 0 > if over over + 1 - c@ '\n' != else 0 end do 1 - end
+            while dup 0 > if over over + 1 - u8@ '\n' != else 0 end do 1 - end
             z 1 - z!
         end
         ct_strndup
@@ -656,7 +656,7 @@ word ir_fp_classes
         while i n < do
             b.values.data@ i IrValue.[] ir_fp_def
             let d in
-                g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end c!
+                g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end u8!
             end
             i 1 + i!
         end
@@ -672,7 +672,7 @@ word ir_fp_classes
         g_ir_fcls g_ir_fcls @ b.values.len@ 1 + c-xrealloc !
         n i!
         while i b.values.len@ < do
-            g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.k@ 9 == c!
+            g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.k@ 9 == u8!
             i 1 + i!
         end
         up c-free score c-free ws c-free conv c-free
@@ -1122,7 +1122,7 @@ word ir_fp_done
         L v ir_has_loc not if ret end
         L.loc@ v 8 * + @ ir_loc_text
         let t in
-            t reg c-strcmp if L t c@ '[' == if "movsd" else "movapd" end drop t reg ir_emit_2 end
+            t reg c-strcmp if L t u8@ '[' == if "movsd" else "movapd" end drop t reg ir_emit_2 end
             t c-free
         end
     end
@@ -1289,7 +1289,7 @@ word ir_emit_fop
             op 10 == if
                 L.loc@ val.a@ 8 * + @ ir_loc_text L v ir_dest
                 let x d in
-                    L x c@ '[' == if "mov" else "movq" end drop d x ir_emit_2
+                    L x u8@ '[' == if "mov" else "movq" end drop d x ir_emit_2
                     x c-free
                     L v d ir_store_dest
                 end
@@ -1305,9 +1305,9 @@ word ir_emit_fop
                             # (it writes a half of the register only)
                             L "xorps" drop d d ir_emit_2
                             L.out@ tx-begin "    cvtsi2sd " tx-append d tx-cstr ", " tx-append
-                            s c@ '[' == if "qword " tx-append end s tx-cstr tx-string c-emit_line
+                            s u8@ '[' == if "qword " tx-append end s tx-cstr tx-string c-emit_line
                         else
-                            L s c@ '[' == if "movsd" else "movq" end drop d s ir_emit_2
+                            L s u8@ '[' == if "movsd" else "movq" end drop d s ir_emit_2
                         end
                         s c-free
                     end

@@ -81,27 +81,27 @@ word __sq_blank? let c in c ' ' == c 9 >= c 13 <= and or end end
 word _sq_number_text
     let s:str in
         0 0 0 0 let i digits real end_ in
-            while i s.len < if s.ptr i + c@ __sq_blank? else 0 end do i 1 + i! end
-            i s.len < if s.ptr i + c@ dup '-' == swap '+' == or else 0 end if i 1 + i! end
-            while i s.len < if s.ptr i + c@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
-            i s.len < if s.ptr i + c@ '.' == else 0 end if
+            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
+            i s.len < if s.ptr i + u8@ dup '-' == swap '+' == or else 0 end if i 1 + i! end
+            while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
+            i s.len < if s.ptr i + u8@ '.' == else 0 end if
                 i 1 + i!  1 real!
-                while i s.len < if s.ptr i + c@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
+                while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
             end
             digits 0 == if 0 0 0 ret end
             i end_!
             # an exponent counts with a digit only
-            i s.len < if s.ptr i + c@ 32 bor 'e' == else 0 end if
+            i s.len < if s.ptr i + u8@ 32 bor 'e' == else 0 end if
                 i 1 + let j in
-                    j s.len < if s.ptr j + c@ dup '-' == swap '+' == or else 0 end if j 1 + j! end
-                    j s.len < if s.ptr j + c@ '0' - 10 u< else 0 end if
-                        while j s.len < if s.ptr j + c@ '0' - 10 u< else 0 end do j 1 + j! end
+                    j s.len < if s.ptr j + u8@ dup '-' == swap '+' == or else 0 end if j 1 + j! end
+                    j s.len < if s.ptr j + u8@ '0' - 10 u< else 0 end if
+                        while j s.len < if s.ptr j + u8@ '0' - 10 u< else 0 end do j 1 + j! end
                         j end_!  1 real!
                     end
                 end
             end
             end_ i!
-            while i s.len < if s.ptr i + c@ __sq_blank? else 0 end do i 1 + i! end
+            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
             end_ real i s.len ==
         end
     end
@@ -113,11 +113,11 @@ end
 word _sq_text_int
     let s:str in
         0 0 0 1 let i minus n fits in
-            while i s.len < if s.ptr i + c@ __sq_blank? else 0 end do i 1 + i! end
-            i s.len < if s.ptr i + c@ dup '-' == minus! dup '-' == swap '+' == or else 0 end if i 1 + i! end
+            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
+            i s.len < if s.ptr i + u8@ dup '-' == minus! dup '-' == swap '+' == or else 0 end if i 1 + i! end
             # (counted downwards: the least integer has no positive)
-            while i s.len < if s.ptr i + c@ '0' - 10 u< else 0 end do
-                s.ptr i + c@ '0' - let d in
+            while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do
+                s.ptr i + u8@ '0' - let d in
                     n -922337203685477580 < n -922337203685477580 == d 8 > and or if 0 fits! end
                     n 10 * d - n!
                 end
@@ -137,7 +137,7 @@ word _sq_text_real
     let s:str in
         s _sq_number_text 2drop let n in
             0 let i in
-                while i n < if s.ptr i + c@ dup __sq_blank? swap '+' == or else 0 end do i 1 + i! end
+                while i n < if s.ptr i + u8@ dup __sq_blank? swap '+' == or else 0 end do i 1 + i! end
                 i n == if 0.0 as float ret end
                 s.ptr i + n i - str>float drop as float
             end
@@ -162,7 +162,7 @@ word __sq_tie?
     19 f>str_g let s:str in
         0 0 let n last in
             s.len for i in
-                s.ptr i + c@ let b in
+                s.ptr i + u8@ let b in
                     b 'e' == if break end
                     b '0' - 10 u< if n b '0' != or if n 1 + n! b last! end end
                 end
@@ -380,15 +380,15 @@ word __sq_zero swap _SqBuild.arena@ swap arena_zalloc end
 # A name without its quotes ("a""b", `a`, [a], 'a'), in the arena.
 word _sq_name
     let arena s:str in
-        s.len 2 >= if s.ptr c@ dup '"' == over '`' == or over '\'' == or swap '[' == or else 0 end not if
+        s.len 2 >= if s.ptr u8@ dup '"' == over '`' == or over '\'' == or swap '[' == or else 0 end not if
             arena s arena_strdup ret
         end
-        s.ptr c@ dup '[' == if drop ']' end
+        s.ptr u8@ dup '[' == if drop ']' end
         arena s.len arena_alloc 0 let q to n in
             1 let i in
                 while i s.len 1 - < do
-                    s.ptr i + c@ let byte in
-                        to n + byte c!  n 1 + n!
+                    s.ptr i + u8@ let byte in
+                        to n + byte u8!  n 1 + n!
                         # (a doubled quote stands for one)
                         i 1 + i!  byte q == if i 1 + i! end
                     end
@@ -531,13 +531,13 @@ end
 #__sq_byte? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is this one.
 word __sq_byte?
-    let p n i c in i n < if p i + c@ c == else 0 end end
+    let p n i c in i n < if p i + u8@ c == else 0 end end
 end
 
 #__sq_from? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is one of the ten from c on.
 word __sq_from?
-    let p n i c in i n < if p i + c@ c - 10 u< else 0 end end
+    let p n i c in i n < if p i + u8@ c - 10 u< else 0 end end
 end
 
 #__sq_next [* | b:_SqBuild] -> [*]
@@ -548,10 +548,10 @@ word __sq_next
         b.at@ b.sql@ let i p n in
             begin
                 i n < not if break end
-                p i + c@ let c in
+                p i + u8@ let c in
                     c __sq_blank? if i 1 + i!
                     elif c '-' == p n i 1 + '-' __sq_byte? and if
-                        while i n < if p i + c@ '\n' != else 0 end do i 1 + i! end
+                        while i n < if p i + u8@ '\n' != else 0 end do i 1 + i! end
                     elif c '/' == p n i 1 + '*' __sq_byte? and if
                         p i + 2 + n i - 2 - "*/" index_of let k in k 0 < if n else i k + 4 + end i! end
                     else break end
@@ -559,7 +559,7 @@ word __sq_next
             again
             i b.start!
             i n < not if _SqWord.none b.kind!  p n + 0 b.word!  n b.at! ret end
-            p i + c@ i 1 + let c j in
+            p i + u8@ i 1 + let c j in
                 c 32 bor 'x' == p n j '\'' __sq_byte? and if '\'' c!  j 1 + j!  _SqWord.literal
                 elif c '\'' == c '"' == or c '`' == or c '[' == or if _SqWord.quoted
                 elif c '0' - 10 u< p n j '0' __sq_from? c '.' == and or if _SqWord.literal
@@ -567,17 +567,17 @@ word __sq_next
                 else _SqWord.sign end
                 b.kind!
                 b.kind@ match
-                    [_SqWord.ident] => while j n < if p j + c@ __sq_word_byte? else 0 end do j 1 + j! end
+                    [_SqWord.ident] => while j n < if p j + u8@ __sq_word_byte? else 0 end do j 1 + j! end
                     [_SqWord.sign] => 0 drop
                     [_] =>
                         c '0' - 10 u< c '.' == or if
-                            while j n < if p j + c@ dup '.' == swap __sq_word_byte? or p j + c@ dup '-' == swap '+' == or p j + 1 - c@ 32 bor 'e' == and or else 0 end do j 1 + j! end
+                            while j n < if p j + u8@ dup '.' == swap __sq_word_byte? or p j + u8@ dup '-' == swap '+' == or p j + 1 - u8@ 32 bor 'e' == and or else 0 end do j 1 + j! end
                         else
                             c '[' == if ']' c! end
                             begin
                                 j n < not if break end
                                 j 1 + j!
-                                p j + 1 - c@ c == if
+                                p j + 1 - u8@ c == if
                                     # (a doubled quote stands for one)
                                     c ']' != p n j c __sq_byte? and if j 1 + j! else break end
                                 end
@@ -913,9 +913,9 @@ word __sq_constant
     let b:_SqBuild s:str v:SqValue in
         s trim s!
         s.len 0 == if 0 ret end
-        s.ptr c@ let ch in
+        s.ptr u8@ let ch in
             ch '(' == if
-                s.ptr s.len 1 - + c@ ')' == not if 0 ret end
+                s.ptr s.len 1 - + u8@ ')' == not if 0 ret end
                 b s.ptr 1 + s.len 2 - v __sq_constant ret
             end
             ch '-' == ch '+' == or if
@@ -931,14 +931,14 @@ word __sq_constant
                 end
                 1 ret
             end
-            ch 'x' == ch 'X' == or if s.len 3 >= if s.ptr 1 + c@ '\'' == else 0 end else 0 end if
+            ch 'x' == ch 'X' == or if s.len 3 >= if s.ptr 1 + u8@ '\'' == else 0 end else 0 end if
                 s.len 3 - 2 / let n in
                     s.len 3 - 1 band if 0 ret end
                     b.arena@ n arena_alloc let to in
                         n for i in
-                            s.ptr 2 + i 2 * + dup c@ hex_digit_value swap 1 + c@ hex_digit_value let hi lo in
+                            s.ptr 2 + i 2 * + dup u8@ hex_digit_value swap 1 + u8@ hex_digit_value let hi lo in
                                 hi 0 < lo 0 < or if 0 ret end
-                                to i + hi 16 * lo + c!
+                                to i + hi 16 * lo + u8!
                             end
                         end
                         SqKind.blob v.kind!  to v.v!  n v.n!
@@ -948,12 +948,12 @@ word __sq_constant
             end
             ch '\'' == ch '"' == or ch '`' == or ch '[' == or if
                 # (one text, not two with something between)
-                s.ptr s.len 1 - + c@ ch '[' == if ']' else ch end == not if 0 ret end
+                s.ptr s.len 1 - + u8@ ch '[' == if ']' else ch end == not if 0 ret end
                 ch '[' == not if s.ptr 1 + s.len 2 - ch count_byte 1 band if 0 ret end end
                 b.arena@ s _sq_name v.n! v.v!  SqKind.text v.kind! 1 ret
             end
             ch '0' - 10 u< ch '.' == or if
-                s.len 2 > if s.ptr 1 + c@ 32 bor 'x' == else 0 end if
+                s.len 2 > if s.ptr 1 + u8@ 32 bor 'x' == else 0 end if
                     s.ptr 2 + s.len 2 - parse_hex not if drop 0 ret end v.v! SqKind.int v.kind! 1 ret
                 end
                 s _sq_number_text let n real all in
@@ -969,7 +969,7 @@ word __sq_constant
             s "current_date" streq_ci s "current_time" streq_ci or s "current_timestamp" streq_ci or if 0 ret end
             # (a name stands for its text)
             s.len for i in
-                s.ptr i + c@ dup is_alnum? over '_' == or over '$' == or swap 127 > or not if 0 ret end
+                s.ptr i + u8@ dup is_alnum? over '_' == or over '$' == or swap 127 > or not if 0 ret end
             end
             SqKind.text v.kind!  s.ptr v.v!  s.len v.n!
             1

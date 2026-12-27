@@ -26,7 +26,7 @@ import str.sl
 word port_name
     let a n in
         a n ":" index_of let i in
-            i 0 < if 0 else a i + 1 + c@ end
+            i 0 < if 0 else a i + 1 + u8@ end
         end
     end
 end
@@ -34,7 +34,7 @@ end
 
 ```console
 $ l2 fuzz port.sl port_name
-port_name: segmentation fault in word c@ at stdlib/core.sl:236
+port_name: segmentation fault in word u8@ at stdlib/core.sl:236
   it reads 1 byte past the end of s
   called from port_name at port.sl:10
 

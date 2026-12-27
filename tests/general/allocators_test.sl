@@ -65,7 +65,7 @@ word t_sb
         16 a strbuf_new_in
         n upto drop "ab" strbuf_append end
         dup strbuf_len puti 32 putc dup strbuf_allocator a == puti 32 putc
-        strbuf_detach dup puti 32 putc over c@ puti 32 putc 2dup + 1 - c@ puti cr
+        strbuf_detach dup puti 32 putc over u8@ puti 32 putc 2dup + 1 - u8@ puti cr
         str_free
     end
 end

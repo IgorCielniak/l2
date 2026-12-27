@@ -38,7 +38,7 @@ word files
     300 alloc
     let b in
         b 300 0 memset
-        255 for i in b i + i 1 + c! end
+        255 for i in b i + i 1 + u8! end
         "bytes.bin" b 300 write-scratch 2drop
     end
 end
@@ -53,10 +53,10 @@ embed HELLO \"hello.txt\"
 embed NONE \"empty\"
 embed BYTES \"bytes.bin\"
 embed IDLE \"idle.bin\"
-word sum let a n in 0 n for i in a i + c@ + end end end
+word sum let a n in 0 n for i in a i + u8@ + end end end
 word main
     HELLO write_buf cr
-    HELLO + c@ puti 32 putc NONE puti c@ puti 32 putc
+    HELLO + u8@ puti 32 putc NONE puti u8@ puti 32 putc
     BYTES dup puti 32 putc sum puti 32 putc
     HELLO drop \"hello\\nworld\" drop == puti 32 putc
     HELLO drop HELLO drop == puti cr
@@ -89,7 +89,7 @@ end
 
 test "read-only: a store into it faults"
     files
-    "ro" "import stdlib.sl\nembed H \"hello.txt\"\nword main H drop 65 c! 0 end\n" "" build
+    "ro" "import stdlib.sl\nembed H \"hello.txt\"\nword main H drop 65 u8! 0 end\n" "" build
     code 0 assert=
     "ro" scratch-path scratch 2swap _sup_command run
     signal 11 assert=
@@ -116,7 +116,7 @@ test-each "a shared library" ( "--linker own" ) ( "--linker ld" ) ( "--backend n
     let a an in
         "cc" have? not if "cc is needed" skip-test end
         files
-        "lib" "import stdlib.sl\nembed H \"hello.txt\"\nword last  # ( -- n)\n    H + 1 - c@\nend\n"
+        "lib" "import stdlib.sl\nembed H \"hello.txt\"\nword last  # ( -- n)\n    H + 1 - u8@\nend\n"
         "--artifact shared --c-abi --no-cache " a an str_cat build
         code 0 assert=
         "use.c" "#include <stdio.h>\n#include <stddef.h>\nlong l2_last(size_t, ...);\nint main(void) { printf(\"%ld\\n\", l2_last(0)); return 0; }\n" write-scratch 2drop

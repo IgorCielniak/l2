@@ -144,7 +144,7 @@ import stdlib.sl
 word fnv1a
   let s:str in
     0xcbf29ce484222325
-    s.len for i in s.ptr i + c@ bxor 0x100000001b3 * end
+    s.len for i in s.ptr i + u8@ bxor 0x100000001b3 * end
   end
 end
 
@@ -387,7 +387,7 @@ word promised stars end no-alloc
 <details>
 <summary>Hints</summary>
 
-1. A loop over n writes one byte in each round: `buffer i + '*' c!`. At the end the address and
+1. A loop over n writes one byte in each round: `buffer i + '*' u8!`. At the end the address and
    n are the string.
 2. The promise stands after the word's `end`: `end no-alloc`. A version with `str_repeat`
    would break it.
@@ -404,7 +404,7 @@ import never.sl
 #stars [*, buffer:ptr | n:int] -> [* | s:str]
 word stars
   let buffer n in
-    n for i in buffer i + '*' c! end
+    n for i in buffer i + '*' u8! end
     buffer n
   end
 end no-alloc

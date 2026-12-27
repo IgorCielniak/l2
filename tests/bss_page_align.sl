@@ -24,6 +24,6 @@ __bss_page_reserve
 
 word main
     bss_page_addr 4096 % puti cr
-    bss_page_addr dup 7 c! c@ puti cr
+    bss_page_addr dup 7 u8! u8@ puti cr
     0
 end

@@ -72,7 +72,7 @@ word record-line
             ls strlist_len for i in
                 ls i strlist_get
                 let a n in
-                    a n na nn starts_with? n nn > and if a nn + c@ 32 == else 0 end if a nn + 1 + n nn - 1 - trim ret end
+                    a n na nn starts_with? n nn > and if a nn + u8@ 32 == else 0 end if a nn + 1 + n nn - 1 - trim ret end
                 end
             end
         end
@@ -476,7 +476,7 @@ word agreed?
     0 isatty not if "there is no terminal to ask on: --yes installs it" fail end
     "Build and install it? [y/N] " write_buf
     16 alloc let b in
-        0 b 16 syscall.read 0 > if b c@ 32 bor 121 == else 0 end
+        0 b 16 syscall.read 0 > if b u8@ 32 bor 121 == else 0 end
         b 16 free
     end
 end

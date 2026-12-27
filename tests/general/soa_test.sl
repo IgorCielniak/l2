@@ -46,14 +46,14 @@ word fields
             s i Alls.d@ show s i Alls.f@ f>str write_buf " " write_buf s i Alls.g@ f>str write_buf " " write_buf
             s i Alls.raw@ show s i Alls.fd@ as int show s i Alls.mid.z@ show s i Alls.mid.in.a@ show
             s i Alls.mid.in.b@ f>str write_buf " " write_buf s i 2 Alls.mid.ar@[] show
-            s i Alls.name.addr c@ show s i 3 Alls.bytes@[] show s i 1 Alls.ins[] In.a@ show
+            s i Alls.name.addr u8@ show s i 3 Alls.bytes@[] show s i 1 Alls.ins[] In.a@ show
             s i Alls.v@ v4f_sum f>str write_buf " " write_buf s i 1 Alls.vs@[] v4i_sum puti cr
         end
         # (whole structs: out, into another place and out again)
         All.size alloc as All All.size alloc as All let p q in
             s 1 p Alls.get drop
             s p Alls.push s!
-            s 3 q Alls.get p All.size memeq puti s Alls.len puti s p 0 Alls.set
+            s 3 q Alls.get p All.size memeq puti s Alls.len puti s 0 p Alls.set_at
             s 0 q Alls.get p All.size memeq puti cr
             p All.size free q All.size free
         end

@@ -15,7 +15,7 @@ global bad
 word slow-crc
     let crc a n in
         crc 0xffffffff bxor
-        n upto a + c@ bxor 8 for dup 1 band swap 1 shr swap if 0xedb88320 bxor end end end
+        n upto a + u8@ bxor 8 for dup 1 band swap 1 shr swap if 0xedb88320 bxor end end end
         0xffffffff bxor
     end
 end
@@ -23,7 +23,7 @@ end
 word slow-adler
     let adler a n in
         adler 65535 band adler 16 shr
-        n upto a + c@ let b in swap b + 65521 % swap over + 65521 % end end
+        n upto a + u8@ let b in swap b + 65521 % swap over + 65521 % end end
         16 shl bor
     end
 end
@@ -60,13 +60,13 @@ word main
     dup AREA + 4096 munmap drop
     area!
     512 alloc all! 512 alloc one!
-    AREA upto let i in area @ i + i 167 * i 8 shr bxor i 11 shr + c! end end
+    AREA upto let i in area @ i + i 167 * i 8 shr bxor i 11 shr + u8! end end
     100 upto dup 0 sums 0x12345678 sums end
     [ 5536 5551 5552 5553 5567 5568 5569 11104 11105 20001 ] dup foreach 77 sums end arr_free
     32 &sha256 digests
     20 &sha1 digests
     64 &sha512 digests
-    AREA upto area @ + 255 c! end
+    AREA upto area @ + 255 u8! end
     [ 5552 5553 60000 65536 ] dup foreach 0 sums end arr_free
     bad @ 0 == if "ok" puts end
     all @ 512 free one @ 512 free area @ AREA free

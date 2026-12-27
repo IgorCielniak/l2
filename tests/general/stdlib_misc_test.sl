@@ -14,7 +14,7 @@ word main
         l arr_clone let c in
             c arr_len puti cr
             c 2 arr_get puti cr
-            2 c arr_item_ptr @ puti cr
+            c 2 arr_addr @ puti cr
             c 9 arr_contains? puti cr
             c 7 arr_contains? puti cr
             c 9 arr_find puti cr

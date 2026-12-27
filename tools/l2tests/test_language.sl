@@ -188,7 +188,7 @@ word outside
   with p off size in
     0
     off @ 16 + for
-      p @ off @ + r@ - c@ 0xaa != if 1 + end
+      p @ off @ + r@ - u8@ 0xaa != if 1 + end
     end
   end
 end
@@ -226,7 +226,7 @@ word main
     with p in
       p @ T.f.addr p @ - puti 32 putc
       p @ T.f.addr 3 0 memset
-      p @ T.f.offset T.f.size p @ T.f.addr c@ p @ T.f.addr 2 + c@ + show
+      p @ T.f.offset T.f.size p @ T.f.addr u8@ p @ T.f.addr 2 + u8@ + show
     end
     T.size puti cr
     base @ 8192 free
@@ -1203,7 +1203,7 @@ word main
     1.5 2.25 fadd 4.0 fadd float>int show
     1 2 swp show show
     7 dp show show
-    8 alloc dup 65 swap st dup c@ show 8 free
+    8 alloc dup 65 swap st dup u8@ show 8 free
     10 20 keep show show
     three show show show
     1 2 3 sum3 show

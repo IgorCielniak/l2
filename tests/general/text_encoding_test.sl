@@ -47,7 +47,7 @@ word main
   "abc-1.2/x_y" shell_quote qf "" shell_quote qf "a b" shell_quote qf "it's" shell_quote qf cr
   "Hello World" "o wO" contains_ci? puti space "Hello" "" contains_ci? puti space "" "" contains_ci? puti space
   "Hello" "lox" contains_ci? puti space "lo" "hello" contains_ci? puti cr
-  "7" drop c@ 10 digit_value puti space "f" drop c@ 16 digit_value puti space "F" drop c@ 16 digit_value puti space
-  "g" drop c@ 16 digit_value puti space "z" drop c@ 36 digit_value puti space "9" drop c@ 8 digit_value puti cr
+  "7" drop u8@ 10 digit_value puti space "f" drop u8@ 16 digit_value puti space "F" drop u8@ 16 digit_value puti space
+  "g" drop u8@ 16 digit_value puti space "z" drop u8@ 36 digit_value puti space "9" drop u8@ 8 digit_value puti cr
   0
 end

@@ -347,12 +347,12 @@ end
 # A quoted name or text without its quotes.
 word __dbq_unquote
     let q:DbQuery s:str in
-        s.ptr c@ let mark in
+        s.ptr u8@ let mark in
             mark '[' == if s.ptr 1 + s.len 2 - ret end
             q.arena@ s.len arena_alloc 0 let to n in
                 1 let i in
                     while i s.len 1 - < do
-                        s.ptr i + c@ let ch in to n + ch c!  n 1 + n!  i ch mark == if 2 else 1 end + i! end
+                        s.ptr i + u8@ let ch in to n + ch u8!  n 1 + n!  i ch mark == if 2 else 1 end + i! end
                     end
                 end
                 to n
@@ -385,7 +385,7 @@ end
 # Hexadecimal digits.
 word __dbq_digits
     0 let s:str v in
-        s.len for i in v 4 shl s.ptr i + c@ dup '9' <= if '0' - else 32 bor 'a' - 10 + end bor v! end
+        s.len for i in v 4 shl s.ptr i + u8@ dup '9' <= if '0' - else 32 bor 'a' - 10 + end bor v! end
         v
     end
 end
@@ -394,7 +394,7 @@ end
 word __dbq_blob
     let q:DbQuery s:str in
         q.arena@ s.len 2 / 1 + arena_alloc let to in
-            s.len 2 / for i in to i + s.ptr i 2 * + 2 __dbq_digits c! end
+            s.len 2 / for i in to i + s.ptr i 2 * + 2 __dbq_digits u8! end
             q to s.len 2 / __dbq_text let n:DbqNode in SqKind.blob n.value.kind! n end
         end
     end
@@ -970,7 +970,7 @@ word __dbq_listed
             while term do
                 term.next@ next!
                 # (ORDER BY's are each in a node that says how)
-                what.ptr c@ 'O' == let order in
+                what.ptr u8@ 'O' == let order in
                     order if term.a@ else term end let x:DbqNode in
                         x 0 as DbqNode let core:DbqNode under:DbqNode in
                             while core.op@ DbqOp.collate == do core under! core.a@ core! end
@@ -1202,14 +1202,14 @@ word __dbq_low let c in c 'A' - 26 u< if c 32 + else c end end end
 # pattern goes on, or -1.
 word __dbq_set
     0 0 0 let p:str i c before seen not_ in
-        i p.len < if p.ptr i + c@ '^' == else 0 end if 1 not_! i 1 + i! end
-        i p.len < if p.ptr i + c@ ']' == else 0 end if c ']' == seen! i 1 + i! end
+        i p.len < if p.ptr i + u8@ '^' == else 0 end if 1 not_! i 1 + i! end
+        i p.len < if p.ptr i + u8@ ']' == else 0 end if c ']' == seen! i 1 + i! end
         begin
             i p.len >= if -1 ret end
             p.ptr i + p.len i - utf8_decode let d size in
                 i size + i!
                 d ']' == if break end
-                d '-' == before 0 > and i p.len < and if p.ptr i + c@ ']' != else 0 end if
+                d '-' == before 0 > and i p.len < and if p.ptr i + u8@ ']' != else 0 end if
                     p.ptr i + p.len i - utf8_decode let e size_too in
                         i size_too + i!
                         c before >= c e <= and if 1 seen! end
@@ -1230,7 +1230,7 @@ end
 word __dbq_same_low?
     let a b n in
         n for i in
-            a i + c@ b i + c@ let x y in x y != if x __dbq_low y __dbq_low != if 0 ret end end end
+            a i + u8@ b i + u8@ let x y in x y != if x __dbq_low y __dbq_low != if 0 ret end end end
         end
         1
     end
@@ -1240,14 +1240,14 @@ end
 # Whether the pattern of a LIKE has ASCII characters and % only.
 word __dbq_plain?
     let p:str in
-        p.len for i in p.ptr i + c@ let b in b 127 > b '_' == or if 0 ret end end end
+        p.len for i in p.ptr i + u8@ let b in b 127 > b '_' == or if 0 ret end end end
         1
     end
 end
 
 #__dbq_percent [* | p:str] -> [* | i:int]
 # Where its first % is, -1: it has none.  (a pattern is short)
-word __dbq_percent let p:str in p.len for i in p.ptr i + c@ '%' == if i ret end end -1 end end
+word __dbq_percent let p:str in p.len for i in p.ptr i + u8@ '%' == if i ret end end -1 end end
 
 #__dbq_like_plain? [*, s:str | p:str] -> [* | flag:flag]
 # The same as __dbq_matches? for such a pattern, byte by byte: what is between
@@ -1268,10 +1268,10 @@ word __dbq_like_plain?
                     s.ptr s.len + p.len - p.ptr p.len __dbq_same_low? ret
                 end
                 k if
-                    p.ptr c@ __dbq_low first!
+                    p.ptr u8@ __dbq_low first!
                     begin
                         i k + s.len > if 0 ret end
-                        s.ptr i + c@ __dbq_low first == if s.ptr i + p.ptr k __dbq_same_low? else 0 end if break end
+                        s.ptr i + u8@ __dbq_low first == if s.ptr i + p.ptr k __dbq_same_low? else 0 end if break end
                         i 1 + i!
                     again
                     i k + i!
@@ -1385,14 +1385,14 @@ word __dbq_round
                 y 1.0 places 1 + for i in 2.0 f* end f* let z:float in
                     z 9.0e15 f< if z ffloor z f== else 0 end if
                         y places 1 + f>str_f let long:str in
-                            long.ptr long.len + 1 - c@ '5' == if
+                            long.ptr long.len + 1 - u8@ '5' == if
                                 # its digits without the 5, and one more
                                 near str_free
                                 long.ptr long.len 1 - str_copy let up:str in
                                     up.len 1 - 1 let i carry in
                                         while i 0 >= carry and do
-                                            up.ptr i + c@ let d in
-                                                d '.' != if d '9' == if up.ptr i + '0' c! else up.ptr i + d 1 + c! 0 carry! end end
+                                            up.ptr i + u8@ let d in
+                                                d '.' != if d '9' == if up.ptr i + '0' u8! else up.ptr i + d 1 + u8! 0 carry! end end
                                             end
                                             i 1 - i!
                                         end
@@ -1416,8 +1416,8 @@ end
 # The bytes of the first character, as SQLite steps over it.
 word __dbq_letter
     let s:str in
-        s.ptr c@ 0xc0 < if 1 ret end
-        1 let n in while n s.len < if s.ptr n + c@ 0xc0 band 0x80 == else 0 end do n 1 + n! end n end
+        s.ptr u8@ 0xc0 < if 1 ret end
+        1 let n in while n s.len < if s.ptr n + u8@ 0xc0 band 0x80 == else 0 end do n 1 + n! end n end
     end
 end
 
@@ -1555,8 +1555,8 @@ word __dbq_call
                             v.kind@ SqKind.text == q.file@ DbvFile.db@ Sqlite.encoding@ 1 > and if q __dbq_utf8 end
                             v.kind@ SqKind.blob == if v.v@ as ptr v.n@ else q v q.t1@ __dbq_str end let s:str in
                                 s.len for i in
-                                    s.ptr i + c@ let c in
-                                        sb "0123456789ABCDEF" drop c 4 shr + c@ strbuf_append_char "0123456789ABCDEF" drop c 15 band + c@ strbuf_append_char drop
+                                    s.ptr i + u8@ let c in
+                                        sb "0123456789ABCDEF" drop c 4 shr + u8@ strbuf_append_char "0123456789ABCDEF" drop c 15 band + u8@ strbuf_append_char drop
                                     end
                                 end
                             end
@@ -1623,14 +1623,14 @@ word __dbq_call
                     [DbqFn.replace] =>
                         b.next@ let c:DbqNode in
                             q b.value.addr as SqValue q.t1@ __dbq_str let old:str in
-                                old.len 0 == if 1 else old.ptr c@ 0 == end if q v q n __dbq_sb __dbq_str n __dbq_text! ret end
+                                old.len 0 == if 1 else old.ptr u8@ 0 == end if q v q n __dbq_sb __dbq_str n __dbq_text! ret end
                                 q c.value.addr as SqValue q.t2@ __dbq_str let new_:str in
                                     q n __dbq_sb let sb in
                                         32 strbuf_new let room_ in
                                             q v room_ __dbq_str 0 let s:str i in
                                                 while i s.len < do
                                                     i old.len + s.len <= if s.ptr i + old memeq else 0 end if sb new_ strbuf_append drop i old.len + i!
-                                                    else sb s.ptr i + c@ strbuf_append_char drop i 1 + i! end
+                                                    else sb s.ptr i + u8@ strbuf_append_char drop i 1 + i! end
                                                 end
                                             end
                                             room_ strbuf_free
@@ -1649,7 +1649,7 @@ word __dbq_call
                                         s.ptr x memeq if k n __dbq_int! ret end
                                         k 1 + k!
                                         s.ptr 1 + s.len 1 - s!
-                                        raw not if while s.len if s.ptr c@ 0xc0 band 0x80 == else 0 end do s.ptr 1 + s.len 1 - s! end end
+                                        raw not if while s.len if s.ptr u8@ 0xc0 band 0x80 == else 0 end do s.ptr 1 + s.len 1 - s! end end
                                     end
                                     0 n __dbq_int!
                                 end
@@ -1899,14 +1899,14 @@ word __dbq_hash
             [SqKind.real] => h v.v@ as float 0.0 f== if 0 else v.v@ end __dbq_mix
             [_] =>
                 v.v@ as ptr v.n@ v.kind@ SqKind.blob == if SqCollation.binary how! end let s:str in
-                    how SqCollation.rtrim == if while s.len if s.ptr s.len + 1 - c@ ' ' == else 0 end do s.ptr s.len 1 - s! end end
+                    how SqCollation.rtrim == if while s.len if s.ptr s.len + 1 - u8@ ' ' == else 0 end do s.ptr s.len 1 - s! end end
                     h s.len __dbq_mix h!
                     # (NOCASE looks no further than a NUL)
                     how SqCollation.nocase == if s __dbq_c s! end
                     s.len 8 / let words_ in
                         how SqCollation.nocase == if 0 words_! end
                         words_ for i in h s.ptr i 8 * + @ __dbq_mix h! end
-                        words_ 8 * s.len range i in h s.ptr i + c@ how SqCollation.nocase == if __dbq_low end __dbq_mix h! end
+                        words_ 8 * s.len range i in h s.ptr i + u8@ how SqCollation.nocase == if __dbq_low end __dbq_mix h! end
                     end
                 end
                 h
@@ -2097,10 +2097,10 @@ end
 word __dbq_text_key
     0 0 let s:str how known key i in
         known not if 8 ret end
-        how SqCollation.rtrim as int == if while s.len if s.ptr s.len + 1 - c@ ' ' == else 0 end do s.ptr s.len 1 - s! end end
+        how SqCollation.rtrim as int == if while s.len if s.ptr s.len + 1 - u8@ ' ' == else 0 end do s.ptr s.len 1 - s! end end
         s.len 7 min let n in
             while i n < do
-                s.ptr i + c@ let b in
+                s.ptr i + u8@ let b in
                     how SqCollation.nocase as int == if b 0 == if break end b __dbq_low b! end
                     b 48 i 8 * - shl key bor key!
                 end
@@ -2596,7 +2596,7 @@ end
 # Takes the condition off the list when it is there.
 word __dbq_without
     0 let conds n:DbqNode left in
-        conds da_len for i in conds i da_get let m in m n != if conds m left da_set left 1 + left! end end end
+        conds da_len for i in conds i da_get let m in m n != if conds left m da_set_at left 1 + left! end end end
         conds left da_truncate drop
     end
 end
@@ -2893,7 +2893,7 @@ word __dbq_own
     0 let to from me left in
         from da_len for i in
             from i da_get as DbqNode let n:DbqNode in
-                n.refs@ me bnot band 0 == if to n da_push to! else from n left da_set left 1 + left! end
+                n.refs@ me bnot band 0 == if to n da_push to! else from left n da_set_at left 1 + left! end
             end
         end
         from left da_truncate drop
@@ -2926,7 +2926,7 @@ word __dbq_plan
                             end
                             conds da_len for k in
                                 conds k da_get as DbqNode let n:DbqNode in
-                                    n if n.refs@ before me bor bnot band 0 == if l.after@ n da_push l.after! conds 0 k da_set end end
+                                    n if n.refs@ before me bor bnot band 0 == if l.after@ n da_push l.after! conds k 0 da_set_at end end
                                 end
                             end
                             q l l.conds@ before __dbq_reach
@@ -3255,7 +3255,7 @@ word __dbq_take
         ix l.index!  back l.back!
         0 let left in
             l.after@ da_len for i in
-                l.after@ i da_get as DbqNode let n:DbqNode in n.in_range@ not if l.after@ n left da_set left 1 + left! end end
+                l.after@ i da_get as DbqNode let n:DbqNode in n.in_range@ not if l.after@ left n da_set_at left 1 + left! end end
             end
             l.after@ left da_truncate drop
         end
@@ -3423,7 +3423,7 @@ word __dbq_opening
     let q:DbQuery in
         q.sql@ trim let s:str in
             0 let n in
-                while n s.len < if s.ptr n + c@ is_alpha? else 0 end do n 1 + n! end
+                while n s.len < if s.ptr n + u8@ is_alpha? else 0 end do n 1 + n! end
                 s.len 0 == if "the statement is empty" __dbq_wrong end
                 n 0 > s.ptr n "select" streq_ci not and if
                     s.ptr n "only SELECT is supported, not %s" sprintf __dbq_fail
@@ -3910,7 +3910,7 @@ word __dbq_cut_rows
         q.rows@ q __dbq_wanted da_truncate drop
         0 q.used!
         q.rows@ da_len for i in
-            q.rows@ q new_ q.rows@ i da_get as DbqRow __dbq_cells q.width@ q.orders@ DbqNode.count@ + __dbq_keep i da_set
+            q.rows@ q new_ q.rows@ i da_get as DbqRow __dbq_cells q.width@ q.orders@ DbqNode.count@ + __dbq_keep i swap da_set_at
         end
         q.store@ arena_free new_ q.store!
     end

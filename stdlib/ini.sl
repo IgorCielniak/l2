@@ -98,7 +98,7 @@ end
 # 1 for a trimmed line that is empty or a comment (; or #).
 word __ini_skip?
     0 == if drop 1 ret end
-    c@ dup 59 == swap 35 == or
+    u8@ dup 59 == swap 35 == or
 end
 
 #ini_parse [*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
@@ -127,8 +127,8 @@ word ini_parse
                                 va vn str_free
                                 last @ 40 + swap ! last @ 32 + swap !
                             end
-                        elif ta c@ 91 == if
-                            ta tn + 1 - c@ 93 != tn 2 < or if res line @ ! break end
+                        elif ta u8@ 91 == if
+                            ta tn + 1 - u8@ 93 != tn 2 < or if res line @ ! break end
                             sa @ sn @ str_free
                             ta 1 + tn 2 - trim str_copy sn swap ! sa swap !
                             last 0 !

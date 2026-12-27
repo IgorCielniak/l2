@@ -17,9 +17,9 @@ import strbuf.sl
 word _ll_line_at
     let a n at in
         at
-        while dup 0 > if a over + 1 - c@ 10 != else 0 end do 1 - end
+        while dup 0 > if a over + 1 - u8@ 10 != else 0 end do 1 - end
         at
-        while dup n < if a over + c@ 10 != else 0 end do 1 + end
+        while dup n < if a over + u8@ 10 != else 0 end do 1 + end
     end
 end
 
@@ -57,11 +57,11 @@ word _ll_word_in?
     let la ln a n i in
         n 0 == if 0 ret end
         while i ln < do
-            la i + c@ 32 <= if
+            la i + u8@ 32 <= if
                 i 1 + i!
             else
                 i
-                while dup ln < if la over + c@ 32 > else 0 end do 1 + end
+                while dup ln < if la over + u8@ 32 > else 0 end do 1 + end
                 let e in
                     e i - n == if la i + n a n streq if 1 ret end end
                     e i!
@@ -77,7 +77,7 @@ end
 # a:float:xmm0: a:float).
 word _ll_no_register
     2dup
-    while dup 0 > if 2dup + 1 - c@ ':' != else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ ':' != else 0 end do 1 - end
     nip 1 -
     let a n k in
         k 1 < if a n ret end
@@ -92,20 +92,20 @@ end
 # does).
 word _ll_effect_at
     let a n at in
-        at n < if a at + c@ '[' == else 0 end not if -1 ret end
+        at n < if a at + u8@ '[' == else 0 end not if -1 ret end
         # (a comment's starts with a *)
-        at 1 + n < if a at + 1 + c@ '*' == if -1 ret end end
+        at 1 + n < if a at + 1 + u8@ '*' == if -1 ret end end
         0 0 at 0 0
         let depth arrow i stop rpart in
             while i n < do
-                a i + c@
+                a i + u8@
                 let c in
                     c '#' == if
-                        while i n < if a i + c@ 10 != else 0 end do i 1 + i! end
+                        while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
                     else
                         c '[' == c '(' == or if depth 1 + depth! end
                         c ']' == c ')' == or if depth 1 - depth! end
-                        c '>' == if depth 1 == a i + 1 - c@ '-' == and if 1 arrow! end end
+                        c '>' == if depth 1 == a i + 1 - u8@ '-' == and if 1 arrow! end end
                         i 1 + i!
                         depth 0 == if
                             arrow not if -1 ret end
@@ -115,8 +115,8 @@ word _ll_effect_at
                             a n i __ll_blank_end i!
                             i 2 + n < if a i + 2 "R:" streq else 0 end not if stop ret end
                             a n i 2 + __ll_blank_end i!
-                            i n < if a i + c@ '?' == else 0 end if i 1 + ret end
-                            i n < if a i + c@ '[' == else 0 end not if stop ret end
+                            i n < if a i + u8@ '?' == else 0 end if i 1 + ret end
+                            i n < if a i + u8@ '[' == else 0 end not if stop ret end
                             1 rpart! 0 arrow!
                         end
                     end
@@ -131,9 +131,9 @@ end
 # Past the blanks and comments at the offset.
 word __ll_blank_end
     let a n i in
-        while i n < if a i + c@ dup 32 <= swap '#' == or else 0 end do
-            a i + c@ '#' == if
-                while i n < if a i + c@ 10 != else 0 end do i 1 + i! end
+        while i n < if a i + u8@ dup 32 <= swap '#' == or else 0 end do
+            a i + u8@ '#' == if
+                while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
             else i 1 + i! end
         end
         i
@@ -160,7 +160,7 @@ word _ll_effect_above
                             elif ta tn _ll_modifier_line? not if 0 0 0 ret end
                         end
                         last 0 >= tn 0 > and if
-                            ta c@ '[' == if
+                            ta u8@ '[' == if
                                 a last ta a - _ll_effect_at
                                 let stop in
                                     stop 0 < if 0 0 0 ret end
@@ -197,13 +197,13 @@ word _ll_one_line
                     j i!
                 end
                 i n < if
-                    a i + c@ i 1 + n < if a i + 1 + c@ else 0 end
+                    a i + u8@ i 1 + n < if a i + 1 + u8@ else 0 end
                     let c d in
                         c '-' == d '>' == and if
                             sb " ->" strbuf_append sb! i 2 + i! 1 gap!
                         else
                             # (none before a closing bracket, nor after an opening one)
-                            sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - c@ else '[' end
+                            sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ else '[' end
                             let l in
                                 c ']' == c ')' == or l '>' != and l '[' == or l '(' == or gap not or
                                 not if sb 32 strbuf_append_char sb! end
@@ -229,7 +229,7 @@ end
 word ll_effect_form
     let a n in
         # (an extern's, `[long x] -> [long]`, has its arrow between two brackets)
-        n 1 > if a c@ '[' == a 1 + c@ '*' != and else 0 end
+        n 1 > if a u8@ '[' == a 1 + u8@ '*' != and else 0 end
         if a n "->" index_of let k in k 0 > if a k '(' index_of_byte 0 >= a k ']' index_of_byte 0 < or else 0 end end else 0 end
         not if a n str_copy ret end
         n 64 + strbuf_new 1
@@ -238,7 +238,7 @@ word ll_effect_form
             while i n < do
                 a n i __ll_blank_end i!
                 i n < if
-                    a i + c@
+                    a i + u8@
                     let c in
                         c ']' == if
                             sb __ll_side_top "]" strbuf_append sb!
@@ -252,7 +252,7 @@ word ll_effect_form
                             n i!
                         elif c '-' == if
                             sb __ll_side_top "] -> [*" strbuf_append sb! i 2 + i!
-                        elif c '|' == a i + 1 + c@ '|' == and if
+                        elif c '|' == a i + 1 + u8@ '|' == and if
                             sb __ll_side_top "] || [*" strbuf_append sb! i 2 + i!
                         else
                             sb a n i __ll_form_item i! sb!
@@ -286,18 +286,18 @@ word __ll_form_item
     let sb a n i in
         i
         let j in
-            while j n < if a j + c@ dup 32 > swap dup '(' != swap dup ')' != swap ']' != and and and else 0 end do j 1 + j! end
+            while j n < if a j + u8@ dup 32 > swap dup '(' != swap dup ')' != swap ']' != and and and else 0 end do j 1 + j! end
             a i + j i -
             let t tn in
                 # (own, tmp)
                 t tn "own" streq t tn "tmp" streq or if sb a n a n j __ll_blank_end __ll_form_item ret end
                 sb ", " strbuf_append sb!
-                j n < if a j + c@ '(' == else 0 end if
+                j n < if a j + u8@ '(' == else 0 end if
                     # (code, to its closing bracket)
                     0
                     let depth in
                         begin
-                            a j + c@ dup '(' == if depth 1 + depth! end ')' == if depth 1 - depth! end
+                            a j + u8@ dup '(' == if depth 1 + depth! end ')' == if depth 1 - depth! end
                             j 1 + j!
                             depth 0 == j n >= or if break end
                         again
@@ -314,7 +314,7 @@ word __ll_form_item
                 # as they are)
                 t tn _ll_no_register
                 let u un in
-                    u un ':' index_of_byte 0 < un 1 == u c@ dup 'a' >= swap 'z' <= and and not and u un parse_int nip not and
+                    u un ':' index_of_byte 0 < un 1 == u u8@ dup 'a' >= swap 'z' <= and and not and u un parse_int nip not and
                     if sb ":" strbuf_append sb! end
                 end
                 sb t tn strbuf_append j

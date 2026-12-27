@@ -16,9 +16,9 @@ word main
     0 while dup 110 < do swap dup 40 arena_alloc 40 'x' memset_bytes swap 1 + end drop
     dup arena_chunks puti cr                    # 2
     # larger than a chunk: a chunk of its own
-    dup 10000 arena_alloc dup 10000 'y' memset_bytes 9999 + c@ puti space
+    dup 10000 arena_alloc dup 10000 'y' memset_bytes 9999 + u8@ puti space
     dup arena_chunks puti cr                    # 121 3
-    dup "hello" arena_strdup 2dup write_buf space + c@ puti cr   # hello 0
+    dup "hello" arena_strdup 2dup write_buf space + u8@ puti cr  # hello 0
     dup 64 arena_zalloc 0 swap 8 for dup @ rot + swap 8 + end drop puti cr   # 0
     dup 1 arena_alloc drop
     dup 24 64 arena_alloc_aligned 63 band puti space
@@ -50,7 +50,7 @@ word main
     dup 64 arena_alloc 7 band puti space        # 0
     dup arena_mark let m in
         0 while dup 20 < do swap dup 24 arena_alloc 24 'z' memset_bytes swap 1 + end drop
-        dup 5000 arena_alloc dup 5000 'w' memset_bytes 4999 + c@ puti space    # 119
+        dup 5000 arena_alloc dup 5000 'w' memset_bytes 4999 + u8@ puti space   # 119
         dup arena_chunks puti space             # 7
         dup m arena_release
         dup arena_chunks puti space             # 1

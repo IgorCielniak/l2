@@ -48,7 +48,7 @@ word vecs
     5 Ints.push 6 Ints.push 7 Ints.push 8 Ints.push let v in
         v Ints.len puti sp v 1 Ints.get puti sp v 9 -1 Ints.get_or puti sp v Ints.last puti sp v Ints.data @ puti cr
         v Ints.pop puti sp drop
-        v 50 1 Ints.set
+        v 1 50 Ints.set_at
         v 0 4 Ints.insert v!
         v ints-show
         v 1 Ints.remove puti sp v! v 0 Ints.swap_remove puti cr v!
@@ -78,7 +78,7 @@ end
 word queues
     2 Line.new 1 Line.push 2 Line.push 3 Line.push 0 Line.push_front let l in
         l Line.len puti sp l Line.front puti sp l Line.back puti sp l 1 Line.get puti sp
-        l 1 9 Line.set
+        l 1 9 Line.set_at
         l Line.pop puti sp Line.pop puti sp Line.pop_back puti cr drop
         l q( puti sp ) Line.each l Line.empty? puti sp l Line.clear Line.empty? puti cr
         l Line.free

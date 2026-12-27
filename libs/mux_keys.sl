@@ -27,11 +27,11 @@ word __mux_string_end
     let s:str in
         2 let i in
             while i s.len < do
-                s.ptr i + c@ let b in
+                s.ptr i + u8@ let b in
                     b 7 == if i 1 + ret end
                     b 27 == if
                         i 1 + s.len >= if 0 ret end
-                        s.ptr i + 1 + c@ '\\' == if i 2 + else i end ret
+                        s.ptr i + 1 + u8@ '\\' == if i 2 + else i end ret
                     end
                 end
                 i 1 + i!
@@ -47,13 +47,13 @@ end
 word mux_token
     let s:str end_ in
         s.len 0 == if 0 ret end
-        s.ptr c@ let b in
+        s.ptr u8@ let b in
             b 27 != if
                 b 0xc0 < if 1 ret end
                 b 0xe0 < if 2 elif b 0xf0 < if 3 else 4 end let n in
                     n for i in
                         i s.len >= if end_ if s.len else 0 end ret end
-                        i 0 > if s.ptr i + c@ 0xc0 band 0x80 != if i ret end end
+                        i 0 > if s.ptr i + u8@ 0xc0 band 0x80 != if i ret end end
                     end
                     n
                 end
@@ -61,11 +61,11 @@ word mux_token
             end
         end
         s.len 1 == if end_ ret end
-        s.ptr 1 + c@ let b in
+        s.ptr 1 + u8@ let b in
             b '[' == if
                 2 let i in
                     while i s.len < do
-                        s.ptr i + c@ let c_ in
+                        s.ptr i + u8@ let c_ in
                             c_ 0x40 >= if i 1 + ret end
                             c_ 0x20 < if i ret end
                         end
@@ -90,14 +90,14 @@ end
 word mux_key_decode
     let s:str in
         s.len 1 == if
-            s.ptr c@ let b in
+            s.ptr u8@ let b in
                 b 0 == if MUX_KEY_NUL ret end
                 b 8 == b 10 == or if b ret end
             end
         end
         s.len 2 == if
-            s.ptr c@ 27 == if
-                s.ptr 1 + c@ let b in
+            s.ptr u8@ 27 == if
+                s.ptr 1 + u8@ let b in
                     b 0 == if MUX_KEY_NUL TUI_MOD_ALT bor ret end
                     b 8 == b 10 == or if b TUI_MOD_ALT bor ret end
                     b '[' == b 'O' == or b ']' == or if b TUI_MOD_ALT bor ret end
@@ -151,8 +151,8 @@ end
 word mux_key_parse
     let name:str in
         0 let mods in
-            while name.len 2 > and-if name.ptr 1 + c@ '-' == end do
-                name.ptr c@ let m in
+            while name.len 2 > and-if name.ptr 1 + u8@ '-' == end do
+                name.ptr u8@ let m in
                     m 'C' == m 'c' == or if TUI_MOD_CTRL
                     elif m 'M' == m 'm' == or if TUI_MOD_ALT
                     elif m 'S' == m 's' == or if TUI_MOD_SHIFT
@@ -161,7 +161,7 @@ word mux_key_parse
                 end
                 name.ptr 2 + name.len 2 - name!
             end
-            name.len 2 == and-if name.ptr c@ '^' == end if TUI_MOD_CTRL mods bor mods! name.ptr 1 + 1 name! end
+            name.len 2 == and-if name.ptr u8@ '^' == end if TUI_MOD_CTRL mods bor mods! name.ptr 1 + 1 name! end
             0 let key in
                 name.len 0 == if 0 ret end
                 name utf8_decode let cp used in used name.len == cp 0xfffd != and if cp key! end end
@@ -170,7 +170,7 @@ word mux_key_parse
                         __MUX_KEY_NAMES let all:str in
                             while at all.len < do
                                 at let from in
-                                    while at all.len < and-if all.ptr at + c@ ' ' != end do at 1 + at! end
+                                    while at all.len < and-if all.ptr at + u8@ ' ' != end do at 1 + at! end
                                     all.ptr from + at from - name streq_ci if i __mux_key_code key! end
                                 end
                                 at 1 + at! i 1 + i!
@@ -213,7 +213,7 @@ word mux_key_name
                 __MUX_KEY_NAMES let all:str in
                     while at all.len < do
                         at let from in
-                            while at all.len < and-if all.ptr at + c@ ' ' != end do at 1 + at! end
+                            while at all.len < and-if all.ptr at + u8@ ' ' != end do at 1 + at! end
                             i __mux_key_code base == if sb all.ptr from + at from - strbuf_append strbuf_detach ret end
                         end
                         at 1 + at! i 1 + i!

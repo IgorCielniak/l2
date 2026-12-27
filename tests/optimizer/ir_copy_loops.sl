@@ -29,7 +29,7 @@ end noinline
 #copy_bytes [*, dst, src | n] -> [*]
 word copy_bytes
     let dst src n in
-        n for dst n r@ - + src n r@ - + c@ c! end
+        n for dst n r@ - + src n r@ - + u8@ u8! end
     end
 end noinline
 

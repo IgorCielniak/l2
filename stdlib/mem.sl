@@ -729,7 +729,7 @@ end
 # Prints the len bytes at addr in decimal, one per line; leaves addr + len.
 word memdump_bytes
     for
-        dup c@ puti cr 1 +
+        dup u8@ puti cr 1 +
     end
 end
 
@@ -1237,11 +1237,11 @@ end
 
 #be16@ [* | addr:ptr] -> [* | x:int]
 # The big-endian 16-bit value at addr (zero-extended).
-word be16@ dup c@ 8 shl swap 1 + c@ bor end
+word be16@ dup u8@ 8 shl swap 1 + u8@ bor end
 
 #be16! [*, addr:ptr | x] -> [*]
 # Stores the low 16 bits of x at addr, big-endian.
-word be16! 2dup 8 shr c! swap 1 + swap c! end
+word be16! 2dup 8 shr u8! swap 1 + swap u8! end
 
 #be32@ [* | addr:ptr] -> [* | x:int]
 # The big-endian 32-bit value at addr (zero-extended).
@@ -1300,7 +1300,7 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 ;
 
 #i8@ [* | addr:ptr] -> [* | x:int]
-# The byte at addr, sign-extended (c@ zero-extends).
+# The byte at addr, sign-extended (u8@ zero-extends).
 :asm i8@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsx rax, byte [rax] }
 ;
 

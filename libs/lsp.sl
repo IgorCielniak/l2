@@ -228,7 +228,7 @@ word __lsp_length
             sl @ i @ strlist_get
             with a l in
                 l @ 0 > if
-                    a @ l @ + 1 - c@ 13 == if l l @ 1 - ! end
+                    a @ l @ + 1 - u8@ 13 == if l l @ 1 - ! end
                 end
                 a @ l @ 58 index_of_byte
                 let c in
@@ -366,7 +366,7 @@ word lsp_offset
         end
         0
         while dup ch @ < at @ n @ < and do
-            a @ at @ + c@ 10 == if drop at @ ret end
+            a @ at @ + u8@ 10 == if drop at @ ret end
             a @ at @ + n @ at @ - utf8_decode
             let cp size in
                 cp 65535 > if 2 else 1 end +
@@ -393,9 +393,9 @@ word lsp_position
             again
         end
         while at @ off @ < at @ n @ < and do
-            a @ at @ + c@ 10 == if
+            a @ at @ + u8@ 10 == if
                 line line @ 1 + ! ch 0 ! at at @ 1 + !
-            elif a @ at @ + c@ 128 < if
+            elif a @ at @ + u8@ 128 < if
                 ch ch @ 1 + ! at at @ 1 + !
             else
                 a @ at @ + n @ at @ - utf8_decode
@@ -415,7 +415,7 @@ word lsp_utf16_len
     0
     with a n c in
         while n @ 0 > do
-            a @ c@ 128 < if
+            a @ u8@ 128 < if
                 c c @ 1 + ! a a @ 1 + ! n n @ 1 - !
             else
                 a @ n @ utf8_decode
@@ -473,7 +473,7 @@ word lsp_path_to_uri
         n 8 + strbuf_new "file://" strbuf_append 0
         with sb i in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 let b in
                     b __lsp_unreserved? if
                         sb @ b strbuf_append_char sb swap !
@@ -506,10 +506,10 @@ word lsp_uri_to_path
         n 1 + strbuf_new 0
         with sb i in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 let b in
                     b 37 == i @ 2 + n < and if
-                        a i @ + 1 + c@ hex_digit_value a i @ + 2 + c@ hex_digit_value
+                        a i @ + 1 + u8@ hex_digit_value a i @ + 2 + u8@ hex_digit_value
                         let h l in
                             h 0 >= l 0 >= and if
                                 sb @ h 16 * l + strbuf_append_char sb swap !
@@ -601,8 +601,8 @@ word __lsp_open
         let i in
             __lsp_doc_texts @ i da_get dup if strbuf_free else drop end
             tn 1 + strbuf_new ta tn strbuf_append
-            __lsp_doc_texts @ swap i da_set
-            __lsp_doc_vers @ v i da_set
+            __lsp_doc_texts @ i rot da_set_at
+            __lsp_doc_vers @ i v da_set_at
         end
     end
 end
@@ -613,7 +613,7 @@ word __lsp_close
     dup 0 < if drop ret end
     let i in
         __lsp_doc_texts @ i da_get strbuf_free
-        __lsp_doc_texts @ 0 i da_set
+        __lsp_doc_texts @ i 0 da_set_at
         __lsp_docs @ __lsp_doc_uris @ i strlist_get smap_remove 2drop
     end
 end
@@ -671,7 +671,7 @@ word __lsp_store
                     end
                     drop
                 end
-                __lsp_doc_vers @ p "textDocument" json_get "version" json_get json_int i da_set
+                __lsp_doc_vers @ p "textDocument" json_get "version" json_get json_int i swap da_set_at
             end
             ret
         end

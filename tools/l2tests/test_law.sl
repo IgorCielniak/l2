@@ -291,7 +291,7 @@ test "l2 fuzz --laws: none, or not tested"
     "word main 0 end" program "" laws code 2 assert= err "the program has no laws" assert-contains
     "law nk =>\nword nk drop end\nword main 0 end" program "" laws code 1 assert= out "not tested: nobody knows what `nk` takes" assert-contains
     # (the variants of core.sl for --check-memory=full have their comments)
-    "law c@ => c@ dup drop\nlaw c! => 2dup c! c!\nword main 0 end" program "" laws code 1 assert=
+    "law u8@ => u8@ dup drop\nlaw u8! => 2dup u8! u8!\nword main 0 end" program "" laws code 1 assert=
     out "not tested: `addr` is a plain ptr" count_of 2 assert=
 end
 

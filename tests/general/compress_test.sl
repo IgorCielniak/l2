@@ -53,7 +53,7 @@ end
 word filled
     let na nn n xt in
         n 1 + halloc
-        let b in n for i in b i + i xt qcall c! end na nn b n back b hfree end
+        let b in n for i in b i + i xt qcall u8! end na nn b n back b hfree end
     end
 end
 

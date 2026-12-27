@@ -37,12 +37,12 @@ end
 # Appends the name, in quotes when it needs them.
 word dbq_sql_name
     let sb name:str in
-        name.len 0 == if 1 else name.ptr c@ is_digit? DBQ_WORDS name __dbc_has? or "table index union with using natural values set" name __dbc_has? or end let quote in
-            name.len for i in name.ptr i + c@ __dbc_part? not if 1 quote! end end
+        name.len 0 == if 1 else name.ptr u8@ is_digit? DBQ_WORDS name __dbc_has? or "table index union with using natural values set" name __dbc_has? or end let quote in
+            name.len for i in name.ptr i + u8@ __dbc_part? not if 1 quote! end end
             quote not if sb name strbuf_append ret end
             sb '"' strbuf_append_char sb!
             name.len for i in
-                name.ptr i + c@ let b in b '"' == if sb '"' strbuf_append_char sb! end sb b strbuf_append_char sb! end
+                name.ptr i + u8@ let b in b '"' == if sb '"' strbuf_append_char sb! end sb b strbuf_append_char sb! end
             end
             sb '"' strbuf_append_char
         end
@@ -54,19 +54,19 @@ end
 # one sign), and where it ends: -1 when there is none.
 word __dbc_token
     let text:str at in
-        while at text.len < if text.ptr at + c@ 33 < else 0 end do at 1 + at! end
+        while at text.len < if text.ptr at + u8@ 33 < else 0 end do at 1 + at! end
         at text.len >= if -1 "" ret end
-        text.ptr at + c@ let b in
+        text.ptr at + u8@ let b in
             b '"' == b '\'' == or if
                 at 1 + let from in
                     from at!
-                    while at text.len < if text.ptr at + c@ b != else 0 end do at 1 + at! end
+                    while at text.len < if text.ptr at + u8@ b != else 0 end do at 1 + at! end
                     at 1 + b '"' == if text.ptr from + at from - else text.ptr from 1 - + 1 end ret
                 end
             end
             b __dbc_part? not if at 1 + text.ptr at + 1 ret end
             at let from in
-                while at text.len < if text.ptr at + c@ __dbc_part? else 0 end do at 1 + at! end
+                while at text.len < if text.ptr at + u8@ __dbc_part? else 0 end do at 1 + at! end
                 at text.ptr from + at from -
             end
         end
@@ -158,7 +158,7 @@ end
 word dbq_complete
     strlist_new let f:DbvFile text:str cursor list in
         cursor let from in
-            while from 0 > if text.ptr from + 1 - c@ __dbc_part? else 0 end do from 1 - from! end
+            while from 0 > if text.ptr from + 1 - u8@ __dbc_part? else 0 end do from 1 - from! end
             text.ptr from + cursor from - let prefix:str in
                 # what is before it; none of it in a text
                 0 "" "" let at before:str dot:str in
@@ -189,7 +189,7 @@ word dbq_complete
                                     end
                                 end
                             end
-                            prefix.len if text.ptr from + c@ '"' != else 0 end if list prefix DBQ_WORDS __dbc_words prefix DBQ_CALLS __dbc_words list! end
+                            prefix.len if text.ptr from + u8@ '"' != else 0 end if list prefix DBQ_WORDS __dbc_words prefix DBQ_CALLS __dbc_words list! end
                         end
                         db sq_table_count for i in list prefix db i sq_table_at SqTable.name@ __dbc_offer_name list! end
                     end

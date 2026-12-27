@@ -258,7 +258,7 @@ word free-port
         len 16 !
         fd sa len syscall.getsockname drop
         fd sock_close
-        sa 2 + c@ 8 shl sa 3 + c@ bor
+        sa 2 + u8@ 8 shl sa 3 + u8@ bor
     end
 end
 
@@ -320,8 +320,8 @@ word read-line
     with fd sb c in
         begin
             fd @ c @ 1 read 1 < if break end
-            c @ c@ 10 == if break end
-            sb @ c @ c@ strbuf_append_char sb swap !
+            c @ u8@ 10 == if break end
+            sb @ c @ u8@ strbuf_append_char sb swap !
         again
         sb @ strbuf_detach
     end

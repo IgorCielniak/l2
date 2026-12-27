@@ -786,7 +786,7 @@ word mux_stat
                         buf at + 1 + n at - 1 - split_ws let l in
                             defer l strlist_free end
                             l strlist_len 4 < if 0 0 0 0 ret end
-                            l 0 strlist_get drop c@
+                            l 0 strlist_get drop u8@
                             l 2 strlist_get parse_int drop
                             l 3 strlist_get parse_int drop
                             1
@@ -1366,7 +1366,7 @@ end
 # A name for a session: `:` and `.` have a meaning in targets (a new string).
 word mux_session_name
     mux_clean_name let s:str in
-        s.len for i in s.ptr i + c@ dup ':' == swap '.' == or if s.ptr i + '_' c! end end
+        s.len for i in s.ptr i + u8@ dup ':' == swap '.' == or if s.ptr i + '_' u8! end end
         s
     end
 end
@@ -1828,7 +1828,7 @@ word mux_pane_swap
             wa 0 mux_zoom wb 0 mux_zoom
             wa.root@ a mux_leaf_of wb.root@ b mux_leaf_of let na:MuxNode nb:MuxNode in b na.pane! a nb.pane! end
             wa.panes@ a da_find wb.panes@ b da_find let ia ib in
-                wa.panes@ b ia da_set wb.panes@ a ib da_set
+                wa.panes@ ia b da_set_at wb.panes@ ib a da_set_at
             end
             wa wb != if
                 wb a.w! wa b.w!

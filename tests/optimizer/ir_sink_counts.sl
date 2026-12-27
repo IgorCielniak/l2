@@ -6,7 +6,7 @@ import stdlib.sl
 # count is made last, the test reading its flags.
 
 #sum_bytes [*, buf | n] -> [* | s]
-word sum_bytes 0 swap for over r@ 1 - + c@ + end nip end noinline
+word sum_bytes 0 swap for over r@ 1 - + u8@ + end nip end noinline
 
 #sum_cells [*, buf | n] -> [* | s]
 word sum_cells 0 swap for over r@ 1 - 8 * + @ + end nip end noinline
@@ -17,7 +17,7 @@ word fill for dup r@ 1 - 8 * + r@ 1 - dup * ! end drop end noinline
 
 # the count also stored (not only an address): as it was
 #fill_index [*, buf | n] -> [*]
-word fill_index for dup r@ 1 - + r@ 1 - c! end drop end noinline
+word fill_index for dup r@ 1 - + r@ 1 - u8! end drop end noinline
 
 word main
     64 alloc

@@ -52,7 +52,7 @@ word seed-named
         out+err at 14 + - swap at 14 + + swap
         let a n in
             0
-            while a over + c@ dup '0' >= over '9' <= and swap '/' == or do 1 + end
+            while a over + u8@ dup '0' >= over '9' <= and swap '/' == or do 1 + end
             a swap
         end
     end

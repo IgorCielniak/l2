@@ -99,7 +99,7 @@ wrapping
 
 #_derive_mix_bytes [*, hash:int, addr:ptr | len:int] -> [* | hash:int]
 word _derive_mix_bytes
-    let a n in n for i in a i + c@ _derive_mix end end
+    let a n in n for i in a i + u8@ _derive_mix end end
 end
 
 # ---------------------------------------------------------------------------

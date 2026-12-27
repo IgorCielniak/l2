@@ -16,7 +16,7 @@ word poke dup 1 - 1 put-byte 3 - 2 put-byte end noinline
 word main
     24 salloc
     dup poke
-    dup 23 + 9 c!                      # its last byte: in bounds
+    dup 23 + 9 u8!                     # its last byte: in bounds
     sfree
     "freed" puts
     0

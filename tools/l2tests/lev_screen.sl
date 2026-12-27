@@ -103,7 +103,7 @@ word lev-at-work?
     "/proc/" g_lev_pid @ int>s str_cat "/stat" str_cat file_read not if str_free 0 ret end
     let a n in
         # PID (NAME) STATE ...
-        a n 41 last_index_of_byte 2 + a + c@ dup 82 == swap 68 == or
+        a n 41 last_index_of_byte 2 + a + u8@ dup 82 == swap 68 == or
         a n str_free
     end
 end
@@ -167,9 +167,9 @@ word ctl
         n strbuf_new 0
         let i in
             while i n < do
-                a i + c@
+                a i + u8@
                 let c in
-                    c 94 == i 1 + n < and if a i + 1 + c@ 64 - strbuf_append_char i 2 + i! else c strbuf_append_char i 1 + i! end
+                    c 94 == i 1 + n < and if a i + 1 + u8@ 64 - strbuf_append_char i 2 + i! else c strbuf_append_char i 1 + i! end
                 end
             end
         end

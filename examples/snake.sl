@@ -49,7 +49,7 @@ end
 word put_head
     let g:Game place in
         g.body@ place da_push g.body!
-        g.board@ place + 1 c!
+        g.board@ place + 1 u8!
     end
 end
 
@@ -58,7 +58,7 @@ end
 word drop_tail
     let g:Game in
         g.body@ 0 da_remove nip
-        let place in g.board@ place + 0 c! end
+        let place in g.board@ place + 0 u8! end
     end
 end
 
@@ -120,7 +120,7 @@ word place_food
         WIDTH HEIGHT * for i in
             r i + WIDTH HEIGHT * floormod
             let place in
-                g.board@ place + c@ 0 == if place g.food! ret end
+                g.board@ place + u8@ 0 == if place g.food! ret end
             end
         end
         State.won g.state!
@@ -139,7 +139,7 @@ word step
             let eats in
                 # (the tail goes first: the head may follow into its place)
                 eats not if g drop_tail end
-                g.board@ place + c@ if State.lost g.state! ret end
+                g.board@ place + u8@ if State.lost g.state! ret end
                 g place put_head
                 eats if g r place_food end
             end
@@ -163,7 +163,7 @@ word draw
                 let place in
                     out
                     place g.food@ == if '*'
-                    elif g.board@ place + c@ if 'o'
+                    elif g.board@ place + u8@ if 'o'
                     else '.'
                     end
                     bw_char drop
@@ -198,7 +198,7 @@ end
 #read_key [*] -> [* | c:byte]
 # The key that was pressed, 0 for none (standard input does not wait).
 word read_key
-    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf c@ else 0 end end
+    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf u8@ else 0 end end
 end
 
 #play [*, g:Game | frame_ms:int] -> [*]

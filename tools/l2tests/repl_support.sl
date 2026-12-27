@@ -203,11 +203,11 @@ word pty-text
             0
             with i in
                 while i @ n < do
-                    a i @ + c@
+                    a i @ + u8@
                     let c in
                         c 27 == if
                             i i @ 2 + !
-                            while i @ n < if a i @ + c@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
+                            while i @ n < if a i @ + u8@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
                                 i i @ 1 + !
                             end
                         else

@@ -82,7 +82,7 @@ word sockets
     let low fd:Fd sa in
         fd set_nonblocking drop
         fd sa sock_name ignore
-        sa 2 + c@ 256 * sa 3 + c@ +
+        sa 2 + u8@ 256 * sa 3 + u8@ +
         sa 64 free
         let port in
             try

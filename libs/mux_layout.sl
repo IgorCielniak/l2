@@ -173,7 +173,7 @@ word __mux_replace
     let n:MuxNode new:MuxNode in
         n.up@ let up:MuxNode in
             up new.up!
-            up if up.kids@ new n __mux_index da_set end
+            up if up.kids@ new n __mux_index swap da_set_at end
             0 as MuxNode n.up!
             n.row@ new.row! n.col@ new.col! n.rows@ new.rows! n.cols@ new.cols!
         end
@@ -224,7 +224,7 @@ word __mux_replace_kid
     let kid:MuxNode n:MuxNode in
         n.up@ let up:MuxNode in
             up kid.up!
-            up if up.kids@ kid n __mux_index da_set end
+            up if up.kids@ kid n __mux_index swap da_set_at end
             0 as MuxNode n.up!
         end
         kid n.row@ n.col@ n.rows@ n.cols@ mux_place
@@ -481,7 +481,7 @@ end
 word __layout_sum
     0 let text:str sum in
         text.len for i in
-            sum 1 shr sum 1 band 15 shl + text.ptr i + c@ + 0xffff band sum!
+            sum 1 shr sum 1 band 15 shl + text.ptr i + u8@ + 0xffff band sum!
         end
         sum
     end
@@ -505,7 +505,7 @@ word __past let s:str n in s.ptr n + s.len n - end end
 word __layout_number
     let s:str in
         0 let n in
-            while s.len 0 > if s.ptr c@ '0' - 10 u< n 10000 < and else 0 end do n 10 * s.ptr c@ '0' - + n! s 1 __past s! end
+            while s.len 0 > if s.ptr u8@ '0' - 10 u< n 10000 < and else 0 end do n 10 * s.ptr u8@ '0' - + n! s 1 __past s! end
             s n 10000 <= if n else 0 end
         end
     end
@@ -515,7 +515,7 @@ end
 # `COLSxROWS` at its start, 0 0: there is none.
 word __layout_size
     __layout_number let s:str cols in
-        cols 0 > s.len 0 > and if s.ptr c@ 'x' == else 0 end not if s 0 0 ret end
+        cols 0 > s.len 0 > and if s.ptr u8@ 'x' == else 0 end not if s 0 0 ret end
         s 1 __past __layout_number let rows in cols rows rows 0 == if nip 0 swap end end
     end
 end
@@ -525,11 +525,11 @@ end
 word __layout_skip
     let s:str in
         s.len 2 < if s ret end
-        s.ptr c@ ',' != if s ret end
+        s.ptr u8@ ',' != if s ret end
         1 let at in
-            while at s.len < if s.ptr at + c@ '0' - 10 u< else 0 end do at 1 + at! end
+            while at s.len < if s.ptr at + u8@ '0' - 10 u< else 0 end do at 1 + at! end
             at 1 == if s ret end
-            at s.len < if s.ptr at + c@ 'x' == if s ret end end
+            at s.len < if s.ptr at + u8@ 'x' == if s ret end end
             s at __past
         end
     end
@@ -545,7 +545,7 @@ word __layout_read
             # (its place and, for a pane, its number)
             3 for rest __layout_skip rest! end
             0 let kind in
-                rest.len if rest.ptr c@ let c_ in c_ '{' == if MUX_COLUMNS kind! elif c_ '[' == if MUX_ROWS kind! end end end
+                rest.len if rest.ptr u8@ let c_ in c_ '{' == if MUX_COLUMNS kind! elif c_ '[' == if MUX_ROWS kind! end end end
                 kind if kind __mux_branch else 0 mux_leaf end let n:MuxNode in
                     rows n.rows! cols n.cols!
                     kind 0 == if rest n ret end
@@ -560,7 +560,7 @@ word __layout_read
                             else n kid __mux_under end
                         end
                         rest.len 0 == if n mux_nodes_free s 0 as MuxNode ret end
-                        rest.ptr c@ let c_ in
+                        rest.ptr u8@ let c_ in
                             c_ ',' == if continue end
                             c_ kind MUX_COLUMNS == if '}' else ']' end == n mux_kids 1 > and if break end
                             n mux_nodes_free s 0 as MuxNode ret

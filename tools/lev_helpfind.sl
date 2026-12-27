@@ -597,7 +597,7 @@ global g_hf_same                # the groups that scripts added (a strlist)
 # The spaces the line starts with.
 word hf-spaces
     let a n in
-        0 while dup n < if a over + c@ 32 == else 0 end do 1 + end
+        0 while dup n < if a over + u8@ 32 == else 0 end do 1 + end
     end
 end
 
@@ -614,8 +614,8 @@ word hf-gap
                     k a n k utf8-len-at + k! col 1 + col!
                 end
                 i 2 == col HELP_COL == and k n < and k 2 > and if
-                    a k + c@ 32 != a k + 1 - c@ 32 == and a k + 2 - c@ 32 == and if
-                        k while dup i > if a over + 1 - c@ 32 == else 0 end do 1 - end k ret
+                    a k + u8@ 32 != a k + 1 - u8@ 32 == and a k + 2 - u8@ 32 == and if
+                        k while dup i > if a over + 1 - u8@ 32 == else 0 end do 1 - end k ret
                     end
                 end
             end
@@ -632,7 +632,7 @@ end
 # The first byte from pos on that is no space.
 word hf-after
     let a n i in
-        while i n < if a i + c@ 32 == else 0 end do i 1 + i! end
+        while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
         i
     end
 end
@@ -644,7 +644,7 @@ word hf-names
     let sb r la ln in
         sb la ln strbuf_append 32 strbuf_append_char drop
         # (a command's row: the names doc-cmd has for it)
-        ln 1 > if la c@ 58 == else 0 end if
+        ln 1 > if la u8@ 58 == else 0 end if
             g_cmddocs @ da_len for i in
                 g_cmddocs @ i da_get let c in
                     c 16 + @ c 24 + @ la ln streq if
@@ -681,7 +681,7 @@ word hf-called-key
             la ln "no" starts_with? if la 2 + la! ln 2 - ln! end
             sb ": " strbuf_append la ln opt-id dup if opt-short strbuf_append else drop end ret
         end
-        ln 1 > if la c@ 58 == else 0 end if
+        ln 1 > if la u8@ 58 == else 0 end if
             # (`:w` of `:w [FILE]` and `:sav` of `:sav[!] FILE`)
             la 1 + ln 1 - 91 index_of_byte let k in k 0 > if k 1 + ln! end end
             la ln "[!]" ends_with? if ln 3 - ln! end
@@ -767,8 +767,8 @@ end
 word hf-shown?
     let r a n in
         r @ r 8 + @ "profiling" streq r @ r 8 + @ "live" streq or not if 0 ret end
-        a c@ 58 == if 0 ret end
-        a n 32 index_of_byte 0 >= a c@ 128 >= or
+        a u8@ 58 == if 0 ret end
+        a n 32 index_of_byte 0 >= a u8@ 128 >= or
     end
 end
 
@@ -1245,7 +1245,7 @@ word hf-move g_hf_sel @ + hf-row-count 1 - min 0 max g_hf_sel! end
 # The last word typed taken back.
 word hf-cut-word
     g_hf_q @ strbuf_str rtrim let a n in
-        n while dup 0 > if a over + 1 - c@ 32 != else 0 end do 1 - end
+        n while dup 0 > if a over + 1 - u8@ 32 != else 0 end do 1 - end
         g_hf_q @ swap strbuf_truncate drop
     end
     -1 g_hf_at! hf-search
@@ -1347,7 +1347,7 @@ word hf-hit-text
             dup let start from in
                 pos start - sb strbuf_len + 12 + w > pos start 20 + > and if
                     # (a word's start a little before it)
-                    pos 16 - while dup start > if e.text@ over + 1 - c@ 32 != else 0 end do 1 - end from!
+                    pos 16 - while dup start > if e.text@ over + 1 - u8@ 32 != else 0 end do 1 - end from!
                 end
                 from start > if sb "… " strbuf_append drop end
                 sb e.text@ from + e.text_len@ from - strbuf_append

@@ -152,7 +152,7 @@ word shq shell_quote end
 # The text's lines (as Python's splitlines: no empty last line).
 word line-list
     dup 0 == if 2drop strlist_new ret end
-    2dup + 1 - c@ 10 == if 1 - end
+    2dup + 1 - u8@ 10 == if 1 - end
     lines
 end
 
@@ -540,7 +540,7 @@ word vars-uses
                 i @ + 13 + i swap !
                 0 i @
                 with v p in
-                    while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
+                    while a @ p @ + u8@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
                     a @ n @ i @ vars-line
                     with l ln in
                         v @ 8 + size @ > if
@@ -571,7 +571,7 @@ word vars-size
         i @ 0 >= assert-true
         0 i @ 17 +
         with v p in
-            while a @ p @ + c@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
+            while a @ p @ + u8@ hex_digit_value dup 0 >= do v v @ 16 * rot + ! p p @ 1 + ! end drop
             a @ n @ str_free
             v @
         end
@@ -674,12 +674,12 @@ word rel root nip 1 + drop-front end
 
 #rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
-word rstrip-nl while dup 0 > if 2dup + 1 - c@ 10 == else 0 end do 1 - end end
+word rstrip-nl while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end end
 
 #strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
 word strip-nl
-    while dup 0 > if over c@ 10 == else 0 end do 1 drop-front end
+    while dup 0 > if over u8@ 10 == else 0 end do 1 drop-front end
     rstrip-nl
 end
 
@@ -1164,7 +1164,7 @@ word doc-source
         sl @ strlist_len upto
             sl @ over strlist_get
             with i a n in
-                while n @ 0 > if a @ n @ + 1 - c@ is_space? else 0 end do n @ 1 - n swap ! end
+                while n @ 0 > if a @ n @ + 1 - u8@ is_space? else 0 end do n @ 1 - n swap ! end
                 sb @ a @ n @ strbuf_append drop
                 i @ sl @ strlist_len 1 - < if sb @ 10 strbuf_append_char drop end
             end
@@ -2159,7 +2159,7 @@ test-each "repl commands"
     ( "--repl;lib.sl" 0 "3 cube\n:stack\n:show\n" )
     ( "--repl" 1 "word sq dup * end\n:type sq\n:stack\n4 sq\n:stack\n:words sq\n:doc nosuch\n:help\n:frob\n" )
     ( "--repl" 0 "word sq dup * end 3 sq\n:stack\nword decl \"sq\" 1 1 ct-definition-set-effect drop end\ncompile-time decl\n:effect sq\nword h '#' '\"' + end h\n:stack\n:type syscall\n:type ct-definition-set-effect\n:doc ct-definition-set-effect\n" )
-    ( "--repl" 0 "import str.sl\n\"ab\" drop c@ puti cr\n\"ab\" str_copy puts\n\"abc\" \"def\" str_cat puts\nword f \"x\" \"y\" str_cat puts end\nf\n\"hi\" puti cr drop\n1 1 + puti cr\n" )
+    ( "--repl" 0 "import str.sl\n\"ab\" drop u8@ puti cr\n\"ab\" str_copy puts\n\"abc\" \"def\" str_cat puts\nword f \"x\" \"y\" str_cat puts end\nf\n\"hi\" puti cr drop\n1 1 + puti cr\n" )
     need-l2s
     with aa an col ia in_ in
         beside-stdlib
@@ -2301,7 +2301,7 @@ end
 # Whether the string is not empty and all digits.
 word digits?
     dup 0 == if 2drop 0 ret end
-    with a n in 1 n @ upto a @ + c@ is_digit? and end end
+    with a n in 1 n @ upto a @ + u8@ is_digit? and end end
 end
 
 #profile-rows [*, addr | len] -> [*, addr | len]
@@ -2632,7 +2632,7 @@ word rsplit3
         with pos k in
             while k @ 0 > pos @ 0 > and do
                 pos @ 1 - pos swap !
-                a @ pos @ + c@ 32 == if k @ 1 - k swap ! end
+                a @ pos @ + u8@ 32 == if k @ 1 - k swap ! end
             end
             k @ 0 == if
                 a @ pos @
@@ -2742,7 +2742,7 @@ word safe-label
     with a n in
         n @ 3 * 2 + strbuf_new
         n @ upto
-            a @ + c@
+            a @ + u8@
             with c in
                 c @ 128 < if c @ is_alnum? c @ 95 == or else 0 end if
                     c @ strbuf_append_char
@@ -2752,7 +2752,7 @@ word safe-label
             end
         end
         strbuf_detach
-        dup if over c@ is_digit? if "_" 2swap str_cat end end
+        dup if over u8@ is_digit? if "_" 2swap str_cat end end
     end
 end
 
@@ -2846,7 +2846,7 @@ word golden-word-asm
             sl @ strlist_len upto
                 sl @ swap strlist_get
                 with l ln in
-                    ln @ if l @ c@ is_space? not else 0 end if
+                    ln @ if l @ u8@ is_space? not else 0 end if
                         l @ ln @ asm-head
                         with h hn hd in
                             hd @ h @ hn @ "w_" starts_with? and if
@@ -3411,7 +3411,7 @@ word clean
     with v in
         v @ json_type match
             [JSON_STRING] =>
-                v @ json_str dup if over c@ 1 == else 0 end if
+                v @ json_str dup if over u8@ 1 == else 0 end if
                     with a n in 16 strbuf_new 0 strbuf_append_char a @ n @ 1 drop-front strbuf_append strbuf_detach end
                     json_new_str
                 else 2drop v @ end
@@ -4072,7 +4072,7 @@ test "the compile-time helper without nasm, ld or cc"
             end
             "cache/l2s" scratch-path na @ nn @ path_join file_read drop
             with ha hn in
-                ha @ 16 + c@ 2 assert=
+                ha @ 16 + u8@ 2 assert=
                 ha @ hn @ "libm.so.6" contains? assert-true
             end
         end

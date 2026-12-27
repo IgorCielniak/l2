@@ -130,7 +130,7 @@ end
 
 word main
     1 argv@ dup strlen parse_int drop 2 argv@ dup strlen parse_int drop let seed runs in
-        64 strbuf_new g_last! g_prefix 2 c!
+        64 strbuf_new g_last! g_prefix 2 u8!
         runs for i in
             seed i + g_seed! RNG_SIZE alloc g_seed @ xs64_init g_rng!
             fuzz_run

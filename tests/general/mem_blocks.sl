@@ -54,13 +54,13 @@ word copy
     let d s n in
         n 0 max upto let i in
             d s > if n 1 - i - else i end
-            let j in want @ d + j + want @ s + j + c@ c! end
+            let j in want @ d + j + want @ s + j + u8@ u8! end
         end end
         area @ d + area @ s + n memmove
         n "memmove" check
         d s - abs n >= if
             mix
-            n 0 max upto let i in want @ d + i + want @ s + i + c@ c! end end
+            n 0 max upto let i in want @ d + i + want @ s + i + u8@ u8! end end
             area @ d + area @ s + n memcpy n != swap area @ d + != or if n "memcpy's result" fail end
             n "memcpy" check
         end
@@ -92,7 +92,7 @@ word fills
         3 upto let k in
             k 0 == if 0 elif k 1 == if AREA n - else AREA n - 1 + rnd end
             let at in
-                n upto want @ at + + 0x15 c! end
+                n upto want @ at + + 0x15 u8! end
                 area @ at + n 0x715 memset_bytes
                 n "memset_bytes" check
             end
@@ -116,10 +116,10 @@ word compares
             4 upto let k in
                 k 0 == if 0 elif k 1 == if n 1 - else n rnd end
                 let i in
-                    q i + c@ let was in
-                        q i + 200 c!
+                    q i + u8@ let was in
+                        q i + 200 u8!
                         # a later difference does not count
-                        n 1 - i > if q n + 1 - 0 c! end
+                        n 1 - i > if q n + 1 - 0 u8! end
                         p q n memcmp was 200 - != if n "memcmp" fail end
                         q p n memcmp 200 was - != if n "memcmp" fail end
                         p q n memeq if n "memeq" fail end
@@ -135,7 +135,7 @@ end
 #find [*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find
     let a n b in
-        n 0 max upto let i in a i + c@ b == if i ret end end end
+        n 0 max upto let i in a i + u8@ b == if i ret end end end
         -1
     end
 end
@@ -143,7 +143,7 @@ end
 #find-last [*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find-last
     let a n b in
-        n 0 max upto let i in a n + 1 - i - c@ b == if n 1 - i - ret end end end
+        n 0 max upto let i in a n + 1 - i - u8@ b == if n 1 - i - ret end end end
         -1
     end
 end
@@ -158,9 +158,9 @@ word searches
             elif k 1 == if AREA n -
             else AREA n - 1 + rnd end
             area @ + let a in
-                a area @ > if a 1 - 7 c! end
-                a n + area @ AREA + < if a n + 7 c! end
-                k 1 > n 0 > and if a n rnd + 7 c! a n rnd + 7 c! end
+                a area @ > if a 1 - 7 u8! end
+                a n + area @ AREA + < if a n + 7 u8! end
+                k 1 > n 0 > and if a n rnd + 7 u8! a n rnd + 7 u8! end
                 a n 7 index_of_byte a n 7 find != if n "index_of_byte" fail end
                 a n 7 last_index_of_byte a n 7 find-last != if n "last_index_of_byte" fail end
                 a n 1 index_of_byte a n 1 find != if n "index_of_byte" fail end
@@ -171,11 +171,11 @@ word searches
         # strlen, the 0 the last byte there is
         n AREA < if
             area @ AREA 200 memset_bytes
-            area @ AREA + 1 - 0 c!
+            area @ AREA + 1 - 0 u8!
             area @ AREA + 1 - n - strlen n != if n "strlen" fail end
             # and with a 0 before the string
             n 1 + AREA < if
-                area @ AREA + 2 - n - 0 c!
+                area @ AREA + 2 - n - 0 u8!
                 area @ AREA + 1 - n - strlen n != if n "strlen" fail end
             end
         end

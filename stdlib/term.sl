@@ -46,11 +46,11 @@ word term_goto
     let row col in
         48 alloc
         let b in
-            b 27 c! b 1 + 91 c!
+            b 27 u8! b 1 + 91 u8!
             b 2 + row 10 0 uint>buf
-            dup 59 c! 1 +
+            dup 59 u8! 1 +
             col 10 0 uint>buf
-            dup 72 c! 1 +
+            dup 72 u8! 1 +
             b - b swap write_buf
             b 48 free
         end

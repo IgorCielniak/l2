@@ -218,8 +218,8 @@ word __lrw_read
                                     end
                                 end
                                 kind LK_PUNCT == if
-                                    t c@ dup '(' == swap '[' == or if par 1 + par! end
-                                    t c@ dup ')' == swap ']' == or if par 1 - par! end
+                                    t u8@ dup '(' == swap '[' == or if par 1 + par! end
+                                    t u8@ dup ')' == swap ']' == or if par 1 - par! end
                                 end
                                 kind LK_WORD == if named not t tn __lrw_defines? and else 0 end named!
                                 # (match's => opens its clause)
@@ -258,7 +258,7 @@ end
 word __lrw_name_len
     let a n in
         0
-        while dup n < if a over + c@ dup is_alnum? swap '_' == or else 0 end do 1 + end
+        while dup n < if a over + u8@ dup is_alnum? swap '_' == or else 0 end do 1 + end
     end
 end
 
@@ -280,7 +280,7 @@ word __lrw_hole
                 let u un in r.ar@ u un arena_strdup p.textn! p.text! u un str_free end
                 ret
             end
-            at 1 + tn < if t at 1 + + c@ '$' == else 0 end
+            at 1 + tn < if t at 1 + + u8@ '$' == else 0 end
             let many in
                 at 1 + many +
                 let from in
@@ -292,7 +292,7 @@ word __lrw_hole
                         t from + n
                         t from n + + tn from n + -
                         let na nn s sn in
-                            sn 1 > if s c@ ':' == else 0 end if
+                            sn 1 > if s u8@ ':' == else 0 end if
                                 s 1 + sn 1 - __lrw_name_len
                                 let kn in
                                     s 1 + kn __lrw_kind? not if
@@ -360,7 +360,7 @@ word __lrw_parse
                         r ":asm words are not matched" str_copy __lrw_fail break
                     end
                     kind LK_STRING == kind LK_QUOTE == or if
-                        tn 2 < if 1 else t tn + 1 - c@ t c@ != end if
+                        tn 2 < if 1 else t tn + 1 - u8@ t u8@ != end if
                             r t tn "%.30s: its closing quote is missing" sprintf __lrw_fail break
                         end
                     end
@@ -698,7 +698,7 @@ word __lrw_bounds
                                 to
                                 let at in
                                     while at g < do
-                                        __lrw_a @ at + c@
+                                        __lrw_a @ at + u8@
                                         let c in
                                             c 10 == all not and if break end
                                             c '#' == if
@@ -804,9 +804,9 @@ end
 word __lrw_indent
     let pos in
         pos
-        while dup 0 > if __lrw_a @ over + 1 - c@ 10 != else 0 end do 1 - end
+        while dup 0 > if __lrw_a @ over + 1 - u8@ 10 != else 0 end do 1 - end
         dup
-        while dup pos < if __lrw_a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+        while dup pos < if __lrw_a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
         over - swap __lrw_a @ + swap
     end
 end
@@ -892,8 +892,8 @@ word __lrw_left
         __lrw_open @ if
             # (what comes after it on the line goes on the next)
             pl.end@
-            while dup __lrw_n @ < if __lrw_a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
-            dup __lrw_n @ < if __lrw_a @ swap + c@ 10 != else drop 0 end if
+            while dup __lrw_n @ < if __lrw_a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+            dup __lrw_n @ < if __lrw_a @ swap + u8@ 10 != else drop 0 end if
                 sb pl __lrw_newline drop 0 __lrw_open!
             end
         end
@@ -932,7 +932,7 @@ word __lrw_make
                     # (nodes that start with a comment: on a line of their own)
                     q.kind@ LRW_NODES == if
                         pl.slots@ q.slot@ LrwSlot.size * +
-                        let s:LrwSlot in __lrw_a @ s.start@ + c@ '#' == if 1 __lrw_open! end end
+                        let s:LrwSlot in __lrw_a @ s.start@ + u8@ '#' == if 1 __lrw_open! end end
                     end
                     j if sb pl m j __lrw_before drop end
                     0 __lrw_open!
@@ -1089,14 +1089,14 @@ end
 # line when nothing else is on it.
 word __lrw_removed
     let sb pos in
-        while pos __lrw_n @ < if __lrw_a @ pos + c@ dup 32 == swap 9 == or else 0 end do pos 1 + pos! end
-        pos __lrw_n @ < if __lrw_a @ pos + c@ 10 == else 1 end
+        while pos __lrw_n @ < if __lrw_a @ pos + u8@ dup 32 == swap 9 == or else 0 end do pos 1 + pos! end
+        pos __lrw_n @ < if __lrw_a @ pos + u8@ 10 == else 1 end
         let last in
             last not if pos ret end
-            while sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - c@ dup 32 == swap 9 == or else 0 end do
+            while sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ dup 32 == swap 9 == or else 0 end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
-            sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - c@ 10 == else 1 end
+            sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ 10 == else 1 end
             pos __lrw_n @ < and if pos 1 + else pos end
         end
     end
@@ -1174,7 +1174,7 @@ word __lrw_add_dir
             dl dl_len for i in
                 dl i dl_name
                 let na nn in
-                    na c@ '.' == if continue end
+                    na u8@ '.' == if continue end
                     d dn "." streq if na nn str_copy else d dn na nn path_join end
                     let p pn in
                         p pn is_dir? if

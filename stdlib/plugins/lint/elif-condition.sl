@@ -3,7 +3,7 @@
 #   l2s -W elif-condition app.sl
 #
 #   x 0 == if ...
-#   elif n 0 > if a c@ '#' == else 0 end if ...     # wrong
+#   elif n 0 > if a u8@ '#' == else 0 end if ...     # wrong
 #   elif a n first-is-hash? if ...                  # right: a word has the test
 #
 # The first `if` after an `elif` is the elif's own, so `end` closes the whole

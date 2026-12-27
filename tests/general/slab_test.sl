@@ -21,7 +21,7 @@ word main
     # slab_reset gives everything back (hshutdown hma's region under it);
     # slab works again after it
     slab_reset hshutdown
-    40 slab_alloc dup 40 66 memset_bytes dup c@ puti cr slab_free
+    40 slab_alloc dup 40 66 memset_bytes dup u8@ puti cr slab_free
     5000 slab_alloc dup slab_size puti cr slab_free
     slab_reset hshutdown
     0

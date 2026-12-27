@@ -85,7 +85,7 @@ word _fs_cpath
         elif a n 0 index_of_byte 0 >= if
             -22
         else
-            buf a n memcpy + 0 c!
+            buf a n memcpy + 0 u8!
             buf
         end
     end
@@ -98,7 +98,7 @@ end
 #__fs_strip_slashes [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Drops trailing slashes, keeping at least one byte.
 word __fs_strip_slashes
-    while dup 1 > if 2dup + 1 - c@ 47 == else 0 end do 1 - end
+    while dup 1 > if 2dup + 1 - u8@ 47 == else 0 end do 1 - end
 end
 
 #path_base [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -109,7 +109,7 @@ word path_base
     let a n in
         n 0 == if
             a 0
-        elif n 1 == a c@ 47 == and if
+        elif n 1 == a u8@ 47 == and if
             a 1
         else
             a n 47 last_index_of_byte 1 +
@@ -128,7 +128,7 @@ word path_dir
         dup 0 < if
             drop "."
         else
-            while dup 0 > if a over + 1 - c@ 47 == else 0 end do 1 - end
+            while dup 0 > if a over + 1 - u8@ 47 == else 0 end do 1 - end
             dup 0 == if drop a 1 else a swap end
         end
     end
@@ -157,7 +157,7 @@ end
 
 #is_absolute? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path starts with '/'.
-word is_absolute? 0 > if c@ 47 == else drop 0 end end
+word is_absolute? 0 > if u8@ 47 == else drop 0 end end
 
 #path_join [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, own addr:ptr | len:int]
 # a and b as one path, with one '/' between them, as a new string (free it
@@ -168,8 +168,8 @@ word path_join
     let a an b bn in
         an 0 == if b bn str_copy ret end
         bn 0 == if a an str_copy ret end
-        while an 0 > if a an + 1 - c@ 47 == else 0 end do an 1 - an! end
-        while bn 0 > if b c@ 47 == else 0 end do b 1 + b! bn 1 - bn! end
+        while an 0 > if a an + 1 - u8@ 47 == else 0 end do an 1 - an! end
+        while bn 0 > if b u8@ 47 == else 0 end do b 1 + b! bn 1 - bn! end
         an bn + 1 + strbuf_new a an strbuf_append 47 strbuf_append_char b bn strbuf_append
         strbuf_detach
     end
@@ -262,7 +262,7 @@ word mkdir 511 mkdir_mode end
 word mkdir_p
     1 with a n i in
         while i @ n @ < do
-            a @ i @ + c@ 47 == if
+            a @ i @ + u8@ 47 == if
                 a @ i @ mkdir dup 0 < over -17 != and if ret end drop
             end
             i i @ 1 + !
@@ -541,7 +541,7 @@ word listdir
                             dl 16 + @
                             dl 8 + @ strbuf_len __dl_put
                             nl __dl_put
-                            rec 18 + c@ __dl_put drop
+                            rec 18 + u8@ __dl_put drop
                             dl 8 + @ na nl strbuf_append 0 strbuf_append_char drop
                             dl dup @ 1 + !
                         end
@@ -852,7 +852,7 @@ word __fs_tmp_name
         let sb buf in
             buf 12 0 syscall.getrandom drop
             12 upto
-                buf swap + c@ 36 % hex_char
+                buf swap + u8@ 36 % hex_char
                 sb swap strbuf_append_char drop
             end
             buf 16 free

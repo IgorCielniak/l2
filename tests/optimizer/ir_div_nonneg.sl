@@ -21,7 +21,7 @@ word pow2 1023 band dup 16 / swap 16 % end noinline
 word across 1023 band dup 8 / swap 4 % rot * -rot + swap end noinline
 
 #byte [* | p] -> [* | v]
-word byte c@ 7 % end noinline
+word byte u8@ 7 % end noinline
 
 #shifted [* | x] -> [* | v]
 word shifted 3 shr 9 / end noinline

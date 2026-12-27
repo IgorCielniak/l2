@@ -568,10 +568,10 @@ word o-expr
                 c-pure @ if bad end
                 n 0 kid o-expr
                 n nx match
-                    [0] => " 7 band D0 drop + c@" o
+                    [0] => " 7 band D0 drop + u8@" o
                     [1] => " D0 nip +" o
-                    [2] => " D1 nip D1 drop c@ + +" o
-                    [_] => " D0 + c@ +" o
+                    [2] => " D1 nip D1 drop u8@ + +" o
+                    [_] => " D0 + u8@ +" o
                 end
             [_] => bad
         end
@@ -1501,7 +1501,7 @@ word run-expr
                 n nx r-asm
             [E_EMBED] =>
                 n 0 kid run-expr r-st @ if drop 0 ret end
-                n nx match [0] => 7 band ff-data0 drop + c@ [1] => ff-data0 nip + [_] => 0 drop end
+                n nx match [0] => 7 band ff-data0 drop + u8@ [1] => ff-data0 nip + [_] => 0 drop end
             [E_FAIL] =>
                 n 0 kid run-expr r-st @ if drop 0 ret end
                 1023 band 500 - dup 0 < if r-v! R_THROW r-st! 0 end
@@ -1869,7 +1869,7 @@ global m-nodes                          # how many nodes it may still have
 
 #m-name [*] -> [* | c]
 # A name, of few: many are shadowed.
-word m-name "a b c d x y" g-pick drop c@ end
+word m-name "a b c d x y" g-pick drop u8@ end
 
 #m-var [* | kinds] -> [* | v]
 # A variable seen here, of a kind in the mask (-1: none).
@@ -2124,7 +2124,7 @@ word m-expr
             elif r 95 < c-pure @ c-def @ or not and if E_FAIL 0 0 nd f 1 - m-expr n+
             elif r 96 < if E_ENUM 0 5 g-int 0 nd
             elif r 97 < c-pure @ not and if
-                V_LET m-name new-var V_LET "a b c" g-pick drop c@ new-var drop V_LET "d x y" g-pick drop c@ new-var drop
+                V_LET m-name new-var V_LET "a b c" g-pick drop u8@ new-var drop V_LET "d x y" g-pick drop u8@ new-var drop
                 0.3 g-chance let v def in
                     E_VARIANT v def nd
                     f m-cond n+ f 1 - m-expr n+ f 1 - m-expr n+
@@ -2405,7 +2405,7 @@ word m-def
                 i 0 == fl W_FUEL band and if V_FIXED
                 elif fl W_WITH band if V_WITH
                 else V_LET end
-                "abc" drop i + c@ new-var see
+                "abc" drop i + u8@ new-var see
             end
             fl W_GEN band if m-gen-body
             elif fl W_REG band if 0.35 g-chance if 1 m-asm else 1 2 4 g-int m-lets end
@@ -2518,9 +2518,9 @@ end
 word s-put
     let n i new in
         n i kid let old in
-            n nkids new i da_set
+            n nkids i new da_set_at
             s-keep? if 1 ret end
-            n nkids old i da_set
+            n nkids i old da_set_at
             0
         end
     end
@@ -2705,13 +2705,13 @@ word s-cases
     ff-cases @ da_len let nc in
         ff-cases @ da_clone let all in
             nc for i in
-                nc for j in ff-cases @ i j == if all i da_get else 0 end j da_set end
+                nc for j in ff-cases @ i j == if all i da_get else 0 end j swap da_set_at end
                 s-keep? if ret end
             end
-            nc for j in ff-cases @ all j da_get j da_set end
+            nc for j in ff-cases @ j all j da_get da_set_at end
             nc for i in
-                ff-cases @ 0 i da_set
-                s-keep? not if ff-cases @ all i da_get i da_set end
+                ff-cases @ i 0 da_set_at
+                s-keep? not if ff-cases @ i all i da_get da_set_at end
             end
         end
     end

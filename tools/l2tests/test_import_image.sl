@@ -410,7 +410,7 @@ word spoil-image
                 p pn a spoil-at @ n min file_write ignore
             else
                 0 spoil-at @ - n 1 - min
-                let k in a k + dup c@ 1 bxor c! end
+                let k in a k + dup u8@ 1 bxor u8! end
                 p pn a n file_write ignore
             end
         end

@@ -27,10 +27,10 @@ word below bw-rng@ swap rng_below end
 # Says one of the words, separated by spaces.
 word one-of
     let s:str in
-        1 s.len for i in s.ptr i + c@ ' ' == if 1 + end end below let k in
+        1 s.len for i in s.ptr i + u8@ ' ' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + c@ ' ' == end if
+                    i s.len == if 1 else s.ptr i + u8@ ' ' == end if
                         n k == if s.ptr at + i at - say " " say ret end
                         n 1 + n! i 1 + at!
                     end
@@ -79,10 +79,10 @@ end
 # Says one of the parts, separated by |.
 word a-part
     let s:str in
-        1 s.len for i in s.ptr i + c@ '|' == if 1 + end end below let k in
+        1 s.len for i in s.ptr i + u8@ '|' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + c@ '|' == end if
+                    i s.len == if 1 else s.ptr i + u8@ '|' == end if
                         n k == if s.ptr at + i at - say " " say ret end
                         n 1 + n! i 1 + at!
                     end

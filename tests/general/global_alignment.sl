@@ -88,7 +88,7 @@ word main
     slab-state misaligned puti 32 putc
     raw@ puti cr
     # (each still a cell of its own)
-    after-a -1 ! odd-a c@ odd-a 2 + c@ bor odd-b c@ bor puti cr
+    after-a -1 ! odd-a u8@ odd-a 2 + u8@ bor odd-b u8@ bor puti cr
     contended
     0
 end

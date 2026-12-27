@@ -53,7 +53,7 @@ word word-of
         [* s:str] when s.len 5 > => s puts s.len
         [* s] when s "no" streq => 0
         [""] => -1
-        [_ s] => s.ptr c@
+        [_ s] => s.ptr u8@
     end
 end
 

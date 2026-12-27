@@ -452,11 +452,11 @@ one digit after the point, always. As whole tenths they are integers:
 word tenths
   let s:str in
     0 s.len for i in
-      s.ptr i + c@ let c in
+      s.ptr i + u8@ let c in
         c '0' >= c '9' <= and if 10 * c '0' - + end
       end
     end
-    s.ptr c@ '-' == if neg end
+    s.ptr u8@ '-' == if neg end
   end
 end
 ```
@@ -514,7 +514,7 @@ end
 2. A digit's value is its byte less '0':
 
    ```
-   price.ptr i + c@ let c in
+   price.ptr i + u8@ let c in
      c '.' != if 10 * c '0' - + end
    end
    ```
@@ -531,7 +531,7 @@ import stdlib.sl
 word cents
   let price:str in
     0 price.len for i in
-      price.ptr i + c@ let c in
+      price.ptr i + u8@ let c in
         c '.' != if 10 * c '0' - + end
       end
     end

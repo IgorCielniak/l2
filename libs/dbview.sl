@@ -216,7 +216,7 @@ end
 #__dbv_hash [*, h:int, p:ptr | n:int] -> [* | h:int]
 word __dbv_hash
     let h p n in
-        n for i in h p i + c@ bxor 0x100000001b3 * h! end
+        n for i in h p i + u8@ bxor 0x100000001b3 * h! end
         h
     end
 end
@@ -407,7 +407,7 @@ word dbv_cell_text
             [SqKind.blob] =>
                 sb "x'" strbuf_append
                 cell.n@ 24 min for i in
-                    cell.v@ as ptr i + c@ let b in b 16 < if '0' strbuf_append_char end b strbuf_append_hex end
+                    cell.v@ as ptr i + u8@ let b in b 16 < if '0' strbuf_append_char end b strbuf_append_hex end
                 end
                 cell.total@ 24 > if "…" strbuf_append end
                 "' " strbuf_append cell.total@ strbuf_append_int cell.total@ 1 == if " byte" else " bytes" end strbuf_append
@@ -415,7 +415,7 @@ word dbv_cell_text
                 cell.v@ as ptr cell.n@ let s:str in
                     0 let from in
                         s.len for i in
-                            s.ptr i + c@ let b in
+                            s.ptr i + u8@ let b in
                                 b 32 < b 127 == or if
                                     sb s.ptr from + i from - strbuf_append b '\n' == if "↵" elif b '\t' == if "→" else "·" end strbuf_append sb!
                                     i 1 + from!
@@ -511,7 +511,7 @@ end
 # Whether a number's text can have this in it (1.5e-07, -Inf).
 word __dbv_in_number?
     let text:str in
-        text.len for i in "0123456789.+-eEinfINF" text.ptr i + c@ index_of_byte 0 < if 0 ret end end
+        text.len for i in "0123456789.+-eEinfINF" text.ptr i + u8@ index_of_byte 0 < if 0 ret end end
         1
     end
 end
@@ -1246,12 +1246,12 @@ word __dbv_word
     let p n at in
         begin
             at n >= if n "" ret end
-            p at + c@ at 1 + n < if p at + 1 + c@ else 0 end let c d in
+            p at + u8@ at 1 + n < if p at + 1 + u8@ else 0 end let c d in
                 c 33 < if at 1 + at!
-                elif c '-' == d '-' == and if while at n < if p at + c@ '\n' != else 0 end do at 1 + at! end
+                elif c '-' == d '-' == and if while at n < if p at + u8@ '\n' != else 0 end do at 1 + at! end
                 elif c '/' == d '*' == and if
                     at 2 + at!
-                    while at 1 + n < if p at + c@ '*' == p at + 1 + c@ '/' == and not else 0 end do at 1 + at! end
+                    while at 1 + n < if p at + u8@ '*' == p at + 1 + u8@ '/' == and not else 0 end do at 1 + at! end
                     at 2 + at!
                 else
                     at let from in
@@ -1260,9 +1260,9 @@ word __dbv_word
                                 at 1 + at!
                                 begin
                                     at n >= if break end
-                                    p at + c@ q == if
+                                    p at + u8@ q == if
                                         # (twice is one of them inside)
-                                        at 1 + n < q ']' != and if p at + 1 + c@ q == else 0 end if at 1 + at! else break end
+                                        at 1 + n < q ']' != and if p at + 1 + u8@ q == else 0 end if at 1 + at! else break end
                                     end
                                     at 1 + at!
                                 again
@@ -1271,7 +1271,7 @@ word __dbv_word
                         else
                             begin
                                 at n >= if break end
-                                p at + c@ let k in k is_alnum? k '_' == or k '$' == or k 127 > or not if break end end
+                                p at + u8@ let k in k is_alnum? k '_' == or k '$' == or k 127 > or not if break end end
                                 at 1 + at!
                             again
                             at from == if at 1 + at! end

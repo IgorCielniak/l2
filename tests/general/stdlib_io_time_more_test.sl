@@ -33,7 +33,7 @@ word files
         p pn rmdir puti cr
     end
     # the first byte through getc, then the rest of standard input
-    getc getc_buffer c@ swap puti 32 putc puti cr
+    getc getc_buffer u8@ swap puti 32 putc puti cr
     read_stdin puti 32 putc 2dup puts str_free
 end
 
@@ -47,7 +47,7 @@ end
 word log-time-ok?
     let a n in
         n 34 != if 0 ret end
-        a 4 + c@ 45 == a 10 + c@ 84 == and a 19 + c@ 90 == and
+        a 4 + u8@ 45 == a 10 + u8@ 84 == and a 19 + u8@ 90 == and
         a 21 + n 21 - "INFO stamped\n" streq and
     end
 end

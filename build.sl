@@ -405,8 +405,8 @@ word without-login
         let from in
             from
             let k in
-                while k un < if u k + c@ 47 != else 0 end do
-                    u k + c@ 64 == if u from u k + 1 + un k - 1 - str_cat ret end
+                while k un < if u k + u8@ 47 != else 0 end do
+                    u k + u8@ 64 == if u from u k + 1 + un k - 1 - str_cat ret end
                     k 1 + k!
                 end
             end

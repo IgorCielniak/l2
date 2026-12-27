@@ -6,11 +6,11 @@ import stdlib.sl
 # all of it is read before any of it is written.
 
 #fill [* | p] -> [*]
-word fill let p in 80 for p r@ 1 - + r@ 7 * 33 + 127 band c! end end end
+word fill let p in 80 for p r@ 1 - + r@ 7 * 33 + 127 band u8! end end end
 
 #sum [* | p] -> [* | h]
 # All 80 bytes, in their order.
-word sum let p in 7 80 for 31 * p r@ 1 - + c@ + 1000000007 % end end end
+word sum let p in 7 80 for 31 * p r@ 1 - + u8@ + 1000000007 % end end end
 
 #mixed [*, p | h] -> [* | h']
 word mixed swap sum + 31 * 1000000007 % end

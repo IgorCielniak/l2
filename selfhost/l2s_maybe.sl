@@ -76,16 +76,16 @@ word may-marks
         a n '[' index_of_byte 1 + 0 0 let i nth outs in
             i 0 == if ret end
             while i n < do
-                a i + c@ let c in
+                a i + u8@ let c in
                     c c-space? if i 1 + i! continue end
-                    c '#' == if while i n < if a i + c@ '\n' != else 0 end do i 1 + i! end continue end
+                    c '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end continue end
                     c ']' == if ret end
                     c '(' == if
                         # (code: a cell)
                         0 let deep in
                             while i n < do
-                                a i + c@ '(' == if deep 1 + deep! end
-                                a i + c@ ')' == if deep 1 - deep! end
+                                a i + u8@ '(' == if deep 1 + deep! end
+                                a i + u8@ ')' == if deep 1 - deep! end
                                 i 1 + i!
                                 deep 0 == if break end
                             end
@@ -93,7 +93,7 @@ word may-marks
                         nth 1 + nth! continue
                     end
                 end
-                i while dup n < if a over + c@ dup c-space? not swap dup ']' != swap '(' != and and else 0 end do 1 + end
+                i while dup n < if a over + u8@ dup c-space? not swap dup ']' != swap '(' != and and else 0 end do 1 + end
                 let e in
                     a i + e i - let t tn in
                         e i!
@@ -101,7 +101,7 @@ word may-marks
                         t tn "||" s= if ret end
                         t tn "own" s= t tn "tmp" s= or if continue end
                         # (the item before a bracket: `cmp:(...)`)
-                        i n < if a i + c@ '(' == else 0 end if continue end
+                        i n < if a i + u8@ '(' == else 0 end if continue end
                         t tn '|' index_of_byte let bar in
                             t bar 0 < if tn else bar end let base bn in
                                 ct-tb-n @ let s in
@@ -109,7 +109,7 @@ word may-marks
                                     ct-tb s + ct-tb-n @ s - kd-item-cells ct-tb-n s !
                                     let cells in
                                         bar 0 > nth 60 < and if
-                                            1 nth shl t bar + 1 + c@ '0' == let bit zero in
+                                            1 nth shl t bar + 1 + u8@ '0' == let bit zero in
                                                 outs 0 != zero not and if f.oute@ bit bor f.oute!
                                                 elif outs if f.out0@ bit bor f.out0!
                                                 elif zero if f.in0@ bit bor f.in0!
@@ -198,12 +198,12 @@ word may-tested
         v mv-mem? v mv-tag MV_NONZERO == or v mv-tag MV_ERR == or not if ret end
         v mv-site let s in
             s mz-kind dup MB_MAYBE == swap MB_TAKEN == or if
-                mz-st @ s + c@ MY_UN band if s MY_THERE mz-state! end
+                mz-st @ s + u8@ MY_UN band if s MY_THERE mz-state! end
             elif s mz-kind MB_BESIDE == if
                 mz-site @ s MemSite.[] MemSite.a@ let call in
                     mz-nsites @ for i in
                         mz-site @ i MemSite.[] let r:MemSite in
-                            r.a@ call == r.kind@ MB_MAYBE == and if mz-st @ i + c@ MY_UN band if i MY_THERE mz-state! end end
+                            r.a@ call == r.kind@ MB_MAYBE == and if mz-st @ i + u8@ MY_UN band if i MY_THERE mz-state! end end
                         end
                     end
                 end
@@ -217,7 +217,7 @@ end
 word may-note
     let s how what in
         # (tested on all ways that meet here: `l if l.how@ else 0 end if l ...` knows it)
-        mz-st @ s + c@ let st in st MY_UN band 0 != st MY_THERE MY_TOLD bor MY_NONE bor band MY_NONE == or not if ret end end
+        mz-st @ s + u8@ let st in st MY_UN band 0 != st MY_THERE MY_TOLD bor MY_NONE bor band MY_NONE == or not if ret end end
         s mz-kind MB_TAKEN == if
             may-telling @ how 8 band 0 == and if
                 1 mz-site @ s MemSite.[] MemSite.a@ shl let bit in
@@ -228,9 +228,9 @@ word may-note
             s MY_TOLD mz-state! ret
         end
         may-telling @ if
-            may-seen @ s + c@ 0 == if
-                may-seen @ s + 1 c!
-                s how what mz-st @ s + c@ may-tell
+            may-seen @ s + u8@ 0 == if
+                may-seen @ s + 1 u8!
+                s how what mz-st @ s + u8@ may-tell
             end
         end
         how 8 band 0 == if s MY_TOLD mz-state! end
@@ -389,7 +389,7 @@ word may-plus
                 v may-site? if
                     v mv-site mz-kind MB_TAKEN == if
                         # (address + number, or a number: only noted that it may be the last)
-                        may-telling @ mz-st @ v mv-site + c@ MY_UN band 0 != and v mv-off 0 == and if
+                        may-telling @ mz-st @ v mv-site + u8@ MY_UN band 0 != and v mv-off 0 == and if
                             1 mz-site @ v mv-site MemSite.[] MemSite.a@ shl may-self @ let m:MaybeFact in m.usee@ bor m.usee! end
                         end
                     elif v mv-site may-zero? not if v mv-site 4 mz-pc @ may-note end
@@ -506,7 +506,7 @@ word may-call
                 mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_get rot drop swap drop e lw-rec Def.file@ own-file? not and
             else 0 end let root in
                 # (a field read or set: its struct's address, the first argument)
-                e if e sw-own? else 0 end if e Entry.name@ e Entry.name_len@ + 1 - c@ dup '@' == swap '!' == or else 0 end let field in
+                e if e sw-own? else 0 end if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or else 0 end let field in
                 n for i in
                     mz-args @ i 8 * + @ f.ins@ i 8 * + @ let v how in
                         field if i 0 == if v may-deref end
@@ -571,7 +571,7 @@ word may-word
                 end
                 mz-pc @ 1 + mz-n @ < if mz-sdep @ mz-pc @ 1 + 8 * + @ else mz-end @ end mz-nin @ + let left in
                     o.a@ o.n@ fx-noret? f.ends@ or
-                    mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + c@ 0 == or end
+                    mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + u8@ 0 == or end
                     if 0 mz-alive! ret end
                     e if e Entry.flags@ 0x1000000000000 band else 0 end if
                         e fx-read
@@ -610,7 +610,7 @@ word may-op
         mz-inst @ pc 8 * + @ mz-load
         mz-nstk @ mz-nin @ mz-sdep @ pc 8 * + @ + != if MZ_DEPTH mz-fail ret end
         # (`as T`: the writer says that it is there)
-        may-casts @ pc + c@ mz-nstk @ min for i in i mz-top may-tested end
+        may-casts @ pc + u8@ mz-nstk @ min for i in i mz-top may-tested end
         mz-ops @ pc LogOp.[] mz-tgt @ pc 8 * + @ let o:LogOp t in
             o.kind@ match
                 [0 | 6 | 11 | 13] =>
@@ -660,7 +660,7 @@ word may-casts-of
         kd-ntn @ for i in
             kd-nt @ i KindNote.[] let t:KindNote in
                 t.pos@ at >= t.pos@ at mz-n @ LogOp.size * + < and t.what@ 3 band 2 == and if
-                    may-casts @ t.pos@ at - LogOp.size / + t.kind@ kd-cells 255 min c!
+                    may-casts @ t.pos@ at - LogOp.size / + t.kind@ kd-cells 255 min u8!
                 end
             end
         end
@@ -735,8 +735,8 @@ word may-walk
                 while mz-low @ mz-n @ < mz-bad @ not and do
                     mz-low @ let pc in
                         pc 1 + mz-low!
-                        mz-pend @ pc + c@ if
-                            mz-pend @ pc + 0 c!
+                        mz-pend @ pc + u8@ if
+                            mz-pend @ pc + 0 u8!
                             pc may-op
                             steps 1 + steps!
                             steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end

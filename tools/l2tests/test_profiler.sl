@@ -74,7 +74,7 @@ ret=0
 # a little-endian cell.
 word magic
     8 alloc dup "L2PROF" memcpy 2drop
-    dup 6 + 0 c! dup 7 + 2 c! @
+    dup 6 + 0 u8! dup 7 + 2 u8! @
 end
 
 #field [*, sl, i | j] -> [*, addr | len]
@@ -184,7 +184,7 @@ word cold 3 4 big 1 + end noinline
 word sum
     0 0
     with a n i s in
-        while i @ n @ < do s s @ a @ i @ + c@ + ! i i @ 1 + ! end
+        while i @ n @ < do s s @ a @ i @ + u8@ + ! i i @ 1 + ! end
         s @
     end
 end noinline

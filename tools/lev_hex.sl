@@ -104,14 +104,14 @@ word hx-line
                 HX_ROW for i in
                     i 8 == if sb 32 strbuf_append_char drop end
                     i n < if
-                        h.pg@ row HX_ROW * + i + c@ let c in
-                            sb c 4 shr "0123456789abcdef" drop + c@ strbuf_append_char c 15 band "0123456789abcdef" drop + c@ strbuf_append_char 32 strbuf_append_char drop
+                        h.pg@ row HX_ROW * + i + u8@ let c in
+                            sb c 4 shr "0123456789abcdef" drop + u8@ strbuf_append_char c 15 band "0123456789abcdef" drop + u8@ strbuf_append_char 32 strbuf_append_char drop
                         end
                     else sb "   " strbuf_append drop end
                 end
                 sb " |" strbuf_append drop
                 n for i in
-                    sb h.pg@ row HX_ROW * + i + c@ dup 32 < over 126 > or if drop 46 end strbuf_append_char drop
+                    sb h.pg@ row HX_ROW * + i + u8@ dup 32 < over 126 > or if drop 46 end strbuf_append_char drop
                 end
                 sb "|" strbuf_append
             end
@@ -316,13 +316,13 @@ end
 word hx-read-line
     let a n in
         a n split_ws let w in
-            a c@ 33 == if
+            a u8@ 33 == if
                 w 1 strlist_get let p pn in p pn + 1 + a n + over - p pn parse_int drop hx-bad end
             else
                 5 for i in w i strlist_get parse_int drop end
                 a n 9 index_of_byte let tab in
                     # (the name after the fifth space)
-                    a 5 for while dup c@ 32 != do 1 + end 1 + end let na in
+                    a 5 for while dup u8@ 32 != do 1 + end 1 + end let na in
                         na a tab + na - a tab + 1 + n tab - 1 - hx-add
                     end
                 end
@@ -344,7 +344,7 @@ word hx-program
         let ca cn xa xn in
             tn HX_PROGRAM nip + 256 + strbuf_new ta tn strbuf_append let sb in
                 # (its own main has another name)
-                ta tn lv-main-off dup 0 >= if sb strbuf_data + 95 c! else drop end
+                ta tn lv-main-off dup 0 >= if sb strbuf_data + 95 u8! else drop end
                 sb "\nconst __lev_max " strbuf_append HX_FIELDS strbuf_append_int drop
                 HX_PROGRAM "%N" a n replace let xt xtn in sb xt xtn strbuf_append drop xt xtn str_free end
                 ca cn sb strbuf_str file_write sb strbuf_free
@@ -391,13 +391,13 @@ word hx-describes?
                         k 0 < if break end
                         from k + fn + from!
                         from tn >= if break end
-                        ta from + c@ 33 < if fa fn str_free 1 ret end
+                        ta from + u8@ 33 < if fa fn str_free 1 ret end
                     end
                 again
             end
             fa fn str_free
             # (at the start of the text)
-            ta tn "format " starts_with? if ta 7 + tn 7 - a n starts_with? tn 7 n + > and if ta 7 + n + c@ 33 < ret end end
+            ta tn "format " starts_with? if ta 7 + tn 7 - a n starts_with? tn 7 n + > and if ta 7 + n + u8@ 33 < ret end end
             0
         end
     end
@@ -503,7 +503,7 @@ word hx-say
                     sb "  (" strbuf_append h i hx-where ")" strbuf_append drop
                 else
                     h.pg@ h.at@ h.top@ - + let p in
-                        sb "u8 " strbuf_append p c@ strbuf_append_uint drop
+                        sb "u8 " strbuf_append p u8@ strbuf_append_uint drop
                         h.size@ h.at@ - h.rows@ HX_ROW * h.at@ h.top@ - - min let left in
                             left 2 >= if sb "  u16 " strbuf_append p u16@ strbuf_append_uint " be " strbuf_append p be16@ strbuf_append_uint drop end
                             left 4 >= if sb "  u32 " strbuf_append p u32@ strbuf_append_uint " be " strbuf_append p be32@ strbuf_append_uint drop end
@@ -803,7 +803,7 @@ word ex-hex
         args strlist_len let n in
             n 0 == n 3 > or if args strlist_free ":hex FILE [FORMAT [SOURCE.sl]]" say-err ret end
             args 0 strlist_get let a an in
-                n 1 == a c@ 43 == and if a 1 + an 1 - hx-goto args strlist_free ret end
+                n 1 == a u8@ 43 == and if a 1 + an 1 - hx-goto args strlist_free ret end
                 a an hx-open let h:Hx in
                     h 0 == if args strlist_free ret end
                     n 1 > if

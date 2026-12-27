@@ -36,7 +36,7 @@ word fill8
         n for i in
             kind 0 == if i n 1 - i - min else
             kind 4 == if i 1103515245 * 12345 + 65535 band else i end end
-            255 band a i + swap c!
+            255 band a i + swap u8!
         end
     end
 end
@@ -44,7 +44,7 @@ end
 word check8
     let a n in
         0 n 1 - for i in
-            a i + c@ a i 1 + + c@ > if 1 + end
+            a i + u8@ a i 1 + + u8@ > if 1 + end
         end
         puti cr
     end

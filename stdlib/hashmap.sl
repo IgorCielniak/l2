@@ -295,8 +295,8 @@ word hm_set
     over hm_vals r@ 8 * + 2 rpick !
     # Set flag = 1 (a tombstone taken: one fewer)
     over hm_flags r> +
-    dup c@ 2 == if 2 pick 40 + dup @ 1 - ! end
-    1 c!
+    dup u8@ 2 == if 2 pick 40 + dup @ 1 - ! end
+    1 u8!
 
     # If found=0 (new entry), increment count
     0 == if
@@ -334,7 +334,7 @@ word hm_remove
     else
         drop               # drop found=1; stack: [*, hm | slot]
         # Set flag to tombstone (2)
-        over hm_flags over + 2 c!
+        over hm_flags over + 2 u8!
         drop               # drop slot
         dup 40 + dup @ 1 + !
         # Decrement count
@@ -380,8 +380,8 @@ word _hm_put
         hm hm_vals slot 8 * + val !
         found not if
             hm hm_keys slot 8 * + key !
-            hm hm_flags slot + dup c@ 2 == if hm 40 + -1 +! end
-            1 c!
+            hm hm_flags slot + dup u8@ 2 == if hm 40 + -1 +! end
+            1 u8!
             hm 1 +!
         end
     end
@@ -390,7 +390,7 @@ end
 #_hm_take [*, hm:ptr | slot:int] -> [*]
 # Removes the entry in the slot.
 word _hm_take
-    let hm slot in hm hm_flags slot + 2 c! hm 40 + 1 +! hm -1 +! end
+    let hm slot in hm hm_flags slot + 2 u8! hm 40 + 1 +! hm -1 +! end
 end
 
 #__hm_bzero [*, len:int | addr:ptr] -> [*]
@@ -417,7 +417,7 @@ end
 word hm_each
     0 with hm fn i in
         while i @ hm @ hm_cap < do
-            hm @ hm_flags i @ + c@ 1 == if
+            hm @ hm_flags i @ + u8@ 1 == if
                 hm @ hm_keys i @ 8 * + @
                 hm @ hm_vals i @ 8 * + @
                 fn @ qcall

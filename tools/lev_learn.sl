@@ -666,7 +666,7 @@ word le-hl
         in_list if
             l 0 == if 0 t.len HL_NAME hl-set end
             # (what is done)
-            g_le_rows @ l 0 da_get_or if t.len for i in t.ptr i + c@ '#' == if i i 1 + HL_STRING hl-set end end end
+            g_le_rows @ l 0 da_get_or if t.len for i in t.ptr i + u8@ '#' == if i i 1 + HL_STRING hl-set end end end
             ret
         end
         g_le_lines @ l LE_TEXT da_get_or
@@ -684,7 +684,7 @@ end
 word le-hl-ticks
     -1 let t:str from in
         t.len for i in
-            t.ptr i + c@ '`' == if from 0 < if i from! else from i 1 + HL_KEYWORD hl-set -1 from! end end
+            t.ptr i + u8@ '`' == if from 0 < if i from! else from i 1 + HL_KEYWORD hl-set -1 from! end end
         end
     end
 end

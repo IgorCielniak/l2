@@ -35,7 +35,7 @@ word row-text
                 sb 'x' strbuf_append_char drop
                 c col sq_blob let a n in
                     n for i in
-                        a i + c@ let b in
+                        a i + u8@ let b in
                             b 16 < if sb '0' strbuf_append_char drop end
                             sb b strbuf_append_hex drop
                         end
@@ -191,8 +191,8 @@ end
 word _sqt_use
     let db:Sqlite n in
         n 1 < n db.pages@ > or if n "is not in the file" _sqt_wrong 0 ret end
-        _sqt_used @ n + c@ if n "is used twice" _sqt_wrong 0 ret end
-        _sqt_used @ n + 1 c!
+        _sqt_used @ n + u8@ if n "is used twice" _sqt_wrong 0 ret end
+        _sqt_used @ n + 1 u8!
         1
     end
 end
@@ -208,7 +208,7 @@ word _sqt_tree
             db p keyed _sq_tree_page
             p.kind@ 8 < let inner in
                 p.data@ n 1 == if 100 + end let h in
-                    h 5 + be16@ dup 0 == if drop 65536 end p.data@ + p.table@ p.cells@ 2 * + - h 7 + c@ + let room in
+                    h 5 + be16@ dup 0 == if drop 65536 end p.data@ + p.table@ p.cells@ 2 * + - h 7 + u8@ + let room in
                         h 1 + be16@ let gap in
                             while gap do room p.data@ gap + 2 + be16@ + room!  p.data@ gap + be16@ gap! end
                         end
@@ -336,7 +336,7 @@ word db-problems
                     end
                 end
                 db.pages@ for i in
-                    _sqt_used @ i 1 + + c@ not i 0x40000000 db.page_size@ / != and if i 1 + "is not used and not free" _sqt_wrong end
+                    _sqt_used @ i 1 + + u8@ not i 0x40000000 db.page_size@ / != and if i 1 + "is not used and not free" _sqt_wrong end
                 end
             end
         end

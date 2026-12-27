@@ -51,7 +51,7 @@ word made_gzip
         sb strbuf_str gunzip puti 2dup puts str_free
         sb strbuf_str GzipHead.parse let g:GzipHead in 64 strbuf_new g GzipHead.show dup strbuf_str puts strbuf_free g GzipHead.free end
         # (its header damaged: its own check tells)
-        sb strbuf_data 14 + 'E' c!
+        sb strbuf_data 14 + 'E' u8!
         sb strbuf_str GzipHead.parse as int puti " " write_buf format_error puts
         h GzipHead.free sb strbuf_free
     end
@@ -95,7 +95,7 @@ word pngs
             f PngFile.free
         end
         # (a byte of the second chunk's data)
-        a 45 + let p in p p c@ 1 bxor c! end
+        a 45 + let p in p p u8@ 1 bxor u8! end
         a n PngFile.parse as int puti " " write_buf format_error puts
         format_error_at puti cr
     end
@@ -118,13 +118,13 @@ word dnses
                     t a ! t 1 r.answers!
                     sb r DnsMessage.write puti cr drop
                     sb strbuf_str 7 DNS_A out 1 dns_answers puti cr
-                    out 4 for i in dup i + c@ puti " " write_buf end drop cr
+                    out 4 for i in dup i + u8@ puti " " write_buf end drop cr
                     sb strbuf_str DnsMessage.parse let g:DnsMessage in
                         256 strbuf_new g DnsMessage.show dup strbuf_str puts strbuf_free g DnsMessage.free
                     end
                     sb strbuf_str 1 - DnsMessage.parse as int puti " " write_buf format_error puts
                     # (a name that does not end)
-                    sb strbuf_data 12 + 63 c!
+                    sb strbuf_data 12 + 63 u8!
                     sb strbuf_str DnsMessage.parse as int puti " " write_buf format_error puts
                     r DnsMessage.free a DnsRecord.free sb strbuf_free
                 end

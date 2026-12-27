@@ -96,7 +96,7 @@ l2s-deps-#|l2s"
 word __random?
     let s:str in
         s.len 12 != if 0 ret end
-        12 for k in s.ptr k + c@ let c in c is_digit? c 'a' >= c 'z' <= and or not if 0 ret end end end
+        12 for k in s.ptr k + u8@ let c in c is_digit? c 'a' >= c 'z' <= and or not if 0 ret end end end
         1
     end
 end
@@ -108,7 +108,7 @@ word scratch_fits
         pat '#' index_of_byte let i in
             i 0 >= if
                 n pat.ptr i starts_with? not if -1 as Pid ret end
-                i while dup n.len < if n.ptr over + c@ is_digit? else 0 end do 1 + end let e in
+                i while dup n.len < if n.ptr over + u8@ is_digit? else 0 end do 1 + end let e in
                     e i == if -1 as Pid ret end
                     n.ptr e + n.len e - pat.ptr i 1 + + pat.len i 1 + - let rest:str want:str in
                         want "-*" streq if
@@ -197,7 +197,7 @@ word __scratch
                             dl 0 < if continue end
                             dl dl_len for i in
                                 dl i dl_name let n:str in
-                                    n.ptr c@ dup 'l' == swap 'a' == or not if continue end
+                                    n.ptr u8@ dup 'l' == swap 'a' == or not if continue end
                                     patterns strlist_len for k in
                                         n patterns k strlist_get '|' str_cut drop 2drop scratch_fits let pid in
                                             pid 0 < if continue end

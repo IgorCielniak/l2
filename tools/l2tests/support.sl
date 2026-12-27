@@ -120,7 +120,7 @@ word __sup_sweep
             dl 0 < if ret end
             dl dl_len for i in
                 dl i dl_name let n nn in
-                    n c@ '.' != if
+                    n u8@ '.' != if
                         d dn n nn path_join let p pn in
                             p pn __sup_dead? if p pn rm_tree ignore end
                         end

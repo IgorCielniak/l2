@@ -103,10 +103,10 @@ word __pieces
                     # (its lines)
                     a let s in
                         begin
-                            while s b < if __base @ s + c@ 32 <= else 0 end do s 1 + s! end
+                            while s b < if __base @ s + u8@ 32 <= else 0 end do s 1 + s! end
                             s b >= if break end
                             s let e in
-                                while e b < if __base @ e + c@ '\n' != else 0 end do e 1 + e! end
+                                while e b < if __base @ e + u8@ '\n' != else 0 end do e 1 + e! end
                                 s e __add_piece e s!
                             end
                         again
@@ -122,9 +122,9 @@ end
 # How many spaces the line of the offset begins with.
 word __line_indent
     let at in
-        while at 0 > if __base @ at + 1 - c@ '\n' != else 0 end do at 1 - at! end
+        while at 0 > if __base @ at + 1 - u8@ '\n' != else 0 end do at 1 - at! end
         at let e in
-            while e __base_n @ < if __base @ e + c@ ' ' == else 0 end do e 1 + e! end
+            while e __base_n @ < if __base @ e + u8@ ' ' == else 0 end do e 1 + e! end
             e at -
         end
     end
@@ -210,14 +210,14 @@ word __apply
                             put a 2 * 1 + da_get if
                                 s n " " str_cat __own put a 2 * da_get put a 2 * 1 + da_get str_cat __own n! s!
                             end
-                            put s a 2 * da_set put n a 2 * 1 + da_set 1 any!
+                            put a 2 * s da_set_at put a 2 * 1 + n da_set_at 1 any!
                         end
                     else
                         0 b a - 0 max for j in alive a j + da_get or put a j + 2 * 1 + da_get or end if
                             b a - for j in
-                                alive 0 a j + da_set put 0 a j + 2 * 1 + da_set
+                                alive a j + 0 da_set_at put a j + 2 * 1 + 0 da_set_at
                             end
-                            put s a 2 * da_set put n a 2 * 1 + da_set 1 any!
+                            put a 2 * s da_set_at put a 2 * 1 + n da_set_at 1 any!
                         end
                     end
                 end
@@ -628,7 +628,7 @@ word __effect
         d ll_effect d ll_def_name _ll_items let a b ok in
             ok if a strlist_len b strlist_len a strlist_free b strlist_free else -1 -1 end
         end
-        let a b in __eff @ a d 2 * da_set __eff @ b d 2 * 1 + da_set a b end
+        let a b in __eff @ d 2 * a da_set_at __eff @ d 2 * 1 + b da_set_at a b end
     end
 end
 
@@ -667,8 +667,8 @@ word __token_effect
             a n _ll_number? if d 0 1 __cells ret end
             a n __name_find dup if d 0 rot __cells ret end drop
             a n "ret" streq a n "break" streq or a n "continue" streq or if 1 d.leaves! d 0 0 __cells ret end
-            a c@ '&' == n 1 > and if d 0 1 __cells ret end
-            a n + 1 - c@ '!' == if
+            a u8@ '&' == n 1 > and if d 0 1 __cells ret end
+            a n + 1 - u8@ '!' == if
                 a n 1 - __name_find dup if d swap dup 0 swap - __cells ret end drop
             end
             0 d.from@ _ll_leaves? d.leaves!
@@ -700,7 +700,7 @@ word __token_effect
             # (a global's words)
             a n ll_global_part if
                 NK_TOKEN d.kind!
-                a n + 1 - c@ '@' == if d 0 1 __cells else d 1 -1 __cells end
+                a n + 1 - u8@ '@' == if d 0 1 __cells else d 1 -1 __cells end
             end
         end
     end
@@ -978,7 +978,7 @@ word __blocks
                                 # (its only run is the whole body)
                                 w.known@ w.leaves@ not and __eff @ d 2 * da_get 0 < and if
                                     d __effect drop -1 == if
-                                        eff w.dip@ d 2 * da_set eff w.dip@ w.net@ + 0 max d 2 * 1 + da_set 1 more!
+                                        eff d 2 * w.dip@ da_set_at eff d 2 * 1 + w.dip@ w.net@ + 0 max da_set_at 1 more!
                                     end
                                 end
                             end
@@ -1106,11 +1106,11 @@ word __named_def __tk __def_in end
 #__def_in [* | s:str] -> [* | d]
 word __def_in
     let a n in
-        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
         begin
             __mine @ a n smap_get if nip ret end 2drop
             n 1 > not if break end
-            a n + 1 - c@ dup '@' == over '!' == or over '*' == or swap '+' == or if n 1 - n!
+            a n + 1 - u8@ dup '@' == over '!' == or over '*' == or swap '+' == or if n 1 - n!
             else
                 a n "." last_index_of dup 0 <= if drop break end n!
             end
@@ -1139,7 +1139,7 @@ word __reach_text
         live todo s __def_in __reach todo!
         0 0 let i from in
             while i s.len <= do
-                i s.len == if 1 else ":*|,[]() " s.ptr i + c@ index_of_byte 0 >= end if
+                i s.len == if 1 else ":*|,[]() " s.ptr i + u8@ index_of_byte 0 >= end if
                     i from > i from - s.len < and if live todo s.ptr from + i from - __def_in __reach todo! end
                     i 1 + from!
                 end
@@ -1351,7 +1351,7 @@ word __loop_ends?
                                     # (of blocks that go whole these do not matter)
                                     s n "end" streq s n "else" streq or s n "elif" streq or s n "do" streq or s n "again" streq or not if 1 ret end
                                 end
-                                s n + 1 - c@ '!' == if 1 ret end
+                                s n + 1 - u8@ '!' == if 1 ret end
                             end
                         end
                     end
@@ -1627,8 +1627,8 @@ word __mentions
         a n b bn streq if 1 ret end
         bn n > if b bn a n index_of dup 0 >= else 0 0 end if
             let p in
-                p 0 == if 1 else b p + 1 - c@ dup '&' == swap '.' == or end
-                p n + bn == if 1 else b p n + + c@ dup '@' == over '!' == or over '.' == or over ':' == or over '+' == or over '*' == or swap 39 == or end
+                p 0 == if 1 else b p + 1 - u8@ dup '&' == swap '.' == or end
+                p n + bn == if 1 else b p n + + u8@ dup '@' == over '!' == or over '.' == or over ':' == or over '+' == or over '*' == or swap 39 == or end
                 and ret
             end
         end drop
@@ -1934,10 +1934,10 @@ word __renamed
         s.len 16 + strbuf_new 0 0 let sb i any in
             while i s.len < do
                 s.ptr i + s.len i - a n starts_with?
-                i 0 == if 1 else s.ptr i + 1 - c@ __part_end? end and
-                i n + s.len >= if 1 else s.ptr i + n + c@ __part_end? end and if
+                i 0 == if 1 else s.ptr i + 1 - u8@ __part_end? end and
+                i n + s.len >= if 1 else s.ptr i + n + u8@ __part_end? end and if
                     sb b bn strbuf_append sb! i n + i! 1 any!
-                else sb s.ptr i + c@ strbuf_append_char sb! i 1 + i! end
+                else sb s.ptr i + u8@ strbuf_append_char sb! i 1 + i! end
             end
             any if sb strbuf_detach __own 1 else sb strbuf_free s 0 end
         end
@@ -1949,7 +1949,7 @@ end
 word __add_name
     let l a n in
         n 1 > not if l ret end
-        n for i in a i + c@ __part_end? if l ret end end
+        n for i in a i + u8@ __part_end? if l ret end end
         a n "main" streq a n _ll_number? or if l ret end
         l a n strlist_has? if l ret end
         __r @ Reducer.keep@ dup if a n strlist_has? if l ret end else drop end
@@ -1960,7 +1960,7 @@ end
 #__short_name [* | k] -> [* | s:str]
 word __short_name
     let k in
-        16 strbuf_new "abcdefghijklmnopqrstuvwxyz" drop k 26 % + c@ strbuf_append_char
+        16 strbuf_new "abcdefghijklmnopqrstuvwxyz" drop k 26 % + u8@ strbuf_append_char
         k 26 >= if k 26 / strbuf_append_int end
         strbuf_detach
     end
@@ -2137,11 +2137,11 @@ end
 # The definition the token names, in any file, or -1.
 word __any_def
     let a n in
-        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
         begin
             a n ll_find dup 0 >= if ret end drop
             n 1 > not if break end
-            a n + 1 - c@ dup '@' == over '!' == or swap '*' == or if n 1 - n!
+            a n + 1 - u8@ dup '@' == over '!' == or swap '*' == or if n 1 - n!
             else a n "." last_index_of dup 0 <= if drop break end n! end
         again
         -1

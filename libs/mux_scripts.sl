@@ -803,7 +803,7 @@ end
 # Letters, digits, - and _: nothing that a line of commands takes apart.
 word __plain?
     let name:str in
-        name.len for i in name.ptr i + c@ let ch in ch is_alnum? ch '-' == or ch '_' == or ch 127 > or not if 0 ret end end end
+        name.len for i in name.ptr i + u8@ let ch in ch is_alnum? ch '-' == or ch '_' == or ch 127 > or not if 0 ret end end end
         1
     end
 end

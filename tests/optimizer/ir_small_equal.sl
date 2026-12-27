@@ -9,13 +9,13 @@ macro differ (n) `
     q p 24 memcpy 2drop
     p q $n memeq puti
     0 $n for
-        q r@ 1 - + dup c@ r@ 1 and 128 band 1 bor bxor c!
+        q r@ 1 - + dup u8@ r@ 1 and 128 band 1 bor bxor u8!
         p q $n memeq +
         q "The quick brown fox jumps" drop $n memeq 100 * +
-        q r@ 1 - + p r@ 1 - + c@ c!
+        q r@ 1 - + p r@ 1 - + u8@ u8!
     end puti
     # (a byte past them does not count)
-    q $n + 33 c! p q $n memeq puti
+    q $n + 33 u8! p q $n memeq puti
     32 putc
 ` emit ;
 

@@ -70,7 +70,7 @@ word __le_put
         b @ n @ __le_reserve
         b @ @ b @ 8 + @ + a @ n @ memmove
         b @ 8 + dup @ n @ + !
-        b @ @ b @ 8 + @ + 0 c!
+        b @ @ b @ 8 + @ + 0 u8!
     end
 end
 
@@ -78,9 +78,9 @@ end
 word __le_putc
     with b c in
         b @ 1 __le_reserve
-        b @ @ b @ 8 + @ + c @ c!
+        b @ @ b @ 8 + @ + c @ u8!
         b @ 8 + dup @ 1 + !
-        b @ @ b @ 8 + @ + 0 c!
+        b @ @ b @ 8 + @ + 0 u8!
     end
 end
 
@@ -101,7 +101,7 @@ word __le_insert
         b @ @ p @ + n @ + b @ @ p @ + b @ 8 + @ p @ - memmove
         b @ @ p @ + a @ n @ memmove
         b @ 8 + dup @ n @ + !
-        b @ @ b @ 8 + @ + 0 c!
+        b @ @ b @ 8 + @ + 0 u8!
     end
 end
 
@@ -112,7 +112,7 @@ word __le_delete
         t @ f @ > if
             b @ @ f @ + b @ @ t @ + b @ 8 + @ t @ - memmove
             b @ 8 + dup @ t @ f @ - - !
-            b @ @ b @ 8 + @ + 0 c!
+            b @ @ b @ 8 + @ + 0 u8!
         end
     end
 end
@@ -120,7 +120,7 @@ end
 #__le_clear [* | buf:ptr] -> [*]
 word __le_clear
     dup 8 + 0 !
-    dup @ if @ 0 c! else drop end
+    dup @ if @ 0 u8! else drop end
 end
 
 #__le_text [* | buf:ptr] -> [*, addr:ptr | n:int]
@@ -263,7 +263,7 @@ word le_history_file
                             0
                             with i in
                                 while i @ n @ < do
-                                    b @ i @ + c@ '\n' == if
+                                    b @ i @ + u8@ '\n' == if
                                         le @ b @ s @ + i @ s @ - le_history_add
                                         s i @ 1 + !
                                     end
@@ -293,7 +293,7 @@ word le_history_save
             1
             with i in
                 while i @ pn @ < do
-                    p @ i @ + c@ '/' == if
+                    p @ i @ + u8@ '/' == if
                         p @ i @ str_copy
                         with da dn in
                             da @ 493 syscall.mkdir drop
@@ -346,7 +346,7 @@ word __le_width
     0
     with a n w in
         n @ for
-            a @ n @ + r@ - c@ 0xc0 band 0x80 != if w w @ 1 + ! end
+            a @ n @ + r@ - u8@ 0xc0 band 0x80 != if w w @ 1 + ! end
         end
         w @
     end
@@ -357,7 +357,7 @@ end
 word __le_prev
     with le p in
         p @ 0 > if p p @ 1 - ! end
-        while p @ 0 > if le @ @ p @ + c@ 0xc0 band 0x80 == else 0 end do p p @ 1 - ! end
+        while p @ 0 > if le @ @ p @ + u8@ 0xc0 band 0x80 == else 0 end do p p @ 1 - ! end
         p @
     end
 end
@@ -367,7 +367,7 @@ end
 word __le_next
     with le p in
         p @ le @ 8 + @ < if p p @ 1 + ! end
-        while p @ le @ 8 + @ < if le @ @ p @ + c@ 0xc0 band 0x80 == else 0 end do p p @ 1 + ! end
+        while p @ le @ 8 + @ < if le @ @ p @ + u8@ 0xc0 band 0x80 == else 0 end do p p @ 1 + ! end
         p @
     end
 end
@@ -398,8 +398,8 @@ end
 # The start of the word before pos (spaces before it skipped).
 word __le_word_start
     with le p in
-        while p @ 0 > if le @ @ p @ + 1 - c@ ' ' == else 0 end do p p @ 1 - ! end
-        while p @ 0 > if le @ @ p @ + 1 - c@ ' ' != else 0 end do p p @ 1 - ! end
+        while p @ 0 > if le @ @ p @ + 1 - u8@ ' ' == else 0 end do p p @ 1 - ! end
+        while p @ 0 > if le @ @ p @ + 1 - u8@ ' ' != else 0 end do p p @ 1 - ! end
         p @
     end
 end
@@ -421,12 +421,12 @@ word __le_cand
         le @ 112 + @ 0
         with a off in
             k @ for
-                while a @ off @ + c@ '\n' != do off off @ 1 + ! end
+                while a @ off @ + u8@ '\n' != do off off @ 1 + ! end
                 off off @ 1 + !
             end
             a @ off @ +
             0
-            while over over + c@ '\n' != do 1 + end
+            while over over + u8@ '\n' != do 1 + end
         end
     end
 end
@@ -437,7 +437,7 @@ word __le_complete
     with le in
         le @ 104 + @ 0 == if ret end
         le @ 24 + @
-        while dup 0 > if le @ @ over + 1 - c@ dup ' ' != swap '\t' != and else 0 end do 1 - end
+        while dup 0 > if le @ @ over + 1 - u8@ dup ' ' != swap '\t' != and else 0 end do 1 - end
         with start in
             le @ 112 + __le_clear le @ 136 + 0 !
             le @ @ start @ + le @ 24 + @ start @ - str_copy
@@ -457,7 +457,7 @@ word __le_complete
                                 with oa on in
                                     0
                                     with k in
-                                        while k @ common @ < if k @ on @ < if oa @ k @ + c@ ca @ k @ + c@ == else 0 end else 0 end do
+                                        while k @ common @ < if k @ on @ < if oa @ k @ + u8@ ca @ k @ + u8@ == else 0 end else 0 end do
                                             k k @ 1 + !
                                         end
                                         common k @ !
@@ -482,7 +482,7 @@ end
 #__le_unspace [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # Without the spaces it ends with (a candidate as it is listed).
 word __le_unspace
-    while dup 0 > if over over + 1 - c@ ' ' == else 0 end do 1 - end
+    while dup 0 > if over over + 1 - u8@ ' ' == else 0 end do 1 - end
 end
 
 #__le_cols [*] -> [* | cols:int]
@@ -491,7 +491,7 @@ word __le_cols
     80 8 alloc
     with width ws in
         1 0x5413 ws @ syscall.ioctl 0 == if
-            ws @ 2 + c@ ws @ 3 + c@ 8 shl bor
+            ws @ 2 + u8@ ws @ 3 + u8@ 8 shl bor
             dup 0 > if width swap ! else drop end
         end
         ws @ 8 free
@@ -512,7 +512,7 @@ word __le_fresh_line
     dup 1 + alloc
     with n buf in
         buf @ n @ 32 memset_bytes
-        buf @ n @ + '\r' c!
+        buf @ n @ + '\r' u8!
         buf @ n @ 1 + __le_write
         buf @ n @ 1 + free
     end
@@ -569,8 +569,8 @@ word __le_raw
         with t in
             t @ t @ u32@ 0x532 bnot band u32!
             t @ 12 + t @ 12 + u32@ 0x800b bnot band u32!
-            t @ 22 + 0 c!
-            t @ 23 + 1 c!
+            t @ 22 + 0 u8!
+            t @ 23 + 1 u8!
         end
         0 0x5403 le @ 248 + syscall.ioctl drop
     end
@@ -598,7 +598,7 @@ word __le_read_plain
             again
             got @ not if le @ @ -1 ret end
         end
-        while le @ 8 + @ 0 > if le @ @ le @ 8 + @ + 1 - c@ '\r' == else 0 end do
+        while le @ 8 + @ 0 > if le @ @ le @ 8 + @ + 1 - u8@ '\r' == else 0 end do
             le @ 8 + dup @ 1 - !
         end
         le @ __le_text
@@ -712,7 +712,7 @@ word le_read
                         elif c @ 5 == if pos le @ 8 + @ !
                         elif c @ 2 == if pos le @ pos @ __le_prev !
                         elif c @ 6 == if pos le @ pos @ __le_next !
-                        elif c @ 11 == if le @ 8 + pos @ ! le @ @ pos @ + 0 c!
+                        elif c @ 11 == if le @ 8 + pos @ ! le @ @ pos @ + 0 u8!
                         elif c @ 21 == if le @ 0 pos @ __le_delete pos 0 !
                         elif c @ 23 == if
                             le @ pos @ __le_word_start
@@ -739,12 +739,12 @@ word le_read
                                     with p in le @ p @ pos @ __le_delete pos p @ ! end
                                 end
                                 k @ 'b' == if
-                                    while pos @ 0 > if le @ @ pos @ + 1 - c@ ' ' == else 0 end do pos pos @ 1 - ! end
-                                    while pos @ 0 > if le @ @ pos @ + 1 - c@ ' ' != else 0 end do pos pos @ 1 - ! end
+                                    while pos @ 0 > if le @ @ pos @ + 1 - u8@ ' ' == else 0 end do pos pos @ 1 - ! end
+                                    while pos @ 0 > if le @ @ pos @ + 1 - u8@ ' ' != else 0 end do pos pos @ 1 - ! end
                                 end
                                 k @ 'f' == if
-                                    while pos @ le @ 8 + @ < if le @ @ pos @ + c@ ' ' == else 0 end do pos pos @ 1 + ! end
-                                    while pos @ le @ 8 + @ < if le @ @ pos @ + c@ ' ' != else 0 end do pos pos @ 1 + ! end
+                                    while pos @ le @ 8 + @ < if le @ @ pos @ + u8@ ' ' == else 0 end do pos pos @ 1 + ! end
+                                    while pos @ le @ 8 + @ < if le @ @ pos @ + u8@ ' ' != else 0 end do pos pos @ 1 + ! end
                                 end
                             end
                         elif c @ 32 >= if

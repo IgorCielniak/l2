@@ -11,7 +11,7 @@ word runs
     0 0 let p n run best in
         while n 0 > do
             n 1 - n!
-            p n + c@ if run 1 + run! else 0 run! end
+            p n + u8@ if run 1 + run! else 0 run! end
             run best > if run best! end
         end
         best
@@ -41,8 +41,8 @@ word last_first
     0 0 let p n f r in
         while 1 do
             n 1 - n!
-            p n + c@ 3 == if f 7 + f! end
-            p n + c@ 2 > if f 1 + f! end
+            p n + u8@ 3 == if f 7 + f! end
+            p n + u8@ 2 > if f 1 + f! end
             r 3 * f + r!
             0 f!
             n 0 > if continue end
@@ -103,7 +103,7 @@ end noinline wrapping
 word main
     16 alloc
     let m in
-        16 for m r@ 1 - + r@ 5 % c! end
+        16 for m r@ 1 - + r@ 5 % u8! end
         m 16 runs puti cr m 0 runs puti cr m 3 runs puti cr
         m 16 last_first puti cr m 1 last_first puti cr
         m 16 free

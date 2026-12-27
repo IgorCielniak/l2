@@ -100,7 +100,7 @@ word skip?
   trim
   let s:str in
     s.len 0 == if 1 ret end
-    s.ptr c@ '#' ==
+    s.ptr u8@ '#' ==
   end
 end
 

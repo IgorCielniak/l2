@@ -37,7 +37,7 @@ word form-of
         df-names @ 0 == if 0 0 ret end
         df-names @ a n smap_get rot drop if dup @ swap 8 + @ ret end drop
         # (ALIAS.stack, of a library imported as ALIAS)
-        n while dup 0 > if dup 1 - a + c@ '.' != else 0 end do 1 - end
+        n while dup 0 > if dup 1 - a + u8@ '.' != else 0 end do 1 - end
         let k in
             k 0 > k n < and if df-names @ a k + n k - smap_get rot drop if dup @ swap 8 + @ ret end drop end
         end
@@ -91,7 +91,7 @@ word b-definition-form
     "ct-parser-register-definition-form" "form" cpop-nonempty str-text
     let a n in
         a n 32 index_of_byte 0 >= if
-            a n " NAME" text-find 0 < a c@ 32 == or if
+            a n " NAME" text-find 0 < a u8@ 32 == or if
                 "[ct-argument-invalid] ct-parser-register-definition-form: a form is its word alone or its word, NAME and the names it makes: \"stack NAME >NAME NAME>\"" fail-tok
             end
         end
@@ -123,11 +123,11 @@ word form-texts
             p +
             let k in
                 k wn + p!
-                k 3 - lo >= if k 1 - c@ 32 == k 2 - c@ '"' == and else 0 end if
+                k 3 - lo >= if k 1 - u8@ 32 == k 2 - u8@ '"' == and else 0 end if
                     k 2 -
                     let q in
-                        while q lo > if q 1 - c@ dup '"' != swap '\n' != and else 0 end do q 1 - q! end
-                        k 2 - q > q lo > and if q 1 - c@ '"' == else 0 end if q k 2 - q - 0 form-declare end
+                        while q lo > if q 1 - u8@ dup '"' != swap '\n' != and else 0 end do q 1 - q! end
+                        k 2 - q > q lo > and if q 1 - u8@ '"' == else 0 end if q k 2 - q - 0 form-declare end
                     end
                 end
             end
@@ -178,8 +178,8 @@ word form-ahead
         while p e < do
             p e over - '\n' index_of_byte dup 0 < if drop e else p + 1 + end
             let nl in
-                while p nl < if p c@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
-                p 7 + nl < if p 6 "import" s= p 6 + c@ 33 < and else 0 end if p 6 + nl form-import end
+                while p nl < if p u8@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
+                p 7 + nl < if p 6 "import" s= p 6 + u8@ 33 < and else 0 end if p 6 + nl form-import end
                 nl p!
             end
         end
@@ -191,7 +191,7 @@ end
 word form-import
     alias-next drop over - tok @ tok-len @
     let a n ot on in
-        n 2 > if a c@ '"' == else 0 end if a 1 + a! n 2 - n! end
+        n 2 > if a u8@ '"' == else 0 end if a 1 + a! n 2 - n! end
         n 0 <= if ret end
         tok a ! tok-len n !
         find-import
@@ -243,7 +243,7 @@ word form-names
         t e alias-next
         let s2 t2 nm in
             # (a string: `import-json "x.json" as NAME`)
-            nm if 1 elif s2 e < if s2 c@ '"' == else 0 end not if ret end
+            nm if 1 elif s2 e < if s2 u8@ '"' == else 0 end not if ret end
             t s2 e ns-same-line? not if ret end
             s2 t2 over - "end" s= if ret end
             s t over - form-of
@@ -265,7 +265,7 @@ word form-add
         # (the form's word)
         d dn form-word nip dup d + d! dn swap - dn!
         begin
-            while dn 0 > if d c@ 32 == else 0 end do d 1 + d! dn 1 - dn! end
+            while dn 0 > if d u8@ 32 == else 0 end do d 1 + d! dn 1 - dn! end
             dn 0 <= if break end
             d dn form-word 2dup "NAME" text-find
             let w wn at in
@@ -279,7 +279,7 @@ word form-add
                         at 0 >= if
                             nm not if ret end
                             s2 a! t2 s2 - n!
-                            wn 4 > if w 4 + c@ ':' == else 0 end if
+                            wn 4 > if w 4 + u8@ ':' == else 0 end if
                                 # (NAME:KIND, in the text one word)
                                 a n ':' index_of_byte
                                 let k in
@@ -484,7 +484,7 @@ end
 # The start of the line p is on.
 word cm-line-start
     let fl p in
-        while p fl > if p 1 - c@ '\n' != else 0 end do p 1 - p! end
+        while p fl > if p 1 - u8@ '\n' != else 0 end do p 1 - p! end
         p
     end
 end
@@ -503,8 +503,8 @@ word cm-above
                 let e s in
                     s
                     let t in
-                        while t e < if t c@ c-space? else 0 end do t 1 + t! end
-                        t e < if t c@ '#' == else 0 end if
+                        while t e < if t u8@ c-space? else 0 end do t 1 + t! end
+                        t e < if t u8@ '#' == else 0 end if
                             stop 0 == if e stop! end
                         else
                             stop if break end
@@ -543,11 +543,11 @@ end
 word cm-text
     let a n in
         begin
-            while n 0 > if a c@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
+            while n 0 > if a u8@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
             a n '\n' index_of_byte dup 0 < if drop n end
             let k in
                 a k
-                while dup 0 > if 2dup + 1 - c@ c-space? else 0 end do 1 - end
+                while dup 0 > if 2dup + 1 - u8@ c-space? else 0 end do 1 - end
                 tb-append
                 k n >= if break end
                 '\n' tb-byte
@@ -572,7 +572,7 @@ word cm-origin-place
                     f file-abs-path norm-path str-text a n s= if
                         f.start@ let p in
                             line 1 - for
-                                while p f.end@ < if p c@ '\n' != else 0 end do p 1 + p! end
+                                while p f.end@ < if p u8@ '\n' != else 0 end do p 1 + p! end
                                 p 1 + p!
                             end
                             p f.end@ < if f p else 0 0 end ret
@@ -643,16 +643,16 @@ word cm-doc
     0
     let a n na nn any in
         begin
-            while n 0 > if a c@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
+            while n 0 > if a u8@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
             a n '\n' index_of_byte dup 0 < if drop n end
             let k in
-                k nn 1 + > if a 1 + nn na nn s= if a nn + 1 + c@ c-space? else 0 end else 0 end
+                k nn 1 + > if a 1 + nn na nn s= if a nn + 1 + u8@ c-space? else 0 end else 0 end
                 if a k "->" has-text? else 0 end not if
                     any if '\n' tb-byte end 1 any!
-                    k 1 > if a 1 + c@ ' ' == else 0 end if 2 else 1 end
+                    k 1 > if a 1 + u8@ ' ' == else 0 end if 2 else 1 end
                     let skip in
                         a skip + k skip - 0 max
-                        while dup 0 > if 2dup + 1 - c@ c-space? else 0 end do 1 - end
+                        while dup 0 > if 2dup + 1 - u8@ c-space? else 0 end do 1 - end
                         tb-append
                     end
                 end
@@ -763,7 +763,7 @@ word xi-fail-place
             # (from the token's start, a kind in it being named)
             0 let k in
                 while k 256 < if a k - ao-find 0 == else 0 end do k 1 + k! end
-                a k - addr-place over if k + dup c@ a c@ != if k - end end
+                a k - addr-place over if k + dup u8@ a u8@ != if k - end end
             end
             let g p in
                 g 0 == if f l ret end

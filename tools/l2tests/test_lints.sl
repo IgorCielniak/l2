@@ -40,7 +40,7 @@ word codes
         strlist_new
         sl strlist_len for
             sl sl strlist_len r@ - strlist_get
-            over c@ 123 == if
+            over u8@ 123 == if
                 json_parse "code" json_get json_str strlist_push
             else 2drop end
         end
@@ -66,7 +66,7 @@ word records
         16 da_new
         sl strlist_len for
             sl sl strlist_len r@ - strlist_get
-            over c@ 123 == if json_parse da_push else 2drop end
+            over u8@ 123 == if json_parse da_push else 2drop end
         end
     end
 end
@@ -230,7 +230,7 @@ word explain-codes
                         dup 0 < if drop sl @ ret end
                         let i in
                             i 4 + at swap !
-                            i 1 >= if t i + 1 - c@ '"' == else 0 end
+                            i 1 >= if t i + 1 - u8@ '"' == else 0 end
                             i 2 >= if t i + 2 - 2 "\\n" streq else 0 end or if
                                 t tn "\\n" i index_of_from
                                 dup i 4 + > if

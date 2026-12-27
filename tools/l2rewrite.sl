@@ -129,7 +129,7 @@ word show-colored
         ls strlist_len for i in
             ls i strlist_get
             let l n in
-                n if l c@ else 0 end
+                n if l u8@ else 0 end
                 let c in
                     c '-' == if SGR_RED sgr elif c '+' == if SGR_GREEN sgr elif c '@' == if SGR_CYAN sgr end
                     l n write_buf
@@ -147,7 +147,7 @@ end
 word line-around
     let a n pos in
         pos
-        while dup 0 > if a over 1 - + c@ 10 != else 0 end do 1 - end
+        while dup 0 > if a over 1 - + u8@ 10 != else 0 end do 1 - end
         a pos + n pos - 10 index_of_byte
         dup 0 < if drop n else pos + end
     end
@@ -206,7 +206,7 @@ word answer
             ok not if cr 'q' ret end
             a n trim
             let l ln in
-                ln 1 == if l c@ "ynaq" 2 pick index_of_byte 0 >= if ret end drop end
+                ln 1 == if l u8@ "ynaq" 2 pick index_of_byte 0 >= if ret end drop end
             end
         end
         "y: replace it, n: leave it, a: replace it and all that follow, q: leave it and all that follow" puts
@@ -563,7 +563,7 @@ word read-options
                     else o_compiler_n! o_compiler! end
                     i 1 + i! continue
                 end
-                a c@ '-' == a 1 + c@ dup '-' == swap is_alpha? or and if
+                a u8@ '-' == a 1 + u8@ dup '-' == swap is_alpha? or and if
                     a n o_find @ if "find" else "rewrite" end
                     "there is no option %s (l2 %s --help lists them; after -- it is a pattern)" sprintf give-up
                 end

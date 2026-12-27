@@ -906,7 +906,7 @@ word ef-types-known
                 r.effect@ if r.file@ own-file? else 0 end if
                     kf-tab @ i 8 * + @ 0 == if e kf-of drop end
                     r.effect@ let f:Effect in
-                        f.form@ f.form_len@ fx-dots? if r.file@ kd-file ! e f.form@ f.form_len@ ef-dots-known end
+                        f.form@ f.form_len@ fx-dots? if r.file@ kd-file! e f.form@ f.form_len@ ef-dots-known end
                     end
                 end
             end

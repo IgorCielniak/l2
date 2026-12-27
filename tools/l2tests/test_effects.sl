@@ -661,3 +661,9 @@ test "its tokens have positions, as any"
     "[* | int] -> [* | n:int]\nword one 1 + end" tokens-of "int|]|->|[|*|||n:int|]|word|one|1|+|end|word|" says
     "[* | int:rax] -> [* | n:int:rax]\n:asm one { inc rax } ;" tokens-of "]|->|[|*|||n:int:rax|]|:asm|one|{|inc rax |}|;|word|" says
 end
+
+test "a program with `...` in an effect: a crash names its places"
+    "[*, ... | n:int] -> [*]\nword any-of drop end\n[* | p:ptr] -> [* | int]\nword look @ end\nword main 0 as ptr look 0 end\n" "--check-memory" compiled ok
+    "p" exe-out 2drop
+    err "word look at p.sl:6" assert-contains
+end

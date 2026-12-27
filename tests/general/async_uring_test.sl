@@ -214,7 +214,7 @@ word waits_for_ever
     let fd in
         64 halloc let b in
             defer b 64 'x' memset b hfree 1 done+! end
-            fd b 64 async_read drop
+            fd b 64 async_read ignore
         end
     end
 end
@@ -254,7 +254,7 @@ word test_fork
                     # (one of the two gets the byte: here its own socket's)
                     pair let u v in
                         task-group
-                            q( u b | u b 8 async_read drop ) task_start
+                            q( u b | u b 8 async_read ignore ) task_start
                             v "c" async_write_all ignore
                         end
                     end

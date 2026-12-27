@@ -63,7 +63,7 @@ word main
     q( let x y b in
         pair let p r in
             task-group
-                q( p b | p b 32 + 1 async_read drop task_group_current task_group_cancel ) task_start
+                q( p b | p b 32 + 1 async_read ignore task_group_current task_group_cancel ) task_start
                 q( r y | 3 for yield end r 1 send y 10 send -1 sent+! ) task_start
                 x b read_some
             end

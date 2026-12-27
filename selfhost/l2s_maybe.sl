@@ -121,6 +121,25 @@ word may-unmarked
     end
 end
 
+# Whether the word's last output cell may be an error (`Fd|Errno`), or with both
+# the one before it.
+[*, entry:Entry | both:bool] -> [* | bool]
+word error-out?
+    let e both in
+        e lw-rec Def.effect@ let w:Effect in
+            w 0 == if 0 ret end
+            e fx-read
+            fx-ok @ fx-out @ 0 > and fx-out @ 60 < and not if 0 ret end
+            MaybeFact.size halloc let f:MaybeFact in
+                f MaybeFact.size 0 fill-bytes
+                f w.text@ w.text_len@ may-marks
+                f.oute@ fx-out @ both if 2 else 1 end - 0 max shr 0 !=
+                f hfree
+            end
+        end
+    end
+end
+
 [* | entry:Entry] -> [* | fact:MaybeFact]
 word may-fact
     let e in

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A result that may be an error (`Fd|Errno` in the effect) thrown away with `drop` is told as one of a `must-use` word is: handle it, or `ignore` it.
 - `:stack` at the prompt shows the types: `<4> 3:int 1.5:float "ab":str` (a value whose type is not known has none).
 - `l2 test --stress` runs each test 100 times (`--runs N`), on all CPUs and on one, with and without load, and says which pass only sometimes, with the first run that failed.
 - `l2 test --order SEED:N` runs each test with threads in N orders of them and compares the output of each; `l2db --order` has `--expect FILE` for that.

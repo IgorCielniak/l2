@@ -828,7 +828,7 @@ word ct-effect-at
 end
 
 # must-use: the next op a drop or 2drop of the result of the op's call of
-# a word marked so.
+# a word marked so, or of one whose result may be an error.
 [*, op:LogOp | next:LogOp] -> [*]
 word lint-must-use
     let o:LogOp x:LogOp in
@@ -836,7 +836,12 @@ word lint-must-use
         x.a@ x.n@
         let da dn in
             da dn "drop" s= da dn "2drop" s= or not if ret end
-            o.a@ o.n@ find-name dup if Entry.flags@ 0x100000000000 band 0 != end not if ret end
+            o.a@ o.n@ find-name let e:Entry in
+                e 0 == if ret end
+                e.flags@ 0x100000000000 band 0 == if
+                    e da u8@ '2' == error-out? not if ret end
+                end
+            end
             ct-tb-n @ lint-s swap !
             "the result of '" tb-append o.a@ o.n@ tb-append
             "' is dropped: handle it, or drop it with `ignore`" tb-append

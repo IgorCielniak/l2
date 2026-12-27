@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
+- `record` in `l2 db` records programs with several threads, also C's: one runs at a time, the order is part of the recording, and going back is the same each time. `threads` lists them in the past too, `rstep` stays in its thread, `last-write` finds the write of any of them. See [going back](docs/tools.md#going-back) for the limits.
 - `l2 top --record` writes what the machine does to a SQLite file, and `l2 top` goes back in time through it: `[` `]` a sample, `@` a time such as `yesterday 3:00`, `+` `-` charts of 10 minutes to 30 days, `w` the programs of all that time; `l2 top --at 3:00`, also with `--once` and `--json`. Nothing is recorded unless you start it. Programs' arguments are kept only with `--arguments`. The file has a limit (`--limit`, 32 MB): what gets older is joined to minutes, then to hours. `libs/l2top_history.sl` is the library.
 - `l2 top` shows how much each process reads from and writes to disks (READ/s, WRITE/s on a wide screen, `--sort read`, `--sort write`, `read` and `written` in `--json`).
 - Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.

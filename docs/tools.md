@@ -960,10 +960,11 @@ what each system call gave: a place is come to by running a copy up to it. So sy
 are not made again: files, the network, the clock, random numbers and memory maps are in the
 past what they were, and nothing is written or printed a second time. That has its limits:
 
-- One thread. The program is held where it starts a second one, takes another program's
-  place (`exec`) or shares memory it can write with others (`MAP_SHARED`): the recording ends
-  there. One can go back from that place; `continue` then runs the program on without it.
-  Children it starts are not recorded, what they write into its pipes is.
+- The program is held where it takes another program's place (`exec`), shares memory it can
+  write with others (`MAP_SHARED`) or uses `io_uring`: the recording ends there. One can go
+  back from that place; `continue` then runs the program on without it. Children it starts
+  are not recorded, what they write into its pipes is.
+- One thread at a time runs, see below.
 - Each system call takes some 30 to 80 µs more; calculations run at full speed.
 - The copies and the log take up to 512 MB (`record limit MB`). Over that copies are
   given up, which makes going back slower, and at last the oldest part of the recording,
@@ -974,6 +975,35 @@ past what they were, and nothing is written or printed a second time. That has i
   `rdtsc` and the C library's clocks, which make no system call, are taken care of.
 - Not a program attached to: start it with l2db.
 - When a replay does not come out as it was, l2db says so instead of showing something else.
+
+**Several threads.** While recording, one thread runs at a time and the order is part of the
+recording, so the past has the same one each time. Another thread goes on where one waits (for
+a lock, a queue, data, a time), ends, or had its share of the time. `threads` lists them, now
+or in the past, with where each one is; the locals and the stack are those of the thread that
+runs. `rstep` and the others stay in that thread, over what the rest did meanwhile, and
+`last-write` finds the write of any of them, which is what one wants to know when two threads
+get in each other's way:
+
+```
+(l2db) last-write total
+total is written here
+(past 2) [thread 3] adder at count.sl:9
+9               total @ 1 + total!
+```
+
+- Eight threads that calculate take the time of all eight, one after the other.
+- Errors that come from the order in which a processor's cores see each other's writes cannot
+  show, as no two threads run at once. For those, and for memory that nothing orders, use
+  [`--check-threads`](compiler.md#data-races-and-the-order-of-locks).
+- A thread that calculates for long without a system call, or waits for a word in memory to
+  change, is held after 50 ms where it is, when another one can go on. That place cannot be
+  found again by itself: a copy is made there, and what the thread did between its last system
+  call and there cannot be gone back into.
+- What the kernel writes for a call that waits (`read`, `recv`, `accept`, `poll`, `epoll_wait`,
+  `wait4`, up to 1 MB) comes to its place when the thread goes on. For `readv`, `recvmsg`,
+  `select`, `sigtimedwait`, `waitid` and larger reads it comes while others run: when they look at it
+  before, the past may differ.
+- The recording has to start before the second thread does.
 
 ### Every call of a word, `l2 trace`
 

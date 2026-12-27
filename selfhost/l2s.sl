@@ -28893,6 +28893,8 @@ word ct-let-plus
     end
 end
 
+#ct-let [*] -> [*]
+# `let NAMES in ... end` in compile-time code.
 word ct-let
     9 ctb-push
     cg-nloc @ cg-slot @ 0 0 let-nst @

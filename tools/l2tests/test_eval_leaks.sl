@@ -278,6 +278,8 @@ test "10000 failing evals of a kind keep no memory"
     "nosuch" cmd_arg
     "begin" cmd_arg
     "word q if end" cmd_arg
+    # (an effect above its word, with a type that has an effect)
+    "[*, a:int, b:ptr | cmp:(int -> bool)] -> [* | n:int]\nword q drop drop nosuch end" cmd_arg
     "word q let a in" cmd_arg
     "word q defer nosuch end end" cmd_arg
     "word q for i in i nosuch end end" cmd_arg

@@ -118,10 +118,10 @@ word ef-code
             ef-p @ from!
             1 ef-p+!
             ef-code-sides
-            ct-tb s + ct-tb-n @ s - c-copy-n
+            ct-tb s + ct-tb-n @ s - rc-name
             let t tn in
                 ct-tb-n s !
-                GivenCode.size halloc
+                GivenCode.size ct-alloc
                 let g:GivenCode in
                     m mn ef-mark-out
                     s g.item! t g.text! tn g.text_len!
@@ -164,7 +164,7 @@ word ef-one-line
                 i 1 + i!
             end
         end
-        ct-tb s + ct-tb-n @ s - c-copy-n
+        ct-tb s + ct-tb-n @ s - rc-name
         ct-tb-n s !
     end
 end
@@ -507,7 +507,7 @@ word ef-unreadable
     let s in
         ef-from @ ef-tb-right
         let seen in
-            ct-tb s + ct-tb-n @ s - c-copy-n
+            ct-tb s + ct-tb-n @ s - rc-name
             let r rn in
                 ct-tb-n s !
                 "[effect-invalid] " tb-append
@@ -518,7 +518,7 @@ word ef-unreadable
         end
         ef-from @ ef-e @ over - 2dup '\n' index_of_byte dup 0 < if drop else nip end
         2dup '#' index_of_byte dup 0 < if drop else nip end fx-trim
-        ct-tb s + ct-tb-n @ s - c-copy-n
+        ct-tb s + ct-tb-n @ s - rc-name
         ct-tb-n s !
         ef-fail
     end
@@ -660,7 +660,7 @@ word ef-form
             codes ef-codes!
             while codes do codes.item@ s - codes.item! codes.next@ codes! end
         end
-        1 == if ct-tb s + ct-tb-n @ s - c-copy-n else 0 0 end
+        1 == if ct-tb s + ct-tb-n @ s - rc-name else 0 0 end
         ct-tb-n s !
     end
 end
@@ -768,7 +768,8 @@ end
 #effect-read [*] -> [*]
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
-    Effect.size halloc dup Effect.size 0 fill-bytes ef-now!
+    # (compile-time memory: a failed eval gives it back)
+    Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
     tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e! 0 ef-count! 0 ef-lettered!
     tok @ ct-tb-n @ lineno @
     let from s line in
@@ -776,7 +777,7 @@ word effect-read
         ef-whole not if ct-tb-n s ! ef-unreadable ret end
         ef-now @
         let e:Effect in
-            ct-tb s + ct-tb-n @ s - c-copy-n e.form_len! e.form!
+            ct-tb s + ct-tb-n @ s - rc-name e.form_len! e.form!
             e.codes@
             let g:GivenCode in while g do g.item@ s - g.item! g.next@ g! end end
             from e.text! ef-p @ from - e.text_len! tok-line @ e.line! file @ e.file!
@@ -1028,7 +1029,7 @@ global ef-errors
 # in what it takes, 2 in what it leaves, 0 in either).
 word ef-wrong
     ef-later @ not if ef-tell ret end
-    EffectError.size halloc
+    EffectError.size ct-alloc
     let e:Entry m mn side r:EffectError in
         e r.entry! m r.msg! mn r.msg_len! side r.side! ef-errors @ r.next! r ef-errors!
     end

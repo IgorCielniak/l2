@@ -895,6 +895,21 @@ end
 
 suite "short"
 
+test "the import goes where every program has it, not into an ifdef"
+    "si.sl" "import stdlib.sl
+ifdef NOT_THERE
+import str.sl
+endif
+
+word a let n in n 0 > if n 5 != else 0 end if 1 else 2 end end end
+word main 3 let c in c 1 == c 3 == or puti end 3 a puti cr 0 end
+" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule short --rule is --write si.sl" str_cat gv-tool-in
+    code 0 assert=
+    "si.sl" read-scratch "import stdlib.sl\nimport short_circuit.sl\nimport is.sl\nifdef NOT_THERE\n" assert-contains
+    "si.sl" gv-output "11\n" assert-str=
+end
+
 const SHORT_OLD "# conditions
 import stdlib.sl
 

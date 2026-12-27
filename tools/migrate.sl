@@ -5014,13 +5014,22 @@ word is-compile-time?
     0
 end
 
+#in-ifdef? [* | i] -> [* | flag]
+# Whether token i is between an ifdef and its endif: not in every program.
+word in-ifdef?
+    0 swap for i in
+        i "ifdef" tok= i "ifndef" tok= or if 1 + elif i "endif" tok= if 1 - end
+    end
+    0 >
+end
+
 #is-imports [*] -> [*]
 # import is.sl after the file's first imports.
 word is-imports
     -1 ntoks for i in
         i "import" tok= i 1 + ntoks < and if
             i 1 + "is.sl" tok= if drop ret end
-            drop i 1 +
+            i in-ifdef? not if drop i 1 + end
         elif i "word" tok= if break end
     end
     let at in at 0 >= if at wt-after 0 "\nimport is.sl" "import is.sl" edit end end
@@ -6115,7 +6124,7 @@ word sc-import
         ntoks for i in
             i "import cimport" sc-word-in? if
                 i 1 + ntoks < if i 1 + tok-text "short_circuit.sl" ends_with? if ret end end
-                at -2 != if i at! end
+                i in-ifdef? not if i at! end
             elif i "word :asm const macro inline struct" sc-word-in? at 0 >= and if
                 # (the ones further down are not where a reader looks)
                 at tok-off sc-line-after "import short_circuit.sl

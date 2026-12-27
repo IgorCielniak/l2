@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `-O3` and the words `-O2` writes in this form call an `:asm` word with two results with both in registers, as one with one result: 19 words of the stdlib, among them `u/mod`, `um*`, `checked+`, `parse_base`, `uint>str`, the probe of `hashmap.sl` and the numbers of `json.sl`.
+- `hashmap.sl`: growing a map is no longer copied into the loop that fills it (`hm_set` at `-O3` 4% faster).
 - An immediate word in a text that is read on its own (a compile-only word's body, a line at the prompt) sees the tokens before it with `ct-parser-slice`, as elsewhere; it got others or none, and `&show is r` at the prompt failed with a memory fault.
 - Numbers go into a string builder about 1.4 times as fast: `strbuf_append_int` takes the length from the end of what it wrote and not from counting the digits first, and `uint>buf` copies four at a time.
 - `build/bench_runtime --vs-c` compares the benchmarks with the same programs in C (`tools/bench/c`, now one for each), built with `gcc -O2` or the compiler `CC` names.

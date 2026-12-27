@@ -1170,39 +1170,39 @@ noreturn
 #  Checks of integers
 # ---------------------------------------------------------------------------
 
-#_l2t_eq [*, actual, expected, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_eq [*, actual:any, expected:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert=.
 word _l2t_eq
     let a e la ll ea el in
         a e == if __l2t_pass ret end
         la ll ea el "assert=" __l2t_failhead
-        "expected" e __l2t_vint
-        "actual" a __l2t_vint
+        "expected" e as int __l2t_vint
+        "actual" a as int __l2t_vint
     end
 end
 
-#_l2t_ne [*, a, b, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_ne [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert!=.
 word _l2t_ne
     let a b la ll ea el in
         a b != if __l2t_pass ret end
         la ll ea el "assert!=" __l2t_failhead
-        "    expected a value other than " __l2t_out b __l2t_outi "\n" __l2t_out
+        "    expected a value other than " __l2t_out b as int __l2t_outi "\n" __l2t_out
     end
 end
 
-#__l2t_order [*, a, b, ok:flag, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
+#__l2t_order [*, a:any, b:any, ok:flag, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # A comparison: passes when ok, else shows both sides.
 word __l2t_order
     let a b ok la ll ea el ka kl in
         ok if __l2t_pass ret end
         la ll ea el ka kl __l2t_failhead
-        "left" a __l2t_vint
-        "right" b __l2t_vint
+        "left" a as int __l2t_vint
+        "right" b as int __l2t_vint
     end
 end
 
-#_l2t_lt [*, a, b, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_lt [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert<.
 word _l2t_lt
     let a b la ll ea el in
@@ -1211,7 +1211,7 @@ word _l2t_lt
     "assert<" __l2t_order
 end
 
-#_l2t_le [*, a, b, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_le [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert<=.
 word _l2t_le
     let a b la ll ea el in
@@ -1220,7 +1220,7 @@ word _l2t_le
     "assert<=" __l2t_order
 end
 
-#_l2t_gt [*, a, b, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_gt [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert>.
 word _l2t_gt
     let a b la ll ea el in
@@ -1229,7 +1229,7 @@ word _l2t_gt
     "assert>" __l2t_order
 end
 
-#_l2t_ge [*, a, b, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_ge [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert>=.
 word _l2t_ge
     let a b la ll ea el in
@@ -1238,7 +1238,7 @@ word _l2t_ge
     "assert>=" __l2t_order
 end
 
-#_l2t_true [*, flag, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_true [*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-true.
 word _l2t_true
     let f la ll ea el in
@@ -1248,7 +1248,7 @@ word _l2t_true
     end
 end
 
-#_l2t_false [*, flag, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
+#_l2t_false [*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-false.
 word _l2t_false
     let f la ll ea el in

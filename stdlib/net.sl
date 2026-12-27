@@ -614,7 +614,7 @@ word socketpair
     0 with type fds in
         AF_UNIX type @ 0 fds syscall.socketpair
         dup 0 < if dup ret end
-        drop fds u32@ fds 4 + u32@
+        drop fds u32@ as Fd fds 4 + u32@ as Fd
     end
 end
 must-use

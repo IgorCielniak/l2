@@ -100,7 +100,7 @@ end
 word crl-place
     let pl in
         pl 7 band dup 1 == swap 4 == or if CRL_NOWHERE ret end
-        pl 1 47 shl 1 - band -8 band
+        pl 1 47 shl 1 - band -8 band as File
         let f in
             f 0 == if CRL_NOWHERE ret end
             f files - File.size / 1022 min 22 shl pl 47 shr 0x3fffff min bor

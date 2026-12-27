@@ -2854,7 +2854,7 @@ word lk-tls-end
     LK_TBSS lk-os LkOsec.size@ if LK_TBSS else LK_TDATA end lk-os dup LkOsec.addr@ swap LkOsec.size@ +
 end
 
-#lk-ldef-addr [* | code:int] -> [* | addr]
+#lk-ldef-addr [* | code:int] -> [* | addr:int]
 # The address of a symbol the link defines (lk-linker-sym's code).
 word lk-ldef-addr
     let c in

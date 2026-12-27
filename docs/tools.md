@@ -1115,7 +1115,8 @@ total is written here
 
 **Other orders.** Many errors of programs with threads need one certain order, which comes once
 in a thousand runs. `record order SEED` lets a random number say which thread goes on, asked
-before and after each system call, so such an order comes much sooner. `record order SEED:N`
+before and after each system call and before each lock, unlock and atomic change, so such an order
+comes much sooner. `record order SEED:N`
 makes `run` try N seeds, one after the other, until one does not end with exit code 0: a crash,
 another exit code, a breakpoint, or a deadlock. That run is recorded and one can go back in it.
 Here thread 2 looked at `ready`, then thread 1 set it and woke nobody, then thread 2 went to
@@ -1140,9 +1141,15 @@ ready is written here
 
 - The same seed gives the same order each time, unless the program waits for something from
   outside: a time, the network, input. What was recorded can be gone through again in any case.
-- Threads change places at system calls only: a lock, a queue or a condition that has to wait
-  or wake somebody makes one. Two threads that change a variable with nothing between them that
-  the system sees (`n @ 1 + n!`) are not taken apart there; `--check-threads` finds those.
+- Threads change places at system calls, at the words of `threads.sl` that order threads (mutexes,
+  conditions, semaphores, and what is made of them: queues, wait groups, read-write locks), at
+  `atomic_add`, `atomic_sub`, `atomic_cas` and `atomic_cmpxchg`, and at `pthread_mutex_lock`,
+  `sem_wait` and the like of the C library. No other build is needed, optimized or not. A thread
+  about to take a second lock is often made to wait until the others can go no further: locks taken
+  in two orders are found within a few seeds.
+- `atomic_load`, `atomic_store` and `atomic_xchg` are always inlined and look like any other
+  instruction, so nothing changes there. Nor are two threads that change a variable with nothing
+  between them (`n @ 1 + n!`) taken apart; `--check-threads` finds those.
 - The output of all runs is shown. A short run takes some tenth of a second.
 - A deadlock is told without a seed as well: every thread waits for a lock, a condition or
   another thread's end, without a time limit, and the program handles no timer's or child's
@@ -1418,7 +1425,7 @@ its name, effect or file and line (OSC 52), and the library's names in the
 references and the descriptions are links too. A terminal 150 columns wide or
 more shows the list and the selected entry side by side; `--theme light`, `--theme 16` (the
 terminal's bright 16-colour palette) and `--theme none` (the default when
-`NO_COLOR` is set) change the colours. `--effect '[* | ptr, int] -> [* | int]'` lists the words whose declared
+`NO_COLOR` is set) change the colours. `--effect '[ptr int -> int]'` lists the words whose declared
 effect has that shape (the same number of inputs and outputs; names are
 ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
@@ -2060,7 +2067,7 @@ analysis of the file and its imports):
   each other by the annotations' lines, `:w` builds it again, and a build's
   errors show in the pane;
 - `:effect EFFECT` lists the words whose stack effect has EFFECT's shape
-  (`:effect [* | ptr, int] -> [* | int]`: as many inputs and outputs, names
+  (`:effect [ptr int -> int]`: as many inputs and outputs, names
   ignored) in a picker, from the files the analysis read, or from `l2 lsp`'s
   `effect:` workspace symbols with `:set l2lsp`.
 

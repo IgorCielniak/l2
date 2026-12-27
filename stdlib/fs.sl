@@ -631,7 +631,7 @@ word realpath
     2097152 0 open_file
     dup 0 < if 0 as ptr 0 rot ret end
     let fd in
-        64 strbuf_new "/proc/self/fd/" strbuf_append fd strbuf_append_int
+        64 strbuf_new "/proc/self/fd/" strbuf_append fd as int strbuf_append_int
         0 strbuf_append_char
         4096 strbuf_new
         let link sb in

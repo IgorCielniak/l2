@@ -406,7 +406,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `l2top_history.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2effect.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `l2top_history.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
 | `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
 | `dbview_sql.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
 | `dbview_edit.sl` | changes to rows of a SQLite file, collected and then written all at once, or not at all when another program changed one of the rows |

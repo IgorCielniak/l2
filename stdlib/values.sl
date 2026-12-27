@@ -1056,7 +1056,7 @@ end
 # A double as source: its bits for one no literal gives.
 word __vl_real_text
     let sb x in
-        x fnan? x finf? or x 0x8000000000000000 == or if sb "0x" strbuf_append x strbuf_append_hex ret end
+        x fnan? x finf? or x 0x8000000000000000 == or if sb "0x" strbuf_append x as int strbuf_append_hex ret end
         sb x as float f>str_short strbuf_append
         x as float f>str_short "." contains? x as float f>str_short "e" contains? or not if ".0" strbuf_append end
     end

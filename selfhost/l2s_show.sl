@@ -354,7 +354,7 @@ word ko-how
     let h:TypeShow in &ko-read h.read! 3 h.depth! 10 h.items! 400 h.width! 1 h.text! h end
 end
 
-#ko-type-text [*, sb:ptr, v, key:int | how:TypeShow] -> [*, sb:ptr]
+#ko-type-text [*, sb:ptr, v:any, key:int | how:TypeShow] -> [*, sb:ptr]
 # The value of an enum or bits type (its kind) or the struct at v (-1 - its
 # number).
 word ko-type-text

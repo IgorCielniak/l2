@@ -32,6 +32,7 @@ import strbuf.sl
 import dyn_arr.sl
 import fs.sl
 import diff.sl
+import ./l2effect.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
 global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
@@ -802,6 +803,56 @@ word __lf_universal
     end
 end
 
+global __lf_eff_end     # where the effect above a word ends that a line began
+
+#__lf_effect_line [*, text, text_len, line | len] -> [* | done]
+# A line of an effect above a word, `[int int -> int]`: single spaces, one
+# before `->` and one after; one over several lines keeps them, each but the
+# first a column further in.
+word __lf_effect_line
+    let a n la ln in
+        la ln __lf_strip
+        let s m in
+            s __lf_eff_end@ < if
+                m if __lf_depth __lf_level 4 * 1 + s m __lf_eff_out else "" __lf_line end 1 ret
+            end
+            m 0 == __lf_asm @ or __lf_quote @ or if 0 ret end
+            s c@ '[' != if 0 ret end
+            a n s a - _ll_effect_at
+            let stop in
+                stop 0 < if 0 ret end
+                # (the rest of its last line: nothing, or a comment)
+                stop
+                while dup n < if a over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                dup n < if a swap + c@ dup 10 == swap '#' == or else drop 1 end not if 0 ret end
+                __lf_depth __lf_level 4 *
+                let by in
+                    a stop + s m + <= if
+                        s a stop + s - _ll_one_line
+                        let ea en in
+                            ea en a stop + s m + a stop + - str_cat
+                            let ta tn in by ta tn __lf_eff_out ta tn str_free end
+                            ea en str_free
+                        end
+                    else
+                        a stop + __lf_eff_end!
+                        by s m __lf_eff_out
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
+#__lf_eff_out [*, indent, addr | len] -> [*]
+word __lf_eff_out
+    let by a n in
+        by n + 1 + strbuf_new by for 32 strbuf_append_char end a n strbuf_append
+        let sb in sb strbuf_str __lf_line sb strbuf_free end
+    end
+end
+
 #l2fmt_blocks_start [*, addr | len] -> [*]
 # Before l2fmt_block goes through the text's tokens: no block is open, and
 # what the text defines itself (a word called `range`, its own block openers)
@@ -832,7 +883,7 @@ word l2fmt_block __lf_lineno! __lf_track __lf_depth end
 # The text formatted, as a new string (free it with str_free).
 word l2fmt_format
     let a n in
-        0 __lf_quote! 0 __lf_asm!
+        0 __lf_quote! 0 __lf_asm! 0 __lf_eff_end!
         a n l2fmt_blocks_start
         n n 4 / + 64 + strbuf_new __lf_out!
         a n lines
@@ -840,7 +891,8 @@ word l2fmt_format
             0
             while dup sl strlist_len < do
                 __lf_lineno over !
-                dup sl swap strlist_get __lf_format_line
+                dup sl swap strlist_get
+                let la ln in a n la ln __lf_effect_line not if la ln __lf_format_line end end
                 1 +
             end
             drop
@@ -995,6 +1047,8 @@ What it changes, and nothing else:
 - spacing: runs of spaces and tabs between tokens become one space; the
   spaces before a trailing comment are kept (at least one); trailing spaces
   go; the file ends with one newline.
+- effects above a word (`[int int -> int]`): one space between types and around
+  `->`; one over several lines keeps them
 - effect comments (`#name [a, b | c] -> [d]`): one space around `->` and
   after each comma, single spaces elsewhere.
 Strings, character literals, backtick quotations (also over several lines)

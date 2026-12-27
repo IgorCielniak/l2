@@ -366,6 +366,13 @@ test "until, watched expressions and a condition that cannot be computed"
     out "[exited with code 3]\n" assert-contains
 end
 
+test "until a line that is at several places stops once, and leaves nothing behind"
+    MACROS "--debug -O0" build
+    "p" "b main\nr\nuntil 3\nd 1\nc\nq\n" l2db
+    ok
+    out "sq at p.sl:3\n3\t    dup\n(l2db) (l2db) 9\n25\n[exited with code 0]\n" assert-contains
+end
+
 # --control: the pipes, the debugger and its terminal
 
 global g_cmds
@@ -382,7 +389,7 @@ word ctl-start
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
-        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
+        "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
         scratch cmd_cwd 60000 cmd_timeout
         20 80 pty_spawn g_term! g_db!
         r1 syscall.close drop w2 syscall.close drop
@@ -730,7 +737,7 @@ test "--control: attach and detach"
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
-        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg
+        "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
         scratch cmd_cwd 60000 cmd_timeout cmd_spawn g_db!
         r1 syscall.close drop w2 syscall.close drop
         w1 g_cmds! r2 g_answers!

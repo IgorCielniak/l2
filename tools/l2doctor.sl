@@ -1169,7 +1169,7 @@ word print-text
                 [State.wrong] => colour if "\e[1;31mWRONG\e[0m " else "WRONG " end
             end
             write_buf
-            f.name@ 18 32 pad_right write_buf "  " write_buf f.text@ puts
+            f.name@ 18 32 pad_right let name:str in name write_buf name str_free end "  " write_buf f.text@ puts
             f.fix@ let fix:str in fix.len if "          -> " write_buf fix shortened puts end end
         end end
         "" puts

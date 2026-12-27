@@ -946,7 +946,7 @@ word lv-mem
     end
 end
 
-#lv-typed [*, sb, x, i | cells] -> [*, sb | was]
+#lv-typed [*, sb, x:any, i | cells] -> [*, sb | was]
 # The cell i from the top of that many as its kind has it, when the kind is
 # one of the program's types or a float.
 word lv-typed
@@ -956,7 +956,7 @@ word lv-typed
             ls if ls json_len c == else 0 end not if sb 0 ret end
             ls c 1 - i - json_at json_str
             let ka kn in
-                ka kn "float" streq if sb x f>str_short strbuf_append 1 ret end
+                ka kn "float" streq if sb x as float f>str_short strbuf_append 1 ret end
                 g_lv_tt @ 0 == kn 0 == or if sb 0 ret end
                 g_lv_tt @ ka kn tt_find
                 let t in t if sb x t g_lv_show @ type_show 1 else sb 0 end end
@@ -1159,13 +1159,13 @@ word lv-text-at
     end
 end
 
-#lv-number [*, sb | x] -> [* | sb]
+#lv-number [*, sb:ptr | x:int] -> [* | sb]
 # A cell: as a float when only that makes sense (no integer or address one
 # meets is as large as the bits of 1.0 are).
 word lv-number
     let x in
         x 52 shr 2047 band
-        let e in e 963 > e 1123 < and if x f>str_short strbuf_append ret end end
+        let e in e 963 > e 1123 < and if x as float f>str_short strbuf_append ret end end
         x strbuf_append_int
     end
 end

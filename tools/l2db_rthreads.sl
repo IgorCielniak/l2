@@ -17,7 +17,8 @@
 # there and what led to it is a gap (see rc-anew).
 #
 # With `record order SEED` a random number says who goes on, and it is asked
-# before and after each system call: errors that depend on the order come out.
+# before and after each system call and at each word that orders threads
+# (rt-places): errors that depend on the order come out.
 # The same seed gives the same order, as far as the program itself makes it: what
 # waits is known from the kernel's state of the thread, not from a time.
 #
@@ -28,6 +29,8 @@ const EV_SWITCH -2              # the event: the thread it was, the one it is no
 const SW_AFTER 0                # after something that was done
 const SW_WAITS 1                # at a system call, which is still to be done
 const SW_GONE 2                 # the thread that was has ended
+const SW_PLACE 3                # at a place (rt-places): its address is above bit 16 of the thread's number, and
+                                # above bit 8 of this is how often it was come to since the event before
 
 const RT_READY 0                # it stands
 const RT_CALL 1                 # it is in the kernel
@@ -64,6 +67,8 @@ struct Rt
     field moved 8               # how many of the call's arguments go there: 4 cells each, which (R_...),
     field moves 96              # what it was, where the room is, how many bytes
     field rank 8                # with a seed: the one with the highest goes on
+    field held 8                # ... how many locks it has (as its places say),
+    field last 8                # ... 1: the others go on as long as they can
 end
 
 global g_rt                     # the program's threads (a dyn_arr of Rt; 0: it has had only one)
@@ -88,8 +93,15 @@ global g_rt_rate                # another thread goes on once in so many times
 global g_rt_ranked              # 1: it is the one with the highest rank, 0: any
 global g_rt_low                 # the lowest rank
 
+global g_rt_locks               # the places that take a lock, and those that give one back (two dyn_arrs)
+global g_rt_unlocks
+global g_rt_nested              # 1: a thread that takes a second lock is often made to wait before it
+global g_rt_known               # rt-places was called
+global g_rt_on                  # the place the thread that runs stands at, already counted (or not to be)
+
 global g_rp_rt                  # the same of the process in the past, and
 global g_rp_cur                 # the one it is
+global g_rp_came                # how often it came to the next event's place (rp-place-at)
 global g_rc_srt                 # ... of the one the user looks at (see g_rc_saved)
 global g_rc_scur
 
@@ -298,6 +310,7 @@ word rt-spawn
                     end
                 end
             end
+            rt-places g_rc_stepping @ not if bps-insert end
             rc-copy-now? if 0 rc-copy end
             rt-turn
         end
@@ -530,13 +543,17 @@ end
 #rt-to [*, rt, from | how] -> [* | why]
 # The thread goes on instead of the one of the number from: an event (-1, or
 # why the program stops).
-word rt-to
-    let t:Rt from how in
-        g_rc_evs @ EV_SWITCH da_push from da_push t.num@ da_push how da_push 0 da_push g_rc_evs!
+word rt-to 0 rt-to-at end
+
+#rt-to-at [*, rt, from, how | place] -> [* | why]
+# ... with the address of the place it happens at (0: none).
+word rt-to-at
+    let t:Rt from how at in
+        g_rc_evs @ EV_SWITCH da_push from da_push t.num@ at 16 shl bor da_push how da_push 0 da_push g_rc_evs!
         ev-count rec-event
-        t.num@ g_rt_cur! monotonic_ns g_rt_since!
+        t.num@ g_rt_cur! monotonic_ns g_rt_since! 0 t.last!
         t.tid@ rc-pid! t.tid@ g_rc_live! 0 thr-at let h:Thr in t.num@ h.num! end
-        get-regs
+        get-regs rip g_rt_on!
         0 g_rc_exit! 0 g_rc_here! 0 g_rc_crowd!
         t.num@ g_rt_want @ == if 1 g_rt_came! end
         t.st@ RT_READY t.st!
@@ -560,7 +577,7 @@ word rt-order-start
     g_rt_order @ not if ret end
     g_rt_rng @ not if RNG_SIZE alloc g_rt_rng! end
     g_rt_rng @ g_rt_seed @ xs64_init drop
-    2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 0 g_rt_low!
+    2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 4 rt-lot g_rt_nested! 0 g_rt_low!
 end
 
 #rt-ready-most [*] -> [* | rt]
@@ -571,7 +588,8 @@ word rt-ready-most
         g_rt @ da_len for i in
             g_rt @ i da_get
             let t:Rt in
-                t.num@ g_rt_cur @ != t.st@ RT_CALL != and if
+                t.num@ g_rt_cur @ != t.st@ RT_CALL != and best if t.last@ best.last@ <= else 1 end and if
+                    best if t.last@ best.last@ < if 0 best! 0 n! end end
                     n 1 + n!
                     g_rt_ranked @ if best 0 == if 1 else t.rank@ best.rank@ > end else n rt-lot 0 == end
                     if t best! end
@@ -582,17 +600,18 @@ word rt-ready-most
     end
 end
 
-#rt-chosen [* | yields] -> [* | rt]
-# The seed is asked at a system call: the thread to go on instead of the one
-# that runs (0: none; yields: it gives its turn up).
+#rt-chosen [* | once] -> [* | rt]
+# The seed is asked: the thread to go on instead of the one that runs (0:
+# none), once in so many times (1: it gives its turn up).
 word rt-chosen
-    let yields in
+    let once in
         monotonic_ns g_rt_since!
-        yields if 1 else g_rt_rate @ rt-lot 0 == end
+        once rt-lot 0 ==
         let turn in
             g_rt_ranked @ not turn not and if 0 ret end
             rt-now rt-ready-most
             let t:Rt o:Rt in
+                o if o.last@ once 1 != and if 0 ret end end
                 g_rt_ranked @ if
                     turn if g_rt_low @ 1 - dup g_rt_low! t.rank! end
                     o if o.rank@ t.rank@ < if 0 ret end end
@@ -608,7 +627,7 @@ end
 # before it is made, when the seed says so (-2: not).
 word rt-before
     g_rt_order @ not g_rc_stepping @ or rt-alone? or if -2 ret end
-    0 rt-chosen
+    g_rt_rate @ rt-chosen
     let o in
         o not if -2 ret end
         R_ORIG reg rc-cancel
@@ -622,7 +641,7 @@ end
 word rt-turn
     g_rt @ not if -1 ret end
     g_rc_stepping @ rt-alone? or if -1 ret end
-    g_rt_order @ if rt-settle g_rc_exitnr @ 24 == rt-chosen
+    g_rt_order @ if rt-settle g_rc_exitnr @ 24 == if 1 else g_rt_rate @ end rt-chosen
     else
         monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
         rt-poll rt-other
@@ -631,6 +650,245 @@ word rt-turn
         o not if -1 ret end
         rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
         o g_rt_cur @ SW_AFTER rt-to
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Places where threads change
+# ---------------------------------------------------------------------------
+
+# A lock that is free is taken without a system call, so with `record order` the
+# seed is asked at the words that order threads too: l2db has an int3 of its own
+# at each (in g_bps, numbered BP_PLACE, how often the thread came there since
+# the last event where others have g_hide), from the second thread on.  Asked
+# before such a word is enough: what a thread does between two of them no other
+# one sees, unless the program has a race.  The switch says the address and how
+# manieth time it was, so it is found again exactly.
+#
+# Atomic words are always inlined: they are known by their bytes.  (A read or
+# a write alone is as any other.)
+
+const BP_PLACE -2
+# (+: it takes a lock, -: it gives one back)
+const RT_WORDS "+__mutex_lock .__mutex_trylock -mutex_unlock .__cond_wait .cond_signal .cond_broadcast .__sem_wait .sem_post .sem_trywait +rw_read_lock +rw_write_lock -rw_read_unlock -rw_write_unlock"
+const RT_C_WORDS "+pthread_mutex_lock .pthread_mutex_trylock +pthread_mutex_timedlock +pthread_mutex_clocklock -pthread_mutex_unlock +pthread_rwlock_rdlock +pthread_rwlock_wrlock .pthread_rwlock_tryrdlock .pthread_rwlock_trywrlock +pthread_rwlock_timedrdlock +pthread_rwlock_timedwrlock -pthread_rwlock_unlock .pthread_cond_wait .pthread_cond_timedwait .pthread_cond_signal .pthread_cond_broadcast +pthread_spin_lock .pthread_spin_trylock -pthread_spin_unlock .sem_wait .sem_trywait .sem_timedwait .sem_post +mtx_lock .mtx_trylock +mtx_timedlock -mtx_unlock .cnd_wait .cnd_timedwait .cnd_signal .cnd_broadcast"
+
+#rt-places [*] -> [*]
+# The places found (once in a recording, when the libraries are there).
+word rt-places
+    g_rt_order @ not g_rt_known @ or if ret end
+    1 g_rt_known! 8 da_new g_rt_locks! 8 da_new g_rt_unlocks!
+    RT_WORDS split_ws RT_C_WORDS split_ws
+    let ours cs in
+        g_syms @ da_len for k in
+            g_names @ k strlist_get rt-plain
+            let a n in
+                a n ours rt-one-of dup if else drop a n cs rt-one-of end
+                let how in how if g_elf @ g_syms @ k da_get elf_sym_value how rt-place-add end end
+            end
+        end
+        rt-places-atomic
+        cs rt-places-lib
+        ours strlist_free cs strlist_free
+    end
+end
+
+#rt-plain [*, addr | len] -> [*, addr | len]
+# A word's name without its file.
+word rt-plain let a n in a n ":" last_index_of let k in a k 1 + + n k 1 + - end end end
+
+#rt-one-of [*, addr, len | list] -> [* | how]
+# The sign before the name in the list (0: it is not there).
+word rt-one-of
+    let a n l in
+        l strlist_len for i in l i strlist_get let b m in b 1 + m 1 - a n streq if b c@ ret end end end
+        0
+    end
+end
+
+#rt-place-add [*, address | how] -> [*]
+word rt-place-add
+    let a how in
+        a rt-place-at 0 >= if ret end
+        a BP_PLACE 0 bp-add
+        how '+' == if g_rt_locks @ a da_push g_rt_locks! end
+        how '-' == if g_rt_unlocks @ a da_push g_rt_unlocks! end
+    end
+end
+
+#rt-place-at [* | address] -> [* | i]
+# The place at the address, or -1.
+word rt-place-at
+    let a in
+        g_rt_known @ if bp-count for i in i bp-addr a == i bp-num BP_PLACE == and if i ret end end end
+        -1
+    end
+end
+
+#rt-places-atomic [*] -> [*]
+# The locked instructions as atomic_add, atomic_sub, atomic_cas,
+# atomic_cmpxchg and mutex_trylock have them, but for those in a word of
+# RT_WORDS.
+word rt-places-atomic
+    g_rc_text @ not if ret end
+    g_text_hi @ g_text_lo @ - 5 - 0 max for i in
+        g_rc_text @ i +
+        let p in
+            p c@ 0xf0 == if
+                p 1 + c@ 0x48 == if p 2 + else p 1 + end u32@ 0xffffff band
+                let x in
+                    x 0x0fb10f == x 0x07c10f == or if
+                        g_text_lo @ i +
+                        let a in
+                            a sym-find let k in k 0 < if 1 else g_elf @ g_syms @ k da_get elf_sym_value rt-place-at 0 < end end
+                            if a '.' rt-place-add end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#rt-places-lib [* | names] -> [*]
+# Those of the C library the program has mapped.
+word rt-places-lib
+    let names in
+        maps-of not if 2drop ret end
+        let a n in
+            a n lines
+            let l in
+                l strlist_len for i in
+                    l i strlist_get split_ws
+                    let f in
+                        f strlist_len 6 == if
+                            f 5 strlist_get f 2 strlist_get
+                            let pa pn oa on in
+                                oa on "00000000" streq pa pn "/libc.so" index_of 0 >= pa pn "/libpthread" index_of 0 >= or and if
+                                    f 0 strlist_get 45 split_char
+                                    let r in
+                                        "0x" r 0 strlist_get str_cat parse_int drop pa pn elf_open
+                                        let base e in e if e base names rt-places-in e elf_free end end
+                                        r strlist_free
+                                    end
+                                end
+                            end
+                        end
+                        f strlist_free
+                    end
+                end
+                l strlist_free
+            end
+            a n str_free
+        end
+    end
+end
+
+#rt-places-in [*, elf, base | names] -> [*]
+word rt-places-in
+    let e base names in
+        e elf_dynamic
+        e elf_sym_count for i in
+            e i elf_sym_value
+            let v in
+                v if e i elf_sym_name names rt-one-of let how in how if base v + how rt-place-add end end end
+            end
+        end
+    end
+end
+
+#rt-places-off [*] -> [*]
+# The recording is over.
+word rt-places-off
+    g_rt_known @ not if ret end
+    0 g_rt_known! 0 g_rt_on! g_rt_locks @ da_free g_rt_unlocks @ da_free
+    BP_PLACE bps-drop drop
+end
+
+#rt-places-on? [*] -> [* | flag]
+# Their int3s are to be in the program: in the past they are not needed.
+word rt-places-on? g_rc_past @ g_rc_saved @ or rt-alone? or not end
+
+#rt-anew [*] -> [*]
+# An event, or a copy: the times are counted from here.
+word rt-anew
+    g_rt_known @ g_rc_past @ not and g_rc_saved @ not and if
+        rip g_rt_on!
+        bp-count for i in i bp-num BP_PLACE == if g_bps @ 0 i 4 * 3 + da_set end end
+    end
+end
+
+#rt-came [*] -> [*]
+# The thread went on to rip: counted, when that is a place.
+word rt-came
+    rip rt-place-at
+    let i in i 0 >= if g_bps @ i bp-hide 1 + i 4 * 3 + da_set rip g_rt_on! end end
+end
+
+#rt-at-place? [*] -> [* | flag]
+# The thread stands at a place where the seed was asked, or is not to be.
+word rt-at-place? g_rt_known @ if rip g_rt_on @ == rip rt-place-at 0 >= and else 0 end end
+
+#rt-user-bp? [*] -> [* | flag]
+# The thread is at the user's breakpoint: go is to stop.
+word rt-user-bp? rip bp-at 0 >= rip g_rc_here @ == and end
+
+#rt-place [*] -> [* | why]
+# The thread that runs came to the int3 of a place: another one goes on, when
+# the seed says so.
+word rt-place
+    R_RIP rip 1 - rc-reg! rc-regs!
+    rt-came rip rec-at rip g_rc_here!
+    rt-place-rate
+    rt-alone? if drop -1 ret end
+    rt-chosen
+    let o in
+        o not if -1 ret end
+        rt-now rt-keep
+        rt-now let t:Rt in t.held@ 1 > g_rt_nested @ and g_rt_locks @ rip swap rt-in? and if 1 t.last! end end
+        o g_rt_cur @ SW_PLACE rip rt-place-at bp-hide 8 shl bor rip rt-to-at
+        dup -1 == if rc-copy-now? if 0 rc-copy end end
+    end
+end
+
+#rt-place-rate [*] -> [* | once]
+# Another thread goes on once in so many times at this place: threads that wait
+# for each other's lock got there because one was held up with one lock taken
+# and before the next.  (It is, until the others wait: Rt.last.)
+word rt-place-rate
+    g_rt_rate @ rip rt-now
+    let rate a t:Rt in
+        a g_rt_locks @ rt-in? if
+            t.held@ g_rt_nested @ and if 2 rate! end
+            t.held@ 1 + t.held!
+        elif a g_rt_unlocks @ rt-in? if t.held@ 1 - 0 max t.held! end
+        rate
+    end
+end
+
+#rt-in? [*, x | da] -> [* | flag]
+word rt-in? let x l in l da_len for i in l i da_get x == if 1 ret end end 0 end end
+
+#rt-pass [*] -> [* | status]
+# The instruction of the place run, without the int3 (-1), or what the thread
+# has to say first.
+word rt-pass
+    rip g_rc_here @ != rec-ways @ da_len and if rip rec-at end
+    rip dup rt-place-at 4 * 2 + g_bps @ swap da_get
+    over peek
+    let a b with3 in
+        b 0 >= if a with3 -256 band b bor poke end
+        begin
+            PT_SINGLESTEP 0 rc-resume rc-raw
+            let s in
+                s 255 band 127 != if s ret end
+                get-regs
+                s 0x57f != if b 0 >= if a with3 poke end s ret end
+            end
+            rip a != if break end
+        again
+        b 0 >= if a with3 poke end
+        0 g_rt_on! 0 g_rc_exit! -1
     end
 end
 
@@ -880,7 +1138,7 @@ end
 #rt-stopped [* | why] -> [* | why]
 # A stop while the others ran: a breakpoint of theirs is no step.
 word rt-stopped
-    g_rt_came @ if drop -1 ret end
+    g_rt_came @ if drop -1 as Stop ret end
     dup Stop.trap != if ret end drop
     rip 1 - bp-at
     let b in b 0 >= if R_RIP rip 1 - reg! b bp-hide g_hide! end end
@@ -943,7 +1201,7 @@ end
 
 #rt-forget [*] -> [*]
 word rt-forget
-    g_rt @ rts-free 0 g_rt! g_rt_slots @ if g_rt_slots @ da_free 0 g_rt_slots! end 0 g_rt_viewed! 0 g_rt_want!
+    rt-places-off g_rt @ rts-free 0 g_rt! g_rt_slots @ if g_rt_slots @ da_free 0 g_rt_slots! end 0 g_rt_viewed! 0 g_rt_want!
 end
 
 # ---------------------------------------------------------------------------
@@ -1019,16 +1277,35 @@ word rp-due?
     g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
     let e in
         e 0 < e g_rc_evs @ da_len >= or if 0 ret end
-        g_rc_evs @ e da_get EV_SWITCH == if g_rc_evs @ e 3 + da_get 255 band SW_WAITS != else 0 end
+        g_rc_evs @ e da_get EV_SWITCH != if 0 ret end
+        g_rc_evs @ e 3 + da_get
+        let how in
+            how 255 band SW_PLACE == if g_rp_came @ how 8 shr >= else how 255 band SW_WAITS != end
+        end
     end
 end
+
+#rp-place-at [*] -> [* | address]
+# The next event is a switch at that place (0: it is not).
+word rp-place-at
+    g_rp_rt @ not if 0 ret end
+    g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
+    let e in
+        e 0 < e g_rc_evs @ da_len >= or if 0 ret end
+        g_rc_evs @ e da_get EV_SWITCH == if g_rc_evs @ e 2 + da_get 16 shr else 0 end
+    end
+end
+
+#rp-came [*] -> [*]
+# The process went on to rip: counted, when the next switch is there.
+word rp-came g_rp_rt @ if rp-place-at dup if rip == if 1 g_rp_came+! end else drop end end end
 
 #rp-turn [*] -> [* | what]
 # The switch that is the next event: the registers of the other thread.
 word rp-turn
     g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
     let e in
-        g_rc_evs @ e 1 + da_get g_rc_evs @ e 2 + da_get g_rc_evs @ e 3 + da_get 255 band
+        g_rc_evs @ e 1 + da_get g_rc_evs @ e 2 + da_get 65535 band g_rc_evs @ e 3 + da_get 255 band
         let from to how in
             from g_rp_cur @ != if "another thread" rp-off-way ret end
             g_rp_rt @ to rts-find
@@ -1041,7 +1318,7 @@ word rp-turn
                 to g_rp_cur!
             end
         end
-        1 g_rp_ev+! 1 g_rp_emu! 0 g_rp_rep! 0 g_rp_taken!
+        1 g_rp_ev+! 1 g_rp_emu! 0 g_rp_rep! 0 g_rp_taken! 0 g_rp_came!
         W_EVENT 0 rp-note
         0 rp-arrive
         Rp.event
@@ -1094,12 +1371,11 @@ word it-out
             ev g_rc_ev0 @ - EV_CELLS *
             let e in
                 g_rc_evs @ e da_get EV_SWITCH == g_rc_evs @ e 1 + da_get num == and if
-                    g_rc_evs @ e 3 + da_get 255 band SW_WAITS ==
-                    0
-                    let waits c in
+                    g_rc_evs @ e 3 + da_get 255 band 0
+                    let how c in
                         ck-count for i in g_rc_cks @ i da_get Ck.ev@ ev <= if g_rc_cks @ i da_get c! end end
                         c not if 0 ret end
-                        4 da_new c Ck.ev@ ev < if W_EVENT ev 1 way-add end waits if W_ENTER 0 1 way-add end
+                        4 da_new c Ck.ev@ ev < if W_EVENT ev 1 way-add end how SW_WAITS == if W_ENTER 0 1 way-add elif how SW_PLACE == if W_PLACE 0 1 way-add end
                         let w in c w 0 it-set w da_free end
                     end
                     1 ret

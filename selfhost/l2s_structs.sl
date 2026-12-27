@@ -174,6 +174,11 @@ word sf-kind
     dup FieldRec.type@ over FieldRec.type_len@ 0
     let f:FieldRec a n star in
         f.struct@ if f.struct@ 1 - sr-kind ret end
+        # (code: a quotation, or a word's address)
+        n 0 > if a c@ '(' == else 0 end if
+            "Quot" f.file@ kd-resolve dup 0 >= if dup kd-form 5 == else 0 end not if drop K-PTR end ret
+        end
+        n 4 > if a 4 "ptr(" s= else 0 end if K-CODE ret end
         while n 0 > if a n + 1 - c@ dup '*' == over 33 < or else 0 0 end do
             '*' == if star 1 + star! end
             n 1 - n!
@@ -268,6 +273,27 @@ word sf-type
     0 0 0 0 0
 end
 
+#sf-code-type [*] -> [*, addr:ptr | n:int]
+# `(int int -> int)`, a quotation with that effect, or `ptr(int -> int)`, a
+# word's address: its text, the token its last one (0 0: the token starts none).
+word sf-code-type
+    tok @ 0
+    let from depth in
+        "ptr" tok= if from 3 + c@ '(' == else 0 end if token
+        elif "(" tok= not if 0 0 ret end
+        begin
+            "(" tok= if depth 1 + depth! end
+            ")" tok= if depth 1 - depth! end
+            depth 0 == if break end
+            token
+            tok-len @ 0 == if
+                "[parser-struct-invalid] a field's `(` has no closing `)`" fail
+            end
+        again
+        from tok @ tok-len @ + from -
+    end
+end
+
 #field-count [*] -> [*, count:int | given:flag]
 # The count after a field's type, read when there is one: a number, or a
 # const that is one (0: what stands there is no count).
@@ -355,11 +381,13 @@ word field-read
         end
         fa fn sf-after-open? if off ret end
         token
-        sf-type
+        sf-code-type
+        let ta tn in
+        tn if 8 1 -1 1 1 else sf-type end
         let size acc st new ok in
             ok not if fa fn sf-type-error off ret end
             fa fn st sf-holds-open? if off ret end
-            fa fn off size acc -1 st tok @ tok-len @ sf-add
+            fa fn off size acc -1 st tn if ta tn else tok @ tok-len @ end sf-add
             sf-n @ 1 - sf-ent new FieldRec.lazy!
             open-count? if
                 sf-n @ 1 - sf-ent dup 0 FieldRec.count! dup 1 FieldRec.lazy! 1 FieldRec.open!
@@ -377,6 +405,7 @@ word field-read
                 end
             else drop end
             off size +
+        end
         end
     end
 end

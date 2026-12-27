@@ -99,7 +99,7 @@ end
 # A word that defines a type.
 word hint-type?
     let a n in
-        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "kind" s= or
+        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "kind" s= or a n "type" s= or
         a n "enum" s= or a n "bits" s= or a n "variant" s= or a n "template" s= or
     end
 end

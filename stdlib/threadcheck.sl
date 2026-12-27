@@ -2185,7 +2185,7 @@ word _tc_end
     end
 end
 
-#_tci__thread_spawn_flags [*, fn:ptr, arg, ds:int, rs:int, ns:int, flags:int | place] -> [* | handle]
+#_tci__thread_spawn_flags [*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [* | handle:any]
 word _tci__thread_spawn_flags
     let fn arg ds rs ns fl p in
         __in
@@ -2195,7 +2195,7 @@ word _tci__thread_spawn_flags
             _tc_on @ 0 == if t.tag@ 24 shr 24 shr 24 shl _tc_from @ bor 24 shl t.tag! end
             t __thread_new
             let c:__Thread in
-                fn c.fn! arg c.arg! p t.tag@ 0xffffffffffff band bor c.start! 0 c.handle!
+                fn c.fn! arg c.arg! p as int t.tag@ 0xffffffffffff band bor c.start! 0 c.handle!
                 __names @ c.start@ __Name.start!
                 t __tick
                 t __out
@@ -2381,7 +2381,7 @@ word _tca_syscall
             [_] => 0 drop
         end
         t.nr@ 0 == t.nr@ 45 == or r 0 > and if t.buf@ r 256 p _tc_range end
-        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r t.buf@ as int __unkept end
+        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r as ptr t.buf@ as int __unkept end
         # (a child of fork: a program of one thread)
         t.nr@ 57 == r 0 == and if 0 _tc_on! end
     end

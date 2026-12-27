@@ -535,7 +535,7 @@ word dief
     strbuf_str ewrite_buf
     1 exit
 end
-takes-format
+noreturn takes-format
 
 #bw_printf [*, bw:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | bw:ptr]
 # Appends the formatted text to a bufio writer.

@@ -819,7 +819,7 @@ test-each "the nodes of a tree"
     ( "begin break continue again" "begin begin .again\n break break\n continue continue\n" )
     ( "with a b in a @ b 1 ! end 5" "with with a b in .end\n local a\n call @\n local b\n int 1\n call !\nint 5\n" )
     ( "let a:int in a 2 a! end" "let let a:int in .end\n local a\n int 2\n local a! set\n" )
-    ( "match [1 | 2] => 3 [_] => [ 4 ] drop end" "match match .end\n clause [ 1 | 2 ] =>\n  int 3\n clause [ _ ] =>\n  list [ .]\n   int 4\n  call drop\n" )
+    ( "match [1 | 2] => [ 3 ] [_] => [ 4 ] end" "match match .end\n clause [ 1 | 2 ] =>\n  list [ .]\n   int 3\n clause [ _ ] =>\n  list [ .]\n   int 4\n" )
     ( "0 3 upto drop end drop" "int 0\nint 3\nblock upto .end\n call drop\ncall drop\n" )
     ( "# a comment\n    1 # and more\n" "int 1\n" )
     let b bn w wn in
@@ -901,6 +901,18 @@ warning: stack effect: word 'c' has the comment [1 in] -> [1 out] (net +0) but i
         "\"code\":\"warning-stack-effect\"" err-times 2 assert=
         "p" s sn "--check --Werror" build
         code 1 assert=
+    end
+end
+
+test "a wrong effect above a word is told of the last body"
+    "\"a\" named \"dup\" ct-def-replace \"b\" named \"1 +\" ct-def-replace"
+    "[any -> any]\nword a 1 + end\n[any -> any]\nword b dup end\nword main 1 a b drop drop 0 end\n" replacing
+    let s sn in
+        "p" s sn "--check" build
+        code 1 assert=
+        err "error[effect-wrong]: 'a' leaves 2 cells, but its effect says 1" assert-contains
+        err "'b'" assert-not-contains
+        err "1 error(s) emitted" assert-contains
     end
 end
 
@@ -1256,8 +1268,8 @@ test "code outside of definitions: errors are where they are written"
     "end" top code 1 assert= err "unexpected 'end' at 3:1" assert-contains
 end
 
-test "code outside of definitions: a [ ... ] before a definition is none"
-    "3 puti\n[int -> int]\nword w 1 + end\n" top code 1 assert= err "prog.sl:4:1" assert-contains err "emission-top-level-form" assert-contains
+test "code outside of definitions: an effect after it is the next word's"
+    "3 puti\n[int -> int]\nword w 1 + end\n4 w puti\n" top code 0 assert=
 end
 
 test "code outside of definitions: without the word it is an error, an eval and the REPL run theirs themselves"

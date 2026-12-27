@@ -7,8 +7,17 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Stack effects are part of the language: `[dst:ptr src:ptr int -> ptr]` on the lines above a word, types with names where they help. A wrong
+  one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
+  a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
+  file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
+- `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`, and `type NAME BASE` of `kind NAME BASE`.
+- `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
+- The stack check and the kinds follow a `match` through each of its clauses, and a call with a literal format (`"%d of %s" printf`) by what the format takes: a word with one was taken at its comment's word before. That
+  found mistakes here: `l2 extract` could not take a list `[ a b ]` out of a word, and what a sandboxed `fuzz.sl` run tells of a system call it has no name for was wrong.
 - `l2 db`: a recording that starts with the program keeps what `rdtsc` gave (it was read anew in the past, so what depended on it could differ, in every C program too); `where` and `locals` are right after a `step` into a word inlined where the program is; a program with none but DWARF 5 lines (C) counts as one without lines, `step` ran to its end.
-- `record order SEED` in `l2 db`: a random number says which thread goes on at each system call, and `record order SEED:N` tries N seeds until one crashes, ends with another exit code than 0 or in a deadlock, which can then be gone back in. That finds lost wakeups and locks taken in two orders. `record` now tells a deadlock instead of waiting. See [going back](docs/tools.md#going-back).
+- `record order SEED` in `l2 db`: a random number says which thread goes on, at each system call and before each lock, unlock and atomic change (of `threads.sl` or the C library, in any build), and `record order SEED:N` tries N seeds until one crashes, ends with another exit code than 0 or in a deadlock, which can then be gone back in. That finds lost wakeups and locks taken in two orders. `record` now tells a deadlock instead of waiting. See [going back](docs/tools.md#going-back).
+- `until LINE` in `l2 db` left breakpoints behind when the line was at several places (a macro's): the program stopped there later without a word.
 - `-O3` and the words `-O2` writes in this form call an `:asm` word with two results with both in registers, as one with one result: 19 words of the stdlib, among them `u/mod`, `um*`, `checked+`, `parse_base`, `uint>str`, the probe of `hashmap.sl` and the numbers of `json.sl`.
 - `hashmap.sl`: growing a map is no longer copied into the loop that fills it (`hm_set` at `-O3` 4% faster).
 - An immediate word in a text that is read on its own (a compile-only word's body, a line at the prompt) sees the tokens before it with `ct-parser-slice`, as elsewhere; it got others or none, and `&show is r` at the prompt failed with a memory fault.

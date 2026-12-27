@@ -36,7 +36,7 @@ word not_abs over 0 < if nip neg else drop end end noinline
 #callee [*, a, b | c] -> [* | v]
 word callee rot - * end noinline
 
-#caller [*, p | q] -> [* | v]
+#caller [*, p | q] -> [*, p | v]
 word caller over 2 * over max over 3 + rot callee end noinline
 
 word main

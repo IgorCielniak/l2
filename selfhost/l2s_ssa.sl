@@ -981,7 +981,7 @@ word tx-int
     dup 0 < if '-' tx-char 0 swap - end
     tx-uint
 end
-#tx-hex [* | u] -> [*]
+#tx-hex [* | u:any] -> [*]
 # In hex (lower case).
 word tx-hex
     dup 16 u< if hex_char tx-char ret end
@@ -2144,11 +2144,11 @@ word line-keys-make
     end
 end
 
-#place-key [* | place] -> [* | key]
+#place-key [* | place] -> [* | key:int]
 # The key of the place's line (0: none).
 word place-key
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
-    dup 47 shr swap 1 47 shl 1 - band -8 band
+    dup 47 shr swap 1 47 shl 1 - band -8 band as File
     let ln f:File in
         f 0 == ln 0 == or if 0 ret end
         # (the files' keys: a list of file and keys, the last one read first)
@@ -2325,7 +2325,7 @@ end
 word ssa-annot-text
     crl-on? if crl-key-text ret end
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
-    dup dup 47 shr swap 1 47 shl 1 - band -8 band
+    dup dup 47 shr swap 1 47 shl 1 - band -8 band as File
     let pl ln f in
         f 0 == ln 0 == or if 0 ret end
         # (--profile's: the line's key, see frame-table)
@@ -2424,7 +2424,7 @@ word ssa-rq-calls?
     end
 end
 
-#ssa-chk-say [*, out | s:ptr] -> [*]
+#ssa-chk-say [*, out:any | s:ptr] -> [*]
 # A line of the checks: into the output (out 0), the code after the
 # program's (-1, see ssa-chk-stubs) or the SSA form's text.
 word ssa-chk-say
@@ -2457,7 +2457,7 @@ word ssa-chk-stubs
     g_chk_n 0 !
 end
 
-#ssa-chk-db [*, out | entry:Entry] -> [*]
+#ssa-chk-db [*, out:any | entry:Entry] -> [*]
 # "db" the name's bytes and 10 (after the call of a failed check's
 # routine, which prints them).
 word ssa-chk-db
@@ -2480,6 +2480,7 @@ end
 word ssa-chk-needs
     lw-rec
     let r:Def in
+        r.effect@ if r.effect@ Effect.needs@ ret end
         r.at@ 0 == r.file@ 0 == or if 0 ret end
         file @ file r.file@ ! r.at@ fx-needs swap file swap !
     end

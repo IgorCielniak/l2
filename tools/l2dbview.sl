@@ -2452,7 +2452,7 @@ word draw
                 scr tui_cursor_hide
                 app w draw-title
                 VIEW_NAMES '|' split_char let names in
-                    scr 1 0 names app.view@ TUI_DIM TUI_BOLD TUI_UNDERLINE bor tui_tabs let x in
+                    scr 1 0 names app.view@ as int TUI_DIM TUI_BOLD TUI_UNDERLINE bor tui_tabs let x in
                         app.view@ View.tables == app.list@ TuiTable.filter@ strbuf_str nip 0 != and if
                             scr 1 x 2 + "with '" TUI_DIM tui_put let y in
                                 scr 1 y app.list@ TuiTable.filter@ strbuf_str TUI_YELLOW tui_color tui_put let z in scr 1 z "'" TUI_DIM tui_put drop end

@@ -88,6 +88,25 @@ word elf_open
     end
 end
 
+#elf_dynamic [* | elf] -> [*]
+# The symbols are those of .dynsym from now on: what a library gives to others,
+# which is there when .symtab was stripped.
+word elf_dynamic
+    let e in
+        e 0 Elf.symnum!
+        e Elf.shnum@ for i in
+            e i __elf_sh
+            let h in
+                e h 4 + __elf_u32 11 == if
+                    e e h 24 + __elf_u64 Elf.symoff!
+                    e e h 32 + __elf_u64 24 / Elf.symnum!
+                    e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
+                end
+            end
+        end
+    end
+end
+
 #elf_free [* | elf] -> [*]
 word elf_free
     let e in e Elf.data@ e Elf.len@ str_free e Elf.size free end
@@ -421,10 +440,10 @@ struct ElfType
     field name ptr              # ("": it has none)
     field name_len int
     field size int              # in bytes (an array's 0)
-    field of int                # the type of what a pointer points to, of an array's elements
+    field of ptr                # the type of what a pointer points to, of an array's elements
                                 # or of a field (0: none)
     field count int             # an array's elements
-    field first int             # the first member (for elf_field; 0: none)
+    field first ptr             # the first member (for elf_field; 0: none)
     field offset int            # a field's; the value of an enum's name, a case's tag
 end
 
@@ -482,7 +501,7 @@ word __elf_abbrev
     end
 end
 
-#__elf_die [*, die, p | abbrevs] -> [* | p]
+#__elf_die [*, die:__ElfDie, p:ptr | abbrevs:ptr] -> [* | p:ptr]
 # The entry at p read (tag 0: the end of a list); where the next one is, or
 # 0 when a form is not one l2s writes.
 word __elf_die
@@ -735,7 +754,7 @@ word elf_local_type let t i in t ElfInlines.vars@ i 5 * 2 + da_get end end
 # Where it is: a DWARF expression.
 word elf_local_expr let t i in t ElfInlines.vars@ i 5 * 3 + da_get t ElfInlines.vars@ i 5 * 4 + da_get end end
 
-#__elf_unit_die [*, inlines, die | at] -> [*, unit | next]
+#__elf_unit_die [*, inlines:ElfInlines, die:__ElfDie | at:ptr] -> [*, unit:ptr | next:ptr]
 # The entry at the address read: its unit and where the next one is (0 0:
 # in no unit).
 word __elf_unit_die

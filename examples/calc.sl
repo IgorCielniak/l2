@@ -133,10 +133,10 @@ end
 # The variable's value; AT is where the name stands, for the error.
 word lookup
     let c:Calc name:str at in
-        c.names@ name intern_find nip
+        c.names@ name intern_id
         let id in
             id 0 < if c "unknown variable" at fail_at 0 ret end
-            c.values@ id hm_get drop nip
+            c.values@ id hm_find drop
         end
     end
 end
@@ -158,7 +158,7 @@ word list_vars
             n 0 == if "no variables" puts end
             n for id in
                 c.names@ id intern_str write_buf " = " write_buf
-                c.values@ id hm_get drop nip puti cr
+                c.values@ id hm_find drop puti cr
             end
         end
     end

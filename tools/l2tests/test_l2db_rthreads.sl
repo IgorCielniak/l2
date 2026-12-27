@@ -394,6 +394,30 @@ int main(void) {
     end
 end
 
+test "threads of the C library that come and go, on another processor each time: the past knows of no other end"
+    "p.c" "#include <pthread.h>
+volatile long n;
+void *w(void *x) { for (long i = 0; i < 3000000; i++) n += i; return 0; }
+int main(void) {
+    for (int k = 0; k < 12; k++) {
+        pthread_t t, u;
+        pthread_create(&t, 0, w, 0); pthread_create(&u, 0, w, 0);
+        pthread_join(t, 0); w(0); pthread_join(u, 0);
+    }
+    return 0;
+}
+" write-scratch 2drop
+    "cc -O1 -pthread p.c -o p" sh-ok
+    # (Linux 7 kills a process whose rseq area is not as it left it, once it
+    # changes the processor)
+    "cmds" "record\nrun\ngoto start\ncontinue\nquit\n" write-scratch 2drop
+    "for k in $(cat /proc/$db/task/$db/children 2>/dev/null); do
+        taskset -cp 0 $k; taskset -cp 1 $k; done >/dev/null 2>&1" told
+    out "is about to end with exit code 0" assert-contains
+    out "The present: " assert-contains
+    out "SIGSEGV" contains? 0 assert=
+end
+
 test "threads that sleep, and a timer's signal that any of them gets"
     "import stdlib.sl
 import gvars.sl

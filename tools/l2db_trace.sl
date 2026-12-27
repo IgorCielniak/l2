@@ -447,7 +447,7 @@ end
 
 #tr-point [* | address] -> [* | point]
 # The place there, or 0.
-word tr-point g_tr_points @ swap hm_get not if 2drop 0 else nip end end
+word tr-point g_tr_points @ swap hm_find not if drop 0 end end
 
 #tr-point-new [* | address] -> [* | point]
 # The place there, made when there is none (0: the memory cannot be written).

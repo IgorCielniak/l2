@@ -725,13 +725,46 @@ word kf-carry
             s.outs@ for i in
                 s nin i + kf-cell
                 let o:SigCell in
-                    o.kind@ 0 == if
+                    o.kind@ 0 == o.like@ 0 < and if
                         o kf-name -1
                         let a n at in
                             nin for j in
                                 s j kf-cell kf-name a n s= if at -1 == if j else -2 end at! end
                             end
                             at 0 >= if s at kf-cell SigCell.kind@ 0xff0000 band 0 == if at o.like! kf-ino 1 ! end end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#kf-letter [* | cell:SigCell] -> [* | c]
+# The letter that is the type of a cell of an effect written as syntax (0: none).
+word kf-letter
+    dup SigCell.kind@ if drop 0 ret end
+    dup SigCell.item@ swap SigCell.item_len@
+    let a n in
+        # (`_2a`: a register's, see ef-letter-reg; `_2:any` is none)
+        n 2 > if a u8@ '_' == a 1 + u8@ '0' - 10 u< and a n ':' index_of_byte 0 < and else 0 end if a n + 1 - a! 1 n! end
+        n 1 == if a u8@ dup 'a' - 26 u< not if drop 0 end else 0 end
+    end
+end
+
+#kf-letters [*, sig:Sig | entry:Entry] -> [*]
+# The cells of one letter are of one type: each says which input has it first.
+word kf-letters
+    lw-rec Def.effect@ 0 == if drop ret end
+    let s:Sig in
+        s.ins@ 0xffffffff band
+        let nin in
+            nin s.outs@ + for i in
+                s i kf-cell kf-letter
+                let l in
+                    l if
+                        i nin min for j in
+                            s j kf-cell kf-letter l == if s i kf-cell j SigCell.like! kf-ino 1 ! break end
                         end
                     end
                 end
@@ -797,6 +830,8 @@ word kf-operand
         ka kn kd-file @ kd-resolve
         let k in
             k 0 < if e ka kn kw-unknown-kind ret end
+            # (a:any is no letter: see kf-letter)
+            k 0 == if ka kn + it.name@ - p.item_len! end
             # (one register: a kind of one cell, but for a vector's)
             k kd-cells 1 == if k p.kind! kf-ino 1 !
             elif it.half@ if k 2 it.half@ - 16 shl bor p.kind! kf-ino 1 ! end
@@ -852,6 +887,7 @@ word kf-tail
             let s:Sig in
                 k SIG-TAIL bor s.ins! 0 s.outs!
                 s 0 kf-cell a n e 0 kf-side
+                s e kf-letters
                 kf-ino @ if s else s hfree 1 end
             end
         end
@@ -880,6 +916,7 @@ word kf-build
                     s e kf-operands
                 end
             end
+            s e kf-letters
             s kf-carry
             s
         end
@@ -2244,7 +2281,7 @@ word kw-call
                 let c:SigCell in
                     c.kind@
                     c.like@ dup 0 >= if
-                        s over kf-cell SigCell.kind@ swap d nin - + kw@
+                        s over kf-cell SigCell.kind@ swap s swap d nin - kw-lettered
                         let dk a in
                             drop
                             dk 0 == if a elif a kc-id 0 == a KC-LIT band 0 != or if dk else a end
@@ -2295,6 +2332,35 @@ end
 
 sized_global kw-out 256
 
+#kw-lettered [*, sig:Sig, j:int | at:int] -> [* | c]
+# What the input j is, or another one that has its type by a letter; the
+# inputs from depth at on.
+word kw-lettered
+    let s:Sig j at in
+        at j + kw@
+        s.ins@ 0xffffffff band for i in
+            s i kf-cell SigCell.like@ j == if
+                at i + kw@
+                let c x in x kc-id if c kc-id if c x kc-join else x end else c end end
+            end
+        end
+    end
+end
+
+#kw-same? [*, a | b] -> [* | flag]
+# Two cells an effect gives one letter: they may be compared (kw-compare).
+word kw-same?
+    kc-one swap kc-one
+    let b a in
+        a kc-id dup kd-loose? if drop K-INT end b kc-id dup kd-loose? if drop K-INT end
+        let i j in
+            i 0 == j 0 == or i j == or if 1
+            elif i K-FLOAT == j K-FLOAT == or if a b bor KC-ZERO KC-BITS bor band 0 !=
+            else a i j kw-alike? b j i kw-alike? or end
+        end
+    end
+end
+
 #kw-holds? [*, c | id] -> [* | flag]
 # The address of a local that holds a struct of that kind, itself an
 # address: `&p` where `p` is meant.
@@ -2334,7 +2400,8 @@ word kw-args
                         w 1 == if
                             at i + kw@
                             let v in
-                                v c kw-arg-fits? not if
+                                c.like@ 0 >= if at c.like@ + kw@ v kw-same? not else 0 end if o 26 c at c.like@ + kw@ v kw-warn
+                                elif v c kw-arg-fits? not if
                                     i 0 == n 2 == and if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and else 0 end if
                                         o v at 1 + kw@ kw-store-at
                                         # (the second is told too)
@@ -2674,6 +2741,10 @@ word kw-returns
                             dup if dup kd-cells else 1 end
                             let k w in
                                 k 0 == if
+                                    c.like@ 0 >= if kw-e @ lw-rec Def.effect@ if c kf-letter else 0 end else 0 end if
+                                        d nout - i + kw@
+                                        let v in v kc-id if o 27 c v 0 kw-warn end end
+                                    end
                                 elif w 1 == if
                                     d nout - i + kw@ k kc-fits? not if o 11 c d nout - i + kw@ 0 kw-warn end
                                 elif d nout - i + k kw-tuple-fits? not if
@@ -3188,7 +3259,8 @@ word kw-op
             [2] => d K-STR KC-LIT bor kw! d 1 + K-STR KC-LIT bor 1 16 shl bor kw! 1
             [12] =>
                 o.a@ o.n@ fx-entry
-                let e in d K-PTR e if KC-WORD bor e entry-no 32 shl bor end kw! end
+                # (no such word: an error of its own)
+                let e in d e if K-PTR KC-WORD bor e entry-no 32 shl bor else 0 end kw! end
                 1
             [4] =>
                 o d 1 - kw@ kw-truth
@@ -3900,6 +3972,13 @@ word kw-tb-message
                 [24] =>
                     o kw-tb-op " has the address and the length of one text: to compare texts use `" tb-append
                     o.a@ u8@ '!' == if "streq not" else "streq" end tb-append '`' tb-byte
+                [27] =>
+                    '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append
+                    "' leaves " tb-append y kw-tb-kind " for its output '" tb-append x as SigCell kf-letter tb-byte
+                    "', the type of an input, whatever that is" tb-append
+                [26] =>
+                    o kw-tb-op " takes values of one type for each '" tb-append x as SigCell kf-letter tb-byte
+                    "', but gets " tb-append y kw-tb-kind " and " tb-append z kw-tb-kind
                 [12] => w cp-tb-message
                 [13] => w cp-tb-message
                 [14] => w cp-tb-message
@@ -3994,7 +4073,7 @@ word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 #kw-effect? [* | warning:KindWarning] -> [* | flag]
 # About the effect written above the word.
 word kw-effect?
-    let w:KindWarning in w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec Def.effect@ 0 != else 0 end end
+    let w:KindWarning in w.what@ match [0 | 11 | 27] => 1 [_] => 0 end if w.entry@ lw-rec Def.effect@ 0 != else 0 end end
 end
 
 #kw-wrong? [* | warning:KindWarning] -> [* | flag]

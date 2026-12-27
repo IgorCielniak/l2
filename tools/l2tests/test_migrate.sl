@@ -1535,3 +1535,103 @@ word main 0 end
     scratch "--l2s " l2s-path str_cat " --rule is low.sl" str_cat gv-tool-in
     out "l2 migrate: nothing to change in 1 file\n" assert-str=
 end
+
+# ---------------------------------------------------------------------------
+suite "containers"
+
+const CONTAINER_FILE "import stdlib.sl
+import containers.sl
+import hashmap.sl
+import smap.sl
+import set.sl
+import intern.sl
+import bitset.sl
+import ring.sl
+import strs.sl
+import short_circuit.sl
+make Ages Map(int int)
+make Names StrMap(int)
+make Nums Set(int)
+make Ints Vec(int)
+"
+
+#with-containers [*, code | code_len] -> [*, addr | len]
+# The code in a word with some locals.
+word with-containers
+    let c cn in
+        1024 strbuf_new CONTAINER_FILE strbuf_append "word f let a m k n in " strbuf_append c cn strbuf_append " end end\n" strbuf_append strbuf_str
+    end
+end
+
+#containers-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written to the scratch directory as NAME, the rule containers run
+# on it (--write): its text then.
+word containers-migrated
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        scratch "--rule containers --write --l2s " l2s-path str_cat " " str_cat na nn str_cat gv-tool-in
+        na nn read-scratch
+    end
+end
+
+# (what is between two calls stays: each line is the code before and after)
+test-each "what the container was on the stack for"
+    ( "dropped at once" "m k hm_get rot drop m k n smap_get rot drop m k hm_has? nip" "m k hm_find m k n smap_find m k hm_contains?" )
+    ( "dropped with the flag" "m k hm_get drop nip" "m k hm_find drop" )
+    ( "dropped with the value" "m k hm_get nip nip" "m k hm_find nip" )
+    ( "dropped after other code" "m k hm_get drop 1 + puti cr drop" "m k hm_find drop 1 + puti cr" )
+    ( "dropped under a new value" "m k hm_has? not nip" "m k hm_contains? not" )
+    ( "dropped in each way of an if" "m k hm_get if nip puti else 2drop cr end" "m k hm_find if puti else drop cr end" )
+    ( "dropped in the way that leaves" "m k hm_get if nip ret end 2drop" "m k hm_find if ret end drop" )
+    ( "dropped after an if" "m k hm_get if puti else drop cr end drop" "m k hm_find if puti else drop cr end" )
+    ( "dropped in a chain" "m k hm_get if nip elif a if 2drop 1 else 2drop 2 end" "m k hm_find if elif a if drop 1 else drop 2 end" )
+    ( "nothing left before the else" "m k hm_get if nip else 2drop -1 end" "m k hm_find not if drop -1 end" )
+    ( "nothing left after the else" "m k hm_has? if drop 1 puti else drop end" "m k hm_contains? if 1 puti end" )
+    ( "0 is there already" "m k n smap_get if nip else 2drop 0 end" "m k n smap_find drop" )
+    ( "0 is there already: a comment stays" "m k hm_get if nip else # none\n 2drop 0 end" "m k hm_find not if # none\n drop 0 end" )
+    ( "under a loop and a let" "m k hm_get let v f in 3 for i in i puti end f v end 2drop drop" "m k hm_find let v f in 3 for i in i puti end f v end 2drop" )
+    ( "a name for it that is not used" "m k hm_get let h v f in v f + end" "m k hm_find let v f in v f + end" )
+    ( "a name for it that is used" "m k hm_get let h v f in h v f + end" "m dup k hm_find let h v f in h v f + end" )
+    ( "used later" "m k hm_get drop puti hm_free" "m dup k hm_find drop puti hm_free" )
+    ( "used later, the key an expression" "a.m@ k 1 + n min hm_has? puti hm_free" "a.m@ dup k 1 + n min hm_contains? puti hm_free" )
+    ( "used later, the container on the line before" "m\n    k hm_has? puti hm_free" "m\n    dup k hm_contains? puti hm_free" )
+    ( "used later, the key from before" "foo hm_has? puti hm_free" "foo over swap hm_contains? puti hm_free" )
+    ( "used later, a string key from before" "foo smap_get foo" "foo 2 pick -rot smap_find foo" )
+    ( "used in one way of an if only" "m k hm_get if nip else drop hm_len end" "m dup k hm_find if nip else drop hm_len end" )
+    ( "left by a ret" "m k hm_get if ret end 2drop" "m dup k hm_find if ret end 2drop" )
+    ( "dropped in a loop" "m k hm_get 1 for drop end 2drop" "m dup k hm_find 1 for drop end 2drop" )
+    ( "two calls, one in the other" "m a k hm_has? nip hm_get rot drop" "m a k hm_contains? hm_find" )
+    ( "a set of strings, a table of names" "a k n sset_has? nip a k n sset_find nip a k n intern_find nip a k iset_has? nip" "a k n sset_contains? a k n sset_slot a k n intern_id a k iset_contains?" )
+    ( "a Map's, a StrMap's, a Set's" "m k Ages.get rot drop m k n Names.get rot drop m k Nums.has? nip m k n Names.has? nip" "m k Ages.find m k n Names.find m k Nums.contains? m k n Names.contains?" )
+    ( "a Vec's stays" "m k Ints.get" "m k Ints.get" )
+    ( "the same effect" "a k n strlist_has? a k bitset_has? &bitset_has?" "a k n strlist_contains? a k bitset_contains? &bitset_contains?" )
+    ( "it changes: a drop" "a k bitset_set 1 puti a 3 bitset_flip" "a k bitset_add drop 1 puti a 3 bitset_toggle drop" )
+    ( "it changes: the dup goes" "a dup k bitset_clear bitset_free" "a k bitset_remove bitset_free" )
+    ( "it changes: the same local after it" "a k ring_push a 1 ring_push a ring_clear a ring_free" "a k ring_add 1 ring_add ring_reset ring_free" )
+    ( "it changes: a string from it" "a 0 strs_take a 1 strs_remove a strs_clear" "a 0 strs_take_at rot drop a 1 strs_remove_at strs_reset drop" )
+    ( "a string with code" "\"word g 5 6 hm_get rot drop\\nend\"" "\"word g 5 6 hm_find\\nend\"" )
+    ( "a string of text" "\"hm_get asks\" \"hm_get\"" "\"hm_find asks\" \"hm_find\"" )
+    ( "a comment" "a # hm_get: `m k hm_get rot drop`, not my_hm_get or hm_get!\n" "a # hm_find: `m k hm_find`, not my_hm_get or hm_get!\n" )
+    ( "a comment stays in its column" "m k hm_has? nip       # one\n" "m k hm_contains?      # one\n" )
+    let what whatn t tn want wantn in
+        "o.sl" t tn with-containers containers-migrated want wantn with-containers assert-str=
+        code 2 < assert-true
+    end
+end
+
+test-each "what the rule containers leaves"
+    ( "a word of the file's own" "word hm_get 2drop drop end\nword f 1 2 3 hm_get end\n" 0 "" )
+    ( "an address" "word f &hm_get end\n" 2 "o.sl:1:8: containers: undecided: `&` of a word that takes or keeps its container now" )
+    ( "a piece of code in a string" "word f \"code here hm_get\" end\n" 2 "o.sl:1:19: containers: undecided: the word takes or keeps its container now: write the call by hand" )
+    ( "a type's own get" "struct Pt field x int end\nword Pt.get Pt.x@ end\nword f 1 Pt.get end\n" 0 "" )
+    let what whatn t tn status said saidn in
+        "o.sl" t tn containers-migrated t tn assert-str=
+        code status assert=
+        saidn if out said saidn assert-contains end
+    end
+end
+
+test "the rule containers in Markdown"
+    "o.md" "`hm_get` and `m k hm_get rot drop`:\n\n```l2\nword f let m k in m k hm_has? nip end end\n```\n" containers-migrated
+    "`hm_find` and `m k hm_find`:\n\n```l2\nword f let m k in m k hm_contains? end end\n```\n" assert-str=
+end

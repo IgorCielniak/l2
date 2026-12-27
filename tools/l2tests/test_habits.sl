@@ -142,7 +142,7 @@ test "comparisons and operators"
     "3 4 = puti" "3 4 == puti" main-becomes
     "3 4 <> puti" "3 4 != puti" main-becomes
     "3 4 /= puti" "3 4 != puti" main-becomes
-    "3 4 && puti" "3 4 and puti" main-becomes
+    "3 4 && drop" "3 4 and drop" main-becomes
     "3 4 || puti" "3 4 or puti" main-becomes
     "8 1 >> puti" "8 1 shr puti" main-becomes
     "8 1 << puti" "8 1 shl puti" main-becomes
@@ -345,8 +345,19 @@ import deque.sl
 import simd.sl
 import containers.sl
 import soa.sl
+import hashmap.sl
+import smap.sl
+import sortedmap.sl
+import set.sl
+import intern.sl
+import bitset.sl
+import ring.sl
+import strs.sl
 struct Point field x int field y int end
 make Ints Vec(int)
+make Ages Map(int int)
+make Names StrMap(int)
+make Nums Set(int)
 make Line Queue(int)
 make Points Soa(Point)
 "
@@ -404,6 +415,49 @@ test-each "a word's older name is refused wherever it stands, with the new one"
                 end
                 ts arr_free
             end
+        end
+        0 g_more_n!
+    end
+end
+
+test-each "a word that took its container, or left it, is refused by its older name, with a call that does as it did"
+    # name, what it takes, the new name, what the fix has before and after it, what is said of it
+    ( "hm_get" "0 1" "hm_find" "over swap " "" "takes" )
+    ( "hm_has?" "0 1" "hm_contains?" "over swap " "" "takes" )
+    ( "sm_get" "0 1" "sm_find" "over swap " "" "takes" )
+    ( "sm_has?" "0 1" "sm_contains?" "over swap " "" "takes" )
+    ( "iset_has?" "0 1" "iset_contains?" "over swap " "" "takes" )
+    ( "smap_get" "0 \"a\"" "smap_find" "2 pick -rot " "" "takes" )
+    ( "smap_has?" "0 \"a\"" "smap_contains?" "2 pick -rot " "" "takes" )
+    ( "sset_has?" "0 \"a\"" "sset_contains?" "2 pick -rot " "" "takes" )
+    ( "sset_find" "0 \"a\"" "sset_slot" "2 pick -rot " "" "takes" )
+    ( "intern_find" "0 \"a\"" "intern_id" "2 pick -rot " "" "takes" )
+    ( "Ages.get" "0 as Ages 1" "Ages.find" "over swap " "" "takes" )
+    ( "Ages.has?" "0 as Ages 1" "Ages.contains?" "over swap " "" "takes" )
+    ( "Nums.has?" "0 as Nums 1" "Nums.contains?" "over swap " "" "takes" )
+    ( "Names.get" "0 as Names \"a\"" "Names.find" "2 pick -rot " "" "takes" )
+    ( "Names.has?" "0 as Names \"a\"" "Names.contains?" "2 pick -rot " "" "takes" )
+    ( "bitset_set" "0 1" "bitset_add" "" " drop" "leaves" )
+    ( "bitset_clear" "0 1" "bitset_remove" "" " drop" "leaves" )
+    ( "bitset_flip" "0 1" "bitset_toggle" "" " drop" "leaves" )
+    ( "ring_push" "0 as Ring 1" "ring_add" "" " drop" "leaves" )
+    ( "ring_clear" "0 as Ring" "ring_reset" "" " drop" "leaves" )
+    ( "strs_clear" "0" "strs_reset" "" " drop" "leaves" )
+    ( "strs_remove" "0 1" "strs_remove_at" "" " drop" "leaves" )
+    ( "strs_take" "0 1" "strs_take_at" "" " rot drop" "leaves" )
+    ( "bitset_has?" "0 1" "bitset_contains?" "" "" "" )
+    ( "strlist_has?" "0 \"a\"" "strlist_contains?" "" "" "" )
+    let a n takes takesn b m be ben af afn how hown in
+        without-old-names
+        256 strbuf_new "`" strbuf_append a n strbuf_append "` is now called `" strbuf_append b m strbuf_append "`" strbuf_append
+        hown if ", and " strbuf_append how hown strbuf_append " its container (`" strbuf_append be ben strbuf_append b m strbuf_append af afn strbuf_append "` " strbuf_append end strbuf_str
+        let h hn in
+            "word main " takes takesn str_cat " NAME 0 end\n" str_cat a n b m h hn 0 old-refused
+            1 fixed 256 strbuf_new CONTAINERS_USED strbuf_append "word main " strbuf_append takes takesn strbuf_append " " strbuf_append
+            be ben strbuf_append b m strbuf_append af afn strbuf_append " 0 end\n" strbuf_append strbuf_str assert-str=
+            1 fixed check code 0 assert=
+            # its address: said, and no fix where another effect needs another code
+            "word main &NAME drop 0 end\n" a n b m h h hn '`' last_index_of_byte hown if drop h hn "(" index_of 1 - end 0 old-refused
         end
         0 g_more_n!
     end

@@ -186,7 +186,7 @@ import test.sl
 #times_of [*, f:Freq, name:ptr | len:int] -> [* | n:int]
 word times_of
     let f:Freq name:str in
-        f.words@ name intern_find nip
+        f.words@ name intern_id
         let id in id 0 < if 0 else f.counts@ id da_get end end
     end
 end
@@ -282,7 +282,7 @@ import test.sl
 #times_of [*, f:Freq, name:ptr | len:int] -> [* | n:int]
 word times_of
     let f:Freq name:str in
-        f.words@ name intern_find nip
+        f.words@ name intern_id
         let id in id 0 < if 0 else f.counts@ id da_get end end
     end
 end

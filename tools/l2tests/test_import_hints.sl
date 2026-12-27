@@ -80,6 +80,8 @@ test "a name nearly right: of an import only when nothing here is as near"
     "hallok" in-main "did you mean 'halloc'? It is defined in hma.sl: add `import hma.sl`" says
     "putti" in-main compile out+err "did you mean 'puti'?" assert-contains out+err "add `import" assert-not-contains
     "foobarbaz" in-main silent
+    # (near to several: the ones found first move for a nearer one)
+    "1 2 bitset_get" in-main "did you mean 'bitset_" says out+err "in bitset.sl: add `import bitset.sl`" assert-contains
     # (what is a file's own is not told)
     "_type_table" in-main silent
 end

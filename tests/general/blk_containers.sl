@@ -28,7 +28,7 @@ word main
     # hash map: 40000 keys, 65536 slots of 17 bytes
     8 hm_new
     40000 upto dup 3 * hm_set end
-    dup hm_len puti 32 putc dup 39999 hm_get puti puti 32 putc dup 40000 hm_get puti puti cr
+    dup hm_len puti 32 putc dup 39999 hm_find puti puti 32 putc dup 40000 hm_find puti puti cr
     hm_free
 
     # priority queue: 20000 entries of 24 bytes

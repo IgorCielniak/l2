@@ -13,7 +13,7 @@ word main
         200000 r@ - 1 + hm_remove drop
     end
     dup hm_len puti cr
-    200716 hm_get puti 32 putc puti cr       # the last key in
-    1 hm_get puti 32 putc puti cr            # 0 0
+    dup 200716 hm_find puti 32 putc puti cr  # the last key in
+    dup 1 hm_find puti 32 putc puti cr       # 0 0
     hm_free 0
 end

@@ -442,7 +442,7 @@ word keep-only
     let o keys in
         0
         while dup o json_len < do
-            o over json_key_at keys -rot strlist_has? if
+            o over json_key_at keys -rot strlist_contains? if
                 1 +
             else
                 o o 2 pick json_key_at json_remove 2drop

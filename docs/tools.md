@@ -628,6 +628,38 @@ The rule is `order`.
 - Strings, comments and Markdown are read as for the rule `bytes`. A call in backticks in a Markdown
   text, or in a string that is no whole word, is listed and left when its inputs are none of the above.
 
+### Asking a container takes it, changing it keeps it
+
+A word that only asks a container takes it off the stack, as `da_get` and `da_len` always did. One
+that changes a container leaves it, as `da_push` does. A store at a place (`da_set_at`) leaves nothing,
+like `!`. The words that had it otherwise have new names, so that an old call is an error and does
+nothing wrong in silence:
+
+| Before | Now |
+|---|---|
+| `hm_get`, `sm_get`, `smap_get` `[*, m \| key] -> [*, m, value \| found]` | `hm_find`, `sm_find`, `smap_find` `[*, m \| key] -> [*, value \| found]` |
+| `hm_has?`, `sm_has?`, `smap_has?`, `iset_has?`, `sset_has?` `-> [*, m \| flag]` | `hm_contains?`, ... `-> [* \| flag]` |
+| `sset_find`, `intern_find` | `sset_slot`, `intern_id` |
+| `NAME.get` of a `Map` or `StrMap`, `NAME.has?` of these and a `Set` | `NAME.find`, `NAME.contains?` |
+| `bitset_set`, `bitset_clear`, `bitset_flip` `[*, bs \| i] -> [*]` | `bitset_add`, `bitset_remove`, `bitset_toggle` `[*, bs \| i] -> [* \| bs]` |
+| `ring_push`, `ring_clear` | `ring_add`, `ring_reset` |
+| `strs_clear`, `strs_remove`, `strs_take` | `strs_reset`, `strs_remove_at`, `strs_take_at` |
+| `bitset_has?`, `strlist_has?` | `bitset_contains?`, `strlist_contains?`: the same effect as before |
+
+The rule is `containers`. It needs an l2s, which says what each word takes and leaves.
+
+- What dropped the container after the call goes: `m k smap_has? nip if` is `m k smap_contains? if`,
+  `m k hm_get rot drop` is `m k hm_find`. In each branch of an `if` too: `if nip ret end 2drop` is
+  `if ret end drop`, and `if nip else 2drop -1 end` is `not if drop -1 end`.
+- Where the container is used later, a `dup` before the key keeps it: `m dup k hm_find`. A first name
+  of a `let` that only held it goes: `m k hm_get let m v found in` is `m k hm_find let v found in`.
+- After a word that changes, a `drop` is put in, or a `dup` before the call goes:
+  `b dup 3 bitset_set` is `b 3 bitset_add`, and `b 3 bitset_set b 4 bitset_set` is
+  `b 3 bitset_add 4 bitset_add drop`.
+- Give all files of the program: `NAME.get` is known by its `make NAME Map(int int)`.
+- Listed and left: `&hm_get`, a `NAME.get` whose `make` is in none of the files, and a call in a text
+  whose container or key is not in it. A name alone in a comment or a text is renamed.
+
 ### `with` blocks as `let` blocks, and loops with a name
 
 Three rules that run only when they are named, one after the other:

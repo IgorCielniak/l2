@@ -241,7 +241,7 @@ word box-size Box.size Box.o.p.y.offset end
 struct Two field p geo.Point field b geo.Box end
 #f [* | t:Two] -> [* | b:geo.Box]
 word f Two.b.up@ end
-word main box-size-of 0 Two.b.o.p.y.addr puti cr Two.size puti cr 0 end
+word main box-size-of 0 Two.b.o.p.y.addr as int puti cr Two.size puti cr 0 end
 word box-size-of geo.box-size puti cr puti cr end
 " "" "15\n43\n23\n51\n" runs
 end

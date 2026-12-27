@@ -102,7 +102,7 @@ compile-time gen-print-stats
 word add-line
   let sb seen name:str in
     name fnv1a dup short-id let hash n in
-      seen n hm_get if hash != if 1 clashes+! end else drop end drop
+      seen n hm_find if hash != if 1 clashes+! end else drop end
       seen n hash hm_set drop
       sb n add-id " " strbuf_append name strbuf_append "\n" strbuf_append
     end

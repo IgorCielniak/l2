@@ -600,7 +600,7 @@ end
 # Adds --flags' words: without an -O1, -O2 or -O3 for a --fast-build
 # program (the compiler refuses both; l2test leaves them out too).
 word flags-push
-    "--fast-build" strlist_has?
+    "--fast-build" strlist_contains?
     let fast in
         g_flags @ strlist_len upto
             g_flags @ swap strlist_get
@@ -1140,7 +1140,7 @@ word labels-renamed
                     at while dup n < and-if dup a + u8@ label-byte? end do 1 + end let to in
                         a at + to at - let w wn in
                             wn 2 > and-if w u8@ 'L' == end and-if w 1 + u8@ '_' == end if
-                                names w wn smap_get rot drop not if
+                                names w wn smap_find not if
                                     drop seen 1 + seen!
                                     names w wn seen smap_set names!
                                     seen

@@ -29,13 +29,11 @@ end
 # The station's record, made when the name is new.
 word station-of
   let map name:str in
-    map name smap_get if
-      nip
-    else
+    map name smap_find not if
       drop
       Station.size alloc let s:Station in
         10000 s.min!  -10000 s.max!  0 s.sum!  0 s.count!
-        name s smap_set drop
+        map name s smap_set drop
         s
       end
     end

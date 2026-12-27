@@ -542,7 +542,7 @@ word build-for-run
     let extra in
         g_compiler @ da_clone g_file @ g_filen @ strlist_push extra append g_opts @ append
         with sl in
-            g_cwd @ 0 == g_opts @ "-o" strlist_has? not and if
+            g_cwd @ 0 == g_opts @ "-o" strlist_contains? not and if
                 g_file @ g_filen @ path_abs
                 let ra rn in
                     cache-dir ra rn hex16 path_join
@@ -839,7 +839,7 @@ word sync-deps
                             else
                                 drop 0 0
                             end
-                            upd names strlist_len 0 == names na nn strlist_has? or and
+                            upd names strlist_len 0 == names na nn strlist_contains? or and
                             let la ln u in
                                 da dn na nn ua un ra rn la ln u sync-dep
                                 let ca cn in
@@ -1216,7 +1216,7 @@ end
 # path of a built one) is the program.
 word trace-file
     strlist_new let args rest in
-        args "--attach" strlist_has? if args rest ret end
+        args "--attach" strlist_contains? if args rest ret end
         args strlist_len for i in
             args i strlist_get let a n in
                 a n ".sl" ends_with? a n "/" contains? if a n elf-file? or end not if continue end
@@ -1250,12 +1250,12 @@ word cmd-trace
         let cmd in
             mine trace-words let wa wn in
                 # (help, a program that runs, a mistake: l2db's own)
-                wn 0 == mine "--help" strlist_has? or mine "-h" strlist_has? or mine "--attach" strlist_has? or if cmd exec-list 1 ret end
+                wn 0 == mine "--help" strlist_contains? or mine "-h" strlist_contains? or mine "--attach" strlist_contains? or if cmd exec-list 1 ret end
                 rest strlist_len if rest 0 strlist_get elf-file? else 0 end if cmd "--" strlist_push rest append exec-list 1 ret end
                 rest dup compiler-cmd source-or-project drop-dashes
                 strlist_new
                 # (an -O given: the optimized program)
-                g_opts @ "-O1" strlist_has? g_opts @ "-O2" strlist_has? or g_opts @ "-O3" strlist_has? or not if
+                g_opts @ "-O1" strlist_contains? g_opts @ "-O2" strlist_contains? or g_opts @ "-O3" strlist_contains? or not if
                     "--debug" strlist_push "-O0" strlist_push
                 end
                 "-p" strlist_push "trace=" wa wn str_cat strlist_push
@@ -1289,7 +1289,7 @@ word prof-heap
     let args in
         "l2prof" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
-        args "--attach" strlist_has? if args append run-list ret end
+        args "--attach" strlist_contains? if args append run-list ret end
         "--heap" strlist_push strlist_new
         let report rest in
             0
@@ -1330,7 +1330,7 @@ end
 # Builds with --profile, runs the program (it writes l2prof.out here),
 # and prints the profile.
 word cmd-prof
-    dup "--heap" strlist_has? if prof-heap ret end
+    dup "--heap" strlist_contains? if prof-heap ret end
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--profile" strlist_push build-for-run not if 2drop 1 ret end
     let ea en in
@@ -2086,7 +2086,7 @@ word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 # other commands use.
 word cmd-rewrite
     let args in
-        args "--check" strlist_has? if
+        args "--check" strlist_contains? if
             args compiler-cmd
             strlist_new "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push args append args!
         end
@@ -2164,7 +2164,7 @@ end
 # The compiler's --clean; --cache and --leftovers: what is not in the project.
 word cmd-clean
     let args in
-        args "--cache" strlist_has? args "--leftovers" strlist_has? args "-n" strlist_has? args "--dry-run" strlist_has? or let cache left dry in
+        args "--cache" strlist_contains? args "--leftovers" strlist_contains? args "-n" strlist_contains? args "--dry-run" strlist_contains? or let cache left dry in
             cache left or not if args "--clean" cmd-flag ret end
             args strlist_len for i in
                 "--cache --leftovers -n --dry-run" args i strlist_get one-of? not if
@@ -2341,7 +2341,7 @@ A PATH is a test or a directory of them.  --compiler PATH chooses the compiler."
         "repl explain clean" ca cn one-of? if "" puts strlist_new "--help" strlist_push "--" ca cn str_cat cmd-help-flag ret end
         "db cov prof" ca cn one-of? if
             "" puts
-            strlist_new args "--heap" strlist_has? if "--heap" strlist_push end "--help" strlist_push
+            strlist_new args "--heap" strlist_contains? if "--heap" strlist_push end "--help" strlist_push
             "l2" ca cn str_cat cmd-tool ret
         end
         0

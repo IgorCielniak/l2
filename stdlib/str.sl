@@ -1416,9 +1416,15 @@ immediate
 compile-only
 _sl-register
 
-#strlist_has? [*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]
+#strlist_contains? [*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the list holds the string.
-word strlist_has? strlist_index_of 0 >= end
+word strlist_contains? strlist_index_of 0 >= end
+
+ifndef L2_NO_OLD_NAMES
+#strlist_has? [*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]
+# strlist_contains?, by its older name.
+word strlist_has? strlist_contains? end
+endif
 
 #strlist_each [*, sl:ptr | fn:Quot] -> [*]
 # Calls the quotation fn [*, ..., text:str] -> [*, ...] with each string of the

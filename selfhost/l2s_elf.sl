@@ -666,8 +666,8 @@ end
 #lk-gfind [*, addr:ptr | n:int] -> [* | g:int]
 # The global symbol of the name, -1 when there is none.
 word lk-gfind
-    lk-smap @ -rot smap_get
-    if nip 1 - else 2drop -1 end
+    lk-smap @ -rot smap_find
+    if 1 - else drop -1 end
 end
 
 #lk-gsym [*, addr:ptr | n:int] -> [* | g:int]
@@ -743,7 +743,7 @@ word lk-obj-groups
                                 # (the signature: the name of the symbol sh_info names)
                                 o o sh.info@ lk-sym lk-sym-name
                                 let sa sn in
-                                    lk-groups @ sa sn smap_has? nip
+                                    lk-groups @ sa sn smap_contains?
                                     if
                                         4
                                         let j in
@@ -1055,7 +1055,7 @@ word lk-add-so
                                             # unversioned reference binds to it)
                                             s.versions@ dup if k 2 * + u16@ else drop 1 end
                                             dup 0x8000 band 0 == swap 0x7fff band 0 != and if
-                                                lk-sodefs @ ya yn smap_has? nip not if
+                                                lk-sodefs @ ya yn smap_contains? not if
                                                     lk-sodefs @ ya yn si 32 shl k bor 1 + smap_set drop
                                                 end
                                             end
@@ -1420,7 +1420,7 @@ word lk-bind-syms
                     dup if 4 gs.state! gs.value! else drop end
                 end
                 gs.state@ 0 == if
-                    lk-sodefs @ gs.name@ gs.name_len@ smap_get rot drop
+                    lk-sodefs @ gs.name@ gs.name_len@ smap_find
                     if
                         1 -
                         dup 32 shr swap 0xffffffff band
@@ -2357,8 +2357,8 @@ word lk-prepare
                     else
                         # (a shared library's references, its own definition's
                         # too, as ld's: the library binds to the program's)
-                        lk-soundefs @ gs.name@ gs.name_len@ smap_has? nip
-                        lk-sodefs @ gs.name@ gs.name_len@ smap_has? nip or if g 16 lk-gflag end
+                        lk-soundefs @ gs.name@ gs.name_len@ smap_contains?
+                        lk-sodefs @ gs.name@ gs.name_len@ smap_contains? or if g 16 lk-gflag end
                     end
                 end
             end

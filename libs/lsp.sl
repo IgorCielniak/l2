@@ -548,7 +548,7 @@ end
 #__lsp_doc_index [*, uri | uri_len] -> [* | index]
 # The open document's index, or -1.
 word __lsp_doc_index
-    __lsp_docs @ -rot smap_get if nip else 2drop -1 end
+    __lsp_docs @ -rot smap_find not if drop -1 end
 end
 
 #lsp_doc [*, uri | uri_len] -> [*, addr, len | found]
@@ -718,7 +718,7 @@ word __lsp_request
         end
         a n "initialize" streq if
             # (the server's own handler sees the params; the library answers)
-            __lsp_requests @ "initialize" smap_get if nip p swap call json_free else 2drop end
+            __lsp_requests @ "initialize" smap_find if p swap call json_free else drop end
             1 __lsp_state! id p __lsp_initialize 0 __lsp_respond ret
         end
         a n "shutdown" streq if
@@ -726,7 +726,7 @@ word __lsp_request
             __lsp_idle @ if 1 __lsp_ending! __lsp_idle @ call 0 __lsp_ending! end
             2 __lsp_state! id 0 0 __lsp_respond ret
         end
-        __lsp_requests @ a n smap_get rot drop not if
+        __lsp_requests @ a n smap_find not if
             drop id 0 LSP_METHOD_NOT_FOUND "method not found: " a n str_cat __lsp_error_node __lsp_respond ret
         end
         p swap call
@@ -757,7 +757,7 @@ word __lsp_handle
             end
             a n "exit" streq if 0 ret end
             a n p __lsp_store
-            __lsp_notes @ a n smap_get if nip p swap call else 2drop end
+            __lsp_notes @ a n smap_find if p swap call else drop end
             1
         end
     end

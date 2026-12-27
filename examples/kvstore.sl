@@ -72,9 +72,8 @@ word store_len Store.map@ smap_len end
 # The key's value (a view: it is gone at the next change).
 word store_get
     let s:Store key:str in
-        s.map@ key smap_get
+        s.map@ key smap_find
         let v:Value found in
-            drop
             found if v.text@ 1 else "" 0 end
         end
     end
@@ -84,9 +83,8 @@ end
 # Removes the key; 0 when it was not there.
 word store_del
     let s:Store key:str in
-        s.map@ key smap_get
+        s.map@ key smap_find
         let v found in
-            drop
             found if v value_free s.map@ key smap_remove 2drop end
             found
         end

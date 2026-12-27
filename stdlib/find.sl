@@ -2077,7 +2077,7 @@ word _find_show
                     found da_len f.show@ >= monotonic_ns f.until@ >= or if break end
                     f hits i da_get _find_path let path in
                         f path _find_program let pa pn in
-                            said pa pn strlist_has? if continue end
+                            said pa pn strlist_contains? if continue end
                             found da_len let n in
                                 n f.varied_n@ * f.first!
                                 f hits i da_get path n 200 < monotonic_ns vary_until < and _find_check not if continue end

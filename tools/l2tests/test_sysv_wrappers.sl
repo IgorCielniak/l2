@@ -346,7 +346,7 @@ word missing
         ""
         want strlist_len upto
             want swap strlist_get
-            2dup syms -rot strlist_has? if 2drop else
+            2dup syms -rot strlist_contains? if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
         end
@@ -360,7 +360,7 @@ word present
         ""
         want strlist_len upto
             want swap strlist_get
-            2dup syms -rot strlist_has? not if 2drop else
+            2dup syms -rot strlist_contains? not if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
         end
@@ -394,7 +394,7 @@ test "an obj artifact"
     "libsysv.sl" "libsysv.o" "obj" "--sysv-wrappers --force" compiled
     "libsysv.o" wrapper-symbols exports
     # (the internal w_ label is there too)
-    "libsysv.o" text-symbols dup if "w_add2" strlist_has? assert-true else drop end
+    "libsysv.o" text-symbols dup if "w_add2" strlist_contains? assert-true else drop end
     "driver.c" driver-source write-scratch 2drop
     "driver.c" "libsysv.o" "" "sysv_obj_runner" "sysv_wrappers ok" link-run
 end

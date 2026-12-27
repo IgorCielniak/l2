@@ -406,7 +406,7 @@ word corpus
                                     end
                                     ls @ strlist_len upto
                                         ls @ swap strlist_get
-                                        seen @ 2 pick 2 pick smap_has? nip if 2drop else
+                                        seen @ 2 pick 2 pick smap_contains? if 2drop else
                                             seen @ 2 pick 2 pick 1 smap_set seen swap !
                                             relative @ if rel @ -rot strlist_push rel swap !
                                             else plain @ -rot strlist_push plain swap ! end
@@ -594,7 +594,7 @@ word compare
             seed fuzz random-instructions
             let seen fz in
                 fz strlist_len upto
-                    fz swap strlist_get seen 2 pick 2 pick smap_has? nip if 2drop else
+                    fz swap strlist_get seen 2 pick 2 pick smap_contains? if 2drop else
                         seen 2 pick 2 pick 1 smap_set drop plain @ -rot strlist_push plain swap !
                     end
                 end

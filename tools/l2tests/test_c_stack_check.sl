@@ -69,7 +69,7 @@ word documented-rows
             re @ 0 regex_group nip at swap !
             re @ 1 regex_group over - swap t @ + swap
             let na nn in
-                seen @ na nn strlist_has? not if
+                seen @ na nn strlist_contains? not if
                     seen @ na nn strlist_push seen swap !
                     re @ 2 regex_group over - swap t @ + swap count-items
                     re @ 3 regex_group over - swap t @ + swap count-items
@@ -114,7 +114,7 @@ word table-rows
             items @ swap strlist_get split_ws
             let f in
                 f strlist_len 3 == if
-                    names @ f 0 strlist_get strlist_has? not if
+                    names @ f 0 strlist_get strlist_contains? not if
                         names @ f 0 strlist_get strlist_push names swap !
                         rows @ f 0 strlist_get
                         f 1 strlist_get parse_int drop f 2 strlist_get parse_int drop

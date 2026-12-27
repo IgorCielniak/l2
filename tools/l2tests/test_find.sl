@@ -330,7 +330,7 @@ test "each module of the library is searched, or known not to be"
             dl dl_len for i in
                 dl i dl_name let n:str in
                     n ".sl" ends_with? not if continue end
-                    all "import " n str_cat "\n" str_cat contains? out_ n path_stem strlist_has? or not if left " " strbuf_append n strbuf_append drop end
+                    all "import " n str_cat "\n" str_cat contains? out_ n path_stem strlist_contains? or not if left " " strbuf_append n strbuf_append drop end
                 end
             end
         end

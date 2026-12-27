@@ -98,7 +98,7 @@ word du-label
         u.labels@ 1 + u.labels!
         # (too short to look for; named twice)
         n 4 < if 1 u.keep! ret end
-        du-names @ a n smap_get rot drop if as DataUnit DataUnit.keep.addr 1 ! 1 u.keep! ret end drop
+        du-names @ a n smap_find if as DataUnit DataUnit.keep.addr 1 ! 1 u.keep! ret end drop
         du-names @ a n u smap_set drop
         a du-map-add
     end
@@ -465,7 +465,7 @@ word data-plain
                     let s k in
                         k 0 == if break end
                         s 5 >= if a s + 5 - 5 "[rel " s= else 0 end not if
-                            du-names @ a s + k smap_get rot drop if as DataUnit DataUnit.kept@ not if ret end else drop end
+                            du-names @ a s + k smap_find if as DataUnit DataUnit.kept@ not if ret end else drop end
                             # (label.part)
                             a s + k '.' data-has? if ret end
                         end
@@ -511,12 +511,12 @@ word data-scan
             let s k in
                 k 0 == if ret end
                 s k + i!
-                du-names @ a s + k smap_get rot drop if data-keep else
+                du-names @ a s + k smap_find if data-keep else
                     drop
                     # (label.part)
                     1 let d in
                         while d k < if a s + d + u8@ '.' != d 1 == or else 0 end do d 1 + d! end
-                        d k < if du-names @ a s + d smap_get rot drop if data-keep else drop end end
+                        d k < if du-names @ a s + d smap_find if data-keep else drop end end
                     end
                 end
             end

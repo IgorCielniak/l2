@@ -343,7 +343,7 @@ word help-options
             re @ t @ tn @ at @ regex_search_from not if break end
             re @ 0 regex_group nip at swap !
             re @ 1 regex_group over - swap t @ + swap
-            2dup sl @ -rot strlist_has? if 2drop else sl @ -rot strlist_push sl swap ! end
+            2dup sl @ -rot strlist_contains? if 2drop else sl @ -rot strlist_push sl swap ! end
         again
         re @ regex_free
         sl @ strlist_sort

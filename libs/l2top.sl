@@ -320,7 +320,7 @@ word top_processor
         t.cores@ TopCores.foreach let k:TopCore in 0 k.use! end end
         t.r@ "/proc/stat" proc_text drop q( t | t @ swap __top_core ) let q in q proc_cpus q qfree end
         t.cores@ TopCores.len 1 - 0 max t.core_count!
-        t.past_cpu@ t.cpu@ ring_push
+        t.past_cpu@ t.cpu@ ring_add drop
     end
 end
 
@@ -352,8 +352,8 @@ word top_memory
                 end
             end
         end
-        t.past_memory@ t.memory_used@ ring_push
-        t.past_swap@ t.swap_used@ ring_push
+        t.past_memory@ t.memory_used@ ring_add drop
+        t.past_swap@ t.swap_used@ ring_add drop
     end
 end
 
@@ -438,8 +438,8 @@ word top_disks
                 d.whole@ if t.disk_read@ d.read_rate@ + t.disk_read! t.disk_write@ d.write_rate@ + t.disk_write! end
             end end
         end
-        t.past_read@ t.disk_read@ ring_push
-        t.past_write@ t.disk_write@ ring_push
+        t.past_read@ t.disk_read@ ring_add drop
+        t.past_write@ t.disk_write@ ring_add drop
     end
 end
 
@@ -588,8 +588,8 @@ word top_network
         t.nets@ TopNets.foreach let n:TopNet in
             n.main@ if t.net_in@ n.in_rate@ + t.net_in! t.net_out@ n.out_rate@ + t.net_out! end
         end end
-        t.past_in@ t.net_in@ ring_push
-        t.past_out@ t.net_out@ ring_push
+        t.past_in@ t.net_in@ ring_add drop
+        t.past_out@ t.net_out@ ring_add drop
     end
 end
 
@@ -716,8 +716,7 @@ end
 # Reads one process; 0 when it is gone.
 word __top_proc
     let t:Top pid s:ProcStat in
-        t.by_pid@ pid ProcMap.get let p:TopProc known in
-            t.by_pid!
+        t.by_pid@ pid ProcMap.find let p:TopProc known in
             # (gone, or another process has its number now: top_processes
             # finds the old one not seen)
             known if t p s __top_proc_stat s.start@ p.start@ == and known! end
@@ -772,7 +771,7 @@ word top_processes
             # those that were there before and are not now
             old ProcList.foreach let p:TopProc in
                 p.seen@ t.reads@ 1 + < if
-                    t.by_pid@ p.pid@ ProcMap.get drop p == if p.pid@ ProcMap.remove drop end t.by_pid!
+                    t.by_pid@ p.pid@ ProcMap.find drop p == if t.by_pid@ p.pid@ ProcMap.remove drop t.by_pid! end
                     t p __top_proc_free
                 end
             end end
@@ -941,7 +940,7 @@ end
 #top_find [*, t:Top | pid:Pid] -> [* | p:TopProc]
 # The process with the number, or 0.
 word top_find
-    let t:Top pid in t.by_pid@ pid ProcMap.get if else drop 0 as TopProc end swap t.by_pid! end
+    let t:Top pid in t.by_pid@ pid ProcMap.find drop end
 end
 
 # ---------------------------------------------------------------------------

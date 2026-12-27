@@ -36,7 +36,7 @@ end
 # What came since the read before.
 word __net_grew
     let pid sent received in
-        __net_had @ as NetHad pid NetHad.get let had:NetUse known in
+        __net_had @ as NetHad dup pid NetHad.find let had:NetUse known in
             known not if
                 NetUse.size halloc as NetUse had! had NetUse.size memzero
                 pid had NetHad.set
@@ -53,7 +53,7 @@ end
 word __net_ended
     let pid in
         pid net_forget
-        __net_had @ as NetHad pid NetHad.get if hfree else drop end
+        __net_had @ as NetHad dup pid NetHad.find if hfree else drop end
         pid NetHad.remove drop __net_had swap !
     end
 end

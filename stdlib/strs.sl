@@ -8,10 +8,10 @@
 #
 # A string list (str.sl) only points at strings of others, so a list of strings
 # that were made for it needs a loop to free them.  Here the list does that:
-# strs_free, strs_clear, strs_remove and the strs_set words free the strings that
+# strs_free, strs_reset, strs_remove_at and the strs_set words free the strings that
 # go.  It is a string list with other rules for who frees: whatever reads one
 # reads this (strlist_len, strlist_get, strlist_foreach, strlist_each,
-# strlist_has?, strlist_index_of, strlist_sort, join).  Adding is for the words
+# strlist_contains?, strlist_index_of, strlist_sort, join).  Adding is for the words
 # here, which say what becomes of the string: _copy copies it, _own takes it
 # over.
 #
@@ -87,37 +87,53 @@ word strs_copy
 end
 must-use
 
-#strs_clear [* | sl:ptr] -> [*]
+#strs_reset [* | sl:ptr] -> [* | sl:ptr]
 # Frees the strings; the list is empty and can be used again.
-word strs_clear
+word strs_reset
     let sl in
         sl strlist_len for i in sl sl i strlist_get __strs_drop end
-        sl da_clear drop
+        sl da_clear
     end
 end
 
 #strs_free [* | sl:ptr] -> [*]
 # Frees the strings and the list.
-word strs_free dup strs_clear strlist_free end
+word strs_free strs_reset strlist_free end
 
-#strs_take [*, sl:ptr | i:int] -> [* | own s:str]
+#strs_take_at [*, sl:ptr | i:int] -> [*, sl:ptr | own s:str]
 # Takes string i out of the list without freeing it: the caller's from now on.
 # Outside the list: "", which must not be freed (its address is 0).
-word strs_take
+word strs_take_at
     let sl i in
+        sl
         i sl strlist_len u< not if 0 as ptr 0 ret end
         sl i strlist_get
         sl i 2 * da_remove 2drop  sl i 2 * da_remove 2drop
     end
 end
 
-#strs_remove [*, sl:ptr | i:int] -> [*]
+#strs_remove_at [*, sl:ptr | i:int] -> [* | sl:ptr]
 # Takes string i out of the list and frees it (nothing outside the list).
-word strs_remove
+word strs_remove_at
     let sl i in
-        i sl strlist_len u< if sl sl i strs_take __strs_drop end
+        i sl strlist_len u< if sl sl i strs_take_at rot drop __strs_drop end
+        sl
     end
 end
+
+ifndef L2_NO_OLD_NAMES
+#strs_clear [* | sl:ptr] -> [*]
+# strs_reset, by its older name and with the list taken.
+word strs_clear strs_reset drop end
+
+#strs_take [*, sl:ptr | i:int] -> [* | own s:str]
+# strs_take_at, by its older name and with the list taken.
+word strs_take strs_take_at rot drop end
+
+#strs_remove [*, sl:ptr | i:int] -> [*]
+# strs_remove_at, by its older name and with the list taken.
+word strs_remove strs_remove_at drop end
+endif
 
 #strs_set_own [*, sl:ptr, i:int | own s:str] -> [*]
 # Replaces string i, which is freed, by the string itself (see strs_push_own);

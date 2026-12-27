@@ -14,7 +14,7 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 
 - Words that run in the program are snake_case: `str_copy`, `path_join`.
   Compile-time words are kebab-case: `ct-store-get`, `meta-token`.
-- A word that answers yes or no ends in `?`: `starts_with?`, `hm_has?`, `is_dir?`.
+- A word that answers yes or no ends in `?`: `starts_with?`, `hm_contains?`, `is_dir?`.
 - A word that changes its input in place ends in `!`: `to_upper!`. Words
   that read or write a cell or a field may end in `@` or `!` (`be32@`). A word for a value in memory
   that is no cell says its kind and its bits: `u8@`, `i16@`, `u32!`, `f32@`. No such word has one letter
@@ -22,6 +22,9 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 - A word that stores at a place takes the object, then the place, then the value: `arr i x da_set_at`,
   `m key value hm_set`. One whose place is an index ends in `_at`, one for a vector's lane in
   `_lane`. A word for an address takes the object, then the index: `arr i arr_addr`.
+- A word that only asks a container takes it off the stack: `da_len`, `hm_find`, `iset_contains?`. One
+  that changes it leaves it, under what else it gives: `da_push`, `bitset_add`, `da_pop`, `hm_remove`.
+  A store at a place leaves nothing, like `!`: `da_set_at`.
 - Each container has one prefix, and the same verbs:
 
   | Container | Prefix |
@@ -37,8 +40,8 @@ console and descriptor I/O. Every other module is imported by name (`import str.
   | the last N cells of a series | `ring_` |
   | string buffer | `strbuf_` |
 
-  The size is `_len`, the capacity `_cap`, removal `_remove`, membership `_has?`
-  and emptiness `_empty?`. Getters have no `@` (`strbuf_len`, not `strbuf_len@`).
+  The size is `_len`, the capacity `_cap`, removal `_remove`, lookup `_find`,
+  membership `_contains?` and emptiness `_empty?`. Getters have no `@` (`strbuf_len`, not `strbuf_len@`).
 - Words named after a C function keep the C name and behave like it: `strlen`,
   `strcmp`, `memcpy`, `getenv`, `fork`, `htons`.
 - A new module is added to `stdlib/find_all.sl`, so that `l2 find '3 4 -> 7'` looks in it;

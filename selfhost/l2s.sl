@@ -16848,7 +16848,7 @@ word hides-word-check
         file @ p.file! tok-line @ p.line! tok-column p.column! tok-len @ p.name_len! 0 p.next!
         tok @ p HidesPlace.size + tok-len @ copy-bytes
         sm p HidesPlace.size + tok-len @ p smap_set drop
-        hw-last @ if p hw-last @ HidesPlace.next! else p hw-first! end
+        hw-last @ if hw-last @ p HidesPlace.next! else p hw-first! end
         p hw-last!
     end
 end

@@ -16,7 +16,7 @@ import pty.sl
 global __doctor_tool        # the program this test built (a path), or 0
 global g_json               # what the last run said
 
-const PARTS "stdlib/stdlib.sl libs/proc.sl l2 build/libl2s.a build/libl2s.so build/libl2s-live.a tools/l2fmt tools/l2cov tools/l2prof tools/l2fuzz tools/l2lsp tools/l2docs tools/lev tools/l2db tools/l2merge tools/l2extract tools/l2rewrite tools/l2learn tools/l2bisect tools/l2upgrade tools/l2top tools/l2dbview tools/l2mux tools/l2find"
+const PARTS "stdlib/stdlib.sl libs/proc.sl l2 build/libl2s.a build/libl2s.so build/libl2s-live.a tools/l2fmt tools/l2cov tools/l2prof tools/l2fuzz tools/l2lsp tools/l2docs tools/lev tools/l2db tools/l2merge tools/l2extract tools/l2rewrite tools/l2learn tools/l2bisect tools/l2reduce tools/l2upgrade tools/l2top tools/l2dbview tools/l2mux tools/l2find"
 
 #doctor-exe [*] -> [* | path:str]
 word doctor-exe __doctor_tool "l2doctor" _sup_tool dup strlen end

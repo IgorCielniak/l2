@@ -71,6 +71,7 @@ l2-tree-sitter-*|l2 editor
 l2-emacs-*|l2 editor
 l2-vscode-*|l2 editor
 l2-doctor-*|l2 doctor
+l2-reduce-#-*|l2 reduce
 l2-bench-#-*|the benchmarks
 l2-bench-run-#-*|the benchmarks
 l2-speed-#-*|the benchmarks

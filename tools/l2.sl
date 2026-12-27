@@ -74,6 +74,8 @@ word usage
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 reduce FILE.sl -- COMMAND       the smallest program for which COMMAND still ends with 0; also
+                                       --error CODE, --crash, --hangs SECONDS, --differs -O0 -O3 (--help)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
@@ -2007,6 +2009,8 @@ word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+# (in l2's place: Ctrl-C and a signal are for it)
+word cmd-reduce "l2reduce" cmd-tool-exec end command "reduce"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 
 #cmd-rewrite [* | args] -> [* | code]
@@ -2253,7 +2257,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

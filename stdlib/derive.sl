@@ -386,7 +386,8 @@ word __dv-show-value
             c "float" string-equal? if "_derive_show_float" ret end
             c "ptr" string-equal? if "_derive_show_ptr" ret end
             c "uint" string-equal? if "strbuf_append_uint" ret end
-            "strbuf_append_int"
+            # (an int, or a type over it: an Fd, a Pid)
+            "as int strbuf_append_int"
         end
     end
 end

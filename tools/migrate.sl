@@ -5351,12 +5351,12 @@ end
 
 #sc-prepare [*] -> [*]
 # The block openers, and the words that leave a flag: the files' and those of
-# the stdlib (L2_STDLIB, else stdlib/ here).
+# the stdlib (of L2_ROOT, else of the installation this program is in).
 word sc-prepare
     lt-prepare
     64 smap_new sc_flags!
     in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
-    "L2_STDLIB" getenv not if 2drop "stdlib" end
+    "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
     q( sc-walked ) walk ignore
 end
 

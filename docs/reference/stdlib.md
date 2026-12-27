@@ -1755,11 +1755,11 @@ word main
     b rel_free
   end
   "/tmp/nodes.rel" 1 Node.open let m in
-    m 0 < if m rel_error eputs 1 ret end
+    m 0 < if m as int rel_error eputs 1 ret end
     m Node.root 3 find Node.name@ puts
     m rel_close
   end
-  "/tmp/nodes.rel" 2 Node.open rel_error puts
+  "/tmp/nodes.rel" 2 Node.open as int rel_error puts
   "/tmp/nodes.rel" unlink drop
   0
 end

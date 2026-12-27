@@ -2832,6 +2832,8 @@ test "what is copied is a command's input, buffers are read from files and writt
         "save-buffer -a out" mux-ok "" assert-str=
         "out" scratch-path file_read ignore "from a filefrom a file" assert-str=
         "load-buffer missing" mux code 1 assert= err "cannot read" assert-contains
+        # (a second / after ~/ does not make it a path from the root)
+        "load-buffer ~//missing" mux code 1 assert= err "//missing" assert-contains
         "save-buffer -b 9 out" mux code 1 assert= err "nothing was copied" assert-contains
     ) with-server
 end

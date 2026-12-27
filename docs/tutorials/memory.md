@@ -711,6 +711,10 @@ memcheck: 2 errors
 exit 1
 ```
 
+A text that is printed after its free is found too, although no `@` reads it: the memory
+that a system call or `memcpy` uses is looked at first (`a read of 5 bytes by the system call
+write`).
+
 The check covers the heap, pools, arenas and C's `malloc`, not `alloc`: past the end of such
 a mapping the processor itself often stops the program. Test with `--check-memory`, and
 release without it: a normal build has nothing of it.

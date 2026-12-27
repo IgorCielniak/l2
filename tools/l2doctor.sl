@@ -223,9 +223,9 @@ end
 #rebuild [*] -> [* | fix:str]
 # How this tree is made again.
 word rebuild
-    g_checkout @ if "cd " root sh-word str_cat " && ./build.sh" str_cat ret end
+    g_checkout @ if "cd " root sh-word cat " && ./build.sh" cat ret end
     "by" record let by:str in
-        by "build.sh" streq by.len 0 == or if "l2 upgrade --force" else "install the package " by str_cat " made again" str_cat end
+        by "build.sh" streq by.len 0 == or if "l2 upgrade --force" else "install the package " by cat " made again" cat end
     end
 end
 
@@ -259,17 +259,17 @@ word newer-source? file_mtime -rot file_mtime > end
 word check-compiler
     "compiler" let name:str in
         g_l2s @ g_l2s_n @ let l2s:str in
-            l2s is_file? not if name State.wrong l2s tilde " is missing" str_cat rebuild found ret end
-            l2s 1 may? not if name State.wrong l2s tilde " cannot be run" str_cat "chmod +x " l2s sh-word str_cat found ret end
+            l2s is_file? not if name State.wrong l2s tilde " is missing" cat rebuild found ret end
+            l2s 1 may? not if name State.wrong l2s tilde " cannot be run" cat "chmod +x " l2s sh-word cat found ret end
             l2s cmd_new "--version" cmd_arg 10000 cmd_timeout let cmd in
                 cmd cmd_capture let out:str err:str code in
                     cmd cmd_free
                     code 0 != out "l2 " starts_with? not or if
-                        name State.wrong l2s tilde " does not start" str_cat err first-line let e:str in e.len if ": " str_cat e str_cat end end
+                        name State.wrong l2s tilde " does not start" cat err first-line let e:str in e.len if ": " cat e cat end end
                         rebuild found ret
                     end
                     out trim g_version_n! g_version!
-                    name State.ok l2s tilde ", " str_cat out trim str_cat "" found
+                    name State.ok l2s tilde ", " cat out trim cat "" found
                 end
             end
             g_checkout @ if
@@ -295,10 +295,10 @@ end
 # What kind of tree it is, and whether all of it is there.
 word check-tree
     g_checkout @ if
-        "L2" State.ok root tilde ", the repository" str_cat "" found
+        "L2" State.ok root tilde ", the repository" cat "" found
     else
         "by" record let by:str in
-            "L2" State.ok root tilde by.len if ", installed by " str_cat by str_cat end "" found
+            "L2" State.ok root tilde by.len if ", installed by " cat by cat end "" found
         end
         root commit-of "commit" record let c:str in
             c "-dirty" ends_with? if c.ptr c.len 6 - c! end
@@ -307,7 +307,7 @@ word check-tree
                 commit.len 0 == if
                     "L2" State.wrong "it has no file COMMIT: nothing knows its version" rebuild found
                 elif c commit starts_with? not c.len 0 != and if
-                    "L2" State.wrong "two versions are mixed: COMMIT says " commit str_cat ", INSTALL says " str_cat c str_cat rebuild found
+                    "L2" State.wrong "two versions are mixed: COMMIT says " commit cat ", INSTALL says " cat c cat rebuild found
                 end
             end
         end
@@ -320,7 +320,7 @@ word check-tree
         g_checkout @ not if
             TOOLS split_ws let l in
                 l strlist_len for i in
-                    "tools/" l i strlist_get str_cat let t:str in t in-root kept 1 may? not if missing t strlist_push missing! end end
+                    "tools/" l i strlist_get cat let t:str in t in-root kept 1 may? not if missing t strlist_push missing! end end
                 end
             end
             "files" record "prefix" record let files:str prefix:str in
@@ -332,9 +332,9 @@ word check-tree
             end
         end
         missing strlist_len if
-            "parts" State.wrong "missing: " missing ", " join str_cat rebuild found
+            "parts" State.wrong "missing: " missing ", " join cat rebuild found
         else
-            "parts" State.ok g_checkout @ if "the stdlib and the libraries" else "the stdlib, the libraries and the tools" end " are there" str_cat "" found
+            "parts" State.ok g_checkout @ if "the stdlib and the libraries" else "the stdlib, the libraries and the tools" end " are there" cat "" found
         end
     end
 end
@@ -358,9 +358,9 @@ word check-ages
             end
             odd strlist_len 0 == if ret end
             g_checkout @ if
-                "libraries" State.note odd ", " join " older than their source, selfhost/l2s.sl" str_cat rebuild found
+                "libraries" State.note odd ", " join " older than their source, selfhost/l2s.sl" cat rebuild found
             else
-                "libraries" State.wrong odd ", " join " did not come with this l2s: written at another time" str_cat rebuild found
+                "libraries" State.wrong odd ", " join " did not come with this l2s: written at another time" cat rebuild found
             end
         end
     end
@@ -382,7 +382,7 @@ end
 word describe-tree
     let t:str in
         t.len 0 == if "a tree that is gone" ret end
-        t tilde t commit-of let c:str in c.len if " (" str_cat c str_cat ")" str_cat end end
+        t tilde t commit-of let c:str in c.len if " (" cat c cat ")" cat end end
     end
 end
 
@@ -392,7 +392,7 @@ word removal
     let t:str in
         t "by" record-of let by:str in
             by "build.sh" streq if
-                "remove it with ./build.sh uninstall PREFIX=" t "prefix" record-of sh-word str_cat " in the repository" str_cat
+                "remove it with ./build.sh uninstall PREFIX=" t "prefix" record-of sh-word cat " in the repository" cat
             elif by.len if "remove the package l2"
             else "remove it" end
         end
@@ -423,8 +423,8 @@ word check-path
                                     elif tree root streq ours not and if
                                         1 ours!
                                         name " in PATH" cat State.wrong
-                                        first tilde " is found first, of " cat hiding describe-tree cat ", and hides " cat p tilde cat ", this one" str_cat
-                                        tree-age hiding older-tree? if " (the hidden one is newer)" str_cat end
+                                        first tilde " is found first, of " cat hiding describe-tree cat ", and hides " cat p tilde cat ", this one" cat
+                                        tree-age hiding older-tree? if " (the hidden one is newer)" cat end
                                         "put " d sh-word cat " before " cat hiding_dir sh-word cat " in PATH, or " cat hiding removal cat found
                                     end
                                 end
@@ -434,7 +434,7 @@ word check-path
                     first.len 0 == if
                         name " in PATH" cat
                         g_checkout @ if State.ok "none; in the repository it is ./l2" ""
-                        else State.note "none: a shell does not find it" "export PATH=" "prefix" record "bin" path_join sh-word cat ":$PATH" str_cat end
+                        else State.note "none: a shell does not find it" "export PATH=" "prefix" record "bin" path_join sh-word cat ":$PATH" cat end
                         found
                     elif ours not if
                         name " in PATH" cat State.note first tilde ", of " cat hiding describe-tree cat ", not this one" cat "" found
@@ -444,7 +444,7 @@ word check-path
         end
         # (the compiler in C, which is gone)
         "l2c" which if let p:str in
-            "l2c in PATH" State.note p tilde ": the compiler of earlier versions, which nothing uses" str_cat "rm " p sh-word str_cat found
+            "l2c in PATH" State.note p tilde ": the compiler of earlier versions, which nothing uses" cat "rm " p sh-word cat found
         end else 2drop end
     end
 end
@@ -486,7 +486,7 @@ word check-libraries
         others strlist_len if
             "libl2" State.note
             64 strbuf_new others strlist_len for i in i if ", " strbuf_append end others i strlist_get tilde strbuf_append end strbuf_str
-            others strlist_len 1 == if " is" else " are" end str_cat " not of this installation: a C program linked with -ll2 may get it" str_cat "" found
+            others strlist_len 1 == if " is" else " are" end cat " not of this installation: a C program linked with -ll2 may get it" cat "" found
         end
     end
 end
@@ -545,7 +545,7 @@ word value-fault
         rule "compiler" streq if v "l2s" streq v which nip nip or if "" else "there is no such program" end ret end
         rule "number" streq if v parse_int nip if "" else "it is no number" end ret end
         rule "unset" streq if "the compiler does nothing else while it is set" ret end
-        rule split_ws v strlist_has? if "" else "it can be " rule split_ws ", " join str_cat end
+        rule split_ws v strlist_has? if "" else "it can be " rule split_ws ", " join cat end
     end
 end
 
@@ -564,8 +564,8 @@ word check-variables
                         n 1 + n!
                         value rule value-fault let fault:str in
                             name fault.len if State.wrong else State.note end
-                            value tilde hide-home ": " cat what str_cat fault.len if "; " cat fault str_cat end
-                            fault.len if "unset " name str_cat else "" end found
+                            value tilde hide-home ": " cat what cat fault.len if "; " cat fault cat end
+                            fault.len if "unset " name cat else "" end found
                         end
                     elif name "L2_" starts_with? INNER_VARIABLES split-kept name strlist_has? not and if
                         n 1 + n!
@@ -598,16 +598,16 @@ word check-folders
     end
     temp-dir let t:str in
         t is_dir? not if
-            "temporary files" State.wrong t tilde " is not there" str_cat "mkdir -p " t sh-word str_cat found
+            "temporary files" State.wrong t tilde " is not there" cat "mkdir -p " t sh-word cat found
         elif t 3 may? not if
-            "temporary files" State.wrong t tilde " cannot be written to" str_cat "export TMPDIR=/path/to/a/folder/of/yours" found
+            "temporary files" State.wrong t tilde " cannot be written to" cat "export TMPDIR=/path/to/a/folder/of/yours" found
         else "temporary files" State.ok t tilde "" found end
     end
     "XDG_RUNTIME_DIR" getenv let d:str there in
         there not if
             "XDG_RUNTIME_DIR" State.note "it is not set, so --live, l2 live and lev's :attach are not available" "" found
         elif d is_dir? d 3 may? and not if
-            "XDG_RUNTIME_DIR" State.wrong d tilde " is not there or not yours, so --live and l2 live do not work" str_cat "" found
+            "XDG_RUNTIME_DIR" State.wrong d tilde " is not there or not yours, so --live and l2 live do not work" cat "" found
         end
     end
 end
@@ -719,7 +719,7 @@ end
 word check-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
     g_trials @ g_trials_dir @ g_trials_dirn @ let l dir:str in
-        l 0 == if "a program" State.wrong "no folder can be made for it in " temp-dir tilde str_cat "" found ret end
+        l 0 == if "a program" State.wrong "no folder can be made for it in " temp-dir tilde cat "" found ret end
         l da_len for i in
             l i da_get as Trial let t:Trial in
                 t trial-text let text:str in
@@ -751,10 +751,10 @@ end
 # res: what the system call gave, a negative errno when it was refused.
 word kernel-check
     let name:str res what:str fix:str in
-        res 0 >= if name State.ok "works: " what str_cat "" found
+        res 0 >= if name State.ok "works: " what cat "" found
         else
-            name State.note res neg ENOSYS == if "this kernel has it not" else "refused (" res neg strerror str_cat ")" str_cat end
-            ", so not available: " str_cat what str_cat fix found
+            name State.note res neg ENOSYS == if "this kernel has it not" else "refused (" res neg strerror cat ")" cat end
+            ", so not available: " cat what cat fix found
         end
     end
 end
@@ -801,7 +801,7 @@ word check-kernel
     "/proc/sys/kernel/yama/ptrace_scope" proc-number let scope in
         g_uid @ 0 != scope 0 > and if
             "ptrace of others" State.note
-            "refused (kernel.yama.ptrace_scope is " scope int>str str_cat "), so not available: l2 db --attach, l2 trace --attach" str_cat
+            "refused (kernel.yama.ptrace_scope is " scope int>str cat "), so not available: l2 db --attach, l2 trace --attach" cat
             scope 1 == if "start the program under l2 db or l2 trace; for one that runs: sudo l2 db --attach PID.  (sudo sysctl kernel.yama.ptrace_scope=0 lets every program read the others of its user, until the next boot: it weakens the whole machine)"
             elif scope 2 == if "sudo l2 db FILE, for that one command"
             else "it stays so until the next boot" end found
@@ -877,7 +877,7 @@ word check-build-cache
     let name:str dir:str in
         dir is_dir? not if ret end
         0 0 strs strs dir listdir let size files damaged foreign dl in
-            dl 0 < if name State.wrong dir tilde " cannot be read" str_cat "chmod u+rwx " dir sh-word str_cat found ret end
+            dl 0 < if name State.wrong dir tilde " cannot be read" cat "chmod u+rwx " dir sh-word cat found ret end
             dl dl_len for i in
                 dir dl i dl_name path_join let p:str in
                     p lstat if
@@ -892,14 +892,14 @@ word check-build-cache
                 end
             end
             "L2_CACHE_MAX_MB" getenv drop dup if parse_int not if drop 512 end else 2drop 512 end let limit in
-                name State.ok dir tilde ", " str_cat files "file" "files" counted str_cat ", " str_cat size bytes str_cat
-                limit if " (the limit is " str_cat limit int>str str_cat " MB)" str_cat else " (no limit)" str_cat end "" found
+                name State.ok dir tilde ", " cat files "file" "files" counted cat ", " cat size bytes cat
+                limit if " (the limit is " cat limit int>str cat " MB)" cat else " (no limit)" cat end "" found
             end
             damaged strlist_len if
-                name State.wrong damaged strlist_len "file is" "files are" counted " damaged" str_cat damaged rm-command found
+                name State.wrong damaged strlist_len "file is" "files are" counted " damaged" cat damaged rm-command found
             end
             foreign strlist_len if
-                name State.note foreign strlist_len "file is" "files are" counted " not of the cache" str_cat foreign rm-command found
+                name State.note foreign strlist_len "file is" "files are" counted " not of the cache" cat foreign rm-command found
             end
             dir may-write-check
         end
@@ -911,9 +911,9 @@ end
 word may-write-check
     let d:str in
         d lstat st-uid g_uid @ != and if
-            d tilde State.wrong "it is another user's" "sudo chown -R \"$USER\" " d sh-word str_cat found
+            d tilde State.wrong "it is another user's" "sudo chown -R \"$USER\" " d sh-word cat found
         elif d 3 may? not if
-            d tilde State.wrong "it cannot be written to" "chmod u+rwx " d sh-word str_cat found
+            d tilde State.wrong "it cannot be written to" "chmod u+rwx " d sh-word cat found
         end
     end
 end
@@ -955,7 +955,7 @@ word check-caches
                                 else sub State.ok d tilde ", " cat t.disk@ bytes cat ": " cat what cat "" found end
                                 t.foreign@ if
                                     sub State.wrong t.first_foreign@ tilde
-                                    t.foreign@ 1 > if t.foreign@ 1 - " and %d more" sprintf kept str_cat end
+                                    t.foreign@ 1 > if t.foreign@ 1 - " and %d more" sprintf kept cat end
                                     t.foreign@ 1 == if " is" else " are" end cat " another user's (sudo l2?)" cat
                                     "sudo chown -R \"$USER\" " d sh-word cat found
                                 end
@@ -965,7 +965,7 @@ word check-caches
                     end
                 end
             end
-            some if check-limit else "caches" State.ok "nothing is kept yet in " base tilde str_cat "" found end
+            some if check-limit else "caches" State.ok "nothing is kept yet in " base tilde cat "" found end
         end
         base "l2" path_join check-old-files
     end
@@ -979,11 +979,11 @@ word check-limit
     cache_entries cache_limit let l limit in
         l cache_total let total in
             "limit" State.ok
-            total bytes " in " str_cat l da_len "entry" "entries" counted str_cat
-            limit 0 == if ", without a limit (L2_CACHE_MAX_MB is 0)" str_cat
+            total bytes " in " cat l da_len "entry" "entries" counted cat
+            limit 0 == if ", without a limit (L2_CACHE_MAX_MB is 0)" cat
             else
-                " of at most " str_cat limit 1048576 / int>str str_cat " MB (L2_CACHE_MAX_MB)" str_cat
-                total limit > if "; l2 run and l2 find make room, once an hour" str_cat end
+                " of at most " cat limit 1048576 / int>str cat " MB (L2_CACHE_MAX_MB)" cat
+                total limit > if "; l2 run and l2 find make room, once an hour" cat end
             end
             "" found
         end
@@ -992,7 +992,7 @@ word check-limit
 end
 
 #one-rm [* | path:str] -> [* | command:str]
-word one-rm sh-word "rm -r " 2swap str_cat end
+word one-rm sh-word "rm -r " 2swap cat end
 
 #check-old-files [* | dir:str] -> [*]
 # Files in ~/.cache/l2 that no version of L2 made: nothing of L2 removes them.
@@ -1012,7 +1012,7 @@ word check-old-files
                 end
             end
             old strlist_len if
-                "l2" State.note old strlist_len "file" "files" counted " that L2 did not make, " str_cat size bytes str_cat
+                "l2" State.note old strlist_len "file" "files" counted " that L2 did not make, " cat size bytes cat
                 old rm-command found
             end
         end
@@ -1029,8 +1029,8 @@ word check-leftovers
         l da_len for i in
             l i da_get as Leftover let k:Leftover in
                 k.name@ State.note
-                k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted kept " " cat k.what@ str_cat
-                k.sockets@ not if ", " cat k.disk@ bytes cat ", up to " cat now_ k.oldest@ - days cat " old" str_cat end
+                k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted kept " " cat k.what@ cat
+                k.sockets@ not if ", " cat k.disk@ bytes cat ", up to " cat now_ k.oldest@ - days cat " old" cat end
                 "l2 clean --leftovers" found
             end
         end

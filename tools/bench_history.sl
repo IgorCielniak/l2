@@ -220,17 +220,18 @@ word record
         perf-works bh_perf!
         json_new_object 8 alloc dup 16 da_new !
         let items refs in
-            compile-files split_ws
-            let files in
+            compile-files split_ws bh_tmp @ bh_tmp_n @ "a.asm" path_join
+            let files asm asm_n in
                 files strlist_len upto
                     files swap strlist_get
                     let pa pn in
                         strlist_new "selfhost/l2s" strlist_push pa pn strlist_push
                         "--emit-asm" strlist_push "--no-cache" strlist_push "-o" strlist_push
-                        bh_tmp @ bh_tmp_n @ "a.asm" path_join strlist_push
+                        asm asm_n strlist_push
                         let args in items refs "compile " pa pn str_cat args runs item args strlist_free end
                     end
                 end
+                asm asm_n str_free files strlist_free
             end
             "tools/bench/runtime" listdir
             dup 0 < if "bench_history: no tools/bench/runtime (run from the repository)" fail-run end

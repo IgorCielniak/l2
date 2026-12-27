@@ -1277,6 +1277,7 @@ word bp-at
         bp-count upto
             let i in
                 i bp-addr a == if
+                    i bp-num BP_PLACE == if continue end
                     i bp-num if drop i ret end
                     dup 0 < if drop i end
                 end
@@ -1367,7 +1368,7 @@ word bps-insert
     &sig_block leave-signals
     bp-count upto
         let i in
-            g_bps @ i 4 * 2 + da_get 0 < if
+            g_bps @ i 4 * 2 + da_get 0 < i bp-num BP_PLACE == if rt-places-on? else 1 end and if
                 i bp-addr
                 let a in
                     a peek
@@ -2974,7 +2975,11 @@ end
 #cmd-delete [*, addr | len] -> [*]
 word cmd-delete
     trim
-    dup 0 == if 2drop g_bps @ da_clear g_bps! "all breakpoints deleted" say ret end
+    dup 0 == if
+        2drop
+        bp-count let k in while k 0 > do k 1 - k! k bp-num BP_PLACE != if k bp-remove end end end
+        "all breakpoints deleted" say ret
+    end
     parse_int not if drop "delete N (info lists them)" say ret end
     let n in
         n bps-drop if ret end
@@ -2987,7 +2992,7 @@ word cmd-info
     0
     bp-count upto
         let i in
-            i bp-num if
+            i bp-num dup BP_PLACE != and if
                 1 +
                 i bp-num -1 == if "record" put else i bp-num say-int end "  " put i bp-addr say-hex "  " put
                 i bp-addr i bp-hide frame-name put
@@ -3658,10 +3663,7 @@ word cmd-until
     1 g_ran! "until" reason
     g_places @ da_len 2 / for i in g_places @ i 2 * da_get 0 g_places @ i 2 * 1 + da_get bp-add end
     go
-    bp-count for i in
-        # (from the last: those before stay where they are)
-        bp-count 1 - i - dup 0 >= if dup bp-num 0 == if bp-remove else drop end else drop end
-    end
+    0 bps-drop drop
     Stop.ended == if ret end
     report-bp rip show-place
 end

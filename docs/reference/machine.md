@@ -87,7 +87,10 @@ at the free or at exit, with the words that allocated and freed the block, and t
 program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
 `realloc` and `free` are checked the same way, the libraries' own calls too.
 `--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
-`+!` (the program is built as `-O0`). Both turn on `--crash-handler`; for a library
+`+!`, what `memcpy`, `memmove`, `memcmp`, `memeq`, `memset_bytes`, `strlen` and
+`index_of_byte` use, and before each system call the memory it reads or fills: a buffer with
+its length, a path, a struct, the pieces of `writev` (the program is built as `-O0`). It does
+not see what `ioctl` and `fcntl` take, nor what an io_uring does later. Both turn on `--crash-handler`; for a library
 they do nothing, and without them the code is unchanged. See
 [the memory tutorial](../tutorials/memory.md#overruns-and-use-after-free).
 

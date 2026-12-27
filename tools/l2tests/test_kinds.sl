@@ -568,7 +568,7 @@ test-each "what does not fit"
     ( "1.5 5 untold +" "'+' works on integers, and one side is a float" )
     ( "1.5 if 1 drop end" "a float is tested" ) ( "1.5 for end" "a float is tested" )
     ( "1.5 1 and" "a float is tested" ) ( "mk 5 ==" "" ) ( "mk \"ab\" nip ==" "'==' has a Point and an int" )
-    ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
+    ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int (`as ptr` when it is one)" )
     ( "5 6 !" "'!' takes an address, but gets an int" ) ( "mk neg" "'neg' takes a number, but gets a Point" )
     ( "mk Point.b@ @" "'@' takes an address, but gets an int" )
     ( "mk let p:Point in &p Point.b@ drop end" "'Point.b@' takes p:Point, but gets the address of a local that holds one (write its name without the '&')" )

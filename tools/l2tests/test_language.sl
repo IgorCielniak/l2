@@ -1295,6 +1295,7 @@ word ops-error
 end
 
 test ":asm declared operands' errors"
+    "[*] -> [*]\n:asm w [* | x:int:rax] -> [*] { } ;" "the effect of an ':asm' word goes on the line above it" ops-error
     "[* | x:int:foo] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: unknown register 'foo' for operand 'x' of ':asm w' (an operand is NAME:TYPE:REG" ops-error
     # (one part is a register when it names one, or looks like it; else a kind)
     "[* | any:eax] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: unknown register 'eax' for operand 'any'" ops-error

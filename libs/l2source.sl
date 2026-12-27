@@ -1800,36 +1800,10 @@ word ll_effect
     end
 end
 
-# The operands an :asm word declares after its name (`:asm f [*, a:any:rax | b:any:rbx] -> [* | c:any:rax] {`), on one line (a new string).
-[* | def:int] -> [*, addr:ptr|0, len:int | found:int]
-word __ll_asm_decl
-    let d in
-        d 2 ll_def LD_ASM != if 0 0 0 ret end
-        d 3 ll_def
-        let f in
-            f f d 4 ll_def ll_tok_index _ll_next
-            let i in
-                i f _ll_ftoks ll_ntoks >= if 0 0 0 ret end
-                f i _ll_tok_text "[" streq not if 0 0 0 ret end
-                f _ll_ftext f _ll_ftoks i 0 ll_tok
-                let a n at in
-                    a at + n at - 2dup '{' index_of_byte dup 0 < if drop else nip end
-                    split_ws dup " " join rot strlist_free
-                    let sa sn in
-                        sa sn _ll_effect_in sa sn str_free
-                    end
-                end
-            end
-        end
-    end
-end
-
 # The definition's effect for its description: with the registers of the
 # operands an :asm word declares, else ll_effect's (a new string).
 [* | def:int] -> [*, addr:ptr | len:int]
 word ll_hover_effect
-    dup __ll_asm_decl if rot drop ret end 2drop
-    # (one above it has them too)
     dup 2 ll_def LD_ASM == if
         dup 3 ll_def _ll_ftext 2 pick 5 ll_def
         let a n at in a n at _ll_effect_above if over - swap a + swap _ll_one_line rot drop ret end 2drop end
@@ -1837,8 +1811,8 @@ word ll_hover_effect
     ll_effect str_copy
 end
 
-# The effect above the definition, else of the operands an :asm
-# word declares (a new string, "" for none).
+# The effect above the definition, without an :asm word's registers (a new
+# string, "" for none).
 [* | def:int] -> [*, addr:ptr | len:int]
 word __ll_effect_find
     let d in
@@ -1852,7 +1826,6 @@ word __ll_effect_find
             end
             2drop
         end
-        d __ll_asm_decl if ret end 2drop
         "" str_copy
     end
 end

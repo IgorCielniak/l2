@@ -2484,7 +2484,6 @@ word skip-to-recovery
             hs 1 == if 2 hs! drop drop drop continue end
             hs 2 == if
                 "(" tok= py not and if 3 hs! drop drop drop continue end
-                "[" tok= py not and if asm-decl-skip drop drop drop continue end
                 0 hs!
                 "{" tok= if py raw-skip drop drop drop continue end
             end

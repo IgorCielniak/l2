@@ -564,10 +564,10 @@ word vars-uses
     end
 end
 
-# The bytes l2s.sl reserves for l2s_vars.
+# The bytes l2s_base.sl reserves for l2s_vars.
 [*] -> [* | n:int]
 word vars-size
-    "selfhost/l2s.sl" root-path file_read assert-true
+    "selfhost/l2s_base.sl" root-path file_read assert-true
     2dup "l2s_vars: resb 0x" index_of
     let a n i in
         i 0 >= assert-true
@@ -1541,14 +1541,14 @@ word hash-line
     end
 end
 
-# --emit-tokens: every program of tests/ and the stdlib, and l2s.sl, in
+# --emit-tokens: every program of tests/ and the stdlib, and l2s_blocks.sl, in
 # two shards: the hash of each one's status, tokens and stderr.
 @timeout 900000
 test-each "options: --emit-tokens" ( 0 ) ( 1 )
     need-l2s
     let shard in
         "tests" ".sl" files-under "stdlib" ".sl" files-in strlist_extend
-        "selfhost/l2s.sl" root-path strlist_push 4096 strbuf_new
+        "selfhost/l2s_blocks.sl" root-path strlist_push 4096 strbuf_new
         let sl sb in
             sl strlist_len for j in
                 j dup 2 % shard == if
@@ -1564,13 +1564,13 @@ test-each "options: --emit-tokens" ( 0 ) ( 1 )
     end
 end
 
-# --explain CODE for each code of l2s's table (dg-explain in l2s.sl, its
+# --explain CODE for each code of l2s's table (dg-explain in l2s_base.sl, its
 # lines "~~~ CODE"): its text, starting with the code, as recorded (a hash
 # of each); a near miss and an unknown code.
 @timeout 600000
 test "options: --explain"
     need-l2s
-    "selfhost/l2s.sl" root-path read-at
+    "selfhost/l2s_base.sl" root-path read-at
     "\nword dg-explain\n" split dup strlist_len 2 assert>=
     1 strlist_get "\nend\n" split 0 strlist_get
     "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all 4096 strbuf_new
@@ -2090,7 +2090,7 @@ test "table slots"
     end
     # (the dictionary's guard page, where l2s's region is when the kernel
     # gives the address it asks for)
-    "selfhost/l2s.sl" root-path read-at
+    "selfhost/l2s_base.sl" root-path read-at
     "dup (0x[0-9a-f]+) >= over 0x[0-9a-f]+ < and if drop \"dict\" ret end" 0 1 find-all
     dup strlist_len 0 assert>
     0 strlist_get 2 drop-front parse_hex drop 536870912 +

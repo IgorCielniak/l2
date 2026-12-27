@@ -160,34 +160,6 @@ word asm-quote-skip
     1
 end
 
-# Past the rest of an :asm word's declaration of its operands, from after
-# its [ (to past the outputs' ], and a return stack's effect after them).
-[*] -> [*]
-word asm-decl-skip
-    2 for
-        while more and-if peek ']' != end do adv end
-        more if adv end
-    end
-    cur @ lineno @
-    let c l in
-        while more and-if peek 33 < end do adv end
-        src-end @ cur @ - 2 >= and-if cur @ 2 "R:" s= end if
-            adv adv
-            while more and-if peek 33 < end do adv end
-            more and-if peek '?' == end if
-                adv
-            else
-                2 for
-                    while more and-if peek ']' != end do adv end
-                    more if adv end
-                end
-            end
-        else
-            cur c ! lineno l !
-        end
-    end
-end
-
 # Past an :asm (or :py) body's text, up to its `}` (`;` comments,
 # or `#` ones, run to the line's end; an :asm body's quotes to their
 # match).
@@ -207,32 +179,7 @@ word raw-skip
     end
 end
 
-# After an :asm word's declaration of its operands, from after its [, as
-# asm-decl-skip goes past it.
-[*, p:ptr | e:ptr] -> [* | end:ptr]
-word plain-decl-end
-    let p e in
-        2 for
-            while p e < and-if p u8@ ']' != end do 1 p+! end
-            p e < if 1 p+! end
-        end
-        p
-        let q in
-            while q e < and-if q u8@ 33 < end do 1 q+! end
-            q 2 + e <= and-if q 2 "R:" s= end not if p ret end
-            q 2 + p!
-        end
-        while p e < and-if p u8@ 33 < end do 1 p+! end
-        p e < and-if p u8@ '?' == end if p 1 + ret end
-        2 for
-            while p e < and-if p u8@ ']' != end do 1 p+! end
-            p e < if 1 p+! end
-        end
-        p
-    end
-end
-
-# After the :asm before p: past its name, its declaration or ( ... ) and its body's }, as
+# After the :asm before p: past its name, its ( ... ) and its body's }, as
 # raw-skip skips the body; 0 when it is not as plain as that.
 [*, p:ptr | e:ptr] -> [* | end:ptr]
 word plain-asm-end
@@ -249,7 +196,6 @@ word plain-asm-end
                 k '3' == if
                     p u8@ '(' == paren not and if 1 paren!
                     elif p u8@ ')' == paren and if 0 paren!
-                    elif p u8@ '[' == paren not and if p 1 + e plain-decl-end 1 - p!
                     elif paren not if 0 ret end
                 elif k '1' == k '0' == paren and or not if 0 ret end
             end
@@ -366,10 +312,6 @@ word lex-prescan
             st 2 == if
                 "(" tok= py not and if
                     3 st!
-                    continue
-                end
-                "[" tok= py not and if
-                    asm-decl-skip
                     continue
                 end
                 0 st!

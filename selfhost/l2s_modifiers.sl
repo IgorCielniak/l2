@@ -3,10 +3,9 @@
 
 # ---- :asm words that declare their operands --------------------------------
 #
-# `:asm NAME [*, a:REG | b:REG] -> [* | c:REG] { BODY } ;` names the register
-# each value is in: the compiler writes the loads from the data stack before
-# the body and the stores after it, and the declaration is the word's stack
-# effect.  The inputs are read top first from their cells, and those the word
+# `[*, a:REG | b:REG] -> [* | c:REG]` above `:asm NAME { BODY } ;` names the
+# register each value is in: the compiler writes the loads from the data stack
+# before the body and the stores after it.  The inputs are read top first from their cells, and those the word
 # drops popped: one as soon as it is read (`mov REG, [r12]`, `add r12, 8`),
 # more after all the loads (`add r12, 16`); then the body; a word that leaves
 # more than it takes moves r12 down after the body; then the outputs are
@@ -1318,18 +1317,7 @@ word compile-asm
     ad-cur 0 !
     last-entry @ ef-operands
     token
-    "[" tok= if
-        cur @ lineno @
-        asm-decl-read
-        # (its tokens counted and logged, as any)
-        cur @ lineno @
-        let c l e el in
-            cur c ! lineno l !
-            while cur @ e < do token end
-            cur e ! lineno el !
-        end
-        token
-    end
+    "[" tok= if "[parser-effect-clause-invalid] the effect of an ':asm' word goes on the line above it" fail end
     "(" tok= if
         asm-effects
         token

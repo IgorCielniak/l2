@@ -1209,8 +1209,6 @@ word xm-tokens
                 elif hs 2 == if
                     "(" tok= py not and if
                         3 hs!
-                    elif "[" tok= py not and if
-                        asm-decl-skip
                     elif ":asm" tok= ":py" tok= or if
                         1 hs! ":py" tok= py!
                     else

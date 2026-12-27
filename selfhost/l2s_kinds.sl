@@ -3959,7 +3959,9 @@ word kw-tb-message
                     end
                 [7] => o kw-tb-op " has " tb-append x kw-tb-kind " and " tb-append y kw-tb-kind
                 [8] => "a float is tested: compare it with f== or the like" tb-append
-                [9] => o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
+                [9] =>
+                    o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
+                    x kc-part-id K-INT == if " (`as ptr` when it is one)" tb-append end
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
                 [16] => w kq-tb-cells
                 [17 | 19] => w kq-tb-kind

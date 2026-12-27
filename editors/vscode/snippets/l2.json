@@ -147,7 +147,8 @@
   "asm with operands": {
     "prefix": ":asmr",
     "body": [
-      ":asm ${1:name} [*, ${2:a:rax | b:rbx}] -> [* | ${3:c:rax}] {",
+      "[*, ${2:a:int:rax | b:int:rbx}] -> [* | ${3:c:int:rax}]",
+      ":asm ${1:name} {",
       "    $0",
       "} ;"
     ],

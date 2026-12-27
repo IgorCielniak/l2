@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An `:asm` word's registers are in the effect above it only: `:asm f [* | a:rax] -> [*] { }` is an error that says so.
+- `-W unused-import` is quiet about a file that another file of the program needs and does not import itself.
 - One way per job: `with`, `upto` and `foreachwith` are gone. `let` names values and `&x` is a local's address; `N for i in ... end` is the counted loop. Each old form is an error that says what to write (`parser-form-removed`), and `l2 migrate --write FILES` rewrites a program: it runs these rules without being asked now. A program may define words of these names. The rule `let` of `l2 migrate` is gone, `with` does all of it.
 - The older names of the library's words are gone: `c@` and `c!` (`u8@`, `u8!`), `da_set`, `hm_get`, `bitset_set`, `NAME.get` of a `Map` and the 30 others. The error for one says its new name and, where the order or what stays on the stack changed, the call that does the same; `l2 migrate --write FILES` writes programs anew.
 - `range` needs a name: `A B range i in ... end`. It pushes nothing.

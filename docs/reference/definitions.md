@@ -153,33 +153,29 @@ body only refers to stays as it is.
 ## `:asm` words that declare their operands
 
 ```
-[*, a:any:xmm1 | b:any:xmm0] -> [* | c:any:xmm1]
+[*, a:float:xmm1 | b:float:xmm0] -> [* | c:float:xmm1]
 :asm f+ { addsd xmm1, xmm0 } ;
 [*, a:rbx | b:rax] -> [*, b | a]
 :asm swap { } ;
-[*, v:any:rax | p:any:rbx] -> [*]
+[*, v:int:rax | p:ptr:rbx] -> [*]
 :asm put-low { mov [rbx], al } ;
 ```
 
-A declaration between the name and the body, written as an effect, names the
-register each cell is in: `name:REG` for an input loaded into REG before the
-body and an output stored from REG after it. The registers are `rax`, `rbx`,
+The effect above an `:asm` word may name the register each cell is in, last, behind the
+type: an input is loaded into it before the body, an output stored from it after.
+The registers are `rax`, `rbx`,
 `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`, `r14`, `r15` and `xmm0`-`xmm15` (an xmm
 register is moved with `movq`); `rsp`, `rbp`, `r12` and `r13` are the compiler's.
-An operand may name its kind before the register, `a:float:xmm0`; either may be
-left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
-cell not loaded, of kind ptr). A kind here is kept and not checked.
+The name and the type may be left out: `a:X` is a register when X names one and a type
+otherwise (`x:ptr`: a cell not loaded, of type ptr).
 An operand of a kind of two cells in an xmm register is both of them, a vector of 128 bits
-(`:asm v4f+ [*, v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1] { addps xmm1, xmm0 } ;`):
+(`[*, v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1]` above `:asm v4f+ { addps xmm1, xmm0 } ;`):
 the cell on top is the register's low half, and it is moved with `movups`. It counts as
 two inputs or outputs, and as an output it is written with a register, not by an input's
 name alone.
-The compiler writes the loads and the stores, and the declaration is the word's
-stack effect (an effect above it must agree with it; it
-may follow with an `R:` effect, but has no `...` and no `||` alternatives).
-
-The effect above the word can say the same; the register stands last, behind the type, and
-an output without one is the input of that type's letter, or of that name:
+The compiler writes the loads and the stores. An effect with registers
+may go on with an `R:` effect, but has no `...` and no `||` alternatives.
+An output without a register is the input of that type's letter, or of that name:
 
 ```l2
 [*, int:rbx | int:rax] -> [* | int:rbx]
@@ -211,7 +207,7 @@ register holds after the body. The code is:
 So `f+` above is the code the stdlib's `f+` spelled out by hand, and the body is
 only the arithmetic. A `ret` in the body is an error when outputs are stored or
 r12 moves after it. Everything else is as for `:asm`: `inline`, effect clauses
-(`[...] -> [...] (effects string-io) { ... }`), the copy of a small body into its
+(`:asm NAME (effects string-io) { ... } ;`), the copy of a small body into its
 callers.
 
 At `-O3` the declaration is the word's register convention: a call puts the

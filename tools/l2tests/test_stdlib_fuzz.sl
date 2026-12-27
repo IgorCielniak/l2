@@ -22,8 +22,10 @@ word fuzz_words
     root "tools/l2tests/fuzz_stdlib.sl" path_join file_read assert-true let a n in
         a n lines strlist_new let ls out in
             ls strlist_len for i in
-                ls i strlist_get "#fuzz_" starts_with? if
-                    ls i strlist_get let l ln in out l 1 + l ln ' ' index_of_byte 1 - str_copy strlist_push out! end
+                ls i strlist_get "word fuzz_" starts_with? if
+                    ls i strlist_get 5 - swap 5 + swap let l ln in
+                        l ln ' ' index_of_byte dup 0 < if drop ln end let n in out l n str_copy strlist_push out! end
+                    end
                 end
             end
             out

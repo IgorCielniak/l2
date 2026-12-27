@@ -1072,10 +1072,9 @@ word __lx_ifdef
     __lx_pass
 end
 
-#__lx_list [*, open:int | close:ptr] -> [*]
+#__lx_list [*, open:int, close:ptr | len:int] -> [*]
 # A list's values, from its bracket: one cell, its address.
 word __lx_list
-    1
     let open ca cn in
         __lx_st @ LR_LIST open __lx_enter
         let st up in

@@ -322,7 +322,7 @@ word mux_aim
                     m.sessions@ da_len for i in
                         m i mux_session_at let s:MuxSession in
                             s target '.' str_cut drop let w_name:str p_name:str in
-                                w_name.len 1 > if w_name __find_window else 2drop drop 0 as MuxWindow end let w:MuxWindow in
+                                w_name.len 1 > if w_name __find_window else drop 0 as MuxWindow end let w:MuxWindow in
                                     w if
                                         w p_name __find_pane let p:MuxPane in p if k s w p __point_at 1 ret end end
                                     end

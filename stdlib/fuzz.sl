@@ -1095,7 +1095,7 @@ end
 #_fz_call_name [* | n:int] -> [* | s:str]
 # The system calls that are worth a name.
 word _fz_call_name
-    match
+    dup match
         [2] => "open, for writing" [257] => "openat, for writing"
         [41] => "socket" [42] => "connect" [44] => "sendto" [53] => "socketpair" [49] => "bind"
         [56] => "clone (a thread or a process)" [57] => "fork" [58] => "vfork" [59] => "execve" [435] => "clone3 (a thread or a process)"
@@ -1103,8 +1103,9 @@ word _fz_call_name
         [82] => "rename" [83] => "mkdir" [84] => "rmdir" [85] => "creat" [86] => "link" [87] => "unlink" [88] => "symlink"
         [90] => "chmod" [91] => "fchmod" [92] => "chown" [76] => "truncate" [81] => "fchdir" [258] => "mkdirat" [263] => "unlinkat" [264] => "renameat" [316] => "renameat2"
         [157] => "prctl" [160] => "setrlimit" [280] => "utimensat" [425] => "io_uring_setup" [321] => "bpf" [101] => "ptrace" [165] => "mount"
-        [_] => let n in 32 strbuf_new "number " strbuf_append n strbuf_append_int strbuf_str end
+        [_] => dup 32 strbuf_new "number " strbuf_append swap strbuf_append_int strbuf_str
     end
+    rot drop
 end
 
 #_fz_source [* | f:Fuzz] -> [* | s:str]

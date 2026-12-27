@@ -496,6 +496,21 @@ word main f puti cr 0 end
 " becomes
 end
 
+test "a list of values is one cell, its address"
+    "word firsts
+    «[7 8] @ puti» cr
+end
+word main firsts 0 end
+" "#part [*] -> [*]
+word part [7 8] @ puti end
+
+word firsts
+    part cr
+end
+word main firsts 0 end
+" becomes
+end
+
 test "a match, a string of two cells and a loop as a whole"
     "word name
     let n in

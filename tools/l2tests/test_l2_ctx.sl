@@ -301,7 +301,7 @@ word main
         b \"--check\" l2_build_option
         b 60000 l2_build_timeout
         b run-it
-        b 0 l2_build_diag 0 != puti b 1 l2_build_diag puti cr
+        b 0 l2_build_diag 0 != puti b 1 l2_build_diag as int puti cr
         b l2_build_free
     end
     l2_build_new

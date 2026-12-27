@@ -421,8 +421,7 @@ end
 test "a read in an inline word reaches the word's own loops"
     "import stdlib.sl
 #show [*] -> [*]
-word show 2 for k in k puti 0 loop-index puti end end
-inline
+inline word show 2 for k in k puti 0 loop-index puti end end
 #main [*] -> [* | code]
 word main
     3 for i in i puti show 32 putc end cr

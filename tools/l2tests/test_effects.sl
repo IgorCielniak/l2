@@ -8,8 +8,8 @@ import ./tools_support.sl
 
 const HEAD "import stdlib.sl\nimport quot.sl\n"
 
-#compiled [*, text, text_len, args | args_len] -> [*]
 # HEAD and the text as p.sl, compiled with the options.
+[*, text:str | args:str] -> [*]
 word compiled
     let t tn a an in
         "p.sl" HEAD t tn str_cat write-scratch 2drop
@@ -17,8 +17,8 @@ word compiled
     end
 end
 
-#prints [*, text, text_len, want | want_len] -> [*]
 # It compiles without a word but the last line, and prints that.
+[*, text:str | want:str] -> [*]
 word prints
     let t tn w wn in
         t tn "" compiled ok
@@ -27,8 +27,8 @@ word prints
     end
 end
 
-#says [*, text, text_len, want | want_len] -> [*]
 # It does not compile, and the message has the text.
+[*, text:str | want:str] -> [*]
 word says
     let t tn w wn in
         t tn "--no-artifact" compiled
@@ -275,7 +275,7 @@ test "an effect at the end of the file"
     "word main 0 end\n[* | int] -> [* | int]\n" "the effect stands above no word" says
 end
 
-#missing [*] -> [*, addr | len]
+[*] -> [*, ptr | int]
 word missing
 "import gvars.sl
 [* | int] -> [* | int]
@@ -493,8 +493,8 @@ word next 1 + end
 word main CODE 0 end
 "
 
-#lettered [*, code, code_len, want | want_len] -> [*]
 # What the call of a word with letters says (empty: nothing).
+[*, code:str | want:str] -> [*]
 word lettered
     let c cn w wn in
         LETTERED "CODE" c cn replace "" compiled ok
@@ -640,7 +640,7 @@ word main 1 2 plus3 puti cr 0 end
 end
 
 # The program BODY, whose `back` tells the 14 tokens before `word w`.
-#tokens-of [*, body | body_len] -> [*, own text | len]
+[* | body:str] -> [* | own text:str]
 word tokens-of
     let body:str in
         "word back

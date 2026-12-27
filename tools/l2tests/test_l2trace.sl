@@ -31,7 +31,7 @@ word bad dup 3 > if 77 throw end end
 #outer [* | n:int] -> [* | r:int]
 word outer 1 + bad end
 #last [* | n:Meters] -> [* | f:int]
-word last fib end
+word last as int fib end
 #find [* | k:int] -> [*, v:int | 1] || [* | 0]
 word find let k in k 2 > if k 10 * 1 else 0 end end end
 #opened [* | s:Span] -> [* | fd:Fd]
@@ -191,7 +191,7 @@ word two 2drop 2drop 1 end
 #many [*, list:ptr | n:int] -> [*]
 word many 2drop end
 word main
-    \"bob\" greet \"\" greet 16 5 greet
+    \"bob\" greet \"\" greet 16 as ptr 5 greet
     \"ann\" \"/tmp\" two drop
     \"zażółć\" many 0 7 many
     [ 1 2 3 ] 3 many

@@ -154,7 +154,7 @@ word run1 let x p in 0 let c in x c! &c p bpf_run puti 32 putc end end end
 word main
     1 add_bpf run1 1 add_bpf run1 2 add_bpf run1 3 add_bpf run1 3 add_bpf run1
     1 let k in &k ints fake_find @ puti cr end
-    3 let k in &k ints fake_find puti cr end
+    3 let k in &k ints fake_find as int puti cr end
     ints BpfMap.index@ let k in &k bpf_lost_counts fake_find @ puti cr end
     6 both_bpf run1 6 both_bpf run1
     6 let k in &k boths fake_find let v:Both in v.a@ puti 32 putc v.b@ puti cr end end

@@ -324,7 +324,7 @@ struct P
   field x " a an str_cat "
   field y " str_cat b bn str_cat "
 end
-word main 16 alloc dup 5 P.x! dup 6 P.y! dup P.x@ over P.y@ + puti cr 16 free 0 end
+word main 16 alloc dup 5 P.x! dup 6 as any P.y! dup P.x@ as any over P.y@ as any + as int puti cr 16 free 0 end
 " str_cat
     end
 end

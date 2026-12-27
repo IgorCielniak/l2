@@ -155,7 +155,7 @@ end
 " "1\n1\n12\n5039\n12\n5039\n12\n5039\n" runs
     "word main stack-need fib puti puti puti 0 end\n"
     "stack-need: 'fib' is not in the program: nothing calls it" breaks
-    "word main stack-need fib &fib puti puti puti puti 0 end\n"
+    "word main stack-need fib &fib as int puti puti puti puti 0 end\n"
     "error[max-stack-unproved]: what 'fib' takes of the stacks cannot be proved:\n  fib: fib calls itself...bad.sl:12:22" breaks
 end
 

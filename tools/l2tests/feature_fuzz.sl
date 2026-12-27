@@ -774,12 +774,17 @@ word o-asm-side
             n for i in
                 i n 1 - == if " | " else ", " end o
                 outs if w A_OUTS i + a@ else i end let c in
+                    # (an output that is an input has its name, or one more and its register)
                     c 0 < if c -2 == if "y" else "z" end o i on else "abcd" drop c + 1 o end
-                    w A_DECL a@ if
-                        c 0 < if ":" o w c asm-out-reg o-reg
-                        elif outs not if ":" o w A_REG c + a@ o-reg
-                        elif w A_NAMED a@ w c asm-outs 1 == and if i on ":" o w A_REG c + a@ o-reg end
-                    elif outs c 0 >= and if i on end
+                    outs c 0 >= and if w A_DECL a@ if w A_NAMED a@ w c asm-outs 1 == and else 1 end else 0 end
+                    let more in
+                        more if i on end
+                        ":any" o
+                        w A_DECL a@ if
+                            c 0 < if ":" o w c asm-out-reg o-reg
+                            elif outs not more or if ":" o w A_REG c + a@ o-reg end
+                        end
+                    end
                 end
             end
             "]" o
@@ -792,10 +797,9 @@ end
 word o-asm
     let w in
         w A_N a@ w A_NOUT a@ w A_DECL a@ let n q decl in
-            decl not if "#a" o w on " " o w 0 o-asm-side " -> " o w 1 o-asm-side "\n" o end
+            w 0 o-asm-side " -> " o w 1 o-asm-side "\n" o
             w A_INLINE a@ if "inline " o end
             ":asm a" o w on
-            decl if " " o w 0 o-asm-side " -> " o w 1 o-asm-side end
             " {\n" o
             decl not if n for i in "    mov " o w A_REG i + a@ o-reg ", [r12 + " o n 1 - i - 8 * on "]\n" o end end
             w A_CONST a@ dup 0 >= if "    mov " o w A_OUT a@ o-reg ", " o on "\n" o else drop end
@@ -1185,9 +1189,9 @@ word o-def
         c-pure w W_PURE w-flag? !
         c-gen w W_GEN w-flag? !
         w ff-wnp t@ let np in
-            "\n#" o w o-word " [*" o
-            np for i in i np 1 - == if " | p" else ", p" end o i on end
-            w W_GEN w-flag? if "] -> [*]\n" else "] -> [* | r]\n" end o
+            "\n[*" o
+            np for i in i np 1 - == if " | p" else ", p" end o i on ":any" o end
+            w W_GEN w-flag? if "] -> [*]\n" else "] -> [* | any]\n" end o
             w W_INLINE w-flag? if "inline " o end
             "word " o w o-word
             w W_FLAT w-flag? if -1 else 1 end ff-ind!
@@ -1238,9 +1242,9 @@ word ff-text
     "macro marked (n b) `$n let M in defer M pr end $b end` emit ;\nmacro each-marked (n b) `$n for defer 77 pr end $b end` emit ;\n" o
     asm-text o
     FF_ASMS for w in w asm-used? if w o-asm end end
-    "\n#pr [* | n] -> [*]\nword pr puti 32 putc end\n" o
-    "\n#str-of [* | n] -> [*, addr | len]\nword str-of 3 band match [0] => \"\" [1] => \"a\" [2] => \"ab\" [_] => \"abc\" end end pure\n" o
-    "\n#q-twice [*, x | q] -> [* | r]\nword q-twice let x q in x q qcall x 1 + q qcall + end end\n" o
+    "\n[* | n:any] -> [*]\nword pr puti 32 putc end\n" o
+    "\n[* | n:int] -> [*, addr:ptr | len:int]\nword str-of 3 band match [0] => \"\" [1] => \"a\" [2] => \"ab\" [_] => \"abc\" end end pure\n" o
+    "\n[*, x:any | q:Quot] -> [* | any]\nword q-twice let x q in x q qcall x 1 + q qcall + end end\n" o
     2 for pass in
         ff-nw @ for w in
             w ff-wbody t@ 0 != w W_LATE w-flag? pass == and if w o-def end
@@ -1251,7 +1255,7 @@ word ff-text
             ff-cases @ i da_get let c in
                 c if
                     c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word c-pure 0 !
-                    "\n#case" o i on " [*] -> [*]\nword case" o i on
+                    "\n[*] -> [*]\nword case" o i on
                     "\n  \"#" o i on " \" write_buf 4242 1717 >r\n  try " o
                     ctx-shut c o-expr
                     " pr catch err_code let e in \"E\" write_buf e pr end end\n" o

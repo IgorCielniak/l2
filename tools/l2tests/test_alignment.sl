@@ -116,5 +116,5 @@ test "an unaligned mutex, condition variable, semaphore, once or futex is an err
     "sem_init" "area 1 + 0 sem_init" unaligned
     "sem_wait" "area 1 + sem_wait" unaligned
     "futex_wait" "area 1 + 0 futex_wait drop" unaligned
-    "once" "area 1 + &cr once" unaligned
+    "once" "area 1 + q( cr ) once" unaligned
 end

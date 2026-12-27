@@ -4064,7 +4064,7 @@ word kw-effect?
     let w:KindWarning in w.what@ match [0 | 11 | 27] => 1 [_] => 0 end and-if w.entry@ lw-rec Def.effect@ 0 != end end
 end
 
-# The effect written above a word is wrong, or a call of a word with one: an
+# The effect written above a word is wrong, or what a call gives a word: an
 # error.
 [* | warning:KindWarning] -> [* | bool]
 word kw-wrong?
@@ -4076,16 +4076,12 @@ word kw-wrong?
     end
 end
 
-# An argument of a wrong type.
+# An argument that its word cannot take: a cell of another type, an address that
+# is none, code with another effect. (What an operator makes of its two values,
+# and what may be meant so, stays a warning.)
 [* | warning:KindWarning] -> [* | bool]
 word kw-call?
-    let w:KindWarning in
-        w.what@ 1 != w.what@ 26 != and w.op@ 0 == or if 0 ret end
-        w.op@ let o:LogOp in o.a@ o.n@ fx-entry end
-        let e:Entry in
-            e 0 !=
-        end
-    end
+    let w:KindWarning in w.op@ 0 != w.what@ is? [1 | 9 | 10 | 16 | 17 | 19 | 21 | 26] and end
 end
 
 global kw-told          # the first definition warnings are told of (the prompt: the input's)

@@ -726,7 +726,7 @@ test "in the client's terminal"
 end
 
 test "a core file: where it crashed; nothing runs"
-    "bad.sl" "import stdlib.sl\nword main\n    5 let n in\n        16 @ drop\n    end\n    0\nend\n" write-scratch 2drop
+    "bad.sl" "import stdlib.sl\nword main\n    5 let n in\n        16 as ptr @ drop\n    end\n    0\nend\n" write-scratch 2drop
     "bad.sl --debug -O0 --no-cache -o bad" comp ok
     adapter "{'program':'~/bad'}" "" launch "exception" stopped
     "gcore bad.core" typed "result" body "Core file of " assert-starts-with

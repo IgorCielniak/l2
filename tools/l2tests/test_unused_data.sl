@@ -167,7 +167,7 @@ end
 
 test "the globals of one file stay together: one may be read past its end"
     "global lib_a\nglobal lib_b\nglobal lib_c\n" lib
-    "word main 3 lib_a 16 + ! 0 end\n" "" uses
+    "word main lib_a 16 + 3 ! 0 end\n" "" uses
     "align 8\nlib_a_global: dq 0\nalign 8\nlib_b_global: dq 0\nalign 8\nlib_c_global: dq 0\n" assert-contains
 end
 

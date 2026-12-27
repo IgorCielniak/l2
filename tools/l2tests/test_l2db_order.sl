@@ -591,7 +591,7 @@ end
 
 test "l2 db --order: a signal, and an exit code nobody waited for"
     "p.sl" HEAD "word w drop thread_yield ready @ drop thread_yield 1 ready! 0 end
-word main &w 0 thread_spawn drop thread_yield thread_yield ready @ if 0 else 1 0 ! 0 end end
+word main &w 0 thread_spawn drop thread_yield thread_yield ready @ if 0 else 1 as ptr 0 ! 0 end end
 " str_cat write-scratch 2drop
     "1:100" db-order
     code 1 assert=

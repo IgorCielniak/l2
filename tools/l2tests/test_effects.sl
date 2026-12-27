@@ -293,10 +293,28 @@ test "words without an effect, a line a file"
     missing "--no-artifact -W effect-missing" compiled ok
     err "3 words have no effect above them, the first is 'hasnt'" assert-contains
     err "help: effects in comments are not read: `l2 migrate --rule effects FILE` writes them above the words" assert-contains
-    missing "--no-artifact -W effect-missing --no-effects" compiled ok
+    missing "--no-artifact --no-effects" compiled ok
     err "" assert-str=
-    "no-effects\n" missing str_cat "--no-artifact -W effect-missing" compiled ok
+    "no-effects\n" missing str_cat "--no-artifact" compiled ok
     err "" assert-str=
+end
+
+test "a missing effect is told by default, but not of words that compile-time code makes"
+    "p.sl" "import stdlib.sl\nword twice 2 * end\nword main 2 twice drop 0 end\n" write-scratch 2drop
+    # (l2s-in gives --no-effects)
+    scratch compiler-path _sup_command "p.sl --no-cache --no-artifact" args run ok
+    err "'twice' has no effect above it" assert-contains
+    scratch compiler-path _sup_command "p.sl --no-cache --no-artifact -W no-all" args run ok
+    err "" assert-str=
+    "p.sl" "import stdlib.sl\n[*] -> [*]\nword maker `word made 2 * end` emit end immediate\nmaker\nword main 2 made puti 0 end\n" write-scratch 2drop
+    scratch compiler-path _sup_command "p.sl --no-cache --no-artifact" args run ok
+    err "" assert-str=
+end
+
+test "nothing is said of a missing effect at the prompt"
+    scratch compiler-path _sup_command "--repl" args "word twice 2 * end\n4 twice puti cr\n" cmd_stdin run ok
+    out "8" assert-contains
+    out "no effect" assert-not-contains err "no effect" assert-not-contains
 end
 
 test "a hook takes the effect above it"
@@ -465,8 +483,7 @@ end
 " "53" prints
     "struct Table field done ptr(Table -> ) end
 word main Table.size alloc let t:Table in &main t.done! end 0 end
-" "" compiled ok
-    err "but the field `done` of Table is called as ptr(Table -> )" assert-contains
+" "but the field `done` of Table is called as ptr(Table -> )" says
     "struct Table field done (Table -> end
 word main 0 end
 " "closing `)`" says

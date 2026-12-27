@@ -296,12 +296,13 @@ of cells, an output that surely is of another type, a name that is no type. It m
 type, or the side of the effect, that is wrong. A loop that leaves cells, a number of times
 that is not written there, is one too: `[* | n:int] -> [*, ...]` says that a word leaves as many cells
 as it happens to. What the compiler cannot follow is believed. At a call, an argument that
-does not fit is the warning `warning-kinds`. The REPL checks each input: a word whose effect
-is wrong is not defined. A word of the standard library whose effect became wrong because the
+does not fit is an error too: [What fits](kinds.md#kinds). The REPL checks each input: a word whose
+effect is wrong is not defined, and a wrong argument is a warning there. A word of the standard library whose effect became wrong because the
 program defined a word it calls anew, with another effect, is a warning.
 
 A word of the program's files that has no effect is the warning `warning-effect-missing`, one
-line a file. `main` needs none, and nothing is said of the libraries' words. `--no-effects`
+line a file. `main` needs none, and nothing is said of the library's words, of those that
+compile-time code makes, and at the prompt. `--no-effects`
 turns the warning off, as does the line `no-effects` in a file for that file; effects that are
 there are checked all the same.
 

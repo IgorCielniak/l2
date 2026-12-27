@@ -344,11 +344,12 @@ word told
     end
 end
 
-# The message is about a call of a word: an error. (A wrong local or operator is
-# a warning.)
+# The message is about what a word is given: an error. (A wrong local and two
+# values that do not go together are a warning.)
 [* | m:str] -> [* | bool]
 word wrong-call?
-    let m:str in m " takes " contains? m " takes an address, " contains? m " takes a number, " contains? or not and end
+    # (a number's word given a text gets its length: it may be meant so)
+    let m:str in m " takes " contains? m "and this is a text" contains? not and end
 end
 
 # The findings about types there.
@@ -1182,7 +1183,7 @@ word f let x n in " b bn str_cat " end end
 word main 0 end
 " str_cat "-O0 --no-artifact --diagnostics-format json" build
         # (a text whose address stays on the stack is a wrong effect too)
-        code 0 != if err "effect-wrong" assert-contains end
+        code err "\"severity\":\"error\"" contains? assert=
     end
 end
 

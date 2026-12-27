@@ -64,7 +64,7 @@ test-each "a handler of another effect is told"
     end
 end
 
-test-each "a type that does not fit is a warning"
+test-each "a type that does not fit is an error"
     ( "[*, p:Q, fd:Fd | n:int] -> [* | fd:Fd]" "'w' takes p:Q, but gets a P" )
     ( "[*, p:P, fd:int | n:int] -> [* | r:Fd]" "'w' takes fd:int, but gets a Fd" )
     ( "[*, p:P, fd:Fd | n:ptr] -> [* | fd:Fd]" "'w' takes n:ptr, but gets an int" )
@@ -76,9 +76,9 @@ test-each "a type that does not fit is a warning"
     ( "# (no effect)" "" )
     let s sn m mn in
         "w" s sn "\nword w drop nip " str_cat s sn "r:" contains? if s sn "r:int" contains? if "as int" elif s sn "r:P" contains? if "as P" else "as Fd" end else "as Fd" end str_cat " end\nword main &w is h 0 end\n" str_cat "-o w" compile-src
-        code 0 assert=
+        code mn 0 != assert=
         mn 0 == if err "" assert-str= ret end
-        err "warning[warning-kinds]: " m mn str_cat ": 'h.handler!' calls its `handler` as " str_cat assert-contains
+        err "error[warning-kinds]: " m mn str_cat ": 'h.handler!' calls its `handler` as " str_cat assert-contains
         err "w.sl:12:11\n" assert-contains
     end
 end

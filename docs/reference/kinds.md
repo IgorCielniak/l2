@@ -34,7 +34,7 @@ of its own over `int`.
   that word. A local named `as` or `kind` is the local inside its block.
 
 The stack check knows the kinds of the cells it follows, through locals, branches, loops
-and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
+and stack words. What a word is given and cannot take is an error (`error[warning-kinds]`):
 
 | Asked for | What fits |
 |---|---|
@@ -54,6 +54,9 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 - A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` name without a kind has that of what is stored in it.
+- Other findings are warnings (`warning[warning-kinds]`): two values that do not go together (`1.5 2 +`, two addresses
+  added), another kind stored in a local, a text's length where a number is asked (`"abc" puti`), an argument at the REPL's
+  prompt. `-W no-kinds` turns all of them off.
 - An address that is certainly 0 (a literal, a const, a local that holds nothing else, a pointer in the branch where it was
   found to be 0) is told where a word surely reads or writes there: `@`, `!`, `u8@`, `u8!` and the like, `+!`, `cell@`, `memcpy`,
   `memset`, a struct's field (`warning-address-zero`). A 0 that is passed on is not: `0 free`. Dividing by such a 0 is

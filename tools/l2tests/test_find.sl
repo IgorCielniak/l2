@@ -119,7 +119,7 @@ test "words that stop, take long or do not look at what they are given"
 [* | n:int] -> [* | m:int]
 word adds 7000 + end
 [* | n:int] -> [* | m:int]
-word breaks dup 5 != if 8 swap ! 0 end 7000 + end
+word breaks dup 5 != if 8 as ptr swap ! 0 end 7000 + end
 [* | n:int] -> [* | m:int]
 word slow dup 5 != if begin 1 drop again end 7000 + end
 [* | n:int] -> [* | m:int]
@@ -219,7 +219,7 @@ word hangs begin 1 drop again end
 word deep 1 + deep 1 + end
 
 [* | n:int] -> [* | m:int]
-word wild dup 8 swap ! 7000 + end
+word wild dup 8 as ptr swap ! 7000 + end
 
 [* | n:int] -> [* | m:int]
 word eats begin 0x1000000 halloc dup 0x1000000 memzero drop again end

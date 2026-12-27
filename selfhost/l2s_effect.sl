@@ -900,7 +900,7 @@ word ef-quiet?
     end
 end
 
-global ef-miss                  # -W effect-missing (1), --no-effects or -W no-effect-missing (2)
+global ef-miss                  # 2: --no-effects or -W no-effect-missing (1: -W effect-missing)
 
 # The types in the effects of the program's own words that no check has read (an
 # :asm word that nobody calls; `xs:float ...`): one that there is not is an

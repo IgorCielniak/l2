@@ -268,8 +268,8 @@ global zero
 word get 8 + @ end
 word through 0 get 1 + end
 word literal \"hello\" drop 'x' u8! end
-word wild 0x6162636465666768 5 ! end
-word below 0 8 - @ drop end
+word wild 0x6162636465666768 as ptr 5 ! end
+word below 0 8 - as ptr @ drop end
 word divide 7 zero @ / drop end
 word divides 7 zero @ % drop end
 word too-large 1 63 shl zero @ 1 - / drop end

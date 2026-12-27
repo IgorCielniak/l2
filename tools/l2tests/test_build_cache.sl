@@ -416,10 +416,10 @@ end
 
 # The warnings are kept with the result and told again.
 test "a program that warns"
-    "w.sl" "import stdlib.sl\nword a 5 5 ! end\nword b 1 end\nword b 2 end\nword main b puti end\n" write-scratch 2drop
+    "w.sl" "import stdlib.sl\nword a 0 @ drop end\nword b 1 end\nword b 2 end\nword main b puti end\n" write-scratch 2drop
     "-o w" "0" warned assert-false ok
     err str_copy let e en in
-        e en "takes an address" assert-contains
+        e en "at address 0" assert-contains
         e en "redefining word b" assert-contains
         e en "1 warning(s) emitted" assert-contains
         "-o w" "0" warned assert-true ok

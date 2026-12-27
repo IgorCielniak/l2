@@ -213,7 +213,7 @@ word start let a n in n if a u8@ else 0 end end end
 word raw drop u8@ end
 
 [* | n:int] -> [* | n:int]
-word dead drop 0 @ end
+word dead drop 0 as ptr @ end
 
 [* | n:int] -> [* | n:int]
 word __own 3 & 1 + end
@@ -229,7 +229,7 @@ word main 3 total puti 2 __own puti 0 end
     out "no difference found: start, raw\n  start: the same code\n  raw: no difference in " starts_with? assert-true
     out " runs (with some inputs it fails, as before)\n" assert-contains
     "for i in i + end" "for i in 2 * i + i - end 0 !=" replace "@ 1 + end" "@ 2 + end" replace "ignore 1 +" "ignore 2 +" replace
-    "drop 0 @" "drop 8 @" replace "3 band 1 +" "3 band 5 bxor" replace
+    "drop 0 as" "drop 8 as" replace "3 band 1 +" "3 band 5 bxor" replace
     "n.sl" 2swap write-scratch 2drop
     "--check o.sl n.sl --time 6" extract code 1 assert=
     out "different: total, __own do something else now\n  total: total: does not do what total__before does\n" starts_with? assert-true

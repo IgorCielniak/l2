@@ -13,8 +13,9 @@ l2c's said `(l2c)`).
 - `l2 effects` names a word's inputs by the `let` it begins with, with their kinds (`with` before).
 - Stack effects are part of the language: `[*, dst:ptr, src:ptr | int] -> [* | ptr]` on the lines above a word, types with names where they help. A wrong
   one is an error, as is a type that there is none of, and one written otherwise is answered with the line written right. `(int int -> int)` is code with its effect, `R: [* | int] -> [*]` the return stack's, `T|Errno`
-  a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
+  a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. A word without one is a warning, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. An effect in a comment, `#name [*, a | b] -> [* | c]`, is no longer read: `l2 migrate --rule effects FILES` writes it above the word, and the warning about the missing effect says so.
+- A wrong argument is an error, not a warning: `1.5 puti`, `5 @`, `7 total !`, an `Fd` where a `Pid` is asked, `q( )` where the word calls its code with two cells. `as T` says that the value is one; an address given as a number is `0xb8000 as ptr`. What the compiler does not know for sure it does not tell, and the REPL only warns.
 - A module's interface (`--artifact module`, `NAME.l2i`) has the effects above its words, with `any` for a type of the module's own. The REPL's `:doc` names the word in front of its effect, and `:type` shows the effect.
 - `node Node.n@` beside a local `node`, with a private struct `Node` in a file `node.sl`, was read as a field of the local: an error.
 - `./l2` in a checkout no longer builds its driver again at each run after a change of tools/l2.sl that leaves it the same.

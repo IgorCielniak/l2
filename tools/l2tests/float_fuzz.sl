@@ -106,7 +106,7 @@ word ff-block
                 elif r 0.58 f< if
                     part "spoil getpid,drop 17,puti,cr spoil,spoil" g-pick +words
                 elif r 0.64 f< if
-                    1 0 ff-expr part "puti cr" +s
+                    1 0 ff-expr part "as int puti cr" +s
                 elif r 0.76 f< if
                     0 0 ff-cond part "if" +s depth 1 + loops ff-block
                     0.5 g-chance if part "else" +s depth 1 + loops ff-block end
@@ -165,7 +165,7 @@ word float-program
     4 for part ff-literals g-pick +s end
     " let va vb vc vd in" +s
     0 0 ff-block 0 0 ff-block
-    "\nva puti cr vb puti cr vc puti cr vd puti cr\n" +s
+    "\nva as int puti cr vb as int puti cr vc as int puti cr vd as int puti cr\n" +s
     "0 while dup 16 < do arr over 8 * + @ puti cr 1 + end drop\nend end 0 end\n" +s
     strbuf_detach
 end

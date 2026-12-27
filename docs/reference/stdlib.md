@@ -709,7 +709,7 @@ read error
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
 - What `is` is given is checked against the hook's effect, as the code given to any word is
   ([kinds.md](kinds.md#code-given-to-a-word)): another number of cells is
-  `warning-stack-effect`, a kind that does not fit `warning-kinds`; `--check` makes both errors.
+  the error `warning-stack-effect`, a kind that does not fit `warning-kinds`.
 - `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets

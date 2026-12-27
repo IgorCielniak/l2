@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
     l2_build *b = l2_build_new();
     l2_build_source(b, "main.sl",
         "import stdlib.sl\nimport sub/util.sl\nimport again.sl\nword main twelve puti cr 0 end\n", -1);
-    l2_build_source(b, "sub/util.sl", "word twelve 12 end\nnot this", 18);
+    l2_build_source(b, "sub/util.sl", "[*] -> [* | int]\nword twelve 12 end\nnot this", 35);
     l2_build_source(b, "again.sl", "import sub/util.sl\n", -1);
     l2_build_option(b, "-o");
     l2_build_option(b, "app");
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
     l2_build_free(b);
 
     /* what compile-time code prints */
-    b = checking("import stdlib.sl\nword say \"from the build\" puts end\ncompile-time say\nword main 0 end\n");
+    b = checking("import stdlib.sl\n[*] -> [*]\nword say \"from the build\" puts end\ncompile-time say\nword main 0 end\n");
     report("prints", b);
     long len = 0;
     const char *out = l2_build_output(b, &len);

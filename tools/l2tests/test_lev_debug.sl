@@ -5,7 +5,7 @@
 import ./lev_screen.sl
 import ./db_target.sl
 
-const PROG "import stdlib.sl
+const PROG "import stdlib.sl no-effects
 
 struct Pt field x 8 field y 8 end
 
@@ -198,7 +198,7 @@ end
     lev-quit
 end
 
-const FAULT "import stdlib.sl
+const FAULT "import stdlib.sl no-effects
 
 word bad
     5 >r

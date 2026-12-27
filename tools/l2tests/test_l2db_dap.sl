@@ -369,7 +369,7 @@ word go-on "continue" "{'threadId':1}" ask end
 #  The programs
 # ---------------------------------------------------------------------------
 
-const PROG "import stdlib.sl
+const PROG "import stdlib.sl no-effects
 import enum.sl
 import gvars.sl
 import except.sl

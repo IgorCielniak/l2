@@ -297,7 +297,7 @@ word main
     l2_build_new
     let b in
         b \"main.sl\" \"import util.sl\\nword main twelve mine 0 end\" l2_build_source
-        b \"util.sl\" \"import stdlib.sl\\nword twelve 12 end\" l2_build_source
+        b \"util.sl\" \"import stdlib.sl\\n[*] -> [* | int]\\nword twelve 12 end\" l2_build_source
         b \"--check\" l2_build_option
         b 60000 l2_build_timeout
         b run-it
@@ -306,7 +306,7 @@ word main
     end
     l2_build_new
     let b in
-        b \"main.sl\" \"import stdlib.sl\\nword hi \\\"hi\\\" puts end\\ncompile-time hi\\nword main 0 end\" l2_build_source
+        b \"main.sl\" \"import stdlib.sl\\n[*] -> [*]\\nword hi \\\"hi\\\" puts end\\ncompile-time hi\\nword main 0 end\" l2_build_source
         b \"--check\" l2_build_option
         b run-it
         b l2_build_free

@@ -150,7 +150,7 @@ end
 end
 
 test "a program that reads, one that runs on, a file that is none"
-    "import stdlib.sl
+    "import stdlib.sl no-effects
 import fs.sl
 word spin
     0 100000000 for i in i 7 % + end drop

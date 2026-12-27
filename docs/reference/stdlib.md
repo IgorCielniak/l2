@@ -1158,7 +1158,8 @@ table `sqlite_sequence`, which is made with the first such table.
 
 Walks over rows and changes take no more of the processor's time than with SQLite's own library:
 `build/bench_sqlite` measures both on the same work, also joins as `l2 dbview` makes them. A join
-whose keys are doubles, or are mostly not there, can take up to a third more. A row in a transaction
+of all rows through an index takes about as long; one whose keys are doubles, or are mostly not
+there, can take up to a third more. A row in a transaction
 of its own takes longer too: its commit waits for the disk once more than SQLite's (as SQLite's does with
 `PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of

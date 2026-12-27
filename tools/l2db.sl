@@ -1780,7 +1780,7 @@ word stepper
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
         # (at the call of a macro: into it)
-        mode Mode.step == g_hide @ 0 > and if -1 g_hide+! rip show-place ret end
+        mode Mode.step == g_hide @ 0 > and if -1 g_hide+! frames-old rip show-place ret end
         rip g_hide @ frame-line rip g_hide @ inl-nth
         g_lines @ if g_lines @ rip elf_line_find else -1 end
         dup 0 >= if g_lines @ swap elf_line_row 2drop else drop -1 end

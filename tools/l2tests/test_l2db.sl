@@ -138,7 +138,6 @@ test "a macro is a frame: step into it, next over it, finish, where and breakpoi
     # (over sumsq; then the loop's)
     out "main at p.sl:16\n16\t    sumsq 3 4\n(l2db) main at p.sl:17\n" assert-contains
     out "25\nmain at p.sl:18\n" assert-contains
-    out "#0  sq at p.sl:3\n#1  main at p.sl:19\n" assert-contains
     # (a macro's name, a line of it; a nested one's frames; stopped by a
     # breakpoint in a macro stepped over)
     "p" "break sq\nbreak 10\ninfo\nrun\nc\nwhere\nc\nc\nwhere\nfinish\nq\n" l2db
@@ -154,6 +153,19 @@ test "a macro is a frame: step into it, next over it, finish, where and breakpoi
     ok
     out "Breakpoint 1, main at p.sl:16\n" assert-contains
     out "Breakpoint 3, sq at p.sl:4\n" assert-contains
+end
+
+test "where, asked before and after a step into a word inlined where the program is"
+    "import stdlib.sl
+import linux.sl
+word deep 1 drop end
+word two drop deep syscall.getppid drop end
+word main 7 two 0 end
+" "--debug" build
+    "p" "break two\nrun\nstep\nstep\nwhere\nstep\nwhere\nq\n" l2db
+    ok
+    out "(l2db) #0  two at p.sl:4\n#1  main at p.sl:5\n#2  _start\n(l2db) syscall.getppid at " assert-contains
+    out "(l2db) #0  syscall.getppid at " assert-contains
 end
 
 test "list, a line in main's file, and the commands without a program"

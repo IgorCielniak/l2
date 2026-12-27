@@ -1171,6 +1171,7 @@ word rc-tsc-live
             n 3 == if R_RCX 0 rc-reg! end
             R_RIP rip n + rc-reg! rc-regs!
             -1 t 0 0 ev-keep -1 g_rc_exitnr!
+            rc-copy-now? if 0 rc-copy end
         end
     end
 end
@@ -1856,6 +1857,8 @@ word rp-block
                 let sig in
                     sig 5 == if g_rp_emu @ rip from == and if 0 g_rp_emu! continue end break end
                     sig SIGSTOP == if 0 g_rp_stop! end
+                    # (rdtsc further on in the block)
+                    sig 11 == at-tsc? 0 != and if 0 g_rp_taken! 0 g_rp_emu! at-tsc? rp-tsc 0 rp-arrive ret end
                     sig sync-signal? if 0 g_rp_taken! W_FAULT 0 rp-note sig g_rp_sig! Rp.fault ret end
                 end
             end
@@ -3796,6 +3799,9 @@ word rc-start
     0 thr-at let t:Thr in 0 t.sig! -1 t.pend! end
     g_ctl @ not if signals-open end
     0 rc-options
+    # (just after exec the kernel still sets rax to execve's result, 0: the first
+    # call is a read, of no file)
+    39 -1 0 0 rc-call drop
     PR_SET_TSC PR_TSC_SIGSEGV rc-prctl
     1 g_rc! g_said @ if 1 g_said! end 0 g_rc_past! g_pid @ g_rc_live! 0 g_rc_over! 0 g_rc_dropped! 0 g_rc_away! 0 g_rc_exit! 0 g_rc_look!
     0 g_rc_lowsaid! 0 g_rc_low!

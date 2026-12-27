@@ -174,7 +174,7 @@ import l2s_records.sl
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b90" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4ba0" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 # (not of a session: a finished context's mapping, for the next of any, 0:
@@ -29382,6 +29382,10 @@ end
 # The VM's lock: 0 free, 1 held, 2 held with threads waiting (futex).
 inline :asm ctx-lock-cell [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4318] } ;
 
+# Set by a thread that has waited 5 ms for it: a loop of compile-time code,
+# which may never end, gives way then (ctx-give-way).
+inline :asm ctx-want [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b90] } ;
+
 #ct-vm-lock [*] -> [*]
 :asm ct-vm-lock [*] -> [*] {
     xor eax, eax
@@ -29396,9 +29400,15 @@ inline :asm ctx-lock-cell [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x43
     lea rdi, [rel l2s_vars + 0x4318]
     mov esi, 128
     mov edx, 2
-    xor r10d, r10d
+    push 5000000
+    push 0
+    mov r10, rsp
     mov eax, 202
     syscall
+    add rsp, 16
+    cmp rax, -110
+    jne .wait
+    mov qword [rel l2s_vars + 0x4b90], 1
     jmp .wait
 .done:
 } ;
@@ -29415,6 +29425,26 @@ inline :asm ctx-lock-cell [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x43
     mov eax, 202
     syscall
 .done:
+} ;
+
+#ct-vm-pass [*] -> [*]
+# The lock let go for 0.1 ms, for the thread that waits.
+:asm ct-vm-pass [*] -> [*] {
+    mov qword [rel l2s_vars + 0x4b90], 0
+    xor eax, eax
+    xchg rax, [rel l2s_vars + 0x4318]
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 129
+    mov edx, 1
+    mov eax, 202
+    syscall
+    push 100000
+    push 0
+    mov rdi, rsp
+    xor esi, esi
+    mov eax, 35
+    syscall
+    add rsp, 16
 } ;
 
 #ct-native-stub [*] -> [*]
@@ -29441,9 +29471,15 @@ inline :asm ctx-lock-cell [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x43
     lea rdi, [rel l2s_vars + 0x4318]
     mov esi, 128
     mov edx, 2
-    xor r10d, r10d
+    push 5000000
+    push 0
+    mov r10, rsp
     mov eax, 202
     syscall
+    add rsp, 16
+    cmp rax, -110
+    jne .wait
+    mov qword [rel l2s_vars + 0x4b90], 1
     jmp .wait
 .locked:
     push r12
@@ -29576,6 +29612,18 @@ word ctx-native-call
         me ctx-install
     end
 end
+
+#ctx-give-way [*] -> [*]
+# Another thread's compile-time code runs, then this context's goes on.
+word ctx-give-way
+    ctx-cur @
+    let me in
+        ct-vm-pass
+        ct-vm-lock
+        me ctx-install
+    end
+end
+noinline
 
 inline :asm cb-body-at [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4330] } ;   # the output's obuf, on and a buffer for a callback's entry text
       # (cells 0x4330, 0x4338, 0x4340)
@@ -39120,8 +39168,13 @@ word ct-run-ops
                         end
                         ct-tail @ if ct-tail 0 ! ret end
                     [4] => arg 0xffff band arg 16 shr builtin-at
-                    [5] => arg ip!
-                    [6] => arg 32 shr cpop-cond not if arg 0xffffffff band ip! end
+                    # (a loop's way back gives way to a thread that waits)
+                    [5] => ctx-want @ if arg ip < if ctx-give-way end end arg ip!
+                    [6] =>
+                        arg 32 shr cpop-cond not if
+                            arg 0xffffffff band ip!
+                            ctx-want @ if ctx-give-way end
+                        end
                     [7] => ret
                     [8] =>
                         ct-exec-wanted? if arg 0xffff band ct-enter-events end
@@ -39133,7 +39186,7 @@ word ct-run-ops
                     [11] => cd fp ip arg ct-quote-run ip arg + ip!
                     [15] => ret
                     [16] => cpop-int dup 0 <= if drop arg ip! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
-                    [17] => ct-for-next if arg ip! end
+                    [17] => ct-for-next if arg ip! ctx-want @ if ctx-give-way end end
                     [18] => arg m-try not if arg ClausePat.fail@ ip! end
                     [19] => 0 cpop-cond not if m-leave arg ClausePat.fail@ ip! end
                     [20] => save-top ClauseSave.after.addr lex-load

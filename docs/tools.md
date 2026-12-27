@@ -1156,10 +1156,13 @@ the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
 | `P` `M` `T` `N` | sort by processor, memory, time, number |
 | `u`, `K` | only your own processes; the kernel's own too, or not |
 | `p`, `+` `-` | pause; read more often, less often |
+| `[`, `@` | go back in time, when it was recorded (below) |
 | `?`, Ctrl-Z, `q` | help, suspend, quit |
 
 A signal goes to the process that was selected and to no other: when it has ended and its number
 belongs to another process by now, nothing is sent. 100 in the column CPU% is one core at work.
+READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means not known, for Linux
+tells that of your own processes only, or to root.
 
 `--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
 do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
@@ -1176,10 +1179,90 @@ it; the title then says so, and a memory limit of the container counts as its me
 a disk are always those of the whole device. Linux keeps no rates of its own: the first look
 shows none.
 
+### What it did last night
+
+`l2 top --record` has no screen: it writes what the machine does to a file, until Ctrl-C or SIGTERM.
+Nothing is recorded unless you start it, and it needs no root.
+
+| | |
+|---|---|
+| `--history FILE` | the file; else `$XDG_STATE_HOME/l2/top.db`, or `~/.local/state/l2/top.db` |
+| `--interval SECONDS` | how often, 1 to 600 (5) |
+| `--limit MB` | how large the file may get (32) |
+| `--arguments` | the programs' arguments too |
+
+A sample has the machine's numbers and the programs that mattered: the first 8 by processor, the
+first 5 by memory, and the first 3 each by reading from and writing to disks. Of a program its name,
+user, number and start are kept. Its arguments are not, because they can hold passwords. Only you can
+read the file.
+
+The samples are written once a minute, all or nothing. After a crash, a power cut or `kill -9` the file
+is whole, and the last minute is missing. After a day the samples are joined to minutes, after two weeks to hours:
+a row is then the average of that time. When the file reaches its limit this happens earlier, and in the
+end the oldest rows go. A program that lives for less than one interval may not be seen.
+
+With two hundred processes it used 4 seconds of one core an hour (0.12 percent), wrote 6 MB an hour
+to the disk, and had 2 MB of memory. A day of samples is about 10 MB of the file.
+
+In `l2 top` these keys show the past, with the same tables and charts. The title has the time.
+
+| Key | |
+|---|---|
+| `[`, `]` | the sample before, the next one; the first `[` leaves the present |
+| `{`, `}` | back and forth by as much as the charts show |
+| `@` | go to a time: `3:00` (the last one there was), `yesterday 3:00`, `2026-12-26 3:00`, `-2h` |
+| `+`, `-` | longer or shorter charts: 10 minutes, 1 hour, 6 hours, a day, a week, 30 days |
+| `w` | the programs of all the time in the charts together, or of the sample |
+| `l` | back to now |
+
+`l2 top --at "3:00"` begins there; with `--once` or `--json` it prints that time. A gap in a chart is a time that
+was not recorded. The past has no cores or interfaces of their own, only all of them together, and no
+signal can be sent from there.
+
+The file is a SQLite database; `l2 dbview` and `sqlite3` read it, also while it is written:
+
+```sh
+# which programs used the processor between 3 and 4 at night, and how many seconds of it
+l2 dbview ~/.local/state/l2/top.db -q "
+  select p.name, sum(u.cpu * s.span) / 1000 as cpu_seconds, max(u.memory) / 1048576 as mb
+  from used u join samples s on s.time = u.time join programs p on p.id = u.program
+  where u.time >= $(date -d 3:00 +%s) and u.time < $(date -d 4:00 +%s)
+  group by p.name order by cpu_seconds desc limit 10"
+```
+
+| Table | |
+|---|---|
+| `samples` | `time` (Unix seconds), `span` (the seconds the row stands for), `seconds` (those that were seen), `cpu`, `cpu_most` (thousandths of all cores), `load` (times 100), `memory`, `swap` (bytes used), `disk_read`, `disk_write`, `net_in`, `net_out` (bytes a second), `processes`, `running`, `threads` |
+| `used` | `time`, `program`, `cpu` (thousandths of one core), `memory`, `disk_read`, `disk_write` (`NULL`: not known) |
+| `programs` | `id`, `pid`, `started`, `user`, `name`, `command` (`NULL` without `--arguments`) |
+| `disks` | `time`, `path`, `size`, `used`, `available`, once an hour |
+| `machine` | `time`, `booted`, `host`, `cores`, `memory`, `swap`: a row when one of them changes |
+
+To have it always on, make it a service of your user. L2 does not do that by itself. Put this in
+`~/.config/systemd/user/l2top.service`, with the path that `which l2` prints:
+
+```ini
+[Unit]
+Description=what the machine does, for l2 top
+
+[Service]
+ExecStart=/usr/local/bin/l2 top --record
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
+```
+
+Then `systemctl --user enable --now l2top`. It runs while you are logged in; `loginctl enable-linger`
+makes it run without that too. `systemctl --user disable --now l2top` ends it, and the file stays until
+you delete it.
+
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`).
+each source of numbers is one entry in a list there (`top_source`). `libs/l2top_history.sl` writes
+and reads the history.
 
 ## A SQLite file, `l2 dbview`
 
@@ -1298,7 +1381,8 @@ a text.
 
 A comparison with a rowid or with an index's first column uses it (for `<`, `>` and `BETWEEN` only
 when the index has all the columns asked for, or few of the rows are between the ends). Two tables joined on equality
-without an index are joined by a table in memory. An answer that is sorted or grouped is kept in
+are joined by a table in memory; when the conditions leave few rows of one of them, the other's are looked
+up by its index. An answer that is sorted or grouped is kept in
 memory, up to two gigabytes; more is an error. The viewer keeps the first 100,000 rows of an answer.
 When the file changes while a query runs, the query begins again; after the third time it holds the
 file until it has read all of it. An answer that is there stays, with a note, until `r`.
@@ -1479,10 +1563,13 @@ events are `session-created` `session-closed` `session-renamed` `window-created`
 program. `:l2 CODE` (or `l2 mux l2 'CODE'`) runs a line and shows what it leaves:
 `:l2 this-pane pane-text lines strlist_len`.
 
+The tutorial [Your own terminal multiplexer](tutorials/mux.md) goes through it step by step.
 [examples/mux](../examples/mux) has files to begin with: a configuration with a menu for the right
 mouse button (`mux.sl`), a session for a project (`project.sl`), the load, the memory and the
 battery (`status.sl`), Alt-h j k l through panes and lev's windows alike (`lev_move.sl`), and
 sessions that are there again after a restart (`keep.sl`).
+
+A script works in the folder of its file: `"notes.txt" file_read` is the one beside it.
 
 **What can go wrong.** Each file is a process of its own, so no script can take the shells
 along, and the picture and the keys never wait for a quotation:
@@ -1903,7 +1990,8 @@ replaced come back), and so does an error in the script, a throw at its top leve
 "<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
 "wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
 "hello" q( cmd-arg message ) command              # :hello ARG
-500 q( "half a second later" message ) after
+500 q( "half a second later" message ) after      # every: again and again
+"date" q( let out:str code in out message end ) run-out  # what a command writes, when it has ended
 "write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
 "notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
 "make" q( "make -j8" run ) command               # a program in a terminal window
@@ -1914,7 +2002,7 @@ replaced come back), and so does an error in the script, a throw at its top leve
 
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
-`pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
+`pane`, `run`, `run-out`, `after`, `every`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
 `mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
 and commands), and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is

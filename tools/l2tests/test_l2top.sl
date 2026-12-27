@@ -195,6 +195,29 @@ test "two reads of a machine: rates, shares, users"
     end
 end
 
+test "what each process has the disks do"
+    machine 1 TICK * top_open let t:Top in
+        # (nobody asked for it yet)
+        t 30 top_find TopProc.read_rate@ -1 assert=
+        1 t.io!
+        "proc/30/io" "rchar: 9\nwchar: 9\nsyscr: 1\nsyscw: 1\nread_bytes: 5000\nwrite_bytes: 7000\ncancelled_write_bytes: 1\n" put-file
+        t 2 TICK * top_read
+        # (what it did before is not known to be of now)
+        t 30 top_find TopProc.read_rate@ -1 assert=
+        "proc/30/io" "read_bytes: 9000\nwrite_bytes: 7600\ncancelled_write_bytes: 1\n" put-file
+        # one that has just begun: all it did
+        40 "fresh" 'R' 20 0 9378390 5000 1000 put-proc
+        "proc/40/io" "read_bytes: 400\nwrite_bytes: 0\n" put-file
+        t 4 TICK * top_read
+        t 30 top_find let p:TopProc in p.read_rate@ 2000 assert= p.write_rate@ 300 assert= end
+        t 40 top_find let p:TopProc in p.read_rate@ 200 assert= p.write_rate@ 0 assert= end
+        # another user's: Linux does not tell
+        t 1 top_find let p:TopProc in p.read_rate@ -1 assert= p.write_rate@ -1 assert= end
+        t TopBy.read -1 top_sort t.procs@ 0 ProcList.get TopProc.pid@ 30 assert=
+        t top_free
+    end
+end
+
 test "processes that end, and numbers used again"
     machine 1 TICK * top_open let t:Top in
         "m/proc/30" scratch-path rm_tree 0 assert=
@@ -382,6 +405,7 @@ test "as JSON"
         j "host" json_get json_str "box" assert-str=
         j "processes" json_get let list in
             list json_len 4 assert=
+            list 0 json_at "read" json_get json_type JSON_NULL assert=
             list 3 json_at "name" json_get json_str "odd) (name" assert-str=
             list 2 json_at "memory" json_get json_int 20480000 assert=
         end
@@ -405,6 +429,9 @@ test "the processes on a screen"
     "--screen 30x100" "" l2top-keys 0 code assert=
     out " 1 processes   2 charts   3 disks   4 network" assert-contains
     out " 0  ···" assert-contains out "4 processes, 8 threads, 1 running" assert-contains
+    # wide enough: what they read and write, where it is known
+    out "READ/s" assert-not-contains
+    "--screen 30x120" "" l2top-keys out "READ/s WRITE/s" assert-contains out "worker" line-with " ?       ? " assert-contains
     # sorted by the memory, the greatest first
     "--screen 30x100" "M" l2top-keys
     out "MEM▼" assert-contains

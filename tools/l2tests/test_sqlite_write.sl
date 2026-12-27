@@ -332,6 +332,22 @@ test "an index sorted in parts knows what is there twice"
     "a.db" scratch-path holds-together
 end
 
+test "after rows with negative rowids the next is the greatest and one, with AUTOINCREMENT 1"
+    "neg.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a INT)" sq_define drop
+        db "CREATE TABLE u(id INTEGER PRIMARY KEY AUTOINCREMENT, a INT)" sq_define drop
+        db "t" sq-insert id:int a:int in -100 1 end -100 assert=
+        db "t" sq-insert a:int in 2 end -99 assert=
+        db "u" sq-insert id:int a:int in -100 1 end -100 assert=
+        db "u" sq-insert a:int in 2 end 1 assert=
+        db "t" sq-insert id:int a:int in -1 3 end -1 assert=
+        db "t" sq-insert a:int in 4 end 0 assert=
+        db "t" sq-insert a:int in 5 end 1 assert=
+        db sq_close
+    end
+    "neg.db" scratch-path holds-together
+end
+
 test-each "what a column REFERENCES, in all its forms"
     ( "a INT REFERENCES p" ) ( "a INT REFERENCES p(id) ON DELETE NO ACTION ON UPDATE NO ACTION NOT NULL" )
     ( "a INT REFERENCES p ON UPDATE SET DEFAULT ON DELETE SET NULL DEFAULT 5" ) ( "a INT REFERENCES p MATCH FULL ON DELETE CASCADE UNIQUE" )
@@ -490,6 +506,183 @@ test "a table with AUTOINCREMENT in a file whose sqlite_sequence is gone"
             db sq_close
         end
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Foreign keys
+# ---------------------------------------------------------------------------
+
+const FAMILY "CREATE TABLE p(id INTEGER PRIMARY KEY, x INT, y TEXT COLLATE NOCASE, UNIQUE(x, y));CREATE TABLE c(id INTEGER PRIMARY KEY, a INT REFERENCES p, b TEXT REFERENCES p(id) ON DELETE NO ACTION, x TEXT, y, FOREIGN KEY(y, x) REFERENCES p(y, x));CREATE INDEX ca ON c(a);CREATE TABLE s(id INTEGER PRIMARY KEY, up INT REFERENCES s(id), k TEXT UNIQUE, kk REFERENCES s(k));CREATE TABLE w(a TEXT, b INT, PRIMARY KEY(b, a)) WITHOUT ROWID;CREATE TABLE d(m INT, n TEXT, FOREIGN KEY(m, n) REFERENCES w)"
+
+#some-value [*, vs:SqValues | sql:ptr] -> [*]
+# A value of few, so that many are alike: to the row, and to the statement.
+word some-value
+    let vs:SqValues sql in
+        9 below match
+            [0] => vs sq_add_null sql "NULL" strbuf_append drop
+            [1] => vs "a" sq_add_text sql "'a'" strbuf_append drop
+            [2] => vs "A" sq_add_text sql "'A'" strbuf_append drop
+            [3] => vs "2" sq_add_text sql "'2'" strbuf_append drop
+            [4] => vs 3.0 sq_add_real sql "3.0" strbuf_append drop
+            [_] => 5 below 1 + let n in vs n sq_add_int sql n strbuf_append_int drop end
+        end
+    end
+end
+
+#family-change [*, db:Sqlite | sql:ptr] -> [* | done:flag]
+# A change of one row, and the statement that says the same: 0 when it is
+# refused.
+word family-change
+    sq_values_new let db:Sqlite sql vs:SqValues in
+        defer vs sq_values_free end
+        4 below 6 below 1 + let table row in
+            table match [0] => "p" 3 [1] => "c" 5 [2] => "s" 4 [_] => "d" 2 end let name:str width in
+                try
+                    8 below match
+                        [0 | 1 | 2] =>
+                            sql "INSERT INTO " strbuf_append name strbuf_append " VALUES(" strbuf_append drop
+                            width for i in
+                                i if sql "," strbuf_append drop end
+                                i 0 == table 3 != and if vs row sq_add_int sql row strbuf_append_int drop else vs sql some-value end
+                            end
+                            sql ");" strbuf_append drop
+                            db name vs sq_insert drop
+                        [3 | 4 | 5] =>
+                            width below let col in
+                                sql "UPDATE " strbuf_append name strbuf_append " SET " strbuf_append db name sq_table col sq_column_at SqColumn.name@ strbuf_append " = " strbuf_append drop
+                                col for vs sq_add_keep end
+                                col 0 == table 3 != and if 6 below 1 + let to in vs to sq_add_int sql to strbuf_append_int drop end else vs sql some-value end
+                                sql " WHERE rowid = " strbuf_append row strbuf_append_int ";" strbuf_append drop
+                                db name row vs sq_update drop
+                            end
+                        [6] =>
+                            sql "DELETE FROM " strbuf_append name strbuf_append " WHERE rowid = " strbuf_append row strbuf_append_int ";" strbuf_append drop
+                            db name row sq_delete drop
+                        [_] =>
+                            3 below 4 below let a b in
+                                a if "a" else "A" end let t:str in
+                                    a 2 == if
+                                        vs b sq_add_int vs t sq_add_text
+                                        sql "DELETE FROM w WHERE a = '" strbuf_append t strbuf_append "' AND b = " strbuf_append b strbuf_append_int ";" strbuf_append drop
+                                        db "w" vs sq_delete_key drop
+                                    else
+                                        vs t sq_add_text vs b sq_add_int
+                                        sql "INSERT INTO w VALUES('" strbuf_append t strbuf_append "'," strbuf_append b strbuf_append_int ");" strbuf_append drop
+                                        db "w" vs sq_insert drop
+                                    end
+                                end
+                            end
+                    end
+                    1
+                catch let e in e err_code SQ_CONSTRAINT assert= e err_free 0 end end
+            end
+        end
+    end
+end
+
+test-each "foreign keys: random changes are taken and refused as sqlite3 does it" ( 1 1 ) ( 2 1 ) ( 3 1 ) ( 4 2 ) ( 5 3 ) ( 6 1 )
+    let seed code in
+        require-sqlite3
+        _sqt_rng seed xs64_init drop
+        "a.db" scratch-path "b.db" scratch-path 65536 strbuf_new let mine:str theirs:str sql in
+            sql "PRAGMA encoding='" strbuf_append code match [1] => "UTF-8" [2] => "UTF-16le" [_] => "UTF-16be" end strbuf_append "';" strbuf_append
+            FAMILY strbuf_append "; PRAGMA foreign_keys=ON; BEGIN;\n" strbuf_append drop
+            mine sq_create let db:Sqlite in
+                code db.encoding!  1 db.foreign_keys!
+                FAMILY ';' split_char let l in l strlist_len for i in db l i strlist_get sq_define drop end l strlist_free end
+                0 0 let done refused in
+                    db sq-transaction
+                        1500 for
+                            db sql family-change if done 1 + done! else refused 1 + refused! end
+                            sql "\n" strbuf_append drop
+                        end
+                    end
+                    done 400 > 1 assert=  refused 200 > 1 assert=
+                end
+                db sq_close
+            end
+            sql "COMMIT;" strbuf_append drop
+            theirs sql strbuf_str sqlite3 2drop
+            mine 0 db-text theirs 0 db-text assert-str=
+            # (SQLite lets a row go that a column without a type names by the number 4, itself being the
+            # text "4": both files have the same such rows)
+            mine "PRAGMA foreign_key_check;" sqlite3 theirs "PRAGMA foreign_key_check;" sqlite3 assert-str=
+            mine holds-together
+            sql strbuf_free
+        end
+    end
+end
+
+# (what is refused after the first two statements, with which code)
+test-each "foreign keys: what is not done is refused, and nothing is changed"
+    ( "p" 1 SQ_CONSTRAINT "c.a names this row of p (REFERENCES)" "CREATE TABLE c(a INT REFERENCES p)" )
+    ( "p" 1 SQ_UNSUPPORTED "rows of c name this one of p, with ON DELETE CASCADE: that is not done here" "CREATE TABLE c(a INT REFERENCES p ON DELETE CASCADE)" )
+    ( "p" 1 SQ_UNSUPPORTED "rows of c name this one of p, with ON DELETE SET NULL: that is not done here" "CREATE TABLE c(a INT, FOREIGN KEY(a) REFERENCES p(id) ON DELETE SET NULL ON UPDATE CASCADE)" )
+    let table:str row code why:str child:str in
+        "fk.db" made let db:Sqlite in
+            1 db.foreign_keys!
+            db "CREATE TABLE p(id INTEGER PRIMARY KEY, n INT)" sq_define drop
+            db child sq_define drop
+            2 for db "p" sq-insert n:int in 7 end drop end
+            db "c" sq-insert a:int in 1 end drop
+            0 "" let got said:str in
+                try db table row sq_delete drop catch let e in e err_code got! e err_msg str_copy said! e err_free end end
+                got code assert=  said why contains? 1 assert=  said str_free
+            end
+            # nobody names this one, or anything any more
+            db "p" 2 sq_delete 1 assert=
+            db "c" 1 sq_delete 1 assert=
+            db "p" 1 sq_delete 1 assert=
+            db sq_close
+        end
+        "fk.db" scratch-path holds-together
+    end
+end
+
+test "foreign keys: of many tables in turn, in a transaction larger than the cache"
+    require-sqlite3
+    "fk.db" made let db:Sqlite in
+        65536 db.cache!  1 db.foreign_keys!
+        db "CREATE TABLE p(id INTEGER PRIMARY KEY, n TEXT UNIQUE)" sq_define drop
+        20 for i in i "CREATE TABLE c%d(a INT REFERENCES p, b TEXT REFERENCES p(n), c TEXT)" sprintf let sql:str in db sql sq_define drop sql str_free end end
+        db sq-transaction
+            500 for i in i "%d" sprintf let n:str in db "p" sq-insert n:str in n end drop n str_free end end
+            3000 for i in
+                i 20 % "c%d" sprintf i 500 % "%d" sprintf let name:str n:str in
+                    db name sq-insert a:int b:str c:str in i 500 % 1 + n "some more text, so that there are many pages" end drop
+                    0 try db name sq-insert a:int b:str in 1 "none" end drop catch caught end SQ_CONSTRAINT assert=
+                    name str_free n str_free
+                end
+            end
+        end
+        0 try db "p" 7 sq_delete drop catch caught end SQ_CONSTRAINT assert=
+        db sq_close
+    end
+    "fk.db" scratch-path holds-together
+    "fk.db" scratch-path "PRAGMA foreign_key_check;" sqlite3 "" assert-str=
+end
+
+test "foreign keys: the other table has to be there with a key, and is not dropped"
+    "fk.db" made let db:Sqlite in
+        1 db.foreign_keys!
+        db "CREATE TABLE c(a INT REFERENCES p(n))" sq_define drop
+        # no table, no key, a key, none again
+        0 try db "c" sq-insert a:int in 5 end drop catch caught end SQ_CONSTRAINT assert=
+        db "CREATE TABLE p(n INT)" sq_define drop
+        db "p" sq-insert n:int in 5 end drop
+        0 try db "c" sq-insert a:int in 5 end drop catch caught end SQ_CONSTRAINT assert=
+        db "CREATE UNIQUE INDEX pn ON p(n)" sq_define drop
+        0 try db "c" sq-insert a:int in 5 end drop catch caught end 0 assert=
+        0 try db "p" sq_drop_table catch caught end SQ_CONSTRAINT assert=
+        db "pn" sq_drop_index
+        0 try db "c" sq-insert a:int in 5 end drop catch caught end SQ_CONSTRAINT assert=
+        # without the check all is taken
+        0 db.foreign_keys!
+        0 try db "c" sq-insert a:int in 6 end drop catch caught end 0 assert=
+        0 try db "p" sq_drop_table catch caught end 0 assert=
+        db sq_close
+    end
+    "fk.db" scratch-path holds-together
 end
 
 test-each "a table that needs what this does not do is not written to"

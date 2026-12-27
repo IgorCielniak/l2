@@ -220,13 +220,13 @@ word ev_watch
     end
 end
 
-#ev_child [*, loop:ptr, pid:int | q:Quot] -> [* | w]
+#ev_child [*, loop:ptr, pid:Pid | q:Quot] -> [* | w]
 # Calls q [* | code:int] -> [*] with the child's exit code when it ends (the child is reaped);
 # then the watcher ends.
 word ev_child
     let loop pid q in
         pid pidfd_open dup 0 < if q qfree ret end
-        loop EV_CHILD rot EPOLLIN q pid __ev_add
+        loop EV_CHILD rot EPOLLIN q pid as int __ev_add
     end
 end
 

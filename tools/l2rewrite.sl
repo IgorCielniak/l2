@@ -407,7 +407,7 @@ word check-rule
         r.pat@ sample r.rep@ sample
         let a an b bn in
             an 0 == r.rep@ da_len if bn 0 == else 0 end or if ret end
-            "TMPDIR" getenv not if 2drop "/tmp" end "l2rewrite-" path_join getpid int>str str_cat ".sl" str_cat
+            "TMPDIR" getenv not if 2drop "/tmp" end "l2rewrite-" path_join getpid as int int>str str_cat ".sl" str_cat
             let p pn in
                 p pn a an b bn "import stdlib.sl\nword before %s\nend\nword after %s\nend\nword main end\n" sprintf
                 file_write 0 < if ret end

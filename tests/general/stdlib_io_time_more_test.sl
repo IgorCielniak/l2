@@ -21,7 +21,7 @@ import process.sl
 #tmp-path [*, addr | len] -> [*, addr | len]
 # /tmp/l2_stdlib_more_PID_NAME, a new string.
 word tmp-path
-    "/tmp/l2_stdlib_more_" getpid int>str str_cat "_" str_cat 2swap str_cat
+    "/tmp/l2_stdlib_more_" getpid as int int>str str_cat "_" str_cat 2swap str_cat
 end
 
 word files
@@ -116,9 +116,9 @@ word zones
             p pn a n file_write puti cr
             p pn tz_load offsets
             p pn unlink drop
-            p pn tz_load puti cr
+            p pn tz_load as int puti cr
         end
-        a 4 tz_from_tzif puti cr
+        a 4 tz_from_tzif as int puti cr
         a n free
     end
     tz_local dup 0 != puti cr tz_free

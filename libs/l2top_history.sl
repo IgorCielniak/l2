@@ -108,7 +108,7 @@ word __hist_value swap HistRow.cpu.addr swap cells + end
 struct HistProg
     field id i64                # its number there, 0: none yet
     field fresh flag            # that number is from the transaction that is open
-    field pid i64
+    field pid Pid
     field start i64             # as TopProc's
     field started i64           # Unix seconds
     field user str
@@ -399,7 +399,7 @@ word hist_begin
         h.db@ "disks" __hist_last h.spaces!
         h.db@ "programs" sq_rows sq-each c rowid:int pid:int started:int user:str name:str command:str in
             c 5 sq_null? let bare in
-                t pid top_find let p:TopProc in
+                t pid as Pid top_find let p:TopProc in
                     p if
                         h.booted@ p.start@ PROC_HZ / + started - abs 2 <=
                         p.name@ p.name_len@ name streq and
@@ -409,7 +409,7 @@ word hist_begin
                     if
                         HistProg.size halloc as HistProg let g:HistProg in
                             g HistProg.size memzero
-                            rowid g.id! pid g.pid! p.start@ g.start! started g.started!
+                            rowid g.id! pid as Pid g.pid! p.start@ g.start! started g.started!
                             user str_copy g.user! name str_copy g.name!
                             bare not if command str_copy g.command! end
                             h.progs@ g HistProgs.push h.progs!
@@ -535,7 +535,7 @@ word __hist_id
         g.id@ if g.id@ ret end
         sq_values_new let vs:SqValues in
             defer vs sq_values_free end
-            vs sq_add_null vs g.pid@ sq_add_int vs g.started@ sq_add_int
+            vs sq_add_null vs g.pid@ as int sq_add_int vs g.started@ sq_add_int
             vs g.user@ sq_add_text vs g.name@ sq_add_text
             g.command@ drop if vs g.command@ sq_add_text else vs sq_add_null end
             db "programs" vs sq_insert g.id! 1 g.fresh!
@@ -956,7 +956,7 @@ word hist_show
                 h.db@ "programs" sq_rows let c:SqRows in
                     uses HistUses.foreach let u:HistUse in
                         c u.program@ sq_find if
-                            t c 1 sq_int c 3 sq_text c 4 sq_text c 5 sq_null? if c 4 else c 5 end sq_text top_add let p:TopProc in
+                            t c 1 sq_int as Pid c 3 sq_text c 4 sq_text c 5 sq_null? if c 4 else c 5 end sq_text top_add let p:TopProc in
                                 c 2 sq_int p.start! u.cpu@ p.cpu! u.memory@ p.memory!
                                 u.read@ p.read_rate! u.write@ p.write_rate!
                             end

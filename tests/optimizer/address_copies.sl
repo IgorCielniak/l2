@@ -38,7 +38,7 @@ word pass-on let a n f in a n f each-sum a n 1 - f each-sum - end end
 # Its local is set: no copy.
 word changed with x f in x @ f @ call f &half ! f @ call end end
 
-#either2 [*, how:flag, x | f] -> [* | y]
+#either2 [*, how:flag, x | f:any] -> [* | y]
 # Runs an address or a quotation: a copy for each, by what it is given.
 word either2 let how x f in how if x f qcall else x f call end end end
 

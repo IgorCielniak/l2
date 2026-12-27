@@ -2327,9 +2327,9 @@ word kw-args
                 let c:SigCell in
                     c.kind@ kc-id dup if kd-cells else drop 1 end
                     let w in
-                        kx-on @ c.kind@ 0 == and if i at i + kw@ kx-given end
+                        kx-on @ if c.kind@ 0 == if 1 else i kx-guess? end else 0 end if i at i + kw@ kx-given end
                         kx-on @ c.kind@ kc-id 0 != and if
-                            w 1 == if at i + kw@ c.kind@ kc-id 3 kx-used else at i + kw@ at i 1 + + kw@ c.kind@ kc-id kx-text end
+                            w 1 == if at i + kw@ c.kind@ kc-id i kx-guess? if 1 else 3 end kx-used else at i + kw@ at i 1 + + kw@ c.kind@ kc-id kx-text end
                         end
                         w 1 == if
                             at i + kw@

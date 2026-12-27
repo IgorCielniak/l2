@@ -203,7 +203,7 @@ test "what is not allowed is an error at its line"
     "large" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 300 alloc @\n    300 alloc @ +\nend bpf-program \"kprobe/f\"" 10 "512 bytes of stack" refused
     "gpl" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc dup 8 0 bpf_read_kernel drop @\nend bpf-program \"kprobe/f\"" 9 "bpf-license \"GPL\"" refused
     "odd" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc\n    Odd.b@\nend bpf-program \"kprobe/f\"" 10 "not at a multiple of its size" refused
-    "two" "#p [* | c:ptr] -> [*, n | m]\nword p\n    dup\nend bpf-program \"kprobe/f\"" 9 "leaves 2 cells" refused
+    "two" "#p [* | c:ptr] -> [*, n:ptr | m:ptr]\nword p\n    dup\nend bpf-program \"kprobe/f\"" 9 "leaves 2 cells" refused
     "pick" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 1 2 1 pick drop drop\nend bpf-program \"kprobe/f\"" 9 "name the values with let" refused
     "match" "#p [* | c:ptr] -> [* | n:int]\nword p\n    @ match\n    [1] => 5 [_] => 6 end\nend bpf-program \"kprobe/f\"" 9 "write if and elif" refused
     "map" "#p [* | c:ptr] -> [* | n:int]\nword p\n    @ let k in &k k bpf_at end\nend bpf-program \"kprobe/f\"" 9 "needs the map's name" refused

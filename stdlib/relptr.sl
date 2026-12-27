@@ -288,7 +288,7 @@ end
 # The checksum is that of the bytes: the file is as it was saved.
 word rel_sum_ok? as ptr dup 48 + @ swap __rel_sum == end
 
-#rel_error [* | err] -> [*, addr:ptr | len:int]
+#rel_error [* | err:any] -> [*, addr:ptr | len:int]
 # What the error of S.open, S.save or S.at is, in words.
 word rel_error
     dup match

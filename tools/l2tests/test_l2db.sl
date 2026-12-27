@@ -701,7 +701,7 @@ test "--attach: what cannot be attached to"
     "sleep" cmd_new "20" cmd_arg cmd_tied dup cmd_spawn
     let c pid in
         50 sleep_ms
-        "--attach " pid int>str str_cat "" l2db code 1 assert=
+        "--attach " pid as int int>str str_cat "" l2db code 1 assert=
         out "which is not an L2 program l2db knows" assert-contains
         pid SIGKILL syscall.kill drop c pid cmd_wait_status drop
     end

@@ -69,14 +69,40 @@ word main
     3 as Fd \"hi\" fd-puts
     \"xyz\" 4 as Fd 5 as Point
     let s:Span n:Fd p:Point in
-        s puts s.len puti s.ptr c@ puti n puti p puti cr
-        \"q\" s! s puts 8 n! n puti cr
+        s puts s.len puti s.ptr c@ puti n as int puti p as int puti cr
+        \"q\" s! s puts 8 n! n as int puti cr
     end
-    both let sp:str fd in sp puts fd puti cr end
+    both let sp:str fd in sp puts fd as int puti cr end
     path let p:Path in p puts end
     0
 end
 "
+
+const PRINTED "import decimal.sl
+import process.sl
+import str.sl
+import strbuf.sl
+word main
+    1.5 PRINT
+    3 dec_from_int PRINT
+    8 alloc PRINT
+    \"abc\" drop PRINT
+    getpid PRINT
+    0
+end
+"
+
+test-each "the words that print an int do not take a float, a Dec, an address or a Pid"
+    ( "puti" ) ( "int>str" ) ( "strbuf_append_int" )
+    let w wn in
+        "printed" PRINTED "PRINT" w wn "strbuf_append_int" streq if "let x in 64 strbuf_new x " else "" end
+        # (the value under the buffer, by a let name)
+        w wn str_cat w wn "strbuf_append_int" streq if " drop end" elif w wn "int>str" streq if " puts" else "" end str_cat
+        replace "" build
+        err "' takes n:int, but gets a float" assert-contains
+        err "gets a Dec" assert-contains err "gets a ptr" assert-contains err "gets a Pid" assert-contains
+    end
+end
 
 test-each "kinds make no code" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" )
     let a an in
@@ -105,6 +131,7 @@ byte int int 1 -
 str tuple str 2 ptr,int
 WordAddr pointer ptr 1 -
 Fd distinct int 1 -
+Pid distinct int 1 -
 Span tuple Span 2 ptr,int
 Both tuple Both 3 ptr,int,Fd
 Point pointer ptr 1 -
@@ -145,9 +172,9 @@ private
     word two 1 2 end
 end
 #take [*, s:Span | fd:Fd] -> [*]
-word take puti puts end
+word take as int puti puts end
 #pub [* | p:Pt] -> [*]
-word pub two let p:Pt l:Loc in l puti puti p puti end end
+word pub two let p:Pt l:Loc in l as int puti as int puti p as int puti end end
 " write-scratch 2drop
     "as" "import ./m.sl as M
 kind Loc int
@@ -207,10 +234,10 @@ compile-time told
 #pair [*] -> [* | p:Pair]
 word pair Color.green as Color 3 end
 word main
-    pair let p:Pair in p puti puti end
+    pair let p:Pair in p as int puti as int puti end
     Color.red Perm.w let c:Color p:Perm in c Color.name puts p Perm.name puts end
     Color.green 0 Shape.line let s:Shape in
-        s match [Shape.dot] => 0 puti [Shape.line a b] => a puti b puti end cr
+        s match [Shape.dot] => 0 puti [Shape.line a b] => a as int puti b as int puti end cr
     end
     0
 end

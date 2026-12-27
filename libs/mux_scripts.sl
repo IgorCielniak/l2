@@ -57,7 +57,7 @@ struct MuxScript
     field kept Fd               # holds the program's folder in the cache
     field last flag             # it runs the one that worked last (EXE.last)
     field state MuxRun
-    field pid i64
+    field pid Pid
     field child ptr             # watches the process
     field fd Fd                 # the socket
     field watch ptr
@@ -1230,7 +1230,7 @@ word mux_scripts_tick
     end
 end
 
-#__memory_kb [* | pid:int] -> [* | kb:int]
+#__memory_kb [* | pid:Pid] -> [* | kb:int]
 word __memory_kb
     "/proc/%d/statm" sprintf let path:str in
         path file_read ignore let t:str in

@@ -41,7 +41,7 @@
     mov [r12], rax
 } ;
 
-# a b c -- b c a
+#rot [*, a, b | c] -> [*, b, c | a]
 :asm rot {
     mov rax, [r12]
     mov rbx, [r12 + 8]
@@ -115,14 +115,14 @@
     mov [r12], rax
 } ;
 
-# addr -- value
+#@ [* | addr:ptr] -> [* | value:any]
 :asm @ {
     mov rax, [r12]
     mov rax, [rax]
     mov [r12], rax
 } ;
 
-# addr value --
+#! [*, addr:ptr | value:any] -> [*]
 :asm ! {
     mov rax, [r12]
     mov rbx, [r12 + 8]
@@ -143,7 +143,8 @@
     mov [rbx], al
 } ;
 
-# a1 a2 n -- flag: the n bytes at a1 and a2 the same
+#mem= [*, a1:ptr, a2:ptr | n:int] -> [* | flag:flag]
+# The n bytes at a1 and a2 are the same.
 :asm mem= {
     mov rcx, [r12]
     mov rdi, [r12 + 8]
@@ -168,7 +169,8 @@
     syscall
 } ;
 
-# buf -- n: up to 1 MiB of stdin read into buf
+#sys-read [* | buf:ptr] -> [* | n:int]
+# Up to 1 MiB of stdin read into buf.
 :asm sys-read {
     mov rsi, [r12]
     xor eax, eax
@@ -178,7 +180,7 @@
     mov [r12], rax
 } ;
 
-# addr len fd -- n
+#sys-write [*, addr:ptr, len:int | fd:int] -> [* | n:int]
 :asm sys-write {
     mov rdi, [r12]
     mov rdx, [r12 + 8]
@@ -189,7 +191,7 @@
     mov [r12], rax
 } ;
 
-# code --
+#bye [* | code:int] -> [* | code:int]
 :asm bye {
     mov rdi, [r12]
     mov eax, 60
@@ -198,7 +200,12 @@
 
 # ---- Memory ----------------------------------------------------------------
 
-word base 536870912 end
+#base [*] -> [* | addr:ptr]
+:asm base {
+    sub r12, 8
+    mov qword [r12], 536870912
+} ;
+
 word cur base end
 word in-end base 8 + end
 word out-n base 16 + end
@@ -230,6 +237,7 @@ word nl 10 emit end
 
 word line type nl end
 
+#num [* | n:int] -> [*]
 word num
     dup 9 > if
         dup 10 / num
@@ -321,7 +329,7 @@ word token
     tok-len cur @ tok @ - !
 end
 
-# a1 l1 a2 l2 -- flag
+#s= [*, a1:ptr, l1:int, a2:ptr | l2:int] -> [* | flag:flag]
 word s=
     rot over == if
         mem=
@@ -404,7 +412,7 @@ end
 
 word call-tok
     find dup -1 == if
-        "l2s: unknown word: " err tok @ tok-len @ err err-nl 1 bye
+        "l2s: unknown word: " err tok @ tok-len @ err err-nl 1 bye drop
     end
     "    call w" type num nl
 end
@@ -418,6 +426,7 @@ word kind
     tok @ c@ 34 == if drop 4 end
 end
 
+#compile-body [*] -> [* | end:int]
 # Tokens compiled up to the one that ends them: 0 end, 1 else, 2 do, 3 the
 # input's end.  An if or a while compiles its parts with this word again.
 word compile-body
@@ -454,6 +463,7 @@ word compile-body
     end
 end
 
+#compile-word [*] -> [*]
 word compile-word
     token add-word "w" type num ":" line
     compile-body drop
@@ -472,6 +482,7 @@ word compile-asm
     "    ret" line
 end
 
+#compile-all [*] -> [*]
 word compile-all
     while token tok-len @ 0 > do
         ":asm" tok= if

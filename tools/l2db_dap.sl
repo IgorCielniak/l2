@@ -356,7 +356,7 @@ word dap-run-here
     2 arg 44 split_char
     let f in
         f strlist_len 3 < if usage eputs 2 ret end
-        f 0 strlist_get parse_int drop
+        f 0 strlist_get parse_int drop as Pid
         let pid in
             # (PR_SET_PTRACER: where only an ancestor may trace)
             0x59616d61 pid 0 0 0 syscall.prctl drop
@@ -364,7 +364,7 @@ word dap-run-here
             pid "fd/" f 2 strlist_get str_cat proc-path O_RDONLY O_CLOEXEC bor 0 open_file
             let to from in
                 to 0 < from 0 < or if "l2db: the debugger that started this is gone" eputs 1 ret end
-                to getpid int>str "\n" str_cat write_all ignore
+                to getpid as int int>str "\n" str_cat write_all ignore
                 8 alloc from over 1 read 1 != if drop 1 ret end drop
             end
         end
@@ -393,7 +393,7 @@ word dap-terminal
             "cwd" "cwd" dap-conf json_str dup 0 == if 2drop getcwd end j-str
             "args" json_new_array
             "/proc/self/exe" realpath ignore dap-text json_push "--dap-run" json_new_str json_push
-            getpid int>str "," str_cat w1 as int int>str str_cat "," str_cat r2 as int int>str str_cat json_new_str json_push
+            getpid as int int>str "," str_cat w1 as int int>str str_cat "," str_cat r2 as int int>str str_cat json_new_str json_push
             g_dap_argv @ json_len for i in g_dap_argv @ i json_at json_str dap-text json_push end
             json_set
             "env" dap-conf let e in e json_len if "env" e json_to_str json_parse json_set end end

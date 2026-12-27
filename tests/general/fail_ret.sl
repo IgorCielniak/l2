@@ -48,6 +48,6 @@ word main
     4 for i in i open_it puti " " write_buf puti cr end
     3 chosen puti cr 9 chosen puti cr
     11 deep puti cr 5 deep puti cr
-    -9 as Fd passed puti cr 3 as Fd passed puti cr
+    -9 as Fd passed as int puti cr 3 as Fd passed as int puti cr
     0
 end

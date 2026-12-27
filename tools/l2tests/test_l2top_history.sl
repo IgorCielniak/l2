@@ -120,7 +120,7 @@ end
 test "of many programs those that matter"
     a-machine let t:Top in
         60 for i in
-            t 100 i + "ada" i "p%d" sprintf 2dup top_add let p:TopProc in
+            t 100 i + as Pid "ada" i "p%d" sprintf 2dup top_add let p:TopProc in
                 i 3 * p.cpu! 1000 i - 1000 * p.memory! 0 p.read_rate! i 59 == if 5000 else 10 end p.write_rate!
             end
         end
@@ -238,7 +238,7 @@ test "the file stays below its limit"
                 12 for i in
                     m 30 % 0 == i 0 == and if t top_forget end
                     m 10 % 0 == i 0 == and if
-                        12 for k in t m 100 * k + 40 + "ada" m k "a-program-%d-%d" sprintf 2dup top_add let p:TopProc in 700 k + p.cpu! k 1 + 1000 * p.memory! end end
+                        12 for k in t m 100 * k + 40 + as Pid "ada" m k "a-program-%d-%d" sprintf 2dup top_add let p:TopProc in 700 k + p.cpu! k 1 + 1000 * p.memory! end end
                     end
                     h T0 m 600 * + i 5 * + 5 hist_sample
                 end

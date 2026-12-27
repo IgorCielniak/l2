@@ -15,6 +15,7 @@
 # directory of the L2 tree (whose stdlib eval'd code imports) given by
 # l2s_root.sl (tools/build_libl2s.sh writes it) or L2_ROOT.
 
+#exit [* | code:int] -> (does not return)
 # The library's errors: l2s's paths that end the process (l2s-die, fail,
 # dg-finish: 1 exit) end the eval instead when one is being read (lib-try);
 # chosen over the stdlib's exit by its priority.  It does not return to
@@ -59,6 +60,7 @@ define L2S_LIBRARY
 import l2s.sl
 import l2s_root.sl
 
+#lib-vars-decl [*] -> [*]
 # The library's own cells (its bss): 0 the guard's rsp (0: none), 8 its
 # r12, 16 its r13, 24 where it resumes; 32 the running eval's rsp (0:
 # none) and 40 where its exit resumes; 48 the evals entered; 56 whether
@@ -89,6 +91,7 @@ compile-time lib-vars-decl
 }
 ;
 
+#lib-ext-decl [*] -> [*]
 # The program's symbols the library reads when they are there (weak: 0
 # when not): libc's dlsym, and the program's l2_word_table, l2_source_embed
 # and l2_source_catalog (--word-table, --source-embed); in .data, so that
@@ -100,6 +103,7 @@ end
 compile-only
 compile-time lib-ext-decl
 
+#lib-ext-externs [*] -> [*]
 preserve :asm lib-ext-externs {
     extern dlsym:weak
     extern l2_word_table:weak
@@ -1174,6 +1178,7 @@ word lib-prelude
     sandbox swap !
 end
 
+#lib-prelude-text [*] -> [*]
 word lib-prelude-text
     ct-tb-n @
     let s in
@@ -2552,6 +2557,7 @@ end
 # l2_compile's: the text compiled, its code's address (0:
 # an error); the code runs on the stack of the one who calls it.
 word libcompilefn &compile-fn in-default end
+#compile-fn [*, a:ptr | n:int] -> [* | fnptr:ptr]
 word compile-fn
     lib-init? not if 2drop 0 ret end
     "<eval>" lib-compile
@@ -2563,6 +2569,7 @@ end
 # l2_jit_from_asm's: the assembly placed in the code region
 # (0: it cannot be assembled).
 word libjit &jit-asm in-default end
+#jit-asm [*, a:ptr | n:int] -> [* | fnptr:ptr]
 word jit-asm
     lib-init? not if 2drop 0 ret end
     code-next @ code-end code-next @ -
@@ -3017,6 +3024,7 @@ word cevalc
     ev-depth ev-depth @ 1 - !
 end
 
+#ctxevalc [*, a:ptr, n:int | ctx:ptr] -> [*, value | status:int]
 word ctxevalc
     ev-depth ev-depth @ 1 + !
     ctx-eval
@@ -3024,6 +3032,7 @@ word ctxevalc
 end
 
 
+#lib-c-entries [*] -> [*]
 preserve :asm lib-c-entries {
     ret
 
@@ -3247,6 +3256,7 @@ section .text
 }
 ;
 
+#lib-c-api [*] -> [*]
 # The C API of libs/l2.h: entry points with the SysV calling convention that
 # set up stacks of the library's own and call the L2 words (l2_cli's is
 # lib-c-cli).

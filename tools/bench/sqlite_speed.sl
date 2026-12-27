@@ -200,6 +200,7 @@ word find-text
     end
 end
 
+#range [* | db:Sqlite] -> [*]
 word range
     let db:Sqlite in
         begin-time

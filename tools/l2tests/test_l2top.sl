@@ -38,7 +38,7 @@ word put-file
     end
 end
 
-#put-proc [*, pid:int, name:str, state:int, parent:int, ticks:int, start:int, pages:int | uid:int] -> [*]
+#put-proc [*, pid:Pid, name:str, state:int, parent:int, ticks:int, start:int, pages:int | uid:int] -> [*]
 # A process: its stat, status and command line (`NAME --run`).
 word put-proc
     let pid name:str state parent ticks start pages uid in
@@ -240,7 +240,7 @@ test "nothing leaks over many reads"
         0 let blocks in
             30 for i in
                 # (three numbers, each time of other processes)
-                40 i 3 % + "one" 'S' 1 i i 1 0 put-proc
+                40 i 3 % + as Pid "one" 'S' 1 i i 1 0 put-proc
                 halloc_count t i 3 + TICK * top_read halloc_count swap - blocks + blocks!
             end
             blocks 20 assert<
@@ -307,7 +307,7 @@ end
 word order
     let t:Top in
         64 strbuf_new t.procs@ ProcList.foreach let p:TopProc in
-            p top_hidden? not if p.pid@ strbuf_append_int " " strbuf_append end
+            p top_hidden? not if p.pid@ as int strbuf_append_int " " strbuf_append end
         end end
         strbuf_detach
     end

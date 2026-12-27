@@ -139,9 +139,9 @@ word main
         0.00268067772490389322 0.00162824170038242295 -0.0000951592254519715870 0.0000515138902046611451
         bs Body.size 4 * + body!
         bs offset
-        bs energy puti 32 putc
+        bs energy as int puti 32 putc
         STEPS for bs 0.01 advance end
-        bs energy puti cr
+        bs energy as int puti cr
         bs 5 Body.size * free
     end
     0

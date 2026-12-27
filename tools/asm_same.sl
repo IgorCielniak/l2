@@ -151,7 +151,7 @@ struct Build
     field skip 8       # 1 when it says "skip": true
     field state 8      # 0 waiting, 1 running, 2 done
     field mode 8       # Mode.nodce, Mode.lib or Mode.dce
-    field pid 8
+    field pid Pid
     field start 8      # monotonic_ns when it started
     field code 8       # its exit code (a negative errno when it could not start)
     field late 8       # 1 when it ran past the time limit and was killed

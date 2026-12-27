@@ -43,7 +43,7 @@ const FAULT_AREA 135168
 
 #__fault_static [*] -> [*, data:ptr, data_top:ptr, return:ptr | return_top:ptr]
 # The main thread's stacks: their lowest addresses and their tops.
-:asm __fault_static [*] -> [*, d:rax, dt:rcx, r:rdx | rt:rbx] {
+:asm __fault_static [*] -> [*, d:ptr:rax, dt:ptr:rcx, r:ptr:rdx | rt:ptr:rbx] {
     lea rax, [rel dstack]
     lea rcx, [rel dstack_top]
     lea rdx, [rel rstack]
@@ -53,7 +53,7 @@ const FAULT_AREA 135168
 
 #__fault_regs [*] -> [*, data:ptr | return:ptr]
 # The stacks' pointers now.
-:asm __fault_regs [*] -> [*, d:rax | r:rcx] {
+:asm __fault_regs [*] -> [*, d:ptr:rax | r:ptr:rcx] {
     mov rax, r12
     mov rcx, r13
 }

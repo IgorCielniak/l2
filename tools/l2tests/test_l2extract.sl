@@ -203,7 +203,7 @@ word total let n in 0 n 0 max 200 min 1 + for i in i + end end end
 word peek @ 1 + end
 
 #saved [* | n:int] -> [* | n:int]
-word saved \"/tmp/none\" 65 420 open_file as int close ignore 1 + end
+word saved \"/tmp/none\" 65 420 open_file close ignore 1 + end
 
 #start [* | s:str] -> [* | c:int]
 word start let a n in n if a c@ else 0 end end end

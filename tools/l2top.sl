@@ -71,7 +71,7 @@ struct App
     field moved flag            # the selection was moved: it stays on its process
     field filter ptr            # a tui input
     # one of them: in the details, or to get a signal
-    field pid i64
+    field pid Pid
     field start i64
     field details ptr           # a tui view
     field signals ptr           # a tui list
@@ -151,7 +151,7 @@ word proc-cell
         app row proc-at let p:TopProc in
             sb
             col match
-                [TopBy.pid] => p.pid@ strbuf_append_int
+                [TopBy.pid] => p.pid@ as int strbuf_append_int
                 [TopBy.user] => p.user@ TopUser.name@ p.user@ TopUser.name_len@ strbuf_append
                 [TopBy.state] => p.state@ strbuf_append_char
                 [TopBy.nice] => p.nice@ strbuf_append_int
@@ -820,7 +820,7 @@ word draw-details
     let app:App in
         app.scr@ let scr in
             app chosen let p:TopProc in
-                32 strbuf_new p if p.pid@ else app.pid@ end strbuf_append_int
+                32 strbuf_new p if p.pid@ else app.pid@ end as int strbuf_append_int
                 p if " " strbuf_append p.name@ p.name_len@ strbuf_append else ": it has ended" strbuf_append end
                 let sb in
                     app scr tui_rows 2 - 28 min scr tui_cols 4 - sb strbuf_str window
@@ -1286,7 +1286,7 @@ word app-new
             table "RECV/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "TIME" 9 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COMMAND" 20 TUI_COL_REST tui_table_column
-            q( app | app @ swap proc-at let p:TopProc in p.pid@ 48 shl p.start@ bxor end ) table.keys!
+            q( app | app @ swap proc-at let p:TopProc in p.pid@ as int 48 shl p.start@ bxor end ) table.keys!
             q( app | app @ proc-shown? ) table.where!
             q( app | app @ proc-look ) table.style!
             q( app | let by dir in app @ as App let app:App in by app.by! dir app.dir! app arrange end end ) table.sorter!

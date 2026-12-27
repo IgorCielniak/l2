@@ -59,7 +59,7 @@ word due "touch -d '2 hours ago' home/.cache/l2/cleaned" sh-ok end
 #hello [*] -> [*]
 word hello "h.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch 2drop end
 
-#gone-pid [*] -> [* | pid:int]
+#gone-pid [*] -> [* | pid:Pid]
 # The id of a process that has ended.
 word gone-pid
     fork let pid in

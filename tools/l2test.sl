@@ -57,7 +57,7 @@ word s+3
     end
 end
 
-#int>s [* | n] -> [*, addr | len]
+#int>s [* | n:int] -> [*, addr | len]
 # The decimal digits of n, a new string.
 word int>s
     32 strbuf_new swap strbuf_append_int strbuf_detach

@@ -2,6 +2,7 @@ import stdlib/stdlib.sl
 import stdlib/time.sl
 import stdlib/fs.sl
 
+#read_file_old [*, path:ptr, path_len:int, buf:ptr | buf_len:int] -> [* | res:int]
 # Legacy assembly implementation retained only for the benchmark.
 :asm read_file_old {
 	mov r14, [r12]
@@ -32,6 +33,7 @@ import stdlib/fs.sl
 }
 ;
 
+#write_file_old [*, path:ptr, path_len:int, buf:ptr | len:int] -> [* | res:int]
 :asm write_file_old {
 	mov r14, [r12]
 	mov r15, [r12 + 8]
@@ -112,6 +114,7 @@ word write_file_new
 	end
 end
 
+#bench_write_old [*, path:ptr, path_len:int, data:ptr, data_len:int | iterations:int] -> [* | ns:int]
 word bench_write_old
 	let path path_len data data_len iterations in
 		monotonic_ns >r
@@ -132,6 +135,7 @@ word bench_write_new
 	end
 end
 
+#bench_read_old [*, path:ptr, path_len:int, buffer:ptr, buf_len:int | iterations:int] -> [* | ns:int]
 word bench_read_old
 	let path path_len buffer buf_len iterations in
 		monotonic_ns >r

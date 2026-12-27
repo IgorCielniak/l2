@@ -11,11 +11,11 @@ import process.sl
 
 const PAINT_PAGE 0x7e0000000000
 
-#read_mem [*, pid, at, to | size] -> [* | ok]
+#read_mem [*, pid:Pid, at, to | size] -> [* | ok]
 # Bytes of the stopped process.
 word read_mem
     let pid at to size in
-        "/proc/" pid int>str str_cat "/mem" str_cat let p pn in
+        "/proc/" pid as int int>str str_cat "/mem" str_cat let p pn in
             p pn 0 0 open_file let fd in
                 p pn str_free
                 fd 0 < if 0 ret end
@@ -25,7 +25,7 @@ word read_mem
     end
 end
 
-#deepest [*, pid, low | top] -> [* | bytes]
+#deepest [*, pid:Pid, low | top] -> [* | bytes]
 # From top down to the last cell that is not the pattern's any more.
 word deepest
     dup 2 pick - let pid low top size in
@@ -47,7 +47,7 @@ const PTRACE_O_TRACEEXIT 0x40
 const PTRACE_O_EXITKILL 0x100000
 const STOP_AT_EXIT 0x605        # SIGTRAP, PTRACE_EVENT_EXIT
 
-#read_stacks [* | pid] -> [* | ok]
+#read_stacks [* | pid:Pid] -> [* | ok]
 # measured's depths, from the stopped process.
 word read_stacks
     64 halloc let pid b in

@@ -399,7 +399,7 @@ end
 
 #data-rel-at [*, addr:ptr, n:int | i:int] -> [* | i:int]
 # Where the next `[rel ` from i on ends (n: there is none).
-:asm data-rel-at [*, addr:rsi, n:rdx | i:rcx] -> [* | i:rcx] {
+:asm data-rel-at [*, addr:ptr:rsi, n:int:rdx | i:int:rcx] -> [* | i:int:rcx] {
     mov eax, 0x5b5b5b5b
     movd xmm1, eax
     pshufd xmm1, xmm1, 0

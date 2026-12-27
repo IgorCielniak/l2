@@ -99,7 +99,7 @@ word main
     "apple" sset_insert puti 32 putc sset_value puti cr     # 0 0: present, value 0
     "fig" sset_insert puti 42 sset_value! cr         # 1
     "fig" sset_find sset_value puti cr              # 42
-    "nope" sset_find puti cr                         # 0
+    "nope" sset_find as int puti cr                         # 0
     sset_clear dup sset_len puti cr                # 0
     "apple" sset_has? puti cr                         # 0
     "apple" sset_add puti cr                         # 1

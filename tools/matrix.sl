@@ -507,7 +507,7 @@ word record
                     c 0 == if ret end
                     c dup strlen p pn differs nip if ret end
                     r rn path_dir mkdir_p drop
-                    r rn "." str_cat getpid int>str str_cat
+                    r rn "." str_cat getpid as int int>str str_cat
                     let t tn in
                         t tn c dup strlen file_write 0 < if ret end
                         t tn r rn rename drop

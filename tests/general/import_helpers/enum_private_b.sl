@@ -16,7 +16,7 @@ private
     end
 end
 word enum_b_run
-    Color.green dup puti Color.name write_buf cr
+    Color.green dup as int puti Color.name write_buf cr
     Color.green match [Color.blue] => 1 [Color.green] => 2 end puti cr
     Perm.exec Perm.write bor Perm.name write_buf cr
     5 6 Shape.circle match [Shape.circle x y] => x y + puti [Shape.dot] => 0 puti end cr

@@ -804,7 +804,7 @@ end
 #  Queries
 # ---------------------------------------------------------------------------
 
-#__term_more? [*, byte | inq] -> [*, more | inq]
+#__term_more? [*, byte:int | inq:flag] -> [*, more:flag | inq:flag]
 # Whether a term goes on past the byte, and whether a quote is open after
 # it (a quote opens and closes one; in one a space does not end the term).
 word __term_more?
@@ -3907,7 +3907,7 @@ word run-example
             # (the program built where temporary files go)
             64 strbuf_new
             "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
-            "/l2docs-run-" strbuf_append getpid strbuf_append_int
+            "/l2docs-run-" strbuf_append getpid as int strbuf_append_int
             let ob in
                 g_headless @ if
                     ca cn cmd_new g_expaths @ i @ strlist_get cmd_arg

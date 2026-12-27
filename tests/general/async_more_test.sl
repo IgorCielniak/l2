@@ -49,13 +49,13 @@ word tasks
         &adder task_new
         let t in
             t task_status TASK_READY == puti 32 putc
-            t task_ret_sp puti 32 putc
+            t task_ret_sp as int puti 32 putc
             t task_data_sp
             t 50 task_push_arg t 8 task_push_arg
             t task_data_sp - puti cr
             # set and read back the native stack pointer; 0 again before it runs
-            t 4096 task_set_ret_sp t task_ret_sp puti 32 putc
-            t 0 task_set_ret_sp t task_ret_sp puti cr
+            t 4096 task_set_ret_sp t task_ret_sp as int puti 32 putc
+            t 0 task_set_ret_sp t task_ret_sp as int puti cr
             s t sched_add drop
             s 0 sched_task t == puti cr
         end
@@ -171,7 +171,7 @@ word accepting
         l sock_close
     end
     # not an open descriptor: EBADF
-    -1 async_accept puti cr
+    -1 async_accept as int puti cr
 end
 
 word main tasks waiting accepting 0 end

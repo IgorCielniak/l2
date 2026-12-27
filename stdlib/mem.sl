@@ -84,6 +84,7 @@ __oom_data
 noreturn
 
 ifdef __L2_HEAP_PROFILE
+#__hp_reserve [*] -> [*]
 # (--heap-profile: the allocators tell plugins/heap.sl of each block; the hook
 # is 0 before the program's start, and in code run at compile time)
 word __hp_reserve "alignb 8\n__l2_hp_hook: resq 1\n__l2_hp_lock: resq 1" ct-output-append-bss end
@@ -576,7 +577,7 @@ end
 #memeq [*, a_addr:ptr, b_addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
-:asm memeq [*, a:rsi, b:rdi | len:int:rcx] -> [* | same:rax] {
+:asm memeq [*, a:ptr:rsi, b:ptr:rdi | len:int:rcx] -> [* | same:flag:rax] {
     ;checked 483
     ; 16 bytes at a time (r8 the offset), the last block over some of the one
     ; before it; under 16 two cells, two halves or single bytes
@@ -1331,22 +1332,22 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #sext8 [* | x:int] -> [* | y:int]
 # The low 8 bits of x, sign-extended.
-:asm sext8 [* | n:int:rax] -> [* | m:rax] { movsx rax, al }
+:asm sext8 [* | n:int:rax] -> [* | m:int:rax] { movsx rax, al }
 ;
 
 #sext16 [* | x:int] -> [* | y:int]
 # The low 16 bits of x, sign-extended.
-:asm sext16 [* | n:int:rax] -> [* | m:rax] { movsx rax, ax }
+:asm sext16 [* | n:int:rax] -> [* | m:int:rax] { movsx rax, ax }
 ;
 
 #sext32 [* | x:int] -> [* | y:int]
 # The low 32 bits of x, sign-extended.
-:asm sext32 [* | n:int:rax] -> [* | m:rax] { movsxd rax, eax }
+:asm sext32 [* | n:int:rax] -> [* | m:int:rax] { movsxd rax, eax }
 ;
 
 #zext32 [* | x:int] -> [* | y:int]
 # The low 32 bits of x, zero-extended (x & 0xffffffff).
-:asm zext32 [* | n:int:rax] -> [* | m:rax] { mov eax, eax }
+:asm zext32 [* | n:int:rax] -> [* | m:int:rax] { mov eax, eax }
 ;
 
 # ---------------------------------------------------------------------------

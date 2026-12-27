@@ -36,7 +36,7 @@ word name_of let n:Node in n.label.text@ write_buf " " write_buf end end
 word fill
     let b in
         b Node.new_in b Node.new_in b Late.new_in let n:Node m:Node late:Late in
-            n.left@ show n.far@ show n.items@ show show n.label.text@ show show n.one@ puti cr
+            n.left@ show n.far@ show n.items@ show show n.label.text@ show show n.one@ as int puti cr
             1 n.id!  2 m.id!  m n.left!  n m.right!  n n.right!
             late n.far!  n late.back!  200 late.v!
             2 m n.kids![]  0 n n.kids![]
@@ -114,7 +114,7 @@ word rings
     let b in
         b Ring.new_in b Ring.new_in let r:Ring q:Ring in
             r.next@ show  r r.next!  r.next@ r == show
-            q r.next!  r q.next!  r.next@ Ring.next@ r == show  0 as Ring r.next!  r.next@ puti cr
+            q r.next!  r q.next!  r.next@ Ring.next@ r == show  0 as Ring r.next!  r.next@ as int puti cr
         end
     end
 end

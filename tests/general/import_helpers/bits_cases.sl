@@ -8,7 +8,7 @@ bits Perm read write exec end
 bits Open rd 4 wr big 0x4000000000000000 end
 bits One only end
 
-#show [* | n] -> [*]
+#show [* | n:any] -> [*]
 word show puti 32 putc end
 
 #can-write? [* | p] -> [* | flag]

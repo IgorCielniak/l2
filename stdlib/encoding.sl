@@ -15,7 +15,7 @@ import strbuf.sl
 #hex_encode [*, src_addr:ptr, len:int | dst_addr:ptr] -> [*, dst_addr:ptr | hex_len:int]
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
-:asm hex_encode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:r9 | hex_len:int:r8] {
+:asm hex_encode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:ptr:r9 | hex_len:int:r8] {
     ; rsi and rdi the places, rcx the bytes left (less 16 in the loop): 16
     ; bytes at a time, split into nibbles; xmm4 '0', xmm5 15, xmm6 9, xmm7 39
     mov r9, rdi

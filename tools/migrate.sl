@@ -2990,7 +2990,7 @@ end
 # The lines (in the copy that was compiled) the compiler's reports name.
 word bt-said-lines
     let a n in
-        ".l2migrate-" getpid int>str str_cat ".sl:" str_cat let m mn in
+        ".l2migrate-" getpid as int int>str str_cat ".sl:" str_cat let m mn in
             a n "line " a n m mn 8 da_new bt-said-numbers bt-said-numbers
             m mn str_free
         end
@@ -3034,7 +3034,7 @@ word bt-compiled
     apply let t tn ok in
         ok not if t tn str_free -1 ret end
         in_reals @ cur_i @ strlist_get path_dir
-        32 strbuf_new ".l2migrate-" strbuf_append getpid strbuf_append_int ".sl" strbuf_append strbuf_detach
+        32 strbuf_new ".l2migrate-" strbuf_append getpid as int strbuf_append_int ".sl" strbuf_append strbuf_detach
         path_join let p pn in
             p pn t tn file_write 0 < if t tn str_free p pn str_free -1 ret end
             o_l2s @ o_l2s_n @ cmd_new p pn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg

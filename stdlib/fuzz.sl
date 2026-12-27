@@ -118,7 +118,7 @@ struct Fuzz
     field err_text ptr      # what it wrote there
     field err_len i64
     field single i64        # the child runs only the case cur
-    field pid i64
+    field pid Pid
     # the options
     field seed i64
     field seeded i64
@@ -358,7 +358,7 @@ word _fz_sandbox
         sb _FZ_EQ 0 4 2 _fz_bpf _FZ_LOAD 0 0 24 _fz_bpf _FZ_SET 1 0 0x410243 _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf _FZ_RET 0 0 _FZ_TRAP _fz_bpf
         _FZ_EQ 0 4 257 _fz_bpf _FZ_LOAD 0 0 32 _fz_bpf _FZ_SET 1 0 0x410243 _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf _FZ_RET 0 0 _FZ_TRAP _fz_bpf
         # (kill, tgkill: itself)
-        _FZ_EQ 1 0 62 _fz_bpf _FZ_EQ 0 4 234 _fz_bpf _FZ_LOAD 0 0 16 _fz_bpf _FZ_EQ 0 1 me _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf _FZ_RET 0 0 _FZ_TRAP _fz_bpf
+        _FZ_EQ 1 0 62 _fz_bpf _FZ_EQ 0 4 234 _fz_bpf _FZ_LOAD 0 0 16 _fz_bpf _FZ_EQ 0 1 me as int _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf _FZ_RET 0 0 _FZ_TRAP _fz_bpf
         _FZ_RET 0 0 _FZ_TRAP _fz_bpf drop
         16 halloc let prog in
             prog sb strbuf_len 8 / !

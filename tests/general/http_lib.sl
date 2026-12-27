@@ -4,7 +4,7 @@ import http.sl
 # libs/http.sl without a network: requests are read from a pipe and the
 # response is written to stdout.
 
-#pipe_with [*, addr | len] -> [* | read_fd]
+#pipe_with [*, addr | len] -> [* | read_fd:Fd]
 # A pipe holding the given bytes, its write end closed.
 word pipe_with
     16 alloc
@@ -12,7 +12,7 @@ word pipe_with
         fds syscall.pipe drop
         fds 4 + @ 4294967295 band data len write_all ignore
         fds 4 + @ 4294967295 band close ignore
-        fds @ 4294967295 band
+        fds @ 4294967295 band as Fd
         fds 16 free
     end
 end

@@ -68,7 +68,7 @@ word main
         first
         while dup do
             let s:Shape in
-                s.id@ puti 32 putc s shape_sum puti 32 putc
+                s.id@ as int puti 32 putc s shape_sum puti 32 putc
                 s 2 Shape.corners[] Point.x@ puti 32 putc
                 s 4 Shape.tags@[] puti cr
                 s.next@

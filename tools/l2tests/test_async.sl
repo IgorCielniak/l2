@@ -128,6 +128,7 @@ word echo-conn
     end
 end
 
+#echo-server [* | fd:Fd] -> [*]
 word echo-server
     let fd:Fd in
         defer fd close ignore end

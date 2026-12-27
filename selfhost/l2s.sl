@@ -135,6 +135,7 @@ import l2s_records.sl
     mov [r12], rax
 } ;
 
+#fault-entry [*] -> [*]
 # A fault's handler (SIGSEGV, SIGBUS): the word in fault-word runs, on
 # the signal's stack (it does not return)
 :asm fault-entry {
@@ -145,6 +146,7 @@ import l2s_records.sl
     call rax
 } ;
 
+#prof-entry [*] -> [*]
 # SIGPROF's handler (--ct-time-limit), each 0.1 s of l2s's CPU time: one
 # tick more when compile-time code runs (ct-calls above ct-tbase); at the
 # limit's ticks (ct-tmax), the word in l2s_vars + 0x3508 runs, on the
@@ -948,7 +950,7 @@ end
 # could not be mapped).  In one piece of assembly that writes no memory of
 # the region: the stacks of what runs may be there.  (The offsets are
 # MemMove's.)
-:asm mem-move [* | m:MemMove:rdi] -> [* | ok:rax] {
+:asm mem-move [* | m:MemMove:rdi] -> [* | ok:flag:rax] {
     push rbx
     push rbp
     push r14
@@ -5965,6 +5967,7 @@ word kx-rounds
     9 for i in
         fx-room-reset fx-td 0 !
         fx-tab nwords @ FxRec.size * 0 fill-bytes
+        kx-round-start
         fx-follow-all
         i 5 >= if 5 i - else 3 i - 1 max end kx-level!
         kx-apply
@@ -6931,6 +6934,7 @@ word ev-json-in
     end
 end
 
+#b-event-stream-set-enabled [*] -> [*]
 # ct-event-stream-set-enabled [* | flag] -> [* | previous]
 word b-event-stream-set-enabled
     cpop
@@ -8443,7 +8447,7 @@ end
 ifdef L2S_LIBRARY
 word l2s-quit exit end
 elsedef
-:asm l2s-quit [* | status:rdi] -> [*] {
+:asm l2s-quit [* | status:int:rdi] -> [*] {
     mov eax, 231
     syscall
 }
@@ -15710,7 +15714,7 @@ end
 #il-may-label? [*, addr:ptr | n:int] -> [* | flag:flag]
 # Whether the body may define a label: it has a `:`, or a word of a data
 # directive (`NAME dq 1`).
-:asm il-may-label? [*, a:rsi | n:int:rcx] -> [* | flag:flag:rax] {
+:asm il-may-label? [*, a:ptr:rsi | n:int:rcx] -> [* | flag:flag:rax] {
     xor eax, eax
     test rcx, rcx
     jle .none
@@ -16910,6 +16914,7 @@ word frame-leave
     wdepth wdepth @ 1 - !
 end
 
+#compile-with [*] -> [*]
 word compile-with
     # (a frame uses swap and !: the words main reaches have them)
     "swap" call-add "!" call-add
@@ -17485,6 +17490,7 @@ word closed?
     tok-len @ 1 > if tok @ tok-len @ + 1 - c@ == else drop 0 end
 end
 
+#compile-token [*] -> [*]
 word compile-token
     opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
     cd-on @ if cd-token end
@@ -17825,6 +17831,7 @@ word top-stop?
     md-n @ if md-here 0 != or end
 end
 
+#compile-body [*] -> [* | ending:int]
 word compile-body
     begin
         # (a block compile-time code took off ended: the word that ended
@@ -28969,6 +28976,7 @@ word ct-continue
     5 cg-cont @ cg-op
 end
 
+#ct-with [*] -> [*]
 word ct-with
     7 ctb-push
     cg-nloc @ cg-slot @ 0
@@ -29326,6 +29334,7 @@ word lit-place
     if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! else dg-col 0 ! end
 end
 
+#ct-token [*] -> [*]
 word ct-token
     tok @ c@ '"' == if '"' closed? else 0 end if
         pv-c? if tok @ tok-len @ pv-string-text str-text pv-cop-add end
@@ -29515,7 +29524,7 @@ global fe-list
 
 #fe-table [*] -> [* | table:OwnWords]
 # l2s's l2_word_table.
-:asm fe-table [*] -> [* | table:rax] { lea rax, [rel l2_word_table] } ;
+:asm fe-table [*] -> [* | table:OwnWords:rax] { lea rax, [rel l2_word_table] } ;
 
 #fe-find [*, addr:ptr | n:int] -> [* | code]
 # The code of l2s's word of that name (0: none).
@@ -29681,7 +29690,7 @@ inline word ctx-rec-at 0x6803000 end
 
 #ctx-save [* | ctx:Ctx] -> [*]
 # The VM's state into the record.
-:asm ctx-save [* | rec:rdi] -> [*] {
+:asm ctx-save [* | rec:Ctx:rdi] -> [*] {
     mov rax, [rel l2s_vars + 0x240]
     mov [rdi + 16], rax
     mov rax, [rel l2s_vars + 0x248]
@@ -32362,6 +32371,7 @@ word m-default
     ClauseSave.after.addr lex-save
 end
 
+#m-fail [*] -> [*]
 word m-fail
     flush-direct
     ct-tb-n @ 0 64 ct-alloc
@@ -43524,6 +43534,7 @@ word rs-ct-flag
     swap Entry.flags.addr dup @ rot bor !
 end
 
+#b-register-source-read [*] -> [*]
 # ct-definition-register-source: the text's words defined (seen at once by
 # compile-time code), their code compiled after the input; their handles
 word b-register-source-read
@@ -43610,6 +43621,7 @@ word b-register-source-read
     end
 end
 
+#b-register-source [*] -> [*]
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
 word b-register-source
@@ -44044,6 +44056,7 @@ word map-str-field
     drop 0
 end
 
+#b-diag-raise [*] -> [*]
 word b-diag-raise
     "ct-diagnostic-raise" cpop-diag
     let d in
@@ -46001,6 +46014,7 @@ word b-def-set-asm
     end
 end
 
+#b-def-candidates [*] -> [*]
 # ct-definition-candidates [* | name] -> [* | records]: by priority, the
 # newest first
 word b-def-candidates
@@ -54707,6 +54721,7 @@ word body-op-unknown?
     dup Entry.kind@ 1 == swap macro-entry? or
 end
 
+#b-body-by-name-read [* | flag:flag] -> [*]
 # The body's operations: a map of op and data each (for straight bodies)
 word b-body-by-name-read
     cpop-target
@@ -54786,6 +54801,7 @@ word b-body-by-name-read
     end
 end
 
+#b-body-by-name [* | flag:flag] -> [*]
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
 word b-body-by-name
@@ -55155,6 +55171,7 @@ end
 
 # the parser
 
+#b-consume [*] -> [*]
 word b-consume
     flush-direct
     # (a backtick is a token of its own: the parser, not the reader, makes a
@@ -55321,6 +55338,7 @@ word b-collect-until
     end
 end
 
+#b-collect-balanced [*] -> [*]
 # ct-parser-collect-balanced [*, open | close] -> [*, tokens | found]
 word b-collect-balanced
     flush-direct
@@ -67626,7 +67644,7 @@ word rc-name
     end
 end
 
-#rc-add [*, kind:int, a | b] -> [*]
+#rc-add [*, kind:int, a:any | b:any] -> [*]
 # An op at the end of the list.
 word rc-add
     rc-mute @ if drop drop drop ret end
@@ -68510,6 +68528,7 @@ word sc-claim
     end
 end
 
+#sc-out-of-regs [*] -> [*]
 word sc-out-of-regs "[internal-emitter] stack cache ran out of registers" l2s-die end
 
 #sc-alloc-av [* | avoid:int] -> [* | reg:int]
@@ -71347,7 +71366,7 @@ end
 #rc-refs [* | label:int] -> [* | count:int]
 # The jumps (and jumps when 0) to it, in the ops a pass reads (rc-wp,
 # rc-wn), 2 for more.
-:asm rc-refs [* | label:rdx] -> [* | count:int:rax] {
+:asm rc-refs [* | label:int:rdx] -> [* | count:int:rax] {
     mov rsi, [rel l2s_vars + 0x2140]
     mov rcx, [rel l2s_vars + 0x2148]
     xor eax, eax
@@ -75637,7 +75656,7 @@ inline word AO_MEMO 8192 end       # the table's slots (4 bytes each: a record's
 
 #line-hash [*, addr:ptr | n:int] -> [* | h:int]
 # The text's hash, 8 bytes at a time (the last ones may be read twice).
-:asm line-hash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+:asm line-hash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:int:rax] {
     mov rax, rcx
     mov r8, 0x9e3779b97f4a7c15
     cmp rcx, 8
@@ -76200,7 +76219,7 @@ end
 
 #ao-lhash [*, addr:ptr | n:int] -> [* | h:int]
 # The text's FNV-1a hash.
-:asm ao-lhash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+:asm ao-lhash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:int:rax] {
     mov rax, 1469598103934665603
     mov rdx, 1099511628211
     test rcx, rcx
@@ -78177,7 +78196,7 @@ wrapping
 
 #oa-strhash [*, h:int, a | n:int] -> [* | h']
 # The hash continued over the bytes (h * 31 + byte).
-:asm oa-strhash [*, h:rax, a:rsi | n:int:rcx] -> [* | h':rax] {
+:asm oa-strhash [*, h:int:rax, a:rsi | n:int:rcx] -> [* | h:rax] {
     test rcx, rcx
     jz .done
 .next:
@@ -81080,7 +81099,7 @@ global oa-memo              # (OaMemo)
 #oa-seen-hash [*, a:ptr | n:int] -> [* | h:int]
 # A line's hash (8 bytes at a time, the last ones maybe twice; 7 bytes
 # after it may be read).
-:asm oa-seen-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+:asm oa-seen-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:int:rax] {
     mov r8, 0x9e3779b97f4a7c15
     mov rax, rcx
     cmp ecx, 8
@@ -81109,7 +81128,7 @@ global oa-memo              # (OaMemo)
 #oa-run [*, p:ptr, e:ptr | m:OaMemo] -> [* | p':ptr]
 # The lines from p on that were seen before, their bytes put out: where the
 # first other one starts.
-:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p':ptr:rsi] {
+:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p:ptr:rsi] {
     push rbx
     push rbp
     push r14
@@ -86487,7 +86506,7 @@ end
 #bc-fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # FNV-1a over the bytes from h and from h2 (63 bits each), in one loop:
 # the two chains of multiplies run side by side.
-:asm bc-fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {
+:asm bc-fnv2 [*, addr:ptr:rsi, n:int:rcx, h:int:r8 | h2:r9] -> [*, h:r8 | h2:r9] {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done

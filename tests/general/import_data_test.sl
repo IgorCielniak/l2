@@ -44,7 +44,7 @@ end
 
 word main
     "tests/general/import_data_sample.json" Sample.load exit_if_error let s:Sample in
-        s.id@ puti cr
+        s.id@ as int puti cr
         s.big@ uint>str puts
         s.small@ puti cr
         s.ratio@ f>str_short puts

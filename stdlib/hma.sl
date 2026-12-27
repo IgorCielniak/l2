@@ -245,11 +245,11 @@ end
 
 #__h_high_bit [* | x:int] -> [* | n:int]
 # The number of x's highest bit that is set (x is not 0).
-:asm __h_high_bit [* | x:rax] -> [* | n:int:rax] { bsr rax, rax } ;
+:asm __h_high_bit [* | x:int:rax] -> [* | n:int:rax] { bsr rax, rax } ;
 
 #__h_low_bit [* | x:int] -> [* | n:int]
 # The number of x's lowest bit that is set (x is not 0).
-:asm __h_low_bit [* | x:rax] -> [* | n:int:rax] { bsf rax, rax } ;
+:asm __h_low_bit [* | x:int:rax] -> [* | n:int:rax] { bsf rax, rax } ;
 
 #__h_list_of [* | size:int] -> [* | list:int]
 # The list for free blocks of the size: by size / 8 up to 536 bytes, then by

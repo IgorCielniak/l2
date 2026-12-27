@@ -32,11 +32,13 @@ global live-dead        # its first text could not be read
 }
 ;
 
+#live-ext-decl [*] -> [*]
 # The program's l2_live_info (weak: a host without it)
 word live-ext-decl "align 8\nlive_ext: dq l2_live_info" ct-output-append-data end
 compile-only
 compile-time live-ext-decl
 
+#live-ext-extern [*] -> [*]
 preserve :asm live-ext-extern { extern l2_live_info:weak } ;
 
 #live-info [*] -> [* | table]
@@ -946,6 +948,7 @@ word livepatchc
     ev-depth ev-depth @ 1 - !
 end
 
+#live-entries-asm [*] -> [*]
 # l2s_live_patch: stdlib/live.sl's word: ( req -- status )
 preserve :asm live-entries-asm {
     ret

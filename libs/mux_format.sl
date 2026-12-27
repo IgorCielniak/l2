@@ -82,7 +82,7 @@ word mux_value
                 ["host_short"] => m.host@ '.' str_cut drop 2drop str_copy ret
                 ["version"] => "l2 mux 1" str_copy ret
                 ["socket_path"] => m.socket@ ',' str_cut drop 2drop str_copy ret
-                ["pid"] => getpid int>str str_copy ret
+                ["pid"] => getpid as int int>str str_copy ret
             end
             name "client_" starts_with? if
                 c_ 0 == if "" str_copy ret end
@@ -126,7 +126,7 @@ word mux_value
                     ["pane_id"] => "%" p.id@ int>str str_cat ret
                     ["pane_index"] => p mux_pane_number int>str str_copy ret
                     ["pane_title"] => p.title@ str_copy ret
-                    ["pane_pid"] => p.pid@ int>str str_copy ret
+                    ["pane_pid"] => p.pid@ as int int>str str_copy ret
                     ["pane_width"] => p.cols@ int>str str_copy ret
                     ["pane_height"] => p.rows@ int>str str_copy ret
                     ["pane_top"] => p.row@ int>str str_copy ret

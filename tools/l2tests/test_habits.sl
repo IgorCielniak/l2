@@ -325,6 +325,7 @@ test "the fix of a pointer read beside its test imports short_circuit.sl"
     "8 alloc let p in p 0 != p @ 5 == and if 1 else 2 end end drop" in-main "--Werror" check-with
     1 fixed
     "import stdlib.sl\nimport short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
+end
 
 # ---- Words of the library that have another name now
 

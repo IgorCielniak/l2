@@ -709,14 +709,14 @@ end
 #mz-marks [*, text, text-n | mark | mark-n] -> [* | bits]
 # The cells of an effect's side whose item starts with the mark, a bit each.
 word mz-marks
-    0 0 0 let a n ma mn st cell bits in
+    0 0 0 let a n ma mn st at bits in
         n 1 + for i in
             i n == if 1 else a i + c@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
-                        cell 60 < xn mn > and if xa mn ma mn s= if 1 cell shl bits bor bits! end end
-                        cell xa xn fx-bare kd-item-cells + cell!
+                        at 60 < xn mn > and if xa mn ma mn s= if 1 at shl bits bor bits! end end
+                        at xa xn fx-bare kd-item-cells + at!
                     end
                 end
             end
@@ -728,14 +728,14 @@ end
 #mz-item [*, text, text-n | cell] -> [*, addr | n]
 # The item of an effect's side that the cell is in, without its mark (0 0: none).
 word mz-item
-    0 0 let a n want st cell in
+    0 0 let a n want st at in
         n 1 + for i in
             i n == if 1 else a i + c@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
-                        cell xa xn fx-bare kd-item-cells + cell!
-                        cell want > if xa xn fx-bare ret end
+                        at xa xn fx-bare kd-item-cells + at!
+                        at want > if xa xn fx-bare ret end
                     end
                 end
             end

@@ -322,14 +322,15 @@ word tmp-env "TMPDIR" "tmp" mkdir-scratch cmd_env end
 word tmp-empty "tmp" scratch-path listdir dup dl_len 0 assert= dl_free end
 
 #gone? [*, file | file_len] -> [* | flag]
-# The process whose id the scratch file holds has ended (or is a zombie).
+# The process whose id the scratch file holds has ended (or is a zombie, or on its
+# way from there to nothing: X).
 word gone?
     read-scratch trim
     let a n in
         "/proc/" a n str_cat "/stat" str_cat file_read
         let s sn there in
             there not if 1 ret end
-            s sn ") Z" contains?
+            s sn ") Z" contains? s sn ") X" contains? or
         end
     end
 end

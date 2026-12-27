@@ -923,7 +923,8 @@ By hand it is `sq_next` until it leaves 0, then `sq_rows_free`. `sq_text`, `sq_i
 number of a column, from 0; `c "name" sq_col` is the number. They convert as SQLite does: the
 text of an integer is its digits, the integer of `"12 apples"` is 12, that of `NULL` 0. A text
 is UTF-8 whatever the file has. `c rowid sq_find` moves the walk of a table to a row, which is
-the fastest way to look up many.
+the fastest way to look up many. By an index it is one walk too: `c sq_rewind key sq_only` before each
+key. Both look from the place of the last one first, so keys in their order are found sooner.
 `sq_start` gives the first bytes of a value and how long all of it is: of a large text or blob
 it reads no more of the file than that.
 
@@ -1035,9 +1036,9 @@ A table with `AUTOINCREMENT` gives no rowid twice: as with SQLite, the greatest 
 table `sqlite_sequence`, which is made with the first such table.
 
 Walks over rows and changes take no more of the processor's time than with SQLite's own library:
-`build/bench_sqlite` measures both on the same work. Many single lookups one after the other take
-more, up to three times as much where a join looks up each of its rows. A row in a transaction
-of its own does too: its commit waits for the disk once more than SQLite's (as SQLite's does with
+`build/bench_sqlite` measures both on the same work, also joins as `l2 dbview` makes them. A join
+whose keys are doubles, or are mostly not there, can take up to a third more. A row in a transaction
+of its own takes longer too: its commit waits for the disk once more than SQLite's (as SQLite's does with
 `PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name

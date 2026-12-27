@@ -142,7 +142,7 @@ test "comparisons and operators"
     "3 4 = puti" "3 4 == puti" main-becomes
     "3 4 <> puti" "3 4 != puti" main-becomes
     "3 4 /= puti" "3 4 != puti" main-becomes
-    "3 4 && puti" "3 4 and puti" main-becomes
+    "3 4 && drop" "3 4 and drop" main-becomes
     "3 4 || puti" "3 4 or puti" main-becomes
     "8 1 >> puti" "8 1 shr puti" main-becomes
     "8 1 << puti" "8 1 shl puti" main-becomes

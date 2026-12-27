@@ -153,6 +153,7 @@ word rebuild-report
                                     w i strlist_get str_cat
                                 end
                             end
+                            w strlist_free
                         end
                         prof @ -rot strlist_push prof swap !
                     else

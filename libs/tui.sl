@@ -1723,7 +1723,7 @@ word tui_hints
     end
 end
 
-#tui_tabs [*, scr, row, col, names, active, attr | active_attr] -> [* | col]
+#tui_tabs [*, scr:TuiScreen, row:int, col:int, names:ptr, active:int, attr:int | active_attr:int] -> [* | col:int]
 # Draws a tab bar: each name of the string list as " NAME ", one space
 # apart, the active one (an index) in active_attr and the others in attr.
 # The column after the last.
@@ -2154,7 +2154,7 @@ word tui_view_span_clear
     TuiView.spans@ da_clear drop
 end
 
-#__tui_view_spans_row [*, view, scr, row, col, line, from, addr | len] -> [*]
+#__tui_view_spans_row [*, view:TuiView, scr:ptr, row:int, col:int, line:int, from:int, addr:ptr | len:int] -> [*]
 # The spans of the line over a row drawn from col: the row's bytes, from
 # byte from of the line.
 word __tui_view_spans_row

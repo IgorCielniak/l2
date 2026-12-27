@@ -2254,13 +2254,16 @@ word __rg-make
         name token-lexeme let n in
             out name nil "struct " n " field all str" __rg-join __rg-words
             names list-length for i in out name nil " field " names i list-get " str" __rg-join __rg-words end
-            out name nil "end :asm " n ".__run [*, m:rax, text:rsi, len:rdx, start:rdi | must:rcx] -> [* | found:rax] {" __rg-join __rg-words
+            out name "end" __rg-words
+            out name "[m:rax text:rsi len:rdx start:rdi must:rcx -> found:rax]" token-with-lexeme list-append drop
+            out name nil ":asm " n ".__run {" __rg-join __rg-words
             out name re __rg-code token-with-lexeme list-append drop
             out name "} ;" __rg-words
             # (NAME.search's place)
             "regex_place" gensym let place in
                 nil "alignb 8\n" place ": resq " names list-length 1 + 2 * __rg-n "\n" __rg-join ct-output-append-bss
-                out name nil ":asm " n ".__place [*] -> [* | m:rax] {" __rg-join __rg-words
+                out name "[ -> m:rax]" token-with-lexeme list-append drop
+                out name nil ":asm " n ".__place {" __rg-join __rg-words
                 out name nil " lea rax, [rel " place "] " __rg-join token-with-lexeme list-append drop
                 out name "} ;" __rg-words
             end

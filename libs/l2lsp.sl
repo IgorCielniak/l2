@@ -1327,7 +1327,8 @@ end
 # text (names ignored, `*` the rest), ok 0 when there is none or a side
 # is not known (`...`).
 word __ls_shape
-    _ll_effect_in not if 2drop 0 0 0 ret end
+    # (as it stands above a word, or as in a comment)
+    ltrim 2dup 0 _ll_effect_at 0 > if str_copy else _ll_effect_in not if 2drop 0 0 0 ret end end
     let a n in
         a n "" _ll_items
         let ins outs ok in
@@ -1416,7 +1417,13 @@ word __ls_symbols_in
                                     ta @ tn @ toks ti 1 + ll_text
                                     let na nn in
                                         mode @ if
-                                            names @ shapes @ qi @ qo @ na nn __ls_shape_is?
+                                            ta @ tn @ toks ti 0 ll_tok _ll_effect_above
+                                            let s e has in
+                                                has if
+                                                    ta @ s + e s - __ls_shape
+                                                    let ni no known in known ni qi @ == and no qo @ == and end
+                                                else names @ shapes @ qi @ qo @ na nn __ls_shape_is? end
+                                            end
                                         else
                                             na nn to_lower
                                             let xa xn in xa xn qa @ qn @ index_of 0 >= qn @ 0 == or xa xn str_free end

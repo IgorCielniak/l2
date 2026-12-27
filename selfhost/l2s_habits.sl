@@ -209,15 +209,29 @@ word hab-ends
     end
 end
 
-#hab-effect? [* | a:ptr] -> [* | flag:flag]
+#hab-effect? [* | a:ptr] -> [* | form:int]
 # The , or | at a is in an effect written after the word's name, not in a
-# comment: `word get [*, a | b] -> [* | n]`.
+# comment: `word get [*, a | b] -> [* | n]` (1), or as it stands above a word:
+# `word get [int -> int]` (2).
 word hab-effect?
     let a in
         a addr-file dup 0 == if ret end
         File.start@ let from in
             a while dup from > if dup 1 - c@ '\n' != else 0 end do 1 - end
-            dup a over - "word " text-starts? swap a over - "[*" has-text? and
+            from!
+            from a over - "word " text-starts? not if 0 ret end
+            # (the [ right after the name, and a -> before its ])
+            from 5 + from!
+            while from a < if from c@ ' ' != else 0 end do from 1 + from! end
+            while from a < if from c@ ' ' == else 0 end do from 1 + from! end
+            from a < if from c@ '[' == else 0 end not if 0 ret end
+            from 1 +
+            while dup c@ dup ']' != swap dup '\n' != swap 0 != and and do
+                dup c@ '-' == if dup 1 + c@ '>' == if drop 2 ret end end
+                1 +
+            end
+            # (`[*, a | b] -> [* | c]`)
+            drop from 1 + c@ '*' ==
         end
     end
 end
@@ -227,8 +241,14 @@ end
 # text to write (either may be none; both: it is no such word).
 word hab-word
     let a n in
-        n 1 == if a c@ dup ',' == swap '|' == or else 0 end if
-            a hab-effect? if "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" "" ret end
+        n 1 == if a c@ dup ',' == swap '|' == or else a n ':' index_of_byte 0 >= a n "->" s= or kd-init a n kd-find-last-exact 0 >= or end if
+            a hab-effect? let e in
+                e if
+                    e 1 == if "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`"
+                    else "an effect stands on the line above the word, types with a blank between them: `[a:int b:int -> int]`" end
+                    "" ret
+                end
+            end
         end
         a n match
             ["="] => "" "=="

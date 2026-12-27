@@ -1,0 +1,432 @@
+# Stack effects written above a word, `[int int -> int]`
+# (docs/reference/definitions.md, "Stack effects"): what they say to the
+# checks, wrong ones, and what they cannot be.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_effects.sl
+
+import ./tools_support.sl
+
+const HEAD "import stdlib.sl\nimport quot.sl\n"
+
+#compiled [*, text, text_len, args | args_len] -> [*]
+# HEAD and the text as p.sl, compiled with the options.
+word compiled
+    let t tn a an in
+        "p.sl" HEAD t tn str_cat write-scratch 2drop
+        256 strbuf_new "p.sl --no-cache -o p " strbuf_append a an strbuf_append strbuf_detach comp
+    end
+end
+
+#prints [*, text, text_len, want | want_len] -> [*]
+# It compiles without a word but the last line, and prints that.
+word prints
+    let t tn w wn in
+        t tn "" compiled ok
+        err "" assert-str=
+        "p" exe-out w wn assert-str=
+    end
+end
+
+#says [*, text, text_len, want | want_len] -> [*]
+# It does not compile, and the message has the text.
+word says
+    let t tn w wn in
+        t tn "--no-artifact" compiled
+        code 0 == if "it compiled" fail-test end
+        err w wn assert-contains
+    end
+end
+
+test "types, names with a type, letters, marks, comments between"
+    "# Adds.
+[int int -> int]
+word add2 + end
+
+[own p:ptr
+ n:int      # the bytes
+ -> a:ptr int]
+word both end
+
+[a -> a a]
+word twice dup end
+
+[s:str -> bool]
+word any? nip 0 > end
+
+[ -> ]
+word nothing end
+
+word main
+    1 2 add2 puti 5 twice + puti \"a\" any? puti nothing
+    0 7 both puti drop 0
+end
+" "31017" prints
+end
+
+test "code with its effect, checked where it is given"
+    "[xs:ptr n:int cmp:(int int -> int) -> int]
+word fold let xs n f in 0 n for i in xs i 8 * + @ f qcall end end end
+word main 0 0 q( + ) fold puti 0 end
+" "0" prints
+    "[xs:ptr n:int cmp:(int int -> int) -> int]
+word fold let xs n f in 0 n for i in xs i 8 * + @ f qcall end end end
+word main 0 0 q( drop drop ) fold puti 0 end
+" "--no-artifact --Werror" compiled
+    err "'fold' calls its `cmp` as (int int -> int)" assert-contains
+end
+
+test "the return stack's effect, with a number of cells an input says"
+    "[n:int -> any] R:[n... any -> n... any]
+word under rpick end
+word main 7 >r 8 >r 1 under puti r> r> + puti 0 end
+" "715" prints
+end
+
+test "the registers of an :asm word"
+    "[src:ptr:rsi int:rcx -> int:rax]
+:asm byte-at { movzx rax, byte [rsi + rcx] } ;
+word main \"ABC\" drop 1 byte-at puti 0 end
+" "66" prints
+end
+
+test "a template's word, a private word, a word with modifiers"
+    "import template.sl
+template Box(T)
+    struct Box field v T end
+    [T -> Box]
+    word Box.new Box.size alloc as Box let v b in b v Box.v! b end end
+    [b:Box -> T]
+    word Box.get Box.v@ end
+end
+make Ints Box(int)
+private
+    [int -> int]
+    word up 1 + end
+end
+[int -> int]
+inline preserve
+word kept up end
+word main 5 Ints.new Ints.get kept puti 0 end
+" "6" prints
+end
+
+test-each "a wrong effect is an error"
+    ( "[int -> int]\nword w dup end\n" "'w' leaves 2 cells, but its effect says 1" )
+    ( "[int -> ]\nword w drop drop end\n" "'w' takes 2 cells, but its effect says 1" )
+    ( "[int -> ]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell, but its effect says 0; line 6 leaves it\n" )
+    ( "[float -> ptr]\nword w end\n" "'w' leaves a float for its output ptr" )
+    ( "[int -> nosuch]\nword w end\n" "'nosuch' is no type (a name needs one: nosuch:int)" )
+    ( "[count -> int]\nword w end\n" "'count' is no type (a name needs one: count:int)" )
+    let t tn w wn in
+        2048 strbuf_new t tn strbuf_append "word main 0 end\n" strbuf_append strbuf_detach w wn says
+    end
+end
+
+test "a type there is not, of an :asm word nobody calls too"
+    "[n:foo -> ]\nword w drop end\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+    "[int:foo -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+    "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+end
+
+test "a body that compile-time code sets keeps the effect above the word"
+    "[ -> int]\nword v 1 end\n[ -> int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
+    "error[effect-wrong]: 'v' leaves 2 cells, but its effect says 1" says
+    err "'w'" assert-not-contains
+end
+
+test "a word of the library whose callee the program made anew is a warning"
+    "import stdlib.sl\nword nip drop end\nword main 0 end\n" "--no-artifact" compiled
+    code 0 assert=
+    err "error[" assert-not-contains
+end
+
+test-each "what is no effect"
+    ( "[int int]" "an effect above a word has a `->`" )
+    ( "[int -> int -> int]" "a second -> in the effect" )
+    ( "[*, a | b] -> [* | c]" "an effect above a word has only types" )
+    ( "[int, int -> int]" "an effect above a word has only types" )
+    ( "[int -> int" "the effect has no closing bracket" )
+    ( "[x: -> int]" "a name and a type: NAME:TYPE" )
+    ( "[int -> int)" "an unexpected bracket in the effect" )
+    ( "[int -> int] R: 5" "R: is followed by the return stack's effect" )
+    ( "[f(int -> int) -> int]" "an effect in brackets stands behind nothing, NAME: or ptr" )
+    ( "[int -> int]\n[int -> int]" "the effect stands above no word" )
+    ( "[int -> int]\nconst x 1" "the effect stands above no word" )
+    let t tn w wn in
+        2048 strbuf_new t tn strbuf_append "\nword w end\nword main 0 end\n" strbuf_append strbuf_detach w wn says
+    end
+end
+
+test "an effect at the end of the file"
+    "word main 0 end\n[int -> int]\n" "the effect stands above no word" says
+end
+
+#missing [*] -> [*, addr | len]
+word missing
+"[int -> int]
+word has 1 + end
+# (a comment that says nothing of it)
+word hasnt 1 end
+#old [*] -> [* | n]
+word old 1 end
+word hasnt2 1 end
+word main 0 end
+"
+end
+
+test "words without an effect, a line a file"
+    missing "--no-artifact -W effect-missing" compiled ok
+    err "2 words have no effect above them, the first is 'hasnt'" assert-contains
+    missing "--no-artifact -W effect-missing --no-effects" compiled ok
+    err "" assert-str=
+    "no-effects\n" missing str_cat "--no-artifact -W effect-missing" compiled ok
+    err "" assert-str=
+end
+
+test "a hook takes the effect above it"
+    "import hook.sl
+# Runs last.
+[code:int
+ -> ]
+hook on-last
+[int -> ]
+word mine puti end
+hook on-more [int -> int]
+[int -> int]
+word more 1 + end
+word main &mine is on-last &more is on-more 5 on-more on-last 0 end
+" "6" prints
+    "import hook.sl
+[int -> int]
+hook on-one
+word mine drop end
+word main &mine is on-one 5 on-one puti 0 end
+" "--no-artifact" compiled
+    err "on-one" assert-contains
+end
+
+test "a list at the top level of an eval is no effect"
+    "import eval.sl
+word main \"import stdlib.sl\n[ 4 5 6 ] 16 + @ puti\" eval ignore \"[int -> int]\nword up 1 + end\n3 up puti\" eval ignore
+    \"7 puti\n[ -> int]\nword eight 8 end\n[ 9 ] 8 + @ puti eight puti\" eval ignore 0 end
+" "54798" prints
+end
+
+test "--docs shows the effect above a word, on one line"
+    "p.sl" "# Adds two.
+[a:int    # the first
+ b:int -> int]
+inline word adds2 + end
+
+    [ -> int]
+    word zz_seven 7 end
+
+# (no effect's bracket: a character)
+word opens?
+    [ 1 2 ] free
+    match
+        ['['] => 1 [_] => 0
+    end
+end
+
+#zz_eight [*] -> [* | n]
+word zz_eight 8 end
+" write-scratch 2drop
+    "p.sl --docs adds2" comp
+    out "adds2                    [a:int b:int -> int]  [" assert-contains
+    "p.sl --docs zz_seven" comp
+    out "[ -> int]" assert-contains
+    "p.sl --docs zz_eight" comp
+    out "zz_eight                 [*] -> [* | n]  [" assert-contains
+end
+
+test "compile-time code gives a word an effect in the new form"
+    "word more 1 + end
+word give \"more\" \"[n:int -> float]\" ct-definition-set-kinds drop
+    \"more\" ct-definition-kinds puts
+    \"more\" \"[int -> \" ct-definition-set-kinds puti cr end immediate compile-only
+give
+word main 0 end
+" "--no-artifact" compiled ok
+    out "[* | n:int] -> [* | x:float]" assert-contains
+    out "\n0\n" assert-contains
+end
+
+test "a word with a printf is followed: its format says what it takes"
+    "import fmt.sl
+[n:int -> int]
+word one dup \"n=%d\\n\" printf dup end
+word main 1 one drop 0 end
+" "'one' leaves 2 cells, but its effect says 1" says
+    "import fmt.sl
+[n:int -> ]
+word two \"%d of %s\\n\" printf end
+word main \"a\" 1 two 0 end
+" "'two' takes 3 cells, but its effect says 1" says
+    # (its values have types, and dief does not come back)
+    "import fmt.sl
+[n:int s:str -> int]
+word three
+    let n s:str in
+        n 0 < if n \"%d is below 0\" dief end
+        n s \"%d%s \" printf n \"%5d\" sprintf let t:str in t.len t str_free end
+    end
+end
+word main 7 \"th\" three puti cr 0 end
+" "7th 5\n" prints
+end
+
+test "a word with a match is followed through each clause"
+    "[n:int -> int]
+word one match [1] => 5 [2] => 1 2 [_] => 0 end end
+word main 1 one drop 0 end
+" "'one' leaves the stack +0 on one path and +1 on another" says
+    "[s:str -> int]
+word two match [\"a\"] => 5 [_] => end end
+word main \"a\" two drop 0 end
+" "'two' leaves the stack -2 on one path and -1 on another" says
+    # (past every clause: the value is gone and nothing is there for it)
+    "[n:int -> int]
+word three match [1] => 5 [2] => 6 end end
+word main 1 three drop 0 end
+" "'three' leaves the stack -1 on one path and +0 on another" says
+    "import enum.sl
+enum Side left right end
+[s:Side -> int]
+word turn match [Side.left] => -1 [Side.right] => 1 end end
+[n:int -> int]
+word more
+    match
+        [1] => 5
+        [2 | 3] => \"ab\" match [\"ab\"] => 7 [_] => 8 end
+        [12..20] when 13 < => 3 ret
+        [_] => 0
+    end
+    1 +
+end
+word main Side.left turn puti 1 more puti 3 more puti 12 more puti 14 more puti 0 end
+" "-16831" prints
+end
+
+test "a field of a struct that is code says how it is called"
+    "struct Table
+    field rows int
+    field cell (sb:ptr row:int -> ptr)
+    field done ptr(Table -> )
+end
+[t:Table -> ]
+word fin Table.rows@ puti end
+word main
+    Table.size alloc let t:Table in
+        3 t.rows! q( + ) t.cell! &fin t.done!
+        2 3 t.cell@ qcall puti t t.done@ call
+    end
+    0
+end
+" "53" prints
+    "struct Table field done ptr(Table -> ) end
+word main Table.size alloc let t:Table in &main t.done! end 0 end
+" "" compiled ok
+    err "but the field `done` of Table is called as ptr(Table -> )" assert-contains
+    "struct Table field done (Table -> end
+word main 0 end
+" "closing `)`" says
+end
+
+test "an :asm word's output without a register is the input of its letter or name"
+    "[a:rbx b:rax -> b a]
+:asm turn { } ;
+[p:ptr:rdi int:rax -> p:ptr int:rax]
+:asm plus { inc rax } ;
+[a:rbx a:rax -> a:rax]
+:asm later { } ;
+word main 1 2 turn puti puti \"a\" plus puti c@ puti 3 4 later puti 0 end
+" "122974" prints
+end
+
+test "a type of the program: type NAME BASE"
+    "type Count int
+type Range (ptr int)
+type Oops int error
+[Count -> int]
+word shown as int end
+[r:Range -> int]
+word size nip end
+word main 5 as Count shown puti \"abc\" size puti 0 end
+" "53" prints
+    "type Count int
+[Count -> int]
+word shown as int end
+word main argc shown puti 0 end
+" "--no-artifact" compiled ok
+    err "'shown' takes Count, but gets an int" assert-contains
+    # (a word of the program's own with that name stays one)
+    "word type 3 end
+word main type puti 0 end
+" "3" prints
+end
+
+test "--emit-types: what a word takes and leaves, by its code"
+    "import dyn_arr.sl
+kind Fd int
+word sums let a n in 0 n for i in a i 8 * + @ + end end end
+word shout puts end
+word opens 0 as Fd end
+word shows let fd:Fd in fd as int puti end end
+word asks let fd in fd shows end end
+word same end
+word chosen if \"ab\" else \"c\" end end
+word main 0 end
+" "--emit-types" compiled ok
+    out "\tsums\t ptr int\t" assert-contains
+    out "\tshout\t ptr int\t\n" assert-contains
+    out "\topens\t\t Fd\n" assert-contains
+    out "\tasks\t Fd\t\n" assert-contains
+    out "\tsame\t\t\n" assert-contains
+    out "\tchosen\t ?\t ptr int\n" assert-contains
+end
+
+test "an :asm word with an empty body has the operands of its effect"
+    "[int int -> ]
+:asm none { } ;
+[a any -> a]
+inline :asm first { } ;
+[-> f:int|Errno:rax]
+:asm fails { mov rax, -2 } ;
+kind Errno int error
+# (another name says what the cell is now)
+[sb:int -> text:ptr]
+:asm renamed { } ;
+[int -> ptr]
+:asm retyped { } ;
+word main 5 1 2 none 6 first puti fails as int puti 7 retyped as int renamed as int puti 0 end
+" "5-27" prints
+end
+
+test "the words compile-time code emits have effects too"
+    "word maker
+    `[int int -> int] word plus4 + 4 + end [int:rbx -> int:rbx] :asm twice { add rbx, rbx } ;` emit
+end immediate compile-only
+maker
+word main 1 2 plus4 twice puti cr 0 end
+" "14\n" prints
+end
+
+test "compile-time code gives an effect as one token"
+    "word maker
+    ct-parser-consume let t in
+        list-new
+        \"[a:int:rbx b:int:rax -> int:rbx]\" t swap token-with-lexeme list-append
+        \":asm\" t swap token-with-lexeme list-append
+        t list-append
+        \"{\" t swap token-with-lexeme list-append
+        \"add rbx, rax\" t swap token-with-lexeme list-append
+        \"}\" t swap token-with-lexeme list-append
+        \";\" t swap token-with-lexeme list-append
+        ct-parser-inject
+    end
+end immediate compile-only
+maker plus3
+word main 1 2 plus3 puti cr 0 end
+" "3\n" prints
+end

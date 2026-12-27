@@ -475,7 +475,37 @@ function! GetL2Indent() abort
   let level = s:Step(st, getline(lnum))
   let b:l2_indent_cache = {'tick': b:changedtick, 'lnum': lnum, 'size': line('$'),
         \ 'before': before, 'after': st, 'above': above}
-  return level < 0 ? -1 : level * shiftwidth()
+  let effect = level < 0 ? 0 : s:Effect(lnum, level)
+  return level < 0 ? -1 : effect > 0 ? indent(effect) + 1 : level * shiftwidth()
+endfunction
+
+" The line where the effect above a word starts that goes on in this one
+" (0: none does): `[dst:ptr src:ptr`, its next lines one blank further in.
+function! s:Effect(lnum, level) abort
+  let i = a:lnum - 1
+  let text = ''
+  while i > 0 && i > a:lnum - 40
+    let line = substitute(getline(i), '\%(^\|[ \t]\)#.*', '', '')
+    if getline(i) =~# '^\s*$' || line =~# s:blocky
+      return 0
+    endif
+    let text = line . text
+    if line =~# '^\s*\['
+      let open = len(substitute(text, '[^[(]', '', 'g')) - len(substitute(text, '[^])]', '', 'g'))
+      return open > 0 && indent(i) == a:level * shiftwidth() && s:TopLevel(i) ? i : 0
+    endif
+    let i -= 1
+  endwhile
+  return 0
+endfunction
+
+" The line is in no word: a list in one is code.
+function! s:TopLevel(lnum) abort
+  let i = a:lnum
+  while i > 0 && (getline(i) =~# '^\s*$' || indent(i) >= indent(a:lnum))
+    let i -= 1
+  endwhile
+  return indent(a:lnum) == 0 || getline(i) =~# '^\s*\%(private\|template\)\%(\s\|$\)'
 endfunction
 
 let &cpo = s:cpo_save

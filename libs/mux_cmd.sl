@@ -3017,12 +3017,12 @@ word __do_set_option
                 end
                 k o __option_owner let own option:MuxOption in
                     own 0 < if ret end
-                    k 'u' mux_opt? if own if own o mux_own_drop else m o mux_option_default end
+                    k 'u' mux_opt? if own if own as ptr o mux_own_drop else m o mux_option_default end
                     else
                         k mux_words 1 > if k 1 mux_word str_copy else "" str_copy end let value:str in
                             k 'a' mux_opt? if option mux_option_said let old:str in old value str_cat value str_free value! old str_free end end
                             k 'o' mux_opt? if value str_free ret end
-                            own if own option o value mux_own_set else m o value mux_option_set end not if
+                            own if own as ptr option o value mux_own_set else m o value mux_option_set end not if
                                 64 strbuf_new "option " strbuf_append name strbuf_append " cannot be " strbuf_append value strbuf_append strbuf_detach let t:str in k t mux_fail t str_free end
                             end
                             value str_free

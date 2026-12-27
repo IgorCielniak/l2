@@ -748,7 +748,7 @@ word cd-quoted
     end
 end
 
-#cd-value [*, kind:int, payload, start:int | depth:int] -> [*]
+#cd-value [*, kind:int, payload:any, start:int | depth:int] -> [*]
 # A value as it reads in the source: 5, "text", [1, 2], {"a": 1},
 # token NAME, `syntax`, nil; the text cut past CD_VALUE from start.
 word cd-value
@@ -805,7 +805,7 @@ word cd-base
     end
 end
 
-#cd-value-json [*, kind:int | payload] -> [*]
+#cd-value-json [*, kind:int | payload:any] -> [*]
 # A value's text as a JSON string.
 word cd-value-json
     ct-tb-n @
@@ -845,7 +845,7 @@ word cd-at-json
     let f p in f if f f p file-line-of p col-of cd-where end end
 end
 
-#cd-local [*, name:ptr, len:int, kind:int, payload | many:flag] -> [* | 1]
+#cd-local [*, name:ptr, len:int, kind:int, payload:any | many:flag] -> [* | 1]
 # A local's {name, value}.
 word cd-local
     let a n k v many in

@@ -1156,7 +1156,7 @@ word pm-found
     end
 end
 
-#pm-cells [* | n] -> [*, kind | payload]
+#pm-cells [* | n] -> [*, kind:int | payload:any]
 # A count of cells, or nil (-1).
 word pm-cells dup 0 < if drop 7 0 else 0 swap end end
 
@@ -1206,7 +1206,12 @@ word pm-def-map
             end
         end
         e fx-read
-        fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+        # (as it is written above the word, or in its comment)
+        e lw-rec Def.effect@ dup if
+            m swap let ef:Effect in "effect" 1 ef.text@ ef.text_len@ ef-one-line ct-str map-sput end
+        else
+            drop fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+        end
         e dc-find let da dn in dn if m "doc" 1 da dn ct-str map-sput end end
         e pm-written let w in w if m "written" 8 w map-sput end end
         e pm-made
@@ -1808,7 +1813,7 @@ end
 # The token read, added to the list.
 word bn-kept 3 tok-value list-push end
 
-#bn-each-token [*, entry, to | each] -> [* | flag]
+#bn-each-token [*, entry, to:any | each] -> [* | flag]
 # The word each `[* | to] -> [*]` called at every token of the definition's
 # text, from its modifiers or `word` to its `end` (0: its text is not known).
 word bn-each-token
@@ -2138,7 +2143,7 @@ word bn-read
     end
 end
 
-#bn-write [*, list:List, kind | payload] -> [*]
+#bn-write [*, list:List, kind:int | payload:any] -> [*]
 # The tokens of a tree, or of any value in it, added to the list: a node's,
 # a token, a list's; a string's or a Syntax's are read from its text; an
 # integer is its digits.
@@ -2222,7 +2227,7 @@ word bn-const-ops
     end
 end
 
-#bn-replace [*, entry, kind | payload] -> [*]
+#bn-replace [*, entry, kind:int | payload:any] -> [*]
 # ct-def-replace: a new body for the word, read once the handlers of the
 # event have run.
 word bn-replace

@@ -481,7 +481,7 @@ word _sq_index_start
     end
 end
 
-#_sq_flag [*, b:_SqBuild | what:int] -> [*]
+#_sq_flag [*, b:_SqBuild | what:_SqFlag] -> [*]
 # Something the table or the column has.
 enum _SqFlag not_null check foreign conflict auto keyed strict virtual stored partial end
 word _sq_flag

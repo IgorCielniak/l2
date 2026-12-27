@@ -382,7 +382,7 @@ word ctl-start
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
-        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
+        "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
         scratch cmd_cwd 60000 cmd_timeout
         20 80 pty_spawn g_term! g_db!
         r1 syscall.close drop w2 syscall.close drop
@@ -730,7 +730,7 @@ test "--control: attach and detach"
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
-        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg
+        "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
         scratch cmd_cwd 60000 cmd_timeout cmd_spawn g_db!
         r1 syscall.close drop w2 syscall.close drop
         w1 g_cmds! r2 g_answers!

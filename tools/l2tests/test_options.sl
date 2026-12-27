@@ -590,7 +590,7 @@ test "--no-extern-type-check"
     err "extern-type-check" assert-not-contains
 end
 
-#read-until [*, fd, text, text_len, n, deadline | buf] -> [* | found]
+#read-until [*, fd:Fd, text:ptr, text_len:int, n:int, deadline:int | buf:ptr] -> [* | found]
 # Reads the descriptor into the strbuf until the text occurs n times in
 # what was read, or the deadline (monotonic_ns) passes: whether it did.
 word read-until

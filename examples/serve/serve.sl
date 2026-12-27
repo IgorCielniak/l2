@@ -474,7 +474,7 @@ word reply_listing
     let c:Conn mem path:str in
         # (its descriptor's name: the directory that was opened, whatever has
         # its old name by now)
-        64 mem strbuf_new_in "/proc/self/fd/" strbuf_append c.file@ strbuf_append_int strbuf_str
+        64 mem strbuf_new_in "/proc/self/fd/" strbuf_append c.file@ as int strbuf_append_int strbuf_str
         listdir
         dup 0 < if open_error_status refuse ret end
         arena_current Listing.size arena_alloc
@@ -630,7 +630,7 @@ end
 
 #count_answer [* | s:Status] -> [*]
 word count_answer
-    let s in server Server.answers@ "status" s int>str counter_with counter_inc end
+    let s in server Server.answers@ "status" s as int int>str counter_with counter_inc end
 end
 
 #log_answer [* | c:Conn] -> [*]
@@ -648,7 +648,7 @@ word log_answer
         c.request@ http_method append_plain ' ' strbuf_append_char
         c.request@ http_path append_plain ' ' strbuf_append_char
         server Server.colour@ if c.status@ status_colour strbuf_append_sgr end
-        c.status@ strbuf_append_int
+        c.status@ as int strbuf_append_int
         server Server.colour@ if SGR_RESET strbuf_append_sgr end
         ' ' strbuf_append_char c.sent@ append_size
         c.sent@ c.size@ < if " (cut, of " strbuf_append c.size@ append_size ')' strbuf_append_char end
@@ -800,7 +800,7 @@ word fail
 end
 noreturn
 
-#checked [*, res | what:str] -> [* | res]
+#checked [*, res:any | what:str] -> [* | res:any]
 # The result of a call that must not fail.
 word checked
     let res what:str in

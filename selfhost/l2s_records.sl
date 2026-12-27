@@ -33,6 +33,30 @@ struct Def
     field intext int        # its keyword is in its file's text
     field shown ptr         # where it is reported: the keyword, or for the words
                             # of a struct the struct's name
+    field effect ptr        # the Effect written above it (0: none)
+end
+
+# The code an item of an effect is.
+struct GivenCode
+    field item int              # where the item starts in the effect's form
+    field text ptr              # and its own effect's form
+    field text_len int
+    field src ptr               # and as it is written, on one line
+    field src_len int
+    field next GivenCode*
+end
+
+# An effect written above a word (see l2s_effect.sl).
+struct Effect
+    field text ptr              # as it is written
+    field text_len int
+    field line int
+    field file File*
+    field form ptr              # as a comment has it
+    field form_len int
+    field codes GivenCode*
+    field needs int             # the cells it takes (0 when their number varies)
+    field regs int              # an item names a register: an :asm word's operands
 end
 
 # An op of a definition as it was read (lg-buf, see Lints).
@@ -155,6 +179,7 @@ struct Kind
     field parts ptr         # a tuple's: ids, a cell each
     field struct int        # a struct's (its id + 1; 0: none)
     field access StrRec*    # the word ct-kind-fields gave it (0: none)
+    field error int         # it says that something failed (`kind Errno int error`)
     field next int          # the next kind of its hash chain (an id + 1)
 end
 

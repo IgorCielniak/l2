@@ -880,7 +880,7 @@ end
 #rt-stopped [* | why] -> [* | why]
 # A stop while the others ran: a breakpoint of theirs is no step.
 word rt-stopped
-    g_rt_came @ if drop -1 ret end
+    g_rt_came @ if drop -1 as Stop ret end
     dup Stop.trap != if ret end drop
     rip 1 - bp-at
     let b in b 0 >= if R_RIP rip 1 - reg! b bp-hide g_hide! end end

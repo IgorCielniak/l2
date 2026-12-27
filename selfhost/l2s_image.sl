@@ -233,9 +233,9 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-set-args [*, argc:int | argv:ptr] -> [*]
+#im-set-args [*, argc:int | argv:any] -> [*]
 # What argc, argv and envp give.
-:asm im-set-args [*, argc:int:rax | argv:ptr:rcx] -> [*] {
+:asm im-set-args [*, argc:int:rax | argv:any:rcx] -> [*] {
     extern sys_argc
     extern sys_argv
     mov [rel sys_argc], rax
@@ -531,7 +531,7 @@ word im-list-maps
     end
 end
 
-#im-pages [*, from:ptr, to:ptr | opened:flag] -> [*]
+#im-pages [*, from:any, to:any | opened:flag] -> [*]
 # Every page written that has something; readable already: opened.
 word im-pages
     let from to opened in
@@ -540,7 +540,7 @@ word im-pages
     end
 end
 
-#im-core [*, from:int, to:int | opened:flag] -> [* | ok:flag]
+#im-core [*, from:any, to:any | opened:flag] -> [* | ok:flag]
 # im-map-pages for a large mapping before Linux 6.7: mincore, a byte a page and
 # the empty parts at once.  It does not know pages that are swapped out: 0 when
 # this process has some.
@@ -1337,10 +1337,10 @@ word im-complete?
                         k cd.ops[] op-val
                         let op arg in
                             op 26 == if
-                                arg str-text im-known? not if
+                                arg as StrRec str-text im-known? not if
                                     ct-tb-n @
                                     let s in
-                                        e.name@ e.name_len@ tb-append " calls '" tb-append arg str-text tb-append "', which is not defined" tb-append
+                                        e.name@ e.name_len@ tb-append " calls '" tb-append arg as StrRec str-text tb-append "', which is not defined" tb-append
                                         "build" p s tb-take str-text im-cannot
                                     end
                                     0 ret

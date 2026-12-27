@@ -262,7 +262,7 @@ word ctl-start
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new "--ct" cmd_arg
-        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg compiler-path cmd_arg "p.sl" cmd_arg
+        "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg compiler-path cmd_arg "p.sl" cmd_arg
         scratch cmd_cwd "L2_ROOT" root cmd_env
         dup cmd_spawn g_db! cmd_free
         r1 syscall.close drop w2 syscall.close drop

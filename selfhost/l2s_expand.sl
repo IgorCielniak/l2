@@ -33,6 +33,7 @@ word form-of
     let a n in
         # (the compiler's own that is one)
         a n "kind" s= if "kind NAME" ret end
+        a n "type" s= if "type NAME" ret end
         df-names @ 0 == if 0 0 ret end
         df-names @ a n smap_get rot drop if dup @ swap 8 + @ ret end drop
         # (ALIAS.stack, of a library imported as ALIAS)
@@ -493,6 +494,7 @@ end
 # none); lines of modifiers alone may be between them.
 word cm-above
     let f:File at in
+        f at ef-above dup if at! else drop end
         f.start@ at cm-line-start 0
         let ls stop in
             begin
@@ -515,6 +517,23 @@ word cm-above
             stop 0 == if 0 0 ret end
             # (modifiers' lines above the comment's first are not read)
             ls stop ls -
+        end
+    end
+end
+
+#b-token-effect [*] -> [*]
+# token-effect [* | token] -> [* | text]
+word b-token-effect
+    3 cpop-kind dup TokenValue.at@
+    dup if nip addr-place else drop as TokenValue cm-origin-place end
+    let f:File at in
+        f if f at ef-above else 0 end
+        let a in
+            a 0 == if 7 0 cpush ret end
+            # (the program's text is the word's to use now)
+            ef-pend @ if ef-pend @ Effect.text@ a == if 0 ef-pend! end end
+            a at over - ef-form 2drop
+            1 a ef-p @ a - ef-one-line ct-str cpush
         end
     end
 end
@@ -918,6 +937,6 @@ end
 word b-expand
     match
         [0] => b-parser-definition [1] => b-definition-form [2] => b-collect-definitions
-        [3] => b-token-comment [4] => b-set-doc [5] => b-doc [6] => b-inject-as [_] => b-string-slice
+        [3] => b-token-comment [8] => b-token-effect [4] => b-set-doc [5] => b-doc [6] => b-inject-as [_] => b-string-slice
     end
 end

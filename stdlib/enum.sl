@@ -364,8 +364,8 @@ compile-only
 # ---------------------------------------------------------------------------
 # match [Shape.circle r] => A [Shape.rect w h] => B end is compiled as
 #   let M in M @ match
-#     [0] => M Shape.circle.r@ let r in A end
-#     [1] => M Shape.rect.w@ M Shape.rect.h@ let w h in B end
+#     [Shape.circle.tag] => M Shape.circle.r@ let r in A end
+#     [Shape.rect.tag] => M Shape.rect.w@ M Shape.rect.h@ let w h in B end
 #   end end
 # (M a fresh name): the `match` hook writes the first clause, the clause
 # hook each next one at the match's depth (closing the clause's let first)
@@ -387,7 +387,7 @@ end
 compile-only
 
 #__en-vcases [*, st | pat] -> [* | text]
-# A clause of cases without fields' names, `[C1 | C2 ...]`: `[T1 | T2 ...]`.
+# A clause of cases without fields' names, `[C1 | C2 ...]`: `[C1.tag | C2.tag ...]`.
 word __en-vcases
     "["
     let st pat out in
@@ -408,7 +408,7 @@ word __en-vcases
                     end
                     let c in
                         st "seen" map-get drop c "full" map-get drop list-append drop
-                        out c "value" map-get drop int>string string-append out!
+                        out c "full" map-get drop string-append ".tag" string-append out!
                     end
                 end
             end
@@ -419,7 +419,7 @@ end
 compile-only
 
 #__en-vbind [*, st, ct, c | pat] -> [* | text]
-# A clause of one case and the names of all its fields or none: `[TAG] =>`,
+# A clause of one case and the names of all its fields or none: `[C.tag] =>`,
 # then the fields read into a let of those names (`_` skips one).
 word __en-vbind
     "" "" list-new
@@ -462,7 +462,7 @@ word __en-vbind
                 end
             end
         end
-        "[" c "value" map-get drop int>string string-append "] =>" string-append
+        "[" c "full" map-get drop string-append ".tag] =>" string-append
         names string-length 0 > if
             st "let" 1 map-set drop
             " " string-append pro string-append "let" string-append names string-append " in" string-append
@@ -972,8 +972,8 @@ word bits
                     ms k list-get
                     let m in
                         " [" string-append k int>string string-append "] => " string-append
-                        m "value" map-get drop int>string string-append " " string-append
-                        m "name" map-get drop __en-str string-append
+                        m "value" map-get drop int>string string-append " as " string-append name string-append
+                        " " string-append m "name" map-get drop __en-str string-append
                     end
                 end
                 " [_] => 0 \"\" end\nend\nword " string-append name string-append ".name " string-append

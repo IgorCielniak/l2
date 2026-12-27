@@ -190,9 +190,13 @@ word nd
     end
 end
 
+#nk [* | n:ptr] -> [* | kind:int]
 word nk @ end
+#nx [* | n:ptr] -> [* | x:int]
 word nx 8 + @ end
+#ny [* | n:ptr] -> [* | y:int]
 word ny 16 + @ end
+#nz [* | n:ptr] -> [* | z:int]
 word nz 24 + @ end
 word nkids 32 + @ end
 

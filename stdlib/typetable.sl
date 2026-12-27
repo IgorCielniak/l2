@@ -348,7 +348,7 @@ struct TypeShow
     field stop int      # (where width is reached)
 end
 
-#type_show [*, sb:ptr, v, T:TypeInfo | how:TypeShow] -> [* | sb:ptr]
+#type_show [*, sb:ptr, v:any, T:TypeInfo | how:TypeShow] -> [* | sb:ptr]
 # v, a value of the type T (a struct's or variant's address, an enum's or bits
 # type's number), appended as derive.sl's show writes it: Point(x: 1, y: 2),
 # Color.red, Perm.r|Perm.w, Shape.rect(w: 3, h: 4), Point(nil).
@@ -383,18 +383,18 @@ end
 
 #_ts_unread [*, sb:ptr | addr:ptr] -> [* | sb:ptr]
 word _ts_unread
-    let sb a in sb "<cannot read 0x" strbuf_append a strbuf_append_hex ">" strbuf_append end
+    let sb a in sb "<cannot read 0x" strbuf_append a as int strbuf_append_hex ">" strbuf_append end
 end
 
-#_ts_value [*, sb:ptr, v, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
+#_ts_value [*, sb:ptr, v:any, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 # type_show; level: how many structs the value is in.
 word _ts_value
     let sb v ty:TypeInfo how level in
         ty type_name let a n in
             ty.form@ TF_ENUM == if
                 sb a n strbuf_append
-                ty v type_member_of dup if member_name let ma mn in "." strbuf_append ma mn strbuf_append end ret end drop
-                "(" strbuf_append v strbuf_append_int ")" strbuf_append ret
+                ty v as int type_member_of dup if member_name let ma mn in "." strbuf_append ma mn strbuf_append end ret end drop
+                "(" strbuf_append v as int strbuf_append_int ")" strbuf_append ret
             end
             ty.form@ TF_BITS == if sb v ty _ts_bits ret end
             sb a n strbuf_append sb!

@@ -93,11 +93,11 @@ word f!= f== 0 == end
 
 #fnan? [* | x] -> [* | flag]
 # 1 when x is a NaN.
-word fnan? 1 shl 0xffe0000000000000 u> end wrapping
+word fnan? as int 1 shl 0xffe0000000000000 u> end wrapping
 
 #finf? [* | x] -> [* | flag]
 # 1 when x is infinite (either sign).
-word finf? 1 shl 0xffe0000000000000 == end wrapping
+word finf? as int 1 shl 0xffe0000000000000 == end wrapping
 
 # Constants (the bits of the doubles)
 
@@ -703,11 +703,11 @@ word __f_load
     end
 end
 
-#__f_scaled [*, x | s] -> [*]
+#__f_scaled [*, x:float | s:int] -> [*]
 # Sets the number to |x| * 10^s rounded to an integer (to the nearest, a tie
 # to the even one).
 word __f_scaled
-    swap __f_load
+    swap as int __f_load
     with s e in
         s @ 0 >= if
             s @ __f_mul10
@@ -933,7 +933,7 @@ end
 }
 ;
 
-#__f_put_scaled [*, x, s:int | frac:int] -> [*]
+#__f_put_scaled [*, x:float, s:int | frac:int] -> [*]
 # Puts |x| * 10^s, rounded to an integer, as the text, with a point before
 # the last frac digits.
 word __f_put_scaled
@@ -1006,7 +1006,7 @@ word __f_div1e9 1000000000 __f_divk end
 #__f_special [* | x] -> [* | flag]
 # For an infinity or a NaN, puts "inf" or "nan" as the text: 1; else 0.
 word __f_special
-    dup 52 shr 2047 band 2047 != if drop 0 ret end
+    as int dup 52 shr 2047 band 2047 != if drop 0 ret end
     # bytes, not a string literal, so that compile-time code can call it
     4503599627370495 band if
         110 __f_put 97 __f_put 110 __f_put
@@ -1049,7 +1049,7 @@ word f>str 6 f>str_f end
 # About log10(|x|) for a finite nonzero x, rounded down: the exponent of
 # its leading decimal digit, or one more or less.
 word __f_log10_est
-    dup 52 shr 2047 band
+    as int dup 52 shr 2047 band
     dup if
         nip 1023 -
     else
@@ -1173,7 +1173,7 @@ end
 # after the first, and the decimal exponent; p is -1 when __f_short_at
 # cannot tell.
 word __f_shortest
-    dup 0x7fffffffffffffff band 0 == if drop 0 0 0 ret end
+    dup as int 0x7fffffffffffffff band 0 == if drop 0 0 0 ret end
     dup __f_log10_est 0 0 0 16
     let x e d de lo hi in
         # (more digits are never worse, and 16 after the first do)
@@ -1661,16 +1661,16 @@ word str>float
     end
     0 0
     with p n i minus in
-        n @ 0 == if 0 0 ret end
+        n @ 0 == if 0.0 0 ret end
         p @ c@ dup 45 == swap 43 == or if
             minus p @ c@ 45 == ! i 1 !
         end
         p @ i @ + n @ i @ -
         with s sn in
             s @ sn @ "inf" __fp_word? s @ sn @ "infinity" __fp_word? or if
-                minus @ if 0xfff0000000000000 else F_INF end 1 ret
+                minus @ if 0xfff0000000000000 as float else F_INF end 1 ret
             end
-            s @ sn @ "nan" __fp_word? if minus @ if 0xfff8000000000000 else F_NAN end 1 ret end
+            s @ sn @ "nan" __fp_word? if minus @ if 0xfff8000000000000 as float else F_NAN end 1 ret end
         end
         # (up to 18 digits are kept in small, more in the big integer M)
         0 0 0 0 0 0 0 0 0 0
@@ -1714,12 +1714,12 @@ word str>float
                             end
                         end
                     else
-                        0 0 ret
+                        0.0 0 ret
                     end
                 end
                 i 1 +!
             end
-            ndig @ 0 == inexp @ edig @ 0 == and or if 0 0 ret end
+            ndig @ 0 == inexp @ edig @ 0 == and or if 0.0 0 ret end
             trunc @ if
                 __fp_m 10 1 __fp_mul_add
                 scale -1 +!
@@ -1729,7 +1729,7 @@ word str>float
             nsig @ 18 <= if
                 small @ __fp_load
             end
-            minus @ nsig @ rot __fp_double
+            minus @ nsig @ rot __fp_double as float
             1
         end
     end

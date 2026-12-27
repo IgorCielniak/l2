@@ -67,6 +67,11 @@ in a long command. `argparse.sl` and the tools read their options in the same wa
 6. The compiler's own linker adds C libraries, or makes a library.
 
 `--emit-tokens`, `--emit-ir` and `--emit-asm` print what is there after 1, 2 and 4.
+`--emit-types` prints what the check of the types (`selfhost/l2s_kinds.sl`) finds for each
+word where its effect says nothing (`selfhost/l2s_infer.sl`): a line `FILE:LINE`, name, what
+it takes and what it leaves, tabs between. `?` is a cell of which nothing is known, `?int`
+one whose callers give ints, `=0` the first input again, `+` a text's length, `|0` a value
+that may be 0.
 `--annotate-asm` puts the source lines into the assembly.
 
 ## Optimization levels
@@ -245,7 +250,7 @@ stops every program, with a line that names the stack ([machine.md](reference/ma
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see
-[Stack effects](reference/definitions.md#stack-effects-comments-and-stack-effect)), two ways. While compiling, each word's paths are
+[Stack effects](reference/definitions.md#stack-effects)), two ways. While compiling, each word's paths are
 followed with their return stack depth (`for` counters, `with` frames, and the effect
 of each word called, `>r` and `r>` among them), and a word that returns with another
 depth than its `R:` effect gives, reaches further into its caller's return stack than

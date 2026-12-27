@@ -157,7 +157,7 @@ end
 word pi-begin
     argc for i in argv i 8 * + @ dup strlen "--repl" s= if ret end end
     PI-AT PI-ARGS 3 0x104022 -1 0 syscall.mmap PI-AT != if ret end
-    PI-AT PI-AT 0x100000 + argv argc 1 + 8 * +
+    PI-AT as ptr PI-AT 0x100000 + as ptr argv argc 1 + 8 * +
     let at text env in
         0 0
         let k na in
@@ -718,12 +718,12 @@ word pi-load
     end
 end noinline
 
-#pi-restore [*, h:PrefixHead, zone:ptr, bytes:int | fd:int] -> [* | h:PrefixHead]
+#pi-restore [*, h:PrefixHead, zone:any, bytes:int | fd:int] -> [* | h:PrefixHead]
 # l2s's memory made the image's: its .data and .bss, the region and the zone
 # (that many bytes of it) emptied, then the pages mapped in their places, each
 # read when it is used and l2s's own once it is written, and the mappings
 # protected.  (The offsets are ImageHead's.)
-:asm pi-restore [*, h:ptr:rdi, zone:ptr:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
+:asm pi-restore [*, h:ptr:rdi, zone:any:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
     push rbx
     push rbp
     push r12
@@ -1389,7 +1389,7 @@ word pi-rest
                 h.rest@ h.ends! nends h.nends!
                 ends nends 8 * tb-append
                 h.rest@ ct-tb-n @ s - + h.args! pi-argn @ h.args_len!
-                PI-AT 0x100000 + pi-argn @ tb-append
+                PI-AT 0x100000 + as ptr pi-argn @ tb-append
                 h.rest@ ct-tb-n @ s - + h.text!
                 pi-copy @ pi-last @ if pi-raw-len @ else pi-raw-len1 @ end dup h.text_len! tb-append
                 h.rest@ ct-tb-n @ s - + h.deps!

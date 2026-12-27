@@ -524,8 +524,9 @@ word __learn_ended?
 end
 
 #__learn_pieces [*, program:ptr | len:int] -> [* | list]
-# Its imports and definitions (views), each with the comment right above it.  A
-# comment with an empty line after it is one too.  A definition goes on with
+# Its imports and definitions (views), each with the comment and the effect right
+# above it.  A comment
+# with an empty line after it is one too.  A definition goes on with
 # lines that are not indented when its `end` has not come.
 word __learn_pieces
     strlist_new 0 -1 -1 0 0
@@ -537,7 +538,7 @@ word __learn_pieces
                 let l:str in
                     l.len 0 == if
                         note 0 >= if list t.ptr note + at note - rtrim strlist_push list! -1 note! end
-                    elif l.ptr c@ '#' == open ended not and not and if
+                    elif l __learn_above? open ended not and not and if
                         from 0 >= if list t.ptr from + at from - rtrim strlist_push list! -1 from! end
                         note 0 < if at note! end 0 open!
                     elif l __learn_goes_on? if
@@ -561,6 +562,12 @@ word __learn_pieces
     end
 end
 
+#__learn_above? [*, line:ptr | len:int] -> [* | flag]
+# The line stands above a definition: a comment or an effect.
+word __learn_above?
+    let l:str in l.ptr c@ let c in c '#' == c '[' == or end l "R:" starts_with? or end
+end
+
 #__learn_goes_on? [*, line:ptr | len:int] -> [* | flag]
 # The line belongs to the definition before it.
 word __learn_goes_on?
@@ -576,7 +583,7 @@ end
 word __learn_key
     let p:str in
         p
-        while dup if over c@ '#' == else 0 end do 10 str_cut drop 2swap 2drop end
+        while dup if 2dup __learn_above? >r over c@ ' ' == r> or else 0 end do 10 str_cut drop 2swap 2drop end
         10 str_cut drop 2drop
         let l:str in
             l.len not if p ret end

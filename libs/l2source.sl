@@ -25,6 +25,7 @@ import smap.sl
 import dyn_arr.sl
 import float.sl
 import ./l2fmt.sl
+import ./l2effect.sl
 
 # ---------------------------------------------------------------------------
 #  Tokens
@@ -74,6 +75,8 @@ word __ll_punct?
     end
 end
 
+global __ll_forms        # an smap: an effect written above a word -> which of the texts is its form
+global __ll_form_texts   # the texts, as comments have effects (a string list; freed by ll_free)
 global __ll_hole_t      # the token list with a hole (0: none)
 global __ll_hole_at     # the tokens before it
 global __ll_hole_n      # how many tokens it has room for
@@ -1266,6 +1269,11 @@ word __ll_free
     ll_names @ smap_free ll_seen @ smap_free
     ll_made @ strlist_len upto ll_made @ swap strlist_get str_free end
     ll_made @ strlist_free ll_made_at @ smap_free
+    __ll_forms @ if
+        __ll_forms @ smap_free 0 __ll_forms!
+        __ll_form_texts @ strlist_len for i in __ll_form_texts @ i strlist_get str_free end
+        __ll_form_texts @ strlist_free
+    end
     0 ll_paths!
 end
 
@@ -1653,43 +1661,6 @@ word __ll_starts?
     0 > if c@ 35 == else drop 0 end
 end
 
-#_ll_line_at [*, text, text_len | at] -> [*, start | end]
-# The line the offset is on (its start, and its end before the newline).
-word _ll_line_at
-    let a n at in
-        at
-        while dup 0 > if a over + 1 - c@ 10 != else 0 end do 1 - end
-        at
-        while dup n < if a over + c@ 10 != else 0 end do 1 + end
-    end
-end
-
-#_ll_modifier_line? [*, addr | len] -> [* | flag]
-# A line of modifiers only (inline, preserve, runtime, priority N).
-word _ll_modifier_line?
-    split_ws 0 0
-    with ws i ok in
-        ws @ strlist_len 0 == if ws @ strlist_free 0 ret end
-        ok 1 !
-        while i @ ws @ strlist_len < do
-            ws @ i @ strlist_get
-            let t tn in
-                t tn "inline" streq t tn "preserve" streq or t tn "runtime" streq or if
-                    i i @ 1 + !
-                else
-                    t tn "priority" streq i @ 1 + ws @ strlist_len < and if
-                        ws @ i @ 1 + strlist_get parse_int nip if i i @ 2 + ! else ok 0 ! i ws @ strlist_len ! end
-                    else
-                        ok 0 ! i ws @ strlist_len !
-                    end
-                end
-            end
-        end
-        ws @ strlist_free
-        ok @
-    end
-end
-
 #__ll_header? [*, addr | len] -> [* | flag]
 # Whether the comment (from its #) starts `#name [`.
 word __ll_header?
@@ -1807,6 +1778,8 @@ word __ll_effect_find
     let d in
         d 3 ll_def _ll_ftext d 5 ll_def
         let a n at in
+            # (one above it)
+            a n at _ll_effect_above if over - swap a + swap _ll_one_line ret end 2drop
             a n at _ll_line_at
             let ls le in
                 # (its own line, then the comment block above it, nearest first)
@@ -1872,7 +1845,8 @@ word ll_doc
     let d in
         d 3 ll_def _ll_ftext d 5 ll_def
         let a n at in
-            a n at _ll_line_at drop
+            a n at _ll_effect_above if drop else 2drop at end a n rot
+            _ll_line_at drop
             strlist_new
             with cursor sl in
                 while cursor @ 0 > do
@@ -1971,6 +1945,28 @@ word ll_body
     end
 end
 
+#__ll_kept_form [*, effect | len] -> [*, addr | len]
+# The effect in the comments' form, when that is another text (else 0 0).
+word __ll_kept_form
+    let a n in
+        n 1 > if a c@ '[' == a 1 + c@ '*' != and else 0 end not if 0 0 ret end
+        __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
+        __ll_forms @ a n smap_get rot drop
+        if __ll_form_texts @ swap strlist_get ret end drop
+        a n ll_effect_form
+        let fa fn in
+            fa fn a n streq if fa fn str_free 0 0 ret end
+            fa fn _ll_effect_in fa fn str_free
+            not if 2drop 0 0 ret end
+            let ga gn in
+                __ll_forms @ a n __ll_form_texts @ strlist_len smap_set __ll_forms!
+                __ll_form_texts @ ga gn strlist_push __ll_form_texts!
+                ga gn
+            end
+        end
+    end
+end
+
 #_ll_items [*, effect, effect_len, name | name_len] -> [*, ins, outs | ok]
 # The items (string lists) of an effect's sides, the `*`s left out; 0 0 0
 # when a side is not known (`...`) or there is no effect.
@@ -1991,6 +1987,12 @@ word _ll_items
             ret
         end
         drop
+        # (one written above a word: read in the comments' form, which is kept, the
+        # items point into it)
+        a n __ll_kept_form
+        let fa fn in
+            fa if fa fn na nn _ll_items ret end
+        end
         a n "] -> [" index_of
         let m in
             m 0 <= if 0 0 0 ret end
@@ -2016,20 +2018,6 @@ word __ll_sep?
     end
 end
 
-#__ll_no_register [*, addr | len] -> [*, addr | len]
-# An item without the register an :asm word declares for it (a:rax: a;
-# a:float:xmm0: a:float).
-word __ll_no_register
-    2dup
-    while dup 0 > if 2dup + 1 - c@ ':' != else 0 end do 1 - end
-    nip 1 -
-    let a n k in
-        k 1 < if a n ret end
-        "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15 xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15"
-        a k + 1 + n k - 1 - _ll_word_in? if a k else a n end
-    end
-end
-
 #__ll_no_mark [*, addr | len] -> [*, addr | len]
 # An item without its mark: `own NAME` is to be freed by who gets it, `tmp NAME` is
 # overwritten by a later call.  (An item only named own or tmp has none.)
@@ -2049,7 +2037,7 @@ word __ll_side
     with a n sl s i in
         while i @ n @ <= do
             i @ n @ == a @ i @ n @ __ll_sep? or if
-                a @ s @ + i @ s @ - trim __ll_no_register __ll_no_mark
+                a @ s @ + i @ s @ - trim _ll_no_register __ll_no_mark
                 let ta tn in
                     ta tn ":str" ends_with? if
                         sl @ ta tn 4 - ".ptr" __ll_name2 strlist_push ta tn 4 - ".len" __ll_name2 strlist_push sl swap !
@@ -2155,7 +2143,9 @@ end
 word __ll_either
     let a an b bn in
         a an b bn streq if a an ret end
-        "|" a an str_cat "|" __ll_cat_on
+        # (a type without a name is `:TYPE`)
+        bn if b c@ ':' == if b 1 + b! bn 1 - bn! end end
+        "|" a an an if over c@ ':' == if swap 1 + swap 1 - end end str_cat "|" __ll_cat_on
         "|" b bn str_cat "|" __ll_cat_on
         let wa wn va vn in
             wa wn va vn index_of 0 >= wa wn str_free va vn str_free if a an ret end
@@ -3027,29 +3017,6 @@ end
 # ---------------------------------------------------------------------------
 #  Of a token
 # ---------------------------------------------------------------------------
-
-#_ll_word_in? [*, list, list_len, word | word_len] -> [* | flag]
-# Whether the word is one of the list's (split at whitespace; nothing
-# allocated: it is asked of every word of a file).
-word _ll_word_in?
-    0
-    let la ln a n i in
-        n 0 == if 0 ret end
-        while i ln < do
-            la i + c@ 32 <= if
-                i 1 + i!
-            else
-                i
-                while dup ln < if la over + c@ 32 > else 0 end do 1 + end
-                let e in
-                    e i - n == if la i + n a n streq if 1 ret end end
-                    e i!
-                end
-            end
-        end
-        0
-    end
-end
 
 #_ll_tok_is? [*, file, i, word | word_len] -> [* | flag]
 # Whether token i of the file is that word.

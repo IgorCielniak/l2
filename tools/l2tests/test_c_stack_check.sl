@@ -276,9 +276,9 @@ word guards-source
         3 for i in
             "        [*] when " strbuf_append
             i bad == if "dup " strbuf_append end
-            i 1 + int>str strbuf_append " == => drop 1\n" strbuf_append
+            i 1 + int>str strbuf_append " == => 1\n" strbuf_append
         end
-        "        [*] => drop 0\n    end\nend\nword main 3 pick puti 0 end\n" strbuf_append
+        "        [*] => 0\n    end\nend\nword main 3 pick puti 0 end\n" strbuf_append
         dup strbuf_data over strbuf_len str_copy rot strbuf_free
     end
 end

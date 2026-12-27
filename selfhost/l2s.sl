@@ -32768,6 +32768,7 @@ word match-header?
     end
 end
 
+#ct-match [*] -> [*]
 # A match: per clause, its pattern tried (18, to the next clause when it
 # does not fit), its guard (19), the input taken (20), its body, the
 # clause left (21) and on to the end; [_] entered (23); no clause fitting
@@ -32856,14 +32857,14 @@ word ct-match
                     "=>" tok= "when" tok= or not if
                         "expected => or when after a pattern" fail-tok
                     end
-                    18 r vm bor rm-op
+                    18 r as int vm bor rm-op
                     "when" tok= if
                         pv-copn @
                         let gn in
                             ct-seq 9 ct-expect
                             pv-c? if pv-copn gn ! end
                         end
-                        19 r vm bor rm-op
+                        19 r as int vm bor rm-op
                     end
                     20 vm rm-op
                 end

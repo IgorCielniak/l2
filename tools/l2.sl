@@ -1561,11 +1561,11 @@ end command "test"
 # with and without load (tools/l2stress.sl).
 [*, files:ptr | runs:str] -> [* | code:int]
 word test-stress
-    strlist_new 0 let files runs:str list bad in
+    strlist_new strlist_new 0 let files runs:str list options bad in
         runs.len if list "--runs" strlist_push runs strlist_push list! end
         files strlist_len for i in
             files i strlist_get let pa pn in
-                strlist_new pa pn build-test if list -rot strlist_push pa pn strlist_push list! else 2drop 1 bad! end
+                options pa pn build-test if list -rot strlist_push pa pn strlist_push list! else 2drop 1 bad! end
             end
         end
         list strlist_len runs.len if 2 - end 0 == if 1 ret end
@@ -1578,10 +1578,11 @@ end
 [*, files:ptr | order:str] -> [* | code:int]
 word test-orders
     "l2db" tool not if 2drop 2drop drop 1 ret end
-    0 let files order:str db:str bad in
+    strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads=order" strlist_push
+    0 let files order:str db:str options bad in
         files strlist_len for i in
             files i strlist_get let pa pn in
-                strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads=order" strlist_push pa pn build-test if
+                options pa pn build-test if
                     pa pn order db test-order bad+!
                 else 2drop 1 bad+! end
             end

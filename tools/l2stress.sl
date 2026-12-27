@@ -19,6 +19,7 @@
 
 import stdlib.sl
 import str.sl
+import dyn_arr.sl
 import fs.sl
 import process.sl
 import threads.sl
@@ -33,6 +34,7 @@ const TAIL_LINES 20         # of a failed run's output
 
 global g_runs
 global g_load               # 1: the counting threads count
+global g_loaders            # the counting threads (a dyn_arr)
 sized_global g_all 128      # MASK_BYTES: the CPUs this process may run on
 global g_all_len
 sized_global g_one 128      # one of them
@@ -65,7 +67,9 @@ word load! as int g_load swap atomic_store g_load 1000000 futex_wake drop end
 [*] -> [*]
 word load-start
     0 g_load!
-    cpu_count LOAD_PER_CPU * for &load-thread 0 thread_spawn ignore end
+    16 da_new cpu_count LOAD_PER_CPU * for
+        &load-thread 0 thread_spawn dup 0 < if drop break end da_push
+    end g_loaders!
 end
 
 # The n-th CPU of g_all, round and round.

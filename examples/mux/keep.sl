@@ -90,6 +90,7 @@ end
 #restore [* | text:str] -> [*]
 word restore
     lines let all in
+        defer all strlist_free end
         -1 as Session -1 as Window -1 as Window "" "" let s first w name:str layout:str in
             all strlist_len for i in
                 all i strlist_get '\t' split_char let part in

@@ -755,11 +755,12 @@ word ef-operands
     lw-rec Def.effect@
     let e:Effect in
         e if e.regs@ else 0 end not if ret end
-        cur @ src-end @ lineno @
-        let c s l in
+        # (its tokens are not counted: the source has them above the word)
+        cur @ src-end @ lineno @ tok-count @
+        let c s l counted in
             cur e.form@ 1 + ! src-end e.form@ e.form_len@ + ! lineno e.line@ !
             asm-decl-read
-            cur c ! src-end s ! lineno l !
+            cur c ! src-end s ! lineno l ! tok-count counted !
         end
     end
 end
@@ -782,8 +783,12 @@ word effect-read
             ct-tb-n s !
             fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear
             e.regs@ 0 == ef-names @ or if ef-token? not else 0 end if
-                from while dup ef-p @ < do dup u8@ '\n' == if lineno lineno @ 1 + ! end 1 + end drop
-                cur ef-p @ !
+                # (its tokens counted and logged, as any)
+                ef-p @
+                let stop in
+                    while cur @ stop < do token-read end
+                    tok from ! tok-line e.line@ !
+                end
             end
             e ef-pend!
         end

@@ -638,3 +638,26 @@ maker plus3
 word main 1 2 plus3 puti cr 0 end
 " "3\n" prints
 end
+
+# The program BODY, whose `back` tells the 14 tokens before `word w`.
+#tokens-of [*, body | body_len] -> [*, own text | len]
+word tokens-of
+    let body:str in
+        "word back
+    ct-parser-get-pos \"\"
+    let here s in
+        14 for i in
+            here 16 - i + ct-parser-set-pos drop s ct-parser-consume token-lexeme string-append \"|\" string-append s!
+        end
+        here ct-parser-set-pos drop
+        s ct-parser-error
+    end
+end immediate compile-only
+" body str_cat "\nword w back end\nword main 0 end\n" str_cat
+    end
+end
+
+test "its tokens have positions, as any"
+    "[* | int] -> [* | n:int]\nword one 1 + end" tokens-of "int|]|->|[|*|||n:int|]|word|one|1|+|end|word|" says
+    "[* | int:rax] -> [* | n:int:rax]\n:asm one { inc rax } ;" tokens-of "]|->|[|*|||n:int:rax|]|:asm|one|{|inc rax |}|;|word|" says
+end

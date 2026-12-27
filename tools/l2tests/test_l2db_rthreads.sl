@@ -382,8 +382,8 @@ test "SIGCONT while every thread waits: told as with one thread, then the progra
     out "ended 0\n" ends_with? 1 assert=
     out "Program received SIGCONT\n" split strlist_len 3 assert=
     # (which thread gets it is the kernel's choice)
-    out "  threads.sl:__thread_wait\n" assert-contains
-    out "  sleep_ns\n" assert-contains
+    out "  threads.sl:__thread_wait, called at p.sl:5 (main)\n" assert-contains
+    out "  sleep_ns, called at p.sl:4 (nap)\n" assert-contains
 end
 
 test "nothing is left of a program with threads when the debugger is killed"

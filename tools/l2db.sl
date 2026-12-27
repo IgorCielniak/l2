@@ -339,6 +339,7 @@ struct Thr
 end
 
 import ./l2db_record.sl
+import ./l2db_waits.sl
 import ./l2db_trace.sl
 import ./l2db_core.sl
 import ./l2db_dap.sl
@@ -1242,7 +1243,7 @@ word cmd-threads
                     t look-at
                     t.tid@ was == if hide else 0 end g_hide!
                     # (the innermost word that has a line, else the innermost)
-                    rip g_hide @ show-frame
+                    rip g_hide @ frame-put wt-from "" say
                 end
             end
         end
@@ -1255,7 +1256,7 @@ end
 word cmd-thread
     trim dup 0 == if 2drop cmd-threads ret end
     parse_int not if drop "thread N (threads lists them)" say ret end
-    thr-count 1 == g_rc @ and if drop "a program recorded is seen where its thread that runs is (threads lists the others)" say ret end
+    g_rc @ if wt-look ret end
     let n in
         thr-count for i in
             i thr-at
@@ -1804,6 +1805,7 @@ end
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
+    wt-look-off
     let mode in
         mode Mode.finish == if "finish" else "step" end reason
         g_lines @ not mode Mode.finish != and if
@@ -3057,14 +3059,17 @@ word show-cells
 end
 
 #show-frame [*, address | hide] -> [*]
-word show-frame
+word show-frame frame-put "" say end
+
+#frame-put [*, address | hide] -> [*]
+# "WORD at FILE:LINE".
+word frame-put
     let a h in
         a h frame-name put
         a h frame-line
         let f l in
             l if " at " put f file-shown put ":" put l say-int end
         end
-        "" say
     end
 end
 
@@ -3233,6 +3238,7 @@ word command
                 "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
             ca cn core-refuses? if 0 ret end
+            g_wt_look @ if WT_VIEWS ca cn word-index 0 < if wt-look-off end end
             ca cn "break" "b" is? if aa an cmd-break 0 ret end
             ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
             ca cn "info" "i" is? if cmd-info 0 ret end

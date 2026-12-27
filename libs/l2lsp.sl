@@ -2574,6 +2574,16 @@ word __ls_mark_locals
                         i 1 + i!
                     end
                 end
+            elif 0 _ll_ftext 0 _ll_ftoks i ll_effect_tokens i > if
+                # (an effect above a word: its items are types, not the words of those names)
+                0 _ll_ftext 0 _ll_ftoks i ll_effect_tokens
+                let j in
+                    while i j < do
+                        flags i 8 * + 0 i _ll_tok_kind LK_WORD == if 0 i _ll_tok_text drop u8@ "*-|" rot index_of_byte 0 < else 0 end
+                        if ST_TYPE 2 + elif 0 i _ll_tok_kind LK_COMMENT == if 0 else -1 end !
+                        i 1 + i!
+                    end
+                end
             else
                 0 i nt _ll_clause_name
                 let k in

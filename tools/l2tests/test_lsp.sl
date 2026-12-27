@@ -603,6 +603,16 @@ test "semantic tokens: compile-time words, :asm words and locals"
     2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,2,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
 end
 
+test "semantic tokens: an effect above a word has types, not the words of those names"
+    begin-session
+    "ws/above.sl" "import stdlib.sl\n[*, a:int | dup:bool] -> [*]  # x\nword f 2drop end\n" write-scratch 2drop
+    "above.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "above.sl" doc str_cat "}" str_cat request
+    end-session
+    # a:int, dup:bool (7, a type), the comment (6), word (0), 2drop (10, an :asm word)
+    2 result "{\"data\":[0,0,6,0,0,1,4,5,7,0,0,8,8,7,0,0,18,3,6,0,1,0,4,0,0,0,5,1,1,0,0,2,5,10,0,0,6,3,0,0]}" assert-starts-with
+end
+
 # (`q(`: the quotation, whatever the local q is)
 test "semantic tokens: q( where a local is called q"
     begin-session

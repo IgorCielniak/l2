@@ -10142,7 +10142,8 @@ word kinds-run
                         end
                     end
                 else
-                    i 1 + i!
+                    # (an effect above a word names none of the words there are)
+                    ta tn toks i ll_effect_tokens i 1 + max i!
                 end
             end
             i toks ll_ntoks < if toks i 0 ll_tok else tn end
@@ -17760,6 +17761,18 @@ word skip-word
     end
 end
 
+#effect-line? [*, line | len] -> [* | flag]
+# The line has (a part of) an effect above a word: `[* ...`, or what goes on with one
+# from the line before it.
+word effect-line?
+    ltrim
+    let a n in
+        n 2 < if 0 ret end
+        a n "[*" starts_with? a n "-> [" starts_with? or a n "|| [" starts_with? or a n "R: [" starts_with? or if 1 ret end
+        a u8@ ',' == a u8@ '|' == or a 1 + u8@ ' ' == and a n "=>" contains? not and
+    end
+end
+
 #hl-line [*, addr, len | state] -> [* | state]
 # Classes the line's bytes into g_hl (its length set): the state is 1
 # when the line starts inside a string, and the result the state the next
@@ -17777,6 +17790,10 @@ word hl-line
             again
             i 1 + i!
             0 i HL_STRING hl-set
+        elif a n effect-line? if
+            # (to its comment)
+            while i n < if a i + u8@ '#' != else 0 end do i 1 + i! end
+            0 i HL_EFFECT hl-set
         end
         begin
             while i n < if a i + u8@ dup 32 == swap 9 == or else 0 end do i 1 + i! end

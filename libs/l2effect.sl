@@ -87,6 +87,26 @@ word _ll_no_register
     end
 end
 
+#_ll_no_registers [*, addr | len] -> [*, addr | len]
+# The effect without the registers of its items (a new string).
+word _ll_no_registers
+    let a n in
+        n 16 + strbuf_new 0
+        let sb i in
+            while i n < do
+                # (an item goes up to a blank, a comma or a bracket)
+                i
+                let j in
+                    while j n < if " ,|[]()" a j + u8@ index_of_byte 0 < else 0 end do j 1 + j! end
+                    j i > if sb a i + j i - _ll_no_register strbuf_append sb! j i!
+                    else sb a i + u8@ strbuf_append_char sb! i 1 + i! end
+                end
+            end
+            sb strbuf_detach
+        end
+    end
+end
+
 #_ll_effect_at [*, text, text_len | at] -> [* | end]
 # An effect written above a word, `[* | int] -> [* | int]` with its return stack's
 # (`R: [* | int] -> [*]`) behind it, starts at the offset: where it ends (-1:

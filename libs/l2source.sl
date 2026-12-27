@@ -299,6 +299,21 @@ word ll_asm_decl_end
     end
 end
 
+#ll_effect_tokens [*, addr, len, toks | i] -> [* | j]
+# The token after the effect above a word that starts at token i (i: none
+# does).
+word ll_effect_tokens
+    let a n t i in
+        t i 4 ll_tok LK_WORD == if i ret end
+        a t i 0 ll_tok + u8@ '[' != if i ret end
+        a n t i 0 ll_tok _ll_effect_at
+        let stop in
+            stop 0 < if i ret end
+            i 1 + while dup t ll_ntoks < if t over 0 ll_tok stop < else 0 end do 1 + end
+        end
+    end
+end
+
 #ll_asm_operand? [*, addr, len, toks | i] -> [* | flag]
 # Whether token i, in an :asm word's declaration, names an operand.
 word ll_asm_operand?
@@ -1766,6 +1781,11 @@ end
 # operands an :asm word declares, else ll_effect's (a new string).
 word ll_hover_effect
     dup __ll_asm_decl if rot drop ret end 2drop
+    # (one above it has them too)
+    dup 2 ll_def LD_ASM == if
+        dup 3 ll_def _ll_ftext 2 pick 5 ll_def
+        let a n at in a n at _ll_effect_above if over - swap a + swap _ll_one_line rot drop ret end 2drop end
+    end
     ll_effect str_copy
 end
 
@@ -1777,7 +1797,12 @@ word __ll_effect_find
         d 3 ll_def _ll_ftext d 5 ll_def
         let a n at in
             # (one above it)
-            a n at _ll_effect_above if over - swap a + swap _ll_one_line ret end 2drop
+            a n at _ll_effect_above if
+                over - swap a + swap _ll_one_line
+                let t tn in d 2 ll_def LD_ASM == if t tn _ll_no_registers t tn str_free else t tn end end
+                ret
+            end
+            2drop
             a n at _ll_line_at
             let ls le in
                 # (its own line, then the comment block above it, nearest first)

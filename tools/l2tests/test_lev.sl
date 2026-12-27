@@ -936,6 +936,13 @@ test "the picker: Ctrl-P and :files, :buffers, pick-from"
     last-row "two" assert-str=
 end
 
+test "completion: the effect above an :asm word, without its registers"
+    "a.sl" "import stdlib.sl\n[*, a:int:rax | b:any:rbx] -> [* | c:int:rax]\n:asm plusplus { add rax, rbx } ;\nword main\n    \n    0\nend\n" "5GAplusp\x0e" ctl-keys "14x70" lev
+    last-row "plusplus  [*, a:int | b:any] -> [* | c:int]" assert-contains
+    "a.sl" "import stdlib.sl\n[*, a:int:rax | b:any:rbx] -> [* | c:int:rax]\n:asm plusplus { add rax, rbx } ;\nword main\n    1 2 plusplus\n    drop 0\nend\n" "5G3wK" "14x70" lev
+    out "[*, a:int:rax | b:any:rbx] -> [* | c:int:rax]" assert-contains
+end
+
 #lines12 [*] -> [*, addr | len]
 word lines12 "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n" end
 
@@ -2215,6 +2222,9 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     # (the operands an :asm word declares)
     "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "3844" assert-str=
     "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 37 cell-attr-keys "14x70" lev last-row "3844" assert-str=
+    # (an effect above a word: cyan as its comments, the word named `*` too)
+    "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]  # sum\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "1792" assert-str=
+    "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]  # sum\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 7 cell-attr-keys "14x70" lev last-row "1792" assert-str=
     # (a let's names, NAME:KIND, NAME.len and NAME!)
     "l.sl" lets-prog "" 2 17 cell-attr-keys "14x50" lev last-row "3844" assert-str=
     "l.sl" lets-prog "" 2 19 cell-attr-keys "14x50" lev last-row "3844" assert-str=

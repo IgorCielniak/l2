@@ -162,15 +162,37 @@ global ef-lettered      # the letters items with a register have had (a bit each
 #ef-letter-reg [*, letter:int, reg:ptr | n:int] -> [*]
 # An item of a letter's type in a register (`:REG`): its name is the letter, for
 # an output that is this input left where it is; the letter's next ones have
-# others.
+# others with the letter at the end (`_2a`; see kf-letter).
 word ef-letter-reg
     let l r n in
         1 l 'a' - shl
         let bit in
-            ef-lettered @ bit band if 0 0 ef-name-out else l tb-byte end
+            ef-lettered @ bit band if 0 0 ef-name-out end l tb-byte
             ef-lettered ef-lettered @ bit bor !
         end
         r n tb-append
+    end
+end
+
+#ef-held [*] -> [* | end:ptr]
+# Where the bracket at ef-p ends when it holds types and no `->`: `(float)` of
+# `ptr(float)` (0: it holds an effect, or does not end).
+word ef-held
+    ef-p @ 0
+    let p open in
+        while p ef-e @ < do
+            p c@
+            match
+                ['('] => open 1 + open!
+                [')'] => open 1 - open! open 0 == if p 1 + ret end
+                ['-'] => open 1 == p 1 + c@ '>' == and if 0 ret end
+                ['['] => 0 ret
+                [']'] => 0 ret
+                [_] =>
+            end
+            p 1 + p!
+        end
+        0
     end
 end
 
@@ -193,6 +215,13 @@ word ef-item
                 end
             end
             ef-c '(' == if
+                n if a n + 1 - c@ ':' != else 0 end if
+                    ef-held dup if
+                        dup start - start swap
+                        "[effect-invalid] the type of what a ptr or a container holds cannot be written yet: leave out the brackets" ef-fail
+                        ef-p! ret
+                    end drop
+                end
                 n 0 == a n "ptr" s= or not if
                     a n ":" ef-ends? if
                         a na! n 1 - nn!

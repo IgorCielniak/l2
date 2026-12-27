@@ -11,6 +11,7 @@ l2c's said `(l2c)`).
   one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
   a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
+- A letter in an effect is one type: with `[a a -> bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect. `ptr(float)` and `List(int)` say that they cannot be written yet.
 - Errors of an effect are all `effect-wrong`, come in the order of the words and mark the type or the side that is wrong, with the types of what
   the word leaves. A loop of any number of rounds that leaves cells is told when the effect says how many (in a comment too: a warning); `...` is
   any number. The REPL checks each input: a word with a wrong effect is not defined, a call with a wrong type is a warning.

@@ -271,7 +271,7 @@ end
 |---|---|
 | `int`, `float`, `bool`, `str`, `ptr`, `any`, a struct, an enum, a kind | the type of a cell (`str` is two cells); one declared later in the file will do |
 | `n:int` | a name and its type; the name is for the reader and the tools. A name alone is an error |
-| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[a -> a a]`. A call uses that to tell what comes out; that the two inputs of `[a a -> bool]` are of one type is not checked |
+| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[a -> a a]`. So `1.5 3 same` with `[a a -> bool]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
 | `[ -> ]` | takes nothing, leaves nothing |
 | `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)` |
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |

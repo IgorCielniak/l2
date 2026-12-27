@@ -24,7 +24,7 @@ import mt.sl
 word items-count
     let a n s in
         1
-        n for a n r@ - + c@ s == if 1 + end end
+        n for a n r@ - + u8@ s == if 1 + end end
     end
 end
 
@@ -36,7 +36,7 @@ word item-at
         with start k in
             0
             while dup n < do
-                a over + c@ s == if
+                a over + u8@ s == if
                     k @ i == if a start @ + swap start @ - ret end
                     k @ 1 + k swap !
                     dup 1 + start swap !

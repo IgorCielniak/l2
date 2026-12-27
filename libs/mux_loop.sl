@@ -154,8 +154,8 @@ word mux_tty_on
             raw 4 + dup u32@ 1 bnot band u32!
             raw 8 + dup u32@ 304 bnot band 48 bor u32!
             raw 12 + dup u32@ 32843 bnot band u32!
-            raw 22 + 0 c!
-            raw 23 + 1 c!
+            raw 22 + 0 u8!
+            raw 23 + 1 u8!
             c_.tty@ 21506 raw syscall.ioctl drop
             raw hfree
         end

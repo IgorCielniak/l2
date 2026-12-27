@@ -233,7 +233,7 @@ end
 word __name?
     let text:str colon in
         text.len for i in
-            text.ptr i + c@
+            text.ptr i + u8@
             let b in
                 b 32 bor 'a' >= b 32 bor 'z' <= and b '_' == or
                 b '0' >= b '9' <= and i 0 > and or
@@ -333,7 +333,7 @@ end
 word __append_escaped
     let sb text:str quotes in
         text.len for i in
-            text.ptr i + c@
+            text.ptr i + u8@
             let b in
                 b '\\' == if sb "\\\\" strbuf_append drop
                 elif b 10 == if sb "\\n" strbuf_append drop

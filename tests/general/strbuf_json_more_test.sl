@@ -22,7 +22,7 @@ word main
   end
   8 strbuf_new -1 strbuf_append_uint 32 strbuf_append_char 0 strbuf_append_uint 32 strbuf_append_char 48879 strbuf_append_hex sh
   8 strbuf_new 12345 2 strbuf_append_fixed 32 strbuf_append_char -5 3 strbuf_append_fixed 32 strbuf_append_char 7 0 strbuf_append_fixed 32 strbuf_append_char -120 1 strbuf_append_fixed sh
-  8 strbuf_new 0x0102 2 strbuf_append_le 0x0304 2 strbuf_append_be 2 strbuf_append_zeros dup strbuf_data swap strbuf_len upto over swap + c@ puti 32 putc end drop cr
+  8 strbuf_new 0x0102 2 strbuf_append_le 0x0304 2 strbuf_append_be 2 strbuf_append_zeros dup strbuf_data swap strbuf_len upto over swap + u8@ puti 32 putc end drop cr
   8 strbuf_new "ab" strbuf_append 5 46 strbuf_pad_to 3 strbuf_truncate 1 "XY" strbuf_insert 99 "!" strbuf_insert 0 ">" strbuf_insert sh
   json_new_object "a" 1 json_new_int json_set "b" json_new_array 1 json_new_int json_push "x" json_new_str json_push json_new_array json_push json_set "c" json_new_object json_set "d" 2.5 json_new_float json_set "e" F_NAN json_new_float json_set "f" 0.1 json_new_float json_set
   dup json_to_str 2dup puts str_free

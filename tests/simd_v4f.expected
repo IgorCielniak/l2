@@ -34,7 +34,7 @@ v4f_zip_hi
 v4f_lows
 v4f_highs
 v4f_make
-v4f_set
+v4f_set_lane
 v4f_0
 v4f_1
 v4f_2

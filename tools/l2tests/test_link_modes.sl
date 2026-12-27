@@ -29,7 +29,7 @@ end
 # shared object (a PIE); -1 when it is too short.
 word elf-type
     18 < if drop -1 ret end
-    dup 16 + c@ swap 17 + c@ 8 shl bor
+    dup 16 + u8@ swap 17 + u8@ 8 shl bor
 end
 
 # ( backend, program, flags, exit status, output, ELF type )

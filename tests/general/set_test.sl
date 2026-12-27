@@ -13,14 +13,14 @@ end
 #count_str [*, count, total, addr | len] -> [*, count | total]
 # Counts a member and adds up its length and first byte.
 word count_str
-    dup 0 > if over c@ + end nip + swap 1 + swap
+    dup 0 > if over u8@ + end nip + swap 1 + swap
 end
 
 #key_str [*, buf | i] -> [*, addr | len]
 # "k<i>", written at buf.
 word key_str
     uint>str let b a n in
-        b 'k' c!
+        b 'k' u8!
         b 1 + a n memcpy 2drop
         b n 1 +
     end
@@ -68,7 +68,7 @@ word main
     # the set keeps its own copy
     16 alloc let buf in
         buf "kiwi" memcpy sset_add puti cr     # 1
-        buf 'K' c!
+        buf 'K' u8!
         "kiwi" sset_has? puti cr                  # 1
         buf 4 sset_has? puti cr                 # 0 ("Kiwi")
         "kiwi" sset_find sset_slot_str puts      # kiwi

@@ -167,8 +167,8 @@ word add-count
         # (int>str's text is good until its next one)
         n int>str let s:str in
             s.len for i in
-                i 0 > s.len i - 3 % 0 == and if s.ptr i 1 - + c@ '-' != if sb ',' strbuf_append_char sb! end end
-                sb s.ptr i + c@ strbuf_append_char sb!
+                i 0 > s.len i - 3 % 0 == and if s.ptr i 1 - + u8@ '-' != if sb ',' strbuf_append_char sb! end end
+                sb s.ptr i + u8@ strbuf_append_char sb!
             end
         end
         sb
@@ -965,12 +965,12 @@ word add-hex
                 16 for k in
                     sb k 7 band 0 == if "  " else " " end strbuf_append sb!
                     at k + n < if
-                        a at + k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end
+                        a at + k + u8@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end
                     else sb "  " strbuf_append sb! end
                 end
                 sb "  " strbuf_append sb!
                 n at - 16 min for k in
-                    a at + k + c@ let b in sb b 32 >= b 127 < and if b else '.' end strbuf_append_char sb! end
+                    a at + k + u8@ let b in sb b 32 >= b 127 < and if b else '.' end strbuf_append_char sb! end
                 end
                 sb "\n" strbuf_append sb!
             end
@@ -985,7 +985,7 @@ end
 word add-text
     let sb s:str in
         s.len for i in
-            s.ptr i + c@ let b in
+            s.ptr i + u8@ let b in
                 sb b 32 >= b '\n' == or b '\t' == or b 127 != and if b strbuf_append_char else "·" strbuf_append end
                 b '\n' == if "  " strbuf_append end sb!
             end
@@ -1186,7 +1186,7 @@ end
 word add-blob
     let sb s:str in
         sb "x'" strbuf_append sb!
-        s.len for k in s.ptr k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end end
+        s.len for k in s.ptr k + u8@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end end
         sb "'" strbuf_append
     end
 end

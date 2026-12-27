@@ -188,9 +188,9 @@ end
 word word-label
     let a n in
         n 8 + strbuf_new "w_" strbuf_append
-        n 0 > if a c@ '0' >= a c@ '9' <= and if '_' strbuf_append_char end end
+        n 0 > if a u8@ '0' >= a u8@ '9' <= and if '_' strbuf_append_char end end
         n for
-            a n + r@ - c@
+            a n + r@ - u8@
             dup is_alnum? over '_' == or over 128 < and if
                 strbuf_append_char
             else
@@ -234,7 +234,7 @@ word golden-asm
                 ls @ strlist_len for
                     ls @ ls @ strlist_len r@ - strlist_get
                     let l ln in
-                        ln 0 > if l c@ is_space? not else 0 end if
+                        ln 0 > if l u8@ is_space? not else 0 end if
                             l ln trim nip 0 > l ln rtrim ":" ends_with? and if
                                 l ln ":" 0 index_of_from l swap
                                 let h hn in
@@ -279,7 +279,7 @@ word golden-asm
                                                 0 keys @ strlist_len for
                                                     keys @ keys @ strlist_len r@ - strlist_get
                                                     g1 g1n starts_with? if
-                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + c@ 32 == if 1 + end
+                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + u8@ 32 == if 1 + end
                                                     end
                                                 end
                                                 keys @ key keyn strlist_push keys swap !

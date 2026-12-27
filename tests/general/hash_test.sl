@@ -45,7 +45,7 @@ end
 # SipHash-2-4 of the bytes 0 .. n-1 with the key 00 01 .. 0f.
 word show_sip
     64 alloc let n buf in
-        0 while dup n < do buf over + over c! 1 + end drop
+        0 while dup n < do buf over + over u8! 1 + end drop
         0x0706050403020100 0x0f0e0d0c0b0a0908 buf n siphash24 putu cr
         buf 64 free
     end
@@ -83,7 +83,7 @@ word main
 
     # 1000 bytes (i*7+3) mod 256 in uneven pieces: the same digest each time
     1000 alloc let d in
-        0 while dup 1000 < do d over + over 7 * 3 + c! 1 + end drop
+        0 while dup 1000 < do d over + over 7 * 3 + u8! 1 + end drop
         d 1000 1000 sha_chunks
         d 1000 1 sha_chunks
         d 1000 63 sha_chunks
@@ -123,10 +123,10 @@ word main
 
     16 alloc let b in
         b 0x01020304 be32!
-        b c@ puti cr b 3 + c@ puti cr
+        b u8@ puti cr b 3 + u8@ puti cr
         b be32@ puti cr
         b 8 + 0x0102030405060708 be64!
-        b 8 + c@ puti cr b 15 + c@ puti cr
+        b 8 + u8@ puti cr b 15 + u8@ puti cr
         b 8 + be64@ 0x0102030405060708 == puti cr
         b 0xdeadbeef be32! b be32@ putu cr
         b 16 free

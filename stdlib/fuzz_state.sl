@@ -180,7 +180,7 @@ word _fs_read_maps
                         # (START-END rw-p ...)
                         l ln "-" index_of l ln " " index_of let d s in
                             d 0 > s d > and if
-                                l s + 2 + c@ '-' == if
+                                l s + 2 + u8@ '-' == if
                                     l d parse_hex ignore l d + 1 + s d - 1 - parse_hex ignore let lo hi in
                                         out lo da_push hi da_push out!
                                     end
@@ -268,10 +268,10 @@ word _fs_value
 end
 
 #_fs_mark [*, cell:int | mark:int] -> [*]
-word _fs_mark let cell m in _fs_marks @ cell + dup c@ m bor c! end end
+word _fs_mark let cell m in _fs_marks @ cell + dup u8@ m bor u8! end end
 
 #_fs_marked? [*, cell:int | mark:int] -> [* | flag:flag]
-word _fs_marked? let c m in _fs_marks @ c + c@ m band 0 != end end
+word _fs_marked? let c m in _fs_marks @ c + u8@ m band 0 != end end
 
 # ---------------------------------------------------------------------------
 #  Whether two values are the same
@@ -317,7 +317,7 @@ word _fs_like?
         a 4096 u< b 4096 u< or if 0 ret end
         a _fs_map 1 == b _fs_map 1 == and if
             4096 for i in
-                a i + c@ b i + c@ let x y in x y != if 0 ret end x 0 == if 1 ret end end
+                a i + u8@ b i + u8@ let x y in x y != if 0 ret end x 0 == if 1 ret end end
             end
             0 ret
         end
@@ -356,7 +356,7 @@ word _fs_same?
                         end
                         n 7 band for k in
                             n -8 band k + let o in
-                                p o + c@ q o + c@ let x y in x y != if x _fs_a! y _fs_b! o _fs_at! 0 ret end end
+                                p o + u8@ q o + u8@ let x y in x y != if x _fs_a! y _fs_b! o _fs_at! 0 ret end end
                             end
                         end
                     end

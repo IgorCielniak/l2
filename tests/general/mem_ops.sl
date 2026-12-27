@@ -29,14 +29,14 @@ word main
         "abd" drop "abc" drop 3 memcmp puti cr        # 1
         "abc" drop "abd" drop 2 memcmp puti cr        # 0
         "abc" drop "xyz" drop 0 memcmp puti cr        # 0
-        buf 32 + 255 c! buf 33 + 1 c!
+        buf 32 + 255 u8! buf 33 + 1 u8!
         buf 32 + buf 33 + 1 memcmp puti cr        # 254: bytes are unsigned
         "hello" drop "hello" drop 5 memeq puti cr     # 1
         "hello" drop "hellO" drop 5 memeq puti cr     # 0
 
         buf 8 memzero
-        buf 8 + c@ puti cr              # 56 ('8' is untouched)
-        0 0 8 for buf r@ 1 - + c@ + end puti cr     # 0
+        buf 8 + u8@ puti cr             # 56 ('8' is untouched)
+        0 0 8 for buf r@ 1 - + u8@ + end puti cr    # 0
         buf 64 free
     end
 
@@ -45,9 +45,9 @@ word main
         a 100000 7 memset_bytes
         b a 100000 memcpy 2drop
         a b 100000 memeq puti cr                  # 1
-        b 99999 + 8 c!
+        b 99999 + 8 u8!
         a b 100000 memcmp puti cr                 # -1
-        b 99999 + c@ puti cr                        # 8
+        b 99999 + u8@ puti cr                       # 8
         a 100000 free b 100000 free
     end
     0

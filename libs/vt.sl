@@ -207,7 +207,7 @@ word __vt_table_add
                 t.n@ i! i 1 + t.n!
             end
             t i __vt_item key t.size@ memcpy 2drop
-            t.marks@ i + 1 c!
+            t.marks@ i + 1 u8!
             t key __vt_bucket let b in
                 t.next@ i 4 * + b u32@ u32!
                 b i u32!
@@ -224,7 +224,7 @@ end
 word __vt_table_sweep
     let t:__VtTable in
         0 t.live!
-        1 t.n@ range i in t.marks@ i + c@ 1 == if t.live@ 1 + t.live! end end
+        1 t.n@ range i in t.marks@ i + u8@ 1 == if t.live@ 1 + t.live! end end
         t.live@ 2 * t.cap@ > t.cap@ t.most@ < and if
             t t.cap@ 2 * __vt_table_room
         else
@@ -232,14 +232,14 @@ word __vt_table_sweep
         end
         0 t.free!
         1 t.n@ range i in
-            t.marks@ i + c@ 1 == if
+            t.marks@ i + u8@ 1 == if
                 t t i __vt_item __vt_bucket let b in
                     t.next@ i 4 * + b u32@ u32!
                     b i u32!
                 end
             else
                 t.next@ i 4 * + t.free@ u32!
-                t.marks@ i + 2 c!
+                t.marks@ i + 2 u8!
                 i t.free!
             end
         end
@@ -385,8 +385,8 @@ word __vt_mark_cells
         n for i in
             p i cells + @ let ch in
                 ch 0x8000000080000000 band if
-                    ch 0x80000000 band if pool.clusters.marks@ ch 0x7fffffff band + 1 c! end
-                    ch 63 shr if pool.styles.marks@ ch 32 shr 0x7fffffff band + 1 c! end
+                    ch 0x80000000 band if pool.clusters.marks@ ch 0x7fffffff band + 1 u8! end
+                    ch 63 shr if pool.styles.marks@ ch 32 shr 0x7fffffff band + 1 u8! end
                 end
             end
         end
@@ -395,7 +395,7 @@ end
 
 #__vt_mark_attr [*, pool:VtPool | attr:int] -> [*]
 word __vt_mark_attr
-    let pool:VtPool a in a __VT_EXT band if pool.styles.marks@ a 0x7fffffff band + 1 c! end end
+    let pool:VtPool a in a __VT_EXT band if pool.styles.marks@ a 0x7fffffff band + 1 u8! end end
 end
 
 #__vt_mark_grid [*, pool:VtPool | g:__VtGrid] -> [*]
@@ -417,7 +417,7 @@ end
 const __VT_CHUNK 65536
 
 #__vt_packed_len [* | p:ptr] -> [* | n:int]
-word __vt_packed_len let p in p u16@ p 4 + c@ * p 2 + u16@ 6 * + 6 + end end
+word __vt_packed_len let p in p u16@ p 4 + u8@ * p 2 + u16@ 6 * + 6 + end end
 
 #__vt_pack [*, to:ptr, cells_:ptr, n:int | flags:int] -> [* | end:ptr]
 # n cells packed.
@@ -435,9 +435,9 @@ word __vt_pack
             runs if row @ 32 shr 0 == if runs 1 + runs! end end
             chars 0xffffffff band chars!
             chars 256 < if 1 elif chars 65536 < if 2 else 4 end let w in
-                to n u16! to 2 + runs u16! to 4 + w c! to 5 + flags c!
+                to n u16! to 2 + runs u16! to 4 + w u8! to 5 + flags u8!
                 to 6 + let p in
-                    w 1 == if n for i in p i + row i cells + c@ c! end
+                    w 1 == if n for i in p i + row i cells + u8@ u8! end
                     elif w 2 == if n for i in p i 2 * + row i cells + u16@ u16! end
                     else n for i in p i 4 * + row i cells + u32@ u32! end end
                     p n w * + p!
@@ -466,10 +466,10 @@ end
 # The first max cells of a packed row.
 word __vt_unpack
     let p to max in
-        p u16@ p 2 + u16@ p 4 + c@ let all runs w in
+        p u16@ p 2 + u16@ p 4 + u8@ let all runs w in
             all max min let n in
                 p 6 + p!
-                w 1 == if n for i in to i cells + p i + c@ ! end
+                w 1 == if n for i in to i cells + p i + u8@ ! end
                 elif w 2 == if n for i in to i cells + p i 2 * + u16@ ! end
                 else n for i in to i cells + p i 4 * + u32@ ! end end
                 p all w * + p!
@@ -596,12 +596,12 @@ word __vt_mark_hist
     let pool:VtPool h:__VtHist in
         h.n@ for i in
             h i __vt_hist_at let p in
-                p u16@ p 2 + u16@ p 4 + c@ let n runs w in
+                p u16@ p 2 + u16@ p 4 + u8@ let n runs w in
                     p 6 + p!
                     w 4 == if
                         n for j in
                             p j 4 * + u32@ let ch in
-                                ch 0x80000000 band if pool.clusters.marks@ ch 0x7fffffff band + 1 c! end
+                                ch 0x80000000 band if pool.clusters.marks@ ch 0x7fffffff band + 1 u8! end
                             end
                         end
                     end
@@ -620,7 +620,7 @@ end
 #__vt_unmark [* | t:__VtTable] -> [*]
 word __vt_unmark
     let t:__VtTable in
-        1 t.n@ range i in t.marks@ i + let m in m c@ 1 == if m 0 c! end end end
+        1 t.n@ range i in t.marks@ i + let m in m u8@ 1 == if m 0 u8! end end end
     end
 end
 
@@ -635,17 +635,17 @@ word __vt_pool_sweep
                 pool v.hist.addr __vt_mark_hist
                 pool v.attr@ __vt_mark_attr pool v.blank@ 32 shr __vt_mark_attr
                 2 for j in pool v j VT.saved[] __VtSaved.attr@ __vt_mark_attr end
-                v.pen.link@ if pool.links.marks@ v.pen.link@ + 1 c! end
+                v.pen.link@ if pool.links.marks@ v.pen.link@ + 1 u8! end
             end
         end
         pool.grids@ let g in g da_len 2 / for i in pool g i 2 * da_get g i 2 * 1 + da_get __vt_mark_cells end end
         1 pool.styles.n@ range i in
-            pool.styles.marks@ i + c@ 1 == if
-                pool.styles.addr i __vt_item as VtStyle VtStyle.link@ let l in l if pool.links.marks@ l + 1 c! end end
+            pool.styles.marks@ i + u8@ 1 == if
+                pool.styles.addr i __vt_item as VtStyle VtStyle.link@ let l in l if pool.links.marks@ l + 1 u8! end end
             end
         end
         1 pool.links.n@ range i in
-            pool.links.marks@ i + c@ 0 == if
+            pool.links.marks@ i + u8@ 0 == if
                 pool.links.addr i __vt_item as __VtLink let l:__VtLink in l.text@ l.len@ str_free end
             end
         end
@@ -686,7 +686,7 @@ end
 word vt_pool_free
     let pool:VtPool in
         1 pool.links.n@ range i in
-            pool.links.marks@ i + c@ 2 != if
+            pool.links.marks@ i + u8@ 2 != if
                 pool.links.addr i __vt_item as __VtLink let l:__VtLink in l.text@ l.len@ str_free end
             end
         end
@@ -993,7 +993,7 @@ end
 
 #__vt_tabs [* | v:VT] -> [*]
 # Tab stops at every eighth column.
-word __vt_tabs let v:VT in v.cols@ for i in v.tabs@ i + i 8 % 0 == i 0 > and c! end end end
+word __vt_tabs let v:VT in v.cols@ for i in v.tabs@ i + i 8 % 0 == i 0 > and u8! end end end
 
 #vt_new_in [*, rows:int, cols:int | pool:VtPool] -> [* | v:VT]
 # An empty screen of that size, the cursor at the top left, with the pool's
@@ -1512,10 +1512,10 @@ word __vt_width
         pool cp 8 shr VtPool.widths@[] let page in
             page 0 == if
                 256 halloc page!
-                256 for i in page i + cp 0xff00 band i bor uc_width c! end
+                256 for i in page i + cp 0xff00 band i bor uc_width u8! end
                 pool cp 8 shr page VtPool.widths![]
             end
-            page cp 255 band + c@
+            page cp 255 band + u8@
         end
     end
 end
@@ -1555,7 +1555,7 @@ word __vt_combine
                             k.text.addr ch utf8_encode k.len!
                         end
                         cp uc_width if
-                            k.len@ 3 >= if k.text.addr k.len@ + 3 - let z in z u16@ 0x80e2 == z 2 + c@ 0x8d == and end else 0 end not if 0 ret end
+                            k.len@ 3 >= if k.text.addr k.len@ + 3 - let z in z u16@ 0x80e2 == z 2 + u8@ 0x8d == and end else 0 end not if 0 ret end
                         end
                         k.len@ 4 + VT_MAX_CLUSTER > if 1 ret end
                         k.len@ k.text.addr k.len@ + cp utf8_encode + k.len!
@@ -1626,7 +1626,7 @@ end
 word __vt_text
     let v:VT a end_ in
         while a end_ < do
-            a c@ let b in
+            a u8@ let b in
                 b 32 < if a ret end
                 b 127 < if
                     v.slow@ if
@@ -1647,7 +1647,7 @@ word __vt_text
                                         v.modes@ __VT_M_NOWRAP band 0 == v.pend!
                                     end
                                 end
-                                a 1 - c@ v.last!
+                                a 1 - u8@ v.last!
                             end
                         end
                     end
@@ -2238,7 +2238,7 @@ word __vt_csi_move
                 ['Z'] =>
                     n v.cols@ min for
                         v.c@ 1 - let c in
-                            while c 0 > if v.tabs@ c + c@ not else 0 end do c 1 - c! end
+                            while c 0 > if v.tabs@ c + u8@ not else 0 end do c 1 - c! end
                             v v.r@ c __vt_goto
                         end
                     end
@@ -2282,7 +2282,7 @@ word __vt_csi_plain
                 ['b'] => v.last@ 0 >= if n v.rows@ v.cols@ * min for v v.last@ __vt_put end end
                 ['g'] =>
                     v 0 __vt_param0 let how in
-                        how 0 == if v.tabs@ v.c@ + 0 c! end
+                        how 0 == if v.tabs@ v.c@ + 0 u8! end
                         how 3 == if v.tabs@ v.cols@ memzero end
                     end
                 ['r'] =>
@@ -2360,7 +2360,7 @@ word __vt_hex
     let s n in
         n 1 < n 4 > or if -1 ret end
         0 n for i in
-            s i + c@ hex_digit_value let d in
+            s i + u8@ hex_digit_value let d in
                 d 0 < if drop -1 ret end
                 16 * d +
             end
@@ -2396,7 +2396,7 @@ word vt_parse_color
             end
             ret
         end
-        n 4 >= if s c@ '#' == n 1 - 3 % 0 == and else 0 end if
+        n 4 >= if s u8@ '#' == n 1 - 3 % 0 == and else 0 end if
             n 1 - 3 / let k in
                 s 1 + k __vt_hex s 1 + k + k __vt_hex s 1 + k 2 * + k __vt_hex let r g b in
                     r g bor b bor 0 < if -1 else r 16 shl g 8 shl bor b bor end
@@ -2496,7 +2496,7 @@ end
 
 #__vt_text_hash [* | s:str] -> [* | h:int]
 word __vt_text_hash
-    let s n in 0xcbf29ce484222325 n for i in s i + c@ bxor 0x100000001b3 * end end
+    let s n in 0xcbf29ce484222325 n for i in s i + u8@ bxor 0x100000001b3 * end end
 end
 wrapping
 
@@ -2508,7 +2508,7 @@ word __vt_osc_link
         0 v.pen.link!
         s n ';' str_cut let params pn uri un found in
             found not un 0 == or un VT_MAX_LINK > or if v __vt_pen ret end
-            un for i in uri i + c@ 33 - 94 u< not if v __vt_pen ret end end
+            un for i in uri i + u8@ 33 - 94 u< not if v __vt_pen ret end end
             # (of the parameters only the id counts)
             "" let id idn in
                 while pn do
@@ -2551,7 +2551,7 @@ word __vt_osc_clip
         s n ';' str_cut let which wn data dn found in
             found not data dn "?" streq or if ret end
             dn for i in
-                data i + c@ let b in
+                data i + u8@ let b in
                     b is_alnum? b '+' == or b '/' == or b '=' == or not if ret end
                 end
             end
@@ -2583,8 +2583,8 @@ word __vt_osc
                 [133] =>
                     rn if
                         v v.r@ __vt_row let row in
-                            rest c@ 'A' == if row row @ VT_ROW_PROMPT bor ! end
-                            rest c@ 'C' == if row row @ VT_ROW_OUTPUT bor ! end
+                            rest u8@ 'A' == if row row @ VT_ROW_PROMPT bor ! end
+                            rest u8@ 'C' == if row row @ VT_ROW_OUTPUT bor ! end
                         end
                     end
                 [_] =>
@@ -2702,7 +2702,7 @@ word __vt_esc
             ['8'] => v __vt_restore
             ['D'] => v __vt_lf
             ['E'] => 0 v.c! v __vt_lf
-            ['H'] => v.tabs@ v.c@ + 1 c!
+            ['H'] => v.tabs@ v.c@ + 1 u8!
             ['M'] => v __vt_ri
             ['c'] => v __vt_reset
             ['='] => v __VT_M_KEYPAD 1 __vt_mode_bit
@@ -2774,7 +2774,7 @@ word __vt_tab
     let v:VT in
         v.c@ v.cols@ 1 - >= if ret end
         v.c@ 1 + let c in
-            while c v.cols@ 1 - < if v.tabs@ c + c@ not else 0 end do c 1 + c! end
+            while c v.cols@ 1 - < if v.tabs@ c + u8@ not else 0 end do c 1 + c! end
             c v.c!
         end
     end
@@ -2864,7 +2864,7 @@ word vt_feed
         a n + let end_ in
             while a end_ < do
                 v.st@ v.u8left@ or 0 == if v a end_ __vt_text a! end
-                a end_ < if v a c@ __vt_byte a 1 + a! end
+                a end_ < if v a u8@ __vt_byte a 1 + a! end
             end
         end
         v.changes@ 1 + v.changes!
@@ -2983,7 +2983,7 @@ word __vt_flow_hist
     let f:__VtFlow h:__VtHist from buf in
         from h.n@ range i in
             h i __vt_hist_at let p in
-                p 5 + c@ let flags in
+                p 5 + u8@ let flags in
                     f.k@ 0 == if f.row@ flags VT_ROW_PROMPT VT_ROW_OUTPUT bor band ! end
                     f buf p buf VT_MAX_COLS __vt_unpack __vt_flow_cells
                     flags __VT_WRAPPED band not if f 0 __vt_flow_out end
@@ -3046,7 +3046,7 @@ word __vt_reflow
                     v.hist.n@ if
                         v.hist.n@ let k in
                             while k 0 > if
-                                v.hist.addr k 1 - __vt_hist_at 5 + c@ __VT_WRAPPED band v.hist.n@ k - rows orows max < or
+                                v.hist.addr k 1 - __vt_hist_at 5 + u8@ __VT_WRAPPED band v.hist.n@ k - rows orows max < or
                             else 0 end do k 1 - k! end
                             VT_MAX_COLS cells alloc let buf in f v.hist.addr k buf __vt_flow_hist buf VT_MAX_COLS cells free end
                             while v.hist.n@ k > do v.hist.addr __vt_hist_pop end
@@ -3172,7 +3172,7 @@ word vt_resize
         end
         cols v.cols@ != if
             cols alloc let tabs in
-                cols for i in tabs i + i v.cols@ < if v.tabs@ i + c@ else i 8 % 0 == end c! end
+                cols for i in tabs i + i v.cols@ < if v.tabs@ i + u8@ else i 8 % 0 == end u8! end
                 v.tabs@ v.cols@ free tabs v.tabs!
             end
         end
@@ -3224,7 +3224,7 @@ word vt_history_wrapped?
     let v:VT i in
         v __vt_hist_fit
         i 0 < i v.hist.n@ >= or if 0 ret end
-        v.hist.addr i __vt_hist_at 5 + c@ __VT_WRAPPED band
+        v.hist.addr i __vt_hist_at 5 + u8@ __VT_WRAPPED band
     end
 end
 
@@ -3234,7 +3234,7 @@ word vt_history_flags
     let v:VT i in
         v __vt_hist_fit
         i 0 < i v.hist.n@ >= or if 0 ret end
-        v.hist.addr i __vt_hist_at 5 + c@ VT_ROW_PROMPT VT_ROW_OUTPUT bor band
+        v.hist.addr i __vt_hist_at 5 + u8@ VT_ROW_PROMPT VT_ROW_OUTPUT bor band
     end
 end
 
@@ -3322,7 +3322,7 @@ word vt_append_paste
         v vt_bracketed_paste? let brackets in
             brackets if sb "\e[200~" strbuf_append sb! end
             n for i in
-                s i + c@ let b in
+                s i + u8@ let b in
                     b 27 == brackets and not if sb b 10 == if 13 else b end strbuf_append_char sb! end
                 end
             end

@@ -122,9 +122,9 @@ word __ur_known
         # (a struct io_uring_probe with 256 operations, 8 bytes each)
         2064 map_alloc let p in
             r.fd@ 8 p 256 syscall.io_uring_register 0 >= if
-                p 1 + c@ 256 min for i in
+                p 1 + u8@ 256 min for i in
                     p 16 + i 8 * + 2 + u16@ 1 band if
-                        r.known.addr i 8 / + dup c@ 1 i 7 band shl bor c!
+                        r.known.addr i 8 / + dup u8@ 1 i 7 band shl bor u8!
                     end
                 end
             end
@@ -223,7 +223,7 @@ word uring_live? let r:Uring in r.fd@ 0 != end end
 #uring_supports? [*, r:Uring | op:int] -> [* | flag:flag]
 # Whether the kernel knows the operation (IORING_OP_...).
 word uring_supports?
-    let r:Uring op in op 256 u< if r.known.addr op 8 / + c@ op 7 band shr 1 band else 0 end end
+    let r:Uring op in op 256 u< if r.known.addr op 8 / + u8@ op 7 band shr 1 band else 0 end end
 end
 
 # ── Handing over ─────────────────────────────────────────────
@@ -272,7 +272,7 @@ end
 # io_uring_enter(2) for the operation).
 word uring_op!
     let e op fd addr len offset in
-        e op c!
+        e op u8!
         e 4 + fd u32!
         e 8 + offset !
         e 16 + addr !
@@ -286,7 +286,7 @@ word uring_data! swap 32 + swap ! end
 
 #uring_flags! [*, sqe:ptr | flags:int] -> [*]
 # The entry's own flags (IOSQE_...).
-word uring_flags! swap 1 + swap c! end
+word uring_flags! swap 1 + swap u8! end
 
 #uring_op_flags! [*, sqe:ptr | flags:int] -> [*]
 # The operation's flags: accept's, open's, recv's, poll's events, ...

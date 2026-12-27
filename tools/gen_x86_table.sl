@@ -231,11 +231,11 @@ end
 
 #ev-c [*] -> [* | c]
 # The character at the cursor (0 at the end).
-word ev-c ev_i @ ev_n @ < if ev_a @ ev_i @ + c@ else 0 end end
+word ev-c ev_i @ ev_n @ < if ev_a @ ev_i @ + u8@ else 0 end end
 
 #ev-c1 [*] -> [* | c]
 # The character after it (0 at the end).
-word ev-c1 ev_i @ 1 + ev_n @ < if ev_a @ ev_i @ + 1 + c@ else 0 end end
+word ev-c1 ev_i @ 1 + ev_n @ < if ev_a @ ev_i @ + 1 + u8@ else 0 end end
 
 #ev-skip [*] -> [*]
 word ev-skip
@@ -263,7 +263,7 @@ word ev-number
         while ev-c is_digit? ev-c 95 == or do 1 ev-adv end
         ev_a @ over + ev_i @ rot - "_" "" replace
         let da dn in
-            dn 1 > da c@ 48 == and if
+            dn 1 > da u8@ 48 == and if
                 # (Python: no leading zero but in 0, 00, ...)
                 da dn "0" "" replace nip 0 != if ev-bad ret end
             end
@@ -497,13 +497,13 @@ word hex? dup is_digit? swap dup 97 >= swap 102 <= and or end
 word oct? dup 48 >= swap 55 <= and end
 
 #hex2? [*, addr | len] -> [* | flag]
-word hex2? 2 != if drop 0 ret end dup c@ hex? swap 1 + c@ hex? and end
+word hex2? 2 != if drop 0 ret end dup u8@ hex? swap 1 + u8@ hex? and end
 
 #digits? [*, addr, len | test] -> [* | flag]
 # Whether the text is not empty and every byte passes TEST.
 word digits?
     let a n t in
-        n 0 > n upto a swap + c@ t call and end
+        n 0 > n upto a swap + u8@ t call and end
     end
 end
 
@@ -577,22 +577,22 @@ end
 word byte-code
     let ta tn relax in
         gx_codes @ 0 da_truncate drop
-        256 upto gx_oppos @ ABSENT rot da_set end
+        256 upto gx_oppos @ swap ABSENT da_set_at end
         # ("OPR:TUPLE:" or "OPR:" before the codes)
         0
-        while dup tn < if ta over + c@ dup is_space? swap 58 == or not else 0 end do 1 + end
+        while dup tn < if ta over + u8@ dup is_space? swap 58 == or not else 0 end do 1 + end
         let i in
             0 0 0 0 0
             with oa on ua un rest in
-                i tn < if ta i + c@ 58 == else 0 end if
+                i tn < if ta i + u8@ 58 == else 0 end if
                     oa ta ! on i !
                     i
-                    while dup tn < if ta over + c@ 58 == else 0 end do 1 + end
+                    while dup tn < if ta over + u8@ 58 == else 0 end do 1 + end
                     let c in
                         c
-                        while dup tn < if ta over + c@ dup is_space? swap 58 == or not else 0 end do 1 + end
+                        while dup tn < if ta over + u8@ dup is_space? swap 58 == or not else 0 end do 1 + end
                         let e in
-                            e tn < if ta e + c@ 58 == else 0 end if
+                            e tn < if ta e + u8@ 58 == else 0 end if
                                 ua ta c + ! un e c - ! rest e 1 + !
                             else
                                 rest c !
@@ -609,14 +609,14 @@ word byte-code
                     0 relax
                     with opn rx in
                         on @ upto
-                            oa @ swap + c@ char_lower
+                            oa @ swap + u8@ char_lower
                             let c in
                                 c 43 == if
                                     opn opn @ 1 - !
                                 else
                                     rx @ 1 band if opn opn @ 1 - ! end
                                     rx rx @ 1 sar !
-                                    gx_oppos @ opn @ c da_set
+                                    gx_oppos @ c opn @ da_set_at
                                     opn opn @ 1 + !
                                 end
                             end
@@ -648,7 +648,7 @@ word byte-code
                                                 0
                                             end
                                             if
-                                                gx_codes @ gx_codes @ litix @ da_get 1 + litix @ da_set
+                                                gx_codes @ litix @ gx_codes @ litix @ da_get 1 + da_set_at
                                                 v code
                                             else
                                                 gx_codes @ da_len litix swap !
@@ -664,13 +664,13 @@ word byte-code
                                         pok 0 !
                                     elif sa sn slash-digit? if
                                         109 op 4 band if 6 code end
-                                        128 109 op 3 band 3 shl + sa 1 + c@ 48 - + code
+                                        128 109 op 3 band 3 shl + sa 1 + u8@ 48 - + code
                                         pok 0 !
                                     elif sa sn slash-r-digit? if
                                         114 op 4 band if 5 code end
                                         121 code
-                                        sn 4 == if sa 1 + c@ 48 - else 0 end 6 shl
-                                        114 op 3 band 3 shl + sa sn + 1 - c@ 48 - + code
+                                        sn 4 == if sa 1 + u8@ 48 - else 0 end 6 shl
+                                        114 op 3 band 3 shl + sa sn + 1 - u8@ 48 - + code
                                         pok 0 !
                                     elif sa sn vex-tok? if
                                         sa sn "xop" starts_with? if 1 else 0 end
@@ -733,7 +733,7 @@ end
 # /0 ... /7.
 word slash-digit?
     2 != if drop 0 ret end
-    dup c@ 47 == swap 1 + c@ oct? and
+    dup u8@ 47 == swap 1 + u8@ oct? and
 end
 
 #vex-tok? [*, tok | tok_len] -> [* | flag]
@@ -754,16 +754,16 @@ end
 #backslash? [*, tok | tok_len] -> [* | flag]
 # \ and something.
 word backslash?
-    1 > if c@ 92 == else drop 0 end
+    1 > if u8@ 92 == else drop 0 end
 end
 
 #slash-r-digit? [*, tok | tok_len] -> [* | flag]
 # /r0 ... /r7, or /Nr0 ... /Nr7 with N 0 to 3.
 word slash-r-digit?
     let a n in
-        n 3 == if a c@ 47 == a 1 + c@ 114 == and a 2 + c@ oct? and ret end
+        n 3 == if a u8@ 47 == a 1 + u8@ 114 == and a 2 + u8@ oct? and ret end
         n 4 == if
-            a c@ 47 == a 1 + c@ dup 48 >= swap 51 <= and and a 2 + c@ 114 == and a 3 + c@ oct? and
+            a u8@ 47 == a 1 + u8@ dup 48 >= swap 51 <= and and a 2 + u8@ 114 == and a 3 + u8@ oct? and
             ret
         end
         0
@@ -778,7 +778,7 @@ word tokens
         strlist_new 0 0
         with sl start i in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 let c in
                     c is_space? c 47 == or c 92 == or if
                         i @ start @ > if sl @ a start @ + i @ start @ - strlist_push sl swap ! end
@@ -803,7 +803,7 @@ word operand-flags
         0
         ca cn "evex." 0 index_of_from
         while dup 0 >= do
-            dup 0 == if 1 else ca over + 1 - c@ is_space? end if nip 1 swap end
+            dup 0 == if 1 else ca over + 1 - u8@ is_space? end if nip 1 swap end
             ca cn "evex." 4 pick 1 + index_of_from nip
         end
         drop
@@ -859,7 +859,7 @@ word replace-colon >r >r ":" r> r> replace end
 word size-suffix
     let a n in
         n
-        while dup 0 > if a over + 1 - c@ is_digit? else 0 end do 1 - end
+        while dup 0 > if a over + 1 - u8@ is_digit? else 0 end do 1 - end
         let s in
             "8 16 32 64 80 128 256 512" split_ws a s + n s - strlist_has? n s > and if
                 a s a s + n s - parse_int drop ret
@@ -897,7 +897,7 @@ end
 #xyzmm? [*, addr | len] -> [* | flag]
 word xyzmm?
     3 != if drop 0 ret end
-    dup c@ dup 120 == over 121 == or swap 122 == or swap 1 + 2 "mm" streq and
+    dup u8@ dup 120 == over 121 == or swap 122 == or swap 1 + 2 "mm" streq and
 end
 
 #form [*, name, name_len, ops, ops_len, code, code_len, flags, flags_len | relax] -> [*]
@@ -926,8 +926,8 @@ word form
                     nip nip 1 swap shl bor
                 else
                     drop
-                    dup 3 == if over 2 "AR" streq 2 pick 2 + c@ is_digit? and else 0 end
-                    if drop 2 + c@ 48 - 1 + IF_AR_SHIFT shl bor else 2drop end
+                    dup 3 == if over 2 "AR" streq 2 pick 2 + u8@ is_digit? and else 0 end
+                    if drop 2 + u8@ 48 - 1 + IF_AR_SHIFT shl bor else 2drop end
                 end
             end
             ca @ cn @ "evex." contains? if
@@ -985,8 +985,8 @@ word cond-code
             dup
             let i in
                 a i + 2 hex2? a i + 2 + 2 "+c" streq and
-                i 0 == if 1 else a i + 1 - c@ word-char? not end and
-                i 4 + n == if 1 else a i + 4 + c@ word-char? not end and
+                i 0 == if 1 else a i + 1 - u8@ word-char? not end and
+                i 4 + n == if 1 else a i + 4 + u8@ word-char? not end and
                 if
                     drop
                     256 strbuf_new a i strbuf_append
@@ -1042,7 +1042,7 @@ end
 word skip-ws
     let a n i in
         i
-        while dup n < if a over + c@ is_space? else 0 end do 1 + end
+        while dup n < if a over + u8@ is_space? else 0 end do 1 + end
     end
 end
 
@@ -1051,7 +1051,7 @@ end
 word skip-field
     let a n i in
         i
-        while dup n < if a over + c@ is_space? not else 0 end do 1 + end
+        while dup n < if a over + u8@ is_space? not else 0 end do 1 + end
     end
 end
 
@@ -1061,7 +1061,7 @@ end
 word insn-line
     trim
     dup 0 == if 2drop ret end
-    over c@ 59 == if 2drop ret end
+    over u8@ 59 == if 2drop ret end
     let a n in
         a n 0 skip-field
         let e1 in
@@ -1072,14 +1072,14 @@ word insn-line
                     a n e2 skip-ws
                     # (the flags: the last field)
                     n
-                    while dup 0 > if a over + 1 - c@ is_space? not else 0 end do 1 - end
+                    while dup 0 > if a over + 1 - u8@ is_space? not else 0 end do 1 - end
                     let s3 s4 in
                         e2 s2 > s4 s3 > and if
                             a s3 + s4 s3 - rtrim
                             let ca cn in
                                 cn 0 > if
                                     ca cn " " contains? ca cn "\t" contains? or
-                                    if ca c@ 91 == ca cn + 1 - c@ 93 == and else 1 end
+                                    if ca u8@ 91 == ca cn + 1 - u8@ 93 == and else 1 end
                                     if
                                         a e1 a s2 + e2 s2 - ca cn a s4 + n s4 -
                                         relaxed-forms
@@ -1156,20 +1156,20 @@ end
 word reg-range
     let a n in
         0
-        while dup n < if a over + c@ dup 97 >= swap 122 <= and else 0 end do 1 + end
+        while dup n < if a over + u8@ dup 97 >= swap 122 <= and else 0 end do 1 + end
         let p in
             p 0 == if 0 0 0 0 0 0 0 ret end
             p
-            while dup n < if a over + c@ is_digit? else 0 end do 1 + end
+            while dup n < if a over + u8@ is_digit? else 0 end do 1 + end
             let d1 in
                 d1 p == d1 n >= or if 0 0 0 0 0 0 0 ret end
-                a d1 + c@ 45 != if 0 0 0 0 0 0 0 ret end
+                a d1 + u8@ 45 != if 0 0 0 0 0 0 0 ret end
                 d1 1 +
-                while dup n < if a over + c@ is_digit? else 0 end do 1 + end
+                while dup n < if a over + u8@ is_digit? else 0 end do 1 + end
                 let d2 in
                     d2 d1 1 + == if 0 0 0 0 0 0 0 ret end
                     d2
-                    while dup n < if a over + c@ dup 97 >= swap 122 <= and else 0 end do 1 + end
+                    while dup n < if a over + u8@ dup 97 >= swap 122 <= and else 0 end do 1 + end
                     n != if 0 0 0 0 0 0 0 ret end
                     a p
                     a p + d1 p - parse_int drop

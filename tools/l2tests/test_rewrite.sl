@@ -250,7 +250,7 @@ word in-asm
                     else out 0 da_push out! end
                 end
             end
-            level if out da_len for i in out 1 i da_set end end
+            level if out da_len for i in out i 1 da_set_at end end
             out
         end
     end

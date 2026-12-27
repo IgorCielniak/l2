@@ -140,9 +140,9 @@ word dw-path-make
             n 2 * 8 + ct-alloc 0
             let out k in
                 n for i in
-                    a i + c@
-                    dup '\\' == over '"' == or if '\\' out k + swap c! k 1 + k! end
-                    out k + swap c! k 1 + k!
+                    a i + u8@
+                    dup '\\' == over '"' == or if '\\' out k + swap u8! k 1 + k! end
+                    out k + swap u8! k 1 + k!
                 end
                 dw-paths DwPath.size oa-room
                 dw-paths @ dw-paths-len @ +
@@ -590,7 +590,7 @@ word dw-at-line
     drop 7 + dup 20 pf-dw-num
     let p id k in
         id dw-at!
-        p k + c@ ' ' == if p k + 1 + 20 pf-dw-num drop else 0 end dw-see-at!
+        p k + u8@ ' ' == if p k + 1 + 20 pf-dw-num drop else 0 end dw-see-at!
     end
 end
 
@@ -716,7 +716,7 @@ word dw-struct-named
                 n dw-structs-n!
             end
         end
-        dw-structs @ i + dup c@ 0 == if 1 c! else drop end
+        dw-structs @ i + dup u8@ 0 == if 1 u8! else drop end
     end
 end
 
@@ -735,7 +735,7 @@ word dw-kind-named
                 n dw-kinds-n!
             end
         end
-        dw-kinds @ i + dup c@ 0 == if 1 c! else drop end
+        dw-kinds @ i + dup u8@ 0 == if 1 u8! else drop end
     end
 end
 
@@ -795,7 +795,7 @@ end
 
 #dw-name-out [*, a:ptr | n:int] -> [*]
 # A name, NUL-ended.
-word dw-name-out let a n in n for k in a k + c@ pf-cfi-byte end 0 pf-cfi-byte end end
+word dw-name-out let a n in n for k in a k + u8@ pf-cfi-byte end 0 pf-cfi-byte end end
 
 #dw-list-end [*] -> [*]
 # The end of an entry's children.
@@ -937,7 +937,7 @@ word dw-var-out
     let v:DwVar in
         pf-cfi-out 1 ! pf-cfi-pend 0 !
         9 pf-cfi-byte
-        v.len@ for k in v.name@ k + c@ pf-cfi-byte end
+        v.len@ for k in v.name@ k + u8@ pf-cfi-byte end
         0 pf-cfi-byte pf-cfi-flush
         v.type@ dw-type-ref
         v dw-var-at
@@ -1153,7 +1153,7 @@ word dw-functions
                     "..@l2dw_m" type f 1 + put-dec ":" say
                     pf-cfi-out 1 ! pf-cfi-pend 0 !
                     4 pf-cfi-byte
-                    q.len@ for k in q.name@ k + c@ pf-cfi-byte end
+                    q.len@ for k in q.name@ k + u8@ pf-cfi-byte end
                     0 pf-cfi-byte 1 pf-cfi-byte
                     pf-cfi-flush pf-cfi-out 0 !
                     q.path@ q.path_len@ q.line@ dw-place-out
@@ -1173,11 +1173,11 @@ word dw-types
     begin
         0
         dw-kinds-n @ for i in
-            dw-kinds @ i + c@ 1 == if dw-kinds @ i + 2 c! drop 1 i dw-enum-out end
+            dw-kinds @ i + u8@ 1 == if dw-kinds @ i + 2 u8! drop 1 i dw-enum-out end
         end
         dw-structs-n @ for i in
-            dw-structs @ i + c@ 1 == if
-                dw-structs @ i + 2 c! drop 1
+            dw-structs @ i + u8@ 1 == if
+                dw-structs @ i + 2 u8! drop 1
                 i dw-struct-out
             end
         end

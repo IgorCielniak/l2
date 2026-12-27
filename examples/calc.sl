@@ -60,7 +60,7 @@ end
 # The byte at pos, 0 at the end of the line.
 word cur
     let c:Calc in
-        c.src@ let s:str in c.pos@ s.len < if s.ptr c.pos@ + c@ else 0 end end
+        c.src@ let s:str in c.pos@ s.len < if s.ptr c.pos@ + u8@ else 0 end end
     end
 end
 

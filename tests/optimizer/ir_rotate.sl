@@ -12,7 +12,7 @@ word upto 0 0 while dup 3 pick < do tuck + swap 1 + end drop nip end noinline
 word sum_cells 0 swap while dup @ 0 != do dup @ rot + swap 8 + end drop end noinline
 
 #strlen0 [* | p] -> [* | n]
-word strlen0 dup while dup c@ do 1 + end swap - end noinline
+word strlen0 dup while dup u8@ do 1 + end swap - end noinline
 
 #out [* | n] -> [*, a | b]
 word out

@@ -307,8 +307,8 @@ end
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
 word big_parse
     0 let a n neg in
-        n 0 > if a c@ dup 45 == swap 43 == or else 0 end if
-            a c@ 45 == neg!
+        n 0 > if a u8@ dup 45 == swap 43 == or else 0 end if
+            a u8@ 45 == neg!
             a 1 + a! n 1 - n!
         end
         n 0 <= if 0 0 ret end
@@ -334,7 +334,7 @@ end
 word big_to_str
     dup 8 + @
     let b n in
-        n 0 == if 1 halloc dup 48 c! 1 ret end
+        n 0 == if 1 halloc dup 48 u8! 1 ret end
         b 16 + n 1 - 8 * + @ 0
         with top td in
             top @
@@ -352,7 +352,7 @@ word big_to_str
                     end
                     i i @ 1 + !
                 end
-                b @ if p @ 45 c! end
+                b @ if p @ 45 u8! end
                 p @ len @
             end
         end

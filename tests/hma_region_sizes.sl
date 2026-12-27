@@ -7,7 +7,7 @@ import hma.sl
 
 #fill_end [*, p | n] -> [* | p]
 # Writes the last byte of the n bytes at p.
-word fill_end over + 1 - 7 c! end
+word fill_end over + 1 - 7 u8! end
 
 word main
     16 halloc                       # keeps the heap alive

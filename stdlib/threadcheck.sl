@@ -678,7 +678,7 @@ word __sync
         __Sync.size __mem
         let s:__Sync in
             a s.addr! b @ s.next! b s !
-            a __page_mark 1 c!
+            a __page_mark 1 u8!
             s
         end
     end
@@ -892,7 +892,7 @@ word __forget_syncs
         a -4096 band
         let p in
             while p e < do
-                p __page_mark c@ if
+                p __page_mark u8@ if
                     p a max p 4096 + e min
                     let x y in
                         while x y < do
@@ -1154,13 +1154,13 @@ end
 #__n [* | n:int] -> [*]
 word __n
     dup 9 > if dup 10 / __n end
-    10 % '0' + __line __line_n @ + swap c! 1 __line_n+!
+    10 % '0' + __line __line_n @ + swap u8! 1 __line_n+!
 end
 
 #__hex [* | n:int] -> [*]
 word __hex
     dup 15 > if dup 4 shr __hex end
-    15 band dup 10 < if '0' else 87 end + __line __line_n @ + swap c! 1 __line_n+!
+    15 band dup 10 < if '0' else 87 end + __line __line_n @ + swap u8! 1 __line_n+!
 end
 
 #__flush [*] -> [*]

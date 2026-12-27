@@ -67,10 +67,10 @@ word t_halloc_io
     "hello heap" dup halloc -rot memcpy
     2dup hp_puts
 
-    over 6 + 72 c!
-    over 7 + 69 c!
-    over 8 + 65 c!
-    over 9 + 80 c!
+    over 6 + 72 u8!
+    over 7 + 69 u8!
+    over 8 + 65 u8!
+    over 9 + 80 u8!
     2dup hp_puts
 
     drop hfree

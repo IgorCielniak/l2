@@ -9,7 +9,7 @@ import stdlib.sl
 word kinds
     0 0 0 0 let p n a b c i in
         while i n < do
-            p i + c@ let k in
+            p i + u8@ let k in
                 k 3 == k 5 == or k 7 == or if 0 c!
                 else c 0 == if a 1 + a! 1 c! end end
                 k 4 == if b a a! b! end
@@ -53,7 +53,7 @@ end noinline
 word main
     64 alloc
     let co in
-        64 for co r@ 1 - + r@ 13 * r@ 3 shr bxor 7 band c! end
+        64 for co r@ 1 - + r@ 13 * r@ 3 shr bxor 7 band u8! end
         co 64 kinds puti 32 putc puti 32 putc puti cr
         co 9 kinds puti 32 putc puti 32 putc puti cr
         co 0 kinds puti 32 putc puti 32 putc puti cr

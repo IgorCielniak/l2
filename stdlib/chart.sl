@@ -293,7 +293,7 @@ word __decimals
         x digits f>str_f
         let text:str in
             text "-0" starts_with? if
-                1 text.len for i in text.ptr i + c@ dup '1' >= swap '9' <= and if drop 0 end end
+                1 text.len for i in text.ptr i + u8@ dup '1' >= swap '9' <= and if drop 0 end end
                 if text swap 1 + swap 1 - text! end
             end
             sb text strbuf_append
@@ -337,8 +337,8 @@ word strbuf_append_amount
                     sb v digits __decimals drop
                     # the zeros at the end of a fraction
                     digits if
-                        while sb strbuf_data sb strbuf_len + 1 - c@ '0' == do sb sb strbuf_len 1 - strbuf_truncate drop end
-                        sb strbuf_data sb strbuf_len + 1 - c@ '.' == if sb sb strbuf_len 1 - strbuf_truncate drop end
+                        while sb strbuf_data sb strbuf_len + 1 - u8@ '0' == do sb sb strbuf_len 1 - strbuf_truncate drop end
+                        sb strbuf_data sb strbuf_len + 1 - u8@ '.' == if sb sb strbuf_len 1 - strbuf_truncate drop end
                     end
                 end
                 sb suffix strbuf_append
@@ -492,7 +492,7 @@ word __pick let c:Chart fine:str plain:str in c c.ascii@ if plain else fine end 
 word __eol
     let c:Chart in
         c.out@ let sb in
-            while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - c@ ' ' == else 0 end do
+            while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == else 0 end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
             sb "\n" strbuf_append drop
@@ -533,7 +533,7 @@ end
 # (a control character is written as `?`, in ASCII any that is not ASCII)
 word __glyph_width
     let c:Chart g:str in
-        g.ptr c@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or if 1 ret end end
+        g.ptr u8@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or if 1 ret end end
         g grapheme_width
     end
 end
@@ -552,7 +552,7 @@ word __label
                     c g __glyph_width
                     let gw in
                         w gw + room > if break end
-                        g.ptr c@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or end if c "?" __s else c g __s end
+                        g.ptr u8@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or end if c "?" __s else c g __s end
                         w gw + w!
                     end
                     rest text!
@@ -880,7 +880,7 @@ end
 # Takes the spaces off its end.
 word __trim
     let sb in
-        while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - c@ ' ' == else 0 end do
+        while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == else 0 end do
             sb sb strbuf_len 1 - strbuf_truncate drop
         end
     end
@@ -1000,8 +1000,8 @@ word __dot
                 g.sy@ 4 == if dy 3 == if 64 dx shl else 1 dx 3 * dy + shl end
                 else 1 dy g.sx@ * dx + shl end
             end
-            g.bits@ at + dup c@ rot bor c!
-            g.who@ at + who c!
+            g.bits@ at + dup u8@ rot bor u8!
+            g.who@ at + who u8!
         end
     end
 end
@@ -1155,11 +1155,11 @@ end
 # The character with those dots.
 word __put_cell
     let c:Chart g:__Grid at in
-        g.bits@ at + c@
+        g.bits@ at + u8@
         let bits in
             c.ascii@ if
                 c c.series@ da_len 1 > if
-                    g.who@ at + c@ 6 % match [0] => "*" [1] => "o" [2] => "+" [3] => "x" [4] => "=" [_] => "%" end
+                    g.who@ at + u8@ 6 % match [0] => "*" [1] => "o" [2] => "+" [3] => "x" [4] => "=" [_] => "%" end
                 else bits match [1] => "'" [2] => "." [_] => ":" end end
                 __s
             elif g.sy@ 4 == if
@@ -1196,8 +1196,8 @@ word __lines_rows
                         g.w@ for x in
                             row g.w@ * x +
                             let cell in
-                                g.bits@ cell + c@ if
-                                    g.who@ cell + c@ hue != if g.who@ cell + c@ hue! c hue __hue __color end
+                                g.bits@ cell + u8@ if
+                                    g.who@ cell + u8@ hue != if g.who@ cell + u8@ hue! c hue __hue __color end
                                     c g cell __put_cell
                                 else c " " __s end
                             end

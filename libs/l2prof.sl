@@ -140,7 +140,7 @@ word __lp_ulen
     0 0
     with a n i c in
         while i @ n @ < do
-            a @ i @ + c@ 192 band 128 != if c c @ 1 + ! end
+            a @ i @ + u8@ 192 band 128 != if c c @ 1 + ! end
             i i @ 1 + !
         end
         c @
@@ -243,7 +243,7 @@ word __lp_symbols
                             f 1 strlist_get
                             let ta tn in
                                 tn 1 == if
-                                    ta c@ 116 == ta c@ 84 == or if
+                                    ta u8@ 116 == ta u8@ 84 == or if
                                         f 2 strlist_get elf_word_symbol? if
                                             f 0 strlist_get parse_hex drop
                                             __lp_saddr @ swap da_push __lp_saddr!
@@ -515,7 +515,7 @@ end
 
 #__lp_fnv [*, h, addr | len] -> [* | h]
 word __lp_fnv
-    let a n in n for i in a i + c@ bxor 0x100000001b3 * end end
+    let a n in n for i in a i + u8@ bxor 0x100000001b3 * end end
 end
 wrapping
 
@@ -536,7 +536,7 @@ wrapping
 word l2prof_line_keys
     let pa pn a n in
         # (the name without its directories)
-        pn while dup 0 > if dup 1 - pa + c@ 47 != else 0 end do 1 - end
+        pn while dup 0 > if dup 1 - pa + u8@ 47 != else 0 end do 1 - end
         let b in 0xcbf29ce484222325 pa b + pn b - __lp_fnv end
         n 40 / 64 + da_new n 40 / 64 + hm_new 0
         let h0 keys seen i in
@@ -563,8 +563,8 @@ end
 #__lp_trim [*, addr | len] -> [*, addr | len]
 # Without the bytes up to a space at both ends.
 word __lp_trim
-    while dup if over c@ 33 < else 0 end do 1 - swap 1 + swap end
-    while dup if 2dup + 1 - c@ 33 < else 0 end do 1 - end
+    while dup if over u8@ 33 < else 0 end do 1 - swap 1 + swap end
+    while dup if 2dup + 1 - u8@ 33 < else 0 end do 1 - end
 end
 
 #__lp_nsamples [*] -> [* | n]
@@ -624,7 +624,7 @@ word __lp_tally
                 s @ 0 __lp_word
                 let w in
                     __lp_self @ w da_get 0 == if order @ w da_push order swap ! end
-                    __lp_self @ __lp_self @ w da_get 1 + w da_set
+                    __lp_self @ w __lp_self @ w da_get 1 + da_set_at
                 end
             end
             0
@@ -632,8 +632,8 @@ word __lp_tally
                 s @ over __lp_word
                 let w in
                     __lp_stamp @ w da_get s @ 1 + != if
-                        __lp_stamp @ s @ 1 + w da_set
-                        __lp_incl @ __lp_incl @ w da_get 1 + w da_set
+                        __lp_stamp @ w s @ 1 + da_set_at
+                        __lp_incl @ w __lp_incl @ w da_get 1 + da_set_at
                     end
                 end
                 1 +
@@ -774,9 +774,9 @@ word __lp_related
                             end
                             let o in
                                 o w @ != stamp @ o da_get s @ 1 + != and if
-                                    stamp @ s @ 1 + o da_set
+                                    stamp @ o s @ 1 + da_set_at
                                     counts @ o da_get 0 == if order @ o da_push order swap ! end
-                                    counts @ counts @ o da_get 1 + o da_set
+                                    counts @ o counts @ o da_get 1 + da_set_at
                                 end
                             end
                         end
@@ -826,7 +826,7 @@ end
 word __lp_count_str
     let a n in
         __lp_kmap @ a n smap_get if
-            nip __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot da_set ret
+            nip __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot swap da_set_at ret
         end
         2drop
         a n str_copy
@@ -945,7 +945,7 @@ word __lp_node
             __lp_ncount @ 0 da_push __lp_ncount!
             __lp_kids @ 0 da_push __lp_kids!
             __lp_kids @ p da_get dup 0 == if drop 4 da_new end
-            n da_push __lp_kids @ swap p da_set
+            n da_push __lp_kids @ p rot da_set_at
             __lp_child @ p 2097152 * nm + 1 + n hm_set __lp_child!
             n
         end
@@ -955,7 +955,7 @@ end
 #__lp_step [*, node | name] -> [* | node]
 # The child with the name, its count one more.
 word __lp_step
-    __lp_node dup __lp_ncount @ swap da_get 1 + over __lp_ncount @ -rot da_set
+    __lp_node dup __lp_ncount @ swap da_get 1 + over __lp_ncount @ -rot swap da_set_at
 end
 
 #__lp_cmp_node [*, a | b] -> [* | order]

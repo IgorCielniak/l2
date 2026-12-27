@@ -55,8 +55,8 @@ word word_byte? dup is_alpha? swap '\'' == or end
 # Where the word ends that begins at AT: AT itself when no letter is there.
 word word_end
     let line:str at in
-        at line.len < if line.ptr at + c@ is_alpha? else 0 end not if at ret end
-        while at line.len < if line.ptr at + c@ word_byte? else 0 end do at 1 + at! end
+        at line.len < if line.ptr at + u8@ is_alpha? else 0 end not if at ret end
+        while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
         at
     end
 end
@@ -69,7 +69,7 @@ word count_word
         f.words@ name intern nip
         let id in
             id f.counts@ da_len == if f.counts@ 0 da_push f.counts! end
-            f.counts@ dup id da_get 1 + id da_set
+            f.counts@ id over id da_get 1 + da_set_at
         end
         f.total@ 1 + f.total!
         name str_free

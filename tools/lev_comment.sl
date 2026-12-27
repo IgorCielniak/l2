@@ -115,8 +115,8 @@ end
 # Where a line's text starts and ends, without the spaces and tabs around it.
 word cm-text
     0 let a n s in
-        while s n < if a s + c@ dup 32 == swap 9 == or else 0 end do s 1 + s! end
-        while n s > if a n + 1 - c@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
+        while s n < if a s + u8@ dup 32 == swap 9 == or else 0 end do s 1 + s! end
+        while n s > if a n + 1 - u8@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
         s n
     end
 end
@@ -147,14 +147,14 @@ word cm-nest
                 while i n < do
                     a i + n i - sa cut starts_with? if
                         i cut + 0 let j num in
-                            while j n < if a j + c@ dup 48 >= swap 57 <= and else 0 end do num 10 * a j + c@ 48 - + 999999 min num! j 1 + j! end
+                            while j n < if a j + u8@ dup 48 >= swap 57 <= and else 0 end do num 10 * a j + u8@ 48 - + 999999 min num! j 1 + j! end
                             a j + n j - sa cut + sn cut - starts_with? if
                                 sb sa cut strbuf_append num dir + 0 max dup if strbuf_append_int else drop end sa cut + sn cut - strbuf_append drop
                                 j sn cut - + i! continue
                             end
                         end
                     end
-                    sb a i + c@ strbuf_append_char drop
+                    sb a i + u8@ strbuf_append_char drop
                     i 1 + i!
                 end
                 a n str_free sb strbuf_detach
@@ -214,7 +214,7 @@ word cm-look
                         back 0 < if
                             1 back! s ind! a s str_copy in_! ia!
                         else
-                            0 while dup ind s min < if a over + c@ ia 2 pick + c@ == else 0 end do 1 + end ind!
+                            0 while dup ind s min < if a over + u8@ ia 2 pick + u8@ == else 0 end do 1 + end ind!
                         end
                         a s + e s - la ln ra rn cm-ends + 0 == if 0 back! end
                     end

@@ -45,7 +45,7 @@ word FILLED
     64 alloc
     let p in
         p "seven" strcpy drop
-        p 4 + c@
+        p 4 + u8@
         p 64 free
     end
     literal

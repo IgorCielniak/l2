@@ -296,7 +296,7 @@ word out-show
                 n 0 <= if break end
                 n g_hidden_at+!
                 b n write_buf
-                b n 1 - + c@ last!
+                b n 1 - + u8@ last!
             end
         again
         last 10 != if "\n" write_buf end
@@ -446,7 +446,7 @@ word thr-gone?
     let a n in
         # (PID (NAME) STATE: a name may have a parenthesis)
         a n ")" last_index_of
-        let k in k 0 < if 1 else a k + 2 + c@ 'Z' == end end
+        let k in k 0 < if 1 else a k + 2 + u8@ 'Z' == end end
         a n str_free
     end
 end
@@ -1033,7 +1033,7 @@ word program-moved
     let d in
         g_elf @ g_lines @ g_inl @ d elf_move
         d g_bias+! d g_text_lo+! d g_text_hi+! d g_main_dtop+! d g_main_rtop+!
-        bp-count for i in g_bps @ i bp-addr d + i 4 * da_set end
+        bp-count for i in g_bps @ i bp-addr d + i 4 * swap da_set_at end
     end
 end
 
@@ -1138,9 +1138,9 @@ word status-field
             k 0 < if "0" ret end
             a k + nn + n k - nn -
             let p pn in
-                while pn if p c@ 33 < else 0 end do p 1 + p! pn 1 - pn! end
+                while pn if p u8@ 33 < else 0 end do p 1 + p! pn 1 - pn! end
                 0
-                while dup pn < if p over + c@ 33 >= else 0 end do 1 + end
+                while dup pn < if p over + u8@ 33 >= else 0 end do 1 + end
                 p swap
             end
         end
@@ -1416,7 +1416,7 @@ end
 
 #bps-forget [*] -> [*]
 # The program is gone, and its int3s with it.
-word bps-forget bp-count for i in g_bps @ -1 i 4 * 2 + da_set end end
+word bps-forget bp-count for i in g_bps @ i 4 * 2 + -1 da_set_at end end
 
 #leave-signals [*, sig-word] -> [*]
 # SIGINT, SIGTERM and SIGHUP blocked (or no more): with the int3s in a
@@ -1439,10 +1439,10 @@ word bps-insert
                         # (another breakpoint at the address is in already)
                         -1 i upto let j in j bp-addr a == g_bps @ j 4 * 2 + da_get 0 >= and if drop j end end end
                         0 < if
-                            g_bps @ v 255 band i 4 * 2 + da_set
+                            g_bps @ i 4 * 2 + v 255 band da_set_at
                             a v -256 band 204 bor poke
                         else
-                            g_bps @ -2 i 4 * 2 + da_set
+                            g_bps @ i 4 * 2 + -2 da_set_at
                         end
                     end
                 end
@@ -1462,7 +1462,7 @@ word bps-remove
             let b in
                 b 0 >= if i bp-addr dup peek -256 band b bor poke end
             end
-            g_bps @ -1 i 4 * 2 + da_set
+            g_bps @ i 4 * 2 + -1 da_set_at
             i
         end
     end
@@ -1602,7 +1602,7 @@ word file-shown
     file-name
     let a n in
         n g_cwdn @ > if
-            a n g_cwd @ g_cwdn @ starts_with? a g_cwdn @ + c@ 47 == and if
+            a n g_cwd @ g_cwdn @ starts_with? a g_cwdn @ + u8@ 47 == and if
                 a g_cwdn @ + 1 + n g_cwdn @ - 1 - ret
             end
         end
@@ -1617,7 +1617,7 @@ word source-line
         f 1 < f g_files @ da_len > or if 0 0 0 ret end
         g_files @ f 1 - da_get not if
             f file-name file_read not if 2drop 0 0 0 ret end
-            lines g_files @ swap f 1 - da_set
+            lines g_files @ f 1 - rot da_set_at
         end
         g_files @ f 1 - da_get
         let sl in
@@ -2207,7 +2207,7 @@ word text-names?
         ya yn "len" streq ya yn "n" streq or if 1 ret end
         # (addr2 len2)
         xn 5 == yn 4 == and if
-            xa 4 "addr" streq ya 3 "len" streq and xa 4 + c@ ya 3 + c@ == and if 1 ret end
+            xa 4 "addr" streq ya 3 "len" streq and xa 4 + u8@ ya 3 + u8@ == and if 1 ret end
         end
         ya yn "_len" strip_suffix dup not if drop "_n" strip_suffix end
         let ba bn found in
@@ -2314,7 +2314,7 @@ word expr-value
         p n + 16 da_new 1
         let stop st kind in
             while p stop < do
-                p c@ p 1 + p!
+                p u8@ p 1 + p!
                 let op in
                     op 0x76 == op 0x7d == or if
                         p 16 sleb_decode p + p!
@@ -2635,8 +2635,8 @@ end
 word ev-word
     let a n alone in
         a n parse_int if ev-push ret end drop
-        n 3 == if a c@ 39 == a 2 + c@ 39 == and else 0 end if a 1 + c@ ev-push ret end
-        a c@ 34 == n 1 > and if
+        n 3 == if a u8@ 39 == a 2 + u8@ 39 == and else 0 end if a 1 + u8@ ev-push ret end
+        a u8@ 34 == n 1 > and if
             g_lits @ strbuf_len LITERALS +
             let at in
                 # (and zeros: cells are read from it)
@@ -2647,7 +2647,7 @@ word ev-word
         end
         a n local-named dup 0 >= if alone ev-local ret end drop
         # (&NAME: the address of the local's cell)
-        n 1 > if a c@ '&' == else 0 end if
+        n 1 > if a u8@ '&' == else 0 end if
             a 1 + n 1 - local-named
             let i in
                 i 0 >= i TR_LOCAL < and if
@@ -2679,7 +2679,7 @@ word ev-word
             ret
         end
         a n global-named if alone if 8 0 ev-load else ev-push end ret end drop
-        a c@ 48 >= a c@ 57 <= and a c@ 45 == or if a n str>float if ev-push -1 g_ev_type! ret end drop end
+        a u8@ 48 >= a u8@ 57 <= and a u8@ 45 == or if a n str>float if ev-push -1 g_ev_type! ret end drop end
         "unknown word '" a n str_cat "' (print has some of L2's words: see help)" str_cat 2dup cannot str_free
     end
 end
@@ -2691,16 +2691,16 @@ word expr-words
         strlist_new 0
         let sl i in
             begin
-                while i n < if a i + c@ 33 < else 0 end do i 1 + i! end
+                while i n < if a i + u8@ 33 < else 0 end do i 1 + i! end
                 i n >= if break end
-                i a i + c@ 34 ==
+                i a i + u8@ 34 ==
                 let from text in
                     i 1 + i!
                     text if
-                        while i n < if a i + c@ 34 != else 0 end do i 1 + i! end
+                        while i n < if a i + u8@ 34 != else 0 end do i 1 + i! end
                         i 1 + n min i!
                     else
-                        while i n < if a i + c@ 32 > else 0 end do i 1 + i! end
+                        while i n < if a i + u8@ 32 > else 0 end do i 1 + i! end
                     end
                     sl a from + i from - strlist_push sl!
                 end
@@ -2865,7 +2865,7 @@ word file-is?
         let na nn in
             na nn fa fn streq
             na nn fa fn ends_with? fn nn < and if
-                na nn fn - 1 - + c@ 47 == or
+                na nn fn - 1 - + u8@ 47 == or
             end
         end
     end

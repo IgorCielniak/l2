@@ -471,7 +471,7 @@ test "a key whose column is not there has no value to go to"
     # (a file that is damaged so that its statement says something else)
     "books.db" scratch-path let path:str in
         path file_read assert-true let text:str in
-            text "KEY(tag" index_of let at in at 0 > assert-true text.ptr at + 4 + 'x' c! end
+            text "KEY(tag" index_of let at in at 0 > assert-true text.ptr at + 4 + 'x' u8! end
             path text file_write 0 > assert-true
         end
     end
@@ -721,7 +721,7 @@ test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
                         1 rng 5 rng_below shl for
                             # (half of it where a page's cells are listed)
                             rng 2 rng_below if rng hurt.len rng_below else rng hurt.len 4096 / rng_below 4096 * rng 100 rng_below + end
-                            hurt.ptr + rng 4 rng_below match [0] => 0 [1] => 255 [2] => 128 [_] => rng 256 rng_below end c!
+                            hurt.ptr + rng 4 rng_below match [0] => 0 [1] => 255 [2] => 128 [_] => rng 256 rng_below end u8!
                         end
                         "hurt.db" scratch-path hurt.ptr rng 10 rng_below if hurt.len else rng hurt.len rng_below end file_write 0 >= assert-true
                         hurt str_free
@@ -822,8 +822,8 @@ word stopped-after
         screen "stopped after " index_of screen drop let at s in
             0 let n in
                 at 14 + s + at!
-                while at c@ '0' - 10 u< at c@ ',' == or do
-                    at c@ ',' != if n 10 * at c@ '0' - + n! end
+                while at u8@ '0' - 10 u< at u8@ ',' == or do
+                    at u8@ ',' != if n 10 * at u8@ '0' - + n! end
                     at 1 + at!
                 end
                 n most < 1 assert=

@@ -62,13 +62,13 @@ word pg-source-line
     swap dup File.start@ swap File.end@
     let ln p e in
         ln 1 - for
-            while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+            while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
             p e >= if 0 0 0 ret end
             p 1 + p!
         end
         0
         let k in
-            while p k + e < if p k + c@ '\n' != else 0 end do k 1 + k! end
+            while p k + e < if p k + u8@ '\n' != else 0 end do k 1 + k! end
             p k 1
         end
     end
@@ -580,10 +580,10 @@ word pm-note-made
             # (struct, cstruct or cunion: the word before the name)
             gen-at GenAt.at@ 1 -
             let q in
-                while q c@ c-space? do q 1 - q! end
+                while q u8@ c-space? do q 1 - q! end
                 q 1 +
                 let qe in
-                    while q 1 - c@ dup 0 != swap c-space? not and do q 1 - q! end
+                    while q 1 - u8@ dup 0 != swap c-space? not and do q 1 - q! end
                     e q qe q - gen-at GenAt.file@ gen-at GenAt.line@ q col-of pm-note-add
                 end
             end
@@ -739,7 +739,7 @@ word pm-reached?
             kept hfree
         end
     end
-    pm-num pm-rch @ + c@
+    pm-num pm-rch @ + u8@
 end
 
 #pg-handled? [*] -> [* | flag]
@@ -955,7 +955,7 @@ word pm-field
     let f:FieldRec m in
         f.access@ match
             [2 | 4 | 6] => 0
-            [1] => f.type@ let a in a c@ 'u' == a 6 "size_t" s= f.type_len@ 6 == and or not end
+            [1] => f.type@ let a in a u8@ 'u' == a 6 "size_t" s= f.type_len@ 6 == and or not end
             [_] => 1
         end
         let sg in m "signed?" 0 sg map-sput end
@@ -1364,7 +1364,7 @@ global plg-bestd
 word plg-try
     let a n in
         # (a directory without its /)
-        n 0 > if a n + 1 - c@ '/' != else 0 end if
+        n 0 > if a n + 1 - u8@ '/' != else 0 end if
             ct-tb-n @
             let s in a n tb-append '/' tb-byte s tb-take str-text end
         else a n end
@@ -1501,7 +1501,7 @@ end
 # The plugin NAME[=ARG] loaded.
 word plg-one
     let a n in
-        n 1 > if a c@ ':' == else 0 end if a 1 + a! n 1 - n! plg-own 1 ! end
+        n 1 > if a u8@ ':' == else 0 end if a 1 + a! n 1 - n! plg-own 1 ! end
         a n '=' index_of_byte
         let k in
             plg-arg k 0 < if 0 else a k + 1 + n k - 1 - ct-str end !
@@ -1625,7 +1625,7 @@ word b-program-point-code
             while n 0 > do
                 a n '\n' index_of_byte dup 0 < if drop n end
                 let m in
-                    0 while dup m < if dup a + c@ 32 == else 0 end do 1 + end
+                    0 while dup m < if dup a + u8@ 32 == else 0 end do 1 + end
                     let sp in sp m < if "    " tb-append a sp + m sp - tb-append '\n' tb-byte end end
                     a m + 1 + a! n m - 1 - n!
                 end
@@ -1964,7 +1964,7 @@ word bn-names
             0 bn-peek
             let a n in
                 # (NAME:KIND)
-                n for a n r@ - + c@ ':' == n r@ != and if n r@ - n! break end end
+                n for a n r@ - + u8@ ':' == n r@ != and if n r@ - n! break end end
                 bn-sc @ 1 a n ct-str list-push
             end
             l 3 bn-next list-push
@@ -2031,7 +2031,7 @@ word bn-flat
     list-make
     let m a n l in
         while bn-i @ bn-l @ @ < if 0 a n bn-is? not else 0 end do
-            a c@ '`' == if l 8 bn-next "token" bn-new list-push else l 8 bn-node list-push end
+            a u8@ '`' == if l 8 bn-next "token" bn-new list-push else l 8 bn-node list-push end
         end
         m "children" 2 l map-sput
         bn-i @ bn-l @ @ < if m "end" 3 bn-next map-sput end
@@ -2074,8 +2074,8 @@ end
 # or a word, which may be a macro that opens a block.
 word bn-leaf
     let t a n in
-        a c@ '"' == if t "str" bn-new ret end
-        a c@ '\'' == n 2 > and if t "char" bn-new ret end
+        a u8@ '"' == if t "str" bn-new ret end
+        a u8@ '\'' == n 2 > and if t "char" bn-new ret end
         tok a ! tok-len n !
         a n num-line? if
             parse-number if
@@ -2087,13 +2087,13 @@ word bn-leaf
             parse-float nip if t "float" bn-new ret end
         end
         a n bn-local? if t "local" bn-new dup "name" 1 a n ct-str map-sput ret end
-        n 1 > if a n + 1 - c@ '!' == a n 1 - bn-local? and else 0 end if
+        n 1 > if a n + 1 - u8@ '!' == a n 1 - bn-local? and else 0 end if
             t "local" bn-new dup "name" 1 a n 1 - ct-str map-sput dup "set" 0 1 map-sput ret
         end
         local-add? if a n 2 - bn-local? else 0 end if
             t "local" bn-new dup "name" 1 a n 2 - ct-str map-sput dup "set" 0 1 map-sput dup "add" 0 1 map-sput ret
         end
-        a c@ '&' == n 1 > and if
+        a u8@ '&' == n 1 > and if
             a 1 + n 1 - bn-local? if
                 t "local" bn-new dup "name" 1 a 1 + n 1 - ct-str map-sput dup "address" 0 1 map-sput ret
             end
@@ -2622,19 +2622,19 @@ word place-token
             end
             a
             n 0 == if 0 ret end
-            a c@ '"' == a c@ '\'' == or if
-                c@
+            a u8@ '"' == a u8@ '\'' == or if
+                u8@
                 let q in
                     a 1
                     let i in
-                        while i n < if a i + c@ q != else 0 end do a i + c@ '\\' == if 2 else 1 end i + i! end
+                        while i n < if a i + u8@ q != else 0 end do a i + u8@ '\\' == if 2 else 1 end i + i! end
                         i 1 + n min
                     end
                 end
             else
                 drop 0
                 let i in
-                    while i n < if a i + c@ dup 33 < swap alias-sep? or not else 0 end do i 1 + i! end
+                    while i n < if a i + u8@ dup 33 < swap alias-sep? or not else 0 end do i 1 + i! end
                     a i 1 max
                 end
             end
@@ -2777,8 +2777,8 @@ end
 # The names in a token's text.
 word token-words-counted
     let m:Map a k in
-        a c@ dup '"' == over '\'' == or swap '`' == or if ret end
-        a c@ '&' == k 1 > and if a 1 + a! k 1 - k! end
+        a u8@ dup '"' == over '\'' == or swap '`' == or if ret end
+        a u8@ '&' == k 1 > and if a 1 + a! k 1 - k! end
         m a k word-counted
         a 1 + k 1 - ':' index_of_byte
         let i in
@@ -2792,20 +2792,20 @@ end
 word body-words-counted
     let m:Map p e in
         while p e < do
-            p c@
+            p u8@
             let c in
                 c ';' == if
-                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                    while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
                 elif c '\'' == c '"' == or c '`' == or if
                     p 1 + p!
-                    while p e < if p c@ c != p c@ '\n' != and else 0 end do p 1 + p! end
+                    while p e < if p u8@ c != p u8@ '\n' != and else 0 end do p 1 + p! end
                     p 1 + p!
                 elif c asm-gap? if
                     p 1 + p!
                 else
                     p
                     let from in
-                        while p e < if p c@ asm-gap? not else 0 end do p 1 + p! end
+                        while p e < if p u8@ asm-gap? not else 0 end do p 1 + p! end
                         m from p from - word-counted
                     end
                 end
@@ -2849,7 +2849,7 @@ end
 # The operation (0: past the last) is what the pattern's name says.
 word op-named?
     let o:LogOp a n in
-        n 1 > if a c@ '%' == else 0 end if a 1 + n 1 - op-kind-is? else -1 end
+        n 1 > if a u8@ '%' == else 0 end if a 1 + n 1 - op-kind-is? else -1 end
         dup 0 >= if o swap op-of? ret end drop
         o if o.kind@ 3 == else 0 end if o.a@ o.n@ a n s= else 0 end
     end

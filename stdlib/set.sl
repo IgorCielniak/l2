@@ -84,7 +84,7 @@ word iset_clear hm_clear end
 word iset_each
     0 with s fn i in
         while i @ s @ hm_cap < do
-            s @ hm_flags i @ + c@ 1 == if
+            s @ hm_flags i @ + u8@ 1 == if
                 s @ hm_keys i @ 8 * + @ fn @ qcall
             end
             i i @ 1 + !
@@ -225,7 +225,7 @@ word sset_insert
             dup 8 + @ 0 == if s 24 + dup @ 1 + ! end
             dup r> !
             dup 8 + n 1 + halloc
-            dup p n memcpy + 0 c!
+            dup p n memcpy + 0 u8!
             !
             dup 16 + n !
             dup 24 + 0 !

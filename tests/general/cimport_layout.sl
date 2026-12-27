@@ -21,10 +21,10 @@ word main
     # writes them: flags 5 and more 17 in byte 56, big's low byte next)
     outer_t.size alloc
     dup fill
-    dup 56 + c@ p
-    dup 57 + c@ p
-    dup outer_t.ch.offset + c@ putc cr
-    dup outer_t.uc.offset + c@ p
+    dup 56 + u8@ p
+    dup 57 + u8@ p
+    dup outer_t.ch.offset + u8@ putc cr
+    dup outer_t.uc.offset + u8@ p
     outer_t.size free
     3.0 half pf
     3.0 half2 pf

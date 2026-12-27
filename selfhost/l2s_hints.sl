@@ -88,9 +88,9 @@ end
 # The next word of the line (start = end when there is none).
 word hint-token
     let p e in
-        while p e < if p c@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
+        while p e < if p u8@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
         p
-        while p e < if p c@ 32 > else 0 end do p 1 + p! end
+        while p e < if p u8@ 32 > else 0 end do p 1 + p! end
         p
     end
 end
@@ -118,7 +118,7 @@ end
 word hint-name
     let a n sort fa fn in
         n 0 == if ret end
-        a c@ '_' == a c@ '#' == or a c@ '$' == or n 2 < if 0 else a n "$" has-text? end or
+        a u8@ '_' == a u8@ '#' == or a u8@ '$' == or n 2 < if 0 else a n "$" has-text? end or
         a n "main" s= or a n "plugin-init" s= or if ret end
         hint-names-n @ hint-names-cap @ == if
             hint-names-cap @ 2 * 4096 max let cap in
@@ -143,7 +143,7 @@ word hint-modifier
             e p - k > if e k - k m k s= else 0 end not if ret end
         end
         p 1 + p!
-        p while dup e < if dup c@ '"' != else 0 end do 1 + end
+        p while dup e < if dup u8@ '"' != else 0 end do 1 + end
         p - let n in p n 0 fa fn hint-name end
     end
 end
@@ -160,7 +160,7 @@ word hint-line
                 s t over - hint-definer? if
                     p e hint-token let a z in
                         # (a template's name goes to its parenthesis)
-                        a while dup z < if dup c@ '(' != else 0 end do 1 + end z!
+                        a while dup z < if dup u8@ '(' != else 0 end do 1 + end z!
                         a z a -
                         s t over - hint-type? if 1 elif s t over - "global" s= s t over - "sized_global" s= or if 2 else 0 end
                         fa fn hint-name
@@ -226,13 +226,13 @@ word hint-file
             p n + let e in
                 while p e < do
                     p
-                    while dup e < if dup c@ '\n' != else 0 end do 1 + end
+                    while dup e < if dup u8@ '\n' != else 0 end do 1 + end
                     let q in
                         q p > if
-                            p c@ dup 'a' >= over 'z' <= and swap ':' == or if p q fa fn hint-line end
-                            p c@ ' ' == if
+                            p u8@ dup 'a' >= over 'z' <= and swap ':' == or if p q fa fn hint-line end
+                            p u8@ ' ' == if
                                 p q hint-token drop p!
-                                p q < if p c@ '"' == else 0 end if p q fa fn hint-modifier end
+                                p q < if p u8@ '"' == else 0 end if p q fa fn hint-modifier end
                             end
                         end
                         q 1 + p!
@@ -474,7 +474,7 @@ word top-end-hint
             while p r.ops_end@ < do
                 p.kind@ dup 3 == swap 12 == or if
                     p.a@ p.n@ let a n in
-                        n 0 > if a c@ '`' != a n find-name 0 == and a n ct-builtin-id 0 == and else 0 end if
+                        n 0 > if a u8@ '`' != a n find-name 0 == and a n ct-builtin-id 0 == and else 0 end if
                             a n std-hint left 1 - left! left 0 == or if ret end
                         end
                     end

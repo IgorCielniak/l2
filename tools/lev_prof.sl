@@ -102,7 +102,7 @@ end
 #text-word [*, addr | len] -> [*, addr, len, word | word_len]
 # The text after its first word (and the spaces before it), and the word.
 word text-word
-    while dup if over c@ 32 == else 0 end do 1 - swap 1 + swap end
+    while dup if over u8@ 32 == else 0 end do 1 - swap 1 + swap end
     2dup 32 index_of_byte dup 0 < if drop dup end
     let a n k in a k + n k - a k end
 end
@@ -113,13 +113,13 @@ end
 word def-line
     let a n in
         n 6 < if "" 0 ret end
-        a c@ 33 < if "" 0 ret end
+        a u8@ 33 < if "" 0 ret end
         a n text-word
         2dup "inline" streq if 2drop text-word end
         2dup "word" streq if 2drop text-word 2swap 2drop 1 ret end
         2dup ":asm" streq if 2drop text-word 2swap 2drop 2 ret end
         2dup "test" streq if 2drop
-            while dup if over c@ 34 != else 0 end do 1 - swap 1 + swap end
+            while dup if over u8@ 34 != else 0 end do 1 - swap 1 + swap end
             dup 2 < if 2drop "" 0 ret end
             over 1 + over 1 - 34 index_of_byte dup 0 < if drop 2drop "" 0 ret end
             2 + nip 3 ret
@@ -242,7 +242,7 @@ word ms-line
         m.lines@ f da_get dup 0 == if
             drop m.nlines@ f da_get 1 + 16 *
             let n in n halloc dup n 0 memset end
-            dup m.lines@ swap f da_set
+            dup m.lines@ f rot da_set_at
         end
         l m.nlines@ f da_get min 0 max 16 * +
     end
@@ -770,7 +770,7 @@ word ms-drop-buf
                     m.srcs@ da_len 3 / for j in
                         m.srcs@ j 3 * da_get b == if
                             m.srcs@ j 3 * 2 + da_get dup if dsrc-free else drop end
-                            m.srcs@ 0 j 3 * da_set m.srcs@ -1 j 3 * 1 + da_set m.srcs@ 0 j 3 * 2 + da_set
+                            m.srcs@ j 3 * 0 da_set_at m.srcs@ j 3 * 1 + -1 da_set_at m.srcs@ j 3 * 2 + 0 da_set_at
                         end
                     end
                 end

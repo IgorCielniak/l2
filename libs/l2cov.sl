@@ -60,8 +60,8 @@ end
 #__lc_strip [*, addr | len] -> [*, addr | len]
 # Without whitespace at either end.
 word __lc_strip
-    while dup 0 > if 2dup + 1 - c@ __lc_ws? else 0 end do 1 - end
-    while dup 0 > if over c@ __lc_ws? else 0 end do 1 - swap 1 + swap end
+    while dup 0 > if 2dup + 1 - u8@ __lc_ws? else 0 end do 1 - end
+    while dup 0 > if over u8@ __lc_ws? else 0 end do 1 - swap 1 + swap end
 end
 
 #__lc_put [*, addr | len] -> [*]
@@ -134,7 +134,7 @@ word __lc_load
                                     line __lc_push
                                     f 2 strlist_get str_copy swap __lc_push __lc_push
                                     # (the index is the point's, among the points)
-                                    __lc_points @ da_len 6 / dup bn < if ba + c@ 0 != else drop 0 end
+                                    __lc_points @ da_len 6 / dup bn < if ba + u8@ 0 != else drop 0 end
                                     __lc_push
                                 end
                             end
@@ -206,7 +206,7 @@ word __lc_index
             end
             i @ __lc_file_of
             let fi in
-                __lc_maxl @ i @ 2 __lc_point __lc_maxl @ fi da_get max fi da_set
+                __lc_maxl @ i @ 2 __lc_point __lc_maxl @ fi da_get max fi swap da_set_at
             end
             # (a word ran when any of its points did)
             i @ 3 __lc_point i @ 4 __lc_point
@@ -229,7 +229,7 @@ word __lc_index
         while i @ n @ < do
             __lc_state @ i @ __lc_file_of da_get i @ 2 __lc_point
             dup 0 >= if
-                + dup c@ i @ 5 __lc_point if 2 else 1 end max c!
+                + dup u8@ i @ 5 __lc_point if 2 else 1 end max u8!
             else
                 2drop
             end
@@ -248,7 +248,7 @@ end
 # Whether there is a byte i and it is whitespace.
 word __lc_sp?
     let a n i in
-        i n < dup if drop a i + c@ __lc_ws? end
+        i n < dup if drop a i + u8@ __lc_ws? end
     end
 end
 
@@ -300,7 +300,7 @@ end
 word __lc_ran?
     with st m to mx in
         while m @ to @ < m @ mx @ <= and do
-            st @ m @ + c@ 2 == if 1 ret end
+            st @ m @ + u8@ 2 == if 1 ret end
             m m @ 1 + !
         end
         0
@@ -355,7 +355,7 @@ word __lc_under?
     let pa pn da dn in
         pa pn da dn starts_with? not if 0 ret end
         pn dn > not if 0 ret end
-        pa dn + c@ '/' ==
+        pa dn + u8@ '/' ==
     end
 end
 
@@ -375,7 +375,7 @@ word __lc_file
             0 0 1
             with ran total k in
                 while k @ mx <= do
-                    st k @ + c@ dup 0 > if total total @ 1 + ! end
+                    st k @ + u8@ dup 0 > if total total @ 1 + ! end
                     2 == if ran ran @ 1 + ! end
                     k k @ 1 + !
                 end
@@ -386,7 +386,7 @@ word __lc_file
                 let src in
                     k 1 !
                     while k @ mx <= do
-                        st k @ + c@ 1 == if
+                        st k @ + u8@ 1 == if
                             "  not run " __lc_append k @ __lc_int ": " __lc_append
                             k @ src strlist_len <= if
                                 src k @ 1 - strlist_get __lc_strip

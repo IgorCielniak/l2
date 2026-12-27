@@ -347,7 +347,7 @@ end
 word strip-root
     let p pn r rn in
         p pn r rn starts_with? pn rn > and if
-            p rn + c@ '/' == if p rn + 1 + pn rn - 1 - 1 ret end
+            p rn + u8@ '/' == if p rn + 1 + pn rn - 1 - 1 ret end
         end
         p pn 0
     end
@@ -359,7 +359,7 @@ end
 # it (a usage error when it is in neither).
 word tidy-path
     while 2dup "./" starts_with? do 2 - swap 2 + swap end
-    while dup 1 > if 2dup + 1 - c@ '/' == else 0 end do 1 - end
+    while dup 1 > if 2dup + 1 - u8@ '/' == else 0 end do 1 - end
     2dup "/" starts_with? if
         2dup g_root0 @ g_root0n @ strip-root if 2swap 2drop ret end 2drop
         2dup g_root1 @ g_root1n @ strip-root if 2swap 2drop ret end 2drop
@@ -898,7 +898,7 @@ word first-diff
         let n in
             0
             while dup 4096 + n <= if a over + b 2 pick + 4096 memeq else 0 end do 4096 + end
-            while dup n < if a over + c@ b 2 pick + c@ == else 0 end do 1 + end
+            while dup n < if a over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
         end
     end
 end
@@ -908,7 +908,7 @@ end
 word line-start
     let a k in
         k
-        while dup 0 > if a over + 1 - c@ 10 != else 0 end do 1 - end
+        while dup 0 > if a over + 1 - u8@ 10 != else 0 end do 1 - end
     end
 end
 
@@ -969,7 +969,7 @@ word db-label?
     trim
     let a n in
         n 0 == if 1 ret end
-        a n + 1 - c@ ':' != if 0 ret end
+        a n + 1 - u8@ ':' != if 0 ret end
         a n 32 index_of_byte 0 <
     end
 end
@@ -986,7 +986,7 @@ word db-line?
             n k - 3 > not if 0 ret end
             1
             n k - 3 - upto
-                a k + 3 + + c@
+                a k + 3 + + u8@
                 dup is_digit? over 44 == or swap 32 == or and
             end
         end
@@ -1016,7 +1016,7 @@ word db-decode
         with k v any in
             sb a k @ strbuf_append "`" strbuf_append drop
             n k @ - upto
-                a k @ + + c@
+                a k @ + + u8@
                 dup is_digit? if
                     '0' - v @ 10 * + v swap ! any 1 !
                 else
@@ -1095,7 +1095,7 @@ word code-only
         0 0 0 10
         with at q sp last in
             while at @ n < do
-                a at @ + c@
+                a at @ + u8@
                 let c in
                     c 10 == if
                         last @ 10 != if 10 strbuf_append_char end
@@ -1104,7 +1104,7 @@ word code-only
                         c strbuf_append_char last c !
                         c '\\' == q @ '`' == and at @ 1 + n < and if
                             at @ 1 + at swap !
-                            a at @ + c@ strbuf_append_char
+                            a at @ + u8@ strbuf_append_char
                         elif c q @ == if
                             q 0 !
                         end
@@ -1136,10 +1136,10 @@ word labels-renamed
     let a n in
         n 16 + strbuf_new 1024 smap_new 0 0 let sb names at seen in
             while at n < do
-                a at + c@ label-byte? if
-                    at while dup n < and-if dup a + c@ label-byte? end do 1 + end let to in
+                a at + u8@ label-byte? if
+                    at while dup n < and-if dup a + u8@ label-byte? end do 1 + end let to in
                         a at + to at - let w wn in
-                            wn 2 > and-if w c@ 'L' == end and-if w 1 + c@ '_' == end if
+                            wn 2 > and-if w u8@ 'L' == end and-if w 1 + u8@ '_' == end if
                                 names w wn smap_get rot drop not if
                                     drop seen 1 + seen!
                                     names w wn seen smap_set names!
@@ -1151,7 +1151,7 @@ word labels-renamed
                         to at!
                     end
                 else
-                    sb a at + c@ strbuf_append_char drop
+                    sb a at + u8@ strbuf_append_char drop
                     at 1 + at!
                 end
             end

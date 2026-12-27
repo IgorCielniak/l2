@@ -839,7 +839,7 @@ word __build_ms_us
     0 0 0
     let a n v frac point in
         n for i in
-            a i + c@
+            a i + u8@
             let ch in
                 ch '.' == if
                     1 point!
@@ -1003,7 +1003,7 @@ word build-cpus
         0
         let got count in
             got 0 max for i in
-                m i + c@
+                m i + u8@
                 let b in 8 for k in b k shr 1 band count + count! end end
             end
             m hfree
@@ -1049,7 +1049,7 @@ word build-option
                 i 1 + arg
                 let a an in
                     an nn > a an na nn starts_with? and if
-                        a nn + c@ '=' == if a nn + 1 + va! an nn - 1 - vn! 1 found! end
+                        a nn + u8@ '=' == if a nn + 1 + va! an nn - 1 - vn! 1 found! end
                     end
                 end
             end
@@ -1112,12 +1112,12 @@ word __build_number_after
         dup 0 < if drop -1 ret end
         kn +
         let i in
-            while i n < if a i + c@ 32 == else 0 end do i 1 + i! end
+            while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
             i n >= if -1 ret end
-            a i + c@ is_digit? not if -1 ret end
+            a i + u8@ is_digit? not if -1 ret end
             0
-            while i n < if a i + c@ is_digit? else 0 end do
-                10 * a i + c@ 48 - +
+            while i n < if a i + u8@ is_digit? else 0 end do
+                10 * a i + u8@ 48 - +
                 i 1 + i!
             end
         end
@@ -1386,7 +1386,7 @@ end
 word __build_wild?
     let a n in
         n for i in
-            a i + c@
+            a i + u8@
             let ch in ch '*' == ch '?' == or ch '[' == or if 1 ret end end
         end
         0
@@ -1405,7 +1405,7 @@ word __build_tree
                 dl dl_len for i in
                     dl i dl_name
                     let na nn in
-                        na c@ '.' != dl i dl_type DT_DIR == and if
+                        na u8@ '.' != dl i dl_type DT_DIR == and if
                             d dn na nn path_join
                             let pa pn in
                                 sl pa pn __build_tree sl!
@@ -1442,7 +1442,7 @@ word __build_glob_step
                                 dl dl_len for k in
                                     dl k dl_name
                                     let na nn in
-                                        na c@ '.' != p c@ '.' == or
+                                        na u8@ '.' != p u8@ '.' == or
                                         na nn p pn glob_match? and if
                                             out d dn na nn path_join strlist_push out!
                                         end
@@ -1864,7 +1864,7 @@ word __build_option_known?
         __build_options @ strlist_len for i in
             __build_options @ i strlist_get
             let na nn in
-                an nn > a an na nn starts_with? and if a nn + c@ '=' == if 1 ret end end
+                an nn > a an na nn starts_with? and if a nn + u8@ '=' == if 1 ret end end
             end
         end
         0

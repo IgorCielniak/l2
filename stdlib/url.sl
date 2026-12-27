@@ -72,10 +72,10 @@ word url_free hfree end
 word __url_scheme_len
     let a n in
         n 0 == if 0 ret end
-        a c@ 32 bor dup 97 >= swap 122 <= and not if 0 ret end
+        a u8@ 32 bor dup 97 >= swap 122 <= and not if 0 ret end
         1
         while dup n < do
-            a over + c@
+            a over + u8@
             dup 58 == if drop ret end
             dup 32 bor dup 97 >= swap 122 <= and
             over 48 - 10 u< or
@@ -99,10 +99,10 @@ word url_parse
             a n __url_scheme_len
             dup if url @ 0 a 3 pick __url_set 1 + i swap ! else drop end
             # the authority: after //, up to / ? or #
-            i @ 2 + n <= if a i @ + c@ 47 == a i @ + 1 + c@ 47 == and else 0 end if
+            i @ 2 + n <= if a i @ + u8@ 47 == a i @ + 1 + u8@ 47 == and else 0 end if
                 i 2 +!
                 i @
-                while dup n < if a over + c@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
+                while dup n < if a over + u8@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
                 let e in
                     # user info: up to the last '@'
                     a i @ + e i @ - 64 last_index_of_byte
@@ -110,12 +110,12 @@ word url_parse
                         url @ 16 a i @ + 3 pick __url_set
                         i swap 1 + +!
                     else drop end
-                    i @ e < if a i @ + c@ 91 == else 0 end if
+                    i @ e < if a i @ + u8@ 91 == else 0 end if
                         a i @ + e i @ - 93 index_of_byte
                         dup 0 < if drop url @ hfree 0 ret end
                         url @ 32 a i @ + 1 + 3 pick 1 - __url_set
                         1 + i swap +!
-                        i @ e < if a i @ + c@ 58 != if url @ hfree 0 ret end end
+                        i @ e < if a i @ + u8@ 58 != if url @ hfree 0 ret end end
                     else
                         a i @ + e i @ - 58 index_of_byte
                         dup 0 < if drop e i @ - end
@@ -128,7 +128,7 @@ word url_parse
                         i @ e < if
                             0
                             while i @ e < do
-                                a i @ + c@ 48 - dup 10 u< not if 2drop url @ hfree 0 ret end
+                                a i @ + u8@ 48 - dup 10 u< not if 2drop url @ hfree 0 ret end
                                 swap 10 * +
                                 dup 65535 > if drop url @ hfree 0 ret end
                                 i 1 +!
@@ -141,13 +141,13 @@ word url_parse
             end
             # the path, up to ? or #
             i @
-            while dup n < if a over + c@ dup 63 != swap 35 != and else 0 end do 1 + end
+            while dup n < if a over + u8@ dup 63 != swap 35 != and else 0 end do 1 + end
             url @ 48 a i @ + 3 pick i @ - __url_set
             i swap !
-            i @ n < if a i @ + c@ 63 == else 0 end if
+            i @ n < if a i @ + u8@ 63 == else 0 end if
                 i 1 +!
                 i @
-                while dup n < if a over + c@ 35 != else 0 end do 1 + end
+                while dup n < if a over + u8@ 35 != else 0 end do 1 + end
                 url @ 64 a i @ + 3 pick i @ - __url_set
                 i swap !
             end
@@ -171,7 +171,7 @@ word query_get
             while i @ qn <= do
                 # the pair runs to the next & or ;
                 i @
-                while dup qn < if q over + c@ dup 38 != swap 59 != and else 0 end do 1 + end
+                while dup qn < if q over + u8@ dup 38 != swap 59 != and else 0 end do 1 + end
                 let e in
                     q i @ + e i @ -
                     let pa pn in

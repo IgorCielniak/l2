@@ -188,7 +188,7 @@ end
 # The number the C string starts with.
 word digits
     0 swap
-    while dup c@ dup '0' >= swap '9' <= and do dup c@ '0' - rot 10 * + swap 1 + end
+    while dup u8@ dup '0' >= swap '9' <= and do dup u8@ '0' - rot 10 * + swap 1 + end
     drop
 end
 
@@ -276,7 +276,7 @@ word pi-scan
     over + over 0 0
     let a e p len code in
         while p e < do
-            p c@
+            p u8@
             let c in
                 c 33 < if p 1 + p! continue end
                 p e over - 10 index_of_byte dup 0 < if drop e else p + end
@@ -285,14 +285,14 @@ word pi-scan
                     p q over - pi-directive-line? if q p! continue end
                     q p - 8 < if break end
                     p 6 "import" s= not if break end
-                    p 6 + c@ dup ' ' == swap '\t' == or not if break end
+                    p 6 + u8@ dup ' ' == swap '\t' == or not if break end
                     # (a comment after it; a # in a word is not followed)
                     p q over - '#' index_of_byte
                     let h in
-                        h 0 >= if p h + 1 - c@ 33 < not if break end end
+                        h 0 >= if p h + 1 - u8@ 33 < not if break end end
                         h 0 >= if p h + else q end
                     end
-                    while dup 1 - c@ 33 < do 1 - end
+                    while dup 1 - u8@ 33 < do 1 - end
                     a - code!
                     q e < if q 1 + else e end p!
                     p a - len!
@@ -307,8 +307,8 @@ end
 # Past blanks and comments.
 word pi-skip
     let a e in
-        while a e < if a c@ 33 < a c@ '#' == or else 0 end do
-            a c@ '#' == if while a e < if a c@ '\n' != else 0 end do a 1 + a! end else a 1 + a! end
+        while a e < if a u8@ 33 < a u8@ '#' == or else 0 end do
+            a u8@ '#' == if while a e < if a u8@ '\n' != else 0 end do a 1 + a! end else a 1 + a! end
         end
         a
     end
@@ -318,7 +318,7 @@ end
 # The start of the line a is in, or of the one that ends at a.
 word pi-line-start
     let a floor in
-        while a floor > if a 1 - c@ '\n' != else 0 end do a 1 - a! end
+        while a floor > if a 1 - u8@ '\n' != else 0 end do a 1 - a! end
         a
     end
 end
@@ -341,7 +341,7 @@ word pi-after-form?
     let q floor in
         q floor <= if 1 ret end
         q 1 - floor pi-line-start
-        let p in p c@ '\n' == p c@ '#' == or if 1 else p q p - pi-form-at? end end
+        let p in p u8@ '\n' == p u8@ '#' == or if 1 else p q p - pi-form-at? end end
     end
 end
 
@@ -396,7 +396,7 @@ word pi-set-cell pi-to @ @ ! pi-to @ 8 + pi-to! end
 word pi-want?
     pi-off @ bc-on @ 0 == or map-next @ 0 == or mem-fd @ -2 != or if 0 ret end
     tr @ 0 != opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
-    in-path @ c@ '-' == if 0 ret end
+    in-path @ u8@ '-' == if 0 ret end
     "L2_PREFIX_IMAGE" env-value dup if dup strlen "off" s= end not
 end
 
@@ -515,9 +515,9 @@ word pi-deps-same?
                 p n bc-line-ok? 1 == not if
                     # (file IDENTITY HASH PATH, env HASH NAME, absent PATH)
                     pi-tells @ if
-                        0 p c@ 'f' == if 3 elif p c@ 'e' == if 2 else 1 end
+                        0 p u8@ 'f' == if 3 elif p u8@ 'e' == if 2 else 1 end
                         let k left in
-                            while left 0 > k n < and do p k + c@ ' ' == if left 1 - left! end k 1 + k! end
+                            while left 0 > k n < and do p k + u8@ ' ' == if left 1 - left! end k 1 + k! end
                             p k + n k - ct-str pi-why-of!
                         end
                     end
@@ -615,7 +615,7 @@ word pi-arg
             let a n in
                 a n "-v" s= a n "--verbose" s= or not if p ret end
                 p n + 1 + p!
-                p e < if p c@ is_digit? if p p strlen + 1 + p! end end
+                p e < if p u8@ is_digit? if p p strlen + 1 + p! end end
             end
         end
         e
@@ -954,8 +954,8 @@ word pi-defined?
     pi-condn @ dup 1 + pi-condn!
     let k in
         k 512 >= if 1 pi-lines! defined? ret end
-        pi-on @ if 2drop pi-conds k + c@ ret end
-        defined? dup pi-conds k + swap c!
+        pi-on @ if 2drop pi-conds k + u8@ ret end
+        defined? dup pi-conds k + swap u8!
     end
 end
 
@@ -1001,8 +1001,8 @@ end
 word pi-num
     0
     let p n in
-        while p c@ '0' >= p c@ '9' <= and do n 10 * p c@ '0' - + n! p 1 + p! end
-        n p c@ ' ' == if p 1 + else p end
+        while p u8@ '0' >= p u8@ '9' <= and do n 10 * p u8@ '0' - + n! p 1 + p! end
+        n p u8@ ' ' == if p 1 + else p end
     end
 end
 
@@ -1073,7 +1073,7 @@ word pi-choose-by
         PI-LEAST < if ret end
         a n pi-scan drop pi-raw-len1!
         p
-        while p e < if p c@ ' ' > else 0 end do p 1 + p! end
+        while p e < if p u8@ ' ' > else 0 end do p 1 + p! end
         p over - p 1 + p!
         p pi-num p!
         p pi-num p!
@@ -1081,7 +1081,7 @@ word pi-choose-by
         let was wasn shared nimps imps same line in
             nimps 2 * for p pi-num p! drop end
             # (the first block that is another)
-            while p e < if p c@ '\n' != same pi-nblocks @ < and else 0 end do
+            while p e < if p u8@ '\n' != same pi-nblocks @ < and else 0 end do
                 ct-tb-n @ pi-blocks @ same 8 * + @ tb-hex
                 let s in
                     ct-tb-n @ s -
@@ -1095,7 +1095,7 @@ word pi-choose-by
                 same 1 + same!
             end
             same 12 shl n min same!
-            while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+            while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
             p 1 + e pi-first-changed pi-changed!
             # (the import that reads it)
             pi-changed @ 0 >= if
@@ -1517,7 +1517,7 @@ word pi-renew-ids
             while i n < do
                 bc-ids @ i list-text
                 let a an in
-                    an if a c@ '-' != else 0 end if
+                    an if a u8@ '-' != else 0 end if
                         bc-deps @ i list-text drop 1 +
                         ct-tb-n @
                         let path s in

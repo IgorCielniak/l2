@@ -8,7 +8,7 @@ word counts 0 with n in 10 for n 3 +! end n @ end end
 word sized
     16 halloc
     let p in
-        p 0x12345678 u32! p 4 + 0xfffe u16! p 6 + 0x80 c!
+        p 0x12345678 u32! p 4 + 0xfffe u16! p 6 + 0x80 u8!
         p u32@ puti space p 4 + u16@ puti space p 4 + i16@ puti space
         p 6 + i8@ puti space p i32@ puti space
         p -1 u32! p u32@ puti space p i32@ puti cr

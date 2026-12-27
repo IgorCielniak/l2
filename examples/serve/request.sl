@@ -229,7 +229,7 @@ word number?
     let text:str in
         text.len 0 == if 0 0 ret end
         text.len for i in
-            text.ptr i + c@ is_digit? not if 0 0 ret end
+            text.ptr i + u8@ is_digit? not if 0 0 ret end
         end
         text parse_int
     end

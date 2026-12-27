@@ -62,7 +62,7 @@ word sequence
                 a "(?" starts_with? a "(?:" starts_with? not and or 2 draw or if
                     sb a put drop
                 else
-                    a.len 1 > a.ptr c@ let c in c '(' != c '[' != and c '\\' != and end and if
+                    a.len 1 > a.ptr u8@ let c in c '(' != c '[' != and c '\\' != and end and if
                         sb "(?:" put a put ")" put drop
                     else sb a put drop end
                     sb "* + ? * + {2} {1,3} {0,2} {2,} {,2}" one-of put drop
@@ -224,10 +224,10 @@ word main
         t 1000000 Nested.matches? puti cr
         t 1000000 Turns.matches? puti cr
         t 1000000 Word.matches? puti cr
-        t 999999 + 'c' c!
+        t 999999 + 'c' u8!
         t 1000000 Any.search let m:Any in m.all@ puti cr drop end
         t 999998 Pairs.search let m:Pairs in m.all@ puti cr drop m.g2@ puti cr t - puti cr end
-        t 999999 + '!' c!
+        t 999999 + '!' u8!
         t 1000000 Turns.search let m:Turns in m.all@ puti cr drop end
     end
     0

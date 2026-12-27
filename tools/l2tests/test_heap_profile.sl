@@ -153,7 +153,7 @@ test "the report"
     "p p.sl" heap-report code 1 assert= err "is no heap profile" assert-contains
     # (a file cut or changed: its first record says it has 16 million calls)
     "l2heap.out" read-scratch let a n in
-        a 266 + 0xff c! "cut.out" a n write-scratch 2drop
+        a 266 + 0xff u8! "cut.out" a n write-scratch 2drop
     end
     "p --paths cut.out" heap-report "a changed file" ok
     out "blocks allocated" assert-contains out "> p.sl" assert-not-contains
@@ -393,7 +393,7 @@ word ready
     let fd in
         8 halloc
         let b in
-            begin fd b 1 read 1 == if b c@ '\n' == else 1 end if break end again
+            begin fd b 1 read 1 == if b u8@ '\n' == else 1 end if break end again
             b hfree
         end
     end

@@ -123,7 +123,7 @@ word elf?
     file_read not if 2drop 0 ret end
     let a n in
         n 4 >=
-        a c@ 127 == and a 1 + c@ 69 == and a 2 + c@ 76 == and a 3 + c@ 70 == and
+        a u8@ 127 == and a 1 + u8@ 69 == and a 2 + u8@ 76 == and a 3 + u8@ 70 == and
     end
 end
 
@@ -527,7 +527,7 @@ test-each "-v levels"
             mn if terr ma mn assert-contains else terr "[v1]" assert-not-contains end
             # (--no-cache's run: the levels' lines; -vN's level only, not one above it)
             st 0 == mn 0 > and if
-                ma 2 + c@ '0' -
+                ma 2 + u8@ '0' -
                 let lv in
                     "[v" lv 1 + int>s str_cat "]" str_cat
                     let xa xn in terr xa xn assert-not-contains end

@@ -4,22 +4,22 @@ import stdlib.sl
 # number of primes below 20 million.
 word sieve
     let n buf in
-        n for buf r@ 1 - + 1 c! end
-        buf 0 c!  buf 1 + 0 c!
+        n for buf r@ 1 - + 1 u8! end
+        buf 0 u8!  buf 1 + 0 u8!
         2
         begin
             dup dup * n >= if drop break end
-            dup buf + c@ if
+            dup buf + u8@ if
                 dup dup *
                 begin
                     dup n >= if drop break end
-                    dup buf + 0 c!
+                    dup buf + 0 u8!
                     over +
                 again
             end
             1 +
         again
-        0 n for buf r@ 1 - + c@ + end
+        0 n for buf r@ 1 - + u8@ + end
     end
 end
 

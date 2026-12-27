@@ -174,7 +174,7 @@ word rng_bytes
         n @ 0 > if
             rng @ rng_next
             n @ for
-                p @ over c!
+                p @ over u8!
                 8 shr
                 p p @ 1 + !
             end

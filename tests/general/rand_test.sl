@@ -77,8 +77,8 @@ word main
 
         32 alloc let b in
             q 5 xs64_init b 11 rng_bytes
-            0 while dup 11 < do dup 0 > if space end b over + c@ puti 1 + end drop cr
-            b 11 + c@ puti cr                          # untouched
+            0 while dup 11 < do dup 0 > if space end b over + u8@ puti 1 + end drop cr
+            b 11 + u8@ puti cr                         # untouched
             b 32 free
         end
 

@@ -169,7 +169,7 @@ end
 word mux-quoted
     let s:str in
         s.len 2 + strbuf_new '\'' strbuf_append_char let sb in
-            s.len for i in s.ptr i + c@ let ch in ch '\'' == if sb "'\\''" strbuf_append else sb ch strbuf_append_char end sb! end end
+            s.len for i in s.ptr i + u8@ let ch in ch '\'' == if sb "'\\''" strbuf_append else sb ch strbuf_append_char end sb! end end
             sb '\'' strbuf_append_char strbuf_detach
         end
     end
@@ -432,7 +432,7 @@ end
 # As they are: a name alone would be taken for the command.
 word __options
     let how:str in
-        how trim let t:str in t.len 0 != if t.ptr c@ '-' != if how "%s: options are wanted here, -n gives a window its name" sprintf throw_msg end end end
+        how trim let t:str in t.len 0 != if t.ptr u8@ '-' != if how "%s: options are wanted here, -n gives a window its name" sprintf throw_msg end end end
         how
     end
 end

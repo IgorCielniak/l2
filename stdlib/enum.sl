@@ -906,9 +906,9 @@ word _bits-hex
     0 over
     let dst v k t in
         while t do t 4 shr t! k 1 + k! end
-        dst '0' c! dst 1 + 'x' c!
+        dst '0' u8! dst 1 + 'x' u8!
         k for i in
-            dst k 1 + i - + v i 4 * shr 15 band hex_char c!
+            dst k 1 + i - + v i 4 * shr 15 band hex_char u8!
         end
         k 2 +
     end
@@ -926,7 +926,7 @@ word _bits-name
             i fn call
             let bit a l in
                 v bit band if
-                    n if buf n + '|' c! n 1 + n! end
+                    n if buf n + '|' u8! n 1 + n! end
                     buf n + a l memcpy 2drop
                     n l + n!
                     v bit bnot band v!
@@ -934,10 +934,10 @@ word _bits-name
             end
         end
         v if
-            n if buf n + '|' c! n 1 + n! end
+            n if buf n + '|' u8! n 1 + n! end
             buf n + v _bits-hex n + n!
         end
-        n 0 == if buf '0' c! 1 n! end
+        n 0 == if buf '0' u8! 1 n! end
         buf n
     end
 end

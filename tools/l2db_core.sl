@@ -123,7 +123,7 @@ word core-cell
         # (at the end of a part: a byte after the other)
         0 8 for i in
             a i + core-bytes 0 == if 2drop 0 0 ret end
-            c@ i 8 * shl bor
+            u8@ i 8 * shl bor
         end
         1
     end
@@ -493,7 +493,7 @@ end
 word core-text
     64 strbuf_new let a sb in
         begin
-            a core-bytes if c@ else drop 0 end
+            a core-bytes if u8@ else drop 0 end
             dup 0 == if drop break end
             sb swap strbuf_append_char sb! a 1 + a!
         again
@@ -650,7 +650,7 @@ word gc-process
         b PRPSINFO_SIZE memzero
         b 24 + g_pid @ u32!
         g_pid @ "cmdline" proc-path file_read not if 2drop "" end let a n in
-            n 0 max 79 min for i in a i + c@ dup 0 == if drop 32 end b 56 + i + swap c! end
+            n 0 max 79 min for i in a i + u8@ dup 0 == if drop 32 end b 56 + i + swap u8! end
         end
         g_pid @ "comm" proc-path file_read not if 2drop "" end trim let a n in b 40 + a n 15 min memcpy 2drop end
         NOTE_PRPSINFO b PRPSINFO_SIZE gc-note
@@ -678,7 +678,7 @@ word gc-map
                     br 0 >= slash 0 < and if a br + n br - "[vv" starts_with? a br + n br - "[vsys" starts_with? or if "" 0 ret end end
                     slash 0 < if "" else a slash + n slash - end let pa pn in
                         pa pn "/dev/" starts_with? pa pn "/dev/shm/" starts_with? not and pa pn "/dev/zero" starts_with? not and if "" 0 ret end
-                        perm c@ 'r' == if 4 else 0 end perm 1 + c@ 'w' == if 2 bor end perm 2 + c@ 'x' == if 1 bor end
+                        perm u8@ 'r' == if 4 else 0 end perm 1 + u8@ 'w' == if 2 bor end perm 2 + u8@ 'x' == if 1 bor end
                         let may in
                             pn br 0 >= if a br + n br - "[vdso]" starts_with? or end if may 8 bor may! end
                             to from -
@@ -749,7 +749,7 @@ word gc-headers
             count for i in
                 i 5 * let k in
                     g_gc_maps @ k 2 + da_get let may in sb 1 may 7 band 32 shl bor strbuf_append_u64 sb! end
-                    g_gc_maps @ at k 4 + da_set
+                    g_gc_maps @ k 4 + at da_set_at
                     sb at strbuf_append_u64 g_gc_maps @ k da_get strbuf_append_u64 0 strbuf_append_u64
                     g_gc_maps @ k 3 + da_get strbuf_append_u64
                     g_gc_maps @ k 1 + da_get g_gc_maps @ k da_get - strbuf_append_u64 4096 strbuf_append_u64 sb!
@@ -818,7 +818,7 @@ word gc-bytes-back
                 g_gc_maps @ da_len 5 / for j in
                     i bp-addr g_gc_maps @ j 5 * da_get - let o in
                         o 0 >= o g_gc_maps @ j 5 * 3 + da_get < and if
-                            g_cell @ b c! fd g_cell @ 1 g_gc_maps @ j 5 * 4 + da_get o + syscall.pwrite64 drop
+                            g_cell @ b u8! fd g_cell @ 1 g_gc_maps @ j 5 * 4 + da_get o + syscall.pwrite64 drop
                         end
                     end
                 end

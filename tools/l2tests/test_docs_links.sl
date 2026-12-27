@@ -78,7 +78,7 @@ word anchor
     let s:str in
         s.len 1 + strbuf_new
         s.len for i in
-            s.ptr i + c@
+            s.ptr i + u8@
             let c in
                 c 32 == if
                     45 strbuf_append_char

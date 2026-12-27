@@ -145,7 +145,7 @@ end
 # Appends one byte.
 word bw_char
     over dup bw_buffered swap 24 + @ >= if swap bw_flush swap end
-    over dup 8 + @ swap bw_buffered + swap c!
+    over dup 8 + @ swap bw_buffered + swap u8!
     dup 16 + dup @ 1 + !
 end
 
@@ -272,7 +272,7 @@ word br_getc
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
     end
-    dup 8 + @ over 16 + @ + c@
+    dup 8 + @ over 16 + @ + u8@
     swap 16 + dup @ 1 + !
 end
 
@@ -282,7 +282,7 @@ word br_peek
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
     end
-    dup 8 + @ swap 16 + @ + c@
+    dup 8 + @ swap 16 + @ + u8@
 end
 
 #br_read [*, br:ptr, buf:ptr | len:int] -> [* | n:int]

@@ -24,8 +24,8 @@ word main
     dup 1 da_get puti cr
     dup 2 da_get puti cr
 
-    # da_set
-    dup 99 1 da_set
+    # da_set_at
+    dup 1 99 da_set_at
     dup 1 da_get puti cr
 
     # da_reserve (with len > 0 so element copy path is exercised)

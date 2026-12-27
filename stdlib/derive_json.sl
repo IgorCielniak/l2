@@ -30,7 +30,7 @@ word _derive_from_uint
         node json_type JSON_NUMBER != if 0 0 ret end
         # (one past 2^63 - 1 is kept as its text: digits that give it again)
         node json_str 0 let d:ptr n v in
-            n for i in v 10 * d i + c@ 48 - + v! end
+            n for i in v 10 * d i + u8@ 48 - + v! end
             v uint>str d n streq if v 1 else 0 0 end
         end
     end

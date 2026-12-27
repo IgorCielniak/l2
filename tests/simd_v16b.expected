@@ -20,7 +20,7 @@ v16b_andnot
 v16b_not
 v16b_select
 v16b_splat
-v16b_set
+v16b_set_lane
 v16b_zip_lo
 v16b_zip_hi
 v16b_lane

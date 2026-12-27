@@ -381,7 +381,7 @@ word report-line?
         k @ 0 == if 0 ret end
         # an optional [code]: up to the first ]
         n @ k @ > if
-            a @ k @ + c@ 91 == if
+            a @ k @ + u8@ 91 == if
                 a @ n @ "]" k @ index_of_from
                 dup 0 < if drop 0 ret end
                 1 + k swap !

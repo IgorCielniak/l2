@@ -346,9 +346,9 @@ word _fz_sandbox
         _fz_calls let a n in
             0 let v in
                 n for i in
-                    a i + c@ dup ' ' == if drop else '0' - v 10 * + v! end
-                    i 1 + n == if 1 else a i + 1 + c@ ' ' == end if
-                        a i + c@ ' ' != if sb _FZ_EQ 0 1 v _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf drop end
+                    a i + u8@ dup ' ' == if drop else '0' - v 10 * + v! end
+                    i 1 + n == if 1 else a i + 1 + u8@ ' ' == end if
+                        a i + u8@ ' ' != if sb _FZ_EQ 0 1 v _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf drop end
                         0 v!
                     end
                 end
@@ -473,8 +473,8 @@ word _fz_readable
                         t.kind@ VAL_TEXT == if
                             p 8 - p!
                             p 8 + @ p @ 0x100000 min let a n in
-                                0 n for k in a k + c@ + end drop
-                                n 0 > if f.sh@ a c@ a n + 1 - c@ + FuzzShared.detail! f.sh@ 0 FuzzShared.detail! end
+                                0 n for k in a k + u8@ + end drop
+                                n 0 > if f.sh@ a u8@ a n + 1 - u8@ + FuzzShared.detail! f.sh@ 0 FuzzShared.detail! end
                             end
                         end
                     end
@@ -969,7 +969,7 @@ word _fz_failed
                 sh.kind@ FUZZ_CRASH == sh.kind@ FUZZ_MEMORY == or sh.kind@ FUZZ_LEAK == or if
                     # (the first line, without its numbers)
                     f.err_len@ for i in
-                        f.err_text@ i + c@ let b in
+                        f.err_text@ i + u8@ let b in
                             b '\n' == if break end
                             b '0' < b '9' > or if h 31 * b + h! end
                         end
@@ -1128,7 +1128,7 @@ word _fz_test_path
         64 strbuf_new "fuzz_" strbuf_append let sb in
             f w _fz_name let a n in
                 n for i in
-                    a i + c@ let b in
+                    a i + u8@ let b in
                         sb b '0' >= b '9' <= and b 'a' >= b 'z' <= and or b 'A' >= b 'Z' <= and or if b else '_' end strbuf_append_char drop
                     end
                 end
@@ -1223,7 +1223,7 @@ end
 #_fz_indented [* | s:str] -> [*]
 word _fz_indented
     let a n in
-        n for i in a i + c@ dup '\n' == if drop "\n    " write_buf else drop a i + 1 write_buf end end
+        n for i in a i + u8@ dup '\n' == if drop "\n    " write_buf else drop a i + 1 write_buf end end
         "" puts
     end
 end
@@ -1233,7 +1233,7 @@ end
 word _fz_said
     let f:Fuzz in
         f.err_text@ f.err_len@ 400 min let a n in
-            while n 0 > if a n + 1 - c@ '\n' == else 0 end do n 1 - n! end
+            while n 0 > if a n + 1 - u8@ '\n' == else 0 end do n 1 - n! end
             n 0 > if "  " write_buf a n write_buf "\n" write_buf end
         end
     end
@@ -1611,7 +1611,7 @@ word fuzz_law
                             # (its last lines: `N runs in ...`)
                             b k " runs in" index_of let e in
                                 e 0 > if
-                                    e while dup 0 > if dup 1 - b + c@ ' ' != else 0 end do 1 - end
+                                    e while dup 0 > if dup 1 - b + u8@ ' ' != else 0 end do 1 - end
                                     let s in ", " write_buf b s + e s - write_buf " runs" write_buf end
                                 end
                             end
@@ -1650,7 +1650,7 @@ word _fz_shifted
     let a n in
         1 let start in
             n for i in
-                a i + c@ let b in
+                a i + u8@ let b in
                     start b '\n' != and if "  " write_buf end
                     a i + 1 write_buf
                     b '\n' == start!

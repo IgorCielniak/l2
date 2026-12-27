@@ -18,7 +18,7 @@ end noinline
 word append
     with b c in
         b @ 8 + @ 1 + b @ 16 + @ > if b @ grow drop end
-        b @ @ b @ 8 + @ + c @ c!
+        b @ @ b @ 8 + @ + c @ u8!
         b @ 8 + b @ 8 + @ 1 + !
         b @
     end
@@ -52,9 +52,9 @@ end noinline
 #bytes [*, p | f] -> [* | v]
 word bytes
     let p f in
-        p 2 + c@ drop
-        f if p 3 + 9 c! else p 2 + 4 c! end
-        p 2 + c@ 10 * p 3 + c@ +
+        p 2 + u8@ drop
+        f if p 3 + 9 u8! else p 2 + 4 u8! end
+        p 2 + u8@ 10 * p 3 + u8@ +
     end
 end noinline
 
@@ -62,7 +62,7 @@ word main
     24 alloc
     dup 4 alloc ! dup 8 + 0 ! dup 16 + 4 !
     10 for 97 r@ + append end
-    dup 8 + @ puti 32 putc dup 16 + @ puti 32 putc dup @ 9 + c@ puti cr
+    dup 8 + @ puti 32 putc dup 16 + @ puti 32 putc dup @ 9 + u8@ puti cr
     dup @ 16 free 24 free
     32 alloc
     dup 8 + 5 !
@@ -70,7 +70,7 @@ word main
     dup 1 stored puti 32 putc dup 8 + 6 ! dup 0 stored puti cr
     dup dup 8 + 1 other puti 32 putc dup 8 + 3 ! dup dup 0 other puti 32 putc
     dup dup 16 + 1 other puti cr
-    dup 2 + 1 c! dup 3 + 2 c! dup 1 bytes puti 32 putc dup 0 bytes puti cr
+    dup 2 + 1 u8! dup 3 + 2 u8! dup 1 bytes puti 32 putc dup 0 bytes puti cr
     32 free
     0
 end

@@ -382,7 +382,7 @@ word __sq_room
         p.free@ if p.free@ 1 - ret end
         p __sq_content p.table@ p.cells@ 2 * + p.data@ - - p __sq_top_of let room h in
             room 0 < p __sq_content db.usable@ > or if db p.number@ "its cells begin in the middle of its table" _sq_page_damaged end
-            room h 7 + c@ + room!
+            room h 7 + u8@ + room!
             h 1 + be16@ let at in
                 while at do
                     at 4 + db.usable@ > if db p.number@ "a gap is outside of it" _sq_page_damaged end
@@ -441,7 +441,7 @@ word __sq_page_build
                         table i 2 * + at be16!
                     end
                 end
-                h kind c!  h 1 + 0 be16!  h 3 + p.cells@ be16!  h 5 + at be16!  h 7 + 0 c!
+                h kind u8!  h 1 + 0 be16!  h 3 + p.cells@ be16!  h 5 + at be16!  h 7 + 0 u8!
                 kind 8 < if h 8 + right be32! end
                 table p.cells@ 2 * + let free in
                     p.data@ at + free - let n in free n memzero  n 1 + p.free! end
@@ -466,14 +466,14 @@ word __sq_gap_add
                 at if at end_ < if db p.number@ "a gap is in a cell" _sq_page_damaged end end
                 # one with the gap after it, and with what is between them
                 at if end_ 3 + at >= if
-                    h 7 + dup c@ at end_ - - c!
+                    h 7 + dup u8@ at end_ - - u8!
                     at d at + 2 + be16@ + end_!  d at + be16@ at!
                 end end
                 prev if
                     prev d prev + 2 + be16@ + let pend in
                         pend off > if db p.number@ "a gap is in a cell" _sq_page_damaged end
                         pend 3 + off >= if
-                            h 7 + dup c@ off pend - - c!
+                            h 7 + dup u8@ off pend - - u8!
                             d prev + at be16!  d prev + 2 + end_ prev - be16!
                             ret
                         end
@@ -502,8 +502,8 @@ word __sq_gap_take
                     d at + 2 + be16@ n - let more in
                         more 4 >= if d at + 2 + more be16!  at more + ret end
                         more 0 >= if
-                            h 7 + c@ more + 57 > if 0 ret end
-                            h 7 + dup c@ more + c!
+                            h 7 + u8@ more + 57 > if 0 ret end
+                            h 7 + dup u8@ more + u8!
                             prev if d prev + else h 1 + end d at + be16@ be16!
                             at ret
                         end
@@ -538,7 +538,7 @@ word __sq_close_up
                     end
                 end
                 p.data@ start + at start - memzero
-                h 1 + 0 be16!  h 5 + at be16!  h 7 + 0 c!
+                h 1 + 0 be16!  h 5 + at be16!  h 7 + 0 u8!
                 p.data@ at + p.table@ n 2 * + - 1 + p.free!
             end
         end
@@ -697,15 +697,15 @@ end
 # Writes a number of 1 to 9 bytes; p' is after it.
 word __sq_varint!
     let p x in
-        x 0 >= x 128 < and if p x c! p 1 + ret end
+        x 0 >= x 128 < and if p x u8! p 1 + ret end
         x 56 shr if
-            p 8 + x c!  x 8 shr x!
-            8 for i in p 7 i - + x 127 band 128 bor c!  x 7 shr x! end
+            p 8 + x u8!  x 8 shr x!
+            8 for i in p 7 i - + x 127 band 128 bor u8!  x 7 shr x! end
             p 9 + ret
         end
         1 let n in
             while x n 7 * shr do n 1 + n! end
-            n for i in p n 1 - i - + x 127 band i if 128 bor end c!  x 7 shr x! end
+            n for i in p n 1 - i - + x 127 band i if 128 bor end u8!  x 7 shr x! end
             p n +
         end
     end
@@ -1993,7 +1993,7 @@ word __sq_count_to
                         type 1 >= type 6 <= and seq w.db@ Sqlite.format@ 4 >= __sq_int_type type == and if
                             on.rec@ place + on _sq_top SqPage.data@ - let off in
                                 on on.depth@ __sq_own_page SqPage.data@ off + type _sq_size_of let to size in
-                                    size for i in to i + seq size 1 - i - 8 * shr 255 band c! end
+                                    size for i in to i + seq size 1 - i - 8 * shr 255 band u8! end
                                 end
                             end
                             on _sq_leave ret
@@ -2218,7 +2218,7 @@ word __sq_file_new
             p.data@ let h in
                 h "SQLite format 3" drop 16 memcpy 2drop
                 h 16 + db.page_size@ 65536 == if 1 else db.page_size@ end be16!
-                h 18 + 1 c!  h 19 + 1 c!  h 20 + 0 c!  h 21 + 64 c!  h 22 + 32 c!  h 23 + 32 c!
+                h 18 + 1 u8!  h 19 + 1 u8!  h 20 + 0 u8!  h 21 + 64 u8!  h 22 + 32 u8!  h 23 + 32 u8!
                 h 28 + 1 be32!  h 44 + 4 be32!  h 56 + db.encoding@ be32!
                 db.head.addr h 100 memcpy 2drop
             end
@@ -2317,7 +2317,7 @@ end
 word __sq_sum
     let p i sum in
         i 200 - i!
-        while i 0 > do sum p i + c@ + sum!  i 200 - i! end
+        while i 0 > do sum p i + u8@ + sum!  i 200 - i! end
         sum 0xffffffff band
     end
 end
@@ -2704,7 +2704,7 @@ end
 word __sq_statement_end
     let s:str in
         s rtrim s!
-        while s.len if s.ptr s.len 1 - + c@ ';' == else 0 end do s.ptr s.len 1 - rtrim s! end
+        while s.len if s.ptr s.len 1 - + u8@ ';' == else 0 end do s.ptr s.len 1 - rtrim s! end
         s
     end
 end
@@ -2821,9 +2821,9 @@ word __sq_first_order
                         end
                     [SqKind.text | SqKind.blob] =>
                         v.kind@ SqKind.text == if k.collation@ else SqCollation.binary end v.v@ as ptr v.n@ 0 let how:SqCollation p n x in
-                            how SqCollation.rtrim == if while n if p n + 1 - c@ ' ' == else 0 end do n 1 - n! end end
+                            how SqCollation.rtrim == if while n if p n + 1 - u8@ ' ' == else 0 end do n 1 - n! end end
                             8 for i in
-                                i n < if p i + c@ else 0 end let c in
+                                i n < if p i + u8@ else 0 end let c in
                                     how SqCollation.nocase == if
                                         c 'A' - 26 u< if c 32 + c! end
                                         c 0 == if 0 n! end
@@ -2924,7 +2924,7 @@ word __sq_sort_texts
                                 t.len 0 < first.len 0 < or if ret end
                                 same t.len min same!
                                 0 let i in
-                                    while i same < if first.ptr i + c@ t.ptr i + c@ == else 0 end do i 1 + i! end
+                                    while i same < if first.ptr i + u8@ t.ptr i + u8@ == else 0 end do i 1 + i! end
                                     i same!
                                 end
                             end
@@ -2934,7 +2934,7 @@ word __sq_sort_texts
                     0 let at in
                         while at size < do
                             items at + __sq_first_text same - swap same + swap let p n in
-                                n 8 >= if p be64@ else 0 8 for i in 8 shl i n < if p i + c@ bor end end end
+                                n 8 >= if p be64@ else 0 8 for i in 8 shl i n < if p i + u8@ bor end end end
                                 1 shr k.desc@ if 0x7fffffffffffffff swap - end
                                 items at + swap !
                             end
@@ -2995,7 +2995,7 @@ end
 word __sq_sort_file
     let db:Sqlite in
         db.path@ let s:str in
-            while s.len if s.ptr s.len 1 - + c@ '/' != else 0 end do s.ptr s.len 1 - s! end
+            while s.len if s.ptr s.len 1 - + u8@ '/' != else 0 end do s.ptr s.len 1 - s! end
             s.len if s else "." end str_copy let dir:str in
                 dir 0x410000 O_RDWR bor O_CLOEXEC bor 0x180 _sq_open_file let fd in
                     dir str_free
@@ -3197,7 +3197,7 @@ word __sq_entry_copy
                     # (8 bytes more: a rowid is written as so many)
                     s.arena@ head body + 24 + arena_alloc let e in
                         e 8 + head body + !
-                        e 16 + head c!
+                        e 16 + head u8!
                         e 17 + e 16 + head + let p q in
                             count for i in
                                 from i 8 * + @ let col in
@@ -3210,7 +3210,7 @@ word __sq_entry_copy
                                         end
                                     else
                                         on.rowid@ s.w@ _SqWriter.db@ Sqlite.format@ 4 >= __sq_int_type let type in
-                                            p type c!  p 1 + p!
+                                            p type u8!  p 1 + p!
                                             type _sq_size_of let size in
                                                 size if q on.rowid@ 8 size - 8 * shl be64! end
                                                 q size + q!

@@ -65,29 +65,29 @@ word gutter?
         # the white space, then the digits
         begin
             k @ n @ >= if break end
-            s @ k @ + c@ space-byte? not if break end
+            s @ k @ + u8@ space-byte? not if break end
             k k @ 1 + !
         again
         k @ 0 == if 0 ret end
-        k @ n @ < if s @ k @ + c@ is_digit? else 0 end
+        k @ n @ < if s @ k @ + u8@ is_digit? else 0 end
         if
             begin
                 k @ n @ >= if break end
-                s @ k @ + c@ is_digit? not if break end
+                s @ k @ + u8@ is_digit? not if break end
                 k k @ 1 + !
             again
-            k @ n @ < if s @ k @ + c@ 32 == else 0 end not if 0 ret end
+            k @ n @ < if s @ k @ + u8@ 32 == else 0 end not if 0 ret end
             k k @ 1 + !
         else
             # (no number: the white space's last byte is the space before |)
             k @ 2 < if 0 ret end
-            s @ k @ 1 - + c@ 32 != if 0 ret end
+            s @ k @ 1 - + u8@ 32 != if 0 ret end
         end
-        k @ n @ < if s @ k @ + c@ 124 == else 0 end not if 0 ret end
+        k @ n @ < if s @ k @ + u8@ 124 == else 0 end not if 0 ret end
         # what follows the | is not only spaces
         s @ k @ 1 + + n @ k @ 1 + -
         let r rn in
-            0 rn upto r swap + c@ 32 != or end
+            0 rn upto r swap + u8@ 32 != or end
         end
     end
 end

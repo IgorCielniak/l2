@@ -65,7 +65,7 @@ end
 word put_head
     let g:Game place in
         g.body@ place da_push g.body!
-        g.board@ place + 1 c!
+        g.board@ place + 1 u8!
     end
 end
 
@@ -74,7 +74,7 @@ end
 word drop_tail
     let g:Game in
         g.body@ 0 da_remove nip
-        let place in g.board@ place + 0 c! end
+        let place in g.board@ place + 0 u8! end
     end
 end
 
@@ -223,7 +223,7 @@ test "it moves"
         g head let from in
             g 0 step g 0 step
             g head from 2 + assert= g score 0 assert= g.state@ State.playing assert=
-            g.board@ from 2 + + c@ 1 assert= g.board@ from 1 - + c@ 0 assert=
+            g.board@ from 2 + + u8@ 1 assert= g.board@ from 1 - + u8@ 0 assert=
             g Dir.down turn g 0 step g head from 2 + WIDTH + assert=
         end
         g game_free
@@ -271,7 +271,7 @@ end
 
 1. `turn`: the two directions are opposite when they are 2 apart: `g.dir@ dir - abs 2 !=`.
 2. `step`: `g next_place let place in`. Below 0 it is lost: `State.lost g.state! ret`.
-3. Then `g drop_tail`, then look at `g.board@ place + c@`, and at last `g place put_head`.
+3. Then `g drop_tail`, then look at `g.board@ place + u8@`, and at last `g place put_head`.
 
 </details>
 
@@ -296,7 +296,7 @@ word step
             place 0 < if State.lost g.state! ret end
             # (the tail goes first: the head may follow into its place)
             g drop_tail
-            g.board@ place + c@ if State.lost g.state! ret end
+            g.board@ place + u8@ if State.lost g.state! ret end
             g place put_head
         end
     end
@@ -355,7 +355,7 @@ end
 
 test "the board is full"
     game_new let g:Game in
-        WIDTH HEIGHT * for i in g.board@ i + 1 c! end
+        WIDTH HEIGHT * for i in g.board@ i + 1 u8! end
         g 7 place_food g.state@ State.won assert=
         g game_free
     end
@@ -384,7 +384,7 @@ word place_food
         WIDTH HEIGHT * for i in
             r i + WIDTH HEIGHT * floormod
             let place in
-                g.board@ place + c@ 0 == if place g.food! ret end
+                g.board@ place + u8@ 0 == if place g.food! ret end
             end
         end
         State.won g.state!
@@ -403,7 +403,7 @@ word step
             let eats in
                 # (the tail goes first: the head may follow into its place)
                 eats not if g drop_tail end
-                g.board@ place + c@ if State.lost g.state! ret end
+                g.board@ place + u8@ if State.lost g.state! ret end
                 g place put_head
                 eats if g r place_food end
             end
@@ -494,7 +494,7 @@ word draw
                 let place in
                     out
                     place g.food@ == if '*'
-                    elif g.board@ place + c@ if 'o'
+                    elif g.board@ place + u8@ if 'o'
                     else '.'
                     end
                     bw_char drop
@@ -544,7 +544,7 @@ Large letters do the same. Any other byte, also the 0, does nothing.
 #read_key [*] -> [* | c:byte]
 # The key that was pressed, 0 for none (standard input does not wait).
 word read_key
-    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf c@ else 0 end end
+    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf u8@ else 0 end end
 end
 
 #key [*, g:Game | c:byte] -> [*]

@@ -88,7 +88,7 @@ word main
     7 2 1 mix puti 32 putc puti cr
     1 lt3 puti 32 putc puti 32 putc 9 lt3 puti 32 putc puti cr
     16 alloc dup 5 copy dup 5 puts
-    dup 8 0 memset_bytes dup 3 + c@ puti 32 putc dup 9 + c@ puti cr
+    dup 8 0 memset_bytes dup 3 + u8@ puti 32 putc dup 9 + u8@ puti cr
     16 free
     72 putc 105 putc cr
     0

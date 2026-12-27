@@ -189,7 +189,7 @@ word __brace_end
     let s:str in
         0 0 let depth i in
             while i s.len < do
-                s.ptr i + c@ let ch in
+                s.ptr i + u8@ let ch in
                     ch '{' == if depth 1 + depth!
                     elif ch '}' == if depth 0 == if i ret end depth 1 - depth! end
                 end
@@ -206,7 +206,7 @@ word __comma
     let s:str in
         0 0 let depth i in
             while i s.len < do
-                s.ptr i + c@ let ch in
+                s.ptr i + u8@ let ch in
                     ch '{' == if depth 1 + depth! elif ch '}' == if depth 1 - depth!
                     elif ch ',' == depth 0 == and if s.ptr i s.ptr i + 1 + s.len i - 1 - ret end
                 end
@@ -221,7 +221,7 @@ end
 # What is written for #{...}.
 word __in_braces
     let sb who:MuxWho s:str double in
-        s.len if s.ptr c@ '?' == else 0 end if
+        s.len if s.ptr u8@ '?' == else 0 end if
             s.ptr 1 + s.len 1 - __comma let cond:str rest:str in
                 rest __comma let yes:str no:str in
                     # (the condition is a name, or a text of its own)
@@ -235,7 +235,7 @@ word __in_braces
             ret
         end
         1000000 let most in
-            s.len if s.ptr c@ '=' == else 0 end if
+            s.len if s.ptr u8@ '=' == else 0 end if
                 s.ptr 1 + s.len 1 - ':' str_cut drop let n:str rest:str in
                     n parse_int if most! else drop end rest s!
                 end
@@ -259,7 +259,7 @@ word __paren_end
     let s:str in
         1 let deep in
             s.len for i in
-                s.ptr i + c@ let ch in ch '(' == if deep 1 + deep! elif ch ')' == if deep 1 - deep! deep 0 == if i ret end end end
+                s.ptr i + u8@ let ch in ch '(' == if deep 1 + deep! elif ch ')' == if deep 1 - deep! deep 0 == if i ret end end end
             end
         end
         -1
@@ -271,8 +271,8 @@ word __expand
     let who:MuxWho s:str double in
         s.len 32 + strbuf_new 0 let sb i in
             while i s.len < do
-                s.ptr i + c@ '#' == i 1 + s.len < and if
-                    s.ptr i + 1 + c@ let k in
+                s.ptr i + u8@ '#' == i 1 + s.len < and if
+                    s.ptr i + 1 + u8@ let k in
                         k '{' == if
                             s.ptr i + 2 + s.len i - 2 - let rest:str in
                                 rest __brace_end let n in
@@ -303,7 +303,7 @@ word __expand
                         end
                     end
                 else
-                    sb s.ptr i + c@ strbuf_append_char sb! i 1 + i!
+                    sb s.ptr i + u8@ strbuf_append_char sb! i 1 + i!
                 end
             end
             sb strbuf_detach

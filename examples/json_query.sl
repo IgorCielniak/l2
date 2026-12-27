@@ -47,7 +47,7 @@ end
 word bw_json_string
     let bw s:str in
         bw '"' bw_char
-        s.len for i in s.ptr i + c@ bw_json_char end
+        s.len for i in s.ptr i + u8@ bw_json_char end
         '"' bw_char
     end
 end

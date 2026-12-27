@@ -52,7 +52,7 @@ const PROC_PAGE 4096
 word proc_num
     scan_int let n rest:str ok in
         n
-        rest ok not if 1 elif rest.len if rest.ptr c@ ' ' > else 0 end if 1 else 0 end if scan_word 2swap 2drop end
+        rest ok not if 1 elif rest.len if rest.ptr u8@ ' ' > else 0 end if 1 else 0 end if scan_word 2swap 2drop end
     end
 end
 
@@ -75,7 +75,7 @@ word proc_cpus
         while s.len do
             s scan_line s! let line:str in
                 line "cpu" starts_with? not if break end
-                line.ptr 3 + c@ ' ' == if -1 else line.ptr 3 + line.len 3 - proc_num 2drop end c.id!
+                line.ptr 3 + u8@ ' ' == if -1 else line.ptr 3 + line.len 3 - proc_num 2drop end c.id!
                 line scan_word line! 2drop
                 0 0 let all n in
                     # user nice system idle iowait irq softirq steal (guest: in user)
@@ -252,12 +252,12 @@ word __unescape!
     let s:str in
         0 0 let from to in
             while from s.len < do
-                s.ptr from + c@
+                s.ptr from + u8@
                 dup '\\' == from 3 + s.len < and if
-                    drop 0 3 for i in 8 * s.ptr from + i + 1 + c@ '0' - 7 band + end
+                    drop 0 3 for i in 8 * s.ptr from + i + 1 + u8@ '0' - 7 band + end
                     from 3 + from!
                 end
-                let byte in s.ptr to + byte c! end
+                let byte in s.ptr to + byte u8! end
                 from 1 + from! to 1 + to!
             end
             s.ptr to
@@ -321,7 +321,7 @@ word ProcStat.parse
             s.ptr open + 1 + p.name!  close_ open - 1 - p.name_len!
             s.ptr close_ + 1 + s.len close_ - 1 - s!
         end
-        s scan_word s! 0 == if drop 0 ret end c@ p.state!
+        s scan_word s! 0 == if drop 0 ret end u8@ p.state!
         s proc_num s! as Pid p.parent!
         s 9 scan_skip s!                            # pgrp ... cmajflt
         s proc_num s! let user in s proc_num s! user + p.ticks! end
@@ -355,10 +355,10 @@ end
 # control characters as ?.
 word proc_command
     let s:str in
-        while s.len and-if s.ptr s.len + 1 - c@ 0 == end do s.ptr s.len 1 - s! end
+        while s.len and-if s.ptr s.len + 1 - u8@ 0 == end do s.ptr s.len 1 - s! end
         s.len for i in
-            s.ptr i + c@ let byte in
-                byte 0 == if s.ptr i + ' ' c! elif byte ' ' < byte 127 == or if s.ptr i + '?' c! end
+            s.ptr i + u8@ let byte in
+                byte 0 == if s.ptr i + ' ' u8! elif byte ' ' < byte 127 == or if s.ptr i + '?' u8! end
             end
         end
         s
@@ -452,7 +452,7 @@ word proc_pids
                 0 while dup n < do
                     dup r.buf@ + let entry in
                         # (its length at 16, its name at 19)
-                        entry 19 + c@ '0' - 10 u< if
+                        entry 19 + u8@ '0' - 10 u< if
                             pids entry 19 + dup strlen proc_num 2drop da_push pids!
                         end
                         entry 16 + u16@ +

@@ -9,7 +9,7 @@ word kinds
             q( a b s d | a @ puti b @ puti d @ puti s puts )
             10 a! 20 b! "thirty" s! d 40 !
             qcall
-            q( s d | s.len puti s.ptr c@ putc d @ puti cr ) qcall
+            q( s d | s.len puti s.ptr u8@ putc d @ puti cr ) qcall
             q( s | "+" s! s puts ) qcall
             s puts
         end

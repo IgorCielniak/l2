@@ -47,7 +47,7 @@ word strides
     0 0 let p a b k n i s in
         while i n < do
             p i a - b + 3 + 8 * + @ s bxor s!
-            p a b + i 2 * - 24 + + c@ s + s!
+            p a b + i 2 * - 24 + + u8@ s + s!
             p i 3 * k + a - 2 shl + i32@ s 3 * + s!
             p b 8 * + i 5 * 8 * + a 8 * - 8 + @ s - s!
             p i k + 8 * + b - b + 8 - @ s + s!
@@ -84,7 +84,7 @@ word kept
                 x b + let y in
                     p y 8 * + dup @ s + s! 8 + y !
                     x 3 band if x s bxor s! end
-                    y t + t! p y 8 * + c@ s + s!
+                    y t + t! p y 8 * + u8@ s + s!
                 end
             end
             i 1 + i!
@@ -112,11 +112,11 @@ noinline
 word many
     0 0 let p a b c d e f g n i s in
         while i n < do
-            p a + b + i + c@ s + s! p b + c + i + c@ s bxor s!
-            p c + d + i 8 * + @ s + s! p d + e + i + c@ s 3 * + s!
-            p e + f + i + c@ s + s! p f + g + i 2 * + c@ s bxor s!
-            p g + a + i + c@ s + s! p a + i + g - b + c@ s 7 * + s!
-            p a c + e + i 4 * + + c@ s + s! i a + b + c + s bxor s!
+            p a + b + i + u8@ s + s! p b + c + i + u8@ s bxor s!
+            p c + d + i 8 * + @ s + s! p d + e + i + u8@ s 3 * + s!
+            p e + f + i + u8@ s + s! p f + g + i 2 * + u8@ s bxor s!
+            p g + a + i + u8@ s + s! p a + i + g - b + u8@ s 7 * + s!
+            p a c + e + i 4 * + + u8@ s + s! i a + b + c + s bxor s!
             i 1 + i!
         end
         s
@@ -244,7 +244,7 @@ word places
     0 let s sn p n c in
         0 while dup sn n - <= do let off in
             1 0 while dup n < do let k in
-                s off k + + c@ p k + c@ != if drop 0 end
+                s off k + + u8@ p k + u8@ != if drop 0 end
                 k 1 +
             end end drop c + c!
             off 1 +

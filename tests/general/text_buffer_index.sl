@@ -26,7 +26,7 @@ word main
         tb tb_text
         let t tn in
             tn for
-                tb r@ 1 - tb_byte t r@ 1 - + c@ != +
+                tb r@ 1 - tb_byte t r@ 1 - + u8@ != +
             end
             puti cr
             0 0

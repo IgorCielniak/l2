@@ -1142,7 +1142,7 @@ TODO=./todo ./test_todo --no-timing --slowest=0
          from by + let to in
            to 0 < to app App.count >= or if ret end
            app from App.item app to App.item let a b in
-             app.items@ b from da_set  app.items@ a to da_set
+             app.items@ from b da_set_at  app.items@ to a da_set_at
            end
            app.list@ to tui_list_select
            app App.save

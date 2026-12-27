@@ -310,7 +310,7 @@ template Map(K V) needs K.hash K.eq
             let mask keys flags i tomb in
                 begin
                     i mask band i!
-                    flags i + c@ let f in
+                    flags i + u8@ let f in
                         f 0 == if tomb 0 < if i else tomb end 0 ret end
                         f 2 == if
                             tomb 0 < if i tomb! end
@@ -332,10 +332,10 @@ template Map(K V) needs K.hash K.eq
                     m cap _hm_renew
                     m hm_flags let flags in
                         had for i in
-                            keys had 16 * + i + c@ 1 == if
+                            keys had 16 * + i + u8@ 1 == if
                                 keys i 8 * + @ as K let k in
                                     k K.hash let at in
-                                        while flags at cap 1 - band + c@ do at 1 + at! end
+                                        while flags at cap 1 - band + u8@ do at 1 + at! end
                                         m k keys had i + 8 * + @ at cap 1 - band 0 _hm_put
                                     end
                                 end

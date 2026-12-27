@@ -48,11 +48,11 @@ word mixed
         p i32@  p u32@ +
         p 4 + 77 u16!
         p @ +  p 4 + u32@ +
-        p 5 + 9 c!
+        p 5 + 9 u8!
         p 4 + u16@ +  p 4 + i16@ 3 * +  p @ bxor
         p 1000000007 u32!
-        p i32@ + p 2 + i8@ + p 3 + c@ + p u16@ + p i16@ -
-        p 7 + -1 c!  p i32@ + p 4 + i32@ + p 6 + i16@ +
+        p i32@ + p 2 + i8@ + p 3 + u8@ + p u16@ + p i16@ -
+        p 7 + -1 u8!  p i32@ + p 4 + i32@ + p 6 + i16@ +
         p -5 u32!  p i32@ -5 == if 1000 + end
     end
 end noinline

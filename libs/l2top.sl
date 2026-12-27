@@ -1179,7 +1179,7 @@ word strbuf_append_short
             x 10 * 512 + 1024 / let tenths in
                 tenths 100 < if sb tenths 1 strbuf_append_fixed else sb x 512 + 1024 / strbuf_append_int end
             end
-            unit c@ strbuf_append_char
+            unit u8@ strbuf_append_char
         end
     end
 end

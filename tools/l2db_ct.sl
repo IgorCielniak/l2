@@ -368,7 +368,7 @@ word c-first 2dup 10 index_of_byte dup 0 >= if nip else drop end end
 word c-name
     let a n in
         n g_cwdn @ > if
-            a n g_cwd @ g_cwdn @ starts_with? a g_cwdn @ + c@ '/' == and if
+            a n g_cwd @ g_cwdn @ starts_with? a g_cwdn @ + u8@ '/' == and if
                 a g_cwdn @ + 1 + n g_cwdn @ - 1 - ret
             end
         end
@@ -406,7 +406,7 @@ word c-put-line
             ok col 0 > and if
                 "\t" put
                 # (the text's tabs kept, so that the mark is under its place)
-                col 1 - tn min for i in ta i + c@ 9 == if "\t" else " " end put end
+                col 1 - tn min for i in ta i + u8@ 9 == if "\t" else " " end put end
                 "^" say
             end
         end
@@ -450,7 +450,7 @@ end
 # A message without its "[code] ".
 word c-no-code
     let a n in
-        n 0 > if a c@ '[' == else 0 end if
+        n 0 > if a u8@ '[' == else 0 end if
             a n "] " index_of
             let k in k 0 > if a k + 2 + n k - 2 - ret end end
         end
@@ -539,7 +539,7 @@ word c-flat
         n strbuf_new 0
         let sb blank in
             n for i in
-                a i + c@
+                a i + u8@
                 let c in
                     c 32 <= if 1 blank!
                     else

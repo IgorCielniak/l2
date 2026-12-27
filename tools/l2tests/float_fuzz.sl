@@ -28,7 +28,7 @@ word ff-cell part "arr " +s 0 7 g-int 8 * +n " +" +s end
 # Appends the text, a space for each comma in it.
 word +words
     let a n in
-        n for a n r@ - + c@ dup ',' == if drop 32 end strbuf_append_char end
+        n for a n r@ - + u8@ dup ',' == if drop 32 end strbuf_append_char end
     end
 end
 

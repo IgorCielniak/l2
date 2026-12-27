@@ -23,7 +23,7 @@ word fill
     6 random 0 == if 400 random else 30 random end g_len!
     g_len @ for i in
         g_len @ 100 > if "aabc" else "aabbcabc_A 1\nBa" end let from n in
-            from n random + c@ g_text @ i + swap c!
+            from n random + u8@ g_text @ i + swap u8!
         end
     end
 end

@@ -210,7 +210,7 @@ end
 #__lp_keep [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # A copy in the arena, without the empty lines around it.
 word __lp_keep
-    while dup 0 > if over c@ 10 == else 0 end do 1 - swap 1 + swap end
+    while dup 0 > if over u8@ 10 == else 0 end do 1 - swap 1 + swap end
     rtrim
     let t:str in __lp_learn @ Learn.ar@ t arena_strdup end
 end
@@ -294,9 +294,9 @@ end
 # How long the "N. " at the line's start is, 0 for none.
 word __lp_item
     let t:str in
-        0 while dup t.len < if dup t.ptr + c@ is_digit? else 0 end do 1 + end
+        0 while dup t.len < if dup t.ptr + u8@ is_digit? else 0 end do 1 + end
         let n in
-            n 0 > n 2 + t.len <= and if t.ptr n + c@ '.' == t.ptr n + 1 + c@ ' ' == and else 0 end
+            n 0 > n 2 + t.len <= and if t.ptr n + u8@ '.' == t.ptr n + 1 + u8@ ' ' == and else 0 end
             if n 2 + else 0 end
         end
     end
@@ -472,7 +472,7 @@ word __learn_line
     0
     let t:str at quoted in
         while at t.len < do
-            t.ptr at + c@
+            t.ptr at + u8@
             let c in
                 at 1 + at!
                 quoted if
@@ -481,11 +481,11 @@ word __learn_line
                 elif c 10 == if break
                 elif c '"' == if 1 quoted!
                 elif c '#' == if
-                    while at t.len < if t.ptr at + c@ 10 != else 0 end do at 1 + at! end
+                    while at t.len < if t.ptr at + u8@ 10 != else 0 end do at 1 + at! end
                 elif c '\'' == if
                     # (a character: '"', '\'')
-                    at t.len < if t.ptr at + c@ '\\' == if 3 else 2 end else 0 end
-                    let n in at n + t.len <= if t.ptr at + n + 1 - c@ '\'' == if at n + at! end end end
+                    at t.len < if t.ptr at + u8@ '\\' == if 3 else 2 end else 0 end
+                    let n in at n + t.len <= if t.ptr at + n + 1 - u8@ '\'' == if at n + at! end end end
                 end
             end
         end
@@ -565,15 +565,15 @@ end
 #__learn_above? [*, line:ptr | len:int] -> [* | flag]
 # The line stands above a definition: a comment or an effect.
 word __learn_above?
-    let l:str in l.ptr c@ let c in c '#' == c '[' == or end l "R:" starts_with? or end
+    let l:str in l.ptr u8@ let c in c '#' == c '[' == or end l "R:" starts_with? or end
 end
 
 #__learn_goes_on? [*, line:ptr | len:int] -> [* | flag]
 # The line belongs to the definition before it.
 word __learn_goes_on?
     let l:str in
-        l.ptr c@ let c in c ' ' == c 9 == or c '}' == or c ';' == or c ')' == or end
-        l "end" starts_with? l.len 3 == if 1 else l.ptr 3 + c@ ' ' == end and or
+        l.ptr u8@ let c in c ' ' == c 9 == or c '}' == or c ';' == or c ')' == or end
+        l "end" starts_with? l.len 3 == if 1 else l.ptr 3 + u8@ ' ' == end and or
     end
 end
 
@@ -583,7 +583,7 @@ end
 word __learn_key
     let p:str in
         p
-        while dup if 2dup __learn_above? >r over c@ ' ' == r> or else 0 end do 10 str_cut drop 2swap 2drop end
+        while dup if 2dup __learn_above? >r over u8@ ' ' == r> or else 0 end do 10 str_cut drop 2swap 2drop end
         10 str_cut drop 2drop
         let l:str in
             l.len not if p ret end
@@ -661,7 +661,7 @@ word __learn_kind? 2swap __learn_key 2swap starts_with? end
 word __learn_insert let list at p:str in list at 2 * p.len da_insert at 2 * p.ptr da_insert end end
 
 #__learn_put [*, list, at:int, piece:ptr | len:int] -> [*]
-word __learn_put let list at p:str in list p.ptr at 2 * da_set list p.len at 2 * 1 + da_set end end
+word __learn_put let list at p:str in list at 2 * p.ptr da_set_at list at 2 * 1 + p.len da_set_at end end
 
 #__learn_join [* | list] -> [*, text:ptr | len:int]
 # The definitions with an empty line between them, but not between two imports,
@@ -1184,7 +1184,7 @@ end
 
 #__learn_trim [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # The text without the empty lines around it.
-word __learn_trim while dup 0 > if over c@ 10 == else 0 end do 1 - swap 1 + swap end rtrim end
+word __learn_trim while dup 0 > if over u8@ 10 == else 0 end do 1 - swap 1 + swap end rtrim end
 
 #__learn_run [*, result, exercise, exe:ptr, exe_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [*]
 # The program run, its tests' results or what it printed.  One that compiles
@@ -1477,8 +1477,8 @@ word __learn_words
     strlist_new -1
     let t:str list from in
         t.len for at in
-            at 0 == if 1 else t.ptr at + 1 - c@ 10 == end
-            t.ptr at + c@ dup 32 != swap 10 != and and if
+            at 0 == if 1 else t.ptr at + 1 - u8@ 10 == end
+            t.ptr at + u8@ dup 32 != swap 10 != and and if
                 t.ptr at + t.len at -
                 let l:str in
                     l "word " starts_with? if
@@ -1531,8 +1531,8 @@ end
 # `r.w@`.
 word __learn_base
     let t:str in
-        t "+!" ends_with? if t.len 2 - for i in t.ptr i + c@ '.' == if i ret end end t.len 2 - ret end
-        t.len for i in t.ptr i + c@ let c in c '.' == c ':' == or c '!' == or c '@' == or if i ret end end end
+        t "+!" ends_with? if t.len 2 - for i in t.ptr i + u8@ '.' == if i ret end end t.len 2 - ret end
+        t.len for i in t.ptr i + u8@ let c in c '.' == c ':' == or c '!' == or c '@' == or if i ret end end end
         t.len
     end
 end
@@ -1543,18 +1543,18 @@ word __learn_tokens
     strlist_new 0
     let t:str list at in
         while at t.len < do
-            t.ptr at + c@
+            t.ptr at + u8@
             let c in
                 c 32 <= if at 1 + at! continue end
-                c '#' == if while at t.len < if t.ptr at + c@ 10 != else 0 end do at 1 + at! end continue end
+                c '#' == if while at t.len < if t.ptr at + u8@ 10 != else 0 end do at 1 + at! end continue end
                 at
                 let from in
                     c '"' == if
                         at 1 + at!
-                        while at t.len < if t.ptr at + c@ '"' != else 0 end do at t.ptr at + c@ '\\' == if 2 else 1 end + at! end
+                        while at t.len < if t.ptr at + u8@ '"' != else 0 end do at t.ptr at + u8@ '\\' == if 2 else 1 end + at! end
                         at 1 + t.len min at!
                     end
-                    while at t.len < if t.ptr at + c@ 32 > else 0 end do at 1 + at! end
+                    while at t.len < if t.ptr at + u8@ 32 > else 0 end do at 1 + at! end
                     list t.ptr from + at from - strlist_push list!
                 end
             end
@@ -1619,7 +1619,7 @@ word learn_render
             par strbuf_free ls strlist_free
             sb strbuf_str __learn_trim str_copy sb strbuf_free
             let t:str in
-                t.len for k in t.ptr k + c@ __LR_SPACE == if t.ptr k + ' ' c! end end
+                t.len for k in t.ptr k + u8@ __LR_SPACE == if t.ptr k + ' ' u8! end end
                 t
             end
         end
@@ -1627,13 +1627,13 @@ word learn_render
 end
 
 #__lr_unhead [*, line:ptr | len:int] -> [*, text:ptr | len:int]
-word __lr_unhead while dup 0 > if over c@ '#' == else 0 end do 1 - swap 1 + swap end trim end
+word __lr_unhead while dup 0 > if over u8@ '#' == else 0 end do 1 - swap 1 + swap end trim end
 
 #__lr_ungap [* | sb] -> [* | sb]
 # The newlines at the end off but one.
 word __lr_ungap
     let sb in
-        while sb strbuf_len 1 > if sb strbuf_str drop sb strbuf_len + 2 - dup c@ 10 == swap 1 + c@ 10 == and else 0 end do
+        while sb strbuf_len 1 > if sb strbuf_str drop sb strbuf_len + 2 - dup u8@ 10 == swap 1 + u8@ 10 == and else 0 end do
             sb dup strbuf_len 1 - strbuf_truncate sb!
         end
         sb
@@ -1657,7 +1657,7 @@ word __lr_inline
     0 0 0
     let sb t:str i code open_ in
         while i t.len < do
-            t.ptr i + c@
+            t.ptr i + u8@
             let c in
                 c '`' == if code not code! end
                 c '[' == code not and if
@@ -1669,11 +1669,11 @@ word __lr_inline
                         end
                     end
                 end
-                c '*' == code not and i 1 + t.len < and if t.ptr i + 1 + c@ '*' == else 0 end if i 2 + i! continue end
+                c '*' == code not and i 1 + t.len < and if t.ptr i + 1 + u8@ '*' == else 0 end if i 2 + i! continue end
                 # (*TEXT*)
                 c '*' == code not and if
-                    i 1 + t.len < if t.ptr i + 1 + c@ is_alnum? else 0 end
-                    i 0 == if 1 else t.ptr i + 1 - c@ is_alnum? not end and
+                    i 1 + t.len < if t.ptr i + 1 + u8@ is_alnum? else 0 end
+                    i 0 == if 1 else t.ptr i + 1 - u8@ is_alnum? not end and
                     open_ or if open_ not open_! i 1 + i! continue end
                 end
                 # (a space in code: no place to break the line)
@@ -1744,9 +1744,9 @@ word __lr_cells
     strlist_new 32 strbuf_new 1
     let t:str cells sb i in
         while i t.len < do
-            t.ptr i + c@
+            t.ptr i + u8@
             let c in
-                c '\\' == i 1 + t.len < and if sb t.ptr i + 1 + c@ strbuf_append_char sb! i 1 + i!
+                c '\\' == i 1 + t.len < and if sb t.ptr i + 1 + u8@ strbuf_append_char sb! i 1 + i!
                 elif c '|' == if
                     16 strbuf_new sb strbuf_str trim __lr_inline
                     let cell in cells cell strbuf_detach strlist_push cells! end
@@ -1773,7 +1773,7 @@ word __lr_table
                     let cells in
                         rows cells da_push rows!
                         cells strlist_foreach k in
-                            __lr_width let n in k wide da_len < if wide k da_get n max wide swap k da_set else wide n da_push wide! end end
+                            __lr_width let n in k wide da_len < if wide k da_get n max wide swap k swap da_set_at else wide n da_push wide! end end
                         end
                     end
                 end
@@ -1813,7 +1813,7 @@ end
 word __lr_unpad
     let sb in
         sb strbuf_str
-        while dup 0 > if 2dup + 1 - c@ ' ' == else 0 end do 1 - end
+        while dup 0 > if 2dup + 1 - u8@ ' ' == else 0 end do 1 - end
         nip sb swap strbuf_truncate
     end
 end

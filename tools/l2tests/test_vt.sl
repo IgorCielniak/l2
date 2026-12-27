@@ -37,7 +37,7 @@ word ctl
         text str_copy 28 for code in
             code int>str "<" 2swap str_cat 2dup ">" str_cat 2swap str_free let name:str in
                 2dup name contains? if
-                    2dup name 1 halloc dup code c! dup let one in 1 replace one hfree end 2swap str_free
+                    2dup name 1 halloc dup code u8! dup let one in 1 replace one hfree end 2swap str_free
                 end
                 name str_free
             end
@@ -65,7 +65,7 @@ word answers
     let text:str want:str in
         5 20 vt_new let v in
             v text vt_feed v vt_take_reply let s n in
-                n for i in s i + c@ 27 == if s i + '^' c! end end
+                n for i in s i + u8@ 27 == if s i + '^' u8! end end
                 s n want assert-str= s n str_free
             end
             v vt_free
@@ -279,7 +279,7 @@ word mouse-says
         5 250 vt_new let v in
             v modes vt_feed
             32 strbuf_new v row col button event vt_append_mouse strbuf_detach let s n in
-                n if s '^' c! end
+                n if s '^' u8! end
                 s n want assert-str= s n str_free
             end
             v vt_free
@@ -391,7 +391,7 @@ test "sequences that are broken, cut or not known"
     2 20 vt_new let v in
         8 alloc let b in
             # bytes that are no UTF-8
-            b 0xff c! v b 1 vt_feed b 0xe2 c! v b 1 vt_feed v "a" vt_feed b 0xc0 c! v b 1 vt_feed v "x" vt_feed
+            b 0xff u8! v b 1 vt_feed b 0xe2 u8! v b 1 vt_feed v "a" vt_feed b 0xc0 u8! v b 1 vt_feed v "x" vt_feed
             v screen-of "��a�x|0,5" assert-str=
             b 8 free
         end

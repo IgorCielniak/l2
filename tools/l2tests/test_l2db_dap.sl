@@ -98,7 +98,7 @@ end
 # setBreakpoints, Response: SetBreakpointsResponse.
 word def-name
     let a n ea en in
-        a n ea en str_cat let ra rn in ra ra c@ 32 - c! ra rn end
+        a n ea en str_cat let ra rn in ra ra u8@ 32 - u8! ra rn end
     end
 end
 

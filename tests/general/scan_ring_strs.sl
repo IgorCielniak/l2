@@ -47,7 +47,7 @@ word lists
     end
     # (the strings of a text that goes)
     "x,y,," str_copy let text:str in
-        text "," split strs_own let sl in text.ptr 'z' c! sl show text str_free sl show sl strs_free end
+        text "," split strs_own let sl in text.ptr 'z' u8! sl show text str_free sl show sl strs_free end
     end
     1024 arena_new let a in
         a arena_allocator let from in

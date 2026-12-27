@@ -405,7 +405,7 @@ word rt-state
                 fd g_rc_buf @ 64 syscall.read fd close ignore
                 let n in
                     n 0 <= if 0 ret end
-                    g_rc_buf @ n ")" last_index_of let k in k 0 < k 2 + n >= or if 0 else g_rc_buf @ k + 2 + c@ end end
+                    g_rc_buf @ n ")" last_index_of let k in k 0 < k 2 + n >= or if 0 else g_rc_buf @ k + 2 + u8@ end end
                 end
             end
         end
@@ -758,7 +758,7 @@ word rt-plain let a n in a n ":" last_index_of let k in a k 1 + + n k 1 + - end 
 # The sign before the name in the list (0: it is not there).
 word rt-one-of
     let a n l in
-        l strlist_len for i in l i strlist_get let b m in b 1 + m 1 - a n streq if b c@ ret end end end
+        l strlist_len for i in l i strlist_get let b m in b 1 + m 1 - a n streq if b u8@ ret end end end
         0
     end
 end
@@ -819,8 +819,8 @@ word rt-places-atomic
     g_text_hi @ g_text_lo @ - 5 - 0 max for i in
         g_rc_text @ i +
         let p in
-            p c@ 0xf0 == if
-                p 1 + c@ 0x48 == if p 2 + else p 1 + end u32@ 0xffffff band
+            p u8@ 0xf0 == if
+                p 1 + u8@ 0x48 == if p 2 + else p 1 + end u32@ 0xffffff band
                 let x in
                     x 0x0fb10f == x 0x07c10f == or if
                         g_text_lo @ i +
@@ -828,7 +828,7 @@ word rt-places-atomic
                             a sym-find let k in k 0 < if 1 else g_elf @ g_syms @ k da_get elf_sym_value rt-place-at 0 < end end
                             if
                                 # (the 32-bit one is mutex_trylock's)
-                                a p 1 + c@ 0x48 != x 0x0fb10f == and if '?' else '.' end WT_MUTEX ARG_RDI rt-place-add
+                                a p 1 + u8@ 0x48 != x 0x0fb10f == and if '?' else '.' end WT_MUTEX ARG_RDI rt-place-add
                             end
                         end
                     end
@@ -904,7 +904,7 @@ word rt-places-on? g_rc_past @ g_rc_saved @ or rt-alone? or not end
 word rt-anew
     g_rt_known @ g_rc_past @ not and g_rc_saved @ not and if
         rip g_rt_on!
-        bp-count for i in i bp-num BP_PLACE == if g_bps @ 0 i 4 * 3 + da_set end end
+        bp-count for i in i bp-num BP_PLACE == if g_bps @ i 4 * 3 + 0 da_set_at end end
     end
 end
 
@@ -912,7 +912,7 @@ end
 # The thread went on to rip: counted, when that is a place.
 word rt-came
     rip rt-place-at
-    let i in i 0 >= if g_bps @ i bp-hide 1 + i 4 * 3 + da_set rip g_rt_on! end end
+    let i in i 0 >= if g_bps @ i bp-hide 1 + i 4 * 3 + swap da_set_at rip g_rt_on! end end
 end
 
 #rt-at-place? [*] -> [* | flag]

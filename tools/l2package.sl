@@ -97,7 +97,7 @@ word md5-hex
             m halloc 32 halloc md5-constants
             let buf s t in
                 buf m memzero buf a n memcpy 2drop
-                buf n + 128 c! buf m + 8 - n 8 * !
+                buf n + 128 u8! buf m + 8 - n 8 * !
                 s 1732584193 ! s 8 + 4023233417 ! s 16 + 2562383102 ! s 24 + 271733878 !
                 m 64 / for i in s buf i 64 * + t md5-block end
                 32 strbuf_new
@@ -139,7 +139,7 @@ word tar-name
         n 100 <= if "" a n ret end
         n 101 -
         let k in
-            while k n < if a k + c@ 47 != else 0 end do k 1 + k! end
+            while k n < if a k + u8@ 47 != else 0 end do k 1 + k! end
             k n >= k 155 > or if "a path is too long for a tar file: " a n str_cat fail end
             a k a k + 1 + n k - 1 -
         end
@@ -161,10 +161,10 @@ word tar-entry
                 "root" 32 field "root" 32 field 0 7 octal 0 7 octal pa pn 155 field 12 zeros sb!
             end
             # (the sum of the header's bytes, in its field)
-            0 512 for i in sb strbuf_data at + i + c@ + end
+            0 512 for i in sb strbuf_data at + i + u8@ + end
             let sum in
-                6 for i in sb strbuf_data at + 148 + i + sum 5 i - 3 * shr 7 band 48 + c! end
-                sb strbuf_data at + 154 + 0 c!
+                6 for i in sb strbuf_data at + 148 + i + sum 5 i - 3 * shr 7 band 48 + u8! end
+                sb strbuf_data at + 154 + 0 u8!
             end
             size if sb da dn strbuf_append 511 size 511 + 511 band - zeros sb! end
         end

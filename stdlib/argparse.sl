@@ -184,7 +184,7 @@ end
 word __ap_upper
     let a n in
         n for
-            a n r@ - + c@
+            a n r@ - + u8@
             dup 97 >= over 122 <= and if 32 - end
             dup 45 == if drop 95 end
             strbuf_append_char
@@ -354,10 +354,10 @@ end
 word __ap_commented_value?
     let ap a n more in
         more not if 0 ret end
-        a 1 + c@ '/' == if
+        a 1 + u8@ '/' == if
             2 with j in
                 while j @ n < do
-                    ap a j @ + c@ __ap_find_short
+                    ap a j @ + u8@ __ap_find_short
                     dup 0 == if drop 0 ret end
                     24 + @ 1 == if j @ 1 + n == ret end
                     j j @ 1 + !
@@ -396,14 +396,14 @@ word ap_parse_args
                     i i @ 1 + !
                     continue
                 end
-                only_pos @ n 2 < or a c@ 45 != or if
+                only_pos @ n 2 < or a u8@ 45 != or if
                     # a positional argument
                     ap @ 56 + @ ap @ 64 + @ 16 * +
                     dup a ! 8 + n !
                     ap @ 64 + dup @ 1 + !
                 elif a n "--" streq if
                     only_pos 1 !
-                elif a 1 + c@ 45 == if
+                elif a 1 + u8@ 45 == if
                     # --name or --name=value
                     a 2 + n 2 - 61 index_of_byte
                     dup 0 < if drop n 2 - end
@@ -432,8 +432,8 @@ word ap_parse_args
                     end
                 else
                     # -abc: short flags, the last one maybe an option
-                    ap @ a 1 + c@ __ap_find_short 0 ==
-                    a 1 + c@ 48 >= and a 1 + c@ 57 <= and if
+                    ap @ a 1 + u8@ __ap_find_short 0 ==
+                    a 1 + u8@ 48 >= and a 1 + u8@ 57 <= and if
                         # -5 and the like, when no such option exists
                         ap @ 56 + @ ap @ 64 + @ 16 * +
                         dup a ! 8 + n !
@@ -441,7 +441,7 @@ word ap_parse_args
                     else
                         1 with j in
                             while j @ n < do
-                                ap @ a j @ + c@ __ap_find_short
+                                ap @ a j @ + u8@ __ap_find_short
                                 dup 0 == if
                                     drop ap @ "unknown option -" a j @ + 1 __ap_fail ret
                                 end

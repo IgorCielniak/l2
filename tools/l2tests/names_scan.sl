@@ -29,7 +29,7 @@ word sc-piece
         [13] => "'" [14] => "\nword a " [15] => "\nstruct S\n  field a int\nend\n" [16] => "\n#" [17] => "`&bb`" [18] => "\\`"
         [19] => "a" [20] => "bb " [21] => "__a " [22] => "a_name_of_16_byt " [23] => "&__a " [24] => "S.f[] " [25] => "é "
         [26] => "__a_name_of_more_than_32_bytes_x " [27] => "a.b.c " [28] => ">bb " [29] => "* " [30] => "[" [31] => "]"
-        [_] => 255 sc-rnd 1 + sc-text @ swap c! sc-text @ 1
+        [_] => 255 sc-rnd 1 + sc-text @ swap u8! sc-text @ 1
     end
     sc-put
 end
@@ -42,11 +42,11 @@ word sc-plain-end
             p e alias-next
             let s t nm in
                 s e >= if e ret end
-                line if s 1 - c@ '\n' == if s ret end end
+                line if s 1 - u8@ '\n' == if s ret end end
                 nm if
-                    char-classes s c@ + c@ '0' != stops s c@ + c@ or if s ret end
+                    char-classes s u8@ + u8@ '0' != stops s u8@ + u8@ or if s ret end
                 else
-                    s c@ single? not if s ret end
+                    s u8@ single? not if s ret end
                 end
                 t p!
             end
@@ -89,7 +89,7 @@ word main
         sc-page @ 4096 + sc-len @ - sc-page @ sc-len @ memmove
         sc-page @ 4096 + dup sc-len @ -
         let e p in
-            p e < if p c@ '\n' == else 0 end if p 1 + p! end
+            p e < if p u8@ '\n' == else 0 end if p 1 + p! end
             p sc-page @ > if
                 alias-stops p e 1 sc-check
                 sc-rng @ rng_next sc-rng @ rng_next alias-stops-set p e 0 sc-check

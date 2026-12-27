@@ -133,7 +133,7 @@ end
 word trailing-newlines
     begin
         dup 0 == if break end
-        2dup + 1 - c@ dup 10 == swap 13 == or not if break end
+        2dup + 1 - u8@ dup 10 == swap 13 == or not if break end
         1 -
     again
 end
@@ -320,8 +320,8 @@ word server-line
         begin
             __srv_out @ POLLIN 1000 wait_fd 0 > if
                 __srv_out @ b 1 read 1 != if break end
-                b c@ 10 == if break end
-                sb b c@ strbuf_append_char drop
+                b u8@ 10 == if break end
+                sb b u8@ strbuf_append_char drop
             end
             monotonic_ns over >= if break end
         again

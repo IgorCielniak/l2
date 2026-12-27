@@ -40,7 +40,7 @@ word escape
     let a n in
         n 2 * strbuf_new
         n for
-            a n + r@ - c@
+            a n + r@ - u8@
             dup special? if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end

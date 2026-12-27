@@ -67,8 +67,8 @@ end
 word ir_simd_reg
     let s n in
         n 4 >= if s "xmm" drop 3 c-strncmp 0 == else 0 end if
-            s 3 + c@ '0' -
-            n 5 == if 10 * s 4 + c@ '0' - + end
+            s 3 + u8@ '0' -
+            n 5 == if 10 * s 4 + u8@ '0' - + end
             16 + ret
         end
         0
@@ -78,9 +78,9 @@ word ir_simd_reg
                 let a m in
                     s n a m s= if i ret end
                     i 8 < if
-                        n 3 == if s c@ 'e' == s 1 + 2 a 1 + 2 s= and else 0 end
+                        n 3 == if s u8@ 'e' == s 1 + 2 a 1 + 2 s= and else 0 end
                     else
-                        n m 1 + == if s m a m s= s m + c@ 'd' == and else 0 end
+                        n m 1 + == if s m a m s= s m + u8@ 'd' == and else 0 end
                     end if i 0x100 + ret end
                 end
                 i 1 + i!
@@ -95,7 +95,7 @@ end
 word ir_simd_token
     0
     let s n in
-        while s n + c@ c-isalnum s n + c@ '_' == or do n 1 + n! end
+        while s n + u8@ c-isalnum s n + u8@ '_' == or do n 1 + n! end
         n
     end
 end
@@ -106,7 +106,7 @@ end
 word ir_simd_read
     0 0 0
     let ra:IrAsmRegs p first used lines in 0 with extra in
-        while p c@ do
+        while p u8@ do
             # (a line: the instruction, then its operands)
             p ir_simd_token
             let n in
@@ -114,13 +114,13 @@ word ir_simd_read
                 p n + p!
             end
             1 first! lines 1 + lines!
-            while p c@ '\n' != do
-                p c@ dup 0 == if drop 0 ret end
+            while p u8@ '\n' != do
+                p u8@ dup 0 == if drop 0 ret end
                 dup c-isalnum if
                     drop
                     p ir_simd_token
                     let n in
-                        p c@ c-isdigit not if
+                        p u8@ c-isdigit not if
                             p n ir_simd_reg
                             let g in
                                 g 0 < if 0 ret end
@@ -181,17 +181,17 @@ word ir_simd_mem_op
         op!
         op 0 == if 0 ret end
         p 7 + p!
-        p c@ '[' == if op 1 + op! else
+        p u8@ '[' == if op 1 + op! else
             p p ir_simd_token ir_simd_reg x!
             p p ir_simd_token + p!
             p 2 ", " s= not if 0 ret end
             p 2 + p!
         end
-        p c@ '[' != if 0 ret end
+        p u8@ '[' != if 0 ret end
         p 1 + p!
         p p ir_simd_token ir_simd_reg g!
         p p ir_simd_token + p!
-        p c@ ']' != g 0 < or g 15 > or if 0 ret end
+        p u8@ ']' != g 0 < or g 15 > or if 0 ret end
         p 1 + p!
         op 1 band if
             p 2 ", " s= not if 0 ret end
@@ -199,7 +199,7 @@ word ir_simd_mem_op
             p p ir_simd_token ir_simd_reg x!
             p p ir_simd_token + p!
         end
-        p c@ '\n' != p 1 + c@ 0 != or if 0 ret end
+        p u8@ '\n' != p 1 + u8@ 0 != or if 0 ret end
         ra g ir_simd_arg_of 0 < if 0 ret end
         op 1 band if
             ra.nargs@ 2 == ra.out_reg@ 0 < and ra x ir_simd_arg_of 0 >= and ra.vmask@ 0 != and
@@ -1097,7 +1097,7 @@ end
 word ir_simd?
     g_ir_fcls @ 0 == if drop 0 ret end
     dup 0 < if drop 0 ret end
-    g_ir_fcls @ + c@ 2 ==
+    g_ir_fcls @ + u8@ 2 ==
 end
 
 #ir_simd_literal [*, L:IrLower, lo | hi] -> [* | text]
@@ -1205,7 +1205,7 @@ word ir_simd_done
         L v ir_has_loc not if ret end
         L.loc@ v 8 * + @ ir_loc_text
         let t in
-            t reg c-strcmp if L t c@ '[' == if "movups" else "movaps" end drop t reg ir_emit_2 end
+            t reg c-strcmp if L t u8@ '[' == if "movups" else "movaps" end drop t reg ir_emit_2 end
             t c-free
         end
     end
@@ -1263,7 +1263,7 @@ word ir_simd_cell_to
         L.b@ x ir_fp_const? x ir_float? or if L x reg ir_fp_load ret end
         L.loc@ x 8 * + @ ir_loc_text
         let s in
-            L s c@ '[' == if "movsd" else "movq" end drop reg s ir_emit_2
+            L s u8@ '[' == if "movsd" else "movq" end drop reg s ir_emit_2
             s c-free
         end
     end
@@ -1350,15 +1350,15 @@ end
 word ir_simd_mem?
     0 0
     let p g first n in
-        while p c@ do
+        while p u8@ do
             p p ir_simd_token
             let m mn in
                 p mn + p!
                 1 first!
-                while p c@ '\n' != do
-                    p c@ c-isalnum if
+                while p u8@ '\n' != do
+                    p u8@ c-isalnum if
                         p ir_simd_token n!
-                        p c@ c-isdigit not if p n ir_simd_reg g == else 0 end if
+                        p u8@ c-isdigit not if p n ir_simd_reg g == else 0 end if
                             first if 0 ret end
                             m mn "movmskpd" s= m mn "movmskps" s= or m mn "pmovmskb" s= or
                             m mn "movhlps" s= or m mn "movlhps" s= or m mn "movss" s= or m mn "movsd" s= or
@@ -1380,17 +1380,17 @@ end
 # known here: the line that moves it is left out; -1: none).
 word ir_simd_lines
     let L:IrLower ra:IrAsmRegs fr:IrVecFrame p imm in
-        while p c@ do
+        while p u8@ do
             imm 0 >= if
-                while p c@ '\n' != do p 1 + p! end
+                while p u8@ '\n' != do p 1 + p! end
                 p 1 + p!
             end
             tx-begin "    " tx-append
-            while p c@ '\n' != do
-                p c@ c-isalnum if
+            while p u8@ '\n' != do
+                p u8@ c-isalnum if
                     p ir_simd_token
                     let n in
-                        p c@ c-isdigit if -1 else p n ir_simd_reg end
+                        p u8@ c-isdigit if -1 else p n ir_simd_reg end
                         let g in
                             g 0 < if p n tx-append
                             elif g 255 band 16 < if
@@ -1403,7 +1403,7 @@ word ir_simd_lines
                         end
                         p n + p!
                     end
-                else p c@ tx-char p 1 + p! end
+                else p u8@ tx-char p 1 + p! end
             end
             tx-string L.out@ swap c-emit_line
             p 1 + p!

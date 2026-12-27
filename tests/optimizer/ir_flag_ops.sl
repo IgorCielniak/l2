@@ -22,15 +22,15 @@ end
 word asked
     0 0 let p n s i in
         while i n < do
-            p i + c@ let ch in
-                ch 'c' == p i + 1 + c@ let f d in
+            p i + u8@ let ch in
+                ch 'c' == p i + 1 + u8@ let f d in
                     f if s d + s! else s 1 + s! end
                 end
                 ch 100 > ch 7 + let f e in f if s e + s! else s e - s! end end
-                p i + c@ 'e' == p i + 'z' c! p i + c@ let f z in
+                p i + u8@ 'e' == p i + 'z' u8! p i + u8@ let f z in
                     f if s z + s! else s 3 bxor s! end
                 end
-                p i + ch c!
+                p i + ch u8!
             end
             i 1 + i!
         end
@@ -43,11 +43,11 @@ end
 # number too wide for the memory read; a store between.
 word compared
     let p k in
-        p c@ 200 > 1 *
+        p u8@ 200 > 1 *
         p i32@ 0 < 2 * +
         p @ k < 4 * +
         k p @ < 8 * +
-        p c@ 300 < 16 * +
+        p u8@ 300 < 16 * +
         p i32@ 0xffffffff == 32 * +
         p @ p 1 ! 1 == 64 * +
         p @ 1 == 128 * +
@@ -61,8 +61,8 @@ end
 word read-once
     let p k in
         k p @ < p 8 + @ k < 2 * + k p 16 + @ >= 4 * +
-        p 24 + c@ k == 8 * + k p 32 + c@ > 16 * + p 40 + c@ 200 < 32 * +
-        p 48 + @ 7 * p 56 + c@ 3 < band 64 * +
+        p 24 + u8@ k == 8 * + k p 32 + u8@ > 16 * + p 40 + u8@ 200 < 32 * +
+        p 48 + @ 7 * p 56 + u8@ 3 < band 64 * +
         p 64 + @ 7 * p 72 + @ k < bor 1024 * +
         p 80 + @ 2 == p 88 + @ 1 == let g f in g f bor f 10 * + end 65536 * +
         p 96 + @ 2 == p 104 + @ 1 == let g f in g f band f 10 * + end 4194304 * +

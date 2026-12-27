@@ -37,7 +37,7 @@ word count
   0 0 0
   let job text:str lines words inside in
     text.len for i in
-      text.ptr i + c@
+      text.ptr i + u8@
       let c in
         c 10 == if lines 1 + lines! end
         c is_space? if 0 inside!

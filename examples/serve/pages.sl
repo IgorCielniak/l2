@@ -24,7 +24,7 @@ embed PAGE "page.html"
 word append_html
     let text:str in
         text.len for i in
-            text.ptr i + c@
+            text.ptr i + u8@
             dup match
                 ['&'] => drop "&amp;" strbuf_append
                 ['<'] => drop "&lt;" strbuf_append

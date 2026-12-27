@@ -183,7 +183,7 @@ word lv-res!
         v.res@ if v.res@ v.resn@ str_free end
         a n 400 min str_copy
         let ca cn in
-            cn for i in ca i + c@ 32 < if ca i + 32 c! end end
+            cn for i in ca i + u8@ 32 < if ca i + 32 u8! end end
             ca v.res! cn v.resn!
         end
         how v.how! g_lv_seq @ v.seq!
@@ -670,7 +670,7 @@ word lv-runtime
                 a n 37 index_of_byte
                 let k in
                     k 0 < if sb a n strbuf_append ret end
-                    a k + 1 + c@ 83 == if ".sel" else ".res" end lv-path
+                    a k + 1 + u8@ 83 == if ".sel" else ".res" end lv-path
                     let pa pn in sb a k strbuf_append pa pn strbuf_append sb! pa pn str_free end
                     a k + 2 + a! n k - 2 - n!
                 end
@@ -738,8 +738,8 @@ word lv-main-off
                 let k in
                     k 0 < if -1 ret end
                     i k + i!
-                    i 0 == if 1 else a i + 1 - c@ 10 == end
-                    i 9 + n >= if 1 else a i + 9 + c@ 33 < end and if i 5 + ret end
+                    i 0 == if 1 else a i + 1 - u8@ 10 == end
+                    i 9 + n >= if 1 else a i + 9 + u8@ 33 < end and if i 5 + ret end
                     i 9 + i!
                 end
             again
@@ -758,7 +758,7 @@ word lv-build
         let sb in
             b.tb@ tb_text
             let ta tn in
-                ta tn lv-main-off dup 0 >= if ta + dup 3 + 95 c! end drop
+                ta tn lv-main-off dup 0 >= if ta + dup 3 + 95 u8! end drop
                 sb ta tn strbuf_append 10 strbuf_append_char sb!
                 ta tn 10 count_byte 1 + g_lv_lines!
                 ta tn str_free
@@ -906,7 +906,7 @@ word lv-types
                     let r in
                         r if
                             r "name" jstr 7 - swap 7 + swap parse_int if
-                                let i in i g_lv_set @ da_len < if r "leaves" json_get if g_lv_leaves @ r i da_set 0 r! end end end
+                                let i in i g_lv_set @ da_len < if r "leaves" json_get if g_lv_leaves @ i r da_set_at 0 r! end end end
                             else drop end
                             r if r json_free end
                         end
@@ -920,10 +920,10 @@ word lv-types
 end
 
 #lv-line-from [*, addr | at] -> [* | at]
-word lv-line-from let a k in while k 0 > if a k + 1 - c@ 10 != else 0 end do k 1 - k! end k end end
+word lv-line-from let a k in while k 0 > if a k + 1 - u8@ 10 != else 0 end do k 1 - k! end k end end
 
 #lv-line-to [*, addr, len | at] -> [* | at]
-word lv-line-to let a n k in while k n < if a k + c@ 10 != else 0 end do k 1 + k! end k end end
+word lv-line-to let a n k in while k n < if a k + u8@ 10 != else 0 end do k 1 + k! end k end end
 
 #lv-mem [*, address | len] -> [*, x | ok]
 # The bytes there, from what the run left of its memory.
@@ -936,7 +936,7 @@ word lv-mem
                 let from k in
                     k 1 < k 16 + n > or if break end
                     p from >= p len + from k + <= and if
-                        0 len for i in p from - i + a + 16 + c@ i 8 * shl bor end 1 ret
+                        0 len for i in p from - i + a + 16 + u8@ i 8 * shl bor end 1 ret
                     end
                     a k + 16 + a! n k - 16 - n!
                 end
@@ -1008,7 +1008,7 @@ word lv-run
         ".res" lv-unlink
         8 halloc
         let which in
-            which v.kind@ LV_TEST == if 255 else g_lv_i @ 1 + end c!
+            which v.kind@ LV_TEST == if 255 else g_lv_i @ 1 + end u8!
             ".sel" lv-path 2dup which 1 file_write ignore str_free which hfree
         end
         v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and lv-command
@@ -1146,11 +1146,11 @@ word lv-text-at
             len LV_TEXT min
             let k in
                 at k + n > if sb 0 ret end
-                k for j in a at + j + c@ let c in c 32 < c 10 != and c 9 != and c 127 == or if sb 0 ret end end end
+                k for j in a at + j + u8@ let c in c 32 < c 10 != and c 9 != and c 127 == or if sb 0 ret end end end
                 a at + k utf8_valid? not len LV_TEXT <= and if sb 0 ret end
                 sb 34 strbuf_append_char
                 k for j in
-                    a at + j + c@
+                    a at + j + u8@
                     let c in c 10 == if "\\n" strbuf_append elif c 9 == if "\\t" strbuf_append else c strbuf_append_char end end
                 end
                 34 strbuf_append_char len k > if "..." strbuf_append end 1
@@ -1325,7 +1325,7 @@ word lv-takes?
         ll_ndefs for d in
             d 3 ll_def 0 == d 2 ll_def LD_WORD == and if ctb d 4 ll_def tb_line_of l == else 0 end if
                 d ll_effect 2dup "->" index_of dup 0 < if drop 2drop 0 ret end nip
-                let a n in n for i in a i + c@ dup 32 > swap let c in c 91 != c 93 != and c 42 != and c 44 != and c 124 != and end and if 1 ret end end end
+                let a n in n for i in a i + u8@ dup 32 > swap let c in c 91 != c 93 != and c 42 != and c 44 != and c 124 != and end and if 1 ret end end end
                 0 ret
             end
         end
@@ -1421,7 +1421,7 @@ word ex-live
     let a n in
         n 0 == if lv-toggle ret end
         a n "off" streq if lv-off ret end
-        a n "limit" starts_with? n 5 == if 1 else n 5 > if a 5 + c@ 32 == else 0 end end and if a 5 + n 5 - lv-limit ret end
+        a n "limit" starts_with? n 5 == if 1 else n 5 > if a 5 + u8@ 32 == else 0 end end and if a 5 + n 5 - lv-limit ret end
         a n "list" streq if
             lv-drop-empty "live" qf-clear
             g_lvs @ da_len for i in

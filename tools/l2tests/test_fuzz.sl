@@ -54,16 +54,16 @@ word port
 end
 
 #last_plus [* | s:str] -> [* | b:int]
-word last_plus let a n in n 3 > if a n + c@ else 0 end end end
+word last_plus let a n in n 3 > if a n + u8@ else 0 end end end
 
 #fill [*, buf:ptr | len:int] -> [*]
-word fill let a n in n 9 == if a n + 0 c! end end end
+word fill let a n in n 9 == if a n + 0 u8! end end end
 
 #before [* | s:str] -> [* | n:int]
-word before let a n in n 4 == if a 1 - 65 c! end n end end
+word before let a n in n 4 == if a 1 - 65 u8! end n end end
 
 #heap_over [* | s:str] -> [* | n:int]
-word heap_over let a n in n 1 + halloc let p in p a n memcpy 2drop n 7 == if p n 1 + + 1 c! end p hfree n end end end
+word heap_over let a n in n 1 + halloc let p in p a n memcpy 2drop n 7 == if p n 1 + + 1 u8! end p hfree n end end end
 
 #after_free [* | n:int] -> [* | n:int]
 word after_free let n in 16 halloc let p in p n ! n 42 == if p hfree p @ else p @ p hfree end end end end
@@ -78,7 +78,7 @@ word below dup 77 == if drop drop drop 5 end end
 word rstack dup 7 == if dup >r end end
 
 #hang [* | s:str] -> [* | n:int]
-word hang let a n in 0 let i in while i n < do a i + c@ '%' != if i 1 + i! end end i end end end
+word hang let a n in 0 let i in while i n < do a i + u8@ '%' != if i 1 + i! end end i end end end
 
 #slow [* | n:int] -> [* | n:int]
 word slow dup 0 max for i in i 1000000 * for end end end
@@ -96,7 +96,7 @@ word throws dup 0 < if \"negative\" throw_msg end end
 word leaks let a n in n 5 > if 10 halloc ignore end n end end
 
 #magic [* | s:str] -> [* | n:int]
-word magic let a n in a n \"GET /\" starts_with? if a n \" HTTP/1.\" contains? if a n + 1 - c@ '1' == if 0 @ drop end end end n end end
+word magic let a n in a n \"GET /\" starts_with? if a n \" HTTP/1.\" contains? if a n + 1 - u8@ '1' == if 0 @ drop end end end n end end
 
 #real [* | x:float] -> [* | n:int]
 word real dup dup f== if 0 else 0 @ end swap drop end
@@ -105,7 +105,7 @@ word real dup dup f== if 0 else 0 @ end swap drop end
 word bad_text let a n in n 4 == if a n 5000 + else a n end end end
 
 #from [* | fd:Fd] -> [* | n:int]
-word from let fd in 64 halloc let b in fd b 64 read 0 max let n in n 3 == if b c@ 'a' > if 0 @ drop end end n end b hfree end end end
+word from let fd in 64 halloc let b in fd b 64 read 0 max let n in n 3 == if b u8@ 'a' > if 0 @ drop end end n end b hfree end end end
 
 #removes [* | s:str] -> [* | n:int]
 word removes let a n in n 3 == if \"keep.txt\" unlink else 0 end end end
@@ -149,13 +149,13 @@ word __hidden dup 7 == if 0 @ drop end end
 word room halloc hfree end
 
 #spaces [* | s:str] -> [* | n:int]
-word spaces let a n in 0 n for i in a i + c@ ' ' == if 1 + end end end end
+word spaces let a n in 0 n for i in a i + u8@ ' ' == if 1 + end end end end
 
 #blanks [* | s:str] -> [* | n:int]
-word blanks let a n in 0 n for i in a i + c@ dup ' ' == swap 9 == or if 1 + end end end end
+word blanks let a n in 0 n for i in a i + u8@ dup ' ' == swap 9 == or if 1 + end end end end
 
 #spaces2 [* | s:str] -> [* | n:int]
-word spaces2 let a n in 0 n 0 > if n for i in a i + c@ ' ' - 0 == if 1 + end end end end end
+word spaces2 let a n in 0 n 0 > if n for i in a i + u8@ ' ' - 0 == if 1 + end end end end end
 
 #move [*, p:Point | dx:int] -> [*]
 word move let p:Point dx in p.x@ dx + p.x! end end
@@ -338,7 +338,7 @@ word late 1 hits+! hits @ 5 > if drop 0 else 2 * end end
 word keep
     let a n in
         a n str_copy last_n! last! n tab 16 + swap ! \"abc\" drop cache! &one f! monotonic_ns when!
-        last @ c@ drop n
+        last @ u8@ drop n
     end
 end
 #keep2 [* | s:str] -> [* | n:int]
@@ -346,7 +346,7 @@ end
 word keep2
     let a n in
         monotonic_ns when! 100 halloc hfree 24 halloc drop
-        &one f! \"abc\" drop cache! n 1 + halloc dup a n memcpy 2drop dup n + 0 c! last! n last_n! n tab 16 + swap ! n
+        &one f! \"abc\" drop cache! n 1 + halloc dup a n memcpy 2drop dup n + 0 u8! last! n last_n! n tab 16 + swap ! n
     end
 end
 #keep_upper [* | s:str] -> [* | n:int]

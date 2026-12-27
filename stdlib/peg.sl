@@ -175,9 +175,9 @@ word __pg-bytes
     list-new let s tok raw out in
         s __pg-cells 0 let a n i in
             while i n < do
-                a i + c@ i 1 + i! let ch in
+                a i + u8@ i 1 + i! let ch in
                     ch '\\' == i n < and if
-                        a i + c@ i 1 + i! let e in
+                        a i + u8@ i 1 + i! let e in
                             e 'n' == if 10
                             elif e 't' == if 9
                             elif e 'r' == if 13
@@ -194,14 +194,14 @@ word __pg-bytes
                                     i k + i!
                                     8 halloc let p in
                                         p cp utf8_encode let bytes in
-                                            bytes 1 - for j in out p j + c@ __pg-add end
-                                            p bytes + 1 - c@
+                                            bytes 1 - for j in out p j + u8@ __pg-add end
+                                            p bytes + 1 - u8@
                                         end
                                         p hfree
                                     end
                                 end
                             elif e 'x' == i 1 + n < and if
-                                a i + c@ __pg-hex a i + 1 + c@ __pg-hex let hi lo in
+                                a i + u8@ __pg-hex a i + 1 + u8@ __pg-hex let hi lo in
                                     hi 0 < lo 0 < or if "\\x needs two hexadecimal digits" tok __pg-fail end
                                     hi 16 * lo +
                                 end
@@ -240,11 +240,11 @@ word __pg-set-new 32 halloc dup 32 memzero end
 compile-only
 
 #__pg-set-in? [*, set:ptr | byte:int] -> [* | flag]
-word __pg-set-in? let s b in s b 3 shr + c@ b 7 band shr 1 band end end
+word __pg-set-in? let s b in s b 3 shr + u8@ b 7 band shr 1 band end end
 compile-only
 
 #__pg-set-add [*, set:ptr | byte:int] -> [*]
-word __pg-set-add let s b in s b 3 shr + dup c@ 1 b 7 band shl bor c! end end
+word __pg-set-add let s b in s b 3 shr + dup u8@ 1 b 7 band shl bor u8! end end
 compile-only
 
 #__pg-set-range [*, set:ptr, lo:int | hi:int] -> [*]
@@ -1610,7 +1610,7 @@ word __pg-db
         s __pg-cells let a n in
             n for i in
                 out i 32 % if ", " else "\n    db " end __pg-add
-                out a i + c@ int>string __pg-add
+                out a i + u8@ int>string __pg-add
             end
         end
     end
@@ -1628,7 +1628,7 @@ word __pg-data
                 rs i list-get let set in
                     64 for k in
                         out k 8 % if "," else "\n    db " end __pg-add
-                        out fours set k 2 / + c@ k 1 band 4 * shr 15 band list-get __pg-add
+                        out fours set k 2 / + u8@ k 1 band 4 * shr 15 band list-get __pg-add
                     end
                     out "\n    db 0" __pg-add
                 end

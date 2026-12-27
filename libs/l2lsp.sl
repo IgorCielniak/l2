@@ -269,7 +269,7 @@ word __ls_set_model
                 let la ln in
                     la ln "\"made_by\":{" contains? if
                         # (a definition a line, a comma after it)
-                        la la ln + 1 - c@ ',' == if ln 1 - else ln end json_parse
+                        la la ln + 1 - u8@ ',' == if ln 1 - else ln end json_parse
                         dup if arr @ swap json_push arr swap ! else drop end
                     end
                 end
@@ -364,7 +364,7 @@ end
 # and p.x@ on a let name p with a struct's kind), or -1.
 word __ls_lookup
     dup 0 swap _ll_tok_text
-    over c@ 38 == over 1 > and if 1 - swap 1 + swap end
+    over u8@ 38 == over 1 > and if 1 - swap 1 + swap end
     ll_named
     dup 0 < if drop 0 swap ll_field_def else nip end
 end
@@ -691,7 +691,7 @@ word __ls_frame_detail
         0 _ll_ftoks i 0 ll_tok __ls_frame_names
         0 i _ll_tok_text
         let names a n in
-            n 1 > if a c@ '&' == else 0 end let addr in
+            n 1 > if a u8@ '&' == else 0 end let addr in
                 addr if a 1 + a! n 1 - n! end
                 0 0 0
                 names strlist_len 4 / upto
@@ -1019,7 +1019,7 @@ word __ls_walk
             while dup dl dl_len < sl @ strlist_len 2000 < and do
                 dl over dl_name
                 let na nn in
-                    na c@ 46 != na nn "build" streq not and na nn "node_modules" streq not and if
+                    na u8@ 46 != na nn "build" streq not and na nn "node_modules" streq not and if
                         da @ dn @ na nn path_join
                         let pa pn in
                             dl over dl_type DT_DIR == if
@@ -1108,7 +1108,7 @@ word _ls_name_skip
     let xa xn na nn in
         xn nn < if -1 ret end
         xa xn na nn streq if 0 ret end
-        xn 1 > if xa c@ '&' == else 0 end if 1 else 0 end
+        xn 1 > if xa u8@ '&' == else 0 end if 1 else 0 end
         let skip in
             skip xa + xa! xn skip - xn!
             xn nn < if -1 ret end
@@ -1207,7 +1207,7 @@ word __ls_name_at
         p lsp_param_pos __ls_tok_at
         dup 0 < if drop 0 0 0 ret end
         0 swap _ll_tok_text
-        over c@ 38 == over 1 > and if 1 - swap 1 + swap end
+        over u8@ 38 == over 1 > and if 1 - swap 1 + swap end
         1
     end
 end
@@ -1353,10 +1353,10 @@ word __ls_headers
                 e @ 0 < if n @ at @ - e swap ! end
                 a @ at @ + e @ ltrim
                 let la ln in
-                    ln 1 > if la c@ 35 == else 0 end if
+                    ln 1 > if la u8@ 35 == else 0 end if
                         la 1 + ln 1 - 32 index_of_byte
                         let sp in
-                            sp 1 > la 1 + c@ 91 != and if
+                            sp 1 > la 1 + u8@ 91 != and if
                                 la 1 + sp + ln 1 - sp - ltrim __ls_shape
                                 let ni no ok in
                                     ok if
@@ -1596,7 +1596,7 @@ word __ls_chars
         k @ for
             off @ tn @ < if
                 off off @ 1 + !
-                while off @ tn @ < if ta @ off @ + c@ 0xc0 band 0x80 == else 0 end do off off @ 1 + ! end
+                while off @ tn @ < if ta @ off @ + u8@ 0xc0 band 0x80 == else 0 end do off off @ 1 + ! end
             end
         end
         off @
@@ -1987,7 +1987,7 @@ word __ls_only?
                 let a n in
                     n 0 == if 1 ret end
                     ka kn a n streq if 1 ret end
-                    ka kn a n starts_with? if ka n + c@ '.' == if 1 ret end end
+                    ka kn a n starts_with? if ka n + u8@ '.' == if 1 ret end end
                 end
             end
         end
@@ -2437,7 +2437,7 @@ word __ls_def_ct?
                     end
                 end
             end
-            dup __ls_sem_ct @ swap d da_set
+            dup __ls_sem_ct @ d rot da_set_at
         end
         2 ==
     end
@@ -2457,7 +2457,7 @@ end
 # NAME!, NAME+! or as &NAME.
 word __ls_local?
     let sl a n in
-        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
         sl a n strlist_index_of 0 >= if 1 ret end
         sl a n 46 _ll_cut strlist_index_of 0 >= if 1 ret end
         a n ll_local_set for cut in sl a n 1 - cut - strlist_index_of 0 >= if 1 ret end end

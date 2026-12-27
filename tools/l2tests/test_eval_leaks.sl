@@ -399,7 +399,7 @@ test "evals that fail between those that do not: what is defined stays right"
     "    static long val[64], glob[64]; static int kind[64], of[64], nwas[64]; static long was[64][400];
     static const char *bad[] = {
         \"nosuch\", \"word z let a b in\", \"word z 5 match [1] => 2 nosuch end end\",
-        \"struct T field a int end word t T.size end t nosuch\", \"\\\"xy\\\" drop c@ 0 @\", \"1.5 drop 0 @\",
+        \"struct T field a int end word t T.size end t nosuch\", \"\\\"xy\\\" drop u8@ 0 @\", \"1.5 drop 0 @\",
         \"macro z (a) `$a nosuch` emit ; z 1\", \"word z 3 for i in i drop end end z 1 0 /\",
         \":asm z [*] -> [* | n:int:rax] { mov rax, 5 } ; compile-time z z 0 @\",
         \"word z list-new 1 list-append drop end compile-time z nosuch\", \"import str.sl nosuch\",
@@ -423,7 +423,7 @@ test "evals that fail between those that do not: what is defined stays right"
             switch (kind[i] = 1 + RND(7)) {
             case 1: snprintf(t, sizeof t, \"word w%d %ld end\", i, n); break;
             case 2: snprintf(t, sizeof t, \"word w%d 3 match [1] => 2 [3] => %ld [_] => 4 end end\", i, n); break;
-            case 3: snprintf(t, sizeof t, \"word w%d \\\"str%ld\\\" let a k in a 3 + c@ k 0 * + end end\", i, n); { char d[32]; snprintf(d, 32, \"%ld\", n); val[i] = d[0]; } break;
+            case 3: snprintf(t, sizeof t, \"word w%d \\\"str%ld\\\" let a k in a 3 + u8@ k 0 * + end end\", i, n); { char d[32]; snprintf(d, 32, \"%ld\", n); val[i] = d[0]; } break;
             case 4: snprintf(t, sizeof t, \"const w%d %ld\", i, n); break;
             case 5: snprintf(t, sizeof t, \"inline :asm w%d [*] -> [* | n:int:rax] { mov rax, %ld } ;\", i, n); break;
             case 6: snprintf(t, sizeof t, \"word w%d 0 %ld for i in i + end end\", i, n % 50); val[i] = (n % 50) * (n % 50 - 1) / 2; break;

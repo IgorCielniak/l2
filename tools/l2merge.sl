@@ -104,7 +104,7 @@ end
 word text-end
     let s:Side at q in
         while at s.len@ < do
-            s.text@ at + c@
+            s.text@ at + u8@
             let c in
                 c q == if at 1 + ret end
                 c '\\' == if at 2 + else at 1 + end at!
@@ -118,7 +118,7 @@ end
 # After the token that begins at AT.
 word token-end
     let s:Side at in
-        s.text@ at + c@
+        s.text@ at + u8@
         let c in
             c '"' == c '`' == or if s at 1 + c text-end ret end
             c '\'' == if s at 1 + c text-end dup at 12 + <= if ret end drop end
@@ -129,7 +129,7 @@ word token-end
             begin
                 i 1 + i!
                 i n >= if break end
-                a i + c@ 33 < "#\"`()[]{};," a i + 1 contains? or if break end
+                a i + u8@ 33 < "#\"`()[]{};," a i + 1 contains? or if break end
             again
             i
         end
@@ -165,20 +165,20 @@ word read-lines
     let s:Side in
         s.text@ s.len@ 2
         let a n count in
-            n for i in a i + c@ '\n' == if count 1 + count! end end
+            n for i in a i + u8@ '\n' == if count 1 + count! end end
             count Line.size * alloc s.lines!
         end
         s 0 0 next-line 0 0
         let l:Line at asm in
             while at s.len@ < do
-                s.text@ at + c@
+                s.text@ at + u8@
                 let c in
                     c '\n' == if at 1 + at! s at 0 next-line l! continue end
                     c 33 < if at 1 + at! continue end
                     l.class@ BLANK == if at l.from@ != l.indented! end
                     c '#' == if
                         l.class@ BLANK == if COMMENT l.class! end
-                        while at s.len@ < if s.text@ at + c@ '\n' != else 0 end do at 1 + at! end
+                        while at s.len@ < if s.text@ at + u8@ '\n' != else 0 end do at 1 + at! end
                         continue
                     end
                     asm c '{' == and if s at '}' text-end else s at token-end end s.len@ min
@@ -187,7 +187,7 @@ word read-lines
                         let t tn in
                             CODE l.class!
                             l.first_len@ 0 == if t l.first! tn l.first_len! end
-                            tn for i in t i + c@ '\n' == if s at i + 1 + 1 next-line l! end end
+                            tn for i in t i + u8@ '\n' == if s at i + 1 + 1 next-line l! end end
                             asm c '{' == and if
                                 0 asm! 1 l.closed! 1 l.closes!
                             else
@@ -324,7 +324,7 @@ word called
             let h hn t tn cut in
                 cut if
                     h hn split_ws let l in l l strlist_len 1 - strlist_get end
-                    while dup if over c@ '*' == else 0 end do 1 - swap 1 + swap end
+                    while dup if over u8@ '*' == else 0 end do 1 - swap 1 + swap end
                     k kn "callback" streq if "callback " 2swap str_cat end
                     ret
                 end
@@ -519,7 +519,7 @@ end
 #same-item [*, side:Side, own | at] -> [*]
 # The side's item is BASE's item AT.
 word same-item
-    let s:Side own at in s.at@ own at da_set s own item at Item.base! end
+    let s:Side own at in s.at@ at own da_set_at s own item at Item.base! end
 end
 
 #pair-texts [*, side:Side, gone, added | class] -> [*]
@@ -544,7 +544,7 @@ word place-run
         added da_len for i in
             added i da_get gaps i da_get let own gap in
                 s own item Item.base@ 0 < if
-                    s.added@ s.added@ gap da_get own da_push gap da_set
+                    s.added@ s.added@ gap da_get own da_push gap swap da_set_at
                 end
             end
         end
@@ -647,7 +647,7 @@ word gone-blank
             first i == first 0 == or if ret end
             s.at@ first 1 - da_get 0 >= if ret end
             i first - for i 1 - i! s s.at@ i da_get i 1 + same-item end
-            s.at@ -1 first da_set
+            s.at@ first -1 da_set_at
         end
     end
 end
@@ -668,11 +668,11 @@ word slide
                         next da_len if continue end
                         1 l da_len range k in next l k da_get da_push next! end
                         next s.at@ i da_get da_push next!
-                        s.added@ next i 1 + da_set
+                        s.added@ i 1 + next da_set_at
                     end
                     s l 0 da_get i same-item
                     s s.added@ i 1 + da_get da_last item -1 Item.base!
-                    s.added@ 0 da_new i da_set
+                    s.added@ 0 da_new i swap da_set_at
                 end
                 continue
             end
@@ -684,7 +684,7 @@ word slide
                 i k blank-pair? not if continue end
                 s.at@ k da_get 0 < s.added@ k da_get da_len or if continue end
                 s s.at@ k da_get i same-item
-                s.at@ -1 k da_set
+                s.at@ k -1 da_set_at
             end
         end
     end
@@ -799,8 +799,8 @@ word mark?
     let a n c in
         o_marker @ o_marker_len @ parse_int drop let size in
             n size < if 0 ret end
-            size for i in a i + c@ c != if 0 ret end end
-            n size == if 1 else a size + c@ ' ' == end
+            size for i in a i + u8@ c != if 0 ret end end
+            n size == if 1 else a size + u8@ ' ' == end
         end
     end
 end
@@ -818,10 +818,10 @@ word rows
         n 16 + strbuf_new 0 0
         let sb i count in
             while i n < do
-                a i + c@ '\\' == i 1 + n < and if a i + 1 + c@ 'n' == else 0 end if
+                a i + u8@ '\\' == i 1 + n < and if a i + 1 + u8@ 'n' == else 0 end if
                     sb '\n' strbuf_append_char sb! count 1 + count! i 2 + i!
                 else
-                    sb a i + c@ strbuf_append_char sb! i 1 + i!
+                    sb a i + u8@ strbuf_append_char sb! i 1 + i!
                 end
             end
             sb '\n' strbuf_append_char strbuf_str count
@@ -872,7 +872,7 @@ word as-row
         let sb in
             # (the last newline is not one of the line's)
             n 1 - for i in
-                sb a i + c@ dup '\n' == if drop "\\n" strbuf_append else strbuf_append_char end sb!
+                sb a i + u8@ dup '\n' == if drop "\\n" strbuf_append else strbuf_append_char end sb!
             end
             sb strbuf_str
         end
@@ -914,7 +914,7 @@ word put
     let a n in
         n 0 == if ret end
         g_out @ strbuf_str let o on in
-            on if o on + 1 - c@ '\n' != if g_out @ '\n' strbuf_append_char g_out! end end
+            on if o on + 1 - u8@ '\n' != if g_out @ '\n' strbuf_append_char g_out! end end
         end
         g_out @ a n strbuf_append g_out!
     end
@@ -1483,7 +1483,7 @@ word install
                         end
                     end
                 end
-                f fn a n n if a n + 1 - c@ '\n' != if "\n" str_cat end end "*.sl merge=l2\n" str_cat
+                f fn a n n if a n + 1 - u8@ '\n' != if "\n" str_cat end end "*.sl merge=l2\n" str_cat
                 file_write 0 < if "cannot write " f fn str_cat fail ret end
                 f fn ":" str_cat puts "  *.sl merge=l2" puts
             end

@@ -50,25 +50,25 @@ word lw-args
         strlist_new 0
         let sl i in
             while i n < do
-                a i + c@
+                a i + u8@
                 let q in
                     q 32 == q 9 == or if i 1 + i! continue end
                     64 strbuf_new
                     let sb in
                         q '\'' == q '"' == or if
                             i 1 + i!
-                            while i n < if a i + c@ q != else 0 end do
-                                a i + c@ '\\' == q '"' == and i 1 + n < and if
-                                    a i + 1 + c@ dup '"' == swap '\\' == or if i 1 + i! end
+                            while i n < if a i + u8@ q != else 0 end do
+                                a i + u8@ '\\' == q '"' == and i 1 + n < and if
+                                    a i + 1 + u8@ dup '"' == swap '\\' == or if i 1 + i! end
                                 end
-                                sb a i + c@ strbuf_append_char drop
+                                sb a i + u8@ strbuf_append_char drop
                                 i 1 + i!
                             end
                             i n >= if sb strbuf_free sl 0 ret end
                             i 1 + i!
                         else
-                            while i n < if a i + c@ dup 32 != swap 9 != and else 0 end do
-                                sb a i + c@ strbuf_append_char drop
+                            while i n < if a i + u8@ dup 32 != swap 9 != and else 0 end do
+                                sb a i + u8@ strbuf_append_char drop
                                 i 1 + i!
                             end
                         end
@@ -88,7 +88,7 @@ word lw-line
         0
         let gap in
             n for i in
-                a i + c@
+                a i + u8@
                 let c in
                     c 32 <= if 1 gap! else
                         gap if sb 32 strbuf_append_char drop 0 gap! end
@@ -245,8 +245,8 @@ word lw-take!
             let f:LwFile in
                 f.take@ da_len for k in
                     f.take@ k da_get 0 < if continue end
-                    flag 0 < if i 0 <= if f.take@ 0 k da_set end
-                    elif i 0 == if f.take@ flag k da_set end
+                    flag 0 < if i 0 <= if f.take@ k 0 da_set_at end
+                    elif i 0 == if f.take@ k flag da_set_at end
                     i 1 - i!
                 end
             end

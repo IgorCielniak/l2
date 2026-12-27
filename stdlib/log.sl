@@ -89,7 +89,7 @@ word __log_write
                 buf secs utc_format
                 # 2026-12-17 08:30:00 as 2026-12-17T08:30:00Z
                 let ta tn in
-                    ta 10 + 84 c!
+                    ta 10 + 84 u8!
                     ta tn strbuf_append 90 strbuf_append_char 32 strbuf_append_char
                 end
                 buf 32 free

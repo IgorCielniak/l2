@@ -251,8 +251,8 @@ word __lx_in? 2swap _ll_word_in? end
 word __lx_name?
     let a n in
         n 0 == if 0 ret end
-        a c@ dup is_alpha? swap 95 == or not if 0 ret end
-        n for i in a i + c@ dup is_alnum? swap 95 == or not if 0 ret end end
+        a u8@ dup is_alpha? swap 95 == or not if 0 ret end
+        n for i in a i + u8@ dup is_alnum? swap 95 == or not if 0 ret end end
         1
     end
 end
@@ -271,8 +271,8 @@ end
 word __lx_plain?
     let a n in
         n 0 == if 1 ret end
-        a c@ 120 != if 0 ret end
-        n for i in i if a i + c@ is_digit? not if 0 ret end end end
+        a u8@ 120 != if 0 ret end
+        n for i in i if a i + u8@ is_digit? not if 0 ret end end end
         1
     end
 end
@@ -322,7 +322,7 @@ word __lx_cannot
         __lx_bad @ if ret end
         64 strbuf_new
         n for j in
-            a j + c@ 37 == if "'" strbuf_append i __lx_text strbuf_append "'" strbuf_append
+            a j + u8@ 37 == if "'" strbuf_append i __lx_text strbuf_append "'" strbuf_append
             else a j + 1 strbuf_append end
         end
         " (line " strbuf_append i __lx_line strbuf_append_int ")" strbuf_append
@@ -732,7 +732,7 @@ word __lx_stop?
         __lx_toks @ __lx_k @ 4 ll_tok
         let kind in
             kind LK_PUNCT == if
-                __lx_k @ __lx_text drop c@
+                __lx_k @ __lx_text drop u8@
                 let c in
                     c 93 == c 125 == or c 41 == or if 1 ret end
                     c 91 == mode LX_CLAUSE == and if __lx_f @ __lx_k @ __lx_to @ _ll_clause_end 0 >= ret end
@@ -1261,14 +1261,14 @@ word __lx_format
     0 0
     let a n i cells in
         while i n < do
-            a i + c@ 37 == if
+            a i + u8@ 37 == if
                 i 1 + i!
-                while i n < if a i + c@ let c in c is_digit? "-+ #.*lhzjt" c index_of_byte 0 >= or end else 0 end do
-                    a i + c@ 42 == if cells 1 + cells! end
+                while i n < if a i + u8@ let c in c is_digit? "-+ #.*lhzjt" c index_of_byte 0 >= or end else 0 end do
+                    a i + u8@ 42 == if cells 1 + cells! end
                     i 1 + i!
                 end
                 i n < if
-                    a i + c@
+                    a i + u8@
                     let c in
                         c 118 == if -1 ret end
                         c 115 == if cells 2 + cells!
@@ -1423,7 +1423,7 @@ end
 # The kind of what a struct's word S.F@ leaves, from the field's type.
 word __lx_field_kind
     let d in
-        d ll_def_name + 1 - c@ 64 != if "" ret end
+        d ll_def_name + 1 - u8@ 64 != if "" ret end
         d 3 ll_def
         let f in
             f _ll_ftoks f d 4 ll_def ll_tok_index 1 +
@@ -1441,7 +1441,7 @@ word __lx_field_kind
                     a n "i8 i16 i32 i64 u16 u32 u64 int long short" __lx_in? if "int" ret end
                     a n "u8 byte char" __lx_in? if "byte" ret end
                     a n "ptr flag" __lx_in? if a n ret end
-                    n 1 > if a n + 1 - c@ 42 == else 0 end if a n 1 - __lx_name? if a n 1 - else "ptr" end ret end
+                    n 1 > if a n + 1 - u8@ 42 == else 0 end if a n 1 - __lx_name? if a n 1 - else "ptr" end ret end
                     a n __lx_name? if a n else "" end
                 end
             end
@@ -1457,7 +1457,7 @@ word __lx_inner_field
         wa wn 46 index_of_byte 1 +
         let at in
             at fn + wn < not if -1 ret end
-            wa at + fn fa fn streq wa at + fn + c@ '.' == and not if -1 ret end
+            wa at + fn fa fn streq wa at + fn + u8@ '.' == and not if -1 ret end
             ta tn wa at + fn + wn at - fn - str_cat
             let a n in a n ll_find a n str_free dup 0 < if drop -2 end end
         end
@@ -1482,7 +1482,7 @@ word __lx_item
             a n 42 index_of_byte 0 >= if "ptr" elif a s "double" streq a s "float" streq or if "float" else "int" end
             let ka kn in
                 a s 1 + + n s 1 + -
-                while dup if over c@ 42 == else 0 end do 1 - swap 1 + swap end
+                while dup if over u8@ 42 == else 0 end do 1 - swap 1 + swap end
                 ka kn
             end
         end
@@ -1543,7 +1543,7 @@ word __lx_call
                         # (S.F@: F)
                         d ll_def_name
                         let fa fn in
-                            fn 1 > if fa fn + 1 - c@ 64 == else 0 end if
+                            fn 1 > if fa fn + 1 - u8@ 64 == else 0 end if
                                 fa fn 1 - 2dup 46 last_index_of_byte 1 +
                                 let xa xn p in xa p + na! xn p - nn! end
                             end
@@ -1646,7 +1646,7 @@ end
 # A word that names a local, one of its parts, or sets it.
 word __lx_name
     let a n in
-        n 1 > if a c@ '&' == else 0 end if
+        n 1 > if a u8@ '&' == else 0 end if
             a 1 + n 1 - __lx_find
             let l:LxLocal in
                 l 0 == if 0 ret end
@@ -1742,7 +1742,7 @@ word __lx_word
         a n __lx_leaving if ret end
         a n "as" streq if __lx_as ret end
         a n __lx_arith if ret end
-        n 1 > if a c@ 38 == else 0 end if "" "ptr" __lx_cell __lx_push ret end
+        n 1 > if a u8@ 38 == else 0 end if "" "ptr" __lx_cell __lx_push ret end
         a n ll_find
         let d in
             d 0 < if
@@ -1750,7 +1750,7 @@ word __lx_word
                 a n ll_global_part let g in
                     g if
                         a g 2dup "g_" starts_with? if 2 - swap 2 + swap end ""
-                        a n + 1 - c@ '@' == if __lx_cell __lx_push else __lx_take drop end ret
+                        a n + 1 - u8@ '@' == if __lx_cell __lx_push else __lx_take drop end ret
                     end
                 end
                 "% is not a word that is known here" __lx_lose ret
@@ -1898,7 +1898,7 @@ word __lx_infer
         __lx_depth @ 1 + __lx_depth!
         __lx_state dup da_clone
         let cells kept in
-            cells da_len for i in kept cells i da_get @ i da_set end
+            cells da_len for i in kept i cells i da_get @ da_set_at end
             0 __lx_ar!
             d 3 ll_def __lx_file!
             d d ll_body 1 - __lx_walk
@@ -2296,7 +2296,7 @@ word __lx_side
                     ":any" let t tn in
                         ins strlist_len for k in
                             ins k strlist_get let b m in
-                                m n > if b n a n streq b n + c@ 58 == and else 0 end if b n + t! m n - tn! end
+                                m n > if b n a n streq b n + u8@ 58 == and else 0 end if b n + t! m n - tn! end
                             end
                         end
                         sb t tn strbuf_append drop
@@ -2316,7 +2316,7 @@ word __lx_cells
         while st if st.depth@ low > else 0 end do cells st.cell@ da_push cells! st.below@ st! end
         cells da_len 2 / for i in
             cells i da_get cells cells da_len 1 - i - da_get
-            let a b in cells b i da_set cells a cells da_len 1 - i - da_set end
+            let a b in cells i b da_set_at cells cells da_len 1 - i - a da_set_at end
         end
         cells
     end
@@ -2467,7 +2467,7 @@ word __lx_indent
     __lx_a @ __lx_n @ rot _ll_line_at
     let s e in
         0
-        while dup s + e < if __lx_a @ over s + + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+        while dup s + e < if __lx_a @ over s + + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
     end
 end
 
@@ -2575,7 +2575,7 @@ word __lx_place
                 let s e in
                     __lx_a @ s + e s - trim
                     let a n in
-                        n if a c@ 35 == a n _ll_modifier_line? or else 0 end not if break end
+                        n if a u8@ 35 == a n _ll_modifier_line? or else 0 end not if break end
                     end
                     s at!
                 end
@@ -2766,10 +2766,10 @@ word lx_name_ok
     let a n in
         n 0 == if "a new word needs a name" str_copy ret end
         n for i in
-            a i + c@
+            a i + u8@
             let c in c 32 <= c 34 == or c 35 == or c 96 == or c __lx_punct? or if "a word's name has no blanks, quotes, brackets or #" str_copy ret end end
         end
-        a n _ll_number? a c@ 39 == or a c@ 38 == or if "'" a n str_cat "' is not a word's name" __lx_cat ret end
+        a n _ll_number? a u8@ 39 == or a u8@ 38 == or if "'" a n str_cat "' is not a word's name" __lx_cat ret end
         a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms and-if or-if compile-time priority private as kind q" __lx_in? if
             "'" a n str_cat "' is a word of the language" __lx_cat ret
         end
@@ -3095,7 +3095,7 @@ word lx_inline
         # (after its comment, whose first line is the only one before `word`)
         p.def@ p.defn@ 10 index_of_byte 1 +
         let at in
-            while p.def@ at + c@ 32 == p.def@ at + c@ 9 == or do at 1 + at! end
+            while p.def@ at + u8@ 32 == p.def@ at + u8@ 9 == or do at 1 + at! end
             p.def@ at + p.defn@ at - "word " starts_with? if
                 p.defn@ 8 + strbuf_new p.def@ at strbuf_append "inline " strbuf_append p.def@ at + p.defn@ at - strbuf_append
                 strbuf_detach p.def@ p.defn@ str_free p.defn! p.def!

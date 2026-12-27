@@ -194,10 +194,10 @@ end
 # The bytes of the string's first grapheme cluster (0 for "").
 word grapheme_len
     dup 0 == if nip ret end
-    over c@ 32 - 95 u< if
+    over u8@ 32 - 95 u< if
         # printable ASCII is a cluster before any other ASCII
         dup 1 == if nip ret end
-        over 1 + c@ 128 < if 2drop 1 ret end
+        over 1 + u8@ 128 < if 2drop 1 ret end
     end
     # the first code point
     2dup utf8_decode swap uc_props 0 0 0 0
@@ -272,7 +272,7 @@ word str_width
     0 let s n w in
         while n 0 > do
             # printable ASCII before ASCII: a cluster of one column
-            s c@ 32 - 95 u< if n 1 == if 1 else s 1 + c@ 128 < end else 0 end if
+            s u8@ 32 - 95 u< if n 1 == if 1 else s 1 + u8@ 128 < end else 0 end if
                 s 1 + s! n 1 - n!
                 w 1 + w!
                 continue
@@ -297,8 +297,8 @@ word __utf8_map
     over 8 + strbuf_new
     let s n f sb in
         while n 0 > do
-            s c@ 128 < if
-                s c@ f qcall
+            s u8@ 128 < if
+                s u8@ f qcall
                 s 1 + s! n 1 - n!
             else
                 s n utf8_next -rot n! s! f qcall
@@ -329,7 +329,7 @@ word utf8_eq_ci
     let a an b bn in
         begin
             an 0 == bn 0 == or if an bn == ret end
-            a c@ 128 < if a c@ b c@ == else 0 end if
+            a u8@ 128 < if a u8@ b u8@ == else 0 end if
                 # (the same ASCII byte)
                 a 1 + a! an 1 - an!
                 b 1 + b! bn 1 - bn!

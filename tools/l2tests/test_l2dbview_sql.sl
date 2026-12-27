@@ -624,7 +624,7 @@ test-each "damaged files: an error, no crash" ( 1 ) ( 2 ) ( 3 )
                 file str_copy let hurt:str in
                     1 5 below shl for
                         2 below if hurt.len below else hurt.len 4096 / below 4096 * 100 below + end hurt.ptr +
-                        4 below match [0] => 0 [1] => 255 [2] => 128 [_] => 256 below end c!
+                        4 below match [0] => 0 [1] => 255 [2] => 128 [_] => 256 below end u8!
                     end
                     "hurt.db" scratch-path hurt file_write 0 >= assert-true
                     hurt str_free

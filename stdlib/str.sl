@@ -95,7 +95,7 @@ end
 #ltrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its leading white space (see is_space?).
 word ltrim
-    while dup if over c@ is_space? else 0 end do
+    while dup if over u8@ is_space? else 0 end do
         1 - swap 1 + swap
     end
 end
@@ -103,7 +103,7 @@ end
 #rtrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its trailing white space.
 word rtrim
-    while dup if 2dup + 1 - c@ is_space? else 0 end do
+    while dup if 2dup + 1 - u8@ is_space? else 0 end do
         1 -
     end
 end
@@ -218,7 +218,7 @@ word index_of_from
         m @ 0 == if start @ ret end
         n @ m @ - start @ < if -1 ret end
         m @ 1 == if
-            s @ start @ + n @ start @ - sub @ c@ index_of_byte
+            s @ start @ + n @ start @ - sub @ u8@ index_of_byte
             dup 0 >= if start @ + end ret
         end
         s @ n @ sub @ m @ start @ __str_find
@@ -238,7 +238,7 @@ word last_index_of
         # the places from the last on: those of sub's first byte
         n @ m @ - 1 +
         begin
-            s @ swap sub @ c@ last_index_of_byte
+            s @ swap sub @ u8@ last_index_of_byte
             ?ret
             s @ over + sub @ m @ memeq if ret end
         again
@@ -374,7 +374,7 @@ end
 word lines
     with s n in
         n @ 0 == if strlist_new ret end
-        s @ n @ + 1 - c@ 10 == if n n @ 1 - ! end
+        s @ n @ + 1 - u8@ 10 == if n n @ 1 - ! end
         s @ n @ 10 split_char
     end
 end
@@ -403,7 +403,7 @@ word str_copy
     0 max
     let a n in
         n 1 + halloc a n memcpy
-        2dup + 0 c!
+        2dup + 0 u8!
     end
 end
 
@@ -414,7 +414,7 @@ word str_cat
         an 0 max an! bn 0 max bn!
         an bn + 1 + halloc
         dup a an memcpy 2drop
-        dup an + b bn memcpy + 0 c!
+        dup an + b bn memcpy + 0 u8!
         an bn +
     end
 end
@@ -574,8 +574,8 @@ end
 # Reads a 0x, 0b or 0o prefix (either case) followed by at least one more
 # byte: the rest of the string and its base, else the string and 10.
 word __base_prefix
-    dup 2 > if over c@ 48 == if
-        over 1 + c@ 32 bor
+    dup 2 > if over u8@ 48 == if
+        over 1 + u8@ 32 bor
         dup 120 == if
             drop 16
         elif dup 98 == if
@@ -599,8 +599,8 @@ end
 word parse_int
     0 with s n negative in
         n @ 0 > if
-            s @ c@ 45 == s @ c@ 43 == or if
-                s @ c@ 45 == negative swap !
+            s @ u8@ 45 == s @ u8@ 43 == or if
+                s @ u8@ 45 == negative swap !
                 s s @ 1 + ! n n @ 1 - !
             end
         end
@@ -627,7 +627,7 @@ wrapping
 #parse_hex [*, addr:ptr | len:int] -> [*, value:int | ok:flag]
 # Hexadecimal digits, with or without 0x in front, up to 64 bits.
 word parse_hex
-    dup 2 > if over c@ 48 == if over 1 + c@ 32 bor 120 == if
+    dup 2 > if over u8@ 48 == if over 1 + u8@ 32 bor 120 == if
         2 - swap 2 + swap
     end end end
     16 parse_base
@@ -672,7 +672,7 @@ word int>hex 16 int>base end
 word int>str
     __str_num_buf swap                  # buf n
     dup 0 < if
-        over 45 c! neg over 1 +
+        over 45 u8! neg over 1 +
     else
         over
     end
@@ -691,26 +691,26 @@ wrapping
 # short) gives U+FFFD (65533) and size 1; no bytes give -1 and 0.
 word utf8_decode
     dup 0 == if drop drop -1 0 ret end
-    over c@ dup 128 < if nip nip 1 ret end
+    over u8@ dup 128 < if nip nip 1 ret end
     let a n c in
         # (a continuation byte, or a start only of overlong forms)
         c 0xc2 < if 65533 1 ret end
         c 0xe0 < if
             n 2 < if 65533 1 ret end
-            a 1 + c@ 0xc0 band 0x80 != if 65533 1 ret end
-            c 31 band 6 shl a 1 + c@ 63 band bor 2 ret
+            a 1 + u8@ 0xc0 band 0x80 != if 65533 1 ret end
+            c 31 band 6 shl a 1 + u8@ 63 band bor 2 ret
         end
         c 0xf0 < if
             n 3 < if 65533 1 ret end
-            a 1 + c@ 0xc0 band 0x80 != a 2 + c@ 0xc0 band 0x80 != or if 65533 1 ret end
-            c 15 band 12 shl a 1 + c@ 63 band 6 shl bor a 2 + c@ 63 band bor c!
+            a 1 + u8@ 0xc0 band 0x80 != a 2 + u8@ 0xc0 band 0x80 != or if 65533 1 ret end
+            c 15 band 12 shl a 1 + u8@ 63 band 6 shl bor a 2 + u8@ 63 band bor c!
             # an overlong form or a surrogate
             c 0x800 < c 0xd800 - 0x800 u< or if 65533 1 ret end
             c 3 ret
         end
         c 0xf8 >= n 4 < or if 65533 1 ret end
-        a 1 + c@ 0xc0 band 0x80 != a 2 + c@ 0xc0 band 0x80 != or a 3 + c@ 0xc0 band 0x80 != or if 65533 1 ret end
-        c 7 band 18 shl a 1 + c@ 63 band 12 shl bor a 2 + c@ 63 band 6 shl bor a 3 + c@ 63 band bor c!
+        a 1 + u8@ 0xc0 band 0x80 != a 2 + u8@ 0xc0 band 0x80 != or a 3 + u8@ 0xc0 band 0x80 != or if 65533 1 ret end
+        c 7 band 18 shl a 1 + u8@ 63 band 12 shl bor a 2 + u8@ 63 band 6 shl bor a 3 + u8@ 63 band bor c!
         # an overlong form, or past U+10FFFF
         c 0x10000 - 0x100000 u>= if 65533 1 ret end
         c 4
@@ -769,22 +769,22 @@ word utf8_encode
         cp @ 0 < cp @ 1114111 > or cp @ 55296 >= cp @ 57343 <= and or if
             cp 65533 !
         end
-        cp @ 128 < if buf @ cp @ c! 1 ret end
+        cp @ 128 < if buf @ cp @ u8! 1 ret end
         cp @ 2048 < if
-            buf @ cp @ 6 shr 192 bor c!
-            buf @ 1 + cp @ 63 band 128 bor c!
+            buf @ cp @ 6 shr 192 bor u8!
+            buf @ 1 + cp @ 63 band 128 bor u8!
             2 ret
         end
         cp @ 65536 < if
-            buf @ cp @ 12 shr 224 bor c!
-            buf @ 1 + cp @ 6 shr 63 band 128 bor c!
-            buf @ 2 + cp @ 63 band 128 bor c!
+            buf @ cp @ 12 shr 224 bor u8!
+            buf @ 1 + cp @ 6 shr 63 band 128 bor u8!
+            buf @ 2 + cp @ 63 band 128 bor u8!
             3 ret
         end
-        buf @ cp @ 18 shr 240 bor c!
-        buf @ 1 + cp @ 12 shr 63 band 128 bor c!
-        buf @ 2 + cp @ 6 shr 63 band 128 bor c!
-        buf @ 3 + cp @ 63 band 128 bor c!
+        buf @ cp @ 18 shr 240 bor u8!
+        buf @ 1 + cp @ 12 shr 63 band 128 bor u8!
+        buf @ 2 + cp @ 6 shr 63 band 128 bor u8!
+        buf @ 3 + cp @ 63 band 128 bor u8!
         4
     end
 end
@@ -812,22 +812,22 @@ word __str_glob_class
     with c p pn i in
         i @ 1 + 0 0
         with j ng m in
-            j @ pn @ < if p @ j @ + c@ dup '!' == swap '^' == or if 1 ng swap ! j @ 1 + j swap ! end end
+            j @ pn @ < if p @ j @ + u8@ dup '!' == swap '^' == or if 1 ng swap ! j @ 1 + j swap ! end end
             j @
             with start in
                 begin
                     j @ pn @ >= if 0 i @ ret end
-                    p @ j @ + c@ ']' == j @ start @ > and if break end
+                    p @ j @ + u8@ ']' == j @ start @ > and if break end
                     j @ 2 + pn @ < if
-                        p @ j @ + 1 + c@ '-' == p @ j @ + 2 + c@ ']' != and
+                        p @ j @ + 1 + u8@ '-' == p @ j @ + 2 + u8@ ']' != and
                     else
                         0
                     end
                     if
-                        c @ p @ j @ + c@ >= c @ p @ j @ + 2 + c@ <= and if 1 m swap ! end
+                        c @ p @ j @ + u8@ >= c @ p @ j @ + 2 + u8@ <= and if 1 m swap ! end
                         j @ 3 + j swap !
                     else
-                        c @ p @ j @ + c@ == if 1 m swap ! end
+                        c @ p @ j @ + u8@ == if 1 m swap ! end
                         j @ 1 + j swap !
                     end
                 again
@@ -847,7 +847,7 @@ word glob_match?
         with si pi star mark in
             begin
                 si @ sn @ >= if break end
-                pi @ pn @ < if p @ pi @ + c@ else 0 end
+                pi @ pn @ < if p @ pi @ + u8@ else 0 end
                 with pc in
                     pi @ pn @ < pc @ '*' == and if
                         pi @ star swap ! si @ mark swap ! pi @ 1 + pi swap !
@@ -858,15 +858,15 @@ word glob_match?
                                 drop 1 pi @ 1 + pi swap !
                             else
                                 pc @ '[' == if
-                                    s @ si @ + c@ p @ pn @ pi @ __str_glob_class
+                                    s @ si @ + u8@ p @ pn @ pi @ __str_glob_class
                                     dup pi @ == if
                                         2drop
-                                        s @ si @ + c@ '[' == if drop 1 pi @ 1 + pi swap ! end
+                                        s @ si @ + u8@ '[' == if drop 1 pi @ 1 + pi swap ! end
                                     else
                                         swap if pi swap ! drop 1 else drop end
                                     end
                                 else
-                                    s @ si @ + c@ pc @ == if drop 1 pi @ 1 + pi swap ! end
+                                    s @ si @ + u8@ pc @ == if drop 1 pi @ 1 + pi swap ! end
                                 end
                             end
                         end
@@ -880,7 +880,7 @@ word glob_match?
                 end
             again
             begin
-                pi @ pn @ < if p @ pi @ + c@ '*' == else 0 end
+                pi @ pn @ < if p @ pi @ + u8@ '*' == else 0 end
                 not if break end
                 pi @ 1 + pi swap !
             again
@@ -1049,14 +1049,14 @@ word edit_distance
                         1
                         with j in
                             while j @ m @ <= do
-                                a @ i @ + 1 - c@ b @ j @ + 1 - c@ != 
+                                a @ i @ + 1 - u8@ b @ j @ + 1 - u8@ != 
                                 with cost in
                                     p @ j @ cell@ 1 +
                                     cr @ j @ 1 - cell@ 1 + min
                                     p @ j @ 1 - cell@ cost @ + min
                                     i @ 1 > j @ 1 > and if
-                                        a @ i @ + 1 - c@ b @ j @ + 2 - c@ ==
-                                        a @ i @ + 2 - c@ b @ j @ + 1 - c@ == and if
+                                        a @ i @ + 1 - u8@ b @ j @ + 2 - u8@ ==
+                                        a @ i @ + 2 - u8@ b @ j @ + 1 - u8@ == and if
                                             p2 @ j @ 2 - cell@ 1 + min
                                         end
                                     end
@@ -1095,7 +1095,7 @@ word nearest_in
     let a n ta tn best ba bn tie in
         n 3 < if "" ret end
         while tn 0 > do
-            0 while dup tn < if ta over + c@ __name_end? not else 0 end do 1 + end
+            0 while dup tn < if ta over + u8@ __name_end? not else 0 end do 1 + end
             let k in
                 k if
                     a n ta k best edit_distance
@@ -1169,7 +1169,7 @@ end
 # 1 when the bytes are only spaces, tabs and carriage returns (or none).
 word __str_blank?
     for
-        dup c@ dup 32 == over 9 == or swap 13 == or not if drop 0 ret end
+        dup u8@ dup 32 == over 9 == or swap 13 == or not if drop 0 ret end
         1 +
     end
     drop 1
@@ -1210,7 +1210,7 @@ word dedent
             while i @ n @ < do
                 a @ n @ i @ __str_line
                 with ln in
-                    0 while dup ln @ < if a @ i @ + over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                    0 while dup ln @ < if a @ i @ + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
                     with k in
                         k @ ln @ < if
                             mn @ 0 < if
@@ -1218,7 +1218,7 @@ word dedent
                             else
                                 0
                                 while dup mn @ < over k @ < and if
-                                    m @ over + c@ a @ i @ + 2 pick + c@ ==
+                                    m @ over + u8@ a @ i @ + 2 pick + u8@ ==
                                 else 0 end do 1 + end
                                 mn swap !
                             end
@@ -1234,7 +1234,7 @@ word dedent
                 while i @ n @ < do
                     a @ n @ i @ __str_line
                     with ln in
-                        0 while dup ln @ < if a @ i @ + over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                        0 while dup ln @ < if a @ i @ + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
                         ln @ < if
                             sb @ a @ i @ + mn @ + ln @ mn @ - strbuf_append drop
                         end
@@ -1288,7 +1288,7 @@ word str_escape
             nip over +
             with i j in
                 a @ i @ + j @ i @ - strbuf_append
-                j @ n @ < if a @ j @ + c@ __str_esc_byte end
+                j @ n @ < if a @ j @ + u8@ __str_esc_byte end
                 j @ 1 +
             end
         end
@@ -1302,13 +1302,13 @@ end
 word _str_code_point
     let a n in
         n 3 < if 0 0 ret end
-        a c@ '{' != if 0 0 ret end
+        a u8@ '{' != if 0 0 ret end
         0 1
         let v k in
-            while k n < k 7 < and if a k + c@ hex_digit_value 0 >= else 0 end do
-                v 4 shl a k + c@ hex_digit_value bor v! k 1 + k!
+            while k n < k 7 < and if a k + u8@ hex_digit_value 0 >= else 0 end do
+                v 4 shl a k + u8@ hex_digit_value bor v! k 1 + k!
             end
-            k 1 > k n < and if a k + c@ '}' == else 0 end
+            k 1 > k n < and if a k + u8@ '}' == else 0 end
             v 0x10ffff <= and v 11 shr 27 != and if v k 1 + ret end
         end
         0 0
@@ -1334,16 +1334,16 @@ word str_unescape
                     2drop drop i @ 1 + n @ >= if
                         ok 0 !
                     else
-                        a @ i @ + 1 + c@ match
+                        a @ i @ + 1 + u8@ match
                             ['n'] => 10 ['t'] => 9 ['r'] => 13 ['0'] => 0
                             ['a'] => 7 ['b'] => 8 ['f'] => 12 ['v'] => 11
                             ['e'] => 27 ['\\'] => 92 ['"'] => 34 ['\''] => 39
                             ['x'] =>
                                 i @ 3 + n @ < if
-                                    a @ i @ + 2 + c@ hex_digit_value 4 shl
-                                    a @ i @ + 3 + c@ hex_digit_value bor
-                                    a @ i @ + 2 + c@ hex_digit_value 0 <
-                                    a @ i @ + 3 + c@ hex_digit_value 0 < or if drop -1 else i 2 +! end
+                                    a @ i @ + 2 + u8@ hex_digit_value 4 shl
+                                    a @ i @ + 3 + u8@ hex_digit_value bor
+                                    a @ i @ + 2 + u8@ hex_digit_value 0 <
+                                    a @ i @ + 3 + u8@ hex_digit_value 0 < or if drop -1 else i 2 +! end
                                 else
                                     -1
                                 end
@@ -1371,7 +1371,7 @@ word utf8_offset
         0
         while dup n @ < k @ 0 > and do
             1 +
-            while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
+            while dup n @ < if a @ over + u8@ 192 band 128 == else 0 end do 1 + end
             k -1 +!
         end
     end
@@ -1385,7 +1385,7 @@ word utf8_truncate
         a @
         n @ m @ 0 max <= if n @ ret end
         m @ 0 max
-        while dup 0 > if a @ over + c@ 192 band 128 == else 0 end do 1 - end
+        while dup 0 > if a @ over + u8@ 192 band 128 == else 0 end do 1 - end
     end
 end
 

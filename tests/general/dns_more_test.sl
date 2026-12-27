@@ -157,7 +157,7 @@ word answer
             sfd buf 2 + qlen @ -1 sock_recv_exact ignore
             buf 2 +
             let m in
-                m 2 + 129 c! m 3 + 128 rcode bor c!
+                m 2 + 129 u8! m 3 + 128 rcode bor u8!
                 rcode 0 == if
                     m 6 + 1 be16!
                     "c00c000100010000003c00040a010203" m qlen @ + hex_decode 2drop drop

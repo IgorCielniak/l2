@@ -144,7 +144,7 @@ end
 test "a new value for a key, and a copy of the text"
     "t.kv" store_new "Ada" str_copy let s text:str in
         s "name" "Bo" store_set s "name" text store_set
-        text.ptr 'X' c! s "name" "Ada" holds
+        text.ptr 'X' u8! s "name" "Ada" holds
         s store_len 1 assert=
         text str_free s store_free
     end

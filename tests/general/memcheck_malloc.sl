@@ -12,10 +12,10 @@ extern void* strdup(char* s)
 extern void* aligned_alloc(size_t align, size_t n)
 
 #past_dup [*] -> [*]
-word past_dup "four" drop strdup dup 5 + 0 c! free end noinline
+word past_dup "four" drop strdup dup 5 + 0 u8! free end noinline
 
 #before [*] -> [*]
-word before 3 8 calloc dup 1 - 0 c! free end noinline
+word before 3 8 calloc dup 1 - 0 u8! free end noinline
 
 #late [*] -> [*]
 word late 24 malloc dup 100 realloc dup 7 ! dup free 8 + 9 ! drop end noinline

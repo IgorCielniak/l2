@@ -63,10 +63,10 @@ word sieve_count
     let n flags count i j in
         flags n 2 max memzero
         while i n < do
-            flags i + c@ 0 == if
+            flags i + u8@ 0 == if
                 count 1 + count!
                 i i * j!
-                while j n < do flags j + 1 c! j i + j! end
+                while j n < do flags j + 1 u8! j i + j! end
             end
             i 1 + i!
         end

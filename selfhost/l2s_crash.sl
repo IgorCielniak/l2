@@ -362,8 +362,8 @@ word crl-path-out
         n 1 max halloc 0 0
         let b m k in
             while k n < do
-                a k + c@ '\\' == k 1 + n < and if k 1 + k! end
-                b m + a k + c@ c!
+                a k + u8@ '\\' == k 1 + n < and if k 1 + k! end
+                b m + a k + u8@ u8!
                 k 1 + k! m 1 + m!
             end
             m if "    " type b m put-db-bytes end

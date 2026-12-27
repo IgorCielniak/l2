@@ -24,7 +24,7 @@ v2f_zero
 v2f_swap
 v2f_zip_lo
 v2f_zip_hi
-v2f_set
+v2f_set_lane
 v2f_make
 v2f_0
 v2f_1

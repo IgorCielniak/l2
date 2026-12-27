@@ -171,7 +171,7 @@ end
 word table
     let r n in
         64 strbuf_new "word t\n    \"" strbuf_append
-        n for i in "~~~ " strbuf_append r i + c@ strbuf_append_char "\\ntext of " strbuf_append r i + c@ strbuf_append_char "\\n\\n" strbuf_append end
+        n for i in "~~~ " strbuf_append r i + u8@ strbuf_append_char "\\ntext of " strbuf_append r i + u8@ strbuf_append_char "\\n\\n" strbuf_append end
         "\"\nend\n" strbuf_append strbuf_str
     end
 end
@@ -301,7 +301,7 @@ word edited
                             elif which 2 == if fresh q.v3!
                             else fresh q.doc! end
                         end
-                        l q at da_set
+                        l at q da_set_at
                     end
                 end
             end

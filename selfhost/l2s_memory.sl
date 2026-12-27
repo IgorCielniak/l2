@@ -269,13 +269,13 @@ end
 #mz-state [* | site] -> [* | bits]
 word mz-state
     let s in
-        mz-st @ s + c@ dup if ret end drop
+        mz-st @ s + u8@ dup if ret end drop
         mz-site @ s MemSite.[] MemSite.kind@ MB_HELD == if MS_GIVEN else MS_NONE end
     end
 end
 
 #mz-state! [*, site | bits] -> [*]
-word mz-state! let s bits in mz-st @ s + bits c! end end
+word mz-state! let s bits in mz-st @ s + bits u8! end end
 
 #mz-state+ [*, site | bits] -> [*]
 word mz-state+ let s bits in s s mz-state bits bor mz-state! end end
@@ -291,7 +291,7 @@ word mz-site-of
         end
         mz-nsites @ MZ_SITES >= if MZ_BIG mz-fail 0 ret end
         mz-site @ mz-nsites @ MemSite.[] let s:MemSite in k s.kind! a s.a! b s.b! 0 s.freed! end
-        mz-st @ mz-nsites @ + 0 c!
+        mz-st @ mz-nsites @ + 0 u8!
         mz-nsites @ mz-nsites 1 +!
     end
 end
@@ -422,7 +422,7 @@ word mz-used
         v mv-site let s in
             how MU_READ == how MU_WRITE == or if s how mz-does end
             s mz-base s != if s mz-base MU_READ mz-does end
-            mz-st @ s + c@ MS_FREED == if how MU_FREE == if MW_TWICE else MW_USE end s mz-report end
+            mz-st @ s + u8@ MS_FREED == if how MU_FREE == if MW_TWICE else MW_USE end s mz-report end
         end
     end
 end
@@ -522,13 +522,13 @@ global mz-was               # the states of the path that was there
 #mz-was-of [* | site] -> [* | bits]
 word mz-was-of
     let s in
-        s mz-was @ MemState.nsites@ < if mz-was @ MemState.sites@ s + c@ else 0 end
+        s mz-was @ MemState.nsites@ < if mz-was @ MemState.sites@ s + u8@ else 0 end
         dup 0 == if drop s mz-kind MB_HELD == if MS_GIVEN else MS_NONE end end
     end
 end
 
 #mz-add+ [*, v | bits] -> [*]
-word mz-add+ let v bits in mz-add @ v mv-site + dup c@ bits bor c! end end
+word mz-add+ let v bits in mz-add @ v mv-site + dup u8@ bits bor u8! end end
 
 #mz-met [*, x | y] -> [* | v]
 # What a cell is that is x on the path that was there and y on the one that
@@ -584,12 +584,12 @@ word mz-meet
                 end
             end
             mz-nsites @ for i in
-                i s.nsites@ < if s.sites@ i + c@ else 0 end mz-st @ i + c@ mz-add @ i + c@
+                i s.nsites@ < if s.sites@ i + u8@ else 0 end mz-st @ i + u8@ mz-add @ i + u8@
                 let was new add in
                     was new bor add bor if
                         was if was elif i mz-kind MB_HELD == if MS_GIVEN else MS_NONE end
                         i mz-state bor add bor
-                        let st in st was != if s.sites@ i + st c! 1 ch! end end
+                        let st in st was != if s.sites@ i + st u8! 1 ch! end end
                     end
                 end
             end
@@ -609,7 +609,7 @@ word mz-go
             at @ if at @ mz-meet else
                 MemState.size mz-take let s in s mz-keep at s ! end 1
             end
-            if mz-pend @ pc + 1 c! pc mz-low @ < if pc mz-low! end end
+            if mz-pend @ pc + 1 u8! pc mz-low @ < if pc mz-low! end end
         end
     end
 end
@@ -662,13 +662,13 @@ word mz-root
             1 f.known! 1 f.walked! ni f.nin! no f.nout!
             ni 8 * 8 + halloc f.ins! no MemOut.size * 8 + halloc f.outs!
             ni for i in
-                ia i + c@ match ['r'] => MU_READ ['w'] => MU_WRITE ['k'] => MU_KEEP ['x'] => MU_FREE [_] => MU_NONE end
+                ia i + u8@ match ['r'] => MU_READ ['w'] => MU_WRITE ['k'] => MU_KEEP ['x'] => MU_FREE [_] => MU_NONE end
                 f.ins@ i 8 * + swap !
             end
             no for i in
                 f.outs@ i MemOut.[] let o:MemOut in
                     o MemOut.size 0 fill-bytes
-                    oa i + c@ match ['n'] => MO_NEW o.kind! ['c'] => MO_SOME o.kind! [_] => MO_INPUT o.kind! oa i + c@ '0' - o.i! end
+                    oa i + u8@ match ['n'] => MO_NEW o.kind! ['c'] => MO_SOME o.kind! [_] => MO_INPUT o.kind! oa i + u8@ '0' - o.i! end
                 end
             end
             while n 0 > do
@@ -735,7 +735,7 @@ end
 word mz-marks
     0 0 0 let a n ma mn st at bits in
         n 1 + for i in
-            i n == if 1 else a i + c@ dup ',' == swap '|' == or end if
+            i n == if 1 else a i + u8@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
@@ -765,7 +765,7 @@ end
 # An item without the register an :asm word names for it, `p:ptr:rax`.
 word mz-no-register
     let a n in
-        n while dup 0 > if a over + 1 - c@ ':' != else 0 end do 1 - end
+        n while dup 0 > if a over + 1 - u8@ ':' != else 0 end do 1 - end
         let k in k 1 > if a k + n k - ad-reg -1 != if k 1 - n! end end end
         a n
     end
@@ -776,7 +776,7 @@ end
 word mz-item
     0 0 let a n want st at in
         n 1 + for i in
-            i n == if 1 else a i + c@ dup ',' == swap '|' == or end if
+            i n == if 1 else a i + u8@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
@@ -956,7 +956,7 @@ word mz-two mz-pop mz-pop swap end
 #mz-digits [*, addr | n] -> [*, value | used]
 word mz-digits
     0 0 let a n v i in
-        while i n < if a i + c@ dup '0' >= swap '9' <= and else 0 end do v 10 * a i + c@ + '0' - v! i 1 + i! end
+        while i n < if a i + u8@ dup '0' >= swap '9' <= and else 0 end do v 10 * a i + u8@ + '0' - v! i 1 + i! end
         v i
     end
 end
@@ -992,7 +992,7 @@ word mz-frame-op?
                 end
                 1 ret
             end
-            a c@ '`' == if 1 mv-num mz-push 1 ret end
+            a u8@ '`' == if 1 mv-num mz-push 1 ret end
         end
         0
     end
@@ -1006,7 +1006,7 @@ word mz-fetch
         v MU_READ mz-used
         v mv-off MV_NO_OFF == v mv-site mz-kind MB_HELD == or if 0 mz-push ret end
         MB_HELD v mv-site v mv-off mz-site-of let s in
-            mz-st @ s + c@ 0 == if s MS_GIVEN mz-state! end
+            mz-st @ s + u8@ 0 == if s MS_GIVEN mz-state! end
             s 0 mv-mem mz-push
         end
     end
@@ -1022,7 +1022,7 @@ word mz-store
                     # (the local had the last address of memory made here)
                     old mv-mem? old x != and if
                         old mv-site let s in
-                            mz-st @ s + c@ MS_LIVE == s mz-kind MB_MADE == and if s mz-reached? not if MW_ANEW s mz-report end end
+                            mz-st @ s + u8@ MS_LIVE == s mz-kind MB_MADE == and if s mz-reached? not if MW_ANEW s mz-report end end
                         end
                     end
                 end
@@ -1183,7 +1183,7 @@ end
 # New memory pushed: the call's output out.
 word mz-made
     MB_MADE swap mz-pc @ swap mz-site-of let s in
-        mz-st @ s + c@ let st in
+        mz-st @ s + u8@ let st in
             st MS_LIVE band if st MS_FREED MS_GIVEN bor band 0 == if MW_ROUND s mz-report end end
         end
         s 0x10000000000 mz-forget
@@ -1262,7 +1262,7 @@ word mz-call
                     v MV_MADE == if j mz-made
                     else
                         v mv-mem? if v mv-site let s in
-                            mz-st @ s + c@ 0 == if s s mz-state mz-state! end
+                            mz-st @ s + u8@ 0 == if s s mz-state mz-state! end
                         end end
                         v mz-push
                     end
@@ -1271,7 +1271,7 @@ word mz-call
             f.ntells@ for q in
                 f.tells@ q 24 * + let p in
                     MB_MADE mz-pc @ p 8 + @ mz-site-of let s in
-                        mz-st @ s + c@ if
+                        mz-st @ s + u8@ if
                             mz-stk @ base p @ + 8 * +
                             p 16 + @ MV_ERR == if s 8 shl MV_ERR bor else s 0 mv-flag end !
                         end
@@ -1286,7 +1286,7 @@ end
 # (for mz-few?: who calls the word, and in how many rounds of a loop)
 word mz-noted-call
     let e f:MemFact pc in
-        mz-loop @ pc + c@ let l in
+        mz-loop @ pc + u8@ let l in
             f.callers@ let q:MemCall in
                 q if q.by@ mz-e @ == if q.loops@ l max q.loops! ret end end
             end
@@ -1316,7 +1316,7 @@ word mz-word
                 end
                 mz-pc @ 1 + mz-n @ < if mz-sdep @ mz-pc @ 1 + 8 * + @ else mz-end @ end mz-nin @ + let left in
                     o.a@ o.n@ fx-noret? f.ends@ or
-                    mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + c@ 0 == or end
+                    mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + u8@ 0 == or end
                     if 0 mz-alive! ret end
                     e if e Entry.flags@ 0x1000000000000 band else 0 end if e left mz-format-call ret end
                     f.known@ mz-nstk @ f.nin@ >= and mz-nstk @ f.nin@ - f.nout@ + left == and if
@@ -1344,7 +1344,7 @@ word mz-branch
         t 0 == if ret end
         v mv-tag MV_NONZERO == if
             v mv-site let s in
-                mz-st @ s + c@ let st in
+                mz-st @ s + u8@ let st in
                     st 0 != st MS_LIVE MS_NONE bor -1 bxor band 0 == and if
                         s v 8 band if MS_LIVE else MS_NONE end mz-state!
                         t 1 - mz-go
@@ -1461,7 +1461,7 @@ word mz-loops
                 k 8 == if mz-ops @ t 1 - rounds-known if swap drop else drop end end
                 let rounds in
                     i 1 + t - for j in
-                        mz-loop @ t j + + let at in at c@ 1 max rounds 0 max MZ_MANY min * MZ_MANY min at swap c! end
+                        mz-loop @ t j + + let at in at u8@ 1 max rounds 0 max MZ_MANY min * MZ_MANY min at swap u8! end
                     end
                 end
             end
@@ -1688,7 +1688,7 @@ word mz-place
                     mz-pl mz-pln mz-plcap MemPlace.size sr-room
                     mz-pl @ mz-pln @ MemPlace.[] let p:MemPlace in
                         mz-e @ p.entry! sort p.what! at p.at! made p.op! r.freed@ p.freed! 1 what shl p.whats! r.kind@ MB_HELD == p.held!
-                        made if mz-loop @ made mz-ops @ - LogOp.size / + c@ else 0 end p.rounds!
+                        made if mz-loop @ made mz-ops @ - LogOp.size / + u8@ else 0 end p.rounds!
                     end
                     mz-pln 1 +!
                 end
@@ -1717,7 +1717,7 @@ word mz-finish
                     mz-nrows 1 +!
                     i mz-n @ 1 - min mz-pc!
                     mz-nsites @ for s in
-                        mz-site @ s MemSite.[] mz-st @ s + c@ let r:MemSite st in
+                        mz-site @ s MemSite.[] mz-st @ s + u8@ let r:MemSite st in
                             r.kind@ MB_INPUT == if how r.a@ 8 * + dup @ s mz-state bor ! end
                             r.kind@ MB_HELD == st MS_FREED == and if held s 8 * + 1 +! end
                             r.kind@ MB_MADE == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if
@@ -1837,8 +1837,8 @@ word mz-walk
                 while mz-low @ mz-n @ < mz-bad @ not and do
                     mz-low @ let pc in
                         pc 1 + mz-low!
-                        mz-pend @ pc + c@ if
-                            mz-pend @ pc + 0 c!
+                        mz-pend @ pc + u8@ if
+                            mz-pend @ pc + 0 u8!
                             pc mz-op
                             steps 1 + steps!
                             # (it does not settle)
@@ -2060,7 +2060,7 @@ word mz-check-marks
     mz-tabn @ for i in
         mz-tab @ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
             f if f.got_new@ f.got_old@ or f.got_free@ or f.got_used@ or else 0 end if
-                e.name@ e.name_len@ fx-source-name drop c@ '_' != e lw-rec Def.line@ 0 > and if
+                e.name@ e.name_len@ fx-source-name drop u8@ '_' != e lw-rec Def.line@ 0 > and if
                     e mz-read
                     fx-ok @ fx-in @ f.nin@ == and fx-out @ f.nout@ == and if e f mz-check-word end
                 end

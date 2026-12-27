@@ -518,7 +518,7 @@ extern long (*sum8)(long a, long b, long c, long d, long e, long f, long g, long
 word each-word
     0 0 let text:str v user from sum in
         text.len 1 + for i in
-            i text.len == if 1 else text.ptr i + c@ 32 == end if
+            i text.len == if 1 else text.ptr i + u8@ 32 == end if
                 text.ptr from + i from - user v visit sum + sum!
                 i 1 + from!
             end

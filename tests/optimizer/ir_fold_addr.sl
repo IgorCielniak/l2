@@ -32,7 +32,7 @@ end noinline
 #halves [*, p | i] -> [* | v]
 word halves
     let p i in
-        p i 2 * + c@ p i 4 * + 1 + c@ 100 * +
+        p i 2 * + u8@ p i 4 * + 1 + u8@ 100 * +
     end
 end noinline
 
@@ -49,7 +49,7 @@ word main
     dup dup 2 levels puti 32 putc dup dup 0 levels puti cr
     dup 3 seen puti 32 putc dup 0 seen puti cr
     dup 1 shifted puti 32 putc dup 5 shifted puti cr
-    dup 9 + 77 c! dup 16 + 5 c! dup 17 + 6 c! dup 8 halves puti 32 putc dup 4 halves puti cr
+    dup 9 + 77 u8! dup 16 + 5 u8! dup 17 + 6 u8! dup 8 halves puti 32 putc dup 4 halves puti cr
     dup 3 next_cell puti 32 putc dup 40 + @ puti cr
     128 free
     0

@@ -131,7 +131,7 @@ word damage
                 4 pick_ if at 511 bnot band 40 pick_ + at! end
                 8 pick_ 0 == if 100 pick_ at! end
                 at n < if
-                    s at + 4 pick_ match [0] => 0 [1] => 255 [2] => s at + c@ 1 8 pick_ shl bxor [_] => 256 pick_ end c!
+                    s at + 4 pick_ match [0] => 0 [1] => 255 [2] => s at + u8@ 1 8 pick_ shl bxor [_] => 256 pick_ end u8!
                 end
             end
         end

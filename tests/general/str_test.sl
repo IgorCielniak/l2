@@ -34,7 +34,7 @@ word main
     # byte classes
     "a0Z_ \t9f" 0 with s n i in
         s @ n @ for
-            s @ i @ + c@
+            s @ i @ + u8@
             dup is_digit? puti dup is_upper? puti dup is_lower? puti dup is_alpha? puti
             dup is_alnum? puti dup is_hex_digit? puti dup is_space? puti
             dup char_upper putc char_lower putc 32 putc
@@ -89,7 +89,7 @@ word main
     "x" "x" "long text" replace 2dup show str_free
     "Hello, World 42!" to_upper 2dup show str_free
     "Hello, World 42!" to_lower 2dup show str_free
-    "copy me" str_copy 2dup show 2dup + c@ puti cr str_free
+    "copy me" str_copy 2dup show 2dup + u8@ puti cr str_free
     "MiXeD" str_copy to_lower! 2dup show str_free
 
     # white space (utils.sl)
@@ -149,11 +149,11 @@ word main
     # overlong '/' (C0 AF), a surrogate (ED A0 80), past U+10FFFF (F4 90 80 80)
     16 alloc
     let b in
-        b 192 c! b 1 + 175 c!
+        b 192 u8! b 1 + 175 u8!
         b 2 utf8_decode puti 32 putc puti cr
-        b 237 c! b 1 + 160 c! b 2 + 128 c!
+        b 237 u8! b 1 + 160 u8! b 2 + 128 u8!
         b 3 utf8_decode puti 32 putc puti cr
-        b 244 c! b 1 + 144 c! b 2 + 128 c! b 3 + 128 c!
+        b 244 u8! b 1 + 144 u8! b 2 + 128 u8! b 3 + 128 u8!
         b 4 utf8_decode puti 32 putc puti cr
         b 4 utf8_count puti cr
         b 16 free

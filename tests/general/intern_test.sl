@@ -9,7 +9,7 @@ import intern.sl
 # "s<i>", written at buf.
 word num_str
     uint>str let b a n in
-        b 's' c!
+        b 's' u8!
         b 1 + a n memcpy 2drop
         b n 1 +
     end
@@ -34,12 +34,12 @@ word main
                 a1 buf != puti cr                      # 1: not the caller's buffer
             end
         end
-        buf 'g' c!
+        buf 'g' u8!
         buf 3 intern puti space               # 3: "goo" is new
         "foo" intern puti cr                    # 0
         buf 16 free
     end
-    dup 0 intern_str drop c@ puti space dup 0 intern_str + c@ puti cr   # 102 0: NUL-terminated
+    dup 0 intern_str drop u8@ puti space dup 0 intern_str + u8@ puti cr # 102 0: NUL-terminated
 
     # 3000 strings, each interned twice
     32 alloc let buf in

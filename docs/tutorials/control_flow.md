@@ -201,7 +201,7 @@ import short_circuit.sl
 #order? [* | s:str] -> [* | yes:int]
 word order?
   let s:str in
-    s.len 0 > and-if s.ptr c@ '/' == end
+    s.len 0 > and-if s.ptr u8@ '/' == end
   end
 end
 
@@ -630,7 +630,7 @@ word main
   "hello" let s:str in
     s puts
     s.len puti cr
-    s.ptr c@ putc cr
+    s.ptr u8@ putc cr
   end
   0
 end

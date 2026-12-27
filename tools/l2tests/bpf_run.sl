@@ -170,10 +170,10 @@ word br_at
 end
 
 #br_fetch [*, at:ptr | n:int] -> [* | x]
-word br_fetch let at n in n 1 == if at c@ elif n 2 == if at u16@ elif n 4 == if at u32@ else at @ end end end
+word br_fetch let at n in n 1 == if at u8@ elif n 2 == if at u16@ elif n 4 == if at u32@ else at @ end end end
 
 #br_store [*, at:ptr, n:int | x] -> [*]
-word br_store let at n x in n 1 == if at x c! elif n 2 == if at x u16! elif n 4 == if at x u32! else at x ! end end end
+word br_store let at n x in n 1 == if at x u8! elif n 2 == if at x u16! elif n 4 == if at x u32! else at x ! end end end
 
 #br_call [* | nr:int] -> [* | x]
 word br_call
@@ -201,7 +201,7 @@ word bpf_run
             pc 0 < pc p BpfProg.count@ >= or if pc "outside of the program" br_die end
             steps 1 + steps! steps 1000000 > if pc "it does not end" br_die end
             p BpfProg.code@ pc cells + let at in
-                at c@ at 1 + c@ 15 band at 1 + c@ 4 shr at 2 + i16@ at 4 + i32@
+                at u8@ at 1 + u8@ 15 band at 1 + u8@ 4 shr at 2 + i16@ at 4 + i32@
                 let code dst src off imm in
                     pc 1 + pc!
                     code 7 band let class in

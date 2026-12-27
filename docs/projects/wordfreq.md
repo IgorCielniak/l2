@@ -94,11 +94,11 @@ end
 <summary>Hints</summary>
 
 1. Two questions. Is a letter at `at`? If not, the answer is `at`. If so, how far does the word go?
-2. A `while` moves `at` on as long as `line.ptr at + c@ word_byte?` is true.
+2. A `while` moves `at` on as long as `line.ptr at + u8@ word_byte?` is true.
 3. Look at the line only when `at` is below `line.len`. An `if` in the condition does that:
 
    ```
-   while at line.len < if line.ptr at + c@ word_byte? else 0 end do at 1 + at! end
+   while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
    ```
 
 </details>
@@ -111,8 +111,8 @@ end
 # Where the word ends that begins at AT: AT itself when no letter is there.
 word word_end
     let line:str at in
-        at line.len < if line.ptr at + c@ is_alpha? else 0 end not if at ret end
-        while at line.len < if line.ptr at + c@ word_byte? else 0 end do at 1 + at! end
+        at line.len < if line.ptr at + u8@ is_alpha? else 0 end not if at ret end
+        while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
         at
     end
 end
@@ -226,7 +226,7 @@ end
 1. `f.words@ name intern` leaves the table and the word's number. `nip` drops the table.
 2. The number of a new word is the length of the array: `id f.counts@ da_len ==`. Then push a 0:
    `f.counts@ 0 da_push f.counts!`. The array may move, so the address is stored again.
-3. `f.counts@ dup id da_get 1 + id da_set` adds one at the place `id`.
+3. `f.counts@ id over id da_get 1 + da_set_at` adds one at the place `id`.
 4. `to_lower` leaves a new string. Free it at the end; `intern` has made its own copy.
 
 </details>
@@ -243,7 +243,7 @@ word count_word
         f.words@ name intern nip
         let id in
             id f.counts@ da_len == if f.counts@ 0 da_push f.counts! end
-            f.counts@ dup id da_get 1 + id da_set
+            f.counts@ id over id da_get 1 + da_set_at
         end
         f.total@ 1 + f.total!
         name str_free

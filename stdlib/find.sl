@@ -419,8 +419,8 @@ word _find_pair? let l in l 's' == l 'a' == or l 'b' == or end end
 # The cells a side takes: a text is two.  (Up to a |, from i on.)
 word _find_cells
     0 let a n i c in
-        while i n < if a i + c@ '|' != else 0 end do
-            a i + c@ _find_pair? if 2 else 1 end c + c!
+        while i n < if a i + u8@ '|' != else 0 end do
+            a i + u8@ _find_pair? if 2 else 1 end c + c!
             i 1 + i!
         end
         c
@@ -434,7 +434,7 @@ word _find_push
         t 's' == if
             # (the NUL a literal has after it is there too)
             f k _find_place p @ - 1 - let to in
-                to p 8 + p @ memcpy 2drop to p @ + 0 c!
+                to p 8 + p @ memcpy 2drop to p @ + 0 u8!
                 sp 8 - to ! sp 16 - p @ ! sp 16 -
             end
         elif t 'l' == if
@@ -484,13 +484,13 @@ word _find_take
                 # (the alternative with that many)
                 begin
                     a n i _find_cells cells == if break end
-                    while i n < if a i + c@ '|' != else 0 end do i 1 + i! end
+                    while i n < if a i + u8@ '|' != else 0 end do i 1 + i! end
                     i n >= if 0 ret end
                     i 1 + i!
                 again
                 0 f.top@ 8 - 0 let types p k in
-                    while i n < if a i + c@ '|' != else 0 end do
-                        a i + c@ let l in
+                    while i n < if a i + u8@ '|' != else 0 end do
+                        a i + u8@ let l in
                             f.out@ f.out_n@ + let to in
                                 l 'a' == if
                                     p 8 - @ let m in
@@ -670,7 +670,7 @@ word _find_failed
             _FD_AGAIN _find_end
         end
         sig 8 == if ret end
-        f.bad@ k + dup c@ 1 + 200 min c!
+        f.bad@ k + dup u8@ 1 + 200 min u8!
         f.single@ if _FD_AGAIN _find_end end
         # (the next child goes on after this try)
         f.sh@ let sh:FindShared in sh.step@ 1 + sh.step! end
@@ -684,7 +684,7 @@ word _find_word_step
     let f:Find s:FindStep k in
         s.takes_len@ f.count@ over - let n base in
             base 0 < if 0 ret end
-            n for i in s.takes@ i + c@ f.types@ base i + _find_type _find_fits? not if 0 ret end end
+            n for i in s.takes@ i + u8@ f.types@ base i + _find_type _find_fits? not if 0 ret end end
             f.goal_only@ if f s base _find_could? not if 0 ret end end
             base f.got_count! s f.now!
             f.examples@ for ex in
@@ -692,7 +692,7 @@ word _find_word_step
                 base for i in f.new@ ex _FD_VALUES * i + 8 * + f ex i _find_val ! end
                 4 for i in f.top@ i 8 * + 0x5ca1ab1e5ca1ab1e ! end
                 f.top@ let sp in
-                    n for i in f s.takes@ i + c@ f.types@ base i + _find_type f ex base i + _find_val i sp _find_push sp! end
+                    n for i in f s.takes@ i + u8@ f.types@ base i + _find_type f ex base i + _find_val i sp _find_push sp! end
                     s.addr@ sp _find_call let left sig in
                         sig if f s k sig _find_failed 0 ret end
                         left f.top@ > left f.top@ 512 - < or left 7 band or if 0 ret end
@@ -756,7 +756,7 @@ word _find_could?
         s.leaves_len@ 0 == if 0 ret end
         s.leaves@ s.leaves_len@ 0 base 1 let a n i k ok in
             while i n < do
-                a i + c@ let l in
+                a i + u8@ let l in
                     l '|' == if
                         ok k f.goal_count@ == and if 1 ret end
                         base k! 1 ok!
@@ -801,7 +801,7 @@ word _find_step_at swap Find.steps@ swap da_get as FindStep end
 word _find_try
     let f:Find k in
         f k _find_step_at let s:FindStep in
-            s.kind@ _FD_WORD == if f.bad@ k + c@ 5 > f.single@ not and if 0 ret end f s k _find_word_step ret end
+            s.kind@ _FD_WORD == if f.bad@ k + u8@ 5 > f.single@ not and if 0 ret end f s k _find_word_step ret end
             s.kind@ _FD_STACK == if f s.what@ _find_stack_step ret end
             # (a constant)
             f.count@ _FD_VALUES >= if 0 ret end
@@ -809,7 +809,7 @@ word _find_try
                 f.count@ for i in f.new@ ex _FD_VALUES * i + 8 * + f ex i _find_val ! end
                 f.new@ ex _FD_VALUES * f.count@ + 8 * + s.value@ !
             end
-            f.types@ s.leaves@ c@ f.count@ 8 * shl bor f.got_types! f.count@ 1 + f.got_count! f.depends@ f.got_depends!
+            f.types@ s.leaves@ u8@ f.count@ 8 * shl bor f.got_types! f.count@ 1 + f.got_count! f.depends@ f.got_depends!
             1
         end
     end
@@ -1183,7 +1183,7 @@ word _find_go
                 f 0 _find_run let status in
                     status _FD_DONE == status -2 == or if break end
                     # (it ended at a try: that one is left out)
-                    status _FD_AGAIN != if sh.step@ let k in k f.steps@ da_len < if f.bad@ k + dup c@ 1 + 200 min c! end end sh.step@ 1 + sh.step! end
+                    status _FD_AGAIN != if sh.step@ let k in k f.steps@ da_len < if f.bad@ k + dup u8@ 1 + 200 min u8! end end sh.step@ 1 + sh.step! end
                 end
             again
         end
@@ -1271,10 +1271,10 @@ end
 # Where the quoted text that begins at i ends (after its quote; -1: nowhere).
 word _find_text_end
     let a n i in
-        a i + c@ let q in
+        a i + u8@ let q in
             i 1 + let k in
                 while k n < do
-                    a k + c@ let b in
+                    a k + u8@ let b in
                         b '\\' == if k 1 + k! elif b q == if k 1 + ret end
                     end
                     k 1 + k!
@@ -1289,7 +1289,7 @@ end
 # Where the word that begins at i ends: at a space, a ; or a ].
 word _find_word_end
     let a n i in
-        while i n < if a i + c@ dup is_space? over ';' == or swap ']' == or not else 0 end do i 1 + i! end
+        while i n < if a i + u8@ dup is_space? over ';' == or swap ']' == or not else 0 end do i 1 + i! end
         i
     end
 end
@@ -1359,12 +1359,12 @@ word _find_list
     8 da_new let r:FindRead a n i l in
         i 1 + i!
         begin
-            while i n < if a i + c@ dup is_space? swap ',' == or else 0 end do i 1 + i! end
+            while i n < if a i + u8@ dup is_space? swap ',' == or else 0 end do i 1 + i! end
             i n >= if "a `[` has no `]`" _find_bad end
-            a i + c@ ']' == if break end
+            a i + u8@ ']' == if break end
             i a n i _find_word_end let from to in
                 from to == if "a list has integers in it: [3 1 2]" _find_bad end
-                a to 1 - + c@ ',' == if to 1 - to! end
+                a to 1 - + u8@ ',' == if to 1 - to! end
                 a from + to from - parse_int not if "a list has integers in it: [3 1 2]" _find_bad end
                 l swap da_push l! to i!
             end
@@ -1384,7 +1384,7 @@ word _find_read
     FindRead.size halloc dup FindRead.size memzero 0 let f in_ a n r:FindRead i in
         f r.f! in_ r.in!
         while i n < do
-            a i + c@ let c in
+            a i + u8@ let c in
                 c is_space? c ',' == or if i 1 + i!
                 elif c ';' == if r _find_example_end i 1 + i!
                 elif c '"' == if
@@ -1404,7 +1404,7 @@ word _find_read
                         a i 1 + + to i - 2 - str_unescape not if "a character has an escape that is none" _find_bad end
                         let ta tn in
                             tn 1 != if "a character is one byte: 'a'" _find_bad end
-                            8 halloc let p in p ta c@ ! r 'i' p _find_put end
+                            8 halloc let p in p ta u8@ ! r 'i' p _find_put end
                             ta tn str_free
                         end
                         to i!
@@ -1489,7 +1489,7 @@ end
 word _find_const
     let f l at cost a n in
         f _FD_CONST _find_step_new let s:FindStep in
-            a s.name! n s.name_len! at s.value! cost s.cost! 1 halloc dup l c! s.leaves! 1 s.leaves_len!
+            a s.name! n s.name_len! at s.value! cost s.cost! 1 halloc dup l u8! s.leaves! 1 s.leaves_len!
         end
     end
 end
@@ -1515,7 +1515,7 @@ word _find_consts
         "  ,.-_/:\n" let a n in
             n 1 - for i in
                 24 halloc dup 24 memzero let p in
-                    p 1 ! p 8 + a i 1 + + c@ c!
+                    p 1 ! p 8 + a i 1 + + u8@ u8!
                     a i 1 + + 1 str_escape let shown shown_n in
                         "\"" shown shown_n str_cat let open open_n in
                             f 's' p 26 i + open open_n "\"" str_cat _find_const
@@ -1641,7 +1641,7 @@ word _find_types_after
         n s.takes_len@ - t over 8 * 1 swap shl 1 - band let k u in
             # (the first alternative: what the next stack word needs is mostly the same in all)
             s.leaves_len@ for i in
-                s.leaves@ i + c@ let l in
+                s.leaves@ i + u8@ let l in
                     l '|' == if break end
                     u l match ['q'] => 'l' ['a'] => 'l' ['d'] => 'l' ['b'] => 's' [_] => l end k 8 * shl bor u! k 1 + k!
                 end
@@ -1729,14 +1729,14 @@ word _find_change_text
                 m match
                     # (only of ASCII, or it is no text any more)
                     [0] =>
-                        n for i in a i + c@ 127 > if to ret end end
-                        n for i in to 8 + i + a n 1 - i - + c@ c! end
-                    [1] => n if to n 1 + ! to 8 + n + a n 1 - + c@ _find_next_char c! else to 1 ! to 8 + 'a' c! end
+                        n for i in a i + u8@ 127 > if to ret end end
+                        n for i in to 8 + i + a n 1 - i - + u8@ u8! end
+                    [1] => n if to n 1 + ! to 8 + n + a n 1 - + u8@ _find_next_char u8! else to 1 ! to 8 + 'a' u8! end
                     [2] => to n 5 + ! to 8 + n + "é語" memcpy 2drop
-                    [3] => n if a c@ 128 < if to n 1 - ! to 8 + a 1 + n 1 - memcpy 2drop to 8 + n 1 - + 0 c! end end
-                    [4] => n for i in to 8 + i + a i + c@ dup is_alpha? if 32 bxor end c! end
+                    [3] => n if a u8@ 128 < if to n 1 - ! to 8 + a 1 + n 1 - memcpy 2drop to 8 + n 1 - + 0 u8! end end
+                    [4] => n for i in to 8 + i + a i + u8@ dup is_alpha? if 32 bxor end u8! end
                     [5] => n 2 * _FD_TEXT < if to n 2 * ! to 8 + n + a n memcpy 2drop end
-                    [_] => to 0 ! to 8 + 0 c!
+                    [_] => to 0 ! to 8 + 0 u8!
                 end
                 to
             end
@@ -2116,12 +2116,12 @@ word find_example?
     let a n in
         a n " -> " contains? not if 0 ret end
         a n ltrim let s sn in
-            s c@ is_digit? s c@ '"' == or s c@ '\'' == or if 1 ret end
+            s u8@ is_digit? s u8@ '"' == or s u8@ '\'' == or if 1 ret end
             sn 2 < if 0 ret end
-            s c@ '-' == if s 1 + c@ is_digit? ret end
-            s c@ '[' == not if 0 ret end
+            s u8@ '-' == if s 1 + u8@ is_digit? ret end
+            s u8@ '[' == not if 0 ret end
             # ([1 2] is a list, [* | x] a side of an effect)
-            s 1 + sn 1 - ltrim if c@ dup is_digit? over '-' == or swap ']' == or else drop 0 end
+            s 1 + sn 1 - ltrim if u8@ dup is_digit? over '-' == or swap ']' == or else drop 0 end
         end
     end
 end

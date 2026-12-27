@@ -27,8 +27,8 @@ word ctl
     let text:str in
         text str_copy "@BEHORSUVZ" let s:str of:str in
             of.len for i in
-                of.ptr i + c@ "^%c" sprintf let name:str in
-                    1 halloc dup of.ptr i + c@ 64 - c! let one in
+                of.ptr i + u8@ "^%c" sprintf let name:str in
+                    1 halloc dup of.ptr i + u8@ 64 - u8! let one in
                         s name one 1 replace let new:str in s str_free new s! end
                         one hfree
                     end
@@ -96,7 +96,7 @@ word session
                                     m.now@ 1000000 + m.now!
                                     line.ptr 2 + line.len 2 - 0 max let rest:str in
                                         c_.s@ if c_.s@ MuxSession.cur@ as MuxWindow MuxWindow.active@ else 0 end as MuxPane let p:MuxPane in
-                                            line.ptr c@ match
+                                            line.ptr u8@ match
                                                 ['k'] => rest unescape let t:str in c_ t mux_input t str_free end
                                                 [':'] => m c_ rest mux_run
                                                 ['f'] => rest unescape let t:str in p.vt@ t vt_feed p mux_pane_fed t str_free end
@@ -1104,7 +1104,7 @@ test "layouts in each other, too deep and at random"
         "2x1{1x9999[1x1,9999x1{1x2,3x4}],7x7}" str_copy let text:str in
             2000 for i in
                 text str_copy let one:str in
-                    3 for "0123456789x{}[],," let of:str in one.ptr rand one.len u% + of.ptr rand of.len u% + c@ c! end end
+                    3 for "0123456789x{}[],," let of:str in one.ptr rand one.len u% + of.ptr rand of.len u% + u8@ u8! end end
                     one panes 24 80 mux_layout_read drop let root:MuxNode in
                         root if root.rows@ 24 assert= root.cols@ 80 assert= 0 0 da_new root swap mux_leaves let all in all da_len 3 assert= all da_free end drop root mux_nodes_free end
                     end
@@ -2596,7 +2596,7 @@ test "bytes that are no message do not hurt the server"
             60 for i in
                 rng 300 rng_below let n in
                     n 8 + halloc let b in
-                        n for j in b j + rng 256 rng_below c! end
+                        n for j in b j + rng 256 rng_below u8! end
                         # (some with a header that is right: a RUN with noise in it, a wrong length)
                         n 8 > i 2 % and if b n 8 - i 3 % if 0 else 7 end + u32! b 4 + rng 6 rng_below u16! b 6 + MUX_PROTOCOL u16! end
                         b n talks str_free b hfree

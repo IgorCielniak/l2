@@ -952,13 +952,13 @@ end
 #__f_put [* | byte] -> [*]
 # Puts a byte before the text.
 word __f_put
-    __f_state @ 1 - dup __f_state swap ! swap c!
+    __f_state @ 1 - dup __f_state swap ! swap u8!
 end
 
 #__f_append [* | byte] -> [*]
 # Puts a byte after the text.
 word __f_append
-    __f_state 32 + @ swap c! __f_state 32 + 1 +!
+    __f_state 32 + @ swap u8! __f_state 32 + 1 +!
 end
 
 #__f_digit [* | d] -> [*]
@@ -992,7 +992,7 @@ word __f_render
     while __f_state 16 + @ __f_state 24 + @ 1 + < do 0 __f_digit end
     # the leading zeros, down to one before the point
     while
-        __f_state 16 + @ __f_state 24 + @ 1 + > __f_state @ c@ 48 == and
+        __f_state 16 + @ __f_state 24 + @ 1 + > __f_state @ u8@ 48 == and
     do
         __f_state dup @ 1 + !
         __f_state 16 + dup @ 1 - !
@@ -1088,7 +1088,7 @@ word f>str_e
                     __f_state 16 + @ p @ 1 + > if
                         e e @ 1 + ! continue
                     end
-                    __f_state @ c@ 48 == x @ 0 f!= and if
+                    __f_state @ u8@ 48 == x @ 0 f!= and if
                         e e @ 1 - ! continue
                     end
                     break
@@ -1109,8 +1109,8 @@ word __f_strip
     with a n k in
         a @ k @ 46 index_of_byte 0 < if a @ n @ ret end
         k @
-        while dup 1 - a @ + c@ 48 == do 1 - end
-        dup 1 - a @ + c@ 46 == if 1 - end
+        while dup 1 - a @ + u8@ 48 == do 1 - end
+        dup 1 - a @ + u8@ 46 == if 1 - end
         with j in
             a @ j @ + a @ k @ + n @ k @ - memmove
             a @ n @ k @ j @ - -
@@ -1258,7 +1258,7 @@ word fput f>str write_buf end
 
 #fputln [* | xf:float] -> [*]
 # Prints a double as printf's %f does (see f>str), then a newline.
-word fputln f>str 2dup + 10 c! 1 + write_buf end
+word fputln f>str 2dup + 10 u8! 1 + write_buf end
 
 # ---------------------------------------------------------------------------
 #  Reading doubles from text
@@ -1505,7 +1505,7 @@ word __fp_word?
     with a n w wn in
         n @ wn @ != if 0 ret end
         n @ for
-            a @ r@ 1 - + c@ 32 bor w @ r@ 1 - + c@ != if 0 ret end
+            a @ r@ 1 - + u8@ 32 bor w @ r@ 1 - + u8@ != if 0 ret end
         end
         1
     end
@@ -1605,11 +1605,11 @@ word __fp_scan
     # value.  start: where the digits start.  point: whether there was one;
     # at an exponent, whether it has a '-'.)
     let p end_ w e minus nsig point start c in
-        p c@ '-' == if 1 minus! end
-        p c@ dup '-' == swap '+' == or if p 1 + p! end
+        p u8@ '-' == if 1 minus! end
+        p u8@ dup '-' == swap '+' == or if p 1 + p! end
         p start!
         while p end_ < do
-            p c@ '0' - c!
+            p u8@ '0' - c!
             p 1 + p!
             c 10 u< if
                 e point - e!
@@ -1622,11 +1622,11 @@ word __fp_scan
                 # an exponent, after a digit
                 p 1 - start - point <= p end_ >= or if 0 0 -1 ret end
                 0 nsig!
-                p c@ '-' == point!
-                p c@ dup '-' == swap '+' == or if p 1 + p! end
+                p u8@ '-' == point!
+                p u8@ dup '-' == swap '+' == or if p 1 + p! end
                 p end_ >= if 0 0 -1 ret end
                 while p end_ < do
-                    p c@ '0' - c!
+                    p u8@ '0' - c!
                     p 1 + p!
                     c 10 u>= if 0 0 -1 ret end
                     nsig 10 * c + nsig!
@@ -1662,8 +1662,8 @@ word str>float
     0 0
     with p n i minus in
         n @ 0 == if 0.0 0 ret end
-        p @ c@ dup 45 == swap 43 == or if
-            minus p @ c@ 45 == ! i 1 !
+        p @ u8@ dup 45 == swap 43 == or if
+            minus p @ u8@ 45 == ! i 1 !
         end
         p @ i @ + n @ i @ -
         with s sn in
@@ -1676,7 +1676,7 @@ word str>float
         0 0 0 0 0 0 0 0 0 0
         with point inexp eneg ev edig ndig nsig scale trunc small in
             while i @ n @ < do
-                p @ i @ + c@
+                p @ i @ + u8@
                 with c in
                     c @ 48 >= c @ 57 <= and if
                         c @ 48 -
@@ -1706,7 +1706,7 @@ word str>float
                     elif c @ 32 bor 101 == inexp @ not and ndig @ 0 > and if
                         inexp 1 !
                         i @ 1 + n @ < if
-                            p @ i @ + 1 + c@
+                            p @ i @ + 1 + u8@
                             dup 45 == over 43 == or if
                                 eneg swap 45 == ! i 1 +!
                             else

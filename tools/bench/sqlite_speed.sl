@@ -298,12 +298,12 @@ word main
             end
             end-time
         ["scan-int"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each a:int in a count-up end end-time db sq_close end
-        ["scan-text"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each b:str in b.ptr c@ b.len + count-up end end-time db sq_close end
+        ["scan-text"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each b:str in b.ptr u8@ b.len + count-up end end-time db sq_close end
         ["scan-all"] => "read.db" open-file scan-all
         ["scan-last"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each i:float in i float>int count-up end end-time db sq_close end
         ["scan-million"] => "many.db" open-file let db:Sqlite in begin-time db "m" sq_rows sq-each age:int in age count-up end end-time db sq_close end
-        ["scan-long"] => "long.db" open-file let db:Sqlite in begin-time db "l" sq_rows sq-each x:str in x.ptr c@ x.len + count-up end end-time db sq_close end
-        ["order"] => "read.db" open-file let db:Sqlite in begin-time db "ta" sq_rows_by sq-each b:str in b.ptr c@ b.len + count-up end end-time db sq_close end
+        ["scan-long"] => "long.db" open-file let db:Sqlite in begin-time db "l" sq_rows sq-each x:str in x.ptr u8@ x.len + count-up end end-time db sq_close end
+        ["order"] => "read.db" open-file let db:Sqlite in begin-time db "ta" sq_rows_by sq-each b:str in b.ptr u8@ b.len + count-up end end-time db sq_close end
         ["find-rowid"] => "read.db" open-file find-rowid
         ["find-int"] => "read.db" open-file find-int
         ["find-text"] => "read.db" open-file find-text

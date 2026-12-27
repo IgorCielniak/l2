@@ -156,7 +156,7 @@ word rp_offset
         end
         while col 1 > at n < and do
             at 1 + at!
-            while at n < if a at + c@ 192 band 128 == else 0 end do at 1 + at! end
+            while at n < if a at + u8@ 192 band 128 == else 0 end do at 1 + at! end
             col 1 - col!
         end
         at

@@ -11,7 +11,7 @@ end
 # Set element in static array, preserving the array pointer
 # [*, arr, value | i] -> [* | arr]
 word aset
-    rot dup >r -rot arr_set r>
+    rot dup >r -rot swap arr_set_at r>
 end
 
 # Swap elements at indices i and j in a static array

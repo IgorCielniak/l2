@@ -106,7 +106,7 @@ test "a value with a name in a group is not on the stack too"
     rule all = (item \";\")+
     rule item = n:name (\"/\" m:name)? { n write_buf \"-\" write_buf m puts } / (\"=\" (k:num)?) x:num { k x + puti cr }
     rule name -> str = <[a-z]+>
-    rule num -> int = <[0-9]> { drop c@ '0' - }
+    rule num -> int = <[0-9]> { drop u8@ '0' - }
 end
 word main \"ab/c;d;=34;\" G.parse puts 0 end
 " "-o p" compile-src
@@ -165,7 +165,7 @@ word main
                             seed 1103515245 * 12345 + 2147483647 band seed!
                             seed 8 shr gn % let at in
                                 seed 1103515245 * 12345 + 2147483647 band seed!
-                                BYTES let s sn in s seed 8 shr sn % + c@ b at + swap c! end
+                                BYTES let s sn in s seed 8 shr sn % + u8@ b at + swap u8! end
                             end
                             k 1 + seed 64 band if 2 else 1 end max k!
                         end

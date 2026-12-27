@@ -44,7 +44,7 @@ word main
         while i BYTES < do
             text i + i 2654435761 * 20 shr 63 band
             let r in r 0 == if 10 elif r 9 < if 32 else r 64 + end end
-            c!
+            u8!
             i 1 + i!
         end
         TIMES for

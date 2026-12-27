@@ -43,7 +43,7 @@ word main
      b m 14 fn c_big let r in r Big.a@ pi r Big.b@ pi r Big.c@ pi r Big.size free end
      m 2.0 15 fn c_mix let r in r Mix.d@ fputln r Mix.i@ pi r Mix.size free end
      b Big.size free m Mix.size free end
-  8 alloc let s in s 'a' c! s 16 fn c_void s c@ pi s 8 free end
+  8 alloc let s in s 'a' u8! s 16 fn c_void s u8@ pi s 8 free end
   17 fn c_none pi
   "%d-%s-%ld\n" drop 42 "yes" drop 7 18 fn 3 c_printf drop 0 fflush drop
   depth pi

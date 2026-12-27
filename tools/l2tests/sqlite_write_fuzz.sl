@@ -40,7 +40,7 @@ word literal
                 sb "'" say
             [SqKind.blob] =>
                 sb "x'" say
-                v.n@ for i in v.v@ as ptr i + c@ let b in b 16 < if sb "0" say end sb b strbuf_append_hex drop end end
+                v.n@ for i in v.v@ as ptr i + u8@ let b in b 16 < if sb "0" say end sb b strbuf_append_hex drop end end
                 sb "'" say
         end
     end

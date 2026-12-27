@@ -107,7 +107,7 @@ end
 #du-map-add [* | label:ptr] -> [*]
 word du-map-add
     @ 0xffffffff band 0x9e3779b1 * 0xffffffff band 16 shr
-    let h in du-map @ h 3 shr + dup c@ 1 h 7 band shl bor c! end
+    let h in du-map @ h 3 shr + dup u8@ 1 h 7 band shl bor u8! end
 end wrapping
 
 #du-map-new [*] -> [*]
@@ -123,7 +123,7 @@ end
 # How many bytes of a label the text starts with.
 word du-token
     0 let a n k in
-        while k n < if dce-cls @ a k + c@ + c@ else 0 end do k 1 + k! end
+        while k n < if dce-cls @ a k + u8@ + u8@ else 0 end do k 1 + k! end
         k
     end
 end
@@ -148,9 +148,9 @@ word du-line
             k 0 == if 0 ret end
             a k + n k - trim-blanks
             let r rn in
-                rn 0 > if r c@ ':' == else 0 end if
+                rn 0 > if r u8@ ':' == else 0 end if
                     # (.name is a label of the one before it, ..@name is not)
-                    a c@ '.' == k 1 > if a 1 + c@ '.' != else 0 end and not if u a k du-label end
+                    a u8@ '.' == k 1 > if a 1 + u8@ '.' != else 0 end and not if u a k du-label end
                     1 ret
                 end
                 a k "align" s= a k "alignb" s= or if
@@ -167,11 +167,11 @@ word du-line
                             u r j du-label
                             r j + rn j - trim-blanks rn! r!
                             # (its type: `:weak`)
-                            rn 0 > if r c@ ':' == else 0 end if
+                            rn 0 > if r u8@ ':' == else 0 end if
                                 r 1 + rn 1 - trim-blanks rn! r!
                                 r rn du-token j! r j + rn j - trim-blanks rn! r!
                             end
-                            rn 0 > if r c@ ',' == else 0 end if r 1 + rn 1 - trim-blanks rn! r! end
+                            rn 0 > if r u8@ ',' == else 0 end if r 1 + rn 1 - trim-blanks rn! r! end
                         end
                     end
                     1 ret
@@ -198,13 +198,13 @@ word du-lines
                     # (a line that goes on from the one before it)
                     more not if
                         p k trim-blanks let a n in
-                            n 0 > if a c@ ';' != else 0 end if
+                            n 0 > if a u8@ ';' != else 0 end if
                                 u a n first du-line not if 0 ret end
                                 0 first!
                             end
                         end
                     end
-                    k 0 > if p k + 1 - c@ '\\' == else 0 end more!
+                    k 0 > if p k + 1 - u8@ '\\' == else 0 end more!
                     p k + 1 + p!
                 end
             end
@@ -480,7 +480,7 @@ end
 
 #data-has? [*, addr:ptr, n:int | c:int] -> [* | flag:flag]
 word data-has?
-    let a n c in n for i in a i + c@ c == if 1 ret end end 0 end
+    let a n c in n for i in a i + u8@ c == if 1 ret end end 0 end
 end
 
 #data-code-scan [*, addr:ptr | n:int] -> [*]
@@ -515,7 +515,7 @@ word data-scan
                     drop
                     # (label.part)
                     1 let d in
-                        while d k < if a s + d + c@ '.' != d 1 == or else 0 end do d 1 + d! end
+                        while d k < if a s + d + u8@ '.' != d 1 == or else 0 end do d 1 + d! end
                         d k < if du-names @ a s + d smap_get rot drop if data-keep else drop end end
                     end
                 end

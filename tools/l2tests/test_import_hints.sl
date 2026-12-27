@@ -123,8 +123,8 @@ word first-word
                 k 0 < if 2drop "" ret end
                 k 6 + +
             end
-            dup t + dup while dup c@ 32 > do 1 + end over - let a m in
-                a c@ '_' != a c@ '$' != and a m "main" streq not and if 2drop a m ret end
+            dup t + dup while dup u8@ 32 > do 1 + end over - let a m in
+                a u8@ '_' != a u8@ '$' != and a m "main" streq not and if 2drop a m ret end
             end
         end
         2drop ""

@@ -164,7 +164,7 @@ end
 # How many hexadecimal digits are there.
 word __hex?
     let s:str from in
-        from while dup s.len < if s.ptr over + c@ let c in c is_digit? c 'a' >= c 'f' <= and or end else 0 end do 1 + end
+        from while dup s.len < if s.ptr over + u8@ let c in c is_digit? c 'a' >= c 'f' <= and or end else 0 end do 1 + end
         from -
     end
 end
@@ -447,7 +447,7 @@ word __temp_dead_remove
                 dl i dl_name let name:str in
                     0 name "l2s-ct-" starts_with? if drop 7 end name "l2s-deps-" starts_with? if drop 9 end let k in
                         k 0 == if continue end
-                        k while dup name.len < if name.ptr over + c@ is_digit? else 0 end do 1 + end let e in
+                        k while dup name.len < if name.ptr over + u8@ is_digit? else 0 end do 1 + end let e in
                             name.ptr k + e k - parse_int let pid ok in
                                 ok if pid as Pid pid_gone? else 0 end not if continue end
                             end

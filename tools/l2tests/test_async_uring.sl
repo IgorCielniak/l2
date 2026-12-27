@@ -131,7 +131,7 @@ test "the queues: results, a time limit, more than there is room for"
             r uring_sqe dup IORING_OP_READ f b 8 0 uring_op! 7 uring_data!
             r uring_pending 1 assert=
             r 1000 one 8 assert= 7 assert=
-            b c@ 0 assert= b 8 + c@ 'x' assert=
+            b u8@ 0 assert= b 8 + u8@ 'x' assert=
             r uring_sqe dup IORING_OP_READ 9999 b 8 0 uring_op! 8 uring_data!
             r 1000 one EBADF neg assert= 8 assert=
         end
@@ -190,7 +190,7 @@ word writer
         while at n < do
             rand 5000 % 1 + n at - min
             let k in
-                k for i in b i + at i + 251 % c! end
+                k for i in b i + at i + 251 % u8! end
                 fd b k async_write_all k assert=
                 at k + at!
             end
@@ -214,7 +214,7 @@ word reader
                         fd b rand 3000 % 1 + async_read
                         dup 0 <= if 0 assert= 0 break end
                         let n in
-                            n for i in b i + c@ at i + 251 % != if wrong @ 1 + wrong! end end
+                            n for i in b i + u8@ at i + 251 % != if wrong @ 1 + wrong! end end
                             at n + at!
                         end
                     again
@@ -279,7 +279,7 @@ end
 test "files read by many tasks, some of them cancelled"
     need-ring
     50000 halloc let data in
-        50000 for i in data i + i 253 % c! end
+        50000 for i in data i + i 253 % u8! end
         20 for i in "f" i int>str str_cat scratch-path data i 2500 * file_write i 2500 * assert= end
         halloc_count let blocks in
             200 for

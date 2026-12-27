@@ -42,7 +42,7 @@ end
 # In a while's condition: the byte is read only inside the text.
 word digits
     let a n in
-        0 while dup n < and-if dup a + c@ let c in c '0' >= and-if c '9' <= end end end do 1 + end
+        0 while dup n < and-if dup a + u8@ let c in c '0' >= and-if c '9' <= end end end do 1 + end
     end
 end
 

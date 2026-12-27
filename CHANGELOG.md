@@ -79,7 +79,7 @@ l2c's said `(l2c)`).
 - `crash_brief` (`process.sl`): of such a report, what happened and in which word.
 - Fixed: `l2 fuzz` said nothing when it could not run the compiler.
 - An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
-- `l2 migrate --rule add` writes `x V + x!`, `x 3 - x!` and `p.f@ V + p.f!` as `V x+!`, `-3 x+!` and `V p.f+!`. It runs only when named, and lists the places where the code between may change `x`.
+- `l2 migrate --rule add` writes `x V + x!`, `x 3 - x!` and `p.f@ V + p.f!` as `V x+!`, `-3 x+!` and `V p.f+!`. It runs only when named, and lists the places where the code between may change `x`. `x A + 1 + x!` is `A 1 + x+!`, and a global of `gvars.sl` has `G @ V + G!` as `V G+!`. The rules that read blocks (`add`, `is`, `with`, `range` ...) know `and-if` and `or-if`.
 - `l2 migrate` has the rules `with`, `upto` and `range`: `with` blocks as `let` blocks, and a name for the loops of `upto` and `range`.
 - A store in a local that a quotation captured (`q( a | a x da_push a! )`) changes the copy of that call only. When nothing in the body reads it, that is a warning now, `quotation-capture-store`, which says to capture the address.
 - `x 3 + x!`, `x y - x!`, `3 x+!` and the like on a `let` local that is in memory are one add or subtract there, as `&x 3 +!` is, and a local of an outer block is read and set in registers, not through the stack.

@@ -45,6 +45,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
+import short_circuit.sl
 import arr.sl
 import fs.sl
 import process.sl
@@ -1965,6 +1966,7 @@ word lt-known-openers
     "before-all" lt-open-add "before-each" lt-open-add "after-all" lt-open-add "after-each" lt-open-add
     "foreach_gen" lt-open-add "format" lt-open-add "grammar" lt-open-add "sq-each" lt-open-add
     "task-group" lt-open-add "task-group-ms" lt-open-add "test-async" lt-open-add
+    "and-if" lt-open-add "or-if" lt-open-add
 end
 
 # ---------------------------------------------------------------------------
@@ -3642,7 +3644,8 @@ end
 # The rule add writes `x V + x!`, x a let name, as `V x+!`, `x 3 - x!` as
 # `-3 x+!`, `V x + x!` too, and so for a field, `p.f@ V + p.f!`.  Where the
 # address of x is taken, and for a field, V has only names, numbers and words
-# that compute: nothing changes x before the sum is stored.
+# that compute: nothing changes x before the sum is stored.  `x A + 1 + x!` is
+# `A 1 + x+!`, and a global G with a word G+! has `G @ V + G!` as `V G+!`.
 #
 # Strings are read as code of their own, and Markdown's code blocks marked l2.
 #
@@ -4161,6 +4164,10 @@ word wt-step
                 end
             end
             i "if" tok= if d 1 < if -1 0 else i 1 + d 1 - wt-chain end ret end
+            i "and-if" tok= i "or-if" tok= or if
+                d 1 < if -1 0 ret end
+                i 1 + d 1 - 0 wt-run let t now in t 0 < if 1 else now d != t "end" tok= not or end if -1 0 else t 1 + d end end ret
+            end
             i lt-quote? if i 1 + wt-close-of dup 0 < if 0 else 1 + d 1 + end ret end
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
@@ -5286,12 +5293,24 @@ word am-pure?
                     i tok-text let a n in
                         wt_of @ i cell@
                         wt_dot @ i cell@ if a n + 1 - u8@ dup '!' != swap ']' != and or end
-                        a n am-number? or AM_PURE a n wt-listed? or
+                        a n am-number? or AM_PURE a n wt-listed? or a n am-constant? or
                         not if 0 ret end
                     end
                 end
             end
         end
+        1
+    end
+end
+
+#am-constant? [*, text | len] -> [* | flag]
+# The name of a const (A_NAME) or a struct's size.
+word am-constant?
+    let a n in
+        a n wt-effect 1 != if 0 ret end
+        a n ".size" ends_with? if 1 ret end
+        n 1 > and-if a u8@ 'A' - 26 u< end not if 0 ret end
+        n for i in a i + u8@ let c in c 'A' - 26 u< c '0' - 10 u< or c '_' == or not if 0 ret end end end
         1
     end
 end
@@ -5375,20 +5394,116 @@ word am-blanks?
     end
 end
 
+#am-value [*, i | last] -> [* | j]
+# Where the code from token i on has made one value and a + or the token last
+# follows (-1: it does not).
+word am-value
+    0 let i last d in
+        while i last < do
+            i "+" tok= d 1 == and if i ret end
+            i d wt-step d! i!
+            i 0 < if -1 ret end
+        end
+        i last == d 1 == and if i else -1 end
+    end
+end
+
+#am-integer? [*, from | to] -> [* | flag]
+# One token, an integer's literal.
+word am-integer? let from to in from 1 + to == and-if from tok-code? end and-if from tok-text parse_int nip end end end
+
+#am-sum [*, j, name | dotted] -> [*]
+# `x A + B + x!` at the store j, and with - before the store, written
+# A B + x+!: A or B is an integer's literal (the sum of floats has an order).
+word am-sum
+    let j nm:WtName dotted in
+        j 2 - while dup j 80 - 0 max >= do
+            let s in
+                s wt_n @ < and-if s "word" tok= s ";" tok= or end if ret end
+                s j nm dotted am-reads? if
+                    s 1 + j 1 - am-value let p in
+                        p 0 > p j 1 - < and and-if p 1 + j 1 - am-value j 1 - == end
+                        and-if s 1 + p am-integer? p 1 + j 1 - am-integer? or end if
+                            nm.held@ dotted or and-if s 1 + p am-pure? p 1 + j 1 - am-pure? and not end if s wt-at AM_WHY_CHANGES undecided ret end
+                            j am-blanks? not if ret end
+                            s "x A + B + x! -> A B + x+!" wt-cut-name
+                            p "x A + B + x! -> A B + x+!" wt-cut-name
+                            j j "x A + B + x! -> A B + x+!" am-write
+                        end
+                    end
+                    ret
+                end
+                s 1 -
+            end
+        end
+        drop
+    end
+end
+
+#am-global? [* | j] -> [* | flag]
+# Whether token j, G!, stores in a global with a word G+!.
+word am-global?
+    let j in
+        wt_part @ if 0 ret end
+        j tok-code? not if 0 ret end
+        j tok-text let t tn in
+            tn 2 < or-if t tn + 1 - u8@ '!' != end if 0 ret end
+            wt_puts @ j cell@ wt_dot @ j cell@ or if 0 ret end
+            t tn 1 - wt-effect 1 == t tn wt-effect 256 == and not if 0 ret end
+            t tn 1 - "+!" str_cat let a n in a n wt-effect 256 == a n str_free end
+        end
+    end
+end
+
+#am-global [* | j] -> [*]
+# `G @ V + G!` at the store j, G a global, written V G+!, and `G @ 3 - G!`.
+word am-global
+    let j in
+        j tok-text 1 - let g gn in
+            j 3 - while dup j 80 - 0 max >= do
+                let s in
+                    s "word" tok= s ";" tok= or if ret end
+                    s g gn tok= wt_of @ s cell@ 0 == and and-if s 1 + "@" tok= end if
+                        s 2 + j 1 - am-value j 1 - != if ret end
+                        s 2 + j 1 - am-pure? not if s wt-at AM_WHY_CHANGES undecided ret end
+                        j am-blanks? not if ret end
+                        j 1 - "+" tok= if
+                            s "G @ V + G! -> V G+!" wt-cut-name s 1 + "G @ V + G! -> V G+!" wt-cut-name
+                            j j 1 - "G @ V + G! -> V G+!" am-write ret
+                        end
+                        s 3 + j 1 - == and-if s 2 + tok-text am-number? end not if ret end
+                        s 2 + tok-text let c cn in
+                            c u8@ '-' == if c 1 + cn 1 - str_copy else "-" c cn str_cat end let t tn in
+                                s "G @ C - G! -> -C G+!" wt-cut-name s 1 + "G @ C - G! -> -C G+!" wt-cut-name
+                                s 2 + t tn "G @ C - G! -> -C G+!" wt-replace
+                                j j 1 - "G @ C - G! -> -C G+!" am-write
+                                t tn str_free
+                            end
+                        end
+                        ret
+                    end
+                    s 1 -
+                end
+            end
+            drop
+        end
+    end
+end
+
 #am-store [* | j] -> [*]
 # The store at token j, when it is of a sum of what it sets.
 word am-store
     let j in
         j 3 < if ret end
         j am-target let nm:WtName dotted in
-            nm 0 == if ret end
-            j 1 - "-" tok= if j nm dotted am-minus ret end
+            nm 0 == if j 1 - "+" tok= j 1 - "-" tok= or and-if j am-global? end if j am-global end ret end
+            j 1 - "-" tok= if nedits j nm dotted am-minus nedits == if j nm dotted am-sum end ret end
             j 1 - "+" tok= not if ret end
             j 2 - j nm dotted am-reads? if
                 j am-blanks? j 2 - tok-off j 2 - tok-len + j 1 - tok-off wt-blank? and if j j 2 - "V x + x! -> V x+!" am-write end ret
             end
             j nm dotted am-start let s in
-                s 0 < if ret end
+                s 0 < if j nm dotted am-sum ret end
                 nm.held@ dotted or if
                     s 1 + j 1 - am-pure? not if s wt-at AM_WHY_CHANGES undecided ret end
                 end

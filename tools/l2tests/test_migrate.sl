@@ -1446,3 +1446,54 @@ word main 0 end
     out "add.sl:6:13: add: undecided: the code between may change it" assert-contains
     out "add.sl:8:5: add: undecided: a comment before the store: write it by hand" assert-contains
 end
+
+suite "is"
+
+# (each line is a body, its names c:int d:int a:ptr n:int s:str p:P k:Color: before and after)
+@timeout 300000
+test-each "a chain of comparisons as is?"
+    ( "values" "c 'a' == c '\\t' == or c 10 == or" "c is? ['a' | '\\t' | 10]" )
+    ( "ranges" "c 'a' >= c 'z' <= and c '0' >= c '9' <= and or c '_' == or" "c is? ['a'..'z' | '0'..'9' | '_']" )
+    ( "one range" "c 9 <= c 0 >= and" "c is? [0..9]" )
+    ( "names" "c BIG == c d == or" "c is? [BIG | d]" )
+    ( "an enum's members" "k Color.red == k Color.green == or" "k is? [Color.red | Color.green]" )
+    ( "a dup" "c dup 1 == over 2 == or swap drop" "c dup is? [1 | 2] swap drop" )
+    ( "a dup that goes" "c dup 1 == over 2 == or swap 3 == or" "c is? [1 | 2 | 3]" )
+    ( "a dup under two flags" "c dup '0' >= over '9' <= and over 'a' >= 2 pick 'f' <= and or swap '_' == or" "c is? ['0'..'9' | 'a'..'f' | '_']" )
+    ( "texts" "a n \"if\" streq a n \"for\" streq or s \"x\" streq s \"y\" streq or or" "a n is? [\"if\" | \"for\"] s is? [\"x\" | \"y\"] or" )
+    ( "a field" "p.x@ 1 == p.x@ 2 == or" "p.x@ is? [1 | 2]" )
+    ( "a part of a chain" "c 1 == c 2 == or d 3 == and" "c is? [1 | 2] d 3 == and" )
+    ( "none" "c 1 == c d == d 2 == or and c 1 == d 1 == or and c 5 >= d 9 <= and and" "c 1 == c d == d 2 == or and c 1 == d 1 == or and c 5 >= d 9 <= and and" )
+    ( "no range" "c 9 >= c 0 <= and" "c 9 >= c 0 <= and" )
+    let what whatn t tn want wantn in
+        "import is.sl\n" let imp impn in
+            "import stdlib.sl\nimport str.sl\nimport enum.sl\n" let h hn in
+                "const BIG 7\nstruct P field x int end\nenum Color red green end\nword f let c:int d:int a:ptr n:int s:str p:P k:Color in\n    " let g gn in
+                    "chain.sl" h hn g gn str_cat t tn str_cat "\nend end\nword main 0 end\n" str_cat write-scratch 2drop
+                    scratch "--l2s " l2s-path str_cat " --rule is --write chain.sl" str_cat gv-tool-in
+                    code 0 assert=
+                    "chain.sl" read-scratch
+                    h hn t tn want wantn streq if "" else imp impn end str_cat g gn str_cat want wantn str_cat "\nend end\nword main 0 end\n" str_cat assert-str=
+                    scratch l2s-in "--check --no-cache chain.sl" args run code 0 assert=
+                end
+            end
+        end
+    end
+end
+
+@timeout 300000
+test "a chain that is left: a comment in it, or a file without the library"
+    "chain.sl" "import stdlib.sl
+word f let c in
+    c 1 ==  # one
+    c 2 == or
+end end
+word main 0 end
+" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule is chain.sl" str_cat gv-tool-in
+    code 2 assert=
+    out "chain.sl:3:5: is: undecided: a comment in the chain: write it by hand" assert-contains
+    "low.sl" "import core.sl\nword f let c in c 1 == c 2 == or end end\nword main 0 end\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule is low.sl" str_cat gv-tool-in
+    out "l2 migrate: nothing to change in 1 file\n" assert-str=
+end

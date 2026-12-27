@@ -1379,6 +1379,20 @@ word __lx_leaving
     end
 end
 
+#__lx_is_one [*] -> [*]
+# The is? at the token (is.sl): its value for a flag; a local among the
+# elements is read.
+word __lx_is_one
+    __lx_k @ 2 + __lx_step_to
+    __lx_toks @ __lx_k @ 4 ll_tok LK_STRING == if 2 else 1 end for "" "" __lx_take drop end
+    while __lx_k @ __lx_to @ < if __lx_k @ "]" __lx_is? not else 0 end do
+        __lx_k @ __lx_word? if __lx_k @ __lx_text __lx_find dup if LU_READ __lx_use else drop end end
+        __lx_pass
+    end
+    "flag" "int" __lx_cell __lx_push
+    __lx_pass
+end
+
 #__lx_block [*, name:ptr | name_len:int] -> [* | done:flag]
 # The blocks: from the word that opens one to after its end.
 word __lx_block
@@ -1392,6 +1406,7 @@ word __lx_block
             # (it tests the tokens that follow)
             __lx_ct @ if __lx_k @ __lx_odd! __lx_to @ __lx_k! else __lx_match end 1 ret
         end
+        a n "is?" streq __lx_k @ 1 + "[" __lx_is? and if __lx_is_one 1 ret end
         a n "defer" streq if __lx_defer 1 ret end
         a n "task-group-ms" streq if "ms" "int" __lx_take drop end
         a n "arena-scope task-group task-group-ms" __lx_in? if __lx_arena 1 ret end

@@ -569,7 +569,7 @@ l2 migrate --write .    # written
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
 the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
-`upto`, `range`, `short` and `add` run only when they are named: `elif` needs an l2s from before that change.
+`upto`, `range`, `short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `c@` and `c!` are `u8@` and `u8!`
 
@@ -690,6 +690,23 @@ The rule `add` runs only when it is named, after `with` when both are:
   compute: another word could change `x` before the sum is stored. Such a place is listed and left.
 - `x V - x!` with another `V` than a number stays.
 - Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
+
+### `V is? [A | B]` for a chain of comparisons
+
+The rule `is` runs only when it is named: `l2 migrate --rule is --write .`
+
+| Before | After |
+|---|---|
+| `c ' ' == c '\t' == or` | `c is? [' ' \| '\t']` |
+| `c 'a' >= c 'z' <= and c '_' == or` | `c is? ['a'..'z' \| '_']` |
+| `dup 1 == over 2 == or swap 3 == or` | `is? [1 \| 2 \| 3]` |
+| `a n "if" streq a n "for" streq or` | `a n is? ["if" \| "for"]` |
+
+- The value is a `let` name, a field of one (`p.x@`) or a `dup`. Another value would be computed once
+  where it was computed often, so its chain stays.
+- An element is a number, a character, a constant's name or a local.
+- `import is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
+- A chain with a comment in it is listed and left.
 
 ## The REPL
 

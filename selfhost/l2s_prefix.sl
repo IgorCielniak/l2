@@ -718,12 +718,12 @@ word pi-load
     end
 end noinline
 
-#pi-restore [*, h:PrefixHead, zone:ptr, bytes:int | fd:int] -> [* | h:PrefixHead]
+#pi-restore [*, h:PrefixHead, zone:any, bytes:int | fd:int] -> [* | h:PrefixHead]
 # l2s's memory made the image's: its .data and .bss, the region and the zone
 # (that many bytes of it) emptied, then the pages mapped in their places, each
 # read when it is used and l2s's own once it is written, and the mappings
 # protected.  (The offsets are ImageHead's.)
-:asm pi-restore [*, h:ptr:rdi, zone:ptr:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
+:asm pi-restore [*, h:ptr:rdi, zone:any:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
     push rbx
     push rbp
     push r12

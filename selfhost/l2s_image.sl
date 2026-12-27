@@ -235,7 +235,7 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 
 #im-set-args [*, argc:int | argv:any] -> [*]
 # What argc, argv and envp give.
-:asm im-set-args [*, argc:int:rax | argv:ptr:rcx] -> [*] {
+:asm im-set-args [*, argc:int:rax | argv:any:rcx] -> [*] {
     extern sys_argc
     extern sys_argv
     mov [rel sys_argc], rax

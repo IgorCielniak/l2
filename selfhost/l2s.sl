@@ -44483,7 +44483,7 @@ word xr-add
     end
 end
 
-#xp-add [*, start:int, end:int, entry:Entry, trig-addr, trig-n, template:int | src:ptr] -> [*]
+#xp-add [*, start:int, end:int, entry:Entry, trig-addr, trig-n, template:any | src:ptr] -> [*]
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
@@ -54215,7 +54215,7 @@ word body-log-end
     end
     LogOp.a@ ct-tb-n @
     let a s in
-        a 0 >= a pv-lmc @ < and if pv-lm @ a 8 * + @ else 0 end
+        a as int 0 >= a as int pv-lmc @ < and if pv-lm @ a as int 8 * + @ else 0 end
         dup if
             "L_for_end_" tb-append 0xffffffff band 1 + tb-dec
         else
@@ -63882,7 +63882,7 @@ word pv-float-bits
     tok @ tok-len @
     let a n ot on in
         tok a ! tok-len n !
-        parse-float drop
+        parse-float drop as int
         tok ot ! tok-len on !
     end
 end
@@ -64010,7 +64010,7 @@ end
 #tb-pv-target [*, addr | n:int] -> [*]
 # A label's text (n 0: l2s's label addr, named).
 word tb-pv-target
-    dup if tb-append else drop tb-pv-label end
+    dup if tb-append else drop as int tb-pv-label end
 end
 
 #tb-pv-op [* | rec:LogOp] -> [*]
@@ -64055,8 +64055,8 @@ word tb-pv-loop
         n if
             a n tb-append "', 'end': '" tb-append a n tb-append
         else
-            a tb-pv-label "', 'end': '" tb-append
-            a 0 >= a pv-lmc @ < and if pv-lm @ a 8 * + @ else 0 end
+            a as int tb-pv-label "', 'end': '" tb-append
+            a as int 0 >= a as int pv-lmc @ < and if pv-lm @ a as int 8 * + @ else 0 end
             let v in
                 v if
                     "L_for_end_" tb-append v 0xffffffff band 1 + tb-dec
@@ -65039,8 +65039,8 @@ word tb-ir-loop
         n if
             a n tb-append ' ' tb-byte a n tb-append
         else
-            a tb-pv-label ' ' tb-byte
-            a 0 >= a pv-lmc @ < and if pv-lm @ a 8 * + @ else 0 end
+            a as int tb-pv-label ' ' tb-byte
+            a as int 0 >= a as int pv-lmc @ < and if pv-lm @ a as int 8 * + @ else 0 end
             let v in
                 v if "L_for_end_" tb-append v 0xffffffff band 1 + tb-dec else "L_?" tb-append end
             end

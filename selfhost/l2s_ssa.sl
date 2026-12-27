@@ -2323,7 +2323,7 @@ end
 word ssa-annot-text
     crl-on? if crl-key-text ret end
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
-    dup dup 47 shr swap 1 47 shl 1 - band -8 band
+    dup dup 47 shr swap 1 47 shl 1 - band -8 band as File
     let pl ln f in
         f 0 == ln 0 == or if 0 ret end
         # (--profile's: the line's key, see frame-table)

@@ -2195,7 +2195,7 @@ word _tci__thread_spawn_flags
             _tc_on @ 0 == if t.tag@ 24 shr 24 shr 24 shl _tc_from @ bor 24 shl t.tag! end
             t __thread_new
             let c:__Thread in
-                fn c.fn! arg c.arg! p t.tag@ 0xffffffffffff band bor c.start! 0 c.handle!
+                fn c.fn! arg c.arg! p as int t.tag@ 0xffffffffffff band bor c.start! 0 c.handle!
                 __names @ c.start@ __Name.start!
                 t __tick
                 t __out

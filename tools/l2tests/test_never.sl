@@ -269,7 +269,7 @@ word later2 8 halloc ignore end\" t
 end
 " write-scratch
     let p pn in
-        "evals" scratch-path let e en in
+        "evals-program" scratch-path let e en in
             l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg run
             code 0 assert=
             e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run

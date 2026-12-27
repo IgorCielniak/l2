@@ -310,7 +310,7 @@ word __is-numbers
 end
 compile-only
 
-#is? [*, x | [elements]] -> [* | flag]
+#is? [* | x] -> [* | flag]
 # Whether the value is one of the elements: `c is? ['0'..'9' | '-']`.
 word is?
     ct-parser-current let at in

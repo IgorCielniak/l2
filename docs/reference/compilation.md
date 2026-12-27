@@ -203,7 +203,9 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
-writes nothing else). A definition there is `{name kind file line own? in out
+writes nothing else). An option that writes a file (`-o`, `--events-stream`, `--emit-model`,
+`--time-report=`, `--dump-cfg=`, `--emit-header=`) takes no source: `l2s -o app.sl` is an
+error and leaves `app.sl` as it is. A definition there is `{name kind file line own? in out
 effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
 code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
@@ -244,7 +246,10 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition. Also `elif A B if end`: the body `B` is part of the condition, and the `if` has none |
 
 `must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
-always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only` and `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was meant) are on by default and part of the compiler.
+always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
+`skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
+meant) and `local-hides-word` (a `NAME!` that sets a `let` local while a word `NAME!` exists too,
+which it hides: [locals](locals.md)) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:
@@ -262,6 +267,47 @@ Only code that can be cut out is told: whole blocks, without a `ret`, a `break` 
 around it, a macro, the return stack or a local that is set; of 12 tokens or more, when 14
 or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-word) and lev's
 `:repeated` make it a word.
+
+### Memory: `-W memory`
+
+`-W memory` follows the memory each word makes and frees, on all its paths and through the
+words it calls, and warns where one of these is certain:
+
+- memory is used after it was freed, freed twice, or returned after it was freed;
+- memory that is freed on one way through the word is not freed on another (an early `ret`);
+- memory is made in each round of a loop and never freed;
+- something is freed that is not the program's to free: a string literal, or the result of
+  a word that says [`tmp`](definitions.md#who-frees-it-own-and-tmp), such as `int>str`,
+  which gives its own buffer. Freeing it breaks the heap, and the crash comes later and
+  somewhere else.
+
+```
+warning[warning-memory]: the memory `str_cat` makes is freed on line 6, but not on the way that ends on line 5
+  --> greet.sl:4:31
+```
+
+`-W memory=all` adds memory that a word makes and never frees, returns, stores or gives
+away. A program that ends soon after may well do that, so it is not in `-W memory`. Neither
+is in `-W all`. Without `-W memory` the check costs nothing.
+
+What a called word does with memory is found from its code. For an `:asm` word, or one
+whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
+in its effect comment says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
+word that keeps it, is not followed any further, and memory that is alive when `main` ends
+is not told, nor what a word leaves that only `main` calls, and not in a loop.
+
+So these are not found; `--check-memory` and [`--heap-profile`](../compiler.md) see them
+when the program runs:
+
+- memory freed only under a condition, and used after it (`c if p hfree end p @`): it may
+  be that the condition never holds then;
+- memory freed in each round of a loop and used in the next one, when it was made before the
+  loop: it may be that there is only one round;
+- memory that goes through a word which neither its code nor its comment shows to give it
+  back: a list that an `:asm` word without `own` in its comment takes and returns.
+
+`-W memory=marks` compares the marks in the effect comments with the code: a word that
+returns new memory or frees an input without an `own`, or with one where it does not.
 
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once

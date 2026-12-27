@@ -39,7 +39,7 @@ word dq_empty? 24 + @ 0 == end
 # two).
 word dq_cap 8 + @ end
 
-#dq_new_in [*, cap_hint:int | A:ptr] -> [* | dq:ptr]
+#dq_new_in [*, cap_hint:int | A:ptr] -> [* | own dq:ptr]
 # As dq_new, its memory from the allocator A (blk.sl; 0 is dq_new's own): the
 # deque keeps it for its growth and dq_free.
 word dq_new_in
@@ -56,7 +56,7 @@ word dq_new_in
 end
 must-use
 
-#dq_new [* | cap_hint:int] -> [* | dq:ptr]
+#dq_new [* | cap_hint:int] -> [* | own dq:ptr]
 # An empty deque with room for cap_hint cells (rounded up to a power of
 # two, at least 8).
 word dq_new
@@ -166,9 +166,15 @@ word dq_back dup 24 + @ 1 - __dq_slot @ end
 # Element i, 0 <= i < length (not checked).
 word dq_get __dq_slot @ end
 
-#dq_set [*, dq:ptr, i:int | x] -> [*]
+#dq_set_at [*, dq:ptr, i:int | x] -> [*]
 # Replaces element i, 0 <= i < length (not checked).
-word dq_set -rot __dq_slot swap ! end
+word dq_set_at -rot __dq_slot swap ! end
+
+ifndef L2_NO_OLD_NAMES
+#dq_set [*, dq:ptr, i:int | x] -> [*]
+# dq_set_at, by its older name.
+word dq_set dq_set_at end
+endif
 
 #dq_clear [* | dq:ptr] -> [* | dq:ptr]
 # Removes every element, keeping the buffer.

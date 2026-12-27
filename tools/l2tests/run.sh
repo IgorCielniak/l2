@@ -35,20 +35,24 @@ if [ ${#suites[@]} -eq 0 ]; then
 fi
 
 mkdir -p build/l2tests
+# (built aside: another run in this tree may be running the program)
+new=$(mktemp -d build/l2tests/build.XXXXXX) || exit 2
+trap 'rm -rf "$new"' EXIT
 status=0
 for src in "${suites[@]}"; do
     name=$(basename "$src" .sl)
     echo "== $src"
-    if ! "${L2C:-selfhost/l2s}" "$src" -o "build/l2tests/$name" --no-cache > "build/l2tests/$name.build.log" 2>&1; then
-        cat "build/l2tests/$name.build.log"
+    if ! "${L2C:-selfhost/l2s}" "$src" -o "$new/$name" --no-cache > "$new/$name.build.log" 2>&1; then
+        cat "$new/$name.build.log"
         status=1
         continue
     fi
     # (a suite that builds with warnings shows them: a stack effect warning
     # is usually a bug in the suite)
-    if grep -q "warning" "build/l2tests/$name.build.log"; then
-        cat "build/l2tests/$name.build.log"
+    if grep -q "warning" "$new/$name.build.log"; then
+        cat "$new/$name.build.log"
     fi
+    mv -f "$new/$name" "$new/$name.build.log" build/l2tests/
     if [ $build_only = 0 ]; then
         "build/l2tests/$name" "${opts[@]}" || status=1
     fi

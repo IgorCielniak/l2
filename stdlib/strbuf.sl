@@ -38,7 +38,7 @@ word strbuf_len 8 + @ end
 # The number of bytes the buffer holds before it has to grow.
 word strbuf_cap 16 + @ end
 
-#strbuf_new_in [*, capacity:int | A:ptr] -> [* | sb:ptr]
+#strbuf_new_in [*, capacity:int | A:ptr] -> [* | own sb:ptr]
 # As strbuf_new, its memory from the allocator A (blk.sl; 0 is strbuf_new's
 # own): the buffer keeps it for its growth and strbuf_free.
 word strbuf_new_in
@@ -56,7 +56,7 @@ word strbuf_new_in
 end
 must-use
 
-#strbuf_new [* | capacity:int] -> [* | sb:ptr]
+#strbuf_new [* | capacity:int] -> [* | own sb:ptr]
 # A new, empty buffer with room for `capacity` bytes (at least 16).
 word strbuf_new
     16 max
@@ -88,7 +88,7 @@ word strbuf_free
     dup strbuf_allocator swap 32 a_free
 end
 
-#strbuf_detach [* | sb:ptr] -> [*, addr:ptr | len:int]
+#strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]
 # The contents as a string of their own, NUL-terminated (the terminator is
 # not counted in len); the buffer itself is freed.  Free the string with
 # str_free.

@@ -17,7 +17,7 @@
 #
 # Where numbers come from is a list of sources (top_source): a name, how
 # often it is read, and a quotation that reads it into the Top.  Another one
-# (the network use of a process, say) is added the same way:
+# (l2top_net.sl's, the network use of each process) is added the same way:
 #
 #   t "gpu" 2 q( read-gpu ) top_source        # [* | t:Top] -> [*], every 2nd read
 #
@@ -137,6 +137,9 @@ struct TopProc
     field written i64
     field read_rate i64         # -1: not known
     field write_rate i64
+    # what it sends and receives over the network (l2top_net.sl)
+    field send_rate i64         # -1: not known
+    field receive_rate i64
     field seen i64
     field reads i64             # how often it was read
     field past u16 TOP_PROC_HISTORY     # cpu of the last reads
@@ -197,6 +200,12 @@ struct Top
     field disk_write i64
     field net_in i64
     field net_out i64
+    field net_known flag        # what each process sends and receives is known,
+    field net_why ptr           # or in few words why not ("" when nobody asked)
+    field net_why_len i64
+    field ended_send i64        # bytes a second of those that ended since the read before
+    field ended_receive i64
+    field net_lost i64          # sends and receives that were not counted
     # processes
     field procs ProcList
     field pids ptr
@@ -715,7 +724,7 @@ word __top_proc
             known not if
                 TopProc.size halloc as TopProc p!
                 p TopProc.size memzero
-                pid p.pid! -1 p.fd!
+                pid p.pid! -1 p.fd! -1 p.send_rate! -1 p.receive_rate!
                 t p s __top_proc_stat not if t p __top_proc_free 0 as TopProc ret end
                 s.start@ p.start!
                 # (all it did was since the last read, if there was time for it)
@@ -890,7 +899,7 @@ word top_add
     let t:Top pid user:str name:str command:str in
         TopProc.size halloc as TopProc let p:TopProc in
             p TopProc.size memzero
-            pid p.pid! -1 p.fd! ' ' p.state! -1 p.read_rate! -1 p.write_rate!
+            pid p.pid! -1 p.fd! ' ' p.state! -1 p.read_rate! -1 p.write_rate! -1 p.send_rate! -1 p.receive_rate!
             t user top_user_named p.user!
             name str_copy p.name_len! p.name!
             command str_copy p.command_len! p.command!
@@ -940,7 +949,7 @@ end
 # ---------------------------------------------------------------------------
 
 # What they are sorted by: the columns of the table (share is the memory too).
-enum TopBy pid user state nice threads cpu share memory read write time command end
+enum TopBy pid user state nice threads cpu share memory read write send receive time command end
 
 #__top_key [*, p:TopProc | by:TopBy] -> [* | n:int]
 word __top_key
@@ -954,6 +963,8 @@ word __top_key
             [TopBy.cpu] => p.cpu@
             [TopBy.read] => p.read_rate@
             [TopBy.write] => p.write_rate@
+            [TopBy.send] => p.send_rate@
+            [TopBy.receive] => p.receive_rate@
             [_] => p.ticks@
         end
     end
@@ -1405,6 +1416,12 @@ word top_json
                 json_push
             end end json_set
         json_set
+        # (why the processes' "sent" is null, or what is in none of them)
+        "network_by_process" t.net_known@ if
+            json_new_object "ended_sent" t.ended_send@ json_new_int json_set "ended_received" t.ended_receive@ json_new_int json_set
+            "not_counted" t.net_lost@ json_new_int json_set
+        elif t.net_why_len@ if t.net_why@ t.net_why_len@ json_new_str
+        else json_new_null end json_set
         "process_count" t.count@ json_new_int json_set
         "threads" t.threads@ json_new_int json_set
         "running" t.running@ json_new_int json_set
@@ -1417,6 +1434,7 @@ word top_json
                 "cpu" p.cpu@ __percent json_set
                 "memory" p.memory@ json_new_int json_set
                 "read" p.read_rate@ __or_null json_set "written" p.write_rate@ __or_null json_set
+                "sent" p.send_rate@ __or_null json_set "received" p.receive_rate@ __or_null json_set
                 "seconds" t.at@ if json_new_null else p.ticks@ int>float 100.0 f/ json_new_float end json_set
                 "threads" p.threads@ t __of_now json_set "nice" p.nice@ t __of_now json_set
                 "name" p.name@ p.name_len@ json_new_str json_set

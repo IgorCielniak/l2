@@ -5,7 +5,7 @@
 #
 #   build/asm_same --old SIDE --new SIDE [--old-cc CC] [--new-cc CC]
 #                  [--tree DIR] [-j N] [--flags "ARGS"] [--dce]
-#                  [--in-place] [--messages] [--code] [--timeout S] [-v] [--list]
+#                  [--in-place] [--messages] [--code] [--labels] [--timeout S] [-v] [--list]
 #                  [PROGRAM...]
 #
 #   build/asm_same --old . --new /tmp/migrated          # rewritten sources
@@ -62,7 +62,9 @@
 # bytes, which are compared as the text they are).  With --code the
 # comments and the spacing of the assembly are no difference: an :asm
 # body's are copied into it as they are written, so a rewrite of :asm words
-# that keeps their instructions is checked with it.  A program in one tree
+# that keeps their instructions is checked with it.  With --labels a
+# block's label (L_NAME_N) is known by its place, not its name: for a
+# rewrite of `if` as a word that makes its own labels (and-if).  A program in one tree
 # only, one that fails on one side only, one built in different ways and
 # one that ran past --timeout (120 s) differ.  Each one that differs is
 # printed as "DIFF PATH" and where its texts first differ, then the
@@ -81,6 +83,8 @@ import json.sl
 import diff.sl
 import threads.sl
 import time.sl
+import smap.sl
+import short_circuit.sl
 import enum.sl
 import ../libs/l2leftovers.sl
 
@@ -120,6 +124,7 @@ global g_build1
 global g_build1n
 global g_in_place      # 1 for --in-place: no copies
 global g_code          # 1 for --code: comments and spacing are no difference
+global g_labels        # 1 for --labels: how a block's label is called is no difference
 global g_messages      # 1 for --messages: a build's output compared too
 global g_progs         # the programs (Prog records), how many
 global g_n
@@ -1121,6 +1126,42 @@ word code-only
     end
 end
 
+#label-byte? [* | byte] -> [* | flag]
+word label-byte? let c in c is_alnum? c '_' == or c '$' == or c '.' == or end end
+
+#labels-renamed [*, addr | len] -> [*, addr | len]
+# The assembly with its labels of blocks (L_NAME_N) named by the order they are
+# met in: a new string, the text given freed.
+word labels-renamed
+    let a n in
+        n 16 + strbuf_new 1024 smap_new 0 0 let sb names at seen in
+            while at n < do
+                a at + c@ label-byte? if
+                    at while dup n < and-if dup a + c@ label-byte? end do 1 + end let to in
+                        a at + to at - let w wn in
+                            wn 2 > and-if w c@ 'L' == end and-if w 1 + c@ '_' == end if
+                                names w wn smap_get rot drop not if
+                                    drop seen 1 + seen!
+                                    names w wn seen smap_set names!
+                                    seen
+                                end
+                                sb "L_" strbuf_append swap strbuf_append_int drop
+                            else sb w wn strbuf_append drop end
+                        end
+                        to at!
+                    end
+                else
+                    sb a at + c@ strbuf_append_char drop
+                    at 1 + at!
+                end
+            end
+            names smap_free
+            a n str_free
+            sb strbuf_detach
+        end
+    end
+end
+
 #texts-same? [*, a, a_len, b | b_len] -> [* | flag]
 word texts-same?
     let a an b bn in an bn == if a b an memeq else 0 end end
@@ -1269,6 +1310,7 @@ word compare-asm
         2over 2over texts-same? not if
             2swap 0 normalize 2swap 1 normalize
             g_code @ if code-only 2swap code-only 2swap end
+            g_labels @ if labels-renamed 2swap labels-renamed 2swap end
         end
         let a an b bn in
             a an b bn texts-same? if
@@ -1588,6 +1630,7 @@ word main
         "in-place" 0 "build in the trees, not in copies of them (a program holding its source's path then differs)" ap_flag
         "messages" 0 "compare the compiler's output of the builds that succeed too (its warnings and notes)" ap_flag
         "code" 0 "compare the instructions and the data alone: comments and spacing are no difference" ap_flag
+        "labels" 0 "compare the labels of blocks (L_NAME_N) by the order they come in, not by their names" ap_flag
         "timeout" 0 "seconds a build may take (default: 120)" ap_option
         "verbose" 'v' "print every program and its result" ap_flag
         "list" 0 "print the programs and their options; build nothing" ap_flag
@@ -1603,6 +1646,7 @@ word main
             ap "in-place" ap_flag? g_in_place!
             ap "messages" ap_flag? g_messages!
             ap "code" ap_flag? g_code!
+            ap "labels" ap_flag? g_labels!
             ap "flags" "" ap_get_or split_ws g_flags!
             ap program-set new-programs
             ap "list" ap_flag? if list-programs 0 ret end

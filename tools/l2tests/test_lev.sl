@@ -415,7 +415,7 @@ test ":s as vim's: its patterns, the replacement's \\u \\U ~, the flags c n e & 
     "a a a\n" ":s/a/b/gc\rl" "b a a\n" edits
     "a\na\n" ":%s/a/b/c\ryyu" "a\na\n" edits
     "a a\na a\n" ":s/a/b/g\rj:s/a/c/&\r" "b b\nc c\n" edits
-    "a\nb\nc\nd\n" ":s/$/!/ 3\r" "a!\nb!\nc!\nd\n" edits
+    "a\nb\nd\ne\n" ":s/$/!/ 3\r" "a!\nb!\nd!\ne\n" edits
     # (again: & on the line without the flags, g& everywhere with them, :&&
     # with them, :~ with the last search)
     "a a\na a\n" ":s/a/b/g\rj&" "b b\nb a\n" edits
@@ -475,7 +475,7 @@ test "buffers: :bd, Ctrl-^, :e #, :e again, the cursor kept; :r, :!, :g, :v, :so
     "x10\nx9\n-3\nq\n" ":sort n\r" "q\n-3\nx9\nx10\n" edits
     "b\nA\na\nB\n" ":sort i\r" "A\na\nb\nB\n" edits
     "a\nb\nc\n" ":%norm I<<\r" "<<a\n<<b\n<<c\n" edits
-    "a\nb\nc\n" ":s/$/!/\r\nj@:j@@" "a!\nb!\nc!\n" edits
+    "a\nb\nd\n" ":s/$/!/\r\nj@:j@@" "a!\nb!\nd!\n" edits
     # (the history keeps its lines)
     "e.txt" "a\n" ":set ts=3 ts?\r\n:set sw=2\r\n:^[[A^[[A\r" "6x40" lev last-row "tabstop=3" assert-str=
 end

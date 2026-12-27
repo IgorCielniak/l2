@@ -837,6 +837,11 @@ word _sched_poll
                     end
                 end
             end
+            # (an event loop's after them: ev_sched_run)
+            sched 160 + @ if
+                dup 8 * sched 56 + @ + sched 120 + @ 1 - POLLIN 32 shl bor !
+                1 +
+            end
             sched 56 + @ sched TASK_READY _sched_any 0
             let n fds busy woken in
                 n if
@@ -847,7 +852,8 @@ word _sched_poll
                                     ready 1 - ready!
                                     ready 0 == busy woken or not and if 0 else 4 __chance end not if
                                         1 woken!
-                                        sched sched 64 + @ i 8 * + @ sched_task __task_ready
+                                        i 1 + n == sched 160 + @ 0 != and if sched 152 + 1 !
+                                        else sched sched 64 + @ i 8 * + @ sched_task __task_ready end
                                     end
                                 end
                             end
@@ -855,7 +861,19 @@ word _sched_poll
                     else drop end
                 end
                 busy woken or if ret end
-                fds n fds n -1 __idle drop
+                sched 160 + @ if
+                    # (what the loop watches, and the tasks' descriptors)
+                    sched 120 + @ 1 - as Fd __watched
+                    let k in
+                        n 1 - __FDS_SIZE 1024 - 8 / k - min 0 max
+                        let m in
+                            __fds @ k 8 * + fds m 8 * memcpy 2drop
+                            __fds @ k m + fds n -1 __idle drop
+                        end
+                    end
+                else
+                    fds n fds n -1 __idle drop
+                end
             end
         again
     end
@@ -977,6 +995,8 @@ end
 # async.sl's: resumes each ready task once, in a drawn order.
 word _sched_round
     __on @ not if _at_real__sched_round ret end
+    # (async.sl's own looks at all of them when it goes on)
+    dup 128 + 1 !
     __round_n 1 +!
     let sched in
         begin

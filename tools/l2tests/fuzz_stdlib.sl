@@ -211,6 +211,13 @@ word fuzz_big
     end
 end
 
+#__cut? [*, a:int | b:int] -> [* | flag]
+# Whether a big quotient of the two can be another than /'s: below 0 with a
+# remainder, or MIN / -1 (which / and % do not take).
+word __cut?
+    let a b in b -1 == if 1 ret end a 0 < b 0 < != a b % 0 != and end
+end
+
 #fuzz_big_int [*, a:int | b:int] -> [*]
 word fuzz_big_int
     let a b in
@@ -219,8 +226,8 @@ word fuzz_big_int
             x y big_cmp a b < if -1 else a b > end != if "big_cmp" die end
             b if
                 x y big_divmod let q r in
-                    q big_to_int drop b -1 == a 0 < b 0 < != a b % and or if drop else a b / != if "div" die end end
-                    r big_to_int drop b -1 == a 0 < b 0 < != a b % and or if drop else a b % != if "mod" die end end
+                    q big_to_int drop a b __cut? if drop else a b / != if "div" die end end
+                    r big_to_int drop a b __cut? if drop else a b % != if "mod" die end end
                     q big_free r big_free
                 end
             end

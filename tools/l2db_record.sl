@@ -66,6 +66,8 @@ struct Ck
     field link 8                # the copy of g_rc_cks it is after (itself, when it is one)
     field li 8                  # how far it is on the way to the next one: which way,
     field lrem 8                # and how often still
+    field thrs 8                # its threads (a dyn_arr of Rt; 0: it has one), and
+    field cur 8                 # the one it is
     field wi 8                  # (a window's copy: as li and lrem, on the window's way)
     field wrem 8
 end
@@ -189,6 +191,7 @@ global g_rv_from                # copy, how many branches after the first it is,
 global g_rv_i                   # the first one whose steps are known
 global g_rv_rip                 # rip and rsp at the place, one step before it, ...
 global g_rv_rsp
+global g_rv_who                 # ... and (the next system call's number << 16) + the thread's number
 global g_rv_new                 # the same of the steps being made, the first first
 
 global g_rc_places              # the places shown (Place records)
@@ -211,7 +214,7 @@ const KEEP_GAPS 256             # with those a gap in the recording is before
 # The process that is looked at: the program itself, or one in the past.
 word rc-pid!
     let p in
-        p g_pid! p g_tid! g_said @ if p g_said! end
+        p g_pid! p g_tid!
         thr-count if 0 thr-at let t:Thr in p t.tid! end end
     end
 end
@@ -260,7 +263,7 @@ word rc-heard
         s 16 shr PT_EV_STOP != if s ret end
         g_ctl_stop @ not if
             # (a SIGCONT takes a SIGSTOP away that has not come yet)
-            g_rc_halt @ if g_pid @ SIGSTOP kill ignore end
+            g_rc_halt @ g_rc_stale @ not and if SIGSTOP rt-kill-one end
             g_rc_req @ 0 rc-resume -1 ret
         end
         g_rc_saved @ if 0 g_ctl_stop! end
@@ -271,7 +274,7 @@ end
 #rc-halt [*] -> [*]
 # The process is to stop where it is (PT_INTERRUPT would come before what an
 # instruction has to say, an int3).
-word rc-halt 1 g_rc_halt! g_pid @ SIGSTOP kill ignore end
+word rc-halt 1 g_rc_halt! SIGSTOP rt-kill-one end
 
 #rc-quick [*] -> [* | status]
 # What g_pid has to say, -1 for nothing yet.
@@ -296,7 +299,7 @@ word rc-raw
             let p s in
                 p 0 < if 0 ret end
                 # (another one: a copy that something killed)
-                p g_pid @ == if s rc-heard dup -1 != if ret end drop end
+                p g_pid @ == if s rc-heard dup -1 != if ret end drop else p s rt-stash end
             end
         again
     end
@@ -326,7 +329,7 @@ word rc-release let p in PT_SETSIGMASK p 8 g_rc_buf @ 128 + pt drop end end
 word late-add 1 swap 1 - shl bor end
 #late-send [* | mask] -> [*]
 # ... sent again.
-word late-send let m in m if 64 for i in m i shr 1 band if g_pid @ i 1 + kill ignore end end end end end
+word late-send let m in m if 64 for i in m i shr 1 band if i 1 + rt-kill-one end end end end end
 
 #look-stopped? [*] -> [* | flag]
 # Ctrl-C or pause ends a search: the user is where they were.
@@ -629,13 +632,13 @@ word ck-new
     Ck.size alloc
     let pid c:Ck in
         pid c.pid! 0 c.ev! 0 c.from! 0 c.ways! 0 c.back! 0 c.cut! monotonic_ns c.time! c c.link! 0 c.li! 0 c.lrem!
-        0 c.wi! 0 c.wrem!
+        0 c.wi! 0 c.wrem! 0 c.thrs! 0 c.cur!
         c
     end
 end
 
 #ck-free [* | ck] -> [*]
-word ck-free let c:Ck in c.pid@ rc-kill c.ways@ ways-free c Ck.size free end end
+word ck-free let c:Ck in c.pid@ rc-kill c.thrs@ rts-free c.ways@ ways-free c Ck.size free end end
 
 # ---------------------------------------------------------------------------
 #  What a recording holds
@@ -855,6 +858,9 @@ const C_KEEP 1                  # its result and what it wrote
 const C_AGAIN 2                 # it changes only the process: done again
 const C_EXIT 3
 const C_END 4                   # the recording ends there
+const C_THREAD 5                # it makes a thread
+
+import ./l2db_rthreads.sl
 
 # read write open close stat fstat lstat poll lseek pread64 pwrite64 readv writev access
 # dup dup2 pause nanosleep getitimer alarm setitimer getpid socket connect accept sendto recvfrom
@@ -876,7 +882,7 @@ word rc-class-init
     KEPT split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_KEEP c! end l strlist_free end
     AGAIN split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_AGAIN c! end l strlist_free end
     g_rc_class @ 60 + C_EXIT c! g_rc_class @ 231 + C_EXIT c!
-    g_rc_class @ 59 + C_END c! g_rc_class @ 322 + C_END c!
+    g_rc_class @ 59 + C_END c! g_rc_class @ 322 + C_END c! g_rc_class @ 425 + C_END c!
 end
 
 #sys-kept [*] -> [* | class]
@@ -885,9 +891,8 @@ word sys-kept
     R_ORIG reg R_RDI reg R_RSI reg R_RDX reg R_R10 reg
     let nr a b c d in
         nr 0 < nr 511 > or if C_CUT ret end
-        # (a thread; other processes are cuts)
-        nr 56 == if a 0x10000 band if C_END else C_CUT end ret end
-        nr 435 == if a 8 mem-load drop 0x10000 band if C_END else C_CUT end ret end
+        # (other processes are cuts)
+        nr 56 == nr 435 == or if thread-clone? if C_THREAD else C_CUT end ret end
         nr 9 == if
             # (memory shared with others that can be written: they write it too)
             d 1 band c 2 band and if C_END ret end
@@ -1042,6 +1047,7 @@ word rc-copy
                 pid ck-new
                 let c:Ck in
                     ev-count c.ev! cut c.cut!
+                    g_rt @ if g_rt @ rts-clone c.thrs! g_rt_cur @ c.cur! end
                     g_rc_lck @ if g_rc_lck @ c.from! g_rc_lways @ da_clone c.ways! else 4 da_new c.ways! end
                     g_rc_cks @ c da_push g_rc_cks!
                     c g_rc_lck!
@@ -1096,6 +1102,11 @@ word rc-syscall
     get-regs
     sys-kept R_ORIG reg sys-sum
     let class nr sum in
+        class C_THREAD == if nr sum rt-spawn ret end
+        g_rt @ if
+            nr 60 == if rt-alone? not if sum rt-exit ret end end
+            nr rt-waits? if class nr sum rt-call ret end
+        end
         class C_EXIT == class C_END == or if
             R_RDI reg
             let code in
@@ -1105,7 +1116,7 @@ word rc-syscall
                     ": continue lets it, the recording ends with it" rc-over-say
                 elif nr 59 == nr 322 == or if "The program is about to run another one: the recording ends here" rc-over-say
                 elif nr 9 == if "The program is about to share memory with others: the recording ends here" rc-over-say
-                else "The program is about to start a second thread: the recording ends here" rc-over-say end
+                else "The program is about to use io_uring, whose results come without a system call: the recording ends here" rc-over-say end
                 ret
             end
         end
@@ -1121,16 +1132,31 @@ word rc-syscall
             end
             forks if PR_SET_TSC PR_TSC_SIGSEGV rc-prctl end
         end
+        class nr sum rc-sys-done
+    end
+end
+
+#rc-sys-done [*, class, nr | sum] -> [* | why]
+# The program came back from the system call (-1: go on).
+word rc-sys-done
+    let class nr sum in
         R_RAX reg
         let r in
             # (a signal came: it is as if the call was not made yet; rc-signal goes on)
-            r -512 <= r -516 >= and if class C_CUT == if rec-ways @ da_len 3 - rec-cut end -1 ret end
+            r -512 <= r -516 >= and if
+                class C_CUT == if rec-ways @ da_len 3 - rec-cut end
+                # (not left to the kernel, which has a call of its own for some)
+                g_rt @ if rc-rewind end
+                -1 ret
+            end
             nr 15 != if rc-clean-flags end
             rip g_rc_exit! nr g_rc_exitnr!
-            class C_CUT == if 1 rc-copy -1 ret end
-            nr r sum class C_KEEP == if nr r sys-outs else 0 end ev-keep
-            rc-copy-now? if 0 rc-copy end
-            -1
+            class C_CUT == if 1 rc-copy
+            else
+                nr r sum class C_KEEP == if nr r sys-outs else 0 end ev-keep
+                rc-copy-now? if 0 rc-copy end
+            end
+            rt-turn
         end
     end
 end
@@ -1144,7 +1170,7 @@ word rc-tsc-live
             R_RAX t 0xffffffff band rc-reg! R_RDX t 32 shr 0xffffffff band rc-reg!
             n 3 == if R_RCX 0 rc-reg! end
             R_RIP rip n + rc-reg! rc-regs!
-            -1 t 0 0 ev-keep
+            -1 t 0 0 ev-keep -1 g_rc_exitnr!
         end
     end
 end
@@ -1311,7 +1337,7 @@ word rc-signal
     let s in
         s 8 shr 255 band
         let sig in
-            sig 11 == if at-tsc? dup if rc-tsc-live -1 ret end drop end
+            sig 11 == if at-tsc? dup if rc-tsc-live rt-turn ret end drop end
             sig SIGSTOP == if
                 g_rc_stale @ g_ctl_stop @ not and if 0 g_rc_stale! -1 ret end
                 0 g_rc_crowd!
@@ -1336,6 +1362,7 @@ end
 #rc-live-run [*] -> [* | why]
 # PT_CONT while recording (the int3s are in).
 word rc-live-run
+    g_rt @ if monotonic_ns g_rt_since! end
     begin
         g_sig @ if rc-deliver dup -1 != if ret end drop end
         rip bp-at 0 >= if bps-in? else 0 end if
@@ -1345,8 +1372,9 @@ word rc-live-run
         0 g_rc_here!
         PT_CONT g_resumed!
         PT_SYSCALL 0 rc-resume
-        rc-raw
+        g_rt @ if rt-raw else rc-raw end
         let s in
+            s -2 == if rt-slice dup -1 != if ret end drop continue end
             s 255 band 127 != if s stop-of ret end
             get-regs
             s 8 shr 255 band 0x85 == if rc-syscall dup -1 != if ret end drop
@@ -1357,6 +1385,7 @@ word rc-live-run
         end
         g_pid @ not if Stop.ended ret end
         g_rc_over @ if Stop.signal ret end
+        g_rt_came @ if Stop.trap ret end
     again
 end
 
@@ -1364,6 +1393,8 @@ end
 # PT_SINGLESTEP while recording.
 word rc-live-step
     1 g_rc_stepping! defer 0 g_rc_stepping! end
+    g_rt_cur @
+    let num in
     begin
         # (into a handler: that is the step)
         g_sig @ if rc-deliver dup -1 != if ret end drop g_rc_exit @ 0 == if Stop.trap ret end end
@@ -1379,12 +1410,15 @@ word rc-live-step
                 get-regs
                 s 8 shr 255 band 0x85 == if
                     rc-syscall dup -1 != if ret end drop
+                    # (it waits, or has ended: the others go on until it does)
+                    g_rt @ if g_rt_cur @ num != if num rt-until dup -1 != if ret end drop end end
                     g_rc_exit @ if Stop.trap ret end
                 elif s 0x57f == sys not and if 1 rec-steps Stop.trap ret
                 else -1 g_rc_exit! s rc-signal dup -1 != if ret end drop end
             end
         end
     again
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -1576,6 +1610,8 @@ word rp-event
         e 0 < e g_rc_evs @ da_len >= or if "a system call more" rp-off-way ret end
         g_rc_evs @ e da_get g_rc_evs @ e 1 + da_get g_rc_evs @ e 2 + da_get g_rc_evs @ e 3 + da_get g_rc_evs @ e 4 + da_get
         let nr at r sum mem in
+            # (it waits there, and another thread goes on)
+            nr EV_SWITCH == if sum 8 shr R_ORIG reg != if "another system call" rp-off-way else rc-rewind rp-turn end ret end
             nr R_ORIG reg != rip at != nr 15 != and or sys-sum sum != or if "another system call" rp-off-way ret end
             g_rc_class @ nr + c@ C_AGAIN == if
                 r rp-again
@@ -1586,7 +1622,7 @@ word rp-event
                         while n 0 > do
                             p @ p 8 + @
                             let a k in
-                                311 a p 16 + k rc-mem-move drop
+                                a NEW_THREAD == if p 16 + rp-new-thread else 311 a p 16 + k rc-mem-move drop end
                                 g_rp_watchn @ g_rp_watchx @ not and if a g_rp_watch @ g_rp_watchn @ + < a k + g_rp_watch @ > and if g_rp_hits @ 1 bor g_rp_hits! end end
                                 way-writes? let m in
                                     m if a g_rp_w @ cur-a m + < a k + g_rp_w @ cur-a > and if g_rp_hits @ 4 bor g_rp_hits! end end
@@ -1688,6 +1724,7 @@ end
 # One instruction.
 word rp-step
     0 g_rp_wrote! 0 g_rp_hits! 0 g_rp_taken!
+    g_rp_rt @ if rp-due? if rp-turn ret end end
     # (what rp-block has in debug register 3)
     g_rp_dr3 @ if 0 g_rp_dr3! -1 g_rp_dr7! end
     rip
@@ -1795,6 +1832,7 @@ end
 # system call is near (it would be done).
 word rp-block
     g_rp_l @ cur-kind W_STEPS == g_rp_w @ cur-kind W_STEPS == or if rp-step ret end
+    g_rp_rt @ if rp-due? if 0 g_rp_wrote! 0 g_rp_hits! rp-turn ret end end
     at-syscall? at-tsc? or if rp-step ret end
     rip near-syscall
     let sys ok in
@@ -1870,6 +1908,7 @@ word rp-run
     let time in
         g_rp_l @ cur-kind W_STEPS == g_rp_w @ cur-kind W_STEPS == or if rp-step ret end
         0 g_rp_wrote! 0 g_rp_hits!
+        g_rp_rt @ if rp-due? if rp-turn ret end end
         g_rp_dr3 @ if 0 g_rp_dr3! -1 g_rp_dr7! end
         rp-dr7
         R_R8 reg g_rc_r8!
@@ -1930,7 +1969,7 @@ word rp-from
         rc-fork rc-pid!
         g_cpu_was @ if g_pid @ 128 g_cpu_one @ syscall.sched_setaffinity drop end
         c.ev@ g_rp_ev! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_stop! 0 g_rc_halt! 0 g_rp_emu! 0 g_rp_rep! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_sig!
-        c.link@ g_rp_link!
+        c.link@ g_rp_link! c.thrs@ c.cur@ rp-rt-set
         g_rp_w @ let w:Cursor in 0 w.ways! end
         c.link@ ck-after
         let n:Ck in n if n.ways@ else g_rc_lways @ end end g_rp_l @
@@ -1946,7 +1985,7 @@ word rp-copy
     rc-fork ck-new
     0 g_rp_emu!
     let c:Ck in
-        g_rp_ev @ c.ev! g_rp_link @ c.link!
+        g_rp_ev @ c.ev! g_rp_link @ c.link! g_rp_rt @ rts-clone c.thrs! g_rp_cur @ c.cur!
         g_rp_l @ let l:Cursor in l.i@ c.li! l.rem@ c.lrem! end
         g_rp_w @ let l:Cursor in l.i@ c.wi! l.rem@ c.wrem! end
         c
@@ -2209,6 +2248,10 @@ word rv-chain
     end
 end
 
+#rp-who [*] -> [* | who]
+# The thread that runs, for g_rv_who.
+word rp-who g_rp_ev @ 16 shl g_rp_rt @ if g_rp_cur @ bor else 1 bor end end
+
 #rv-steps-of [* | i] -> [* | ok]
 # The steps from copy i of the chain to the next one, or to the place.
 word rv-steps-of
@@ -2220,23 +2263,24 @@ word rv-steps-of
                 g_rv_chain @ i 3 * da_get 0 rv-start
                 begin
                     last if g_rp_w @ cur-done? else n most >= end if break end
-                    g_rv_new @ rip da_push rsp da_push g_rv_new!
+                    g_rv_new @ rip da_push rsp da_push rp-who da_push g_rv_new!
                     rp-step
                     let w in
                         w rv-lost? if rp-end 0 ret end
                         # (a fault is no step, nor is what comes at a system call not made)
-                        w Rp.fault == w Rp.enter == or if g_rv_new @ da_pop drop da_pop drop g_rv_new! end
+                        w Rp.fault == w Rp.enter == or if g_rv_new @ da_pop drop da_pop drop da_pop drop g_rv_new! end
                     end
                     g_rp_taken @ if n 1 + n! end
                 again
             end
-            last if g_rv_rip @ rip da_push g_rv_rip! g_rv_rsp @ rsp da_push g_rv_rsp! end
+            last if g_rv_rip @ rip da_push g_rv_rip! g_rv_rsp @ rsp da_push g_rv_rsp! g_rv_who @ rp-who da_push g_rv_who! end
             rp-end
-            g_rv_new @ da_len 2 /
+            g_rv_new @ da_len 3 /
             let k in
                 k for j in
-                    g_rv_rip @ g_rv_new @ k 1 - j - 2 * da_get da_push g_rv_rip!
-                    g_rv_rsp @ g_rv_new @ k 1 - j - 2 * 1 + da_get da_push g_rv_rsp!
+                    g_rv_rip @ g_rv_new @ k 1 - j - 3 * da_get da_push g_rv_rip!
+                    g_rv_rsp @ g_rv_new @ k 1 - j - 3 * 1 + da_get da_push g_rv_rsp!
+                    g_rv_who @ g_rv_new @ k 1 - j - 3 * 2 + da_get da_push g_rv_who!
                 end
             end
             g_rv_chain @ rv-steps i 3 * 2 + da_set
@@ -2255,7 +2299,7 @@ word rv-reach
         ch g_rv_chain @ da_free g_rv_chain!
         n 0 < if 0 ret end
         n g_rv_all!
-        g_rv_rip @ da_clear g_rv_rip! g_rv_rsp @ da_clear g_rv_rsp!
+        g_rv_rip @ da_clear g_rv_rip! g_rv_rsp @ da_clear g_rv_rsp! g_rv_who @ da_clear g_rv_who!
         g_rv_chain @ da_len 3 / 1 - rv-steps-of
     end
 end
@@ -2332,7 +2376,7 @@ word rv-join
                 old 4 da_get before +
                 let to in
                     old 5 da_get 1 +
-                    let keep in g_rv_rip @ keep ! g_rv_rsp @ keep ! end
+                    let keep in g_rv_rip @ keep ! g_rv_rsp @ keep ! g_rv_who @ keep ! end
                     # what is before the old one's second copy
                     8 da_new
                     let all in
@@ -2357,7 +2401,7 @@ word rv-join
             else
                 old chain-free
                 ch g_rv_chain! g_rv_all @ before + g_rv_all!
-                g_rv_rip @ da_clear g_rv_rip! g_rv_rsp @ da_clear g_rv_rsp!
+                g_rv_rip @ da_clear g_rv_rip! g_rv_rsp @ da_clear g_rv_rsp! g_rv_who @ da_clear g_rv_who!
                 g_rv_chain @ da_len 3 / 1 - rv-steps-of
             end
         end
@@ -2440,8 +2484,32 @@ word it-origin
 end
 
 #it-prev [*] -> [*, rip, rsp | ok]
-# One instruction back.
+# One instruction back, of the same thread.
 word it-prev
+    g_rt @ not if it-before ret end
+    it-at not if 0 0 0 ret end
+    g_rv_who @ g_it_back @ da_get 0xffff band
+    let num in
+        begin
+            it-before
+            let a s ok in
+                ok not if 0 0 0 ret end
+                g_rv_who @ g_it_back @ da_get
+                let who in
+                    who 0xffff band num == if a s 1 ret end
+                    # (others ran before it: to where it stood, over all they did)
+                    who 16 shr num it-out not if 0 0 0 ret end
+                    it-at not if 0 0 0 ret end
+                    it-rip it-rsp 1 ret
+                end
+            end
+        again
+    end
+end
+
+#it-before [*] -> [*, rip, rsp | ok]
+# One instruction back, of whichever thread ran.
+word it-before
     begin
         it-at not if 0 0 0 ret end
         rv-steps g_it_back @ > if 1 else rv-more end if
@@ -2460,7 +2528,7 @@ end
 # From the present to the past.
 word rc-enter
     g_rc_past @ if g_rc_saved @ rc-kill else g_rc_ssig @ g_rc_lsig! 1 g_rc_past! end
-    0 g_rc_saved!
+    0 g_rc_saved! g_rc_srt @ rts-free 0 g_rc_srt!
 end
 
 global g_rc_ssig
@@ -2470,6 +2538,7 @@ global g_rc_ssig
 word look-start
     cpu-one
     g_pid @ g_rc_saved! g_sig @ g_rc_ssig!
+    g_rp_rt @ g_rc_srt! g_rp_cur @ g_rc_scur! 0 g_rp_rt!
     g_rp_ev @ g_rc_sev! g_rp_link @ g_rc_slink! g_rp_l @ let l:Cursor in l.i@ g_rc_si! l.rem@ g_rc_srem! end
 end
 
@@ -2479,6 +2548,7 @@ word look-end
     cpu-any
     g_rc_saved @ not if ret end
     g_rc_saved @ rc-pid! 0 g_rc_saved! get-regs g_rc_ssig @ g_sig!
+    g_rp_rt @ rts-free g_rc_srt @ g_rp_rt! g_rc_scur @ g_rp_cur! 0 g_rc_srt!
     g_rc_past @ if
         g_rc_sev @ g_rp_ev! g_rc_slink @ g_rp_link! 1 g_rp_emu! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_rep!
         g_rp_link @ ck-after let n:Ck in n if n.ways@ else g_rc_lways @ end end
@@ -2491,7 +2561,7 @@ end
 # Back to the program itself.
 word rc-present
     g_rc_past @ not if ret end
-    0 g_ctl_stop! rp-end 0 g_rc_past! g_rc_live @ rc-pid! get-regs g_rc_lsig @ g_sig! frames-old 0 g_hide!
+    0 g_ctl_stop! rp-end 0 g_rc_past! g_rc_live @ rc-pid! get-regs g_rc_lsig @ g_sig! frames-old 0 g_hide! rt-view
 end
 
 #it-go [*] -> [* | ok]
@@ -2510,7 +2580,7 @@ word it-go
         end
         g_rp_w @ let w:Cursor in 0 w.ways! end
         g_it_ck @ g_rc_nck! g_it_ways @ da_clone g_rc_nways @ ways-free g_rc_nways! g_it_back @ g_rc_nback!
-        frames-old rip inl-starts g_hide!
+        frames-old rip inl-starts g_hide! rt-view
         1
     end
 end
@@ -2591,14 +2661,17 @@ word rc-past-step
     # (over what made the cut: that is a step)
     rp-ended? if rp-next if rp-present? if Stop.present else Stop.trap end ret end end
     g_rc_past @ not if Stop.present ret end
-    g_rp_ev @
-    let e in
+    g_rp_ev @ g_rp_rt @ if g_rp_cur @ else 0 end
+    let e num in
         rp-step
         let w in
             w Rp.gone == if rc-lost Stop.present ret end
             w Rp.fault == if rp-present? if Stop.present else rp-fault-why end ret end
             g_rp_ev @ e != if g_rp_ev @ rec-event else 1 rec-steps end
-            rp-present? if Stop.present else Stop.trap end
+            rp-present? if Stop.present ret end
+            # (another one's turn: when it is this one's again it does its step)
+            g_rp_rt @ if g_rp_cur @ num != if num rp-until dup -1 != if ret end drop rp-present? if Stop.present else rc-past-step end ret end end
+            Stop.trap
         end
     end
 end
@@ -2606,8 +2679,14 @@ end
 #rc-past-run [*] -> [* | why]
 # PT_CONT in the past (the int3s are in).
 word rc-past-run
-    g_rc_nck @ g_rc_nways @ da_clone g_rc_nback @
-    let c0 w0 b0 in
+    g_rc_nways @ da_clone let w0 in w0 rc-past-go w0 da_free end
+end
+
+#rc-past-go [* | ways] -> [* | why]
+# It, with the ways of the place it starts from.
+word rc-past-go
+    g_rc_nck @ g_rc_nback @
+    let w0 c0 b0 in
     begin
         rp-ended? if
             bps-remove rp-next drop bps-insert
@@ -2628,7 +2707,7 @@ word rc-past-run
                     0 g_ctl_stop! g_ctl_pause @ not if Stop.asked ret end
                     0 g_ctl_pause! g_ctl @ not if 1 g_rc_int! end
                     # (this place has no number that finds it again)
-                    bps-remove look-start c0 w0 b0 it-set it-go drop w0 da_free
+                    bps-remove look-start c0 w0 b0 it-set it-go drop
                     "(stopped: this is where it was)" say "pause" reason bps-insert
                     Stop.signal ret
                 end
@@ -2638,6 +2717,7 @@ word rc-past-run
                     rp-present? if Stop.present ret end
                     rp-fault-why ret
                 end
+                rt-came? if Stop.trap ret end
             end
         end
     again
@@ -3441,6 +3521,7 @@ word rc-forget
     g_rc_evs @ da_len EV_CELLS / for i in g_rc_evs @ i EV_CELLS * 3 + 1 + da_get let m in m if m strbuf_free end end end
     g_rc_evs @ da_clear g_rc_evs! 0 g_rc_ev0! 0 g_rc_bytes!
     0 g_rc_lck! g_rc_lways @ da_clear g_rc_lways! 0 g_rc_nck!
+    g_rp_rt @ rts-free 0 g_rp_rt!
     g_rc_seen @ da_clear g_rc_seen! 0 g_rc_seen0! 0 g_rc_prev!
 end
 
@@ -3449,13 +3530,15 @@ end
 word rc-off
     g_rc @ not if ret end
     rc-forget
-    g_pid @ if
+    g_rt @ if g_pid @ if rt-over else rt-forget end
+    elif g_pid @ if
         PR_SET_TSC PR_TSC_ENABLE rc-prctl
         PT_SETOPTIONS g_pid @ 0 PT_OPTIONS PT_O_EXITKILL bor pt drop
         # (a signal it has not got yet)
         g_sig @ 0 thr-at let sig t:Thr in sig t.sig! end
     end
-    0 g_rc! 0 g_rc_over! 0 g_rc_live!
+    0 g_rc! 0 g_rc_over! 0 g_rc_live! 0 g_rt_viewed!
+    g_said @ if g_tid @ g_said! end
 end
 
 #rc-kill-now [*] -> [*]
@@ -3472,7 +3555,10 @@ end
 
 #rc-step-insn [*] -> [* | why]
 # step-insn, while recording.
-word rc-step-insn
+word rc-step-insn rc-step-one g_pid @ if rt-view end end
+
+#rc-step-one [*] -> [* | why]
+word rc-step-one
     0 g_hide! frames-old 1 g_moves+!
     begin
         g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look 0 g_ctl_stop! end end
@@ -3485,7 +3571,10 @@ end
 
 #rc-go [*] -> [* | why]
 # go, while recording.
-word rc-go
+word rc-go rc-go-on g_pid @ if rt-view end end
+
+#rc-go-on [*] -> [* | why]
+word rc-go-on
     rec-go
     begin
         0 g_hide! frames-old 1 g_moves+!
@@ -3513,7 +3602,7 @@ end
 word rc-gone
     g_rc @ not if ret end
     g_rc_past @ if rp-end 0 g_rc_past! g_rc_live @ rc-pid! end
-    g_pid @ let p in 0 rc-pid! rc-off p rc-pid! end
+    g_rt @ if g_rt_lead @ else g_pid @ end let p in 0 rc-pid! rc-off p rc-pid! p g_said! end
 end
 
 #maps-of [*] -> [*, addr, len | ok]
@@ -3541,7 +3630,7 @@ word rc-look-maps
                             let lo hi pa pn in
                                 pa 1 + c@ 119 == pa 3 + c@ 115 == and if
                                     "the program has memory it shares with others (what they write there cannot be known): it cannot be recorded" say
-                                    0 ret
+                                    r strlist_free f strlist_free l strlist_free a n str_free 0 ret
                                 end
                                 l i strlist_get "[vdso]" ends_with? if lo hi vdso-calls end
                                 pa 2 + c@ 120 == g_rc_sys @ 0 == and l i strlist_get "[" index_of 0 < and if lo hi sys-find end
@@ -3668,7 +3757,7 @@ word rc-init
     g_rc_cks @ if ret end
     16 da_new g_rc_cks! 8 da_new g_rc_sides! 1024 da_new g_rc_evs! 16 da_new g_rc_places!
     8 da_new g_rc_lways! 8 da_new g_rc_nways! 8 da_new g_rc_seen!
-    16 da_new g_rv_cks! 16 da_new g_rv_offs! 8 da_new g_rv_ways! 4096 da_new g_rv_rip! 4096 da_new g_rv_rsp!
+    16 da_new g_rv_cks! 16 da_new g_rv_offs! 8 da_new g_rv_ways! 4096 da_new g_rv_rip! 4096 da_new g_rv_rsp! 4096 da_new g_rv_who!
     4096 da_new g_rv_new! 8 da_new g_rv_chain!
     256 alloc g_rc_buf! 216 alloc g_rc_save! 216 alloc g_rv_regs! 128 alloc g_rc_info!
     Cursor.size alloc dup g_rp_l! let c:Cursor in 0 c.ways! 0 c.i! 0 c.rem! end
@@ -3686,7 +3775,7 @@ end
 word rc-start
     rc-init
     g_attached @ if "a program attached to cannot be recorded: start it with l2db" say 0 ret end
-    thread-count 1 > if "the program has more than one thread: it cannot be recorded" say 0 ret end
+    thread-count 1 > if "the program has more than one thread already: record it from before the second one starts" say 0 ret end
     R_RAX reg let r in r -512 <= r -516 >= and R_ORIG reg 0 >= and if rc-rewind end end
     rc-look-maps not if 0 ret end
     # (a program linked with --pie is somewhere else each time)
@@ -3708,7 +3797,7 @@ word rc-start
     g_ctl @ not if signals-open end
     0 rc-options
     PR_SET_TSC PR_TSC_SIGSEGV rc-prctl
-    1 g_rc! 0 g_rc_past! g_pid @ g_rc_live! 0 g_rc_over! 0 g_rc_dropped! 0 g_rc_away! 0 g_rc_exit! 0 g_rc_look!
+    1 g_rc! g_said @ if 1 g_said! end 0 g_rc_past! g_pid @ g_rc_live! 0 g_rc_over! 0 g_rc_dropped! 0 g_rc_away! 0 g_rc_exit! 0 g_rc_look!
     0 g_rc_lowsaid! 0 g_rc_low!
     1 rc-copy
     ck-count 0 == if rc-off 0 ret end

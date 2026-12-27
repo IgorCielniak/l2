@@ -968,7 +968,7 @@ end
 
 test "l2docs lists the library's words when stdout is not a terminal"
     "str_cat" l2docs ok
-    out "str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]  [" assert-starts-with
+    out "str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]  [" assert-starts-with
     out "stdlib/str.sl:" assert-contains
     err "[info] docs entries: " assert-contains
     "name:strlist_ -desc:free" l2docs ok
@@ -1017,7 +1017,7 @@ test "l2docs on a screen: browsing, search, the detail view"
     out "\n str_cat  " assert-contains
     "/str_cat\n\r\r" "30x100" screen
     out "\nstr_cat " assert-contains
-    out "Stack effect  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]" assert-contains
+    out "Stack effect  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]" assert-contains
     out "Cells         4 in, 2 out" assert-contains
     out "File          stdlib/str.sl:" assert-contains
     out "│ word str_cat" assert-contains

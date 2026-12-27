@@ -193,7 +193,7 @@ word uring_free
     end
 end
 
-#uring_new [* | entries:int] -> [* | r:Uring] || [* | neg_errno:int]
+#uring_new [* | entries:int] -> [* | own r:Uring] || [* | neg_errno:int]
 # A ring with room for that many operations to hand over at once (rounded up
 # to a power of 2; 4 times as many can be under way), or a negative errno where
 # the kernel refuses it.

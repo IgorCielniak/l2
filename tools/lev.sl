@@ -3748,7 +3748,7 @@ word vre-compile
     with a n f in
         a @ n @ vre
         let ra rn ic in
-            g_vre_err @ if 0 ret end
+            g_vre_err @ if ra rn str_free 0 ret end
             ic 1 == if f f @ REGEX_ICASE bor ! end
             ic 2 == if f f @ REGEX_ICASE bnot band ! end
             ra rn f @ regex_compile
@@ -11166,13 +11166,10 @@ end command "fmt"
 # checkout's selfhost/l2s, an install's l2s), then l2s on the PATH.
 word find-compiler
     g_compiler @ if ret end
-    "selfhost/l2s" "l2s"
-    2 upto
-        drop
-        ll_root @ ll_root_n @ 2swap path_join
-        2dup is_file? if g_compiler_n! g_compiler! ret end
-        str_free
-    end
+    ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup is_file? if g_compiler_n! g_compiler! ret end
+    str_free
+    ll_root @ ll_root_n @ "l2s" path_join 2dup is_file? if g_compiler_n! g_compiler! ret end
+    str_free
     "l2s" str_copy g_compiler_n! g_compiler!
 end
 

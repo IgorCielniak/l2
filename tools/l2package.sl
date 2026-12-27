@@ -211,12 +211,12 @@ word add-tree
                     r rn q qn path_join
                     let f fn in
                         f fn is_symlink? if
-                            g_tar @ "./" q qn str_cat 0o777 g_date @ 50 f fn link-target tar-entry g_tar!
+                            "./" q qn str_cat let e en in g_tar @ e en 0o777 g_date @ 50 f fn link-target tar-entry g_tar! e en str_free end
                         elif f fn is_dir? if r rn q qn add-tree
                         else
                             f fn slurp
                             let a n in
-                                g_tar @ "./" q qn str_cat f fn file_mode 0o755 band g_date @ 48 a n tar-entry g_tar!
+                                "./" q qn str_cat let e en in g_tar @ e en f fn file_mode 0o755 band g_date @ 48 a n tar-entry g_tar! e en str_free end
                                 g_sums @ a n md5-hex strbuf_append "  " strbuf_append q qn strbuf_append 10 strbuf_append_char g_sums!
                                 n 1023 + 1024 / g_size+!
                                 a n str_free

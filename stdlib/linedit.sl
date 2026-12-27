@@ -155,7 +155,7 @@ word __le_getc
     end
 end
 
-#le_new [*] -> [* | le:ptr]
+#le_new [*] -> [* | own le:ptr]
 # A line editor (no history file, no completer).
 word le_new
     __LE_SIZE alloc
@@ -669,7 +669,7 @@ word __le_history_move
     end
 end
 
-#le_read [*, le:ptr, prompt:ptr, prompt_len:int | width:int] -> [*, addr:ptr | n:int]
+#le_read [*, le:ptr, prompt:ptr, prompt_len:int | width:int] -> [*, tmp addr:ptr | n:int]
 # A line, without its newline (n -1: the input ended).  width is how many
 # columns the prompt takes (without its colour codes).  The text is the
 # editor's until the next le_read.  A line read on a terminal is added to

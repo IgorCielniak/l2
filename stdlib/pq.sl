@@ -23,7 +23,7 @@ import blk.sl
 import arr.sl
 import quot.sl
 
-#pq_new_in [* | A:ptr] -> [* | pq:ptr]
+#pq_new_in [* | A:ptr] -> [* | own pq:ptr]
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.
 word pq_new_in
@@ -38,7 +38,7 @@ word pq_new_in
 end
 must-use
 
-#pq_new [*] -> [* | pq:ptr]
+#pq_new [*] -> [* | own pq:ptr]
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
 word pq_new

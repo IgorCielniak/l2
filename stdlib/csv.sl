@@ -67,7 +67,7 @@ word __csv_quoted
     end
 end
 
-#csv_parse_sep [*, addr:ptr, len:int | sep:int] -> [* | rows:ptr]
+#csv_parse_sep [*, addr:ptr, len:int | sep:int] -> [* | own rows:ptr]
 # Parses the text with sep between fields: the rows (free them with
 # csv_free).
 word csv_parse_sep
@@ -118,7 +118,7 @@ word csv_parse_sep
 end
 must-use
 
-#csv_parse [*, addr:ptr | len:int] -> [* | rows:ptr]
+#csv_parse [*, addr:ptr | len:int] -> [* | own rows:ptr]
 # csv_parse_sep with a comma.
 word csv_parse 44 csv_parse_sep end
 must-use

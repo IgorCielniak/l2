@@ -25,13 +25,13 @@ import str.sl
 import dyn_arr.sl
 import blk.sl
 
-#strs_new_in [* | A:ptr] -> [* | sl:ptr]
+#strs_new_in [* | A:ptr] -> [* | own sl:ptr]
 # As strs_new, the memory of the list and its copies from the allocator A
 # (blk.sl; 0 is strs_new's own).
 word strs_new_in 16 swap da_new_in end
 must-use
 
-#strs_new [*] -> [* | sl:ptr]
+#strs_new [*] -> [* | own sl:ptr]
 # An empty list of strings of its own.
 word strs_new strlist_new end
 must-use
@@ -55,11 +55,11 @@ word __strs_drop
     end
 end
 
-#strs_push_copy [*, sl:ptr | s:str] -> [* | sl:ptr]
+#strs_push_copy [*, own sl:ptr | s:str] -> [* | own sl:ptr]
 # Adds a copy of the string at the end (the list may move: use the one returned).
 word strs_push_copy let sl s:str in sl sl s __strs_copy strlist_push end end
 
-#strs_push_own [*, sl:ptr | s:str] -> [* | sl:ptr]
+#strs_push_own [*, own sl:ptr | own s:str] -> [* | own sl:ptr]
 # Adds the string itself, one that str_free would free: the list frees it from
 # now on (the list may move: use the one returned).
 word strs_push_own strlist_push end
@@ -78,7 +78,7 @@ word strs_own
     end
 end
 
-#strs_copy [* | sl:ptr] -> [* | copy:ptr]
+#strs_copy [* | sl:ptr] -> [* | own copy:ptr]
 # A list with copies of the strings of a string list (of either sort).
 word strs_copy
     let sl in
@@ -100,7 +100,7 @@ end
 # Frees the strings and the list.
 word strs_free dup strs_clear strlist_free end
 
-#strs_take [*, sl:ptr | i:int] -> [* | s:str]
+#strs_take [*, sl:ptr | i:int] -> [* | own s:str]
 # Takes string i out of the list without freeing it: the caller's from now on.
 # Outside the list: "", which must not be freed (its address is 0).
 word strs_take
@@ -119,7 +119,7 @@ word strs_remove
     end
 end
 
-#strs_set_own [*, sl:ptr, i:int | s:str] -> [*]
+#strs_set_own [*, sl:ptr, i:int | own s:str] -> [*]
 # Replaces string i, which is freed, by the string itself (see strs_push_own);
 # i must be in the list.
 word strs_set_own

@@ -84,11 +84,15 @@ end
 }
 ;
 
-#arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
+#arr_addr [*, arr:ptr | i:int] -> [* | ptr:ptr]
 # The address of element i of the list arr; i is not checked.
-word arr_item_ptr
-    swap 8 * swap 8 + +
-end
+word arr_addr 8 * + 8 + end
+
+ifndef L2_NO_OLD_NAMES
+#arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
+# arr_addr, by its older name.
+word arr_item_ptr swap arr_addr end
+endif
 
 #arr_len [* | arr:ptr] -> [* | len:int]
 # The number of elements in the list.
@@ -113,14 +117,18 @@ word arr_last dup @ 1 - arr_get end
 #arr_get [*, arr:ptr | i:int] -> [* | x]
 # Get element from built-in static array
 word arr_get
-    swap arr_item_ptr @
+    arr_addr @
 end
 
-#arr_set [*, arr:ptr, x | i:int] -> [*]
+#arr_set_at [*, arr:ptr, i:int | x] -> [*]
 # Set element in built-in static array
-word arr_set
-    rot arr_item_ptr swap !
-end
+word arr_set_at -rot arr_addr swap ! end
+
+ifndef L2_NO_OLD_NAMES
+#arr_set [*, arr:ptr, x | i:int] -> [*]
+# arr_set_at, by its older name and with the value first.
+word arr_set swap arr_set_at end
+endif
 
 #arr_free [* | arr:ptr] -> [*]
 # Free built-in static array allocation produced by list literals.
@@ -508,7 +516,7 @@ end
 }
 ;
 
-#arr_clone [* | arr:ptr] -> [* | arr_copy:ptr]
+#arr_clone [* | arr:ptr] -> [* | own arr_copy:ptr]
 # Clone built-in static array (len header + payload)
 word arr_clone
     dup @ 1 +
@@ -520,7 +528,7 @@ word arr_clone
 end
 must-use
 
-#sorted [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
 # with `len 8 * free`).
 word sorted
@@ -531,7 +539,7 @@ word sorted
     end
 end
 
-#sorted8 [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted8 [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
     with src n in
@@ -550,7 +558,7 @@ word arr_sort
     r>
 end
 
-#arr_sorted [* | arr:ptr] -> [* | arr_sorted:ptr]
+#arr_sorted [* | arr:ptr] -> [* | own arr_sorted:ptr]
 # A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
 # copy with arr_free.
 word arr_sorted

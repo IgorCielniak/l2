@@ -284,7 +284,12 @@ word __ed_zip_tree
             dl 0 < if "cannot read " pa pn str_cat __ed_fail end
             dl dl_len upto
                 dl swap dl_name
-                let ea en in na nn "/" str_cat ea en str_cat pa pn ea en path_join __ed_zip_tree end
+                let ea en in
+                    na nn ea en path_join pa pn ea en path_join let ia in_ fa fn in
+                        ia in_ fa fn __ed_zip_tree
+                        ia in_ str_free fa fn str_free
+                    end
+                end
             end
             dl dl_free
         end

@@ -301,7 +301,9 @@ word lw-search
             named strlist_len 0 == if named "." strlist_push named! end
             named lrw_files
             let files missing in
-                missing 0 >= if "rewrite: there is no " named missing strlist_get str_cat say-err-str 0 ret end
+                missing 0 >= if "rewrite: there is no " named missing strlist_get str_cat say-err-str
+                    files strlist_len for i in files i strlist_get str_free end files strlist_free named strlist_free 0 ret
+                end
                 files strlist_len for i in files i strlist_get -1 0 lw-file files i strlist_get str_free end
                 files strlist_free
             end

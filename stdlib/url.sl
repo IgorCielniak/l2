@@ -87,7 +87,7 @@ word __url_scheme_len
     end
 end
 
-#url_parse [*, addr:ptr | len:int] -> [* | url:ptr]
+#url_parse [*, addr:ptr | len:int] -> [* | own url:ptr]
 # Splits a URL (or a relative reference): a new url (free it with
 # url_free), or 0 when its port is not a number from 0 to 65535 or an
 # IPv6 host lacks its ']'.

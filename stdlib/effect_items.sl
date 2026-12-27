@@ -69,7 +69,8 @@ compile-only
 
 #_vals-side [* | text] -> [* | items]
 # The items of one side of an effect, `[*, a:int | b]`: [name, kind] each
-# (kind nil: none); nil when their number varies (`args ...`).
+# (kind nil: none; without the marks `own` and `tmp`); nil when their number varies
+# (`args ...`).
 word _vals-side
     string-strip let s in
         s "[" string-starts-with? s "]" string-ends-with? and not if nil ret end
@@ -78,6 +79,9 @@ word _vals-side
             parts list-length for i in
                 parts i list-get string-strip let item in
                     item "" string-equal? item "*" string-equal? or if continue end
+                    item "own " string-starts-with? item "tmp " string-starts-with? or if
+                        item 4 item string-length string-slice string-strip item!
+                    end
                     item ":" string-split let p in
                         out list-new p 0 list-get string-strip list-append
                         p list-length 1 > if p 1 p list-length list-slice ":" string-join string-strip else nil end list-append

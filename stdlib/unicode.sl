@@ -309,17 +309,17 @@ word __utf8_map
     end
 end
 
-#utf8_upper [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#utf8_upper [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string in upper case (simple mappings; free it with
 # str_free).
 word utf8_upper q( uc_upper ) __utf8_map end
 
-#utf8_lower [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#utf8_lower [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string in lower case (simple mappings; free it with
 # str_free).
 word utf8_lower q( uc_lower ) __utf8_map end
 
-#utf8_fold [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#utf8_fold [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string case folded (free it with str_free).
 word utf8_fold q( uc_fold ) __utf8_map end
 

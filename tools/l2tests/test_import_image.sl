@@ -21,9 +21,26 @@ word late-text "import big.sl\nimport late.sl\n" end
 word pad-text "# more of the program, 64 bytes a line, which is not edited ever\n" 130 str_repeat end
 word main-text "\nword main early part + puti cr 0 end\n" end
 
+#pagemap-scan? [*] -> [* | flag:flag]
+# The kernel can tell which pages of l2s are in use (PAGEMAP_SCAN, Linux 6.7),
+# as l2s asks it: without that there are no images.
+word pagemap-scan?
+    "/proc/self/pagemap\0" drop 0x80000 0 syscall.open
+    dup 0 < if drop 0 ret end
+    14 8 * alloc
+    let pm q in
+        q 112 0 memset
+        q 96 ! q 16 + 0x400000 ! q 24 + 0x401000 ! q 80 + 0x18 !
+        pm 0xC0606610 q syscall.ioctl 0 >=
+        q 112 free
+        pm syscall.close drop
+    end
+end
+
 #write-files [*] -> [*]
-# The files the program imports.
+# The files the program imports; the test is skipped where there are no images.
 word write-files
+    pagemap-scan? not if "images need Linux 6.7 (PAGEMAP_SCAN)" skip-test end
     "part.sl" "word part 1 end\n" write-scratch 2drop
     "late.sl" "word late 1 end\n" write-scratch 2drop
     "big.sl" "# a line of a long file that has nothing to say, but is read: 0123456789\n" 1500 str_repeat

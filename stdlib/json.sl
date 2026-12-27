@@ -376,35 +376,35 @@ end
 
 # ── Building ──────────────────────────────────────────────────
 
-#json_new_null [*] -> [* | node:ptr]
+#json_new_null [*] -> [* | own node:ptr]
 # A new null node (free it with json_free, unless an array or object
 # takes it).
 word json_new_null JSON_NULL 0 __json_node end
 must-use
 
-#json_new_bool [* | flag:flag] -> [* | node:ptr]
+#json_new_bool [* | flag:flag] -> [* | own node:ptr]
 # A new boolean node: true when flag is nonzero.
 word json_new_bool 0 != JSON_BOOL swap __json_node end
 must-use
 
-#json_new_int [* | n:int] -> [* | node:ptr]
+#json_new_int [* | n:int] -> [* | own node:ptr]
 # A new integer node holding n.
 word json_new_int JSON_INT swap __json_node end
 must-use
 
-#json_new_str [*, addr:ptr | len:int] -> [* | node:ptr]
+#json_new_str [*, addr:ptr | len:int] -> [* | own node:ptr]
 # A string node holding a copy of the bytes.
 word json_new_str
     JSON_STRING -rot __json_text_node
 end
 must-use
 
-#json_new_array [*] -> [* | node:ptr]
+#json_new_array [*] -> [* | own node:ptr]
 # A new, empty array node.
 word json_new_array JSON_ARRAY 0 __json_node end
 must-use
 
-#json_new_object [*] -> [* | node:ptr]
+#json_new_object [*] -> [* | own node:ptr]
 # A new, empty object node.
 word json_new_object JSON_OBJECT 0 48 __json_node_sized dup 40 + 0 ! end
 must-use
@@ -427,7 +427,7 @@ word __json_reserve
     end
 end
 
-#json_push [*, array:ptr | value:ptr] -> [* | array:ptr]
+#json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
 # Appends a node to an array, which then owns it (to anything but an
 # array, nothing is appended: the value stays the caller's).
 word json_push
@@ -463,7 +463,7 @@ word __json_add_member
     end
 end
 
-#json_set [*, object:ptr, key_addr:ptr, key_len:int | value:ptr] -> [* | object:ptr]
+#json_set [*, object:ptr, key_addr:ptr, key_len:int | own value:ptr] -> [* | object:ptr]
 # Sets a member: replaces (and frees) the value of the key when it is
 # there (unless it is the value given), else appends the member with a copy
 # of the key (to anything but an object, nothing is set: the value stays
@@ -1167,7 +1167,7 @@ word __json_parse
     end
 end
 
-#json_parse [*, addr:ptr | len:int] -> [* | node:ptr]
+#json_parse [*, addr:ptr | len:int] -> [* | own node:ptr]
 # Parses JSON text; the root node, or 0 when the text is not valid JSON
 # (see json_error).
 word json_parse
@@ -1278,7 +1278,7 @@ word json_emit
 end
 
 # ── More building and writing ─────────────────────────────────
-#json_new_float [* | xf:float] -> [* | node:ptr]
+#json_new_float [* | xf:float] -> [* | own node:ptr]
 # A new number node holding the double, written as float.sl's f>str_short
 # writes it (the shortest text that reads back as the same double: 0.1,
 # 2.5, 100.0, 1e+16); infinities and NaNs, which JSON has no numbers for,
@@ -1317,7 +1317,7 @@ word json_remove
     end
 end
 
-#json_to_str [* | node:ptr] -> [*, addr:ptr | len:int]
+#json_to_str [* | node:ptr] -> [*, own addr:ptr | len:int]
 # The node as compact JSON text, a new string (free it with str_free).
 word json_to_str
     64 strbuf_new swap json_emit strbuf_detach

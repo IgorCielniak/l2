@@ -1,13 +1,13 @@
 # ring - the last N numbers of a series: a ring buffer that forgets the oldest
 #
 #   600 ring_new let cpu:Ring in
-#       cpu 42 ring_push
+#       cpu 42 ring_add drop
 #       cpu 60 ring_last let vals n in ... end    # the last 60, in one piece
 #       cpu ring_free
 #   end
 #
 # What a chart over time, an average of the last readings or a log of the last
-# events needs: ring_push takes the same short time however long the series is,
+# events needs: ring_add takes the same short time however long the series is,
 # and nothing is allocated after ring_new.  ring_last gives the numbers as an
 # array of cells, the oldest first, with no copy (each is kept twice, cap
 # apart, so any run of them lies in one piece): it can be given to chart.sl,
@@ -51,20 +51,31 @@ word ring_cap let r:Ring in r.cap@ end end
 # How many cells are in it: all that were pushed, at most its cap.
 word ring_len let r:Ring in r.pushed@ r.cap@ min end end
 
-#ring_clear [* | r:Ring] -> [*]
+#ring_reset [* | r:Ring] -> [* | r:Ring]
 # Forgets them all.
-word ring_clear let r:Ring in 0 r.pushed! end end
+word ring_reset let r:Ring in 0 r.pushed! r end end
 
-#ring_push [*, r:Ring | x] -> [*]
+#ring_add [*, r:Ring | x] -> [* | r:Ring]
 # Adds a cell; a full ring forgets its oldest.
-word ring_push
+word ring_add
     let r:Ring x in
         r Ring.size + r.pushed@ r.cap@ % let vals i in
             vals i x cell!  vals i r.cap@ + x cell!
         end
         r.pushed@ 1 + r.pushed!
+        r
     end
 end
+
+ifndef L2_NO_OLD_NAMES
+#ring_clear [* | r:Ring] -> [*]
+# ring_reset, by its older name and with the ring taken.
+word ring_clear ring_reset drop end
+
+#ring_push [*, r:Ring | x] -> [*]
+# ring_add, by its older name and with the ring taken.
+word ring_push ring_add drop end
+endif
 
 #ring_last [*, r:Ring | n:int] -> [*, vals:ptr | n:int]
 # The last n cells, or as many as there are, the oldest first: an array that is

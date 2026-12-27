@@ -7,7 +7,7 @@
 #   dup 1 intern_str puts           # bar
 #   "foo" intern_canon              # the table's copy of "foo": the same
 #                                   # address for every equal string
-#   "baz" intern_find puti cr       # -1: never interned (and not added)
+#   dup "baz" intern_id puti cr     # -1: never interned (and not added)
 #   intern_free
 #
 # Interned strings compare by id (or by address) instead of by bytes.  The
@@ -79,15 +79,20 @@ word intern
     end
 end
 
-#intern_find [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
+#intern_id [*, tbl:ptr, addr:ptr | len:int] -> [* | id:int]
 # The id of the string, or -1 when it was never interned.
-word intern_find
+word intern_id
     let t p n in
-        t @ p n sset_find nip
+        t @ p n sset_slot
         dup 0 == if drop -1 else sset_value end
-        t swap
     end
 end
+
+ifndef L2_NO_OLD_NAMES
+#intern_find [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
+# intern_id, by its older name and with the table left under its result.
+word intern_find 2 pick -rot intern_id end
+endif
 
 #intern_str [*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
 # The table's copy of the string with that id.

@@ -306,24 +306,26 @@ word hm_set
     rdrop rdrop  # drop key, val
 end
 
-#hm_get [*, hm:ptr | key] -> [*, hm:ptr, val | found_flag:flag]
-# Look up a key. Returns (val 1) if found, (0 0) if not.
-word hm_get
-    over swap __hm_probe   # stack: [*, hm | slot, found]
-    dup 0 == if
-        nip 0 swap         # stack: [*, hm | 0, 0]
-    else
-        swap
-        2 pick hm_vals swap 8 * + @
-        swap               # stack: [*, hm | val, 1]
-    end
+#hm_find [*, hm:ptr | key] -> [*, val | found:flag]
+# The key's value and 1, or 0 0 when the map lacks the key.
+word hm_find
+    over swap __hm_probe
+    if swap hm_vals swap 8 * + @ 1 else 2drop 0 0 end
 end
 
-#hm_has? [*, hm:ptr | key] -> [*, hm:ptr | bool:flag]
-# Check if key exists. Returns 1 or 0.
-word hm_has?
-    hm_get nip
-end
+#hm_contains? [*, hm:ptr | key] -> [* | flag:flag]
+# 1 when the map has the key, else 0.
+word hm_contains? __hm_probe nip end
+
+ifndef L2_NO_OLD_NAMES
+#hm_get [*, hm:ptr | key] -> [*, hm:ptr, val | found:flag]
+# hm_find, by its older name and with the map left under its results.
+word hm_get over swap hm_find end
+
+#hm_has? [*, hm:ptr | key] -> [*, hm:ptr | flag:flag]
+# hm_contains?, by its older name and with the map left under its result.
+word hm_has? over swap hm_contains? end
+endif
 
 #hm_remove [*, hm:ptr | key] -> [*, hm:ptr | deleted_flag:flag]
 # Delete a key. Returns 1 if deleted, 0 if not found.

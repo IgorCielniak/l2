@@ -3,8 +3,8 @@
 #   16 smap_new                       # a map that keeps copies of its keys
 #   "apples" 3 smap_set               # sm
 #   "pears" 5 smap_set
-#   "apples" smap_get                 # sm 3 1
-#   2drop "plums" smap_has?           # sm 0
+#   dup "apples" smap_find            # sm 3 1
+#   2drop dup "plums" smap_contains?  # sm 0
 #   drop dup smap_len puti cr         # 2
 #   smap_free
 #
@@ -185,16 +185,26 @@ word smap_set
     end
 end
 
-#smap_get [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr, value | found:flag]
+#smap_find [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, value | found:flag]
 # The key's value and 1, or 0 0 when the map lacks the key.
-word smap_get
-    2 pick -rot 2dup __smap_hash __smap_find
+word smap_find
+    2dup __smap_hash __smap_find
     if 24 + @ 1 else drop 0 0 end
 end
 
-#smap_has? [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | flag:flag]
+#smap_contains? [*, sm:ptr, key_addr:ptr | key_len:int] -> [* | flag:flag]
 # 1 when the map has the key.
-word smap_has? smap_get nip end
+word smap_contains? smap_find nip end
+
+ifndef L2_NO_OLD_NAMES
+#smap_get [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr, value | found:flag]
+# smap_find, by its older name and with the map left under its results.
+word smap_get 2 pick -rot smap_find end
+
+#smap_has? [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | flag:flag]
+# smap_contains?, by its older name and with the map left under its result.
+word smap_has? 2 pick -rot smap_contains? end
+endif
 
 #smap_remove [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | flag:flag]
 # Removes the key: 1, or 0 when the map lacks it.

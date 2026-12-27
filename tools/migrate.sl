@@ -4893,6 +4893,8 @@ word wt-loop
     let b:WtBlock in
         b.kind@ WtKind.counted != if ret end
         b.at@ wt_rule @ 1 == if "upto" else "range" end tok= not if ret end
+        # (`:[range]m` in a string is text: a loop has its numbers before it)
+        wt_part @ b.at@ 0 > and if b.at@ 1 - "[" tok= if ret end end
         wt_rule @ 1 == if "for" else "range" end let w wn in
             b.count@ 0 > if
                 wt_rule @ 1 == if b.at@ "for" "upto NAME in -> for NAME in" wt-replace end ret

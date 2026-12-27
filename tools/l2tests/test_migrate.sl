@@ -1369,6 +1369,7 @@ test-each "blocks in strings, and in the strings of those"
     ( "word f \"\\\" puts\n with a b in a @ b @ + end\n\" end" "word f \"\\\" puts\n let a b in a b + end\n\" end" )
     ( "word f \"g 3 upto\\x0b\\nputi end\" end" "word f \"g 3 for i in\\x0b\\ni puti end\" end" )
     ( "word f \"word upto 0 end\\ng 3 upto drop end\" end" "word f \"word upto 0 end\\ng 3 upto drop end\" end" )
+    ( "word f \":[range]m|down\nthe end of it\" end" "word f \":[range]m|down\nthe end of it\" end" )
     ( "word f \"go with it in the @ of 3 upto-date\" end" "word f \"go with it in the @ of 3 upto-date\" end" )
     let t tn w wn in
         "t.sl" t tn with-migrated w wn assert-str=

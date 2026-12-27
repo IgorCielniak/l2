@@ -33,6 +33,7 @@ word form-of
     let a n in
         # (the compiler's own that is one)
         a n "kind" s= if "kind NAME" ret end
+        a n "type" s= if "type NAME" ret end
         df-names @ 0 == if 0 0 ret end
         df-names @ a n smap_get rot drop if dup @ swap 8 + @ ret end drop
         # (ALIAS.stack, of a library imported as ALIAS)

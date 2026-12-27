@@ -1105,7 +1105,7 @@ word __b-leave
 end
 compile-only
 
-#_bpf-word [*, g | word] -> [* | known]
+#__b-word [*, g | word] -> [* | known]
 # Writes what a word of the language does.  (It is called by itself for the parts
 # of larger ones.)
 word __b-word

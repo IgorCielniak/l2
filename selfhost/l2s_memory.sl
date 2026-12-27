@@ -725,6 +725,28 @@ word mz-marks
     end
 end
 
+#mz-read [* | entry:Entry] -> [*]
+# fx-read with the text of the effect also for an :asm word that names registers.
+word mz-read
+    let e:Entry in
+        e ad-rec if
+            e lw-rec Def.effect@ if e ef-read else e fx-read-comment end
+            fx-ok @ if ret end
+        end
+        e fx-read
+    end
+end
+
+#mz-no-register [*, item | n] -> [*, item | n]
+# An item without the register an :asm word names for it, `p:ptr:rax`.
+word mz-no-register
+    let a n in
+        n while dup 0 > if a over + 1 - c@ ':' != else 0 end do 1 - end
+        let k in k 1 > if a k + n k - ad-reg -1 != if k 1 - n! end end end
+        a n
+    end
+end
+
 #mz-item [*, text, text-n | cell] -> [*, addr | n]
 # The item of an effect's side that the cell is in, without its mark (0 0: none).
 word mz-item
@@ -735,7 +757,7 @@ word mz-item
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
                         at xa xn fx-bare kd-item-cells + at!
-                        at want > if xa xn fx-bare ret end
+                        at want > if xa xn fx-bare mz-no-register ret end
                     end
                 end
             end
@@ -749,13 +771,18 @@ end
 word mz-item-name mz-item 2dup ':' index_of_byte dup 0 < if drop else nip end end
 
 #mz-back [*, fact:MemFact | out] -> [* | in]
-# The input that is `own` and has the name of this output, as `arr` of da_push (-1: none).
+# The input that is `own` and that this output is again: it has its name, as `arr` of
+# da_push, or its type where one of the two has no name (-1: none).
 word mz-back
     let f:MemFact i in
-        fx-outa @ fx-outn @ i mz-item-name let a n in
-            n if
-                f.nin@ 60 min for j in
-                    f.own_in@ j shr 1 band if fx-ina @ fx-inn @ j mz-item-name a n s= if j ret end end
+        fx-outa @ fx-outn @ i mz-item fx-outa @ fx-outn @ i mz-item-name let t tn a n in
+            f.nin@ 60 min for j in
+                f.own_in@ j shr 1 band if
+                    fx-ina @ fx-inn @ j mz-item fx-ina @ fx-inn @ j mz-item-name let u un b bn in
+                        n if bn else 0 end if a n b bn s=
+                        else t n + tn n - u bn + un bn - s= tn n > and end
+                        if j ret end
+                    end
                 end
             end
         end
@@ -813,7 +840,7 @@ word mz-fact
                 mz-tab @ k 8 * + f !
                 f.walked@ if f ret end
                 -1 f.nin!
-                e fx-read
+                e mz-read
                 fx-ok @ if fx-in @ f.nin! end
                 fx-ok @ fx-in @ 0 >= and fx-out @ 0 >= and if
                     f fx-in @ fx-out @ mz-read-effect
@@ -1653,7 +1680,7 @@ word mz-walk
             fx-sp base ! big fx-big @ max fx-bsp!
         end
         f.known@ if
-            kw-e @ fx-read
+            kw-e @ mz-read
             fx-ok @ fx-in @ f.nin@ == and fx-out @ f.nout@ == and if kw-e @ f mz-fact-marks end
         end
     end
@@ -1781,7 +1808,7 @@ word mz-check-marks
         mz-tab @ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
             f if f.got_new@ f.got_old@ or f.got_free@ or f.got_used@ or else 0 end if
                 e.name@ e.name_len@ fx-source-name drop c@ '_' != e lw-rec Def.line@ 0 > and if
-                    e fx-read
+                    e mz-read
                     fx-ok @ fx-in @ f.nin@ == and fx-out @ f.nout@ == and if e f mz-check-word end
                 end
             end

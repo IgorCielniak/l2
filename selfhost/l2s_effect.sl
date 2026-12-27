@@ -115,7 +115,8 @@ word ef-code
 end
 
 #ef-one-line [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-# A copy of the text without its comments, one blank for each run of blanks.
+# A copy of the text without its comments, one blank for each run of blanks, none
+# inside a bracket but beside an arrow.
 word ef-one-line
     ct-tb-n @
     let a n s in
@@ -125,8 +126,20 @@ word ef-one-line
                 a i + c@ '#' == if while i n < if a i + c@ '\n' != else 0 end do i 1 + i! end end
                 i n < if a i + c@ else 32 end
                 dup c-space? if
-                    drop ct-tb ct-tb-n @ + 1 - c@ dup ' ' == swap '(' == or not if ' ' tb-byte end
-                else tb-byte end
+                    drop ct-tb ct-tb-n @ + 1 - c@
+                    let before in
+                        before ' ' == before '(' == or if 0
+                        else before '[' != a i + n i - fx-trim 2 min "->" s= or end
+                        if ' ' tb-byte end
+                    end
+                else
+                    dup ']' == over ')' == or ct-tb-n @ s 2 + >= and if
+                        ct-tb ct-tb-n @ + 2 - let end_ in
+                            end_ 1 + c@ ' ' == end_ c@ '>' != and if ct-tb-n ct-tb-n @ 1 - ! end
+                        end
+                    end
+                    tb-byte
+                end
                 i 1 + i!
             end
         end
@@ -141,7 +154,7 @@ word ef-mark-out dup if tb-append ' ' tb-byte else 2drop end end
 #ef-name-out [*, name | n] -> [*]
 # The item's name, or p and its number (code is found by its name).
 word ef-name-out
-    dup if tb-append else 2drop 'p' tb-byte ef-count @ tb-dec end
+    dup if tb-append else 2drop '_' tb-byte ef-count @ tb-dec end
 end
 
 global ef-lettered      # the letters items with a register have had (a bit each)
@@ -339,13 +352,37 @@ word ef-bare-asm?
     end
 end
 
+#ef-cells-kept? [* | effect:Effect] -> [* | flag]
+# Each output has the name of an input: with no code they are its operands. (Another
+# name says only what the cells are now.)
+word ef-cells-kept?
+    let e:Effect in
+        fx-clear e.form@ e.form_len@ 0 fx-line-from drop
+        fx-out @ 0 max 60 min for j in
+            fx-outa @ fx-outn @ j mz-item-name let a n in
+                0
+                fx-in @ 0 max 60 min for i in fx-ina @ fx-inn @ i mz-item-name a n s= bor end
+                n 0 > and not if fx-clear 0 ret end
+            end
+        end
+        fx-clear
+        1
+    end
+end
+
 #compile-effect [*] -> [*]
 # The effect that starts at the token `[`, or is the token, for the definition after it.
 word compile-effect
     0 ef-names! effect-read
     # (operands of an :asm word have names)
     ef-pend @ if
-        ef-pend @ Effect.regs@ ef-bare-asm? or if 1 ef-names! 0 ef-pend! effect-read ef-pend @ if ef-pend @ 1 Effect.regs! end end
+        ef-pend @ Effect.regs@
+        let regs in
+            regs ef-bare-asm? or if
+                1 ef-names! 0 ef-pend! effect-read
+                ef-pend @ if ef-pend @ regs if 1 else ef-pend @ ef-cells-kept? end Effect.regs! end
+            end
+        end
     end
 end
 
@@ -353,7 +390,7 @@ end
 # What the keyword starts is no word that an effect can stand above.
 word ef-no-word?
     match
-        ["import" | "const" | "kind" | "extern" | "flags" | "callback" | "cimport" | "struct" | "cstruct" | "cunion" | "embed" | "macro" | "["] => 1
+        ["import" | "const" | "kind" | "type" | "extern" | "flags" | "callback" | "cimport" | "struct" | "cstruct" | "cunion" | "embed" | "macro" | "["] => 1
         [_] => 0
     end
 end
@@ -539,11 +576,11 @@ end
 # effect's form (0: none is given).
 word ef-code-of
     let e:Entry at in
-        e lw-rec Def.effect@
-        dup if dup Effect.form@ swap Effect.codes@ else
-            # (what compile-time code gave the word)
-            drop e.name@ e.name_len@ ks-find
-            dup if dup GivenEffect.text@ swap GivenEffect.codes@ else 0 end
+        # (what compile-time code gave the word goes before what it wrote above it)
+        e.name@ e.name_len@ ks-find
+        dup if dup GivenEffect.text@ swap GivenEffect.codes@ else
+            drop e lw-rec Def.effect@
+            dup if dup Effect.form@ swap Effect.codes@ else 0 end
         end
         let form g:GivenCode in
             while g do

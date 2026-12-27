@@ -4563,6 +4563,17 @@ word fx-tb-left
     end
 end
 
+#fx-tb-extra [*, net | expected] -> [*]
+# "; `dup` at line 7 leaves it", for a word whose effect leaves nothing, into ct-tb.
+word fx-tb-extra
+    let net expected in
+        fx-lt-ops @ if fd-out @ 0 == net expected > and else 0 end not if ret end
+        0 fx-lt-n @ expected fx-left-at dup if
+            "; " tb-append fx-tb-left net expected - 1 == if "it" else "the first of them" end tb-append
+        else drop end
+    end
+end
+
 #fx-compare [*, entry:Entry, net | needs] -> [*]
 # The effect found against the one its comment gives.
 word fx-compare
@@ -4578,6 +4589,7 @@ word fx-compare
                         "takes " tb-append net neg ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
                     elif expected net != if
                         "leaves " tb-append fd-in @ net + ef-tb-cells ", but its effect says " tb-append fd-out @ tb-dec
+                        net expected fx-tb-extra
                     elif needs 0 >= needs fd-in @ > and if
                         "takes " tb-append needs ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
                     else ret end
@@ -4592,10 +4604,7 @@ word fx-compare
                     let s in
                         ha hn tb-append " [" tb-append fd-in @ tb-dec " in] -> [" tb-append fd-out @ tb-dec
                         " out] (net " tb-append expected tb-sdec ") but its net effect is " tb-append net tb-sdec
-                        # (what a word that leaves nothing left)
-                        fx-lt-ops @ if fd-out @ 0 == net expected > and else 0 end if
-                            0 fx-lt-n @ expected fx-left-at dup if "; " tb-append fx-tb-left net expected - 1 == if "it" else "the first of them" end tb-append else drop end
-                        end
+                        net expected fx-tb-extra
                         e s tb-take fx-problem
                     end
                     ret
@@ -17598,6 +17607,11 @@ end
 
 inline :asm top-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b88] } ;      # the line a run word began on
 
+#type-keyword? [*] -> [* | flag:flag]
+# `type NAME BASE` starts here (or `kind`, its other name): a program's own word
+# of that name stays one.
+word type-keyword? "type" tok= "kind" tok= or if find-word 0 == else 0 end end
+
 #top-stop? [*] -> [* | flag:flag]
 # The token ends a run word's body: a form (macros and immediate
 # words run in the run word).
@@ -17610,7 +17624,7 @@ word top-stop?
     "runtime-only" tok= or "runtime" tok= or "macro" tok= or "inline" tok= or "must-use" tok= or "pure" tok= or
     "wrapping" tok= or "takes-format" tok= or "priority" tok= or
     "embed" tok= if find-word 0 == else 0 end or
-    "kind" tok= if find-word 0 == else 0 end or
+    type-keyword? or
     top-eval @ 3 == if
         "private" tok= tok @ first-on-line? and or
         cur-def @ top-entry @ != if
@@ -56458,7 +56472,7 @@ word rp-def-keyword?
         a n "macro" s= or a n "const" s= or a n "extern" s= or a n "struct" s= or
         a n "cstruct" s= or a n "cunion" s= or a n "variable" s= or a n "flags" s= or
         a n "callback" s= or a n "global" s= or a n "sized_global" s= or a n "enum" s= or
-        a n "variant" s= or a n "bits" s= or a n "kind" s= or a n "derive" s= or a n "priority" s= or
+        a n "variant" s= or a n "bits" s= or a n "kind" s= or a n "type" s= or a n "derive" s= or a n "priority" s= or
     end
 end
 
@@ -56995,7 +57009,7 @@ word rp-doc
                 end
             end
             # (an effect above it: said first, the comment is above that)
-            ta if e lw-rec Def.effect@ else 0 end dup if
+            e extern? if 0 else e lw-rec Def.effect@ end dup if
                 let f:Effect in
                     f.text@ f.text_len@ ef-one-line out-text "\n" out-text
                     eff if ret end
@@ -59356,6 +59370,8 @@ word ad-side
                     end
                 end
                 peek ']' == if adv break end
+                # (whose memory it is comes before the name: -W memory reads that)
+                src-end @ cur @ - 4 > if cur @ 4 "own " s= cur @ 4 "tmp " s= or else 0 end if adv adv adv adv ad-blanks end
                 cur @ lineno @
                 let ia il in
                     while more if peek 32 > peek ',' != and peek '|' != and peek ']' != and else 0 end do adv end
@@ -62731,7 +62747,7 @@ word compile-forms
         "embed" tok= if find-word 0 == else 0 end if
             "embed" decl-note compile-embed continue
         end
-        "kind" tok= if find-word 0 == else 0 end if
+        type-keyword? if
             "kind" decl-note compile-kind continue
         end
         # (not only at a line's start: the words `emit` writes are one line)

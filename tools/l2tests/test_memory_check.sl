@@ -107,6 +107,19 @@ test "a word's own buffer is freed, or a literal"
     "word f let k in 0 0 let a n in k if \"a\" \"b\" str_cat n! a! end a if a n str_free end end end end" silent
 end
 
+test "own and tmp in an effect above the word"
+    "memory=all" "[ -> own p:ptr:rax]\n:asm mk { xor eax, eax } ;\n[own ptr:rax -> ]\n:asm eat { } ;\nword a mk eat end\nword b mk drop end" told
+    "7 the memory `mk` makes is never freed\n" assert-str=
+    # (an own output of the type of an own input is that memory again)
+    "memory=all" "[own ptr int -> own ptr]\n:asm more { add r12, 8 } ;\nword a 8 halloc 1 more drop end\nword b 8 halloc let p in p 1 more p! p hfree end end" told
+    "4 the memory `halloc` makes is never freed\n" assert-str=
+    # (not when they have two names: it is another one)
+    "memory=all" "[own sb:ptr -> own text:ptr]\n:asm out { } ;\nword a 8 halloc out drop end" told
+    "4 the memory `out` makes is never freed\n" assert-str=
+    "memory" "[ -> tmp p:ptr:rax]\n:asm buf { xor eax, eax } ;\nword a buf hfree end" told
+    "4 the result of `buf` (line 4) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
+end
+
 test "a list a word gives back"
     # (own arr -> own arr of one name: the memory that went in, maybe moved)
     "memory=all" "word f 8 da_new 1 da_push da_len puti end\nword g 8 da_new let l in l 1 da_push l! l da_free l da_len puti end end" told

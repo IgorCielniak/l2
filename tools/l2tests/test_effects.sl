@@ -113,6 +113,7 @@ end
 test-each "a wrong effect is an error"
     ( "[int -> int]\nword w dup end\n" "'w' leaves 2 cells, but its effect says 1" )
     ( "[int -> ]\nword w drop drop end\n" "'w' takes 2 cells, but its effect says 1" )
+    ( "[int -> ]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell, but its effect says 0; line 6 leaves it\n" )
     ( "[float -> ptr]\nword w end\n" "'w' leaves a float for its output ptr" )
     ( "[int -> nosuch]\nword w end\n" "'nosuch' is no type (a name needs one: nosuch:int)" )
     ( "[count -> int]\nword w end\n" "'count' is no type (a name needs one: count:int)" )
@@ -300,6 +301,28 @@ word main 1 2 turn puti puti \"a\" plus puti c@ puti 3 4 later puti 0 end
 " "122974" prints
 end
 
+test "a type of the program: type NAME BASE"
+    "type Count int
+type Range (ptr int)
+type Oops int error
+[Count -> int]
+word shown as int end
+[r:Range -> int]
+word size nip end
+word main 5 as Count shown puti \"abc\" size puti 0 end
+" "53" prints
+    "type Count int
+[Count -> int]
+word shown as int end
+word main 5 shown puti 0 end
+" "--no-artifact" compiled ok
+    err "'shown' takes Count, but gets an int" assert-contains
+    # (a word of the program's own with that name stays one)
+    "word type 3 end
+word main type puti 0 end
+" "3" prints
+end
+
 test "--emit-types: what a word takes and leaves, by its code"
     "import dyn_arr.sl
 kind Fd int
@@ -328,8 +351,13 @@ inline :asm first { } ;
 [-> f:int|Errno:rax]
 :asm fails { mov rax, -2 } ;
 kind Errno int error
-word main 5 1 2 none 6 first puti fails as int puti 0 end
-" "5-2" prints
+# (another name says what the cell is now)
+[sb:int -> text:ptr]
+:asm renamed { } ;
+[int -> ptr]
+:asm retyped { } ;
+word main 5 1 2 none 6 first puti fails as int puti 7 retyped as int renamed as int puti 0 end
+" "5-27" prints
 end
 
 test "the words compile-time code emits have effects too"

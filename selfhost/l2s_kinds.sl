@@ -3481,6 +3481,8 @@ word kq-compare
         q.sig@
         let takes net known g:Sig in
             known not if -1 0 0 ret end
+            # (`(... -> ...)`: any code)
+            q.open@ g.ins@ 0 == and g.outs@ 0 == and if -1 0 0 ret end
             net g.outs@ g.ins@ - != if 16 0 0 ret end
             q.open@ not takes g.ins@ > and if 16 0 0 ret end
             v kc-quote? if -1 0 0 ret end
@@ -3635,9 +3637,16 @@ end
 # The item of the signature's cell, as the comment writes it.
 word kw-tb-item
     let c:SigCell in
-        # (an item without a name: its type)
-        c.item@ c.item_len@ dup if over c@ ':' == if 1 - swap 1 + swap end end tb-append
-        c.kind@ kc-id 0 != c.like@ -2 != and if c kf-name nip c.item_len@ == if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
+        c.item@ c.item_len@
+        let a n in
+            # (an item without a name: its type; `_1` is what l2s_effect.sl calls one)
+            n 1 > if a c@ '_' == a 1 + c@ '0' - 10 u< and else 0 end if
+                a n ':' index_of_byte dup 0 < if drop 0 end dup a + a! n swap - n!
+            end
+            n if a c@ ':' == if a 1 + a! n 1 - n! end end
+            a n tb-append
+            c.kind@ kc-id 0 != c.like@ -2 != and if c kf-name nip c.item_len@ == if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
+        end
     end
 end
 

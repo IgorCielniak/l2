@@ -11,7 +11,7 @@ l2c's said `(l2c)`).
   one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
   a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
-- `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`.
+- `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`, and `type NAME BASE` of `kind NAME BASE`.
 - `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
 - The stack check and the kinds follow a `match` through each of its clauses: a word with one was taken at its comment's word before. That
   found mistakes here: `l2 extract` could not take a list `[ a b ]` out of a word, and what a sandboxed `fuzz.sl` run tells of a system call it has no name for was wrong.

@@ -48,7 +48,7 @@ end
 #matrix [*, args | args_len] -> [*]
 # The matrix of r with the arguments; r/ran is then what it ran.
 word matrix
-    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR build/l2matrix -j 2 " 2swap str_cat sh
+    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR -u L2_CACHE_MAX_MB build/l2matrix -j 2 " 2swap str_cat sh
 end
 
 #ran? [*, text | len] -> [* | flag]
@@ -107,7 +107,7 @@ test "--changed: what does not count as passing at a commit"
     "touch r/selfhost/l2s && find r/selfhost r/stdlib -name '*.sl' -exec touch -d @1000 {} +" sh-ok
     # (another configuration: neither left out nor recorded)
     "--changed" matrix ok
-    "cd r && rm ran && L2_BACKEND=nasm build/l2matrix --changed" sh ok
+    "cd r && rm ran && env -u L2_CACHE_MAX_MB L2_BACKEND=nasm build/l2matrix --changed" sh ok
     out "[RUNS ] L2: tools/l2tests/test_seed.sl: L2_BACKEND=nasm is set" assert-contains
     "test_seed" ran? assert-true
     # (a failure in a full run takes the record away)
@@ -119,7 +119,7 @@ test "--changed: what does not count as passing at a commit"
     "--changed" matrix ok
     out "[RUNS ] L2: tools/l2tests/test_seed.sl: no commit is recorded" assert-contains
     # (the worktrees share the records)
-    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && build/l2matrix --changed" sh ok
+    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && env -u L2_CACHE_MAX_MB build/l2matrix --changed" sh ok
     out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
 end
 

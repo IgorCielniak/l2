@@ -9976,6 +9976,24 @@ end
 
 inline :asm pl-fr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f38] } ;       # the record of the reader's state made last (see pl-frame)
 
+global own-text     # a hook or an immediate word runs in a text read on its own (own-enter; 0: none does)
+
+#log-read [* | pos:int] -> [* | e:ReadToken]
+# The token read at the position (0: none was).  A word that runs in a text
+# read on its own sees the tokens of that text before it at the positions
+# before its first, as anywhere (own-enter).
+word log-read
+    own-text @
+    let q o:OwnText in
+        while o do
+            q o.first@ < if q o.shift@ - q! end
+            o.up@ o!
+        end
+        q 0 < if 0 ret end
+        q log-at dup ReadToken.at@ 0 == if drop 0 end
+    end
+end
+
 #pl-frame? [* | rec:ReadState] -> [* | flag:flag]
 # The record is the reader's end, mdepth, mfloor and file.
 word pl-frame?
@@ -10039,9 +10057,10 @@ word pos-made?
 end
 
 #log-tok [* | pos:int] -> [*]
-# The token of the log at the position, as the reader's last.
+# The token of the log at the position (one that was read), as the reader's
+# last.
 word log-tok
-    log-at
+    log-read
     let e:ReadToken in
         tok e.at@ ! tok-len e.len_line@ 0xffffffff band ! tok-line e.len_line@ 32 shr !
         e.file@ 62 shr 0 == if ret end
@@ -38364,26 +38383,40 @@ word quote-rest
     end
 end
 
-#own-enter [*] -> [*, shift:int, top:int, floor:int | own:int]
+#own-enter [*] -> [* | own:OwnText]
 # Before a hook or an immediate word runs in a text read on its own (pl-off): it
-# can go back to where it was, to nothing of the text read before.  Its
-# positions are after all of those the text around has in the log, which stay as
-# they are.
+# can go back to where it was, to nothing of the text read before, which it can
+# only read (log-read).  Its positions are after all of those the text around has
+# in the log, which stay as they are.  (0: in no such text.)
 word own-enter
-    pl-off @ not if 0 0 0 0 ret end
-    pl-top @ tok-count @ max 2 + tok-count @ - pl-top @ pl-floor @ pl-own @
-    # (the token it was found at is the one before its first position)
-    tok-count tok-count @ 5 pick + 1 - ! tok-log-put tok-count tok-count @ 1 + !
-    0 pl-top! 1 pl-own! pl-off 0 ! ptop-n @ pl-floor! pl-base
+    pl-off @ not if 0 ret end
+    OwnText.size ct-alloc
+    let o:OwnText in
+        pl-top @ dup o.top! tok-count @ max 1 + tok-count @ - dup o.shift!
+        tok-count @ + dup o.first! tok-count swap !
+        pl-floor @ o.floor! own-text @ o.up! o own-text!
+        0 pl-top! pl-off 0 ! ptop-n @ pl-floor! pl-base
+        o
+    end
 end
 
-#own-leave [*, shift:int, top:int, floor:int | own:int] -> [*]
+#own-leave [* | own:OwnText] -> [*]
 # After it, with what own-enter gave.
 word own-leave
-    let shift top fl own in
-        shift not if ret end
+    let o:OwnText in
+        o not if ret end
         pl-top @ if pos-settle end
-        tok-count tok-count @ shift - ! top pl-top! fl pl-floor! own pl-own! pl-off 1 !
+        # (the tokens it read: read in the text around)
+        o.first@
+        let q in
+            while q tok-count @ < do
+                q log-at q o.shift@ - log-at ReadToken.size copy-bytes
+                q o.shift@ - log-at 0 ReadToken.cur!
+                q 1 + q!
+            end
+        end
+        tok-count tok-count @ o.shift@ - !
+        o.top@ pl-top! o.floor@ pl-floor! o.up@ own-text! pl-off 1 ! pl-invalid
     end
 end
 
@@ -38411,7 +38444,7 @@ word hook-call
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
             hook-enter
-            own-enter >r >r >r >r
+            own-enter >r
             3 tok-value cpush
             # (the expansion frame of the tokens it gives)
             hk-frame @
@@ -38433,7 +38466,7 @@ word hook-call
             hk-name @ hk-ta @ hk-tn @
             hk-name h ! hk-ta tok @ ! hk-tn otl !
             e ct-call
-            r> r> r> r> own-leave
+            r> own-leave
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             let hf in
@@ -42816,7 +42849,7 @@ end
 #point-of-token [* | pos:int] -> [* | map:Map]
 # The parse point of the token read at the position (from the token log).
 word point-of-token
-    dup log-at map-make
+    dup log-read dup not if drop dup log-at end map-make
     let q e:ReadToken m in
         m "id" 0 q 1 + map-sput
         m "stage" 1 "parse" ct-str map-sput
@@ -45744,7 +45777,7 @@ end
 # The position is q's: the token before it the last read.
 word pos-last
     let q in
-        q 0 > if q 1 - log-tok else tok cur @ ! tok-len 0 ! tok-line lineno @ ! end
+        q 0 > if q 1 - log-read else 0 end if q 1 - log-tok else tok cur @ ! tok-len 0 ! tok-line lineno @ ! end
         tok-count q !
     end
 end
@@ -45800,14 +45833,12 @@ word made-next
     1
 end
 
-global pl-own       # a hook or an immediate word runs in a text read on its own (own-enter)
-
 #pos-state [* | pos:int] -> [* | flag:flag]
 # The reader put back in its state at the position (0: none is known).
 word pos-state
     pi-look
     let q in
-        q 0 < if
+        q own-text @ dup if OwnText.first@ end < if
             0 ret
         end
         q log-at
@@ -45839,7 +45870,7 @@ word pos-state
         # (in a finished import's text: its importer's read after it, the
         # state kept at the position; not in a body of its read on its own, nor
         # in a text that is not the file's: one put at the input's end)
-        mdepth @ mfloor @ == file @ 0 != and pl-own @ not and if
+        mdepth @ mfloor @ == file @ 0 != and own-text @ 0 == and if
             cur @ file @ File.start@ >= cur @ file @ File.end@ <= and if
                 file @ imp-cont-at @ if import-resume end
             end
@@ -45900,6 +45931,10 @@ word pos-move
         ct-tb-n @
         let s in
             wa wn tb-append ": l2s cannot move to position " tb-append q tb-dec
+            own-text @ dup if q swap OwnText.first@ < end if
+                " (before the word that runs: it is in a text read on its own, and can go back only to where it began)" tb-append
+                s tb-take str-text fail-tok
+            end
             " (inside a token it reads as one: a quotation, an :asm body, a constant's value or a with's names)" tb-append
             s tb-take str-text fail-tok
         end
@@ -46071,8 +46106,10 @@ word tokens-between
             lo
             let i in
                 while i hi < i tok-count @ < and do
-                    i log-at
+                    i log-read
                     let e:ReadToken in
+                        # (none was read there)
+                        e 0 == if i 1 + i! continue end
                         tok e.at@ ! tok-len e.len_line@ 0xffffffff band ! tok-line e.len_line@ 32 shr !
                         file e.file@ 0xffffffffffff band !
                         out 3 tok-value
@@ -62480,7 +62517,7 @@ end
 word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
-    pl-off 0 ! pl-floor 0 ! 0 pl-own! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pl-off 0 ! pl-floor 0 ! 0 own-text! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
     pi-on @ if pi-continue end
     begin
         pi-at @ if cur @ pi-at @ - pi-end @ pi-at @ - u<= if pi-here end end
@@ -64104,9 +64141,9 @@ end
 word imm-run
     emit-src @ over emit-rec emit-src swap !
     let o in
-        own-enter >r >r >r >r
+        own-enter >r
         imm-run-body
-        r> r> r> r> own-leave
+        r> own-leave
         emit-src o !
     end
 end

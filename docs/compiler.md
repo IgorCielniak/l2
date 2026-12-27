@@ -585,7 +585,7 @@ library then brings.
   (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
   every file the compile read are the same, and the environment variables its compile-time
   code asked `getenv` for (`-v 1` reports a hit)
-- **Image of the program's start**: when a file of the program was edited, what comes
+- **Image of the program's start** (Linux 6.7 and later): when a file of the program was edited, what comes
   before the edit is not read again. `l2s` goes on from its memory at one of two places:
   after the imports the program's file starts with, or just before the form that was edited
   last (a definition, or the `import` that reads the edited file). The image for the second

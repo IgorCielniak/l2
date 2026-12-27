@@ -393,6 +393,48 @@ word semi-args
     end
 end
 
+# The error of the options, and `kept.sl`, `kept` and `note.txt` as they were.
+test-each "an option does not write over a source"
+    ( "--events-stream;kept.sl" "[error] --events-stream writes to the file it is given, and 'kept.sl' is a source: l2s SOURCE.sl --events-stream FILE\n" )
+    ( "--events-stream;kept.sl;kept.sl" "'kept.sl' is a source: l2s SOURCE.sl --events-stream FILE\n" )
+    ( "kept.sl;--events-stream=kept.sl" "'kept.sl' is a source" )
+    ( "kept.sl;--events-stream;note.txt" "'note.txt' is there already, with something else in it: l2s SOURCE.sl --events-stream FILE\n" )
+    ( "kept.sl;--emit-model;kept.sl" "[error] --emit-model writes to the file it is given, and 'kept.sl' is a source" )
+    ( "kept.sl;--emit-model;note.txt" "'note.txt' is there already" )
+    ( "-o;kept.sl" "[error] -o writes to the file it is given, and 'kept.sl' is a source: l2s SOURCE.sl -o FILE\n" )
+    ( "kept.sl;-okept.sl" "'kept.sl' is a source" )
+    ( "kept;-o;./kept" "[error] -o writes to the file it is given, and './kept' is the source: l2s SOURCE.sl -o FILE\n" )
+    ( "flags.sl" "'kept.sl' is a source" )
+    ( "kept.sl;--time-report=kept.sl" "'kept.sl' is a source: l2s SOURCE.sl --time-report=FILE\n" )
+    ( "kept.sl;--dump-cfg=kept.sl" "'kept.sl' is a source: l2s SOURCE.sl --dump-cfg=FILE\n" )
+    ( "kept.sl;--artifact;shared;--c-abi;--emit-header=kept.sl" "'kept.sl' is a source: l2s SOURCE.sl --emit-header=FILE\n" )
+    let aa an ma mn in
+        "word main 0 end\n" let k kn in
+            "kept.sl" k kn write-scratch 2drop "kept" k kn write-scratch 2drop "note.txt" "a note\n" write-scratch 2drop
+            "flags.sl" "flags \"-o kept.sl\"\nword main 0 end\n" write-scratch 2drop
+            scratch l2s-in aa an semi-args run
+            rc 2 assert=
+            terr ma mn assert-contains
+            "kept.sl" read-scratch k kn assert-str=
+            "kept" read-scratch k kn assert-str=
+            "note.txt" read-scratch "a note\n" assert-str=
+        end
+    end
+end
+
+test "an events file is written again, and an empty or special one"
+    "a.sl" "word main 0 end\n" write-scratch 2drop
+    "e.jsonl" "" write-scratch 2drop
+    2 for
+        scratch l2s-in "a.sl --events-stream e.jsonl --emit-model m.json -o a.out" args run
+        rc 0 assert=
+        "e.jsonl" read-scratch "compile.begin" assert-contains
+        "m.json" read-scratch "{\"defs\":" starts_with? assert-true
+    end
+    scratch l2s-in "a.sl --events-stream /dev/null -o a.out" args run
+    rc 0 assert=
+end
+
 @timeout 300000
 test-each "options that cannot be used together"
     ( "--strip;--debug" "[error] --strip cannot be used with --debug: --strip drops the debug information --debug adds" )

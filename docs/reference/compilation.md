@@ -203,7 +203,9 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
-writes nothing else). A definition there is `{name kind file line own? in out
+writes nothing else). An option that writes a file (`-o`, `--events-stream`, `--emit-model`,
+`--time-report=`, `--dump-cfg=`, `--emit-header=`) takes no source: `l2s -o app.sl` is an
+error and leaves `app.sl` as it is. A definition there is `{name kind file line own? in out
 effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
 code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
@@ -245,9 +247,9 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 
 `must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
-`skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was meant)
-and `local-hides-word` are on by default and part of the compiler. `local-hides-word` tells a
-`NAME!` that sets a `let` local while a word `NAME!` exists too, which it hides ([locals](locals.md)).
+`skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
+meant) and `local-hides-word` (a `NAME!` that sets a `let` local while a word `NAME!` exists too,
+which it hides: [locals](locals.md)) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:

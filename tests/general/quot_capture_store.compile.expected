@@ -1,0 +1,7 @@
+warning[quotation-capture-store]: 'n swap !' changes this call's copy only; the word's 'n' stays. Capture its address: &n
+  --> quot_capture_store.sl:5:52
+    |
+  5 | word counted 1 let n in q( n | n @ puti cr n @ 1 + n swap ! ) let q in q qcall q qcall end end end
+    |                                                    ^
+
+1 warning(s) emitted

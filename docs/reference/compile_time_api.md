@@ -816,8 +816,9 @@ are errors in compile-time code.
   is not one of them. A field's name may have dots. enum.sl's variants
   are described by it.
 - `ct-definition-kinds` `[* | name] -> [* | text]`\
-  A word's effect with its kinds, from its comment, its operands, its
-  C declaration or `ct-definition-set-kinds`; nil when it is not known.
+  A word's effect with its kinds, from what is written above it, its comment,
+  its operands, its C declaration or `ct-definition-set-kinds`; nil when it
+  is not known. Code has its own effect: `f:ptr(int -> )`.
 - `ct-definition-set-doc` `[*, name | text] -> [*]`\
   Give a word a description, instead of the comment above it (generated
   code has none): lines without `#`. The name may be defined later. The

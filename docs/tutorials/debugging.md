@@ -86,11 +86,11 @@ to-byte [* | x] -> [* | y]
      9:15  if    [x]
      9:18  drop  []
      9:23  255   [255]
-     10:5  dup   [x x]
-     10:9  0     [x x 0]
-    10:11  <     [x flag:flag]
-    10:13  if    [x]
-    10:16  0     [x 0]
+     10:5  dup   [255|x 255|x]
+     10:9  0     [255|x 255|x 0]
+    10:11  <     [255|x flag:flag]
+    10:13  if    [255|x]
+    10:16  0     [255|x 0]
 ```
 
 At the end two cells are left where there should be one. An `else` starts from the stack

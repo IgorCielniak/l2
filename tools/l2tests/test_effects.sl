@@ -682,3 +682,13 @@ test "the REPL's :type and :doc show the effect above a word"
     out "\n    [* | n:int] -> [* | int]\n    word inc 1 + end\n" assert-contains
     out "inc [* | n:int] -> [* | int]\nOne more.\nl2> [* | n:int] -> [* | int]\n" assert-contains
 end
+
+test "ct-definition-kinds writes code with its effect"
+    "[*, cmp:(int int -> int) | f:ptr(int -> )] -> [* | (int -> int)]
+word sorted 2drop q( 1 + ) end
+word show \"sorted\" ct-definition-kinds puts end compile-only
+compile-time show
+word main 0 end
+" "--no-artifact" compiled ok
+    out "[*, cmp:(int int -> int) | f:ptr(int -> )] -> [* | (int -> int)]\n" assert-contains
+end

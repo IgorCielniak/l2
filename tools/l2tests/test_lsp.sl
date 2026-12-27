@@ -1089,6 +1089,27 @@ test "the protocol's errors and exit status"
     code 1 assert=
 end
 
+test "l2 stack: a letter of an effect is its input's cell"
+    "letters.sl" "import stdlib.sl
+[* | a] -> [*, a | a]
+word two dup end
+[*, a | a] -> [* | a]
+word either drop end
+[*, n:int | s:str] -> [* | int]
+word all two either drop two two either 1 either either end
+" write-scratch
+    let pa pn in
+        l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "all" cmd_arg run code 0 assert=
+        out "all [*, n:int | s:str] -> [* | int]
+     7:10  two     [n:int s.ptr s.len s.len]
+     7:14  either  [n:int s.ptr s.len]
+     7:21  drop    [n:int s.ptr]
+     7:26  two     [n:int s.ptr s.ptr]
+" assert-starts-with
+        out "either  [n:int a]\n" assert-contains
+    end
+end
+
 test "l2 stack"
     "stack.sl" "import stdlib.sl
 
@@ -1121,12 +1142,12 @@ end
     11:10  3      [x3 3]
     11:17  4      [x3 4]
      12:5  drop   [x3]
-    12:10  dup    [x x]
-    12:14  if     [x]
-    12:17  5      [x 5]
-    12:24  1      [x 1]
-    12:26  if     [x]
-    12:29  6      [x 6]
+    12:10  dup    [x3 x3]
+    12:14  if     [x3]
+    12:17  5      [x3 5]
+    12:24  1      [x3 1]
+    12:26  if     [x3]
+    12:29  6      [x3 6]
 " assert-str=
         l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "nope" cmd_arg run
         code 1 assert=
@@ -1216,16 +1237,16 @@ end
     12:35  *           [x2|x3 x3]
     12:37  +           [x3]
      13:5  0           [x2|x3 0]
-    13:13  dup         [x2|x3 x x]
-    13:17  LIMIT       [x2|x3 x x LIMIT]
-    13:23  <           [x2|x3 x flag:flag]
-    13:25  do          [x2|x3 x]
-    13:28  1           [x2|x3 x 1]
+    13:13  dup         [x2|x3 0 0]
+    13:17  LIMIT       [x2|x3 0 0 LIMIT]
+    13:23  <           [x2|x3 0 flag:flag]
+    13:25  do          [x2|x3 0]
+    13:28  1           [x2|x3 0 1]
     13:30  +           [x2|x3 x3]
-    13:32  dup         [x2|x3 x x]
-    13:36  5           [x2|x3 x x 5]
-    13:38  ==          [x2|x3 x flag:flag]
-    13:41  if          [x2|x3 x]
+    13:32  dup         [x2|x3 x3 x3]
+    13:36  5           [x2|x3 x3 x3 5]
+    13:38  ==          [x2|x3 x3 flag:flag]
+    13:41  if          [x2|x3 x3]
      14:5  total!      [x2|x3]
     14:12  2           [x2|x3 2]
     14:14  *           [x3]
@@ -1270,19 +1291,19 @@ end
     38:20  >     [a flag:flag]
     38:25  drop  []
     38:30  5     [5]
-     41:5  dup   [x x]
-     41:9  1     [x x 1]
-    41:11  ==    [x flag:flag]
-    41:14  if    [x]
-    41:17  6     [x 6]
-    41:24  dup   [x x]
-    41:28  2     [x x 2]
-    41:30  ==    [x flag:flag]
-    41:33  if    [x]
-    41:36  7     [x 7]
-    41:43  1     [x 1]
-    41:45  exit  [x]
-     42:5  8     [x 6|7 8]
+     41:5  dup   [x3|5|a x3|5|a]
+     41:9  1     [x3|5|a x3|5|a 1]
+    41:11  ==    [x3|5|a flag:flag]
+    41:14  if    [x3|5|a]
+    41:17  6     [x3|5|a 6]
+    41:24  dup   [x3|5|a x3|5|a]
+    41:28  2     [x3|5|a x3|5|a 2]
+    41:30  ==    [x3|5|a flag:flag]
+    41:33  if    [x3|5|a]
+    41:36  7     [x3|5|a 7]
+    41:43  1     [x3|5|a 1]
+    41:45  exit  [x3|5|a]
+     42:5  8     [x3|5|a 6|7 8]
 " assert-str=
     "ways.sl" "safe" stack-of
     out "safe [* | n:int] -> [* | s:int]

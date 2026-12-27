@@ -1250,10 +1250,10 @@ word b-def-set-kinds
     end
 end
 
-#kf-tb-cells [*, sig:Sig, from | n] -> [*]
+#kf-tb-cells [*, entry:Entry, sig:Sig, from | n] -> [*]
 # A side of a signature: "*, a:int | b", appended to ct-tb.
 word kf-tb-cells
-    let s from n in
+    let e:Entry s from n in
         '*' tb-byte
         0
         let i in
@@ -1263,8 +1263,15 @@ word kf-tb-cells
                     c.kind@ kc-id dup if kd-cells else drop 1 end
                     let w in
                         i w + n >= if " | " else ", " end tb-append
-                        c kf-short tb-append
-                        c.kind@ kc-id if ':' tb-byte c.kind@ kc-id kd-name tb-append end
+                        # (`_9` is what l2s_effect.sl calls one without a name)
+                        c kf-short let na nn in nn 1 > if na u8@ '_' == na 1 + u8@ '0' - 10 u< and else 0 end not if na nn tb-append end end
+                        # (code: with its effect, as it is written)
+                        c.kind@ kc-id kd-code? c.item@ and if e c.item@ ef-code-of else 0 end
+                        dup if
+                            ct-tb-n @ 1 - ct-tb + u8@ ' ' != if ':' tb-byte end
+                            c.kind@ kc-id kd-name "Quot" s= not if "ptr" tb-append end
+                            dup GivenCode.src@ swap GivenCode.src_len@ tb-append
+                        else drop c.kind@ kc-id if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
                         i w + i!
                     end
                 end
@@ -1306,9 +1313,9 @@ word b-def-kinds
                 kf-quiet 0 !
                 let s:Sig in
                     s 2 < if 7 0 cpush ret end
-                    '[' tb-byte s 0 s.ins@ 0xffffffff band kf-tb-cells
+                    '[' tb-byte e s 0 s.ins@ 0xffffffff band kf-tb-cells
                     s.ins@ 32 shr if " ..." tb-append end
-                    "] -> [" tb-append s s.ins@ 0xffffffff band s.outs@ kf-tb-cells
+                    "] -> [" tb-append e s s.ins@ 0xffffffff band s.outs@ kf-tb-cells
                 end
             end
             ']' tb-byte

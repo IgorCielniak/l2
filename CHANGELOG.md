@@ -17,6 +17,8 @@ l2c's said `(l2c)`).
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
 - A module's interface (`--artifact module`, `NAME.l2i`) has the effects above its words, with `any` for a type of the module's own. The REPL's `:doc` names the word in front of its effect, and `:type` shows the effect.
 - `node Node.n@` beside a local `node`, with a private struct `Node` in a file `node.sl`, was read as a field of the local: an error.
+- `ct-definition-kinds` writes an input or output that is code with its effect, `f:ptr(int -> )` (`f:WordAddr` before).
+- `l2 stack`, the hover and lev's stack line follow a value through `dup`, `swap` and other words whose effect has it as a letter: after `n dup` they show `[n n]`, not `[x x]`.
 - lev and `l2 lsp` colour an effect above a word as one (its `*` and `int` are not the words of those names), and a completion shows an `:asm` word's without
   its registers; `K` and the hover show them.
 - A letter in an effect is one type: with `[*, a | a] -> [* | bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect. `ptr(float)` and `List(int)` say that they cannot be written yet.

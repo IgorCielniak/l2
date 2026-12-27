@@ -2963,6 +2963,32 @@ word __ll_str_local?
     end
 end
 
+#__ll_letter_cell [*, st, ins, item | item_len] -> [*, addr | len]
+# What stands for an effect's output on the stack: a letter is the cell of the input
+# with that letter, or its type when several have it and they are not alike.
+word __ll_letter_cell
+    let st ins a n in
+        n 1 == if a u8@ dup 'a' < swap 'z' > or else 1 end if a n ret end
+        0 0 0
+        let ca cn many in
+            st strlist_len ins strlist_len - let low in
+                low 0 < if a n ret end
+                ins strlist_len for i in
+                    ins i strlist_get a n streq if
+                        st low i + strlist_get let ta tn in
+                            cn if ta tn ca cn streq not if 1 many! end end
+                            tn cn! ta ca!
+                        end
+                    end
+                end
+            end
+            many cn 0 == or if
+                ca cn ':' last_index_of_byte let i in i 0 > if ca i + 1 + cn i - 1 - else a n end end
+            else ca cn end
+        end
+    end
+end
+
 #__ll_step [*, file, i, kind, text, text_len, stack:ptr | locals] -> [* | stack:ptr]
 # The stack after token i (0: not known from here on).
 word __ll_step
@@ -2998,17 +3024,18 @@ word __ll_step
             d ll_effect d ll_def_name _ll_items
             let ins outs ok in
                 ok not if 0 ret end
-                # (p.x@: the struct's address is p's)
-                st ins strlist_len local - 0 max __ll_pop
-                ins strlist_free
-                not if outs strlist_free 0 ret end
-                0
-                while dup outs strlist_len < do
-                    st outs 2 pick strlist_get strlist_push st!
-                    1 +
+                strlist_new let left in
+                    outs strlist_len for j in
+                        left local if outs j strlist_get else st ins outs j strlist_get __ll_letter_cell end strlist_push left!
+                    end
+                    outs strlist_free
+                    # (p.x@: the struct's address is p's)
+                    st ins strlist_len local - 0 max __ll_pop
+                    ins strlist_free
+                    not if left strlist_free 0 ret end
+                    left strlist_len for j in st left j strlist_get strlist_push st! end
+                    left strlist_free
                 end
-                drop
-                outs strlist_free
                 st
             end
         end
@@ -3024,7 +3051,12 @@ word ll_stack_text
         0
         while dup st strlist_len < do
             dup if sb " " strbuf_append drop end
-            sb st 2 pick strlist_get strbuf_append drop
+            # (a type without a name is `:TYPE` in an effect's form)
+            dup st swap strlist_get let a n in
+                n for i in
+                    a i + u8@ dup ':' == i 0 == if 1 else a i + 1 - u8@ '|' == end and if drop else sb swap strbuf_append_char drop end
+                end
+            end
             1 +
         end
         drop

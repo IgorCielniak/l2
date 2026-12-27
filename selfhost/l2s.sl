@@ -452,9 +452,6 @@ inline :asm fault-addr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x37f0]
     mov rcx, 0x2a7000000
     add rcx, rax
     mov [rel l2s_vars + 0x3290], rcx
-    mov rcx, 0x2ab000000
-    add rcx, rax
-    mov [rel l2s_vars + 0x3298], rcx
     mov rcx, 0x2af000000
     add rcx, rax
     mov [rel l2s_vars + 0x32a0], rcx
@@ -638,7 +635,6 @@ word tables-guard
     l2s-base @ 0x2a2ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2a6ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2aaffe000 + 4096 0 syscall.mprotect drop
-    l2s-base @ 0x2aeffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2c6ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2d6ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2deffe000 + 4096 0 syscall.mprotect drop
@@ -757,7 +753,6 @@ word guard-table
     dup 0x2a2ffe000 >= over 0x2a2fff000 < and if drop "sessions" ret end
     dup 0x2a6ffe000 >= over 0x2a6fff000 < and if drop "seps" ret end
     dup 0x2aaffe000 >= over 0x2aafff000 < and if drop "sep-order" ret end
-    dup 0x2aeffe000 >= over 0x2aefff000 < and if drop "for-counts" ret end
     dup 0x2c6ffe000 >= over 0x2c6fff000 < and if drop "tw" ret end
     dup 0x2d6ffe000 >= over 0x2d6fff000 < and if drop "lg-buf" ret end
     dup 0x2deffe000 >= over 0x2defff000 < and if drop "dg-buf" ret end
@@ -1478,9 +1473,6 @@ inline :asm macro-ctx [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3278] 
 inline :asm sessions [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3280] } ;     # the parser sessions open
 inline :asm seps [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3288] } ;         # the separators, as set, and
 inline :asm sep-order [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3290] } ;    # longest first
-inline :asm for-counts [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3298] } ;   # the count a compile-time for began
-                                        # with (plus 1; 0: another cell), a
-                                        # cell for each two of ct-rstack's
 inline :asm subs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3230] } ;         # (see nsubs): number, pattern,
                                         # handler, removed (1) or its owner
                                         # (a definition; 0 none)
@@ -26987,13 +26979,15 @@ word rpush
 end
 
 #for-count [* | addr:ptr] -> [* | addr':ptr]
-# The cell of for-counts for the return stack's cell at addr.
+# Beside the return stack's cell at addr: the count a compile-time for began
+# with (plus 1; 0: another cell).  1 MiB above the stack, a cell for each two
+# of its: every context has its own.
 word for-count
     ct-rstack - 2 /
     dup 0x50000 >= if
         "the compile-time return stack is too deep" fail-tok
     end
-    for-counts +
+    ct-rstack + 0x100000 +
 end
 
 #rstack-need [*, word-addr:ptr | word-n:int] -> [*]

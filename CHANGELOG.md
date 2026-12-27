@@ -13,6 +13,7 @@ l2c's said `(l2c)`).
 - `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.
 - Fixed: `--debug` failed with `out of room: its table 'ct-heap' is full` when a `ret` or `break` in a `foreach` (or another library loop) left a scope with a `defer`.
 - Fixed: at compile time and at the prompt a generator or a task whose word has a macro in it (`syscall.getpid` is one) lost its caller's values: `stack underflow in 'dup'`.
+- Fixed: at compile time and at the prompt, the index of a `for NAME in` or `loop-index` was wrong after a generator, a task or a callback in the loop had run a loop of its own.
 - Fixed: at the prompt, a `defer` or `arena-scope` block over several lines ended the definition too early.
 - At the prompt, `immediate`, `compile-only`, `noinline` and the like may stand on the line after the definition, as in a file.
 - `l2 migrate --rule short` writes conditions `A if B else 0 end` and `A if 1 else B end` as `A and-if B end` and `A or-if B end` and adds the import. A value (`n if n 1 - else 0 end`) stays an `if`. `build/asm_same --labels` compares the code made without the names of its labels.

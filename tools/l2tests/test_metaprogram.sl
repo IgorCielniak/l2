@@ -444,6 +444,27 @@ word z &g 7 gen_new_arg foreach_gen puti cr end gen_free end\ncompile-time z\nwo
     out "12\n1\n0\n" assert-str=
 end
 
+test "a loop's index at compile time, with a loop in a generator, a task or a comparator it runs"
+    # (each has stacks of its own, and the counts its loops began with)
+    "loops" "import stdlib.sl\nimport gen.sl\nimport async.sl
+word g 3 for i in i gen_yield end end
+word t drop 2 for end end
+word z
+    &g gen_new
+    let g in
+        4 for j in
+            g gen_next drop puti
+            8 sched_new &t 0 sched_spawn_arg sched_run sched_free
+            j puti ' ' putc
+        end
+        g gen_free
+    end
+    cr
+end\ncompile-time z\nword main 0 end\n" "--check" build
+    code 0 assert=
+    out "00 11 22 03 \n" assert-str=
+end
+
 #loop-src [*] -> [*, addr | len]
 # A program with three loops: one that adds source and counts, one that
 # only looks, one that stops at its first message.

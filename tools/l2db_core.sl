@@ -833,20 +833,12 @@ word size-put
     dup 10485760 < if 1023 + 1024 / say-int " KB" else 1048575 + 1048576 / say-int " MB" end put
 end
 
-#cmd-gcore [*, addr | len] -> [*]
-# gcore [FILE]: a core file of the program as it is now (core.PID).
-word cmd-gcore
-    trim dup 0 == if 2drop "core." g_pid @ int>str str_cat end
-    let a n in
-        a n O_RDWR O_CREAT bor O_TRUNC bor 384 open_file
-        g_pid @ "mem" proc-path O_RDONLY 0 open_file g_pid @ "pagemap" proc-path O_RDONLY 0 open_file
-        let fd mem map in
-            fd 0 < if "cannot write " put a n put ": " put fd strerror say mem 0 >= if mem close ignore end map 0 >= if map close ignore end ret end
-            1024 strbuf_new g_gc_notes! 64 da_new g_gc_maps! GC_BUF 4096 + alloc g_gc_buf!
-            # (first the thread looked at: the one it is about)
-            g_tid @ thr-find gc-thread
-            gc-process gc-memory
-            thr-count for i in i thr-at let t:Thr in t.tid@ g_tid @ != t.run@ 2 != and if t gc-thread end end end
+#gc-write [*, addr, n, fd | mem:Fd] -> [*]
+# The core file: what was gathered, and the memory from mem (/proc/PID/mem).
+word gc-write
+    let a n fd mem in
+        g_pid @ "pagemap" proc-path O_RDONLY 0 open_file GC_BUF 4096 + alloc g_gc_buf!
+        let map in
             fd gc-headers let ok in
                 0 g_gc_maps @ da_len 5 / for k in
                     ok if fd mem map k 5 * gc-part dup 0 < if drop 0 ok! else + end end
@@ -856,8 +848,35 @@ word cmd-gcore
                     "Core file of " put g_pid @ say-int " written: " put a n put " (" put size-put ")" say
                 else drop "cannot write " put a n put ": the disk is full, or a limit (ulimit -f)" say end
             end
-            fd close ignore mem 0 >= if mem close ignore end map 0 >= if map close ignore end
-            g_gc_notes @ strbuf_free g_gc_maps @ da_free g_gc_buf @ GC_BUF 4096 + free
+            map 0 >= if map close ignore end
+        end
+        g_gc_buf @ GC_BUF 4096 + free
+    end
+end
+
+#cmd-gcore [*, addr | len] -> [*]
+# gcore [FILE]: a core file of the program as it is now (core.PID).
+word cmd-gcore
+    trim dup 0 == if 2drop "core." g_pid @ int>str str_cat end
+    let a n in
+        # (the program first: a core file without its memory is none, and a file that is there stays)
+        g_pid @ "mem" proc-path O_RDONLY 0 open_file let mem in
+            mem 0 < if "cannot write " put a n put ": the program's memory cannot be read: " put mem strerror say ret end
+            1024 strbuf_new g_gc_notes! 64 da_new g_gc_maps!
+            # (first the thread looked at: the one it is about)
+            g_tid @ thr-find gc-thread
+            gc-process gc-memory
+            thr-count for i in i thr-at let t:Thr in t.tid@ g_tid @ != t.run@ 2 != and if t gc-thread end end end
+            g_gc_maps @ da_len 0 == if
+                "cannot write " put a n put ": where the program has memory (/proc/PID/maps) cannot be read" say
+            else
+                a n O_RDWR O_CREAT bor O_TRUNC bor 384 open_file let fd in
+                    fd 0 < if "cannot write " put a n put ": " put fd strerror say
+                    else a n fd mem gc-write fd close ignore end
+                end
+            end
+            mem close ignore
+            g_gc_notes @ strbuf_free g_gc_maps @ da_free
         end
     end
 end

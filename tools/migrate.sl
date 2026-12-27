@@ -1054,12 +1054,20 @@ word job-start
                 k ".err" job-file
                 let ea en in
                     ea en O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+                    dup 0 < if
+                        strerror
+                        let ma mn in
+                            "cannot write " ea en str_cat ": " str_cat ma mn str_cat
+                            2dup k -rot set-status str_free
+                        end
+                        ea en str_free cmd_free 0 ret
+                    end
                     ea en str_free
                 end
                 let cmd fd in
                     cmd j_null @ j_null @ fd cmd_spawn_fds
                     cmd cmd_free
-                    fd 0 >= if fd close ignore end
+                    fd close ignore
                     dup 0 < if
                         strerror
                         let ma mn in

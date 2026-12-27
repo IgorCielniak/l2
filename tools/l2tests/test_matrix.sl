@@ -3,6 +3,7 @@
 # * --changed, in a repository of its own whose suites are shell scripts:
 #   what is left out and when, what is said of it, and which runs record
 #   the commit a suite passed at;
+# * a log that cannot be written;
 # * l2test: a program that fails, and the CPU time in its summary.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_matrix.sl
@@ -171,6 +172,18 @@ test "what the suites are told: the corpus's jobs in the run, --changed"
     # (the nasm backend's left out by --changed: it passed)
     "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
     "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
+end
+
+test "a log that cannot be written: its suite did not run, and the run fails"
+    "git" have? not if "needs git" skip-test end
+    repo
+    "--changed" matrix ok
+    "mkdir -p r/build/matrix/logs/l2_tools_l2tests_test_other_sl.log" sh ok
+    "" matrix code 0 assert!=
+    out "cannot write build/matrix/logs/" assert-contains
+    out "ERROR" assert-contains
+    out "Is a directory" assert-contains
+    "test_other" ran? assert-false "test_lev" ran? assert-true
 end
 
 test "l2test: a failing program, the CPU time of building and running"

@@ -2944,16 +2944,16 @@ word ll_print_stack
                     while dup rows da_len < do
                         rows over da_get rows 2 pick 1 + da_get
                         let k st in
-                            f _ll_ftoks k 2 ll_tok 1 + int>str ":" str_cat
-                            f _ll_ftoks k 3 ll_tok 1 + int>str str_cat
-                            let wa wn in
-                                "  " 7 wn - 0 max for " " str_cat end wa wn str_cat "  " str_cat
-                                f k _ll_tok_text
-                                let ta tn in
-                                    ta tn str_cat width ta tn lsp_utf16_len - 0 max for " " str_cat end
-                                end
-                                "  " str_cat st ll_stack_text str_cat puts
+                            64 strbuf_new f _ll_ftoks k 2 ll_tok 1 + strbuf_append_int ':' strbuf_append_char
+                            f _ll_ftoks k 3 ll_tok 1 + strbuf_append_int
+                            let where in
+                                "  " write_buf 7 where strbuf_len - 0 max for " " write_buf end where strbuf_str write_buf "  " write_buf
+                                where strbuf_free
                             end
+                            f k _ll_tok_text let ta tn in
+                                ta tn write_buf width ta tn lsp_utf16_len - 0 max for " " write_buf end
+                            end
+                            "  " write_buf st ll_stack_text 2dup puts str_free
                         end
                         2 +
                     end
@@ -2973,10 +2973,10 @@ word ll_print_defs
     0
     while dup ll_ndefs < do
         let d in
-            d ll_def_name " " str_cat d 2 ll_def int>str str_cat " " str_cat
-            ll_paths @ d 3 ll_def strlist_get path_base str_cat ":" str_cat
-            d ll_def_line int>str str_cat
-            " " str_cat d ll_effect str_cat puts
+            d ll_def_name write_buf " " write_buf d 2 ll_def int>str write_buf " " write_buf
+            ll_paths @ d 3 ll_def strlist_get path_base write_buf ":" write_buf
+            d ll_def_line int>str write_buf
+            " " write_buf d ll_effect puts
             d 1 +
         end
     end

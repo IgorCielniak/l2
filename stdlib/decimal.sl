@@ -86,7 +86,7 @@ word __dec_wrap
     end
 end
 
-#dec_new [*, n:int | scale:int] -> [* | d:Dec]
+#dec_new [*, n:int | scale:int] -> [* | own d:Dec]
 # n with its last scale digits after the point: 1999 2 is 19.99 (scale 0 or
 # more).
 word dec_new
@@ -99,11 +99,11 @@ word dec_new
 end
 must-use
 
-#dec_from_int [* | n:int] -> [* | d:Dec]
+#dec_from_int [* | n:int] -> [* | own d:Dec]
 word dec_from_int 0 dec_new end
 must-use
 
-#dec_from_big [*, big:ptr | scale:int] -> [* | d:Dec]
+#dec_from_big [*, big:ptr | scale:int] -> [* | own d:Dec]
 # As dec_new, for a big of bigint.sl's (which stays the caller's).
 word dec_from_big swap big_copy swap __dec_wrap end
 must-use
@@ -117,7 +117,7 @@ word dec_free
     end
 end
 
-#dec_copy [* | d:Dec] -> [* | d:Dec]
+#dec_copy [* | d:Dec] -> [* | own d:Dec]
 # Another one of the same value, to free on its own.
 word dec_copy
     let d:Dec in
@@ -133,7 +133,7 @@ word dec_scale
     dup __dec_small? if as int 1 shr 127 band else __dec_big @ end
 end
 
-#dec_to_big [* | d:Dec] -> [* | big:ptr]
+#dec_to_big [* | d:Dec] -> [* | own big:ptr]
 # The number without its point (19.90 is 1990), a new big.
 word dec_to_big
     dup __dec_small? if __dec_val big_from_int else __dec_big 8 + @ big_copy end
@@ -239,7 +239,7 @@ word dec_cmp
     end
 end
 
-#dec_add [*, a:Dec | b:Dec] -> [* | d:Dec]
+#dec_add [*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_add
     let a b in
         a b __dec_aligned let va vb s ok in
@@ -252,7 +252,7 @@ word dec_add
 end
 must-use
 
-#dec_sub [*, a:Dec | b:Dec] -> [* | d:Dec]
+#dec_sub [*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_sub
     let a b in
         a b __dec_aligned let va vb s ok in
@@ -265,7 +265,7 @@ word dec_sub
 end
 must-use
 
-#dec_mul [*, a:Dec | b:Dec] -> [* | d:Dec]
+#dec_mul [*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_mul
     let a b in
         a dec_scale b dec_scale + let s in
@@ -355,7 +355,7 @@ word __dec_big_quotient
     end
 end
 
-#dec_div [*, a:Dec, b:Dec, places:int | mode:Rounding] -> [* | d:Dec]
+#dec_div [*, a:Dec, b:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 # a / b with places digits after the point, rounded by the mode; 0, which is
 # no Dec, when b is zero.  places below 0 round to tens, hundreds, ...
 word dec_div
@@ -381,7 +381,7 @@ word dec_div
 end
 must-use
 
-#dec_round [*, d:Dec, places:int | mode:Rounding] -> [* | d:Dec]
+#dec_round [*, d:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 # d with places digits after the point: rounded by the mode when it has more,
 # with zeros added when it has fewer (2.5 to 2 places is 2.50).  places below
 # 0 round to tens, hundreds, ... (1250 to -2 places is 1200 by half-even).
@@ -390,7 +390,7 @@ word dec_round
 end
 must-use
 
-#dec_trim [* | d:Dec] -> [* | d:Dec]
+#dec_trim [* | d:Dec] -> [* | own d:Dec]
 # Without the zeros at its end after the point: 2.500 is 2.5, 3.00 is 3.
 word dec_trim
     let d:Dec in
@@ -427,7 +427,7 @@ word __dec_exponent
     end
 end
 
-#dec_parse [*, addr:ptr | len:int] -> [*, d:Dec | ok:flag]
+#dec_parse [*, addr:ptr | len:int] -> [*, own d:Dec | ok:flag]
 # The number a text is: a sign, digits with a point, an exponent, as in 12,
 # -0.50, .5, 1.5e3; its scale is the number of digits after the point, less
 # the exponent (at least 0).  Any other text, a space in it too, leaves 0 0.
@@ -461,7 +461,7 @@ word dec_parse
     end
 end
 
-#dec_to_str [* | d:Dec] -> [*, addr:ptr | len:int]
+#dec_to_str [* | d:Dec] -> [*, own addr:ptr | len:int]
 # Its text, as a new string (free it with str_free): all its digits, those of
 # the scale after the point, no exponent: -0.50, 12, 1000.00.
 word dec_to_str
@@ -500,7 +500,7 @@ word dec_to_float
     end
 end
 
-#dec_from_float [* | x:float] -> [*, d:Dec | ok:flag]
+#dec_from_float [* | x:float] -> [*, own d:Dec | ok:flag]
 # The shortest decimal that reads back as the same double (0.1 is 0.1), not
 # the double's exact value; 0 0 for an infinity or nan.
 word dec_from_float f>str_short dec_parse end

@@ -903,6 +903,7 @@ word __lp_chains
                             1 +
                         end
                         drop
+                        ids da_free
                     end
                 end
             end

@@ -909,6 +909,88 @@ test "defer.sl's funcs become words with defer blocks"
     end
 end
 
+suite "short"
+
+const SHORT_OLD "# conditions
+import stdlib.sl
+
+#three? [* | x:int] -> [* | is:flag]
+word three? 3 == end
+#odd [* | x:int] -> [* | is:flag]
+word odd 1 band end
+
+word a let s n in n 0 > if s c@ '#' == else 0 end if 1 else 2 end end end
+word b let n in
+    n 0 > if
+        # why
+        n odd
+    else 0 end
+end end
+word c let n in n 5 == if 1 else n three? end end end
+word d let n in n if n 1 - else 0 end if 7 else 8 end end end
+word e let n in while n 0 > if n 5 != else 0 end do n 1 - n! end n end end
+word f let n in n 1 > if n 9 < else 0 end if n three? not else 0 end end end
+word g let n in n if n 7 < if n odd else 0 end else 0 end end end
+word h let n in let m in m if m 1 > else 0 end end 0 == end end
+# values, a chain, and one with a comment
+word o let n in n if n 1 - else 0 end end end
+word p let n in n if 1 else 0 end end end
+word q let n in n 0 == if 1 elif n 3 > if n odd else 0 end end end
+word r let n in n if n 5 > else 0 # no
+    end end end
+word s \"n if n 1 > else 0 end\" end
+word all let n in
+    \"#x\" drop n a puti n b puti n c puti n d puti n e puti n f puti n g puti
+    n n h puti n o puti n p puti n q puti n r puti s nip puti cr
+end end
+word main 0 all 1 all 3 all 5 all 7 all 0 end
+"
+
+test "conditions become and-if and or-if, values stay ifs, the program the same"
+    "sh.sl" SHORT_OLD write-scratch 2drop "sh0.sl" SHORT_OLD write-scratch 2drop
+    scratch "--rule short --write -v sh.sl" gv-tool-in
+    code 2 assert=
+    out "short: A if B else 0 end -> A and-if B end: 9" assert-contains
+    out "short: A if 1 else B end -> A or-if B end: 1" assert-contains
+    out "sh.sl:23:19: short: undecided: a value" assert-contains
+    out "sh.sl:26:19: short: undecided: a comment beside its `else 0 end`" assert-contains
+    "sh.sl" read-scratch let t tn in
+        t tn "import stdlib.sl\nimport short_circuit.sl\n\n#three?" assert-contains
+        t tn "in n 0 > and-if s c@ '#' == end if 1 else 2 end end end" assert-contains
+        t tn "    n 0 > and-if\n        # why\n        n odd\n    end\nend end" assert-contains
+        t tn "word c let n in n 5 == or-if n three? end end end" assert-contains
+        t tn "word d let n in n and-if n 1 - end if 7" assert-contains
+        t tn "while n 0 > and-if n 5 != end do" assert-contains
+        t tn "n 1 > and-if n 9 < end and-if n three? not end end end" assert-contains
+        t tn "n and-if n 7 < and-if n odd end end end end" assert-contains
+        t tn "let m in m and-if m 1 > end end 0 == end end" assert-contains
+        # (from the values on, all as it was)
+        t tn "# values" index_of t tn rot let a n at in a at + n at - end
+        SHORT_OLD "# values" index_of SHORT_OLD rot let a n at in a at + n at - end assert-str=
+    end
+    "sh0.sl" gv-output "sh.sl" gv-output assert-str=
+    # (once more: nothing left to do)
+    scratch "--rule short --check sh.sl" gv-tool-in
+    code 0 assert=
+end
+
+test "and-if: files that define if or end are left, one that has the import gets no second"
+    "import stdlib.sl\nimport control.sl\nword f let n in n if n 5 > else 0 end end end\n" let t tn in
+        "sh1.sl" t tn write-scratch 2drop
+        scratch "--rule short --write sh1.sl" gv-tool-in
+        "sh1.sl" read-scratch t tn assert-str=
+    end
+    # (a program without the stdlib)
+    ":asm dup [* | x] -> [*, x | x] { mov rax, [r12] } ;\nword f dup if dup else 0 end if 1 end end\n" let t tn in
+        "sh3.sl" t tn write-scratch 2drop
+        scratch "--rule short --write sh3.sl" gv-tool-in
+        "sh3.sl" read-scratch t tn assert-str=
+    end
+    "sh2.sl" "import short_circuit.sl\nimport stdlib.sl\nword f let n in n if n 5 > else 0 end end end\n" write-scratch 2drop
+    scratch "--rule short --write sh2.sl" gv-tool-in
+    "sh2.sl" read-scratch "import short_circuit.sl\nimport stdlib.sl\nword f let n in n and-if n 5 > end end end\n" assert-str=
+end
+
 suite "bytes"
 
 #bytes-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
@@ -1258,6 +1340,8 @@ test-each "blocks in strings, and in the strings of those"
     ( "word f \"word g \\\"1 with a in a @ \\\\n end\\\" eval end\" end" "word f \"word g \\\"1 let a in a \\\\n end\\\" eval end\" end" )
     ( "word f \"\\\"1 with a in \\\\\\\"x\\\\\\\" puts a @ end\\\" eval\" end" "word f \"\\\"1 let a in \\\\\\\"x\\\\\\\" puts a end\\\" eval\" end" )
     ( "word f \"\\\" puts\n with a b in a @ b @ + end\n\" end" "word f \"\\\" puts\n let a b in a b + end\n\" end" )
+    ( "word f \"g 3 upto\\x0b\\nputi end\" end" "word f \"g 3 for i in\\x0b\\ni puti end\" end" )
+    ( "word f \"word upto 0 end\\ng 3 upto drop end\" end" "word f \"word upto 0 end\\ng 3 upto drop end\" end" )
     ( "word f \"go with it in the @ of 3 upto-date\" end" "word f \"go with it in the @ of 3 upto-date\" end" )
     let t tn w wn in
         "t.sl" t tn with-migrated w wn assert-str=

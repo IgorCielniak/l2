@@ -1005,7 +1005,7 @@ word __re_note_ways
     end
 end
 
-#regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
+#regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | own re:ptr]
 # Compiles a pattern; flags: REGEX_ICASE, REGEX_MULTILINE, REGEX_DOTALL
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
 # why); free a regex with regex_free.
@@ -1853,7 +1853,7 @@ word __re_expand
     end
 end
 
-#regex_replace [*, re:ptr, text:ptr, text_len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
+#regex_replace [*, re:ptr, text:ptr, text_len:int, repl:ptr | repl_len:int] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free): the text with every match replaced
 # by repl, where \1 ... \9 and \g<N> stand for a group, \n and \t for a
 # newline and a tab, \\ for a backslash.  After a match of nothing the
@@ -1896,7 +1896,7 @@ word __re_special?
     over 11 == or swap 12 == or
 end
 
-#regex_escape [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#regex_escape [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The text with a backslash before each byte a pattern gives a meaning to
 # (as Python's re.escape), so that it matches only itself; a new string
 # (free it with str_free).
@@ -1927,7 +1927,7 @@ word __re_next_match
     end
 end
 
-#regex_split [*, re:ptr, text:ptr | text_len:int] -> [* | sl:ptr]
+#regex_split [*, re:ptr, text:ptr | text_len:int] -> [* | own sl:ptr]
 # The parts of the text between the matches, as Python's re.split for a
 # regex without groups: a string list (str.sl; free it with strlist_free)
 # of pieces of the text.  An empty match splits too, but not twice at one
@@ -1949,7 +1949,7 @@ word regex_split
     end
 end
 
-#regex_find_all [*, re:ptr, text:ptr | text_len:int] -> [* | sl:ptr]
+#regex_find_all [*, re:ptr, text:ptr | text_len:int] -> [* | own sl:ptr]
 # Every match of the whole regex, left to right, not overlapping, as
 # Python's re.findall for a regex without groups: a string list of pieces
 # of the text (free it with strlist_free).

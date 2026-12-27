@@ -443,6 +443,14 @@ word look-at
         t.tid@ g_tid! get-regs
         g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp!
         t.tid@ g_pid @ == if ret end
+        t.tid@ thread-tops
+    end
+end
+
+#thread-tops [* | tid] -> [*]
+# The tops of the stacks of the thread whose registers g_regs has, not the main one.
+word thread-tops
+    let id in
         0 g_dtop! 0 g_rtop! rsp 0x100000 + g_base_rsp!
         # (its header, see threads.sl: itself, then the data stack's top; the
         # thread's own block is before it.  One C made has none at first)
@@ -453,7 +461,7 @@ word look-at
             gs 24 + peek g_dtop!
             gs 20480 -
             let b in
-                b 64 + peek t.tid@ == if
+                b 64 + peek id == if
                     b 40 + peek g_dtop! b 48 + peek g_rtop! b 56 + peek g_base_rsp!
                 end
             end
@@ -464,8 +472,8 @@ end
 #thr-say [*] -> [*]
 # "[thread N] ", when a stop is told of another thread than before.
 word thr-say
-    g_tid @ g_said @ != g_said @ 0 != and if "[thread " put g_tid @ thr-find Thr.num@ say-int "] " put end
-    g_tid @ g_said!
+    thr-id g_said @ != g_said @ 0 != and if "[thread " put g_tid @ thr-find Thr.num@ say-int "] " put end
+    thr-id g_said!
 end
 
 #bp-back [* | tid] -> [* | flag]
@@ -1201,6 +1209,7 @@ end
 #cmd-threads [*] -> [*]
 # The threads, each with where it is.
 word cmd-threads
+    rt-threads if ret end
     g_tid @ g_hide @
     let was hide in
         thr-count for i in
@@ -1226,6 +1235,7 @@ end
 word cmd-thread
     trim dup 0 == if 2drop cmd-threads ret end
     parse_int not if drop "thread N (threads lists them)" say ret end
+    thr-count 1 == g_rc @ and if drop "a program recorded is seen where its thread that runs is (threads lists the others)" say ret end
     let n in
         thr-count for i in
             i thr-at
@@ -1694,14 +1704,14 @@ end
 # above (a word returning there); 0 when something else stopped it first (a
 # breakpoint, a signal, the end: said).
 word run-until
-    g_tid @
+    thr-id
     let a s id in
         a 0 0 bp-add
         0
         with done in
             begin
                 go Stop.trap != if break end
-                rip a == rsp s >= and g_tid @ id == and if done 1 ! 0 g_hide! break end
+                rip a == rsp s >= and thr-id id == and if done 1 ! 0 g_hide! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-hit 0 >= if break end
             again

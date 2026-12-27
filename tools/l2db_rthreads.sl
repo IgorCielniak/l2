@@ -1,0 +1,924 @@
+# l2db_rthreads - recording a program with several threads (a part of tools/l2db.sl).
+#
+# While recording, one thread runs at a time, the others stand or wait in the
+# kernel.  Which one goes on is part of the recording: each switch is an event
+# in the same list as the system calls (EV_SWITCH), so the order of everything
+# the threads did is known, and is the same when it is gone through again.
+#
+# fork copies the thread that calls it and no other, so a copy (a Ck) is one
+# thread of the kernel, whatever the program has: the other threads are only
+# their registers (an Rt), and a switch in the past changes those.  Nothing else
+# is needed there, as the system calls are not done.
+#
+# A switch comes where a system call would wait (the call goes on in the kernel
+# and is an event once its thread is chosen again), after one when the thread
+# had its share of the time, and where a thread ends.  A thread that calculates
+# for long is held anywhere: that place cannot be found again, so a copy is made
+# there and what led to it is a gap (see rc-anew).
+#
+# With one thread none of this is used (g_rt is 0).
+
+const EV_SWITCH -2              # the event: the thread it was, the one it is now, how (SW_...) and the
+                                # number of the call that waits (above bit 8)
+const SW_AFTER 0                # after something that was done
+const SW_WAITS 1                # at a system call, which is still to be done
+const SW_GONE 2                 # the thread that was has ended
+
+const RT_READY 0                # it stands
+const RT_CALL 1                 # it is in the kernel
+const RT_DONE 2                 # ... and has come back: pend
+
+const RT_SHARE 10000000         # ns a thread has before another one gets its turn, at a system call
+const RT_LONG 50000000          # ... and in a calculation
+const RT_QUICK 30000            # ns a system call has before it is one that waits
+const RT_SLOT 1048576           # room in the program for what the kernel writes while others run
+const NT_XSTATE 0x202
+const PT_GETREGSET 0x4204
+const PT_SETREGSET 0x4205
+
+const NEW_THREAD -1             # among an event's memory: the thread that clone made (as rt-new-add has it)
+
+# A thread
+struct Rt
+    field num 8                 # its number (thread N)
+    field tid 8
+    field st 8                  # RT_...
+    field pend 8                # what waitpid said of it
+    field ctid 8                # the cell that is 0 when it ends (0: none)
+    field since 8               # when it stood still
+    field regs 8                # its registers while it does not run (216 bytes), and
+    field xs 8                  # those of SSE and AVX (0: none), so many bytes
+    field xsn 8
+    field class 8               # the system call it is in: how it is kept,
+    field nr 8                  # its number, and
+    field sum 8                 # its arguments
+    field slot 8                # its room in the program (0: none)
+    field moved 8               # how many of the call's arguments go there: 4 cells each, which (R_...),
+    field moves 96              # what it was, where the room is, how many bytes
+end
+
+global g_rt                     # the program's threads (a dyn_arr of Rt; 0: it has had only one)
+global g_rt_cur                 # the number of the one that runs
+global g_rt_lead                # the process's id (g_pid is the thread's that runs)
+global g_rt_since               # when it was chosen
+global g_rt_want                # the thread a step is waited for (0: none), and
+global g_rt_came                # that it runs again
+global g_rt_slots               # rooms of threads that ended (a dyn_arr)
+global g_rt_kid                 # a thread whose first stop came
+global g_rt_viewed              # the thread that rt-view was called for
+
+global g_rp_rt                  # the same of the process in the past, and
+global g_rp_cur                 # the one it is
+global g_rc_srt                 # ... of the one the user looks at (see g_rc_saved)
+global g_rc_scur
+
+# ---------------------------------------------------------------------------
+#  The threads
+# ---------------------------------------------------------------------------
+
+#rt-new [* | num] -> [* | rt]
+word rt-new
+    Rt.size alloc
+    let n t:Rt in
+        t Rt.size memzero
+        n t.num! 216 alloc t.regs!
+        t
+    end
+end
+
+#rt-free [* | rt] -> [*]
+word rt-free
+    let t:Rt in t.regs@ 216 free t.xs@ if t.xs@ t.xsn@ free end t Rt.size free end
+end
+
+#rt-clone-of [* | rt] -> [* | rt]
+word rt-clone-of
+    let t:Rt in
+        0 rt-new
+        let c:Rt in
+            c.regs@
+            let r in
+                c t Rt.size memcpy 2drop
+                r c.regs! r t.regs@ 216 memcpy 2drop
+            end
+            t.xs@ if t.xsn@ alloc c.xs! c.xs@ t.xs@ t.xsn@ memcpy 2drop end
+            c
+        end
+    end
+end
+
+#rts-clone [* | set] -> [* | set]
+word rts-clone
+    let s in
+        s not if 0 ret end
+        s da_len da_new
+        let c in
+            s da_len for i in c s i da_get rt-clone-of da_push c! end
+            c
+        end
+    end
+end
+
+#rts-free [* | set] -> [*]
+word rts-free let s in s if s da_len for i in s i da_get rt-free end s da_free end end end
+
+#rts-find [*, set | num] -> [* | rt]
+# The thread of that number, or 0.
+word rts-find
+    let s n in
+        s if s da_len for i in s i da_get Rt.num@ n == if s i da_get ret end end end
+        0
+    end
+end
+
+#rts-drop [*, set | num] -> [*]
+word rts-drop
+    let s n in
+        s da_len for i in
+            s i da_get Rt.num@ n == if s i da_remove rt-free drop ret end
+        end
+    end
+end
+
+#rt-of-tid [* | tid] -> [* | rt]
+word rt-of-tid
+    let id in
+        g_rt @ if g_rt @ da_len for i in g_rt @ i da_get Rt.tid@ id == if g_rt @ i da_get ret end end end
+        0
+    end
+end
+
+#rt-now [*] -> [* | rt]
+# The thread that runs.
+word rt-now g_rt @ g_rt_cur @ rts-find end
+
+#thr-id [*] -> [* | id]
+# What tells the thread looked at from others: its number while recording, or its id.
+word thr-id
+    g_rc @ if
+        g_rc_past @ g_rc_saved @ or if g_rp_rt @ if g_rp_cur @ else 1 end
+        else g_rt @ if g_rt_cur @ else 1 end end
+        ret
+    end
+    g_tid @
+end
+
+#rt-xs-get [* | rt] -> [*]
+# The SSE and AVX registers of the thread g_pid kept.
+word rt-xs-get
+    let t:Rt in
+        t.xs@ not if 8192 t.xsn! 8192 alloc t.xs! end
+        g_rc_buf @ 200 + t.xs@ ! g_rc_buf @ 208 + t.xsn@ !
+        PT_GETREGSET g_pid @ NT_XSTATE g_rc_buf @ 200 + pt 0 <
+        g_rc_buf @ 208 + @
+        let bad n in
+            bad if t.xs@ t.xsn@ free 0 t.xs! 0 t.xsn! ret end
+            # (no more room than they need, from the first time on)
+            n t.xsn@ != if
+                n alloc
+                let b in b t.xs@ n memcpy 2drop t.xs@ t.xsn@ free b t.xs! n t.xsn! end
+            end
+        end
+    end
+end
+
+#rt-xs-set [* | rt] -> [*]
+word rt-xs-set
+    let t:Rt in
+        t.xs@ not if ret end
+        g_rc_buf @ 200 + t.xs@ ! g_rc_buf @ 208 + t.xsn@ !
+        PT_SETREGSET g_pid @ NT_XSTATE g_rc_buf @ 200 + pt drop
+    end
+end
+
+#rt-keep [* | rt] -> [*]
+# The registers (g_regs) of the thread g_pid kept: it does not run on.
+word rt-keep let t:Rt in t.regs@ g_regs @ 216 memcpy 2drop t rt-xs-get end end
+
+# ---------------------------------------------------------------------------
+#  Recording: a thread starts and ends
+# ---------------------------------------------------------------------------
+
+#rt-start [*] -> [*]
+# The program is about to have a second thread: the first one is known.
+word rt-start
+    g_rt @ if ret end
+    8 da_new g_rt! 8 da_new g_rt_slots!
+    g_pid @ g_rt_lead!
+    0 thr-at let t:Thr in t.num@ g_rt_cur! end
+    g_rt_cur @ rt-new
+    let t:Rt in g_pid @ t.tid! g_rt @ t da_push g_rt! end
+    monotonic_ns g_rt_since!
+end
+
+#rt-slot [* | rt] -> [*]
+# Room for the thread in the program (the thread that runs maps it).
+word rt-slot
+    let t:Rt in
+        t.slot@ if ret end
+        g_rt_slots @ da_len if g_rt_slots @ da_pop t.slot! g_rt_slots! ret end
+        rt-map let a in a 0 > if a t.slot! end end
+    end
+end
+
+#rt-map [*] -> [* | address]
+# RT_SLOT bytes mapped by the program.
+word rt-map
+    g_rc_save @ g_regs @ 216 memcpy 2drop
+    R_RAX 9 rc-reg! R_ORIG -1 rc-reg! R_RIP g_rc_sys @ rc-reg!
+    R_RDI 0 rc-reg! R_RSI RT_SLOT rc-reg! R_RDX 3 rc-reg! R_R10 0x4022 rc-reg! R_R8 -1 rc-reg! R_R9 0 rc-reg!
+    rc-regs! rc-call-run drop rc-call-end
+end
+
+#thread-clone? [*] -> [* | flag]
+# The system call the program enters makes a thread.
+word thread-clone?
+    R_ORIG reg 56 == if R_RDI reg
+    elif R_ORIG reg 435 == if R_RDI reg 8 mem-load drop
+    else 0 end
+    0x10000 band 0 !=
+end
+
+#rt-spawn [*, nr | sum] -> [* | why]
+# The program, stopped where it enters clone or clone3, through it: a thread
+# more, which stands until it is chosen.
+word rt-spawn
+    rt-start
+    let nr sum in
+        nr 56 == if R_RDI reg R_RDX reg R_R10 reg
+        else R_RDI reg let a in a 8 mem-load drop a 24 + 8 mem-load drop a 16 + 8 mem-load drop end end
+        let flags ptid ctid in
+            PT_O_CLONE rc-options
+            0 0 g_rt_kid!
+            let kid in
+                begin
+                    PT_SYSCALL 0 rc-resume rc-raw
+                    let s in
+                        s 255 band 127 != if s stop-of ret end
+                        s 16 shr PT_EV_CLONE == if PT_GETEVENTMSG g_pid @ 0 g_rc_buf @ pt drop g_rc_buf @ @ kid! g_rt_kid @ kid != if kid wait-for 2drop end
+                        else get-regs break end
+                    end
+                again
+                0 rc-options
+                R_RAX reg
+                let r in
+                    # (a signal came first: the call is as if not made yet)
+                    kid not r -512 <= and r -516 >= and if -1 ret end
+                    rc-clean-flags rip g_rc_exit! nr g_rc_exitnr!
+                    0
+                    let m in
+                        kid if
+                            rt-now rt-slot
+                            flags 0x100000 band if m ptid 4 out-add m! end
+                            m kid flags 0x200000 band if ctid else 0 end rt-new-add m!
+                            flags 0x1000000 band if m ctid 4 out-add m! end
+                        end
+                        nr r sum m ev-keep
+                    end
+                end
+            end
+            rc-copy-now? if 0 rc-copy end
+            rt-turn
+        end
+    end
+end
+
+#rt-new-add [*, mem, kid | ctid] -> [* | mem]
+# The new thread known, and put into the event: NEW_THREAD, how many bytes,
+# its number, its ctid, its id, its registers.
+word rt-new-add
+    let m kid ctid in
+        1 g_thr_n+! g_thr_n @ rt-new g_pid @
+        let t:Rt was in
+            kid t.tid! ctid t.ctid! monotonic_ns t.since!
+            kid rc-pid! get-regs
+            0 rc-options rc-clean-flags get-regs
+            t rt-keep
+            g_rt @ t da_push g_rt!
+            was rc-pid! get-regs
+            t rt-slot
+            m not if 32 strbuf_new m! end
+            m NEW_THREAD 8 strbuf_append_le 240 8 strbuf_append_le
+            t.num@ 8 strbuf_append_le ctid 8 strbuf_append_le kid 8 strbuf_append_le
+            t.regs@ 216 strbuf_append
+        end
+    end
+end
+
+#rt-alone? [*] -> [* | flag]
+# No other thread is there.
+word rt-alone? g_rt @ if g_rt @ da_len 1 == else 1 end end
+
+#rt-exit [* | sum] -> [* | why]
+# The thread that runs, stopped where it enters exit, ends; another goes on.
+word rt-exit
+    let sum in
+        rt-now
+        let t:Rt in
+            PT_SYSCALL 0 rc-resume
+            begin
+                t.tid@ WAIT_ALL WNOHANG bor waitpid
+                let p s in p if break end end
+                # (the main thread says nothing until the others have ended)
+                t.tid@ g_rt_lead @ == if t.tid@ rt-zombie? if break end end
+                20000 sleep_ns
+            again
+            0
+            let m in
+                t.ctid@ if 32 strbuf_new t.ctid@ 8 strbuf_append_le 4 8 strbuf_append_le 0 4 strbuf_append_le m! end
+                60 0 sum m ev-keep
+            end
+            t.slot@ if g_rt_slots @ t.slot@ da_push g_rt_slots! end
+            t.num@
+            let n in
+                g_rt @ n rts-drop
+                rt-next n SW_GONE rt-to
+            end
+        end
+    end
+end
+
+#rt-zombie? [* | tid] -> [* | flag]
+word rt-zombie?
+    "stat" proc-file not if 2drop 1 ret end
+    let a n in
+        a n ")" last_index_of let k in k 0 < if 1 else a k + 2 + c@ 90 == end end
+        a n str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Recording: whose turn it is
+# ---------------------------------------------------------------------------
+
+#rt-stash [*, tid | status] -> [*]
+# What waitpid said of a thread that does not run now.
+word rt-stash
+    let id s in
+        id rt-of-tid
+        let t:Rt in
+            # (a new thread's first stop may come before clone's)
+            t not if id g_rt_kid! ret end
+            # (a stop for all of them, SIGCONT's too: it says nothing)
+            s 16 shr PT_EV_STOP == g_ctl_stop @ not and if PT_SYSCALL id 0 0 pt drop ret end
+            s t.pend! RT_DONE t.st!
+        end
+    end
+end
+
+#rt-poll [*] -> [*]
+# The threads whose system calls are done; the one that runs stands, or is
+# itself in one.
+word rt-poll
+    g_rt @ da_len for i in
+        g_rt @ i da_get
+        let t:Rt in
+            t.st@ RT_CALL == if
+                t.tid@ WAIT_ALL WNOHANG bor waitpid
+                let p s in p 0 > if p s rt-stash end end
+            end
+        end
+    end
+end
+
+#rt-other [*] -> [* | rt]
+# The thread, but the one that runs, whose turn it is: the one a step is
+# waited for, else the one that stood longest (0: none can go on).
+word rt-other
+    0
+    let best:Rt in
+        g_rt @ da_len for i in
+            g_rt @ i da_get
+            let t:Rt in
+                t.num@ g_rt_cur @ != t.st@ RT_CALL != and if
+                    t.num@ g_rt_want @ == if t ret end
+                    best 0 == if 1 else t.since@ best.since@ < end if t best! end
+                end
+            end
+        end
+        best
+    end
+end
+
+#rt-next [*] -> [* | rt]
+# ... waited for: the one that runs cannot go on.
+word rt-next
+    begin
+        rt-poll rt-other
+        dup if ret end drop
+        rt-wait
+    again
+end
+
+#rt-wait [*] -> [*]
+# Until something happens; Ctrl-C and pause reach a thread that waits.
+word rt-wait
+    0 thr-at
+    let t:Thr in
+        1 t.run! -1 wait-look 0 t.run!
+        # (the one that ended does not hear it)
+        g_ctl_stop @ if
+            g_rt @ da_len for i in g_rt @ i da_get let o:Rt in o.st@ RT_CALL == if PT_INTERRUPT o.tid@ 0 0 pt drop end end end
+        end
+    end
+end
+
+#rt-to [*, rt, from | how] -> [* | why]
+# The thread goes on instead of the one of the number from: an event (-1, or
+# why the program stops).
+word rt-to
+    let t:Rt from how in
+        g_rc_evs @ EV_SWITCH da_push from da_push t.num@ da_push how da_push 0 da_push g_rc_evs!
+        ev-count rec-event
+        t.num@ g_rt_cur! monotonic_ns g_rt_since!
+        t.tid@ rc-pid! t.tid@ g_rc_live! 0 thr-at let h:Thr in t.num@ h.num! end
+        get-regs
+        0 g_rc_exit! 0 g_rc_here! 0 g_rc_crowd!
+        t.num@ g_rt_want @ == if 1 g_rt_came! end
+        t.st@ RT_READY t.st!
+        RT_DONE == if t.pend@ t.class@ t.nr@ t.sum@ rt-done else -1 end
+    end
+end
+
+#rt-turn [*] -> [* | why]
+# The program is just after a system call: another thread goes on, when this
+# one had its share.
+word rt-turn
+    g_rt @ not if -1 ret end
+    g_rc_stepping @ rt-alone? or if -1 ret end
+    monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
+    rt-poll rt-other
+    let o in
+        o not if -1 ret end
+        rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
+        o g_rt_cur @ SW_AFTER rt-to
+    end
+end
+
+#rt-waits? [* | nr] -> [* | flag]
+# The system call may wait for something.
+word rt-waits?
+    match
+        [0] => 1 [1] => 1 [7] => 1 [19] => 1 [20] => 1 [23] => 1 [34] => 1 [35] => 1
+        [42] => 1 [43] => 1 [44] => 1 [45] => 1 [46] => 1 [47] => 1 [61] => 1 [72] => 1 [73] => 1
+        [128] => 1 [130] => 1 [202] => 1 [230] => 1 [232] => 1 [247] => 1 [270] => 1 [271] => 1
+        [281] => 1 [288] => 1 [299] => 1 [441] => 1
+        [_] => 0
+    end
+end
+
+#rt-move [*, rt, reg, n | reads] -> [*]
+# What the kernel writes at that argument, n bytes, goes to the thread's room
+# (reads: it reads it first).
+word rt-move
+    let t:Rt r n reads in
+        r reg
+        let a in
+            a 0 == n 0 <= or t.moved@ 3 >= or if ret end
+            t.slot@
+            let at in
+                t.moved@ for i in t.moves.addr i 32 * + let m in m 16 + @ m 24 + @ + 15 + -16 band at! end end
+                at n + t.slot@ RT_SLOT + > if ret end
+                reads if
+                    n alloc
+                    let b in
+                        310 a b n rc-mem-move n == if 311 at b n rc-mem-move drop 1 else 0 end
+                        b n free
+                        not if ret end
+                    end
+                end
+                t.moves.addr t.moved@ 32 * +
+                let m in m r ! m 8 + a ! m 16 + at ! m 24 + n ! end
+                t.moved@ 1 + t.moved!
+                r at rc-reg!
+            end
+        end
+    end
+end
+
+#rt-moves [* | rt] -> [*]
+# While the call waits other threads run: what the kernel writes meanwhile
+# goes to a room of l2db's, and to its place when the thread goes on.  (g_regs
+# is set in the process.)
+word rt-moves
+    let t:Rt in
+        0 t.moved!
+        t.slot@ not if ret end
+        R_ORIG reg R_RDX reg
+        let nr n in
+            nr
+            match
+                [0] => t R_RSI n 0 rt-move
+                [45] =>
+                    t R_RSI n 0 rt-move
+                    R_R8 reg if t R_R8 R_R9 reg 4 mem-load drop 1 rt-move t R_R9 4 1 rt-move end
+                [43] => t R_RSI n 4 mem-load drop 1 rt-move t R_RDX 4 1 rt-move
+                [288] => t R_RSI n 4 mem-load drop 1 rt-move t R_RDX 4 1 rt-move
+                [7] => t R_RDI R_RSI reg 8 * 1 rt-move
+                [271] => t R_RDI R_RSI reg 8 * 1 rt-move
+                [35] => t R_RSI 16 1 rt-move
+                [230] => t R_R10 16 1 rt-move
+                [61] => t R_RSI 4 1 rt-move t R_R10 144 1 rt-move
+                [232] => t R_RSI n 12 * 0 rt-move
+                [281] => t R_RSI n 12 * 0 rt-move
+                [441] => t R_RSI n 12 * 0 rt-move
+                [_] =>
+            end
+        end
+        t.moved@ if rc-regs! end
+    end
+end
+
+#rt-moved [* | rt] -> [*]
+# The call is over (or is to be made again): its arguments as they were, and
+# what the kernel wrote in its place.
+word rt-moved
+    let t:Rt in
+        t.moved@ not if ret end
+        R_RAX reg
+        let r in
+            t.moved@ for i in
+                t.moves.addr i 32 * +
+                let m in
+                    m @ m 8 + @ rc-reg!
+                    m 24 + @ t.nr@ match
+                        [0] => r min
+                        [45] => i 0 == if r min end
+                        [232] => r 12 * min
+                        [281] => r 12 * min
+                        [441] => r 12 * min
+                        [35] => r -4 != if drop 0 end
+                        [230] => r -4 != if drop 0 end
+                        [_] => r 0 < if drop 0 end
+                    end
+                    let n in
+                        n 0 > if
+                            n alloc
+                            let b in
+                                310 m 16 + @ b n rc-mem-move drop
+                                311 m 8 + @ b n rc-mem-move n != if R_RAX -14 rc-reg! end
+                                b n free
+                            end
+                        end
+                    end
+                end
+            end
+            0 t.moved!
+            rc-regs!
+        end
+    end
+end
+
+#rt-call [*, class, nr | sum] -> [* | why]
+# The thread that runs, stopped where it enters a system call that may wait,
+# goes into it; when it does wait another one goes on.
+word rt-call
+    rt-now
+    let class nr sum t:Rt in
+        # (as it is before the call: that is where it stands meanwhile)
+        t.regs@ g_regs @ 216 memcpy 2drop
+        t.regs@ R_RIP + -2 +! t.regs@ R_RAX + nr ! t.regs@ R_ORIG + -1 !
+        t rt-xs-get
+        class t.class! nr t.nr! sum t.sum!
+        t rt-moves
+        PT_SYSCALL 0 rc-resume RT_CALL t.st!
+        monotonic_ns RT_QUICK +
+        let until in
+            begin
+                rc-quick
+                let s in s -1 != if RT_READY t.st! s class nr sum rt-done ret end end
+                monotonic_ns until > if break end
+            again
+        end
+        begin
+            rt-poll
+            t.st@ RT_DONE == if RT_READY t.st! monotonic_ns g_rt_since! t.pend@ class nr sum rt-done ret end
+            rt-other
+            let o in
+                o if monotonic_ns t.since! o t.num@ SW_WAITS nr 8 shl bor rt-to ret end
+            end
+            rt-wait
+        again
+    end
+end
+
+#rt-done [*, status, class, nr | sum] -> [* | why]
+# The thread that runs came back from its system call.
+word rt-done
+    let s class nr sum in
+        s 255 band 127 != if s stop-of ret end
+        get-regs rt-now rt-moved
+        class C_CUT == if W_ENTER 0 rec-way end
+        class nr sum rc-sys-done
+    end
+end
+
+#rt-raw [*] -> [* | status]
+# rc-raw, for the thread that runs: when it calculates for long and another
+# one can go on, it is held (-2: another one is to go on; the thread stands).
+word rt-raw
+    rt-alone? if rc-raw ret end
+    0 thr-at
+    let h:Thr in
+        begin
+            20 for rc-quick dup -1 != if ret end drop end
+            1 h.run! 5 wait-look 0 h.run!
+            rc-quick dup -1 != if ret end drop
+            monotonic_ns g_rt_since @ - RT_LONG > if
+                rt-poll rt-other if rt-halt dup if ret end drop end
+            end
+        again
+    end
+end
+
+#rt-halt [*] -> [* | status]
+# The thread that runs held where it is: -2, or 0 when it came to something
+# the recording knows meanwhile, which it is made to come to again.
+word rt-halt
+    rc-halt -2 0
+    let found late in
+        begin
+            rc-raw
+            let s in
+                s 255 band 127 != if s ret end
+                get-regs
+                s 0x137f == if
+                    # (that was the user's: this one is still to come)
+                    g_ctl_stop @ if g_rc_halt @ g_rc_stale! late late-send s ret end
+                    late late-send found ret
+                end
+                s 8 shr 255 band
+                let sig in
+                    sig 0x85 == if rc-cancel 0 found!
+                    elif s 0x57f == if R_RIP rip 1 - rc-reg! rc-regs! 0 found!
+                    elif sig sync-signal? if 0 found!
+                    else late sig late-add late! end
+                end
+                PT_SYSCALL 0 rc-resume
+            end
+        again
+    end
+end
+
+#rt-slice [*] -> [* | why]
+# The thread that runs stands somewhere in a calculation: another one goes on.
+word rt-slice
+    rc-anew
+    rt-other
+    let o in
+        o not if -1 ret end
+        rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
+        o g_rt_cur @ SW_AFTER rt-to
+    end
+end
+
+#rt-until [* | num] -> [* | why]
+# The others run until the thread does again (-1), or something stops them.
+word rt-until
+    g_rt_want! 0 g_rt_came! 0 g_rc_stepping! bps-insert
+    rc-live-run
+    1 g_rc_stepping! 0 g_rt_want!
+    g_pid @ if bps-remove end
+    rt-stopped
+end
+
+#rt-stopped [* | why] -> [* | why]
+# A stop while the others ran: a breakpoint of theirs is no step.
+word rt-stopped
+    g_rt_came @ if drop -1 ret end
+    dup Stop.trap != if ret end drop
+    rip 1 - bp-at
+    let b in b 0 >= if R_RIP rip 1 - reg! b bp-hide g_hide! end end
+    Stop.other
+end
+
+#rt-kill-one [* | sig] -> [*]
+# The signal for the thread that runs (to a process of one thread: to it).
+word rt-kill-one
+    let sig in
+        g_rt @ g_rc_past @ g_rc_saved @ or not and if g_rt_lead @ g_pid @ sig syscall.tgkill drop
+        else g_pid @ sig kill ignore end
+    end
+end
+
+#rt-over [*] -> [*]
+# The recording is given up, the program is there: its threads as l2db has
+# them without one.
+word rt-over
+    g_rt @ not if ret end
+    g_rt_cur @ g_sig @
+    let cur sig in
+        g_rt @ da_len for i in
+            g_rt @ i da_get
+            let t:Rt in
+                t.tid@ rc-pid!
+                t.st@ RT_CALL == if
+                    PT_INTERRUPT t.tid@ 0 0 pt drop
+                    t.tid@ wait-for nip t.pend! RT_DONE t.st!
+                end
+                get-regs
+                t.st@ RT_DONE == if
+                    t rt-moved
+                    R_RAX reg let r in r -512 <= r -516 >= and R_ORIG reg 0 >= and if rc-rewind end end
+                end
+                PR_SET_TSC PR_TSC_ENABLE rc-prctl
+                PT_SETOPTIONS t.tid@ 0 PT_OPTIONS PT_O_EXITKILL bor pt drop
+            end
+        end
+        g_rt_lead @ g_pid!
+        g_thr_n @
+        let n in
+            thrs-clear
+            g_rt @ da_len for i in
+                g_rt @ i da_get
+                let t:Rt in
+                    t.tid@ thr-new
+                    let h:Thr in
+                        t.num@ h.num!
+                        t.num@ cur == if t.tid@ g_tid! sig h.sig! end
+                    end
+                end
+            end
+            n g_thr_n!
+        end
+        rt-forget
+        g_tid @ g_said! get-regs
+    end
+end
+
+#rt-forget [*] -> [*]
+word rt-forget
+    g_rt @ rts-free 0 g_rt! g_rt_slots @ if g_rt_slots @ da_free 0 g_rt_slots! end 0 g_rt_viewed! 0 g_rt_want!
+end
+
+# ---------------------------------------------------------------------------
+#  The past
+# ---------------------------------------------------------------------------
+
+#rp-rt-set [*, set | cur] -> [*]
+# The threads of the process in the past (a copy of the set).
+word rp-rt-set let s n in g_rp_rt @ rts-free s rts-clone g_rp_rt! n g_rp_cur! end end
+
+#rp-due? [*] -> [* | flag]
+# Another thread goes on here.
+word rp-due?
+    g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
+    let e in
+        e 0 < e g_rc_evs @ da_len >= or if 0 ret end
+        g_rc_evs @ e da_get EV_SWITCH == if g_rc_evs @ e 3 + da_get 255 band SW_WAITS != else 0 end
+    end
+end
+
+#rp-turn [*] -> [* | what]
+# The switch that is the next event: the registers of the other thread.
+word rp-turn
+    g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
+    let e in
+        g_rc_evs @ e 1 + da_get g_rc_evs @ e 2 + da_get g_rc_evs @ e 3 + da_get 255 band
+        let from to how in
+            from g_rp_cur @ != if "another thread" rp-off-way ret end
+            g_rp_rt @ to rts-find
+            let t:Rt in
+                t not if "a thread that is not there" rp-off-way ret end
+                how SW_GONE == if g_rp_rt @ from rts-drop
+                else g_rp_rt @ from rts-find dup if rt-keep else drop end end
+                g_regs @ t.regs@ 216 memcpy 2drop
+                R_ORIG -1 rc-reg! rc-regs! t rt-xs-set
+                to g_rp_cur!
+            end
+        end
+        1 g_rp_ev+! 1 g_rp_emu! 0 g_rp_rep! 0 g_rp_taken!
+        W_EVENT 0 rp-note
+        0 rp-arrive
+        Rp.event
+    end
+end
+
+#rp-new-thread [* | at] -> [*]
+# clone in the past: the thread it made (see rt-new-add).
+word rp-new-thread
+    let p in
+        p @ rt-new
+        let t:Rt in
+            p 8 + @ t.ctid! p 16 + @ t.tid! t.regs@ p 24 + 216 memcpy 2drop
+            t rt-xs-get
+            # (the first of the process: until now it had one)
+            g_rp_rt @ not if
+                4 da_new g_rp_rt!
+                1 g_rp_cur! 1 rt-new let m:Rt in g_rt_lead @ m.tid! g_rp_rt @ m da_push g_rp_rt! end
+            end
+            g_rp_rt @ t da_push g_rp_rt!
+        end
+    end
+end
+
+#rp-until [* | num] -> [* | why]
+# The others go on in the past until the thread does (-1), or something stops
+# them.
+word rp-until
+    g_rt_want! 0 g_rt_came! bps-insert
+    rc-past-run
+    0 g_rt_want!
+    g_pid @ if bps-remove end
+    dup Stop.present == if ret end
+    rt-stopped
+end
+
+#rt-came? [*] -> [* | flag]
+# The thread that is waited for goes on in the past.
+word rt-came?
+    g_rt_want @ if g_rp_cur @ g_rt_want @ == else 0 end dup if 1 g_rt_came! end
+end
+
+#it-out [*, ev | num] -> [* | found]
+# The place looked for goes back to where the thread was when another one went
+# on, the last time before system call number ev.
+word it-out
+    let ev num in
+        while ev g_rc_ev0 @ > do
+            ev 1 - ev!
+            ev g_rc_ev0 @ - EV_CELLS *
+            let e in
+                g_rc_evs @ e da_get EV_SWITCH == g_rc_evs @ e 1 + da_get num == and if
+                    g_rc_evs @ e 3 + da_get 255 band SW_WAITS ==
+                    0
+                    let waits c in
+                        ck-count for i in g_rc_cks @ i da_get Ck.ev@ ev <= if g_rc_cks @ i da_get c! end end
+                        c not if 0 ret end
+                        4 da_new c Ck.ev@ ev < if W_EVENT ev 1 way-add end waits if W_ENTER 0 1 way-add end
+                        let w in c w 0 it-set w da_free end
+                    end
+                    1 ret
+                end
+            end
+        end
+        0
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Shown
+# ---------------------------------------------------------------------------
+
+#rt-set [*] -> [*, set | cur]
+# The threads there are now, or were then.
+word rt-set
+    g_rc @ not if 0 0 ret end
+    g_rc_past @ if g_rp_rt @ g_rp_cur @ else g_rt @ g_rt_cur @ end
+end
+
+#rt-tops [* | rt] -> [*]
+# The tops of the stacks of the thread whose registers g_regs has (see
+# look-at).
+word rt-tops
+    let t:Rt in
+        t.num@ 1 == if g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp! ret end
+        t.tid@ thread-tops
+    end
+end
+
+#rt-view [*] -> [*]
+# The thread that runs is the one looked at.
+word rt-view
+    rt-set
+    let s n in
+        s not if
+            g_rt_viewed @ if
+                g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp! 0 g_rt_viewed!
+                0 thr-at let h:Thr in 1 h.num! end
+            end
+            ret
+        end
+        n g_rt_viewed @ == if ret end
+        n g_rt_viewed!
+        0 thr-at let h:Thr in n h.num! end
+        s n rts-find dup if rt-tops else drop end
+    end
+end
+
+#rt-threads [*] -> [* | said]
+# threads, of a program recorded.
+word rt-threads
+    rt-set g_hide @
+    let s n hide in
+        s not if 0 ret end
+        216 alloc
+        let save in
+            save g_regs @ 216 memcpy 2drop
+            s da_len for i in
+                s i da_get
+                let t:Rt in
+                    t.num@ n == if "* " else "  " end put
+                    t.num@ say-int "  " put t.tid@ say-int "  " put
+                    t.num@ n == if hide else g_regs @ t.regs@ 216 memcpy 2drop 0 end g_hide!
+                    t rt-tops
+                    rip g_hide @ show-frame
+                    g_regs @ save 216 memcpy 2drop
+                end
+            end
+            save 216 free
+        end
+        0 g_rt_viewed! rt-view hide g_hide!
+        1
+    end
+end

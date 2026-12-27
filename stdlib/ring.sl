@@ -22,7 +22,7 @@ struct Ring
     field allocator ptr         # where its memory comes from (0: blk.sl's)
 end                             # (2 * cap cells follow)
 
-#ring_new_in [*, cap:int | A:ptr] -> [* | r:Ring]
+#ring_new_in [*, cap:int | A:ptr] -> [* | own r:Ring]
 # As ring_new, its memory from the allocator A (blk.sl; 0 is ring_new's own).
 word ring_new_in
     let cap a in
@@ -35,7 +35,7 @@ word ring_new_in
 end
 must-use
 
-#ring_new [* | cap:int] -> [* | r:Ring]
+#ring_new [* | cap:int] -> [* | own r:Ring]
 # An empty ring for the last cap cells (at least 1).
 word ring_new 0 ring_new_in end
 must-use

@@ -32,7 +32,7 @@ import http.sl
 import http_async.sl
 
 const DEFAULT_PORT 8080
-const BACKLOG 64
+const BACKLOG 4096
 const REQ_CAP 8192
 const CLIENT_MS 30000
 

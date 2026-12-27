@@ -1050,12 +1050,12 @@ word l2fmt_run
                             p @ pn @ oa @ on @ fa @ fn @ __lf_udiff
                         else
                             check @ if
-                                "would reformat " p @ pn @ str_cat puts
+                                "would reformat " write_buf p @ pn @ puts
                             else
                                 p @ pn @ fa @ fn @ file_write 0 < if
                                     "l2fmt: cannot write " p @ pn @ str_cat eputs 1 ret
                                 end
-                                "formatted " p @ pn @ str_cat puts
+                                "formatted " write_buf p @ pn @ puts
                             end
                         end
                     end

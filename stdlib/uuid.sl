@@ -18,7 +18,7 @@ word uuid4_bytes
     8 + dup c@ 63 band 128 bor c!
 end
 
-#uuid_format [* | bytes:ptr] -> [*, addr:ptr | len:int]
+#uuid_format [* | bytes:ptr] -> [*, own addr:ptr | len:int]
 # The 16 bytes as UUID text, a new string (free it with str_free).
 word uuid_format
     36 strbuf_new swap
@@ -35,7 +35,7 @@ word uuid_format
     drop strbuf_detach
 end
 
-#uuid4 [*] -> [*, addr:ptr | len:int]
+#uuid4 [*] -> [*, own addr:ptr | len:int]
 # A random UUID's text, a new string (free it with str_free).
 word uuid4
     16 alloc dup uuid4_bytes dup uuid_format rot 16 free

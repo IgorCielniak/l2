@@ -828,7 +828,7 @@ word listen_on
         let address in
             defer address hfree end
             address host port sockaddr_ip! not if host "not an address (such as 0.0.0.0 or ::1)" fail end
-            address 128 tcp_listen_sa host checked as Socket
+            address 4096 tcp_listen_sa host checked as Socket
         end
         dup set_nonblocking "the socket" checked drop
     end

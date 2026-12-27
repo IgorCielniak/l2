@@ -7,6 +7,19 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An immediate word in a text that is read on its own (a compile-only word's body, a line at the prompt) sees the tokens before it with `ct-parser-slice`, as elsewhere; it got others or none, and `&show is r` at the prompt failed with a memory fault.
+- `build/bench_runtime --vs-c` compares the benchmarks with the same programs in C (`tools/bench/c`, now one for each), built with `gcc -O2` or the compiler `CC` names.
+- `l2 reduce FILE.sl -- COMMAND` makes a small program out of a large one that still fails in the same way; also `--error CODE`, `--crash`, `--hangs SECONDS`, `--differs -O0 -O3`, and `--fine-with L2S` for a compiler's bug. Each try runs where it can change no file and reach no other process. `l2 fuzz --save` tells the line for a crash it found. See [docs/tools.md](docs/tools.md#a-small-program-that-still-fails).
+- `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
+- `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.
+- `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.
+- `l2 migrate --rule short` writes conditions `A if B else 0 end` and `A if 1 else B end` as `A and-if B end` and `A or-if B end` and adds the import. A value (`n if n 1 - else 0 end`) stays an `if`. `build/asm_same --labels` compares the code made without the names of its labels.
+- Fixed: the body of an `upto`, `range` or `foreach` ended too early when it held a block of a word that registered as an opener (`and-if`, `task-group`).
+- Fixed: `ct-parser-restore` read the rest of the file to go back, and failed where an `:asm` body's comment had an apostrophe.
+- Fixed: `and-if`, `or-if` and other words that look ahead and go back (`ct-parser-restore`) failed in a `compile-only` word.
+- Many labels made by compile-time code (`ct-label-new`: `and-if`, macros of your own) no longer make the compiler slow: 3,000 `and-if`s and `or-if`s took 0.28 s, now 0.10.
+- Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
+- `record` in `l2 db` records programs with several threads, also C's: one runs at a time, the order is part of the recording, and going back is the same each time. `threads` lists them in the past too, `rstep` stays in its thread, `last-write` finds the write of any of them. See [going back](docs/tools.md#going-back) for the limits.
 - `V n+!` adds to a `let` name and `V p.x+!` to a field of a struct through one, as `V total+!` does to a global. The code is that of `n V + n!`. Of two floats it is `f+` where `+` is (with `float.sl`). It also works for the fields of `soa.sl` and `format.sl`, in compile-time code, in eval and in the REPL. Inside the block it comes before a word of that name.
 - `is.sl`: `c is? [' ' | '\t' | '0'..'9']` leaves whether the value is one of some: numbers, characters, ranges, constants, locals, or strings (`a n is? ["if" | "for"]`). It has no jumps for numbers and costs no more than `c A == c B == or`, less with ranges and with four or more elements close to each other. `l2 migrate --rule is` writes such chains anew; it runs only when named.
 - The language server and `lev` (`gr`, `:rename`) find and rename a local in its own block only, with its `n!`, `n+!`, `&n`, `n.x@` and its copy in a quotation. They took every token of that name in all files, and left `n!` as it was.
@@ -88,6 +101,9 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- `realpath` (fs.sl) of a path that does not exist gives address 0 and length 0, with nothing to free (it was an empty string of its own, which callers lost).
+- `-W memory` warns about memory that is used after it was freed, freed twice, freed on one way through a word but not on another, or lost in each round of a loop, and about a word's own buffer (`int>str`'s result) or a string literal that is freed; `-W memory=all` also about what is never freed at all. Both are off by default. See "Memory" in docs/reference/compilation.md.
+- Effect comments can say who frees a value: `own` in front of a result's name (the caller has to) or an input's (the caller gives it away), `tmp` for a result that a later call overwrites. See "Who frees it" in docs/reference/definitions.md.
 - The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
   warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
@@ -96,6 +112,10 @@ l2c's said `(l2c)`).
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
+- `async.sl`, `taskgroup.sl`: a task that starts, ends, is cancelled or has a time limit costs about the same however many others wait. With 5000 idle connections `examples/http_server_async.sl` takes 0.1 ms of processor time for a request on a new connection, 3 ms before.
+- `ev_sched_run` (`evloop.sl`) costs what `sched_run` does, a third to a half of before, and goes over to `epoll` as it does. A task may wait for a descriptor that the loop watches too.
+- The servers in `examples/` let 4096 clients wait to be accepted (`tcp_listen`'s backlog; 16 to 128 before). When more came at once than fit, the rest were kept waiting for a second.
+- Fixed: with `--check-memory`, a program could crash when a task ended from outside freed memory in its outermost word.
 - `async.sl`: `sched_run` goes over from `poll` to `epoll` by itself when many tasks wait and few are ready at a time. A server with 5000 connections of which 50 are busy takes a quarter of the processor time for a request. Nothing changes for few descriptors.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
@@ -143,7 +163,7 @@ l2c's said `(l2c)`).
 - Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
 - Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - Fixed: lev: a map for Alt and a letter (`<M-h>`) in normal or visual mode never ran.
-- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it.
+- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it. The same for registers and `byte`, `qword`: nothing in an `:asm` body is renamed.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

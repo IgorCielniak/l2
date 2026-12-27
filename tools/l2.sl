@@ -74,6 +74,8 @@ word usage
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 reduce FILE.sl -- COMMAND       the smallest program for which COMMAND still ends with 0; also
+                                       --error CODE, --crash, --hangs SECONDS, --differs -O0 -O3 (--help)
     l2 migrate --rule NAME PATH...     source written anew for a change of the language, as
                                        bytes: c@ and c! as u8@ and u8! (--write changes it)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
@@ -342,6 +344,10 @@ end
 # The strings of FROM added to the list.
 word append strlist_extend end
 
+#tool-source [*, name | name_len] -> [*, addr | len]
+# The name its source has in tools/, without the .sl.
+word tool-source 2dup "l2migrate" streq if 2drop "migrate" end end
+
 #tool [*, name | name_len] -> [*, addr, len | ok]
 # A tool written in L2 (tools/NAME.sl): installed in the tree (tools/NAME),
 # else build/NAME, built by l2s when it is missing or older than its
@@ -350,13 +356,13 @@ word tool
     let na nn in
         "tools/" na nn str_cat root-path
         2dup is_file? if 1 ret end
-        ".sl" str_cat
+        2drop "tools/" na nn tool-source str_cat ".sl" str_cat root-path
         "build/" na nn str_cat root-path
         let sa sn ba bn in
             sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
             # (its parts beside it: l2db_record.sl)
-            "tools" root-path na nn "_" str_cat newest-of max
+            "tools" root-path na nn tool-source "_" str_cat newest-of max
             ba bn is_file? if
                 ba bn file_mtime <= if ba bn 1 ret end
             else
@@ -1401,8 +1407,8 @@ word words split_ws end
 #laws? [* | file:str] -> [* | flag]
 # Whether a file has a law (law.sl) of its own.
 word laws?
-    file_read let a n res in
-        res 0 < if 0 ret end
+    file_read not if 2drop 0 ret end
+    let a n in
         a n "law " starts_with? a n "trusted-law " starts_with? or a n "\nlaw " contains? or a n "\ntrusted-law " contains? or
         a n str_free
     end
@@ -1799,8 +1805,9 @@ word commented-above?
                 let a an in
                     an 0 == if 0 ret end
                     a c@ '#' != if 0 ret end
-                    a an "#" na nn str_cat " " str_cat starts_with? if 1 ret end
-                    a an "# " na nn str_cat " " str_cat starts_with? if 1 ret end
+                    a 1 + an 1 - " " strip_prefix drop let b bn in
+                        bn nn > if b nn na nn streq b nn + c@ 32 == and if 1 ret end end
+                    end
                 end
                 k k @ 1 - !
             again
@@ -1898,6 +1905,7 @@ word effects-file
         fa @ fn @ realpath 0 < if 2drop "l2: effects: cannot find " fa @ fn @ str_cat eputs 1 ret end
         g_compiler @ da_clone fa @ fn @ strlist_push "--emit-effects" strlist_push command cmd_capture
         with pa pn oa on ea en code in
+            defer pa @ pn @ str_free oa @ on @ str_free ea @ en @ str_free end
             code @ 0 != if
                 ea @ en @ ewrite_buf "l2: effects: " fa @ fn @ str_cat " does not compile" str_cat eputs 1 ret
             end
@@ -1929,8 +1937,8 @@ word effects-file
                                     at @ i @ 1 + 8 * + @
                                     with ci in
                                         ci @ if
-                                            fa @ fn @ ":" str_cat i @ 1 + int>str str_cat ": " str_cat
-                                            cs @ ci @ 1 - strlist_get str_cat puts
+                                            fa @ fn @ write_buf ":" write_buf i @ 1 + int>str write_buf ": " write_buf
+                                            cs @ ci @ 1 - strlist_get puts
                                         end
                                     end
                                 end
@@ -1942,7 +1950,6 @@ word effects-file
                 end
                 ta @ tn @ str_free
             end
-            pa @ pn @ str_free oa @ on @ str_free ea @ en @ str_free
             0
         end
     end
@@ -2022,6 +2029,8 @@ word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+# (in l2's place: Ctrl-C and a signal are for it)
+word cmd-reduce "l2reduce" cmd-tool-exec end command "reduce"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 
 #cmd-rewrite [* | args] -> [* | code]
@@ -2065,7 +2074,7 @@ word clean-cache
     let dry in
         dry if
             cache_entries let l in
-                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left write_buf "  " write_buf e entry_path puts end end
+                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left 2dup write_buf str_free "  " write_buf e entry_path puts end end
                 l da_len "entry" "entries" counted ", " str_cat l cache_total bytes str_cat puts
             end
         else
@@ -2268,7 +2277,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge migrate bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

@@ -468,7 +468,7 @@ word strbuf_printf
 end
 takes-format
 
-#sprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*, addr:ptr | len:int]
+#sprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*, own addr:ptr | len:int]
 # The formatted text as a new string (NUL-terminated); free it with
 # str_free.
 word sprintf

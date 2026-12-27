@@ -9,6 +9,7 @@
 import stdlib.sl
 import async.sl
 import errno.sl
+import evloop.sl
 import except.sl
 import fs.sl
 import linux.sl
@@ -386,5 +387,272 @@ test-each "at random: what the tasks do, in order, is what they do with poll()" 
             log @ strbuf_str polled assert-str=
         end
         log @ strbuf_free
+    end
+end
+
+# ---- What one task costs beside them ----
+
+#calls-for [*, op | most:int] -> [*]
+# op, 20 times, tells epoll of a descriptor at most `most` times each: what waits
+# and has not changed is not told again.
+word calls-for
+    let op most in
+        2 for op qcall end
+        epoll? assert-true
+        sched_current 136 + @ 8 + @
+        let before in
+            20 for op qcall end
+            epoll? assert-true
+            # (some for all: a look at them may come in between)
+            sched_current 136 + @ 8 + @ before - most 20 * 5 + assert<=
+        end
+    end
+end
+
+word idle-end crowd @ @ as Fd await_readable end
+word op-task task-group q( 0 drop ) task_start end end
+word op-client
+    new_pipe let r w in
+        task-group
+            q( r | 30000 task-group-ms r @ as Fd get 1 assert= end ) task_start
+            yield w put
+        end
+        r close ignore w close ignore
+    end
+end
+word op-limit 30000 task-group-ms yield end end
+word op-cancel task-group q( idle-end ) task_call yield task_cancel end end
+word op-cancel-new task-group q( idle-end ) task_call task_cancel end end
+word op-cancel-group
+    try
+        task-group q( idle-end ) task_start yield task_group_current task_group_cancel end
+    catch ECANCELED neg assert= end
+end
+
+word costs
+    q( op-task ) 1 calls-for
+    q( op-client ) 8 calls-for
+    q( op-limit ) 3 calls-for
+    q( op-cancel ) 2 calls-for
+    q( op-cancel-new ) 2 calls-for
+    q( op-cancel-group ) 2 calls-for
+end
+test "a task that starts, ends, has a time limit or is cancelled: only its own descriptors are told to epoll" &costs 1 many end
+
+global sleeper
+word set-from-outside
+    new_pipe let r w in
+        0 done!
+        task-group
+            q( current_task sleeper! task_park done 1 +! ) task_start
+            3 for yield end
+            sleeper @ let t in t 56 + r ! t 64 + POLLIN ! t TASK_WAITING task_set_status end
+            5 for yield end done @ 0 assert=
+            w put
+            5 for yield end done @ 1 assert=
+        end
+        r get 1 assert=
+        # (by one in a later slot, and then no task can run)
+        task-group
+            q( current_task sleeper! task_park done 1 +! ) task_start
+            q( r w |
+                sleeper @ let t in t 56 + r @ ! t 64 + POLLIN ! t TASK_WAITING task_set_status end
+                1 async_sleep_ms
+                w @ as Fd put
+                5 for yield end done @ 2 assert=
+            ) task_start
+        end
+        epoll? assert-true
+        r close ignore w close ignore
+    end
+end
+test "a task that another one has wait (task_set_status) waits" &set-from-outside 1 many end
+
+# ---- One that ends while others wait ----
+
+word ends-beside-others
+    new_pipe let r w in
+        0 done! 0 log!
+        task-group
+            q( r | defer log 1 +! end r @ as Fd await_readable done 100 +! ) task_call
+            3 for q( r | r @ as Fd await_readable done 1 +! ) task_start end
+            q( r | try 1 task-group-ms r @ as Fd await_readable done 100 +! end catch ETIMEDOUT neg assert= log 10 +! end ) task_start
+            3 for yield end
+            task_cancel
+            while log @ 11 < do 1 async_sleep_ms end
+            done @ 0 assert=
+            w put
+            5 for yield end
+            done @ 3 assert= log @ 11 assert=
+        end
+        epoll? assert-true
+        r close ignore w close ignore
+    end
+end
+test "a task that is cancelled, or whose time is up, while others wait for the same descriptor" &ends-beside-others 1 many end
+
+word same-turn
+    0 done!
+    50 for
+        new_pipe let r w in
+            task-group
+                q( r | r @ as Fd await_readable done 1000 +! ) task_call
+                yield
+                # (all this before any other task runs)
+                task_cancel
+                r close ignore w close ignore
+                new_pipe let r2 w2 in
+                    r2 r assert=
+                    q( r2 | r2 @ as Fd get 1 assert= done 1 +! ) task_start
+                    3 for yield end
+                    w2 put
+                    5 for yield end
+                    r2 close ignore w2 close ignore
+                end
+            end
+        end
+    end
+    done @ 50 assert=
+    epoll? assert-true
+end
+test "a number closed and used again by a new task in the same turn" &same-turn 1 many end
+
+const LIMITED 1500
+test "1500 tasks that wait, each with a time limit: one more costs what it costs alone, and each is told once that its time is up"
+    new_pipe let r w in
+        0 done! 0 log!
+        task-group
+            LIMITED for i in
+                # (every third one's time is up soon)
+                r syscall.dup i 3 % 0 == if 300 else 600000 end
+                let fd ms in
+                    q( fd ms |
+                        defer fd @ as Fd close ignore end
+                        try ms @ task-group-ms fd @ as Fd await_readable done 1 +! end
+                        catch ETIMEDOUT neg assert= log 1 +! end
+                    ) task_start
+                end
+            end
+            50 for yield end
+            epoll? assert-true
+            sched_current 136 + @ 8 + @
+            let before in
+                20 for op-task op-limit op-client end
+                # (and those whose time was up meanwhile, twice each at most)
+                sched_current 136 + @ 8 + @ before - 12 20 * log @ 2 * + 5 + assert<=
+            end
+            while log @ LIMITED 3 / < do 5 async_sleep_ms end
+            log @ 500 assert= done @ 0 assert=
+            w put
+            while done @ 1000 < do yield end
+            log @ 500 assert=
+        end
+        r close ignore w close ignore
+    end
+end
+
+# ---- Slots ----
+
+test "a task gets the slot of a finished one whenever there is one, also as the scheduler grows"
+    7 srand
+    task-group
+        0 let peak in
+            400 for
+                rand 12 % for
+                    task_group_current task_group_count 1 + peak max peak!
+                    q( rand 40 % for yield end ) task_start
+                end
+                yield
+            end
+            peak 100 assert>
+            sched_current sched_task_count peak 1 + assert=
+        end
+    end
+end
+
+# (each runs until it first waits)
+test "tasks cancelled before they ran end there, also when the scheduler grows meanwhile"
+    0 done!
+    task-group
+        200 for i in
+            q( done 1 +! 1000 async_sleep_ms ) task_call
+            i 3 % 0 == if task_cancel else drop end
+        end
+        3 for yield end
+        done @ 200 assert=
+        task_group_current task_group_count 133 assert=
+        task_group_current task_group_cancel
+    end
+end
+
+# ---- ev_sched_run ----
+
+global ticks
+global loop_now
+word on-the-loop
+    0 done! 0 ticks!
+    ev_new let loop in
+        loop loop_now!
+        loop 1 1 q( drop ticks 1 +! ) ev_timer ignore
+        loop 8 sched_new &loop-tasks sched_spawn ev_sched_run sched_free
+        loop ev_count 1 assert=
+        loop ev_free
+    end
+    done @ 200 assert=
+    ticks @ 1 assert>=
+end
+word loop-work
+    new_pipe let r w in
+        200 for
+            task-group q( r | r @ as Fd get 1 assert= done 1 +! ) task_start yield w put end
+        end
+        # (the timer's turn too, by its descriptor alone)
+        3 for 2 async_sleep_ms end
+        # (and alone, when all have been looked at: that is 12 ms after a task ran)
+        loop_now @ 100 0 q( drop sleeper @ task_wake ) ev_timer ignore
+        current_task sleeper! task_park
+        r close ignore w close ignore
+    end
+    epoll? assert-true
+end
+word loop-tasks &loop-work 1 many end
+test "on an event loop: its timer and the tasks, with epoll beside many that wait" &on-the-loop call end
+
+word loop-only-parked
+    ev_new let loop in
+        loop 5 0 q( drop sleeper @ task_wake ) ev_timer ignore
+        loop 8 sched_new &parks sched_spawn ev_sched_run sched_free
+        loop ev_free
+    end
+end
+word parks current_task sleeper! task_park done 1 +! end
+test "on an event loop: a watcher wakes the only task, which is parked"
+    0 done! loop-only-parked done @ 1 assert=
+end
+test "on an event loop: tasks that all wait for each other, and no watcher"
+    assert-raises ( ev_new 8 sched_new &parks sched_spawn ev_sched_run drop )
+end
+
+test "on an event loop: a task waits for a descriptor that a watcher has too, and for a file"
+    new_pipe let r w in
+        0 done! 0 ticks!
+        ev_new let loop in
+            loop r EPOLLIN q( drop ticks 1 +! ) ev_on_fd let watcher in
+                loop 8 sched_new
+                q( r w watcher |
+                    task-group
+                        q( r | r @ as Fd await_readable done 1 +! ) task_start
+                        q( "/proc/self/exe" file_open_read let f:Fd in f get 8 assert= f close ignore done 10 +! end ) task_start
+                        5 for yield end
+                        done @ 10 assert= ticks @ 0 assert=
+                        w @ as Fd put
+                        while done @ 11 < ticks @ 0 == or do yield end
+                        watcher @ ev_cancel
+                    end
+                ) swap over &qcall swap sched_spawn_arg nip ev_sched_run sched_free
+            end
+            loop ev_free
+        end
+        r close ignore w close ignore
     end
 end

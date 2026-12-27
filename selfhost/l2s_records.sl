@@ -42,7 +42,7 @@ struct LogOp
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
                             # word's address, 16 a float literal
-    field a 8               # its value, or its name
+    field a 8               # its value, or its name (a string: 1 for "")
     field n int             # the name's length
     field line int
     field col int
@@ -495,6 +495,15 @@ struct ReadToken
     field line int          # above its 32 bits the latest state with text injected
                             # there (see pl-push)
     field rest ReadState*
+end
+
+# A hook or an immediate word running in a text read on its own (own-enter).
+struct OwnText
+    field first int         # its first position
+    field shift int         # how far its positions are past those of the text around
+    field top int           # that one's pl-top and pl-floor
+    field floor int
+    field up OwnText*       # the one that the text around is read by (0: none)
 end
 
 # A state of the reader with text injected (ptop-at).

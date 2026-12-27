@@ -3050,7 +3050,13 @@ test "the example that keeps sessions: they are there in the next server"
             "split-window -h -l 30 -c /usr ; split-window -c /" mux-ok drop drop
             "new-window -n b -c /etc" mux-ok drop drop
             look mux-ok 2dup "work:1_b_80x24_/etc" assert-contains drop drop
-            1200 sleep_ms
+            # (saved at intervals: when the last window is in the file)
+            0 let kept in
+                200 for kept not if
+                    ".local/state/l2/mux-sessions" scratch-path file_read ignore "/etc" contains? kept! 50 sleep_ms
+                end end
+                kept assert-true
+            end
         ) with-server
         q( look |
             "new -d -s other" mux-ok drop drop

@@ -707,6 +707,8 @@ The rule `is` runs only when it is named: `l2 migrate --rule is --write .`
 - An element is a number, a character, a constant's name or a local.
 - `import is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
 - A chain with a comment in it is listed and left.
+- `immediate` and `compile-only` words stay: a range is one `u<`, an `:asm` word, which compile-time code runs
+  slower than `>=` and `<=`. So does a file with a word `is?` of its own.
 
 ## The REPL
 

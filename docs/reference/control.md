@@ -413,7 +413,8 @@ A mistake between the brackets is the error `is-invalid`.
 For numbers the code has no jumps. Elements side by side become one range, a range is one
 comparison, and four or more that lie within 64 of each other are one test of a bit. It costs no
 more than `c A == c B == or` written out, and less with ranges or many elements. For strings it is a `match`,
-so it does not work with the strings of `immediate` and `compile-only` words; with their numbers it does.
+so it does not work with the strings of `immediate` and `compile-only` words; with their numbers it does,
+though a range is slower there than `>=` and `<=` (its `u<` is an `:asm` word).
 
 ## `match` in compile-time code
 

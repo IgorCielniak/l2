@@ -1,5 +1,5 @@
 # l2effect - the stack effects written above words,
-# `[*, dst:ptr, src:ptr | int:any] -> [* | ptr]`, for the tools: where one stands,
+# `[*, dst:ptr, src:ptr | int] -> [* | ptr]`, for the tools: where one stands,
 # its text on one line, and its items without what a tool does not count
 # (`[*, dst:ptr, src:ptr | int] -> [* | ptr]`).
 #
@@ -109,8 +109,8 @@ word _ll_no_registers
     end
 end
 
-# An effect written above a word, `[* | int:a] -> [* | int:a]` with its return stack's
-# (`R: [* | int:any] -> [*]`) behind it, starts at the offset: where it ends (-1:
+# An effect written above a word, `[* | int] -> [* | int]` with its return stack's
+# (`R: [* | int] -> [*]`) behind it, starts at the offset: where it ends (-1:
 # none does).
 [*, text:ptr, text_len:int | at:int] -> [* | end:any]
 word _ll_effect_at

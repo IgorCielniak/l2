@@ -350,10 +350,14 @@ word help-options
     end
 end
 
+# `compile`, with no option of its own: --help is about the other one there is.
+[*] -> [* | cmd:ptr]
+word plain-compile root compiler-path _sup_command end
+
 @timeout 600000
 test "--help"
     # (no other option: one would be what --help is about)
-    compile "--help" cmd_arg run
+    plain-compile "--help" cmd_arg run
     assert-ok
     tout "usage: " "l2s" str_cat assert-contains
     # Every option it lists is one the compiler takes.
@@ -637,7 +641,7 @@ test-each "print-and-exit options win"
     ( "--docs-query;str_cat;--check-integrity" "ok\n" )
     ( "--clean;--docs-query;str_cat;-o;x" "str_cat " )
     let aa an ea en in
-        compile aa an semi-args temp-dir run
+        plain-compile aa an semi-args temp-dir run
         assert-ok
         tout ea en assert-starts-with
     end
@@ -701,13 +705,13 @@ end
 # name on the first line.
 @timeout 600000
 test "--help OPTION"
-    compile "--help" cmd_arg run
+    plain-compile "--help" cmd_arg run
     tout help-options
     let sl in
         sl strlist_len for j in
             j sl swap strlist_get
             let o on in
-                compile "--help" cmd_arg o on cmd_arg run
+                plain-compile "--help" cmd_arg o on cmd_arg run
                 o on ": " str_cat rc int>str str_cat o on ": 0" str_cat assert-str=
                 tout "examples:\n" assert-contains
                 tout 2dup "\n" index_of 0 max nip o on index_of 0 >= assert-true
@@ -715,13 +719,13 @@ test "--help OPTION"
         end
     end
     # (--help --help: --help's own; an option there is none of: refused)
-    compile "--help" cmd_arg "--help" cmd_arg run
+    plain-compile "--help" cmd_arg "--help" cmd_arg run
     tout "-h, --help [OPTION]" assert-starts-with
-    compile "-o" cmd_arg "x" cmd_arg "--help" cmd_arg run
+    plain-compile "-o" cmd_arg "x" cmd_arg "--help" cmd_arg run
     tout "-o OUTPUT\n" assert-starts-with
-    compile "--help" cmd_arg "-O3" cmd_arg run
+    plain-compile "--help" cmd_arg "-O3" cmd_arg run
     tout "-O3\n" assert-starts-with
-    compile "--help" cmd_arg "--frobnicate" cmd_arg run
+    plain-compile "--help" cmd_arg "--frobnicate" cmd_arg run
     rc 2 assert=
     terr "[error] --help: no option --frobnicate (--help lists them)" assert-contains
 end

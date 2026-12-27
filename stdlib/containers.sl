@@ -115,9 +115,15 @@ template Vec(T)
     # Element i, or default when the Vec has no such one.
     inline word Vec.get_or da_get_or as T end
 
-    #Vec.set [*, v:Vec, x:T | i:int] -> [*]
+    #Vec.set_at [*, v:Vec, i:int | x:T] -> [*]
     # Makes x element i.
-    inline word Vec.set da_set end
+    inline word Vec.set_at da_set_at end
+
+ifndef L2_NO_OLD_NAMES
+    #Vec.set [*, v:Vec, x:T | i:int] -> [*]
+    # Vec.set_at, by its older name and with the value first.
+    inline word Vec.set swap da_set_at end
+endif
 
     #Vec.last [* | v:Vec] -> [* | x:T]
     # The last element (0 when there is none).
@@ -230,9 +236,15 @@ template Queue(T)
     # Element i from the front.
     inline word Queue.get dq_get as T end
 
-    #Queue.set [*, q:Queue, i:int | x:T] -> [*]
+    #Queue.set_at [*, q:Queue, i:int | x:T] -> [*]
     # Makes x element i from the front.
-    inline word Queue.set dq_set end
+    inline word Queue.set_at dq_set_at end
+
+ifndef L2_NO_OLD_NAMES
+    #Queue.set [*, q:Queue, i:int | x:T] -> [*]
+    # Queue.set_at, by its older name.
+    inline word Queue.set dq_set_at end
+endif
 
     #Queue.clear [* | q:Queue] -> [* | q:Queue]
     inline word Queue.clear dq_clear as Queue end

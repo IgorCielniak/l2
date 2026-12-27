@@ -1,0 +1,11 @@
+re:^\s+add qword \[rbp - \d+\], 1001$
+re:^\s+add qword \[rbp - \d+\], -1002$
+re:^\s+add \[rbp - \d+\], r\w+$
+re:^\s+sub \[rbp - \d+\], r\w+$
+re:^\s+sub qword \[rbp - \d+\], -2147483648$
+re:^\s+add r\w+, 1004$
+re:^\s+add qword \[rbp - \d+\], 1$
+re:^\s+add qword \[rbp - \d+\], -1$
+re:^\s+add qword \[r\w+\], 1006$
+re:^\s+add qword \[r\w+\], -1007$
+re:^\s+mov qword \[r\w+\], 1008$

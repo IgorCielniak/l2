@@ -361,7 +361,7 @@ word main \"  hi \" show 5 more puti cr 0 end
 " becomes
 end
 
-test "a with local c, whose c! would hide the word c!"
+test "a with local that has the name of a byte's words"
     "word fill
     with p c in
         «p @ c @ c!

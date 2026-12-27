@@ -13850,11 +13850,23 @@ word for-named?
     end
 end
 
+global li-lit-at        # the token of that literal
+
+#lit-before? [*] -> [* | flag:flag]
+# The token before this one is an integer.  (The count alone does not tell: the
+# body of a word that is copied in, as cr's `10 putc`, has tokens too.)
+word lit-before?
+    li-lit-tc @ 1 + tok-count @ == not if 0 ret end
+    tok-count @ 2 - let before in
+        before tok-logged? if before log-at ReadToken.at@ li-lit-at @ == else 1 end
+    end
+end
+
 #compile-loop-index [*] -> [*]
 # `K loop-index`: the literal just compiled taken back, the index of the
 # for loop K out pushed.
 word compile-loop-index
-    li-lit-tc @ 1 + tok-count @ == if lit-taken? else 0 end not if
+    lit-before? if lit-taken? else 0 end not if
         "[parser-loop-index-invalid] 'loop-index' takes the loop's number, a literal right before it: K loop-index (0 the innermost for loop)" fail-tok
     end
     lg-untake-lit
@@ -16864,11 +16876,25 @@ word let-store-notes
     hw-told @ if drop else tok-len @ swap - hs-note end
 end
 
+global hw-said      # the tokens hides-word-warn told of (by their addresses)
+
+#hides-word-said? [* | name:ptr] -> [* | flag:flag]
+# The token was told of: one in a defer's body is read at each way out.
+word hides-word-said?
+    hw-said @ 0 == if 64 smap_new_borrowed hw-said! end
+    8 halloc let key:ptr in
+        key swap !
+        hw-said @ key 8 smap_has? nip if 1 ret end
+        hw-said @ key 8 1 smap_set drop 0
+    end
+end
+
 #hides-word-warn [*, name:ptr, name-n:int, file:File, line:int | column:int] -> [*]
 word hides-word-warn
     "local-hides-word" 0 0 warn-off? if 2drop 2drop drop ret end
     1 hw-told!
     let a n f l c in
+        a hides-word-said? if ret end
         lint-s ct-tb-n @ !
         n 2 > if a n + 2 - c@ '+' == else 0 end let adds in
             "`" tb-append a n tb-append adds if "` adds to the local `" else "` sets the local `" end tb-append
@@ -16881,6 +16907,8 @@ end
 #hides-word-late [*] -> [*]
 # The words of such names that the same file defines after the local was set.
 word hides-word-late
+    # (a later text may stand where this one was)
+    hw-said @ if hw-said @ smap_free 0 hw-said! end
     hw-seen @ 0 == if ret end
     hw-seen @ smap_free 0 hw-seen!
     hw-first @
@@ -16924,7 +16952,11 @@ end
 word let-add-access
     let i in
         i locals entry Local.flags@ 2 band if let-add-refused end
-        i 0 let-access let-plus i 1 let-access
+        let-add-lit let v taken in
+            i 0 let-access
+            taken if v let-add-lit-put end
+            let-plus i 1 let-access
+        end
     end
 end
 
@@ -16938,6 +16970,17 @@ word let-add-refused
         s tb-take str-text fail-tok
     end
 end
+
+#let-add-lit [*] -> [*, v:int | taken:flag]
+# The integer right before NAME+!, taken back: it is put after the name is read,
+# so `3 n+!` is the code of `n 3 + n!` (an add of a number, where the number
+# stands last).
+word let-add-lit
+    lit-before? if lit-taken? else 0 end if lg-untake-lit lit-val @ 1 else 0 0 end
+end
+
+#let-add-lit-put [* | v:int] -> [*]
+word let-add-lit-put dup 1 swap 0 lg-op push-value end
 
 #let-plus [*] -> [*]
 # NAME+!'s add: + (of two floats f+, as where + is written).
@@ -17284,7 +17327,7 @@ word compile-token
         end
         ret
     end
-    parse-number if dup 1 swap 0 lg-op li-lit-tc tok-count @ ! push-value ret end
+    parse-number if dup 1 swap 0 lg-op li-lit-tc tok-count @ ! tok @ li-lit-at! push-value ret end
     drop
     leading-zero? if
         ct-tb-n @
@@ -83025,8 +83068,8 @@ endif
     "                      must-use, or a file" say
     "                      plugins/lint/NAME.sl), or all;" say
     "                      -W no-NAME turns one off (must-use, null-read," say
-    "                      kinds, implicit-compile-only, local-hides-word and" say
-    "                      skipped-else are on by default)" say
+    "                      kinds, implicit-compile-only, skipped-else and" say
+    "                      local-hides-word are on by default)" say
     "  --lint              every warning and lint (as -W all)" say
     "  --Werror            treat all warnings as errors" say
     "  --docs [FILE]       list the documented words (a `#name [...] -> [...]`" say

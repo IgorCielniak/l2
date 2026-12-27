@@ -74,7 +74,8 @@ struct Op
                             # numbers, 11 a return, 14 a word's address, 15 and 16 a match's
                             # choice and its end, 17 another
     field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string; a label's: 1 one
-                            # jumped back to (ir_body_facts)
+                            # jumped back to (ir_body_facts); a word's: 1 a + whose operands
+                            # are taken in turn (ssa-turned-sum?)
     field loc 8             # its place: a token of l2s's
     field data 8            # its value, name or label
     field data_end 8        # a loop's second label; a word's Word once looked up (ir_op_word)
@@ -2553,6 +2554,56 @@ word ssa-chk-enter
     end
 end
 
+#ssa-op-word? [*, p:CodeOp, i:int, w:ptr | n:int] -> [* | flag:flag]
+# Op i calls the word of the name.
+word ssa-op-word?
+    let p i w n in p i CodeOp.[] let o:CodeOp in o.kind@ 7 == if o.x@ o.y@ w n s= else 0 end end end
+end
+
+#ssa-op-cell? [*, p:CodeOp, i:int | j:int] -> [* | flag:flag]
+# Ops i and j are the address of one local's cell.
+word ssa-op-cell?
+    let p i j in
+        p i CodeOp.[] p j CodeOp.[] let a:CodeOp b:CodeOp in
+            a.kind@ 17 == b.kind@ 17 == and a.x@ b.x@ == and a.y@ b.y@ == and
+        end
+    end
+end
+
+#ssa-op-field? [*, p:CodeOp, i:int | j:int] -> [* | flag:flag]
+# Op i reads a field, S.F@, and op j sets it, S.F!.
+word ssa-op-field?
+    let p i j in
+        p i CodeOp.[] p j CodeOp.[] let a:CodeOp b:CodeOp in
+            a.kind@ 7 == b.kind@ 7 == and a.y@ b.y@ == and a.y@ 1 > and not if 0 ret end
+            a.x@ b.x@ let g:ptr s:ptr in
+                g a.y@ + 1 - c@ '@' == s b.y@ + 1 - c@ '!' == and not if 0 ret end
+                g a.y@ 1 - s b.y@ 1 - s=
+            end
+        end
+    end
+end
+
+#ssa-turned-sum? [*, p:CodeOp, i:int | n:int] -> [* | flag:flag]
+# Op i is the + of `V x + x!` or `V p.f@ + p.f!` (what V x+! and V p.f+! are): it
+# is written as that of `x V + x!`, as the operand on the left is the one whose
+# register the sum gets.
+word ssa-turned-sum?
+    let p i n in
+        i 2 < i 3 + n >= or if 0 ret end
+        p i "+" ssa-op-word? not if 0 ret end
+        p i 1 - "@" ssa-op-word? if
+            p i 2 - i 1 + ssa-op-cell? not if 0 ret end
+            p i 2 + "swap" ssa-op-word? not if 0 ret end
+            p i 3 + "!" ssa-op-word? ret
+        end
+        i 3 < i 4 + n >= or if 0 ret end
+        p i 1 - i 4 + ssa-op-field? not if 0 ret end
+        p i 3 - i 1 + ssa-op-cell? not if 0 ret end
+        p i 2 - "@" ssa-op-word? p i 2 + "@" ssa-op-word? and p i 3 + "swap" ssa-op-word? and
+    end
+end
+
 #ssa-def-make [* | entry:Entry] -> [* | Definition]
 # The form's definition of a word of code.
 word ssa-def-make
@@ -2616,6 +2667,7 @@ word ssa-def-make
                             # (the kind of the op, plus 1: the reason given)
                             p i CodeOp.[] CodeOp.kind@ 1 + d.l2s_refused!
                         end
+                        p i n ssa-turned-sum? if d.body.data@ d.body.len@ 1 - Op.[] 1 Op.lit_kind! end
                         i 1 + i!
                     end
                 end

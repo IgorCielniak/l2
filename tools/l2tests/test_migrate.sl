@@ -1324,7 +1324,7 @@ test-each "x V + x! as V x+!"
     ( "code" "a b 2 * + a! a a 2 * + a! a one + a! a \"ab\" nip + a!" "b 2 * a+! a 2 * a+! one a+! \"ab\" nip a+!" )
     ( "an if" "a b if 1 elif a if 2 else 3 end + a!" "b if 1 elif a if 2 else 3 end a+!" )
     ( "the name last" "b a + a! 2 dup a + a! drop" "b a+! 2 dup a+! drop" )
-    ( "over lines" "a\n        b 1 +\n        +\n    a!" "b 1 +\n        a+!" )
+    ( "over lines" "a\n        b 1 +\n        +\n    a!" "    b 1 +\n        a+!" )
     ( "fields" "p.x@ 1 + p.x! p.x@ b 2 * + p.x! p.x@ 1 - p.x! b p.x@ + p.x! p.in.z@ 1 + p.in.z!" "1 p.x+! b 2 * p.x+! -1 p.x+! b p.x+! 1 p.in.z+!" )
     ( "a text's cells" "\"ab\" let s:str in s.ptr 1 + s.ptr! s.len 1 - s.len! end" "\"ab\" let s:str in 1 s.ptr+! -1 s.len+! end" )
     ( "a string with code" "\"let i in i 1 + i! end\" puts" "\"let i in 1 i+! end\" puts" )

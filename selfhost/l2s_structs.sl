@@ -965,9 +965,12 @@ word let-field
             op SW-ADD == if
                 lf-two-cells
                 a n lf-add-names let ga gn sa sn in
-                    d ga gn SW-GET let-field-word
-                    let-plus
-                    d sa sn SW-SET let-field-word
+                    let-add-lit let v taken in
+                        d ga gn SW-GET let-field-word
+                        taken if v let-add-lit-put end
+                        let-plus
+                        d sa sn SW-SET let-field-word
+                    end
                 end
                 1 ret
             end

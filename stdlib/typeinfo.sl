@@ -58,7 +58,7 @@ word show_any
     end
 end
 
-#print_any [*, v | T:TypeInfo] -> [*]
+#print_any [*, v:any | T:TypeInfo] -> [*]
 # show_any, printed as a line.
 word print_any
     let v ty in 128 strbuf_new v ty show_any dup strbuf_str puts strbuf_free end

@@ -5960,6 +5960,7 @@ word kx-rounds
     9 for i in
         fx-room-reset fx-td 0 !
         fx-tab nwords @ FxRec.size * 0 fill-bytes
+        kx-round-start
         fx-follow-all
         i 5 >= if 5 i - else 3 i - 1 max end kx-level!
         kx-apply

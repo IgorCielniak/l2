@@ -1516,7 +1516,13 @@ word _find_consts
             n 1 - for i in
                 24 halloc dup 24 memzero let p in
                     p 1 ! p 8 + a i 1 + + c@ c!
-                    f 's' p 26 i + "\"" a i 1 + + 1 str_escape str_cat "\"" str_cat _find_const
+                    a i 1 + + 1 str_escape let shown shown_n in
+                        "\"" shown shown_n str_cat let open open_n in
+                            f 's' p 26 i + open open_n "\"" str_cat _find_const
+                            open open_n str_free
+                        end
+                        shown shown_n str_free
+                    end
                 end
             end
         end
@@ -2136,6 +2142,7 @@ word _find_tried
     _find_rows @ strlist_len for i in
         _find_rows @ i strlist_get '\t' split_char let c in
             c 0 strlist_get write_buf "  " write_buf c 4 strlist_get write_buf "  " write_buf c 3 strlist_get puts
+            c strlist_free
         end
     end
 end

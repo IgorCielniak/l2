@@ -19,7 +19,9 @@ end
 word there?
     let name:str in
         sessions let all in
-            all da_len for i in all i da_get as Session "#S" session-format name streq if 1 ret end end
+            all da_len for i in
+                all i da_get as Session "#S" session-format let other:str in other name streq other str_free end if 1 ret end
+            end
         end
         0
     end

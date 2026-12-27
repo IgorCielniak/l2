@@ -240,10 +240,12 @@ word main
                                             end
                                         end
                                     end
+                                    al strlist_free
                                 end
                             end
                         end
                     end
+                    f strlist_free
                 end
             end
         end

@@ -1323,7 +1323,7 @@ word dap-set-variable
                         ElfType.size alloc let t:ElfType in
                             g_inl @ t r 2 dap-ref-cell elf_type drop
                             na nn dap-index let i in
-                                i 0 < i t.count@ >= or if m "no such element" dap-fail ret end
+                                i 0 < i t.count@ >= or if t ElfType.size free m "no such element" dap-fail ret end
                                 t.of@ ty! g_inl @ t ty elf_type drop a i t.size@ * + a! t.size@ 1 max 8 min size!
                             end
                             t ElfType.size free

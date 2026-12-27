@@ -227,7 +227,7 @@ word __scratch
                     l if patterns k strlist_get '|' str_cut drop let pat:str who:str in list pat "left by " who str_cat 0 l __leave list! end end
                 end
             end
-            lists hfree
+            lists hfree uses if uses strbuf_free end
         end
         list
     end

@@ -32,6 +32,26 @@ word told
     end
 end
 
+#main-told [* | text:str] -> [*, addr | len]
+# As told with -W memory, for a text with a main of its own.
+word main-told
+    let text:str in
+        "main.sl" "import stdlib.sl\nimport str.sl\n" text str_cat let a n in a n write-scratch 2drop a n str_free end
+    end
+    scratch l2s-in "main.sl --no-cache --check -W memory" args run
+    256 strbuf_new err lines let sb sl in
+        sl strlist_len for i in
+            sl i strlist_get let a n in
+                a n "warning[warning-memory]: " starts_with? if
+                    sl i 1 + strlist_get ':' split_char 1 strlist_get parse_int drop 1 - sb swap strbuf_append_int drop
+                    sb " " strbuf_append a 25 + n 25 - strbuf_append "\n" strbuf_append drop
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
 #silent [*, text | text_len] -> [*]
 word silent "memory=all" 2swap told "" assert-str= code 0 assert= end
 
@@ -57,6 +77,48 @@ end
 test "lost in each round of a loop"
     "memory" "word f let n in n for i in\n i int>str \"x\" str_cat puts end end end" told
     "3 the memory `str_cat` makes in each round of the loop is never freed\n" assert-str=
+end
+
+test "a for whose rounds a literal gives, its index, a break and a return in it"
+    "memory" "word f 3 for i in i puti end\n 64 halloc let p in p hfree\n p @ puti end end" told
+    "4 the memory `halloc` makes (line 3) is used after it was freed on line 3\n" assert-str=
+    "memory" "word f 3 for i in\n i int>str \"x\" str_cat puts end end" told
+    "3 the memory `str_cat` makes in each round of the loop is never freed\n" assert-str=
+    "memory" "word f let n in n for i in i 3 == if break end i 5 == if ret end end\n 64 halloc let p in p hfree\n p @ puti end end end" told
+    "4 the memory `halloc` makes (line 3) is used after it was freed on line 3\n" assert-str=
+end
+
+test "in main and what it calls once: a loop of 16 rounds or more is told"
+    # (the text's own main is the last: this one is called once, by it)
+    "word once\n 15 for i in i int>str \"x\" str_cat puts end\n 16 for i in i int>str \"x\" str_cat puts end\n 4 for i in 4 for k in k int>str \"x\" str_cat puts end end end"
+    "\nword main once argc let n in\n n for i in i int>str \"x\" str_cat puts end\n 3 for i in i int>str \"y\" str_cat puts end\n \"a\" \"b\" str_cat puts end 0 end\n" str_cat
+    main-told
+    # (the rounds of one loop in another count together)
+    "4 the memory `str_cat` makes in each round of the loop is never freed
+5 the memory `str_cat` makes in each round of the loop is never freed
+7 the memory `str_cat` makes in each round of the loop is never freed
+" assert-str=
+end
+
+test "made in a loop once, when it is not there yet"
+    "word f 0 let n p in n for i in\n p 0 == if 64 halloc p! end p @ puti end p if p hfree end end end" silent
+    "word f 0 let n p in n for i in\n i 3 > if p not if 64 halloc p! end end end p if p hfree end end end" silent
+end
+
+test "through a match, a printf and a list"
+    "memory" "word f let k p in k match [1] => 1 [2] => k match [3] => 4 [_] => 5 end [_] => 2 end puti\n 64 halloc let q in q hfree\n q @ puti end end end" told
+    "4 the memory `halloc` makes (line 3) is used after it was freed on line 3\n" assert-str=
+    "memory" "word f let k in k match\n [1] => 64 halloc let q in q hfree\n q @ puti end\n [2] => 3 puti end end end\nword g let k in k f 64 halloc let p in p hfree p\n @ puti end end end" told
+    "4 the memory `halloc` makes (line 3) is used after it was freed on line 3\n7 the memory `halloc` makes (line 6) is used after it was freed on line 6\n" assert-str=
+    "memory" "import fmt.sl\nword f let n in n for i in\n i \"%d\" sprintf \"%s\" printf end end end" told
+    "4 the memory `sprintf` makes in each round of the loop is never freed\n" assert-str=
+    "memory" "import fmt.sl\nword f \"a\" \"b\" str_cat let a n in a n str_free\n a n \"%s\" printf end end" told
+    "4 the memory `str_cat` makes (line 3) is used after it was freed on line 3\n" assert-str=
+    "memory" "word f [ 1 2 3 ] drop 64 halloc let q in q hfree\n q @ puti end end" told
+    "3 the memory `halloc` makes (line 2) is used after it was freed on line 2\n" assert-str=
+    # (which clause says that there is none is not known)
+    "import fmt.sl\nword f let n in 64 strbuf_new n \"%d\" strbuf_printf let sb in sb strbuf_str puts sb strbuf_free end end end" silent
+    "word f 8 try_halloc let p ok in ok match [0] => [_] => p hfree end end end" silent
 end
 
 test "never freed: only with memory=all"
@@ -159,6 +221,16 @@ test "a word main calls once keeps what it likes; off unless it is asked for"
     scratch l2s-in "memory2.sl --no-cache --check -W memory --Werror" args run code 1 assert= err "error[warning-memory]" assert-contains
 end
 
+test "memory=all says what was not followed"
+    "part.sl" "import stdlib.sl\nimport quot.sl\nword f let q in 1 q qcall end end\nword g 1 drop end\nword main q( drop ) f g 0 end\n" write-scratch 2drop
+    scratch l2s-in "part.sl --no-cache --check -W memory=all" args run code 0 assert=
+    err "[note] -W memory: 2 of 4 words were not followed (names with -v)\n" assert-contains
+    scratch l2s-in "part.sl --no-cache --check -W memory=all -v" args run code 0 assert=
+    err "[note] not followed: 'f' (" assert-contains
+    err "part.sl:3): it runs code whose effect is not known (line 3: `qcall`)\n" assert-contains
+    scratch l2s-in "part.sl --no-cache --check -W memory" args run code 0 assert= err "" assert-str=
+end
+
 test "the marks against the code"
     "memory=marks" "#a [* | n] -> [* | p:ptr]\nword a halloc end\n#b [* | n] -> [* | own p:ptr]\nword b halloc end\n#c [* | own p:ptr] -> [* | n]\nword c @ end\n#d [* | p:ptr] -> [*]\nword d hfree end\n#e [* | p:ptr] -> [* | own q:ptr]\nword e 8 + end\n#x_free [* | p:ptr] -> [*]\nword x_free hfree end\n#h [* | n] -> [* | tmp p:ptr]\nword h halloc end" told
     "3 'a': `p:ptr` is new memory that the caller has to free: mark it `own`\n7 'c': `p:ptr` is only used, and still the caller's: no `own`\n9 'd': `p:ptr` is freed by the word: mark it `own`\n11 'e': `q:ptr` is a part of an input: no `own`\n15 'h': `p:ptr` is new memory that the caller has to free: `own`, not `tmp`\n" assert-str=
@@ -215,4 +287,73 @@ test "the stdlib says who frees it: no mark is missing, none is wrong"
         sb strbuf_detach
     end
     "" assert-str=
+end
+
+#programs-in [*, list, dir:str] -> [* | list]
+# The .sl files of the repository's directory, not of those in it.
+word programs-in
+    let l dir:str in
+        dir root-path listdir let dl in
+            dl dl_len for i in
+                dl i dl_name ".sl" ends_with? if l dir dl i dl_name path_join strlist_push l! end
+            end
+            dl dl_free
+        end
+        l
+    end
+end
+
+#imports-of [*, sb:ptr, dir:str] -> [* | sb:ptr]
+# The import lines of the directory's files, as "/NAME.sl" lines.
+word imports-of
+    let sb dir:str in
+        strlist_new dir programs-in let l in
+            l strlist_len for i in
+                l i strlist_get root-path file_read ignore lines let sl in
+                    sl strlist_len for k in
+                        sl k strlist_get let a n in a n "import " starts_with? if sb "/" strbuf_append a 7 + n 7 - path_base strbuf_append "\n" strbuf_append sb! end end
+                    end
+                end
+            end
+        end
+        sb
+    end
+end
+
+#lost-in [* | list] -> [*, addr | len]
+# What -W memory says of the programs, but the files another one imports (they
+# are checked with it, and may not compile by themselves).
+word lost-in
+    256 strbuf_new 4096 strbuf_new "libs" imports-of "tools" imports-of let l sb seen in
+        l strlist_len for i in
+            l i strlist_get let a n in
+                a n "stdlib" starts_with? if 0 else seen strbuf_str "/" a n path_base str_cat contains? end if continue end
+                l2s "--no-cache --check -W memory" args a n root-path cmd_arg run
+            end
+            err lines let sl in
+                sl strlist_len for k in
+                    sl k strlist_get "[warning-memory]" contains? if
+                        sb sl k 1 + strlist_get trim strbuf_append " " strbuf_append sl k strlist_get strbuf_append "\n" strbuf_append sb!
+                    end
+                end
+            end
+        end
+        sb strbuf_str
+    end
+end
+
+test "nothing of it in the stdlib"
+    strlist_new "stdlib" programs-in lost-in "" assert-str=
+end
+
+test "nothing of it in the libraries and the tools"
+    strlist_new "libs" programs-in "tools" programs-in lost-in "" assert-str=
+end
+
+test "nothing of it in the compiler and the examples"
+    strlist_new "build.sl" strlist_push "selfhost/l2s.sl" strlist_push
+    "examples examples/build examples/build_demo examples/mux examples/serve examples/tutorials" split_ws let dirs in
+        dirs strlist_len for i in dirs i strlist_get programs-in end
+    end
+    lost-in "" assert-str=
 end

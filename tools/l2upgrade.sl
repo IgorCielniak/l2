@@ -214,7 +214,7 @@ word dated "log -1 --date=short --format=%h%x20%x20%ad%x20%x20%s " 2swap str_cat
 # At most max lines of the list, and how many there are more.
 word show-lines
     let sl m r rn in
-        sl strlist_len m min for i in "  " sl i strlist_get r rn "" streq if cut end str_cat puts end
+        sl strlist_len m min for i in "  " write_buf sl i strlist_get r rn "" streq if cut end puts end
         sl strlist_len m > if "  ... and " sl strlist_len m - int>str str_cat " more" str_cat r rn str_cat puts end
     end
 end
@@ -231,7 +231,13 @@ word show-changes
                 ls i strlist_get
                 let a l in
                     a l "- " starts_with? if
-                        ta tn "\n" a l str_cat "\n" str_cat contains? not if fresh a l strlist_push fresh! end
+                        "\n" a l str_cat let line:str in
+                            line "\n" str_cat let whole:str in
+                                ta tn whole contains? not if fresh a l strlist_push fresh! end
+                                whole str_free
+                            end
+                            line str_free
+                        end
                     end
                 end
             end

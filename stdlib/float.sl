@@ -414,7 +414,7 @@ end
 # 1 when x is an integral double.
 word __f_int? dup ftrunc f== end
 
-#__f_ipow [*, x | n] -> [* | y]
+#__f_ipow [*, x:float | n] -> [* | y]
 # x^n by squaring, for an integer n >= 0.
 word __f_ipow
     0x3ff0000000000000 rot rot
@@ -670,7 +670,7 @@ word __f_divk
     drop rdrop
 end
 
-#__f_div10 [* | t] -> [* | sticky]
+#__f_div10 [* | t:int] -> [* | sticky]
 # Divides the number by 10^t (t >= 0), rounding down: nonzero when the
 # remainder was.
 word __f_div10
@@ -1140,7 +1140,7 @@ word f>str_g
     end
 end
 
-#__f_short_at [*, x, p:int | e:int] -> [*, d:int, e:int | flag:flag]
+#__f_short_at [*, x:int, p:int | e:int] -> [*, d:int, e:int | flag:flag]
 # |x|, not 0, rounded to p digits after the first as f>str_e does it: the
 # digits as an integer, the decimal exponent (e: that or a smaller one near
 # it), and whether they read back as |x|; -1 for one that __f_near or __fp_near does not
@@ -1325,7 +1325,7 @@ word __fp_set
     end
 end
 
-#__fp_mul_add [*, b, m | a] -> [*]
+#__fp_mul_add [*, b, m | a:int] -> [*]
 # b = b * m + a (m and a below 2^31).
 word __fp_mul_add
     0

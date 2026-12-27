@@ -922,7 +922,7 @@ word back-lines
     end
 end
 
-#lines-end [*, a, a_len, k | count] -> [* | e]
+#lines-end [*, a, a_len, k:ptr | count] -> [* | e]
 # The offset after COUNT lines from offset k (or the text's end).
 word lines-end
     let a an k c in

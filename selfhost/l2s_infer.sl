@@ -194,7 +194,7 @@ word kx-op
     end
 end
 
-#kx-compare [*, op:LogOp, a | b] -> [*]
+#kx-compare [*, op:LogOp, a:int | b] -> [*]
 # A comparison with a value whose kind is not known.
 word kx-compare
     let o:LogOp a b in

@@ -474,7 +474,7 @@ global __mut_base_out
 # lines' keys (the first the one that ran).
 word recorded-path "tests/optimizer/" PROFILED str_cat ".profile" str_cat root-path end
 
-#row-key [*, raw | address] -> [* | key]
+#row-key [*, raw | address:int] -> [* | key]
 # The key of the line the address is in, by the profile's table of lines (0:
 # none).
 word row-key

@@ -1840,7 +1840,7 @@ word dg-helps
     "parser-unexpected-eof\tthe parser reached end-of-file before closing the current construct\tadd the missing closing token such as `end`, `;`, `}`, `)`, or `]`\t\nlexer-unterminated-string\tstring literal started but was never closed\tadd a closing double quote (\")\tescape embedded quotes inside strings\nlexer-invalid-escape\t\tthe escapes are \\n \\t \\r \\0 \\e \\a \\b \\f \\v \\\\ \\\", \\xHH (a byte) and \\u{H...} (a character)\tfor a backslash itself (a regex) write two: `\\\\d`\nparser-unexpected-end\t`end` must close an active definition or control block\tremove this `end` or add its matching opener earlier\tcheck nesting around `if`/`else`/`for`/`while`/`begin`/`word`\nparser-control-underflow\ta control keyword appeared without a matching opener\tensure `else` follows an `if`, and `do` follows `while`\tcheck that every control block starts before it is closed\nparser-control-mismatch\ta control keyword tried to close a different control frame\tverify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\tcheck source location notes for where the block was opened\nparser-macro-unterminated\tmacro declarations must end with ';'\tadd ';' at the end of the macro body\t\nparser-definition-unclosed\ta definition was opened but not closed before end-of-file\tadd a matching `end` for the current definition\t\nparser-control-unclosed\tcontrol-flow blocks must be explicitly closed\tadd missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\t\nparser-priority-invalid\tpriority directives must be immediately followed by a definition\tplace `word`, `:asm`, `:py`, or `extern` right after `priority`\t\nct-loop-index-unavailable\t`i` is only valid while executing an active `for ... end` loop body\tmove `i` into the body of a `for ... end` loop\tif you need a manual counter, track it in a variable\nct-stack-underflow\ta compile-time word popped more values than were available\tcheck the stack effect of preceding words\tadd missing literals/values before this operation\nemission-unknown-word\t\tcheck spelling and ensure the word is defined/imported before use\tif this word is compile-time only, avoid calling it from runtime code\nemission-compile-only-word\tcompile-time-only words cannot be emitted into runtime code\treplace with a runtime word, or run the caller at compile time\tremove `compile-only` if runtime use is intended\nemission-extern-variadic-count\tvariadic extern lowering requires an explicit literal variadic arg count\tpush a literal count before the variadic extern word\texample: `2 printf` means two extra variadic arguments\nemission-extern-signature\textern signature metadata does not match declared stack arity\talign extern type list length with declared input count\t\ninternal-emitter\tthe emitter encountered an IR node it cannot lower\tcheck preceding macro/rewrite output for malformed ops\t\ninternal-parser\tthe parser raised an unexpected internal exception\tre-run with a minimal reproduction and report this as a compiler bug\t\ninternal-ct-exception\tunexpected exception while executing compile-time code\tre-run with a reduced repro and report this as a compiler bug\t\nprogram-rounds-exceeded\ta program.parsed or program.checked handler runs again after each round that added source or replaced a body\tdo that once: test `ct-definition-exists?`, or look at the event's `round` or `added`, and replace a body only when it changes\t\n"
 end
 
-#tab-field [*, tab-a, tab-n | i:int] -> [*, addr:ptr | n:int]
+#tab-field [*, tab-a, tab-n:int | i:int] -> [*, addr:ptr | n:int]
 # Field i (from 0) of the line at tab-a (fields
 # separated by tabs).
 word tab-field
@@ -6216,7 +6216,7 @@ word fx-rdecl
     else drop end
 end
 
-#rs-compare [*, net | need] -> [* | note]
+#rs-compare [*, net | need:int] -> [* | note]
 # What the word does against what its R: effect (fx-rok and the rest) says:
 # a note (0: none).
 word rs-compare
@@ -20786,7 +20786,7 @@ word macro-preview
     end
 end
 
-#s-ieq? [*, a, n:int, b | m] -> [* | flag:flag]
+#s-ieq? [*, a:ptr, n:int, b | m] -> [* | flag:flag]
 # The same, ignoring the case of ASCII letters.
 word s-ieq?
     let a n b m in
@@ -25775,7 +25775,7 @@ word c-consts
     end
 end
 
-#c-enum-kind [*, addr:ptr, n:int, at | brace] -> [*]
+#c-enum-kind [*, addr:ptr, n:int, at | brace:int] -> [*]
 # The kind of the enum at `at`, its { at brace: its tag, and its name when
 # a typedef names it.
 word c-enum-kind
@@ -28163,7 +28163,7 @@ word syn-sub
     end
 end
 
-#syntax-tokens [* | rec:any] -> [* | list:List]
+#syntax-tokens [* | rec:ptr] -> [* | list:List]
 # Syntax's tokens (its text read as the source is).
 word syntax-tokens-read
     lex-keep list-make
@@ -29036,7 +29036,7 @@ inline word cg-lflags cg-locs 0x2000000 + end
 
 global ct-floc      # the local ct-find-local found last
 
-#ct-let-name [*, cell | first] -> [* | cells]
+#ct-let-name [*, cell | first:int] -> [* | cells]
 # The token, a let block's name in compile-time code (see let-name),
 # made its local(s) from that cell on.
 word ct-let-name
@@ -30157,7 +30157,7 @@ word ctx-dispatch
             "    syscall\n    mov r12, [rsp]\n    add rsp, 40\n    ret\n" tb-append
             oa-resolver @ 0 oa-resolver swap !
             let ores in
-                ct-tb s + ct-tb-n @ s - d d 0x100 oa-flat
+                ct-tb s + ct-tb-n @ s - d as int d 0x100 oa-flat
                 oa-resolver ores !
             end
             oa-free
@@ -30190,7 +30190,7 @@ inline word cth-nfree cth-vars HeapVars.nfree.addr end
 inline word cth-pid cth-vars 0x60 + end
 # (cth-vars 0x68 to 0x78: cth-fork's and cth-private's cells)
 
-#cth-ours? [* | addr:any] -> [* | flag:flag]
+#cth-ours? [* | addr:int] -> [* | flag:flag]
 word cth-ours?
     dup l2s-base @ 0x39f800000 + >= swap cth-end @ < and
 end
@@ -30232,7 +30232,7 @@ word cth-take
     end
 end
 
-#cth-give [*, addr:any | n:int] -> [*]
+#cth-give [*, addr:int | n:int] -> [*]
 # A range of the heap given back: its pages dropped (zeros when taken
 # again), merged with the free ranges it touches, the heap's next address
 # lowered when it ends there.
@@ -30298,7 +30298,7 @@ word cth-mmap
     end
 end
 
-#cth-munmap [*, addr:any | len:int] -> [*, result | handled]
+#cth-munmap [*, addr:int | len:int] -> [*, result | handled]
 word cth-munmap
     let a len in
         a cth-ours? not if 0 0 ret end
@@ -30479,7 +30479,7 @@ word cth-trap
             "    popfq\n    syscall\n    ret\n" tb-append
             oa-resolver @ 0 oa-resolver swap !
             let ores in
-                ct-tb s + ct-tb-n @ s - d d 0x1f8 oa-flat
+                ct-tb s + ct-tb-n @ s - d as int d 0x1f8 oa-flat
                 oa-resolver ores !
             end
             oa-free
@@ -31364,7 +31364,7 @@ word segs-render
     end
 end
 
-#splice-value [* | rec:any] -> [*, kind:int | payload:any]
+#splice-value [* | rec:ptr] -> [*, kind:int | payload:any]
 # A $NAME's value, spliced (a repetition group's
 # binding only in a $( )* of its own).
 word splice-value
@@ -31796,7 +31796,7 @@ word bind-push
     ct-bind-n ct-bind-n @ 1 + !
 end
 
-#bind-find [*, addr:ptr, n:int | floor] -> [* | binding:Binding]
+#bind-find [*, addr:ptr, n:int | floor:int] -> [* | binding:Binding]
 # The newest binding of the name from floor on (0:
 # none).
 word bind-find
@@ -33257,7 +33257,7 @@ word rm-cells
     dup 2 == ct-sp @ ct-floor @ > and if ct-sp @ Value.size - val@ drop 1 == if drop 1 end end
 end
 
-#rm-try [*, arg:any | next-op] -> [* | flag:flag]
+#rm-try [*, arg:int | next-op] -> [* | flag:flag]
 # Whether the clause's pattern fits the value; one with a guard after it
 # gets a copy of the value.
 word rm-try
@@ -39641,7 +39641,7 @@ end noreturn
 #op-val [* | op:CgOp] -> [*, op:int | arg]
 inline word op-val dup CgOp.op@ swap CgOp.arg@ end
 
-#ct-run-ops [*, code:CgCode, fp | ip] -> [*]
+#ct-run-ops [*, code:CgCode, fp:ptr | ip] -> [*]
 # ct-run's operations.
 word ct-run-ops
     let cd:CgCode fp ip in
@@ -40156,7 +40156,7 @@ word asm-nasm
     end
 end
 
-#asm-read [*, addr:ptr | cap] -> [* | n:int]
+#asm-read [*, addr:ptr | cap:int] -> [* | n:int]
 # The .bin file read to addr (n -1: it cannot be read, or
 # it is not less than cap).
 word asm-read
@@ -40202,7 +40202,7 @@ word sym-find
     end
 end
 
-#sym-add [*, addr:ptr, n:int | address:any] -> [*]
+#sym-add [*, addr:ptr, n:int | address:ptr] -> [*]
 # A label placed (again: its new place).
 word sym-add
     sym-gen sym-gen @ 1 + !
@@ -40366,7 +40366,7 @@ word asm-place-own
             asm-scr @ for
                 asm-scr @ r@ - batch-label
                 2dup 0 0 2swap 0 oa-sym-look
-                dup 0 < if drop 2drop else oa-addr sym-add end
+                dup 0 < if drop 2drop else oa-addr as ptr sym-add end
             end
             oa-free
             data-next data-next @ len + 15 + -16 band !
@@ -42643,10 +42643,10 @@ word extern-code-own
     end
 end
 
-#extern-code-once [*, entry:Entry | extra:any] -> [* | code]
+#extern-code-once [*, entry:Entry | extra:int] -> [* | code]
 # extern-code, made once for each.
 word extern-code-once
-    over over 32 shl +
+    over as int over 32 shl +
     let e x key in
         njit @ for
             asm-jit njit @ r@ - JitCode.[]
@@ -44326,10 +44326,10 @@ end
 
 global ow-tab   # the marks of the files' texts, by the text's address (64 OriginWalk)
 
-#ow-slot [* | text:any] -> [* | slot:OriginWalk]
+#ow-slot [* | text:ptr] -> [* | slot:OriginWalk]
 word ow-slot
     ow-tab @ 0 == if 64 OriginWalk.size * zero-pages ow-tab! end
-    0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
+    as int 0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
 end
 
 #ow-forget [* | text:ptr] -> [*]
@@ -49221,7 +49221,7 @@ word c-header-begin
     "" say
 end
 
-#c-header-end [*, path:ptr | mark] -> [*]
+#c-header-end [*, path:ptr | mark:int] -> [*]
 # The header ended, and written to the path.
 word c-header-end
     let path mark in
@@ -49511,7 +49511,7 @@ end
 # A region mapped (lk-mreg).  A site is an array: its length, the place of
 # the call, then the addresses of code on the stack.
 struct LeakRegion
-    field start ptr
+    field start int
     field len int
     field site ptr
 end
@@ -49555,7 +49555,7 @@ struct LeakGroup
     field site_len int
     field count int
     field bytes int
-    field start ptr         # the first region, and its size
+    field start int         # the first region, and its size
     field len int
     field fds ptr           # the descriptors: 9 at most, as the report names 8 and "..."
     field nfds int
@@ -49721,7 +49721,7 @@ end
 
 # ---- The ledger of regions
 
-#lk-add [*, start:any, len:int | site:ptr] -> [*]
+#lk-add [*, start:int, len:int | site:ptr] -> [*]
 word lk-add
     lk-mreg @ lk-nmreg @ LeakRegion.[]
     let st ln si r:LeakRegion in
@@ -49730,7 +49730,7 @@ word lk-add
     lk-nmreg lk-nmreg @ 1 + !
 end
 
-#lk-release [*, lo:any | length] -> [*, covered | site:ptr]
+#lk-release [*, lo:int | length] -> [*, covered | site:ptr]
 # [lo, lo + length in pages) taken out of the
 # regions it overlaps (what is left of each kept); the bytes it covered,
 # and the site of the lowest region.
@@ -65091,7 +65091,7 @@ word pv-syscall-text
     "    mov rax, [r12]\n    add r12, 8\n    mov rcx, [r12]\n    add r12, 8\n    cmp rcx, 6\n    jle .sys_args\n    mov rcx, 6\n.sys_args:\n    cmp rcx, 6\n    jl .arg5\n    mov r9, [r12]\n    add r12, 8\n.arg5:\n    cmp rcx, 5\n    jl .arg4\n    mov r8, [r12]\n    add r12, 8\n.arg4:\n    cmp rcx, 4\n    jl .arg3\n    mov r10, [r12]\n    add r12, 8\n.arg3:\n    cmp rcx, 3\n    jl .arg2\n    mov rdx, [r12]\n    add r12, 8\n.arg2:\n    cmp rcx, 2\n    jl .arg1\n    mov rsi, [r12]\n    add r12, 8\n.arg1:\n    cmp rcx, 1\n    jl .do_syscall\n    mov rdi, [r12]\n    add r12, 8\n.do_syscall:\n    syscall\n    sub r12, 8\n    mov [r12], rax\n"
 end
 
-#tb-pv-word [*, entry:Entry | text:any] -> [*]
+#tb-pv-word [*, entry:Entry | text:StrRec] -> [*]
 # A word's definition, its ops (the text of them for a
 # compile-time body, else the ops logged), as the preview writes it.
 word tb-pv-word
@@ -65149,7 +65149,7 @@ word tb-pv-source
                 pv-fm @ i ShownDef.[] dup ShownDef.entry@ swap ShownDef.kind@
                 let e:Entry k in
                     e.name@ e.name_len@ pv-shown? if 1 else e pv-made? end if
-                        k 1 == if e tb-pv-asm else e k tb-pv-word end
+                        k 1 == if e tb-pv-asm else e k as StrRec tb-pv-word end
                     end
                 end
                 i 1 + i!
@@ -79033,7 +79033,7 @@ word oa-mem
     end
 end
 
-#oa-iterms [*, a:any, n:int | op:OaOpnd] -> [*]
+#oa-iterms [*, a:ptr, n:int | op:OaOpnd] -> [*]
 # An immediate operand's terms.
 word oa-iterms
     let a n op:OaOpnd in
@@ -79078,7 +79078,7 @@ word oa-xreg?
     end
 end
 
-#oa-operand [*, a:any, n:int | op:OaOpnd] -> [*]
+#oa-operand [*, a:ptr, n:int | op:OaOpnd] -> [*]
 # An operand read (the text is trimmed).
 word oa-operand
     let a n op:OaOpnd in
@@ -79229,7 +79229,7 @@ word oa-label
     end
 end
 
-#oa-alias-add [*, name, name-n:int, value | value-n] -> [* | ok:flag]
+#oa-alias-add [*, name, name-n:int, value:ptr | value-n:int] -> [* | ok:flag]
 # An equ whose value is a label's name (nasm's alias of it): the name is
 # defined where the label is (0: the value is not a name).
 word oa-alias-add
@@ -80434,7 +80434,7 @@ word oa-repeat
     end
 end
 
-#oa-data [*, a:any, n:int, size:int | rep] -> [*]
+#oa-data [*, a:ptr, n:int, size:int | rep] -> [*]
 # Db, dw, dd, dq (the text after the directive).
 word oa-data
     let a n size rep in
@@ -80775,7 +80775,7 @@ word oa-here-line
     end
 end
 
-#oa-stmt [*, a:any | n:int] -> [*]
+#oa-stmt [*, a:ptr | n:int] -> [*]
 # A line of the assembly read.
 word oa-stmt
     let a n in
@@ -82154,7 +82154,7 @@ word oa-patch
     end
 end
 
-#oa-jump-out [*, m, it:OaItem | o] -> [*]
+#oa-jump-out [*, m, it:OaItem | o:int] -> [*]
 # A jump item's bytes at m (o bytes into .text).
 word oa-jump-out
     let m it:OaItem o in
@@ -83149,7 +83149,7 @@ word oa-flat-resolve
     end
 end
 
-#oa-flat [*, a, n:int, org, dest | room] -> [* | len:int]
+#oa-flat [*, a, n:int, org:int, dest | room] -> [* | len:int]
 # The text assembled into memory (l2s's in-memory
 # encode entry): its .text laid out at the address org, its .data after it
 # (at its largest alignment, 16 at least) and its .bss after that, their
@@ -84316,7 +84316,7 @@ word pf-global
     end
 end
 
-#pf-dnames-of [*, a | n:int] -> [*]
+#pf-dnames-of [*, a:ptr | n:int] -> [*]
 # The labels a dd or dq line names (a jump table's), in pf-dnames.
 word pf-dnames-of
     let a n in
@@ -84525,7 +84525,7 @@ word pf-macro-line
     end
 end
 
-#pf-parse [*, a | n:int] -> [*]
+#pf-parse [*, a:ptr | n:int] -> [*]
 # The items of a line (its comment and the space around it left out):
 # its labels, then its instruction (or a data line's labels).
 word pf-parse
@@ -84816,7 +84816,7 @@ word pf-cfi-change
     end
 end
 
-#pf-cfi-rows [*, first | last] -> [*]
+#pf-cfi-rows [*, first:int | last] -> [*]
 # An FDE's instructions for the rows from first to last (not included):
 # each row's change after a DW_CFA_advance_loc4 from the last one that
 # changed the frame.

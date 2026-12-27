@@ -7407,7 +7407,7 @@ word ir_gvn_push
     end
 end
 
-#ir_gvn_pop [*, len | mark] -> [*]
+#ir_gvn_pop [*, len | mark:int] -> [*]
 # The table's entries from mark on taken off (out of their chains too).
 word ir_gvn_pop
     0
@@ -21551,7 +21551,7 @@ word ir_unroll_entries
     end
 end
 
-#ir_unroll_more [*, b:IrBuilder, bi:int, kind, x, n:int | k:int] -> [*]
+#ir_unroll_more [*, b:IrBuilder, bi:int, kind, x:int, n:int | k:int] -> [*]
 # The test that ends block bi: k more rounds are sure, x the value counted
 # and n (up) the one it goes to.
 word ir_unroll_more

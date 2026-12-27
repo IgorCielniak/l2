@@ -167,7 +167,7 @@ end
 # The number right-aligned in WIDTH characters.
 word __lp_int swap int>str rot __lp_right end
 
-#__lp_pct [*, part, whole | prec] -> [*, addr | len]
+#__lp_pct [*, part:int, whole | prec] -> [*, addr | len]
 # 100 * part / whole (0 for a whole of 0) with PREC digits after the point.
 word __lp_pct
     let p w d in
@@ -270,7 +270,7 @@ word __lp_symbols
     end
 end
 
-#__lp_find [* | address] -> [* | index]
+#__lp_find [* | address:int] -> [* | index]
 # The index of the last symbol at or before the address, or -1.
 word __lp_find
     __lp_saddr @ da_len 0
@@ -852,7 +852,7 @@ word __lp_kindex
     2drop swap da_sort_by
 end
 
-#__lp_chains [*, order, top, depth | total] -> [*]
+#__lp_chains [*, order, top, depth:int | total] -> [*]
 # For each of the busiest words, its callers' most common chains.
 word __lp_chains
     let order top depth total in

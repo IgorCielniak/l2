@@ -159,7 +159,7 @@ word __search_letter?
     end
 end
 
-#__search_run [*, addr, len | pos] -> [* | end]
+#__search_run [*, addr, len | pos:int] -> [* | end]
 # Where the letters from pos on end.
 word __search_run
     let a n i in
@@ -168,7 +168,7 @@ word __search_run
     end
 end
 
-#__search_item [*, addr, len | pos] -> [* | end]
+#__search_item [*, addr, len | pos:int] -> [* | end]
 # Where the text from pos to the next space ends.
 word __search_item
     let a n i in
@@ -232,7 +232,7 @@ word __search_named_key?
     end
 end
 
-#__search_key [*, ix:SearchIndex, addr, len, pos | typed] -> [* | end]
+#__search_key [*, ix:SearchIndex, addr, len, pos:int | typed] -> [* | end]
 # The key with a modifier that starts at pos, written into ix.buf@ as
 # `<c-w>`: where it ends, or -1.  Read in any text: `<C-w>`, `Ctrl-W`,
 # `Ctrl+W`; in a query (typed) also `C-w`, `^W`, `ctrl w`.
@@ -292,7 +292,7 @@ word __search_key
     end
 end
 
-#__search_next [*, ix:SearchIndex, addr, len | pos] -> [*, start | end]
+#__search_next [*, ix:SearchIndex, addr, len | pos:int] -> [*, start | end]
 # The next word or key of the text from pos on, in small letters in
 # ix.buf@; -1 -1 at the end.
 word __search_next

@@ -232,7 +232,7 @@ word results
     end
 end
 
-#ns>json [* | ns] -> [* | node]
+#ns>json [* | ns:int] -> [* | node]
 # Nanoseconds as seconds (a JSON number).
 word ns>json int>float 1000000000 int>float f/ json_new_float end
 

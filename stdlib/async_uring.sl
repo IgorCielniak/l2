@@ -249,7 +249,7 @@ word __au_count
     end
 end
 
-#__au_start [*, sched:ptr, i:int, r:__Ring, op:int, fd:any, addr:any, len:int, offset:any | flags:int] -> [*]
+#__au_start [*, sched:ptr, i:int, r:__Ring, op:int, fd:int, addr:any, len:int, offset:any | flags:int] -> [*]
 # Gives the kernel an operation of the task in slot i, which waits for it.
 word __au_start
     let sched i r:__Ring op fd addr len offset flags in

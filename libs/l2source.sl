@@ -158,7 +158,7 @@ end
 # The text's tokens (comments included), in order.
 word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
 
-#__ll_lex [*, addr, len, toks, at, line, lstart, asm, old, i, from | delta] -> [*, toks | i]
+#__ll_lex [*, addr, len, toks, at:int, line:int, lstart, asm, old, i, from:int | delta:int] -> [*, toks | i]
 # The text's tokens from the offset AT on added to TOKS (its line, where
 # the line starts, and an :asm head's state there).  With an OLD token
 # list (not 0) it stops at the first token on a line that starts after
@@ -1337,7 +1337,7 @@ word __ll_hole_move
     end
 end
 
-#__ll_splice [*, toks, i, j, new, off | line] -> [* | toks]
+#__ll_splice [*, toks, i, j, new, off:int | line:int] -> [* | toks]
 # The tokens i up to j of the list replaced by NEW's; those after them OFF
 # bytes and LINE lines further.
 word __ll_splice
@@ -1370,7 +1370,7 @@ word __ll_splice
     end
 end
 
-#__ll_same_start [*, a, b | n] -> [* | k]
+#__ll_same_start [*, a:ptr, b | n] -> [* | k]
 # How many of the first n bytes of the two texts are the same.
 word __ll_same_start
     let a b n in
@@ -1383,7 +1383,7 @@ word __ll_same_start
     end
 end
 
-#__ll_same_end [*, a, b | n] -> [* | k]
+#__ll_same_end [*, a:ptr, b | n] -> [* | k]
 # How many of the n bytes before a and before b are the same, from the end.
 word __ll_same_end
     let a b n in
@@ -1488,7 +1488,7 @@ word __ll_files_same?
     1
 end
 
-#__ll_shift_defs [*, p, from, off, text | text_len] -> [*]
+#__ll_shift_defs [*, p, from:int, off:int, text | text_len] -> [*]
 # The document's definitions after a change of the bytes from p up to FROM
 # of the text it had: those after it OFF bytes further, and the effects the
 # comments around it may give looked for again.
@@ -1594,7 +1594,7 @@ word __ll_update
     end
 end
 
-#__ll_quiet? [*, i, j, p, aq, a, n, b, m, new | line] -> [* | flag]
+#__ll_quiet? [*, i, j, p:int, aq, a, n, b, m, new | line] -> [* | flag]
 # Whether replacing the document's tokens i up to j by the NEW ones, after a
 # change of its text's (a) bytes from p up to aq to the text b, leaves its
 # definitions as they are but for where they are.

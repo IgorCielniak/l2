@@ -1440,7 +1440,7 @@ word fits?
     end
 end
 
-#clause [*, n | v] -> [* | body]
+#clause [*, n | v:int] -> [* | body]
 # The body of the first clause that fits (0: none does).
 word clause
     let n v in

@@ -1558,7 +1558,7 @@ end
 # Whether the text holds sub, ignoring the case of ASCII letters.
 word tui_has_ci? 0 tui_find_ci 0 >= end
 
-#__tui_indent [*, addr, start | end] -> [*, lead | indent]
+#__tui_indent [*, addr, start | end:int] -> [*, lead | indent]
 # The spaces a line starts with, and the indentation its wrapped rows
 # get: those spaces, and two more after a "- " or "* " list mark.
 word __tui_indent
@@ -1744,7 +1744,7 @@ word tui_tabs
     end
 end
 
-#tui_tab_at [*, names, col | x] -> [* | index]
+#tui_tab_at [*, names, col | x:int] -> [* | index]
 # The tab of a bar tui_tabs drew from column col that column x is in, or
 # -1.
 word tui_tab_at

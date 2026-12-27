@@ -1924,7 +1924,7 @@ word frame-rbp g_frames @ swap 4 * 2 + da_get end
 #frame-r13 [* | i] -> [* | x]
 word frame-r13 g_frames @ swap 4 * 3 + da_get end
 
-#frames-add [*, address, hide, rbp | r13] -> [*]
+#frames-add [*, address, hide:int, rbp | r13] -> [*]
 # The frames of the code at the address: the macros it is in, without the
 # first hide, and the word.
 word frames-add
@@ -2010,7 +2010,7 @@ word cell-at
     end
 end
 
-#mem-load [*, address | size] -> [*, cell | ok]
+#mem-load [*, address:int | size] -> [*, cell | ok]
 # The size bytes there (8 at most), as a number without a sign.
 word mem-load
     let a n in

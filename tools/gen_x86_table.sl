@@ -571,7 +571,7 @@ word map-number
     end
 end
 
-#byte-code [*, text, text_len | relax] -> [*]
+#byte-code [*, text, text_len | relax:int] -> [*]
 # The bytecode of the template's code text, into gx_codes (insns.pl's
 # byte_code_compile).
 word byte-code

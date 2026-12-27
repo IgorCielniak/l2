@@ -1539,7 +1539,7 @@ word win-forget
     end
 end
 
-#node-first-win [* | node] -> [* | win]
+#node-first-win [* | node:Node] -> [* | win]
 # The first window in the node.
 word node-first-win
     while dup Node.kind@ NK_WIN != do Node.kids@ 0 da_get end
@@ -2713,7 +2713,7 @@ word indent-width
     end
 end
 
-#shift-lines [*, first, last | dir] -> [*]
+#shift-lines [*, first:int, last:int | dir] -> [*]
 # Indents the lines by sw columns (dir 1) or takes up to sw columns of
 # indentation away (-1), counting columns (a tab is as wide as it shows),
 # the indentation made again of tabs and spaces (spaces with expandtab);
@@ -2850,7 +2850,7 @@ word op-yank
     end
 end
 
-#op-change [*, start, end | lines] -> [*]
+#op-change [*, start, end:int | lines] -> [*]
 # Deletes the range and goes to insert mode there; for lines the last
 # newline stays (and the first line's indentation, with autoindent).
 word op-change
@@ -7813,7 +7813,7 @@ word sc-apply
     end
 end
 
-#text-nl-count [*, tb, from | to] -> [* | n]
+#text-nl-count [*, tb, from:int | to:int] -> [* | n]
 # The new lines in the text from from to to.
 word text-nl-count
     let tb f t in
@@ -8203,7 +8203,7 @@ word ex-align
     end
 end
 
-#retab-run [*, sb, from | to] -> [* | sb]
+#retab-run [*, sb, from:int | to:int] -> [* | sb]
 # White space from column from to column to, with tabstop's tabs (none
 # with expandtab) and spaces.
 word retab-run
@@ -10072,7 +10072,7 @@ word cts-moved
     drop
 end
 
-#kinds-add [*, start, end | class] -> [*]
+#kinds-add [*, start, end:int | class] -> [*]
 # A coloured word, when it is to be kept.
 word kinds-add
     let s e c in e g_kinds_show @ > if g_kinds @ s da_push e da_push c da_push g_kinds! end end
@@ -13165,7 +13165,7 @@ word lsp-text-pos
     end
 end
 
-#lsp-text-off [*, enc, addr, len, line | character] -> [* | offset]
+#lsp-text-off [*, enc, addr, len, line:int | character] -> [* | offset]
 # The byte offset in a text of the server's position (at most its line's
 # end; past the last line, the text's end).
 word lsp-text-off
@@ -13705,7 +13705,7 @@ word lsp-apply-edits
     end
 end
 
-#lsp-snip-close [*, addr, len | from] -> [* | index]
+#lsp-snip-close [*, addr, len | from:int] -> [* | index]
 # Where the } that closes the ${ before from is (len for none).
 word lsp-snip-close
     1
@@ -13723,7 +13723,7 @@ word lsp-snip-close
     end
 end
 
-#lsp-snip-num [*, addr, len | from] -> [*, n | after]
+#lsp-snip-num [*, addr, len | from:int] -> [*, n | after]
 # The decimal number from there and where it ends.
 word lsp-snip-num
     0
@@ -13873,7 +13873,7 @@ word snip-go
     end
 end
 
-#snip-start [*, at, stops | text_len] -> [*]
+#snip-start [*, at:int, stops | text_len] -> [*]
 # A snippet typed at the position (the text that long): Tab goes through
 # its places, from the first.
 word snip-start
@@ -14649,7 +14649,7 @@ word lsp-on-hints
     end
 end
 
-#draw-hints [*, buf, line, row, x | xe] -> [*]
+#draw-hints [*, buf, line, row, x:int | xe:int] -> [*]
 # The line's hints after its end (dim, italic), as far as the window
 # goes: a language server's inlay hints, or the stack hints.
 word draw-hints
@@ -15808,7 +15808,7 @@ word fold-closed-at
     end
 end
 
-#fold-inner [*, buf, line | closed] -> [* | fold]
+#fold-inner [*, buf, line:int | closed] -> [* | fold]
 # The innermost fold that has the line (closed 1: only closed ones; 0:
 # only open ones; -1: any), 0 for none.
 word fold-inner
@@ -15832,7 +15832,7 @@ word fold-inner
     end
 end
 
-#fold-outer [*, buf, line | closed] -> [* | fold]
+#fold-outer [*, buf, line:int | closed] -> [* | fold]
 # The outermost fold that has the line (closed as fold-inner's), 0 for
 # none.
 word fold-outer
@@ -15936,7 +15936,7 @@ word c-fold
     end
 end
 
-#folds-set-at [*, buf, line | closed] -> [*]
+#folds-set-at [*, buf, line:int | closed] -> [*]
 # The folds that have the line closed (1) or opened (0).
 word folds-set-at
     let b:Buf l c in
@@ -17742,7 +17742,7 @@ word mc-draw-prep
     g_mc_dpos @ da_sort drop
 end
 
-#sorted-has? [*, arr | x] -> [* | flag]
+#sorted-has? [*, arr | x:int] -> [* | flag]
 # Whether the sorted dyn_arr has the value (a binary search).
 word sorted-has?
     let a x in
@@ -17758,7 +17758,7 @@ word sorted-has?
 end
 
 
-#mc-cell [*, attr | pos] -> [* | attr]
+#mc-cell [*, attr | pos:int] -> [* | attr]
 # A cell's attribute with the other cursors: one of them black on cyan,
 # their selections reversed.
 word mc-cell
@@ -18204,7 +18204,7 @@ word in-match?
     end
 end
 
-#draw-note [*, row, x, xe, addr, len | attr] -> [* | x]
+#draw-note [*, row, x, xe:int, addr, len | attr] -> [* | x]
 # A text after a line's end, two columns on, as far as the window goes; the
 # column after it ("": x again).
 word draw-note
@@ -18227,7 +18227,7 @@ word draw-notes
     end
 end
 
-#draw-line [*, win, row, line, sel_s | sel_e] -> [*]
+#draw-line [*, win, row, line, sel_s:int | sel_e:int] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
 word draw-line
     let w:Win r l ss se in
@@ -19545,7 +19545,7 @@ word leading-number
     end
 end
 
-#term-logical-line [* | line] -> [*, addr | len]
+#term-logical-line [* | line:int] -> [*, addr | len]
 # The line of a terminal's buffer with the rows a long line wrapped across
 # (those before it and after it that fill the program's columns, as a
 # terminal wraps them) joined to it (a new string).
@@ -20171,7 +20171,7 @@ end
 # Defines :NAME (cmd-arg is what follows it).
 word command let a n q in a n q script-q cmd-define end end
 
-#on [*, event, event_len | q] -> [*]
+#on [*, event, event_len | q:Quot] -> [*]
 # Runs the quotation on the event, in the window it happens in: "write"
 # (after a buffer is written), "open" (a file's buffer shown the first
 # time; at start, after the scripts, the first file's).
@@ -20255,7 +20255,7 @@ word run-out-end
     end
 end
 
-#run-out [*, cmd, cmd_len | q] -> [*]
+#run-out [*, cmd, cmd_len | q:Quot] -> [*]
 # Runs the shell's command and, when it has ended, the quotation with what it
 # wrote to stdout and its exit code: "date" q( let out:str code in ... end ) run-out.
 # Nothing waits for it (without a terminal: lev does).

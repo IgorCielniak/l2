@@ -1041,7 +1041,7 @@ wrapping
 # How many system calls there were (the next one's number).
 word ev-count g_rc_evs @ da_len EV_CELLS / g_rc_ev0 @ + end
 
-#ev-keep [*, nr:int, result:int, sum:int | mem:any] -> [*]
+#ev-keep [*, nr:int, result:int, sum:int | mem:ptr] -> [*]
 # One more kept; the program is just after it.
 word ev-keep
     let nr r sum m in
@@ -1845,7 +1845,7 @@ word rp-step
     end
 end
 
-#branch-taken? [*, from, to, code | known] -> [* | flag]
+#branch-taken? [*, from, to, code:int | known] -> [* | flag]
 # The instruction at from (its first 4 bytes: code) was a branch, and it was
 # taken: what the processor's own branch steps stop after.
 word branch-taken?
@@ -2430,7 +2430,7 @@ global g_rv_all                 # the branches from the chain's first copy to th
 #rv-branches [*] -> [* | n]
 word rv-branches g_rv_all @ end
 
-#rv-join [*, chain, branches] -> [* | ok]
+#rv-join [*, chain, branches:int] -> [* | ok]
 # A chain from further back put before the one there is, whose first copy is
 # that many branches after its first.
 word rv-join
@@ -2670,7 +2670,7 @@ word side-here
     end
 end
 
-#side-of? [*, side | ck] -> [* | flag]
+#side-of? [*, side:Ck | ck] -> [* | flag]
 # The copy is counted from that one.
 word side-of?
     let s c in
@@ -3351,7 +3351,7 @@ word it-line-back
     end
 end
 
-#it-line-start [*, rip, rsp, at | next] -> [*]
+#it-line-start [*, rip:int, rsp, at | next] -> [*]
 # The place looked for, at the start of some of a line's code, goes back to
 # the first of it.
 word it-line-start

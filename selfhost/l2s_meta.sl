@@ -211,7 +211,7 @@ word eval-read
     "eval.checked" ev-handled? if "eval.checked" map-make ev-publish end
 end
 
-#pg-new-defs [* | top] -> [* | list]
+#pg-new-defs [* | top:int] -> [* | list]
 # The handles of the definitions from the entry numbered top on that
 # their names select.
 word pg-new-defs
@@ -1855,7 +1855,7 @@ end
 # A token's text, of a list of them.
 word bn-text list-at Value.payload@ @ str-text end
 
-#bn-slice [*, from, to | list] -> [* | list']
+#bn-slice [*, from:int, to | list] -> [* | list']
 word bn-slice
     list-make
     let a b l r in
@@ -3279,7 +3279,7 @@ word rpt-told
     end
 end
 
-#rpt-inside? [*, scan:RepeatScan, from | to] -> [* | flag]
+#rpt-inside? [*, scan:RepeatScan, from:int | to:int] -> [* | flag]
 # Another of the runs has it in it.
 word rpt-inside?
     let r:RepeatScan a b in

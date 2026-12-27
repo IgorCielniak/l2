@@ -2807,7 +2807,7 @@ word ensure-libl2
     end
 end
 
-#next-case [*, cases, n, launched, pids, idxs | from] -> [* | i]
+#next-case [*, cases, n, launched, pids, idxs | from:int] -> [* | i]
 # The first case from `from` not started yet whose program's name no
 # running case shares, or -1.
 word next-case

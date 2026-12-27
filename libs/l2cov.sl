@@ -295,7 +295,7 @@ word __lc_def
     end
 end
 
-#__lc_ran? [*, state, from, to | max] -> [* | flag]
+#__lc_ran? [*, state:ptr, from:int, to:int | max:int] -> [* | flag]
 # Whether a line from FROM up to, not including, TO ran.
 word __lc_ran?
     with st m to mx in

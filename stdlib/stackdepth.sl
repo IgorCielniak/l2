@@ -252,7 +252,7 @@ const SD_MAP 1048576
 
 global __sd_now
 
-#__sd_index [*, a, n, b | m] -> [* | i]
+#__sd_index [*, a:ptr, n, b | m] -> [* | i]
 # Where b is in a (-1: nowhere).
 word __sd_index
     let a n b m in
@@ -537,7 +537,7 @@ end
 
 const SD_REG_KEY 0x4000000000000000
 
-#__sd_names_add [*, a, n | key-bit] -> [*]
+#__sd_names_add [*, a:ptr, n | key-bit] -> [*]
 # "name=number " each.
 word __sd_names_add
     let a n bit in
@@ -677,7 +677,7 @@ word __sd_term
     end
 end
 
-#__sd_terms [*, r:SdArg, p | e] -> [*]
+#__sd_terms [*, r:SdArg, p:ptr | e] -> [*]
 # base + index*scale + number, a label among them.
 word __sd_terms
     1 let r:SdArg p e sign in
@@ -724,7 +724,7 @@ word __sd_terms
     end
 end
 
-#__sd_arg [*, r:SdArg, p | e] -> [*]
+#__sd_arg [*, r:SdArg, p:ptr | e:ptr] -> [*]
 # The operand from p to e.
 word __sd_arg
     let r:SdArg p e in
@@ -771,7 +771,7 @@ word __sd_new_ins
     end
 end
 
-#__sd_read_ins [*, l:SdLabel, prev:SdIns, p, e | line] -> [* | i:SdIns]
+#__sd_read_ins [*, l:SdLabel, prev:SdIns, p:ptr, e | line] -> [* | i:SdIns]
 # The instruction from p to e, of the line at line.
 word __sd_read_ins
     SD_O_OTHER 0
@@ -965,7 +965,7 @@ word __sd_wants
     end
 end
 
-#__sd_deep [*, run:SdRun, s, bytes | via] -> [*]
+#__sd_deep [*, run:SdRun, s, bytes:int | via] -> [*]
 # The stack s goes bytes below where the word began, at or in the word via.
 word __sd_deep
     let run:SdRun s bytes via in
@@ -979,7 +979,7 @@ word __sd_deep
     end
 end
 
-#__sd_touch [*, run:SdRun, form, lo:any | num] -> [*]
+#__sd_touch [*, run:SdRun, form, lo:any | num:int] -> [*]
 # A cell is read or written at the value + num.
 word __sd_touch
     let run:SdRun form lo num in
@@ -991,7 +991,7 @@ word __sd_touch
     end
 end
 
-#__sd_reg! [*, run:SdRun, form, lo:any, hi | r] -> [*]
+#__sd_reg! [*, run:SdRun, form:int, lo:any, hi | r] -> [*]
 word __sd_reg!
     let run:SdRun form lo hi r in
         r __sd_stack 0 >= if
@@ -1027,7 +1027,7 @@ word __sd_slot
     end
 end
 
-#__sd_spoil [*, w:SdState, base | to] -> [*]
+#__sd_spoil [*, w:SdState, base | to:int] -> [*]
 # What the register's stack held below to is not there any more.
 word __sd_spoil
     let w base to in
@@ -1228,7 +1228,7 @@ end
 
 # ---- Where ways meet -----------------------------------------------------------
 
-#__sd_join [*, aform, alo:any, ahi, bform, blo:any, bhi | wide] -> [*, form, lo:any | hi]
+#__sd_join [*, aform, alo:any, ahi:int, bform, blo:any, bhi:int | wide] -> [*, form, lo:any | hi]
 # What holds when either does: how far from where a stack was between the two
 # (wide: a bound that moved has none), any other value when it is the same.
 word __sd_join
@@ -1383,7 +1383,7 @@ word __sd_fun
     end
 end
 
-#__sd_link [*, list:ptr | to:any] -> [* | list']
+#__sd_link [*, list:ptr | to:ptr] -> [* | list']
 # to in the list, once.
 word __sd_link
     let list to in
@@ -2458,7 +2458,7 @@ word __sd_add_hole
     end
 end
 
-#__sd_gather [*, f:SdFun, list | mark] -> [* | list']
+#__sd_gather [*, f:SdFun, list:ptr | mark] -> [* | list']
 # f and the words it calls.
 word __sd_gather
     let f:SdFun list mark in

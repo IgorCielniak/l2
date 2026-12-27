@@ -1660,7 +1660,7 @@ word tr-find-words
     end
 end
 
-#tr-word-at [*, name, name_len, address | regs] -> [*]
+#tr-word-at [*, name, name_len, address:int | regs] -> [*]
 # A word traced, its code (or its register body) at the address.
 word tr-word-at
     let a n at regs in
@@ -1773,7 +1773,7 @@ have a * in it (\"str_*\").
   --attach PID    a program that runs; Ctrl-C ends the trace and leaves it running"
 end
 
-#tr-options [* | from] -> [*, next | code]
+#tr-options [* | from:int] -> [*, next | code]
 # The options and words from argument `from` on, to a -- (next is what is after
 # it); code: -1, or what to exit with.
 word tr-options

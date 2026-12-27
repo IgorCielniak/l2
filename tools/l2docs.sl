@@ -1208,7 +1208,7 @@ end
 #fence? [*, addr | len] -> [* | flag]
 word fence? ltrim "```" starts_with? end
 
-#md-summary [*, from | to] -> [*, addr | len]
+#md-summary [*, from:int | to] -> [*, addr | len]
 # The first sentence of a section's first paragraph (a new string).
 word md-summary
     0 with from to fence in
@@ -1243,7 +1243,7 @@ word md-summary
     end
 end
 
-#md-file [* | line] -> [* | k]
+#md-file [* | line:int] -> [* | k]
 # The chapter a line of g_md (1 the first) is in: an index in g_mdfiles.
 word md-file
     let line in
@@ -1252,7 +1252,7 @@ word md-file
     end
 end
 
-#add-lang [*, name, name_len, cat, cat_len, from, to | line] -> [*]
+#add-lang [*, name, name_len, cat, cat_len, from:int, to | line:int] -> [*]
 # A section, when it has text.
 word add-lang
     let na nn ca cn from to line in

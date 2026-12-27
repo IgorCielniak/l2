@@ -411,7 +411,7 @@ word cur-text cur_text @ cur_text_n @ end
 # The index of the file being migrated among the files.
 word cur-index cur_i @ end
 
-#line-of [* | offset] -> [* | line]
+#line-of [* | offset:int] -> [* | line]
 # The line (from 1) of the byte at offset.
 word line-of
     let o in
@@ -428,7 +428,7 @@ word line-of
     end
 end
 
-#col-of [* | offset] -> [* | column]
+#col-of [* | offset:int] -> [* | column]
 # The column (from 1, in characters) of the byte at offset.
 word col-of
     let o in
@@ -2478,7 +2478,7 @@ word bt-define
     end
 end
 
-#bt-indent [* | offset] -> [* | n]
+#bt-indent [* | offset:int] -> [* | n]
 # The blanks before the byte at offset when it is its line's first (else -1).
 word bt-indent
     let o in
@@ -4527,7 +4527,7 @@ word wt-rename
     end
 end
 
-#wt-blank? [*, from | to] -> [* | flag]
+#wt-blank? [*, from:int | to:int] -> [* | flag]
 # Only blanks and line ends from..to-1 of the text (offsets in it).
 word wt-blank?
     let from to in cur_text @ from + to from - trim nip 0 == end
@@ -4787,7 +4787,7 @@ end
 # Where the line of token i starts (in the text).
 word wt-line-of tok-off while dup 0 > if cur_text @ over + 1 - u8@ 10 != else 0 end do 1 - end end
 
-#wt-in-string? [* | offset] -> [* | flag]
+#wt-in-string? [* | offset:int] -> [* | flag]
 # Whether the place in the text is in a string.
 word wt-in-string?
     let o in
@@ -4802,7 +4802,7 @@ end
 # How many spaces the line there starts with.
 word wt-indent let o in 0 while cur_text @ o + over + u8@ ' ' == do 1 + end end end
 
-#wt-dedent [*, from, to | n] -> [*]
+#wt-dedent [*, from:int, to:int | n] -> [*]
 # The lines that start in from..to-1 of the text n spaces less deep, once all
 # loops are seen (wt-dedent-all: a line may be in several).
 word wt-dedent
@@ -5264,7 +5264,7 @@ word wt-text
     end
 end
 
-#wt-string [*, offset | len] -> [*]
+#wt-string [*, offset:int | len] -> [*]
 # A string of the text: its content as code (an escape as what it stands for,
 # in as many bytes).
 word wt-string
@@ -5298,7 +5298,7 @@ word wt-string
     end
 end
 
-#wt-name-end [*, text, len | from] -> [* | to]
+#wt-name-end [*, text:ptr, len | from:int] -> [* | to]
 # Where the name (letters, digits, - ? and more: up to a blank, a quote or a
 # backslash) that starts there ends.
 word wt-name-end
@@ -5317,7 +5317,7 @@ word wt-known-place?
     end
 end
 
-#wt-old-with? [*, text, len | from] -> [* | flag]
+#wt-old-with? [*, text:ptr, len | from:int] -> [* | flag]
 # Whether names and an "in" follow (the with ends at from), and one of the
 # names is read by @ or written by ! after that: no sentence.
 word wt-old-with?
@@ -5352,7 +5352,7 @@ word wt-old-with?
     end
 end
 
-#wt-say-left [*, offset | len] -> [*]
+#wt-say-left [*, offset:int | len] -> [*]
 # The places in a string of the text that still have the rule's old form and
 # that nothing was said of (a text in pieces, a list of words).
 word wt-say-left
@@ -6015,7 +6015,7 @@ word sc-import
     end
 end
 
-#sc-line-after [* | offset] -> [* | offset']
+#sc-line-after [* | offset:int] -> [* | offset']
 # Where the line after the offset's starts.
 word sc-line-after
     cur-text let o a n in

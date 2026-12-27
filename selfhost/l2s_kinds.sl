@@ -1416,7 +1416,7 @@ end
 
 # ---- The fields of structs
 
-#kd-type-kind [*, addr, n | star] -> [* | id]
+#kd-type-kind [*, addr, n | star:int] -> [* | id]
 # The kind of a value of a field's or a C parameter's type (star: a
 # pointer to it).
 word kd-type-kind

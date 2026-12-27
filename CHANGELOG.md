@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `build/l2migrate --rule short` writes conditions `A if B else 0 end` and `A if 1 else B end` as `A and-if B end` and `A or-if B end` and adds the import. A value (`n if n 1 - else 0 end`) stays an `if`. `build/asm_same --labels` compares the code made without the names of its labels.
+- Fixed: the body of an `upto`, `range` or `foreach` ended too early when it held a block of a word that registered as an opener (`and-if`, `task-group`).
+- Fixed: `ct-parser-restore` read the rest of the file to go back, and failed where an `:asm` body's comment had an apostrophe.
+- Fixed: `and-if`, `or-if` and other words that look ahead and go back (`ct-parser-restore`) failed in a `compile-only` word.
+- Many labels made by compile-time code (`ct-label-new`: `and-if`, macros of your own) no longer make the compiler slow: 3,000 `and-if`s and `or-if`s took 0.28 s, now 0.10.
 - A pointer that one side of an `and` or `or` tests and the other reads (`p 0 != p Node.next@ 0 != and`) is a warning, `warning-null-read`: both sides always run, so it is read when it is 0. The fix writes `and-if` or `or-if`. On by default, `-W no-null-read` turns it off.
 - `argc@`, where the word before the `@` leaves a number, no longer gets the help "write `argc @`": it says that `argc` leaves an int and to write `argc`.
 - An `else` where `elsedef` was meant, in the text an `ifdef` or `ifndef` leaves out, is a warning with a fix (`warning-skipped-else`); neither branch was compiled, without a word.

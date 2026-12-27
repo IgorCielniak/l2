@@ -485,7 +485,9 @@ Two others change code by its tokens. The [rewrite rules](reference/compile_time
 of compile-time code work while a program compiles, each time, and leave its source as it is;
 their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
 tokens, which need not be whole nodes). `build/l2migrate` (`tools/migrate.sl`) has the changes the
-language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
+language itself made necessary, each a rule written in L2, for what a pattern cannot decide. Its
+`--rule short` writes conditions with [`and-if` and `or-if`](reference/control.md#and-if-and-or-if) where they are
+`A if B else 0 end` or `A if 1 else B end`, and leaves those that are values.
 
 ## The REPL
 

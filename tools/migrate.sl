@@ -2305,6 +2305,275 @@ word df-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule short: `A if B else 0 end` as `A and-if B end`
+# ---------------------------------------------------------------------------
+#
+# short_circuit.sl's and-if and or-if name what `A if B else 0 end` and
+# `A if 1 else B end` do: B runs only when A holds, or only when it does not.
+# The code made is the same.  The rule rewrites those that are conditions;
+# one that gives a value (`n if n 1 - else 0 end`) stays an if.  It is a
+# condition when
+#
+#   - what follows its `end` asks only whether it is 0: `if`, `do`, `not`,
+#     `and`, `or`, `and-if`, `or-if`, `0 ==`, `0 !=`; or an `else`, `elif` or `end` of an if or
+#     a let or with block around it that is itself followed so; or
+#   - B ends with a word that leaves a flag: a comparison, `not`, `and`, `or`, a
+#     name that ends with `?`, a word whose effect comment calls its one result
+#     a flag (`-> [* | found:flag]`; the comments of the files and of the
+#     stdlib are read), a 0 or 1 after other code, or a block that is such a
+#     condition.
+#
+# Those followed by neither are listed with -v.  An elif's if and a chain
+# stay, and so does one with a comment between `else`, `0` and `end`.  A file
+# changed gets `import short_circuit.sl` after its imports, when it has none.
+
+global sc_flags     # the words whose result is a flag (a smap)
+global sc_close     # per token: the token that ends its block (an if's end), -1
+global sc_else      # per if: its one else, -1: none, -2: it has an elif
+global sc_open      # per end: the token that opened its block, -1
+global sc_in        # per token: the opener of the block around it, -1
+
+#sc-comments [* | text:str] -> [*]
+# The words whose comment `#NAME [...] -> [* | X:flag]` gives one result, a
+# flag.
+word sc-comments
+    let a n in
+        0 let i in
+            while i n < do
+                i let j in
+                    while j n < if a j + c@ 10 != else 0 end do j 1 + j! end
+                    i n < if a i + c@ '#' == else 0 end if
+                        a i + 1 + j i - 1 - let la ln in
+                            0 let k in
+                                while k ln < if la k + c@ 32 > else 0 end do k 1 + k! end
+                                k 0 > if
+                                    la ln "-> [* | " index_of let r in
+                                        r 0 > if
+                                            la r + 8 + ln r - 8 - let ra rn in
+                                                ra rn ":flag]" index_of 0 > ra rn ',' index_of_byte 0 < and ra rn "flag" streq or if
+                                                    sc_flags @ la k 1 smap_set sc_flags!
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    j 1 + i!
+                end
+            end
+        end
+    end
+end
+
+#sc-scan-file [* | path:str] -> [*]
+word sc-scan-file file_read if 2dup sc-comments str_free else 2drop end end
+
+#sc-walked [*, path:str | type:int] -> [*]
+word sc-walked
+    drop 2dup ".sl" ends_with? if sc-scan-file else 2drop end
+end
+
+#sc-prepare [*] -> [*]
+# The block openers, and the words that leave a flag: the files' and those of
+# the stdlib (L2_STDLIB, else stdlib/ here).
+word sc-prepare
+    lt-prepare
+    64 smap_new sc_flags!
+    in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
+    "L2_STDLIB" getenv not if 2drop "stdlib" end
+    q( sc-walked ) walk ignore
+end
+
+#sc-table [* | value] -> [* | table]
+# A cell for each token.
+word sc-table ntoks 1 + da_new ntoks 1 + for 1 pick da_push end nip end
+
+#sc-blocks [*] -> [*]
+# The blocks of the file: sc_close, sc_else, sc_open, sc_in.
+word sc-blocks
+    -1 sc-table sc_close! -1 sc-table sc_else! -1 sc-table sc_open! -1 sc-table sc_in!
+    # (pend: per block, an elif whose if comes next; the last cell: outside all)
+    64 da_new 0 sc-table -1 let st pend top in
+        ntoks for i in
+            sc_in @ top i da_set
+            i tok-code? if
+                i "word" tok= i ":asm" tok= or if st da_clear drop -1 top!
+                elif i "end" tok= i "again" tok= or if
+                    top 0 >= if
+                        sc_close @ i top da_set
+                        sc_open @ top i da_set
+                        st da_pop top! drop
+                    end
+                elif i "elif" tok= if
+                    top 0 >= if sc_else @ -2 top da_set pend 1 top da_set end
+                elif i "else" tok= if
+                    top 0 >= if sc_else @ top da_get -1 == if sc_else @ i top da_set end end
+                elif i "if" tok= if
+                    top 0 >= if pend top da_get else 0 end if pend 0 top da_set
+                    else st top da_push st! i top! end
+                elif i lt-opener? i "and-if" tok= or i "or-if" tok= or if
+                    st top da_push st! i top!
+                end
+            end
+        end
+        st da_free pend da_free
+    end
+end
+
+#sc-word-in? [*, i | names:str] -> [* | flag]
+# Token i is one of the names (a blank between two).
+word sc-word-in?
+    let i a n in
+        i ntoks < if i tok-code? else 0 end not if 0 ret end
+        i tok-text let t tn in
+            0 let k in
+                while k n < do
+                    k let j in
+                        while j n < if a j + c@ 32 != else 0 end do j 1 + j! end
+                        a k + j k - t tn streq if 1 ret end
+                        j 1 + k!
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#sc-tested? [* | e] -> [* | flag]
+# What follows the `end` at token e asks only whether the cell is 0.
+word sc-tested?
+    1 + let n in
+        n "if do not and or and-if or-if" sc-word-in? if 1 ret end
+        n "0" gv= n 1 + "== !=" sc-word-in? and if 1 ret end
+        n "else elif end" sc-word-in? not if 0 ret end
+        sc_in @ n da_get let o in
+            o 0 < if 0 ret end
+            o "and-if or-if" sc-word-in? if 1 ret end
+            o "if" tok= n "end" tok= o "let with" sc-word-in? and or if
+                sc_close @ o da_get dup 0 >= if sc-tested? else drop 0 end
+            else 0 end
+        end
+    end
+end
+
+#sc-literal? [* | i] -> [* | flag]
+word sc-literal? "0 1" sc-word-in? end
+
+#sc-flag? [*, from | last] -> [* | flag]
+# The code from token from to last leaves a flag.
+word sc-flag?
+    let from last in
+        last from < if 0 ret end
+        last tok-code? not if 0 ret end
+        last sc-literal? if last from > ret end
+        last "== != < > <= >= u< u> u<= u>= f== f!= f< f> f<= f>= not and or" sc-word-in? if 1 ret end
+        last "end" tok= if
+            sc_open @ last da_get let o in
+                o from < if 0 ret end
+                o "and-if or-if" sc-word-in? if 1 ret end
+                o "let with" sc-word-in? if o last 1 - sc-flag? ret end
+                o "if" tok= not if 0 ret end
+                sc_else @ o da_get let el in
+                    el 0 < if 0 ret end
+                    # (each way: a flag, or a 0 or 1 alone)
+                    o 1 + el 1 - 2dup == if drop sc-literal? else sc-flag? end
+                    if el 1 + last 1 - 2dup == over sc-literal? and if 2drop 1 else sc-flag? end else 0 end
+                end
+            end
+            ret
+        end
+        last tok-text let a n in
+            n 1 > if a n + 1 - c@ '?' == if 1 ret end end
+            sc_flags @ a n smap_has? nip
+        end
+    end
+end
+
+#sc-if [* | i] -> [*]
+# The if at token i, rewritten when it is a condition of either form.
+word sc-if
+    let i in
+        sc_close @ i da_get sc_else @ i da_get let e el in
+            e 0 < el 0 < or if ret end
+            i 1 + el 1 - el 1 + e 1 - let b be c ce in
+                c ce == c "0" tok= and b be <= and b be == b sc-literal? and not and if
+                    el c gv-tight? c e gv-tight? and not if i "a comment beside its `else 0 end`" sc-note ret end
+                    b be sc-flag? e sc-tested? or if
+                        i tok-off 2 "and-if" "A if B else 0 end -> A and-if B end" edit
+                        el tok-off e tok-off over - "" "(its else 0)" edit
+                    else i "a value, or no flag that is known: `if ... else 0 end` stays" sc-note end
+                elif b be == b "1" tok= and c ce <= and c ce == c sc-literal? and not and if
+                    i b gv-tight? b el gv-tight? and not if i "a comment beside its `if 1 else`" sc-note ret end
+                    c ce sc-flag? e sc-tested? or if
+                        i tok-off el tok-off 4 + over - "or-if" "A if 1 else B end -> A or-if B end" edit
+                    else i "a value, or no flag that is known: `if 1 else ... end` stays" sc-note end
+                end
+            end
+        end
+    end
+end
+
+#sc-note [*, i | why:str] -> [*]
+# One left as it is (told with -v).
+word sc-note
+    o_verbose @ if rot tok-off -rot undecided else 2drop drop end
+end
+
+#sc-import [*] -> [*]
+# The import, when the file has none: after the imports it begins with, else
+# above its first code.
+word sc-import
+    -1 let at in
+        ntoks for i in
+            i "import cimport" sc-word-in? if
+                i 1 + ntoks < if i 1 + tok-text "short_circuit.sl" ends_with? if ret end end
+                at -2 != if i at! end
+            elif i "word :asm const macro inline struct" sc-word-in? at 0 >= and if
+                # (the ones further down are not where a reader looks)
+                at tok-off sc-line-after "import short_circuit.sl
+" "import short_circuit.sl" edit-at-line
+                ret
+            end
+        end
+        at 0 >= if at tok-off sc-line-after else 0 tok-off line-of 1 - line-start end
+        "import short_circuit.sl
+" "import short_circuit.sl" edit-at-line
+    end
+end
+
+#sc-line-after [* | offset] -> [* | offset']
+# Where the line after the offset's starts.
+word sc-line-after
+    cur-text let o a n in
+        while o n < if a o + c@ 10 != else 0 end do o 1 + o! end
+        o 1 + n min
+    end
+end
+
+#edit-at-line [*, offset, text:str | what:str] -> [*]
+# The text put in there.
+word edit-at-line let o t tn w wn in o 0 t tn w wn edit end end
+
+#sc-file [*] -> [*]
+# The rule short on the file being migrated.
+word sc-file
+    ntoks 0 == if ret end
+    # (its own if or its own and-if, or a program without the stdlib, whose
+    # words short_circuit.sl needs)
+    ntoks for i in
+        i "control-override" tok= i "control.sl" tok= or if ret end
+        i 0 > if i 1 - "word macro :asm" sc-word-in? i "if else end and-if or-if dup swap @ !" sc-word-in? and if ret end end
+    end
+    sc-blocks
+    nedits ntoks for i in i "if" tok= if i sc-if end end
+    nedits < if sc-import end
+    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+end
+
+# ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
 
@@ -2333,6 +2602,8 @@ word rules
     &lt-prepare &lt-file add-rule
     "defer" "defer.sl's func NAME ... fend written as a word, its &W defer as a defer block (defer W end)"
     &df-prepare &df-file add-rule
+    "short" "conditions `A if B else 0 end` and `A if 1 else B end` written with short_circuit.sl's and-if and or-if (those that give a value stay)"
+    &sc-prepare &sc-file add-rule
 end
 
 # ---------------------------------------------------------------------------

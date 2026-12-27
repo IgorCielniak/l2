@@ -22148,14 +22148,19 @@ struct NameUse
     field param int         # the macro's parameter of the name (-1: none)
 end
 
-# A label of ct-label... with the name it is shown by (cel-tab).
+# A label of ct-label... with the name it is shown by (cel-tab, their labels
+# ascending).
 struct ShownLabel
     field name ptr
     field name_len int
     field label int
     field shown ptr
     field shown_len int
+    field next int          # the next of its hash chain (from 1, 0: none)
 end
+
+sized_global cel-hash 8192  # their chains by name, 1024 cells
+global cel-hn               # how many are in them
 
 # A capture of a rule's match (rw-caps).
 struct Capture
@@ -33099,17 +33104,39 @@ end
 # name not seen).
 word cl-num 2dup cl-num-as end
 
+#cl-bucket [*, addr:ptr | n:int] -> [* | addr:ptr]
+# The cell of the name's hash chain.
+word cl-bucket
+    0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 1023 band 8 * cel-hash +
+end
+
+#cl-chain [* | i:int] -> [*]
+# The i-th label put in its chain.
+word cl-chain
+    let i in
+        cel-tab @ i ShownLabel.[] let c:ShownLabel in
+            c.name@ c.name_len@ cl-bucket let b in b @ c.next! b i 1 + ! end
+        end
+        i 1 + cel-hn!
+    end
+end
+
 #cl-num-as [*, addr:ptr, n:int, shown | shown-n] -> [* | label]
 # The label of the name, which the graph shows as shown.
 word cl-num-as
     let a n da dn in
-        0
+        # (an eval that failed took its labels back: the chains anew)
+        cel-hn @ cel-n @ != if
+            cel-hash 8192 0 fill-bytes 0 cel-hn!
+            cel-n @ for i in i cl-chain end
+        end
+        a n cl-bucket @
         let i in
-            while i cel-n @ < do
-                cel-tab @ i ShownLabel.[]
-                dup ShownLabel.name@ over ShownLabel.name_len@ a n s= if ShownLabel.label@ ret end
-                drop
-                i 1 + i!
+            while i do
+                cel-tab @ i 1 - ShownLabel.[] let c:ShownLabel in
+                    c.name@ c.name_len@ a n s= if c.label@ ret end
+                    c.next@ i!
+                end
             end
         end
         cel-tab @ 0 == if "cel-tab" grow-table cel-tab swap ! end
@@ -33119,6 +33146,7 @@ word cl-num-as
             a c.name! n c.name_len! l c.label! da c.shown! dn c.shown_len!
             l
         end
+        cel-n @ cl-chain
         cel-n cel-n @ 1 + !
     end
 end
@@ -33127,13 +33155,15 @@ end
 # A label's name as given (shown?: as the graph shows it; 0 0: none).
 word cl-name
     let l sh in
-        0
-        let i in
-            while i cel-n @ < do
-                cel-tab @ i ShownLabel.[]
-                dup ShownLabel.label@ l == if sh if ShownLabel.shown.addr else ShownLabel.name.addr end as Text dup Text.at@ swap Text.len@ ret end
-                drop
-                i 1 + i!
+        0 cel-n @
+        let lo hi in
+            while lo hi < do
+                lo hi + 1 shr let m in
+                    cel-tab @ m ShownLabel.[] let c:ShownLabel in
+                        c.label@ l == if sh if c.shown@ c.shown_len@ else c.name@ c.name_len@ end ret end
+                        c.label@ l < if m 1 + lo! else m hi! end
+                    end
+                end
             end
         end
         0 0
@@ -38227,8 +38257,9 @@ end
 # they are.
 word own-enter
     pl-off @ not if 0 0 0 0 ret end
-    pl-top @ tok-count @ max 1 + tok-count @ - pl-top @ pl-floor @ pl-own @
-    tok-count tok-count @ 5 pick + !
+    pl-top @ tok-count @ max 2 + tok-count @ - pl-top @ pl-floor @ pl-own @
+    # (the token it was found at is the one before its first position)
+    tok-count tok-count @ 5 pick + 1 - ! tok-log-put tok-count tok-count @ 1 + !
     0 pl-top! 1 pl-own! pl-off 0 ! ptop-n @ pl-floor! pl-base
 end
 
@@ -45813,8 +45844,9 @@ word b-restore
     flush-direct
     "ct-parser-restore" "parser-checkpoint" "ParserCheckpoint" cpop-map-int
     let q in
-        q tok-count @ remaining-count + > if
-            0 cpush-int ret
+        # (going back asks for no count of what is left: that reads all of it)
+        q tok-count @ > if
+            q tok-count @ remaining-count + > if 0 cpush-int ret end
         end
         "ct-parser-restore" q pos-move
         1 cpush-int

@@ -8,7 +8,12 @@ word small? let n in n 0 > and-if n 10 < if 1 else 0 end end end end
 #edge? [* | n:int] -> [* | r:int]
 word edge? let n in n 0 == or-if n 9 == and-if n end end end end
 
+#mid? [* | n:int] -> [* | r:int]
+# (compile-only: its body is read on its own)
+word mid? let n in n 1 > and-if n 9 < end end end compile-only
+
 word at-parse
+    1 mid? puti 2 mid? puti 9 mid? puti
     0 small? puti 5 small? puti 10 small? puti 0 edge? puti 9 edge? puti 4 edge? puti cr
     ct-parser-peek-name and-if 1 end puti cr
 end immediate

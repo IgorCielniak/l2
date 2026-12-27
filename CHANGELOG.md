@@ -13,7 +13,7 @@ l2c's said `(l2c)`).
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
 - Errors of an effect are all `effect-wrong`, come in the order of the words and mark the type or the side that is wrong, with the types of what
   the word leaves. A loop of any number of rounds that leaves cells is told when the effect says how many (in a comment too: a warning); `...` is
-  any number.
+  any number. The REPL checks each input: a word with a wrong effect is not defined, a call with a wrong type is a warning.
 - `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`, and `type NAME BASE` of `kind NAME BASE`.
 - `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
 - The stack check and the kinds follow a `match` through each of its clauses, and a call with a literal format (`"%d of %s" printf`) by what the format takes: a word with one was taken at its comment's word before. That

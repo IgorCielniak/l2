@@ -4006,6 +4006,8 @@ word kw-wrong?
     end
 end
 
+global kw-told          # the first definition warnings are told of (the prompt: the input's)
+
 #kw-report [*] -> [*]
 # The warnings, in the order of the definitions.
 word kw-report
@@ -4016,7 +4018,7 @@ word kw-report
     let was in
         mu-err @ if opt-werror 1 ! end
         # (each definition's are together: the entries in ascending order)
-        -1
+        kw-told @ dup if dict swap Entry.[] end 1 -
         let last in
             begin
                 last ef-errors-after

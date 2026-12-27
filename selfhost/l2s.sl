@@ -3633,7 +3633,8 @@ end
 word own-file?
     let f:File in
         f 0 == if 0 ret end
-        f.path@ c@ '<' == if 0 ret end
+        # (what is typed at the prompt is the program's own)
+        f.path@ c@ '<' == if opt-repl @ 0 != ret end
         f files - File.size / own-c +
         let oc in
             oc c@ if oc c@ 2 == ret end
@@ -6615,7 +6616,7 @@ word fx-report
                         while i nwords @ < do
                             dict i Entry.[]
                             let e:Entry in
-                                e fx-rec off + @ if
+                                e fx-rec off + @ if e.name@ e.name_len@ "__l2s_top_" starts? not else 0 end if
                                     last if e Entry.name@ e Entry.name_len@ last Entry.name@ last Entry.name_len@ strcmp 0 < not
                                         e Entry.name@ e Entry.name_len@ last Entry.name@ last Entry.name_len@ s= not and else 1 end
                                     best if e Entry.name@ e Entry.name_len@ best Entry.name@ best Entry.name_len@ strcmp 0 < else 1 end and if
@@ -58528,6 +58529,32 @@ word repl-loop
     end
 end
 
+#rp-check [* | first:int] -> [*]
+# The checks of an input's words and code, from that definition on: an error
+# (a word that does something else than its effect says) ends the input, so
+# that the word is not defined.  In a process of their own: what they keep goes
+# with it.
+word rp-check
+    syscall.fork
+    let first pid in
+        pid 0 > if
+            ct-free @ pid rp-wait swap ct-give-back
+            0xffff band 256 == if 1 l2s-quit end
+            ret
+        end
+        first fx-told! first kw-told!
+        stack-checks
+        dg-errs dg-errs @ chk-errs @ + !
+        dg-errs @ 0 > opt-dfmt @ or if dg-finish
+        else
+            # (each input's warnings at once, without their count)
+            2 dg-buf dg-n @ write-all dg-n 0 ! dg-warns 0 !
+        end
+        pid 0 == if 0 l2s-quit end
+        0 fx-told! 0 kw-told!
+    end
+end
+
 #repl-eval [*, a:ptr | n:int] -> [*]
 # An input: compiled as the library's eval reads a text (definitions
 # compiled, the code outside them each run a word of its own, in order), then
@@ -58535,7 +58562,8 @@ end
 # string its address and length; not the definitions' macros).
 word repl-eval
     ct-rtstr 0 !
-    let a n in
+    nwords @
+    let a n first in
         top-list @ 0 == if "top-list" grow-table top-list swap ! end
         top-cnt 0 !
         top-eval 2 !
@@ -58548,6 +58576,7 @@ word repl-eval
         tail-n @ if compile-tail end
         fv-nv @ if fv-define dg-errs @ 0 > if dg-finish end end
         eval-read
+        first rp-check
         top-cnt @
         let k in
             0

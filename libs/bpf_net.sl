@@ -1,6 +1,6 @@
 # bpf_net - how many bytes each program sends and receives over the network
 #
-#   import bpf_net.sl
+#   import libs/bpf_net.sl
 #   net_watch if bpf_error eputs ... end     # from now on (root, a kernel from 6.3)
 #   pid net_use                              # sent received found?
 #   q( ... ) net_each                         # all of them

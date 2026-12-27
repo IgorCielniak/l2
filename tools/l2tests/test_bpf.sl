@@ -303,8 +303,9 @@ word packed
     end
 end
 
+@timeout 600000
 test "in a real kernel: three proofs, rings, probes, cgroups, a full map, kill -9"
-    "L2_BPF_KERNEL" getenv not if 2drop "L2_BPF_KERNEL names no kernel's image" skip-test end let kernel:str in
+    "L2_BPF_KERNEL" getenv not if 2drop "set L2_BPF_KERNEL to a vmlinuz (6.6 or later) to try it in a real kernel, in qemu" skip-test end let kernel:str in
         "qemu-system-x86_64" have? not if "no qemu-system-x86_64" skip-test end
         l2s "tools/l2tests/bpf_guest.sl -o" args "init" scratch-path cmd_arg run code 0 != if err+out fail-test end
         1048576 strbuf_new "init" "init" scratch-path packed "TRAILER!!!" "" packed let sb in

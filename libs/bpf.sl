@@ -1,6 +1,6 @@
 # bpf - small programs that the kernel runs, written in L2
 #
-#   import bpf.sl
+#   import libs/bpf.sl
 #
 #   bpf-license "GPL"
 #   bpf-map calls hash u32 int 4096        # a table: name, kind, key, value, entries

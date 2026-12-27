@@ -415,7 +415,7 @@ no other compiler and no other library is needed.
 
 ```l2
 import stdlib.sl
-import bpf.sl
+import libs/bpf.sl
 
 bpf-license "GPL"
 bpf-map calls hash u32 int 4096         # name, kind, key, value, how many entries

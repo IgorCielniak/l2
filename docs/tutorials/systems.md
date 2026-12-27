@@ -1014,7 +1014,7 @@ a word. This one counts how many programs the machine starts in ten seconds:
 
 ```l2
 import stdlib.sl
-import bpf.sl
+import libs/bpf.sl
 
 bpf-license "GPL"
 bpf-map started array int 1             # a table of one number

@@ -52,7 +52,7 @@ kind Cents int
 
 #charge [*, user:User | amount:Cents] -> [*]
 word charge
-  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+  let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
 
 word main
@@ -86,6 +86,9 @@ warning[warning-kinds]: 'charge' takes amount:Cents, but gets a User; write `as 
 Each warning names the word that was called, the input that does not fit, and what it got
 instead. Put the two in the right order, and the warnings are gone.
 
+`puti` prints an `int`. A `User` is none, so `charge` says `as int` before it. That is a word more,
+and it is what tells you of a `1.5 puti` or of a printed address.
+
 It is only a warning: the program is built. `--check` looks at a program without building it,
 and makes these warnings errors. Use it in your editor and in CI:
 
@@ -118,7 +121,7 @@ kind Cents int
 
 #charge [*, user:User | amount:Cents] -> [*]
 word charge
-  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+  let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
 
 word main
@@ -154,7 +157,7 @@ kind Cents int
 
 #charge [*, user:User | amount:Cents] -> [*]
 word charge
-  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+  let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
 
 word main
@@ -185,7 +188,7 @@ kind Cents int
 
 #show [* | c:Cents] -> [*]
 word show
-  let c in c 100 / puti '.' putc c 100 % let r in r 10 < if '0' putc end r puti end cr end
+  let c in c 100 / as int puti '.' putc c 100 % let r in r 10 < if '0' putc end r as int puti end cr end
 end
 
 #read-price [*] -> [* | n:int]
@@ -672,7 +675,7 @@ import fs.sl
 
 #finish [*, fd:Fd | n:int] -> [*]
 # Says how many bytes were written, and closes the file.
-word finish let fd n in fd puti " bytes" puts n close ignore end end
+word finish let fd n in fd as int puti " bytes" puts n close ignore end end
 
 word main
   "/tmp/l2-kinds" O_WRONLY O_CREAT bor 0o644 open_file
@@ -688,18 +691,18 @@ l2s fd.sl -o fd
 
 ```text
 warning[warning-kinds]: 'close' takes fd:Fd, but gets an int; write `as Fd` if it is one
-  --> /home/you/fd.sl:7:49
+  --> /home/you/fd.sl:7:56
     |
-  7 | word finish let fd n in fd puti " bytes" puts n close ignore end end
-    |                                                 ^^^^^
+  7 | word finish let fd n in fd as int puti " bytes" puts n close ignore end end
+    |                                                        ^^^^^
 
 1 warning(s) emitted
 [info] built fd
 ```
 
 The names in `finish` are mixed up. At run time the word would close the descriptor whose number
-is the count of the bytes. `puti` prints any cell, so it says nothing about its part of the
-mistake: a word can only check what its comment asks for.
+is the count of the bytes. The `as int puti` says nothing about its part of the mistake: after an
+`as` the compiler believes you.
 
 `open_file` leaves an `Fd`, or a negative error number. After the test `dup 0 <` the compiler
 knows that the cell in the branch is no descriptor, so `neg` is fine there.
@@ -787,7 +790,7 @@ change places without a warning:
 word sell
   let n item e in
     n item e line-price let price in
-      n puti ' ' putc item Item.name write_buf
+      n as int puti ' ' putc item Item.name write_buf
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!
@@ -863,7 +866,7 @@ kind Percent int
 word tip as int swap as int * 100 / as Cents end
 
 word main
-  1100 as Cents 15 as Percent tip puti cr
+  1100 as Cents 15 as Percent tip as int puti cr
   0
 end
 ```

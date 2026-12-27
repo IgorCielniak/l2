@@ -101,7 +101,7 @@ end
 
 word sources
     "source_probe" meta-runtime-get-source-embedded puts
-    "no_such_word" meta-runtime-get-source-embedded puti 32 putc puti cr
+    "no_such_word" meta-runtime-get-source-embedded puti 32 putc as int puti cr
     ct-executing? CT == puti cr
 end
 

@@ -684,7 +684,7 @@ end
 # Its /proc/PID/name, a new string.
 word proc-file
     let p na nn in
-        64 strbuf_new "/proc/" strbuf_append p strbuf_append_int "/" strbuf_append na nn strbuf_append
+        64 strbuf_new "/proc/" strbuf_append p as int strbuf_append_int "/" strbuf_append na nn strbuf_append
         let sb in sb strbuf_str file_read sb strbuf_free end
     end
 end
@@ -917,7 +917,7 @@ word sys-kept
     end
 end
 
-#out-add [*, mem, address | len] -> [* | mem]
+#out-add [*, mem:ptr, address | len] -> [* | mem:ptr]
 # What the kernel wrote there kept: the address, the length, the bytes.
 word out-add
     let m a n in

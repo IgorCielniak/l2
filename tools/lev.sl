@@ -6615,7 +6615,7 @@ word rec-notice
                 pa pn rec-read if
                     let pid ta tn in
                         pid rec-other? if
-                            b buf-name "another lev (pid " pid int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
+                            b buf-name "another lev (pid " pid as int int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
                         else
                             b.tb@ tb_text 2dup ta tn streq -rot str_free
                             if pa pn unlink drop
@@ -10732,7 +10732,7 @@ word asm-build
     let pa pn in
         pa pn path_dir
         let da dn in
-            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-asm-" strbuf_append
+            64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-asm-" strbuf_append
             pa pn path_base_of strbuf_append strbuf_detach
             let xa xn in
                 da dn xa xn path_join
@@ -11379,7 +11379,7 @@ word check-buf
         find-compiler
         b buf-abs
         let pa pn in
-            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
+            64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int 45 strbuf_append_char
             pa pn path_base_of strbuf_append strbuf_detach
             2dup pa pn path_dir 2swap path_join 2swap str_free
             let xa xn in
@@ -12954,7 +12954,7 @@ word lsp-status
             g_lsp_servers @ swap da_get
             let s:Ls in
                 sb s lsp-name strbuf_append ": " strbuf_append s lsp-state-name strbuf_append
-                s.pid@ if " (pid " strbuf_append s.pid@ strbuf_append_int 41 strbuf_append_char end
+                s.pid@ if " (pid " strbuf_append s.pid@ as int strbuf_append_int 41 strbuf_append_char end
                 " in " strbuf_append s.root@ s.rootn@ strbuf_append 10 strbuf_append_char drop
             end
         end
@@ -19460,7 +19460,7 @@ word run-output
     g_run_out @ if g_run_out @ g_run_out_n @ ret end
     64 strbuf_new
     "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
-    "/lev-run-" strbuf_append getpid strbuf_append_int
+    "/lev-run-" strbuf_append getpid as int strbuf_append_int
     strbuf_detach g_run_out_n! g_run_out!
     g_run_out @ g_run_out_n @
 end
@@ -19694,7 +19694,7 @@ word ex-expand
     find-compiler
     cbuf buf-abs
     let pa pn in
-        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-x-" strbuf_append
+        64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-x-" strbuf_append
         pa pn path_base_of strbuf_append strbuf_detach
         2dup pa pn path_dir 2swap path_join 2swap str_free
         let xa xn in

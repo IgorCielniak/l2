@@ -5,12 +5,12 @@ import quot.sl
 
 word run-free let q in q qcall q qfree end end
 
-word values 3 4 let a b in q( a b | a b * puti cr ) end end
+word values 3 4 let a b in q( a b | a b * as int puti cr ) end end
 
 # each call starts with the copies as they were made
 word stores 7 let n in q( n | n 1 + n! n puti cr &n 5 +! n puti cr ) let q in q qcall q run-free end end end
 
-word texts "hello" 2 let s:str n in q( s n | s puts cr s.len n + puti cr ) end end
+word texts "hello" 2 let s:str n in q( s n | s puts cr s.len n + as int puti cr ) end end
 
 word cell 16 alloc let p in
     p 55 !
@@ -29,7 +29,7 @@ end end
 
 word index 3 for i in q( i | i 10 * puti cr ) run-free end end
 
-word nested 5 let n in q( n | n 1 + let m in q( m n | m n * puti cr ) end ) end end
+word nested 5 let n in q( n | n 1 + let m in q( m n | m n * as int puti cr ) end ) end end
 
 word main
     values run-free

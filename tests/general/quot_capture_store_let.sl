@@ -16,8 +16,8 @@ word looped 3 let n in q( n | while n 0 > do n puti cr n 1 - n! end ) qcall end 
 word before 3 let n in q( n | n 1 + n! n puti cr ) qcall end end
 word maybe 3 let n in q( n | yes if 5 n! end n puti cr ) qcall end end
 word pointed 3 let n in q( n | 5 n! &n @ puti cr ) qcall end end
-word again-named 3 let n in q( n | 5 let n:int in 6 n! end n puti cr ) qcall end end
-word nested 3 let n in q( n | 5 n! q( n | n puti cr ) qcall ) qcall end end
+word again-named 3 let n in q( n | 5 let n:int in 6 n! end n as int puti cr ) qcall end end
+word nested 3 let n in q( n | 5 n! q( n | n as int puti cr ) qcall ) qcall end end
 word round 1 let n in q( n | 2 for n puti cr n 1 + n! end ) qcall end end
 
 # (the way that keeps it)

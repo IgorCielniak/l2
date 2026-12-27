@@ -28,6 +28,6 @@ word main
     hfree
     _h_spare@ _h_region_size@ 5000000 > puti cr     # the larger kept
     hfree                                 # the heap shuts down
-    _h_spare@ puti 32 putc _h_regions@ puti cr
+    _h_spare@ as int puti 32 putc _h_regions@ as int puti cr
     0
 end

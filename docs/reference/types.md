@@ -308,7 +308,7 @@ word warm?
 end
 
 word main
-  Color.green puti cr
+  Color.green as int puti cr
   Color.blue Color.name puts
   Color.count puti cr
   Color.red warm? puti cr
@@ -364,7 +364,7 @@ bits Perm read write exec end
 
 word main
   Perm.read Perm.exec bor
-  dup puti cr
+  dup as int puti cr
   dup Perm.name puts
   Perm.write band 0 != puti cr
   Perm.all Perm.name puts

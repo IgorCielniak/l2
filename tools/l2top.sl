@@ -151,7 +151,7 @@ word proc-cell
         app row proc-at let p:TopProc in
             sb
             col match
-                [TopBy.pid] => p.pid@ strbuf_append_int
+                [TopBy.pid] => p.pid@ as int strbuf_append_int
                 [TopBy.user] => p.user@ TopUser.name@ p.user@ TopUser.name_len@ strbuf_append
                 [TopBy.state] => p.state@ strbuf_append_char
                 [TopBy.nice] => p.nice@ strbuf_append_int
@@ -820,7 +820,7 @@ word draw-details
     let app:App in
         app.scr@ let scr in
             app chosen let p:TopProc in
-                32 strbuf_new p if p.pid@ else app.pid@ end strbuf_append_int
+                32 strbuf_new p if p.pid@ else app.pid@ end as int strbuf_append_int
                 p if " " strbuf_append p.name@ p.name_len@ strbuf_append else ": it has ended" strbuf_append end
                 let sb in
                     app scr tui_rows 2 - 28 min scr tui_cols 4 - sb strbuf_str window

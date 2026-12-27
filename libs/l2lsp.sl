@@ -1654,7 +1654,7 @@ word __ls_job_start
     2dup lsp_doc not if 2drop 2drop 0 ret end
     2over __ls_path
     let ua un ta tn pa pn in
-        64 strbuf_new ".l2lsp-" strbuf_append getpid strbuf_append_int "-" strbuf_append
+        64 strbuf_new ".l2lsp-" strbuf_append getpid as int strbuf_append_int "-" strbuf_append
         ls_seq @ strbuf_append_int ".sl" strbuf_append
         let name in pa pn path_dir name strbuf_str path_join name strbuf_free end
         1 ls_seq+!

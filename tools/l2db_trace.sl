@@ -1503,7 +1503,7 @@ callback void tr-on-tick(int sig)
 #tr-waits? [* | tid:Pid] -> [* | flag]
 # The thread sleeps in a system call.
 word tr-waits?
-    int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
     2dup ") S " contains? -rot str_free
 end
 

@@ -475,7 +475,7 @@ word proc_open_stat
         r.buf@ r.root@ r.root_len@ memcpy 2drop
         r.buf@ r.root_len@ + let at in
             at "/proc/" memcpy 2drop
-            pid int>str let digits:str in
+            pid as int int>str let digits:str in
                 at 6 + digits memcpy 2drop
                 at 6 + digits.len + "/stat\0" memcpy 2drop
             end

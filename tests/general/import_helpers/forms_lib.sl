@@ -32,7 +32,7 @@ word lib_run
     __cd puti puti un-__cd puti puti 9 __cd? puti cr
     ef puti puti un-ef puti puti pair_local puti cr
     1 >pts 2 >pts pts@ puti pts> pts> + puti pts.depth puti cr
-    1 as Fd >__kept __kept@ puti __kept> puti 8 >own own@ puti own> puti cr
+    1 as Fd >__kept __kept@ as int puti __kept> as int puti 8 >own own@ puti own> puti cr
     &show is told &show is __noted &show is inner
     10 told 11 __noted 12 inner cr
 end

@@ -70,7 +70,7 @@ global __sup_scratch
 global __sup_scratchn
 global __sup_scratch_pid
 
-#int>s [* | n:any] -> [*, addr | len]
+#int>s [* | n:int] -> [*, addr | len]
 # The number in decimal (a new string).
 word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
 
@@ -140,7 +140,7 @@ word __sup_new_run
         d dn "/.lock" str_cat 0x42 2 __sup_locked       # O_CREAT | O_RDWR, LOCK_EX
         let all in
             all 0 >= if d dn __sup_sweep end
-            d dn "/" str_cat getpid int>s str_cat "-" str_cat mkdtemp
+            d dn "/" str_cat getpid as int int>s str_cat "-" str_cat mkdtemp
             0 < if "cannot make a scratch directory" puts 2 exit end
             __sup_runn! __sup_run!
             __sup_run @ __sup_runn @ 493 chmod ignore
@@ -161,7 +161,7 @@ end
 # The running test's scratch directory (absolute; made on first use).
 word scratch
     __sup_scratch_pid @ getpid != if
-        run-dir "/" str_cat getpid int>s str_cat
+        run-dir "/" str_cat getpid as int int>s str_cat
         2dup mkdir_p drop
         __sup_scratchn! __sup_scratch!
         getpid __sup_scratch_pid!

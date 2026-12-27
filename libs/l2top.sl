@@ -628,7 +628,7 @@ end
 # /proc/PID/FILE (a new string).
 word top_proc_path
     let p:TopProc file:str in
-        32 strbuf_new "/proc/" strbuf_append p.pid@ strbuf_append_int "/" strbuf_append file strbuf_append strbuf_detach
+        32 strbuf_new "/proc/" strbuf_append p.pid@ as int strbuf_append_int "/" strbuf_append file strbuf_append strbuf_detach
     end
 end
 
@@ -1123,7 +1123,7 @@ word top_details
             t.r@ path proc_link if sb -rot "directory" 2swap __top_row sb! else 2drop end path str_free
         end
         t p.parent@ top_find let up:TopProc in
-            32 strbuf_new p.parent@ strbuf_append_int up if " " strbuf_append up.name@ up.name_len@ strbuf_append end
+            32 strbuf_new p.parent@ as int strbuf_append_int up if " " strbuf_append up.name@ up.name_len@ strbuf_append end
             let v in sb "parent" v strbuf_str __top_row sb! v strbuf_free end
         end
         sb "user" p.user@ TopUser.name@ p.user@ TopUser.name_len@ __top_row sb!
@@ -1281,7 +1281,7 @@ end
 word top_match?
     let p:TopProc text:str in
         text split_ws let words in
-            256 strbuf_new p.pid@ strbuf_append_int "\n" strbuf_append p.user@ TopUser.name@ p.user@ TopUser.name_len@ strbuf_append
+            256 strbuf_new p.pid@ as int strbuf_append_int "\n" strbuf_append p.user@ TopUser.name@ p.user@ TopUser.name_len@ strbuf_append
             "\n" strbuf_append p.command@ p.command_len@ strbuf_append let sb in
                 1 words strlist_len for i in sb strbuf_str words i strlist_get contains_ci? and end
                 sb strbuf_free
@@ -1350,7 +1350,7 @@ word top_text
         rows ProcList.len most min for i in
             rows i ProcList.get let p:TopProc in
                 sb
-                p.pid@ int>str 7 __pad_left " " strbuf_append
+                p.pid@ as int int>str 7 __pad_left " " strbuf_append
                 p.user@ TopUser.name@ p.user@ TopUser.name_len@ 9 min dup let n in strbuf_append 10 n - for " " strbuf_append end end
                 t.at@ if '-' else p.state@ end strbuf_append_char
                 sb!

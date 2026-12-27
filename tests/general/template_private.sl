@@ -23,7 +23,7 @@ word main
         p Point.size free
     end
     Extra.size alloc dup 2 as Sec SP.of let q in
-        q SP.b@ puti cr
+        q SP.b@ as int puti cr
         q SP.a@ Extra.size free
         q SP.size free
     end

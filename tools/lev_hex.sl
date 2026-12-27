@@ -338,9 +338,9 @@ end
 word hx-program
     find-compiler
     let h:Hx a n pa pn ta tn in
-        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-hex-" strbuf_append pa pn path_base_of strbuf_append strbuf_detach
+        64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-hex-" strbuf_append pa pn path_base_of strbuf_append strbuf_detach
         2dup pa pn path_dir 2swap path_join 2swap str_free
-        "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end 64 strbuf_new -rot strbuf_append "/lev-hex-" strbuf_append getpid strbuf_append_int strbuf_detach
+        "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end 64 strbuf_new -rot strbuf_append "/lev-hex-" strbuf_append getpid as int strbuf_append_int strbuf_detach
         let ca cn xa xn in
             tn HX_PROGRAM nip + 256 + strbuf_new ta tn strbuf_append let sb in
                 # (its own main has another name)

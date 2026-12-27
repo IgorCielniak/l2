@@ -262,9 +262,9 @@ end
 }
 ;
 
-#puti [* | n:any] -> [*]
+#puti [* | n:int] -> [*]
 # Writes a signed integer in decimal to standard output (no newline).
-:asm puti [* | int:rax] -> [*] {
+:asm puti [* | n:int:rax] -> [*] {
     mov r9, rax
     mov r8, 0           ; sign flag
     cmp r9, 0
@@ -340,9 +340,9 @@ end
 }
 ;
 
-#putu [* | n:any] -> [*]
+#putu [* | n:int] -> [*]
 # Writes an unsigned integer in decimal to standard output (no newline).
-:asm putu [* | uint:r9] -> [*] {
+:asm putu [* | n:int:r9] -> [*] {
     sub rsp, 32
     lea rsi, [rsp + 32]
     mov rcx, 0
@@ -377,10 +377,10 @@ end
 }
 ;
 
-#uint>str [* | n:any] -> [*, tmp addr:ptr | len:int]
+#uint>str [* | n:int] -> [*, tmp addr:ptr | len:int]
 # The decimal digits of an unsigned cell, in a buffer of the thread's:
 # valid until its next uint>str.
-:asm uint>str [* | uint:rdi] -> [*, addr:ptr:rsi | len:int:rcx] {
+:asm uint>str [* | n:int:rdi] -> [*, addr:ptr:rsi | len:int:rcx] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -453,7 +453,7 @@ word spaces 0 max for 32 putc end end
 # Writes n in decimal and a newline.
 word putiln puti cr end
 
-#putuln [* | n:any] -> [*]
+#putuln [* | n:int] -> [*]
 # Writes n as an unsigned number and a newline.
 word putuln putu cr end
 

@@ -88,7 +88,7 @@ word contents-id
             80 alloc sha256_hex
             let h hn in
                 store_dir @ store_dirn @ mkdir_p drop
-                f fn "." str_cat getpid int>str str_cat
+                f fn "." str_cat getpid as int int>str str_cat
                 let t tn in
                     t tn h hn file_write 0 < if t tn unlink ignore
                     elif t tn f fn rename 0 < if t tn unlink ignore end
@@ -278,7 +278,7 @@ end
 # Keeps the output as the entry; when that cannot be done, nothing is kept.
 word store
     output @ output_n @ file_read not if 2drop ret end
-    HEAD alloc entry @ entry_n @ "." str_cat getpid int>str str_cat
+    HEAD alloc entry @ entry_n @ "." str_cat getpid as int int>str str_cat
     let d n h t tn in
         h MAGIC ! h 8 + n ! h 16 + d n crc32c !
         t tn h HEAD d n write-sparse if

@@ -290,7 +290,7 @@ global g_main_obj       # it has no main
 # A name for a copy in the file's directory (what it imports is found).
 word beside
     let a n e en in
-        32 strbuf_new ".l2extract-" strbuf_append getpid strbuf_append_int e en strbuf_append strbuf_detach
+        32 strbuf_new ".l2extract-" strbuf_append getpid as int strbuf_append_int e en strbuf_append strbuf_detach
         let b bn in a n path_dir b bn path_join end
         2dup g_copies @ -rot strlist_push g_copies!
     end
@@ -614,7 +614,7 @@ word compare
                                 "it does not do the same twice with one input" VERDICT_UNKNOWN ret
                             end
                         end
-                        b m ".l2extract-" getpid int>str str_cat ".sl:" str_cat "" replace VERDICT_OTHER ret
+                        b m ".l2extract-" getpid as int int>str str_cat ".sl:" str_cat "" replace VERDICT_OTHER ret
                     end
                 end
                 # (the old word alone fails)

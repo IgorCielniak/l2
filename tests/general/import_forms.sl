@@ -20,9 +20,9 @@ word main
     # a stack each
     3 >m.pts 4 >pts 5 >A.pts
     m.pts@ puti m.pts> puti m.pts.depth puti pts@ puti pts> puti pts.depth puti cr
-    2 as Fd >A.fds A.fds> puti A.fds.depth puti cr
+    2 as Fd >A.fds A.fds> as int puti A.fds.depth puti cr
     m.ab puti puti un-m.ab puti puti 3 m.ab? puti ab puti puti un-ab puti puti 1 ab? puti cr
-    m.Side.right puti Side.left Side.name write_buf cr
+    m.Side.right as int puti Side.left Side.name write_buf cr
     20 m.told &less is m.told 20 m.told cr
     20 A.told &m.told is A.told 30 A.told
     5 count! 2 count+! count @ puti m.count @ puti cr

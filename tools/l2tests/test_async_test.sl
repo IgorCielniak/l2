@@ -306,7 +306,7 @@ end
 #ended? [* | pid:Pid] -> [* | flag:flag]
 # No such process, or one that is only still to be waited for.
 word ended?
-    int>str let n:str in
+    as int int>str let n:str in
         "/proc/" n str_cat "/stat" str_cat file_read not if 2drop 1 ret end
         let t:str in t ") Z" contains? end
     end

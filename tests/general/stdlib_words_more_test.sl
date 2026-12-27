@@ -97,7 +97,7 @@ word bigints
             "-7" big_of "2" big_of 2dup big_div big_show 2dup big_mod big_show big_free big_free
             "7" big_of "-2" big_of 2dup big_div big_show 2dup big_mod big_show big_free big_free
             # (no number for a division by zero: 0)
-            a "0" big_of 2dup big_div puti cr 2dup big_mod puti cr nip big_free
+            a "0" big_of 2dup big_div as int puti cr 2dup big_mod as int puti cr nip big_free
             "0" big_of dup big_neg big_show big_free
             p big_free m big_free
         end

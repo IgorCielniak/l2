@@ -24,11 +24,11 @@ import errno.sl
 
 word main
   "/nowhere/x" O_RDONLY 0 open_file
-  let fd in
-    fd puti cr
-    fd ENOENT neg == puti cr
-    fd errno_name puts
-    fd strerror puts
+  as int let err in         # not an Fd now: a number
+    err puti cr
+    err ENOENT neg == puti cr
+    err errno_name puts
+    err strerror puts
   end
   0
 end

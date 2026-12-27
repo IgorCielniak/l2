@@ -65,9 +65,9 @@ word main
     4096 arena_new
     dup 16 arena_alloc drop
     dup arena_mark
-    over -64 arena_alloc puti space             # 0
+    over -64 arena_alloc as int puti space             # 0
     over arena_mark == puti space               # 1
-    dup 4611686018427387905 arena_alloc puti space # 0
+    dup 4611686018427387905 arena_alloc as int puti space # 0
     "abc" drop 0 as ptr -1 memcpy nip puti space       # -1
     "abc" drop dup -5 memmove
     "abc" drop -1 65 memset_bytes

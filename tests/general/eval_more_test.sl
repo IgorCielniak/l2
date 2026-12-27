@@ -22,7 +22,7 @@ word evals
 end
 
 word files
-    "/tmp/l2_eval_more_" getpid int>str str_cat ".sl" str_cat
+    "/tmp/l2_eval_more_" getpid as int int>str str_cat ".sl" str_cat
     let p n in
         p n
         "word tripled 3 * end\n5 tripled\n" file_write ignore

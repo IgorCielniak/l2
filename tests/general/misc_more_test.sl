@@ -44,7 +44,7 @@ word main
 
     space 3 spaces 0 spaces -2 spaces 42 putiln -1 putuln
     [ 1 -2 3 ] dup arr_put arr_free [ ] dup arr_put arr_free
-    0 arg nip 0 > puti 99 arg puti puti -1 arg puti as int putiln
+    0 arg nip 0 > puti 99 arg puti as int puti -1 arg puti as int putiln
 
     7 2 div_round puti space -7 2 div_round puti space 5 3 div_round puti space
     -5 3 div_round puti space 7 -2 div_round puti space 1 3 div_round puti cr
@@ -75,7 +75,7 @@ word main
                 end
                 cl close ignore srv close ignore
             end
-            "x" 200 str_repeat 2dup 4 unix_listen puti cr str_free
+            "x" 200 str_repeat 2dup 4 unix_listen as int puti cr str_free
             pa pn unlink drop
             pa pn str_free
         end

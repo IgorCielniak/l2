@@ -114,7 +114,7 @@ end
 
 #__hm_probe [*, hm:ptr | key] -> [*, slot_idx:int | found_flag:flag]
 # Linear probe. Returns slot index and 1 if found, or first empty slot and 0.
-:asm __hm_probe [*, hm:ptr:rsi | key:rdi] -> [*, slot:rax | found:flag:rcx] {
+:asm __hm_probe [*, hm:ptr:rsi | key:rdi] -> [*, slot:int:rax | found:flag:rcx] {
     ; Hash the key
     mov rax, rdi
     mov rcx, rax

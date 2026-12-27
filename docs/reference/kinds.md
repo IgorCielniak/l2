@@ -62,6 +62,8 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   `0 total!`.
 - A text is two cells, so `"abc" puti` prints its length and leaves its address, and `"a" "b" ==` compares an address with a
   length: both are told.
+- What prints or writes a number (`puti`, `int>str`, `strbuf_append_int`) takes an `int`: a float, an address, a struct
+  and a kind over `int` are told. `pid as int puti` prints one that is meant.
 - `+ - *` and the other integer operators warn on a float, on two addresses (their
   difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
   `shr` of an address an `int`.

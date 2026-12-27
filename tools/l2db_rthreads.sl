@@ -1736,7 +1736,7 @@ end
 word rt-thread-say
     let t:Rt in
         rt-set nip t.num@ == if "* " else "  " end put
-        t.num@ say-int "  " put t.tid@ say-int "  " put
+        t.num@ say-int "  " put t.tid@ as int say-int "  " put
         rip g_hide @ frame-put wt-from "" say
     end
 end

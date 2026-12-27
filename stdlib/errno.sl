@@ -1,6 +1,6 @@
 # errno - the Linux error numbers: constants, names and messages
 #
-#   "/nope" O_RDONLY 0 open_file      # -2
+#   "/nope" O_RDONLY 0 open_file as int      # -2
 #   dup errno_name puts               # ENOENT
 #   strerror puts                     # No such file or directory
 #
@@ -144,7 +144,7 @@ const EOWNERDEAD 130
 const ENOTRECOVERABLE 131
 const ERFKILL 132
 
-#errno_name [* | err:any] -> [*, addr:ptr | len:int]
+#errno_name [* | err:int] -> [*, addr:ptr | len:int]
 # The constant's name of the error number err (or -err): "ENOENT" for 2;
 # "" for a number with none.
 word errno_name
@@ -283,7 +283,7 @@ word errno_name
     end
 end
 
-#strerror [* | err:any] -> [*, addr:ptr | len:int]
+#strerror [* | err:int] -> [*, addr:ptr | len:int]
 # The message for the error number err (or -err), as C's strerror words
 # it: "No such file or directory" for 2; "Unknown error" for a number
 # with none.

@@ -15,7 +15,7 @@ const PAINT_PAGE 0x7e0000000000
 # Bytes of the stopped process.
 word read_mem
     let pid at to size in
-        "/proc/" pid int>str str_cat "/mem" str_cat let p pn in
+        "/proc/" pid as int int>str str_cat "/mem" str_cat let p pn in
             p pn 0 0 open_file let fd in
                 p pn str_free
                 fd 0 < if 0 ret end

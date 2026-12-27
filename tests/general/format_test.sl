@@ -104,11 +104,11 @@ word fixed
         end
         # (each check)
         sb strbuf_data let p in
-            p Head.size 1 - Head.at puti " " write_buf format_error puts
-            p 20 Head.at puti " " write_buf format_error puts
-            p 1 + 0 c! p Head.size Head.at puti " " write_buf format_error puts p 1 + 255 c!
-            p 8 + 4 c! p Head.size Head.at puti " " write_buf format_error puts p 8 + 3 c!
-            p 20 + 4 c! p Head.size Head.at puti " " write_buf format_error puts
+            p Head.size 1 - Head.at as int puti " " write_buf format_error puts
+            p 20 Head.at as int puti " " write_buf format_error puts
+            p 1 + 0 c! p Head.size Head.at as int puti " " write_buf format_error puts p 1 + 255 c!
+            p 8 + 4 c! p Head.size Head.at as int puti " " write_buf format_error puts p 8 + 3 c!
+            p 20 + 4 c! p Head.size Head.at as int puti " " write_buf format_error puts
             p as Head Head.seal p Head.size Head.at p == puti cr
         end
         h Head.free sb strbuf_free

@@ -775,7 +775,7 @@ const __FIONREAD 21531
 # What /proc says of a process: its state's letter, group and session.
 word mux_stat
     let pid in
-        "/proc/" pid int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
+        "/proc/" pid as int int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
             512 halloc let buf in
                 defer buf hfree path str_free end
                 path buf 511 file_read_into let n in
@@ -802,7 +802,7 @@ end
 # Whether the process ignores SIGHUP (it was started with nohup).
 word __hup_ignored?
     let pid in
-        "/proc/" pid int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
+        "/proc/" pid as int int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
             path file_read let text:str ok in
                 path str_free
                 text "SigIgn:" index_of let at in
@@ -854,7 +854,7 @@ word mux_program
     let p:MuxPane in
         p mux_front_group let group in
             group 0 <= if "" str_copy ret end
-            "/proc/" group int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
+            "/proc/" group as int int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
                 path file_read let text:str ok in
                     path str_free
                     ok not if "" str_copy ret end
@@ -871,7 +871,7 @@ word mux_pane_dir
     let p:MuxPane in
         p mux_front_group let group in
             group 0 > if
-                "/proc/" group int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
+                "/proc/" group as int int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
                     4096 halloc let buf in
                         path 0 _fs_cpath buf 4096 syscall.readlink let n in
                             path str_free

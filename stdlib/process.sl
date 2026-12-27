@@ -947,7 +947,7 @@ end
 # __proc_thread_busy for one of the process's threads.
 word __proc_busy
     let pid zombie in
-        32 strbuf_new "/proc/" strbuf_append pid strbuf_append_int "/task" strbuf_append strbuf_detach
+        32 strbuf_new "/proc/" strbuf_append pid as int strbuf_append_int "/task" strbuf_append strbuf_detach
         2dup listdir 0
         let dir dirn dl busy in
             dl 0 < if dir dirn str_free zombie ret end

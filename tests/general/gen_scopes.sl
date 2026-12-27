@@ -147,7 +147,7 @@ word arenas
         g gen_next puti cr drop
         g gen_free
     end
-    arena_current puti cr
+    arena_current as int puti cr
 end
 
 # Generators freed inside their tries and finally parts give those back

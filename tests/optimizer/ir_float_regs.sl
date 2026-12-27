@@ -12,7 +12,7 @@ import async.sl
 # also a NaN's, its payload the first operand's.
 
 #show [* | x:float] -> [*]
-word show puti cr end noinline
+word show as int puti cr end noinline
 
 # A sum in a loop, a product, a comparison that ends it.
 #poly [*, x:float | n] -> [* | y:float]

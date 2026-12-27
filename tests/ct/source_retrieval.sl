@@ -24,6 +24,6 @@ compile-time ct_dispatch_probe
 word main
     "source_probe" meta-runtime-get-source puts
     "shadowed" meta-runtime-get-source dup puti cr puts
-    "no_such_word" meta-runtime-get-source puti cr puti cr
+    "no_such_word" meta-runtime-get-source puti cr as int puti cr
     0
 end

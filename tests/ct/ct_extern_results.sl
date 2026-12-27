@@ -20,7 +20,7 @@ end compile-only
 compile-time ct-check
 
 word main
-    "abc" drop 122 3 memchr puti cr
+    "abc" drop 122 3 memchr as int puti cr
     "-5" drop 0 10 strtol puti cr
     "65531" drop atoi puti cr
     0

@@ -45,9 +45,9 @@ word main
     ROOM for i in i 10 + as Fd >fds end       # full
     fds.depth puti cr                         # 4
     ROOM for i in fds.data i 8 * + @ puti space end cr      # 10 11 12 13
-    fds> puti cr                              # 13
+    fds> as int puti cr                              # 13
     99 as Fd >fds
-    fds@ puti cr                              # 99
+    fds@ as int puti cr                              # 99
     fds.clear
     fds.depth puti cr                         # 0
 

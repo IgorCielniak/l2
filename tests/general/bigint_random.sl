@@ -79,7 +79,7 @@ word main
     "0" big_parse drop "-0" big_parse drop round
     out @ strbuf_len puti " " write_buf out @ strbuf_str crc32 putu cr
     out @ strbuf_free
-    "12a" big_parse puti puti " " write_buf "-" big_parse puti puti " " write_buf "" big_parse puti puti " " write_buf
-    "123456789 12345678" big_parse puti puti cr
+    "12a" big_parse puti as int puti " " write_buf "-" big_parse puti as int puti " " write_buf "" big_parse puti as int puti " " write_buf
+    "123456789 12345678" big_parse puti as int puti cr
     0
 end

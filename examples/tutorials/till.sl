@@ -36,10 +36,10 @@ extern int fclose(File *f)
 # As 2.50.
 word cents-print
   let c in
-    c 100 / puti '.' putc
+    c 100 / as int puti '.' putc
     c 100 % let rest in
       rest 10 < if '0' putc end
-      rest puti
+      rest as int puti
     end
   end
 end
@@ -112,7 +112,7 @@ global log
 word sell
   let n item e in
     n item e line-price let price in
-      n puti ' ' putc item Item.name write_buf
+      n as int puti ' ' putc item Item.name write_buf
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!

@@ -177,7 +177,7 @@ word c-start
         c_cmd @ 0 strlist_get cmd_new
         c_cmd @ strlist_len 1 - for i in c_cmd @ i 1 + strlist_get cmd_arg end
         "--check" cmd_arg "--ct-control" cmd_arg
-        r1 int>str "," str_cat w2 int>str str_cat cmd_arg
+        r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
         dup cmd_spawn c_pid! cmd_free
         r1 close ignore w2 close ignore
         c_pid @ 0 < if

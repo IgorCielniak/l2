@@ -43,7 +43,7 @@ global fv-blind         # the definition last told not to be followed
 global fv-lost          # an unknown word that is why
 global fv-now           # the record whose word is being made
 
-inline word fv-rec FormatCall.size * fv-tab @ + end
+inline word fv-rec FormatCall.size * fv-tab @ + as FormatCall end
 
 # ---- The format
 

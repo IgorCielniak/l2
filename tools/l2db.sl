@@ -275,7 +275,7 @@ word say-hex "0x" put int>hex put end
 #  The process
 # ---------------------------------------------------------------------------
 
-#pt [*, request, pid, addr | data] -> [* | result]
+#pt [*, request:int, pid:int, addr:any | data:any] -> [* | result:int]
 word pt g_core @ if core-pt else syscall.ptrace end end
 
 #peek [* | addr] -> [* | cell]
@@ -285,7 +285,7 @@ word peek
     PT_PEEKDATA g_tid @ rot g_cell @ pt drop g_cell @ @
 end
 
-#poke [*, addr | cell] -> [*]
+#poke [*, addr:int | cell:int] -> [*]
 word poke let a v in PT_POKEDATA g_tid @ a v pt drop end end
 
 #reg [* | offset] -> [* | value]
@@ -2084,7 +2084,7 @@ word field-add
     end
 end
 
-#typed-to [*, sb, v | type] -> [* | sb]
+#typed-to [*, sb:ptr, v:any | type:ptr] -> [* | sb]
 # A struct's or a variant's address, an enum's or a set of bits' number, as
 # typetable.sl writes it: Point(x: 1, y: 2), Color.red.
 word typed-to

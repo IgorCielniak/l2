@@ -2185,7 +2185,7 @@ word _tc_end
     end
 end
 
-#_tci__thread_spawn_flags [*, fn:ptr, arg, ds:int, rs:int, ns:int, flags:int | place] -> [* | handle]
+#_tci__thread_spawn_flags [*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [* | handle:any]
 word _tci__thread_spawn_flags
     let fn arg ds rs ns fl p in
         __in

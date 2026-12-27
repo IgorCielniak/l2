@@ -450,10 +450,10 @@ end
 #_format_parsed [*, r:ptr | ok:flag] -> [* | r:ptr]
 word _format_parsed not if _format_free 0 end end
 
-#_format_range [*, base, from | to] -> [*, a:ptr | n:int]
+#_format_range [*, base:any, from:int | to:int] -> [*, a:ptr | n:int]
 # A sum's bytes; none when a field at their ends is not there.
 word _format_range
-    let base:int from:int to:int in from 0 == to from < or if 0 0 else base from + as ptr to from - end end
+    let base:int from:int to:int in from 0 == to from < or if 0 0 else base as ptr from + to from - end end
 end
 
 #_format_sum [*, a:ptr, n:int, own:ptr, size:int | word:ptr] -> [* | x:int]

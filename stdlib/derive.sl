@@ -59,7 +59,7 @@ word _derive_show_float as float f>str_short strbuf_append end
 
 #_derive_show_ptr [*, sb:ptr | p:ptr] -> [* | sb:ptr]
 word _derive_show_ptr
-    let p in "0x" strbuf_append p strbuf_append_hex end
+    let p in "0x" strbuf_append p as int strbuf_append_hex end
 end
 
 #_derive_show_bits [*, sb:ptr, v, name:str | bit:ptr] -> [* | sb:ptr]

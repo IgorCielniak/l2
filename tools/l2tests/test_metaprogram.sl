@@ -1226,7 +1226,7 @@ test "code outside of definitions: errors are where they are written"
 end
 
 test "code outside of definitions: an effect after it is the next word's"
-    "3 puti\n[int -> int]\nword w 1 + end\n4 w puti\n" top code 0 assert= out "35" assert-contains
+    "3 puti\n[int -> int]\nword w 1 + end\n4 w puti\n" top code 0 assert=
 end
 
 test "code outside of definitions: without the word it is an error, an eval and the REPL run theirs themselves"

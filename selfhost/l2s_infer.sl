@@ -325,7 +325,8 @@ end
 word kx-with-given
     let k sure g in
         g 0 == g k == or g -1 != g 0xffff band K-STR == and or if k ret end
-        k K-INT == sure 1 == and if g -1 == if 0 else g end ret end
+        # (a kind over int, a descriptor: with arithmetic it is a number)
+        k K-INT == sure 1 == and if g -1 == if 0 elif g kd-form 4 == g kc-root K-INT == and if k else g end ret end
         k kx-address? k kc-id K-PTR != and if
             g -1 == if K-PTR ret end
             g kx-address? g k kd-under? not and k g kd-under? not and if K-PTR ret end

@@ -906,13 +906,13 @@ end
 #__sd_base [* | s] -> [* | base]
 word __sd_base let s in s 0 == if 12 elif s 1 == if 13 else 4 end end end
 
-#__sd_val@ [* | v:SdVal] -> [*, form, lo | hi]
+#__sd_val@ [* | v:SdVal] -> [*, form, lo:any | hi]
 word __sd_val@ let v:SdVal in v.form@ v.lo@ v.hi@ end end
 
-#__sd_val! [*, form, lo, hi | v:SdVal] -> [*]
+#__sd_val! [*, form, lo:any, hi | v:SdVal] -> [*]
 word __sd_val! let form lo hi v:SdVal in form v.form! lo v.lo! hi v.hi! end end
 
-#__sd_reg@ [*, w:SdState | r] -> [*, form, lo | hi]
+#__sd_reg@ [*, w:SdState | r] -> [*, form, lo:any | hi]
 word __sd_reg@ SdVal.size * swap SdState.regs.addr + __sd_val@ end
 
 #__sd_hole [*, run:SdRun, kind, name | len] -> [*]
@@ -952,7 +952,7 @@ word __sd_need
     end
 end
 
-#__sd_wants [*, run:SdRun, form, lo | hi] -> [*]
+#__sd_wants [*, run:SdRun, form, lo:any | hi] -> [*]
 # A value that has to be known: when it is an input as it was, the word needs
 # to be given it.
 word __sd_wants
@@ -979,7 +979,7 @@ word __sd_deep
     end
 end
 
-#__sd_touch [*, run:SdRun, form, lo | num] -> [*]
+#__sd_touch [*, run:SdRun, form, lo:any | num] -> [*]
 # A cell is read or written at the value + num.
 word __sd_touch
     let run:SdRun form lo num in
@@ -991,7 +991,7 @@ word __sd_touch
     end
 end
 
-#__sd_reg! [*, run:SdRun, form, lo, hi | r] -> [*]
+#__sd_reg! [*, run:SdRun, form, lo:any, hi | r] -> [*]
 word __sd_reg!
     let run:SdRun form lo hi r in
         r __sd_stack 0 >= if
@@ -1060,7 +1060,7 @@ word __sd_tidy
     end
 end
 
-#__sd_cell@ [*, w:SdState, base | off] -> [*, form, lo | hi]
+#__sd_cell@ [*, w:SdState, base | off] -> [*, form, lo:any | hi]
 word __sd_cell@
     let w:SdState base off in
         w base off __sd_slot dup if let p:SdSlot in p.form@ p.lo@ p.hi@ end ret end drop
@@ -1068,7 +1068,7 @@ word __sd_cell@
     end
 end
 
-#__sd_cell! [*, form, lo, hi, w:SdState, base | off] -> [*]
+#__sd_cell! [*, form, lo:any, hi, w:SdState, base | off] -> [*]
 word __sd_cell!
     let form lo hi w:SdState base off in
         w base off __sd_slot
@@ -1087,7 +1087,7 @@ word __sd_cell!
     end
 end
 
-#__sd_store [*, run:SdRun, form, lo, hi, aform, alo, ahi | size] -> [*]
+#__sd_store [*, run:SdRun, form, lo:any, hi, aform, alo:any, ahi | size] -> [*]
 # The value written at the address.
 word __sd_store
     let run:SdRun form lo hi aform alo ahi size in
@@ -1137,7 +1137,7 @@ end
 # The label in the text an operand names (0: none).
 word __sd_code_of __sd_label_of dup if dup SdLabel.outside@ if drop 0 end end end
 
-#__sd_plus [*, form, lo, hi | n] -> [*, form, lo | hi]
+#__sd_plus [*, form, lo:any, hi | n] -> [*, form, lo:any | hi]
 word __sd_plus
     let form lo hi n in
         n 0 == if form lo hi ret end
@@ -1151,7 +1151,7 @@ word __sd_plus
     end
 end
 
-#__sd_addr [*, run:SdRun | g:SdArg] -> [*, form, lo | hi]
+#__sd_addr [*, run:SdRun | g:SdArg] -> [*, form, lo:any | hi]
 # The address of a memory operand.
 word __sd_addr
     let run:SdRun g:SdArg in
@@ -1174,7 +1174,7 @@ word __sd_addr
     end
 end
 
-#__sd_load [*, run:SdRun, form, lo, hi | size] -> [*, form, lo | hi]
+#__sd_load [*, run:SdRun, form, lo:any, hi | size] -> [*, form, lo:any | hi]
 # What is at the address.
 word __sd_load
     let run:SdRun form lo hi size in
@@ -1189,7 +1189,7 @@ word __sd_load
     end
 end
 
-#__sd_arg@ [*, run:SdRun, g:SdArg | size] -> [*, form, lo | hi]
+#__sd_arg@ [*, run:SdRun, g:SdArg | size] -> [*, form, lo:any | hi]
 # An operand's value, read as size bytes.
 word __sd_arg@
     let run:SdRun g:SdArg size in
@@ -1208,7 +1208,7 @@ word __sd_arg@
     end
 end
 
-#__sd_arg! [*, run:SdRun, form, lo, hi, g:SdArg | size] -> [*]
+#__sd_arg! [*, run:SdRun, form, lo:any, hi, g:SdArg | size] -> [*]
 # The operand written, size bytes of it when it does not say how many.
 word __sd_arg!
     let run:SdRun form lo hi g:SdArg size in
@@ -1228,7 +1228,7 @@ end
 
 # ---- Where ways meet -----------------------------------------------------------
 
-#__sd_join [*, aform, alo, ahi, bform, blo, bhi | wide] -> [*, form, lo | hi]
+#__sd_join [*, aform, alo:any, ahi, bform, blo:any, bhi | wide] -> [*, form, lo:any | hi]
 # What holds when either does: how far from where a stack was between the two
 # (wide: a bound that moved has none), any other value when it is the same.
 word __sd_join
@@ -1383,7 +1383,7 @@ word __sd_fun
     end
 end
 
-#__sd_link [*, list, to] -> [* | list']
+#__sd_link [*, list:ptr | to:any] -> [* | list']
 # to in the list, once.
 word __sd_link
     let list to in
@@ -1392,7 +1392,7 @@ word __sd_link
     end
 end
 
-#__sd_through [*, w:SdState, under, form, lo | hi] -> [*, form, lo | hi]
+#__sd_through [*, w:SdState, under, form, lo:any | hi] -> [*, form, lo:any | hi]
 # A value of the word called, as its caller has it: under is how far below the
 # caller's rsp the word's began.
 word __sd_through
@@ -1744,7 +1744,7 @@ word __sd_oom_set?
     end
 end
 
-#__sd_oom? [*, l:SdLabel, form | lo] -> [* | flag]
+#__sd_oom? [*, l:SdLabel, form | lo:any] -> [* | flag]
 # A call of the out-of-memory handler (what is kept at the label lo, or
 # _oom_call's), in a program that sets none.
 word __sd_oom?
@@ -1785,7 +1785,7 @@ word __sd_redirect
     end
 end
 
-#__sd_call_address [*, run:SdRun, form, lo | under] -> [* | goes-on]
+#__sd_call_address [*, run:SdRun, form, lo:any | under] -> [* | goes-on]
 # A call of an address that is not known.
 word __sd_call_address
     let run:SdRun form lo under in
@@ -2013,7 +2013,7 @@ word __sd_math
     end
 end
 
-#__sd_push [*, run:SdRun, form, lo | hi] -> [*]
+#__sd_push [*, run:SdRun, form, lo:any | hi] -> [*]
 word __sd_push
     let run:SdRun form lo hi in
         run run.w@ SD_RSP __sd_reg@ -8 __sd_plus SD_RSP __sd_reg!

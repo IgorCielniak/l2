@@ -253,7 +253,7 @@ word bound-of
         need.holes@ 0 == if
             3 for s in
                 measured s 8 * + @ need SdNeed.bytes.addr s 8 * + @ 2dup > if
-                    "stack " s int>s str_cat ": took " str_cat 2 pick int>s str_cat ", the bound is " str_cat over int>s str_cat fail-test
+                    "stack " s int>s str_cat ": took " str_cat 2 pick as int int>s str_cat ", the bound is " str_cat over int>s str_cat fail-test
                 end
                 2drop
             end

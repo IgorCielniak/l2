@@ -267,7 +267,7 @@ word uring_sqe
     end
 end
 
-#uring_op! [*, sqe:ptr, op:int, fd, addr, len:int | offset:int] -> [*]
+#uring_op! [*, sqe:ptr, op:int, fd:any, addr:any, len:int | offset:any] -> [*]
 # Fills in an entry: the operation and its four arguments (what each is, says
 # io_uring_enter(2) for the operation).
 word uring_op!

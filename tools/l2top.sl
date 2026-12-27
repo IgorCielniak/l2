@@ -448,7 +448,7 @@ word view-names VIEW_NAMES '|' split_char end
 word draw-tabs
     let app:App row in
         view-names let names in
-            app.scr@ row 0 names app.view@ TUI_DIM TUI_BOLD TUI_UNDERLINE bor tui_tabs let col in
+            app.scr@ row 0 names app.view@ as int TUI_DIM TUI_BOLD TUI_UNDERLINE bor tui_tabs let col in
                 app.view@ View.processes == app.filter@ tui_input_text nip app.mode@ Mode.filter == or and if
                     app.scr@ row col 2 + "filter: " TUI_DIM tui_put drop
                     app.filter@ app.scr@ row col 10 + app.scr@ tui_cols col 11 + - 1 max app.mode@ Mode.filter == if TUI_UNDERLINE else TUI_YELLOW tui_color end
@@ -617,15 +617,15 @@ word columns
     let app:App w in
         app.table@ let table:TuiTable in
             app.past@ not let now in
-                table TopBy.state now tui_table_show
-                table TopBy.nice w 100 >= now and tui_table_show
-                table TopBy.threads w 90 >= now and tui_table_show
-                table TopBy.share w 70 >= tui_table_show
-                table TopBy.time w 60 >= now and tui_table_show
-                table TopBy.user w 46 >= tui_table_show
+                table TopBy.state as int now tui_table_show
+                table TopBy.nice as int w 100 >= now and tui_table_show
+                table TopBy.threads as int w 90 >= now and tui_table_show
+                table TopBy.share as int w 70 >= tui_table_show
+                table TopBy.time as int w 60 >= now and tui_table_show
+                table TopBy.user as int w 46 >= tui_table_show
                 # (they cost a file more to read for each process)
                 w now if 110 else 60 end >= let wide in
-                    table TopBy.read wide tui_table_show table TopBy.write wide tui_table_show
+                    table TopBy.read as int wide tui_table_show table TopBy.write as int wide tui_table_show
                     app.live@ wide app.by@ TopBy.read == or app.by@ TopBy.write == or Top.io!
                 end
             end
@@ -894,7 +894,7 @@ word choose
 end
 
 #sort-by [*, app:App, by:TopBy | dir:int] -> [*]
-word sort-by let app:App by dir in app.table@ by dir tui_table_sort end end
+word sort-by let app:App by dir in app.table@ by as int dir tui_table_sort end end
 
 #view-table [* | app:App] -> [* | table:TuiTable]
 # The table of the view, 0 when it has none.
@@ -1541,7 +1541,7 @@ word start
                     end
                     once if app ap print-once 0 ret end
                 end
-                app.table@ app.by@ app.dir@ tui_table_sort
+                app.table@ app.by@ as int app.dir@ tui_table_sort
                 ap "filter" "" ap_get_or let text:str in
                     app.filter@ text tui_input_set app.table@ text tui_table_filter
                 end

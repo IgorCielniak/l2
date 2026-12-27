@@ -32,7 +32,7 @@ word cdb-source
     dup if dup "line" json-num 0 == if drop 0 end end
 end
 
-#cdb-line? [*, buf | line] -> [* | flag]
+#cdb-line? [*, buf:ptr | line:int] -> [* | flag]
 # Whether the compiler is reading the line.
 word cdb-line?
     let b l in
@@ -40,7 +40,7 @@ word cdb-line?
     end
 end
 
-#cdb-signs? [* | buf] -> [* | flag]
+#cdb-signs? [* | buf:ptr] -> [* | flag]
 word cdb-signs? g_cdb_at @ == g_cdb_at @ 0 != and if cdb-source 0 != else 0 end end
 
 #cdb-live-window [*] -> [* | win]

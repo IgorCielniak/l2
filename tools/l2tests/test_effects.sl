@@ -332,6 +332,15 @@ word main 5 1 2 none 6 first puti fails as int puti 0 end
 " "5-2" prints
 end
 
+test "the words compile-time code emits have effects too"
+    "word maker
+    `[int int -> int] word plus4 + 4 + end [int:rbx -> int:rbx] :asm twice { add rbx, rbx } ;` emit
+end immediate compile-only
+maker
+word main 1 2 plus4 twice puti cr 0 end
+" "14\n" prints
+end
+
 test "compile-time code gives an effect as one token"
     "word maker
     ct-parser-consume let t in

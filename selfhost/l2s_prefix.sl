@@ -157,7 +157,7 @@ end
 word pi-begin
     argc for i in argv i 8 * + @ dup strlen "--repl" s= if ret end end
     PI-AT PI-ARGS 3 0x104022 -1 0 syscall.mmap PI-AT != if ret end
-    PI-AT PI-AT 0x100000 + argv argc 1 + 8 * +
+    PI-AT as ptr PI-AT 0x100000 + as ptr argv argc 1 + 8 * +
     let at text env in
         0 0
         let k na in
@@ -1389,7 +1389,7 @@ word pi-rest
                 h.rest@ h.ends! nends h.nends!
                 ends nends 8 * tb-append
                 h.rest@ ct-tb-n @ s - + h.args! pi-argn @ h.args_len!
-                PI-AT 0x100000 + pi-argn @ tb-append
+                PI-AT 0x100000 + as ptr pi-argn @ tb-append
                 h.rest@ ct-tb-n @ s - + h.text!
                 pi-copy @ pi-last @ if pi-raw-len @ else pi-raw-len1 @ end dup h.text_len! tb-append
                 h.rest@ ct-tb-n @ s - + h.deps!

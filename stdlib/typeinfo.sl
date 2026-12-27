@@ -42,7 +42,7 @@ word type_at _type_table swap tt_at end
 # The type of that name; 0 when it has no type info.
 word type_find _type_table -rot tt_find end
 
-#show_any [*, sb:ptr, v | T:TypeInfo] -> [* | sb:ptr]
+#show_any [*, sb:ptr, v:any | T:TypeInfo] -> [* | sb:ptr]
 # v, a value of the type T (a struct's or variant's address, an enum's or bits
 # type's number), appended to a strbuf.sl buffer as derive.sl's show writes
 # it: Point(x: 1, y: 2), Color.red, Shape.rect(w: 3, h: 4), Point(nil).  A field
@@ -50,7 +50,7 @@ word type_find _type_table -rot tt_find end
 # in one another at most.  Of a type without type info (T 0, as type_find gives)
 # it is the number: <no type info: 5>.
 word show_any
-    dup 0 == if drop let sb v in sb "<no type info: " strbuf_append v strbuf_append_int ">" strbuf_append end ret end
+    dup 0 == if drop let sb v in sb "<no type info: " strbuf_append v as int strbuf_append_int ">" strbuf_append end ret end
     TypeShow.size alloc as TypeShow let how:TypeShow in
         0 how.read! 16 how.depth! 0x7fffffff how.items! 0 how.width! 0 how.text!
         how type_show

@@ -342,7 +342,8 @@ global pipes
 global by_epoll                 # how many of main's 400 rounds were with epoll
 word pipe-end PIPES rand_below 8 * pipes @ + end
 word rand_below rand swap % end
-word say let a b c in log @ a strbuf_append_int " " strbuf_append b strbuf_append_int " " strbuf_append c strbuf_append_int "\n" strbuf_append log! end end
+#say [*, a:int, b:int | c:any] -> [*]
+word say let a b c in log @ a strbuf_append_int " " strbuf_append b strbuf_append_int " " strbuf_append c as int strbuf_append_int "\n" strbuf_append log! end end
 
 word step
     let me in

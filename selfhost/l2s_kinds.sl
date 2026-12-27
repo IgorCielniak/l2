@@ -238,7 +238,7 @@ global ty-last      # the name of the kind, struct or enum.sl type read last
 global ty-last-n
 global ty-last-f     # and the file it is in
 
-#kd-define [*, addr, n, form, base, cells | parts] -> [* | id]
+#kd-define [*, addr, n, form, base, cells | parts:any] -> [* | id]
 # The kind of that name declared: the same as it was declared before, or a
 # new one; -1 when the name is another kind's.
 word kd-define
@@ -1679,7 +1679,7 @@ global kw-wn
 global kw-wc
 global kw-wn0
 
-#kw-warn [*, op:LogOp, what, x, y | z] -> [*]
+#kw-warn [*, op:LogOp, what:int, x:any, y:any | z:any] -> [*]
 word kw-warn
     let o what x y z in
         kw-w kw-wn kw-wc KindWarning.size sr-room
@@ -3239,7 +3239,7 @@ word kw-begin
     kw-wn 0 !
 end
 
-#kd-walk [*, entry:Entry, ops:LogOp, n, sdep, seen, tgt, heads, end | low] -> [*]
+#kd-walk [*, entry:Entry, ops:LogOp, n:int, sdep:any, seen:any, tgt:any, heads:any, end:int | low:int] -> [*]
 # The kinds checked in a definition fx-follow-ops followed: its ops, their
 # count, the depth at each, whether it is reached, where the branches go,
 # the loops' heads, the depth at its end and the lowest it reaches.

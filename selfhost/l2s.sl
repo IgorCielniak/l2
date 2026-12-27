@@ -2695,7 +2695,7 @@ word file-read
     end
 end
 
-#np-msort [*, recs, n:int, size:int | le] -> [*]
+#np-msort [*, recs:ptr, n:int, size:int | le] -> [*]
 # The n records of size bytes at recs sorted, stably (a merge sort; le
 # [*, x | y] -> [* | flag] the records' order, by address).
 word np-msort
@@ -3397,7 +3397,7 @@ word lg-at
     end
 end
 
-#lg-op [*, kind, a | n:int] -> [*]
+#lg-op [*, kind:int, a:any | n:int] -> [*]
 # An op at the token (one compile-time code injected: at the place of
 # the token it was).
 word lg-op
@@ -3434,7 +3434,7 @@ word lg-op
     tok-line @ tok-column lg-at
 end
 
-#lg-lab [*, kind | label] -> [*]
+#lg-lab [*, kind:int | label:any] -> [*]
 # An op going to a label of the compiler's (or placing it).
 word lg-lab 0 lg-op end
 
@@ -5625,6 +5625,9 @@ word fx-follow-ops
                                                         ops n p fx-clause-next last! p!
                                                         last if break end
                                                     again
+                                                    # (a value that is no member's still goes past: the
+                                                    # effect is not exact, no register body may trust it)
+                                                    o.n@ 2 == fx-td @ 0 > and if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                     o.n@ 1 != if break end
                                                     p pc!
                                                 end
@@ -6793,7 +6796,7 @@ word ev-json-map
     end
 end
 
-#ev-json [*, kind | payload] -> [*]
+#ev-json [*, kind:int | payload:any] -> [*]
 # A value as JSON, appended to the text buffer (a list or map that holds
 # itself sets ev-jcyc: it cannot be written).
 word ev-json
@@ -6818,7 +6821,7 @@ word ev-json
     end
 end
 
-#ev-json-in [*, kind | payload] -> [*]
+#ev-json-in [*, kind:int | payload:any] -> [*]
 word ev-json-in
     let k v in
         k 7 == if "null" tb-append ret end
@@ -9737,7 +9740,7 @@ word pop-input
     end
 end
 
-#in-frame [* | depth:int] -> [* | frame]
+#in-frame [* | depth:int] -> [* | frame:InputFrame]
 # The frame of the input at that depth (1 up to mdepth's) the reader is in.
 word in-frame
     mdepth @
@@ -11138,7 +11141,7 @@ word ref-runtime-only?
     dup if Entry.flags@ 2048 band 0 != else drop 0 end
 end
 
-#op-unsupported-ref [*, addr:ptr, n:int, kind | payload] -> [*]
+#op-unsupported-ref [*, addr:ptr, n:int, kind:int | payload:any] -> [*]
 # An op of that name the definition holds that no code is made of: an
 # error where the program emits it ([emission-op-unsupported]; its data as
 # Python's repr shows it kept for the message).
@@ -14619,7 +14622,7 @@ end
 # The name of the immediate word running.
 word emit-src-word emit-src @ dup if WordRun.entry@ dup Entry.name@ swap Entry.name_len@ else drop "ct-scope-on-exit" end end
 
-#dfr-on-exit [* | tokens] -> [*]
+#dfr-on-exit [* | tokens:List] -> [*]
 # ct-scope-on-exit: the tokens (a list, kept) a defer's body of the
 # innermost scope, the defer at the immediate word running.
 word dfr-on-exit
@@ -15225,7 +15228,7 @@ word put-mangled
     end
 end
 
-#push-value [* | value] -> [*]
+#push-value [* | value:any] -> [*]
 word push-value
     rc? if
         lit-val over ! lit-at on @ !
@@ -19139,7 +19142,7 @@ end
 # bodies are compile-time code: they are skipped, and a use of one is an
 # error.
 
-#pool-cell [* | value] -> [*]
+#pool-cell [* | value:any] -> [*]
 word pool-cell
     pool-free @ swap !
     pool-free pool-free @ 8 + !
@@ -20155,7 +20158,7 @@ word xm-src
     end
 end
 
-#any-origin [*, addr:ptr | n:int] -> [*, kind | payload]
+#any-origin [*, addr:ptr | n:int] -> [*, kind:int | payload:any]
 # The origin of the text, through the texts the
 # compiler and compile-time code made too (nil when it is in no file).
 word any-origin
@@ -20384,7 +20387,7 @@ word xm-tick
     end
 end
 
-#xm-origin [*, addr:ptr | n:int] -> [*, kind | payload]
+#xm-origin [*, addr:ptr | n:int] -> [*, kind:int | payload:any]
 # The origin of the text (where its bytes came
 # from; nil when that is in no file).
 word xm-origin
@@ -24347,7 +24350,7 @@ end
 
 # A map: a table of 32-byte entries and the address of its count.
 
-#map-set [*, table, count-addr, ka, kn, va | vn] -> [*]
+#map-set [*, table, count-addr, ka, kn, va:any | vn:any] -> [*]
 # Added (found before the older ones).
 word map-set
     let tb cnt ka kn va vn in
@@ -25533,7 +25536,7 @@ word c-const-name?
     end
 end
 
-#c-put-const [*, addr:ptr, n:int | value] -> [*]
+#c-put-const [*, addr:ptr, n:int | value:any] -> [*]
 # "priority -1 const NAME VALUE", once a name.
 word c-put-const
     let a n v in
@@ -26863,10 +26866,10 @@ end
 #str-text [* | rec:StrRec] -> [*, addr:ptr | n:int]
 word str-text dup StrRec.size + swap StrRec.len@ end
 
-#val@ [* | value:Value] -> [*, kind:int | payload]
+#val@ [* | value:Value] -> [*, kind:int | payload:any]
 inline word val@ dup Value.kind@ swap Value.payload@ end
 
-#val-put [*, value:Value, kind:int | payload] -> [*]
+#val-put [*, value:Value, kind:int | payload:any] -> [*]
 word val-put
     let a:Value k v in
         k a.kind!
@@ -26878,7 +26881,7 @@ end
 
 # (not inlined: a call on one way of its `if` makes the SSA form build
 # each word inlining it again for each copy, l2s 25% slower to compile)
-#cpush [*, kind | payload] -> [*]
+#cpush [*, kind:int | payload:any] -> [*]
 word cpush
     ct-sp @ ct-rstack >= if
         "compile-time stack overflow" fail-tok
@@ -26887,7 +26890,7 @@ word cpush
     ct-sp ct-sp @ Value.size + !
 end noinline
 
-#cpop [*] -> [*, kind | payload]
+#cpop [*] -> [*, kind:int | payload:any]
 word cpop
     ct-sp @ 16 -
     dup ct-floor @ < if
@@ -26900,7 +26903,7 @@ end
 
 word cpush-int 0 swap cpush end
 
-#ct-kind-error [*, kind, payload | k:int] -> [*]
+#ct-kind-error [*, kind:int, payload:any | k:int] -> [*]
 # The value popped is not of the kind k (an integer popped, else "WORD expects
 # ..., got KIND").
 word ct-kind-error
@@ -26959,7 +26962,7 @@ word cpop-int-as
     end
 end
 
-#type-fail [*, kind, payload, text-addr:ptr, text-n:int | repr] -> [*]
+#type-fail [*, kind:int, payload:any, text-addr:ptr, text-n:int | repr] -> [*]
 # The error of a value of the wrong kind: the text, then ", got " and the
 # value's kind (repr: the value as Python's repr shows it).
 word type-fail
@@ -27077,7 +27080,7 @@ word stack-need
     end
 end
 
-#py-repr [*, kind | payload] -> [*]
+#py-repr [*, kind:int | payload:any] -> [*]
 # The value as Python's repr shows it (for messages).
 word py-repr
     let k v in
@@ -27162,7 +27165,7 @@ word tb-top-frame
     end
 end
 
-#rpush [*, kind | payload] -> [*]
+#rpush [*, kind:int | payload:any] -> [*]
 word rpush
     ct-rp @ rot rot val-put
     ct-rp @ for-count 0 !
@@ -27224,7 +27227,7 @@ word tb-udec
     10 % '0' + tb-byte
 end
 
-#tb-dec [* | n] -> [*]
+#tb-dec [* | n:any] -> [*]
 # The number in decimal, appended.
 word tb-dec
     # (the most negative number has no positive one)
@@ -27247,7 +27250,7 @@ word tb-take
     end
 end
 
-#ct-render [*, kind | payload] -> [*]
+#ct-render [*, kind:int | payload:any] -> [*]
 # The value's text: an integer in decimal, a string as
 # it is, a token's lexeme, Syntax's text, a list's values with spaces.
 word ct-render
@@ -27650,7 +27653,7 @@ word ro-add
     ro-on @ 1 == if eo-add else ob-add end
 end
 
-#ro-note [*, kind | payload] -> [*]
+#ro-note [*, kind:int | payload:any] -> [*]
 # ct-render's records of a value's tokens.
 word ro-note
     ro-on @ not if 2drop ret end
@@ -27683,7 +27686,7 @@ word ro-restore
     ro-eb swap ! ro-tb swap ! ro-on swap !
 end
 
-#ct-text [*, kind | payload] -> [*, addr:ptr | n:int]
+#ct-text [*, kind:int | payload:any] -> [*, addr:ptr | n:int]
 # The value's text, on the text being made (the
 # caller takes it back).
 word ct-text
@@ -27709,7 +27712,7 @@ end
 #list-make [*] -> [* | list:List]
 word list-make 8 list-sized end
 
-#list-push [*, list:List, kind:int | payload] -> [*]
+#list-push [*, list:List, kind:int | payload:any] -> [*]
 word list-push
     let l:List k v in
         l.count@ l.room@ == if
@@ -27978,7 +27981,7 @@ word syn-sub
     end
 end
 
-#syntax-tokens [* | rec] -> [* | list]
+#syntax-tokens [* | rec:any] -> [* | list:List]
 # Syntax's tokens (its text read as the source is).
 word syntax-tokens-read
     lex-keep list-make
@@ -29103,7 +29106,7 @@ word ct-find-param
     end
 end
 
-#ct-const-op [*, value-kind | payload:StrRec] -> [*]
+#ct-const-op [*, value-kind:int | payload:any] -> [*]
 # An operation pushing a constant value.
 word ct-const-op
     16 ct-alloc
@@ -29388,7 +29391,7 @@ word fe-eval
 end
 endif
 
-#ct-late [* | name] -> [*]
+#ct-late [* | name:any] -> [*]
 # A word compile-time code names, found as it runs.
 word ct-late
     dup str-text dup 1 > if over c@ '&' == else 0 end if
@@ -29973,7 +29976,7 @@ inline word cth-nfree cth-vars HeapVars.nfree.addr end
 inline word cth-pid cth-vars 0x60 + end
 # (cth-vars 0x68 to 0x78: cth-fork's and cth-private's cells)
 
-#cth-ours? [* | addr:ptr] -> [* | flag:flag]
+#cth-ours? [* | addr:any] -> [* | flag:flag]
 word cth-ours?
     dup l2s-base @ 0x39f800000 + >= swap cth-end @ < and
 end
@@ -30015,7 +30018,7 @@ word cth-take
     end
 end
 
-#cth-give [*, addr:ptr | n:int] -> [*]
+#cth-give [*, addr:any | n:int] -> [*]
 # A range of the heap given back: its pages dropped (zeros when taken
 # again), merged with the free ranges it touches, the heap's next address
 # lowered when it ends there.
@@ -30060,7 +30063,7 @@ word cth-give
     end
 end
 
-#cth-mmap [*, addr:ptr, len:int, prot | flags] -> [*, result | handled]
+#cth-mmap [*, addr:any, len:int, prot | flags] -> [*, result | handled]
 # An anonymous private mapping with no address asked, from the heap
 # (zeros: a range given back had its pages dropped).
 word cth-mmap
@@ -30081,7 +30084,7 @@ word cth-mmap
     end
 end
 
-#cth-munmap [*, addr:ptr | len:int] -> [*, result | handled]
+#cth-munmap [*, addr:any | len:int] -> [*, result | handled]
 word cth-munmap
     let a len in
         a cth-ours? not if 0 0 ret end
@@ -30091,7 +30094,7 @@ word cth-munmap
     end
 end
 
-#cth-mremap [*, old, oldlen, newlen | flags] -> [*, result | handled]
+#cth-mremap [*, old:int, oldlen:int, newlen:int | flags] -> [*, result | handled]
 # A mapping of the heap grown (in place when it ends at the heap's next
 # address, else moved: MREMAP_MAYMOVE) or shrunk.
 word cth-mremap
@@ -30112,7 +30115,7 @@ word cth-mremap
             n cth-take
             dup 0 == if drop -12 1 ret end
             let new in
-                old new o copy-bytes
+                old as ptr new o copy-bytes
                 old o cth-give
                 new 1
             end
@@ -30120,7 +30123,7 @@ word cth-mremap
     end
 end
 
-#cth-syscall [*, nr:int, a0, a1, a2, a3, a4 | a5] -> [*, result | handled]
+#cth-syscall [*, nr:int, a0:int, a1:int, a2:int, a3:int, a4:int | a5:int] -> [*, result | handled]
 # mmap, munmap or mremap compile-time code makes, served by the heap
 # (handled 1, the call's result) when it is one of its (else 0: made as
 # it is).
@@ -30135,14 +30138,14 @@ word cth-syscall
         nr 25 == if a0 a1 a2 a3 cth-mremap ret end
         # (a process of its own: fork, a clone without CLONE_VM)
         nr 57 == nr 56 == if a0 0x100 band 0 == else 0 end or
-        nr 435 == if a0 @ 0x100 band 0 == else 0 end or if
+        nr 435 == if a0 as ptr @ 0x100 band 0 == else 0 end or if
             nr a0 a1 a2 a3 a4 a5 cth-fork ret
         end
         0 0
     end
 end
 
-#cth-fork [*, nr, a0, a1, a2:ptr, a3, a4 | a5] -> [*, result | handled]
+#cth-fork [*, nr:int, a0:int, a1:int, a2:int, a3:int, a4:int | a5:int] -> [*, result | handled]
 # A process of its own made (the call given): the region (tables,
 # stacks, code, data, heap) is a shared memfd's, so the child copies it
 # into one of its own and maps that (cth-private) while the parent waits
@@ -31128,7 +31131,7 @@ word segs-render
             let sk sa in
                 sk 12 == if
                     4 sa ro-note
-                    sa str-text tb-append
+                    sa as StrRec str-text tb-append
                 end
                 sk 16 == if
                     sa splice-value ct-render
@@ -31141,7 +31144,7 @@ word segs-render
     end
 end
 
-#splice-value [* | rec] -> [*, kind | payload]
+#splice-value [* | rec:any] -> [*, kind:int | payload:any]
 # A $NAME's value, spliced (a repetition group's
 # binding only in a $( )* of its own).
 word splice-value
@@ -31175,7 +31178,7 @@ word rep-fail
     end
 end noreturn
 
-#rep-render [* | rec:Repeat] -> [*]
+#rep-render [* | rec:any] -> [*]
 # A repetition's text: its parts once per value of the names
 # bound to lists it uses, the separator between.
 word rep-render
@@ -31563,7 +31566,7 @@ word m-leave
     end
 end
 
-#bind-push [*, name-rec, kind | payload:List] -> [*]
+#bind-push [*, name-rec:any, kind:int | payload:any] -> [*]
 word bind-push
     ct-binds ct-bind-n @ Binding.[]
     let r k v e:Binding in
@@ -31604,7 +31607,7 @@ word bind-ref
     end
 end
 
-#bind-value [* | rec:NameUse] -> [*, kind | payload]
+#bind-value [* | rec:any] -> [*, kind:int | payload:any]
 # The binding's value, else the macro's argument.
 word bind-value
     let r:NameUse in
@@ -31667,7 +31670,7 @@ word mi-read
     mi-n mi-n @ 1 + !
 end
 
-#mi-get [* | i:int] -> [*, kind, payload | flag:flag]
+#mi-get [* | i:int] -> [*, kind:int, payload:any | flag:flag]
 # Input value i.
 word mi-get
     let i in
@@ -31829,7 +31832,7 @@ word lexeme-kind?
     end
 end
 
-#fits-constraint? [*, kind, payload | c] -> [* | flag:flag]
+#fits-constraint? [*, kind:int, payload:any | c] -> [* | flag:flag]
 word fits-constraint?
     let k v c in
         c 2 < if
@@ -31860,7 +31863,7 @@ word range-fits?
     end
 end
 
-#elem-fits? [*, kind, payload | el:MatchElem] -> [* | flag:flag]
+#elem-fits? [*, kind:int, payload:any | el:MatchElem] -> [* | flag:flag]
 # The value fits a token, * or a range.
 word elem-fits?
     let k v el:MatchElem in
@@ -32014,7 +32017,7 @@ word names-clash?
     end
 end
 
-#block-find [*, block | name-rec] -> [*, kind | payload]
+#block-find [*, block | name-rec] -> [*, kind:int | payload:any]
 # The name's value in a group's turn (nil:
 # none).
 word block-find
@@ -32109,7 +32112,7 @@ word match-group
     end
 end
 
-#m-try [* | rec:ClausePat] -> [* | flag:flag]
+#m-try [* | rec:any] -> [* | flag:flag]
 # A clause's pattern tried on the input, which stays where it
 # is; when it fits, the clause is entered: its bindings pushed, the input's
 # state after its values kept.
@@ -33033,7 +33036,7 @@ word rm-cells
     dup 2 == ct-sp @ ct-floor @ > and if ct-sp @ Value.size - val@ drop 1 == if drop 1 end end
 end
 
-#rm-try [*, arg | next-op] -> [* | flag:flag]
+#rm-try [*, arg:any | next-op] -> [* | flag:flag]
 # Whether the clause's pattern fits the value; one with a guard after it
 # gets a copy of the value.
 word rm-try
@@ -33041,7 +33044,7 @@ word rm-try
         arg rm-cells
         let cells in
             ct-sp @ cells Value.size * - ct-floor @ < if cpop 2drop end
-            arg rm-arg 0
+            arg rm-arg as ClausePat 0
             let rec:ClausePat fit in
                 rec.count@ for i in
                     fit not if rec.alts@ i ClauseAlt.[] alt@ cells rm-fits? fit! end
@@ -33195,7 +33198,7 @@ word map-copy
     end
 end
 
-#map-sput [*, map:Map, addr:ptr, n:int, kind:int | payload] -> [*]
+#map-sput [*, map:Map, addr:ptr, n:int, kind:int | payload:any] -> [*]
 # The map's string key set.
 word map-sput
     let m a n k v in
@@ -33281,7 +33284,7 @@ word label-renamed?
     end
 end
 
-#list-front [*, list, kind | payload:Map] -> [*]
+#list-front [*, list, kind:int | payload:any] -> [*]
 # A value put first.
 word list-front
     let l:List k v in
@@ -33384,7 +33387,7 @@ word op-kind-error
     end
 end
 
-#loop-labels [*, kind | payload] -> [*, la, ln:int, ea | en]
+#loop-labels [*, kind:int | payload:any] -> [*, la, ln:int, ea | en]
 # A for_begin's or for_end's labels.
 word loop-labels
     let k v in
@@ -33447,7 +33450,7 @@ word cl-name
     end
 end
 
-#asm-emit-op [*, rec, kind | payload] -> [*]
+#asm-emit-op [*, rec, kind:int | payload:any] -> [*]
 # An operation placed in the program.
 word asm-emit-op
     let r k v in
@@ -33634,7 +33637,7 @@ word cg-resolve
     end
 end
 
-#cg-emit-op [*, rec, kind | payload] -> [*]
+#cg-emit-op [*, rec, kind:int | payload:any] -> [*]
 # An operation placed in the code being compiled.
 word cg-emit-op
     let r k v in
@@ -33718,7 +33721,7 @@ word cg-emit-op
     end
 end
 
-#lg-ct-op [*, rec, kind | payload] -> [*]
+#lg-ct-op [*, rec, kind:int | payload:any] -> [*]
 # An op compile-time code emits, logged.
 word lg-ct-op
     let r k v in
@@ -33755,7 +33758,7 @@ word lg-ct-op
     end
 end
 
-#emit-op [*, rec, kind | payload] -> [*]
+#emit-op [*, rec, kind:int | payload:any] -> [*]
 word emit-op
     ct-target @ if
         cg-emit-op ret
@@ -33796,7 +33799,7 @@ word close-op-prefix
     "' frame: close_ops[" tb-append cl-i @ tb-dec "]" tb-append
 end
 
-#op-desc [*, kind | payload] -> [*]
+#op-desc [*, kind:int | payload:any] -> [*]
 # A close operation placed.
 word op-desc
     swap 8 != if
@@ -34166,7 +34169,7 @@ word ct-block-frame
     end
 end
 
-#frame-peek [*] -> [*, kind | payload]
+#frame-peek [*] -> [*, kind:int | payload:any]
 # ct-control-peek.
 word frame-peek
     ct-target @ if
@@ -34847,7 +34850,7 @@ word rw-parse-piece
     end
 end
 
-#str-list? [*, kind | payload] -> [* | flag:flag]
+#str-list? [*, kind:int | payload:any] -> [* | flag:flag]
 # A list of strings.
 word str-list?
     swap 2 != if drop 0 ret end
@@ -34861,7 +34864,7 @@ word str-list?
     1
 end
 
-#rw-input-list [*, kind | payload] -> [* | list]
+#rw-input-list [*, kind:int | payload:any] -> [* | list]
 # A rewrite input's lexeme list (copied), for a message.
 word rw-input-list
     let k v in
@@ -34877,7 +34880,7 @@ word rw-input-list
     end
 end
 
-#rw-strings [*, kind, payload, addr:ptr | n:int] -> [* | list]
+#rw-strings [*, kind:int, payload:any, addr:ptr | n:int] -> [* | list]
 # A list of strings (copied; what it is, for
 # the message).
 word rw-strings
@@ -36694,7 +36697,7 @@ word rw-load
     end
 end
 
-#rw-in [* | copy] -> [*]
+#rw-in [* | copy:any] -> [*]
 # The rules, token hooks and packs of the copy in force (0: the program's own).
 word rw-in
     dup rw-snap @ == if drop ret end
@@ -37249,7 +37252,7 @@ end
 # [{handle, name} ...] in registration order.
 word b-rw-list -1 rw-listing 2 swap cpush end
 
-#rw-listing [*, stage | pack] -> [* | list:List]
+#rw-listing [*, stage | pack:any] -> [* | list:List]
 # The stage's rules (the pack's; -1: all) as
 # [{handle, name} ...], in registration order.
 word rw-listing
@@ -38056,7 +38059,7 @@ word lang-find
     end
 end
 
-#check-pack-name [*, kind, payload, wa, wn:int, qa | qn] -> [* | rec]
+#check-pack-name [*, kind:int, payload:any, wa, wn:int, qa | qn] -> [* | rec]
 # A nonempty string ("WORD: WHAT must be a nonempty string, got <repr>"
 # otherwise).
 word check-pack-name
@@ -38750,7 +38753,7 @@ word b-lang-list
     end
 end
 
-#portable? [*, kind | payload] -> [* | flag:flag]
+#portable? [*, kind:int | payload:any] -> [* | flag:flag]
 # Nil, an integer, a string, a list of these or a
 # map of strings to these.
 word portable?
@@ -39386,7 +39389,7 @@ word ct-run-ops
             let op arg in
                 op match
                     [1] => arg cpush-int
-                    [2] => arg val@ over 1 == ct-rtstr @ and if nip cpush-rtstr else cpush end
+                    [2] => arg as Value val@ over 1 == ct-rtstr @ and if nip cpush-rtstr else cpush end
                     [3] =>
                         ct-op-loc @
                         let ol in
@@ -39415,8 +39418,8 @@ word ct-run-ops
                     [15] => ret
                     [16] => cpop-int dup 0 <= if drop arg ip! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
                     [17] => ct-for-next if arg ip! ctx-want @ if ctx-give-way end end
-                    [18] => arg m-try not if arg ClausePat.fail@ ip! end
-                    [19] => 0 cpop-cond not if m-leave arg ClausePat.fail@ ip! end
+                    [18] => arg m-try not if arg as ClausePat ClausePat.fail@ ip! end
+                    [19] => 0 cpop-cond not if m-leave arg as ClausePat ClausePat.fail@ ip! end
                     [20] => save-top ClauseSave.after.addr lex-load
                     [21] => m-leave
                     [22] => ct-op-loc arg ! m-fail
@@ -39443,8 +39446,8 @@ word ct-run-ops
                         tw-set if 2drop drop tw-again ip! else tw-first end
                     [36] => arg ct-uncaught
                     # (a program's match, see rm-try)
-                    [37] => arg ip cd.ops[] CgOp.op@ rm-try not if arg rm-arg ClausePat.fail@ ip! end
-                    [38] => 0 cpop-cond not if arg rm-arg ClausePat.fail@ ip! end
+                    [37] => arg ip cd.ops[] CgOp.op@ rm-try not if arg rm-arg as ClausePat ClausePat.fail@ ip! end
+                    [38] => 0 cpop-cond not if arg rm-arg as ClausePat ClausePat.fail@ ip! end
                     [39] => arg rm-drop
                     [40] =>
                     [41] => arg rm-drop
@@ -39514,7 +39517,7 @@ word ct-for-next
     end
 end
 
-#unquote-item [*, kind | payload] -> [*]
+#unquote-item [*, kind:int | payload:any] -> [*]
 # A value a $( ) gives, or an item of its list: a token, an integer, or a
 # string of one word (an error otherwise).
 word unquote-item
@@ -39546,7 +39549,7 @@ word unquote-item
     end
 end
 
-#unquote-check [*, kind, payload, prefix-addr, prefix-n, suffix-addr | suffix-n] -> [*]
+#unquote-check [*, kind:int, payload:any, prefix-addr, prefix-n, suffix-addr | suffix-n] -> [*]
 # A $( )'s value checked: text written against it (the prefix and suffix)
 # needs one token, and each of its tokens is a token, an integer or a one-word
 # string.
@@ -39590,7 +39593,7 @@ word ct-quote-run
             let sk sa nk na in
                 sk 12 == if
                     4 sa ro-note
-                    sa str-text tb-append
+                    sa as StrRec str-text tb-append
                 end
                 sk 13 == if
                     ct-args @ sa Value.[] val@ ct-render
@@ -39630,7 +39633,7 @@ word ct-quote-run
                         while p ts > if ct-tb p + 1 - c@ c-space? not else 0 end do p 1 - p! end
                         ct-tb p + ct-tb-n @ p -
                         nk 12 == if
-                            na str-text
+                            na as StrRec str-text
                             let a m in
                                 0
                                 let i in
@@ -39937,7 +39940,7 @@ word sym-find
     end
 end
 
-#sym-add [*, addr:ptr, n:int | address] -> [*]
+#sym-add [*, addr:ptr, n:int | address:any] -> [*]
 # A label placed (again: its new place).
 word sym-add
     sym-gen sym-gen @ 1 + !
@@ -41167,7 +41170,7 @@ word tb-json-made
     end
 end
 
-#key-text [*, kind | payload] -> [* | rec]
+#key-text [*, kind:int | payload:any] -> [* | rec]
 # A map key's text (as Python's str shows it).
 word key-text
     let k v in
@@ -41186,7 +41189,7 @@ word key-text
     end
 end
 
-#repr-value [*, kind | payload] -> [*]
+#repr-value [*, kind:int | payload:any] -> [*]
 word repr-value
     let k v in
         k 7 == if
@@ -42378,7 +42381,7 @@ word extern-code-own
     end
 end
 
-#extern-code-once [*, entry:Entry | extra] -> [* | code]
+#extern-code-once [*, entry:Entry | extra:any] -> [* | code]
 # extern-code, made once for each.
 word extern-code-once
     over over 32 shl +
@@ -43856,7 +43859,7 @@ word category-ok?
     end
 end
 
-#origin? [*, kind | payload] -> [* | flag:flag]
+#origin? [*, kind:int | payload:any] -> [* | flag:flag]
 # A source origin (a map with path and start_line).
 word origin?
     let k m in
@@ -44058,7 +44061,7 @@ end
 
 global ow-tab   # the marks of the files' texts, by the text's address (64 OriginWalk)
 
-#ow-slot [* | text] -> [* | slot:OriginWalk]
+#ow-slot [* | text:any] -> [* | slot:OriginWalk]
 word ow-slot
     ow-tab @ 0 == if 64 OriginWalk.size * zero-pages ow-tab! end
     0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
@@ -44480,7 +44483,7 @@ word xr-add
     end
 end
 
-#xp-add [*, start:int, end:int, entry:Entry, trig-addr, trig-n, template | src:ptr] -> [*]
+#xp-add [*, start:int, end:int, entry:Entry, trig-addr, trig-n, template:int | src:ptr] -> [*]
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
@@ -44769,7 +44772,7 @@ word cursor-range-check
     end
 end
 
-#cursor-int [*, kind, payload, what-addr | what-n] -> [* | n:int]
+#cursor-int [*, kind:int, payload:any, what-addr | what-n] -> [* | n:int]
 # A cursor word's integer argument (the word the one running); another value
 # is an error.
 word cursor-int
@@ -44885,7 +44888,7 @@ word addr-file
     end
 end
 
-#emitted-def-origin [* | name-addr:ptr] -> [*, kind | payload]
+#emitted-def-origin [* | name-addr:ptr] -> [*, kind:int | payload:any]
 # The origin of the keyword before the name,
 # a token compile-time code emitted (nil: none).
 word emitted-def-origin
@@ -44916,7 +44919,7 @@ word emitted-def-origin
     end
 end
 
-#src-word-origin [* | addr:ptr] -> [*, kind | payload]
+#src-word-origin [* | addr:ptr] -> [*, kind:int | payload:any]
 # The origin of the word of a source's text there
 # (nil: none).
 word src-word-origin
@@ -44966,7 +44969,7 @@ word cimp-place
     end
 end
 
-#cimp-origin [* | addr:ptr] -> [*, kind | payload]
+#cimp-origin [* | addr:ptr] -> [*, kind:int | payload:any]
 # The origin of the token there, in a cimport's
 # declarations.
 word cimp-origin
@@ -44978,7 +44981,7 @@ word cimp-origin
     end
 end
 
-#md-place [* | entry:Entry] -> [*, kind | payload]
+#md-place [* | entry:Entry] -> [*, kind:int | payload:any]
 # def-origin; of a struct's word once the struct is read: the struct's name.
 word md-place
     dup def-origin
@@ -44988,7 +44991,7 @@ word md-place
     end
 end
 
-#def-origin [* | entry:Entry] -> [*, kind | payload]
+#def-origin [* | entry:Entry] -> [*, kind:int | payload:any]
 # The origin of the definition's name (nil: none).
 word def-origin
     # (code outside of definitions: where it begins)
@@ -46079,7 +46082,7 @@ word b-set-pos
     end
 end
 
-#last-token-value [*] -> [*, kind | payload:TokenValue]
+#last-token-value [*] -> [*, kind:int | payload:any]
 # The token last read (nil: none).
 word last-token-value
     tok-len @ 0 == if
@@ -47848,7 +47851,7 @@ word tl-label
     end
 end
 
-#tl-tail? [*, from:int | pos:ptr] -> [* | flag:flag]
+#tl-tail? [*, from:int | pos:int] -> [* | flag:flag]
 # Whether the word's code from pos (a line's start; the word's text from
 # from) returns before it does anything: labels, %line lines and comments,
 # then its end or a ret, through jumps to its labels (a call right before it
@@ -49440,7 +49443,7 @@ end
 
 # ---- The ledger of regions
 
-#lk-add [*, start:ptr, len:int | site:ptr] -> [*]
+#lk-add [*, start:any, len:int | site:ptr] -> [*]
 word lk-add
     lk-mreg @ lk-nmreg @ LeakRegion.[]
     let st ln si r:LeakRegion in
@@ -49449,7 +49452,7 @@ word lk-add
     lk-nmreg lk-nmreg @ 1 + !
 end
 
-#lk-release [*, lo | length] -> [*, covered | site:ptr]
+#lk-release [*, lo:any | length] -> [*, covered | site:ptr]
 # [lo, lo + length in pages) taken out of the
 # regions it overlaps (what is left of each kept); the bytes it covered,
 # and the site of the lowest region.
@@ -49504,7 +49507,7 @@ word lk-text
     end
 end
 
-#lk-mmap [*, length, result | site:ptr] -> [*]
+#lk-mmap [*, length:int, result:int | site:ptr] -> [*]
 word lk-mmap
     lk-cnt @ dup LeakCounts.mmap@ 1 + LeakCounts.mmap!
     let ln res si in
@@ -49516,7 +49519,7 @@ word lk-mmap
     end
 end
 
-#lk-munmap [*, addr:ptr, length, result | site:ptr] -> [*]
+#lk-munmap [*, addr:int, length:int, result:int | site:ptr] -> [*]
 word lk-munmap
     lk-cnt @ dup LeakCounts.munmap@ 1 + LeakCounts.munmap!
     let ad ln res si in
@@ -49534,7 +49537,7 @@ word lk-munmap
     end
 end
 
-#lk-mremap [*, old, len:int, new-len, result | site:ptr] -> [*]
+#lk-mremap [*, old:int, len:int, new-len:int, result:int | site:ptr] -> [*]
 word lk-mremap
     lk-cnt @ dup LeakCounts.mremap@ 1 + LeakCounts.mremap!
     let old oln nln res si in
@@ -49718,7 +49721,7 @@ word lk-traced?
     swap lk-opener drop 0 != or
 end
 
-#lk-record [*, nr, a0, a1, a2:ptr, a3, result | site:ptr] -> [*]
+#lk-record [*, nr, a0:int, a1:int, a2:int, a3:int, result:int | site:ptr] -> [*]
 # A call made, in the ledgers.
 word lk-record
     let nr a0 a1 a2 a3 res si in
@@ -50473,7 +50476,7 @@ word b-event-set-enabled
     events-off @ not cpush-int 0 == events-off swap !
 end
 
-#cpush-int-after [*, kind, payload | flag:flag] -> [*]
+#cpush-int-after [*, kind:int, payload:any | flag:flag] -> [*]
 # A value and whether it was found (nil when not).
 word cpush-int-after
     if
@@ -50511,7 +50514,7 @@ word b-event-payload-get
     end
 end
 
-#map-find-value [*, map:Map, kind | payload] -> [*, kind, payload | flag:flag]
+#map-find-value [*, map:Map, kind:int | payload:any] -> [*, kind:int, payload:any | flag:flag]
 word map-find-value
     let m:Map kk kp in
         m kk kp map-find
@@ -52925,7 +52928,7 @@ word list-eq?
     end
 end
 
-#list-index [*, list:List, kind | payload] -> [* | i:int]
+#list-index [*, list:List, kind:int | payload:any] -> [* | i:int]
 # The first value equal to it, or -1.
 word list-index
     0
@@ -52947,7 +52950,7 @@ end
 #map-alloc [*] -> [* | map:Map]
 word map-alloc Map.size ct-alloc dup 0 Map.index! end
 
-#key-hash [*, kind | payload] -> [* | h:int]
+#key-hash [*, kind:int | payload:any] -> [* | h:int]
 word key-hash
     let k v in
         k 1 == if v str-text dce-hash else v 0x9e3779b97f4a7c15 * end
@@ -52962,7 +52965,7 @@ struct MapIndex
     field room int
 end
 
-#map-index-add [*, index:MapIndex, kind, payload | i:int] -> [*]
+#map-index-add [*, index:MapIndex, kind:int, payload:any | i:int] -> [*]
 # The key numbered i put into the index, after the ones of its hash.
 word map-index-add
     let x:MapIndex k v i in
@@ -53020,7 +53023,7 @@ word map-make
     dup list-make Map.vals!
 end
 
-#map-key-check [*, kind | payload] -> [*, kind | payload]
+#map-key-check [*, kind:int | payload:any] -> [*, kind:int | payload:any]
 # A key (a string, an integer or nil).
 word map-key-check
     over dup 0 == over 1 == or swap 7 == or not if
@@ -53033,7 +53036,7 @@ word map-key-check
     end
 end
 
-#map-find [*, map:Map, kind | payload] -> [* | i:int]
+#map-find [*, map:Map, kind:int | payload:any] -> [* | i:int]
 # The key's index, or -1.
 word map-find
     let m:Map k v in
@@ -53168,7 +53171,7 @@ word list-deep
     end
 end
 
-#handle-kind-in [*, kind | payload] -> [* | kind]
+#handle-kind-in [*, kind:int | payload:any] -> [* | kind]
 # Of a handle in the value (9 rewrite, 10 token hook,
 # 11 definition; 0 none).
 word handle-kind-in
@@ -53192,7 +53195,7 @@ word handle-kind-in
     end
 end
 
-#deep-copy [*, kind | payload] -> [*, kind | payload']
+#deep-copy [*, kind:int | payload:any] -> [*, kind | payload':any]
 word deep-copy
     let k v in
         k 2 == if
@@ -53847,7 +53850,7 @@ word syn-ao
     end
 end
 
-#map-lookup [*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload | flag:flag]
+#map-lookup [*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload:any | flag:flag]
 # The value of the map's string key.
 word map-lookup
     ct-str 1 swap
@@ -54134,7 +54137,7 @@ word b-asm-by-name
     end
 end
 
-#op-push [*, list:List, name-addr:ptr, name-n:int, kind | payload] -> [*]
+#op-push [*, list:List, name-addr:ptr, name-n:int, kind:int | payload:any] -> [*]
 word op-push
     let l a n k v in
         map-make
@@ -54774,7 +54777,7 @@ word cpop-syntax
     cpop syntax-check nip
 end
 
-#syntax-check [*, kind | payload] -> [*, kind | payload]
+#syntax-check [*, kind:int | payload:any] -> [*, kind:int | payload:any]
 # A syntax value, else an error ("WORD expects a syntax value, got KIND": a
 # token is not one).
 word syntax-check
@@ -54787,7 +54790,7 @@ word syntax-check
     end
 end
 
-#emit-syntax-check [*, kind | payload] -> [*, kind | payload]
+#emit-syntax-check [*, kind:int | payload:any] -> [*, kind:int | payload:any]
 # syntax-check of emit's value (emit runs with no frame of its own: its name
 # said).
 word emit-syntax-check
@@ -54979,7 +54982,7 @@ word b-syntax-slice
     end
 end
 
-#lexeme-of [*, kind | payload] -> [*, addr:ptr | n:int]
+#lexeme-of [*, kind:int | payload:any] -> [*, addr:ptr | n:int]
 # A string's or token's text.
 word lexeme-of
     let k v in
@@ -62237,7 +62240,7 @@ word mod-runtime-only
     end
 end
 
-#md-tag-add [*, entry:Entry, tag:StrRec, kind:int | payload] -> [*]
+#md-tag-add [*, entry:Entry, tag:StrRec, kind:int | payload:any] -> [*]
 # The definition's tag set (again: its value replaced).
 word md-tag-add
     let e t k v in
@@ -62328,7 +62331,7 @@ word md-place-bits
     end
 end
 
-#md-kinds-bits [*, kind:int | payload] -> [* | bits:int]
+#md-kinds-bits [*, kind:int | payload:any] -> [* | bits:int]
 # The kinds of definition a modifier takes: nil any (0), else a list of
 # "word" (1) and ":asm" (2).
 word md-kinds-bits
@@ -62729,7 +62732,8 @@ word compile-forms
         "kind" tok= if find-word 0 == else 0 end if
             "kind" decl-note compile-kind continue
         end
-        "[" tok= if tok @ first-on-line? if ef-starts? else 0 end else ef-token? end if
+        # (not only at a line's start: the words `emit` writes are one line)
+        "[" tok= if ef-starts? else ef-token? end if
             compile-effect continue
         end
         "no-effects" tok= if find-word 0 == else 0 end if
@@ -63643,7 +63647,7 @@ word lg-put-text
     end
 end
 
-#lg-put [*, kind:int, a | n:int] -> [*]
+#lg-put [*, kind:int, a:any | n:int] -> [*]
 # An op logged at the token (as lg-at, the preview's text of it aside).
 word lg-put
     tok-line @ tok-column
@@ -64116,7 +64120,7 @@ word tb-pv-emitted
     end
 end
 
-#tb-pv-value [*, kind:int | payload] -> [*]
+#tb-pv-value [*, kind:int | payload:any] -> [*]
 # A compile-time value as the trace shows it (at most 120
 # characters).
 word tb-pv-value
@@ -64449,7 +64453,7 @@ word tb-pv-emitted-text
     end
 end
 
-#pv-ct-op-text [*, rec:StrRec, kind:int | payload] -> [* | rec:StrRec]
+#pv-ct-op-text [*, rec:StrRec, kind:int | payload:any] -> [* | rec:StrRec]
 # The text of an op compile-time code emits, as
 # the preview writes it.
 word pv-ct-op-text
@@ -64754,7 +64758,7 @@ word tb-pv-body
     end
 end
 
-#tb-pv-asm [* | entry:Entry] -> [*]
+#tb-pv-asm [* | entry:any] -> [*]
 # An :asm definition, as the preview writes it.
 word tb-pv-asm
     let e:Entry in
@@ -64773,7 +64777,7 @@ word pv-syscall-text
     "    mov rax, [r12]\n    add r12, 8\n    mov rcx, [r12]\n    add r12, 8\n    cmp rcx, 6\n    jle .sys_args\n    mov rcx, 6\n.sys_args:\n    cmp rcx, 6\n    jl .arg5\n    mov r9, [r12]\n    add r12, 8\n.arg5:\n    cmp rcx, 5\n    jl .arg4\n    mov r8, [r12]\n    add r12, 8\n.arg4:\n    cmp rcx, 4\n    jl .arg3\n    mov r10, [r12]\n    add r12, 8\n.arg3:\n    cmp rcx, 3\n    jl .arg2\n    mov rdx, [r12]\n    add r12, 8\n.arg2:\n    cmp rcx, 2\n    jl .arg1\n    mov rsi, [r12]\n    add r12, 8\n.arg1:\n    cmp rcx, 1\n    jl .do_syscall\n    mov rdi, [r12]\n    add r12, 8\n.do_syscall:\n    syscall\n    sub r12, 8\n    mov [r12], rax\n"
 end
 
-#tb-pv-word [*, entry:Entry | text] -> [*]
+#tb-pv-word [*, entry:Entry | text:any] -> [*]
 # A word's definition, its ops (the text of them for a
 # compile-time body, else the ops logged), as the preview writes it.
 word tb-pv-word
@@ -67322,7 +67326,7 @@ word rc-flush
     end
 end
 
-#rc-put [*, kind:int, a | b] -> [*]
+#rc-put [*, kind:int, a:any | b:any] -> [*]
 # An op after the text before it.
 word rc-put
     let k a b in
@@ -68219,7 +68223,7 @@ word sc-pop
     2dup sc-hold-value
 end
 
-#sc-push [*, t:int | x] -> [*]
+#sc-push [*, t:int | x:any] -> [*]
 word sc-push
     sc-n @ 64 >= if "[internal-emitter] stack cache overflow" l2s-die end
     sc-n @ sc-val
@@ -71390,11 +71394,11 @@ word rc-fold-of
     end
 end
 
-#rc-unsigned [*, a:ptr | b] -> [*, a':ptr | b']
+#rc-unsigned [*, a:int | b:int] -> [*, a':int | b':int]
 # Unsigned order as signed.
 word rc-unsigned 0x8000000000000000 bxor swap 0x8000000000000000 bxor swap end
 
-#rc-compute [*, a, b, c:int | op:int] -> [*, result | flag:flag]
+#rc-compute [*, a:int, b:int, c:int | op:int] -> [*, result | flag:flag]
 # An operation of integers (0 0 when it traps).
 word rc-compute
     let a b c op in
@@ -72410,7 +72414,7 @@ word tb-vb-sci
     end
 end
 
-#tb-vb-float [* | bits] -> [*]
+#tb-vb-float [* | bits:int] -> [*]
 # A double as Python's repr writes it: the fewest digits that read back,
 # fixed when its exponent is -4 to 15.
 word tb-vb-float
@@ -72433,7 +72437,7 @@ word tb-vb-float
                             rd rn rp tb-vb-sci
                             ct-tb s + ct-tb-n @ s - str>float drop
                             ct-tb-n s !
-                            b fabs f== p 17 >= or if
+                            b as float fabs f== p 17 >= or if
                                 rp 1 -
                                 let x in
                                     x -4 >= x 16 < and if
@@ -78672,7 +78676,7 @@ word oa-mem
     end
 end
 
-#oa-iterms [*, a, n:int | op:OaOpnd] -> [*]
+#oa-iterms [*, a:any, n:int | op:OaOpnd] -> [*]
 # An immediate operand's terms.
 word oa-iterms
     let a n op:OaOpnd in
@@ -78717,7 +78721,7 @@ word oa-xreg?
     end
 end
 
-#oa-operand [*, a, n:int | op:OaOpnd] -> [*]
+#oa-operand [*, a:any, n:int | op:OaOpnd] -> [*]
 # An operand read (the text is trimmed).
 word oa-operand
     let a n op:OaOpnd in
@@ -80073,7 +80077,7 @@ word oa-repeat
     end
 end
 
-#oa-data [*, a, n:int, size:int | rep] -> [*]
+#oa-data [*, a:any, n:int, size:int | rep] -> [*]
 # Db, dw, dd, dq (the text after the directive).
 word oa-data
     let a n size rep in
@@ -80414,7 +80418,7 @@ word oa-here-line
     end
 end
 
-#oa-stmt [*, a | n:int] -> [*]
+#oa-stmt [*, a:any | n:int] -> [*]
 # A line of the assembly read.
 word oa-stmt
     let a n in
@@ -82103,7 +82107,7 @@ word oa-used-extern?
     oa-sym@ OaSym.flags@ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
 end
 
-#oa-le [*, v | n:int] -> [*]
+#oa-le [*, v:any | n:int] -> [*]
 # n bytes of the value at the end of the image.
 word oa-le
     let v n in
@@ -82144,7 +82148,7 @@ word oa-pad
     end
 end
 
-#oa-shdr [*, name, type, flags, addr:ptr, off:int, size:int, link, info, align | entsize] -> [*]
+#oa-shdr [*, name, type, flags, addr:any, off:int, size:int, link, info, align | entsize] -> [*]
 # A section header.
 word oa-shdr
     let nm ty fl ad of sz ln inf al es in
@@ -85394,7 +85398,7 @@ word tb-cfg-header
         en if " (entry)" tb-append end
         ex if " (exit)" tb-append end
         lp if " (loop)" tb-append end
-        pc 0x7fffffffffff band
+        pc 0x7fffffffffff band as File
         let f:File in
             f if
                 "  [" tb-append f.path@ f.path_len@

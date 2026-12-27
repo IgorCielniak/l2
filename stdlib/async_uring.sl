@@ -249,9 +249,9 @@ word __au_sqe
     end
 end
 
-#__au_place [*, r:__Ring | fd] -> [* | place:ptr]
+#__au_place [*, r:__Ring | fd:Fd] -> [* | place:ptr]
 # The descriptor's 4 bytes in fds.
-word __au_place __AU_FDS 1 - band 4 * swap __Ring.fds@ + end
+word __au_place as int __AU_FDS 1 - band 4 * swap __Ring.fds@ + end
 
 #__au_count [*, r:__Ring, task:ptr | n:int] -> [*]
 # n more operations on the descriptor of the task's (a time has none).
@@ -264,7 +264,7 @@ word __au_count
     end
 end
 
-#__au_start [*, sched:ptr, i:int, r:__Ring, op:int, fd, addr:ptr, len:int, offset | flags:int] -> [*]
+#__au_start [*, sched:ptr, i:int, r:__Ring, op:int, fd:any, addr:any, len:int, offset:any | flags:int] -> [*]
 # Gives the kernel an operation of the task in slot i, which waits for it.
 word __au_start
     let sched i r:__Ring op fd addr len offset flags in
@@ -286,7 +286,7 @@ word __au_start
     end
 end
 
-#__au_op [*, r:__Ring, op:int, fd, addr:ptr, len:int, offset | flags:int] -> [* | res]
+#__au_op [*, r:__Ring, op:int, fd:any, addr:any, len:int, offset:any | flags:int] -> [* | res]
 # Has the kernel do an operation for the current task: its result.
 word __au_op
     let r op fd addr len offset flags in
@@ -655,7 +655,7 @@ word __au_kind
     end
 end
 
-#__au_kind! [*, r:__Ring, fd | kind:int] -> [*]
+#__au_kind! [*, r:__Ring, fd:Fd | kind:int] -> [*]
 word __au_kind!
     let r:__Ring fd kind in
         r fd __au_place dup u32@ 3 bor 3 bxor kind bor u32!

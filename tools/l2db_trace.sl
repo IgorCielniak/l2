@@ -44,7 +44,7 @@ struct TrItem
     field name ptr
     field name_len int
     field form int              # TR_...
-    field type int              # elf_type's (TR_TYPED)
+    field type ptr              # elf_type's (TR_TYPED)
     field cells int
     field pair int              # a text whose length is the next item (2, 3: when the bytes there are one)
     field fd int                # its kind is a descriptor's or an error's: a negative number is an errno

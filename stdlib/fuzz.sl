@@ -873,7 +873,7 @@ word _fz_wait
     end
 end
 
-#_fz_poll [*, fd | f:Fuzz] -> [*]
+#_fz_poll [*, fd:Fd | f:Fuzz] -> [*]
 # Until the child ends, 20 ms at most.
 word _fz_poll
     let fd f:Fuzz in

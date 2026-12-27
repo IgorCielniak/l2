@@ -126,7 +126,13 @@ static void make(void) {
     }
     sqlite3_finalize(s); s = prep("INSERT INTO s VALUES(?,'a text')");
     for (i = 0; i < 5000; i++) { sqlite3_bind_int64(s, 1, i); step(s); }
-    sqlite3_finalize(s); sql("CREATE INDEX ba ON b(a)"); sql("COMMIT"); sqlite3_close(db);
+    sqlite3_finalize(s); sql("CREATE INDEX ba ON b(a)");
+    sql("CREATE TABLE p(id INTEGER PRIMARY KEY, g INT, name TEXT)"); sql("CREATE TABLE r(id INTEGER PRIMARY KEY, p INT, w REAL, t TEXT)");
+    s = prep("INSERT INTO p VALUES(NULL,?,'a name')");
+    for (i = 0; i < 100000; i++) { sqlite3_bind_int64(s, 1, below(100000)); step(s); }
+    sqlite3_finalize(s); s = prep("INSERT INTO r VALUES(NULL,?,?,'some text')");
+    for (i = 0; i < 600000; i++) { sqlite3_bind_int64(s, 1, 1 + below(100000)); sqlite3_bind_double(s, 2, below(10000)); step(s); }
+    sqlite3_finalize(s); sql("CREATE INDEX pg ON p(g)"); sql("CREATE INDEX rp ON r(p)"); sql("COMMIT"); sqlite3_close(db);
 }
 
 static void scan(const char *q, int which) {
@@ -185,6 +191,14 @@ static const char *queries[][2] = {
     { "q-where", "SELECT count(*) FROM b WHERE a * 2 > 1000 AND name LIKE '%99'" },
     { "q-distinct", "SELECT DISTINCT a FROM b ORDER BY 1" },
     { "q-join", "SELECT count(*), sum(b.w) FROM b JOIN s ON b.a = s.id" },
+    { "q-join-range", "SELECT count(*), sum(r.w) FROM p JOIN r ON r.p = p.id WHERE p.g BETWEEN 5000 AND 15000" },
+    { "q-join-few", "SELECT count(*), sum(r.w) FROM p JOIN r ON r.p = p.id WHERE p.g BETWEEN 100 AND 1100" },
+    { "q-join-rowid", "SELECT count(*), sum(r.w), max(p.g) FROM r JOIN p ON p.id = r.p" },
+    { "q-join-index", "SELECT count(*), sum(r.id) FROM p JOIN r ON r.p = p.id" },
+    { "q-join-left", "SELECT count(*), sum(r.w) FROM p LEFT JOIN r ON r.p = p.g WHERE p.id < 20000" },
+    { "q-join-three", "SELECT count(*), sum(r.w) FROM s JOIN p ON p.g = s.id JOIN r ON r.p = p.id" },
+    { "q-count-distinct", "SELECT count(DISTINCT a) FROM b" },
+    { "q-count-distinct-any", "SELECT count(DISTINCT w), count(DISTINCT name) FROM b" },
     { "q-order", "SELECT id, a FROM b ORDER BY a, id" },
     { "q-sort", "SELECT id, w FROM b ORDER BY w, id" },
     { "q-all", "SELECT * FROM b" },

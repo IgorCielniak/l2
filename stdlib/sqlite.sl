@@ -25,7 +25,10 @@
 #
 # Limits are set before the first sq_next: `c key sq_only`, `sq_from`,
 # `sq_to`, with a list of values (SqValues) for the first columns of the
-# index, and `c sq_reverse` for the other direction.  Each leaves c.
+# index, and `c sq_reverse` for the other direction.  Each leaves c.  After
+# `c sq_rewind` other limits can be set: to look for many keys, do that with
+# one walk (of a table: `c rowid sq_find`), which finds the next from where it
+# is.
 #
 # ERRORS ARE THROWN (except.sl): an error record with one of the codes below
 # or a negative errno, and a text that says which file and where.  Any read
@@ -199,6 +202,9 @@ struct SqRows
     field ahead i64             # how many pages the next look ahead reads
     field visits i64            # the pages it went down to
     field writes i64            # db.writes when it did
+    field stays i64             # 1: a reader's, that looks for the next row from where it is
+    field inside SqPage*        # all of this leaf is within the limit at the far end
+    field passed i64            # how many rows of the leaf were looked at for that
     # the row it is on
     field rowid i64
     field rec ptr               # its record,
@@ -225,7 +231,8 @@ struct SqRows
     field other SqValue         # (what it is compared with)
     field first SqValue         # (the first of a key it looks for)
     field edge SqValue          # (the first of the limit at its far end)
-    field edged i64             # 1: that decides most rows, 2: it does not, 0: not looked at yet
+    field edged i64             # 1: that decides most rows, 3, 4 (DESC): it is an integer and
+                                # all of the limit, 2: it does not, 0: not looked at yet
     field bytes ptr             # (a strbuf, for texts made of others)
 end
 
@@ -1258,6 +1265,7 @@ word _sq_down
         c.db@ n _sq_page let p:SqPage in
             c.depth@ 1 + c.depth!
             c.depth@ p c.page![]  c.depth@ 0 c.at![]
+            0 c.inside!  0 c.passed!
             c.db@ p c.keyed@ _sq_tree_page
         end
     end
@@ -1323,6 +1331,23 @@ word _sq_rightmost
     end
 end
 
+#_sq_last_leaf? [* | c:SqRows] -> [* | flag:flag]
+# Whether no other leaf of the tree is after the one that the walk is on.
+word _sq_last_leaf?
+    let c:SqRows in
+        c.depth@ for d in d c.at@[] d c.page@[] as SqPage SqPage.cells@ < if 0 ret end end
+        1
+    end
+end
+
+#_sq_first_leaf? [* | c:SqRows] -> [* | flag:flag]
+word _sq_first_leaf?
+    let c:SqRows in
+        c.depth@ for d in d c.at@[] if 0 ret end end
+        1
+    end
+end
+
 #_sq_settle [* | c:SqRows] -> [* | flag:flag]
 # From a place between two cells of a leaf to the cell after it, which may be
 # on another page; 0 at the tree's end.
@@ -1334,7 +1359,9 @@ word _sq_settle
                     p.kind@ 5 == if
                         # (a table's inner page: i is the child it was in last)
                         i p.cells@ <= if c _sq_leftmost continue end
-                    elif i p.cells@ < if 1 ret end
+                    elif i p.cells@ < if 1 ret
+                    # (the next key may be here too)
+                    elif p.kind@ 8 >= c.stays@ and if c _sq_last_leaf? if 0 ret end end
                 end
                 d 0 == if 0 ret end
                 c __sq_up
@@ -1403,6 +1430,15 @@ word _sq_here
         c.db@ c _sq_top let db:Sqlite p:SqPage in
             db p c.depth@ c.at@[] _sq_cell let a in
                 p.kind@ 2 == if a 4 + a! end
+                # (mostly a short one: all of it is there, whatever the page's size)
+                a c@ 90 <= c.keyed@ and if
+                    a c@ let n in
+                        a 1 + n + p.data@ db.usable@ + u> if db p.number@ "a row goes over its end" _sq_page_damaged end
+                        a 1 + c.rec!  n c.total!  n c.have!
+                        0 c.parsed!  0 c.head_end!
+                        ret
+                    end
+                end
                 a _sq_varint a! let total in
                     c.keyed@ not if a _sq_varint a! c.rowid! end
                     total 0x7fffffff u> if db p.number@ "a row is too long" _sq_page_damaged end
@@ -1708,7 +1744,7 @@ end
 # To the root of its tree.
 word _sq_start
     let c:SqRows in
-        c _sq_leave  0 c.visits!  0 c.ahead!  0 c.own_on!
+        c _sq_leave  0 c.visits!  0 c.ahead!  0 c.own_on!  0 c.inside!  0 c.passed!
         c.db@ Sqlite.writes@ c.writes!
         c c.root@ _sq_down
     end
@@ -1718,34 +1754,68 @@ end
 # To the first row with that rowid or a greater one; 0: the end.
 word _sq_seek_rowid over swap _sq_go_rowid _sq_settle end
 
+#__sq_rowid_at [*, db:Sqlite, p:SqPage, i:int | inner:flag] -> [* | r:int]
+# The rowid in cell i of a table's page.
+word __sq_rowid_at
+    let inner in _sq_cell inner if 4 + else _sq_varint nip end _sq_varint drop end
+end
+
+#_sq_to_level [*, c:SqRows | d:int] -> [*]
+# Gives the pages back that are deeper than that.
+word _sq_to_level let c:SqRows d in while c.depth@ d > do c __sq_up end end end
+
+#__sq_kept? [* | c:SqRows] -> [* | flag:flag]
+# Whether the pages it is on are the way to a place in the tree still.
+word __sq_kept?
+    let c:SqRows in
+        c.depth@ 0 >= c.writes@ c.db@ Sqlite.writes@ == and if
+            1 c.visits!  0 c.ahead!  0 c.own_on!  0 c.inside!  0 c.passed!
+            1
+        else 0 end
+    end
+end
+
 #_sq_go_rowid [*, c:SqRows | rowid:int] -> [*]
 # To the place in a leaf where that rowid is or would be, which may be after
-# the leaf's last cell.
+# the leaf's last cell.  The pages on the way that it is on already are not
+# looked for again.
 word _sq_go_rowid
-    let c:SqRows r in
-        # (it keeps the root when it has it)
-        c.depth@ 0 >= c.writes@ c.db@ Sqlite.writes@ == and if
-            while c.depth@ 0 > do c __sq_up end
-            1 c.visits!  0 c.ahead!  0 c.own_on!
+    0 let c:SqRows r d in
+        c __sq_kept? if
+            c.stays@ not if c 0 _sq_to_level
+            elif c.depth@ if
+                # most often it is in the same leaf
+                c _sq_top let p:SqPage in
+                    p.kind@ 13 == p.cells@ and if
+                        c.db@ p 0 0 __sq_rowid_at r <= if c.db@ p p.cells@ 1 - 0 __sq_rowid_at r >= if c.depth@ d! end end
+                    end
+                end
+            end
         else c _sq_start end
         begin
-            c _sq_top let p:SqPage in
+            d c.page@[] as SqPage let p:SqPage in
                 p.kind@ 5 == let inner in
                     0 p.cells@ let lo hi in
-                        inner not hi and if
-                            # (rows without gaps: the place is known)
-                            c.db@ p 0 _sq_cell _sq_varint nip _sq_varint drop let first in
-                                c.db@ p hi 1 - _sq_cell _sq_varint nip _sq_varint drop first - hi 1 - == r first - hi u< and if r first - dup lo! hi! end
+                        hi if
+                            # (they go up by one at least; mostly by one: the place is known then)
+                            c.db@ p 0 inner __sq_rowid_at let first in
+                                r first <= if 0 hi!
+                                elif r first - hi u< if
+                                    r first - let m in c.db@ p m inner __sq_rowid_at r == if m lo! end m hi! end
+                                end
                             end
                         end
                         while lo hi < do
-                            lo hi + 2 / let m in
-                                c.db@ p m _sq_cell inner if 4 + else _sq_varint nip end _sq_varint drop r < if m 1 + lo! else m hi! end
+                            lo hi + 1 shr let m in
+                                c.db@ p m inner __sq_rowid_at r < if m 1 + lo! else m hi! end
                             end
                         end
-                        c.depth@ lo c.at![]
-                        inner not if ret end
-                        c c p lo _sq_child _sq_down
+                        inner not if d lo c.at![] ret end
+                        c.depth@ d > if d c.at@[] lo == else 0 end not if
+                            c d _sq_to_level  d lo c.at![]
+                            c c p lo _sq_child _sq_down
+                        end
+                        d 1 + d!
                     end
                 end
             end
@@ -1760,7 +1830,7 @@ word _sq_index_of
 end
 
 #__sq_quick_order [*, db:Sqlite, p:SqPage, i:int | e:SqValue] -> [* | order:int]
-# Cell i of an index's page compared with a text or an integer by its first
+# Cell i of an index's page compared with a text or a number by its first
 # value, in one look at the page; 2 when that does not decide it (or is not
 # done here).
 word __sq_quick_order
@@ -1781,6 +1851,14 @@ word __sq_quick_order
                     end
                     # (what is after the page's end is zeros, up to 32)
                     t 9 u> h t _sq_size_of + total > or if 2 ret end
+                    t 7 == if
+                        v be64@ as float let x:float in
+                            x fnan? if 2 ret end
+                            e.kind@ SqKind.int == if e.v@ x _sq_int_real neg
+                            else e.v@ as float let y:float in x y f> x y f< - end end
+                            ret
+                        end
+                    end
                     t match
                         [1] => v i8@
                         [2] => v be16@ sext16
@@ -1792,8 +1870,52 @@ word __sq_quick_order
                         [9] => 1
                         [_] => 2 ret
                     end
+                    e.kind@ SqKind.real == if e.v@ as float _sq_int_real ret end
                     e.v@ let x y in x y > x y < - end
                 end
+            end
+        end
+    end
+end
+
+#__sq_int_place [*, db:Sqlite, p:SqPage, x:int, way:int | past:flag] -> [* | i:int]
+# The first cell of an index's page that is not before x (past: that is after
+# it) by its first value alone; way: -1 when these go down.  -1 when one that
+# it looks at is no integer, or not a short record.
+word __sq_int_place
+    let db:Sqlite p:SqPage x way past in
+        p.table@ p.data@ p.data@ db.usable@ + p.kind@ 2 == if 4 else 0 end let table data end_ skip in
+            table p.cells@ 2 * + end_ over - 4 - 0 p.cells@ let low room lo hi in
+                while lo hi < do
+                    lo hi + 1 shr let m in
+                        table m 2 * + be16@ data + let a in
+                            a low - room u> if -1 ret end
+                            a skip + a!
+                            # its length, that of its header, the first type
+                            a c@ a 1 + c@ a 2 + c@ let total h t in
+                                total 90 > h total > or h 2 < or t 9 > or a total + end_ >= or if -1 ret end
+                                h t _sq_size_of + total > if -1 ret end
+                                a 1 + h + let v in
+                                    t match
+                                        [1] => v i8@
+                                        [2] => v be16@ sext16
+                                        [3] => v be32@ sext32 8 sar
+                                        [4] => v be32@ sext32
+                                        [5] => v be16@ sext16 32 shl v 2 + be32@ bor
+                                        [6] => v be64@
+                                        [8] => 0
+                                        [9] => 1
+                                        [_] => -1 ret
+                                    end
+                                end
+                            end
+                        end
+                        let y in
+                            y x == if past elif way 0 > if y x < else y x > end if m 1 + lo! else m hi! end
+                        end
+                    end
+                end
+                lo
             end
         end
     end
@@ -1804,7 +1926,7 @@ end
 # begins with this value.
 word __sq_quick_key?
     let ix:SqIndex e:SqValue in
-        e.kind@ SqKind.int == e.kind@ SqKind.text == ix 0 sq_key_at SqKey.collation@ SqCollation.binary == and or
+        e.kind@ SqKind.int == e.kind@ SqKind.real == or e.kind@ SqKind.text == ix 0 sq_key_at SqKey.collation@ SqCollation.binary == and or
     end
 end
 
@@ -1814,9 +1936,11 @@ word __sq_edge_order
     let c:SqRows ix:SqIndex key:SqValues in
         c.edged@ 0 == if
             key 0 c.edge.addr as SqValue _sq_value_at
-            ix c.edge.addr as SqValue __sq_quick_key? if 1 else 2 end c.edged!
+            ix c.edge.addr as SqValue __sq_quick_key? if
+                key.count@ 1 == c.edge.kind@ SqKind.int == and if ix 0 sq_key_at SqKey.desc@ if 4 else 3 end else 1 end
+            else 2 end c.edged!
         end
-        c.edged@ 1 == if
+        c.edged@ 2 != if
             c.db@ c _sq_top c.depth@ c.at@[] c.edge.addr as SqValue __sq_quick_order let r in
                 r 2 != r 0 != key.count@ 1 == or and if ix 0 sq_key_at SqKey.desc@ if r neg else r end ret end
             end
@@ -1830,37 +1954,93 @@ end
 # is after it; 0: the end.
 word _sq_seek_key 2 pick -rot _sq_go_key _sq_settle end
 
+#__sq_near [*, c:SqRows, e:SqValue, way:int | past:flag] -> [* | i:int]
+# Where the first entry is that is not before the value (past: that is after
+# it), when that is in the leaf that the walk is on; else -1.  It looks near
+# the walk's place first.
+word __sq_near
+    let c:SqRows e:SqValue way past in
+        c.db@ c _sq_top c.depth@ c.at@[] let db:Sqlite p:SqPage i in
+            p.cells@ 1 - let last in
+                p.kind@ 10 != last 0 < or if -1 ret end
+                i last min i!
+                0 last let lo hi in
+                    db p i e __sq_quick_order let o in
+                        o 2 == if -1 ret end
+                        o way * past < if
+                            # after this one: not later than the last
+                            i last == if c _sq_last_leaf? if last 1 + else -1 end ret end
+                            db p i 1 + e __sq_quick_order let q in q 2 == if -1 ret end q way * past >= if i 1 + ret end end
+                            i 2 + lo!
+                            lo last > if -1 ret end
+                            db p last e __sq_quick_order let q in q 2 == if -1 ret end q way * past < if c _sq_last_leaf? if last 1 + else -1 end ret end end
+                        else
+                            i 0 == if c _sq_first_leaf? 1 - ret end
+                            db p i 1 - e __sq_quick_order let q in q 2 == if -1 ret end q way * past < if i ret end end
+                            i 1 - hi!
+                            db p 0 e __sq_quick_order let q in q 2 == if -1 ret end q way * past >= if c _sq_first_leaf? 1 - ret end end
+                            1 lo!
+                        end
+                    end
+                    while lo hi < do
+                        lo hi + 1 shr let m in
+                            db p m e __sq_quick_order let q in
+                                q 2 == if -1 ret end
+                                q way * past < if m 1 + lo! else m hi! end
+                            end
+                        end
+                    end
+                    lo
+                end
+            end
+        end
+    end
+end
+
 #_sq_go_key [*, c:SqRows, key:SqValues | past:flag] -> [*]
 # To that place in a leaf, which may be after the leaf's last cell.
 word _sq_go_key
-    let c:SqRows key:SqValues past in
-        c _sq_index_of let ix:SqIndex in
-            c _sq_start
+    0 let c:SqRows key:SqValues past d in
+        c _sq_index_of c.first.addr as SqValue let ix:SqIndex e:SqValue in
             # the first value decides most steps
-            key 0 c.first.addr as SqValue _sq_value_at
-            ix c.first.addr as SqValue __sq_quick_key?  ix 0 sq_key_at SqKey.desc@ if -1 else 1 end
-            key.count@ 1 == let quick way one in
-            begin
-                c _sq_top let p:SqPage in
-                    0 p.cells@ let lo hi in
-                        while lo hi < do
-                            lo hi + 1 shr let m in
-                                quick if c.db@ p m c.first.addr as SqValue __sq_quick_order else 2 end let r in
-                                    r 2 != r 0 != one or and if r way * else
-                                        c.depth@ m c.at![]
-                                        c _sq_here
-                                        c ix key _sq_key_order
+            key 0 e _sq_value_at
+            ix e __sq_quick_key?  ix 0 sq_key_at SqKey.desc@ if -1 else 1 end  key.count@ 1 == let quick way one in
+                quick one e.kind@ SqKind.int == and and let number in
+                    c.stays@ if c __sq_kept? else 0 end if
+                        quick one and c.depth@ and if
+                            # (most often in the same leaf)
+                            c e way past __sq_near let i in i 0 >= if c.depth@ i c.at![] ret end end
+                        end
+                    else c _sq_start end
+                    begin
+                        d c.page@[] as SqPage let p:SqPage in
+                            number if c.db@ p e.v@ way past __sq_int_place else -1 end 0 let lo hi in
+                                lo 0 < if
+                                    0 lo!  p.cells@ hi!
+                                    while lo hi < do
+                                        lo hi + 1 shr let m in
+                                            quick if c.db@ p m e __sq_quick_order else 2 end let r in
+                                                r 2 != r 0 != one or and if r way * else
+                                                    c d _sq_to_level
+                                                    d m c.at![]
+                                                    c _sq_here
+                                                    c ix key _sq_key_order
+                                                end
+                                                past < if m 1 + lo! else m hi! end
+                                            end
+                                        end
                                     end
-                                    past < if m 1 + lo! else m hi! end
                                 end
+                                p.kind@ 8 >= if d lo c.at![] ret end
+                                c.depth@ d > if d c.at@[] lo == else 0 end not if
+                                    c d _sq_to_level  d lo c.at![]
+                                    c c p lo _sq_child _sq_down
+                                end
+                                d 1 + d!
                             end
                         end
-                        c.depth@ lo c.at![]
-                        p.kind@ 8 >= if ret end
-                        c c p lo _sq_child _sq_down
-                    end
+                    again
                 end
-            again
             end
         end
     end
@@ -2095,7 +2275,7 @@ word __sq_first
             c _sq_step_back ret
         end
         c.keyed@ if
-            c.from@ if c c.from@ 0 _sq_seek_key ret end
+            c.from@ if 1 c.stays! c c.from@ 0 _sq_seek_key ret end
         elif c.low@ 0x8000000000000000 != if c c.low@ _sq_seek_rowid ret end
         c _sq_start
         c _sq_leftmost
@@ -2103,17 +2283,43 @@ word __sq_first
     end
 end
 
+#__sq_within? [* | c:SqRows] -> [* | flag:flag]
+# Whether the index's entry it is on is within the limit at the walk's far
+# end.
+word __sq_within?
+    let c:SqRows in
+        c.backwards@ if
+            c.from@ if c c _sq_index_of c.from@ __sq_edge_order 0 >= else 1 end
+        elif c.to@ if c c _sq_index_of c.to@ __sq_edge_order 0 <= else 1 end
+    end
+end
+
+#__sq_leaf_within? [* | c:SqRows] -> [* | flag:flag]
+# Whether the last entry of the leaf that the walk comes to is (then all are).
+word __sq_leaf_within?
+    let c:SqRows in
+        c _sq_top c.depth@ let p:SqPage d in
+            p.kind@ 8 < if 0 ret end
+            d c.at@[] let i in
+                d c.backwards@ if 0 else p.cells@ 1 - end c.at![]
+                c _sq_here c __sq_within?
+                d i c.at![]  c _sq_here
+            end
+        end
+    end
+end
+
 #__sq_inside? [* | c:SqRows] -> [* | flag:flag]
 # Whether the row it is on is within the limit at the walk's far end.
 word __sq_inside?
     let c:SqRows in
-        c.keyed@ if
-            c.backwards@ if
-                c.from@ if c c _sq_index_of c.from@ __sq_edge_order 0 >= ret end
-            elif c.to@ if c c _sq_index_of c.to@ __sq_edge_order 0 <= ret end
-            1 ret
-        end
-        c.backwards@ if c.rowid@ c.low@ >= else c.rowid@ c.high@ <= end
+        c.keyed@ not if c.backwards@ if c.rowid@ c.low@ >= else c.rowid@ c.high@ <= end ret end
+        c.inside@ if c.inside@ c _sq_top == else 0 end if 1 ret end
+        c.backwards@ if c.from@ else c.to@ end 0 == if 1 ret end
+        # (one look for a whole leaf, when it is not for a few rows)
+        c.passed@ 1 + c.passed!
+        c.passed@ 16 == if c __sq_leaf_within? if c _sq_top c.inside! 1 ret end end
+        c __sq_within?
     end
 end
 
@@ -2142,6 +2348,44 @@ word __sq_again
     end
 end
 
+#__sq_next_short [* | c:SqRows] -> [* | way:int]
+# The same for most rows, in one look: one in the same leaf, forwards, with a
+# short record.  0: it did nothing; -1: that row is not within the limit.
+word __sq_next_short
+    let c:SqRows in
+        c _sq_top c.depth@ c.at@[] 1 + let p:SqPage i in
+            p.kind@ 8 < i p.cells@ >= or if 0 ret end
+            p.table@ p.data@ c.db@ Sqlite.usable@ + let table end_ in
+                table i 2 * + be16@ p.data@ + let a in
+                    a table p.cells@ 2 * + u< a end_ 4 - u> or if 0 ret end
+                    a c@ a 1 + let n rec in
+                        n 90 > if 0 ret end
+                        c.keyed@ not if rec _sq_varint rec! c.rowid! end
+                        rec n + end_ u> if 0 ret end
+                        c.texts@ da_len if c __sq_texts_drop end
+                        c.depth@ i c.at![]
+                        0 c.own_on!  rec c.rec!  n c.total!  n c.have!  0 c.parsed!  0 c.head_end!
+                        c.keyed@ not if c.rowid@ c.high@ <= if 1 else -1 end ret end
+                        c.to@ 0 == if 1 ret end
+                        c.edged@ 3 >= if
+                            # (the record's first number is at hand)
+                            rec c@ rec 1 + c@ let h t in
+                                t 1 - 4 u< h 128 < and if h t + n <= else 0 end if
+                                    rec h + let v in
+                                        t match [1] => v i8@ [2] => v be16@ sext16 [3] => v be32@ sext32 8 sar [_] => v be32@ sext32 end
+                                    end
+                                    c.edge.v@ c.edged@ 3 == if <= else >= end if 1 else -1 end ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        c __sq_inside? if 1 else -1 end
+    end
+end
+
 #sq_next [* | c:SqRows] -> [* | flag:flag]
 # Goes to the next row (at first, the first): 0 when there is none.
 word sq_next
@@ -2151,12 +2395,21 @@ word sq_next
             [1] =>
                 c.writes@ c.db@ Sqlite.writes@ != if c __sq_again
                 elif c.backwards@ if c _sq_step_back
-                else c _sq_step end
+                else
+                    c __sq_next_short let way in
+                        way 0 > if 1 ret end
+                        way if 2 c.state!  c.from@ if c.from@ c.to@ != else 1 end if c _sq_leave end  c __sq_texts_drop  0 ret end
+                    end
+                    c _sq_step
+                end
             [_] => 0
         end
-        if c _sq_here c __sq_inside? if 1 c.state! 1 ret end end
-        2 c.state!
-        c _sq_leave  c __sq_texts_drop
+        if
+            c _sq_here c __sq_inside? if 1 c.state! 1 ret end
+        end
+        # (who looks for one key looks for the next from here)
+        c.from@ if c.from@ c.to@ != else 1 end if c _sq_leave end
+        2 c.state!  c __sq_texts_drop
         0
     end
 end
@@ -2189,7 +2442,7 @@ end
 #sq_rewind [* | c:SqRows] -> [* | c:SqRows]
 # Before the first row again.
 word sq_rewind
-    let c:SqRows in c _sq_leave c __sq_texts_drop 0 c.state! c end
+    let c:SqRows in c __sq_texts_drop 0 c.state! c end
 end
 
 #__sq_not_begun [* | c:SqRows] -> [*]
@@ -2237,6 +2490,23 @@ end
 # it goes by (of a table: its rowid).
 word sq_only 1 1 __sq_limit end
 
+#_sq_only_int [*, c:SqRows | n:int] -> [* | done:flag]
+# The same for an integer, after sq_rewind of a walk that had another one; 0
+# when it did not: ask sq_only.
+word _sq_only_int
+    let c:SqRows n in
+        c.from@ let key:SqValues in
+            key if key c.to@ == key.count@ 1 == and else 0 end not if 0 ret end
+            key.items@ as SqValue let v:SqValue in
+                v.kind@ SqKind.int != if 0 ret end
+                n v.v!
+            end
+            c.edged@ 3 >= if n c.edge.v! else 0 c.edged! end
+            1
+        end
+    end
+end
+
 #sq_from [*, c:SqRows | key:SqValues] -> [* | c:SqRows]
 # Only the rows from this key on, in the order of the index (of a column that
 # is DESC in it, the lesser ones); those with the key itself too.
@@ -2252,11 +2522,14 @@ word sq_to 0 1 __sq_limit end
 word sq_find
     let c:SqRows r in
         c.keyed@ if c.db@ Sqlite.path@ SQ_MISUSE c.table@ SqTable.name@ "sq_find is for a walk of a table by its rowids (%s)" sprintf _sq_fail end
+        # (it is there: many rows of a join have the same key)
+        c.rowid@ r == if c.state@ 1 == c.stays@ and c.writes@ c.db@ Sqlite.writes@ == and if 1 ret end end
+        1 c.stays!
         c r _sq_seek_rowid if
             c _sq_here
             c.rowid@ r == if 1 c.state! 1 ret end
         end
-        2 c.state!  c _sq_leave c __sq_texts_drop
+        2 c.state!  c __sq_texts_drop
         0
     end
 end
@@ -2298,7 +2571,7 @@ word sq_count
                 end
             end
         end
-        c sq_rewind drop
+        c sq_rewind _sq_leave
         n
     end
 end
@@ -2317,7 +2590,7 @@ word _sq_own
         c.own_on@ if c.own@ ret end
         c __sq_not_changed
         c.own@ c.table@ let own:SqRows t:SqTable in
-            own __sq_texts_drop  0 own.want!
+            own __sq_texts_drop  0 own.want!  1 own.stays!
             t.keyed@ if
                 c.own_key@ 0 == if sq_values_new c.own_key! end
                 c.own_key@ sq_values_clear
@@ -2435,11 +2708,16 @@ end
 
 #_sq_slot [*, c:SqRows | col:int] -> [* | slot:int]
 # Where the walk's records have the column: for _sq_slot_to; -1 when they
-# have not.  (Twice the place, and 1 when its whole numbers are reals.)
+# have not, -2 when it is the walk's rowid.  (Twice the place, and 1 when its
+# whole numbers are reals.)
 word _sq_slot
     let c:SqRows col in
         c.table@ let t:SqTable in
-            col 0 < col t.rowid@ == or if -1 ret end
+            col SQ_ROWID == col 0 >= col t.rowid@ == and or if
+                # (an index has it last)
+                t.keyed@ if -1 elif c.index@ if c.index@ SqIndex.keys@ da_len 1 - 2 * else -2 end ret
+            end
+            col 0 < if -1 ret end
             t col sq_column_at let cd:SqColumn in
                 cd.slot@ let slot in
                     c.index@ if
@@ -2469,6 +2747,29 @@ word _sq_slot_to
             end
         end
         c.db@ Sqlite.encoding@ 1 == if
+            slot 1 shr 7 u< c.parsed@ 0 == and if
+                # (one of the first: the types before it, when they are short, say where)
+                c.rec@ dup c@ slot 1 shr let rec at k in
+                    at k 1 + > at 128 < and if
+                        rec 1 + c@ let t in
+                            1 k 1 + range i in
+                                t 127 > if break end
+                                at t _sq_size_of + at!
+                                rec i 1 + + c@ t!
+                            end
+                            t 1 - 7 u< t 12 - 116 u< or if t _sq_size_of at + c.have@ <= else 0 end if
+                                to rec at + t _sq_value_read
+                                t 12 < if
+                                    0 to.n!
+                                    slot 1 band if to.kind@ SqKind.int == if SqKind.real to.kind! to.v@ int>float to.v! end end
+                                    to.kind@ SqKind.null == if 0 to.v! end
+                                end
+                                1 ret
+                            end
+                        end
+                    end
+                end
+            end
             c slot 1 shr to _sq_field_to not if 0 ret end
             to.kind@ SqKind.text < if 0 to.n! to.kind@ SqKind.null == if 0 to.v! end end
             to.kind@ SqKind.int == if slot 1 band if SqKind.real to.kind! to.v@ int>float to.v! end end

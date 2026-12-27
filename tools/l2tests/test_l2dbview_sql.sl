@@ -484,6 +484,28 @@ test "a join from few rows of a table looks for the others by the index"
     end
 end
 
+test "a number of a column without a type is not equal to a text, also by an index"
+    "range.db" scratch-path let path:str in
+        path sq_create let db:Sqlite in
+            db sq-transaction
+                db "CREATE TABLE u(v)" sq_define drop
+                db "CREATE TABLE t(x TEXT)" sq_define drop
+                db "CREATE INDEX tx ON t(x)" sq_define drop
+                db "u" sq-insert v:int in 3 end drop
+                db "u" sq-insert v:str in "4" end drop
+                1000 for i in db "t" sq-insert x:int in i 10 % end drop end
+            end
+            db sq_close
+        end
+        path dbv_open let f:DbvFile in
+            f "SELECT count(*), min(t.x), max(t.x) FROM u JOIN t ON t.x = u.v" "100|4|4\n" answers
+            f "SELECT u.v, count(t.x) FROM u LEFT JOIN t ON t.x = u.v GROUP BY u.v" "3|0\n4|100\n" answers
+            f "SELECT count(DISTINCT x), count(DISTINCT x || ''), sum(DISTINCT x), avg(DISTINCT x + 0.5) FROM t" "10|10|45|5.0\n" answers
+            f dbv_close
+        end
+    end
+end
+
 test "a query begins again when the file changed, and lets others write"
     "n.db" 2000 numbers
     "n.db" scratch-path let path:str in

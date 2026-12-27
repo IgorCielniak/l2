@@ -372,7 +372,8 @@ An `:asm` word's effect is read from its `add` and `sub` of `r12` and its `[r12 
 operands. A word the check cannot follow (it switches stacks, uses `jmp`, or has a loop that
 changes the depth) is taken at its comment's word. A `match` is followed through each of its
 clauses, and past all of them when it has no `[_]` and no `[*]` without a guard, but for one whose first pattern is an enum's
-member: [enum.sl](types.md#enums-enumsl) says which members have no clause. Compile-only and immediate words are
+member: [enum.sl](types.md#enums-enumsl) says which members have no clause. A call
+with a literal format takes what the format says (`"%d of %s" printf`: three cells). Compile-only and immediate words are
 checked too, but they count values and not cells: a string is one value there, in their
 comments too.
 

@@ -233,6 +233,30 @@ word main 0 end
     out "\n0\n" assert-contains
 end
 
+test "a word with a printf is followed: its format says what it takes"
+    "import fmt.sl
+[n:int -> int]
+word one dup \"n=%d\\n\" printf dup end
+word main 1 one drop 0 end
+" "'one' leaves 2 cells, but its effect says 1" says
+    "import fmt.sl
+[n:int -> ]
+word two \"%d of %s\\n\" printf end
+word main \"a\" 1 two 0 end
+" "'two' takes 3 cells, but its effect says 1" says
+    # (its values have types, and dief does not come back)
+    "import fmt.sl
+[n:int s:str -> int]
+word three
+    let n s:str in
+        n 0 < if n \"%d is below 0\" dief end
+        n s \"%d%s \" printf n \"%5d\" sprintf let t:str in t.len t str_free end
+    end
+end
+word main 7 \"th\" three puti cr 0 end
+" "7th 5\n" prints
+end
+
 test "a word with a match is followed through each clause"
     "[n:int -> int]
 word one match [1] => 5 [2] => 1 2 [_] => 0 end end
@@ -314,7 +338,7 @@ word main 5 as Count shown puti \"abc\" size puti 0 end
     "type Count int
 [Count -> int]
 word shown as int end
-word main 5 shown puti 0 end
+word main argc shown puti 0 end
 " "--no-artifact" compiled ok
     err "'shown' takes Count, but gets an int" assert-contains
     # (a word of the program's own with that name stays one)

@@ -487,8 +487,8 @@ end
 # 0 0 when it does not.
 word dec_to_int
     0 swap dec_round let r in
-        r __dec_small? if r __dec_val 1 ret end
-        r 8 + @ big_to_int r dec_free
+        r __dec_small? if r __dec_val 1 else r 8 + @ big_to_int end
+        r dec_free
     end
 end
 

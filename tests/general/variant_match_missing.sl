@@ -30,15 +30,15 @@ end
 # How many of c, b and a come before the first dot.
 word first-dot
     0
-    with a b c n in
-        a @ b @ c @
-        3 for
+    let a b c n in
+        3 for i in
+            i 0 == if c elif i 1 == if b else a end
             match
                 [Shape.dot] => break
-                [_] => n n @ 1 + !
+                [_] => n 1 + n!
             end
         end
-        n @
+        n
     end
 end
 

@@ -274,6 +274,11 @@ test "and-if and or-if"
     "word w\n    let p in\n        p and-if\n            p @\n        end or-if p 8 == end if\n            1\n        end\n    end\nend\n" assert-str=
 end
 
+test "an is? keeps its elements as they are"
+    "word w\nlet c in\nc is? ['a'..'z' |  '_'] if\n1\nend\nc is? [\n1 |\n2] drop\nc is? [\n1\n| 'x'..'z'\n] if\n2\nend\nend\nend\n" format
+    "word w\n    let c in\n        c is? ['a'..'z' | '_'] if\n            1\n        end\n        c is? [\n            1 |\n            2] drop\n        c is? [\n            1\n            | 'x'..'z'\n        ] if\n            2\n        end\n    end\nend\n" assert-str=
+end
+
 test "a [] right after a word stays there"
     "word f\nlet p:S in\n2  p.t@[]  3 S.t[]\t[ ] f[1]\nend\nend\n" format
     "word f\n    let p:S in\n        2 p.t@[] 3 S.t[] [ ] f[1]\n    end\nend\n" assert-str=

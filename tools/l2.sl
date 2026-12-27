@@ -2098,7 +2098,7 @@ word clean-leftovers
                     k.paths@ j strlist_get let p:str in
                         dry if p puts n 1 + n! continue end
                         p rm_tree let r in
-                            r 0 < if "l2 clean: cannot remove " p str_cat ": " str_cat r neg strerror str_cat eputs 1 failed!
+                            r 0 < if "l2 clean: cannot remove " ewrite_buf p ewrite_buf ": " ewrite_buf r neg strerror eputs 1 failed!
                             else n 1 + n! end
                         end
                     end

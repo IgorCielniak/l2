@@ -44,7 +44,7 @@ end
     BATTERY "capacity" str_cat line-of parse_int let left ok in
         ok not if "" else
             BATTERY "status" str_cat line-of "Charging" streq if "+" else "" end
-            100 left - 80 95 colour left 2swap let sign:str style:str n in
+            100 left - 80 95 colour left let sign:str style:str n in
                 style n sign " %s%d%%%s#[default]" sprintf
             end
         end

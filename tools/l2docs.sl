@@ -1312,6 +1312,7 @@ word read-chapters
                             g_mdfiles @ pa pn strlist_has? pa pn CT_FILE streq or not if
                                 sb sb @ na nn add-chapter !
                             end
+                            pa pn str_free
                         end
                     end
                 end

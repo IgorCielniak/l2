@@ -712,12 +712,12 @@ word __dbq_needs
                 col t.rowid@ == t.keyed@ not and if SQ_ROWID col! end
                 DbqOp.column n.op!  source n.source!  col n.col!  1 source shl n.refs!
                 col SQ_ROWID == if
-                    SqAffinity.integer n.affinity!
+                    SqAffinity.integer as int n.affinity!
                     t.rowid@ 0 >= if t t.rowid@ sq_column_at SqColumn.name@ else "rowid" end n.name!
                 else
                     t col sq_column_at let c:SqColumn in
                         c.slot@ 0 < if t.name@ c.name@ "the column %s.%s is computed when it is read and not in the file: it cannot be used here" sprintf __dbq_fail end
-                        c.affinity@ n.affinity!  c.collation@ n.how!  c.name@ n.name!
+                        c.affinity@ as int n.affinity!  c.collation@ as int n.how!  c.name@ n.name!
                     end
                 end
                 s.used@ col da_find 0 < if s.used@ col da_push s.used! end
@@ -910,9 +910,9 @@ word __dbq_resolve
         n.a@ n.b@ let a:DbqNode b:DbqNode in
             n.op@ match
                 [DbqOp.collate] =>
-                    n.name@ sq_collation n.how!  1 n.fixed!  a.affinity@ n.affinity!
-                    n.how@ SqCollation.other == if n.name@ "there is no collation %s here: BINARY, NOCASE and RTRIM are known" sprintf __dbq_fail end
-                [DbqOp.cast] => a.how@ n.how!  n.name@ sq_affinity n.affinity!
+                    n.name@ sq_collation as int n.how!  1 n.fixed!  a.affinity@ n.affinity!
+                    n.how@ SqCollation.other as int == if n.name@ "there is no collation %s here: BINARY, NOCASE and RTRIM are known" sprintf __dbq_fail end
+                [DbqOp.cast] => a.how@ n.how!  n.name@ sq_affinity as int n.affinity!
                 [DbqOp.pos] => a.how@ n.how!
                 [DbqOp.eq | DbqOp.ne | DbqOp.lt | DbqOp.le | DbqOp.gt | DbqOp.ge | DbqOp.is | DbqOp.isnot] =>
                     a.affinity@ b.affinity@ __dbq_as n.as!  a b __dbq_by n.by!

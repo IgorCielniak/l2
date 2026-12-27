@@ -19,6 +19,7 @@
 # a wrong option.
 
 import stdlib.sl
+import fmt.sl
 import str.sl
 import fs.sl
 import process.sl
@@ -218,9 +219,8 @@ word main
             t_targets @ swap strlist_get
             2dup run-matrix
             let ta tn code in
-                results @ ta tn
-                code 0 == if " passed" else " FAILED (exit " code int>str str_cat ")" str_cat end
-                str_cat strlist_push results swap !
+                code 0 == if ta tn " passed" str_cat else ta tn code "%s FAILED (exit %d)" sprintf end
+                results @ -rot strlist_push results swap !
             end
         end
         cr

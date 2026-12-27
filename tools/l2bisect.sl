@@ -479,7 +479,10 @@ word measure
                 let t code in
                     code if
                         s if "the command fails (exit status " else "the command fails at GOOD (exit status " end
-                        code int>str str_cat ")" str_cat fail-step
+                        code int>str str_cat let start:str in
+                            start ")" str_cat let what:str in what fail-step what str_free end
+                            start str_free
+                        end
                     end
                     us t + us!
                 end

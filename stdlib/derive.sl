@@ -93,7 +93,7 @@ const _derive_hash_seed 0x2bf29ce484222325
 #_derive_hash_end [* | hash:int] -> [* | hash:int]
 word _derive_hash_end 0x7fffffffffffffff band end
 
-#_derive_mix [*, hash:int | x] -> [* | hash:int]
+#_derive_mix [*, hash:int | x:any] -> [* | hash:int]
 word _derive_mix bxor 0x100000001b3 * dup 32 shr bxor end
 wrapping
 
@@ -450,7 +450,7 @@ end\n" string-append
             elif t "enum" __dv-form? if
                 "word $1.show
     dup $1.name let _sb:ptr _v:$1 _s:str in
-        _s nip 0 == if _sb \"$2(\" strbuf_append _v strbuf_append_int \")\" strbuf_append ret end
+        _s nip 0 == if _sb \"$2(\" strbuf_append _v as int strbuf_append_int \")\" strbuf_append ret end
         _sb \"$2.\" strbuf_append _s strbuf_append
     end
 end\n"

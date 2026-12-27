@@ -495,6 +495,90 @@ other clauses.
 
 </details>
 
+## One of several: `is?`
+
+Often you only ask whether a value is one of some. `is?` (`is.sl`) takes the value and leaves 1 or 0.
+Between its brackets stands what a clause of `match` has:
+
+```l2
+import stdlib.sl
+import is.sl
+
+#vowel? [* | c:int] -> [* | yes:int]
+word vowel? is? ['a' | 'e' | 'i' | 'o' | 'u'] end
+
+word main
+  'e' vowel? puti 'f' vowel? puti cr
+  15 is? [10..19] if "in the teens" puts end
+  "no" is? ["no" | "never"] if "refused" puts end
+  0
+end
+```
+
+```output
+10
+in the teens
+refused
+```
+
+### Try it: may it stand in a name?
+
+<!-- exercise: name-char -->
+
+`name-char?` gets a character. It shall leave 1 for a small letter, a digit and `'_'`, else 0. Only
+small letters are there.
+
+```l2 start
+import stdlib.sl
+import is.sl
+
+#name-char? [* | c:int] -> [* | yes:int]
+word name-char? is? ['a'..'z'] end
+```
+
+```l2 tests
+import test.sl
+
+test "letters"
+  'a' name-char? 1 assert=
+  'z' name-char? 1 assert=
+end
+
+test "digits and the underscore"
+  '0' name-char? 1 assert=
+  '9' name-char? 1 assert=
+  '_' name-char? 1 assert=
+end
+
+test "no others"
+  ' ' name-char? 0 assert=
+  'A' name-char? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A `|` stands between two elements.
+2. The digits are a range too: `'0'..'9'`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import is.sl
+
+#name-char? [* | c:int] -> [* | yes:int]
+word name-char? is? ['a'..'z' | '0'..'9' | '_'] end
+```
+
+Worth keeping: `is?` leaves a flag, `match` runs code. Take `is?` when all you want is yes or no.
+
+</details>
+
 ## Naming values: `let`
 
 Stack code gets hard to read when a word juggles three or four values. `let`

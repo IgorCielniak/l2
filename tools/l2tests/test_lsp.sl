@@ -1358,6 +1358,27 @@ end
 " assert-str=
 end
 
+test "l2 stack at an is?"
+    "is.sl" "import stdlib.sl
+import is.sl
+#name? [* | c:int] -> [* | yes:int]
+word name?
+    let c in c is? ['a'..'z' | '_' | 5] c + end
+end
+#on? [*, a:ptr | n:int] -> [* | yes:int]
+word on? is? [\"on\" | \"yes\"] end
+" write-scratch 2drop
+    "is.sl" "name?" stack-of
+    out "name? [* | c:int] -> [* | yes:int]
+     5:14  c     [c]
+     5:16  is?   [flag]
+     5:41  c     [flag c]
+     5:43  +     [x3]
+" assert-str=
+    "is.sl" "on?" stack-of
+    out "8:10  is?   [flag]" assert-contains
+end
+
 test "the words of a struct's fields, and a let name's: hover, definition and completion"
     begin-session
     "ws/fields.sl" "import stdlib.sl

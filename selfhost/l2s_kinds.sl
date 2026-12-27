@@ -2571,7 +2571,7 @@ word kw-named
                 d 1 - kw@ let v in
                     v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
                 end
-                fv-nv @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
+                fv-n @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
                 e kf-of
                 let sig in
                     sig 1 == if e d nd kw-unknown e d nd ko-called
@@ -3246,7 +3246,7 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
-    mz-on @ if kw-nin @ mz-walk kd-off @ cp-n @ 0 == and if ret end end
+    mz-on @ if kw-nin @ mz-walk mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !

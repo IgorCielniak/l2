@@ -1134,8 +1134,8 @@ word put-gap
                         [DIFF_ADD] => ht t k da_get da_push ht! k 1 + k!
                         [_] =>
                             ho ht put-both
-                            0 da_new o i da_get da_push let one in our_side @ one put-items end
-                            4 da_new ho! 4 da_new ht!
+                            0 da_new o i da_get da_push let one in our_side @ one put-items one da_free end
+                            ho da_clear drop ht da_clear drop
                             i 1 + i! k 1 + k!
                     end
                 end

@@ -1,0 +1,11 @@
+memcheck: overrun: a write of 17 bytes by memset_bytes to a block of 16 bytes from halloc, at bytes 0 to 16
+  written by memset_bytes in past <- main
+  allocated by halloc in past <- main
+memcheck: underrun: a write of 8 bytes by memmove to a block of 16 bytes from halloc, at bytes -4 to 3
+  written by memmove in before <- main
+  allocated by halloc in before <- main
+memcheck: use after free: a write of 8 bytes by memcpy to a block of 32 bytes from halloc, freed, at bytes 8 to 15
+  written by memcpy in after <- main
+  allocated by halloc in stale <- after <- main
+  freed by hfree in stale <- after <- main
+memcheck: 3 errors

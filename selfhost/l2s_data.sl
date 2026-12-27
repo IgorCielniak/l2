@@ -264,7 +264,7 @@ end
 # The units made, those that stay marked (du-tab 0: all stays).
 word data-units
     dce-cls-init
-    dce-on? not opt-lib @ or opt-live @ or opt-tc @ or if ret end
+    dce-on? not opt-lib @ or opt-live @ or tc-checks? or if ret end
     dp-n @ dp-n 8 + @ + let n in
         n 0 == if ret end
         du-len ct-data-n @ ! du-len 8 + ct-bss-n @ !

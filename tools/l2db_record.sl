@@ -894,6 +894,7 @@ end
 word sys-kept
     R_ORIG reg R_RDI reg R_RSI reg R_RDX reg R_R10 reg
     let nr a b c d in
+        nr TURN_CALL == if C_KEEP ret end
         nr 0 < nr 511 > or if C_CUT ret end
         # (other processes are cuts)
         nr 56 == nr 435 == or if thread-clone? if C_THREAD else C_CUT end ret end
@@ -1149,6 +1150,7 @@ end
 # The program came back from the system call (-1: go on).
 word rc-sys-done
     let class nr sum in
+        nr TURN_CALL == g_rt_order @ and if R_RAX rt-turns rc-reg! rc-regs! end
         R_RAX reg
         let r in
             # (a signal came: it is as if the call was not made yet; rc-signal goes on)

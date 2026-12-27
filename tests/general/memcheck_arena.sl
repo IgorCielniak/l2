@@ -4,12 +4,15 @@ import ../../stdlib/arena.sl
 # --check-memory: arena_alloc's blocks have guards too; they are checked
 # when the arena gives them back: arena_release (the blocks since the
 # mark), arena_reset and arena_free.
-# (The writes out of bounds are memset_bytes's, which --check-memory=full
-# does not check as it happens: the report is the same there.)
+# (The writes out of bounds are those of an :asm word, which --check-memory=full
+# does not check as they happen: the report is the same there.)
+
+#put-byte [*, addr:ptr | byte] -> [*]
+:asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
 
 #scribble [*, addr | n] -> [*]
 # Writes byte n of the block.
-word scribble + 1 1 memset_bytes end
+word scribble + 1 put-byte end
 
 #round [* | arena] -> [* | chunks]
 # A block written one past its end, released: the arena's chunks then.

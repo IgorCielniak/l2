@@ -54,8 +54,9 @@ word excepted?
         ["tls.sl"] => 1 ["find_all.sl"] => 1
         # --check-memory's and --check-threads' runtimes, which the compiler imports
         # with the option: they put their own words in place of the allocators'
-        # and the locks', and are called at the program's end
-        ["memcheck.sl"] => 1 ["threadcheck.sl"] => 1
+        # and the locks', and are called at the program's end; threadorder.sl's are
+        # called before each load and store
+        ["memcheck.sl"] => 1 ["threadcheck.sl"] => 1 ["threadorder.sl"] => 1
         # l2 fuzz's plugin: no program can import it
         ["plugins/fuzz.sl"] => 1
         [_] => 0

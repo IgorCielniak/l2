@@ -62,12 +62,13 @@ word failing-alike
 end
 
 #differing [*] -> [*, addr | len]
-# The lines of the last asm_same about programs that differ, without lev's parts.
+# The lines of the last asm_same about programs that differ, without those of a
+# part of a program (of lev, l2db) that does not compile alone.
 word differing
     256 strbuf_new out lines let sb sl in
         sl strlist_len for i in
             sl i strlist_get let line:str in
-                line "DIFF " starts_with? if line "DIFF tools/lev_" starts_with? not if sb line strbuf_append "\n" strbuf_append drop end end
+                line "DIFF " starts_with? if line "DIFF tools/" starts_with? line ": fails on both sides (" contains? and not if sb line strbuf_append "\n" strbuf_append drop end end
             end
         end
         sb strbuf_detach
@@ -84,7 +85,7 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     "--messages" cmd_arg
     "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib libs selfhost/l2s.sl tools/lev.sl" args end
     1800000 cmd_timeout run
-    # (a part of lev does not compile alone: natively the first error of a word
+    # (a part of a tool does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)
     differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages\n" assert-str=
     out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifiers_builtin.sl" assert-contains

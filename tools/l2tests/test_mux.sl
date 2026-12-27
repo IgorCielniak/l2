@@ -2497,8 +2497,8 @@ test "the end of the server ends all programs but those that ignore a hang-up"
     q(
         "new -d -s one" mux-ok "" assert-str=
         "capture-pane -p" "shell>" until-out
-        "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a=$!=b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
-        "capture-pane -p" "=b" until-out
+        "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a$((40+2))b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
+        "capture-pane -p" "a42b" until-out
         "display-message -p #{pane_pid}" mux-ok trim parse_int drop as Pid server-pid let sh_ server in
             "kill-server" mux-ok "" assert-str=
             sh_ ends? assert-true

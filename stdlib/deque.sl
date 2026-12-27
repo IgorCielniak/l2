@@ -166,9 +166,15 @@ word dq_back dup 24 + @ 1 - __dq_slot @ end
 # Element i, 0 <= i < length (not checked).
 word dq_get __dq_slot @ end
 
-#dq_set [*, dq:ptr, i:int | x] -> [*]
+#dq_set_at [*, dq:ptr, i:int | x] -> [*]
 # Replaces element i, 0 <= i < length (not checked).
-word dq_set -rot __dq_slot swap ! end
+word dq_set_at -rot __dq_slot swap ! end
+
+ifndef L2_NO_OLD_NAMES
+#dq_set [*, dq:ptr, i:int | x] -> [*]
+# dq_set_at, by its older name.
+word dq_set dq_set_at end
+endif
 
 #dq_clear [* | dq:ptr] -> [* | dq:ptr]
 # Removes every element, keeping the buffer.

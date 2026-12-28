@@ -322,7 +322,8 @@ word check-taints
         while i nwords @ < do
             taints i Taint.[]
             let t:Taint in
-                t.has@ and-if reached i + u8@ end if
+                # (one its own `compile-only` keeps out of the program is not emitted: who calls it is told)
+                t.has@ and-if reached i + u8@ end and-if dict i Entry.[] Entry.flags@ 0x8000004 band 4 != end if
                     t.name@ t.name_len@ find-name
                     let c in
                         c 0 == or-if taints c entry-no Taint.[] Taint.has@ not end if

@@ -222,6 +222,18 @@ word both let n in 0 while dup n < and-if dup 5 != end do 1 + end end end
 word main 9 first puti cr 5 skipped puti cr 9 both puti cr 0 end" "3\n55\n5\n" compiled
 end
 
+test "control.sl's blocks in compile-time code: a ret out of a for, and a compile-only word kept by --no-dce"
+    "flags \"--no-dce\"
+import control.sl
+word at-three 5 for r@ 3 == if 33 ret end end 0 end
+compile-only
+word named if ct-control-depth else 7 end end
+compile-only
+word shown \"literal\" at-three 0 named + ct-op-emit end
+immediate compile-only
+word main shown puti cr 0 end" "40\n" compiled
+end
+
 test "the kinds of let's names are known: %v, a wrong kind, floats"
     0 lib 1 lib
     "import derive.sl

@@ -1973,6 +1973,10 @@ word ct-ret
     cli-n @ cli-floor @ - 0 max for
         cli-stk @ cli-n @ r@ - CtLoop.[] CtLoop.kept@ 1 + +
     end
+    # (the counters of the for loops that compile-time code opened)
+    cgf-n @ cgf-floor @ - 0 max for i in
+        cgf cgf-floor @ i + CtFrame.[] CtFrame.map@ let fm in fm and-if fm frame-loop-kind 1 == end if 1 + end end
+    end
     dup if
         dup for "for_drop" pv-cop-add end
         34 swap cg-op

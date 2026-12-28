@@ -45,6 +45,11 @@ A field the struct does not have is an error, `let-field-unknown`, unless a word
 whole name. Compile-time code and the interpreter have these words too. A library can give its own kinds
 such words (`ct-kind-fields`): `i ps.x@` on a `Soa` of [soa.sl](stdlib.md).
 
+A name without a type has the fields of the struct its value is known to be, as what comes out of
+a `List(Point)`, a field or a word says: `points 0 da_get let p in p.x@`. Where such a name
+is set to something that may be another struct, its type has to be written (`let p:Point in`): an
+error says so. A 0 stored in it changes nothing.
+
 Older programs have `with` blocks, whose names pushed the address of their cell. `l2 migrate` writes
 them as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
 

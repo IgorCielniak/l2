@@ -1002,13 +1002,17 @@ word lf-name
     end
 end
 
-# The kind of the let local the token's first n bytes name (-1: none).
+# The kind of the let local the token's first n bytes name (-1: none): the one it
+# is given, else what the value in it is known to be.
 [* | n:int] -> [* | kind:int]
 word let-kind-of
     tok @ swap locals nlocals @ find-in
     let i in
         i floor @ < if -1 ret end
-        i locals entry dup Local.flags@ 1 == if Local.kind_id@ else drop -1 end
+        i locals entry let e:Local in
+            e.flags@ 1 == not if -1 ret end
+            e.kind_id@ dup 0 < if drop i ft-local-told end
+        end
     end
 end
 

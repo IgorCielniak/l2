@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A `let` name without a type has the fields of the struct in it, when that is known: `points 0 da_get let p in p.x@` with `points:List(Point)`.
 - Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.
 - Fixed: a `defer` whose code names a `let` read a for loop's index of the same name when its scope was left (`ret`, `break`) from inside that loop.
 - Fixed: `foreach` did not know its list's type in code that is never reached, as in a `defer` of a loop that ends in `break`.

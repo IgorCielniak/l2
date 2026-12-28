@@ -361,7 +361,8 @@ struct Local
     field flags int         # 1 a value, 2 a str's two cells
     field kind ptr          # its kind's name (0: none)
     field kind_len int
-    field kind_id int       # and the kind (-1: none)
+    field kind_id int       # and the kind (-1: none; -2 and less: -2 - the kind its value
+                            # was known to be of where a field of it was named)
 end
 
 # A part of the text read that is an expansion's (xr-tab, numbered from 1).

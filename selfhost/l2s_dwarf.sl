@@ -287,7 +287,7 @@ word dw-see-local
             e.name_len@ 0x4000000000000000 band if ret end
             e.name@ e.name_len@ '.' oa-chr 0 >= if ret end
             first e.name@ e.name_len@ e.flags@ 2 band 0 !=
-            e.flags@ 2 band if DW_T_STR else e.kind_id@ dw-kind-type end
+            e.flags@ 2 band if DW_T_STR else e.kind_id@ dup -1 < if -2 swap - end dw-kind-type end
             wdepth @ e.depth@ - e.cell@ dw-see
         end
     end

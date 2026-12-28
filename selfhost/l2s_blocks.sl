@@ -3808,7 +3808,7 @@ word compile-token
         0 let-access ret
     end
     drop
-    let-store-find dup -1 != if 1 let-store-notes 1 let-access ret end
+    let-store-find dup -1 != if 1 let-store-notes dup 1 let-access let-told-check ret end
     drop
     let-add-find dup -1 != if 2 let-store-notes let-add-access ret end
     drop

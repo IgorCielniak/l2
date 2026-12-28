@@ -5271,7 +5271,7 @@ word ft-word
                     let c in c FT-CELL band if c ft-slot @ dup 0 < if drop 0 else 0xffff band end else c kd-pointee end ft-push end
                     ret
                 end
-                a u8@ '!' == if ft-store ret end
+                a u8@ '!' == if o ft-null? if ft-pop ft-pop 2drop else ft-store end ret end
                 # (a pointer to floats and an offset is one)
                 a u8@ dup '+' == swap '-' == or if
                     1 ft-top kd-moves a u8@ '+' == and-if dup 0 == end if drop 0 ft-top kd-moves end
@@ -5318,6 +5318,18 @@ word ft-both
         a b == if a ret end
         a 0 <= b 0 <= or or-if a b bor FT-CELL band 0 != end if 0 ret end
         a ft-float? b ft-float? and if K-FLOAT else a b kd-common end
+    end
+end
+
+# What the `!` stores in a frame's cell is the number 0: none of any kind.
+# (`0 NAME!` is the 0, the cell, a swap and it.)
+[* | op:LogOp] -> [* | bool]
+word ft-null?
+    let o:LogOp in
+        o LogOp.size 3 * - lg-buf < if 0 ret end
+        o LogOp.size - o LogOp.size 3 * - let s:LogOp z:LogOp in
+            s.kind@ 3 == and-if s.a@ s.n@ "swap" streq and-if z.kind@ 1 == and-if z.a@ 0 == end end end
+        end
     end
 end
 
@@ -5647,6 +5659,67 @@ global ka-tab           # (KindAsked) what was told the first time a definition 
 global ka-n
 global ka-c
 
+# The kind found at the token (-1: nothing was followed): kept for the next time
+# the definition is read, or the one kept.
+[* | k:int] -> [* | k:int]
+word ka-told
+    tok @ ft-key let k key in
+        k 0 > and-if key end if
+            ka-tab ka-n ka-c KindAsked.size sr-room
+            ka-tab @ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
+            1 ka-n+!
+        elif k -1 == key 0 != and if
+            ka-n @ let i in
+                while i do
+                    -1 i+!
+                    ka-tab @ i KindAsked.[] KindAsked.key@ key == if ka-tab @ i KindAsked.[] KindAsked.kind@ k! break end
+                end
+            end
+        end
+        k
+    end
+end
+
+# What is followed is this read's (it is not when a definition is read again).
+[*] -> [* | bool]
+word ft-here? lg-on @ lg-mute @ 0 == and end
+
+# The kind of all that was put in the let local until here (0: not known).
+[* | local:int] -> [* | k:int]
+word ft-local
+    ft-follow local-wl ft-cell dup if ft-slot @ dup 0 > if 0xffff band else drop 0 end end
+end
+
+# The kind of what a let local without one of its own holds, where a field of it
+# is named (-1: not known).
+[* | local:int] -> [* | k:int]
+word ft-local-told
+    let i in
+        ft-here? if i ft-local else -1 end ka-told
+        dup 0 <= if drop -1 ret end
+        i locals entry over -2 swap - Local.kind_id!
+    end
+end
+
+# The local, set by the code just made, is still of the kind it was where a field
+# of it was named: the code may be a loop's.
+[* | local:int] -> [*]
+word let-told-check
+    let i in
+        -2 i locals entry Local.kind_id@ - dup 0 <= ft-here? not or if drop ret end
+        let k in
+            i ft-local k == if ret end
+            ct-tb-n @ let s in
+                "[parser-let-invalid] '" tb-append i locals entry dup Local.name@ swap Local.name_len@ let a n in
+                    a n tb-append "' holds a " tb-append k kd-name tb-append " where a field of it is named, and may hold another here: write `let " tb-append
+                    a n tb-append ':' tb-byte k kd-name tb-append "`" tb-append
+                end
+                s tb-take str-text fail-tok
+            end
+        end
+    end
+end
+
 # ct-kind-top [* | depth:int] -> [* | name:any]: the type of the cell so far below the top one,
 # at the word that is run; nil when it is not known.
 [*] -> [*]
@@ -5655,25 +5728,12 @@ word b-kind-top
         -1
         # (`xs as CtList foreach`: also where nothing is followed)
         depth 0 == and-if kd-as-at @ 0 != tok-count @ kd-as-at @ 1 + == and end if drop kd-as-kind @
-        elif lg-on @ lg-mute @ 0 == and if
+        elif ft-here? if
             drop ft-follow
             depth 1024 u< if depth ft-top dup FT-CELL band if drop 0 end else 0 end
         end
         let k in
-            tok @ ft-key let key in
-                k 0 > and-if key end if
-                    ka-tab ka-n ka-c KindAsked.size sr-room
-                    ka-tab @ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
-                    1 ka-n+!
-                elif k -1 == key 0 != and if
-                    ka-n @ let i in
-                        while i do
-                            -1 i+!
-                            ka-tab @ i KindAsked.[] KindAsked.key@ key == if ka-tab @ i KindAsked.[] KindAsked.kind@ k! break end
-                        end
-                    end
-                end
-            end
+            k ka-told k!
             k 0 > if 1 k kd-name ct-str cpush else 7 0 cpush end
         end
     end

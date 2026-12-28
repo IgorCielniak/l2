@@ -676,6 +676,10 @@ test "let's errors"
     "word w \"a\" let s:str in 1 s+! end end"
     "error[parser-let-invalid]: a local of two cells takes no '+!': add to its cells, 's.ptr+!' and 's.len+!'" let-error
     "word w \"a\" let s:str in 1 s+! end end compile-only" "a local of two cells takes no '+!'" let-error
+    # (a field of a name without a type, which holds another struct later)
+    "struct A field x int end struct B field y int field x int end [*, a:A | b:B] -> [*] word w let a b:B in a let q in 2 for q.x@ drop b q! end end end end"
+    "error[parser-let-invalid]: 'q' holds a A where a field of it is named, and may hold another here: write `let q:A`" let-error
+    "struct A field x int end [* | a:ptr] -> [*] word w let a in a.x@ drop end end" "unknown word 'a.x@'" let-error
     # (at the name)
     "word w 1 2 let a a in end end" "bad.sl:2:18" let-error
     # (an address: of a cell the name has for itself, and only in the block)

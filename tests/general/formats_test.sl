@@ -107,7 +107,7 @@ word dnses
     512 halloc 8 halloc 1 cells halloc let q out t in
         q 7 "l2.example" DNS_A dns_query_build let n in
             q n DnsMessage.parse let m:DnsMessage in
-                m 0 == if format_error puts ret end
+                m 0 == if format_error puts q hfree out hfree t hfree ret end
                 256 strbuf_new m DnsMessage.show dup strbuf_str puts strbuf_free
                 DnsMessage.new DnsRecord.new 128 strbuf_new let r:DnsMessage a:DnsRecord sb in
                     7 r.id! 1 r.flags.qr! 1 r.flags.rd! 1 r.flags.ra!

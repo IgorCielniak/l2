@@ -2198,14 +2198,14 @@ word __ll_either
 end
 
 # Whether both stacks are known and as deep.
-[*, a:ptr | b:ptr] -> [* | bool]
+[*, a:ptr|0 | b:ptr|0] -> [* | bool]
 word __ll_same_depth?
     let a b in a 0 > b 0 > and and-if a strlist_len b strlist_len == end end
 end
 
 # The stack where two ways meet, theirs taken: the one's when the other is
 # not reached, 0 when their depths differ.
-[*, a:ptr | b:ptr] -> [* | st:ptr|0]
+[*, a:ptr|0 | b:ptr|0] -> [* | st:ptr|0]
 word __ll_st_join
     let a b in
         a -1 == if b ret end

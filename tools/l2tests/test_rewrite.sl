@@ -357,7 +357,7 @@ word from-code
                 toks at 0 da_get 0 ll_tok toks at da_last 1 ll_tok
                 let r:Lrw start end_ in
                     # (a file with a string that has no end)
-                    r.why@ and-if r.why@ r.whyn@ "closing quote is missing" ends_with? end if r lrw_free 0 ret end
+                    r.why@ and-if r.why@ r.whyn@ "closing quote is missing" ends_with? end if r lrw_free a an str_free at da_free 0 ret end
                     r.why@ if r.why@ r.whyn@ a an p pn "%s: '%s': %s" sprintf fail-test end
                     r t tn lrw_may? not if a an p pn start "'%s' (%s, byte %d) is passed over" sprintf fail-test end
                     r t tn "" lrw_scan start end_ place-over? not if

@@ -1,3 +1,4 @@
 {
+  "compile_args": ["-W", "no-maybe"],
   "description": "threads.sl's channels, wait groups, once and read-write locks between OS threads (natively, and at compile time)"
 }

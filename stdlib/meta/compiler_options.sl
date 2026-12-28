@@ -677,11 +677,11 @@ unreachable, idiom, exit-code, main-effect, unused,
 unused-import, syscall-names, stack-juggling, else-if,
 elif-condition, must-use, effect-missing, or a file
 plugins/lint/NAME.sl), or all; bare-types: List, Map and
-ptr in effects that do not say of what; memory: what is
-not freed, or used after (memory=all: more of it);
-maybe: a result that may be 0 or an error, used without
-a test (memory and maybe are not in all); -W no-NAME
-turns one off (must-use, null-read, kinds,
+ptr in effects that do not say of what; memory: also what
+a loop never frees (memory=all: more of it; neither is in
+all); -W no-NAME turns one off (memory: freed twice or
+used after, maybe: a result that may be 0 or an error,
+used without a test, must-use, null-read, kinds,
 implicit-compile-only, skipped-else and local-hides-word
 are on by default)" option_short
         "-W NAME
@@ -689,13 +689,14 @@ Turns on a warning: redefine, or a lint: self-recursion, unreachable,
 idiom, exit-code, main-effect, unused, unused-import, syscall-names,
 stack-juggling, else-if, must-use, or one of your own, NAME being
 plugins/lint/NAME.sl here, in an -I directory or in the stdlib; all turns
-on every one of l2s's (as --lint).  memory finds memory that is never freed,
-freed twice or used after that (memory=all more of it); maybe finds a result
-that may be 0 or an error (`T|0`, `T|Errno` in its word's effect) and is used
-without a test.  -W no-NAME turns one off: must-use (a
-dropped result of a word marked so, or that may be an error), kinds (a value of another kind than the
-word called takes) and implicit-compile-only are on by default.  Repeatable;
-also -WNAME.
+on every one of l2s's (as --lint).  memory adds the memory that a loop makes
+in each round and never frees (memory=all more of it).  -W no-NAME turns one
+off: memory (memory freed twice, used after it was freed, or not freed on one
+way through a word), maybe (a result that may be 0 or an error, `T|0` or
+`T|Errno` in its word's effect, used without a test), must-use (a dropped
+result of a word marked so, or that may be an error), kinds (a value of another
+kind than the word called takes) and implicit-compile-only are on by default.
+Repeatable; also -WNAME.
 examples:
   %c app.sl -W no-must-use
   %c app.sl -W unused -W unreachable

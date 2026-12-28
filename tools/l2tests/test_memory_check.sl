@@ -225,13 +225,24 @@ test "silent where it is not certain"
     "word f 64 halloc let p in 3 for i in p @ puti p hfree end end end" silent
 end
 
-test "a word main calls once keeps what it likes; off unless it is asked for"
+test "a word main calls once keeps what it likes; what is certain is told without the option"
     "memory2.sl" "import hma.sl\nword f 64 halloc 7 ! end\nword g 64 halloc hfree end\nword main f g end\n" write-scratch 2drop
     scratch l2s-in "memory2.sl --no-cache --check -W memory=all" args run err "" assert-str=
     "memory2.sl" "import hma.sl\nword main 64 halloc dup hfree hfree end\n" write-scratch 2drop
-    scratch l2s-in "memory2.sl --no-cache --check -W all" args run err "warning-memory" assert-not-contains
+    scratch l2s-in "memory2.sl --no-cache --check" args run err "is freed twice" assert-contains
+    scratch l2s-in "memory2.sl --no-cache --check -W no-memory" args run err "" assert-str=
+    scratch l2s-in "memory2.sl --no-cache --check -W no-all" args run err "" assert-str=
+    # (what is never freed only with it)
+    "memory3.sl" "import stdlib.sl\nimport hma.sl\n[*] -> [*]\nword f 100 for i in 64 halloc i ! end end\nword main f 0 end\n" write-scratch 2drop
+    scratch l2s-in "memory3.sl --no-cache --check" args run err "" assert-str=
+    scratch l2s-in "memory3.sl --no-cache --check -W memory" args run err "in each round of the loop is never freed" assert-contains
     scratch l2s-in "memory2.sl --no-cache --check -W memory -W no-memory" args run err "" assert-str=
     scratch l2s-in "memory2.sl --no-cache --check -W memory --Werror" args run code 1 assert= err "error[warning-memory]" assert-contains
+end
+
+test "a callback's address takes nothing from the stack"
+    "cb.sl" "import stdlib.sl\nimport hma.sl\nextern void qsort(void* base, long n, long size, void* cmp)\n[*, a:ptr | b:ptr] -> [* | c:int]\nword order let a b in a @ b @ - end end\ncallback int order(const void* a, const void* b)\n[*] -> [*]\nword f 16 halloc dup hfree 48 halloc let m in m 6 8 order.cb qsort m hfree end drop end\nword main f 0 end\n" write-scratch 2drop
+    scratch l2s-in "cb.sl --no-cache --check -W memory" args run err "" assert-str=
 end
 
 test "memory=all says what was not followed"

@@ -7332,7 +7332,7 @@ end
 
 [*] -> [*]
 word close-ctl-frame
-    ctl-top-frame
+    ctl-top-frame as CtMap
     # (its close ops checked with it open: an error is inside it)
     dup frame-check
     dup frame-scope? if 0 dfr-scope-close drop end

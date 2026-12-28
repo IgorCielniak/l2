@@ -112,15 +112,15 @@ end
 word test_net
     net_watch if bpf_error puts "net" 0 told ret end
     127 0 0 1 ipv4 let ip in
-        ip 5000 4 tcp_listen ip 5001 udp_bind let server udp in
+        ip 5000 4 tcp_listen as Fd ip 5001 udp_bind as Fd let server udp in
             65536 alloc let buf in
                 # one sends, by tcp and udp
                 fork dup 0 == if
                     drop
-                    ip 5000 tcp_connect let c in c TCP_BYTES buf talk c buf 100 sock_recv ignore c syscall.close drop end
+                    ip 5000 tcp_connect as Fd let c in c TCP_BYTES buf talk c buf 100 sock_recv ignore c syscall.close drop end
                     16 alloc let sa in
                         sa ip 5001 sockaddr_in!
-                        AF_INET SOCK_DGRAM sock_open let u in
+                        AF_INET SOCK_DGRAM sock_open as Fd let u in
                             UDP_COUNT for u buf UDP_BYTES sa sock_sendto ignore end
                         end
                     end
@@ -129,7 +129,7 @@ word test_net
                 # another receives, and answers with 50 bytes
                 fork dup 0 == if
                     drop
-                    server tcp_accept let c in
+                    server tcp_accept as Fd let c in
                         TCP_BYTES let left in
                             # (it looks at some of it first)
                             c buf 100 2 0 0 syscall.recvfrom drop
@@ -296,8 +296,8 @@ word test_more
     on_sendmsg_bpf bpf_attach if bpf_error puts "kprobe" 0 told end
     on_sent_bpf bpf_attach if bpf_error puts "kretprobe" 0 told end
     on_packet_bpf "/sys/fs/cgroup" bpf_attach_cgroup if bpf_error puts "cgroup" 0 told end
-    127 0 0 1 ipv4 5010 4 tcp_listen let server in
-        127 0 0 1 ipv4 5010 tcp_connect let c in
+    127 0 0 1 ipv4 5010 4 tcp_listen as Fd let server in
+        127 0 0 1 ipv4 5010 tcp_connect as Fd let c in
             8192 alloc let buf in c buf 4321 sock_send ignore buf 8192 free end
             c syscall.close drop
         end
@@ -409,7 +409,7 @@ word test_top
                     drop
                     16 alloc let sa in
                         sa ip 5021 sockaddr_in!
-                        AF_INET SOCK_DGRAM sock_open let u in 50 for u buf 900 sa sock_sendto ignore end end
+                        AF_INET SOCK_DGRAM sock_open as Fd let u in 50 for u buf 900 sa sock_sendto ignore end end
                     end
                     0 exit
                 end
@@ -450,7 +450,7 @@ end
 # Without and with the two programs in turn, for the machine is slower at first.
 [*] -> [*]
 word test_cost
-    127 0 0 1 ipv4 5030 udp_bind 16 alloc 64 alloc 0x7fffffff dup let udp sa buf plain counted in
+    127 0 0 1 ipv4 5030 udp_bind as Fd 16 alloc 64 alloc 0x7fffffff dup let udp sa buf plain counted in
         sa 127 0 0 1 ipv4 5030 sockaddr_in!
         4 for
             udp sa buf round_trips plain min plain!

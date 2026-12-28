@@ -3588,7 +3588,7 @@ end
 # auxiliary vector with nothing in it that is looked for.
 [*] -> [*]
 word ct-env-init
-    "sys_argc" sym-find "sys_argv" sym-find envp 0
+    "sys_argc" sym-find as ptr "sys_argv" sym-find as ptr envp 0
     let ca va env n in
         env if while env n 8 * + @ do 1 n+! end end
         # (the same memory while there is room: what envp gave stays good)
@@ -3613,7 +3613,7 @@ end
 # argc is 0 where there are no arguments, argv and argv@ are errors.
 [* | entry:Entry] -> [*]
 word ct-start-args
-    "sys_argv" sym-find @
+    "sys_argv" sym-find as ptr @
     let e:Entry av in
         av 0 == av ct-env-block @ == or if
             top-eval @ 0 == top-eval @ 3 == or and-if e "argv" std-word? e "argv@" std-word? or end if
@@ -3650,7 +3650,7 @@ word ct-getenv
     let a n av in
         a n bc-note-env
         # (l2s's as it is now, the block may be older)
-        av and-if av ct-env-block @ != end if av "sys_argc" sym-find @ 1 + 8 * + else envp end
+        av and-if av ct-env-block @ != end if av "sys_argc" sym-find as ptr @ 1 + 8 * + else envp end
         dup if a n env_lookup else 0 0 end
         let va vn found in va cpush-int vn cpush-int found cpush-int end
     end

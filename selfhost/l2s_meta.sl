@@ -2613,7 +2613,7 @@ word lint-file
 end
 
 # The token at the place in the source (0 bytes: there is none).
-[*, file:File, line:int | column:int] -> [*, addr:ptr | n:int]
+[*, file:File|0, line:int | column:int] -> [*, addr:ptr | n:int]
 word place-token
     let f ln c in
         f file-abs-path str-text ln source-line not if ret end

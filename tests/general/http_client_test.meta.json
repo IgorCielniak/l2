@@ -1,3 +1,4 @@
 {
+  "compile_args": ["-W", "no-maybe"],
   "description": "http.sl's client against a server in a forked child on a loopback port (natively, and at compile time, where the VM forks with the process)"
 }

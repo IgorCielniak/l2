@@ -293,8 +293,12 @@ warning[warning-memory]: the memory `str_cat` makes is freed on line 6, but not 
 ```
 
 `-W memory=all` adds memory that a word makes and never frees, returns, stores or gives
-away. A program that ends soon after may well do that, so it is not in `-W memory`. Neither
-is in `-W all`. Without `-W memory` the check costs nothing.
+away. A program that ends soon after may well do that, so it is not in `-W memory`.
+
+All but one of these are told without any option: what a loop makes in each round and never
+frees is told only with `-W memory`. `-W no-memory` turns the check off. This check and
+[the next one](#a-result-that-may-be-missing--w-maybe) together take 11 to 15 % of the time a large
+program takes to compile.
 
 At its end `-W memory=all` says how many of the program's words were not followed, so that
 silence is not taken for "nothing wrong":
@@ -368,14 +372,12 @@ to the use. There is one warning for each value.
 
 Where you know that the value is there, `as` says so: `3 find-price as ptr @`.
 
-The check is off by itself and not in `-W all`; when it is off, it costs nothing.
-`-W maybe=all` looks at the words of the library too. It is silent where it is not certain,
+The check is on by itself; `-W no-maybe` turns it off. `-W maybe=all` looks at the words of the library too. It is silent where it is not certain,
 so these are not found:
 
 - a value tested earlier whose ways have met again (`p if 1 puti end p @`): a flag set
   there may say which way it was;
-- a value given to a word that asks about it, even if that word then takes a 0 or an error
-  for something else: `cmd_spawn_fds` takes any negative descriptor for the program's own;
+- a value given to a word whose effect takes it (`T|0`, `T|Errno`), whatever that word does with it;
 - the address of a text whose length is the next result: `0 0` is the empty text;
 - a result of a word whose effect does not say `|0` or `|Errno`, and all in words the
   compiler cannot follow (`-W memory=all` counts those);

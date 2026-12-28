@@ -27,7 +27,8 @@ global fx-bsp        # and its free memory
 # n bytes of the work's free memory, which fx-room-to takes.
 [* | n:int] -> [* | addr:ptr]
 word fx-room
-    fx-sp @ + src-scr < if fx-sp @ ret end
+    # (the last pages before src-scr are its guard)
+    fx-sp @ + src-scr 8192 - < if fx-sp @ ret end
     fx-big @ 0 == if "fx-big" grow-table dup fx-big swap ! fx-bsp swap ! end
     fx-bsp @
 end

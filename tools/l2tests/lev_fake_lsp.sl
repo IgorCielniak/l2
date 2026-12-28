@@ -264,9 +264,9 @@ word goto
     end
 end
 
-[* | ptr] -> [* | ptr]
+[* | ptr] -> [* | ptr|0]
 word definition "definition" log "def" goto end
-[* | ptr] -> [* | ptr]
+[* | ptr] -> [* | ptr|0]
 word declaration "declaration" log "decl" goto end
 
 [* | params:ptr] -> [* | result:ptr]

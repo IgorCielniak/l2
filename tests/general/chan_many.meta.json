@@ -1,3 +1,4 @@
 {
+  "compile_args": ["-W", "no-maybe"],
   "description": "threads.sl: channels between several threads at a time, a condition variable's wait that times out and one that is woken"
 }

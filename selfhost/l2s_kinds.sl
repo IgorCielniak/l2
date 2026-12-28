@@ -3719,7 +3719,7 @@ end
 [*, entry:Entry, ops:LogOp, n:int, sdep:any, seen:any, tgt:any, heads:any, end:int | low:int] -> [*]
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
-    mz-on @ if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
+    mz-on @ and-if fv-seeing @ not end if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !

@@ -159,7 +159,7 @@ word warn-option
         a n "bare-types" s= if 1 ef-bare! end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end
-        # (memory: only when it is named)
+        # (memory: what is never freed only when it is named)
         a n "memory" s= if mz-on @ 1 bor mz-on! end
         a n "memory=all" s= if mz-on @ 3 bor mz-on! end
         a n "memory=marks" s= if mz-on @ 4 bor mz-on! end
@@ -186,7 +186,7 @@ word warn-option-off
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 1 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 0 ! end
         a n "memory" s= a n "all" s= or if mz-on @ 8 band mz-on! end
-        a n "maybe" s= a n "all" s= or if mz-on @ 7 band mz-on! 0 may-on! end
+        a n "maybe" s= a n "all" s= or if mz-on @ 23 band mz-on! 0 may-on! end
         a n "all" s= if
             lint-on 0 ! lint-want 0 !
         else
@@ -476,7 +476,7 @@ end
 
 # Its warnings are not told: one of the stdlib/ and libs/ of the install, for a
 # program that is not below the install itself (in l2's repository all are told).
-[* | file:File] -> [* | bool]
+[* | file:File|0] -> [* | bool]
 word quiet-file?
     let f:File in
         f 0 == if 0 ret end
@@ -1111,7 +1111,7 @@ word lw-col
 end
 
 # A lint's report (an error with --Werror).
-[*, name-addr:ptr, name-n:int, message-addr:ptr, message-n:int, file:File, line:int, column:int | length:int] -> [*]
+[*, name-addr:ptr, name-n:int, message-addr:ptr, message-n:int, file:File|0, line:int, column:int | length:int] -> [*]
 word lint-report
     3 pick quiet-file? if 2drop 2drop 2drop 2drop ret end
     lint-held @ if lint-hold ret end

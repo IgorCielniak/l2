@@ -312,6 +312,8 @@ word l2s-main
     rec-limit 8 !
     # (must-use, the one lint on by default)
     lint-on 768 !
+    # (memory freed twice or used after it, and results that may be none)
+    24 mz-on! 1 may-on!
     gs-st 1 !
     nseps -1 !
     fault-init

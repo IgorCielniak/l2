@@ -9,7 +9,8 @@
 # or given to a word that keeps it is nobody's here any more.
 
 import short_circuit.sl
-global mz-on                # -W memory: 1, =all: 2, =marks: 4 (the marks in the comments checked)
+global mz-on                # -W memory: 1, =all: 2, =marks: 4 (the marks in the comments checked), -W maybe: 8,
+                            # without any option 16: as memory, but not what is never freed at all
 
 # What a value is: the tag in its low 3 bits (3 of its uses in bit 3), a site or a
 # local's frame in bits 8 to 31, an offset, a slot or a number above.
@@ -127,6 +128,9 @@ struct MemPlace
     field held bool         # memory that op's held
     field rounds int        # how often that op runs (see mz-loop)
 end
+
+# A definition of more ops is not followed (its states would take too much).
+const MZ_OPS 50000
 
 const MW_USE 1
 const MW_TWICE 2
@@ -864,6 +868,8 @@ word mz-fact
                 mz-tab @ k 8 * + f !
                 f.walked@ if f ret end
                 -1 f.nin!
+                # (a callback's address, whatever the callback takes)
+                e Entry.name@ e Entry.name_len@ ".cb" ends_with? if f 0 1 mz-room 1 f.known! f ret end
                 e mz-read
                 fx-ok @ if fx-in @ f.nin! end
                 fx-ok @ fx-in @ 0 >= and fx-out @ 0 >= and if
@@ -1493,6 +1499,7 @@ word mz-not-walked
         e mz-fact let f:MemFact in
             f 0 == if ret end
             f.walked@ if ret end
+            n MZ_OPS > if MZ_BIG f.why! ret end
             uneven if MZ_UNEVEN elif at 0 > if ops at 1 - LogOp.[] f.why_at! MZ_PLACE else MZ_WRONG end f.why!
             e mz-e! ops mz-ops! n mz-n! tgt mz-tgt!
             fx-sp @ fx-bsp @ let base big in
@@ -1819,7 +1826,7 @@ word mz-walk
         nin f.nin@ max mz-nin!
         0 f.why!
         mz-n @ 0 == if ret end
-        mz-nin @ 60 > if MZ_BIG f.why! ret end
+        mz-nin @ 60 > mz-n @ MZ_OPS > or if MZ_BIG f.why! ret end
         0 mz-bad! 0 mz-nstk! 0 mz-nrs! 0 mz-nfr! 0 mz-ncells! 0 mz-nsites! 0 mz-repn!
         fx-sp @ fx-bsp @ let base big in
             mz-n @ 1 + mz-take mz-loop! mz-loops
@@ -1907,6 +1914,7 @@ word mz-tell
     let p:MemPlace in
         p.entry@ mz-own? not if ret end
         p.what@ MW_LEAK == p.freed@ 0 == and if
+            mz-on @ 3 band 0 == if ret end
             p.whats@ 1 MW_ROUND shl band 0 != let round in
                 # (what a program makes once or a few times is given back when it ends)
                 round p.rounds@ MZ_FEW >= and not if p.entry@ mz-few? if ret end end
@@ -1953,7 +1961,7 @@ end
 [*] -> [*]
 word mz-report-all
     mz-on @ 0 == if ret end
-    mz-on @ 3 band if
+    mz-on @ 19 band if
         -1 let last in
             begin
                 0 let next in

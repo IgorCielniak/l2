@@ -146,7 +146,7 @@ word __json_copy
 end
 
 # The node's type, -1 for 0.
-[* | node:ptr] -> [* | type:int]
+[* | node:ptr|0] -> [* | type:int]
 word json_type
     dup 0 == if drop -1 else @ 255 band end
 end
@@ -174,7 +174,7 @@ word json_str
 end
 
 # The number of items of an array or members of an object, else 0.
-[* | node:ptr] -> [* | n:int]
+[* | node:ptr|0] -> [* | n:int]
 word json_len
     dup json_type is? [JSON_ARRAY | JSON_OBJECT] if 16 + @ else drop 0 end
 end

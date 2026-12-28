@@ -7,12 +7,9 @@
 # comparison, a branch or a match that has the value is a test.  What passes it on, stores
 # it, prints it or returns it says nothing of it.
 #
-# What a called word does with it is a guess for now, made from its code: one that asks
-# about its input takes such a value (MaybeFact.asked), and so does one not followed yet.
-# This changes when every word has its effect written `[...]`: then the effect alone says it,
-# `T|0` in an input asks and a plain `T` does not.  may-wants0?, may-wantse? and the first
-# test in may-arg are what decides it, and use0, usee, asked and walked are needed for
-# nothing then.
+# What a called word does with it its effect says: `T|0` in an input asks and a plain `T` does
+# not.  (Of a word whose effect says nothing, a comment, its code is asked: MaybeFact.asked,
+# use0, usee and walked.)
 
 # What the sites are.
 import short_circuit.sl
@@ -447,7 +444,7 @@ end
 word may-wants0?
     let i k f:MaybeFact in
         f.in0@ i shr 1 band if 0 ret end
-        f.walked@ if f.use0@ i shr 1 band ret end
+        f.walked@ f.anew@ not and if f.use0@ i shr 1 band ret end
         k kx-address?
     end
 end
@@ -729,7 +726,9 @@ word may-walk
         f 0 == if ret end
         kw-e @ mz-e! kw-ops @ mz-ops! kw-n @ mz-n! kw-seen @ mz-seen! kw-tgt @ mz-tgt! kw-sdep @ mz-sdep! kw-end @ mz-end!
         nin f.nin@ max mz-nin!
-        mz-n @ 0 == mz-nin @ 60 > or if ret end
+        mz-n @ 0 == mz-nin @ 60 > or mz-n @ MZ_OPS > or if ret end
+        # (nothing is told of a library's word, nor of one that calls none with such a result)
+        may-on @ 6 band 0 == and-if mz-e @ mz-own? not or-if may-any? not end end if ret end
         kw-e @ may-fact may-self!
         may-self @ MaybeFact.nin@ nin != may-any? not and if ret end
         0 mz-bad! 0 mz-nstk! 0 mz-nrs! 0 mz-nfr! 0 mz-ncells! 0 mz-nsites! 0 may-telling! 1 may-w!

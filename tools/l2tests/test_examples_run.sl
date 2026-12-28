@@ -202,8 +202,8 @@ global __bodyn
 [*] -> [* | port:int]
 word free-port
     INADDR_LOOPBACK 0 1 tcp_listen
-    dup 0 < if "cannot open a socket" fail-test end
-    dup sock_local_port swap sock_close
+    dup 0 < if "cannot open a socket" fail-test end as Fd
+    dup sock_local_port as int swap sock_close
 end
 
 # A connection to 127.0.0.1:port whose reads and writes wait 10 seconds

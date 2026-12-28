@@ -984,7 +984,7 @@ word extern-run
         let x in
             sig.bare@ if 0 else sig.count@ end x +
             e x extern-code-once
-            "dstack_top" sym-find "rstack_top" sym-find
+            "dstack_top" sym-find as ptr "rstack_top" sym-find as ptr
             let argc fn top rtop in
                 ct-sp @ ct-floor @ - 16 / argc < if
                     "compile-time stack underflow" fail-tok

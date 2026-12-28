@@ -2612,7 +2612,7 @@ word compile-word
     # next end)
     while ctl-n @ ctl-base @ > and-if ctl-fr ctl-n @ 1 - BlockFrame.[] BlockFrame.frame@ 0 != end do
         # (its operations placed in the definition, the frame still open)
-        ctl-top-frame dup frame-check frame-close
+        ctl-top-frame as CtMap dup frame-check frame-close
         ctl-n ctl-n @ 1 - !
         -1 0 0 block-body expect-end
     end

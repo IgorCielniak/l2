@@ -6862,7 +6862,7 @@ word opt-name
 end
 
 # The variable that holds the option.
-[* | id:int] -> [* | var:ptr|0]
+[* | id:int] -> [* | var:ptr]
 word opt-var
     dup 1 == if drop g_expand ret end
     dup 2 == if drop g_number ret end
@@ -6885,8 +6885,8 @@ word opt-var
     dup 19 == if drop g_stackhints ret end
     dup 20 == if drop g_stackline ret end
     dup 21 == if drop g_wordkinds ret end
-    dup 23 == if drop g_list ret end
-    drop 0
+    # (23, list, the only one left)
+    drop g_list
 end
 
 # The option listed i-th in the help: tabstop and shiftwidth first, then
@@ -16039,7 +16039,7 @@ word c-fold
             end
             h 3 == if
                 b l -1 fold-inner
-                let f in b f fold-free b.folds@ dup f da_find da_remove 2drop end
+                let f in f if b f fold-free b.folds@ dup f da_find da_remove 2drop end end
                 ret
             end
             h 4 == if b l folds-open-at ret end
@@ -16948,7 +16948,7 @@ word mouse-wheel
     tui_mouse_row tui_mouse_col win-under drop
     let d w in
         w 0 == if ret end
-        w Win.buf@ hx-bytes? if w Win.buf@ hx-of d hx-scroll ret end
+        w Win.buf@ hx-bytes? if w Win.buf@ hx-of let h in h if h d hx-scroll end end ret end
         g_win @ g_win w !
         let saved in
             d 0 > if

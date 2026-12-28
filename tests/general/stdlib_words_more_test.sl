@@ -43,7 +43,7 @@ word big_of big_parse drop end
 word strings
     "banana" 97 count_byte puti cr
     "" 97 count_byte puti cr
-    "Hello, world" str_copy 2dup to_upper! 2dup puts str_free
+    "Hello, world" str_copy to_upper! 2dup puts str_free
     8 alloc let buf in
         buf 65 utf8_encode puti 32 putc
         buf 233 utf8_encode puti 32 putc buf 2 write_buf 32 putc

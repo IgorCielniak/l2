@@ -1340,7 +1340,7 @@ end
 # Appends a unified diff of the lists of lines a and b (3 lines of context;
 # t: the table of longest common subsequences of their tails, or 0 to treat
 # every line as changed).
-[*, sb:ptr, a:ptr, b:ptr | t:ptr] -> [* | sb:ptr]
+[*, sb:ptr, a:ptr, b:ptr | t:ptr|0] -> [* | sb:ptr]
 word lcs-diff
     let sb a b t in
         a strlist_len b strlist_len 64 da_new 0 0

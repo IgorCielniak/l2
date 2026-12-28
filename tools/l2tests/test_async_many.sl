@@ -75,7 +75,7 @@ end
 [* | w:Fd] -> [*]
 word put let w:Fd in w "x" syscall.write 1 assert= end end
 [* | Fd] -> [* | int]
-word get 8 alloc let r:Fd b in defer b 8 free end r b 8 async_read end end
+word get 8 alloc let r:Fd b in defer b 8 free end r b 8 async_read as int end end
 
 # ---- What is the same ----
 

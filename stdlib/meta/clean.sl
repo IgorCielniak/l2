@@ -87,7 +87,7 @@ word clean_temp
                                 p pn is_symlink? not and-if p pn is_dir? end if
                                     dl i dl_name ".l2cache" streq if p pn rm_tree res! 1 cache! end
                                 else p pn unlink res! 1 removed+! end
-                                res 0 < if p pn res say-failed 1 ret end
+                                res 0 < if p pn res say-failed p pn str_free own hfree dl dl_free 1 ret end
                             end
                             p pn str_free
                         end

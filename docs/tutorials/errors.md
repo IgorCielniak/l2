@@ -148,7 +148,7 @@ in the same way. (`word save ... end must-use` does it for a result that is no e
 ## A result that may be missing
 
 A search that finds nothing has no error to tell. It leaves 0, and its effect says so with `|0`.
-`-W maybe` then shows you where a program goes on as if there were always something:
+The compiler then shows you where a program goes on as if there were always something:
 
 <!-- file: value.sl -->
 
@@ -172,7 +172,7 @@ end
 ```
 
 ```bash
-l2s -W maybe value.sl -o value
+l2s value.sl -o value
 ```
 
 ```text
@@ -218,8 +218,8 @@ r
 no value
 ```
 
-`-W maybe` looks at `|Errno` in the same way: a descriptor that was never tested is told where it is
-used. The option is off unless you name it.
+It looks at `|Errno` in the same way: a descriptor that was never tested is told where it is
+used. `-W no-maybe` turns this off.
 
 ## Passing a failure on: `?ret`
 

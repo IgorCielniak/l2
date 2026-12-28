@@ -75,7 +75,7 @@ word hex? hx-of 0 != end
 
 # The file a view's buffer shows.
 [* | buf:Buf] -> [*, addr:ptr | len:int]
-word hx-path hx-of let h:Hx in h.path@ h.pathn@ end end
+word hx-path hx-of let h:Hx in h if h.path@ h.pathn@ else "" end end end
 
 # The buffer of a view's bytes.
 [* | buf:Buf] -> [* | bool]
@@ -619,6 +619,7 @@ end
 word hx-hl
     let b l n in
         b hx-of let h:Hx in
+            h 0 == if ret end
             g_hl @ strbuf_reset n 0 strbuf_pad_to drop
             h.side@ b == if
                 l h.line@ == if 0 n HL_HERE hl-set ret end
@@ -680,6 +681,7 @@ end
 word hx-key
     let k in
         cbuf hx-of let h:Hx in
+            h 0 == if 0 ret end
             cbuf h.side@ == if k 113 == dup if h hx-close end ret end
             h hx-fit h hx-take
             h.at@ HX_ROW % h.rows@ let col rows in

@@ -29,7 +29,7 @@ word text look 5 end
 word want 0 ! end
 [* | ptr|0] -> [*]
 word may drop end
-[* | ptr] -> [*]
+[* | ptr|0] -> [*]
 word asks dup if as int puti else drop end end
 "
 
@@ -128,13 +128,14 @@ test "what is no use, and `as T`: it is there"
     "[*] -> [*]\nword a 1 node as Node let n:Node in n.x@ puti end end" silent
 end
 
-test "off by itself and in -W all, and turned off again"
+test "on by itself, and turned off"
     "maybe" "[*] -> [*]\nword a 1 look @ puti end" told 2drop
-    scratch l2s-in "maybe.sl --no-cache --check" args run err "maybe" assert-not-contains
-    scratch l2s-in "maybe.sl --no-cache --check -W all" args run err "warning-maybe" assert-not-contains
-    scratch l2s-in "maybe.sl --no-cache --check -W maybe -W no-maybe" args run err "" assert-str=
+    scratch l2s-in "maybe.sl --no-cache --check" args run err "warning-maybe" assert-contains
+    scratch l2s-in "maybe.sl --no-cache --check -W no-maybe" args run err "" assert-str=
+    scratch l2s-in "maybe.sl --no-cache --check -W no-all" args run err "" assert-str=
+    scratch l2s-in "maybe.sl --no-cache --check -W no-maybe -W maybe" args run err "warning-maybe" assert-contains
     # (-W memory is another check: each goes off alone)
-    scratch l2s-in "maybe.sl --no-cache --check -W memory" args run err "" assert-str=
-    scratch l2s-in "maybe.sl --no-cache --check -W maybe -W memory -W no-memory" args run err "warning-maybe" assert-contains
-    scratch l2s-in "maybe.sl --no-cache --check -W maybe --Werror" args run code 1 assert= err "error[warning-maybe]" assert-contains
+    scratch l2s-in "maybe.sl --no-cache --check -W memory -W no-maybe" args run err "" assert-str=
+    scratch l2s-in "maybe.sl --no-cache --check -W no-memory" args run err "warning-maybe" assert-contains
+    scratch l2s-in "maybe.sl --no-cache --check --Werror" args run code 1 assert= err "error[warning-maybe]" assert-contains
 end

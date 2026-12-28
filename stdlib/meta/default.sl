@@ -217,7 +217,7 @@ private
                     else
                         sb args about strlist_get "l2s" option_help not if
                             drop "[error] --help: no option " ewrite_buf args about strlist_get ewrite_buf " (--help lists them)" eputs
-                            2 ret
+                            sb strbuf_free 2 ret
                         end
                         strbuf_str write_buf
                     end

@@ -745,6 +745,7 @@ struct Defer
     field in_block int      # it is in a block of the scope: it may not have run
     field bit int           # its bit in the scope's mask
     field locals int        # nlocals there
+    field loops int         # and the for loops around it
     field close             # 0: the body read there, 1: arena_scope_close, else
                             # a list of tokens
     field body int          # its DeferBody's number + 1 (0: none)

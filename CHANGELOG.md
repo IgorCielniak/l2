@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.
+- Fixed: a `defer` whose code names a `let` read a for loop's index of the same name when its scope was left (`ret`, `break`) from inside that loop.
+- Fixed: `foreach` did not know its list's type in code that is never reached, as in a `defer` of a loop that ends in `break`.
 - `l2 db --diff OLD NEW [ARGS]` runs two versions of a program with the same input and shows the first call where they do something different, with the values.
 - A number times a power of two is shifted at `-O3` and in words with loops, also above 8.
 - A short loop over structs no longer multiplies its index by the struct's size on each round: the address goes on by the size.

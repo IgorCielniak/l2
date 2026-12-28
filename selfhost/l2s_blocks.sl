@@ -1226,7 +1226,7 @@ word dfr-add
             tok-count @ r.tokens!
             ctl-n @ s.block@ > r.in_block!
             s.count@ r.bit!
-            nlocals @ r.locals!
+            nlocals @ r.locals! li-n @ r.loops!
             cl r.close!
             cl 1 == if 0 else dfb-new end r.body!
             # (compile-time code's: at its word)
@@ -1305,6 +1305,16 @@ word dfr-show
     end
 end
 
+# The same for the names of the for loops from..to-1 (hidden or found again).
+[*, from:int, to:int | hide:bool] -> [*]
+word dfr-loops
+    let a b hide in
+        b a - 0 max for i in
+            a i + li-rec Loop.name_len.addr dup @ hide if 0x4000000000000000 bor else 0x3fffffffffffffff band end !
+        end
+    end
+end
+
 # The defer at the token's body to check (dfr-check-bodies), its number + 1.
 [*] -> [* | n:int]
 word dfb-new
@@ -1363,6 +1373,8 @@ word dfr-expand
         src-end @ dfr-end!
         tok-count r.tokens@ !
         r.locals@ onl dfr-hide
+        li-n @ let oli in
+        r.loops@ oli 1 dfr-loops
         blk-type 8 !
         # (its first place with ops logged: they are checked as [*] -> [*])
         r.body@ dup if 1 - dfb-tab @ swap DeferBody.[] end
@@ -1373,6 +1385,8 @@ word dfr-expand
             b if lg-n @ b.end! end
         end
         r.locals@ onl dfr-show
+        r.loops@ oli 0 dfr-loops
+        end
         # (what its immediate words injected is not there the next time)
         r.tokens@ tok-count @ pl-forget
         sv lex-load sv hfree

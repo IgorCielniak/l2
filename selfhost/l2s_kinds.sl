@@ -4914,6 +4914,8 @@ global ft-pos           # where in the log the ops not gone through start
 global ft-nt            # and the first of kd-nt's notes not seen
 global ft-made          # the state below is this definition's
 global ft-live          # the code goes on here
+global ft-left          # the names left by the ops just before (a `ret` leaves them: they are
+                        # there again for the code after it)
 global ft-st            # what each cell is: 0 not known, a kind, else a frame's cell's
 global ft-sp            # address (FT-CELL, the frame from bit 16, the cell); 1024 of them, and
                         # how many
@@ -5277,7 +5279,10 @@ word ft-word
                 end
             end
             a u8@ '_' == if
-                a n "__with_leave" s= if ft-fr @ if ft-fr dup @ ft-frame FloatFrame.outer@ ! end ret end
+                a n "__with_leave" s= if ft-fr @ if
+                    ft-left @ 0 == if ft-left ft-fr @ ! end
+                    ft-fr dup @ ft-frame FloatFrame.outer@ !
+                end ret end
                 n 13 > and-if a 13 "__with_enter_" s= end if
                     a 13 + n 13 - kw-number nip nip ft-enter ret
                 end
@@ -5375,10 +5380,16 @@ word ft-call
     end
 end
 
+# The code does not go on; the names left on the way out are there again.
+[*] -> [*]
+word ft-ends ft-live 0 ! ft-left @ if ft-fr ft-left @ ! end end
+
 # One op of the log.
 [* | op:LogOp] -> [*]
 word ft-op
     let o:LogOp in
+        o.kind@ is? [3 | 5 | 9 | 10 | 11 | 15] not if ft-left 0 ! end
+        o.kind@ 3 == and-if o.a@ o.n@ "__with_leave" streq not end if ft-left 0 ! end
         o.kind@ 6 == if
             o ft-clause if ret end
             o 0 ft-meet
@@ -5387,7 +5398,21 @@ word ft-op
             ret
         end
         o.kind@ 8 == if o 7 ft-meet ret end
-        ft-live @ not if ret end
+        # (code that is never reached, after a `break` or a `ret`: what it leaves is
+        # followed, for a `foreach` in it, but it is no way to anywhere)
+        ft-live @ not if
+            o.kind@ match
+                [3] => o ft-word ft-live 0 !
+                [1] => 0 ft-push
+                [16] => o.a@ 1 == if K-FLOAT elif o.a@ 0 == if kd-literal else 0 end ft-push
+                [2] => 0 ft-push 0 ft-push
+                [12] => 0 ft-push
+                [4 | 7] => ft-pop drop
+                [14] => kd-literal ft-push
+                [_] =>
+            end
+            ret
+        end
         o.kind@
         match
             [3] => o ft-word
@@ -5396,9 +5421,9 @@ word ft-op
             [2] => 0 ft-push 0 ft-push
             [12] => 0 ft-push
             [4] => ft-pop drop o ft-way
-            [5] => o ft-way ft-live 0 !
+            [5] => o ft-way ft-ends
             [7] => ft-pop drop o ft-way
-            [9] => o.a@ 1 == if ft-forget else ft-live 0 ! end
+            [9] => o.a@ 1 == if ft-forget else ft-ends end
             [10] => o ft-way
             [11] =>
             [13] => o ft-way
@@ -5478,7 +5503,7 @@ word ft-follow
     let last in
         begin
             while ft-nt @ kd-ntn @ < and-if kd-nt @ ft-nt @ KindNote.[] KindNote.pos@ ft-pos @ <= end do
-                ft-live @ if kd-nt @ ft-nt @ KindNote.[] ft-note end
+                kd-nt @ ft-nt @ KindNote.[] ft-note
                 ft-nt ft-nt @ 1 + !
             end
             ft-pos @ last >= if break end
@@ -5632,7 +5657,7 @@ word b-kind-top
         depth 0 == and-if kd-as-at @ 0 != tok-count @ kd-as-at @ 1 + == and end if drop kd-as-kind @
         elif lg-on @ lg-mute @ 0 == and if
             drop ft-follow
-            ft-live @ and-if depth 1024 u< end if depth ft-top dup FT-CELL band if drop 0 end else 0 end
+            depth 1024 u< if depth ft-top dup FT-CELL band if drop 0 end else 0 end
         end
         let k in
             tok @ ft-key let key in

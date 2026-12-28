@@ -1101,6 +1101,7 @@ word ef-quiet?
     end
 end
 
+global ef-bare                  # 1: -W bare-types
 global ef-miss                  # 2: --no-effects or -W no-effect-missing (1: -W effect-missing)
 
 # The types in the effects of the program's own words that no check has read (an
@@ -1147,9 +1148,65 @@ word ef-dots-known
     end
 end
 
+# The first type in the text, from i on, that takes types and has none in brackets
+# (`List` in `[* | xs:List]`; -1: none), and its length.
+[*, text:ptr, n:int | i:int] -> [*, at:int | len:int]
+word ef-bare-at
+    let a n i in
+        while i n < do
+            i let j in
+                while j n < and-if a j + u8@ is? ['0'..'9' | 'A'..'Z' | 'a'..'z' | '_' | '.' | '-' | '?'] end do 1 j+! end
+                j i > and-if j n >= or-if a j + u8@ is? ['(' | ':'] not end end if
+                    a i + j i - kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end if i j i - ret end
+                end
+                j 1 + i!
+            end
+        end
+        -1 0
+    end
+end
+
+# -W bare-types: the types in the effects of a file that do not say what they hold
+# or point to, a warning a file.
+[* | file:File] -> [*]
+word ef-bare-in
+    0 0 0
+    let f n at len in
+        f kd-file!
+        nwords @ for i in
+            dict i Entry.[] let e:Entry in
+                e lw-rec let r:Def in
+                    r.file@ f == r.effect@ 0 != and r.intext@ and and-if e ef-written? end if
+                        r.effect@ let x:Effect in
+                            0 let from in
+                                begin
+                                    x.text@ x.text_len@ from ef-bare-at let p l in
+                                        p 0 < if break end
+                                        n 0 == if x.text@ p + at! l len! end
+                                        1 n+! p l + from!
+                                    end
+                                again
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        n if
+            lint-s ct-tb-n @ !
+            n 1 == if "a type in an effect does not say what it holds or points to: '" tb-append
+            else n tb-dec " types in effects do not say what they hold or point to, the first is '" tb-append end
+            at len tb-append "': `" tb-append at len tb-append "(int)`, or `" tb-append at len tb-append "(any)` when that is meant" tb-append
+            "bare-types" lint-s @ tb-take str-text
+            f f at file-line-of at col-of len lint-report
+        end
+    end
+end
+
 # The words of the program's own files without an effect: a warning a file.
 [*] -> [*]
 word ef-missing
+    ef-bare @ if nfiles @ for i in i files entry let f:File in f own-file? and-if f ef-quiet? not end if f ef-bare-in end end end end
     ef-miss @ 2 == if ret end
     nfiles @ for i in
         i files entry

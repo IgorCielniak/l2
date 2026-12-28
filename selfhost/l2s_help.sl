@@ -160,6 +160,8 @@ endif
     "                      stack-juggling, else-if, elif-condition," say
     "                      must-use, effect-missing, or a file" say
     "                      plugins/lint/NAME.sl), or all;" say
+    "                      bare-types: List, Map and ptr in effects" say
+    "                      that do not say of what;" say
     "                      memory: what is not freed, or used after" say
     "                      (memory=all: more of it); maybe: a result that" say
     "                      may be 0 or an error, used without a test" say

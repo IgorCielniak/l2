@@ -299,6 +299,20 @@ test "words without an effect, a line a file"
     err "" assert-str=
 end
 
+test-each "-W bare-types: the types that do not say of what, a line a file"
+    ( "[*, xs:List | ptr:ptr(int)] -> [* | ptr]" "2 types in effects do not say what they hold or point to, the first is 'List': `List(int)`, or `List(any)` when that is meant" )
+    ( "[* | xs:List(ptr)] -> [* | ptr(int)]" "a type in an effect does not say what it holds or points to: 'ptr'" )
+    ( "[* | p:ptr(int -> int)] -> [* | xs:List(any)]" "" )
+    let form:str want:str in
+        "import dyn_arr.sl\n" form str_cat "\nword f drop 0 as ptr end\nword main 0 end\n" str_cat let src:str in
+            src "--no-artifact -W bare-types" compiled
+            want.len if err want assert-contains else err "bare-types" assert-not-contains end
+            src "--no-artifact -W all" compiled
+            err "bare-types" assert-not-contains
+        end
+    end
+end
+
 test "a missing effect is told by default, but not of words that compile-time code makes"
     "p.sl" "import stdlib.sl\nword twice 2 * end\nword main 2 twice drop 0 end\n" write-scratch 2drop
     # (l2s-in gives --no-effects)

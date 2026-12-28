@@ -8,7 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Types say what they hold: `List(Person)`, `Map(str int)`, `ptr(float)`, in effects, `let`, `as` and a struct's fields, checked in every call: a `Dog` pushed on a `List(Person)`
-  is an error, and what `da_get` gives is a `Person`. `type NAME(a) BASE` makes one of your own. The brackets may be left out. See [docs/reference/kinds.md](docs/reference/kinds.md).
+  is an error, and what `da_get` gives is a `Person`. `type NAME(a) BASE` makes one of your own. The brackets may be left out (`-W bare-types` tells where). See [docs/reference/kinds.md](docs/reference/kinds.md).
 - One `foreach` for every kind of list: `[1 2 3]`, a `dyn_arr`, a string list, a `Vec`, a generator. `da_foreach`, `strlist_foreach`, `foreach_gen` and `NAME.foreach` are gone: `l2 migrate --write FILES`
   rewrites them. Where the type is not known, `xs as List foreach` says it; `each-with TYPE LEN GET` lets `foreach` go over a type of yours.
 - `ct-kind-top`: an immediate word asks for the type of what is on the stack.

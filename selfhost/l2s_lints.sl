@@ -110,7 +110,7 @@ end
 word warn-name?
     let a n in
         a n "implicit-compile-only" s= a n "kinds" s= or a n "typed-effects" s= or a n "redefine" s= or a n "skipped-else" s= or
-        a n "effect-missing" s= or
+        a n "effect-missing" s= or a n "bare-types" s= or
         a n "local-hides-word" s= or
         a n "memory" s= or a n "memory=all" s= or a n "memory=marks" s= or a n "maybe" s= or a n "maybe=all" s= or a n "maybe=count" s= or
     end
@@ -155,6 +155,8 @@ word warn-option
         a n 1 warn-group-set
         a n "implicit-compile-only" s= if ico-off 0 ! ret end
         a n "effect-missing" s= if 1 ef-miss! end
+        # (only when it is named)
+        a n "bare-types" s= if 1 ef-bare! end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end
         # (memory: only when it is named)
@@ -180,6 +182,7 @@ word warn-option-off
     let a n in
         a n "implicit-compile-only" s= a n "all" s= or if ico-off 1 ! end
         a n "effect-missing" s= a n "all" s= or if 2 ef-miss! end
+        a n "bare-types" s= a n "all" s= or if 0 ef-bare! end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 1 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 0 ! end
         a n "memory" s= a n "all" s= or if mz-on @ 8 band mz-on! end

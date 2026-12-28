@@ -156,7 +156,8 @@ end
   a tuple. `type Points List(Point)` is a name for one: it fits where a `List(Point)` is asked, and a word that gives back what it was
   given gives a `Points`.
 - Without brackets nothing is known of what is inside, and nothing of it is checked: `List` fits a `List(int)` and the other way
-  round. `List(any)` says that this is meant.
+  round. `List(any)` says that this is meant. `-W bare-types` tells
+  the effects of a file that leave them out.
 - A list from dyn_arr.sl has elements of one cell. A list of texts is a `List(str)`, two cells for each: it has the `strlist_`
   words, and `da_push` on it is an error (`as List(any)` for its cells).
 

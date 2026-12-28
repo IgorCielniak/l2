@@ -328,7 +328,8 @@ word l2s-main
     publish
     add-own-dirs
     file 0 !
-    print-options
+    # (a metaprogram prints its own help)
+    meta-given nip 0 == if print-options end
     # l2s [options] [FILE] [-- ARGS] (see usage)
     meta-begin 0 swap
     let input take i in

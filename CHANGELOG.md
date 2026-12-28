@@ -10,6 +10,7 @@ l2c's said `(l2c)`).
 - Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.
 - Fixed: a `defer` whose code names a `let` read a for loop's index of the same name when its scope was left (`ret`, `break`) from inside that loop.
 - Fixed: `foreach` did not know its list's type in code that is never reached, as in a `defer` of a loop that ends in `break`.
+- A metaprogram has options of its own: `options_add` and `options_remove` (`meta/options.sl`), `default-take`, `default-take-value` and `default-add` (`meta/default.sl`); they are in its `--help`, which is the metaprogram's now.
 - The compiler's options are one table, `stdlib/meta/options.txt`: `--help` lists them under headings, and `meta/options.sl` lets a metaprogram read it, add options and take some away.
 - Fixed: `--time-report` could crash when a `static-assert` ran compile-time code.
 - Fixed: an `as TYPE` after a `defer` could be taken for the type of a `foreach` in the `defer`'s code.

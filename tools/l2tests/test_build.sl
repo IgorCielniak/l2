@@ -981,11 +981,71 @@ test "--metaprogram's errors"
     code 1 assert= err "[error] --metaprogram: 'defalt' not found; did you mean 'default'?\ntried:\n" assert-starts-with
     "a.sl --metaprogram" meta-in
     code 2 assert= err "[error] argument --metaprogram: expected one argument\n" assert-str=
-    # (--help with another option: that option's help, as for every option)
+    # (--help is the metaprogram's; with no file there it is about the option)
     compiler-path cmd_new "--metaprogram default --help" args run
+    code 0 assert= out 2dup "\nWhat is built:\n" index_of let a an i in
+        an i - 0 max a i + swap str_copy let b bn in
+            compiler-path cmd_new "--help" args run
+            out b bn assert-ends-with
+        end
+    end
+    compiler-path cmd_new "--help --metaprogram" args run
     code 0 assert= out "--metaprogram FILE\n" assert-starts-with
     "--metaprogram bad.sl a.sl" meta-in
     code 1 assert= err "nosuchword" assert-contains
+end
+
+# meta-in without the option the tests give every compile (--help with an
+# option is about that one).
+[*, args:ptr | args_len:int] -> [*]
+word meta-bare
+    let a an in
+        compiler-path path_abs cmd_new "w" scratch-path cmd_cwd a an args
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env run
+    end
+end
+
+# A metaprogram's own options: in --help, taken out before the compiler runs.
+[*] -> [*]
+word own-options
+    fresh-w
+    "w/ours.txt" "=== Our project\n~~~ --server\n: none\n| the build for the servers\n--server\nAs they want it: %c app.sl --server\n~~~ --name -N\n: value NAME\n| what it is called\n--name NAME\n" write-scratch 2drop
+    "w/ours.sl" "import stdlib.sl\nimport meta/options.sl\nimport meta/default.sl as default\nembed OURS \"ours.txt\"\n
+word main
+    OURS options_add \"--no-gs\" options_remove
+    default.default-args let args in
+        args \"--server\" default.default-take if args \"-O3\" default.default-add \"-DBIG\" default.default-add args! end
+        args \"--name\" default.default-take-value if puts else 2drop end
+        args strlist_len for i in args i strlist_get puts end
+        args default.default-main
+    end
+end\n" write-scratch 2drop
+end
+
+test-each "a metaprogram's own options"
+    ( "a.sl --server --no-artifact" "--no-effects\na.sl\n--no-artifact\n-O3\n-DBIG\n[info] skipped" )
+    ( "a.sl -D a -D b -D c -D d --server --check -- --server" "--no-effects\na.sl\n-D\na\n-D\nb\n-D\nc\n-D\nd\n--check\n-O3\n-DBIG\n--\n--server\n" )
+    ( "a.sl --name x --check" "x\n--no-effects\na.sl\n--check\n" ) ( "a.sl --name=x -N y -Nz --check" "z\n--no-effects\na.sl\n--check\n" )
+    ( "-D --server --check a.sl" "--no-effects\n-D\n--server\n--check\na.sl\n" )
+    let a an want wn in
+        own-options
+        "--metaprogram ours.sl " a an str_cat meta-in
+        code 0 assert= out want wn assert-starts-with
+    end
+end
+
+test "--help of a metaprogram with options of its own"
+    own-options
+    "--metaprogram ours.sl --help" meta-bare
+    code 0 assert= out "\nOur project:\n  --server            the build for the servers\n  --name, -N NAME     what it is called\n\nWhat is built:\n  -o OUTPUT " assert-contains
+    out "--no-gs" contains? 0 assert=
+    out "  --no-dce " assert-contains
+    "--metaprogram ours.sl --server --help" meta-bare
+    code 0 assert= out "--server\n--help\n--server\nAs they want it: l2s app.sl --server\n" assert-str=
+    "--metaprogram ours.sl a.sl --no-gs" meta-in
+    code 2 assert= err "[error] unknown option: --no-gs (l2s --help lists them)\n" assert-str=
+    "--metaprogram ours.sl a.sl --name" meta-in
+    code 2 assert= err "[error] argument --name: expected one argument\n" assert-str=
 end
 
 test "a compilation through a metaprogram"

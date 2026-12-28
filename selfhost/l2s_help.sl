@@ -1,40 +1,19 @@
 # Of l2s.sl, the compiler, which imports this file in its place: --help, from
 # the table of the options (stdlib/meta/options.txt).
 
-# How much of the option (a C string) --help OPTION looks it up by:
-# --NAME=VALUE's --NAME, -Wl's, -O0 to -O3 as they are, -v's levels -v,
-# another short option's first two characters.
-[* | opt:ptr] -> [* | n:int]
-word help-name-len
-    dup strlen
-    let o n in
-        o 1 + u8@ '-' == if
-            0 while dup n < and-if o over + u8@ '=' != end do 1 + end ret
-        end
-        n 3 >= if o 3 "-Wl" s= if 3 ret end end
-        n 3 == o 1 + u8@ 'O' == and if
-            o 2 + u8@ is? ['0'..'3'] if 3 ret end
-        end
-        n 2 min
-    end
-end
-
 # --help OPTION: what the table says of the option (a C string), on stdout,
 # and exit 0; an option there is none of: an error, exit 2.
 [* | opt:ptr] -> [*]
 word option-help
-    dup help-name-len
-    let na nn in
-        # (--check-memory=full has an entry of its own)
-        4096 strbuf_new na dup strlen "l2s" option_help
-        not if na nn "l2s" option_help else 1 end
-        let sb found in
-            found if 1 sb strbuf_str write-all 0 exit end
-        end
-        ct-tb-n @
-        let s in
-            "[error] --help: no option " tb-append na nn tb-append " (--help lists them)\n" tb-append
-            2 ct-tb s + ct-tb-n @ s - write-all
+    dup strlen
+    let a n in
+        4096 strbuf_new a n "l2s" option_help if 1 swap strbuf_str write-all 0 exit end drop
+        a n option_name let na nn in
+            ct-tb-n @
+            let s in
+                "[error] --help: no option " tb-append na nn tb-append " (--help lists them)\n" tb-append
+                2 ct-tb s + ct-tb-n @ s - write-all
+            end
         end
         2 exit
     end

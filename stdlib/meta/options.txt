@@ -1,6 +1,5 @@
 # The options of the compiler: what each is called, what it takes, what it does.
-# meta/options.sl reads it: the command line, --help and the completion of a
-# shell all come from here.
+# meta/options.sl reads it: the command line and --help come from here.
 #
 #   === TITLE         the options below it are listed together
 #   ~~~ -o --output   an option, by all its names

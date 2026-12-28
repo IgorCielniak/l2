@@ -646,23 +646,62 @@ the words of [stdlib/build.sl](../../stdlib/build.sl); the compiles it runs with
 are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
 `meta/FILE.sl`, looked for as a plugin is.
 
-`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
-default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
-through it. It is what a metaprogram starts from:
+`default` ([stdlib/meta/default.sl](../../stdlib/meta/default.sl)) compiles what its
+arguments say: `l2s --metaprogram default app.sl -O2` does what `l2s app.sl -O2` does, and no
+other command line goes through it. It is what a metaprogram of your own starts from: import it,
+say which options you have, do what they ask for, and hand the rest to `default-main`.
 
 ```
-# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+# tools/ours.sl: l2s --metaprogram tools/ours.sl app.sl --server
 import stdlib.sl
+import meta/options.sl
 import meta/default.sl as default
 
+embed OURS "ours.txt"
+
+[*] -> [* | status:int]
 word main
-    default.default-args
-    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
-    default.default-main
+    OURS options_add
+    "--no-gs" options_remove
+    default.default-args let args in
+        args "--server" default.default-take if
+            args "-O3" default.default-add "-DSERVER" default.default-add args!
+        end
+        args default.default-main
+    end
 end
 ```
 
-(Options added at the end go to the program when the arguments have a `--`.)
+`tools/ours.txt` says what the options are, in the form of the compiler's own table,
+[stdlib/meta/options.txt](../../stdlib/meta/options.txt):
+
+```
+=== Our project
+~~~ --server
+: none
+| the build for the servers
+--server
+-O3, with SERVER defined.
+examples:
+  %c app.sl --server
+```
+
+`===` starts a heading, `~~~` an option with all its names, `:` says what comes after it (`none`,
+`value NAME`, or a value only when the next argument looks like one: `path`, `file`, `number`),
+`|` is its line in `--help`, and the rest is what `--help --server` prints. `--help` then lists
+your options with the compiler's, and an option taken away with `options_remove` is unknown.
+The compiler itself reads its command line by the same table.
+
+| Word | Effect | |
+|---|---|---|
+| `options_add` | `[*, addr:ptr \| n:int] -> [*]` | options added; one that is there already is replaced |
+| `options_remove` | `[* \| name:str] -> [*]` | an option taken away |
+| `default-args` | `[*] -> [* \| args:List(str)]` | the arguments |
+| `default-take` | `[*, args:List(str) \| name:str] -> [* \| given:bool]` | whether an option of yours was given, by any of its names; it is taken out |
+| `default-take-value` | `[*, args:List(str) \| name:str] -> [*, value:str \| given:bool]` | the same for one with a value |
+| `default-add` | `[*, args:List(str) \| text:str] -> [* \| args:List(str)]` | an option for the compiler, put before a `--` |
+| `default-main` | `[* \| args:List(str)] -> [* \| status:int]` | `--help`, or the compile |
+
 `compilation-exec` runs a compilation on the program's own terminal, as
 `default-main` does; `compilation-run` keeps what the compiler reports as records.
 `compilation-metaprogram` gives a build script's compilation the option.

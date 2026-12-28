@@ -17,8 +17,11 @@
 #
 #   option_find       what the table says of an option
 #   option_takes      whether a value comes after it
+#   option_name       the option an argument names (--NAME of --NAME=VALUE)
 #   options_help      the text of --help
 #   option_help       the text of --help OPTION
+#
+# (meta/default.sl has the words for a whole command line.)
 
 import stdlib.sl
 import short_circuit.sl
@@ -172,28 +175,36 @@ word options_remove
     end
 end
 
+private
+    # The entry of that name read into o (not its title); false when none is.
+    [*, name:str | o:OptionInfo] -> [* | bool]
+    word look-up
+        let name:str o:OptionInfo in
+            name.len 0 == if 0 ret end
+            "" o.title!
+            table let a n in
+                begin
+                    # (every line that starts an option has a ~, and hardly another)
+                    a n '~' index_of_byte let i in
+                        i 0 < if 0 ret end
+                        a i + a! n i - n!
+                    end
+                    n 4 > and-if a "~~~ " drop 4 memeq end if
+                        a 4 + n 4 - 2dup '\n' index_of_byte dup 0 < if drop else nip end
+                        name named? if a n o next-option 2drop 1 ret end
+                        a 4 + a! n 4 - n!
+                    else a 1 + a! n 1 - n! end
+                again
+            end
+        end
+    end
+end
+
 # What the table says of the option of that name, read into o (not its title);
 # false when there is none.
 [*, name:str | o:OptionInfo] -> [* | bool]
 word option_find
-    let name:str o:OptionInfo in
-        name.len 0 == if 0 ret end
-        "" o.title!
-        table let a n in
-            begin
-                # (every line that starts an option has a ~, and hardly another)
-                a n '~' index_of_byte let i in
-                    i 0 < if 0 ret end
-                    a i + a! n i - n!
-                end
-                n 4 > and-if a "~~~ " drop 4 memeq end if
-                    a 4 + n 4 - 2dup '\n' index_of_byte dup 0 < if drop else nip end
-                    name named? if a n o next-option 2drop o.kind@ OPT_HIDDEN != ret end
-                    a 4 + a! n 4 - n!
-                else a 1 + a! n 1 - n! end
-            again
-        end
-    end
+    let name:str o:OptionInfo in name o look-up and-if o.kind@ OPT_HIDDEN != end end
 end
 
 private
@@ -263,6 +274,25 @@ end
 [* | name:str] -> [* | kind:int]
 word option_takes one option_find if one OptionInfo.kind@ else OPT_NONE end end
 
+# Whether the option of that name was taken away (options_remove).
+[* | name:str] -> [* | bool]
+word option_removed? one look-up and-if one OptionInfo.kind@ OPT_HIDDEN == end end
+
+# The option an argument names: --NAME of --NAME=VALUE, -Wl of -Wl,OPT, -D of
+# -DNAME, -v of -vv; an argument that is one as it stands is that one.
+[* | arg:str] -> [* | name:str]
+word option_name
+    let arg:str in
+        arg one option_find if arg ret end
+        arg let a n in
+            n 2 > and-if a 1 + u8@ '-' == end if
+                a n '=' index_of_byte let i in a i 0 < if n else i end end
+            elif a n "-Wl," starts_with? if a 3
+            else a n 2 min end
+        end
+    end
+end
+
 # Whether the argument next is the value of the option of that name.
 [*, name:str | next:str] -> [* | bool]
 word option_takes_next?
@@ -306,12 +336,12 @@ word options_help
     end
 end
 
-# The text about one option, by any of its names, added to sb (%c in it: the
+# The text about the option an argument names, added to sb (%c in it: the
 # program's name); false when there is no such option.
 [*, sb:ptr, name:str | program:str] -> [*, sb:ptr | bool]
 word option_help
     let sb name:str program:str in
-        name one option_find not if sb 0 ret end
+        name option_name one option_find not if sb 0 ret end
         one OptionInfo.long@ let a n in
             0
             let i in

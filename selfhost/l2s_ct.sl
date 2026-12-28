@@ -7430,8 +7430,7 @@ word frame-push
         m "column" map-lookup drop drop
         let lk ck in
             lk 0 != ck 0 != or if
-                m "line" 0 tok-line @ map-sput
-                m "column" 0 tok-column map-sput
+                tok-at let l c in m "line" 0 l map-sput m "column" 0 c map-sput end
             end
         end
         ct-target @ if

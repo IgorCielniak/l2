@@ -10,6 +10,27 @@
 # its place (docs/reference/locals.md has a defer that logs).  Compile-time code
 # keeps the compiler's own let.
 
+# The token NAME:KIND with the types in brackets after it, `xs:List(Person)`.
+[* | token:any] -> [* | token:any]
+word _scp-type
+    0 ct-parser-peek dup nil? if drop ret end
+    token-lexeme "(" string-equal? not if ret end
+    # (no locals here: they need words of the stdlib)
+    dup token-lexeme 0
+    begin
+        ct-parser-eof? if "[parser-let-invalid] a type's `(` has no closing `)`" ct-parser-error end
+        ct-parser-consume token-lexeme
+        # (token, the text so far, how many are open, the next)
+        dup "(" string-equal? if swap 1 + swap
+        elif dup ")" string-equal? if swap 1 - swap
+        elif 2 pick "(" string-ends-with? not if rot " " string-append -rot end
+        rot swap string-append swap
+        dup 0 == if break end
+    again
+    drop token-with-lexeme
+end
+compile-only
+
 # let's names read, to its `in`: their tokens (NAME or NAME:KIND).
 [*] -> [* | tokens:any]
 word scope-names
@@ -20,6 +41,7 @@ word scope-names
         end
         ct-parser-consume
         dup token-lexeme "in" string-equal? if drop break end
+        dup token-lexeme ":" string-contains? if _scp-type end
         list-append
     again
     dup list-empty? if

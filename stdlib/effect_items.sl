@@ -97,9 +97,9 @@ compile-only
 [*, before:any | inside:any] -> [* | text:any]
 word _vals-bracket
     let out in_ in
-        out string-length 0 == or-if out out string-length 1 - out string-length string-slice let c in
-            c ":" string-equal? c " " string-equal? or c "," string-equal? or c "[" string-equal? or c "|" string-equal? or
-        end end if out "Quot" string-append ret end
+        # (`f:(int -> int)`, `[*, (int -> int) | ...`)
+        out "" string-equal? if 1 else " :,[|" out out string-length 1 - out string-length string-slice string-contains? end
+        if out "Quot" string-append ret end
         out "ptr" string-ends-with? if in_ "->" string-contains? if out "()" string-append else out end ret end
         out in_ "," " " string-replace string-append
     end

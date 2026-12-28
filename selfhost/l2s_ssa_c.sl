@@ -22796,6 +22796,7 @@ word ir_lower_word
         -1 fr.L.tail_call!
         -1 fr.L.frame_head!
         b.mem_locals@ if b.nframe_locals@ else 0 end fr.L.nslots!
+        b ir_pairs
         b ir_simd_form
         regmode and-if b.stack_calls@ not end and-if b.mem_locals@ not end and-if "ir_split_frame" drop ir_pass_off not end if
             b fr.L.in_frame.addr fr.L.is_head.addr fr.L.nheads.addr ir_split_frame fr.L.frame_head!

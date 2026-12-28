@@ -1119,7 +1119,8 @@ It does not do this:
 - It does not keep a memory cell in a register across a loop that writes to memory.
 - It does not see through a call of an address (`call`, `qcall`) that only the running program knows.
 - It uses no vector instructions for your loops: an array is added up one element after the other,
-  unless you [write it with vectors](#several-numbers-at-once).
+  unless you [write it with vectors](#several-numbers-at-once). (Two doubles next to each other, like
+  the x and y of a point, that a word computes the same way and stores are computed at once.)
 - It must compile some words as at `-O2`. `--o3-fallbacks` lists them, with the reason.
 
 <!-- file: raw.sl -->

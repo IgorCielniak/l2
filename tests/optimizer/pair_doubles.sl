@@ -1,0 +1,111 @@
+# Two doubles next to each other in memory, computed the same way: -O3 does
+# both at once (selfhost/l2s_ssa_pair.sl).  The results are those of one at a
+# time, also where the two must not be put together.
+import stdlib.sl
+import float.sl
+
+struct P
+    field x float
+    field y float
+    field z float
+end
+
+[* | p:P] -> [*]
+word show
+    let p:P in p.x@ fputln p.y@ fputln p.z@ fputln end
+end
+
+[*, float, y:float, z:float | p:P] -> [*]
+word set
+    let x y z p:P in x p.x! y p.y! z p.z! end
+end
+
+# all three of a kind (b may be a's neighbour: one at a time)
+[*, a:P, b:P | k:float] -> [*]
+noinline word plain
+    let a:P b:P k in
+        a.x@ b.x@ k f* f- a.x!
+        a.y@ b.y@ k f* f- a.y!
+        a.z@ b.z@ k f* f- a.z!
+    end
+end
+
+# the second store first
+[*, a:P, b:P | k:float] -> [*]
+noinline word turned
+    let a:P b:P k in
+        a.y@ b.y@ f+ k f/ a.y!
+        a.x@ b.x@ f+ k f/ a.x!
+    end
+end
+
+# one address only: two at once, the second first
+[*, a:P | k:float] -> [*]
+noinline word alone
+    let a:P k in
+        a.y@ k f+ k f/ a.y!
+        a.x@ k f+ k f/ a.x!
+        a.z@ k f+ a.z!
+    end
+end
+
+# y is computed from the x just stored
+[*, a:P | k:float] -> [*]
+noinline word chained
+    let a:P k in
+        a.x@ k f* a.x!
+        a.x@ k f* a.y!
+    end
+end
+
+# b may be a's neighbour: its store lies between the two
+[*, a:P, b:P | k:float] -> [*]
+noinline word between
+    let a:P b:P k in
+        a.x@ k f+ a.x!
+        k b.x!
+        a.y@ k f+ a.y!
+    end
+end
+
+# the two are read again after
+[*, a:P, b:P | k:float] -> [* | sum:float]
+noinline word read_again
+    let a:P b:P k in
+        a.x@ b.x@ f- a.y@ b.y@ f-
+        let dx dy in
+            dx dx f* dy dy f* f+
+            dx k f* a.x!
+            dy k f* a.y!
+            dx f+ dy f-
+        end
+    end
+end
+
+# the operands the other way round, and two operations that differ
+[*, a:P | k:float] -> [*]
+noinline word mixed
+    let a:P k in
+        a.x@ k f- k a.y@ f-
+        let u v in u a.x! v a.y! end
+        a.x@ k f* a.x!
+        a.y@ k f+ a.y!
+    end
+end
+
+word main
+    P.size alloc P.size alloc P.size 2 * alloc
+    let a:P b:P c in
+        1.5 -2.25 3.0 a set 0.5 4.0 -8.0 b set
+        a b 3.0 plain a show
+        a b 0.0 turned a show
+        1.0 2.0 3.0 a set a 7.0 chained a show
+        # (c's second cell is what b.x is here)
+        1.0 2.0 3.0 c set c c 8 + 10.0 between c show
+        5.0 6.0 7.0 a set a b 2.0 read_again fputln a show
+        a 0.1 mixed a show
+        a 0.5 alone a show
+        a P.size free b P.size free c P.size 2 * free
+    end
+    0
+end

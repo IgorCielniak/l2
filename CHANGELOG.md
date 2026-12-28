@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.
 - A struct's field needs no size: `struct Node field value field next Node* end`. `field value` alone is a cell of 8 bytes, as `field value 8` is.
 - A struct's field may be a text, `field name str`, only with str.sl imported: the error without it says so now.
 - `l2 mux`: `l2 CODE` lost the last line the code printed now and then.

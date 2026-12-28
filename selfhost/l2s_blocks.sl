@@ -1372,6 +1372,8 @@ word dfr-expand
         end
         src-end @ dfr-end!
         tok-count r.tokens@ !
+        # (an `as` before it is none of this code's, whose tokens are counted from there again)
+        0 kd-as-at!
         r.locals@ onl dfr-hide
         li-n @ let oli in
         r.loops@ oli 1 dfr-loops
@@ -1391,7 +1393,7 @@ word dfr-expand
         r.tokens@ tok-count @ pl-forget
         sv lex-load sv hfree
         sb-pa opa ! sb-pe ope ! orp dfr-rep! oen dfr-end!
-        tok-count otc ! blk-type obt !
+        tok-count otc ! blk-type obt ! 0 kd-as-at!
     end
 end
 

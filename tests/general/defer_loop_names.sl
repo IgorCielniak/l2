@@ -29,6 +29,12 @@ word after-break
     end
 end
 
+# (an `as` after a defer says nothing of the defer's own code; it did when just as many
+# words were between them as here)
+type Num int
+[* | n:int] -> [*]
+word after-as let a in defer [ 1 2 ] let L in L foreach puti end L foreach puti end L arr_free end end 0 drop 0 drop 0 drop 0 drop 0 drop 0 drop 0 drop 1 2 2drop &a @ as Num drop end end
+
 [* | xs:List(int)] -> [*]
 word after-ret let xs:List(int) in xs da_len 1 > if ret xs foreach puti end end xs foreach puti end end end
 
@@ -37,6 +43,7 @@ word main
     80 by-address puti cr
     in-loop puti cr
     after-break cr
+    5 after-as cr
     4 da_new 6 da_push dup after-ret cr
     7 da_push dup after-ret da_free
     0

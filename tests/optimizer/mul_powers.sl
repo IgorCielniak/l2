@@ -19,7 +19,7 @@ word main
     40 alloc
     let p in
         5 -3 p times p show
-        0x7fffffffffffffff 0x123456789abcdef1 p times p show
+        0x1fffff -0x12345678 p times p show
         p 40 free
     end
     0

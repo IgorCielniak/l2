@@ -1179,7 +1179,7 @@ end
 
 # The tokens of the text read, with their origins and the
 # frame (a quotation as its backticks and its tokens).
-[*, list:List | frame:Map] -> [*]
+[*, list:CtList | frame:CtMap] -> [*]
 word xm-tokens
     0 0 0
     let l fr hs py qa in
@@ -1240,7 +1240,7 @@ end
 # The token read, with its origin and its expansion chain
 # (the frame, after the chain of the token of an expansion its text was
 # copied from: outermost first).
-[*, list:List | frame:Map] -> [*]
+[*, list:CtList | frame:CtMap] -> [*]
 word xm-push
     tok-value
     let l fr v:TokenValue in
@@ -1254,12 +1254,12 @@ end
 # The token's expansion chain: the frame after the
 # chain of the token of an expansion its text (n bytes at addr) was copied
 # from; noted for the expansions it is copied into.
-[*, token:TokenValue, frame:Map, addr:ptr | n:int] -> [*]
+[*, token:TokenValue, frame:CtMap, addr:ptr | n:int] -> [*]
 word xm-chain
     list-make
     let v fr a n ch in
         a xm-prev-chain
-        let pc:List in
+        let pc:CtList in
             pc if
                 0
                 let i in
@@ -1304,7 +1304,7 @@ end
 
 # chain, or 0: the chain of the token of an expansion told the text
 # there was copied from.
-[* | addr:ptr] -> [* | chain:List]
+[* | addr:ptr] -> [* | chain:CtList]
 word xm-tk-find
     xm-tkn @
     let a i in
@@ -1321,7 +1321,7 @@ end
 
 # chain, or 0: the expansion chain the text there had before (its
 # copies followed back, as addr-place follows them).
-[* | addr:ptr] -> [* | chain:List]
+[* | addr:ptr] -> [* | chain:CtList]
 word xm-prev-chain
     xm-tk @ 0 == if drop 0 ret end
     16
@@ -1350,7 +1350,7 @@ word xm-prev-chain
 end
 
 # A quotation's backtick there.
-[*, list:List, frame:Map | addr:ptr] -> [*]
+[*, list:CtList, frame:CtMap | addr:ptr] -> [*]
 word xm-tick
     let l fr a in
         tok @ tok-len @
@@ -1391,7 +1391,7 @@ end
 
 # A macro token's expansion chain (a list of frames; 0:
 # none).
-[* | token:TokenValue] -> [* | chain:List]
+[* | token:TokenValue] -> [* | chain:CtList]
 word xm-frame-of
     let v in
         xm-chn @ for
@@ -1403,7 +1403,7 @@ word xm-frame-of
     end
 end
 
-[*, token:TokenValue | frame:List] -> [*]
+[*, token:TokenValue | frame:CtList] -> [*]
 word xm-frame-add
     let v fr in
         xm-ch @ 0 == if "xm-ch" grow-table xm-ch swap ! end
@@ -1429,7 +1429,7 @@ word macro-event-read
             list-make
             lex-keep
             ltok @ ltok-len @ ltok-line @ ltok-file @
-            let l:List st lt ltl ltln ltf in
+            let l:CtList st lt ltl ltln ltf in
                 cur s ! src-end en ! mfloor mdepth @ !
                 l fr xm-tokens
                 mprof-to @ if e l.count@ tr-macro-tokens end
@@ -1506,10 +1506,10 @@ word xa-fail
 end
 
 # --macro-preview's lines of an expansion.
-[*, list:List, trig-addr:ptr, trig-n:int | entry:Entry] -> [*]
+[*, list:CtList, trig-addr:ptr, trig-n:int | entry:Entry] -> [*]
 word macro-preview
     ct-tb-n @
-    let l:List ta tn e:Entry s in
+    let l:CtList ta tn e:Entry s in
         "[macro-preview] " tb-append e.name@ e.name_len@ tb-append " at " tb-append
         ta tn any-origin
         over 8 == if

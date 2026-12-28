@@ -105,7 +105,7 @@ word point-find
     end
 end
 
-[* | point:RecPoint] -> [* | map:Map]
+[* | point:RecPoint] -> [* | map:CtMap]
 word point-value
     map-make
     let p:RecPoint m in
@@ -120,7 +120,7 @@ word point-value
 end
 
 # The chain's attempt and limit.
-[*] -> [* | map:Map]
+[*] -> [* | map:CtMap]
 word rec-progress
     map-make
     dup "attempt" 0 rec-attempt @ map-sput
@@ -156,7 +156,7 @@ end
 
 # Its related places: the compile-time code that raised it
 # (the note told).
-[* | diagnostic:Map] -> [*]
+[* | diagnostic:CtMap] -> [*]
 word raised-related
     dg-xn @ 32 > and-if dg-xa @ 32 "raised by compile-time code at: " s= end not if drop ret end
     dg-xa @ 32 + dg-xn @ 32 -
@@ -194,7 +194,7 @@ end
 # Its primary origin, the place of the error reported
 # last (spanning its token when it is longer than a character, or always, and
 # then with the offsets of its code points).
-[*, diagnostic:Map | always:int] -> [*]
+[*, diagnostic:CtMap | always:int] -> [*]
 word diag-primary
     let d always in
         pl-line @ 0 <= pl-f @ 0 == pl-pn @ 0 == and or if ret end
@@ -246,7 +246,7 @@ word diag-primary
 end
 
 # A diagnostic (msg: a string).
-[*, msg:StrRec, stage:int, ca:ptr, cn:int, ka:ptr | kn:int] -> [* | map:Map]
+[*, msg:StrRec, stage:int, ca:ptr, cn:int, ka:ptr | kn:int] -> [* | map:CtMap]
 word diag-make
     map-make
     let m st ca cn ka kn d in
@@ -303,7 +303,7 @@ word pend-make
 end
 
 # compiler.error.CATEGORY and compiler.error.
-[*, payload:Map | category:StrRec] -> [*]
+[*, payload:CtMap | category:StrRec] -> [*]
 word rec-publish
     ct-cfloor @ ct-op-loc @
     let pl ka fl ol in
@@ -322,7 +322,7 @@ word rec-publish
     end
 end
 
-[*, pl:Map | ka:StrRec] -> [*]
+[*, pl:CtMap | ka:StrRec] -> [*]
 word rec-publish-all
     let pl ka in
         ct-tb-n @
@@ -480,7 +480,7 @@ word b-rec-list
     # log, an error's kept, both numbered as the tokens are)
     tok-count @ 512 min tok-count @ swap -
     npoints @ 64 > if 64 else npoints @ end npoints @ over -
-    let l:List from n k in
+    let l:CtList from n k in
         from
         let q in
             while q tok-count @ < do
@@ -514,7 +514,7 @@ word b-rec-list
 end
 
 # The parse point of the token read at the position (from the token log).
-[* | pos:int] -> [* | map:Map]
+[* | pos:int] -> [* | map:CtMap]
 word point-of-token
     dup log-read dup not if drop dup log-at end map-make
     let q e:ReadToken m in
@@ -1098,7 +1098,7 @@ word b-diag-list
 end
 
 # Where its origin is (file 0: in no file of the program).
-[* | diagnostic:Map] -> [*, file:File|0, line:any, column:any | length:any]
+[* | diagnostic:CtMap] -> [*, file:File|0, line:any, column:any | length:any]
 word diag-place
     "primary" map-lookup drop swap 8 == if
         dup "path" map-lookup drop
@@ -1299,13 +1299,13 @@ word b-error-at
 end
 
 # The map has the string key.
-[*, map:Map, key-addr:ptr | key-n:int] -> [* | bool]
+[*, map:CtMap, key-addr:ptr | key-n:int] -> [* | bool]
 word map-has-key?
     map-lookup nip nip
 end
 
 # A Diagnostic popped.
-[*, word-addr:ptr | word-n:int] -> [* | map:Map]
+[*, word-addr:ptr | word-n:int] -> [* | map:CtMap]
 word cpop-diag
     let wa wn in
         cpop
@@ -1326,7 +1326,7 @@ word cpop-diag
 end
 
 # A string field's text record (0: not a string).
-[*, map:Map, addr:ptr | n:int] -> [* | payload:any]
+[*, map:CtMap, addr:ptr | n:int] -> [* | payload:any]
 word map-str-field
     map-lookup drop
     swap 1 == if
@@ -1717,7 +1717,7 @@ end
 # The origin of bytes start to end of
 # the text (a NUL ends it; an alias's prefix put in it is not counted, as
 # the file has none).
-[*, text-addr:ptr, path:ptr, start:int | end:int] -> [* | map:Map]
+[*, text-addr:ptr, path:ptr, start:int | end:int] -> [* | map:CtMap]
 word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     let t path sb eb so eo sl sc el ec off ln col i done in
@@ -1805,7 +1805,7 @@ word file-place
 end
 
 # A token value's origin.
-[* | token:TokenValue] -> [* | map:Map]
+[* | token:TokenValue] -> [* | map:CtMap]
 word token-origin-map
     let tv:TokenValue in
         tv.origin@ if
@@ -1892,7 +1892,7 @@ word has-line-end?
 end
 
 # Code points start to end of a one-line origin's span, a new origin.
-[*, origin:ptr, start:int | end:int] -> [* | origin:Map]
+[*, origin:ptr, start:int | end:int] -> [* | origin:CtMap]
 word origin-shift
     map-make
     let o s e m in
@@ -2157,7 +2157,7 @@ word ao-template
 end
 
 # The region's frame (an ExpansionFrame).
-[* | region:Region] -> [* | map:Map]
+[* | region:Region] -> [* | map:CtMap]
 word xr-frame
     map-make
     let r:Region m in
@@ -2171,7 +2171,7 @@ word xr-frame
 end
 
 # The frames of the token read at the address added to the list.
-[*, list:List, addr:ptr | depth:int] -> [*]
+[*, list:CtList, addr:ptr | depth:int] -> [*]
 word addr-chain
     let l a d in
         a 0 == d 1000 > or if ret end
@@ -2217,7 +2217,7 @@ word b-token-chain
 end
 
 # A token of a frontend's tokens: the frontend's frame (outermost).
-[*, list:List | addr:ptr] -> [*]
+[*, list:CtList | addr:ptr] -> [*]
 word fe-frame
     let l a in
         0

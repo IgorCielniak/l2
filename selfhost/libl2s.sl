@@ -1546,9 +1546,9 @@ word ev-before-back
 end
 
 # The cells of the list as they were (the latest change first).
-[* | cells:List] -> [*]
+[* | cells:CtList] -> [*]
 word ev-cells-back
-    let l:List in
+    let l:CtList in
         l 0 == if ret end
         l.count@ 2 / for
             l r@ 1 - 2 * 1 + list-at Value.payload@ l r@ 1 - 2 * list-at Value.payload@ swap !

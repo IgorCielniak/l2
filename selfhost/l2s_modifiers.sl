@@ -206,7 +206,13 @@ word ad-side
                 src-end @ cur @ - 4 > and-if cur @ 4 "own " s= cur @ 4 "tmp " s= or end if adv adv adv adv ad-blanks end
                 cur @ lineno @
                 let ia il in
-                    while more and-if peek 32 > peek ',' != and peek '|' != and peek ']' != and end do adv end
+                    0 let open in
+                        # (the blanks of `Map(k v)` are in the item)
+                        while more and-if open 0 > or-if peek 32 > peek ',' != and peek '|' != and peek ']' != and end end do
+                            peek '(' == if 1 open+! elif peek ')' == if -1 open+! end
+                            adv
+                        end
+                    end
                     cur @ ia -
                     let ilen in
                         ilen 0 == if

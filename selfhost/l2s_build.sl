@@ -47,11 +47,11 @@ word bc-time-key
 end
 
 # It takes all of a map's values.
-[* | m:Map] -> [*]
+[* | m:CtMap] -> [*]
 word bc-map-times
-    let m:Map in
+    let m:CtMap in
         bc-on @ 0 == if ret end
-        m.keys@ List.count@ for i in
+        m.keys@ CtList.count@ for i in
             m.keys@ i list-at val@
             let k v in k 1 == if v str-text bc-time-key end end
         end
@@ -232,7 +232,7 @@ word bc-dep
     bc-deps @ 0 == if bc-deps list-make ! end
     0
     let t tn i in
-        while i bc-deps @ List.count@ < do
+        while i bc-deps @ CtList.count@ < do
             bc-deps @ i list-text t tn s= if 0 ret end
             1 i+!
         end
@@ -892,7 +892,7 @@ end
 word tb-dep-lines
     bc-deps @ 0 == if drop 1 ret end
     let i in
-        while i bc-deps @ List.count@ < do
+        while i bc-deps @ CtList.count@ < do
             bc-deps @ i list-text
             let a n in
                 a u8@ 'a' == if
@@ -950,7 +950,7 @@ word bc-save
         prag-list @ if
             0
             let i in
-                while i prag-list @ List.count@ < do
+                while i prag-list @ CtList.count@ < do
                     "pragma " tb-append prag-list @ i list-text tb-append '\n' tb-byte
                     1 i+!
                 end
@@ -999,11 +999,11 @@ word bc-prune
     1024 * 1024 *
     bc-dir @ dir-names 0 0
     let limit l total n in
-        l List.count@ 1 max BcFile.size * halloc
+        l CtList.count@ 1 max BcFile.size * halloc
         let t:BcFile in
             0
             let i in
-                while i l List.count@ < do
+                while i l CtList.count@ < do
                     l i list-text bc-dir @ rot rot path-in
                     let p in
                         p statbuf syscall.newlstat 0 == if
@@ -1116,7 +1116,7 @@ end
 # The words and :asm words the module's own file defines, each with the
 # comment just before it when its first word is the name ("" else): a
 # list of name, comment.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word module-words
     list-make
     in-path @ file-read
@@ -1235,7 +1235,7 @@ word module-asm
     module-words
     let l in
         mod-list l !
-        mod-k l List.count@ 2 / !
+        mod-k l CtList.count@ 2 / !
         mod-tab mod-k @ 1 max ModWord.size * halloc !
         0
         let i in
@@ -1497,7 +1497,7 @@ word tb-fingerprint
     prag-list @ if
         0
         let i in
-            while i prag-list @ List.count@ < do
+            while i prag-list @ CtList.count@ < do
                 prag-list @ i list-text
                 let a n in
                     # (and a library -l names by its path: build/libl2.a)
@@ -2152,7 +2152,7 @@ word np-movable?
                     64 smap_new_borrowed
                     let seen in
                         ca cn seen np-idents
-                        seen np-slots
+                        seen as NpMap np-slots
                         let sl:NpSlot k in
                             0
                             let j in
@@ -2392,7 +2392,7 @@ word np-imports
                         # (the uncommented text kept: the names are its)
                         cx.bodies@ part 8 * + @ np-text 0 swap np-uncomment
                         let bare:NpBuf in bare np-text set np-idents bare hfree end
-                        set np-keys
+                        set as NpMap np-keys
                         let recs:Text k in
                             k 1 max Text.size * halloc 0 0
                             let out:Text m i in

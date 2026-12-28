@@ -8,9 +8,9 @@ import live_client.sl only live_send
 
 # --repl's session (rp).
 struct ReplSession
-    field imports List*     # its import lines, the files loaded and the
-    field loads List*       # definitions typed (strings)
-    field defs List*
+    field imports CtList*     # its import lines, the files loaded and the
+    field loads CtList*       # definitions typed (strings)
+    field defs CtList*
     field editor StrRec*
     field colors int        # its output has colours
     field line ptr          # the line editor
@@ -500,7 +500,7 @@ word repl-find
     let wa wn rp rl in
         1 incs entry dup Text.at@ swap Text.len@
         list-make
-        let da dn files:List in
+        let da dn files:CtList in
             dn ct-alloc
             let p in
                 da p dn 1 - copy-bytes
@@ -578,7 +578,7 @@ word tb-rp-uhex
 end
 
 # A string added to the list.
-[*, list:List, a:ptr | n:int] -> [*]
+[*, list:CtList, a:ptr | n:int] -> [*]
 word rp-push
     ct-str 1 swap list-push
 end
@@ -729,7 +729,7 @@ end
 
 # The comment lines above the definition, in order, their # and the
 # spaces around them taken off.
-[*, text-a:ptr, text-n:int | line:int] -> [* | list:List]
+[*, text-a:ptr, text-n:int | line:int] -> [* | list:CtList]
 word rp-doc-lines
     list-make
     let ta tn dl out in
@@ -766,7 +766,7 @@ end
 
 # The definition's lines: from its first to its end (a word), its }
 # (:asm), its ; (a macro), or the first alone.
-[*, text-a:ptr, text-n:int | line:int] -> [* | list:List]
+[*, text-a:ptr, text-n:int | line:int] -> [* | list:CtList]
 word rp-def-source
     list-make
     let ta tn dl out in
@@ -941,7 +941,7 @@ end
 [*, a:ptr | n:int] -> [*]
 word repl-words
     list-make
-    let fa fn l:List in
+    let fa fn l:CtList in
         nwords @ for
             dict nwords @ r@ - Entry.[]
             let e in
@@ -959,7 +959,7 @@ word repl-words
         l sort-strings
         # (the names once each)
         list-make 0 0
-        let u:List pa pn in
+        let u:CtList pa pn in
             l.count@ for
                 l l.count@ r@ - list-text
                 let na nn in
@@ -1108,7 +1108,7 @@ word rp-type
                 let f:Effect in "    " out-text "\e[2m" rp-c f.text@ f.text_len@ ef-one-line out-text "\e[0m" rp-c "\n" out-text end
             else drop end
             ta tn dl rp-def-source
-            let src:List in
+            let src:CtList in
                 src.count@ 12 <= if src.count@ else 10 end
                 let shown in
                     shown for
@@ -1182,7 +1182,7 @@ word rp-doc
             ta and-if e lw-rec Def.effect@ 0 != end
             let found in
                 ta and-if eff not end if
-                    ta tn dl rp-doc-lines let doc:List in
+                    ta tn dl rp-doc-lines let doc:CtList in
                         doc.count@ for i in doc i list-text out-text "\n" out-text 1 found! end
                     end
                 end
@@ -1287,9 +1287,9 @@ end
 
 # l2s (this one) run on the session's source with the options (a list),
 # its output, and its messages when quiet is 3, to /dev/null.
-[*, opts:List | quiet:int] -> [* | ok:bool]
+[*, opts:CtList | quiet:int] -> [* | ok:bool]
 word rp-compile
-    let opts:List quiet in
+    let opts:CtList quiet in
         opts.count@ nincs @ 2 * + 4 + 8 * ct-alloc
         let av in
             av "l2s" c-copy !
@@ -1883,7 +1883,7 @@ word rp-reload
         let ta tn in
             ta 0 == if "\e[31m" "[repl] failed to reload edited source: " pa pn "" rp-say-word ret end
             list-make ct-tb-n @ 0
-            let imps:List s i in
+            let imps:CtList s i in
                 while i tn < do
                     i
                     while dup tn < and-if ta over + u8@ '\n' != end do 1 + end
@@ -1905,7 +1905,7 @@ word rp-reload
                 end
                 imps.count@ if rp @ imps ReplSession.imports! end
                 rp @ ReplSession.imports@
-                let l:List in
+                let l:CtList in
                     l.count@ for
                         l l.count@ r@ - list-text ct-tb-n @
                         let ia in_ q in
@@ -2298,7 +2298,7 @@ word rp-record
         end
         a n rp-defines-main? if
             rp @ ReplSession.defs@ list-make
-            let old:List new in
+            let old:CtList new in
                 old.count@ for
                     old old.count@ r@ - list-text
                     let da dn in

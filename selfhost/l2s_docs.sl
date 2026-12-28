@@ -45,7 +45,7 @@ word lstat-dir?
 end
 
 # The names in the directory (strings), but . and ..
-[* | path:ptr] -> [* | list:List]
+[* | path:ptr] -> [* | list:CtList]
 word dir-names
     list-make
     let p l in
@@ -242,8 +242,8 @@ word annotate-here
 end
 
 # A string of a list.
-[*, list:List | i:int] -> [*, addr:ptr | n:int]
-word list-text Value.size * swap List.items@ + Value.payload@ str-text end
+[*, list:CtList | i:int] -> [*, addr:ptr | n:int]
+word list-text Value.size * swap CtList.items@ + Value.payload@ str-text end
 
 # What the directory holds removed, then it.
 [* | path:ptr] -> [*]
@@ -292,7 +292,7 @@ end
 # compile wrote there: .l2cache, repl.sl, or a stem followed by a compile's
 # suffix (the source's stem when stem_n is not 0; for any stem, STEM.o and
 # STEM.o.tmp only when STEM.asm is there too).
-[*, names:List, stem:ptr, stem_n:int, addr:ptr | n:int] -> [* | bool]
+[*, names:CtList, stem:ptr, stem_n:int, addr:ptr | n:int] -> [* | bool]
 word clean-own?
     let l sa sn a n in
         sn if
@@ -781,7 +781,7 @@ word np-msort
 end
 
 # The strings sorted (byte order).
-[* | list:List] -> [*]
+[* | list:CtList] -> [*]
 word sort-strings
     let l in
         l @ for
@@ -790,7 +790,7 @@ word sort-strings
                 while i 0 > and-if
                     l i list-text l i 1 - list-text strcmp 0 <
                 end do
-                    l List.items@ i Value.[]
+                    l CtList.items@ i Value.[]
                     let b:Value in
                         b.payload@ b Value.size - Value.payload@
                         b.payload! b Value.size - swap Value.payload!
@@ -803,7 +803,7 @@ word sort-strings
 end
 
 # The .sl files under the directory (paths) added.
-[*, dir:ptr | list:List] -> [*]
+[*, dir:ptr | list:CtList] -> [*]
 word sl-files
     let d l in
         d dir-names
@@ -929,7 +929,7 @@ word docs-line
 end
 
 # The stdlib's .sl files (paths).
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word stdlib-files
     1 incs entry text-of
     list-make
@@ -971,7 +971,7 @@ end
 # what it imports) added to the files, NAME looked for in the importing file's
 # directory, ., ./stdlib, the -I directories, the compiler's root and its
 # stdlib.
-[*, addr:ptr, n:int, files:List, includes:List, dir:ptr | dir_n:int] -> [*]
+[*, addr:ptr, n:int, files:CtList, includes:CtList, dir:ptr | dir_n:int] -> [*]
 word docs-import-line
     let a n l il da dn in
         0 while dup n < and-if a over + u8@ is? [32 | 9] end do 1 + end
@@ -1017,7 +1017,7 @@ end
 
 # --docs FILE: the file (a C string) and what it imports added to the
 # files, each once, as their real paths.
-[*, files:List, includes:List | path:ptr] -> [*]
+[*, files:CtList, includes:CtList | path:ptr] -> [*]
 word docs-imports
     let l il p in
         p dup strlen real-path-of
@@ -1052,7 +1052,7 @@ end
 
 # --docs: each word of the files with an effect above it, whose name or
 # comment holds the query: its name, effect and place; then their count; exit.
-[*, q-addr:ptr, q-n:int | files:List] -> [*]
+[*, q-addr:ptr, q-n:int | files:CtList] -> [*]
 word docs-list
     Docs.size ct-alloc
     let qa qn files st:Docs in

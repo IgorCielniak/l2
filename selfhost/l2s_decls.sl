@@ -1595,7 +1595,7 @@ end
 
 # A control frame open in it (cgf).
 struct CtFrame
-    field map Map*
+    field map CtMap*
     field matches int       # the matches open at it
     field blocks int        # the compiler's own blocks open at it (ctb-n)
 end
@@ -1781,7 +1781,7 @@ end
 struct Applied
     field start ptr
     field end ptr
-    field list List*        # its tokens
+    field list CtList*        # its tokens
     field text ptr
     field text_len int
 end
@@ -1806,7 +1806,7 @@ struct LoopWin
     field from int
     field kept int          # how many of its tokens are before the input's
                             # unchanged tail
-    field seen List*        # LoopSeen
+    field seen CtList*        # LoopSeen
     field free 8
 end
 struct LoopSeen
@@ -1819,7 +1819,7 @@ end
 # went over, and the loops told.
 struct RuleLoops
     field wins LoopWin 2    # each stage's
-    field reports List*
+    field reports CtList*
     field run LoopWin*      # the windows of a run on a list
 end
 

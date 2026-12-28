@@ -387,7 +387,7 @@ word py-repr
             let i in
                 while i v @ < do
                     i 0 > if ", " tb-append end
-                    v List.items@ i Value.[] val@ py-repr
+                    v CtList.items@ i Value.[] val@ py-repr
                     1 i+!
                 end
             end
@@ -419,7 +419,7 @@ word py-repr
                 while i v @ @ < do
                     i 0 > if ", " tb-append end
                     v @ i list-at val@ py-repr ": " tb-append
-                    v Map.vals@ i list-at val@ py-repr
+                    v CtMap.vals@ i list-at val@ py-repr
                     1 i+!
                 end
             end
@@ -566,8 +566,8 @@ word ct-render
             ret
         end
         k 2 == if
-            v List.count@ for
-                v List.count@ r@ - v List.items@ swap Value.[] val@ ct-render
+            v CtList.count@ for
+                v CtList.count@ r@ - v CtList.items@ swap Value.[] val@ ct-render
                 r@ 1 > if
                     32 tb-byte
                 end
@@ -1037,21 +1037,21 @@ end
 # ---- Lists
 
 # An empty list with room for that many values.
-[* | room:int] -> [* | list:List]
+[* | room:int] -> [* | list:CtList]
 word list-sized
-    List.size ct-alloc
-    let n l:List in
+    CtList.size ct-alloc
+    let n l:CtList in
         0 l.count! n l.room! n Value.size * ct-alloc l.items!
         l
     end
 end
 
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word list-make 8 list-sized end
 
-[*, list:List, kind:int | payload:any] -> [*]
+[*, list:CtList, kind:int | payload:any] -> [*]
 word list-push
-    let l:List k v in
+    let l:CtList k v in
         l.count@ l.room@ == if
             l.room@ 2 * Value.size * ct-alloc
             let nb in
@@ -1066,9 +1066,9 @@ word list-push
 end
 
 # An index from the end when it is negative.
-[*, list:List | i:int] -> [* | i:int]
+[*, list:CtList | i:int] -> [* | i:int]
 word list-norm
-    let l:List i in
+    let l:CtList i in
         i 0 < if
             i l.count@ +
         else
@@ -1078,9 +1078,9 @@ word list-norm
 end
 
 # Value i's cells (i from the end when it is negative).
-[*, list:List | i:int] -> [* | value:Value]
+[*, list:CtList | i:int] -> [* | value:Value]
 word list-at
-    let l:List i in
+    let l:CtList i in
         l i list-norm i!
         i 0 < i l.count@ >= or if
             "compile-time code: a list index out of range" fail-tok
@@ -1319,7 +1319,7 @@ word syn-sub
 end
 
 # Syntax's tokens (its text read as the source is).
-[* | ptr] -> [* | List]
+[* | ptr] -> [* | CtList]
 word syntax-tokens-read
     lex-keep list-make
     let r st l in
@@ -1356,7 +1356,7 @@ end
 
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
-[* | rec:ptr] -> [* | list:List]
+[* | rec:ptr] -> [* | list:CtList]
 word syntax-tokens
     pl-off @ pl-off 1 ! >r syntax-tokens-read r> pl-off swap !
 end
@@ -2151,6 +2151,7 @@ global ct-floc      # the local ct-find-local found last
 # made its local(s) from that cell on.
 [*, cell:int | first:int] -> [* | cells:int]
 word ct-let-name
+    tok @ tok-len @ let-colon dup 0 >= if 1 + kd-token-brackets else drop end
     tok @ tok-len @ 2dup let-colon
     let k first a n c in
         c 0 >= if c else n end
@@ -4456,7 +4457,7 @@ word rep-parts
 end
 
 # The names the parts' $NAME use (in repetitions too).
-[*, segs:Value, n:int | list:List] -> [*]
+[*, segs:Value, n:int | list:CtList] -> [*]
 word seg-names
     let segs n l in
         n for
@@ -4536,7 +4537,7 @@ end noreturn
 [* | rec:any] -> [*]
 word rep-render
     list-make list-make -1 0
-    let r:Repeat names:List reps:List count i in
+    let r:Repeat names:CtList reps:CtList count i in
         r.parts@ r.count@ names seg-names
         while i names.count@ < do
             names i list-at Value.payload@
@@ -5400,7 +5401,7 @@ word binds-block
 end
 
 # The names the elements bind, once each.
-[*, list:List, elems:MatchElem | n:int] -> [*]
+[*, list:CtList, elems:MatchElem | n:int] -> [*]
 word names-into
     0
     let l es n i in
@@ -5422,7 +5423,7 @@ word names-into
 end
 
 # One of them is bound already.
-[* | names:List] -> [* | bool]
+[* | names:CtList] -> [* | bool]
 word names-clash?
     0
     let l i in
@@ -5454,10 +5455,10 @@ end
 
 # Each name bound to the list of its values in the
 # first count turns.
-[*, names:List, turns:List | count:int] -> [*]
+[*, names:CtList, turns:CtList | count:int] -> [*]
 word bind-lists
     0
-    let names:List its count k in
+    let names:CtList its count k in
         while k names.count@ < do
             names k list-at Value.payload@ list-make 0
             let nm l it in
@@ -5478,7 +5479,7 @@ end
 word match-group
     let es n ei vi el:MatchElem in
         list-make vi
-        let its:List pos in
+        let its:CtList pos in
             begin
                 ct-bind-n @
                 let obn in
@@ -6123,7 +6124,7 @@ inline :asm mk-last { lea rax, [rel l2s_vars + 0x3510] } ;     # the key of the 
 word mk-pat-key
     ct-tb-n @ let s in 2 tb-byte s tb-take end
     list-make 0
-    let k key names:List i in
+    let k key names:CtList i in
         while i k < do
             i pat-tok
             let a n in
@@ -6214,13 +6215,13 @@ word match-header
         dup ClausePat.count@ 1 > if
             dup
             list-make
-            let r:ClausePat first:List in
+            let r:ClausePat first:CtList in
                 first r.alts@ alt@ names-into
                 1
                 let a in
                     while a r.count@ < do
                         list-make
-                        let l:List in
+                        let l:CtList in
                             l r.alts@ a ClauseAlt.[] alt@ names-into
                             l.count@ first.count@ == 0
                             let same i in
@@ -6611,10 +6612,10 @@ word control-override?
 end
 
 # A copy (its keys and values lists new).
-[* | map:Map] -> [* | map:Map]
+[* | map:CtMap] -> [* | map:CtMap]
 word map-copy
     map-alloc
-    let m:Map c:Map in
+    let m:CtMap c:CtMap in
         m.keys@ list-copy c.keys!
         m.vals@ list-copy c.vals!
         c map-indexed
@@ -6623,7 +6624,7 @@ word map-copy
 end
 
 # The map's string key set.
-[*, map:Map, addr:ptr, n:int, kind:int | payload:any] -> [*]
+[*, map:CtMap, addr:ptr, n:int, kind:int | payload:any] -> [*]
 word map-sput
     let m a n k v in
         m 1 a n ct-str k v map-put
@@ -6631,7 +6632,7 @@ word map-sput
 end
 
 # A frame's type ("" when it has none).
-[* | map:Map] -> [*, addr:ptr | n:int]
+[* | map:CtMap] -> [*, addr:ptr | n:int]
 word frame-type
     "type" map-lookup drop
     let k v in
@@ -6643,7 +6644,7 @@ word frame-type
 end
 
 # 1 a for loop's frame, 2 a while's or a begin's, 0 another's.
-[* | map:Map] -> [* | k:int]
+[* | map:CtMap] -> [* | k:int]
 word frame-loop-kind
     frame-type
     let a n in
@@ -6709,9 +6710,9 @@ word label-renamed?
 end
 
 # A value put first.
-[*, list:List, kind:int | payload:any] -> [*]
+[*, list:CtList, kind:int | payload:any] -> [*]
 word list-front
-    let l:List k v in
+    let l:CtList k v in
         l k v list-push
         l.count@ 1 - 0 max
         let j in
@@ -6725,7 +6726,7 @@ word list-front
 end
 
 # The frame's close operations (a list made when it has none).
-[* | map:Map] -> [* | list:any]
+[* | map:CtMap] -> [* | list:any]
 word close-ops
     let m in
         m "close_ops" map-lookup drop
@@ -6749,7 +6750,7 @@ end
 # goes: a for's label of its own (made the first time, placed by its end:
 # a continue's before its next turn, a break's after it), a while's or a
 # begin's end or begin.
-[*, map:Map, isbreak:int | kind:int] -> [*, addr:ptr | n:int]
+[*, map:CtMap, isbreak:int | kind:int] -> [*, addr:ptr | n:int]
 word frame-target
     let m isbreak fk in
         fk 1 == if
@@ -7270,7 +7271,7 @@ word op-desc
 end
 
 # A frame's end: its close operations placed.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word frame-close
     let m in
         m frame-type
@@ -7321,7 +7322,7 @@ word ctl-floor
     end
 end
 
-[*] -> [* | map:Map|0]
+[*] -> [* | map:CtMap|0]
 word ctl-top-frame
     ctl-n @ ctl-base @ > if
         ctl-fr ctl-n @ 1 - BlockFrame.[] BlockFrame.frame@ ret
@@ -7341,7 +7342,7 @@ word close-ctl-frame
 end
 
 # (fails) a close op of the frame is not a map with a name.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word frame-check
     "close_ops" map-lookup drop
     let k l in
@@ -7401,7 +7402,7 @@ word ctl-type-name
 end
 
 # Block i, the compiler's own, as compile-time code sees it.
-[* | i:int] -> [* | map:Map]
+[* | i:int] -> [* | map:CtMap]
 word builtin-frame
     map-make
     let i m in
@@ -7413,7 +7414,7 @@ word builtin-frame
 end
 
 # ct-control-push.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word frame-push
     map-copy
     let m in
@@ -7472,11 +7473,11 @@ word frame-push
 end
 
 # The frame's field is a number other than 0.
-[*, map:Map, addr:ptr | n:int] -> [* | bool]
+[*, map:CtMap, addr:ptr | n:int] -> [* | bool]
 word frame-flag? map-lookup drop swap 0 == swap 0 != and end
 
 # The frame's "locals", 0 when it has none.
-[* | map:Map] -> [* | list:any]
+[* | map:CtMap] -> [* | list:any]
 word frame-locals
     "locals" map-lookup drop
     let k v in
@@ -7495,7 +7496,7 @@ end
 
 # The frame's block is a scope defers run at the end of: 1, or 2 when the
 # code opening it adds one ("exits"); else 0.
-[* | map:Map] -> [* | kind:bool]
+[* | map:CtMap] -> [* | kind:bool]
 word frame-scope?
     dup "exits" frame-flag? if drop 2 ret end
     "scope" frame-flag?
@@ -7504,7 +7505,7 @@ end
 # A frame with "locals" (names, as let's: their values taken from the
 # stack to a runtime frame), "scope" or "exits": checked, the names made
 # locals and the runtime frame entered.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word frame-opens
     dup frame-locals over frame-scope?
     let m l sc in
@@ -7522,7 +7523,7 @@ end
 
 # The tokens, NAME or NAME:KIND, made locals of the frame entered next;
 # the cells they take.
-[* | tokens:List] -> [* | cells:any]
+[* | tokens:CtList] -> [* | cells:any]
 word frame-names
     tok @ tok-len @ tok-line @ nlocals @ 0
     let l t n tl first cells in
@@ -7544,7 +7545,7 @@ end
 
 # The runtime frame of a block compile-time code opened left, its locals
 # gone.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word frame-ends
     frame-locals 0 == if ret end
     while nlocals @ floor @ > and-if nlocals @ 1 - locals entry Local.depth@ wdepth @ == end do
@@ -7555,7 +7556,7 @@ end
 
 
 # ct-control-pop.
-[*] -> [* | map:Map]
+[*] -> [* | map:CtMap]
 word frame-pop
     ct-target @ if
         cgf-n @ cgf-floor @ <= if
@@ -7585,7 +7586,7 @@ word frame-pop
 end
 
 # The frames have one type, line and column.
-[*, map:Map | map:Map] -> [* | bool]
+[*, map:CtMap | map:CtMap] -> [* | bool]
 word frame-same?
     let a b in
         a frame-type b frame-type s=
@@ -7603,7 +7604,7 @@ word ct-own-block
 end
 
 # It as builtin-frame has a program's.
-[* | block:CtBlock] -> [* | map:Map]
+[* | block:CtBlock] -> [* | map:CtMap]
 word ct-block-frame
     map-make
     let b:CtBlock m in

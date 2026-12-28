@@ -863,13 +863,13 @@ end
 struct ChainText
     field at ptr
     field len int
-    field chain List*
+    field chain CtList*
 end
 
 # A token's expansion frames (xm-ch).
 struct TokenFrame
     field token TokenValue*
-    field frames List*
+    field frames CtList*
 end
 
 # A macro's expansion under way (xa-tab).
@@ -1903,7 +1903,7 @@ word isc-find
 end
 
 # An import event's payload (its path, depth).
-[*, addr:ptr, n:int, depth:int | payload:Map] -> [*]
+[*, addr:ptr, n:int, depth:int | payload:CtMap] -> [*]
 word isc-payload
     let a n d pl in
         pl "path" 1 a n abs-path-str map-sput

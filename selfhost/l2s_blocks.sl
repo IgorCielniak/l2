@@ -1200,7 +1200,7 @@ word emit-src-word emit-src @ dup if WordRun.entry@ dup Entry.name@ swap Entry.n
 
 # ct-scope-on-exit: the tokens (a list, kept) a defer's body of the
 # innermost scope, the defer at the immediate word running.
-[* | tokens:List] -> [*]
+[* | tokens:CtList] -> [*]
 word dfr-on-exit
     ct-target @ if emit-src-word "in compile-time code: write the cleanup out where the code leaves" dfr-fail end
     emit-src-word dfr-place-check
@@ -3591,6 +3591,7 @@ end
 # (2 for a str or another kind of two cells, else 1).
 [*, cell:int | first:int] -> [* | cells:int]
 word let-name
+    tok @ tok-len @ let-colon dup 0 >= if 1 + kd-token-brackets else drop end
     tok @ tok-len @ 2dup let-colon
     let k first a n c in
         c 0 >= if c else n end
@@ -5130,9 +5131,9 @@ end
 # unguarded clauses' before it: the
 # same pattern again can never be selected (a warning, at its '['); the key
 # kept when the clause has no guard (a guard may fail).
-[*, keys:List, key:StrRec, line:int, column:int, file:File | guarded:any] -> [*]
+[*, keys:CtList, key:StrRec, line:int, column:int, file:File | guarded:any] -> [*]
 word mk-duplicate
-    let ks:List k l c f g in
+    let ks:CtList k l c f g in
         0
         ks.count@ for
             ks r@ 1 - list-at val@ nip str-text k str-text s= or

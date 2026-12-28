@@ -1484,7 +1484,7 @@ word im-strip-session
     let r:ReplSession in
         3 for k in
             r k 8 * + @
-            let l:List in
+            let l:CtList in
                 l.count@ for i in l i list-text im-blank end
             end
         end

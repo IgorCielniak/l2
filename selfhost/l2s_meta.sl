@@ -196,7 +196,7 @@ word pg-limit
 end noreturn
 
 # The phase's event.
-[*, phase:int | payload:Map] -> [*]
+[*, phase:int | payload:CtMap] -> [*]
 word pg-publish
     let p pl in
         pg-phase p ! pm-drop
@@ -214,7 +214,7 @@ end
 
 # The handles of the definitions from the entry numbered top on that
 # their names select.
-[* | top:int] -> [* | list:List]
+[* | top:int] -> [* | list:CtList]
 word pg-new-defs
     list-make
     let i l in
@@ -265,7 +265,7 @@ word program-parsed
                 end
             end
             pg-srcs @ pg-srcs 0 !
-            let l:List in
+            let l:CtList in
                 l if
                     0
                     let i in
@@ -286,7 +286,7 @@ end
 # An event of a phase after the parse: its handlers' time and memory
 # limited as the parse's code is; source they emit is an error (nothing
 # reads it).
-[*, phase:int | payload:Map] -> [*]
+[*, phase:int | payload:CtMap] -> [*]
 word pg-phase-run
     ct-eb-n @ tail-n @
     let p pl s t in
@@ -676,7 +676,7 @@ word pm-index
 end
 
 # The definitions it calls, each once, in the order of its first calls.
-[* | entry:Entry] -> [* | list:List]
+[* | entry:Entry] -> [* | list:CtList]
 word pm-callees
     pm-index
     pm-walk 1 +!
@@ -699,7 +699,7 @@ word pm-callees
 end
 
 # The program's definitions that call it, in the order they were made.
-[* | entry:Entry] -> [* | list:List]
+[* | entry:Entry] -> [* | list:CtList]
 word pm-callers
     pm-index
     pm-walk 1 +!
@@ -815,7 +815,7 @@ end
 
 # The program's definitions: by file, in the order the files were read,
 # then by line.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word pm-defs
     pm-makers
     0 0 list-make
@@ -863,7 +863,7 @@ word pm-made? dup File.dev@ swap File.ino@ over 0 == if drop drop 1 else drop dr
 
 # The paths of the files read, each once: the program's own first, then
 # the stdlib's, in the order they were read.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word pm-files
     list-make map-make
     let l seen in
@@ -888,7 +888,7 @@ word pm-files
 end
 
 # The imports read: maps {path resolved file line own?}.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word pm-imports
     list-make
     let l in
@@ -940,7 +940,7 @@ word pm-const
 end
 
 # The map's key: the value of the word named by the texts, or nil.
-[*, map:Map, key:ptr, key-n:int, addr:ptr, n:int, suffix:ptr | suffix-n:int] -> [*]
+[*, map:CtMap, key:ptr, key-n:int, addr:ptr, n:int, suffix:ptr | suffix-n:int] -> [*]
 word pm-put-const
     pm-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
@@ -950,7 +950,7 @@ end
 # count 1 when it is no array (array? 0), 0 when its length is open (size: one element's); holds what it, or an element, is:
 # "value" (it is read and written, signed? or not), "struct" or "bytes"; kind the
 # value's kind or the struct's name (nil: none).
-[* | field:FieldRec] -> [* | map:Map]
+[* | field:FieldRec] -> [* | map:CtMap]
 word pm-field
     map-make
     let f:FieldRec m in
@@ -976,7 +976,7 @@ word pm-field
 end
 
 # A struct's map.
-[* | struct:int] -> [* | map:Map]
+[* | struct:int] -> [* | map:CtMap]
 word pm-struct-map
     sr-ent map-make list-make
     let s:StructRec m l in
@@ -1009,11 +1009,11 @@ word pm-store
 end
 
 # The map's value at the key (0: none).
-[*, map:Map, key:ptr | key-n:int] -> [* | payload:any]
+[*, map:CtMap, key:ptr | key-n:int] -> [* | payload:any]
 word pm-get map-lookup if nip else 2drop 0 end end
 
 # enum.sl's record of a type as a type's map.
-[* | record:Map] -> [* | map:Map]
+[* | record:CtMap] -> [* | map:CtMap]
 word pm-enum-map
     map-make list-make
     let r m l in
@@ -1073,7 +1073,7 @@ end
 
 # The program's types: maps {name form size align file line own? fields}, the
 # structs, then enum.sl's.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word pm-types
     list-make
     let l in
@@ -1139,7 +1139,7 @@ end
 # ---- --emit-model ------------------------------------------------------------
 
 # {name file line column}: what made a definition (pm-note-made's record).
-[* | record:MadeBy] -> [* | map:Map]
+[* | record:MadeBy] -> [* | map:CtMap]
 word pm-made-by
     map-make
     let r:MadeBy m in
@@ -1168,7 +1168,7 @@ word pm-cells dup 0 < if drop 7 0 else 0 swap end end
 
 # {file line column}: where a word ct-parser-inject-as put in the input is
 # written (0: it is no such word).
-[* | entry:Entry] -> [* | map:Map|0]
+[* | entry:Entry] -> [* | map:CtMap|0]
 word pm-written
     let e in
         e def-name-at dup xi-outer if addr-place else drop 0 0 end
@@ -1189,7 +1189,7 @@ end
 # effect's or those the stack check found; null: not known, out also of a
 # word that does not return), effect the one above it, doc what
 # ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
-[* | entry:Entry] -> [* | map:Map]
+[* | entry:Entry] -> [* | map:CtMap]
 word pm-def-map
     map-make
     let e m in
@@ -1231,9 +1231,9 @@ word pm-def-map
 end
 
 # "KEY": [values], a value a line, into ct-tb.
-[*, key:ptr, key-n:int | list:List] -> [*]
+[*, key:ptr, key-n:int | list:CtList] -> [*]
 word pm-write-list
-    let ka kn l:List in
+    let ka kn l:CtList in
         ka kn tb-json ":[" tb-append
         l.count@ for i in
             i if "," tb-append end
@@ -1810,7 +1810,7 @@ word bn-tokens
         dup if syntax-tokens end ret
     end
     list-make
-    let l:List in
+    let l:CtList in
         l &bn-kept bn-each-token not if 0 ret end
         # (from after `word NAME` to before `end`)
         0
@@ -1820,7 +1820,7 @@ word bn-tokens
 end
 
 # The token read, added to the list.
-[* | list:List] -> [*]
+[* | list:CtList] -> [*]
 word bn-kept 3 tok-value list-push end
 
 # The word each `[* | to:any] -> [*]` called at every token of the definition's
@@ -1857,10 +1857,10 @@ word bn-each-token
 end
 
 # A token's text, of a list of them.
-[*, list:List | i:int] -> [*, addr:ptr | n:int]
+[*, list:CtList | i:int] -> [*, addr:ptr | n:int]
 word bn-text list-at Value.payload@ @ str-text end
 
-[*, from:int, to:int | list:List] -> [* | list:List]
+[*, from:int, to:int | list:CtList] -> [* | list:CtList]
 word bn-slice
     list-make
     let a b l r in
@@ -1905,7 +1905,7 @@ word bn-closer?
     end
 end
 
-[*, token:ptr, op-addr:ptr | op-n:int] -> [* | node:Map]
+[*, token:ptr, op-addr:ptr | op-n:int] -> [* | node:CtMap]
 word bn-new
     map-make
     let t a n m in
@@ -1919,7 +1919,7 @@ end
 
 # The nodes to the token that ends the body (left to be read): in a match
 # (1) also to the next clause, in an elif's condition (2) to its if.
-[* | where:int] -> [* | list:List]
+[* | where:int] -> [* | list:CtList]
 word bn-seq
     list-make
     let c l in
@@ -1936,7 +1936,7 @@ word bn-seq
 end
 
 # A part of the block, the next token its first.
-[*, node:Map, op-addr:ptr | op-n:int] -> [* | part:Map]
+[*, node:CtMap, op-addr:ptr | op-n:int] -> [* | part:CtMap]
 word bn-part
     bn-next -rot bn-new
     let m p in
@@ -1952,7 +1952,7 @@ word bn-part
 end
 
 # The block's end, when it is there.
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-close
     let m in
         0 "end" bn-is? 0 "again" bn-is? or if m "end" 3 bn-next map-sput end
@@ -1961,7 +1961,7 @@ end
 
 # The names of a let or for block: the tokens to `in`; they are in
 # scope from there on.
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-names
     list-make
     let m l in
@@ -1987,10 +1987,10 @@ word bn-local?
     end
 end
 
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-children "children" 2 0 bn-seq map-sput end
 
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-if
     let m in
         m bn-children
@@ -2003,7 +2003,7 @@ word bn-if
     end
 end
 
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-match
     let m in
         m "children" 2 1 bn-seq map-sput
@@ -2021,7 +2021,7 @@ word bn-match
 end
 
 # let and `for i in`: names, then the body that sees them.
-[* | node:Map] -> [*]
+[* | node:CtMap] -> [*]
 word bn-scoped
     bn-sc @ @
     let m k in
@@ -2031,7 +2031,7 @@ word bn-scoped
 end
 
 # A list literal's or a quotation's tokens to the one that closes it.
-[*, node:Map, addr:ptr | n:int] -> [*]
+[*, node:CtMap, addr:ptr | n:int] -> [*]
 word bn-flat
     list-make
     let m a n l in
@@ -2044,7 +2044,7 @@ word bn-flat
 end
 
 # The next token's node, with what it opens.
-[*] -> [* | node:Map]
+[*] -> [* | node:CtMap]
 word bn-node
     bn-next dup @ str-text
     let t a n in
@@ -2075,7 +2075,7 @@ end
 
 # A token's node that is of no block of the language: a literal, a local,
 # or a word, which may be a macro that opens a block.
-[*, token:ptr, addr:ptr | n:int] -> [* | node:Map]
+[*, token:ptr, addr:ptr | n:int] -> [* | node:CtMap]
 word bn-leaf
     let t a n in
         a u8@ '"' == if t "str" bn-new ret end
@@ -2121,7 +2121,7 @@ word bn-leaf
 end
 
 # The node's name and def: the word named (0: a built-in, or none).
-[*, node:Map, addr:ptr | n:int] -> [* | entry:Entry]
+[*, node:CtMap, addr:ptr | n:int] -> [* | entry:Entry]
 word bn-word
     let m a n in
         m "name" 1 a n ct-str map-sput
@@ -2155,7 +2155,7 @@ end
 # The tokens of a tree, or of any value in it, added to the list: a node's,
 # a token, a list's; a string's or a Syntax's are read from its text; an
 # integer is its digits.
-[*, list:List, kind:int | payload:any] -> [*]
+[*, list:CtList, kind:int | payload:any] -> [*]
 word bn-write
     let l k v in
         k match
@@ -2176,7 +2176,7 @@ word bn-write
     end
 end
 
-[* | n:Map] -> [* | token:ptr]
+[* | n:CtMap] -> [* | token:ptr]
 word bn-number
     64 ct-alloc
     let v t in
@@ -2187,10 +2187,10 @@ end
 
 # {op data line column file} of an op logged (more of them, at its place,
 # for one that holds a quotation's), added to the list.
-[*, list:List | op:LogOp] -> [*]
+[*, list:CtList | op:LogOp] -> [*]
 word bn-op
-    over List.count@ over LogOp.file@ dup if file-abs-path end
-    let l:List o:LogOp k f in
+    over CtList.count@ over LogOp.file@ dup if file-abs-path end
+    let l:CtList o:LogOp k f in
         l o body-log-op
         while k l.count@ < do
             l k list-at Value.payload@
@@ -2207,7 +2207,7 @@ word bn-op
 end
 
 # The ops logged there, as ct-definition-body gives them with their places.
-[*, from:LogOp | to:LogOp] -> [* | list:List]
+[*, from:LogOp | to:LogOp] -> [* | list:CtList]
 word bn-ops
     list-make
     let p q l in
@@ -2217,7 +2217,7 @@ word bn-ops
 end
 
 # The operation a const compiles to: its literal's, at its name.
-[* | entry:Entry] -> [* | list:List]
+[* | entry:Entry] -> [* | list:CtList]
 word bn-const-ops
     let e:Entry in
         map-make list-make
@@ -2368,20 +2368,20 @@ end
 struct LintSpan
     field end_line int
     field end_col int
-    field related List*     # maps {file line column end_line end_column} (0: none)
+    field related CtList*     # maps {file line column end_line end_column} (0: none)
 end
 
 # The integer under the key (0: none).
-[*, map:Map, key:ptr | key-n:int] -> [* | n:int]
+[*, map:CtMap, key:ptr | key-n:int] -> [* | n:int]
 word map-int map-lookup drop swap if drop 0 end end
 
 # (0: the place has neither an end nor others related to it)
-[* | map:Map] -> [* | span:LintSpan]
+[* | map:CtMap] -> [* | span:LintSpan]
 word span-of
-    let m:Map in
+    let m:CtMap in
         m "related" map-lookup drop swap 2 != if drop 0 end
         m "end_line" map-int
-        let l:List e in
+        let l:CtList e in
             l 0 == e 0 == and if 0 ret end
             l if
                 l.count@ for i in
@@ -2403,7 +2403,7 @@ end
 word span-note
     ct-tb-n @
     let sp:LintSpan f s in
-        sp.related@ let l:List in
+        sp.related@ let l:CtList in
             l and-if l.count@ end 0 == if ret end
             "also at " tb-append
             l.count@ for i in
@@ -2428,7 +2428,7 @@ word span-json
         s.end_line@ if ",\"end_line\":" put s.end_line@ put-dec ",\"end_column\":" put s.end_col@ put-dec end
         s.related@ if
             ",\"related\":[" put
-            s.related@ let l:List in
+            s.related@ let l:CtList in
                 l.count@ for i in
                     l i list-at Value.payload@
                     let m in
@@ -2448,7 +2448,7 @@ end
 # Its related places as SARIF's relatedLocations.
 [* | span:LintSpan] -> [*]
 word span-sarif
-    LintSpan.related@ let l:List in
+    LintSpan.related@ let l:CtList in
         l 0 == if ret end
         ",\"relatedLocations\":[" put
         l.count@ for i in
@@ -2516,7 +2516,7 @@ word lint-before?
 end
 
 # The warnings kept, told in the order of their places.
-[* | list:List] -> [*]
+[* | list:CtList] -> [*]
 word lint-tell
     let l in
         l @ for i in
@@ -2552,7 +2552,7 @@ end
 # The definitions the lints look at: the ones of the program's own files
 # (not a plugin's), written there, their names' in the order those were
 # first defined.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word lint-program-defs
     list-make
     let l in
@@ -2646,7 +2646,7 @@ word place-token
     end
 end
 
-[*, origin:Map, kind:int | path:StrRec] -> [*, file:File|0, line:any, column:any | length:any]
+[*, origin:CtMap, kind:int | path:StrRec] -> [*, file:File|0, line:any, column:any | length:any]
 word origin-place
     nip let m p in
         p lint-file
@@ -2748,7 +2748,7 @@ word b-file-words
     end
 end
 
-[*, file:File | map:Map] -> [*]
+[*, file:File | map:CtMap] -> [*]
 word file-words-read
     lex-state tok-count @
     let f m c e l d mf t n tl otc in
@@ -2778,9 +2778,9 @@ word file-words-read
 end
 
 # The names in a token's text.
-[*, map:Map, addr:ptr | n:int] -> [*]
+[*, map:CtMap, addr:ptr | n:int] -> [*]
 word token-words-counted
-    let m:Map a k in
+    let m:CtMap a k in
         a u8@ dup '"' == over '\'' == or swap '`' == or if ret end
         a u8@ '&' == k 1 > and if 1 a+! -1 k+! end
         m a k word-counted
@@ -2792,9 +2792,9 @@ word token-words-counted
 end
 
 # The names in an :asm body, but in its comments and strings.
-[*, map:Map, start:ptr | end:ptr] -> [*]
+[*, map:CtMap, start:ptr | end:ptr] -> [*]
 word body-words-counted
-    let m:Map p e in
+    let m:CtMap p e in
         while p e < do
             p u8@
             let c in
@@ -2825,10 +2825,10 @@ word asm-gap?
 end
 
 # The name's count in the map, one more.
-[*, map:Map, addr:ptr | n:int] -> [*]
+[*, map:CtMap, addr:ptr | n:int] -> [*]
 word word-counted
     ct-free @
-    let m:Map a n fr in
+    let m:CtMap a n fr in
         a n ct-str
         let s in
             m 1 s map-find
@@ -2939,7 +2939,7 @@ word b-find-ops
                     let c in
                         c if
                             list-make
-                            let m:List in
+                            let m:CtList in
                                 c for i in
                                     m.count@
                                     let k in
@@ -3040,7 +3040,7 @@ struct RepeatScan
     field depth int
     field runs ptr          # the whole nodes found: from and to of each
     field nruns int
-    field out List*
+    field out CtList*
 end
 
 # The token opens a block (1; 2: with names before its body), closes one (3),
@@ -3311,7 +3311,7 @@ end
 
 # {def line column end_line end_column whole?} of the tokens; whole?: they are
 # all of the body.
-[*, scan:RepeatScan, from:int | to:int] -> [* | map:Map]
+[*, scan:RepeatScan, from:int | to:int] -> [* | map:CtMap]
 word rpt-place
     map-make
     let r:RepeatScan a b m in
@@ -3337,7 +3337,7 @@ word b-def-repeats
     "[ct-argument-type] ct-def-repeats expects how many tokens" 0 cpop-int-as 2 max
     2 cpop-kind
     RepeatScan.size ct-alloc 64
-    let n defs:List r:RepeatScan room in
+    let n defs:CtList r:RepeatScan room in
         defs.count@ for i in
             defs i list-at Value.kind@ 11 != if "[ct-argument-type] ct-def-repeats expects a list of definitions" fail-tok end
             defs i list-at Value.payload@ Entry.ct@

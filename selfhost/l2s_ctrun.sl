@@ -381,7 +381,7 @@ word b-rw-list -1 rw-listing 2 swap cpush end
 
 # The stage's rules (the pack's; -1: all) as
 # [{handle, name} ...], in registration order.
-[*, stage:int | pack:any] -> [* | list:List]
+[*, stage:int | pack:any] -> [* | list:CtList]
 word rw-listing
     rw-init
     list-make -1
@@ -1292,7 +1292,7 @@ end
 [* | pack:Pack] -> [*]
 word lang-show
     Pack.owned@ 0
-    let l:List i in
+    let l:CtList i in
         while i l.count@ < do
             l i list-at Value.payload@ str-text reselect
             1 i+!
@@ -1370,10 +1370,10 @@ word b-lang-adopt
 end
 
 # i, or -1: the string's index in a list of strings.
-[*, list:List, addr:ptr | n:int] -> [* | i:int]
+[*, list:CtList, addr:ptr | n:int] -> [* | i:int]
 word list-index-text
     0
-    let l:List a n i in
+    let l:CtList a n i in
         while i l.count@ < do
             l i list-at Value.payload@ str-text a n s= if
                 i ret
@@ -1492,7 +1492,7 @@ word b-hook-words
         vk 7 == if 0 v! 1 else vk 2 == end
         dup if drop 1
             v if
-                v as List let l:List in
+                v as CtList let l:CtList in
                     l.count@ for i in l i list-at Value.kind@ 1 != if drop 0 end end
                 end
             end
@@ -1503,7 +1503,7 @@ word b-hook-words
             v if 2 v deep-copy nip v! end
             v k.words!
             0
-            v if v as List let l:List in l.count@ for i in l i list-at Value.payload@ str-text dup if hook-bit bor else 2drop end end end end
+            v if v as CtList let l:CtList in l.count@ for i in l i list-at Value.payload@ str-text dup if hook-bit bor else 2drop end end end end
             k.mask!
         end
         k 0 != cpush-int
@@ -1516,7 +1516,7 @@ end
 [*] -> [*]
 word b-top-code
     list-make
-    let l:List in
+    let l:CtList in
         top-eval @ 0 == if
             top-list @ 0 == if "top-list" grow-table top-list swap ! end
             top-cnt 0 ! top-eval 3 !
@@ -1537,7 +1537,7 @@ word hook-wants?
     let k:Hook a n in
         k.words@ 0 == if 1 ret end
         a n hook-bit k.mask@ band 0 == if 0 ret end
-        k.words@ let l:List in
+        k.words@ let l:CtList in
             l.count@ for i in l i list-at Value.payload@ str-text a n s= if 1 ret end end
         end
         0
@@ -1650,7 +1650,7 @@ end
 [*] -> [*]
 word quote-rest
     tok @ tok-line @ lineno @ list-make ct-tb-n @
-    let ot ol l0 parts:List s in
+    let ot ol l0 parts:CtList s in
         '`' tb-byte
         begin
             cur @ lineno @ lexscan @
@@ -1945,8 +1945,8 @@ word portable?
             1 ret
         end
         k 8 == if
-            v as Map Map.keys@ v as Map Map.vals@ 0
-            let ks:List vs i in
+            v as CtMap CtMap.keys@ v as CtMap CtMap.vals@ 0
+            let ks:CtList vs i in
                 while i ks.count@ < do
                     ks i list-at Value.kind@ 1 != if
                         0 ret
@@ -2040,7 +2040,7 @@ word b-lang-status
         end
         list-make list-make 0
         let ws ms i in
-            while i p.owned@ List.count@ < do
+            while i p.owned@ CtList.count@ < do
                 p.macros@ i list-at Value.payload@ if ms else ws end
                 1 p.owned@ i list-at Value.payload@ list-push
                 1 i+!
@@ -2134,7 +2134,7 @@ word b-lang-remove
     end
     let p:Pack in
         rw-hook-changed
-        while p.owned@ List.count@ 0 > do
+        while p.owned@ CtList.count@ 0 > do
             p 0 lang-drop-owned
         end
         0
@@ -4428,11 +4428,11 @@ word repr-value
         end
         k 8 == if
             v bc-map-times
-            v as Map Map.keys@ List.count@ dup KeyAt.size * ct-alloc 0
+            v as CtMap CtMap.keys@ CtList.count@ dup KeyAt.size * ct-alloc 0
             let n ord i in
                 # (the keys' texts and indexes, sorted by text)
                 while i n < do
-                    v as Map Map.keys@ i list-at val@ key-text
+                    v as CtMap CtMap.keys@ i list-at val@ key-text
                     i
                     let kt ki in
                         i
@@ -4454,7 +4454,7 @@ word repr-value
                         ',' tb-byte
                     end
                     ord i KeyAt.[] KeyAt.key@ str-text tb-json ':' tb-byte
-                    v as Map Map.vals@ ord i KeyAt.[] KeyAt.index@ list-at val@ repr-value
+                    v as CtMap CtMap.vals@ ord i KeyAt.[] KeyAt.index@ list-at val@ repr-value
                     1 i+!
                 end
                 '}' tb-byte

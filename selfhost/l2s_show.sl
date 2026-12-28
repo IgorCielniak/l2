@@ -162,11 +162,11 @@ end
 # --emit-model's "leaves" of the program's own definitions, in their maps: a
 # kind's name for each cell they leave ("": not known, and a tuple's cells
 # after its first).
-[*, defs:List | maps:List] -> [*]
+[*, defs:CtList | maps:CtList] -> [*]
 word ko-leaves
     # (what the checks found of the definitions, put back after)
     nwords @ FxRec.size * halloc
-    let ds:List ms:List was in
+    let ds:CtList ms:CtList was in
         was fx-tab nwords @ FxRec.size * copy-back
         0 ko-follow
         ds.count@ for i in
@@ -199,9 +199,9 @@ global ko-added         # what the table has: a pair of cells a type, a kind's i
                         # -1 - a struct's number, and where it is (a dyn_arr)
 
 # An enum's or a bits type's names.
-[*, b:ptr, t:int | members:List] -> [*]
+[*, b:ptr, t:int | members:CtList] -> [*]
 word ko-members
-    let b t ms:List in
+    let b t ms:CtList in
         ms.count@ for i in
             ms i list-at Value.payload@ let m in
                 b t i m "name" pm-get str-text "" TM_NONE 0 -1 0 m "value" pm-get tt_member!
@@ -227,7 +227,7 @@ word ko-add let k t in ko-added @ k da_push t da_push ko-added! t end end
 word ko-add-kind
     dup ko-known let b k was in
         was if was ret end
-        k dw-named-members let ms:List in
+        k dw-named-members let ms:CtList in
             ms 0 == if 0 ret end
             k b k kd-name k kd-form 8 == if TF_BITS else TF_ENUM end 8 8 ms.count@ tt_add ko-add
             dup b swap ms ko-members
@@ -242,7 +242,7 @@ word ko-add-struct
         -1 i - ko-known dup if ret end drop
         i sr-ent let r:StructRec in
             i pm-variant? if
-                r.name@ r.name_len@ dw-members let cs:List in
+                r.name@ r.name_len@ dw-members let cs:CtList in
                     -1 i - b r.name@ r.name_len@ TF_VARIANT r.bytes@ 8 cs.count@ tt_add ko-add
                     let t in cs.count@ for c in b t c cs c list-at Value.payload@ ko-case end t end
                 end
@@ -258,11 +258,11 @@ end
 word ko-struct-form match [0] => TF_STRUCT [2] => TF_CUNION [_] => TF_CSTRUCT end end
 
 # A variant's case, a type of its own when it has fields.
-[*, b:ptr, t:int, i:int | case:Map] -> [*]
+[*, b:ptr, t:int, i:int | case:CtMap] -> [*]
 word ko-case
     let b t i m in
         m "name" pm-get str-text m "fields" pm-get
-        let na nn fs:List in
+        let na nn fs:CtList in
             fs if fs.count@ else 0 end 0
             let n c in
                 n if

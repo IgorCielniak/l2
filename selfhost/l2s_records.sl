@@ -230,7 +230,11 @@ struct Kind
                             # its base
     field base int          # an id
     field cells int
-    field parts ptr         # a tuple's: ids, a cell each
+    field parts ptr         # a tuple's: ids, a cell each; of a type with types in
+                            # brackets those (a letter of an effect's: -it)
+    field params int        # how many it takes in brackets (`type List(a) ptr`: 1)
+    field args int          # how many it has (`List(int)`, its base List: 1)
+    field open bool         # a letter is among them
     field struct int        # a struct's (its id + 1; 0: none)
     field access StrRec*    # the word ct-kind-fields gave it (0: none)
     field error int         # it says that something failed (`type Errno int error`)
@@ -247,6 +251,7 @@ struct Sig
                             # kf-rule's it has besides
     field outs int
     field shared bool       # an effect's (EffectText.sig): kept
+    field open bool         # a cell's type has a letter in its brackets (`List(a)`)
 end
 
 struct SigCell
@@ -611,7 +616,7 @@ end
 struct ToldToken
     field at ptr
     field len int
-    field frames List*      # the expansions it is in
+    field frames CtList*      # the expansions it is in
 end
 
 # An entry of a directory, as getdents64 gives it.
@@ -879,15 +884,15 @@ struct StrRec
     field len int
 end
 
-struct List
+struct CtList
     field count int
     field room int
     field items Value*
 end
 
-struct Map
-    field keys List*
-    field vals List*
+struct CtMap
+    field keys CtList*
+    field vals CtList*
     field index ptr         # by the keys' hashes (0: not made)
 end
 
@@ -913,7 +918,7 @@ struct Block
 end
 
 struct BlockFrame
-    field frame Map*        # compile-time code's frame (0: the compiler's own block)
+    field frame CtMap*        # compile-time code's frame (0: the compiler's own block)
     field type int          # see ctl-type-name
     field given int         # an if's or else's: -1 an if's, -2 an elif's (else an
                             # else's; see if-block-name)
@@ -934,9 +939,9 @@ end
 struct Pack
     field name StrRec*
     field active int
-    field meta Map*
-    field owned List*       # the names of its words and macros,
-    field macros List*      # and whether each is a macro
+    field meta CtMap*
+    field owned CtList*       # the names of its words and macros,
+    field macros CtList*      # and whether each is a macro
     field removed int
 end
 
@@ -948,7 +953,7 @@ struct Hook
     field priority int
     field enabled int
     field removed int
-    field words List*       # the tokens it runs on (strings; 0: on all)
+    field words CtList*       # the tokens it runs on (strings; 0: on all)
     field mask int          # a bit for each of them (hook-bit)
 end
 
@@ -975,8 +980,8 @@ struct Rule
     field stage int         # 0 reader, 1 grammar
     field order int
     field name StrRec*
-    field pattern List*     # as given (strings)
-    field replacement List*
+    field pattern CtList*     # as given (strings)
+    field replacement CtList*
     field elems RuleElem*
     field nelems int
     field least ptr         # by element: the fewest tokens those from it on take

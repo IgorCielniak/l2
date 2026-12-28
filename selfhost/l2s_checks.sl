@@ -278,7 +278,7 @@ word print-options
             input if
                 list-make
                 dup il input docs-imports
-                dup List.count@ 0 == if
+                dup CtList.count@ 0 == if
                     ct-tb-n @
                     let s in
                         "[error] --docs: cannot read " tb-append input dup strlen tb-append '\n' tb-byte
@@ -335,7 +335,7 @@ end
 word given?
     let a n in
         opt-given @ 0 == if 0 ret end
-        0 opt-given @ List.count@ for opt-given @ opt-given @ List.count@ r@ - list-text a n s= or end
+        0 opt-given @ CtList.count@ for opt-given @ opt-given @ CtList.count@ r@ - list-text a n s= or end
     end
 end
 

@@ -247,6 +247,17 @@ word sf-word?
     end
 end
 
+# NAME(TYPE ...) of a type of one cell that takes types, one of them not read
+# yet.
+[*, addr:ptr | n:int] -> [* | bool]
+word sf-later-part?
+    2dup kd-bracket let a n i in
+        i 0 == or-if i n == or-if a n + 1 - u8@ ')' != end end if 0 ret end
+        a i file @ kd-resolve dup 0 < if drop 0 ret end
+        dup kd-takes 0 != swap kd-cells 1 == and
+    end
+end
+
 # The token as a field's type: its size, how it is read and written, the
 # struct it is (an id, -1: none), whether it is one of the types whose words
 # are made when they are used.
@@ -260,7 +271,7 @@ word sf-type
         n 1 > and-if a n + 1 - u8@ '*' == end if 8 1 -1 1 1 ret end
         a n file @ kd-resolve
         let k in
-            k 0 >= if
+            k 0 >= and-if a n struct-name @ struct-name-len @ s= not end if
                 # (a variant's record is not in the struct: its address is)
                 k kd-ent Kind.struct@ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
@@ -270,8 +281,28 @@ word sf-type
         end
         # (a struct whose name is another kind's)
         a n sr-find dup 0 >= if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end drop
+        # (`List(Person)` of a struct that comes later, as `Person*` may)
+        a n sf-later-part? if 8 1 -1 1 1 ret end
     end
     0 0 0 0 0
+end
+
+# The bracket at p holds an effect (`ptr(int -> int)`), no type (`ptr(float)`).
+[* | p:ptr] -> [* | bool]
+word sf-arrow?
+    0 let p open in
+        while p src-end @ < do
+            p u8@
+            match
+                ['('] => 1 open+!
+                [')'] => -1 open+! open 0 == if 0 ret end
+                ['-'] => p 1 + u8@ '>' == if 1 ret end
+                [_] =>
+            end
+            1 p+!
+        end
+        0
+    end
 end
 
 # `(int int -> int)`, a quotation with that effect, or `ptr(int -> int)`, a
@@ -280,7 +311,7 @@ end
 word sf-code-type
     tok @ 0
     let from depth in
-        "ptr" tok= and-if from 3 + u8@ '(' == end if token
+        "ptr" tok= and-if from 3 + u8@ '(' == and-if from 3 + sf-arrow? end end if token
         elif "(" tok= not if 0 0 ret end
         begin
             "(" tok= if 1 depth+! end
@@ -384,7 +415,11 @@ word field-read
         token
         sf-code-type
         let ta tn in
-        tn if 8 1 -1 1 1 else sf-type end
+        tn if 8 1 -1 1 1 else
+            # (`field friends List(Person)` in Person: the struct's own name is a type)
+            peek-token "(" s= if struct-name @ struct-name-len @ 0 kd-struct 0 kd-token-brackets end
+            sf-type
+        end
         let size acc st new ok in
             ok not if fa fn sf-type-error off ret end
             fa fn st sf-holds-open? if off ret end

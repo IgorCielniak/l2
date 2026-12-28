@@ -169,8 +169,8 @@ word put-live-info
     "" live-path str-text live-str
     "    dq 1" say
     in-path @ dup strlen live-path str-text live-str
-    "    dq " put live-defs @ List.count@ put-dec nl
-    live-defs @ List.count@ for i in live-defs @ i list-at Value.payload@ str-text live-str end
+    "    dq " put live-defs @ CtList.count@ put-dec nl
+    live-defs @ CtList.count@ for i in live-defs @ i list-at Value.payload@ str-text live-str end
     "    dq " put live-incs @ put-dec nl
     live-incs @ for i in
         ct-tb-n @
@@ -179,8 +179,8 @@ word put-live-info
             s tb-take str-text live-str
         end
     end
-    "    dq " put plg-list @ if plg-list @ List.count@ else 0 end put-dec nl
-    plg-list @ if plg-list @ List.count@ for i in plg-list @ i list-at Value.payload@ str-text live-str end end
+    "    dq " put plg-list @ if plg-list @ CtList.count@ else 0 end put-dec nl
+    plg-list @ if plg-list @ CtList.count@ for i in plg-list @ i list-at Value.payload@ str-text live-str end end
     0 nfiles @ for i in i live-file? if 1 + end end
     "    dq " put put-dec nl
     nfiles @ for i in

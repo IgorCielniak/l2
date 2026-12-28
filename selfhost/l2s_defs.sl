@@ -57,7 +57,7 @@ word link-entry
 end
 
 # The definition's handle (nil: none).
-[*, map:Map, key-addr:ptr, key-n:int | entry:Entry] -> [*]
+[*, map:CtMap, key-addr:ptr, key-n:int | entry:Entry] -> [*]
 word map-handle
     let m ka kn e in
         e if m ka kn 11 e map-sput else m ka kn 7 0 map-sput end

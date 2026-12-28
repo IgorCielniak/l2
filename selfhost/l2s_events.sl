@@ -8,7 +8,7 @@
 # matches, given its own copy of the event.
 
 # An event's map, checked (the word's name in the error).
-[*, addr:ptr | n:int] -> [* | map:Map]
+[*, addr:ptr | n:int] -> [* | map:CtMap]
 word cpop-event
     let wa wn in
         cpop
@@ -100,9 +100,9 @@ word b-event-payload-get
     end
 end
 
-[*, map:Map, kind:int | payload:any] -> [*, kind:int, payload:any | bool]
+[*, map:CtMap, kind:int | payload:any] -> [*, kind:int, payload:any | bool]
 word map-find-value
-    let m:Map kk kp in
+    let m:CtMap kk kp in
         m kk kp map-find
         dup 0 < if
             drop 7 0 0 ret
@@ -121,7 +121,7 @@ word b-event-payload-set
 end
 
 # A subscription's handle ({event-subscription: number}).
-[*] -> [* | handle:Map]
+[*] -> [* | handle:CtMap]
 word sub-handle
     map-make dup "event-subscription" 0 sub-id @ map-sput
 end
@@ -262,9 +262,9 @@ end
 [*] -> [*]
 word b-event-emit-object
     "ct-event-emit-object" cpop-event
-    let m:Map in
-        m.keys@ List.count@ for
-            m.keys@ m.keys@ List.count@ r@ - list-at val@
+    let m:CtMap in
+        m.keys@ CtList.count@ for
+            m.keys@ m.keys@ CtList.count@ r@ - list-at val@
             let k v in
                 k 1 != or-if
                     v str-text "event" s= v str-text "payload" s= or v str-text "timestamp_ns" s= or not
@@ -371,7 +371,7 @@ word ev-nested-dispatch
 end
 
 # The handler running, as an error names it.
-[*] -> [* | map:Map]
+[*] -> [* | map:CtMap]
 word ev-context
     map-make map-make
     let m hd in
@@ -426,7 +426,7 @@ global ev-ran       # the handlers run so far (each may keep what it was given)
 # ev-publish of a payload the compiler made for it alone: the memory from the
 # map on is free again when no handler took the event (a stream of
 # compile-time calls has millions).
-[*, addr:ptr, n:int | payload:Map] -> [*]
+[*, addr:ptr, n:int | payload:CtMap] -> [*]
 word ev-publish-own
     ev-ran @
     let pl ran in pl ev-publish pl ran ev-spent end
@@ -434,14 +434,14 @@ end
 
 # An event's payload, the last thing made in compile-time memory, is free
 # again when no handler ran since ev-ran was that.
-[*, payload:Map | ran:int] -> [*]
+[*, payload:CtMap | ran:int] -> [*]
 word ev-spent
     ev-ran @ == if ct-give-back else drop end
 end
 
 # The event published: each subscription whose pattern
 # matches its name runs its handler with its own copy of it.
-[*, addr:ptr, n:int | payload:Map] -> [*]
+[*, addr:ptr, n:int | payload:CtMap] -> [*]
 word ev-publish
     let na nn pl in
         ev-quiet? if
@@ -1219,7 +1219,7 @@ end
 
 # compile.recovery.end
 # {diagnostic, recovery, outcome[, terminal-diagnostic]}.
-[*, outcome-a:ptr, outcome-n:int, terminal:Map, attempt:any | limit:any] -> [*]
+[*, outcome-a:ptr, outcome-n:int, terminal:CtMap, attempt:any | limit:any] -> [*]
 word rec-end-publish
     let oa on t at lim in
         map-make
@@ -1304,8 +1304,8 @@ end
 word ct-break-check
     let ea en in
         0
-        ct-breaks @ List.count@ for
-            ct-breaks @ ct-breaks @ List.count@ r@ - list-text ea en s= or
+        ct-breaks @ CtList.count@ for
+            ct-breaks @ ct-breaks @ CtList.count@ r@ - list-text ea en s= or
         end
         not if ret end
         ct-tb-n @
@@ -2090,7 +2090,7 @@ word ct-builtin-id
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
         ["ct-parser-inject-end"] => 449 ["ct-lang-set-token-hook-words"] => 450 ["ct-parser-top-code"] => 451
         ["token-effect"] => 452
-        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
+        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-kind-top"] => 453
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -2433,7 +2433,7 @@ end
 [*] -> [*]
 word b-string-join
     cpop-text 2 cpop-kind ct-tb-n @
-    let sa sn l:List s in
+    let sa sn l:CtList s in
         l.count@ for
             l l.count@ r@ - list-at val@
             swap 1 != if
@@ -2477,9 +2477,9 @@ word b-list-set
 end
 
 # (the list) value found?: the last or first value taken.
-[*, list:List | front:int] -> [*]
+[*, list:CtList | front:int] -> [*]
 word list-take
-    let l:List front in
+    let l:CtList front in
         2 l cpush
         l.count@ 0 == if
             7 0 cpush 0 cpush-int ret
@@ -2498,7 +2498,7 @@ end
 [*] -> [*]
 word b-list-push-front
     cpop 2 cpop-kind
-    let k v l:List in
+    let k v l:CtList in
         l 7 0 list-push
         l.count@ 1 - for
             l r@ list-at
@@ -2512,7 +2512,7 @@ end
 [*] -> [*]
 word b-list-reverse
     2 cpop-kind 0
-    let l:List i in
+    let l:CtList i in
         while i l.count@ i - 1 - < do
             l i list-at val@ l l.count@ i - 1 - list-at val@
             l i list-at rot rot val-put
@@ -2527,7 +2527,7 @@ end
 word b-list-extend
     2 cpop-kind 2 cpop-kind
     let src dst in
-        src List.count@
+        src CtList.count@
         let k in
             k for
                 dst src k r@ - list-at val@ list-push
@@ -2543,10 +2543,10 @@ word b-list-clone
 end
 
 # A copy (the values themselves shared).
-[* | list:List] -> [* | list:List]
+[* | list:CtList] -> [* | list:CtList]
 word list-copy
-    dup List.count@ 1 max list-sized
-    let src:List l:List in
+    dup CtList.count@ 1 max list-sized
+    let src:CtList l:CtList in
         src.items@ l.items@ src.count@ Value.size * copy-bytes
         src.count@ l.count!
         l
@@ -2554,9 +2554,9 @@ word list-copy
 end
 
 # Value i taken out, the ones after it moved down.
-[*, list:List | i:int] -> [*]
+[*, list:CtList | i:int] -> [*]
 word list-delete
-    let l:List i in
+    let l:CtList i in
         l.items@ i Value.[]
         dup Value.size + swap l.count@ i - 1 - Value.size * copy-bytes
         -1 l.count+!
@@ -2589,10 +2589,10 @@ word val-eq?
     end
 end
 
-[*, List | List] -> [* | int]
+[*, CtList | CtList] -> [* | int]
 word list-eq?
     0
-    let a:List b:List i in
+    let a:CtList b:CtList i in
         a.count@ b.count@ != if
             0 ret
         end
@@ -2607,10 +2607,10 @@ word list-eq?
 end
 
 # The first value equal to it, or -1.
-[*, list:List, kind:int | payload:any] -> [* | i:int]
+[*, list:CtList, kind:int | payload:any] -> [* | i:int]
 word list-index
     0
-    let l:List k v i in
+    let l:CtList k v i in
         while i l.count@ < do
             l i list-at val@ k v val-eq? if
                 i ret
@@ -2625,8 +2625,8 @@ end
 # first set, and the index of its keys (0: none): for 16 keys or more, how
 # many of them it holds, its slots, and in each a key's number from 1.
 
-[*] -> [* | map:Map]
-word map-alloc Map.size ct-alloc dup 0 Map.index! end
+[*] -> [* | map:CtMap]
+word map-alloc CtMap.size ct-alloc dup 0 CtMap.index! end
 
 [*, kind:int | payload:any] -> [* | h:int]
 word key-hash
@@ -2657,11 +2657,11 @@ word map-index-add
 end
 
 # The index of the map's keys, when they are 16 or more, made or completed.
-[* | map:Map] -> [*]
+[* | map:CtMap] -> [*]
 word map-indexed
-    let m:Map in
-        m.keys@ List.count@ 16 < if ret end
-        m.keys@ List.count@ m.index@
+    let m:CtMap in
+        m.keys@ CtList.count@ 16 < if ret end
+        m.keys@ CtList.count@ m.index@
         let n x:MapIndex in
             x if x.count@ 2 * x.room@ >= n 2 * x.room@ > or else 1 end if
                 64 while dup n 4 * < do 2 * end
@@ -2682,23 +2682,23 @@ end
 
 # The index of a copy of the map: the same one (it has the keys' numbers, by
 # the hash of what they are).
-[*, from:Map | to:Map] -> [*]
+[*, from:CtMap | to:CtMap] -> [*]
 word map-index-copy
-    let from:Map to:Map in
+    let from:CtMap to:CtMap in
         from.index@
         let x:MapIndex in
-            x if x.count@ from.keys@ List.count@ != else 1 end if to map-indexed ret end
+            x if x.count@ from.keys@ CtList.count@ != else 1 end if to map-indexed ret end
             x.room@ 8 * MapIndex.size +
             let n in n ct-alloc dup to.index! x swap n copy-bytes end
         end
     end
 end
 
-[*] -> [* | map:Map]
+[*] -> [* | map:CtMap]
 word map-make
     map-alloc
-    dup list-make Map.keys!
-    dup list-make Map.vals!
+    dup list-make CtMap.keys!
+    dup list-make CtMap.vals!
 end
 
 # A key (a string, an integer or nil).
@@ -2715,12 +2715,12 @@ word map-key-check
 end
 
 # The key's index, or -1.
-[*, map:Map, kind:int | payload:any] -> [* | i:int]
+[*, map:CtMap, kind:int | payload:any] -> [* | i:int]
 word map-find
-    let m:Map k v in
+    let m:CtMap k v in
         # (a lookup allocates nothing: the index is map-put's)
         m.index@ let x:MapIndex in
-            x if x.count@ m.keys@ List.count@ != else 1 end if m.keys@ k v list-index ret end
+            x if x.count@ m.keys@ CtList.count@ != else 1 end if m.keys@ k v list-index ret end
             x.room@ 1 - k v key-hash over band
             let t h in
                 while x MapIndex.size + h 8 * + @ dup do
@@ -2735,9 +2735,9 @@ word map-find
     end
 end
 
-[*, map:Map, kk:int, kp:StrRec, vk:int | vp:any] -> [*]
+[*, map:CtMap, kk:int, kp:StrRec, vk:int | vp:any] -> [*]
 word map-put
-    let m:Map kk kp vk vp in
+    let m:CtMap kk kp vk vp in
         m kk kp map-find
         dup 0 >= if
             m.vals@ swap list-at vk vp val-put
@@ -2750,14 +2750,14 @@ word map-put
     end
 end noinline
 
-[*, Map | Map] -> [* | int]
+[*, CtMap | CtMap] -> [* | int]
 word map-eq?
     0
-    let a:Map b:Map i in
-        a.keys@ List.count@ b.keys@ List.count@ != if
+    let a:CtMap b:CtMap i in
+        a.keys@ CtList.count@ b.keys@ CtList.count@ != if
             0 ret
         end
-        while i a.keys@ List.count@ < do
+        while i a.keys@ CtList.count@ < do
             b a.keys@ i list-at val@ map-find
             dup 0 < if
                 drop 0 ret
@@ -2783,7 +2783,7 @@ end
 [*] -> [*]
 word b-map-get
     cpop 8 cpop-kind >r map-key-check r>
-    let kk kp m:Map in
+    let kk kp m:CtMap in
         kk 1 == if kp str-text bc-time-key end
         m kk kp map-find
         dup 0 < if
@@ -2801,7 +2801,7 @@ end
 [*] -> [*]
 word b-map-delete
     cpop 8 cpop-kind >r map-key-check r>
-    let kk kp m:Map in
+    let kk kp m:CtMap in
         m kk kp map-find
         let i in
             i 0 >= if
@@ -2817,9 +2817,9 @@ end
 [*] -> [*]
 word b-map-merge
     8 cpop-kind 8 cpop-kind 0
-    let src:Map dst i in
+    let src:CtMap dst i in
         src dst != if
-            while i src.keys@ List.count@ < do
+            while i src.keys@ CtList.count@ < do
                 dst src.keys@ i list-at val@ src.vals@ i list-at val@ map-put
                 1 i+!
             end
@@ -2832,7 +2832,7 @@ end
 word b-map-clone
     8 cpop-kind
     map-alloc
-    let m:Map o:Map in
+    let m:CtMap o:CtMap in
         m.keys@ list-copy o.keys!
         m.vals@ list-copy o.vals!
         m o map-index-copy
@@ -2841,10 +2841,10 @@ word b-map-clone
 end
 
 # Lists and maps in it copied too.
-[* | list:List] -> [* | list:List]
+[* | list:CtList] -> [* | list:CtList]
 word list-deep
     list-copy 0
-    let o:List i in
+    let o:CtList i in
         while i o.count@ < do
             o.items@ i Value.[]
             let v:Value in
@@ -2865,11 +2865,11 @@ word handle-kind-in
             k ret
         end
         k 8 == if
-            2 v Map.vals@ handle-kind-in ret
+            2 v CtMap.vals@ handle-kind-in ret
         end
         k 2 == if
-            v List.count@ for
-                v v List.count@ r@ - list-at dup Value.kind@ swap Value.payload@ handle-kind-in
+            v CtList.count@ for
+                v v CtList.count@ r@ - list-at dup Value.kind@ swap Value.payload@ handle-kind-in
                 dup if
                     ret
                 end
@@ -2888,8 +2888,8 @@ word deep-copy
         end
         k 8 == if
             map-alloc
-            dup v Map.keys@ list-copy Map.keys!
-            dup v Map.vals@ list-deep Map.vals!
+            dup v CtMap.keys@ list-copy CtMap.keys!
+            dup v CtMap.vals@ list-deep CtMap.vals!
             v over map-index-copy
             8 swap ret
         end
@@ -2906,7 +2906,7 @@ end
 [*] -> [*]
 word b-list-insert
     cpop "[ct-argument-type] list-insert expects an integer index" 0 cpop-int-as 2 cpop-kind
-    let k v i l:List in
+    let k v i l:CtList in
         i 0 < if
             l.count@ i+!
         end
@@ -2952,7 +2952,7 @@ end
 word b-list-slice
     "[ct-argument-type] list-slice expects an integer index" 0 cpop-int-as
     "[ct-argument-type] list-slice expects an integer index" 0 cpop-int-as 2 cpop-kind list-make
-    let e s l:List o in
+    let e s l:CtList o in
         s l.count@ slice-bound e l.count@ slice-bound
         let from till in
             while from till < do
@@ -3058,7 +3058,7 @@ word b-inject
     flush-direct o-init
     pl-top @ if pos-settle end
     2 cpop-kind ct-tb-n @ tr-n @ -1
-    let l:List s r0 pl in
+    let l:CtList s r0 pl in
         l.count@ for
             l l.count@ r@ - list-at val@
             over 3 != if
@@ -3083,7 +3083,7 @@ word b-inject
                 # (a token hook's: its frame after its chain)
                 hk-frame @ if
                     v xm-frame-of list-make
-                    let pc:List ch in
+                    let pc:CtList ch in
                         pc if
                             0
                             let i in
@@ -3197,9 +3197,9 @@ word text<
 end
 
 # The string into the sorted list of strings.
-[*, list:List | rec:StrRec] -> [*]
+[*, list:CtList | rec:StrRec] -> [*]
 word sorted-insert
-    let l:List s in
+    let l:CtList s in
         l 7 0 list-push
         l.count@ 1 -
         let i in
@@ -3221,7 +3221,7 @@ end
 # The names of the compile-time built-ins (words of the dictionary, so listed
 # by ct-definition-list-names) that start with the prefix, into the sorted
 # list.
-[*, prefix-addr:ptr, prefix-n:int | list:List] -> [*]
+[*, prefix-addr:ptr, prefix-n:int | list:CtList] -> [*]
 word add-builtins
     let pa pn l in
         "CT _meta-runtime-source ct-control-add-close-op ct-control-depth " pa pn l add-builtin-names
@@ -3265,7 +3265,7 @@ word add-builtins
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa pn l add-builtin-names
         "ct-output-set-text-preamble ct-parser-checkpoint " pa pn l add-builtin-names
-        "ct-parser-collect-block ct-scope-exit ct-scope-on-exit ct-kind-define ct-kind-fields ct-kind-info ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa pn l add-builtin-names
+        "ct-parser-collect-block ct-scope-exit ct-scope-on-exit ct-kind-define ct-kind-fields ct-kind-info ct-kind-top ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa pn l add-builtin-names
         "ct-parser-clear-token-hook ct-parser-collect-balanced " pa pn l add-builtin-names
         "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa pn l add-builtin-names
         "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa pn l add-builtin-names
@@ -3326,7 +3326,7 @@ end
 
 # The names in the text (a space after
 # each) that start with the prefix and no definition has, into the list.
-[*, addr:ptr, n:int, prefix-addr:ptr, prefix-n:int | list:List] -> [*]
+[*, addr:ptr, n:int, prefix-addr:ptr, prefix-n:int | list:CtList] -> [*]
 word add-builtin-names
     let ta tn pa pn l in
         0
@@ -3430,7 +3430,7 @@ word macro-entry?
 end
 
 # A macro's parameters' names.
-[* | entry:Entry] -> [* | list:List]
+[* | entry:Entry] -> [* | list:CtList]
 word macro-param-list
     Entry.body_x@ list-make 0
     let pb:Names l i in
@@ -3546,12 +3546,12 @@ word syn-ao
 end
 
 # The value of the map's string key.
-[*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload:any | bool]
+[*, map:CtMap, addr:ptr | n:int] -> [*, kind:int, payload:any | bool]
 word map-lookup
-    let m:Map a n in
+    let m:CtMap a n in
         # (a small one, as a control frame is: no string made to look with)
         m.index@ 0 == if
-            m.keys@ List.count@ for i in
+            m.keys@ CtList.count@ for i in
                 m.keys@ i list-at let c:Value in
                     c.kind@ 1 == if
                         c.payload@ str-text a n s= if m.vals@ i list-at val@ 1 ret end
@@ -3606,9 +3606,9 @@ word b-macro-metadata
 end
 
 # The macro made again, of these parameters and body.
-[*, e:Entry, pl:List | body:StrRec] -> [*]
+[*, e:Entry, pl:CtList | body:StrRec] -> [*]
 word macro-redefine-read
-    let e pl:List body in
+    let e pl:CtList body in
         # (its source the declaration's)
         e e ds-copy
         pl.count@ Text.size * Names.name.offset + ct-alloc
@@ -3647,7 +3647,7 @@ end
 
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
-[*, entry:Entry, list:List | rec:StrRec] -> [*]
+[*, entry:Entry, list:CtList | rec:StrRec] -> [*]
 word macro-redefine
     pl-off @ pl-off 1 ! >r macro-redefine-read r> pl-off swap !
 end
@@ -3847,7 +3847,7 @@ word b-asm-by-name
     end
 end
 
-[*, list:List, name-addr:ptr, name-n:int, kind:int | payload:any] -> [*]
+[*, list:CtList, name-addr:ptr, name-n:int, kind:int | payload:any] -> [*]
 word op-push
     let l a n k v in
         map-make
@@ -3987,7 +3987,7 @@ word body-log-list
 end
 
 # An op of a line of a body's ops text (as the preview writes it).
-[*, list:List, addr:ptr | n:int] -> [*]
+[*, list:CtList, addr:ptr | n:int] -> [*]
 word body-log-line
     let l ta tn in
         ta u8@ '"' == if
@@ -4010,7 +4010,7 @@ end
 
 # The ops of a quotation's text (its lines, each after a newline and an
 # indent).
-[*, list:List, addr:ptr | n:int] -> [*]
+[*, list:CtList, addr:ptr | n:int] -> [*]
 word body-log-lines
     let l a n in
         0
@@ -4031,7 +4031,7 @@ word body-log-lines
 end
 
 # An op logged, as ct-definition-body gives it.
-[*, list:List | rec:LogOp] -> [*]
+[*, list:CtList | rec:LogOp] -> [*]
 word body-log-op
     let l r:LogOp in
         r body-log-side r.a@ r.n@
@@ -4110,7 +4110,7 @@ end
 
 # The definition's ops as the parser made them, from the ops logged when it
 # was read (0: none were).
-[* | entry:Entry] -> [* | list:List]
+[* | entry:Entry] -> [* | list:CtList]
 word body-log-ops
     lw-rec
     let r:Def in
@@ -4316,7 +4316,7 @@ end
 inline :asm ct-ms { lea rax, [rel l2s_vars + 0xe80] } ;         # a macro's state before a change to it
 
 # A macro's parameters, body text and metadata.
-[* | entry:Entry] -> [* | map:Map]
+[* | entry:Entry] -> [* | map:CtMap]
 word macro-state
     map-make
     let e:Entry m in
@@ -4388,7 +4388,7 @@ end
 # "update"} of the definition changed (its records before and after, what
 # its name selected before and selects now) and definition.selection.changed
 # when that changed.
-[*, entry:Entry, before:Map, after:Map, prev:Entry | cur:Entry] -> [*]
+[*, entry:Entry, before:CtMap, after:CtMap, prev:Entry | cur:Entry] -> [*]
 word update-events
     let e:Entry before after prev cur in
         "definition.candidates.changed" ev-wanted? if
@@ -4454,7 +4454,7 @@ end
 
 # The list's i-th value is the `(` of a q( written so: another word than
 # the `q (` of a program with a word q.
-[*, list:List | i:int] -> [* | bool]
+[*, list:CtList | i:int] -> [* | bool]
 word q-paren?
     let l i in
         i 0 > and-if l i 1 - list-at Value.kind@ 3 == l i list-at Value.kind@ 3 == and end not if 0 ret end
@@ -4469,7 +4469,7 @@ end
 [*] -> [*]
 word b-list-syntax
     2 cpop-kind ct-tb-n @
-    let l:List s in
+    let l:CtList s in
         o-init so-obn @
         let b in
             l.count@ for
@@ -4645,7 +4645,7 @@ word ct-output-lines
             end
         end
         nip 0
-        let l:List i in
+        let l:CtList i in
             while i l.count@ < do
                 l i list-at Value.kind@ 1 != if
                     ct-tb-n @
@@ -4669,7 +4669,7 @@ word ct-output-lines
 end
 
 # The tokens' Syntax.
-[* | list:List] -> [* | syntax:any]
+[* | list:CtList] -> [* | syntax:any]
 word tokens-syntax
     2 swap cpush b-list-syntax cpop nip
 end
@@ -4678,7 +4678,7 @@ end
 [*] -> [*]
 word b-syntax-get
     "[ct-argument-type] syntax-get expects an integer index" 0 cpop-int-as cpop-syntax syntax-tokens
-    let i l:List in
+    let i l:CtList in
         i 0 < if
             l.count@ i+!
         end
@@ -4694,7 +4694,7 @@ end
 word b-syntax-slice
     "[ct-argument-type] syntax-slice expects an integer index" 0 cpop-int-as
     "[ct-argument-type] syntax-slice expects an integer index" 0 cpop-int-as cpop-syntax syntax-tokens list-make
-    let e st l:List out in
+    let e st l:CtList out in
         st l.count@ slice-bound
         let i in
             while i e l.count@ slice-bound < do
@@ -4729,7 +4729,7 @@ word b-expected
     cpop
     let k v in
         k 2 == if
-            v List.count@ 0 == if
+            v CtList.count@ 0 == if
                 "[ct-argument-invalid] ct-parser-expected: expected list must not be empty" fail-tok
             end
             v
@@ -4737,7 +4737,7 @@ word b-expected
             list-make dup k v list-push
         end
         lex-state tok-count @
-        let l:List c e ln d mf t n tl otc in
+        let l:CtList c e ln d mf t n tl otc in
             token
             tok-len @ 0 != if
                 0
@@ -5211,12 +5211,11 @@ word ct-builtin
         [118] =>
             cpop-vm-string str-text
             raised-note
-            dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ !
             ct-tb-n @
             let a n s in
                 a n msg-code? not if "[ct-parser-error-raised] " tb-append end
                 a n tb-append
-                s tb-take str-text 0 0 dsp-file @ dsp-line @ fail-at
+                s tb-take str-text fail-at-dsp
             end
         [120] => 7 0 cpush
         [121] => cpop drop 7 == cpush-int
@@ -5226,11 +5225,11 @@ word ct-builtin
         [131] => b-map-set
         [132] => b-map-get
         [133] => b-map-has
-        [134] => 8 cpop-kind Map.keys@ List.count@ cpush-int
-        [135] => 8 cpop-kind Map.keys@ List.count@ 0 == cpush-int
-        [136] => 8 cpop-kind dup Map.keys@ 0 List.count! dup Map.vals@ 0 List.count! dup 0 Map.index! 8 swap cpush
+        [134] => 8 cpop-kind CtMap.keys@ CtList.count@ cpush-int
+        [135] => 8 cpop-kind CtMap.keys@ CtList.count@ 0 == cpush-int
+        [136] => 8 cpop-kind dup CtMap.keys@ 0 CtList.count! dup CtMap.vals@ 0 CtList.count! dup 0 CtMap.index! 8 swap cpush
         [137] => 2 8 cpop-kind @ list-copy cpush
-        [138] => 2 8 cpop-kind dup bc-map-times Map.vals@ list-copy cpush
+        [138] => 2 8 cpop-kind dup bc-map-times CtMap.vals@ list-copy cpush
         [139] => b-map-clone
         [140] => b-map-delete
         [141] => b-map-merge
@@ -5425,7 +5424,7 @@ word ct-builtin
         [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
         [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand [448] => b-cells-string [449] => b-inject-end [450] => b-hook-words [451] => b-top-code [452] => 8 b-expand
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
-        [373] => b-kind-define [374] => b-kind-info
+        [373] => b-kind-define [374] => b-kind-info [453] => b-kind-top
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
         [378] => b-kind-fields [379] => b-macro-metadata
         [_] => "compile-time code: an unknown built-in" fail-tok

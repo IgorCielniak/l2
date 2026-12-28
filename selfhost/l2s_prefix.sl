@@ -935,7 +935,7 @@ end
 word pi-import
     pi-file @ 0 == file @ pi-file @ != or pi-nimps @ PI-IMPORTS >= or if ret end
     pi-imps @ pi-nimps @ 16 * +
-    dup tok-line @ ! 8 + bc-deps @ if bc-deps @ List.count@ else 0 end !
+    dup tok-line @ ! 8 + bc-deps @ if bc-deps @ CtList.count@ else 0 end !
     pi-nimps 1 +!
 end
 
@@ -1302,7 +1302,7 @@ word pi-save
     pi-amount PI-LEAST < if "less than 200 KB of text is before it" pi-no ret end
     pi-amount pi-base @ == if ret end
     pi-amount pi-base @ - PI-MORE < if "less than 100 KB of text is between it and the last image" pi-no ret end
-    pi-changed @ 0 >= if bc-deps @ List.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
+    pi-changed @ 0 >= if bc-deps @ CtList.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
     # (no errors, no effects, nothing half read, nothing of this process alone;
     # what was told is in the image, see pi-continue)
     bc-notes @ dg-errs @ or if "a message was told before it that the cache does not keep" pi-no ret end
@@ -1473,7 +1473,7 @@ word pi-prune
         begin
             bc-dir @ dir-names 0 0 0
             let l total oldest at in
-                l List.count@ for i in
+                l CtList.count@ for i in
                     l i list-text
                     let a n in
                         a n ".image" ends_with? not and-if a n ".image." text-find 0 >= end if
@@ -1510,8 +1510,8 @@ end
 word pi-dep-id
     let i in
         bc-deps @ i list-text 1 - swap 1 + swap bc-dep-id
-        bc-ids @ i list-at bc-ids @ dup List.count@ 1 - list-at Value.payload@ Value.payload!
-        bc-ids @ dup List.count@ 1 - List.count!
+        bc-ids @ i list-at bc-ids @ dup CtList.count@ 1 - list-at Value.payload@ Value.payload!
+        bc-ids @ dup CtList.count@ 1 - CtList.count!
     end
 end
 
@@ -1520,7 +1520,7 @@ end
 # keep nothing).
 [*] -> [*]
 word pi-renew-ids
-    pi-head @ bc-deps @ List.count@
+    pi-head @ bc-deps @ CtList.count@
     let h:PrefixHead n in
         1
         let i in

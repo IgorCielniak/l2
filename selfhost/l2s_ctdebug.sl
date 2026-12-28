@@ -759,10 +759,10 @@ word cd-value
         k 1 == if v str-text '"' cd-quoted ret end
         k 2 == if
             '[' tb-byte
-            v List.count@ for i in
+            v CtList.count@ for i in
                 i if ", " tb-append end
                 s CD_VALUE cd-cut? d 6 > or if "..." tb-append break end
-                v List.items@ i Value.[] val@ s d 1 + cd-value
+                v CtList.items@ i Value.[] val@ s d 1 + cd-value
             end
             ']' tb-byte ret
         end
@@ -781,11 +781,11 @@ word cd-value
         k 7 == if "nil" tb-append ret end
         k 8 == if
             '{' tb-byte
-            v Map.keys@ List.count@ for i in
+            v CtMap.keys@ CtList.count@ for i in
                 i if ", " tb-append end
                 s CD_VALUE cd-cut? d 6 > or if "..." tb-append break end
-                v Map.keys@ i list-at val@ s d 1 + cd-value ": " tb-append
-                v Map.vals@ i list-at val@ s d 1 + cd-value
+                v CtMap.keys@ i list-at val@ s d 1 + cd-value ": " tb-append
+                v CtMap.vals@ i list-at val@ s d 1 + cd-value
             end
             '}' tb-byte ret
         end

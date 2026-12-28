@@ -346,7 +346,7 @@ word def-kind-text
 end
 
 # The definition's record (as ct-definition-get's).
-[* | entry:Entry] -> [* | map:Map]
+[* | entry:Entry] -> [* | map:CtMap]
 word def-record
     map-make
     let e:Entry m in
@@ -816,7 +816,7 @@ end
 word b-def-set-flags
     let wa wn h in
         cpop
-        let k m:Map in
+        let k m:CtMap in
             k 8 != if
                 ct-tb-n @
                 let s in
@@ -825,9 +825,9 @@ word b-def-set-flags
                     s tb-take str-text fail-tok
                 end
             end
-            m.keys@ List.count@ for
-                m.keys@ m.keys@ List.count@ r@ - list-at val@
-                m.vals@ m.keys@ List.count@ r@ - list-at val@
+            m.keys@ CtList.count@ for
+                m.keys@ m.keys@ CtList.count@ r@ - list-at val@
+                m.vals@ m.keys@ CtList.count@ r@ - list-at val@
                 let yk yv xk xv in
                     yk 1 == and-if yv str-text def-flag-bit end 0 == if
                         ct-tb-n @
@@ -854,9 +854,9 @@ word b-def-set-flags
                     0 cpush-int ret
                 end
                 e ct-held-entry
-                m.keys@ List.count@ for
-                    m.keys@ m.keys@ List.count@ r@ - list-at val@ nip str-text def-flag-bit
-                    m.vals@ m.keys@ List.count@ r@ - list-at val@ nip
+                m.keys@ CtList.count@ for
+                    m.keys@ m.keys@ CtList.count@ r@ - list-at val@ nip str-text def-flag-bit
+                    m.vals@ m.keys@ CtList.count@ r@ - list-at val@ nip
                     let bit on in
                         on if
                             bit 4 == if e.flags@ 0x8000000 -1 bxor band e.flags! end
@@ -1418,7 +1418,7 @@ end
 
 # The tokens from position lo to hi (the reader left where
 # it is): those read from the log, the rest read ahead.
-[*, lo:int | hi:int] -> [* | list:List]
+[*, lo:int | hi:int] -> [* | list:CtList]
 word tokens-between
     flush-direct
     over tok-logged? if
@@ -1442,7 +1442,7 @@ word tokens-between
                 i hi < if
                     # (past the tokens read: read ahead)
                     i hi tokens-ahead
-                    let more:List in
+                    let more:CtList in
                         0
                         let j in
                             while j more.count@ < do
@@ -1462,7 +1462,7 @@ end
 
 # The tokens from position lo to hi read again (from where
 # the reader was at lo) or ahead.
-[*, lo:int | hi:int] -> [* | list:List]
+[*, lo:int | hi:int] -> [* | list:CtList]
 word tokens-ahead
     tok-count @ lex-state at-end @ list-make
     let lo hi tc c e l d mf t n tl ae out in
@@ -1580,7 +1580,7 @@ word sep-len
 end
 
 # The separators, as set.
-[*] -> [* | list:List]
+[*] -> [* | list:CtList]
 word seps-list
     list-make
     nseps @ 0 < if

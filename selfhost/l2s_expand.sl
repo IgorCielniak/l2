@@ -385,10 +385,10 @@ word form-only
 end
 
 # The next token added to the list (0: the input ended).
-[* | list:List] -> [* | ok:bool]
+[* | list:CtList] -> [* | ok:bool]
 word df-next
     token
-    let l:List in
+    let l:CtList in
         tok-len @ 0 == if 0 ret end
         l 3 tok-value list-push
         1
@@ -396,10 +396,10 @@ word df-next
 end
 
 # The tokens of a body up to its `end`, that too.
-[* | list:List] -> [* | ok:bool]
+[* | list:CtList] -> [* | ok:bool]
 word df-body
     0 -1
-    let l:List depth elm in
+    let l:CtList depth elm in
         begin
             l df-next not if 0 ret end
             depth elm blk-step elm! dup depth! 0 < if 1 ret end
@@ -409,10 +409,10 @@ word df-body
 end
 
 # The tokens up to the first one of that text outside a quotation, that too.
-[*, list:List, addr:ptr | n:int] -> [* | ok:bool]
+[*, list:CtList, addr:ptr | n:int] -> [* | ok:bool]
 word df-until
     0
-    let l:List a n quoted in
+    let l:CtList a n quoted in
         begin
             l df-next not if 0 ret end
             "`" tok= if 1 quoted - quoted!
@@ -423,10 +423,10 @@ word df-until
 end
 
 # The tokens of an :asm definition up to the brace that closes its code.
-[* | list:List] -> [* | ok:bool]
+[* | list:CtList] -> [* | ok:bool]
 word df-asm
     0
-    let l:List depth in
+    let l:CtList depth in
         begin
             l df-next not if 0 ret end
             "{" tok= if 1 depth+!
@@ -441,9 +441,9 @@ end
 
 # The rest of the definition or block the token starts (its first token in the
 # list already), 1 when it starts none.
-[* | list:List] -> [* | ok:bool]
+[* | list:CtList] -> [* | ok:bool]
 word df-form
-    let l:List in
+    let l:CtList in
         "word" tok= if l df-next and-if l df-body end ret end
         ":asm" tok= if l df-asm ret end
         "macro" tok= if l ";" df-until ret end
@@ -459,7 +459,7 @@ end
 word b-collect-definitions
     flush-direct
     list-make 0 0 0
-    let parts:List private decl l:List in
+    let parts:CtList private decl l:CtList in
         begin
             token
             tok-len @ 0 == if break end
@@ -732,18 +732,21 @@ end
 
 global xi-used      # ct-parser-inject-as ran
 
-# The token's line and column, where it was written (of one
-# ct-parser-inject-as put in the input).
+# The token's line and column, where it was written (of one compile-time code
+# put in the input).
 [*] -> [*, line:any | col:int]
 word tok-at
-    xi-used @ if tok-place drop 1 + else tok-line @ tok-column end
+    xi-used @ or-if
+        file @ and-if tok @ file @ File.start@ >= tok @ file @ File.end@ < and end if 0
+        else tok @ addr-token 0 != end
+    end if tok-place drop 1 + else tok-line @ tok-column end
 end
 
 # And of the token dispatched last.
 [*] -> [*, line:any | col:int]
 word dsp-at
     xi-used @ if dsp @ addr-place let f p in f if f p file-line-of p col-of ret end end end
-    dsp-line @ dsp @ col-of
+    dsp-place drop
 end
 
 # An error at a token of such a text: where that was written.

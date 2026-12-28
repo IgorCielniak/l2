@@ -288,7 +288,7 @@ word str-list?
 end
 
 # A rewrite input's lexeme list (copied), for a message.
-[*, kind:int | payload:any] -> [* | list:List]
+[*, kind:int | payload:any] -> [* | list:CtList]
 word rw-input-list
     let k v in
         k v str-list? not if
@@ -305,7 +305,7 @@ end
 
 # A list of strings (copied; what it is, for
 # the message).
-[*, kind:int, payload:any, addr:ptr | n:int] -> [* | list:List]
+[*, kind:int, payload:any, addr:ptr | n:int] -> [* | list:CtList]
 word rw-strings
     let k v wa wn in
         k 2 != if
@@ -456,13 +456,13 @@ word rw-parse-repl
     end
 end
 
-[*, pattern:List | replacement:List] -> [* | rule:Rule]
+[*, pattern:CtList | replacement:CtList] -> [* | rule:Rule]
 word rw-compile
     144 ct-alloc
     let pat rep r:Rule in
         pat r.pattern! rep r.replacement!
-        pat List.count@ r.nelems!
-        pat List.count@ 1 max RuleElem.size * ct-alloc r.elems!
+        pat CtList.count@ r.nelems!
+        pat CtList.count@ 1 max RuleElem.size * ct-alloc r.elems!
         0 0
         let total i in
             while i pat @ < do
@@ -475,15 +475,15 @@ word rw-compile
                 "[rewrite-pattern-invalid] a rewrite pattern must match at least one token" rw-error
             end
         end
-        pat List.count@ 1 + 8 * ct-alloc r.least!
-        r.least@ pat List.count@ 8 * + 0 !
+        pat CtList.count@ 1 + 8 * ct-alloc r.least!
+        r.least@ pat CtList.count@ 8 * + 0 !
         pat @
         for
             r.least@ r@ 1 - 8 * +
             dup 8 + @ r.elems@ r@ 1 - RuleElem.[] RuleElem.min@ + !
         end
-        rep List.count@ r.nparts!
-        rep List.count@ 1 max RulePart.size * ct-alloc r.parts!
+        rep CtList.count@ r.nparts!
+        rep CtList.count@ 1 max RulePart.size * ct-alloc r.parts!
         0
         let i in
             while i rep @ < do
@@ -537,7 +537,7 @@ word rw-sort
 end
 
 # name and owner may be 0.
-[*, stage:int, name:any, pattern:List, replacement:List | owner:Pack] -> [* | id:int]
+[*, stage:int, name:any, pattern:CtList, replacement:CtList | owner:Pack] -> [* | id:int]
 word rw-register
     let st nm pat rep own in
         rw-changed
@@ -890,7 +890,7 @@ word rw-put
 end
 
 # The window's tokens start to end, as strings.
-[*, start:int | end:int] -> [* | list:List]
+[*, start:int | end:int] -> [* | list:CtList]
 word tw-strings
     list-make
     let a b l in
@@ -906,7 +906,7 @@ word tw-strings
 end
 
 # The replacement's lexemes.
-[* | rule:Rule] -> [* | list:List]
+[* | rule:Rule] -> [* | list:CtList]
 word rw-lexemes
     list-make
     let r:Rule out in
@@ -1145,7 +1145,7 @@ end
 # The sequence the rewrite would make, for the report: a run on a list's whole
 # list; the parser's tokens (those read before the match, the input's after it
 # to its end).
-[*, end:int | after:List] -> [* | list:List]
+[*, end:int | after:CtList] -> [* | list:CtList]
 word rw-loop-sequence
     list-make
     let en after l in
@@ -1203,7 +1203,7 @@ word rw-loop-sequence
 end
 
 # A rewrite repeating a sequence seen: its report kept, the error.
-[*, rule:Rule, end:int, after:List, step:int | seen:LoopSeen] -> [*]
+[*, rule:Rule, end:int, after:CtList, step:int | seen:LoopSeen] -> [*]
 word rw-loop-fail
     let r:Rule en after step seen:LoopSeen in
         map-make
@@ -1264,7 +1264,7 @@ word rw-loop-check
             w.used@ 0 == w.at@ wa != or w.from@ wb != or if
                 1 w.used! wa w.at! wb w.from! 0 w.kept!
                 # (its records' room kept from the place before)
-                w.seen@ dup if 0 List.count! else drop list-make w.seen! end
+                w.seen@ dup if 0 CtList.count! else drop list-make w.seen! end
                 w.seen@ 0 "" ct-str cnt 0 rw-seen-new list-push
             end
             w.kept@
@@ -1279,7 +1279,7 @@ word rw-loop-check
                     end
                     0
                     let ext i in
-                        while i w.seen@ List.count@ < do
+                        while i w.seen@ CtList.count@ < do
                             w.seen@ i list-at Value.payload@
                             let rec in
                                 ct-tb-n @
@@ -1308,7 +1308,7 @@ word rw-loop-check
                 let key in
                     0
                     let i in
-                        while i w.seen@ List.count@ < do
+                        while i w.seen@ CtList.count@ < do
                             w.seen@ i list-at Value.payload@
                             let rec in
                                 rec @ str-text key str-text s= if
@@ -1441,7 +1441,7 @@ end
 # A rewrite the parser applied in a file's text, its tokens matched start
 # to end there, the list its tokens (Applied; the text of its tokens after:
 # see rwp-text; see rw-preview).
-[*, start:ptr, end:ptr | list:List] -> [*]
+[*, start:ptr, end:ptr | list:CtList] -> [*]
 word rwp-add
     let a e l in
         rwp-tab @ 0 == if "rwp-tab" grow-table rwp-tab swap ! end
@@ -1493,7 +1493,7 @@ end
 
 # The list's tokens into ct-tb, a space before each but one at the start
 # of the row (rwp-ns).
-[* | list:List] -> [*]
+[* | list:CtList] -> [*]
 word rwp-list
     let l in
         0
@@ -1539,7 +1539,7 @@ global rwp-inj      # and those compile-time code gave
 # tokens: where, the tokens, the lines of the source around it and the tokens
 # they hold now (the file's, with the rewrites applied so far in their
 # places).
-[*, rule:Rule | list:List] -> [*]
+[*, rule:Rule | list:CtList] -> [*]
 word rw-preview
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let r:Rule l pa pn line col fr:File first last toks ntok s anc inj ninj in
@@ -1720,7 +1720,7 @@ end
 # A rewrite the parser applied, published
 # (rewrite.applied: its stage, handle, rule, the tokens before and after, its
 # priority, and where its first token is).
-[*, rule:Rule, after:List | end:int] -> [*]
+[*, rule:Rule, after:CtList | end:int] -> [*]
 word rw-applied
     let r:Rule after en in
         map-make
@@ -1778,7 +1778,7 @@ word sim-commit
                 rw-spatches @ 8 m list-push
             end
             rw-slist @ list-make
-            let old new:List in
+            let old new:CtList in
                 0
                 let i in
                     while i rw-spos @ < do
@@ -1995,7 +1995,7 @@ word rw-keep
     let m:RulesCopy in
         2 for i in
             m i 3 + RulesCopy.cells[]
-            dup @ let at l:List in
+            dup @ let at l:CtList in
                 l m i RulesCopy.pipes[] swap !
                 m i RulesCopy.items[] l.items@ ! m i RulesCopy.room[] l.room@ !
                 at l list-copy !
@@ -2014,7 +2014,7 @@ word rw-back
     let m:RulesCopy in
         2 for i in
             m i RulesCopy.pipes[] @ m i RulesCopy.cells[] 24 + @
-            let l:List c:List in
+            let l:CtList c:CtList in
                 m i RulesCopy.items[] @ l.items! m i RulesCopy.room[] @ l.room! c.count@ l.count!
                 c.items@ l.items@ c.count@ Value.size * copy-bytes
                 rw-pipes i 8 * + l !
@@ -2283,7 +2283,7 @@ word sim-window
 end
 
 # ct-rewrite-run-on-list's result and patches.
-[*, stage:int, list:List | limit:any] -> [*]
+[*, stage:int, list:CtList | limit:any] -> [*]
 word rw-simulate
     let st l lim in
         rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @ rw-lp-block RuleLoops.run@

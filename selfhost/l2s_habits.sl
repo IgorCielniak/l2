@@ -131,6 +131,9 @@ word gone-now
             ["with"] => "`let NAMES in ... end`: `NAME` is the value (`NAME @` before), `V NAME!` sets it (`NAME V !` before), `&NAME` is its address"
             ["upto"] => "`N for NAME in ... end`, NAME the index"
             ["foreachwith"] => "`LIST foreach let NAME in ... end end`"
+            ["da_foreach"] => "`foreach`, for a List and all else (`xs as List foreach` where its type is not known)"
+            ["strlist_foreach"] => "`foreach`, for a List(str) and all else (`xs as List(str) foreach` where its type is not known)"
+            ["foreach_gen"] => "`foreach`, which takes the generator: `dup foreach` when it is used after the loop (`dup as Gen foreach` where its type is not known)"
             [_] => ""
         end
     end

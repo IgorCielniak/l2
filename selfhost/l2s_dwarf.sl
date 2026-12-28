@@ -241,7 +241,7 @@ word dw-see-loop
 end
 
 # The members of enum.sl's type of that name: maps {name value ...} (0: none).
-[*, name:ptr | n:int] -> [* | members:List]
+[*, name:ptr | n:int] -> [* | members:CtList]
 word dw-members
     ct-tb-n @
     let a n b in
@@ -254,7 +254,7 @@ word dw-members
 end
 
 # An enum's or bits type's.
-[* | kind:int] -> [* | members:List]
+[* | kind:int] -> [* | members:CtList]
 word dw-named-members kd-name dw-members end
 
 # The type of a cell of the kind (-1: none).
@@ -807,7 +807,7 @@ word dw-enum-out
         k DW_T_KIND + dw-type-label ":" say
         pf-cfi-out 1 ! pf-cfi-pend 0 !
         k kd-form 8 == if 20 else 19 end pf-cfi-byte k kd-name dw-name-out 8 pf-cfi-byte
-        k dw-named-members let ms:List in
+        k dw-named-members let ms:CtList in
             ms.count@ for i in
                 ms i list-at Value.payload@ let m in
                     21 pf-cfi-byte m "name" pm-get str-text dw-name-out m "value" pm-get pf-dw-sleb
@@ -823,13 +823,13 @@ word dw-case-label "..@l2dw_c" put swap put-dec "_" put put-dec end
 
 # A variant's type: a struct for each case with fields, then the record, its
 # parts by the tag in the first cell.
-[*, struct:int | cases:List] -> [*]
+[*, struct:int | cases:CtList] -> [*]
 word dw-variant-out
-    let i cs:List in
+    let i cs:CtList in
         cs.count@ for c in
             cs c list-at Value.payload@ let m in
                 i c dw-case-label ":" say
-                m "fields" pm-get let fs:List in
+                m "fields" pm-get let fs:CtList in
                     pf-cfi-out 1 ! pf-cfi-pend 0 !
                     17 pf-cfi-byte m "name" pm-get str-text dw-name-out
                     fs if fs.count@ else 0 end 1 + 8 * pf-cfi-uleb pf-cfi-flush

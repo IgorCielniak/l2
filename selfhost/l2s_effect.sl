@@ -254,14 +254,14 @@ word ef-item
                     ef-p @ 1 "[effect-invalid] expected a type" ef-fail ret
                 end
             end
+            ef-c '(' == and-if n 0 != end and-if a n + 1 - u8@ ':' != end if
+                ef-held dup if
+                    # (`List(Person)`, `ptr(float)`: a type with types in brackets,
+                    # and its `|0`)
+                    ef-p! ef-word 2drop a ef-p @ a - ef-one-line n! a!
+                else drop end
+            end
             ef-c '(' == if
-                n and-if a n + 1 - u8@ ':' != end if
-                    ef-held dup if
-                        dup start - start swap
-                        "[effect-invalid] the type of what a ptr or a container holds cannot be written yet: leave out the brackets" ef-fail
-                        ef-p! ret
-                    end drop
-                end
                 n 0 == a n "ptr" s= or not if
                     a n ":" ef-ends? if
                         a na! n 1 - nn!
@@ -487,6 +487,8 @@ word ef-past-item
                     ')' == if -1 depth+! end
                     1 ef-p+! depth 0 == if break end
                 again
+                # (`List(int)|0`)
+                ef-c '|' == and-if ef-at-bar? not end if ef-word 2drop end
             end
         end
         2dup "own" s= -rot "tmp" s= or if ef-skip ef-c "]|,)" rot byte-in? not if ef-past-item end ret end
@@ -1361,7 +1363,7 @@ word ef-plain?
 end
 
 # An item of an effect as ef-tb-outside writes it, a string for each cell.
-[*, cells:List, addr:ptr | n:int] -> [*]
+[*, cells:CtList, addr:ptr | n:int] -> [*]
 word ef-outside-item
     "" 0 let l a n m mn cells in
         n 4 > if a 4 "own " s= a 4 "tmp " s= or if a m! 4 mn! 4 a+! -4 n+! end end
@@ -1399,7 +1401,7 @@ word ef-tb-outside
     let f:Effect in
         f.file@ kd-file!
         f.text@ f.text_len@ ef-one-line over + list-make
-        let p stop l:List in
+        let p stop l:CtList in
             begin
                 p stop ef-next-item let a b what in
                     what 1 == if l a b a - ef-outside-item

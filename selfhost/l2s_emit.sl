@@ -949,9 +949,9 @@ word tb-pv-value
             [3] =>
                 "Token(" tb-append v TokenValue.text@ str-text tb-append '@' tb-byte v TokenValue.line@ tb-dec
                 ':' tb-byte v TokenValue.col@ 1 - tb-dec ')' tb-byte
-            [2] => "list(len=" tb-append v List.count@ tb-dec ')' tb-byte
+            [2] => "list(len=" tb-append v CtList.count@ tb-dec ')' tb-byte
             [8] => "map(len=" tb-append v @ @ tb-dec ')' tb-byte
-            [4] => "Syntax(len=" tb-append v syntax-tokens List.count@ tb-dec ')' tb-byte
+            [4] => "Syntax(len=" tb-append v syntax-tokens CtList.count@ tb-dec ')' tb-byte
             [9] => "RewriteHandle(" tb-append v tb-dec ')' tb-byte
             [10] => "TokenHookHandle(" tb-append v tb-dec ')' tb-byte
             [11] => "DefinitionHandle(" tb-append v def-handle-id tb-dec ')' tb-byte
@@ -2897,7 +2897,7 @@ word fe-entry-failed
 end noreturn
 
 # The tokens the unit's entry gives for its text.
-[* | unit:FrontUnit] -> [* | list:List]
+[* | unit:FrontUnit] -> [* | list:CtList]
 word fe-tokens
     let u:FrontUnit in
         u.entry@ str-text find-name
@@ -2935,7 +2935,7 @@ word fe-tokens
                 end
                 base.payload@
                 ct-sp base !
-                let l:List in
+                let l:CtList in
                     0
                     let i in
                         while i l.count@ < do
@@ -2964,11 +2964,11 @@ end
 # The tokens as a text (after a newline, at the free source space): each
 # at its line and column when that is past the text so far, else after a
 # space.
-[* | list:List] -> [*, start:ptr | end:ptr]
+[* | list:CtList] -> [*, start:ptr | end:ptr]
 word fe-render
     o-init
     src-free @ dup '\n' u8! 1 +
-    let l:List p0 in
+    let l:CtList p0 in
         p0 1 1 0
         let p rl rc i in
             while i l.count@ < do

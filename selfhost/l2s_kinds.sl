@@ -59,7 +59,7 @@ word kd-put
         a n c-copy
         kd-n @ kd-ent a n kd-bucket
         let name e:Kind b in
-            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct! 0 e.access! 0 e.error!
+            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct! 0 e.access! 0 e.error! 0 e.params! 0 e.args! 0 e.open!
             b @ e.next!
             b kd-n @ 1 + !
         end
@@ -168,6 +168,135 @@ word kd-find-last
     end
 end
 
+# Where the text's first `(` is (n: nowhere).
+[*, addr:ptr | n:int] -> [* | i:int]
+word kd-bracket 2dup '(' index_of_byte dup 0 < if drop nip else nip nip end end
+
+# How many types the kind takes in brackets (0: none).
+[* | id:int] -> [* | n:int]
+word kd-takes dup K-PTR == if drop 1 else kd-ent Kind.params@ end end
+
+# The type in the text from i on, up to a blank or the bracket's end, and where
+# that is.
+[*, addr:ptr, n:int | i:int] -> [* | end:int]
+word kd-part-end
+    0 let a n i open in
+        while i n < do
+            a i + u8@
+            match
+                ['('] => 1 open+!
+                [')'] => open 0 == if i ret end -1 open+!
+                [' ' | '\t' | '\n' | ','] => open 0 == if i ret end
+                [_] =>
+            end
+            1 i+!
+        end
+        n
+    end
+end
+
+# `NAME(TYPE ...)`: the kind of that base with those types, made when it is new
+# (-1: a name is none, or the base takes another number of types).
+[*, addr:ptr, n:int | file:File] -> [* | id:int]
+word kd-applied
+    2 pick 2 pick kd-bracket
+    let a n f:File i in
+        i 0 == i n == or if -1 ret end
+        a i f kd-resolve let base in
+            base 0 < or-if base kd-takes 0 == end if -1 ret end
+            base kd-takes let takes in
+                takes 8 * ct-alloc 0 0
+                let parts count open in
+                    1 i+!
+                    begin
+                        while i n < and-if a i + u8@ dup c-space? swap ',' == or end do 1 i+! end
+                        i n 1 - >= or-if a i + u8@ ')' == end if break end
+                        a n i kd-part-end
+                        let e in
+                            count takes == if -1 ret end
+                            a i + e i - let t tn in
+                                tn 1 == and-if t u8@ 'a' - 26 u< end if t u8@ neg 1 open!
+                                elif t tn f kd-resolve dup 0 < if ret end
+                            end
+                            let k in
+                                k 0 > and-if k kd-ent Kind.open@ end if 1 open! end
+                                parts count cells + k !
+                            end
+                            1 count+! e i!
+                        end
+                    again
+                    count takes != if -1 ret end
+                    base parts open kd-apply
+                end
+            end
+        end
+    end
+end
+
+# The kind of the base with those types in brackets (open: a letter is among them).
+[*, base:int, parts:ptr | open:bool] -> [* | id:int]
+word kd-apply
+    ct-tb-n @
+    let base parts open s in
+        base kd-takes let takes in
+            base kd-name tb-append '(' tb-byte
+            takes for i in
+                i if ' ' tb-byte end
+                parts i cells + @ let k in k 0 < if k neg tb-byte else k kd-name tb-append end end
+            end
+            ')' tb-byte
+            ct-tb s + ct-tb-n @ s - let a n in
+                ct-tb-n s !
+                a n kd-find dup 0 >= if ret end drop
+                a n 5 base 1 parts kd-put
+                dup kd-ent let e:Kind in takes e.args! open e.open! end
+                kd-user 1 !
+            end
+        end
+    end
+end
+
+# The kind with types in brackets that k is or is made over (0: none).
+[* | k:int] -> [* | id:int]
+word kd-held
+    let k in
+        while k 0 > do
+            k kd-ent Kind.args@ if k ret end
+            k kd-parent k!
+        end
+        0
+    end
+end
+
+# What `[ ... ]` leaves: arr.sl's Arr.
+[*] -> [* | id:int]
+word kd-literal "Arr" kd-find dup 0 < if drop K-PTR elif dup kd-ent Kind.params@ 0 == if drop K-PTR end end
+
+# What a pointer of that kind points to (0: not known).
+[* | k:int] -> [* | id:int]
+word kd-pointee
+    kd-held let h in
+        h and-if h kd-base K-PTR == end if
+            h kd-parts @ 0 max dup kd-form 6 == if kd-parts @ end
+        else 0 end
+    end
+end
+
+# The types in brackets of the held k fit those of p, of the same base.
+[*, k:int | p:int] -> [* | bool]
+word kd-args-fit?
+    let k p in
+        p kd-ent Kind.args@ for i in
+            k kd-parts i cells + @ p kd-parts i cells + @
+            let x y in
+                # (of a tuple the kind, not its first cell)
+                x 0 <= y 0 <= or or-if x y kd-under? end or-if x kd-form 6 != and-if x y kc-fits? end end not if 0 ret end
+            end
+        end
+        1
+    end
+end
+
 # The kind a name read in the file means (-1: none).  import's as and only
 # and private rename the names of a file's code, not those in its comments
 # and in NAME:KIND: the file's own under its alias or its unit first, then
@@ -175,6 +304,7 @@ end
 [*, addr:ptr, n:int | file:File] -> [* | id:int]
 word kd-resolve
     let a n f:File in
+        n 3 > and-if a n + 1 - u8@ ')' == a n + 2 - u8@ '(' != and end if a n f kd-applied ret end
         kd-user @ not if a n kd-find ret end
         f if
             f.alias_len@ if f.alias@ f.alias_len@ '.' a n kd-find-in dup 0 >= if ret end drop end
@@ -319,6 +449,37 @@ end
 word kd-unknown
     ct-tb-n @
     let a n s in
+        a n kd-bracket let i in
+            i n < if
+                a i file @ kd-resolve let base in
+                    base 0 >= if
+                        base kd-takes let takes in
+                            takes 0 == if
+                                s "[parser-kind-invalid] the type '" tb-append a i tb-append "' takes no types in brackets" tb-append
+                                tb-take str-text tok-fail ret
+                            end
+                            # (the first that is none, else their number is wrong)
+                            i 1 + 0 let at count in
+                                begin
+                                    while at n < and-if a at + u8@ c-space? end do 1 at+! end
+                                    at n 1 - >= if break end
+                                    a n at kd-part-end let e in
+                                        a at + e at - let t tn in
+                                            tn 1 == and-if t u8@ 'a' - 26 u< end or-if t tn file @ kd-resolve 0 >= end not if t tn kd-unknown ret end
+                                        end
+                                        e at! 1 count+!
+                                    end
+                                again
+                                s "[parser-kind-invalid] the type '" tb-append a i tb-append "' takes " tb-append takes tb-dec
+                                takes 1 == if " type" else " types" end tb-append " in brackets, not " tb-append count tb-dec
+                                tb-take str-text tok-fail ret
+                            end
+                        end
+                    end
+                    i n!
+                end
+            end
+        end
         "[parser-kind-invalid] unknown type '" tb-append a n tb-append "'" tb-append
         a n kd-tb-near
         a n std-type-hint
@@ -348,6 +509,8 @@ word compile-kind
     token
     '.' name? tok @ tok-len @ ":" has-text? or tok-len @ 0 > and not if kind-form-error ret end
     tok @ tok-len @ tok-line @
+    kd-params
+    let params in
     token
     let na nn nl in
         tok-len @ 0 == tok-line @ nl != or if kind-form-error ret end
@@ -374,6 +537,7 @@ word compile-kind
                 na nn 6 0 cells parts
             end
         else
+            0 kd-token-brackets
             kd-token
             let k in
                 na nn
@@ -385,6 +549,10 @@ word compile-kind
             end
         end
         kd-define
+        params if
+            dup 0 >= and-if dup kd-form 5 == end if dup kd-ent params Kind.params!
+            else "[parser-kind-invalid] a type that takes types is a pointer: `type NAME(a) ptr`" tok-fail end
+        end
         # (`error` on its line: the kind of what says that it failed)
         dup 0 >= if
             tok-line @ lex-keep
@@ -395,10 +563,65 @@ word compile-kind
         end
         0 < if tok na ! tok-len nn ! tok-line nl ! na nn kd-taken tok-fail end
     end
+    end
+end
+
+# `(a b)` after the name of a type declared: how many letters (0: no bracket).
+[*] -> [* | n:int]
+word kd-params
+    # (`type Span (ptr int)` is a tuple)
+    tok @ tok-len @ + cur @ == and-if cur @ src-end @ < end and-if cur @ u8@ '(' == end not if 0 ret end
+    token 0
+    let n in
+        begin
+            token
+            ")" tok= if break end
+            tok-len @ 1 == and-if tok @ u8@ 'a' - 26 u< end n 8 < and not if
+                "[parser-kind-invalid] a type's brackets hold a letter for each type it takes: `type Map(k v) ptr`" tok-fail n ret
+            end
+            1 n+!
+        again
+        n 0 == if "[parser-kind-invalid] a type's brackets hold a letter for each type it takes: `type List(a) ptr`" tok-fail end
+        n
+    end
+end
+
+# The brackets after a type's name (the token; its type from the byte `from` on),
+# read into the token: `List`, `(`, `Person`, `)` is `List(Person)`.
+[* | from:int] -> [*]
+word kd-token-brackets
+    let from in
+        peek-token "(" s= not if ret end
+        tok @ from + tok-len @ from - let a n in
+            # (one that takes none, or is none, is told of when the bracket is its)
+            n 0 == if ret end
+            a n "ptr" s= or-if a n file @ kd-resolve dup 0 > if kd-takes else drop 0 end end or-if peek-token drop a n + == end not if ret end
+        end
+        tok @ tok-len @ tok-line @ ct-tb-n @ 0
+        let a n l s open in
+            a n tb-append
+            begin
+                token
+                tok-len @ 0 == if "[parser-kind-invalid] a type's `(` has no closing `)`" fail end
+                "(" tok= if 1 open+!
+                elif ")" tok= if -1 open+!
+                elif ct-tb ct-tb-n @ + 1 - u8@ '(' != if ' ' tb-byte end
+                tok @ tok-len @ tb-append
+                open 0 == if break end
+            again
+            # (as it is written, when it is in one piece)
+            tok @ tok-len @ + a - let whole in
+                whole n > whole 200 < and and-if a addr-file dup 0 != swap tok @ addr-file == and end if
+                    ct-tb-n s ! tok a ! tok-len whole !
+                else ct-tb s + ct-tb-n @ s - c-copy-n tok-len swap ! tok swap ! ct-tb-n s ! end
+            end
+            tok-line l !
+        end
+    end
 end
 
 # What the kind is made of, a list of names: a tuple's parts, else its base.
-[* | id:int] -> [* | list:List]
+[* | id:int] -> [* | list:CtList]
 word kd-info-parts
     let k in
         list-make
@@ -498,8 +721,13 @@ word kd-as
         end
     end
     token
+    0 kd-token-brackets
     kd-token
+    dup kd-as-kind! tok-count @ kd-as-at!
 end
+
+global kd-as-kind       # the kind of the last `as`, and the number of its last token
+global kd-as-at
 
 # What the code says of kinds, for the stack check.
 struct KindNote
@@ -611,7 +839,7 @@ global kd-file          # the file whose effect is read (a files entry, 0: none)
 word kd-emit
     kd-init
     kd-n @ for i in
-        i kd-form 9 == i K-CODE == or if continue end
+        i kd-form 9 == i K-CODE == or i kd-ent Kind.args@ 0 != or if continue end
         ct-tb-n @
         let s in
             i kd-name tb-append ' ' tb-byte
@@ -801,6 +1029,7 @@ word kf-letters
         s.ins@ 0xffffffff band
         let nin in
             nin s.outs@ + for i in
+                s i kf-cell SigCell.kind@ kc-id kd-ent Kind.open@ if 1 s.open! end
                 s i kf-cell kf-letter
                 let l in
                     l if
@@ -834,7 +1063,7 @@ end
 word sig-free dup 100 >= and-if dup Sig.shared@ not end if hfree else drop end end
 
 [* | cells:int] -> [* | sig:Sig]
-word sig-new sig-size halloc dup 0 Sig.shared! end
+word sig-new sig-size halloc dup 0 Sig.shared! dup 0 Sig.open! end
 
 # The word's signature (1: none has a kind or a name on both sides; 2-99:
 # an operator's rule).
@@ -1679,7 +1908,17 @@ word kc-fits?
         c kc-id
         let k in
             p 0 == k 0 == or k p == or if 1 ret end
-            p K-STR > if k p kd-under? if 1 ret end end
+            p K-STR > if
+                k p kd-under? if 1 ret end
+                p kd-ent Kind.args@ if
+                    # (`List` and `ptr` alone do not say of what)
+                    p kd-base let b in
+                        k b == if b K-PTR != or-if c KC-WORD band 0 == end ret end
+                        k kd-held let h in h and-if h kd-base b == end if h p kd-args-fit? ret end end
+                        b K-PTR == and-if p kd-parts @ 0 <= end if k kd-form 5 == c KC-ZERO band 0 != or ret end
+                    end
+                end
+            end
             p kd-form
             match
                 [1] => k kd-form 1 == k kd-loose? or
@@ -1740,6 +1979,118 @@ word kc-join
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  Types in brackets
+# ---------------------------------------------------------------------------
+# `da_push [*, xs:List(a) | x:a]`: what the call's arguments have in their
+# brackets says what each letter is.
+
+sized_global kb-let 208 # by letter: the kind it is in the call looked at (0: not known)
+sized_global kb-args 256 # what the inputs of such types are given (0: not known)
+global kb-wide          # a letter's kind of more than one cell, found then (0: none)
+
+[*] -> [*]
+word kb-begin kb-let 208 0 fill-bytes 0 kb-wide! end
+
+[* | letter:int] -> [* | addr:ptr]
+inline word kb-at 'a' - 8 * kb-let + end
+
+# The letters of p, a type of an effect's, by the argument's kind k.
+[*, p:int | k:int] -> [*]
+word kb-bind
+    kd-held
+    let p k in
+        k 0 == or-if k kd-base p kd-base != end if ret end
+        p kd-ent Kind.args@ for i in
+            p kd-parts i cells + @ k kd-parts i cells + @
+            let x y in
+                y 0 > if
+                    x 0 < if
+                        x neg kb-at @ 0 == if x neg kb-at y ! end
+                        y kd-cells 1 > if y kb-wide! end
+                    elif x and-if x kd-ent Kind.open@ end if x y kb-bind end
+                end
+            end
+        end
+    end
+end
+
+# A letter that is two cells in this call is the type of a value, too.
+[* | sig:Sig] -> [* | bool]
+word kb-valued?
+    let s:Sig in
+        s.ins@ 0xffffffff band s.outs@ + for i in
+            s i kf-cell kf-letter dup and-if dup kb-at @ kd-cells 1 > end if drop 1 ret end drop
+        end
+        0
+    end
+end
+
+# The kind with what its letters are.
+[* | k:int] -> [* | id:int]
+word kb-made
+    let k in
+        k kd-ent Kind.open@ not if k ret end
+        k kd-ent Kind.args@ cells ct-alloc 0
+        let parts open in
+            k kd-ent Kind.args@ for i in
+                k kd-parts i cells + @
+                let x in
+                    x 0 < if x neg kb-at @ dup if x! else drop end
+                    elif x if x kb-made x! end
+                    x 0 < or-if x kd-ent Kind.open@ end if 1 open! end
+                    parts i cells + x !
+                end
+            end
+            k kd-base parts open kd-apply
+        end
+    end
+end
+
+# The kind the input i, of the type p, is given.
+[*, p:int, i:int | k:int] -> [*]
+word kb-given
+    let p i k in
+        i 32 < if
+            k kd-held let h in kb-args i cells + h and-if h kd-base p kd-base == end or-if k p kd-base == end if k else 0 end ! end
+        end
+        p k kb-bind
+    end
+end
+
+# What a call's output is by the letters (-1: they do not say).  An output of an
+# input's name and type is what was given (a Points stays one).
+[*, sig:Sig | cell:SigCell] -> [* | id:int]
+word kb-out
+    let s:Sig c:SigCell in
+        c.kind@ dup if
+            kc-id dup kd-ent Kind.open@ if
+                s.ins@ 0xffffffff band 32 min for i in
+                    s i kf-cell let in_:SigCell in
+                        in_.kind@ kc-id over == and-if in_ kf-name c kf-name s= end and-if kb-args i cells + @ end if drop kb-args i cells + @ ret end
+                    end
+                end
+                kb-made
+            else drop -1 end
+            ret
+        end drop
+        c kf-letter let l in
+            l and-if l kb-at @ 0 != end if l kb-at @ dup kd-cells 1 > if drop 0 end else -1 end
+        end
+    end
+end
+
+# A pointer's kind that says what it points to (0: another kind).
+[* | k:int] -> [* | id:int]
+word kd-moves
+    dup FT-CELL band if drop 0 end
+    kd-held dup and-if dup kd-base K-PTR == end not if drop 0 end
+end
+
+# The kind of a pointer moved by some bytes: what it points to stays.
+[* | k:int] -> [* | id:int]
+word kd-moved kd-moves dup 0 == if drop K-PTR end end
 
 # ---------------------------------------------------------------------------
 #  The walk
@@ -2066,8 +2417,8 @@ word kw-op-kind
                     let f in
                         f 1 == ip if b else a end KC-LIT band 0 != or not if o 7 a b 0 kw-warn 0 ret end
                     end
-                    rule 2 == if K-PTR ret end
-                    rule 3 == if ip if K-PTR else o 7 a b 0 kw-warn 0 end ret end
+                    rule 2 == if ip if i else j end kd-moved ret end
+                    rule 3 == if ip if i kd-moved else o 7 a b 0 kw-warn 0 end ret end
                     rule 5 == if ip if K-INT else o 7 a b 0 kw-warn 0 end ret end
                     rule 7 == if a b bor KC-SMALL band o kc-band? and if K-INT else K-PTR end ret end
                     rule 6 == if K-PTR ret end
@@ -2165,7 +2516,7 @@ word kw-known
                     a KC-CELL band if
                         d 1 - a kw-slot kw-local-kind kw!
                     else
-                        o a kw-address d 1 - 0 kw!
+                        o a kw-address d 1 - a kc-part-id kd-pointee kw!
                     end
                 end
             [14] =>
@@ -2232,6 +2583,7 @@ word kw-store-at
     let o:LogOp c v in
         c K-PTR kc-fits? not c KC-ZERO band or if o v kw-value-kind v! end
         c K-PTR kc-fits? not c KC-ZERO band or v kc-address? and if o 21 c v 0 kw-warn else o c kw-address end
+        c kc-part-id kd-pointee let to in to and-if v to kc-fits? not end if o 28 v to c kc-part-id kw-warn end end
     end
 end
 
@@ -2390,6 +2742,11 @@ word kw-call
                             dk 0 == if a elif a kc-id 0 == a KC-LIT band 0 != or if dk else a end
                         end
                     else drop end
+                    # (what a list gives is not the literal given for when it has none)
+                    s.open@ if
+                        s c kb-out dup 0 >= if nip
+                        elif drop c kf-letter and-if dup KC-CELL band 0 == end if dup KC-ZERO band if drop 0 else kc-id end end
+                    end
                     kw-out i 8 * + swap !
                 end
             end
@@ -2488,7 +2845,17 @@ end
 # signature gives: a tuple's cells together.
 [*, op:LogOp, sig:Sig, at:int | n:int] -> [*]
 word kw-args
-    let o s at n in
+    let o s:Sig at n in
+        s.open@ if
+            kb-begin
+            n for i in
+                s i kf-cell SigCell.kind@ kc-id let p in
+                    p kd-ent Kind.open@ if p i at i + kw@ kc-part-id kb-given end
+                    kb-wide @ and-if s kb-valued? end if o 29 s i kf-cell kb-wide @ 0 kw-warn end
+                    0 kb-wide!
+                end
+            end
+        end
         0
         let i in
             while i n < do
@@ -2503,7 +2870,9 @@ word kw-args
                         w 1 == if
                             at i + kw@
                             let v in
-                                c.like@ 0 >= and-if at c.like@ + kw@ v kw-same? not end if o 26 c at c.like@ + kw@ v kw-warn
+                                s.open@ and-if c kf-letter dup if kb-at @ end dup and-if dup kd-cells 1 == end if v swap kc-fits? not else drop 0 end end if
+                                    o 28 v c kf-letter kb-at @ 0 kw-warn
+                                elif c.like@ 0 >= and-if at c.like@ + kw@ v kw-same? not end if o 26 c at c.like@ + kw@ v kw-warn
                                 elif v c kw-arg-fits? not if
                                     i 0 == n 2 == and and-if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and end if
                                         o v at 1 + kw@ kw-store-at
@@ -3270,7 +3639,7 @@ word kw-op
         match
             [3] => o pc d nd kw-named
             [1] => d o.a@ kc-literal kw! 1
-            [16] => d o.a@ if o.n@ if 0 else K-FLOAT KC-LIT bor end else K-PTR end kw! 1
+            [16] => d o.a@ if o.n@ if 0 else K-FLOAT KC-LIT bor end else kd-literal end kw! 1
             [2] => d K-STR KC-LIT bor kw! d 1 + K-STR KC-LIT bor 1 16 shl bor kw! 1
             [12] =>
                 o.a@ o.n@ fx-entry
@@ -3306,7 +3675,7 @@ word kw-op
                 1
             [8] => pc kw-target dup if pc swap kw-jump else drop end 1
             [9] => o.a@ 1 != if o d kw-returns end 0
-            [14] => nd 1 - K-PTR kw! 1
+            [14] => nd 1 - kd-literal kw! 1
             [10] =>
                 o fx-match-empty? or-if
                     kw-ops @ kw-n @ pc 1 +
@@ -3987,6 +4356,14 @@ word kw-tb-message
                     '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append
                     "' leaves " tb-append y kw-tb-kind " for its output '" tb-append x as SigCell kf-letter tb-byte
                     "', the type of an input, whatever that is" tb-append
+                [28] =>
+                    o kw-tb-op " puts " tb-append x kw-tb-kind " where " tb-append y kd-shown tb-append " belongs" tb-append
+                    z if " (it is given " tb-append z kw-tb-id ')' tb-byte end
+                    y kd-form 4 == if "; write `as " tb-append y kd-shown tb-append "` if it is one" tb-append end
+                [29] =>
+                    o kw-tb-op " takes " tb-append x kw-tb-item ", elements of one cell, and a '" tb-append y kd-shown tb-append
+                    "' is " tb-append y kd-cells tb-dec " cells" tb-append
+                    y K-STR == if ": a list of texts has the `strlist_` words" tb-append end
                 [26] =>
                     o kw-tb-op " takes values of one type for each '" tb-append x as SigCell kf-letter tb-byte
                     "', but gets " tb-append y kw-tb-kind " and " tb-append z kw-tb-kind
@@ -4102,7 +4479,7 @@ end
 # and what may be meant so, stays a warning.)
 [* | warning:KindWarning] -> [* | bool]
 word kw-call?
-    let w:KindWarning in w.op@ 0 != w.what@ is? [1 | 9 | 10 | 16 | 17 | 19 | 21 | 26] and end
+    let w:KindWarning in w.op@ 0 != w.what@ is? [1 | 9 | 10 | 16 | 17 | 19 | 21 | 26 | 28 | 29] and end
 end
 
 global kw-told          # the first definition warnings are told of (the prompt: the input's)
@@ -4537,7 +4914,7 @@ global ft-pos           # where in the log the ops not gone through start
 global ft-nt            # and the first of kd-nt's notes not seen
 global ft-made          # the state below is this definition's
 global ft-live          # the code goes on here
-global ft-st            # what each cell is: 0 not known, 1 a float, else a frame's cell's
+global ft-st            # what each cell is: 0 not known, a kind, else a frame's cell's
 global ft-sp            # address (FT-CELL, the frame from bit 16, the cell); 1024 of them, and
                         # how many
 global ft-frs           # the frames entered (FloatFrame; from 1 on)
@@ -4694,9 +5071,12 @@ word ft-start
     kd-own @ dup if ft-sig else drop 1 end
     let s in
         s 1 == if ret end
-        s @ for i in s i kf-cell SigCell.kind@ kc-id ft-float? ft-push end
+        s @ for i in s i kf-cell SigCell.kind@ kc-part-id ft-push end
     end
 end
+
+[*] -> [* | int]
+inline word FT-GIVEN 0x100000 end
 
 [* | number:int] -> [* | frame:FloatFrame]
 inline word ft-frame FloatFrame.size * ft-frs @ + end
@@ -4715,8 +5095,8 @@ word ft-enter
     end
 end
 
-# Where it is kept what a frame's cell holds: -1 nothing yet, 1 a float, 0
-# another; 2 and 3 the same by the kind its name was given.
+# Where it is kept what a frame's cell holds: -1 nothing yet, a kind (0: not
+# known), and FT-GIVEN with it when its name was given it.
 [* | c:int] -> [* | addr:ptr]
 word ft-slot dup 16 shr 0xffffffff band ft-frame FloatFrame.at@ swap 0xffff band 8 * + end
 
@@ -4803,7 +5183,7 @@ word ft-join
         ft-sp @ 32 - 0 max for i in ft-st @ i 8 * + 0 ! end
         ft-sp @ 32 min for i in
             ft-st @ ft-sp @ 1 - i - 8 * +
-            let c in c @ i r.cells@[] != if c 0 ! end end
+            let c in c @ i r.cells@[] != if c c @ i r.cells@[] ft-both ! end end
         end
     end
 end
@@ -4835,7 +5215,7 @@ word ft-note
                 k kd-cells
                 let w in
                     w for ft-pop drop end
-                    w for i in w 1 == if k else k kd-parts i 8 * + @ end ft-float? ft-push end
+                    w for i in w 1 == if k else k kd-parts i 8 * + @ end ft-push end
                 end
                 ret
             end
@@ -4845,7 +5225,7 @@ word ft-note
                 let c in
                     c ft-fr @ ft-frame FloatFrame.cells@ < if
                         ft-fr @ ft-frame FloatFrame.at@ c 8 * +
-                        k kd-cells 1 == if k else k kd-parts i 8 * + @ end ft-float? 2 bor !
+                        k kd-cells 1 == if k else k kd-parts i 8 * + @ end FT-GIVEN bor !
                     end
                 end
             end
@@ -4872,10 +5252,15 @@ word ft-word
             n 1 == if
                 a u8@ '@' == if
                     ft-pop
-                    let c in c FT-CELL band and-if c ft-slot @ dup 0 > swap 1 band and end ft-push end
+                    let c in c FT-CELL band if c ft-slot @ dup 0 < if drop 0 else 0xffff band end else c kd-pointee end ft-push end
                     ret
                 end
                 a u8@ '!' == if ft-store ret end
+                # (a pointer to floats and an offset is one)
+                a u8@ dup '+' == swap '-' == or if
+                    1 ft-top kd-moves a u8@ '+' == and-if dup 0 == end if drop 0 ft-top kd-moves end
+                    let k in k if ft-pop ft-pop 2drop k ft-push ret end end
+                end
             end
             a u8@ '_' == if
                 a n "__with_leave" s= if ft-fr @ if ft-fr dup @ ft-frame FloatFrame.outer@ ! end ret end
@@ -4905,14 +5290,28 @@ word ft-word
     end
 end
 
-# `!`: a frame's cell is what is stored in it first.
+# What a cell is that is one or the other kind (0: not known).
+[*, a:int | b:int] -> [* | c:int]
+word ft-both
+    let a b in
+        a b == if a ret end
+        a 0 <= b 0 <= or or-if a b bor FT-CELL band 0 != end if 0 ret end
+        a ft-float? b ft-float? and if K-FLOAT else a b kd-common end
+    end
+end
+
+# `!`: a frame's cell is what is stored in it.
 [*] -> [*]
 word ft-store
     ft-pop ft-pop
     let v c in
         c FT-CELL band if
             c ft-slot
-            let s in s @ -1 == if s v 1 == ! end end
+            let s in
+                s @ -1 == if s v FT-CELL band if 0 else v end !
+                # (another kind later: it may be either)
+                elif s @ FT-GIVEN band 0 == and-if s @ v != end if s s @ v ft-both ! end
+            end
         end
     end
 end
@@ -4924,21 +5323,29 @@ word ft-call
     let s:Sig in
         s.ins@ 32 shr if
             ft-forget
-            s.outs@ if s s.ins@ 0xffffffff band kf-cell SigCell.kind@ kc-id ft-float? ft-push end
+            s.outs@ if s s.ins@ 0xffffffff band kf-cell SigCell.kind@ kc-part-id ft-push end
             ret
         end
         s.ins@ s.outs@
         let nin nout in
             ft-sp @ nout + 1024 > if ft-forget end
+            s.open@ if
+                kb-begin
+                nin for i in
+                    s i kf-cell SigCell.kind@ kc-id let p in
+                        p kd-ent Kind.open@ if nin 1 - i - ft-top dup FT-CELL band if drop 0 end p i rot kb-given end
+                    end
+                end
+            end
             ft-sp @
             let was in
                 nout for i in
                     s nin i + kf-cell
                     let c:SigCell in
                         ft-st @ was i + 8 * +
-                        c.like@ 0 < if c.kind@ kc-id ft-float?
-                        elif s c.like@ kf-cell SigCell.kind@ kc-id ft-float? if 1
-                        else nin 1 - c.like@ - ft-top end
+                        c.like@ 0 < if c.kind@ kc-part-id
+                        elif s c.like@ kf-cell SigCell.kind@ kc-part-id dup if else drop nin 1 - c.like@ - ft-top end
+                        s.open@ if s c kb-out dup 0 >= if swap end drop end
                         !
                     end
                 end
@@ -4969,7 +5376,7 @@ word ft-op
         match
             [3] => o ft-word
             [1] => 0 ft-push
-            [16] => o.a@ 1 == ft-push
+            [16] => o.a@ 1 == if K-FLOAT elif o.a@ 0 == if kd-literal else 0 end ft-push
             [2] => 0 ft-push 0 ft-push
             [12] => 0 ft-push
             [4] => ft-pop drop o ft-way
@@ -4993,7 +5400,7 @@ word ft-list
     13 ft-last
     let i in
         i 0 < if ft-forget ret end
-        ft-live 0 ! ft-pnd @ i FloatWay.[] ft-join 0 ft-push
+        ft-live 0 ! ft-pnd @ i FloatWay.[] ft-join kd-literal ft-push
         ft-pndn i !
     end
 end
@@ -5106,7 +5513,8 @@ word ft-key
                 end
             end
         end
-        0
+        # (one compile-time code put back: where its text came from)
+        a addr-place nip
     end
 end
 wrapping
@@ -5185,7 +5593,49 @@ end
 word ft-floats?
     ft-ev @ 1 == if 0 ret end
     ft-follow
-    ft-live @ 0 ft-top 1 == and 1 ft-top 1 == and
+    ft-live @ and-if 0 ft-top dup FT-CELL band if drop 0 end ft-float? end and-if 1 ft-top dup FT-CELL band if drop 0 end ft-float? end
+end
+
+# ---- The type on the stack, for a word run while the code is read
+
+struct KindAsked
+    field key int           # the word's token's key
+    field kind int
+end
+global ka-tab           # (KindAsked) what was told the first time a definition was read
+global ka-n
+global ka-c
+
+# ct-kind-top [* | depth:int] -> [* | name:any]: the type of the cell so far below the top one,
+# at the word that is run; nil when it is not known.
+[*] -> [*]
+word b-kind-top
+    "[ct-argument-type] ct-kind-top: the depth must be an integer" 0 cpop-int-as let depth in
+        -1
+        # (`xs as CtList foreach`: also where nothing is followed)
+        depth 0 == and-if kd-as-at @ 0 != tok-count @ kd-as-at @ 1 + == and end if drop kd-as-kind @
+        elif lg-on @ lg-mute @ 0 == and if
+            drop ft-follow
+            ft-live @ and-if depth 1024 u< end if depth ft-top dup FT-CELL band if drop 0 end else 0 end
+        end
+        let k in
+            tok @ ft-key let key in
+                k 0 > and-if key end if
+                    ka-tab ka-n ka-c KindAsked.size sr-room
+                    ka-tab @ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
+                    1 ka-n+!
+                elif k -1 == key 0 != and if
+                    ka-n @ let i in
+                        while i do
+                            -1 i+!
+                            ka-tab @ i KindAsked.[] KindAsked.key@ key == if ka-tab @ i KindAsked.[] KindAsked.kind@ k! break end
+                        end
+                    end
+                end
+            end
+            k 0 > if 1 k kd-name ct-str cpush else 7 0 cpush end
+        end
+    end
 end
 
 # The choice kept for the token's key (one the text there before had, an

@@ -106,7 +106,7 @@ word append_listing
             sb "<tr><td><a href=\"../\">../</a></td><td></td><td></td></tr>\n" strbuf_append drop
         end
         &entries l gen_new_arg
-        foreach_gen
+        dup foreach
             as Entry sb swap append_row drop
         end
         gen_free

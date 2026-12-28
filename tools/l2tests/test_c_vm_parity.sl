@@ -1098,6 +1098,8 @@ word copied ct-parser-current let at in list-new ct-parser-consume list-append \
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
         "ki" snip
+    "ct-kind-top" "word kt 0 ct-kind-top dup nil? if drop \"none\" end puts 1 ct-kind-top dup nil? if drop \"none\" end puts end\nimmediate compile-only"
+        "1.5 5 as ptr kt 2drop 3 7 bor kt drop" snip
     "ct-kind-fields" "word fw let name kind rest in kind puts rest puts list-new ct-parser-current name token-with-lexeme list-append ct-parser-inject end end\nimmediate compile-only
 type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-time kf"
         "3 as Kf let v:Kf in v.x puti cr end" snip
@@ -1162,7 +1164,7 @@ end
 # test_c_ct_scenarios covers it); and, or, band, bor, shl, shr, neg, abs,
 # min, max, @ and ! are the stdlib's words (selfhost/l2s_events.sl's
 # stdlib-only?: no built-in without the stdlib's definition).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word not-compared
     strlist_new "eval_program" strlist_push "_meta-runtime-source" strlist_push
     "and or band bor shl shr neg abs min max @ !" split_ws strlist_extend
@@ -1175,7 +1177,7 @@ end
 # The compiler's compile-time built-ins: the names selfhost/l2s_events.sl's
 # ct-builtin-id matches (its `["NAME"] => ID` clauses, up to the word's
 # end), in its order (the test fails when it has none).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word builtins
     "selfhost/l2s_events.sl" root-path file_read not if 2drop "cannot read selfhost/l2s_events.sl" fail-test strlist_new ret end
     strlist_new
@@ -1218,7 +1220,7 @@ word refused?
 end
 
 # A new list of the list's strings, sorted, each once.
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -1233,7 +1235,7 @@ word uniq
 end
 
 # The strings of list A that list B does not hold, sorted, each once.
-[*, a:ptr | b:ptr] -> [* | sl:ptr]
+[*, a:ptr | b:ptr] -> [* | sl:List(str)]
 word minus
     let a b in
         strlist_new
@@ -1246,7 +1248,7 @@ word minus
 end
 
 # The list's strings, a line each (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word show
     let sl in
         "" sl strlist_len for j in j sl swap strlist_get str_cat "\n" str_cat end

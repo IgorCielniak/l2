@@ -63,7 +63,7 @@ end
 # The data lines of DIR/NAME: their fields split at ;, trimmed, comments
 # gone (a list of strlists, as a strlist of their addresses: each one a
 # cell).  `# @missing: RANGE; VALUE` lines count as data.
-[*, name_addr:ptr | name_len:int] -> [* | sl:ptr]
+[*, name_addr:ptr | name_len:int] -> [* | sl:List(str)]
 word read-ucd
     dir_a @ dir_n @ 2swap path_join
     2dup file_read not if
@@ -108,7 +108,7 @@ word ucd-range
 end
 
 # Calls the word on each line's fields ([* | fields:any] -> [*]), then frees them.
-[*, sl:ptr | q:ptr] -> [*]
+[*, sl:List(str) | q:ptr] -> [*]
 word each-line
     let ls w in
         ls da_len for j in
@@ -262,7 +262,7 @@ import unicode.sl
 [*] -> [*, addr:ptr | len:int]
 word cases
     \"" strbuf_append
-        let ls sb in
+        let ls:List(any) sb in
             ls da_len for j in
                 j ls swap da_get dup 0 field
                 # (without the ÷ that starts each case)

@@ -95,7 +95,7 @@ global m_skipped   # how many suites --changed left out
 # ---------------------------------------------------------------------------
 
 # The words of the text (split at spaces) added to the list.
-[*, sl:ptr, addr:ptr | len:int] -> [* | sl:ptr]
+[*, sl:List(str), addr:ptr | len:int] -> [* | sl:List(str)]
 word push-words
     split_ws
     let sl words in
@@ -139,7 +139,7 @@ end
 
 # The L2 suites, tools/l2tests/test_*.sl, that git tracks (or has
 # staged), sorted; every one there outside a git checkout.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word l2-tests
     "git" cmd_new "ls-files" cmd_arg "--cached" cmd_arg "--" cmd_arg "tools/l2tests/test_*.sl" cmd_arg
     m_root @ m_root_n @ cmd_cwd

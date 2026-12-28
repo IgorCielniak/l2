@@ -306,7 +306,7 @@ end
 [* | t:Top] -> [* | text:str]
 word order
     let t:Top in
-        64 strbuf_new t.procs@ ProcList.foreach let p:TopProc in
+        64 strbuf_new t.procs@ foreach let p:TopProc in
             p top_hidden? not if p.pid@ as int strbuf_append_int " " strbuf_append end
         end end
         strbuf_detach

@@ -33,7 +33,7 @@
 # same tables are searched by them.
 #
 # Every container has new, len, empty?, clear, each (calls a quotation with
-# each element) and free; Vec has foreach too, a loop.
+# each element) and free; `foreach` goes over a Vec.
 
 import stdlib.sl
 import dyn_arr.sl
@@ -65,14 +65,19 @@ end
 immediate
 compile-only
 
-# The word after it opens a block that ends with `end`.
+# `_map-type NAME K V`: the type NAME, a hashmap.sl Map(K V) (in the template
+# Map that name is the new type's).
 [*] -> [*]
-word _block-opener ct-parser-consume token-lexeme ct-parser-register-block-opener end
+word _map-type
+    ct-parser-consume ct-parser-consume ct-parser-consume let name k v in
+        list-new
+        name "type" token-with-lexeme list-append name list-append
+        name "Map" token-with-lexeme list-append name "(" token-with-lexeme list-append
+        k list-append v list-append name ")" token-with-lexeme list-append
+        ct-parser-inject
+    end
+end
 immediate
-compile-only
-
-[* | syntax:any] -> [* | text:any]
-word _first-lexeme 0 syntax-get token-lexeme end
 compile-only
 
 # ---- Vec ----------------------------------------------------------------------
@@ -80,7 +85,7 @@ compile-only
 # A growing array of T. A word that can grow it gives the Vec back, which may
 # have moved: use that one.
 template Vec(T)
-    type Vec ptr
+    type Vec List(T)
 
     # An empty Vec with room for cap T (at least 1).
     [* | cap:int] -> [* | v:Vec]
@@ -176,13 +181,6 @@ template Vec(T)
     [*, v:Vec | f:Quot] -> [*]
     inline word Vec.each da_each end
 
-    # `v Vec.foreach ... end`: the loop, each T on top of the stack in turn;
-    # with a name, `v Vec.foreach i in ... end`, i is its index (as da_foreach).
-    [*] -> [*]
-    word Vec.foreach `Vec.len` _first-lexeme `Vec.get` _first-lexeme _fw-each-block end
-    immediate
-    compile-only
-    _block-opener Vec.foreach
 end
 
 # ---- Queue --------------------------------------------------------------------
@@ -248,7 +246,7 @@ end
 # A map from K to V. Keys are the same when K.eq says so, and K.hash of two
 # such keys is the same number.
 template Map(K V) needs K.hash K.eq
-    type Map ptr
+    _map-type Map K V
 
     # An empty Map with room for about cap keys; it grows.
     [* | cap:int] -> [* | m:Map]
@@ -362,7 +360,7 @@ end
 
 # A map from strings to V. The Map keeps copies of the keys.
 template StrMap(V)
-    type StrMap ptr
+    type StrMap Map(str V)
 
     # An empty StrMap with room for about cap keys; it grows.
     [* | cap:int] -> [* | m:StrMap]
@@ -412,7 +410,7 @@ end
 # the same number.
 template Set(T) needs T.hash T.eq
     make Set.__M Map(T int)
-    type Set ptr
+    _map-type Set T int
 
     # An empty Set with room for about cap members; it grows.
     [* | cap:int] -> [* | s:Set]

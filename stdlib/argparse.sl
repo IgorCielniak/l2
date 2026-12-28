@@ -530,7 +530,7 @@ end
 # Every value given to an option (or positional), in order, as a new
 # string list (free it with strlist_free; the strings are argv's or the
 # ones given to the parser).
-[*, ap:ptr, name_addr:ptr | name_len:int] -> [* | own sl:ptr]
+[*, ap:ptr, name_addr:ptr | name_len:int] -> [* | own sl:List(str)]
 word ap_get_all
     __ap_find
     strlist_new swap

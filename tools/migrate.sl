@@ -789,7 +789,7 @@ end
 
 # Whether rule r takes files that are no .sl files.
 [* | r:int] -> [* | bool]
-word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range add containers effects types " 2swap wt-listed? -rot 2drop end
+word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range add foreach containers effects types " 2swap wt-listed? -rot 2drop end
 
 # Whether a file found in a directory is one of those to migrate.
 [*, name:ptr | name_len:int] -> [* | bool]
@@ -6250,6 +6250,49 @@ word ei-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule foreach: one loop for every list
+# ---------------------------------------------------------------------------
+
+[*] -> [*]
+word fe-prepare end
+
+# What the loop word was for, as code before `foreach` ("": another word).
+[* | word:str] -> [* | type:str]
+word fe-before
+    let w:str in
+        w match
+            ["da_foreach"] => "as List "
+            ["strlist_foreach"] => "as List(str) "
+            ["foreach_gen"] => "dup as Gen "
+            [_] =>
+                # (`Points.foreach`)
+                w ".foreach" ends_with? and-if w.ptr u8@ is? ['A'..'Z'] end if
+                    "as " w.ptr w.len 8 - str_cat " " str_cat
+                else "" end
+        end
+    end
+end
+
+[*] -> [*]
+word fe-file
+    ntoks for i in
+        i tok-text fe-before let before:str in
+            before.len and-if i fe-code? end if
+                i tok-off i tok-len before "foreach" str_cat i tok-text " as foreach" str_cat edit
+            end
+        end
+    end
+end
+
+# The token is code, and no word is defined under its name there.
+[* | i:int] -> [* | bool]
+word fe-code?
+    let i in
+        i i tok-text tok= and-if i 0 == or-if i 1 - "word" tok= i 1 - "macro" tok= or not end end
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  The rule containers: what stays on the stack
 # ---------------------------------------------------------------------------
 #
@@ -7095,6 +7138,8 @@ word rules
     &wt-prepare &add-file add-rule
     "is" "c A == c B == or, and c A >= c B <= and in it, where c is a local, a field of one or a value dup and over give again, written c is? [A | C..D] (is.sl, which the file gets an import of)"
     &wt-prepare &is-file add-rule
+    "foreach" "da_foreach, strlist_foreach, foreach_gen and a Vec's NAME.foreach written foreach, with the type of what it goes over before it: `xs as List foreach` (which can go where the type is known, as after `let xs:List(int) in`), `g dup as Gen foreach` (in Markdown files too)"
+    &fe-prepare &fe-file add-rule
     "containers" "the words that ask a container (hm_get, smap_has?, sset_find, a Map's NAME.get ...) and those that change one (bitset_set, ring_push, strs_clear ...) with the names and effects of today: asking takes the container (smap_find, smap_contains?), changing keeps it (bitset_add), and the dup, drop, nip and rot drop around the calls go (in Markdown files too)"
     &containers-prepare &containers-file add-rule
 end

@@ -7,9 +7,9 @@ import scan.sl
 import users.sl
 import arena.sl
 
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word show
-    let sl in sl strlist_foreach "<" write_buf write_buf ">" write_buf end " " write_buf sl strlist_len puti cr end
+    let sl:List(str) in sl foreach "<" write_buf write_buf ">" write_buf end " " write_buf sl strlist_len puti cr end
 end
 
 [*, vals:ptr | n:int] -> [*]

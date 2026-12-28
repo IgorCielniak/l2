@@ -455,7 +455,7 @@ test "a generator runs at compile time whose word has a macro of the program's o
     # of gen_next waits)
     "genm" "import stdlib.sl\nimport gen.sl\nmacro five ` 5 ` emit ;
 word g five + gen_yield syscall.getpid 0 > gen_yield 0 gen_yield end
-word z &g 7 gen_new_arg foreach_gen puti cr end gen_free end\ncompile-time z\nword main 0 end\n" "--check" build
+word z &g 7 gen_new_arg dup foreach puti cr end gen_free end\ncompile-time z\nword main 0 end\n" "--check" build
     code 0 assert=
     out "12\n1\n0\n" assert-str=
 end

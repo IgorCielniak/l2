@@ -84,8 +84,8 @@ word row "%7d %7d %7d %s\n" printf end
 [* | jobs:ptr] -> [* | status:int]
 word report
   0 0 0 0
-  let jobs lines words bytes bad in
-    jobs da_foreach
+  let jobs:List lines words bytes bad in
+    jobs foreach
       let job in
         job Job.err@ 0 < if
           job Job.path@ job Job.path_len@ job Job.err@ strerror "pwc: %s: %s\n" eprintf
@@ -113,7 +113,7 @@ word run-workers
       dup 0 < if strerror "cannot start a thread: %s\n" dief end
       threads swap da_push threads!
     end
-    threads da_foreach dup thread_join drop thread_free end
+    threads foreach dup thread_join drop thread_free end
     threads da_free
   end
 end
@@ -141,7 +141,7 @@ word main
     let n jobs in
       ap ap_pos_len for i in jobs ap i ap_pos new-job da_push jobs! end
       jobs da_len chan_new queue!
-      jobs da_foreach queue @ swap chan_put drop end
+      jobs foreach queue @ swap chan_put drop end
       queue @ chan_close
       n 1 max jobs da_len min run-workers
       queue @ chan_free

@@ -61,8 +61,8 @@ end
 # Whether one of the patterns (an array of compiled ones) fits the path.
 [*, skip:ptr | path:str] -> [* | bool]
 word skipped?
-    let skip path:str in
-        skip da_foreach path regex_search if 1 ret end end
+    let skip:List path:str in
+        skip foreach path regex_search if 1 ret end end
         0
     end
 end

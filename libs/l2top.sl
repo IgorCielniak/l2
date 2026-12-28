@@ -6,7 +6,7 @@
 #       1000 sleep_ms
 #       t monotonic_ns top_read
 #       t.cpu@ ...                            # 1000: every core at work
-#       t.procs@ ProcList.foreach ... end
+#       t.procs@ foreach ... end
 #       t top_free
 #   end
 #
@@ -299,7 +299,7 @@ end
 [*, t:Top | c:ProcCpu] -> [*]
 word __top_core
     let t:Top c:ProcCpu in
-        0 t.cores@ TopCores.foreach let k:TopCore in k.id@ c.id@ == if drop k end end end
+        0 t.cores@ foreach let k:TopCore in k.id@ c.id@ == if drop k end end end
         dup 0 == if
             drop TopCore.size halloc as TopCore let k:TopCore in
                 k TopCore.size memzero c.id@ k.id!
@@ -319,7 +319,7 @@ end
 word top_processor
     let t:Top in
         # (one that is switched off is not in the file)
-        t.cores@ TopCores.foreach let k:TopCore in 0 k.use! end end
+        t.cores@ foreach let k:TopCore in 0 k.use! end end
         t.r@ "/proc/stat" proc_text drop q( t | t swap __top_core ) let q in q proc_cpus q qfree end
         t.cores@ TopCores.len 1 - 0 max t.core_count!
         t.past_cpu@ t.cpu@ ring_add drop
@@ -365,7 +365,7 @@ word __top_dev_free let d:TopDev in d.name@ d.name_len@ str_free d hfree end end
 [*, t:Top | d:ProcDisk] -> [*]
 word __top_dev
     let t:Top d:ProcDisk in
-        0 t.devs@ TopDevs.foreach let v:TopDev in
+        0 t.devs@ foreach let v:TopDev in
             v.major@ d.major@ == v.minor@ d.minor@ == and if drop v end
         end end
         dup 0 == if
@@ -406,7 +406,7 @@ end
 [*, t:Top | m:TopMount] -> [* | d:TopDev]
 word top_mount_dev
     let t:Top m:TopMount in
-        t.devs@ TopDevs.foreach let d:TopDev in
+        t.devs@ foreach let d:TopDev in
             d.major@ m.major@ == d.minor@ m.minor@ == and if d ret end
         end end
         0 as TopDev
@@ -432,11 +432,11 @@ word top_disks
         0 t.disk_read! 0 t.disk_write!
         t.container_len@ if
             # the file is the whole machine's: what the container has mounted
-            t.mounts@ TopMounts.foreach t swap top_mount_dev let d:TopDev in
+            t.mounts@ foreach t swap top_mount_dev let d:TopDev in
                 d if d.read_rate@ t.disk_read+! d.write_rate@ t.disk_write+! end
             end end
         else
-            t.devs@ TopDevs.foreach let d:TopDev in
+            t.devs@ foreach let d:TopDev in
                 d.whole@ if d.read_rate@ t.disk_read+! d.write_rate@ t.disk_write+! end
             end end
         end
@@ -466,7 +466,7 @@ word __top_shown_mount?
             type "devtmpfs" streq not and
         end
         not if 0 ret end
-        t.mounts@ TopMounts.foreach let k:TopMount in
+        t.mounts@ foreach let k:TopMount in
             k.major@ m.major@ == k.minor@ m.minor@ == and if 0 ret end
         end end
         1
@@ -527,10 +527,10 @@ end
 [* | t:Top] -> [*]
 word top_spaces
     let t:Top in
-        t.mounts@ TopMounts.foreach __top_mount_free end
+        t.mounts@ foreach __top_mount_free end
         t.mounts@ TopMounts.clear t.mounts!
         t.r@ "/proc/self/mountinfo" proc_text drop q( t | t swap __top_mount ) let q in q proc_mounts q qfree end
-        t.mounts@ TopMounts.foreach t swap __top_space end
+        t.mounts@ foreach t swap __top_space end
     end
 end
 
@@ -540,7 +540,7 @@ word __top_net_free let n:TopNet in n.name@ n.name_len@ str_free n hfree end end
 [*, t:Top | n:ProcNet] -> [*]
 word __top_net
     let t:Top n:ProcNet in
-        0 t.nets@ TopNets.foreach let v:TopNet in
+        0 t.nets@ foreach let v:TopNet in
             v.name@ v.name_len@ n.name@ n.name_len@ streq if drop v end
         end end
         dup 0 == if
@@ -581,13 +581,13 @@ word top_network
         end
         drop
         t.r@ "/proc/net/route" proc_text drop let routes:str in
-            0 t.nets@ TopNets.foreach let n:TopNet in
+            0 t.nets@ foreach let n:TopNet in
                 routes n.name@ n.name_len@ proc_default_route? n.main! n.main@ or
             end end
-            not if t.nets@ TopNets.foreach let n:TopNet in n.name@ n.name_len@ "lo" streq not n.main! end end end
+            not if t.nets@ foreach let n:TopNet in n.name@ n.name_len@ "lo" streq not n.main! end end end
         end
         0 t.net_in! 0 t.net_out!
-        t.nets@ TopNets.foreach let n:TopNet in
+        t.nets@ foreach let n:TopNet in
             n.main@ if t.net_in@ n.in_rate@ + t.net_in! t.net_out@ n.out_rate@ + t.net_out! end
         end end
         t.past_in@ t.net_in@ ring_add drop
@@ -602,7 +602,7 @@ end
 [*, t:Top | uid:int] -> [* | u:TopUser]
 word __top_user
     let t:Top uid in
-        t.users@ TopUsers.foreach let u:TopUser in u.uid@ uid == if u ret end end end
+        t.users@ foreach let u:TopUser in u.uid@ uid == if u ret end end end
         TopUser.size halloc as TopUser let u:TopUser in
             uid u.uid!
             t.r@ "/etc/passwd" proc_text drop uid id_name not if 2drop uid int>str end str_copy u.name_len! u.name!
@@ -616,7 +616,7 @@ end
 [*, t:Top | name:str] -> [* | u:TopUser]
 word top_user_named
     let t:Top name:str in
-        t.users@ TopUsers.foreach let u:TopUser in u.name@ u.name_len@ name streq if u ret end end end
+        t.users@ foreach let u:TopUser in u.name@ u.name_len@ name streq if u ret end end end
         TopUser.size halloc as TopUser let u:TopUser in
             t.r@ "/etc/passwd" proc_text drop name name_id not if drop -1 end u.uid!
             name str_copy u.name_len! u.name!
@@ -761,7 +761,7 @@ word top_processes
         ProcStat.size halloc as ProcStat t.procs@ t.pids@ da_len 16 + ProcList.new
         let s:ProcStat old now in
             0 t.running! 0 t.threads!
-            t.pids@ da_foreach let pid in
+            t.pids@ as List foreach let pid in
                 t pid s __top_proc let p:TopProc in
                     p if
                         now p ProcList.push now!
@@ -771,7 +771,7 @@ word top_processes
                 end
             end end
             # those that were there before and are not now
-            old ProcList.foreach let p:TopProc in
+            old foreach let p:TopProc in
                 p.seen@ t.reads@ 1 + < if
                     t.by_pid@ p.pid@ ProcMap.find drop p == if t.by_pid@ p.pid@ ProcMap.remove drop t.by_pid! end
                     t p __top_proc_free
@@ -834,7 +834,7 @@ end
 word top_read
     let t:Top now in
         now t.now!
-        t.sources@ TopSources.foreach let s:TopSource in
+        t.sources@ foreach let s:TopSource in
             t.reads@ s.every@ % 0 == if
                 s.last@ if now s.last@ - 1 max else 0 end t.dt!
                 t s.read@ qcall
@@ -849,13 +849,13 @@ end
 [* | t:Top] -> [*]
 word top_free
     let t:Top in
-        t.procs@ ProcList.foreach t swap __top_proc_free end
-        t.sources@ TopSources.foreach hfree end
-        t.cores@ TopCores.foreach hfree end
-        t.devs@ TopDevs.foreach __top_dev_free end
-        t.mounts@ TopMounts.foreach __top_mount_free end
-        t.nets@ TopNets.foreach __top_net_free end
-        t.users@ TopUsers.foreach let u:TopUser in u.name@ u.name_len@ str_free u hfree end end
+        t.procs@ foreach t swap __top_proc_free end
+        t.sources@ foreach hfree end
+        t.cores@ foreach hfree end
+        t.devs@ foreach __top_dev_free end
+        t.mounts@ foreach __top_mount_free end
+        t.nets@ foreach __top_net_free end
+        t.users@ foreach let u:TopUser in u.name@ u.name_len@ str_free u hfree end end
         t.sources@ TopSources.free t.cores@ TopCores.free t.devs@ TopDevs.free t.mounts@ TopMounts.free
         t.nets@ TopNets.free t.users@ TopUsers.free t.procs@ ProcList.free t.pids@ da_free t.by_pid@ ProcMap.free
         t.past_cpu@ hfree t.past_memory@ hfree t.past_swap@ hfree t.past_read@ hfree
@@ -886,11 +886,11 @@ end
 [* | t:Top] -> [*]
 word top_forget
     let t:Top in
-        t.procs@ ProcList.foreach t swap __top_proc_free end
+        t.procs@ foreach t swap __top_proc_free end
         t.procs@ ProcList.clear t.procs!
         t.by_pid@ ProcMap.free 256 ProcMap.new t.by_pid!
-        t.mounts@ TopMounts.foreach __top_mount_free end t.mounts@ TopMounts.clear t.mounts!
-        t.nets@ TopNets.foreach __top_net_free end t.nets@ TopNets.clear t.nets!
+        t.mounts@ foreach __top_mount_free end t.mounts@ TopMounts.clear t.mounts!
+        t.nets@ foreach __top_net_free end t.nets@ TopNets.clear t.nets!
     end
 end
 
@@ -1013,7 +1013,7 @@ end
 [*, t:Top | out:ProcList] -> [* | out:ProcList]
 word __top_hang
     let t:Top out in
-        t.procs@ ProcList.foreach let p:TopProc in 0 p.child! 0 p.next! 0 p.up! end end
+        t.procs@ foreach let p:TopProc in 0 p.child! 0 p.next! 0 p.up! end end
         0 as TopProc t.procs@ ProcList.len let roots:TopProc i in
             while i 0 > do
                 -1 i+!
@@ -1035,11 +1035,11 @@ end
 [* | t:Top] -> [*]
 word top_tree
     let t:Top in
-        t.procs@ ProcList.foreach let p:TopProc in 0 p.placed! end end
+        t.procs@ foreach let p:TopProc in 0 p.placed! end end
         t t.procs@ ProcList.len 1 max ProcList.new __top_hang let out in
             # (the parents were read at different times: when two are each
             # other's, neither hangs on a root)
-            t.procs@ ProcList.foreach let p:TopProc in
+            t.procs@ foreach let p:TopProc in
                 p.placed@ not if 0 p.next! 0 p.up! out p 0 __top_place out! end
             end end
             t.procs@ ProcList.free out t.procs!
@@ -1297,7 +1297,7 @@ end
 word top_matching
     let t:Top text:str in
         t.procs@ ProcList.len 1 max ProcList.new let rows in
-            t.procs@ ProcList.foreach let p:TopProc in
+            t.procs@ foreach let p:TopProc in
                 p text top_match? if rows p ProcList.push rows! end
             end end
             rows
@@ -1334,7 +1334,7 @@ word top_text
         "  load" strbuf_append t strbuf_append_loads
         "\ncpu     " strbuf_append t.cpu@ strbuf_append_share "% of " strbuf_append
         t.core_count@ strbuf_append_int " cores" strbuf_append t.cores@ TopCores.len 1 > if ":" strbuf_append end sb!
-        t.cores@ TopCores.foreach let k:TopCore in
+        t.cores@ foreach let k:TopCore in
             k.id@ 0 >= if sb " " strbuf_append k.use@ 5 + 10 / strbuf_append_int sb! end
         end end
         sb "\nmemory  " strbuf_append t.memory_used@ strbuf_append_short " of " strbuf_append t.memory@ strbuf_append_short
@@ -1342,7 +1342,7 @@ word top_text
         "\ndisk    read " strbuf_append t.disk_read@ strbuf_append_short "/s, written " strbuf_append t.disk_write@ strbuf_append_short
         "/s\nnetwork in " strbuf_append t.net_in@ strbuf_append_short "/s, out " strbuf_append t.net_out@ strbuf_append_short
         "/s\n" strbuf_append sb!
-        t.mounts@ TopMounts.foreach let m:TopMount in
+        t.mounts@ foreach let m:TopMount in
             sb m.path@ m.path_len@ strbuf_append "  " strbuf_append m.used@ strbuf_append_short " of " strbuf_append
             m.size@ strbuf_append_short ", " strbuf_append m.available@ strbuf_append_short " left\n" strbuf_append sb!
         end end
@@ -1385,7 +1385,7 @@ word top_json
         "cpu" t.cpu@ __percent json_set
         "cpu_is_the_hosts" t.host_cpu@ json_new_bool json_set
         "cores" json_new_array
-            t.cores@ TopCores.foreach let k:TopCore in k.id@ 0 >= if k.use@ __percent json_push end end end
+            t.cores@ foreach let k:TopCore in k.id@ 0 >= if k.use@ __percent json_push end end end
         json_set
         "memory" json_new_object
             "total" t.memory@ json_new_int json_set "used" t.memory_used@ json_new_int json_set
@@ -1395,7 +1395,7 @@ word top_json
         json_set
         "disks" json_new_object
             "read" t.disk_read@ json_new_int json_set "written" t.disk_write@ json_new_int json_set
-            "mounts" json_new_array t.mounts@ TopMounts.foreach let m:TopMount in
+            "mounts" json_new_array t.mounts@ foreach let m:TopMount in
                 json_new_object
                 "path" m.path@ m.path_len@ json_new_str json_set "device" m.source@ m.source_len@ __text_or_null json_set
                 "type" m.type@ m.type_len@ __text_or_null json_set "size" m.size@ json_new_int json_set
@@ -1408,7 +1408,7 @@ word top_json
         json_set
         "network" json_new_object
             "in" t.net_in@ json_new_int json_set "out" t.net_out@ json_new_int json_set
-            "interfaces" json_new_array t.nets@ TopNets.foreach let n:TopNet in
+            "interfaces" json_new_array t.nets@ foreach let n:TopNet in
                 json_new_object
                 "name" n.name@ n.name_len@ json_new_str json_set
                 "in" n.in_rate@ json_new_int json_set "out" n.out_rate@ json_new_int json_set

@@ -253,7 +253,7 @@ word me-read
                 i e.start! ins e.ins! 4 da_new e.outs!
                 j "(does not return)" me-text? j "never" me-text? or if
                     1 e.never!
-                    e e.outs@ 1 da_new da_push swap MeEffect.outs!
+                    e.outs@ 1 da_new da_push e.outs!
                     j j "never" me-text? if 5 else 17 end + e.end!
                     e ret
                 end

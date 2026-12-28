@@ -109,7 +109,7 @@ end
 # The lines of UTF-8 text as Python's str.splitlines gives them: parts of
 # the text (a string list), split at each line boundary (__pt_eol), where
 # one at the end does not start another line.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word py-splitlines
     0 0 0 let s n sl i start in
         strlist_new sl!
@@ -165,12 +165,12 @@ word py-rstrip
 end
 
 # A run's output as a Python test reads it: py-text, then py-splitlines.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word py-lines py-text py-splitlines end
 
 # The strings of the list, each followed by a newline ("".join(line + "\n"
 # for line in ...); a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word join-lines
     let sl in
         64 strbuf_new
@@ -217,7 +217,7 @@ end
 # The files under the directory (relative to the root; it is the working
 # directory) whose names end with the suffix, at any depth, as paths from
 # the root, sorted (Python's rglob("*SUFFIX")).
-[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:List(str)]
 word files-under
     __pt_suffixn! __pt_suffix!
     strlist_new __pt_found!
@@ -234,7 +234,7 @@ end
 
 # The files directly in the directory whose names end with the suffix, as
 # paths from the root, sorted (Python's glob("*SUFFIX")).
-[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:List(str)]
 word files-in
     let d dn x xn in
         strlist_new

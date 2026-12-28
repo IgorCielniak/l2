@@ -551,13 +551,17 @@ test "what leaves another type than its letter's"
     err "p.sl:3:17" assert-contains
 end
 
-test-each "the type of what a ptr or a container holds is not read yet"
-    ( "[* | ptr(float)] -> [* | int]" "3:6" ) ( "[*, int | xs:List(int)] -> [* | int]" "3:11" )
-    let e en at atn in
-        e en "\nword f 2drop 1 end\nword main 0 end\n" str_cat
-        "the type of what a ptr or a container holds cannot be written yet: leave out the brackets" says
-        err at atn assert-contains
-    end
+test "a type with types in brackets"
+    "import float.sl
+type List(a) ptr
+[* | p:ptr(float)] -> [* | float]
+word first @ end
+[*, xs:List(a) | i:int] -> [* | a|0]
+word nth drop @ end
+[*, xs:List(List(int))|0 | int] -> [* | n:int]
+word deep nth 1 nth end
+word main 8 alloc let p in 1.5 p swap ! p first 2.0 * float>int puti p as List(int) 0 nth 0 != puti 0 end end
+" "31" prints
 end
 
 test "a type of the program: type NAME BASE"

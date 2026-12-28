@@ -117,7 +117,7 @@ word check
 end
 
 # Runs the command (a string list); fails when it does.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word run
     let sl in
         sl build-run
@@ -345,7 +345,7 @@ end
 # ---------------------------------------------------------------------------
 
 # Runs the command (a string list) with the arguments after --.
-[* | sl:ptr] -> [* | code:int]
+[* | sl:List(str)] -> [* | code:int]
 word run-with-arguments
     build-arguments
     let more in more strlist_len for i in more i strlist_get strlist_push end end
@@ -544,7 +544,7 @@ end
 word packager "MAINTAINER" "The L2 project <l2@localhost>" option end
 
 # The options of an install where a distribution wants it.
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word as-package
     "PREFIX=/usr" strlist_push "SHARE=/usr/lib/l2" strlist_push
     "L2S" build-option if "L2S=" 2swap str_cat strlist_push else 2drop end

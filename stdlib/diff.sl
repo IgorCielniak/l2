@@ -100,7 +100,7 @@ end
 # The number of line i in the table tab of the lines seen (mask + 1 slots:
 # a number from 1, 0 for none, and the line's list and index), next when it
 # is new.
-[*, sl:ptr, i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
+[*, sl:List(str), i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
 word __diff_id
     let sl i tab mask next in
         sl i strlist_get let line:str in
@@ -329,7 +329,7 @@ word __diff_far_walk
 end
 
 # Appends "MARK line\n" (the mark one byte: space, - or +, then a space).
-[*, sb:ptr, mark:int, sl:ptr | i:int] -> [* | sb:ptr]
+[*, sb:ptr, mark:int, sl:List(str) | i:int] -> [* | sb:ptr]
 word __diff_line
     let sb mark sl i in
         sb mark strbuf_append_char 32 strbuf_append_char
@@ -415,7 +415,7 @@ end
 # The text's lines, each with its newline (the last one without, when the
 # text does not end with one), as parts of the text: what diff_unified
 # writes.  Free the list with strlist_free.
-[*, addr:ptr | len:int] -> [* | own sl:ptr]
+[*, addr:ptr | len:int] -> [* | own sl:List(str)]
 word diff_keep_lines
     let a n in
         strlist_new

@@ -599,7 +599,7 @@ word path_normalize
                             parts dup strlist_len 1 - strlist_get ".." streq not
                         end
                         if
-                            2drop parts da_pop drop da_pop drop drop
+                            2drop parts as List(any) da_pop drop da_pop drop drop
                         else
                             abs if 2drop else parts -rot strlist_push parts! end
                         end
@@ -657,7 +657,7 @@ must-use
 
 # The names between the slashes of a path, none empty, as a string list
 # of parts of it.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word __fs_parts
     47 split_char strlist_new
     let all parts in

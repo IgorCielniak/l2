@@ -11,7 +11,7 @@ import str.sl
 word show 91 putc write_buf 93 putc cr end
 
 # Prints the strings of a list and frees it.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word show_list
     dup strlist_len puti 58 putc
     dup strlist_len for

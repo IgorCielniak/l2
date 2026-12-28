@@ -571,7 +571,7 @@ end
 
 # The URIs of the open documents (a new string list of the store's
 # strings; strlist_free it).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word lsp_docs
     __lsp_init
     strlist_new 0

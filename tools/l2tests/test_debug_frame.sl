@@ -134,7 +134,7 @@ end
 
 # The decimal values of gdb's "info registers rbx r14" lines in the text,
 # in order.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word register-values
     "^(?:rbx|r14)\\s+0x[0-9a-f]+\\s+(-?\\d+)" REGEX_MULTILINE 1 find-groups
 end

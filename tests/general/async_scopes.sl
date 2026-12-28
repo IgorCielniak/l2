@@ -46,7 +46,7 @@ end
 [* | base:any] -> [*]
 word count-task
     &counting swap gen_new_arg
-    dup foreach_gen puti cr yield end
+    dup dup foreach puti cr yield end
     gen_free
 end
 

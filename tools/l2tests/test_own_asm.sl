@@ -57,7 +57,7 @@ const LARGE 100000
 # Adds DIR/*.sl (as glob matches them: not the names starting with a dot)
 # as absolute paths, in the directory's order (none when DIR is not a
 # directory).
-[*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word add-sl-into
     let sl d dn in
         d dn root-path listdir
@@ -76,7 +76,7 @@ word add-sl-into
 end
 
 # Adds DIR/*.sl in name order.
-[*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word add-sl
     let sl d dn in
         sl strlist_new d dn add-sl-into strlist_sort strlist_extend
@@ -85,7 +85,7 @@ end
 
 # The programs compared: tests/*.sl, tests/*/*.sl, examples/*.sl and
 # tools/bench/runtime/*.sl, each pattern's paths in order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word programs
     strlist_new "tests" add-sl
     strlist_new
@@ -232,7 +232,7 @@ end
 # The relocations of the object's .text and .data as "(SECTION, OFFSET,
 # TYPE, SYMBOL, ADDEND)" strings, sorted; an R_X86_64_PLT32 (4) is written
 # as R_X86_64_PC32 (2), as a call may be either.
-[* | data:ptr] -> [* | sl:ptr]
+[* | data:ptr] -> [* | sl:List(str)]
 word elf-relocs
     strlist_new
     let d sl in
@@ -515,7 +515,7 @@ end
 # Each line's bytes as NASM assembles it (bits 64), read from its listing:
 # a dyn_arr of strbufs, one a line (the test fails when nasm does not
 # assemble the lines).
-[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | bytes:ptr]
+[*, sl:List(str), tmp:ptr | tmp_len:int] -> [* | bytes:ptr]
 word listing-bytes
     let sl t tn in
         t tn "x.asm" path_join "bits 64\n" sl "\n" join str_cat "\n" str_cat file_write ignore
@@ -565,7 +565,7 @@ end
 
 # The lines with `xchg A, B` of two registers written `xchg B, A` (a new
 # list).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word swap-xchg
     strlist_new
     let sl o in
@@ -602,7 +602,7 @@ end
 # one of another length, the rest are out of step); or why they could not
 # be compared.  `xchg a, b` of two registers may be NASM's `xchg b, a` (the
 # same operation: NASM 3 encodes it the other way round from NASM 2).
-[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | bad:ptr]
+[*, sl:List(str), tmp:ptr | tmp_len:int] -> [* | bad:ptr]
 word compare-instructions
     let sl t tn in
         sl t tn listing-bytes
@@ -652,7 +652,7 @@ end
 
 # The first n strings of the list, a line each, and how many there are in
 # all.
-[*, sl:ptr | n:int] -> [*, addr:ptr | len:int]
+[*, sl:List(str) | n:int] -> [*, addr:ptr | len:int]
 word show-lines
     let sl n in
         "" sl strlist_len n min for j in j sl swap strlist_get str_cat "\n" str_cat end
@@ -722,7 +722,7 @@ end
 # An :asm word pushing the value of each expression of the list (a line
 # starting with % is a preprocessor line, as it is), and a main printing
 # the values, the last first.
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word value-program
     0
     let sl n in

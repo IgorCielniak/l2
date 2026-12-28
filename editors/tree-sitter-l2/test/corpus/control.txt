@@ -336,7 +336,7 @@ Stdlib loop macros
 ================================================================================
 
 word main
-    gen foreach_gen puti end
+    gen foreach puti end
     arr foreach drop end
     1 4 range i in i puti end
 end

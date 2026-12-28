@@ -247,11 +247,11 @@ word find-project
 end
 
 # The list without its string i.
-[*, sl:ptr | i:int] -> [* | sl:ptr]
+[*, sl:List(str) | i:int] -> [* | sl:List(str)]
 word sl-remove
     2 *
     let sl j in
-        sl j da_remove drop j da_remove drop
+        sl as List(any) j da_remove drop j da_remove drop as List(str)
     end
 end
 
@@ -323,7 +323,7 @@ end
 # ---------------------------------------------------------------------------
 
 # A command of the list's strings (the program first).
-[* | sl:ptr] -> [* | cmd:ptr]
+[* | sl:List(str)] -> [* | cmd:ptr]
 word command
     let sl in
         sl 0 strlist_get cmd_new
@@ -337,26 +337,26 @@ word command
 end
 
 # Runs the command (stdin, stdout and stderr the driver's): its exit code.
-[* | sl:ptr] -> [* | code:int]
+[* | sl:List(str)] -> [* | code:int]
 word run-list command dup cmd_run swap cmd_free end
 
 # The compiler's command: what it says of its options names the driver's.
-[* | sl:ptr] -> [* | cmd:ptr]
+[* | sl:List(str)] -> [* | cmd:ptr]
 word compiling command "L2_COMMAND" g_name @ g_namen @ cmd_env end
 
 # Replaces the driver with the command.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word exec-list dup command exec-cmd end
 
 # The same, of a command made from the list.
-[*, sl:ptr | cmd:ptr] -> [*]
+[*, sl:List(str) | cmd:ptr] -> [*]
 word exec-cmd
     cmd_exec
     swap 0 strlist_get "l2: cannot run " 2swap str_cat ": " str_cat rot neg strerror str_cat fail
 end
 
 # The strings of FROM added to the list.
-[*, sl:ptr | from:ptr] -> [* | sl:ptr]
+[*, sl:List(str) | from:ptr] -> [* | sl:List(str)]
 word append strlist_extend end
 
 # The name its source has in tools/, without the .sl.
@@ -617,7 +617,7 @@ end
 # The `# dep NAME URL [REF]` lines of a project file: three strings each
 # (NAME, URL, REF; REF "" for none), copies; none when the file cannot be
 # read.
-[*, path:ptr | path_len:int] -> [* | sl:ptr]
+[*, path:ptr | path_len:int] -> [* | sl:List(str)]
 word dep-lines
     strlist_new
     let pa pn deps in
@@ -653,7 +653,7 @@ end
 
 # l2.lock's entries: three strings each (NAME, URL, COMMIT); none when
 # there is no lock file.
-[*, path:ptr | path_len:int] -> [* | sl:ptr]
+[*, path:ptr | path_len:int] -> [* | sl:List(str)]
 word lock-lines
     strlist_new
     let pa pn locks in
@@ -687,7 +687,7 @@ end
 
 # The entry (of three strings) whose first is the name: its first
 # string's index, or -1.
-[*, sl:ptr, name:ptr | name_len:int] -> [* | i:int]
+[*, sl:List(str), name:ptr | name_len:int] -> [* | i:int]
 word triple-find
     let sl na nn in
         sl strlist_len 3 / for j in
@@ -702,7 +702,7 @@ end
 
 # git with the arguments (the list, freed): its stdout trimmed (a new
 # string) and its exit code; its stderr shown when it fails.
-[* | sl:ptr] -> [*, out:ptr, out_len:int | code:int]
+[* | sl:List(str)] -> [*, out:ptr, out_len:int | code:int]
 word git
     let sl in
         "git" cmd_new
@@ -718,7 +718,7 @@ word git
 end
 
 # git's arguments for a command in DIR (-C DIR), to add to.
-[*, dir:ptr | dir_len:int] -> [* | sl:ptr]
+[*, dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word git-in let da dn in strlist_new "-C" strlist_push da dn strlist_push end end
 
 # The commit REV names in the clone DIR (a new string).
@@ -1058,7 +1058,7 @@ end command "remove"
 # ---------------------------------------------------------------------------
 
 # The program's command line: the executable and its arguments.
-[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
+[*, exe:ptr | exe_len:int] -> [* | sl:List(str)]
 word program
     strlist_new -rot strlist_push g_rest @ append
 end
@@ -1521,7 +1521,7 @@ word cmd-extract
 end command "extract"
 
 # The text's words (split at spaces), a new list.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word words split_ws end
 
 # Whether a file has a law (law.sl) of its own.
@@ -1939,10 +1939,10 @@ word cmd-lev "lev" cmd-tool end command "lev"
 # The lessons: in lev, or with an option in the terminal (tools/l2learn.sl).
 [* | args:ptr] -> [* | code:int]
 word cmd-learn
-    let args in
+    let args:List(str) in
         args compiler-cmd
         g_compiler @ 0 strlist_get path_abs let comp:str in
-            args strlist_foreach
+            args foreach
                 "-" starts_with? if strlist_new "--compiler" strlist_push comp strlist_push args append "l2learn" cmd-tool ret end
             end
             args " " join let what:str in

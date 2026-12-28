@@ -86,8 +86,8 @@ struct Learn
     field docsn int
     field dir ptr           # the folder of what one writes
     field dirn int
-    field lessons ptr       # a dyn_arr of LearnLesson*
-    field wrong ptr         # what is wrong in the pages (a strlist)
+    field lessons List(LearnLesson)
+    field wrong List(str)   # what is wrong in the pages
 end
 
 struct LearnLesson
@@ -97,7 +97,7 @@ struct LearnLesson
     field titlen int
     field path ptr          # the page
     field pathn int
-    field exercises ptr     # a dyn_arr of LearnExercise*
+    field exercises List(LearnExercise)
     field at int            # its number, from 0
     field project int       # a program built in steps
     field end_title ptr     # what a project's page says after the last step:
@@ -131,7 +131,7 @@ struct LearnExercise
     field argsn int
     field flags ptr         # options for the compiler ("--Werror")
     field flagsn int
-    field hints ptr         # a strlist (Markdown)
+    field hints List(str)   # (Markdown)
     field solution ptr
     field solutionn int
     field part ptr          # what the page shows of it: a step's is what is
@@ -152,7 +152,7 @@ struct LearnResult
     field built int         # it compiled
     field said ptr          # what the compiler said (a new string)
     field saidn int
-    field tests ptr         # a dyn_arr of LearnTest*
+    field tests List(LearnTest)
 end
 
 struct LearnTest
@@ -321,7 +321,7 @@ word __lp_new
             __lp_more @ strbuf_str __lp_keep e.moren! e.more! __lp_more @ strbuf_reset drop
             e __lp_ex!
             __lp_tryat @ 0 < if "no `### Try it: TITLE` before it" __lp_wrong end
-            s.exercises@ da_foreach
+            s.exercises@ foreach
                 let o:LearnExercise in o.name@ o.namen@ name streq if "there are two of the name" __lp_wrong end end
             end
             s.exercises@ e da_push s.exercises!
@@ -608,8 +608,8 @@ end
 [*, program:ptr, len:int, new:ptr, new_len:int | keep:bool] -> [*, text:ptr | len:int]
 word learn_merge
     let p:str n:str keep in p __learn_pieces n __learn_pieces keep end
-    let have new keep in
-        new strlist_foreach i in
+    let have new:List(str) keep in
+        new foreach i in
             let w:str in
                 have w __learn_key __learn_at
                 let at in
@@ -626,8 +626,8 @@ end
 # The definition's place in the list, -1 for none.
 [*, list:ptr, key:ptr | len:int] -> [* | at:int]
 word __learn_at
-    let list k:str in
-        list strlist_foreach i in __learn_key k streq if i ret end end
+    let list:List(str) k:str in
+        list foreach i in __learn_key k streq if i ret end end
         -1
     end
 end
@@ -636,14 +636,14 @@ end
 # words, a word before the next one of NEW that is there, else before main.
 [*, have:ptr, new:ptr | i:int] -> [* | at:int]
 word __learn_place
-    let have new i in
+    let have:List(str) new i in
         new i strlist_get __learn_key
         let k:str in
             k "import" starts_with? if
-                0 let last in have strlist_foreach j in "import" __learn_kind? if j 1 + last! end end last end ret
+                0 let last in have foreach j in "import" __learn_kind? if j 1 + last! end end last end ret
             end
             k "const " starts_with? k "global " starts_with? or k "sized_global " starts_with? or k "struct " starts_with? or k "enum " starts_with? or if
-                have strlist_foreach j in "word " __learn_kind? if j ret end end
+                have foreach j in "word " __learn_kind? if j ret end end
                 have strlist_len ret
             end
         end
@@ -670,8 +670,8 @@ word __learn_put let list at p:str in list at 2 * p.ptr da_set_at list at 2 * 1 
 [* | list:ptr] -> [*, text:ptr | len:int]
 word __learn_join
     1024 strbuf_new "" 0
-    let list sb before:str lines in
-        list strlist_foreach
+    let list:List(str) sb before:str lines in
+        list foreach
             let p:str in
                 p 10 index_of_byte 0 < if p ' ' str_cut drop 2drop else "" end
                 let kind:str in
@@ -690,7 +690,7 @@ end
 [*, learn:Learn | lesson:LearnLesson] -> [*]
 word __learn_steps
     let l:Learn s:LearnLesson in
-        s.exercises@ da_foreach i in
+        s.exercises@ foreach i in
             let e:LearnExercise in
                 e.solution@ e.solutionn@ e.partn! e.part!
                 s.project@ if
@@ -717,12 +717,12 @@ word learn_differs
     let one two sb in
         2 for turn in
             turn if two one else one two end
-            let these those in
-                these strlist_foreach
+            let these:List(str) those in
+                these foreach
                     let p:str in
                         p __learn_key p streq p "import" starts_with? not and not if
                             0 let there in
-                                those strlist_foreach p streq if 1 there! end end
+                                those as List(str) foreach p streq if 1 there! end end
                                 there not if sb turn if "only in the second: " else "only in the first: " end strbuf_append p __learn_key strbuf_append "\n" strbuf_append sb! end
                             end
                         end
@@ -768,7 +768,7 @@ word learn_open
                     2 for project in
                         page project if "(projects/" else "(tutorials/" end split
                         let parts in
-                            parts strlist_foreach i in
+                            parts foreach i in
                                 let t:str in
                                     t ".md)" index_of
                                     let k in i 0 > k 0 > and if l project t.ptr k __learn_lesson end end
@@ -790,14 +790,14 @@ end
 [* | learn:Learn] -> [*]
 word learn_free
     let l:Learn in
-        l.lessons@ da_foreach
+        l.lessons@ foreach
             let s:LearnLesson in
-                s.exercises@ da_foreach LearnExercise.hints@ strlist_free end
+                s.exercises@ foreach LearnExercise.hints@ strlist_free end
                 s.exercises@ da_free
             end
         end
         l.lessons@ da_free
-        l.wrong@ strlist_foreach str_free end l.wrong@ strlist_free
+        l.wrong@ foreach str_free end l.wrong@ strlist_free
         l.ar@ arena_free
     end
 end
@@ -808,11 +808,11 @@ end
 word learn_find
     '/' str_cut
     let l:Learn lesson:str name:str whole in
-        l.lessons@ da_foreach
+        l.lessons@ foreach
             let s:LearnLesson in
                 s.name@ s.namen@ lesson streq if
                     whole not if s learn_lesson_next ret end
-                    s.exercises@ da_foreach
+                    s.exercises@ foreach
                         let e:LearnExercise in e.name@ e.namen@ name streq if e ret end end
                     end
                 end
@@ -826,7 +826,7 @@ end
 [* | lesson:LearnLesson] -> [* | exercise:any]
 word learn_lesson_next
     let s:LearnLesson in
-        s.exercises@ da_foreach
+        s.exercises@ foreach
             let e:LearnExercise in e.state@ LEARN_OPEN == if e ret end end
         end
         s.exercises@ 0 da_get
@@ -865,8 +865,8 @@ end
 word learn_current
     let l:Learn in
         2 for state in
-            l.lessons@ da_foreach
-                LearnLesson.exercises@ da_foreach
+            l.lessons@ foreach
+                LearnLesson.exercises@ foreach
                     let e:LearnExercise in e.state@ state if LEARN_SKIPPED else LEARN_OPEN end == if e ret end end
                 end
             end
@@ -879,7 +879,7 @@ end
 [* | lesson:LearnLesson] -> [* | n:int]
 word learn_done
     0 let s:LearnLesson n in
-        s.exercises@ da_foreach LearnExercise.state@ LEARN_DONE == if 1 n+! end end
+        s.exercises@ foreach LearnExercise.state@ LEARN_DONE == if 1 n+! end end
         n
     end
 end
@@ -892,13 +892,13 @@ end
 [* | learn:Learn] -> [*]
 word __learn_progress
     let l:Learn in
-        l.lessons@ da_foreach LearnLesson.exercises@ da_foreach LEARN_OPEN LearnExercise.state! end end
+        l.lessons@ foreach LearnLesson.exercises@ foreach LEARN_OPEN LearnExercise.state! end end
         l.dir@ l.dirn@ "progress" path_join
         let p:str in p __learn_read p str_free end
         let t:str ok in
             t lines
             let ls in
-                ls strlist_foreach
+                ls foreach
                     ' ' str_cut drop
                     let state:str what:str in
                         what '/' index_of_byte 0 > if l what learn_find else 0 end
@@ -929,9 +929,9 @@ word learn_mark
         let res in res 0 < if res ret end end
         1024 strbuf_new
         let sb in
-            l.lessons@ da_foreach
+            l.lessons@ foreach
                 let s:LearnLesson in
-                    s.exercises@ da_foreach
+                    s.exercises@ foreach
                         let x:LearnExercise in
                             x.state@ LEARN_OPEN != if
                                 sb x.state@ LEARN_DONE == if "done" else "skipped" end s.name@ s.namen@ x.name@ x.namen@ "%s %s/%s\n" strbuf_printf sb!
@@ -1139,7 +1139,7 @@ word learn_check
             tmp rm_tree ignore tmp str_free
         end
         r.built@
-        r.tests@ da_foreach LearnTest.ok@ and end
+        r.tests@ foreach LearnTest.ok@ and end
         r.tests@ da_len 0 > and r.ok!
         r
     end
@@ -1162,7 +1162,7 @@ end
 word __learn_args
     split_ws
     let ls in
-        ls strlist_foreach cmd_arg end
+        ls foreach cmd_arg end
         ls strlist_free
     end
 end
@@ -1173,7 +1173,7 @@ end
 word __learn_said
     lines 256 strbuf_new
     let ls sb in
-        ls strlist_foreach
+        ls foreach
             let t:str in
                 t "[info]" starts_with? t " emitted" ends_with? or t "= note: compile-time stack:" contains? or
                 t "= note: raised by compile-time code" contains? or t "= note: event handler " contains? or not if sb t strbuf_append "\n" strbuf_append sb! end
@@ -1343,7 +1343,7 @@ word __learn_why
     end
     lines 128 strbuf_new
     let ls sb in
-        ls strlist_foreach
+        ls foreach
             let t:str in
                 # (PATH:LINE: assert= failed; the source line follows it)
                 t " " starts_with? not if
@@ -1434,12 +1434,12 @@ word learn_other_way
         let mine theirs sb a b in
             # (of a step's program the words that are the step's)
             e.lesson@ LearnLesson.project@ if mine theirs __learn_named mine! end
-            theirs strlist_foreach
+            theirs as List(str) foreach
                 let w:str in
                     w __learn_same let ws:str n in
                         n b+! 0
                         let known in
-                            mine strlist_foreach __learn_same drop let ms:str in ms ws streq if 1 known! end ms str_free end end
+                            mine as List(str) foreach __learn_same drop let ms:str in ms ws streq if 1 known! end ms str_free end end
                             known not if
                                 sb strbuf_len if sb "\n\n" strbuf_append sb! end
                                 sb w strbuf_append sb!
@@ -1449,7 +1449,7 @@ word learn_other_way
                     end
                 end
             end
-            mine strlist_foreach __learn_same a+! str_free end
+            mine as List(str) foreach __learn_same a+! str_free end
             mine strlist_free theirs strlist_free
             # (one's own is the shorter one)
             a b < if "" str_copy sb strbuf_free else sb strbuf_detach end
@@ -1459,13 +1459,13 @@ word learn_other_way
 end
 
 # The definitions of the list (taken) that have the name of one in the other.
-[*, list:ptr | like:ptr] -> [* | list:ptr]
+[*, list:List(str) | like:List(str)] -> [* | list:List(str)]
 word __learn_named
     strlist_new
     let all like some in
-        all strlist_foreach
+        all foreach
             let w:str in
-                like strlist_foreach __learn_key w __learn_key streq if some w strlist_push some! end end
+                like foreach __learn_key w __learn_key streq if some w strlist_push some! end end
             end
         end
         all strlist_free some
@@ -1505,14 +1505,14 @@ word __learn_same
     __learn_tokens
     128 strbuf_new strlist_new 0
     let toks sb names naming in
-        toks strlist_foreach i in
+        toks as List(str) foreach i in
             let t:str in
                 t "in" streq if 0 naming! end
                 t __learn_base let k in
                     naming if names t.ptr k strlist_push names! end
                     -1
                     let at in
-                        names strlist_foreach j in t.ptr k streq if j at! end end
+                        names foreach j in t.ptr k streq if j at! end end
                         at 0 >= if sb at "$%d" sprintf let s:str in s strbuf_append s str_free end t.ptr k + t.len k - strbuf_append
                         else sb t strbuf_append end
                         " " strbuf_append sb!
@@ -1568,7 +1568,7 @@ end
 [* | result:LearnResult] -> [*]
 word learn_result_free
     let r:LearnResult in
-        r.tests@ da_foreach
+        r.tests@ foreach
             let t:LearnTest in t.name@ t.namen@ str_free t.why@ t.whyn@ str_free t hfree end
         end
         r.tests@ da_free r.said@ r.saidn@ str_free r hfree
@@ -1722,7 +1722,7 @@ word learn_fill
     let sb t:str hang width in
         t split_ws 0
         let ws col in
-            ws strlist_foreach i in
+            ws foreach i in
                 let w:str in
                     w __lr_width
                     let n in
@@ -1772,9 +1772,9 @@ word __lr_table
             let t:str in
                 t "|-" starts_with? t "|:" starts_with? or t "| -" starts_with? or not if
                     t __lr_cells
-                    let cells in
+                    let cells:List(str) in
                         rows cells da_push rows!
-                        cells strlist_foreach k in
+                        cells foreach k in
                             __lr_width let n in k wide da_len < if wide k da_get n max wide swap k swap da_set_at else wide n da_push wide! end end
                         end
                     end
@@ -1784,11 +1784,11 @@ word __lr_table
         end
         wide da_len 1 - 0
         let last_ total in
-            wide da_foreach 2 + total+! end
+            wide foreach 2 + total+! end
             sb __lr_gap sb!
-            rows da_foreach
-                let cells in
-                    cells strlist_foreach k in
+            rows foreach
+                let cells:List(str) in
+                    cells foreach k in
                         let c:str in
                             k last_ == total 2 - width > and k 0 > and c.len 0 > and if
                                 sb __lr_unpad "\n  " strbuf_append sb!

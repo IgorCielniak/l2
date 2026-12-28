@@ -61,7 +61,7 @@ word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
-[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
+[*, sl:List(str), path:ptr | path_len:int] -> [* | sl:List(str)]
 word __dbg_add
     let sl p pn in
         sl
@@ -72,7 +72,7 @@ end
 # The compilers that make the table, as absolute paths: selfhost/l2s and
 # the compiler under test, those that are built, each once.  The test is
 # skipped when there is none.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word debug-compilers
     strlist_new
     "selfhost/l2s" root-path __dbg_add compiler-path __dbg_add
@@ -123,7 +123,7 @@ end
 # The text of the group in every match of the pattern, left to right, as
 # Python's re.findall gives a pattern's one group (group 0: the whole
 # match).
-[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | group:int] -> [* | sl:ptr]
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | group:int] -> [* | sl:List(str)]
 word find-groups
     let t tn p pn fl g in
         p pn fl regex_compile
@@ -148,7 +148,7 @@ word find-groups
 end
 
 # The list's strings joined by spaces (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word show " " join end
 
 # The byte _XX (two lowercase hexadecimal digits) at index at writes, or
@@ -250,7 +250,7 @@ end
 # The words of gdb's bt (a caller's frame by its return address less 1);
 # "?" outside the program (libc), and the frames of the first backtrace
 # only.
-[*, text:ptr, text_len:int | words:ptr] -> [* | sl:ptr]
+[*, text:ptr, text_len:int | words:ptr] -> [* | sl:List(str)]
 word backtrace
     let t tn w in
         t tn lines

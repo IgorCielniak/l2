@@ -40,7 +40,7 @@ word rows
 end
 
 # The event names of the records.
-[* | rows:ptr] -> [* | sl:ptr]
+[* | rows:ptr] -> [* | sl:List(str)]
 word names
     let rs in
         strlist_new
@@ -51,7 +51,7 @@ word names
 end
 
 # Whether the list holds the string.
-[*, sl:ptr, addr:ptr | len:int] -> [* | bool]
+[*, sl:List(str), addr:ptr | len:int] -> [* | bool]
 word has?
     let sl a n in
         0

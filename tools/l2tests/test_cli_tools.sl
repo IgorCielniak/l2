@@ -181,7 +181,7 @@ end
 
 # The line before the first that is LABEL in the list ("" when it is not
 # there or is the first).
-[*, sl:ptr, label:ptr | label_len:int] -> [*, addr:ptr | len:int]
+[*, sl:List(str), label:ptr | label_len:int] -> [*, addr:ptr | len:int]
 word line-before
     let sl a n in
         sl a n strlist_index_of

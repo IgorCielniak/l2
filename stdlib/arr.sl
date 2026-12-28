@@ -11,6 +11,10 @@ import mem.sl
 import quot.sl
 import blk.sl
 import short_circuit.sl
+import ct_store.sl
+
+# What `[1 2 3]` leaves: a list of a fixed length, its elements of type a.
+type Arr(a) ptr
 
 # Copies n cells from src to dst.
 [*, dst:ptr, src:ptr | n:int] -> [*]
@@ -86,41 +90,41 @@ end
 ;
 
 # The address of element i of the list arr; i is not checked.
-[*, arr:ptr | i:int] -> [* | ptr]
+[*, arr:Arr(a) | i:int] -> [* | ptr]
 word arr_addr 8 * + 8 + end
 
 # The number of elements in the list.
-[* | arr:ptr] -> [* | len:int]
+[* | arr:Arr(a)] -> [* | len:int]
 word arr_len @ end
 
 # The address of the list's first element.
-[* | arr:ptr] -> [* | ptr]
+[* | arr:Arr(a)] -> [* | ptr]
 word arr_data 8 + end
 
 # 1 when the list has no elements, else 0.
-[* | arr:ptr] -> [* | bool]
+[* | arr:Arr(a)] -> [* | bool]
 word arr_empty? @ 0 == end
 
 # The first element; the list must not be empty.
-[* | arr:ptr] -> [* | any]
+[* | arr:Arr(a)] -> [* | a]
 word arr_first 0 arr_get end
 
 # The last element; the list must not be empty.
-[* | arr:ptr] -> [* | any]
+[* | arr:Arr(a)] -> [* | a]
 word arr_last dup @ 1 - arr_get end
 
 # Get element from built-in static array
-[*, arr:ptr | i:int] -> [* | any]
+[*, arr:Arr(a) | i:int] -> [* | a]
 word arr_get
     arr_addr @
 end
 
 # Set element in built-in static array
-[*, arr:ptr, i:int | any] -> [*]
+[*, arr:Arr(a), i:int | a] -> [*]
 word arr_set_at -rot arr_addr swap ! end
 
 # Free built-in static array allocation produced by list literals.
-[* | arr:ptr] -> [*]
+[* | arr:Arr(any)] -> [*]
 word arr_free
     dup @ 1 + 8 * free
 end
@@ -506,7 +510,7 @@ end
 ;
 
 # Clone built-in static array (len header + payload)
-[* | arr:ptr] -> [* | own arr_copy:ptr]
+[* | arr:Arr(a)] -> [* | own arr_copy:Arr(a)]
 word arr_clone
     dup @ 1 +
     dup 8 * alloc
@@ -538,7 +542,7 @@ word sorted8
 end
 
 # Sort built-in static array in-place in ascending order.
-[* | arr:ptr] -> [* | arr:ptr]
+[* | arr:Arr(a)] -> [* | arr:Arr(a)]
 word arr_sort
     dup >r
     dup 8 +
@@ -549,20 +553,20 @@ end
 
 # A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
 # copy with arr_free.
-[* | arr:ptr] -> [* | own arr_sorted:ptr]
+[* | arr:Arr(a)] -> [* | own arr_sorted:Arr(a)]
 word arr_sorted
     arr_clone
     arr_sort
 end
 
 # 1 when an element of the list at addr equals x, else 0.
-[*, addr:ptr | x:any] -> [* | bool]
+[*, addr:Arr(a) | x:a] -> [* | bool]
 word arr_contains?
     arr_find 0 >=
 end
 
 # The index of the first element equal to x, or -1.
-[*, addr:ptr | x:any] -> [* | index:int]
+[*, addr:Arr(a) | x:a] -> [* | index:int]
 word arr_find
     swap dup 8 + swap @ rot _index_of_cell
 end
@@ -600,31 +604,6 @@ word __fw-append-words
 end
 compile-only
 
-# `arr foreach ... end` runs the body once per element of the list arr,
-# first to last, with the element on top of the stack; the body takes it
-# and sees the caller's stack under it.  The list's data, the index and
-# the length are let locals of the loop's own: `ret`, `break` and
-# `continue` work as in any let block (nothing to drop), and r@ in the
-# body reads that frame, not the counter of a `for` around the loop.
-# `arr foreach let x in ... end end` names the element.
-[*] -> [*]
-word foreach
-    # Capture the 'foreach' token before the body is consumed; it anchors
-    # the generated tokens.
-    ct-parser-current
-    __fw-collect-body
-    let tpl body in
-        list-new tpl
-        "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ 1 __fe_i+!"
-        __fw-append-words
-        body list-extend
-        tpl "end end" __fw-append-words
-        ct-parser-inject
-    end
-end
-immediate
-compile-only
-
 # `NAME in` after the block's word: its name's token, both read (nil when
 # the block has no name: nothing read).
 [*] -> [* | name:any]
@@ -637,12 +616,10 @@ word __fw-named
 end
 compile-only
 
-# Compile time: the loop of da_foreach and strlist_foreach over the list
-# on the stack, its length read by len_word and its element pushed by
-# get_word ([*, list | i]); `NAME in` after the block's word names the index.
-[*, len_word:any | get_word:any] -> [*]
-word _fw-each-block
-    ct-parser-current __fw-named __fw-collect-body
+# The loop over what has a length, read by len_word, and elements by their
+# index, which get_word ([*, list | i]) pushes; name: the index's token, or nil.
+[*, len_word:any, get_word:any, tpl:any, name:any | body:any] -> [*]
+word __fe-counted
     let lenw getw tpl name body in
         list-new tpl
         name nil? if
@@ -665,6 +642,127 @@ word _fw-each-block
     end
 end
 compile-only
+
+# The loop over an Arr: its data and its length are read once.
+[*, tpl:any | body:any] -> [*]
+word __fe-cells
+    let tpl body in
+        list-new tpl
+        "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ 1 __fe_i+!"
+        __fw-append-words
+        body list-extend
+        tpl "end end" __fw-append-words
+        ct-parser-inject
+    end
+end
+compile-only
+
+# The loop over what gives one value after the other: pull_word ([* | it]) leaves
+# the next and 1, or only 0.
+[*, pull_word:any, tpl:any | body:any] -> [*]
+word __fe-pulled
+    let pull tpl body in
+        list-new tpl "let __fe_g in while __fe_g " pull string-append " do" string-append __fw-append-words
+        body list-extend
+        tpl "end end" __fw-append-words
+        ct-parser-inject
+    end
+end
+compile-only
+
+# A type as it is written, `List` or `List(str)`, read: its full name.
+[*] -> [* | name:any]
+word __fe-type
+    ct-parser-consume token-lexeme
+    0 ct-parser-peek token-lexeme "(" string-equal? if
+        begin
+            ct-parser-consume token-lexeme let w in
+                w string-append
+                w ")" string-equal? if break end
+                0 ct-parser-peek token-lexeme ")" string-equal? w "(" string-equal? or not if " " string-append end
+            end
+        again
+    end
+    dup ct-kind-info dup nil? if drop "'" swap string-append "' is no type" string-append ct-parser-error end
+    nip "name" map-get drop
+end
+compile-only
+
+# `each-with TYPE LEN GET` says how foreach goes over a TYPE: LEN leaves how many
+# elements it has, GET ([*, it | i]) the element i.  `each-with TYPE PULL`: PULL
+# leaves the next value and 1, or 0 at the end.
+[*] -> [*]
+word each-with
+    ct-parser-current token-line __fe-type let line type in
+        list-new
+        begin
+            0 ct-parser-peek dup nil? if drop break end
+            token-line line != if break end
+            ct-parser-consume token-lexeme list-append
+        again
+        "foreach " type string-append swap ct-store-set
+    end
+end
+immediate
+compile-only
+
+# How foreach goes over the type of that name, or over what it is made of: the
+# words of its each-with (nil: it has none).
+[* | type:any] -> [* | way:any]
+word __fe-way
+    begin
+        let type in
+            type nil? if nil exit end
+            "foreach " type string-append ct-store-get if exit end drop
+            type ct-kind-info dup nil? if exit end
+            "base" map-get drop
+            dup type string-equal? if drop nil exit end
+        end
+    again
+end
+compile-only
+
+# `xs foreach ... end` runs the body once per element of xs, first to last,
+# with the element on top of the stack; the body takes it and sees the
+# caller's stack under it.  `xs foreach let p:Person in ... end end` names the
+# element, `xs foreach i in ... end` the index.
+#
+# The type of xs says which words read it: a List's, a List(str)'s, those of
+# a list `[1 2 3]`, of a Gen, or of another type with an each-with.  Where the
+# type is not known `xs as List foreach` says it.
+#
+# xs and the index are let locals of the loop's own: `ret`, `break` and
+# `continue` work as in any let block (nothing to drop), and r@ in the body
+# reads that frame, not the counter of a `for` around the loop.  The length
+# is read at each turn (but an Arr's), so the body may push to or pop from xs;
+# with a named index it is read once.
+[*] -> [*]
+word foreach
+    # (the token anchors the generated ones, taken before the body is read)
+    0 ct-kind-top ct-parser-current
+    let type tpl in
+        type __fe-way let way in
+            way nil? if
+                type nil? or-if type "ptr" string-equal? end if "foreach does not know the type of what it goes over: say it, `xs as List foreach` or `let xs:List in`"
+                else "foreach cannot go over a '" type string-append "': its library has no `each-with` for it (`xs as List foreach` when it is a list)" string-append end
+                ct-parser-error
+            end
+            __fw-named __fw-collect-body let name body in
+                way 0 list-get let first in
+                    way list-length 1 == if
+                        name nil? not if "this foreach has no index" ct-parser-error end
+                        first tpl body __fe-pulled
+                    elif name nil? and-if first "arr_len" string-equal? end if tpl body __fe-cells
+                    else first way 1 list-get tpl name body __fe-counted end
+                end
+            end
+        end
+    end
+end
+immediate
+compile-only
+
+each-with Arr arr_len arr_get
 
 # `lo hi range NAME in ... end` runs the body with NAME lo, lo+1, ... hi-1 (not
 # at all when hi <= lo): a for loop of hi - lo turns, with hi kept on the
@@ -735,7 +833,7 @@ word bsearch
 end
 
 # bsearch over a sorted built-in array (see arr_sort).
-[*, arr:ptr | int] -> [* | index:int]
+[*, arr:Arr(a) | int] -> [* | index:int]
 word arr_bsearch
     swap dup 8 + swap @ rot bsearch
 end
@@ -885,5 +983,5 @@ word sort_records
 end
 
 # Writes the list's elements as put_cells does.
-[* | list:ptr] -> [*]
+[* | list:Arr(a)] -> [*]
 word arr_put dup arr_data swap arr_len put_cells end

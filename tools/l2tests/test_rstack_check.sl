@@ -9,7 +9,7 @@ import ./support.sl
 
 # Compiles the source with --check-rstack: what is told of the return stack, in
 # order.
-[*, source:ptr | source_len:int] -> [* | sl:ptr]
+[*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word rstack-warnings
     let s sn in
         l2s s sn cmd_arg "-o" cmd_arg s sn ".out" str_cat cmd_arg
@@ -49,7 +49,7 @@ word modules
 end
 
 # The list's strings, a line each (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word show
     let sl in
         "" sl strlist_len for

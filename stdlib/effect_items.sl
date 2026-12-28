@@ -68,7 +68,7 @@ end
 compile-only
 
 # The text with what stands in round brackets as one item: `f:(int -> int)` is
-# `f:Quot`, `ptr(int -> int)` a `ptr()`.
+# `f:Quot`, `ptr(int -> int)` a `ptr()`, `ptr(float)` a `ptr`; `List(int)` stays.
 [* | text:a] -> [* | text:a]
 word _vals-brackets
     let s in
@@ -76,17 +76,32 @@ word _vals-brackets
             while i s string-length < do
                 s i i 1 + string-slice let c in
                     c "(" string-equal? if
-                        depth 0 == if
-                            out s from i string-slice string-append out!
-                            out "ptr" string-ends-with? if out 0 out string-length 3 - string-slice "ptr()" string-append else out "Quot" string-append end out!
-                        end
+                        depth 0 == if out s from i string-slice string-append out! i from! end
                         1 depth+!
-                    elif c ")" string-equal? if -1 depth+! i 1 + from! end
+                    elif c ")" string-equal? if
+                        -1 depth+!
+                        depth 0 == if
+                            out s from i 1 + string-slice _vals-bracket out! i 1 + from!
+                        end
+                    end
                 end
                 1 i+!
             end
             out s from s string-length string-slice string-append
         end
+    end
+end
+compile-only
+
+# What was read, with the item in brackets after it.
+[*, before:any | inside:any] -> [* | text:any]
+word _vals-bracket
+    let out in_ in
+        out string-length 0 == or-if out out string-length 1 - out string-length string-slice let c in
+            c ":" string-equal? c " " string-equal? or c "," string-equal? or c "[" string-equal? or c "|" string-equal? or
+        end end if out "Quot" string-append ret end
+        out "ptr" string-ends-with? if in_ "->" string-contains? if out "()" string-append else out end ret end
+        out in_ "," " " string-replace string-append
     end
 end
 compile-only

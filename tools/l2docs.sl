@@ -796,7 +796,7 @@ end
 
 # The terms of a query: its words, a quoted part ("a b") one term without
 # its quotes (a string list of parts of it).
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word query-terms
     0 let s n at in
         strlist_new
@@ -1081,10 +1081,10 @@ word read-doc
 end
 
 # The lines of a text (parts of it), carriage returns left out.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word doc-lines
     lines
-    let ls in
+    as List(any) let ls in
         ls strlist_len for j in
             j 2 * 1 +
             let k in
@@ -1238,9 +1238,9 @@ word add-lang
         not if ret end
         line md-file
         let k in
-            g_lang @ na nn unquote strlist_push ca cn unquote strlist_push
+            g_lang @ na nn unquote strlist_push ca cn unquote strlist_push as List(any)
             from da_push to da_push line g_mdstarts @ k da_get - da_push
-            from to md-summary strlist_push k da_push
+            from to md-summary strlist_push as List(any) k da_push
             g_lang!
         end
     end

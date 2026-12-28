@@ -1,0 +1,11 @@
+error[ct-parser-error-raised]: foreach does not know the type of what it goes over: say it, `xs as List foreach` or `let xs:List in`
+  --> foreach_type_unknown.sl:9:13
+    |
+  9 |             foreach drop end
+    |             ^^^^^^^
+    | = note: compile-time stack: foreach -> ct-parser-error
+    | = note: while parsing definition 'f'
+    | = note: inside 'while' block opened at 6:11
+    | = note: raised by compile-time code at: stdlib/arr.sl:748:17
+
+1 error(s) emitted

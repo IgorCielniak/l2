@@ -69,7 +69,7 @@ word guarded try find catch nip nip nip end end noinline
 word ups for i in i i * digits gen_yield end end noinline
 
 [*] -> [* | sum:any]
-word drive 0 &ups 6 gen_new_arg foreach_gen rot + swap end gen_free end noinline
+word drive 0 &ups 6 gen_new_arg dup foreach rot + swap end gen_free end noinline
 
 # (the data stack's pointer in each turn, from where it was, and the return
 # stack's as before the loop)

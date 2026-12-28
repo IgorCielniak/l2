@@ -77,7 +77,7 @@ word recorded
 end
 
 # The last n lines of the text (fewer when it has fewer).
-[*, addr:ptr, len:int | n:int] -> [* | sl:ptr]
+[*, addr:ptr, len:int | n:int] -> [* | sl:List(str)]
 word last-lines
     let a an n in
         a an py-splitlines
@@ -334,7 +334,7 @@ end
 
 # The options --help's text lists (r"(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)"
 # at any line), each once, sorted.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word help-options
     "(?m)(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)" 0 regex_compile
     strlist_new 0

@@ -44,7 +44,7 @@ const SHARDS 4
 #     text pushed (libl2's VM stack underflows)
 #   tests/general/stack_check_parsed_ops: effects that are wrong; eval does
 #     not check them
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word known-differences
     strlist_new
     "tests/general/start_override" strlist_push
@@ -59,7 +59,7 @@ end
 # The programs that end with an error no try catches: a failure by l2.h, so
 # the eval host exits 1 where the compiled program exits 70.  Their output
 # and message are the compiled program's (built and run to compare).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word uncaught-errors
     strlist_new
     "tests/general/except_uncaught" strlist_push
@@ -159,7 +159,7 @@ word __ep_visit
 end
 
 # The programs eval is compared on, as paths from the root, in order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word parity-programs
     strlist_new __ep_found!
     "tests" root-path q( __ep_visit ) walk ignore

@@ -17,10 +17,14 @@ import blk.sl
 import arr.sl
 import quot.sl
 
+# A dynamic array, its elements of type a (a list of texts, two cells each, is
+# a List(str): str.sl's strlist_ words).
+type List(a) ptr
+
 # A new dynamic array holding a copy of the elements of the list std_arr,
 # with room for twice as many; std_arr is unchanged.  Free it with
 # da_free.
-[* | std_arr:ptr] -> [* | own dyn_arr:ptr]
+[* | std_arr:Arr(a)] -> [* | own dyn_arr:List(a)]
 word arr>da
     dup @ let src n in
         n 2 * da_new
@@ -31,7 +35,7 @@ end
 
 # As da_new, its memory from the allocator A (blk.sl; 0 is da_new's own): the
 # array keeps it for its growth and da_free, and da_clone's copy takes it too.
-[*, cap:int | A:ptr] -> [* | own arr:ptr]
+[*, cap:int | A:ptr] -> [* | own arr:List(a)]
 word da_new_in
     swap dup 1 < if drop 1 end swap
     let cap a in
@@ -45,7 +49,7 @@ end
 must-use
 
 # Create a new array with given initial capacity (minimum 1)
-[* | cap:int] -> [* | own arr:ptr]
+[* | cap:int] -> [* | own arr:List(a)]
 word da_new
     dup 1 < if drop 1 end
     dup 8 * 32 + blk_alloc
@@ -58,19 +62,19 @@ end
 must-use
 
 # The number of elements in the array.
-[* | arr:ptr] -> [* | len:int]
+[* | arr:List(a)] -> [* | len:int]
 word da_len @ end
 
 # The number of elements the array holds before it has to grow.
-[* | arr:ptr] -> [* | cap:int]
+[* | arr:List(a)] -> [* | cap:int]
 word da_cap 8 + @ end
 
 # The address of the array's first element.
-[* | arr:ptr] -> [* | ptr]
+[* | arr:List(a)] -> [* | ptr]
 word da_data 16 + @ end
 
 # Frees the array: its header and elements, sized by its capacity.
-[* | arr:ptr] -> [*]
+[* | arr:List(any)] -> [*]
 word da_free
     dup 24 + @ if
         dup da_allocator swap dup da_cap 8 * 32 + a_free ret
@@ -79,11 +83,11 @@ word da_free
 end
 
 # The allocator the array's memory comes from (0: blk.sl's).
-[* | arr:ptr] -> [* | A:ptr]
+[* | arr:List(a)] -> [* | A:ptr]
 word da_allocator 24 + @ end
 
 # Ensures capacity >= cap; returns (possibly moved) arr pointer.
-[*, own arr:ptr | cap:int] -> [* | own arr:ptr]
+[*, own arr:List(a) | cap:int] -> [* | own arr:List(a)]
 word da_reserve
     dup 1 < if drop 1 end
     over da_cap over >= if
@@ -100,7 +104,7 @@ word da_reserve
 end
 
 # Push element onto array, growing if needed
-[*, own arr:ptr | any] -> [* | own arr:ptr]
+[*, own arr:List(a) | a] -> [* | own arr:List(a)]
 word da_push
     swap
     dup da_len over da_cap >= if
@@ -116,7 +120,7 @@ word da_push
 end
 
 # Pop element from array (returns 0 if empty)
-[* | arr:ptr] -> [*, arr:ptr | any]
+[* | arr:List(a)] -> [*, arr:List(a) | a]
 word da_pop
     dup da_len 0 == if
         0
@@ -129,14 +133,14 @@ word da_pop
 end
 
 # Get element at index i
-[*, arr:ptr | i:int] -> [* | any]
+[*, arr:List(a) | i:int] -> [* | a]
 word da_get
     swap da_data swap 8 * + @
 end
 
 # The element at index i, or default when i is outside the array
 # (negative or not below the length).
-[*, arr:ptr, i:int | default:any] -> [* | any]
+[*, arr:List(a), i:int | default:a] -> [* | a]
 word da_get_or
     let arr i default in
         i arr da_len u< if arr i da_get else default end
@@ -144,14 +148,14 @@ word da_get_or
 end
 
 # Set element at index i to x
-[*, arr:ptr, i:int | x:any] -> [*]
+[*, arr:List(a), i:int | x:a] -> [*]
 word da_set_at
     -rot swap da_data swap 8 * + swap !
 end
 
 # A new array with the same elements, its capacity the length (at least
 # 1); the original is unchanged.  Free it with da_free.
-[* | dyn_arr:ptr] -> [* | own dyn_arr_copy:ptr]
+[* | dyn_arr:List(a)] -> [* | own dyn_arr_copy:List(a)]
 word da_clone
     dup da_len
     dup 2 pick da_allocator da_new_in
@@ -169,7 +173,7 @@ end
 must-use
 
 # Sorts the elements in place, ascending (signed), and returns the array.
-[* | dyn_arr:ptr] -> [* | dyn_arr:ptr]
+[* | dyn_arr:List(a)] -> [* | dyn_arr:List(a)]
 word da_sort
     dup >r
     dup da_data
@@ -179,31 +183,31 @@ word da_sort
 end
 
 # A sorted copy (see da_clone); the original is unchanged.
-[* | dyn_arr:ptr] -> [* | own da_sorted:ptr]
+[* | dyn_arr:List(a)] -> [* | own da_sorted:List(a)]
 word da_sorted
     da_clone
     da_sort
 end
 
 # The last element (0 for an empty array).
-[* | arr:ptr] -> [* | any]
+[* | arr:List(a)] -> [* | a]
 word da_last
     dup da_len dup 0 == if nip else 1 - da_get end
 end
 
 # Removes every element, keeping the memory.
-[* | arr:ptr] -> [* | arr:ptr]
+[* | arr:List(a)] -> [* | arr:List(a)]
 word da_clear dup 0 ! end
 
 # Keeps the first n elements (all of them when it has fewer).
-[*, arr:ptr | n:int] -> [* | arr:ptr]
+[*, arr:List(a) | n:int] -> [* | arr:List(a)]
 word da_truncate
     over da_len min 0 max over swap !
 end
 
 # Inserts x at index i (0 to the length; past it, at the end), moving
 # the later elements up.
-[*, own arr:ptr, i:int | x:any] -> [* | own arr:ptr]
+[*, own arr:List(a), i:int | x:a] -> [* | own arr:List(a)]
 word da_insert
     let x in
         over da_len min 0 max
@@ -219,7 +223,7 @@ end
 
 # Removes the element at index i, moving the later ones down, and gives
 # it (0, removing nothing, for an i outside the array).
-[*, arr:ptr | i:int] -> [*, arr:ptr | any]
+[*, arr:List(a) | i:int] -> [*, arr:List(a) | a]
 word da_remove
     over da_len over u<= if drop 0 ret end
     let arr i in
@@ -232,7 +236,7 @@ end
 
 # Removes the element at index i by moving the last one into its place
 # (the order is not kept), and gives it (0 for an i outside the array).
-[*, arr:ptr | i:int] -> [*, arr:ptr | any]
+[*, arr:List(a) | i:int] -> [*, arr:List(a) | a]
 word da_swap_remove
     over da_len over u<= if drop 0 ret end
     let arr i in
@@ -243,7 +247,7 @@ word da_swap_remove
 end
 
 # Appends the n cells at src.
-[*, own arr:ptr, src:ptr | n:int] -> [* | own arr:ptr]
+[*, own arr:List(a), src:ptr | n:int] -> [* | own arr:List(a)]
 word da_extend
     let src n in
         dup da_len n + over da_cap > if
@@ -255,40 +259,22 @@ word da_extend
 end
 
 # The index of the first element equal to x, or -1.
-[*, arr:ptr | x:any] -> [* | index:int]
+[*, arr:List(a) | x:a] -> [* | index:int]
 word da_find
     over da_len swap rot da_data -rot _index_of_cell
 end
 
 # Reverses the elements in place.
-[* | arr:ptr] -> [* | arr:ptr]
+[* | arr:List(a)] -> [* | arr:List(a)]
 word da_reverse
     dup da_data over da_len _reverse_cells
 end
 
-# `arr da_foreach ... end` runs the body once per element of the dynamic
-# array arr, first to last, with the element on top of the stack; the body
-# takes it and sees the caller's stack under it.  The length is read at
-# each turn, so the body may push to or pop from the array.  The array and
-# the index live in a `let` frame of the loop's own: `ret`, `break` and
-# `continue` work as in any `let` block, and r@ in the body reads that frame.
-# `arr da_foreach NAME in ... end` is a for loop over the length at the
-# start: the element on top, NAME pushing the index (0 loop-index too).
-[*] -> [*]
-word da_foreach
-    "da_len" "da_get" _fw-each-block
-end
-immediate
-compile-only
-[*] -> [*]
-word _da-register "da_foreach" ct-parser-register-block-opener end
-immediate
-compile-only
-_da-register
+each-with List da_len da_get
 
 # Calls the quotation fn with each element, first to
 # last, on top of the caller's stack.
-[*, arr:ptr | fn:(... x:any -> ...)] -> [*]
+[*, arr:List(a) | fn:(... x:any -> ...)] -> [*]
 word da_each
     let arr fn in
         arr da_len for j in j arr swap da_get fn qcall end
@@ -297,7 +283,7 @@ end
 
 # Sorts the elements in place by the comparator cmp
 # (see arr.sl's sort_by; stable).
-[*, arr:ptr | cmp:(a:any b:any -> order:int)] -> [* | arr:ptr]
+[*, arr:List(a) | cmp:(a:any b:any -> order:int)] -> [* | arr:List(a)]
 word da_sort_by
     let arr f in arr da_data arr da_len f sort_by arr end
 end
@@ -305,7 +291,7 @@ end
 # A new array of the elements from index from up to, not including, index
 # to.  Both are clamped to 0 .. the length, and a to before from gives an
 # empty array; arr is unchanged.  Free it with da_free.
-[*, arr:ptr, from:int | to:int] -> [* | own arr:ptr]
+[*, arr:List(a), from:int | to:int] -> [* | own arr:List(a)]
 word da_slice
     let arr from to in
         arr da_len
@@ -324,7 +310,7 @@ end
 # A new array of what the quotation fn gives for each element, first to
 # last: fn, called with the element on top of the
 # caller's stack.  arr is unchanged.  Free the result with da_free.
-[*, arr:ptr | fn:(... x:any -> ... y:any)] -> [* | own arr:ptr]
+[*, arr:List(a) | fn:(... x:any -> ... y:any)] -> [* | own arr:List(b)]
 word da_map
     let arr fn in
         arr da_len da_new
@@ -342,7 +328,7 @@ end
 # in their order: fn, called with the
 # element on top of the caller's stack.  arr is unchanged.  Free the result
 # with da_free.
-[*, arr:ptr | fn:(... x:any -> ... bool)] -> [* | own arr:ptr]
+[*, arr:List(a) | fn:(... x:any -> ... bool)] -> [* | own arr:List(a)]
 word da_filter
     let arr fn in
         arr da_len da_new

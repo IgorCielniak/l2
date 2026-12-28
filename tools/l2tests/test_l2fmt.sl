@@ -152,8 +152,8 @@ end
 test "template blocks"
     "template Box(T) needs T.eq\nstruct Box field v T end\n[*, b:Box | any] -> [*]\nword Box.get\n1\nend\nend\nmake IB Box(int)\nword f\ntemplate x\n0\nend\n" format
     "template Box(T) needs T.eq\n    struct Box field v T end\n    [*, b:Box | any] -> [*]\n    word Box.get\n        1\n    end\nend\nmake IB Box(int)\nword f\n    template x\n    0\nend\n" assert-str=
-    "word f\nv Ints.foreach\nputi\nend\nend\n" format
-    "word f\n    v Ints.foreach\n        puti\n    end\nend\n" assert-str=
+    "word f\nv foreach\nputi\nend\nend\n" format
+    "word f\n    v foreach\n        puti\n    end\nend\n" assert-str=
 end
 
 test "a field called as a word that opens a block"

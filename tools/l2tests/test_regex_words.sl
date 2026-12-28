@@ -135,7 +135,7 @@ word compare
     end
 end
 
-[* | n:int] -> [* | sl:ptr]
+[* | n:int] -> [* | sl:List(str)]
 word random-patterns strlist_new swap for pattern strlist_push end end
 
 @timeout 300000
@@ -172,7 +172,7 @@ test-each "random patterns, with the code for long texts"
     end
 end
 
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word hard-ones
     strlist_new
     # nothing, and what matches nothing

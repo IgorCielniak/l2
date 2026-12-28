@@ -313,30 +313,30 @@ end
 # ---------------------------------------------------------------------------
 
 # An empty string list.
-[*] -> [* | own sl:ptr]
+[*] -> [* | own sl:List(str)]
 word strlist_new 16 da_new end
 must-use
 
 # Adds a string at the end (the list may move: use the one returned).
-[*, own sl:ptr, addr:ptr | len:int] -> [* | own sl:ptr]
-word strlist_push >r da_push r> da_push end
+[*, own sl:List(str), addr:ptr | len:int] -> [* | own sl:List(str)]
+word strlist_push rot as List(any) -rot >r da_push r> da_push as List(str) end
 
 # The number of strings in the list.
-[* | sl:ptr] -> [* | n:int]
-word strlist_len da_len 2 / end
+[* | sl:List(str)] -> [* | n:int]
+word strlist_len as List(any) da_len 2 / end
 
 # String i, from 0.
-[*, sl:ptr | i:int] -> [*, addr:ptr | len:int]
-word strlist_get 2 * 2dup da_get -rot 1 + da_get end
+[*, sl:List(str) | i:int] -> [* | text:str]
+word strlist_get swap as List(any) swap 2 * 2dup da_get -rot 1 + da_get end
 
 # Frees the list (the strings it points to are not freed).
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word strlist_free da_free end
 
 # The parts of the string between occurrences of sep, as a string list of
 # parts of the string itself.  Empty parts are kept ("a,,b" gives a, "",
 # b); an empty sep gives the whole string as the only part.
-[*, addr:ptr, len:int, sep_addr:ptr | sep_len:int] -> [* | own sl:ptr]
+[*, addr:ptr, len:int, sep_addr:ptr | sep_len:int] -> [* | own sl:List(str)]
 word split
     0 let s n sep m pos in
         strlist_new
@@ -353,7 +353,7 @@ word split
 end
 
 # The parts of the string between occurrences of the byte (see split).
-[*, addr:ptr, len:int | byte:int] -> [* | own sl:ptr]
+[*, addr:ptr, len:int | byte:int] -> [* | own sl:List(str)]
 word split_char
     0 let s n c pos in
         strlist_new
@@ -372,7 +372,7 @@ end
 # strlist_free): split at each newline, where a final newline ends the
 # last line and does not start another ("" has no lines).  A carriage
 # return before a newline stays in its line.
-[*, addr:ptr | len:int] -> [* | own sl:ptr]
+[*, addr:ptr | len:int] -> [* | own sl:List(str)]
 word lines
     let s n in
         n 0 == if strlist_new ret end
@@ -382,7 +382,7 @@ word lines
 end
 
 # The strings of the list with sep between them, as a new string.
-[*, sl:ptr, sep_addr:ptr | sep_len:int] -> [*, own addr:ptr | len:int]
+[*, sl:List(str), sep_addr:ptr | sep_len:int] -> [*, own addr:ptr | len:int]
 word join
     let sl sep m in
         64 strbuf_new
@@ -1014,7 +1014,7 @@ end
 
 # The fields of the string between runs of white space (is_space?), none
 # empty, as a string list of parts of it (free it with strlist_free).
-[*, addr:ptr | len:int] -> [* | own sl:ptr]
+[*, addr:ptr | len:int] -> [* | own sl:List(str)]
 word split_ws
     over +                              # a end
     strlist_new
@@ -1390,7 +1390,7 @@ word utf8_truncate
 end
 
 # The index of the first string of the list equal to the string, or -1.
-[*, sl:ptr, addr:ptr | len:int] -> [* | index:int]
+[*, sl:List(str), addr:ptr | len:int] -> [* | index:int]
 word strlist_index_of
     let sl a n in
         sl strlist_len for j in
@@ -1401,28 +1401,15 @@ word strlist_index_of
     end
 end
 
-# `sl strlist_foreach ... end` runs the body once per string of the list
-# sl, first to last, with addr len on top of the stack (see da_foreach for
-# the loop and `NAME in`, which names the index).
-[*] -> [*]
-word strlist_foreach
-    "strlist_len" "strlist_get" _fw-each-block
-end
-immediate
-compile-only
-[*] -> [*]
-word _sl-register "strlist_foreach" ct-parser-register-block-opener end
-immediate
-compile-only
-_sl-register
+each-with List(str) strlist_len strlist_get
 
 # 1 when the list holds the string.
-[*, sl:ptr, addr:ptr | len:int] -> [* | bool]
+[*, sl:List(str), addr:ptr | len:int] -> [* | bool]
 word strlist_contains? strlist_index_of 0 >= end
 
 # Calls the quotation fn with each string of the
 # list, first to last, on top of the caller's stack.
-[*, sl:ptr | fn:(... text:str -> ...)] -> [*]
+[*, sl:List(str) | fn:(... text:str -> ...)] -> [*]
 word strlist_each
     let sl fn in
         sl strlist_len for j in j sl swap strlist_get fn qcall end
@@ -1431,7 +1418,7 @@ end
 
 # Adds the strings of the list other at the end of sl (the list may move:
 # use the one returned).
-[*, own sl:ptr | other:ptr] -> [* | own sl:ptr]
+[*, own sl:List(str) | other:List(str)] -> [* | own sl:List(str)]
 word strlist_extend
     let o in
         o strlist_len for j in j >r o r> strlist_get strlist_push end
@@ -1445,7 +1432,7 @@ word _strlist_cmp
 end
 
 # Sorts the list's strings in place by strcmp (stable).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word strlist_sort
-    dup da_data over strlist_len 16 q( _strlist_cmp ) sort_records
+    dup as List(any) da_data over strlist_len 16 q( _strlist_cmp ) sort_records
 end

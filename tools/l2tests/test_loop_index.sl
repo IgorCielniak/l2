@@ -48,7 +48,7 @@ end
 
 # The builds a program is checked in: the default, each -O level, --debug,
 # --check-rstack and at compile time (--script).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word modes
     strlist_new "" strlist_push "-O0" strlist_push "-O1" strlist_push "-O2" strlist_push
     "-O3" strlist_push "--debug" strlist_push "--check-rstack" strlist_push

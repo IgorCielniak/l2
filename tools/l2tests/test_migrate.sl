@@ -1562,6 +1562,18 @@ word main 0 end
 end
 
 # ---------------------------------------------------------------------------
+suite "foreach"
+
+test "the loops of before as the one foreach"
+    "loops.sl" "word f xs da_foreach i in drop end ns strlist_foreach puts end g foreach_gen drop end v Points.foreach drop end end
+word da_foreach end # da_foreach
+" write-scratch 2drop
+    scratch "--rule foreach --write --l2s " l2s-path str_cat " loops.sl" str_cat gv-tool-in code 0 assert=
+    "loops.sl" scratch-path file_read assert-true "word f xs as List foreach i in drop end ns as List(str) foreach puts end g dup as Gen foreach drop end v as Points foreach drop end end
+word da_foreach end # da_foreach
+" assert-str=
+end
+
 suite "containers"
 
 const CONTAINER_FILE "import stdlib.sl

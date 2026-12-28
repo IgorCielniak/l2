@@ -288,12 +288,10 @@ word __lf_opener?
         a n is? [
             "word" | "if" | "for" | "while" | "begin" | "let" | "defer" | "arena-scope" | "task-group" |
             "task-group-ms" | "and-if" | "or-if" | "match" | "struct" | "cstruct" | "cunion" |
-            # (the stdlib's loops: arr.sl, gen.sl)
-            "foreach" | "foreach_gen"
+            # (the stdlib's loop: arr.sl)
+            "foreach"
         ]
-        # (containers.sl's: Points.foreach)
-        a n ".foreach" ends_with? or
-        __lf_loops @ if a n "range" streq or a n "da_foreach" streq or a n "strlist_foreach" streq or end
+        __lf_loops @ if a n "range" streq or end
         __lf_try @ if a n "try" streq or end
         # (test.sl's blocks, a text's own block-opener words)
         dup not if drop __lf_extra @ a n strlist_contains? end

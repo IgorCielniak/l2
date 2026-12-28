@@ -308,7 +308,7 @@ end
 
 # The file's definitions, each as l2s --emit-effects has it: NAME IN OUT
 # FILE:LINE (the lines of the file alone); 0 when it does not compile.
-[*, path:ptr | path_len:int] -> [* | sl:ptr|0]
+[*, path:ptr | path_len:int] -> [* | sl:List(str)|0]
 word effects-of
     let p pn in
         p pn "--check" compile

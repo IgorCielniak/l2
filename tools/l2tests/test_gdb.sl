@@ -35,7 +35,7 @@ word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 word ex rot "-ex" cmd_arg -rot cmd_arg end
 
 # The lines of the text that start with "#" (gdb's frames).
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word frame-lines
     lines
     let sl in

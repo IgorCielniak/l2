@@ -37,7 +37,7 @@ word point-free Point.size free end
 word sp " " write_buf end
 
 [* | v:Ints] -> [*]
-word ints-show Ints.foreach puti sp end cr end
+word ints-show foreach puti sp end cr end
 
 [*, what:str | bool] -> [*]
 word bad not if write_buf " failed" puts else 2drop end end
@@ -63,13 +63,13 @@ word vecs
         v q( 10 > ) Ints.filter dup ints-show Ints.free
         v 2 Ints.truncate ints-show
         v 100 Ints.reserve v!
-        v Ints.foreach i in i puti ":" write_buf puti sp end cr
+        v foreach i in i puti ":" write_buf puti sp end cr
         0 v q( + ) Ints.each puti cr
         v Ints.clear Ints.len puti cr
         v Ints.free
     end
     1 Points.new 3 4 point Points.push 5 6 point Points.push let v in
-        v Points.foreach dup Point.x@ puti sp point-free end cr
+        v foreach dup Point.x@ puti sp point-free end cr
         v Points.free
     end
 end
@@ -130,7 +130,7 @@ word maps
         0 g q( nip 0 * 1 + + ) Grid.each puti sp
         1000 for i in "has" g ps i Points.get Grid.contains? i 300 < i 500 >= or == bad end
         g Grid.len puti cr
-        ps Points.foreach point-free end
+        ps foreach point-free end
         ps Points.free g Grid.free
     end
     4 Names.new "one" 1 Names.set "two" 2 Names.set "one" 11 Names.set let m in

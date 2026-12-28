@@ -52,7 +52,7 @@ end
 word ra-below __ra_rng @ swap rng_below end
 
 # One of the list's strings, at random.
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word ra-pick dup strlist_len ra-below strlist_get end
 
 # One of the words of the text (split at white space), at random.
@@ -277,7 +277,7 @@ end
 # setcc, cmovcc, push and pop, SSE2 scalar doubles, xchg, operand-less
 # instructions, bit operations, indirect jumps and calls, cmpxchg, xadd and
 # lock), tried again when it does not fit the size.
-[*, seed:int | count:int] -> [* | sl:ptr]
+[*, seed:int | count:int] -> [* | sl:List(str)]
 word random-instructions
     let seed count in
         seed ra-seed

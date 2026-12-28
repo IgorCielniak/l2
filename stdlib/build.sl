@@ -212,7 +212,7 @@ end
 # ---------------------------------------------------------------------------
 
 # The strings of a JSON array, as a string list of copies.
-[* | node:ptr] -> [* | sl:ptr]
+[* | node:ptr] -> [* | sl:List(str)]
 word __build_json_strs
     let j in
         strlist_new
@@ -283,18 +283,18 @@ word diagnostic-column Diagnostic.column@ end
 word diagnostic-length Diagnostic.length@ end
 
 # Its notes, a string list (the record's own).
-[* | d:ptr] -> [* | sl:ptr]
+[* | d:ptr] -> [* | sl:List(str)]
 word diagnostic-notes Diagnostic.notes@ end
 
 # Its helps, a string list (the record's own).
-[* | d:ptr] -> [* | sl:ptr]
+[* | d:ptr] -> [* | sl:List(str)]
 word diagnostic-helps Diagnostic.helps@ end
 
 [* | d:ptr] -> [* | bool]
 word diagnostic-error? diagnostic-severity "error" streq end
 
 # Each string of the list as a line of the buffer, after the prefix.
-[*, sb:ptr, sl:ptr, prefix_addr:ptr | prefix_len:int] -> [* | sb:ptr]
+[*, sb:ptr, sl:List(str), prefix_addr:ptr | prefix_len:int] -> [* | sb:ptr]
 word __build_lines_to
     let sb sl p pn in
         sl strlist_len for i in
@@ -599,7 +599,7 @@ end
 
 # Each string of the list added to the command line, after the option
 # when it is not "".
-[*, sl:ptr, list:ptr, opt_addr:ptr | opt_len:int] -> [* | sl:ptr]
+[*, sl:List(str), list:ptr, opt_addr:ptr | opt_len:int] -> [* | sl:List(str)]
 word __build_opts
     let sl list oa on in
         list strlist_len for i in
@@ -612,7 +612,7 @@ end
 
 # The option and the string field at the offset added to the command line,
 # when the field is set.
-[*, sl:ptr, c:ptr, offset:int, opt_addr:ptr | opt_len:int] -> [* | sl:ptr]
+[*, sl:List(str), c:ptr, offset:int, opt_addr:ptr | opt_len:int] -> [* | sl:List(str)]
 word __build_str_opt
     let sl c off oa on in
         c off + @ if sl oa on strlist_push c off + __build_get strlist_push sl! end
@@ -629,7 +629,7 @@ end
 
 # The compiler's command line (its strings the compilation's own), with
 # the options that make it report as compilation-run reads it when told.
-[*, c:ptr | told:bool] -> [* | sl:ptr]
+[*, c:ptr | told:bool] -> [* | sl:List(str)]
 word __build_argv
     let c told in
         strlist_new
@@ -655,7 +655,7 @@ word __build_argv
 end
 
 # A command of the list's strings (the program first).
-[* | sl:ptr] -> [* | cmd:ptr]
+[* | sl:List(str)] -> [* | cmd:ptr]
 word __build_command
     let sl in
         sl 0 strlist_get cmd_new
@@ -1024,7 +1024,7 @@ end
 
 # The program's arguments after a "--" (a string list; free it with
 # strlist_free): what a target hands to a program it runs.
-[*] -> [* | own sl:ptr]
+[*] -> [* | own sl:List(str)]
 word build-arguments
     strlist_new
     __build_argc
@@ -1318,7 +1318,7 @@ end
 # Runs the command of the string list (the program first, looked up in the
 # PATH; no shell) and waits for it: its exit code (127 when it cannot
 # start).
-[* | sl:ptr] -> [* | code:int]
+[* | sl:List(str)] -> [* | code:int]
 word build-run
     __build_command dup cmd_run swap cmd_free
 end
@@ -1328,7 +1328,7 @@ end
 word build-sh run_shell end
 
 # Frees a string list and its strings (build-glob's, a target's).
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word build-list-free strs_free end
 
 # The file's modification time in nanoseconds since 1970, or -1 when it
@@ -1340,7 +1340,7 @@ end
 
 # The newest modification time of the files of the list (build-mtime's
 # for each; -1 for an empty list).
-[* | sl:ptr] -> [* | ns:int]
+[* | sl:List(str)] -> [* | ns:int]
 word build-newest
     -1
     let sl t in
@@ -1397,7 +1397,7 @@ end
 
 # Adds the directory (as given) and every directory under it, in name
 # order, to the list (new strings); names starting with '.' are skipped.
-[*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word __build_tree
     let sl d dn in
         sl d dn str_copy strlist_push sl!
@@ -1470,7 +1470,7 @@ end
 # or be "**" (any number of directories): "src/*.sl", "**/*.sl",
 # "/usr/include/sys/*.h".  A part with glob characters matches no name
 # starting with '.' unless it starts with '.' itself.
-[*, pattern_addr:ptr | pattern_len:int] -> [* | own sl:ptr]
+[*, pattern_addr:ptr | pattern_len:int] -> [* | own sl:List(str)]
 word build-glob
     let a n in
         strlist_new
@@ -1643,7 +1643,7 @@ end
 
 # Each string of the list an input of the last target; the list (a
 # build-glob's) is freed.
-[*, t:ptr | own sl:ptr] -> [* | t:ptr]
+[*, t:ptr | own sl:List(str)] -> [* | t:ptr]
 word target-inputs
     let t sl in
         sl strlist_len for i in t sl i strlist_get target-input drop end
@@ -1688,7 +1688,7 @@ word __build_name BuildTarget.name.offset + __build_get end
 # The files' modification times are now: the compiler leaves an output that
 # would be the same as it was, its time too, and it would stay older than
 # what it is made from.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word __build_touch
     let sl in
         sl strlist_len for i in

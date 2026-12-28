@@ -45,7 +45,7 @@ word load-snapshot
       path rot fatal
     end
     # (the text stays: the map's hashes are views of it)
-    lines strlist_foreach
+    lines foreach
       let line:str in
         line.len 66 > if old @ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
       end
@@ -87,14 +87,14 @@ word visit
   DT_REG == if check-file else 2drop end
 end
 
-[*, sl:ptr, key:ptr, key_len:int | value:any] -> [* | sl:ptr]
+[*, sl:List(str), key:ptr, key_len:int | value:any] -> [* | sl:List(str)]
 word collect drop strlist_push end
 
 # What is left in old is gone from the directory.
 [*] -> [*]
 word deleted
   strlist_new old @ q( collect ) smap_each
-  strlist_sort strlist_foreach "deleted" "%-8s " printf puts end
+  strlist_sort foreach "deleted" "%-8s " printf puts end
 end
 
 # The command after DIR, with the touched files: 0 when there is none.
@@ -106,7 +106,7 @@ word run-command
     let cmd in
       defer cmd cmd_free end
       ap ap_pos_len 2 - for i in cmd ap i 2 + ap_pos cmd_arg drop end
-      touched @ strlist_foreach cmd -rot cmd_arg drop end
+      touched @ as List(str) foreach cmd -rot cmd_arg drop end
       cmd cmd_run
     end
   end

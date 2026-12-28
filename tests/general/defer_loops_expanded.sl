@@ -45,7 +45,7 @@ word main
     3 for i in defer i puti end i 1 == if continue end "-" write_buf end cr
     { 4 5 6 } foreach defer "," write_buf end dup 5 == if drop break end puti end cr
     2 da_new 7 da_push 8 da_push
-    dup da_foreach let x in defer x puti end "x" write_buf end end cr
+    dup foreach let x in defer x puti end "x" write_buf end end cr
     da_free
     1 leaves puti cr
     9 leaves puti cr
@@ -53,7 +53,7 @@ word main
     try
         &two gen_new let g in
             defer g gen_free end
-            g foreach_gen drop defer "gen" puts end 5 throw end drop
+            g dup foreach drop defer "gen" puts end 5 throw end drop
         end
     catch puti cr end
     try 2 for defer "for" puts end 6 throw end catch puti cr end

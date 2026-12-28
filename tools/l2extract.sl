@@ -500,7 +500,7 @@ word word-code
     end
 end
 
-[*, sl:ptr, addr:ptr | len:int] -> [* | i:int]
+[*, sl:List(str), addr:ptr | len:int] -> [* | i:int]
 word strlist_find let l a n in l strlist_len for i in l i strlist_get a n streq if i ret end end -1 end end
 
 # ---------------------------------------------------------------------------

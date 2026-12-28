@@ -96,7 +96,7 @@ word mkdir-scratch
 end
 
 # The list's strings, a line each (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word strlist-show
     let sl in
         64 strbuf_new sl strlist_len for i in sl i strlist_get strbuf_append '\n' strbuf_append_char end strbuf_detach

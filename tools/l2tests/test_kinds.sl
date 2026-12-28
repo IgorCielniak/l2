@@ -119,6 +119,59 @@ b
     end
 end
 
+# A list and a map as a library declares them.
+[*] -> [* | str]
+word ROWS "import hma.sl
+import float.sl
+type Row(a) ptr
+type Table(k v) ptr
+struct Person field friends Row(Person) field age int end
+struct Dog field legs int end
+[* | cap:int] -> [* | own xs:Row(a)]
+word row-new 8 * 8 + halloc dup 0 ! end
+[*, xs:Row(a) | x:a] -> [* | xs:Row(a)]
+word row-push let xs x in xs 8 + xs @ 8 * + x ! xs dup @ 1 + over swap ! end end
+[*, xs:Row(a) | i:int] -> [* | a]
+word row-get 8 * + 8 + @ end
+[*, t:Table(str v), key:str | value:v] -> [* | t:Table(str v)]
+word table-set over drop drop 2drop end
+[* | t:Table(str v)] -> [* | v]
+word table-first drop 7 end
+" end
+
+test-each "types in brackets: what fits"
+    ( "4 row-new let xs:Row(Person) in xs Person.size halloc as Person row-push drop xs 0 row-get let p:Person in 41 p.age! xs p.friends! p.age@ 1 + p.friends@ xs == + puti end end" "43" )
+    ( "4 row-new 1.5 row-push 2.5 row-push as Row(float) dup 0 row-get swap 1 row-get * float>int puti" "3" )
+    # (what is in it is not said, or anything)
+    ( "4 row-new 1.5 row-push 2 row-push let xs:Row in xs \"a\" drop row-push drop xs 1 row-get puti end" "2" )
+    ( "4 row-new let xs:Row(any) in xs 1.5 row-push 3 row-push drop xs 1 row-get as int puti end" "3" )
+    ( "8 halloc as Table(str int) \"a\" 3 table-set table-first 1 + puti" "8" )
+    ( "8 halloc as Table(str Row(int)) \"a\" 4 row-new as Row(int) table-set table-first drop 1 puti" "1" )
+    # (a pointer moved keeps what it points to)
+    ( "24 halloc as ptr(float) let f in 3 for i in i 1 + int>float f i 8 * + swap ! end f @ f 8 + @ * f 16 + @ + float>int puti end" "5" )
+    let a an want wn in
+        "rows" ROWS "word main " str_cat a an str_cat " 0 end\n" str_cat "" want wn runs
+    end
+end
+
+test-each "types in brackets: what does not"
+    ( "4 row-new let xs:Row(Person) in xs Dog.size halloc as Dog row-push drop end" "'row-push' puts a Dog where Person belongs" )
+    ( "4 row-new as Row(Person) 5 row-push drop" "'row-push' puts an int where Person belongs" )
+    ( "8 halloc as Table(str int) \"a\" 3.5 table-set drop" "'table-set' puts a float where int belongs" )
+    ( "8 halloc as Table(str int) 0 row-get drop" "'row-get' takes xs:Row(a), but gets a Table(str int)" )
+    ( "8 halloc as Table(int int) \"a\" 3 table-set drop" "'table-set' takes t:Table(str v), but gets a Table(int int)" )
+    ( "8 halloc as Row(str) 0 row-get drop" "elements of one cell, and a 'str' is 2 cells" )
+    ( "8 halloc as ptr(float) let f in f 8 + 7 ! end" "'!' puts an int where float belongs (it is given a ptr(float))" )
+    ( "8 halloc as Row(Foo) drop" "unknown type 'Foo'" )
+    ( "8 halloc as Row(int int) drop" "the type 'Row' takes 1 type in brackets, not 2" )
+    ( "8 halloc let d:Dog(int) in d drop end" "the type 'Dog' takes no types in brackets" )
+    let a an want wn in
+        "rows" ROWS "word main " str_cat a an str_cat " 0 end\n" str_cat "" build
+        code 0 != assert-true
+        err want wn assert-contains
+    end
+end
+
 test "--emit-kinds"
     "kinds" KINDS "--emit-kinds" build
     code 0 assert=

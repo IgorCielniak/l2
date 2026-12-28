@@ -60,7 +60,7 @@ const X86_BR_BITS64 0x800
 # selfhost/l2s_ssa_c.sl's x86_table_text literal (it has no quote or
 # backslash but its \n escapes), cut at those (the test fails when the
 # file has no such literal).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word table-rows
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
     let a n in
@@ -109,7 +109,7 @@ word size-of
 end
 
 # The parts of the text between "|"s (none for an empty text).
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word items dup 0 == if 2drop strlist_new else "|" split end end
 
 # The registers an operand of the flags is tried with, "|" between them
@@ -185,7 +185,7 @@ word size-name
 end
 
 # The strings with the prefix in front of each (a new list).
-[*, sl:ptr, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
+[*, sl:List(str), prefix:ptr | prefix_len:int] -> [* | sl:List(str)]
 word prefixed
     let sl p pn in
         strlist_new
@@ -194,7 +194,7 @@ word prefixed
 end
 
 # The first n strings of the list (a new list).
-[*, sl:ptr | n:int] -> [* | sl:ptr]
+[*, sl:List(str) | n:int] -> [* | sl:List(str)]
 word take
     let sl n in
         strlist_new
@@ -205,7 +205,7 @@ end
 # The memory operands an operand is tried with (with the size's word, and
 # once without it; with a VSIB index of the kind 'x', 'y' or 'z' when vsib
 # is one).
-[*, flags:int, size:int | vsib:int] -> [* | sl:ptr]
+[*, flags:int, size:int | vsib:int] -> [* | sl:List(str)]
 word memories
     let f size vs in
         size size-name dup if " " str_cat end
@@ -257,7 +257,7 @@ end
 # The forms an operand of the flags and decorators is tried with: its
 # registers, memory or immediates (none for a far or colon operand), each
 # also with the opmask, zeroing and broadcast decorators it allows.
-[*, flags:int, deco:int, evex:int | vsib:int] -> [* | sl:ptr]
+[*, flags:int, deco:int, evex:int | vsib:int] -> [* | sl:List(str)]
 word operand-forms
     let f dc ev vs in
         f X86_COLON X86_FAR bor has? if strlist_new ret end
@@ -494,7 +494,7 @@ end
 # lowercase hexadecimal digits for each line, 0 for a line NASM rejects
 # (or gives no bytes).  The lines are assembled as one file, the lines
 # NASM rejects dropped until it assembles (20 tries at most).
-[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | ref:ptr]
+[*, sl:List(str), tmp:ptr | tmp_len:int] -> [* | ref:ptr]
 word nasm-bytes
     let sl t tn in
         sl strlist_len da_new
@@ -568,7 +568,7 @@ end
 
 # The own assembler's bytes of each line (the compiler under test with
 # L2_ASM_PROBE), a line each: hexadecimal, or "error: WHY".
-[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | sl:ptr]
+[*, sl:List(str), tmp:ptr | tmp_len:int] -> [* | sl:List(str)]
 word own-bytes
     let sl t tn in
         t tn "probe.txt" path_join sl "\n" join "\n" str_cat file_write ignore

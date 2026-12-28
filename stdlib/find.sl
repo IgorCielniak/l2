@@ -1963,14 +1963,14 @@ end
 # speaks against it.
 [*, f:Find, d:FindFound, picks:ptr | parts:bool] -> [*]
 word _find_head
-    256 strbuf_new let f:Find d:FindFound picks parts sb in
+    256 strbuf_new let f:Find d:FindFound picks:List parts sb in
         f d _find_doubt let doubt in
             parts doubt or not if sb strbuf_free ret end
             sb "(these " strbuf_append sb!
             parts if
                 # (what it was not tried on says nothing of it)
                 8 da_new 0 0 let known said n in
-                    picks da_foreach let v in f d v _find_slot_of FindSlot.how@ _FD_UNKNOWN != if known v da_push known! end end end
+                    picks foreach let v in f d v _find_slot_of FindSlot.how@ _FD_UNKNOWN != if known v da_push known! end end end
                     known da_len n!
                     n for i in
                         i if sb i 1 + n == if " and " else ", " end strbuf_append sb! end
@@ -2027,7 +2027,7 @@ word _find_groups
         8 da_new let sorted_ in
             4 for doubt in
                 doubt match [0] => 0 [1] => 3 [2] => 2 [_] => 1 end let kind in
-                    firsts da_foreach let d in f d _find_doubt kind == if sorted_ d da_push sorted_! end end end
+                    firsts foreach let d in f d _find_doubt kind == if sorted_ d da_push sorted_! end end end
                 end
             end
             firsts da_free
@@ -2102,7 +2102,7 @@ word _find_show
                     firsts g da_get as FindFound let first:FindFound in
                         g if "" puts end
                         f first picks firsts da_len 1 > _find_head
-                        found da_foreach as FindFound let d:FindFound in d.group@ first.group@ == if f d _find_put_found end end end
+                        found foreach as FindFound let d:FindFound in d.group@ first.group@ == if f d _find_put_found end end end
                     end
                 end
                 picks da_len if f firsts 0 da_get picks 0 da_get _find_say_more end

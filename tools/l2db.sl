@@ -2706,7 +2706,7 @@ word ev-word
 end
 
 # Its words, a "text" one of them with its quotes.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word expr-words
     let a n in
         strlist_new 0

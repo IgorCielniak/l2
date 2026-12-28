@@ -676,7 +676,7 @@ word checkout
 end
 
 [*, commit:ptr, commit_len:int | d:any] -> [*]
-word remember let c cn d in g_seen @ c cn str_copy strlist_push d da_push g_seen! end end
+word remember let c cn d in g_seen @ c cn str_copy strlist_push as List(any) d da_push g_seen! end end
 
 [*, commit:ptr | commit_len:int] -> [*, d:any | found:int]
 word seen

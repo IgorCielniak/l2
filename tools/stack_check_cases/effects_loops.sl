@@ -44,7 +44,7 @@ word eats-begin
 end
 
 [* | list:ptr] -> [*]
-word eats-foreach foreach drop drop end end
+word eats-foreach as Arr foreach drop drop end end
 
 # (no comment: only what takes a caller's cells is told)
 word eats-no-comment for drop end end

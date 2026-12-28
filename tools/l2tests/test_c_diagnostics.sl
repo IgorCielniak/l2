@@ -20,7 +20,7 @@ import short_circuit.sl
 
 # The cases' paths from the root: tools/diagnostic_cases/*.sl, then the
 # tests expecting a compile error, each in name order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word cases
     "tools/diagnostic_cases" ".sl" files-in
     "tests" ".meta.json" files-under
@@ -40,7 +40,7 @@ end
 
 # A case's compiler flags: the words of its first line starting with
 # "# flags:" (none when it has no such line).
-[*, source:ptr | source_len:int] -> [* | sl:ptr]
+[*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word flags-of
     file_read not if 2drop strlist_new ret end
     py-lines

@@ -150,7 +150,7 @@ end
 word shq shell_quote end
 
 # The text's lines (as Python's splitlines: no empty last line).
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word line-list
     dup 0 == if 2drop strlist_new ret end
     2dup + 1 - u8@ 10 == if 1 - end
@@ -158,7 +158,7 @@ word line-list
 end
 
 # The list's strings, a line each (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word joined
     let sl in
         256 strbuf_new
@@ -170,7 +170,7 @@ word joined
 end
 
 # A new list of the strings, sorted, each once (Python's sorted(set(...))).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word sorted-unique
     let sl in
         strlist_new
@@ -724,7 +724,7 @@ end
 
 # Group g of each match of the pattern in the text, in order (as
 # re.findall).
-[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | g:int] -> [* | sl:ptr]
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | g:int] -> [* | sl:List(str)]
 word find-all
     let t tn p pn f g in
         strlist_new
@@ -787,7 +787,7 @@ word int-of
 end
 
 # Adds the list's strings (0: none) as arguments.
-[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
+[*, cmd:ptr | sl:List(str)] -> [* | cmd:ptr]
 word add-list
     dup 0 == if drop ret end
     let sl in
@@ -823,7 +823,7 @@ end
 # The files under DIR (a path from the root, at any depth; none under a
 # directory named build) whose names end with the suffix: absolute paths,
 # sorted (Path.rglob).
-[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:List(str)]
 word files-under
     let d dn x xn in
         strlist_new g_walk_sl!
@@ -835,7 +835,7 @@ end
 
 # The files of DIR itself (a path from the root) whose names end with the
 # suffix: absolute paths, sorted (Path.glob).
-[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:List(str)]
 word files-in
     let d dn x xn in
         strlist_new
@@ -854,7 +854,7 @@ word files-in
 end
 
 # Adds the paths under DIR, PREFIX before each, to the list.
-[*, sl:ptr, dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | sl:List(str)]
 word __tree
     let sl d dn p pn in
         d dn listdir
@@ -882,7 +882,7 @@ end
 
 # Every file and directory under DIR, relative to it, sorted (as
 # sorted(p.relative_to(dir) for p in dir.rglob("*"))).
-[*, dir:ptr | dir_len:int] -> [* | sl:ptr]
+[*, dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word tree strlist_new -rot "" __tree strlist_sort end
 
 # ---------------------------------------------------------------------------
@@ -894,7 +894,7 @@ word tree strlist_new -rot "" __tree strlist_sort end
 # the cache's and optimizer's options (--no-cache, --no-auto-inline,
 # --fast-build, --no-dce), which these builds do without, are dropped.  0
 # when another is there (the test is not one l2s builds here).
-[* | flags:ptr] -> [* | sl:ptr|0]
+[* | flags:ptr] -> [* | sl:List(str)|0]
 word program-options
     let f in
         strlist_new
@@ -1098,7 +1098,7 @@ word check-program
 end
 
 # The programs of tests/ (at any depth), extra_tests/ and examples/.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word program-sources
     "tests" ".sl" files-under
     "extra_tests" ".sl" files-in strlist_extend
@@ -1739,7 +1739,7 @@ test "housekeeping: --clean"
 end
 
 # The lines of the assembly that are --annotate-asm's comments for fib.sl.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word annotations
     line-list
     let sl in
@@ -2357,7 +2357,7 @@ end
 
 # The lines of fib.sl the program's DWARF line table names (objdump; a
 # sequence's end, "-", left out), each once.
-[*, program:ptr | program_len:int] -> [* | sl:ptr]
+[*, program:ptr | program_len:int] -> [* | sl:List(str)]
 word dwarf-lines
     let p pn in
         scratch "objdump" cmd-in "--dwarf=decodedline" cmd_arg p pn cmd_arg run
@@ -2756,7 +2756,7 @@ word safe-label
 end
 
 # The names the source defines with word (inline too) or :asm.
-[*, source:ptr | source_len:int] -> [* | sl:ptr]
+[*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word word-names "^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" REGEX_MULTILINE 1 find-all end
 
 # The key's number among the keys of its kind, in the order they were
@@ -3053,12 +3053,12 @@ word main 2 used tiny puti cr &pointed call puti cr calls_it puti cr 0 end
 end
 
 # The w_ labels the assembly defines, sorted, each once.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word asm-words "^(w_\\S+):" REGEX_MULTILINE 1 find-all sorted-unique end
 
 # The words stage 1 (-I ROOT/stdlib -I ROOT) writes for the program NAME
 # in DIR with the options; the test fails when it fails.
-[*, dir:ptr, dir_len:int, name:ptr, name_len:int, options:ptr | options_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, options:ptr | options_len:int] -> [* | sl:List(str)]
 word dce-words
     let d dn nm nmn o on in
         d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
@@ -3089,7 +3089,7 @@ test "dce"
 end
 
 # The list but w_syscall, a line each.
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word but-syscall
     let sl in
         strlist_new
@@ -3832,7 +3832,7 @@ end
 
 # The library's exported functions that are libs/l2.h's or stdlib/eval.sl's
 # entries (nm's T lines: l2_NAME, l2s_NAME, eval and eval_NAME).
-[*, lib:ptr | len:int] -> [* | sl:ptr]
+[*, lib:ptr | len:int] -> [* | sl:List(str)]
 word c-entries
     let l ln in
         scratch "nm" cmd-in "--defined-only" cmd_arg "-g" cmd_arg l ln cmd_arg run ran-ok
@@ -3855,7 +3855,7 @@ word c-entries
 end
 
 # Each of the names (spaces between) is in the list, else the test fails.
-[*, sl:ptr, names:ptr | names_len:int] -> [*]
+[*, sl:List(str), names:ptr | names_len:int] -> [*]
 word has-each
     32 split_char
     let sl names in
@@ -3867,7 +3867,7 @@ word has-each
 end
 
 # Each of the first list's strings is in the second.
-[*, sl:ptr | in:ptr] -> [*]
+[*, sl:List(str) | in:ptr] -> [*]
 word all-in
     let sl in2 in sl " " join in2 -rot has-each end
 end
@@ -3875,7 +3875,7 @@ end
 # The w_ names nm lists (the last field of each line), sorted, each once.
 # (each line's fields freed: a list is a page of its own, and l2s's
 # symbols are tens of thousands of lines)
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word nm-words
     line-list strlist_new
     let sl keep in

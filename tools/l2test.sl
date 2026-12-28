@@ -197,7 +197,7 @@ word dir? is_dir? end
 # Adds the files under dir (nested: at every depth; else only dir's own)
 # whose names end with suffix, as dir/... paths; the order is a directory's
 # entries by name, a subdirectory's files after its name.
-[*, sl:ptr, dir:ptr, dirn:int, suffix:ptr, suffixn:int | nested:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr, dirn:int, suffix:ptr, suffixn:int | nested:int] -> [* | sl:List(str)]
 word find-files
     let sl d dn sx sxn nested in
         d dn listdir dup 0 < if drop sl ret end
@@ -239,7 +239,7 @@ word path<?
 end
 
 # Sorts a string list of paths in place (insertion sort, path<?).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word sort-paths
     1 let sl i in
         while i sl strlist_len < do
@@ -424,7 +424,7 @@ end
 
 # A JSON array of strings as a string list (each stripped, and empty ones
 # left out, when strip is set), or 0 when it is not one.
-[*, node:ptr | strip:int] -> [* | sl:ptr|0]
+[*, node:ptr | strip:int] -> [* | sl:List(str)|0]
 word json-strings
     let n strip in
         n json_type JSON_ARRAY != if 0 ret end
@@ -482,7 +482,7 @@ word meta-str
 end
 
 # A member that is a list of strings, or 0 when the key is not there.
-[*, c:Case, node:ptr, key:ptr, keyn:int | strip:int] -> [* | sl:ptr|0]
+[*, c:Case, node:ptr, key:ptr, keyn:int | strip:int] -> [* | sl:List(str)|0]
 word meta-list
     let c n k kn strip in
         n k kn json_get dup 0 == if drop 0 ret end
@@ -715,7 +715,7 @@ end
 
 # Adds the l2 (or sl) fenced blocks of a Markdown file to sl as source,
 # location pairs; an ```output block right after one is its output.
-[*, sl:ptr, path:ptr, pathn:int, label:ptr | labeln:int] -> [* | sl:ptr]
+[*, sl:List(str), path:ptr, pathn:int, label:ptr | labeln:int] -> [* | sl:List(str)]
 word md-examples
     let sl p pn l ln in
         p pn slurp not if 2drop sl ret end
@@ -792,7 +792,7 @@ end
 # Writes the documentation examples under the build directory (a .sl and a
 # .meta.json each, and a .expected for one shown with its output) and adds
 # their paths to sl.
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word doc-cases
     let out_ in
         strlist_new g_doc_outputs!
@@ -862,7 +862,7 @@ end
 # ---------------------------------------------------------------------------
 
 # Adds the cases test.py always takes from extra_tests/.
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word extra-defaults
     "extra_tests/ct_test.sl" strlist_push "extra_tests/args.sl" strlist_push
     "extra_tests/c_extern.sl" strlist_push "extra_tests/c_extern_structs.sl" strlist_push
@@ -1102,7 +1102,7 @@ word find-program
 end
 
 # The strings as a NULL-terminated array of C strings (copies).
-[* | sl:ptr] -> [* | addr:ptr]
+[* | sl:List(str)] -> [* | addr:ptr]
 word c-array
     let sl in
         sl strlist_len 1 + 8 * alloc
@@ -1669,7 +1669,7 @@ word asm-hits
 end
 
 # Appends "- ITEM" lines.
-[*, sb:ptr | sl:ptr] -> [* | sb:ptr]
+[*, sb:ptr | sl:List(str)] -> [* | sb:ptr]
 word bullets
     let sb sl in
         sl strlist_len for
@@ -1845,7 +1845,7 @@ end
 
 # The program's arguments: "args", or the .args file split as a shell
 # would split it.
-[* | c:Case] -> [* | sl:ptr]
+[* | c:Case] -> [* | sl:List(str)]
 word runtime-args
     dup Case.args@ dup if nip ret end drop
     ".args" c-file slurp not if 2drop strlist_new ret end
@@ -1946,7 +1946,7 @@ word collect-output
 end
 
 # Appends the strings of another list.
-[*, sl:ptr | other:ptr] -> [* | sl:ptr]
+[*, sl:List(str) | other:ptr] -> [* | sl:List(str)]
 word strs-push
     let sl o in
         o strlist_len for
@@ -1970,7 +1970,7 @@ end
 # refuses both), and without --pie for one that builds an object or a
 # library (--pie is a program's).  A case whose assembly is compared is built with -O1,
 # whose code its files hold.
-[*, sl:ptr | c:Case] -> [* | sl:ptr]
+[*, sl:List(str) | c:Case] -> [* | sl:List(str)]
 word flags-push
     let sl c in
         g_flags @ strlist_len 0 == if c asm-case? if sl "-O1" strlist_push sl! end end

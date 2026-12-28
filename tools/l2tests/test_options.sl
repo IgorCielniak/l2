@@ -661,7 +661,7 @@ test "--docs --docs-query lists the matching words"
     l2s "--docs --docs-query strlist_contains" args "" cmd_stdin run
     code 0 assert=
     out "strlist_contains?" assert-contains
-    out "[*, sl:ptr, addr:ptr | len:int] -> [* | bool]" assert-contains
+    out "[*, sl:List(str), addr:ptr | len:int] -> [* | bool]" assert-contains
     out "stdlib/str.sl:" assert-contains
 end
 

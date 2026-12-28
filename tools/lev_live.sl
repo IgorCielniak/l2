@@ -811,7 +811,7 @@ word lv-build
                 g_compiler @ g_compiler_n @ cmd_new g_lv_copy @ g_lv_copyn @ cmd_arg "-o" cmd_arg g_lv_base @ g_lv_basen @ cmd_arg
                 "--temp-dir" cmd_arg ".d" lv-path let da dn in da dn cmd_arg da dn str_free end
                 "--emit-model" cmd_arg ".json" lv-path let ja jn in ja jn cmd_arg ja jn str_free end "--type-info" cmd_arg
-                g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl strlist_foreach cmd_arg end fl strlist_free end end
+                g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl foreach cmd_arg end fl strlist_free end end
                 "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg "" cmd_stdin pa pn path_dir cmd_cwd
                 pa pn str_free
                 LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
@@ -995,7 +995,7 @@ word lv-program
     let cmd v:Lv in
         g_lv_flagsbuf @ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
         v.kind@ LV_PROG == g_lv_flagsbuf @ v.buf@ == and not if cmd "" cmd_stdin ret end
-        g_lv_args @ g_lv_argsn @ split_ws let ls in cmd ls strlist_foreach cmd_arg end cmd! ls strlist_free end
+        g_lv_args @ g_lv_argsn @ split_ws let ls in cmd ls foreach cmd_arg end cmd! ls strlist_free end
         g_lv_inputn @ if g_lv_input @ g_lv_inputn @ "\n" str_cat let s:str in cmd s cmd_stdin s str_free end else cmd "" cmd_stdin end
     end
 end

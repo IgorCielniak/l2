@@ -61,7 +61,7 @@ end
 [* | t:Top] -> [*]
 word top_net_read
     let t:Top in
-        t.procs@ ProcList.foreach let p:TopProc in 0 p.send_rate! 0 p.receive_rate! end end
+        t.procs@ foreach let p:TopProc in 0 p.send_rate! 0 p.receive_rate! end end
         # (those that ended since the read before, also ones that no read saw)
         0 t.ended_send! 0 t.ended_receive!
         q( t | let pid sent received in
@@ -90,7 +90,7 @@ end
 [*, t:Top | n:int] -> [* | ps:ProcList]
 word top_talkers
     let t:Top n in
-        n ProcList.new t.procs@ ProcList.foreach let p:TopProc in
+        n ProcList.new t.procs@ foreach let p:TopProc in
             p.send_rate@ p.receive_rate@ + 0 > if p ProcList.push end
         end end
         q( let a:TopProc b:TopProc in b.send_rate@ b.receive_rate@ + a.send_rate@ a.receive_rate@ + - end )

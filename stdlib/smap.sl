@@ -31,6 +31,7 @@ import hma.sl
 import blk.sl
 import quot.sl
 import short_circuit.sl
+import maptype.sl
 
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
 [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
@@ -59,11 +60,11 @@ import short_circuit.sl
 ;
 
 # The number of entries.
-[* | sm:ptr] -> [* | n:int]
+[* | sm:Map(str v)] -> [* | n:int]
 word smap_len @ end
 
 # 1 when the map has no entries.
-[* | sm:ptr] -> [* | bool]
+[* | sm:Map(str v)] -> [* | bool]
 word smap_empty? @ 0 == end
 
 # cap empty slots.
@@ -71,7 +72,7 @@ word smap_empty? @ 0 == end
 word __smap_slots swap 32 * swap if alloc else blk_alloc0 end end
 
 # A new map of at least cap slots.
-[*, cap:int | owned:bool] -> [* | sm:ptr]
+[*, cap:int | owned:bool] -> [* | sm:Map(str v)]
 word __smap_new
     swap 8 max 1 while 2dup > do 2 * end nip
     tls 32 + @ dup if 16 + @ 0 != end
@@ -88,19 +89,19 @@ end
 
 # A new empty map with room for about cap_hint entries, which keeps
 # copies of its keys.
-[* | cap_hint:int] -> [* | own sm:ptr]
+[* | cap_hint:int] -> [* | own sm:Map(str v)]
 word smap_new 10 * 7 / 1 + 1 __smap_new end
 must-use
 
 # smap_new for keys that stay valid while the map uses them: it keeps the
 # keys' addresses, not copies.
-[* | cap_hint:int] -> [* | own sm:ptr]
+[* | cap_hint:int] -> [* | own sm:Map(str v)]
 word smap_new_borrowed 10 * 7 / 1 + 0 __smap_new end
 must-use
 
 # The slot holding the key, and 1; else the slot it would go in (the
 # first removed one on its way, or the empty one that ends it) and 0.
-[*, sm:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:bool]
+[*, sm:Map(str v), addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:bool]
 word __smap_find
     dup 0 0
     # (one let for all: without -O3 a name of an outer one takes longer)
@@ -140,7 +141,7 @@ end
 wrapping
 
 # Moves the entries to a new table of cap slots (removed slots dropped).
-[*, sm:ptr | cap:int] -> [*]
+[*, sm:Map(str v) | cap:int] -> [*]
 word __smap_resize
     let sm cap in
         sm 16 + @ sm 8 + @ cap sm 40 + @ __smap_slots
@@ -155,7 +156,7 @@ word __smap_resize
 end
 
 # Sets the key's value, adding the key when the map lacks it.
-[*, sm:ptr, key_addr:ptr, key_len:int | value:any] -> [* | sm:ptr]
+[*, sm:Map(str v), key:str | value:v] -> [* | sm:Map(str v)]
 word smap_set
     let sm a n v in
         sm @ sm 24 + @ + 1 + 10 * sm 8 + @ 7 * > if
@@ -187,18 +188,18 @@ word smap_set
 end
 
 # The key's value and 1, or 0 0 when the map lacks the key.
-[*, sm:ptr, key_addr:ptr | key_len:int] -> [*, value:any | found:bool]
+[*, sm:Map(str v) | key:str] -> [*, value:v | found:bool]
 word smap_find
     2dup __smap_hash __smap_find
     if 24 + @ 1 else drop 0 0 end
 end
 
 # 1 when the map has the key.
-[*, sm:ptr, key_addr:ptr | key_len:int] -> [* | bool]
+[*, sm:Map(str v) | key:str] -> [* | bool]
 word smap_contains? smap_find nip end
 
 # Removes the key: 1, or 0 when the map lacks it.
-[*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | bool]
+[*, sm:Map(str v) | key:str] -> [*, sm:Map(str v) | bool]
 word smap_remove
     2 pick -rot 2dup __smap_hash __smap_find
     if
@@ -214,7 +215,7 @@ end
 
 # Calls the quotation fn with each entry on
 # top of the caller's stack (so it can accumulate below them).  fn may remove entries but must not add any.
-[*, sm:ptr | fn:(... key:str value:any -> ...)] -> [*]
+[*, sm:Map(str v) | fn:(... key:str value:any -> ...)] -> [*]
 word smap_each
     let sm fn in
         sm 8 + @ for
@@ -238,7 +239,7 @@ word __smap_next
 end
 
 # Frees the key copies of an owning map.
-[* | sm:ptr] -> [*]
+[* | sm:Map(str v)] -> [*]
 word __smap_free_keys
     dup 32 + @ 0 == if drop ret end
     dup @ swap dup 16 + @ swap 8 + @ 32 * over +
@@ -252,7 +253,7 @@ word __smap_free_keys
 end
 
 # Removes every entry, keeping the table.
-[* | sm:ptr] -> [* | sm:ptr]
+[* | sm:Map(str v)] -> [* | sm:Map(str v)]
 word smap_clear
     dup __smap_free_keys
     dup 16 + @ over 8 + @ 32 * memzero
@@ -260,7 +261,7 @@ word smap_clear
 end
 
 # Frees the map (and its key copies).
-[* | sm:ptr] -> [*]
+[* | sm:Map(str any)] -> [*]
 word smap_free
     dup __smap_free_keys
     dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free 48 free else blk_free hfree end

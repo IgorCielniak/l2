@@ -81,7 +81,7 @@ word cond-value
 end
 
 # The condition names in Python's sorted order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word conds
     "o no c nc z nz na a s ns pe po l nl ng g ae b be e ge le nae nb nbe ne nge nle np p" split_ws strlist_sort
 end
@@ -766,7 +766,7 @@ end
 
 # The text's tokens: split at white space, and before a / or a \ (parts of
 # the text).
-[*, text:ptr | text_len:int] -> [* | sl:ptr]
+[*, text:ptr | text_len:int] -> [* | sl:List(str)]
 word tokens
     let a n in
         strlist_new 0 0

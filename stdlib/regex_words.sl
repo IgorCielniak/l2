@@ -38,8 +38,8 @@
 #   NAME.count          [*, text:any | len:int] -> [* | n:int]    how many those are
 #   NAME.replace        [*, text:any, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 #                       regex_replace: a new string, with \1 and \g<N> in repl
-#   NAME.find_all       [*, text:any | len:int] -> [* | sl:ptr]   regex_find_all
-#   NAME.split          [*, text:any | len:int] -> [* | sl:ptr]   regex_split
+#   NAME.find_all       [*, text:any | len:int] -> [* | sl:List(str)]   regex_find_all
+#   NAME.split          [*, text:any | len:int] -> [* | sl:List(str)]   regex_split
 #
 # Only the words used are in the program.  They keep no state but
 # NAME.search's place: all others can run in several threads at once.
@@ -100,7 +100,7 @@ word _rxw_count
     end
 end
 
-[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:ptr]
+[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:List(str)]
 word _rxw_find_all
     2 pick halloc strlist_new let run size t n m sl in
         m 16 memzero
@@ -110,7 +110,7 @@ word _rxw_find_all
     end
 end
 
-[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:ptr]
+[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:List(str)]
 word _rxw_split
     2 pick halloc strlist_new 0 let run size t n m sl last in
         t 0 == if m t! end
@@ -2240,8 +2240,8 @@ word __rg-own-words
             out name ".next" nil "[*, m:" n ", text:ptr | len:int] -> [* | found:bool]" __rg-join
                 nil "let m t n in &" n ".__run m t n _rxw_next end" __rg-join __rg-word-of
             out name ".count" "[*, text:ptr | len:int] -> [* | n:int]" nil "let t n in" run "t n _rxw_count end" __rg-join __rg-word-of
-            out name ".find_all" "[*, text:ptr | len:int] -> [* | sl:ptr]" nil "let t n in" run "t n _rxw_find_all end" __rg-join __rg-word-of
-            out name ".split" "[*, text:ptr | len:int] -> [* | sl:ptr]" nil "let t n in" run "t n _rxw_split end" __rg-join __rg-word-of
+            out name ".find_all" "[*, text:ptr | len:int] -> [* | sl:List(str)]" nil "let t n in" run "t n _rxw_find_all end" __rg-join __rg-word-of
+            out name ".split" "[*, text:ptr | len:int] -> [* | sl:List(str)]" nil "let t n in" run "t n _rxw_split end" __rg-join __rg-word-of
             out name ".replace" "[*, text:ptr, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]"
                 nil "let t n r rn in" run "t n r rn _rxw_replace end" __rg-join __rg-word-of
         end

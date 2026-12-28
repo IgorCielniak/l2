@@ -247,7 +247,7 @@ word chosen
     let app:App in
         # (a time in the past can have two with one number)
         app.past@ if
-            app.t@ Top.procs@ ProcList.foreach let p:TopProc in p.pid@ app.pid@ == p.start@ app.start@ == and if p ret end end end
+            app.t@ Top.procs@ foreach let p:TopProc in p.pid@ app.pid@ == p.start@ app.start@ == and if p ret end end end
             0 as TopProc ret
         end
         app.t@ app.pid@ top_find let p:TopProc in

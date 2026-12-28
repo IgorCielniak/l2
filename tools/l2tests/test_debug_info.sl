@@ -58,20 +58,20 @@ word dwarf-text
 end
 
 # The names of .debug_info's subprograms (readelf --debug-dump=info).
-[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
+[*, exe:ptr | exe_len:int] -> [* | sl:List(str)]
 word subprograms
     let e en in "readelf" "--debug-dump=info" e en tool end
     "DW_AT_name\\s*:\\s*(?:\\(indirect string, offset: 0x[0-9a-f]+\\): )?(\\S+)" 0 1 find-groups
 end
 
 # The function names of gdb's bt.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word frame-names
     "^#\\d+\\s+(?:0x[0-9a-f]+ in )?(\\S+) \\(" REGEX_MULTILINE 1 find-groups
 end
 
 # The list's first n strings joined by spaces (all when it has fewer).
-[*, sl:ptr | n:int] -> [*, addr:ptr | len:int]
+[*, sl:List(str) | n:int] -> [*, addr:ptr | len:int]
 word first
     let sl n in
         ""
@@ -150,7 +150,7 @@ word names-of
 end
 
 # Whether the list holds each word of NAMES (a string, split at spaces).
-[*, sl:ptr, names:ptr | names_len:int] -> [* | bool]
+[*, sl:List(str), names:ptr | names_len:int] -> [* | bool]
 word has-all?
     32 split_char
     let sl want in
@@ -252,7 +252,7 @@ word main 0 end
 "
 
 # The file's symbols by name (nm -p), sorted.
-[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
+[*, exe:ptr | exe_len:int] -> [* | sl:List(str)]
 word symbol-names
     let e en in "nm" "" e en tool end "^[0-9a-f ]{16} \\w (\\S+)$" REGEX_MULTILINE 1 find-groups
 end
@@ -434,7 +434,7 @@ test-each "gdb's frame names" ( "--debug -O0" ) ( "--debug -O3" ) ( "--crash-han
 end
 
 # The values of gdb's "$N = 0x..." lines, in order.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word pcs "^\\$\\d+ = (0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups end
 
 @timeout 600000
@@ -705,7 +705,7 @@ test "a defer that a ret in a foreach runs does not see the loop's locals"
     "deferred.sl" "import stdlib.sl
 import arr.sl
 word f
-    let l in
+    let l:Arr in
         defer 1 puti end
         l foreach i in 5 if ret end end
     end

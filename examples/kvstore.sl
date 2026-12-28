@@ -128,8 +128,8 @@ word store_keys strlist_new swap Store.map@ q( drop strlist_push ) smap_each str
 word store_list
     let s in
         s store_keys
-        let keys in
-            keys strlist_foreach
+        let keys:List(str) in
+            keys foreach
                 let key:str in key s key store_get drop "%-8s %s\n" printf end
             end
             keys strlist_free
@@ -145,8 +145,8 @@ word store_text
     256 strbuf_new
     let s sb in
         s store_keys
-        let keys in
-            keys strlist_foreach
+        let keys:List(str) in
+            keys foreach
                 let key:str in
                     sb key strbuf_append "=" strbuf_append
                     s key store_get drop strbuf_append "\n" strbuf_append sb!

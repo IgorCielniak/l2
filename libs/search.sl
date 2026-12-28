@@ -325,7 +325,7 @@ end
 # ---------------------------------------------------------------------------
 
 # The words between spaces as a list of new strings, in small letters.
-[* | sl_text:str] -> [* | sl:ptr]
+[* | sl_text:str] -> [* | sl:List(str)]
 word __search_words
     split_ws let parts in
         strlist_new

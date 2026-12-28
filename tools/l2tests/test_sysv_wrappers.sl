@@ -275,13 +275,13 @@ int main(void) {
 end
 
 # The wrappers of lib-source's words.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word wrapper-symbols
     "l2_add2 l2_sub2 l2_add3 l2_forty_two l2_incr l2_sink l2_noop" split_ws
 end
 
 # The wrappers of complex-source's words.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word complex-symbols
     "l2_fib l2_sum_to l2_gcd l2_collatz l2_countdown l2_min l2_max l2_clamp_pair" split_ws
 end
@@ -320,7 +320,7 @@ end
 
 # The global text symbols (nm's T) of the file in the scratch directory,
 # or 0 without nm (or when nm fails).
-[*, path:ptr | path_len:int] -> [* | sl:ptr|0]
+[*, path:ptr | path_len:int] -> [* | sl:List(str)|0]
 word text-symbols
     "nm" have? not if 2drop 0 ret end
     "nm" cmd_new -rot scratch-path cmd_arg run

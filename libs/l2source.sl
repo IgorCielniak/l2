@@ -159,6 +159,35 @@ end
 [*, addr:ptr | len:int] -> [* | toks:ptr]
 word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
 
+# The end of the word from s to e with a ( after it: past its ) where a type
+# stands (after a name's `:`, `as` or a field's name), else e.
+[*, addr:ptr, len:int, toks:ptr, s:int | e:int] -> [* | end:int]
+word __ll_type_end
+    let a n toks s e in
+        a s + e s - ':' index_of_byte let c in
+            c 0 > and-if c e s - 1 - < end or-if
+                toks ll_ntoks let k in
+                    k 0 > and-if a toks k 1 - 0 ll_tok + toks k 1 - 1 ll_tok toks k 1 - 0 ll_tok - "as" streq end or-if
+                        k 1 > and-if a toks k 2 - 0 ll_tok + toks k 2 - 1 ll_tok toks k 2 - 0 ll_tok - "field" streq end
+                    end
+                end
+            end not if e ret end
+        end
+        0 e
+        let open i in
+            while i n < and-if a i + u8@ is? [10 | '"' | '#' | '`'] not end do
+                a i + u8@ match
+                    ['('] => 1 open+!
+                    [')'] => -1 open+! open 0 == if i 1 + ret end
+                    [_] =>
+                end
+                1 i+!
+            end
+        end
+        e
+    end
+end
+
 # The text's tokens from the offset AT on added to TOKS (its line, where
 # the line starts, and an :asm head's state there).  With an OLD token
 # list (not 0) it stops at the first token on a line that starts after
@@ -230,6 +259,8 @@ word __ll_lex
                                     else
                                         a n at __ll_word_end
                                         let e kind in
+                                            # (a type's brackets are its own: `xs:List(str)`)
+                                            kind LK_WORD == e n < and-if a e + u8@ '(' == end and if a n toks s e __ll_type_end e! end
                                             toks s e l c kind asm 8 shl bor __ll_push_tok toks!
                                             e at!
                                             # (a newline between quotes)
@@ -2019,7 +2050,7 @@ end
 # An effect side's items: its parts between , and |, trimmed, without
 # the empty ones and `*`, without their registers and marks (own, tmp); a str (NAME:str) is
 # its two cells, NAME.ptr and NAME.len.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word __ll_side
     strlist_new 0 0
     let a n sl s i in
@@ -2103,7 +2134,7 @@ const BK_TRY 8
 # element.
 [*, addr:ptr | len:int] -> [* | bool]
 word __ll_loop?
-    "for range foreach da_foreach strlist_foreach foreach_gen" 2swap _ll_word_in?
+    "for range foreach" 2swap _ll_word_in?
 end
 
 [* | st:ptr] -> [* | st:ptr]
@@ -2122,6 +2153,15 @@ word __ll_name2
         ll_made @ a n strlist_push ll_made!
         ll_made_at @ a n a smap_set ll_made_at!
         a n
+    end
+end
+
+# The text has one of the bytes.
+[*, addr:ptr, len:int, bytes:ptr | bytes_len:int] -> [* | bool]
+word _ll_any_byte?
+    let a n b bn in
+        n for i in b bn a i + u8@ index_of_byte 0 >= if 1 ret end end
+        0
     end
 end
 
@@ -2341,6 +2381,26 @@ word __ll_walk_header
     end
 end
 
+# The type in the brackets of the top cell's, a list's: `:Person` ("str" for
+# texts, "" where it is not known or no single name).
+[* | w:StackWalk] -> [*, addr:ptr | len:int]
+word __ll_walk_element
+    let w:StackWalk in
+        w.st@ 0 <= or-if w.st@ strlist_len 0 == end if "" ret end
+        w.st@ dup strlist_len 1 - strlist_get
+        let a n in
+            a n '(' index_of_byte let i in
+                i 0 < or-if a n + 1 - u8@ ')' != end if "" ret end
+                a i + 1 + n i - 2 - let t tn in
+                    t tn "str" streq if "str" ret end
+                    t tn "()| " _ll_any_byte? t tn "any" streq or tn 1 == or if "" ret end
+                    ":" t tn __ll_name2
+                end
+            end
+        end
+    end
+end
+
 # The for, range or foreach at token i: what it takes, the name it
 # gives its index (`for NAME in`), and what each turn finds on top.
 [*, w:StackWalk, i:int | to:int] -> [* | next:int]
@@ -2348,8 +2408,9 @@ word __ll_walk_loop
     let w:StackWalk i to in
         w.file@ i _ll_tok_text
         let a n in
-            # (foreach_gen's generator stays below the values)
-            w a n "range" streq if 2 else a n "foreach_gen" streq not end __ll_walk_pop
+            # (what a List(Person) gives is a Person, a List(str) two cells)
+            a n "foreach" streq if w __ll_walk_element else "" end let elem en in
+            w a n "range" streq if 2 else 1 end __ll_walk_pop
             w BK_FOR w.st@ __ll_st_copy __ll_walk_open drop
             i 2 + to < and-if w.file@ i 2 + "in" _ll_tok_is? end
             let named in
@@ -2358,9 +2419,12 @@ word __ll_walk_loop
                     a n is? ["for" | "range"] if w.file@ i 1 + _ll_tok_text ":int" __ll_name2 strlist_push end
                     w.file@ i 1 + _ll_tok_text strlist_push w.locals!
                 end
-                "foreach da_foreach foreach_gen" a n _ll_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
-                a n "strlist_foreach" streq if w "addr:ptr" __ll_walk_push w "len:int" __ll_walk_push end
+                a n "foreach" streq if
+                    elem en "str" streq if w "addr:ptr" __ll_walk_push w "len:int" __ll_walk_push
+                    else w "x" elem en __ll_name2 __ll_walk_push end
+                end
                 named if i 3 + else i 1 + end
+            end
             end
         end
     end
@@ -2882,7 +2946,7 @@ word __lu_opener?
     let a n in
         a n match
             ["if" | "while" | "for" | "range" | "begin" | "defer" | "arena-scope" | "task-group" | "task-group-ms"
-                | "and-if" | "or-if" | "try" | "foreach" | "da_foreach" | "strlist_foreach" | "foreach_gen"
+                | "and-if" | "or-if" | "try" | "foreach"
                 | "sq-insert" | "sq-update" | "sq-transaction"] => 1
             [_] => a n ".foreach" ends_with?
         end

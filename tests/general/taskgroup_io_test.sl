@@ -266,7 +266,7 @@ end
 word in-generators
     "-- generators" puts
     task-group
-        q( &numbers gen_new dup foreach_gen "got" rot say end gen_free ) task_start
+        q( &numbers gen_new dup dup foreach "got" rot say end gen_free ) task_start
     end
     # cancelled while a generator waits
     try
@@ -275,7 +275,7 @@ word in-generators
                 &numbers gen_new
                 let g in
                     defer g gen_free "generator freed" puts end
-                    g foreach_gen "got" rot say end drop
+                    g dup foreach "got" rot say end drop
                 end
             ) task_start
             4 nap

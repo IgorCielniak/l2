@@ -18,7 +18,7 @@ end
 word main
     [ 1 2 3 4 ] dup foreach dup 2 == if drop continue end puti space end cr arr_free
     [ 5 6 7 ] dup foreach dup 6 == if drop break end puti space end cr arr_free
-    [ [ 1 2 ] [ 3 4 5 ] ] dup foreach dup foreach puti space end arr_free end cr arr_free
+    [ [ 1 2 ] [ 3 4 5 ] ] dup foreach dup as Arr foreach puti space end arr_free end cr arr_free
     [ 10 20 30 ] dup foreach let x in x 20 == if continue end x puti space end end cr arr_free
     [ ] dup foreach puti end arr_free
     find3 puti space sum puti cr

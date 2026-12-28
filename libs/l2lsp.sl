@@ -73,7 +73,7 @@ word __ls_keyword_list
 end
 
 # The keywords (a new string list).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word __ls_keywords __ls_keyword_list split_ws end
 
 # What a word is to the compiler, asked of every word of a file: bits, by
@@ -436,7 +436,7 @@ word _ls_stack_at
 end
 
 # Drops the last string of the list, when there is one.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word __ls_pop
     dup strlist_len 0 > if dup dup strlist_len 1 - 2 * da_truncate drop end
     drop

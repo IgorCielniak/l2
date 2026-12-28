@@ -23,7 +23,7 @@ import ./parity_support.sl
 
 # The programs' paths from the root: the cases, then the tests, each in
 # name order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word programs
     "tools/leak_check_cases" ".sl" files-in
     "tests" ".sl" files-under

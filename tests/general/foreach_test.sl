@@ -9,11 +9,11 @@ word main
         1 +
     end 2drop
 
-    foreach
+    as Arr foreach
         1 + puti cr
     end
 
-    foreach let i in
+    as Arr foreach let i in
         1 i + puti cr
     end end
 

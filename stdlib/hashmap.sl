@@ -24,30 +24,31 @@ import mem.sl
 import blk.sl
 import math.sl
 import quot.sl
+import maptype.sl
 
 # ── Hash function ─────────────────────────────────────────────
 
 # ── Accessors ─────────────────────────────────────────────────
 
 # The number of live entries.
-[* | hm:ptr] -> [* | count:int]
+[* | hm:Map(k v)] -> [* | count:int]
 word hm_len @ end
 
 # The number of slots (a power of 2).
-[* | hm:ptr] -> [* | cap:int]
+[* | hm:Map(k v)] -> [* | cap:int]
 word hm_cap 8 + @ end
 
 # The address of the keys array, one cell per slot.
-[* | hm:ptr] -> [* | ptr]
+[* | hm:Map(k v)] -> [* | ptr]
 word hm_keys 16 + @ end
 
 # The address of the values array, one cell per slot.
-[* | hm:ptr] -> [* | ptr]
+[* | hm:Map(k v)] -> [* | ptr]
 word hm_vals 24 + @ end
 
 # The address of the flags array: one byte per slot, 0 empty, 1 live,
 # 2 tombstone.
-[* | hm:ptr] -> [* | ptr]
+[* | hm:Map(k v)] -> [* | ptr]
 word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
@@ -57,7 +58,7 @@ word hm_flags 32 + @ end
 word __hm_arrays swap 17 * a_alloc0 end
 
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
-[*, hm:ptr, keys:ptr | cap:int] -> [* | hm:ptr]
+[*, hm:Map(k v), keys:ptr | cap:int] -> [* | hm:Map(k v)]
 word __hm_set_arrays
     let hm a cap in
         hm 8 + cap !
@@ -70,7 +71,7 @@ end
 
 # As hm_new, its memory from the allocator A (blk.sl; 0 is hm_new's own): the map
 # keeps it for its growth and hm_free.
-[*, cap_hint:int | A:ptr] -> [* | own hm:ptr]
+[*, cap_hint:int | A:ptr] -> [* | own hm:Map(k v)]
 word hm_new_in
     swap dup 8 < if drop 8 end
     # Round up to power of 2
@@ -86,7 +87,7 @@ end
 must-use
 
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
-[* | cap_hint:int] -> [* | own hm:ptr]
+[* | cap_hint:int] -> [* | own hm:Map(k v)]
 word hm_new
     dup 8 < if drop 8 end
     1 while 2dup swap < do 2 * end nip
@@ -96,11 +97,11 @@ end
 must-use
 
 # The allocator the map's memory comes from (0: blk.sl's).
-[* | hm:ptr] -> [* | A:ptr]
+[* | hm:Map(k v)] -> [* | A:ptr]
 word hm_allocator 48 + @ end
 
 # Free a hash map and all its internal buffers.
-[* | hm:ptr] -> [*]
+[* | hm:Map(any any)] -> [*]
 word hm_free
     dup 48 + @ 0 == if
         dup hm_keys over hm_cap 17 * blk_free
@@ -113,7 +114,7 @@ end
 # ── Core probe: find slot in assembly ─────────────────────────
 
 # Linear probe. Returns slot index and 1 if found, or first empty slot and 0.
-[*, hm:ptr:rsi | key:any:rdi] -> [*, slot:int:rax | found:bool:rcx]
+[*, hm:Map(k v):rsi | key:any:rdi] -> [*, slot:int:rax | found:bool:rcx]
 :asm __hm_probe {
     ; Hash the key
     mov rax, rdi
@@ -246,7 +247,7 @@ end
 
 # Rebuilds the map with cap slots: new arrays get the live entries
 # (tombstones go) and the old ones are freed.
-[*, hm:ptr | cap:int] -> [* | hm:ptr]
+[*, hm:Map(k v) | cap:int] -> [* | hm:Map(k v)]
 word __hm_resize
     over hm_keys 2 pick hm_cap
     let hm cap old ocap in
@@ -259,7 +260,7 @@ word __hm_resize
 end noinline
 
 # Doubles the capacity.
-[* | hm:ptr] -> [* | hm:ptr]
+[* | hm:Map(k v)] -> [* | hm:Map(k v)]
 word __hm_rehash
     dup hm_cap 2 * __hm_resize
 end
@@ -268,7 +269,7 @@ end
 
 # Insert or update a key-value pair. Returns hm: the same address, as the header
 # stays where it is when the map grows.
-[*, hm:ptr, key:any | val:any] -> [* | hm:ptr]
+[*, hm:Map(k v), key:k | val:v] -> [* | hm:Map(k v)]
 word hm_set
     >r >r   # r0 = val, r1 = key, stack: [* | hm]
     # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)
@@ -307,18 +308,18 @@ word hm_set
 end
 
 # The key's value and 1, or 0 0 when the map lacks the key.
-[*, hm:ptr | key:any] -> [*, val:any | found:bool]
+[*, hm:Map(k v) | key:k] -> [*, val:v | found:bool]
 word hm_find
     over swap __hm_probe
     if swap hm_vals swap 8 * + @ 1 else 2drop 0 0 end
 end
 
 # 1 when the map has the key, else 0.
-[*, hm:ptr | key:any] -> [* | bool]
+[*, hm:Map(k v) | key:k] -> [* | bool]
 word hm_contains? __hm_probe nip end
 
 # Delete a key. Returns 1 if deleted, 0 if not found.
-[*, hm:ptr | key:any] -> [*, hm:ptr | deleted_flag:bool]
+[*, hm:Map(k v) | key:k] -> [*, hm:Map(k v) | deleted_flag:bool]
 word hm_remove
     over swap __hm_probe   # stack: [*, hm | slot, found]
     dup 0 == if
@@ -339,7 +340,7 @@ end
 
 # The capacity the map is to be rebuilt with before one more entry (as hm_set
 # does), 0 when there is room.
-[* | hm:ptr] -> [* | cap:int]
+[* | hm:Map(k v)] -> [* | cap:int]
 word _hm_want
     let hm in
         hm hm_cap 7 * let most in
@@ -352,7 +353,7 @@ end
 
 # Gives the map cap empty slots; the arrays it had are the caller's
 # (_hm_drop frees them).
-[*, hm:ptr | cap:int] -> [*]
+[*, hm:Map(k v) | cap:int] -> [*]
 word _hm_renew
     let hm cap in
         hm cap hm hm_allocator __hm_arrays cap __hm_set_arrays
@@ -361,12 +362,12 @@ word _hm_renew
 end
 
 # Frees the arrays _hm_renew replaced (hm_keys and hm_cap before it).
-[*, hm:ptr, keys:ptr | cap:int] -> [*]
+[*, hm:Map(k v), keys:ptr | cap:int] -> [*]
 word _hm_drop 17 * rot hm_allocator -rot a_free end
 
 # Puts the entry in the slot: a free one, or one that has the key (found), which
 # stays the one it was.
-[*, hm:ptr, key:any, val:any, slot:int | found:bool] -> [*]
+[*, hm:Map(k v), key:any, val:any, slot:int | found:bool] -> [*]
 word _hm_put
     let hm key val slot found in
         hm hm_vals slot 8 * + val !
@@ -380,7 +381,7 @@ word _hm_put
 end
 
 # Removes the entry in the slot.
-[*, hm:ptr | slot:int] -> [*]
+[*, hm:Map(k v) | slot:int] -> [*]
 word _hm_take
     let hm slot in hm hm_flags slot + 2 u8! hm 40 + 1 +! hm -1 +! end
 end
@@ -393,7 +394,7 @@ word __hm_bzero
 end
 
 # Remove all entries without freeing the map.
-[* | hm:ptr] -> [* | hm:ptr]
+[* | hm:Map(k v)] -> [* | hm:Map(k v)]
 word hm_clear
     dup 0 !  # count = 0
     dup 40 + 0 !
@@ -405,7 +406,7 @@ end
 # in slot order, on top of the caller's stack (so it can accumulate below
 # them).  fn may delete entries but must not add any
 # (that can rehash the map).
-[*, hm:ptr | fn:(... key:any value:any -> ...)] -> [*]
+[*, hm:Map(k v) | fn:(... key:any value:any -> ...)] -> [*]
 word hm_each
     0 let hm fn i in
         while i hm hm_cap < do

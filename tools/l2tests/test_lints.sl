@@ -34,7 +34,7 @@ word case "tools/diagnostic_cases/" 2swap str_cat root-path end
 
 # The codes of the JSON diagnostics in the text (its lines starting with
 # a brace), in order.
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word codes
     lines
     let sl in
@@ -49,7 +49,7 @@ word codes
 end
 
 # How many times the string is in the list.
-[*, sl:ptr, addr:ptr | len:int] -> [* | n:int]
+[*, sl:List(str), addr:ptr | len:int] -> [* | n:int]
 word count-of
     let sl a n in
         0
@@ -73,7 +73,7 @@ word records
 end
 
 # The records' messages.
-[* | rows:ptr] -> [* | sl:ptr]
+[* | rows:ptr] -> [* | sl:List(str)]
 word messages
     let rs in
         strlist_new
@@ -212,7 +212,7 @@ end
 # dg-explain literal, between its DIAGNOSTIC EXPLAIN markers: a line
 # "~~~ CODE" before each code's text, so "~~~ " after the literal's quote
 # or a \n escape, the code up to the next \n).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word explain-codes
     "selfhost/l2s_base.sl" root-path file_read not if 2drop strlist_new ret end
     let src srcn in

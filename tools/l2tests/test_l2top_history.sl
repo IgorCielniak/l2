@@ -215,7 +215,7 @@ test "older samples are joined to minutes, then hours"
         h h first-minute dup 60 + hist_sum let row:HistRow uses in
             row.seconds@ 60 assert=
             0 let seen in
-                uses HistUses.foreach let u:HistUse in
+                uses foreach let u:HistUse in
                     u.cpu@ 300 == if 1 seen! u.read@ 40000 assert= u.write@ 70000 assert= u.memory@ 3000 assert= end
                 end end
                 seen 1 assert=

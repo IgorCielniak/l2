@@ -201,7 +201,7 @@ Ints.slice|da_slice
 Ints.sort_by|da_sort_by
 Ints.filter|da_filter
 Ints.each|da_each
-Ints.foreach puti end|da_foreach puti end
+as Ints foreach puti end|as List foreach puti end
 Jobs.new|dq_new
 Jobs.free|dq_free
 Jobs.len|dq_len

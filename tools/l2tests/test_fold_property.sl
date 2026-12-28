@@ -309,7 +309,7 @@ end
 # The arithmetic instructions (arith?) left in the asm of the words the
 # source defines (l2test's golden-asm view: the blocks of their
 # w_NAME labels, with the L_ and . labels inside them): their mnemonics.
-[*, asm:ptr, asm_len:int, src:ptr | src_len:int] -> [* | sl:ptr]
+[*, asm:ptr, asm_len:int, src:ptr | src_len:int] -> [* | sl:List(str)]
 word folded-left
     let a an s sn in
         # the words' labels: w_NAME of each `word NAME` (the names are e0.. and main)
@@ -355,7 +355,7 @@ word folded-left
 end
 
 # The list's strings sorted, each once (a new list).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word uniq
     strlist_sort
     let sl in
@@ -371,7 +371,7 @@ end
 # left in its words (folded-left); with --no-artifact the output of main
 # run at compile time (a `compile-time main` directive) and no list.  A build or run that fails fails
 # the test.
-[*, src:ptr, src_len:int, flags:ptr | flags_len:int] -> [*, out:ptr, out_len:int | sl:ptr|0]
+[*, src:ptr, src_len:int, flags:ptr | flags_len:int] -> [*, out:ptr, out_len:int | sl:List(str)|0]
 word fold-build
     let s sn f fn in
         "b" f fn "-" "_" replace 32 split_char "" join str_cat

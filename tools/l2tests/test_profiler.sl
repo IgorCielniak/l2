@@ -79,7 +79,7 @@ end
 
 # The j-th word (split at white space) of line i of the list ("" when
 # there is no such line or word).
-[*, sl:ptr, i:int | j:int] -> [*, addr:ptr | len:int]
+[*, sl:List(str), i:int | j:int] -> [*, addr:ptr | len:int]
 word field
     let sl i j in
         i sl strlist_len >= if "" ret end
@@ -405,7 +405,7 @@ end
 
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
-[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
+[*, sl:List(str), path:ptr | path_len:int] -> [* | sl:List(str)]
 word add-built
     let sl p pn in
         sl

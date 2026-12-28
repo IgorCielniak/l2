@@ -22,7 +22,7 @@ word add_to + end
 [*, a:int | b:int] -> [* | order:int]
 word by_desc swap cmp end
 
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word showall
     dup strlist_len puti space
     dup strlist_len for j in j over swap strlist_get write_buf space end

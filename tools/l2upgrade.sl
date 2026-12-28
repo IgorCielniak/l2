@@ -133,7 +133,7 @@ word writable? "\0" str_cat drop 2 syscall.access 0 == end
 word src g_dir @ g_dirn @ "src" path_join end
 
 # git with the arguments (a strlist), its messages on stderr as they are.
-[* | sl:ptr] -> [*, out:ptr, out_len:int | code:int]
+[* | sl:List(str)] -> [*, out:ptr, out_len:int | code:int]
 word git
     let sl in
         "git" cmd_new "-c" cmd_arg "core.hooksPath=/dev/null" cmd_arg "-c" cmd_arg "advice.detachedHead=false" cmd_arg
@@ -213,7 +213,7 @@ end
 word dated "log -1 --date=short --format=%h%x20%x20%ad%x20%x20%s " 2swap str_cat ask-git cut end
 
 # At most max lines of the list, and how many there are more.
-[*, sl:ptr, max:int, rest:ptr | rest_len:int] -> [*]
+[*, sl:List(str), max:int, rest:ptr | rest_len:int] -> [*]
 word show-lines
     let sl m r rn in
         sl strlist_len m min for i in "  " write_buf sl i strlist_get r rn "" streq if cut end puts end
@@ -352,7 +352,7 @@ word hold
 end
 
 # The strings of both lists, each once.
-[*, a:ptr | b:ptr] -> [* | sl:ptr]
+[*, a:ptr | b:ptr] -> [* | sl:List(str)]
 word union
     let a b in
         strlist_new
@@ -365,7 +365,7 @@ word union
 end
 
 # The files under DIR/REL (paths in DIR), but SHARE's.
-[*, sl:ptr, dir:ptr, dir_len:int, rel:ptr | rel_len:int] -> [* | sl:ptr]
+[*, sl:List(str), dir:ptr, dir_len:int, rel:ptr | rel_len:int] -> [* | sl:List(str)]
 word files-under
     let sl d dn r rn in
         d dn r rn path_join listdir

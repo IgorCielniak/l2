@@ -328,7 +328,7 @@ const CONNECTIONS 200
 word sum_known
     let t:Top in
         0 0 let sent received in
-            t.procs@ ProcList.foreach let p:TopProc in
+            t.procs@ foreach let p:TopProc in
                 p.send_rate@ sent+! p.receive_rate@ received+!
             end end
             sent received

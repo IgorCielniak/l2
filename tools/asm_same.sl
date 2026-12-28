@@ -291,7 +291,7 @@ end
 
 # Adds the .sl files in ROOT/DIR (nested: in its directories too, but
 # skip-dir?'s) to sl as DIR/NAME paths (new strings), in name order.
-[*, sl:ptr, root:ptr, root_len:int, dir:ptr, dir_len:int | nested:int] -> [* | sl:ptr]
+[*, sl:List(str), root:ptr, root_len:int, dir:ptr, dir_len:int | nested:int] -> [* | sl:List(str)]
 word find-sl
     let sl r rn d dn nested in
         r rn d dn path_join
@@ -325,7 +325,7 @@ word find-sl
 end
 
 # Adds the programs of the default set in the tree.
-[*, sl:ptr, root:ptr | root_len:int] -> [* | sl:ptr]
+[*, sl:List(str), root:ptr | root_len:int] -> [* | sl:List(str)]
 word default-set
     let sl r rn in
         sl r rn "tests" 1 find-sl
@@ -371,7 +371,7 @@ end
 # Adds a program named on the command line: the file, or the .sl files of
 # the directory, as either tree has them (a usage error when neither
 # has).
-[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
+[*, sl:List(str), path:ptr | path_len:int] -> [* | sl:List(str)]
 word add-named
     tidy-path
     0
@@ -393,7 +393,7 @@ word add-named
 end
 
 # The list sorted, each string once (a new list).
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -410,7 +410,7 @@ end
 
 # The programs the command line names, else the default set of each
 # tree; sorted.
-[* | ap:ptr] -> [* | sl:ptr]
+[* | ap:ptr] -> [* | sl:List(str)]
 word program-set
     let ap in
         strlist_new
@@ -442,7 +442,7 @@ end
 
 # The strings of a "compile_args" list that dropped-arg passes on, as a
 # new list (empty when the node is no list).
-[* | node:ptr] -> [* | sl:ptr]
+[* | node:ptr] -> [* | sl:List(str)]
 word meta-args
     strlist_new 0
     let n sl skip in
@@ -480,7 +480,7 @@ word env-value
 end
 
 # An "env" object's names and values (NAME, value, ...), a new list.
-[* | node:ptr] -> [* | sl:ptr]
+[* | node:ptr] -> [* | sl:List(str)]
 word meta-env
     strlist_new
     let e sl in
@@ -575,7 +575,7 @@ word arg-free
 end
 
 # Adds the list's strings as arguments.
-[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
+[*, cmd:ptr | sl:List(str)] -> [* | cmd:ptr]
 word args-push
     let sl in
         sl strlist_len for j in j sl swap strlist_get cmd_arg end
@@ -604,7 +604,7 @@ word flags-push
 end
 
 # Sets the environment variables of the list (NAME, value, ...).
-[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
+[*, cmd:ptr | sl:List(str)] -> [* | cmd:ptr]
 word env-push
     let sl in
         sl strlist_len 2 / for j in
@@ -1462,7 +1462,7 @@ end
 # The programs' records and their builds: each side's options read; a
 # program in one tree only differs, one whose .meta.json skips it is
 # skipped.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word new-programs
     let sl in
         sl strlist_len g_n!

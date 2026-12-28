@@ -82,7 +82,7 @@ word read-task
         id task priority Task.priority!
         8 iset_new
         let seen in
-          needs strlist_foreach
+          needs foreach
             task-id
             let need in
               seen need iset_add nip if id need add-need end
@@ -100,7 +100,7 @@ end
 # The task is done: those that waited only for it can start.
 [*, ready:ptr | id:int] -> [* | ready:ptr]
 word finish
-  task Task.users@ da_foreach
+  task Task.users@ as List foreach
     let user in
       user task
       let t in
@@ -116,7 +116,7 @@ end
 word plan
   0 pq_new
   let done ready in
-    tasks @ da_foreach i in
+    tasks @ as List foreach i in
       let t in
         t Task.waits@ 0 == if ready t Task.priority@ i pq_push drop end
       end
@@ -139,7 +139,7 @@ end
 [*] -> [*]
 word stuck
   "waiting for each other:" write_buf
-  tasks @ da_foreach i in
+  tasks @ as List foreach i in
     Task.waits@ 0 > if space i task-name write_buf end
   end
   cr
@@ -148,7 +148,7 @@ end
 # Gives back the records with what they point to, the array and the map.
 [*] -> [*]
 word free-tasks
-  tasks @ da_foreach
+  tasks @ as List foreach
     let t in
       t Task.name@ t Task.len@ str_free
       t Task.users@ da_free

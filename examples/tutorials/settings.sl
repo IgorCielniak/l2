@@ -75,7 +75,7 @@ word load
       text lines
       let ls in
         defer ls strlist_free end
-        ls strlist_foreach
+        ls foreach
           1 line-no+!
           trim load-line
         end

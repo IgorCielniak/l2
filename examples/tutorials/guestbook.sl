@@ -38,7 +38,7 @@ word show-entries
   256 strbuf_new
   let fd page in
     defer page strbuf_free end
-    entries @ strlist_foreach i in
+    entries @ as List(str) foreach i in
       page i 1 + strbuf_append_int ". " strbuf_append drop
       page -rot strbuf_append "\n" strbuf_append drop
     end

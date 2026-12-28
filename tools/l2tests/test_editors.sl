@@ -133,7 +133,7 @@ end
 make Ints Box(int)
 
 word sum
-    Ints.foreach
+    foreach
         puti
     end
 end
@@ -345,7 +345,7 @@ word add
 end
 
 # A new list of the list's strings, sorted, each once.
-[* | sl:ptr] -> [* | sl:ptr]
+[* | sl:List(str)] -> [* | sl:List(str)]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -441,7 +441,7 @@ word need
 end
 
 # The sample's lines (without its final newline).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word sample-lines
     sample
     while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end
@@ -686,7 +686,7 @@ end
 
 # The files of DIR (absolute) whose name ends with EXT, as absolute paths,
 # in order.
-[*, dir:ptr, dir_len:int, ext:ptr | ext_len:int] -> [* | sl:ptr]
+[*, dir:ptr, dir_len:int, ext:ptr | ext_len:int] -> [* | sl:List(str)]
 word sorted-files
     let d dn e en in
         strlist_new
@@ -981,7 +981,7 @@ end
 # Every .sl file of the repository but those in build/, .claude/ and
 # .git/ at its root and in node_modules directories, as absolute paths,
 # in order.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word repository-sl-files
     strlist_new __sl_files!
     root listdir
@@ -1486,7 +1486,7 @@ end
 # left in its directory.
 
 # The formatted repository files the indentation is compared on.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word indent-files
     "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl tests/general/import_helpers/variant_cases.sl"
     32 split_char
@@ -1495,7 +1495,7 @@ end
 # Where to look at the highlighting: lines "NEEDLE\tOFFSET\tGROUP": the
 # text to find in the sample, the offset from its first character and
 # the syntax group expected there.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word probes
     strlist_new
     "only contains?\t0\tl2ImportOnly" strlist_push
@@ -1538,7 +1538,7 @@ end
 # A probe: its text, the line and column (1-based) it is at in the sample
 # (the first line holding the text; the test fails when none does) and
 # the group expected.
-[*, sl:ptr | i:int] -> [*, needle:ptr, needle_len:int, line:int, col:int, group:ptr | group_len:int]
+[*, sl:List(str) | i:int] -> [*, needle:ptr, needle_len:int, line:int, col:int, group:ptr | group_len:int]
 word probe
     strlist_get 9 split_char
     let parts in
@@ -1675,7 +1675,7 @@ end
 word vim-stderr "stderr.txt" vim-file drop end
 
 # The lines of result.txt (none when the editor did not write it).
-[*, editor:ptr | editor_len:int] -> [* | sl:ptr]
+[*, editor:ptr | editor_len:int] -> [* | sl:List(str)]
 word vim-result
     "result.txt" vim-file if lines else 2drop strlist_new end
 end
@@ -1799,7 +1799,7 @@ end
 # The line's code tokens as libs/l2fmt.sl's __lf_split finds them (a string or
 # quotation in a token is part of it; one open at the end of the line
 # stays open in __scan_quote, its closing byte, for the next line).
-[*, line:ptr | line_len:int] -> [* | sl:ptr]
+[*, line:ptr | line_len:int] -> [* | sl:List(str)]
 word split-tokens
     strlist_new 0
     let a n sl i in
@@ -2020,7 +2020,7 @@ end
 
 # The text's runs of letters, digits, _ and - (a \\- is a -), sorted, each
 # once.
-[*, text:ptr | text_len:int] -> [* | sl:ptr]
+[*, text:ptr | text_len:int] -> [* | sl:List(str)]
 word text-words
     "\\\\-" "-" replace
     let ta tn in

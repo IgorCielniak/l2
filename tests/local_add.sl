@@ -88,6 +88,6 @@ word main
     [ 1 2 3 4 ] dup arr_data 4 sum puti cr arr_free
     1.0 2.0 mean fputln
     fields deferred nested odd
-    &counts gen_new foreach_gen puti 32 putc end gen_free cr
+    &counts gen_new dup foreach puti 32 putc end gen_free cr
     0
 end

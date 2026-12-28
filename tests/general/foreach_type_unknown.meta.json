@@ -1,0 +1,4 @@
+{
+  "description": "foreach over a value of no known type is an error at that foreach, also inside another one",
+  "expect_compile_error": true
+}

@@ -56,7 +56,7 @@ end
 # The rows of the effects docs/reference/compile_time_api.md documents: its
 # "- `name` `[ins] -> [outs]`" lines, the first for a name, leaving out a
 # name whose effect has a side written with "...".
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word documented-rows
     "docs/reference/compile_time_api.md" root-path file_read not if
         2drop "cannot read docs/reference/compile_time_api.md" fail-test strlist_new ret
@@ -89,7 +89,7 @@ end
 # The rows of the compiler's table (selfhost/l2s_messages.sl's ct-effects literal,
 # between its CT EFFECTS markers: "NAME IN OUT" items between \n escapes),
 # the first for a name, as ct-effect finds it.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word table-rows
     "selfhost/l2s_messages.sl" root-path file_read not if 2drop "cannot read selfhost/l2s_messages.sl" fail-test strlist_new ret end
     let src srcn in
@@ -128,7 +128,7 @@ word table-rows
 end
 
 # The list's strings, a line each (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word show join-lines end
 
 test "the effect table is the documented one"

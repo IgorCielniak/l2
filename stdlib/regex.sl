@@ -1946,7 +1946,7 @@ end
 # regex without groups: a string list (str.sl; free it with strlist_free)
 # of pieces of the text.  An empty match splits too, but not twice at one
 # place.
-[*, re:ptr, text:ptr | text_len:int] -> [* | own sl:ptr]
+[*, re:ptr, text:ptr | text_len:int] -> [* | own sl:List(str)]
 word regex_split
     let re t n in
         strlist_new 0 0 0
@@ -1967,7 +1967,7 @@ end
 # Every match of the whole regex, left to right, not overlapping, as
 # Python's re.findall for a regex without groups: a string list of pieces
 # of the text (free it with strlist_free).
-[*, re:ptr, text:ptr | text_len:int] -> [* | own sl:ptr]
+[*, re:ptr, text:ptr | text_len:int] -> [* | own sl:List(str)]
 word regex_find_all
     let re t n in
         strlist_new 0 0

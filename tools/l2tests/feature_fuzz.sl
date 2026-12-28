@@ -1123,7 +1123,7 @@ word o-stmt
             [S_GEN] =>
                 c-pure @ if bad end
                 "&" o n ny o-word " " o 1 c-d+ n 0 kid o-expr -1 c-d+
-                " gen_new_arg foreach_gen let " o n nx o-name " in" o
+                " gen_new_arg dup foreach let " o n nx o-name " in" o
                 ctx-save 1 c-d+ ctx-loop n nx see n 1 kid o-body ctx-back
                 "end end gen_free" o
             [S_EACH] => n o-each
@@ -1156,7 +1156,7 @@ word o-each
             "4 da_new " o 1 c-d+
             n nz for i in n i kid o-expr " da_push " o end
             -1 c-d+
-            "let L in L da_foreach " o
+            "let L:List in L foreach " o
             n ny 2 == if "i in " o end "let " o n nx o-bind " in" o
             n ny 2 == if " i 1 band drop" o end
             ctx-save ctx-loop

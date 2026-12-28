@@ -362,7 +362,7 @@ word cpu-ticks
 end
 
 # The list's first n strings, each followed by a newline (a new string).
-[*, sl:ptr | n:int] -> [*, addr:ptr | len:int]
+[*, sl:List(str) | n:int] -> [*, addr:ptr | len:int]
 word first-lines
     let sl n in
         ""

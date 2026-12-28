@@ -74,7 +74,11 @@ word _find-letters
                         out pair string-append out! 1 i+!
                     else
                         it 0 list-get it 1 list-get dup _vals-form let name kind form in
-                            form "any" string-equal? if
+                            # (a list of texts, `List(str)`, is none of these)
+                            kind nil? if "" kind! end kind "List(str)" string-equal? if nil ret
+                            elif kind "List" string-starts-with? if "d"
+                            elif kind "Arr" string-starts-with? if "l"
+                            elif form "any" string-equal? if
                                 name _vals-address? if nil ret end
                                 "i"
                             elif form "text" string-equal? if "s"

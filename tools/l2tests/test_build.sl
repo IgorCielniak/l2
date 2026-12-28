@@ -452,7 +452,7 @@ end
 end
 
 # The words of the text (split at spaces), a string list of copies.
-[*, text:ptr | text_len:int] -> [* | sl:ptr]
+[*, text:ptr | text_len:int] -> [* | sl:List(str)]
 word sl-of
     split_ws
     let sl in
@@ -463,7 +463,7 @@ word sl-of
 end
 
 # The scratch paths of the names (split at spaces), a string list.
-[*, names:ptr | names_len:int] -> [* | sl:ptr]
+[*, names:ptr | names_len:int] -> [* | sl:List(str)]
 word paths
     split_ws
     let sl in
@@ -475,7 +475,7 @@ end
 
 # The list's paths from the scratch directory, a line each (a new string);
 # the list is freed.
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word rel-lines
     let sl in
         "" sl strlist_len for i in

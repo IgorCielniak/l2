@@ -217,7 +217,7 @@ word __hist_prog_free
 end
 
 [* | uses:HistUses] -> [*]
-word hist_uses_free let uses in uses HistUses.foreach hfree end uses HistUses.free end end
+word hist_uses_free let uses in uses foreach hfree end uses HistUses.free end end
 
 [* | s:HistSample] -> [*]
 word __hist_sample_free let s:HistSample in s.row@ hfree s.uses@ hist_uses_free s hfree end end
@@ -228,8 +228,8 @@ word hist_close
     let h:Hist in
         h.db@ if h.db@ sq_close end
         h.lock@ 0 >= if h.lock@ as Fd close ignore end
-        h.samples@ HistSamples.foreach __hist_sample_free end h.samples@ HistSamples.free
-        h.progs@ HistProgs.foreach __hist_prog_free end h.progs@ HistProgs.free
+        h.samples@ foreach __hist_sample_free end h.samples@ HistSamples.free
+        h.progs@ foreach __hist_prog_free end h.progs@ HistProgs.free
         h.path@ drop if h.path@ str_free end
         h hfree
     end
@@ -373,7 +373,7 @@ word hist_sum
                         end
                     end
                 end
-                uses HistUses.foreach let u:HistUse in
+                uses foreach let u:HistUse in
                     u.cpu@ all 2 / + all / u.cpu!
                     u.read@ 0 >= if u.read@ all 2 / + all / u.read! end
                     u.write@ 0 >= if u.write@ all 2 / + all / u.write! end
@@ -424,7 +424,7 @@ end
 [*, h:Hist | p:TopProc] -> [* | g:HistProg]
 word __hist_prog
     let h:Hist p:TopProc in
-        h.progs@ HistProgs.foreach let g:HistProg in
+        h.progs@ foreach let g:HistProg in
             g.pid@ p.pid@ == g.start@ p.start@ == and if
                 # (a program that starts another in its place has another name)
                 g.name@ p.name@ p.name_len@ streq
@@ -460,7 +460,7 @@ word __hist_take
                     end least < if break end
                     h p __hist_prog let g:HistProg in
                         0 let there in
-                            uses HistUses.foreach HistUse.prog@ g == if 1 there! end end
+                            uses foreach HistUse.prog@ g == if 1 there! end end
                             there not if
                                 HistUse.size halloc as HistUse let u:HistUse in
                                     u HistUse.size memzero
@@ -577,7 +577,7 @@ end
 word __hist_put_spaces
     let h:Hist now in
         now 3600 / h.spaces@ 3600 / <= if ret end
-        h.top@ Top.mounts@ TopMounts.foreach let m:TopMount in
+        h.top@ Top.mounts@ foreach let m:TopMount in
             h.db@ "disks" sq-insert time:int path:str size:int used:int available:int in
                 now m.path@ m.path_len@ m.size@ m.used@ m.available@
             end drop
@@ -595,7 +595,7 @@ word __hist_drop
         h.db@ 64 da_new sq_values_new let db:Sqlite rows key:SqValues in
             defer rows da_free key sq_values_free end
             db "samples" sq_rows lo __hist_from sq-each time:int in time hi >= if break end rows time da_push rows! end
-            rows da_foreach let time in db "samples" time sq_delete drop end end
+            rows foreach let time in db "samples" time sq_delete drop end end
             rows da_clear rows!
             db "used" sq_rows lo __hist_from sq-each time:int program:int in
                 time hi >= if break end rows time da_push program da_push rows!
@@ -643,7 +643,7 @@ word __hist_join_one
             h.db@ row __hist_put_row
             uses TopBy.cpu HIST_BY_CPU 1 __hist_mark TopBy.memory HIST_BY_MEMORY 1 __hist_mark
             TopBy.read HIST_BY_DISK 1 __hist_mark TopBy.write HIST_BY_DISK 1 __hist_mark uses!
-            uses HistUses.foreach let u:HistUse in u.taken@ if h.db@ lo u.program@ u __hist_put_use end end end
+            uses foreach let u:HistUse in u.taken@ if h.db@ lo u.program@ u __hist_put_use end end end
         end
     end
 end
@@ -680,9 +680,9 @@ word __hist_tidy
             db "programs" sq_rows sq-each rowid:int in
                 named rowid HistPrograms.contains? not if gone rowid da_push gone! end
             end
-            gone da_foreach let id in
+            gone foreach let id in
                 db "programs" id sq_delete drop
-                h.progs@ HistProgs.foreach let g:HistProg in g.id@ id == if 0 g.id! 0 g.fresh! end end end
+                h.progs@ foreach let g:HistProg in g.id@ id == if 0 g.id! 0 g.fresh! end end end
             end end
             gone da_free named HistPrograms.free
         end
@@ -756,12 +756,12 @@ word __hist_put
         h.db@ let db:Sqlite in
             db sq-transaction
                 h h.samples@ 0 HistSamples.get HistSample.row@ HistRow.time@ __hist_put_machine
-                h.samples@ HistSamples.foreach let s:HistSample in
+                h.samples@ foreach let s:HistSample in
                     # (the clock was set back: that time is there)
                     s.row@ let r:HistRow in
                         db r.time@ __hist_there? not if
                             db r __hist_put_row
-                            s.uses@ HistUses.foreach let u:HistUse in db r.time@ db u.prog@ __hist_id u __hist_put_use end end
+                            s.uses@ foreach let u:HistUse in db r.time@ db u.prog@ __hist_id u __hist_put_use end end
                         end
                     end
                 end end
@@ -776,9 +776,9 @@ end
 [* | h:Hist] -> [*]
 word __hist_written
     let h:Hist in
-        h.samples@ HistSamples.foreach __hist_sample_free end h.samples@ HistSamples.clear h.samples!
+        h.samples@ foreach __hist_sample_free end h.samples@ HistSamples.clear h.samples!
         h.progs@ HistProgs.len HistProgs.new let left in
-            h.progs@ HistProgs.foreach let g:HistProg in
+            h.progs@ foreach let g:HistProg in
                 0 g.fresh!
                 h.top@ g.pid@ top_find let p:TopProc in p and-if p.start@ g.start@ == end end
                 if left g HistProgs.push left! else g __hist_prog_free end
@@ -800,7 +800,7 @@ word hist_write
             try h now __hist_put catch err! end
             err 0 == if h __hist_written 0 ret end
             # nothing of it was done
-            h.progs@ HistProgs.foreach let g:HistProg in g.fresh@ if 0 g.id! 0 g.fresh! end end end
+            h.progs@ foreach let g:HistProg in g.fresh@ if 0 g.id! 0 g.fresh! end end end
             fine h.fine! minutes h.minutes! joined h.joined! tidied h.tidied! spaces h.spaces!
             err err_code let code in
                 code SQ_LOCKED == code ENOSPC neg == or not if err throw end
@@ -954,7 +954,7 @@ word hist_show
                 row.net_in@ t.net_in! row.net_out@ t.net_out!
                 row.processes@ t.count! row.running@ t.running! row.threads@ t.threads!
                 h.db@ "programs" sq_rows let c:SqRows in
-                    uses HistUses.foreach let u:HistUse in
+                    uses foreach let u:HistUse in
                         c u.program@ sq_find if
                             t c 1 sq_int as Pid c 3 sq_text c 4 sq_text c 5 sq_null? if c 4 else c 5 end sq_text top_add let p:TopProc in
                                 c 2 sq_int p.start! u.cpu@ p.cpu! u.memory@ p.memory!

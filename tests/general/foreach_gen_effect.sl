@@ -3,7 +3,7 @@ import gen.sl
 
 # gen_pull's comment has two alternatives that leave different numbers of
 # values ([*, value | 1] || [* | 0]): the checker takes its outputs as
-# varying, so a word looping with foreach_gen gets no stack-effect warning.
+# varying, so a word looping with dup foreach gets no stack-effect warning.
 [*] -> [*]
 word evens
     0
@@ -15,7 +15,7 @@ end
 
 [* | gen:ptr] -> [*]
 word print-all
-    foreach_gen puti " " write_buf end
+    dup as Gen foreach puti " " write_buf end
     gen_free cr
 end
 

@@ -136,17 +136,17 @@ end
 # The shapes as SVG, as large as they take.
 [* | shapes:ptr] -> [*]
 word print-picture
-  Box.size alloc let shapes b:Box in
+  Box.size alloc let shapes:List b:Box in
     b.min.addr 1000000 1000000 Vec.set
     b.max.addr -1000000 -1000000 Vec.set
-    shapes da_foreach b Shape.into-box end
+    shapes foreach b Shape.into-box end
     b "scene: %v\n" eprintf
     b.max.x@ b.min.x@ - b.max.y@ b.min.y@ -
     let width height in
       b.min.x@ b.min.y@ width height
       "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"%d %d %d %d\">\n" printf
     end
-    shapes da_foreach Shape.print-svg end
+    shapes foreach Shape.print-svg end
     "</svg>" puts
     b Box.size free
   end
@@ -155,14 +155,14 @@ end
 word main
   read_stdin 0 < if 2drop "scene: cannot read" eputs 2 ret end
   let text:str in text json_parse text str_free end
-  8 da_new 0 let node shapes bad in
+  8 da_new 0 let node shapes:List bad in
     node 0 == if json_error "scene: %s\n" eprintf shapes da_free 2 ret end
     node json_len for i in
       shapes node i load bad+! shapes!
     end
     shapes da_len if shapes print-picture end
-    0 shapes da_foreach Shape.area + end "scene: area %d\n" eprintf
-    shapes da_foreach Shape.release end
+    0 shapes foreach Shape.area + end "scene: area %d\n" eprintf
+    shapes foreach Shape.release end
     shapes da_free node json_free
     bad 0 !=
   end

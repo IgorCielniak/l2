@@ -17,17 +17,17 @@ end
 # Prints every value the generator yields, then frees it.
 [* | gen:ptr] -> [*]
 word show_all
-    dup foreach_gen puti 32 putc end cr
+    dup dup as Gen foreach puti 32 putc end cr
     gen_free
 end
 
 [* | n:int] -> [*]
 word one gen_yield end
 
-# foreach_gen opens a block: a defer's body ends after it.
+# dup foreach opens a block: a defer's body ends after it.
 [*] -> [*]
 word deferred
-    defer &one 7 gen_new_arg foreach_gen let v in v puti cr end end gen_free end
+    defer &one 7 gen_new_arg dup foreach let v in v puti cr end end gen_free end
     "deferred" puts
 end
 
@@ -35,7 +35,7 @@ end
 [*] -> [*]
 word in-range
     2 for i in
-        &one i gen_new_arg foreach_gen puti end gen_free "." write_buf
+        &one i gen_new_arg dup foreach puti end gen_free "." write_buf
     end cr
 end
 

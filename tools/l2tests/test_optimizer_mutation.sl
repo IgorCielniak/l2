@@ -59,7 +59,7 @@ end
 
 # Adds to the list "G1 G2" (with the byte sep between them) for each match
 # of the pattern in the text, in order.
-[*, sl:ptr, text:ptr, text_len:int, pattern:ptr, pattern_len:int | sep:int] -> [* | sl:ptr]
+[*, sl:List(str), text:ptr, text_len:int, pattern:ptr, pattern_len:int | sep:int] -> [* | sl:List(str)]
 word pairs
     let sl t tn p pn sep in
         p pn 0 regex_compile 0
@@ -78,7 +78,7 @@ end
 
 # Adds to the list group 1 of each match of the pattern in the text, in
 # order.
-[*, sl:ptr, text:ptr, text_len:int, pattern:ptr | pattern_len:int] -> [* | sl:ptr]
+[*, sl:List(str), text:ptr, text_len:int, pattern:ptr | pattern_len:int] -> [* | sl:List(str)]
 word firsts
     let sl t tn p pn in
         p pn 0 regex_compile 0
@@ -98,7 +98,7 @@ end
 # literal rules (`K "WORD" ... rc-lrule`: `K WORD`) and the names its
 # other rules ask rc-rule-off? for; the test fails when it has none of
 # one of the kinds.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word rule-names
     "selfhost/l2s_opt.sl" root-path file_read not if "cannot read selfhost/l2s_opt.sl" fail-test end
     "selfhost/l2s_peep.sl" root-path file_read not if "cannot read selfhost/l2s_peep.sl" fail-test end
@@ -121,7 +121,7 @@ end
 
 # The rules to try: those L2_MUTATION_RULES names (between commas), else
 # every rule; the test fails naming the ones l2s does not have.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word chosen-rules
     rule-names
     "L2_MUTATION_RULES" getenv not over 0 == or if 2drop ret end
@@ -152,7 +152,7 @@ end
 
 # The programs with an .asm.golden file under tests (any depth), sorted, as
 # absolute paths.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word golden-programs
     strlist_new __mut_found!
     "tests" root-path q( __mut_visit ) walk ignore
@@ -168,7 +168,7 @@ word with-ext
 end
 
 # The program's compile_args (NAME.meta.json), without --no-cache.
-[*, source:ptr | source_len:int] -> [* | sl:ptr]
+[*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word compile-flags
     ".meta.json" with-ext file_read not if 2drop strlist_new ret end
     json_parse strlist_new
@@ -336,7 +336,7 @@ word golden-text ".asm.golden" with-ext file_read not if 2drop "" end end
 
 # The programs whose asm, with no rule turned off, matches their golden
 # file, and a line for each other one.
-[* | sl:ptr] -> [*, sl:ptr, bad:ptr | bad_len:int]
+[* | sl:List(str)] -> [*, sl:List(str), bad:ptr | bad_len:int]
 word matching
     strlist_new 256 strbuf_new
     let sl ok sb in
@@ -413,7 +413,7 @@ global __mut_ir_found
 # The passes L2_IR_OFF turns off (`"NAME" drop ir_pass_off` in
 # selfhost/l2s_ssa_c.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
 # names; the test fails naming the ones it does not have.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word ir-pass-names
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
     let t tn in
@@ -451,7 +451,7 @@ word __mut_ir_visit
 end
 
 # The programs of tests/optimizer with an .expected file, sorted.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word ir-programs
     strlist_new __mut_ir_found!
     "tests/optimizer" root-path q( __mut_ir_visit ) walk ignore

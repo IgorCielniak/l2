@@ -17,7 +17,7 @@
 #   gen_free
 #
 #   &count_to 3 gen_new_arg
-#   foreach_gen puti cr end     # each value on top, in the loop body
+#   dup foreach puti cr end     # each value on top, in the loop body
 #   gen_free
 #
 # The generator's word gets the arguments gen_new_arg gave it and should
@@ -77,6 +77,10 @@
 
 import mem.sl
 import quot.sl
+import arr.sl
+
+# A generator, the values it yields of type a.
+type Gen(a) ptr
 
 # Per-generator stack sizes: data stack, return stack, native stack.
 const GEN_STACK_SIZE 8192
@@ -155,7 +159,7 @@ const __GEN_CLOSING -0x67656e636c6f7365
 noreturn
 
 # A generator that will run the word at fn_ptr.
-[* | fn_ptr:ptr(... -> ...)] -> [* | own gen:ptr]
+[* | fn_ptr:ptr(... -> ...)] -> [* | own gen:Gen(a)]
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
     let fn gen base in
@@ -182,7 +186,7 @@ end
 must-use
 
 # Pushes a value onto a new generator's data stack (an argument of its word).
-[*, gen:ptr | value:any] -> [*]
+[*, gen:Gen(a) | value:any] -> [*]
 word gen_push_arg
     over 8 + @ 8 -
     dup >r swap !
@@ -190,7 +194,7 @@ word gen_push_arg
 end
 
 # A generator whose word starts with arg on its stack.
-[*, fn_ptr:ptr(... -> ...) | arg:any] -> [* | own gen:ptr]
+[*, fn_ptr:ptr(... -> ...) | arg:any] -> [* | own gen:Gen(a)]
 word gen_new_arg
     swap gen_new
     dup rot gen_push_arg
@@ -198,7 +202,7 @@ end
 must-use
 
 # 1 when the generator's word has returned.
-[* | gen:ptr] -> [* | bool]
+[* | gen:Gen(a)] -> [* | bool]
 word gen_done? @ GEN_DONE == end
 
 # Puts except.sl's records from rec to the one before end on its free list
@@ -220,7 +224,7 @@ end
 # Runs the generator until it yields (its value, then 1) or returns (0 0;
 # also for one that had finished).  Throws what the generator's word throws
 # and does not catch.
-[* | gen:ptr] -> [*, value:any | any] || [*, any | any]  R: [*] -> [*]
+[* | gen:Gen(a)] -> [*, value:any | any] || [*, any | any]  R: [*] -> [*]
 :asm gen_next {
     mov rax, [r12]              ; gen
     add r12, 8
@@ -429,7 +433,7 @@ noreturn
 # Ends what a suspended generator has open: the error that left it, or
 # __GEN_CLOSING.  inner is the generator running where it stopped: itself
 # (async.sl ends its tasks here too, as generators, inner a task's own or 0).
-[*, gen:ptr | inner:ptr] -> [* | err:any]
+[*, gen:Gen(a) | inner:Gen(a)] -> [* | err:any]
 word _gen_close
     let gen inner in
         gen 104 + inner !
@@ -453,7 +457,7 @@ noinline
 # its open defers, finally parts and arena-scopes run (see the top of the
 # file); an error of theirs that nothing in it catches is thrown when it is
 # freed.
-[* | gen:ptr] -> [*]
+[* | gen:Gen(any)] -> [*]
 word gen_free
     dup @ GEN_RUNNING == if "gen_free: the generator is running" die end
     __GEN_CLOSING
@@ -470,12 +474,12 @@ word gen_free
 end
 
 # gen_next for loops: when the generator is done, only 0.
-[* | gen:ptr] -> [*, value:any | any] || [* | any]
+[* | gen:Gen(a)] -> [*, value:a | any] || [* | any]
 word gen_pull gen_next dup 0 == if nip end end
 
 # Calls the quotation fn_ptr with each value the
 # generator yields, then frees the generator.
-[*, gen:ptr | fn_ptr:(... value:any -> ...)] -> [*]
+[*, gen:Gen(a) | fn_ptr:(... value:any -> ...)] -> [*]
 word gen_each
     let fn in
         while dup gen_pull do fn qcall end
@@ -483,14 +487,4 @@ word gen_each
     gen_free
 end
 
-# foreach_gen ... end: the loop body runs with each value on top (the
-# generator stays below it); the body takes the value.
-#   gen foreach_gen puti cr end
-macro foreach_gen () `while dup gen_pull do` emit ;
-
-# Compile time: foreach_gen opens a block, for the scans ahead for an `end`
-# (a defer's body, a loop around it).
-[*] -> [*]
-word _gen-register "foreach_gen" ct-parser-register-block-opener end
-compile-only
-compile-time _gen-register
+each-with Gen gen_pull

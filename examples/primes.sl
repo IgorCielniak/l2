@@ -121,7 +121,7 @@ word pipeline
         cr
         gens da_len "(%d generators in the chain)\n" printf
         # (a generator need not have finished to be freed)
-        gens da_foreach gen_free end
+        gens foreach gen_free end
         gens da_free
     end
 end
@@ -172,7 +172,7 @@ word count_primes
         WORKERS for i in
             jobs i n * WORKERS / i 1 + n * WORKERS / job_start da_push jobs!
         end
-        jobs da_foreach
+        jobs foreach
             let job:Job in
                 job.lo@ job.hi@ job job_end "  %7d .. %7d: %5d\n" printf
             end

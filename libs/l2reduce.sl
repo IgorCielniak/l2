@@ -925,7 +925,7 @@ word __node
                 elif a n "defer" streq if
                     NK_DEFER d.kind! __new_da d.runs! "on-failure" __take drop d level __run_in drop "end" __take drop
                     d 0 0 __cells
-                elif "for range foreach da_foreach strlist_foreach foreach_gen" a n _ll_word_in? if
+                elif "for range foreach foreach foreach dup foreach" a n _ll_word_in? if
                     NK_FOR d.kind! __new_da d.runs!
                     __at @ 1 + __end @ < if
                         __at @ 1 + "in" __word? if __at @ __tk 1 __name_push 2 __at+! end

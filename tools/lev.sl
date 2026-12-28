@@ -5065,7 +5065,7 @@ end
 
 # The word on the list (once) when it starts with the prefix and is
 # longer.
-[*, sm:ptr, sl:ptr, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:ptr]
+[*, sm:ptr, sl:List(str), addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:List(str)]
 word cmp-add
     let sm sl a n pa pn in
         n pn > and-if a n pa pn starts_with? end if
@@ -5079,7 +5079,7 @@ word cmp-add
 end
 
 # The words of the buffer's text that complete the prefix, on the list.
-[*, sm:ptr, sl:ptr, buf:Buf, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:ptr]
+[*, sm:ptr, sl:List(str), buf:Buf, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:List(str)]
 word cmp-words
     let sm sl b pa pn in
         b Buf.tb@ tb_text
@@ -5105,7 +5105,7 @@ end
 # What completes the prefix: the current buffer's words, the other
 # buffers', then (in an L2 file) the names the analysis knows (the
 # stdlib's and the imports'): a list of new strings.
-[*, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
+[*, prefix:ptr | prefix_len:int] -> [* | sl:List(str)]
 word cmp-candidates
     let pa pn in
         64 smap_new strlist_new
@@ -11717,7 +11717,7 @@ word lsp-sep? is? [32 | 9 | 44] end
 
 # The text's words between spaces, tabs and commas (a strlist of new
 # strings).
-[*, addr:ptr | len:int] -> [* | sl:ptr]
+[*, addr:ptr | len:int] -> [* | sl:List(str)]
 word lsp-words
     let a n in
         strlist_new 0
@@ -11736,14 +11736,14 @@ word lsp-words
 end
 
 # A strlist and its strings freed.
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word lsp-sl-free
     dup strlist_len for j in j over swap strlist_get str_free end
     strlist_free
 end
 
 # The strings between spaces (a new string).
-[* | sl:ptr] -> [*, addr:ptr | len:int]
+[* | sl:List(str)] -> [*, addr:ptr | len:int]
 word lsp-sl-join
     64 strbuf_new
     let sl sb in
@@ -11786,7 +11786,7 @@ end
 
 # The strings of sl that other does not have (a new strlist; sl's strings
 # not in it freed, sl freed).
-[*, sl:ptr, other:ptr | conf:any] -> [* | sl:ptr]
+[*, sl:List(str), other:ptr | conf:any] -> [* | sl:List(str)]
 word lsp-sl-without
     drop
     let sl o in
@@ -12588,7 +12588,7 @@ end
 
 # The command the server runs as, split at spaces (a strlist of new
 # strings): l2's `l2 lsp` the tree's build/l2lsp when it has one.
-[* | ls:Ls] -> [* | sl:ptr]
+[* | ls:Ls] -> [* | sl:List(str)]
 word lsp-cmd-parts
     let s:Ls in
         s.conf@
@@ -21214,7 +21214,7 @@ word help-umodes
 end
 
 # smap_each's word for help-umodes: the mode's name added to sl.
-[*, sl:ptr, name:ptr, name_len:int | keymap:any] -> [* | sl:ptr]
+[*, sl:List(str), name:ptr, name_len:int | keymap:any] -> [* | sl:List(str)]
 word help-umode-name drop strlist_push end
 
 # The normal topic's text: normal mode's keys, from its keymap.

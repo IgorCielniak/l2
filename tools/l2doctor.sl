@@ -1150,7 +1150,7 @@ end
 [* | state:State] -> [* | n:int]
 word count-of
     0 let state n in
-        g_found @ da_foreach as Finding let f:Finding in f.state@ state == if 1 n+! end end end
+        g_found @ as List(Finding) foreach let f:Finding in f.state@ state == if 1 n+! end end end
         n
     end
 end
@@ -1174,7 +1174,7 @@ end
 word print-text
     1 as Fd isatty "NO_COLOR" getenv nip nip not and "" let colour last:str in
         "l2 doctor: " g_version_n @ if g_version @ g_version_n @ else "L2" end str_cat puts
-        g_found @ da_foreach as Finding let f:Finding in
+        g_found @ as List(Finding) foreach let f:Finding in
             f.section@ last streq not if f.section@ last! "" puts last puts end
             "  " write_buf
             f.state@ match
@@ -1203,7 +1203,7 @@ word print-json
         "wrong" State.wrong count-of json_new_int json_set
         "notes" State.note count-of json_new_int json_set
         json_new_array let a in
-            g_found @ da_foreach as Finding let f:Finding in
+            g_found @ as List(Finding) foreach let f:Finding in
                 a json_new_object
                 "section" f.section@ json_new_str json_set
                 "name" f.name@ json_new_str json_set

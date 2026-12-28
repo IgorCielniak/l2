@@ -86,7 +86,7 @@ word show-text width learn_render 2dup puts str_free end
 word show-list
     0 0 0
     let done all part in
-        g_learn @ Learn.lessons@ da_foreach
+        g_learn @ Learn.lessons@ foreach
             let s:LearnLesson in
                 s.project@ part != if
                     s.project@ part!
@@ -95,7 +95,7 @@ word show-list
                 s learn_done s.exercises@ da_len
                 let d n in
                     s.name@ s.namen@ d n "%-24s %2d of %2d  " printf
-                    s.exercises@ da_foreach
+                    s.exercises@ foreach
                         LearnExercise.state@ match
                             [LEARN_DONE] => "#" SGR_GREEN say
                             [LEARN_SKIPPED] => "-" SGR_YELLOW say
@@ -169,7 +169,7 @@ end
 word show-result
     let r:LearnResult in
         r.saidn@ if r.said@ r.saidn@ puts end
-        r.tests@ da_foreach
+        r.tests@ foreach
             let t:LearnTest in
                 t.ok@ if "  ok  " SGR_GREEN else "  --  " SGR_RED end say
                 t.name@ t.namen@ puts
@@ -203,9 +203,9 @@ word each-of
         0
         let n in
             what.len what '/' index_of_byte 0 < and if g_learn @ what learn_find not if what "there is no lesson %s (l2 learn --list)" sprintf fail end end
-            g_learn @ Learn.lessons@ da_foreach
+            g_learn @ Learn.lessons@ foreach
                 let s:LearnLesson in
-                    s.exercises@ da_foreach
+                    s.exercises@ foreach
                         let e:LearnExercise in
                             s.name@ s.namen@ e.name@ e.namen@ "%s/%s" sprintf
                             let full:str in
@@ -465,7 +465,7 @@ word main
                 what.len not if "--take needs a PROJECT/STEP" fail end
                 what q( take-one ) each-of
             ["--verify"] =>
-                g_learn @ Learn.wrong@ strlist_foreach puts 1 g_bad! end
+                g_learn @ Learn.wrong@ foreach puts 1 g_bad! end
                 what q( verify-one ) each-of
             [_] => what plain
         end

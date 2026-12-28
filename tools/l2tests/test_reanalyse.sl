@@ -23,7 +23,7 @@ end
 # The texts the changes start from: every kind of definition, and what
 # reads past its own line (structs, enums, strings and :asm bodies of more
 # lines, comments with effects).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word texts
     strlist_new
     "import stdlib.sl
@@ -81,7 +81,7 @@ word g enum end
 end
 
 # What a change puts in (between commas).
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word pieces
     "a,b,x, , ,\n,\n,\n    ,#,# ,\",',`,{,},(,),[,],;,:,1,end,end ,\nend\n,word ,word w ,\nword w2 1 end\n,struct ,\nstruct P2 field z 8 end\n,field k 8\n,:asm ,extern ,\nextern int q(int z)\n,callback ,import ,import ./other.sl\n,import other.sl,const ,const C 1 end,global ,enum ,\nenum E A B end\n,bits ,variant ,case ,kind ,\ntype K int\n,embed ,macro ,inline ,cfield ,as ,#e [* | a:any] -> [* | b:any]\n,[*] -> [* | n:int],if ,'}',\\,(*,)("
     "," split

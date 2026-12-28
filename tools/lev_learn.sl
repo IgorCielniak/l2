@@ -111,7 +111,7 @@ word le-put
         t.len 0 == if g_le_lines @ LE_TEXT da_push g_le_lines! ret end
         t lines
         let ls in
-            ls strlist_foreach
+            ls foreach
                 "    " starts_with? kind LE_TEXT == and if LE_CODE else kind end g_le_lines @ swap da_push g_le_lines!
             end
             ls strlist_free
@@ -297,7 +297,7 @@ word le-remark
     let b:Buf e:LearnExercise old now in
         b.tb@ tb_text let t:str in
             t lines let ls in
-                ls strlist_foreach i in
+                ls foreach i in
                     let l:str in
                         e.tests@ if l "test \"" starts_with? l "test-each \"" starts_with? or else l "word main" starts_with? end
                         if now i da_push now! end
@@ -305,10 +305,10 @@ word le-remark
                 end
                 ls strlist_free t str_free
             end end
-        old da_len now da_len == and-if 1 now da_foreach i in old i da_get == and end end
+        old da_len now da_len == and-if 1 now foreach i in old i da_get == and end end
         not if
             b lv-drop-buf
-            now da_foreach
+            now foreach
                 let i in
                     b e.tests@ if LV_TEST else LV_PROG end b.tb@ i tb_line_start
                     e.tests@ if 0 0 else e.out@ e.outn@ str_copy end lv-new drop
@@ -327,7 +327,7 @@ word le-start-line
     let t:str in
         t lines -1 -1
         let ls at last in
-            ls strlist_foreach i in
+            ls foreach i in
                 let l:str in
                     l LEARN_LINE streq if break end
                     l.len if i last! end
@@ -513,7 +513,7 @@ word le-list-make
     "L2, step by step" str_copy 0 0 le-row "" str_copy 0 0 le-row
     0 0 0
     let done all part in
-        g_le @ Learn.lessons@ da_foreach
+        g_le @ Learn.lessons@ foreach
             let s:LearnLesson in
                 s.project@ part != if
                     s.project@ part!
@@ -524,7 +524,7 @@ word le-list-make
                     d done+! n all+!
                     32 strbuf_new
                     let sb in
-                        s.exercises@ da_foreach
+                        s.exercises@ foreach
                             LearnExercise.state@
                             let st in sb st LEARN_DONE == if '#' elif st LEARN_SKIPPED == if '-' else '.' end strbuf_append_char sb! end
                         end
@@ -536,7 +536,7 @@ word le-list-make
                     end
                 end
                 s g_le_shown @ == if
-                    s.exercises@ da_foreach
+                    s.exercises@ foreach
                         let e:LearnExercise in
                             e.state@ LEARN_DONE == if "#" elif e.state@ LEARN_SKIPPED == if "-" else "." end
                             e.title@ e.titlen@ "      %s %s" sprintf e 1 le-row

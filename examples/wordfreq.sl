@@ -120,7 +120,7 @@ word before?
 end
 
 # The numbers of all words, the best first (a dyn_arr; free it with da_free).
-[* | f:Freq] -> [* | ids:ptr]
+[* | f:Freq] -> [* | ids:List(int)]
 word ranked
     let f:Freq in
         f.counts@ da_len

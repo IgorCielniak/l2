@@ -25,7 +25,7 @@ word none-wrong
 end
 
 # The documents, as paths in the tree.
-[*] -> [* | sl:ptr]
+[*] -> [* | sl:List(str)]
 word pages
     strlist_new "README.md" strlist_push "CONTRIBUTING.md" strlist_push "CHANGELOG.md" strlist_push
     "examples/README.md" strlist_push "selfhost/README.md" strlist_push
@@ -48,7 +48,7 @@ word without-code
     let ls in
         4096 strbuf_new 0
         let fence in
-            ls strlist_foreach
+            ls foreach
                 let l:str in
                     l ltrim "```" starts_with? if
                         fence not fence!
@@ -93,17 +93,17 @@ end
 
 # The anchors of a document's headings (a second one of a name has -1, a
 # third -2).
-[*, page:ptr | page_len:int] -> [* | sl:ptr]
+[*, page:ptr | page_len:int] -> [* | sl:List(str)]
 word anchors
     page-text without-code lines
     strlist_new strlist_new
     let ls out_ seen_ in
-        ls strlist_foreach
+        ls foreach
             let l:str in
                 l Heading.matches? not if continue end
                 l 32 str_cut drop 2swap 2drop trim anchor
                 let a:str in
-                    0 seen_ strlist_foreach a streq + end
+                    0 seen_ foreach a streq + end
                     let k in
                         a k 0 > if "-" str_cat k int>str str_cat end
                         out_ -rot strlist_push out_!
@@ -118,7 +118,7 @@ end
 
 # The targets of a document's links, but the ones of other places
 # (https://...).
-[*, page:ptr | page_len:int] -> [* | sl:ptr]
+[*, page:ptr | page_len:int] -> [* | sl:List(str)]
 word links
     page-text without-code "" Code.replace
     Link.size halloc dup Link.size memzero
@@ -154,7 +154,7 @@ end
 [*, page:ptr | page_len:int] -> [*]
 word check-links
     let page:str in
-        page links strlist_foreach
+        page links as List(str) foreach
             let t:str in
                 page t link-file
                 let f:str in
@@ -179,7 +179,7 @@ end
 @timeout 300000
 test "each link leads somewhere"
     strlist_new g_wrong!
-    pages strlist_foreach check-links end
+    pages as List(str) foreach check-links end
     none-wrong
 end
 
@@ -187,15 +187,15 @@ end
 test "each page of docs/ is linked"
     strlist_new g_wrong!
     strlist_new
-    pages strlist_foreach
+    pages as List(str) foreach
         let p:str in
-            p links strlist_foreach
+            p links foreach
                 let t:str in p t link-file strlist_push end
             end
         end
     end
     let linked in
-        "docs" ".md" files-under strlist_foreach
+        "docs" ".md" files-under as List(str) foreach
             let p:str in
                 linked p strlist_contains? p "docs/README.md" streq or not if
                     p " is linked from no document" str_cat wrong
@@ -215,11 +215,11 @@ test "the documents named in sources and texts are there"
     "selfhost" ".sl" files-under strlist_extend "examples" ".sl" files-under strlist_extend
     "build.sl" strlist_push
     let files in
-        files strlist_foreach
+        files foreach
             let f:str in
                 f "CHANGELOG.md" streq f "/vendor/" contains? or if continue end
                 f page-text Named.find_all
-                strlist_foreach
+                foreach
                     let d:str in
                         d root-path exists? not if f " names " str_cat d str_cat wrong end
                     end

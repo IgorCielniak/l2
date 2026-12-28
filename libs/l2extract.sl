@@ -816,9 +816,10 @@ end
 word __lx_for
     __lx_k @ dup __lx_text __lx_scope @ da_len __lx_rs @ da_len
     let open a n scope rs in
-        # (foreach_gen's generator stays below the values)
+        # (a list of texts gives two cells)
+        0 let texts in
         a n "for range" __lx_in? if "n" "int" __lx_take drop
-        elif a n "foreach_gen" streq not if "list" "ptr" __lx_take drop end
+        else "list" "ptr" __lx_take let c:LxCell in c.kind@ c.kindn@ "List(str)" streq c.okind@ c.okindn@ "List(str)" streq or texts! end end
         a n "range" streq if "from" "int" __lx_take drop end
         LR_HEAD open __lx_enter
         let up in
@@ -834,7 +835,7 @@ word __lx_for
                     __lx_rs @ named a n "for" streq or if LX_R_LOOP else LX_R_FRAME end da_push __lx_rs!
                     __lx_st @
                     named not if
-                        a n "strlist_foreach" streq if "addr" "ptr" __lx_cell __lx_push "len" "int" __lx_cell __lx_push
+                        texts if "addr" "ptr" __lx_cell __lx_push "len" "int" __lx_cell __lx_push
                         elif a n "for" streq not if "x" "" __lx_cell __lx_push
                         end
                     end
@@ -847,6 +848,7 @@ word __lx_for
         end
         __lx_rs @ rs da_truncate __lx_rs!
         scope __lx_unscope
+        end
     end
     __lx_pass
 end
@@ -1385,7 +1387,7 @@ word __lx_block
     let a n in
         a n "if" streq if __lx_if 1 ret end
         a n "while" streq if __lx_while 1 ret end
-        a n "for range foreach da_foreach strlist_foreach foreach_gen" __lx_in? a n ".foreach" ends_with? or if __lx_for 1 ret end
+        a n "for range foreach" __lx_in? if __lx_for 1 ret end
         a n "begin" streq if __lx_begin 1 ret end
         a n "let" streq if __lx_let 1 ret end
         a n "match" streq if
@@ -1954,7 +1956,7 @@ word __lx_opener?
         i __lx_text
         let a n in
             a n "if while begin let match defer arena-scope task-group task-group-ms try" __lx_in?
-            a n "for range foreach da_foreach strlist_foreach foreach_gen" __lx_in? or
+            a n "for range foreach" __lx_in? or
         end
     end
 end

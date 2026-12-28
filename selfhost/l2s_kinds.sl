@@ -5242,6 +5242,20 @@ word ft-struct
     sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f @ sf-kind ft-float? if ft-ev 2 ! end end
 end
 
+# A word without a signature: of an :asm word (a global's) it is known how many cells
+# it takes and leaves, and those below stay as they are.
+[* | entry:Entry] -> [*]
+word ft-asm
+    let e:Entry in
+        e.flags@ 16 band 0 == if ft-forget ret end
+        e.name@ e.name_len@ fx-effect-of drop let how net needs in
+            how 1 != or-if needs 0 < or-if needs ft-sp @ > or-if needs net + 0 < end end end if ft-forget ret end
+            needs for ft-pop drop end
+            needs net + for 0 ft-push end
+        end
+    end
+end
+
 # A word's op.
 [* | op:LogOp] -> [*]
 word ft-word
@@ -5284,7 +5298,9 @@ word ft-word
                     ret
                 end
                 e.flags@ 0x800000000 band if ft-live 0 ! ret end
-                e ft-sig dup 1 == if drop ft-forget else ft-call end
+                # (a const or a global: one cell more, and those below stay)
+                e.kind@ is? [1 | 4] if e kc-get 0 max ft-push ret end
+                e ft-sig dup 1 == if drop e ft-asm else ft-call end
             end
         end
     end

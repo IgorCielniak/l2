@@ -49,6 +49,12 @@ word span-len let s:Span in s.to@ s.from@ - end end
 word span-get swap Span.from@ + end
 each-with Span span-len span-get
 
+global seen
+
+# A global before the list is used: the list's type is still known.
+[* | names:List(str)] -> [*]
+word after-a-global seen 0 ! let names in names foreach nip seen @ + seen swap ! end seen @ puti cr end end
+
 word main
     4 da_new 30 person da_push 40 person da_push let xs:List(Person) in
         5 person let kid:Person in xs 0 da_get let p:Person in p.friends@ kid da_push p.friends! end end
@@ -76,5 +82,6 @@ word main
         s foreach i in i 1 + * puti " " write_buf end cr
         s Span.size free
     end
+    strlist_new "ab" strlist_push "cde" strlist_push dup after-a-global strlist_free
     0
 end

@@ -92,7 +92,7 @@ word ir_pair_moves?
             let val:IrValue in
                 val.kind@ dup ir_writes_memory
                 over 40 == if drop val.k@ dup 3 == swap 4 == or st and
-                else st if over ir_reads_memory or end end
+                elif st if over ir_reads_memory or end
                 let k touches in
                     touches if
                         k 17 == k 19 == or k 40 == or k 41 == or not if 0 ret end

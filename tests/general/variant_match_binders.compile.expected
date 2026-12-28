@@ -5,7 +5,7 @@ error[ct-parser-error-raised]: Shape.rect has 2 field(s): w h; a clause names al
      |          ^^^^^^^^^^
      | = note: compile-time stack: _en-at-clause -> enum.sl:__en-variant-step -> enum.sl:__en-vclause -> enum.sl:__en-vbind -> enum.sl:__en-err -> ct-parser-error-at
      | = note: while parsing definition 'f'
-     | = note: inside 'let' block opened at 9:110
+     | = note: inside 'let' block opened at 8:5
      | = note: raised by compile-time code at: stdlib/enum.sl:57:38
 
 1 error(s) emitted

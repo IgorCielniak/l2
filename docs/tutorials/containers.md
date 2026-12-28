@@ -1148,7 +1148,7 @@ import dyn_arr.sl
 import set.sl
 import sortedmap.sl
 
-[* | list:List(int)] -> [*, any | found:int]
+[* | list:Arr(int)] -> [*, any | found:int]
 word first-twice
   8 iset_new
   let list seen in

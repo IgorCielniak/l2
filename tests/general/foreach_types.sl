@@ -24,15 +24,18 @@ word ages
     end
 end
 
+[* | p:Person] -> [*]
+word drop-person let p:Person in p.friends@ da_free p Person.size free end end
+
 [* | n:int] -> [*]
 word upto-yield for i in i gen_yield end end
 
 # (an inline word's loops, one in the other, are read again where it is called)
 [*] -> [*]
 inline word pairs
-    [ 1 2 ] foreach let a in
+    [ 1 2 ] dup foreach let a in
         &upto-yield 2 gen_new_arg dup foreach a 10 * + puti " " write_buf end gen_free
-    end end
+    end end arr_free
 end
 
 # A type of one's own.
@@ -51,23 +54,27 @@ word main
         5 person let kid:Person in xs 0 da_get let p:Person in p.friends@ kid da_push p.friends! end end
         xs ages puti cr
         xs foreach i in Person.age@ i + puti " " write_buf end cr
+        xs foreach let p:Person in p.friends@ foreach drop-person end p.friends@ da_free p Person.size free end end
+        xs da_free
     end
     "a b c" " " split let names in
         names foreach write_buf end cr
         names foreach i in i puti write_buf end cr
         names strlist_free
     end
-    [ 7 8 9 ] foreach dup 8 == if drop continue end puti end cr
+    [ 7 8 9 ] dup foreach dup 8 == if drop continue end puti end cr arr_free
     { 4 5 6 } foreach i in i * puti " " write_buf end cr
     pairs cr
     2 People.new 1 person People.push 2 person People.push let v in
         v foreach Person.age@ puti end cr
+        v foreach drop-person end
         v People.free
     end
     Span.size halloc as Span let s:Span in
         3 s.from! 6 s.to!
         s foreach puti end cr
         s foreach i in i 1 + * puti " " write_buf end cr
+        s Span.size free
     end
     0
 end

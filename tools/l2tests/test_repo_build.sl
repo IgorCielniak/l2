@@ -49,6 +49,7 @@ echo \"[info] built $out\"
     # (what a program imports is found: a library's library too)
     " && echo 'import l2fmt.sl' > tools/l2fmt.sl && echo 'import  l2lsp.sl' > tools/l2lsp.sl && echo '    import l2fmt.sl as f' > libs/l2lsp.sl" str_cat
     " && printf '# import l2fmt.sl\\nimport ./lev_hex.sl\\nimport nosuch.sl\\n' > tools/lev.sl && echo 'import \"l2lsp.sl\"' > tools/lev_hex.sl" str_cat
+    " && echo 'import meta/options.sl' > selfhost/l2s.sl && echo 'import compiler_options.sl' > stdlib/meta/options.sl && touch stdlib/meta/compiler_options.sl" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
     sh-ok
 end
@@ -105,6 +106,9 @@ test "a fresh tree, then only what changed"
     # (a tool in stdlib/meta: every program, not l2s)
     "touch stdlib/meta/default.sl && ./build.sh" in-tree
     "libl2s libs " TOOLS str_cat " " str_cat BIN str_cat built
+    # (what l2s takes from there: all of it)
+    "touch stdlib/meta/compiler_options.sl && ./build.sh" in-tree
+    ok out stages assert-starts-with
     # (the sources of l2s: all of it)
     "touch selfhost/l2s.sl && ./build.sh" in-tree
     ok out stages assert-starts-with

@@ -703,13 +703,30 @@ word library-target
     target-add by-l2s "selfhost/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input "build.sl" target-input
 end
 
+# What l2s itself takes from stdlib/meta: the other files there are for the
+# programs it compiles.
+[*] -> [* | files:List(str)]
+word meta-files
+    strlist_new
+    "selfhost/l2s.sl" file_read not if 2drop ret end
+    lines let files l in
+        l strlist_len for i in
+            l i strlist_get trim let a n in
+                a n "import meta/" starts_with? if files "stdlib/" a 7 + n 7 - str_cat with-imports files! end
+            end
+        end
+        l strlist_free
+        files
+    end
+end
+
 # l2s: when it is missing or older than its sources, the stdlib or the
 # seed (with KEEP=1 only when missing).
 [* | t:ptr] -> [* | t:ptr]
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
-        "selfhost/*.sl" build-glob target-inputs "stdlib/**/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input
+        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs meta-files target-inputs "libs/l2cache.sl" target-input
         "SEED" "selfhost/seed/l2s" option target-input
     end
 end

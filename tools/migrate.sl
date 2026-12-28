@@ -6278,7 +6278,10 @@ word fe-file
     ntoks for i in
         i tok-text fe-before let before:str in
             before.len and-if i fe-code? end if
-                i tok-off i tok-len before "foreach" str_cat i tok-text " as foreach" str_cat edit
+                before "foreach" str_cat i tok-text " as foreach" str_cat let new:str what:str in
+                    i tok-off i tok-len new what edit
+                    new str_free what str_free
+                end
             end
         end
     end

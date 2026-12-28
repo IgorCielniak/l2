@@ -45,8 +45,8 @@ end
 struct MeEffect
     field start int         # where it is in the text
     field end int
-    field ins ptr           # its MeItems (a dyn_arr)
-    field outs ptr          # a dyn_arr of each way's (a dyn_arr of dyn_arrs)
+    field ins List(MeItem)
+    field outs List(List(MeItem))   # each way's
     field never bool        # it does not return
     field r_start int       # behind its R: (0: it has none)
     field r_end int
@@ -232,6 +232,17 @@ word me-plain
         a n '\n' index_of_byte 0 < if a n ret end
         a n "#" " " replace split_ws
         let sl in sl " " join sl strlist_free end
+    end
+end
+
+# An effect read, given back (0: none).
+[* | own effect:MeEffect] -> [*]
+word me-free
+    let e:MeEffect in
+        e 0 == if ret end
+        e.outs@ foreach as List(any) da_free end
+        e.outs@ da_free e.ins@ da_free
+        e MeEffect.size free
     end
 end
 
@@ -792,6 +803,7 @@ word me-prose
                         end
                         e.end@ i!
                     else 1 i+! end
+                    e me-free
                 end
             else 1 i+! end
         end
@@ -926,7 +938,7 @@ word me-header
                                 a n na nn streq if
                                     i n + me-gap
                                     let j in
-                                        j me-old? if j me-read dup if found! ls line! else drop end end
+                                        j me-old? if j me-read dup if j 1 + found! ls line! end me-free end
                                     end
                                 end
                             end
@@ -935,7 +947,7 @@ word me-header
                     ls me-line-end 1 + ls!
                 end
             end
-            line found
+            line found dup if 1 - me-read end
         end
     end
 end
@@ -962,6 +974,7 @@ word me-nameless
                         i me-read
                         let e:MeEffect in
                             e if e.end@ me-blanks me-at is? ['\n' | 0] if from e ret end end
+                            e me-free
                         end
                     end
                 end
@@ -1001,8 +1014,10 @@ word me-code
                                                 code 1 me-put-code strbuf_detach t.type_len! t.type!
                                                 me_heads @ j da_push me_heads!
                                                 i t.name_len@ + code.end@ over - "" "the effect of code a word takes" me-edit
+                                                code me-free
                                                 break
                                             end
+                                            code me-free
                                         end
                                     end
                                 end

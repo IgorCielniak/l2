@@ -545,7 +545,7 @@ In a word of your own that takes a quotation, write the same after the name of t
 its callers are checked too.
 
 `da_filter` and `da_map` make new arrays. When you only want to go through one, a plain
-loop (`da_foreach ... end`) is as good. A quotation is better when the *caller* decides
+loop (`foreach ... end`) is as good. A quotation is better when the *caller* decides
 what happens.
 
 ### Try it: how many are larger
@@ -1092,10 +1092,10 @@ word dates
     end
 end
 
-[*, arr:ptr | q:Quot] -> [* | n:int]
+[*, arr:List(int) | q:Quot] -> [* | n:int]
 word count-if
     0 let arr q n in
-        arr da_foreach q qcall if 1 n+! end end
+        arr foreach q qcall if 1 n+! end end
         n
     end
 end

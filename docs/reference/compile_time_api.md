@@ -797,6 +797,9 @@ are errors in compile-time code.
   The kind's name, form ("any", "int", "ptr", "float" or one of the
   above), base, cells (how many) and parts (its cells' kinds, or its
   base), or nil when there is none.
+- `ct-kind-top` `[* | depth:int] -> [* | name:any]`\
+  In an immediate word: the type of the value depth cells under the top of the code read
+  so far (0: the top), as `List(Person)`, or nil when it is not known. `foreach` is made with it.
 - `ct-kind-fields` `[*, name:any | word:any] -> [*]`\
   Give the kind words for the fields of its `let` names: on a `let v:NAME`
   the token `v.REST` (a name no word has) runs the immediate word of that

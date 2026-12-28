@@ -531,7 +531,7 @@ tables: number 8 states, clock 7 states (2048 and 1792 bytes)
 1. `s "%-9s" printf` prints a string and fills it up to 9.
 2. `s number table_run number_label let kind:str in`, and it is a number when `kind.len` is not 0.
 3. The texts can be one string: `"42 -7 3.25" split_ws let texts in`, and then
-   `texts strlist_foreach number clock classify end`.
+   `texts foreach number clock classify end`.
 4. The last line: `Number.count Clock.count over 256 * over 256 *` leaves its four numbers.
 
 </details>
@@ -560,7 +560,7 @@ word main
     let number clock in
         "42 -7 3.25 .5 6.02e23 1e-9 1e +. 0:00 7:45 23:59 24:00 12:60" split_ws
         let texts in
-            texts strlist_foreach number clock classify end
+            texts foreach number clock classify end
             texts strlist_free
         end
         number hfree clock hfree

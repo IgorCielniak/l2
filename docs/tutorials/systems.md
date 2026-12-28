@@ -871,7 +871,7 @@ word squares for i in i i * gen_yield end end
 
 word main
     &squares 5 gen_new_arg
-    foreach_gen puti " " write_buf end
+    dup foreach puti " " write_buf end
     gen_free cr
 
     &squares 1 gen_new_arg
@@ -917,14 +917,14 @@ import test.sl
 
 test "the sum of the first five is 31"
   0 let sum in
-    &doubles 5 gen_new_arg foreach_gen sum+! end gen_free
+    &doubles 5 gen_new_arg dup foreach sum+! end gen_free
     sum 31 assert=
   end
 end
 
 test "the tenth is 512"
   0 let last in
-    &doubles 10 gen_new_arg foreach_gen last! end gen_free
+    &doubles 10 gen_new_arg dup foreach last! end gen_free
     last 512 assert=
   end
 end
@@ -1080,9 +1080,9 @@ end
 [* | n:int] -> [*]
 word numbers for i in i gen_yield end end
 
-[* | gen:any] -> [*]
+[* | gen:Gen(int)] -> [*]
 word evens
-    foreach_gen
+    dup foreach
         dup 2 % 0 == if gen_yield else drop end
     end
     drop
@@ -1092,7 +1092,7 @@ word main
     count-env 0 > puti cr
     &numbers 7 gen_new_arg let source in
         &evens source gen_new_arg
-        foreach_gen puti " " write_buf end
+        dup foreach puti " " write_buf end
         gen_free cr
         source gen_free
     end

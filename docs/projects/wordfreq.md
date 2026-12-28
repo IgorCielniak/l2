@@ -457,7 +457,7 @@ word before?
 end
 
 # The numbers of all words, the best first (a dyn_arr; free it with da_free).
-[* | f:Freq] -> [* | ids:ptr]
+[* | f:Freq] -> [* | ids:List(int)]
 word ranked
     let f:Freq in
         f.counts@ da_len
@@ -481,7 +481,7 @@ word order_of
     let line:str f:Freq sb in
         f line count_line
         f ranked let ids in
-            ids da_foreach let id in sb f.words@ id intern_str strbuf_append " " strbuf_append sb! end end
+            ids foreach let id in sb f.words@ id intern_str strbuf_append " " strbuf_append sb! end end
             ids da_free
         end
         f freq_free

@@ -257,7 +257,7 @@ end
 
 1. In the quotation the key and the value are on top, the list below them: `q( drop strlist_push )`.
 2. `strlist_new s.map@ q( ... ) smap_each` leaves the list. `strlist_sort` sorts it.
-3. `keys strlist_foreach` runs its body with each string, and `"%-8s %s\n" printf` prints a line.
+3. `keys foreach` runs its body with each string, and `"%-8s %s\n" printf` prints a line.
 
 </details>
 
@@ -274,8 +274,8 @@ word store_keys strlist_new swap Store.map@ q( drop strlist_push ) smap_each str
 word store_list
     let s in
         s store_keys
-        let keys in
-            keys strlist_foreach
+        let keys:List(str) in
+            keys foreach
                 let key:str in key s key store_get drop "%-8s %s\n" printf end
             end
             keys strlist_free
@@ -644,8 +644,8 @@ word store_text
     256 strbuf_new
     let s sb in
         s store_keys
-        let keys in
-            keys strlist_foreach
+        let keys:List(str) in
+            keys foreach
                 let key:str in
                     sb key strbuf_append "=" strbuf_append
                     s key store_get drop strbuf_append "\n" strbuf_append sb!

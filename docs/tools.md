@@ -778,6 +778,18 @@ The rule `add` runs only when it is named, after `with` when both are:
 - `x V - x!` with another `V` than a number stays.
 - Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
 
+### One `foreach`
+
+| Before | After |
+|---|---|
+| `xs da_foreach ... end` | `xs as List foreach ... end` |
+| `names strlist_foreach ... end` | `names as List(str) foreach ... end` |
+| `g foreach_gen ... end` | `g dup as Gen foreach ... end` (`foreach` takes the generator) |
+| `v Points.foreach ... end` | `v as Points foreach ... end` |
+
+The rule is `foreach`. The `as TYPE` can go where the compiler knows the type: after `let xs:List(int) in`, or when the
+word's effect says it.
+
 ### `V is? [A | B]` for a chain of comparisons
 
 The rule `is` runs only when it is named: `l2 migrate --rule is --write .`

@@ -319,7 +319,7 @@ word pipeline
         cr
         gens da_len "(%d generators in the chain)\n" printf
         # (a generator need not have finished to be freed)
-        gens da_foreach gen_free end
+        gens foreach gen_free end
         gens da_free
     end
 end
@@ -361,7 +361,7 @@ word pipeline
         cr
         gens da_len "(%d generators in the chain)\n" printf
         # (a generator need not have finished to be freed)
-        gens da_foreach gen_free end
+        gens foreach gen_free end
         gens da_free
     end
 end
@@ -547,7 +547,7 @@ the sieve of Eratosthenes: 78498
 <summary>Hints</summary>
 
 1. A list of jobs: `jobs i n * WORKERS / i 1 + n * WORKERS / job_start da_push jobs!`.
-2. Then `jobs da_foreach let job:Job in`. The line is
+2. Then `jobs foreach let job:Job in`. The line is
    `job.lo@ job.hi@ job job_end "  %7d .. %7d: %5d\n" printf`.
 3. `LIMIT WORKERS "primes below %d, counted by %d threads:\n" printf` prints the heading.
 
@@ -567,7 +567,7 @@ word count_primes
         WORKERS for i in
             jobs i n * WORKERS / i 1 + n * WORKERS / job_start da_push jobs!
         end
-        jobs da_foreach
+        jobs foreach
             let job:Job in
                 job.lo@ job.hi@ job job_end "  %7d .. %7d: %5d\n" printf
             end

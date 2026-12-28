@@ -297,7 +297,7 @@ end
 ```
 
 When the number of fields is not known, `split_char` (by a byte) and `split` (by
-a string) return a *string list*. `strlist_foreach BODY end` runs its body with each string on
+a string) return a *string list*. `foreach BODY end` runs its body with each string on
 the stack. The list holds views, so `strlist_free` frees the list and not the text. `join` puts a list
 together again, as a new string:
 
@@ -309,7 +309,7 @@ word main
   "red,green,,blue" ',' split_char
   let parts in
     parts strlist_len puti " parts" puts
-    parts strlist_foreach "<" write_buf write_buf "> " write_buf end cr
+    parts foreach "<" write_buf write_buf "> " write_buf end cr
     parts "+" join 2dup puts str_free
     parts strlist_free
   end
@@ -339,7 +339,7 @@ word main
   "red" strs_push_copy
   "light " "green" str_cat strs_push_own
   let colours in
-    colours strlist_foreach puts end
+    colours foreach puts end
     colours 0 strs_remove_at drop
     colours strlist_len puti cr
     colours strs_free
@@ -1067,7 +1067,7 @@ import strbuf.sl
 word initials
   split_ws 8 strbuf_new
   let words sb in
-    words strlist_foreach
+    words foreach
       drop u8@ char_upper sb swap strbuf_append_char sb!
     end
     words strlist_free

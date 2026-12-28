@@ -17,6 +17,7 @@ documents and the examples use it too.
 | ask whether it is one of a few | `c is? ['a'..'z' \| '_']` | `==` and `or` |
 | go on only when the first is true | `a and-if b end`, `a or-if b end` | `and`, which runs both |
 | count | `n for i in ... end`; `a b range i in ... end` from a up to b | a `while` with a counter |
+| go through a list | `xs foreach ... end`, `xs foreach i in ... end` with the index | a loop with `da_get` |
 | repeat while something holds | `while ... do ... end` | `begin` with `break` at its top |
 | repeat until the middle says so | `begin ... again` with `break` | a flag |
 | give back what was taken, on every way out | `defer ... end` | the same line before each `ret` |
@@ -30,8 +31,8 @@ documents and the examples use it too.
 | put a text together | `sprintf` (`fmt.sl`) for a line, a `strbuf` for more |
 | things that belong together | `struct`, and `let p:Point in p.x@` |
 | one of several shapes | `variant`, with `match` |
-| a row of values that grows | `dyn_arr.sl` (`da_`); of texts: `strlist` |
-| look up by a text | `smap.sl`; by a number: `hashmap.sl` |
+| a row of values that grows | `dyn_arr.sl` (`da_`), `List(Person)` in the effect; of texts: `strlist`, `List(str)` |
+| look up by a text | `smap.sl`; by a number: `hashmap.sl`; `Map(str int)` in the effect |
 | memory of its own | `halloc` and `hfree` |
 | much memory that goes at the same time | `arena-scope` |
 | a block that is there all the time | `sized_global NAME BYTES` |

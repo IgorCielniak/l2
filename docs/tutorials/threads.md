@@ -436,7 +436,7 @@ word run-workers
       dup 0 < if strerror "cannot start a thread: %s\n" dief end
       threads swap da_push threads!
     end
-    threads da_foreach dup thread_join drop thread_free end
+    threads foreach dup thread_join drop thread_free end
     threads da_free
   end
 end

@@ -512,8 +512,8 @@ word print-message "message to " write_buf puts end
 [* | name:str] -> [*]
 word send print-message end
 
-[* | names:ptr] -> [*]
-word remind strlist_foreach send end end
+[* | names:List(str)] -> [*]
+word remind foreach send end end
 ```
 
 ```l2 tests
@@ -561,8 +561,8 @@ word print-message "message to " write_buf puts end
 [* | name:str] -> [*]
 hook send &print-message
 
-[* | names:any] -> [*]
-word remind strlist_foreach send end end
+[* | names:List(str)] -> [*]
+word remind foreach send end end
 ```
 
 Worth keeping: a hook is the place where a program, or a test, may put a word of its own.

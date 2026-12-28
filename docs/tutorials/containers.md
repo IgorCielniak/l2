@@ -45,10 +45,10 @@ word main
     6 for i in list i i * da_push list! end
     list da_len puti " numbers" puts
     list 3 da_get puti cr           # index 3
-    list da_foreach puti 32 putc end cr
+    list foreach puti 32 putc end cr
     list da_pop puti cr drop        # [* | arr:a] -> [*, arr:a | any]
     list 0 100 da_set_at            # [*, arr, i | x]
-    list da_sort da_foreach puti 32 putc end cr
+    list da_sort foreach puti 32 putc end cr
     list da_free
   end
   0
@@ -68,8 +68,14 @@ old block, which has been freed. `da_get` does not check the index either.
 `da_get_or` (`[*, arr:ptr, i:int | default:any] -> [* | any]`) does, and gives the default when
 the index is outside.
 
-`da_foreach BODY end` runs the body with each element on the stack. A name before
-`in` is the index: `list da_foreach i in ... end`.
+`foreach BODY end` runs the body with each element on the stack. A name before
+`in` is the index: `list foreach i in ... end`.
+
+`foreach` goes over every kind of list: these arrays, `[1 2 3]`, lists of strings
+(two values for each) and generators. It knows which one it has from the type. A word
+that takes a list says so in its effect, `[* | list:List(int)]`, and the compiler
+checks what goes in and knows what comes out. Where the type is not known, say it:
+`list as List(int) foreach`.
 
 ### Try it: the squares
 
@@ -175,7 +181,7 @@ end
 
 1. Keep the best number so far in a local. It begins with the first element,
    `arr 0 da_get`. Then go over all of them.
-2. In the body of `da_foreach` the element is on the stack. `max` leaves the larger of two
+2. In the body of `foreach` the element is on the stack. `max` leaves the larger of two
    numbers: `best max best!`.
 
 </details>
@@ -187,11 +193,11 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-[* | arr:ptr] -> [* | int]
+[* | arr:List(int)] -> [* | int]
 word largest
   dup 0 da_get
   let arr best in
-    arr da_foreach
+    arr foreach
       best max best!
     end
     best
@@ -422,7 +428,7 @@ import stdlib.sl
 import dyn_arr.sl
 import set.sl
 
-[* | arr:any] -> [* | n:int]
+[* | arr:List(int)] -> [* | n:int]
 word different
   8 iset_new
   let arr seen in
@@ -449,7 +455,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `arr da_foreach ... end` runs once for each element, with the element on the stack. The
+1. `arr foreach ... end` runs once for each element, with the element on the stack. The
    set has to be below it for `iset_add`.
 2. `seen swap iset_add` puts it in. It leaves two cells, the set and whether the number was
    new. The loop needs neither: `2drop`.
@@ -464,11 +470,11 @@ import stdlib.sl
 import dyn_arr.sl
 import set.sl
 
-[* | arr:ptr] -> [* | n:int]
+[* | arr:List(int)] -> [* | n:int]
 word different
   8 iset_new
   let arr seen in
-    arr da_foreach
+    arr foreach
       seen swap iset_add 2drop
     end
     seen iset_len
@@ -519,7 +525,7 @@ that waited for it. A task that waits for nothing more goes into the queue:
 # The task is done: those that waited only for it can start.
 [*, ready:ptr | id:int] -> [* | ready:ptr]
 word finish
-  task Task.users@ da_foreach
+  task Task.users@ as List foreach
     let user in
       user task
       let t in
@@ -535,7 +541,7 @@ end
 word plan
   0 pq_new
   let done ready in
-    tasks @ da_foreach i in
+    tasks @ as List foreach i in
       let t in
         t Task.waits@ 0 == if ready t Task.priority@ i pq_push drop end
       end
@@ -568,7 +574,7 @@ containers, so it runs on every way out:
 # Gives back the records with what they point to, the array and the map.
 [*] -> [*]
 word free-tasks
-  tasks @ da_foreach
+  tasks @ as List foreach
     let t in
       t Task.name@ t Task.len@ str_free
       t Task.users@ da_free
@@ -717,8 +723,8 @@ word main
   4 da_new
   1 30 player da_push 2 50 player da_push 3 40 player da_push
   q( higher-score ) da_sort_by
-  dup da_foreach dup Player.id@ puti ": " write_buf Player.score@ puti cr end
-  dup da_foreach Player.size free end         # the records, then the array
+  dup foreach dup Player.id@ puti ": " write_buf Player.score@ puti cr end
+  dup foreach Player.size free end         # the records, then the array
   da_free
   0
 end
@@ -786,8 +792,8 @@ end
 word main
   4 da_new 1 240 song da_push 2 95 song da_push 3 180 song da_push
   q( shorter-first ) da_sort_by
-  dup da_foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
-  dup da_foreach Song.size free end
+  dup foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
+  dup foreach Song.size free end
   da_free
   0
 end
@@ -837,8 +843,8 @@ end
 word main
   4 da_new 1 240 song da_push 2 95 song da_push 3 180 song da_push
   q( shorter-first ) da_sort_by
-  dup da_foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
-  dup da_foreach Song.size free end
+  dup foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
+  dup foreach Song.size free end
   da_free
   0
 end
@@ -1090,13 +1096,13 @@ word main
   2 Points.new 3 4 point Points.push 5 6 point Points.push
   8 Labels.new 3 4 point 40 Labels.set
   let ps names in
-    ps Points.foreach Point.y@ puti 32 putc end cr
+    ps foreach Point.y@ puti 32 putc end cr
     names 3 4 point let key in
       key Labels.find if puti else drop "none" write_buf end cr
       key Point.size free
     end
     names q( drop Point.size free ) Labels.each names Labels.free
-    ps Points.foreach Point.size free end ps Points.free
+    ps foreach Point.size free end ps Points.free
   end
   0
 end
@@ -1142,7 +1148,7 @@ import dyn_arr.sl
 import set.sl
 import sortedmap.sl
 
-[* | list:ptr] -> [*, any | found:int]
+[* | list:List(int)] -> [*, any | found:int]
 word first-twice
   8 iset_new
   let list seen in
@@ -1156,11 +1162,11 @@ word first-twice
   0 0
 end
 
-[* | sl:ptr] -> [*]
+[* | sl:List(str)] -> [*]
 word group-by-length
   sm_new
   let words groups in
-    words strlist_foreach i in
+    words foreach i in
       nip
       let len in
         groups dup len sm_find not if drop 4 da_new end   # the group so far
@@ -1172,7 +1178,7 @@ word group-by-length
     while dup 0 != do
       dup sm_node_key puti ":" write_buf
       dup sm_node_value
-      dup da_foreach space words swap strlist_get write_buf end cr
+      dup as List(int) foreach space words swap strlist_get write_buf end cr
       da_free
       sm_node_next
     end

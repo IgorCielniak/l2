@@ -9,20 +9,21 @@ to the same assembly as without.
 ```
 type Fd int                 # an int of its own: a file descriptor
 type Span (ptr int)         # a tuple: two cells
-fd_read [*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
-let p:Point n:int in ... end
+type Stack(a) ptr           # a type that holds others: Stack(int), Stack(Point)
+[*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
+word fd_read ... end
+let p:Point xs:List(Point) in ... end
 3 as Fd                     # the value on top taken as an Fd
 ```
 
-The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
-an address and a length), `WordAddr` (a word's address) and `any`; `bool` is `flag` by another name. The name of a `struct`, `cstruct`, `cunion` or
+The built-in kinds are `int`, `float`, `bool`, `ptr`, `str` (the tuple `(ptr int)`:
+an address and a length) and `any`. The name of a `struct`, `cstruct`, `cunion` or
 `variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
 of its own over `int`.
 
 - `type NAME BASE` declares a kind over another one, `type NAME (K1 K2 ...)` a tuple, at the
-  top level, before the kind is used in a `kind`, a `let` or after `as` (an effect
+  top level, before the kind is used in a `type`, a `let` or after `as` (an effect
   may name one declared later). Declaring a name again as the same kind is accepted.
-- `type NAME BASE` is the same as `type NAME BASE`, in a file without a word `type` of its own.
 - `type NAME BASE error` marks a kind whose values say that something failed (`type Errno int error`).
   In an effect it stands behind the value it comes instead of: `[* | path:str] -> [* | Fd|Errno]`.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
@@ -30,8 +31,8 @@ of its own over `int`.
   `[* | s:str] -> [*]` takes two.
 - In a `let`, `NAME:KIND`; a kind of two cells is a local of two, as `str`
   ([`let` locals](locals.md#let-locals)), and one of three or more cells is an error.
-- A program that defines a word named `kind` or `as` keeps it: from there on the name is
-  that word. A local named `as` or `kind` is the local inside its block.
+- A program that defines a word named `type` or `as` keeps it: from there on the name is
+  that word. A local named `as` or `type` is the local inside its block.
 
 The stack check knows the kinds of the cells it follows, through locals, branches, loops
 and stack words. What a word is given and cannot take is an error (`error[warning-kinds]`):
@@ -39,10 +40,11 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
 | Asked for | What fits |
 |---|---|
 | no kind, `any` | everything (and a value whose kind is not known fits everywhere) |
-| `int`, `byte`, `flag` | each other, a number literal |
+| `int`, `bool` | each other, a number literal |
 | `ptr` | an address of any kind, the literal 0 |
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's, nor a word's address (`&NAME`) |
-| `WordAddr` | a word's address (`&NAME`), `ptr`, the literal 0; not a struct's |
+| `ptr(int -> int)` | a word's address (`&NAME`), `ptr`, the literal 0; not a struct's |
+| `ptr(float)`, `List(int)` | the same, `ptr` or `List` without a type in brackets; not `ptr(int)`, not `List(str)` |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `type Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
 | a kind others are made over (`type Socket Fd`) | those too, through any number of steps; not the other way round, and `type File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
@@ -52,7 +54,7 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
 - An output that is the same letter as an input has that input's kind: `pass [* | a] -> [* | a]` of a
   `Point` leaves a `Point`. An input with a kind keeps it when the argument's is not known.
 - A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
-  (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
+  (`f32`, `f64`), a `ptr` or an `int` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` name without a kind has that of what is stored in it.
 - Other findings are warnings (`warning[warning-kinds]`): two values that do not go together (`1.5 2 +`, two addresses
   added), another kind stored in a local, a text's length where a number is asked (`"abc" puti`), an argument at the REPL's
@@ -133,6 +135,33 @@ be said there. `#:` without a `[` after it is a plain comment.
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
 or after `as` is `error[parser-kind-invalid]`.
+
+## What a list, a map or an address holds
+
+A type in brackets says what is inside: `List(Person)`, `List(str)`, `Map(str int)`,
+`ptr(float)`. It can be written wherever a type can: in an effect, after `as`, in a `let`, as a struct's
+field and inside another (`List(List(int))`).
+
+```
+[* | people:List(Person)] -> [* | sum:int]
+word ages
+    0 swap foreach let p:Person in p.age@ + end end
+end
+```
+
+- `[*, xs:List(a) | v:a] -> [* | xs:List(a)]`: a letter is one type in the whole call. `da_push` on a `List(Person)`
+  takes a `Person` and leaves the `List(Person)`, `da_get` gives a `Person`, and a `Dog` there is an error.
+- `@` on a `ptr(float)` gives a `float`, `!` takes one, and `p 8 +` still is a `ptr(float)`.
+- `type NAME(a) BASE` and `type NAME(k v) BASE` make such types. The bracket touches the name: `type Span (ptr int)` is
+  a tuple. `type Points List(Point)` is a name for one: it fits where a `List(Point)` is asked, and a word that gives back what it was
+  given gives a `Points`.
+- Without brackets nothing is known of what is inside, and nothing of it is checked: `List` fits a `List(int)` and the other way
+  round. `List(any)` says that this is meant.
+- A list from dyn_arr.sl has elements of one cell. A list of texts is a `List(str)`, two cells for each: it has the `strlist_`
+  words, and `da_push` on it is an error (`as List(any)` for its cells).
+
+The types of the library: `List(a)` (dyn_arr.sl), `Arr(a)` (`[1 2 3]`, arr.sl), `Map(k v)` (hashmap.sl; smap.sl's is `Map(str v)`)
+and `Gen(a)` (gen.sl). [`foreach`](stdlib.md) knows from them how to go over what it is given.
 
 ## Code given to a word
 

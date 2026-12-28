@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Types say what they hold: `List(Person)`, `Map(str int)`, `ptr(float)`, in effects, `let`, `as` and a struct's fields, checked in every call: a `Dog` pushed on a `List(Person)`
+  is an error, and what `da_get` gives is a `Person`. `type NAME(a) BASE` makes one of your own. The brackets may be left out. See [docs/reference/kinds.md](docs/reference/kinds.md).
+- One `foreach` for every kind of list: `[1 2 3]`, a `dyn_arr`, a string list, a `Vec`, a generator. `da_foreach`, `strlist_foreach`, `foreach_gen` and `NAME.foreach` are gone: `l2 migrate --write FILES`
+  rewrites them. Where the type is not known, `xs as List foreach` says it; `each-with TYPE LEN GET` lets `foreach` go over a type of yours.
+- `ct-kind-top`: an immediate word asks for the type of what is on the stack.
+- An error that compile-time code raises at a token inside another block word's body (`foreach` in a `foreach`) is told at that token's line.
 - [docs/recommended.md](docs/recommended.md): one page with the recommended way for each job.
 - lev: `g[` (or `:effect`) writes the effect of the word at the cursor above it, as the compiler finds it.
 - `l2 stack`, lev's stack line and the language server show the types of numbers, texts and `let` names too: `[p:ptr n:int 1.5:float]`.
@@ -34,7 +40,7 @@ l2c's said `(l2c)`).
 - `l2 stack`, the hover and lev's stack line follow a value through `dup`, `swap` and other words whose effect has it as a letter: after `n dup` they show `[n n]`, not `[x x]`.
 - lev and `l2 lsp` colour an effect above a word as one (its `*` and `int` are not the words of those names), and a completion shows an `:asm` word's without
   its registers; `K` and the hover show them.
-- A letter in an effect is one type: with `[*, a | a] -> [* | bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect. `ptr(float)` and `List(int)` say that they cannot be written yet.
+- A letter in an effect is one type: with `[*, a | a] -> [* | bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect.
 - Errors of an effect are all `effect-wrong`, come in the order of the words and mark the type or the side that is wrong, with the types of what
   the word leaves. A loop of any number of rounds that leaves cells is told when the effect says how many (in a comment too: a warning); `...` is
   any number. The REPL checks each input: a word with a wrong effect is not defined, a call with a wrong type is a warning.

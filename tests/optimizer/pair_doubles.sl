@@ -22,55 +22,55 @@ end
 
 # all three of a kind (b may be a's neighbour: one at a time)
 [*, a:P, b:P | k:float] -> [*]
-noinline word plain
+word plain
     let a:P b:P k in
         a.x@ b.x@ k f* f- a.x!
         a.y@ b.y@ k f* f- a.y!
         a.z@ b.z@ k f* f- a.z!
     end
-end
+end noinline
 
 # the second store first
 [*, a:P, b:P | k:float] -> [*]
-noinline word turned
+word turned
     let a:P b:P k in
         a.y@ b.y@ f+ k f/ a.y!
         a.x@ b.x@ f+ k f/ a.x!
     end
-end
+end noinline
 
 # one address only: two at once, the second first
 [*, a:P | k:float] -> [*]
-noinline word alone
+word alone
     let a:P k in
         a.y@ k f+ k f/ a.y!
         a.x@ k f+ k f/ a.x!
         a.z@ k f+ a.z!
     end
-end
+end noinline
 
 # y is computed from the x just stored
 [*, a:P | k:float] -> [*]
-noinline word chained
+word chained
     let a:P k in
         a.x@ k f* a.x!
         a.x@ k f* a.y!
     end
-end
+end noinline
 
 # b may be a's neighbour: its store lies between the two
 [*, a:P, b:P | k:float] -> [*]
-noinline word between
+word between
     let a:P b:P k in
         a.x@ k f+ a.x!
         k b.x!
         a.y@ k f+ a.y!
     end
-end
+end noinline
 
 # the two are read again after
 [*, a:P, b:P | k:float] -> [* | sum:float]
-noinline word read_again
+word read_again
     let a:P b:P k in
         a.x@ b.x@ f- a.y@ b.y@ f-
         let dx dy in
@@ -80,31 +80,31 @@ noinline word read_again
             dx f+ dy f-
         end
     end
-end
+end noinline
 
 # the operands the other way round, and two operations that differ
 [*, a:P | k:float] -> [*]
-noinline word mixed
+word mixed
     let a:P k in
         a.x@ k f- k a.y@ f-
         let u v in u a.x! v a.y! end
         a.x@ k f* a.x!
         a.y@ k f+ a.y!
     end
-end
+end noinline
 
 # y is computed from the new x itself: not at once
 [*, p:P | k:float] -> [*]
-noinline word from_new
+word from_new
     let p:P k in
         p.y@ p.x@ f+ k k f+ f+ p.x!
         p.z@ p.x@ f+ k k f+ f+ p.y!
     end
-end
+end noinline
 
 # the two are stored as they are too, the second first (b and c: 6 cells)
 [*, b:ptr(float), c:ptr(float) | m:float] -> [*]
-noinline word stored_too
+word stored_too
     let b c m in
         m c 32 + @ f* m c 40 + @ f*
         let u v in
@@ -112,7 +112,7 @@ noinline word stored_too
             b 24 + u b @ u f* f* ! b 32 + v b 8 + @ v f* f* !
         end
     end
-end
+end noinline
 
 word main
     P.size alloc P.size alloc P.size 2 * alloc

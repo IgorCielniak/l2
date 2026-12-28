@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.
+- A number times a power of two is shifted at `-O3` and in words with loops, also above 8.
+- A short loop over structs no longer multiplies its index by the struct's size on each round: the address goes on by the size.
 - Fixed: two halves of a vector stored one by one, the second one first, stored only one of them at `-O3` and in words with loops.
 - A struct's field needs no size: `struct Node field value field next Node* end`. `field value` alone is a cell of 8 bytes, as `field value 8` is.
 - A struct's field may be a text, `field name str`, only with str.sl imported: the error without it says so now.

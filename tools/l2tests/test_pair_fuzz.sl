@@ -2,6 +2,7 @@
 # each other in the same way (selfhost/l2s_ssa_pair.sl computes these at
 # once), called with addresses that are apart, the same, or overlap: at every
 # level the memory holds after each call what it does at -O0, bit for bit.
+# Some are loops over structs, whose addresses the optimizer keeps running.
 #
 #   L2_FUZZ_SEED=7 L2_FUZZ_PROGRAMS=1 tools/l2tests/run.sh tools/l2tests/test_pair_fuzz.sl
 #                              # only seed 7's program (a failure prints its seed)
@@ -86,10 +87,14 @@ word one-word
     let i in
         0 temps!
         "[*, a:ptr, b:ptr, c:ptr, k:float | m:float] -> [*]\n" txt
-        2 chance if "noinline " txt end
         "word w" txt i num "\n    let a b c k m in\n" txt
-        3 chance 0 == let loop in
-            loop if "0 while dup 3 < do\n" txt end
+        3 chance 3 chance let loop over_structs in
+            loop 0 == loop! over_structs 0 == loop and over_structs!
+            loop if 2 chance if "0" else "k m f> " end txt " while dup 3 < do\n" txt end
+            # (the index times a struct's size: selfhost/l2s_ssa_step.sl)
+            over_structs if
+                "dup " txt 2 chance if 24 else 40 end num " * " txt 3 chance "a+b+c+" drop swap 2 * + 1 txt " + let a in\n" txt
+            end
             3 chance 0
             let lets n in
                 while n lets < do
@@ -102,9 +107,10 @@ word one-word
                 4 chance 0 == if "k m f> if " txt stores "end\n" txt stores end
                 lets for "end " txt end
             end
-            loop if "1 + end drop\n" txt end
+            over_structs if "end\n" txt end
+            loop if 4 chance 0 == if "2" else "1" end txt " + end drop\n" txt end
         end
-        "    end\nend\n\n" txt
+        "    end\nend" txt 2 chance if " noinline" txt end "\n\n" txt
     end
 end
 
@@ -114,17 +120,17 @@ word program
     4096 strbuf_new sb!
     "import stdlib.sl\nimport float.sl\nimport gvars.sl\n\nglobal x\nglobal mem\n
 [*] -> [*]
-word fill 16 for i in mem @ i 8 * + i 3 - int>float 1.25 f* 0.5 f+ ! end end
+word fill 24 for i in mem @ i 8 * + i 3 - int>float 1.25 f* 0.5 f+ ! end end
 
 [*] -> [*]
 word show
-    0 16 for i in 31 * mem @ i 8 * + @ bxor end puti cr
+    0 24 for i in 31 * mem @ i 8 * + @ bxor end puti cr
     x @ puti cr
 end
 
 " txt
     WORDS for i in i one-word end
-    "word main\n    128 alloc mem!\n" txt
+    "word main\n    192 alloc mem!\n" txt
     WORDS for i in
         3 for j in
             j 1 <= if "fill " txt end
@@ -132,7 +138,7 @@ end
             2 chance if "0.5 2.5 " else "-1.5 3.0 " end txt "w" txt i num " show\n" txt
         end
     end
-    "    mem @ 128 free\n    0\nend\n" txt
+    "    mem @ 192 free\n    0\nend\n" txt
     sb @ strbuf_detach
 end
 

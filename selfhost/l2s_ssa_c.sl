@@ -16483,7 +16483,14 @@ word ir_emit_binary
                 else
                     val.kind@ 5 == and-if L.b@ c &k ir_is_const 0 != end and-if k ir_imm32 0 != end if
                         L a "r15" drop ir_src s_2!
-                        L.out@ tx-begin "    imul " tx-append d tx-cstr ", " tx-append s_2 tx-cstr ", " tx-append k tx-int tx-string c-emit_line
+                        k 0 > and-if k k 1 - band 0 == end if
+                            # (2^n: a move, if any, and a shift, sooner done than imul)
+                            L a d ir_in_reg not if L "mov" drop d s_2 ir_emit_2 end
+                            0 while 1 over shl k < do 1 + end
+                            let n in L.out@ tx-begin "    shl " tx-append d tx-cstr ", " tx-append n tx-int tx-string c-emit_line end
+                        else
+                            L.out@ tx-begin "    imul " tx-append d tx-cstr ", " tx-append s_2 tx-cstr ", " tx-append k tx-int tx-string c-emit_line
+                        end
                         s_2 c-free
                     else
                         val.kind@ 3 == and-if L.b@ c &k ir_is_const 0 != end and-if k ir_imm32 0 != end and-if L a d ir_in_reg not end and-if L.b@ a 0 ir_is_const not end and-if L.loc@ a 3 shl + @ 100 < end if
@@ -22797,6 +22804,7 @@ word ir_lower_word
         -1 fr.L.frame_head!
         b.mem_locals@ if b.nframe_locals@ else 0 end fr.L.nslots!
         b ir_pairs
+        b ir_steps
         b ir_simd_form
         regmode and-if b.stack_calls@ not end and-if b.mem_locals@ not end and-if "ir_split_frame" drop ir_pass_off not end if
             b fr.L.in_frame.addr fr.L.is_head.addr fr.L.nheads.addr ir_split_frame fr.L.frame_head!

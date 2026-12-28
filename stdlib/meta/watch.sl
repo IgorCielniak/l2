@@ -119,7 +119,12 @@ word watch_snapshot
     let source:str dirs:List(str) l ln in
         4096 strbuf_new source path_dir add-dir
         dirs strlist_len for i in dirs i strlist_get add-dir end
-        source watch_line
+        # (the source, when it is not among them already)
+        source " " str_cat let p pn in
+            dup strbuf_str let a n in a n p pn starts_with? or-if "\n" p pn str_cat let q qn in a n q qn contains? q qn str_free end end end
+            not if source watch_line end
+            p pn str_free
+        end
         while ln 0 > do l ln next-line ln! l! line-path watch_line end
         strbuf_detach
     end

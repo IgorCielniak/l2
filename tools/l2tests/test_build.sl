@@ -1070,8 +1070,9 @@ test "watch_snapshot and watch_changed"
     "w/ws" scratch-path let d:str in
         d "/a.sl" str_cat let src:str in
             src strlist_new "" watch_snapshot let s1:str in
-                # (the source is said once more at the end)
-                s1 '\n' count_byte 3 assert= s1 "/in/b.sl " assert-contains s1 "/no." contains? assert-false
+                # (the source is there once)
+                s1 '\n' count_byte 2 assert= s1 "/in/b.sl " assert-contains s1 "/no." contains? assert-false
+                "w/ws/s.txt" "" write-scratch strlist_new "" watch_snapshot '\n' count_byte 3 assert=
                 s1 s1 watch_changed "" assert-str=
                 "w/ws/in/c.sl" "" write-scratch 2drop
                 src strlist_new "" watch_snapshot let s2:str in

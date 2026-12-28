@@ -439,6 +439,15 @@ test "an events file is written again, and an empty or special one"
     rc 0 assert=
 end
 
+test "--completion bash"
+    compiler-path cmd_new "--completion" cmd_arg "bash" cmd_arg run
+    code 0 assert= out "complete -o filenames -F _l2s l2s\n" assert-ends-with
+    out " --artifact) COMPREPLY=($(compgen -W \"exe shared static obj module\"" assert-contains
+    out " --emit-asm " assert-contains
+    compiler-path cmd_new "--completion" cmd_arg "fish" cmd_arg run
+    code 2 assert= err "[error] argument --completion: invalid choice: 'fish' (choose from 'bash')\n" assert-str=
+end
+
 @timeout 300000
 test-each "options that cannot be used together"
     ( "--strip;--debug" "[error] --strip cannot be used with --debug: --strip drops the debug information --debug adds" )

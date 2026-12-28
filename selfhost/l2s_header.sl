@@ -66,20 +66,6 @@ word hd-set-prefix
     end
 end
 
-# What --emit-header needs and does not go with.
-[*] -> [*]
-word hd-check-options
-    "--emit-header-prefix" given? opt-hdr @ not and if "--emit-header-prefix needs --emit-header" die-opt end
-    opt-hdr @ not if ret end
-    opt-cabi @ not if "--emit-header needs --c-abi (a library whose words C calls)" die-opt end
-    mod-on @ if "--emit-header" "a module's words run on the stacks of the program that loads it" art-conflict end
-    "--extern-runtime" given? if
-        "--emit-header" "--extern-runtime" "its functions need stacks of the library's own" conflict
-    end
-    # (C calls the code: the stacks are recorded around the C calls it makes)
-    c-cbs 1 !
-end
-
 # C's and C++'s own words, and the names the C library's headers declare: a
 # function of such a name would take the place of the library's own in the
 # program that loads this one.

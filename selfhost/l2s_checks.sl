@@ -219,15 +219,28 @@ word optional-value?
     end
 end
 
+# --completion SHELL: the script, exit 0.
+[*, shell:ptr | n:int] -> [*]
+word completion-option
+    let a n in
+        a n "bash" s= not if
+            2 "[error] argument --completion: invalid choice: '" write-all 2 a n write-all 2 "' (choose from 'bash')\n" write-all
+            2 exit
+        end
+        8192 strbuf_new "l2s" options_completion strbuf_str write_buf
+        0 exit
+    end
+end
+
 # The options that print something and exit win over the rest of the
 # command line (whose options are not checked), in this order: --help,
-# --version, --explain, --check-integrity, --docs (and --docs-query),
+# --version, --completion, --explain, --check-integrity, --docs (and --docs-query),
 # --clean; found before the others are read, the options' values skipped, the
 # first other argument the input.
 [*] -> [*]
 word print-options
-    0 0 0 0 0 0 0 0 0 0 list-make 1
-    let help about vers integ docs clean expl query temp input il i in
+    0 0 0 0 0 0 0 0 0 0 0 list-make 1
+    let help about vers comp integ docs clean expl query temp input il i in
         while i argc < do
             argv i 8 * + @ dup strlen
             let a n in
@@ -258,6 +271,7 @@ word print-options
                         a nl "--clean" s= if 1 clean! end
                         v if
                             a nl "--explain" s= if v expl! end
+                            a nl "--completion" s= if v comp! end
                             a nl "--docs-query" s= if 1 docs! v query! end
                             a nl "--temp-dir" s= if v temp! end
                             a nl "--include" s= a 1 + u8@ 'I' == or if il 1 v dup strlen ct-str list-push end
@@ -269,6 +283,7 @@ word print-options
         end
         help if about if about option-help end usage end
         vers if print-version 0 exit end
+        comp if comp dup strlen completion-option end
         expl if expl dup strlen explain end
         integ if check-integrity end
         docs if
@@ -366,25 +381,6 @@ word art-conflict
     end
 end
 
-# --run or --dbg, the first given (0 0 for neither).
-[*] -> [*, addr:ptr | n:int]
-word run-given
-    "--run" given? if "--run" ret end
-    "--dbg" given? if "--dbg" ret end
-    0 0
-end
-
-# --strip or --small, the first given (0 0 for neither).
-[*] -> [*, addr:ptr | n:int]
-word strip-given
-    "--strip" given? if "--strip" ret end
-    "--small" given? if "--small" ret end
-    0 0
-end
-
-[*] -> [* | bool]
-word ct-run-given? "--ct-run-main" given? "--script" given? or end
-
 # The ops' places kept, as for --dump-cfg (1), when what is written with
 # the code needs them.
 [*] -> [*]
@@ -394,143 +390,21 @@ word ops-places
 end
 
 # Options that contradict each other, or that mean nothing with the
-# artifact asked for: an error (exit status 2) for the first one found, in
-# the order of the checks here.
+# artifact asked for: an error (exit status 2), by the rules of the table
+# (stdlib/meta/compiler_options.sl).
 [*] -> [*]
 word check-option-combinations
-    art-kind @ 0 == art-kind @ 2 <
-    let isexe islinked in
-        "--repl" given? if
-            # (the last pushed is checked first)
-            "--leak-check" "--script" "--ct-run-main" "--no-artifact" "--check" "--watch" "--artifact" "--dbg"
-            "--run" "--emit-tokens" "--emit-ir" "--emit-asm" "-o"
-            13 for
-                2dup given? if "--repl" 2swap "--repl builds no program" conflict end
-                2drop
-            end
-        end
-        "--build" given? if
-            "--check" "--leak-check" "--script" "--ct-run-main" "--no-artifact" "--watch" "--artifact"
-            "--dbg" "--run" "--emit-tokens" "--emit-ir" "--emit-asm" "-o"
-            13 for
-                2dup given? if "--build" 2swap "--build builds the script into the cache and runs it" conflict end
-                2drop
-            end
-        end
-        strip-given
-        let sa sn in
-            sn 0 > "--debug" given? and if
-                ct-tb-n @
-                let s in
-                    sa sn tb-append " drops the debug information --debug adds" tb-append
-                    sa sn "--debug" ct-tb s + ct-tb-n @ s - conflict
-                end
-            end
-        end
-        "--dbg" given? "--run" given? and if "--dbg" "--run" "--dbg runs the program itself, under gdb" conflict end
-        run-given
-        let ra rn in
-            rn 0 > if
-                "--emit-asm" given? if ra rn "--emit-asm" "--emit-asm writes the assembly instead of a program" conflict end
-                "--emit-ir" given? if ra rn "--emit-ir" "--emit-ir prints the IR instead of building a program" conflict end
-                "--emit-tokens" given? if
-                    ra rn "--emit-tokens" "--emit-tokens prints the tokens instead of building a program" conflict
-                end
-                "--leak-check" given? if ra rn "--leak-check" "--leak-check runs the program itself, traced" conflict end
-                isexe not if "--run/--dbg are only available when --artifact exe is selected" die-opt end
-                "--no-artifact" given? "--check" given? or "--script" given? or if
-                    "--run/--dbg are not available with --no-artifact" die-opt
-                end
-            end
-        end
-        "--check" given? if
-            # (the last pushed is checked first)
-            "--watch" "--leak-check" "--script" "--ct-run-main" "--emit-tokens" "--emit-ir" "--emit-asm" "-o"
-            8 for
-                2dup given? if "--check" 2swap "--check builds and runs nothing" conflict end
-                2drop
-            end
-            "--no-stack-check" given? if
-                "--check" "--no-stack-check" "--no-stack-check turns off the stack-effect checks" conflict
-            end
-            "--no-extern-type-check" given? if
-                "--check" "--no-extern-type-check" "--no-extern-type-check turns off the C argument checks" conflict
-            end
-            "--fast-build" given? if "--check" "--fast-build" "--fast-build turns the checks off" conflict end
-        end
-        "--libc" given? "--leak-check" given? ct-run-given? or and if
-            "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
-        end
-        ct-run-given? isexe not and if "--ct-run-main requires --artifact exe" die-opt end
-        "--coverage" given? isexe not and if
-            "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt
-        end
-        "--profile" given? isexe not and if "--profile" "only a program (--artifact exe) is profiled" art-conflict end
-        "--heap-profile" given? if
-            isexe not if "--heap-profile" "only a program (--artifact exe) is profiled" art-conflict end
-            "--profile" given? if "--heap-profile" "--profile" "each needs the program to itself: build it once with each" conflict end
-            mc-on? if "--heap-profile" "--check-memory" "each has the allocators to itself: build it once with each" conflict end
-            "--leak-check" given? if "--heap-profile" "--leak-check" "the profile's own memory would be its leak (l2prof --heap --leaks reports what was not freed)" conflict end
-        end
-        "--leak-check" given? if
-            "--profile" given? if "--profile" "--leak-check" "l2prof.out, open while the program runs, would be its leak: build it once with each" conflict end
-            "--coverage" given? if "--coverage" "--leak-check" "the counters mapped to l2cov.out would be the program's leak: build it once with each" conflict end
-        end
-        "--pie" given? isexe not and if
-            "--pie" "only a program (--artifact exe) is linked position-independent by it" art-conflict
-        end
-        islinked not if
-            strip-given dup 0 > if "an object or a static library is not linked" art-conflict end 2drop
-            "-Wl," "-L" "-l"
-            3 for
-                2dup given? if "an object or a static library is not linked" art-conflict end
-                2drop
-            end
-            opt-linkf @ if opt-linkf @ dup strlen "an object or a static library is not linked" art-conflict end
-        end
-        "--ct-argv" given? ct-run-given? not and "--leak-check" given? not and if
-            "--ct-argv needs --ct-run-main, --script or --leak-check (the arguments of a program --run runs go after --)" die-opt
-        end
-        "--c-abi" given? "--sysv-wrappers" given? or isexe and if
-            "--c-abi requires --artifact shared, static, obj or module" die-opt
-        end
-        hd-check-options
-        isexe if
-            "--extern-runtime" given? if "--extern-runtime" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
-            "--library-dce" given? if "--library-dce" "it is for a library (--artifact shared, static, obj or module)" art-conflict end
-        end
-        "--fast-build" given? opt-olev @ 2 >= and if
-            ct-tb-n @
-            let s in
-                "-O" tb-append opt-olev @ 1 - tb-dec
-                "--fast-build" ct-tb s + ct-tb-n @ s - "--fast-build compiles without optimizations" conflict
-            end
-        end
-        "--hot-words" given? if
-            "--fast-build" given? if "--hot-words" "--fast-build" "--fast-build does no inlining" conflict end
-            opt-olev @ 1 == if "--hot-words" "-O0" "-O0 does no inlining" conflict end
-            "--no-auto-inline" given? if
-                "--hot-words" "--no-auto-inline" "--no-auto-inline turns inlining off" conflict
-            end
-        end
-        "--o3-fallbacks" given? opt-o3 @ 0 == and if
-            "--o3-fallbacks needs -O3, whose words it lists" die-opt
-        end
-        "--profile-use" given? opt-o3 @ 0 == and if
-            "--profile-use needs -O3, whose code it steers" die-opt
-        end
-        "--profile-layout" given? if
-            opt-pgo @ 0 == if "--profile-layout needs --profile-use, whose profile it goes by" die-opt end
-            opt-pgo @ 1 PgoFile.layout!
-        end
-        "--events-stream" given? "--no-events" given? and if
-            "--events-stream cannot be combined with --no-events" die-opt
-        end
-        "--events-stream" given? "--no-events-json" given? and if
-            "--events-stream cannot be combined with --no-events-json" die-opt
-        end
-        "--events-filter" given? "--events-stream" given? not and if "--events-filter needs --events-stream" die-opt end
+    opt-given @ 0 == if ret end
+    strlist_new
+    opt-given @ CtList.count@ for i in opt-given @ i list-text strlist_push end
+    art-text options_refused
+    let a n in n if a n die-opt end a n str_free end
+    # (a file for the linker is no option)
+    art-kind @ 2 >= opt-linkf @ and if
+        opt-linkf @ dup strlen "an object or a static library is not linked" art-conflict
     end
+    "--profile-layout" given? if opt-pgo @ 1 PgoFile.layout! end
+    opt-hdr @ if c-cbs 1 ! end
 end
 
 # Not one of the options (L2_COMMAND: the l2 command they were given to).

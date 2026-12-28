@@ -11,11 +11,12 @@
 #   import meta/options.sl
 #   import meta/default.sl as default
 #
-#   embed OURS "ours.txt"           # written as stdlib/meta/options.txt is
-#
 #   word main
-#       OURS options_add
-#       "--no-gs" options_remove    # nobody here may use it
+#       "Our project" options_heading
+#       "--server" option_new
+#           "the build for the servers" option_short
+#           "--debug" "the servers get what is done" option_excludes
+#       "--no-gs" option_remove     # nobody here may use it
 #       default.default-args let args in
 #           args "--server" default.default-take if
 #               args "-O3" default.default-add "-DSERVER" default.default-add args!
@@ -25,7 +26,7 @@
 #   end
 #
 # --help then lists --server with the compiler's own options, --server --help
-# tells about it, and --no-gs is an unknown option.
+# tells about it, --server --debug is refused, and --no-gs is an unknown option.
 #
 # (imported, its main is the importing program's: write `as`.)
 
@@ -36,13 +37,6 @@ import str.sl
 # (by its path: the project it is run in may have a build.sl of its own)
 import stdlib/build.sl
 import meta/options.sl
-
-# The program's arguments, a string list.
-[*] -> [* | args:List(str)]
-word default-args
-    strlist_new
-    argc 1 - 0 max for i in i 1 + arg strlist_push end
-end
 
 private
     # How many of the arguments are the compiler's: those before a `--`.
@@ -63,24 +57,19 @@ private
     # any of its names), -1: it was not given.
     [*, args:List(str) | name:str] -> [* | i:int]
     word place-of
-        OptionInfo.size alloc OptionInfo.size alloc
-        let args:List(str) name:str asked:OptionInfo o:OptionInfo in
-            name asked option_find not if "" asked.names! end
-            -1 0
-            let found i in
+        let args:List(str) name:str in
+            name option_find -1 0
+            let asked found i in
                 while i args before-dashes < do
                     args i strlist_get let a n in
                         n 2 >= and-if a u8@ '-' == end if
-                            a n option_name name streq or-if
-                                a n option_name o option_find and-if o.names@ drop asked.names@ drop == end
-                            end if i found! end
+                            a n option_name name streq or-if asked 0 != and-if a n option_name option_find asked == end end if i found! end
                             # (the next one may be this one's value)
                             i 1 + args strlist_len < and-if a n args i 1 + strlist_get option_takes_next? end if 1 i+! end
                         end
                     end
                     1 i+!
                 end
-                asked OptionInfo.size free o OptionInfo.size free
                 found
             end
         end
@@ -94,6 +83,45 @@ word default-help?
         args before-dashes for i in args i strlist_get is? ["-h" | "--help"] if 1 ret end end
         0
     end
+end
+
+private
+    # What the options given exclude or need is said, exit 2.  (The compiler
+    # says so too, but knows none of a metaprogram's own.)
+    [* | args:List(str)] -> [*]
+    word check-together
+        strlist_new 0
+        let args:List(str) given i in
+            "exe" let artifact:str in
+                while i args before-dashes < do
+                    args i strlist_get let a n in
+                        n 2 >= and-if a u8@ '-' == end if
+                            given a n option_name strlist_push given!
+                            i 1 + args strlist_len < and-if a n args i 1 + strlist_get option_takes_next? end if
+                                1 i+!
+                                a n "--artifact" streq if args i strlist_get artifact! end
+                            elif a n "--artifact=" starts_with? if a 11 + n 11 - artifact! end
+                        end
+                    end
+                    1 i+!
+                end
+                given artifact options_refused let why n in
+                    n if "[error] " ewrite_buf why n eputs 2 exit end
+                    why n str_free
+                end
+            end
+            given strlist_free
+        end
+    end
+end
+
+# The program's arguments, a string list.  Options that do not go together, by
+# what was said of them, are an error, exit 2 (not with --help).
+[*] -> [* | args:List(str)]
+word default-args
+    strlist_new
+    argc 1 - 0 max for i in i 1 + arg strlist_push end
+    dup default-help? not if dup check-together end
 end
 
 # An option (or its value) put after the compiler's arguments, before a `--`:
@@ -200,6 +228,22 @@ private
         end
     end
 
+    # --completion bash: what makes the shell complete these options; -1 when
+    # it is not asked for (another shell's is the compiler's error).
+    [* | args:List(str)] -> [* | status:int]
+    word completion-asked
+        let args:List(str) in
+            args "--completion" place-of let i in
+                i 0 < if -1 ret end
+                args i strlist_get "--completion=bash" streq or-if
+                    i 1 + args strlist_len < and-if args i 1 + strlist_get "bash" streq end
+                end not if -1 ret end
+            end
+            8192 strbuf_new "l2s" options_completion let sb in sb strbuf_str write_buf sb strbuf_free end
+            0
+        end
+    end
+
     # An option that was taken away among the arguments: said so (true).
     [* | args:List(str)] -> [* | bool]
     word gone-given?
@@ -217,12 +261,13 @@ private
 end
 
 # Runs the compiler on the arguments (a string list, without the program's
-# name) as they are, on the program's terminal: its exit status.  --help is
-# answered from the table of the options, those added to it too.
+# name) as they are, on the program's terminal: its exit status.  --help and
+# --completion are answered here, with the metaprogram's own options.
 [* | args:List(str)] -> [* | status:int]
 word default-main
     let sl:List(str) in
         sl help-asked dup 0 >= if ret end drop
+        sl completion-asked dup 0 >= if ret end drop
         sl gone-given? if 2 ret end
         compilation-new
         sl strlist_len for i in sl i strlist_get compilation-argument end

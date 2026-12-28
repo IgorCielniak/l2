@@ -1009,10 +1009,15 @@ end
 [*] -> [*]
 word own-options
     fresh-w
-    "w/ours.txt" "=== Our project\n~~~ --server\n: none\n| the build for the servers\n--server\nAs they want it: %c app.sl --server\n~~~ --name -N\n: value NAME\n| what it is called\n--name NAME\n" write-scratch 2drop
-    "w/ours.sl" "import stdlib.sl\nimport meta/options.sl\nimport meta/default.sl as default\nembed OURS \"ours.txt\"\n
+    "w/ours.sl" "import stdlib.sl\nimport meta/options.sl\nimport meta/default.sl as default\n
 word main
-    OURS options_add \"--no-gs\" options_remove
+    \"Our project\" options_heading
+    \"--server\" option_new \"the build for the servers\" option_short
+        \"--server\nAs they want it: %c app.sl --server\" option_long \"--debug\" \"it is for what is done\" option_excludes
+    \"--name -N\" option_new OPT_VALUE \"NAME\" option_value \"what it is called\" option_short
+    \"--color\" option_new OPT_VALUE \"C\" option_value \"red green\" option_values
+        \"--server\" \"--color needs --server\" option_needs
+    \"--no-gs\" option_remove
     default.default-args let args in
         args \"--server\" default.default-take if args \"-O3\" default.default-add \"-DBIG\" default.default-add args! end
         args \"--name\" default.default-take-value if puts else 2drop end
@@ -1037,7 +1042,7 @@ end
 test "--help of a metaprogram with options of its own"
     own-options
     "--metaprogram ours.sl --help" meta-bare
-    code 0 assert= out "\nOur project:\n  --server            the build for the servers\n  --name, -N NAME     what it is called\n\nWhat is built:\n  -o OUTPUT " assert-contains
+    code 0 assert= out "\nOur project:\n  --server            the build for the servers\n  --name, -N NAME     what it is called\n  --color C\n\nWhat is built:\n  -o OUTPUT " assert-contains
     out "--no-gs" contains? 0 assert=
     out "  --no-dce " assert-contains
     "--metaprogram ours.sl --server --help" meta-bare
@@ -1046,6 +1051,14 @@ test "--help of a metaprogram with options of its own"
     code 2 assert= err "[error] unknown option: --no-gs (l2s --help lists them)\n" assert-str=
     "--metaprogram ours.sl a.sl --name" meta-in
     code 2 assert= err "[error] argument --name: expected one argument\n" assert-str=
+    "--metaprogram ours.sl a.sl --server --debug" meta-in
+    code 2 assert= err "[error] --server cannot be used with --debug: it is for what is done\n" assert-str=
+    "--metaprogram ours.sl a.sl --color red" meta-in
+    code 2 assert= err "[error] --color needs --server\n" assert-str=
+    "--metaprogram ours.sl --help --name" meta-bare
+    code 0 assert= out "--name, -N NAME     what it is called" assert-contains
+    "--metaprogram ours.sl --completion bash" meta-bare
+    code 0 assert= out "--color) COMPREPLY=($(compgen -W \"red green\" -- \"$cur\")); return ;;" assert-contains
 end
 
 test "a compilation through a metaprogram"

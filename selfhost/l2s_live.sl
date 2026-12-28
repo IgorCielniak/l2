@@ -21,20 +21,10 @@ global live-source      # the library's: a line of a file among them
 global live-open        # the library's: finds a file among those embedded
                         # ([*, path:any | n:int] -> [* | fd:any], fd < 0: not there), 0 none
 
-# What --live means for the other options, and those it cannot be given with.
+# What --live means for the other options.
 [*] -> [*]
 word live-options
     opt-live @ 0 == if ret end
-    "--check-memory=full" "--profile" "--coverage" "--small" "--strip" "--leak-check" "--script" "--ct-run-main"
-    "--repl" "--build" "--check-threads" "--check-threads=order"
-    12 for
-        2dup given? if "--live" 2swap "a program built to be changed while it runs has no such build" conflict end
-        2drop
-    end
-    art-kind @ 0 != if "--live" "only a program (--artifact exe) can be changed while it runs" art-conflict end
-    opt-olev @ 3 >= if
-        "--live" opt-olev @ 4 == if "-O3" else "-O2" end "the code of -O2 and -O3 relies on what the words it calls are" conflict
-    end
     opt-wt 1 ! no-dce 1 ! opt-noai 1 !
     # (in reach of the code compiled in it: see libl2s_live.sl)
     opt-pie 1 !

@@ -657,12 +657,17 @@ import stdlib.sl
 import meta/options.sl
 import meta/default.sl as default
 
-embed OURS "ours.txt"
-
 [*] -> [* | status:int]
 word main
-    OURS options_add
-    "--no-gs" options_remove
+    "Our project" options_heading
+    "--server" option_new
+        "the build for the servers" option_short
+        "--server\n-O3, with SERVER defined." option_long
+        "--debug" "the servers get what is done" option_excludes
+    "--name -N" option_new
+        OPT_VALUE "NAME" option_value
+        "what the program calls itself" option_short
+    "--no-gs" option_remove
     default.default-args let args in
         args "--server" default.default-take if
             args "-O3" default.default-add "-DSERVER" default.default-add args!
@@ -672,35 +677,32 @@ word main
 end
 ```
 
-`tools/ours.txt` says what the options are, in the form of the compiler's own table,
-[stdlib/meta/options.txt](../../stdlib/meta/options.txt):
-
-```
-=== Our project
-~~~ --server
-: none
-| the build for the servers
---server
--O3, with SERVER defined.
-examples:
-  %c app.sl --server
-```
-
-`===` starts a heading, `~~~` an option with all its names, `:` says what comes after it (`none`,
-`value NAME`, or a value only when the next argument looks like one: `path`, `file`, `number`),
-`|` is its line in `--help`, and the rest is what `--help --server` prints. `--help` then lists
-your options with the compiler's, and an option taken away with `options_remove` is unknown.
-The compiler itself reads its command line by the same table.
+An option is said once, in L2: `option_new` starts it, with all of its names, and the words after
+it say the rest. The compiler's own are written the same way, in
+[stdlib/meta/compiler_options.sl](../../stdlib/meta/compiler_options.sl), and the compiler reads
+its command line and prints `--help` by them. `--help` lists your options with the compiler's,
+`--server --help` tells about one, `--server --debug` is an error (`[error] --server cannot be
+used with --debug: the servers get what is done`), and an option taken away with `option_remove`
+is unknown. `--completion bash` prints what makes the shell complete them all:
+`eval "$(l2s --completion bash)"`.
 
 | Word | Effect | |
 |---|---|---|
-| `options_add` | `[*, addr:ptr \| n:int] -> [*]` | options added; one that is there already is replaced |
-| `options_remove` | `[* \| name:str] -> [*]` | an option taken away |
-| `default-args` | `[*] -> [* \| args:List(str)]` | the arguments |
+| `options_heading` | `[* \| text:str] -> [*]` | the options after it are listed under that heading |
+| `option_new` | `[* \| names:str] -> [*]` | an option, its names with a blank between them; one that is there already is replaced |
+| `option_value` | `[*, kind:int \| arg:str] -> [*]` | what comes after it: `OPT_VALUE`, or a value only when the next argument looks like one, `OPT_PATH`, `OPT_FILE`, `OPT_NUMBER`; and what the help calls it |
+| `option_values` | `[* \| list:str] -> [*]` | the values there are, for the shell |
+| `option_short` | `[* \| text:str] -> [*]` | its lines in `--help` |
+| `option_long` | `[* \| text:str] -> [*]` | what `--help OPTION` prints (`%c` is `l2s`) |
+| `option_excludes` | `[*, list:str \| why:str] -> [*]` | options it cannot be given with, or kinds of `--artifact` |
+| `option_refuses` | `[*, list:str \| text:str] -> [*]` | the same, with all of the error |
+| `option_needs` | `[*, list:str \| text:str] -> [*]` | it needs one of these, else the error |
+| `option_remove` | `[* \| name:str] -> [*]` | an option taken away |
+| `default-args` | `[*] -> [* \| args:List(str)]` | the arguments; options that do not go together are an error, exit status 2 |
 | `default-take` | `[*, args:List(str) \| name:str] -> [* \| given:bool]` | whether an option of yours was given, by any of its names; it is taken out |
 | `default-take-value` | `[*, args:List(str) \| name:str] -> [*, value:str \| given:bool]` | the same for one with a value |
 | `default-add` | `[*, args:List(str) \| text:str] -> [* \| args:List(str)]` | an option for the compiler, put before a `--` |
-| `default-main` | `[* \| args:List(str)] -> [* \| status:int]` | `--help`, or the compile |
+| `default-main` | `[* \| args:List(str)] -> [* \| status:int]` | `--help`, `--completion`, or the compile |
 
 `compilation-exec` runs a compilation on the program's own terminal, as
 `default-main` does; `compilation-run` keeps what the compiler reports as records.

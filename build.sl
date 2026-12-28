@@ -709,7 +709,7 @@ end
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
-        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input
+        "selfhost/*.sl" build-glob target-inputs "stdlib/**/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input
         "SEED" "selfhost/seed/l2s" option target-input
     end
 end

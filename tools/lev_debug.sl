@@ -22,26 +22,26 @@ import is.sl
 # string; 0: none), l2db's number for it (0: none), and 1 when l2db has no
 # code for the line.
 struct Bp
-    field buf 8
-    field mark 8
-    field cond 8
-    field condn 8
-    field num 8
-    field nocode 8
+    field buf
+    field mark
+    field cond
+    field condn
+    field num
+    field nocode
 end
 
 # A file's text as the program was built from it, and the lines of the two
 # texts that are the same: b2c and c2b, made again when a text changed (chg:
 # g_changes then).  In c2b a new line has -1.
 struct Dsrc
-    field buf 8
-    field seq 8                 # the change the buffer was at when it had this text (-1: not known)
-    field text 8
-    field textn 8
-    field head 8                # how many lines both start with; for those after them, up
-    field b2c 8                 # to the lines both end with, where each is now, and
-    field c2b 8                 # which one each is of (-1: a new one), counted from there
-    field chg 8
+    field buf
+    field seq                   # the change the buffer was at when it had this text (-1: not known)
+    field text
+    field textn
+    field head                  # how many lines both start with; for those after them, up
+    field b2c                   # to the lines both end with, where each is now, and
+    field c2b                   # which one each is of (-1: a new one), counted from there
+    field chg
 end
 
 # What an answer is for (g_dbg_waits).

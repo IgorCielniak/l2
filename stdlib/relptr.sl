@@ -341,12 +341,12 @@ end
 # struct type and address, so a file whose pointers go in circles ends too.
 
 struct __RelCheck
-    field base 8 field len 8
-    field ok 8
-    field work 8                # a da_: visit word, address, visit word, address ...
-    field types 8               # a da_: visit word, a bit for each byte of the block
-    field arrays 8              # an hm_: arrays seen (type and place) -> how many elements
-    field budget 8              # how many elements of arrays may still be looked at
+    field base field len
+    field ok
+    field work                  # a da_: visit word, address, visit word, address ...
+    field types                 # a da_: visit word, a bit for each byte of the block
+    field arrays                # an hm_: arrays seen (type and place) -> how many elements
+    field budget                # how many elements of arrays may still be looked at
 end
 
 [* | v:__RelCheck] -> [* | bytes:int]

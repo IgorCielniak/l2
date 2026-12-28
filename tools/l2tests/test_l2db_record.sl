@@ -302,7 +302,7 @@ end
 
 const CRASH "import stdlib.sl
 import gvars.sl
-struct Node field next 8 field val 8 end
+struct Node field next field val end
 global g_head
 word push-node
     let v in

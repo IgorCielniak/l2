@@ -1138,7 +1138,7 @@ import stdlib.sl
 import template.sl
 
 template Best(T) needs T.less
-  struct Best field any i64 field v 8 end
+  struct Best field any i64 field v end
 
   [*] -> [* | b:Best]
   word Best.new Best.size alloc as Best dup 0 Best.any! end
@@ -1187,7 +1187,7 @@ end
 
 `make Winner Best(Player)` compiles the template's definitions with `Winner` for `Best`
 and `Player` for `T`: `Winner.see` calls `Player.less`. `int.less` comes with
-`template.sl`. The value is a cell, `field v 8`, as a `Player` is the address of one;
+`template.sl`. The value is a cell, `field v`, as a `Player` is the address of one;
 `as T` says what it is when it is read. A mistake in the template is shown at its line,
 with the `make` that made the word. [The reference](../reference/types.md#templates-templatesl)
 has the rules.

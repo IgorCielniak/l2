@@ -341,14 +341,14 @@ end
 test "-W unused and a struct's words"
     "st.sl" "import stdlib.sl
 struct P
-    field x 8
+    field x
     field y 4
 end
 cstruct Q cfield a i64 cfield b i32 end
 cunion U cfield a i64 cfield b i32 end
 struct Idle
-    field a 8
-    field b 8
+    field a
+    field b
 end
 word main P.size alloc dup 5 P.x! P.x@ puti Q.b.offset puti &U.size drop 0 end
 " "-W unused" check-scratch
@@ -907,7 +907,7 @@ test "-W unused after an :asm body with a quote in a comment"
 :asm one {
     mov eax, 1          ; the caller's
 } ;
-struct P field a 8 end
+struct P field a end
 word p-at P.a@ end
 word idle 1 end
 [*] -> [* | n:int:rax]

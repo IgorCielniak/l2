@@ -764,6 +764,8 @@ test "the analysis: a local named kind, a field named struct, a str's two cells"
 struct Tok
     field kind int
     field struct int
+    field end
+    field cell
     field next int
 end
 word f 3 let kind in
@@ -779,6 +781,8 @@ word h \"ab\" g end
     out
     2dup "Tok.struct@" assert-contains
     2dup "Tok.next@" assert-contains
+    2dup "Tok.end@" assert-contains
+    2dup "Tok.cell! 7 a.sl:6 [*, Tok | any] -> [*]" assert-contains
     2dup "Tok.size 7 a.sl:2" assert-contains
     2dup "\nint " assert-not-contains
     "\nTok.size 5" assert-not-contains
@@ -979,7 +983,7 @@ end
 word leak-text
     "import lib.sl
 import nowhere.sl
-struct P field x 8 field y 8 end
+struct P field x field y end
 struct Q field p P field n u32 field arr u8 16 end
 cstruct R cfield a int cfield b ptr end
 extern int puts2(const char *s, int n)

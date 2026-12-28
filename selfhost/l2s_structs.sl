@@ -201,7 +201,7 @@ end
 
 # ---- Reading a field
 #
-# `field NAME TYPE [COUNT]`: TYPE a number of bytes, a type (i8 ... f64), a
+# `field NAME [TYPE [COUNT]]`: TYPE a number of bytes (8 when there is none), a type (i8 ... f64), a
 # struct read before, NAME* (a pointer to a struct, which may come later)
 # or a kind of one cell, or one of two cells K with words K@ and K!.
 
@@ -222,7 +222,7 @@ word sf-type-error
             struct-name @ struct-name-len @ tb-append "' cannot be a '" tb-append tok @ tok-len @ tb-append
             "': it takes " tb-append k kd-cells tb-dec
             " cells" tb-append
-            k K-STR == if "; use a ptr and an i64" elif k kd-cells 2 == if
+            k K-STR == if ": import str.sl, which has the words for it" elif k kd-cells 2 == if
                 ", and there are no words " tb-append tok @ tok-len @ tb-append "@ and " tb-append
                 tok @ tok-len @ tb-append "!"
             else "" end
@@ -412,6 +412,12 @@ word field-read
             end
         end
         fa fn sf-after-open? if off ret end
+        # (no type: 8 bytes, a cell of which nothing is known)
+        peek-token let a n in a n "field" s= or-if a n "end" s= end end if
+            fa fn off 8 1 -1 -1 "8" sf-add
+            sf-n @ 1 - sf-ent 0 FieldRec.lazy!
+            off 8 + ret
+        end
         token
         sf-code-type
         let ta tn in

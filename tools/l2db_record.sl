@@ -58,37 +58,37 @@ const W_END 255                 # (no more)
 # A copy
 struct Ck
     field pid Pid
-    field ev 8                  # the next system call's number
-    field from 8                # the copy before (0: none), and
-    field ways 8                # the way from it to this one,
-    field back 8                # and back again
-    field cut 8                 # 1: nothing leads here from the place before (see the top); 2: nor is
+    field ev                    # the next system call's number
+    field from                  # the copy before (0: none), and
+    field ways                  # the way from it to this one,
+    field back                  # and back again
+    field cut                   # 1: nothing leads here from the place before (see the top); 2: nor is
                                 # it known what happened in between (rc-anew)
-    field time 8                # when it was made
-    field link 8                # the copy of g_rc_cks it is after (itself, when it is one)
-    field li 8                  # how far it is on the way to the next one: which way,
-    field lrem 8                # and how often still
-    field thrs 8                # its threads (a dyn_arr of Rt; 0: it has one), and
-    field cur 8                 # the one it is
-    field wi 8                  # (a window's copy: as li and lrem, on the window's way)
-    field wrem 8
-    field came 8                # g_rp_came there
+    field time                  # when it was made
+    field link                  # the copy of g_rc_cks it is after (itself, when it is one)
+    field li                    # how far it is on the way to the next one: which way,
+    field lrem                  # and how often still
+    field thrs                  # its threads (a dyn_arr of Rt; 0: it has one), and
+    field cur                   # the one it is
+    field wi                    # (a window's copy: as li and lrem, on the window's way)
+    field wrem
+    field came                  # g_rp_came there
 end
 
 # A way being gone
 struct Cursor
-    field ways 8                # 0: none
-    field i 8                   # (in ways)
-    field rem 8
+    field ways                  # 0: none
+    field i                     # (in ways)
+    field rem
 end
 
 # A place shown, by its number
 struct Place
-    field ck 8
-    field ways 8
-    field back 8
-    field addr 8
-    field hide 8
+    field ck
+    field ways
+    field back
+    field addr
+    field hide
 end
 
 # What a process in the past did

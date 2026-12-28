@@ -12,7 +12,7 @@ import derive.sl
 import template.sl
 struct Point field x i32 end
 template Box(T)
-    struct Box field v 8 end
+    struct Box field v end
     # The T in a Box.
     [* | b:Box] -> [* | v:T]
     word Box.get Box.v@ end
@@ -90,7 +90,7 @@ end
 
 test "errors in the words made name the template and the make"
     "bad" "template Q(T)
-    struct Q field v 8 end
+    struct Q field v end
     word Q.a Q.zork end
     word Q.b 1 let x:Zz in x end end
     word Q.c
@@ -134,7 +134,7 @@ word main A.a 0 end
 end
 
 test "warnings of the words made"
-    "w" "struct Vec field x 8 end
+    "w" "struct Vec field x end
 type Metres int
 template Q(T)
     struct Q field v T end
@@ -343,7 +343,7 @@ end
 test "in the REPL"
     l2s "--repl" cmd_arg "import template.sl
 template Box(T)
-    struct Box field v 8 end
+    struct Box field v end
     # The T in a Box.
     [* | b:Box] -> [* | v:T]
     word Box.get Box.v@ end
@@ -358,7 +358,7 @@ template U(T) needs T.hash
     word U.h T.hash end
 end
 struct Pt
-    field x 8
+    field x
 end
 make PU U(Pt)
 word Pt.hash drop 7 end

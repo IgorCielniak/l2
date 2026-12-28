@@ -67,7 +67,7 @@ struct S
   field a 1
   field b 2
   field c 4
-  field d 8
+  field d
   field e i8
   field f u8
   field g i16
@@ -161,7 +161,7 @@ struct T
   field a u8
   field b i16
   field c u32
-  field d 8
+  field d
   field e i8
   field f 3
   field g f32
@@ -283,7 +283,7 @@ word main 7 9 P.x! 0 end
     err "'P.x.addr' is its address" assert-contains
     "odd" "import stdlib.sl
 struct P
-  field w 8
+  field w
   field x 3
   field y 0
 end
@@ -1357,8 +1357,8 @@ word assert-prog
     let full in
         "import stdlib.sl
 struct Pair
-    field a 8
-    field b 8
+    field a
+    field b
 end
 const N 5
 word sq dup * end
@@ -1505,7 +1505,7 @@ test "--emit-structs lists the structs and their fields"
 struct __Own field a 3 end
 " write-scratch 2drop
     "sts.sl" "import geo.sl as geo
-struct Node field id 8 field w f32 field name 24 field prev ptr end
+struct Node field id field w f32 field name 24 field prev ptr end
 cstruct C cfield a int cfield s char* cfield arr int 4 cfield next struct C * end
 cunion U
     cfield i int    # a comment

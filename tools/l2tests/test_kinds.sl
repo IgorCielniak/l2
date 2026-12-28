@@ -52,7 +52,7 @@ const KINDS "type Fd int
 type Span (ptr int)
 type Both (Span Fd)
 type Fd int
-struct Point field x 8 field y 8 end
+struct Point field x field y end
 cstruct CP cfield a int end
 type Origin Point
 type Path str
@@ -217,7 +217,7 @@ test "kinds of an imported file: as, only and private"
     "m.sl" "import stdlib.sl
 type Fd int
 type Span (ptr int)
-struct Pt field x 8 end
+struct Pt field x end
 private
     type Loc (int int)
     [*] -> [* | l:Loc]
@@ -320,10 +320,10 @@ test "errors"
     "type A int\ntype A ptr" "type 'A' is already defined as int" fails
     err "bad.sl:3:6" assert-contains
     "type A (int ptr)\ntype A (int int)" "type 'A' is already defined as (int ptr)" fails
-    "struct P field x 8 end\ntype P int" "type 'P' is already defined as a pointer type" fails
+    "struct P field x end\ntype P int" "type 'P' is already defined as a pointer type" fails
     "word m 3 as end" "error[parser-kind-invalid]: 'as' needs a type after it" fails
     "word m 3 as Itn end" "unknown type 'Itn'" fails
-    "struct Point field x 8 end\nword m let a:Piont in a end end" "unknown type 'Piont'; did you mean 'Point'?" fails
+    "struct Point field x end\nword m let a:Piont in a end end" "unknown type 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains
     "type Two (int int)\nstruct S field a Two end" "the field 'a' of 'S' cannot be a 'Two': it takes 2 cells, and there are no words Two@ and Two!" fails
     "type Z (int int int)\nword m let q:Z in end end" "a local holds one or two cells; a Z takes 3" fails
@@ -338,7 +338,7 @@ word checked
         "chk" "import float.sl
 type Fd int
 type Seq (ptr int)
-struct Point field x 8 field r f64 field b u8 field next ptr end
+struct Point field x field r f64 field b u8 field next ptr end
 struct Other field o i64 end
 [*, fd:Fd | s:str] -> [* | n:int]
 word fd_w drop 2drop 1 end
@@ -417,7 +417,7 @@ type Tcp Socket
 type Path str
 type Dir Path
 type Name str
-struct Point field x 8 end
+struct Point field x end
 type Corner Point
 [* | f:Fd] -> [*]
 word fd drop end
@@ -749,7 +749,7 @@ end
 word stack-at
     let b bn a an in
         "cp" "type Fd int
-struct Point field x 8 end
+struct Point field x end
 [*, a:any | n:int] -> [* | r:any]
 word w " b bn "@:" "#:" replace str_cat "\nend\nword main 1 2 w drop 0 end\n" str_cat a an build
         code 0 assert=
@@ -803,7 +803,7 @@ end
 word floats
     "import float.sl
 type Meters float
-struct P field x 8 field r f64 end
+struct P field x field r f64 end
 [*, float | y:float] -> [* | r:float]
 word norm let x y in x x *. y y *. +. fsqrt end end
 [* | float] -> [* | r:float]

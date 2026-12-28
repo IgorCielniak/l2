@@ -1084,7 +1084,7 @@ word snippets-31
 word cd ct-parser-collect-definitions puti list-length puti cr end\nimmediate compile-only\ncd form a word b end end" "1 puti cr" snip
     "ct-parser-collect-definitions" "word cd ct-parser-collect-definitions puti dup list-length for i in dup i list-get list-length puti end drop cr end
 immediate compile-only
-cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word 8 end macro m (x) `end word` emit ;
+cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word end macro m (x) `end word` emit ;
   [*] -> [*]
   :asm n { nop } ; const c 5
   extern int f(int word)
@@ -1121,7 +1121,7 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-types" "word pm drop ct-program-types list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-type-last" "struct Tl field x 8 end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
+    "ct-type-last" "struct Tl field x end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
     "ct-program-events?" "word pe ct-program-events? puti cr end\nimmediate compile-only" "pe" snip
     "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

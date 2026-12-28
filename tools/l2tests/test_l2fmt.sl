@@ -162,8 +162,8 @@ test "a field called as a word that opens a block"
 end
 
 test "derive for a type is no loop"
-    "derive eq hash for Point\nword f\n1\nend\nstruct P field x 8 end derive eq\nword g\n3 for\n1\nend\nend\n" format
-    "derive eq hash for Point\nword f\n    1\nend\nstruct P field x 8 end derive eq\nword g\n    3 for\n        1\n    end\nend\n" assert-str=
+    "derive eq hash for Point\nword f\n1\nend\nstruct P field x end derive eq\nword g\n3 for\n1\nend\nend\n" format
+    "derive eq hash for Point\nword f\n    1\nend\nstruct P field x end derive eq\nword g\n    3 for\n        1\n    end\nend\n" assert-str=
 end
 
 test "let blocks"

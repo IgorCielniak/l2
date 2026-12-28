@@ -2384,7 +2384,7 @@ struct LeakRegs
     field r8 int
     field rax int
     field rcx int
-    field rdx 8
+    field rdx
     field rsi int
     field rdi int
     field nr int            # the system call

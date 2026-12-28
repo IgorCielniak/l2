@@ -54,11 +54,11 @@ const K_NOTE 2      # a line <!-- ... -->: its text
 const K_TEXT 3      # any other line that is not empty
 
 struct Piece
-    field kind 8
+    field kind
     field tag ptr       # a fence's language, or the note
-    field tag_len 8
+    field tag_len
     field text ptr      # a fence's text
-    field text_len 8
+    field text_len
 end
 
 [*, tag:ptr, tag_len:int, text:ptr, text_len:int | kind:int] -> [* | piece:ptr]

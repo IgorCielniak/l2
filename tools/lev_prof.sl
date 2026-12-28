@@ -27,33 +27,33 @@ const MS_COV 2
 const MS_HEAP 3
 
 struct Meas
-    field kind 8
-    field total 8               # the samples (a millisecond each); the lines with code; the bytes allocated
-    field ran 8                 # the lines that ran (coverage); the bytes never freed (heap)
-    field heap 8                # the heap profile (0: another kind)
-    field paths 8               # the files of the program (a string list), the file run the first,
-    field texts 8               # and their texts as built
-    field lines 8               # each file's lines, 0 or two cells a line: the samples taken in it, and in
+    field kind
+    field total                 # the samples (a millisecond each); the lines with code; the bytes allocated
+    field ran                   # the lines that ran (coverage); the bytes never freed (heap)
+    field heap                  # the heap profile (0: another kind)
+    field paths                 # the files of the program (a string list), the file run the first,
+    field texts                 # and their texts as built
+    field lines                 # each file's lines, 0 or two cells a line: the samples taken in it, and in
                                 # it or what it called; or 0 no code, 1 not run, 2 run; or its
                                 # HeapLine (0: nothing allocated)
-    field nlines 8              # how many lines each has
-    field defs 8                # its definitions, as they come (a da of MDef)
-    field first 8               # each file's first one (a da, the end after it)
-    field srcs 8                # buffer, its file's index (-1: none of these) and its Dsrc, 3 cells each
+    field nlines                # how many lines each has
+    field defs                  # its definitions, as they come (a da of MDef)
+    field first                 # each file's first one (a da, the end after it)
+    field srcs                  # buffer, its file's index (-1: none of these) and its Dsrc, 3 cells each
 end
 
 # A definition: a word, an :asm word or a test.
 struct MDef
-    field file 8
-    field from 8                # its lines (from 0), the first and the last
-    field to 8
-    field name 8                # its name (in the text kept)
-    field namen 8
-    field own 8                 # the samples taken in it (or its lines that ran, or the bytes its lines
-    field all 8                 # allocated), and in it or what it called (its lines with code, the bytes never freed)
-    field stamp 8               # the last sample counted for it
-    field test 8                # it is a test
-    field ct 8                  # it is compiled only for the compiler (immediate, compile-only)
+    field file
+    field from                  # its lines (from 0), the first and the last
+    field to
+    field name                  # its name (in the text kept)
+    field namen
+    field own                   # the samples taken in it (or its lines that ran, or the bytes its lines
+    field all                   # allocated), and in it or what it called (its lines with code, the bytes never freed)
+    field stamp                 # the last sample counted for it
+    field test                  # it is a test
+    field ct                    # it is compiled only for the compiler (immediate, compile-only)
 end
 
 global g_ms_prof                # what is shown: :profile's, :coverage's, :heap's (0: nothing)

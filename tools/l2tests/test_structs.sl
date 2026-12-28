@@ -269,13 +269,32 @@ test-each "a field's type and count that are wrong" (
     "struct S field a poin end" "[parser-struct-invalid]: invalid type 'poin' of the field 'a' in struct 'S': a number of bytes, a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64), a struct, NAME* or a kind"
 ) ( "struct Point field x 1 end\nstruct S field a Poin end" "or a kind; did you mean 'Point'?"
 ) ( "struct S field a S end" "invalid type 'S' of the field 'a' in struct 'S'"
-) ( "struct S field a str end" "[parser-struct-invalid]: the field 'a' of 'S' cannot be a 'str': it takes 2 cells; use a ptr and an i64"
+) ( "struct S field a str end" "[parser-struct-invalid]: the field 'a' of 'S' cannot be a 'str': it takes 2 cells: import str.sl, which has the words for it"
 ) ( "struct S field a 4 0 end" "[parser-struct-invalid]: the field 'a' of 'S' needs a positive count, got 0"
 ) ( "const N 0\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
 ) ( "const N N\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
 ) ( "word N 3 end\nstruct S field a 4 N end" "expected field or end: N"
-) ( "struct S field a 4 field b 1 field a 8 end" "[parser-struct-invalid]: the field 'a' is in struct 'S' twice" )
+) ( "struct S field a 4 field b 1 field a end" "[parser-struct-invalid]: the field 'a' is in struct 'S' twice" )
     let s sn m mn in s sn "\nword main 0 end\n" str_cat m mn fails end
+end
+
+test "a field without a type is a cell"
+    "cells" "struct Node
+    field value         # a cell
+    field next Node*
+    field end
+    field field
+end
+struct P field x field y i32 field z end
+word main
+    Node.size puti ' ' putc Node.next.offset puti ' ' putc Node.field.offset puti ' ' putc P.z.offset puti cr
+    P.size alloc let p:P in 5 p.x! 6 p.y! -7 p.z! 1 p.x+! p.x@ puti p.y@ puti p.z@ puti cr p P.size free end
+    0
+end
+" "" "32 8 24 12\n66-7\n" runs
+    "cells2" "struct P field x field y i32 field z end\nword main 0 end\n" "--emit-structs" build
+    code 0 assert=
+    out "struct P 20 1 struct\nfield P.x 0 8 - 8\nfield P.y 8 4 - i32\nfield P.z 12 8 - 8\n" assert-contains
 end
 
 test "a const is a field's count"
@@ -294,7 +313,7 @@ test "the kinds of the words of a struct"
     "kinds" "struct Point field x i32 field y f32 end
 type Fd int
 struct Line field a Point field b Point field fd Fd field next Line* field n u32 3 end
-struct Other field q 8 end
+struct Other field q end
 [* | l:Line] -> [* | p:Point]
 word a Line.a.addr end
 [* | l:Line] -> [* | p:Other]

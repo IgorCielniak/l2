@@ -12,7 +12,7 @@ struct In field a i16 field b f32 end
 struct Mid field z u8 field in In field ar i32 3 end
 struct All
     field b1 i8 field b2 u8 field h1 i16 field h2 u16 field w1 i32 field w2 u32
-    field d i64 field f f32 field g f64 field raw 8 field fd Fd
+    field d i64 field f f32 field g f64 field raw field fd Fd
     field next All* field mid Mid field name 5
     field bytes u8 4 field ins In 2 field v v4f field vs v4i 2
 end

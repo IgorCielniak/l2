@@ -717,7 +717,7 @@ end
 
 const FIELDS "import stdlib.sl
 import float.sl
-struct P field x 8 field y i32 end
+struct P field x field y i32 end
 struct Q field p P field tags u8 4 field next Q* field w f64 end
 word f
     let q:Q r:float in

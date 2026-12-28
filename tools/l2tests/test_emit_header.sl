@@ -639,7 +639,7 @@ test-each "names C has already"
     ( "word qsort 1 end" "'qsort' is C's" "'qsort'" )
     ( "word class 1 end" "'class' is C's" "'class'" )
     ( "word dstack_top 1 end" "'dstack_top' is the assembly's" "'dstack_top'" )
-    ( "struct FILE field a 8 end\n[* | f:FILE] -> [* | n:int]\nword f FILE.a@ end" "'FILE' is C's" "'FILE'" )
+    ( "struct FILE field a end\n[* | f:FILE] -> [* | n:int]\nword f FILE.a@ end" "'FILE' is C's" "'FILE'" )
     ( "extern int helper(int)\nword h-elper 1 end\nword use 1 helper end" "" "helper" )
     let s sn m mn n nn in
         s sn "" header-of
@@ -656,7 +656,7 @@ test-each "names C has already"
 end
 
 test "--emit-header-prefix is on every name"
-    "import enum.sl\nenum Color red green end\nstruct P field a 8 end\ntype Fd int\n[*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
+    "import enum.sl\nenum Color red green end\nstruct P field a end\ntype Fd int\n[*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
     "--emit-header-prefix=x_" header-of
     err "" assert-str= code 0 assert=
     "n.h" read-scratch "typedef struct x_P x_P;

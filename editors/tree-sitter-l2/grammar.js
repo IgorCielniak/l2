@@ -135,7 +135,7 @@ module.exports = grammar({
     // `(` word of the body.
     parameters: $ => prec(1, seq('(', repeat($.word), ')')),
 
-    // struct NAME field x 8 field p Point* field tags u32 16 ... end, cstruct / cunion NAME cfield x i64 ... end
+    // struct NAME field x field p Point* field tags u32 16 ... end, cstruct / cunion NAME cfield x i64 ... end
     struct_definition: $ => seq(
       field('kind', choice('struct', 'cstruct', 'cunion')),
       field('name', $.word),

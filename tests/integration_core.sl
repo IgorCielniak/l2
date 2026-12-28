@@ -34,8 +34,8 @@ defconst MAGIC 99
 defadder add13 5 8
 
 struct Point
-    field x 8
-    field y 8
+    field x
+    field y
 end
 
 word test-add

@@ -35,7 +35,7 @@ enum SqKind null int real text blob end
 # address and n its length.
 struct SqValue
     field kind SqKind
-    field v 8
+    field v
     field n i64
 end
 

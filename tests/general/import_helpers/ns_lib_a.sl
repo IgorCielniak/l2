@@ -6,8 +6,8 @@ private
     word helper 100 end
     const K 7
     struct Pt
-        field x 8
-        field y 8
+        field x
+        field y
     end
 end
 word a_value __h helper + end
@@ -20,6 +20,6 @@ word a_cb __cb.cb 0 != end
 word a_pt Pt.size end
 word split 41 end
 struct Pair
-    field l 8
-    field r 8
+    field l
+    field r
 end

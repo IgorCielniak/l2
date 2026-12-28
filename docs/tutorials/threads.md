@@ -389,11 +389,11 @@ Worth keeping: who puts into a channel closes it. That is how the others learn t
 # docs:skip-check (a part of examples/tutorials/pwc.sl)
 struct Job
   field path ptr
-  field path_len 8
-  field lines 8
-  field words 8
-  field bytes 8
-  field err 8             # 0, or the negative errno of the read
+  field path_len
+  field lines
+  field words
+  field bytes
+  field err               # 0, or the negative errno of the read
 end
 ```
 

@@ -193,7 +193,7 @@ test-each "a suffix modifier cannot follow" (
     ( "const" "const K 5" )
     ( "global" "global gg" )
     ( "sized_global" "sized_global sg 16" )
-    ( "struct" "struct P field x 8 end" )
+    ( "struct" "struct P field x end" )
     ( "enum" "enum E\n A\n B\nend" )
     ( "bits" "bits F\n A\n B\nend" )
     ( "callback" "callback void up(int a)" )

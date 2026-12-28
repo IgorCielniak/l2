@@ -324,36 +324,36 @@ const WIN_MIN_H 2
 const WIN_MIN_W 1
 
 struct Buf
-    field tb 8                  # the text (text.sl)
-    field chgs 8                # how many changes it had (undone ones too; buf-chgs)
-    field last 8                # where its last change was: undo puts the cursor there
-    field hl_line 8             # the highlighting state cached: a line (-1: none) and its state
-    field hl_state 8
-    field hl_marks 8            # the states at every 256th line, as far as known (a dyn_arr)
-    field hl_dirty 8            # where the first change since is, plus 1 (0: none)
-    field marks 8               # a-z, then the last selection's two ends: text.sl marks, 0 for unset (28 cells)
-    field vmode 8               # the last selection's visual mode (gv)
-    field diags 8               # the compiler's diagnostics (a dyn_arr of Diag records)
-    field diag_chg 8            # the changes the text had when they were made, -1 for none
-    field term 8                # a terminal's buffer: its Term record (0: a file's buffer)
-    field name 8                # a name shown instead of the file's (a string; 0: none)
-    field namen 8
-    field lastpos 8             # where the cursor was when a window last left it
-    field lastins 8             # where insert mode last ended (gi; -1: not yet)
-    field ro 8                  # 1: opened with -R (:w refused, :w! writes)
-    field rec_seq 8             # the change its recovery copy has (-1: none written)
-    field rec_on 8              # 1 while this lev keeps a recovery copy of it
-    field dir 8                 # a directory's listing: the directory (an absolute path; 0: not one)
-    field dirn 8
-    field seen 8                # 1 once a window showed it (the open hooks ran)
-    field folds 8               # its folds (a dyn_arr of Fold records; 0: none yet)
-    field git_base 8            # its file as git's index has it (a string; 0: not in an index)
-    field git_basen 8
-    field git_state 8           # 0: git not asked yet; 1: asked
-    field git_signs 8           # each line's sign (GS_...; a dyn_arr, 0: none) and the
-    field git_chg 8             # ... changes the text had when they were made (-1: none)
-    field git_seq 8             # and the change it was at itself
-    field lsp 8                 # its document in a language server (an Ldoc; 0: none)
+    field tb                    # the text (text.sl)
+    field chgs                  # how many changes it had (undone ones too; buf-chgs)
+    field last                  # where its last change was: undo puts the cursor there
+    field hl_line               # the highlighting state cached: a line (-1: none) and its state
+    field hl_state
+    field hl_marks              # the states at every 256th line, as far as known (a dyn_arr)
+    field hl_dirty              # where the first change since is, plus 1 (0: none)
+    field marks                 # a-z, then the last selection's two ends: text.sl marks, 0 for unset (28 cells)
+    field vmode                 # the last selection's visual mode (gv)
+    field diags                 # the compiler's diagnostics (a dyn_arr of Diag records)
+    field diag_chg              # the changes the text had when they were made, -1 for none
+    field term                  # a terminal's buffer: its Term record (0: a file's buffer)
+    field name                  # a name shown instead of the file's (a string; 0: none)
+    field namen
+    field lastpos               # where the cursor was when a window last left it
+    field lastins               # where insert mode last ended (gi; -1: not yet)
+    field ro                    # 1: opened with -R (:w refused, :w! writes)
+    field rec_seq               # the change its recovery copy has (-1: none written)
+    field rec_on                # 1 while this lev keeps a recovery copy of it
+    field dir                   # a directory's listing: the directory (an absolute path; 0: not one)
+    field dirn
+    field seen                  # 1 once a window showed it (the open hooks ran)
+    field folds                 # its folds (a dyn_arr of Fold records; 0: none yet)
+    field git_base              # its file as git's index has it (a string; 0: not in an index)
+    field git_basen
+    field git_state             # 0: git not asked yet; 1: asked
+    field git_signs             # each line's sign (GS_...; a dyn_arr, 0: none) and the
+    field git_chg               # ... changes the text had when they were made (-1: none)
+    field git_seq               # and the change it was at itself
+    field lsp                   # its document in a language server (an Ldoc; 0: none)
 end
 
 const GS_ADD 1                  # the line added
@@ -365,109 +365,109 @@ const GS_DEL_TOP 4              # lines deleted before it (the first)
 # end (a mark; 0: none), the column j and k keep, its unnamed register (a
 # strbuf; 0: the main one's) and that register's kind.
 struct Mc
-    field pos 8
-    field anchor 8
-    field want 8
-    field reg 8
-    field regl 8
+    field pos
+    field anchor
+    field want
+    field reg
+    field regl
 end
 
 # A tab page: its windows and their layout, and the current one, while
 # another tab page is the editor's.
 struct Tab
-    field root 8
-    field wins 8
-    field win 8
+    field root
+    field wins
+    field win
 end
 
 # A fold: lines shown as one while it is closed, from the line its first
 # mark is on to the line its second is on (marks at the lines' starts, so
 # they move with the text).
 struct Fold
-    field m1 8
-    field m2 8
-    field closed 8
+    field m1
+    field m2
+    field closed
 end
 
 # A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
 # the buffer's text the lines that went off it, then the screen's.
 struct Term
     field pid Pid
-    field fd 8                  # the master (-1 once its output ended)
-    field w 8                   # the loop's watchers of the master and of the program's end
-    field cw 8
-    field vt 8                  # its screen (vt.sl)
-    field hist 8                # where in the buffer the screen's text starts (the lines before went off it)
-    field scr 8                 # the screen's text as the buffer has it, and the cursor's offset in it
-    field scrn 8
-    field scur 8
-    field code 8                # the exit code, once it ended (done 1)
-    field done 8
-    field rows 8                # the size the program was told
-    field cols 8
-    field wait 8                # without a terminal: the milliseconds to wait for output next
+    field fd                    # the master (-1 once its output ended)
+    field w                     # the loop's watchers of the master and of the program's end
+    field cw
+    field vt                    # its screen (vt.sl)
+    field hist                  # where in the buffer the screen's text starts (the lines before went off it)
+    field scr                   # the screen's text as the buffer has it, and the cursor's offset in it
+    field scrn
+    field scur
+    field code                  # the exit code, once it ended (done 1)
+    field done
+    field rows                  # the size the program was told
+    field cols
+    field wait                  # without a terminal: the milliseconds to wait for output next
 end
 
 # A diagnostic: where (line and column from 0, the length in bytes), how
 # bad (1 error, 2 warning, 3 a note) and its message (a string it owns).
 struct Diag
-    field line 8
-    field col 8
-    field len 8
-    field sev 8
-    field msg 8
-    field msgn 8
-    field rec 8                 # the compiler's record when it has fixes (a JSON root; else 0)
+    field line
+    field col
+    field len
+    field sev
+    field msg
+    field msgn
+    field rec                   # the compiler's record when it has fixes (a JSON root; else 0)
 end
 
 # An entry of the quickfix list: a place (the file, line and column from
 # 1) and its text (strings it owns).
 struct Qf
-    field path 8
-    field pathn 8
-    field line 8
-    field col 8
-    field text 8
-    field textn 8
+    field path
+    field pathn
+    field line
+    field col
+    field text
+    field textn
 end
 
 # A map the : commands made: keys typed in a mode (XM_...) and the keys
 # typed in their place (dyn_arrs), each as written (strings it owns).
 struct Xmap
-    field mode 8
-    field lhs 8
-    field rhs 8
-    field lt 8
-    field ltn 8
-    field rt 8
-    field rtn 8
-    field nore 8                # 1: no map applies to the keys typed in their place
+    field mode
+    field lhs
+    field rhs
+    field lt
+    field ltn
+    field rt
+    field rtn
+    field nore                  # 1: no map applies to the keys typed in their place
 end
 
 struct Win
-    field buf 8
-    field cur 8                 # the cursor: a mark of the buffer's text
-    field want 8                # the column j and k keep (-1: the line's end)
-    field top 8                 # the first line shown
-    field left 8                # the first column shown
-    field row 8                 # where it is on the screen: its text, its status line below
-    field col 8
-    field h 8
-    field w 8
-    field node 8                # its layout node
-    field alt 8                 # the buffer it showed before (Ctrl-^, :e #; 0: none)
+    field buf
+    field cur                   # the cursor: a mark of the buffer's text
+    field want                  # the column j and k keep (-1: the line's end)
+    field top                   # the first line shown
+    field left                  # the first column shown
+    field row                   # where it is on the screen: its text, its status line below
+    field col
+    field h
+    field w
+    field node                  # its layout node
+    field alt                   # the buffer it showed before (Ctrl-^, :e #; 0: none)
 end
 
 struct Node
-    field kind 8
-    field win 8
-    field kids 8                # the children (a dyn_arr), for rows and columns
-    field up 8                  # the parent, 0 for the root
-    field wt 8                  # its share of the parent's height (rows) or width (columns)
-    field row 8                 # where layout put it: its first row and column, its height
-    field col 8                 # and its width
-    field h 8
-    field w 8
+    field kind
+    field win
+    field kids                  # the children (a dyn_arr), for rows and columns
+    field up                    # the parent, 0 for the root
+    field wt                    # its share of the parent's height (rows) or width (columns)
+    field row                   # where layout put it: its first row and column, its height
+    field col                   # and its width
+    field h
+    field w
 end
 
 global g_scr
@@ -11645,55 +11645,55 @@ end
 # A language's server, as configured: the files it is for (their
 # extensions), the files that mark a project's root, the command.
 struct LsConf
-    field name 8                # (strings it owns)
-    field namen 8
-    field exts 8                # a strlist of new strings (".c", ".h", ...)
-    field markers 8             # a strlist of new strings ("Cargo.toml", ...)
-    field cmd 8                 # "": none
-    field cmdn 8
-    field said 8                # 1 once lev said it could not start it
+    field name                  # (strings it owns)
+    field namen
+    field exts                  # a strlist of new strings (".c", ".h", ...)
+    field markers               # a strlist of new strings ("Cargo.toml", ...)
+    field cmd                   # "": none
+    field cmdn
+    field said                  # 1 once lev said it could not start it
 end
 
 # A server running (or that ran) for a configuration and a root.
 struct Ls
-    field conf 8
-    field root 8                # the project's directory (a string it owns)
-    field rootn 8
+    field conf
+    field root                  # the project's directory (a string it owns)
+    field rootn
     field pid Pid
-    field infd 8                # its stdin, stdout and stderr (-1: closed)
-    field outfd 8
-    field errfd 8
-    field rpos 8                # ... how much of rbuf is done with
-    field rbuf 8                # what it wrote, not yet a whole message (a strbuf)
-    field wbuf 8                # what is to be written to it, it not reading yet (a strbuf)
-    field queue 8               # the messages held until initialize is answered (a strbuf)
-    field state 8               # LS_...
-    field next_id 8
-    field reqs 8                # the requests not answered yet (Lreq records)
-    field init 8                # initialize's answer (a JSON root; 0 before it)
-    field caps 8                # ... its capabilities
-    field sync 8                # how the texts' changes go: 0 not at all, 1 whole, 2 the changes
-    field enc 8                 # its positions' characters: 8 UTF-8 bytes, 16 UTF-16 units
-    field w_out 8               # the loop's watchers: its output, its errors, its input's room,
-    field w_err 8               # ... its end, the start again after a pause
-    field w_in 8
-    field w_child 8
-    field timer 8
-    field deaths 8              # how many times it ended without being asked to
-    field log 8                 # what it wrote on stderr and logged (its last 16 KiB; a strbuf)
-    field synced 8              # 0 after a notification: :sync's round trip wanted (without a terminal)
+    field infd                  # its stdin, stdout and stderr (-1: closed)
+    field outfd
+    field errfd
+    field rpos                  # ... how much of rbuf is done with
+    field rbuf                  # what it wrote, not yet a whole message (a strbuf)
+    field wbuf                  # what is to be written to it, it not reading yet (a strbuf)
+    field queue                 # the messages held until initialize is answered (a strbuf)
+    field state                 # LS_...
+    field next_id
+    field reqs                  # the requests not answered yet (Lreq records)
+    field init                  # initialize's answer (a JSON root; 0 before it)
+    field caps                  # ... its capabilities
+    field sync                  # how the texts' changes go: 0 not at all, 1 whole, 2 the changes
+    field enc                   # its positions' characters: 8 UTF-8 bytes, 16 UTF-16 units
+    field w_out                 # the loop's watchers: its output, its errors, its input's room,
+    field w_err                 # ... its end, the start again after a pause
+    field w_in
+    field w_child
+    field timer
+    field deaths                # how many times it ended without being asked to
+    field log                   # what it wrote on stderr and logged (its last 16 KiB; a strbuf)
+    field synced                # 0 after a notification: :sync's round trip wanted (without a terminal)
 end
 
 # A request sent, until its answer comes: what it was for, the buffer
 # and the text's changes and the cursor then, and what it needs after.
 struct Lreq
-    field id 8
-    field kind 8
-    field buf 8
-    field chg 8
-    field pos 8
-    field data 8
-    field datan 8
+    field id
+    field kind
+    field buf
+    field chg
+    field pos
+    field data
+    field datan
 end
 
 global g_lsp_confs              # the configurations (LsConf records), the first one for an extension wins
@@ -12905,22 +12905,22 @@ end
 # A buffer's document in its server: its URI, language, version, the text
 # as the server has it and the changes not sent yet.
 struct Ldoc
-    field ls 8
-    field uri 8                 # (a string it owns)
-    field urin 8
-    field lang 8                # the languageId (a string it owns)
-    field langn 8
-    field ver 8
-    field open 8                # 1 while the server has it open
-    field shadow 8              # the text as the server has it (a strbuf; changes sent one by one)
-    field pend 8                # the changes not sent yet (a JSON array; 0: none)
-    field npend 8
-    field full 8                # 1: the whole text is sent next
-    field dirty 8               # 1: its inlay hints and semantic tokens to ask for again
-    field sem 8                 # its semantic tokens: line, column, length, colour (4 cells each; a dyn_arr)
-    field semx 8                # ... the first of each line's (a dyn_arr, a cell a line, and one more)
-    field hints 8               # its inlay hints: line, column, text, text length (a dyn_arr, 4 cells each)
-    field djs 8                 # its diagnostics as the server sent them (JSON, a strbuf)
+    field ls
+    field uri                   # (a string it owns)
+    field urin
+    field lang                  # the languageId (a string it owns)
+    field langn
+    field ver
+    field open                  # 1 while the server has it open
+    field shadow                # the text as the server has it (a strbuf; changes sent one by one)
+    field pend                  # the changes not sent yet (a JSON array; 0: none)
+    field npend
+    field full                  # 1: the whole text is sent next
+    field dirty                 # 1: its inlay hints and semantic tokens to ask for again
+    field sem                   # its semantic tokens: line, column, length, colour (4 cells each; a dyn_arr)
+    field semx                  # ... the first of each line's (a dyn_arr, a cell a line, and one more)
+    field hints                 # its inlay hints: line, column, text, text length (a dyn_arr, 4 cells each)
+    field djs                   # its diagnostics as the server sent them (JSON, a strbuf)
 end
 
 # The buffer's document, 0 for none.

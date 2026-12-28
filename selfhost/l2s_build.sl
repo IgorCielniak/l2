@@ -1820,7 +1820,7 @@ struct NpSlot
     field hash int      # 2 or more for an entry
     field a ptr         # the key
     field n int
-    field val 8
+    field val
 end
 
 # The map's slots.

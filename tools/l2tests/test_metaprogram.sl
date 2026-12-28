@@ -412,7 +412,7 @@ end
 
 test "the types read so far, the last one, and whether the events come"
     "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
-h struct A field x 8 end h enum E a b end h type K int h\nword main 0 end\n" "--check" build
+h struct A field x end h enum E a b end h type K int h\nword main 0 end\n" "--check" build
     code 0 assert=
     out "none\n01\nA\n11\nE\n21\nK\n21\n" assert-str=
 end

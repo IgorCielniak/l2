@@ -63,27 +63,27 @@ const WT_FUTEX 'f'              # none of those: a futex
 
 # A thread
 struct Rt
-    field num 8                 # its number (thread N)
+    field num                   # its number (thread N)
     field tid Pid
-    field st 8                  # RT_...
-    field pend 8                # what waitpid said of it
-    field ctid 8                # the cell that is 0 when it ends (0: none)
-    field since 8               # when it stood still
-    field regs 8                # its registers while it does not run (216 bytes), and
-    field xs 8                  # those of SSE and AVX (0: none), so many bytes
-    field xsn 8
-    field class 8               # the system call it is in: how it is kept,
-    field nr 8                  # its number, and
-    field sum 8                 # its arguments
-    field slot 8                # its room in the program (0: none)
-    field moved 8               # how many places the call writes go there (MOVES at most)
+    field st                    # RT_...
+    field pend                  # what waitpid said of it
+    field ctid                  # the cell that is 0 when it ends (0: none)
+    field since                 # when it stood still
+    field regs                  # its registers while it does not run (216 bytes), and
+    field xs                    # those of SSE and AVX (0: none), so many bytes
+    field xsn
+    field class                 # the system call it is in: how it is kept,
+    field nr                    # its number, and
+    field sum                   # its arguments
+    field slot                  # its room in the program (0: none)
+    field moved                 # how many places the call writes go there (MOVES at most)
     field moves 1600            # them: MOVE_CELLS each (rt-away)
-    field rank 8                # with a seed: the one with the highest goes on
-    field held 8                # ... how many locks it has (as its places say),
-    field last 8                # ... the others go on as long as they can, until this many changes were made
-    field did 8                 # what the word of the C library that it called last orders (WT_...), and
-    field arg 8                 # that word's arguments
-    field arg2 8
+    field rank                  # with a seed: the one with the highest goes on
+    field held                  # ... how many locks it has (as its places say),
+    field last                  # ... the others go on as long as they can, until this many changes were made
+    field did                   # what the word of the C library that it called last orders (WT_...), and
+    field arg                   # that word's arguments
+    field arg2
 end
 
 global g_rt                     # the program's threads (a dyn_arr of Rt; 0: it has had only one)

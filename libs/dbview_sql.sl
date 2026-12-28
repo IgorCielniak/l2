@@ -196,8 +196,8 @@ end
 struct DbqSum
     field count i64
     field whole i64             # the sum as an integer
-    field real 8
-    field error 8               # what was lost of it in rounding
+    field real
+    field error                 # what was lost of it in rounding
     field rough i64             # 1: it is a double
     field over i64              # 1: because an integer was too small for it
     field value SqValue         # the least, the greatest, the texts

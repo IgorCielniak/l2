@@ -311,56 +311,56 @@ global g_run_us             # and of its program's (the summary adds the cases')
 # ---------------------------------------------------------------------------
 
 struct Case
-    field name 8
-    field name_len 8
-    field src 8
-    field src_len 8
-    field desc 8
-    field desc_len 8
-    field conly 8
-    field xcerr 8
-    field xexit 8
-    field skip 8
-    field skipwhy 8
-    field skipwhy_len 8
-    field env 8
-    field args 8
-    field stdin 8
-    field stdin_len 8
-    field binary 8
-    field binary_len 8
-    field requires 8
-    field libs 8
-    field cargs 8
-    field events 8
-    field ctrm 8
-    field runex 8
-    field smoke 8
-    field outre 8
-    field outre_len 8
-    field errre 8
-    field errre_len 8
-    field cre 8
-    field cre_len 8
-    field tmo 8
-    field ext 8
-    field ext_len 8
-    field usel2 8
-    field merr 8
-    field merr_len 8
-    field status 8
-    field stage 8
-    field stage_len 8
-    field msg 8
-    field msg_len 8
-    field det 8
-    field det_len 8
-    field ns 8
-    field build_us 8
-    field run_us 8
-    field done 8
-    field example 8
-    field doc 8
+    field name
+    field name_len
+    field src
+    field src_len
+    field desc
+    field desc_len
+    field conly
+    field xcerr
+    field xexit
+    field skip
+    field skipwhy
+    field skipwhy_len
+    field env
+    field args
+    field stdin
+    field stdin_len
+    field binary
+    field binary_len
+    field requires
+    field libs
+    field cargs
+    field events
+    field ctrm
+    field runex
+    field smoke
+    field outre
+    field outre_len
+    field errre
+    field errre_len
+    field cre
+    field cre_len
+    field tmo
+    field ext
+    field ext_len
+    field usel2
+    field merr
+    field merr_len
+    field status
+    field stage
+    field stage_len
+    field msg
+    field msg_len
+    field det
+    field det_len
+    field ns
+    field build_us
+    field run_us
+    field done
+    field example
+    field doc
 end
 
 enum Status passed updated skipped failed end
@@ -1019,12 +1019,12 @@ end
 # ---------------------------------------------------------------------------
 
 struct Proc
-    field code 8
-    field out 8
-    field out_len 8
-    field err 8
-    field err_len 8
-    field timed_out 8
+    field code
+    field out
+    field out_len
+    field err
+    field err_len
+    field timed_out
 end
 
 [* | p:Proc] -> [*, addr:ptr | len:int]

@@ -99,9 +99,9 @@ struct Op
     field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string; a label's: 1 one
                             # jumped back to (ir_body_facts); a word's: 1 a + whose operands
                             # are taken in turn (ssa-turned-sum?)
-    field loc 8             # its place: a token of l2s's
-    field data 8            # its value, name or label
-    field data_end 8        # a loop's second label; a word's Word once looked up (ir_op_word)
+    field loc               # its place: a token of l2s's
+    field data              # its value, name or label
+    field data_end          # a loop's second label; a word's Word once looked up (ir_op_word)
 end
 
 struct OpVec

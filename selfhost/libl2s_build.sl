@@ -21,42 +21,42 @@ global lb-w             # and its strings are written
 
 # A build.  Its memory is alloc's: no context's heap.
 struct LibBuild
-    field args 8        # the options: strings with their NULs, one after the other,
-    field argsn 8       # their bytes, the room, how many
-    field argscap 8
-    field nargs 8
-    field srcs 8        # the sources (LibSource), how many, the room in bytes
-    field nsrcs 8
-    field srcscap 8
-    field limit 8       # milliseconds a run may take (0: any)
-    field diags 8       # the diagnostics (LibDiag), how many, the room in bytes
-    field ndiags 8
-    field diagscap 8
-    field text 8        # their strings, the room
-    field textcap 8
-    field out 8         # the other lines written, a NUL after them; bytes, room
-    field outn 8
-    field outcap 8
+    field args          # the options: strings with their NULs, one after the other,
+    field argsn         # their bytes, the room, how many
+    field argscap
+    field nargs
+    field srcs          # the sources (LibSource), how many, the room in bytes
+    field nsrcs
+    field srcscap
+    field limit         # milliseconds a run may take (0: any)
+    field diags         # the diagnostics (LibDiag), how many, the room in bytes
+    field ndiags
+    field diagscap
+    field text          # their strings, the room
+    field textcap
+    field out           # the other lines written, a NUL after them; bytes, room
+    field outn
+    field outcap
 end
 
 struct LibSource
-    field name 8        # a C string
-    field text 8        # 0: the file of that name
-    field textn 8
-    field fd 8          # in the child: the descriptor holding it + 1 (0: none yet)
-    field path 8        # in the child: the name made absolute (a str)
+    field name          # a C string
+    field text          # 0: the file of that name
+    field textn
+    field fd            # in the child: the descriptor holding it + 1 (0: none yet)
+    field path          # in the child: the name made absolute (a str)
 end
 
 # (libs/l2.h's l2_diagnostic)
 struct LibDiag
-    field severity 8
-    field code 8
-    field message 8
-    field path 8
-    field json 8
-    field line 8
-    field column 8
-    field length 8
+    field severity
+    field code
+    field message
+    field path
+    field json
+    field line
+    field column
+    field length
 end
 
 # ---- The child that runs l2s's main ----------------------------------------

@@ -217,9 +217,9 @@ A task is more than one cell. The array holds pointers to records:
 # docs:skip-check (a part of examples/tutorials/planner.sl)
 struct Task
   field name ptr
-  field len 8
-  field priority 8        # 0: not described yet
-  field waits 8           # how many needs are not done
+  field len
+  field priority          # 0: not described yet
+  field waits             # how many needs are not done
   field users ptr         # the ids of the tasks that need this one
 end
 ```
@@ -706,8 +706,8 @@ import dyn_arr.sl
 import math.sl
 
 struct Player
-  field id 8
-  field score 8
+  field id
+  field score
 end
 
 [*, id:int | score:int] -> [* | player:ptr]
@@ -774,8 +774,8 @@ import dyn_arr.sl
 import math.sl
 
 struct Song
-  field id 8
-  field seconds 8
+  field id
+  field seconds
 end
 
 [*, id:int | seconds:int] -> [* | s:Song]
@@ -825,8 +825,8 @@ import dyn_arr.sl
 import math.sl
 
 struct Song
-  field id 8
-  field seconds 8
+  field id
+  field seconds
 end
 
 [*, id:int | seconds:int] -> [* | s:Song]

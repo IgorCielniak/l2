@@ -1115,18 +1115,18 @@ word __tui_append_low
 end
 
 struct TuiScreen
-    field rows 8
-    field cols 8
-    field back 8
-    field front 8
-    field crow 8                # the cursor, and whether it is shown
-    field ccol 8
-    field cshow 8
-    field full 8                # 1: the next render clears and draws everything
-    field out 8                 # a strbuf for the output
-    field shown 8               # the cursor the last render left (__tui_cursor_key), or -1
-    field cshape 8              # the cursor's shape (TUI_CURSOR_...), and the one shown
-    field shape_shown 8
+    field rows
+    field cols
+    field back
+    field front
+    field crow                  # the cursor, and whether it is shown
+    field ccol
+    field cshow
+    field full                  # 1: the next render clears and draws everything
+    field out                   # a strbuf for the output
+    field shown                 # the cursor the last render left (__tui_cursor_key), or -1
+    field cshape                # the cursor's shape (TUI_CURSOR_...), and the one shown
+    field shape_shown
 end
 
 const TUI_CURSOR_DEFAULT 0      # the terminal's own
@@ -1866,13 +1866,13 @@ end
 #   ... dup key tui_list_key ...
 
 struct TuiList
-    field count 8
-    field sel 8
-    field top 8
-    field row 8                 # where it was drawn last
-    field col 8
-    field height 8
-    field width 8
+    field count
+    field sel
+    field top
+    field row                   # where it was drawn last
+    field col
+    field height
+    field width
 end
 
 # A list of no items (free it with tui_list_free).
@@ -2044,17 +2044,17 @@ end
 #   ... dup key tui_view_key ...
 
 struct TuiView
-    field text 8                # a strbuf of every line's bytes
-    field lines 8               # a dyn_arr: offset, length, attribute of each line
-    field rows 8                # a dyn_arr: line, offset, length, indentation of each row
-    field wrapw 8               # the width the rows are wrapped to (-1: none yet)
-    field top 8
-    field height 8
-    field goto 8                # a line to scroll to at the next draw, or -1
-    field needle 8              # a strbuf: the text highlighted
-    field hlattr 8
-    field found 8               # the row the last tui_view_find found, or -1
-    field spans 8               # a dyn_arr: line, offset, length, attribute of each span (tui_view_span)
+    field text                  # a strbuf of every line's bytes
+    field lines                 # a dyn_arr: offset, length, attribute of each line
+    field rows                  # a dyn_arr: line, offset, length, indentation of each row
+    field wrapw                 # the width the rows are wrapped to (-1: none yet)
+    field top
+    field height
+    field goto                  # a line to scroll to at the next draw, or -1
+    field needle                # a strbuf: the text highlighted
+    field hlattr
+    field found                 # the row the last tui_view_find found, or -1
+    field spans                 # a dyn_arr: line, offset, length, attribute of each span (tui_view_span)
 end
 
 # An empty view (free it with tui_view_free).
@@ -2378,9 +2378,9 @@ const TUI_INPUT_SUBMIT 3        # Enter
 const TUI_INPUT_CANCEL 4        # Esc
 
 struct TuiInput
-    field sb 8
-    field cur 8
-    field scroll 8
+    field sb
+    field cur
+    field scroll
 end
 
 # An empty input (free it with tui_input_free).

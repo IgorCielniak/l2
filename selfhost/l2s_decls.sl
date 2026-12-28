@@ -1619,7 +1619,7 @@ struct Ctx
     field rp ptr
     field lp ptr
     field frames int        # in cstack
-    field free 8
+    field free
     field loc int           # ct-op-loc, the place of the code that called it
     field cfloor int
     field depth int         # bi-depth
@@ -1706,7 +1706,7 @@ end
 struct MatchInput
     field value Value
     field after LexState
-    field free 8
+    field free
 end
 
 # An element of a pattern (see match).
@@ -1715,8 +1715,8 @@ struct MatchElem
     field text StrRec*      # the token's text, the binding's name
     field constraint int    # 0 none, 1 any, 2 ident, 3 int, 4 float, 5 number,
                             # 6 string, 7 char, 8 literal, 9 syntax
-    field lo 8              # a range's ends; a group's elements and their number
-    field hi 8
+    field lo                # a range's ends; a group's elements and their number
+    field hi
     field sep StrRec*       # a group's separator (0: none)
     field least int         # and its least count
 end
@@ -1772,8 +1772,8 @@ end
 # A token read, as --macro-preview's log has it (log-at).
 struct LogToken
     field at ptr
-    field len 8             # its line * 2^32 + its length
-    field file 8            # its File
+    field len               # its line * 2^32 + its length
+    field file              # its File
 end
 
 # A rewrite the parser applied (rwp-tab), and a token compile-time code gave
@@ -1802,12 +1802,12 @@ end
 # sequence seen in it.
 struct LoopWin
     field used int
-    field at 8              # where it is (rw-loop-check's two)
+    field at                # where it is (rw-loop-check's two)
     field from int
     field kept int          # how many of its tokens are before the input's
                             # unchanged tail
     field seen CtList*        # LoopSeen
-    field free 8
+    field free
 end
 struct LoopSeen
     field key StrRec*       # the lexemes before the tail (rw-key-put's text)

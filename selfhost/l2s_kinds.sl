@@ -2158,10 +2158,10 @@ struct KindWarning
     field entry Entry*
     field op LogOp*
     field what int
-    field x 8               # three values, by what
-    field y 8
-    field z 8
-    field u 8               # (a word's address or quotation: the kind it gets)
+    field x                 # three values, by what
+    field y
+    field z
+    field u                 # (a word's address or quotation: the kind it gets)
 end
 
 global kw-w

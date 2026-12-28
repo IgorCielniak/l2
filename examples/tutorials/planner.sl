@@ -27,9 +27,9 @@ import gvars.sl
 
 struct Task
   field name ptr
-  field len 8
-  field priority 8        # 0: not described yet
-  field waits 8           # how many needs are not done
+  field len
+  field priority          # 0: not described yet
+  field waits             # how many needs are not done
   field users ptr         # the ids of the tasks that need this one
 end
 

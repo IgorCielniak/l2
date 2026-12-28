@@ -138,24 +138,24 @@ global g_null          # /dev/null, the builds' stdin
 global g_stop          # set by SIGINT and SIGTERM
 
 struct Prog
-    field path 8       # relative to the trees
-    field path_len 8
-    field result 8     # 0 while it is built, else Result.same, Result.diff or Result.skip
-    field text 8       # what the report prints for it, a string
-    field text_len 8
+    field path         # relative to the trees
+    field path_len
+    field result       # 0 while it is built, else Result.same, Result.diff or Result.skip
+    field text         # what the report prints for it, a string
+    field text_len
 end
 
 struct Build
-    field found 8      # 1 when the program is in the side's tree
-    field cargs 8      # the compiler's options from its .meta.json (a string list)
-    field env 8        # its "env": NAME, value, ... (a string list)
-    field skip 8       # 1 when it says "skip": true
-    field state 8      # 0 waiting, 1 running, 2 done
-    field mode 8       # Mode.nodce, Mode.lib or Mode.dce
+    field found        # 1 when the program is in the side's tree
+    field cargs        # the compiler's options from its .meta.json (a string list)
+    field env          # its "env": NAME, value, ... (a string list)
+    field skip         # 1 when it says "skip": true
+    field state        # 0 waiting, 1 running, 2 done
+    field mode         # Mode.nodce, Mode.lib or Mode.dce
     field pid Pid
-    field start 8      # monotonic_ns when it started
-    field code 8       # its exit code (a negative errno when it could not start)
-    field late 8       # 1 when it ran past the time limit and was killed
+    field start        # monotonic_ns when it started
+    field code         # its exit code (a negative errno when it could not start)
+    field late         # 1 when it ran past the time limit and was killed
 end
 
 # ---------------------------------------------------------------------------

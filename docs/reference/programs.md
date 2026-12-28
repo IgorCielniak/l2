@@ -91,7 +91,7 @@ words, constants and structs defined above it:
 ```
 struct Header
     field magic 4
-    field size 8
+    field size
 end
 static-assert Header.size 12 == "Header is 12 bytes in the file" end
 ```

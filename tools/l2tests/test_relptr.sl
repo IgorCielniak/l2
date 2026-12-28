@@ -29,15 +29,15 @@ test-each "the errors of a relative struct"
     ( "relative struct A field p rel end" "rel needs what it points to: rel Node" "7:25" )
     ( "relative struct A field p rel int end" "a relative pointer leads to a struct, a number type (i8 ... f64) or str, not to 'int'" "7:31" )
     ( "relative struct A field p rel Nope end" "'Nope' is no struct" "7:31" )
-    ( "relative struct A field p rel P end struct P field a 8 end" "'P' is no struct defined before this one, and no `relative struct`" "7:31" )
+    ( "relative struct A field p rel P end struct P field a end" "'P' is no struct defined before this one, and no `relative struct`" "7:31" )
     ( "relative struct A field p rels str end" "`rels str`: make a relative struct with a `rel str` in it, and `rels` of that" "7:32" )
     ( "relative struct A field p rel64 str end" "a string is `rel str`, with an address of 8 bytes" "7:33" )
-    ( "relative struct A field x 8 field p ptr end" "A.p is an address, which means nothing in a file: make it `rel T`" "7:35" )
+    ( "relative struct A field x field p ptr end" "A.p is an address, which means nothing in a file: make it `rel T`" "7:33" )
     ( "relative struct A field p A* end" "A.p is an address, which means nothing in a file: make it `rel T`" "7:25" )
     ( "relative struct A field p Addr end" "A.p.q is an address, which means nothing in a file: make it `rel T` (of a relative struct)" "7:25" )
     ( "relative struct A field p rel Addr end" "Addr.q is an address, which means nothing in a file: make it `rel T` (of a relative struct)" "7:31" )
     ( "relative struct A field p rel Holder end" "Holder.n has relative pointers, so the struct it is in must be a `relative struct` too" "7:31" )
-    ( "word w relative struct A field p 8 end end" "relative stands at the top level, not in the definition of 'w'" "7:8" )
+    ( "word w relative struct A field p end end" "relative stands at the top level, not in the definition of 'w'" "7:8" )
     let s sn m mn w wn in
         "bad" s sn "\nword main 0 end\n" str_cat "--check" compile-src
         code 1 assert=

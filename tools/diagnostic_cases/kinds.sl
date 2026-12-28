@@ -2,7 +2,7 @@ import stdlib.sl
 
 type Fd int
 type Name str
-struct Point field x 8 field w f64 end
+struct Point field x field w f64 end
 
 [*, fd:Fd | s:str] -> [* | n:int]
 word fd_w drop 2drop 1 end

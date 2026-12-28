@@ -37,22 +37,22 @@ const DB_INSN 2
 const DB_ERROR 3
 
 struct Dbp
-    field id 8
-    field kind 8
-    field num 8                 # l2db's number (0: there is no code for it)
-    field at 8                  # the file, the word, the address or the filter (a string)
-    field atn 8
-    field line 8                # the line asked for
-    field cond 8                # its condition, how many hits, its text (strings; 0 bytes: none)
-    field condn 8
-    field hit 8
-    field hitn 8
-    field log 8
-    field logn 8
-    field hits 8                # how often it was come to
-    field seen 8                # g_moves when it was last asked, and what was said
-    field stops 8
-    field kept 8                # (while the client's list is gone through)
+    field id
+    field kind
+    field num                   # l2db's number (0: there is no code for it)
+    field at                    # the file, the word, the address or the filter (a string)
+    field atn
+    field line                  # the line asked for
+    field cond                  # its condition, how many hits, its text (strings; 0 bytes: none)
+    field condn
+    field hit
+    field hitn
+    field log
+    field logn
+    field hits                  # how often it was come to
+    field seen                  # g_moves when it was last asked, and what was said
+    field stops
+    field kept                  # (while the client's list is gone through)
 end
 
 # What can be opened, and its two cells

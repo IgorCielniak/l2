@@ -20,13 +20,14 @@ type, and templates: words and types written once for many types. (Part of the [
 
 ```
 struct Point          cstruct Pair            cunion Num
-  field x 8             cfield a char           cfield i long
-  field y 8             cfield b long           cfield d double
+  field x             cfield a char           cfield i long
+  field y             cfield b long           cfield d double
 end                   end                     end
 ```
 
-`struct` lays its fields out one after the other, with no padding; `field NAME
-TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+`struct` lays its fields out one after the other, with no padding. `field NAME` alone is a
+cell, 8 bytes of which the compiler knows no type. `field NAME
+TYPE` says what it is, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
 i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
 types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
@@ -69,8 +70,8 @@ end                      # Packet.size is 20
 import stdlib.sl
 
 struct Point
-  field x 8
-  field y 8
+  field x
+  field y
 end
 
 cstruct Pair
@@ -526,7 +527,7 @@ word make-fields let t in
 end end compile-only
 derive-register fields make-fields
 
-struct Pair field a 8 field b 8 end derive fields
+struct Pair field a field b end derive fields
 word main Pair.fields puti cr 0 end      # 2
 ```
 
@@ -688,7 +689,7 @@ Stack.Items Vec(T)`), but no `import`, `private` or `template`.
 
 An argument is the name of a kind of one cell. A struct's is the address of one: a
 `Points` holds addresses, and what they point to is the program's to keep and to free.
-A field for one is a cell, `field v 8`: `field v T` has the struct itself in it when
+A field for one is a cell, `field v`: `field v T` has the struct itself in it when
 `T` is one ([Fields of other types](#fields-of-other-types)), and is then no longer
 one value to read. A `str` is two cells, so it cannot be an argument. A parameter the template uses only
 as a number takes a number: `template Ring(T SIZE)`, `make Last Ring(int 16)`. An
@@ -705,7 +706,7 @@ import derive.sl
 import template.sl
 
 template Pair(T) needs T.eq
-  struct Pair field a 8 field b 8 end
+  struct Pair field a field b end
   [* | p:Pair] -> [* | bool]
   word Pair.same? let p:Pair in p.a@ p.b@ T.eq end end
 end

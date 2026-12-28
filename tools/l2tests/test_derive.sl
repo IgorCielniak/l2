@@ -171,13 +171,13 @@ Q(p: <P>, q: 0x0)
 end
 
 test-each "an error is at the name"
-    ( "struct V field x 8 end\nstruct T field v V end derive show" "derive show: 'T.v' is a V, which has no V.show (derive show for V, or write it)" "6:31" )
+    ( "struct V field x end\nstruct T field v V end derive show" "derive show: 'T.v' is a V, which has no V.show (derive show for V, or write it)" "6:31" )
     ( "struct T field v 3 end derive json" "derive json: 'T.v' is bytes without a type, which JSON has no form for" "5:31" )
     ( "struct T field v T* end derive json" "derive json: 'T.v' is a pointer, which JSON has no form for" "5:32" )
     ( "derive show" "derive: no type of this file before it; name one with `for TYPE`" "5:1" )
-    ( "struct T field v 8 end derive nope" "derive: 'nope' is not show, eq, hash or json, or a name derive-register added" "5:31" )
-    ( "struct T field v 8 end derive" "derive needs names: show, eq, hash, json" "5:24" )
-    ( "struct T field v 8 end derive show for" "derive: `for` needs one type after it" "5:36" )
+    ( "struct T field v end derive nope" "derive: 'nope' is not show, eq, hash or json, or a name derive-register added" "5:31" )
+    ( "struct T field v end derive" "derive needs names: show, eq, hash, json" "5:24" )
+    ( "struct T field v end derive show for" "derive: `for` needs one type after it" "5:36" )
     ( "derive show for Tt" "derive: 'Tt' is no struct, enum, bits type, variant or kind" "5:1" )
     ( "derive show for int" "derive: 'int' is a built-in type or a tuple, which has no words of its own" "5:1" )
     ( "cunion T cfield v int end\nderive eq" "derive eq: 'T' is a cunion: nothing says which field it holds" "6:8" )

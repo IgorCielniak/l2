@@ -3189,16 +3189,6 @@ word struct-in-def
                 "[parser-struct-invalid] field name missing in struct definition" fail
             end
             token
-            tok @ tok-len @
-            let fa fn in
-                peek-token nip 0 == if
-                    ct-tb-n @
-                    let s in
-                        "[parser-struct-invalid] field size missing for '" tb-append fa fn tb-append "'" tb-append
-                        s tb-take str-text fail
-                    end
-                end
-            end
             off field-read off!
         again
         # (its words' definitions, at its name)

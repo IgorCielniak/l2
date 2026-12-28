@@ -9,9 +9,9 @@ struct Entry
     field kind int          # 0 a word, 1 a const, 2 an inline word, 3 one being
                             # copied, 4 a const being read, 5 a macro, 6 a
                             # compile-time word, 7 an extern
-    field body 8            # its token, a const's or a macro's text, an extern's signature
-    field body_n 8          # the text's length, or the token's line
-    field body_x 8          # a macro's parameters, or the token's file
+    field body              # its token, a const's or a macro's text, an extern's signature
+    field body_n            # the text's length, or the token's line
+    field body_x            # a macro's parameters, or the token's file
     field next Entry*       # the next one of its hash chain
     field prio int          # its priority
     field seen int          # it is the definition of its name that is seen
@@ -59,7 +59,7 @@ struct FxMemo
     field nkinds int        # the kinds, the modifiers and the units there are
     field nmods int
     field nunits int
-    field free 8
+    field free
     # The cells fx-read sets, by their names.
     field ok int
     field in int
@@ -72,8 +72,8 @@ struct FxMemo
     field rkn int
     field rin int
     field rout int
-    field rbt 8
-    field rq 8
+    field rbt
+    field rq
     field tna ptr
     field tnn int
     field txa ptr
@@ -120,7 +120,7 @@ struct LogOp
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
                             # word's address, 16 a float literal
-    field a 8               # its value, or its name (a string: 1 for "")
+    field a                 # its value, or its name (a string: 1 for "")
     field n int             # the name's length
     field line int
     field col int
@@ -151,7 +151,7 @@ struct Ref
                             # pointer names, 2 a compile-only word one names, 3 an
                             # op of no code, 4 a runtime-only word called at compile
                             # time, 5 and 6 a compile-only word's (taint-keep-refs)
-    field data 8            # of why 3 the op's data (a string's record); of a word
+    field data              # of why 3 the op's data (a string's record); of a word
                             # 1 when its address is taken (`&word`), no call
 end
 
@@ -375,7 +375,7 @@ struct Region
     field trig ptr          # the token that called it
     field trig_len int
     field entry Entry*      # the macro (0: a rule's or a hook's)
-    field template 8        # its tokens' template: -1 each token's own (the token it
+    field template          # its tokens' template: -1 each token's own (the token it
                             # was emitted as, or the text it was copied from), -2
                             # the text at copied, else the address read for all
     field parent Region*    # the region it is a part of (a macro's output a running
@@ -388,9 +388,9 @@ end
 # An op of a definition's code (rc-ops, see Runtime bodies as ops).
 struct CodeOp
     field kind int
-    field x 8               # by kind
-    field y 8
-    field z 8
+    field x                 # by kind
+    field y
+    field z
 end
 
 # A definition's (rc-rec, by entry).
@@ -448,7 +448,7 @@ struct WordRun
     field col int
     field len int
     field by WordRun*       # the run of the word that emitted the token (0: none)
-    field free 8
+    field free
 end
 
 # An event's subscription (subs).
@@ -557,7 +557,7 @@ struct TableMapping
     field prev TableMapping* # of the table made before it (0: none)
     field name ptr
     field name_len int
-    field free 8
+    field free
 end
 
 # The rest of the reader's state (pl-frame), shared by the positions it is
@@ -575,7 +575,7 @@ end
 struct ReadToken
     field at ptr
     field len_line int      # its length, its line above 32 bits
-    field file 8            # its File, bit 48: a token the source does not have there
+    field file              # its File, bit 48: a token the source does not have there
     field cur ptr           # (0: none the reader can be put in)
     field line int          # above its 32 bits the latest state with text injected
                             # there (see pl-push)
@@ -876,7 +876,7 @@ end
 # 11 a DefinitionHandle) and its cell.
 struct Value
     field kind int
-    field payload 8
+    field payload
 end
 
 # A string's record, its bytes and a 0 after it.
@@ -929,7 +929,7 @@ end
 
 # Where a token compile-time code emitted is from (so-ob, eo-tab, ao-tab).
 struct Origin
-    field at 8              # its address (ao), or its offset in the text (so, eo)
+    field at                # its address (ao), or its offset in the text (so, eo)
     field kind int          # 0 a token value, 1 text copied from a source
     field from ptr          # the TokenValue, or the text's address
     field len int
@@ -999,7 +999,7 @@ end
 # An operation of a compiled body (see cg-op).
 struct CgOp
     field op int
-    field arg 8
+    field arg
 end
 
 # A compiled body.

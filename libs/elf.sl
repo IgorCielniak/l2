@@ -27,14 +27,14 @@ import short_circuit.sl
 import is.sl
 
 struct Elf
-    field data 8                # the file's bytes
-    field len 8
-    field shoff 8               # the section headers
-    field shnum 8
-    field shstr 8               # the section names' table: its file offset
-    field symoff 8              # .symtab: where, how many entries, and its names' table
-    field symnum 8
-    field stroff 8
+    field data                  # the file's bytes
+    field len
+    field shoff                 # the section headers
+    field shnum
+    field shstr                 # the section names' table: its file offset
+    field symoff                # .symtab: where, how many entries, and its names' table
+    field symnum
+    field stroff
 end
 
 [*, elf:ptr | off:int] -> [* | any]
@@ -217,9 +217,9 @@ end
 # ---------------------------------------------------------------------------
 
 struct ElfLines
-    field rows 8                # 4 cells a row: address, file (from 1), line, 1 at a sequence's end
-    field files 8               # a strlist of the file names (parts of the file)
-    field units 8               # 2 cells a unit: where it is in .debug_line, the files before its own
+    field rows                  # 4 cells a row: address, file (from 1), line, 1 at a sequence's end
+    field files                 # a strlist of the file names (parts of the file)
+    field units                 # 2 cells a unit: where it is in .debug_line, the files before its own
 end
 
 [* | lines:ptr] -> [* | n:int]
@@ -422,14 +422,14 @@ end
 # ---------------------------------------------------------------------------
 
 struct ElfInlines
-    field all 8                 # 7 cells a function: its code (low and high address), its name
+    field all                   # 7 cells a function: its code (low and high address), its name
                                 # (address, length), the file and line of its call, and the
                                 # function it is in (-1: a word)
-    field blocks 8              # 5 cells a block of locals: its code (low and high address), its
+    field blocks                # 5 cells a block of locals: its code (low and high address), its
                                 # frames, its first local and how many
-    field vars 8                # 5 cells a local: its name (address, length), its type, where it
+    field vars                  # 5 cells a local: its name (address, length), its type, where it
                                 # is (a DWARF expression: address, length)
-    field units 8               # 3 cells a unit: its first byte, its end and its abbreviations
+    field units                 # 3 cells a unit: its first byte, its end and its abbreviations
 end
 
 # A type (elf_type), or a struct's field.
@@ -459,26 +459,26 @@ const ELF_T_VARIANT 10          # a variant's record: its members are the cases,
 
 # What was read of an entry of .debug_info.
 struct __ElfDie
-    field tag 8
-    field children 8
-    field name 8                # NUL-ended (0: none)
-    field producer 8
-    field low 8
-    field high 8                # (a length)
-    field origin 8              # its place in the unit
-    field file 8
-    field line 8
-    field stmt 8
-    field type 8                # (its place in the unit)
-    field at 8                  # DW_AT_location: the expression (address, length)
-    field at_len 8
-    field frames 8              # l2s's 0x2c32: the frames open in a block
-    field size 8
-    field enc 8
-    field offset 8
-    field count 8
-    field value 8               # DW_AT_const_value or discr_value
-    field own 8                 # l2s's 0x2c33: of an enumeration a set of bits, of a
+    field tag
+    field children
+    field name                  # NUL-ended (0: none)
+    field producer
+    field low
+    field high                  # (a length)
+    field origin                # its place in the unit
+    field file
+    field line
+    field stmt
+    field type                  # (its place in the unit)
+    field at                    # DW_AT_location: the expression (address, length)
+    field at_len
+    field frames                # l2s's 0x2c32: the frames open in a block
+    field size
+    field enc
+    field offset
+    field count
+    field value                 # DW_AT_const_value or discr_value
+    field own                   # l2s's 0x2c33: of an enumeration a set of bits, of a
                                 # structure a variant
 end
 

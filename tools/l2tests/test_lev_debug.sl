@@ -7,7 +7,7 @@ import ./db_target.sl
 
 const PROG "import stdlib.sl no-effects
 
-struct Pt field x 8 field y 8 end
+struct Pt field x field y end
 
 word look
     let p:Pt n in

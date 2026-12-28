@@ -604,6 +604,8 @@ word __ll_shown_type
     let a n in
         a n _ll_number? if "int" ret end
         a n match
+            # (`field x` alone: the next field is read)
+            ["field" | "end"] => "any"
             ["f32" | "f64" | "float" | "double"] => "float"
             ["u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "char" | "short" | "long" | "unsigned" | "signed" | "size_t"] => "int"
             [_] => a n
@@ -630,6 +632,8 @@ word __ll_field_type
                     # (a kind has no .size)
                     na nn ".size" str_cat 2dup ll_find 0 >= rot rot str_free if na nn ll_find else -1 end
                     na nn str_free
+                    # (`field x` alone: a cell)
+                    ta tn is? ["field" | "end"] if 1 0 ret end
                     ta tn _ll_number? if ta tn is? ["1" | "2" | "4" | "8"] else 1 end
                     # (a count: the last token before the next field or end)
                     f t_ _ll_next t_!
@@ -807,6 +811,8 @@ word __ll_struct
                                 fl f _ll_ftoks ll_ntoks < if
                                     pa pn f s f _ll_ftoks i 0 ll_tok fl
                                     f _ll_ftoks fl 0 ll_tok __ll_field_words
+                                    # (a field may be called `end` or `field`)
+                                    fl j!
                                 end
                             end
                         end
@@ -2102,7 +2108,7 @@ end
 # ret or a break, and before a match's first clause).
 struct StackWalk
     field file int          # the token list the body is in
-    field st 8              # the stack now
+    field st                # the stack now
     field locals ptr        # the names in scope (a string list)
     field block StackBlock* # the innermost open block
     field even int          # each end closes a block known here
@@ -2113,10 +2119,10 @@ end
 struct StackBlock
     field up StackBlock*
     field kind int          # BK_IF ...
-    field saved 8           # the stack where the code goes on when the block's
+    field saved             # the stack where the code goes on when the block's
                             # is not run: a false if's, a loop's end's
-    field result 8          # the stack of the ways that ended (branches, breaks)
-    field before 8          # a match's stack with its value
+    field result            # the stack of the ways that ended (branches, breaks)
+    field before            # a match's stack with its value
     field nlocals int       # the cells of the names before it
     field mark int          # an elif waits for its if; a match has a default
 end

@@ -28,13 +28,13 @@ import linedit.sl
 import short_circuit.sl
 
 struct Cbreak
-    field num 8
-    field spec 8        # NAME, or FILE:LINE
-    field specn 8
-    field cond 8        # its condition (condn 0: none)
-    field condn 8
-    field hits 8
-    field temp 8        # until's
+    field num
+    field spec          # NAME, or FILE:LINE
+    field specn
+    field cond          # its condition (condn 0: none)
+    field condn
+    field hits
+    field temp          # until's
 end
 
 global c_cmd            # the compiler's command line (a strlist)

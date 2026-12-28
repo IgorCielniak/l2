@@ -221,7 +221,7 @@ end
 const LOCALS "import stdlib.sl
 import gvars.sl
 import float.sl
-struct Pt field x 8 field y i32 end
+struct Pt field x field y i32 end
 struct Box field at Pt field tags u8 4 field next Box* field w f64 end
 global counter
 word leaf

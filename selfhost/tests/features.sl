@@ -129,8 +129,8 @@ word which 2 end
 priority -1 word which 3 end
 
 struct Pt
-    field x 8
-    field y 8
+    field x
+    field y
 end
 
 cstruct Pair

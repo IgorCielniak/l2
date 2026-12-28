@@ -2,8 +2,8 @@ import stdlib.sl
 
 # `priority` on an inline word whose body uses a struct's size.
 struct Point
-    field x 8
-    field y 8
+    field x
+    field y
 end
 
 priority 10 inline word point_size

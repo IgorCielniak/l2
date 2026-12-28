@@ -46,19 +46,19 @@ const LV_TEST_MS 180000         # a test's run (its limits are the test runner's
 const LV_SLOW 1000              # after so long a mark says what is awaited, in milliseconds
 
 struct Lv
-    field buf 8
-    field kind 8
-    field mark 8                # where it starts (a mark in the text)
-    field to 8                  # where the text selected ends
-    field multi 8               # it has more than one line
-    field text 8                # the expression given, or what is to be printed (a string)
-    field textn 8
-    field res 8                 # its last result (a string)
-    field resn 8
-    field how 8                 # 0 a result, 1 a test that passed, 2 one that failed, 3 an error
-    field seq 8                 # the change the text was at for it (-1: none yet)
-    field line 8                # its first line in the program built, and its last
-    field last 8
+    field buf
+    field kind
+    field mark                  # where it starts (a mark in the text)
+    field to                    # where the text selected ends
+    field multi                 # it has more than one line
+    field text                  # the expression given, or what is to be printed (a string)
+    field textn
+    field res                   # its last result (a string)
+    field resn
+    field how                   # 0 a result, 1 a test that passed, 2 one that failed, 3 an error
+    field seq                   # the change the text was at for it (-1: none yet)
+    field line                  # its first line in the program built, and its last
+    field last
 end
 
 global g_lvs                    # the marks

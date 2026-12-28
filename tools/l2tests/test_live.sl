@@ -25,8 +25,8 @@ word app
 import time.sl
 
 struct P
-    field x 8
-    field y 8
+    field x
+    field y
 end
 
 global counter
@@ -328,10 +328,10 @@ test "what is refused, all of a text or nothing"
     reply "app.sl:13:1\n" assert-contains
     13 "word step dup 1 + end\n" "live: 'step' was [* | a] -> [* | a], not [* | a] -> [*, a | b]" refused
     # a struct laid out otherwise, a word using it with it; as it was: taken
-    4 "struct P\n    field x 8\n    field z 8\n    field y 8\nend\nword step 9 + end\n"
+    4 "struct P\n    field x\n    field z\n    field y\nend\nword step 9 + end\n"
     "live: the layout of struct 'P' is not the running program's: build it again\n  --> " refused
-    4 "struct P\n    field y 8\n    field x 8\nend\n" "the layout of struct 'P'" refused
-    4 "struct P\n    field x 8\n    field y 8\nend\n" sent
+    4 "struct P\n    field y\n    field x\nend\n" "the layout of struct 'P'" refused
+    4 "struct P\n    field x\n    field y\nend\n" sent
     # errors, at their places
     13 "word step\n    nosuch +\nend\n" "unknown word 'nosuch'\n  --> " refused
     reply "app.sl:14:5\n" assert-contains

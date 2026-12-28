@@ -28,21 +28,21 @@ const HX_FIELDS 20000           # the fields listed at most
 const HX_VALUE 100              # the bytes of a field's line
 
 struct Hx
-    field buf 8                 # the bytes' buffer, and the fields' (0: no format)
-    field side 8
-    field path 8                # the file (a string)
-    field pathn 8
-    field fd 8                  # it, open
-    field size 8
-    field top 8                 # the offset of the first byte shown, and the cursor's
-    field at 8
-    field rows 8                # the lines shown
-    field put 8                 # where the cursor was put in the bytes' text, and on
-    field line 8                # which line in the fields'
-    field pg 8                  # the bytes shown (rows * 16), and the field each is in (cells: -1 none)
-    field own 8
-    field fields 8              # the fields: HF_CELLS cells each (a da)
-    field bad 8                 # where the format was not the file's (-1: it is)
+    field buf                   # the bytes' buffer, and the fields' (0: no format)
+    field side
+    field path                  # the file (a string)
+    field pathn
+    field fd                    # it, open
+    field size
+    field top                   # the offset of the first byte shown, and the cursor's
+    field at
+    field rows                  # the lines shown
+    field put                   # where the cursor was put in the bytes' text, and on
+    field line                  # which line in the fields'
+    field pg                    # the bytes shown (rows * 16), and the field each is in (cells: -1 none)
+    field own
+    field fields                # the fields: HF_CELLS cells each (a da)
+    field bad                   # where the format was not the file's (-1: it is)
 end
 
 # A field's cells: its offset, its size, its FF_.

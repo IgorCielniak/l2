@@ -1785,38 +1785,38 @@ end
 
 # The table of declared tests and their results.
 struct L2tCase
-    field name 8
-    field name_len 8
-    field suite 8
-    field suite_len 8
-    field file 8
-    field file_len 8
-    field line 8
-    field flags 8
-    field reason 8
-    field reason_len 8
-    field timeout 8
-    field runs 8
-    field body 8
-    field arg 8
-    field kind 8
-    field be 8
-    field ae 8
-    field ba 8
-    field aa 8
-    field index 8
-    field status 8
-    field ns 8
-    field msg 8
-    field msg_len 8
-    field out 8
-    field out_len 8
-    field err 8
-    field err_len 8
-    field checks 8
-    field done 8
-    field started 8
-    field cases 8
+    field name
+    field name_len
+    field suite
+    field suite_len
+    field file
+    field file_len
+    field line
+    field flags
+    field reason
+    field reason_len
+    field timeout
+    field runs
+    field body
+    field arg
+    field kind
+    field be
+    field ae
+    field ba
+    field aa
+    field index
+    field status
+    field ns
+    field msg
+    field msg_len
+    field out
+    field out_len
+    field err
+    field err_len
+    field checks
+    field done
+    field started
+    field cases
 end
 
 # ---------------------------------------------------------------------------

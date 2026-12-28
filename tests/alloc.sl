@@ -9,8 +9,8 @@ word test-mem-alloc
 end
 
 struct Point
-    field x 8
-    field y 8
+    field x
+    field y
 end
 
 word main

@@ -77,6 +77,175 @@ that takes a list says so in its effect, `[* | list:List(int)]`, and the compile
 checks what goes in and knows what comes out. Where the type is not known, say it:
 `list as List(int) foreach`.
 
+## Say what is in it: `List(Person)`
+
+To the program an array is cells, whatever they are. To you it is an array of people. Say
+so, and the compiler keeps you to it:
+
+```l2
+import stdlib.sl
+import str.sl
+import dyn_arr.sl
+
+struct Person
+  field name str
+  field age int
+end
+
+[*, name:str | age:int] -> [* | p:Person]
+word person
+  let name:str age in
+    Person.size alloc as Person
+    let p:Person in name p.name! age p.age! p end
+  end
+end
+
+[* | people:List(Person)] -> [* | sum:int]
+word ages
+  0 swap foreach let p:Person in p.age@ + end end
+end
+
+word main
+  2 da_new as List(Person)
+  "Ada" 36 person da_push
+  "Bo" 7 person da_push
+  let people:List(Person) in
+    people foreach i in let p:Person in i 1 + puti ". " write_buf p.name@ puts end end
+    people 0 da_get Person.age@ puti cr
+    people ages puti cr
+    people foreach Person.size free end
+    people da_free
+  end
+  0
+end
+```
+
+```output
+1. Ada
+2. Bo
+36
+43
+```
+
+`people 0 da_get` leaves a `Person`: nobody had to say it again. And something else does not get
+in:
+
+<!-- file: adopt.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import str.sl
+import dyn_arr.sl
+
+struct Person field name str field age int end
+struct Dog field name str end
+
+[*, people:List(Person) | d:Dog] -> [* | people:List(Person)]
+word adopt da_push end
+
+word main 0 end
+```
+
+```bash
+l2s adopt.sl -o adopt
+```
+
+```text
+error[warning-kinds]: 'da_push' puts a Dog where Person belongs
+  --> /home/you/adopt.sl:10:12
+     |
+  10 | word adopt da_push end
+     |            ^^^^^^^
+
+1 error(s) emitted
+```
+
+A list of strings is a `List(str)`, a `[ 1 2 3 ]` list an `Arr(int)`, and a map says both of its
+types: `Map(str int)` is a `smap` from names to numbers. The types cost nothing when the
+program runs. A plain `List` is allowed too: then the compiler knows neither what goes in nor
+what comes out. `List(any)` says that this is meant.
+
+### Try it: the oldest
+
+<!-- exercise: oldest -->
+
+`oldest` shall leave the age of the oldest person in the list, and 0 for an empty list.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+
+struct Person
+  field id int
+  field age int
+end
+
+[* | people:List(Person)] -> [* | age:int]
+```
+
+```l2 tests
+import test.sl
+
+[*, id:int | age:int] -> [* | p:Person]
+word person
+  let id age in
+    Person.size alloc as Person
+    let p:Person in id p.id! age p.age! p end
+  end
+end
+
+[*, people:List(Person) | want:int] -> [*]
+word oldest-is
+  let people:List(Person) want in
+    people oldest want assert=
+    people foreach Person.size free end
+    people da_free
+  end
+end
+
+test "three people"
+  4 da_new as List(Person) 1 36 person da_push 2 71 person da_push 3 7 person da_push
+  71 oldest-is
+end
+
+test "nobody"
+  4 da_new as List(Person) 0 oldest-is
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Begin with a 0 below the list: `0 swap foreach ... end`. The body then has the best age so
+   far and a `Person`.
+2. `Person.age@` reads the age, and `max` keeps the larger of two numbers.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+
+struct Person
+  field id int
+  field age int
+end
+
+[* | people:List(Person)] -> [* | age:int]
+word oldest
+  0 swap foreach Person.age@ max end
+end
+```
+
+Worth keeping: say `List(Person)` once in the effect, and every `foreach` and `da_get` in the word
+knows it.
+
+</details>
+
 ### Try it: the squares
 
 <!-- exercise: squares -->
@@ -1077,10 +1246,9 @@ Worth keeping: what was opened last is closed first: that asks for a stack.
 
 ## Containers of one type
 
-A `da_` array takes any cell, so a number pushed on an array of records is found when
-the program runs, if at all. `containers.sl` has the containers as templates: `make`
-gives one a name and the type it holds, and the compiler then knows what goes in and
-what comes out.
+`List(Person)` and `Map(str int)` are enough for most programs. `containers.sl` goes one step
+further. It has the containers as templates: `make` gives one a name and the type it holds, and
+writes words for just that type. A map can then have a struct as its key.
 
 ```l2
 import stdlib.sl

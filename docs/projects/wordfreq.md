@@ -475,7 +475,7 @@ end
 import test.sl
 
 # The words of the line, ranked, with a space after each.
-[*, line:ptr | len:int] -> [*, words:ptr | words_len:int]
+[* | line:str] -> [* | words:str]
 word order_of
     freq_new 64 strbuf_new
     let line:str f:Freq sb in

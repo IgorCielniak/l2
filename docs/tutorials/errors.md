@@ -139,8 +139,87 @@ error[warning-must-use]: the result of 'file_write' is dropped: handle it, or dr
 1 error(s) emitted
 ```
 
-When you do not care, say so with `ignore`. It is `drop` that means it. Mark your own
-words the same way: `word save ... end must-use`.
+When you do not care, say so with `ignore`. It is `drop` that means it.
+
+Your own words can have this too. Say in the effect that the result may be an error, with
+`|Errno` after its type: `[* | path:str] -> [* | fd:Fd|Errno]`. A `drop` right after such a word is told
+in the same way. (`word save ... end must-use` does it for a result that is no error number.)
+
+## A result that may be missing
+
+A search that finds nothing has no error to tell. It leaves 0, and its effect says so with `|0`.
+`-W maybe` then shows you where a program goes on as if there were always something:
+
+<!-- file: value.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+
+# Where the byte is in the text; 0: it is not there.
+[*, text:str | b:int] -> [* | p:ptr|0]
+word find-byte
+  let text:str b in
+    text.len for i in text.ptr i + u8@ b == if text.ptr i + ret end end
+    0
+  end
+end
+
+word main
+  "colour" '=' find-byte 1 + u8@ puti cr
+  0
+end
+```
+
+```bash
+l2s -W maybe value.sl -o value
+```
+
+```text
+warning[warning-maybe]: `find-byte` may leave 0 (nothing found) here: test it before `u8@`
+  --> /home/you/value.sl:14:30
+     |
+  14 |   "colour" '=' find-byte 1 + u8@ puti cr
+     |                              ^^^
+
+1 warning(s) emitted
+[info] built value
+```
+
+The program would read at the address 1 and crash. A test makes it right, and the warning goes away:
+
+```l2
+import stdlib.sl
+
+[*, text:str | b:int] -> [* | p:ptr|0]
+word find-byte
+  let text:str b in
+    text.len for i in text.ptr i + u8@ b == if text.ptr i + ret end end
+    0
+  end
+end
+
+[* | text:str] -> [*]
+word show-value
+  '=' find-byte let p in
+    p if p 1 + u8@ putc cr else "no value" puts end
+  end
+end
+
+word main
+  "colour=red" show-value
+  "colour" show-value
+  0
+end
+```
+
+```output
+r
+no value
+```
+
+`-W maybe` looks at `|Errno` in the same way: a descriptor that was never tested is told where it is
+used. The option is off unless you name it.
 
 ## Passing a failure on: `?ret`
 
@@ -153,8 +232,8 @@ import stdlib.sl
 import fs.sl
 import errno.sl
 
-# Writes the text to two files: 0, or a negative errno.
-[*, text:ptr | len:int] -> [* | res:int]
+# Writes the text to two files.
+[* | text:str] -> [* | res:int|Errno]
 word save-twice
   let text:str in
     "/tmp/l2-errors-1" text file_write ?ret drop
@@ -162,7 +241,7 @@ word save-twice
     "saved both" puts
   end
   0
-end must-use
+end
 
 word main
   "hello" save-twice
@@ -931,6 +1010,78 @@ uncaught error: Permission denied (-13)
 For a small script that is often good enough. `die` (`[*, addr:ptr | len:int] -> [*]`) prints
 `error: ` and a message, and ends the program with status 1. `dief` of `fmt.sl` formats
 the message as `printf` does.
+
+## Try the failures: `l2 db --fail`
+
+You have written the code for a full disk. Has it ever run? This program saves a list, and
+forgets something:
+
+<!-- file: list.sl -->
+
+```l2
+import stdlib.sl
+import fs.sl
+
+word main
+  "list.txt" O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file
+  dup 0 < if "cannot open list.txt" eputs drop 1 ret end
+  let fd:Fd in
+    fd "bread\n" syscall.write ignore
+    fd close ignore
+  end
+  "saved" puts
+  0
+end
+```
+
+`l2 db --fail` runs it once for each system call that can fail, and makes that call fail:
+
+```bash
+l2 db --fail list.sl < /dev/null
+```
+
+```text
+2:ENOSPC  write on fd 3 fails with ENOSPC, in main (list.sl:8)
+    exit code 0, but what was not written is lost
+2:EINTR  write on fd 3 fails with EINTR, in main (list.sl:8)
+    exit code 0, but what was not written is lost
+2:short  write on fd 3 does only half, in main (list.sl:8)
+    exit code 0, but what was not written is lost
+
+4 system calls that can fail, 9 failures tried, 3 not handled
+(one again, with what it writes: l2 db --fail N:ERROR ...)
+```
+
+A file that cannot be opened is handled, a full disk is not: `ignore` was the wrong word there. The
+program says `saved` and the bread is forgotten. `write_all` goes on after half a write, and its
+result says whether all went out:
+
+```l2
+import stdlib.sl
+import fs.sl
+
+[* | path:str] -> [* | res:int|Errno]
+word save
+  O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file ?ret
+  let fd:Fd in
+    defer fd close ignore end
+    fd "bread\n" write_all
+  end
+end
+
+word main
+  "/tmp/l2-list.txt" save 0 < if "cannot save the list" eputs 1 ret end
+  "saved" puts
+  "/tmp/l2-list.txt" unlink ignore
+  0
+end
+```
+
+```output
+saved
+```
+
+[The tools](../tools.md#when-a-system-call-fails) has the rest: `--save` makes a test of what was found.
 
 ## Which one to use
 

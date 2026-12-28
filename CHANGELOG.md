@@ -10,6 +10,8 @@ l2c's said `(l2c)`).
 - A struct's field needs no size: `struct Node field value field next Node* end`. `field value` alone is a cell of 8 bytes, as `field value 8` is.
 - A struct's field may be a text, `field name str`, only with str.sl imported: the error without it says so now.
 - `l2 mux`: `l2 CODE` lost the last line the code printed now and then.
+- Fixed: `foreach` did not know its list's type when a global had been used before the `let` that names the list.
+- The tutorials, and with them the lessons of `l2 learn`, teach the recommended ways and what is new: `List(Person)`, `ptr(float)`, `foreach`, results that may be missing (`|0`, `|Errno`, `-W maybe`), `l2 db --fail`, `l2 test --stress` and `l2 reduce`; two more exercises.
 - Types say what they hold: `List(Person)`, `Map(str int)`, `ptr(float)`, in effects, `let`, `as` and a struct's fields, checked in every call: a `Dog` pushed on a `List(Person)`
   is an error, and what `da_get` gives is a `Person`. `type NAME(a) BASE` makes one of your own. The brackets may be left out (`-W bare-types` tells where). See [docs/reference/kinds.md](docs/reference/kinds.md).
 - One `foreach` for every kind of list: `[1 2 3]`, a `dyn_arr`, a string list, a `Vec`, a generator. `da_foreach`, `strlist_foreach`, `foreach_gen` and `NAME.foreach` are gone: `l2 migrate --write FILES`

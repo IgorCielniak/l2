@@ -932,6 +932,27 @@ words on two lines
 - A file with a `main` of its own calls `run-tests` in it, which leaves the exit status.
 - `--help` lists the other options. `L2TEST_OPTS` holds options for every run.
 
+## A test that passes only sometimes
+
+Yesterday it failed, today it passes, and nobody changed anything. Such a test depends on how fast
+it runs, or on which of its threads comes first. `l2 test --stress` runs each test of a project 100
+times, on all CPUs and on one, with other programs beside it and without:
+
+<!-- not run: what luck finds differs each time -->
+
+```text
+$ l2 test --stress
+SOMETIMES tests/race.sl: 2 of 100 runs failed; run 13, on all CPUs: its output differs
+  line 1: expected 40000, got 31424
+PASS tests/words.sl (100 runs)
+1 passed every run, 1 did not
+```
+
+With threads there is a surer way than luck. `l2 test --order 1:50` runs the test in 50 orders of its
+threads and says which one failed. The same number gives the same order again, so you can look at
+that run in the debugger: [threads.md](threads.md) and [the tools](../tools.md#tests-that-pass-only-sometimes)
+show how.
+
 ## Tests next to the code
 
 You can also keep a test beside the word that it checks. Write it as a word, with `test`

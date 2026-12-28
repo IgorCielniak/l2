@@ -738,6 +738,23 @@ end
 1 3 9 27 81 
 ```
 
+`foreach` goes through a list: the body gets each element.
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+    [ 3 1 4 1 5 ] dup foreach puti " " write_buf end cr
+    arr_free
+    0
+end
+```
+
+```output
+3 1 4 1 5 
+```
+
 All paths through an `if` must leave the same number of cells, and a loop's body must
 leave the stack as deep as it found it. The compiler checks both. The
 [next tutorial](control_flow.md) has the rest: `match`, `break`, leaving a word early,
@@ -1203,5 +1220,5 @@ test.
 ## Where to go next
 
 Read [Control flow and locals](control_flow.md) and [Strings and text](strings.md)
-next; each builds a program about ten times as large as this one. The
+next; each builds a program about ten times as large as this one. [The recommended ways](../recommended.md) says on one page what to take for each job. The
 [map of the documentation](../README.md) has the rest.

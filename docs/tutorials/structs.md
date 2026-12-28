@@ -45,7 +45,9 @@ end
 bytes a `Vec` takes. The memory holds old bytes at first, so set every field.
 
 The types are `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `ptr`, `f32` and `f64`, and the
-name of another struct or kind. The fields lie one after the other, with nothing in between. (When
+name of another struct or kind. With `str.sl` imported a field can be a text, `field name str`: 16 bytes,
+its address and its length. A field without a type, `field x`, is a cell of 8 bytes, and the
+compiler does not check what you put there. The fields lie one after the other, with nothing in between. (When
 C reads the record too, use `cstruct`: see [calling_c.md](calling_c.md).)
 
 Without a `let` name, the same words have the struct's name. The address comes first, then

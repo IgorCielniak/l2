@@ -296,7 +296,7 @@ word main
       app App.save
       app App.free
     end
-    path file_read drop let text:str in text write_buf text str_free end
+    path file_read ignore let text:str in text write_buf text str_free end
     path unlink ignore  path str_free
   end
   0

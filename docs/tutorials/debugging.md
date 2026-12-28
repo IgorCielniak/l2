@@ -836,6 +836,58 @@ the cells names with `let`.
 
 </details>
 
+## Make it small: `l2 reduce`
+
+Your program has 2,000 lines, and somewhere in it something goes wrong. In a program of ten lines you would
+see it. `l2 reduce` takes out what it can while the program still fails in the same way:
+
+<!-- file: average.sl -->
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global g_sum
+
+[* | price:int] -> [*]
+word add g_sum+! end
+
+[* | n:int] -> [* | average:int]
+word average g_sum @ swap / end
+
+word main
+    "the shop" puts
+    12 add 30 add
+    "sum " write_buf g_sum @ puti cr
+    0 average puti cr
+    0
+end
+```
+
+```bash
+l2 reduce average.sl --crash < /dev/null
+```
+
+<!-- varies: l2 reduce: 57 -->
+
+```text
+l2 reduce: the program ends by SIGFPE in average
+import gvars.sl
+[* | price:int] -> [*]
+word a drop end
+[* | n:int] -> [* | average:int]
+word average 0 swap / end
+word main
+    0 average
+end
+l2 reduce: 57 tokens down to 37 in 254 runs, 1 second
+```
+
+`--crash` says what it has to go on doing. `--error CODE` is for a message of the compiler, `--hangs
+SECONDS` for a program that does not end, and after `--` comes any command of yours that succeeds while
+the mistake is there. Your file stays as it is. [The tools](../tools.md#a-small-program-that-still-fails)
+has all of it.
+
 ## For editors and scripts
 
 `l2 lsp` is a language server: an editor shows the errors while you type (`l2 editor NAME`

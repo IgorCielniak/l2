@@ -96,7 +96,7 @@ test "it is closed again"
   "/dev/null" open-error 2drop
   "/dev/null" drop O_RDONLY 0 syscall.open
   over 1 + assert=
-  syscall.close drop
+  syscall.close ignore
 end
 ```
 
@@ -104,7 +104,7 @@ end
 <summary>Hints</summary>
 
 1. The call leaves one cell: a descriptor, or a number below 0. `dup 0 <` asks which.
-2. Below 0, `errno_name` is all that is left to do. Else `syscall.close drop ""`.
+2. Below 0, `errno_name` is all that is left to do. Else `syscall.close ignore ""`.
 
 </details>
 
@@ -120,7 +120,7 @@ import str.sl
 word open-error
   drop O_RDONLY 0 syscall.open
   dup 0 < if errno_name
-  else syscall.close drop ""
+  else syscall.close ignore ""
   end
 end
 ```
@@ -195,14 +195,14 @@ end
 word pieces
   5 socketpair_packets let a b in
     1 syscall.dup let old in
-      b 1 syscall.dup2 drop
+      b 1 syscall.dup2 ignore
       5 countdown
-      old 1 syscall.dup2 drop old syscall.close drop
+      old 1 syscall.dup2 ignore old syscall.close ignore
     end
-    b syscall.close drop
+    b syscall.close ignore
     256 alloc 0 let buf n in
       while a buf 256 syscall.read 0 > do 1 n+! end
-      buf 256 free a syscall.close drop
+      buf 256 free a syscall.close ignore
       n
     end
   end
@@ -745,12 +745,12 @@ import taskgroup.sl
 import async_uring.sl
 
 word main
-    "greeting.txt" "good morning" file_write drop
+    "greeting.txt" "good morning" file_write ignore
     task-group
         q( "greeting.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
         q( "meanwhile" puts ) task_start
     end
-    "greeting.txt" unlink drop
+    "greeting.txt" unlink ignore
     0
 end
 ```
@@ -780,14 +780,14 @@ import async_uring.sl
 
 global total
 
-[* | names:ptr] -> [* | bytes:int]
+[* | names:List(str)] -> [* | bytes:int]
 word all-bytes
   0 total!
   let names in
     task-group
-      names strlist_len for i in
-        # your code goes here: a task for name i
-      end
+      names foreach let name:str in
+        # your code goes here: a task for name
+      end end
     end
   end
   total @
@@ -799,13 +799,13 @@ import test.sl
 import fs.sl
 
 test "two files"
-  "a.txt" "12345" file_write drop
-  "b.txt" "123" file_write drop
+  "a.txt" "12345" file_write ignore
+  "b.txt" "123" file_write ignore
   "a.txt b.txt" split_ws all-bytes 8 assert=
 end
 
 test "one is not there"
-  "a.txt" "12345" file_write drop
+  "a.txt" "12345" file_write ignore
   "none.txt a.txt" split_ws all-bytes 5 assert=
 end
 ```
@@ -813,8 +813,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `q( names i | ... ) task_start` starts a task with both values. In it, `names i strlist_get`
-   is the name.
+1. `q( name | ... ) task_start` starts a task with its own copy of the name.
 2. `async_file_read` leaves `addr len ok`. When `ok` is 1, add the length to `total` and free the
    string. When it is 0, drop the two others.
 
@@ -831,21 +830,21 @@ import async_uring.sl
 
 global total
 
-[* | names:ptr] -> [* | bytes:int]
+[* | names:List(str)] -> [* | bytes:int]
 word all-bytes
   0 total!
   let names in
     task-group
-      names strlist_len for i in
-        q( names i |
-          names i strlist_get async_file_read if
+      names foreach let name:str in
+        q( name |
+          name async_file_read if
             dup total+!
             str_free
           else
             2drop
           end
         ) task_start
-      end
+      end end
     end
   end
   total @

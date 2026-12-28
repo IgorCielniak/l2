@@ -725,8 +725,8 @@ word main
   "/tmp/l2-kinds.txt" drop "w" drop fopen
   let f in
     f 0 == if "cannot open the file" eputs 1 ret end
-    "from L2\n" drop f fputs drop
-    f fclose drop
+    "from L2\n" drop f fputs ignore
+    f fclose ignore
   end
   "written" puts
   0
@@ -775,6 +775,104 @@ error[warning-kinds]: 'fclose' takes FILE *f, but gets a DIR
 One thing is not caught. A plain `ptr`, such as a string's address, fits every kind over `ptr`
 and every struct, and they fit `ptr`. Kinds tell a `FILE` from a `DIR`, not a `FILE` from an
 address of which you said nothing. And `0` fits, as C's `NULL` does, so test what `fopen` gave you.
+
+## What an address leads to: `ptr(float)`
+
+`ptr` says that a cell is an address. `ptr(float)` also says what lies there. `@` then leaves a
+`float`, `!` takes one, and the address of the next is a `ptr(float)` again:
+
+```l2
+import stdlib.sl
+import float.sl
+
+[*, temps:ptr(float) | n:int] -> [* | sum:float]
+word sum-of
+  let temps n in
+    0.0 n for i in temps i 8 * + @ + end
+  end
+end
+
+word main
+  16 alloc as ptr(float) let temps in
+    temps 20.5 ! temps 8 + 22.0 !
+    temps 2 sum-of fputln
+    temps 16 free
+  end
+  0
+end
+```
+
+```output
+42.500000
+```
+
+An `int` stored there is an error, and so is `+` with an `int` and what `@` gave. Lists and maps say
+in the same way what they hold: [`List(Person)`](containers.md#say-what-is-in-it-listperson).
+
+You may leave the brackets out. The compiler then does not know what `@` leaves and checks nothing.
+`l2s -W bare-types FILE` tells which effects do that, and `ptr(any)` says that it is meant.
+
+### Try it: the warmest
+
+<!-- exercise: warmest -->
+
+`warmest` shall leave the highest of the `n` temperatures at the address. There is at least one.
+
+```l2 start
+import stdlib.sl
+import float.sl
+
+[*, temps:ptr(float) | n:int] -> [* | t:float]
+```
+
+```l2 tests
+import test.sl
+
+test "in the middle"
+  24 alloc as ptr(float) let temps in
+    temps 18.5 ! temps 8 + 23.25 ! temps 16 + 20.0 !
+    temps 3 warmest 23.25 f== assert-true
+    temps 24 free
+  end
+end
+
+test "all below zero"
+  16 alloc as ptr(float) let temps in
+    temps -5.5 ! temps 8 + -2.0 !
+    temps 2 warmest -2.0 f== assert-true
+    temps 16 free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Do not begin with 0: when all are below zero, it would win. Begin with the first, `temps @`.
+2. `fmax` keeps the larger of two floats. Temperature `i` is at `temps i 8 * +`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import float.sl
+
+[*, temps:ptr(float) | n:int] -> [* | t:float]
+word warmest
+  let temps n in
+    temps @
+    n for i in temps i 8 * + @ fmax end
+  end
+end
+```
+
+Worth keeping: with `ptr(float)` in the effect, `@` leaves a `float`, and an `int` cannot get
+in between.
+
+</details>
 
 ## The whole program
 
@@ -827,10 +925,10 @@ total 11.00
 1 tea 220
 ```
 
-## When a kind warning comes
+## When a kind error comes
 
 1. Read what the word takes and what it got. Most often two values are in the wrong order,
-   and the warnings come in pairs.
+   and the errors come in pairs.
 2. Is the value right, but its kind is not known to the compiler? It comes from a text, from a
    file, from a calculation. Say it with `as`, once, where it is made.
 3. Do you change one unit into another? Take it as an `int`, calculate, and give the result its
@@ -838,7 +936,7 @@ total 11.00
 4. Do two words disagree about what a cell is? Then one effect is wrong. Correct
    it. `as` would only hide it.
 
-`l2s --explain warning-kinds` has the rules in short. `-W no-kinds` turns the warnings off, for
+`l2s --explain warning-kinds` has the rules in short. `-W no-kinds` turns the check off, for
 one build of code that is not yours. `l2s --emit-kinds FILE` lists the kinds of a program.
 
 ## Exercises

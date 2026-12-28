@@ -736,7 +736,28 @@ is the top of the stack.
 ## Repeating: `for`, `while` and `begin`
 
 `N for BODY end` runs the body N times. `N for i in BODY end` also names the
-index: `i` pushes 0, 1, ..., N - 1. The ledger prints its history this way:
+index: `i` pushes 0, 1, ..., N - 1. `A B range i in BODY end` counts from A up to B - 1:
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+  3 for "la " write_buf end cr
+  5 for i in i i * puti 32 putc end cr
+  7 10 range n in n puti 32 putc end cr
+  0
+end
+```
+
+```output
+la la la 
+0 1 4 9 16 
+7 8 9 
+```
+
+To go through a list, do not count. `foreach` gives the body each element, and with a name
+before `in` the index too. The ledger prints its history this way:
 
 ```l2
 import stdlib.sl
@@ -745,10 +766,7 @@ import dyn_arr.sl
 word main
   4 da_new 100 da_push 250 da_push -80 da_push
   let h in
-    h da_len for i in
-      i 1 + puti ": " write_buf
-      h i da_get puti cr
-    end
+    h foreach i in i 1 + puti ": " write_buf puti cr end
     h da_free
   end
   0
@@ -760,6 +778,9 @@ end
 2: 250
 3: -80
 ```
+
+It goes over `[ 1 2 3 ]` lists, arrays, lists of strings and generators:
+[containers.md](containers.md#an-array-that-grows) has more.
 
 `while COND do BODY end` tests before each run. `begin BODY again` runs for ever,
 until a `break`, a `ret` or an `exit`. `break` leaves the innermost loop and
@@ -1295,14 +1316,10 @@ word clamp
   end
 end
 
-[* | arr:ptr] -> [* | index:int]
+[* | xs:List(int)] -> [* | index:int]
 word first-negative
-  let a in
-    a da_len for i in
-      a i da_get 0 < if i ret end
-    end
-    -1
-  end
+  foreach i in 0 < if i ret end end
+  -1
 end
 
 word main

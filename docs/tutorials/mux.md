@@ -141,9 +141,7 @@ import libs/mux_api.sl
 [* | text:str] -> [* | n:int]
 word open-items
     lines let all in
-        0 all strlist_len for i in
-            all i strlist_get let line:str in line.len 0 > line "x " starts_with? not and if 1 + end end
-        end
+        0 all foreach let line:str in line.len and-if line "x " starts_with? not end if 1 + end end end
     end
 end
 

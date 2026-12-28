@@ -847,33 +847,21 @@ word import-near
 end
 
 # The option nearest to an unknown one (its name, up to a =), "" for none or
-# for two as near.  Those of --help's texts, their lines "~~~ NAMES".
+# for two as near.
 [*, a:ptr | n:int] -> [*, b:ptr | m:int]
 word option-near
     2dup '=' index_of_byte dup 0 >= if nip else drop end
-    oh-texts-all
-    let a n ta tn in
+    options_names
+    let a n names in
         n 4 < if "" ret end
         n 3 / 3 min 1 + "" 0
         let best ba bn tie in
-            while tn 0 > do
-                0 while dup tn < and-if ta over + u8@ '\n' != end do 1 + end
-                let k in
-                    k 4 > and-if ta 4 "~~~ " s= end if
-                        ta 4 + ta k + let p e in
-                            begin
-                                p e hint-token let s t in
-                                    s t == if break end
-                                    t p!
-                                    a n s t over - best osa let d in
-                                        d best < if d best! s ba! t s - bn! 0 tie!
-                                        elif d best == bn 0 != and if 1 tie! end
-                                    end
-                                end
-                            again
-                        end
+            names strlist_len for i in
+                names i strlist_get let s t in
+                    a n s t best osa let d in
+                        d best < if d best! s ba! t bn! 0 tie!
+                        elif d best == bn 0 != and if 1 tie! end
                     end
-                    k 1 + ta+! tn k - 1 - tn!
                 end
             end
             tie if "" else ba bn end

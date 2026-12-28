@@ -337,8 +337,9 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_feature_fuzz` | random programs that combine defer, let, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
 l2s's diagnostic tables (codes, help, `--explain`: `selfhost/l2s_base.sl`), the
-compile-time built-ins' effects (`selfhost/l2s_messages.sl`) and its `--help` text
-(`selfhost/l2s_help.sl`) are edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/gen_man.sl`
+compile-time built-ins' effects (`selfhost/l2s_messages.sl`) and the table of
+its options (`stdlib/meta/options.txt`: which take a value, `--help` and `--help OPTION`) are
+edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/gen_man.sl`
 (`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
 `build/l2 --help`.
 

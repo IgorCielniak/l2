@@ -4712,24 +4712,6 @@ word lk-link
     end
 end
 
-# --help --linker's text (oh-texts' form).
-[*] -> [*, addr:ptr | n:int]
-word lk-oh-text
-    "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (an ld option it does not know, a thin archive, a linker\nscript command beyond libc.so's) goes to ld or cc, unless own was asked\nfor.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
-end
-
-# The options' --help texts: oh-texts' and --linker's.
-[*] -> [*, addr:ptr | n:int]
-word oh-texts-all
-    oh-texts lk-oh-text
-    let a n b m in
-        n m + halloc
-        dup a n memcpy 2drop
-        dup n + b m memcpy 2drop
-        n m +
-    end
-end
-
 # The program --ct-run-main and --leak-check run (1 asm-tmp, linked from
 # the object beside it, as ld links it: l2s's library for eval, the command
 # line's -l libraries, archives and objects, libc and libm) linked by the own linker: 1, the

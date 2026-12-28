@@ -723,23 +723,7 @@ end
 
 # An option that takes the next argument as its value.
 [*, addr:ptr | n:int] -> [* | bool]
-word value-option-c?
-    let a n in
-        a n "-o" s= a n "-D" s= or a n "-W" s= or a n "-I" s= or
-        a n "--include" s= or a n "-l" s= or a n "-L" s= or
-        a n "--artifact" s= or a n "--temp-dir" s= or
-        a n "--backend" s= or a n "--stack-size" s= or a n "--rstack-size" s= or
-        a n "--hot-words" s= or a n "--ct-break" s= or a n "--ct-control" s= or a n "--ct-time-limit" s= or
-        a n "--profile-use" s= or
-        a n "--ct-memory-limit" s= or a n "--max-expansions" s= or
-        a n "--ct-max-depth" s= or a n "--explain" s= or
-        a n "--diagnostics-format" s= or a n "--error-limit" s= or
-        a n "--docs-query" s= or a n "--macro-expansion-limit" s= or
-        a n "--ct-argv" s= or a n "--events-stream" s= or a n "--events-filter" s= or
-        a n "--linker" s= or a n "--emit-model" s= or a n "--emit-header-prefix" s= or
-        a n "-p" s= or a n "--plugin" s= or a n "--metaprogram" s= or
-    end
-end
+word value-option-c? option_takes OPT_VALUE == end
 
 # Whether the text is a number (digits, a - before them allowed).
 [*, addr:ptr | n:int] -> [* | bool]
@@ -750,43 +734,23 @@ word num-text?
     end
 end
 
+sized_global ca-name 64
+
 # The commented-out argument takes next (a C string) as the value it would
 # take without its /: "-/o FILE", "--/temp-dir DIR"; an optional value
 # (--dump-cfg, --macro-profile, --ct-profile) as the option reads it.
 [*, addr:ptr, n:int | next:ptr] -> [* | bool]
 word comment-takes-value?
     let a n nx in
-        a n "-o" arg_comments_out? a n "-D" arg_comments_out? or
-        a n "-W" arg_comments_out? or a n "-I" arg_comments_out? or
-        a n "--include" arg_comments_out? or a n "-l" arg_comments_out? or
-        a n "-L" arg_comments_out? or a n "--artifact" arg_comments_out? or
-        a n "--temp-dir" arg_comments_out? or a n "--backend" arg_comments_out? or
-        a n "--stack-size" arg_comments_out? or a n "--rstack-size" arg_comments_out? or
-        a n "--profile-use" arg_comments_out? or
-        a n "--hot-words" arg_comments_out? or a n "--ct-break" arg_comments_out? or a n "--ct-control" arg_comments_out? or
-        a n "--ct-time-limit" arg_comments_out? or
-        a n "--ct-memory-limit" arg_comments_out? or
-        a n "--max-expansions" arg_comments_out? or
-        a n "--ct-max-depth" arg_comments_out? or a n "--explain" arg_comments_out? or
-        a n "--diagnostics-format" arg_comments_out? or
-        a n "--error-limit" arg_comments_out? or a n "--docs-query" arg_comments_out? or
-        a n "--macro-expansion-limit" arg_comments_out? or
-        a n "--ct-argv" arg_comments_out? or a n "--events-stream" arg_comments_out? or
-        a n "--events-filter" arg_comments_out? or a n "--emit-model" arg_comments_out? or
-        a n "--emit-header-prefix" arg_comments_out? or
-        a n "-p" arg_comments_out? or a n "--plugin" arg_comments_out? or
-        a n "--metaprogram" arg_comments_out? or if 1 ret end
-        a n "--dump-cfg" arg_comments_out? a n "--macro-profile" arg_comments_out? or if
-            nx u8@ '-' != ret
+        a n arg_commented? not if 0 ret end
+        # (without its /)
+        n 64 > if 0 ret end
+        a 1 + u8@ '/' == if 1 else 2 end
+        let d in
+            ca-name a d memcpy 2drop
+            ca-name d + a d + 1 + n d - 1 - memcpy 2drop
+            ca-name n 1 - nx dup strlen option_takes_next?
         end
-        # (-v's level: the next argument when it is a number)
-        a n "-v" arg_comments_out? a n "--verbose" arg_comments_out? or if
-            nx dup strlen num-text? ret
-        end
-        a n "--ct-profile" arg_comments_out? a n "--time-report" arg_comments_out? or if
-            nx u8@ '-' != nx dup strlen ".sl" has-text? not and ret
-        end
-        0
     end
 end
 

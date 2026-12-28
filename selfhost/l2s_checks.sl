@@ -214,10 +214,8 @@ end
 [*, addr:ptr, n:int | next:ptr] -> [* | bool]
 word optional-value?
     let a n nx in
-        a n "--dump-cfg" s= a n "--macro-profile" s= or if nx u8@ '-' != ret end
-        a n "--ct-profile" s= a n "--time-report" s= or if nx u8@ '-' != nx dup strlen ".sl" has-text? not and ret end
-        a n "-v" s= a n "--verbose" s= or if nx dup strlen num-text? ret end
-        0
+        a n value-option-c? if 0 ret end
+        a n nx dup strlen option_takes_next?
     end
 end
 
@@ -564,20 +562,10 @@ end
 [*, addr:ptr | n:int] -> [* | bool]
 word value-option?
     let a n in
-        a n "--error-limit" s= a n "--ct-max-depth" s= or
-        a n "--macro-expansion-limit" s= or
-        a n "--stack-size" s= or a n "--rstack-size" s= or
-        a n "--verbose" s= or a n "--temp-dir" s= or a n "--docs-query" s= or
-        a n "--ct-break" s= or a n "--ct-control" s= or a n "--hot-words" s= or a n "--backend" s= or
-        a n "--profile-use" s= or
-        a n "--ct-time-limit" s= or a n "--ct-memory-limit" s= or
-        a n "--max-expansions" s= or a n "--explain" s= or a n "--ct-argv" s= or
-        a n "--diagnostics-format" s= or
-        a n "--events-stream" s= or a n "--events-filter" s= or
-        a n "--macro-profile" s= or a n "--linker" s= or
-        a n "--time-report-format" s= or a n "--time-report-stacks" s= or
-        a n "--emit-model" s= or a n "--emit-header-prefix" s= or
-        a n "-p" s= or a n "--plugin" s= or a n "--metaprogram" s= or
+        # (read by themselves: -o, -D, -W, -I, -l, -L and these two)
+        a n "--artifact" s= a n "--include" s= or if 0 ret end
+        a n "-p" s= if 1 ret end
+        n 2 > if a n option_takes is? [OPT_VALUE | OPT_NUMBER] else 0 end
     end
 end
 

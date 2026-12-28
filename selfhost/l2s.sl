@@ -103,6 +103,7 @@ import typetable.sl
 import l2s_records.sl
 import short_circuit.sl
 import is.sl
+import meta/options.sl
 
 # Running machine code, memory, output, errors
 import l2s_base.sl

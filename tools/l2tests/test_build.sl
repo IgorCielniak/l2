@@ -12,6 +12,7 @@ import ./tools_support.sl
 import linux.sl
 # (not the repository's own build.sl)
 import stdlib/build.sl
+import stdlib/meta/watch.sl
 
 # A compilation of the file, in the scratch directory, by the compiler
 # under test.
@@ -1059,6 +1060,27 @@ test "--help of a metaprogram with options of its own"
     code 0 assert= out "--name, -N NAME     what it is called" assert-contains
     "--metaprogram ours.sl --completion bash" meta-bare
     code 0 assert= out "--color) COMPREPLY=($(compgen -W \"red green\" -- \"$cur\")); return ;;" assert-contains
+end
+
+test "watch_snapshot and watch_changed"
+    fresh-w
+    "w/ws/build" "w/ws/.h" "w/ws/in" 3 for scratch-path mkdir_p drop end
+    "w/ws/build/no.sl" "" "w/ws/.h/no.sl" "" "w/ws/no.txt" "" "w/ws/in/b.sl" "" "w/ws/a.sl" ""
+    5 for write-scratch 2drop end
+    "w/ws" scratch-path let d:str in
+        d "/a.sl" str_cat let src:str in
+            src strlist_new "" watch_snapshot let s1:str in
+                # (the source is said once more at the end)
+                s1 '\n' count_byte 3 assert= s1 "/in/b.sl " assert-contains s1 "/no." contains? assert-false
+                s1 s1 watch_changed "" assert-str=
+                "w/ws/in/c.sl" "" write-scratch 2drop
+                src strlist_new "" watch_snapshot let s2:str in
+                    s1 s2 watch_changed "/in/c.sl" assert-ends-with
+                    s2 s1 watch_changed "/in/c.sl" assert-ends-with
+                end
+            end
+        end
+    end
 end
 
 test "a compilation through a metaprogram"

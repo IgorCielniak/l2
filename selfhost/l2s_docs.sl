@@ -264,125 +264,14 @@ word rm-tree
     end
 end
 
-# What a compile puts after a stem in its temp directory (the text from a
-# dot on): 1 for .o and .o.tmp, 2 for another (.asm, .lock, .ctrun,
-# .ctrun.asm, .ctrun.o, .cfg.dot, .link_src, the parallel assembly's
-# .partN.asm, .partN.o and .partN.out), 0 for none.
-[*, addr:ptr | n:int] -> [* | k:int]
-word clean-suffix
-    let a n in
-        a n ".o" s= a n ".o.tmp" s= or if 1 ret end
-        a n ".ctrun.asm" s= a n ".ctrun.o" s= or a n ".ctrun" s= or a n ".cfg.dot" s= or
-        a n ".link_src" s= or a n ".lock" s= or a n ".asm" s= or if 2 ret end
-        n 6 < if 0 ret end
-        a 5 ".part" s= not if 0 ret end
-        a 5 + u8@ is? ['0'..'9'] not if 0 ret end
-        5
-        let i in
-            while i n < and-if a i + u8@ is? ['0'..'9'] end do 1 i+! end
-            a i + n i -
-            let ra rn in
-                ra rn ".asm" s= ra rn ".o" s= or ra rn ".out" s= or if 2 else 0 end
-            end
-        end
-    end
-end
-
-# Whether the name, in a temp directory of those names, is a file a
-# compile wrote there: .l2cache, repl.sl, or a stem followed by a compile's
-# suffix (the source's stem when stem_n is not 0; for any stem, STEM.o and
-# STEM.o.tmp only when STEM.asm is there too).
-[*, names:CtList, stem:ptr, stem_n:int, addr:ptr | n:int] -> [* | bool]
-word clean-own?
-    let l sa sn a n in
-        sn if
-            n sn > and-if a sn sa sn s= a sn + u8@ '.' == and end
-            and-if a sn + n sn - clean-suffix 0 != end
-            ret
-        end
-        a n ".l2cache" s= a n "repl.sl" s= or if 1 ret end
-        1
-        let i in
-            while i n < do
-                a i + u8@ '.' == if
-                    a i + n i - clean-suffix
-                    dup 2 == if drop 1 ret end
-                    1 == if
-                        ct-tb-n @
-                        let s in
-                            a i tb-append ".asm" tb-append
-                            l ct-tb s + ct-tb-n @ s - list-index-text
-                            ct-tb-n s !
-                            0 >= ret
-                        end
-                    end
-                end
-                1 i+!
-            end
-        end
-        0
-    end
-end
-
 # --clean [SOURCE] (source: a C string, 0 for none): the files compiles wrote
-# in the temp directory removed (SOURCE's only, when given), nothing else; the
-# directory too when nothing is left in it.
-[* | source:any] -> [*]
+# in the temp directory removed (SOURCE's only, when given), nothing else.
+[* | source:ptr] -> [*]
 word clean-temp
-    opt-tmp @ dup 0 == if drop "build" c-string drop end
-    144 ct-alloc
-    let src d st in
-        d st syscall.newstat 0 < if
-            ct-tb-n @
-            let s in
-                "[info] " tb-append d dup strlen tb-append " does not exist: nothing to remove\n" tb-append
-                1 ct-tb s + ct-tb-n @ s - write-all
-            end
-            0 exit
-        end
-        src if in-path src ! input-stem else 0 0 end
-        d dir-names 0 0
-        let sa sn all removed cache in
-            all @ for
-                all all @ r@ - list-text
-                let a n in
-                    all sa sn a n clean-own? if
-                        d a n path-in
-                        let q in
-                            # (a directory only when it is the build cache)
-                            q lstat-dir? if
-                                a n ".l2cache" s= if q rm-tree 1 cache! end
-                            else
-                                q syscall.unlink dup 0 < if q swap clean-fail end drop
-                                1 removed+!
-                            end
-                        end
-                    end
-                end
-            end
-            # ("[info] removed N files and the build cache from DIR, and
-            # DIR, left empty", or "nothing to remove in DIR")
-            ct-tb-n @
-            removed cache + all @ == and-if d syscall.rmdir 0 == end
-            let s gone in
-                removed cache or if
-                    "[info] removed " tb-append
-                    removed if
-                        removed tb-dec " file" tb-append removed 1 != if "s" tb-append end
-                        cache if " and " tb-append end
-                    end
-                    cache if "the build cache" tb-append end
-                    " from " tb-append d dup strlen tb-append
-                    gone if ", and " tb-append d dup strlen tb-append ", left empty" tb-append end
-                else
-                    "[info] nothing to remove in " tb-append d dup strlen tb-append
-                    gone if ", an empty directory: removed" tb-append end
-                end
-                '\n' tb-byte
-                1 ct-tb s + ct-tb-n @ s - write-all
-            end
-            0 exit
-        end
+    opt-tmp @ dup 0 == if drop "build" else dup strlen end
+    let src d dn in
+        src if in-path src ! input-stem else "" end
+        let st stn in d dn st stn clean_temp exit end
     end
 end
 
@@ -401,107 +290,6 @@ word c-copy
     end
 end
 
-# Bytes added to the snapshot being taken.
-[*, a:ptr | n:int] -> [*]
-word ws-add
-    let a n in
-        a ws-buf @ ws-n @ + n copy-bytes
-        ws-n ws-n @ n + !
-    end
-end
-
-# The snapshot's line of a file: its path and its time (seconds and
-# nanoseconds).
-[* | p:ptr] -> [*]
-word ws-file
-    Stat.size ct-alloc
-    let p st:Stat in
-        p st syscall.newlstat 0 < if ret end
-        ct-tb-n @
-        let s in
-            p dup strlen tb-append ' ' tb-byte st.mtime@ tb-dec '.' tb-byte
-            st.mtime_ns@ 100000000
-            let ns d in
-                9 for
-                    ns d / 10 % '0' + tb-byte
-                    d 10 / d!
-                end
-            end
-            '\n' tb-byte
-            ct-tb s + ct-tb-n @ s - ws-add
-            ct-tb-n s !
-        end
-    end
-end
-
-# The .sl files under the directory p (not through links; its build
-# and hidden directories left out).
-[* | p:ptr] -> [*]
-word ws-walk
-    let p in
-        p 0x10000 0 syscall.open
-        dup 0 < if drop ret end
-        32768 ct-alloc
-        let fd buf in
-            begin
-                fd buf 32768 syscall.getdents64
-                dup 0 > not if drop break end
-                0
-                let got off in
-                    while off got < do
-                        buf off +
-                        let d:DirEntry in
-                            d.name.addr dup strlen
-                            let na nn in
-                                na nn "." s= na nn ".." s= or not if
-                                    p na nn path-in
-                                    let q in
-                                        d.type@ 4 == if
-                                            na u8@ '.' == na nn "build" s= or not if q ws-walk end
-                                        elif d.type@ 8 == if
-                                            nn 3 > and-if na nn + 3 - 3 ".sl" s= end if q ws-file end
-                                        end
-                                    end
-                                end
-                            end
-                            d.size@ off+!
-                        end
-                    end
-                end
-            again
-            fd syscall.close drop
-        end
-    end
-end
-
-# The snapshot's line of a file, `PATH -` when it is not there.
-[* | p:ptr] -> [*]
-word ws-line
-    ws-n @
-    let p n in
-        p ws-file
-        ws-n @ n == if p dup strlen ws-add " -\n" ws-add end
-    end
-end
-
-# The snapshot's lines of the files those lines name.
-[*, lines:ptr | n:int] -> [*]
-word ws-embeds
-    0
-    let a n i in
-        while i n < do
-            i
-            while dup n < and-if a over + u8@ '\n' != end do 1 + end
-            let e in
-                e
-                while dup i > and-if a over + u8@ 32 != end do 1 - end
-                let sp in sp i > if a i + sp i - c-copy ws-line end end
-                e 1 + i!
-            end
-        end
-    end
-end
-
 # The descriptor --watch gave the build (L2S_WATCH_FD), where it tells the
 # files it embeds; -1: none (or another file has the number by now).
 [*] -> [* | fd:int]
@@ -515,102 +303,6 @@ word watch-fd
     end
 end
 
-# A descriptor for the build's embedded files, and the environment with
-# L2S_WATCH_FD naming it (the environment as it is when there is none).
-[*] -> [*, fd:int | env:ptr]
-word watch-env
-    "embeds" drop 0 syscall.memfd_create
-    let fd in
-        fd 0 < if fd envp ret end
-        0 while dup 8 * envp + @ do 1 + end
-        dup 2 + 8 * ct-alloc ct-tb-n @
-        let n env s in
-            n for n r@ - 8 * dup envp + @ swap env + swap ! end
-            "L2S_WATCH_FD=" tb-append fd tb-dec s tb-cstr env n 8 * + swap !
-            env n 1 + 8 * + 0 !
-            fd env
-        end
-    end
-end
-
-# What the build wrote to the descriptor, read into buf and the
-# descriptor emptied for the next one.
-[*, fd:int | buf:ptr] -> [* | n:int]
-word watch-told
-    0
-    let fd buf n in
-        fd 0 < if 0 ret end
-        begin
-            fd buf n + 1048576 n syscall.pread64
-            dup 1 < if drop break end
-            n+!
-        again
-        fd 0 syscall.ftruncate drop
-        fd 0 0 syscall.lseek drop
-        n
-    end
-end
-
-# The snapshot (in buf) of the files followed: those under the
-# source's directory and the -I directories, and the source.
-[*, src:ptr | buf:ptr] -> [* | n:int]
-word ws-take
-    ct-free @
-    let src buf mark in
-        ws-buf buf ! ws-n 0 !
-        src str-text
-        let a n in
-            n for
-                a r@ 1 - + u8@ '/' == if a r@ 1 - c-copy ws-walk break end
-            end
-        end
-        nincs @ 2 > if
-            nincs @ 2 - for
-                nincs @ r@ - incs entry text-of c-copy ws-walk
-            end
-        end
-        ws-buf @ ws-n @ src str-text ct-tb-n @
-        let sa sn pa pn s in
-            pa pn tb-append ' ' tb-byte
-            sa sn ct-tb s + ct-tb-n @ s - has-text? not if
-                ct-tb-n s !
-                src str-text c-copy ws-file
-            end
-            ct-tb-n s !
-        end
-        mark ct-give-back
-        ws-n @
-    end
-end
-
-# The path of the first line of a (a snapshot) not in b
-# (0 0: none).
-[*, a:ptr, n:int, b:ptr | m:int] -> [*, a2:ptr | n2:int]
-word ws-changed
-    let a n b m in
-        0
-        let i in
-            while i n < do
-                i
-                while dup n < and-if a over + u8@ '\n' != end do 1 + end
-                let e in
-                    b m a i + e i - 1 + has-text? not if
-                        a i + e i -
-                        let la ln in
-                            ln for
-                                la r@ 1 - + u8@ ' ' == if la r@ 1 - ret end
-                            end
-                            la ln ret
-                        end
-                    end
-                    e 1 + i!
-                end
-            end
-        end
-        0 0
-    end
-end
-
 # The l2s executable (a C string) that runs l2s again (--watch's builds,
 # the REPL's), whose commit --version prints and whose identity the build
 # cache keeps: l2s's own (libl2s's, in a host, the tree's).
@@ -621,98 +313,15 @@ word l2s-exe "/proc/self/exe" drop end
 # a followed file changes, until interrupted.
 [*] -> [*]
 word watch-run
+    strlist_new l2s-exe dup strlen strlist_push
+    argc 1 - for i in
+        argv i 1 + 8 * + @ dup strlen
+        let args:List(str) a n in args a n "--watch" streq not if a n strlist_push end end
+    end
     in-path @ dup strlen
-    let ia il in
-        ct-tb-n @
-        let s in
-            ia u8@ '/' != if
-                s ct-tb + 4096 syscall.getcwd 0 > if
-                    while ct-tb ct-tb-n @ + u8@ 0 != do ct-tb-n ct-tb-n @ 1 + ! end
-                    '/' tb-byte
-                end
-            end
-            ia il tb-append
-            s tb-take norm-path
-        end
-    end
-    "the files watched" grow-table "the files watched" grow-table
-    argc 1 + 8 * ct-alloc 0 l2s-exe 4096 ct-alloc 16 ct-alloc watch-env "the files watched" grow-table
-    let src seen now cv k exe cwd ts efd env told in
-        argc for
-            argv argc r@ - 8 * + @
-            dup dup strlen "--watch" s= if drop else cv k 8 * + swap ! 1 k+! end
-        end
-        cv k 8 * + 0 !
-        cwd 4096 syscall.getcwd drop
-        begin
-            src seen ws-take 0
-            let sn tn in
-                0
-                let files in
-                    syscall.fork
-                    dup 0 == if
-                        drop exe cv env syscall.execve drop
-                        127 syscall.exit
-                    end
-                    ts 0 !
-                    ts 0 0 syscall.wait4 drop
-                    ts @ 0xffff band
-                    dup 0x7f band 0 == if 8 shr 255 band else 0x7f band 128 + end
-                    # (the files it embedded, as they were when it read them)
-                    efd told watch-told tn!
-                    ws-buf seen ! ws-n sn !
-                    told tn ws-add
-                    ws-n @ sn != if ws-n @ sn! else 0 tn! end
-                    0
-                    sn for seen sn r@ - + u8@ '\n' == if 1 + end end
-                    files!
-                    ct-tb-n @
-                    let code s in
-                        code 0 == if "[watch] built; watching " tb-append else
-                            "[watch] failed (" tb-append code tb-dec "); watching " tb-append
-                        end
-                        files tb-dec " file(s)\n" tb-append
-                        1 ct-tb s + ct-tb-n @ s - write-all
-                        ct-tb-n s !
-                    end
-                    0 0
-                    let ca cn in
-                        begin
-                            ts 0 ! ts 8 + 300000000 !
-                            ts 0 syscall.nanosleep drop
-                            src now ws-take drop
-                            told tn ws-embeds ws-n @
-                            let nn in
-                                nn sn != or-if
-                                    now nn seen sn s= not
-                                end
-                                if
-                                    now nn seen sn ws-changed
-                                    dup 0 == if 2drop seen sn now nn ws-changed end
-                                    cn! ca!
-                                end
-                            end
-                            ca if break end
-                        again
-                        ct-tb-n @
-                        let s in
-                            cwd dup strlen
-                            let da dn in
-                                cn dn > if
-                                    ca dn da dn s= ca dn + u8@ '/' == and if
-                                        dn 1 + ca+! cn dn - 1 - cn!
-                                    end
-                                end
-                            end
-                            "[watch] " tb-append ca cn tb-append " changed; building again\n" tb-append
-                            1 ct-tb s + ct-tb-n @ s - write-all
-                            ct-tb-n s !
-                        end
-                    end
-                end
-            end
-        again
-    end
+    strlist_new
+    nincs @ 2 - 0 max for i in i 2 + incs entry text-of strlist_push end
+    watch_build
 end
 
 # ---- --docs: the stdlib's documented words listed --------------------------

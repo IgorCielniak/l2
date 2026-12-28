@@ -12,6 +12,7 @@ l2c's said `(l2c)`).
 - Fixed: `foreach` did not know its list's type in code that is never reached, as in a `defer` of a loop that ends in `break`.
 - A metaprogram has options of its own: `option_new` and the words after it, and `option_remove` (`meta/options.sl`), `default-take`, `default-take-value` and `default-add` (`meta/default.sl`); they are in its `--help`, which is the metaprogram's now.
 - The compiler's options are one table, `stdlib/meta/compiler_options.sl`: `--help` lists them under headings, and `meta/options.sl` lets a metaprogram read it, add options and take some away. What options do not go with is in it too.
+- `--watch` and `--clean` are libraries a metaprogram can use: `watch_build` (`meta/watch.sl`) and `clean_temp` (`meta/clean.sl`).
 - `--completion bash` prints what makes the shell complete the compiler's options and their values.
 - Fixed: `--time-report` could crash when a `static-assert` ran compile-time code.
 - Fixed: an `as TYPE` after a `defer` could be taken for the type of a `foreach` in the `defer`'s code.

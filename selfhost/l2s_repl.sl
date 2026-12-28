@@ -2720,20 +2720,13 @@ word embed-abs
 end
 
 # Under --watch, the file embedded told to it (watch-fd's descriptor), as
-# the snapshot has it (ws-line): it is followed too.
+# a snapshot of meta/watch.sl has it: it is followed too.
 [* | path:ptr] -> [*]
 word embed-watched
     watch-fd
     let p fd in
         fd 0 < if ret end
-        p str-text c-copy p!
-        256 p strlen + ct-alloc ws-buf @ ws-n @
-        let buf wb wn in
-            ws-buf buf ! ws-n 0 !
-            p ws-line
-            fd buf ws-n @ write-all
-            ws-buf wb ! ws-n wn !
-        end
+        256 strbuf_new p str-text watch_line let sb in fd sb strbuf_str write-all sb strbuf_free end
     end
 end
 

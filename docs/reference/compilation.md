@@ -704,6 +704,11 @@ is unknown. `--completion bash` prints what makes the shell complete them all:
 | `default-add` | `[*, args:List(str) \| text:str] -> [* \| args:List(str)]` | an option for the compiler, put before a `--` |
 | `default-main` | `[* \| args:List(str)] -> [* \| status:int]` | `--help`, `--completion`, or the compile |
 
+`--watch` and `--clean` are libraries too, which the compiler itself uses:
+`watch_build` ([stdlib/meta/watch.sl](../../stdlib/meta/watch.sl)) runs a command again each time
+a source changes, so a metaprogram can watch a build of its own, and `clean_temp`
+([stdlib/meta/clean.sl](../../stdlib/meta/clean.sl)) removes what compiles wrote in a directory.
+
 `compilation-exec` runs a compilation on the program's own terminal, as
 `default-main` does; `compilation-run` keeps what the compiler reports as records.
 `compilation-metaprogram` gives a build script's compilation the option.

@@ -973,11 +973,7 @@ inline :asm cv-kept { lea rax, [rel l2s_vars + 0xdd0] } ;      # the points of w
 [*] -> [* | p:ptr:rax]
 inline :asm opt-prof { lea rax, [rel l2s_vars + 0xdd8] } ;     # ct-program-frame-table (--profile's plugin)
 [*] -> [* | p:ptr:rax]
-inline :asm opt-watch { lea rax, [rel l2s_vars + 0xde0] } ;    # --watch, and the snapshot being
-[*] -> [* | p:ptr:rax]
-inline :asm ws-buf { lea rax, [rel l2s_vars + 0xde8] } ;       # taken of the files it follows
-[*] -> [* | p:ptr:rax]
-inline :asm ws-n { lea rax, [rel l2s_vars + 0xdf0] } ;
+inline :asm opt-watch { lea rax, [rel l2s_vars + 0xde0] } ;    # --watch
 [*] -> [* | p:ptr:rax]
 inline :asm opt-repl { lea rax, [rel l2s_vars + 0xdf8] } ;     # --repl, and its inputs run so far
 [*] -> [* | p:ptr:rax]

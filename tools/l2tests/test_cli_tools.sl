@@ -425,6 +425,13 @@ test "--time-report-format json and --time-report-stacks"
     "s.txt" read-scratch "\nc.sl:4;ct-four;ct-sq " assert-contains
 end
 
+# (what a static-assert runs is called by no word of the program: the report took its
+# place in the table of words from it, and crashed)
+test "--time-report: a word that a static-assert runs"
+    "sa.sl" "import stdlib.sl\nword k 88 end\nstatic-assert k 88 == \"no\" end\nword main 0 end\n" write-scratch 2drop
+    "sa.sl --no-cache --no-artifact --time-report" cli ok
+end
+
 test "--time-report: every caller of a word, and calls nested 4500 deep"
     "" 100 for i in
         "word c" str_cat i int>s str_cat " leaf end compile-only\ncompile-time c" str_cat i int>s str_cat "\n" str_cat

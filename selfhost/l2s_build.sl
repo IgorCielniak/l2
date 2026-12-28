@@ -3312,7 +3312,8 @@ word tr-caller swap TrCallers.size + as TrCaller swap TrCaller.[] end
 word tr-callers
     let nd:CallNode e l:TrCallers in
         nd.entry@ e == if
-            nd.parent@ CallNode.entry@
+            # (a word of no dictionary, as in tr-agg-node, or a static-assert: the source)
+            nd.parent@ CallNode.entry@ dup dict < over dict nwords @ Entry.[] >= or if drop 0 end
             let c:Entry in
                 l nwords @ 1 + tr-caller c if c dict - Entry.size / 1 + 4 * + end
                 let at:ptr in

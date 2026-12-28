@@ -7675,6 +7675,7 @@ word asm-frame-exit
                     let fk in
                         fk if
                             i dsc-over isbreak if 4 else 5 end dfr-leave
+                            wdepth @ ctl-fr i BlockFrame.[] BlockFrame.withs@ - lg-leaves
                             wdepth @ ctl-fr i BlockFrame.[] BlockFrame.withs@ - unwind
                             fm isbreak fk frame-target
                             let ta tn in
@@ -7682,6 +7683,8 @@ word asm-frame-exit
                                     "    add r13, 8" say
                                     li-rd li-rd @ 1 - !
                                 end
+                                isbreak fk 1 == and if 15 lg-op0 end
+                                5 ta tn lg-op
                                 ta tn li-hkey li-jump
                                 "    jmp " put ta tn put nl
                             end

@@ -1,4 +1,3 @@
 {
-  "compile_args": ["-W", "no-maybe"],
   "description": "threads.sl's futexes, condition broadcast, read locks, thread printing, thread_hrealloc and exit_process (natively, and at compile time, where the VM runs one thread's words at a time)"
 }

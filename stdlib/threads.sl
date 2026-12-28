@@ -423,17 +423,19 @@ end
 must-use
 
 # Waits for the thread to end: the cell its word left on top of its stack
-# (0 when it left none).  It may be called again (the same value).
-[* | handle:ptr] -> [* | value:any]
-word thread_join dup __thread_wait 24 + @ end
+# (0 when it left none).  It may be called again (the same value).  Of a thread that
+# could not be made, thread_spawn's negative errno, it is that errno.
+[* | handle:ptr|Errno] -> [* | value:any]
+word thread_join dup 0 < if ret end dup __thread_wait 24 + @ end
 
-# 1 when the thread has ended (thread_join will not wait).
-[* | handle:ptr] -> [* | bool]
-word thread_done? atomic_load 0 == end
+# 1 when the thread has ended, or could not be made (thread_join will not wait).
+[* | handle:ptr|Errno] -> [* | bool]
+word thread_done? dup 0 < if drop 1 ret end atomic_load 0 == end
 
-# Waits for the thread to end and unmaps its stacks.
-[* | handle:ptr] -> [*]
-word thread_free dup __thread_wait dup 32 + @ map_free end
+# Waits for the thread to end and unmaps its stacks (nothing for a thread that could not
+# be made).
+[* | handle:ptr|Errno] -> [*]
+word thread_free dup 0 < if drop ret end dup __thread_wait dup 32 + @ map_free end
 
 # The thread's id (as gettid returns it in the thread).
 [* | handle:ptr] -> [* | tid:int]

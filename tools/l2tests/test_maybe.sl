@@ -128,6 +128,11 @@ test "what is no use, and `as T`: it is there"
     "[*] -> [*]\nword a 1 node as Node let n:Node in n.x@ puti end end" silent
 end
 
+test "an input that takes an error: `ptr|Errno`"
+    "[*] -> [* | ptr|Errno]\nword opened -5 as ptr end\n[* | ptr|Errno] -> [*]\nword shut drop end\n[*] -> [*]\nword a opened shut end" silent
+    "maybe" "[* | ptr|Errno] -> [*]\nword shut drop end\n[*] -> [*]\nword a 1 look shut end" told "`look` may leave 0" assert-contains
+end
+
 test "on by itself, and turned off"
     "maybe" "[*] -> [*]\nword a 1 look @ puti end" told 2drop
     scratch l2s-in "maybe.sl --no-cache --check" args run err "warning-maybe" assert-contains

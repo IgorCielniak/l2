@@ -1,4 +1,0 @@
-{
-  "compile_args": ["-W", "no-maybe"],
-  "description": "regex words test"
-}

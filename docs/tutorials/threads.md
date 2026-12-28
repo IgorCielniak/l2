@@ -42,8 +42,8 @@ end
 `&sum-to` is the address of the word. Each thread has its own data stack, return stack and
 `let` locals. Globals and heap memory belong to all of them.
 
-`thread_spawn` gives a negative errno when the kernel cannot start a thread. A real program
-checks that. `cpu_count` (`[*] -> [* | n:int]`) says how many threads can run at the same time.
+`thread_spawn` gives a negative errno when the kernel cannot start a thread. `thread_join` then leaves
+that number and `thread_free` does nothing, so a real program can test what `thread_join` gave. `cpu_count` (`[*] -> [* | n:int]`) says how many threads can run at the same time.
 
 ### Try it: two at once
 

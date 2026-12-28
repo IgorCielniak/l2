@@ -677,6 +677,13 @@ l2s over.sl --check-memory -o over
 ```
 
 ```text
+warning[warning-memory]: the memory `halloc` makes (line 9) is used after it was freed on line 13
+  --> /home/you/over.sl:14:11
+     |
+  14 |         b @ puti cr                 # reads a free block
+     |           ^
+
+1 warning(s) emitted
 [info] built over
 memcheck: overrun: a block of 32 bytes from halloc written past its end, at bytes 32 to 39
   allocated by halloc in main
@@ -686,7 +693,8 @@ memcheck: 1 error
 exit 1
 ```
 
-The first line of a report says what happened, the others which words allocated and freed the
+The compiler sees the read of the free block too: both `free` and the use are in one word there. The
+write past the end it cannot see. The first line of a report says what happened, the others which words allocated and freed the
 block. An overrun is found when the block is freed, or at the end. A read of a free block
 is not reported here, but it gives a strange number instead of the old value.
 `--check-memory=full` looks at every read and write as it happens. The program is then much
@@ -698,6 +706,13 @@ l2s over.sl --check-memory=full -o over
 ```
 
 ```text
+warning[warning-memory]: the memory `halloc` makes (line 9) is used after it was freed on line 13
+  --> /home/you/over.sl:14:11
+     |
+  14 |         b @ puti cr                 # reads a free block
+     |           ^
+
+1 warning(s) emitted
 [info] built over
 memcheck: overrun: a write of 8 bytes to a block of 32 bytes from halloc, at bytes 32 to 39
   written by ! in fill <- main

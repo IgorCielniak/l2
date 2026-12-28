@@ -164,8 +164,8 @@ end
 
 1. `INADDR_LOOPBACK port tcp_connect` leaves the connection's descriptor. The port is on the
    stack already, so `INADDR_LOOPBACK swap tcp_connect` will do.
-2. Give the descriptor a name: `let fd in ... end`. Then `fd "hello\n" sock_send_all ignore`,
-   and `fd sock_close`.
+2. Give the descriptor a name: `let fd in ... end`. Nobody may be listening: `fd 0 < if ret end`.
+   Then `fd "hello\n" sock_send_all ignore`, and `fd sock_close`.
 
 </details>
 
@@ -179,6 +179,7 @@ import net.sl
 [* | port:int] -> [*]
 word greet
   INADDR_LOOPBACK swap tcp_connect let fd in
+    fd 0 < if ret end
     fd "hello\n" sock_send_all ignore
     fd sock_close
   end
@@ -570,10 +571,10 @@ import fmt.sl
 # What fetch makes of a server's one answer.
 [*, status:str | body:str] -> [* | text:str]
 word from
-  INADDR_LOOPBACK 0 4096 tcp_listen let status:str body:str server in
+  INADDR_LOOPBACK 0 4096 tcp_listen as Fd let status:str body:str server in
     fork let pid in
       pid 0 == if
-        server tcp_accept 4096 http_request_new let fd req in
+        server tcp_accept as Fd 4096 http_request_new let fd req in
           req fd http_read drop
           fd status "text/plain" body 1 http_respond ignore
           fd sock_close

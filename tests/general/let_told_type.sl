@@ -35,6 +35,7 @@ word main
         l da_len 5 > if a else b end let y in y.x@ puti cr end
         # a list in a name without a type
         l let m in m da_len for i in m i da_get let z in z.x@ puti cr end end end
+        l da_free a Node.size free b Node.size free
     end
     0
 end

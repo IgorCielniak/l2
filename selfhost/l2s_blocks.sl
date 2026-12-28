@@ -3753,32 +3753,34 @@ end
 
 [*] -> [*]
 word compile-break
+    # (out of a loop that compile-time code opened inside this one)
+    1 asm-frame-exit if ret end
     brk @ 0 >= if loop-dsc @ 4 dfr-leave end
     brk @ 0 >= if
         wdepth @ loop-depth @ - lg-leaves
         brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
         5 brk @ lg-lab
     end
-    1 asm-frame-exit not if
-        # (out of a for loop: its counter dropped, then the jump past
-        # its end)
-        rc-st? and-if brk @ 0 >= and-if brk @ lg-fo @ == end end if
-            wdepth @ loop-depth @ - unwind 13 0 0 rc-put li-rd li-rd @ 1 - ! brk @ jump
-        else
-            brk @ loop-jump
-        end
+    # (out of a for loop: its counter dropped, then the jump past
+    # its end)
+    rc-st? and-if brk @ 0 >= and-if brk @ lg-fo @ == end end if
+        wdepth @ loop-depth @ - unwind 13 0 0 rc-put li-rd li-rd @ 1 - ! brk @ jump
+    else
+        brk @ loop-jump
     end
 end
 
 [*] -> [*]
 word compile-continue
+    # (out of a loop that compile-time code opened inside this one)
+    0 asm-frame-exit if ret end
     brk @ 0 >= if loop-dsc @ 5 dfr-leave end
     brk @ 0 >= if
         wdepth @ loop-depth @ - lg-leaves
         brk @ lg-fo @ == if lg-fc @ not if cont @ 11 pv-name end lg-fc 1 ! end
         5 cont @ lg-lab
     end
-    0 asm-frame-exit not if cont @ loop-jump end
+    cont @ loop-jump
 end
 
 # The token ends as it started, with c (a rewrite's or compile-time code's

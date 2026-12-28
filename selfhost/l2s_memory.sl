@@ -1979,9 +1979,9 @@ word mz-report-all
     mz-on @ 4 band if mz-check-marks end
 end
 
-# A word of the program, not of the library.
+# A word of the program, not of the library (at the prompt: of its last input).
 [* | entry:Entry] -> [* | bool]
-word mz-own? lw-rec Def.file@ dup own-file? swap main-file @ == or end
+word mz-own? dup dict kw-told @ Entry.[] < if drop 0 ret end lw-rec Def.file@ dup own-file? swap main-file @ == or end
 
 # Why the word was not followed.
 [* | fact:MemFact] -> [*]

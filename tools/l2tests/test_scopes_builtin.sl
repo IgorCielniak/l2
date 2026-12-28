@@ -210,6 +210,18 @@ word main
 end" "4\nd\nd\nd\ne\ne\nt\nw\nw\nt\nw\n" compiled
 end
 
+test "break and continue in control.sl's loops with more on the stack than at the loop's end"
+    "import control.sl
+import short_circuit.sl
+[* | n:int] -> [* | int]
+word first let n in 0 while 1 + dup n < do 7 over 3 == if drop break end drop end end end
+[* | n:int] -> [* | int]
+word skipped 0 swap for 1 + 7 over 3 == if drop continue end drop 10 + end end
+[* | n:int] -> [* | int]
+word both let n in 0 while dup n < and-if dup 5 != end do 1 + end end end
+word main 9 first puti cr 5 skipped puti cr 9 both puti cr 0 end" "3\n55\n5\n" compiled
+end
+
 test "the kinds of let's names are known: %v, a wrong kind, floats"
     0 lib 1 lib
     "import derive.sl

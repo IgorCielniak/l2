@@ -480,7 +480,8 @@ word may-arg
                 v mv-site mz-kind MB_TAKEN == v mv-site may-zero? let taken zero in
                     # (not known: a word that is not followed yet, as this one; see the top)
                     f.walked@ f.anew@ or e Entry.kind@ 1 != e ad-rec or or e may-e? not and not if v may-tested ret end
-                    i k f may-wants0? if v mv-site 1 mz-pc @ may-note-as ret end
+                    # (an input `ptr|Errno` takes an error, but no 0)
+                    i k f may-wants0? and-if zero f.ine@ i shr 1 band not or end if v mv-site 1 mz-pc @ may-note-as ret end
                     taken zero not or if i k f may-wantse? if v mv-site taken if 4 else 2 end mz-pc @ may-note-as ret end end
                 end
                 # (a word that takes it so may be the test: `n json_type JSON_ARRAY ==`)

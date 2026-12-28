@@ -345,7 +345,11 @@ word from-code
             at 0 da_get 1 -
             while dup 0 > and-if toks over 4 ll_tok LK_COMMENT == end do 1 - end
             0 max
-            let before in t tn toks before ll_text end
+            let before in
+                # (nor from the type after an `as`: by itself `List(any)` is no code, but four tokens)
+                t tn toks before ll_text "as" streq if at da_free 0 ret end
+                t tn toks before ll_text
+            end
             "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in? if at da_free 0 ret end
             toks t tn at pattern-from
             let a an in

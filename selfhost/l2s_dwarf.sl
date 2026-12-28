@@ -231,7 +231,7 @@ word dw-see-loop
     let first i in
         i li-rec
         let r:Loop in
-            r.name_len@ 0 == r.label@ 0 < or r.lost@ li-unk @ != or if ret end
+            r.name_len@ 0 == r.name_len@ 0xffffffff > or r.label@ 0 < or r.lost@ li-unk @ != or if ret end
             r.kept@ r.label@ li-marked? or not if ret end
             li-rd @ r.depth@ -
             li-n @ i 1 + - for j in i 1 + j + li-rec Loop.label@ li-marked? if 1 + end end

@@ -19,7 +19,15 @@ word by-address let b in defer &b @ puti say-space end 3 for b in b 2 == if b re
 word in-loop 3 for i in defer i puti 2 for i in i puti end say-space end 4 for i in i 1 == if break end end end 5 end
 
 [*] -> [*]
-word after-break [ 7 8 ] foreach let x in defer [ 1 2 ] foreach puti end end x puti break end end end
+word after-break
+    [ 7 8 ] let L in
+        L foreach let x in
+            defer [ 1 2 ] let M in M foreach puti end M arr_free end end
+            x puti break
+        end end
+        L arr_free
+    end
+end
 
 [* | xs:List(int)] -> [*]
 word after-ret let xs:List(int) in xs da_len 1 > if ret xs foreach puti end end xs foreach puti end end end

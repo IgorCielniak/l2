@@ -890,9 +890,10 @@ end
 word __ready
     let s:MuxScript stays in
         s.state@ MuxRun.running != if ret end
-        MuxRun.ready s.state! stays s.stays! 0 s.until!
+        # (what it had to say, and what the compiler had: read while it is not
+        # ready yet, or it is shown and not the answer)
         while s __printed do end
-        # (what it had to say, and what the compiler had)
+        MuxRun.ready s.state! stays s.stays! 0 s.until!
         # (from now on this is the one that worked last)
         s.last@ s.once@ or not if s ".last" __beside let p:str in p unlink ignore s.exe@ p __link ignore p str_free end end
         s.note@ nip if s s.note@ __named else "" str_copy end let t:str in

@@ -189,7 +189,7 @@ word main
     "/tmp/l2-notes.txt" "three words here" file_write drop
     task-group
         q( "/tmp/l2-notes.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
-        q( "the other task runs" puts ) task_start
+        "the program goes on" puts
     end
     "/tmp/l2-notes.txt" unlink drop
     0
@@ -197,7 +197,7 @@ end
 ```
 
 ```output
-the other task runs
+the program goes on
 three words here
 ```
 

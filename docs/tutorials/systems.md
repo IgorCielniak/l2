@@ -748,7 +748,7 @@ word main
     "greeting.txt" "good morning" file_write ignore
     task-group
         q( "greeting.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
-        q( "meanwhile" puts ) task_start
+        "meanwhile" puts
     end
     "greeting.txt" unlink ignore
     0

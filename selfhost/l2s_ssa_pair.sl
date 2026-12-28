@@ -161,6 +161,52 @@ word ir_pair_loads
     end
 end
 
+# What the plan being made replaces by vectors (x and y in turns), and what it
+# reads as it is.
+global g_ir_pair_out
+global g_ir_pair_in
+
+# The pair x and y noted as replaced: 0 when one of them already is, with
+# another one (the second vector would have to be put together later than planned).
+[*, x:int | y:int] -> [* | ok:bool]
+word ir_pair_note
+    0
+    let x y i in
+        while i g_ir_pair_out @ IntVec.len@ < do
+            g_ir_pair_out @ IntVec.data@ i 8 * + dup @ swap 8 + @
+            let p q in
+                p x == q y == and if 1 ret end
+                p x == p y == or q x == or q y == or if 0 ret end
+            end
+            2 i+!
+        end
+        g_ir_pair_out @ x vec-push g_ir_pair_out @ y vec-push
+        1
+    end
+end
+
+# Nothing the plan replaces is read as it is by one of its vectors: a value
+# computed from its own neighbour would be needed before it is made.
+[*] -> [* | bool]
+word ir_pair_sound?
+    0
+    let i in
+        while i g_ir_pair_in @ IntVec.len@ < do
+            g_ir_pair_out @ g_ir_pair_in @ IntVec.data@ i 8 * + @ ir_vec_index 0 >= if 0 ret end
+            1 i+!
+        end
+        1
+    end
+end
+
+# What the vector of x and y saves (see ir_pair_plan; PAIR_NO: none).
+[*, b:IrBuilder, bi:int, x:int, y:int, ux:int, uy:int | depth:int] -> [* | saved:int]
+word ir_pair_saves
+    g_ir_pair_out @ 0 IntVec.len! g_ir_pair_in @ 0 IntVec.len!
+    ir_pair_plan drop
+    ir_pair_sound? not if drop PAIR_NO end
+end
+
 # What the vector of x and y, read by `ux` and `uy` in the block bi,
 # saves: instructions (PAIR_NO: there is none), and the place it is made at.
 [*, b:IrBuilder, bi:int, x:int, y:int, ux:int, uy:int | depth:int] -> [*, saved:int | at:int]
@@ -184,8 +230,10 @@ word ir_pair_plan
                 end
             else
                 # (both from where they are; the vector does not replace them)
+                g_ir_pair_in @ x vec-push g_ir_pair_in @ y vec-push
                 -1 b bi x ir_pair_at b bi y ir_pair_at max ret
             end
+            x y ir_pair_note not if PAIR_NO at ret end
             saved 0 < and-if saved PAIR_NO 2 / < end if PAIR_NO at ret end
             b bi x ux at ir_pair_uses
             let ok n in ok not if PAIR_NO at ret end end
@@ -309,7 +357,7 @@ word ir_pair_stores
                 let first in
                     b bi i 1 + j b.values.data@ first IrValue.[] 1 ir_pair_moves? not if 0 ret end
                 end
-                b bi x y lo hi PAIR_DEPTH ir_pair_plan drop
+                b bi x y lo hi PAIR_DEPTH ir_pair_saves
                 0 < if 0 ret end
                 b rep bi x y PAIR_DEPTH ir_pair_make
                 let w in
@@ -345,7 +393,7 @@ word ir_pair_follows
                     b.values.data@ u IrValue.[]
                     let val:IrValue in
                         val ir_pair_fop? and-if val.k@ k == end and-if b xa val.a@ ir_simd_whole 0 >= end and-if b xb val.b@ ir_simd_whole 0 >= end if
-                            b bi v u -1 -1 1 ir_pair_plan drop 0 >= if
+                            b bi v u -1 -1 1 ir_pair_saves 0 >= if
                                 drop
                                 b rep bi v u 1 ir_pair_make drop
                                 b rep ir_simd_apply
@@ -406,6 +454,7 @@ word ir_pairs
         fops 2 < stores 2 < or if ret end
         "ir_pairs" drop ir_pass_off if ret end
         b ir_simd_blocks
+        ir_vec_new g_ir_pair_out! ir_vec_new g_ir_pair_in!
         ir_vec_new
         let rep in
             0 i!
@@ -415,5 +464,6 @@ word ir_pairs
             end
             rep ir_vec_drop
         end
+        g_ir_pair_out @ ir_vec_drop g_ir_pair_in @ ir_vec_drop
     end
 end

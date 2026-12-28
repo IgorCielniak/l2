@@ -93,6 +93,27 @@ noinline word mixed
     end
 end
 
+# y is computed from the new x itself: not at once
+[*, p:P | k:float] -> [*]
+noinline word from_new
+    let p:P k in
+        p.y@ p.x@ f+ k k f+ f+ p.x!
+        p.z@ p.x@ f+ k k f+ f+ p.y!
+    end
+end
+
+# the two are stored as they are too, the second first (b and c: 6 cells)
+[*, b:ptr(float), c:ptr(float) | m:float] -> [*]
+noinline word stored_too
+    let b c m in
+        m c 32 + @ f* m c 40 + @ f*
+        let u v in
+            c 16 + c 40 + @ ! c 8 + c 32 + @ !
+            b 24 + u b @ u f* f* ! b 32 + v b 8 + @ v f* f* !
+        end
+    end
+end
+
 word main
     P.size alloc P.size alloc P.size 2 * alloc
     let a:P b:P c in
@@ -105,6 +126,14 @@ word main
         5.0 6.0 7.0 a set a b 2.0 read_again fputln a show
         a 0.1 mixed a show
         a 0.5 alone a show
+        a 0.25 from_new a show
+        48 alloc 48 alloc
+        let d:ptr(float) e:ptr(float) in
+            6 for i in d i 8 * + i 1 + int>float ! e i 8 * + i 7 + int>float ! end
+            d e 0.5 stored_too
+            6 for i in d i 8 * + @ fputln e i 8 * + @ fputln end
+            d 48 free e 48 free
+        end
         a P.size free b P.size free c P.size 2 * free
     end
     0

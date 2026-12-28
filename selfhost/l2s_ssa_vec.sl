@@ -1032,9 +1032,8 @@ word ir_simd_stores
                     val.kind@ 19 == if
                         last 0 >= and-if b last v ir_simd_store dup not if drop b v last ir_simd_store end end
                         if
-                            # (both are the later one now)
-                            b.values.data@ last IrValue.[] val IrValue.size memmove
-                            val b.values.data@ last IrValue.[] IrValue.size memmove
+                            # (the later one is the vector's)
+                            val.kind@ 41 != if val b.values.data@ last IrValue.[] IrValue.size memmove end
                             b last ir_kill
                             -1 last!
                         else v last! end

@@ -122,7 +122,9 @@ const MSG_NOSIGNAL 16384
 #   syscall  -> <argN> ... <arg0> <argc> <nr> syscall
 #   syscallN -> <argN-1> ... <arg0> <nr> syscallN
 
-# swap impl is provided so this can be used without stdlib
+# A swap of its own, so that this file needs no stdlib.  Its body is empty because its
+# effect does the work: the two cells are taken into rbx and rax and given back the
+# other way round.
 [*, a:rbx | b:rax] -> [*, b | a]
 :asm _linux_swap { }
 ;

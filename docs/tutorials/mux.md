@@ -256,7 +256,7 @@ import libs/mux_api.sl
 [*, name:str | dir:str] -> [*]
 word project
     new-session let s in
-        s windows 0 da_get as Window panes 0 da_get as Pane let editor in
+        s windows 0 da_get panes 0 da_get let editor in
             editor "-h -l 40%" "" new-pane let shell in
                 shell "" "" new-pane drop
                 shell "echo ready\r" type-text

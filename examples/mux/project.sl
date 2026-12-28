@@ -21,7 +21,7 @@ word there?
         sessions let all in
             defer all da_free end
             all da_len for i in
-                all i da_get as Session "#S" session-format let other:str in other name streq other str_free end if 1 ret end
+                all i da_get "#S" session-format let other:str in other name streq other str_free end if 1 ret end
             end
         end
         0
@@ -36,7 +36,7 @@ word project
             name there? if name shown ret end
             name dir new-session let s in
                 # its first window: the editor, and at the right two shells
-                s windows 0 da_get as Window panes 0 da_get as Pane let editor in
+                s windows 0 da_get panes 0 da_get let editor in
                     editor "-h -l 35%" "" new-pane let right in
                         right "" "git status; exec $SHELL" new-pane drop
                     end

@@ -38,6 +38,7 @@ number began.
 import stdlib.sl
 import hashmap.sl
 import intern.sl
+import is.sl
 import math.sl
 import str.sl
 
@@ -371,7 +372,7 @@ end
 1. `term` is `expr` again, with other operators.
 2. The place of the operator has to be known before `advance`: `c peek c.pos@`, and
    `let left op at in`.
-3. `op '/' == op '%' == or if c advance c left c atom op at divide`.
+3. `op is? ['/' | '%'] if c advance c left c atom op at divide`.
 
 </details>
 
@@ -388,7 +389,7 @@ word term
             c peek c.pos@
             let left op at in
                 op '*' == if c advance left c atom *
-                elif op '/' == op '%' == or if c advance c left c atom op at divide
+                elif op is? ['/' | '%'] if c advance c left c atom op at divide
                 else left break
                 end
             end
@@ -518,7 +519,7 @@ word term
             c peek c.pos@
             let left op at in
                 op '*' == if c advance left c unary *
-                elif op '/' == op '%' == or if c advance c left c unary op at divide
+                elif op is? ['/' | '%'] if c advance c left c unary op at divide
                 else left break
                 end
             end

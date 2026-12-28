@@ -25,6 +25,7 @@ import stdlib.sl
 import bufio.sl
 import hashmap.sl
 import intern.sl
+import is.sl
 import math.sl
 import str.sl
 
@@ -231,7 +232,7 @@ word term
             c peek c.pos@
             let left op at in
                 op '*' == if c advance left c unary *
-                elif op '/' == op '%' == or if c advance c left c unary op at divide
+                elif op is? ['/' | '%'] if c advance c left c unary op at divide
                 else left break
                 end
             end

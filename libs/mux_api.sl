@@ -347,7 +347,7 @@ word this-window __window @ "#{window_id}" __ask_number as Window end
 word this-pane __pane @ "#{pane_id}" __ask_number as Pane end
 
 # The numbers that the lines of an answer are.
-[* | command:str] -> [* | l:ptr]
+[* | command:str] -> [* | l:List(any)]
 word __numbers
     let q:str in
         q mux-out let s:str in
@@ -360,14 +360,14 @@ word __numbers
     end
 end
 
-# All of them, in a dyn_arr: `sessions let l in l da_len for i in l i da_get ... end end`.
-[*] -> [* | l:ptr]
+# All of them, a list: `sessions dup foreach let s:Session in ... end end da_free`.
+[*] -> [* | l:List(Session)]
 word sessions "list-sessions -F #{session_id}" str_copy __numbers end
 
-[* | s:Session] -> [* | l:ptr]
+[* | s:Session] -> [* | l:List(Window)]
 word windows as int "list-windows -t $%d -F #{window_id}" sprintf __numbers end
 
-[* | w:Window] -> [* | l:ptr]
+[* | w:Window] -> [* | l:List(Pane)]
 word panes as int "list-panes -t @%d -F #{pane_id}" sprintf __numbers end
 
 [*, kind:str, n:int | what:str] -> [* | s:str]

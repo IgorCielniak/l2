@@ -52,7 +52,7 @@ end
 struct App
   field path ptr        # the file (the path is the caller's)
   field path_len i64
-  field items ptr       # Items
+  field items List(Item)
   field list ptr        # the list on the screen
   field input ptr       # the line a new item is typed on
   field adding i64      # whether it is open
@@ -64,7 +64,7 @@ end
 word App.count App.items@ da_len end
 
 [*, app:App | i:int] -> [* | item:Item]
-word App.item let app:App i in app.items@ i da_get as Item end end
+word App.item let app:App i in app.items@ i da_get end end
 
 # Adds the item at the end, and selects it.
 [*, app:App | item:Item] -> [*]
@@ -232,7 +232,7 @@ end
 word App.key
   let app:App key in
     # (Ctrl-C, or the terminal is gone: also while an item is typed)
-    key 3 == key TUI_KEY_EOF == or if 1 app.quit! ret end
+    key is? [3 | TUI_KEY_EOF] if 1 app.quit! ret end
     app.adding@ if app key App.input-key ret end
     app.list@ key tui_list_key match
       [1] => ret

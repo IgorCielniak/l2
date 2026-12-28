@@ -954,6 +954,7 @@ says how many there are:
 
 ```l2
 import stdlib.sl
+import is.sl
 import stack.sl
 
 stack undo 100
@@ -986,6 +987,7 @@ What a closing one has to do is missing.
 
 ```l2 start
 import stdlib.sl
+import is.sl
 import stack.sl
 
 stack open 100
@@ -1000,7 +1002,7 @@ word balanced?
   let text:str in
     text.len for i in
       text.ptr i + u8@ let c in
-        c '(' == c '[' == or c '{' == or if c >open end
+        c is? ['(' | '[' | '{'] if c >open end
         c opener let want in
           # when want is not 0: it must be on top. Take it off, or leave 0.
         end
@@ -1040,6 +1042,7 @@ end
 
 ```l2 solution
 import stdlib.sl
+import is.sl
 import stack.sl
 
 stack open 100
@@ -1054,7 +1057,7 @@ word balanced?
   let text:str in
     text.len for i in
       text.ptr i + u8@ let c in
-        c '(' == c '[' == or c '{' == or if c >open end
+        c is? ['(' | '[' | '{'] if c >open end
         c opener let want in
           want if
             open.depth 0 == if 0 ret end

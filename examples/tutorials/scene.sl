@@ -103,11 +103,11 @@ word Shape.release
   end
 end
 
-[*, shapes:ptr | s:Shape] -> [* | bool]
+[*, shapes:List(Shape) | s:Shape] -> [* | bool]
 word known?
   let shapes s in
     shapes da_len for i in
-      shapes i da_get as Shape s Shape.eq if 1 ret end
+      shapes i da_get s Shape.eq if 1 ret end
     end
   end
   0

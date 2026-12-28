@@ -31,17 +31,17 @@ end
 word state
     1024 strbuf_new sessions let sb all in
         all da_len for i in
-            all i da_get as Session let s in
+            all i da_get let s in
                 sb "session\t" strbuf_append s "#S" session-format put
                 "\t" strbuf_append s "#{session_path}" session-format put "\n" strbuf_append sb!
                 s windows let ws in
                     ws da_len for j in
-                        ws j da_get as Window let w in
+                        ws j da_get let w in
                             sb "window\t" strbuf_append w "#W" window-format put
                             "\t" strbuf_append w "#{window_layout}" window-format put "\n" strbuf_append sb!
                             w panes let ps in
                                 ps da_len for k in
-                                    sb "pane\t" strbuf_append ps k da_get as Pane "#{pane_current_path}" pane-format put "\n" strbuf_append sb!
+                                    sb "pane\t" strbuf_append ps k da_get "#{pane_current_path}" pane-format put "\n" strbuf_append sb!
                                 end
                                 ps da_free
                             end
@@ -99,7 +99,7 @@ word restore
                             w layout made
                             first s without
                             part 1 strlist_get part 2 strlist_get new-session s!
-                            s windows let ws in ws 0 da_get as Window first! ws da_free end -1 as Window w!
+                            s windows let ws in ws 0 da_get first! ws da_free end -1 as Window w!
                         ["window"] =>
                             w layout made
                             part 1 strlist_get name! part 2 strlist_get layout! -1 as Window w!
@@ -113,7 +113,7 @@ word restore
                                 else
                                     # (from the last one on, so that there is room)
                                     dir "-d -c %s" sprintf w panes let how:str ps in
-                                        ps ps da_len 1 - da_get as Pane how "" new-pane drop
+                                        ps ps da_len 1 - da_get how "" new-pane drop
                                         how str_free ps da_free
                                     end
                                     w "select-layout -t @%d tiled" sprintf mux-freed

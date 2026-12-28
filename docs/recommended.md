@@ -47,6 +47,7 @@ documents and the examples use it too.
 | throw it away on purpose | `ignore` (`drop` warns) |
 | a failure far down, handled far up | `throw`, and `try ... catch ... end` |
 | find out what breaks when a call fails | `l2 db --fail FILE` |
+| find where a changed version does something else | `l2 db --diff OLD NEW` |
 
 ## Code as a value
 

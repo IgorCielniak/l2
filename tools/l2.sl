@@ -21,6 +21,7 @@ import ../libs/l2editor.sl
 import ../libs/l2leftovers.sl
 import ../libs/l2cache.sl
 import find.sl
+import l2diff.sl
 import short_circuit.sl
 import is.sl
 
@@ -42,6 +43,8 @@ word usage
                                        ... or run it many times, each with another system call
                                        that fails: the crashes, hangs and errors nobody noticed
                                        (--save, for both: what is found becomes a test)
+    l2 db --diff OLD NEW [ARGS]        ... or run two versions of a program: the first call of a
+                                       word that both define where they do something different
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
@@ -1102,6 +1105,9 @@ word cmd-db
     let ct in
         args strlist_len 1 > ct not and and-if args 0 strlist_get "--order" streq end if args db-order ret end
         args strlist_len 1 > ct not and and-if args 0 strlist_get "--fail" streq end if args db-fail ret end
+        args strlist_len ct not and and-if args 0 strlist_get "--diff" streq end if
+            args 0 sl-remove args! "/proc/self/exe" realpath ignore args df-main ret
+        end
         # (--control IN,OUT first: l2db's, for an editor)
         args strlist_len 1 > if args 0 strlist_get "--control" streq if
             args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!

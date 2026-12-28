@@ -1338,6 +1338,38 @@ What else is to be known:
   they look at it before, the past may differ.
 - The recording has to start before the second thread does.
 
+### Two versions compared, `l2 db --diff`
+
+`l2 db --diff OLD NEW [ARGS]` runs two versions of a program with the same arguments and the same
+input, and shows the first place where they do something different: the calls that had not
+returned, and what each version did next.
+
+```
+$ git show HEAD:shop.sl > old.sl
+$ l2 db --diff old.sl shop.sl < /dev/null
+The same up to call 4, in:
+  main()
+    pay(name: "tea", it: Item(price: 10, count: 5))
+
+old:
+  pay -> total: 25
+  item(p: 7, c: -1)
+  item -> it: Item(price: 7, count: -1)
+new:
+  pay -> total: 16
+  item(p: 7, c: -1)
+  item -> it: Item(price: 7, count: -1)
+```
+
+- Compared are the calls of the words that both files, and the files beside them that they import, define:
+  what each was given and gave back, as [`l2 trace`](#every-call-of-a-word-l2-trace) shows it. A word that
+  only one of them has is passed over, so a helper word may be added or taken out.
+- Addresses are not compared. When all calls are the same, the output is, then the exit code.
+- Input that is not from a terminal is read to its end first and given to both.
+- A time, a random number or the order of threads may differ between two runs of one version too:
+  `l2 db --diff shop.sl shop.sl` shows whether it does.
+- The exit status is 0 when both do the same, 1 when not, 2 when one could not be run.
+
 ### Every call of a word, `l2 trace`
 
 `l2 trace WORD... [-- FILE [ARGS]]` builds the program, runs it, and shows each call of the

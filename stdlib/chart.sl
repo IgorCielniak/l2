@@ -81,8 +81,8 @@ struct Chart
     field left_len i64
     field right ptr
     field right_len i64
-    field bars ptr              # a da of ChartRow
-    field series ptr            # another
+    field bars List(ChartRow)   # a da of ChartRow
+    field series List(ChartRow) # another
     # while a chart is drawn
     field out ptr
     field lo f64                # the axis
@@ -725,7 +725,7 @@ end
 # ---------------------------------------------------------------------------
 
 [*, c:Chart | i:int] -> [* | r:ChartRow]
-word __bar_at swap Chart.bars@ swap da_get as ChartRow end
+word __bar_at swap Chart.bars@ swap da_get end
 
 # The bars' least and greatest number, 0 and the chart's low and high with
 # them.
@@ -1039,7 +1039,7 @@ end
 word __floordiv let a b in a 0 >= if a b / else a neg b + 1 - b / neg end end end
 
 [*, c:Chart | i:int] -> [* | r:ChartRow]
-word __series_at swap Chart.series@ swap da_get as ChartRow end
+word __series_at swap Chart.series@ swap da_get end
 
 # The least and greatest number of all series, and whether all are whole.
 [* | c:Chart] -> [*, lo:float, hi:float | whole:bool]

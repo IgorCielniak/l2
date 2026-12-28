@@ -1101,7 +1101,7 @@ word ef-quiet?
     end
 end
 
-global ef-bare                  # 1: -W bare-types
+global ef-bare                  # 1: -W bare-types, 2: without any option (a `ptr` may say nothing), 0: off
 global ef-miss                  # 2: --no-effects or -W no-effect-missing (1: -W effect-missing)
 
 # The types in the effects of the program's own words that no check has read (an
@@ -1157,7 +1157,9 @@ word ef-bare-at
             i let j in
                 while j n < and-if a j + u8@ is? ['0'..'9' | 'A'..'Z' | 'a'..'z' | '_' | '.' | '-' | '?'] end do 1 j+! end
                 j i > and-if j n >= or-if a j + u8@ is? ['(' | ':'] not end end if
-                    a i + j i - kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end if i j i - ret end
+                    a i + j i - "ptr" s= and-if ef-bare @ 1 != end not and-if
+                        a i + j i - kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end
+                    end if i j i - ret end
                 end
                 j 1 + i!
             end
@@ -1166,7 +1168,7 @@ word ef-bare-at
     end
 end
 
-# -W bare-types: the types in the effects of a file that do not say what they hold
+# bare-types: the types in the effects of a file that do not say what they hold
 # or point to, a warning a file.
 [* | file:File] -> [*]
 word ef-bare-in

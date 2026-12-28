@@ -275,8 +275,8 @@ struct SqTable
     field sql str               # the statement that made it
     field form SqForm
     field root i64              # the page its tree starts at
-    field columns ptr           # a da of SqColumns
-    field indexes ptr           # a da of SqIndexes
+    field columns List(SqColumn) # a da of SqColumns
+    field indexes List(SqIndex) # a da of SqIndexes
     field triggers i64          # how many it has
     field rowid i64             # the INTEGER PRIMARY KEY's column, -1: none
     field keyed i64             # 1: WITHOUT ROWID, the rows lie in the primary key's order
@@ -290,7 +290,7 @@ struct SqTable
     field width i64             # the values in a row's record
     field key SqIndex*          # the primary key of a WITHOUT ROWID table
     field problem str           # not "": why its statement could not be read
-    field uniques ptr           # (a da of SqIndexes: the keys and UNIQUEs, in their order)
+    field uniques List(SqIndex) # (a da of SqIndexes: the keys and UNIQUEs, in their order)
     field stale i64             # (1: the schema was read anew since)
 end
 
@@ -308,7 +308,7 @@ struct SqIndex
     field name str
     field sql str               # "" for one that SQLite made for a UNIQUE
     field root i64
-    field keys ptr              # a da of SqKeys: those it is made on,
+    field keys List(SqKey)      # a da of SqKeys: those it is made on,
     field count i64             # so many; after them those that tell the row
     field unique i64
     field primary i64           # it is the PRIMARY KEY's
@@ -323,7 +323,7 @@ word sq_column_count SqTable.columns@ da_len end
 
 # Column i of the table, from 0 (it is not checked).
 [*, t:SqTable | i:int] -> [* | col:SqColumn]
-word sq_column_at swap SqTable.columns@ swap da_get as SqColumn end
+word sq_column_at swap SqTable.columns@ swap da_get end
 
 # The number of the column with that name (in either case), or -1.  rowid,
 # oid and _rowid_ are not among them.
@@ -342,11 +342,11 @@ word sq_index_count SqTable.indexes@ da_len end
 
 # Index i of the table, from 0 (it is not checked).
 [*, t:SqTable | i:int] -> [* | ix:SqIndex]
-word sq_index_at swap SqTable.indexes@ swap da_get as SqIndex end
+word sq_index_at swap SqTable.indexes@ swap da_get end
 
 # Column i of the index, from 0 (it is not checked).
 [*, ix:SqIndex | i:int] -> [* | k:SqKey]
-word sq_key_at swap SqIndex.keys@ swap da_get as SqKey end
+word sq_key_at swap SqIndex.keys@ swap da_get end
 
 # ---------------------------------------------------------------------------
 #  Reading a statement
@@ -467,7 +467,7 @@ word _sq_column_key
         b primary _sq_key_start
         b b.column@ SqColumn.name@ "" desc _sq_key_column
         # (the name is in the arena already, and has no quotes to take off)
-        b.index@ SqIndex.keys@ 0 da_get as SqKey let k:SqKey in b.column@ SqColumn.name@ k.name! end
+        b.index@ SqIndex.keys@ 0 da_get let k:SqKey in b.column@ SqColumn.name@ k.name! end
         primary desc and if 1 b.primary_desc! end
     end
 end
@@ -1075,7 +1075,7 @@ word __sq_keys_done
             4 da_new let kept in
                 0 let last in
                     t.uniques@ da_len for i in
-                        t.uniques@ i da_get as SqIndex let ix:SqIndex in
+                        t.uniques@ i da_get let ix:SqIndex in
                             t ix format __sq_resolve
                             ix.computed@ if "a key names a column that the table does not have" t.problem! end
                             ix.primary@ ix.count@ 1 == and if ix 0 sq_key_at SqKey.column@ else -1 end let c in
@@ -1102,7 +1102,7 @@ word __sq_keys_done
                 end
                 t.uniques@ da_free  kept t.uniques!
                 kept da_len for i in
-                    kept i da_get as SqIndex let ix:SqIndex in
+                    kept i da_get let ix:SqIndex in
                         b.sb@ strbuf_reset "sqlite_autoindex_" strbuf_append t.name@ strbuf_append '_' strbuf_append_char i 1 + strbuf_append_int drop
                         b.arena@ b.sb@ strbuf_str arena_strdup ix.name!
                         ix.primary@ if
@@ -1124,7 +1124,7 @@ word __sq_keys_done
                             key.count@ for i in
                                 key i sq_key_at 1 let k:SqKey new in
                                     keys da_len for j in
-                                        keys j da_get as SqKey let l:SqKey in
+                                        keys j da_get let l:SqKey in
                                             l.column@ k.column@ == if l.collation_name@ k.collation_name@ streq_ci if 0 new! end end
                                         end
                                     end
@@ -1164,7 +1164,7 @@ word _sq_table_done
             t.problem@ nip 0 == if
                 t __sq_slots
                 t.uniques@ da_len for i in
-                    t.uniques@ i da_get as SqIndex let ix:SqIndex in
+                    t.uniques@ i da_get let ix:SqIndex in
                         ix t.key@ != if b t ix __sq_row_keys end
                     end
                 end
@@ -1224,9 +1224,9 @@ end
 [* | t:SqTable] -> [*]
 word _sq_table_lists_free
     let t:SqTable in
-        t.uniques@ da_len for i in t.uniques@ i da_get as SqIndex SqIndex.keys@ da_free end
+        t.uniques@ da_len for i in t.uniques@ i da_get SqIndex.keys@ da_free end
         t.indexes@ da_len for i in
-            t.indexes@ i da_get as SqIndex let ix:SqIndex in
+            t.indexes@ i da_get let ix:SqIndex in
                 t.uniques@ ix da_find 0 < if ix.keys@ da_free end
             end
         end

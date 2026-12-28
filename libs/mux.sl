@@ -59,8 +59,8 @@ const MUX_ENDING_MS 2000        # a closed pane's programs have so long to end
 struct Mux
     field pool VtPool*
     field loop ptr
-    field sessions ptr          # dyn_arrs of the addresses
-    field panes ptr
+    field sessions List(MuxSession) # dyn_arrs of the addresses
+    field panes List(MuxPane)
     field ending ptr            # closed panes' processes: session, foreground group, when
     field buf ptr               # MUX_READ bytes
     field next_session i64
@@ -75,19 +75,19 @@ struct Mux
     field find str              # what a copy mode searched for last
     field config str            # the file of settings, "": none
     field config_said str       # what was wrong in it, for the first who looks
-    field jobs ptr              # the status line's #(commands): MuxJob each
+    field jobs List(MuxJob)     # the status line's #(commands): MuxJob each
     field socket str            # what panes get as L2MUX
     field host str
     field host_fg i64           # the terminals' own colours, for programs that ask
     field host_bg i64
-    field clients ptr           # (mux_draw.sl)
+    field clients List(MuxClient) # (mux_draw.sl)
     field hooks i64             # the MuxEvents somebody wants to know of, a bit each
     field on_event ptr(... -> ...)     # told of them: what mux_event takes
-    field parts ptr             # texts for formats, by name (mux_part_set): MuxPart each
+    field parts List(MuxPart)   # texts for formats, by name (mux_part_set): MuxPart each
     field stop bool
     field undo ptr              # a dyn_arr of MuxUndo that changes are noted in, 0: none
     field told ptr              # a strbuf: what was told without being asked
-    field scripts ptr           # (mux_scripts.sl)
+    field scripts List(MuxScript) # (mux_scripts.sl)
     field on_script ptr(... -> ...)    # reads a file in L2: [k:MuxCall, path:str] -> [], 0: nobody
 end
 
@@ -118,7 +118,7 @@ struct MuxSession
     field m Mux*
     field id i64
     field name str
-    field windows ptr           # in the order of their numbers
+    field windows List(MuxWindow) # in the order of their numbers
     field cur ptr               # the MuxWindow shown
     field last ptr              # and the one before, or 0
     field created i64           # seconds since 1970
@@ -135,7 +135,7 @@ struct MuxWindow
     field name str
     field auto bool             # the name follows the program
     field root MuxNode*
-    field panes ptr             # in the order of their numbers
+    field panes List(MuxPane)   # in the order of their numbers
     field active ptr            # MuxPane
     field last ptr
     field zoom bool             # the active one has the window for itself
@@ -347,7 +347,7 @@ inline word mux_text mux_option MuxOption.text@ end
 [*, own:ptr | o:MuxOpt] -> [* | option:MuxOption]
 word __own_option
     let own o in
-        own if own da_len for i in own i da_get as MuxOption let q:MuxOption in q.which@ o == if q ret end end end end
+        own if own da_len for i in own i da_get let q:MuxOption in q.which@ o == if q ret end end end end
         0 as MuxOption
     end
 end
@@ -569,7 +569,7 @@ end
 [*, m:Mux | name:str] -> [* | q:MuxPart]
 word mux_part
     let m:Mux name:str in
-        m.parts@ da_len for i in m.parts@ i da_get as MuxPart let q:MuxPart in q.name@ name streq if q ret end end end
+        m.parts@ da_len for i in m.parts@ i da_get let q:MuxPart in q.name@ name streq if q ret end end end
         0 as MuxPart
     end
 end
@@ -599,7 +599,7 @@ word mux_parts_drop
     let m:Mux owner in
         0 let i in
             while i m.parts@ da_len < do
-                m.parts@ i da_get as MuxPart let q:MuxPart in
+                m.parts@ i da_get let q:MuxPart in
                     owner 0 < q.owner@ owner == or if q.name@ str_free q.text@ str_free q hfree m.parts@ i da_remove drop m.parts! else 1 i+! end
                 end
             end
@@ -634,7 +634,7 @@ word mux_note
         m.undo@ let l in
             l 0 == if ret end
             l da_len for i in
-                l i da_get as MuxUndo let u:MuxUndo in
+                l i da_get let u:MuxUndo in
                     u.option@ option == u.key@ key == and if u.table@ table streq if u MuxUndo.after.addr after mux_reset_str ret end end
                 end
             end
@@ -941,7 +941,7 @@ word __pane_rang
                     m MuxEvent.bell s w p "" mux_event
                     w.s@ MuxOpt.visual_bell mux_s_number not if
                         m.clients@ da_len for i in
-                            m.clients@ i da_get as MuxClient let c_:MuxClient in
+                            m.clients@ i da_get let c_:MuxClient in
                                 # (one for each picture is enough)
                                 c_.s@ s == c_.out@ strbuf_len 4096 < and if c_.out@ 7 strbuf_append_char c_.out! end
                             end
@@ -975,7 +975,7 @@ word mux_clipboard
             m MuxOpt.set_clipboard mux_number 0 == text.len MUX_CLIP_MAX > or if ret end
             text base64_encode let code:str in
                 m.clients@ da_len for i in
-                    m.clients@ i da_get as MuxClient let c_:MuxClient in
+                    m.clients@ i da_get let c_:MuxClient in
                         c_.s@ s == if c_.out@ "\e]52;c;" strbuf_append code strbuf_append "\e\\" strbuf_append c_.out! end
                     end
                 end
@@ -1292,7 +1292,7 @@ end
 word mux_arrange
     let w:MuxWindow in
         w.panes@ da_len for i in
-            w.panes@ i da_get as MuxPane let p:MuxPane in
+            w.panes@ i da_get let p:MuxPane in
                 w.zoom@ if
                     p w.active@ == p.shown!
                     p.shown@ if 0 p.row! 0 p.col! p w.rows@ w.cols@ __pane_size end
@@ -1351,13 +1351,13 @@ word mux_new
 end
 
 [*, m:Mux | i:int] -> [* | s:MuxSession]
-inline word mux_session_at swap Mux.sessions@ swap da_get as MuxSession end
+inline word mux_session_at swap Mux.sessions@ swap da_get end
 
 [*, s:MuxSession | i:int] -> [* | w:MuxWindow]
-inline word mux_window_at swap MuxSession.windows@ swap da_get as MuxWindow end
+inline word mux_window_at swap MuxSession.windows@ swap da_get end
 
 [*, w:MuxWindow | i:int] -> [* | p:MuxPane]
-inline word mux_pane_at swap MuxWindow.panes@ swap da_get as MuxPane end
+inline word mux_pane_at swap MuxWindow.panes@ swap da_get end
 
 # The session with that name, 0 for none.
 [*, m:Mux | name:str] -> [* | s:MuxSession]
@@ -1631,7 +1631,7 @@ word _mux_client_left
             # (detach-on-destroy off: on with the one that was used last)
             s MuxOpt.detach_on_destroy mux_s_number not if
                 c.m@ Mux.sessions@ let l in
-                    l da_len for i in l i da_get as MuxSession let t:MuxSession in c.s@ if t.used@ c.s@ MuxSession.used@ > else 1 end if t c.s! end end end
+                    l da_len for i in l i da_get let t:MuxSession in c.s@ if t.used@ c.s@ MuxSession.used@ > else 1 end if t c.s! end end end
                 end
             end
             c.s@ if 1 c.all! c.m@ mux_changed else c MuxClient.left.addr "exited" mux_reset_str end
@@ -1658,7 +1658,7 @@ word mux_session_close
                     w MuxWindow.name.addr __str_done w MuxWindow.own.addr __own_free w hfree
                 end
             end
-            m.clients@ da_len for i in m.clients@ i da_get as MuxClient s _mux_client_left end
+            m.clients@ da_len for i in m.clients@ i da_get s _mux_client_left end
             s.windows@ da_free
             s MuxSession.name.addr __str_done s MuxSession.cwd.addr __str_done s MuxSession.env.addr __str_done
             s MuxSession.own.addr __own_free s hfree
@@ -1681,7 +1681,7 @@ end
 word mux_free
     let m:Mux in
         while m.sessions@ da_len do m 0 mux_session_at mux_session_close end
-        while m.jobs@ da_len do m.jobs@ da_pop as MuxJob let j:MuxJob in m.jobs! j __job_free end end m.jobs@ da_free
+        while m.jobs@ da_len do m.jobs@ da_pop let j:MuxJob in m.jobs! j __job_free end end m.jobs@ da_free
         m.sessions@ da_free m.panes@ da_free m.ending@ da_free m.clients@ da_free
         while m.buffers@ da_len do m.buffers@ da_pop swap da_pop swap m.buffers! swap str_free end
         m.buffers@ da_free m.tables@ da_free
@@ -1890,7 +1890,7 @@ end
 [*, m:Mux | id:int] -> [* | p:MuxPane]
 word mux_pane_id
     let m:Mux id in
-        m.panes@ da_len for i in m.panes@ i da_get as MuxPane let p:MuxPane in p.id@ id == if p ret end end end
+        m.panes@ da_len for i in m.panes@ i da_get let p:MuxPane in p.id@ id == if p ret end end end
         0 as MuxPane
     end
 end
@@ -1989,14 +1989,14 @@ end
 word mux_job
     let m:Mux line:str in
         0 as MuxJob let j:MuxJob in
-            m.jobs@ da_len for i in m.jobs@ i da_get as MuxJob let one:MuxJob in one.line@ line streq if one j! end end end
+            m.jobs@ da_len for i in m.jobs@ i da_get let one:MuxJob in one.line@ line streq if one j! end end end
             j 0 == if
                 m.jobs@ da_len MUX_JOBS >= if
                     # (one that does not run makes room)
                     -1 let old in
                         m.jobs@ da_len for i in m.jobs@ i da_get MuxJob.pid@ 0 == old 0 < and if i old! end end
                         old 0 < if "" ret end
-                        m.jobs@ old da_get as MuxJob __job_free m.jobs@ old da_remove drop m.jobs!
+                        m.jobs@ old da_get __job_free m.jobs@ old da_remove drop m.jobs!
                     end
                 end
                 MuxJob.size halloc dup MuxJob.size memzero as MuxJob j!
@@ -2061,7 +2061,7 @@ word mux_tick
     let m:Mux in
         m __mux_endings let wait in
             m.panes@ da_len for i in
-                m.panes@ i da_get as MuxPane let p:MuxPane in
+                m.panes@ i da_get let p:MuxPane in
                     p.looked@ if
                         p.looked@ m.now@ <= if
                             0 p.looked!

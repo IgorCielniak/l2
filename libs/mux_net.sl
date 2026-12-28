@@ -182,7 +182,7 @@ struct MuxServer
     field listen Fd
     field path str
     field node i64              # the socket's inode: whether it is still this server's
-    field links ptr             # MuxLinks
+    field links List(MuxLink)   # MuxLinks
     field watch ptr
     field settled bool          # the scripts have been read, or take too long
     field met bool              # someone was here: without sessions it ends
@@ -460,7 +460,7 @@ word __clients_go
         sv.links@ da_len let n in
             while n 0 > do
                 -1 n+!
-                sv.links@ n da_get as MuxLink let l:MuxLink in
+                sv.links@ n da_get let l:MuxLink in
                     l.c@ let c_:MuxClient in
                         c_ if
                             l.gone@ if c_ "lost" mux_client_leave end
@@ -498,7 +498,7 @@ word __settle
         1 sv.settled!
         sv.m@ mux_scripts_busy? if sv.m@ "the scripts are not ready yet: they are read while the shells run" mux_tell end
         sv.links@ da_len for i in
-            sv.links@ i da_get as MuxLink let l:MuxLink in
+            sv.links@ i da_get let l:MuxLink in
                 l.waits@ if 0 l.waits! l l.later@ __link_run l __link_flush end
             end
         end
@@ -553,7 +553,7 @@ word mux_serve
                     path __node sv.node@ == if path unlink ignore end
                     sv.watch@ ev_cancel sv.listen@ close ignore
                     while sv.links@ da_len do
-                        sv.links@ 0 da_get as MuxLink let l:MuxLink in l.c@ if l.c@ mux_client_free end l __link_free end
+                        sv.links@ 0 da_get let l:MuxLink in l.c@ if l.c@ mux_client_free end l __link_free end
                     end
                     m mux_scripts_off
                     m mux_end

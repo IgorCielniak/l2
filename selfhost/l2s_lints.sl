@@ -155,7 +155,7 @@ word warn-option
         a n 1 warn-group-set
         a n "implicit-compile-only" s= if ico-off 0 ! ret end
         a n "effect-missing" s= if 1 ef-miss! end
-        # (only when it is named)
+        # (each `ptr` too only when it is named)
         a n "bare-types" s= if 1 ef-bare! end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end

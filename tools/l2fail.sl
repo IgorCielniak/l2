@@ -385,7 +385,7 @@ end
 word site-of
     let c:Call in
         g_sites @ da_len for i in
-            g_sites @ i da_get as Call let o:Call in
+            g_sites @ i da_get let o:Call in
                 o.site@ c.site@ == o.nr@ c.nr@ == and if o ret end
             end
         end
@@ -665,7 +665,7 @@ word main
                 g_out @ text-of want streq
                 0 0 let same tried bad in
                     g_calls @ da_len for i in
-                        g_calls @ i da_get as Call let c:Call in
+                        g_calls @ i da_get let c:Call in
                             c tried? if
                                 c.nr@ call-errors split_ws let l in
                                     l strlist_len for j in

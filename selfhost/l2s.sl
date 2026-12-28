@@ -314,6 +314,8 @@ word l2s-main
     lint-on 768 !
     # (memory freed twice or used after it, and results that may be none)
     24 mz-on! 1 may-on!
+    # (a `List` or a `Map` that does not say what it holds)
+    2 ef-bare!
     gs-st 1 !
     nseps -1 !
     fault-init

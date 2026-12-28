@@ -73,9 +73,9 @@ struct MuxScript
     field until i64             # when it is ended if nothing comes, 0: never
     field look i64              # when its memory is measured
     field began i64
-    field calls ptr             # MuxScriptCalls it has not answered, the first runs
+    field calls List(MuxScriptCall) # MuxScriptCalls it has not answered, the first runs
     field wait MuxWait*         # who asked for it to be read
-    field undo ptr              # MuxUndos
+    field undo List(MuxUndo)    # MuxUndos
     field hooks ptr             # a dyn_arr: MuxEvent, quotation, ...
     field late bool             # events were lost, and that was said
     field stays bool
@@ -115,7 +115,7 @@ word __named
 end
 
 [*, m:Mux | i:int] -> [* | s:MuxScript]
-word __script_at let m:Mux i in m.scripts@ i da_get as MuxScript end end
+word __script_at let m:Mux i in m.scripts@ i da_get end end
 
 [*, m:Mux | id:int] -> [* | s:MuxScript]
 word __script_of
@@ -470,7 +470,7 @@ word __take_back
             _mux_commands @ let l in
                 0 let i in
                     while i l da_len < do
-                        l i da_get as MuxCommand let q:MuxCommand in
+                        l i da_get let q:MuxCommand in
                             q.script@ s.id@ == if q.name@ str_free q.usage@ str_free q hfree l i da_remove drop l! else 1 i+! end
                         end
                     end
@@ -487,7 +487,7 @@ end
 word __calls_end
     let s:MuxScript why:str in
         while s.calls@ da_len do
-            s.calls@ 0 da_get as MuxScriptCall let r:MuxScriptCall in
+            s.calls@ 0 da_get let r:MuxScriptCall in
                 s.calls@ 0 da_remove drop s.calls!
                 r.wait@ if r.wait@ why 1 mux_wait_end end
                 s.m@ r.client@ mux_client_of let c_:MuxClient in c_ if c_ mux_let_go end end
@@ -528,7 +528,7 @@ end
 [* | s:MuxScript] -> [*]
 word __script_free
     let s:MuxScript in
-        s.undo@ da_len for i in s.undo@ i da_get as MuxUndo let u:MuxUndo in u.table@ str_free u.before@ str_free u.after@ str_free u hfree end end
+        s.undo@ da_len for i in s.undo@ i da_get let u:MuxUndo in u.table@ str_free u.before@ str_free u.after@ str_free u hfree end end
         s.kept@ 0 >= if s.kept@ close ignore end
         s.path@ str_free s.exe@ str_free s.note@ str_free s.why@ str_free
         s.in@ strbuf_free s.out@ strbuf_free s.said@ strbuf_free s.calls@ da_free s.undo@ da_free s.hooks@ da_free
@@ -698,7 +698,7 @@ word __asked
     let s:MuxScript kind body:str in
         s.m@ let m:Mux in
             body mux_wire_take_int body! let id in
-                0 as MuxScriptCall s.calls@ da_len if s.calls@ 0 da_get as MuxScriptCall MuxScriptCall.id@ id == if drop s.calls@ 0 da_get as MuxScriptCall end end let r:MuxScriptCall in
+                0 as MuxScriptCall s.calls@ da_len if s.calls@ 0 da_get MuxScriptCall.id@ id == if drop s.calls@ 0 da_get end end let r:MuxScriptCall in
                     kind match
                         [MuxWire.done] => body mux_wire_take_int mux_wire_take_str 2drop let ok why:str in s r why ok __done end ret
                         [MuxWire.ready] => s body mux_wire_take_int 2drop __ready ret
@@ -815,7 +815,7 @@ word __define
     let s:MuxScript name:str q in
         name.len 0 == name '-' index_of_byte 0 == or name __plain? not or if name " is no name for a command" __no ret end
         _mux_commands @ da_len for i in
-            _mux_commands @ i da_get as MuxCommand let o:MuxCommand in
+            _mux_commands @ i da_get let o:MuxCommand in
                 o.name@ name streq o.short@ name streq o.short@ nip and or if
                     o.script@ s.id@ == if q o.quotation! __ok ret end
                     "there is a command already: " name __no ret
@@ -823,7 +823,7 @@ word __define
             end
         end
         name str_copy "" "" s __script_name str_copy 0 -1 &__do_script_command mux_command
-        _mux_commands @ dup da_len 1 - da_get as MuxCommand let o:MuxCommand in s.id@ o.script! q o.quotation! end
+        _mux_commands @ dup da_len 1 - da_get let o:MuxCommand in s.id@ o.script! q o.quotation! end
         __ok
     end
 end
@@ -837,7 +837,7 @@ word __document
                     s.id@ "call-script %d " sprintf name mux_key_parse let mine:str key in
                         s.m@ let m:Mux in
                             m.tables@ da_len for i in
-                                m.tables@ i da_get as MuxBinding let b:MuxBinding in
+                                m.tables@ i da_get let b:MuxBinding in
                                     b.key@ key == if b.command@ mine starts_with? if b MuxBinding.doc.addr doc mux_reset_str 1 found! end end
                                 end
                             end
@@ -846,7 +846,7 @@ word __document
                     end
                 else
                     _mux_commands @ da_len for i in
-                        _mux_commands @ i da_get as MuxCommand let o:MuxCommand in
+                        _mux_commands @ i da_get let o:MuxCommand in
                             o.script@ s.id@ == if o.name@ name streq if o MuxCommand.usage.addr doc mux_reset_str 1 found! end end
                         end
                     end

@@ -809,7 +809,7 @@ end
 An `int` stored there is an error, and so is `+` with an `int` and what `@` gave. Lists and maps say
 in the same way what they hold: [`List(Person)`](containers.md#say-what-is-in-it-listperson).
 
-You may leave the brackets out. The compiler then does not know what `@` leaves and checks nothing.
+You may leave the brackets of a `ptr` out. The compiler then does not know what `@` leaves and checks nothing.
 `l2s -W bare-types FILE` tells which effects do that, and `ptr(any)` says that it is meant.
 
 ### Try it: the warmest

@@ -111,7 +111,7 @@ end
 [*, m:Mux | id:int] -> [* | c:MuxClient]
 word mux_client_of
     let m:Mux id in
-        id if m.clients@ da_len for i in m.clients@ i da_get as MuxClient let c_:MuxClient in c_.id@ id == if c_ ret end end end end
+        id if m.clients@ da_len for i in m.clients@ i da_get let c_:MuxClient in c_.id@ id == if c_ ret end end end end
         0 as MuxClient
     end
 end
@@ -122,7 +122,7 @@ word mux_last_client
     let m:Mux in
         0 as MuxClient let best:MuxClient in
             m.clients@ da_len for i in
-                m.clients@ i da_get as MuxClient let c_:MuxClient in c_.s@ if best 0 == if c_ best! elif c_.used@ best.used@ > if c_ best! end end end
+                m.clients@ i da_get let c_:MuxClient in c_.s@ if best 0 == if c_ best! elif c_.used@ best.used@ > if c_ best! end end end
             end
             best
         end
@@ -401,7 +401,7 @@ word mux_command_named
     let name:str in
         0 0 let found n in
             _mux_commands @ da_len for i in
-                _mux_commands @ i da_get as MuxCommand let q:MuxCommand in
+                _mux_commands @ i da_get let q:MuxCommand in
                     q.name@ name streq q.short@ name streq or if q ret end
                     # (a script's own only by the whole name: the others keep their short ones)
                     q.script@ 0 == q.name@ name starts_with? and if q found! 1 n+! end
@@ -659,7 +659,7 @@ end
 word mux_binding
     let m:Mux table:str key in
         m.tables@ da_len for i in
-            m.tables@ i da_get as MuxBinding let b:MuxBinding in
+            m.tables@ i da_get let b:MuxBinding in
                 b.key@ key == if b.table@ table streq if b ret end end
             end
         end
@@ -901,7 +901,7 @@ word mux_undo_all
         m.undo@ 0 m.undo! let outer in
             0 let i in
                 while i l da_len < do
-                    l i da_get as MuxUndo let u:MuxUndo in
+                    l i da_get let u:MuxUndo in
                         only.len if u.option@ 0 < u.after@ only starts_with? and else 1 end if
                             u.option@ 0 >= if
                                 m u.option@ as MuxOpt mux_option mux_option_said let now:str in
@@ -931,7 +931,7 @@ end
 [* | m:Mux] -> [*]
 word mux_free_commands
     let m:Mux in
-        while m.tables@ da_len do m.tables@ 0 da_get as MuxBinding let b:MuxBinding in m b.table@ b.key@ mux_unbind end end
+        while m.tables@ da_len do m.tables@ 0 da_get let b:MuxBinding in m b.table@ b.key@ mux_unbind end end
     end
 end
 
@@ -1996,7 +1996,7 @@ word mux_call_env let k:MuxCall name:str in k.env@ name mux_env_get end end
 [* | k:MuxCall] -> [*]
 word __others_leave
     let k:MuxCall in
-        k.m@ Mux.clients@ let l in l da_len for i in l i da_get as MuxClient let c_:MuxClient in c_.s@ k.s@ == c_ k.c@ != and if c_ "detached" mux_leave end end end end
+        k.m@ Mux.clients@ let l in l da_len for i in l i da_get let c_:MuxClient in c_.s@ k.s@ == c_ k.c@ != and if c_ "detached" mux_leave end end end end
     end
 end
 
@@ -2018,7 +2018,7 @@ word __someone
         0 as MuxClient let best:MuxClient in
             k.m@ Mux.clients@ let l in
                 l da_len for i in
-                    l i da_get as MuxClient let c_:MuxClient in
+                    l i da_get let c_:MuxClient in
                         c_.s@ if
                             best 0 == if 1
                             elif c_.s@ k.s@ == best.s@ k.s@ == != if c_.s@ k.s@ ==
@@ -2056,7 +2056,7 @@ word __do_detach
     let k:MuxCall in
         k 's' mux_opt? if
             k k 's' mux_opt MuxWhat.session mux_aim not if ret end
-            k.m@ Mux.clients@ let l in l da_len for i in l i da_get as MuxClient let c_:MuxClient in c_.s@ k.s@ == if c_ "detached" mux_leave end end end end
+            k.m@ Mux.clients@ let l in l da_len for i in l i da_get let c_:MuxClient in c_.s@ k.s@ == if c_ "detached" mux_leave end end end end
         elif k 'a' mux_opt? if k __others_leave
         elif k.c@ if k.c@ "detached" mux_leave
         else
@@ -2151,7 +2151,7 @@ word __do_list_clients
         k.c@ let before:MuxClient in
             k.m@ Mux.clients@ let l in
                 l da_len for i in
-                    l i da_get as MuxClient let c_:MuxClient in
+                    l i da_get let c_:MuxClient in
                         c_.s@ if c_ k.c! k "#{client_name}: #{client_session} [#{client_width}x#{client_height}]" __list_line end
                     end
                 end
@@ -2211,7 +2211,7 @@ word __fits
     let k:MuxCall in
         k.c@ if k.c@ mux_fit ret end
         k.m@ Mux.clients@ let l in
-            l da_len for i in l i da_get as MuxClient let c_:MuxClient in c_.s@ if c_ mux_window_of c_.window@ != if c_ mux_fit end end end end
+            l da_len for i in l i da_get let c_:MuxClient in c_.s@ if c_ mux_window_of c_.window@ != if c_ mux_fit end end end end
         end
     end
 end
@@ -3031,7 +3031,7 @@ word __do_set_option
                 end
                 m mux_changed
                 o MuxOpt.history_limit == if
-                    m.panes@ da_len for i in m.panes@ i da_get as MuxPane let p:MuxPane in p.vt@ p.w@ MuxWindow.s@ o mux_s_number vt_history_limit end end
+                    m.panes@ da_len for i in m.panes@ i da_get let p:MuxPane in p.vt@ p.w@ MuxWindow.s@ o mux_s_number vt_history_limit end end
                 end
                 # (the status line may have come or gone)
                 k __all_fit
@@ -3043,7 +3043,7 @@ end
 [* | k:MuxCall] -> [*]
 word __all_fit
     let k:MuxCall in
-        k.m@ Mux.clients@ let l in l da_len for i in l i da_get as MuxClient let c_:MuxClient in c_.s@ if c_ mux_fit end end end end
+        k.m@ Mux.clients@ let l in l da_len for i in l i da_get let c_:MuxClient in c_.s@ if c_ mux_fit end end end end
     end
 end
 
@@ -3128,7 +3128,7 @@ word __do_unbind_key
             k 'a' mux_opt? if
                 0 let i in
                     while i m.tables@ da_len < do
-                        m.tables@ i da_get as MuxBinding let b:MuxBinding in
+                        m.tables@ i da_get let b:MuxBinding in
                             b.table@ k __table_opt streq if m b.table@ b.key@ mux_unbind else 1 i+! end
                         end
                     end
@@ -3149,7 +3149,7 @@ word __do_list_keys
     let k:MuxCall in
         k.m@ let m:Mux in
             m.tables@ da_len for i in
-                m.tables@ i da_get as MuxBinding let b:MuxBinding in
+                m.tables@ i da_get let b:MuxBinding in
                     k 'T' mux_opt? k 'n' mux_opt? or k 'N' mux_opt? or if b.table@ k __table_opt streq else 1 end if
                         128 strbuf_new b.key@ mux_key_name let sb name:str in
                             k 'N' mux_opt? if
@@ -3173,7 +3173,7 @@ end
 word __do_list_commands
     let k:MuxCall in
         _mux_commands @ da_len for i in
-            _mux_commands @ i da_get as MuxCommand let q:MuxCommand in
+            _mux_commands @ i da_get let q:MuxCommand in
                 64 strbuf_new q.name@ strbuf_append
                 q.short@ let s:str in s.len if " (" strbuf_append s strbuf_append ')' strbuf_append_char end end
                 26 ' ' strbuf_pad_to ' ' strbuf_append_char q.script@ if "# " strbuf_append end q.usage@ strbuf_append let sb in k sb strbuf_str mux_say sb strbuf_free end

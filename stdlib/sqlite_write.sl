@@ -1202,7 +1202,7 @@ word __sq_targets_drop
         w.targets@ da_len for i in w.targets@ i da_get as _SqTarget __sq_target_free end
         w.targets@ da_clear drop
         w.parents@ da_len for i in
-            w.parents@ i da_get as SqForeign let f:SqForeign in f.walk@ as SqRows _sq_rows_end 0 f.walk! end
+            w.parents@ i da_get let f:SqForeign in f.walk@ as SqRows _sq_rows_end 0 f.walk! end
         end
         w.parents@ da_clear drop
     end
@@ -1567,7 +1567,7 @@ word __sq_foreign_known
                         p.rowid@ 0 >= p.keyed@ not and if n 1 == found! f.to_cols@ p.rowid@ !
                         else
                             p.keyed@ if p.key@ ix!
-                            else p.uniques@ da_len for i in p.uniques@ i da_get as SqIndex let u:SqIndex in u.primary@ if u ix! end end end end
+                            else p.uniques@ da_len for i in p.uniques@ i da_get let u:SqIndex in u.primary@ if u ix! end end end end
                             ix and-if ix.count@ n == end if
                                 n for i in f.to_cols@ i 8 * + ix i sq_key_at SqKey.column@ ! f.order@ i 8 * + i ! end
                                 1 found!
@@ -1858,7 +1858,7 @@ word __sq_children_none
     let w:_SqWriter t:SqTable changes in
         w.db@ Sqlite.tables@ let tables in
             tables da_len for i in
-                tables i da_get as SqTable let of:SqTable in
+                tables i da_get let of:SqTable in
                     w of t __sq_foreign_clear
                     of.foreigns@ let f:SqForeign in
                         while f do
@@ -2730,7 +2730,7 @@ word __sq_define_table
                 end
             end
             t.uniques@ da_len for i in
-                t.uniques@ i da_get as SqIndex __sq_collations_known not if db.path@ SQ_UNSUPPORTED name "%s would have a key with a collation that is not known" sprintf _sq_fail end
+                t.uniques@ i da_get __sq_collations_known not if db.path@ SQ_UNSUPPORTED name "%s would have a key with a collation that is not known" sprintf _sq_fail end
             end
             # (what could not be written to is not made)
             2 t.root!  db t __sq_writable
@@ -2738,7 +2738,7 @@ word __sq_define_table
             1 w.changing!
             w "table" name name db t.keyed@ __sq_root_new sql __sq_schema_add
             t.uniques@ da_len for i in
-                t.uniques@ i da_get as SqIndex let ix:SqIndex in
+                t.uniques@ i da_get let ix:SqIndex in
                     ix t.key@ != if w "index" ix.name@ name db 1 __sq_root_new "" __sq_schema_add end
                 end
             end
@@ -3407,7 +3407,7 @@ word __sq_nobody_names
     let w:_SqWriter t:SqTable in
         w.db@ Sqlite.tables@ let tables in
             tables da_len for i in
-                tables i da_get as SqTable let of:SqTable in
+                tables i da_get let of:SqTable in
                     w of t __sq_foreign_clear
                     of.foreigns@ let f:SqForeign in
                         while f do

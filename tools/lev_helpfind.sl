@@ -895,7 +895,7 @@ word hf-free
     g_hf_ix @ 0 == if ret end
     g_hf_ix @ search_free 0 g_hf_ix!
     g_hf_ents @ da_len for i in
-        g_hf_ents @ i da_get as HfEntry let e:HfEntry in
+        g_hf_ents @ i da_get let e:HfEntry in
             e.head@ e.head_len@ str_free  e.text@ e.text_len@ str_free  e.starts@ da_free  e hfree
         end
     end
@@ -923,7 +923,7 @@ word hf-build
     # (the same row on several pages: listed once)
     1024 smap_new let seen in
         g_hf_ents @ da_len for i in
-            g_hf_ents @ i da_get as HfEntry let e:HfEntry in
+            g_hf_ents @ i da_get let e:HfEntry in
                 seen e.text@ e.text_len@ smap_find if e.same! else drop seen e.text@ e.text_len@ i smap_set drop end
             end
         end
@@ -960,7 +960,7 @@ word hf-search
         ix.hits@ da_len for i in
             ix i search_hit let h:SearchHit in
                 h.score@ 12 * ix 0 search_hit SearchHit.score@ < g_hf_rows @ da_len HF_MOST 2 * >= or if break end
-                g_hf_ents @ g_hf_ents @ h.entry@ da_get HfEntry.same@ da_get as HfEntry let e:HfEntry in
+                g_hf_ents @ g_hf_ents @ h.entry@ da_get HfEntry.same@ da_get let e:HfEntry in
                     e.listed@ g_hf_count @ != if
                         g_hf_count @ e.listed!
                         g_hf_rows @ HF_HIT da_push i da_push g_hf_rows!
@@ -993,7 +993,7 @@ end
 [* | row:int] -> [*, e:HfEntry | pos:int]
 word hf-hit-of
     hf-row-kind nip g_hf_ix @ swap search_hit let h:SearchHit in
-        g_hf_ents @ h.entry@ da_get as HfEntry let e:HfEntry in
+        g_hf_ents @ h.entry@ da_get let e:HfEntry in
             e h.pos@ e.left@ + e.text_len@ min
         end
     end
@@ -1102,7 +1102,7 @@ end
 word help-hist-clear
     g_help_hist @ da_len 2 / for i in
         g_help_hist @ i 2 * da_get HF_LIST == if
-            g_help_hist @ i 2 * 1 + da_get as HfPlace let p:HfPlace in p.query@ p.query_len@ str_free p hfree end
+            g_help_hist @ i 2 * 1 + da_get let p:HfPlace in p.query@ p.query_len@ str_free p hfree end
         end
     end
     g_help_hist @ da_clear drop
@@ -1157,7 +1157,7 @@ word hf-next
                 row hf-goto
                 g_help_hist @ da_len 2 >= if
                     g_help_hist @ dup da_len 2 - da_get HF_LIST == if
-                        g_help_hist @ da_last as HfPlace let p:HfPlace in
+                        g_help_hist @ da_last let p:HfPlace in
                             p.query@ p.query_len@ g_hf_q @ strbuf_str streq if row p.sel! end
                         end
                     end

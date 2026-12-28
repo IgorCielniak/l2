@@ -269,7 +269,7 @@ end
 [* | list:ptr] -> [*]
 word cache_free
     let l in
-        l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e entry_path str_free e hfree end end
+        l da_len for i in l i da_get let e:CacheEntry in e entry_path str_free e hfree end end
         l da_free
     end
 end
@@ -370,7 +370,7 @@ word cache_shrink
         l cache_total 0 0 0 let total n bytes running in
             total limit > if limit 0 > if limit 4 * 5 / limit! end else total limit! end
             l da_len for i in
-                l i da_get as CacheEntry let e:CacheEntry in
+                l i da_get let e:CacheEntry in
                     e.old@ total limit > or if
                         running 0 == if __running running! end
                         e running all cache_remove if

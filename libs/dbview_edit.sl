@@ -71,7 +71,7 @@ struct DbeRow
 end
 
 struct DbEdits
-    field rows ptr              # a da of DbeRows
+    field rows List(DbeRow)     # a da of DbeRows
     field at i64                # after an error of dbe_try and dbe_write: the change it is about, or -1
     field bytes i64             # of the values from before
     field version i64           # another number after each change
@@ -97,7 +97,7 @@ must-use
 word dbe_count DbEdits.rows@ da_len end
 
 [*, e:DbEdits | i:int] -> [* | r:DbeRow]
-word dbe_row let e:DbEdits i in e.rows@ i da_get as DbeRow end end
+word dbe_row let e:DbEdits i in e.rows@ i da_get end end
 
 [* | r:DbeRow] -> [* | n:int]
 word __dbe_bytes let r:DbeRow in r.old@ if r.old@ SqValues.bytes@ strbuf_len else 0 end end end
@@ -677,7 +677,7 @@ word __dbe_referred
                         other dbv_keys let keys in
                             defer keys dbv_keys_free end
                             keys da_len for j in
-                                keys j da_get as DbvKey let k:DbvKey in
+                                keys j da_get let k:DbvKey in
                                     k.table@ r.table@ streq_ci if f r t other k notes until __dbe_referred_by notes! end
                                 end
                             end

@@ -248,8 +248,8 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 | `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition. Also `elif A B if end`: the body `B` is part of the condition, and the `if` has none |
 
-`bare-types` (only when it is named) tells the effects with a `List`, a `Map` or a `ptr` that does not say what is in it or behind it: one
-warning a file. [`List(Person)`](kinds.md#what-a-list-a-map-or-an-address-holds) says it, and `List(any)` that it is not known.
+`bare-types` tells the effects with a `List` or a `Map` that does not say what is in it: one warning a file. That
+is on by default; `-W bare-types` tells each plain `ptr` too. [`List(Person)`](kinds.md#what-a-list-a-map-or-an-address-holds) says it, and `List(any)` that it is not known.
 
 `must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,

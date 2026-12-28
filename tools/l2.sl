@@ -1972,7 +1972,7 @@ word clean-cache
     let dry in
         dry if
             cache_entries let l in
-                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left 2dup write_buf str_free "  " write_buf e entry_path puts end end
+                l da_len for i in l i da_get let e:CacheEntry in e.size@ bytes 10 32 pad_left 2dup write_buf str_free "  " write_buf e entry_path puts end end
                 l da_len "entry" "entries" counted ", " str_cat l cache_total bytes str_cat puts
             end
         else
@@ -1991,7 +1991,7 @@ end
 word clean-leftovers
     leftovers 0 0 0 let dry l n size failed in
         l da_len for i in
-            l i da_get as Leftover let k:Leftover in
+            l i da_get let k:Leftover in
                 k.paths@ strlist_len for j in
                     k.paths@ j strlist_get let p:str in
                         dry if p puts 1 n+! continue end

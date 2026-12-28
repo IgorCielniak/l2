@@ -5127,7 +5127,7 @@ word wt-text
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
             wt_rule @ and-if wt-own-loop? end not if wt_blocks @ da_len else 0 end for k in
-                wt_blocks @ k da_get as WtBlock let b:WtBlock in
+                wt_blocks @ k da_get let b:WtBlock in
                     wt_rule @ 0 == if
                         b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and wt_old @ and or if b wt-convert end
                     elif wt_rule @ 3 < if b wt-loop end

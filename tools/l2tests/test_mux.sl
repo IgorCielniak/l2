@@ -1942,7 +1942,7 @@ word costs
                 end
                 m c_ "split-window -h ; split-window" mux_run
                 m.panes@ da_len for i in
-                    m.panes@ i da_get as MuxPane let p:MuxPane in
+                    m.panes@ i da_get let p:MuxPane in
                         p.rows@ for r in r if p.vt@ "\r\n" vt_feed end r 7 * i + "line %d of the text" sprintf let t:str in p.vt@ t vt_feed t str_free end end
                         p mux_pane_fed
                     end

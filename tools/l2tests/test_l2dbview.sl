@@ -332,7 +332,7 @@ test "foreign keys as the statement has them"
         f.db@ "a" sq_table dbv_keys let keys in
             128 strbuf_new
             keys da_len for i in
-                keys i da_get as DbvKey let k:DbvKey in
+                keys i da_get let k:DbvKey in
                     k.table@ strbuf_append ':' strbuf_append_char
                     k.cols@ da_len for j in k.cols@ j da_get strbuf_append_int ',' strbuf_append_char end
                     k.to@ strlist_len for j in k.to@ j strlist_get strbuf_append ';' strbuf_append_char end

@@ -307,9 +307,18 @@ test-each "-W bare-types: the types that do not say of what, a line a file"
         "import dyn_arr.sl\n" form str_cat "\nword f drop 0 as ptr end\nword main 0 end\n" str_cat let src:str in
             src "--no-artifact -W bare-types" compiled
             want.len if err want assert-contains else err "bare-types" assert-not-contains end
-            src "--no-artifact -W all" compiled
+            src "--no-artifact -W no-bare-types" compiled
             err "bare-types" assert-not-contains
         end
+    end
+end
+
+test-each "a list that does not say what it holds is told without an option, a ptr is not"
+    ( "[*, xs:List | ptr:ptr] -> [* | ptr]" "a type in an effect does not say what it holds or points to: 'List'" )
+    ( "[* | xs:List(ptr)] -> [* | ptr]" "" )
+    let form:str want:str in
+        "import dyn_arr.sl\n" form str_cat "\nword f drop 0 as ptr end\nword main 0 end\n" str_cat "--no-artifact" compiled
+        want.len if err want assert-contains else err "bare-types" assert-not-contains end
     end
 end
 
@@ -573,7 +582,7 @@ word first @ end
 [*, xs:List(a) | i:int] -> [* | a|0]
 word nth drop @ end
 [*, xs:List(List(int))|0 | int] -> [* | n:int]
-word deep nth 1 nth end
+word deep nth as List(int) 1 nth as int end
 word main 8 alloc let p in 1.5 p swap ! p first 2.0 * float>int puti p as List(int) 0 nth 0 != puti 0 end end
 " "31" prints
 end

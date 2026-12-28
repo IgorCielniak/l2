@@ -81,13 +81,13 @@ end
 
 struct SearchIndex
     field map ptr               # word -> its number
-    field words ptr             # a da of SearchWords
+    field words List(SearchWord) # a da of SearchWords
     field posts ptr             # a da: a place (entry, field, position), the one before
     field entries ptr           # a da: an entry's weight, its words
     field same ptr              # a da of strlists: words that mean the same
     field stop ptr              # an smap: words not looked for
-    field terms ptr             # the last search's
-    field hits ptr
+    field terms List(SearchTerm) # the last search's
+    field hits List(SearchHit)
     field marked ptr            # a da, by word: 0, the bytes matched, or -1: all
     field fixed ptr
     field unknown ptr
@@ -119,7 +119,7 @@ end
 word __search_forget
     let ix:SearchIndex in
         ix.terms@ da_len for i in
-            ix.terms@ i da_get as SearchTerm let t:SearchTerm in
+            ix.terms@ i da_get let t:SearchTerm in
                 t.text@ t.len@ str_free  t.matches@ da_free  t hfree
             end
         end
@@ -138,7 +138,7 @@ word search_free
     let ix:SearchIndex in
         ix __search_forget
         ix.words@ da_len for i in
-            ix.words@ i da_get as SearchWord let w:SearchWord in w.text@ w.len@ str_free w hfree end
+            ix.words@ i da_get let w:SearchWord in w.text@ w.len@ str_free w hfree end
         end
         ix.words@ da_free  ix.map@ smap_free  ix.posts@ da_free  ix.entries@ da_free
         ix.same@ da_len for i in ix.same@ i da_get strs_free end
@@ -369,7 +369,7 @@ word __search_stop? let ix:SearchIndex a n in ix.stop@ a n smap_find drop 1 == e
 [*, ix:SearchIndex, addr:ptr | len:int] -> [* | w:SearchWord]
 word __search_word_of
     let ix:SearchIndex a n in
-        ix.map@ a n smap_find if ix.words@ swap da_get as SearchWord ret end drop
+        ix.map@ a n smap_find if ix.words@ swap da_get ret end drop
         ix.map@ a n ix.words@ da_len smap_set drop
         SearchWord.size halloc as SearchWord let w:SearchWord in
             a n str_copy w.len! w.text!  -1 w.posts!
@@ -547,7 +547,7 @@ end
 word __search_match
     let ix:SearchIndex t:SearchTerm b m share in
         ix.words@ da_len for i in
-            ix.words@ i da_get as SearchWord let w:SearchWord in
+            ix.words@ i da_get let w:SearchWord in
                 w.text@ w.len@ b m __search_form? dup if
                     share * 100 / let q in t.matches@ i da_push q da_push t.matches! end
                 else
@@ -594,7 +594,7 @@ word __search_term
             a n str_copy to_lower! t.len! t.text!
             32 da_new t.matches!  0 t.weight!
             ix.words@ da_len for i in
-                ix.words@ i da_get as SearchWord let w:SearchWord in
+                ix.words@ i da_get let w:SearchWord in
                     t w.text@ w.len@ __search_quality let q in
                         q if t.matches@ i da_push q da_push t.matches! end
                     end
@@ -632,7 +632,7 @@ word __search_nearest
             ba bn best
         end ) let look in
             ix.words@ da_len for i in
-                ix.words@ i da_get as SearchWord let w:SearchWord in
+                ix.words@ i da_get let w:SearchWord in
                     ix a n lim sa sn ba bn best w.text@ w.len@ look qcall best! bn! ba!
                 end
             end
@@ -691,7 +691,7 @@ word __search_add_term
     let ix:SearchIndex a n in
         ix.terms@ da_len 16 >= if ret end
         ix.terms@ da_len for i in
-            ix.terms@ i da_get as SearchTerm let t:SearchTerm in t.text@ t.len@ a n streq_ci if ret end end
+            ix.terms@ i da_get let t:SearchTerm in t.text@ t.len@ a n streq_ci if ret end end
         end
         ix.terms@ ix a n __search_term da_push ix.terms!
     end
@@ -703,7 +703,7 @@ word __search_is_name?
     let ix:SearchIndex a n in
         ix.map@ a n smap_contains? if 1 ret end
         ix.words@ da_len for i in
-            ix.words@ i da_get as SearchWord let w:SearchWord in
+            ix.words@ i da_get let w:SearchWord in
                 w.len@ n > if w.text@ n a n streq if 1 ret end end
             end
         end
@@ -805,7 +805,7 @@ end
 word __search_gather
     let ix:SearchIndex best places nt in
         nt for ti in
-            ix.terms@ ti da_get as SearchTerm let t:SearchTerm in
+            ix.terms@ ti da_get let t:SearchTerm in
                 0 t.matches@ da_len 2 / for mi in
                     t.matches@ mi 2 * 1 + da_get let q in
                         ix.words@ t.matches@ mi 2 * da_get da_get SearchWord.posts@ let at in
@@ -944,10 +944,10 @@ word __search_mark_words
     let ix:SearchIndex in
         ix.words@ da_len for i in ix.marked@ 0 da_push ix.marked! end
         ix.terms@ da_len for ti in
-            ix.terms@ ti da_get as SearchTerm let t:SearchTerm in
+            ix.terms@ ti da_get let t:SearchTerm in
                 t.matches@ da_len 2 / for mi in
                     t.matches@ mi 2 * da_get t.matches@ mi 2 * 1 + da_get let wi q in
-                        ix.words@ wi da_get as SearchWord let w:SearchWord in
+                        ix.words@ wi da_get let w:SearchWord in
                             q 30 < if 0
                             elif w.text@ w.len@ t.text@ t.len@ starts_with? w.len@ t.len@ > and if t.len@
                             else -1 end
@@ -977,7 +977,7 @@ word search_find
         # the terms that nothing has: mistakes, or left out
         0 let i in
             while i ix.terms@ da_len < do
-                ix.terms@ i da_get as SearchTerm let t:SearchTerm in
+                ix.terms@ i da_get let t:SearchTerm in
                     t.matches@ da_len 0 == if ix t __search_fix end
                     t.matches@ da_len 0 == if
                         t.text@ t.len@ str_free t.matches@ da_free t hfree
@@ -992,7 +992,7 @@ word search_find
             nt 0 == if 0 ret end
             # (only `show` left of `show whitespace`: what it finds is no answer)
             ix.unknown@ strlist_len if
-                1 nt for i in ix.terms@ i da_get as SearchTerm let t:SearchTerm in ix.stop@ t.text@ t.len@ smap_find drop 2 == and end end
+                1 nt for i in ix.terms@ i da_get let t:SearchTerm in ix.stop@ t.text@ t.len@ smap_find drop 2 == and end end
                 if 0 ret end
             end
             ix.entries@ da_len 2 / nt * let cellsn in
@@ -1011,7 +1011,7 @@ end
 
 # The last search's hit i, from 0 (it goes with the next search).
 [*, ix:SearchIndex | i:int] -> [* | h:SearchHit]
-word search_hit swap SearchIndex.hits@ swap da_get as SearchHit end
+word search_hit swap SearchIndex.hits@ swap da_get end
 
 # What of the text the last search matched: the start and the end of each
 # part pushed on the dyn_arr.  The text need not be one of the index's.

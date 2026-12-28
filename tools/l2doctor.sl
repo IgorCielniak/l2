@@ -735,7 +735,7 @@ word check-trials
     g_trials @ g_trials_dir @ g_trials_dirn @ let l dir:str in
         l 0 == if "a program" State.wrong "no folder can be made for it in " temp-dir tilde cat "" found ret end
         l da_len for i in
-            l i da_get as Trial let t:Trial in
+            l i da_get let t:Trial in
                 t trial-text let text:str in
                     text "\nworks\n" contains? text "works\n" starts_with? or if
                         t.name@ State.ok "compiled, linked and run" "" found
@@ -1041,7 +1041,7 @@ end
 word check-leftovers
     leftovers realtime drop let l now_ in
         l da_len for i in
-            l i da_get as Leftover let k:Leftover in
+            l i da_get let k:Leftover in
                 k.name@ State.note
                 k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted kept " " cat k.what@ cat
                 k.sockets@ not if ", " cat k.disk@ bytes cat ", up to " cat now_ k.oldest@ - days cat " old" cat end

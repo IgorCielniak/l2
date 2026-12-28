@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Two warnings are on by themselves now: memory that is freed twice, used after it was freed or not freed on one way through a word (`-W memory` adds what a loop never frees), and a result that may be 0 or an error used without a test (`maybe`). `-W no-memory` and `-W no-maybe` turn them off. Whether a word takes such a result, its effect says (`T|0`, `T|Errno`).
+- A `List` or a `Map` in an effect that does not say what it holds is told without an option (`-W no-bare-types` turns it off); a plain `ptr` still only with `-W bare-types`.
 - Fixed: `-W memory` took the address of a callback (`order.cb`) for a call of it.
 - A `let` name without a type has the fields of the struct in it, when that is known: `points 0 da_get let p in p.x@` with `points:List(Point)`.
 - Faster code for doubles: what is computed the same way for two of them next to each other in memory (the x and y of a point) is computed for both at once, at `-O3` and in words with loops. `nbody` takes 1.06 times C's time, 1.26 before.

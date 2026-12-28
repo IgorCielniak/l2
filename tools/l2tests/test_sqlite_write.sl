@@ -894,7 +894,7 @@ struct Disk
     field bytes ptr
     field size i64
     field there i64
-    field waiting ptr           # a da of Steps since the last sync
+    field waiting List(Step)    # a da of Steps since the last sync
     field named i64             # what the directory will say of it once it is synced
 end
 const DISK_ROOM 4000000
@@ -923,7 +923,7 @@ end
 [* | d:Disk] -> [*]
 word disk-sync
     let d:Disk in
-        d.waiting@ da_len for i in d d.waiting@ i da_get as Step 0 disk-do end
+        d.waiting@ da_len for i in d d.waiting@ i da_get 0 disk-do end
         d.waiting@ da_clear drop
     end
 end
@@ -935,7 +935,7 @@ end
 word disks-after
     let list db:Disk j:Disk n cut in
         n for i in
-            list i da_get as Step let s:Step in
+            list i da_get let s:Step in
                 s.journal@ if j else db end let d:Disk in
                     s.what@ match
                         [1] => d disk-sync
@@ -952,7 +952,7 @@ word disks-after
                 cut not if d disk-sync d.named@ d.there!
                 else
                     d.waiting@ da_len for k in
-                        3 below let how in how if d d.waiting@ k da_get as Step how 1 - disk-do end end
+                        3 below let how in how if d d.waiting@ k da_get how 1 - disk-do end end
                     end
                     d.waiting@ da_clear drop
                     2 below if d.named@ d.there! end
@@ -996,7 +996,7 @@ end
 [* | list:ptr] -> [*]
 word steps-free
     let list in
-        list da_len for i in list i da_get as Step let s:Step in s.bytes@ if s.bytes@ hfree end s hfree end end
+        list da_len for i in list i da_get let s:Step in s.bytes@ if s.bytes@ hfree end s hfree end end
         list da_free
     end
 end

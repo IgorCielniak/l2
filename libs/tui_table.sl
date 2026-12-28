@@ -96,7 +96,7 @@ struct TuiTable
     field fixed i64             # the columns that do not scroll
     field sort_col i64          # -1: none
     field sort_dir i64          # 1, or -1: the greatest first
-    field cols ptr              # a da of TuiCols
+    field cols List(TuiCol)     # a da of TuiCols
     field sb ptr                # a cell's text
     field filter ptr            # a strbuf
     field count i64             # the rows there are
@@ -129,7 +129,7 @@ word tui_table_new
 end
 
 [*, t:TuiTable | i:int] -> [* | c:TuiCol]
-word __tui_table_col swap TuiTable.cols@ swap da_get as TuiCol end
+word __tui_table_col swap TuiTable.cols@ swap da_get end
 
 # Frees the table (not the quotations it was given).
 [* | t:TuiTable] -> [*]

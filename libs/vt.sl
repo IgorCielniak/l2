@@ -130,7 +130,7 @@ struct VtPool
     field styles __VtTable
     field clusters __VtTable
     field links __VtTable
-    field vts ptr               # the screens (a dyn_arr)
+    field vts List(VT)          # the screens (a dyn_arr)
     field grids ptr             # cells of others: address, count, ... (vt_pool_keep)
     field widths ptr 256        # the characters below U+10000: a page's widths, or 0
 end
@@ -632,7 +632,7 @@ word __vt_pool_sweep
     let pool:VtPool in
         pool.styles.addr __vt_unmark pool.clusters.addr __vt_unmark pool.links.addr __vt_unmark
         pool.vts@ da_len for i in
-            pool.vts@ i da_get as VT let v:VT in
+            pool.vts@ i da_get let v:VT in
                 pool v.main.addr __vt_mark_grid pool v.alt_grid.addr __vt_mark_grid
                 pool v.hist.addr __vt_mark_hist
                 pool v.attr@ __vt_mark_attr pool v.blank@ 32 shr __vt_mark_attr

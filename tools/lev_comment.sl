@@ -81,7 +81,7 @@ word cm-type
     dup cm-file let b fa fn ea en in
         fn if
             g_cm_types @ da_len for i in
-                g_cm_types @ g_cm_types @ da_len 1 - i - da_get as CmType let t:CmType in
+                g_cm_types @ g_cm_types @ da_len 1 - i - da_get let t:CmType in
                     t.names@ fa fn strlist_index_of 0 >= en if t.names@ ea en strlist_index_of 0 >= or end if t ret end
                 end
             end

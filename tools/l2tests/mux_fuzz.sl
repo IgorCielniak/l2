@@ -110,7 +110,7 @@ word fuzz_run
                             elif kind 8 < if c_ 1 30 any + 1 90 any + mux_client_resize c_ mux_fit c_ a == if ta else tb end c_.rows@ c_.cols@ vt_resize "a size" did 2drop
                             else
                                 m.panes@ da_len if
-                                    m.panes@ m.panes@ da_len any da_get as MuxPane let p:MuxPane in
+                                    m.panes@ m.panes@ da_len any da_get let p:MuxPane in
                                         1 6 any + for p.vt@ OUTPUT one_of did vt_feed end
                                         p mux_pane_fed
                                     end

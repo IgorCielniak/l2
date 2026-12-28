@@ -29,7 +29,7 @@ const MUX_COLUMNS 2
 struct MuxNode
     field kind i64
     field up MuxNode*
-    field kids ptr              # a dyn_arr of MuxNode, 0 in a pane's
+    field kids List(MuxNode)    # a dyn_arr of MuxNode, 0 in a pane's
     field pane ptr
     field row i64
     field col i64
@@ -55,7 +55,7 @@ end
 inline word mux_kids MuxNode.kids@ da_len end
 
 [*, n:MuxNode | i:int] -> [* | kid:MuxNode]
-inline word mux_kid swap MuxNode.kids@ swap da_get as MuxNode end
+inline word mux_kid swap MuxNode.kids@ swap da_get end
 
 # The node and those in it (not the panes).
 [* | n:MuxNode] -> [*]

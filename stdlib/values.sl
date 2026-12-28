@@ -56,7 +56,7 @@ const VAL_FD 8
 const VAL_ANY 9         # not known: only for what a word leaves
 
 struct Vals
-    field parts ptr     # a list of ValParts (dyn_arr.sl)
+    field parts List(ValPart) # a list of ValParts (dyn_arr.sl)
     field max_text i64  # the most bytes of a text
     field cells i64     # the cells on the stack
     field pool i64      # the bytes of the texts of a case
@@ -113,7 +113,7 @@ word vals_new
 end
 
 [*, vs:Vals | i:int] -> [* | part:ValPart]
-word vals_part swap Vals.parts@ swap da_get as ValPart end
+word vals_part swap Vals.parts@ swap da_get end
 
 # How many parts there are (a struct is one, and each of its fields).
 [* | vs:Vals] -> [* | n:int]

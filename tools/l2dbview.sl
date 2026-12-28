@@ -58,7 +58,7 @@ struct Page
     field before Page*          # what Backspace goes back to
     field set DbvSet*
     field t SqTable*
-    field keys ptr              # its foreign keys
+    field keys List(DbvKey)     # its foreign keys
     field table TuiTable*
     field extra i64             # 1: the first column is the rowid, which is none of the table's
     field col i64               # the column the cursor is in
@@ -81,7 +81,7 @@ struct App
     field quit bool
     field wide bool
     # the tables
-    field items ptr             # a da of Items
+    field items List(Item)      # a da of Items
     field list TuiTable*
     field tables ptr            # (the file's da they were made of)
     # the rows
@@ -208,7 +208,7 @@ end
 # ---------------------------------------------------------------------------
 
 [*, app:App | row:int] -> [* | it:Item]
-word item-at let app:App row in app.items@ row da_get as Item end end
+word item-at let app:App row in app.items@ row da_get end end
 
 [* | it:Item] -> [*, addr:ptr | len:int]
 word item-kind
@@ -361,7 +361,7 @@ end
 word key-of
     let keys col in
         keys da_len for i in
-            keys i da_get as DbvKey let k:DbvKey in k.cols@ col da_find 0 >= if k ret end end
+            keys i da_get let k:DbvKey in k.cols@ col da_find 0 >= if k ret end end
         end
         0 as DbvKey
     end
@@ -526,7 +526,7 @@ word page-names
         p.set@ p.title@ strbuf_reset let s:DbvSet sb in
             sb s.table@ strbuf_append s.only@ nip if " in the partial index " strbuf_append s.only@ strbuf_append end sb!
             s.ifs@ da_len for i in
-                s.ifs@ i da_get as DbvIf let q:DbvIf in
+                s.ifs@ i da_get let q:DbvIf in
                     sb i if ", " else " where " end strbuf_append sb!
                     q.col@ 0 < if sb "a text has '" strbuf_append q.text@ strbuf_append "'" strbuf_append sb!
                     else
@@ -1157,7 +1157,7 @@ word follow
     let app:App in
         app.page@ let p:Page in
             p.keys@ p p.col@ page-table-col key-of let k:DbvKey in
-                k not p.keys@ da_len 1 == and if p.keys@ 0 da_get as DbvKey k! end
+                k not p.keys@ da_len 1 == and if p.keys@ 0 da_get k! end
                 k not if
                     app p.keys@ da_len if "this column refers to no other table: those that do are cyan" else "this table refers to no other one" end say ret
                 end
@@ -1346,7 +1346,7 @@ word answer-sides
                     q row col dbq_value SqValue.kind@ let k:SqKind in
                         k SqKind.null != if
                             k is? [SqKind.int | SqKind.real] if
-                                app.answer@ TuiTable.cols@ col da_get as TuiCol let c:TuiCol in c.flags@ TUI_COL_RIGHT bor c.flags! end
+                                app.answer@ TuiTable.cols@ col da_get let c:TuiCol in c.flags@ TUI_COL_RIGHT bor c.flags! end
                             end
                             break
                         end
@@ -2078,7 +2078,7 @@ word show-col
         col t.fixed@ < if ret end
         col t.left@ < if col t.left! end
         begin
-            t.cols@ col da_get as TuiCol let c:TuiCol in
+            t.cols@ col da_get let c:TuiCol in
                 c.w@ if c.x@ c.w@ + t.width@ < c.w@ c.room@ c.widest@ max w min >= or t.left@ col >= or else t.left@ col >= end if break end
             end
             t.left@ 1 + t.fixed@ max t.left!
@@ -2629,7 +2629,7 @@ word key-col
                 [TUI_KEY_RIGHT] => col 1 + cols da_len 1 - min 0 max
                 [TUI_KEY_CLICK] =>
                     cols da_len for i in
-                        cols i da_get as TuiCol let c:TuiCol in
+                        cols i da_get let c:TuiCol in
                             c.w@ tui_mouse_col c.x@ >= and and-if tui_mouse_col c.x@ c.w@ + 2 + < end if i ret end
                         end
                     end

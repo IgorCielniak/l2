@@ -134,7 +134,7 @@ struct Sqlite
     field user_version i64
     field application i64
     field wal i64               # 1: it is in WAL mode
-    field tables ptr            # a da of SqTables
+    field tables List(SqTable)  # a da of SqTables
     # the rest is the library's own
     field holds i64
     field locked i64            # 1: it has the read lock
@@ -2724,7 +2724,7 @@ word _sq_slot
                 cd.slot@ let slot in
                     c.index@ if
                         -1 slot!
-                        c.index@ SqIndex.keys@ let keys in keys da_len for i in keys i da_get as SqKey SqKey.column@ col == if i slot! break end end end
+                        c.index@ SqIndex.keys@ let keys in keys da_len for i in keys i da_get SqKey.column@ col == if i slot! break end end end
                     end
                     slot 0 < if -1 else slot 2 * cd.affinity@ SqAffinity.real == bor end
                 end
@@ -2938,7 +2938,7 @@ end
 word _sq_named
     let db:Sqlite name:str in
         db.tables@ da_len for i in
-            db.tables@ i da_get as SqTable let t:SqTable in t.name@ name streq_ci if t ret end end
+            db.tables@ i da_get let t:SqTable in t.name@ name streq_ci if t ret end end
         end
         name "sqlite_schema" streq_ci name "sqlite_master" streq_ci or if db.schema@ else 0 as SqTable end
     end
@@ -2949,7 +2949,7 @@ word _sq_index_named
     let db:Sqlite name:str in
         db.near@ if db.near@ SqIndex.name@ name streq if db.near@ ret end end
         db.tables@ da_len for i in
-            db.tables@ i da_get as SqTable let t:SqTable in
+            db.tables@ i da_get let t:SqTable in
                 t sq_index_count for j in
                     t j sq_index_at let ix:SqIndex in ix.name@ name streq_ci if ix db.near! ix ret end end
                 end
@@ -2970,7 +2970,7 @@ word __sq_add_table
                 db t.db!  form t.form!  c 3 sq_int t.root!
                 db.arena@ c 1 sq_text arena_strdup t.name!
                 t.key@ if t.key@ t.root@ SqIndex.root! end
-                t.uniques@ da_len for i in t.uniques@ i da_get as SqIndex t SqIndex.table! end
+                t.uniques@ da_len for i in t.uniques@ i da_get t SqIndex.table! end
                 db.tables@ t da_push db.tables!
             end
         end
@@ -2991,7 +2991,7 @@ word __sq_add_index
                     name 17 min "sqlite_autoindex_" streq_ci if
                         name '_' last_index_of_byte 1 + let at in
                             name.ptr at + name.len at - parse_int not if drop 0 end 1 - let n in
-                                n t.uniques@ da_len u< if t.uniques@ n da_get as SqIndex ix! end
+                                n t.uniques@ da_len u< if t.uniques@ n da_get ix! end
                             end
                         end
                     end
@@ -3024,7 +3024,7 @@ word _sq_tables_read
         0 db.near!
         db.tables@ if
             db.tables@ da_len for i in
-                db.tables@ i da_get as SqTable let t:SqTable in
+                db.tables@ i da_get let t:SqTable in
                     1 t.stale!
                     t sq_index_count for j in t j sq_index_at 1 SqIndex.stale! end
                 end
@@ -3170,7 +3170,7 @@ word sq_table_count Sqlite.tables@ da_len end
 word sq_table_at
     let db:Sqlite i in
         i db.tables@ da_len u>= if db.path@ SQ_MISUSE i "there is no table number %d" sprintf _sq_fail end
-        db.tables@ i da_get as SqTable
+        db.tables@ i da_get
     end
 end
 

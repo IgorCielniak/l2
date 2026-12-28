@@ -151,7 +151,7 @@ struct Find
     field hits FindHit*
     field buckets ptr           # shared: the first state of each, + 1
     field bad ptr               # shared, a byte for each step: how often it ended a child
-    field steps ptr             # dyn_arr.sl
+    field steps List(FindStep)  # dyn_arr.sl
     field examples int
     field goal_types int
     field goal_count int
@@ -797,7 +797,7 @@ word _find_goal?
 end
 
 [*, f:Find | k:int] -> [* | step:FindStep]
-word _find_step_at swap Find.steps@ swap da_get as FindStep end
+word _find_step_at swap Find.steps@ swap da_get end
 
 # Step k on the state tried: whether it gave something.
 [*, f:Find | k:int] -> [* | ok:bool]
@@ -2099,7 +2099,7 @@ word _find_show
         f found _find_groups let firsts in
             f firsts firsts da_len 4 da_new _find_tell let picks in
                 firsts da_len for g in
-                    firsts g da_get as FindFound let first:FindFound in
+                    firsts g da_get let first:FindFound in
                         g if "" puts end
                         f first picks firsts da_len 1 > _find_head
                         found foreach as FindFound let d:FindFound in d.group@ first.group@ == if f d _find_put_found end end end

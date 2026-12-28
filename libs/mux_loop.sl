@@ -79,9 +79,9 @@ word mux_turn
         monotonic_ns m.now!
         m mux_tick let wait in
             m.scripts@ if m mux_scripts_tick wait __sooner_of wait! end
-            m.clients@ da_len for i in m.clients@ i da_get as MuxClient mux_client_tick wait __sooner_of wait! end
+            m.clients@ da_len for i in m.clients@ i da_get mux_client_tick wait __sooner_of wait! end
             m.clients@ da_len for i in
-                m.clients@ i da_get as MuxClient let c_:MuxClient in c_ mux_picture wait __sooner_of wait! c_ mux_tty_flush end
+                m.clients@ i da_get let c_:MuxClient in c_ mux_picture wait __sooner_of wait! c_ mux_tty_flush end
             end
             wait
         end
@@ -201,10 +201,10 @@ word mux_fit_all
     let m:Mux in
         m.clients@ let l in
             l da_len for i in
-                l i da_get as MuxClient let c_:MuxClient in
+                l i da_get let c_:MuxClient in
                     1 let last in
                         c_ mux_window_of let w:MuxWindow in
-                            l da_len for j in l j da_get as MuxClient let o:MuxClient in o mux_window_of w == o.used@ c_.used@ > and if 0 last! end end end
+                            l da_len for j in l j da_get let o:MuxClient in o mux_window_of w == o.used@ c_.used@ > and if 0 last! end end end
                             w last and if c_ mux_fit end
                         end
                     end

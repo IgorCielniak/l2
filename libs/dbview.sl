@@ -101,14 +101,14 @@ struct DbvSet
     field only str              # not "": a partial index whose rows the set has, no others
     field back i64              # 1: from its end to its start
     field key SqValues*         # only the entries with this key, or 0
-    field ifs ptr               # a da of DbvIfs
+    field ifs List(DbvIf)       # a da of DbvIfs
     field open i64              # how many of them the key does not see to
     field list ptr              # a sorted set: a da of rowids or places, else 0
     field listed i64            # 1: the list is another set's
     field picks i64             # 1: a list, and the conditions are looked at too
     field keyed i64             # 1: a table WITHOUT ROWID
     # the window
-    field rows ptr              # a da of DbvRows
+    field rows List(DbvRow)     # a da of DbvRows
     field first i64             # how many rows of the set are before it, -1: not known
     field at_start i64          # 1: none are
     field at_end i64            # 1: none are after it
@@ -460,7 +460,7 @@ must-use
 [* | s:DbvSet] -> [*]
 word dbv_clear
     let s:DbvSet in
-        s.rows@ da_len for i in s.rows@ i da_get as DbvRow dbv_row_free end
+        s.rows@ da_len for i in s.rows@ i da_get dbv_row_free end
         s.rows@ da_clear drop
         s.after@ __dbv_places_free 0 s.after!  s.before@ __dbv_places_free 0 s.before!
         0 s.with_after!  0 s.at_start!  0 s.at_end!  -1 s.first!  0 s.seen!
@@ -499,7 +499,7 @@ word dbv_set_free
     let s:DbvSet in
         s dbv_clear  s __dbv_list_free  s dbv_recount
         s.ifs@ da_len for i in
-            s.ifs@ i da_get as DbvIf let q:DbvIf in
+            s.ifs@ i da_get let q:DbvIf in
                 q.value@ __dbv_places_free q.text@ str_free q.name@ str_free q hfree
             end
         end
@@ -610,7 +610,7 @@ word dbv_plan
         s.only@ nip if s s.only@ __dbv_index_set ret end
         s.file@ DbvFile.db@ s.table@ sq_table let t:SqTable in
             s.ifs@ da_len for i in
-                s.ifs@ i da_get as DbvIf let q:DbvIf in
+                s.ifs@ i da_get let q:DbvIf in
                     q.col@ 0 >= if
                         q.col@ t.rowid@ == t.keyed@ not and or-if
                             t q.col@ dbv_index_on let ix:SqIndex in
@@ -650,7 +650,7 @@ word __dbv_fits?
         s.open@ s.picks@ or not if 1 ret end
         x SqValue.size + as SqValue let y:SqValue in
             s.ifs@ da_len for i in
-                s.ifs@ i da_get as DbvIf let q:DbvIf in
+                s.ifs@ i da_get let q:DbvIf in
                     q.col@ 0 >= if
                         c q.col@ x dbv_value  q.value@ 0 y _sq_value_at
                         x y q.how@ _sq_order if 0 ret end
@@ -681,7 +681,7 @@ end
 
 # Row i of the window.
 [*, s:DbvSet | i:int] -> [* | r:DbvRow]
-word dbv_row let s:DbvSet i in s.rows@ i da_get as DbvRow end end
+word dbv_row let s:DbvSet i in s.rows@ i da_get end end
 
 # The rows of the window.
 [* | s:DbvSet] -> [* | n:int]
@@ -1201,7 +1201,7 @@ end
 word __dbv_ifs_copy
     let s:DbvSet n:DbvSet in
         s.ifs@ da_len for i in
-            s.ifs@ i da_get as DbvIf let q:DbvIf in n q.col@ q.value@ if q.value@ dbv_places_copy else 0 as SqValues end q.text@ __dbv_if end
+            s.ifs@ i da_get let q:DbvIf in n q.col@ q.value@ if q.value@ dbv_places_copy else 0 as SqValues end q.text@ __dbv_if end
         end
     end
 end
@@ -1347,7 +1347,7 @@ end
 word dbv_keys_free
     let keys in
         keys da_len for i in
-            keys i da_get as DbvKey let k:DbvKey in
+            keys i da_get let k:DbvKey in
                 k.to@ strlist_len for j in k.to@ j strlist_get str_free end
                 k.table@ str_free k.cols@ da_free k.to@ strlist_free k hfree
             end
@@ -1366,7 +1366,7 @@ word dbv_key_to
         elif t.rowid@ 0 >= if i 0 == if t.rowid@ to! end
         else
             t.uniques@ da_len for j in
-                t.uniques@ j da_get as SqIndex let ix:SqIndex in
+                t.uniques@ j da_get let ix:SqIndex in
                     ix.primary@ i ix.count@ < and if ix i sq_key_at SqKey.column@ to! end
                 end
             end

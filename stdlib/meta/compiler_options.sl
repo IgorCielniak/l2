@@ -676,10 +676,11 @@ examples:
 unreachable, idiom, exit-code, main-effect, unused,
 unused-import, syscall-names, stack-juggling, else-if,
 elif-condition, must-use, effect-missing, or a file
-plugins/lint/NAME.sl), or all; bare-types: List, Map and
-ptr in effects that do not say of what; memory: also what
+plugins/lint/NAME.sl), or all; bare-types: also each ptr
+in an effect that does not say of what; memory: also what
 a loop never frees (memory=all: more of it; neither is in
-all); -W no-NAME turns one off (memory: freed twice or
+all); -W no-NAME turns one off (bare-types: a List or
+Map that does not say of what, memory: freed twice or
 used after, maybe: a result that may be 0 or an error,
 used without a test, must-use, null-read, kinds,
 implicit-compile-only, skipped-else and local-hides-word

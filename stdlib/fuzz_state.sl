@@ -203,7 +203,7 @@ word _fs_keep
     # (`rand` would take the time for its first number)
     0x5851f42d4c957f2d tls 8 + swap !
     _fs_ranges @ da_len for i in
-        _fs_ranges @ i da_get as FsRange let r:FsRange in
+        _fs_ranges @ i da_get let r:FsRange in
             0 r.cells@ 8 * 3 34 -1 0 mmap r.was!
             r.was@ r.at@ r.cells@ 8 * memcpy 2drop
         end
@@ -225,7 +225,7 @@ word _fs_take
         tls TLS_BW_STDOUT + let b in b 16 + @ let n in n 0 >= n 4096 < and if b 48 + n + 4096 n - memzero end end end
         _fs_lists k 8 * + @ let to in
             _fs_ranges @ da_len for i in
-                _fs_ranges @ i da_get as FsRange let r:FsRange in r.at@ r.was@ r.cells@ r.first@ to _fs_scan to! end
+                _fs_ranges @ i da_get let r:FsRange in r.at@ r.was@ r.cells@ r.first@ to _fs_scan to! end
             end
             _fs_counts k 8 * + to _fs_lists k 8 * + @ - 16 / !
         end
@@ -432,7 +432,7 @@ word _fs_add_name
         c _fs_range_of let r:FsRange in
             r.at@ c r.first@ - 8 * + r.at@ 0 let at low best in
                 _fs_names @ da_len for i in
-                    _fs_names @ i da_get as FsName let m:FsName in
+                    _fs_names @ i da_get let m:FsName in
                         m.at@ at <= m.at@ low >= and if m.at@ low! m best! end
                     end
                 end

@@ -210,6 +210,8 @@ word run-transcripts
                     let j in
                         da j "text" fence? if
                             p text-of commands
+                            # (`l2 reduce` says so in a container, where it cannot run)
+                            out "a user namespace with its own mounts is refused" contains? if continue end
                             out scratch "/home/you" replace varies without da j da_get text-of varies without assert-str=
                         elif da i 1 - "run" note nip nip if
                             p text-of commands

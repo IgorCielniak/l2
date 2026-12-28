@@ -43,6 +43,7 @@ word df-words
                             end
                         end
                     end
+                    ts strlist_free
                 end
             end
         end
@@ -108,12 +109,16 @@ word df-items
                     at 0 > if
                         items ">" line drop at str_cat strlist_push items!
                         line "(" index_of let name in
-                            items "<" line drop name str_cat line drop at + line.len at - str_cat strlist_push items!
+                            "<" line drop name str_cat let end_of:str in
+                                items end_of line drop at + line.len at - str_cat strlist_push items!
+                                end_of str_free
+                            end
                         end
                     else
                         # (a call alone ends in `)`, an end does not begin with NAME( )
-                        line " -> " index_of line " threw " index_of max 0 > and-if line "(" index_of dup 0 < swap line " " index_of > or end if "<" else ">" end
-                        line str_cat items -rot strlist_push items!
+                        line " -> " index_of line " threw " index_of max 0 > and-if line "(" index_of dup 0 < swap line " " index_of > or end if
+                            items "<" line str_cat strlist_push items!
+                        else items ">" line str_cat strlist_push items! end
                     end
                 end
             end
@@ -126,7 +131,8 @@ end
 word df-same?
     let a:str b:str in
         a b streq if 1 ret end
-        64 strbuf_new a df-plain strbuf_detach 64 strbuf_new b df-plain strbuf_detach streq
+        64 strbuf_new a df-plain 64 strbuf_new b df-plain
+        let x y in x strbuf_str y strbuf_str streq x strbuf_free y strbuf_free end
     end
 end
 

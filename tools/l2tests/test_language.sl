@@ -638,14 +638,16 @@ word main P.size alloc as P 5 w 0 end
     end
 end
 
-test-each "NAME+! is the code of NAME, + and NAME!" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
+test-each "NAME+! is the code of NAME, + and NAME!, and NAME-! that with -" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
     let o on in
         "3 n+! n puti 7 p.n+!" o on add-asm "n 3 + n! n puti p.n@ 7 + p.n!" o on add-asm assert-str=
         "n p.x+! 2.0 p.f+!" o on add-asm "n p.x@ + p.x! 2.0 p.f@ + p.f!" o on add-asm assert-str=
+        "3 n-! n puti 7 p.n-!" o on add-asm "n 3 - n! n puti p.n@ 7 - p.n!" o on add-asm assert-str=
         # (code before the name: -O3 has it as `n CODE + n!`, the others name
         # their registers otherwise)
         o on "-O3" streq if
             "p.x@ 2 * n+! n puti n p.n+!" o on add-asm "n p.x@ 2 * + n! n puti p.n@ n + p.n!" o on add-asm assert-str=
+            "p.x@ 2 * n-! n puti n p.n-!" o on add-asm "n p.x@ 2 * - n! n puti p.n@ n - p.n!" o on add-asm assert-str=
         end
     end
 end

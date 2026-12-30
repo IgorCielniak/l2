@@ -3413,7 +3413,7 @@ word hides-word-at
     end
 end
 
-# -W local-hides-word, on by default: the token NAME! or NAME+! sets a local. A
+# -W local-hides-word, on by default: the token NAME!, NAME+! or NAME-! sets a local. A
 # word of that name is reported, one its file defines later by hides-word-late.
 # (That of a local c is also the byte store's older name, a word everywhere.)
 [*] -> [*]
@@ -3443,7 +3443,7 @@ end
 
 global hw-told      # 1: hides-word-check has told of the token
 
-# The token sets a let local (NAME!: 1) or adds to it (NAME+!: 2): what is told
+# The token sets a let local (NAME!: 1) or adds to it (NAME+!, NAME-!: 2): what is told
 # of it now, or kept for a warning that the stack does not add up.
 [* | end-len:int] -> [*]
 word let-store-notes
@@ -3472,8 +3472,9 @@ word hides-word-warn
     let a n f l c in
         a hides-word-said? if ret end
         lint-s ct-tb-n @ !
-        n 2 > and-if a n + 2 - u8@ '+' == end let adds in
-            "`" tb-append a n tb-append adds if "` adds to the local `" else "` sets the local `" end tb-append
+        n 2 > and-if a n + 2 - u8@ is? ['+' | '-'] end let adds in
+            "`" tb-append a n tb-append
+            adds if a n + 2 - u8@ '-' == if "` subtracts from the local `" else "` adds to the local `" end else "` sets the local `" end tb-append
             a n 1 - adds - tb-append "` here; name it otherwise if the word is meant" tb-append
             "local-hides-word" lint-s @ tb-take str-text f l c n lint-report
         end
@@ -3507,13 +3508,17 @@ word let-store-find
     dup floor @ < if drop -1 end
 end
 
-# The token ends as NAME+! does.
+# The token ends as NAME+! or NAME-! does.
 [*] -> [* | bool]
 word local-add?
-    tok-len @ 2 > and-if tok @ tok-len @ + 2 - dup u8@ '+' == swap 1 + u8@ '!' == and end
+    tok-len @ 2 > and-if tok @ tok-len @ + 2 - dup u8@ is? ['+' | '-'] swap 1 + u8@ '!' == and end
 end
 
-# The let local the token, NAME+!, adds to (-1: none).
+# The word that such a token adds or subtracts with.
+[*] -> [* | name:str]
+word local-add-op tok @ tok-len @ + 2 - u8@ '-' == if "-" else "+" end end
+
+# The let local the token, NAME+! or NAME-!, adds to or subtracts from (-1: none).
 [*] -> [* | i:int]
 word let-add-find
     local-add? not if -1 ret end
@@ -3521,26 +3526,30 @@ word let-add-find
     dup floor @ < if drop -1 end
 end
 
-# V NAME+! as V NAME + NAME! is.
+# V NAME+! as NAME V + NAME! is, V NAME-! as NAME V - NAME!.
 [* | i:int] -> [*]
 word let-add-access
     let i in
         i locals entry Local.flags@ 2 band if let-add-refused end
         let-add-lit let v taken in
             i 0 let-access
-            taken if v let-add-lit-put end
+            taken if v let-add-lit-put else let-under end
             let-plus i 1 let-access
         end
     end
 end
 
-# NAME+! of a local of two cells: an error.
+# NAME+! or NAME-! of a local of two cells: an error.
 [*] -> [*]
 word let-add-refused
     ct-tb-n @
     let s in
-        "[parser-let-invalid] a local of two cells takes no '+!': add to its cells, '" tb-append
-        tok @ tok-len @ 2 - tb-append ".ptr+!' and '" tb-append tok @ tok-len @ 2 - tb-append ".len+!'" tb-append
+        local-add-op let op opn in
+            "[parser-let-invalid] a local of two cells takes no '" tb-append op opn tb-append
+            "!': " tb-append op u8@ '-' == if "subtract from" else "add to" end tb-append " its cells, '" tb-append
+            tok @ tok-len @ 2 - tb-append ".ptr" tb-append op opn tb-append "!' and '" tb-append
+            tok @ tok-len @ 2 - tb-append ".len" tb-append op opn tb-append "!'" tb-append
+        end
         s tb-take str-text fail-tok
     end
 end
@@ -3556,12 +3565,16 @@ end
 [* | v:int] -> [*]
 word let-add-lit-put dup 1 swap 0 lg-op push-value end
 
-# NAME+!'s add: + (of two floats f+, as where + is written).
+# NAME-! of a value that is on the stack before NAME: NAME is what it is subtracted from.
+[*] -> [*]
+word let-under local-add-op drop u8@ '-' == if "swap" let-call end end
+
+# NAME+!'s add: + (of two floats f+, as where + is written), NAME-!'s -.
 [*] -> [*]
 word let-plus
-    lg-on @ lg-mute @ 0 == and "+" ft-pick-of
+    lg-on @ lg-mute @ 0 == and local-add-op ft-pick-of
     let e:Entry in
-        e if 3 e.name@ e.name_len@ lg-op e call-entry else "+" let-call end
+        e if 3 e.name@ e.name_len@ lg-op e call-entry else local-add-op let-call end
     end
 end
 

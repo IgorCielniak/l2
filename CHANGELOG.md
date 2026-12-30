@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `V NAME-!` subtracts from a `let` local, `V p.x-!` from a field by the local's name, as `NAME+!` adds.
+- Compiling with the two warnings below costs about 5 % instead of 15 %, and the rest of a compile is a little faster.
 - Two warnings are on by themselves now: memory that is freed twice, used after it was freed or not freed on one way through a word (`-W memory` adds what a loop never frees), and a result that may be 0 or an error used without a test (`maybe`). `-W no-memory` and `-W no-maybe` turn them off. Whether a word takes such a result, its effect says (`T|0`, `T|Errno`).
 - A `List` or a `Map` in an effect that does not say what it holds is told without an option (`-W no-bare-types` turns it off); a plain `ptr` still only with `-W bare-types`.
 - `thread_join`, `thread_done?` and `thread_free` take what `thread_spawn` gives when the thread could not be made: `thread_join` leaves the errno.

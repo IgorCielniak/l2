@@ -2274,7 +2274,7 @@ word ct-let-store?
     end
 end
 
-# The token is NAME+! of a let local of the body: added to (1), else
+# The token is NAME+! or NAME-! of a let local of the body: done (1), else
 # nothing done (0).
 [*] -> [* | bool]
 word ct-let-add?
@@ -2287,18 +2287,21 @@ word ct-let-add?
             ct-floc @ 8 * cg-lflags + @ 3 band
             2 band if let-add-refused end
             2 let-store-notes
-            sl 0 ct-let-access ct-let-plus sl 1 ct-let-access
+            sl 0 ct-let-access ct-let-under ct-let-plus sl 1 ct-let-access
         end
         1
     end
 end
 
-# As let-plus, in compile-time code.
+# As let-under and let-plus, in compile-time code.
+[*] -> [*]
+word ct-let-under local-add-op drop u8@ '-' == if "swap" ct-let-call end end
+
 [*] -> [*]
 word ct-let-plus
-    ft-setn @ ft-ev @ 1 > or if pv-c? pv-lg @ 0 != and lg-mute @ 0 == and "+" ft-pick-of else 0 end
+    ft-setn @ ft-ev @ 1 > or if pv-c? pv-lg @ 0 != and lg-mute @ 0 == and local-add-op ft-pick-of else 0 end
     let e:Entry in
-        e if e.name@ e.name_len@ pv-cop-add e ct-word-ref else "+" ct-let-call end
+        e if e.name@ e.name_len@ pv-cop-add e ct-word-ref else local-add-op ct-let-call end
     end
 end
 

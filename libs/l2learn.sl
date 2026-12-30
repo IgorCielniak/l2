@@ -1533,7 +1533,7 @@ end
 [*, token:ptr | len:int] -> [* | n:int]
 word __learn_base
     let t:str in
-        t "+!" ends_with? if t.len 2 - for i in t.ptr i + u8@ '.' == if i ret end end t.len 2 - ret end
+        t "+!" ends_with? t "-!" ends_with? or if t.len 2 - for i in t.ptr i + u8@ '.' == if i ret end end t.len 2 - ret end
         t.len for i in t.ptr i + u8@ let c in c is? ['.' | ':' | '!' | '@'] if i ret end end end
         t.len
     end

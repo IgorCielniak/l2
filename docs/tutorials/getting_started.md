@@ -589,7 +589,7 @@ Worth keeping: `swap -` turns the order of a subtraction round.
 ## Names for values: `let`
 
 `let NAMES in ... end` takes cells off the stack and gives them names, the last name
-to the top cell. In the block a name pushes its value, `NAME!` gives it a new one, and `NAME+!` adds to it:
+to the top cell. In the block a name pushes its value, `NAME!` gives it a new one, `NAME+!` adds to it and `NAME-!` subtracts from it:
 
 ```l2
 import stdlib.sl

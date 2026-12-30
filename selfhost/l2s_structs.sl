@@ -561,7 +561,7 @@ inline word SW-GLOBAL 11 end    # a global's NAME@
 [*] -> [* | int]
 inline word SW-ROOM 12 end      # S.size_for
 [*] -> [* | int]
-inline word SW-ADD 13 end       # p.f+! of a let name: p.f@, an add, p.f!
+inline word SW-ADD 13 end       # p.f+! (or p.f-!) of a let name: p.f@, an add, p.f!
 
 # The text is longer than the end and ends with it.
 [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | bool]
@@ -963,7 +963,7 @@ word sf-first?
     end
 end
 
-# The struct's word the token stands for: its name and its form (of p.x+!
+# The struct's word the token stands for: its name and its form (of p.x+! and p.x-!
 # the name of its p.x!, and SW-ADD).  An error when the struct has none,
 # unless the token is a word (op 0).
 [*, dot:int | struct:int] -> [*, addr:ptr, n:int | op:int]
@@ -977,7 +977,7 @@ word lf-name
             local-add? if
                 a n + 2 - '!' u8!
                 a n 1 - sw-read if a n 1 - SW-ADD ret end
-                a n + 2 - '+' u8!
+                a n + 2 - local-add-op drop u8@ u8!
             end
             find-word if a n 0 ret end
             local-add? if tok-len @ 2 - SW-SET else tok @ tok-len @ sw-split end
@@ -1035,11 +1035,11 @@ word lf-add-names
     end
 end
 
-# p.f+! of a field of two cells: an error.
+# p.f+! or p.f-! of a field of two cells: an error.
 [*] -> [*]
 word lf-two-cells
     sw-f @ dup if FieldRec.access@ 9 == end if
-        "[parser-let-invalid] a field of two cells takes no NAME+!: set it with its NAME!" fail-tok
+        "[parser-let-invalid] a field of two cells takes no NAME+! or NAME-!: set it with its NAME!" fail-tok
     end
 end
 
@@ -1058,7 +1058,7 @@ word let-field
                 sw-f @ a n lf-add-names let f ga gn sa sn in
                     let-add-lit let v taken in
                         d ga gn SW-GET let-field-word
-                        taken if v let-add-lit-put end
+                        taken if v let-add-lit-put else let-under end
                         let-plus
                         # (what is compiled between may have read another field's word)
                         sw-f f !
@@ -1122,7 +1122,7 @@ word ct-let-field
                 lf-two-cells
                 sw-f @ a n lf-add-names let f ga gn sa sn in
                     d ga gn SW-GET ct-let-field-word
-                    ct-let-plus
+                    ct-let-under ct-let-plus
                     sw-f f !
                     d sa sn SW-SET ct-let-field-word
                 end

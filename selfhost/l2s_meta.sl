@@ -2095,7 +2095,8 @@ word bn-leaf
             t "local" bn-new dup "name" 1 a n 1 - ct-str map-sput dup "set" 0 1 map-sput ret
         end
         local-add? and-if a n 2 - bn-local? end if
-            t "local" bn-new dup "name" 1 a n 2 - ct-str map-sput dup "set" 0 1 map-sput dup "add" 0 1 map-sput ret
+            t "local" bn-new dup "name" 1 a n 2 - ct-str map-sput dup "set" 0 1 map-sput
+            dup a n + 2 - u8@ '-' == if "subtract" else "add" end 0 1 map-sput ret
         end
         a u8@ '&' == n 1 > and if
             a 1 + n 1 - bn-local? if

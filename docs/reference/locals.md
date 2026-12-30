@@ -17,7 +17,7 @@ let NAME:KIND ... in BODY end
 
 takes a value off the stack for each name (the last name gets the top) and gives it that name in
 BODY. A name pushes its value, `NAME!` sets it (`0 x!`) and `NAME+!` adds to it: `V x+!` is
-`V x + x!`. Both exist only inside the block, and hide words of those names there: with a local
+`V x + x!`. `NAME-!` subtracts: `V x-!` is `x V - x!`. They exist only inside the block, and hide words of those names there: with a local
 `cell`, `cell!` sets the local. The compiler warns of it (`warning-local-hides-word`); another name
 for the local ends the doubt.
 
@@ -29,8 +29,8 @@ A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
 a [kind](kinds.md) and does not change the code, except one of two cells: `s:str` takes two
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
 `s!` sets both (`s.ptr` and `s.len` can be added to, `s` cannot). A name keeps its kind when it is
-added to: a pointer and an integer is a pointer. With `float.sl` imported `NAME+!` adds floats when both
-are known to be floats, as `+` does ([kinds](kinds.md)). A malformed block (no `in`, no names, a name twice, a `:` without a
+added to: a pointer and an integer is a pointer. With `float.sl` imported `NAME+!` and `NAME-!` work on floats when both
+are known to be floats, as `+` and `-` do ([kinds](kinds.md)). A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
 `parser-let-invalid`. The words that open, close or leave blocks and forms are no names (`end`,
 `if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `let`, `defer`, `arena-scope`, `match`,
@@ -38,7 +38,7 @@ kind, a word that is not an identifier) stops the compile with
 
 A name with a struct's kind has the words of the struct's fields, by the name: on `let
 p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `n p.pos.x+!`
-adds to the field (`p.pos.x@ n + p.pos.x!`), `i
+adds to the field (`p.pos.x@ n + p.pos.x!`) and `n p.pos.x-!` subtracts from it, `i
 p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
 address, and `p.tags.count` a constant. The code is the same as with the struct's words.
 A field the struct does not have is an error, `let-field-unknown`, unless a word has the

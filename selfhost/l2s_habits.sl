@@ -205,21 +205,21 @@ word hab-read-ct
     end
 end
 
-# The length of NAME in NAME@, NAME! or NAME+! (0: it is none).
+# The length of NAME in NAME@, NAME!, NAME+! or NAME-! (0: it is none).
 [*, a:ptr | n:int] -> [* | len:int]
 word hab-base
     let a n in
         n 2 < if 0 ret end
         a n + 1 - u8@ dup '@' == if drop n 1 - ret end
         '!' != if 0 ret end
-        n 2 > and-if a n + 2 - u8@ '+' == end if n 2 - else n 1 - end
+        n 2 > and-if a n + 2 - u8@ is? ['+' | '-'] end if n 2 - else n 1 - end
     end
 end
 
 [* | n:int] -> [*]
 word set-tok-len tok-len swap ! end
 
-# NAME@, NAME! or NAME+! of a let name noted.
+# NAME@, NAME!, NAME+! or NAME-! of a let name noted.
 [*] -> [*]
 word hab-local
     tok-len @ let n in

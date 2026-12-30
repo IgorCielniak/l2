@@ -11,7 +11,7 @@ The whole program is [examples/tutorials/scene.sl](../../examples/tutorials/scen
 ## A record
 
 A *struct* is a piece of memory with named parts. Each field has a type. On a `let` name with
-the struct's kind, `v.x@` reads a field, `5 v.x!` sets it and `5 v.x+!` adds to it:
+the struct's kind, `v.x@` reads a field, `5 v.x!` sets it, `5 v.x+!` adds to it and `5 v.x-!` subtracts from it:
 
 ```l2
 import stdlib.sl

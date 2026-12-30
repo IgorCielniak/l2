@@ -2760,33 +2760,33 @@ word __ll_local_kind
     end
 end
 
-# The definition STRUCT.field@, field the text from the dot on; for .field+!
-# that of STRUCT.field!; -1 for none.
+# The definition STRUCT.field@, field the text from the dot on; for .field+! and
+# .field-! that of STRUCT.field!; -1 for none.
 [*, struct:ptr, struct_len:int, field:ptr | len:int] -> [* | def:any]
 word ll_field_find
     let a:ptr an p pn in
         a an p pn str_cat 2dup ll_find rot rot str_free
         dup 0 < if
-            p pn "+!" ends_with? if
+            p pn "+!" ends_with? p pn "-!" ends_with? or if
                 drop p pn 2 - "!" str_cat let q:str in a an q str_cat 2dup ll_find rot rot str_free q str_free end
             end
         end
     end
 end
 
-# How long the end of NAME! or NAME+! is, which sets or adds to a let local
+# How long the end of NAME!, NAME+! or NAME-! is, which sets or changes a let local
 # NAME (0: it has none).
 [*, name:ptr | len:int] -> [* | n:int]
 word ll_local_set
     let a n in
         n 2 < if 0 ret end
         a n + 1 - u8@ '!' != if 0 ret end
-        n 2 > and-if a n + 2 - u8@ '+' == end if 2 else 1 end
+        n 2 > and-if a n + 2 - u8@ is? ['+' | '-'] end if 2 else 1 end
     end
 end
 
 # The struct's word a field of a let name stands for (p.x@ on `let p:Point`:
-# Point.x@; for p.x+! Point.x!, which takes the same), or -1.
+# Point.x@; for p.x+! and p.x-! Point.x!, which takes the same), or -1.
 [*, file:int | i:int] -> [* | def:any]
 word ll_field_def
     let f i in

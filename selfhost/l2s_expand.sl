@@ -845,7 +845,7 @@ global hs-tab
 global hs-n
 global hs-c
 
-# The token, NAME! or NAME+!, sets the let local NAME of that length: kept when
+# The token, NAME!, NAME+! or NAME-!, sets the let local NAME of that length: kept when
 # a word has the token's name, once for each name in a definition.
 [* | local-len:int] -> [*]
 word hs-note

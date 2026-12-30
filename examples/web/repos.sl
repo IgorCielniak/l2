@@ -1,5 +1,8 @@
 # A small web application: a list of repositories to look through, search, add to
 # and delete from.  Pages of html.sl, routes of web.sl, the server of http_server.sl.
+# live_web.sl makes it quick: links and forms change the page in place, the search answers
+# as it is typed, and who has the list open sees what others add to it.  All of it works
+# without scripts too.
 #
 #   l2 examples/web/repos.sl            then http://127.0.0.1:8080
 #   l2 examples/web/repos.sl 0.0.0.0 80     for other computers too, on port 80
@@ -11,6 +14,7 @@ import enum.sl
 import http_server.sl
 import html.sl
 import web.sl
+import live_web.sl
 
 enum Language L2 Go C Other end
 
@@ -34,14 +38,15 @@ page layout(title:str, search:str)
             <meta name="viewport" content="width=device-width">
             <title>{title}</title>
             <link rel="stylesheet" href="/style.css">
+            {live-script}
         </head>
         <body>
             <header>
                 <a href="/"><b>repos</b></a>
-                <a href="/new">New</a>
-                <form action="/">
-                    <input name="q" value="{search}" placeholder="Search" aria-label="Search">
+                <form action="/" data-when="input">
+                    <input name="q" value="{search}" placeholder="Search" aria-label="Search" aria-keyshortcuts="/">
                 </form>
+                <a href="/new" aria-keyshortcuts="n">New</a>
             </header>
             <main>{content}</main>
         </body>
@@ -49,7 +54,7 @@ page layout(title:str, search:str)
 end
 
 page repo-line(r:Repo)
-    <li>
+    <li data-key="{r.name@}">
         <a href="/r/{r.name@}"><b>{r.name@}</b></a>
         {r.private?@ if}<span class="tag">private</span>{end}
         <p>{r.about@} · {r.language@}</p>
@@ -58,6 +63,7 @@ end
 
 page home-page(found:List(Repo), search:str)
     {"Repositories" search layout}
+        <div id="found" data-on="repos">
         <h1>
             {search.len if}
                 {found da_len} found for “{search}”
@@ -72,6 +78,7 @@ page home-page(found:List(Repo), search:str)
                 {found foreach let r in}{r repo-line}{end end}
             </ul>
         {end}
+        </div>
     {end}
 end
 
@@ -81,7 +88,7 @@ page repo-page(r:Repo)
         <p>{r.about@}</p>
         <div class="bar"><div style="width: {r.percent@}%"></div></div>
         <p class="dim">{r.language@} {r.percent@}%</p>
-        <form method="post" action="/r/{r.name@}/delete">
+        <form method="post" action="/r/{r.name@}/delete" data-ask="Delete {r.name@}?">
             <button>Delete</button>
         </form>
     {end}
@@ -165,6 +172,7 @@ word create
                 language 0 < language Language.count >= or if 400 http_refuse end
                 name about language as Language x "private" form_field nip nip 100 add-repo
             end
+            "repos" live_changed
             64 strbuf_new "/r/" strbuf_append name strbuf_append let to in
                 x to strbuf_str resp_redirect to strbuf_free
             end
@@ -179,6 +187,7 @@ word delete-repo
             repos @ i da_get r == if repos @ i da_remove drop repos! break end
         end
         r.name@ str_free r.about@ str_free r Repo.size free
+        "repos" live_changed
         x "/" resp_redirect
     end
 end
@@ -195,6 +204,8 @@ routes site
     GET  /r/{name}            show-repo
     POST /r/{name}/delete     delete-repo
     GET  /style.css           style
+    GET  /live.js             live-js
+    GET  /live                live-events
 end
 
 # ---- The program ---------------------------------------------------------------

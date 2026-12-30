@@ -279,3 +279,31 @@ word compiled
         end
     end
 end
+
+test-each "the addresses in pages: each has a line"
+    ( "<a href=\"/\">x</a><a href=\"/a\">x</a><a href=\"/a?b=c#d\">x</a>" "" "" )
+    ( "<a href=\"/n/7\">x</a><a href=\"/n/{n}\">x</a><a href=\"/{s}\">x</a><a href=\"{s}\">x</a>" "" "" )
+    ( "<a href=\"/f/b/c\">x</a><a href=\"/f/{s}/c\">x</a><img src=\"/a\" alt=\"\">" "" "" )
+    ( "<a href=\"https://a.org/b\">x</a><a href=\"//a.org/b\">x</a><a href=\"b\">x</a><a href=\"#b\">x</a>" "" "" )
+    ( "<form method=\"post\" action=\"/p\"></form><form method=\"{s}\" action=\"/p\"></form>" "" "" )
+    ( "<a href=\"/n{n if}/7{else}/x{end}\">x</a>" "" "" )
+    ( "<a href=\"/b\">x</a>" "no line of routes answers GET /b\n" "5:6" )
+    ( "<a href=\"/n/x\">x</a>" "no line of routes answers GET /n/x\n" "5:6" )
+    ( "<a href=\"/f/{n}/x/y\">x</a><a href=\"/m/{s}\">x</a>" "no line of routes answers GET /m/{}\n" "5:32" )
+    ( "<a href=\"/p\">x</a>" "no line of routes answers GET /p (only POST)\n" "5:6" )
+    ( "<form action=\"/p\"></form>" "no line of routes answers GET /p (only POST)\n" "5:9" )
+    ( "<form method=\"post\" action=\"/a\"></form>" "no line of routes answers POST /a (only GET)\n" "5:23" )
+    ( "<img src=\"/b.png\" alt=\"\">" "no line of routes answers GET /b.png\n" "5:8" )
+    let s:str m:str at:str in
+        "bad.sl" "import web.sl\n[* | x:HttpExchange] -> [*]\nword h drop end\npage p(n:int, s:str)\n  " s str_cat
+        "\nend\n[*, x:HttpExchange | n:int] -> [*]\nword hn 2drop end\n[*, x:HttpExchange | s:str] -> [*]\nword hs 2drop drop end\nroutes r\n  GET / h\n  GET /a h\n  GET /n/{n:int} hn\n  POST /p h\n  GET /f/{p...} hs\nend\nword main 0 end\n" str_cat write-scratch let p:str in
+            scratch l2s-in p cmd_arg "--check" cmd_arg run
+        end
+        code 0 assert=
+        m.len 0 == if err "" assert-str= ret end
+        err "warning[address-unanswered]: " m str_cat assert-contains
+        err "bad.sl:" at str_cat "\n" str_cat assert-contains
+        scratch l2s-in "bad.sl" cmd_arg "--check" cmd_arg "-W" cmd_arg "no-address-unanswered" cmd_arg run
+        err "" assert-str=
+    end
+end

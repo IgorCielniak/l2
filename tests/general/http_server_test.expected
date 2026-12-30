@@ -23,7 +23,8 @@ ok 21 - http server/an answer in pieces
 ok 22 - http server/files
 ok 23 - http server/a large answer, and a client that leaves in the middle of one
 ok 24 - http server/an answer under way when the server is told to end
-ok 25 - http server's limits/connections from one address
-ok 26 - http server's limits/when all are taken, one between two requests makes room
-ok 27 - http server's limits/error pages of one's own
-1..27
+ok 25 - http server/a handler that waits: woken, its time over, its client gone, the server's end
+ok 26 - http server's limits/connections from one address
+ok 27 - http server's limits/when all are taken, one between two requests makes room
+ok 28 - http server's limits/error pages of one's own
+1..28

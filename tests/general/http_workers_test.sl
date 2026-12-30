@@ -10,6 +10,7 @@ import test.sl
 
 global told                     # what the file said when the worker started
 global told_len
+global heard                    # how much http_tell told this process, in bytes
 
 [* | x:HttpExchange] -> [*]
 word answer
@@ -18,11 +19,16 @@ word answer
             path "/" streq if x told @ as ptr told_len @ resp_write ret end
             path "/pid" streq if x resp_buffer getpid as int strbuf_append_int drop ret end
             path "/slow" streq if 500 async_sleep_ms x "slow" resp_write ret end
+            path "/say" streq if "hello" http_tell x "said" resp_write ret end
+            path "/heard" streq if x resp_buffer getpid as int strbuf_append_int ' ' strbuf_append_char heard @ strbuf_append_int drop ret end
             path "/crash" streq if getpid SIGKILL kill ignore end
             404 http_refuse
         end
     end
 end
+
+[*, text:ptr | n:int] -> [*]
+word hears let text:str in text "hello" streq if text.len heard+! end end end
 
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
@@ -31,6 +37,7 @@ word serve
     told @ as ptr told_len @ "bad" starts_with? if 4 ret end
     http_server_new let s:HttpServer in
         s "127.0.0.1" 2 arg parse_int drop &answer http_listen
+        s &hears HttpServer.told!
         s 4 arg parse_int drop http_run_workers
     end
 end
@@ -78,6 +85,19 @@ word comes_to
     end
 end
 
+# Whether it is that text 20 times in a row, before 5 s are over (an old worker may still
+# answer for a moment).
+[*, path:str | want:str] -> [* | bool]
+word stays_at
+    0 let path:str want:str n in
+        500 for
+            path ask want streq if 1 n+! else 0 n! 10 sleep_ms end
+            n 20 == if 1 ret end
+        end
+        0
+    end
+end
+
 [* | sig:int] -> [*]
 word send the_pid @ as Pid swap kill 0 assert= end
 
@@ -86,8 +106,8 @@ word begin_server
     let workers:str in
         "l2hw" mkdtemp 0 assert= "said" path_join the_file_len! the_file!
         "one" file_says
-        # (a port that was free a moment ago)
-        INADDR_LOOPBACK 0 1 tcp_listen as Fd let fd:Fd in fd sock_local_port the_port! fd sock_close end
+        # (one that no connection of another test is given meanwhile: these are above 32767)
+        getpid as int 10000 % 20000 + the_port!
         "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg workers cmd_arg
         cmd_tied
         fork let cmd pid in
@@ -121,6 +141,27 @@ test "all of them answer, and one that dies is replaced"
     ended 0 assert=
 end
 
+test "what one says all are told"
+    "3" begin_server
+    "/" "one" comes_to assert-true
+    # (two that say it: also the one that a worker says itself is heard once)
+    "/say" ask "said" assert-str= "/say" ask "said" assert-str=
+    50 sleep_ms
+    0 0 0 let first second third in
+        200 for
+            "/heard" ask ' ' str_cut 1 assert= let pid:str n:str in
+                n "10" assert-str=
+                pid parse_int drop let p in
+                    first 0 == first p == or if p first! elif second 0 == second p == or if p second! else p third! end
+                end
+            end
+            third if break end
+        end
+        third 0 > assert-true
+    end
+    ended 0 assert=
+end
+
 test "SIGHUP starts new ones, and the old ones finish first"
     "2" begin_server
     "/" "one" comes_to assert-true
@@ -129,8 +170,7 @@ test "SIGHUP starts new ones, and the old ones finish first"
         pid 0 == if "/slow" ask "slow" streq not exit end
         100 sleep_ms
         SIGHUP send
-        "/" "two" comes_to assert-true
-        20 for "/" ask "two" assert-str= end
+        "/" "two" stays_at assert-true
         pid wait_code 0 assert=
     end
     ended 0 assert=

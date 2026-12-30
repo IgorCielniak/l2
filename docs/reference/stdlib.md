@@ -33,6 +33,7 @@ effect.
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
+| `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
@@ -1711,6 +1712,76 @@ need no secret against that.
 and of a cookie, `resp_cookie` sets one, and `resp_html` begins a page, with headers that keep scripts
 out that are not the site's own. The texts are good until the handler returns; keep a copy
 (`str_copy`) of what stays. `req_alloc` gives memory that lasts as long as they do.
+
+The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
+picture or script that no line answers is a warning (`-W no-address-unanswered`).
+
+## Pages that change in place (`live_web.sl`)
+
+`live_web.sl` makes the pages of the section above quick: a click changes what is different in the page
+shown, a search answers as it is typed, and an open page follows what changes on the server. All of it
+is written in the pages and on the server, in L2. The browser gets one small script of the library, and
+no page needs it: links and forms work without it. Each part can be used or left out.
+
+```l2
+import live_web.sl
+
+page layout(title:str)
+    <!doctype html>
+    <html lang="en">
+        <head><title>{title}</title>{live-script}</head>
+        <body><main>{content}</main></body>
+    </html>
+end
+
+page note-list(notes:List(Note), search:str)
+    {"Notes" layout}
+        <form action="/notes" data-live="found" data-when="input">
+            <input name="q" value="{search}" aria-label="Search">
+        </form>
+        <ul id="found" data-on="notes">
+            {notes foreach let n in}<li data-key="{n.id@}">{n.title@}</li>{end end}
+        </ul>
+    {end}
+end
+
+routes site
+    GET  /notes      show-notes
+    POST /notes      add-note           # its word says: "notes" live_changed
+    GET  /live.js    live-js
+    GET  /live       live-events
+end
+```
+
+`{live-script}` alone makes links and forms work in place. What is typed, opened, scrolled and
+focused stays when the page is the same one.
+
+| In a page | |
+|---|---|
+| `data-live="ID"` | on a link or form: of its answer only the element with this id is taken over |
+| `data-when="input"` | the form is sent as it is typed in (`change`: when a field is left) |
+| `data-on="NAME ..."` | on an element with an id: it is fetched again when a name has changed |
+| `data-key="..."` | on what a list repeats: the element is moved, not made again |
+| `data-ask="Delete it?"` | on a form or button: asked before it is sent |
+| `data-copy="ID"` | on a button: copies that element's text |
+| `aria-keyshortcuts="n"` | on a link, button or field: the key goes there |
+| `data-keep` | what is in it belongs to a script of the page and is left alone |
+| `data-plain` | links and forms in it load pages as without the script |
+
+- `live_changed` `[* | name:str] -> [*]`\
+  What the name stands for has changed: every browser that shows an element with
+  `data-on="NAME"` asks for it again, as its reader, so nobody sees more than before. With
+  `http_workers.sl` the browsers of all processes are told. One that was away hears of what it missed.
+- `live_part?` `[*, x:HttpExchange | id:str] -> [* | bool]`\
+  Whether only the element with that id is wanted. The answer may then be that part alone; a word that
+  does not ask gives its whole page, which works too.
+- `live_may!` `[* | may:ptr(HttpExchange ptr int -> bool)] -> [*]`\
+  A word that says whether a browser may hear of changes of a name.
+
+A `data-live` with an id that no page has, and a `data-on` without an id, are errors while compiling.
+A page can have a script of its own (`live.on("canvas.chart", (e) => ...)` runs for each such element, also
+one that comes later). The top of [stdlib/live_web.sl](../../stdlib/live_web.sl) has all of it, and
+[examples/web/repos.sl](../../examples/web/repos.sl) is a small site made with it.
 
 ## Structs of arrays (`soa.sl`)
 

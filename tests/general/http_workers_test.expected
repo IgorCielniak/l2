@@ -1,6 +1,7 @@
 TAP version 13
 ok 1 - http workers/all of them answer, and one that dies is replaced
-ok 2 - http workers/SIGHUP starts new ones, and the old ones finish first
-ok 3 - http workers/new ones that do not start leave the old ones
-ok 4 - http workers/a server that cannot start says so with its exit code
-1..4
+ok 2 - http workers/what one says all are told
+ok 3 - http workers/SIGHUP starts new ones, and the old ones finish first
+ok 4 - http workers/new ones that do not start leave the old ones
+ok 5 - http workers/a server that cannot start says so with its exit code
+1..5

@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- live_web.sl: pages that change in place, on top of html.sl and web.sl: links and forms without a new page, parts of a page answered alone (`data-live`, `data-when`), and pages that follow what changes on the server (`data-on`, `live_changed`). It needs no script of yours, and the pages work without scripts. See [docs/reference/stdlib.md](docs/reference/stdlib.md#pages-that-change-in-place-live_websl).
+- web.sl: an address in a page that no line of `routes` answers is a warning, `address-unanswered`.
+- http_server.sl: a handler can wait for another (`http_wait`, `http_wake`), and `http_tell` says a text to every process of the server.
+- What compile-time code sees of types: the number of a `for` loop is an int, and so is what is computed from ints, so `{i 1 +}` works in a page.
+- Fixed: after an error in a word with locals, the next word was told that it uses them.
+- Fixed: libl2: a block word (`arena-scope` for example) crashed when it was first defined by an eval that failed.
 - html.sl: `page NAME(VALUE:TYPE, ...)` makes a word of an HTML text with L2 code in `{ }`; values are escaped by where they stand, and the HTML is checked at compile time. web.sl: `routes NAME` says which word answers which address, with the values in it; forms, cookies, and requests from other sites refused. See [docs/reference/stdlib.md](docs/reference/stdlib.md#pages-and-routes-htmlsl-websl).
 - http_server.sl: an HTTP/1.1 server for the internet, a task a connection, with limits for size, time and connections, answers in pieces, files and a clean end; http_head.sl reads its requests strictly, http_tls.sl adds HTTPS, http_workers.sl several processes and new versions without a lost request. See [docs/reference/stdlib.md](docs/reference/stdlib.md#a-web-server-http_serversl).
 - A library's defining word can have text of another language in its body, HTML for example, with L2 code in `{ }`: `"page NAME text" ct-parser-register-definition-form`. The library gets strings and tokens with their places in the file. See [docs/reference/compile_time_api.md](docs/reference/compile_time_api.md#text-in-a-definition).

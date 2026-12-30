@@ -1205,6 +1205,12 @@ test-each "a comment's brackets say nothing of the code that is taken"
     end
 end
 
+test "the locals of a word with an error are not the next word's"
+    "hn" "import gvars.sl\nglobal n\n[*] -> [*]\nword w 1 let n in n nosuch-type as nosuch end end\n[*] -> [*]\nword v 1 n+! end\nword main 0 end\n" "-O0 --no-artifact" build
+    err "unknown type 'nosuch'" assert-contains
+    err "adds to the local" contains? assert-false
+end
+
 test-each "a warning says where a store sets a local and not the word of its name"
     ( "[* | to:ptr] -> [*]\nword w let to in 0 let cell in to 65 cell! end end end" "leaves it (line 3: `cell!` sets the local `cell` here)\n" )
     ( "[* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! cell \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `cell!` sets the local `cell` here\n" )

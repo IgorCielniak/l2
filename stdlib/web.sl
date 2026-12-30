@@ -34,6 +34,10 @@
 # request that changes something (not GET, HEAD or OPTIONS) and that a browser
 # sends for a page of another site is a 403, so forms need no secret of their own.
 #
+# The addresses of this site in the program's pages (html.sl) are looked at while
+# compiling: a link, form, picture or script that no line answers is a warning
+# (`-W no-address-unanswered`).
+#
 #   resp_html      [* | x:HttpExchange] -> [* | sb:ptr]       where a page is written
 #   req_param      [*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
 #   form_field     [*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
@@ -605,10 +609,101 @@ word __wb-is?
 end
 compile-only
 
+# ---- Addresses in pages --------------------------------------------------------
+
+# Whether what is written between two / of a page's address can be that part of a line's.
+[*, given:any | part:any] -> [* | bool]
+word __wb-fits?
+    let given part in
+        part "kind" __wb-get let kind in
+            kind 0 == if given part "text" __wb-get string-equal?
+            elif kind 1 == if given try-string>int nip
+            else given "" string-equal? not end
+        end
+    end
+end
+compile-only
+
+# Whether an address, from its part i on, can be one of the line's, from its part j on.
+# A value ({}) may be more than one part.
+[*, given:any, i:int, parts:any | j:int] -> [* | bool]
+word __wb-reaches?
+    let given i parts j in
+        i given list-length == if j parts list-length == ret end
+        j parts list-length == if 0 ret end
+        given i list-get parts j list-get let text part in
+            part "kind" __wb-get 3 == if 1 ret end
+            text "{}" string-contains? if
+                given i 1 + parts j 1 + __wb-reaches? if 1 ret end
+                given i parts j 1 + __wb-reaches? ret
+            end
+            text part __wb-fits? and-if given i 1 + parts j 1 + __wb-reaches? end
+        end
+    end
+end
+compile-only
+
+# The text up to the first of the bytes a and b.
+[*, text:any, a:any | b:any] -> [* | text:any]
+word __wb-until let text a b in text a string-split 0 list-get b string-split 0 list-get end end
+compile-only
+
+# Tells of an address on this site that no line answers (method "": whatever it is).
+[*, lines:any, val:any | method:any] -> [*]
+word __wb-address
+    let lines val method in
+        val "text" __wb-get "?" "#" __wb-until let at in
+            at "/" string-starts-with? not at "//" string-starts-with? or if ret end
+            at "/" string-split let given in
+                given list-pop-front 2drop drop
+                "" let others in
+                    lines list-length for i in
+                        lines i list-get let line in
+                            given 0 line "parts" __wb-get 0 __wb-reaches? if
+                                line "method" __wb-get let m in
+                                    method "" string-equal? m method string-equal? or if ret end
+                                    others " " m string-append string-append others!
+                                end
+                            end
+                        end
+                    end
+                    "warning" "address-unanswered" "ct_diagnostic" nil
+                    nil "no line of routes answers " method "" string-equal? if "" else method " " string-append end at
+                    others "" string-equal? if "" else nil " (only" others ")" __wb-join end __wb-join
+                    val "tok" __wb-get token-origin list-new diagnostic-new ct-diagnostic-warning
+                end
+            end
+        end
+    end
+end
+compile-only
+
+# The links, forms and files of the program's pages: each needs a line.
+[* | lines:any] -> [*]
+word __wb-addresses
+    _html-tags let lines tags in
+        tags list-length for i in
+            tags i list-get dup "tag" __wb-get swap "vals" __wb-get let tag vals in
+                vals "href" map-get if lines swap "GET" __wb-address else drop end
+                vals "src" map-get if lines swap "GET" __wb-address else drop end
+                vals "formaction" map-get if lines swap "" __wb-address else drop end
+                vals "action" map-get if
+                    vals "method" map-get if "text" __wb-get string-upper else drop "GET" end let val method in
+                        lines val method "{}" string-contains? if "" else method end __wb-address
+                    end
+                else drop end
+            end
+        end
+    end
+end
+compile-only
+
 # Whether the lines' words take what their lines give them.
 [*] -> [*]
 word _routes-check
     "web-routes" list-new ct-store-get-or "web-routes" list-new ct-store-set let all in
+        all list-empty? if ret end
+        all __wb-addresses
         all list-length for i in
             all i list-get let r in
                 r "handler" __wb-get r "parts" __wb-get list-new "HttpExchange" list-append let h parts want in

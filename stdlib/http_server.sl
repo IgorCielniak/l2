@@ -94,6 +94,8 @@ struct HttpServer
     field on_error ptr(HttpExchange int -> )    # makes the page for a status
     field log ptr(HttpExchange -> )             # called when an answer is out
     field ready ptr( -> )       # called once the server takes requests
+    field told ptr(ptr int -> ) # called for what http_tell says (its text)
+    field tell ptr(ptr int -> ) # http_workers.sl's: says it to the other processes
     # the server's own
     field conns HttpConn*
     field open i64
@@ -114,6 +116,8 @@ struct HttpConn
     field phase HttpPhase
     field deadline i64          # when the keeper ends it (monotonic ms)
     field late bool             # its time for a request was up
+    field waits_to i64          # until when http_wait waits (0: it does not)
+    field woken bool            # http_wake was called
     field requests i64
     field address i64           # whom it counts for: an IPv4 address, or the
                                 # half of an IPv6 one that names a network
@@ -740,6 +744,48 @@ end
 [*, x:HttpExchange | ms:int] -> [*]
 word http_allow swap HttpExchange.conn@ swap __http_allow end
 
+const __HTTP_POLLRDHUP 8192
+
+# Waits in a handler until another task calls http_wake for this exchange: 1,
+# or 0 when ms milliseconds have passed or the server is to end (http_stopping?).
+# A http_wake that came before counts.  When the client goes, the handler ends
+# here, its defers run.
+[*, x:HttpExchange | ms:int] -> [* | woken:bool]
+word http_wait
+    swap HttpExchange.conn@ let ms c:HttpConn in
+        c.woken@ not http_stopping? not and if
+            __now_ms ms + 1 max c.waits_to!
+            c ms http_server HttpServer.answer_ms@ + __http_allow
+            c.socket@ __HTTP_POLLRDHUP await_fd
+            # (neither http_wake nor the clock: the client has closed)
+            c.waits_to@ if 0 c.waits_to! __http_gone end
+        end
+        c.woken@ 0 c.woken!
+    end
+end
+
+# The handler goes on that waits, or will wait, for it with http_wait.
+[* | x:HttpExchange] -> [*]
+word http_wake HttpExchange.conn@ dup 1 HttpConn.woken! __http_rouse end
+
+# What http_wait waits for has come, if it waits.
+[* | c:HttpConn] -> [*]
+word __http_rouse
+    let c:HttpConn in
+        c.waits_to@ if 0 c.waits_to! c.task@ _task_rouse end
+    end
+end
+
+# Says a text to every process of the server: `told` of each is called with it,
+# this one's before http_tell returns.
+[* | text:str] -> [*]
+word http_tell
+    http_server let text:str s:HttpServer in
+        s.told@ if text s.told@ call end
+        s.tell@ if text s.tell@ call end
+    end
+end
+
 # 1 when the server is about to end: a handler that goes on for long returns.
 [*] -> [* | bool]
 word http_stopping? http_server HttpServer.stopping@ end
@@ -921,6 +967,7 @@ word __http_exchange
             HttpPhase.answering c.phase!
             c s.answer_ms@ __http_allow
             monotonic_ns x.began!
+            0 c.woken!
             c.requests@ 1 + c.requests!
             s.served.addr 1 +!
             x __http_answer_reset
@@ -1079,6 +1126,7 @@ word __http_keeper
         while s.stopping@ s.open@ 0 == and not do
             s.stopping@ __now_ms s.stop_at@ >= and s.conns@ let all c:HttpConn in
                 while c do
+                    c.waits_to@ and-if s.stopping@ c.waits_to@ __now_ms <= or end if c __http_rouse end
                     all if c __http_cut else c __http_cut_late end
                     c.next@ c!
                 end

@@ -2538,4 +2538,6 @@ word skip-to-recovery
     ct-target 0 ! cgf-n 0 ! cgf-floor 0 ! ctb-n 0 ! ctb-floor 0 !
     ctl-n 0 ! 0 dfr-ctl! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
     blk-type 0 ! prio-set 0 ! li-reset
+    # (its locals: the next definition has none of that name)
+    nlocals 0 ! floor 0 ! 0 let-nst!
 end

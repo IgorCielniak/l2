@@ -26,7 +26,8 @@
 # yet waits for the next worker: no request is lost by a SIGHUP.  A worker that
 # crashes takes its own connections with it and is started again.
 #
-# Workers share nothing: what one keeps in memory the others do not see.
+# Workers share nothing: what one keeps in memory the others do not see.  What
+# one says with http_tell (http_server.sl) all of them are told.
 
 import stdlib.sl
 import linux.sl
@@ -53,6 +54,7 @@ inline word __hw_env "L2_HTTP_WORKER" end
 struct __Worker
     field pid Pid
     field ready Fd              # a byte comes when it serves; -1 once that is known
+    field line Fd               # what it tells the others, and they it; -1: closed
     field round i64             # which start it belongs to
     field began i64             # monotonic ms
     field serves bool
@@ -75,6 +77,7 @@ global __hw_master
 global __hw_user
 global __hw_user_len
 global __hw_ready
+global __hw_line
 
 [*] -> [* | m:__Master]
 inline word __hw __hw_master @ as __Master end
@@ -126,9 +129,35 @@ end
 #  In a worker
 # ---------------------------------------------------------------------------
 
+# The longest text http_tell can say.
+const HTTP_TELL_MOST 4096
+
+# http_tell's text, to the one that watches.  It waits while that one is behind.
+[*, text:ptr | n:int] -> [*]
+word __hw_tell
+    HTTP_TELL_MOST min let text n in
+        __hw_line @ as Fd text n async_write_all drop
+    end
+end
+
+# Hears what the other workers say.
+[*] -> [*]
+word __hw_hear
+    HTTP_TELL_MOST halloc let buf in
+        defer buf hfree end
+        begin
+            __hw_line @ as Fd buf HTTP_TELL_MOST async_read let n in
+                n 0 <= if break end
+                http_server HttpServer.told@ let told in told if buf n told call end end
+            end
+        again
+    end
+end
+
 # Tells the process that started this one that requests are taken.
 [*] -> [*]
 word __hw_tell_ready
+    q( __hw_hear ) task_start
     1 let one in __hw_ready @ as Fd &one 1 syscall.write drop end
     __hw_ready @ as Fd close ignore
 end
@@ -137,12 +166,14 @@ end
 [* | text:str] -> [*, rest:str | n:int]
 word __hw_number ' ' str_cut drop 2swap parse_int drop end
 
-# Serves on the sockets that were handed over: "PARENT READY SOCKET...".
+# Serves on the sockets that were handed over: "PARENT READY LINE SOCKET...".
 [*, s:HttpServer | said:str] -> [* | exit_code:int]
 word __hw_work
     let s:HttpServer said:str in
         said __hw_number drop said!
         said __hw_number __hw_ready! said!
+        said __hw_number __hw_line! said!
+        &__hw_tell s.tell!
         s.listeners@ let l:HttpListener in
             while l do
                 # (the new program has more addresses than the one that watches)
@@ -169,15 +200,16 @@ end
 word __hw_hand_over F_SETFD 0 syscall.fcntl drop end
 
 # The new process becomes a worker.
-[*, m:__Master | ready:Fd] -> [*]
+[*, m:__Master, ready:Fd | line:Fd] -> [*]
 word __hw_become
-    let m:__Master ready:Fd in
+    let m:__Master ready:Fd line:Fd in
         # (a group of its own: Ctrl-C is for the one that watches, which tells)
         0 0 syscall.setpgid drop
         SIGTERM sig_unblock drop SIGINT sig_unblock drop SIGHUP sig_unblock drop SIGCHLD sig_unblock drop
-        64 strbuf_new getppid as int strbuf_append_int ' ' strbuf_append_char ready as int strbuf_append_int
+        64 strbuf_new getppid as int strbuf_append_int
+        ' ' strbuf_append_char ready as int strbuf_append_int ' ' strbuf_append_char line as int strbuf_append_int
         let said in
-            ready __hw_hand_over
+            ready __hw_hand_over line __hw_hand_over
             m.server@ HttpServer.listeners@ let l:HttpListener in
                 while l do
                     l.socket@ __hw_hand_over
@@ -197,22 +229,55 @@ word __hw_become
 end
 noreturn
 
+# What the worker says is said to the others, until it ends.
+[* | w:__Worker] -> [*]
+word __hw_pass_on
+    HTTP_TELL_MOST halloc __hw let w:__Worker buf m:__Master in
+        w.line@ let line:Fd in
+            defer buf hfree line close ignore end
+            begin
+                line buf HTTP_TELL_MOST async_read let n in
+                    n 0 <= if break end
+                    0 let i in
+                        while i m.workers@ da_len < do
+                            m.workers@ i da_get let o:__Worker in
+                                # (one that has ended does not take it)
+                                o w != o.line@ 0 >= and if o.line@ buf n async_write_all drop end
+                            end
+                            1 i+!
+                        end
+                    end
+                end
+            again
+            # (its record is freed when it is taken off the list)
+            m.workers@ da_len for i in m.workers@ i da_get w == if -1 as Fd w.line! end end
+        end
+    end
+end
+
 # Starts a worker: its record, or 0 when there can be none.
 [* | m:__Master] -> [* | w:__Worker]
 word __hw_start
-    0 let m:__Master fds in
+    0 0 let m:__Master fds pair in
         &fds O_CLOEXEC syscall.pipe2 0 < if 0 ret end
         &fds u32@ as Fd &fds 4 + u32@ as Fd let from:Fd to:Fd in
-            fork let pid:Pid in
-                pid 0 == if m to __hw_become end
-                to close ignore
-                pid 0 < if from close ignore 0 ret end
-                from set_nonblocking drop
-                __Worker.size halloc as __Worker let w:__Worker in
-                    w __Worker.size memzero
-                    pid w.pid!  from w.ready!  m.round@ w.round!  __hw_now w.began!
-                    m.workers@ w da_push m.workers!
-                    w
+            # (messages, each read whole)
+            AF_UNIX SOCK_SEQPACKET SOCK_CLOEXEC bor SOCK_NONBLOCK bor 0 &pair syscall.socketpair 0 < if
+                from close ignore to close ignore 0 ret
+            end
+            &pair u32@ as Fd &pair 4 + u32@ as Fd let line:Fd its:Fd in
+                fork let pid:Pid in
+                    pid 0 == if m to its __hw_become end
+                    to close ignore its close ignore
+                    pid 0 < if from close ignore line close ignore 0 ret end
+                    from set_nonblocking drop
+                    __Worker.size halloc as __Worker let w:__Worker in
+                        w __Worker.size memzero
+                        pid w.pid!  from w.ready!  line w.line!  m.round@ w.round!  __hw_now w.began!
+                        m.workers@ w da_push m.workers!
+                        q( w | w __hw_pass_on ) task_start
+                        w
+                    end
                 end
             end
         end

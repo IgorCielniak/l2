@@ -6,10 +6,22 @@ import test.sl
 
 global the_port
 global the_server_pid
+global waiting              # the exchange that waits (/wait)
+global gone                 # how many of these have ended
 
 # ---------------------------------------------------------------------------
 #  The server under test
 # ---------------------------------------------------------------------------
+
+# Waits until /wake, for as many milliseconds as the query says.
+[* | x:HttpExchange] -> [*]
+word wait_here
+    let x:HttpExchange in
+        x waiting!
+        defer 0 waiting! 1 gone+! end
+        x x x req_query parse_int drop http_wait if "woken" else http_stopping? if "ending" else "time" end end resp_write
+    end
+end
 
 [* | x:HttpExchange] -> [*]
 word answer
@@ -25,6 +37,11 @@ word answer
             path "/throw" streq if x "half" resp_write ENOENT neg throw end
             path "/late" streq if x "half" resp_write x resp_flush ENOENT neg throw end
             path "/slow" streq if 300 async_sleep_ms x "slow" resp_write ret end
+            path "/wait" streq if x wait_here ret end
+            path "/wake" streq if waiting @ if waiting @ http_wake end x "ok" resp_write ret end
+            # (a wake that comes before the wait counts, once)
+            path "/early" streq if x http_wake x wait_here x wait_here ret end
+            path "/gone" streq if x resp_buffer gone @ strbuf_append_int drop ret end
             path "/hang" streq if 60000 async_sleep_ms ret end
             path "/count" streq if
                 0 let n in
@@ -338,6 +355,35 @@ test "an answer under way when the server is told to end"
         idle "GET / HTTP/1.1\r\nHost: a\r\n\r\n" say
         idle heard "hello" ends_with? assert-true
         slow heard let got:str in got "slow" ends_with? assert-true got "Connection: close" has end
+    end
+end
+
+test "a handler that waits: woken, its time over, its client gone, the server's end"
+    connected let fd:Fd in
+        defer fd sock_close end
+        fd "GET /wait?5000 HTTP/1.0\r\n\r\n" say
+        50 sleep_ms
+        "GET /wake HTTP/1.0\r\n\r\n" ask 200 status_is
+        fd heard "\r\nwoken" ends_with? assert-true
+    end
+    "GET /wait?150 HTTP/1.0\r\n\r\n" ask "\r\ntime" ends_with? assert-true
+    # (longer than a handler may be silent otherwise)
+    "GET /wait?1200 HTTP/1.0\r\n\r\n" ask "\r\ntime" ends_with? assert-true
+    "GET /early?100 HTTP/1.0\r\n\r\n" ask "\r\nwokentime" ends_with? assert-true
+    "GET /gone HTTP/1.0\r\n\r\n" ask "\r\n5" ends_with? assert-true
+    connected let fd:Fd in
+        fd "GET /wait?5000 HTTP/1.1\r\nHost: a\r\n\r\n" say
+        50 sleep_ms
+        fd sock_close
+        50 sleep_ms
+    end
+    "GET /gone HTTP/1.0\r\n\r\n" ask "\r\n6" ends_with? assert-true
+    connected let fd:Fd in
+        defer fd sock_close end
+        fd "GET /wait?5000 HTTP/1.0\r\n\r\n" say
+        50 sleep_ms
+        the_server_pid @ SIGTERM kill ignore
+        fd heard "\r\nending" ends_with? assert-true
     end
 end
 

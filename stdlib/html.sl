@@ -368,6 +368,7 @@ word __ht-opened
                 end
             end
             s "mode" name "script style" __ht-in? closed not and if "raw" else "text" end __ht-put
+            s __ht-note-tag
         end
     end
 end
@@ -408,7 +409,45 @@ word __ht-attribute
         s "attrs" __ht-get name list-contains? if nil "<" s "tag" __ht-get "> has " name " twice" __ht-join tok __ht-fail end
         s "attrs" __ht-get name __ht-add
         s "attr" name __ht-put
+        s "vals" __ht-get name map-new "text" "" map-set "tok" tok map-set "open" 1 map-set __ht-put
         s "url" name __ht-addresses __ht-in? if "start" else "" end __ht-put
+    end
+end
+compile-only
+
+# More of the value the attribute has; with last? what follows is not known.
+[*, s:any, text:any | last?:bool] -> [*]
+word __ht-value-part
+    let s text last in
+        s "vals" __ht-get s "attr" __ht-get __ht-get let v in
+            v "open" __ht-get if
+                v "text" v "text" __ht-get text string-append __ht-put
+                last if v "open" 0 __ht-put end
+            end
+        end
+    end
+end
+compile-only
+
+# The tags whose addresses or names a library checks when all is read (web.sl,
+# live_web.sl): maps of tag and vals, those by attribute: text ({} for a value) and tok.
+[*] -> [* | tags:any]
+word _html-tags "html-tags" list-new ct-store-get-or end
+compile-only
+
+[* | s:any] -> [*]
+word __ht-note-tag
+    let s in
+        s "vals" __ht-get let vals in
+            "href action formaction src id data-live data-on data-copy" " " string-split let names in
+                names list-length for i in
+                    vals names i list-get map-has? if
+                        _html-tags map-new "tag" s "tag" __ht-get map-set "vals" vals map-set list-append "html-tags" swap ct-store-set
+                        ret
+                    end
+                end
+            end
+        end
     end
 end
 compile-only
@@ -557,7 +596,7 @@ word __ht-tag
                 x from to __ht-part x i to __ht-tok let name tok in
                     s "svg math" __ht-inside nil? if name string-lower name! end
                     s name tok __ht-place
-                    s "tag" name __ht-put s "tagtok" tok __ht-put s "attrs" list-new __ht-put
+                    s "tag" name __ht-put s "tagtok" tok __ht-put s "attrs" list-new __ht-put s "vals" map-new __ht-put
                     s "<" name string-append __ht-text
                     s "mode" "tag" __ht-put
                     to
@@ -642,15 +681,18 @@ word __ht-in-value
             x i "javascript:" __ht-here? s "url" __ht-get "start" __ht-is? and if "a script stands in a file of its own, not in an address" x i i 11 + __ht-tok __ht-fail end
             begin
                 x j __ht-char let c in
-                    c 0 < if s x i j __ht-part __ht-text j ret end
+                    c 0 < if s x i j __ht-part __ht-text s x i j __ht-part 0 __ht-value-part j ret end
                     c q == if
+                        s x i j __ht-part 0 __ht-value-part
                         s x i j 1 + __ht-part __ht-text s "mode" "tag" __ht-put
                         x j 1 + __ht-char is? ['>' | '/' | -1] or-if x j 1 + __ht-char __ht-space? end not if
                             "a blank stands between two attributes" x j 1 + j 2 + __ht-tok __ht-fail
                         end
                         j 1 + ret
                     end
-                    c '{' == x j 1 + __ht-char '{' == and if s x i j 1 + __ht-part __ht-text j 2 + ret end
+                    c '{' == x j 1 + __ht-char '{' == and if
+                        s x i j 1 + __ht-part __ht-text s x i j 1 + __ht-part 0 __ht-value-part j 2 + ret
+                    end
                     s "url" __ht-get "" __ht-is? not if
                         c is? ['?' | '#'] if s "url" "query" __ht-put
                         elif s "url" __ht-get "start" __ht-is? c __ht-space? not and if s "url" "path" __ht-put end
@@ -754,6 +796,7 @@ word __ht-where
                 nil "no value can stand in a <" s "tag" __ht-get ">: give it in an attribute, data-NAME=\"{...}\" (a { with a blank after it is text)" __ht-join tok __ht-fail
             end
         end
+        s "{}" 0 __ht-value-part
         s "attr" __ht-get let name in
             name "on" string-starts-with? name "srcdoc srcset imagesrcset" __ht-in? or if
                 nil "no value can stand in " name __ht-join tok __ht-fail
@@ -771,6 +814,8 @@ compile-only
 [*, s:any, tok:any, page:any | close:any] -> [*]
 word __ht-open-block
     let s tok page close in
+        # (what the value is depends on the block)
+        s "mode" __ht-get "value" __ht-is? if s "{}" 1 __ht-value-part end
         s "blocks" __ht-get
         map-new "tok" tok map-set "page" page map-set "close" close map-set
         "mode" s "mode" __ht-get map-set "open" s "open" __ht-get list-length map-set

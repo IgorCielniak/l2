@@ -1444,7 +1444,9 @@ word parse-cells
     # a word's old name, a word without its body, what made it, its tags;
     # modifiers, imports and their modules, what a macro's text was made of)
     # (and the names a match tests that are defined later)
-    mlate-n swap parse-cell
+    mlate-n swap parse-cell bss-set swap parse-cell
+    # (how far the words made when they are used were looked for)
+    sw-from swap parse-cell sw-askn swap parse-cell sw-askd swap parse-cell
     mlit-n swap parse-cell ds-n swap parse-cell na-n swap parse-cell sbo-n swap parse-cell
     pm-mkn swap parse-cell md-tags-n swap parse-cell md-n swap parse-cell nedges swap parse-cell
     ns-nunits swap parse-cell ns-nskip swap parse-cell embeds swap parse-cell embeds-n swap parse-cell
@@ -1507,6 +1509,7 @@ word ev-mark
     m-nwords nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
     m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
+    ct-pre-n @ out-pre-floor! ct-data-n @ out-data-floor! ct-bss-n @ out-bss-floor! njit @ out-jit-floor!
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
     rc-cur @ m-rc-cur!
     nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks! fv-n @ m-nfmt!

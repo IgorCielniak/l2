@@ -25,6 +25,8 @@ l2c's said `(l2c)`).
 - `break` and `continue` may stand in a `defer`'s body, for a loop that is in the body too; in a body scope_words.sl's `scope-body` reads as well.
 - quot.sl: `q( &list x | list x da_push list! )` works with the local itself, so a list that moves as it grows stays right outside; a captured name keeps its type (`q( p | p.x@ )`). `ct-parser-local-type` gives compile-time code the type of a `let` name.
 - Fixed: after a failed eval whose `match` tested a name nothing defined, whose `pure` word was not pure, or that came after a `priority` alone, evals without a mistake failed too, with the old error; an impure `pure` word is told by the eval that defines it.
+- Fixed: after a failed eval, the next one could not use `NAME@` and `NAME-!` of a global it defined itself.
+- Fixed: in an eval, `ct-output-set-data`, `ct-output-clear-data` and those of the bss and the preamble took what earlier evals had put there with it, and set the globals back to 0; now they reach only what the eval itself put out.
 - Fixed: a failed eval kept its records of calls with a literal format (about 5 KB for `import sqlite.sl`), which a later eval's call in the same place could be taken for.
 - Fixed: a block word of a program's own that goes on with another word as `while` does with `do`, that closes a block as `again` does, or that waits for a test as `elif` does, made the end of a `defer`'s body, a macro or a `match` around it be found too early or too late. The REPL reads a `block-word` or `modifier-word` definition over more lines to its `;`. `l2 fmt` lays out such definitions and the blocks of such words.
 - Fixed: `--check` told a wrong effect for a compile-time word with a `break` out of a `let` in a loop of control.sl's.

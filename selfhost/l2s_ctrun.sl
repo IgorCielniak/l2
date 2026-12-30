@@ -3297,15 +3297,22 @@ word asm-place-own
     end
 end
 
+# What of the output's texts and of the code made is an earlier eval's (libl2s; 0 in
+# the compiler): what compile-time code replaces or clears begins there.
+global out-pre-floor
+global out-data-floor
+global out-bss-floor
+global out-jit-floor
+
 # The output's data and bss lines not placed yet, placed in
 # compile-time memory (all of them again when compile-time code has
 # replaced or cleared them since).
 [*] -> [*]
 word asm-place
     out-gen @ placed-gen @ != if
-        data-done 0 ! bss-done 0 ! placed-gen out-gen @ !
+        data-done out-data-floor @ ! bss-done out-bss-floor @ ! placed-gen out-gen @ !
         # (code made before has the old places)
-        njit 0 !
+        njit out-jit-floor @ !
     end
     ct-data-n @ data-done @ > ct-bss-n @ bss-done @ > or not if
         ret

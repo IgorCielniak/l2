@@ -309332,11 +309332,14 @@ L_ir2875_0:
     cmp [rel l2s_vars + 1352], rbx
     je L_ir2875_2
 L_ir2875_1:
-    mov qword [rel l2s_vars + 1336], 0
-    mov qword [rel l2s_vars + 1344], 0
+    mov rbx, [rel out_2ddata_2dfloor_global]
+    mov [rel l2s_vars + 1336], rbx
+    mov rbx, [rel out_2dbss_2dfloor_global]
+    mov [rel l2s_vars + 1344], rbx
     mov rbx, [rel l2s_vars + 1352]
     mov [rel l2s_vars + 1360], rbx
-    mov qword [rel l2s_vars + 1376], 0
+    mov rbx, [rel out_2djit_2dfloor_global]
+    mov [rel l2s_vars + 1376], rbx
 L_ir2875_2:
     mov rbx, [rel l2s_vars + 744]
     mov rcx, [rel l2s_vars + 1344]
@@ -440352,7 +440355,8 @@ L_ir3611_617:
     jmp w_ct_2doutput_2dline
 L_ir3611_620:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 1296], 0
+    mov rbx, [rel out_2dpre_2dfloor_global]
+    mov [rel l2s_vars + 1296], rbx
     mov rax, [rel l2s_vars + 0x3200]
     lea rbx, [rel l2s_vars]
     add rbx, 1296
@@ -440366,13 +440370,15 @@ L_ir3611_620:
     jmp w_ct_2doutput_2dlines
 L_ir3611_623:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 1296], 0
+    mov rbx, [rel out_2dpre_2dfloor_global]
+    mov [rel l2s_vars + 1296], rbx
     add r12, 8
     add rsp, 32
     ret
 L_ir3611_626:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 736], 0
+    mov rbx, [rel out_2ddata_2dfloor_global]
+    mov [rel l2s_vars + 736], rbx
     mov rax, [rel l2s_vars + 0x3188]
     lea rbx, [rel l2s_vars]
     add rbx, 736
@@ -440386,13 +440392,15 @@ L_ir3611_626:
     jmp w_ct_2doutput_2dlines
 L_ir3611_629:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 736], 0
+    mov rbx, [rel out_2ddata_2dfloor_global]
+    mov [rel l2s_vars + 736], rbx
     add r12, 8
     add rsp, 32
     ret
 L_ir3611_632:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 744], 0
+    mov rbx, [rel out_2dbss_2dfloor_global]
+    mov [rel l2s_vars + 744], rbx
     mov qword [rel l2s_vars + 1304], 1
     mov rax, [rel l2s_vars + 0x3190]
     lea rbx, [rel l2s_vars]
@@ -440407,7 +440415,8 @@ L_ir3611_632:
     jmp w_ct_2doutput_2dlines
 L_ir3611_635:
     add qword [rel l2s_vars + 1352], 1
-    mov qword [rel l2s_vars + 744], 0
+    mov rbx, [rel out_2dbss_2dfloor_global]
+    mov [rel l2s_vars + 744], rbx
     mov qword [rel l2s_vars + 1304], 1
     add r12, 8
     add rsp, 32
@@ -1183934,6 +1183943,14 @@ align 8
 rw_2dcopies_global: dq 0
 align 8
 bq_2dclose_global: dq 0
+align 8
+out_2dpre_2dfloor_global: dq 0
+align 8
+out_2ddata_2dfloor_global: dq 0
+align 8
+out_2dbss_2dfloor_global: dq 0
+align 8
+out_2djit_2dfloor_global: dq 0
 align 8
 ct_2denv_2dblock_global: dq 0
 align 8

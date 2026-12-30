@@ -751,7 +751,7 @@ word may-walk
         kw-e @ mz-e! kw-ops @ mz-ops! kw-n @ mz-n! kw-seen @ mz-seen! kw-tgt @ mz-tgt! kw-sdep @ mz-sdep! kw-end @ mz-end!
         nin f.nin@ max mz-nin!
         mz-n @ 0 == mz-nin @ 60 > or mz-n @ MZ_OPS > or if ret end
-        mz-looked @ not if mz-look end
+        mz-looked @ not if kw-ents @ mz-known! mz-look end
         0 mz-looked!
         # (nothing is told of a library's word, nor of one that calls none with such a result)
         may-on @ 6 band 0 == and-if mz-e @ mz-own? not or-if may-any? not end end if ret end

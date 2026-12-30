@@ -982,7 +982,7 @@ end
 [*, entry:Entry, ops:LogOp | n:int] -> [*, kind:int, net:any | needs:any]
 word fx-follow-ops
     let e ops n in
-        n 104 * 4608 + fx-room
+        n 112 * 4608 + fx-room
         e and-if e ct-def? end
         e and-if e fx-varying? end
         let base ct vary in
@@ -998,13 +998,16 @@ word fx-follow-ops
             dup 64 PathExit.size * +
             dup n 1 + PathExit.size * +
             dup KeptQuotes.size +
-            dup UnevenLoops.size +
-            let tgt heads seen sdep work nodes ex qx qs us:UnevenLoops top in
+            dup UnevenLoops.size + 7 + -8 band
+            dup n 8 * +
+            let tgt heads seen sdep work nodes ex qx qs us:UnevenLoops ents top in
                 top fx-room-to
                 us UnevenLoops.size 0 fill-bytes
                 qs 1 ! qs fxq-clear
                 heads n 2 + 0 fill-bytes
                 seen n 1 + 0 fill-bytes
+                # (the words' entries, for the checks that go through the ops after this)
+                ents n 8 * 0 fill-bytes
                 # (where each branch goes)
                 ops n tgt top fx-targets
                 0
@@ -1088,7 +1091,7 @@ word fx-follow-ops
                                                 o.a@ o.n@
                                                 let a an in
                                                     a u8@ '`' == if qs depth 0 fxq! 1 depth+! 1 pc+! continue end
-                                                    a an fx-entry let ce in
+                                                    a an fx-entry dup ents pc 8 * + swap ! let ce in
                                                     ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
                                                     an 5 >= and-if a 5 "__wl_" s= end if
                                                         qs depth 0 fxq! 1 depth+! 1 pc+! continue
@@ -1299,7 +1302,7 @@ word fx-follow-ops
                         loose if
                             gave note or us.n@ or us.counted@ or nex 1 > or fv-seeing @ or not if
                                 1 mz-only!
-                                e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min kd-walk
+                                e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min ents kw-ents! kd-walk
                                 0 mz-only!
                             end
                             gave not if -1 gave! end
@@ -1312,7 +1315,7 @@ word fx-follow-ops
                         else
                             gave note or us.n@ or us.counted@ or ct or nex 1 > or e 0 == or kd-off @ cp-n @ 0 == and mz-on @ 0 == and or
                         end not if
-                            e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min kd-walk
+                            e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min ents kw-ents! kd-walk
                         else
                             mz-on @ e 0 != and ct not and fv-seeing @ not and if
                                 e ops n tgt us.n@ us.counted@ or gave mz-not-walked

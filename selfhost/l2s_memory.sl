@@ -173,6 +173,7 @@ global mz-low               # the lowest that is
 global mz-join              # a byte an op: another op than the one before it leads to it
 global mz-ents              # each op's Entry, where it is a word that has one (else 0)
 global mz-entcap
+global mz-known             # those the stack check found (kw-ents), or 0
 global mz-looked            # those two are the definition's (mz-look)
 global mz-n                 # the ops
 global mz-ops
@@ -503,7 +504,7 @@ word mz-look
     mz-join @ mz-n @ 1 + 0 fill-bytes
     mz-n @ for i in
         mz-ops @ i LogOp.[] mz-tgt @ i 8 * + @ let o:LogOp t in
-            o.kind@ 3 == if o.a@ o.n@ fx-entry else 0 end mz-ents @ i 8 * + swap !
+            o.kind@ 3 == if mz-known @ if mz-known @ i 8 * + @ else 0 end dup if else drop o.a@ o.n@ fx-entry end else 0 end mz-ents @ i 8 * + swap !
             t if t 1 - mz-joined t mz-joined end
             o.kind@ 10 == if
                 i 1 + mz-joined
@@ -1545,7 +1546,7 @@ word mz-not-walked
             n MZ_OPS > if MZ_BIG f.why! ret end
             uneven if MZ_UNEVEN elif at 0 > if ops at 1 - LogOp.[] f.why_at! MZ_PLACE else MZ_WRONG end f.why!
             mz-on @ 3 band 0 == if ret end
-            e mz-e! ops mz-ops! n mz-n! tgt mz-tgt! mz-look 0 mz-looked!
+            e mz-e! ops mz-ops! n mz-n! tgt mz-tgt! 0 mz-known! mz-look 0 mz-looked!
             fx-sp @ fx-bsp @ let base big in
                 n 1 + mz-take mz-loop! mz-loops
                 f mz-note-calls
@@ -1871,7 +1872,7 @@ word mz-walk
         0 f.why!
         mz-n @ 0 == if ret end
         mz-nin @ 60 > mz-n @ MZ_OPS > or if MZ_BIG f.why! ret end
-        mz-look
+        kw-ents @ mz-known! mz-look
         0 mz-bad! 0 mz-nstk! 0 mz-nrs! 0 mz-nfr! 0 mz-ncells! 0 mz-nsites! 0 mz-repn!
         fx-sp @ fx-bsp @ let base big in
             # (only what is never freed asks how often the word runs)

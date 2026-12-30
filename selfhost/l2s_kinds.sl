@@ -297,6 +297,30 @@ word kd-args-fit?
     end
 end
 
+# The file kd-units looked at last, the number of units then, and where the first of
+# its units is and the last ends.
+global ku-file
+global ku-n
+global ku-from
+global ku-to
+
+# Which of the units may be the file's (most have none, and each name of a type asks).
+[* | file:File] -> [*]
+word kd-units
+    let f:File in
+        ku-file @ f == ku-n @ ns-nunits @ == and if ret end
+        f ku-file! ns-nunits @ ku-n! 0 ku-from! 0 ku-to!
+        ns-nunits @ for i in
+            ns-units @ i Unit.[] let e:Unit in
+                e.dev@ f.dev@ == e.ino@ f.ino@ == and if
+                    ku-to @ 0 == if i ku-from! end
+                    i 1 + ku-to!
+                end
+            end
+        end
+    end
+end
+
 # The kind a name read in the file means (-1: none).  import's as and only
 # and private rename the names of a file's code, not those in its comments
 # and in NAME:KIND: the file's own under its alias or its unit first, then
@@ -308,8 +332,9 @@ word kd-resolve
         kd-user @ not if a n kd-find ret end
         f if
             f.alias_len@ if f.alias@ f.alias_len@ '.' a n kd-find-in dup 0 >= if ret end drop end
-            ns-nunits @ for i in
-                ns-units @ i Unit.[]
+            f kd-units
+            ku-to @ ku-from @ - for k in
+                ns-units @ ku-from @ k + Unit.[]
                 let e:Unit in
                     e.dev@ f.dev@ == e.ino@ f.ino@ == and e.alias@ e.alias_len@ f.alias@ f.alias_len@ s= and if
                         e.text@ e.text_len@ ':' a n kd-find-in dup 0 >= if ret end drop
@@ -3100,7 +3125,7 @@ word kw-named
                     end
                 end
             end
-            a n fx-entry
+            kw-ents @ pc 8 * + @ dup if else drop a n fx-entry end
             let e:Entry in
                 e 0 == if
                     kw-nin @ neg d nd kw-forget
@@ -3712,6 +3737,8 @@ word kw-begin
     kf-tab nwords @ 1023 + -1024 band 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
     kw-wn 0 !
 end
+
+global kw-ents              # the entries fx-follow-ops found for its ops (0: not looked for, or none)
 
 # The kinds checked in a definition fx-follow-ops followed: its ops, their
 # count, the depth at each, whether it is reached, where the branches go,

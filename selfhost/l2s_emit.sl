@@ -3172,6 +3172,7 @@ word compile-file
         dup n File.path_len!
         dup statbuf Stat.dev@ File.dev!
         dup statbuf Stat.ino@ File.ino!
+        0 ku-file!
         dup alias @ File.alias!
         dup alias-len @ File.alias_len!
         nfiles nfiles @ 1 + !

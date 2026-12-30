@@ -465,6 +465,40 @@ word bw-own-tok
     0
 end
 
+# What the token does as a word of the program's own: 0 it is none (or goes on with a block
+# as `else` does), 1 it opens a block (or is for later), 2 it closes one (as `again`), 3 it
+# goes on with one after a condition that ends with a word (as `elif`), 4 it is that word,
+# which opens a block elsewhere (as `if`).
+[*] -> [* | role:int]
+word bw-role tok @ tok-len @ bw-role-of end
+
+# The same of the text.
+[*, addr:ptr | n:int] -> [* | role:int]
+word bw-role-of
+    bw-n @ bw-own @ <= if 2drop 0 ret end
+    2dup bw-bit-of bw-bit @ band 0 == if 2drop 0 ret end
+    0 let a n role in
+        bw-n @ bw-own @ - for i in
+            bw-tab @ bw-own @ i + BlockWord.[] let d:BlockWord in
+                d.name@ str-text a n s= if
+                    d.after@ 0 == if role 0 == if 1 role! end
+                    elif d.then@ 0 != if 3 role!
+                    elif d.opens@ 0 == if 2 role! end
+                elif d.after@ 0 != and-if d.then@ dup if str-text a n s= end end if 4 role! end
+            end
+        end
+        role
+    end
+end
+
+# The token closes the innermost block; is as `elif`; is as the `if` after that.
+[*] -> [* | bool]
+word tok-closes? "end" tok= "again" tok= or dup if ret end drop bw-role 2 == end
+[*] -> [* | bool]
+word tok-chain? "elif" tok= dup if ret end drop bw-role 3 == end
+[*] -> [* | bool]
+word tok-chain-if? "if" tok= dup if ret end drop bw-role 4 == end
+
 # LINE:COLUMN of the innermost block, a block word's.
 [*] -> [*, line:int | col:int]
 word bw-place
@@ -725,7 +759,10 @@ word b-block-define
         d bw-order
         d.later@ bw-n @ bw-own @ >= and if 1 bw-later! end
         # (the scans ahead for an `end` count its blocks)
-        bw-n @ bw-own @ >= d.opens@ d.later@ or and d.after@ 0 == and d.then@ 0 == and if d.name@ str-text bo-add end
+        bw-n @ bw-own @ >= if
+            d.after@ 0 == if d.opens@ d.later@ or if d.name@ str-text bo-add end
+            elif d.then@ 0 != d.opens@ 0 == or if d.name@ str-text bo-bit bo-mask @ bor bo-mask! end
+        end
         1 bw-n+!
         bw-bit @ d.name@ str-text bw-bit-of bor bw-bit!
     end

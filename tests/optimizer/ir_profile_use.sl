@@ -32,7 +32,7 @@ word sum
         end
         s i +
     end
-end noinline
+end noinline wrapping
 
 [*, a:ptr | n:int] -> [*]
 word fill
@@ -49,7 +49,7 @@ end noinline
 [*, a:ptr | n:int] -> [* | s:any]
 word bytes
     let a n in 0 n for 3 * a r@ + u8@ + end end
-end noinline
+end noinline wrapping
 
 # (its middle clause is never taken)
 [*, a:ptr | n:int] -> [* | s:int]

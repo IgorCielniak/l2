@@ -13,6 +13,7 @@ l2c's said `(l2c)`).
 - The language's modifiers (`inline`, `priority`, `noinline`, `must-use`, `immediate`, ...) are defined in L2 too, in `stdlib/modifier_words.sl`, and `modifier-word NAME [before [WORD...] | after] sets FLAG... ;` of control.sl makes one of your own in a line, without code. It takes the place of modifiers.sl's `flags-modifier`; modifiers_builtin.sl is gone.
 - Fixed: one mistake in a block of a compile-time word was followed by a second error at the end of the file.
 - Fixed: a program built with `--live`, or one that calls L2 words of libl2s, could crash at the first text sent, by where its data was placed.
+- Fixed: a block word of a program's own that goes on with another word as `while` does with `do`, that closes a block as `again` does, or that waits for a test as `elif` does, made the end of a `defer`'s body, a macro or a `match` around it be found too early or too late. The REPL reads a `block-word` or `modifier-word` definition over more lines to its `;`.
 - Fixed: `--check` told a wrong effect for a compile-time word with a `break` out of a `let` in a loop of control.sl's.
 - Fixed: the fields of a `let` name whose struct is known from its value (`q.x@`, `v q.x+!`) were unknown words in a word where no `let` name has a written type.
 - Simple loops over arrays are done 2, 4, 8 or 16 elements at once in xmm registers by themselves, at `-O3` and in words with loops: loops over bytes are 8 to 13 times faster, over 32-bit numbers 2 to 4 times, over cells and doubles up to 2 times.

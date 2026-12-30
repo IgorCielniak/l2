@@ -395,7 +395,23 @@ word repl-depth-word
         # (a library's: foreach; one that makes a definition: repl-form?)
         ta tn bo-find 0 >= and-if ta tn form-of nip 0 == end if depth 1 + ret end
         ta tn "end" s= ta tn "again" s= or ta tn "}" s= or ta tn "elif" s= or
+        or-if ta tn bw-role-of is? [2 | 3] end
         if depth 1 - else depth end
+    end
+end
+
+# The word starts its line, its place i, and defines a block word or a modifier: where
+# that ends, its `;` (n: it goes on; -1: it is no such definition).
+[*, text:ptr, n:int, i:int | len:int] -> [* | end:int]
+word repl-block-def
+    let a n i m in
+        a i + m "block-word" s= a i + m "modifier-word" s= or not if -1 ret end
+        i while dup 0 > and-if dup 1 - a + u8@ '\n' != end do
+            1 - dup a + u8@ is? [' ' | '\t'] not if drop -1 ret end
+        end drop
+        i m + while dup n < and-if dup a + u8@ ';' != end do
+            dup a + u8@ '#' == if while dup n < and-if dup a + u8@ '\n' != end do 1 + end else 1 + end
+        end
     end
 end
 
@@ -431,7 +447,15 @@ word repl-depth
                 # before it; a string or a character literal runs to its
                 # unescaped closing quote, a comment to the line's end)
                 c is? [0 | ' ' | '\n' | '\t' | '\r' | '"' | '\'' | '#'] if
-                    i ts > if a ts + i ts - depth repl-depth-word depth! end
+                    i ts > if
+                        a n ts i ts - repl-block-def let to in
+                            to 0 >= if
+                                to n >= if depth 1 + ret end
+                                to i! to 1 + ts! 1 i+! continue
+                            end
+                        end
+                        a ts + i ts - depth repl-depth-word depth!
+                    end
                     a a n + a ts + i ts - repl-form? if 1 depth+! end
                     c is? ['"' | '\''] if
                         1 i+!

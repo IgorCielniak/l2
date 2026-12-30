@@ -853,8 +853,8 @@ word dfr-scan
                 thr 0 == if dfr-throws? if 1 thr! end end
                 continue
             end
-            "elif" tok= if depth elm! continue end
-            "if" tok= if
+            tok-chain? if depth elm! continue end
+            tok-chain-if? if
                 elm depth == if -1 elm! continue end
                 dfr-sstk @ depth + 0 u8! 1 depth+!
                 continue
@@ -875,7 +875,7 @@ word dfr-scan
                 dfr-sstk @ depth + 0 u8! 1 depth+!
                 continue
             end
-            "end" tok= "again" tok= or if
+            tok-closes? if
                 depth 0 == if break end
                 -1 depth+!
                 dfr-sstk @ depth + u8@ if -1 sd+! end
@@ -1266,12 +1266,12 @@ end
 [*, depth:int | elm:int] -> [*, depth:int | elm:int]
 word blk-step
     let depth elm in
-        "elif" tok= if depth dup ret end
-        "if" tok= if elm depth == if depth -1 else depth 1 + elm end ret end
+        tok-chain? if depth dup ret end
+        tok-chain-if? if elm depth == if depth -1 else depth 1 + elm end ret end
         "while" tok= "for" tok= or "begin" tok= or "match" tok= or block-opener? or if
             depth 1 + elm ret
         end
-        "end" tok= "again" tok= or if depth 1 - elm ret end
+        tok-closes? if depth 1 - elm ret end
         depth elm
     end
 end
@@ -4643,8 +4643,8 @@ word match-cells-ahead
                     continue
                 end
                 "[" tok= depth 0 == and if 1 hdr! 0 hk! continue end
-                "elif" tok= if -2 depth - elm! continue end
-                "if" tok= if
+                tok-chain? if -2 depth - elm! continue end
+                tok-chain-if? if
                     elm -2 depth - == if 0 elm! continue end
                     1 depth+!
                     continue
@@ -4653,7 +4653,7 @@ word match-cells-ahead
                     1 depth+!
                     continue
                 end
-                "end" tok= "again" tok= or if
+                tok-closes? if
                     depth 0 == if break end
                     -1 depth+!
                 end

@@ -54,6 +54,26 @@ test "output without a newline stays before the next prompt"
     end
 end
 
+test "a block word's definition over more lines and its blocks in the REPL"
+    "import control.sl
+block-word xif   branch_zero if_false
+    => label if_false ;
+block-word xif after xelif   branch_zero if_false
+    => label if_false label if_end ;
+block-word xelif after xif then xif   jump if_end label if_false ;
+block-word xbegin loop begin again_end then xagain   label begin ;
+block-word xagain after xbegin   jump begin label again_end ;
+0 xif 1 puti cr
+xelif 1 xif
+22 puti cr
+end
+0 xbegin
+1 + dup 33 == xif break end
+xagain puti cr
+" piped
+    out "22\n" assert-contains out "33\n" assert-contains out+err "error" count_of 0 assert=
+end
+
 test "the stack after each line (:autostack)"
     "--repl" pty-start
     let p in

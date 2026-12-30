@@ -1945,10 +1945,10 @@ word ct-word-ahead-scan
             # are not seen, so the scan goes on past an end of none not
             # followed by a modifier)
             0 seen!
-            "end" tok= if
+            "end" tok= or-if bw-role 2 == end if
                 depth 0 > if -1 depth+! else 1 seen! end
             end
-            "if" tok= if
+            tok-chain-if? if
                 depth wa-block @ -2 == if
                     depth wa-block -1 !
                 else
@@ -1956,8 +1956,8 @@ word ct-word-ahead-scan
                     depth wa-open
                 end
             end
-            "elif" tok= if depth wa-block -2 ! end
-            "match" tok= "for" tok= or "while" tok= or block-opener? or wa-let? not and if
+            tok-chain? if depth wa-block -2 ! end
+            "match" tok= "for" tok= or "while" tok= or block-opener? or wa-let? not and bw-role 4 != and if
                 1 depth+!
                 depth wa-open
             end

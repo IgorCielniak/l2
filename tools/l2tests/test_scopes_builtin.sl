@@ -370,6 +370,43 @@ word main 6 turns puti 12 turns puti 0 kind puti 5 kind puti shown puti cr last 
     end
 end
 
+# (the scans ahead for a block's `end` know what each of them does: opens, goes on after a
+# condition, closes)
+test-each "block words of a program's own like while, elif and begin, in a defer's body, a macro and a match"
+    ( "" ) ( "-O0" ) ( "-O3" )
+    let flags nf in
+        "q.sl" "import stdlib.sl
+import control.sl
+block-word xif   branch_zero if_false   => label if_false ;
+block-word xif after xelif   branch_zero if_false   => label if_false label if_end ;
+block-word xelse after xif   jump if_end label if_false   => label if_end ;
+block-word xelif after xif then xif   jump if_end label if_false ;
+block-word xwhile as while_open with end then xdo   label begin ;
+block-word xdo after while_open as xwhile loop begin end   branch_zero end   => jump begin label end ;
+block-word xbegin loop begin again_end then xagain   label begin ;
+block-word xagain after xbegin   jump begin label again_end ;
+macro three 0 0 xbegin 1 + dup 3 == xif break end xagain puti 0 xif 5 puti xelif 1 xif 6 puti end ;
+three
+[* | n:int] -> [*]
+word forms
+    let n in
+        defer 0 let a in xwhile a n < xdo 1 a+! end a puti end 32 putc end
+        defer n 1 == xif 1 xelif n 2 == xif 2 xelse 3 end puti end
+        0 xbegin 1 + dup n > xif break end xagain puti
+        n match
+            [2] => 0 xbegin 1 + dup 4 == xif break end xagain puti
+            [_] => n 1 == xif 7 xelif n 3 == xif 8 xelse 9 end puti
+        end
+    end
+end
+word main 1 forms 2 forms 3 forms 4 forms cr 0 end
+" write-scratch 2drop
+        "q.sl --no-cache -o q " flags nf str_cat comp ok
+        out "36" assert-contains
+        "q" exe-out "2711 3422 4833 5934 \n" assert-str=
+    end
+end
+
 # A form of a program's own: names and a word at every way out, in the words
 # that follow it and at each of them; one for later; in compile-time code too.
 test-each "block words of a program's own with names, a word at every way out, and later"

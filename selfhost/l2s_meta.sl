@@ -3055,7 +3055,7 @@ word rpt-shape
         ["let"] => 2
         ["if"] => 1 ["while"] => 1 ["for"] => 1 ["begin"] => 1 ["match"] => 1 ["["] => 1 ["{"] => 1
         ["else"] => 4 ["do"] => 4 ["=>"] => 4 ["elif"] => 5 ["in"] => 6 ["`"] => 7
-        [_] => block-opener?
+        [_] => bw-role dup if match [2] => 3 [3] => 5 [_] => 1 end else drop block-opener? end
     end
 end
 

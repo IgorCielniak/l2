@@ -309,11 +309,11 @@ word macro-body
                 "=>" tok= fr guard == and if
                     -1 guard!
                 end
-                "again" tok= depth 0 > and lists 0 == and if
+                "again" tok= or-if bw-role 2 == end depth 0 > and lists 0 == and if
                     -1 depth+!
                     depth fr!
                 end
-                "elif" tok= lists 0 == and depth 0 > and if
+                tok-chain? lists 0 == and depth 0 > and if
                     mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bor !
                 end
                 "else" tok= "elif" tok= or if
@@ -328,11 +328,11 @@ word macro-body
                     end
                 end
                 # (the if an elif waits for: in its block)
-                "if" tok= lists 0 == and depth mb-elif? and if
+                tok-chain-if? lists 0 == and depth mb-elif? and if
                     mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bnot band !
                     1 took!
                 end
-                "if" tok= took 1 == and not
+                took 1 == not
                 "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or block-opener? or and if
                     lists 0 == if 1 depth+! end
                     1 fr+!

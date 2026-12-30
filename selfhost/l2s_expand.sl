@@ -489,13 +489,13 @@ end
 [*, lo:ptr, e:ptr, s:ptr | t:ptr] -> [* | bool]
 word rt-opens?
     let lo e s t in
-        # (a name after it on the line, and nothing or its values after that)
+        # (a name after it on the line, and nothing, its values or -> after that)
         t e < and-if t u8@ ' ' == end not if 0 ret end
         t let p in
             while p e < and-if p u8@ ' ' == end do 1 p+! end
             p e < and-if p u8@ dup is_alpha? swap '_' == or end not if 0 ret end
             while p e < and-if p u8@ dup 32 > swap '(' != and end do 1 p+! end
-            p e < and-if p u8@ '(' != end and-if p e ns-alone? not end if 0 ret end
+            p e < and-if p u8@ '(' != end and-if p e ns-alone? not end and-if p 4 + e >= or-if p 4 " -> " s= not end end if 0 ret end
         end
         s t over - form-of dup 0 == file @ 0 != and if 2drop lo e s t over - form-look end
         let d dn in dn 5 > and-if d dn + 5 - 5 " text" s= end end

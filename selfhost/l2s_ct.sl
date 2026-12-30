@@ -2048,6 +2048,7 @@ word ct-let-access
             sl 0x100000001 +
             let s2 in
                 st if
+                    45 1 cg-op
                     s2 1 ct-let-cell sl 1 ct-let-cell
                 else
                     sl 0 ct-let-cell s2 0 ct-let-cell
@@ -2115,6 +2116,16 @@ word ct-let-enter
                 "swap" pv-cop-add "!" pv-cop-add
             end
             pv-lg @ if onl ct-let-notes end
+        end
+        # (a str's cells from the top: one string value there is made the two, see ct-spread)
+        0 let strs in
+            onl while dup cg-nloc @ < do
+                dup 8 * cg-lflags + @ 2 band if
+                    cells 2 - over cg-locs swap CtLocal.[] CtLocal.slot@ os - - let k in k 0 >= k 62 < and if strs 1 k shl bor strs! end end
+                end
+                1 +
+            end drop
+            strs if 45 strs cg-op end
         end
         8 os 65536 * cells + cg-op
         cg-wdepth cg-wdepth @ 1 + !

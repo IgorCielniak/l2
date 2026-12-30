@@ -106,7 +106,7 @@ end
 # The value for one line of the screen, as dbv_cell_text has it; of a text no
 # more than so many bytes.
 [*, sb:ptr, v:SqValue | most:int] -> [* | sb:ptr]
-word sq_select_text
+word sq_value_line
     DbvCell.size halloc as DbvCell let sb v:SqValue most cell:DbvCell in
         v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.n!  v.n@ cell.total!
         v.kind@ SqKind.text == v.n@ most > and if
@@ -124,7 +124,7 @@ end
 word __dbo_name
     SqValue.size halloc as SqValue let sb name:str v:SqValue in
         SqKind.text v.kind!  name.ptr as int v.v!  name.len v.n!
-        sb v name.len sq_select_text
+        sb v name.len sq_value_line
         v hfree
     end
 end
@@ -153,7 +153,7 @@ word __dbo_widths
                 q sq_select_rows _SQS_SAMPLE min for row in
                     q row col sq_select_value let v:SqValue in
                         v.kind@ is? [SqKind.int | SqKind.real] if 1 numbers! elif v.kind@ SqKind.null != if 1 others! end
-                        sb strbuf_reset v 4 _SQS_WIDEST * sq_select_text sb!
+                        sb strbuf_reset v 4 _SQS_WIDEST * sq_value_line sb!
                         sb strbuf_str tui_width most max most!
                     end
                 end
@@ -195,7 +195,7 @@ word __dbo_row
                 q.width@ for col in
                     col if sb "  " strbuf_append sb! end
                     sb strbuf_len let from in
-                        sb q row col sq_select_value 0x7fffffffffffffff sq_select_text from widths col 8 * + @ right col 8 * + @ __dbo_pad sb!
+                        sb q row col sq_select_value 0x7fffffffffffffff sq_value_line from widths col 8 * + @ right col 8 * + @ __dbo_pad sb!
                     end
                 end
                 sb __dbo_line

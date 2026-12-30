@@ -39,7 +39,7 @@ import short_circuit.sl
 import is.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes', ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes' or table's, ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -416,6 +416,8 @@ word __lf_track
         a n "format" streq __lf_top is? [0 | 'P'] and if 'S' __lf_push 1 __lf_named! ret end
         # (web.sl's: lines of tokens, whose columns stay)
         a n "routes" streq __lf_top is? [0 | 'P'] and if 'R' __lf_push 1 __lf_named! ret end
+        # (sqlite_tables.sl's: the same)
+        a n "table" streq __lf_top is? [0 | 'P'] and if 'R' __lf_push 1 __lf_named! ret end
         # (peg.sl's: definitions, the L2 code in { } has blocks)
         a n "grammar" streq __lf_top is? [0 | 'P'] and if 'e' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)

@@ -1168,6 +1168,10 @@ end
 word ct-let-field-word
     let d a n op in
         op SW-SIZE >= op SW-COUNT <= and not if
+            # (one string value for a str field: its two cells, see ct-spread)
+            sw-f @ dup if FieldRec.access@ 9 == end if
+                op SW-SET == if 45 1 cg-op elif op SW-ELEM-SET == if 45 2 cg-op end
+            end
             tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
             op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
             elif op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end

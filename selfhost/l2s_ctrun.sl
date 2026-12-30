@@ -2635,6 +2635,7 @@ word ct-run-ops
                     # (--ct-control: a token's place, see cd-at)
                     [43] => fp arg cd-at ip!
                     [44] => ct-getenv
+                    [45] => arg ct-spread
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end

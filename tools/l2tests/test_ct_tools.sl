@@ -165,3 +165,28 @@ word main 0 end
     rc 0 assert=
     out "a text of the word\n7\n" assert-contains
 end
+
+test "a string of compile-time code in a str local, a str field and a str result"
+    "strs.sl" "import stdlib.sl
+import str.sl
+import hma.sl
+struct Named
+    field n
+    field name str
+end
+[* | n:int] -> [* | s:str]
+word pick 1 == if \"one\" else \"many\" end end
+[*, a:str | b:str] -> [*]
+word show let a:str b:str in a puts b puts end end
+word go
+    \"left\" 7 \"right\" let a:str n b:str in a b show n puti cr \"new\" a! a.len puti cr a puts end
+    1 pick 2 pick show
+    Named.size halloc as Named let r:Named in 3 r.n! \"field\" r.name! r.name@ puts r.n@ puti cr r hfree end
+end compile-only
+compile-time go
+word main 0 end
+" write-scratch 2drop
+    "strs.sl --no-cache -o strs" comp
+    rc 0 assert=
+    out "left\nright\n7\n3\nnew\none\nmany\nfield\n3\n" assert-contains
+end

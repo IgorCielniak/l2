@@ -504,6 +504,7 @@ struct CtBody
     field epoch int         # the rewriting rules it is read with
     field until ptr         # where its reading ended (0: not known)
     field strs int          # its inputs that are a string's two cells (see ct-str-pairs)
+    field gives int         # and its results
 end
 
 # A definition's first use of a compile-only word (taints, by entry).

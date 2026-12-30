@@ -295,7 +295,7 @@ word ef-item
                 c 0 < if
                     a n ef-type-text ef-letter? if a tb-byte-at ret end
                     # (in a text as comments have it, one that is no type is a name)
-                    ef-loose @ and-if a n ef-type-text ef-type? not end if a n tb-append ret end
+                    ef-loose @ and-if a n '(' index_of_byte 0 < end and-if a n ef-type-text ef-type? not end if a n tb-append ret end
                     ef-names @ if 0 0 ef-name-out end ':' tb-byte a n ef-type-text tb-append ret
                 end
                 c 0 == c 1 + n == or if start n "[effect-invalid] a name and a type: NAME:TYPE" ef-fail ret end

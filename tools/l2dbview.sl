@@ -1299,7 +1299,7 @@ word answer-cell
     let sb row col app:App in
         row app answer-rows u< not if sb ret end
         sb strbuf_len let from in
-            sb app.query@ row col sq_select_value CELL_MOST sq_select_text sb!
+            sb app.query@ row col sq_select_value CELL_MOST sq_value_line sb!
             sb from app cut-cell
         end
     end
@@ -1425,7 +1425,7 @@ word answer-card
                         v.kind@ is? [SqKind.text | SqKind.blob] if
                             app.text@ q i sq_select_name v.kind@ v.v@ as ptr v.n@ CARD_MOST min v.n@ width card-part
                         else
-                            40 strbuf_new v CELL_MOST sq_select_text let sb in
+                            40 strbuf_new v CELL_MOST sq_value_line let sb in
                                 app.text@ q i sq_select_name v.kind@ sb strbuf_str dup width card-part
                                 sb strbuf_free
                             end
@@ -1453,7 +1453,7 @@ word answer-copy
                                 [SqKind.null] =>
                                 [SqKind.text] => sb v.v@ as ptr v.n@ COPY_MOST 1 + min strbuf_append sb!
                                 [SqKind.blob] => sb v.v@ as ptr v.n@ COPY_MOST 2 / 1 + min add-blob sb!
-                                [_] => sb v CELL_MOST sq_select_text sb!
+                                [_] => sb v CELL_MOST sq_value_line sb!
                             end
                         end
                     end
@@ -2206,7 +2206,7 @@ word draw-query
             end
             h 4 > t.sel@ app answer-rows u< and if
                 scr row h + 1 - 1 q app.answer_col@ sq_select_name TUI_CYAN tui_color w tui_put_clip 2 + let x in
-                    128 strbuf_new q t.sel@ app.answer_col@ sq_select_value CELL_MOST sq_select_text let sb in
+                    128 strbuf_new q t.sel@ app.answer_col@ sq_select_value CELL_MOST sq_value_line let sb in
                         scr row h + 1 - x sb strbuf_str q t.sel@ app.answer_col@ sq_select_value SqValue.kind@ SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
                         sb strbuf_free
                     end

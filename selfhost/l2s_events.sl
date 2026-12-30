@@ -1433,7 +1433,12 @@ word ct-str-pairs
     dup dict >= over nwords @ Entry.size * dict + < and not if drop 1 ret end
     fx-read
     fx-ok @ fx-ina @ 0 != and not if 1 ret end
-    fx-ina @ fx-inn @
+    fx-ina @ fx-inn @ ct-side-pairs
+end
+
+# The same of a side of an effect.
+[*, side:ptr | len:int] -> [* | pairs:int]
+word ct-side-pairs
     # (from the last one back: the end of the item, whether the one above
     # it is an int, its number)
     let a n in
@@ -1504,17 +1509,45 @@ word ct-str-args
             v ct-floor @ < k 8 == or if ret end
         end
         e.ct@ CtBody.strs@ 0 == if e.ct@ cd ct-asks-ct? if 1 else e ct-str-pairs end CtBody.strs! end
-        e.ct@ CtBody.strs@ 1 shr ct-sp @ Value.size -
-        let pairs v:Value in
-            while pairs v ct-floor @ >= and do
-                pairs 1 band v.kind@ 1 == and if
-                    v ct-str-spread
-                    pairs 2 shr pairs!
-                else
-                    pairs 1 shr pairs!
-                end
-                v Value.size - v!
+        e.ct@ CtBody.strs@ 1 shr ct-spread
+    end
+end
+
+# What such a word leaves as a str where it is one value (a literal) is the two cells too.
+[*, entry:Entry | code:CgCode] -> [*]
+word ct-str-results
+    let e:Entry cd in
+        e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
+        e.ct@ CtBody.gives@ 1 == if ret end
+        ct-sp @ Value.size - 0
+        let v:Value k in
+            while v ct-floor @ >= k 4 < and and-if v.kind@ 1 != end do v Value.size - v! 1 k+! end
+            v ct-floor @ < k 4 == or if ret end
+        end
+        e.ct@ CtBody.gives@ 0 == if
+            e.ct@
+            cd ct-asks-ct? or-if e dict >= e nwords @ Entry.size * dict + < and not end if 1
+            else e fx-read fx-ok @ fx-outa @ 0 != and if fx-outa @ fx-outn @ ct-side-pairs else 1 end end
+            CtBody.gives!
+        end
+        e.ct@ CtBody.gives@ 1 shr ct-spread
+    end
+end
+
+# The strings among the values on top made their two cells: bit i of pairs is for the
+# i-th cell from the top being a string's length, where the string may be instead.
+[* | pairs:int] -> [*]
+word ct-spread
+    ct-sp @ Value.size -
+    let pairs v:Value in
+        while pairs v ct-floor @ >= and do
+            pairs 1 band v.kind@ 1 == and if
+                v ct-str-spread
+                pairs 2 shr pairs!
+            else
+                pairs 1 shr pairs!
             end
+            v Value.size - v!
         end
     end
 end
@@ -1576,6 +1609,7 @@ word ct-call-body
             e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
+            e cd ct-str-results
             # (--check-rstack, a word run at compile time returns with the
             # return stack as it found it) (what its R: effect says it leaves
             # stays; one written with `...` is not checked)

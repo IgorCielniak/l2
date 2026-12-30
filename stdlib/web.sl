@@ -767,6 +767,7 @@ compile-only
 
 [*] -> [*]
 word __wb-forms-on
+    "routes NAME end" ct-parser-register-definition-form
     "routes" ct-parser-register-block-opener
 end
 compile-only

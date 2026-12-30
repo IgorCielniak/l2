@@ -462,6 +462,24 @@ end
 " assert-str=
 end
 
+test "the lines of a table"
+    "table  repos of Repo
+  unique owner   name
+    index stars   desc    # the best first
+end
+word a
+1
+end
+" format "table repos of Repo
+    unique owner   name
+    index stars   desc    # the best first
+end
+word a
+    1
+end
+" assert-str=
+end
+
 test "the columns of routes stay"
     "routes  site
 GET    /{a}/{b:int}   two   # it

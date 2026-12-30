@@ -48,9 +48,10 @@ gets depends on the word:
 | any other word, and one that asks `CT` | the one value |
 
 So `"q.txt" exists?` and `"a" "b" path_join` work as in a program. `dup` and `swap` move
-the one value where a program needs `2dup` and `2swap`; `let s in` names it (`let s:str in`
-is for two cells, such as those `path_join` leaves). What a library word leaves is cells:
-`cells>string` makes a string of them. Mark a word of such code
+the one value where a program needs `2dup` and `2swap`; `let s in` names it. `let s:str in`, `s!`
+and a field of type `str` take the one value and the two cells, such as those `path_join` leaves,
+and keep cells, as in a program. What a library word leaves is cells: `cells>string` makes a
+string of them. Mark a word of such code
 `compile-only`: the checks read any other word as the program's, where a literal is two cells.
 
 Stack effects are written as elsewhere in the reference: `[*, a:any | b:any] -> [* | c:any]`
@@ -1054,8 +1055,9 @@ end
 ```
 
 - It starts at the beginning of a line, or of an indented one in a `private`
-  block: the form's word, a name, and maybe values in `( )`, which may go on
-  over lines. The body starts on the next line.
+  block: the form's word, a name, maybe values in `( )`, which may go on
+  over lines, and maybe ` -> ` and more on that line, which the word reads as
+  tokens. The body starts on the next line.
 - It ends at the first line with nothing but `end` on it, at the same column.
 - In it, quotes, `#`, `\` and all else are plain text. `{` starts code, up to
   its `}`. A `{` before a blank, a `}` or a `#` is text, and so is `{{`.

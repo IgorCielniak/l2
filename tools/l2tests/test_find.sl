@@ -322,7 +322,7 @@ end
 
 # The modules whose words are not tried: they change the program they are in,
 # belong to one of its kinds, or are for files.
-const NOT_SEARCHED "async_test async_uring blocks build control debug eval fault find find_all fuzz fuzz_state gvars is l2build live live_client lock_guards macro_switch macro_variadic max_stack memcheck metaprogram rewrite_trace maptype match_clauses match_name match_pattern modifier_words short_circuit sqlite sqlite_sql sqlite_write stackdepth stdlib template test threadcheck threadorder typetable uring"
+const NOT_SEARCHED "async_test async_uring blocks build control debug eval fault find find_all fuzz fuzz_state gvars is l2build live live_client lock_guards macro_switch macro_variadic max_stack memcheck metaprogram rewrite_trace maptype match_clauses match_name match_pattern modifier_words short_circuit sqlite sqlite_select sqlite_sql sqlite_tables sqlite_write stackdepth stdlib template test threadcheck threadorder typetable uring"
 
 test "each module of the library is searched, or known not to be"
     "stdlib/find_all.sl" root-path file_read assert-true NOT_SEARCHED split_ws 256 strbuf_new let all:str out_ left in

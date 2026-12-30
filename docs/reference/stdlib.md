@@ -76,6 +76,8 @@ effect.
 | `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
 | `sqlite.sl`, `sqlite_sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesl)) |
 | `sqlite_write.sl` | the same files written: tables, indexes, rows (`db "users" sq-insert name:str age:int in "Ann" 30 end`), transactions that a crash leaves whole (see [Writing](#writing-sqlite_writesl)) |
+| `sqlite_select.sl` | `SELECT` on such a file, with joins, groups and `?` for values (see [SELECT](#select-sqlite_selectsl)) |
+| `sqlite_tables.sl` | tables made from structs, and queries checked while compiling: `table repos of Repo`, `query repos-of(owner:UserId) -> List(Repo)` (see [Tables from structs](#tables-from-structs-sqlite_tablessl)) |
 | `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
@@ -1103,6 +1105,7 @@ takes and gives back the lock: 4 times as long, about what single statements tak
 | `db "t" 7 sq_delete` | deletes it; 0: there is none |
 | `db sq-transaction ... end` | the changes in it are in the file together, or none |
 | `db "t" sq_drop_table`, `db "i" sq_drop_index` | take one out |
+| `db "t" "about TEXT NOT NULL DEFAULT ''" sq_add_column` | a new last column; the rows that are there have its default |
 | `db 3 sq_set_user_version` | a number of the program's own in the file (`db.user_version@`) |
 
 The indexes follow every change. A value is kept as its column keeps it, as SQLite does: the
@@ -1133,7 +1136,7 @@ transaction is still open, to try again or to roll back.
 `CHECK`, `ON CONFLICT` or computed columns, with an index on an expression or with a `WHERE`, or
 with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`.
 `db "users" sq_refusal` gives the reason as a text (`has triggers`), or `""` for a table that can be
-written to, also for a file that is open for reading only. There is no `ALTER TABLE` and no view. Other tables of the same file can be
+written to, also for a file that is open for reading only. Of `ALTER TABLE` there is only `sq_add_column`, and there is no view. Other tables of the same file can be
 written. A file never gets smaller: free pages are used again.
 
 **Foreign keys.** `REFERENCES` are checked after `1 db.foreign_keys!`, for this `Sqlite` only. Without
@@ -1147,6 +1150,124 @@ db "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT)" sq_define drop
 db "CREATE TABLE posts(author INT REFERENCES users, title TEXT)" sq_define drop
 db "posts" sq-insert author:int title:str in 1 "Hello" end drop    # throws: there is no user 1
 ```
+
+### SELECT (`sqlite_select.sl`)
+
+```
+db "SELECT name, count(*) FROM users GROUP BY name" sq_select let q:SqSelect in
+    defer q sq_select_free end
+    q SQ_SELECT_ALL sq_select_step drop
+    q sq_select_rows for i in
+        q i 0 sq_select_text puts
+        q i 1 sq_select_int puti cr
+    end
+end
+```
+
+It knows expressions, `JOIN` and `LEFT JOIN`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `DISTINCT` and
+`LIMIT`, and answers as SQLite does. What it does not know (a `SELECT` in another, `UNION`, `WITH`)
+is an error, never another answer. A `?` in the statement is the next value of an `SqValues` that
+`sq_select_with` takes: a text of someone else belongs there and not in the statement.
+`sq_select_int`, `sq_select_real` and `sq_select_text` give a value as that type, with 0 or `""` for
+`NULL`; `sq_select_value` gives it as it is.
+
+### Tables from structs (`sqlite_tables.sl`)
+
+`table` makes a table from a struct, and `query` a word from a statement. Both are checked while
+the program is compiled.
+
+```l2
+import stdlib.sl
+import arena.sl
+import sqlite_tables.sl
+
+type UserId int
+type RepoId int
+
+struct User
+    field id UserId
+    field name str
+end
+
+struct Repo
+    field id RepoId
+    field owner UserId
+    field name str
+    field stars
+end
+
+table users of User
+    unique name
+end
+
+table repos of Repo
+    unique owner name
+    index stars desc
+    references users owner
+end
+
+query repos-of(owner:UserId) -> List(Repo)
+    SELECT * FROM repos WHERE owner = {owner} ORDER BY name
+end
+
+word main
+    "site.db" sq_create let db:Sqlite in
+        defer db sq_close end
+        db tables_ready
+        arena-scope
+            users.new let ann:User in
+                "Ann" ann.name!
+                db ann users.add drop
+                repos.new let r:Repo in
+                    ann.id@ r.owner!  "l2" r.name!
+                    db r repos.add drop
+                end
+                db ann.id@ repos-of foreach let r:Repo in r.name@ puts end end
+            end
+        end
+    end
+    0
+end
+```
+
+| Word | Effect | |
+|---|---|---|
+| `tables_ready` | `[* \| db:Sqlite] -> [*]` | makes the tables, columns and indexes that the file does not have yet, all or none |
+| `repos.new` | `[*] -> [* \| r:Repo]` | an empty struct for a row |
+| `repos.add` | `[*, db:Sqlite \| r:Repo] -> [* \| id:RepoId]` | a new row. An `id` of 0 gets the next number, one that was never used |
+| `repos.get` | `[*, db:Sqlite \| id:RepoId] -> [* \| r:Repo]` | the row, 0 when there is none |
+| `repos.save` | `[*, db:Sqlite \| r:Repo] -> [* \| there:bool]` | changes the row with that key |
+| `repos.delete` | `[*, db:Sqlite \| id:RepoId] -> [* \| there:bool]` | |
+
+The lines of a `table`, which may all be left out:
+
+| Line | |
+|---|---|
+| `key FIELD ...` | how a row is found; without it by the field `id`. With several fields, `get` and `delete` take them all |
+| `unique FIELD ...` | no two rows have the same values there |
+| `index FIELD [desc] ...` | rows are found, or read in order, by these |
+| `nocase FIELD ...` | `a` and `A` are the same letter in it |
+| `null FIELD ...` | 0 or `""` is kept as `NULL`, which `unique` and `references` do not count |
+| `references TABLE FIELD ...` | it names a row of that table |
+
+`{code}` in a query is a value, never a part of the statement, whatever is in it. What stands after
+`->` says what the query gives:
+
+| | |
+|---|---|
+| `List(STRUCT)` | every row. The struct need not be a table's: each result goes to the field of its name (`count(*) AS n`) |
+| `STRUCT` | the first row, or 0 |
+| `List(int)`, `List(RepoId)` | the numbers of one column |
+| `int`, `RepoId`, `bool`, `float`, `str` | the first value; 0 or `""` without a row |
+| `int`, or nothing | for `UPDATE ... SET ...` and `DELETE FROM ...`: how many rows |
+
+These are errors while compiling (`sql-invalid`), at their place in the statement: a table or
+column that does not exist, a result without a field, a field without a result, and a value of
+another type than what it is compared with, so a `UserId` where a `RepoId` belongs.
+
+Rows and texts are in the memory of the `arena-scope` around the query, and nothing of them has to be
+freed. When a struct gets a field, `tables_ready` adds the column to a file from before. It never
+takes anything out, and a column whose type is another one now is an error.
 
 - Each change is looked at by itself, also for a key that is `DEFERRABLE`: insert the named row first.
 - `ON DELETE CASCADE`, `SET NULL` and `SET DEFAULT` are not done (nor `ON UPDATE`): a change that they
@@ -1548,6 +1669,14 @@ The answer:
 - `HttpServer.on_error` is a word that makes the error pages, `HttpServer.log` one that is
   called when an answer is out.
 - When a client leaves or is too slow, the task ends where it waits, and its `defer`s run.
+
+A handler can wait for something another one does:
+
+| Word | Effect | |
+|---|---|---|
+| `http_wait` | `[*, x:HttpExchange \| ms:int] -> [* \| woken:bool]` | waits until `http_wake`; 0 after that time, or when the server is to end. When the client goes, the handler ends here |
+| `http_wake` | `[* \| x:HttpExchange] -> [*]` | that handler goes on. It also counts when it comes before the `http_wait` |
+| `http_tell` | `[* \| text:str] -> [*]` | calls `HttpServer.told` with the text, in every process of the server |
 
 ### Limits
 

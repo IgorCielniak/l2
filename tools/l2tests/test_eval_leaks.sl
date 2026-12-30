@@ -273,7 +273,7 @@ end
 # kind (the limit is for what the C library and the kernel round).
 @timeout 600000
 test "10000 failing evals of a kind keep no memory"
-    grow-host cmd_new "import gvars.sl import except.sl" memo-full cmd_arg "500" cmd_arg "10000" cmd_arg "64" cmd_arg
+    grow-host cmd_new "import gvars.sl import except.sl import fmt.sl" memo-full cmd_arg "500" cmd_arg "10000" cmd_arg "64" cmd_arg
     # (an unknown word; what is left open)
     "nosuch" cmd_arg
     "begin" cmd_arg
@@ -290,6 +290,8 @@ test "10000 failing evals of a kind keep no memory"
     # (what a definition's tables have)
     "word q 1.5 \"s\" [ 1 2 ] nosuch end" cmd_arg
     "struct S field a int field b S* end nosuch" cmd_arg
+    # (the records of calls with a literal format)
+    "word q 1 \"%d\" printf 2 \"%v\" printf nosuch end" cmd_arg
     "const K 5 K nosuch" cmd_arg
     "global g 5 g! nosuch" cmd_arg
     "extern strlen 1 1 strlen nosuch" cmd_arg

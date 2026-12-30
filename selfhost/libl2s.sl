@@ -1492,6 +1492,7 @@ global m-nfiles         # what there was before the text: files,
 global m-nstructs       # structs and their fields,
 global m-nfields
 global m-npacks         # language packs
+global m-nfmt           # calls with a literal format (l2s_fmt.sl)
 global m-njit           # the :asm words assembled for compile-time code,
 global m-ct-failed      # the bodies whose compile failed
 global m-rc-cur         # and the definition being read
@@ -1504,7 +1505,7 @@ word ev-mark
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
     rc-cur @ m-rc-cur!
-    nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks!
+    nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks! fv-n @ m-nfmt!
     njit @ m-njit! ct-failed-n @ m-ct-failed!
     ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
 end
@@ -1579,6 +1580,7 @@ word ev-tables-rollback
     ev-rules @ ev-rules-free 0 ev-rules!
     ev-cells @ ev-cells-back 0 ev-cells!
     lp-n m-npacks @ !
+    m-nfmt @ fv-cut
 end
 
 # The text compiled (an error ends it: exit).
@@ -2008,6 +2010,22 @@ word entries-clear
     end
 end
 
+# The calls with a literal format from the n-th on are gone.
+[* | n:int] -> [*]
+word fv-cut
+    let n in
+        while fv-n @ n > do
+            fv-n fv-n @ 1 - !
+            fv-n @ fv-rec let r:FormatCall in
+                r.shown@ if fv-nv fv-nv @ 1 - ! end
+                r.args@ dup if hfree else drop end r.kinds@ dup if hfree else drop end
+                0 r.args! 0 r.kinds! 0 r.own!
+            end
+        end
+        fv-done @ n > if fv-done n ! end
+    end
+end
+
 # The references from the n-th on are gone, with the data op-unsupported-ref
 # kept for theirs.
 [* | n:int] -> [*]
@@ -2128,6 +2146,7 @@ struct Snap
     field nstructs int
     field nfields int
     field npacks int
+    field nfmt int
     field njit int
     field nfailed int       # ct-failed-n
     # (what ev-release needs only)
@@ -2163,7 +2182,7 @@ word ev-snap
         st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
         data-next @ b.data_next! top-n @ b.top_n!
         tok-count @ b.tok_count! ptop-n @ b.ptop_n!
-        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! njit @ b.njit! ct-failed-n @ b.nfailed!
+        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! fv-n @ b.nfmt! njit @ b.njit! ct-failed-n @ b.nfailed!
         pool-free @ b.pool_free! lg-mtn @ b.lg_mtn! ct-nlocs @ b.ct_nlocs! ains-n @ b.ains_n!
         ao-n @ b.ao_n! ao-lo @ b.ao_lo! ao-hi @ b.ao_hi! so-used @ b.so_used! labels @ b.labels! pv-lab @ b.pv_lab! ssa-next @ b.ssa_next!
         asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells!
@@ -2226,6 +2245,7 @@ word ev-reclaim
         code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! a.ct_free@ ct-give-back
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
+        a.nfmt@ fv-cut
         tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
     end
 end
@@ -2484,7 +2504,7 @@ word ev-undo-run
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
         m-ctpre b.ct_pre_n@ ! m-on on @ !
-        b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks!
+        b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks! b.nfmt@ m-nfmt!
         b.njit@ m-njit! b.nfailed@ m-ct-failed!
         ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
         ev-rollback

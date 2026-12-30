@@ -1177,22 +1177,53 @@ word main 1 5 5 f puti 1 5 3 f puti 4 5 6 f puti \"az\" drop dup 98 g puti 97 g 
     end
 end
 
+# (xor: a sum of bytes gets vectors)
 test "-O3: a sum in a loop: what does not change in it is made before it"
     "rg.sl" "import stdlib.sl
-word f 0 0 let p w y n s i in while i n < do y w * i + p + u8@ s+! 1 i+! end s end end noinline
+word f 0 0 let p w y n s i in while i n < do y w * i + p + u8@ s bxor s! 1 i+! end s end end noinline
 word main 64 alloc let a in 64 for r@ a r@ 1 - + swap u8! end a 8 3 8 f puti cr a 64 free end 0 end
 " write-scratch
     let src srcn in
         src srcn "rg" scratch-path "-O3" compile
         "rg" scratch-path cmd_new run
-        out "228\n" assert-str=
+        out "56\n" assert-str=
         src srcn "rg.asm" scratch-path "-O3 --emit-asm" compile
-        # (row + p, the byte and the step: no address is made in the loop)
+        # (row + p and the step: no address is made in the loop)
         "rg.asm" read-scratch "wr_f" "w_main:" body
         let a n in
             a n "lea" count_of 0 assert=
-            a n "    add" count_of 3 assert=
+            a n "    add" count_of 2 assert=
         end
+    end
+end
+
+# The loops with vectors: sums of numbers, not of doubles, whose result would be
+# another one; not what carries a value from one round to the next.
+test "-O3: loops over arrays use vectors"
+    "lv.sl" "import stdlib.sl
+import float.sl
+[*, a:ptr, b:ptr | n:int] -> [*]
+word cells let a b n in n for i in a i 8 * + b i 8 * + @ 3 + ! end end end noinline
+[*, a:ptr | n:int] -> [* | s:int]
+word bytes let a n in 0 n for i in a i + u8@ + end end end noinline
+[*, a:ptr | n:int] -> [* | s:float]
+word floats let a n in 0.0 n for i in a i 8 * + @ as float f+ end end end noinline
+[*, a:ptr | n:int] -> [*]
+word carried let a n in n for i in a i 1 + 8 * + a i 8 * + @ 1 + ! end end end noinline
+word main 800 alloc let a in
+    99 for i in a i 8 * + i ! end a 8 + a 98 cells a 400 bytes puti cr a 50 carried a 50 floats drop a 400 + @ puti cr
+    a 800 free end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "lv" scratch-path "-O3" compile
+        "lv" scratch-path cmd_new run
+        rc 0 assert=
+        src srcn "lv.asm" scratch-path "-O3 --emit-asm" compile
+        "lv.asm" read-scratch
+        2dup "wr_cells" "wr_bytes" body "paddq" count_of 2 assert=
+        2dup "wr_bytes" "wr_floats" body "psadbw" count_of 1 assert=
+        2dup "wr_floats" "wr_carried" body "addpd" count_of 0 assert=
+        "wr_carried" "w_main:" body "paddq" count_of 0 assert=
     end
 end
 

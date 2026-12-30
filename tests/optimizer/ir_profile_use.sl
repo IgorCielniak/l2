@@ -2,7 +2,8 @@ import stdlib.sl
 
 # What --profile-use l2prof.out changes in the SSA form (-O3): a larger word
 # copied into the place the program was found in, loops of one block that
-# count by 1 unrolled (up to a limit, up to a value it is not, down), a block
+# count by 1 unrolled (up to a limit, up to a value it is not, down; none that
+# would get vectors), a block
 # never run written after the others. With an argument it runs long enough
 # to be sampled; test_optimizer_mutation builds it with that profile.
 
@@ -26,7 +27,7 @@ word sum
     0 0
     let a n i s in
         while i n < do
-            a i 8 * + @ s+!
+            a i 8 * + @ s 3 * + s!
             1 i+!
         end
         s i +
@@ -47,7 +48,7 @@ end noinline
 
 [*, a:ptr | n:int] -> [* | s:any]
 word bytes
-    let a n in 0 n for a r@ + u8@ + end end
+    let a n in 0 n for 3 * a r@ + u8@ + end end
 end noinline
 
 # (its middle clause is never taken)

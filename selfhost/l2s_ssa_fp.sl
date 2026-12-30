@@ -264,7 +264,7 @@ word ir_has_fp?
         while i b.values.len@ < do
             b.values.data@ i IrValue.[]
             let val:IrValue in
-                val.kind@ 39 == val.kind@ 40 == or if 1 ret end
+                val.kind@ 39 >= if 1 ret end
                 val.kind@ 34 == if val.rasm@ dup if IrAsmRegs.fp@ end if 1 ret end end
             end
             1 i+!

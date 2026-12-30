@@ -167,7 +167,8 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
 end
 
 # (big is copied only into the hot loop with a profile, sum's loop is
-# unrolled, and what never ran goes after the rest)
+# unrolled (one that would get vectors is not), and what never ran goes after
+# the rest)
 const GUIDED "import stdlib.sl
 word big
     let a b in
@@ -184,7 +185,7 @@ word cold 3 4 big 1 + end noinline
 word sum
     0 0
     let a n i s in
-        while i n < do a i + u8@ s+! 1 i+! end
+        while i n < do a i + u8@ s 3 * + s! 1 i+! end
         s
     end
 end noinline

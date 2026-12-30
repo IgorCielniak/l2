@@ -21848,7 +21848,7 @@ word ir_unroll_hot
             let bi in
                 b.blocks@ bi IrBlock.[]
                 dup IrBlock.term@ 2 == over IrBlock.then_e.target@ bi == and swap IrBlock.else_e.target@ bi != and
-                and-if b bi 0 ir_block_heat 100 * g_ir_pgo_n @ >= end if
+                and-if b bi 0 ir_block_heat 100 * g_ir_pgo_n @ >= end and-if b bi ir_loop_vector? not end if
                     b bi ir_unroll_copies
                     dup if b bi rot ir_unroll_one if 1 done! end else drop end
                 end
@@ -22803,6 +22803,7 @@ word ir_lower_word
         -1 fr.L.tail_call!
         -1 fr.L.frame_head!
         b.mem_locals@ if b.nframe_locals@ else 0 end fr.L.nslots!
+        b name ir_loop_vectors
         b ir_pairs
         b ir_steps
         b ir_simd_form

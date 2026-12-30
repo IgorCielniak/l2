@@ -134,7 +134,9 @@ a jump through a table, equal calls of a `pure` word made once and one that a lo
 repeats with the same arguments moved before it (when the loop's first round is sure
 to make it, before any other call: the word may divide by 0 or not return), loop-invariant code moved out of loops, counted loops of sums made
 into their closed forms and loops filling or copying memory into `rep stos` /
-`rep movs`, shrink-wrapping (a base case returns before the frame is made), and
+`rep movs`, simple loops over arrays (each element worked out by itself, sums of
+integers, counts of the elements equal to something) made to do 2, 4, 8 or 16 elements
+at once in xmm registers, where the arrays do not overlap in a way that would show, shrink-wrapping (a base case returns before the frame is made), and
 divisions by constants without the rounding fix-up where branches tell the
 dividend is 0 or more. A call writes the stacks back to memory for the
 word it calls (its effect, or what the stack-effect check found, says how

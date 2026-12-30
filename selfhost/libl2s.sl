@@ -2008,6 +2008,19 @@ word entries-clear
     end
 end
 
+# The references from the n-th on are gone, with the data op-unsupported-ref
+# kept for theirs.
+[* | n:int] -> [*]
+word refs-cut
+    let n in
+        while nrefs @ n > do
+            nrefs nrefs @ 1 - !
+            nrefs @ refs entry let e:Ref in e.why@ 3 == if e.data@ hfree 0 e.data! end end
+        end
+        nrefs n !
+    end
+end
+
 # What the failed eval made undone, the parser's state as before it.
 [*] -> [*]
 word ev-rollback
@@ -2021,7 +2034,7 @@ word ev-rollback
     ct-data-n m-ctdata @ ! ct-bss-n m-ctbss @ ! ct-pre-n m-ctpre @ !
     data-done @ m-ctdata @ > if data-done m-ctdata @ ! end
     bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
-    nrefs m-nrefs @ ! ncalls m-ncalls @ ! nalias m-nalias @ !
+    m-nrefs @ refs-cut ncalls m-ncalls @ ! nalias m-nalias @ !
     ev-tables-rollback
     # (known by their entries and bodies, whose places the next eval's take)
     njit m-njit @ ! ct-failed-n m-ct-failed @ !
@@ -2209,7 +2222,7 @@ word ev-reclaim
                 end
             end
         end
-        nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! nrefs a.nrefs@ !
+        nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! a.nrefs@ refs-cut
         code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! a.ct_free@ ct-give-back
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop

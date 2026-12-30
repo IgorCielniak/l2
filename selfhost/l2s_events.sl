@@ -1463,6 +1463,10 @@ word ct-takes-str?
     let e:Entry in
         e 0 == if 0 ret end
         e.flags@ 5 band if 0 ret end
+        # (an :asm word works on cells whatever its effect says)
+        e ad-rec dup if
+            AsmDecl.decl@ str-text let a n in a n ":ptr:" has-text? a n ":int:" has-text? and ret end
+        end drop
         e ct-str-pairs 1 !=
     end
 end

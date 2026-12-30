@@ -638,25 +638,6 @@ word bw-slot
     end
 end
 
-global bw-texts             # the texts of definitions (StrRec), each once: one a failed eval
-global bw-texts-n           # made and took back finds its texts again
-global bw-texts-cap
-
-# The token's text, kept.
-[*] -> [* | text:StrRec]
-word bw-text
-    bw-texts-n @ for i in
-        bw-texts @ i 8 * + @ as StrRec dup str-text tok @ tok-len @ s= if ret end drop
-    end
-    bw-texts-n @ bw-texts-cap @ >= if
-        bw-texts-cap @ 2 * 64 max bw-texts-cap!
-        bw-texts @ if bw-texts @ bw-texts-cap @ 8 * hrealloc else bw-texts-cap @ 8 * halloc end bw-texts!
-    end
-    tok @ tok-len @ ct-str let t:StrRec in
-        bw-texts @ bw-texts-n @ 8 * + t as int ! 1 bw-texts-n+! t
-    end
-end
-
 # The next token, a part of a definition.
 [*] -> [*]
 word bw-token
@@ -686,7 +667,7 @@ word bw-op-tok
                 op o.op! 0 o.b!
                 op BO_WORD == if
                     bw-word @ 0 == if "word" ct-str bw-word! end
-                    bw-token bw-text as int o.a! ret
+                    bw-token tok @ tok-len @ ct-str as int o.a! ret
                 end
                 d bw-label-tok o.a!
                 op BO_FOR >= if d bw-label-tok o.b! end
@@ -720,19 +701,19 @@ end
 [*] -> [*]
 word b-block-define
     bw-new-word 0 let d:BlockWord part in
-        0 bw-part! bw-token bw-text d.name! d.name@ d.type! -1 d.cont! -1 d.brk!
+        0 bw-part! bw-token tok @ tok-len @ ct-str d.name! d.name@ d.type! -1 d.cont! -1 d.brk!
         begin
             bw-token
             ";" tok= if break end
             "=>" tok= if 1 part! 1 bw-part! 1 d.opens! continue end
             part 0 == d.nstart@ 0 == and if
-                "after" tok= if bw-token bw-text d.after! continue end
-                "as" tok= if bw-token bw-text d.type! continue end
-                "then" tok= if bw-token bw-text d.then! 1 d.opens! continue end
+                "after" tok= if bw-token tok @ tok-len @ ct-str d.after! continue end
+                "as" tok= if bw-token tok @ tok-len @ ct-str d.type! continue end
+                "then" tok= if bw-token tok @ tok-len @ ct-str d.then! 1 d.opens! continue end
                 "with" tok= if d bw-label-tok drop continue end
                 "names" tok= if 1 d.binds! 1 d.opens! continue end
                 "scope" tok= if 1 d.scoped! 1 d.opens! continue end
-                "leave" tok= if bw-token bw-text d.leave! 1 d.scoped! 1 d.opens! continue end
+                "leave" tok= if bw-token tok @ tok-len @ ct-str d.leave! 1 d.scoped! 1 d.opens! continue end
                 "later" tok= if 1 d.later! continue end
                 "loop" tok= if 1 d.loop! d bw-label-tok d.cont! d bw-label-tok d.brk! continue end
             end

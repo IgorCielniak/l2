@@ -1,7 +1,7 @@
 # -O3's vector loops, for l2s_ssa_c.sl: a loop of one block over arrays, with
 # its rounds done several at once in xmm registers.
 #
-#   n for i in a i 8 * + @ b i 8 * + @ + c i 8 * + ! end
+#   n for i in c i 8 * + a i 8 * + @ b i 8 * + @ + ! end
 #
 # is made this, the loop itself (B) left as it is at its end:
 #
@@ -339,7 +339,7 @@ word lv-sum-op
                 x lv-class LV_VEC == if
                     lv LvLoop.exact@ x + u8@
                     let e in e 1 == e 2 == lv LvLoop.w@ 4 == and or not if 0 ret end end
-                else x lv-const nip not if 0 ret end end
+                elif x lv-const nip not if 0 ret end
             end
             lv LvLoop.root@ sum 8 * + @ lv LvLoop.root@ v 8 * + over !
             1 - 8 * lv LvLoop.sumop@ +
@@ -548,7 +548,7 @@ word lv-test
         let step in
             cc 1 == if step abs 1 != if 0 ret end
             elif step 0 > if cc 2 != cc 4 != and cc 6 != and cc 8 != and if 0 ret end
-            else cc 3 != cc 5 != and cc 7 != and cc 9 != and if 0 ret end end
+            elif cc 3 != cc 5 != and cc 7 != and cc 9 != and if 0 ret end
         end
         cc lv swap LvLoop.cc! limit lv swap LvLoop.limit!
         1

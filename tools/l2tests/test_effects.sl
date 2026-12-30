@@ -764,6 +764,6 @@ test "compile-time code with a `for i` is checked against its effect"
     scratch l2s-in "ct.sl --no-cache --check" args run code 1 assert=
     err "error[effect-wrong]: 'q' returns with different stack effects: -1 (at its end), +0 (at line " assert-contains
     # (right, with a string that a program's word takes as two cells)
-    "ct.sl" "import stdlib.sl\n[* | name:any] -> [* | n:any]\nword q\n    0 let name n in\n        3 for i in name strlen_of i + n+! end\n        n\n    end\nend\ncompile-only\n[*, a:ptr | n:int] -> [* | n:int]\nword strlen_of nip end\nword main 0 end\n" write-scratch 2drop
+    "ct.sl" "import stdlib.sl\n[* | name:any] -> [* | n:any]\nword q\n    0 let name n in\n        3 for i in name strlen_of i + n+! end\n        3 for i in \"  \" i int>string string-append ewrite_buf end\n        n\n    end\nend\ncompile-only\n[*, a:ptr | n:int] -> [* | n:int]\nword strlen_of nip end\nword main 0 end\n" write-scratch 2drop
     scratch l2s-in "ct.sl --no-cache --check" args run code 0 assert= err "" assert-str=
 end

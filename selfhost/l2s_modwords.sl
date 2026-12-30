@@ -59,7 +59,7 @@ word b-modifier-word
         mw-tab @ mw-n @ Modifier.[]
     else mw-own dup Modifier.size 0 fill-bytes end
     0 let m:Modifier part in
-        mw-token bw-text m.name! 3 m.places!
+        mw-token tok @ tok-len @ ct-str m.name! 3 m.places!
         tok @ tok-len @ md-keyword? if
             ct-tb-n @ let s in "'" tb-append tok @ tok-len @ tb-append "' is a keyword" tb-append s tb-take str-text mw-fail end
         end
@@ -86,7 +86,7 @@ word b-modifier-word
                 continue
             end
             m.places@ 1 == part 0 == and m.nnexts@ MW_NEXTS < and if
-                m.nexts.addr m.nnexts@ 8 * + bw-text as int ! 1 m.nnexts+! continue
+                m.nexts.addr m.nnexts@ 8 * + tok @ tok-len @ ct-str as int ! 1 m.nnexts+! continue
             end
             "write 'modifier-word NAME [before [WORD...] | after] sets FLAG... ;'" mw-fail
         again

@@ -957,6 +957,11 @@ word __ht-content
 end
 compile-only
 
+# The mark's type, by the name it has here (after an import as P, P's).
+[*] -> [* | name:any]
+word __ht-mark `_HtmlMark` syntax>list 0 list-get token-lexeme end
+compile-only
+
 # In a page, after a value: the words that write it, by its type; the string
 # after it says where it stands (__ht-where), and the names in its code.
 [*] -> [*]
@@ -964,8 +969,8 @@ word _html-value
     ct-parser-consume let tok in
         tok token-lexeme 1 -1 string-slice " " string-split dup 0 list-get swap 0 ct-kind-top 1 ct-kind-top 2 ct-kind-top let where names top under third in
             nil let put in
-                top "_HtmlMark" __ht-is? if "" put!
-                elif under "_HtmlMark" __ht-is? if
+                top __ht-mark __ht-is? if "" put!
+                elif under __ht-mark __ht-is? if
                     top nil? if "the type of this value is not known here: say it, {... as int}" tok __ht-fail end
                     top ct-kind-info let info in
                         info "form" __ht-get "enum" __ht-is? where "number" __ht-is? not and if
@@ -975,7 +980,7 @@ word _html-value
                             nil "a page writes texts and numbers, not a '" top "'" top "bool" __ht-is? if ": {... if}yes{else}no{end}" else "" end __ht-join tok __ht-fail
                         end
                     end
-                elif third "_HtmlMark" __ht-is? if
+                elif third __ht-mark __ht-is? if
                     top nil? or-if top "int" __ht-is? end under nil? or-if under "ptr" __ht-is? end and not if
                         "this leaves two values, and a { } writes one" tok __ht-fail
                     end

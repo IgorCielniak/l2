@@ -43,7 +43,7 @@ gets depends on the word:
 | called | a string is |
 |---|---|
 | a word of this page, an immediate or compile-only word, a macro | the one value |
-| a word whose effect has the two cells next to each other, `addr:ptr, len:int` (the names do not matter, the kinds do), as those of the library have | its address and its length, at any place of the inputs |
+| a word whose effect has a `str`, or the two cells next to each other, `addr:ptr, len:int` (the names do not matter, the kinds do), as those of the library have | its address and its length, at any place of the inputs |
 | an `:asm` word | its address and its length |
 | any other word, and one that asks `CT` | the one value |
 
@@ -947,6 +947,9 @@ rewrites); they are never turned back into source text.
   Insert a list of tokens at the cursor, in list order, without
   moving it. Every element must be a token. Build tokens with
   `token-with-lexeme` or `token-from-origin`.
+  A token made so (not one read from the program) that names a word of the file
+  the running word is in means that word, also when the file was imported
+  `as ALIAS`: where no word `NAME` is, it is read as `ALIAS.NAME`.
 - `ct-parser-inject-end` `[* | tokens:any] -> [*]`\
   The same at the end of the input: the tokens are compiled after the
   program's text, those of an earlier call first (`q( )` puts the words it

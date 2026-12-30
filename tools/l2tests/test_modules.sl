@@ -373,3 +373,24 @@ word main 5 w 0 end
         end
     end
 end
+
+# What such a word makes (a page's code, a routes' check) names the words of its own file.
+test "a library whose words make code, under a prefix"
+    "madeunder.sl" "import http_server.sl
+import strbuf.sl
+import html.sl as H
+import web.sl as W
+H.page hi(n:int, s:str)
+    <b title=\"{s}\">{n}</b>{n 3 > if} <i>x</i>{end}
+end
+[*, x:HttpExchange | n:int] -> [*]
+word answer 2drop end
+W.routes site
+    GET /{n:int} answer
+end
+word main 100 strbuf_new let sb in 5 \"a<b\" sb hi sb strbuf_str puts end 0 end
+" write-scratch let src:str in
+        l2s src cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "madeunder" scratch-path cmd_arg run code 0 assert=
+        "madeunder" scratch-path cmd_new run out "<b title=\"a&lt;b\">5</b> <i>x</i>\n" assert-str=
+    end
+end

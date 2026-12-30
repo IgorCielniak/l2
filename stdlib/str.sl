@@ -1436,3 +1436,15 @@ end
 word strlist_sort
     dup as List(any) da_data over strlist_len 16 q( _strlist_cmp ) sort_records
 end
+
+# The text up to the first byte c, and what comes after it: all of it and ""
+# when there is no c.  Both are parts of s.
+#   "name=value" '=' cut_char                  # "name" "value"
+[*, s:str | c:int] -> [*, before:str | after:str]
+word cut_char
+    let s:str c in
+        s c index_of_byte let i in
+            i 0 < if s "" else s.ptr i s.ptr i + 1 + s.len i - 1 - end
+        end
+    end
+end

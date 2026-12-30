@@ -1424,7 +1424,7 @@ word ct-str-kind?
     end
 end
 
-# The inputs its effect gives as a string's two cells (addr:ptr, len:int):
+# The inputs its effect gives as a string's two cells (addr:ptr, len:int, or s:str):
 # bit i + 1 for the length being the i-th cell from the top; bit 0 is always
 # set (0 is: not read yet).
 [* | entry:Entry] -> [* | pairs:int]
@@ -1445,6 +1445,8 @@ word ct-str-pairs
                     let b m in
                         above b m "ptr" ct-str-kind? and if pairs 1 k shl bor pairs! end
                         b m "int" ct-str-kind? above!
+                        # (s:str, or str alone, is both)
+                        b m "str" ct-str-kind? or-if b m fx-trim "str" s= end if 1 k+! pairs 1 k shl bor pairs! end
                     end
                     i 1 - e! 1 k+!
                 end
@@ -1484,7 +1486,7 @@ word ct-asks-ct?
 end
 
 # A word of the program or the library is called from compile-time code:
-# a string where its comment has an address and a length is given as the two
+# a string where its effect has an address and a length, or a str, is given as the two
 # (the word works on cells, as in a program).  The compiler's own words and
 # those for compile-time code only take values as they are, and so does one
 # that asks CT.
@@ -3085,6 +3087,65 @@ word b-lexeme
     end
 end
 
+# The name is one that a let in the list binds.
+[*, l:CtList, a:ptr | n:int] -> [* | bool]
+word inj-let?
+    0 let l:CtList a n on in
+        l.count@ for i in
+            l i list-at Value.payload@ TokenValue.text@ str-text let b m in
+                b m "let" s= if 1 on!
+                elif b m "in" s= if 0 on!
+                elif on b m a n starts_with? and and-if m n == or-if b n + u8@ ':' == end end if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+# A name that a library's word makes and puts in the input (l, its token v) is one of its
+# own file, as if it stood there: when the file was imported `as P`, and so the word
+# running is P.something, a NAME that is no word is P.NAME (after a &, too), and
+# Struct.field@ P.Struct.field@.  A token of the program's own stays as it is, and so does a local.
+[*, l:CtList | v:TokenValue] -> [*, a:ptr | n:int]
+word inj-own
+    let l:CtList v:TokenValue in
+        cs-n @
+        while dup 0 > and-if dup 1 - 8 * ct-cstack + @ 0x4000000000000000 band end do 1 - end
+        dup 0 == if drop v.text@ str-text ret end
+        1 - 8 * ct-cstack + @ v.text@ str-text let e:Entry a n in
+            e.name@ e.name_len@ '.' index_of_byte 0 <= if a n ret end
+            v.at@ and-if v.at@ v.len@ a n s= end if a n ret end
+            a n "&" starts_with? let at in
+                n at - 2 < or-if a at + u8@ let c in c 'A' < c 'Z' > or c 'a' < c 'z' > or and c '_' != and end end if a n ret end
+                a at + n at - '.' index_of_byte let dot in
+                    dot 0 > if
+                        a at + dot kd-find 0 >= if a n ret end
+                    else
+                        a at + n at - find-name if a n ret end
+                        l a at + n at - inj-let? if a n ret end
+                        a at + n at - locals nlocals @ find-in floor @ >= if a n ret end
+                    end
+                    e.name@ e.name_len@ let p m in
+                        # (the longest prefix first: a file imported by one that is)
+                        begin
+                            -1 m+!
+                            while m 0 > and-if p m + u8@ '.' != end do -1 m+! end
+                            m 0 <= if a n ret end
+                            ct-tb-n @ let s in
+                                a at tb-append p m 1 + tb-append a at + n at - tb-append
+                                s tb-take str-text let b k in
+                                    dot 0 > if b at + m 1 + dot + kd-find 0 >= else b at + k at - find-name 0 != end
+                                    if b k ret end
+                                end
+                            end
+                        again
+                    end
+                end
+            end
+        end
+    end
+end
+
 # List (popped): its tokens read next.
 [*] -> [*]
 word b-inject
@@ -3135,7 +3196,7 @@ word b-inject
                 2drop
                 # (a backtick opens or closes a quotation, whose tokens are
                 # in the list too)
-                v TokenValue.text@ str-text pl-off @ pl-off 1 ! >r tb-token r> pl-off swap !
+                l v inj-own pl-off @ pl-off 1 ! >r tb-token r> pl-off swap !
                 tr-tab @ 0 == if "tr-tab" grow-table tr-tab swap ! end
                 tr-tab @ tr-n @ Origin.[]
                 let q:Origin in

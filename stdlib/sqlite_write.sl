@@ -2298,6 +2298,10 @@ word __sq_end
     end
 end
 
+# 1 between sq_begin and its sq_commit or sq_rollback.
+[* | db:Sqlite] -> [* | bool]
+word sq_changing? let db:Sqlite in db __sq_writer let w:_SqWriter in w.open@ end end end
+
 # Undoes the transaction: the file was not touched yet.
 [* | db:Sqlite] -> [*]
 word sq_rollback

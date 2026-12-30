@@ -1,0 +1,168 @@
+# http_workers.sl: the program itself is the server (it is run again for the
+# server and for each worker), and the tests ask it and send it signals.
+import stdlib.sl
+import http_server.sl
+import http_workers.sl
+import process.sl
+import fs.sl
+import str.sl
+import test.sl
+
+global told                     # what the file said when the worker started
+global told_len
+
+[* | x:HttpExchange] -> [*]
+word answer
+    let x:HttpExchange in
+        x req_path let path:str in
+            path "/" streq if x told @ as ptr told_len @ resp_write ret end
+            path "/pid" streq if x resp_buffer getpid as int strbuf_append_int drop ret end
+            path "/slow" streq if 500 async_sleep_ms x "slow" resp_write ret end
+            path "/crash" streq if getpid SIGKILL kill ignore end
+            404 http_refuse
+        end
+    end
+end
+
+# serve PORT FILE WORKERS
+[*] -> [* | exit_code:int]
+word serve
+    3 arg file_read not if 2drop 3 ret end told_len! told!
+    told @ as ptr told_len @ "bad" starts_with? if 4 ret end
+    http_server_new let s:HttpServer in
+        s "127.0.0.1" 2 arg parse_int drop &answer http_listen
+        s 4 arg parse_int drop http_run_workers
+    end
+end
+
+# ---------------------------------------------------------------------------
+
+global the_port
+global the_file
+global the_file_len
+global the_pid
+
+[*] -> [* | name:str]
+word file the_file @ as ptr the_file_len @ end
+
+[* | text:str] -> [*]
+word file_says file 2swap file_write 0 >= assert-true end
+
+# One request, by itself: the body, "" when there is no answer.
+[* | path:str] -> [* | body:str]
+word ask
+    INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if drop 2drop "" ret end as Fd
+    65536 strbuf_new let path:str fd:Fd sb in
+        defer fd sock_close end
+        sb "GET " strbuf_append path strbuf_append " HTTP/1.0\r\n\r\n" strbuf_append strbuf_str let q:str in
+            fd q sock_send_all ignore
+        end
+        sb strbuf_reset drop
+        begin
+            fd sb strbuf_data sb strbuf_len + 4096 syscall.read
+            dup 0 <= if drop break end
+            sb 8 + swap +!
+        again
+        sb strbuf_str 2dup "\r\n\r\n" index_of let all:str at in
+            at 0 < if "" else all.ptr at + 4 + all.len at - 4 - end
+        end
+    end
+end
+
+# Asks until the answer is that text, for 5 s.
+[*, path:str | want:str] -> [* | came:bool]
+word comes_to
+    let path:str want:str in
+        250 for path ask want streq if 1 ret end 20 sleep_ms end
+        0
+    end
+end
+
+[* | sig:int] -> [*]
+word send the_pid @ as Pid swap kill 0 assert= end
+
+[* | workers:str] -> [*]
+word begin_server
+    let workers:str in
+        "l2hw" mkdtemp 0 assert= "said" path_join the_file_len! the_file!
+        "one" file_says
+        # (a port that was free a moment ago)
+        INADDR_LOOPBACK 0 1 tcp_listen as Fd let fd:Fd in fd sock_local_port the_port! fd sock_close end
+        "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg workers cmd_arg
+        cmd_tied
+        fork let cmd pid in
+            pid 0 == if
+                # (what it says is looked at by nobody)
+                "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
+                cmd cmd_exec ignore 127 exit
+            end
+            pid the_pid!
+        end
+    end
+end
+
+[*] -> [* | code:int]
+word ended
+    SIGTERM send
+    file path_dir rm_tree ignore
+    the_pid @ as Pid wait_code
+end
+
+suite "http workers"
+
+test "all of them answer, and one that dies is replaced"
+    "3" begin_server
+    "/" "one" comes_to assert-true
+    "/crash" ask "" assert-str=
+    "/" "one" comes_to assert-true
+    "/crash" ask "" assert-str=
+    "/crash" ask "" assert-str=
+    "/" "one" comes_to assert-true
+    ended 0 assert=
+end
+
+test "SIGHUP starts new ones, and the old ones finish first"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    "two" file_says
+    fork let pid in
+        pid 0 == if "/slow" ask "slow" streq not exit end
+        100 sleep_ms
+        SIGHUP send
+        "/" "two" comes_to assert-true
+        20 for "/" ask "two" assert-str= end
+        pid wait_code 0 assert=
+    end
+    ended 0 assert=
+end
+
+test "new ones that do not start leave the old ones"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    "bad" file_says
+    SIGHUP send
+    300 sleep_ms
+    20 for "/" ask "one" assert-str= end
+    "three" file_says
+    SIGHUP send
+    "/" "three" comes_to assert-true
+    ended 0 assert=
+end
+
+test "a server that cannot start says so with its exit code"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    # (the port is taken)
+    the_pid @ let first in
+        "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg "2" cmd_arg cmd_capture
+        let out:str err:str code in
+            code 1 assert=
+            err "cannot listen on 127.0.0.1:" contains? assert-true
+        end
+        first the_pid!
+    end
+    "/" ask "one" assert-str=
+    ended 0 assert=
+end
+
+word main 1 arg "serve" streq if serve else run-tests end end

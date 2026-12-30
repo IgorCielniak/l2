@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- http_server.sl: an HTTP/1.1 server for the internet, a task a connection, with limits for size, time and connections, answers in pieces, files and a clean end; http_head.sl reads its requests strictly, http_tls.sl adds HTTPS, http_workers.sl several processes and new versions without a lost request. See [docs/reference/stdlib.md](docs/reference/stdlib.md#a-web-server-http_serversl).
+- users.sl: `become_user` gives root's rights up for good, `user_group_id` is a user's own group.
+- taskgroup.sl: `cancel_task` cancels a task of a group from outside. A task of async.sl has larger stacks (OpenSSL's handshake did not fit); they take memory only where they are used.
 - match_pattern.sl: patterns of your own for `match`, made in a line (`match-pattern re str str regex_matches?`) and used as `[re "[0-9]+" | "none"] =>`; it has `starts`, `ends`, `contains`, `above` and `below`. See [docs/reference/control.md](docs/reference/control.md#patterns-of-your-own-in-a-match).
 - `match` is a block word of `stdlib/blocks.sl` too (`clauses`), so a program can give it another name; its code and its speed are the same.
 - lock_guards.sl: `lock-guards jobs_lock jobs jobs_n` says which lock protects which data (globals, or fields of a struct), and a use without the lock is a warning at compile time; `needs-lock LOCK` marks a word whose caller holds it. See [docs/reference/modifiers.md](docs/reference/modifiers.md#data-that-belongs-to-a-lock-lock_guardssl).

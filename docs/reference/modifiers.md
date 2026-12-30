@@ -333,7 +333,7 @@ and what to write:
 
 **Threads and tasks.** `stack-need` gives a little more than the word takes, for the thread's start; it is an
 error when the need cannot be proved. `thread_spawn_sized` rounds up to pages. The stacks of
-a task (async.sl) have a fixed size, which `max-stack data 8192 return 4096 native 32768` covers.
+a task (async.sl) have a fixed size, which `max-stack data 16384 return 16384 native 131072` covers.
 
 **What is not counted.** A signal handler that runs on the same stack, and the defers of the words outside of the promise
 that a `throw` runs. Nothing is looked at with `--check` or `--no-events`, in an eval and in the REPL,

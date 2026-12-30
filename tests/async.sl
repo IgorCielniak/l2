@@ -31,7 +31,7 @@ word main
 
     dup task_status puti cr           # 0 (TASK_READY)
     dup task_stack_base 0 != puti cr  # 1 (non-null)
-    dup task_stack_size puti cr       # 8192
+    dup task_stack_size puti cr       # 16384
     dup task_entry_fn 0 != puti cr    # 1 (non-null fn ptr)
     dup task_data_sp 0 != puti cr     # 1 (non-null)
     dup task_ret_sp as int puti cr           # 0 (not yet started)

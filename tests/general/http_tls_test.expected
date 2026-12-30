@@ -1,0 +1,10 @@
+TAP version 13
+ok 1 - https/answers, and a goodbye
+ok 2 - https/large answers, answers in pieces, files
+ok 3 - https/a request that is refused is told so
+ok 4 - https/clients that speak no TLS, or nothing
+ok 5 - https/http goes to https ("a.dev" "/x/y?z=1" "https://a.dev/x/y?z=1")
+ok 6 - https/http goes to https ("a.dev:80" "/" "https://a.dev/")
+ok 7 - https/http goes to https ("[::1]:80" "/" "https://[::1]/")
+ok 8 - https/http goes to https ("[::1]" "/q" "https://[::1]/q")
+1..8

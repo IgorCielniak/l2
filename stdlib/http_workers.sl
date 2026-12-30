@@ -1,0 +1,437 @@
+# http_workers - http_server.sl in several processes, and new ones without a
+# lost request
+#
+#   word main
+#       http_server_new let s:HttpServer in
+#           s "0.0.0.0" 80 &answer http_listen
+#           "www" http_run_as               # when started as root (optional)
+#           s 0 http_run_workers            # one process a core, until SIGTERM
+#       end
+#   end
+#
+# The process that is started opens the addresses, gives root's rights up when
+# http_run_as says so, and starts the workers: the same program, run again,
+# whose http_run_workers serves.  So `main` runs in each of them: what it does
+# before (open a database, read a file) each worker does for itself.  This one
+# only watches them.
+#
+#   SIGTERM, SIGINT   the end: answers under way are finished first; a second
+#                     one cuts them
+#   SIGHUP            new workers.  They run the program's file as it is now,
+#                     so this is also how a new version or a new certificate
+#                     starts.  The old ones go when all of the new ones serve;
+#                     when a new one does not start, the old ones stay.
+#
+# The addresses stay open all the time, and a connection that nobody has taken
+# yet waits for the next worker: no request is lost by a SIGHUP.  A worker that
+# crashes takes its own connections with it and is started again.
+#
+# Workers share nothing: what one keeps in memory the others do not see.
+
+import stdlib.sl
+import linux.sl
+import errno.sl
+import except.sl
+import quot.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import math.sl
+import hma.sl
+import time.sl
+import async.sl
+import taskgroup.sl
+import process.sl
+import signalfd.sl
+import users.sl
+import http_server.sl
+import short_circuit.sl
+
+[*] -> [* | name:str]
+inline word __hw_env "L2_HTTP_WORKER" end
+
+struct __Worker
+    field pid Pid
+    field ready Fd              # a byte comes when it serves; -1 once that is known
+    field round i64             # which start it belongs to
+    field began i64             # monotonic ms
+    field serves bool
+    field going bool            # it was told to end
+end
+
+struct __Master
+    field server HttpServer*
+    field count i64
+    field workers List(__Worker)
+    field path str              # the program's file
+    field round i64
+    field stopping bool
+    field renewing bool         # a SIGHUP is being done
+    field again bool            # another one came meanwhile
+    field code i64              # the exit code
+end
+
+global __hw_master
+global __hw_user
+global __hw_user_len
+global __hw_ready
+
+[*] -> [* | m:__Master]
+inline word __hw __hw_master @ as __Master end
+
+# The user the workers and this process run as, once the addresses are open.
+# Nothing happens when the program was not started as root.
+[* | name:str] -> [*]
+word http_run_as __hw_user_len! __hw_user! end
+
+[*] -> [* | ms:int]
+word __hw_now monotonic_ns 1000000 / end
+
+# The file this program was started from, by its name: it may be another file
+# by the time a worker is started.
+[*] -> [* | path:str]
+word __hw_program
+    4096 halloc let buf in
+        "/proc/self/exe\0" drop buf 4096 syscall.readlink 0 max buf swap
+    end
+end
+
+# How many processors this process may use.
+[*] -> [* | n:int]
+word __hw_cpus
+    128 alloc let m in
+        defer m 128 free end
+        m 128 memzero
+        0 128 m syscall.sched_getaffinity 0 <= if 1 ret end
+        0 16 for i in m i 8 * + @ popcount + end
+        1 max
+    end
+end
+
+# "http: " and a line on stderr.
+[*, what:str, pid:int | why:str] -> [*]
+word __hw_say
+    let what:str pid why:str in
+        128 strbuf_new let sb in
+            defer sb strbuf_free end
+            sb "http: " strbuf_append what strbuf_append
+            pid if ' ' strbuf_append_char pid strbuf_append_int end
+            why.len if ": " strbuf_append why strbuf_append end
+            '\n' strbuf_append_char strbuf_str ewrite_buf
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  In a worker
+# ---------------------------------------------------------------------------
+
+# Tells the process that started this one that requests are taken.
+[*] -> [*]
+word __hw_tell_ready
+    1 let one in __hw_ready @ as Fd &one 1 syscall.write drop end
+    __hw_ready @ as Fd close ignore
+end
+
+# The next number of a text "12 13 ...", and what is behind it.
+[* | text:str] -> [*, rest:str | n:int]
+word __hw_number ' ' str_cut drop 2swap parse_int drop end
+
+# Serves on the sockets that were handed over: "PARENT READY SOCKET...".
+[*, s:HttpServer | said:str] -> [* | exit_code:int]
+word __hw_work
+    let s:HttpServer said:str in
+        said __hw_number drop said!
+        said __hw_number __hw_ready! said!
+        s.listeners@ let l:HttpListener in
+            while l do
+                # (the new program has more addresses than the one that watches)
+                said.len 0 == if
+                    "a new address needs a whole restart" 0 "" __hw_say 1 ret
+                end
+                said __hw_number as Fd l.socket! said!
+                l.next@ l!
+            end
+        end
+        # (it goes when the one that watches is gone: PR_SET_PDEATHSIG)
+        1 SIGTERM 0 0 0 syscall.prctl drop
+        &__hw_tell_ready s.ready!
+        s http_run
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  In the process that watches
+# ---------------------------------------------------------------------------
+
+# A descriptor that a program started from here gets too.
+[* | fd:Fd] -> [*]
+word __hw_hand_over F_SETFD 0 syscall.fcntl drop end
+
+# The new process becomes a worker.
+[*, m:__Master | ready:Fd] -> [*]
+word __hw_become
+    let m:__Master ready:Fd in
+        # (a group of its own: Ctrl-C is for the one that watches, which tells)
+        0 0 syscall.setpgid drop
+        SIGTERM sig_unblock drop SIGINT sig_unblock drop SIGHUP sig_unblock drop SIGCHLD sig_unblock drop
+        64 strbuf_new getppid as int strbuf_append_int ' ' strbuf_append_char ready as int strbuf_append_int
+        let said in
+            ready __hw_hand_over
+            m.server@ HttpServer.listeners@ let l:HttpListener in
+                while l do
+                    l.socket@ __hw_hand_over
+                    said ' ' strbuf_append_char l.socket@ as int strbuf_append_int drop
+                    l.next@ l!
+                end
+            end
+            m.path@ cmd_new
+            argc 1 - for i in i 1 + arg cmd_arg end
+            __hw_env said strbuf_str cmd_env
+            cmd_exec let err in
+                "cannot start" 0 err neg strerror __hw_say
+            end
+        end
+        127 exit
+    end
+end
+noreturn
+
+# Starts a worker: its record, or 0 when there can be none.
+[* | m:__Master] -> [* | w:__Worker]
+word __hw_start
+    0 let m:__Master fds in
+        &fds O_CLOEXEC syscall.pipe2 0 < if 0 ret end
+        &fds u32@ as Fd &fds 4 + u32@ as Fd let from:Fd to:Fd in
+            fork let pid:Pid in
+                pid 0 == if m to __hw_become end
+                to close ignore
+                pid 0 < if from close ignore 0 ret end
+                from set_nonblocking drop
+                __Worker.size halloc as __Worker let w:__Worker in
+                    w __Worker.size memzero
+                    pid w.pid!  from w.ready!  m.round@ w.round!  __hw_now w.began!
+                    m.workers@ w da_push m.workers!
+                    w
+                end
+            end
+        end
+    end
+end
+
+# Waits until the worker serves: 0 when it ended before that.
+[* | w:__Worker] -> [* | serves:bool]
+word __hw_wait_ready
+    0 let w:__Worker byte in
+        w.ready@ &byte 1 async_read 1 == let ok in
+            w.ready@ close ignore
+            -1 as Fd w.ready!
+            ok w.serves!
+            ok
+        end
+    end
+end
+
+# Tells the worker to end, once.
+[* | w:__Worker] -> [*]
+word __hw_dismiss
+    let w:__Worker in
+        w.going@ not if 1 w.going! w.pid@ SIGTERM kill ignore end
+    end
+end
+
+# How many workers are there to stay.
+[*] -> [* | n:int]
+word __hw_staying
+    0 __hw __Master.workers@ let all in
+        all da_len for i in all i da_get __Worker.going@ not + end
+    end
+end
+
+# Starts workers in the place of those that are missing.  When one ended right
+# after it was started, the next is not started at once: the reason may last.
+[* | wait_ms:int] -> [*]
+word __hw_replace
+    __hw let wait_ms m:__Master in
+        wait_ms async_sleep_ms
+        # (while new ones are being started, __hw_renew does this at its end)
+        while m.stopping@ m.renewing@ or not and-if __hw_staying m.count@ < end do
+            m __hw_start dup 0 == if drop break end
+            __hw_wait_ready not if 1000 async_sleep_ms end
+        end
+    end
+end
+
+# Whether all is over: told to stop, and the last worker gone.
+[*] -> [*]
+word __hw_over?
+    __hw let m:__Master in
+        m.stopping@ m.workers@ da_len 0 == and if task_group_current task_group_cancel end
+    end
+end
+
+# A worker has ended.
+[*, w:__Worker | status:int] -> [*]
+word __hw_ended
+    __hw let w:__Worker status m:__Master in
+        w.going@ m.stopping@ or not if
+            "worker" w.pid@ as int status wifsignaled if status wtermsig signal_name else "it ended" end __hw_say
+            # (one that never served is __hw_renew's or the start's affair)
+            w.serves@ if
+                __hw_now w.began@ - 1000 < if 1000 else 0 end let ms in
+                    q( ms | ms __hw_replace ) task_start
+                end
+            end
+        end
+    end
+end
+
+# Takes the ended workers off the list.
+[*] -> [*]
+word __hw_reap
+    __hw let m:__Master in
+        begin
+            -1 as Pid WNOHANG waitpid let pid status in
+                pid 0 <= if break end
+                -1 m.workers@ da_len for i in
+                    m.workers@ i da_get __Worker.pid@ pid == if drop i end
+                end
+                let at in
+                    at 0 >= if
+                        m.workers@ at da_remove nip let w:__Worker in
+                            w status __hw_ended
+                            # (its task may still wait for its byte)
+                            w.ready@ 0 < if w hfree end
+                        end
+                    end
+                end
+            end
+        again
+        __hw_over?
+    end
+end
+
+# Starts `count` workers, one after the other: 0 as soon as one does not serve.
+[*] -> [* | ok:bool]
+word __hw_start_all
+    __hw let m:__Master in
+        m.count@ for
+            m.stopping@ if 0 ret end
+            m __hw_start let w:__Worker in
+                w 0 == if 0 ret end
+                w __hw_wait_ready not if 0 ret end
+            end
+        end
+        1
+    end
+end
+
+# SIGHUP: new workers, then the old ones go.
+[*] -> [*]
+word __hw_renew
+    __hw let m:__Master in
+        m.renewing@ if 1 m.again! ret end
+        1 m.renewing!
+        begin
+            0 m.again!
+            m.round@ 1 + m.round!
+            __hw_start_all let ok in
+                m.stopping@ if ret end
+                ok not if "the new program does not start, the old one goes on" 0 "" __hw_say end
+                m.workers@ da_len for i in
+                    m.workers@ i da_get let w:__Worker in
+                        w.round@ m.round@ == ok != if w __hw_dismiss end
+                    end
+                end
+            end
+            m.again@ not if break end
+        again
+        0 m.renewing!
+        0 __hw_replace
+    end
+end
+
+# SIGTERM or SIGINT.
+[*] -> [*]
+word __hw_stop
+    __hw let m:__Master in
+        1 m.stopping!
+        m.workers@ da_len for i in m.workers@ i da_get __Worker.pid@ SIGTERM kill ignore end
+        __hw_over?
+    end
+end
+
+# Calls the word for each of the signals that comes.
+[*, sig:int | what:ptr( -> )] -> [*]
+word __hw_on
+    swap signalfd_new let what fd:Fd in
+        defer fd close ignore end
+        begin
+            fd await_readable
+            while fd signalfd_read 0 > do what call end
+        again
+    end
+end
+
+# The first start: the end when it fails.
+[*] -> [*]
+word __hw_begin
+    __hw_start_all not if
+        __hw let m:__Master in
+            m.stopping@ not if 1 m.code! __hw_stop end
+        end
+    end
+end
+
+# Watches the workers until they have ended: the exit code.
+[*, s:HttpServer | count:int] -> [* | exit_code:int]
+word __hw_watch
+    __Master.size halloc as __Master let s:HttpServer count m:__Master in
+        m __Master.size memzero
+        m __hw_master!
+        s m.server!  count m.count!
+        8 da_new as List(__Worker) m.workers!
+        __hw_program m.path!
+        s.listeners@ let l:HttpListener in
+            while l do
+                l _http_listener_open_or_say not if 1 ret end
+                l.next@ l!
+            end
+        end
+        __hw_user @ if
+            syscall.geteuid 0 == if
+                __hw_user @ as ptr __hw_user_len @ become_user let res in
+                    res 0 < if "cannot become the user" 0 res neg strerror __hw_say 1 ret end
+                end
+            end
+        end
+        # (what it says may have nobody to read it)
+        SIGPIPE signal_ignore drop
+        task-group
+            q( SIGCHLD &__hw_reap __hw_on ) task_start
+            q( SIGHUP &__hw_hup __hw_on ) task_start
+            q( SIGTERM &__hw_stop __hw_on ) task_start
+            q( SIGINT &__hw_stop __hw_on ) task_start
+            q( __hw_begin ) task_start
+        end
+        m.code@
+    end
+end
+
+# (a SIGHUP is done in a task of its own: signals are heard meanwhile)
+[*] -> [*]
+word __hw_hup q( __hw_renew ) task_start end
+
+# Serves in `count` processes (0: one a processor) until SIGTERM or SIGINT: the
+# exit code, 1 when an address cannot be opened or no worker starts.
+[*, s:HttpServer | count:int] -> [* | exit_code:int]
+word http_run_workers
+    let s:HttpServer count in
+        # (a program that a worker starts has the variable too, but is no child
+        # of the one that watches)
+        __hw_env getenv let said:str known in
+            known and-if said __hw_number nip nip getppid as int == end if s said __hw_work ret end
+        end
+        s count 0 <= if __hw_cpus else count end __hw_watch
+    end
+end

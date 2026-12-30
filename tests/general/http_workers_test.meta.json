@@ -1,0 +1,10 @@
+{
+  "description": "http_workers.sl: workers that die, new ones on SIGHUP, ones that do not start, the end",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  },
+  "native_only": true
+}

@@ -86,7 +86,7 @@ word serve
                 # (it does not outlive its test: PR_SET_PDEATHSIG)
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 # (what it says about errors is not the test's output)
-                2 close ignore
+                "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
                 s http_run exit
             end
             pid the_server_pid!

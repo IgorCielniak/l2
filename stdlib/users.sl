@@ -2,6 +2,7 @@
 #
 #   1000 user_name 2dup puts str_free         # ada
 #   "ada" user_id if puti cr else drop end    # 1000
+#   "www" become_user                         # root's rights given up for good
 #
 # From /etc/passwd and /etc/group, read again by each call.  For many numbers read
 # the file once and ask its text:
@@ -16,6 +17,9 @@ import stdlib.sl
 import str.sl
 import scan.sl
 import fs.sl
+import linux.sl
+import errno.sl
+import short_circuit.sl
 
 # The number in a line's rest behind the name (x:ID:...).
 [* | rest:str] -> [*, id:int | ok:bool]
@@ -82,3 +86,43 @@ word user_id "/etc/passwd" __users_id end
 # The number of the group with the name.
 [* | name:str] -> [*, gid:int | found:bool]
 word group_id "/etc/group" __users_id end
+
+# The number of the user's own group.
+[* | name:str] -> [*, gid:int | found:bool]
+word user_group_id
+    "/etc/passwd" __users_text let name:str text:str in
+        defer text str_free end
+        text let rest:str in
+            while rest.len do
+                rest scan_line rest! ':' str_cut drop let its:str fields:str in
+                    # (x:UID:GID:...)
+                    its name streq if
+                        fields ':' str_cut drop 2swap 2drop ':' str_cut drop 2swap 2drop
+                        ':' str_cut drop 2drop parse_int ret
+                    end
+                end
+            end
+        end
+        0 0
+    end
+end
+
+# Makes the process one of that user, in the user's own group and no other, for
+# good: 0, -ENOENT for a name that is not known, or the negative errno of what
+# was refused (only root may do it).  For a server that is started as root to
+# open a port below 1024.  Not once threads run: it is for the one that calls.
+[* | name:str] -> [* | res:int]
+word become_user
+    let name:str in
+        name user_id name user_group_id let uid known gid grouped in
+            known grouped and not if ENOENT neg ret end
+            0 0 syscall.setgroups dup 0 < if ret end drop
+            gid gid gid syscall.setresgid dup 0 < if ret end drop
+            uid uid uid syscall.setresuid dup 0 < if ret end drop
+            # (it must not be able to come back)
+            uid 0 != and-if 0 0 0 syscall.setresuid 0 == end if EPERM neg ret end
+            0
+        end
+    end
+end
+must-use

@@ -66,7 +66,7 @@ struct HttpTransport
     field open ptr(HttpConn -> bool)                # before the first request
     field read ptr(HttpConn ptr int -> int)         # how many, 0 or less: over
     field write ptr(HttpConn ptr int -> bool)       # all of them
-    field close ptr(HttpConn -> )
+    field close ptr(HttpConn -> )                   # may be called twice
 end
 
 struct HttpListener
@@ -76,6 +76,7 @@ struct HttpListener
     field handler ptr(HttpExchange -> )
     field transport HttpTransport*  # 0: plain
     field data ptr              # the transport's
+    field acceptor TaskCall*
 end
 
 struct HttpServer
@@ -162,9 +163,9 @@ const __HTTP_BEHIND 4096
 #  Setting up
 # ---------------------------------------------------------------------------
 
-# A server with the limits above and no listener.  It lives as long as the
-# program.
-[*] -> [* | s:HttpServer]
+# A server with the limits above and no listener.  Most live as long as their
+# program; http_server_free is for one that does not.
+[*] -> [* | own s:HttpServer]
 word http_server_new
     HttpServer.size halloc as HttpServer let s:HttpServer in
         s HttpServer.size memzero
@@ -201,6 +202,39 @@ word http_listener_open
         l.address.addr 4096 tcp_listen_sa
         dup 0 < if ret end
         as Fd dup l.socket! set_nonblocking
+    end
+end
+
+# Opens the listener when it is not open: 0 when that fails, which is said on
+# stderr.
+[* | l:HttpListener] -> [* | ok:bool]
+word _http_listener_open_or_say
+    let l:HttpListener in
+        l.socket@ 0 >= if 1 ret end
+        l http_listener_open let res in
+            res 0 >= if 1 ret end
+            "http_server: cannot listen on " ewrite_buf
+            SOCKADDR_TEXT_SIZE halloc let text in
+                l.address.addr text sockaddr_format ewrite_buf
+                text hfree
+            end
+            ": " ewrite_buf res neg strerror eputs
+            0
+        end
+    end
+end
+
+# Closes the listeners and frees the server, once http_run has returned.
+[* | s:HttpServer] -> [*]
+word http_server_free
+    let s:HttpServer in
+        s.listeners@ let l:HttpListener in
+            while l do
+                l.socket@ 0 >= if l.socket@ sock_close end
+                l l.next@ l! hfree
+            end
+        end
+        s hfree
     end
 end
 
@@ -859,6 +893,8 @@ word __http_drain
     let c:HttpConn in
         HttpPhase.closing c.phase!
         c 1000 __http_allow
+        # (its goodbye comes before the end of what is sent)
+        c.listener@ HttpListener.transport@ let t:HttpTransport in t if c t.close@ call end end
         c.socket@ SHUT_WR sock_shutdown ignore
         while c.socket@ c.room@ http_server HttpServer.head_most@ async_read 0 > do end
     end
@@ -978,17 +1014,27 @@ word __http_acceptor
     end
 end
 
-# Takes no more connections.  Those between two requests end; one that has not
-# sent its first may still do so.
+# How long a connection between two requests stays when the server ends.  Its
+# client may just be sending the next one: that is still answered.
+const __HTTP_LAST_MS 1000
+
+# Takes no more connections, and ends those that are open after their next
+# answer.  One between two requests ends in a second, one that has not sent its
+# first may still do so.
 [*] -> [*]
 word http_stop
     http_server let s:HttpServer in
         s.stopping@ if __now_ms s.stop_at! ret end
         1 s.stopping!
         __now_ms s.stop_ms@ + s.stop_at!
+        s.listeners@ let l:HttpListener in
+            while l do l.acceptor@ task_cancel l.next@ l! end
+        end
         s.conns@ let c:HttpConn in
             while c do
-                c.phase@ HttpPhase.idle == c.requests@ 0 > and if c __http_cut end
+                c.phase@ HttpPhase.idle == c.requests@ 0 > and if
+                    c.deadline@ __now_ms __HTTP_LAST_MS + min c.deadline!
+                end
                 c.next@ c!
             end
         end
@@ -1049,14 +1095,7 @@ word http_run
         s __http_server_now!
         s.listeners@ let l:HttpListener in
             while l do
-                l.socket@ 0 < if
-                    l http_listener_open dup 0 < if
-                        "http_server: cannot listen on " ewrite_buf
-                        64 halloc let text in l.address.addr text sockaddr_format ewrite_buf text hfree end
-                        ": " ewrite_buf neg strerror eputs
-                        1 ret
-                    end drop
-                end
+                l _http_listener_open_or_say not if 1 ret end
                 l.next@ l!
             end
         end
@@ -1067,7 +1106,7 @@ word http_run
                 q( interrupt | interrupt __http_signal ) task_start
                 s.listeners@ let l:HttpListener in
                     while l do
-                        q( l | l __http_acceptor ) task_start
+                        q( l | l __http_acceptor 0 ) task_call l.acceptor!
                         l.next@ l!
                     end
                 end

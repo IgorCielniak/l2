@@ -46,6 +46,8 @@ import http.sl
 import http_async.sl
 import http_head.sl
 import http_server.sl
+import http_tls.sl
+import http_workers.sl
 import import_data.sl
 import ini.sl
 import inotify.sl

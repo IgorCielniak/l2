@@ -31,6 +31,7 @@ effect.
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_join`, which always joins; `path_from` for a path that may be absolute, as an argument or an import, and is then taken as it is; `path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
+| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
@@ -1490,6 +1491,118 @@ A server answers `/metrics` with `metrics_http.sl`: after reading a request,
 `req fd metrics_answer` (`[*, req:ptr | fd:Fd] -> [* | bool]`) answers it and gives 1, or gives 0 when
 it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
 can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
+
+## A web server (`http_server.sl`)
+
+`http_server.sl` answers HTTP/1.1 requests with a word of yours. Each connection is a task of
+`async.sl`, so the word reads as if it waited for its client while the others are served.
+
+```l2
+import stdlib.sl
+import http_server.sl
+
+[* | x:HttpExchange] -> [*]
+word answer
+    let x:HttpExchange in
+        x req_path "/" streq not if 404 http_refuse end
+        x "text/html; charset=utf-8" resp_type
+        x "<h1>Hello</h1>" resp_write
+    end
+end
+
+word main
+    http_server_new let s:HttpServer in
+        s "127.0.0.1" 8080 &answer http_listen
+        s http_run                      # until SIGTERM or SIGINT
+    end
+end
+```
+
+What is asked:
+
+| Word | Effect | |
+|---|---|---|
+| `req_method`, `req_path`, `req_query`, `req_host` | `[* \| x:HttpExchange] -> [* \| str]` | as they were sent: the path is still percent-encoded |
+| `req_field` | `[*, x:HttpExchange \| name:str] -> [*, value:str \| found:bool]` | a header |
+| `req_body` | `[* \| x:HttpExchange] -> [* \| body:str]` | the whole body, good until the word returns |
+| `req_read` | `[*, x:HttpExchange, buf:ptr \| n:int] -> [* \| n:int]` | the next bytes of a body of any size, 0 at its end |
+| `req_peer`, `req_secure?` | `[* \| x:HttpExchange] -> [* \| ...]` | the client's address; whether it came over TLS |
+
+The answer:
+
+| Word | Effect | |
+|---|---|---|
+| `resp_status` | `[*, x:HttpExchange \| status:int] -> [*]` | 200 when it is not set |
+| `resp_type`, `resp_header` | `[*, x:HttpExchange, name:str \| value:str] -> [*]` | a value with a line's end in it is an error, not a second header |
+| `resp_write` | `[*, x:HttpExchange \| text:str] -> [*]` | adds to the body |
+| `resp_flush` | `[* \| x:HttpExchange] -> [*]` | sends what there is; the rest follows in chunks |
+| `resp_file` | `[*, x:HttpExchange, file:Fd, first:int \| count:int] -> [*]` | a part of a file is the body |
+| `resp_redirect` | `[*, x:HttpExchange \| where:str] -> [*]` | 303 |
+| `http_refuse` | `[* \| status:int] -> [*]` | ends the word with an error page |
+
+- An error that the word throws and does not catch is a 500 page, and a line on stderr. When a
+  part of the answer is out already, the connection is cut, so that the client sees that
+  something is missing.
+- `HttpServer.on_error` is a word that makes the error pages, `HttpServer.log` one that is
+  called when an answer is out.
+- When a client leaves or is too slow, the task ends where it waits, and its `defer`s run.
+
+### Limits
+
+They are fields of `HttpServer`, set before `http_run`:
+
+| Field | At first | |
+|---|---|---|
+| `head_most`, `body_most` | 16 KB, 1 MB | a request's head; a body that `req_body` takes |
+| `connections`, `per_address` | 1024, 100 | at once in a process; from one address of them |
+| `head_ms` | 10 s | for a whole head, however it is sent |
+| `move_ms` | 30 s | for the next piece of a body or an answer |
+| `idle_ms` | 60 s | between two requests of a connection |
+| `answer_ms` | 60 s | for the word to send something (`http_allow` gives it more) |
+| `stop_ms` | 30 s | for the answers under way when the server ends |
+
+When all connections are taken, the one that has waited longest for a next request ends, and new
+ones wait in the kernel meanwhile.
+
+`http_head.sl` reads the requests. Where the standard lets a server guess (a line that ends in
+`\n` alone, two lengths, a blank before a colon) it refuses, since two programs that guess
+differently can be made to take a part of one request for another one. It can be used alone:
+`http_head_parse` needs nothing but the bytes.
+
+### HTTPS
+
+```sl
+import http_tls.sl
+
+s "0.0.0.0" 443 "cert.pem" "key.pem" &answer https_listen not if 1 exit end
+s "0.0.0.0" 80 &http_to_https http_listen
+```
+
+The program is linked with OpenSSL then. Without the import it is not.
+
+### Several processes
+
+A server uses one processor. `http_workers.sl` starts one for each:
+
+```sl
+import http_workers.sl
+
+s "0.0.0.0" 80 &answer http_listen
+"www" http_run_as               # when it was started as root, to open port 80
+s 0 http_run_workers            # 0: one a processor
+```
+
+The process that you start opens the addresses and watches. The workers are the same program, run
+again, so what `main` does before `http_run_workers` each does for itself, and they share no
+memory.
+
+| Signal | |
+|---|---|
+| SIGTERM, SIGINT | the end, after the answers under way; a second one cuts these |
+| SIGHUP | new workers, from the program's file as it is now: a new version, or a new certificate. The old ones finish and go. When a new one does not start, the old ones stay |
+
+No request is lost by a SIGHUP: a connection that nobody has taken yet waits for the next worker,
+and a client that is just sending still gets its answer. A worker that crashes is started again.
 
 ## Structs of arrays (`soa.sl`)
 

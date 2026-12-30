@@ -91,14 +91,16 @@ import short_circuit.sl
 # ── Constants ─────────────────────────────────────────────────
 
 # Per-task stack sizes: data stack, return stack, native stack.
-const ASYNC_STACK_SIZE 8192
-const ASYNC_RSTACK_SIZE 4096
-const ASYNC_NATIVE_STACK_SIZE 32768
+# (The memory of a page is there once it is used: a task that needs little costs
+# as little as with small ones.  OpenSSL's handshake takes more than 32 KB.)
+const ASYNC_STACK_SIZE 16384
+const ASYNC_RSTACK_SIZE 16384
+const ASYNC_NATIVE_STACK_SIZE 131072
 # The three in one allocation per task, a page no access is allowed to
 # before each (so going past a stack's end faults, not writes into the
 # next): guard, data stack, guard, return stack, guard, native stack.
 const ASYNC_GUARD_SIZE 4096
-const ASYNC_BLOCK_SIZE 57344
+const ASYNC_BLOCK_SIZE 176128
 
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
 [* | addr:ptr] -> [*]

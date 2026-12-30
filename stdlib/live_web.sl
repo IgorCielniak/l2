@@ -383,6 +383,6 @@ immediate
 compile-only
 
 [*] -> [*]
-word __lv-on list-new ct-parser-current "_live-check" token-with-lexeme list-append ct-parser-inject-end end
+word __lv-on `_live-check` syntax>list ct-parser-inject-end end
 compile-only
 compile-time __lv-on

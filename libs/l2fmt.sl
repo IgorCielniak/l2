@@ -55,8 +55,9 @@ global __lf_mids         # those that go on with one as `else` and `do` do,
 global __lf_chains       # those that do as `elif` does,
 global __lf_thens        # and the words after their conditions
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
-global __lf_page        # in a page (html.sl), whose text stays as it is: 1 in its first line, whose ( )
-                        # may go on over lines, 2 after it (0: not in one)
+global __lf_page        # in a page (html.sl) or a query (sqlite_tables.sl), whose text stays as it is: 1 in
+                        # its first line, whose ( ) may go on over lines, 2 after it (0: not in one)
+global __lf_texts       # the words that start one: 1 page, 2 query (the text defines no word of the name)
 global __lf_page_col    # the column it starts at, where its `end` is
 global __lf_page_open   # how many ( are open in its first line
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
@@ -737,7 +738,7 @@ end
 [*, addr:ptr, len:int | line:any] -> [* | depth:int]
 word l2fmt_block __lf_lineno! __lf_track __lf_depth end
 
-# A line of a page (html.sl): `page NAME(...)`, formatted as others are; its
+# A line of a page (html.sl) or a query (sqlite_tables.sl): `page NAME(...)`, formatted as others are; its
 # text, written as it is (1); and its `end`, at the start of a line as `page` is.
 [*, addr:ptr | len:int] -> [* | written:bool]
 word __lf_page_line?
@@ -745,8 +746,11 @@ word __lf_page_line?
         a n __lf_lstrip_blank __lf_rstrip let t tn in
             __lf_page @ 0 == if
                 __lf_quote @ __lf_asm @ or if 0 ret end
-                t tn "page " starts_with? not if 0 ret end
-                t 5 + tn 5 - __lf_lstrip_blank dup 0 == if 2drop 0 ret end
+                __lf_top is? [0 | 'P'] not if 0 ret end
+                t tn "page " starts_with? __lf_texts @ 1 band and if 5
+                elif t tn "query " starts_with? __lf_texts @ 2 band and if 6
+                else 0 ret end
+                let m in t m + tn m - end __lf_lstrip_blank dup 0 == if 2drop 0 ret end
                 # (a name, then nothing or its values)
                 0 while 2dup > and-if 2 pick over + u8@ dup 32 > swap '(' != and end do 1 + end
                 let p pn k in
@@ -787,7 +791,8 @@ end
 word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm! 0 __lf_eff_end!
-        a n "word page" __lf_defines? if -1 else 0 end __lf_page!
+        0 __lf_page!
+        a n "page" __lf_defines? if 0 else 1 end a n "query" __lf_defines? if 0 else 2 end bor __lf_texts!
         a n l2fmt_blocks_start
         n n 4 / + 64 + strbuf_new __lf_out!
         a n lines

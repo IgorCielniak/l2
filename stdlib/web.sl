@@ -757,7 +757,7 @@ word routes
                     all list-length for i in waiting all i list-get list-append drop end
                     "web-routes" waiting ct-store-set
                 end
-                list-new name "_routes-check" token-with-lexeme list-append ct-parser-inject-end
+                `_routes-check` syntax>list ct-parser-inject-end
             end
         end
     end

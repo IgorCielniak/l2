@@ -412,6 +412,30 @@ test "the repository's tokens are kept"
     end
 end
 
+test "a value called page, and a query's text"
+    "[* | page:ptr] -> [*]
+word w
+      let page in
+  page  if 1  drop end
+end
+end
+query  a(n:int)  ->  List(A)
+   SELECT  *   FROM t
+      WHERE a={ n }
+end
+" format "[* | page:ptr] -> [*]
+word w
+    let page in
+        page if 1 drop end
+    end
+end
+query a(n:int) -> List(A)
+   SELECT  *   FROM t
+      WHERE a={ n }
+end
+" assert-str=
+end
+
 test "a page's text stays as it is, its first line and its `end` do not"
     "page  a(x:int,   # it's (
   y:int)

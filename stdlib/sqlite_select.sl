@@ -675,8 +675,8 @@ grammar _SqSelectSql with q:SqSelect
         (K_WHEN w:expr K_THEN t:expr { q n w __sqs_add q n t __sqs_add })+
         (K_ELSE e:expr { e n.c! q n e __sqs_deepen })? K_END { n }
     rule case_new -> SqSelectNode = { q SqSelectOp.choice "" __sqs_named }
-    rule type "a type" -> str = <word+ ("(" "-"? number ("," "-"? number)? ")")?>
-    rule word -> str = plain
+    rule type "a type" -> str = <part+ ("(" "-"? number ("," "-"? number)? ")")?>
+    rule part -> str = plain
     rule name "a name" -> str = plain / quoted { let a:str in q a __sqs_unquote end }
     rule string "a text" -> str = text { let a:str in q a __sqs_unquote end }
     token hexadecimal "a number" = "0" [xX] <[0-9a-fA-F]+> !letter

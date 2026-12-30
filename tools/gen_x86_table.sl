@@ -1193,7 +1193,7 @@ word table-text
         notice lines
         let ls in
             ls strlist_len for j in
-                j ls swap strlist_get "    # " 2swap str_cat rtrim strbuf_append 10 strbuf_append_char
+                j ls swap strlist_get "    # " 2swap str_cat let line:str in line rtrim strbuf_append 10 strbuf_append_char line str_free end
             end
             ls strlist_free
         end

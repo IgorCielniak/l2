@@ -174,14 +174,14 @@ word strbuf_append
             sb 8 + n +!
             sb ret
         end
-        sb strbuf_data
-        sb n strbuf_reserve
-        # a source inside the buffer follows it when it moved
-        over sb strbuf_data != if
-            src 2 pick - dup sb strbuf_len u< if sb strbuf_data + src! else drop end
+        # (a source inside the buffer is where the buffer is after it grew; two
+        # calls, so that -W memory sees that src is only read)
+        src sb strbuf_data - sb n strbuf_reserve drop let off in
+            sb strbuf_data sb strbuf_len +
+            off sb strbuf_len u< if sb strbuf_data off + n memcpy else src n memcpy end
+            2drop
         end
-        nip
-        dup strbuf_data over strbuf_len + src n memcpy 2drop
+        sb
         dup 8 + over strbuf_len n + !
     end
 end

@@ -218,7 +218,7 @@ word add-tree
                             f fn slurp
                             let a n in
                                 "./" q qn str_cat let e en in g_tar @ e en f fn file_mode 0o755 band g_date @ 48 a n tar-entry g_tar! e en str_free end
-                                g_sums @ a n md5-hex strbuf_append "  " strbuf_append q qn strbuf_append 10 strbuf_append_char g_sums!
+                                a n md5-hex let sum:str in g_sums @ sum strbuf_append sum str_free end "  " strbuf_append q qn strbuf_append 10 strbuf_append_char g_sums!
                                 n 1023 + 1024 / g_size+!
                                 a n str_free
                             end

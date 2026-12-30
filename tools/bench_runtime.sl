@@ -325,7 +325,9 @@ word main
                                             results stem stn entry json_set drop
                                         end
                                     end
+                                    exe exen str_free base basen str_free
                                 end
+                                src srcn str_free
                             end
                         end
                         drop

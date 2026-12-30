@@ -289,6 +289,10 @@ end
 [*, path:ptr | path_len:int] -> [* | bool]
 word there? 2dup is_symlink? if 2drop 1 else exists? end end
 
+# DIR/files/NAME, a new string.
+[*, dir:str | name:str] -> [* | path:str]
+word in-files "files/" 2swap str_cat let name:str in name path_join name str_free end end
+
 # The two paths change places; one that is not there comes to be there, and
 # the other goes.  0 or a negative errno.
 [*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | res:any]
@@ -326,17 +330,21 @@ word swap-with
         let done bad badn res in
             fl strlist_len 1 + for i in
                 i fl strlist_len < if
-                    g_prefix @ g_prefixn @ fl i strlist_get path_join o on "files" path_join fl i strlist_get path_join
+                    g_prefix @ g_prefixn @ fl i strlist_get path_join o on fl i strlist_get in-files
                 else g_share @ g_sharen @ o on "share" path_join end
                 let a an b bn in
                     a an b bn exchange res!
-                    res if "cannot put " a an str_cat " in place: " str_cat res neg strerror str_cat badn! bad! break end
+                    res if 64 strbuf_new "cannot put " strbuf_append a an strbuf_append " in place: " strbuf_append res neg strerror strbuf_append strbuf_detach badn! bad! end
+                    a an str_free b bn str_free
+                    res if break end
                     1 done+!
                 end
             end
             badn if
                 done for i in
-                    g_prefix @ g_prefixn @ fl i strlist_get path_join o on "files" path_join fl i strlist_get path_join exchange drop
+                    g_prefix @ g_prefixn @ fl i strlist_get path_join o on fl i strlist_get in-files let to:str from:str in
+                        to from exchange drop to str_free from str_free
+                    end
                 end
             end
             bad badn
@@ -443,10 +451,14 @@ word install-commit
                 nw nwn "files" path_join mkdir_p 0 < if "cannot make " nw nwn str_cat fail end
                 "cp" cmd_new "-a" cmd_arg sh shn cmd_arg nw nwn "share" path_join cmd_arg run-shown
                 fl strlist_len for i in
-                    nw nwn "files" path_join fl i strlist_get path_join
-                    let t tn in
-                        t tn path_dir mkdir_p ignore
-                        "cp" cmd_new "-a" cmd_arg st stn g_prefix @ g_prefixn @ str_cat fl i strlist_get path_join cmd_arg t tn cmd_arg run-shown bor
+                    nw nwn fl i strlist_get in-files st stn g_prefix @ g_prefixn @ str_cat
+                    let to:str dir:str in
+                        dir fl i strlist_get path_join let from:str in
+                            to path_dir mkdir_p ignore
+                            "cp" cmd_new "-a" cmd_arg from cmd_arg to cmd_arg run-shown bor
+                            from str_free
+                        end
+                        to str_free dir str_free
                     end
                 end
                 if nw nwn rm_tree ignore "cannot copy the new version beside the old one: the old one stays" fail end

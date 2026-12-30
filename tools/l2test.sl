@@ -2280,7 +2280,7 @@ word script-stdout
                     ls strlist_len r@ -
                     let i in
                         ls i strlist_get 2dup trim mk mkn streq if 2drop else
-                            mk mkn "" replace sb -rot strbuf_append drop
+                            mk mkn "" replace let kept:str in sb kept strbuf_append drop kept str_free end
                             i 1 + ls strlist_len < t tn "\n" ends_with? or if sb 10 strbuf_append_char drop end
                         end
                     end
@@ -2761,11 +2761,12 @@ global g_l2_failuren
 word l2s-newest
     g_root @ g_rootn @ "libs/l2cache.sl" path_join file_mtime_ns 0 max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost" path_join listdir let dl in
+    g_root @ g_rootn @ "selfhost" path_join 2dup listdir let dir:str dl in
+        defer dir str_free end
         dl 0 < if ret end
         dl dl_len for i in
             dl i dl_name ".sl" ends_with? if
-                g_root @ g_rootn @ "selfhost" path_join dl i dl_name path_join file_mtime_ns max
+                dir dl i dl_name path_join let file:str in file file_mtime_ns max file str_free end
             end
         end
         dl dl_free

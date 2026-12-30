@@ -256,12 +256,13 @@ word commit-of "COMMIT" path_join file_read if trim else 2drop "" end end
 # Whether a source of the compiler (selfhost/*.sl) is newer than the file.
 [* | built:str] -> [* | bool]
 word newer-source?
-    file_mtime "selfhost" in-root listdir let built dl in
+    file_mtime "selfhost" in-root 2dup listdir let built dir:str dl in
+        defer dir str_free end
         dl 0 < if 0 ret end
         0
         dl dl_len for i in
             dl i dl_name ".sl" ends_with? and-if
-                "selfhost" in-root dl i dl_name path_join file_mtime built >
+                dir dl i dl_name path_join let file:str in file file_mtime built > file str_free end
             end
             if drop 1 break end
         end

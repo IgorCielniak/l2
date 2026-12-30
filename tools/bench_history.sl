@@ -251,10 +251,11 @@ word record
                     2dup path_stem str_copy
                     bh_tmp @ bh_tmp_n @ 2over path_join
                     let na nn sa sn ea en in
-                        "selfhost/l2s" cmd_new "tools/bench/runtime" na nn path_join cmd_arg
+                        "tools/bench/runtime" na nn path_join let src:str in "selfhost/l2s" cmd_new src cmd_arg src str_free end
                         "-o" cmd_arg ea en cmd_arg "--no-cache" cmd_arg
                         capture-ok str_free
                         strlist_new ea en strlist_push let args in items refs "run " sa sn str_cat args runs item args strlist_free end
+                        ea en str_free sa sn str_free
                     end
                 end
                 drop

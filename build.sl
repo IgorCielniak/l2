@@ -642,6 +642,7 @@ word with-imports
                                     w 0 strlist_get "\"" "" replace let f fn in
                                         files p pn path_dir f fn path_from path_normalize with-imports
                                         "libs/" f fn str_cat with-imports files!
+                                        f fn str_free
                                     end
                                 end
                                 w strlist_free

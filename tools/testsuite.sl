@@ -63,8 +63,10 @@ word newest-stdlib
         dl dl_len for j in
             j dl swap dl_name
             2dup ".sl" ends_with? if
-                "stdlib" root-path 2swap path_join file_mtime_ns
-                newest max newest!
+                "stdlib/" 2swap str_cat let name:str in
+                    name root-path let file:str in file file_mtime_ns newest max newest! file str_free end
+                    name str_free
+                end
             else
                 2drop
             end

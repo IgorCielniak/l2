@@ -134,6 +134,11 @@ test "through the words called"
     "6 the memory `made` makes is never freed\n7 the memory `halloc` makes (line 7) is freed twice: it was freed on line 7\n" assert-str=
 end
 
+test "a string appended to a buffer is not kept by it"
+    "memory=all" "import strbuf.sl\n[*, n:int | sb:ptr] -> [*]\nword a let n sb:ptr in sb n int>str \"#\" str_cat strbuf_append drop end end" told
+    "4 the memory `str_cat` makes is never freed\n" assert-str=
+end
+
 test "own in a comment says it where the code does not"
     "memory=all" "[*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n[* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
     "8 the memory `mk` makes is never freed\n" assert-str=

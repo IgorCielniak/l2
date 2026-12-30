@@ -492,8 +492,12 @@ end
 [*, own addr:ptr, len:int | width:int] -> [*]
 word __heap_right_free let a n w in a n w __heap_right a n str_free end end
 
+# __heap_say for such a string.
+[*, own addr:ptr | len:int] -> [*]
+word __heap_say_free let a n in a n __heap_say a n str_free end end
+
 # The bytes as they are said: 512 B, 12.0 KB, 3.4 MB, 1.2 GB.
-[* | bytes:int] -> [*, addr:ptr | len:int]
+[* | bytes:int] -> [*, own addr:ptr | len:int]
 word heap_size
     dup 0 < if neg heap_size "-" 2swap str_cat ret end
     dup 1024 < if int>str " B" str_cat ret end
@@ -620,11 +624,11 @@ word __heap_paths_say
                         shown top < if
                             "\n" __heap_say
                             __heap_by @ 4 == if
-                                "+" __heap_say p.grown@ heap_size __heap_say " since the last look, " __heap_say
+                                "+" __heap_say p.grown@ heap_size __heap_say_free " since the last look, " __heap_say
                             end
-                            p.live@ heap_size __heap_say " in " __heap_say p.blocks@ __heap_blocks __heap_say " in use, of " __heap_say
-                            p.bytes@ heap_size __heap_say " in " __heap_say p.times@ __heap_blocks __heap_say
-                            " allocated; at the peak " __heap_say p.peak@ heap_size __heap_say "\n" __heap_say
+                            p.live@ heap_size __heap_say_free " in " __heap_say p.blocks@ __heap_blocks __heap_say_free " in use, of " __heap_say
+                            p.bytes@ heap_size __heap_say_free " in " __heap_say p.times@ __heap_blocks __heap_say_free
+                            " allocated; at the peak " __heap_say p.peak@ heap_size __heap_say_free "\n" __heap_say
                             h p heap_first
                             let k in
                                 while k h p heap_depth < do
@@ -668,7 +672,7 @@ word __heap_pieces_say
                             "     bytes    times  line\n" __heap_say
                         end
                         shown top < if
-                            l.piece_bytes@ heap_size 10 __heap_right l.pieces@ int>str 9 __heap_right
+                            l.piece_bytes@ heap_size 10 __heap_right_free l.pieces@ int>str 9 __heap_right
                             "  " __heap_say h l.place@ __heap_place_say
                         end
                         1 shown+!
@@ -712,9 +716,9 @@ word __heap_look
     let h leaks paths top wa wn in
         h heap_total h heap_in_use h heap_pid heap_file_of if str_free 1 else 2drop 0 end
         let tb tn ub un runs in
-            tb heap_size __heap_say " in " __heap_say tn __heap_blocks __heap_say " allocated, " __heap_say
-            h heap_peak heap_size __heap_say " in use at most, " __heap_say
-            ub heap_size __heap_say " in " __heap_say un __heap_blocks __heap_say
+            tb heap_size __heap_say_free " in " __heap_say tn __heap_blocks __heap_say_free " allocated, " __heap_say
+            h heap_peak heap_size __heap_say_free " in use at most, " __heap_say
+            ub heap_size __heap_say_free " in " __heap_say un __heap_blocks __heap_say_free
             runs if " in use now (it runs)\n" else " never freed\n" end __heap_say
         end
         h heap_full? if "(some paths had no room for a record: they are without a line)\n" __heap_say end
@@ -747,7 +751,7 @@ word __heap_grown_look
                     since if 4 else 3 end __heap_by!
                     h heap_in_use
                     let ub un in
-                        ub heap_size __heap_say " in " __heap_say un __heap_blocks __heap_say " in use; " __heap_say
+                        ub heap_size __heap_say_free " in " __heap_say un __heap_blocks __heap_say_free " in use; " __heap_say
                     end
                     since if
                         realtime_ns 1000000000 / la ln file_mtime - 0 max

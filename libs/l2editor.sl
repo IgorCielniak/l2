@@ -168,7 +168,14 @@ word __ed_queries
     let ta tn sl in
         sl strlist_len for j in
             j sl swap strlist_get ".scm" str_cat
-            let na nn in "tree-sitter-l2/queries" __ed_path na nn path_join ta tn na nn path_join __ed_copy end
+            let na nn in
+                "tree-sitter-l2/queries/" na nn str_cat let sub:str in sub __ed_path sub str_free end
+                ta tn na nn path_join let from:str into:str in
+                    from into __ed_copy
+                    from str_free into str_free
+                end
+                na nn str_free
+            end
         end
         sl strlist_free
     end
@@ -377,7 +384,13 @@ word __ed_vsix
     let sl in
         sl strlist_len for j in
             j sl swap strlist_get
-            let na nn in "extension/" na nn str_cat "vscode" __ed_path na nn path_join __ed_zip_tree end
+            let na nn in
+                "vscode/" na nn str_cat let sub:str in sub __ed_path sub str_free end
+                "extension/" na nn str_cat let from:str name:str in
+                    name from __ed_zip_tree
+                    name str_free from str_free
+                end
+            end
         end
         sl strlist_free
     end

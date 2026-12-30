@@ -1824,7 +1824,9 @@ word tr-main
             g_tr_words @ k da_get let w:TrWord in
                 w tr-word-late if 1 + else 1 w.skip! g_why_not @ strbuf_str g_text @ strbuf_reset -rot strbuf_append g_text! end
                 # (a word that a pattern found: its lines have a ? there)
-                w.ways@ da_len 0 == w.name@ w.name_len@ tr-asked? and if w.name@ w.name_len@ " has no effect: what it is given and gives back is not known" str_cat tr-say end
+                w.ways@ da_len 0 == w.name@ w.name_len@ tr-asked? and if 
+                    w.name@ w.name_len@ " has no effect: what it is given and gives back is not known" str_cat let said:str in said tr-say said str_free end
+                end
             end
         end
         0 == if

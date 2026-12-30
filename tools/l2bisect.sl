@@ -882,7 +882,7 @@ word search
                 end
             end
             oa on "could be any of" contains? if oa on say "" skipped ret end
-            "tree" dir-path "rev-parse HEAD" git-in drop
+            "tree" dir-path let tree:str in tree "rev-parse HEAD" git-in drop tree str_free end
             let c cn in
                 c cn judge
                 let v ta tn in

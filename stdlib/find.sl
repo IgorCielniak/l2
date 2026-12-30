@@ -1865,6 +1865,10 @@ end
 
 # ---- The list ---------------------------------------------------------------
 
+# A new string appended, and freed.
+[*, sb:ptr, own addr:ptr | len:int] -> [* | sb:ptr]
+word _find_put_free let a n in a n strbuf_append a n str_free end end
+
 # Values as an example has them.  p: one after the other, or a cell each (cells: 1).
 [*, sb:ptr, types:int, count:int, p:ptr | cells:bool] -> [* | sb:ptr]
 word _find_put_values
@@ -1874,8 +1878,8 @@ word _find_put_values
             types i _find_type cells_ if p i 8 * + @ else p end let t at in
                 t match
                     ['s'] =>
-                        at @ 40 > if sb "\"" strbuf_append at 8 + 37 str_escape strbuf_append "...\"" strbuf_append
-                        else sb "\"" strbuf_append at 8 + at @ str_escape strbuf_append "\"" strbuf_append end
+                        at @ 40 > if sb "\"" strbuf_append at 8 + 37 str_escape _find_put_free "...\"" strbuf_append
+                        else sb "\"" strbuf_append at 8 + at @ str_escape _find_put_free "\"" strbuf_append end
                     ['l'] =>
                         sb "[" strbuf_append
                         at @ 12 min for k in k if " " strbuf_append end at k 1 + 8 * + @ strbuf_append_int end

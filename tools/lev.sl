@@ -19435,7 +19435,7 @@ word ex-send
         256 strbuf_new
         l1
         while dup l2 <= do
-            dup ltext 3 pick -rot strbuf_append 10 strbuf_append_char drop
+            dup ltext let text:str in over text strbuf_append 10 strbuf_append_char drop text str_free end
             1 +
         end
         drop
@@ -19610,7 +19610,7 @@ word ex-patch
         256 strbuf_new
         l1
         while dup l2 <= do
-            dup ltext 3 pick -rot strbuf_append 10 strbuf_append_char drop
+            dup ltext let text:str in over text strbuf_append 10 strbuf_append_char drop text str_free end
             1 +
         end
         drop

@@ -482,7 +482,7 @@ word core-argv
         let n argv in
             n 1 - 0 max 4096 min for i in
                 argv i 1 + 8 * + core-cell not if drop break end
-                core-text c -rot cmd_arg drop
+                core-text let arg:str in c arg cmd_arg drop arg str_free end
             end
         end
         c g_prog!

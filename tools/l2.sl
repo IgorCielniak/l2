@@ -861,8 +861,13 @@ word sync-deps
                                 end
                             end
                             # (its own dependencies, after the project's)
-                            da dn "deps" path_join na nn path_join "project.sl" path_join dep-lines
-                            let sub in deps sub strlist_extend deps! sub strlist_free end
+                            "deps/" na nn str_cat let sub:str in da dn sub path_join sub str_free end let into:str in
+                                into "project.sl" path_join let file:str in
+                                    file dep-lines let sub in deps sub strlist_extend deps! sub strlist_free end
+                                    file str_free
+                                end
+                                into str_free
+                            end
                         end
                     end
                     3 i+!
@@ -889,7 +894,13 @@ word auto-deps
             0
             deps strlist_len 3 / for j in
                 j 3 * deps swap strlist_get
-                pa pn path_dir "deps" path_join 2swap path_join exists? not if drop 1 end
+                "deps/" 2swap str_cat let sub:str in
+                    pa pn path_dir sub path_join let at:str in
+                        at exists? not if drop 1 end
+                        at str_free
+                    end
+                    sub str_free
+                end
             end
             if pa pn 0 strlist_new sync-deps drop end
             deps strlist_free
@@ -1200,7 +1211,7 @@ word save-test
                             value.len if " " strbuf_append value source-text strbuf_append " cmd_arg" strbuf_append end
                             "\n        here " strbuf_append "../" inner str_cat source-text strbuf_append " path_join cmd_arg" strbuf_append
                             let sb in
-                                g_rest @ strlist_len for i in sb " " strbuf_append g_rest @ i strlist_get source-text strbuf_append " cmd_arg" strbuf_append sb! end
+                                g_rest @ strlist_len for i in sb " " strbuf_append g_rest @ i strlist_get source-text let arg:str in arg strbuf_append " cmd_arg" strbuf_append sb! arg str_free end end
                                 sb "\n        cmd_run\n    end\nend\n" strbuf_append strbuf_detach let text:str in
                                     test text file_write 0 < if "l2 db --save: cannot write " ewrite_buf test eputs
                                     else "(saved as " write_buf test write_buf ": l2 test runs it)" puts end
@@ -1654,7 +1665,7 @@ word test-orders
         files strlist_len for i in
             files i strlist_get let pa pn in
                 options pa pn build-test if
-                    pa pn order db test-order bad+!
+                    let made:str in made pa pn order db test-order bad+! made str_free end
                 else 2drop 1 bad+! end
             end
         end

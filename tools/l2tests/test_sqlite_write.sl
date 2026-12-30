@@ -312,6 +312,56 @@ test "an index of a column that is newer than the rows"
     end
 end
 
+test-each "a column added to a table that has rows, as sqlite3 adds it"
+    ( "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" "c INT" "" )
+    ( "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" "c INT NOT NULL DEFAULT 7" "7" )
+    ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT, b TEXT UNIQUE)" "c TEXT NOT NULL DEFAULT 'it''s'" "it's" )
+    ( "CREATE TABLE t ( a, b , UNIQUE(b, a) )" "\"c\" REAL DEFAULT 1" "1.0" )
+    ( "CREATE TABLE t(a INT, b TEXT, PRIMARY KEY(b)) WITHOUT ROWID" "c DEFAULT -5" "-5" )
+    ( "CREATE TABLE t(a INT, b TEXT -- the last\n)" "c DEFAULT 'x'" "x" )
+    let table:str column:str want:str in
+        "alter.db" scratch-path let path:str in
+            path unlink ignore
+            path sq_create let db:Sqlite in
+                db table sq_define drop
+                db "CREATE INDEX t_a ON t(a)" sq_define drop
+                40 for i in db "t" sq-insert a:int b:str in i 1 + i int>str end drop end
+                db "t" column sq_add_column
+                db "t" sq-insert a:int b:str c:str in 100 "new" "9" end drop
+                0 let n in
+                    db "t" sq_rows sq-each c:str in c want streq if 1 n+! end end
+                    n 40 assert=
+                end
+                db "t_a" 100 sq_where_int sq-each b:str c:str in b "new" assert-str= c "9" starts_with? assert-true end
+                db sq_close
+            end
+            path holds-together
+            sqlite3? if path "SELECT count(*), typeof(c) FROM t WHERE b <> 'new' GROUP BY c;" sqlite3 "40|" starts_with? assert-true end
+        end
+    end
+end
+
+test-each "a column that cannot be added leaves the table as it was"
+    ( "b INT" "has a column b already" )
+    ( "c INT UNIQUE" "no key and not UNIQUE" )
+    ( "c INTEGER PRIMARY KEY" "" )
+    ( "c INT NOT NULL" "needs a default" )
+    ( "c INT DEFAULT (1 + a)" "is a constant" )
+    ( "c INT, d INT" "not one column" )
+    ( "c INT CHECK (c > 0)" "no CHECK" )
+    ( "c INT) --" "not one column" )
+    ( "" "" )
+    let column:str why:str in
+        "alter2.db" made let db:Sqlite in
+            db "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" sq_define drop
+            0 try db "t" column sq_add_column catch let err in drop 1 err err_msg why assert-contains err err_free end end assert-true
+            db "t" sq_table SqTable.sql@ "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" assert-str=
+            db sq_close
+        end
+        "alter2.db" scratch-path holds-together
+    end
+end
+
 test "an index sorted in parts knows what is there twice"
     "a.db" made let db:Sqlite in
         2000 db.sort_room!

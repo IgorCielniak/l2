@@ -272,7 +272,8 @@ end
 struct SqTable
     field db ptr                # (the Sqlite it is of)
     field name str
-    field sql str               # the statement that made it
+    field sql str               # the statement that made it,
+    field columns_end i64       # and where in it the last column ends
     field form SqForm
     field root i64              # the page its tree starts at
     field columns List(SqColumn) # a da of SqColumns
@@ -368,6 +369,7 @@ struct _SqBuild
     field sql str
     field at i64                # the byte after the next word,
     field start i64             # its first,
+    field past i64              # and the one after the word before it
     field word str              # the word
     field kind _SqWord
     field on str                # the table of an index
@@ -547,6 +549,7 @@ end
 [* | b:_SqBuild] -> [*]
 word __sq_next
     let b:_SqBuild in
+        b.at@ b.past!
         b.at@ b.sql@ let i p n in
             begin
                 i n < not if break end
@@ -650,7 +653,8 @@ end
 # The text from there to the word before the next.
 [*, b:_SqBuild | from:int] -> [* | s:str]
 word __sq_since
-    let b:_SqBuild from in b.sql@ drop from + b.start@ from - rtrim end
+    # (without the comment that may be after it)
+    let b:_SqBuild from in b.sql@ drop from + b.past@ from - end
 end
 
 # ON CONFLICT ..., when it is there.
@@ -854,6 +858,14 @@ word __sq_whole_name
     end
 end
 
+[* | b:_SqBuild] -> [*]
+word __sq_column_whole
+    let b:_SqBuild in
+        b __sq_column
+        b.table@ let t:SqTable in b.past@ t.columns_end! end
+    end
+end
+
 # CREATE TABLE or CREATE INDEX, all of it.
 [* | b:_SqBuild] -> [*]
 word __sq_statement
@@ -863,11 +875,11 @@ word __sq_statement
         b "table" __sq_take if
             b b __sq_whole_name _sq_table_start
             b "(" __sq_need
-            b __sq_column
+            b __sq_column_whole
             begin
                 # (a comma may be left out before a constraint)
                 b "," __sq_take let comma in
-                    b __sq_table_rule not if comma if b __sq_column else break end end
+                    b __sq_table_rule not if comma if b __sq_column_whole else break end end
                 end
             again
             b ")" __sq_need
@@ -1180,7 +1192,6 @@ word _sq_table_read
     _SqBuild.size halloc as _SqBuild let arena sql:str format b:_SqBuild in
         b _SqBuild.size memzero
         arena b.arena!  64 strbuf_new b.sb!
-        defer b.sb@ strbuf_free b hfree end
         sql b _sq_create_read let err:str in
             err.len b.table@ 0 == or if
                 b.table@ if b.table@ _sq_table_lists_free end
@@ -1191,7 +1202,8 @@ word _sq_table_read
                 end
             else b format _sq_table_done end
         end
-        b.table@ let t:SqTable in arena sql arena_strdup t.sql! t end
+        # (no `defer`: compile-time code reads tables too)
+        b.table@ b.sb@ strbuf_free b hfree let t:SqTable in arena sql arena_strdup t.sql! t end
     end
 end
 

@@ -3458,6 +3458,58 @@ word sq_drop_table
     end
 end
 
+# Adds a column after the last one: what stands for it in a CREATE TABLE
+# (`about TEXT NOT NULL DEFAULT ''`).  The rows that are there have its
+# default; so it must have one that is a constant when it is NOT NULL, and it can be
+# no key and not UNIQUE.
+[*, db:Sqlite, table:str | column:str] -> [*]
+word sq_add_column
+    let db:Sqlite name:str column:str in
+        db __sq_enter let auto in
+            defer on-failure db auto __sq_failed end
+            db __sq_writer db name _sq_find_table let w:_SqWriter t:SqTable in
+                db t __sq_writable
+                t.sql@ let old:str in
+                    w.text@ strbuf_reset old.ptr t.columns_end@ strbuf_append ", " strbuf_append column strbuf_append
+                    old.ptr t.columns_end@ + old.len t.columns_end@ - strbuf_append w.text!
+                    w.arena@ w.text@ strbuf_str arena_strdup
+                end
+                let sql:str in
+                    w.arena@ sql 4 _sq_table_read let new:SqTable in
+                        defer new _sq_table_lists_free end
+                        new.problem@ nip if db.path@ SQ_MISUSE new.problem@ "the column is not understood: %s" sprintf _sq_fail end
+                        new sq_column_count t sq_column_count 1 + != or-if new.columns_end@ t.columns_end@ - column rtrim nip 2 + != end if db.path@ SQ_MISUSE "this is not one column" str_copy _sq_fail end
+                        new new sq_column_count 1 - sq_column_at let c:SqColumn in
+                            t c.name@ sq_column 0 >= if db.path@ SQ_CONSTRAINT t.name@ c.name@ "%s has a column %s already" sprintf _sq_fail end
+                            c.primary@ new.uniques@ da_len t.uniques@ da_len != or if db.path@ SQ_UNSUPPORTED c.name@ "%s: a column that is added is no key and not UNIQUE" sprintf _sq_fail end
+                            c.computed@ SqComputed.no != new.checks@ t.checks@ != or if db.path@ SQ_UNSUPPORTED c.name@ "%s: a column that is added is not computed and has no CHECK" sprintf _sq_fail end
+                            c.default_known@ not c.has_default@ and if db.path@ SQ_UNSUPPORTED c.name@ "%s: the default of a column that is added is a constant" sprintf _sq_fail end
+                            c.not_null@ and-if c.has_default@ not c.default.kind@ SqKind.null == or end if
+                                db.path@ SQ_CONSTRAINT c.name@ "%s: a column that is added and NOT NULL needs a default" sprintf _sq_fail
+                            end
+                        end
+                    end
+                    w __sq_targets_drop
+                    0 let row in
+                        db db.schema@ 0 as SqIndex _sq_rows_make let c:SqRows in
+                            defer c _sq_rows_end end
+                            while c sq_next do c 1 sq_text t.name@ streq_ci c 0 sq_text "table" streq and if c.rowid@ row! break end end
+                        end
+                        sq_values_new let vs:SqValues in
+                            defer vs sq_values_free end
+                            4 for vs sq_add_keep end  vs sql sq_add_text
+                            1 w.changing!
+                            w db.schema@ row 0 as SqValues vs __sq_update drop
+                        end
+                    end
+                    w __sq_schema_changed
+                end
+            end
+            db auto __sq_leave
+        end
+    end
+end
+
 # Takes an index out of the file.  (Not one that a UNIQUE or a PRIMARY KEY
 # made; and no walk may be on it.)
 [*, db:Sqlite | name:str] -> [*]

@@ -522,6 +522,10 @@ word __sqs_source
     end
 end
 
+# The node with its text as it was written.
+[*, n:SqSelectNode | text:str] -> [* | n:SqSelectNode]
+word __sqs_said let n:SqSelectNode text:str in text n.text! n end end
+
 # One more of the results.
 [*, n:SqSelectNode | q:SqSelect] -> [*]
 word __sqs_result
@@ -561,8 +565,8 @@ grammar _SqSelectSql with q:SqSelect
             (K_OFFSET o:expr { o q.offset! } / "," m:expr { q.limit@ q.offset! m q.limit! })?)?
         ";"*
     rule results = result ("," result)*
-    rule result "a column" = "*" { q SqSelectOp.star "" __sqs_named q __sqs_result }
-        / t:name "." "*" { q SqSelectOp.star t __sqs_named q __sqs_result }
+    rule result "a column" = x:<"*"> { q SqSelectOp.star "" __sqs_named x __sqs_said q __sqs_result }
+        / x:<t:name "." "*"> { q SqSelectOp.star t __sqs_named x __sqs_said q __sqs_result }
         / x:<e:expr> (K_AS a:label / a:label)? { x trim e.text! a e.alias! e q __sqs_result }
     rule label "a name" -> str = name / string
     rule tables = table (("," { 0 q.left! } / joining) table on?)*
@@ -903,12 +907,11 @@ word __sqs_column
 end
 
 # Which function the call is, and whether it has the arguments for it.
-[* | n:SqSelectNode] -> [*]
+[*, q:SqSelect | n:SqSelectNode] -> [*]
 word __sqs_function
-    let n:SqSelectNode in
+    let q:SqSelect n:SqSelectNode in
         n.name@ let name:str in
-            name.len halloc let low in
-                defer low hfree end
+            q.arena@ name.len arena_alloc let low in
                 low name.ptr name.len memcpy 2drop
                 low name.len to_lower! let s:str in
                     s match
@@ -970,7 +973,7 @@ word __sqs_resolve
             q n mode __sqs_column let to:SqSelectNode in 1 to.ready! to ret end
         end
         n.op@ SqSelectOp.call == if
-            n __sqs_function
+            q n __sqs_function
             n.fn@ SqSelectFn.concat <= if
                 mode _SQS_SUMS band not if n.name@ "%s cannot be used here: it is of many rows" sprintf __sqs_fail end
                 SqSelectOp.sums n.op!  mode _SQS_SUMS bxor mode!
@@ -1054,10 +1057,11 @@ word __sqs_resolve
     end
 end
 
-# The columns that a * among the results stands for, added to the list n.
-[*, q:SqSelect, of:str | n:SqSelectNode] -> [*]
+# The columns that a * among the results stands for, added to the list n (their
+# text is the * as it was written).
+[*, q:SqSelect, star:SqSelectNode | n:SqSelectNode] -> [*]
 word __sqs_star
-    0 let q:SqSelect of:str n:SqSelectNode found in
+    0 2 pick SqSelectNode.name@ let q:SqSelect star:SqSelectNode n:SqSelectNode found of:str in
         q.sources@ da_len 0 == if "* needs a FROM" __sqs_wrong end
         q.sources@ da_len for i in
             q i __sqs_table let s:SqSelectSource in
@@ -1065,7 +1069,7 @@ word __sqs_star
                     1 found!
                     s.table@ sq_column_count for k in
                         q SqSelectOp.column "" __sqs_named let x:SqSelectNode in
-                            q i k x __sqs_needs  1 x.ready!  q n x __sqs_add
+                            q i k x __sqs_needs  1 x.ready!  star.text@ x.text!  q n x __sqs_add
                         end
                     end
                 end
@@ -3545,9 +3549,11 @@ word __sqs_opening
     end
 end
 
-# Reads the statement, and says how it is answered.
+# Reads the statement and looks up what its names mean, in q.db's list of
+# tables.  (sqlite_tables.sl has it done while a program is compiled, where no
+# word it calls can have a `defer`.)
 [* | q:SqSelect] -> [*]
-word __sqs_prepare
+word _sq_select_read
     let q:SqSelect in
         q __sqs_drop
         q __sqs_opening
@@ -3558,7 +3564,7 @@ word __sqs_prepare
         q.db@ let db:Sqlite in
             q.sources@ da_len for i in
                 q i __sqs_table let s:SqSelectSource in
-                    db s.name@ sq_table let t:SqTable in
+                    db s.name@ _sq_find_table let t:SqTable in
                         t s.table!  4 da_new s.used!  1 s.walks!
                         t.form@ SqForm.view == if t.name@ "%s is a view: only tables can be read" sprintf __sqs_fail end
                         t.form@ SqForm.virtual == if t.name@ "%s is a virtual table: its rows are not in the file as a table's" sprintf __sqs_fail end
@@ -3572,7 +3578,7 @@ word __sqs_prepare
             while r do
                 r.next@ let next:SqSelectNode in
                     0 r.next!
-                    r.op@ SqSelectOp.star == if q r.name@ all __sqs_star
+                    r.op@ SqSelectOp.star == if q r all __sqs_star
                     else
                         q r _SQS_SUMS __sqs_resolve let to:SqSelectNode in
                             r.alias@ to.alias!  r.text@ to.text!
@@ -3602,6 +3608,14 @@ word __sqs_prepare
         q.offset@ if q.offset@ SqSelectNode.refs@ if "OFFSET is a number" __sqs_wrong end end
         q.groups@ q.sums@ da_len or if 1 else 0 end q.grouping!
         q.having@ q.grouping@ not and if "HAVING is for groups: there is no GROUP BY" __sqs_wrong end
+    end
+end
+
+# Reads the statement, and says how it is answered.
+[* | q:SqSelect] -> [*]
+word __sqs_prepare
+    let q:SqSelect in
+        q _sq_select_read
         q.grouping@ if
             q.results@ SqSelectNode.list@ let r:SqSelectNode in while r do q r __sqs_bares r.next@ r! end end
             q q.having@ __sqs_bares
@@ -3637,10 +3651,10 @@ word __sqs_prepare
     end
 end
 
-# A query; the error says what is wrong in the statement.
-# The values are kept by the caller until the query is freed (0: there are none).
+# A query of which nothing is read yet.  The values are kept by the caller until
+# it is freed (0: there are none).
 [*, db:Sqlite, sql:str | values:SqValues] -> [* | q:SqSelect]
-word sq_select_with
+word _sq_select_new
     let db:Sqlite sql:str values:SqValues in
         SqSelect.size halloc as SqSelect let q:SqSelect in
             q SqSelect.size memzero
@@ -3649,6 +3663,17 @@ word sq_select_with
             strlist_new q.names!
             4096 arena_new_heap q.arena! 65536 arena_new_heap q.store! 65536 arena_new_heap q.keep!
             64 strbuf_new q.t1! 64 strbuf_new q.t2!
+            q
+        end
+    end
+end
+
+# A query with the values its ? stand for, kept by the caller until it is freed.
+# The error says what is wrong in the statement.
+[*, db:Sqlite, sql:str | values:SqValues] -> [* | q:SqSelect]
+word sq_select_with
+    let db:Sqlite sql:str values:SqValues in
+        db sql values _sq_select_new let q:SqSelect in
             defer on-failure q sq_select_free end
             db sq_hold
             defer db sq_release end

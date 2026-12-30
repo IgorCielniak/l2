@@ -5690,8 +5690,12 @@ global ka-c
 # The kind found at the token (-1: nothing was followed): kept for the next time
 # the definition is read, or the one kept.
 [* | k:int] -> [* | k:int]
-word ka-told
-    tok @ ft-key let k key in
+word ka-told tok @ ft-key ka-told-of end
+
+# The same for what that key stands for.
+[*, k:int | key:int] -> [* | k:int]
+word ka-told-of
+    let k key in
         k 0 > and-if key end if
             ka-tab ka-n ka-c KindAsked.size sr-room
             ka-tab @ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
@@ -5763,6 +5767,27 @@ word b-kind-top
         let k in
             k ka-told k!
             k 0 > if 1 k kd-name ct-str cpush else 7 0 cpush end
+        end
+    end
+end
+
+# ct-parser-local-type [* | name:any] -> [* | type:any]: the type of the let local as a `let`
+# gives it, or that of what it holds here; nil when it is not known (or no let local).
+[*] -> [*]
+word b-local-type
+    "ct-parser-local-type" cpop-string-for str-text
+    tok @ ft-key tok @ tok-len @ let a n key t tn in
+        tok a ! tok-len n !
+        ct-target @ if -1 else find-local end
+        tok t ! tok-len tn !
+        dup 0 < if drop 7 0 cpush ret end
+        let i in
+            i locals entry let l:Local in
+                l.kind@ if 1 l.kind@ l.kind_len@ ct-str cpush ret end
+            end
+            ft-here? if i ft-local else -1 end
+            key if key 31 * a n sr-hash + 1 bor ka-told-of end
+            dup 0 > if kd-name ct-str 1 swap cpush else drop 7 0 cpush end
         end
     end
 end

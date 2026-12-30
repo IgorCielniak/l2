@@ -25,11 +25,15 @@
 #                      curry` has them, in one block that qfree frees):
 #                      changing a later does not change the quotation, and
 #                      a store in the copy (`V a!`) lasts for this call only
-#                      (one that nothing in BODY reads is a warning): to
-#                      change a, capture its address (`&a let p in q( p | ...
-#                      )`), or a box (box_new).  A for loop's index and
+#                      (one that nothing in BODY reads is a warning).
+#                      A for loop's index and
 #                      a global are captured by their value too (g in BODY
 #                      is what the global g held), and a str's copy is a str.
+#   q( &a b | BODY )   BODY run with the local a itself: what it stores in a
+#                      (`a x da_push a!`) is a's value outside, and a
+#                      change outside is seen in BODY.  Only while a's block
+#                      is open: keep a value that must live longer in a box
+#                      (box_new).
 #   curry   [*, any | q:Quot] -> [* | q:Quot]    q' pushes x, then runs q
 #   compose [*, q1:Quot | q2:Quot] -> [* | q:Quot]  q' runs q1, then q2
 #   quot    [* | word_ptr:ptr(... -> ...)] -> [* | q:Quot] a quotation of a word (&name)
@@ -354,11 +358,119 @@ word __q-check-stores
                 "'" n string-append "!'" string-append
                 " changes this call's copy only; the word's '" string-append n string-append "' stays" string-append
                 kind "let" string-equal? if
-                    ". Capture its address: &" string-append n string-append
+                    ". To change it, write &" string-append n string-append " before the |" string-append
                 elif kind "global" string-equal? if
                     ". Leave it out of the names to set the global" string-append
                 else ". Capture a box that holds it (box_new)" string-append end
                 body at list-get token-origin list-new diagnostic-new ct-diagnostic-warning
+            end
+        end
+    end
+end
+compile-only
+
+# Compile time: the name with its type (`p` as `p:Point`; the name alone when
+# the type is not known, or one of plain cells).
+[*, name:any | type:any] -> [* | text:any]
+word __q-typed
+    let n t in
+        t nil? if n ret end
+        " any int ptr " " " t string-append " " string-append string-contains? if n ret end
+        n ":" string-append t string-append
+    end
+end
+compile-only
+
+# Compile time: where the parenthesis at place i closes.
+[*, body:any | i:int] -> [* | i:int]
+word __q-close
+    0 let body i depth in
+        while i body list-length < do
+            body i list-get token-lexeme let t in
+                t "(" string-equal? if 1 depth+! end
+                t ")" string-equal? if -1 depth+! depth 0 == if i ret end end
+            end
+            1 i+!
+        end
+        i 1 -
+    end
+end
+compile-only
+
+# Compile time: the names hold the text.
+[*, names:any | text:any] -> [* | bool]
+word __q-named?
+    let l t in l list-length for i in l i list-get token-lexeme t string-equal? if 1 ret end end 0 end
+end
+compile-only
+
+# Compile time: the body with a captured `&NAME` as the local itself: at is the name of
+# the cell its address is in, type its type or nil.
+[*, body:any, name:any, at:any | type:any] -> [* | body:any]
+word __q-through
+    list-new let body n at type out in
+        0 let i in
+            while i body list-length < do
+                body i list-get let tok in tok token-lexeme let t in
+                    # (a quotation in the body: with a copy of it, with itself, or without it)
+                    t "_q-open" string-equal? t "q" string-equal? or and-if i 1 + body list-length < end and-if body i 1 + list-get token-lexeme "(" string-equal? end if
+                        body i 1 + __q-close let e in
+                            body i 2 + e list-slice __q-split drop let names in
+                                names n __q-named? names "&" n string-append __q-named? not names list-length 0 != and or if
+                                    names n __q-named? let copy in
+                                        copy if
+                                            out tok at __q-tok tok "@" __q-tok tok "let" __q-tok tok n type __q-typed __q-tok tok "in" __q-tok drop
+                                        end
+                                        out body i e 1 + list-slice list-extend drop
+                                        copy if out tok "end" __q-tok drop end
+                                    end
+                                    e 1 + i! continue
+                                end
+                            end
+                        end
+                    end
+                    t n string-equal? if
+                        out tok at __q-tok tok "@" __q-tok drop
+                        n type __q-typed n string-equal? not if out tok "as" __q-tok tok type __q-tok drop end
+                    elif t n "!" string-append string-equal? if
+                        out tok at __q-tok tok "swap" __q-tok tok "!" __q-tok drop
+                    elif t n "+!" string-append string-equal? if
+                        out tok at __q-tok tok "swap" __q-tok tok "+!" __q-tok drop
+                    elif t n "-!" string-append string-equal? if
+                        out tok "neg" __q-tok tok at __q-tok tok "swap" __q-tok tok "+!" __q-tok drop
+                    elif t "&" n string-append string-equal? if
+                        out tok at __q-tok drop
+                    elif t n "." string-append string-starts-with? if
+                        out tok at __q-tok tok "@" __q-tok tok "let" __q-tok tok n type __q-typed __q-tok tok "in" __q-tok
+                        tok list-append tok "end" __q-tok drop
+                    else
+                        out tok list-append drop
+                    end
+                end end
+                1 i+!
+            end
+        end
+        out
+    end
+end
+compile-only
+
+# Compile time: a captured `&NAME`: its address read into a cell of its own, and the body with
+# the local itself.
+[*, name:any, body:any, out:any | cells:any] -> [* | body:any]
+word __q-capture-itself
+    let name body out cells in
+        name token-lexeme dup 1 swap string-length string-slice let n in
+            n ct-parser-local-kind dup nil? if drop "" end "let" string-equal? not if
+                "'&" n string-append "': only a name of a let block (not a str) can be captured itself; keep the value in a box (box_new)" string-append ct-parser-error
+            end
+            body n __q-rebinds? if
+                "'&" n string-append "': the quotation gives '" string-append n string-append "' to something else; name that otherwise" string-append ct-parser-error
+            end
+            "__q_" n string-append gensym let at in
+                out name list-append drop
+                cells name at token-with-lexeme list-append drop
+                body n at n ct-parser-local-type __q-through
             end
         end
     end
@@ -387,6 +499,7 @@ word __q-read
             2dup > not if 2drop break end
             names over list-get
             let name in
+                name token-lexeme "&" string-starts-with? if name body out cells __q-capture-itself body! 1 + continue end
                 name token-lexeme ct-parser-local-kind
                 # (a global: its value)
                 dup nil? if name __q-known drop "global" end
@@ -400,7 +513,7 @@ word __q-read
                         dup cells swap list-extend drop
                         strs swap name list-append list-append drop
                     else
-                        cells name list-append drop
+                        cells name name token-lexeme dup ct-parser-local-type __q-typed token-with-lexeme list-append drop
                     end
                 end
             end

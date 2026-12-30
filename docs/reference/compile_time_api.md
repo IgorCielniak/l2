@@ -853,6 +853,9 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   What the name is in the code being compiled: "let" (a let block's), "let-str"
   (a let block's NAME:str: two cells), "for" (a loop's index), or nil when it is
   no local there.
+- `ct-parser-local-type` `[* | name:any] -> [* | type:any]`\
+  The type of that let local as a string: the one its `let` gives it
+  (`p:Point`), or that of what it holds there; nil when it is not known.
 - `ct-kind-define` `[*, name:any, form:any | parts:any] -> [*]`\
   Declare a kind, as `kind` does: form is "distinct", "enum" or
   "bits" (its base is in parts), "pointer" (`["ptr"]`) or "tuple" (its

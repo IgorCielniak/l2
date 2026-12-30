@@ -1,9 +1,9 @@
-warning[quotation-capture-store]: 'a!' changes this call's copy only; the word's 'a' stays. Capture its address: &a
+warning[quotation-capture-store]: 'a!' changes this call's copy only; the word's 'a' stays. To change it, write &a before the |
   --> quot_capture_store.sl:7:50
     |
   7 | word pushed 4 da_new let a in q( a | a 7 da_push a! ) drop a da_free end end
     |                                                  ^^
-warning[quotation-capture-store]: 'n!' changes this call's copy only; the word's 'n' stays. Capture its address: &n
+warning[quotation-capture-store]: 'n!' changes this call's copy only; the word's 'n' stays. To change it, write &n before the |
   --> quot_capture_store.sl:8:48
     |
   8 | word counted 1 let n in q( n | n puti cr n 1 + n! ) let q in q qcall q qcall end end end

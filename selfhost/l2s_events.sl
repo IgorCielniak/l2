@@ -2121,7 +2121,7 @@ word ct-builtin-id
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
         ["ct-parser-inject-end"] => 449 ["ct-lang-set-token-hook-words"] => 450 ["ct-parser-top-code"] => 451
         ["token-effect"] => 452
-        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-kind-top"] => 453
+        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -3301,7 +3301,7 @@ word add-builtins
         "ct-parser-clear-token-hook ct-parser-collect-balanced " pa pn l add-builtin-names
         "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa pn l add-builtin-names
         "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa pn l add-builtin-names
-        "ct-parser-inject ct-parser-last-line ct-parser-local-kind ct-parser-peek " pa pn l add-builtin-names
+        "ct-parser-inject ct-parser-last-line ct-parser-local-kind ct-parser-local-type ct-parser-peek " pa pn l add-builtin-names
         "ct-parser-register-block-opener ct-parser-remaining ct-parser-restore " pa pn l add-builtin-names
         "ct-parser-session-begin ct-parser-session-commit " pa pn l add-builtin-names
         "ct-parser-session-rollback ct-parser-set-pos ct-parser-set-token-hook " pa pn l add-builtin-names
@@ -5456,7 +5456,7 @@ word ct-builtin
         [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
         [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand [448] => b-cells-string [449] => b-inject-end [450] => b-hook-words [451] => b-top-code [452] => 8 b-expand
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
-        [373] => b-kind-define [374] => b-kind-info [453] => b-kind-top
+        [373] => b-kind-define [374] => b-kind-info [457] => b-local-type [453] => b-kind-top
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
         [378] => b-kind-fields [379] => b-macro-metadata
         [_] => "compile-time code: an unknown built-in" fail-tok

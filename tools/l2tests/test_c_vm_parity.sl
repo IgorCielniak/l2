@@ -1075,6 +1075,8 @@ word snippets-31
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
+    "ct-parser-local-type" "word lk ct-parser-consume token-lexeme ct-parser-local-type dup nil? if drop \"-\" end puts end\nimmediate compile-only"
+        "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
     "ct-definition-kinds" "[* | n:int] -> [*, n:int | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
         "dk" snip
     "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip

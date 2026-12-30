@@ -1,7 +1,8 @@
-# stdlib/scopes_builtin.sl, let, defer and arena-scope written with the
-# compile-time words: a program with the forms' uses does the same at each
-# -O level as with the native ones, and wrong uses give the same errors.
-# Both sides import it (so both have its definitions, and number their
+# let, defer and arena-scope: the language's block words (blocks.sl,
+# arena.sl) and the same written as immediate words with control frames
+# (scope_forms.sl here): a program with their uses does the same at each
+# -O level with either, and wrong uses give the same errors.
+# Both sides import scope_forms.sl (so both have its definitions, and number their
 # labels alike); on the native side the line giving the names to its words
 # is a comment.  (test_modifiers_builtin.sl builds the corpus with it.)
 #
@@ -29,7 +30,7 @@ word side if "module" else "native" end end
 [* | active:int] -> [*]
 word lib
     let act in
-        "mkdir -p " act side str_cat "/lib && cp \"$ROOT/stdlib/scopes_builtin.sl\" " str_cat act side str_cat "/lib/scopes.sl" str_cat
+        "mkdir -p " act side str_cat "/lib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" " str_cat act side str_cat "/lib/scopes.sl" str_cat
         act not if " && sed -i 's/^compile-time _scp-defs$/# ompile-time _scp-defs/' native/lib/scopes.sl" str_cat end
         sh-tree
     end
@@ -165,7 +166,7 @@ end
 [*, src:ptr, src_len:int, wanted:ptr | wanted_len:int] -> [*]
 word compiled
     let s sn w wn in
-        "p.sl" "import stdlib.sl\nimport scopes_builtin.sl\n" s sn str_cat write-scratch 2drop
+        "p.sl" "import stdlib.sl\nimport control.sl\nimport scope_words.sl\n" s sn str_cat write-scratch 2drop
         "p.sl --no-cache -o p" comp
         code if err w wn assert-contains else "p" exe-out w wn assert-str= end
     end
@@ -188,7 +189,7 @@ word main 5 odd end 0 end" "error[parser-control-frame-invalid]: control frame f
 end
 
 test "the reference's defer that says when it runs"
-    "awk '/^## .let., .defer. and .arena-scope. written in L2/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference/locals.md\"" sh-tree
+    "awk '/^This .defer. says when it runs/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference/locals.md\"" sh-tree
     "p.sl --no-cache -o p" comp ok
     "want" scratch-path file_read drop "p" exe-out 2swap assert-str=
 end
@@ -298,9 +299,11 @@ word main show puti cr puti cr puti cr puti cr 0 end
 end
 
 test-each "let in compile-time code written in L2, as the compiler's own"
-    ( "" "" ) ( "" "--debug" ) ( "import scopes_builtin.sl" "" ) ( "import scopes_builtin.sl" "--debug" )
-    ( "import control.sl\nimport scopes_builtin.sl" "" ) ( "import control.sl\nimport scopes_builtin.sl" "-O3" )
+    ( "" "" ) ( "" "--debug" ) ( "import lib/scopes.sl" "" ) ( "import lib/scopes.sl" "--debug" )
+    ( "import control.sl\nimport lib/scopes.sl" "" ) ( "import control.sl\nimport lib/scopes.sl" "-O3" )
     let head hn flags nf in
+        "" "sh" _sup_command "-c" cmd_arg "mkdir -p lib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" lib/scopes.sl" cmd_arg
+        scratch cmd_cwd "ROOT" root cmd_env run
         "p.sl" "import stdlib.sl\n" head hn str_cat "\n" str_cat ct-lets str_cat write-scratch 2drop
         "p.sl --no-cache -o p " flags nf str_cat comp ok
         "p" exe-out "14\n2\n109\n61\n" assert-str=
@@ -334,6 +337,16 @@ test-each "an error in the blocks of blocks.sl, and the rest is still read"
     end
 end
 
+test-each "a wrong block in a compile-time word is one error, and names the block"
+    ( "1 if 2 for else end end" "'for' block opened at 3:10" ) ( "5 let a in else end" "'let' block opened at 3:11" )
+    ( "1 if 2 else 3 else 4 end" "'else' block opened at 3:10" ) ( "begin end" "'begin' block opened at 3:3" )
+    let body n note nn in
+        "p.sl" "import stdlib.sl\nword w1\n  " body n str_cat "\nend\ncompile-only\nword main 0 end\n" str_cat write-scratch 2drop
+        "p.sl --no-cache --no-effects -o p" comp code 1 assert=
+        err "\n1 error(s) emitted" assert-contains err note nn assert-contains
+    end
+end
+
 test-each "block words of a program's own: unless with the language's else, a loop with its test at the end"
     ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" ) ( "--no-dce" )
     let flags nf in
@@ -354,6 +367,56 @@ word main 6 turns puti 12 turns puti 0 kind puti 5 kind puti shown puti cr last 
 " write-scratch 2drop
         "p.sl --no-cache --no-effects -o p " flags nf str_cat comp ok
         "p" exe-out "321231\nd\nd\n" assert-str=
+    end
+end
+
+# A form of a program's own: names and a word at every way out, in the words
+# that follow it and at each of them; one for later; in compile-time code too.
+test-each "block words of a program's own with names, a word at every way out, and later"
+    ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" ) ( "--no-dce" )
+    let flags nf in
+        "p.sl" "import stdlib.sl
+import control.sl
+import except.sl
+block-word given names scope ;
+block-word finally-do later ;
+block-word locked leave unlocking   word locking ;
+block-word each-of loop next done with top   names   label next ;
+word locking \"<\" puts end
+word unlocking \">\" puts end
+[* | n:int] -> [* | int]
+word ways given n:int in
+    finally-do \"f\" puts end
+    locked
+      n 0 == if 10 ret end
+      n 1 == if \"out\" throw_msg end
+      3 for i in locked i n == if break end i puti end end cr
+    end
+    n 1 n+! n +
+end end
+[*, a:int | b:int] -> [* | int]
+word sum given a b in b 2 given b:int c in a b c + + 1 a+! a + end end end compile-only
+[*] -> [*]
+word shown \"literal\" 3 4 sum ct-op-emit end immediate compile-only
+word main 0 ways puti cr 2 ways puti cr try 1 ways puti catch drop \"caught\" puts end shown puti cr 0 end
+" write-scratch 2drop
+        "p.sl --no-cache --no-effects -o p " flags nf str_cat comp ok
+        "p" exe-out "<\n>\nf\n10\n<\n<\n0>\n<\n1>\n<\n>\n\n>\nf\n5\n<\n>\nf\ncaught\n13\n" assert-str=
+    end
+end
+
+test-each "what is wrong at a block word of a program's own is told by its name"
+    ( "block-word given names scope ; word main 1 given a b" "'given' without 'in': write 'given a b in ... end'" )
+    ( "block-word given names scope ; word main 1 given in end 0 end" "'given' without names: write 'given a b in ... end'" )
+    ( "block-word locked leave b word a ; word a end word b end word x locked end end compile-only compile-time x word main 0 end" "'locked' in compile-time code" )
+    ( "block-word locked leave b word a ; word a end word b end macro m `locked 1 drop end` emit ; word main m 0 end" "'locked' in a macro's expansion" )
+    ( "block-word after-all later ; word main after-all ret end 0 end" "'ret' in a defer's body" )
+    ( "block-word after-all later ; word main after-all 0 if after-all 1 drop end end end 0 end" "'after-all' in a defer's body" )
+    ( "block-word after-all later ; word x after-all 1 drop end end compile-only compile-time x word main 0 end" "'after-all' in compile-time code" )
+    let text n part pn in
+        "p.sl" "import stdlib.sl\nimport control.sl\n" text n str_cat "\n" str_cat write-scratch 2drop
+        "p.sl --no-cache --no-effects -o p" comp code 1 assert=
+        err part pn assert-contains err "p.sl:" assert-contains
     end
 end
 

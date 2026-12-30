@@ -1561,12 +1561,12 @@ inline :asm ctb-n { lea rax, [rel l2s_vars + 0x1e78] } ;
 inline :asm ctb-floor { lea rax, [rel l2s_vars + 0x1e80] } ;
 
 # A block opens at the token.
-[* | kind:int] -> [*]
+[*] -> [*]
 word ctb-push
     ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-tab @ ctb-n @ CtBlock.[]
-    let k b:CtBlock in
-        k b.kind! tok-at b.col! b.line!
+    let b:CtBlock in
+        tok-at b.col! b.line!
     end
     ctb-n ctb-n @ 1 + !
 end
@@ -1580,6 +1580,14 @@ word ctb-top ctb-tab @ ctb-n @ 1 - CtBlock.[] end
 # The next error's block note: the innermost block open.
 [*] -> [*]
 word ctb-note
+    bw-top dup if
+        WordFrame.def@ BlockWord.type@ str-text bw-place ct-tb-n @ let a n l c s in
+            "inside '" tb-append a n tb-append "' block opened at " tb-append l tb-dec ":" tb-append c tb-dec
+            s tb-take str-text dg-fn swap ! dg-fa swap !
+        end
+        ret
+    end
+    drop
     ctb-n @
     let i in
         i ctb-floor @ > if
@@ -1587,10 +1595,7 @@ word ctb-note
             ct-tb-n @
             let b:CtBlock s in
                 "inside '" tb-append
-                b @ match
-                    [9] => "let" [_] => "match"
-                end
-                tb-append "' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
+                "match' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
                 s tb-take str-text dg-fn swap ! dg-fa swap !
             end
         end
@@ -1632,11 +1637,7 @@ word ctb-control-error-text
         ctb-top
         let b:CtBlock in
             "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
-            wa wn tb-append ", but the innermost open block is '" tb-append
-            b @ match
-                [9] => "let" [_] => "match"
-            end
-            tb-append "' (opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec ")" tb-append
+            wa wn tb-append ", but the innermost open block is 'match' (opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec ")" tb-append
             s tb-take str-text
         end
     end
@@ -2133,35 +2134,6 @@ word ct-let-leave
     let-nst! cg-slot swap ! cg-nloc swap !
 end
 
-# `let NAMES in ... end` in compile-time code.
-[*] -> [*]
-word ct-let
-    9 ctb-push
-    cg-nloc @ cg-slot @ 0 0 let-nst @
-    let onl os n cells nst in
-        begin
-            token
-            tok-len @ 0 == if
-                "[parser-let-invalid] 'let' without 'in': write 'let a b in ... end'" fail
-            end
-            "in" tok= if
-                break
-            end
-            cells onl ct-let-name cells+!
-            1 n+!
-        again
-        n 0 == if
-            "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
-        end
-        ctb-top
-        let b:CtBlock in tok-at b.col! b.line! end
-        onl os cells ct-let-enter
-        ct-seq 0 ct-expect
-        onl os nst ct-let-leave
-    end
-    ctb-pop
-end
-
 # The kinds of a let block's names (from that local on) noted beside the
 # body's ops.
 [* | first:int] -> [*]
@@ -2298,9 +2270,6 @@ word ct-token
         end
         drop
     end
-    "let" tok= if ct-let ret end
-    "defer" tok= if "[parser-defer-invalid] 'defer' in compile-time code: write the cleanup out where the code leaves" fail-here end
-    "arena-scope" tok= if "[parser-defer-invalid] 'arena-scope' in compile-time code: use arena_new and arena_free" fail-here end
     "break" tok= if ct-break ret end
     "continue" tok= if ct-continue ret end
     "ret" tok= if ct-ret ret end
@@ -6091,7 +6060,7 @@ end
 # is an error (22)
 [*] -> [*]
 word ct-match
-    8 ctb-push
+    ctb-push
     cg-mdepth cg-mdepth @ 1 + !
     loc-add
     token
@@ -7266,7 +7235,7 @@ word ctl-type-name
         ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if BlockWord.type@ str-text ret end drop
         ctl-fr i BlockFrame.[] BlockFrame.type@
         match
-            [5] => "match" [7] => "let" [8] => "defer" [9] => "arena-scope" [_] => "block"
+            [5] => "match" [8] => "defer" [_] => "block"
         end
     end
 end
@@ -7464,9 +7433,15 @@ word frame-take
     end
 end
 
+[*] -> [*]
+word frame-pop-refused
+    "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
+end
+
 # ct-control-pop.
 [*] -> [* | map:CtMap]
 word frame-pop
+    bw-top dup if WordFrame.def@ let d:BlockWord in d.binds@ d.leave@ 0 != or end end if frame-pop-refused end
     ct-target @ if
         cgf-n @ cgf-floor @ <= if
             "[parser-control-underflow] ct-control-pop: control stack underflow" fail-tok
@@ -7474,7 +7449,7 @@ word frame-pop
         # (a block word's: off, and back when it is pushed as it was)
         bw-top if bw-map cgf-n cgf-n @ 1 - ! 1 bw-popped+! ret end
         cgf cgf-n @ 1 - CtFrame.[] CtFrame.cells@ if
-            "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
+            frame-pop-refused
         end
         cgf-n cgf-n @ 1 - !
         cgf cgf-n @ CtFrame.[] CtFrame.map@ map-copy ret
@@ -7493,7 +7468,7 @@ word frame-pop
         ret
     end
     dup frame-locals over frame-scope? or if
-        "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
+        frame-pop-refused
     end
     ctl-n ctl-n @ 1 - !
     map-copy
@@ -7522,11 +7497,7 @@ end
 word ct-block-frame
     map-make
     let b:CtBlock m in
-        m "type" 1
-        b.kind@ match
-            [1] => "if" [2] => "else" [3 | 5] => "begin" [4] => "loop" [6] => "for" [9] => "let" [_] => "match"
-        end
-        ct-str map-sput
+        m "type" 1 "match" ct-str map-sput
         m "line" 0 b.line@ map-sput
         m "column" 0 b.col@ map-sput
         m
@@ -7918,8 +7889,11 @@ end
 endif
 
 [*] -> [*]
-word b-block-opener
-    "ct-parser-register-block-opener" "name" cpop-nonempty str-text
+word b-block-opener "ct-parser-register-block-opener" "name" cpop-nonempty str-text bo-add end
+
+# The name one of those words (once).
+[*, addr:ptr | n:int] -> [*]
+word bo-add
     let a n in
         a n bo-find 0 >= if ret end
         a n bo-bit bo-mask @ bor bo-mask!

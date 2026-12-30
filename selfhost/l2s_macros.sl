@@ -434,14 +434,13 @@ word mb-match-check
 end
 
 # The kind of the block the token opens, for mb-blocks: a match's 7, let
-# 10, defer 11, arena-scope 12, a registered word's 16 + its place in
+# 10, defer 11, a registered word's 16 + its place in
 # bo-names (15: one past those a byte holds).
 [*] -> [* | kind:int]
 word mb-block-kind
     "match" tok= if 7 ret end
     "let" tok= if 10 ret end
     "defer" tok= if 11 ret end
-    "arena-scope" tok= if 12 ret end
     tok @ tok-len @ bo-find 16 + dup 255 > if drop 15 end
 end
 
@@ -467,7 +466,7 @@ word mb-note
                 "inside '" tb-append
                 b.kind@ 0xff band match
                     [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
-                    [7] => "match" [8] => "else" [9] => "list" [10] => "let" [11] => "defer" [12] => "arena-scope"
+                    [7] => "match" [8] => "else" [9] => "list" [10] => "let" [11] => "defer"
                     [_] => b.kind@ 0xff band mb-opener
                 end
                 tb-append "' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec

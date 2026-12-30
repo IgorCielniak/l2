@@ -347,26 +347,71 @@ end
 
 ## `let`, `defer` and `arena-scope` written in L2
 
-`import scopes_builtin.sl` (imported by nothing else) makes the three forms words
-written with the compile-time API, as a program can write its own. A
-program builds to the same code with the same messages either way
-(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so), and `let` is this
-word in compile-time code too. The compiler's own forms stay the default.
+The three are block words like `if` ([Block words](compile_time_api.md#block-words)):
+`let` and `defer` are defined in `stdlib/blocks.sl`, `arena-scope` in `arena.sl`:
 
-A definition of one of the names after the import takes its place. It is an
-immediate word that opens a block with `ct-control-push` (its frame's `locals`,
-`scope` and `exits` fields, see [the compile-time API](compile_time_api.md#control-frames-operations-and-labels)) or gives the
-scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
-`let`'s names and `scope-body` a body to its `end`. This `defer` says when it runs:
+```text
+block-word let names scope ;
+block-word defer later ;
+block-word arena-scope leave arena_scope_close   word arena_scope_open ;
+```
+
+A block of your own that needs something undone at every way out is made as
+`arena-scope` is:
 
 ```l2
 import stdlib.sl
-import scopes_builtin.sl
+import control.sl
+import gvars.sl
 
-# Compile time: scopes_builtin.sl's defer, saying on stdout that its body
+global depth
+[*] -> [*]
+word deeper 1 depth+! end
+[*] -> [*]
+word higher 1 depth-! end
+
+# `nested ... end`: depth is one more in it.
+block-word nested leave higher   word deeper ;
+
+[* | n:int] -> [* | int]
+word down
+  let n in
+    nested
+      n 0 == if depth @ ret end
+      n 1 - down
+    end
+  end
+end
+
+word main
+  4 down puti cr
+  depth @ puti cr
+  0
+end
+```
+
+```output
+5
+0
+```
+
+One that does more while it is compiled is an immediate word: it opens a block
+with `ct-control-push` (its frame's `locals`, `scope` and `exits` fields, see
+[the compile-time API](compile_time_api.md#control-frames-operations-and-labels)) or
+gives the scope tokens to run at its exits with `ct-scope-on-exit`; `scope_words.sl` has
+`scope-names`, which reads `let`'s names, and `scope-body`, a body to its `end`. After
+`control-override NAME` it takes the place of the language's word of its name.
+This `defer` says when it runs:
+
+```l2
+import stdlib.sl
+import control.sl
+import scope_words.sl
+
+# Compile time: a defer that says on stdout that its body
 # runs, and the line it was written at.
 [*] -> [*]
-priority 1 word defer
+word defer
   ct-parser-current token-line int>string
   "defer" scope-body
   let line body in
@@ -376,6 +421,7 @@ priority 1 word defer
 end
 immediate
 compile-only
+control-override defer
 
 [* | n:int] -> [* | int]
 word half
@@ -394,11 +440,11 @@ end
 ```
 
 ```output
-defer of line 21 runs
+defer of line 23 runs
 done with
 10
 5
-defer of line 21 runs
+defer of line 23 runs
 done with
 7
 -1

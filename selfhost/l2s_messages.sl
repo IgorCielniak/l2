@@ -1921,7 +1921,7 @@ end
 [* | block-type:int] -> [*, addr:ptr | n:int]
 word frame-name
     match
-        [7] => "let" [8] => "defer" [9] => "arena-scope" [_] => "match"
+        [8] => "defer" [_] => "match"
     end
 end
 
@@ -2534,6 +2534,8 @@ word skip-to-recovery
         lexscan ols !
     end
     mb-live 0 !
+    # (compile-time code being compiled: dropped too)
+    ct-target 0 ! cgf-n 0 ! cgf-floor 0 ! ctb-n 0 ! ctb-floor 0 !
     ctl-n 0 ! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
     blk-type 0 ! prio-set 0 ! li-reset
 end

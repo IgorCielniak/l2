@@ -10,6 +10,10 @@
 #   loop           a loop: where continue and break go; a scope for defer
 #   with LABEL     a label made with the block's, for the word that goes on with it
 #   then WORD      `end` does not close the block: WORD goes on with it
+#   names          the names after it, to `in`, are locals in the block, for the values on top
+#   scope          the block is one a `defer` belongs to (a loop's is by itself)
+#   leave WORD     WORD is called at every way out of the block, a throw too (a scope)
+#   later          its text, to `end`, is not run here but where the scope it is in is left
 #   OP             label L, jump L, branch_zero L, for_begin L END, for_end L END, word NAME
 #                  (a call): placed where the word is, and after => at the block's end
 #
@@ -37,6 +41,8 @@ global bw-bit               # by a name's first letter and length: whether one m
 global bw-names             # the labels' names; a label's id is its place there
 global bw-names-n
 global bw-names-cap
+global bw-later             # the program has a `later` word of its own: a defer by another name
+global bw-own               # how many of them are the language's (blocks.sl's)
 global bw-part              # the operations being read are those of the end
 sized_global bw-new 64      # the labels of the word being run
 sized_global bw-shown 64    # their numbers in what --preview shows (compile-time code's)
@@ -74,17 +80,17 @@ word bw-top-type
     ""
 end
 
-# The definition of the name for a block of that type innermost (0: none).
+# The definition of the name for a block of that type innermost (0: none): the latest.
 [*, addr:ptr, n:int, type:ptr | type-n:int] -> [* | word:BlockWord|0]
 word bw-find
     0 let a n ta tn best:BlockWord in
-        bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in
+        bw-n @ for
+            bw-tab @ r@ 1 - BlockWord.[] let d:BlockWord in
                 d.name@ str-text a n s= if
                     d.after@ if
                         d.after@ str-text ta tn s= if d ret end
                     else
-                        d best!
+                        best 0 == if d best! end
                     end
                 end
             end
@@ -292,10 +298,65 @@ global bw-used              # the used cell of the block being closed or gone on
 [* | w:WordFrame] -> [*]
 word bw-take
     let w:WordFrame in
-        ct-target @ if cgf-n cgf-n @ 1 - ! ret end
-        w.def@ BlockWord.loop@ if 0 dfr-scope-close drop end
-        ctl-n ctl-n @ 1 - !
-        w.used@ bw-used!
+        w.def@ let d:BlockWord in
+            ct-target @ if
+                cgf-n cgf-n @ 1 - !
+                d.binds@ if
+                    cgf cgf-n @ CtFrame.[] let f:CtFrame in f.nloc@ f.slot@ f.nst@ ct-let-leave end
+                end
+                ret
+            end
+            d.loop@ d.scoped@ or if 0 dfr-scope-close drop end
+            ctl-n ctl-n @ 1 - !
+            w.used@ bw-used!
+            d.binds@ if frame-leave nlocals w.first@ ! w.nst@ let-nst! end
+        end
+    end
+end
+
+global bw-first             # the locals, the slot and let-nst before the names read last,
+global bw-slot0
+global bw-nst
+global bw-cells             # and their cells
+
+# The names after the word, to `in`: locals for the values on top, in a frame entered here.
+[* | word:BlockWord] -> [*]
+word bw-bind
+    let-nst @ bw-nst! cg-slot @ bw-slot0!
+    ct-target @ if cg-nloc @ else "swap" call-add "!" call-add "@" call-add nlocals @ end bw-first!
+    0 0 let d:BlockWord n cells in
+        begin
+            token
+            tok-len @ 0 == if d "' without 'in': write '" bw-bind-error fail end
+            "in" tok= if break end
+            cells bw-first @ ct-target @ if ct-let-name else let-name end cells+!
+            1 n+!
+        again
+        n 0 == if d "' without names: write '" bw-bind-error fail-tok end
+        cells bw-cells!
+        ct-target @ if bw-first @ bw-slot0 @ cells ct-let-enter else cells frame-enter bw-first @ let-kind-notes end
+    end
+end
+
+[*, word:BlockWord, what:ptr | what-n:int] -> [*, msg:ptr | n:int]
+word bw-bind-error
+    ct-tb-n @ let d:BlockWord a n s in
+        "[parser-let-invalid] '" tb-append d.name@ str-text tb-append a n tb-append d.name@ str-text tb-append " a b in ... end'" tb-append
+        s tb-take str-text
+    end
+end
+
+# The block is left through a word called at each way out: a place where that can be.
+[* | word:BlockWord] -> [*]
+word bw-leave-check
+    let d:BlockWord in
+        ct-target @ if
+            ct-tb-n @ let s in
+                "[parser-defer-invalid] '" tb-append d.name@ str-text tb-append "' in compile-time code: write the cleanup out where the code leaves" tb-append
+                s tb-take str-text fail-here
+            end
+        end
+        d.later@ not if d.name@ str-text dfr-place-check end
     end
 end
 
@@ -306,6 +367,7 @@ word bw-push
         ct-target @ if
             cgf cgf-n @ CtFrame.[] let f:CtFrame in
                 0 f.map! cg-mdepth @ f.matches! ctb-n @ f.blocks! cg-wdepth @ f.lets! 0 f.cells!
+                d.binds@ if bw-first @ f.nloc! bw-slot0 @ f.slot! bw-nst @ f.nst! bw-cells @ f.cells! end
                 tok-at f.col! f.line!
                 d f.w.addr bw-fill
             end
@@ -318,10 +380,12 @@ word bw-push
             0 f.frame! 0 f.type! tok-line @ f.given! wdepth @ f.withs!
             tok-at f.col! f.line!
             d f.w.addr bw-fill
+            d.binds@ if f.w.addr bw-first @ WordFrame.first! f.w.addr bw-nst @ WordFrame.nst! end
         end
         popped-n 0 !
         ctl-n ctl-n @ 1 + !
-        d.loop@ if 2 dfr-scope-open end
+        d.leave@ if 1 dfr-force! end
+        d.loop@ if 2 dfr-scope-open elif d.scoped@ if 1 dfr-scope-open end
     end
 end
 
@@ -350,6 +414,9 @@ word block-word?
         d.after@ 0 != d.isif@ not and if opt-cov @ and-if d.after@ str-text "if" s= end else opt-annot @ opt-debug @ or opt-cov @ or end if
             annotate-here
         end
+        cd-on @ and-if d.after@ 0 == d.isif@ or end if ct-target @ if cd-point else cd-token end end
+        d.later@ d.leave@ or if d bw-leave-check end
+        d.later@ if d.name@ str-text dfr-site 1 ret end
         # (an if on an else's line: a block of its own, which the error of
         # an end too few names)
         d.isif@ and-if ct-target @ not ctl-n @ ctl-base @ > and end and-if
@@ -365,11 +432,17 @@ word block-word?
             w if w bw-take end
             d w bw-labels
         end
+        d.binds@ if d bw-bind end
+        d.leave@ if d bw-push d 0 d.nstart@ bw-ops d.leave@ dfr-leave-add 1 ret end
         d 0 d.nstart@ bw-ops
         d.opens@ if d bw-push end
         1
     end
 end
+
+# The name is a block word's.
+[*, addr:ptr | n:int] -> [* | bool]
+word block-word-name? 2dup bw-bit-of bw-bit @ band if bw-named else 2drop 0 end end
 
 # Whether a definition has the name.
 [*, addr:ptr | n:int] -> [* | bool]
@@ -378,6 +451,18 @@ word bw-named
         bw-n @ for i in bw-tab @ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
         0
     end
+end
+
+# The token as the scans ahead read it: its definition when it is a word of the program's
+# own that opens a block or is for later (0: none; the language's they know by name).
+[*] -> [* | word:BlockWord|0]
+word bw-own-tok
+    bw-n @ bw-own @ - for i in
+        bw-tab @ bw-n @ i - 1 - BlockWord.[] let d:BlockWord in
+            d.after@ 0 == and-if d.name@ str-text tok @ tok-len @ s= end if d ret end
+        end
+    end
+    0
 end
 
 # LINE:COLUMN of the innermost block, a block word's.
@@ -500,6 +585,8 @@ end
 # (fails) an `end` where the block wants another word first.
 [* | word:BlockWord] -> [*]
 word bw-unfinished
+    # (a word that ends a block elsewhere, `repeat`: that is the error)
+    ct-target @ not if hab-end-fail end
     ct-tb-n @ let d:BlockWord s in
         ct-target @ if ctb-note end
         d.type@ str-text let a n in
@@ -624,6 +711,10 @@ word b-block-define
                 "as" tok= if bw-token tok @ tok-len @ ct-str d.type! continue end
                 "then" tok= if bw-token tok @ tok-len @ ct-str d.then! 1 d.opens! continue end
                 "with" tok= if d bw-label-tok drop continue end
+                "names" tok= if 1 d.binds! 1 d.opens! continue end
+                "scope" tok= if 1 d.scoped! 1 d.opens! continue end
+                "leave" tok= if bw-token tok @ tok-len @ ct-str d.leave! 1 d.scoped! 1 d.opens! continue end
+                "later" tok= if 1 d.later! continue end
                 "loop" tok= if 1 d.loop! d bw-label-tok d.cont! d bw-label-tok d.brk! continue end
             end
             d bw-op-tok
@@ -632,14 +723,9 @@ word b-block-define
         d.type@ str-text "begin" s= if 3 elif d.loop@ d.then@ 0 != or if 2 else 1 end d.kind!
         d.name@ str-text "if" s= d.isif! d.name@ str-text "else" s= d.iselse!
         d bw-order
-        # (one of the same name after the same type: this one takes its place)
-        bw-n @ for i in
-            bw-tab @ i BlockWord.[] let o:BlockWord in
-                o.name@ str-text d.name@ str-text s= and-if
-                    o.after@ 0 == d.after@ 0 == == and-if o.after@ 0 == or-if o.after@ str-text d.after@ str-text s= end end
-                end if d o BlockWord.size copy-bytes ret end
-            end
-        end
+        d.later@ bw-n @ bw-own @ >= and if 1 bw-later! end
+        # (the scans ahead for an `end` count its blocks)
+        bw-n @ bw-own @ >= d.opens@ d.later@ or and d.after@ 0 == and d.then@ 0 == and if d.name@ str-text bo-add end
         1 bw-n+!
         bw-bit @ d.name@ str-text bw-bit-of bor bw-bit!
     end
@@ -670,6 +756,7 @@ embed BLOCKS "../stdlib/blocks.sl"
 [*] -> [*]
 word bw-load
     bw-n @ if ret end
+    1000 bw-own!
     BLOCKS lex-keep let a n st in
         cur a ! src-end a n + ! lineno 1 ! mfloor mdepth @ !
         begin
@@ -679,4 +766,5 @@ word bw-load
         again
         st lex-back
     end
+    bw-n @ bw-own!
 end

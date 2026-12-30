@@ -741,7 +741,7 @@ may add `line`/`column` fields.
   each op is appended in order. `data` is kept by reference.
 
 Fields `ct-control-push` reads, for a block in a definition of the
-program (`stdlib/scopes_builtin.sl` uses them):
+program:
 
 - `locals`: a list of name tokens, `NAME` or `NAME:KIND`. Their values are
   taken from the stack, as `let` takes them, and the names are let locals until
@@ -757,8 +757,8 @@ are errors in compile-time code.
 
 #### Block words
 
-`if`, `else`, `elif`, `for`, `while`, `do`, `begin` and `again` are not built into
-the compiler: `stdlib/blocks.sl` says what each places, and the compiler reads that
+`if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let` and `defer` are not
+built into the compiler: `stdlib/blocks.sl` says what each places, and the compiler reads that
 text before a program. With `import control.sl` a program defines its own the same
 way, and they cost no more than the language's:
 
@@ -785,7 +785,7 @@ zero
 321
 ```
 
-- `block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD] OP... [=> OP...] ;`\
+- `block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD] [names] [scope] [leave WORD] [later] OP... [=> OP...] ;`\
   The operations before `=>` are placed where the word is, those after it where the
   block's `end` is.
 
@@ -796,6 +796,10 @@ zero
 | `loop CONTINUE BREAK` | the block is a loop, and these are the labels `continue` and `break` go to. A `defer` in it runs at each turn |
 | `with LABEL...` | labels made now for the word that goes on with the block |
 | `then WORD` | `end` does not close the block: WORD goes on with it |
+| `names` | the names after the word, to `in`, are locals in the block, for the values on top (`let`) |
+| `scope` | a `defer` in the block runs where the block is left (a loop's does so by itself) |
+| `leave WORD` | WORD is called at every way out of the block: its `end`, `ret`, `?ret`, `break`, `continue`, and a throw. The block is a scope. Not in compile-time code |
+| `later` | the text after the word, to its `end`, is not run there but where the scope it is in is left (`defer`) |
 | `label L`, `jump L`, `branch_zero L` | a label placed, a jump to it, a jump when the value on top is zero |
 | `for_begin L END`, `for_end L END` | the start and the turn of a counted loop |
 | `word NAME` | a call of NAME |

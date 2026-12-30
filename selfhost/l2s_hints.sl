@@ -110,7 +110,7 @@ end
 word hint-definer?
     let a n in
         a n "word" s= a n ":asm" s= or a n "macro" s= or a n "const" s= or a n "embed" s= or
-        a n "global" s= or a n "sized_global" s= or a n hint-type? or
+        a n "global" s= or a n "sized_global" s= or a n "block-word" s= or a n hint-type? or
     end
 end
 
@@ -218,6 +218,8 @@ word hint-file
     let da dn fa fn in
         fn 4 < if ret end
         fa fn + 3 - 3 ".sl" s= not if ret end
+        # (the language's own block words: there without an import)
+        fa fn "blocks.sl" s= if ret end
         # (a plugin's words come with the library of its name)
         dn if "" fa fn hint-path 0 syscall.access 0 != if ret end end
         da dn fa fn hint-path hint-read

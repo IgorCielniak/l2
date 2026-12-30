@@ -747,9 +747,10 @@ struct Defer
     field bit int           # its bit in the scope's mask
     field locals int        # nlocals there
     field loops int         # and the for loops around it
-    field close             # 0: the body read there, 1: arena_scope_close, else
+    field close             # 0: the body read there, 1: a call of `word`, else
                             # a list of tokens
     field body int          # its DeferBody's number + 1 (0: none)
+    field word StrRec*
 end
 
 # A defer's body to check (dfb-tab; see dfr-check-bodies).

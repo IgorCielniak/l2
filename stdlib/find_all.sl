@@ -80,7 +80,7 @@ import regex_words.sl
 import relptr.sl
 import ring.sl
 import scan.sl
-import scopes_builtin.sl
+import scope_words.sl
 import secret.sl
 import set.sl
 import signalfd.sl

@@ -1570,7 +1570,6 @@ end
 
 # A block open in the body being compiled (ctb-tab).
 struct CtBlock
-    field kind int          # 8 match, 9 let
     field line int
     field col int
 end

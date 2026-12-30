@@ -1,5 +1,4 @@
 import stdlib.sl
-import scopes_builtin.sl
 
 # A match without a clause is the block named, also where a block that
 # compile-time code opened stood before it.

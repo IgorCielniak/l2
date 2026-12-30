@@ -1418,7 +1418,7 @@ word parse-cells
     prio swap parse-cell prio-set swap parse-cell last-entry swap parse-cell pres swap parse-cell
     # (its blocks, loops and scopes)
     ctl-n swap parse-cell ctl-base swap parse-cell blk-type swap parse-cell wdepth swap parse-cell
-    dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell
+    bw-n swap parse-cell dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell
     dfb-n swap parse-cell dfr-rep swap parse-cell dfr-end swap parse-cell top-ctl swap parse-cell
     top-eval swap parse-cell top-cnt swap parse-cell
     # (its loops as the code's reader knows them, and the copies of inline

@@ -4,7 +4,7 @@
 #   block-word unless   branch_zero body  jump over  label body   => label over ;
 #
 # block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD]
-#     OPERATION... [=> OPERATION...] ;
+#     [names] [scope] [leave WORD] [later] OPERATION... [=> OPERATION...] ;
 #
 # says what is placed where the word is and, after the =>, where its block ends
 # (docs/reference/compile_time_api.md, ct-block-define).
@@ -23,7 +23,8 @@ end
 immediate
 compile-only
 
-# Compile time: makes the next word a control word the parser hands to its definition.
+# Compile time: `control-override NAME`: the word defined as NAME takes the place of the
+# language's block word of that name.
 [*] -> [*]
 word control-override
 	ct-parser-consume token-lexeme ct-control-register-override

@@ -186,11 +186,11 @@ word hab-read-ct
     form-gone
     tok-len @ 1 != if ret end
     tok @ u8@ dup 'i' < over 'k' > or if drop ret end
-    'i' - 0 cli-n @ 1 - ctb-n @ 1 -
+    'i' - 0 cli-n @ 1 - cgf-n @ 1 -
     let k found l i in
-        while i ctb-floor @ >= do
-            ctb-tab @ i CtBlock.[] let b:CtBlock in
-                b.kind@ 6 == l cli-floor @ >= and if
+        while i cgf-floor @ >= do
+            cgf i CtFrame.[] let b:CtFrame in
+                b.w.addr WordFrame.def@ dup if BlockWord.isfor@ end l cli-floor @ >= and if
                     cli-stk @ l CtLoop.[] CtLoop.name_len@ 0 == if
                         b found!
                         k 0 == if break end
@@ -201,7 +201,7 @@ word hab-read-ct
             end
             -1 i+!
         end
-        found if 1 found CtBlock.line@ found CtBlock.col@ hab-note end
+        found if 1 found CtFrame.line@ found CtFrame.col@ hab-note end
     end
 end
 
@@ -253,9 +253,10 @@ end
 [*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-ends
     let a n in
-        a u8@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or swap ';' == or not if "" "" ret end
+        a u8@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or over 'a' == or swap ';' == or not if "" "" ret end
         a n match
             [";"] => "a word ends with `end`" "end"
+            ["arena-scope"] => "'arena-scope' is defined in arena.sl: add `import arena.sl`" ""
             ["then"] => "an `if` ends with `end`" "end"
             ["endif"] => "an `if` ends with `end`" "end"
             ["fi"] => "an `if` ends with `end`" "end"

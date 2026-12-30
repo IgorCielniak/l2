@@ -638,7 +638,7 @@ global dfr-clear    # the last scan from a scope outside any found no defer from
 global dfr-clear-to # here to here, in the text
 global dfr-clear-in # that ends here
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
-global dfr-force    # the next scope has a defer whatever its text: 1 an arena-scope's, 2 compile-time code's
+global dfr-force    # the next scope has a defer whatever its text
 global dfb-tab      # the defers' bodies to check (DeferBody)
 global dfb-n
 global dfb-cap
@@ -689,6 +689,7 @@ end
 # expansions it is in or in the source (a scope's scan is needed).
 [*] -> [* | bool]
 word dfr-ahead?
+    bw-later @ if 1 ret end
     src-end @ dfr-clear-in @ == mdepth @ 0 == and if
         cur @ dup dfr-clear @ >= swap dfr-clear-to @ <= and if 0 ret end
     end
@@ -881,7 +882,12 @@ word dfr-scan
                 continue
             end
             block-opener? if
-                dfr-sstk @ depth + 1 u8! 1 depth+! 1 sd+!
+                bw-own-tok let d:BlockWord in
+                    d 0 == if dfr-sstk @ depth + 1 u8! 1 depth+! 1 sd+! continue end
+                    d.later@ if 1 any! sd 0 == if 1 has! depth 0 > if 1 cond! end end end
+                    d.loop@ d.scoped@ or let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
+                    d.binds@ if dfr-scan-names end
+                end
                 continue
             end
             thr 0 == if dfr-throws? if 1 thr! end end
@@ -1087,17 +1093,14 @@ word dfr-scope-open
             kind 0 == if dsc-n @ dsc-word! 0 dfr-how! end
             1 dsc-n+!
             dsc-n @ 1 == if 0 dfr-clear-in! end
-            dfr-force @ dup if
+            dfr-force @ if
                 0 dfr-force!
                 dfr-scan
                 let has cond thr in
                     thr cond or if s thr dfr-frame end
                 end
                 1 s.has!
-                # (an arena-scope's: its arena opened, closed as by a defer)
-                1 == if "arena_scope_open" dfr-call s 1 dfr-add end
             else
-                drop
                 dfr-ahead? if
                     dfr-scan
                     let has cond thr in
@@ -1125,15 +1128,18 @@ word dfr-seen?
     Scope.end@ src-end @ == src-end @ dfr-end @ == or
 end
 
-# `defer BODY end` read: its body's place kept for the scope (its tokens
+# `NAME BODY end` read (defer): its body's place kept for the scope (its tokens
 # passed over), its bit set in the scope's mask when it has one.
-[*] -> [*]
+[*, name-addr:ptr | name-n:int] -> [*]
 word dfr-site
-    "defer" dfr-place-check
-    "defer" dfr-scope-check
+    let a n in a n dfr-place-check a n dfr-scope-check end
     dsc-n @ 1 - dsc-rec 0 dfr-add
     dfr-skip
 end
+
+# The word called at every way out of the innermost scope.
+[* | word:StrRec] -> [*]
+word dfr-leave-add dsc-n @ 1 - dsc-rec 1 dfr-add dfr-n @ 1 - dfr-rec swap Defer.word! end
 
 # The error "'NAME' MSG" at the token, an immediate word's at its use.
 [*, name-addr:ptr, name-n:int, msg-addr:ptr | msg-n:int] -> [*]
@@ -1191,7 +1197,7 @@ word dfr-on-exit
 end
 
 # A defer of the scope recorded here: the one being read (close 0), an
-# arena-scope's arena_scope_close (1), or tokens (a list); its bit set in
+# block's `leave` word (1, see dfr-leave-add), or tokens (a list); its bit set in
 # the scope's mask when it has one.
 [*, scope:Scope | close:any] -> [*]
 word dfr-add
@@ -1242,7 +1248,8 @@ word dfr-skip
         begin
             token
             tok-len @ 0 == if "[parser-defer-invalid] 'defer' without 'end'" fail end
-            "ret" tok= "?ret" tok= or "break" tok= or "continue" tok= or "defer" tok= or "?fail" tok= or if
+            "ret" tok= "?ret" tok= or "break" tok= or "continue" tok= or "defer" tok= or "?fail" tok= or
+            or-if bw-own-tok dup if BlockWord.later@ end end if
                 ct-tb-n @
                 let sb in
                     "[parser-defer-invalid] '" tb-append tok @ tok-len @ tb-append "' in a defer's body (it runs where its scope is left)" tb-append
@@ -1338,7 +1345,7 @@ end
 [* | i:int] -> [*]
 word dfr-expand
     dfr-rec
-    dup Defer.close@ 1 == if drop "arena_scope_close" dfr-call ret end
+    dup Defer.close@ 1 == if Defer.word@ str-text dfr-call ret end
     LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @ dfr-end @
     let r:Defer sv otc obt onl opa ope orp oen in
         sv lex-save
@@ -1503,29 +1510,6 @@ word dfr-scope-close
         s.defers@ dfr-n!
         s.outer@ dsc-word!
         -1 dsc-n+!
-    end
-end
-
-# `arena-scope BODY end`: BODY a scope (as a let block's) with an arena
-# of its own, arena.sl's arena_scope_open at its start, its
-# arena_scope_close run as a defer's body is.
-[*] -> [*]
-word compile-arena-scope
-    dsc-n @ 0 == if "[parser-defer-invalid] 'arena-scope' outside a definition" fail-tok end
-    dsc-n @ 1 - dsc-rec dfr-seen? not if "[parser-defer-invalid] 'arena-scope' in a macro's expansion: write it in the source" fail-tok end
-    "arena_scope_open" find-name 0 == if "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" fail-tok end
-    1 dfr-force!
-    blk-type 9 !
-    2 block-body expect-end
-end
-
-# The scope a block's body is (see dfr-scope-open), -1 for none.
-[*, blk-type:int | kind:int] -> [* | scope:int]
-word dfr-kind
-    let bt k in
-        k 0 == if 0 ret end
-        bt is? [4 | 7 | 9] if 1 ret end
-        -1
     end
 end
 
@@ -2965,7 +2949,7 @@ end
 # for an end must count beside if, for, ...: let, defer (each is in
 # scan-word? too).
 [*] -> [* | bool]
-word lang-block? "let" tok= "defer" tok= or "arena-scope" tok= or end
+word lang-block? "let" tok= "defer" tok= or end
 
 # The token is a name let does not take.
 [*] -> [* | bool]
@@ -2978,7 +2962,7 @@ word local-reserved?
         a n "match" s= or a n "word" s= or a n "struct" s= or
         a n "cstruct" s= or a n "cunion" s= or a n "ret" s= or a n "jmp" s= or
         a n "break" s= or a n "continue" s= or
-        a n "let" s= or a n "defer" s= or a n "arena-scope" s= or
+        a n "let" s= or a n "defer" s= or a n block-word-name? or
     end
 end
 
@@ -3430,39 +3414,6 @@ word let-kind-notes
     end
 end
 
-# `let a b in ... end`: a frame on the return stack (the last name taking
-# the top of the stack), each name pushing its cell's value and NAME!
-# setting it; NAME:KIND records a kind, and a str takes two cells (NAME
-# pushes both, NAME.ptr and NAME.len the parts).
-[*] -> [*]
-word compile-let
-    "swap" call-add "!" call-add "@" call-add
-    0 0 nlocals @ let-nst @
-    let n cells first nst in
-        begin
-            token
-            tok-len @ 0 == if
-                "[parser-let-invalid] 'let' without 'in': write 'let a b in ... end'" fail
-            end
-            "in" tok= if
-                break
-            end
-            cells first let-name cells+!
-            1 n+!
-        again
-        n 0 == if
-            "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
-        end
-        cells frame-enter
-        first let-kind-notes
-        blk-type 7 !
-        2 block-body expect-end
-        frame-leave
-        nlocals first !
-        nst let-nst!
-    end
-end
-
 # &NAME of a local without a cell of its own: a for loop's index (4), and a
 # str (3), whose two cells lie the other way round than str@ reads them.
 [* | kind:int] -> [*]
@@ -3518,7 +3469,7 @@ word control-word?
     # (the others: their first characters tested first, this runs for each
     # name read)
     tok @ u8@ is? ['?' | 'l' | 'd' | 'a'] if
-        "?ret" tok= or "?fail" tok= or "loop-index" tok= or "let" tok= or "defer" tok= or "arena-scope" tok= or
+        "?ret" tok= or "?fail" tok= or "loop-index" tok= or "let" tok= or "defer" tok= or
     end
 end
 
@@ -3568,9 +3519,6 @@ word compile-token
         find-word dup 0 != if dup lg-call call-entry ret end
         drop
     end
-    "let" tok= if compile-let ret end
-    "defer" tok= if dfr-site ret end
-    "arena-scope" tok= if compile-arena-scope ret end
     "match" tok= if compile-match ret end
     # (what is written after a break, a continue or a ret is at the depth
     # before it)
@@ -3920,10 +3868,8 @@ end
 # a definition's body, 2 a block closed by end.
 [* | kind:int] -> [* | ending:int]
 word block-body
-    blk-type @
-    let kind bt in
-        bt kind dfr-kind
-        let sk in
+    let kind in
+        # (a definition's body is a scope: see dfr-scope-open)
         ctl ctl-n @ Block.[]
         kind Block.kind!
         ctl-fr ctl-n @ BlockFrame.[]
@@ -3938,9 +3884,9 @@ word block-body
         popped-n 0 !
         ctl-n @
         ctl-n ctl-n @ 1 + !
-        sk 0 >= if sk dfr-scope-open end
+        kind 0 == if 0 dfr-scope-open end
         compile-body
-        sk 0 >= if dfr-scope-close end
+        kind 0 == if dfr-scope-close end
         swap
         let my in
             # (its frame taken off by compile-time code: the word that
@@ -3956,7 +3902,6 @@ word block-body
             end
         end
         ctl-n ctl-n @ 1 - !
-        end
     end
 end
 
@@ -4878,7 +4823,7 @@ word match-frame
     let l c in
         ctl ctl-n @ Block.[] 2 Block.kind!
         ctl-fr ctl-n @ BlockFrame.[]
-        dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dup l BlockFrame.line! dup wdepth @ BlockFrame.withs! c BlockFrame.col!
+        dup 0 BlockFrame.frame! dup BlockFrame.w.addr 0 WordFrame.def! dup 5 BlockFrame.type! dup l BlockFrame.line! dup wdepth @ BlockFrame.withs! c BlockFrame.col!
         ctl-n ctl-n @ 1 + !
     end
 end
@@ -5126,7 +5071,7 @@ word compile-match-clauses
             # (the match block is open)
             ctl ctl-n @ Block.[] 2 Block.kind!
             ctl-fr ctl-n @ BlockFrame.[]
-            dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
+            dup 0 BlockFrame.frame! dup BlockFrame.w.addr 0 WordFrame.def! dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in

@@ -1,5 +1,5 @@
-# if, else, elif, for, while, do, begin and again: the words that open, go on with and close
-# blocks.  The compiler carries this text and reads it before a program: how such a word
+# if, else, elif, for, while, do, begin, again, let and defer: the words that open, go on with
+# and close blocks.  The compiler carries this text and reads it before a program: how such a word
 # works is said here and nowhere else.  Words of your own are written the same way (block-word,
 # control.sl); importing this file changes nothing.
 import control.sl
@@ -26,6 +26,12 @@ block-word do after while_open as while loop begin end
 # `N for ... end` and `N for i in ... end`: the block N times.
 block-word for loop for_continue for_break
                                for_begin for_loop for_end         => for_end for_loop for_end ;
+
+# `V let a b:KIND in ... end`: names for the values on top; NAME! sets one.
+block-word let names scope ;
+
+# `defer ... end`: what is run where the block it is in is left, whichever way.
+block-word defer later ;
 
 # `begin ... again`: a loop without a test, left with break or ret.
 block-word begin loop begin again_end then again   label begin ;

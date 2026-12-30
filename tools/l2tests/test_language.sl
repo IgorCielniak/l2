@@ -1155,7 +1155,7 @@ caught
 end
 
 test "arena-scope's errors"
-    "word w arena-scope end end" "error[parser-defer-invalid]: 'arena-scope' needs arena.sl" let-error
+    "word w arena-scope end end" "'arena-scope' is defined in arena.sl: add `import arena.sl`" let-error
     "bad" "import stdlib.sl\nimport arena.sl\narena-scope end\nword main 0 end" "-o bad" build
     code 1 assert=
     err "unknown word 'arena-scope' outside a definition" assert-contains

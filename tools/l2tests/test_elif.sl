@@ -217,7 +217,7 @@ test "an error inside an elif's branch names the elif's block"
     "word f 1 if 2 elif 3 if 4 do end end\nword main 0 end\n" err-p
     "'do' needs an open 'while', but the innermost open block is 'if' (opened at 1:22)" assert-contains
     "word f 1 if 2 elif 3 4 do 5 if 6 end end\nword main 0 end\n" err-p
-    "innermost open block is 'elif' (opened at 1:15)" assert-contains
+    "'elif' at 1:15 has no 'if' before this 'do': write 'elif <condition> if <body>'" assert-contains
 end
 
 test "elif is a reserved word"

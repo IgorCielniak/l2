@@ -385,7 +385,7 @@ word repl-depth-word
     let ta tn depth in
         ta tn "word" s= ta tn "if" s= or ta tn "for" s= or ta tn "while" s= or
         ta tn "begin" s= or ta tn "match" s= or ta tn "{" s= or
-        ta tn "let" s= or ta tn "defer" s= or ta tn "arena-scope" s= or
+        ta tn "let" s= or ta tn "defer" s= or
         if depth 1 + ret end
         # (a library's: foreach; one that makes a definition: repl-form?)
         ta tn bo-find 0 >= and-if ta tn form-of nip 0 == end if depth 1 + ret end

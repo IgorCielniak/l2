@@ -1,13 +1,11 @@
-# let, defer and arena-scope written with the compile-time words, as
-# control.sl writes if and the loops.  After an import of it, the three
-# names are these words; the code built is the native forms' (the
-# compiler's own stay the default).
+# scope-names and scope-body: what a form of your own that works like `let` or
+# `defer` reads, for one that does more than block-word (control.sl) can say
+# (docs/reference/locals.md has a `defer` that says when it runs).
 #
-#   import scopes_builtin.sl
+#   import scope_words.sl
 #
-# It imports nothing, and is imported by nothing in the stdlib: a program
-# opts in.  A definition of one of the names made after the import takes
-# its place (docs/reference/locals.md has a defer that logs).
+#   scope-names             let's names, to its `in`: a frame's `locals`
+#   "defer" scope-body      a body, to its `end`: for ct-scope-on-exit
 
 # The token NAME:KIND with the types in brackets after it, `xs:List(Person)`.
 [* | token:any] -> [* | token:any]
@@ -49,18 +47,6 @@ word scope-names
 end
 compile-only
 
-# Compile time: `let a b:KIND in BODY end`: the names push the values
-# taken from the stack, NAME! sets one; BODY is a scope.
-[*, values ... | _:any] -> [*]
-word let
-    "let" ct-control-frame-new
-    "locals" scope-names ct-control-set
-    "scope" 1 ct-control-set
-    ct-control-push
-end
-immediate
-compile-only
-
 # The word leaves a block early, or is a defer: not one of a body run
 # where its scope is left.
 [* | lexeme:any] -> [* | bool]
@@ -91,36 +77,3 @@ word scope-body
     swap drop
 end
 compile-only
-
-# Compile time: `defer BODY end`: BODY runs where the scope it is in is
-# left.
-[*] -> [*]
-word defer
-    "defer" scope-body ct-scope-on-exit
-end
-immediate
-compile-only
-
-# Compile time: `arena-scope BODY end`: a scope with an arena of its own
-# (arena.sl's), freed where it is left.
-[*] -> [*]
-word arena-scope
-    "arena_scope_open" ct-definition-exists? not if
-        "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" ct-parser-error
-    end
-    "arena-scope" ct-control-frame-new "exits" 1 ct-control-set ct-control-push
-    "word" "arena_scope_open" ct-op-emit
-    list-new ct-parser-current "arena_scope_close" token-with-lexeme list-append ct-scope-on-exit
-end
-immediate
-compile-only
-
-# The three names given to these words.
-[*] -> [*]
-word _scp-defs
-    "let" ct-control-register-override
-    "defer" ct-control-register-override
-    "arena-scope" ct-control-register-override
-end
-compile-only
-compile-time _scp-defs

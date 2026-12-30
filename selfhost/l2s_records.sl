@@ -933,6 +933,10 @@ struct BlockWord
     field isfor int         # it has a for_begin
     field isif int
     field iselse int
+    field binds int         # `names`: the names after it, to `in`, are locals for its block
+    field scoped int        # `scope`: its block is one a defer belongs to
+    field leave StrRec*     # the word called at every way out of its block (0: none)
+    field later int         # its text is run where the scope it is in is left
     field kind int          # as Block.kind
     field cont int          # a loop's labels for continue and break (-1: none)
     field brk int
@@ -952,6 +956,8 @@ struct WordFrame
     field shown int 8
     field used int          # 1 a continue goes to its label, 2 a break
     field placed int        # the labels placed (bits)
+    field first int         # `names`: nlocals (compile-time code's: CtFrame.nloc) and let-nst before
+    field nst int
 end
 
 struct BlockFrame

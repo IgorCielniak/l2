@@ -1916,7 +1916,7 @@ word ct-word-ahead-scan
                 "end" tok= not if continue end
             end
             scan-word? not if 0 seen! continue end
-            "let" tok= if 1 lets! end
+            "let" tok= or-if bw-own-tok dup if BlockWord.binds@ end end if 1 lets! end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
             "callback" tok= or "cimport" tok= or "priority" tok= or if

@@ -32,7 +32,7 @@
 #   [ar + 24]  size of new chunks
 # The first allocation starts at first chunk + 48.
 #
-# `arena-scope BODY end` (a block of the language, which needs this file)
+# `arena-scope BODY end`
 # runs BODY with an arena of its own: arena_current is it, and it is freed
 # where the block is left (its end, ret, break, continue, or a throw that
 # leaves it: see defer, which this is built on).  Scopes nest, the inner
@@ -54,6 +54,7 @@ import hma.sl
 import blk.sl
 import quot.sl
 import short_circuit.sl
+import control.sl
 
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
 # size recorded; 0 when there is no memory for it.
@@ -381,6 +382,9 @@ word arena_scope_close
     dup @ tls 32 + swap !
     8 + @ arena_free
 end
+
+# `arena-scope ... end`: a block with an arena of its own, freed where it is left.
+block-word arena-scope leave arena_scope_close   word arena_scope_open ;
 
 # The innermost arena-scope's arena, 0 outside one.
 [*] -> [* | arena:ptr]

@@ -11,7 +11,7 @@
 #   or a control structure (`if`, `for`, `while`, `begin ... again`,
 #   `let`, `match`, arr.sl's loops, the test library's `test`,
 #   `test-each`, `property` and fixtures, a word the text makes a block
-#   opener ... `end`); `else`, `elif`, a closer and a `do` that start a
+#   opener or defines with `block-word` ... `end`); `else`, `elif`, a closer and a `do` that start a
 #   line sit at the level of their block's opening line; a match clause's
 #   body is one level in from its `[PATTERN] =>`.  The first `if` after an
 #   `elif` in its block (blocks in the condition between them have their
@@ -48,6 +48,10 @@ global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `f
                         # defines no word try)
 global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
+global __lf_closers      # the text's block words (block-word): those that close a block as `again` does,
+global __lf_mids         # those that go on with one as `else` and `do` do,
+global __lf_chains       # those that do as `elif` does,
+global __lf_thens        # and the words after their conditions
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_is          # 1 after an is? (is.sl), whose [ opens a block its ] closes
@@ -348,7 +352,7 @@ word __lf_clause_start
 end
 
 [*, addr:ptr | len:int] -> [* | bool]
-word __lf_closer? 2dup __lf_end? -rot "again" streq or end
+word __lf_closer? 2dup __lf_end? if 2drop 1 ret end 2dup "again" streq if 2drop 1 ret end __lf_closers @ -rot strlist_contains? end
 
 # The depth at which the innermost elif waits for the if continuing its
 # chain, 0 when none does (one whose block closed waits no more).
@@ -376,6 +380,9 @@ end
 word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
+        # (a block word's or a modifier's definition: to its `;`, nothing in it is a block)
+        __lf_top 'W' == if a n ";" streq if __lf_pop end ret end
+        a n is? ["block-word" | "modifier-word"] __lf_top is? [0 | 'P'] and if 'W' __lf_push 1 __lf_named! ret end
         __lf_is @ 0 __lf_is! if a n "[" streq if ']' __lf_push ret end end
         __lf_top ']' == if a n + 1 - u8@ ']' == if __lf_pop end ret end
         a n "is?" streq if 1 __lf_is! ret end
@@ -391,8 +398,10 @@ word __lf_track
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
-        a n "elif" streq if __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret end
-        a n "if" streq if __lf_elif_take if ret end end
+        a n "elif" streq __lf_chains @ a n strlist_contains? or if
+            __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret
+        end
+        a n "if" streq __lf_thens @ a n strlist_contains? or if __lf_elif_take if ret end end
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
@@ -422,7 +431,7 @@ word __lf_track
         end
         a n "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
         a n __lf_end? if __lf_elif_take drop __lf_end ret end
-        a n "again" streq if __lf_top is? ['b' | 'e'] if __lf_pop end ret end
+        a n "again" streq __lf_closers @ a n strlist_contains? or if __lf_top is? ['b' | 'e'] if __lf_pop end ret end
         a n ";" streq if ';' __lf_pop_if ret end
         a n "}" streq n 1 > a u8@ '}' == and or if '}' __lf_pop_if end
     end
@@ -542,13 +551,16 @@ word __lf_format_line
             first 0 >= if
                 la first __lf_text
                 let t tn in
-                    t tn __lf_closer? t tn "else" streq or t tn "elif" streq or
-                    __lf_try @ if t tn "catch" streq or t tn "finally" streq or end
-                    t tn "do" streq __lf_depth 0 > and or
-                    t tn ";" streq or t tn "}" streq or
-                    __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
-                    t tn "]" streq __lf_top ']' == and or
-                    t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
+                    __lf_top 'W' != if
+                        t tn __lf_closer? t tn "else" streq or t tn "elif" streq or
+                        __lf_chains @ t tn strlist_contains? or __lf_mids @ t tn strlist_contains? __lf_extra @ t tn strlist_contains? not and or
+                        __lf_try @ if t tn "catch" streq or t tn "finally" streq or end
+                        t tn "do" streq __lf_depth 0 > and or
+                        t tn ";" streq or t tn "}" streq or
+                        __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
+                        t tn "]" streq __lf_top ']' == and or
+                        t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
+                    else 0 end
                     if __lf_depth 0 > if __lf_open_level level! end end
                     # (an :asm word's head going on: one level in, but its `{`)
                     __lf_asm @ 2 == if
@@ -763,6 +775,64 @@ word __lf_extra_add
     end
 end
 
+# The next token from there on (comments passed over) and where it ends (length 0: none).
+[*, text:ptr, text_len:int | at:int] -> [*, addr:ptr, len:int | end:int]
+word __lf_def_token
+    let a n at in
+        begin
+            while at n < and-if a at + u8@ __lf_ws? end do 1 at+! end
+            at n < and-if a at + u8@ '#' == end not if break end
+            while at n < and-if a at + u8@ 10 != end do 1 at+! end
+        again
+        at while dup n < and-if dup a + u8@ __lf_ws? not end do 1 + end
+        let e in a at + e at - e end
+    end
+end
+
+# A list of words emptied.
+[* | list:ptr] -> [*]
+word __lf_anew
+    let l in
+        l @ dup if dup strlist_len for j in j over swap strlist_get str_free end strlist_free else drop end
+        l strlist_new !
+    end
+end
+
+# The block words the text defines (`block-word NAME ... ;`), by what each does.
+[*, addr:ptr | len:int] -> [*]
+word __lf_block_words
+    __lf_closers __lf_anew __lf_mids __lf_anew __lf_chains __lf_anew __lf_thens __lf_anew
+    0 let a n at in
+        begin
+            a at + n at - "block-word " index_of dup 0 < if drop break end
+            at + let k in
+                k 11 + at!
+                k 0 > and-if a k + 1 - u8@ __lf_ws? not end if continue end
+                a n at __lf_def_token at! let na nn in
+                    0 0 0 0 let after then_a then_n ends in
+                        begin
+                            a n at __lf_def_token at!
+                            let t tn in
+                                tn 0 == if break end
+                                t tn ";" streq if break end
+                                t tn "after" streq if 1 after! end
+                                t tn "=>" streq if 1 ends! end
+                                t tn "then" streq if a n at __lf_def_token at! then_n! then_a! end
+                            end
+                        again
+                        after not if a n na nn __lf_extra_add
+                        elif then_n if
+                            __lf_chains __lf_chains @ na nn str_copy strlist_push !
+                            __lf_thens __lf_thens @ then_a then_n str_copy strlist_push !
+                        elif ends if __lf_mids __lf_mids @ na nn str_copy strlist_push !
+                        else __lf_closers __lf_closers @ na nn str_copy strlist_push ! end
+                    end
+                end
+            end
+        again
+    end
+end
+
 # The words that open blocks in the text besides the language's: the test
 # library's (test, test-each, property and the fixtures), and those the
 # text registers itself (`"NAME" ct-parser-register-block-opener`,
@@ -778,6 +848,7 @@ word __lf_extras
         a n "property" __lf_extra_add
         a n "before-each" __lf_extra_add a n "after-each" __lf_extra_add
         a n "before-all" __lf_extra_add a n "after-all" __lf_extra_add
+        a n __lf_block_words
         0
         let at in
             while at n < do

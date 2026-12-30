@@ -407,6 +407,65 @@ test "the repository's tokens are kept"
     end
 end
 
+test "block words a text defines: nothing in the definition is a block, and theirs are"
+    "block-word unless as if word not branch_zero if_false
+=> label if_false ;
+modifier-word cold after sets
+noinline ;
+block-word rep loop next done then until label begin ;
+block-word until after rep label next branch_zero begin label done ;
+block-word xif branch_zero if_false => label if_false ;
+block-word xif after xelif branch_zero if_false => label if_false label if_end ;
+block-word xelse after xif jump if_end label if_false => label if_end ;
+block-word xelif after xif then xif jump if_end label if_false ;
+word a
+rep
+0 unless
+1 puti
+end
+1 until
+1 xif
+2 puti
+xelif 3 xif
+4 puti
+xelse
+5 puti
+end
+cr
+end
+"
+    "block-word unless as if word not branch_zero if_false
+    => label if_false ;
+modifier-word cold after sets
+    noinline ;
+block-word rep loop next done then until label begin ;
+block-word until after rep label next branch_zero begin label done ;
+block-word xif branch_zero if_false => label if_false ;
+block-word xif after xelif branch_zero if_false => label if_false label if_end ;
+block-word xelse after xif jump if_end label if_false => label if_end ;
+block-word xelif after xif then xif jump if_end label if_false ;
+word a
+    rep
+        0 unless
+            1 puti
+        end
+        1 until
+    1 xif
+        2 puti
+    xelif 3 xif
+        4 puti
+    xelse
+        5 puti
+    end
+    cr
+end
+"
+    let a n b m in
+        l2fmt "-" cmd_arg a n cmd_stdin run
+        code 0 assert= out b m assert-str=
+    end
+end
+
 test "--check, --diff and l2 fmt"
     "m.sl" messy write-scratch
     let m mn in

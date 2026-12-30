@@ -1,17 +1,17 @@
-# The queries of the database viewer (libs/dbview_sql.sl): random ones on
+# The queries of the database viewer (libs/sqlite_select.sl): random ones on
 # random tables answered as sqlite3 answers them, in one go and paused at
 # every step; what is refused and with which words; a file that changes while
 # a query runs; damaged files; and the answer as columns, CSV and JSON
 # (libs/dbview_out.sl).  What sqlite3 is needed for is skipped where it is not
 # installed.
 #
-#   tools/l2tests/run.sh tools/l2tests/test_l2dbview_sql.sl
+#   tools/l2tests/run.sh tools/l2tests/test_l2sqlite_select.sl
 
 import ./support.sl
 import ./sqlite_support.sl
 import ../../libs/dbview_complete.sl
 import ../../libs/dbview_out.sl
-import ../../libs/dbview_sql.sl
+import sqlite_select.sl
 import sqlite_write.sl
 
 # A small database, made without sqlite3.
@@ -62,13 +62,13 @@ end
 word answer
     256 strbuf_new let f:DbvFile sql:str slice sb in
         try
-            f sql dbq_new let q:DbQuery in
-                defer q dbq_free end
-                while q slice if monotonic_ns slice + else DBV_ALL end dbq_step not do end
-                q dbq_rows for row in
+            f.db@ sql sq_select let q:SqSelect in
+                defer q sq_select_free end
+                while q slice if monotonic_ns slice + else DBV_ALL end sq_select_step not do end
+                q sq_select_rows for row in
                     q.width@ for col in
                         col if sb '|' strbuf_append_char sb! end
-                        sb q row col dbq_value add-shown sb!
+                        sb q row col sq_select_value add-shown sb!
                     end
                     sb '\n' strbuf_append_char sb!
                 end
@@ -87,6 +87,42 @@ word answers
     let f:DbvFile sql:str want:str in
         f sql 0 answer want assert-str=
         f sql -1 answer want assert-str=
+    end
+end
+
+# The first column of the answer with these two values for its ?, a line each.
+[*, f:DbvFile, sql:str, name:str | n:int] -> [* | own text:str]
+word with-values
+    sq_values_new let f:DbvFile sql:str name:str n vs:SqValues in
+        defer vs sq_values_free end
+        vs name sq_add_text  vs n sq_add_int
+        64 strbuf_new let sb in
+            try
+                f.db@ sql vs sq_select_with let q:SqSelect in
+                    defer q sq_select_free end
+                    q DBV_ALL sq_select_step drop
+                    q sq_select_rows for row in sb q row 0 sq_select_value add-shown "," strbuf_append sb! end
+                end
+            catch let err in sb err err_msg strbuf_append sb! err err_free end end
+            sb strbuf_detach
+        end
+    end
+end
+
+test-each "a ? is the next value of a list"
+    ( "SELECT title FROM book WHERE title = ? OR id = ?" "Solaris" 2 "Solaris,Flights," )
+    ( "SELECT title FROM book WHERE title >= ? ORDER BY title LIMIT ?" "G" 1 "Solaris," )
+    ( "SELECT count(*) FROM book WHERE title = ? AND id = ?" "x' OR 1 --" 1 "0," )
+    ( "SELECT ? || ?" "it's" 7 "it's7," )
+    ( "SELECT title FROM book WHERE title LIKE ? AND id < ?" "%a%" 9 "Solaris,Fiasko, \"the\" last," )
+    ( "SELECT id FROM book WHERE title <> ? ORDER BY ?" "" 1 "1,2,3," )
+    ( "SELECT id FROM book WHERE title = ?" "x" 1 "there are more values than ?" )
+    ( "SELECT ?, ?, ?" "x" 1 "there are more ? than values" )
+    let sql:str name:str n want:str in
+        shelf let f:DbvFile in
+            f sql name n with-values want assert-str=
+            f dbv_close
+        end
     end
 end
 
@@ -135,7 +171,9 @@ test-each "what is refused, and how it is said"
     ( "SELECT row_number() OVER () FROM book" "" )
     ( "SELECT count(count(*)) FROM book" "count" )
     ( "SELECT id FROM book WHERE count(*) > 1" "count" )
-    ( "SELECT id FROM book WHERE id = ?" "" )
+    ( "SELECT id FROM book WHERE id = ?" "more ? than values" )
+    ( "SELECT id FROM book WHERE id = :id" "without a name" )
+    ( "SELECT id FROM book WHERE id = ?2" "has no number" )
     ( "SELECT id FROM book RIGHT JOIN tag ON 1" "RIGHT" )
     ( "SELECT substr('a')" "substr" )
     ( "SELECT sum(9223372036854775807) FROM book" "overflow" )
@@ -472,10 +510,10 @@ test "a join from few rows of a table looks for the others by the index"
             end
             "s.id < 5|s.grade < 15|s.grade > 1485" '|' split_char let few in
                 few strlist_len for i in
-                    f few i strlist_get "SELECT count(*) FROM s JOIN b ON b.a = s.id WHERE %s" sprintf dbq_new let q:DbQuery in
-                        q DBV_ALL dbq_step assert-true
+                    f.db@ few i strlist_get "SELECT count(*) FROM s JOIN b ON b.a = s.id WHERE %s" sprintf sq_select let q:SqSelect in
+                        q DBV_ALL sq_select_step assert-true
                         q.seen@ 500 < assert-true
-                        q dbq_free
+                        q sq_select_free
                     end
                 end
             end
@@ -510,8 +548,8 @@ test "a query begins again when the file changed, and lets others write"
     "n.db" 2000 numbers
     "n.db" scratch-path let path:str in
         path dbv_open let f:DbvFile in
-            f "SELECT count(*), sum(b), min(a) FROM t" dbq_new let q:DbQuery in
-                q 1 dbq_step 0 assert=
+            f.db@ "SELECT count(*), sum(b), min(a) FROM t" sq_select let q:SqSelect in
+                q 1 sq_select_step 0 assert=
                 q.seen@ 2000 < 1 assert=
                 # (nothing is locked between two steps)
                 path sq_open_write let db:Sqlite in
@@ -519,11 +557,11 @@ test "a query begins again when the file changed, and lets others write"
                     db sq-transaction db "t" sq-insert b:int in 1000000 end drop end
                     db sq_close
                 end
-                while q 1 dbq_step not do end
+                while q 1 sq_select_step not do end
                 q.restarts@ 1 assert=
-                q 0 0 dbq_value SqValue.v@ 2001 assert=
-                q 0 1 dbq_value SqValue.v@ 3001000 assert=
-                q dbq_free
+                q 0 0 sq_select_value SqValue.v@ 2001 assert=
+                q 0 1 sq_select_value SqValue.v@ 3001000 assert=
+                q sq_select_free
             end
             f dbv_close
         end
@@ -534,8 +572,8 @@ test "a query that others disturb again and again holds the file at last"
     "n.db" 2000 numbers
     "n.db" scratch-path let path:str in
         path dbv_open let f:DbvFile in
-            f "SELECT count(b) FROM t" dbq_new 0 let q:DbQuery wrote in
-                while q 1 dbq_step not do
+            f.db@ "SELECT count(b) FROM t" sq_select 0 let q:SqSelect wrote in
+                while q 1 sq_select_step not do
                     try
                         path sq_open_write let db:Sqlite in
                             defer db sq_close end
@@ -545,10 +583,10 @@ test "a query that others disturb again and again holds the file at last"
                         end
                     catch let err in err err_code SQ_LOCKED assert= err err_free break end end
                 end
-                while q DBV_ALL dbq_step not do end
+                while q DBV_ALL sq_select_step not do end
                 wrote 3 assert=
-                q 0 0 dbq_value SqValue.v@ 2003 assert=
-                q dbq_free
+                q 0 0 sq_select_value SqValue.v@ 2003 assert=
+                q sq_select_free
             end
             f dbv_close
         end
@@ -572,11 +610,11 @@ test-each "an index saves the sorting, and the reading of the table"
                 path sq_open_write let db:Sqlite in db sq_no_sync db "CREATE INDEX tb ON t(b)" sq_define drop db sq_close end
             end
             path dbv_open let f:DbvFile in
-                f sql dbq_new let q:DbQuery in
-                    q dbq_rows_come? come assert=
-                    q DBV_ALL dbq_step drop
+                f.db@ sql sq_select let q:SqSelect in
+                    q sq_select_rows_come? come assert=
+                    q DBV_ALL sq_select_step drop
                     q.seen@ seen assert=
-                    q dbq_free
+                    q sq_select_free
                 end
                 f dbv_close
             end
@@ -587,29 +625,29 @@ end
 test "no more rows than wanted are kept, and what was taken is forgotten"
     "n.db" 3000 numbers
     "n.db" scratch-path dbv_open let f:DbvFile in
-        f "SELECT a FROM t ORDER BY b DESC" dbq_new let q:DbQuery in
+        f.db@ "SELECT a FROM t ORDER BY b DESC" sq_select let q:SqSelect in
             100 q.most!
-            while q 1 dbq_step not do end
-            q dbq_rows 100 assert= q.cut_off@ 1 assert=
-            q 0 0 dbq_value SqValue.v@ 3000 assert=  q 99 0 dbq_value SqValue.v@ 2901 assert=
-            q dbq_free
+            while q 1 sq_select_step not do end
+            q sq_select_rows 100 assert= q.cut_off@ 1 assert=
+            q 0 0 sq_select_value SqValue.v@ 3000 assert=  q 99 0 sq_select_value SqValue.v@ 2901 assert=
+            q sq_select_free
         end
-        f "SELECT a FROM t LIMIT 100" dbq_new let q:DbQuery in
+        f.db@ "SELECT a FROM t LIMIT 100" sq_select let q:SqSelect in
             100 q.most!
-            while q 1 dbq_step not do end
-            q dbq_rows 100 assert= q.cut_off@ 0 assert=
-            q dbq_free
+            while q 1 sq_select_step not do end
+            q sq_select_rows 100 assert= q.cut_off@ 0 assert=
+            q sq_select_free
         end
-        f "SELECT a FROM t WHERE a % 2" dbq_new 0 let q:DbQuery sum in
+        f.db@ "SELECT a FROM t WHERE a % 2" sq_select 0 let q:SqSelect sum in
             begin
-                q 1 dbq_step let done in
-                    q dbq_rows for i in q i 0 dbq_value SqValue.v@ sum+! end
-                    q dbq_taken  q dbq_rows 0 assert=
+                q 1 sq_select_step let done in
+                    q sq_select_rows for i in q i 0 sq_select_value SqValue.v@ sum+! end
+                    q sq_select_taken  q sq_select_rows 0 assert=
                     done if break end
                 end
             again
             sum 2250000 assert=
-            q dbq_free
+            q sq_select_free
         end
         f dbv_close
     end
@@ -648,17 +686,17 @@ end
 #  The answer as a text, and Tab
 # ---------------------------------------------------------------------------
 
-# What dbq_write makes of the answer.
-[*, sql:str | form:DbqForm] -> [*, addr:ptr | len:int]
+# What sq_select_write makes of the answer.
+[*, sql:str | form:SqSelectForm] -> [*, addr:ptr | len:int]
 word written
-    let sql:str form:DbqForm in
+    let sql:str form:SqSelectForm in
         shelf let f:DbvFile in
-            f sql dbq_new let q:DbQuery in
+            f.db@ sql sq_select let q:SqSelect in
                 "out.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in
-                    q fd form dbq_write 0 assert=
+                    q fd form sq_select_write 0 assert=
                     fd syscall.close drop
                 end
-                q dbq_free
+                q sq_select_free
             end
             f dbv_close
         end
@@ -668,38 +706,38 @@ end
 
 test "columns, CSV and JSON"
     "SELECT id, title, price, x'01ff' AS b FROM book" let sql:str in
-        sql DbqForm.table written "id  title               price  b
+        sql SqSelectForm.table written "id  title               price  b
 --  ------------------  -----  ---------------
  1  Solaris              12.5  x'01ff' 2 bytes
  2  Flights              20.0  x'01ff' 2 bytes
  3  Fiasko, \"the\" last   NULL  x'01ff' 2 bytes
 " assert-str=
-        sql DbqForm.csv written "id,title,price,b
+        sql SqSelectForm.csv written "id,title,price,b
 1,Solaris,12.5,x'01ff'
 2,Flights,20.0,x'01ff'
 3,\"Fiasko, \"\"the\"\" last\",,x'01ff'
 " assert-str=
-        sql DbqForm.json written "[{\"id\":1,\"title\":\"Solaris\",\"price\":12.5,\"b\":\"x'01ff'\"},
+        sql SqSelectForm.json written "[{\"id\":1,\"title\":\"Solaris\",\"price\":12.5,\"b\":\"x'01ff'\"},
 {\"id\":2,\"title\":\"Flights\",\"price\":20.0,\"b\":\"x'01ff'\"},
 {\"id\":3,\"title\":\"Fiasko, \\\"the\\\" last\",\"price\":null,\"b\":\"x'01ff'\"}]
 " assert-str=
     end
     # (numbers are read again as the same; '' is not NULL)
-    "SELECT 0.1 + 0.2 a, 3.0 b, '' c, NULL d, 'ż' e" DbqForm.csv written "a,b,c,d,e\n0.30000000000000004,3.0,\"\",,ż\n" assert-str=
-    "SELECT 1 a WHERE 0" DbqForm.table written "a\n-\n" assert-str=
-    "SELECT 1 a WHERE 0" DbqForm.csv written "a\n" assert-str=
-    "SELECT 1 a WHERE 0" DbqForm.json written "[]\n" assert-str=
+    "SELECT 0.1 + 0.2 a, 3.0 b, '' c, NULL d, 'ż' e" SqSelectForm.csv written "a,b,c,d,e\n0.30000000000000004,3.0,\"\",,ż\n" assert-str=
+    "SELECT 1 a WHERE 0" SqSelectForm.table written "a\n-\n" assert-str=
+    "SELECT 1 a WHERE 0" SqSelectForm.csv written "a\n" assert-str=
+    "SELECT 1 a WHERE 0" SqSelectForm.json written "[]\n" assert-str=
     # nothing of the file reaches the terminal as a control character
-    "SELECT 'a' || replace('_', '_', '\e') || 'b' AS \"x\ey\"" DbqForm.table written "x·y\n---\na·b\n" assert-str=
+    "SELECT 'a' || replace('_', '_', '\e') || 'b' AS \"x\ey\"" SqSelectForm.table written "x·y\n---\na·b\n" assert-str=
 end
 
 test "an answer longer than the first rows"
     "n.db" 5000 numbers
     "n.db" scratch-path dbv_open let f:DbvFile in
-        f "SELECT a, b * 2 AS twice FROM t" dbq_new let q:DbQuery in
+        f.db@ "SELECT a, b * 2 AS twice FROM t" sq_select let q:SqSelect in
             1 q.hold!
-            "long.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in q fd DbqForm.csv dbq_write 0 assert= fd syscall.close drop end
-            q dbq_free
+            "long.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in q fd SqSelectForm.csv sq_select_write 0 assert= fd syscall.close drop end
+            q sq_select_free
         end
         f dbv_close
     end
@@ -729,12 +767,12 @@ test-each "what Tab offers"
     let text:str want:str in
         shelf let f:DbvFile in
             text '^' str_cut drop let head:str tail:str in
-                f head tail str_cat head.len dbq_complete let list from in
+                f head tail str_cat head.len sq_select_complete let list from in
                     from int>s ":" str_cat let got:str in
                         list strlist_len for i in got " " str_cat list i strlist_get str_cat got! end
                         got want assert-str=
                     end
-                    list dbq_offers_free
+                    list sq_select_offers_free
                 end
             end
             f dbv_close

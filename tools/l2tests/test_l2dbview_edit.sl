@@ -296,14 +296,14 @@ test "changes, new rows and deletions are written together"
         e f writes
         whole
         "SELECT * FROM item" let sql:str in
-            f sql dbq_new let q:DbQuery in
-                q 0x7fffffffffffffff dbq_step assert-true
+            f.db@ sql sq_select let q:SqSelect in
+                q 0x7fffffffffffffff sq_select_step assert-true
                 256 strbuf_new let sb in
-                    q dbq_rows for r in q.width@ for i in q r i dbq_value let v:SqValue in sb v.kind@ SqKind.null == if "-" strbuf_append elif v.kind@ SqKind.text == if v.v@ as ptr v.n@ strbuf_append elif v.kind@ SqKind.real == if v.v@ as float _sq_real_text else v.v@ strbuf_append_int end " " strbuf_append sb! end end sb "\n" strbuf_append sb! end
+                    q sq_select_rows for r in q.width@ for i in q r i sq_select_value let v:SqValue in sb v.kind@ SqKind.null == if "-" strbuf_append elif v.kind@ SqKind.text == if v.v@ as ptr v.n@ strbuf_append elif v.kind@ SqKind.real == if v.v@ as float _sq_real_text else v.v@ strbuf_append_int end " " strbuf_append sb! end end sb "\n" strbuf_append sb! end
                     sb strbuf_str "1 Eden 1 - \n2 Flights 2 20.0 \n3 The Books 2 7.0 \n4 none - - \n" assert-str=
                     sb strbuf_free
                 end
-                q dbq_free
+                q sq_select_free
             end
         end
         # what was written is no change from there on

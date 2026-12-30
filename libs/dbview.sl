@@ -45,6 +45,7 @@ import str.sl
 import strbuf.sl
 import time.sl
 import sqlite.sl
+import sqlite_select.sl
 import short_circuit.sl
 import is.sl
 
@@ -215,34 +216,13 @@ word dbv_close
     let f:DbvFile in f.db@ sq_close f.path@ str_free f.sb@ strbuf_free f hfree end
 end
 
-[*, h:int, p:ptr | n:int] -> [* | h:int]
-word __dbv_hash
-    let h p n in
-        n for i in h p i + u8@ bxor 0x100000001b3 * h! end
-        h
-    end
-end
-wrapping
-
-# A number for the state of the file that was read last.
-[* | db:Sqlite] -> [* | stamp:int]
-word dbv_stamp
-    let db:Sqlite in
-        0x4bf29ce484222325 db.seen.addr 24 __dbv_hash db.wal_seen.addr 48 __dbv_hash
-        db.pages@ bxor
-        # (when the last program that wrote to a WAL closes it, all of it goes
-        # to the file, and no count there tells)
-        db.wal@ if db.path@ file_mtime_ns bxor end
-    end
-end
-
 # Looks at the file: 0 it is as it was, 1 it was written to, 2 its name is
 # another file's now (dbv_open it again).
 [* | f:DbvFile] -> [* | what:int]
 word dbv_poll
     let f:DbvFile in
         f.path@ __dbv_ino let ino in ino if ino f.ino@ != if 2 ret end end end
-        f.db@ sq_hold f.db@ dbv_stamp f.db@ sq_release let now in
+        f.db@ sq_hold f.db@ _sq_stamp f.db@ sq_release let now in
             f.stamp@ let old in now f.stamp! old 0 != old now != and end
         end
     end
@@ -251,40 +231,6 @@ end
 # ---------------------------------------------------------------------------
 #  Values and places
 # ---------------------------------------------------------------------------
-
-# The column's value; a text is good until the walk goes on.
-[*, c:SqRows, col:int | to:SqValue] -> [*]
-word dbv_value _sq_get_to end
-
-# Adds the column's value to the list.
-[*, vs:SqValues, c:SqRows | col:int] -> [*]
-word dbv_add
-    SqValue.size halloc as SqValue let vs:SqValues c:SqRows col v:SqValue in
-        defer v hfree end
-        c col v dbv_value  vs v _sq_add_value
-    end
-end
-
-# The index in whose order the walk goes, 0: by rowid.
-[* | c:SqRows] -> [* | ix:SqIndex]
-word __dbv_order_of let c:SqRows in c.index@ if c.index@ else c.table@ SqTable.key@ end end end
-
-# Where the walk is, to come back to with sq_from (a new list).
-[* | c:SqRows] -> [* | place:SqValues]
-word dbv_place
-    sq_values_new let c:SqRows vs:SqValues in
-        defer on-failure vs sq_values_free end
-        c __dbv_order_of let ix:SqIndex in
-            ix 0 == if vs c sq_rowid sq_add_int vs ret end
-            ix.keys@ da_len for i in
-                ix i sq_key_at SqKey.column@ let col in
-                    col 0 < if vs c sq_rowid sq_add_int else vs c col dbv_add end
-                end
-            end
-        end
-        vs
-    end
-end
 
 [*, a:SqValues | b:SqValues] -> [* | bool]
 word dbv_same?
@@ -376,7 +322,7 @@ word dbv_row_read
                                     n for i in r i dbv_cell let cell:DbvCell in cell.kind@ as SqKind SqKind.text >= if at cell.v+! end end end
                                 end
                                 t.keyed@ not if c sq_rowid r.id! end
-                                c dbv_place r.place!
+                                c _sq_place r.place!
                                 r
                             end
                         end
@@ -564,32 +510,6 @@ end
 [*, s:DbvSet | text:str] -> [*]
 word dbv_has let s:DbvSet text:str in s -1 0 as SqValues text __dbv_if end end
 
-# Whether the index has all rows, in the column's own order.
-[*, t:SqTable, ix:SqIndex | col:int] -> [* | bool]
-word dbv_usable?
-    let t:SqTable ix:SqIndex col in
-        ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
-        ix.keys@ da_len for i in ix i sq_key_at SqKey.collation@ SqCollation.other == if 0 ret end end
-        ix 0 sq_key_at let k:SqKey in
-            k.column@ col == and-if k.collation_name@ t col sq_column_at SqColumn.collation_name@ let a:str b:str in
-                # (a column without one compares by the bytes)
-                a.len if a else "BINARY" end b.len if b else "BINARY" end streq_ci
-            end end
-        end
-    end
-end
-
-# An index whose order is the column's, or 0.
-[*, t:SqTable | col:int] -> [* | ix:SqIndex]
-word dbv_index_on
-    let t:SqTable col in
-        t sq_index_count for i in
-            t i sq_index_at let ix:SqIndex in t ix col dbv_usable? if ix ret end end
-        end
-        0 as SqIndex
-    end
-end
-
 [*, s:DbvSet | name:str] -> [*]
 word __dbv_index_set
     let s:DbvSet name:str in
@@ -613,9 +533,9 @@ word dbv_plan
                 s.ifs@ i da_get let q:DbvIf in
                     q.col@ 0 >= if
                         q.col@ t.rowid@ == t.keyed@ not and or-if
-                            t q.col@ dbv_index_on let ix:SqIndex in
+                            t q.col@ _sq_index_on let ix:SqIndex in
                                 ix if s ix.name@ __dbv_index_set 1
-                                else t.key@ and-if t t.key@ q.col@ dbv_usable? end end
+                                else t.key@ and-if t t.key@ q.col@ _sq_usable? end end
                             end
                         end
                         if q.value@ dbv_places_copy s.key! -1 s.open+! ret end
@@ -652,7 +572,7 @@ word __dbv_fits?
             s.ifs@ da_len for i in
                 s.ifs@ i da_get let q:DbvIf in
                     q.col@ 0 >= if
-                        c q.col@ x dbv_value  q.value@ 0 y _sq_value_at
+                        c q.col@ x _sq_get_to  q.value@ 0 y _sq_value_at
                         x y q.how@ _sq_order if 0 ret end
                     else
                         0 let has in
@@ -755,7 +675,7 @@ word __dbv_list_walk
         s.keyed@ if
             c if c sq_rows_free 0 as SqRows c! end
             s 0 s.list@ n da_get as SqValues __dbv_walk c!
-            c sq_next if c dbv_place let p:SqValues in p s.list@ n da_get as SqValues dbv_same? p sq_values_free end else 0 end
+            c sq_next if c _sq_place let p:SqValues in p s.list@ n da_get as SqValues dbv_same? p sq_values_free end else 0 end
         else
             c not if s.file@ DbvFile.db@ s.table@ sq_rows c! end
             c s.list@ n da_get sq_find
@@ -836,7 +756,7 @@ word __dbv_read
                     end
                     looked 0 == from 0 != and with_from not and if
                         # (the row it was on before)
-                        c dbv_place let p:SqValues in p from dbv_same? p sq_values_free end
+                        c _sq_place let p:SqValues in p from dbv_same? p sq_values_free end
                     else 0 end
                     1 looked+!
                     not if
@@ -849,7 +769,7 @@ word __dbv_read
                         end
                     end
                     looked 63 band 0 == until DBV_ALL != and and-if monotonic_ns until >= end want 0 == or if
-                        c dbv_place back if s.before@ __dbv_places_free s.before! else s.after@ __dbv_places_free s.after! 0 s.with_after! end
+                        c _sq_place back if s.before@ __dbv_places_free s.before! else s.after@ __dbv_places_free s.after! 0 s.with_after! end
                         want 0 == ret
                     end
                 again
@@ -888,7 +808,7 @@ word dbv_walk_at
     let s:DbvSet place:SqValues in
         s 0 place __dbv_walk let c:SqRows in
             defer on-failure c sq_rows_free end
-            c sq_next and-if c dbv_place let p:SqValues in p place dbv_same? p sq_values_free end end
+            c sq_next and-if c _sq_place let p:SqValues in p place dbv_same? p sq_values_free end end
             not if c sq_rows_free 0 as SqRows c! end
             c
         end
@@ -903,7 +823,7 @@ word dbv_own_place
             key 0 == if sq_values_new dup c sq_rowid sq_add_int ret end
             sq_values_new let vs:SqValues in
                 defer on-failure vs sq_values_free end
-                key.keys@ da_len for i in vs c key i sq_key_at SqKey.column@ dbv_add end
+                key.keys@ da_len for i in vs c key i sq_key_at SqKey.column@ _sq_add_column end
                 vs
             end
         end
@@ -927,13 +847,13 @@ word dbv_count_step
                 begin
                     c again_ if 1 else 2000 end sq_skip let k in
                         # (the first of a further step was counted, when it is still there)
-                        again_ k 0 > and if c dbv_place let p:SqValues in p s.count_at@ dbv_same? p sq_values_free end if 0 k! end end
+                        again_ k 0 > and if c _sq_place let p:SqValues in p s.count_at@ dbv_same? p sq_values_free end if 0 k! end end
                         k s.counted+!
                         c.state@ 1 != if s.counted@ s.total! 1 ret end
                         0 again_!
                     end
                     until DBV_ALL != and-if monotonic_ns until >= end if
-                        c dbv_place s.count_at@ __dbv_places_free s.count_at!
+                        c _sq_place s.count_at@ __dbv_places_free s.count_at!
                         0 ret
                     end
                 again
@@ -955,7 +875,7 @@ word dbv_lead_step
             s.lead_at@ 0 != let again_ in
                 begin
                     c again_ if 1 else 2000 end sq_skip let k in
-                        again_ k 0 > and if c dbv_place let p:SqValues in p s.lead_at@ dbv_same? p sq_values_free end if 0 k! end end
+                        again_ k 0 > and if c _sq_place let p:SqValues in p s.lead_at@ dbv_same? p sq_values_free end if 0 k! end end
                         k s.lead+!
                         c.state@ 1 != if
                             s.lead@ 1 - let n in
@@ -968,7 +888,7 @@ word dbv_lead_step
                         0 again_!
                     end
                     until DBV_ALL != and-if monotonic_ns until >= end if
-                        c dbv_place s.lead_at@ __dbv_places_free s.lead_at!
+                        c _sq_place s.lead_at@ __dbv_places_free s.lead_at!
                         0 ret
                     end
                 again
@@ -994,10 +914,10 @@ word dbv_order
         s.file@ DbvFile.db@ s.table@ sq_table 0 "" let t:SqTable own name:str in
             col t.rowid@ == t.keyed@ not and own!
             own not t.key@ 0 != and if
-                t t.key@ col dbv_usable? if 1 own! desc t.key@ 0 sq_key_at SqKey.desc@ bxor desc! end
+                t t.key@ col _sq_usable? if 1 own! desc t.key@ 0 sq_key_at SqKey.desc@ bxor desc! end
             end
             own not if
-                t col dbv_index_on let ix:SqIndex in
+                t col _sq_index_on let ix:SqIndex in
                     ix not if 0 ret end
                     ix.name@ name!  desc ix 0 sq_key_at SqKey.desc@ bxor desc!
                 end
@@ -1078,7 +998,7 @@ word __dbv_sort_add
             end
         end
         q.items@ q.count@ DbvItem.size * + as DbvItem let e:DbvItem in
-            c q.col@ e as SqValue dbv_value
+            c q.col@ e as SqValue _sq_get_to
             DbvItem.size 2 * q.size+!
             e.kind@ as SqKind SqKind.text >= if
                 # (SQLite compares the texts as they are in the file)
@@ -1107,14 +1027,14 @@ word __dbv_sort_read
                 defer c sq_rows_free x hfree end
                 begin
                     c sq_next not if 1 q.read! 1 ret end
-                    looked 0 == from 0 != and if c dbv_place let p:SqValues in p from dbv_same? p sq_values_free end else 0 end
+                    looked 0 == from 0 != and if c _sq_place let p:SqValues in p from dbv_same? p sq_values_free end else 0 end
                     1 looked+!
                     not if
                         1 q.seen+!
                         s c x __dbv_fits? if q c __dbv_sort_add end
                     end
                     looked 63 band 0 == until DBV_ALL != and and-if monotonic_ns until >= end if
-                        c dbv_place q.at@ __dbv_places_free q.at!
+                        c _sq_place q.at@ __dbv_places_free q.at!
                         0 ret
                     end
                 again
@@ -1410,7 +1330,7 @@ word dbv_follow
         k.cols@ da_len for i in
             k.cols@ i da_get let col in
                 col 0 < if SQ_NOT_FOUND "the foreign key names a column that the table does not have" str_copy __dbv_fail end
-                vs c col dbv_add
+                vs c col _sq_add_column
             end
         end
         f k vs dbv_referred

@@ -6,7 +6,7 @@
 #   l2 dbview shop.db --query "SELECT count(*) FROM users"
 #
 # stdlib/sqlite.sl reads the file, libs/dbview.sl has the rows a window at a
-# time, dbview_sql.sl answers queries (dbview_out.sl writes the answer as a
+# time, sqlite_select.sl answers queries (dbview_out.sl writes the answer as a
 # text, dbview_complete.sl is Tab), dbview_edit.sl collects the changes and
 # writes them, this file draws them (libs/tui.sl,
 # tui_table.sl) and takes the keys.
@@ -28,7 +28,7 @@ import ../libs/dbview.sl
 import ../libs/dbview_complete.sl
 import ../libs/dbview_edit.sl
 import ../libs/dbview_out.sl
-import ../libs/dbview_sql.sl
+import sqlite_select.sl
 import short_circuit.sl
 import is.sl
 
@@ -102,7 +102,7 @@ struct App
     # the query: its line, and the answer to the one that was run last
     field line ptr              # a tui input
     field asked ptr             # a strbuf: the statement that was run
-    field query DbQuery*        # 0: there is none
+    field query SqSelect*        # 0: there is none
     field answer TuiTable*
     field answer_col i64        # the column the cursor is in
     field sized bool            # the rows told on which side the columns' texts are
@@ -1142,7 +1142,7 @@ word filter-cell
             app row-walk let c:SqRows in
                 c not if ret end
                 sq_values_new let vs:SqValues in
-                    try defer c sq_rows_free end vs c col dbv_add
+                    try defer c sq_rows_free end vs c col _sq_add_column
                     catch let err in vs sq_values_free err throw end end
                     app col vs open-narrow
                 end
@@ -1281,7 +1281,7 @@ end
 [* | app:App] -> [*]
 word query-free
     let app:App in
-        app.query@ if app.query@ dbq_free 0 app.query! end
+        app.query@ if app.query@ sq_select_free 0 app.query! end
         app.answer@ if app.answer@ table-free 0 app.answer! end
         0 app.running! 0 app.stepping! 0 app.older! 0 app.sized! 0 app.answer_col! 0 app.took!
         app.wrong@ strbuf_reset app.wrong!
@@ -1291,7 +1291,7 @@ end
 # The rows of the answer that are known.
 [* | app:App] -> [* | n:int]
 word answer-rows
-    let app:App in app.query@ if app.query@ dbq_rows_come? if app.query@ dbq_rows ret end end 0 end
+    let app:App in app.query@ if app.query@ sq_select_rows_come? if app.query@ sq_select_rows ret end end 0 end
 end
 
 [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
@@ -1299,7 +1299,7 @@ word answer-cell
     let sb row col app:App in
         row app answer-rows u< not if sb ret end
         sb strbuf_len let from in
-            sb app.query@ row col dbq_value CELL_MOST dbq_text sb!
+            sb app.query@ row col sq_select_value CELL_MOST sq_select_text sb!
             sb from app cut-cell
         end
     end
@@ -1310,7 +1310,7 @@ word answer-look
     let row col attr app:App in
         row app answer-rows u< not if attr ret end
         attr 0 != col app.answer_col@ == and if TUI_REVERSE ret end
-        attr app.query@ row col dbq_value SqValue.kind@ match
+        attr app.query@ row col sq_select_value SqValue.kind@ match
             [SqKind.null] => TUI_DIM bor
             [SqKind.blob] => TUI_MAGENTA tui_color bor
             [_] =>
@@ -1325,8 +1325,8 @@ word answer-new
         app.answer@ if app.answer@ table-free end
         q( app | app answer-cell ) tui_table_new let t:TuiTable in
             t app.answer!  0 app.sized!  0 app.answer_col!
-            app.query@ let q:DbQuery in
-                q.width@ for i in t q i dbq_name dup 40 min 3 max TUI_COL_FIT tui_table_column end
+            app.query@ let q:SqSelect in
+                q.width@ for i in t q i sq_select_name dup 40 min 3 max TUI_COL_FIT tui_table_column end
                 q.width@ 3 > t.fixed!
                 q.restarts@ app.restarts!
             end
@@ -1340,10 +1340,10 @@ end
 [* | app:App] -> [*]
 word answer-sides
     let app:App in
-        app.query@ let q:DbQuery in
+        app.query@ let q:SqSelect in
             q.width@ for col in
                 app answer-rows 100 min for row in
-                    q row col dbq_value SqValue.kind@ let k:SqKind in
+                    q row col sq_select_value SqValue.kind@ let k:SqKind in
                         k SqKind.null != if
                             k is? [SqKind.int | SqKind.real] if
                                 app.answer@ TuiTable.cols@ col da_get let c:TuiCol in c.flags@ TUI_COL_RIGHT bor c.flags! end
@@ -1374,8 +1374,8 @@ word query-run
         app query-free
         monotonic_ns app.began!
         try
-            app.f@ app.asked@ strbuf_str dbq_new app.query!
-            app.query@ ANSWER_MOST DbQuery.most!
+            app.f@ DbvFile.db@ app.asked@ strbuf_str sq_select app.query!
+            app.query@ ANSWER_MOST SqSelect.most!
             app answer-new
             1 app.running!
         catch let err in
@@ -1389,8 +1389,8 @@ end
 word query-step
     let app:App until in
         1 app.stepping!
-        app.query@ let q:DbQuery in
-            q until dbq_step if 0 app.running! end
+        app.query@ let q:SqSelect in
+            q until sq_select_step if 0 app.running! end
             0 app.stepping!
             monotonic_ns app.began@ - app.took!
             # (begun again, it can have other columns)
@@ -1404,7 +1404,7 @@ end
 word query-stop
     let app:App in
         0 app.running!
-        96 strbuf_new "stopped after " strbuf_append app.query@ DbQuery.seen@ add-count " rows read" strbuf_append let sb in
+        96 strbuf_new "stopped after " strbuf_append app.query@ SqSelect.seen@ add-count " rows read" strbuf_append let sb in
             app sb strbuf_str query-failed
             sb strbuf_free
         end
@@ -1416,17 +1416,17 @@ end
 word answer-card
     let app:App in
         app.text@ tui_view_clear app.text@ 0 tui_view_set_top
-        app.query@ app.answer@ TuiTable.sel@ let q:DbQuery row in
+        app.query@ app.answer@ TuiTable.sel@ let q:SqSelect row in
             row app answer-rows u< not if app.text@ "there is no row" 0 tui_view_add ret end
             5 let width in
-                q.width@ for i in q i dbq_name nip width max 24 min width! end
+                q.width@ for i in q i sq_select_name nip width max 24 min width! end
                 q.width@ for i in
-                    q row i dbq_value let v:SqValue in
+                    q row i sq_select_value let v:SqValue in
                         v.kind@ is? [SqKind.text | SqKind.blob] if
-                            app.text@ q i dbq_name v.kind@ v.v@ as ptr v.n@ CARD_MOST min v.n@ width card-part
+                            app.text@ q i sq_select_name v.kind@ v.v@ as ptr v.n@ CARD_MOST min v.n@ width card-part
                         else
-                            40 strbuf_new v CELL_MOST dbq_text let sb in
-                                app.text@ q i dbq_name v.kind@ sb strbuf_str dup width card-part
+                            40 strbuf_new v CELL_MOST sq_select_text let sb in
+                                app.text@ q i sq_select_name v.kind@ sb strbuf_str dup width card-part
                                 sb strbuf_free
                             end
                         end
@@ -1441,19 +1441,19 @@ end
 [*, app:App | all:bool] -> [*]
 word answer-copy
     let app:App all in
-        app.query@ app.answer@ TuiTable.sel@ let q:DbQuery row in
+        app.query@ app.answer@ TuiTable.sel@ let q:SqSelect row in
             row app answer-rows u< not if app "there is no row here" say ret end
             256 strbuf_new let sb in
                 defer sb strbuf_free end
                 q.width@ for i in
                     all i app.answer_col@ == or if
                         all i and if sb '\t' strbuf_append_char sb! end
-                        q row i dbq_value let v:SqValue in
+                        q row i sq_select_value let v:SqValue in
                             v.kind@ match
                                 [SqKind.null] =>
                                 [SqKind.text] => sb v.v@ as ptr v.n@ COPY_MOST 1 + min strbuf_append sb!
                                 [SqKind.blob] => sb v.v@ as ptr v.n@ COPY_MOST 2 / 1 + min add-blob sb!
-                                [_] => sb v CELL_MOST dbq_text sb!
+                                [_] => sb v CELL_MOST sq_select_text sb!
                             end
                         end
                     end
@@ -1552,7 +1552,7 @@ end
 
 [* | app:App] -> [*]
 word offers-free
-    let app:App in app.offers@ if app.offers@ dbq_offers_free 0 app.offers! end end
+    let app:App in app.offers@ if app.offers@ sq_select_offers_free 0 app.offers! end end
 end
 
 # Puts the text in the place of so many bytes of the line, the cursor behind
@@ -1577,7 +1577,7 @@ word complete
     let app:App by in
         app.offers@ 0 == if
             app.line@ tui_input_cursor let cursor in
-                app.f@ app.line@ tui_input_text cursor dbq_complete app.offer_from! app.offers!
+                app.f@ app.line@ tui_input_text cursor sq_select_complete app.offer_from! app.offers!
                 cursor app.offer_from@ - app.offer_len!
                 by 0 > if -1 else 0 end app.offer!
             end
@@ -1604,7 +1604,7 @@ word begin-sql
         app.line@ tui_input_text nip if ret end
         app.page@ if app.page@ Page.t@ else app.list@ tui_table_row let row in row 0 < if 0 as SqTable else app row item-at Item.t@ end end end let t:SqTable in
             t and-if t.form@ SqForm.table == end if
-                64 strbuf_new "SELECT * FROM " strbuf_append t.name@ dbq_sql_name let sb in
+                64 strbuf_new "SELECT * FROM " strbuf_append t.name@ sq_select_sql_name let sb in
                     app.line@ sb strbuf_str tui_input_set
                     sb strbuf_free
                 end
@@ -1734,7 +1734,7 @@ word edit-cell
                         r if r col dbe_given if app Ask.cell p.t@ col sq_column_at r col dbe_given ask-new ret end end
                         sq_values_new let vs:SqValues in
                             defer vs sq_values_free end
-                            vs c col dbv_add
+                            vs c col _sq_add_column
                             app Ask.cell p.t@ col sq_column_at vs ask-new
                         end
                     end
@@ -2164,7 +2164,7 @@ end
 [*, app:App, row:int | width:int] -> [*]
 word draw-answer-state
     let app:App row w in
-        app.query@ let q:DbQuery in
+        app.query@ let q:SqSelect in
             128 strbuf_new let sb in
                 app.wrong@ strbuf_len if
                     app answer-rows let n in n if sb "the first " strbuf_append n add-count " rows: " strbuf_append sb! end end
@@ -2191,7 +2191,7 @@ end
 [*, app:App, row:int, height:int | width:int] -> [*]
 word draw-query
     let app:App row h w in
-        app.scr@ app.answer@ app.query@ let scr t:TuiTable q:DbQuery in
+        app.scr@ app.answer@ app.query@ let scr t:TuiTable q:SqSelect in
             scr row 1 "SQL " TUI_BOLD tui_put let x in
                 app.mode@ Mode.sql == if app.line@ scr row x w x - 1 - 1 max TUI_UNDERLINE tui_input_draw
                 elif app.asked@ strbuf_len if scr row x app.asked@ strbuf_str 0 w tui_put_clip drop
@@ -2200,14 +2200,14 @@ word draw-query
             app.offers@ if app row 1 + w draw-offers else app row 1 + w draw-answer-state end
             q 0 == if ret end
             t app answer-rows tui_table_set_count
-            app.query@ dbq_rows_come? app.running@ not or if
+            app.query@ sq_select_rows_come? app.running@ not or if
                 t scr row 2 + 0 h 3 - 0 max w tui_table_draw
                 app t app.answer_col@ row 2 + h 3 - 0 max w show-col
             end
             h 4 > t.sel@ app answer-rows u< and if
-                scr row h + 1 - 1 q app.answer_col@ dbq_name TUI_CYAN tui_color w tui_put_clip 2 + let x in
-                    128 strbuf_new q t.sel@ app.answer_col@ dbq_value CELL_MOST dbq_text let sb in
-                        scr row h + 1 - x sb strbuf_str q t.sel@ app.answer_col@ dbq_value SqValue.kind@ SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
+                scr row h + 1 - 1 q app.answer_col@ sq_select_name TUI_CYAN tui_color w tui_put_clip 2 + let x in
+                    128 strbuf_new q t.sel@ app.answer_col@ sq_select_value CELL_MOST sq_select_text let sb in
+                        scr row h + 1 - x sb strbuf_str q t.sel@ app.answer_col@ sq_select_value SqValue.kind@ SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
                         sb strbuf_free
                     end
                 end
@@ -2282,9 +2282,9 @@ word draw-progress
                 [_] =>
                     app.view@ View.query == if
                         app.running@ if
-                            app.query@ let q:DbQuery in
+                            app.query@ let q:SqSelect in
                                 sb q.seen@ add-count " rows read" strbuf_append
-                                q.phase@ is? [DbqPhase.sort | DbqPhase.grouped] if ", sorting" strbuf_append end
+                                q.phase@ is? [SqSelectPhase.sort | SqSelectPhase.grouped] if ", sorting" strbuf_append end
                                 q.restarts@ if ", from the start again as the file changed" strbuf_append end
                                 "  (Esc stops)" strbuf_append sb!
                             end
@@ -2946,7 +2946,7 @@ word app-free
         app notes-free app.edits@ dbe_free app.lines@ da_free app.changes@ table-free app.form@ table-free
         app.place@ if app.place@ sq_values_free end
         app.line@ tui_input_free app.asked@ strbuf_free app.wrong@ strbuf_free app.draft@ strbuf_free
-        app.past@ dbq_offers_free
+        app.past@ sq_select_offers_free
         app.items@ da_free app.list@ table-free
         app.input@ tui_input_free app.words@ strbuf_free app.text@ tui_view_free app.said@ strbuf_free
         app.f@ if app.f@ dbv_close end
@@ -3049,16 +3049,16 @@ word screen-size
 end
 
 # The answer on the standard output: 1 when there is none, or not all.
-[*, path:str, sql:str | form:DbqForm] -> [* | code:int]
+[*, path:str, sql:str | form:SqSelectForm] -> [* | code:int]
 word print-answer
-    let path:str sql:str form:DbqForm in
+    let path:str sql:str form:SqSelectForm in
         try
             path dbv_open let f:DbvFile in
                 defer f dbv_close end
-                f sql dbq_new let q:DbQuery in
-                    defer q dbq_free end
+                f.db@ sql sq_select let q:SqSelect in
+                    defer q sq_select_free end
                     1 q.hold!
-                    q 1 as Fd form dbq_write let err in
+                    q 1 as Fd form sq_select_write let err in
                         err 0 < if "l2 dbview: the answer cannot be written: " ewrite_buf err neg errno_name eputs 1 ret end
                     end
                 end
@@ -3073,15 +3073,15 @@ word print-answer
 end
 
 # What the options say to print: a query, a table or the list of tables.
-[*, ap:ptr | form:DbqForm] -> [* | code:int]
+[*, ap:ptr | form:SqSelectForm] -> [* | code:int]
 word print-asked
-    over ap_pos_len let ap form:DbqForm n in
+    over ap_pos_len let ap form:SqSelectForm n in
         ap "query" ap_get let sql:str query in
             query if
                 n 2 == if "a table or --query, not both" wrong end
                 sql "-" streq if read_stdin 0 < if "the input cannot be read" wrong end sql! else sql str_copy sql! end
             elif n 2 == if
-                64 strbuf_new "SELECT * FROM " strbuf_append ap 1 ap_pos dbq_sql_name let sb in sb strbuf_str str_copy sql! sb strbuf_free end
+                64 strbuf_new "SELECT * FROM " strbuf_append ap 1 ap_pos sq_select_sql_name let sb in sb strbuf_str str_copy sql! sb strbuf_free end
             else "SELECT type, name, tbl_name AS \"table\" FROM sqlite_schema WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~'" str_copy sql! end
             ap 0 ap_pos sql form print-answer
             sql str_free
@@ -3099,7 +3099,7 @@ word start
                 table csv + json + 1 > if "one of --table, --csv and --json" wrong end
                 table csv + json + or-if ap "query" ap_get nip nip end if
                     headless if "--screen shows the viewer, --query and the formats print" wrong end
-                    ap csv if DbqForm.csv elif json if DbqForm.json else DbqForm.table end print-asked ret
+                    ap csv if SqSelectForm.csv elif json if SqSelectForm.json else SqSelectForm.table end print-asked ret
                 end
             end
             app-new let app:App in

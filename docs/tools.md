@@ -1908,7 +1908,7 @@ written as they are found, and the file is locked meanwhile as `sqlite3` does it
 when there is no answer or not all of it, 2 for wrong options; the reason is on the error output.
 
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
-tests use it. `libs/dbview.sl` reads the rows, `libs/dbview_sql.sl` answers the queries and
+tests use it. `libs/dbview.sl` reads the rows, `libs/sqlite_select.sl` answers the queries and
 `libs/dbview_edit.sl` has the changes (their headers say how to use them).
 
 ## Several terminals in one, `l2 mux`

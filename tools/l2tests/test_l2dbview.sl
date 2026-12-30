@@ -2,7 +2,7 @@
 # (libs/dbview.sl): windows of rows read forwards and backwards, sorted,
 # filtered, counted, on random databases as sqlite3 orders them; the program's
 # screens without a terminal (--screen, --keys), with a query too
-# (test_l2dbview_sql.sl has the queries themselves); what it prints for
+# (test_l2sqlite_select.sl has the queries themselves); what it prints for
 # scripts (--query, --table, --csv, --json); on a pseudo-terminal while other
 # programs write to the file; and damaged files.  What sqlite3 is needed
 # for is skipped where it is not installed.
@@ -251,7 +251,7 @@ word check-filters
                         s i 7 * s dbv_count % dbv_row let r:DbvRow in
                             r.id@ let id in
                                 sq_values_new let vs:SqValues in
-                                    s r.place@ dbv_walk_at let w:SqRows in w 0 != assert-true vs w col dbv_add w sq_rows_free end
+                                    s r.place@ dbv_walk_at let w:SqRows in w 0 != assert-true vs w col _sq_add_column w sq_rows_free end
                                     s col vs dbv_is
                                 end
                                 s dbv_plan

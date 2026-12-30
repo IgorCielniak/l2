@@ -43,7 +43,7 @@ import strbuf.sl
 import time.sl
 import sqlite_write.sl
 import dbview.sl
-import dbview_sql.sl
+import sqlite_select.sl
 import short_circuit.sl
 import is.sl
 
@@ -171,7 +171,7 @@ word __dbe_take
         # (what can fail is read first)
         c dbv_own_place sq_values_new let place:SqValues old:SqValues in
             defer on-failure place sq_values_free old sq_values_free end
-            c.table@ sq_column_count for i in old c i dbv_add end
+            c.table@ sq_column_count for i in old c i _sq_add_column end
             e c.table@ what __dbe_make let r:DbeRow in
                 place r.place!  old r.old!
                 r.keyed@ not if c sq_rowid r.rowid! end
@@ -351,13 +351,13 @@ word dbe_typed
         text.len 0 > and-if text.ptr u8@ '=' == end not if col text __dbe_line_value ret end
         "SELECT " text.ptr 1 + text.len 1 - str_cat let sql:str in
             defer sql str_free end
-            f sql dbq_new let q:DbQuery in
-                defer q dbq_free end
+            f.db@ sql sq_select let q:SqSelect in
+                defer q sq_select_free end
                 2 q.most!
-                q monotonic_ns _DBE_LOOK 5 * + dbq_step not if DBE_WRONG "that takes too long" str_copy __dbe_fail end
-                q.width@ 1 != q dbq_rows 1 != or if DBE_WRONG "one value is wanted after the =" str_copy __dbe_fail end
+                q monotonic_ns _DBE_LOOK 5 * + sq_select_step not if DBE_WRONG "that takes too long" str_copy __dbe_fail end
+                q.width@ 1 != q sq_select_rows 1 != or if DBE_WRONG "one value is wanted after the =" str_copy __dbe_fail end
                 sq_values_new SqValue.size halloc as SqValue let vs:SqValues v:SqValue in
-                    q 0 0 dbq_value let from:SqValue in from.kind@ v.kind!  from.v@ v.v!  from.n@ v.n! end
+                    q 0 0 sq_select_value let from:SqValue in from.kind@ v.kind!  from.v@ v.v!  from.n@ v.n! end
                     vs v col.affinity@ 0 __dbe_kept
                     v hfree
                     vs
@@ -518,7 +518,7 @@ word __dbe_as_before
                     c 0 == if r "was deleted by another program" __dbe_other end
                     defer c sq_rows_free end
                     r.cols@ for i in
-                        vs c i dbv_add
+                        vs c i _sq_add_column
                         vs i r.old@ i dbe_exact? not if
                             t i sq_column_at SqColumn.name@ "was changed by another program (%s)" sprintf let what:str in
                                 defer what str_free end

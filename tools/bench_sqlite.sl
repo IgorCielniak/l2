@@ -20,7 +20,7 @@
 # SQLite's integrity_check; else the run fails.
 #
 # The cases q-... are SELECTs over a million rows with an index: SQLite's
-# prepared, L2's by the database viewer's libs/dbview_sql.sl, which keeps the
+# prepared, L2's by the database viewer's libs/sqlite_select.sl, which keeps the
 # answer in memory; both read each value of it.
 #
 # Needs cc and libsqlite3.so.0 (its header is not needed).

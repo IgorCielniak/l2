@@ -16,7 +16,7 @@ import linux.sl
 import process.sl
 import time.sl
 import sqlite_write.sl
-import ../../libs/dbview_sql.sl
+import sqlite_select.sl
 
 const ROWS 200000
 const MANY 1000000
@@ -123,11 +123,11 @@ word ask
         path dbv_open let f:DbvFile in
             f.db@ 67108864 Sqlite.cache!
             begin-time
-            f sql dbq_new let q:DbQuery in
-                q DBV_ALL dbq_step drop
-                q dbq_rows for i in
+            f.db@ sql sq_select let q:SqSelect in
+                q DBV_ALL sq_select_step drop
+                q sq_select_rows for i in
                     q.width@ for k in
-                        q i k dbq_value let v:SqValue in
+                        q i k sq_select_value let v:SqValue in
                             v.kind@ match
                                 [SqKind.int] => v.v@
                                 [SqKind.real] => v.v@ as float float>int
@@ -137,7 +137,7 @@ word ask
                         end
                     end
                 end
-                q dbq_free
+                q sq_select_free
             end
             end-time
             f dbv_close path str_free

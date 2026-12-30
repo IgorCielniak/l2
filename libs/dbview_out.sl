@@ -1,9 +1,9 @@
 # dbview_out - a query's answer as a text, for `l2 dbview FILE --query SQL`
 # (tools/l2dbview.sl)
 #
-#   f "SELECT * FROM users" dbq_new let q:DbQuery in
-#       q 1 as Fd DbqForm.csv dbq_write        # 0, or a negative errno
-#       q dbq_free
+#   f.db@ "SELECT * FROM users" sq_select let q:SqSelect in
+#       q 1 as Fd SqSelectForm.csv sq_select_write        # 0, or a negative errno
+#       q sq_select_free
 #   end
 #
 # The rows are written as they are found, so an answer can be longer than the
@@ -27,15 +27,15 @@ import on_failure.sl
 import str.sl
 import strbuf.sl
 import dbview.sl
-import dbview_sql.sl
+import sqlite_select.sl
 import tui.sl
 import short_circuit.sl
 import is.sl
 
-enum DbqForm table csv json end
+enum SqSelectForm table csv json end
 
-const _DBQ_SAMPLE 1000          # so many rows say how wide the columns are
-const _DBQ_WIDEST 60            # and no column is wider
+const _SQS_SAMPLE 1000          # so many rows say how wide the columns are
+const _SQS_WIDEST 60            # and no column is wider
 
 # The double, so that the same is read again; always with a point or an
 # exponent.
@@ -106,7 +106,7 @@ end
 # The value for one line of the screen, as dbv_cell_text has it; of a text no
 # more than so many bytes.
 [*, sb:ptr, v:SqValue | most:int] -> [* | sb:ptr]
-word dbq_text
+word sq_select_text
     DbvCell.size halloc as DbvCell let sb v:SqValue most cell:DbvCell in
         v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.n!  v.n@ cell.total!
         v.kind@ SqKind.text == v.n@ most > and if
@@ -124,7 +124,7 @@ end
 word __dbo_name
     SqValue.size halloc as SqValue let sb name:str v:SqValue in
         SqKind.text v.kind!  name.ptr as int v.v!  name.len v.n!
-        sb v name.len dbq_text
+        sb v name.len sq_select_text
         v hfree
     end
 end
@@ -145,19 +145,19 @@ word __dbo_pad
 end
 
 # From the names and the rows that are there.
-[*, q:DbQuery, widths:ptr | right:ptr] -> [*]
+[*, q:SqSelect, widths:ptr | right:ptr] -> [*]
 word __dbo_widths
-    64 strbuf_new let q:DbQuery widths right sb in
+    64 strbuf_new let q:SqSelect widths right sb in
         q.width@ for col in
-            sb strbuf_reset q col dbq_name __dbo_name sb! sb strbuf_str tui_width 0 0 let most numbers others in
-                q dbq_rows _DBQ_SAMPLE min for row in
-                    q row col dbq_value let v:SqValue in
+            sb strbuf_reset q col sq_select_name __dbo_name sb! sb strbuf_str tui_width 0 0 let most numbers others in
+                q sq_select_rows _SQS_SAMPLE min for row in
+                    q row col sq_select_value let v:SqValue in
                         v.kind@ is? [SqKind.int | SqKind.real] if 1 numbers! elif v.kind@ SqKind.null != if 1 others! end
-                        sb strbuf_reset v 4 _DBQ_WIDEST * dbq_text sb!
+                        sb strbuf_reset v 4 _SQS_WIDEST * sq_select_text sb!
                         sb strbuf_str tui_width most max most!
                     end
                 end
-                widths col 8 * + most _DBQ_WIDEST min !
+                widths col 8 * + most _SQS_WIDEST min !
                 right col 8 * + numbers others not and !
             end
         end
@@ -174,28 +174,28 @@ word __dbo_line
     end
 end
 
-[*, q:DbQuery, sb:ptr, form:DbqForm, row:int, first:bool, widths:ptr | right:ptr] -> [* | sb:ptr]
+[*, q:SqSelect, sb:ptr, form:SqSelectForm, row:int, first:bool, widths:ptr | right:ptr] -> [* | sb:ptr]
 word __dbo_row
-    let q:DbQuery sb form:DbqForm row first widths right in
+    let q:SqSelect sb form:SqSelectForm row first widths right in
         form match
-            [DbqForm.csv] =>
+            [SqSelectForm.csv] =>
                 q.width@ for col in
                     col if sb ',' strbuf_append_char sb! end
-                    sb q row col dbq_value __dbo_csv sb!
+                    sb q row col sq_select_value __dbo_csv sb!
                 end
                 sb '\n' strbuf_append_char
-            [DbqForm.json] =>
+            [SqSelectForm.json] =>
                 sb first if "[{" else ",\n{" end strbuf_append sb!
                 q.width@ for col in
                     col if sb ',' strbuf_append_char sb! end
-                    sb q col dbq_name __dbo_utf8 ':' strbuf_append_char q row col dbq_value __dbo_json sb!
+                    sb q col sq_select_name __dbo_utf8 ':' strbuf_append_char q row col sq_select_value __dbo_json sb!
                 end
                 sb '}' strbuf_append_char
             [_] =>
                 q.width@ for col in
                     col if sb "  " strbuf_append sb! end
                     sb strbuf_len let from in
-                        sb q row col dbq_value 0x7fffffffffffffff dbq_text from widths col 8 * + @ right col 8 * + @ __dbo_pad sb!
+                        sb q row col sq_select_value 0x7fffffffffffffff sq_select_text from widths col 8 * + @ right col 8 * + @ __dbo_pad sb!
                     end
                 end
                 sb __dbo_line
@@ -204,21 +204,21 @@ word __dbo_row
 end
 
 # What comes before the rows.
-[*, q:DbQuery, sb:ptr, form:DbqForm, widths:ptr | right:ptr] -> [* | sb:ptr]
+[*, q:SqSelect, sb:ptr, form:SqSelectForm, widths:ptr | right:ptr] -> [* | sb:ptr]
 word __dbo_head
-    let q:DbQuery sb form:DbqForm widths right in
+    let q:SqSelect sb form:SqSelectForm widths right in
         form match
-            [DbqForm.csv] =>
+            [SqSelectForm.csv] =>
                 q.width@ for col in
                     col if sb ',' strbuf_append_char sb! end
-                    sb q col dbq_name strbuf_append_csv_field sb!
+                    sb q col sq_select_name strbuf_append_csv_field sb!
                 end
                 sb '\n' strbuf_append_char
-            [DbqForm.json] => sb
+            [SqSelectForm.json] => sb
             [_] =>
                 q.width@ for col in
                     col if sb "  " strbuf_append sb! end
-                    sb strbuf_len let from in sb q col dbq_name __dbo_name from widths col 8 * + @ right col 8 * + @ __dbo_pad sb! end
+                    sb strbuf_len let from in sb q col sq_select_name __dbo_name from widths col 8 * + @ right col 8 * + @ __dbo_pad sb! end
                 end
                 sb __dbo_line sb!
                 q.width@ for col in
@@ -233,21 +233,21 @@ end
 # Works on the query until its end and writes the rows: 0, or the negative
 # errno of a write that failed.  Errors of the query are thrown; what was
 # found before is written then.
-[*, q:DbQuery, fd:Fd | form:DbqForm] -> [* | err:int]
-word dbq_write
-    let q:DbQuery fd:Fd form:DbqForm in
+[*, q:SqSelect, fd:Fd | form:SqSelectForm] -> [* | err:int]
+word sq_select_write
+    let q:SqSelect fd:Fd form:SqSelectForm in
         65536 strbuf_new q.width@ 8 * 8 + halloc q.width@ 8 * 8 + halloc 0 0 let sb widths right begun wrote in
             defer sb strbuf_free widths hfree right hfree end
             begin
-                q monotonic_ns 100000000 + dbq_step let done in
+                q monotonic_ns 100000000 + sq_select_step let done in
                     # (the first rows wait for some more, to know how wide they are)
-                    q dbq_rows_come? q dbq_rows _DBQ_SAMPLE >= begun or and done or if
+                    q sq_select_rows_come? q sq_select_rows _SQS_SAMPLE >= begun or and done or if
                         begun not if
                             q widths right __dbo_widths
                             q sb form widths right __dbo_head sb!
                             1 begun!
                         end
-                        q dbq_rows for row in
+                        q sq_select_rows for row in
                             q sb form row wrote not widths right __dbo_row sb!
                             1 wrote!
                             sb strbuf_len 60000 > if
@@ -255,12 +255,12 @@ word dbq_write
                                 sb strbuf_reset sb!
                             end
                         end
-                        q dbq_taken
+                        q sq_select_taken
                     end
                     done if break end
                 end
             again
-            form DbqForm.json == if sb wrote if "]\n" else "[]\n" end strbuf_append sb! end
+            form SqSelectForm.json == if sb wrote if "]\n" else "[]\n" end strbuf_append sb! end
             fd sb strbuf_str write_all 0 min
         end
     end

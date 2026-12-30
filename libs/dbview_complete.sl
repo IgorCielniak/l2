@@ -1,7 +1,7 @@
 # dbview_complete - what Tab offers in the SQL line of `l2 dbview`
 # (tools/l2dbview.sl), and the names of tables and columns as SQL writes them
 #
-#   f "SELECT na FROM users" 9 dbq_complete     # list from: "name", at byte 7
+#   f "SELECT na FROM users" 9 sq_select_complete     # list from: "name", at byte 7
 #
 # A name begun with a quote is a name only.  After `t.` it is the columns of t (a table or what FROM calls it), after
 # FROM and JOIN the tables, else the columns of the tables that the statement
@@ -14,8 +14,8 @@ import dbview.sl
 import short_circuit.sl
 import is.sl
 
-const DBQ_WORDS "SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT OFFSET DISTINCT AS JOIN LEFT INNER CROSS ON AND OR NOT NULL IS IN BETWEEN LIKE GLOB ESCAPE COLLATE NOCASE CASE WHEN THEN ELSE END CAST ASC DESC NULLS FIRST LAST"
-const DBQ_CALLS "count( sum( avg( min( max( total( group_concat( abs( round( length( lower( upper( substr( trim( ltrim( rtrim( replace( instr( coalesce( ifnull( nullif( iif( typeof( hex( sign("
+const SQ_SELECT_WORDS "SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT OFFSET DISTINCT AS JOIN LEFT INNER CROSS ON AND OR NOT NULL IS IN BETWEEN LIKE GLOB ESCAPE COLLATE NOCASE CASE WHEN THEN ELSE END CAST ASC DESC NULLS FIRST LAST"
+const SQ_SELECT_CALLS "count( sum( avg( min( max( total( group_concat( abs( round( length( lower( upper( substr( trim( ltrim( rtrim( replace( instr( coalesce( ifnull( nullif( iif( typeof( hex( sign("
 
 # Whether the byte is one of a name.
 [* | b:int] -> [* | bool]
@@ -37,9 +37,9 @@ end
 
 # Appends the name, in quotes when it needs them.
 [*, sb:ptr | name:str] -> [* | sb:ptr]
-word dbq_sql_name
+word sq_select_sql_name
     let sb name:str in
-        name.len 0 == or-if name.ptr u8@ is_digit? DBQ_WORDS name __dbc_has? or "table index union with using natural values set" name __dbc_has? or end let quote in
+        name.len 0 == or-if name.ptr u8@ is_digit? SQ_SELECT_WORDS name __dbc_has? or "table index union with using natural values set" name __dbc_has? or end let quote in
             name.len for i in name.ptr i + u8@ __dbc_part? not if 1 quote! end end
             quote not if sb name strbuf_append ret end
             sb '"' strbuf_append_char sb!
@@ -118,7 +118,7 @@ end
 word __dbc_offer_name
     let list prefix:str name:str in
         name.len prefix.len >= and-if name.ptr prefix.len prefix streq_ci end not if list ret end
-        name.len 8 + strbuf_new name dbq_sql_name let sb in
+        name.len 8 + strbuf_new name sq_select_sql_name let sb in
             list "" sb strbuf_str __dbc_offer
             sb strbuf_free
         end
@@ -147,7 +147,7 @@ word __dbc_words
 end
 
 [* | list:ptr] -> [*]
-word dbq_offers_free
+word sq_select_offers_free
     let list in
         list strlist_len for i in list i strlist_get str_free end
         list strlist_free
@@ -155,9 +155,9 @@ word dbq_offers_free
 end
 
 # What can be in place of the text from `from` to the cursor (free the list
-# with dbq_offers_free).
+# with sq_select_offers_free).
 [*, f:DbvFile, text:str | cursor:int] -> [*, list:ptr | from:int]
-word dbq_complete
+word sq_select_complete
     strlist_new let f:DbvFile text:str cursor list in
         cursor let from in
             while from 0 > and-if text.ptr from + 1 - u8@ __dbc_part? end do -1 from+! end
@@ -191,7 +191,7 @@ word dbq_complete
                                     end
                                 end
                             end
-                            prefix.len and-if text.ptr from + u8@ '"' != end if list prefix DBQ_WORDS __dbc_words prefix DBQ_CALLS __dbc_words list! end
+                            prefix.len and-if text.ptr from + u8@ '"' != end if list prefix SQ_SELECT_WORDS __dbc_words prefix SQ_SELECT_CALLS __dbc_words list! end
                         end
                         db sq_table_count for i in list prefix db i sq_table_at SqTable.name@ __dbc_offer_name list! end
                     end

@@ -547,6 +547,9 @@ Worth keeping: any number of threads may take from one channel. Each cell goes t
 - Build with `--check-threads` while you test: it reports memory that two threads use with
   nothing that orders them, and locks taken in different orders, also when all went well
   ([compiler.md](../compiler.md#data-races-and-the-order-of-locks)).
+- `import lock_guards.sl` and a line `lock-guards lock total largest` say which mutex goes with
+  which data; the compiler then warns where the data is used without it
+  ([modifiers.md](../reference/modifiers.md#data-that-belongs-to-a-lock-lock_guardssl)).
 - `l2 db --order 1:200 FILE` runs the program in 200 orders of its threads and shows the first
   that ends in a deadlock or with an exit code that is not 0
   ([tools.md](../tools.md#going-back)).

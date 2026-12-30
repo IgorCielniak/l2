@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lock_guards.sl: `lock-guards jobs_lock jobs jobs_n` says which lock protects which data (globals, or fields of a struct), and a use without the lock is a warning at compile time; `needs-lock LOCK` marks a word whose caller holds it. See [docs/reference/modifiers.md](docs/reference/modifiers.md#data-that-belongs-to-a-lock-lock_guardssl).
 - `V NAME-!` subtracts from a `let` local, `V p.x-!` from a field by the local's name and `V total-!` from a global, as `+!` adds; the fields of a `format` and of a `soa` have it too.
 - `if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let` and `defer` are written in L2 now: `stdlib/blocks.sl` says what each places, and the compiler reads it before a program; `arena-scope` is made the same way in arena.sl. Programs are the same. `block-word` of control.sl makes words of your own that way (`unless`, `repeat ... until`), as fast as the language's; control.sl's old words (`ct-if-open`, `if-base`, ...) are gone. For blocks that need code there is `ct-control-take`: it pops the innermost block, which must be of the type given.
 - A block word of your own can take names as `let` does (`names`), be a block a `defer` belongs to (`scope`), have a word called at every way out, a throw too (`leave WORD`), or keep its text for the scope's end as `defer` does (`later`). scopes_builtin.sl is gone; what an immediate word needs for that is in scope_words.sl (`scope-names`, `scope-body`).

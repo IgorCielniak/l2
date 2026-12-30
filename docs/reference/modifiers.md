@@ -7,6 +7,7 @@ reference](README.md).)
 - [`modifiers.sl`](#modifierssl)
 - [Promises: `never.sl`](#promises-neversl)
 - [Promises about the stacks: `max_stack.sl`](#promises-about-the-stacks-max_stacksl)
+- [Data that belongs to a lock: `lock_guards.sl`](#data-that-belongs-to-a-lock-lock_guardssl)
 - [Worked examples](#worked-examples)
 
 A modifier of your own is a name written next to a definition, as `inline` or
@@ -340,6 +341,104 @@ nor with `--check-memory`, `--check-threads`, `--leak-check`, `--heap-profile` a
 code of their own (`stack-need` gives 256 KB more there). In an eval and in the REPL `stack-need` gives
 1 MB, 1 MB and 8 MB, more than a program's own stacks have; with `--no-events` it is an error. The other checks (`--check-rstack`,
 `--check-overflow`, `--debug`) are counted.
+
+## Data that belongs to a lock: `lock_guards.sl`
+
+`import lock_guards.sl` lets the program say once which lock protects which data. A use of
+the data where the lock is not held is a warning when the program is compiled.
+
+| Written | Meaning |
+|---|---|
+| `lock-guards LOCK DATA ...` | a line outside the words: the globals, or the fields `S.field` of one struct, are used with LOCK held. LOCK is a global or a field too, and is the lock itself or holds its address |
+| `needs-lock LOCK` | before a definition or after its end: who calls the word holds LOCK. In the word it counts as held, and a call without it is a warning |
+| `trust NAME lock-guards` | a line outside the words: the uses in NAME are right, on your word |
+
+```l2
+import stdlib.sl
+import gvars.sl
+import hma.sl
+import threads.sl
+import lock_guards.sl
+
+struct Queue
+  field lock int
+  field sum int
+  field count int
+end
+lock-guards Queue.lock Queue.sum Queue.count
+
+global stats_lock
+global jobs_done
+lock-guards stats_lock jobs_done
+
+[*, q:Queue | n:int] -> [*]
+word put-job
+  let q:Queue n in
+    n q.sum+!
+    1 q.count+!
+  end
+end needs-lock Queue.lock
+
+[* | q:Queue] -> [*]
+word worker
+  let q:Queue in
+    q.lock.addr mutex_lock
+    q 5 put-job
+    q.lock.addr mutex_unlock
+  end
+  stats_lock mutex_lock 1 jobs_done+! stats_lock mutex_unlock
+end
+
+word main
+  Queue.size halloc as Queue let q:Queue in
+    0 q.lock! 0 q.sum! 0 q.count!          # no other thread knows it yet
+    &worker q thread_spawn &worker q thread_spawn
+    2 for thread_free end
+    q.sum@ puti 32 putc jobs_done@ puti cr   # none is left
+    q hfree
+  end
+  0
+end
+```
+
+```output
+10 2
+```
+
+Without the two words around `put-job`:
+
+```text
+warning[warning-lock-guards]: `put-job` needs the lock `Queue.lock`, which is not held here
+```
+
+**When a lock is held**: from `mutex_lock`, `rw_read_lock` or `rw_write_lock` to its unlock, on every
+way through the word: `if`, loops, `match`, `ret`, `break`, and `defer` are followed. After
+`mutex_trylock` it is held where the answer is not 0. With only `rw_read_lock` the data may
+be read, not changed. For a field it has to be the lock of the same struct: `a.lock` does not help
+`b.count`. A word that takes or gives back a lock for its caller is looked into.
+
+**A word called with the lock held** needs no mark: when all its callers hold the lock,
+its uses are right. If one does not, the warning says who. `needs-lock` puts the
+warning at the call instead, and says it to the reader.
+
+**What is not told**, as it is right without the lock:
+
+- memory made in the word, or handed to it by callers that just made it, until it is stored somewhere;
+- a word that frees the struct it was given;
+- what runs before the first thread is started, and after a `thread_join`, `thread_free` or `wg_wait`;
+- the atomic words (`atomic_load`, ...);
+- a program that starts no thread.
+
+**What it cannot see.** Where it is not known which lock is held, nothing is told, so no
+warning does not mean no race. It does not see a use by address arithmetic (`q 8 + @`), one in
+`:asm`, one of an address that was put in memory and read again, nor a lock made of atomics.
+After one `thread_join` it takes all threads for ended. [`--check-threads`](../compiler.md#data-races-and-the-order-of-locks)
+sees all of these while the program runs, but only on the ways it takes.
+
+A read without the lock that is meant (a value that may be old) is for `atomic_load`, or for a word of its
+own with `trust`. `-W no-lock-guards` turns the warning off. Files of the stdlib are not
+looked at; `-D LOCK_GUARDS_ALL` looks at them too and names the words that could not be followed. The program is the
+same, byte for byte, with the declarations and without them.
 
 ## Worked examples
 

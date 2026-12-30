@@ -235,9 +235,9 @@ test "keys and copying"
         b.key('/'); say(b.doc.activeElement.id);
         b.key('n'); say(b.doc.title);
         b.key('Escape'); say(b.doc.activeElement === b.doc.body);
-        $('#copy').click(); await b.rest(1); say(b.copied, $('#copy').hasAttribute('data-copied'));
+        $('#copy').click(); await b.rest(1); say(b.copied, $('#copy').hasAttribute('data-copied'), $('html').hasAttribute('data-scripts'));
         b.key('n'); await b.until(() => b.doc.title === 'New'); say(b.doc.title);
-    " browse "q\nThings\ntrue\nto copy true\nNew\n" assert-str=
+    " browse "q\nThings\ntrue\nto copy true true\nNew\n" assert-str=
 end
 
 test "a change reaches who shows it, and is not lost between"

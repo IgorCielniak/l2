@@ -34,6 +34,9 @@
 #   data-copy="ID"      on a button: copies the text of the element with that id
 #   aria-keyshortcuts="n"   on a link, a button or a field: the key goes there
 #
+# <html> has data-scripts then, so a style can hide what needs it:
+#   html:not([data-scripts]) [data-copy] { display: none; }
+#
 # ---- 2. Parts
 #
 #   <form action="/" data-live="found" data-when="input">
@@ -62,6 +65,7 @@
 #
 #   live_changed    [* | name:str] -> [*]
 #   live_part?      [*, x:HttpExchange | id:str] -> [* | bool]
+#   live_at!        [* | path:str] -> [*]          "/-" live_at!: the two addresses are /-/live.js and /-/live
 #   live_may!       [* | may:ptr(HttpExchange ptr int -> bool)] -> [*]
 #
 # ---- A script of your own
@@ -118,9 +122,18 @@ global __live_changes_n     # how many there were
 global __live_since         # what changed before this is not known (monotonic ms; 0: not begun)
 global __live_rights        # live_may!'s
 global __live_version
+global __live_at            # what comes before /live.js and /live (NUL-terminated, 0: nothing)
 
 [*] -> [* | ms:int]
 word __live_now monotonic_ns 1000000 / end
+
+# What comes before the addresses of live-js and live-events in `routes`: for a site whose
+# /live is something else.
+[* | path:str] -> [*]
+word live_at! str_copy drop __live_at! end
+
+[*] -> [* | path:str]
+word __live_at_text __live_at @ if __live_at @ as ptr dup strlen else "" end end
 
 # The word that says whether a browser may hear of changes of that name.
 [* | may:ptr(HttpExchange ptr int -> bool)] -> [*]
@@ -297,13 +310,13 @@ word live-js
     end
 end
 
-page _live-script-at(version:int, now:int)
-    <script src="/live.js?v={version}" data-now="{now}" defer></script>
+page _live-script-at(at:str, version:int, now:int)
+    <script src="{at}/live.js?v={version}" data-now="{now}" data-events="{at}/live" defer></script>
 end
 
 # In a page's head: {live-script}.
 page live-script()
-    {__live_begin}{__live_js_version __live_now _live-script-at}
+    {__live_begin}{__live_at_text __live_js_version __live_now _live-script-at}
 end
 
 # Whether only the element with that id of the page is asked for: then the answer may be it

@@ -1662,6 +1662,7 @@ The answer:
 | `resp_file` | `[*, x:HttpExchange, file:Fd, first:int \| count:int] -> [*]` | a part of a file is the body |
 | `resp_redirect` | `[*, x:HttpExchange \| where:str] -> [*]` | 303 |
 | `http_refuse` | `[* \| status:int] -> [*]` | ends the word with an error page |
+| `http_done` | `[*] -> [*]` | ends the word here, with the answer as it is |
 
 - An error that the word throws and does not catch is a 500 page, and a line on stderr. When a
   part of the answer is out already, the connection is cut, so that the client sees that
@@ -1900,6 +1901,9 @@ focused stays when the page is the same one.
 | `data-keep` | what is in it belongs to a script of the page and is left alone |
 | `data-plain` | links and forms in it load pages as without the script |
 
+`<html>` has the attribute `data-scripts` once the script runs, so a style can hide what works only
+with it: `html:not([data-scripts]) [data-copy] { display: none; }`.
+
 - `live_changed` `[* | name:str] -> [*]`\
   What the name stands for has changed: every browser that shows an element with
   `data-on="NAME"` asks for it again, as its reader, so nobody sees more than before. With
@@ -1907,6 +1911,9 @@ focused stays when the page is the same one.
 - `live_part?` `[*, x:HttpExchange | id:str] -> [* | bool]`\
   Whether only the element with that id is wanted. The answer may then be that part alone; a word that
   does not ask gives its whole page, which works too.
+- `live_at!` `[* | path:str] -> [*]`\
+  What comes before the two addresses of the script, when a site has something else there:
+  `"/-" live_at!`, and `routes` has `/-/live.js` and `/-/live`.
 - `live_may!` `[* | may:ptr(HttpExchange ptr int -> bool)] -> [*]`\
   A word that says whether a browser may hear of changes of a name.
 

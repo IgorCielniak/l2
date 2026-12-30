@@ -331,6 +331,8 @@ word from-code
         toks ll_ntoks 2 < if 0 ret end
         # (an enum without its end: the word after it is read as its names)
         p pn "/enum_no_end.sl" ends_with? if 0 ret end
+        # (a block word's own definition: its name is no block there)
+        p pn "/block_words_clauses.sl" ends_with? if 0 ret end
         g_rng @ toks ll_ntoks rng_below g_rng @ 12 rng_below 1 + 16 da_new
         let i count at in
             while i toks ll_ntoks < at da_len count < and do

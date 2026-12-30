@@ -51,6 +51,22 @@ page repo-list(repos:List(Repo), more:str)
     {end}
 end
 
+# One that stands in others itself.
+page part-of(title:str, n:int)
+    {frame}
+        {title n 1 + as Count layout}
+            <h1>{title}</h1>
+            {content}
+            <p>{n}</p>
+        {end}
+        <i>after</i>
+    {end}
+end
+
+page inner(s:str)
+    {s 4 part-of}<b>{s}</b>{end}
+end
+
 page tree(n:int)
     <ul><li>{n}{n 0 > if}{n 1 - tree}{end}</li></ul>
 end
@@ -116,6 +132,24 @@ test "a list of repositories in a layout"
 <p>raw</p>
 <hr>
 </main></body></html>" assert-str=
+    end
+end
+
+test "a page around others that stands in others"
+    64 strbuf_new let sb in
+        "<" sb inner
+        sb strbuf_str "<hr>
+
+<!DOCTYPE html>
+<html lang=\"en\"><head><title>&lt; (5)</title></head>
+<body><main>
+<h1>&lt;</h1>
+<b>&lt;</b>
+<p>4</p>
+</main></body></html>
+<i>after</i>
+
+<hr>" assert-str=
     end
 end
 
@@ -200,6 +234,7 @@ test-each "wrong code in a page"
     ( "<b onclick=\"f({n})\">x</b>" "no value can stand in onclick" "3:15" )
     ( "<b style=\"color: {s}\">x</b>" "in a style only a number can stand" "3:18" )
     ( "{n s}" "a { } writes one value" "3:1" )
+    ( "{n if}{content}{end}" "{content} stands in no block but a page around it" "3:7" )
     ( "{n n}" "this leaves two values, and a { } writes one" "3:1" )
     ( "{b}" "a page writes texts and numbers, not a 'bool': {... if}yes{else}no{end}" "3:1" )
     ( "{p}" "a page writes texts and numbers, not a 'ptr'" "3:1" )

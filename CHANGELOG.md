@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - sqlite_tables.sl: `table NAME of STRUCT` makes a table of a SQLite file from a struct, with words that add, get, change and delete its rows, and `tables_ready` brings an older file up to date. `query NAME(VALUES) -> RESULT` makes a word of a statement; its tables, columns and types are checked while compiling. See [docs/reference/stdlib.md](docs/reference/stdlib.md#tables-from-structs-sqlite_tablessl).
 - sqlite_select.sl: `SELECT` on a SQLite file without SQLite's library, with joins, groups, order and values for `?`. sqlite_write.sl has `sq_add_column`.
+- html.sl: `{content}` may stand in a page around it, so one layout can be made of another. live_web.sl: `live_at!` moves its two addresses. http_server.sl: `http_done` ends a handler with the answer as it is.
 - http_server.sl: a handler runs in an `arena-scope` that lasts until its answer is out. arena.sl: `ar arena-scope-in ... end` is one in an arena that is there already.
 - arena.sl: `arena_memory` lets a container live in an arena, with nothing to free. str.sl: `cut_char` splits a text at the first of a character.
 - Compile-time code: the operations that take a string take one that is in a `let` local, a field or a word's result of type `str` too. The head of a word defined with text may be `NAME -> ...`, without `( )`.

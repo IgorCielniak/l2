@@ -31,7 +31,8 @@
 #   {text raw-html}     a text that is HTML already, as it is
 #   {# TEXT }           a comment
 #   {content}           in a page around others: where their part goes.  It
-#                       is used as a block: {"Home" layout} ... {end}
+#                       is used as a block: {"Home" layout} ... {end}, and may be in
+#                       another such block of the page
 #
 # In an address (href, src, action ...) a value is written as a part of one: at the
 # start the whole address, and one that is not http, https, mailto, tel or a
@@ -867,11 +868,16 @@ word __ht-around
                     end
                 end
             end
-            toks 0 -1 list-slice let args in args list-length for i in s args i list-get __ht-code-token end end
-            lets list-empty? not if s nil "let " lets " " string-join " in" __ht-join name __ht-words end
-            s nil given " " string-join " _page_out " name token-lexeme ".open" __ht-join string-strip name __ht-words
-            # (with no values there is no let, so no end)
-            s name name token-lexeme nil given " " string-join " _page_out " name token-lexeme ".close" __ht-join string-strip __ht-open-block
+            s "out" __ht-get list-length let begun in
+                toks 0 -1 list-slice let args in args list-length for i in s args i list-get __ht-code-token end end
+                lets list-empty? not if s nil "let " lets " " string-join " in" __ht-join name __ht-words end
+                s "out" __ht-get dup list-length begun swap list-slice let again_ in
+                    s nil given " " string-join " _page_out " name token-lexeme ".open" __ht-join string-strip name __ht-words
+                    # (with no values there is no let, so no end)
+                    s name name token-lexeme nil given " " string-join " _page_out " name token-lexeme ".close" __ht-join string-strip __ht-open-block
+                    s "blocks" __ht-get list-last "again" again_ map-set "named?" lets list-empty? not map-set drop
+                end
+            end
         end
     end
 end
@@ -943,16 +949,25 @@ word __ht-code
 end
 compile-only
 
-# {content}: the word's first half ends here.
+# {content}: the word's first half ends here.  When it stands in pages around it, the first
+# half opens them and the second closes them, with the same values: their code is in both.
 [*, s:any | tok:any] -> [*]
 word __ht-content
     let s tok in
-        s "blocks" __ht-get list-empty? not if "{content} stands outside of the page's blocks" tok __ht-fail end
-        s tok __ht-text-only
-        s "half" __ht-get nil? not if "a page has one {content}" tok __ht-fail end
-        s tok __ht-flush
-        s "half" s "out" __ht-get __ht-put
-        s "out" list-new __ht-put
+        s "blocks" __ht-get list-new let blocks again_ in
+            blocks list-length for i in
+                blocks i list-get let b in
+                    b "page" __ht-get nil? if "{content} stands in no block but a page around it" tok __ht-fail end
+                    again_ b "again" __ht-get list-extend drop
+                end
+            end
+            s tok __ht-text-only
+            s "half" __ht-get nil? not if "a page has one {content}" tok __ht-fail end
+            s tok __ht-flush
+            blocks list-length for i in blocks i list-get "named?" __ht-get if s "end" tok __ht-words end end
+            s "half" s "out" __ht-get __ht-put
+            s "out" again_ __ht-put
+        end
     end
 end
 compile-only
@@ -991,7 +1006,7 @@ word _html-value
                     names list-length 1 - for i in
                         names i 1 + list-get dup ct-definition-exists? swap ct-parser-local-type nil? not or not if ret end
                     end
-                    "a { } writes one value, a text or a number, and this leaves something else" tok __ht-fail
+                    "a { } writes one value, a text or a number, and this leaves something else, or calls what stands later in the file" tok __ht-fail
                 end
                 list-new let out in
                     put " drop" string-append string-strip " " string-split let ws in
@@ -1036,6 +1051,7 @@ word __ht-values
                                 nil name! "" type!
                             elif name nil? if
                                 x ":" string-split let ps in
+                                    t ps 0 list-get token-with-lexeme identifier? not if "a value's name has letters, digits and _ , as a let's has" t __ht-fail end
                                     t name! ps list-length 1 > if t t token-lexeme ":" string-split 0 list-get token-with-lexeme name! ps 1 ps list-length list-slice ":" string-join type! end
                                 end
                             else type x string-append type! end

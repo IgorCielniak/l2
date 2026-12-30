@@ -1527,7 +1527,8 @@ word ct-str-results
         e.ct@ CtBody.gives@ 0 == if
             e.ct@
             cd ct-asks-ct? or-if e dict >= e nwords @ Entry.size * dict + < and not end if 1
-            else e fx-read fx-ok @ fx-outa @ 0 != and if fx-outa @ fx-outn @ ct-side-pairs else 1 end end
+            elif e fx-read fx-ok @ fx-outa @ 0 != and if fx-outa @ fx-outn @ ct-side-pairs
+            else 1 end
             CtBody.gives!
         end
         e.ct@ CtBody.gives@ 1 shr ct-spread

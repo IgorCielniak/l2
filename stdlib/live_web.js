@@ -6,6 +6,7 @@
     const script = document.currentScript;
     const eventsAt = (script && script.dataset.events) || "/live";
     const root = document.documentElement;
+    root.setAttribute("data-scripts", "");      // for what a style shows only then
     const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
     const hooks = [];           // of live.on: [selector, code, the elements it had]
     const busyForms = new WeakSet();
@@ -32,7 +33,7 @@
         const said = field && (from.defaultValue !== to.defaultValue || from.defaultChecked !== to.defaultChecked);
         const chosen = name === "SELECT" && choice(from) !== choice(to);
         for (const a of [...from.attributes]) {
-            if (!to.hasAttribute(a.name) && !(a.name === "open" && !fresh)) from.removeAttribute(a.name);
+            if (!to.hasAttribute(a.name) && a.name !== "data-scripts" && !(a.name === "open" && !fresh)) from.removeAttribute(a.name);
         }
         for (const a of to.attributes) {
             if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);

@@ -2154,7 +2154,7 @@ compile-only
 [*, toks:any | places:any] -> [*]
 word __rg-wrong
     let toks places in
-        _re_error @ _re_message let msg in
+        _re_error @ _re_message cells>string let msg in
             # (the byte it looks at, or the one it has just taken)
             _re_error_at @ msg "un" string-starts-with? msg "missing" string-starts-with? or if else 1 - end
             0 max let at in

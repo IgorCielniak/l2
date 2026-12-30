@@ -163,6 +163,7 @@ inline word http_server __http_server_now @ as HttpServer end
 
 # What http_refuse throws, with a status added; alone: the client is gone.
 const __HTTP_STOP 18432
+const __HTTP_DONE 18632           # (that and 200)
 # What a piece of an answer or a file may have.
 const __HTTP_PIECE 65536
 # Room behind a head, for the bytes of a body.
@@ -412,6 +413,12 @@ word req_secure? HttpExchange.conn@ HttpConn.listener@ HttpListener.transport@ 0
 # part of the answer is out already, the connection is cut instead.
 [* | status:int] -> [*]
 word http_refuse __HTTP_STOP + throw end
+noreturn
+
+# Ends the handler, with the answer that it has made: from a word that it calls, after a
+# redirect for one.
+[*] -> [*]
+word http_done __HTTP_DONE throw end
 noreturn
 
 # Ends the handler: its client is gone.
@@ -864,7 +871,7 @@ word __http_answer
             dup err_code __HTTP_STOP - let status in
                 status 0 >= status 600 < and if
                     drop status
-                    status 0 == if -1 nip end
+                    status 0 == if drop -1 elif status __HTTP_DONE __HTTP_STOP - == if drop 0 end
                 else
                     "http_server: " ewrite_buf x req_method ewrite_buf " " ewrite_buf x req_path ewrite_buf
                     ": " ewrite_buf dup err_msg eputs

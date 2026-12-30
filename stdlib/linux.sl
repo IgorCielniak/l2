@@ -49,7 +49,6 @@ const AF_INET 2
 const AF_INET6 10
 const SOCK_STREAM 1
 const SOCK_DGRAM 2
-const SOCK_SEQPACKET 5
 const SOCK_NONBLOCK 2048
 const SOCK_CLOEXEC 524288
 const INADDR_ANY 0
@@ -3282,3 +3281,6 @@ macro syscall.listns `
 
 const syscall.listns.num 470
 const syscall.listns.argc 4
+
+# A socket that keeps messages apart, in order (with SOCK_STREAM and the others above).
+const SOCK_SEQPACKET 5

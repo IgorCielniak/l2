@@ -1,7 +1,7 @@
 # Examples
 
 Complete L2 programs with comments explaining how they work, each a single file
-but for `serve/`.
+but for `serve/` and `web/`.
 Most read from standard input or take arguments; the `.stdin` file next to an
 example is the input the test suite gives it, so it is a good first run.
 
@@ -27,6 +27,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit); the game is words that need no terminal |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
+| [web/](web/repos.sl) | a small web application: a list to look through, search, add to and delete from; pages of `html.sl` checked while compiling, routes and forms of `web.sl`, answered by `http_server.sl` |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it): the shortest server, to read first |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task per connection (`async.sl`), all in one `task-group`, each with a time limit: what changes when many clients come at once; `serve/` is a whole server built this way |
 | [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `libs/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |

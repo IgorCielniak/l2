@@ -167,8 +167,12 @@ extern int pthread_join(long t, void* res)
 word over-r begin deeper again end
 word over-d begin 1 again end
 word nat 1 + nat 1 + end noinline
-:asm under { add r12, 8256
-    mov rax, [r12] } ;
+:asm under { mov ecx, 5
+.next:
+    add r12, 2048
+    mov rax, [r12]
+    dec ecx
+    jnz .next } ;
 word go
     argv 16 + @ u8@
     match

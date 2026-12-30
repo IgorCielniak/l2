@@ -331,7 +331,7 @@ word swap-with
             fl strlist_len 1 + for i in
                 i fl strlist_len < if
                     g_prefix @ g_prefixn @ fl i strlist_get path_join o on fl i strlist_get in-files
-                else g_share @ g_sharen @ o on "share" path_join end
+                else g_share @ g_sharen @ str_copy o on "share" path_join end
                 let a an b bn in
                     a an b bn exchange res!
                     res if 64 strbuf_new "cannot put " strbuf_append a an strbuf_append " in place: " strbuf_append res neg strerror strbuf_append strbuf_detach badn! bad! end

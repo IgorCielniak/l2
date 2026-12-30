@@ -5291,7 +5291,10 @@ word ft-word
     let o:LogOp in
         o.a@ o.n@
         let a n in
-            n 5 > and-if a 5 "__wl_" s= end if a n ft-cell ft-push ret end
+            n 5 > and-if a 5 "__wl_" s= end if
+                # (a for loop's number)
+                a n "__wl_idx" s= if K-INT else a n ft-cell end ft-push ret
+            end
             n 1 == if
                 a u8@ '@' == if
                     ft-pop
@@ -5304,6 +5307,10 @@ word ft-word
                     1 ft-top kd-moves a u8@ '+' == and-if dup 0 == end if drop 0 ft-top kd-moves end
                     let k in k if ft-pop ft-pop 2drop k ft-push ret end end
                 end
+                # (a number and a number of the program's text is a number)
+                a u8@ is? ['+' | '-' | '*' | '/' | '%'] and-if
+                    1 ft-top K-INT == 0 ft-top K-INT == or-if o LogOp.size - lg-buf >= and-if o LogOp.size - LogOp.kind@ 1 == end end and
+                end if ft-pop ft-pop 2drop K-INT ft-push ret end
             end
             a u8@ '_' == if
                 a n "__with_leave" s= if ft-fr @ if

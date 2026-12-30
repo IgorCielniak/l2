@@ -317,7 +317,8 @@ end
 
 @timeout 600000
 test "failing evals that import, or use compile-time libraries, keep no memory"
-    grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "100" cmd_arg "300" cmd_arg "64" cmd_arg
+    # (more to begin with than for the others: a table that these fill grows once, by 500 KB)
+    grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "200" cmd_arg "200" cmd_arg "64" cmd_arg
     "import str.sl nosuch" cmd_arg "import json.sl nosuch" cmd_arg
     "import enum.sl enum E a b end nosuch" cmd_arg "import template.sl nosuch" cmd_arg 290000 cmd_timeout run
     code 0 assert=

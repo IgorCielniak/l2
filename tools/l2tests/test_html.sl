@@ -86,6 +86,12 @@ end
 [* | sb:ptr] -> [* | s:str]
 word written strbuf_str str_copy end
 
+test "numbers computed in a page need no `as int`"
+    "import html.sl\nword puts-page strbuf_str puts end\npage p(n:int)\n    {n 1 +} {n n *} {3 for i in}{i 2 * n +},{end}\nend\nword main 256 strbuf_new let sb in 5 sb p sb puts-page end 0 end\n" 0
+    drop let s:str in "nums.sl" s write-scratch let p:str in scratch l2s-in "--no-artifact" cmd_arg "--script" cmd_arg p cmd_arg run end end
+    code 0 assert= out "6 25 5,7,9," assert-contains
+end
+
 test "a list of repositories in a layout"
     4 da_new as List(Repo)
     "l2" "/igor/l2" 3 1 repo da_push "a<b>" "javascript:x" 101 0 repo da_push "c" "" 1 0 repo da_push

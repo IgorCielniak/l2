@@ -15,6 +15,17 @@ word block-word ct-block-define end
 immediate
 compile-only
 
+# Compile time: the modifier defined by the text after it, to its `;`:
+#
+#   modifier-word NAME [before [WORD...] | after] sets FLAG... ;
+#
+# written before a definition (one of the WORDs follows it), after its end, or either; the
+# flags are ct-def-set-flag's (modifier_words.sl has the language's).
+[*] -> [*]
+word modifier-word ct-modifier-word end
+immediate
+compile-only
+
 # Compile time: makes the next word open a block that `end` closes.
 [*] -> [*]
 word block-opener

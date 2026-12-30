@@ -20,8 +20,8 @@ word at
     end
 end compile-only
 
-# The n tokens before it, printed when the program runs.
-[* | n:int] -> [*]
+# The N tokens before `last N`, printed when the program runs.
+[*] -> [*]
 word last
     ct-parser-consume token-lexeme try-string>int drop
     let n in

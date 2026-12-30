@@ -1636,8 +1636,8 @@ end
 compile-only
 
 # `values ( NAME:KIND ... )`: what makes values of the kinds, for texts of at
-# most 256 bytes (vs.max_text@).
-[*] -> [* | vs:Vals]
+# most 256 bytes (vs.max_text@): its code leaves a vs:Vals.
+[*] -> [*]
 word values
     ct-parser-consume let tok in
         tok token-lexeme "(" string-equal? not if "values: ( expected: values ( n:int s:str )" ct-parser-error end

@@ -170,6 +170,7 @@ import l2s_repl.sl
 
 # The operands of :asm words, user-defined modifiers
 import l2s_modifiers.sl
+import l2s_modwords.sl
 
 # --preview, --emit-ir, --emit-tokens, custom frontends
 import l2s_emit.sl

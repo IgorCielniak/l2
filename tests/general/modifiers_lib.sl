@@ -1,8 +1,10 @@
 import stdlib.sl
 import modifiers.sl
 
-# modifiers.sl: its modifiers, and ones made by flags-modifier,
+# modifiers.sl: its modifiers, and ones made by modifier-word,
 # wrap-modifier and check-modifier.
+
+modifier-word fast sets inline preserve ;
 
 # A warning when the word's body is more than 2 tokens.
 [* | h:any] -> [*]
@@ -12,7 +14,6 @@ end
 compile-only
 
 word defs
-    "fast" "inline preserve" flags-modifier
     "noted" nil "\"left {name}\" puts" wrap-modifier
     "small" "small-check" check-modifier
 end

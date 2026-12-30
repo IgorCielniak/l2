@@ -1,4 +1,4 @@
-# stdlib/modifiers_builtin.sl and scope_forms.sl (here), the built-in
+# modifier_forms.sl and scope_forms.sl (here), the language's
 # modifiers and let, defer and arena-scope written with the compile-time
 # words: with stdlib.sl importing both, every program the corpus, the
 # tools and the stdlib have builds to the same assembly, with the same
@@ -8,7 +8,7 @@
 # comments, so the one difference is --preview's trace of those lines
 # (tests/general/flags_preview.sl).  One comparison for the two modules, as
 # it builds every program twice; what a use of scope_forms.sl does by
-# itself is test_scopes_builtin.sl's, one of modifiers_builtin.sl the test below.  With L2_CHANGED=1 (the matrix's
+# itself is test_scopes_builtin.sl's, one of modifier_forms.sl the test below.  With L2_CHANGED=1 (the matrix's
 # --changed) the test suites (tools/l2tests) and most tools, half of the
 # work, are left out.  Skipped when selfhost/l2s is not built.
 #
@@ -38,10 +38,10 @@ word mb-trees
     "" "sh" _sup_command "-c" cmd_arg "for n in old new; do
   mkdir -p $n && cd $n || exit 1
   for d in tests examples extra_tests tools libs selfhost docs; do [ -e \"$ROOT/$d\" ] && ln -s \"$ROOT/$d\" $d; done
-  cp -r \"$ROOT/stdlib\" stdlib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" stdlib/ && sed -i '1i import modifiers_builtin.sl\\nimport scope_forms.sl' stdlib/stdlib.sl || exit 1
+  cp -r \"$ROOT/stdlib\" stdlib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" \"$ROOT/tools/l2tests/modifier_forms.sl\" stdlib/ && sed -i '1i import modifier_forms.sl\\nimport scope_forms.sl' stdlib/stdlib.sl || exit 1
   cd ..
 done
-sed -i 's/^compile-time _mbi-defs$/# ompile-time _mbi-defs/' old/stdlib/modifiers_builtin.sl &&
+sed -i 's/^compile-time _mbi-defs$/# ompile-time _mbi-defs/' old/stdlib/modifier_forms.sl &&
 sed -i 's/^compile-time _scp-defs$/# ompile-time _scp-defs/' old/stdlib/scope_forms.sl" cmd_arg
     scratch cmd_cwd "ROOT" root cmd_env 300000 cmd_timeout run
     code 0 != if "the trees' setup failed:\n" report str_cat fail-test end
@@ -89,7 +89,7 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages
 DIFF tests/general/let_name_struct.sl: fails on both sides (exit 1), with different output
 " assert-str=
-    out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifiers_builtin.sl" assert-contains
+    out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifier_forms.sl" assert-contains
     out "+ 2. compile-time _scp-defs @<root>/stdlib/scope_forms.sl" assert-contains
     # (the programs of compile errors, about 200: not a tree that builds
     # nothing)
@@ -100,8 +100,7 @@ end
 test-each "several bodies given one after the other are read, each with its word's priority"
     ( "program.parsed" ) ( "program.checked" )
     let event en in
-        "b.sl" "import modifiers_builtin.sl
-import stdlib.sl
+        "b.sl" "import stdlib.sl
 word a 1 end
 word b 2 end noinline
 priority 3 word c 3 end

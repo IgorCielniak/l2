@@ -1,14 +1,5 @@
-# The built-in modifiers written with ct-modifier-define, as control.sl
-# writes if and the loops: inline, preserve, priority, noinline, noreturn,
-# returns-twice, must-use, pure, wrapping, immediate, compile-only,
-# runtime-only and runtime.  After
-# an import of it, those names are these modifiers; the code built and the
-# messages are the native ones' (the compiler's own stay the default).
-#
-#   import modifiers_builtin.sl
-#
-# It imports nothing, and is imported by nothing in the stdlib: a program
-# opts in.
+# The language's modifiers made with ct-modifier-define and code (test_modifiers_builtin.sl
+# builds programs with these in place of the language's: the code is the same).
 
 # The next token is A or B (the input's end is neither).
 [*, a:any | b:any] -> [* | bool]

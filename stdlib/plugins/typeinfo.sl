@@ -563,8 +563,8 @@ compile-only
 :asm _ti_swap { }
 ;
 
-# A string as its two cells.
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+# A string (`...`: one value here) as its two cells.
+[*, ...] -> [*, addr:ptr | len:int]
 word __ti-bytes _ti_swap swap end
 compile-only
 

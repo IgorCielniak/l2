@@ -672,10 +672,7 @@ word rs-check-read
                                     # (a modifier compile-time code defined: what
                                     # follows it its arguments, up to a definition)
                                     md-n @ if tok @ tok-len @ md-find 0 != if 1 mda! end end
-                                    "inline" tok= "preserve" tok= or "immediate" tok= or
-                                    "compile-only" tok= or "runtime" tok= or "runtime-only" tok= or
-                                    "noinline" tok= or "noreturn" tok= or "returns-twice" tok= or
-                                    "must-use" tok= or "pure" tok= or "wrapping" tok= or "takes-format" tok= or mda or not if 1 bad! end
+                                    mw-tok? mda or not if 1 bad! end
                                 end
                             end
                         end

@@ -89,6 +89,11 @@ struct Modifier
     field handler StrRec*
     field places int        # 1 before the definition, 2 after it, 3 both
     field kinds int         # the definitions it takes: 0 any, 1 a word, 2 an :asm word
+    # one modifier-word made (no handler):
+    field sets int          # the definition's flags it sets
+    field number int        # a number is read after it: the priority
+    field nexts int 4       # the words one of which follows it (StrRec), how many
+    field nnexts int
 end
 
 # A modifier at its place in the text: one before a definition not read yet
@@ -3266,14 +3271,7 @@ word body-form?
     end
     # (inline word, inline :asm: read on, the error the definition's)
     "inline" tok= if
-        peek-token "preserve" s= if token preserve-check end
-        peek-token
-        let pa pn in
-            pa pn "word" s= pa pn ":asm" s= or not if
-                "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
-            end
-        end
-        token
+        "inline" mw-find mw-inline-of
         # (a nested word's error at its word)
         "word" tok= if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! end
     end

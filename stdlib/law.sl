@@ -339,7 +339,7 @@ word _law-call
                                 st key st key _vals-get
                                 ps n st key _vals-get list-length - 1 - list-get map-clone "input" 1 map-set
                                 let l c in
-                                    st "closed" _vals-get if "it takes more values than its inputs say" ret end
+                                    st "closed" _vals-get if 2drop "it takes more values than its inputs say" ret end
                                     st "inputs" st "inputs" _vals-get c list-push-front map-set drop
                                     l c list-push-front
                                 end

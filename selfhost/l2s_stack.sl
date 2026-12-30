@@ -604,6 +604,8 @@ word fx-effect-from
         let e in
             e 0 == if
                 a n fx-noret? if 2 0 -1 0 ret end
+                # (the index of a `for i` in compile-time code)
+                a n "__loop_index_" starts? if 1 1 0 0 ret end
                 a n ct-effect if
                     let i o in 1 o i - i 1 end ret
                 end
@@ -1029,8 +1031,7 @@ word fx-follow-ops
                 0 1 0
                 let nex nk need in
                     0 0 0 0 0 0 0 0
-                    0
-                    let nw note gave nn from nq mind strs loose in
+                    let nw note gave nn from nq mind loose in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
                         while nw 0 > gave not and do
                             -1 nw+!
@@ -1068,7 +1069,6 @@ word fx-follow-ops
                                         o.kind@
                                         let k in
                                             k is? [1 | 12 | 16] if
-                                                k 1 == ct and if o.n@ strs bor strs! end
                                                 qs depth 0 fxq! 1 depth+! 1 pc+! continue
                                             end
                                             k 3 != if qs fxq-clear end
@@ -1161,8 +1161,10 @@ word fx-follow-ops
                                                     end
                                                     drop
                                                     # (a string given to a word that works on its
-                                                    # cells counts as two there: not followed)
-                                                    strs if a an ct-takes-str? if pc 1 + gave! break end end
+                                                    # cells counts as two there, and any value may
+                                                    # be one: not followed; nor one that says it
+                                                    # varies)
+                                                    ct if a an ct-takes-str? or-if ce dup if fx-varying? end end if pc 1 + gave! break end end
                                                     ops pc a an fxq-made
                                                     qs a an depth fxq-step
                                                     a an ce fx-effect-from

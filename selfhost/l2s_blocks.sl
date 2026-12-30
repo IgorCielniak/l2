@@ -3782,11 +3782,8 @@ word type-keyword? "type" tok= "kind" tok= or and-if find-word 0 == end end
 word top-stop?
     "word" tok= ":asm" tok= or ":py" tok= or "import" tok= or "const" tok= or
     "extern" tok= or "flags" tok= tok @ first-on-line? and or "callback" tok= or "cimport" tok= or
-    "struct" tok= or "cstruct" tok= or "cunion" tok= or "immediate" tok= or
-    "compile-only" tok= or "on-event" tok= or "emit-event" tok= or
-    "compile-time" tok= or "noinline" tok= or "noreturn" tok= or "returns-twice" tok= or "preserve" tok= or
-    "runtime-only" tok= or "runtime" tok= or "macro" tok= or "inline" tok= or "must-use" tok= or "pure" tok= or
-    "wrapping" tok= or "takes-format" tok= or "priority" tok= or
+    "struct" tok= or "cstruct" tok= or "cunion" tok= or "on-event" tok= or "emit-event" tok= or
+    "compile-time" tok= or "macro" tok= or mw-tok? or
     "embed" tok= and-if find-word 0 == end or
     type-keyword? or
     # (the effect of a definition after it, no list)

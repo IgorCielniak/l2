@@ -1462,9 +1462,12 @@ priority as the native modifiers are); reading it is
   The definitions tagged so, in the order tagged.
 
 `stdlib/modifiers.sl` has modifiers made so (`tag`, `hot`, `traced`, `timed`,
-`leaf`, `nosys`) and `flags-modifier`, `wrap-modifier` and `check-modifier`;
-`stdlib/modifiers_builtin.sl` (opt-in) the built-in ones, written so. A
-modifier named as a built-in one replaces it, with its messages.
+`leaf`, `nosys`) and `wrap-modifier` and `check-modifier`. A modifier named as one of
+the language's takes its place.
+
+- `ct-modifier-word` `[*] -> [*]`\
+  The modifier defined by the text after it, to its `;`: one that needs no code
+  (`modifier-word` of control.sl; see [Modifiers without code](modifiers.md#modifiers-without-code)).
 
 Errors: `definition-modifier-invalid` (a modifier with no definition,
 a kind it does not take, a handler that is not defined or leaves the

@@ -228,8 +228,9 @@ test "wrapping is a suffix modifier"
     "bad" "import stdlib.sl\nwrapping\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-modifier-invalid]: 'wrapping' must follow a definition in this file" assert-contains
-    # (modifiers_builtin.sl's: the flag set through the compile-time words)
-    "flag" "import stdlib.sl\nimport modifiers_builtin.sl\nword f 9223372036854775807 * end noinline wrapping\nword main 3 f puti cr 0 end\n" "--check-overflow -o flag" build
+    # (modifier_forms.sl's: the flag set through the compile-time words)
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "flag" "import stdlib.sl\nimport modifier_forms.sl\nword f 9223372036854775807 * end noinline wrapping\nword main 3 f puti cr 0 end\n" "--check-overflow -o flag" build
     code 0 assert=
     "flag" "" exe
     code 0 assert= out "9223372036854775805\n" assert-str=

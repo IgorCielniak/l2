@@ -136,6 +136,7 @@ word verify_ct_word_inventory_coverage
   "ct-definition-set-effect" ct-definition-exists? static-assert
   "ct-definition-effect" ct-definition-exists? static-assert
   "ct-block-define" ct-definition-exists? static-assert
+  "ct-modifier-word" ct-definition-exists? static-assert
   "ct-control-peek" ct-definition-exists? static-assert
   "ct-control-pop" ct-definition-exists? static-assert
   "ct-control-push" ct-definition-exists? static-assert

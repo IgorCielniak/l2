@@ -2331,6 +2331,8 @@ end
 [*, rec:Modifier | entry:int] -> [*]
 word md-call
     let m:Modifier e in
+        m.number@ if last-entry 0 ! mw-priority ret end
+        m.sets@ if e -1 == if m mw-next-check end m.sets@ e as Entry mw-set ret end
         m.handler@ str-text find-name
         dup 0 == if
             drop ct-tb-n @
@@ -2417,9 +2419,7 @@ word md-more?
             a b a -
         end
         let w n in
-            w n "immediate" s= w n "compile-only" s= or w n "runtime-only" s= or w n "runtime" s= or
-            w n "noinline" s= or w n "noreturn" s= or w n "returns-twice" s= or w n "must-use" s= or
-            w n "pure" s= or w n "wrapping" s= or w n "takes-format" s= or w n "on-event" s= or if 1 ret end
+            w n mw-find dup if Modifier.places@ 2 == end w n "on-event" s= or if 1 ret end
             w n md-find
             let m:Modifier in
                 m 0 == if 0 ret end
@@ -2520,41 +2520,11 @@ word md-run
         md-ctx m ModUse.modifier! md-ctx tok @ ModUse.tok! md-ctx tok-len @ ModUse.len! md-ctx tok-line @ ModUse.line!
         md-ctx file @ ModUse.file! md-ctx ModUse.place.addr over !
         2 == if
-            last-def @ 0 == if
-                ct-tb-n @
-                let s in
-                    "[definition-modifier-invalid] " tb-append
-                    # (a built-in modifier's name: its message)
-                    "immediate" tok= "compile-only" tok= or if
-                        tok @ tok-len @ tb-append " used without a preceding definition" tb-append
-                    elif "runtime" tok= "runtime-only" tok= or if
-                        "runtime used without a preceding definition" tb-append
-                    else
-                        m md-tb-name " must follow a definition" tb-append
-                    end
-                    s tb-take str-text md-ctx-fail
-                end
-            end
-            last-def-elsewhere? if
-                ct-tb-n @
-                let s in
-                    "[definition-modifier-invalid] " tb-append
-                    "immediate" tok= "compile-only" tok= or if
-                        tok @ tok-len @ tb-append
-                    elif "runtime" tok= "runtime-only" tok= or if
-                        "runtime" tb-append
-                    else
-                        m md-tb-name
-                    end
-                    " must follow a definition in this file" tb-append
-                    s tb-take str-text md-ctx-fail
-                end
-            end
-            "immediate" tok= "compile-only" tok= or "runtime" tok= or "runtime-only" tok= or "noinline" tok= or if
-                0 decl-check
-            elif "wrapping" tok= if 2 decl-check
-            elif decl-at @ if 1 decl-check
-            end
+            last-def @ 0 == if m "" mw-no-def md-ctx-fail end
+            last-def-elsewhere? if m " in this file" mw-no-def md-ctx-fail end
+            # (one named as a modifier of the language: placed as that is)
+            m.sets@ dup 0 == if drop tok @ tok-len @ mw-find dup if Modifier.sets@ end end
+            dup if mw-how decl-check elif drop decl-at @ if 1 decl-check end
             m last-def @ md-kind-check
             last-def @
             let d in
@@ -3176,6 +3146,37 @@ word md-tag-add
     end
 end
 
+# The modifier of the name, or a new one.
+[* | name:StrRec] -> [* | m:Modifier]
+word md-new
+    let nm:StrRec in
+        nm str-text md-find
+        dup 0 == if
+            drop
+            md-n @ 256 >= if "[definition-modifier-invalid] ct-modifier-define: too many modifiers" fail-tok end
+            md-tab @ 0 == if md-tab 256 Modifier.size * zero-pages ! end
+            md-tab @ md-n @ Modifier.[]
+            md-n md-n @ 1 + !
+        end
+        let m:Modifier in
+            m.name.addr ev-keep-cell m.handler.addr ev-keep-cell m.places.addr ev-keep-cell m.kinds.addr ev-keep-cell m.sets.addr ev-keep-cell
+            nm m.name! m
+        end
+    end
+end
+
+# A word that begins or ends a form: no modifier can have its name.
+[*, a:ptr | n:int] -> [* | bool]
+word md-keyword?
+    let a n in
+        a n "word" s= a n ":asm" s= or a n "end" s= or a n "import" s= or
+        a n "const" s= or a n "macro" s= or a n "extern" s= or a n "struct" s= or
+        a n ":py" s= or a n "private" s= or a n "callback" s= or a n "cimport" s= or
+        a n "cstruct" s= or a n "cunion" s= or a n "flags" s= or a n "on-event" s= or
+        a n "emit-event" s= or a n "compile-time" s= or
+    end
+end
+
 # ct-modifier-define [*, name:any, handler:any, place:any | kinds:any] -> [*].
 [*] -> [*]
 word b-modifier-define
@@ -3185,14 +3186,9 @@ word b-modifier-define
         "ct-modifier-define" cpop-string-for own-ct-name
         "ct-modifier-define" cpop-string-for
         let pl h nm in
-            nm str-text
-            let a n in
+            nm str-text let a n in
                 n 0 == if "[definition-modifier-invalid] ct-modifier-define: the name must not be empty" fail-tok end
-                a n "word" s= a n ":asm" s= or a n "end" s= or a n "import" s= or
-                a n "const" s= or a n "macro" s= or a n "extern" s= or a n "struct" s= or
-                a n ":py" s= or a n "private" s= or a n "callback" s= or a n "cimport" s= or
-                a n "cstruct" s= or a n "cunion" s= or a n "flags" s= or a n "on-event" s= or
-                a n "emit-event" s= or a n "compile-time" s= or if
+                a n md-keyword? if
                     ct-tb-n @
                     let s in
                         "[definition-modifier-invalid] ct-modifier-define: '" tb-append a n tb-append
@@ -3204,17 +3200,8 @@ word b-modifier-define
             pl str-text md-place-bits
             kk kv md-kinds-bits
             let places kinds in
-                nm str-text md-find
-                dup 0 == if
-                    drop
-                    md-n @ 256 >= if "[definition-modifier-invalid] ct-modifier-define: too many modifiers" fail-tok end
-                    md-tab @ 0 == if md-tab 256 Modifier.size * zero-pages ! end
-                    md-tab @ md-n @ Modifier.[]
-                    md-n md-n @ 1 + !
-                end
-                let m:Modifier in
-                    m.name.addr ev-keep-cell m.handler.addr ev-keep-cell m.places.addr ev-keep-cell m.kinds.addr ev-keep-cell
-                    nm m.name! h m.handler! places m.places! kinds m.kinds!
+                nm md-new let m:Modifier in
+                    h m.handler! places m.places! kinds m.kinds! 0 m.sets!
                 end
             end
         end
@@ -3507,20 +3494,6 @@ word tok-fail
     0 0 file @ tok-line @ fail-at
 end
 
-# 'preserve' (the token) followed by a definition, checked.
-[*] -> [*]
-word preserve-check
-    pres @ if
-        "[definition-modifier-invalid] duplicate 'preserve' before definition" tok-fail
-    end
-    peek-token
-    let pa pn in
-        pa pn "word" s= pa pn ":asm" s= or not if
-            "[definition-modifier-invalid] 'preserve' must be followed by 'word' or ':asm'" tok-fail
-        end
-    end
-end
-
 # The forms of the input, an error the parser may go on after skipping to
 # the next one
 [*] -> [*]
@@ -3669,28 +3642,7 @@ word compile-forms
             "cunion" decl-note 1 compile-cstruct continue
         end
         md-n @ if md-top? if continue end end
-        "immediate" tok= "compile-only" tok= or if
-            # (none before it: an error)
-            last-def @ 0 == if
-                "immediate" tok= if
-                    "[definition-modifier-invalid] immediate used without a preceding definition"
-                else
-                    "[definition-modifier-invalid] compile-only used without a preceding definition"
-                end
-                tok-fail
-            end
-            last-def-elsewhere? if
-                "immediate" tok= if
-                    "[definition-modifier-invalid] immediate must follow a definition in this file"
-                else
-                    "[definition-modifier-invalid] compile-only must follow a definition in this file"
-                end
-                tok-fail
-            end
-            0 decl-check
-            last-entry @ "immediate" tok= mod-ct-flag
-            continue
-        end
+        mw-bit @ if tok @ tok-len @ mw-find dup if mw-run continue end drop end
         "on-event" tok= if
             compile-on-event continue
         end
@@ -3708,128 +3660,9 @@ word compile-forms
             last-entry 0 !
             compile-static-assert continue
         end
-        "noinline" tok= if
-            # (not copied into its callers by the optimizer)
-            last-def @ 0 == if "[definition-modifier-invalid] 'noinline' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'noinline' must follow a definition in this file" tok-fail end
-            0 decl-check
-            last-entry @ Entry.flags.addr dup @ 0x40000000 bor !
-            continue
-        end
-        "noreturn" tok= if
-            # (a path does not go on after a call of it: the checks and
-            # lints read it)
-            last-def @ 0 == if "[definition-modifier-invalid] 'noreturn' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'noreturn' must follow a definition in this file" tok-fail end
-            1 decl-check
-            last-def @ Entry.flags.addr dup @ 0x800000000 bor !
-            continue
-        end
-        "pure" tok= if
-            # (no memory writes, no syscalls, only pure calls: pure-check;
-            # a call with literal arguments is folded, rc-fold-pure)
-            last-def @ 0 == if "[definition-modifier-invalid] 'pure' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'pure' must follow a definition in this file" tok-fail end
-            1 decl-check
-            last-def @ Entry.flags.addr dup @ 0x200000000000 bor !
-            continue
-        end
-        "wrapping" tok= if
-            # (its arithmetic may overflow: --check-overflow leaves it)
-            last-def @ 0 == if "[definition-modifier-invalid] 'wrapping' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'wrapping' must follow a definition in this file" tok-fail end
-            2 decl-check
-            last-def @ Entry.flags.addr dup @ 0x2000000000000 bor !
-            continue
-        end
-        "must-use" tok= if
-            # (its result is to be used: a drop of it is the must-use lint's)
-            last-def @ 0 == if "[definition-modifier-invalid] 'must-use' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'must-use' must follow a definition in this file" tok-fail end
-            1 decl-check
-            last-def @ Entry.flags.addr dup @ 0x100000000000 bor !
-            continue
-        end
-        "takes-format" tok= if
-            # (its last input is a printf format: see l2s_fmt.sl)
-            last-def @ 0 == if "[definition-modifier-invalid] 'takes-format' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'takes-format' must follow a definition in this file" tok-fail end
-            1 decl-check
-            last-def @ Entry.flags.addr dup @ 0x1000000000000 bor !
-            continue
-        end
-        "returns-twice" tok= if
-            # (its call may be gone on from again later, as get_addr's: -O3
-            # does not take a word calling it)
-            last-def @ 0 == if "[definition-modifier-invalid] 'returns-twice' must follow a definition" tok-fail end
-            last-def-elsewhere? if "[definition-modifier-invalid] 'returns-twice' must follow a definition in this file" tok-fail end
-            1 decl-check
-            last-def @ Entry.flags.addr dup @ 0x1000000000 bor !
-            continue
-        end
-        # (the next definition kept whole)
-        "preserve" tok= if
-            preserve-check
-            pres 1 ! continue
-        end
-        "runtime-only" tok= "runtime" tok= or if
-            last-def @ 0 == if
-                "[definition-modifier-invalid] runtime used without a preceding definition" tok-fail
-            end
-            last-def-elsewhere? if
-                "[definition-modifier-invalid] runtime must follow a definition in this file" tok-fail
-            end
-            0 decl-check
-            last-entry @ mod-runtime-only
-            continue
-        end
         last-entry 0 !
         "macro" tok= if
             "macro" decl-note compile-macro continue
-        end
-        "inline" tok= if
-            # (the next token looked at, not read)
-            peek-token
-            let pa pn in
-                pa pn "word" s= pa pn ":asm" s= or pa pn "preserve" s= or not if
-                    "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
-                end
-            end
-            token
-            ":asm" tok= if
-                force-inline 1 !
-                compile-asm
-                force-inline 0 !
-                md-after-def continue
-            end
-            "preserve" tok= if
-                preserve-check
-                token
-                pres 1 !
-            end
-            ":asm" tok= if
-                force-inline 1 !
-                compile-asm
-                force-inline 0 !
-                md-after-def continue
-            end
-            "word" tok= not if
-                "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
-            end
-            compile-inline md-after-def continue
-        end
-        "priority" tok= if
-            pr-tok dsp @ ! pr-len dsp-len @ ! pr-line dsp-line @ ! pr-file dsp-file @ !
-            token parse-number? not if
-                ct-tb-n @
-                let s in
-                    "[parser-priority-invalid] invalid priority '" tb-append tok @ tok-len @ tb-append "' at " tb-append
-                    tb-tok-at
-                    s tb-take str-text fail
-                end
-            end
-            prio swap ! prio-set 1 !
-            continue
         end
         control-override? if
             continue

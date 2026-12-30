@@ -180,8 +180,9 @@ test "a suffix modifier needs a definition in its own file"
     err "error[definition-modifier-invalid]: 'pure' must follow a definition in this file" assert-contains
     "bad" "import stdlib.sl\nimmediate\nword main 0 end\n" "-o bad" build
     code 1 assert=
-    err "error[definition-modifier-invalid]: immediate must follow a definition in this file" assert-contains
-    "bad" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\nnoreturn\nword main 0 end\n" "-o bad" build
+    err "error[definition-modifier-invalid]: 'immediate' must follow a definition in this file" assert-contains
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "bad" "import stdlib.sl\nimport modifier_forms.sl\ncompile-time _mbi-defs\nnoreturn\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
 end
@@ -249,7 +250,8 @@ test "a suffix modifier a macro of another file emits"
 end
 
 test "the comment of a definition is not the next one's, on a modifier's line too"
-    "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n[*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n[*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "c" "import stdlib.sl\nimport modifier_forms.sl\ncompile-time _mbi-defs\n\n[*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n[*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
     code 0 assert=
     err "stack effect" assert-not-contains
 end
@@ -283,10 +285,11 @@ word main seven puti 0 end
     err "word 'seven' is compile-time only" assert-contains
 end
 
-test "a new body given at the input's end, with the modifiers of modifiers_builtin.sl"
+test "a new body given at the input's end, with the modifiers of modifier_forms.sl"
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
     # (its text starts with the word's priority, which waited for one more
     # definition)
-    "a" "import modifiers_builtin.sl
+    "a" "import modifier_forms.sl
 import stdlib.sl
 import law.sl
 law $x 0 + => $x
@@ -311,4 +314,44 @@ two three test
 " "-o lines" build
     err "error[definition-modifier-invalid]" assert-not-contains
     code 0 assert=
+end
+
+test-each "modifier-word: modifiers of a program's own that set flags, before a definition, after it, or either way"
+    ( "-O0" ) ( "" ) ( "-O3" )
+    let flags nf in
+        "p" "import stdlib.sl
+import control.sl
+modifier-word hot sets inline ;
+modifier-word quiet after sets noinline must-use ;
+modifier-word kept before word sets preserve ;
+[* | int] -> [* | int]
+word sq dup * end hot
+[*] -> [* | int]
+hot
+word five 5 end quiet
+[*] -> [*]
+kept word never \"kept text\" puts end
+word main 7 sq puti five puti cr five drop 0 end
+" "--no-effects -o p " flags nf str_cat build
+        code 0 assert=
+        err "the result of 'five' is dropped" assert-contains
+        "p" exe out "495\n" assert-str=
+        "p" scratch-path file_read drop "kept text" assert-contains
+    end
+end
+
+test-each "what is wrong in or at a modifier-word is told"
+    ( "modifier-word kept before word sets preserve ;\nkept const X 1\nword main 0 end" "'kept' must be followed by 'word'" "p.sl:4:1" )
+    ( "modifier-word quiet after sets noinline ;\nquiet word main 0 end" "'quiet' must follow a definition" "p.sl:4:1" )
+    ( "modifier-word odd sets inlined ;\nword main 0 end" "'inlined' is no flag of a definition: is a ';' missing before it?" "p.sl:3:24" )
+    ( "modifier-word odd after ;\nword main 0 end" "no flag is given: write 'sets FLAG...'" "p.sl:3:25" )
+    ( "modifier-word odd sets inline" "a modifier's definition has no closing ';'" "p.sl" )
+    ( "modifier-word word sets inline ;" "'word' is a keyword" "p.sl:3:15" )
+    ( "inline const X 1\nword main 0 end" "'inline' must be followed by 'word', ':asm', or 'preserve'" "p.sl:3:1" )
+    ( "preserve const X 1\nword main 0 end" "'preserve' must be followed by 'word' or ':asm'" "p.sl:3:1" )
+    let text n part pn place ln in
+        "p" "import stdlib.sl\nimport control.sl\n" text n str_cat "\n" str_cat "--no-effects -o p" build
+        code 1 assert=
+        err part pn assert-contains err place ln assert-contains
+    end
 end

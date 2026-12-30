@@ -1717,7 +1717,7 @@ word ct-loop-index
         "[parser-loop-index-invalid] 'loop-index' takes the loop's number, a literal right before it: K loop-index (0 the innermost for loop)" fail-tok
     end
     cg-base @ cg-n @ 1 - CgOp.[] CgOp.arg@
-    cg-n cg-n @ 1 - !
+    cg-n cg-n @ 1 - ! lg-untake-lit
     cli-n @ cli-floor @ - 0 max li-k-check
     cli-n @ 1 - swap - ct-li-read
 end

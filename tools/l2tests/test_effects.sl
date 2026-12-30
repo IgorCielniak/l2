@@ -758,3 +758,12 @@ word main 0 end
 " "--no-artifact" compiled ok
     out "[*, cmp:(int int -> int) | f:ptr(int -> )] -> [* | (int -> int)]\n" assert-contains
 end
+
+test "compile-time code with a `for i` is checked against its effect"
+    "ct.sl" "import stdlib.sl\n[*, st:any | d:any] -> [* | why:any]\nword q\n    let st d in\n        4 for i in i 3 == if 5 6 ret end end\n    end\n    0\nend\ncompile-only\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "ct.sl --no-cache --check" args run code 1 assert=
+    err "error[effect-wrong]: 'q' returns with different stack effects: -1 (at its end), +0 (at line " assert-contains
+    # (right, with a string that a program's word takes as two cells)
+    "ct.sl" "import stdlib.sl\n[* | name:any] -> [* | n:any]\nword q\n    0 let name n in\n        3 for i in name strlen_of i + n+! end\n        n\n    end\nend\ncompile-only\n[*, a:ptr | n:int] -> [* | n:int]\nword strlen_of nip end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "ct.sl --no-cache --check" args run code 0 assert= err "" assert-str=
+end

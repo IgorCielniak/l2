@@ -23,8 +23,9 @@ end
 # ---- The tokens of a block of definitions -----------------------------------
 
 # The forms ct-parser-register-definition-form declared: a smap from the word
-# a form starts with to two cells, its declaration and that one's length (0:
-# an eval that failed declared it), "enum", "enum NAME end" or
+# a form starts with to four cells, its declaration and that one's length (0:
+# an eval that failed declared it), and the text last made for it and its
+# length (declared again after such an eval, it is that one), "enum", "enum NAME end" or
 # "stack NAME:KIND >NAME NAME>".
 global df-names
 
@@ -60,14 +61,17 @@ word form-declare
     let a n keep in
         df-names @ 0 == if 8 smap_new df-names! end
         df-names @ a n form-word smap_find not if
-            drop 16 halloc dup 16 0 fill-bytes
+            drop 32 halloc dup 32 0 fill-bytes
             df-names @ a n form-word 3 pick smap_set drop
         end
         let cell in
             keep if cell ev-keep-cell cell 8 + ev-keep-cell end
             cell @ cell 8 + @ a n s= not if
-                n halloc dup a swap n copy-bytes
-                cell swap ! cell 8 + n !
+                cell 16 + @ cell 24 + @ a n s= not if
+                    n halloc dup a swap n copy-bytes
+                    cell 16 + swap ! cell 24 + n !
+                end
+                cell cell 16 + @ ! cell 8 + n !
             end
         end
     end

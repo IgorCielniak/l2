@@ -3,6 +3,7 @@
 Modifiers of your own, such as `inline` and `must-use` are. (Part of the [language
 reference](README.md).)
 
+- [Modifiers without code](#modifiers-without-code)
 - [`modifiers.sl`](#modifierssl)
 - [Promises: `never.sl`](#promises-neversl)
 - [Promises about the stacks: `max_stack.sl`](#promises-about-the-stacks-max_stacksl)
@@ -114,6 +115,34 @@ too long`, at the modifier. Its handler reads the body in `leaf-do`, which
 `ct-modifier-later` runs at once after a definition and once the definition is
 read before one.
 
+## Modifiers without code
+
+A modifier that only sets flags is one line. The language's own (`inline`, `preserve`,
+`priority`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`,
+`takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) are made so in
+`stdlib/modifier_words.sl`, which the compiler reads before a program:
+
+```l2
+import stdlib.sl
+import control.sl
+
+# The one place that writes to the disk: not copied, and its result is looked at.
+modifier-word door after sets noinline must-use ;
+
+[* | n:int] -> [* | written:int]
+word store 2 * end door
+
+word main 21 store puti cr 0 end
+```
+
+```output
+42
+```
+
+`modifier-word NAME [before [WORD...] | after] sets FLAG... ;`: written `before` a
+definition (one of the WORDs has to follow, when they are given), `after` its end, or
+either way when none is said. The flags are those of `ct-def-set-flag`.
+
 ## `modifiers.sl`
 
 `import modifiers.sl` gives modifiers made with the API, and words that make more
@@ -122,19 +151,11 @@ read before one.
 | Modifier or word | Effect |
 |---|---|
 | `tag KEY VALUE` | tags the definition (`ct-tags-of`, `ct-defs-tagged`); VALUE is a string's text, an integer or a word |
-| `hot` | inline at every call (made by `flags-modifier`) |
+| `hot` | inline at every call |
 | `traced`, `timed` | `> NAME` and `< NAME` on stderr where the word starts and is left; `NAME: N ns` on stderr each time it is left |
 | `leaf`, `nosys` | an error (`definition-modifier-error`) when the word calls a word that is not inline or `:asm`; when a chain of its calls reaches a `syscall` |
-| `flags-modifier [*, name \| flags]` | a modifier setting the flags (space-separated) |
 | `wrap-modifier [*, name, before \| after]` | a modifier wrapping words in the two texts (strings or nil; `{name}` is the word's name) |
 | `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle:any] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
-
-`import modifiers_builtin.sl` (imported by nothing else) makes the built-in
-modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
-written with the API: a program builds
-to the same code with the same messages either way
-(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
 
 ## Promises: `never.sl`
 

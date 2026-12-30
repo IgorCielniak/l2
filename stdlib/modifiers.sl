@@ -10,7 +10,7 @@
 #   word w ... end tag owner "net"        # w's tags: owner -> "net"
 #
 # Making more (at compile time):
-#   "fast" "inline preserve" flags-modifier
+#   modifier-word fast sets inline preserve ;
 #   "logged" "\"enter {name}\" eputs" "\"leave {name}\" eputs" wrap-modifier
 #   "small" "small-check" check-modifier   # small-check: [* | handle:any] -> [*]
 #
@@ -21,6 +21,7 @@ import stdlib.sl
 import str.sl
 import time.sl
 import ct_store.sl
+import control.sl
 import short_circuit.sl
 
 # A modifier's argument: a string literal's text, an integer, else the
@@ -47,35 +48,11 @@ word _md-tag-h
 end
 compile-only
 
-# What the running modifier was made with (flags-modifier's and
-# wrap-modifier's), stored under KIND:NAME.
+# What the running modifier was made with (wrap-modifier's and
+# check-modifier's), stored under KIND:NAME.
 [* | kind:any] -> [* | value:any]
 word _md-stored
     ":" string-append ct-modifier-name string-append ct-store-get drop
-end
-compile-only
-
-# A flags-modifier's: its flags set.
-[* | h:any] -> [*]
-word _md-flags-h
-    "flags" _md-stored
-    let h fl in
-        fl list-length for
-            h fl fl list-length r@ - list-get 1 ct-def-set-flag
-        end
-    end
-end
-compile-only
-
-# A modifier NAME that sets the flags (space-separated: inline, preserve,
-# noinline, noreturn, returns-twice, immediate, compile-only,
-# runtime-only).
-[*, name:any | flags:any] -> [*]
-word flags-modifier
-    let name flags in
-        "flags:" name string-append flags " " string-split ct-store-set
-        name "_md-flags-h" "both" nil ct-modifier-define
-    end
 end
 compile-only
 
@@ -280,7 +257,6 @@ compile-only
 [*] -> [*]
 word _md-defs
     "tag" "_md-tag-h" "both" nil ct-modifier-define
-    "hot" "inline" flags-modifier
     "traced" "\"> {name}\" eputs" "\"< {name}\" eputs" wrap-modifier
     "timed" "_md-timed-h" "both" list-new "word" list-append ct-modifier-define
     "leaf" "_md-leaf-do" check-modifier
@@ -288,3 +264,6 @@ word _md-defs
 end
 compile-only
 compile-time _md-defs
+
+# hot: copied into every caller.
+modifier-word hot sets inline ;

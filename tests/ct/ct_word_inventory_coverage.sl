@@ -139,6 +139,7 @@ word verify_ct_word_inventory_coverage
   "ct-control-pop" ct-definition-exists? static-assert
   "ct-control-push" ct-definition-exists? static-assert
   "ct-control-set" ct-definition-exists? static-assert
+  "ct-control-take" ct-definition-exists? static-assert
   "ct-ctrand-int" ct-definition-exists? 0 == static-assert
   "ct-ctrand-range" ct-definition-exists? 0 == static-assert
   "ct-ctrand-seed" ct-definition-exists? 0 == static-assert

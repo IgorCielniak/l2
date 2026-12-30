@@ -725,6 +725,11 @@ may add `line`/`column` fields.
   `ct-control-depth` `[*] -> [* | n:int]`\
   Stack operations; pop on an empty stack is an error and changes
   nothing.
+- `ct-control-take` `[*, type:any | wanted:any] -> [* | frame:any]`\
+  Pop the innermost block's frame, which must be of that type. If it is not, the
+  error is the one the compiler's own keywords give, at the word being run:
+  `'else' needs an open 'if', but the innermost open block is 'let' (opened at
+  9:15)`, where wanted is the text after `an open` (`"'if'"`).
 - `ct-control-add-close-op` `[*, frame:a, op:any | data:any] -> [* | frame:a]`\
   Append the descriptor `{op, data}` to `frame.close_ops`. When `end`
   closes the frame, every descriptor is validated first (exactly the

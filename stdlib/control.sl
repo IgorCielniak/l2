@@ -1,7 +1,8 @@
 # Optional control-structure overrides for L2 parser defaults.
 # Import this file when you want custom compile-time implementations of
 # if/else/for/while/do instead of the compiler's built-in ones.
-# A for with a name, `for NAME in`, stays the compiler's own.
+# A `for NAME in` has its name read by the compiler: the loop is the next
+# for_begin's.
 
 # Compile time: opens an if frame (a branch on zero to a new label).
 [*] -> [*]
@@ -62,7 +63,7 @@ compile-only
 # of TYPE ("else" or "elif") holds the branch after it.
 [* | type:any] -> [*]
 word ct-else-frame
-	ct-control-pop >r
+	"if" "'if'" ct-control-take >r
 	r@ "end" ct-control-get? dup nil? if-base
 		drop "if_end" ct-label-new
 	end
@@ -130,7 +131,7 @@ compile-only
 # Compile time: `do`: the loop runs while the test left a nonzero value.
 [*] -> [*]
 word do
-	ct-control-pop >r
+	"while_open" "'while'" ct-control-take >r
 	r@ "end" ct-control-get? "branch_zero" swap ct-op-emit
 	"while" ct-control-frame-new
 	r@ "begin" ct-control-get? "begin" swap ct-control-set

@@ -234,6 +234,68 @@ immediate compile-only
 word main shown puti cr 0 end" "40\n" compiled
 end
 
+# Loops with names and loop-index, break, continue and ret out of them, in the
+# program's code and in compile-time code.
+[*] -> [*, addr:ptr | len:int]
+word loops
+    "[*, a:int | b:int] -> [* | int]
+word sums let a b in 0 a for i in b for j in i j == if continue end i j + b > if break end i j * + end end end end noinline
+[*, a:int | b:int] -> [* | int]
+word numbers let a b in 0 a for 0 loop-index + b for 1 loop-index 0 loop-index * + end end end end noinline
+[*, a:int | b:int] -> [* | int]
+word found let a b in a for i in b for j in i j * 12 == if i ret end end end -1 end end noinline
+[* | s:any] -> [* | n:int]
+word digits 0 swap while dup 0 > do dup 5 > if 6 - else 1 - end swap 1 + swap end drop end noinline
+[*] -> [* | int]
+word early 0 5 for i in 3 for j in i j * + end 0 loop-index + end end compile-only
+[* | n:int] -> [* | int]
+word third for i in i 3 == if i 100 + ret end end 7 end compile-only
+[*] -> [*]
+word shown \"literal\" early ct-op-emit \"literal\" 6 third ct-op-emit end immediate compile-only
+word main
+  7 5 sums puti 32 putc 7 5 numbers puti 32 putc 5 7 found puti 32 putc 20 digits puti 32 putc
+  shown puti 32 putc puti cr
+  0
+end
+"
+end
+
+test-each "control.sl's loops with names, loop-index and the ways out of them, as the compiler's own"
+    ( "-O0" ) ( "" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" )
+    let flags nf in
+        2 for active in
+            "p.sl" "import stdlib.sl\n" active if "import control.sl\n" else "\n" end str_cat loops str_cat write-scratch 2drop
+            "p.sl --no-cache -o p " flags nf str_cat comp ok
+            "p" exe-out "30 231 2 5 103 40\n" assert-str=
+        end
+    end
+end
+
+test-each "an error in control.sl's blocks is the one of the compiler's own, and the rest is still read"
+    ( "word f 1 if 5 let w in w drop else 2 drop end end end" )
+    ( "word f 3 for else end end" )
+    ( "word f 1 let a in do end end" )
+    ( "word f 1 if 2 else 3 else 4 end end" )
+    ( "word f 1 while 2 end end" )
+    ( "word f 0 while list-new do 1 + end puti end compile-only\ncompile-time f" )
+    ( "word f 1 if else 3 end elif 5 end end" )
+    ( "word f 1 if 2 elif 3 end end" )
+    ( "word f 1 if 2 elif 3 else 4 end end" )
+    let text n in
+        0 0 let first fn in
+            2 for active in
+                "p.sl" "import core.sl\n" active if "import control.sl\n" else "\n" end str_cat text n str_cat "\nword main 0 end\nword g else end\n" str_cat write-scratch 2drop
+                "p.sl --no-cache -o p" comp
+                # (from the first error on: the notices of control.sl's words stand before it)
+                err 2dup "error[" index_of dup 0 >= assert-true dup rot swap - -rot + swap let ea en in
+                    active if ea en first fn assert-str= else ea en "" str_cat fn! first! end
+                end
+            end
+            first fn "error[" assert-contains
+        end
+    end
+end
+
 test "the kinds of let's names are known: %v, a wrong kind, floats"
     0 lib 1 lib
     "import derive.sl

@@ -1657,13 +1657,16 @@ end
 # The keyword, continuing a block, is not in one of its kind: an error (none
 # open: not matched; else the innermost).
 [*, wanted-addr:ptr | wanted-n:int] -> [*]
-word ctb-control-error
+word ctb-control-error ctb-control-error-text fail-here end noreturn
+
+[*, wanted-addr:ptr | wanted-n:int] -> [*, addr:ptr | n:int]
+word ctb-control-error-text
     ct-tb-n @
     let wa wn s in
         ctb-n @ ctb-floor @ <= if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
-            s tb-take str-text fail-here
+            s tb-take str-text ret
         end
         ctb-note
         ctb-top
@@ -1675,10 +1678,10 @@ word ctb-control-error
                 [9] => "let" [_] => "match"
             end
             tb-append "' (opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec ")" tb-append
-            s tb-take str-text fail-here
+            s tb-take str-text
         end
     end
-end noreturn
+end
 
 # An if (merged: one continuing an elif's chain, which ends at
 # the chain's end label).
@@ -1972,10 +1975,6 @@ word ct-ret
     0
     cli-n @ cli-floor @ - 0 max for
         cli-stk @ cli-n @ r@ - CtLoop.[] CtLoop.kept@ 1 + +
-    end
-    # (the counters of the for loops that compile-time code opened)
-    cgf-n @ cgf-floor @ - 0 max for i in
-        cgf cgf-floor @ i + CtFrame.[] CtFrame.map@ let fm in fm and-if fm frame-loop-kind 1 == end if 1 + end end
     end
     dup if
         dup for "for_drop" pv-cop-add end
@@ -6557,6 +6556,49 @@ inline :asm ovr-pend { lea rax, [rel l2s_vars + 0x3620] } ;     # the control wo
 [*] -> [* | p:ptr:rax]
 inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8] } ;     # the control words whose override was told (bits)
 
+global ovr-sp           # the run-time state of compile-time code before the override of a control word the
+global ovr-cs           # program's text has runs (ovr-sp 0: none does)
+global ovr-rp
+global ovr-lp
+global ovr-bn
+global ovr-sn
+global ovr-fl
+global ovr-ar
+
+# That state noted.
+[*] -> [*]
+word ovr-keep
+    ct-sp @ ovr-sp! cs-n @ ovr-cs! ct-rp @ ovr-rp! ct-lp @ ovr-lp!
+    ct-bind-n @ ovr-bn! ct-save-n @ ovr-sn! ct-floor @ ovr-fl! ct-args @ ovr-ar!
+end
+
+# The override's run ended (its error is the text's own, as a control word's of the
+# compiler: the next definitions are still read).
+[*] -> [*]
+word ovr-end
+    ovr-sp@ 0 == if ret end
+    ct-exec-unwind
+    ct-sp ovr-sp@ ! cs-n ovr-cs@ ! ct-rp ovr-rp@ ! ct-lp ovr-lp@ !
+    ct-bind-n ovr-bn@ ! ct-save-n ovr-sn@ ! ct-floor ovr-fl@ ! ct-args ovr-ar@ !
+    ct-calls 0 ! 0 ovr-sp!
+end
+
+global fnm-at           # the name of the `for NAME in` read last whose for_begin op is to come
+global fnm-n            # (0: it has none)
+
+# The NAME in after a for of the program's own read: its loop is the next for_begin op's.
+[*] -> [*]
+word for-name-keep
+    tok @ tok-len @ tok-line @ let a n l in
+        for-name fnm-n! fnm-at!
+        tok a ! tok-len n ! tok-line l !
+    end
+end
+
+# That name, taken.
+[*] -> [*, addr:ptr | n:int]
+word for-name-taken fnm-at@ fnm-n@ 0 fnm-n! end
+
 # The override of the token's control word (the i-th) told, the first
 # time; let, defer and arena-scope quietly.
 [* | i:int] -> [*]
@@ -6582,8 +6624,6 @@ word control-override?
     dup 0 < if drop 0 ret end
     # (compile-time code has the compiler's own let, and no defer)
     dup 5 > ct-target @ and if drop 0 ret end
-    # (`for NAME in` is the compiler's: a definition of for takes no name)
-    dup 2 == if for-named? if drop 0 ret end end
     find-word over 1 swap shl
     dup ovr-pend @ band swap 16 shl ovr-pend @ band
     let ix e pend named in
@@ -6613,7 +6653,8 @@ word control-override?
         ix override-notice
         # (its line, as the compiler's own form's)
         ix 5 > opt-annot @ opt-debug @ or opt-cov @ or and if annotate-here end
-        e imm-run
+        ix 2 == if for-name-keep end
+        ct-calls @ 0 == if ovr-keep e imm-run 0 ovr-sp! else e imm-run end
         1
     end
 end
@@ -6858,6 +6899,23 @@ word cl-chain
     end
 end
 
+# The label is one as the compiler's own forms make (L_if_false_7): of that kind too, so
+# that the code is what theirs is.
+[*, label:int, addr:ptr | n:int] -> [*]
+word cl-kind
+    let l a n in
+        n 5 < or-if a 2 "L_" s= not end if ret end
+        n
+        while dup 2 > and-if a over + 1 - u8@ is? ['0'..'9'] end do 1 - end
+        let m in
+            m n == m 4 < or or-if a m + 1 - u8@ '_' != end if ret end
+            11 for k in
+                k 1 + pv-prefix a 2 + m 3 - s= if l k 1 + rc-name-label ret end
+            end
+        end
+    end
+end
+
 # The label of the name, which the graph shows as shown.
 [*, addr:ptr, n:int, shown:ptr | shown-n:int] -> [* | label:any]
 word cl-num-as
@@ -6882,6 +6940,7 @@ word cl-num-as
         cel-tab @ cel-n @ ShownLabel.[]
         let l c:ShownLabel in
             a c.name! n c.name_len! l c.label! da c.shown! dn c.shown_len!
+            l a n cl-kind
             l
         end
         cel-n @ cl-chain
@@ -6945,31 +7004,37 @@ word asm-emit-op
             a n "for_begin" s= a n "for_end" s= or if
                 k v loop-labels
                 let la ln ea en in
-                    # (its counter followed, its index not one a read takes)
-                    a n "for_begin" s= if
-                        li-rd li-rd @ 1 + ! -2 0 0 li-push
-                    else
-                        li-close
-                    end
+                    # (its counter followed)
                     rc-st? if
-                        a n "for_begin" s= if 11 else 12 end
-                        la ln cl-num ea en cl-num rc-put ret
+                        la ln cl-num ea en cl-num let lab end_ in
+                            a n "for_begin" s= if
+                                li-rd li-rd @ 1 + ! lab for-name-taken li-push
+                                11
+                            else li-close 12 end
+                            lab end_ rc-put
+                        end
+                        ret
                     end
                     a n "for_begin" s= if
                         pop-rax
                         "    cmp rax, 0" say
                         "    jle " put ea en put nl
-                        "    sub r13, 8" say
-                        "    mov [r13], rax" say
+                        li-rd li-rd @ 1 + !
+                        # (as the compiler's own: a loop whose index is read keeps N
+                        # beside its counter)
+                        rc? if new-label dup 30 swap 0 rc-put
+                        else "    sub r13, 8" say "    mov [r13], rax" say -1 end
+                        for-name-taken li-push
+                        li-n @ 1 - li-rec dw-loop-named
                         opt-align @ if "    align 16" say end
                         la ln put ":" say
                         ret
                     end
-                    "    mov rax, [r13]" say
-                    "    dec rax" say
-                    "    mov [r13], rax" say
+                    "    dec qword [r13]" say
                     "    jg " put la ln put nl
-                    "    add r13, 8" say
+                    li-n @ li-floor @ > if li-n @ 1 - li-rec Loop.label@ else -1 end
+                    li-close
+                    rc? if 31 swap 0 rc-put else drop "    add r13, 8" say end
                     ea en put ":" say
                 end
                 ret
@@ -7071,7 +7136,8 @@ word cg-jump-to
         dup cg-n @ CgJump.op!
         li CgJump.label!
         cg-nlfix cg-nlfix @ 1 + !
-        op 0 cg-op
+        # (a branch's place, for the error of what it takes)
+        op dup 6 == if loc-add 32 shl else 0 end cg-op
     end
 end
 
@@ -7088,7 +7154,7 @@ word cg-resolve
                         "a label compile-time code jumps to is not placed"
                         lb.name@ str-text file @ tok-line @ fail-at
                     end
-                    f.op@ c.ops[] lb.at@ CgOp.arg!
+                    f.op@ c.ops[] dup CgOp.arg@ 32 shr 32 shl lb.at@ bor CgOp.arg!
                 end
             end
         end
@@ -7119,10 +7185,12 @@ word cg-emit-op
                 k v loop-labels
                 let la ln ea en in
                     a n "for_begin" s= if
+                        for-name-taken ct-li-push
                         16 ea en cg-label cg-jump-to
                         la ln cg-label cg-label-here
                         ret
                     end
+                    cli-n @ cli-floor @ > if cli-n cli-n @ 1 - ! end
                     17 la ln cg-label cg-jump-to
                     ea en cg-label cg-label-here
                 end
@@ -7277,6 +7345,10 @@ word op-desc
     end
 end
 
+# (fails) an end closes a block that is not complete: the block is noted with the error.
+[*, addr:ptr | n:int] -> [*]
+word frame-close-fail ct-target @ not if ctl-n ctl-n @ 1 + ! end fail-tok end noreturn
+
 # A frame's end: its close operations placed.
 [* | map:CtMap] -> [*]
 word frame-close
@@ -7287,7 +7359,11 @@ word frame-close
                 "[parser-control-mismatch] 'begin' loops close with 'again', not 'end'" fail-tok
             end
             ta tn "while_open" s= if
-                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" fail-tok
+                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" frame-close-fail
+            end
+            # (an if after it takes it off)
+            ta tn "elif" s= if
+                m frame-elif-error frame-close-fail
             end
         end
         m "close_ops" map-lookup drop
@@ -7561,6 +7637,38 @@ word frame-ends
 end
 
 
+# What is told when a block's keyword comes after an elif without its if (m the elif's).
+[* | map:CtMap] -> [*, addr:ptr | n:int]
+word frame-elif-error
+    ct-tb-n @ let m s in
+        "[parser-control-mismatch] 'elif' at " tb-append m "line" map-lookup drop nip tb-dec
+        ":" tb-append m "column" map-lookup drop nip tb-dec
+        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append "': write 'elif <condition> if <body>'" tb-append
+        s tb-take str-text
+    end
+end
+
+# ct-control-take: the innermost block's frame popped when it is of that type; else the
+# error the compiler's own keywords give, at the word being run.
+[*] -> [* | map:CtMap]
+word frame-take
+    "ct-control-take" cpop-string-for str-text "ct-control-take" cpop-string-for str-text
+    let wa wn ta tn in
+        ct-target @ if
+            cgf-n @ cgf-floor @ > if cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ else 0 end
+        elif ctl-n @ ctl-floor > if ctl-top-frame else 0 end
+        let fm in
+            fm and-if fm frame-type ta tn s= end if frame-pop ret end
+            fm
+        end
+        dup if dup frame-type "elif" s= if frame-elif-error else drop 0 0 end else 0 end
+        dup 0 == if 2drop ct-target @ if wa wn ctb-control-error-text else wa wn control-error-text end end
+        dg-nostack 1 ! ovr-end
+        dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
+        0 0 file @ tok-line @ fail-at
+    end
+end
+
 # ct-control-pop.
 [*] -> [* | map:CtMap]
 word frame-pop
@@ -7687,13 +7795,13 @@ word asm-frame-exit
                             fm isbreak fk frame-target
                             let ta tn in
                                 isbreak fk 1 == and if
-                                    "    add r13, 8" say
+                                    rc? if 13 0 0 rc-put else "    add r13, 8" say end
                                     li-rd li-rd @ 1 - !
                                 end
                                 isbreak fk 1 == and if 15 lg-op0 end
                                 5 ta tn lg-op
-                                ta tn li-hkey li-jump
-                                "    jmp " put ta tn put nl
+                                rc-st? if ta tn cl-num dup li-jump 9 swap 0 rc-put
+                                else ta tn li-hkey li-jump "    jmp " put ta tn put nl end
                             end
                             1 ret
                         end

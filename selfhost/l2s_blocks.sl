@@ -459,14 +459,6 @@ end
 word li-read
     dup li-rec
     let i r:Loop in
-        r.label@ -2 == if
-            ct-tb-n @
-            let s in
-                "[parser-loop-index-invalid] the for loop at line " tb-append r.line@ tb-dec
-                " is one compile-time code made (control.sl's for): its index cannot be read" tb-append
-                s tb-take str-text fail-tok
-            end
-        end
         r.label@ 0 < rc? not or if
             "[parser-loop-index-invalid] a for loop's index can be read only in a definition's code" fail-tok
         end
@@ -557,18 +549,6 @@ word for-name
         end
         st lex-back
         0 0
-    end
-end
-
-# The for just read has a name (`for NAME in`); nothing is read.
-[*] -> [* | bool]
-word for-named?
-    lex-keep
-    let st in
-        token
-        tok-len @ 0 >
-        if token "in" tok= else 0 end
-        st lex-back
     end
 end
 
@@ -3008,14 +2988,17 @@ end
 # The token, a keyword continuing a block, is not
 # in a block of its kind: the innermost open.
 [*, wanted-addr:ptr | wanted-n:int] -> [*]
-word control-error
+word control-error control-error-text fail-tok end
+
+[*, wanted-addr:ptr | wanted-n:int] -> [*, addr:ptr | n:int]
+word control-error-text
     ctl-n @ 1 - ct-tb-n @
     let wa wn i s in
         i 0 < or-if ctl i Block.[] @ 0 == end if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
             "do" tok= if "`do` follows a `while`; a loop that counts is `N for i in ... end`" help+ end
-            s tb-take str-text fail-tok
+            s tb-take str-text ret
         end
         "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
         wa wn tb-append ", but the innermost open block is '" tb-append
@@ -3033,7 +3016,7 @@ word control-error
         end
         tb-append "' (opened at " tb-append
         ctl-fr i BlockFrame.[] BlockFrame.line@ tb-dec ":" tb-append ctl-fr i BlockFrame.[] BlockFrame.col@ tb-dec ")" tb-append
-        s tb-take str-text fail-tok
+        s tb-take str-text
     end
 end
 

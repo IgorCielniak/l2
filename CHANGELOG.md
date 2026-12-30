@@ -14,6 +14,9 @@ l2c's said `(l2c)`).
 - Fixed: one mistake in a block of a compile-time word was followed by a second error at the end of the file.
 - Fixed: a program built with `--live`, or one that calls L2 words of libl2s, could crash at the first text sent, by where its data was placed.
 - Fixed: `--check` told a wrong effect for a compile-time word with a `break` out of a `let` in a loop of control.sl's.
+- Fixed: the fields of a `let` name whose struct is known from its value (`q.x@`, `v q.x+!`) were unknown words in a word where no `let` name has a written type.
+- `-O3` does simple loops over arrays 2, 4, 8 or 16 elements at once in xmm registers by itself: loops over bytes are 8 to 13 times faster, over 32-bit numbers 2 to 4 times, over cells and doubles up to 2 times.
+- Fixed: `salloc_dump` read the stack allocator's tables, and `--check-threads`' `thread_free` the checker's, without their lock.
 - Fixed: compile-time code with a `for i` was not checked against its effect at all; now it is, and a string given to a word of a program (one value there, two cells here) makes the check of that word stop instead of saying something wrong.
 - Fixed: an eval that failed after it declared a definition form (`import enum.sl`) kept a little memory each time.
 - Fixed: a law with an open side whose code takes more than its inputs say ended in a stack error instead of the message.

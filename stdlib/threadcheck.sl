@@ -2245,7 +2245,9 @@ word _tci_thread_done? drop dup thread_done? dup if swap __ended_here else nip e
 [*, handle:ptr | place:any] -> [*]
 word _tci_thread_free
     drop dup thread_join drop dup __ended_here
+    __lock _tls_lock
     dup __sync_find dup if __Sync.thread@ dup if 0 __Thread.handle! else drop end else drop end
+    __lock _tls_unlock
     thread_free
 end
 

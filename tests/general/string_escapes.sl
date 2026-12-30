@@ -25,7 +25,7 @@ end
 word at-compile-time `"<\x1b[1m\u{20ac}\x5c\">"` emit end
 immediate compile-only
 
-word length-of "a\x1b\u{e9}\0z" string-length int>string token-from-lexeme emit end
+word length-of "literal" "a\x1b\u{e9}\0z" string-length ct-op-emit end
 immediate compile-only
 
 regex Colour "\x1b\\[(?P<code>[0-9]+)m\u{2192}\xe2?"
@@ -45,6 +45,7 @@ word main
     "\x1b7\x41b" bytes
     twice "\x5cn \x22" bytes bytes
     at-compile-time bytes
+    length-of puti cr
     '\a' puti space '\b' puti space '\f' puti space '\v' puti space '\x1b' puti space '\xFF' puti cr
     '\u{1F600}' puti space '\u{e9}' puti space 'é' puti space '\u{7b}' puti space '\'' puti cr
     '\x1b' match ['\u{1b}'] => "esc" ['\x41'..'\x5a'] => "capital" [_] => "?" end puts

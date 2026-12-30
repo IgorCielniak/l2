@@ -16,8 +16,13 @@ word elem da_get end
 [* | x:int] -> [* | n:Node]
 word node Node.size alloc as Node let x n:Node in x n.x! n end end
 
+# (no name of the word has a type)
+[* | n:Node] -> [* | int]
+word twice let q in 2 q.x+! q.x@ q.x@ + end end
+
 [*] -> [* | status:int]
 word main
+    20 node twice puti cr
     4 da_new 1 node 2 node let l:List(Node) a:Node b:Node in
         b a.next! "bo" b.name!
         l a da_push b da_push l!

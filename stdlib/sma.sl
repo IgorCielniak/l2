@@ -244,8 +244,10 @@ endif
 
 [*] -> [*]
 word salloc_dump
+    __sma_lock _tls_lock
     __sma_blocks @ "blocks count: " write_buf puti cr cr
     __sma_blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr
     "blocks pairs: " puts
     __sma_blocks @ 2 * memdump drop
+    __sma_lock _tls_unlock
 end

@@ -3504,7 +3504,7 @@ word compile-token
     drop
     let-add-find dup -1 != if 2 let-store-notes let-add-access ret end
     drop
-    let-nst @ if let-field if ret end end
+    nlocals @ floor @ > if let-field if ret end end
     tok @ u8@ '&' == tok-len @ 1 > and if local-address if ret end end
     body-form? if ret end
     # (a control word is one whatever is defined of its name; a literal too:

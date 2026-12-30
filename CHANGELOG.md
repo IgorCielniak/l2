@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- match_pattern.sl: patterns of your own for `match`, made in a line (`match-pattern re str str regex_matches?`) and used as `[re "[0-9]+" | "none"] =>`; it has `starts`, `ends`, `contains`, `above` and `below`. See [docs/reference/control.md](docs/reference/control.md#patterns-of-your-own-in-a-match).
+- `match` is a block word of `stdlib/blocks.sl` too (`clauses`), so a program can give it another name; its code and its speed are the same.
 - lock_guards.sl: `lock-guards jobs_lock jobs jobs_n` says which lock protects which data (globals, or fields of a struct), and a use without the lock is a warning at compile time; `needs-lock LOCK` marks a word whose caller holds it. See [docs/reference/modifiers.md](docs/reference/modifiers.md#data-that-belongs-to-a-lock-lock_guardssl).
 - `V NAME-!` subtracts from a `let` local, `V p.x-!` from a field by the local's name and `V total-!` from a global, as `+!` adds; the fields of a `format` and of a `soa` have it too.
 - `if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let` and `defer` are written in L2 now: `stdlib/blocks.sl` says what each places, and the compiler reads it before a program; `arena-scope` is made the same way in arena.sl. Programs are the same. `block-word` of control.sl makes words of your own that way (`unless`, `repeat ... until`), as fast as the language's; control.sl's old words (`ct-if-open`, `if-base`, ...) are gone. For blocks that need code there is `ct-control-take`: it pops the innermost block, which must be of the type given.

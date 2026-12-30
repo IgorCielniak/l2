@@ -423,6 +423,10 @@ end
 50
 ```
 
+And with `match_pattern.sl` a clause can test more than equality: `[starts "GET "] =>`,
+`[above 100] =>`, or a pattern of your own (see
+[Patterns of your own](../reference/control.md#patterns-of-your-own-in-a-match)).
+
 `n` is the value in the clause's code and in its guard. A guard with a name takes nothing from
 the stack.
 

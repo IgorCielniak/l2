@@ -2470,7 +2470,9 @@ end
 word __ll_walk_match
     let w:StackWalk i to in
         w.st@ __ll_st_copy
-        i 2 + to < and-if w.file@ i 2 + _ll_tok_kind LK_STRING == end if 2 else 1 end
+        # (match_pattern.sl's `[starts "GET "]` too)
+        i 2 + to < and-if w.file@ i 2 + _ll_tok_kind LK_STRING == end
+        i 3 + to < and-if w.file@ i 2 + _ll_tok_text __ll_ident? w.file@ i 3 + _ll_tok_kind LK_STRING == and end or if 2 else 1 end
         let before n in
             w n __ll_walk_pop
             w BK_MATCH w __ll_walk_leave __ll_walk_open before StackBlock.before!

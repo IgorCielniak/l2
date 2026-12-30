@@ -947,6 +947,7 @@ struct BlockWord
     field scope_in int      # so is its block, or that of the word that goes on with it
     field leave StrRec*     # the word called at every way out of its block (0: none)
     field later int         # its text is run where the scope it is in is left
+    field clauses int       # `clauses`: its block is a match's
     field kind int          # as Block.kind
     field cont int          # a loop's labels for continue and break (-1: none)
     field brk int

@@ -1,5 +1,5 @@
-# if, else, elif, for, while, do, begin, again, let and defer: the words that open, go on with
-# and close blocks.  The compiler carries this text and reads it before a program: how such a word
+# if, else, elif, for, while, do, begin, again, let, defer and match: the words that open, go on
+# with and close blocks.  The compiler carries this text and reads it before a program: how such a word
 # works is said here and nowhere else.  Words of your own are written the same way (block-word,
 # control.sl); importing this file changes nothing.
 import control.sl
@@ -38,3 +38,6 @@ block-word begin loop begin again_end then again   label begin ;
 
 # The end of a `begin` loop: its next turn.
 block-word again after begin   jump begin label again_end ;
+
+# `VALUE match [PATTERN] => BODY ... end`: the body of the first clause whose pattern fits.
+block-word match clauses ;

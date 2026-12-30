@@ -757,7 +757,7 @@ are errors in compile-time code.
 
 #### Block words
 
-`if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let` and `defer` are not
+`if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let`, `defer` and `match` are not
 built into the compiler: `stdlib/blocks.sl` says what each places, and the compiler reads that
 text before a program. With `import control.sl` a program defines its own the same
 way, and they cost no more than the language's:
@@ -785,7 +785,7 @@ zero
 321
 ```
 
-- `block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD] [names] [scope] [leave WORD] [later] OP... [=> OP...] ;`\
+- `block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD] [names] [scope] [leave WORD] [later] [clauses] OP... [=> OP...] ;`\
   The operations before `=>` are placed where the word is, those after it where the
   block's `end` is.
 
@@ -800,6 +800,7 @@ zero
 | `scope` | a `defer` in the block runs where the block is left (a loop's does so by itself) |
 | `leave WORD` | WORD is called at every way out of the block: its `end`, `ret`, `?ret`, `break`, `continue`, and a throw. The block is a scope. Not in compile-time code |
 | `later` | the text after the word, to its `end`, is not run there but where the scope it is in is left (`defer`) |
+| `clauses` | the block is `[PATTERN] => BODY` clauses for the value on top (`match`) |
 | `label L`, `jump L`, `branch_zero L` | a label placed, a jump to it, a jump when the value on top is zero |
 | `for_begin L END`, `for_end L END` | the start and the turn of a counted loop |
 | `word NAME` | a call of NAME |

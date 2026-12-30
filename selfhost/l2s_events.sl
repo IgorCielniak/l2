@@ -4168,7 +4168,7 @@ word body-op-unknown?
     tok @ tok-len @
     match
         ["break"] => 1 ["continue"] => 1
-        ["in"] => 1 ["match"] => 1 ["label"] => 1 ["goto"] => 1 ["["] => 1 ["]"] => 1
+        ["in"] => 1 ["label"] => 1 ["goto"] => 1 ["["] => 1 ["]"] => 1
         ["{"] => 1 ["}"] => 1 ["end"] => 1 ["here"] => 1 ["\\"] => 1
         [_] => tok @ tok-len @ block-word-name?
     end

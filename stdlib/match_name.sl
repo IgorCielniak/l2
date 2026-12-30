@@ -19,16 +19,7 @@
 import stdlib.sl
 import ct_store.sl
 import short_circuit.sl
-
-# The text of the k-th token, "" outside the list.
-[*, toks:any | k:int] -> [* | text:any]
-word __mn-lexeme
-    let toks k in
-        k 0 < k toks list-length >= or if "" ret end
-        toks k list-get token-lexeme
-    end
-end
-compile-only
+import match_clauses.sl
 
 # The name in NAME or NAME:KIND, "" when it is neither.
 [* | lexeme:any] -> [* | name:any]
@@ -48,9 +39,14 @@ compile-only
 word __mn-named?
     let pat in
         pat list-length 2 < if 0 ret end
-        pat pat list-length 2 - __mn-lexeme
+        # (match_pattern.sl's: what is after its arguments)
+        pat _mc-last-alt let at in
+            pat at _mc-lexeme _mc-pattern dup nil? if drop
+            else 1 list-get at + 2 + pat list-length == ret end
+        end
+        pat pat list-length 2 - _mc-lexeme
         __mn-joins? if 0 ret end
-        pat pat list-length 1 - __mn-lexeme
+        pat pat list-length 1 - _mc-lexeme
         dup "_" string-equal? if drop 0 ret end
         __mn-name string-length 0 >
     end
@@ -60,67 +56,9 @@ compile-only
 # Whether the pattern starts with a case of one of enum.sl's variants.
 [* | pat:any] -> [* | bool]
 word __mn-variant?
-    "enum.case:" swap 0 __mn-lexeme string-append ct-store-get not if drop 0 ret end
+    "enum.case:" swap 0 _mc-lexeme string-append ct-store-get not if drop 0 ret end
     "enum.type:" swap string-append ct-store-get not if drop 0 ret end
     "form" map-get drop "variant" string-equal?
-end
-compile-only
-
-# The place of the first token from the k-th on that is text, or -1.
-[*, toks:any, k:any | text:any] -> [* | at:int]
-word __mn-find
-    let toks k text in
-        while k toks list-length < do
-            toks k __mn-lexeme text string-equal? if k ret end
-            1 k+!
-        end
-        -1
-    end
-end
-compile-only
-
-# The clause whose `[` is token open: its pattern (a list of tokens) and the
-# places of its `[`, its `]` and its `=>`; nil when it is none.
-[*, toks:any | open:int] -> [* | clause:any]
-word __mn-clause
-    let toks open in
-        toks open "]" __mn-find
-        let close in
-            close 0 < if nil ret end
-            toks close 1 + __mn-lexeme
-            dup "=>" string-equal? swap "when" string-equal? or not if nil ret end
-            list-new toks open 1 + close list-slice list-append open list-append close list-append
-            toks close "=>" __mn-find list-append
-        end
-    end
-end
-compile-only
-
-# The clauses of a match: toks are its tokens after `match`, the next ones the
-# parser reads.  A match inside is passed over.
-[* | toks:any] -> [* | clauses:any]
-word __mn-clauses
-    0 list-new ct-parser-checkpoint
-    let toks at out back in
-        while at toks list-length < do
-            toks at __mn-lexeme
-            let lx in
-                lx "match" string-equal? if
-                    # (the parser knows its end)
-                    at 1 + for ct-parser-consume drop end
-                    ct-parser-collect-block drop list-length 1 + at+!
-                    back ct-parser-restore drop
-                elif lx "[" string-equal? if
-                    toks at __mn-clause
-                    let c in
-                        c nil? not if out c list-append drop c 2 list-get at! end
-                    end
-                end
-            end
-            1 at+!
-        end
-        out
-    end
 end
 compile-only
 
@@ -138,29 +76,10 @@ compile-only
 word __mn-uses?
     let toks from to name in
         while from to < do
-            toks from __mn-lexeme let lx in lx name string-contains? and-if lx __mn-value? not end if 1 ret end end
+            toks from _mc-lexeme let lx in lx name string-contains? and-if lx __mn-value? not end if 1 ret end end
             1 from+!
         end
         0
-    end
-end
-compile-only
-
-# The text's words added to out, each a token at the place of the token at.
-[*, out:any, at:any | text:any] -> [*]
-word __mn-put
-    " " string-split
-    let out at ws in
-        ws list-length for i in out at ws i list-get token-with-lexeme list-append drop end
-    end
-end
-compile-only
-
-# The tokens from..to added to out.
-[*, out:any, toks:any, from:any | to:any] -> [*]
-word __mn-copy
-    let out toks from to in
-        while from to < do out toks from list-get list-append drop 1 from+! end
     end
 end
 compile-only
@@ -179,16 +98,7 @@ compile-only
 [* | clause:any] -> [* | text:any]
 word __mn-of
     0 list-get
-    let pat in pat __mn-named? if pat pat list-length 1 - __mn-lexeme else "" end end
-end
-compile-only
-
-# Where the k-th clause's code ends.
-[*, toks:any, cs:any | k:int] -> [* | at:int]
-word __mn-stop
-    let toks cs k in
-        k 1 + cs list-length < if cs k 1 + list-get 1 list-get else toks list-length end
-    end
+    let pat in pat __mn-named? if pat pat list-length 1 - _mc-lexeme else "" end end
 end
 compile-only
 
@@ -204,7 +114,7 @@ word __mn-shared
         end
         cs list-length for k in
             cs k list-get __mn-of shared string-equal? not
-            and-if toks cs k list-get 2 list-get toks cs k __mn-stop shared __mn-name __mn-uses? end if
+            and-if toks cs k list-get 2 list-get toks cs k _mc-stop shared __mn-name __mn-uses? end if
                 "match_value" gensym ret
             end
         end
@@ -218,10 +128,10 @@ compile-only
 [*, out:any, toks:any, close:any, arrow:any | how:any] -> [*]
 word __mn-guard
     let out toks close arrow how in
-        out toks close 1 + close 2 + __mn-copy
-        how string-length 0 > if out toks close list-get how __mn-put end
-        out toks close 2 + arrow __mn-copy
-        how "let " string-starts-with? if out toks close list-get "end" __mn-put end
+        out toks close 1 + close 2 + _mc-copy
+        how string-length 0 > if out toks close list-get how _mc-put end
+        out toks close 2 + arrow _mc-copy
+        how "let " string-starts-with? if out toks close list-get "end" _mc-put end
     end
 end
 compile-only
@@ -233,9 +143,9 @@ word __mn-arm
     let out toks c stop shared own text in
         c 1 list-get c 2 list-get c 3 list-get
         let open close arrow in
-            own string-length 0 == if out toks open stop __mn-copy ret end
-            out toks open close 1 - __mn-copy
-            out toks close close 1 + __mn-copy
+            own string-length 0 == if out toks open stop _mc-copy ret end
+            out toks open close 1 - _mc-copy
+            out toks close close 1 + _mc-copy
             toks close 1 - list-get own __mn-name own shared string-equal? not
             let nt name let_ in
                 close 1 + arrow < if
@@ -247,10 +157,10 @@ word __mn-arm
                         used if toks arrow stop name __mn-uses? let_ and let_! end
                     end
                 end
-                out toks arrow arrow 1 + __mn-copy
-                let_ if out nt shared __mn-name " " string-append own text __mn-let string-append __mn-put end
-                out toks arrow 1 + stop __mn-copy
-                let_ if out nt "end" __mn-put end
+                out toks arrow arrow 1 + _mc-copy
+                let_ if out nt shared __mn-name " " string-append own text __mn-let string-append _mc-put end
+                out toks arrow 1 + stop _mc-copy
+                let_ if out nt "end" _mc-put end
             end
         end
     end
@@ -263,7 +173,10 @@ word __mn-text?
     let cs in
         cs list-length for k in
             cs k list-get 0 list-get
-            let pat in pat list-length for i in pat i __mn-lexeme "\"" string-starts-with? if 1 ret end end end
+            let pat in
+                pat 0 _mc-lexeme _mc-pattern dup nil? if drop else 0 list-get 2 == ret end
+                pat list-length for i in pat i _mc-lexeme "\"" string-starts-with? if 1 ret end end
+            end
         end
         0
     end
@@ -277,14 +190,14 @@ word __mn-write
     let tok toks cs text out in
         toks cs __mn-shared
         let shared in
-            out tok shared text __mn-let " " string-append shared __mn-name string-append __mn-put
+            out tok shared text __mn-let " " string-append shared __mn-name string-append _mc-put
             out tok list-append drop
-            out toks 0 cs 0 list-get 1 list-get __mn-copy
+            out toks 0 cs 0 list-get 1 list-get _mc-copy
             cs list-length for k in
-                out toks cs k list-get toks cs k __mn-stop shared cs k list-get __mn-of text __mn-arm
+                out toks cs k list-get toks cs k _mc-stop shared cs k list-get __mn-of text __mn-arm
             end
         end
-        out tok "end end" __mn-put
+        out tok "end end" _mc-put
         out
     end
 end
@@ -315,32 +228,15 @@ word __mn-check
             cs k list-get 0 list-get
             let pat in
                 pat __mn-named? pat list-length 3 >= and
-                and-if pat pat list-length 3 - __mn-lexeme __mn-joins? not end if
-                    "a match clause gives the value one name: '" pat pat list-length 1 - __mn-lexeme string-append
+                and-if pat pat list-length 3 - _mc-lexeme __mn-joins? not end
+                and-if pat pat _mc-last-alt _mc-lexeme _mc-pattern nil? end if
+                    "a match clause gives the value one name: '" pat pat list-length 1 - _mc-lexeme string-append
                     "' is one too many" string-append
                     pat pat list-length 1 - list-get dup token-line swap token-column ct-parser-error-at
                 end
             end
         end
     end
-end
-compile-only
-
-# Whether the definition around is compile-time code (`end immediate`, `end
-# compile-only`), whose match reads tokens.  The parser is moved.
-[*] -> [* | bool]
-word __mn-ct?
-    "" let before in
-        while ct-parser-eof? not do
-            ct-parser-consume token-lexeme
-            let lx in
-                lx "word" string-equal? if 0 ret end
-                before "end" string-equal? and-if "immediate compile-only" " " string-split lx list-contains? end if 1 ret end
-                lx "inline" string-equal? not if lx before! end
-            end
-        end
-    end
-    0
 end
 compile-only
 
@@ -383,10 +279,10 @@ word _mn-at-match
             found and-if toks end_ __mn-last __mn-ahead? end
             back ct-parser-restore drop
             not if 0 ret end
-            toks __mn-clauses
+            toks _mc-clauses
             let cs in
                 cs __mn-any? not if 0 ret end
-                __mn-ct? back ct-parser-restore drop if 0 ret end
+                _mc-ct? back ct-parser-restore drop if 0 ret end
                 cs __mn-check
                 toks list-length 1 + for ct-parser-consume drop end
                 tok toks cs __mn-write "the clauses of" "match" tok ct-parser-inject-as

@@ -873,7 +873,7 @@ word dfr-scan
                         d if
                             d.later@ if 1 any! sd 0 == if 1 has! depth 0 > if 1 cond! end end end
                             d.scope_in@
-                        else "match" tok= "try" tok= or not end
+                        else "try" tok= not end
                         let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
                         d and-if d.binds@ end if dfr-scan-names end
                     end
@@ -2948,7 +2948,7 @@ end
 word local-reserved?
     tok @ tok-len @
     let a n in
-        a n "end" s= a n "match" s= or a n "word" s= or a n "struct" s= or
+        a n "end" s= a n "word" s= or a n "struct" s= or
         a n "cstruct" s= or a n "cunion" s= or a n "ret" s= or a n "jmp" s= or
         a n "break" s= or a n "continue" s= or
         a n block-word-name? or
@@ -3455,7 +3455,7 @@ word control-word?
     tok @ u8@ is? ['i' | 'w' | 'f' | 'b' | 'm' | 'c' | 'r' | '?' | 'l' | 'd' | 'a'] not if 0 ret end
     # (the language's block words that open a block)
     tok @ tok-len @ bw-language? and-if tok-role is? [ROLE_OPENS | ROLE_CHAINIF] end if 1 ret end
-    "match" tok= "break" tok= or "continue" tok= or "ret" tok= or
+    "break" tok= "continue" tok= or "ret" tok= or
     # (the others: their first characters tested first, this runs for each
     # name read)
     tok @ u8@ is? ['?' | 'l' | 'd' | 'a'] if
@@ -3509,7 +3509,7 @@ word compile-token
         find-word dup 0 != if dup lg-call call-entry ret end
         drop
     end
-    "match" tok= if compile-match ret end
+    clause-word? if compile-match ret end
     # (what is written after a break, a continue or a ret is at the depth
     # before it)
     "break" tok= if li-rd @ 1 compile-loop-exit li-rd swap ! ret end

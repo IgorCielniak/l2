@@ -370,6 +370,72 @@ name in a later clause is a second local, a copy, which `-O3` removes: use one n
 where it matters. In `immediate` and `compile-only` words, where `match` tests the tokens that
 follow, a clause cannot give the value a name: that is an error, as without the library.
 
+## Patterns of your own in a `match`
+
+`match_pattern.sl` lets a library or a program add patterns. `match-pattern NAME VALUE ARG... WORD`,
+on a line of its own, makes `[NAME ARG...]` fit when WORD, given the value and the arguments,
+leaves a flag that is not 0:
+
+```l2
+import stdlib.sl
+import match_pattern.sl
+import regex.sl
+
+match-pattern re str str regex_matches?
+
+[* | int] -> [* | bool]
+word odd? 2 % 0 != end
+match-pattern odd int odd?
+
+[*, ptr | int] -> [*]
+word request
+  match
+    ["quit" | "exit" | starts "bye"] => "leave" puts
+    [starts "GET "] when nip 60 > => "too long" puts
+    [starts "GET " | starts "HEAD "] => "read" puts
+    [re "^[0-9]+$"] => "a number" puts
+    [_] => "?" puts
+  end
+end
+
+[* | int] -> [*]
+word number
+  match
+    [below 0 | above 1000] => "out of range" puts
+    [odd] => "odd" puts
+    [_] => "even" puts
+  end
+end
+
+word main
+  "exit" request "bye now" request "HEAD /" request "42" request "hm" request
+  -4 number 7 number 8 number
+  0
+end
+```
+
+```output
+leave
+leave
+read
+a number
+?
+out of range
+odd
+even
+```
+
+VALUE is `str` for a pattern of a match on strings, else the type of a number or a pointer. The
+ARGs are the types of the arguments, each one literal or constant in the clause. The module has
+`starts`, `ends` and `contains` with a text, and `above` and `below` with a number.
+
+Such a pattern can be one of several alternatives, have a guard after it, and with
+`match_name.sl` a name (`[starts "GET " s] =>`). The clause is compiled as `[*] when TEST =>`: it
+costs what the test costs written by hand, and the language's own alternatives beside it
+are tested first. A match with such a clause has no jump table; a match without one is
+compiled as if the module were not there. In `immediate` and `compile-only` words, where `match` tests
+tokens, there are no such patterns.
+
 ## One of some values: `is?`
 
 `is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,

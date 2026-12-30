@@ -65,6 +65,7 @@ effect.
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
+| `match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `match_clauses.sl` is the part it shares with `match_name.sl` |
 | `is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
 | `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |

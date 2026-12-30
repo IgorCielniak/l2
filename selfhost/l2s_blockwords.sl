@@ -14,6 +14,7 @@
 #   scope          the block is one a `defer` belongs to (a loop's is by itself)
 #   leave WORD     WORD is called at every way out of the block, a throw too (a scope)
 #   later          its text, to `end`, is not run here but where the scope it is in is left
+#   clauses        its block is `[PATTERN] => BODY` clauses, for the value on top
 #   OP             label L, jump L, branch_zero L, for_begin L END, for_end L END, word NAME
 #                  (a call): placed where the word is, and after => at the block's end
 #
@@ -408,6 +409,8 @@ word block-word?
         bw-wrong
     end
     let d:BlockWord in
+        # (its clauses: see clause-word?)
+        d.clauses@ if 0 ret end
         d.after@ if d.after@ str-text bw-opener in-list-check end
         # (its line, for a debugger and the coverage: a word going on with a block has none
         # of its own but for the coverage of an if's branches)
@@ -465,6 +468,10 @@ word bw-tok
     0
 end
 
+# The token opens a block of clauses (`match`).
+[*] -> [* | bool]
+word clause-word? bw-tok dup if BlockWord.clauses@ end end
+
 # What the token does with blocks (ROLE_OPENS, ...).
 [*] -> [* | role:int]
 word tok-role tok @ tok-len @ role-of end
@@ -476,7 +483,6 @@ word role-of
     2dup bw-bit-of bw-bit @ band if 2dup bw-role-of dup if nip nip ret end drop end
     let a n in
         a n "end" s= if ROLE_CLOSES ret end
-        a n "match" s= if ROLE_OPENS ret end
         # (one a library registered: ct-parser-register-block-opener)
         a n bo-bit bo-mask @ band if a n bo-find 0 >= else 0 end
     end
@@ -787,6 +793,7 @@ word b-block-define
                 "scope" tok= if 1 d.scoped! 1 d.opens! continue end
                 "leave" tok= if bw-token tok @ tok-len @ ct-str d.leave! 1 d.scoped! 1 d.opens! continue end
                 "later" tok= if 1 d.later! continue end
+                "clauses" tok= if 1 d.clauses! 1 d.opens! continue end
                 "loop" tok= if 1 d.loop! d bw-label-tok d.cont! d bw-label-tok d.brk! continue end
             end
             d bw-op-tok

@@ -341,7 +341,7 @@ word macro-body
                         "while" tok= if 1 elif "if" tok= if 3 elif "for" tok= if 4 else
                         "begin" tok= if 5 else mb-block-kind end end b.kind!
                     end
-                    "match" tok= if fr mb-match-check end
+                    clause-word? if fr mb-match-check end
                 end
                 0 took!
                 "\\" tok= if
@@ -437,7 +437,7 @@ end
 # bo-names (15: one past those a byte holds).
 [*] -> [* | kind:int]
 word mb-block-kind
-    "match" tok= if 7 ret end
+    clause-word? if 7 ret end
     "let" tok= if 10 ret end
     "defer" tok= if 11 ret end
     tok @ tok-len @ bo-find 16 + dup 255 > if drop 15 end

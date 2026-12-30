@@ -2283,9 +2283,7 @@ word ct-token
     "exit" tok= if "exit" pv-cop-add 7 0 cg-op ret end
     # (1, run as the word CT: its ct.execute events)
     "CT" tok= if "CT" pv-cop-add 28 0 cg-op ret end
-    "match" tok= if
-        ct-match ret
-    end
+    clause-word? if ct-match ret end
     1 lit-place parse-number 0 lit-place if
         pv-c? if ct-tb-n @ over tb-dec pv-cop-made end
         1 swap cg-op

@@ -2056,7 +2056,6 @@ word bn-node
                 end
             ["for"] => t "for" bn-new dup 1 "in" bn-is? if bn-scoped else dup bn-children bn-close end ret
             ["begin"] => t "begin" bn-new dup bn-children dup bn-close ret
-            ["match"] => t "match" bn-new dup bn-match ret
             ["let"] => t "let" bn-new dup bn-scoped ret
             ["["] => t "list" bn-new dup "]" bn-flat ret
             ["{"] => t "list" bn-new dup "}" bn-flat ret
@@ -2066,6 +2065,8 @@ word bn-node
             ["continue"] => t "continue" bn-new ret
             [_] =>
         end
+        tok a ! tok-len n !
+        clause-word? if t "match" bn-new dup bn-match ret end
         t a n bn-leaf
     end
 end

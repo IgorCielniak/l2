@@ -4,7 +4,7 @@
 #   block-word unless   branch_zero body  jump over  label body   => label over ;
 #
 # block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD]
-#     [names] [scope] [leave WORD] [later] OPERATION... [=> OPERATION...] ;
+#     [names] [scope] [leave WORD] [later] [clauses] OPERATION... [=> OPERATION...] ;
 #
 # says what is placed where the word is and, after the =>, where its block ends
 # (docs/reference/compile_time_api.md, ct-block-define).

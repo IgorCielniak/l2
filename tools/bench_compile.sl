@@ -253,6 +253,12 @@ word new-times
     bc_files @ strlist_len for 16 da_new da_push end
 end
 
+# A time added to the file's list (which moves as it grows).
+[*, times:ptr, file:int | ns:int] -> [*]
+word add-time
+    let times i ns in times i times i da_get ns da_push da_set_at end
+end
+
 # Times each file RUNS times (after a warm-up compile).
 [* | runs:int] -> [* | node:ptr]
 word run
@@ -261,7 +267,7 @@ word run
         bc_files @ strlist_len for i in
             bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once drop
             runs for
-                times i da_get bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once da_push drop
+                times i bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once add-time
             end
             times i da_get median
             256 strbuf_new "  " strbuf_append bc_files @ i strlist_get strbuf_append 36 32 strbuf_pad_to
@@ -303,11 +309,11 @@ word run-ab
                 bc_files @ i strlist_get
                 let pa pn in
                     round 2 % 0 == if
-                        btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
-                        times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
+                        btimes i ba bn ba bn pa pn base-path compile-once add-time
+                        times i bc_root @ bc_root_n @ pa pn compile-once add-time
                     else
-                        times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
-                        btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
+                        times i bc_root @ bc_root_n @ pa pn compile-once add-time
+                        btimes i ba bn ba bn pa pn base-path compile-once add-time
                     end
                 end
             end

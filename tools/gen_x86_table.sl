@@ -212,7 +212,7 @@ word read-defines
                             j raw swap strlist_get trim
                             dup 0 == if 2drop else params -rot str_copy strlist_push params! end
                         end
-                        gx_mparams @ params da_push drop
+                        gx_mparams @ params da_push gx_mparams!
                         raw strlist_free
                     end
                     gx_mbodies @ ba bn strlist_push gx_mbodies!
@@ -513,7 +513,7 @@ end
 word op? gx_oppos @ swap da_get ABSENT != end
 
 [* | byte:int] -> [*]
-word code gx_codes @ swap da_push drop end
+word code gx_codes @ swap da_push gx_codes! end
 
 # The fields of a vex.SUB... (xop., evex.) token's subcodes.
 [*, tok:ptr, tok_len:int | evex:int] -> [*, m:int, w:int, l:int | p:int]

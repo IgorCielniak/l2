@@ -15706,7 +15706,8 @@ word pick-bold
         let qa qn in
             qn 0 == if ret end
             a n qa qn 1 0 fuzzy-pass a n qa qn -1 0 fuzzy-pass >= if 1 else -1 end
-            8 da_new
+            # (at most one for each byte of the query)
+            qn da_new
             let d marks in
                 a n qa qn d marks fuzzy-pass drop
                 # (a byte's cell: the characters that start before it)

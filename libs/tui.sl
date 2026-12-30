@@ -1095,8 +1095,8 @@ word __tui_cluster_id
             1 +
         end
         drop
-        __tui_cl_s @ s n str_copy drop da_push drop
-        __tui_cl_n @ n da_push drop
+        __tui_cl_s @ s n str_copy drop da_push __tui_cl_s!
+        __tui_cl_n @ n da_push __tui_cl_n!
         __tui_cl_s @ da_len
     end
 end

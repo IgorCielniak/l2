@@ -935,6 +935,9 @@ test "the picker: Ctrl-P and :files, :buffers, pick-from"
     # (a script's list)
     "pk/a.txt" "a\n" ":l2 strlist_new \"one\" str_copy strlist_push \"two\" str_copy strlist_push \"pick\" q( str_copy say-str ) pick-from\r\ntw\r" "16x60" lev
     last-row "two" assert-str=
+    # (what is typed may be long)
+    "pk/a.txt" "a\n" ":l2 strlist_new \"one of these is a long name to type\" str_copy strlist_push \"two\" str_copy strlist_push \"pick\" q( str_copy say-str ) pick-from\r\none of these is a long name to type\r" "16x60" lev
+    last-row "one of these is a long name to type" assert-str=
 end
 
 test "completion: the effect above an :asm word, without its registers"

@@ -838,6 +838,17 @@ test "grapheme clusters: width, cells, wrapping and the line editor"
     end
     \"x👩‍👩‍👧y🇵🇱\" 6 tui_wrap
     let rows in rows da_len puti cr end
+    # (many different ones: their table grows)
+    1 4 tui_screen_new 8 halloc
+    let scr b in
+        0 200 for i in
+            b 'a' i 26 % + u8! b 1 + 0xcc u8! b 2 + 0x80 i 26 / + u8!
+            scr 0 1 b 3 0 tui_put drop
+            scr 0 1 tui_cell_text b 3 streq +
+        end
+        puti cr
+        b hfree
+    end
     tui_input_new
     let inp in
         inp \"aé👩‍👩‍👧🇵🇱❤️\" tui_input_set
@@ -862,6 +873,7 @@ aé👩‍👩‍👧🇵🇱❤️z
    ééé
 4
 3
+200
 36
 30
 22

@@ -1,0 +1,9 @@
+{
+  "description": "http_server.sl over real connections: hostile, slow and early-leaving clients, limits, answers in pieces, files, ending without losing answers",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 8"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

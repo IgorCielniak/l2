@@ -1,0 +1,9 @@
+{
+  "description": "http_head.sl: requests' heads and chunked bodies read strictly",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 1"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

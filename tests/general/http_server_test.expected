@@ -1,0 +1,29 @@
+TAP version 13
+ok 1 - http server/an answer
+ok 2 - http server/the client's address
+ok 3 - http server/requests sent before the first answer are all answered, in order
+ok 4 - http server/a request a byte at a time
+ok 5 - http server/refused ("GET / HTTP/1.1\r\n\r\n" 400)
+ok 6 - http server/refused ("GET / HTTP/3.0\r\nHost: a\r\n\r\n" 505)
+ok 7 - http server/refused ("\x16\x03\x01\n" 400)
+ok 8 - http server/refused ("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /peer HTTP/1.1\r\nHost: a\r\n\r\n" 400)
+ok 9 - http server/refused ("POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nGET /peer HTTP/1.1\r\nHost: a\r\n\r\n" 400)
+ok 10 - http server/refused ("POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 100000\r\n\r\n" 413)
+ok 11 - http server/a head that is too long
+ok 12 - http server/a chunked body that is too long
+ok 13 - http server/slow clients
+ok 14 - http server/the head may take as long as it is allowed to, not a wait at each byte
+ok 15 - http server/a body the handler does not read
+ok 16 - http server/100-continue
+ok 17 - http server/answers without a body
+ok 18 - http server/errors of the handler
+ok 19 - http server/no header can be made of what a client sent
+ok 20 - http server/somewhere else
+ok 21 - http server/an answer in pieces
+ok 22 - http server/files
+ok 23 - http server/a large answer, and a client that leaves in the middle of one
+ok 24 - http server/an answer under way when the server is told to end
+ok 25 - http server's limits/connections from one address
+ok 26 - http server's limits/when all are taken, one between two requests makes room
+ok 27 - http server's limits/error pages of one's own
+1..27

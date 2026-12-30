@@ -44,6 +44,8 @@ import hma.sl
 import hook.sl
 import http.sl
 import http_async.sl
+import http_head.sl
+import http_server.sl
 import import_data.sl
 import ini.sl
 import inotify.sl

@@ -428,6 +428,11 @@ word task_cancel
     TaskCall.task@ dup if 1 __cancel else drop end
 end
 
+# task_cancel for a task that task_start began, by what current_task gives in it.
+# It must not have ended: let a defer of the task's forget it.
+[* | task:ptr] -> [*]
+word cancel_task 1 __cancel end
+
 # ---------------------------------------------------------------------------
 #  The group
 # ---------------------------------------------------------------------------

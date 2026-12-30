@@ -172,10 +172,12 @@ word __au_ring_over
     end
 end
 
-# hma.sl's: gives the heap's memory back, and the ring kept for later.
+# hma.sl's: gives the heap's memory back, and the ring kept for later (the
+# main thread's: another that frees the last block leaves it, the main thread
+# may be taking it).
 [*] -> [*]
 word hshutdown
-    __au_spare @ dup if __au_ring_free 0 __au_spare! else drop end
+    __au_spare @ 0 != and-if __au_main_thread? end if __au_spare @ 0 __au_spare! __au_ring_free end
     _au_plain_hshutdown
 end
 

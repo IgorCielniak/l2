@@ -25,6 +25,7 @@ l2c's said `(l2c)`).
 - `break` and `continue` may stand in a `defer`'s body, for a loop that is in the body too; in a body scope_words.sl's `scope-body` reads as well.
 - quot.sl: `q( &list x | list x da_push list! )` works with the local itself, so a list that moves as it grows stays right outside; a captured name keeps its type (`q( p | p.x@ )`). `ct-parser-local-type` gives compile-time code the type of a `let` name.
 - Fixed: after a failed eval whose `match` tested a name nothing defined, whose `pure` word was not pure, or that came after a `priority` alone, evals without a mistake failed too, with the old error; an impure `pure` word is told by the eval that defines it.
+- Fixed: a thread that freed the heap's last block freed the io_uring ring the main thread keeps for its next scheduler too, which the main thread could be taking at that moment.
 - Fixed: after a failed eval, the next one could not use `NAME@` and `NAME-!` of a global it defined itself.
 - Fixed: in an eval, `ct-output-set-data`, `ct-output-clear-data` and those of the bss and the preamble took what earlier evals had put there with it, and set the globals back to 0; now they reach only what the eval itself put out.
 - Fixed: a failed eval kept its records of calls with a literal format (about 5 KB for `import sqlite.sl`), which a later eval's call in the same place could be taken for.

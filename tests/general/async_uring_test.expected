@@ -20,3 +20,5 @@ ok    the parent's
 ok    tasks on an event loop
 ok    and its timer meanwhile
 ok    three threads
+ok    the main thread's, and a thread empties the heap
+ok    the main thread's, and a thread empties the heap

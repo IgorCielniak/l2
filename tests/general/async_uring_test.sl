@@ -328,6 +328,20 @@ word test_threads
     end
 end
 
+# The heap's last block is freed by a thread: the ring the main thread keeps
+# stays its own.
+word last_block hfree 0 end
+word test_last_block
+    2 for
+        8 halloc
+        let b in
+            2 thread_tasks 16 == "the main thread's, and a thread empties the heap" say
+            &last_block b thread_spawn
+            let t in t thread_join drop t thread_free end
+        end
+    end
+end
+
 word main
     test_time_limits
     test_many
@@ -340,6 +354,7 @@ word main
     test_fork
     test_loop
     test_threads
+    test_last_block
     hshutdown
     0
 end

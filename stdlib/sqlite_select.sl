@@ -7,7 +7,8 @@
 #           defer q sq_select_free end
 #           q SQ_SELECT_ALL sq_select_step drop
 #           q sq_select_rows for i in
-#               q i 0 sq_select_value let v:SqValue in ... end      # its first column
+#               q i 0 sq_select_text puts           # its first column
+#               q i 1 sq_select_int puti cr         # (sq_select_value: as it is, NULL too)
 #           end
 #       end
 #   end
@@ -4202,6 +4203,26 @@ word sq_select_rows SqSelect.rows@ da_len end
 
 [*, q:SqSelect, row:int | col:int] -> [* | v:SqValue]
 word sq_select_value let q:SqSelect row col in q.rows@ row da_get __sqs_cells col __sqs_cell end end
+
+# The same as an int, a double or a text (good until the next sq_select_ word), as
+# SQLite makes one of it; NULL is 0 or "".
+[*, q:SqSelect, row:int | col:int] -> [* | int]
+word sq_select_int sq_select_value let v:SqValue in v.kind@ SqKind.null == if 0 else v __sqs_whole end end end
+
+[*, q:SqSelect, row:int | col:int] -> [* | float]
+word sq_select_real
+    sq_select_value let v:SqValue in
+        v.kind@ SqKind.null == if 0.0 as float ret end
+        v __sqs_num SqKind.int == if as int int>float else as float end
+    end
+end
+
+[*, q:SqSelect, row:int | col:int] -> [* | str]
+word sq_select_text
+    let q:SqSelect row col in
+        q row col sq_select_value let v:SqValue in v.kind@ SqKind.null == if "" else q v q.t1@ __sqs_str end end
+    end
+end
 
 # What the column is called: by AS, the column's own name, or as it was
 # written.

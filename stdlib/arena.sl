@@ -10,6 +10,7 @@
 #
 #   arena-scope ... end                 # a block with an arena of its own
 #   q( ... ) arena_quot                 # the same for a quotation
+#   8 ar arena_memory da_new_in         # a list (dyn_arr.sl) in the arena
 #
 # arena_alloc only moves a pointer, so it is much cheaper than halloc, and
 # nothing is freed one by one: arena_reset and arena_free drop every
@@ -351,6 +352,26 @@ end
 word arena_allocator
     let a in
         q( a | a swap arena_alloc ) q( 2drop ) q( a | a __arena_realloc ) allocator_new
+    end
+end
+
+[*, size:int | arena:ptr] -> [* | ptr:ptr]
+word __arena_take swap arena_alloc end
+
+# A quotation (quot.sl) of the word with the arena, at q.
+[*, q:ptr, code:ptr(... -> ...) | arena:ptr] -> [*]
+word __arena_quot_at let q code a in q code ! q 8 + 1 ! q 16 + 0 ! q 24 + a ! end end
+
+# The same allocator with its record in the arena too: nothing of it is to be
+# freed, and what was made with it goes with the arena.
+#   8 arena arena_memory da_new_in      # a list; da_push works, da_free is not needed
+[* | arena:ptr] -> [* | A:ptr]
+word arena_memory
+    dup 120 arena_alloc let a r in
+        r r 24 + !  r 24 + &__arena_take a __arena_quot_at
+        r 8 + r 56 + !  r 56 + &2drop a __arena_quot_at
+        r 16 + r 88 + !  r 88 + &__arena_realloc a __arena_quot_at
+        r
     end
 end
 

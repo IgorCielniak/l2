@@ -348,7 +348,7 @@ end
 ## `let`, `defer` and `arena-scope` written in L2
 
 `import scopes_builtin.sl` (imported by nothing else) makes the three forms words
-written with the compile-time API, as `control.sl` writes `if` and the loops. A
+written with the compile-time API, as a program can write its own. A
 program builds to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so), and `let` is this
 word in compile-time code too. The compiler's own forms stay the default.

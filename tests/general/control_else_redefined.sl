@@ -1,27 +1,12 @@
-# control.sl makes else a control word its definition handles: a later
-# definition of else is that word's handler too (the override is the
-# name's), not the compiler's own else (which
-# cannot close control.sl's if frame).
+# A block word's later definition takes the place of the one before it: here an
+# else that calls a word where its branch starts.
 import stdlib.sl
 import control.sl
 
-# control.sl's else, counting the else branches it opens.
 [*] -> [*]
-word else
-	ct-control-pop >r
-	r@ "end" ct-control-get? dup nil? if-base
-		drop "if_end" ct-label-new
-	end
-	dup "jump" swap ct-op-emit
-	r@ "false" ct-control-get? "label" swap ct-op-emit
-	"else" ct-control-frame-new
-	swap "end" swap ct-control-set
-	dup "end" ct-control-get? "label" swap ct-control-add-close-op
-	ct-control-push
-	r> drop
-end
-immediate
-compile-only
+word else-taken "else: " write_buf end
+
+block-word else after if   jump if_end label if_false word else-taken   => label if_end ;
 
 word main
     1 if 10 else 20 end puti cr

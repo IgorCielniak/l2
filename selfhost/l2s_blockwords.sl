@@ -1,0 +1,678 @@
+# The words that open, go on with and close blocks (if, else, elif, for, while, do, begin,
+# again), as a library defines them (stdlib/blocks.sl): ct-block-define reads
+#
+#   NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD]
+#        OP... [=> OP...] ;
+#
+#   after TYPE     goes on with the innermost block, which must be of that type (another
+#                  definition of the name is taken when it is not, one without `after`)
+#   as TYPE        the type of the block it opens (else NAME)
+#   loop           a loop: where continue and break go; a scope for defer
+#   with LABEL     a label made with the block's, for the word that goes on with it
+#   then WORD      `end` does not close the block: WORD goes on with it
+#   OP             label L, jump L, branch_zero L, for_begin L END, for_end L END, word NAME
+#                  (a call): placed where the word is, and after => at the block's end
+#
+# A label is one of the block: a word that goes on with it has the block's of that name; a
+# name not there, or one the word places that is placed already, is a new label.  Each is run
+# here, in the program's code and in code that runs in the compiler (ct-target), so that a
+# block costs what the same built into the compiler would.
+
+const BW_LABELS 8           # the most labels of a word
+const BW_OPS 12             # and operations
+
+const BO_LABEL 0
+const BO_JUMP 1
+const BO_BRANCH 2
+const BO_FOR 3
+const BO_FOREND 4
+const BO_WORD 5
+
+global bw-word              # "word", as emit-op takes it
+
+global bw-tab               # the definitions
+global bw-n
+global bw-cap
+global bw-bit               # by a name's first letter and length: whether one may be of it
+global bw-names             # the labels' names; a label's id is its place there
+global bw-names-n
+global bw-names-cap
+global bw-part              # the operations being read are those of the end
+sized_global bw-new 64      # the labels of the word being run
+sized_global bw-shown 64    # their numbers in what --preview shows (compile-time code's)
+
+# The bit of a name in bw-bit.
+[*, addr:ptr | n:int] -> [* | bit:int]
+inline word bw-bit-of swap u8@ 5 * + 63 band 1 swap shl end
+
+# The innermost block when a block word opened it (0: none, or another's).
+[*] -> [* | frame:WordFrame|0]
+word bw-top
+    ct-target @ if
+        cgf-n @ cgf-floor @ > not if 0 ret end
+        # (one of the compiler's own is inside it)
+        cgf cgf-n @ 1 - CtFrame.[] let f:CtFrame in
+            f.w.addr WordFrame.def@ 0 != ctb-n @ f.blocks@ <= and if f.w.addr else 0 end
+        end
+        ret
+    end
+    ctl-n @ ctl-base @ > not if 0 ret end
+    ctl-fr ctl-n @ 1 - BlockFrame.[] BlockFrame.w.addr dup WordFrame.def@ if else drop 0 end
+end
+
+# The type of the innermost block compile-time code or a block word opened ("": neither).
+[*] -> [*, addr:ptr | n:int]
+word bw-top-type
+    bw-top dup if WordFrame.def@ BlockWord.type@ str-text ret end drop
+    ct-target @ if
+        cgf-n @ cgf-floor @ > and-if ctb-n @ cgf cgf-n @ 1 - CtFrame.[] CtFrame.blocks@ <= end if
+            cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ frame-type ret
+        end
+    else
+        ctl-top-frame dup if frame-type ret end drop
+    end
+    ""
+end
+
+# The definition of the name for a block of that type innermost (0: none).
+[*, addr:ptr, n:int, type:ptr | type-n:int] -> [* | word:BlockWord|0]
+word bw-find
+    0 let a n ta tn best:BlockWord in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in
+                d.name@ str-text a n s= if
+                    d.after@ if
+                        d.after@ str-text ta tn s= if d ret end
+                    else
+                        d best!
+                    end
+                end
+            end
+        end
+        best
+    end
+end
+
+# The word that opens a block of that type (the type, when none does).
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word bw-opener
+    let a n in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in d.type@ str-text a n s= if d.name@ str-text ret end end
+        end
+        a n
+    end
+end
+
+# A label of that name made: for the program or for the code being compiled.
+[* | id:int] -> [*, label:int | shown:int]
+word bw-label-new
+    let id in
+        ct-target @ if
+            cg-labs cg-nlab @ CgLabel.[] let l:CgLabel in "" ct-str l.name! -1 l.at! end
+            cg-nlab @ cg-nlab cg-nlab @ 1 + ! pv-c? if pv-clab else -1 end ret
+        end
+        new-label -1
+    end
+end
+
+# The kind the compiler has for labels of that name (pv-prefix; 0: none).
+[* | id:int] -> [* | kind:int]
+word bw-kind
+    bw-names @ swap Text.[] dup Text.at@ swap Text.len@ let a n in
+        11 for i in i 1 + pv-prefix a n s= if i 1 + ret end end
+        0
+    end
+end
+
+# The operation with its labels placed in the program.
+[*, op:BlockOp | d:BlockWord] -> [*]
+word bw-op-asm
+    let o:BlockOp d:BlockWord in
+        o.op@ BO_WORD == if bw-word @ 1 o.a@ emit-op ret end
+        bw-new o.a@ 8 * + @ let l in
+            o.op@ BO_LABEL == if 6 l lg-lab l def-label ret end
+            o.op@ BO_JUMP == if 5 l lg-lab l jump ret end
+            o.op@ BO_BRANCH == if 4 l lg-lab l branch ret end
+            bw-new o.b@ 8 * + @ let done in
+                o.op@ BO_FOR == if l done bw-for-asm else l done d bw-forend-asm end
+            end
+        end
+    end
+end
+
+# A counted loop's start: its count taken, its counter made.
+[*, loop:int | done:int] -> [*]
+word bw-for-asm
+    let top done in
+        7 top lg-lab
+        rc-st? if
+            11 top done rc-put
+            li-rd li-rd @ 1 + ! top for-name-taken li-push ret
+        end
+        pop-rax
+        "    cmp rax, 0" say
+        "    jle " put done put-label nl
+        done li-goto
+        li-rd li-rd @ 1 + !
+        # (as ops in a definition's code: a loop whose index is read
+        # keeps N beside its counter)
+        rc? if
+            30 top 0 rc-put
+            top
+        else
+            "    sub r13, 8" say
+            "    mov [r13], rax" say
+            -1
+        end
+        for-name-taken li-push
+        li-n @ 1 - li-rec dw-loop-named
+        opt-align @ if "    align 16" say end
+        top def-label
+    end
+end
+
+# Its end: where a continue and a break go placed with it, when one does.
+[*, loop:int, done:int | d:BlockWord] -> [*]
+word bw-forend-asm
+    bw-used @ let top done d:BlockWord used in
+        bw-new d.cont@ 8 * + @ bw-new d.brk@ 8 * + @ let next out in
+            used 1 band if 6 next lg-lab end
+            rc-st? if
+                used 1 band if next def-label end
+                8 top lg-lab
+                li-close
+                12 top done rc-put
+                used 2 band if 6 out lg-lab out def-label end
+                ret
+            end
+            8 top lg-lab
+            used 2 band if 6 out lg-lab end
+            next def-label
+            "    dec qword [r13]" say
+            "    jg " put top put-label nl
+            out def-label
+            li-close
+            rc? if 31 top 0 rc-put else "    add r13, 8" say end
+            done def-label
+        end
+    end
+end
+
+# The operation in compile-time code being compiled.
+[*, op:BlockOp | d:BlockWord] -> [*]
+word bw-op-ct
+    let o:BlockOp d:BlockWord in
+        o.op@ BO_WORD == if bw-word @ 1 o.a@ emit-op ret end
+        bw-new o.a@ 8 * + @ bw-shown o.a@ 8 * + @ let l n in
+            pv-c? and-if o.op@ BO_FOR < end if
+                o.op@ match [0] => "label" [1] => "jump" [_] => "branch_zero" end
+                d.names.addr o.a@ 8 * + @ bw-kind n pv-cop-lab
+            end
+            o.op@ BO_LABEL == if l cg-label-here ret end
+            o.op@ BO_JUMP == if 5 l cg-jump-to ret end
+            o.op@ BO_BRANCH == if 6 l cg-jump-to ret end
+            bw-new o.b@ 8 * + @ let done in
+                o.op@ BO_FOR == if
+                    for-name-taken ct-li-push
+                    "for_begin" n pv-cop-for
+                    16 done cg-jump-to
+                    l cg-label-here
+                    ret
+                end
+                cli-n @ cli-floor @ > if cli-n cli-n @ 1 - ! end
+                bw-new d.cont@ 8 * + @ bw-new d.brk@ 8 * + @ let next out in
+                    next 0 >= if "label" 11 bw-shown d.cont@ 8 * + @ pv-cop-lab next cg-label-here end
+                    "for_end" n pv-cop-for
+                    17 l cg-jump-to
+                    done cg-label-here
+                    out 0 >= if "label" 10 bw-shown d.brk@ 8 * + @ pv-cop-lab out cg-label-here end
+                end
+            end
+        end
+    end
+end
+
+# The operations from that one on.
+[*, word:BlockWord, from:int | n:int] -> [*]
+word bw-ops
+    let d:BlockWord from n in
+        n for i in
+            d.ops.addr from i + BlockOp.[] d ct-target @ if bw-op-ct else bw-op-asm end
+        end
+    end
+end
+
+# Its labels made: those of the block it goes on with that have their name, else new ones,
+# in the order the compiler numbers them.
+[*, word:BlockWord | from:WordFrame|0] -> [*]
+word bw-labels
+    let d:BlockWord w:WordFrame in
+        d.nlabs@ for i in
+            -1 -1 let l n in
+                w if
+                    w.def@ let o:BlockWord in
+                        o.nlabs@ for j in
+                            o.names.addr j 8 * + @ d.names.addr i 8 * + @ == and-if
+                                w.placed@ j shr d.places@ i shr band 1 band not
+                            end if
+                                w.labs.addr j 8 * + @ l! w.shown.addr j 8 * + @ n!
+                            end
+                        end
+                    end
+                end
+                bw-new i 8 * + l ! bw-shown i 8 * + n !
+            end
+        end
+        d.nlabs@ for k in
+            d.order.addr k 8 * + @ let i in
+                # (a for loop's in compile-time code: when a break or a continue is there)
+                bw-new i 8 * + @ -1 == and-if ct-target @ d.isfor@ and i d.cont@ == i d.brk@ == or and not end if
+                    d.names.addr i 8 * + @ let id in
+                        id bw-label-new bw-shown i 8 * + swap ! bw-new i 8 * + swap !
+                        ct-target @ not if
+                            bw-new i 8 * + @ id bw-kind let l kd in
+                                d.isfor@ if
+                                    # (its end's number is the one after its own)
+                                    i d.ops.addr BlockOp.a@ == if l kd pv-name -1 4 pv-name
+                                    elif i d.ops.addr BlockOp.b@ == if l kd rc-name-label end
+                                elif kd if l kd pv-name end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+global bw-used              # the used cell of the block being closed or gone on with
+
+# The block taken off (its frame's cells stay as they are until another is opened).
+[* | w:WordFrame] -> [*]
+word bw-take
+    let w:WordFrame in
+        ct-target @ if cgf-n cgf-n @ 1 - ! ret end
+        w.def@ BlockWord.loop@ if 0 dfr-scope-close drop end
+        ctl-n ctl-n @ 1 - !
+        w.used@ bw-used!
+    end
+end
+
+# The block it opens, innermost.
+[* | word:BlockWord] -> [*]
+word bw-push
+    let d:BlockWord in
+        ct-target @ if
+            cgf cgf-n @ CtFrame.[] let f:CtFrame in
+                0 f.map! cg-mdepth @ f.matches! ctb-n @ f.blocks! cg-wdepth @ f.lets! 0 f.cells!
+                tok-at f.col! f.line!
+                d f.w.addr bw-fill
+            end
+            0 bw-popped!
+            cgf-n cgf-n @ 1 + !
+            ret
+        end
+        ctl ctl-n @ Block.[] let b:Block in d.kind@ b.kind! 0 b.merged! end
+        ctl-fr ctl-n @ BlockFrame.[] let f:BlockFrame in
+            0 f.frame! 0 f.type! tok-line @ f.given! wdepth @ f.withs!
+            tok-at f.col! f.line!
+            d f.w.addr bw-fill
+        end
+        popped-n 0 !
+        ctl-n ctl-n @ 1 + !
+        d.loop@ if 2 dfr-scope-open end
+    end
+end
+
+[*, word:BlockWord | w:WordFrame] -> [*]
+word bw-fill
+    let d:BlockWord w:WordFrame in
+        d w.def! 0 w.used! d.placed@ w.placed!
+        bw-new w.labs.addr BW_LABELS 8 * copy-bytes
+        bw-shown w.shown.addr BW_LABELS 8 * copy-bytes
+    end
+end
+
+# The token is a block word: run (1), else nothing (0).
+[*] -> [* | bool]
+word block-word?
+    bw-bit @ tok @ tok-len @ bw-bit-of band 0 == if 0 ret end
+    tok @ tok-len @ bw-top-type bw-find dup 0 == if
+        drop
+        tok @ tok-len @ bw-named not if 0 ret end
+        bw-wrong
+    end
+    let d:BlockWord in
+        d.after@ if d.after@ str-text bw-opener in-list-check end
+        opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
+        # (an if on an else's line: a block of its own, which the error of
+        # an end too few names)
+        d.isif@ and-if ct-target @ not ctl-n @ ctl-base @ > and end and-if
+            ctl-fr ctl-n @ 1 - BlockFrame.[] let f:BlockFrame in
+                f.w.addr WordFrame.def@ dup if BlockWord.iselse@ end f.given@ tok-line @ == and elif-hint @ 0 == and
+            end
+        end if
+            elif-hint tok-line @ ! elif-hint-col tok-column !
+        end
+        d.isfor@ if for-name fnm-n! fnm-at! end
+        # (its defers' code has blocks of its own: before the labels)
+        d.after@ if bw-top else 0 end let w:WordFrame in
+            w if w bw-take end
+            d w bw-labels
+        end
+        d 0 d.nstart@ bw-ops
+        d.opens@ if d bw-push end
+        1
+    end
+end
+
+# Whether a definition has the name.
+[*, addr:ptr | n:int] -> [* | bool]
+word bw-named
+    let a n in
+        bw-n @ for i in bw-tab @ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
+        0
+    end
+end
+
+# LINE:COLUMN of the innermost block, a block word's.
+[*] -> [*, line:int | col:int]
+word bw-place
+    ct-target @ if cgf cgf-n @ 1 - CtFrame.[] let f:CtFrame in f.line@ f.col@ end
+    else ctl-fr ctl-n @ 1 - BlockFrame.[] let f:BlockFrame in f.line@ f.col@ end end
+end
+
+# What is told when a block's keyword comes after an elif without its if.
+[*] -> [*, addr:ptr | n:int]
+word elif-frame-error
+    ct-tb-n @ bw-place let s l c in
+        "[parser-control-mismatch] 'elif' at " tb-append l tb-dec ":" tb-append c tb-dec
+        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append "': write 'elif <condition> if <body>'" tb-append
+        s tb-take str-text
+    end
+end
+
+# A break or a continue of a loop block word's, the i-th open block's, in the program.
+[*, i:int | break?:bool] -> [*]
+word bw-leave-asm
+    let i b in
+        ctl-fr i BlockFrame.[] let f:BlockFrame in
+            f.w.addr let w:WordFrame in
+                w.def@ let d:BlockWord in
+                    w.labs.addr b if d.brk@ else d.cont@ end 8 * + @ let l in
+                        i dsc-over b if 4 else 5 end dfr-leave
+                        wdepth @ f.withs@ - lg-leaves
+                        d.isfor@ if
+                            w.used@ b if 2 else 1 end band 0 == if l b if 10 else 11 end pv-name end
+                            w.used@ b if 2 else 1 end bor w.used!
+                            b if 15 lg-op0 end
+                        end
+                        5 l lg-lab
+                        wdepth @ f.withs@ - unwind
+                        # (out of a for loop: its counter dropped, then the jump past its end)
+                        d.isfor@ b and rc-st? and if 13 0 0 rc-put li-rd li-rd @ 1 - ! end
+                        l jump
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The same in compile-time code.
+[*, i:int | break?:bool] -> [*]
+word bw-leave-ct
+    let i b in
+        cgf i CtFrame.[] let f:CtFrame in
+            f.w.addr let w:WordFrame in
+                w.def@ let d:BlockWord in
+                    b if d.brk@ else d.cont@ end 8 * let at in
+                        w.labs.addr at + @ -1 == if
+                            d.names.addr at + @ bw-label-new w.shown.addr at + swap ! w.labs.addr at + swap !
+                        end
+                        d.isfor@ b and if 15 ct-builtin-op end
+                        "jump" d.names.addr at + @ bw-kind w.shown.addr at + @ pv-cop-lab
+                        5 w.labs.addr at + @ cg-jump-to
+                    end
+                end
+            end
+        end
+    end
+end
+
+global bw-popped            # the blocks of block words compile-time code took off compile-time code's
+
+# The innermost block, a block word's, as compile-time code sees it.
+[*] -> [* | map:CtMap]
+word bw-map
+    ct-target @ not if ctl-n @ 1 - builtin-frame ret end
+    map-make bw-place let m l c in
+        m "type" 1 bw-top-type ct-str map-sput
+        m "line" 0 l map-sput
+        m "column" 0 c map-sput
+        m
+    end
+end
+
+# (fails) the token goes on with a block that is not the innermost.
+[*] -> [*]
+word bw-wrong
+    ct-tb-n @ let s in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in
+                d.name@ str-text tok= if
+                    d.after@ str-text bw-opener in-list-check
+                    "'" tb-append d.after@ str-text bw-opener tb-append "'" tb-append
+                    s tb-take str-text let wa wn in
+                        bw-top-type "elif" s= if elif-frame-error
+                        elif ct-target @ if wa wn ctb-control-error-text else wa wn control-error-text end
+                        ct-target @ if fail-here else fail-tok end
+                    end
+                end
+            end
+        end
+    end
+end noreturn
+
+# The `end` read closes the innermost block, a block word's: done (1), or it is not one (0).
+[*] -> [* | bool]
+word bw-end?
+    bw-top let w:WordFrame in
+        w 0 == if 0 ret end
+        w.def@ let d:BlockWord in
+            d.then@ if d bw-unfinished end
+            w bw-take
+            w.labs.addr bw-new BW_LABELS 8 * copy-bytes
+            w.shown.addr bw-shown BW_LABELS 8 * copy-bytes
+            d d.nstart@ d.nend@ bw-ops
+            # (coverage: an if's end after its label, which a jump reaches)
+            d.kind@ 1 == ct-target @ not and if cov-here end
+        end
+        1
+    end
+end
+
+# (fails) an `end` where the block wants another word first.
+[* | word:BlockWord] -> [*]
+word bw-unfinished
+    ct-tb-n @ let d:BlockWord s in
+        ct-target @ if ctb-note end
+        d.type@ str-text let a n in
+            a n "while_open" s= if
+                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'"
+            elif a n "begin" s= if "[parser-control-mismatch] 'begin' loops close with 'again', not 'end'"
+            elif a n "elif" s= if elif-frame-error
+            else
+                "[parser-control-mismatch] '" tb-append d.name@ str-text tb-append "' without its '" tb-append
+                d.then@ str-text tb-append "' before this 'end'" tb-append s tb-take str-text
+            end
+        end
+        ct-target @ if fail-here else fail-tok end
+    end
+end noreturn
+
+# (fails) an error in a block word's definition, at its token.
+[*, msg:ptr | msg-n:int] -> [*]
+word bw-fail
+    ct-tb-n @ let a n s in
+        "[ct-argument-invalid] ct-block-define: " tb-append a n tb-append s tb-take str-text
+    end
+    tok-at dg-col swap ! dg-line swap ! dg-len tok @ tok-len @ cp-count !
+    0 0 file @ tok-line @ fail-at
+end noreturn
+
+# A label of the name in the definition (made when it has none); its place.
+[*, word:BlockWord, addr:ptr | n:int] -> [* | i:int]
+word bw-slot
+    -1 let d:BlockWord a n id in
+        bw-names-n @ for i in
+            bw-names @ i Text.[] let t:Text in t.at@ t.len@ a n s= if i id! end end
+        end
+        id -1 == if
+            bw-names-n @ bw-names-cap @ >= if
+                bw-names-cap @ 2 * 32 max bw-names-cap!
+                bw-names @ if bw-names @ bw-names-cap @ Text.size * hrealloc else bw-names-cap @ Text.size * halloc end bw-names!
+            end
+            n halloc let p in
+                a p n copy-bytes
+                bw-names @ bw-names-n @ Text.[] let t:Text in p t.at! n t.len! end
+            end
+            bw-names-n @ id! 1 bw-names-n+!
+        end
+        d.nlabs@ for i in d.names.addr i 8 * + @ id == if i ret end end
+        d.nlabs@ BW_LABELS >= if "more than 8 labels" bw-fail end
+        id d.names.addr d.nlabs@ 8 * + swap !
+        d.nlabs@ 1 d.nlabs+!
+    end
+end
+
+# The next token, a part of a definition.
+[*] -> [*]
+word bw-token
+    token
+    tok-len @ 0 == if "a block word's definition has no closing ';'" bw-fail end
+end
+
+[* | word:BlockWord] -> [* | i:int]
+word bw-label-tok bw-token tok @ tok-len @ bw-slot end
+
+# The operation the token starts read, as the definition's next.
+[* | word:BlockWord] -> [*]
+word bw-op-tok
+    let d:BlockWord in
+        "label" tok= if BO_LABEL elif "jump" tok= if BO_JUMP elif "branch_zero" tok= if BO_BRANCH
+        elif "for_begin" tok= if BO_FOR elif "for_end" tok= if BO_FOREND
+        elif "word" tok= if BO_WORD
+        else
+            ct-tb-n @ let m in
+                "'" tb-append tok @ tok-len @ tb-append "' is no operation (label, jump, branch_zero, for_begin, for_end, word): is a ';' missing before it?" tb-append
+                m tb-take str-text bw-fail
+            end
+        end
+        let op in
+            d.nstart@ d.nend@ + BW_OPS >= if "more than 12 operations" bw-fail end
+            d.ops.addr d.nstart@ d.nend@ + BlockOp.[] let o:BlockOp in
+                op o.op! 0 o.b!
+                op BO_WORD == if
+                    bw-word @ 0 == if "word" ct-str bw-word! end
+                    bw-token tok @ tok-len @ ct-str as int o.a! ret
+                end
+                d bw-label-tok o.a!
+                op BO_FOR >= if d bw-label-tok o.b! end
+                op BO_LABEL == if
+                    1 o.a@ shl d.places@ bor d.places!
+                    bw-part @ 0 == if 1 o.a@ shl d.placed@ bor d.placed! end
+                end
+            end
+            op BO_FOR == if 1 d.isfor! end
+        end
+    end
+end
+
+# A BlockWord of another definition's place or a new one.
+[*] -> [* | word:BlockWord]
+word bw-new-word
+    bw-n @ bw-cap @ >= if
+        bw-cap @ 2 * 16 max let cap in
+            # (the frames open point at their definitions: these stay)
+            cap BlockWord.size * halloc let p in
+                bw-tab @ if bw-tab @ p bw-n @ BlockWord.size * copy-bytes end
+                p bw-tab!
+            end
+            cap bw-cap!
+        end
+    end
+    bw-tab @ bw-n @ BlockWord.[] dup BlockWord.size 0 fill-bytes
+end
+
+# ct-block-define: the definition after it in the text, to its `;`.
+[*] -> [*]
+word b-block-define
+    bw-new-word 0 let d:BlockWord part in
+        0 bw-part! bw-token tok @ tok-len @ ct-str d.name! d.name@ d.type! -1 d.cont! -1 d.brk!
+        begin
+            bw-token
+            ";" tok= if break end
+            "=>" tok= if 1 part! 1 bw-part! 1 d.opens! continue end
+            part 0 == d.nstart@ 0 == and if
+                "after" tok= if bw-token tok @ tok-len @ ct-str d.after! continue end
+                "as" tok= if bw-token tok @ tok-len @ ct-str d.type! continue end
+                "then" tok= if bw-token tok @ tok-len @ ct-str d.then! 1 d.opens! continue end
+                "with" tok= if d bw-label-tok drop continue end
+                "loop" tok= if 1 d.loop! d bw-label-tok d.cont! d bw-label-tok d.brk! continue end
+            end
+            d bw-op-tok
+            part if 1 d.nend+! else 1 d.nstart+! end
+        again
+        d.type@ str-text "begin" s= if 3 elif d.loop@ d.then@ 0 != or if 2 else 1 end d.kind!
+        d.name@ str-text "if" s= d.isif! d.name@ str-text "else" s= d.iselse!
+        d bw-order
+        # (one of the same name after the same type: this one takes its place)
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let o:BlockWord in
+                o.name@ str-text d.name@ str-text s= and-if
+                    o.after@ 0 == d.after@ 0 == == and-if o.after@ 0 == or-if o.after@ str-text d.after@ str-text s= end end
+                end if d o BlockWord.size copy-bytes ret end
+            end
+        end
+        1 bw-n+!
+        bw-bit @ d.name@ str-text bw-bit-of bor bw-bit!
+    end
+end
+
+# The order its labels are numbered in: the first operation's first, a loop's, the others.
+[* | word:BlockWord] -> [*]
+word bw-order
+    let d:BlockWord in
+        0 0 let first n in
+            d.nstart@ for i in
+                d.ops.addr i BlockOp.[] let o:BlockOp in o.op@ BO_WORD != if o.a@ first! break end end
+            end
+            3 for part in
+                d.nlabs@ for i in
+                    i first == if 0 elif i d.cont@ == i d.brk@ == or if 1 else 2 end part == if
+                        d.order.addr n 8 * + i ! 1 n+!
+                    end
+                end
+            end
+        end
+    end
+end
+
+embed BLOCKS "../stdlib/blocks.sl"
+
+# The language's own read from the library's text, before a program is.
+[*] -> [*]
+word bw-load
+    bw-n @ if ret end
+    BLOCKS lex-keep let a n st in
+        cur a ! src-end a n + ! lineno 1 ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if break end
+            "block-word" tok= if b-block-define end
+        again
+        st lex-back
+    end
+end

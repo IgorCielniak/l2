@@ -3002,8 +3002,10 @@ word control-error-text
         end
         "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
         wa wn tb-append ", but the innermost open block is '" tb-append
-        # (one compile-time code opened: its type)
-        ctl-fr i BlockFrame.[] @ if
+        # (one compile-time code opened: its type; a block word's: the word)
+        ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if
+            BlockWord.name@ str-text
+        elif drop ctl-fr i BlockFrame.[] @ if
             ctl-fr i BlockFrame.[] @ frame-type
         else
         ctl-fr i BlockFrame.[] BlockFrame.type@
@@ -4156,6 +4158,7 @@ word compile-body
         end
         rewrite? if continue end
         control-override? if continue end
+        block-word? if continue end
         "end" tok= if
             lst-n @ if
                 lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
@@ -4173,6 +4176,7 @@ word compile-body
                     opt-cov oc !
                 end
             elif opt-debug @ if dw-leave end
+            bw-end? if continue end
             ctl-top-frame if
                 close-ctl-frame
                 continue
@@ -4216,6 +4220,7 @@ word block-body
         merged Block.merged!
         ctl-fr ctl-n @ BlockFrame.[]
         dup 0 BlockFrame.frame!
+        dup BlockFrame.w.addr 0 WordFrame.def!
         dup blk-type @ BlockFrame.type!
         dup line BlockFrame.given!
         dup wdepth @ BlockFrame.withs!
@@ -4241,7 +4246,7 @@ word block-body
                 last-merged ctl ctl-n @ Block.[] Block.merged@ !
                 ret
             end
-            ctl-top-frame if
+            ctl-top-frame or-if bw-top end if
                 # (the word that ended the body continues a block of its
                 # kind, not the one compile-time code opened)
                 dup 1 == if "'if'" control-error end

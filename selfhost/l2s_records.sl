@@ -918,6 +918,43 @@ struct Block
     field merged int
 end
 
+# An operation of a block word, and a block word (see l2s_blockwords.sl).
+struct BlockOp
+    field op int
+    field a int             # its labels, by their places in the word's
+    field b int
+end
+struct BlockWord
+    field name StrRec*
+    field type StrRec*      # of the block it opens
+    field after StrRec*     # the type of the block it goes on with (0: none)
+    field then StrRec*      # the word that goes on with its block (0: `end` closes it)
+    field opens int
+    field loop int
+    field isfor int         # it has a for_begin
+    field isif int
+    field iselse int
+    field kind int          # as Block.kind
+    field cont int          # a loop's labels for continue and break (-1: none)
+    field brk int
+    field nlabs int
+    field names int 8       # its labels: what bw-names has of each
+    field order int 8       # and the order they are numbered in
+    field places int        # which of them it places (bits),
+    field placed int        # and which where the word is
+    field nstart int
+    field nend int
+    field ops BlockOp 12
+end
+# A block one opened: its labels, by their places in the word's.
+struct WordFrame
+    field def BlockWord*    # 0: it is another's block
+    field labs int 8
+    field shown int 8
+    field used int          # 1 a continue goes to its label, 2 a break
+    field placed int        # the labels placed (bits)
+end
+
 struct BlockFrame
     field frame CtMap*        # compile-time code's frame (0: the compiler's own block)
     field type int          # see ctl-type-name
@@ -926,6 +963,7 @@ struct BlockFrame
     field line int          # where it opens
     field withs int         # the let frames open before it (wdepth)
     field col int
+    field w WordFrame       # a block word's block
 end
 
 # Where a token compile-time code emitted is from (so-ob, eo-tab, ao-tab).

@@ -474,6 +474,7 @@ word def-word-kind
         s n "word " starts_with? if 5 K_WORD ret end
         s n ":asm " starts_with? if 5 K_ASM ret end
         s n "macro " starts_with? if 6 K_MACRO ret end
+        s n "block-word " starts_with? if 11 K_CT ret end
         s n "const " starts_with? if 6 K_CONST ret end
         s n "embed " starts_with? if 6 K_CONST ret end
         s n "global " starts_with? if 7 K_GLOBAL ret end

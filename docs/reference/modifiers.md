@@ -132,7 +132,7 @@ read before one.
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
 `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
-written with the API, as `control.sl` writes `if` and the loops: a program builds
+written with the API: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
 

@@ -108,7 +108,7 @@ word hab-loop
     let k found l i in
         while i ctl-base @ >= do
             ctl-fr i BlockFrame.[] let b:BlockFrame in
-                b.type@ 2 == b.frame@ 0 == and l li-floor @ >= and if
+                b.type@ 2 == b.frame@ 0 == and or-if b.w.addr WordFrame.def@ dup if BlockWord.isfor@ end end l li-floor @ >= and if
                     l li-rec Loop.name_len@ 0 == if
                         b found!
                         k 0 == if break end

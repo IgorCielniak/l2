@@ -1,10 +1,7 @@
-# Compile-time words no other test calls.  control.sl: ct-if-open (an
-# `unless` that compiles a `not` and opens an if frame), block-opener (so
-# that `end` closes it, also inside loops and other blocks),
-# ct-if-open-with-end (an if frame whose end label is given: `else` jumps
-# there), if-base (the plain if, with else), control-override (a new
-# `else` the parser hands `else` to: it compiles a call that prints
-# "(else) " where an else branch starts).  lambda.sl: lambda-append-generated-definition (a
+# Compile-time words no other test calls.  control.sl: block-word (an
+# `unless`, in loops and other blocks too, with the language's else and with
+# an `else` of the program's own, which calls a word that prints "(else) "
+# where an else branch starts).  lambda.sl: lambda-append-generated-definition (a
 # `square: NAME` form defining NAME at the end of the input).  meta.sl:
 # meta-runtime-get-source-embedded (a definition's text from the catalog
 # --source-embed puts in the program; 0 0 for a name it does not have) and
@@ -19,44 +16,11 @@ import meta.sl
 [*] -> [*]
 word else-taken "(else) " write_buf end
 
-# Compile time: like `if`, for a zero flag.
-[*] -> [*]
-word unless
-    "word" "not" ct-op-emit
-    ct-if-open
-end
-immediate
-compile-only
-block-opener unless
+# Like `if`, for a zero flag; `else` goes on with it.
+block-word unless as if   word not branch_zero if_false   => label if_false ;
 
-# Compile time: `if` whose frame ends at a label of its own.
-[*] -> [*]
-word if-ending
-    "if_end" ct-label-new ct-if-open-with-end
-end
-immediate
-compile-only
-block-opener if-ending
-
-# control.sl's `else`, then a call of else-taken at the start of the else
-# branch.
-word else
-    ct-control-pop >r
-    r@ "end" ct-control-get? dup nil? if-base
-        drop "if_end" ct-label-new
-    end
-    dup "jump" swap ct-op-emit
-    r@ "false" ct-control-get? "label" swap ct-op-emit
-    "else" ct-control-frame-new
-    swap "end" swap ct-control-set
-    dup "end" ct-control-get? "label" swap ct-control-add-close-op
-    ct-control-push
-    r> drop
-    "word" "else-taken" ct-op-emit
-end
-immediate
-compile-only
-control-override else
+# The language's `else`, with a call of else-taken at the start of its branch.
+block-word else after if   jump if_end label if_false word else-taken   => label if_end ;
 
 # Compile time: `square: NAME` defines NAME as `dup *`, at the end of the
 # input.
@@ -78,11 +42,11 @@ word classify
     unless "zero" puts else "nonzero" puts end
 end
 
-# Prints -, 0 or + (if-ending, if-base, else).
+# Prints -, 0 or +.
 [* | n:int] -> [*]
 word sign
-    dup 0 < if-ending drop "-" puts else
-        0 == if-base "0" puts else "+" puts end
+    dup 0 < if drop "-" puts else
+        0 == if "0" puts else "+" puts end
     end
 end
 
@@ -91,8 +55,8 @@ word controls
     -3 sign 0 sign 7 sign
     # unless in a loop (on the counter's parity), closed by its own end
     0 4 for r@ 2 % unless 1 + else 10 + end end puti cr
-    # an if-base with no else: nothing marked
-    1 if-base "if-base" puts end
+    # an unless with no else: nothing marked
+    0 unless "unless" puts end
 end
 
 word source_probe

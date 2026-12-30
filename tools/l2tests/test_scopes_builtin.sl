@@ -307,28 +307,67 @@ test-each "let in compile-time code written in L2, as the compiler's own"
     end
 end
 
-test-each "an error in control.sl's blocks is the one of the compiler's own, and the rest is still read"
-    ( "word f 1 if 5 let w in w drop else 2 drop end end end" )
-    ( "word f 3 for else end end" )
-    ( "word f 1 let a in do end end" )
-    ( "word f 1 if 2 else 3 else 4 end end" )
-    ( "word f 1 while 2 end end" )
-    ( "word f 0 while list-new do 1 + end puti end compile-only\ncompile-time f" )
-    ( "word f 1 if else 3 end elif 5 end end" )
-    ( "word f 1 if 2 elif 3 end end" )
-    ( "word f 1 if 2 elif 3 else 4 end end" )
-    let text n in
-        0 0 let first fn in
-            2 for active in
-                "p.sl" "import core.sl\n" active if "import control.sl\n" else "\n" end str_cat text n str_cat "\nword main 0 end\nword g else end\n" str_cat write-scratch 2drop
-                "p.sl --no-cache -o p" comp
-                # (from the first error on: the notices of control.sl's words stand before it)
-                err 2dup "error[" index_of dup 0 >= assert-true dup rot swap - -rot + swap let ea en in
-                    active if ea en first fn assert-str= else ea en "" str_cat fn! first! end
-                end
-            end
-            first fn "error[" assert-contains
-        end
+test-each "an error in the blocks of blocks.sl, and the rest is still read"
+    ( "word f 1 if 5 let w in w drop else 2 drop end end end" 2
+      "error[parser-control-mismatch]: 'else' needs an open 'if', but the innermost open block is 'let' (opened at 3:21)" "p.sl:3:31\n" )
+    ( "word f 3 for else end end" 2
+      "error[parser-control-mismatch]: 'else' needs an open 'if', but the innermost open block is 'for' (opened at 3:10)" "p.sl:3:14\n" )
+    ( "word f 1 let a in do end end" 2
+      "error[parser-control-mismatch]: 'do' needs an open 'while', but the innermost open block is 'let' (opened at 3:16)" "p.sl:3:19\n" )
+    ( "word f 1 if 2 else 3 else 4 end end" 2
+      "error[parser-control-mismatch]: 'else' needs an open 'if', but the innermost open block is 'else' (opened at 3:15)" "p.sl:3:22\n" )
+    ( "word f 1 while 2 end end" 2
+      "error[parser-control-mismatch]: 'while' loop has no 'do': write 'while <condition> do <body> end'" "p.sl:3:18\n" )
+    ( "word f 0 while list-new do 1 + end puti end compile-only\ncompile-time f" 1
+      "error[ct-control-flow-invalid]: branch expects integer or boolean condition" "p.sl:3:25\n" )
+    ( "word f 1 if else 3 end elif 5 end end" 2
+      "error[parser-control-underflow]: 'elif' without a matching 'if'" "p.sl:3:24\n" )
+    ( "word f 1 if 2 elif 3 end end" 2
+      "error[parser-control-mismatch]: 'elif' at 3:15 has no 'if' before this 'end': write 'elif <condition> if <body>'" "p.sl:3:22\n" )
+    ( "word f 1 if 2 elif 3 else 4 end end" 2
+      "error[parser-control-mismatch]: 'elif' at 3:15 has no 'if' before this 'else': write 'elif <condition> if <body>'" "p.sl:3:22\n" )
+    let text n count first fn place pn in
+        "p.sl" "import core.sl\n\n" text n str_cat "\nword main 0 end\nword g else end\n" str_cat write-scratch 2drop
+        "p.sl --no-cache -o p" comp code 1 assert=
+        err first fn assert-contains err place pn assert-contains
+        err count int>str " error(s) emitted" str_cat assert-contains
+    end
+end
+
+test-each "block words of a program's own: unless with the language's else, a loop with its test at the end"
+    ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" ) ( "--no-dce" )
+    let flags nf in
+        "p.sl" "import stdlib.sl
+import control.sl
+block-word unless as if   word not branch_zero if_false   => label if_false ;
+block-word repeat loop next done then until   label begin ;
+block-word until after repeat   label next branch_zero begin label done ;
+[* | n:int] -> [* | int]
+word turns let n in 0 repeat 1 n-! n 7 == if break end n 2 % if n 0 <= continue end 1 + n 0 <= until end end
+[* | n:int] -> [* | int]
+word kind unless 1 else 2 end end
+[*] -> [*]
+word shown \"literal\" 6 turns 10 * 0 kind + ct-op-emit end immediate compile-only
+[*] -> [*]
+word last 2 repeat defer \"d\" puts end 1 - dup 0 == until drop end
+word main 6 turns puti 12 turns puti 0 kind puti 5 kind puti shown puti cr last 0 end
+" write-scratch 2drop
+        "p.sl --no-cache --no-effects -o p " flags nf str_cat comp ok
+        "p" exe-out "321231\nd\nd\n" assert-str=
+    end
+end
+
+test-each "what is wrong in the definition of a block word is told"
+    ( "block-word a label x\n:asm b { ret } ;" "':asm' is no operation (label, jump, branch_zero, for_begin, for_end, word): is a ';' missing before it?" )
+    ( "block-word a label x word" "a block word's definition has no closing ';'" )
+    ( "block-word a goto x ;" "'goto' is no operation" )
+    ( "block-word a with b with c with d with e with f with g with h with i with j label b ;" "more than 8 labels" )
+    ( "block-word a label b label b label b label b label b label b label b label b label b label b label b label b label b ;" "more than 12 operations" )
+    ( "block-word a then b label x ;\n\nword f a end end word main 0 end" "'a'" )
+    let text n part pn in
+        "p.sl" "import stdlib.sl\nimport control.sl\n" text n str_cat " " str_cat write-scratch 2drop
+        "p.sl --no-cache -o p" comp code 1 assert=
+        err part pn assert-contains err "p.sl:" assert-contains
     end
 end
 

@@ -142,6 +142,7 @@ import l2s_cimport.sl
 
 # Compile-time code: its values, its machine code, match
 import l2s_ct.sl
+import l2s_blockwords.sl
 
 # Rewrites
 import l2s_rewrite.sl
@@ -206,6 +207,7 @@ word main l2s-main tr-report l2s-quit end noinline
 word read-source
     let input in
         tables-warm
+        bw-load
         "parse" tr-in
         pg-comes 1 !
         plg-list @ lint-want @ or if

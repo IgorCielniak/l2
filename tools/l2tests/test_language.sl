@@ -1569,7 +1569,7 @@ end
 test "taskgroup.sl: a task-group in code that runs in the compiler is an error"
     "tg" "import stdlib.sl\nimport taskgroup.sl\nword now task-group end end\nimmediate\nword main now 0 end" "-o tg" build
     code 1 assert=
-    err "a block with locals or exits (as task-group) cannot be in code that runs in the compiler" assert-contains
+    err "a block with exits (as task-group) cannot be in code that runs in the compiler" assert-contains
 end
 
 test "taskgroup.sl: --debug names the word whose error a group hands on"

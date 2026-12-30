@@ -973,6 +973,8 @@ word snippets-29
     "puts cr ct-control-pop drop" str_cat snip
     "ct-control-take" "" "\"x\" ct-control-frame-new ct-control-push \"x\" \"'x'\" ct-control-take \"type\" ct-control-get? "
     "puts cr" str_cat snip
+    "ct-block-define" "" "`unless branch_zero body jump over label body => label over ;` syntax>list ct-parser-inject "
+    "ct-block-define 1 puti cr" str_cat snip
     "ct-control-depth" "" "ct-control-depth \"x\" ct-control-frame-new ct-control-push ct-control-pop drop "
     "ct-control-depth - puti cr" str_cat snip
     "ct-control-register-override" "" "\"for\" ct-control-register-override \"for\" ct-control-unregister-override 1 puti "

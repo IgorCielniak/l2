@@ -8,7 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `V NAME-!` subtracts from a `let` local, `V p.x-!` from a field by the local's name and `V total-!` from a global, as `+!` adds; the fields of a `format` and of a `soa` have it too.
-- With control.sl loops can have names (`for i in`) and `loop-index`, and its blocks give the compiler's own errors at the compiler's places. For blocks of your own there is `ct-control-take`: it pops the innermost block, which must be of the type given.
+- `if`, `else`, `elif`, `for`, `while`, `do`, `begin` and `again` are written in L2 now: `stdlib/blocks.sl` says what each places, and the compiler reads it before a program. Programs are the same. `block-word` of control.sl makes words of your own that way (`unless`, `repeat ... until`), as fast as the language's; control.sl's old words (`ct-if-open`, `if-base`, ...) are gone. For blocks that need code there is `ct-control-take`: it pops the innermost block, which must be of the type given.
+- Fixed: `--check` told a wrong effect for a compile-time word with a `break` out of a `let` in a loop of control.sl's.
 - With scopes_builtin.sl `let` is its word in compile-time code too: a frame with `locals` can be pushed there.
 - Compiling with the two warnings below costs about 5 % instead of 15 %, and the rest of a compile is a little faster.
 - Two warnings are on by themselves now: memory that is freed twice, used after it was freed or not freed on one way through a word (`-W memory` adds what a loop never frees), and a result that may be 0 or an error used without a test (`maybe`). `-W no-memory` and `-W no-maybe` turn them off. Whether a word takes such a result, its effect says (`T|0`, `T|Errno`).

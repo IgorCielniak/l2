@@ -1502,6 +1502,9 @@ word ct-seq-in
             control-override? if
                 continue
             end
+            block-word? if
+                continue
+            end
             "=>" tok= if
                 9 ret
             end
@@ -1513,6 +1516,7 @@ word ct-seq-in
             "end" tok= if
                 # (a frame compile-time code opened here is closed first)
                 cgf-n @ sf > if
+                    bw-end? if continue end
                     cgf-n cgf-n @ 1 - !
                     cgf cgf-n @ CtFrame.[] let f:CtFrame in
                         f.map@ frame-close
@@ -1677,6 +1681,17 @@ word ctb-control-error-text
     let wa wn s in
         # (one compile-time code opened: its type)
         cgf-n @ cgf-floor @ > and-if ctb-n @ cgf cgf-n @ 1 - CtFrame.[] CtFrame.blocks@ <= end if
+            bw-top dup if
+                WordFrame.def@ bw-place let d:BlockWord l c in
+                    "inside '" tb-append d.type@ str-text tb-append "' block opened at " tb-append l tb-dec ":" tb-append c tb-dec
+                    s tb-take str-text dg-fn swap ! dg-fa swap !
+                    "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
+                    wa wn tb-append ", but the innermost open block is '" tb-append d.name@ str-text tb-append
+                    "' (opened at " tb-append l tb-dec ":" tb-append c tb-dec ")" tb-append
+                    s tb-take str-text ret
+                end
+            end
+            drop
             cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ let m:CtMap in
                 "inside '" tb-append m frame-type tb-append "' block opened at " tb-append m frame-place tb-append
                 s tb-take str-text dg-fn swap ! dg-fa swap !
@@ -7508,6 +7523,7 @@ end
 [* | i:int] -> [*, addr:ptr | n:int]
 word ctl-type-name
     let i in
+        ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if BlockWord.type@ str-text ret end drop
         ctl-fr i BlockFrame.[] BlockFrame.type@
         match
             [1] => "begin"
@@ -7552,7 +7568,12 @@ word frame-push
                 ret
             end
         end
-        popped-n 0 !
+        ct-target @ bw-popped @ 0 > and if
+            cgf-n cgf-n @ 1 + !
+            m bw-map frame-same? if -1 bw-popped+! ret end
+            cgf-n cgf-n @ 1 - !
+        end
+        popped-n 0 ! 0 bw-popped!
         m "line" map-lookup drop drop
         m "column" map-lookup drop drop
         let lk ck in
@@ -7566,7 +7587,8 @@ word frame-push
                 "[parser-control-frame-invalid] a block with exits (as task-group) cannot be in code that runs in the compiler: a compile-time word, an eval, the REPL" fail-tok
             end
             cgf cgf-n @ CtFrame.[] m frame-locals let f:CtFrame l in
-                m f.map! cg-mdepth @ f.matches! ctb-n @ f.blocks!
+                m f.map! cg-mdepth @ f.matches! ctb-n @ f.blocks! f.w.addr 0 WordFrame.def!
+                cg-wdepth @ f.lets!
                 cg-nloc @ f.nloc! cg-slot @ f.slot! let-nst @ f.nst! 0 f.cells!
                 l if
                     l frame-names f.cells!
@@ -7587,6 +7609,7 @@ word frame-push
         end
         ctl-fr ctl-n @ BlockFrame.[]
         dup m BlockFrame.frame!
+        dup BlockFrame.w.addr 0 WordFrame.def!
         dup 0 BlockFrame.type!
         dup -1 BlockFrame.given!
         dup BlockFrame.line.addr m "line" map-lookup drop swap drop !
@@ -7700,6 +7723,7 @@ end
 word frame-take
     "ct-control-take" cpop-string-for str-text "ct-control-take" cpop-string-for str-text
     let wa wn ta tn in
+        bw-top if bw-top-type ta tn s= if frame-pop ret end end
         ct-target @ if
             cgf-n @ cgf-floor @ > if cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ else 0 end
         elif ctl-n @ ctl-floor > if ctl-top-frame else 0 end
@@ -7722,6 +7746,8 @@ word frame-pop
         cgf-n @ cgf-floor @ <= if
             "[parser-control-underflow] ct-control-pop: control stack underflow" fail-tok
         end
+        # (a block word's: off, and back when it is pushed as it was)
+        bw-top if bw-map cgf-n cgf-n @ 1 - ! 1 bw-popped+! ret end
         cgf cgf-n @ 1 - CtFrame.[] CtFrame.cells@ if
             "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
         end
@@ -7790,6 +7816,7 @@ word frame-peek
         cgf-n @ cgf-floor @ <= if
             7 0 ret
         end
+        bw-top if 8 bw-map ret end
         8 cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ map-copy ret
     end
     ctl-n @ ctl-floor <= if
@@ -7832,6 +7859,7 @@ word asm-frame-exit
             i lo < if
                 0 ret
             end
+            ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if BlockWord.loop@ end if i isbreak bw-leave-asm 1 ret end
             ctl-fr i BlockFrame.[] BlockFrame.frame@
             let fm in
                 fm if
@@ -7861,6 +7889,19 @@ word asm-frame-exit
     end
 end
 
+# What a break or continue to the compile-time frame i leaves: the let blocks
+# and the matches inside it.
+[* | i:int] -> [*]
+word cg-leave-blocks
+    cgf swap CtFrame.[] let f:CtFrame in
+        cg-wdepth @ f.lets@ - pv-cop-leaves
+        cg-mdepth @ f.matches@ - for
+            "match_leave" pv-cop-add
+            21 ct-plain @ 48 shl rm-op
+        end
+    end
+end
+
 # The same in compile-time code being compiled.
 [* | isbreak:int] -> [* | bool]
 word cg-frame-exit
@@ -7871,14 +7912,17 @@ word cg-frame-exit
             i cg-loopf @ < if
                 0 ret
             end
+            cgf i CtFrame.[] CtFrame.w.addr WordFrame.def@ dup if BlockWord.loop@ end if
+                i cg-leave-blocks
+                i isbreak bw-leave-ct
+                1 ret
+            end
             cgf i CtFrame.[] CtFrame.map@
             let fm in
-                fm frame-loop-kind
+                fm if fm frame-loop-kind else 0 end
                 let fk in
                     fk if
-                        cg-mdepth @ cgf i CtFrame.[] CtFrame.matches@ - for
-                            21 ct-plain @ 48 shl rm-op
-                        end
+                        i cg-leave-blocks
                         fm isbreak fk frame-target
                         let ta tn in
                             isbreak fk 1 == and if

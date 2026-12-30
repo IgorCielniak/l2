@@ -1,147 +1,17 @@
-# Optional control-structure overrides for L2 parser defaults.
-# Import this file when you want custom compile-time implementations of
-# if/else/for/while/do instead of the compiler's built-in ones.
-# A `for NAME in` has its name read by the compiler: the loop is the next
-# for_begin's.
+# Words of a program's own that open, go on with and close blocks, as if and while do
+# (blocks.sl has the language's).
+#
+#   block-word unless   branch_zero body  jump over  label body   => label over ;
+#
+# block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD]
+#     OPERATION... [=> OPERATION...] ;
+#
+# says what is placed where the word is and, after the =>, where its block ends
+# (docs/reference/compile_time_api.md, ct-block-define).
 
-# Compile time: opens an if frame (a branch on zero to a new label).
+# Compile time: the block word defined by the text after it, to its `;`.
 [*] -> [*]
-word ct-if-open
-	"if_false" ct-label-new
-	dup "branch_zero" swap ct-op-emit
-	"if" ct-control-frame-new
-	swap "false" swap ct-control-set
-	nil "end" swap ct-control-set
-	dup "false" ct-control-get? "label" swap ct-control-add-close-op
-	ct-control-push
-end
-compile-only
-
-# Compile time: opens an if frame whose end is end_label (an else-if chain's).
-[* | end_label:any] -> [*]
-word ct-if-open-with-end
-	"if_false" ct-label-new
-	dup "branch_zero" swap ct-op-emit
-	"if" ct-control-frame-new
-	swap "false" swap ct-control-set
-	swap "end" swap ct-control-set
-	dup "false" ct-control-get? "label" swap ct-control-add-close-op
-	dup "end" ct-control-get? "label" swap ct-control-add-close-op
-	ct-control-push
-end
-compile-only
-
-# Compile time: `if` without the else-if chain handling.
-[*] -> [*]
-word if-base ct-if-open end
-immediate
-compile-only
-
-# Compile time: `if`, also continuing an elif's chain.
-[*] -> [*]
-word if
-	ct-control-depth 0 > if-base
-		ct-control-peek
-		dup "type" ct-control-get? "elif" string-equal? if-base
-			drop
-			ct-control-pop >r
-			r@ "end" ct-control-get? dup nil? if-base
-				drop "if_end" ct-label-new
-			end
-			ct-if-open-with-end
-			r> drop
-			exit
-		end
-		drop
-	end
-	ct-if-open
-end
-immediate
-compile-only
-
-# Compile time: the if frame's taken branch jumps to its end, and a frame
-# of TYPE ("else" or "elif") holds the branch after it.
-[* | type:any] -> [*]
-word ct-else-frame
-	"if" "'if'" ct-control-take >r
-	r@ "end" ct-control-get? dup nil? if-base
-		drop "if_end" ct-label-new
-	end
-	dup "jump" swap ct-op-emit
-	r@ "false" ct-control-get? "label" swap ct-op-emit
-	r> drop
-	swap ct-control-frame-new
-	swap "end" swap ct-control-set
-	dup "end" ct-control-get? "label" swap ct-control-add-close-op
-	ct-control-push
-end
-compile-only
-
-# Compile time: `else`: the if frame's taken branch jumps to its end.
-[*] -> [*]
-word else "else" ct-else-frame end
-immediate
-compile-only
-
-# Compile time: `elif`: as `else`, and the next `if` continues the chain,
-# which one `end` closes.
-[*] -> [*]
-word elif "elif" ct-else-frame end
-immediate
-compile-only
-
-# Compile time: `for`: a counted loop over the count on top.
-[*] -> [*]
-word for
-	"for_loop" ct-label-new
-	"for_end" ct-label-new
-	map-new
-	"loop" 3 pick map-set
-	"end" 2 pick map-set
-	"for_begin" swap ct-op-emit
-	"for" ct-control-frame-new
-	swap "end" swap ct-control-set
-	swap "loop" swap ct-control-set
-	dup "end" ct-control-get? >r
-	dup "loop" ct-control-get? >r
-	map-new
-	"loop" r> map-set
-	"end" r> map-set
-	"for_end" swap ct-control-add-close-op
-	"scope" 1 ct-control-set
-	ct-control-push
-end
-immediate
-compile-only
-
-# Compile time: `while`: opens the loop's test, until `do`.
-[*] -> [*]
-word while
-	"begin" ct-label-new
-	"end" ct-label-new
-	over "label" swap ct-op-emit
-	"while_open" ct-control-frame-new
-	swap "end" swap ct-control-set
-	swap "begin" swap ct-control-set
-	ct-control-push
-end
-immediate
-compile-only
-
-# Compile time: `do`: the loop runs while the test left a nonzero value.
-[*] -> [*]
-word do
-	"while_open" "'while'" ct-control-take >r
-	r@ "end" ct-control-get? "branch_zero" swap ct-op-emit
-	"while" ct-control-frame-new
-	r@ "begin" ct-control-get? "begin" swap ct-control-set
-	r@ "end" ct-control-get? "end" swap ct-control-set
-	dup "begin" ct-control-get? "jump" swap ct-control-add-close-op
-	dup "end" ct-control-get? "label" swap ct-control-add-close-op
-	"scope" 1 ct-control-set
-	r> drop
-	ct-control-push
-end
+word block-word ct-block-define end
 immediate
 compile-only
 
@@ -160,14 +30,3 @@ word control-override
 end
 immediate
 compile-only
-
-block-opener if
-block-opener for
-block-opener while
-
-control-override if
-control-override else
-control-override elif
-control-override for
-control-override while
-control-override do

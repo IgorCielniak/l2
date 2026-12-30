@@ -1173,6 +1173,7 @@ word lib-begin
     "top-list" grow-table top-list swap !
     st-grow
     asm-init
+    bw-load
     ndefs @ base-ndefs swap !
 end
 

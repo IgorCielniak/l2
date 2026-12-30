@@ -727,7 +727,7 @@ may add `line`/`column` fields.
   nothing.
 - `ct-control-take` `[*, type:any | wanted:any] -> [* | frame:any]`\
   Pop the innermost block's frame, which must be of that type. If it is not, the
-  error is the one the compiler's own keywords give, at the word being run:
+  error is the one the language's own words give, at the word being run:
   `'else' needs an open 'if', but the innermost open block is 'let' (opened at
   9:15)`, where wanted is the text after `an open` (`"'if'"`).
 - `ct-control-add-close-op` `[*, frame:a, op:any | data:any] -> [* | frame:a]`\
@@ -751,6 +751,60 @@ program (`stdlib/scopes_builtin.sl` uses them):
 The defers run before the close ops, and the locals go after them. Such a frame is
 closed by its `end` only (`ct-control-pop` is an error), and `locals` and `exits`
 are errors in compile-time code.
+
+#### Block words
+
+`if`, `else`, `elif`, `for`, `while`, `do`, `begin` and `again` are not built into
+the compiler: `stdlib/blocks.sl` says what each places, and the compiler reads that
+text before a program. With `import control.sl` a program defines its own the same
+way, and they cost no more than the language's:
+
+```l2
+import stdlib.sl
+import control.sl
+
+# `COND unless ... end`: the block runs when the value on top is zero.
+block-word unless as if   word not branch_zero if_false   => label if_false ;
+
+# `repeat ... COND until`: a loop with its test at the end.
+block-word repeat loop next done then until   label begin ;
+block-word until after repeat   label next branch_zero begin label done ;
+
+word main
+    0 unless "zero" puts else "not zero" puts end
+    3 repeat dup puti 1 - dup 0 == until drop cr
+    0
+end
+```
+
+```output
+zero
+321
+```
+
+- `block-word NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD] OP... [=> OP...] ;`\
+  The operations before `=>` are placed where the word is, those after it where the
+  block's `end` is.
+
+| Part | Says |
+|---|---|
+| `after TYPE` | the word goes on with the innermost block, which must be of that type (`else after if`). A name can have a definition for each type, and one without `after` for everywhere else |
+| `as TYPE` | the type of the block it opens (else its own name): `unless as if` takes an `else` |
+| `loop CONTINUE BREAK` | the block is a loop, and these are the labels `continue` and `break` go to. A `defer` in it runs at each turn |
+| `with LABEL...` | labels made now for the word that goes on with the block |
+| `then WORD` | `end` does not close the block: WORD goes on with it |
+| `label L`, `jump L`, `branch_zero L` | a label placed, a jump to it, a jump when the value on top is zero |
+| `for_begin L END`, `for_end L END` | the start and the turn of a counted loop |
+| `word NAME` | a call of NAME |
+
+A label belongs to the block: the word that goes on with it means the same label by
+the same name. A name that is new, or one it places again, is a new label. A word
+that goes on with a block and has no operation after `=>` and no `then` closes it. A
+later definition of a name (for the same type) takes the place of the one before it.
+A word has at most 8 labels and 12 operations. `ct-block-define` is the same as a
+compile-time word: it reads the text after it, to the `;`.
+
+Blocks that need code of their own are frames pushed with `ct-control-push`.
 
 - `ct-scope-on-exit` `[* | tokens:any] -> [*]`\
   The tokens are compiled wherever the innermost scope is left (its

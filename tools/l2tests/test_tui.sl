@@ -1058,7 +1058,7 @@ end
 
 test "l2docs: the kinds (kind:, the kind bar)"
     "kind:ct while" l2docs ok
-    out "while " assert-starts-with out "stdlib/control.sl:" assert-contains
+    out "while " assert-starts-with out "stdlib/blocks.sl:" assert-contains
     "kind:const AF_UNIX" l2docs ok
     out "AF_UNIX " assert-starts-with
     "kind:struct" l2docs ok

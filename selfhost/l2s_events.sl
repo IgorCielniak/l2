@@ -2013,7 +2013,7 @@ word ct-builtin-id
         ["ct-definition-body-by-name"] => 158
         ["ct-control-frame-new"] => 160 ["ct-control-set"] => 161 ["ct-control-get"] => 162
         ["ct-control-get?"] => 163 ["ct-control-add-close-op"] => 164 ["ct-control-push"] => 165
-        ["ct-control-pop"] => 166 ["ct-control-take"] => 454 ["ct-control-peek"] => 167 ["ct-control-depth"] => 168
+        ["ct-control-pop"] => 166 ["ct-control-take"] => 454 ["ct-block-define"] => 455 ["ct-control-peek"] => 167 ["ct-control-depth"] => 168
         ["ct-label-new"] => 169 ["ct-op-emit"] => 170 ["ct-parser-register-block-opener"] => 171
         ["ct-control-register-override"] => 172 ["ct-control-unregister-override"] => 173
         ["ct-parser-last-line"] => 174
@@ -3254,7 +3254,7 @@ word add-builtins
         "CT _meta-runtime-source ct-control-add-close-op ct-control-depth " pa pn l add-builtin-names
         "ct-control-frame-new ct-control-get ct-control-get? ct-control-peek " pa pn l add-builtin-names
         "ct-control-pop ct-control-push ct-control-register-override ct-control-set " pa pn l add-builtin-names
-        "ct-control-take " pa pn l add-builtin-names
+        "ct-control-take ct-block-define " pa pn l add-builtin-names
         "ct-control-unregister-override ct-definition-asm ct-definition-asm-by-name " pa pn l add-builtin-names
         "ct-definition-body ct-definition-body-by-name ct-definition-candidates " pa pn l add-builtin-names
         "ct-definition-clone ct-definition-clone-by-name ct-definition-effect " pa pn l add-builtin-names
@@ -5276,7 +5276,7 @@ word ct-builtin
         [163] => 0 b-control-get
         [164] => b-add-close-op
         [165] => "ct-control-push" cpop-frame frame-push
-        [166] => 8 frame-pop cpush [454] => 8 frame-take cpush
+        [166] => 8 frame-pop cpush [454] => 8 frame-take cpush [455] => b-block-define
         [167] => frame-peek cpush
         [168] => frame-depth cpush-int
         [169] => b-label-new

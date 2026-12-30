@@ -366,7 +366,7 @@ word compile-text
                 alias-len @
                 let oal in
                     alias-len 0 !
-                    start src-free @ ns-rename-file
+                    start src-free @ raw-texts ns-rename-file
                     drop start!
                     alias-len oal !
                 end
@@ -2406,6 +2406,18 @@ word repl-run
     repl-loop
 end
 
+# The input is a definition with text in its body (raw-texts): 1 when its `end`
+# is not there yet, -1 when it is; 0 when it is none.
+[*, a:ptr | n:int] -> [* | int]
+word rp-text-open
+    over + over
+    let a e t in
+        while t e < and-if t u8@ 32 > end do 1 t+! end
+        t a == or-if a e a t rt-opens? not end if 0 ret end
+        a e line-end 1 + e min e 0 rt-end-line if -1 else 1 end
+    end
+end
+
 # The prompt, until the input ends.
 [*] -> [*]
 word repl-loop
@@ -2445,7 +2457,9 @@ word repl-loop
                     ln 1 + qn+!
                     more if continue end
                 end
-                qa qn repl-depth 0 > if continue end
+                # (a definition with text in its body is whole at its `end` line)
+                qa qn rp-text-open dup 0 > if drop continue end
+                0 == and-if qa qn repl-depth 0 > end if continue end
                 # (an effect: its word comes yet)
                 qa qn rp-past-effect rp-trim nip 0 == qa qn rp-trim nip 0 > and qa qn rp-open-bracket? or if continue end
                 qa qn rp-note? if 0 qn! continue end

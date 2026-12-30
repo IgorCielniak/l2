@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - http_server.sl: an HTTP/1.1 server for the internet, a task a connection, with limits for size, time and connections, answers in pieces, files and a clean end; http_head.sl reads its requests strictly, http_tls.sl adds HTTPS, http_workers.sl several processes and new versions without a lost request. See [docs/reference/stdlib.md](docs/reference/stdlib.md#a-web-server-http_serversl).
+- A library's defining word can have text of another language in its body, HTML for example, with L2 code in `{ }`: `"page NAME text" ct-parser-register-definition-form`. The library gets strings and tokens with their places in the file. See [docs/reference/compile_time_api.md](docs/reference/compile_time_api.md#text-in-a-definition).
+- Fixed: the line and column of a part of a string literal (`token-slice`) were wrong after a line end in it.
 - users.sl: `become_user` gives root's rights up for good, `user_group_id` is a user's own group.
 - taskgroup.sl: `cancel_task` cancels a task of a group from outside. A task of async.sl has larger stacks (OpenSSL's handshake did not fit); they take memory only where they are used.
 - match_pattern.sl: patterns of your own for `match`, made in a line (`match-pattern re str str regex_matches?`) and used as `[re "[0-9]+" | "none"] =>`; it has `starts`, `ends`, `contains`, `above` and `below`. See [docs/reference/control.md](docs/reference/control.md#patterns-of-your-own-in-a-match).

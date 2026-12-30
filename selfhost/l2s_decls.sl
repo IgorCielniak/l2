@@ -3634,7 +3634,7 @@ word ns-rename-text
                                     # (>NAME's is after the >)
                                     h.derived@ dup if 1 - end
                                     let at in
-                                        last a at + over - src-append
+                                        last a at + over - rt-append
                                         # (not in the file: its origins skip it)
                                         ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
                                         ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
@@ -3651,7 +3651,7 @@ word ns-rename-text
                     end
                 end
             again
-            last e over - src-append
+            last e over - rt-append
         end
         end
         out src-free @
@@ -3664,4 +3664,33 @@ word src-append
     dup src-free @ + >r
     src-free @ swap copy-bytes
     src-free r> !
+end
+
+# The bytes put in the text at src-free.
+[*, addr:ptr | n:int] -> [*]
+word rt-insert
+    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+    ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! over Text.len!
+    ains-n ains-n @ 1 + !
+    src-append
+end
+
+# The bytes of a text appended, and what is noted as put in there.
+[*, addr:ptr | n:int] -> [*]
+word rt-append
+    ains-n @ 0 == if src-append ret end
+    let a n in
+        a ains-index
+        let i in
+            while i ains-at dup a u< not swap a n + u< and do
+                # (those of the text itself come before the new ones)
+                ains-tab @ i Text.[] Text.at@ a - src-free @ +
+                ains-tab @ i Text.[] Text.len@
+                ains-tab @ ains-n @ Text.[] dup rot Text.len! swap Text.at!
+                ains-n ains-n @ 1 + !
+                1 i+!
+            end
+        end
+        a n src-append
+    end
 end

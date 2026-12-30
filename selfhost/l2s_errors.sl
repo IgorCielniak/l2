@@ -1929,6 +1929,11 @@ word b-token-slice
                     tv.at@ if
                         tv.at@ from + pc.at!
                         to from - pc.len!
+                        # (its line and column in a file: a string may have
+                        # lines before it, and bytes that were put in)
+                        pc.at@ dup addr-file let p f:File in
+                            f if f p file-line-of pc.line! p col-of pc.col! end
+                        end
                     end
                     # (one ct-tokenizer-run read: its sub-span; one made from
                     # an origin keeps it)

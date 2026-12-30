@@ -1571,7 +1571,7 @@ differently can be made to take a part of one request for another one. It can be
 
 ### HTTPS
 
-```sl
+```
 import http_tls.sl
 
 s "0.0.0.0" 443 "cert.pem" "key.pem" &answer https_listen not if 1 exit end
@@ -1584,7 +1584,7 @@ The program is linked with OpenSSL then. Without the import it is not.
 
 A server uses one processor. `http_workers.sl` starts one for each:
 
-```sl
+```
 import http_workers.sl
 
 s "0.0.0.0" 80 &answer http_listen

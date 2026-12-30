@@ -1,0 +1,18 @@
+<p class="a">don't "quote" \n # {{ } { x
+
+it's me
+</p> @
+<p title="it's @1 \o/">
+ada
+ @2 
+}
+@3</p> # not a comment
+
+<b>{{x}}</b> { } {}
+  
+<i>@4</i>
+
+ end
+        "@5"
+deep
+mine

@@ -3136,7 +3136,7 @@ word file-text
             # (its private names, an alias's, an only's: see ns-names)
             file rec !
             rec start stop fe-header not if
-                start stop ns-rename-file
+                start stop raw-texts ns-rename-file
                 stop! start!
             else
                 1 pi-lines!

@@ -1009,6 +1009,8 @@ rewrites); they are never turned back into source text.
   to the first `end` after it, as a `struct`, and
   `ct-parser-collect-definitions` takes it whole. A form with blocks inside
   is a block opener (`ct-parser-register-block-opener`).\
+  With `text` last (`"page NAME text"`) the definition's body is text of any
+  kind, which L2 does not read: see [Text in a definition](#text-in-a-definition).\
   Call it in a word the library runs (`compile-time my-forms`), the string
   written right before it: a file's names are looked at before its imports
   are read, and the compiler finds the call in the library's text.
@@ -1033,6 +1035,35 @@ rewrites); they are never turned back into source text.
   LIFO order: commit and rollback push 1 for the open topmost
   session and 0, changing nothing, for any other session. They do
   not undo definitions, rewrites, or other side effects.
+
+### Text in a definition
+
+A form declared with `text` last has a body in another language, HTML for
+example, with L2 code in it:
+
+```
+"page NAME text" ct-parser-register-definition-form
+"page" ct-parser-register-block-opener
+
+page greeting(name:str)
+    <p class="big">Don't panic, {name}! # 1</p>
+end
+```
+
+- It starts at the beginning of a line, or of an indented one in a `private`
+  block: the form's word, a name, and maybe values in `( )`, which may go on
+  over lines. The body starts on the next line.
+- It ends at the first line with nothing but `end` on it, at the same column.
+- In it, quotes, `#`, `\` and all else are plain text. `{` starts code, up to
+  its `}`. A `{` before a blank or a `}` is text, and so is `{{`.
+
+The library's word reads the text as string literals and the code as tokens:
+here `greeting ( name:str ) "    <p class=\"big\">Don't panic, " { name } "! # 1</p>" end`.
+(`{{` stays as it is in the string.) A token's place, that of a part of a
+string too (`token-slice`), is the one in the file, so an error can point at
+the character. Names in the code are names of the file: private ones and those
+of an `import ... as` work. In a text without `end`, or code without `}`, the
+error is `syntax-unterminated-text`.
 
 ## Tokenizer and source cursor
 

@@ -394,6 +394,7 @@ end
 [*, start:any, end:any | file:File] -> [*, start:any | end:any]
 word live-rename-file
     let s e old in
+        s e raw-texts e! s!
         old if old live-raw else 0 0 end
         let ra rn in
             rn 0 == if s e ns-rename-file ret end

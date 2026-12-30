@@ -388,6 +388,173 @@ word form-only
     end
 end
 
+# ---- Text in a form's body --------------------------------------------------
+#
+# A form with `text` after its NAME (`"page NAME text"`) has text between the
+# line it starts on and the `end` that stands alone at its column.  Before all
+# else reads the file, that text is put in quotes, with a \ before a " and a \ in
+# it, so to every reader it is strings: only bytes are put in (ains-tab), and
+# places stay those of the file.  `{` with neither a blank nor a brace after it
+# starts code, up to its `}`: that stays outside of the strings, so
+#   <a href="{r.name}">     is     "<a href=\"" {r.name} "\">"
+
+# An error of the text at p.
+[*, p:ptr, n:int, msg:ptr | len:int] -> [*]
+word rt-fail
+    let p n m mn in
+        tok p ! tok-len n ! tok-line file @ p file-line-of !
+        m mn fail-here
+    end
+end
+
+# Past the code that starts at the { at p.
+[*, p:ptr | e:ptr] -> [* | end:ptr]
+word rt-code-end
+    over 0
+    let p e from depth in
+        while p e < do
+            p u8@
+            let c in
+                1 p+!
+                c '{' == if 1 depth+!
+                elif c '}' == if
+                    -1 depth+!
+                    depth 0 == if p ret end
+                elif c '#' == if
+                    while p e < and-if p u8@ '\n' != end do 1 p+! end
+                elif c '"' == if
+                    while p e < and-if p u8@ '"' != end do p u8@ '\\' == if 2 else 1 end p+! end
+                    1 p+!
+                elif c '\'' == if
+                    p u8@ '\\' == if 1 p+! end
+                    2 p+!
+                end
+            end
+        end
+        from 1 "[syntax-unterminated-text] the code that starts here has no `}`" rt-fail
+        e
+    end
+end
+
+# The text s..t of a body, its strings and code.
+[*, s:ptr | t:ptr] -> [*]
+word rt-body
+    let s t in
+        s t >= if ret end
+        # (its last line's end stays outside)
+        -1 t+!
+        "\"" rt-insert
+        s let p in
+            while p t < do
+                p u8@
+                let c in
+                    c is? ['"' | '\\'] if
+                        s p over - src-append "\\" rt-insert p s! 1 p+!
+                    elif c '{' == p 1 + t < and if
+                        p 1 + u8@ let k in
+                            k '{' == if 2 p+!
+                            elif k '}' == k is_space? or if 1 p+!
+                            else
+                                s p over - src-append "\" " rt-insert
+                                p t rt-code-end let q in p q over - src-append q s! q p! end
+                                " \"" rt-insert
+                            end
+                        end
+                    else 1 p+! end
+                end
+            end
+        end
+        s t over - src-append
+        "\"" rt-insert
+        t 1 src-append
+    end
+end
+
+# The start of the line that ends a body: `end` alone at that column (0: none).
+[*, p:ptr, e:ptr | col:int] -> [* | line:ptr]
+word rt-end-line
+    let p e col in
+        while p e < do
+            p col + 3 + e <= and-if p col + 3 "end" s= end if
+                0 while dup col < and-if p over + u8@ ' ' == end do 1 + end
+                col == p col + 3 + e ns-alone? and if p ret end
+            end
+            p e line-end 1 + p!
+        end
+        0
+    end
+end
+
+# The word at a line's start opens a text: a form's with `text`, a name after it.
+[*, lo:ptr, e:ptr, s:ptr | t:ptr] -> [* | bool]
+word rt-opens?
+    let lo e s t in
+        # (a name after it on the line, and nothing or its values after that)
+        t e < and-if t u8@ ' ' == end not if 0 ret end
+        t let p in
+            while p e < and-if p u8@ ' ' == end do 1 p+! end
+            p e < and-if p u8@ dup is_alpha? swap '_' == or end not if 0 ret end
+            while p e < and-if p u8@ dup 32 > swap '(' != and end do 1 p+! end
+            p e < and-if p u8@ '(' != end and-if p e ns-alone? not end if 0 ret end
+        end
+        s t over - form-of dup 0 == file @ 0 != and if 2drop lo e s t over - form-look end
+        let d dn in dn 5 > and-if d dn + 5 - 5 " text" s= end end
+    end
+end
+
+# The file's text with the texts of its forms in quotes, written after it; as it
+# is when it has none.
+[*, start:ptr | end:ptr] -> [*, start:ptr | end:ptr]
+word raw-texts
+    src-free @ 2 pick dup 0
+    let lo e out p last priv in
+        while p e < do
+            p
+            let s in
+                priv if while s e < and-if s u8@ ' ' == end do 1 s+! end end
+                s e < and-if s u8@ is_alpha? end if
+                    s while dup e < and-if dup u8@ 32 > end do 1 + end
+                    let t in
+                        s p == if
+                            s t over - "private" s= if 1 priv!
+                            elif s t over - "end" s= if 0 priv! end
+                        end
+                        # (most lines that start with a word)
+                        s t over - "word" s= not and-if lo e s t rt-opens? end if
+                            # (its values may go on over lines)
+                            t 0
+                            let q depth in
+                                while q e < and-if q u8@ '\n' != depth 0 > or end do
+                                    q u8@ '#' == if q e line-end q! continue end
+                                    q u8@ dup '(' == if 1 depth+! end ')' == if -1 depth+! end
+                                    1 q+!
+                                end
+                                1 q+!
+                                q e s p - rt-end-line
+                                let z in
+                                    z 0 == if
+                                        s t over - "[syntax-unterminated-text] this text has no `end` alone on a line at its column" rt-fail
+                                        lo e ret
+                                    end
+                                    last q over - src-append
+                                    q z rt-body
+                                    z last! z p!
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            p e line-end 1 + p!
+        end
+        last lo == if lo e ret end
+        last e over - src-append
+        out src-free @
+    end
+end
+
+# ---- The tokens of a definition ---------------------------------------------
+
 # The next token added to the list (0: the input ended).
 [* | list:CtList] -> [* | ok:bool]
 word df-next

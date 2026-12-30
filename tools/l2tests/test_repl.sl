@@ -118,6 +118,19 @@ test "a let block over lines"
     end
 end
 
+test "text in a definition's body, up to its `end` line"
+    "--repl" pty-start
+    let p in
+        p "import tests/general/import_helpers/text_def.sl\r" pty-send
+        p "page note()\r" pty-send
+        p "  it's \"so\" {6 7 * puti} # if\r" pty-send
+        p "end\r" pty-send
+        p "note\r" pty-send
+        p pty-text "it's \"so\" \n42 # if" assert-contains
+        p pty-end 0 assert=
+    end
+end
+
 test "the history kept between sessions"
     "--repl" pty-start
     let p in

@@ -1598,6 +1598,10 @@ struct CtFrame
     field map CtMap*
     field matches int       # the matches open at it
     field blocks int        # the compiler's own blocks open at it (ctb-n)
+    field cells int         # its locals' cells (0: it has none), and what was before them:
+    field nloc int          # cg-nloc
+    field slot int          # cg-slot
+    field nst int           # let-nst
 end
 
 # A label of it (cg-labs), and an operation going to one (cg-lfix).

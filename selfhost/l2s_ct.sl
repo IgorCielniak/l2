@@ -1514,7 +1514,10 @@ word ct-seq-in
                 # (a frame compile-time code opened here is closed first)
                 cgf-n @ sf > if
                     cgf-n cgf-n @ 1 - !
-                    cgf cgf-n @ CtFrame.[] @ frame-close
+                    cgf cgf-n @ CtFrame.[] let f:CtFrame in
+                        f.map@ frame-close
+                        f.cells@ if f.nloc@ f.slot@ f.nst@ ct-let-leave end
+                    end
                     continue
                 end
                 0 ret
@@ -1576,6 +1579,15 @@ word elif-no-if-ct
         s tb-take str-text fail-here
     end
 end noreturn
+
+# LINE:COLUMN of the block compile-time code opened.
+[* | map:CtMap] -> [*, addr:ptr | n:int]
+word frame-place
+    ct-tb-n @ let m s in
+        m "line" map-lookup drop nip tb-dec ":" tb-append m "column" map-lookup drop nip tb-dec
+        s tb-take str-text
+    end
+end
 
 # The ending the block wanted; another is an error, at the token.
 [*, ending:int | wanted:int] -> [*]
@@ -1663,6 +1675,17 @@ word ctb-control-error ctb-control-error-text fail-here end noreturn
 word ctb-control-error-text
     ct-tb-n @
     let wa wn s in
+        # (one compile-time code opened: its type)
+        cgf-n @ cgf-floor @ > and-if ctb-n @ cgf cgf-n @ 1 - CtFrame.[] CtFrame.blocks@ <= end if
+            cgf cgf-n @ 1 - CtFrame.[] CtFrame.map@ let m:CtMap in
+                "inside '" tb-append m frame-type tb-append "' block opened at " tb-append m frame-place tb-append
+                s tb-take str-text dg-fn swap ! dg-fa swap !
+                "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
+                wa wn tb-append ", but the innermost open block is '" tb-append m frame-type tb-append
+                "' (opened at " tb-append m frame-place tb-append ")" tb-append
+                s tb-take str-text ret
+            end
+        end
         ctb-n @ ctb-floor @ <= if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
@@ -2304,6 +2327,37 @@ word ct-let-plus
     end
 end
 
+# The frame of a let block's cells entered (its locals from that one on, its
+# cells after that slot).
+[*, first:int, slot:int | cells:int] -> [*]
+word ct-let-enter
+    let onl os cells in
+        pv-c? if
+            ct-tb-n @ "__with_enter_" tb-append cells tb-dec pv-cop-made
+            cells for
+                ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec pv-cop-made
+                "swap" pv-cop-add "!" pv-cop-add
+            end
+            pv-lg @ if onl ct-let-notes end
+        end
+        8 os 65536 * cells + cg-op
+        cg-wdepth cg-wdepth @ 1 + !
+        cg-slot os cells + !
+        cg-slot @ cg-slots @ > if
+            cg-slots cg-slot @ !
+        end
+    end
+end
+
+# It left: the locals, the cells and the stores' notes as they were.
+[*, first:int, slot:int | stores:int] -> [*]
+word ct-let-leave
+    "__with_leave" pv-cop-add
+    27 0 cg-op
+    cg-wdepth cg-wdepth @ 1 - !
+    let-nst! cg-slot swap ! cg-nloc swap !
+end
+
 # `let NAMES in ... end` in compile-time code.
 [*] -> [*]
 word ct-let
@@ -2326,28 +2380,12 @@ word ct-let
         end
         ctb-top
         let b:CtBlock in tok-at b.col! b.line! end
-        pv-c? if
-            ct-tb-n @ "__with_enter_" tb-append cells tb-dec pv-cop-made
-            cells for
-                ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec pv-cop-made
-                "swap" pv-cop-add "!" pv-cop-add
-            end
-            pv-lg @ if onl ct-let-notes end
-        end
-        8 os 65536 * cells + cg-op
-        cg-wdepth cg-wdepth @ 1 + !
-        cg-slot os cells + !
-        cg-slot @ cg-slots @ > if
-            cg-slots cg-slot @ !
-        end
+        onl os cells ct-let-enter
         cg-else @
         cg-else -1 !
         ct-seq 0 ct-expect
         cg-else swap !
-        "__with_leave" pv-cop-add
-        27 0 cg-op
-        cg-wdepth cg-wdepth @ 1 - !
-        cg-nloc onl ! cg-slot os ! nst let-nst!
+        onl os nst ct-let-leave
     end
     ctb-pop
 end
@@ -6622,8 +6660,8 @@ end
 word control-override?
     tok @ tok-len @ override-index
     dup 0 < if drop 0 ret end
-    # (compile-time code has the compiler's own let, and no defer)
-    dup 5 > ct-target @ and if drop 0 ret end
+    # (no defer and no arena-scope are in compile-time code)
+    dup 6 > ct-target @ and if drop 0 ret end
     find-word over 1 swap shl
     dup ovr-pend @ band swap 16 shl ovr-pend @ band
     let ix e pend named in
@@ -7518,13 +7556,17 @@ word frame-push
         end
         ct-target @ if
             # ("scope" says nothing here: no defer is in compile-time code)
-            m frame-locals m frame-scope? 2 == or if
-                "[parser-control-frame-invalid] a block with locals or exits (as task-group) cannot be in code that runs in the compiler: a compile-time word, an eval, the REPL" fail-tok
+            m frame-scope? 2 == if
+                "[parser-control-frame-invalid] a block with exits (as task-group) cannot be in code that runs in the compiler: a compile-time word, an eval, the REPL" fail-tok
             end
-            cgf cgf-n @ CtFrame.[]
-            dup m CtFrame.map!
-            dup cg-mdepth @ CtFrame.matches!
-            ctb-n @ CtFrame.blocks!
+            cgf cgf-n @ CtFrame.[] m frame-locals let f:CtFrame l in
+                m f.map! cg-mdepth @ f.matches! ctb-n @ f.blocks!
+                cg-nloc @ f.nloc! cg-slot @ f.slot! let-nst @ f.nst! 0 f.cells!
+                l if
+                    l frame-names f.cells!
+                    f.nloc@ f.slot@ f.cells@ ct-let-enter
+                end
+            end
             cgf-n cgf-n @ 1 + !
             ret
         end
@@ -7607,7 +7649,7 @@ end
 # the cells they take.
 [* | tokens:CtList] -> [* | cells:any]
 word frame-names
-    tok @ tok-len @ tok-line @ nlocals @ 0
+    tok @ tok-len @ tok-line @ ct-target @ if cg-nloc else nlocals end @ 0
     let l t n tl first cells in
         l @ for
             l l @ r@ - list-at val@
@@ -7618,7 +7660,7 @@ word frame-names
                 v.len@ tok-len @ == if v.place@ tok-len @ tok @ tok-len @ s= if tok v.place@ ! end end
                 tok-line v.line@ !
             end
-            cells first let-name cells+!
+            cells first ct-target @ if ct-let-name else let-name end cells+!
         end
         tok t ! tok-len n ! tok-line tl !
         cells
@@ -7641,9 +7683,7 @@ end
 [* | map:CtMap] -> [*, addr:ptr | n:int]
 word frame-elif-error
     ct-tb-n @ let m s in
-        "[parser-control-mismatch] 'elif' at " tb-append m "line" map-lookup drop nip tb-dec
-        ":" tb-append m "column" map-lookup drop nip tb-dec
-        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append "': write 'elif <condition> if <body>'" tb-append
+        "[parser-control-mismatch] 'elif' at " tb-append m frame-place tb-append " has no 'if' before this '" tb-append tok @ tok-len @ tb-append "': write 'elif <condition> if <body>'" tb-append
         s tb-take str-text
     end
 end
@@ -7675,6 +7715,9 @@ word frame-pop
     ct-target @ if
         cgf-n @ cgf-floor @ <= if
             "[parser-control-underflow] ct-control-pop: control stack underflow" fail-tok
+        end
+        cgf cgf-n @ 1 - CtFrame.[] CtFrame.cells@ if
+            "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
         end
         cgf-n cgf-n @ 1 - !
         cgf cgf-n @ CtFrame.[] CtFrame.map@ map-copy ret

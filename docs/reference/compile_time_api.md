@@ -842,11 +842,11 @@ are errors in compile-time code.
 - `ct-control-register-override` `[* | name:any] -> [*]`\
   `ct-control-unregister-override` `[* | name:any] -> [*]`\
   Route `if`, `else`, `elif`, `for`, `while`, `do`, `let`, `defer` or `arena-scope`
-  (only these) to the immediate word of that name; compile-time code
-  keeps the compiler's own let. While registered, a missing, runtime-only, or
+  (only these) to the immediate word of that name; `defer` and `arena-scope` are
+  not in compile-time code. While registered, a missing, runtime-only, or
   non-immediate handler is an error; it never falls back to the
-  built-in. A `for` with a name, `for NAME in`, is always the
-  compiler's own.
+  built-in. The name of a `for NAME in` is read by the compiler: the loop is
+  the one of the next `for_begin` operation.
 
 ## Parser stream
 

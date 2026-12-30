@@ -271,6 +271,42 @@ test-each "control.sl's loops with names, loop-index and the ways out of them, a
     end
 end
 
+# let in compile-time code: in loops left early, one in the other, a str's.
+[*] -> [*, addr:ptr | len:int]
+word ct-lets
+    "[*, a:int | b:int] -> [* | int]
+word mixed
+  let a b:int in
+    0 a for i in
+      b let c in
+        i 2 == if c 2 == if continue end end
+        i 4 == if break end
+        i c * 7 2 rot let e:str d in d e.len + + end
+      end
+    end
+    a b + let s in s 1 s+! s + + end
+  end
+end compile-only
+[* | n:int] -> [* | int]
+word inner let n in n 3 > if n let m in m 100 + ret end end 0 while dup n < do 1 + let k in k end end end end compile-only
+[*, n:int | m:int] -> [* | int]
+word shadow let n m in n let n in n 1 + n! n m + end n + end end compile-only
+[*] -> [*]
+word show \"literal\" 6 5 mixed ct-op-emit \"literal\" 9 inner ct-op-emit \"literal\" 2 inner ct-op-emit \"literal\" 4 5 shadow ct-op-emit end immediate compile-only
+word main show puti cr puti cr puti cr puti cr 0 end
+"
+end
+
+test-each "let in compile-time code written in L2, as the compiler's own"
+    ( "" "" ) ( "" "--debug" ) ( "import scopes_builtin.sl" "" ) ( "import scopes_builtin.sl" "--debug" )
+    ( "import control.sl\nimport scopes_builtin.sl" "" ) ( "import control.sl\nimport scopes_builtin.sl" "-O3" )
+    let head hn flags nf in
+        "p.sl" "import stdlib.sl\n" head hn str_cat "\n" str_cat ct-lets str_cat write-scratch 2drop
+        "p.sl --no-cache -o p " flags nf str_cat comp ok
+        "p" exe-out "14\n2\n109\n61\n" assert-str=
+    end
+end
+
 test-each "an error in control.sl's blocks is the one of the compiler's own, and the rest is still read"
     ( "word f 1 if 5 let w in w drop else 2 drop end end end" )
     ( "word f 3 for else end end" )

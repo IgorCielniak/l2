@@ -350,8 +350,8 @@ end
 `import scopes_builtin.sl` (imported by nothing else) makes the three forms words
 written with the compile-time API, as `control.sl` writes `if` and the loops. A
 program builds to the same code with the same messages either way
-(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so). The compiler's own
-forms stay the default, and compile-time code always has the compiler's own `let`.
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so), and `let` is this
+word in compile-time code too. The compiler's own forms stay the default.
 
 A definition of one of the names after the import takes its place. It is an
 immediate word that opens a block with `ct-control-push` (its frame's `locals`,

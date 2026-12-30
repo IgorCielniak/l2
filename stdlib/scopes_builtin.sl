@@ -7,8 +7,7 @@
 #
 # It imports nothing, and is imported by nothing in the stdlib: a program
 # opts in.  A definition of one of the names made after the import takes
-# its place (docs/reference/locals.md has a defer that logs).  Compile-time code
-# keeps the compiler's own let.
+# its place (docs/reference/locals.md has a defer that logs).
 
 # The token NAME:KIND with the types in brackets after it, `xs:List(Person)`.
 [* | token:any] -> [* | token:any]

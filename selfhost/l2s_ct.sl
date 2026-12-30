@@ -6768,6 +6768,10 @@ word label-new-num
             num pv-lmc @ < if pv-lm @ num 8 * + @ 32 shr else 0 end
             let k in
                 k 0 > k 13 < and and-if k pv-prefix a n s= end if
+                    # (the count went back at the prompt: those past it are gone)
+                    while lbl-ren-n @ 0 > and-if lbl-ren @ lbl-ren-n @ 1 - 8 * + @ num >= end do
+                        lbl-ren-n lbl-ren-n @ 1 - !
+                    end
                     lbl-ren lbl-ren-c lbl-ren-n @ pv-ensure
                     lbl-ren @ lbl-ren-n @ 8 * + num !
                     lbl-ren-n lbl-ren-n @ 1 + !
@@ -6783,12 +6787,14 @@ end
 [* | id:int] -> [* | bool]
 word label-renamed?
     lbl-ren-n @ 0 == if drop 0 ret end
-    let id in
-        0
-        let i in
-            while i lbl-ren-n @ < do
-                lbl-ren @ i 8 * + @ id == if 1 ret end
-                1 i+!
+    # (the numbers go up)
+    0 lbl-ren-n @ let id lo hi in
+        while lo hi < do
+            lo hi + 2 / let mid in
+                lbl-ren @ mid 8 * + @ let k in
+                    k id == if 1 ret end
+                    k id < if mid 1 + lo! else mid hi! end
+                end
             end
         end
         0

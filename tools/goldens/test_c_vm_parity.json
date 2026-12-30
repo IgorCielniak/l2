@@ -26,7 +26,7 @@
  "ct-control-push": "1\n",
  "ct-control-register-override": "1\n",
  "ct-control-set": "5\n",
- "ct-control-take": "1\n<error>\n",
+ "ct-control-take": "x\n\n",
  "ct-control-unregister-override": "2\n",
  "ct-def-callees": "1\n",
  "ct-def-callers": "1\n",

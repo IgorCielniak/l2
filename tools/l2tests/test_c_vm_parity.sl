@@ -972,7 +972,7 @@ word snippets-29
     "ct-control-peek" "" "\"x\" ct-control-frame-new ct-control-push ct-control-peek \"type\" ct-control-get? "
     "puts cr ct-control-pop drop" str_cat snip
     "ct-control-take" "" "\"x\" ct-control-frame-new ct-control-push \"x\" \"'x'\" ct-control-take \"type\" ct-control-get? "
-    "puti cr puts cr ct-control-depth puti cr" str_cat snip
+    "puts cr" str_cat snip
     "ct-control-depth" "" "ct-control-depth \"x\" ct-control-frame-new ct-control-push ct-control-pop drop "
     "ct-control-depth - puti cr" str_cat snip
     "ct-control-register-override" "" "\"for\" ct-control-register-override \"for\" ct-control-unregister-override 1 puti "

@@ -7,7 +7,7 @@
 # mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
 # in a build directory, whose meta file asks for none of compile_only,
 # expect_compile_error, expected_exit, args, compile_args, libs,
-# native_only, use_l2, nor sets ct_run_main false.  (Not process_late: how often it
+# native_only, use_l2, nor has --leak-check in skip_flags, nor sets ct_run_main false.  (Not process_late: how often it
 # opens /proc's files while it waits depends on the machine's load; nor
 # async_uring_test and async_uring_cancel_test: how many files they open does,
 # and whether there is a ring; test_async_uring looks at them.)  Each
@@ -46,6 +46,7 @@ word programs
                     m "libs" meta? not and
                     m "native_only" meta? not and
                     m "use_l2" meta? not and
+                    m "skip_flags" json_get dup if "--leak-check" json_get end 0 == and
                     m "ct_run_main" json_get dup 0 == if drop 1 else json_bool end and
                     t tn ".c" with-suffix exists? not and
                     t tn ".stdin" with-suffix exists? not and

@@ -441,7 +441,7 @@ word ll_global_part
         a n + 1 - u8@
         dup '@' != swap '!' != and if 0 ret end
         a n ll_find 0 >= if 0 ret end
-        a n + 1 - u8@ '!' == a n + 2 - u8@ '+' == and n 2 > and if
+        a n + 1 - u8@ '!' == a n + 2 - u8@ is? ['+' | '-'] and n 2 > and if
             a n 2 - ll_find dup 0 >= if 2 ll_def LD_GLOBAL == if n 2 - ret end else drop end
         end
         a n 1 - ll_find dup 0 >= if 2 ll_def LD_GLOBAL == if n 1 - ret end else drop end

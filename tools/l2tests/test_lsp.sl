@@ -234,7 +234,7 @@ test "hover, definition, references and rename"
     7 result "stack after `2`: `[n:int 2:int]`" assert-contains
 end
 
-test "a global's NAME@, NAME! and NAME+!: hover, definition, references, rename, completion"
+test "a global's NAME@, NAME!, NAME+! and NAME-!: hover, definition, references, rename, completion"
     begin-session
     "ws/glob.sl" "import stdlib.sl
 import gvars.sl
@@ -242,7 +242,7 @@ import gvars.sl
 global total
 global theirs
 word theirs@ 5 end
-word main 1 total! 2 total+! total@ total @ + puti &total@ drop theirs@ 1 theirs! puti 0 end
+word main 1 total! 2 total-! total@ total @ + puti &total@ drop theirs@ 1 theirs! puti 0 end
 " write-scratch 2drop
     "glob.sl" open-doc
     2 "textDocument/hover" "glob.sl" 6 32 at request
@@ -271,6 +271,7 @@ word main 1 total! 2 total+! total@ total @ + puti &total@ drop theirs@ 1 theirs
     8 result
     2dup "\"label\":\"total@\"" assert-contains
     2dup "\"label\":\"total+!\"" assert-contains
+    2dup "\"label\":\"total-!\"" assert-contains
     "\"label\":\"theirs@\"" count_of 1 assert=
 end
 

@@ -873,13 +873,13 @@ word __ls_field_items
     end
 end
 
-# A global's words NAME@, NAME! and NAME+! as completion items (one the
+# A global's words NAME@, NAME!, NAME+! and NAME-! as completion items (one the
 # program defines itself is listed as its own).
 [*, array:a, name:ptr | name_len:int] -> [* | array:a]
 word __ls_global_items
     let arr na nn in
-        "[* | int] -> [*]" "+!" "[* | a:any] -> [*]" "!" "[*] -> [* | a:any]" "@"
-        3 for
+        "[* | int] -> [*]" "-!" "[* | int] -> [*]" "+!" "[* | a:any] -> [*]" "!" "[*] -> [* | a:any]" "@"
+        4 for
             let ea en sa sn in
                 na nn sa sn str_cat let la ln in
                     la ln ll_find 0 < if

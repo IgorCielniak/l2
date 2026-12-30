@@ -94,6 +94,9 @@ word fixed
         # (added to and back, a part of a number's bits too)
         5 h.small+! h.small@ puti -5 h.small+! " " write_buf 2.5 h.f+! h.f@ f>str write_buf -2.5 h.f+! " " write_buf
         0.5 h.d+! h.d@ f>str write_buf -0.5 h.d+! " " write_buf -1 h.flags.count+! h.flags.count@ puti 1 h.flags.count+! cr
+        # (and subtracted)
+        5 h.small-! h.small@ puti -5 h.small-! " " write_buf 2.0 h.f-! h.f@ f>str write_buf -2.0 h.f-! " " write_buf
+        1 h.flags.count-! h.flags.count@ puti -1 h.flags.count-! cr
         Head.size puti " " write_buf Head.flags.offset puti " " write_buf h.flags@ puti " " write_buf h.list.len puti cr
         sb h Head.write drop h Head.write puti cr drop
         sb strbuf_str 2 / hex

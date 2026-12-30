@@ -2797,13 +2797,13 @@ word ns-before-paren
     end
 end
 
-# A global's NAME!, NAME+! and NAME@ (gvars.sl's) added as names of the text,
+# A global's NAME!, NAME+!, NAME-! and NAME@ (gvars.sl's) added as names of the text,
 # private when the global is.
 [*, addr:ptr, n:int | private?:bool] -> [*]
 word ns-global-words
     let a n pr in
-        "!" "+!" "@"
-        3 for
+        "!" "+!" "-!" "@"
+        4 for
             let sa sn in
                 n sn + ct-alloc
                 dup a n memcpy 2drop

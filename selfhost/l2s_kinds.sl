@@ -1800,11 +1800,11 @@ end
 word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-last end
 
 # The signature of a struct's word, by its name (1: it is none, a size, an
-# offset or a count, or a global's NAME@).
+# offset or a count, or a global's NAME@ or NAME-!).
 [* | entry:Entry] -> [* | sig:Sig]
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or swap SW-ROOM == or if 1 else 5 sig-new dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or over SW-LESS == or swap SW-ROOM == or if 1 else 5 sig-new dup kf-field-sig end
 end
 
 # The signature of the word sw-read read (no size, offset or count), made
@@ -5321,6 +5321,7 @@ word ft-word
                     # (a struct's word, not made yet)
                     a n sw-read dup if
                         dup SW-GLOBAL == if drop 0 ft-push ret end
+                        dup SW-LESS == if drop ft-pop drop ret end
                         dup SW-ROOM == if drop ft-pop drop 0 ft-push ret end
                         dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
                     end

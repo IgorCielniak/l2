@@ -271,8 +271,8 @@ word hint-dir
     end
 end
 
-# The definition is one of the name, or a global's with the name NAME@, NAME! or
-# NAME+!.
+# The definition is one of the name, or a global's with the name NAME@, NAME!,
+# NAME+! or NAME-!.
 [*, e:StdName, a:ptr | n:int] -> [* | bool]
 word hint-same?
     let e:StdName a n in
@@ -280,7 +280,7 @@ word hint-same?
             n m < if 0 ret end
             a m e.name@ m s= not if 0 ret end
             n m == if 1 ret end
-            e.sort@ 2 == and-if a m + n m - "!" s= a m + n m - "+!" s= or a m + n m - "@" s= or end
+            e.sort@ 2 == and-if a m + n m - "!" s= a m + n m - "+!" s= or a m + n m - "-!" s= or a m + n m - "@" s= or end
         end
     end
 end

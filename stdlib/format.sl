@@ -2521,21 +2521,24 @@ word __fm-check-sums
 end
 compile-only
 
-# What `v.f@` on a `let v:T` is (see ct-kind-fields); `n v.f+!` is `v.f@ n + v.f!`.
+# What `v.f@` on a `let v:T` is (see ct-kind-fields); `n v.f+!` is `v.f@ n + v.f!`,
+# `n v.f-!` the same with -.
 [*, name:any, format:any | rest:any] -> [*]
 word _format-field
     ct-parser-current let name T rest at in
         # (of a number: a pair has no sum)
-        rest "+!" string-ends-with? if
+        rest "+!" string-ends-with? rest "-!" string-ends-with? or if
+            rest -2 -1 string-slice let sign in
             T rest 0 -2 string-slice string-append let f in
                 f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and
                 "format-pair:" f string-append "!" string-append ct-store-has? not and if
-                    list-new nil name " " f "@ " "format-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f+" else "+" end " " name " swap " f "!" __fm-join " " string-split let new ts in
+                    list-new nil name " " f "@ " sign "-" string-equal? if "swap " else "" end "format-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f" sign string-append else sign end " " name " swap " f "!" __fm-join " " string-split let new ts in
                         ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
                         new ct-parser-inject
                     end
                     ret
                 end
+            end
             end
         end
         T rest string-append let w in

@@ -39,5 +39,10 @@ word main
   buf @ puti cr
   buf 8 + @ puti 32 putc buf 16 + @ puti cr
   9 counter! total puti cr
+  # NAME-! subtracts, a variable value and a literal
+  4 counter-! counter @ puti cr
+  2 line-no @ 1 - line-no-! line-no @ puti cr drop
+  1 café-! café @ puti cr
+  7 buf! 9 buf-! buf @ puti 32 putc buf 8 + @ puti cr
   0
 end

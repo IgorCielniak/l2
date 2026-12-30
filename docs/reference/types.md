@@ -234,14 +234,15 @@ forms, and each defines these words:
 | `NAME@` | `[*] -> [* \| v:any]`: its value, `NAME @` |
 | `NAME!` | `[* \| v:any] -> [*]`: stores v in it (the first 8 bytes of a `sized_global`) |
 | `NAME+!` | `[* \| n:int] -> [*]`: adds n to it |
+| `NAME-!` | `[* \| n:int] -> [*]`: subtracts n from it |
 
 `v NAME!` is `NAME v !`, and `n NAME+!` is `NAME n +!`, each one instruction
 after the value. NAME can be any word name (`line-no`, `done?`, `café`): the
 variable's data label is NAME made into a label as word labels are
 (`line_2dno_global`). `NAME`, `NAME!` and `NAME+!` are definitions like any other,
 so a global whose `NAME!` names an existing word replaces it (`global cell` would
-replace core's `cell!`). `NAME@` is made only when it is used, and a word `NAME@`
-of your own is the one that is called, before or after the global.
+replace core's `cell!`). `NAME@` and `NAME-!` are made only when they are used, and a word
+of your own of such a name is the one that is called, before or after the global.
 
 ```l2
 import stdlib.sl

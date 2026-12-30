@@ -92,8 +92,9 @@ compile-only
 
 # global <name>: an 8-byte zeroed variable; <name> pushes its address,
 # <name>! ([* | v:any] -> [*]) stores v in it and <name>+! ([* | n:int] -> [*])
-# adds n to it.  <name>@ ([*] -> [* | v:any]) is its value: the compiler makes it
-# when it is used, as `<name> @`.  Its address, as a sized_global's, is a multiple of 8,
+# adds n to it.  <name>@ ([*] -> [* | v:any]) is its value and <name>-!
+# ([* | n:int] -> [*]) subtracts n from it: the compiler makes these two when they
+# are used, as `<name> @` and `neg <name>+!`.  Its address, as a sized_global's, is a multiple of 8,
 # whatever stands before it in the data: a locked instruction and a futex
 # (threads.sl's mutexes, core.sl's _tls_lock) need that of a cell.
 [*] -> [*]
@@ -107,7 +108,7 @@ immediate
 compile-only
 
 # sized_global <name> <bytes>: a zeroed variable of <bytes> bytes, with
-# the words of a global (<name>@, <name>! and <name>+! its first 8 bytes').
+# the words of a global (<name>@, <name>!, <name>+! and <name>-! its first 8 bytes').
 [*] -> [*]
 word sized_global
     ct-parser-consume                       # nameTok

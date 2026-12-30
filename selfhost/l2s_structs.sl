@@ -528,13 +528,14 @@ end
 # those of a plain field of a struct, and a cstruct's 8-byte ones) is
 # defined at the input's end when a word calls it, or run by compile-time
 # code from a text of its own (sw-late).  A word the program defines of
-# that name is the one called.  A global's NAME@ (gvars.sl) is made so too.
+# that name is the one called.  A global's NAME@ and NAME-! (gvars.sl) are made
+# so too.
 
 global sw-op            # the form of the name read last (see sw-split), the field, its
 global sw-f             # offset from the struct's address (through the structs it is in)
 global sw-off           # and that struct (an id); no field (0): S.[]
 global sw-s
-global sw-g             # the global whose NAME@ was read last (an Entry)
+global sw-g             # the global whose NAME@ or NAME-! was read last (an Entry)
 
 [*] -> [* | int]
 inline word SW-GET 1 end        # S.f@
@@ -562,6 +563,8 @@ inline word SW-GLOBAL 11 end    # a global's NAME@
 inline word SW-ROOM 12 end      # S.size_for
 [*] -> [* | int]
 inline word SW-ADD 13 end       # p.f+! (or p.f-!) of a let name: p.f@, an add, p.f!
+[*] -> [* | int]
+inline word SW-LESS 14 end      # a global's NAME-!
 
 # The text is longer than the end and ends with it.
 [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | bool]
@@ -633,14 +636,37 @@ word sf-has?
     end
 end
 
-# The global of gvars.sl whose NAME@ the name is (0: of none): an :asm word
-# NAME with a NAME+! beside it (an eval's are calls of the program's).
+# The form of a global's word made when it is used: NAME@ or NAME-!.
+[*] -> [* | bool]
+word sw-global-op? sw-op @ dup SW-GLOBAL == swap SW-LESS == or end
+
+# The global of gvars.sl whose NAME@ the name is (0: of none).
 [*, addr:ptr | n:int] -> [* | global:Entry]
 word sw-global
     1 -
     let a n in
         n 1 < if 0 ret end
         a n + u8@ '@' != if 0 ret end
+        a n sw-global-named
+    end
+end
+
+# The global of gvars.sl whose NAME-! the name is (0: of none).
+[*, addr:ptr | n:int] -> [* | global:Entry]
+word sw-global-less
+    2 -
+    let a n in
+        n 1 < if 0 ret end
+        a n + u8@ '-' == and-if a n + 1 + u8@ '!' == end not if 0 ret end
+        a n sw-global-named
+    end
+end
+
+# The global of gvars.sl of that name (0: it is none): an :asm word
+# NAME with a NAME+! beside it (an eval's are calls of the program's).
+[*, addr:ptr | n:int] -> [* | global:Entry]
+word sw-global-named
+    let a n in
         a n find-name
         let e:Entry in
             e 0 == if 0 ret end
@@ -652,11 +678,13 @@ end
 
 # The name as a word of a struct's field: its form (0: it is none), with
 # sw-f, sw-off, sw-s and sw-op.  The longest struct's name that begins it
-# and has the field.  A global's NAME@ is one too (SW-GLOBAL, with sw-g).
+# and has the field.  A global's NAME@ and NAME-! are too (SW-GLOBAL and
+# SW-LESS, with sw-g).
 [*, addr:ptr | n:int] -> [* | op:int]
 word sw-read
     sw-op 0 !
     2dup sw-global dup if sw-g! 2drop SW-GLOBAL dup sw-op! ret end drop
+    2dup sw-global-less dup if sw-g! 2drop SW-LESS dup sw-op! ret end drop
     sr-n @ 0 == if 2drop 0 ret end
     2dup sw-split
     let a n m op in
@@ -701,6 +729,7 @@ word sw-text
     sw-f @ sw-off @ sw-op @
     let f:FieldRec off op in
         op SW-GLOBAL == if sw-g @ dup Entry.name@ swap Entry.name_len@ tb-append " @" tb-append ret end
+        op SW-LESS == if "neg " tb-append sw-g @ dup Entry.name@ swap Entry.name_len@ tb-append "+!" tb-append ret end
         op match
             [4] => f sf-size tb-dec ret
             [5] => off tb-dec ret
@@ -799,8 +828,8 @@ end
 word sw-compile
     ct-tb-n @
     let a n s in
-        # (a global's as if NAME @ were written)
-        sw-op @ SW-GLOBAL == if "inline " tb-append end
+        # (a global's as if NAME @ or neg NAME+! were written)
+        sw-global-op? if "inline " tb-append end
         "word " tb-append a n tb-append " " tb-append sw-text " end\n" tb-append
         s tb-take str-text
         let t tn in
@@ -815,7 +844,7 @@ end
 # Where the word sw-read read is made: its struct's name, its global.
 [*] -> [*, at:ptr, file:File | line:int]
 word sw-at
-    sw-op @ SW-GLOBAL == if sw-g @ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
+    sw-global-op? if sw-g @ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
 end
 
 # The definition is a struct's own word of that name (made at the struct's

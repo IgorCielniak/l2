@@ -444,15 +444,17 @@ end
 compile-only
 
 # What `ps.x@` on a `let ps:Points` is (see ct-kind-fields): name "ps", soa
-# "Points", rest ".x@".  `n i ps.x+!` is `i ps.x@ n + i ps.x!`.
+# "Points", rest ".x@".  `n i ps.x+!` is `i ps.x@ n + i ps.x!`,
+# `n i ps.x-!` the same with -.
 [*, name:any, soa:any | rest:any] -> [*]
 word _soa-field
     ct-parser-current let name soa rest at in
-        rest "+!" string-ends-with? if
+        rest "+!" string-ends-with? rest "-!" string-ends-with? or if
+            rest -2 -1 string-slice let sign in
             soa rest 0 -2 string-slice string-append let f in
                 f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and "soa-pair:" f string-append "!" string-append ct-store-has? not and if
                     "dup " name string-append " swap " string-append f string-append "@ rot " string-append
-                    "soa-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f+ " else "+ " end string-append
+                    "soa-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f" sign string-append else sign end " " string-append string-append
                     name string-append " -rot " string-append f string-append "!" string-append
                     " " string-split list-new let ts new in
                         ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
@@ -460,6 +462,7 @@ word _soa-field
                     end
                     ret
                 end
+            end
             end
         end
         soa rest string-append let w in

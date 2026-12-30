@@ -388,14 +388,15 @@ end
 [*, ta:ptr, tn:int | depth:int] -> [* | depth:int]
 word repl-depth-word
     let ta tn depth in
-        ta tn "word" s= ta tn "if" s= or ta tn "for" s= or ta tn "while" s= or
-        ta tn "begin" s= or ta tn "match" s= or ta tn "{" s= or
-        ta tn "let" s= or ta tn "defer" s= or
-        if depth 1 + ret end
-        # (a library's: foreach; one that makes a definition: repl-form?)
-        ta tn bo-find 0 >= and-if ta tn form-of nip 0 == end if depth 1 + ret end
-        ta tn "end" s= ta tn "again" s= or ta tn "}" s= or ta tn "elif" s= or
-        or-if ta tn bw-role-of is? [2 | 3] end
+        ta tn "word" s= ta tn "{" s= or if depth 1 + ret end
+        ta tn role-of match
+            [ROLE_CHAINIF] => depth 1 + ret
+            # (a library's: foreach; not one that makes a definition: repl-form?)
+            [ROLE_OPENS] => ta tn form-of nip 0 == if depth 1 + ret end
+            [ROLE_CLOSES | ROLE_CHAIN] => depth 1 - ret
+            [_] =>
+        end
+        ta tn "}" s=
         if depth 1 - else depth end
     end
 end

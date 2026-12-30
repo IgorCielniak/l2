@@ -453,11 +453,11 @@ word bw-named
     end
 end
 
-# The token as the scans ahead read it: its definition when it is a word of the program's
-# own that opens a block or is for later (0: none; the language's they know by name).
+# The definition of the token's word that opens a block or is for later (0: none).
 [*] -> [* | word:BlockWord|0]
-word bw-own-tok
-    bw-n @ bw-own @ - for i in
+word bw-tok
+    bw-bit @ tok @ tok-len @ bw-bit-of band 0 == if 0 ret end
+    bw-n @ for i in
         bw-tab @ bw-n @ i - 1 - BlockWord.[] let d:BlockWord in
             d.after@ 0 == and-if d.name@ str-text tok @ tok-len @ s= end if d ret end
         end
@@ -465,39 +465,77 @@ word bw-own-tok
     0
 end
 
-# What the token does as a word of the program's own: 0 it is none (or goes on with a block
-# as `else` does), 1 it opens a block (or is for later), 2 it closes one (as `again`), 3 it
-# goes on with one after a condition that ends with a word (as `elif`), 4 it is that word,
-# which opens a block elsewhere (as `if`).
+# What the token does with blocks (ROLE_OPENS, ...).
 [*] -> [* | role:int]
-word bw-role tok @ tok-len @ bw-role-of end
+word tok-role tok @ tok-len @ role-of end
 
 # The same of the text.
 [*, addr:ptr | n:int] -> [* | role:int]
+word role-of
+    dup 0 == if 2drop ROLE_NONE ret end
+    2dup bw-bit-of bw-bit @ band if 2dup bw-role-of dup if nip nip ret end drop end
+    let a n in
+        a n "end" s= if ROLE_CLOSES ret end
+        a n "match" s= if ROLE_OPENS ret end
+        # (one a library registered: ct-parser-register-block-opener)
+        a n bo-bit bo-mask @ band if a n bo-find 0 >= else 0 end
+    end
+end
+
+# The block words' part of it.
+[*, addr:ptr | n:int] -> [* | role:int]
 word bw-role-of
-    bw-n @ bw-own @ <= if 2drop 0 ret end
-    2dup bw-bit-of bw-bit @ band 0 == if 2drop 0 ret end
-    0 let a n role in
-        bw-n @ bw-own @ - for i in
-            bw-tab @ bw-own @ i + BlockWord.[] let d:BlockWord in
+    ROLE_NONE let a n role in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in
                 d.name@ str-text a n s= if
-                    d.after@ 0 == if role 0 == if 1 role! end
-                    elif d.then@ 0 != if 3 role!
-                    elif d.opens@ 0 == if 2 role! end
-                elif d.after@ 0 != and-if d.then@ dup if str-text a n s= end end if 4 role! end
+                    d.after@ 0 == if role ROLE_NONE == if ROLE_OPENS role! end
+                    elif d.then@ 0 != if ROLE_CHAIN role!
+                    elif d.opens@ 0 == if ROLE_CLOSES role!
+                    elif role ROLE_NONE == if ROLE_GOES_ON role! end
+                elif d.after@ 0 != and-if d.then@ dup if str-text a n s= end end if ROLE_CHAINIF role! end
             end
         end
         role
     end
 end
 
-# The token closes the innermost block; is as `elif`; is as the `if` after that.
-[*] -> [* | bool]
-word tok-closes? "end" tok= "again" tok= or dup if ret end drop bw-role 2 == end
-[*] -> [* | bool]
-word tok-chain? "elif" tok= dup if ret end drop bw-role 3 == end
-[*] -> [* | bool]
-word tok-chain-if? "if" tok= dup if ret end drop bw-role 4 == end
+# The word whose block the name closes (`begin` for `again`).
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word bw-of-closer
+    let a n in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in
+                d.name@ str-text a n s= and-if d.after@ end if d.after@ str-text bw-opener ret end
+            end
+        end
+        a n
+    end
+end
+
+# The name is the word some block waits for before it is whole: `do` (not `else`, nor an
+# `elif`'s `if`).
+[*, addr:ptr | n:int] -> [* | bool]
+word bw-awaited?
+    let a n in
+        bw-n @ for i in
+            bw-tab @ i BlockWord.[] let d:BlockWord in
+                d.after@ 0 == and-if d.then@ dup if str-text a n s= end end if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+# The language has the word (not the program).
+[*, addr:ptr | n:int] -> [* | bool]
+word bw-language?
+    2dup bw-bit-of bw-bit @ band 0 == if 2drop 0 ret end
+    let a n in
+        bw-n @ bw-own @ min for i in bw-tab @ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
+        0
+    end
+end
 
 # LINE:COLUMN of the innermost block, a block word's.
 [*] -> [*, line:int | col:int]
@@ -754,6 +792,11 @@ word b-block-define
             d bw-op-tok
             part if 1 d.nend+! else 1 d.nstart+! end
         again
+        # (a defer in the block it opens is that block's, or in the one that goes on with it)
+        d.loop@ d.scoped@ or if
+            1 d.scope_in!
+            d.after@ if bw-n @ for i in bw-tab @ i BlockWord.[] let o:BlockWord in o.type@ str-text d.after@ str-text s= if 1 o.scope_in! end end end end
+        end
         d.type@ str-text "begin" s= if 3 elif d.loop@ d.then@ 0 != or if 2 else 1 end d.kind!
         d.name@ str-text "if" s= d.isif! d.name@ str-text "else" s= d.iselse!
         d bw-order

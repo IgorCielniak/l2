@@ -7867,7 +7867,6 @@ end
 # block that `end` closes, as the scans ahead for an `end` count it.
 [*] -> [* | bool]
 word block-opener?
-    lang-block? if 1 ret end
     tok @ tok-len @ bo-bit bo-mask @ band 0 == if 0 ret end
     tok @ tok-len @ bo-find 0 >=
 end

@@ -1920,7 +1920,7 @@ word ct-word-ahead-scan
                 "end" tok= not if continue end
             end
             scan-word? not if 0 seen! continue end
-            "let" tok= or-if bw-own-tok dup if BlockWord.binds@ end end if 1 lets! end
+            bw-tok dup if BlockWord.binds@ end if 1 lets! end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
             "callback" tok= or "cimport" tok= or "priority" tok= or if
@@ -1945,10 +1945,11 @@ word ct-word-ahead-scan
             # are not seen, so the scan goes on past an end of none not
             # followed by a modifier)
             0 seen!
-            "end" tok= or-if bw-role 2 == end if
+            tok-role let role in
+            role ROLE_CLOSES == if
                 depth 0 > if -1 depth+! else 1 seen! end
             end
-            tok-chain-if? if
+            role ROLE_CHAINIF == if
                 depth wa-block @ -2 == if
                     depth wa-block -1 !
                 else
@@ -1956,10 +1957,11 @@ word ct-word-ahead-scan
                     depth wa-open
                 end
             end
-            tok-chain? if depth wa-block -2 ! end
-            "match" tok= "for" tok= or "while" tok= or block-opener? or wa-let? not and bw-role 4 != and if
+            role ROLE_CHAIN == if depth wa-block -2 ! end
+            role ROLE_OPENS == and-if wa-let? not end if
                 1 depth+!
                 depth wa-open
+            end
             end
             seen if
                 cur @ ac! src-end @ ae! lineno @ al! mdepth @ ad!
@@ -4165,11 +4167,10 @@ end
 word body-op-unknown?
     tok @ tok-len @
     match
-        ["if"] => 1 ["else"] => 1 ["elif"] => 1 ["while"] => 1 ["do"] => 1 ["for"] => 1
-        ["begin"] => 1 ["again"] => 1 ["break"] => 1 ["continue"] => 1
+        ["break"] => 1 ["continue"] => 1
         ["in"] => 1 ["match"] => 1 ["label"] => 1 ["goto"] => 1 ["["] => 1 ["]"] => 1
         ["{"] => 1 ["}"] => 1 ["end"] => 1 ["here"] => 1 ["\\"] => 1
-        [_] => 0
+        [_] => tok @ tok-len @ block-word-name?
     end
     dup if
         ret

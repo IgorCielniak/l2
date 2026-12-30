@@ -917,6 +917,15 @@ struct Block
     field kind int
 end
 
+# What a word does with blocks, as every scan ahead asks it: the definitions say it (the
+# language's in stdlib/blocks.sl, the program's own), not the compiler.
+const ROLE_NONE 0
+const ROLE_OPENS 1          # opens a block (or is for later)
+const ROLE_CLOSES 2         # closes one: `end`, `again`
+const ROLE_CHAIN 3          # goes on with one after a condition that ends with a word: `elif`
+const ROLE_CHAINIF 4        # that word, which opens a block elsewhere: `if`
+const ROLE_GOES_ON 5        # goes on with one: `else`, `do`
+
 # An operation of a block word, and a block word (see l2s_blockwords.sl).
 struct BlockOp
     field op int
@@ -935,6 +944,7 @@ struct BlockWord
     field iselse int
     field binds int         # `names`: the names after it, to `in`, are locals for its block
     field scoped int        # `scope`: its block is one a defer belongs to
+    field scope_in int      # so is its block, or that of the word that goes on with it
     field leave StrRec*     # the word called at every way out of its block (0: none)
     field later int         # its text is run where the scope it is in is left
     field kind int          # as Block.kind

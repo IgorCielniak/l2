@@ -854,42 +854,31 @@ word dfr-scan
                 thr 0 == if dfr-throws? if 1 thr! end end
                 continue
             end
-            tok-chain? if depth elm! continue end
-            tok-chain-if? if
-                elm depth == if -1 elm! continue end
-                dfr-sstk @ depth + 0 u8! 1 depth+!
-                continue
-            end
-            "while" tok= "for" tok= or "begin" tok= or "let" tok= or
-            if
-                dfr-sstk @ depth + 1 u8! 1 depth+! 1 sd+!
-                "let" tok= if dfr-scan-names end
-                continue
-            end
-            "defer" tok= if
-                1 any!
-                sd 0 == if 1 has! depth 0 > if 1 cond! end end
-                dfr-sstk @ depth + 0 u8! 1 depth+!
-                continue
-            end
-            "match" tok= "try" tok= or if
-                dfr-sstk @ depth + 0 u8! 1 depth+!
-                continue
-            end
-            tok-closes? if
-                depth 0 == if break end
-                -1 depth+!
-                dfr-sstk @ depth + u8@ if -1 sd+! end
-                continue
-            end
-            block-opener? if
-                bw-own-tok let d:BlockWord in
-                    d 0 == if dfr-sstk @ depth + 1 u8! 1 depth+! 1 sd+! continue end
-                    d.later@ if 1 any! sd 0 == if 1 has! depth 0 > if 1 cond! end end end
-                    d.loop@ d.scoped@ or let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
-                    d.binds@ if dfr-scan-names end
+            tok-role let role in
+                role ROLE_CHAIN == if depth elm! continue end
+                role ROLE_CHAINIF == if
+                    elm depth == if -1 elm! continue end
+                    dfr-sstk @ depth + 0 u8! 1 depth+!
+                    continue
                 end
-                continue
+                role ROLE_CLOSES == if
+                    depth 0 == if break end
+                    -1 depth+!
+                    dfr-sstk @ depth + u8@ if -1 sd+! end
+                    continue
+                end
+                role ROLE_OPENS == if
+                    bw-tok let d:BlockWord in
+                        # (a registered word's block is taken for a loop's: foreach, range)
+                        d if
+                            d.later@ if 1 any! sd 0 == if 1 has! depth 0 > if 1 cond! end end end
+                            d.scope_in@
+                        else "match" tok= "try" tok= or not end
+                        let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
+                        d and-if d.binds@ end if dfr-scan-names end
+                    end
+                    continue
+                end
             end
             thr 0 == if dfr-throws? if 1 thr! end end
         again
@@ -1260,9 +1249,9 @@ word dfr-skip
         begin
             token
             tok-len @ 0 == if "[parser-defer-invalid] 'defer' without 'end'" fail end
-            "ret" tok= "?ret" tok= or "defer" tok= or "?fail" tok= or
+            "ret" tok= "?ret" tok= or "?fail" tok= or
             or-if depth 0 == and-if "break" tok= "continue" tok= or end end
-            or-if bw-own-tok dup if BlockWord.later@ end end if dfr-wrong-tok end
+            or-if bw-tok dup if BlockWord.later@ end end if dfr-wrong-tok end
             depth elm blk-step elm! dup depth! 0 < if break end
         again
     end
@@ -1273,13 +1262,13 @@ end
 [*, depth:int | elm:int] -> [*, depth:int | elm:int]
 word blk-step
     let depth elm in
-        tok-chain? if depth dup ret end
-        tok-chain-if? if elm depth == if depth -1 else depth 1 + elm end ret end
-        "while" tok= "for" tok= or "begin" tok= or "match" tok= or block-opener? or if
-            depth 1 + elm ret
+        tok-role match
+            [ROLE_NONE | ROLE_GOES_ON] => depth elm
+            [ROLE_OPENS] => depth 1 + elm
+            [ROLE_CLOSES] => depth 1 - elm
+            [ROLE_CHAIN] => depth dup
+            [_] => elm depth == if depth -1 else depth 1 + elm end
         end
-        tok-closes? if depth 1 - elm ret end
-        depth elm
     end
 end
 
@@ -2954,24 +2943,15 @@ word compile-loop-exit
     end
 end
 
-# The token opens one of the blocks an end closes that the scans ahead
-# for an end must count beside if, for, ...: let, defer (each is in
-# scan-word? too).
-[*] -> [* | bool]
-word lang-block? "let" tok= "defer" tok= or end
-
 # The token is a name let does not take.
 [*] -> [* | bool]
 word local-reserved?
     tok @ tok-len @
     let a n in
-        a n "end" s= a n "if" s= or a n "else" s= or a n "do" s= or
-        a n "elif" s= or
-        a n "while" s= or a n "for" s= or a n "begin" s= or a n "again" s= or
-        a n "match" s= or a n "word" s= or a n "struct" s= or
+        a n "end" s= a n "match" s= or a n "word" s= or a n "struct" s= or
         a n "cstruct" s= or a n "cunion" s= or a n "ret" s= or a n "jmp" s= or
         a n "break" s= or a n "continue" s= or
-        a n "let" s= or a n "defer" s= or a n block-word-name? or
+        a n block-word-name? or
     end
 end
 
@@ -3473,12 +3453,13 @@ end
 [*] -> [* | bool]
 word control-word?
     tok @ u8@ is? ['i' | 'w' | 'f' | 'b' | 'm' | 'c' | 'r' | '?' | 'l' | 'd' | 'a'] not if 0 ret end
-    "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or
-    "break" tok= or "continue" tok= or "ret" tok= or
+    # (the language's block words that open a block)
+    tok @ tok-len @ bw-language? and-if tok-role is? [ROLE_OPENS | ROLE_CHAINIF] end if 1 ret end
+    "match" tok= "break" tok= or "continue" tok= or "ret" tok= or
     # (the others: their first characters tested first, this runs for each
     # name read)
     tok @ u8@ is? ['?' | 'l' | 'd' | 'a'] if
-        "?ret" tok= or "?fail" tok= or "loop-index" tok= or "let" tok= or "defer" tok= or
+        "?ret" tok= or "?fail" tok= or "loop-index" tok= or
     end
 end
 
@@ -4633,7 +4614,7 @@ word match-cells-ahead
     lex-keep mdepth @
     let st d in
         # (the token may be the first clause's '[')
-        0 "[" tok= 0 0 1 0
+        0 "[" tok= 0 0 1 -1
         let depth hdr hk cand cells elm in
             begin
                 token
@@ -4652,20 +4633,7 @@ word match-cells-ahead
                     continue
                 end
                 "[" tok= depth 0 == and if 1 hdr! 0 hk! continue end
-                tok-chain? if -2 depth - elm! continue end
-                tok-chain-if? if
-                    elm -2 depth - == if 0 elm! continue end
-                    1 depth+!
-                    continue
-                end
-                "while" tok= "for" tok= or "begin" tok= or "match" tok= or block-opener? or if
-                    1 depth+!
-                    continue
-                end
-                tok-closes? if
-                    depth 0 == if break end
-                    -1 depth+!
-                end
+                depth elm blk-step elm! dup depth! 0 < if break end
             again
             cells
         end

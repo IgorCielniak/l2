@@ -32,9 +32,8 @@ word macro-param-check
             tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec
             s tb-take str-text fail-tok
         end
-        "if" tok= "else" tok= or "for" tok= or "while" tok= or "do" tok= or "word" tok= or
-        "elif" tok= or lang-block? or
-        "begin" tok= or "end" tok= or "again" tok= or "continue" tok= or "break" tok= or "exit" tok= or
+        tok @ tok-len @ bw-language? "word" tok= or
+        "end" tok= or "continue" tok= or "break" tok= or "exit" tok= or
         "get_addr" tok= or if
             "[macro-signature-invalid] '" tb-append tok @ tok-len @ tb-append
             "' is a reserved word and cannot be a parameter of macro '" tb-append e.name@ e.name_len@ tb-append
@@ -309,11 +308,11 @@ word macro-body
                 "=>" tok= fr guard == and if
                     -1 guard!
                 end
-                "again" tok= or-if bw-role 2 == end depth 0 > and lists 0 == and if
+                tok-role ROLE_CLOSES == "end" tok= not and depth 0 > and lists 0 == and if
                     -1 depth+!
                     depth fr!
                 end
-                tok-chain? lists 0 == and depth 0 > and if
+                tok-role ROLE_CHAIN == lists 0 == and depth 0 > and if
                     mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bor !
                 end
                 "else" tok= "elif" tok= or if
@@ -328,12 +327,12 @@ word macro-body
                     end
                 end
                 # (the if an elif waits for: in its block)
-                tok-chain-if? lists 0 == and depth mb-elif? and if
+                tok-role ROLE_CHAINIF == lists 0 == and depth mb-elif? and if
                     mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bnot band !
                     1 took!
                 end
                 took 1 == not
-                "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or block-opener? or and if
+                tok-role is? [ROLE_OPENS | ROLE_CHAINIF] and if
                     lists 0 == if 1 depth+! end
                     1 fr+!
                     mb-blocks fr MacroBlock.[]

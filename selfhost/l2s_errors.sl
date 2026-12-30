@@ -635,8 +635,8 @@ word rs-check-read
         cur ta ! src-end ta tn + ! lineno 1 ! mfloor mdepth @ !
         # (the blocks open: 1 a definition, 2 while before do, 3 begin, 4
         # another block)
-        ct-tb-n @ 0 0 0 0 0 0 0 0 0
-        let sb k da dn wl wc bad el eld mda in
+        ct-tb-n @ 0 0 0 0 0 0 0 -1 0
+        let sb k da dn wl wc wd:BlockWord bad el mda in
             # (a body given to ct-definition-set-body: inside its definition)
             rs-sb @ if
                 1 tb-byte 1 k! rs-sb @ Entry.name@ da! rs-sb @ Entry.name_len@ dn!
@@ -677,43 +677,39 @@ word rs-check-read
                             end
                         end
                     else
-                        "while" tok= if
-                            2 tb-byte 1 k+! tok-line @ wl! tok @ col-of wc!
-                            rs-sb @ if tok @ addr-place let f p in f if f p file-line-of wl! p col-of wc! end end end
-                        end
-                        "begin" tok= if 3 tb-byte 1 k+! end
-                        # (an `if` on the line of an `else` of the block open
-                        # continues its chain: one `end` closes it)
-                        "if" tok= el -2 == k eld == and and
-                        dup if 0 el! end
-                        not if
-                            # (a block opener compile-time code registered too)
-                            "if" tok= "for" tok= or "match" tok= or block-opener? or if
-                                4 tb-byte 1 k+!
-                            end
-                        end
-                        "elif" tok= if -2 el! k eld! end
-                        "do" tok= if
-                            ct-tb ct-tb-n @ + 1 - u8@ 2 == if ct-tb ct-tb-n @ + 1 - 4 u8! end
-                        end
-                        "again" tok= "until" tok= or if
-                            0 sb
-                            let f i in
-                                while i ct-tb-n @ < do
-                                    ct-tb i + u8@ 3 == if 1 f! end
-                                    1 i+!
+                        tok-role let role in
+                            role ROLE_CHAIN == if k el!
+                            elif role ROLE_CHAINIF == k el == and if -1 el!
+                            elif role ROLE_OPENS == role ROLE_CHAINIF == or if
+                                # (a block opener compile-time code registered too)
+                                bw-tok dup if BlockWord.then@ end let then in
+                                    then 0 == if 4 elif then str-text role-of ROLE_CLOSES == if 3 else 2 end tb-byte
                                 end
-                                f if
-                                    ct-tb ct-tb-n @ + 1 - u8@ 3 == if
-                                        ct-tb-n ct-tb-n @ 1 - ! -1 k+!
+                                1 k+!
+                                ct-tb ct-tb-n @ + 1 - u8@ 2 == if
+                                    tok-line @ wl! tok @ col-of wc! bw-tok dup if wd! else drop end
+                                    rs-sb @ if tok @ addr-place let f p in f if f p file-line-of wl! p col-of wc! end end end
+                                end
+                            elif role ROLE_GOES_ON == and-if ct-tb ct-tb-n @ + 1 - u8@ 2 == tok @ tok-len @ bw-awaited? and end if
+                                ct-tb ct-tb-n @ + 1 - 4 u8!
+                            elif role ROLE_CLOSES == "end" tok= not and if
+                                0 sb
+                                let f i in
+                                    while i ct-tb-n @ < do
+                                        ct-tb i + u8@ 3 == if 1 f! end
+                                        1 i+!
                                     end
-                                else
-                                    "again" tok= if
-                                        "[parser-control-underflow] 'again' without a matching 'begin'"
+                                    f if
+                                        ct-tb ct-tb-n @ + 1 - u8@ 3 == if
+                                            ct-tb-n ct-tb-n @ 1 - ! -1 k+!
+                                        end
                                     else
-                                        "[parser-control-underflow] 'until' without a matching 'begin'"
+                                        ct-tb-n @ let m in
+                                            "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching '" tb-append
+                                            tok @ tok-len @ bw-of-closer tb-append "'" tb-append
+                                            m tb-take str-text mn! ma!
+                                        end
                                     end
-                                    mn! ma!
                                 end
                             end
                         end
@@ -727,10 +723,16 @@ word rs-check-read
                         end
                         "end" tok= if
                             ct-tb ct-tb-n @ + 1 - u8@ 2 == if
-                                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'"
+                                wd BlockWord.name@ str-text "while" s= if
+                                    "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'"
+                                else
+                                    ct-tb-n @ let m in
+                                        "[parser-control-mismatch] '" tb-append wd BlockWord.name@ str-text tb-append "' has no '" tb-append
+                                        wd BlockWord.then@ str-text tb-append "'" tb-append m tb-take str-text
+                                    end
+                                end
                                 mn! ma!
                             else
-                                k eld == if 0 eld! end
                                 ct-tb-n ct-tb-n @ 1 - ! -1 k+!
                             end
                         end
@@ -848,25 +850,14 @@ word b-register-source-read
                         again
                         token
                     else
-                        # (to the end that closes it; an `if` on the line of
-                        # an `else` of the block open continues its chain)
-                        1 0 0
-                        let dp el eld in
+                        # (to the end that closes it)
+                        1 -1
+                        let dp el in
                             begin
                                 token
                                 tok-len @ 0 == if break end
-                                "if" tok= el -2 == dp eld == and and
-                                dup if 0 el! end
-                                not if
-                                    "if" tok= "for" tok= or "match" tok= or
-                                    "while" tok= or "begin" tok= or block-opener? or if 1 dp+! end
-                                end
-                                "elif" tok= if -2 el! dp eld! end
-                                "end" tok= "again" tok= or "until" tok= or if
-                                    dp eld == if 0 eld! end
-                                    -1 dp+!
-                                    dp 0 == if break end
-                                end
+                                dp el blk-step el! dp!
+                                dp 0 == if break end
                             again
                         end
                     end

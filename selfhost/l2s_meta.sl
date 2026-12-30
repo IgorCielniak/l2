@@ -1899,10 +1899,7 @@ end
 # The next token ends a body.
 [*] -> [* | bool]
 word bn-closer?
-    0 bn-peek
-    match
-        ["end"] => 1 ["else"] => 1 ["elif"] => 1 ["do"] => 1 ["again"] => 1 [_] => 0
-    end
+    0 bn-peek role-of is? [ROLE_CLOSES | ROLE_CHAIN | ROLE_GOES_ON]
 end
 
 [*, token:ptr, op-addr:ptr | op-n:int] -> [* | node:CtMap]
@@ -1926,7 +1923,7 @@ word bn-seq
         while bn-i @ bn-l @ @ < and-if
             bn-closer?
             c 1 == if bn-clause? or end
-            c 2 == if 0 "if" bn-is? or end
+            c 2 == if 0 bn-peek role-of ROLE_CHAINIF == or end
             not
         end do
             l 8 bn-node list-push
@@ -1955,7 +1952,7 @@ end
 [* | node:CtMap] -> [*]
 word bn-close
     let m in
-        0 "end" bn-is? 0 "again" bn-is? or if m "end" 3 bn-next map-sput end
+        0 bn-peek role-of ROLE_CLOSES == if m "end" 3 bn-next map-sput end
     end
 end
 
@@ -2113,7 +2110,17 @@ word bn-leaf
                 mac opens or if
                     m "op" 1 opens if "block" else "macro" end ct-str map-sput
                 end
-                opens if m bn-children m bn-close end
+                opens if
+                    m bn-children
+                    # (what goes on with a block of the program's own)
+                    while 0 bn-peek role-of is? [ROLE_CHAIN | ROLE_GOES_ON] do
+                        0 bn-peek role-of let role in
+                            m 0 bn-peek bn-part role ROLE_CHAIN == if "children" 2 2 bn-seq map-sput else bn-children end
+                            role ROLE_CHAIN == and-if 0 bn-peek role-of ROLE_CHAINIF == end if m 0 bn-peek bn-part bn-children end
+                        end
+                    end
+                    m bn-close
+                end
             end
             e and-if e 32 + @ 1 == end if m "op" 1 "const" ct-str map-sput end
             m
@@ -3051,11 +3058,12 @@ end
 word rpt-shape
     tok @ tok-len @
     match
-        ["end"] => 3 ["again"] => 3 ["]"] => 3 ["}"] => 3
-        ["let"] => 2
-        ["if"] => 1 ["while"] => 1 ["for"] => 1 ["begin"] => 1 ["match"] => 1 ["["] => 1 ["{"] => 1
-        ["else"] => 4 ["do"] => 4 ["=>"] => 4 ["elif"] => 5 ["in"] => 6 ["`"] => 7
-        [_] => bw-role dup if match [2] => 3 [3] => 5 [_] => 1 end else drop block-opener? end
+        ["]"] => 3 ["}"] => 3 ["["] => 1 ["{"] => 1 ["=>"] => 4 ["in"] => 6 ["`"] => 7
+        [_] =>
+            tok-role match
+                [ROLE_NONE] => 0 [ROLE_CLOSES] => 3 [ROLE_GOES_ON] => 4 [ROLE_CHAIN] => 5
+                [_] => bw-tok dup if BlockWord.binds@ end if 2 else 1 end
+            end
     end
 end
 

@@ -390,8 +390,8 @@ inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50] } ;     # the names ct-de
 [*] -> [*]
 word b-predeclare
     flush-direct
-    tok-count @ lex-state 0 0 0 0 0 0
-    let tc c e l d mf t n tl dp el eld da dn pe in
+    tok-count @ lex-state 0 -1 0 0 0
+    let tc c e l d mf t n tl dp el da dn pe in
         begin
             token
             tok-len @ 0 == if
@@ -434,7 +434,7 @@ word b-predeclare
                 tok-len @ 0 == if
                     break
                 end
-                tok @ da! tok-len @ dn! 1 dp! 0 eld!
+                tok @ da! tok-len @ dn! 1 dp! -1 el!
                 # (a name defined already is defined again: not one this
                 # registered before, even when its own definition has come
                 # since)
@@ -451,25 +451,8 @@ word b-predeclare
                 continue
             end
             dp 0 > if
-                # (blocks: an `if` on the line of an `else` of the block
-                # open continues its chain)
-                "if" tok= if
-                    el -2 == dp eld == and
-                    dup if 0 el! end
-                    not if 1 dp+! end
-                else
-                    "while" tok= "for" tok= or "begin" tok= or "match" tok= or lang-block? or if
-                        1 dp+!
-                    end
-                end
-                "elif" tok= if -2 el! dp eld! end
-                "end" tok= "again" tok= or "until" tok= or if
-                    dp eld == if 0 eld! end
-                    -1 dp+!
-                    dp 0 == pe 0 != and if
-                        pe publish 0 pe!
-                    end
-                end
+                dp el blk-step el! dp!
+                dp 0 == pe 0 != and if pe publish 0 pe! end
             end
         again
         pe if pe publish end

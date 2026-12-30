@@ -58,7 +58,7 @@ word try-level
         "d0.txt" ff-data0 write-scratch 2drop "d1.txt" "" write-scratch 2drop
         "p.sl" ff-text write-scratch
         let p pn in
-            scratch l2s-in p pn cmd_arg l ln args "-W no-kinds" args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
+            scratch l2s-in p pn cmd_arg l ln args "-W no-kinds -W no-memory" args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
             "--temp-dir" cmd_arg "p.t" scratch-path cmd_arg 120000 cmd_timeout run
         end
         0 l-why! 0 l-whyn!

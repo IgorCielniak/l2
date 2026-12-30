@@ -293,3 +293,83 @@ word main 9 w 0 end
         err "'three' is not a value" assert-contains
     end
 end
+
+# A file's own word `q` and a local `q` in it, a struct's field named `word`: a prefix (and a
+# private name's) goes to the word alone.
+test "locals and fields with the names of a prefixed file's words"
+    "loclib.sl" "import stdlib.sl
+struct Pt field word int field macro int end
+[*] -> [* | int]
+word q 100 end
+[*] -> [* | int]
+word n 200 end
+[* | a:int] -> [* | int]
+word f let q in q 1 + q! q end end
+[* | a:int] -> [* | int]
+word g
+    let q:int in
+        3 for n in n q+! end
+        q
+    end
+    q +
+    n +
+end
+[* | a:int] -> [* | int]
+word h dup let a q in
+    a if
+        q 1 +
+    else 0 end
+end end
+[*] -> [* | int]
+word k q n + end
+[* | a:Pt] -> [* | int]
+word m let n:Pt in n.word@ n.macro@ + end end
+[*] -> [* | int]
+word __z 7 end
+[*] -> [* | int]
+word z 1 let __z in __z 1 + end __zz + end
+[*] -> [* | int]
+word __zz __z end
+" write-scratch 2drop
+    "locpre.sl" "import stdlib.sl
+import loclib.sl as L
+word main 5 L.f puti cr 5 L.g puti cr 5 L.h puti cr L.k puti cr L.z puti cr [ 0 0 0 ] dup 3 L.Pt.word! dup 4 L.Pt.macro! L.m puti cr 0 end
+" write-scratch
+    "locplain.sl" "import stdlib.sl
+import loclib.sl
+word main 5 f puti cr 5 g puti cr 5 h puti cr k puti cr z puti cr [ 0 0 0 ] dup 3 Pt.word! dup 4 Pt.macro! m puti cr 0 end
+" write-scratch
+    let pre:str plain:str in
+        l2s pre cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "locpre" scratch-path cmd_arg run code 0 assert=
+        "locpre" scratch-path cmd_new run out let a:str in
+            l2s plain cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "locplain" scratch-path cmd_arg run code 0 assert=
+            "locplain" scratch-path cmd_new run out a assert-str=
+            a "6\n308\n6\n300\n9\n7\n" assert-str=
+        end
+    end
+end
+
+# (modifier_words.sl is the compiler's own text; the async ones take the place of other
+# modules' words, which a prefix undoes)
+const NOT_PREFIXED "modifier_words async_test async_uring"
+
+test "each module of the library under a prefix"
+    "stdlib" root-path listdir let dl in
+        256 strbuf_new let bad in
+            dl dl_len for i in
+                dl i dl_name let n:str in
+                    n ".sl" ends_with? not or-if NOT_PREFIXED split_ws n path_stem strlist_contains? end if continue end
+                    "underprefix.sl" "import stdlib.sl\nimport " n str_cat " as P
+[* | n:int] -> [*]
+word w let n in n match [5] => 1 puti [_] => 2 puti end n 3 > if 3 puti end end end
+word main 5 w 0 end
+" str_cat write-scratch let src:str in
+                        l2s src cmd_arg "--no-cache" cmd_arg "--check" cmd_arg run
+                        code 0 != if bad n strbuf_append " " strbuf_append bad! end
+                    end
+                end
+            end
+            bad strbuf_str "" assert-str=
+        end
+    end
+end

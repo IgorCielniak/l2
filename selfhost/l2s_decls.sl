@@ -2572,6 +2572,27 @@ word ns-decl-end
     end
 end
 
+# The word before s in the text from lo on (n 0: none).
+[*, s:ptr | lo:ptr] -> [*, a:ptr | n:int]
+word ns-word-before
+    let s lo in
+        while s lo > and-if s 1 - u8@ 33 < end do -1 s+! end
+        s
+        while s lo > and-if s 1 - u8@ 32 > end do -1 s+! end
+        s swap over -
+    end
+end
+
+# The word at s is a name itself, a struct's field's or a definition's (`field word ptr`
+# defines no ptr, `word global dup` no dup).
+[*, s:ptr | lo:ptr] -> [* | bool]
+word ns-name-place?
+    ns-word-before
+    let a n in
+        a n "field" s= a n "cfield" s= or a n "word" s= or a n "macro" s= or a n ":asm" s= or
+    end
+end
+
 # The names the text defines.
 [*, start:ptr | end:ptr] -> [*]
 word alias-names
@@ -2901,7 +2922,7 @@ word ns-names-more
                             end
                         end
                     end
-                    s t over - alias-definer? if
+                    s t over - alias-definer? and-if s lo ns-name-place? not end if
                         p e alias-next
                         let s2 t2 nm2 in
                             # (`word $(name)` in a quotation names none)
@@ -3456,6 +3477,104 @@ word ns-in-struct
     end
 end
 
+# A local with the name of one of the text's own words.
+struct HiddenName
+    field name ptr
+    field name_len int
+    field at ptr            # where it is made
+end
+
+const SHADOWS 16
+global ns-shadows   # the last of them (HiddenName), in a ring
+global ns-nshadow   # how many there were
+
+[*, addr:ptr | n:int] -> [* | bool]
+word ns-binder?
+    let a n in a n "let" s= a n "for" s= or a n "range" s= or a n "foreach" s= or end
+end
+
+# The token s to t stands where a `let` (`for`, `range`, `foreach`) names its
+# locals: names alone between that word, on the same line, and an `in`.
+[*, s:ptr, t:ptr, lo:ptr | e:ptr] -> [* | bool]
+word ns-binding?
+    let s t lo e in
+        0
+        begin
+            s lo ns-word-before
+            let a n in
+                n 0 == or-if dup 16 >= end if drop 0 ret end
+                a s over - '\n' index_of_byte 0 >= if drop 0 ret end
+                a n ns-binder? if break end
+                a n "in" s= a n "end" s= or if drop 0 ret end
+                a s!
+            end
+            1 +
+        again
+        drop
+        0
+        begin
+            t e alias-next
+            let a b nm in
+                nm 0 == or-if dup 16 >= end if drop 0 ret end
+                a b over - "in" s= if break end
+                a b over - ns-binder? if drop 0 ret end
+                b t!
+            end
+            1 +
+        again
+        drop 1
+    end
+end
+
+[*, addr:ptr | n:int] -> [*]
+word ns-shadow-add
+    ns-shadows @ 0 == if SHADOWS HiddenName.size * halloc ns-shadows! end
+    let a n in
+        ns-shadows @ ns-nshadow @ SHADOWS % HiddenName.[] let h:HiddenName in a h.name! n h.name_len! a h.at! end
+        1 ns-nshadow+!
+    end
+end
+
+# The block of a local made at is over before the word at s: a line between
+# starts with an `end` or a definition no further in than its own line does.
+[*, at:ptr, s:ptr | lo:ptr] -> [* | bool]
+word ns-scope-over?
+    let at s lo in
+        at lo ns-line-from lo ns-col drop
+        let col in
+            begin
+                at s over - '\n' index_of_byte dup 0 < if drop 0 ret end
+                at + 1 + at!
+                at
+                while dup s < and-if dup u8@ is? [' ' | '\t'] end do 1 + end
+                let q in
+                    q s >= if 0 ret end
+                    q at - col <= if
+                        char-classes q s class-word-end q -
+                        let n in
+                            q n "end" s= or-if q u8@ '[' == q n alias-definer? or q n "inline" s= or end if 1 ret end
+                        end
+                    end
+                end
+            again
+        end
+    end
+end
+
+# The name at a is a local's of the text, not the word's.
+[*, addr:ptr, n:int | lo:ptr] -> [* | bool]
+word ns-shadowed?
+    let a n lo in
+        ns-nshadow @ SHADOWS min for i in
+            ns-shadows @ i HiddenName.[]
+            let h:HiddenName in
+                h.name@ h.name_len@ a n s= and-if h.at@ a lo ns-scope-over? not end if 1 ret end
+            end
+        end
+        0
+    end
+end
+
 # The text with each name that has a prefix (anames') and its references
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
 # after it.  The name of a struct's field is none of them, nor what an :asm
@@ -3465,8 +3584,10 @@ word ns-rename-text
     src-free @ ns-firsts 0
     2 pick 2 pick alias-stops-set
     0 0
+    0 ns-nshadow!
     let p e out lo hi rec stops asm0 asm1 in
-        p
+        p p
+        let p0 in
         let last in
             begin
                 rec 0 == if stops char-classes p e 0 alias-dull-end p! end
@@ -3494,6 +3615,20 @@ word ns-rename-text
                             n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
                             n 0 > if a n lo hi ns-hit else 0 end
                             dup if a n effect-star? if drop 0 end end
+                            # (a local of the same name, and what is said of it)
+                            dup 0 == and-if n 0 > end and-if a n ':' index_of_byte 0 > end if
+                                a n ':' index_of_byte
+                                let k in
+                                    a k lo hi ns-hit and-if s t p0 e ns-binding? end if a k ns-shadow-add end
+                                end
+                            end
+                            dup if
+                                s t p0 e ns-binding? if
+                                    a n ns-shadow-add drop 0
+                                elif ns-nshadow @ and-if a n p0 ns-shadowed? end if
+                                    drop 0
+                                end
+                            end
                             dup if
                                 let h:AliasName in
                                     # (>NAME's is after the >)
@@ -3517,6 +3652,7 @@ word ns-rename-text
                 end
             again
             last e over - src-append
+        end
         end
         out src-free @
     end

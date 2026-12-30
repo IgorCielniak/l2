@@ -243,7 +243,7 @@ word __quotations
         # (again only when there are more: a new body is another round)
         text "at.quotations" "" ct-store-get-or string-equal? not if
             "at.quotations" text ct-store-set
-            "_at_quotations" ct-definition-get-by-name drop "handle" map-get drop
+            `_at_quotations` 0 syntax-get token-lexeme ct-definition-get-by-name drop "handle" map-get drop
             "\"" text string-append "\"" string-append ct-def-replace
         end
     end

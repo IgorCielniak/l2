@@ -706,9 +706,9 @@ end
 [*, addr:ptr | len:int] -> [*]
 word l2fmt_blocks_start
     let a n in
-        __lf_loops a n "word range" __lf_defines? not !
-        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
-        __lf_quot a n "word q" __lf_defines? not !
+        __lf_loops a n "range" __lf_defines? not !
+        __lf_try a n "try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
+        __lf_quot a n "q" __lf_defines? not !
         0 __lf_named! 0 __lf_derive! 0 __lf_is!
         a n __lf_extras
         __lf_stack @ dup if da_free else drop end
@@ -765,12 +765,8 @@ word __lf_extra_add
     let a n na nn in
         nn 0 == if ret end
         __lf_extra @ na nn strlist_contains? if ret end
-        "word " na nn str_cat
-        let da dn in
-            a n da dn __lf_defines? not if
-                __lf_extra __lf_extra @ na nn str_copy strlist_push !
-            end
-            da dn str_free
+        a n na nn __lf_defines? not if
+            __lf_extra __lf_extra @ na nn str_copy strlist_push !
         end
     end
 end
@@ -789,6 +785,24 @@ word __lf_def_token
     end
 end
 
+# Where the word ends that comes next in the text from there on, white space (or the
+# text's start) before it and a token after it in its line (-1: nowhere).
+[*, text:ptr, text_len:int, at:int, word:ptr | word_len:int] -> [* | end:int]
+word __lf_word_from
+    let a n at w wn in
+        begin
+            a at + n at - w wn index_of dup 0 < if ret end
+            at + dup wn + at! let k in
+                k 0 > and-if a k + 1 - u8@ __lf_ws? not end if continue end
+                at n < and-if a at + u8@ __lf_ws? end not if continue end
+                at while dup n < and-if a over + u8@ dup __lf_ws? swap 10 != and end do 1 + end
+                dup n < if a swap + u8@ is? [10 | '#'] else drop 1 end if continue end
+                at ret
+            end
+        again
+    end
+end
+
 # A list of words emptied.
 [* | list:ptr] -> [*]
 word __lf_anew
@@ -804,29 +818,26 @@ word __lf_block_words
     __lf_closers __lf_anew __lf_mids __lf_anew __lf_chains __lf_anew __lf_thens __lf_anew
     0 let a n at in
         begin
-            a at + n at - "block-word " index_of dup 0 < if drop break end
-            at + let k in
-                k 11 + at!
-                k 0 > and-if a k + 1 - u8@ __lf_ws? not end if continue end
-                a n at __lf_def_token at! let na nn in
-                    0 0 0 0 let after then_a then_n ends in
-                        begin
-                            a n at __lf_def_token at!
-                            let t tn in
-                                tn 0 == if break end
-                                t tn ";" streq if break end
-                                t tn "after" streq if 1 after! end
-                                t tn "=>" streq if 1 ends! end
-                                t tn "then" streq if a n at __lf_def_token at! then_n! then_a! end
-                            end
-                        again
-                        after not if a n na nn __lf_extra_add
-                        elif then_n if
-                            __lf_chains __lf_chains @ na nn str_copy strlist_push !
-                            __lf_thens __lf_thens @ then_a then_n str_copy strlist_push !
-                        elif ends if __lf_mids __lf_mids @ na nn str_copy strlist_push !
-                        else __lf_closers __lf_closers @ na nn str_copy strlist_push ! end
-                    end
+            a n at "block-word" __lf_word_from at!
+            at 0 < if break end
+            a n at __lf_def_token at! let na nn in
+                0 0 0 0 let after then_a then_n ends in
+                    begin
+                        a n at __lf_def_token at!
+                        let t tn in
+                            tn 0 == if break end
+                            t tn ";" streq if break end
+                            t tn "after" streq if 1 after! end
+                            t tn "=>" streq if 1 ends! end
+                            t tn "then" streq if a n at __lf_def_token at! then_n! then_a! end
+                        end
+                    again
+                    after not if a n na nn __lf_extra_add
+                    elif then_n if
+                        __lf_chains __lf_chains @ na nn str_copy strlist_push !
+                        __lf_thens __lf_thens @ then_a then_n str_copy strlist_push !
+                    elif ends if __lf_mids __lf_mids @ na nn str_copy strlist_push !
+                    else __lf_closers __lf_closers @ na nn str_copy strlist_push ! end
                 end
             end
         again
@@ -856,8 +867,9 @@ word __lf_extras
                 dup 0 < if drop n at! continue end
                 at +
                 let k in
-                    # (the string just before it: `"NAME" ct-parser-...`)
-                    k 2 - dup 0 >= if
+                    # (the string before it: `"NAME" ct-parser-...`)
+                    k 1 - while dup 0 >= and-if a over + u8@ __lf_ws? end do 1 - end
+                    dup 0 >= if
                         a over + u8@ 34 == if
                             dup 1 - while dup 0 >= and-if a over + u8@ 34 != end do 1 - end
                             let q e in
@@ -872,42 +884,28 @@ word __lf_extras
         0
         let at in
             while at n < do
-                a at + n at - "block-opener " index_of
-                dup 0 < if drop n at! continue end
-                at + 13 +
-                let k in
-                    # (`block-opener NAME`, at a line's start or after a space)
-                    k 13 - dup 0 == if drop 1 else 1 - a swap + u8@ __lf_ws? end if
-                        k while dup n < and-if a over + u8@ is? [32 | 9] end do 1 + end
-                        dup while dup n < and-if a over + u8@ __lf_ws? not end do 1 + end
-                        let b e in a n a b + e b - __lf_extra_add end
-                    end
-                    k at!
-                end
+                # (`block-opener NAME`)
+                a n at "block-opener" __lf_word_from at!
+                at 0 < if break end
+                a n at __lf_def_token at! let na nn in a n na nn __lf_extra_add end
             end
         end
     end
 end
 
-# 1 when a line of the text starts with the definition ("word range"
-# followed by a space or the line's end; spaces before it too): a
-# program's own word of the name, where the stdlib's block is not meant.
-[*, addr:ptr, len:int, def_addr:ptr | def_len:int] -> [* | bool]
+# 1 when a line of the text starts with the definition of the name (`word NAME`,
+# white space before and after it): a program's own word of the name, where the
+# stdlib's block is not meant.
+[*, addr:ptr, len:int, name:ptr | name_len:int] -> [* | bool]
 word __lf_defines?
-    let a n da dn in
-        0
-        while dup n < do
-            while dup n < and-if a over + u8@ is? [32 | 9] end do 1 + end
-            dup n >= if drop 0 ret end
-            a over + n 2 pick - da dn starts_with? if
-                dup dn + n >= if drop 1 ret end
-                a over + dn + u8@ is? [32 | 10] if drop 1 ret end
-            end
-            a over + n 2 pick - 10 index_of_byte
-            dup 0 < if 2drop 0 ret end
-            + 1 +
-        end
-        drop 0
+    0 let a n na nn at in
+        begin
+            a n at "word" __lf_word_from at!
+            at 0 < if 0 ret end
+            at 5 - while dup 0 >= and-if a over + u8@ dup __lf_ws? swap 10 != and end do 1 - end
+            dup 0 < if drop 1 else a swap + u8@ 10 == end
+            a n at __lf_def_token drop na nn streq and if 1 ret end
+        again
     end
 end
 

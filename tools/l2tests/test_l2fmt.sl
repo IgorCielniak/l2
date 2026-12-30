@@ -202,6 +202,11 @@ test "test blocks and registered block openers"
     "test \"a\"\n    1 2 assert=\nend\ntest-each \"b\" ( 1 ) ( 2 )\n    drop\nend\n" assert-str=
     "\"blk\" ct-parser-register-block-opener\nword f\nblk\n1\nend\nend\n" format
     "\"blk\" ct-parser-register-block-opener\nword f\n    blk\n        1\n    end\nend\n" assert-str=
+    # (tabs and more spaces are the same: formatting twice changes nothing more)
+    "\"blk\"\t  ct-parser-register-block-opener\nblock-opener\tblo\nword f\nblk\n1\nend\nblo\n2\nend\nend\n" format
+    "\"blk\" ct-parser-register-block-opener\nblock-opener blo\nword f\n    blk\n        1\n    end\n    blo\n        2\n    end\nend\n" assert-str=
+    "word\t range\n1\nend\nword f\nrange\nend\n" format
+    "word range\n    1\nend\nword f\n    range\nend\n" assert-str=
     "word test\n1\nend\nword f\ntest\nend\n" format
     "word test\n    1\nend\nword f\n    test\nend\n" assert-str=
 end

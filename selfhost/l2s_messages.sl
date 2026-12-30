@@ -1206,11 +1206,11 @@ word pure-check-word
     end
 end
 
-# Each pure word definition checked (pure-check-word); an :asm word's
+# Each pure word definition checked (pure-check-word; an eval's text's own); an :asm word's
 # pure is taken as written.
 [*] -> [*]
 word pure-check
-    0
+    rc-from @
     let i in
         while i nwords @ < do
             dict i Entry.[]

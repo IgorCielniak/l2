@@ -76325,9 +76325,9 @@ L_ir1251_47_1:
 w_pure_2dcheck:
     sub rsp, 8
 L_ir1252_0:
-    cmp qword [rel l2s_vars + 64], 0
+    mov rbx, [rel l2s_vars + 10640]
+    cmp [rel l2s_vars + 64], rbx
     jle L_ir1252_0_1
-    xor ebx, ebx
     align 16
 L_ir1252_2:
     mov rax, [rel l2s_vars + 0x3000]
@@ -146155,7 +146155,8 @@ L_ir1750_64:
     jl L_ir1750_39
 L_ir1750_40:
     mov rbx, [rel l2s_vars + 17736]
-    test rbx, rbx
+    mov rcx, [rel l2s_vars + 17720]
+    test rcx, rcx
     jne L_ir1750_59
 L_ir1750_58:
     mov rdi, 1024

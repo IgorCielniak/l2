@@ -480,3 +480,26 @@ test "evals that fail between those that do not: what is defined stays right"
 " evals
     out "1 1\n" assert-str=
 end
+
+# What a failed eval's checks were still to look at goes with it.
+test "a good eval after one that failed late, or after a priority alone"
+    "    const char *bad[] = {
+        \"5 match [nothere 1] => 1 [_] => 2 end\",
+        \"5 match [nothere] => 1 [_] => 2 end\",
+        \"[* | a:ptr] -> [* | any] word impure @ end pure\",
+        \"import stdlib.sl [* | a:ptr] -> [* | any] word impure2 @ end pure 1 drop\",
+    };
+    int n = 0;
+    if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
+    for (int i = 0; i < 4; i++) {
+        n += ev(bad[i]) != 0;
+        n += ev(\"4 3 +\") == 0 && r == 7;
+        n += ev(\"word late_user 5 match [late_one] => 8 [_] => 9 end end word late_one 5 end late_user\") == 0 && r == 8;
+    }
+    ev(\"priority 4\");
+    n += ev(\"1 2 +\") != 0;
+    n += ev(\"1 2 +\") == 0 && r == 3;
+    printf(\"%d\\n\", n);
+" evals
+    out "14\n" assert-str=
+end

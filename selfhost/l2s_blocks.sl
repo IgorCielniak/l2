@@ -4370,7 +4370,7 @@ word match-late
         mlate-n @
         let i in
             # (room for 16, then twice as many each time it is full)
-            i 0 == if mlate 16 LateName.size * halloc ! end
+            mlate @ 0 == if mlate 16 LateName.size * halloc ! end
             i 16 >= i dup 1 - band 0 == and if mlate mlate @ i 2 * LateName.size * hrealloc ! end
             mlate @ i LateName.[]
             let r:LateName in

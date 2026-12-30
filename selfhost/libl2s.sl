@@ -1443,6 +1443,8 @@ word parse-cells
     # in the text: a word of one literal, a const's or an :asm word's text,
     # a word's old name, a word without its body, what made it, its tags;
     # modifiers, imports and their modules, what a macro's text was made of)
+    # (and the names a match tests that are defined later)
+    mlate-n swap parse-cell
     mlit-n swap parse-cell ds-n swap parse-cell na-n swap parse-cell sbo-n swap parse-cell
     pm-mkn swap parse-cell md-tags-n swap parse-cell md-n swap parse-cell nedges swap parse-cell
     ns-nunits swap parse-cell ns-nskip swap parse-cell embeds swap parse-cell embeds-n swap parse-cell
@@ -1542,6 +1544,8 @@ word ev-before-back
         b 32 + @ bo-cut b 40 + @ rw-copies-cut
         nsubs @
         b 48 + 0 parse-cells
+        # (a `priority` that no definition followed is not the next text's)
+        prio 0 ! prio-set 0 !
         # (what is known of the events the handlers want)
         nsubs @ != if 1 sub-gen+! end
         # (a definition read among another's modifiers has tables of its own)
@@ -1612,6 +1616,8 @@ word lib-compile-body
     dup ev-check-refs
     ev-check-taints
     m-on @ rc-assemble-at rc-off 0 !
+    # (what the checks of the words' ops told: a pure word that is not)
+    dg-errs @ 0 > if dg-finish end
     # (each text is assembled on its own: its labels are no other's)
     m-on @ il-alias il-nn 0 ! il-vn 0 !
     m-nwords @ rename-labels-from

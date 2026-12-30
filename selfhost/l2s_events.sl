@@ -1805,10 +1805,37 @@ end
 [*, from:ptr, word:ptr | n:int] -> [*]
 word wa-look
     let p w n in
-        p wa-at @ p - w n text-find
-        let i in i 0 >= if p i + wa-at! end end
+        begin
+            p wa-at @ p - w n text-find
+            let i in
+                i 0 < if break end
+                p i + n wa-token? if p i + wa-at! break end
+                i n + p+!
+            end
+        again
     end
 end
+
+# The word found there may be a token: it is no part of another or of a text, and not in
+# a line that is a comment only.
+[*, at:ptr | n:int] -> [* | bool]
+word wa-token?
+    file @ File.start@ let a n first in
+        a first > and-if a 1 - u8@ wa-inside? end if 0 ret end
+        a n + src-end @ < and-if a n + u8@ wa-inside? end if 0 ret end
+        a let p in
+            while p first > and-if p 1 - u8@ '\n' != end do -1 p+! end
+            while p u8@ dup ' ' == swap '\t' == or do 1 p+! end
+            p u8@ '#' != if 1 ret end
+            # (a text of more lines may end in it)
+            while p a < do p u8@ '"' == if 1 ret end 1 p+! end
+        end
+        0
+    end
+end
+
+[* | byte:int] -> [* | bool]
+word wa-inside? is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_' | '-' | '?' | '"'] end
 
 # The word being defined (its name read) ends with an end that
 # immediate or compile-only follows; then the input is after that end.

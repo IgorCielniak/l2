@@ -1148,6 +1148,30 @@ word ef-dots-known
     end
 end
 
+# What ef-takes said of a name.
+struct TypeSaid
+    field name ptr
+    field name_len int
+    field file File*
+    field takes int
+end
+
+const TYPES_SAID 256
+global ef-said              # so many of them, by the name (ef-missing: the kinds are all there then)
+
+# How many types the type of that name takes in brackets (0: none, or no type).
+[*, name:ptr | n:int] -> [* | n:int]
+word ef-takes
+    let a n in
+        ef-said @ a u8@ 7 * a n + 1 - u8@ 31 * + n + TYPES_SAID 1 - band TypeSaid.[] let s:TypeSaid in
+            s.name_len@ n == and-if s.file@ kd-file @ == end and-if s.name@ n a n s= end if s.takes@ ret end
+            a s.name! n s.name_len! kd-file @ s.file!
+            a n kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end
+            dup s.takes!
+        end
+    end
+end
+
 # The first type in the text, from i on, that takes types and has none in brackets
 # (`List` in `[* | xs:List]`; -1: none), and its length.
 [*, text:ptr, n:int | i:int] -> [*, at:int | len:int]
@@ -1158,7 +1182,7 @@ word ef-bare-at
                 while j n < and-if a j + u8@ is? ['0'..'9' | 'A'..'Z' | 'a'..'z' | '_' | '.' | '-' | '?'] end do 1 j+! end
                 j i > and-if j n >= or-if a j + u8@ is? ['(' | ':'] not end end if
                     a i + j i - "ptr" s= and-if ef-bare @ 1 != end not and-if
-                        a i + j i - kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end
+                        a i + j i - ef-takes
                     end if i j i - ret end
                 end
                 j 1 + i!
@@ -1168,54 +1192,15 @@ word ef-bare-at
     end
 end
 
-# bare-types: the types in the effects of a file that do not say what they hold
-# or point to, a warning a file.
-[* | file:File] -> [*]
-word ef-bare-in
-    0 0 0
-    let f n at len in
-        f kd-file!
-        nwords @ for i in
-            dict i Entry.[] let e:Entry in
-                e lw-rec let r:Def in
-                    r.file@ f == r.effect@ 0 != and r.intext@ and and-if e ef-written? end if
-                        r.effect@ let x:Effect in
-                            0 let from in
-                                begin
-                                    x.text@ x.text_len@ from ef-bare-at let p l in
-                                        p 0 < if break end
-                                        n 0 == if x.text@ p + at! l len! end
-                                        1 n+! p l + from!
-                                    end
-                                again
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        n if
-            lint-s ct-tb-n @ !
-            n 1 == if "a type in an effect does not say what it holds or points to: '" tb-append
-            else n tb-dec " types in effects do not say what they hold or point to, the first is '" tb-append end
-            at len tb-append "': `" tb-append at len tb-append "(int)`, or `" tb-append at len tb-append "(any)` when that is meant" tb-append
-            "bare-types" lint-s @ tb-take str-text
-            f f at file-line-of at col-of len lint-report
-        end
-    end
-end
-
-# The words of the program's own files without an effect: a warning a file.
-[*] -> [*]
-word ef-missing
-    ef-bare @ if nfiles @ for i in i files entry let f:File in f own-file? and-if f ef-quiet? not end if f ef-bare-in end end end end
-    ef-miss @ 2 == if ret end
-    nfiles @ for i in
-        i files entry
-        let f:File in
-            f own-file? and-if f ef-quiet? not end if f ef-missing-in end
-        end
-    end
+# What the effects of a file's words do not say, a warning of each sort a file.
+struct EffectGaps
+    field own bool          # the program's own file, asked about
+    field bare int          # types that do not say what they hold or point to:
+    field bare_at ptr       # how many, and the first
+    field bare_len int
+    field miss int          # words without an effect
+    field first Entry*
+    field old bool          # one of them has a comment that was one
 end
 
 # The definition is written there with `word` or `:asm`: not one that a const,
@@ -1236,38 +1221,89 @@ word ef-written?
     end
 end
 
-[* | file:File] -> [*]
-word ef-missing-in
-    0 0 0
-    let f n old first:Entry in
+[*, effect:Effect | gaps:EffectGaps] -> [*]
+word ef-count-bare
+    0 let x:Effect g:EffectGaps from in
+        begin
+            x.text@ x.text_len@ from ef-bare-at let p l in
+                p 0 < if break end
+                g.bare@ 0 == if x.text@ p + g.bare_at! l g.bare_len! end
+                1 g.bare+! p l + from!
+            end
+        again
+    end
+end
+
+[*, file:File | gaps:EffectGaps] -> [*]
+word ef-tell-bare
+    let f g:EffectGaps in
+        g.bare@ 0 == if ret end
+        g.bare_at@ g.bare_len@ let at len in
+            lint-s ct-tb-n @ !
+            g.bare@ 1 == if "a type in an effect does not say what it holds or points to: '" tb-append
+            else g.bare@ tb-dec " types in effects do not say what they hold or point to, the first is '" tb-append end
+            at len tb-append "': `" tb-append at len tb-append "(int)`, or `" tb-append at len tb-append "(any)` when that is meant" tb-append
+            "bare-types" lint-s @ tb-take str-text
+            f f at file-line-of at col-of len lint-report
+        end
+    end
+end
+
+[* | gaps:EffectGaps] -> [*]
+word ef-tell-missing
+    let g:EffectGaps in
+        g.miss@ 0 == if ret end
+        g.first@ let first:Entry in
+            g.old@ if "effects in comments are not read: `l2 migrate --rule effects FILE` writes them above the words" help+ end
+            lint-s ct-tb-n @ !
+            g.miss@ 1 == if
+                "'" tb-append first.name@ first.name_len@ fx-source-name tb-append "' has no effect above it" tb-append
+            else
+                g.miss@ tb-dec " words have no effect above them, the first is '" tb-append first.name@ first.name_len@ fx-source-name tb-append "'" tb-append
+            end
+            "effect-missing" lint-s @ tb-take str-text
+            first lw-rec let r:Def in r.file@ r.line@ r lw-col end 4 lint-report
+        end
+    end
+end
+
+# The words of the program's own files without an effect, and the types that say too
+# little: the words gone through once, whatever the number of files.
+[*] -> [*]
+word ef-missing
+    ef-bare @ 0 == ef-miss @ 2 == and if ret end
+    ef-said @ 0 == if TYPES_SAID TypeSaid.size * halloc ef-said! end
+    ef-said @ TYPES_SAID TypeSaid.size * 0 fill-bytes
+    nfiles @ 1 + EffectGaps.size * halloc let gaps in
+        gaps nfiles @ 1 + EffectGaps.size * 0 fill-bytes
+        nfiles @ for i in
+            i files entry let f in f own-file? and-if f ef-quiet? not end if gaps i EffectGaps.[] 1 EffectGaps.own! end end
+        end
         nwords @ for i in
-            dict i Entry.[]
-            let e:Entry in
-                e lw-rec
-                let r:Def in
-                    r.effect@ 0 == r.file@ f == and r.intext@ and e.kind@ dup 0 == swap dup 1 == swap 2 == or or and
-                    and-if e.name@ e.name_len@ "main" s= not end and-if e ef-written? end if
-                        e fx-read
-                        fx-ok @ not if
-                            first 0 == if e first! end
-                            1 n+!
-                            old not if r fx-old? old! end
+            dict i Entry.[] dup lw-rec let e:Entry r:Def in
+                r.intext@ r.file@ 0 != and if
+                    r.file@ files - File.size / let k in
+                        k nfiles @ u< and-if gaps k EffectGaps.[] EffectGaps.own@ end if
+                            gaps k EffectGaps.[] let g:EffectGaps in
+                                r.effect@ if
+                                    ef-bare @ and-if e ef-written? end if r.file@ kd-file! r.effect@ g ef-count-bare end
+                                elif ef-miss @ 2 != e.kind@ 3 u< and and-if e.name@ e.name_len@ "main" s= not end and-if e ef-written? end if
+                                    e fx-read
+                                    fx-ok @ not if
+                                        g.first@ 0 == if e g.first! end
+                                        1 g.miss+!
+                                        g.old@ not if r fx-old? g.old! end
+                                    end
+                                end
+                            end
                         end
                     end
                 end
             end
         end
-        n if
-            old if "effects in comments are not read: `l2 migrate --rule effects FILE` writes them above the words" help+ end
-            lint-s ct-tb-n @ !
-            n 1 == if
-                "'" tb-append first.name@ first.name_len@ fx-source-name tb-append "' has no effect above it" tb-append
-            else
-                n tb-dec " words have no effect above them, the first is '" tb-append first.name@ first.name_len@ fx-source-name tb-append "'" tb-append
-            end
-            "effect-missing" lint-s @ tb-take str-text
-            first lw-rec let r:Def in r.file@ r.line@ r lw-col end 4 lint-report
-        end
+        nfiles @ for i in i files entry gaps i EffectGaps.[] ef-tell-bare end
+        nfiles @ for i in gaps i EffectGaps.[] ef-tell-missing end
+        gaps hfree
     end
 end
 

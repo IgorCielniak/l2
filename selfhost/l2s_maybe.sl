@@ -44,6 +44,7 @@ global may-on                # -W maybe: 1, =all: 2 (the library's words too), =
 global may-w                 # this walk is running
 global may-telling           # its state is settled: what is found is told
 global may-tab               # a MaybeFact of each entry
+global may-hot               # a byte an entry: a result of it may be none (2), or none may (1)
 global may-casts             # a byte an op: the cells an `as` before it names
 global may-seen              # a byte a site: told
 global may-self              # the MaybeFact of the word followed
@@ -185,9 +186,7 @@ word may-zero?
     mz-site @ swap MemSite.[] let r:MemSite in
         # (an input: an address or a number, as it is used)
         r.kind@ MB_TAKEN == if 1 ret end
-        mz-ops @ r.a@ LogOp.[] let o:LogOp in
-            o.a@ o.n@ fx-entry may-fact MaybeFact.out0@ r.b@ shr 1 band
-        end
+        mz-ents @ r.a@ 8 * + @ may-fact MaybeFact.out0@ r.b@ shr 1 band
     end
 end
 
@@ -554,8 +553,8 @@ word may-kept let x in x mv-tag MV_LOCAL == if x -1 mz-given end end end
 [* | op:LogOp] -> [*]
 word may-word
     let o:LogOp in
-        o mz-frame-op? if ret end
-        o.a@ o.n@ fx-entry let e in
+        mz-ents @ mz-pc @ 8 * + @ let e in
+            e not and-if o mz-frame-op? end if ret end
             e if e mz-fact else mz-none @ end let f:MemFact in
                 f 0 == if MZ_NEW mz-fail ret end
                 f.code@ let code in
@@ -617,7 +616,6 @@ end
 word may-op
     let pc in
         pc mz-pc! 1 mz-alive!
-        mz-inst @ pc 8 * + @ mz-load
         mz-nstk @ mz-nin @ mz-sdep @ pc 8 * + @ + != if MZ_DEPTH mz-fail ret end
         # (`as T`: the writer says that it is there)
         may-casts @ pc + u8@ mz-nstk @ min for i in i mz-top may-tested end
@@ -649,7 +647,6 @@ word may-op
                 [_] => MZ_OP mz-fail
             end
         end
-        mz-alive @ mz-bad @ not and if pc 1 + may-go end
     end
 end
 
@@ -658,6 +655,8 @@ word may-begin
     may-on @ 0 == if ret end
     may-tab @ if may-tab @ hfree end
     nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes may-tab!
+    may-hot @ if may-hot @ hfree end
+    nwords @ 8 + halloc dup nwords @ 8 + 0 fill-bytes may-hot!
     may-seen @ 0 == if MZ_SITES halloc may-seen! end
 end
 
@@ -677,15 +676,39 @@ word may-casts-of
     end
 end
 
+# A result of the word may be none.
+[* | entry:Entry] -> [* | bool]
+word may-none?
+    let e in
+        may-hot @ e entry-no + dup u8@ dup if nip 2 == ret end drop
+        e may-none-of dup if 2 else 1 end rot swap u8!
+    end
+end
+
+[* | entry:Entry] -> [* | bool]
+word may-none-of
+    let e in
+        e lw-rec Def.effect@ let w:Effect in
+            # (`|` with something right after it: else it is only between the inputs and the outputs)
+            w and-if w.text@ w.text_len@ may-other? end not if 0 ret end
+        end
+        e may-fact let f:MaybeFact in f.out0@ f.oute@ bor 0 != end
+    end
+end
+
+[*, text:ptr | n:int] -> [* | bool]
+word may-other?
+    let a n in
+        n 1 - 0 max for i in a i + u8@ '|' == and-if a i + 1 + u8@ ' ' > end if 1 ret end end
+        0
+    end
+end
+
 # The definition calls a word whose result may be none.
 [*] -> [* | bool]
 word may-any?
     mz-n @ for i in
-        mz-ops @ i LogOp.[] let o:LogOp in
-            o.kind@ 3 == if
-                o.a@ o.n@ fx-entry dup if may-fact let f:MaybeFact in f.out0@ f.oute@ bor if 1 ret end end else drop end
-            end
-        end
+        mz-ents @ i 8 * + @ dup if may-none? if 1 ret end else drop end
     end
     0
 end
@@ -728,6 +751,8 @@ word may-walk
         kw-e @ mz-e! kw-ops @ mz-ops! kw-n @ mz-n! kw-seen @ mz-seen! kw-tgt @ mz-tgt! kw-sdep @ mz-sdep! kw-end @ mz-end!
         nin f.nin@ max mz-nin!
         mz-n @ 0 == mz-nin @ 60 > or mz-n @ MZ_OPS > or if ret end
+        mz-looked @ not if mz-look end
+        0 mz-looked!
         # (nothing is told of a library's word, nor of one that calls none with such a result)
         may-on @ 6 band 0 == and-if mz-e @ mz-own? not or-if may-any? not end end if ret end
         kw-e @ may-fact may-self!
@@ -749,9 +774,16 @@ word may-walk
                         pc 1 + mz-low!
                         mz-pend @ pc + u8@ if
                             mz-pend @ pc + 0 u8!
-                            pc may-op
-                            1 steps+!
-                            steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
+                            mz-inst @ pc 8 * + @ mz-load
+                            begin
+                                pc may-op
+                                1 steps+!
+                                steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
+                                mz-alive @ mz-bad @ not and not if break end
+                                1 pc+!
+                                mz-low @ pc == and-if pc mz-straight? end not if pc may-go break end
+                                pc 1 + mz-low!
+                            again
                         end
                     end
                 end
@@ -765,7 +797,19 @@ word may-walk
                 end
             else
                 1 may-telling!
-                mz-n @ for pc in mz-inst @ pc 8 * + @ mz-bad @ not and if pc may-op end end
+                mz-n @ for start in
+                    mz-inst @ start 8 * + @ mz-bad @ not and if
+                        mz-inst @ start 8 * + @ mz-load
+                        start let pc in
+                            begin
+                                pc may-op
+                                mz-alive @ mz-bad @ not and not if break end
+                                1 pc+!
+                                pc mz-straight? not if pc may-go break end
+                            again
+                        end
+                    end
+                end
                 0 may-telling!
                 may-self @ let m:MaybeFact in m.nin@ mz-nin @ == if 1 m.walked! end end
                 may-on @ 4 band if

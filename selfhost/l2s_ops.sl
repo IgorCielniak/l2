@@ -702,8 +702,8 @@ word rc-begin
             rc-start on @ !
             rc-st rc-plain? !
         end
-        rc-ops 64 CodeOp.size * halloc ! rc-n 0 ! rc-cap 64 !
-        opt-cfg @ if rc-ln 64 8 * halloc ! end
+        rc-ops 256 CodeOp.size * halloc ! rc-n 0 ! rc-cap 256 !
+        opt-cfg @ if rc-ln 256 8 * halloc ! end
         rc-cur e !
         rc-mark on @ !
         4 e 0 rc-add
@@ -733,7 +733,7 @@ word rc-end
     rc? not if ret end
     rc-flush
     # (as many as there are: most definitions have few)
-    rc-n @ 2 * rc-cap @ <= if rc-ops rc-ops @ rc-n @ CodeOp.size * hrealloc ! end
+    rc-n @ rc-cap @ < if rc-ops rc-ops @ rc-n @ CodeOp.size * hrealloc ! end
     rc-cur @ rc-rec
     let r:CodeOps in
         r.at@ if r.at@ hfree end

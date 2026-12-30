@@ -3742,6 +3742,7 @@ end
 # The token is a control word (no definition takes its name).
 [*] -> [* | bool]
 word control-word?
+    tok @ u8@ is? ['i' | 'w' | 'f' | 'b' | 'm' | 'c' | 'r' | '?' | 'l' | 'd' | 'a'] not if 0 ret end
     "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or
     "break" tok= or "continue" tok= or "ret" tok= or
     # (the others: their first characters tested first, this runs for each

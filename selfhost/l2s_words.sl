@@ -7,15 +7,15 @@
 [*, name-addr:ptr, name-len:int, table:ptr | count:int] -> [* | i:int]
 word find-in
     let a n table i in
-        begin
-            -1 i+!
-            i 0 < if
-                -1 ret
-            end
-            i table entry text-of a n s= if
-                i ret
-            end
-        again
+        i table entry let t:Text in
+            begin
+                -1 i+! t 64 - t!
+                i 0 < if
+                    -1 ret
+                end
+                t.len@ n == if t.at@ n a n s= if i ret end end
+            again
+        end
     end
 end
 

@@ -589,9 +589,13 @@ end
 # The effect of the word named (taint: taken
 # from a comment, a compile-time built-in's or one being followed).
 [*, addr:ptr | n:int] -> [*, kind:int, net:any, needs:any | taint:int]
-word fx-effect-of
-    let a n in
-        a n fx-entry
+word fx-effect-of 2dup fx-entry fx-effect-from end
+
+# The same with the word's entry found already (0: there is none).
+[*, addr:ptr, n:int | entry:Entry] -> [*, kind:int, net:any, needs:any | inexact:int]
+word fx-effect-from
+    let a n found in
+        found
         # (compile-time code read before the program defined a word of a
         # built-in's name: it calls the built-in)
         dup and-if fx-of @ and-if dup fx-of @ > end end if
@@ -1084,7 +1088,8 @@ word fx-follow-ops
                                                 o.a@ o.n@
                                                 let a an in
                                                     a u8@ '`' == if qs depth 0 fxq! 1 depth+! 1 pc+! continue end
-                                                    a an fx-noret? if break end
+                                                    a an fx-entry let ce in
+                                                    ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
                                                     an 5 >= and-if a 5 "__wl_" s= end if
                                                         qs depth 0 fxq! 1 depth+! 1 pc+! continue
                                                     end
@@ -1108,11 +1113,7 @@ word fx-follow-ops
                                                         end
                                                         1 pc+! continue
                                                     end
-                                                    a an fx-entry
-                                                    let ce in
-                                                        ce and-if ce Entry.kind@ 7 == end and-if ce Entry.body@ ExternSig.variadic@ end
-                                                    end
-                                                    if
+                                                    ce and-if ce Entry.kind@ 7 == end and-if ce Entry.body@ ExternSig.variadic@ end if
                                                         qs fxq-clear
                                                         pc 1 >= if o 48 - else 0 end
                                                         let b1:LogOp in
@@ -1161,12 +1162,12 @@ word fx-follow-ops
                                                     strs if a an ct-takes-str? if pc 1 + gave! break end end
                                                     ops pc a an fxq-made
                                                     qs a an depth fxq-step
-                                                    a an fx-effect-of
+                                                    a an ce fx-effect-from
                                                     let mk ek enet eneeds etaint in
                                                         # (-W memory: what its effect says, or what it was
                                                         # found to do)
                                                         ek 0 == mz-on @ 0 != and ct not and e 0 != and if
-                                                            a an fx-entry mz-effect let known fin fout in
+                                                            ce mz-effect let known fin fout in
                                                                 known if
                                                                     1 loose!
                                                                     qs fxq-clear
@@ -1183,6 +1184,7 @@ word fx-follow-ops
                                                         eneeds depth &nk &need fx-reach
                                                         enet depth+!
                                                         mk if qs depth 1 - mk fxq! end
+                                                    end
                                                     end
                                                     1 pc+! continue
                                                 end
@@ -1871,66 +1873,67 @@ word rs-builtin
 end
 
 # How many cells of its caller's return stack the word reaches (after
-# rs-effect-of).
-[*, addr:ptr | n:int] -> [* | need:int]
+# rs-effect-from).
+[*, addr:ptr, n:int | entry:Entry] -> [* | need:int]
 word rs-need-of
-    2dup fx-entry dup if rs-rec RsRec.needs@ nip nip ret end
+    dup if rs-rec RsRec.needs@ nip nip ret end
     drop ct-builtin-id rs-builtin nip
 end
 
 # A word's net return stack effect (-1000000000 not known,
 # -999999999 it does not return).
 [*, addr:ptr | n:int] -> [* | cells:any]
-word rs-effect-of
-    let a n in
-        a n fx-entry
-        let e in
-            e 0 == if
-                a n ct-builtin-id dup if rs-builtin drop ret end drop
-                a n "CT" s= if 0 else -1000000000 end ret
-            end
-            e Entry.kind@ 7 == if 0 ret end
-            e rs-rec
-            let r:RsRec in
-                r.known@ if r.net@ ret end
-                r.busy@ if 0 ret end
-                # (`R: ?`: not known, so the paths calling it are not checked
-                # on)
-                e rq-word? if -1000000000 r.net! 1 r.known! -1000000000 ret end
-                e Entry.flags@ 16 band if
-                    e Entry.asmtext@ str-text rs-asm-effect
-                    e fx-rdecl
-                    let got nd in
-                        # (an R: effect it declares is taken over its code's)
-                        fx-rok @ fx-rkn @ and rs-raw @ not and if
-                            -1000000000 got!
-                        end
-                        got -1000000000 == if
-                            # (a stack switch: its effect says, when it has an R: effect)
-                            fx-rok @ fx-rkn @ and if
+word rs-effect-of 2dup fx-entry rs-effect-from end
+
+# The same with the word's entry found already (0: there is none).
+[*, addr:ptr, n:int | entry:Entry] -> [* | cells:any]
+word rs-effect-from
+    let a n e in
+        e 0 == if
+            a n ct-builtin-id dup if rs-builtin drop ret end drop
+            a n "CT" s= if 0 else -1000000000 end ret
+        end
+        e Entry.kind@ 7 == if 0 ret end
+        e rs-rec
+        let r:RsRec in
+            r.known@ if r.net@ ret end
+            r.busy@ if 0 ret end
+            # (`R: ?`: not known, so the paths calling it are not checked
+            # on)
+            e rq-word? if -1000000000 r.net! 1 r.known! -1000000000 ret end
+            e Entry.flags@ 16 band if
+                e Entry.asmtext@ str-text rs-asm-effect
+                e fx-rdecl
+                let got nd in
+                    # (an R: effect it declares is taken over its code's)
+                    fx-rok @ fx-rkn @ and rs-raw @ not and if
+                        -1000000000 got!
+                    end
+                    got -1000000000 == if
+                        # (a stack switch: its effect says, when it has an R: effect)
+                        fx-rok @ fx-rkn @ and if
+                            fx-rin @ r.needs! fx-rout @ fx-rin @ -
+                        else got end
+                    else
+                        got nd rs-compare
+                        let note in
+                            note if note r.note! end
+                            note fx-rok @ fx-rkn @ and and rs-raw @ not and if
                                 fx-rin @ r.needs! fx-rout @ fx-rin @ -
-                            else got end
-                        else
-                            got nd rs-compare
-                            let note in
-                                note if note r.note! end
-                                note fx-rok @ fx-rkn @ and and rs-raw @ not and if
-                                    fx-rin @ r.needs! fx-rout @ fx-rin @ -
-                                else
-                                    nd r.needs! got
-                                end
+                            else
+                                nd r.needs! got
                             end
                         end
                     end
-                else
-                    e lw-rec Def.logged@ if
-                        1 r.busy!
-                        e rs-follow
-                        0 r.busy!
-                    else 0 end
                 end
-                dup r.net! 1 r.known!
+            else
+                e lw-rec Def.logged@ if
+                    1 r.busy!
+                    e rs-follow
+                    0 r.busy!
+                else 0 end
             end
+            dup r.net! 1 r.known!
         end
     end
 end
@@ -2010,7 +2013,8 @@ word rs-follow
                                                 o.a@ o.n@
                                                 let a an in
                                                     a u8@ '`' == if 1 pc+! continue end
-                                                    a an fx-noret? if break end
+                                                    a an fx-entry let ce in
+                                                    ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
                                                     an 13 > and-if a 13 "__with_enter_" s= end if
                                                         a 13 + an 13 - fx-num drop drop drop
                                                         let cells in
@@ -2025,7 +2029,7 @@ word rs-follow
                                                         1 pc+! continue
                                                     end
                                                     an 5 >= and-if a 5 "__wl_" s= end if 1 pc+! continue end
-                                                    a an rs-effect-of
+                                                    a an ce rs-effect-from
                                                     pc 0 > if
                                                         ops pc 1 - LogOp.[] dup LogOp.kind@ 1 == over LogOp.n@ 0 == and if LogOp.a@ else drop -1 end
                                                     else -1 end
@@ -2033,7 +2037,7 @@ word rs-follow
                                                         # (`2 rpick`: an effect counted by the data
                                                         # stack's top input, a literal here)
                                                         lv 0 >= lv 1048576 < and and-if
-                                                            a an find-name dup if fx-rdecl fx-rbt @ else
+                                                            ce dup if fx-rdecl fx-rbt @ else
                                                                 # (the built-in rpick: [*, n ... | x])
                                                                 drop a an ct-builtin-id 16 == dup if fx-rin 1 ! fx-rout 1 ! end
                                                             end
@@ -2043,10 +2047,11 @@ word rs-follow
                                                             fx-rin @ lv + depth - dup nd > if nd! else drop end
                                                         else
                                                             ef -1000000000 == if ef result! 1 done! break end
-                                                            a an rs-need-of depth - dup nd > if nd! else drop end
+                                                            a an ce rs-need-of depth - dup nd > if nd! else drop end
                                                         end
                                                         ef -999999999 == if break end
                                                         ef depth+!
+                                                    end
                                                     end
                                                     1 pc+! continue
                                                 end

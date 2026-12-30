@@ -3256,6 +3256,8 @@ end
 # error, after the form is read.
 [*] -> [* | bool]
 word body-form?
+    # (most names begin with none of these)
+    tok @ u8@ is? ['s' | 'c' | 'i' | 'w' | 'm' | ':'] not if 0 ret end
     # (a word of its name defined: a struct, cstruct or cunion is a call of
     # it)
     "struct" tok= "cstruct" tok= or "cunion" tok= or if

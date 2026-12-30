@@ -361,7 +361,7 @@ end
 # entry, or 0: the word an op 7 calls, found once.
 [* | op:CodeOp] -> [* | entry:Entry]
 word rc-res
-    dup CodeOp.z@ dup 62 shr 1 == if nip 0x3fffffffffffffff band ret end
+    dup CodeOp.z@ dup 62 shr 1 == if nip 0x7fffffffffff band ret end
     drop
     dup rc-callee
     let o:CodeOp e in
@@ -380,9 +380,11 @@ word rc-op rc-wp @ swap CodeOp.[] end
 word rc-ni
     dup rc-wn @ >= if drop 0 ret end
     rc-op dup CodeOp.kind@ 7 != if drop 0 ret end
+    # (found once: in the call's z, above the entry's address)
+    dup CodeOp.z@ 48 shr dup 0x100 band if nip 255 band ret end drop
     dup rc-res
     let o:CodeOp e in
-        e if e rc-enid ret end
+        e if e rc-enid dup 0x100 bor 48 shl o.z@ bor o.z! ret end
         o.x@ o.y@ rc-name-id
     end
 end
@@ -3890,7 +3892,7 @@ word reach-callee
     rch-keep @ if dup rc-res drop end
     let o:CodeOp in
         o.z@ 62 shr 1 == if
-            o.z@ 0x3fffffffffffffff band as Entry
+            o.z@ 0x7fffffffffff band as Entry
             dup if dup Entry.flags@ 4 band 0 == over Entry.kind@ 0 == and if ret end end
             drop
         end

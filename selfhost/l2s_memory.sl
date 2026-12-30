@@ -74,13 +74,13 @@ struct MemFact
     field nout int
     field ins ptr           # a cell each (MU_...)
     field outs MemOut*
+    field code int          # a word the walk knows (MC_...)
+    field ends bool         # it does not return
+    field walked bool
     field held ptr          # the cells of inputs freed with it: input and offset
     field nheld int
     field tells ptr         # flags and errors that tell of a result: three cells (the
     field ntells int        # output, the result's, MV_NONZERO or MV_ERR)
-    field code int          # a word the walk knows (MC_...)
-    field ends bool         # it does not return
-    field walked bool
     field own_in int        # what its effect says (mz-read-effect), bit i for cell i:
     field own_out int       # own at an input or output, tmp at an output,
     field tmp_out int
@@ -170,6 +170,10 @@ global mz-inst              # each op's MemState
 global mz-exit              # the same, of its return
 global mz-pend              # a byte an op: to be gone through
 global mz-low               # the lowest that is
+global mz-join              # a byte an op: another op than the one before it leads to it
+global mz-ents              # each op's Entry, where it is a word that has one (else 0)
+global mz-entcap
+global mz-looked            # those two are the definition's (mz-look)
 global mz-n                 # the ops
 global mz-ops
 global mz-pc
@@ -483,6 +487,50 @@ end
 
 # ---- From op to op
 
+# The op at pc is one that another than the one before it leads to.
+[* | pc:int] -> [*]
+word mz-joined let pc in pc 0 >= pc mz-n @ <= and if mz-join @ pc + 1 u8! end end end
+
+# What is asked of the definition's ops again and again: the words' entries, and which
+# ops can be come to by more than one way.
+[*] -> [*]
+word mz-look
+    mz-n @ mz-entcap @ > if
+        mz-ents @ if mz-ents @ hfree mz-join @ hfree end
+        mz-n @ 2 * 1024 + mz-entcap!
+        mz-entcap @ 8 * halloc mz-ents! mz-entcap @ 1 + halloc mz-join!
+    end
+    mz-join @ mz-n @ 1 + 0 fill-bytes
+    mz-n @ for i in
+        mz-ops @ i LogOp.[] mz-tgt @ i 8 * + @ let o:LogOp t in
+            o.kind@ 3 == if o.a@ o.n@ fx-entry else 0 end mz-ents @ i 8 * + swap !
+            t if t 1 - mz-joined t mz-joined end
+            o.kind@ 10 == if
+                i 1 + mz-joined
+                o fx-match-empty? not if
+                    i 1 + let clause in
+                        begin
+                            clause mz-joined
+                            mz-ops @ mz-n @ clause fx-clause-next let next last in next clause! last if break end end
+                        again
+                        clause mz-joined
+                    end
+                end
+            end
+        end
+    end
+    1 mz-looked!
+end
+
+# The next op has no other way to it, and none before it waits: the state goes on in
+# place, no copy of it is kept (mz-inst).
+[* | next:int] -> [* | bool]
+word mz-straight?
+    let pc in
+        pc mz-n @ < and-if mz-join @ pc + u8@ 0 == and-if mz-inst @ pc 8 * + @ 0 == end end
+    end
+end
+
 # n bytes for as long as the word is followed.
 [* | n:int] -> [* | addr:ptr]
 word mz-take 7 + -8 band dup fx-room dup rot + fx-room-to end
@@ -739,6 +787,7 @@ end
 [*, text:ptr, text-n:int, mark:ptr | mark-n:int] -> [* | bits:int]
 word mz-marks
     0 0 0 let a n ma mn st at bits in
+        a n ma mn contains? not if 0 ret end
         n 1 + for i in
             i n == or-if a i + u8@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
@@ -972,7 +1021,7 @@ end
 word mz-frame-op?
     let o:LogOp in
         o.a@ o.n@ let a n in
-            n 5 < if 0 ret end
+            n 5 < or-if a u8@ dup '_' != swap '`' != and end if 0 ret end
             a n "__with_enter_" starts_with? if
                 a 13 + n 13 - mz-digits drop let k in
                     mz-ncells @ k + MZ_CELLS >= if MZ_BIG mz-fail 1 ret end
@@ -1306,8 +1355,8 @@ end
 [* | op:LogOp] -> [*]
 word mz-word
     let o:LogOp in
-        o mz-frame-op? if ret end
-        o.a@ o.n@ fx-entry let e in
+        mz-ents @ mz-pc @ 8 * + @ let e in
+            e not and-if o mz-frame-op? end if ret end
             e if e mz-fact else mz-none @ end let f:MemFact in
                 f 0 == if MZ_NEW mz-fail ret end
                 f.code@ let code in
@@ -1405,12 +1454,11 @@ word mz-match
     end
 end
 
-# The op at pc gone through, with the state before it.
+# The op at pc gone through: from the state before it to the one after it.
 [* | pc:int] -> [*]
 word mz-op
     let pc in
         pc mz-pc! 1 mz-alive!
-        mz-inst @ pc 8 * + @ mz-load
         # (as deep as the stack check says)
         mz-nstk @ mz-nin @ mz-sdep @ pc 8 * + @ + != if MZ_DEPTH mz-fail ret end
         mz-ops @ pc LogOp.[] mz-tgt @ pc 8 * + @ let o:LogOp t in
@@ -1448,7 +1496,6 @@ word mz-op
                 [_] => MZ_OP mz-fail
             end
         end
-        mz-alive @ mz-bad @ not and if pc 1 + mz-go end
     end
 end
 
@@ -1482,11 +1529,7 @@ word mz-note-calls
         f.noted@ if ret end
         1 f.noted!
         mz-n @ for i in
-            mz-ops @ i LogOp.[] let o:LogOp in
-                o.kind@ 3 == if
-                    o.a@ o.n@ fx-entry dup if dup mz-fact dup if i mz-noted-call else 2drop end else drop end
-                end
-            end
+            mz-ents @ i 8 * + @ dup if dup mz-fact dup if i mz-noted-call else 2drop end else drop end
         end
     end
 end
@@ -1501,7 +1544,8 @@ word mz-not-walked
             f.walked@ if ret end
             n MZ_OPS > if MZ_BIG f.why! ret end
             uneven if MZ_UNEVEN elif at 0 > if ops at 1 - LogOp.[] f.why_at! MZ_PLACE else MZ_WRONG end f.why!
-            e mz-e! ops mz-ops! n mz-n! tgt mz-tgt!
+            mz-on @ 3 band 0 == if ret end
+            e mz-e! ops mz-ops! n mz-n! tgt mz-tgt! mz-look 0 mz-looked!
             fx-sp @ fx-bsp @ let base big in
                 n 1 + mz-take mz-loop! mz-loops
                 f mz-note-calls
@@ -1695,7 +1739,7 @@ word mz-place
                     mz-pl mz-pln mz-plcap MemPlace.size sr-room
                     mz-pl @ mz-pln @ MemPlace.[] let p:MemPlace in
                         mz-e @ p.entry! sort p.what! at p.at! made p.op! r.freed@ p.freed! 1 what shl p.whats! r.kind@ MB_HELD == p.held!
-                        made if mz-loop @ made mz-ops @ - LogOp.size / + u8@ else 0 end p.rounds!
+                        made and-if mz-on @ 3 band end if mz-loop @ made mz-ops @ - LogOp.size / + u8@ else 0 end p.rounds!
                     end
                     mz-pln 1 +!
                 end
@@ -1827,10 +1871,11 @@ word mz-walk
         0 f.why!
         mz-n @ 0 == if ret end
         mz-nin @ 60 > mz-n @ MZ_OPS > or if MZ_BIG f.why! ret end
+        mz-look
         0 mz-bad! 0 mz-nstk! 0 mz-nrs! 0 mz-nfr! 0 mz-ncells! 0 mz-nsites! 0 mz-repn!
         fx-sp @ fx-bsp @ let base big in
-            mz-n @ 1 + mz-take mz-loop! mz-loops
-            f mz-note-calls
+            # (only what is never freed asks how often the word runs)
+            mz-on @ 3 band if mz-n @ 1 + mz-take mz-loop! mz-loops f mz-note-calls end
             mz-n @ 1 + 8 * mz-take mz-inst! mz-inst @ mz-n @ 1 + 8 * 0 fill-bytes
             mz-n @ 1 + 8 * mz-take mz-exit! mz-exit @ mz-n @ 1 + 8 * 0 fill-bytes
             mz-n @ 1 + mz-take mz-pend! mz-pend @ mz-n @ 1 + 0 fill-bytes
@@ -1846,10 +1891,17 @@ word mz-walk
                         pc 1 + mz-low!
                         mz-pend @ pc + u8@ if
                             mz-pend @ pc + 0 u8!
-                            pc mz-op
-                            1 steps+!
-                            # (it does not settle)
-                            steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
+                            mz-inst @ pc 8 * + @ mz-load
+                            begin
+                                pc mz-op
+                                1 steps+!
+                                # (it does not settle)
+                                steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
+                                mz-alive @ mz-bad @ not and not if break end
+                                1 pc+!
+                                mz-low @ pc == and-if pc mz-straight? end not if pc mz-go break end
+                                pc 1 + mz-low!
+                            again
                         end
                     end
                 end

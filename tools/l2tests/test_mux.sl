@@ -2672,6 +2672,8 @@ test "a test that is killed leaves no server and no program"
                 in_ close ignore
                 64 halloc let b in
                     out_ b 64 syscall.read let n in n 0 > assert-true b place! n place_len! end
+                    # (the pane's program may still be starting)
+                    500 for of-this-test da_len 3 >= if break end 20 sleep_ms end
                     of-this-test da_len 3 >= assert-true
                     child SIGKILL kill 0 assert= child wait_code 137 assert=
                     1000 for of-this-test da_len place @ place_len @ exists? or not if break end 20 sleep_ms end

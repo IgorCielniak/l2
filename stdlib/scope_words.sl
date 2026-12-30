@@ -48,16 +48,17 @@ end
 compile-only
 
 # The word leaves a block early, or is a defer: not one of a body run
-# where its scope is left.
+# where its scope is left.  (A break or continue may be of a loop in the body: the
+# compiler tells one that is not.)
 [* | lexeme:any] -> [* | bool]
 word _scp-leaves?
     " " swap string-append " " string-append
-    " ret ?ret ?fail break continue defer " swap string-contains?
+    " ret ?ret ?fail defer " swap string-contains?
 end
 compile-only
 
 # The tokens of a body run at a scope's exits, to its `end`: one with a
-# ret, ?ret, ?fail, break, continue or defer in it is an error. NAME is
+# ret, ?ret, ?fail or defer in it is an error. NAME is
 # the form's, for the errors.
 [* | name:any] -> [* | tokens:any]
 word scope-body

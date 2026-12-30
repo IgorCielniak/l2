@@ -115638,7 +115638,7 @@ L_ir1600_10:
 ;@
     test r9, r9
     jne L_ir1600_29
-L_ir1600_66:
+L_ir1600_64:
 ;@
     test rax, rax
     jne L_ir1600_29
@@ -115661,7 +115661,7 @@ L_ir1600_14:
 ;@
     test r9, r9
     jne L_ir1600_29
-L_ir1600_67:
+L_ir1600_65:
 ;@
     test rax, rax
     jne L_ir1600_29
@@ -115736,7 +115736,7 @@ L_ir1600_30:
 ;@
     test r10, r10
     je L_ir1600_30_1
-L_ir1600_34:
+L_ir1600_32:
     movzx rcx, byte [r9]
     lea rcx, [rcx + rcx*4]
     add rcx, r10
@@ -115746,8 +115746,8 @@ L_ir1600_34:
     mov rcx, r15
 ;@
     and rcx, qword [rel bw_2dbit_global]
-    je L_ir1600_37
-L_ir1600_36:
+    je L_ir1600_35
+L_ir1600_34:
     mov [rsp + 0], r9
     mov [rsp + 8], r10
     mov rdi, r10
@@ -115757,8 +115757,8 @@ L_ir1600_36:
     mov r10, [rsp + 8]
 ;@
     test rax, rax
-    jne L_ir1600_47
-L_ir1600_37:
+    jne L_ir1600_45
+L_ir1600_35:
     lea rdi, [rel S1040]
     mov rdx, 3
     mov rcx, r10
@@ -115766,8 +115766,8 @@ L_ir1600_37:
     call wr_s_3d
 ;@
     test rax, rax
-    jne L_ir1600_52
-L_ir1600_41:
+    jne L_ir1600_50
+L_ir1600_39:
     lea rcx, [r10 + r10*4]
     movzx rsi, byte [r9]
     add rcx, rsi
@@ -115777,8 +115777,8 @@ L_ir1600_41:
     mov rcx, r15
 ;@
     and rcx, qword [rel bo_2dmask_global]
-    je L_ir1600_41_1
-L_ir1600_42:
+    je L_ir1600_39_1
+L_ir1600_40:
     mov rdi, r10
     mov rsi, r9
     call wr_bo_2dfind
@@ -115787,36 +115787,36 @@ L_ir1600_42:
     movzx rax, r11b
 ;@
     test rax, rax
-    je L_ir1600_42_1
-L_ir1600_47:
+    je L_ir1600_40_1
+L_ir1600_45:
 ;@
     cmp rax, 5
-    je L_ir1600_47_0
-L_ir1600_46:
+    je L_ir1600_45_0
+L_ir1600_44:
 ;@
     cmp rax, 1
-    je L_ir1600_49
-L_ir1600_50:
+    je L_ir1600_47
+L_ir1600_48:
 ;@
     cmp rax, 2
-    je L_ir1600_52
-L_ir1600_53:
+    je L_ir1600_50
+L_ir1600_51:
 ;@
     cmp rax, 3
-    je L_ir1600_53_0
+    je L_ir1600_51_0
 ;@
-    jmp L_ir1600_58
-L_ir1600_49:
+    jmp L_ir1600_56
+L_ir1600_47:
     add rbx, 1
     mov rcx, r14
 ;@
-    jmp L_ir1600_59
-L_ir1600_52:
+    jmp L_ir1600_57
+L_ir1600_50:
     add rbx, -1
     mov rcx, r14
 ;@
-    jmp L_ir1600_59
-L_ir1600_58:
+    jmp L_ir1600_57
+L_ir1600_56:
     lea rcx, [rbx + 1]
     cmp r14, rbx
     cmove rcx, rbx
@@ -115825,13 +115825,13 @@ L_ir1600_58:
     cmove r14, r15
     mov rbx, rcx
     mov rcx, r14
-L_ir1600_59:
+L_ir1600_57:
 ;@
     test rbx, rbx
-    jge L_ir1600_64
+    jge L_ir1600_62
     add rsp, 24
     ret
-L_ir1600_64:
+L_ir1600_62:
     mov rsi, [rel l2s_vars + 18208]
 ;@
     test rsi, rsi
@@ -115895,56 +115895,31 @@ L_ir1600_29:
     mov rcx, [rsp + 8]
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], rbx
-    mov rcx, [rcx]
-    mov rbx, [rel l2s_vars + 1256]
-    mov r15, [rsp + 16]
-    movzx rsi, byte [r15]
-    cmp rsi, 91
-    je L_ir1600_31
-L_ir1600_68:
-    test rbx, rbx
-    jle L_ir1600_32
-L_ir1600_31:
-    mov rbx, [rel l2s_vars + 24]
-    mov rsi, [rel l2s_vars + 48]
+    mov rbx, [rcx]
+    call wr_tok_2dplace
     mov r11, [rsp + 16]
     mov [r12 + -8], r11
-    mov [r12 + -16], rcx
-    mov qword [r12 + -24], 0
-    mov qword [r12 + -32], 0
-    mov [r12 + -40], rbx
-    mov [r12 + -48], rsi
-    sub r12, 48
-    call w_fail_2dat
-L_ir1600_32:
-    mov rbx, [rel l2s_vars + 32]
-    mov rsi, [rel l2s_vars + 40]
-    mov rdi, [rel l2s_vars + 24]
-    mov r8, [rel l2s_vars + 48]
-    mov r11, [rsp + 16]
-    mov [r12 + -8], r11
-    mov [r12 + -16], rcx
-    mov [r12 + -24], rbx
-    mov [r12 + -32], rsi
-    mov [r12 + -40], rdi
-    mov [r12 + -48], r8
-    sub r12, 48
-    call w_fail_2dat
+    mov [r12 + -16], rbx
+    mov [r12 + -24], rax
+    mov [r12 + -32], rdx
+    mov [r12 + -40], rcx
+    sub r12, 40
+    call w_fail_2dtok_2dorigin
 L_ir1600_30_1:
     mov rcx, r14
-    jmp L_ir1600_59
-L_ir1600_41_1:
+    jmp L_ir1600_57
+L_ir1600_39_1:
     mov rcx, r14
-    jmp L_ir1600_59
-L_ir1600_42_1:
+    jmp L_ir1600_57
+L_ir1600_40_1:
     mov rcx, r14
-    jmp L_ir1600_59
-L_ir1600_47_0:
+    jmp L_ir1600_57
+L_ir1600_45_0:
     mov rcx, r14
-    jmp L_ir1600_59
-L_ir1600_53_0:
+    jmp L_ir1600_57
+L_ir1600_51_0:
     mov rcx, rbx
-    jmp L_ir1600_59
+    jmp L_ir1600_57
 wr_dfb_2dnew:
     push rbx
     push r14
@@ -132888,41 +132863,16 @@ L_ir1683_3:
     mov rcx, [rsp + 8]
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], rbx
-    mov rcx, [rcx]
-    mov rbx, [rel l2s_vars + 1256]
-    mov r15, [rsp + 16]
-    movzx rsi, byte [r15]
-    cmp rsi, 91
-    je L_ir1683_5
-L_ir1683_31:
-    test rbx, rbx
-    jle L_ir1683_6
-L_ir1683_5:
-    mov rbx, [rel l2s_vars + 24]
-    mov rsi, [rel l2s_vars + 48]
+    mov rbx, [rcx]
+    call wr_tok_2dplace
     mov r11, [rsp + 16]
     mov [r12 + 0], r11
-    mov [r12 + -8], rcx
-    mov qword [r12 + -16], 0
-    mov qword [r12 + -24], 0
-    mov [r12 + -32], rbx
-    mov [r12 + -40], rsi
-    sub r12, 40
-    call w_fail_2dat
-L_ir1683_6:
-    mov rbx, [rel l2s_vars + 32]
-    mov rsi, [rel l2s_vars + 40]
-    mov rdi, [rel l2s_vars + 24]
-    mov r8, [rel l2s_vars + 48]
-    mov r11, [rsp + 16]
-    mov [r12 + 0], r11
-    mov [r12 + -8], rcx
-    mov [r12 + -16], rbx
-    mov [r12 + -24], rsi
-    mov [r12 + -32], rdi
-    mov [r12 + -40], r8
-    sub r12, 40
-    call w_fail_2dat
+    mov [r12 + -8], rbx
+    mov [r12 + -16], rax
+    mov [r12 + -24], rdx
+    mov [r12 + -32], rcx
+    sub r12, 32
+    call w_fail_2dtok_2dorigin
 L_ir1683_4:
     mov rbx, [rel l2s_vars + 728]
     lea rsi, [rel S1706]
@@ -132949,43 +132899,43 @@ L_ir1683_4:
     add qword [rel l2s_vars + 728], 20
     mov rcx, [rel xi_2dused_global]
     test rcx, rcx
-    jne L_ir1683_14
-L_ir1683_8:
+    jne L_ir1683_12
+L_ir1683_6:
     mov rcx, [rel l2s_vars + 24]
     test rcx, rcx
-    je L_ir1683_11
-L_ir1683_10:
+    je L_ir1683_9
+L_ir1683_8:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 24]
     mov rsi, [rsi + 32]
     mov rdi, [rel l2s_vars + 24]
     mov rdi, [rdi + 40]
     cmp [rel l2s_vars + 32], rdi
-    jl L_ir1683_11
-L_ir1683_32:
+    jl L_ir1683_9
+L_ir1683_29:
     cmp rcx, rsi
-    jl L_ir1683_15
-L_ir1683_11:
+    jl L_ir1683_13
+L_ir1683_9:
     mov rdi, [rel l2s_vars + 32]
     call wr_addr_2dtoken
     test rax, rax
-    je L_ir1683_15
-L_ir1683_14:
+    je L_ir1683_13
+L_ir1683_12:
     call wr_tok_2dplace
     add rdx, 1
     mov r14, rax
     mov r10, rdx
-    jmp L_ir1683_16
-L_ir1683_15:
+    jmp L_ir1683_14
+L_ir1683_13:
     mov r14, [rel l2s_vars + 48]
     mov rdi, [rel l2s_vars + 32]
     call wr_col_2dof
     mov r10, rax
-L_ir1683_16:
+L_ir1683_14:
     mov r15, -9223372036854775808
     cmp r14, r15
-    jne L_ir1683_18
-L_ir1683_17:
+    jne L_ir1683_16
+L_ir1683_15:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -132993,20 +132943,20 @@ L_ir1683_17:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir1683_19
-L_ir1683_18:
+    jmp L_ir1683_17
+L_ir1683_16:
     test r14, r14
-    jge L_ir1683_21
-L_ir1683_20:
+    jge L_ir1683_19
+L_ir1683_18:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg r14
-L_ir1683_21:
+L_ir1683_19:
     cmp r14, 9
-    jle L_ir1683_23
-L_ir1683_22:
+    jle L_ir1683_21
+L_ir1683_20:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -133014,7 +132964,7 @@ L_ir1683_22:
     mov [rsp + 0], r10
     call wr_tb_2dudec
     mov r10, [rsp + 0]
-L_ir1683_23:
+L_ir1683_21:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -133030,15 +132980,15 @@ L_ir1683_23:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], r14b
     add qword [rel l2s_vars + 728], 1
-L_ir1683_19:
+L_ir1683_17:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 58
     add qword [rel l2s_vars + 728], 1
     mov r15, -9223372036854775808
     cmp r10, r15
-    jne L_ir1683_25
-L_ir1683_24:
+    jne L_ir1683_23
+L_ir1683_22:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -133046,27 +132996,27 @@ L_ir1683_24:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir1683_26
-L_ir1683_25:
+    jmp L_ir1683_24
+L_ir1683_23:
     test r10, r10
-    jge L_ir1683_25_1
-L_ir1683_27:
+    jge L_ir1683_23_1
+L_ir1683_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg r10
     mov r14, r10
-L_ir1683_28:
+L_ir1683_26:
     cmp r14, 9
-    jle L_ir1683_30
-L_ir1683_29:
+    jle L_ir1683_28
+L_ir1683_27:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir1683_30:
+L_ir1683_28:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -133082,7 +133032,7 @@ L_ir1683_30:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], r14b
     add qword [rel l2s_vars + 728], 1
-L_ir1683_26:
+L_ir1683_24:
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + rbx]
     mov rcx, [rel l2s_vars + 728]
@@ -133116,9 +133066,9 @@ L_ir1683_26:
     mov [r12 + -40], rsi
     sub r12, 40
     call w_fail_2dat
-L_ir1683_25_1:
+L_ir1683_23_1:
     mov r14, r10
-    jmp L_ir1683_28
+    jmp L_ir1683_26
 wr_local_2dreserved_3f:
     push rbx
     push r14

@@ -1235,7 +1235,8 @@ word dfr-wrong-tok
     ct-tb-n @
     let sb in
         "[parser-defer-invalid] '" tb-append tok @ tok-len @ tb-append "' in a defer's body (it runs where its scope is left)" tb-append
-        sb tb-take str-text fail-tok
+        # (a body a library gave as tokens: each at its place)
+        sb tb-take str-text tok-place fail-tok-origin
     end
 end
 

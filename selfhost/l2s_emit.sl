@@ -124,22 +124,6 @@ word pv-name
     end
 end
 
-# The if_end label of an if of an else-chain split into blocks
-# (the innermost closes first: the last of those reserved), else the next.
-[* | label:int] -> [*]
-word pv-chain-name
-    pv-res @ 0xffff band
-    let l k in
-        k 0 > if
-            pv-lm pv-lmc l pv-ensure
-            pv-lm @ l 8 * + 2 32 shl pv-res @ 16 shr k + 1 - bor !
-            pv-res pv-res @ 1 - !
-        else
-            l 2 pv-name
-        end
-    end
-end
-
 # The op lg-at logs now (at lg-n) has the text pv-pend holds.
 [*] -> [*]
 word pv-side-set
@@ -315,18 +299,6 @@ inline :asm pv-cop { lea rax, [rel l2s_vars + 0x18b0] } ;       # that text (hal
 inline :asm pv-copn { lea rax, [rel l2s_vars + 0x18b8] } ;      # capacity
 [*] -> [* | p:ptr:rax]
 inline :asm pv-copc { lea rax, [rel l2s_vars + 0x18c0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pv-cchain { lea rax, [rel l2s_vars + 0x18c8] } ;    # the else being read: its chain's end label (+1)
-[*] -> [* | p:ptr:rax]
-inline :asm pv-cb { lea rax, [rel l2s_vars + 0x18d0] } ;        # the innermost loop of the body: its first and
-[*] -> [* | p:ptr:rax]
-inline :asm pv-ce { lea rax, [rel l2s_vars + 0x18d8] } ;        # end labels, its kind (1 while, 2 begin, 3 for,
-[*] -> [* | p:ptr:rax]
-inline :asm pv-ck { lea rax, [rel l2s_vars + 0x18e0] } ;        # 0 none) and the let blocks open around it
-[*] -> [* | p:ptr:rax]
-inline :asm pv-cfb { lea rax, [rel l2s_vars + 0x18e8] } ;       # (above 8 bits), a for's break and continue
-[*] -> [* | p:ptr:rax]
-inline :asm pv-cfc { lea rax, [rel l2s_vars + 0x18f0] } ;       # labels (-1: none yet)
 [*] -> [* | p:ptr:rax]
 inline :asm pv-res { lea rax, [rel l2s_vars + 0x18f8] } ;       # the if_end labels taken for an else-chain
                                         # split into blocks (the first's number, above 16
@@ -624,63 +596,6 @@ end
 [* | n:int] -> [*]
 word pv-cop-leaves
     dup 0 > if for "__with_leave" pv-cop-add end else drop end
-end
-
-# A loop of the body starts (the outer loop's state saved), its labels
-# taken (a for's break and continue at the first).
-[* | kind:int] -> [*, cb:int, ce:int, ck:int, cfb:int | cfc:int]
-word pv-cloop-enter
-    let k in
-        pv-cb @ pv-ce @ pv-ck @ pv-cfb @ pv-cfc @
-        pv-ck cg-wdepth @ 8 shl k bor ! pv-cfb -1 ! pv-cfc -1 !
-        pv-c? if pv-cb pv-clab ! pv-ce pv-clab ! else pv-cb -1 ! pv-ce -1 ! end
-    end
-end
-
-# The loop ends (the outer loop's state, saved by pv-cloop-enter, put back).
-[*, cb:int, ce:int, ck:int, cfb:int | cfc:int] -> [*]
-word pv-cloop-leave
-    pv-cfc swap ! pv-cfb swap ! pv-ck swap ! pv-ce swap ! pv-cb swap !
-end
-
-# A break or continue of the body's innermost loop: its ops
-# (the let blocks and matches it leaves, and the jump).
-[* | break?:bool] -> [*]
-word pv-cop-exit
-    let b in
-        pv-c? pv-ck @ 255 band 0 != and if
-            cg-wdepth @ pv-ck @ 8 shr - pv-cop-leaves
-            cg-mdepth @ cg-loopm @ - dup 0 > if for "match_leave" pv-cop-add end else drop end
-            pv-ck @ 255 band
-            let k in
-                k 3 == if
-                    b if
-                        "for_drop" pv-cop-add
-                        pv-cfb @ 0 < if pv-cfb pv-clab ! end
-                        "jump" 10 pv-cfb @ pv-cop-lab
-                    else
-                        pv-cfc @ 0 < if pv-cfc pv-clab ! end
-                        "jump" 11 pv-cfc @ pv-cop-lab
-                    end
-                else
-                    b if
-                        "jump" k 1 == if 6 else 7 end pv-ce @ pv-cop-lab
-                    else
-                        "jump" 5 pv-cb @ pv-cop-lab
-                    end
-                end
-            end
-        else
-            # (the labels counted still)
-            pv-c? pv-ck @ 255 band 3 == and if
-                b if
-                    pv-cfb @ 0 < if pv-cfb pv-clab ! end
-                else
-                    pv-cfc @ 0 < if pv-cfc pv-clab ! end
-                end
-            end
-        end
-    end
 end
 
 # The digits' buffer: the token's (40 at most), then at 64 the

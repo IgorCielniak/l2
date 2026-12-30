@@ -2354,6 +2354,7 @@ end
 [*] -> [*]
 word repl-run
     rp-init
+    bw-load
     im-note-fds
     "import stdlib.sl\n" "<repl>" compile-text
     argv argc 1 + 8 * + im-session-args
@@ -2595,7 +2596,7 @@ word compile-word
     end
     put-def-label
     last-entry @ checks-enter
-    li-enter wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
+    li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
     # (a definition read while another is, by compile-time code: that one
     # is the parser's again after it; the scan of its blocks is a part of
     # its parse)
@@ -2605,7 +2606,7 @@ word compile-word
     in-rword 1 ! ct-taint 0 !
     cur @ file @ >r >r
     last-entry @ lg-begin
-    -1 0 0 block-body expect-end
+    0 block-body expect-end
     r> r> last-entry @ word-literal-note
     # (a block compile-time code opened outside a definition is the innermost
     # still: the definition's end closes it, and the definition goes on to the
@@ -2614,7 +2615,7 @@ word compile-word
         # (its operations placed in the definition, the frame still open)
         ctl-top-frame as CtMap dup frame-check frame-close
         ctl-n ctl-n @ 1 - !
-        -1 0 0 block-body expect-end
+        0 block-body expect-end
     end
     last-entry @ swap lg-end
     cur-def swap !
@@ -2991,7 +2992,7 @@ word compile-inline
         e lineno @ Entry.body_n!
         e file @ Entry.body_x!
         e put-def-label
-        li-enter wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
+        li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         defining e !
         cur-def @
         cur-def e !
@@ -3000,7 +3001,7 @@ word compile-inline
         # word the program runs copies it, see check-taints)
         in-rword @ ct-taint @ in-rword 1 ! ct-taint 0 !
         e lg-begin
-        -1 0 0 block-body expect-end
+        0 block-body expect-end
         e swap lg-end
         ct-taint @ if
             taints e dict - Entry.size / Taint.[]

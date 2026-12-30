@@ -3901,10 +3901,10 @@ word top-check
     let oon ocd in
         top-lgm lg-mute @ ! top-on on @ !
         lg-mute lg-mute @ 1 + !
-        li-enter wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
+        li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         cur-def top-entry @ !
         top-ctl ctl-n @ 1 + !
-        -1 0 0 block-body
+        0 block-body
         top-ctl 0 !
         dup 0 == if
             ct-tb-n @
@@ -3987,13 +3987,13 @@ word top-run
         dup ct-record
         put-def-label
         last-entry @ checks-enter
-        li-enter wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
+        li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         cur-def @
         cur-def last-entry @ !
         in-rword 1 ! ct-taint 0 !
         last-entry @ lg-begin
         top-ctl ctl-n @ 1 + !
-        -1 0 0 block-body
+        0 block-body
         top-ctl 0 !
         dup 0 == if
             ct-tb-n @

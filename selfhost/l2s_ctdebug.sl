@@ -1214,8 +1214,8 @@ word cd-eval-child
         let r:CdFrame lp sp0 in
             cg-base cg-base @ cg-n @ CgOp.[] ! cg-n 0 !
             cg-locfloor cg-nloc @ ! cli-floor cli-n @ ! cg-params 0 !
-            cg-else -1 ! cg-loop 0 ! cg-mdepth 0 ! cg-loopm 0 ! cg-mtop 0 ! ctb-floor ctb-n @ !
-            ct-target 1 ! cgf-floor cgf-n @ ! cg-loopf cgf-n @ ! cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
+            cg-mdepth 0 ! cg-mtop 0 ! ctb-floor ctb-n @ !
+            ct-target 1 ! cgf-floor cgf-n @ ! cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
             ct-cur-rec 0 !
             r if
                 r.point@ CdPoint.scope@ cd-scope-in

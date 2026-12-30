@@ -1909,11 +1909,7 @@ word frame-note
                 # (a block compile-time code opened: its type)
                 f.frame@ frame-type
             else
-            f.type@ dup 0 == if
-                drop f.given@ if-block-name
-            else
-                frame-name
-            end
+                f.type@ frame-name
             end
             tb-append
             "' block opened at " tb-append f.line@ tb-dec ":" tb-append f.col@ tb-dec
@@ -1925,8 +1921,7 @@ end
 [* | block-type:int] -> [*, addr:ptr | n:int]
 word frame-name
     match
-        [1] => "while" [2] => "for" [3] => "begin" [6] => "while_open" [5] => "match" [7] => "let" [8] => "defer" [9] => "arena-scope"
-        [_] => "if"
+        [7] => "let" [8] => "defer" [9] => "arena-scope" [_] => "match"
     end
 end
 
@@ -2540,5 +2535,5 @@ word skip-to-recovery
     end
     mb-live 0 !
     ctl-n 0 ! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
-    chain-line -1 ! blk-type 0 ! prio-set 0 ! li-reset
+    blk-type 0 ! prio-set 0 ! li-reset
 end

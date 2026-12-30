@@ -1084,12 +1084,6 @@ inline :asm nfiles { lea rax, [rel l2s_vars + 0x60] } ;
 [*] -> [* | p:ptr:rax]
 inline :asm wdepth { lea rax, [rel l2s_vars + 0x68] } ;       # the let frames open in the word
 [*] -> [* | p:ptr:rax]
-inline :asm brk { lea rax, [rel l2s_vars + 0x70] } ;          # the innermost loop's labels (-1: none)
-[*] -> [* | p:ptr:rax]
-inline :asm cont { lea rax, [rel l2s_vars + 0x78] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm loop-depth { lea rax, [rel l2s_vars + 0x80] } ;   # wdepth at the innermost loop
-[*] -> [* | p:ptr:rax]
 inline :asm src-free { lea rax, [rel l2s_vars + 0x88] } ;     # where the next file's text goes
 [*] -> [* | p:ptr:rax]
 inline :asm pool-free { lea rax, [rel l2s_vars + 0x90] } ;    # where the next string's bytes go
@@ -1121,12 +1115,6 @@ inline :asm last-entry { lea rax, [rel l2s_vars + 0xe8] } ;
 inline :asm last-def { lea rax, [rel l2s_vars + 0x4428] } ;      # the entry of the last word or :asm definition (noreturn's)
 [*] -> [* | p:ptr:rax]
 inline :asm force-inline { lea rax, [rel l2s_vars + 0xf0] } ; # an inline :asm being read
-[*] -> [* | p:ptr:rax]
-inline :asm chain-line { lea rax, [rel l2s_vars + 0xf8] } ;   # the line of the else whose block is
-                                        # compiled (-1: in no else's block,
-                                        # -2: an elif's, waiting for its if)
-[*] -> [* | p:ptr:rax]
-inline :asm chain-close { lea rax, [rel l2s_vars + 0x100] } ;  # an if of an elif chain just ended
 [*] -> [* | p:ptr:rax]
 inline :asm own-start { lea rax, [rel l2s_vars + 0x108] } ;    # the program has its own :asm _start
 [*] -> [* | p:ptr:rax]
@@ -1165,10 +1153,6 @@ inline :asm ct-target { lea rax, [rel l2s_vars + 0x380] } ;    # where compile-t
 inline :asm cgf-n { lea rax, [rel l2s_vars + 0x388] } ;        # its frames in the code being compiled,
 [*] -> [* | p:ptr:rax]
 inline :asm cgf-floor { lea rax, [rel l2s_vars + 0x390] } ;    # the first of the body's,
-[*] -> [* | p:ptr:rax]
-inline :asm cg-loopf { lea rax, [rel l2s_vars + 0x398] } ;     # the first inside its innermost loop
-[*] -> [* | p:ptr:rax]
-inline :asm loop-ctl { lea rax, [rel l2s_vars + 0x3a0] } ;     # the block of the innermost loop
 [*] -> [* | p:ptr:rax]
 inline :asm blk-type { lea rax, [rel l2s_vars + 0x3a8] } ;     # the next block's type (see ctl-type-name)
 [*] -> [* | p:ptr:rax]
@@ -1465,9 +1449,6 @@ inline :asm run-from { lea rax, [rel l2s_vars + 0x7c8] } ;     # the argument af
 inline :asm in-path { lea rax, [rel l2s_vars + 0x7d0] } ;      # the input file's path, or 0
 [*] -> [* | p:ptr:rax]
 inline :asm asm-out { lea rax, [rel l2s_vars + 0x7d8] } ;      # the assembly goes to stdout
-[*] -> [* | p:ptr:rax]
-inline :asm last-merged { lea rax, [rel l2s_vars + 0x188] } ;  # the last block closed was an if
-                                        # merged into an elif chain
 [*] -> [* | p:ptr:rax]
 inline :asm elif-hint-col { lea rax, [rel l2s_vars + 0x190] } ;
 [*] -> [* | p:ptr:rax]

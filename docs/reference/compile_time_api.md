@@ -730,6 +730,9 @@ may add `line`/`column` fields.
   error is the one the language's own words give, at the word being run:
   `'else' needs an open 'if', but the innermost open block is 'let' (opened at
   9:15)`, where wanted is the text after `an open` (`"'if'"`).
+- `ct-block-define` `[*] -> [*]`\
+  Read the definition of a block word from the text after it, to the `;`
+  (`block-word` of control.sl; see [Block words](#block-words)).
 - `ct-control-add-close-op` `[*, frame:a, op:any | data:any] -> [* | frame:a]`\
   Append the descriptor `{op, data}` to `frame.close_ops`. When `end`
   closes the frame, every descriptor is validated first (exactly the
@@ -801,8 +804,7 @@ A label belongs to the block: the word that goes on with it means the same label
 the same name. A name that is new, or one it places again, is a new label. A word
 that goes on with a block and has no operation after `=>` and no `then` closes it. A
 later definition of a name (for the same type) takes the place of the one before it.
-A word has at most 8 labels and 12 operations. `ct-block-define` is the same as a
-compile-time word: it reads the text after it, to the `;`.
+A word has at most 8 labels and 12 operations.
 
 Blocks that need code of their own are frames pushed with `ct-control-push`.
 

@@ -313,7 +313,7 @@ word bw-push
             cgf-n cgf-n @ 1 + !
             ret
         end
-        ctl ctl-n @ Block.[] let b:Block in d.kind@ b.kind! 0 b.merged! end
+        ctl ctl-n @ Block.[] let b:Block in d.kind@ b.kind! end
         ctl-fr ctl-n @ BlockFrame.[] let f:BlockFrame in
             0 f.frame! 0 f.type! tok-line @ f.given! wdepth @ f.withs!
             tok-at f.col! f.line!
@@ -345,7 +345,11 @@ word block-word?
     end
     let d:BlockWord in
         d.after@ if d.after@ str-text bw-opener in-list-check end
-        opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
+        # (its line, for a debugger and the coverage: a word going on with a block has none
+        # of its own but for the coverage of an if's branches)
+        d.after@ 0 != d.isif@ not and if opt-cov @ and-if d.after@ str-text "if" s= end else opt-annot @ opt-debug @ or opt-cov @ or end if
+            annotate-here
+        end
         # (an if on an else's line: a block of its own, which the error of
         # an end too few names)
         d.isif@ and-if ct-target @ not ctl-n @ ctl-base @ > and end and-if

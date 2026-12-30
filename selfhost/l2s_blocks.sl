@@ -630,7 +630,6 @@ global dfr-n
 global dsc-tab      # the open scopes (Scope)
 global dsc-n
 global dsc-word     # the definition's scope (ret leaves it and those in it)
-global loop-dsc     # the scopes from it on are the innermost loop's
 global dfr-tab8     # the 8 texts dfr-ahead? read last (DeferText)
 global dfr-rr       # the one taken next
 global dfr-names    # the scan's names of let blocks (Text)
@@ -1363,7 +1362,7 @@ word dfr-expand
         let b:DeferBody in
             b if b.first@ 0 < b.first@ b.end@ == or lg-on @ and lg-mute @ 0 == and lg-full @ 0 == and not if 0 b! end end
             b if lg-n @ b.first! end
-            -1 2 0 block-body expect-end
+            2 block-body expect-end
             b if lg-n @ b.end! end
         end
         r.locals@ onl dfr-show
@@ -1517,7 +1516,7 @@ word compile-arena-scope
     "arena_scope_open" find-name 0 == if "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" fail-tok end
     1 dfr-force!
     blk-type 9 !
-    -1 2 0 block-body expect-end
+    2 block-body expect-end
 end
 
 # The scope a block's body is (see dfr-scope-open), -1 for none.
@@ -1526,7 +1525,6 @@ word dfr-kind
     let bt k in
         k 0 == if 0 ret end
         bt is? [4 | 7 | 9] if 1 ret end
-        bt is? [1 | 2 | 3] if 2 ret end
         -1
     end
 end
@@ -1651,30 +1649,6 @@ word compile-qfail
             no qx-end
         end
     end
-end
-
-# An elif chain's if (m) whose end closes the chain's block too:
-# its end label is not placed, its jumps going to the chain's next label
-# placed (the chain has one end label, its first if's).
-[* | m:int] -> [* | bool]
-word if-chain-skip?
-    and-if last-merged @ or-if peek-token "end" s= end end
-end
-
-# An if's end not placed, its jumps (from op first on)
-# going to the next label placed.
-[*, label:int | first:int] -> [*]
-word if-pend-add
-    if-pendn @ if-pendcap @ >= if
-        if-pendcap if-pendcap @ 2 * 16 max !
-        if-pend @ 0 == if if-pendcap @ PendingIf.size * halloc else if-pend @ if-pendcap @ PendingIf.size * hrealloc end
-        if-pend swap !
-    end
-    if-pend @ if-pendn @ PendingIf.[]
-    let l s p:PendingIf in
-        l p.label! s p.first!
-    end
-    if-pendn if-pendn @ 1 + !
 end
 
 # The jumps to the if ends not placed made jumps to label.
@@ -2479,14 +2453,14 @@ word expand-inline-read
         3 e.kind!
         # (--dump-cfg: the graph shows a call of it, not its ops)
         opt-cfg @ 1 == rc-st? and rc-mute @ 0 == and if rc-flush rc-n @ else -1 end
-        cur @ src-end @ lineno @ file @ brk @ floor @ mfloor @ ctl-base @
+        cur @ src-end @ lineno @ file @ floor @ mfloor @ ctl-base @
         rw-off @ lab-x @ lab-n @ lab-floor @
         # (its tokens are not the input's: the word's ops are copied)
         tok-count @
         # (all in the frame: a cell more on the data stack for each copy open
         # is one that a long chain of inline words has no room for)
         li-floor @ inl-on @ inl-end @ inl-wd @ rw-snap @
-        let cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw osn in
+        let cix oc oe ol of ofl omf ocb orw olx oln olf otc olif oion oie oiw osn in
             1 inl-dep+!
             inl-dep @ INL_MAX > if
                 "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
@@ -2500,15 +2474,14 @@ word expand-inline-read
             file e.body_x@ !
             # (a generated word's text is in the pool, not in its file's)
             src-end e inline-end !
-            brk -1 !
             floor nlocals @ !
             li-floor li-n @ !
             1 inl-on! 0 inl-end! wdepth @ inl-wd!
-            -1 0 0 block-body expect-end
+            0 block-body expect-end
             inl-end @ if inl-end @ def-label end
             oiw inl-wd! oie inl-end! oion inl-on! li-floor olif !
             -1 inl-dep+!
-            cur oc ! src-end oe ! lineno ol ! file of ! brk ob ! floor ofl ! mfloor omf !
+            cur oc ! src-end oe ! lineno ol ! file of ! floor ofl ! mfloor omf !
             e lab-check
             ctl-base ocb ! rw-off orw ! osn rw-in
             lab-x olx ! lab-n oln ! lab-floor olf !
@@ -2803,33 +2776,6 @@ end
 # it was: 0 end, 1 else, 2 do, 3 again, 4 the file's end, 5 the [ of a
 # match clause, 6 =>.
 
-# `elif` closes a branch as `else` does (compile-body's 1) and makes the
-# next if of its block's level (blocks in the condition between them
-# passed over) continue the chain, which one end closes (an if after an
-# else is a block of its own, with its own end).  The parsers and their
-# scans mark an elif's level with -2.
-global elif-read    # the token that ended the block just read was an elif
-
-# An if's or else's block by its frame's line: -1 an if's, -2 an elif's.
-[* | line:int] -> [*, addr:ptr | n:int]
-word if-block-name
-    dup -1 == if drop "if" ret end
-    -2 == if "elif" ret end
-    "else"
-end
-
-# The block of the elif open ended before an if continued its chain.
-[*] -> [*]
-word elif-no-if
-    ctl-fr ctl-n @ 1 - BlockFrame.[] ct-tb-n @
-    let f:BlockFrame s in
-        "[parser-control-mismatch] 'elif' at " tb-append f.line@ tb-dec ":" tb-append f.col@ tb-dec
-        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append
-        "': write 'elif <condition> if <body>'" tb-append
-        s tb-take str-text fail-tok
-    end
-end noreturn
-
 # An error at the token, one of a body compile-time code gave: where that
 # is placed (an error at another place stays there).
 [*, file:File | line:int] -> [*, file:File | line:int]
@@ -2962,24 +2908,9 @@ word expect
         end
         ending 0 == if
             hab-end-fail
-            wanted 2 == if
-                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" fail-tok
-            end
-            wanted 3 == if
-                "[parser-control-mismatch] 'begin' loops close with 'again', not 'end'" fail-tok
-            end
             wanted 6 == if
                 "[match-pattern-invalid] a match guard ('when') has no '=>'" fail-tok
             end
-        end
-        ending 1 == if
-            "'if'" control-error
-        end
-        ending 2 == if
-            "'while'" control-error
-        end
-        ending 3 == if
-            "'begin'" control-error
         end
         "unexpected" fail-tok
     end
@@ -3008,13 +2939,7 @@ word control-error-text
         elif drop ctl-fr i BlockFrame.[] @ if
             ctl-fr i BlockFrame.[] @ frame-type
         else
-        ctl-fr i BlockFrame.[] BlockFrame.type@
-        match
-            [1] => "do" [6] => "while" [2] => "for" [3] => "begin" [5] => "match" [7] => "let" [8] => "defer" [9] => "arena-scope"
-            [_] =>
-                ctl i Block.[] Block.merged@ drop
-                ctl-fr i BlockFrame.[] BlockFrame.given@ if-block-name
-        end
+            ctl-fr i BlockFrame.[] BlockFrame.type@ frame-name
         end
         tb-append "' (opened at " tb-append
         ctl-fr i BlockFrame.[] BlockFrame.line@ tb-dec ":" tb-append ctl-fr i BlockFrame.[] BlockFrame.col@ tb-dec ")" tb-append
@@ -3025,168 +2950,15 @@ end
 [* | int] -> [*]
 word expect-end 0 expect end
 
-# A loop's body, break and continue
-# going to the labels.
-[*, continue-label:int, break-label:int | ending:int] -> [*]
-word loop-body
-    cont @ brk @ loop-depth @ loop-ctl @ loop-dsc @
-    let c b ending oc ob od olc ods in
-        cont c ! brk b ! loop-depth wdepth @ ! loop-ctl ctl-n @ ! dsc-n @ loop-dsc!
-        -1 ending 3 == if 3 else 2 end 0 block-body ending expect
-        cont oc ! brk ob ! loop-depth od ! loop-ctl olc ! ods loop-dsc!
+# `break` or `continue`: the innermost loop's.
+[* | break?:bool] -> [*]
+word compile-loop-exit
+    asm-frame-exit if ret end
+    ct-tb-n @
+    let s in
+        "[parser-loop-control-outside-loop] '" tb-append tok @ tok-len @ tb-append "' outside a loop at " tb-append
+        tb-tok-at s tb-take str-text fail
     end
-end
-
-# An if, merged into an elif chain or not.
-[* | merged:int] -> [*]
-word compile-if
-    new-label rc-n @
-    let merged no first in
-        no 1 pv-name
-        4 no lg-lab
-        no branch
-        -1 1 merged block-body
-        dup 1 == if
-            drop
-            new-label
-            let done in
-                # (the chain ends at its first if's end label)
-                merged not if done 2 pv-name end
-                5 done lg-lab 6 no lg-lab
-                # (coverage: the else's line at its jump; an end's after
-                # its label, which a jump reaches)
-                cov-here
-                done jump
-                no def-label
-                elif-read @ if -2 else tok-line @ end 1 merged block-body expect-end
-                merged if-chain-skip? rc-st? and
-                done merged lg-if-end
-                if done first if-pend-add else done def-label cov-here end
-            end
-        else
-            expect-end
-            6 no lg-lab
-            no def-label
-            cov-here
-        end
-    end
-end
-
-[*] -> [*]
-word compile-while
-    new-label new-label
-    lg-fo @
-    let top done ofo in
-        top 5 pv-name done 6 pv-name
-        6 top lg-lab
-        top def-label
-        blk-type 6 !
-        -1 2 0 block-body 2 expect
-        4 done lg-lab
-        done branch
-        blk-type 1 !
-        # (its body opens at the do)
-        tok-at open-col swap ! open-line swap !
-        lg-fo -1 !
-        top done 0 loop-body
-        lg-fo ofo !
-        5 top lg-lab 6 done lg-lab
-        top jump
-        done def-label
-    end
-end
-
-# The count on the return stack, from N down to 1 (`for NAME in`: the
-# loop named, see li-read).
-[*] -> [*]
-word compile-for
-    for-name
-    new-label new-label new-label new-label
-    lg-fo @ lg-fb @ lg-fc @
-    let na nn top next out done ofo ofb ofc in
-        top 3 pv-name -1 4 pv-name
-        7 top lg-lab
-        lg-fo out ! lg-fb 0 ! lg-fc 0 !
-        rc-st? if
-            # (its end label, taken with its loop label)
-            done 4 rc-name-label
-            11 top done rc-put
-            li-rd li-rd @ 1 + ! top na nn li-push
-            blk-type 2 !
-            next out 0 loop-body
-            lg-fc @ if 6 next lg-lab next def-label end
-            8 top lg-lab
-            li-close
-            12 top done rc-put
-            lg-fb @ if 6 out lg-lab out def-label end
-            lg-fo ofo ! lg-fb ofb ! lg-fc ofc !
-            ret
-        end
-        pop-rax
-        "    cmp rax, 0" say
-        "    jle " put done put-label nl
-        done li-goto
-        li-rd li-rd @ 1 + !
-        # (as ops in a definition's code: a loop whose index is read
-        # keeps N beside its counter)
-        rc? if
-            30 top 0 rc-put
-            top
-        else
-            "    sub r13, 8" say
-            "    mov [r13], rax" say
-            -1
-        end
-        na nn li-push
-        li-n @ 1 - li-rec dw-loop-named
-        opt-align @ if "    align 16" say end
-        top def-label
-        blk-type 2 !
-        next out 0 loop-body
-        lg-fc @ if 6 next lg-lab end
-        8 top lg-lab
-        lg-fb @ if 6 out lg-lab end
-        lg-fo ofo ! lg-fb ofb ! lg-fc ofc !
-        next def-label
-        "    dec qword [r13]" say
-        "    jg " put top put-label nl
-        out def-label
-        li-close
-        rc? if 31 top 0 rc-put else "    add r13, 8" say end
-        done def-label
-    end
-end
-
-[*] -> [*]
-word compile-begin
-    new-label new-label
-    lg-fo @
-    let top done ofo in
-        top 5 pv-name done 7 pv-name
-        6 top lg-lab
-        top def-label
-        blk-type 3 !
-        lg-fo -1 !
-        top done 3 loop-body
-        lg-fo ofo !
-        5 top lg-lab 6 done lg-lab
-        top jump
-        done def-label
-    end
-end
-
-# To a loop's label, leaving the let frames opened inside it.
-[* | label:int] -> [*]
-word loop-jump
-    brk @ 0 < if
-        ct-tb-n @
-        let s in
-            "[parser-loop-control-outside-loop] '" tb-append tok @ tok-len @ tb-append "' outside a loop at " tb-append
-            tb-tok-at s tb-take str-text fail
-        end
-    end
-    wdepth @ loop-depth @ - unwind
-    jump
 end
 
 # The token opens one of the blocks an end closes that the scans ahead
@@ -3684,7 +3456,7 @@ word compile-let
         cells frame-enter
         first let-kind-notes
         blk-type 7 !
-        -1 2 0 block-body expect-end
+        2 block-body expect-end
         frame-leave
         nlocals first !
         nst let-nst!
@@ -3750,38 +3522,6 @@ word control-word?
     end
 end
 
-[*] -> [*]
-word compile-break
-    # (out of a loop that compile-time code opened inside this one)
-    1 asm-frame-exit if ret end
-    brk @ 0 >= if loop-dsc @ 4 dfr-leave end
-    brk @ 0 >= if
-        wdepth @ loop-depth @ - lg-leaves
-        brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
-        5 brk @ lg-lab
-    end
-    # (out of a for loop: its counter dropped, then the jump past
-    # its end)
-    rc-st? and-if brk @ 0 >= and-if brk @ lg-fo @ == end end if
-        wdepth @ loop-depth @ - unwind 13 0 0 rc-put li-rd li-rd @ 1 - ! brk @ jump
-    else
-        brk @ loop-jump
-    end
-end
-
-[*] -> [*]
-word compile-continue
-    # (out of a loop that compile-time code opened inside this one)
-    0 asm-frame-exit if ret end
-    brk @ 0 >= if loop-dsc @ 5 dfr-leave end
-    brk @ 0 >= if
-        wdepth @ loop-depth @ - lg-leaves
-        brk @ lg-fo @ == if lg-fc @ not if cont @ 11 pv-name end lg-fc 1 ! end
-        5 cont @ lg-lab
-    end
-    cont @ loop-jump
-end
-
 # The token ends as it started, with c (a rewrite's or compile-time code's
 # may not: such a one is a word).
 [* | c:int] -> [* | bool]
@@ -3828,33 +3568,14 @@ word compile-token
         find-word dup 0 != if dup lg-call call-entry ret end
         drop
     end
-    "if" tok= if
-        # (an if on an else's line: a block of its own, which the error of
-        # an end too few names)
-        tok-line @ chain-line @ == elif-hint @ 0 == and if
-            elif-hint tok-line @ ! elif-hint-col tok-column !
-        end
-        # (in an elif's condition, but not in a block of compile-time code's there)
-        chain-line @ -2 == ctl-top-frame 0 == and if
-            chain-line -1 !
-            1 compile-if
-            chain-close 1 !
-        else
-            0 compile-if
-        end
-        ret
-    end
-    "while" tok= if compile-while ret end
-    "for" tok= if compile-for ret end
-    "begin" tok= if compile-begin ret end
     "let" tok= if compile-let ret end
     "defer" tok= if dfr-site ret end
     "arena-scope" tok= if compile-arena-scope ret end
     "match" tok= if compile-match ret end
     # (what is written after a break, a continue or a ret is at the depth
     # before it)
-    "break" tok= if li-rd @ compile-break li-rd swap ! ret end
-    "continue" tok= if li-rd @ compile-continue li-rd swap ! ret end
+    "break" tok= if li-rd @ 1 compile-loop-exit li-rd swap ! ret end
+    "continue" tok= if li-rd @ 0 compile-loop-exit li-rd swap ! ret end
     "ret" tok= if li-rd @ 0 compile-ret li-rd swap ! ret end
     "?ret" tok= if compile-qret ret end
     "?fail" tok= if compile-qfail ret end
@@ -4167,7 +3888,6 @@ word compile-body
             end
             # (the code that closes a block is its end's line; a word's
             # return is not given one)
-            # (coverage: an if's after its label, in compile-if)
             opt-annot @ opt-debug @ or opt-cov @ or ctl ctl-n @ 1 - Block.[] Block.kind@ 0 != and if
                 opt-cov @
                 let oc in
@@ -4183,10 +3903,6 @@ word compile-body
             end
             0 ret
         end
-        "else" tok= if "if" in-list-check 0 elif-read! 1 ret end
-        "elif" tok= if "if" in-list-check 1 elif-read! 1 ret end
-        "do" tok= if "while" in-list-check 2 ret end
-        "again" tok= if "begin" in-list-check 3 ret end
         # (a clause's `[pattern] =>` only in the match's own block: in a block
         # inside it, a list literal and a word)
         in-match-block? if
@@ -4197,32 +3913,23 @@ word compile-body
         end
         sandbox @ if sandbox-token end
         compile-token
-        chain-close @ if
-            chain-close 0 !
-            0 ret
-        end
     again
 end
 
-# A block's body (line: -1, or an else's line, -2 an elif's, whose
-# block the next if of its level continues, the end of that if ending the
-# block too).  The block is on the control stack while it is read: kind 0
-# a definition's body, 1 an if's or an else's, 2 another block closed by
-# end, 3 a begin's; merged when it is an if continuing an elif's chain.
-[*, line:int, kind:int | merged:int] -> [* | ending:int]
+# A block's body.  The block is on the control stack while it is read: kind 0
+# a definition's body, 2 a block closed by end.
+[* | kind:int] -> [* | ending:int]
 word block-body
-    chain-line @ blk-type @
-    let line kind merged old bt in
+    blk-type @
+    let kind bt in
         bt kind dfr-kind
         let sk in
         ctl ctl-n @ Block.[]
-        dup kind Block.kind!
-        merged Block.merged!
+        kind Block.kind!
         ctl-fr ctl-n @ BlockFrame.[]
         dup 0 BlockFrame.frame!
         dup BlockFrame.w.addr 0 WordFrame.def!
         dup blk-type @ BlockFrame.type!
-        dup line BlockFrame.given!
         dup wdepth @ BlockFrame.withs!
         open-line @ if open-line @ open-col @ else tok-at end
         let f:BlockFrame l c in l f.line! c f.col! end
@@ -4231,7 +3938,6 @@ word block-body
         popped-n 0 !
         ctl-n @
         ctl-n ctl-n @ 1 + !
-        chain-line line !
         sk 0 >= if sk dfr-scope-open end
         compile-body
         sk 0 >= if dfr-scope-close end
@@ -4240,28 +3946,16 @@ word block-body
             # (its frame taken off by compile-time code: the word that
             # ended it ends the block it is in too)
             ctl-n @ my <= if
-                chain-line old !
                 popped-n 0 !
                 ctl-pend over 1 + !
-                last-merged ctl ctl-n @ Block.[] Block.merged@ !
                 ret
             end
             ctl-top-frame or-if bw-top end if
-                # (the word that ended the body continues a block of its
-                # kind, not the one compile-time code opened)
-                dup 1 == if "'if'" control-error end
-                dup 2 == if "'while'" control-error end
-                dup 3 == if "'begin'" control-error end
                 dup 4 == if eof-errors end
                 "a block compile-time code opened is not closed" fail-tok
             end
         end
-        # (one ended by an end, else or elif: other words' errors are those of
-        # the block they need)
-        chain-line @ -2 == over 1 <= and if elif-no-if end
-        chain-line old !
         ctl-n ctl-n @ 1 - !
-        last-merged ctl ctl-n @ Block.[] Block.merged@ !
         end
     end
 end
@@ -5182,9 +4876,9 @@ end noreturn
 [*, line:int | column:int] -> [*]
 word match-frame
     let l c in
-        ctl ctl-n @ Block.[] dup 2 Block.kind! 0 Block.merged!
+        ctl ctl-n @ Block.[] 2 Block.kind!
         ctl-fr ctl-n @ BlockFrame.[]
-        dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dup chain-line @ BlockFrame.given! dup l BlockFrame.line! dup wdepth @ BlockFrame.withs! c BlockFrame.col!
+        dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dup l BlockFrame.line! dup wdepth @ BlockFrame.withs! c BlockFrame.col!
         ctl-n ctl-n @ 1 + !
     end
 end
@@ -5618,7 +5312,7 @@ word compile-match-clauses
                             mrec lg-guard
                         else
                             lg-mute lg-mute @ 1 + !
-                            -1 2 0 block-body 6 expect
+                            2 block-body 6 expect
                             lg-mute lg-mute @ 1 - !
                         end
                         cv-gmode cv-gmode @ 1 - !
@@ -5639,7 +5333,7 @@ word compile-match-clauses
                 mold cfg-mark!
                 blk-type 5 !
                 open-line ml ! open-col mc !
-                -1 2 0 block-body
+                2 block-body
                 cv-mbody 1 !
                 11 lg-op0 5 done lg-lab
                 3 cfg-mark!

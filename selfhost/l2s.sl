@@ -326,7 +326,6 @@ word l2s-main
     obuf code !
     src-free srcbuf !
     pool-free pool !
-    brk -1 !
     "L2_ASM_PROBE" oa-getenv dup if oa-probe 0 ret end drop
     "syscall" tok-len swap ! tok swap !
     add-word

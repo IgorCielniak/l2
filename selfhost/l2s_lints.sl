@@ -60,12 +60,6 @@ inline :asm lg-npend { lea rax, [rel l2s_vars + 0xb68] } ;
 [*] -> [* | p:ptr:rax]
 inline :asm lg-start { lea rax, [rel l2s_vars + 0xb70] } ;     # where the definition's ops begin
 [*] -> [* | p:ptr:rax]
-inline :asm lg-fo { lea rax, [rel l2s_vars + 0xb78] } ;        # the innermost loop's end when it is a for (else -1),
-[*] -> [* | p:ptr:rax]
-inline :asm lg-fb { lea rax, [rel l2s_vars + 0xb80] } ;        # and whether a break and a continue went to it
-[*] -> [* | p:ptr:rax]
-inline :asm lg-fc { lea rax, [rel l2s_vars + 0xb88] } ;
-[*] -> [* | p:ptr:rax]
 inline :asm lg-gn { lea rax, [rel l2s_vars + 0xbe8] } ;        # the guards' ops: from 24 MiB into the log
 # (set once an op did not fit in the log: a definition whose ops are
 # not all there is no logged one, and the stack effect check reads its
@@ -265,18 +259,6 @@ end
 [*, kind:int | label:any] -> [*]
 word lg-lab 0 lg-op end
 
-# A label not logged (an elif chain's if's end, the chain's):
-# the ops going to it go to the next label logged.
-[* | label:int] -> [*]
-word lg-skip
-    lg-on @ lg-mute @ 0 == and if
-        lg-npend @ 8 * lg-pend + swap !
-        lg-npend lg-npend @ 1 + !
-    else
-        drop
-    end
-end
-
 # The labels skipped are this one.
 [* | label:int] -> [*]
 word lg-unpend
@@ -300,18 +282,6 @@ word lg-unpend
             end
         end
         lg-npend 0 !
-    end
-end
-
-# An if's end label placed.  The ifs of an elif chain end at its first
-# one's end label.
-[*, label:int | merged:int] -> [*]
-word lg-if-end
-    let l m in
-        m and-if
-            last-merged @ or-if peek-token "end" s= end
-        end
-        if l lg-skip else m if l pv-chain-name end 6 l lg-lab end
     end
 end
 
@@ -366,7 +336,7 @@ word lg-guard
         lg-n lg-gn @ ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim lg-guards LogOp.size - !
         lg-n @
         let gs in
-            -1 2 0 block-body 6 expect
+            2 block-body 6 expect
             lg-mt lg-mtn @ MatchGuard.[]
             let g:MatchGuard in
                 0 g.next! gs g.ops! lg-n @ g.ops_end!

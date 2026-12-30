@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - `V NAME-!` subtracts from a `let` local, `V p.x-!` from a field by the local's name and `V total-!` from a global, as `+!` adds; the fields of a `format` and of a `soa` have it too.
 - `if`, `else`, `elif`, `for`, `while`, `do`, `begin` and `again` are written in L2 now: `stdlib/blocks.sl` says what each places, and the compiler reads it before a program. Programs are the same. `block-word` of control.sl makes words of your own that way (`unless`, `repeat ... until`), as fast as the language's; control.sl's old words (`ct-if-open`, `if-base`, ...) are gone. For blocks that need code there is `ct-control-take`: it pops the innermost block, which must be of the type given.
+- Fixed: a program built with `--live`, or one that calls L2 words of libl2s, could crash at the first text sent, by where its data was placed.
 - Fixed: `--check` told a wrong effect for a compile-time word with a `break` out of a `let` in a loop of control.sl's.
 - With scopes_builtin.sl `let` is its word in compile-time code too: a frame with `locals` can be pushed there.
 - Compiling with the two warnings below costs about 5 % instead of 15 %, and the rest of a compile is a little faster.

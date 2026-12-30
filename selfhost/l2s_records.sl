@@ -915,7 +915,6 @@ end
 # same index).
 struct Block
     field kind int
-    field merged int
 end
 
 # An operation of a block word, and a block word (see l2s_blockwords.sl).
@@ -958,8 +957,7 @@ end
 struct BlockFrame
     field frame CtMap*        # compile-time code's frame (0: the compiler's own block)
     field type int          # see ctl-type-name
-    field given int         # an if's or else's: -1 an if's, -2 an elif's (else an
-                            # else's; see if-block-name)
+    field given int         # the line of a block word's
     field line int          # where it opens
     field withs int         # the let frames open before it (wdepth)
     field col int

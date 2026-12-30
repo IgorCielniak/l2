@@ -72,9 +72,11 @@ import short_circuit.sl
 # code (0: none), 144 the address it faulted at and 152 its rsp then; 160 the evals
 # guarded (lib-guard) and 168 the thread they run on; 176 the host's
 # alternate signal stack; 256 the host's actions for the signals guarded
+# (64 bytes past the stack's top before the guard page: compiled code loads the cell at r12
+# ahead, an empty stack's too)
 [*] -> [*]
 word lib-vars-decl
-    "alignb 16\nlib_vars: resb 512\nlib_stk_guard: resb 8192\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk_guard: resb 8192\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
+    "alignb 16\nlib_vars: resb 512\nlib_stk_guard: resb 8192\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top: resb 64\nlib_rstk_guard: resb 8192\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
     ct-output-append-bss
 end
 compile-only
@@ -1161,7 +1163,6 @@ word lib-begin
     obuf code !
     src-free srcbuf !
     pool-free pool !
-    brk -1 !
     "syscall" tok-len swap ! tok swap !
     add-word
     dup syscall-body ct-str Entry.asmtext!
@@ -1409,7 +1410,7 @@ word parse-cells
     # (where it reads)
     cur swap parse-cell src-end swap parse-cell lineno swap parse-cell file swap parse-cell
     tok swap parse-cell tok-len swap parse-cell tok-line swap parse-cell tok-pc swap parse-cell
-    mdepth swap parse-cell mfloor swap parse-cell lexscan swap parse-cell chain-line swap parse-cell
+    mdepth swap parse-cell mfloor swap parse-cell lexscan swap parse-cell
     # (the definition and its locals, labels and macros)
     cur-def swap parse-cell in-rword swap parse-cell defining swap parse-cell cur-mac-n swap parse-cell
     mb-live swap parse-cell nlocals swap parse-cell floor swap parse-cell lab-n swap parse-cell
@@ -1417,8 +1418,7 @@ word parse-cells
     prio swap parse-cell prio-set swap parse-cell last-entry swap parse-cell pres swap parse-cell
     # (its blocks, loops and scopes)
     ctl-n swap parse-cell ctl-base swap parse-cell blk-type swap parse-cell wdepth swap parse-cell
-    loop-ctl swap parse-cell loop-depth swap parse-cell cont swap parse-cell brk swap parse-cell
-    dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell loop-dsc swap parse-cell
+    dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell
     dfb-n swap parse-cell dfr-rep swap parse-cell dfr-end swap parse-cell top-ctl swap parse-cell
     top-eval swap parse-cell top-cnt swap parse-cell
     # (its loops as the code's reader knows them, and the copies of inline
@@ -1429,7 +1429,7 @@ word parse-cells
     inl-end swap parse-cell inl-wd swap parse-cell inl-dep swap parse-cell cli-n swap parse-cell
     cli-floor swap parse-cell cli-kept swap parse-cell
     # (compile-time code being compiled, macros running, a word read again)
-    ct-target swap parse-cell cgf-n swap parse-cell cgf-floor swap parse-cell cg-loopf swap parse-cell
+    ct-target swap parse-cell cgf-n swap parse-cell cgf-floor swap parse-cell
     cg-labfloor swap parse-cell cg-lfixfloor swap parse-cell cg-nlab swap parse-cell cg-nlfix swap parse-cell
     ct-cur-rec swap parse-cell ct-reread swap parse-cell ct-plain swap parse-cell ct-rtstr swap parse-cell
     rw-off swap parse-cell rw-freezing swap parse-cell opt-mprev swap parse-cell pg-reading swap parse-cell

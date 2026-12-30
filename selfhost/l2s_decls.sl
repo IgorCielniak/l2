@@ -1570,11 +1570,9 @@ end
 
 # A block open in the body being compiled (ctb-tab).
 struct CtBlock
-    field kind int          # 1 if, 2 else, 3 while before its do, 4 while,
-                            # 5 begin, 6 for, 8 match, 9 let
+    field kind int          # 8 match, 9 let
     field line int
     field col int
-    field merged int        # an if continuing an elif's chain
 end
 
 # A for loop open in it (cli-stk).

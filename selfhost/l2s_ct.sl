@@ -48,17 +48,6 @@ inline :asm cg-slot { lea rax, [rel l2s_vars + 0x288] } ;      # macro's paramet
 [*] -> [* | p:ptr:rax]
 inline :asm cg-params { lea rax, [rel l2s_vars + 0x290] } ;
 [*] -> [* | p:ptr:rax]
-inline :asm cg-else { lea rax, [rel l2s_vars + 0x298] } ;      # the line of the else whose block
-                                        # is read (-1: none),
-[*] -> [* | p:ptr:rax]
-inline :asm cg-loop { lea rax, [rel l2s_vars + 0x2a0] } ;      # the innermost loop (0 none, 1
-[*] -> [* | p:ptr:rax]
-inline :asm cg-cont { lea rax, [rel l2s_vars + 0x2a8] } ;      # while or begin, 2 for), where its
-[*] -> [* | p:ptr:rax]
-inline :asm cg-nfix { lea rax, [rel l2s_vars + 0x2b0] } ;      # continue goes and its breaks
-[*] -> [* | p:ptr:rax]
-inline :asm cg-fixfloor { lea rax, [rel l2s_vars + 0x2b8] } ;
-[*] -> [* | p:ptr:rax]
 inline :asm cg-nsegs { lea rax, [rel l2s_vars + 0x2c0] } ;     # a quotation's parts
 [*] -> [* | p:ptr:rax]
 inline :asm ct-args { lea rax, [rel l2s_vars + 0x2c8] } ;      # the running macro's arguments
@@ -89,8 +78,6 @@ inline :asm cg-tmp { mov rax, [rel l2s_vars + 0x3138] } ;       # bodies being c
 [*] -> [* | p:ptr:rax]
 inline :asm cg-locs { mov rax, [rel l2s_vars + 0x3140] } ;      # locals: name, length, cell
 [*] -> [* | p:ptr:rax]
-inline :asm cg-fixes { mov rax, [rel l2s_vars + 0x3148] } ;     # breaks to patch
-[*] -> [* | p:ptr:rax]
 inline :asm cg-segs { mov rax, [rel l2s_vars + 0x3150] } ;      # quotations' parts: kind, value
 [*] -> [* | p:ptr:rax]
 inline :asm ct-eb { mov rax, [rel l2s_vars + 0x3178] } ;
@@ -109,7 +96,6 @@ word ct-init
     # (held: the VM runs; see ct-native-stub)
     ctx-lock-cell 1 ! ctx-entry-fn &ctx-enter !
     cg-base cg-tmp !
-    cg-else -1 !
 end
 
 # (not inlined: a call on one way of its `if` makes the SSA form build
@@ -1526,37 +1512,12 @@ word ct-seq-in
                 end
                 0 ret
             end
-            "else" tok= if
-                0 elif-read!
-                1 ret
-            end
-            "elif" tok= if
-                1 elif-read!
-                1 ret
-            end
-            "do" tok= if
-                2 ret
-            end
-            "again" tok= if
-                3 ret
-            end
             # (the ; that ends a macro's body; another, in a list or a word's
             # body, is a word)
             ";" tok= if
                 ct-body-semi? if 7 ret end
             end
             cd-on @ if cd-point end
-            "if" tok= if
-                # (the first if after an elif at its level continues its
-                # chain: one end closes them)
-                cg-else @ -2 == if
-                    cg-else -1 !
-                    1 ct-if drop
-                    0 ret
-                end
-                0 ct-if drop
-                continue
-            end
             ct-token
         again
     end
@@ -1569,20 +1530,6 @@ word ct-body-semi?
     ct-cur-rec @ dup 0 == if ret end
     dup CtBody.ends@ 7 == swap CtBody.until@ tok @ tok-len @ + == and
 end
-
-# In compile-time code: the block of the elif open ended before an if
-# continued its chain.
-[*] -> [*]
-word elif-no-if-ct
-    ctb-top ct-tb-n @
-    let b:CtBlock s in
-        ctb-note
-        "[parser-control-mismatch] 'elif' at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
-        " has no 'if' before this '" tb-append tok @ tok-len @ tb-append
-        "': write 'elif <condition> if <body>'" tb-append
-        s tb-take str-text fail-here
-    end
-end noreturn
 
 # LINE:COLUMN of the block compile-time code opened.
 [* | map:CtMap] -> [*, addr:ptr | n:int]
@@ -1599,25 +1546,6 @@ word ct-expect
     let ending wanted in
         ending wanted == if
             ret
-        end
-        ending 0 == if
-            wanted 2 == if
-                ctb-note
-                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" fail-here
-            end
-            wanted 3 == if
-                ctb-note
-                "[parser-control-mismatch] 'begin' loops close with 'again', not 'end'" fail-here
-            end
-        end
-        ending 1 == if
-            "'if'" ctb-control-error
-        end
-        ending 2 == if
-            "'while'" ctb-control-error
-        end
-        ending 3 == if
-            "'begin'" ctb-control-error
         end
         "unexpected token in compile-time code" fail-tok
     end
@@ -1638,7 +1566,7 @@ word ctb-push
     ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-tab @ ctb-n @ CtBlock.[]
     let k b:CtBlock in
-        k b.kind! tok-at b.col! b.line! 0 b.merged!
+        k b.kind! tok-at b.col! b.line!
     end
     ctb-n ctb-n @ 1 + !
 end
@@ -1660,8 +1588,7 @@ word ctb-note
             let b:CtBlock s in
                 "inside '" tb-append
                 b @ match
-                    [1] => "if" [2] => "else" [3] => "while_open" [4] => "while" [5] => "begin"
-                    [6] => "for" [9] => "let" [_] => "match"
+                    [9] => "let" [_] => "match"
                 end
                 tb-append "' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
                 s tb-take str-text dg-fn swap ! dg-fa swap !
@@ -1669,11 +1596,6 @@ word ctb-note
         end
     end
 end
-
-# The keyword, continuing a block, is not in one of its kind: an error (none
-# open: not matched; else the innermost).
-[*, wanted-addr:ptr | wanted-n:int] -> [*]
-word ctb-control-error ctb-control-error-text fail-here end noreturn
 
 [*, wanted-addr:ptr | wanted-n:int] -> [*, addr:ptr | n:int]
 word ctb-control-error-text
@@ -1712,153 +1634,12 @@ word ctb-control-error-text
             "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
             wa wn tb-append ", but the innermost open block is '" tb-append
             b @ match
-                [1] => "if" [2] => "else" [3] => "while" [4] => "do" [5] => "begin" [6] => "for"
                 [9] => "let" [_] => "match"
             end
             tb-append "' (opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec ")" tb-append
             s tb-take str-text
         end
     end
-end
-
-# An if (merged: one continuing an elif's chain, which ends at
-# the chain's end label).
-[* | merged:int] -> [* | merged:int]
-word ct-if
-    1 ctb-push
-    dup ctb-top swap CtBlock.merged!
-    cg-else @ cg-n @ pv-c? if pv-clab else -1 end pv-cchain @
-    let merged old jz f och in
-        "branch_zero" 1 f pv-cop-lab
-        6 loc-add 32 shl cg-op
-        cg-else -1 !
-        ct-seq
-        dup 1 == if
-            drop
-            merged if och 1 - elif pv-c? if pv-clab else -1 end
-            ctb-top
-            let b:CtBlock in 2 b.kind! tok-at b.col! b.line! end
-            cg-n @
-            let e jp in
-                "jump" 2 e pv-cop-lab "label" 1 f pv-cop-lab
-                5 0 cg-op
-                jz cg-n @ cg-patch
-                elif-read @ if -2 else -1 end cg-else swap !
-                pv-cchain e 1 + !
-                ct-seq
-                cg-else @ -2 == over 1 <= and if elif-no-if-ct end
-                0 ct-expect
-                pv-cchain och !
-                jp cg-n @ cg-patch
-                merged not if "label" 2 e pv-cop-lab end
-            end
-        else
-            0 ct-expect
-            jz cg-n @ cg-patch
-            "label" 1 f pv-cop-lab
-        end
-        cg-else old !
-    end
-    ctb-top CtBlock.merged@
-    ctb-pop
-end
-
-# The loop starts, the loop's state saved.
-[* | kind:int] -> [*, loop:any, cont:any, fixfloor:any, else-label:any, loopm:any | loopf:any]
-word loop-enter
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @ cg-loopm @ cg-loopf @
-    let k ol oc of oe om olf in
-        cg-loop k !
-        cg-fixfloor cg-nfix @ !
-        cg-else -1 !
-        cg-loopm cg-mdepth @ !
-        cg-loopf cgf-n @ !
-        ol oc of oe om olf
-    end
-end
-
-# Its breaks go here, the loop ends (the state loop-enter saved put back).
-[*, loop:any, cont:any, fixfloor:any, else-label:any, loopm:any | loopf:any] -> [*]
-word loop-leave
-    cg-loopf swap !
-    cg-loopm swap !
-    let ol oc of oe in
-        cg-nfix @ cg-fixfloor @ - for
-            cg-nfix @ r@ - 8 * cg-fixes + @ cg-n @ cg-patch
-        end
-        cg-nfix cg-fixfloor @ !
-        cg-loop ol ! cg-cont oc ! cg-fixfloor of ! cg-else oe !
-    end
-end
-
-[*] -> [*]
-word ct-while
-    3 ctb-push
-    1 pv-cloop-enter
-    "label" 5 pv-cb @ pv-cop-lab
-    1 loop-enter
-    cg-cont cg-n @ !
-    ct-seq 2 ct-expect
-    ctb-top
-    let b:CtBlock in 4 b.kind! tok-at b.col! b.line! end
-    "branch_zero" 6 pv-ce @ pv-cop-lab
-    cg-n @
-    let jz in
-        6 loc-add 32 shl cg-op
-        ct-seq 0 ct-expect
-        5 cg-cont @ cg-op
-        jz cg-n @ cg-patch
-    end
-    "jump" 5 pv-cb @ pv-cop-lab "label" 6 pv-ce @ pv-cop-lab
-    loop-leave
-    pv-cloop-leave
-    ctb-pop
-end
-
-[*] -> [*]
-word ct-begin
-    5 ctb-push
-    2 pv-cloop-enter
-    "label" 5 pv-cb @ pv-cop-lab
-    1 loop-enter
-    cg-cont cg-n @ !
-    ct-seq 3 ct-expect
-    5 cg-cont @ cg-op
-    "jump" 5 pv-cb @ pv-cop-lab "label" 7 pv-ce @ pv-cop-lab
-    loop-leave
-    pv-cloop-leave
-    ctb-pop
-end
-
-# for: pop the count (none: to its end), to the body; then each next
-# turn, back to the body or out (`for NAME in`: the loop named, see
-# ct-li-read)
-[*] -> [*]
-word ct-for
-    for-name ct-li-push
-    6 ctb-push
-    3 pv-cloop-enter
-    "for_begin" pv-cb @ pv-cop-for
-    2 loop-enter
-    cg-n @
-    let fs in
-        16 0 cg-op
-        5 fs 4 + cg-op
-        17 fs 4 + cg-op
-        5 0 cg-op
-        cg-cont fs 2 + !
-        ct-seq 0 ct-expect
-        5 fs 2 + cg-op
-        fs cg-n @ cg-patch
-        fs 3 + cg-n @ cg-patch
-    end
-    cli-n @ cli-floor @ > if cli-n cli-n @ 1 - ! end
-    pv-cfc @ 0 >= if "label" 11 pv-cfc @ pv-cop-lab end
-    "for_end" pv-cb @ pv-cop-for
-    pv-cfb @ 0 >= if "label" 10 pv-cfb @ pv-cop-lab end
-    loop-leave
-    pv-cloop-leave
-    ctb-pop
 end
 
 # A for loop of compile-time code opened (its name, 0 0 for none).
@@ -2151,33 +1932,12 @@ end
 
 [*] -> [*]
 word ct-break
-    1 cg-frame-exit if
-        ret
-    end
-    cg-loop @ 0 == if
-        "break outside a loop" fail-tok
-    end
-    1 pv-cop-exit
-    leave-matches
-    cg-loop @ 2 == if
-        15 ct-builtin-op
-    end
-    cg-nfix @ 8 * cg-fixes + cg-n @ !
-    cg-nfix cg-nfix @ 1 + !
-    5 0 cg-op
+    1 cg-frame-exit not if "break outside a loop" fail-tok end
 end
 
 [*] -> [*]
 word ct-continue
-    0 cg-frame-exit if
-        ret
-    end
-    cg-loop @ 0 == if
-        "continue outside a loop" fail-tok
-    end
-    0 pv-cop-exit
-    leave-matches
-    5 cg-cont @ cg-op
+    0 cg-frame-exit not if "continue outside a loop" fail-tok end
 end
 
 # The flags of compile-time code's locals (a cell each, by local, in
@@ -2396,10 +2156,7 @@ word ct-let
         ctb-top
         let b:CtBlock in tok-at b.col! b.line! end
         onl os cells ct-let-enter
-        cg-else @
-        cg-else -1 !
         ct-seq 0 ct-expect
-        cg-else swap !
         onl os nst ct-let-leave
     end
     ctb-pop
@@ -2541,9 +2298,6 @@ word ct-token
         end
         drop
     end
-    "while" tok= if ct-while ret end
-    "for" tok= if ct-for ret end
-    "begin" tok= if ct-begin ret end
     "let" tok= if ct-let ret end
     "defer" tok= if "[parser-defer-invalid] 'defer' in compile-time code: write the cleanup out where the code leaves" fail-here end
     "arena-scope" tok= if "[parser-defer-invalid] 'arena-scope' in compile-time code: use arena_new and arena_free" fail-here end
@@ -4746,12 +4500,12 @@ end
 # frames and labels of compile-time code in it its own.
 [* | rec:CtBody] -> [* | code:ptr]
 word ct-compile
-    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap @
-    let r ot ocf olf olb olx orw ocr osn in
+    ct-target @ cgf-floor @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap @
+    let r ot ocf olb olx orw ocr osn in
         ct-cur-rec r !
         r rw-for-record
         ct-target 1 !
-        cgf-floor cgf-n @ ! cg-loopf cgf-n @ !
+        cgf-floor cgf-n @ !
         cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
         r ct-compile-body
         cgf-n @ cgf-floor @ > if
@@ -4759,7 +4513,7 @@ word ct-compile
         end
         dup cg-resolve
         cg-nlab cg-labfloor @ ! cg-nlfix cg-lfixfloor @ !
-        ct-target ot ! cgf-floor ocf ! cg-loopf olf !
+        ct-target ot ! cgf-floor ocf !
         cg-labfloor olb ! cg-lfixfloor olx ! rw-off orw ! osn rw-in
         ct-cur-rec ocr !
     end
@@ -4768,18 +4522,17 @@ end
 [* | CtBody] -> [* | ptr]
 word ct-compile-body-read
     lex-keep
-    cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ ctb-floor @
+    cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @
+    cg-mdepth @ cg-mtop @ ctb-floor @
     cli-floor @
-    let r:CtBody st ob ocn olf osl osn opa oel olp oct off omd olm omt ocf
-            ocl in
+    let r:CtBody st ob ocn olf osl osn opa omd omt ocf ocl in
         # (the loops of the body around it hidden from it)
         cli-floor cli-n @ !
-        cg-mdepth 0 ! cg-loopm 0 ! cg-mtop 0 !
+        cg-mdepth 0 ! cg-mtop 0 !
         ctb-floor ctb-n @ !
         cg-base cg-base @ cg-n @ CgOp.[] ! cg-n 0 !
         cg-locfloor cg-nloc @ ! cg-slots 0 ! cg-slot 0 !
-        cg-params r.params@ ! cg-else -1 ! cg-loop 0 !
+        cg-params r.params@ !
         cur r.start@ ! src-end r.end@ ! lineno r.line@ ! file r.file@ !
         mfloor mdepth @ !
         ct-seq r sa-eof-check r.ends@ ct-expect
@@ -4797,8 +4550,8 @@ word ct-compile-body-read
         dup cg-n @ CgCode.count!
         cg-base @ over CgCode.ops.addr cg-n @ CgOp.size * copy-bytes
         cg-base ob ! cg-n ocn ! cg-locfloor olf ! cg-slots osl ! cg-slot osn !
-        cg-params opa ! cg-else oel ! cg-loop olp ! cg-cont oct ! cg-fixfloor off !
-        cg-mdepth omd ! cg-loopm olm ! cg-mtop omt !
+        cg-params opa !
+        cg-mdepth omd ! cg-mtop omt !
         ctb-n ctb-floor @ ! ctb-floor ocf !
         cli-n cli-floor @ ! cli-floor ocl !
         # (the body's text read: not the parser's tokens)
@@ -4853,8 +4606,6 @@ inline :asm mi-done { lea rax, [rel l2s_vars + 0x318] } ;      # whether the inp
 inline :asm mt-floor { lea rax, [rel l2s_vars + 0x320] } ;     # the first binding the pattern sees,
 [*] -> [* | p:ptr:rax]
 inline :asm cg-mdepth { lea rax, [rel l2s_vars + 0x328] } ;    # the matches the body being
-[*] -> [* | p:ptr:rax]
-inline :asm cg-loopm { lea rax, [rel l2s_vars + 0x330] } ;     # compiled is in (at its innermost
 [*] -> [* | p:ptr:rax]
 inline :asm cg-mtop { lea rax, [rel l2s_vars + 0x338] } ;      # loop), whether a [ may start a
 [*] -> [* | p:ptr:rax]
@@ -6341,7 +6092,6 @@ end
 [*] -> [*]
 word ct-match
     8 ctb-push
-    cg-else @ >r cg-else -1 !
     cg-mdepth cg-mdepth @ 1 + !
     loc-add
     token
@@ -6462,17 +6212,7 @@ word ct-match
         "label" 8 pe pv-cop-lab
     end
     cg-mdepth cg-mdepth @ 1 - !
-    r> cg-else swap !
     ctb-pop
-end
-
-# As many clauses left as the innermost loop is in (a break or
-# continue out of them).
-[*] -> [*]
-word leave-matches
-    cg-mdepth @ cg-loopm @ - for
-        21 ct-plain @ 48 shl rm-op
-    end
 end
 
 # ---- A program's match at compile time
@@ -7526,20 +7266,7 @@ word ctl-type-name
         ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if BlockWord.type@ str-text ret end drop
         ctl-fr i BlockFrame.[] BlockFrame.type@
         match
-            [1] => "begin"
-            [6] => "begin"
-            [2] => "for"
-            [3] => "loop"
-            [5] => "match"
-            [7] => "let" [8] => "defer" [9] => "arena-scope"
-            [_] =>
-                ctl i Block.[] @ 1 == if
-                    ctl-fr i BlockFrame.[] BlockFrame.given@ -1 == if
-                        "if" ret
-                    end
-                    "else" ret
-                end
-                "block"
+            [5] => "match" [7] => "let" [8] => "defer" [9] => "arena-scope" [_] => "block"
         end
     end
 end
@@ -7604,14 +7331,12 @@ word frame-push
         m frame-type
         let ta tn in
             ctl ctl-n @ Block.[]
-            dup ta tn "if" s= ta tn "else" s= or if 1 else 2 end Block.kind!
-            0 Block.merged!
+            ta tn "if" s= ta tn "else" s= or if 1 else 2 end Block.kind!
         end
         ctl-fr ctl-n @ BlockFrame.[]
         dup m BlockFrame.frame!
         dup BlockFrame.w.addr 0 WordFrame.def!
         dup 0 BlockFrame.type!
-        dup -1 BlockFrame.given!
         dup BlockFrame.line.addr m "line" map-lookup drop swap drop !
         dup wdepth @ BlockFrame.withs!
         BlockFrame.col.addr m "column" map-lookup drop swap drop !
@@ -7852,7 +7577,7 @@ end
 # in the program, when one is the innermost.
 [* | isbreak:int] -> [* | bool]
 word asm-frame-exit
-    ctl-n @ brk @ 0 < if ctl-base @ else loop-ctl @ 1 + end
+    ctl-n @ ctl-base @
     let isbreak i lo in
         begin
             -1 i+!
@@ -7909,7 +7634,7 @@ word cg-frame-exit
     let isbreak i in
         begin
             -1 i+!
-            i cg-loopf @ < if
+            i cgf-floor @ < if
                 0 ret
             end
             cgf i CtFrame.[] CtFrame.w.addr WordFrame.def@ dup if BlockWord.loop@ end if

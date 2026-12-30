@@ -25,6 +25,9 @@
 # an error page; an error it throws and does not catch is a 500 one.
 # HttpServer.on_error makes these pages, when it is set.
 #
+# It runs in an arena-scope that lasts until the answer is out: what it takes
+# from arena_current (rows of a sqlite_tables.sl query, for one) is freed then.
+#
 # Requests are read by http_head.sl, strictly.  What a client may use up is
 # limited, by the fields of HttpServer (see there): the size of a head and of
 # a body, the time for each, the connections in all and from one address.  A
@@ -148,7 +151,7 @@ struct HttpExchange
     field keep bool             # the connection may go on
     field began i64             # when the head was there (monotonic ns)
     field sent i64              # bytes of the answer's body
-    field memory ptr            # an arena, req_alloc's (0: not used yet)
+    field memory ptr            # an arena, the handler's arena-scope (0: no request yet)
     field data ptr              # the handler's own
 end
 
@@ -393,7 +396,6 @@ word req_field rot HttpExchange.head@ -rot http_head_field end
 [*, x:HttpExchange | n:int] -> [* | p:ptr]
 word req_alloc
     let x:HttpExchange n in
-        x.memory@ not if 4096 arena_new_heap x.memory! end
         x.memory@ n arena_alloc
     end
 end
@@ -974,14 +976,14 @@ word __http_exchange
             200 x.status!
             0 as ptr x.data!
             x.input@ if x.input@ strbuf_reset drop end
-            x.memory@ if x.memory@ arena_reset drop end
+            x.memory@ if x.memory@ arena_reset drop else 4096 arena_new_heap x.memory! end
             x.head@ let h:HttpHead in
                 status 200 == if
                     h.keep@ x.keep!
                     h.expects@ not x.asked!
                     h.chunked@ if -1 else h.length@ end x.left!
                     x.chunks@ HttpChunks.size memzero
-                    x __http_answer
+                    x.memory@ arena-scope-in x __http_answer end
                 else
                     # (its answer is one to an HTTP/1.1 GET, whatever it was)
                     0 x.keep!

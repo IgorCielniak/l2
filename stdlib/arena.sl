@@ -9,6 +9,7 @@
 #   arena_free                          # give all the memory back
 #
 #   arena-scope ... end                 # a block with an arena of its own
+#   ar arena-scope-in ... end           # the same with an arena that is there, and stays
 #   q( ... ) arena_quot                 # the same for a quotation
 #   8 ar arena_memory da_new_in         # a list (dyn_arr.sl) in the arena
 #
@@ -382,7 +383,14 @@ end
 word arena_scope_open
     65536 arena_new
     dup 0 == if 65536 "arena-scope" _oom_die end
+    arena_scope_enter
+end
+
+# That arena the current one, until arena_scope_leave.
+[* | arena:ptr] -> [*]
+word arena_scope_enter
     dup 40 arena_alloc
+    dup 0 == if 40 "arena-scope" _oom_die end
     tls 32 + @
     let a r p in
         r p !
@@ -403,6 +411,17 @@ word arena_scope_close
     dup @ tls 32 + swap !
     8 + @ arena_free
 end
+
+# The arena before the current one is current again.
+[*] -> [*]
+word arena_scope_leave
+    tls 32 + @ @ tls 32 + swap !
+end
+
+# `ar arena-scope-in ... end`: what arena-scope does, in an arena that is there
+# already.  It is not freed at the end, and an arena_reset or arena_release of what the scope
+# took has to wait until then.
+block-word arena-scope-in leave arena_scope_leave   word arena_scope_enter ;
 
 # `arena-scope ... end`: a block with an arena of its own, freed where it is left.
 block-word arena-scope leave arena_scope_close   word arena_scope_open ;

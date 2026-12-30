@@ -316,7 +316,8 @@ the scope; `map_alloc`, `map_free` and `map_realloc` are never taken (blk.sl's l
 and the thread, task and generator stacks use them). `arena_owns?` tells whether an address
 is in a scope's arena. Each thread and each async task has its own current scope. The block
 costs a call at its start and one at each way out, plus a frame as `defer`'s when a call in
-it may throw. `q arena_quot` calls a quotation in an arena-scope.
+it may throw. `q arena_quot` calls a quotation in an arena-scope. `ar arena-scope-in BODY end` does
+the same with an arena that is there already and is not freed at the end.
 
 ```l2
 import stdlib.sl

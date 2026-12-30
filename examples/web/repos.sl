@@ -1,5 +1,6 @@
 # A small web application: a list of repositories to look through, search, add to
-# and delete from.  Pages of html.sl, routes of web.sl, the server of http_server.sl.
+# and delete from.  Pages of html.sl, routes of web.sl, the server of http_server.sl,
+# the table and its queries of sqlite_tables.sl.
 # live_web.sl makes it quick: links and forms change the page in place, the search answers
 # as it is typed, and who has the list open sees what others add to it.  All of it works
 # without scripts too.
@@ -7,26 +8,51 @@
 #   l2 examples/web/repos.sl            then http://127.0.0.1:8080
 #   l2 examples/web/repos.sl 0.0.0.0 80     for other computers too, on port 80
 #
-# The repositories are in memory: they are gone when the program ends.
+# The repositories are in the SQLite file repos.db of the current directory, which is
+# made when it is not there.
 
 import stdlib.sl
+import arena.sl
 import enum.sl
 import http_server.sl
 import html.sl
 import web.sl
 import live_web.sl
+import sqlite_tables.sl
 
 enum Language L2 Go C Other end
 
+type RepoId int
+
 struct Repo
+    field id RepoId
     field name str
     field about str
     field language Language
-    field private? bool
+    field hidden bool
     field percent int       # of the code that is in this language
 end
 
-global repos
+table repos of Repo
+    unique name
+    nocase name
+end
+
+query found-repos(search:str) -> List(Repo)
+    SELECT * FROM repos
+    WHERE instr(lower(name), lower({search})) OR instr(lower(about), lower({search}))
+    ORDER BY name
+end
+
+query repo-named(name:str) -> Repo
+    SELECT * FROM repos WHERE name = {name}
+end
+
+query repo-count -> int
+    SELECT count(*) FROM repos
+end
+
+global db
 
 # ---- Pages -------------------------------------------------------------------
 
@@ -56,7 +82,7 @@ end
 page repo-line(r:Repo)
     <li data-key="{r.name@}">
         <a href="/r/{r.name@}"><b>{r.name@}</b></a>
-        {r.private?@ if}<span class="tag">private</span>{end}
+        {r.hidden@ if}<span class="tag">private</span>{end}
         <p>{r.about@} · {r.language@}</p>
     </li>
 end
@@ -84,7 +110,7 @@ end
 
 page repo-page(r:Repo)
     {r.name@ "" layout}
-        <h1>{r.name@} {r.private?@ if}<span class="tag">private</span>{end}</h1>
+        <h1>{r.name@} {r.hidden@ if}<span class="tag">private</span>{end}</h1>
         <p>{r.about@}</p>
         <div class="bar"><div style="width: {r.percent@}%"></div></div>
         <p class="dim">{r.language@} {r.percent@}%</p>
@@ -115,27 +141,13 @@ end
 
 # ---- What answers --------------------------------------------------------------
 
-[* | name:str] -> [* | r:Repo|0]
-word repo-named
-    let name:str in
-        repos @ as List(Repo) foreach let r in r.name@ name streq if r ret end end end
-        0 as Repo
-    end
-end
-
 [* | name:str] -> [* | r:Repo]
-word repo-or-404 repo-named dup 0 == if 404 http_refuse end end
+word repo-or-404 let name:str in db@ name repo-named dup 0 == if 404 http_refuse end end end
 
 [* | x:HttpExchange] -> [*]
 word home
     let x:HttpExchange in
-        x "q" req_param drop 8 da_new let search:str found in
-            repos @ as List(Repo) foreach let r in
-                r.name@ search contains? r.about@ search contains? or if found r da_push found! end
-            end end
-            found search x resp_html home-page
-            found da_free
-        end
+        x "q" req_param drop let search:str in db@ search found-repos search x resp_html home-page end
     end
 end
 
@@ -156,7 +168,7 @@ word name-wrong
                 c is_alnum? c is? ['-' | '_' | '.'] or not if "A name has letters, digits and - _ . only." ret end
             end
         end
-        name repo-named 0 != if "There is one with this name." ret end
+        db@ name repo-named 0 != if "There is one with this name." ret end
         ""
     end
 end
@@ -183,10 +195,7 @@ end
 [*, x:HttpExchange | name:str] -> [*]
 word delete-repo
     repo-or-404 let x:HttpExchange r:Repo in
-        repos @ da_len for i in
-            repos @ i da_get r == if repos @ i da_remove drop repos! break end
-        end
-        r.name@ str_free r.about@ str_free r Repo.size free
+        db@ r.id@ repos.delete drop
         "repos" live_changed
         x "/" resp_redirect
     end
@@ -210,27 +219,31 @@ end
 
 # ---- The program ---------------------------------------------------------------
 
-# The texts are copied.
-[*, name:str, about:str, language:Language, private?:bool | percent:int] -> [*]
+[*, name:str, about:str, language:Language, hidden:bool | percent:int] -> [*]
 word add-repo
-    Repo.size alloc let name:str about:str language private percent r:Repo in
-        name str_copy r.name! about str_copy r.about!
-        language r.language! private r.private?! percent r.percent!
-        repos @ r da_push repos!
+    repos.new let name:str about:str language hidden percent r:Repo in
+        name r.name! about r.about! language r.language! hidden r.hidden! percent r.percent!
+        db@ r repos.add drop
     end
 end
 
 [*] -> [* | exit_code:int]
 word main
-    8 da_new repos!
-    "l2" "A stack language that compiles itself" Language.L2 0 97 add-repo
-    "lpm" "A package manager with <sandboxed> builds & rollbacks" Language.Go 0 88 add-repo
-    "notes" "Not for everyone's eyes" Language.Other 1 60 add-repo
+    "repos.db" sq_create db!
+    db@ tables_ready
+    db@ repo-count 0 == if
+        arena-scope
+            "l2" "A stack language that compiles itself" Language.L2 0 97 add-repo
+            "lpm" "A package manager with <sandboxed> builds & rollbacks" Language.Go 0 88 add-repo
+            "notes" "Not for everyone's eyes" Language.Other 1 60 add-repo
+        end
+    end
     http_server_new let s:HttpServer in
         1 arg dup 0 == if 2drop "127.0.0.1" end 2 arg parse_int not if drop 8080 end let address:str port in
             s address port &site http_listen
             "http://" write_buf address write_buf ":" write_buf port puti cr
         end
         s http_run
+        db@ sq_close
     end
 end

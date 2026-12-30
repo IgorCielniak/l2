@@ -1840,7 +1840,10 @@ need no secret against that.
 `form_field`, `req_param` and `req_cookie` give the values of a form, of the address's `?...`
 and of a cookie, `resp_cookie` sets one, and `resp_html` begins a page, with headers that keep scripts
 out that are not the site's own. The texts are good until the handler returns; keep a copy
-(`str_copy`) of what stays. `req_alloc` gives memory that lasts as long as they do.
+(`str_copy`) of what stays. `req_alloc` gives memory that lasts as long as they do, and so does
+`arena_current`: the word runs in an `arena-scope`. So a query of `sqlite_tables.sl` can stand in it as
+it is. The others of the process run when it waits: do all of a change (`sq_begin` to
+`sq_commit`) before the first word that sends or reads.
 
 The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
 picture or script that no line answers is a warning (`-W no-address-unanswered`).

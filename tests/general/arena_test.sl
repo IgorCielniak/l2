@@ -5,6 +5,9 @@ import arena.sl
 # larger than a chunk, string copies, cleared memory, aligned allocations,
 # mark / release, reset and free (the leak check sees every chunk go).
 
+[* | ar:ptr] -> [* | n:int]
+word in-scope arena-scope-in arena_current 8 arena_alloc dup 7 ! @ ret end end
+
 word main
     100 arena_new                               # rounded up to one page
     dup arena_chunks puti cr                    # 1
@@ -73,5 +76,20 @@ word main
     "abc" drop -1 65 memset_bytes
     "abc" puts
     arena_free
+
+    # arena-scope-in: the current one while its body runs, whatever way it is left, and
+    # still there after it
+    4096 arena_new_heap let ar in
+        arena-scope
+            arena_current let outer in
+                ar in-scope puti space                   # 7
+                arena_current outer == puti space        # 1
+            end
+        end
+        ar arena-scope-in arena_current ar == puti space arena-scope arena_current ar != puti space end end   # 1 1
+        arena_current as int puti space              # 0
+        ar arena_chunks 0 > puti cr                  # 1
+        ar arena_reset arena_free
+    end
     0
 end

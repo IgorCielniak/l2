@@ -248,3 +248,48 @@ word main f 0 end
         out "97\n" assert-str=
     end
 end
+
+# A match's own patterns are names of the library that makes them: a prefix, an
+# `only` and a private block hold for them, and for the module itself.
+test "patterns of a match through every kind of import"
+    "patlib.sl" "import match_pattern.sl
+[* | n:int] -> [* | bool]
+word odd? 2 % 0 != end
+match-pattern odd int odd?
+[* | n:int] -> [*]
+word show match [odd] => 1 puti [_] => 0 puti end end
+private
+match-pattern three int three?
+[* | n:int] -> [* | bool]
+word three? 3 == end
+end
+" write-scratch 2drop
+    "patmain.sl" "import stdlib.sl
+import patlib.sl as M
+import match_pattern.sl as P
+import match_name.sl as N
+[* | n:int] -> [*]
+word w match [M.odd] => 2 puti [P.above 7 c] => c puti [_] => 3 puti end end
+word main 9 w 2 w 8 w 3 M.show 4 M.show cr 0 end
+" write-scratch
+    "patonly.sl" "import stdlib.sl
+import patlib.sl only odd show
+[* | n:int] -> [*]
+word w match [odd] => 2 puti [_] => 3 puti end end
+word main 9 w 2 w 3 show cr 0 end
+" write-scratch
+    "pathidden.sl" "import stdlib.sl
+import patlib.sl
+[* | n:int] -> [*]
+word w match [three] => 2 puti [_] => 3 puti end end
+word main 9 w 0 end
+" write-scratch
+    let main:str only_:str hidden:str in
+        l2s main cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "patmain" scratch-path cmd_arg run code 0 assert=
+        "patmain" scratch-path cmd_new run out "23810\n" assert-str=
+        l2s only_ cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "patonly" scratch-path cmd_arg run code 0 assert=
+        "patonly" scratch-path cmd_new run out "231\n" assert-str=
+        l2s hidden cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "pathidden" scratch-path cmd_arg run code 1 assert=
+        err "'three' is not a value" assert-contains
+    end
+end

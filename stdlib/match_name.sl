@@ -298,7 +298,8 @@ compile-only
 [*] -> [*]
 word __mn-hook-on
     "match-name" ct-lang-create if
-        "match-name" "_mn-at-match" ct-lang-add-token-hook
+        # (a token, not a text: it has the prefix of an `import ... as P`)
+        "match-name" `_mn-at-match` 0 syntax-get token-lexeme ct-lang-add-token-hook
         let h in
             h list-new "match" list-append ct-lang-set-token-hook-words drop
             h 100 ct-lang-set-token-hook-priority drop

@@ -18,6 +18,7 @@ l2c's said `(l2c)`).
 - Fixed: a program built with `--live`, or one that calls L2 words of libl2s, could crash at the first text sent, by where its data was placed.
 - Fixed: an eval that failed after it imported max_stack.sl, typeinfo.sl, async_uring.sl or async_test.sl kept 3 to 12 MB in a program with libl2; now some KB.
 - Fixed: regex.sl took many times as long for each `*` more in `.****a`; a repetition of a repetition is one.
+- Fixed: `import match_name.sl as P` was an error at the first `match`.
 - Fixed: `l2 fmt` took a name after `block-opener` and two spaces as an opener the second time only.
 - A program's own block words count as the language's do wherever the compiler reads ahead: in source compile-time code registers, in `ct-definition-predeclare-all`, `ct-parser-collect-definitions` and `ct-def-tree`; a loop's body in its own `while`-like word is a `defer`'s scope.
 - `break` and `continue` may stand in a `defer`'s body, for a loop that is in the body too.

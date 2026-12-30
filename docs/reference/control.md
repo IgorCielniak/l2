@@ -427,7 +427,8 @@ even
 
 VALUE is `str` for a pattern of a match on strings, else the type of a number or a pointer. The
 ARGs are the types of the arguments, each one literal or constant in the clause. The module has
-`starts`, `ends` and `contains` with a text, and `above` and `below` with a number.
+`starts`, `ends` and `contains` with a text, and `above` and `below` with a number. A pattern's
+name is a name of its file as a word's is: `import lib.sl as P` gives `[P.odd] =>`.
 
 Such a pattern can be one of several alternatives, have a guard after it, and with
 `match_name.sl` a name (`[starts "GET " s] =>`). The clause is compiled as `[*] when TEST =>`: it

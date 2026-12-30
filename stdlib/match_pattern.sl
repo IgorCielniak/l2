@@ -224,7 +224,8 @@ compile-only
 [*] -> [*]
 word __mp-hook-on
     "match-pattern" ct-lang-create if
-        "match-pattern" "_mp-at-match" ct-lang-add-token-hook
+        # (a token, not a text: it has the prefix of an `import ... as P`)
+        "match-pattern" `_mp-at-match` 0 syntax-get token-lexeme ct-lang-add-token-hook
         let h in
             h list-new "match" list-append ct-lang-set-token-hook-words drop
             h 50 ct-lang-set-token-hook-priority drop
@@ -234,6 +235,12 @@ word __mp-hook-on
 end
 compile-only
 compile-time __mp-hook-on
+
+# `match-pattern` defines the name after it.
+[*] -> [*]
+word __mp-forms "match-pattern NAME" ct-parser-register-definition-form end
+compile-only
+compile-time __mp-forms
 
 match-pattern starts str str starts_with?
 match-pattern ends str str ends_with?

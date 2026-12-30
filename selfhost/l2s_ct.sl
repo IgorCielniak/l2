@@ -7548,7 +7548,7 @@ end
 # in the program, when one is the innermost.
 [* | isbreak:int] -> [* | bool]
 word asm-frame-exit
-    ctl-n @ ctl-base @
+    ctl-n @ ctl-base @ dfr-ctl @ max
     let isbreak i lo in
         begin
             -1 i+!

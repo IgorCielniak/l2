@@ -647,15 +647,28 @@ word __re_quantifier
     0 0 0
 end
 
+# The repetition is one of *, + and ?, and not lazy.
+[*, min:int, max:int | lazy:bool] -> [* | bool]
+word __re_plain? let lo hi lazy in lazy not lo 1 u<= and hi -1 == lo 0 == hi 1 == and or and end end
+
 # The node repeated (lazily when a "?" follows).
 [*, node:ptr, min:int | max:int] -> [* | node:ptr]
 word __re_rep
     let nd lo hi in
         hi 0 >= hi lo < and if __RE_E_ORDER __re_fail end
         lo 1000 > hi 1000 > or if __RE_E_COUNT __re_fail end
-        __RE_REP nd lo __re_node
-        dup 24 + hi !
-        __re_peek '?' == if __re_adv dup 32 + 1 ! end
+        __re_peek '?' == dup if __re_adv end let lazy in
+            # (`x**` is x*, `(?:x+)?` too: one repetition, where each more made the
+            # choices to try many times as many)
+            nd @ __RE_REP == lo hi lazy __re_plain? and nd 16 + @ nd 24 + @ nd 32 + @ __re_plain? and if
+                nd 16 + lo nd 16 + @ min !
+                nd 24 + hi nd 24 + @ min !
+                nd ret
+            end
+            __RE_REP nd lo __re_node
+            dup 24 + hi !
+            dup 32 + lazy !
+        end
     end
 end
 

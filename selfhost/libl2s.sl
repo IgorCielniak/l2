@@ -1419,7 +1419,7 @@ word parse-cells
     # (its blocks, loops and scopes)
     ctl-n swap parse-cell ctl-base swap parse-cell blk-type swap parse-cell wdepth swap parse-cell
     bw-n swap parse-cell dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell
-    dfb-n swap parse-cell dfr-rep swap parse-cell dfr-end swap parse-cell top-ctl swap parse-cell
+    dfb-n swap parse-cell dfr-rep swap parse-cell dfr-end swap parse-cell dfr-ctl swap parse-cell top-ctl swap parse-cell
     top-eval swap parse-cell top-cnt swap parse-cell
     # (its loops as the code's reader knows them, and the copies of inline
     # words)
@@ -1452,6 +1452,8 @@ word parse-cells
     ty-last swap parse-cell ty-last-n swap parse-cell ty-last-f swap parse-cell
     md-bodies-n swap parse-cell md-redef-n swap parse-cell
     md-tags swap parse-cell md-tags-cap swap parse-cell
+    # (texts registered as source, and the words of them)
+    rs-nregs swap parse-cell rg-n swap parse-cell
     rwp-n swap parse-cell xm-n swap parse-cell xr-n swap parse-cell ft-expn swap parse-cell
     2drop
 end
@@ -2058,7 +2060,7 @@ word ev-rollback
     njit m-njit @ ! ct-failed-n m-ct-failed @ !
     ev-rc-rollback
     dg-errs 0 ! dg-warns 0 ! dg-n 0 !
-    mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 !
+    mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 ! 0 dfr-ctl!
     cur-def 0 ! in-rword 0 ! wdepth 0 ! lst-n 0 ! tail-n 0 !
     top-ctl 0 ! top-eval 0 ! top-cnt 0 !
     prio 0 ! prio-set 0 ! last-entry 0 ! pres 0 !

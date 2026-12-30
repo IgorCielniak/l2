@@ -153,7 +153,7 @@ test "their errors are the native ones"
     "word main defer 1 end 0 end" "error[parser-defer-effect]" wrong
     "word main defer drop\n end 0 end" "error[parser-defer-effect]" wrong
     "word main defer ret end 0 end" "error[parser-defer-invalid]: 'ret' in a defer's body" wrong
-    "word main defer 3 for r@ 2 == if break end end end 0 end" "'break' in a defer's body" wrong
+    "word main defer break end 0 end" "'break' in a defer's body" wrong
     "word main defer \"x\" puts" "error[parser-defer-invalid]: 'defer' without 'end'" wrong
     "word main defer nosuch end 0 end" "nosuch" wrong
     "macro m `defer 1 drop end` emit ;\nword main m 0 end" "'defer' in a macro's expansion" wrong

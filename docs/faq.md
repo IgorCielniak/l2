@@ -8,15 +8,22 @@ Short answers, with a link to the long one.
 - [How do I call C functions?](#how-do-i-call-c-functions)
 - [How do macros work?](#how-do-macros-work)
 - [What do arrays and strings look like in memory?](#what-do-arrays-and-strings-look-like-in-memory)
+- [How do I write a word's stack effect?](#how-do-i-write-a-words-stack-effect)
+- [In which order does `!` take its two cells?](#in-which-order-does--take-its-two-cells)
 - [Why does `and` read a null pointer?](#why-does-and-read-a-null-pointer)
 - [Why does my quotation not see the new array?](#why-does-my-quotation-not-see-the-new-array)
+- [Two modules have a word of the same name. How do I use both?](#two-modules-have-a-word-of-the-same-name-how-do-i-use-both)
+- [Can I make my own `if` or loop?](#can-i-make-my-own-if-or-loop)
 - [How do I run code at compile time?](#how-do-i-run-code-at-compile-time)
 - [How do I run a program without keeping a binary?](#how-do-i-run-a-program-without-keeping-a-binary)
+- [How do I read the program's arguments?](#how-do-i-read-the-programs-arguments)
+- [How do I find the word that does what I want?](#how-do-i-find-the-word-that-does-what-i-want)
 - [How do I use the build cache?](#how-do-i-use-the-build-cache)
 - [How do I only check a program?](#how-do-i-only-check-a-program)
 - [How do I leave code out of a build?](#how-do-i-leave-code-out-of-a-build)
 - [How do I control warnings?](#how-do-i-control-warnings)
 - [How do I draw a word's control flow?](#how-do-i-draw-a-words-control-flow)
+- [How do I make my program faster?](#how-do-i-make-my-program-faster)
 - [What does the optimizer do?](#what-does-the-optimizer-do)
 
 ## How do I debug an L2 program?
@@ -102,6 +109,65 @@ See [Macros](tutorials/macros.md).
 
 See [Memory](tutorials/memory.md) and [Containers](tutorials/containers.md).
 
+## How do I write a word's stack effect?
+
+On the line above the word, in brackets: what it takes, `->`, and what it leaves. The `|`
+is the top of the stack, `*` the cells below that the word does not touch:
+
+```l2
+import stdlib.sl
+
+[*, width:int | height:int] -> [* | int]
+word area * end
+
+word main
+    6 7 area puti cr
+    0
+end
+```
+
+```output
+42
+```
+
+A name before the type (`width:int`) is optional. The compiler checks the word against the
+line: a wrong effect is an error, a missing one a warning (`main` needs none). See [Stack
+effects](reference/definitions.md#stack-effects).
+
+## In which order does `!` take its two cells?
+
+The address first, the value on top: `ADDRESS VALUE !`. A `let` name and a global have words
+of their own, so the order seldom matters:
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global total
+
+word main
+    5 total!                    # a global
+    2 total+!
+    total@ puti cr
+    8 alloc let p in
+        p 7 !                   # an address, then the value
+        p @ puti cr
+        p 8 free
+    end
+    3 let n in
+        n 1 + n!                # a let name
+        n puti cr
+    end
+    0
+end
+```
+
+```output
+7
+7
+4
+```
+
 ## Why does `and` read a null pointer?
 
 `and` and `or` are words: what stands before them has run already, both sides. So
@@ -141,7 +207,8 @@ warns about a pointer that is tested and read beside one `and` or `or`
 
 `q( xs | ... )` keeps the value `xs` has when the quotation is made. `da_push` gives back
 the array's address, another one when the array had to grow, and storing that in the
-quotation's copy does not change your `xs`. Let the quotation keep the address of `xs`:
+quotation's copy does not change your `xs`. With an `&` before the name the quotation works
+with `xs` itself:
 
 ```l2
 import stdlib.sl
@@ -149,12 +216,10 @@ import dyn_arr.sl
 import quot.sl
 
 word main
-    1 da_new let xs in
-        &xs let p in
-            q( p | p @ swap da_push p swap ! ) let add in
-                4 for i in i add qcall end
-                add qfree
-            end
+    1 da_new let xs:List(int) in
+        q( &xs | let i in xs i da_push xs! end ) let add in
+            4 for i in i add qcall end
+            add qfree
         end
         xs da_len puti cr
         xs da_free
@@ -167,10 +232,59 @@ end
 4
 ```
 
-In the quotation `p` is the kept value, here the address of `xs`, and `p @` is the array.
-The address is good as long as the block of `xs` runs. For a quotation that lives longer,
-use a box (`box_new` in `quot.sl`). See
-[Quotations](tutorials/data.md#code-as-a-value-quotations).
+That is good as long as the block of `xs` runs. For a quotation that lives longer, use a box
+(`box_new` in `quot.sl`). See [Quotations](tutorials/data.md#code-as-a-value-quotations).
+
+## Two modules have a word of the same name. How do I use both?
+
+A later definition takes the place of the earlier one, everywhere. `import ... as` puts a
+module's words under a name of their own, so nothing is replaced:
+
+```l2
+import stdlib.sl
+import str.sl as s
+
+[*, text:ptr, n:int | byte:int] -> [* | bool]
+word contains? drop 2drop 1 end
+
+word main
+    "abc" 'z' contains? puti cr
+    "abc" "z" s.contains? puti cr
+    0
+end
+```
+
+```output
+1
+0
+```
+
+A word marked `private` is seen in its own file only. See
+[`import`](reference/programs.md#import) and
+[Private names](reference/definitions.md#private-names).
+
+## Can I make my own `if` or loop?
+
+Yes. `if`, `while`, `for` and the others are written in L2 themselves, and `block-word`
+makes one more:
+
+```l2
+import stdlib.sl
+import control.sl
+
+block-word unless as if   word not branch_zero if_false   => label if_false ;
+
+word main
+    0 unless "nothing there" puts end
+    0
+end
+```
+
+```output
+nothing there
+```
+
+See [Block words](reference/compile_time_api.md#block-words).
 
 ## How do I run code at compile time?
 
@@ -193,6 +307,35 @@ API](reference/compile_time_api.md) for what such code can do.
 
 `l2s prog.sl --script` builds and runs it and exits with its status. `l2 run prog.sl`
 does the same with `prog.sl`'s arguments after its name.
+
+## How do I read the program's arguments?
+
+`argc` is how many there are, the program's own name with them, and `N argv@` is one of
+them, a C string:
+
+```l2
+import stdlib.sl
+
+word main
+    argc for i in
+        i 0 > if i argv@ dup strlen puts end
+    end
+    0
+end
+```
+
+For options with names, defaults and a `--help` there is `argparse.sl`.
+
+## How do I find the word that does what I want?
+
+`l2 find` searches by example: what is on the stack before and after.
+
+```bash
+l2 find '3 4 -> 7'
+```
+
+See [Finding a word](reference/find.md). `l2 docs` shows all words with their effects and
+comments and searches in them.
 
 ## How do I use the build cache?
 
@@ -246,6 +389,11 @@ l2s prog.sl -W all --Werror
 l2s prog.sl --dump-cfg              # writes build/prog.cfg.dot
 dot -Tpng build/prog.cfg.dot -o cfg.png
 ```
+
+## How do I make my program faster?
+
+Build it with `-O3` first (`l2 --release`), then let `l2 prof prog.sl` say where the time
+goes. [Performance](tutorials/performance.md) goes on from there.
 
 ## What does the optimizer do?
 

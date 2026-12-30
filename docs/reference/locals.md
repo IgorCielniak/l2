@@ -177,7 +177,7 @@ innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
 leaves the scope. Its tokens are compiled again at each of those places, with the
 names of the place it is written at. The body takes nothing and leaves nothing
 (`[*] -> [*]`; else `parser-defer-effect` at the defer, when its effect is known), and
-has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer`. A defer inside an
+has no `ret`, `?ret`, `?fail` or `defer`; `break` and `continue` are for loops that stand in the body. A defer inside an
 `if` or a `match` of its scope runs only when that code ran it; one inside a `try`
 body belongs to the scope around the `try`.
 

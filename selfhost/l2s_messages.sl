@@ -2536,6 +2536,6 @@ word skip-to-recovery
     mb-live 0 !
     # (compile-time code being compiled: dropped too)
     ct-target 0 ! cgf-n 0 ! cgf-floor 0 ! ctb-n 0 ! ctb-floor 0 !
-    ctl-n 0 ! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
+    ctl-n 0 ! 0 dfr-ctl! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
     blk-type 0 ! prio-set 0 ! li-reset
 end

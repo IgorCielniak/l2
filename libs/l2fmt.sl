@@ -878,9 +878,9 @@ word __lf_extras
                 let k in
                     # (`block-opener NAME`, at a line's start or after a space)
                     k 13 - dup 0 == if drop 1 else 1 - a swap + u8@ __lf_ws? end if
-                        k
-                        while dup n < and-if a over + u8@ __lf_ws? not end do 1 + end
-                        let e in a n a k + e k - __lf_extra_add end
+                        k while dup n < and-if a over + u8@ is? [32 | 9] end do 1 + end
+                        dup while dup n < and-if a over + u8@ __lf_ws? not end do 1 + end
+                        let b e in a n a b + e b - __lf_extra_add end
                     end
                     k at!
                 end

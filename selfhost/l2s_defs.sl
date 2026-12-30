@@ -269,6 +269,8 @@ word b-rename
         e 0 == if
             0 cpush-int ret
         end
+        # (one of the eval's own goes with it)
+        e ct-held-entry
         e.name@ e.name_len@
         over over find-name na nn find-name
         "definition.candidates.changed" ev-wanted? if e def-record else 0 end

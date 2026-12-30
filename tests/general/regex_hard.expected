@@ -27,3 +27,5 @@ a.*b.*c: none | none
 nothing, then x: 0-0 0-0 0-0 0-0 
 nothing, then x, with a rest: 0-4 2-3 
 lazy: 0-3 1-2 
+stars: 0-9 
+a star of a plus: 0-4 

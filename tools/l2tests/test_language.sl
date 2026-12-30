@@ -957,6 +957,7 @@ end
 test "defer's errors"
     "word w defer ret end end" "error[parser-defer-invalid]: 'ret' in a defer's body" let-error
     "word w 3 for defer break end end end" "error[parser-defer-invalid]: 'break' in a defer's body" let-error
+    "word w 3 for defer 1 if continue end end end end" "error[parser-defer-invalid]: 'continue' in a defer's body" let-error
     "word w defer defer 1 drop end end end" "error[parser-defer-invalid]: 'defer' in a defer's body" let-error
     "defer 1 drop end" "unknown word 'defer' outside a definition" let-error
     "bad" "import stdlib.sl\nword w defer 1 drop" "-o bad" build

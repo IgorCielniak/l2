@@ -14,6 +14,10 @@ l2c's said `(l2c)`).
 - The language's modifiers (`inline`, `priority`, `noinline`, `must-use`, `immediate`, ...) are defined in L2 too, in `stdlib/modifier_words.sl`, and `modifier-word NAME [before [WORD...] | after] sets FLAG... ;` of control.sl makes one of your own in a line, without code. It takes the place of modifiers.sl's `flags-modifier`; modifiers_builtin.sl is gone.
 - Fixed: one mistake in a block of a compile-time word was followed by a second error at the end of the file.
 - Fixed: a program built with `--live`, or one that calls L2 words of libl2s, could crash at the first text sent, by where its data was placed.
+- Fixed: an eval that failed after it imported max_stack.sl, typeinfo.sl, async_uring.sl or async_test.sl kept 3 to 12 MB in a program with libl2; now some KB.
+- Fixed: regex.sl took many times as long for each `*` more in `.****a`; a repetition of a repetition is one.
+- Fixed: `l2 fmt` took a name after `block-opener` and two spaces as an opener the second time only.
+- `break` and `continue` may stand in a `defer`'s body, for a loop that is in the body too.
 - quot.sl: `q( &list x | list x da_push list! )` works with the local itself, so a list that moves as it grows stays right outside; a captured name keeps its type (`q( p | p.x@ )`). `ct-parser-local-type` gives compile-time code the type of a `let` name.
 - Fixed: a failed eval kept its records of calls with a literal format (about 5 KB for `import sqlite.sl`), which a later eval's call in the same place could be taken for.
 - Fixed: a block word of a program's own that goes on with another word as `while` does with `do`, that closes a block as `again` does, or that waits for a test as `elif` does, made the end of a `defer`'s body, a macro or a `match` around it be found too early or too late. The REPL reads a `block-word` or `modifier-word` definition over more lines to its `;`. `l2 fmt` lays out such definitions and the blocks of such words.

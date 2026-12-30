@@ -116,6 +116,9 @@ word main
     "nothing, then x" "((((?:abc)?|(?<=ab))|x)){,2}" "abx" first
     "nothing, then x, with a rest" "(a?|x){0,3}y" "axxy" first
     "lazy" "(a?|b){0,3}?c" "abc" first
+    # (one repetition of a repetition is as fast as one)
+    "stars" ".***********a" "a0b0c0d0a" first
+    "a star of a plus" "(?:(?:a+)*)?b" "aaab" first
     hshutdown
     0
 end

@@ -643,6 +643,7 @@ global dfb-tab      # the defers' bodies to check (DeferBody)
 global dfb-n
 global dfb-cap
 global dfr-rep      # the text read is ct-scope-on-exit's tokens
+global dfr-ctl      # the control frames open where the defer's body read now begins (0: none is)
 global dfr-end      # the end of the text the defer's body read now is in
 global dfr-how      # the way out it is read for (ct-scope-exit): 0 none, 1 the scope's
                     # end, 2 ret, 3 ?ret, 4 break, 5 continue, 6 a throw
@@ -1239,8 +1240,19 @@ word dfr-add
     end
 end
 
-# Past a defer's body (its end read), which has no ret, ?ret, break,
-# continue or defer.
+# The token is not for a defer's body.
+[*] -> [*]
+word dfr-wrong-tok
+    ct-tb-n @
+    let sb in
+        "[parser-defer-invalid] '" tb-append tok @ tok-len @ tb-append "' in a defer's body (it runs where its scope is left)" tb-append
+        sb tb-take str-text fail-tok
+    end
+end
+
+# Past a defer's body (its end read), which has no ret, ?ret or defer, and no
+# break or continue but a loop's in it (of a block in it that is no loop:
+# told by compile-loop-exit).
 [*] -> [*]
 word dfr-skip
     0 -1
@@ -1248,14 +1260,9 @@ word dfr-skip
         begin
             token
             tok-len @ 0 == if "[parser-defer-invalid] 'defer' without 'end'" fail end
-            "ret" tok= "?ret" tok= or "break" tok= or "continue" tok= or "defer" tok= or "?fail" tok= or
-            or-if bw-own-tok dup if BlockWord.later@ end end if
-                ct-tb-n @
-                let sb in
-                    "[parser-defer-invalid] '" tb-append tok @ tok-len @ tb-append "' in a defer's body (it runs where its scope is left)" tb-append
-                    sb tb-take str-text fail-tok
-                end
-            end
+            "ret" tok= "?ret" tok= or "defer" tok= or "?fail" tok= or
+            or-if depth 0 == and-if "break" tok= "continue" tok= or end end
+            or-if bw-own-tok dup if BlockWord.later@ end end if dfr-wrong-tok end
             depth elm blk-step elm! dup depth! 0 < if break end
         again
     end
@@ -1346,8 +1353,9 @@ end
 word dfr-expand
     dfr-rec
     dup Defer.close@ 1 == if Defer.word@ str-text dfr-call ret end
-    LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @ dfr-end @
-    let r:Defer sv otc obt onl opa ope orp oen in
+    LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @ dfr-end @ dfr-ctl @
+    let r:Defer sv otc obt onl opa ope orp oen octl in
+        ctl-n @ dfr-ctl!
         sv lex-save
         r.close@ if
             # (read as the source's text: a scope in it is scanned as one)
@@ -1378,7 +1386,7 @@ word dfr-expand
         # (what its immediate words injected is not there the next time)
         r.tokens@ tok-count @ pl-forget
         sv lex-load sv hfree
-        sb-pa opa ! sb-pe ope ! orp dfr-rep! oen dfr-end!
+        sb-pa opa ! sb-pe ope ! orp dfr-rep! oen dfr-end! octl dfr-ctl!
         tok-count otc ! blk-type obt ! 0 kd-as-at!
     end
 end
@@ -2938,6 +2946,7 @@ word expect-end 0 expect end
 [* | break?:bool] -> [*]
 word compile-loop-exit
     asm-frame-exit if ret end
+    dfr-ctl @ ctl-base @ > if dfr-wrong-tok end
     ct-tb-n @
     let s in
         "[parser-loop-control-outside-loop] '" tb-append tok @ tok-len @ tb-append "' outside a loop at " tb-append

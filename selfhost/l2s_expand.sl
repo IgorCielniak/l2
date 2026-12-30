@@ -502,14 +502,29 @@ word rt-opens?
     end
 end
 
+# The first token from p on that ends after s: where it starts (a string over
+# more lines may have started before s, and s is in it).
+[*, p:ptr, s:ptr | e:ptr] -> [* | start:ptr]
+word rt-token-at
+    let p s e in
+        begin
+            p e alias-next drop let a b in
+                b s > a s >= or if a ret end
+                b p!
+                a u8@ ':' == and-if a b over - ":asm" s= end if p e plain-asm-end dup p > if p! else drop end end
+            end
+        again
+    end
+end
+
 # The file's text with the texts of its forms in quotes, written after it; as it
 # is when it has none.
 [*, start:ptr | end:ptr] -> [*, start:ptr | end:ptr]
 word raw-texts
     # (an eval's text may be where the text of one before it was)
     0 form-text!
-    src-free @ 2 pick dup 0
-    let lo e out p last priv in
+    src-free @ 2 pick dup dup 0
+    let lo e out p last seen priv in
         while p e < do
             p
             let s in
@@ -522,7 +537,7 @@ word raw-texts
                             elif s t over - "end" s= if 0 priv! end
                         end
                         # (most lines that start with a word)
-                        s t over - "word" s= not and-if lo e s t rt-opens? end if
+                        s t over - "word" s= not and-if lo e s t rt-opens? end and-if seen s e rt-token-at dup seen! s >= end if
                             # (its values may go on over lines)
                             t 0
                             let q depth in
@@ -540,7 +555,7 @@ word raw-texts
                                     end
                                     last q over - src-append
                                     q z rt-body
-                                    z last! z p!
+                                    z last! z p! z seen!
                                 end
                             end
                         end

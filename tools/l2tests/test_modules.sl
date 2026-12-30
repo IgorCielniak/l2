@@ -394,3 +394,16 @@ word main 100 strbuf_new let sb in 5 \"a<b\" sb hi sb strbuf_str puts end 0 end
         "madeunder" scratch-path cmd_new run out "<b title=\"a&lt;b\">5</b> <i>x</i>\n" assert-str=
     end
 end
+
+test "a line in a string that looks like a page opens none"
+    "inquotes.sl" "import html.sl
+word main \"import html.sl
+page hi(n:int)
+    <b>{n}</b>
+end
+\" puts 0 end
+" write-scratch let src:str in
+        l2s src cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "inquotes" scratch-path cmd_arg run code 0 assert=
+        "inquotes" scratch-path cmd_new run out "import html.sl\npage hi(n:int)\n    <b>{n}</b>\nend\n\n" assert-str=
+    end
+end

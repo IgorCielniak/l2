@@ -506,6 +506,8 @@ end
 # is when it has none.
 [*, start:ptr | end:ptr] -> [*, start:ptr | end:ptr]
 word raw-texts
+    # (an eval's text may be where the text of one before it was)
+    0 form-text!
     src-free @ 2 pick dup 0
     let lo e out p last priv in
         while p e < do

@@ -214,6 +214,15 @@ test "what the tables keep of a failed eval's words is not taken for the next on
     out "0 1\n1 0\n0 1\n1 0\n0 1\n1 0\n0 8\n" assert-str=
 end
 
+test "a block word of a failed eval's import is made again by the next one"
+    # (the name of its operation was in the failed eval's memory)
+    "    run(\"import str.sl nosuch\"); run(\"import arena.sl nosuch\");
+    run(\"import arena.sl nosuch\");
+    run(\"import arena.sl word a arena-scope 8 drop end 7 end a\");
+" evals
+    out "1 0\n1 0\n1 0\n0 7\n" assert-str=
+end
+
 # A C host: grow SETUP WARM N KB TEXT...: each TEXT eval'd WARM + N times, and
 # by how much the N evals made its resident size grow when it is KB or more.
 [*] -> [*, exe:ptr | exe_len:int]
@@ -317,8 +326,7 @@ end
 
 @timeout 600000
 test "failing evals that import, or use compile-time libraries, keep no memory"
-    # (more to begin with than for the others: a table that these fill grows once, by 500 KB)
-    grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "200" cmd_arg "200" cmd_arg "64" cmd_arg
+    grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "100" cmd_arg "300" cmd_arg "64" cmd_arg
     "import str.sl nosuch" cmd_arg "import json.sl nosuch" cmd_arg
     "import enum.sl enum E a b end nosuch" cmd_arg "import template.sl nosuch" cmd_arg 290000 cmd_timeout run
     code 0 assert=

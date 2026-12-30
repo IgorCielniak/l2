@@ -744,7 +744,6 @@ word bw-op-tok
             d.ops.addr d.nstart@ d.nend@ + BlockOp.[] let o:BlockOp in
                 op o.op! 0 o.b!
                 op BO_WORD == if
-                    bw-word @ 0 == if "word" ct-str bw-word! end
                     bw-token tok @ tok-len @ ct-str as int o.a! ret
                 end
                 d bw-label-tok o.a!
@@ -846,6 +845,8 @@ global bw-loading           # the language's own are being read
 [*] -> [*]
 word bw-load
     bw-n @ if ret end
+    # (made here: in a failed eval's memory it would go with that)
+    "word" ct-str bw-word!
     1000 bw-own! 1 bw-loading!
     BLOCKS bw-read MODIFIERS bw-read
     bw-n @ bw-own! 0 bw-loading!

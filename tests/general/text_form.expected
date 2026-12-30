@@ -7,8 +7,7 @@ ada
  @2 
 }
 @3</p> # not a comment
-
-<b>{{x}}</b> { } {}
+{# no code }<b>{{x}}</b> { } {}
   
 <i>@4</i>
 

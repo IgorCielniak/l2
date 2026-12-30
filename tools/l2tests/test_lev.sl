@@ -2219,6 +2219,17 @@ end
 [*] -> [*, addr:ptr | len:int]
 word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n+! end 0\nend\n" end
 
+test-each "an L2 file: a page's text is coloured as HTML, the code in it as L2"
+    # (row, column with the 3 of the line numbers; yellow 1024, green 768, blue 3329, grey 2304, a compile-time word 2560)
+    ( 1 3 "2560" ) ( 1 8 "3329" )
+    ( 2 7 "1024" ) ( 2 8 "1024" ) ( 2 10 "0" ) ( 2 16 "768" ) ( 2 19 "768" ) ( 2 22 "1024" )
+    ( 2 23 "0" ) ( 2 28 "3329" ) ( 2 29 "0" ) ( 2 31 "1024" ) ( 2 33 "3329" ) ( 2 35 "0" ) ( 2 36 "1024" )
+    ( 3 7 "2304" ) ( 3 19 "0" ) ( 3 24 "3329" ) ( 3 25 "1024" ) ( 4 3 "1024" ) ( 5 3 "1024" ) ( 5 8 "3329" )
+    let row col attr:str in
+        "p.sl" "import html.sl\npage p(n:int)\n    <b title=\"it's\">word {n if} x</b>\n    {# a word } word {end}\nend\nword main 0 end\n" "" row col cell-attr-keys "14x50" lev last-row attr assert-str=
+    end
+end
+
 test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
     # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
     # bright cyan italic 3844)

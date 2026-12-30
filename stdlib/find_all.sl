@@ -42,6 +42,7 @@ import hash.sl
 import hashmap.sl
 import hma.sl
 import hook.sl
+import html.sl
 import http.sl
 import http_async.sl
 import http_head.sl
@@ -113,3 +114,4 @@ import url.sl
 import users.sl
 import uuid.sl
 import values.sl
+import web.sl

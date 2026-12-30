@@ -32,6 +32,7 @@ effect.
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
+| `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
@@ -1603,6 +1604,113 @@ memory.
 
 No request is lost by a SIGHUP: a connection that nobody has taken yet waits for the next worker,
 and a client that is just sending still gets its answer. A worker that crashes is started again.
+
+## Pages and routes (`html.sl`, `web.sl`)
+
+`page NAME(VALUE:TYPE, ...)` of html.sl makes a word of an HTML text; `routes NAME` of web.sl
+makes a handler for `http_server.sl` that calls a word of yours for each address.
+
+```l2
+import stdlib.sl
+import http_server.sl
+import html.sl
+import web.sl
+
+struct Note
+    field id int
+    field title str
+end
+
+page layout(title:str)
+    <!doctype html>
+    <html lang="en">
+        <head><title>{title}</title></head>
+        <body><h1>{title}</h1>{content}</body>
+    </html>
+end
+
+page note-list(notes:List(Note))
+    {"Notes" layout}
+        {notes da_len 0 == if}
+            <p>Nothing yet.</p>
+        {else}
+            <ul>
+                {notes foreach let n in}
+                    <li><a href="/notes/{n.id@}">{n.title@}</a></li>
+                {end end}
+            </ul>
+        {end}
+        <form method="post" action="/notes">
+            <input name="title" aria-label="Title" required>
+            <button>Add</button>
+        </form>
+    {end}
+end
+
+global notes
+
+[* | x:HttpExchange] -> [*]
+word show-notes resp_html let page:ptr in notes @ page note-list end end
+
+[*, x:HttpExchange | id:int] -> [*]
+word show-note
+    let x:HttpExchange id in
+        id notes @ da_len >= if 404 http_refuse end
+        notes @ id da_get let n:Note in x n.title@ resp_write end
+    end
+end
+
+[* | x:HttpExchange] -> [*]
+word add-note
+    let x:HttpExchange in
+        x "title" form_field not if 400 http_refuse end
+        Note.size alloc let title:str n:Note in
+            notes @ da_len n.id!
+            title str_copy n.title!
+            notes @ n da_push notes!
+        end
+        x "/notes" resp_redirect
+    end
+end
+
+routes site
+    GET  /notes             show-notes
+    POST /notes             add-note
+    GET  /notes/{id:int}    show-note
+end
+
+[*] -> [* | exit_code:int]
+word main
+    8 da_new notes!
+    http_server_new let s:HttpServer in
+        s "127.0.0.1" 8080 &site http_listen
+        s http_run
+    end
+end
+```
+
+What stands in `{ }` in a page is L2 as everywhere else. Its value is written by its type: a text so
+that nothing in it can be HTML, an int, an enum's name; blocks (`if`, `foreach`, ...) go around parts
+of the page. A page is used in another by its name, and one with `{content}` as a block around
+others. In an address a value is encoded as the part it stands in, and one like `javascript:` is
+not let through. Values in a script, in `on...` attributes and outside of quotes are errors.
+
+The HTML is looked at while the program is compiled: unknown elements and attributes, one that is
+not closed or closed in the wrong order, a block that opens an element and does not close
+it, a picture without an `alt`, a link in a link. The error is at the place in the page. The top of
+[stdlib/html.sl](../../stdlib/html.sl) has all of it.
+
+A line of `routes` has a method, a path and a word. `{name}` in a path is a text for the
+word, `{id:int}` a number, `{id:UserId}` a number of that type, `{path...}` all that is left. The word
+gets the exchange and these values, and one that takes others is an error at the
+line. An address without a line is answered with 404, one with lines for other methods
+with 405. A browser's request from another site that would change something is refused, so forms
+need no secret against that.
+
+`form_field`, `req_param` and `req_cookie` give the values of a form, of the address's `?...`
+and of a cookie, `resp_cookie` sets one, and `resp_html` begins a page, with headers that keep scripts
+out that are not the site's own. The texts are good until the handler returns; keep a copy
+(`str_copy`) of what stays. `req_alloc` gives memory that lasts as long as they do.
 
 ## Structs of arrays (`soa.sl`)
 

@@ -360,6 +360,22 @@ test "an :asm word's declared operands: their registers in hover, tokens and the
     3 result "11,7,0,1,0,4,0,0,0,5,4,10,0,3,0,4,0,0,0,5,4,1,0,1," assert-contains
 end
 
+test "pages and routes: their text is no code, the words in them are found"
+    begin-session
+    "ws/site.sl" "import html.sl\nimport web.sl\n\n# A greeting.\npage hello(n:int)\n    <b title=\"it's\">{n}</b> <!-- word x end -->\nend\n\n# Greets.\n[*, x:HttpExchange | n:int] -> [*]\nword greet let x:HttpExchange n in n x resp_html hello end end\n\n# The site.\nroutes site\n    GET /{n:int}    greet\nend\n" write-scratch 2drop
+    "site.sl" open-doc
+    2 "textDocument/hover" "site.sl" 10 51 at request
+    3 "textDocument/definition" "site.sl" 14 21 at request
+    4 "textDocument/documentSymbol" "{\"textDocument\":" "site.sl" doc str_cat "}" str_cat request
+    5 "textDocument/definition" "site.sl" 10 51 at request
+    end-session
+    "site.sl" uri-of published "[]" assert-str=
+    2 result 2dup "hello [*, n:int | page:ptr] -> [*]" assert-contains "A greeting." assert-contains
+    3 result "\"line\":10" assert-contains
+    4 result 2dup "\"hello\"" assert-contains 2dup "\"site\"" assert-contains "\"x\"" assert-not-contains
+    5 result "\"line\":4" assert-contains
+end
+
 test "loop names in hover and completion"
     begin-session
     "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 for kk in kk end\nend\n" write-scratch 2drop

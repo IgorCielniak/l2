@@ -44,6 +44,7 @@ import except.sl
 import gvars.sl
 import enum.sl
 import hma.sl
+import arena.sl
 import str.sl
 import strbuf.sl
 import time.sl
@@ -143,6 +144,7 @@ struct HttpExchange
     field keep bool             # the connection may go on
     field began i64             # when the head was there (monotonic ns)
     field sent i64              # bytes of the answer's body
+    field memory ptr            # an arena, req_alloc's (0: not used yet)
     field data ptr              # the handler's own
 end
 
@@ -321,6 +323,7 @@ word __http_conn_free
             x.headers@ strbuf_free
             x.body@ strbuf_free
             x.input@ if x.input@ strbuf_free end
+            x.memory@ if x.memory@ arena_free end
             x.head@ hfree
             x.chunks@ hfree
             x hfree
@@ -381,6 +384,15 @@ word req_host HttpExchange.head@ HttpHead.host@ end
 # A header of the request, its name in any case: "" and 0 without one.
 [*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
 word req_field rot HttpExchange.head@ -rot http_head_field end
+
+# n bytes of memory that are good until the handler returns.
+[*, x:HttpExchange | n:int] -> [* | p:ptr]
+word req_alloc
+    let x:HttpExchange n in
+        x.memory@ not if 4096 arena_new_heap x.memory! end
+        x.memory@ n arena_alloc
+    end
+end
 
 # The client's address as text, without its port.
 [* | x:HttpExchange] -> [* | address:str]
@@ -915,6 +927,7 @@ word __http_exchange
             200 x.status!
             0 as ptr x.data!
             x.input@ if x.input@ strbuf_reset drop end
+            x.memory@ if x.memory@ arena_reset drop end
             x.head@ let h:HttpHead in
                 status 200 == if
                     h.keep@ x.keep!

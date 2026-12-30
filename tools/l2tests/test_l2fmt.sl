@@ -412,6 +412,46 @@ test "the repository's tokens are kept"
     end
 end
 
+test "a page's text stays as it is, its first line and its `end` do not"
+    "page  a(x:int,   # it's (
+  y:int)
+      <b>  it's {x   if} </b>
+     end
+end   # x
+private
+  page  b
+     \\\"  {
+  end
+word   w   1   end
+end
+" format "page a(x:int,   # it's (
+y:int)
+      <b>  it's {x   if} </b>
+     end
+end   # x
+private
+    page b
+     \\\"  {
+    end
+    word w 1 end
+end
+" assert-str=
+end
+
+test "the columns of routes stay"
+    "routes  site
+GET    /{a}/{b:int}   two   # it
+  POST /              home
+   end
+word   w   1   end
+" format "routes site
+    GET    /{a}/{b:int}   two   # it
+    POST /              home
+end
+word w 1 end
+" assert-str=
+end
+
 test "block words a text defines: nothing in the definition is a block, and theirs are"
     "block-word unless as if word not branch_zero if_false
 => label if_false ;

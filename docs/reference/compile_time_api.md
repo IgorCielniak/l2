@@ -1055,7 +1055,7 @@ end
   over lines. The body starts on the next line.
 - It ends at the first line with nothing but `end` on it, at the same column.
 - In it, quotes, `#`, `\` and all else are plain text. `{` starts code, up to
-  its `}`. A `{` before a blank or a `}` is text, and so is `{{`.
+  its `}`. A `{` before a blank, a `}` or a `#` is text, and so is `{{`.
 
 The library's word reads the text as string literals and the code as tokens:
 here `greeting ( name:str ) "    <p class=\"big\">Don't panic, " { name } "! # 1</p>" end`.

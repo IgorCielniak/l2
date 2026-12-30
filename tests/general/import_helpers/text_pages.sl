@@ -7,8 +7,7 @@ word __name "ada" end
 
 page hello()
 <p title="it's @1 \o/">{__name puts} @2 {"}" puts '}' drop}@3</p> # not a comment
-{# a comment }
-}<b>{{x}}</b> { } {}
+{# no code }<b>{{x}}</b> { } {}
   {1 if}<i>@4</i>{end}
  end
 end

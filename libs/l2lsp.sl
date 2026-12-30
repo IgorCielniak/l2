@@ -932,6 +932,8 @@ word ls_completion
             "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet
             "grammar" "grammar ${1:Name}\n    skip [' '\\t\\n]*\n    rule ${2:start} -> ${3:int} = $0\nend" __ls_snippet
             "format" "format ${1:Name} ${2:big}\n    field ${3:size} ${4:u32}\n    $0\nend" __ls_snippet
+            "page" "page ${1:name}(${2:title}:${3:str})\n    $0\nend" __ls_snippet
+            "routes" "routes ${1:site}\n    GET /$2 ${3:home}\n    $0\nend" __ls_snippet
             "template" "template ${1:Name}(${2:T})\n    $0\nend" __ls_snippet
             "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr!
             p lsp_param_uri __ls_analyse if
@@ -1428,7 +1430,7 @@ end
 [*, addr:ptr | len:int] -> [* | kind:int]
 word __ls_symbol_keyword
     let a n in
-        a n is? ["word" | ":asm" | "macro"] if 12 ret end
+        a n is? ["word" | ":asm" | "macro" | "page" | "routes"] if 12 ret end
         a n "const" streq if 14 ret end
         a n is? ["global" | "sized_global"] if 13 ret end
         a n is? ["struct" | "cstruct" | "cunion"] if 23 ret end

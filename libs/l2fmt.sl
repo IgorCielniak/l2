@@ -20,6 +20,8 @@
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
+# - a page of html.sl (`page NAME(...)` to the `end` below it): its text is
+#   left as it is.
 # - effects (`#name [a, b | c] -> [d]`): one space around `->` and
 #   after each comma, single spaces elsewhere.
 # Strings, character literals, backtick quotations (also over several
@@ -37,7 +39,7 @@ import short_circuit.sl
 import is.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes', ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -53,6 +55,10 @@ global __lf_mids         # those that go on with one as `else` and `do` do,
 global __lf_chains       # those that do as `elif` does,
 global __lf_thens        # and the words after their conditions
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
+global __lf_page        # in a page (html.sl), whose text stays as it is: 1 in its first line, whose ( )
+                        # may go on over lines, 2 after it (0: not in one)
+global __lf_page_col    # the column it starts at, where its `end` is
+global __lf_page_open   # how many ( are open in its first line
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_is          # 1 after an is? (is.sl), whose [ opens a block its ] closes
 global __lf_lineno      # the line being formatted
@@ -281,7 +287,7 @@ end
 # In a struct or a format.
 [*] -> [* | bool]
 word __lf_in_fields?
-    __lf_depth for i in __lf_stack @ i da_get 'S' == if 1 ret end end
+    __lf_depth for i in __lf_stack @ i da_get is? ['S' | 'R'] if 1 ret end end
     0
 end
 
@@ -318,7 +324,7 @@ word __lf_end
             __lf_top 'M' == if __lf_pop end
             ret
         end
-        top is? ['M' | 'b' | 'P' | 'e' | 'S'] if __lf_pop end
+        top is? ['M' | 'b' | 'P' | 'e' | 'S' | 'R'] if __lf_pop end
     end
 end
 
@@ -407,6 +413,8 @@ word __lf_track
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
         # (format.sl's block: lines of fields)
         a n "format" streq __lf_top is? [0 | 'P'] and if 'S' __lf_push 1 __lf_named! ret end
+        # (web.sl's: lines of tokens, whose columns stay)
+        a n "routes" streq __lf_top is? [0 | 'P'] and if 'R' __lf_push 1 __lf_named! ret end
         # (peg.sl's: definitions, the L2 code in { } has blocks)
         a n "grammar" streq __lf_top is? [0 | 'P'] and if 'e' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)
@@ -575,7 +583,10 @@ word __lf_format_line
                 level 4 * for sb 32 strbuf_append_char drop end
                 0
                 while dup __lf_npieces < do
-                    dup 0 > if sb 32 strbuf_append_char drop end
+                    dup 0 > if
+                        __lf_top 'R' == if la over __lf_text drop la 2 pick 1 - __lf_text + - else 1 end
+                        for sb 32 strbuf_append_char drop end
+                    end
                     sb la 2 pick __lf_text strbuf_append drop
                     1 +
                 end
@@ -726,11 +737,57 @@ end
 [*, addr:ptr, len:int | line:any] -> [* | depth:int]
 word l2fmt_block __lf_lineno! __lf_track __lf_depth end
 
+# A line of a page (html.sl): `page NAME(...)`, formatted as others are; its
+# text, written as it is (1); and its `end`, at the start of a line as `page` is.
+[*, addr:ptr | len:int] -> [* | written:bool]
+word __lf_page_line?
+    let a n in
+        a n __lf_lstrip_blank __lf_rstrip let t tn in
+            __lf_page @ 0 == if
+                __lf_quote @ __lf_asm @ or if 0 ret end
+                t tn "page " starts_with? not if 0 ret end
+                t 5 + tn 5 - __lf_lstrip_blank dup 0 == if 2drop 0 ret end
+                # (a name, then nothing or its values)
+                0 while 2dup > and-if 2 pick over + u8@ dup 32 > swap '(' != and end do 1 + end
+                let p pn k in
+                    k pn < and-if p k + u8@ '(' != end and-if p k + pn k - __lf_lstrip_blank dup 0 == if 2drop 0 else drop u8@ '#' != end end if 0 ret end
+                    k 0 == if 0 ret end
+                end
+                1 __lf_page! n a n __lf_lstrip_blank nip - __lf_page_col! 0 __lf_page_open!
+            end
+            __lf_page @ 1 == if
+                tn for i in
+                    t i + u8@ let c in
+                        c '(' == if 1 __lf_page_open+! elif c ')' == if -1 __lf_page_open+! elif c '#' == if break end
+                    end
+                end
+                __lf_page_open @ 0 <= if 2 __lf_page! end
+                0 ret
+            end
+            __lf_page @ 2 == if
+                t tn "end" starts_with? and-if n a n __lf_lstrip_blank nip - __lf_page_col @ == end
+                and-if t 3 + tn 3 - __lf_lstrip_blank dup 0 == if 2drop 1 else drop u8@ '#' == end end
+                if
+                    0 __lf_page!
+                    tn __lf_depth __lf_level 4 * + 16 + strbuf_new let sb in
+                        __lf_depth __lf_level 4 * for sb 32 strbuf_append_char drop end
+                        sb t tn strbuf_append drop
+                        sb strbuf_str __lf_line sb strbuf_free
+                    end
+                else a n __lf_line end
+                1 ret
+            end
+        end
+        0
+    end
+end
+
 # The text formatted, as a new string (free it with str_free).
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm! 0 __lf_eff_end!
+        a n "word page" __lf_defines? if -1 else 0 end __lf_page!
         a n l2fmt_blocks_start
         n n 4 / + 64 + strbuf_new __lf_out!
         a n lines
@@ -739,7 +796,9 @@ word l2fmt_format
             while dup sl strlist_len < do
                 __lf_lineno over !
                 dup sl swap strlist_get
-                let la ln in a n la ln __lf_effect_line not if la ln __lf_format_line end end
+                let la ln in
+                    la ln __lf_page_line? not and-if a n la ln __lf_effect_line not end if la ln __lf_format_line end
+                end
                 1 +
             end
             drop

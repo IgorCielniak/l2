@@ -155,6 +155,69 @@ word __ll_pointer_star?
     end
 end
 
+global __ll_pages       # 1 when a text whose tokens were made has a page (html.sl)
+
+# The text of the page (html.sl) whose `page` is at AT, on a line that starts at LSTART:
+# from the end of `page NAME(...)` up to the `end` in its column; 0 0 when it is none.
+[*, addr:ptr, len:int, at:int | lstart:int] -> [*, from:int | to:int]
+word ll_page_text
+    let a n at lstart in
+        at lstart range i in a i + u8@ is? [32 | 9] not if 0 0 ret end end
+        at 4 + let i in
+            while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
+            i let name in
+                while i n < and-if a i + u8@ let c in c is_alnum? c is? ['_' | '-' | '.' | '?'] or end end do 1 i+! end
+                name i == name at 4 + == or if 0 0 ret end
+            end
+            while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
+            i n < and-if a i + u8@ '(' == end not if 0 0 ret end
+            # (its values, on one line or more)
+            0 let open in
+                while i n < and-if open 0 > a i + u8@ 10 != or end do
+                    a i + u8@ match ['('] => 1 open+! [')'] => -1 open+! ['#'] => a n i 10 __ll_skip_to 1 - i! [_] => end
+                    1 i+!
+                end
+            end
+            i let from in
+                while i n < do
+                    # (i: at a line's end)
+                    1 i+!
+                    i at lstart - + let e in
+                        e 3 + n <= and-if a e + 3 "end" streq end and-if e 3 + n == or-if a e + 3 + u8@ is? [32 | 9 | 10 | 13 | '#'] end end if
+                            1 e i range k in a k + u8@ is? [32 | 9] not if drop 0 end end
+                            if from i ret end
+                        end
+                    end
+                    a n i 10 __ll_line_end i!
+                end
+                from n
+            end
+        end
+    end
+end
+
+# Where the line that AT is in ends.
+[*, addr:ptr, len:int, at:int | byte:int] -> [* | at:int]
+word __ll_line_end let a n at b in while at n < and-if a at + u8@ b != end do 1 at+! end at end end
+
+# Where the L2 code in a page's text that starts at the { at AT ends: at its }.
+[*, addr:ptr, len:int | at:int] -> [* | at:int]
+word __ll_page_code
+    0 let a n at depth in
+        while at n < do
+            a at + u8@ match
+                ['{'] => 1 depth+!
+                ['}'] => -1 depth+! depth 0 == if at ret end
+                ['"'] => a n at 1 + '"' __ll_skip_to at!
+                ['\''] => a n at 1 + '\'' __ll_skip_to let e in e at 12 + < if e at! end end
+                [_] =>
+            end
+            1 at+!
+        end
+        n
+    end
+end
+
 # The text's tokens (comments included), in order.
 [*, addr:ptr | len:int] -> [* | toks:ptr]
 word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
@@ -195,8 +258,31 @@ end
 # same state: I is that token, or how many OLD has.
 [*, addr:ptr, len:int, toks:ptr, at:int, line:int, lstart:any, asm:int, old:ptr, i:int, from:int | delta:int] -> [*, toks:ptr | i:int]
 word __ll_lex
-    let a n toks at line lstart asm old oi from delta in
+    # (of the page it is in: its text, and where the code in it that was reached ends)
+    0 0 0 let a n toks at line lstart asm old oi from delta pfrom pto pcode in
         while at n < do
+            at pfrom >= at pto < and at pcode >= and if
+                # (at the } of code, or in the text)
+                at pcode == pcode 0 > and if
+                    toks at at 1 + line at lstart - LK_PUNCT __ll_push_tok toks! 1 at+! 0 pcode!
+                    continue
+                end
+                a at + u8@ let c in
+                    c '{' == at 1 + pto < and if
+                        a at + 1 + u8@ let k in
+                            k '{' == if 2 at+! continue end
+                            k is? ['}' | '#' | 32 | 9 | 10] not if
+                                toks at at 1 + line at lstart - LK_PUNCT __ll_push_tok toks!
+                                a pto at __ll_page_code pcode! 1 at+!
+                                continue
+                            end
+                        end
+                    end
+                    1 at+!
+                    c 10 == if 1 line+! at lstart! end
+                end
+                continue
+            end
             a n at __ll_space?
             let sp in
                 sp if
@@ -263,6 +349,12 @@ word __ll_lex
                                             kind LK_WORD == e n < and-if a e + u8@ '(' == end and if a n toks s e __ll_type_end e! end
                                             toks s e l c kind asm 8 shl bor __ll_push_tok toks!
                                             e at!
+                                            # (html.sl's page: its text is none of L2's)
+                                            e s - 4 == asm 0 == and and-if a s + 4 "page" streq end if
+                                                a n s lstart ll_page_text let pf pt in
+                                                    pt if pf pfrom! pt pto! 0 pcode! 1 __ll_pages! end
+                                                end
+                                            end
                                             # (a newline between quotes)
                                             kind LK_CHAR == if
                                                 e s 1 + range j in j a over + u8@ 10 == if 1 line+! 1 + lstart! else drop end end
@@ -1044,6 +1136,51 @@ word __ll_template?
     end
 end
 
+# Whether token i starts html.sl's `page NAME(...)` (1) or web.sl's `routes NAME`
+# with a line of it (2).
+[*, file:int | i:int] -> [* | form:int]
+word __ll_web_form
+    let f i in
+        f i _ll_tok_kind LK_WORD != if 0 ret end
+        f i _ll_tok_text "page" streq if 1 elif f i _ll_tok_text "routes" streq if 2 else 0 end let form in
+            form 0 == if 0 ret end
+            i 0 > if f _ll_ftoks i 1 - 2 ll_tok f _ll_ftoks i 2 ll_tok == if 0 ret end end
+            f i _ll_next i!
+            i f _ll_ftoks ll_ntoks >= if 0 ret end
+            f i _ll_tok_kind LK_WORD != if 0 ret end
+            f i _ll_next i!
+            i f _ll_ftoks ll_ntoks >= if 0 ret end
+            f i _ll_tok_text form 1 == if "(" streq else is? ["GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "end"] end if form else 0 end
+        end
+    end
+end
+
+# Their word's definition, with its effect.
+[*, prefix:ptr, prefix_len:int, file:int, i:int | form:int] -> [*]
+word __ll_web
+    let pa pn f i form in
+        f i _ll_next let j in
+            pa pn f j _ll_tok_text __ll_name LD_WORD f f _ll_ftoks j 0 ll_tok f _ll_ftoks i 0 ll_tok
+            form 2 == if "[* | x:HttpExchange] -> [*]" _ll_add_def ret end
+            # (what is between the ( ), as it is there)
+            64 strbuf_new "[*" strbuf_append f j _ll_next 0 let sb k open in
+                begin
+                    f k _ll_next k!
+                    k f _ll_ftoks ll_ntoks >= if break end
+                    f k _ll_tok_text let t:str in
+                        t ")" streq if open 0 == if break end -1 open+! end
+                        t "(" streq if 1 open+! end
+                        t "," streq if sb "," strbuf_append drop
+                        elif open 0 > t.ptr u8@ is? ['(' | ')'] or if sb t strbuf_append drop
+                        else sb sb strbuf_len 2 == if ", " else " " end strbuf_append t strbuf_append drop end
+                    end
+                again
+                sb " | page:ptr] -> [*]" strbuf_append strbuf_str _ll_add_def sb strbuf_free
+            end
+        end
+    end
+end
+
 # Whether the text is a name as enum.sl's forms take it (letters, digits
 # and _, not a digit first).
 [*, addr:ptr | len:int] -> [* | bool]
@@ -1298,6 +1435,7 @@ word __ll_scan
                         f i __ll_embed? if pa pn f i __ll_embed end
                         f i __ll_kind? if pa pn f i LD_STRUCT __ll_simple end
                         f i __ll_template? if pa pn f i LD_STRUCT __ll_simple end
+                        f i __ll_web_form let form in form if pa pn f i form __ll_web end end
                         ta tn is? ["global" | "sized_global"] if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
@@ -1402,7 +1540,7 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word ll_analyse
     let pa pn ta tn in
-        __ll_free ll_kept 0 !
+        __ll_free ll_kept 0 ! 0 __ll_pages!
         strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks! strlist_new ll_made!
         16 smap_new ll_made_at! 16 da_new __ll_stamps! strlist_new __ll_missed!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
@@ -1528,7 +1666,7 @@ word __ll_def_word?
         n 4 < n 12 > or if 0 ret end
         a n is? ["word" | ":asm" | "macro" | "const" | "embed" | "type" | "global" | "sized_global" |
             "extern" | "callback" | "struct" | "cstruct" | "cunion" | "import" | "enum" | "bits" |
-            "variant" | "template" | "make"]
+            "variant" | "template" | "make" | "page" | "routes"]
     end
 end
 
@@ -1543,7 +1681,7 @@ end
 # How many tokens after the word (one of a name's definition) make it.
 [*, addr:ptr | len:int] -> [* | n:int]
 word __ll_def_reads
-    let a n in a n is? ["import" | "embed" | "type" | "make" | "template"] if 3 else 1 end end
+    let a n in a n is? ["import" | "embed" | "type" | "make" | "template" | "page" | "routes"] if 3 else 1 end end
 end
 
 # Whether no definition before the document's token i reads that token or
@@ -1663,6 +1801,8 @@ end
 # the analysis no longer to be used, when that cannot be done.
 [*, text:ptr | text_len:int] -> [* | ok:bool]
 word __ll_update
+    # (a change in a page may end it elsewhere)
+    __ll_pages @ if 2drop 0 ret end
     ll_doc_text @ ll_doc_n @ 0 _ll_ftoks
     let b m a n t in
         a b n m min __ll_same_start

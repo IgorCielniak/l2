@@ -394,8 +394,8 @@ end
 # line it starts on and the `end` that stands alone at its column.  Before all
 # else reads the file, that text is put in quotes, with a \ before a " and a \ in
 # it, so to every reader it is strings: only bytes are put in (ains-tab), and
-# places stay those of the file.  `{` with neither a blank nor a brace after it
-# starts code, up to its `}`: that stays outside of the strings, so
+# places stay those of the file.  `{` with neither a blank, a brace nor a # after
+# it starts code, up to its `}`: that stays outside of the strings, so
 #   <a href="{r.name}">     is     "<a href=\"" {r.name} "\">"
 
 # An error of the text at p.
@@ -453,7 +453,7 @@ word rt-body
                     elif c '{' == p 1 + t < and if
                         p 1 + u8@ let k in
                             k '{' == if 2 p+!
-                            elif k '}' == k is_space? or if 1 p+!
+                            elif k is? ['}' | '#'] k is_space? or if 1 p+!
                             else
                                 s p over - src-append "\" " rt-insert
                                 p t rt-code-end let q in p q over - src-append q s! q p! end

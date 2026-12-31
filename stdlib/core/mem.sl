@@ -5,12 +5,7 @@ import ../stdlib.sl
 # say); if it returns, the allocation is tried once more, and on a second failure the program
 # ends.  Set it with `&word oom_handler!`.
 [*] -> [*]
-word __oom_data
-    "align 8\noom_handler_global: dq 0" ct-output-append-data
-ifdef __L2_CHECK_MEMORY
-    "align 8\n__l2_mc_free_hook: dq 0" ct-output-append-data
-endif
-end
+word __oom_data "align 8\noom_handler_global: dq 0" ct-output-append-data end
 immediate compile-only
 __oom_data
 
@@ -239,6 +234,11 @@ must-use
 ifdef __L2_CHECK_MEMORY
 # (--check-memory: free asks memcheck.sl whether the address is a mapping's; the hook
 # is 0 before the program's start, and in code run at compile time)
+[*] -> [*]
+word __mc_free_reserve "alignb 8\n__l2_mc_free_hook: resq 1" ct-output-append-bss end
+immediate compile-only
+__mc_free_reserve
+
 [*] -> [* | hook:ptr:rax]
 :asm __mc_free_hook { mov rax, [rel __l2_mc_free_hook] }
 ;

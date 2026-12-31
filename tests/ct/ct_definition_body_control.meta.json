@@ -1,0 +1,6 @@
+{
+  "skip_flags": {
+    "--check-memory": "the numbers of the labels it prints: the check's own code has some before them",
+    "--check-memory=full": "the numbers of the labels it prints: the check's own code has some before them"
+  }
+}

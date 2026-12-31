@@ -6,6 +6,7 @@
 
 import ./support.sl
 import web.sl
+import multipart.sl
 import linux.sl
 import process.sl
 
@@ -65,6 +66,24 @@ end
 [*, x:HttpExchange | n:int] -> [*]
 word changed let x:HttpExchange n in x "changed" resp_write end end
 
+# Each part of a form with files: [name file TYPE FILE: its content].
+[* | x:HttpExchange] -> [*]
+word taken
+    let x:HttpExchange in
+        x multipart_open 7 alloc let m:Multipart buf in
+            defer buf 7 free end
+            while m multipart_next do
+                x "[" resp_write x m.name@ resp_write
+                m.is_file@ if x " file " resp_write x m.type@ resp_write x " " resp_write x m.file_name@ resp_write end
+                x ": " resp_write
+                m.name@ "small" streq if x m 5 multipart_text resp_write
+                elif m.name@ "skip" streq not if begin m buf 7 multipart_read let n in n 0 == if break end x buf n resp_write end again end
+                x "]" resp_write
+            end
+        end
+    end
+end
+
 routes site
     # it's in any order
     GET    /{a}/{b}             two
@@ -79,6 +98,7 @@ routes site
     GET    /ask                 asked
     POST   /send                sent
     PATCH  /send                sent
+    POST   /files               taken
     GET    /cookies             cookies
 end
 
@@ -206,6 +226,45 @@ test-each "a form"
         "POST /send" headers sent ask let got:str in
             got status_of status assert=
             got "\r\n\r\n" after_first body assert-str=
+        end
+    end
+end
+
+const FORM "Content-Type: multipart/form-data; boundary=XbX\r\n"
+const PART "--XbX\r\nContent-Disposition: form-data; name="
+
+test-each "a form with files"
+    ( "" "a\r\n\r\n1\r\n--XbX--\r\n" 200 "[a: 1]" )
+    ( "" "\"a\"\r\n\r\n1\r\n--XbX\r\nContent-Type: x/y\r\nContent-Disposition: form-data; filename=\"n;=.txt\"; name=f\r\n\r\nq\r\n--Xb\r\n\r\n--XbX--" 200 "[a: 1][f file x/y n;=.txt: q\r\n--Xb\r\n]" )
+    ( "" "\"a\\\"b\"; filename=\"\"\r\n\r\n\r\n--XbX--" 200 "[a\"b file  : ]" )
+    ( "" "skip\r\n\r\nmuch of it\r\n--XbX\r\n\r\nno head\r\n--XbX--\r\nafter it" 200 "[skip: ][: no head]" )
+    ( "" "small\r\n\r\n12345\r\n--XbX--" 200 "[small: 12345]" )
+    ( "" "small\r\n\r\n123456\r\n--XbX--" 413 "413 Content Too Large\n" )
+    ( "" "skip\r\n\r\nit ends\r\n--Xb" 400 "400 Bad Request\n" )
+    ( "" "skip\r\n\r\nit ends\r\n--XbX?\r\n" 400 "400 Bad Request\n" )
+    ( "" "skip\r\n" 400 "400 Bad Request\n" )
+    ( "Content-Type: multipart/form-data\r\n" "a" 400 "400 Bad Request\n" )
+    ( "Content-Type: application/x-www-form-urlencoded\r\n" "a" 415 "415 Unsupported Media Type\n" )
+    let headers:str form:str status body:str in
+        "POST /files" headers.len if headers else FORM end PART form str_cat ask let got:str in
+            got status_of status assert=
+            got "\r\n\r\n" after_first body assert-str=
+        end
+    end
+end
+
+# (more than is kept of it, with what looks like the line between two parts all over)
+test "a large file in a form"
+    200000 strbuf_new let sb in
+        while sb strbuf_len 150000 < do sb "\r\n--XbY\r\n--Xb\r\r\n-" strbuf_append drop end
+        sb strbuf_detach
+    end let file:str in
+        "POST /files" FORM PART "f; filename=x\r\n\r\n" str_cat file str_cat "\r\n--XbX--" str_cat ask let got:str in
+            got status_of 200 assert=
+            got "\r\n\r\n" after_first let body:str in
+                body.len file.len 13 + assert=
+                body file contains? assert-true
+            end
         end
     end
 end

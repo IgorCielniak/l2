@@ -354247,6 +354247,66 @@ L_ir3115_0_1:
     pop r14
     pop rbx
     ret
+wr_rs_2dagain_3f:
+L_ir3116_0:
+    mov rdi, [rdi]
+    mov rcx, [rel l2s_vars + 4032]
+    cmp [rel l2s_vars + 4024], rdi
+    jg L_ir3116_2
+L_ir3116_12:
+    cmp rdi, rcx
+    jge L_ir3116_2
+    mov rax, 1
+    ret
+L_ir3116_2:
+    mov rcx, [rel l2s_vars + 2512]
+    test rcx, rcx
+    je L_ir3116_2_1
+L_ir3116_3:
+    mov rcx, [rel l2s_vars + 3808]
+    test rcx, rcx
+    jle L_ir3116_3_1
+    align 32
+L_ir3116_6:
+    add rcx, -1
+    lea rsi, [rcx + rcx*2]
+    shl rsi, 3
+    mov r8, rsi
+    add r8, qword [rel l2s_vars + 3800]
+    mov rsi, [r8]
+    cmp rsi, rdi
+    setle r11b
+    movzx r9, r11b
+    add rsi, qword [r8 + 8]
+;@
+    test r9, r9
+    je L_ir3116_9
+L_ir3116_13:
+;@
+    cmp rsi, rdi
+    jle L_ir3116_9
+L_ir3116_8:
+    mov rcx, [r8 + 16]
+    mov [rel rs_2dsrc_global], rcx
+    mov r8, [r8]
+;@
+    jmp L_ir3116_10
+L_ir3116_9:
+;@
+    test rcx, rcx
+    jne L_ir3116_6
+    xor r8d, r8d
+L_ir3116_10:
+    test r8, r8
+    setne r11b
+    movzx rax, r11b
+    ret
+L_ir3116_2_1:
+    xor eax, eax
+    ret
+L_ir3116_3_1:
+    xor r8d, r8d
+    jmp L_ir3116_10
 wr_def_2drecord:
     push rbx
     push r14
@@ -400540,6 +400600,20 @@ L_ir3439_10_0:
     jmp L_ir3439_8
 L_ir3439_16_1:
     xor eax, eax
+    ret
+w_ct_2dword_2dahead_3f:
+L_ir3441_0:
+    call wr_wa_2dmodifiers_3f
+    test rax, rax
+    je L_ir3441_0_1
+L_ir3441_2:
+    mov qword [rel l2s_vars + 10504], 1
+    call w_ct_2dword_2dahead_2dscan
+    mov qword [rel l2s_vars + 10504], 0
+    ret
+L_ir3441_0_1:
+    mov qword [r12 + -8], 0
+    sub r12, 8
     ret
 w_ct_2dword_2dahead_2dscan:
     sub rsp, 72
@@ -462745,6 +462819,95 @@ L_ir3805_35:
 L_ir3805_13_1:
     xor ecx, ecx
     jmp L_ir3805_21
+w_callable_2dname:
+    sub rsp, 24
+L_ir3806_0:
+    call wr_local_2dreserved_3f
+    test rax, rax
+    je L_ir3806_0_1
+L_ir3806_1:
+    mov rbx, [rel l2s_vars + 728]
+    lea rsi, [rel S4095]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, 35
+    call wr_memmove
+    add qword [rel l2s_vars + 728], 35
+    mov rsi, [rel l2s_vars + 32]
+    mov r10, [rel l2s_vars + 40]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, r10
+    call wr_memmove
+    add [rel l2s_vars + 728], r10
+    lea rsi, [rel S4096]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, 71
+    call wr_memmove
+    add qword [rel l2s_vars + 728], 71
+    mov rax, [rel l2s_vars + 0x3180]
+    lea r14, [rax + rbx]
+    mov rcx, [rel l2s_vars + 728]
+    mov r10, rcx
+    sub r10, rbx
+    lea rdi, [r10 + 9]
+    mov [rsp + 0], r10
+    call wr_ct_2dalloc
+    mov rcx, rax
+    mov r10, [rsp + 0]
+    mov [rcx], r10
+    lea r11, [rcx + 8]
+    mov [rsp + 16], r11
+    mov [rsp + 8], rcx
+    mov rcx, r10
+    mov rsi, r14
+    mov rdi, [rsp + 16]
+    call wr_memmove
+    mov rcx, [rsp + 8]
+    mov byte [rcx + r10 + 8], 0
+    mov [rel l2s_vars + 728], rbx
+    mov rcx, [rcx]
+    mov rbx, [rel l2s_vars + 1256]
+    mov r15, [rsp + 16]
+    movzx rsi, byte [r15]
+    cmp rsi, 91
+    je L_ir3806_3
+L_ir3806_5:
+    test rbx, rbx
+    jle L_ir3806_4
+L_ir3806_3:
+    mov rbx, [rel l2s_vars + 24]
+    mov rsi, [rel l2s_vars + 48]
+    mov r11, [rsp + 16]
+    mov [r12 + -8], r11
+    mov [r12 + -16], rcx
+    mov qword [r12 + -24], 0
+    mov qword [r12 + -32], 0
+    mov [r12 + -40], rbx
+    mov [r12 + -48], rsi
+    sub r12, 48
+    call w_fail_2dat
+L_ir3806_4:
+    mov rbx, [rel l2s_vars + 32]
+    mov rsi, [rel l2s_vars + 40]
+    mov rdi, [rel l2s_vars + 24]
+    mov r8, [rel l2s_vars + 48]
+    mov r11, [rsp + 16]
+    mov [r12 + -8], r11
+    mov [r12 + -16], rcx
+    mov [r12 + -24], rbx
+    mov [r12 + -32], rsi
+    mov [r12 + -40], rdi
+    mov [r12 + -48], r8
+    sub r12, 48
+    call w_fail_2dat
+L_ir3806_0_1:
+    add rsp, 24
+    ret
 w_compile_2dword:
     sub rsp, 88
 L_ir3807_0:
@@ -462844,15 +463007,15 @@ L_ir3807_36:
 ;@
     test rdi, rdi
     je L_ir3807_36_1
-L_ir3807_138:
+L_ir3807_118:
 ;@
     cmp rdi, 10
-    je L_ir3807_138_0
+    je L_ir3807_118_0
 L_ir3807_39:
 ;@
     cmp rdi, 9
     je L_ir3807_34
-L_ir3807_139:
+L_ir3807_119:
 ;@
     cmp rdi, 32
     je L_ir3807_34
@@ -462860,14 +463023,10 @@ L_ir3807_139:
 L_ir3807_37:
     test rax, rax
     je L_ir3807_44
-L_ir3807_140:
+L_ir3807_120:
     test rsi, rsi
     jne L_ir3807_43
 L_ir3807_44:
-    call wr_local_2dreserved_3f
-    test rax, rax
-    jne L_ir3807_69
-L_ir3807_70:
     mov rbx, [rel l2s_vars + 32]
     mov [rel l2s_vars + 1712], rbx
     mov rbx, [rel l2s_vars + 64]
@@ -462884,11 +463043,11 @@ L_ir3807_70:
     call wr_sbo_2dapply
     mov rcx, [rel l2s_vars + 1760]
     test rcx, rcx
-    je L_ir3807_74
-L_ir3807_73:
+    je L_ir3807_70
+L_ir3807_69:
     or qword [rbx + 112], 512
     mov qword [rel l2s_vars + 1760], 0
-L_ir3807_74:
+L_ir3807_70:
     lea rcx, [rel S1515]
     mov [rsp + 0], rcx
     mov [r12 + 40], rbx
@@ -462915,35 +463074,21 @@ L_ir3807_74:
     mov rsi, [rel l2s_vars + 24]
     mov [rax + 24], rsi
     mov [rbx + 104], rax
-    mov r14, [rel l2s_vars + 2112]
-    mov rsi, [rel l2s_vars + 232]
-    mov [rel l2s_vars + 2112], rsi
-    call wr_wa_2dmodifiers_3f
-    mov rcx, [rsp + 0]
-    test rax, rax
-    jne L_ir3807_76
-L_ir3807_78:
+    mov rsi, [rel l2s_vars + 2112]
+    mov rdi, [rel l2s_vars + 232]
+    mov [rel l2s_vars + 2112], rdi
     mov [r12 + 0], rbx
-    mov [r12 + -8], r14
-    mov qword [r12 + -16], 0
-    jmp L_ir3807_77
-L_ir3807_76:
-    mov qword [rel l2s_vars + 10504], 1
-    mov [r12 + 0], rbx
-    mov [r12 + -8], r14
+    mov [r12 + -8], rsi
     sub r12, 8
-    call w_ct_2dword_2dahead_2dscan
+    call w_ct_2dword_2dahead_3f
     mov rcx, [rsp + 0]
-    add r12, 16
-    mov qword [rel l2s_vars + 10504], 0
-L_ir3807_77:
-    mov rbx, [r12 + -16]
-    mov rsi, [r12 + -8]
+    mov rbx, [r12 + 0]
+    mov rsi, [r12 + 8]
     mov [rel l2s_vars + 2112], rsi
     test rbx, rbx
-    je L_ir3807_80
-L_ir3807_79:
-    mov rbx, [r12 + 0]
+    je L_ir3807_72
+L_ir3807_71:
+    mov rbx, [r12 + 16]
     mov qword [rbx + 32], 6
     mov rbx, [rel l2s_vars]
     mov rsi, [rel l2s_vars + 232]
@@ -462954,9 +463099,7 @@ L_ir3807_79:
     mov rbx, [rel l2s_vars + 2864]
     mov r14, [rel l2s_vars + 2872]
     mov rcx, [rel l2s_vars + 2880]
-    mov [rsp + 8], rcx
     mov rsi, [rel l2s_vars + 3696]
-    mov [rsp + 16], rsi
     mov rdi, [rel l2s_vars + 232]
     mov rdi, [rdi + 104]
     mov [rel l2s_vars + 3696], rdi
@@ -462972,8 +463115,8 @@ L_ir3807_79:
     mov r11, [rel l2s_vars + 232]
     mov [rsp + 48], r11
     mov rdx, [rel l2s_vars + 232]
-    mov r9, [rel l2s_vars + 2688]
-    mov r10, [rel l2s_vars + 2680]
+    mov r10, [rel l2s_vars + 2688]
+    mov r9, [rel l2s_vars + 2680]
     mov qword [rel ft_2dev_global], 0
     mov qword [rel ft_2dmade_global], 0
     mov rax, [rel l2s_vars + 2672]
@@ -462986,8 +463129,8 @@ L_ir3807_79:
     mov [rel kd_2down_global], rdx
     mov rax, [rel fx_2dmemo_global]
     test rax, rax
-    je L_ir3807_83
-L_ir3807_81:
+    je L_ir3807_75
+L_ir3807_73:
     mov rax, [rel l2s_vars + 0x3000]
     neg rax
     add rax, rdx
@@ -463000,7 +463143,7 @@ L_ir3807_81:
     imul rax, rax, 224
     mov r8, [rel fx_2dmemo_global]
     mov qword [rax + r8], 0
-L_ir3807_83:
+L_ir3807_75:
     mov rax, [rel l2s_vars + 0x3000]
     sub rdx, rax
     mov r11, rdx
@@ -463019,345 +463162,372 @@ L_ir3807_83:
     mov rax, [rel l2s_vars + 0x32a8]
     add rax, qword [rel l2s_vars + 2672]
     mov [rel l2s_vars + 2928], rax
-    shl r10, 16
-    mov rdi, r9
-    or rdi, r10
-    mov [rsp + 56], rdi
+    shl r9, 16
+    or r10, r9
+    mov [rsp + 56], r10
     mov qword [rel l2s_vars + 7928], 1
-    mov r8, [rel l2s_vars + 6144]
-    mov r9, [rel l2s_vars + 7928]
+    mov rdi, [rel l2s_vars + 6144]
+    mov r8, [rel l2s_vars + 7928]
+    test rdi, rdi
+    jne L_ir3807_77
+L_ir3807_121:
     test r8, r8
-    jne L_ir3807_85
-L_ir3807_142:
-    test r9, r9
-    jne L_ir3807_85
-L_ir3807_84:
-    mov r8, [rel lx_2dfree_global]
-    test r8, r8
-    je L_ir3807_87
-L_ir3807_86:
-    mov r9, [r8]
-    mov [rel lx_2dfree_global], r9
-    jmp L_ir3807_88
-L_ir3807_87:
-    sub r12, 16
+    jne L_ir3807_77
+L_ir3807_76:
+    mov rdi, [rel lx_2dfree_global]
+    test rdi, rdi
+    je L_ir3807_79
+L_ir3807_78:
+    mov r8, [rdi]
+    mov [rel lx_2dfree_global], r8
+    jmp L_ir3807_80
+L_ir3807_79:
+    mov [rsp + 8], rcx
+    mov [rsp + 16], rsi
     mov rdi, 80
     call wr_halloc
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    add r12, 16
-    mov r8, rax
-L_ir3807_88:
-    mov [rsp + 64], r8
-    mov r9, [rel l2s_vars]
-    mov [r8], r9
-    mov r9, [rel l2s_vars + 8]
-    mov [r8 + 8], r9
-    mov r9, [rel l2s_vars + 16]
-    mov [r8 + 16], r9
-    mov r9, [rel l2s_vars + 200]
-    mov [r8 + 24], r9
-    mov r9, [rel l2s_vars + 32]
-    mov [r8 + 32], r9
-    mov r9, [rel l2s_vars + 40]
-    mov [r8 + 40], r9
-    mov r9, [rel l2s_vars + 48]
-    mov [r8 + 48], r9
-    mov r9, [rel l2s_vars + 1424]
-    mov [r8 + 56], r9
-    mov r9, [rel l2s_vars + 208]
-    mov [r8 + 64], r9
-    mov r9, [rel l2s_vars + 24]
-    mov [r8 + 72], r9
-    mov r15, [rsp + 32]
-    mov r9, [r15 + 32]
-    test r9, r9
-    je L_ir3807_89
-L_ir3807_115:
-    mov [r12 + 0], rbx
-    mov [r12 + -8], r14
-    mov [r12 + -16], rcx
-    mov [r12 + -24], rsi
+    mov r10, [rsp + 56]
+    mov rdi, rax
+L_ir3807_80:
+    mov r8, [rel l2s_vars]
+    mov [rdi], r8
+    mov r8, [rel l2s_vars + 8]
+    mov [rdi + 8], r8
+    mov r8, [rel l2s_vars + 16]
+    mov [rdi + 16], r8
+    mov r8, [rel l2s_vars + 200]
+    mov [rdi + 24], r8
+    mov r8, [rel l2s_vars + 32]
+    mov [rdi + 32], r8
+    mov r8, [rel l2s_vars + 40]
+    mov [rdi + 40], r8
+    mov r8, [rel l2s_vars + 48]
+    mov [rdi + 48], r8
+    mov r8, [rel l2s_vars + 1424]
+    mov [rdi + 56], r8
+    mov r8, [rel l2s_vars + 208]
+    mov [rdi + 64], r8
+    mov r8, [rel l2s_vars + 24]
+    mov [rdi + 72], r8
+    mov [r12 + 16], rbx
+    mov [r12 + 8], r14
+    mov [r12 + 0], rcx
+    mov [r12 + -8], rsi
     mov r11, [rsp + 24]
-    mov [r12 + -32], r11
-    jmp L_ir3807_90
-L_ir3807_89:
-    mov r9, [rel l2s_vars + 17688]
-    test r9, r9
-    je L_ir3807_100
-L_ir3807_92:
-    mov r10, [rel l2s_vars + 17696]
-    test r10, r10
-    jle L_ir3807_100
-    xor r9d, r9d
-    align 32
-L_ir3807_95:
-    mov rax, [rel l2s_vars + 17688]
+    mov [r12 + -16], r11
     mov r11, [rsp + 32]
-;@
-    cmp [rax + r9 * 8], r11
-    je L_ir3807_99
-L_ir3807_98:
-    add r9, 1
-;@
-    cmp r9, r10
-    jl L_ir3807_95
-    mov r9, rax
-;@
-    jmp L_ir3807_100
-L_ir3807_99:
-    mov r9, [rel l2s_vars + 2024]
-    test r9, r9
-    je L_ir3807_99_1
-L_ir3807_101:
-    sub r12, 16
-    call wr_dg_2dfinish
-    mov rcx, [rsp + 8]
-    mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    add r12, 16
-    mov r9, [rel l2s_vars + 17688]
-L_ir3807_100:
-    test r9, r9
-    jne L_ir3807_104
-L_ir3807_103:
-    lea rdx, [rel S2388]
-    sub r12, 16
-    mov rdi, 1073741824
-    mov rsi, 9
-    call wr_gt_2dmap_2dtry
-    mov r9, rcx
-    mov rcx, [rsp + 8]
-    mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    test r9, r9
-    jne L_ir3807_107
-L_ir3807_106:
-    mov rdi, 67108864
-    mov rsi, rdx
-    mov rdx, rax
-    call wr_gt_2dmap_2dtry
-    mov r9, rcx
-    mov rcx, [rsp + 8]
-    mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    test r9, r9
-    jne L_ir3807_107
-L_ir3807_109:
-    mov rdi, 4194304
-    mov rsi, rdx
-    mov rdx, rax
-    call wr_gt_2dmap_2dtry
-    mov r9, rcx
-    mov rcx, [rsp + 8]
-    mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    test r9, r9
-    je L_ir3807_111
-L_ir3807_107:
-    add r12, 16
-    mov [rel l2s_vars + 17688], r9
-L_ir3807_104:
-    mov r9, [rel l2s_vars + 17696]
-    mov r10, [rel l2s_vars + 17688]
-    mov r11, [rsp + 32]
-    mov [r10 + r9 * 8], r11
-    add qword [rel l2s_vars + 17696], 1
-    add qword [rel ct_2dran_2dn_global], 1
-    mov r9, [rel cd_2don_global]
-    test r9, r9
-    je L_ir3807_113
-L_ir3807_112:
-    mov [r12 + 0], rbx
-    mov [r12 + -8], r14
-    mov [r12 + -16], rcx
-    mov [r12 + -24], rsi
-    mov r11, [rsp + 24]
-    mov [r12 + -32], r11
-    mov r11, [rsp + 32]
-    mov [r12 + -40], r11
-    sub r12, 40
-    call w_cd_2dcompile
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    jmp L_ir3807_114
-L_ir3807_113:
-    mov [r12 + 0], rbx
-    mov [r12 + -8], r14
-    mov [r12 + -16], rcx
-    mov [r12 + -24], rsi
-    mov r11, [rsp + 24]
-    mov [r12 + -32], r11
-    mov r11, [rsp + 32]
-    mov [r12 + -40], r11
-    sub r12, 40
-    call w_ct_2dcompile
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-L_ir3807_114:
-    mov rbx, [r12 + 0]
-    mov r15, [rsp + 32]
-    mov [r15 + 32], rbx
-    add qword [rel l2s_vars + 17696], -1
-    add r12, 40
-L_ir3807_90:
-    mov r15, [rsp + 32]
-    mov r11, [r15 + 32]
-    mov rbx, [r8 + 56]
+    mov [r12 + -24], r11
+    mov [rsp + 64], rdi
+    sub r12, 24
+    call w_ct_2dcode
+    mov r10, [rsp + 56]
+    mov rdi, [rsp + 64]
+    mov rbx, [rdi + 56]
     mov [rel l2s_vars + 1424], rbx
     mov rbx, [rel pi_2dfar_global]
     test rbx, rbx
-    je L_ir3807_118
-L_ir3807_117:
+    je L_ir3807_82
+L_ir3807_81:
     mov rbx, [rel l2s_vars]
     mov rcx, [rel pi_2dend_global]
     mov rsi, [rel pi_2dfar_global]
     cmp [rel l2s_vars], rsi
-    jbe L_ir3807_118
-L_ir3807_143:
+    jbe L_ir3807_82
+L_ir3807_122:
     cmp rbx, rcx
-    ja L_ir3807_118
-L_ir3807_119:
+    ja L_ir3807_82
+L_ir3807_83:
     mov qword [rel pi_2dlooked_global], 1
-L_ir3807_118:
-    mov rbx, [r8]
+L_ir3807_82:
+    mov rbx, [rdi]
     mov [rel l2s_vars], rbx
-    mov rbx, [r8 + 8]
+    mov rbx, [rdi + 8]
     mov [rel l2s_vars + 8], rbx
-    mov rbx, [r8 + 16]
+    mov rbx, [rdi + 16]
     mov [rel l2s_vars + 16], rbx
-    mov rbx, [r8 + 24]
+    mov rbx, [rdi + 24]
     mov [rel l2s_vars + 200], rbx
-    mov rbx, [r8 + 32]
+    mov rbx, [rdi + 32]
     mov [rel l2s_vars + 32], rbx
-    mov rbx, [r8 + 40]
+    mov rbx, [rdi + 40]
     mov [rel l2s_vars + 40], rbx
-    mov rbx, [r8 + 48]
+    mov rbx, [rdi + 48]
     mov [rel l2s_vars + 48], rbx
-    mov rbx, [r8 + 64]
+    mov rbx, [rdi + 64]
     mov [rel l2s_vars + 208], rbx
-    mov rbx, [r8 + 72]
+    mov rbx, [rdi + 72]
     mov [rel l2s_vars + 24], rbx
     mov rbx, [rel lx_2dfree_global]
-    mov [r8], rbx
-    mov [rel lx_2dfree_global], r8
+    mov [rdi], rbx
+    mov [rel lx_2dfree_global], rdi
     xor ebx, ebx
-    jmp L_ir3807_121
-L_ir3807_85:
-    mov r8, [rel l2s_vars + 6312]
-    mov r9, [rel l2s_vars + 6328]
+    jmp L_ir3807_85
+L_ir3807_77:
+    mov rdi, [rel l2s_vars + 6312]
+    mov r8, [rel l2s_vars + 6328]
     mov r11, [rsp + 32]
     mov [rel l2s_vars + 6312], r11
-    mov r10, [rel lx_2dfree_global]
-    test r10, r10
-    je L_ir3807_123
-L_ir3807_122:
-    mov rax, [r10]
+    mov r9, [rel lx_2dfree_global]
+    test r9, r9
+    je L_ir3807_87
+L_ir3807_86:
+    mov rax, [r9]
     mov [rel lx_2dfree_global], rax
-    jmp L_ir3807_124
-L_ir3807_123:
-    sub r12, 16
-    mov [rsp + 64], r8
-    mov [rsp + 72], r9
+    jmp L_ir3807_88
+L_ir3807_87:
+    mov [rsp + 8], rcx
+    mov [rsp + 16], rsi
+    mov [rsp + 64], rdi
+    mov [rsp + 72], r8
     mov rdi, 80
     call wr_halloc
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    mov r9, [rsp + 72]
-    add r12, 16
-    mov r10, rax
-L_ir3807_124:
+    mov r10, [rsp + 56]
+    mov rdi, [rsp + 64]
+    mov r8, [rsp + 72]
+    mov r9, rax
+L_ir3807_88:
     mov rax, [rel l2s_vars]
-    mov [r10], rax
+    mov [r9], rax
     mov rax, [rel l2s_vars + 8]
-    mov [r10 + 8], rax
+    mov [r9 + 8], rax
     mov rax, [rel l2s_vars + 16]
-    mov [r10 + 16], rax
+    mov [r9 + 16], rax
     mov rax, [rel l2s_vars + 200]
-    mov [r10 + 24], rax
+    mov [r9 + 24], rax
     mov rax, [rel l2s_vars + 32]
-    mov [r10 + 32], rax
+    mov [r9 + 32], rax
     mov rax, [rel l2s_vars + 40]
-    mov [r10 + 40], rax
+    mov [r9 + 40], rax
     mov rax, [rel l2s_vars + 48]
-    mov [r10 + 48], rax
+    mov [r9 + 48], rax
     mov rax, [rel l2s_vars + 1424]
-    mov [r10 + 56], rax
+    mov [r9 + 56], rax
     mov rax, [rel l2s_vars + 208]
-    mov [r10 + 64], rax
+    mov [r9 + 64], rax
     mov rax, [rel l2s_vars + 24]
-    mov [r10 + 72], rax
-    mov [r12 + 0], rbx
-    mov [r12 + -8], r14
-    mov [r12 + -16], rcx
-    mov [r12 + -24], rsi
+    mov [r9 + 72], rax
+    mov [r12 + 16], rbx
+    mov [r12 + 8], r14
+    mov [r12 + 0], rcx
+    mov [r12 + -8], rsi
     mov r11, [rsp + 24]
-    mov [r12 + -32], r11
+    mov [r12 + -16], r11
     mov r11, [rsp + 32]
-    mov [r12 + -40], r11
-    mov [rsp + 64], r8
-    mov [rsp + 72], r9
-    mov [rsp + 80], r10
-    sub r12, 40
+    mov [r12 + -24], r11
+    mov [rsp + 64], rdi
+    mov [rsp + 72], r8
+    mov [rsp + 80], r9
+    sub r12, 24
     call w_ct_2dcode
-    mov r10, [rsp + 80]
-    mov rdi, r10
-    call wr_lex_2dback
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    mov r9, [rsp + 72]
+    mov r10, [rsp + 56]
+    mov rdi, [rsp + 64]
+    mov r8, [rsp + 72]
+    mov r9, [rsp + 80]
+    mov rbx, [r9 + 56]
+    mov [rel l2s_vars + 1424], rbx
+    mov rbx, [rel pi_2dfar_global]
+    test rbx, rbx
+    je L_ir3807_90
+L_ir3807_89:
+    mov rbx, [rel l2s_vars]
+    mov rcx, [rel pi_2dend_global]
+    mov rsi, [rel pi_2dfar_global]
+    cmp [rel l2s_vars], rsi
+    jbe L_ir3807_90
+L_ir3807_123:
+    cmp rbx, rcx
+    ja L_ir3807_90
+L_ir3807_91:
+    mov qword [rel pi_2dlooked_global], 1
+L_ir3807_90:
+    mov rbx, [r9]
+    mov [rel l2s_vars], rbx
+    mov rbx, [r9 + 8]
+    mov [rel l2s_vars + 8], rbx
+    mov rbx, [r9 + 16]
+    mov [rel l2s_vars + 16], rbx
+    mov rbx, [r9 + 24]
+    mov [rel l2s_vars + 200], rbx
+    mov rbx, [r9 + 32]
+    mov [rel l2s_vars + 32], rbx
+    mov rbx, [r9 + 40]
+    mov [rel l2s_vars + 40], rbx
+    mov rbx, [r9 + 48]
+    mov [rel l2s_vars + 48], rbx
+    mov rbx, [r9 + 64]
+    mov [rel l2s_vars + 208], rbx
+    mov rbx, [r9 + 72]
+    mov [rel l2s_vars + 24], rbx
+    mov rbx, [rel lx_2dfree_global]
+    mov [r9], rbx
+    mov [rel lx_2dfree_global], r9
     mov rbx, [rel l2s_vars + 6144]
     test rbx, rbx
-    je L_ir3807_124_1
-L_ir3807_125:
-    mov rsi, r9
-    add rsi, qword [rel l2s_vars + 6320]
-    mov rbx, [rel l2s_vars + 6328]
-    sub rbx, r9
-    mov rdi, rbx
-    call wr_ct_2dstr
-    mov rdi, [rsp + 56]
-    mov r8, [rsp + 64]
-    mov r9, [rsp + 72]
-L_ir3807_127:
-    mov [rel l2s_vars + 6328], r9
-    mov [rel l2s_vars + 6312], r8
-    add r12, 40
-    mov rbx, rax
-L_ir3807_121:
-    sub r12, 32
-    mov rsi, [rsp + 48]
-    call wr_lg_2dend
+    je L_ir3807_90_1
+L_ir3807_93:
+    mov rbx, r8
+    add rbx, qword [rel l2s_vars + 6320]
+    mov rcx, [rel l2s_vars + 6328]
+    mov r14, rcx
+    sub r14, r8
+    lea rcx, [r14 + 9]
+    mov rdi, rcx
+    call wr_ct_2dalloc
+    mov rcx, rax
+    mov r10, [rsp + 56]
+    mov [rcx], r14
+    lea rsi, [rcx + 8]
+    mov [rsp + 8], rcx
+    mov rcx, r14
+    mov rdi, rsi
+    mov rsi, rbx
+    call wr_memmove
+    mov rdi, [rsp + 64]
+    mov r8, [rsp + 72]
+    mov rcx, [rsp + 8]
+    mov byte [rcx + r14 + 8], 0
+L_ir3807_95:
+    mov [rel l2s_vars + 6328], r8
+    mov [rel l2s_vars + 6312], rdi
+    mov rbx, rcx
+L_ir3807_85:
+    mov rcx, [rel cp_2dn_global]
+    test rcx, rcx
+    je L_ir3807_97
+L_ir3807_96:
+    mov rdi, [rsp + 48]
+    call wr_cp_2down
+    mov r10, [rsp + 56]
+L_ir3807_97:
+    mov rcx, [rel l2s_vars + 2688]
+    test rcx, rcx
+    je L_ir3807_99
+L_ir3807_98:
+    mov rax, [rel l2s_vars + 0x3000]
+    mov rcx, [rsp + 48]
+    sub rcx, rax
+    mov rax, rcx
+    sar rax, 63
+    shr rax, 57
+    add rcx, rax
+    sar rcx, 7
+    lea rcx, [rcx + rcx*8]
+    shl rcx, 3
+    mov rax, [rel l2s_vars + 0x3330]
+    add rcx, rax
+    mov rax, [rel l2s_vars + 0x32a8]
+    add rax, qword [rel l2s_vars + 2672]
+    mov [rcx + 24], rax
+    cmp qword [rel l2s_vars + 17832], 0
+    sete r11b
+    movzx rsi, r11b
+    mov [rcx + 40], rsi
+L_ir3807_99:
+    movzx rcx, r10w
+    mov [rel l2s_vars + 2688], rcx
+    shr r10, 16
+    mov [rel l2s_vars + 2680], r10
     mov r11, [rsp + 40]
     mov [rel l2s_vars + 7928], r11
-    mov rcx, [r12 + 0]
-    mov [rel l2s_vars + 2112], rcx
     mov rcx, [r12 + 8]
-    mov [rel l2s_vars + 3696], rcx
+    mov [rel l2s_vars + 2112], rcx
     mov rcx, [r12 + 16]
-    mov [rel l2s_vars + 2880], rcx
+    mov [rel l2s_vars + 3696], rcx
     mov rcx, [r12 + 24]
-    mov [rel l2s_vars + 2872], rcx
+    mov [rel l2s_vars + 2880], rcx
     mov rcx, [r12 + 32]
+    mov [rel l2s_vars + 2872], rcx
+    mov rcx, [r12 + 40]
     mov [rel l2s_vars + 2864], rcx
-    mov rsi, [rel l2s_vars + 232]
-    mov rdi, rbx
-    call wr_pv_2dform
+    mov r14, [rel l2s_vars + 232]
+    mov rcx, [rel l2s_vars + 6144]
+    test rcx, rcx
+    je L_ir3807_102
+L_ir3807_100:
+    lea rdx, [rel l2s_vars]
+    add rdx, 6232
+    lea rsi, [rel l2s_vars]
+    add rsi, 6240
+    mov rcx, [rel l2s_vars + 6248]
+    lea rdi, [rcx + rcx + 1]
+    call wr_pv_2densure
+    mov rcx, [rel l2s_vars + 6248]
+    shl rcx, 4
+    mov rsi, rcx
+    add rsi, qword [rel l2s_vars + 6232]
+    mov [rsi], r14
+    mov [rsi + 8], rbx
+    add qword [rel l2s_vars + 6248], 1
     mov rbx, [rel l2s_vars + 232]
-    mov [r12 + 32], rbx
+    mov r14, rbx
+L_ir3807_102:
+    mov rbx, [rel l2s_vars + 1408]
+    test rbx, rbx
+    je L_ir3807_104
+    mov rbx, 1
+    jmp L_ir3807_105
+L_ir3807_104:
+    cmp qword [rel l2s_vars + 1392], 0
+    sete r11b
+    movzx rbx, r11b
+    cmp qword [rel l2s_vars + 3080], 0
+    sete r11b
+    movzx rcx, r11b
+    cmp qword [rel l2s_vars + 3104], 0
+    setne r11b
+    or cl, r11b
+    and rbx, rcx
+L_ir3807_105:
+    test rbx, rbx
+    setne r11b
+    movzx rbx, r11b
+    cmp qword [rel l2s_vars + 3144], 0
+    setne r11b
+    or bl, r11b
+    mov rdi, r14
+    call wr_rs_2dagain_3f
+    test rbx, rbx
+    jne L_ir3807_106
+L_ir3807_124:
+    test rax, rax
+    je L_ir3807_107
+L_ir3807_106:
+    mov qword [rel l2s_vars + 3128], 0
+    mov qword [rel l2s_vars + 3144], 0
+    mov [r12 + 40], r14
+    add r12, 40
+    call w_publish_2dsel
+    jmp L_ir3807_108
+L_ir3807_107:
+    mov rcx, [r14 + 8]
+    mov rsi, [r14]
+    call wr_find_2dname
+    mov [r12 + 40], rax
+    mov [r12 + 32], r14
+    mov [rsp + 8], r14
     add r12, 32
-    call w_publish
+    call w_publish_2dsel
+    mov r14, [rsp + 8]
+    mov rcx, [r14 + 8]
+    mov rsi, [r14]
+    call wr_find_2dname
+    mov rbx, [r12 + 0]
+    mov [r12 + 0], r14
+    mov [r12 + -8], rbx
+    mov [r12 + -16], rax
+    sub r12, 16
+    call w_publish_2devents
+L_ir3807_108:
     mov qword [rel l2s_vars + 2864], 0
     add rsp, 88
     ret
-L_ir3807_80:
+L_ir3807_72:
+    add r12, 16
+    call w_callable_2dname
     call w_put_2ddef_2dlabel
     mov rbx, [rel l2s_vars + 232]
     mov [r12 + -8], rbx
@@ -463407,18 +463577,18 @@ L_ir3807_80:
     sub r12, 24
     call w_word_2dliteral_2dnote
     mov rcx, [rsp + 0]
-L_ir3807_129:
+L_ir3807_109:
     mov rbx, [rel l2s_vars + 376]
     cmp [rel l2s_vars + 368], rbx
-    jle L_ir3807_131
-L_ir3807_130:
+    jle L_ir3807_111
+L_ir3807_110:
     mov rax, [rel l2s_vars + 0x31a0]
     mov rbx, -1
     add rbx, qword [rel l2s_vars + 368]
     imul rbx, rbx, 216
     cmp qword [rax + rbx], 0
-    je L_ir3807_131
-L_ir3807_132:
+    je L_ir3807_111
+L_ir3807_112:
     call wr_ctl_2dtop_2dframe
     mov [r12 + -8], rax
     mov [r12 + -16], rax
@@ -463433,8 +463603,8 @@ L_ir3807_132:
     mov rcx, [rsp + 0]
     mov rbx, [rel l2s_vars + 376]
     cmp [rel l2s_vars + 368], rbx
-    jg L_ir3807_130
-L_ir3807_131:
+    jg L_ir3807_110
+L_ir3807_111:
     mov rdi, [r12 + 0]
     mov rsi, [rel l2s_vars + 232]
     call wr_lg_2dend
@@ -463452,21 +463622,21 @@ L_ir3807_131:
     call wr_rc_2dst_3f
     mov rcx, [rsp + 0]
     test rax, rax
-    je L_ir3807_134
-L_ir3807_133:
+    je L_ir3807_114
+L_ir3807_113:
     xor edi, edi
     xor esi, esi
     mov rdx, 15
     call wr_rc_2dput
     mov rcx, [rsp + 0]
-    jmp L_ir3807_135
-L_ir3807_134:
+    jmp L_ir3807_115
+L_ir3807_114:
     call wr_checks_2dret
     lea rsi, [rel S1656]
     mov rdi, 7
     call wr_say
     mov rcx, [rsp + 0]
-L_ir3807_135:
+L_ir3807_115:
     mov rdi, [rel l2s_vars + 232]
     call wr_checks_2dleave
     call wr_li_2dleave
@@ -463474,8 +463644,8 @@ L_ir3807_135:
     mov rcx, [rsp + 0]
     mov rbx, [rel l2s_vars + 848]
     test rbx, rbx
-    je L_ir3807_137
-L_ir3807_136:
+    je L_ir3807_117
+L_ir3807_116:
     mov rax, [rel l2s_vars + 0x3368]
     mov rbx, rax
     mov rsi, [rel l2s_vars + 232]
@@ -463514,7 +463684,7 @@ L_ir3807_136:
     mov qword [rbx + 88], -1
     mov rbx, [rel l2s_vars + 232]
     mov qword [rbx + 112], 134217732
-L_ir3807_137:
+L_ir3807_117:
     mov qword [rel l2s_vars + 3136], 7
     mov [rel l2s_vars + 3128], rcx
     mov rsi, [rel l2s_vars + 232]
@@ -463967,120 +464137,15 @@ L_ir3807_64:
     mov [r12 + 8], rbx
     mov [r12 + 0], rcx
     call w_fail_2dat
-L_ir3807_69:
-    mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S4095]
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rdi, rax
-    add rdi, qword [rel l2s_vars + 728]
-    mov rcx, 35
-    call wr_memmove
-    add qword [rel l2s_vars + 728], 35
-    mov rsi, [rel l2s_vars + 32]
-    mov r10, [rel l2s_vars + 40]
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rdi, rax
-    add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r10
-    call wr_memmove
-    add [rel l2s_vars + 728], r10
-    lea rsi, [rel S4096]
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rdi, rax
-    add rdi, qword [rel l2s_vars + 728]
-    mov rcx, 71
-    call wr_memmove
-    add qword [rel l2s_vars + 728], 71
-    mov rax, [rel l2s_vars + 0x3180]
-    lea r14, [rax + rbx]
-    mov rcx, [rel l2s_vars + 728]
-    mov r10, rcx
-    sub r10, rbx
-    lea rdi, [r10 + 9]
-    mov [rsp + 0], r10
-    call wr_ct_2dalloc
-    mov rcx, rax
-    mov r10, [rsp + 0]
-    mov [rcx], r10
-    lea r11, [rcx + 8]
-    mov [rsp + 16], r11
-    mov [rsp + 8], rcx
-    mov rcx, r10
-    mov rsi, r14
-    mov rdi, [rsp + 16]
-    call wr_memmove
-    mov rcx, [rsp + 8]
-    mov byte [rcx + r10 + 8], 0
-    mov [rel l2s_vars + 728], rbx
-    mov rcx, [rcx]
-    mov rbx, [rel l2s_vars + 1256]
-    mov r15, [rsp + 16]
-    movzx rsi, byte [r15]
-    cmp rsi, 91
-    je L_ir3807_71
-L_ir3807_141:
-    test rbx, rbx
-    jle L_ir3807_72
-L_ir3807_71:
-    mov rbx, [rel l2s_vars + 24]
-    mov rsi, [rel l2s_vars + 48]
-    mov r11, [rsp + 16]
-    mov [r12 + 40], r11
-    mov [r12 + 32], rcx
-    mov qword [r12 + 24], 0
-    mov qword [r12 + 16], 0
-    mov [r12 + 8], rbx
-    mov [r12 + 0], rsi
-    call w_fail_2dat
-L_ir3807_72:
-    mov rbx, [rel l2s_vars + 32]
-    mov rsi, [rel l2s_vars + 40]
-    mov rdi, [rel l2s_vars + 24]
-    mov r8, [rel l2s_vars + 48]
-    mov r11, [rsp + 16]
-    mov [r12 + 40], r11
-    mov [r12 + 32], rcx
-    mov [r12 + 24], rbx
-    mov [r12 + 16], rsi
-    mov [r12 + 8], rdi
-    mov [r12 + 0], r8
-    call w_fail_2dat
-L_ir3807_111:
-    lea rbx, [rel S1453]
-    call wr_ecap_2dend
-    mov rax, [rel l2s_vars + 0x3040]
-    mov [rel l2s_vars + 152], rax
-    mov qword [rel l2s_vars + 160], 0
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, rcx
-    add rsi, qword [rel l2s_vars + 152]
-    mov dword [rsi], 980628076
-    mov dword [rsi + 1], 540701490
-    add qword [rel l2s_vars + 160], 5
-    mov rdi, 13
-    mov rsi, rbx
-    call wr_put
-    call wr_nl
-    mov rax, [rel l2s_vars + 0x3040]
-    mov rdi, [rel l2s_vars + 160]
-    mov rsi, rax
-    mov rdx, 2
-    call wr_write_2dall
-    mov rdi, 1
-    mov eax, 231
-    syscall
 L_ir3807_36_1:
     mov rsi, 1
     jmp L_ir3807_37
-L_ir3807_138_0:
+L_ir3807_118_0:
     mov rsi, 1
     jmp L_ir3807_37
-L_ir3807_99_1:
-    mov r9, rax
-    jmp L_ir3807_100
-L_ir3807_124_1:
-    xor eax, eax
-    jmp L_ir3807_127
+L_ir3807_90_1:
+    xor ecx, ecx
+    jmp L_ir3807_95
 L_ir3807_28_1:
     mov r14, r10
     jmp L_ir3807_31

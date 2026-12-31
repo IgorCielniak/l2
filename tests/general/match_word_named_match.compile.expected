@@ -1,3 +1,8 @@
+error[parser-definition-name-reserved]: 'match' is a keyword and cannot be the name of a word: it could not be called
+  --> match_word_named_match.sl:5:1
+    |
+  5 | word match 5 end
+    | ^^^^
 error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' clause at 6:11
   --> match_word_named_match.sl:6:11
     |
@@ -6,4 +11,4 @@ error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' claus
     | = note: while parsing definition 'main'
     | = note: inside 'match' block opened at 6:11
 
-1 error(s) emitted
+2 error(s) emitted

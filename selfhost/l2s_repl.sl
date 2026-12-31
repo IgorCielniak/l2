@@ -2621,7 +2621,6 @@ word compile-word
             end
         end
     end
-    callable-name
     kw-addr tok @ !
     wordno nwords @ !
     last-on on @ !
@@ -2652,6 +2651,8 @@ word compile-word
         last-entry @ publish rd-tok 0 !
         ret
     end
+    # (a compile-time one can take the place of a keyword: ct-control-register-override)
+    callable-name
     put-def-label
     last-entry @ checks-enter
     li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !

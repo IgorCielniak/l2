@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- multipart.sl: a form with files (`multipart/form-data`) is read piece by piece, with 64 KB of memory for files of any size (`multipart_open`, `multipart_next`, `multipart_read`, `multipart_text`).
 - sqlite_select.sl: values that the WHERE has for the first columns of an index, the range of the next one, and the order after them say which part of the index is read (before: of the first column only, and all of its rows were sorted). `max(n)` and `ORDER BY n DESC LIMIT 1` with `WHERE g = 7` read one row.
 - A word named as a keyword (`again`, `end`, `match`, ...) is an error where it is made, `parser-definition-name-reserved`: it could not be called.
 - Fixed: sqlite_tables.sl: a table whose key is a field called as a word of L2 that no local can have (`word`) did not compile. live_web.sl: `live_changed` crashed in a program without a server; nothing happens there.

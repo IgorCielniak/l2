@@ -34,6 +34,7 @@ effect.
 | `https.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
 | `http_server.sl`, `http_head.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
+| `multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
 | `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
 | `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
@@ -2030,6 +2031,22 @@ out that are not the site's own. The texts are good until the handler returns; k
 `arena_current`: the word runs in an `arena-scope`. So a query of `sqlite_tables.sl` can stand in it as
 it is. The others of the process run when it waits: do all of a change (`sq_begin` to
 `sq_commit`) before the first word that sends or reads.
+
+A form that sends files (`enctype="multipart/form-data"`) is read with `multipart.sl`, part after part, so that a
+file of any size needs no memory:
+
+```l2
+x multipart_open let m:Multipart in
+    while m multipart_next do
+        m.name@ "title" streq if m 1000 multipart_text title!
+        elif m.is_file@ if
+            begin m buf 65536 multipart_read let n in n 0 == if break end fd buf n write_all drop end again
+        end
+    end
+end
+```
+
+`m.file_name@` is what the sender says: no path is made of it before it was looked at.
 
 The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
 picture or script that no line answers is a warning (`-W no-address-unanswered`).

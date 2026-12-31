@@ -30,7 +30,9 @@
 #   "make" cmd_new "-j8" cmd_arg "CC" "clang" cmd_env "build" cmd_cwd
 #   60000 cmd_timeout dup cmd_run ...
 #
-# Command layout (64 bytes):
+# sandbox.sl runs a command locked in.
+#
+# Command layout (96 bytes):
 #   [cmd + 0]  the program name and the arguments (a strbuf, each string
 #              NUL-terminated)
 #   [cmd + 8]  their count
@@ -41,6 +43,10 @@
 #   [cmd + 40] the text for stdin (a strbuf), or 0
 #   [cmd + 48] the time limit in milliseconds, 0 for none
 #   [cmd + 56] nonzero to run in a process group of its own (cmd_group)
+#   [cmd + 64] nonzero to end with the program (cmd_tied)
+#   [cmd + 72] the word that starts it (_cmd_start_by), 0 for fork and execve
+#   [cmd + 80] what that word works with
+#   [cmd + 88] why it could not be started (a strbuf), or 0
 
 import stdlib.sl
 import strbuf.sl
@@ -302,8 +308,8 @@ end
 # the name is also its argv[0].
 [*, prog_addr:ptr | prog_len:int] -> [* | own cmd:ptr]
 word cmd_new
-    72 halloc
-    dup 72 memzero
+    96 halloc
+    dup 96 memzero
     dup 64 strbuf_new !
     -rot cmd_arg
 end
@@ -323,6 +329,7 @@ word cmd_free
     dup 16 + __cmd_free_field
     dup 32 + __cmd_free_field
     dup 40 + __cmd_free_field
+    dup 88 + __cmd_free_field
     hfree
 end
 
@@ -392,6 +399,36 @@ end
 # processes the command starts.
 [* | cmd:ptr] -> [* | cmd:ptr]
 word cmd_tied dup 64 + 1 ! end
+
+# Has the command started by a word of its own instead of fork and execve,
+# with the descriptors that become its stdin, stdout and stderr (-1: the
+# program's); it leaves a pid to wait for, or a negative errno.  data is
+# for that word (_cmd_start_data).
+[*, cmd:ptr, start:ptr(ptr Fd Fd Fd -> Pid) | data:ptr] -> [* | cmd:ptr]
+word _cmd_start_by
+    let cmd start data in
+        cmd 72 + start ! cmd 80 + data !
+        cmd
+    end
+end
+
+[* | cmd:ptr] -> [* | bool]
+word _cmd_start_own? 72 + @ 0 != end
+
+[* | cmd:ptr] -> [* | data:ptr]
+word _cmd_start_data 80 + @ end
+
+# Notes why the command could not be started ("" when it could).
+[*, cmd:ptr, addr:ptr | len:int] -> [*]
+word _cmd_error! 88 -rot __cmd_set_field drop end
+
+# Why the last start of the command failed, in words, when more is known
+# than the errno (a command of sandbox.sl), else "".  It is there until
+# the next start or cmd_free.
+[* | cmd:ptr] -> [*, addr:ptr | len:int]
+word cmd_error
+    88 + @ dup if strbuf_str else drop "" end
+end
 
 # A NULL-terminated array pointing to the command's strings (free it with
 # hfree).
@@ -507,18 +544,18 @@ word __cmd_changed?
     end
 end
 
-# The environment for the command: the program's, or with the changes a
-# new NULL-terminated array (free it with hfree when it is not envp).
-[* | cmd:ptr] -> [* | envp:ptr]
-word _cmd_envp
-    let cmd in
-        cmd 24 + @ 0 == if envp ret end
-        0 envp while dup @ do 8 + swap 1 + swap end drop
+# The environment base (a NULL-terminated array) for the command: base
+# itself, or with the command's changes a new array (free it with hfree).
+[*, cmd:ptr | base:ptr] -> [* | envp:ptr]
+word _cmd_envp_from
+    let cmd base in
+        cmd 24 + @ 0 == if base ret end
+        0 base while dup @ do 8 + swap 1 + swap end drop
         cmd 24 + @ + 1 + cells halloc
         0
         let out n in
-            # the program's variables no change names
-            envp
+            # the variables of base no change names
+            base
             while dup @ do
                 cmd over @ 0 __cmd_changed? not if
                     dup @ out n cells + swap ! 1 n+!
@@ -543,6 +580,11 @@ word _cmd_envp
         end
     end
 end
+
+# The environment for the command: the program's, or with the changes a
+# new array (free it with hfree when it is not envp).
+[* | cmd:ptr] -> [* | envp:ptr]
+word _cmd_envp envp _cmd_envp_from end
 
 # An anonymous file holding the command's stdin text, read from its
 # start (fd -1 without a text) and 0, or -1 and a negative errno.
@@ -589,6 +631,11 @@ word _cmd_fork3
             drop cmd __cmd_stdin_fd
             dup 0 < if nip as Pid ret end
             drop dup in_fd!
+        end
+        cmd _cmd_start_own? if
+            cmd in_fd out_fd err_fd cmd 72 + @ call
+            swap dup 0 >= if syscall.close end drop
+            ret
         end
         cmd _cmd_path cmd _cmd_argv cmd _cmd_envp
         let own_in path argv env in
@@ -750,10 +797,11 @@ must-use
 # Replaces the program with the command, in its directory and with its
 # environment (its stdin text and time limit are not used): returns only
 # when it cannot, with a negative errno (-2 when the program is not
-# found).
+# found, -22 for a command in a sandbox).
 [* | cmd:ptr] -> [* | err:int]
 word cmd_exec
     let cmd in
+        cmd _cmd_start_own? if -22 ret end
         cmd 32 + @ if
             cmd 32 + @ strbuf_data syscall.chdir ?ret
             drop

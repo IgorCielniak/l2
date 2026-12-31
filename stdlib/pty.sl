@@ -78,9 +78,11 @@ end
 # of the size: its pid (wait for it with wait_code) and the master, or 0
 # and a negative errno.  The command's environment, working directory
 # and time limit count; its stdin text does not (write to the master).
+# -22 for a command in a sandbox.
 [*, cmd:ptr, rows:int | cols:int] -> [*, pid:Pid | master:Fd]
 word pty_spawn
     let cmd rows cols in
+        cmd _cmd_start_own? if 0 -22 ret end
         pty_open ?ret
         let m s in
             m rows cols pty_resize drop

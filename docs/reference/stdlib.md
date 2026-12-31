@@ -44,6 +44,7 @@ effect.
 | `async_uring.sl`, `uring.sl` | the tasks of `async.sl` on the kernel's io_uring, by one `import`, and files that do not hold the other tasks up: `async_file_read`, `async_open`, `async_read_at`, `async_fsync`, `async_stat` (see [Tasks on io_uring](#tasks-on-io_uring-async_uringsl)); io_uring's two queues themselves |
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `async_process.sl` | programs that run beside the tasks of `async.sl`: `async_output`, or a `Process` to write to and read from (see [Programs beside tasks](#programs-beside-tasks-async_processsl)) |
+| `sandbox.sl` | programs run locked in, without root: only the files they are shown, no network, limits, nothing left behind: `sandbox_new`, `sandbox_system`, `cmd_sandbox` (see [Programs locked in](#programs-locked-in-sandboxsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
@@ -320,6 +321,84 @@ end
 
 A program that answers while it still reads (`cat`, `git`) needs both ways at once: write in a task
 of its own, as `q( p text | p text process_write drop p process_no_more ) task_start`.
+
+## Programs locked in: `sandbox.sl`
+
+A build script can read your keys and write anywhere you can. In a sandbox it sees the files
+it was shown and nothing else, without root and without a daemon: the kernel's namespaces do it
+(Linux 5.12 or later).
+
+```l2
+import stdlib.sl
+import process.sl
+import sandbox.sl
+
+word main
+  sandbox_new sandbox_system                      # /usr, /bin, /lib and some of /etc, read-only
+  "/tmp" 100000000 sandbox_tmpfs                  # empty, in memory, 100 MB at most
+  "/home/ci/hello" "/src" sandbox_writable_at     # the only folder it can change
+  let sb:Sandbox in
+    "make" cmd_new "-j4" cmd_arg "/src" cmd_cwd 600000 cmd_timeout sb cmd_sandbox let cmd in
+      cmd cmd_run let code in
+        code 0 < if cmd cmd_error puts else code puti cr end
+      end
+      cmd cmd_free
+    end
+    sb sandbox_free
+  end
+  0
+end
+```
+
+A sandbox is a description, and `cmd_sandbox` `[*, cmd:ptr | sb:Sandbox] -> [* | cmd:ptr]` gives it to a command of
+`process.sl`. Then `cmd_run`, `cmd_output`, `cmd_capture`, `cmd_spawn` and the words of
+`async_process.sl` run the command in it. One description is good for many commands, also at once.
+`pty_spawn` and `cmd_exec` refuse such a command (`EINVAL`).
+
+What it can see, each word leaving the sandbox:
+
+| Word | Takes | |
+|---|---|---|
+| `sandbox_system` | `sb` | the system's programs and libraries, and of `/etc` what they need; no users of the host |
+| `sandbox_show`, `sandbox_show_at` | `sb path`, `sb path at` | a file or folder of the host, read-only, at its own or another place |
+| `sandbox_writable`, `sandbox_writable_at` | `sb path`, `sb path at` | one it may change |
+| `sandbox_tmpfs` | `sb at bytes` | an empty folder in memory |
+| `sandbox_text`, `sandbox_link` | `sb at text`, `sb at target` | a read-only file with a text, a symbolic link |
+| `sandbox_network` | `sb` | the host's network; without it there is only a loopback of its own |
+| `sandbox_user` | `sb uid` | the user's number inside, 1000 when nothing is said, never 0 |
+
+There is always a `/proc` of its own and a small `/dev`. What is described later covers what is there
+already. The environment is clean: `PATH`, `HOME` (`/tmp`), `USER`, `LOGNAME`, `SHELL`, `LANG` and what
+`cmd_env` gives. `cmd_cwd` is a folder inside.
+
+Limits for each process are `sandbox_max_open_files`, `sandbox_max_file_size` (bytes), `sandbox_max_cpu`
+(seconds) and `sandbox_max_memory_each` (address space); `sandbox_max_processes` counts all in
+the sandbox, 1024 when nothing is said. No core dumps are written. None of these limits
+the memory of all processes together. Only a cgroup can:
+
+- `sandbox_cgroup` `[*, sb:Sandbox, bytes:int | processes:int] -> [*, sb:Sandbox | res:int]` limits what all commands of the
+  sandbox use together (0: no limit). `res` is a negative errno where the program may not make
+  a cgroup, and then there is no such limit. It works in a login of systemd, and in a service
+  with `Delegate=yes` and `DelegateSubgroup=main`.
+
+How it ends:
+
+- When the command ends, all it started ends too. So it is when its time is up, when it is killed, and when
+  the program that started it ends, however that happens. A `SIGTERM` goes to the program inside, and two
+  seconds later all is ended.
+- When a part of the lock cannot be made, the program is not run: the start gives a negative errno, and
+  `cmd_error` `[* | cmd:ptr] -> [*, addr:ptr | len:int]` says what it was (`cannot show /home/ci/hello: No such file or directory`).
+  `process_start` throws an error with that text. A program that is not found is such an error too.
+- A start takes about 2 ms more than one without a sandbox, and waits until the program runs; the
+  tasks of `async.sl` wait with it.
+- `sandbox_works?` `[*] -> [*, own why:str | ok:bool]` tries an empty one: some systems have no user namespaces for users,
+  and root gets none (`become_user` of `users.sl` first).
+
+What it does not do: the kernel is the host's, so a bug in it is a way out. It is for your own builds
+and tools, not for programs of strangers that want to do harm; they need a virtual machine. A
+socket in a shown folder can be used, read-only or not. With `sandbox_network` it reaches
+all that listens on the host. Symbolic links in the path you show are followed, so do not show a path
+inside a folder that a sandbox could write to.
 
 ## Tests of tasks: `async_test.sl`
 

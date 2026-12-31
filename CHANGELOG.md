@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- sandbox.sl: programs run locked in, without root: they see only the files they are shown, have no network and limits, and leave no process behind (`sandbox_new`, `cmd_sandbox`). process.sl has `cmd_error`. See [docs/reference/stdlib.md](docs/reference/stdlib.md#programs-locked-in-sandboxsl).
 - highlight.sl: source code as HTML with its keywords, strings, comments, names and more in spans, for 31 languages (`highlight_html`, `highlight_lines`), and which language a file is in (`language_of`). `language NAME ... end` adds one in some lines. See [docs/reference/stdlib.md](docs/reference/stdlib.md#source-code-as-html-highlightsl).
 - sqlite_select.sl, and `query`, `sq_select`, UPDATE and DELETE with it: a SELECT inside another, as a value, in `IN (SELECT ...)` and in `EXISTS`, with columns of the outer one.
 - The values of a literal format are checked: `n name "%s: %d" printf` with the two in the wrong order is told while compiling (it read a number as an address).

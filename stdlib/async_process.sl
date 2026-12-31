@@ -40,12 +40,15 @@ struct Process
 end
 
 # Starts the command, which is freed.  Throws an errno when it cannot be started (an
-# unknown program runs, and ends with 127).
+# unknown program runs, and ends with 127; in a sandbox it is an errno too).
 [* | cmd:ptr] -> [* | p:Process]
 word process_start
     dup cmd_spawn_pipes let cmd pid in_ out in
+        pid as int 0 < if
+            cmd cmd_error dup 0 == if 2drop "a program cannot be started" end
+            pid as int -rot err_copy cmd cmd_free throw
+        end
         cmd cmd_free
-        pid as int 0 < if pid as int "a program cannot be started" err_new throw end
         Process.size halloc as Process let p:Process in
             pid p.pid! in_ p.in_! out p.out! -1 p.code! 0 p.text! 0 p.room! 0 p.at!
             in_ set_nonblocking drop out set_nonblocking drop

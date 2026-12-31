@@ -38,6 +38,7 @@ effect.
 | `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
 | `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
 | `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-componentsl)) |
+| `login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-loginsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -2289,6 +2290,60 @@ the word looks at them, and at who asks, as one that answers a form does. Only w
 Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
 of values and the line in `routes` are checked while compiling. The top of
 [stdlib/component.sl](../../stdlib/component.sl) has all of it.
+
+## Logging in (`login.sl`)
+
+`login.sl` keeps who is logged in, in the program's SQLite file. The accounts are the program's own: this knows
+them by a number.
+
+```l2
+struct LoginForm
+    field name str
+    field to str
+end
+
+component login-form(f:LoginForm)
+    <label>Name <input bind="name" autocomplete="username"></label>{"name" live-wrong}
+    <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+    <button do="log-in">Log in</button>
+end
+
+[*, x:HttpExchange | f:LoginForm] -> [*]
+word log-in
+    let x:HttpExchange f:LoginForm in
+        x "password" form_field drop db f.name@ person-named let password:str p:Person in
+            db f.name@ password p if p.password@ else "" end x login_try match
+                [LoginResult.ok] => db x p.id@ as int login_begin  x f.to@ resp_redirect
+                [LoginResult.wrong] => "name" "No such name and password." live_wrong
+                [LoginResult.blocked] => "name" "Too many tries. Wait 15 minutes." live_wrong
+            end
+        end
+    end
+end
+
+[* | x:HttpExchange] -> [*]
+word show-login
+    login-form.new let x:HttpExchange f:LoginForm in x login_to f.to! f x resp_html login-page end
+end
+```
+
+- `login_try` `[*, db:Sqlite, name:str, password:str, kept:str | x:HttpExchange] -> [* | r:LoginResult]`\
+  `ok`, `wrong` or `blocked`: whether the password is the one that `kept` was made of (`password_hash`). Call it with `""` for a name
+  that there is not: it takes as long. After 10 wrong ones for a name from an address, 50 for either of them, it is
+  `blocked` for 15 minutes.
+- `login_begin` `[*, db:Sqlite, x:HttpExchange | account:int] -> [*]`, `login_end` `[*, db:Sqlite | x:HttpExchange] -> [*]`\
+  This browser is logged in, or out.
+- `login_session` `[*, db:Sqlite | x:HttpExchange] -> [* | s:LoginSession|0]`\
+  Who asks: `s.account@`, or 0 for somebody who is not logged in.
+- `login_ask` `[*, x:HttpExchange | page:str] -> [*]`, `login_to` `[* | x:HttpExchange] -> [* | to:str]`\
+  To the login page, and where that leads back to: an address of this site, whatever the link says.
+- `login_sessions_of`, `login_end_others`, `login_end_all`\
+  The browsers somebody is logged in with, and an end to them: after a new password, or when an account is closed.
+- `login_blocked?`, `login_failed`\
+  For a second step or another way to log in.
+
+The browser has a cookie with a random key, which no script can read and forms of other sites do not send; the file has only its SHA-256.
+Somebody who does not come for 30 days is logged out.
 
 ## Markdown (`markdown.sl`)
 

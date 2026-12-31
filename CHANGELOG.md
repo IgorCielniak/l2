@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- login.sl: people log in to a site and stay so: sessions in a SQLite file, a limit for wrong tries, and the way to the login page and back. See [docs/reference/stdlib.md](docs/reference/stdlib.md#logging-in-loginsl).
 - component.sl: parts of a page with a state of their own, and words that change it (`do="more"`, `bind="title"`), with no script to write and nothing kept on the server; forms that say what is wrong. See [docs/reference/stdlib.md](docs/reference/stdlib.md#components-componentsl).
 - highlight.sl: `highlight_html_with` lets the program write the names in the code itself, for links to where they are defined.
 - multipart.sl: a form with files (`multipart/form-data`) is read piece by piece, with 64 KB of memory for files of any size (`multipart_open`, `multipart_next`, `multipart_read`, `multipart_text`).

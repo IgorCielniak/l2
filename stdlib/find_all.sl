@@ -64,6 +64,7 @@ import linedit.sl
 import linux.sl
 import live_web.sl
 import component.sl
+import login.sl
 import log.sl
 import markdown.sl
 import math.sl

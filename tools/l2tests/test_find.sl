@@ -98,7 +98,12 @@ test "what fits by accident is left out, or told apart by another example"
     "[1 2 3] -> 6" "" find ok
     out "da_cap" assert-not-contains
     err "(left out, as what they leave changes with the memory they run in: da_cap)\n" assert-contains
-    out "(these do [1 2 3 4] -> 8" assert-starts-with
+    # (which other examples stand beside this one changes as the library grows: it says which words are used most)
+    out "(these do " assert-starts-with
+    out '\n' str_cut drop 2swap let rest:str head:str in
+        head "[1 2 3 4] -> 8" assert-contains
+        rest "arr_len 2 *\n" assert-starts-with
+    end
     out "leave the same whatever they are given)\narr_len 6 max\n" assert-contains
     "3 4 -> 7" "" find ok
     out "(these do -3 4 -> 1)\n+  [" assert-starts-with
@@ -112,6 +117,13 @@ test "what fits by accident is left out, or told apart by another example"
     # (all of one mind: no more is said)
     "\"hello\" -> \"HELLO\"" "" find ok out "(these" assert-not-contains err "" assert-str=
     "[3 1 2] -> [1 2 3]" "" find ok out "(these" assert-not-contains err "" assert-str=
+end
+
+test "a word that only keeps a text is not tried, one that changes memory is"
+    "" "--words" find ok
+    out "\nhttp_run_as " assert-not-contains
+    out "\nacme_email " assert-not-contains
+    out "\nsort " assert-contains
 end
 
 test "words that stop, take long or do not look at what they are given"

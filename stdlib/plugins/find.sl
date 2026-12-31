@@ -119,8 +119,8 @@ word _find-shape
                         out swap list-append drop
                     end
                     takes out "|" string-join
-                    # (one that leaves nothing changes what it was given)
-                    dup "" string-equal? takes pair string-equal? takes "l" string-equal? or not and if 2drop nil nil end
+                    # (one that leaves nothing changes what it was given; a `str` it only keeps, as a setting)
+                    dup "" string-equal? takes pair string-equal? sides 0 list-get _vals-side list-length 2 == and takes "l" string-equal? or not and if 2drop nil nil end
                 end
             end
         end

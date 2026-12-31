@@ -1796,6 +1796,8 @@ word tb_regex_find_back
                                 s bs! e be!
                                 # (on from its end, or the next line's start when it goes past that)
                                 tb s __tb_line_after let nl in e s 1 + max nl min at! end
+                                # (at the text's end)
+                                at s <= if break end
                             end
                         again
                     end
@@ -2008,10 +2010,11 @@ word __tb_big_out
     end
 end
 
-# A CR before each newline put into a text whose lines end in CR LF (as a
-# part of the last change).
+# In a large text whose lines end in CR LF: a CR put before each newline that
+# changes added without one, as a part of the last change.  tb_save and
+# tb_save_copy do it; another text stays as it is.
 [* | tb:ptr] -> [*]
-word __tb_big_crs
+word tb_add_crs
     let tb in
         tb 184 + @ not if ret end
         tb tb_group_end
@@ -2029,7 +2032,7 @@ word __tb_big_crs
     end
 end
 
-# The newlines put in that have no CR before them (a dyn_arr of places).
+# The newlines that changes left with no CR before them (a dyn_arr of places).
 [* | tb:ptr] -> [* | places:ptr]
 word __tb_bare_lfs
     8 da_new
@@ -2048,6 +2051,9 @@ word __tb_bare_lfs
                             1 o+!
                         again
                     end
+                # (the file's own newline whose CR was deleted)
+                elif p 16 + @ 0 > at 0 > and and-if tb at tb_byte 10 == tb at 1 - tb_byte 13 != and end if
+                    out_ at da_push out_!
                 end
             end
         end
@@ -2061,7 +2067,7 @@ end
 word __tb_big_save
     let tb in
         tb tb_cut? if -116 ret end
-        tb __tb_big_crs
+        tb tb_add_crs
         tb tb_path
         let p pn in
             p pn file_mode
@@ -2069,7 +2075,6 @@ word __tb_big_save
             let mode uid gid in tb p pn mode uid gid __tb_big_write ?ret drop end
             tb __tb_here
             let here in
-                tb 72 + 0 !
                 p pn fl_open
                 let f res in
                     # (as good as never: the file just written cannot be read; the text goes on with the one before)
@@ -2097,6 +2102,7 @@ word tb_save_copy
         let mode in
             tb tb_large? if
                 tb tb_cut? if -116 ret end
+                tb tb_add_crs
                 tb p pn mode -1 -1 __tb_big_write ret
             end
             tb tb_text

@@ -14,6 +14,9 @@ regex Doubled "\\b(\\w+) \\1\\b"
 regex Price "(?<=\\$)\\d+(?:\\.\\d\\d)?(?!\\d|%)"
 regex Gap "\\s*[,;]\\s*"
 regex Empty "x*"
+regex Edged "\\bthe\\b|\\bis\\b"
+regex Edge "\\bthat\\b"
+regex Inner "\\Bh\\w"
 regex Tag "<(/)?([a-z]+)[^>]*?(/?)>"
 private
     regex Hidden "h+"
@@ -66,6 +69,9 @@ word main
     TEXT "\\3.\\2.\\1" Date.replace 2dup puts str_free
     "<b>x</b><br/>" "{\\2\\g<1>\\g<3>\\g<9>}" Tag.replace 2dup puts str_free
     # nothing is a match too: between the bytes, and once in an empty text
+    # (a pattern that begins at a word's edge)
+    TEXT Edge.count puti " " write_buf "thatx xthat that,that" Edge.count puti " " write_buf TEXT Edged.count puti " " write_buf
+    TEXT Inner.count puti cr
     "axxb" Empty.count puti " " write_buf "" Empty.count puti " " write_buf 0 0 Empty.count puti cr
     "axxb" "-" Empty.replace 2dup puts str_free
     "ohh hh" Hidden.count puti cr

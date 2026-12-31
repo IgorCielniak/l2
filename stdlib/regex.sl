@@ -991,7 +991,8 @@ end
 word __re_start_kind
     let re in
         1
-        while dup __re_ins @ __RE_SAVE == do 1 + end
+        # (a word's edge takes no byte)
+        while dup __re_ins @ __RE_SAVE == or-if dup __re_ins @ __RE_WORDB == end do 1 + end
         __re_ins dup @
         dup __RE_CHAR == if
             drop 8 + @ re 64 + swap ! re 56 + 1 !

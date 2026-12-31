@@ -156,6 +156,11 @@
 # Spaces and tabs (tools/lev/space.sl): :set list shows them, :set listchars says
 # with what.
 #
+# Large files (tools/lev/large.sl): from 64 MB on (:set largefile=N) a file is
+# mapped and only what is shown or searched is read, so one larger than the
+# memory opens at once; its lines are counted on demand and when nothing is
+# typed (? is a line number not known yet).
+#
 # Binary files (tools/lev/hex.sl): :hex FILE shows a file's bytes, of any size, and
 # :hex FILE FORMAT the fields of a format described with format.sl, in colours
 # and listed beside with their values.
@@ -258,7 +263,7 @@ const KM_COUNT 3
 const CM_OP 1000
 
 # How many options :set has.
-const OPT_COUNT 24
+const OPT_COUNT 26
 
 # The highlighting's classes (L2's lexical ones, a language server's tokens).
 const HL_TEXT 0
@@ -354,6 +359,7 @@ struct Buf
     field git_chg               # ... changes the text had when they were made (-1: none)
     field git_seq               # and the change it was at itself
     field lsp                   # its document in a language server (an Ldoc; 0: none)
+    field big_said              # 1: that its file changed on disk was said; 2: that it was cut
 end
 
 const GS_ADD 1                  # the line added
@@ -991,7 +997,7 @@ word buf-new
         0 b.term! 0 b.name! 0 b.namen! 0 b.seen! 0 b.folds!
         0 b.dir! 0 b.dirn! 0 b.lastpos! -1 b.lastins! -1 b.rec_seq! 0 b.rec_on! 0 b.ro!
         0 b.git_base! 0 b.git_basen! 0 b.git_state! 0 b.git_signs! -1 b.git_chg!
-        0 b.lsp!
+        0 b.lsp! 0 b.big_said!
         b buf-listen
         g_bufs b push
         b
@@ -1179,7 +1185,7 @@ word buf-open
     2dup is_dir? if dir-buf ret end
     2dup buf-find dup if nip nip ret end
     drop
-    2dup tb_open
+    2dup text-open
     let a n tb res in
         res -2 == if "\"" a n str_cat "\" [New]" str_cat say-str end
         res 0 < res -2 != and if
@@ -2625,6 +2631,18 @@ end
 [*, addr:ptr, len:int | lines:int] -> [*]
 word reg-set
     let a n l in
+        # (a large file's lines that end in CR LF: without the CRs, as others')
+        clarge? and-if ctb tb_crlf? a n 13 index_of_byte 0 >= and end if
+            a n "\r\n" "\n" replace let ca cn in ca cn l reg-put-all ca cn str_free end ret
+        end
+        a n l reg-put-all
+    end
+end
+
+# The same with the text as it is.
+[*, addr:ptr, len:int | lines:int] -> [*]
+word reg-put-all
+    let a n l in
         g_regsel @
         let r_ in
             r_ 29 == if ret end
@@ -2828,7 +2846,8 @@ end
 [*, start:int, end:int | lines:bool] -> [*]
 word op-delete
     let s e l in
-        s e s - slice l reg-set_lines
+        # (nothing for "_, which may be more than there is memory)
+        g_regsel @ 29 != if s e s - slice l reg-set_lines end
         s e s - del
         s cpos!
         l if cline first-nonblank cpos! end
@@ -2932,6 +2951,7 @@ word apply-op
             let l in
                 g_op @
                 let op in
+                    s e op op-too-big? if reset-op ret end
                     op 100 == if s e l op-delete end
                     op 121 == if s e l op-yank end
                     op 99 == if s e l op-change end
@@ -3040,13 +3060,13 @@ end
 # with the spaces after it (or before it, when none follow).
 [* | around:int] -> [* | pos:int]
 word tobj-word
-    ctb tb_text cpos
+    near-text
     let ar a n p in
         p n >= if a n str_free 0 g_big! -1 ret end
         a p cls-at p p
         let c st e in
-            while st 0 > and-if a st 1 - cls-at c == a st 1 - + u8@ 10 != and end do -1 st+! end
-            while e n < and-if a e cls-at c == a e + u8@ 10 != and end do 1 e+! end
+            while st 0 > and-if a st 1 - cls-at c == a st 1 - brk-at? not and end do -1 st+! end
+            while e n < and-if a e cls-at c == a e brk-at? not and end do 1 e+! end
             ar if
                 e
                 while e n < and-if a e + u8@ is? [32 | 9] end do 1 e+! end
@@ -3056,8 +3076,8 @@ word tobj-word
             end
             a n str_free
             0 g_big!
-            g_tstart st ! g_mkind MK_EXCL !
-            e
+            g_tstart st g_near @ + ! g_mkind MK_EXCL !
+            e g_near @ +
         end
     end
 end
@@ -3093,7 +3113,7 @@ end
 # the brackets.
 [*, open:int, close:int | around:int] -> [* | pos:any]
 word tobj-pair
-    ctb tb_text cpos
+    near-text
     let o c ar a n p in
         p n < and-if a p + u8@ c == end if p 1 - else p end
         a swap o c find-open
@@ -3103,6 +3123,7 @@ word tobj-pair
             let e in
                 a n str_free
                 e 0 < if -1 ret end
+                g_near @ st+! g_near @ e+!
                 g_mkind MK_EXCL !
                 ar if g_tstart st ! e 1 + ret end
                 # (the lines between when the pair's open ends its line and
@@ -3149,10 +3170,10 @@ word tobj-para
     let ar l1 l2 in
         l1 blank-line?
         let b in
-            while l1 0 > and-if l1 1 - blank-line? b == end do -1 l1+! end
-            while l2 1 + nlines < and-if l2 1 + blank-line? b == end do 1 l2+! end
+            while l1 0 > and-if l1 1 - blank-line? b == end do l1 1 - norm-line l1! l1 too-far? if -1 ret end end
+            while l2 1 + nlines < and-if l2 1 + blank-line? b == end do l2 1 + norm-line l2! l2 too-far? if -1 ret end end
             ar if
-                while l2 1 + nlines < and-if l2 1 + blank-line? b != end do 1 l2+! end
+                while l2 1 + nlines < and-if l2 1 + blank-line? b != end do l2 1 + norm-line l2! l2 too-far? if -1 ret end end
             end
         end
         g_mkind MK_LINE !
@@ -3233,7 +3254,7 @@ end
 [*] -> [* | pos:any]
 word m-line
     g_mkind MK_LINE !
-    g_count @ if g_count @ 1 - else nlines 1 - end
+    g_count @ if g_count @ 1 - true-line else nlines 1 - end
     0 max nlines 1 - min first-nonblank
 end
 
@@ -3241,7 +3262,7 @@ end
 [*] -> [* | pos:any]
 word m-top
     g_mkind MK_LINE !
-    g_count @ if g_count @ 1 - else 0 end
+    g_count @ if g_count @ 1 - true-line else 0 end
     0 max nlines 1 - min first-nonblank
 end
 
@@ -3278,7 +3299,7 @@ word word-fwd
             end
             while p n < and-if a p cls-at 0 == end do
                 a p + u8@ 10 == p 1 + n < and if
-                    a p + 1 + u8@ 10 == if p 1 + ret end
+                    a p 1 + brk-at? if p 1 + ret end
                 end
                 1 p+!
             end
@@ -3358,7 +3379,7 @@ word m-words
     let how lo hi in
         lo hi how words-in
         dup lo <= lo 0 > and over hi >= hi tlen < and or if
-            drop 0 tlen how words-in
+            drop near-ends how words-in
         end
         0 g_big!
         how 1 == if g_mkind MK_INCL ! end
@@ -3445,7 +3466,7 @@ end
 [*] -> [* | pos:int]
 word m-match
     g_mkind MK_INCL !
-    ctb tb_text cpos cline lend
+    near-text cline lend g_near @ -
     let a n p le in
         while p le < and-if a p + u8@ "()[]{}" rot index_of_byte 0 < end do 1 p+! end
         p le >= if a n str_free -1 ret end
@@ -3468,7 +3489,7 @@ word m-match
             end
         end
         a n str_free
-        p
+        p g_near @ +
     end
 end
 
@@ -3479,8 +3500,8 @@ word m-para
     let d l in
         count1 for
             # (past empty lines, then to the next one)
-            while l d + 0 >= l d + nlines < and and-if l blank-line? end do d l+! end
-            while l d + 0 >= l d + nlines < and and-if l d + blank-line? not end do d l+! end
+            while l d + 0 >= l d + nlines < and and-if l blank-line? end do l d + norm-line l! l too-far? if -1 ret end end
+            while l d + 0 >= l d + nlines < and and-if l d + blank-line? not end do l d + norm-line l! l too-far? if -1 ret end end
             l d + 0 max nlines 1 - min l!
         end
         d 0 > l nlines 1 - == and l blank-line? not and if l lend ret end
@@ -3717,13 +3738,14 @@ word vre
                         c 61 == if sb 63 strbuf_append_char drop continue end
                         c is? [60 | 62] if sb "\\b" strbuf_append drop continue end
                         c 37 == i n < and if a i + u8@ 40 == if sb "(?:" strbuf_append drop 1 i+! continue end end
-                        c vre-op? c 46 == or c 42 == or c 94 == or c 36 == or if sb c strbuf_append_char drop continue end
+                        c 36 == if sb vre-eol drop continue end
+                        c vre-op? c 46 == or c 42 == or c 94 == or if sb c strbuf_append_char drop continue end
                         sb c vre-lit drop continue
                     end
                     # (magic: . * ^ $ as themselves; nomagic: ^ $ only;
                     # very nomagic: ^ at the start and $ at the end)
                     c 94 == m 0 > i 1 == or and if sb 94 strbuf_append_char drop continue end
-                    c 36 == m 0 > i n == or and if sb 36 strbuf_append_char drop continue end
+                    c 36 == m 0 > i n == or and if sb vre-eol drop continue end
                     c is? [46 | 42] m 2 >= and if sb c strbuf_append_char drop continue end
                     sb c vre-lit drop
                 end
@@ -3793,6 +3815,7 @@ end
 # to the last of all (wrapped 1); -1 for none.
 [*, re:ptr | pos:int] -> [*, pos:int | wrapped:int]
 word search-back
+    clarge? if large-search-back ret end
     ctb tb_text
     let re p t tn in
         p line-of
@@ -3828,12 +3851,12 @@ word search-from
         let re in
             d 0 > if
                 ctb p 1 + tlen min re tb_regex_find drop
-                dup 0 < if drop ctb 0 re tb_regex_find drop dup 0 >= if "search hit BOTTOM, continuing at TOP" say end end
+                dup 0 < if drop ctb 0 p 1 + re tb_regex_find_to drop dup 0 >= if "search hit BOTTOM, continuing at TOP" say end end
             else
                 re p search-back if "search hit TOP, continuing at BOTTOM" say end
             end
             re regex_free
-            dup 0 < if
+            dup 0 < big-stopped? not and if
                 cbuf hx-bytes? if "not in the bytes shown (no others are searched): " else "pattern not found: " end
                 g_search @ strbuf_str str_cat say-err-str
             end
@@ -3868,7 +3891,7 @@ end
 # The word at the cursor, a new string ("" for none).
 [*] -> [*, addr:ptr | len:int]
 word word-under
-    ctb tb_text cpos
+    near-text
     let a n p in
         # (not on a word: the next one on the line)
         while p n < and-if a p cls-at 1 != a p + u8@ 10 != and end do 1 p+! end
@@ -3953,30 +3976,30 @@ word tb-cls ctb swap tb_byte byte-class dup 0 != g_big @ and if drop 1 end end
 # line is one).
 [*] -> [* | pos:int]
 word m-word-end-back
-    cpos
+    near-start cpos
+    let lo p in
     count1 for
-        let p in
-            p 0 == if 0 else
+            p lo <= if lo p! else
                 p tlen < if p tb-cls else 0 end
                 let c0 in
                     # (out of the word the cursor is in)
                     c0 if
-                        while p 0 > and-if p 1 - tb-cls c0 == end do -1 p+! end
+                        while p lo > and-if p 1 - tb-cls c0 == end do -1 p+! end
                     end
-                    p 0 > if -1 p+! end
+                    p lo > if -1 p+! end
                     # (back over spaces, to an empty line at most)
                     begin
-                        p 0 == if break end
+                        p lo <= if break end
                         p tb-cls 0 != if break end
                         ctb p tb_byte 10 == ctb p 1 - tb_byte 10 == and if break end
                         -1 p+!
                     again
                     # (a character's first byte)
                     while p 0 > and-if ctb p tb_byte 192 band 128 == end do -1 p+! end
-                    p
                 end
             end
-        end
+    end
+    p
     end
     g_mkind MK_INCL !
 end
@@ -4264,7 +4287,7 @@ word c-join
         let e nb in
             e nb e - del
             # (a space between, but before a ) or after a space, or for an empty line)
-            e tlen < and-if ctb e tb_byte 10 != end e cline lstart > and if
+            e tlen < and-if e brk-len 0 == end e cline lstart > and if
                 ctb e tb_byte 41 != ctb e 1 - tb_byte 32 != and if e " " ins end
             end
             e cpos!
@@ -5036,9 +5059,9 @@ word ins-word-back
     cpos cline lstart
     let p ls in
         p ls == if ins-backspace ret end
-        ctb tb_text
+        near-text drop
         let a n in
-            a n p word-back ls max
+            a n p g_near @ - word-back g_near @ + ls max
             a n str_free
             let q in q p q - del q cpos! end
         end
@@ -5082,7 +5105,7 @@ end
 [*, sm:ptr, sl:List(str), buf:Buf, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:List(str)]
 word cmp-words
     let sm sl b pa pn in
-        b Buf.tb@ tb_text
+        b near-words
         0
         let a n i in
             while i n < do
@@ -5394,13 +5417,16 @@ word incsearch-show
         a n 2dup search-flags vre-compile
         let re in
             re 0 == if ret end
+            # (in a large file as far as it gets meanwhile)
+            clarge? if monotonic_ns 150000000 + g_big_until! end
             g_sdir @ 0 > if
                 ctb g_is_pos @ 1 + tlen min re tb_regex_find drop
-                dup 0 < if drop ctb 0 re tb_regex_find drop end
+                dup 0 < if drop ctb 0 g_is_pos @ 1 + re tb_regex_find_to drop end
             else
                 # (back: the last match before where it began, round the end)
                 re g_is_pos @ search-back drop
             end
+            g_big_until @ if 0 g_big_until! 0 g_big_stop! end
             dup 0 >= if cpos! else drop end
             re regex_free
         end
@@ -5712,7 +5738,7 @@ word addr-base
             c is? [48..57] if
                 a n &i read-digits
                 dup 0 == g_addr0!
-                1 - 0 max i ret
+                1 - 0 max true-line i ret
             end
         end
         -1 i
@@ -5850,10 +5876,11 @@ word ex-run
                 # (! takes what follows it: :!cmd, :%!sort)
                 nn 0 == i n < and and-if a i + u8@ 33 == end if
                     0 g_bang! g_arg a i + 1 + ! g_argn n i - 1 - !
+                    g_ra @ 0 >= and-if "!" large-refused? end if ret end
                     ex-bang ret
                 end
                 # (s takes what follows it at once: :s/a/b/)
-                nn 0 == g_ra @ 0 >= and if jump-push g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
+                nn 0 == g_ra @ 0 >= and g_big_stop @ not and if jump-push g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
                 nn 0 == if
                     i n < if "not a command: " a i + n i - str_cat say-err-str end
                     ret
@@ -5863,6 +5890,7 @@ word ex-run
                 0 g_bang!
                 i n < and-if a i + u8@ 33 == end if 1 g_bang! 1 i+! end
                 a n &i skip-blanks
+                g_big_stop @ if ret end
                 # (| ends the command, another after it: not for those that
                 # take a command or keys, nor for an argument of !CMD)
                 na nn bar-arg? not if
@@ -5870,6 +5898,7 @@ word ex-run
                 else n end
                 let bar in
                     g_arg a i + ! g_argn bar i - !
+                    na nn large-refused? if ret end
                     bar n < if
                         a bar + 1 + n bar - 1 - str_copy
                         let ra rn in
@@ -5993,8 +6022,8 @@ end
 [* | buf:Buf] -> [* | ok:bool]
 word buf-write
     dup view? if drop "not a file's buffer" say-err 0 ret end
-    dup Buf.ro@ swap Buf.tb@
-    let ro tb in
+    dup dup Buf.ro@ swap Buf.tb@
+    let b ro tb in
         tb tb_path nip 0 == if "no file name" say-err 0 ret end
         g_bang @ not ro and if "opened read-only (-R): :w! writes it" say-err 0 ret end
         # (something else wrote the file since: not written over, but with !)
@@ -6002,7 +6031,8 @@ word buf-write
             tb tb_path "the file changed on disk since it was read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
         end
         tb text-ended
-        tb tb_save dup 0 < if tb tb_path rot write-err 0 ret end
+        tb tb_cut? if tb tb_path "not written: the file was cut shorter, a part of the text is gone: " 2swap str_cat say-err-str 0 ret end
+        b text-save dup 0 < if tb tb_path rot write-err 0 ret end
         drop
         # (git asked again: its index may have changed meanwhile)
         g_bufs @ da_len for j in j g_bufs @ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
@@ -6014,8 +6044,15 @@ end
 [*] -> [*]
 word write-said
     64 strbuf_new 34 strbuf_append_char ctb tb_path strbuf_append "\" " strbuf_append
-    nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
+    lines-written tlen strbuf_append_int "B written" strbuf_append
     strbuf_detach say-str
+end
+
+# "NL, " on the strbuf: the text's lines, when they are known.
+[* | sb:ptr] -> [* | sb:ptr]
+word lines-written
+    clarge? if ctb lines-in else nlines end
+    dup 0 < if drop else strbuf_append_int "L, " strbuf_append end
 end
 
 # The text to a file that is not the buffer's, which keeps its permissions (a
@@ -6052,12 +6089,14 @@ word ex-write
                 ctb tb_path nip 0 > cbuf view? or if
                     # (a copy: the buffer keeps its file, and a view is not changed)
                     cbuf view? ctb tb_modified? not and ctb text-ended if ctb tb_mark_saved end
-                    ctb tb_text
-                    let ta tn in pa pn ta tn other-write ta tn str_free end
+                    clarge? if ctb pa pn tb_save_copy else
+                        ctb tb_text
+                        let ta tn in pa pn ta tn other-write ta tn str_free end
+                    end
                     dup 0 < if pa pn rot write-err pa pn str_free 0 ret end
                     drop
                     64 strbuf_new 34 strbuf_append_char pa pn strbuf_append "\" " strbuf_append
-                    nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
+                    lines-written tlen strbuf_append_int "B written" strbuf_append
                     strbuf_detach say-str
                     pa pn str_free 1 ret
                 end
@@ -6265,7 +6304,7 @@ word buf-chgs Buf.chgs@ end
 [* | buf:Buf] -> [*, addr:ptr | len:int]
 word rec-path
     let b:Buf in
-        b term? b dir? or b qf? or b help? or b.name@ 0 != or if "" str_copy ret end
+        b term? b dir? or b qf? or b help? or b.name@ 0 != or b large? or if "" str_copy ret end
         b.tb@ tb_path nip 0 == if "" str_copy ret end
         b buf-abs
         let a n in
@@ -6473,6 +6512,8 @@ word crash-write
         b.tb@ tb_modified? not if CRASH_NONE ret end
         b i crash-path
         let pa pn own in
+            # (a large file's text is not copied)
+            b large? if "\n  " crash-say b buf-name crash-say ": its changes are lost (a large file has no recovery copy)" crash-say CRASH_LOST ret end
             # (first written, then said)
             pn if b pa pn rec-put else 0 end
             "\n  " crash-say b buf-name crash-say
@@ -6641,11 +6682,18 @@ end command "recover"
 [* | buf:Buf] -> [*]
 word buf-reload
     let b:Buf in
-        b.tb@ tb_path str_copy b cbuf == if cline else 0 end
-        let a n l in
-            b a n tb_open drop buf-retext
+        b.tb@ tb_path str_copy b cbuf == if cline cpos else 0 0 end
+        let a n l pos in
+            # (in a large file whose lines before it were not counted the cursor
+            # stays at its byte)
+            b large? if b.tb@ pos tb_true_line l! end
+            b a n text-open drop buf-retext
+            0 b.big_said!
             a n str_free
-            b cbuf == if l nlines 1 - min 0 max first-nonblank cpos! set-want end
+            b cbuf == if
+                l 0 < if pos tlen min line-of else l true-line end
+                nlines 1 - min 0 max first-nonblank cpos! set-want
+            end
         end
         0 g_group_tb!
     end
@@ -6828,6 +6876,8 @@ word opt-id
         a n is? ["commentstring" | "cms"] if 22 ret end
         a n "list" streq if 23 ret end
         a n is? ["listchars" | "lcs"] if 24 ret end
+        a n is? ["largefile" | "lf"] if 25 ret end
+        a n is? ["countlines" | "cl"] if 26 ret end
         0
     end
 end
@@ -6858,6 +6908,8 @@ word opt-name
     dup 22 == if drop "commentstring" ret end
     dup 23 == if drop "list" ret end
     dup 24 == if drop "listchars" ret end
+    dup 25 == if drop "largefile" ret end
+    dup 26 == if drop "countlines" ret end
     drop ""
 end
 
@@ -6885,6 +6937,8 @@ word opt-var
     dup 19 == if drop g_stackhints ret end
     dup 20 == if drop g_stackline ret end
     dup 21 == if drop g_wordkinds ret end
+    dup 25 == if drop g_large_mb ret end
+    dup 26 == if drop g_count_on ret end
     # (23, list, the only one left)
     drop g_list
 end
@@ -6914,6 +6968,8 @@ word opt-short
     dup 14 == if drop "cb" ret end
     dup 22 == if drop "cms" ret end
     dup 24 == if drop "lcs" ret end
+    dup 25 == if drop "lf" ret end
+    dup 26 == if drop "cl" ret end
     opt-name
 end
 
@@ -6943,6 +6999,7 @@ word opt-kind
     dup 14 == if drop 2 ret end
     dup 22 == if drop 3 ret end
     dup 24 == if drop 3 ret end
+    dup 25 == if drop 1 ret end
     drop 0
 end
 
@@ -6962,6 +7019,8 @@ word opt-changed
         i 10 == if git-forget-all end
         i 11 == if g_mouse @ tui_mouse end
         i is? [15 | 16] if lsp-reconsider end
+        i 25 == if large-reconsider end
+        i 26 == if large-arm end
         i is? [17 | 18] if g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-docs-dirty end lsp-arm end
     end
 end
@@ -7000,7 +7059,7 @@ word opt-set1
                     let va vn in
                         i opt-kind 1 == if
                             va vn parse_int not if drop "a number: " a n str_cat say-err-str 0 ret end
-                            1 max 32 min i opt-var swap !
+                            i 25 == if 0 max 1000000000 min else 1 max 32 min end i opt-var swap !
                         elif i opt-kind 3 == if
                             va vn i opt-text-set
                         else
@@ -7198,6 +7257,7 @@ word ex-read
                 end
                 ret
             end
+            a n file_size read-max > if "too large to be read into a text: " a n str_cat say-err-str ret end
             a n file_read not if
                 strerror "cannot read " a n str_cat ": " str_cat 2swap str_cat say-err-str drop ret
             end
@@ -7289,7 +7349,7 @@ word ex-global
                                     marks da_len for j in
                                         j marks swap da_get tb_mark_pos line-of
                                         let l in
-                                            sb l 1 + strbuf_append_int 32 strbuf_append_char drop
+                                            sb l label-of strbuf_append 32 strbuf_append_char drop
                                             l ltext 2dup sb -rot strbuf_append drop str_free
                                             sb 10 strbuf_append_char drop
                                         end
@@ -8117,7 +8177,7 @@ word ex-join
             l2 l1 <= if ret end
             l1 lstart cpos!
             g_bang @ if
-                l2 l1 - for l1 lend dup cpos! 1 del end
+                l2 l1 - for l1 lend dup cpos! dup brk-len del end
                 clamp-normal
             else
                 l2 l1 - 1 + g_count! c-join 0 g_count!
@@ -8288,7 +8348,7 @@ word mark-row
         p line-of
         let l in
             sb 10 strbuf_append_char 32 strbuf_append_char c strbuf_append_char
-            l 1 + int>str let na nn in 7 nn - 1 max sb-spaces na nn strbuf_append end
+            l label-of let na nn in 7 nn - 1 max sb-spaces na nn strbuf_append end
             p l lstart - int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
             32 strbuf_append_char
             l ltext let ta tn in ta tn trim 60 min strbuf_append ta tn str_free end
@@ -8443,7 +8503,7 @@ word ex-jumps
                     let l in
                         sb 10 strbuf_append_char i g_jidx @ == if 62 else 32 end strbuf_append_char
                         g_jidx @ i - abs int>str let na nn in 4 nn - 1 max sb-spaces na nn strbuf_append end
-                        l 1 + int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
+                        b large? if tb p line-label else l 1 + int>str end let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
                         p tb l tb_line_start - int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
                         32 strbuf_append_char
                         b cbuf == if
@@ -8481,7 +8541,7 @@ end command "u" command "undo"
 [*] -> [*]
 word file-info
     64 strbuf_new 34 strbuf_append_char cbuf buf-name strbuf_append "\" " strbuf_append
-    ctb tb_modified? if "[+] " strbuf_append end nlines strbuf_append_int " lines" strbuf_append strbuf_detach say-str
+    ctb tb_modified? if "[+] " strbuf_append end lines-info strbuf_detach say-str
 end
 
 # The buffer's recovery copy removed (its file is to be another).
@@ -8669,7 +8729,8 @@ end
 # a part of the buffer over its own file only with !.
 [*] -> [* | ok:bool]
 word ex-write-lines
-    range-or-all lines-text
+    # (a large file's written in parts, below)
+    clarge? if "" str_copy else range-or-all lines-text end
     ex-arg
     let ta tn a n in
         tn 0 > and-if ta tn + 1 - u8@ 10 != end if
@@ -8687,6 +8748,23 @@ word ex-write-lines
                 g_bang @ not a n exists? and a n ctb tb_path streq not and if
                     ta tn str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
+            end
+            clarge? if
+                # (its lines end as the file's do)
+                ctb tb_add_crs
+                range-or-all range-ends
+                let from to in
+                    ta tn str_free
+                    a n from to app part-write
+                    dup 0 < if a n rot write-err 0 ret end
+                    let k in
+                        64 strbuf_new 34 strbuf_append_char a n strbuf_append "\" " strbuf_append
+                        k strbuf_append_int "L, " strbuf_append to from - strbuf_append_int
+                        app if "B appended" else "B written" end strbuf_append
+                        strbuf_detach say-str
+                    end
+                end
+                1 ret
             end
             a n ta tn app if file_append else other-write end
             dup 0 < if a n rot write-err ta tn str_free 0 ret end
@@ -8879,7 +8957,9 @@ word cmd-right 1 ex-align end command "ri" command "right"
 [*] -> [*]
 word cmd-center 2 ex-align end command "ce" command "center"
 [*] -> [*]
-word cmd-= g_ra @ 0 < if nlines else ex-range nip 1 + end int>str say end command "="
+word cmd-=
+    g_ra @ 0 < if clarge? if say-last-line ret end nlines else ex-range nip clarge? if label-of say ret end 1 + end int>str say
+end command "="
 # marks, registers, undo
 [*] -> [*]
 word cmd-redo 0 g_count! 1 c-undo end command "red" command "redo"
@@ -9186,7 +9266,7 @@ word define-keys
     KM_MOTION "T" q( 3 m-fchar ) key-map
     KM_MOTION ";" q( 0 m-repeat-f ) key-map
     KM_MOTION "," q( 1 m-repeat-f ) key-map
-    KM_MOTION "%" q( 1 g_jump! m-match ) key-map
+    KM_MOTION "%" q( 1 g_jump! g_count @ g_op @ 0 == and if m-percent else m-match end ) key-map
     KM_MOTION "}" q( 1 g_jump! 1 m-para ) key-map
     KM_MOTION "{" q( 1 g_jump! -1 m-para ) key-map
     KM_MOTION "H" q( 1 g_jump! 0 m-screen ) key-map
@@ -9290,7 +9370,7 @@ word define-keys
     KM_NORMAL "<C-r>" q( 1 c-undo ) key-map
     KM_NORMAL "J" q( c-join ) key-map
     KM_NORMAL "&" q( sub-init -1 g_ra! "" 0 sub-again ) key-map
-    KM_NORMAL "g&" q( sub-init 0 g_ra! g_rb nlines 1 - ! "&" 1 sub-again ) key-map
+    KM_NORMAL "g&" q( sub-init 0 g_ra! g_rb nlines 1 - ! "s" large-refused? if ret end "&" 1 sub-again ) key-map
     KM_NORMAL "r" q( g_charq &c-replace-char ! ) key-map
     KM_NORMAL "~" q( c-tilde ) key-map
     KM_NORMAL "." q( c-dot ) key-map
@@ -9413,7 +9493,7 @@ word define-key-docs
     KM_MOTION "{ }" "back, forward to an empty line (paragraphs)" doc-key
     KM_MOTION "]c [c" "the start of the next change since git's index, of the one before" doc-key
     KM_MOTION "zj zk" "the start of the next fold below, the end of the one above" doc-key
-    KM_MOTION "%" "the bracket matching the one at the cursor, or after it on the line" doc-key
+    KM_MOTION "%" "the bracket matching the one at the cursor, or after it on the line; {N}%: the line that is N% down the file" doc-key
     KM_MOTION "H M L" "the window's top, middle, bottom line" doc-key
     KM_MOTION "SEARCHING" doc-key-head
     KM_MOTION "/ ?" "/{pat}<CR>, ?{pat}<CR>: the pattern searched forward, back (an empty one: the last again); patterns are vim's: . * [] ^ $, \\( \\) \\| \\+ \\= \\{n,m} \\{-} (the fewest), \\< \\> (a word's edges), \\s \\d \\w \\a \\u \\l \\x, \\n (across lines), \\v (very magic: ( ) | + without \\), \\V (all as typed), \\c \\C (the case ignored, not)" doc-key
@@ -9599,6 +9679,7 @@ word normal-key
             g_op @ 0 == if
                 g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea en km-get
                 if
+                    ea en selection-too-big? if drop ea en str_free reset-op ret end
                     ea en str_free g_pend @ da_clear drop qcall
                     # (a command waiting for a character, or for the key after Ctrl-W, keeps the count for it)
                     g_charq @ 0 == g_ctrlw @ not and if 0 g_count! end
@@ -10340,7 +10421,7 @@ end
 # The token at the cursor (a new string, "" for none).
 [*] -> [*, addr:ptr | len:int]
 word name-at-cursor
-    ctb tb_text cpos
+    near-text
     let a n p in
         p n < and-if a p + u8@ byte-class 0 != end not if a n str_free "" str_copy ret end
         p p
@@ -11884,7 +11965,7 @@ word lsp-buf-ok?
     let b:Buf in
         b 0 == if 0 ret end
         b term? b dir? or b help? or b qf? or if 0 ret end
-        b.name@ if 0 ret end
+        b.name@ b large? or if 0 ret end
         b.tb@ tb_path nip 0 >
     end
 end
@@ -12937,7 +13018,7 @@ word lsp-of lsp-doc dup if Ldoc.ls@ end end
 word lsp-attach
     let b:Buf in
         b 0 == if ret end
-        b.lsp@ if ret end
+        b.lsp@ b large? or if ret end
         b lsp-conf-for
         let c:LsConf in
             c 0 == if ret end
@@ -15348,7 +15429,7 @@ word c-references
                 ll_paths @ i strlist_get
                 let fa fn in
                     fa fn buf-find
-                    dup if Buf.tb@ tb_text else drop ll_texts @ i strlist_get str_copy end
+                    dup if whole-text else drop ll_texts @ i strlist_get str_copy end
                     let ta tn in fa fn ta tn na nn refs-in ta tn str_free end
                 end
             end
@@ -15419,7 +15500,7 @@ end
 [*, buf:Buf | re:ptr] -> [*]
 word grep-buf
     let b:Buf re in
-        b.tb@ tb_text
+        b whole-text
         let ta tn in
             b.tb@ tb_path dup 0 == if 2drop b buf-name end ta tn re grep-text
             ta tn str_free
@@ -15445,7 +15526,7 @@ word grep-file
         pa pn buf-find
         dup if re grep-buf ret end
         drop
-        pa pn file_read not if 2drop ret end
+        pa pn file-text not if 2drop ret end
         let ta tn in
             ta tn 4096 min 0 index_of_byte 0 < if pa pn ta tn re grep-text end
             ta tn str_free
@@ -15491,6 +15572,7 @@ word ex-grep
         let re in
             re 0 == if pat-error say-err parts strlist_free ret end
             "grep " ex-arg str_cat 2dup qf-clear str_free
+            0 g_skipped!
             parts strlist_len 1 == if "." re grep-tree else
                 parts strlist_len 1 - for j in
                     j 1 + parts swap strlist_get
@@ -15506,6 +15588,7 @@ word ex-grep
         parts strlist_free
     end
     qf-done
+    g_skipped @ if "files over 1 GB, not searched: " g_skipped @ int>str str_cat say-err-str end
 end command "grep"
 
 # :cdiag: the buffer's diagnostics (from the last check) on the quickfix
@@ -15859,6 +15942,7 @@ end
 [*, first:any | last:any] -> [*]
 word fold-create
     let l1 l2 in
+        clarge? if "no folds in a large file" say-err ret end
         l1 l2 min l1 l2 max l2! l1!
         l2 nlines 1 - min l2!
         l1 l2 >= if "a fold needs two lines" say-err ret end
@@ -15982,13 +16066,13 @@ end
 # The line a display line starts on: a closed fold's first, else the line.
 [*, buf:Buf | line:int] -> [* | line:int]
 word disp-start
-    let b l in b l fold-closed-at if drop else 2drop l end end
+    let b l in b l fold-closed-at if drop else 2drop b Buf.tb@ l norm-in end end
 end
 
 # The line the next display line starts on.
 [*, buf:Buf | line:int] -> [* | line:int]
 word disp-next
-    let b l in b l fold-closed-at if nip 1 + else 2drop l 1 + end end
+    let b l in b l fold-closed-at if nip 1 + else 2drop b Buf.tb@ l 1 + norm-in end end
 end
 
 # The display lines from the line's to the other's, both counted.
@@ -16216,7 +16300,7 @@ word git-fetch
         b.git_state@ if ret end
         1 b.git_state!
         g_git @ not if ret end
-        b git-file? not if ret end
+        b git-file? not b large? or if ret end
         b git-cmd "show" cmd_arg
         ":./" b git-name str_cat
         let xa xn in xa xn cmd_arg xa xn str_free end
@@ -16648,6 +16732,17 @@ word ses-edit
     end
 end
 
+# The file, a large one, in the current window: the cursor and the window's
+# top line where they were, in bytes.
+[*, path:ptr, path_len:int, pos:int | top:int] -> [*]
+word ses-large
+    let pa pn p t in
+        pa pn show-file
+        p tlen min cpos! clamp-normal set-want
+        g_win @ t tlen min line-of Win.top!
+    end
+end
+
 # The windows under the node, in the order the layout has them, pushed on
 # the list.
 [*, list:ptr | node:Node] -> [* | list:ptr]
@@ -16700,6 +16795,13 @@ word ses-emit
                 w.buf@ git-file? not if sb "# (a window of no file)\n" strbuf_append ret end
                 w.buf@ Buf.tb@ w.cur@ tb_mark_pos
                 let tb p in
+                    # (a large file's places in bytes)
+                    w.buf@ large? if
+                        tb tb_path ses-path
+                        let pa pn in sb pa pn l2-string drop pa pn str_free end
+                        sb 32 strbuf_append_char p strbuf_append_int 32 strbuf_append_char
+                        tb w.top@ tb_line_start strbuf_append_int " ses-large\n" strbuf_append ret
+                    end
                     tb p tb_line_of
                     let l in
                         tb tb_path ses-path
@@ -17572,29 +17674,24 @@ end
 word mc-find
     let from in
         g_mc_pat @ strbuf_len 0 == if -1 ret end
-        ctb tb_text
         g_mc_pat @ strbuf_str
-        let ta tn pa pn in
-            -1
+        let pa pn in
             2 for round in
                 round 0 == if from else 0 end
                 let at in
                     begin
-                        at tn > if break end
-                        ta at + tn at - pa pn index_of
-                        dup 0 < if drop break end
-                        at +
+                        at tlen > if break end
+                        ctb at pa pn tb_find
                         let s in
+                            s 0 < if break end
                             round 1 == s from >= and if break end
-                            g_mc_whole @ if s s pn + mc-whole? else 1 end s mc-taken? not and if
-                                drop s ta tn str_free ret
-                            end
+                            g_mc_whole @ if s s pn + mc-whole? else 1 end s mc-taken? not and if s ret end
                             s 1 + at!
                         end
                     again
                 end
             end
-            ta tn str_free
+            -1
         end
     end
 end
@@ -18172,7 +18269,7 @@ word hl-attr
 end
 
 [* | buf:Buf] -> [* | bool]
-word l2-file? Buf.tb@ tb_path ".sl" ends_with? end
+word l2-file? dup large? if drop 0 ret end Buf.tb@ tb_path ".sl" ends_with? end
 
 # A change at pos: what the highlighting knows after its line is forgotten
 # (at the next draw).
@@ -18255,7 +18352,7 @@ word gutter
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
     dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
-    nlines digits 1 + 3 max +
+    clarge? if lines-guess else nlines end digits 1 + 3 max +
 end
 
 # The window's top line and first column moved so that the cursor shows.
@@ -18450,7 +18547,8 @@ word draw-line
             let hl tr sm ws in
                 0 0
                 let p col in
-                    while p n < do
+                    # (up to the window's edge, or just past it)
+                    while p n < col left - x0 + xe <= and do
                         a n p col g-width
                         a n p g-next
                         let cw np in
@@ -18616,7 +18714,7 @@ word draw-win
                             elif l nlines < if
                                 gw if
                                     # (int>str's buffer is static: not freed)
-                                    l 1 + int>str
+                                    l label-of
                                     l diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
                                     # (the program's line stands out)
                                     cbuf l dbg-line? if drop TUI_REVERSE TUI_BOLD bor end
@@ -18641,12 +18739,14 @@ word draw-win
             let r at in
                 g_scr @ r w.col@ 1 w.w@ 32 at tui_fill
                 64 strbuf_new
-                cline 1 + strbuf_append_int 58 strbuf_append_char cur-col 1 + strbuf_append_int
+                clarge? if ctb cpos line-label strbuf_append 58 strbuf_append_char else cline 1 + strbuf_append_int 58 strbuf_append_char end
+                # (in a line too long to be one: the byte)
+                clarge? and-if ctb cline lstart tb_soft? end if "byte " strbuf_append cpos else cur-col 1 + end strbuf_append_int
                 "  " strbuf_append
                 nlines w.h@ <= if "All" strbuf_append else
                     w.top@ 0 == if "Top" strbuf_append else
                         w.top@ w.h@ + nlines >= if "Bot" strbuf_append else
-                            w.top@ 100 * nlines w.h@ - / strbuf_append_int 37 strbuf_append_char
+                            win-percent strbuf_append_int 37 strbuf_append_char
                         end
                     end
                 end
@@ -18802,6 +18902,7 @@ end
 word draw
     g_scr @ tui_rows g_scr @ tui_cols
     let rows cols in
+        large-sync
         layout-all
         # (a terminal's program told its window's size)
         g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
@@ -19006,7 +19107,7 @@ word show-at
             fa fn str_free
         end
         jump-push
-        l 1 - 0 max nlines 1 - min dup lstart c 1 max 1 - + swap lend min cpos! clamp-normal set-want
+        l 1 - 0 max true-line nlines 1 - min dup lstart c 1 max 1 - + swap lend min cpos! clamp-normal set-want
     end
 end
 
@@ -20535,7 +20636,7 @@ word delete del end
 
 # The text (a new string).
 [*] -> [*, addr:ptr | len:int]
-word buf-text ctb tb_text end
+word buf-text clarge? if "buf-text: a large file's text is not taken at once" say-err end cbuf whole-text end
 
 # The line's text (from 0; a new string).
 [* | line:int] -> [*, addr:ptr | len:int]
@@ -21171,6 +21272,7 @@ word define-help-topics
     "cursors" "more than one cursor: Ctrl-N, Ctrl-Down, :mcall" &help-cursors help-topic-add
     "windows" "windows and buffers: Ctrl-W, :sp, :vs, :b" &help-windows help-topic-add
     "files" "lev's arguments, files, changes on disk, recovery copies, sessions" &help-files help-topic-add
+    "large" "files larger than the memory: what is not read yet, what does not work there" &help-large help-topic-add
     "registers" "registers and the clipboard" &help-registers help-topic-add
     "commands" "the : commands, ranges, the command line's keys" &help-commands help-topic-add
     "options" ":set, and the options as they are now" &help-options help-topic-add
@@ -21472,7 +21574,7 @@ the buffer has no changes (when a window shows it, or the terminal gets
 the focus back), and says so; with changes it warns, and :w refuses to
 write over the other's text (:w! does, :e! takes it).  A file whose
 every line ends in CR LF is read without the CRs and written with them
-([dos]).
+([dos]).  A file of 64 MB or more is not read as a whole (|large|).
 
 RECOVERY COPIES
 While a buffer has changes not written, lev keeps a copy of its text in
@@ -21621,6 +21723,8 @@ word opt-doc
     dup 22 == if drop "commentstring: the sign gc comments out with in the files of this one's type (:set cms=//, :set cms=/*%s*/: %s is the text; :set cms= for none)" ret end
     dup 23 == if drop "list: spaces at a line's end, tabs and no-break spaces shown, dim" ret end
     dup 24 == if drop "listchars: what list shows for them: tab: (two signs, or three with its last column's), trail: (spaces after the text), nbsp:, space:, lead: (before the text), eol: (the line's end), extends: and precedes: (a line longer than the window), with commas between; a space is written \\ and a space (:set lcs=tab:>\\ ,trail:-,eol:$)" ret end
+    dup 25 == if drop "largefile: files of so many megabytes on are read in parts (:help large); 0: none is" ret end
+    dup 26 == if drop "in a large file, the lines not counted yet are counted while nothing is typed" ret end
     drop ""
 end
 
@@ -22296,6 +22400,12 @@ import comment.sl
 import space.sl
 
 # ---------------------------------------------------------------------------
+#  Files of any size: tools/lev/large.sl
+# ---------------------------------------------------------------------------
+
+import large.sl
+
+# ---------------------------------------------------------------------------
 #  The fixes the messages know: tools/lev/fix.sl
 # ---------------------------------------------------------------------------
 
@@ -22374,6 +22484,7 @@ word lev-init
     8 da_new g_help_hist! -1 g_hf_at! -2 g_hf_docs!
     _ll_set_root
     lsp-init
+    large-init
 end
 
 # An argument after its +: a line (+N), the last (+), a search (+/PAT),
@@ -22405,6 +22516,7 @@ end
 # then +N, +/PAT and the -c commands, in the first file's window.
 [*] -> [*]
 word start-layout
+    big-begin
     g_session @ 0 == g_argbufs @ da_len 1 > and if
         g_layout @ 1 == g_layout @ 2 == or if
             g_layout @ 1 == if NK_ROWS else NK_COLS end
@@ -22418,7 +22530,7 @@ word start-layout
         end
     end
     g_first @ 0 >= if
-        g_first @ 0 == if nlines else g_first @ end 1 - nlines 1 - min 0 max first-nonblank cpos! set-want
+        g_first @ 0 == if nlines 1 - else g_first @ 1 - true-line end nlines 1 - min 0 max first-nonblank cpos! set-want
     end
     g_startpat @ if
         g_search @ strbuf_reset g_startpat @ g_startpatn @ strbuf_append drop 1 g_sdir!
@@ -22466,6 +22578,8 @@ word run-headless
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
         11 lev-fault.cb signal_handle_fault ignore 7 lev-fault.cb signal_handle_fault ignore
         8 lev-fault.cb signal_handle_fault ignore 4 lev-fault.cb signal_handle_fault ignore
+        # (before those: a mapped file cut by another program reads as zeros)
+        map_guard ignore
         # (without a terminal, only -u's script)
         g_init @ if load-init end
         load-session
@@ -22478,7 +22592,7 @@ word run-headless
                 j parts swap strlist_get tui_feed
                 begin
                     tui_next_key dup TUI_KEY_NONE == if drop break end
-                    handle help-guard asm-sync lv-tick
+                    big-begin large-sync handle help-guard asm-sync lv-tick
                     lsp-pump
                     g_quit @ if break end
                 again
@@ -22501,9 +22615,9 @@ word on-key
     # (the terminal gone, maybe before its SIGHUP: as for that)
     dup TUI_KEY_EOF == if drop rec-all 1 g_rec_keep! g_loop @ ev_stop ret end
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
-    handle help-guard asm-sync lv-tick
+    big-begin large-sync handle help-guard asm-sync lv-tick
     g_quit @ if g_loop @ ev_stop ret end
-    arm-recover fix-look-soon
+    arm-recover fix-look-soon large-arm
     # (more keys waiting: drawn after them)
     tui_pending 0 == if draw g_scr @ tui_render end
 end
@@ -22517,6 +22631,8 @@ word run-tui
     1 tui_focus
     tui_guard
     &rec-crash tui_on_crash
+    # (a mapped file cut by another program reads as zeros)
+    map_guard ignore
     SIGALRM lev-tick.cb signal_handle_onstack drop
     g_mouse @ tui_mouse
     ev_new g_loop!
@@ -22533,6 +22649,7 @@ word run-tui
         # run its compile-time code)
         1 g_autocheck!
         draw g_scr @ tui_render
+        large-arm
         g_loop @ ev_run
         lsp-stop-all
         te tui_ev_detach

@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev opens files of any size at once, also ones larger than the memory: from 64 MB on (`:set largefile=N`) a file is mapped and read where one looks. Moving, searching, changing and writing work; line numbers are counted while nothing is typed. `{N}%` goes to the line N% down any file. See [docs/tools.md](docs/tools.md#lev-the-editor).
+- file_lines.sl: the lines of a file of any size. text.sl: `tb_open_large`, a text to edit made of such a file. map_guard.sl: a mapped file that is cut shorter does not end the program. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-larger-than-the-memory-file_linessl).
+- regex.sl: a search for a pattern that begins with several plain characters, also after `\b`, is many times faster.
 - `web/acme.sl` gets certificates for public IP addresses too, not only for names (Let's Encrypt's, good for six days).
 - `--check-memory` tells of `free` given a block that is not `alloc`'s (`halloc`'s, for one: that took the page away with all that was in it) or an address inside a mapping.
 - HTTP/2 and HTTP/3 take the h2spec and h3spec test suites: a request that names no host is malformed, a setting said twice is an error whatever its number, HTTP/3 keeps the streams that have to stay until the client was told why a connection ends, and data for a request the client gave up ends an HTTP/2 connection. What h3spec still finds is in OpenSSL.

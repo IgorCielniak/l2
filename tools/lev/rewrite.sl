@@ -110,7 +110,7 @@ end
 word lw-file
     let p pn from to in
         p pn buf-find
-        dup if Buf.tb@ tb_text 1 else drop p pn file_read end
+        dup if whole-text 1 else drop p pn file-text end
         let t tn ok in
             ok not if t tn str_free ret end
             g_lw_rule @ t tn lrw_may? not if t tn str_free ret end
@@ -203,7 +203,7 @@ word lw-apply
                     some 0 == if continue end
                     f.path@ f.pathn@ buf-open
                     let b:Buf in
-                        b.tb@ tb_text
+                        b whole-text
                         let t tn in
                             t tn f.text@ f.textn@ streq b read-only? not and t tn str_free
                         end

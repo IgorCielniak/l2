@@ -563,7 +563,9 @@ Import them with their folder: `import tui/tui.sl`.
 | `bpf/bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-bpfbpfsl)) |
 | `bpf/packets.sl` | how many bytes each program sends and receives, counted that way |
 | `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-searchsl)) |
-| `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
+| `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving; also of a file larger than the memory (see [Files larger than the memory](#files-larger-than-the-memory-file_linessl)) |
+| `file_lines.sl` | the lines of a file of any size, found where one looks (see the same place) |
+| `map_guard.sl` | a mapped file that another program cuts shorter gives zeros and no crash |
 | `tui/vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
@@ -681,6 +683,51 @@ the kernel refuses the BPF program 'not_tested': R0 invalid mem access 'map_valu
 `x 0 %` is x; on x86 that stops a program. The rest is the same: 64 bits with a sign, `u<` and `u/` without
 one, a shift counts by the low 6 bits of its count, `u32@` fills up with 0 and `i32@` with the sign. `/` and `%`
 need Linux 6.6; `u/` and `u%` do not.
+
+## Files larger than the memory (`file_lines.sl`)
+
+`fl_open` maps a file and reads nothing. What is asked for is read then, and the kernel takes the
+memory back when it needs it; what is kept is an index of 12 bytes for each 256 KB.
+
+```l2
+import stdlib.sl
+import fs.sl
+import errno.sl
+import file_lines.sl
+
+word main
+  "/tmp/l2-doc-lines" "one\ntwo\nthree\nfour" file_write ignore
+  "/tmp/l2-doc-lines" fl_open let f res in
+    res 0 < if res strerror eputs 1 ret end
+    f f fl_len 1 - fl_line_of puti cr                # the last line's number, from 0
+    f 2 fl_true_start puti cr                        # where the third line starts
+    f fl_close
+  end
+  "/tmp/l2-doc-lines" unlink drop
+  0
+end
+```
+
+```output
+3
+8
+```
+
+To know a line's true number, all before it has to be read. Until then `fl_line_of` gives a number
+that is in the right order but too large, `fl_true` says whether it is the true one, `fl_count`
+reads on, and `fl_settle` makes the numbers smaller by what is known now. `fl_true_start` counts as
+far as it has to; the word set with `fl_on_wait` is called meanwhile and can stop it. A stretch of
+64 KB without a newline gets a line break that is not in the file, so a file that is one line costs
+no more than another.
+
+`text.sl` makes a text to edit of such a file, `tb_open_large`: the changes are in memory, the rest
+stays in the file, and `tb_save` writes a new file beside it that takes its place. `tb_settle`,
+`tb_true_line`, `tb_true_start` and `tb_count_more` are the same for its lines, `tb_soft?` says that a
+line goes on from the one before, `tb_regex_find_to` and `tb_regex_find_back` search it in parts, and
+`tb_save_copy` writes it to another file.
+
+`map_guard`, called once, keeps a program alive when a file it has mapped (`map_watch`) is cut
+shorter by another program: the bytes that are gone read as zeros, and `map_cut?` tells it.
 
 ## Searching a help text (`search.sl`)
 

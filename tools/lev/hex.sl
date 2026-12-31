@@ -18,6 +18,7 @@
 import stdlib.sl
 import strbuf.sl
 import core/linux.sl
+import map_guard.sl
 import format.sl
 import formats.sl
 import lang/short_circuit.sl
@@ -271,8 +272,11 @@ word hx-parse
     let h:Hx fields in
         0 h.size@ PROT_READ MAP_PRIVATE h.fd@ 0 mmap let map in
             map as int 0 < if "cannot map the file" say-err 0 ret end
+            # (a file cut shorter meanwhile reads as zeros there)
+            map h.size@ map_watch ignore
             map h.size@ &hx-field map fields call not if format_error format_error_at hx-bad end
-            map h.size@ munmap drop
+            map map_cut? if "the file was cut shorter meanwhile" h.size@ hx-bad end
+            map map_unwatch map h.size@ munmap drop
         end
         1
     end

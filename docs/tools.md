@@ -2274,6 +2274,8 @@ lev's keys are vi's:
   `~/.local/state/lev/recover` (written after a pause, on a hangup, SIGTERM or a
   crash, which says where each buffer's went; `:recover` takes one), and the
   terminal is given back however lev ends.
+- **Large files**: a file of 64 MB or more opens at once, also one larger than the memory
+  (see **Large files** below, and `:help large`).
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
 defined, effects), and lev knows them as `l2 lsp` does (`tools/shared/source.sl`'s
@@ -2483,6 +2485,20 @@ the columns stay as they are. `:set listchars=` (`lcs`) sets the signs as in vim
 `tab:<->` (two or three), `trail:`, `nbsp:`, `space:`, `lead:`, `eol:`, `extends:`,
 `precedes:`, with commas between and `\ ` for a space (`:set lcs=tab:>\ ,trail:-,eol:$`). The
 default is `tab:→\ ,trail:·,nbsp:␣`. The help, terminals and `:hex` never show them.
+
+**Large files.** A file of 64 MB or more (`:set largefile=N`, `lf`: N megabytes, 0 for never) is
+mapped and not read: what the window shows and what a search goes through is read from the file
+when it is needed, so a file larger than the memory opens at once and `G` and `50%` are at once
+there. A line's number is known when all lines before it were counted; lev counts them while
+nothing is typed (`:set nocountlines` turns that off), and `?` stands for it until then. `:N` and `NG`
+count as far as line N, `:=` counts all, Ctrl-G says how much is counted. A line longer than 64 KB is
+shown as several, with the byte in it on the status line. Ctrl-C stops a search, `:=` or a `:w`.
+Such a file can be changed and written: the changes are in memory, and `:w` writes a new file
+beside it that takes its place (the disk needs room for it). A range takes 16 MB at most, a
+selection or an operator 64 MB, but `"_d` deletes any amount. What needs the whole text is off
+(colours, git's signs, language servers, folds, recovery copies) or says that it does not work
+there (`:fmt`, `:mcall`, `:rename`, ...). When something else writes the file, the window shows what the
+file has now, and lev says so.
 
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,

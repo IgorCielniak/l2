@@ -607,6 +607,12 @@ end
 [* | q:SqSelect] -> [* | pairs:List(SqSelectNode)]
 word _sqd_compared
     16 da_new let q:SqSelect out:List(SqSelectNode) in
+        q.inners@ da_len for i in
+            q.inners@ i da_get _sqd_compared let more:List(SqSelectNode) in
+                more da_len for k in out more k da_get da_push out! end
+                more da_free
+            end
+        end
         out q.results@ _sqd_compared_in q.where@ _sqd_compared_in q.groups@ _sqd_compared_in
         q.having@ _sqd_compared_in q.orders@ _sqd_compared_in out!
         q.sources@ da_len for i in
@@ -625,6 +631,7 @@ word _sqd_compared_in
                 out n.a@ da_push n.b@ da_push out!
             [SqSelectOp.between] => out n.a@ da_push n.b@ da_push n.a@ da_push n.c@ da_push out!
             [SqSelectOp.among] =>
+                n.inner@ if out n.a@ da_push n.inner@ SqSelect.results@ SqSelectNode.list@ da_push out! end
                 n.list@ let x:SqSelectNode in while x do out n.a@ da_push x da_push out! x.next@ x! end end
             [_] =>
         end
@@ -643,7 +650,9 @@ word _sqd_node
             n 0 == if "" "" 0 ret end
             n.asked@ if "" "" n.asked@ ret end
             n.op@ match
-                [SqSelectOp.column] => q.sources@ n.source@ da_get let s:SqSelectSource in s.table@ SqTable.name@ n.name@ 0 ret end
+                [SqSelectOp.column] => n.home@ SqTable.name@ n.name@ 0 ret
+                [SqSelectOp.outer] => n.outer@ n!
+                [SqSelectOp.inner] => n.exists@ if "" "" 0 ret end n.inner@ SqSelect.results@ SqSelectNode.list@ n!
                 [SqSelectOp.collate] => n.a@ n!
                 [SqSelectOp.call] => n.fn@ SqSelectFn.nullif == if n.list@ n! else "" "" 0 ret end
                 [_] => "" "" 0 ret

@@ -1873,13 +1873,14 @@ you can read. The file keeps the newest thousand or two. With `--no-history` it 
 written. Delete the file to forget them. `--query` keeps nothing.
 
 A query is a `SELECT`: expressions, `WHERE`, `JOIN`, `LEFT JOIN`, `GROUP BY`, `HAVING`, `ORDER BY`,
-`LIMIT`, `OFFSET`, `DISTINCT`, `CASE`, `CAST`, `LIKE`, `GLOB`, `IN` with a list, `COLLATE`; `count`,
+`LIMIT`, `OFFSET`, `DISTINCT`, `CASE`, `CAST`, `LIKE`, `GLOB`, `IN` with a list, `COLLATE`; a `SELECT` inside
+another as a value, in `IN` and in `EXISTS`; `count`,
 `sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `char`, `coalesce`, `hex`, `ifnull`,
 `iif`, `instr`, `length`, `lower`, `ltrim`, `nullif`, `replace`, `round`, `rtrim`, `sign`, `substr`,
 `trim`, `typeof`, `unicode` and `upper`. Values, their comparison and collation, and the order of rows that are
 grouped are as in SQLite. `sqlite_schema` is a table too.
 
-What it does not have is an error that says so, never another answer: a `SELECT` in a `SELECT`,
+What it does not have is an error that says so, never another answer: a `SELECT` in `FROM`,
 `UNION`, `WITH`, windows, `RIGHT` and `FULL JOIN`, `USING`, parameters, views, virtual tables,
 `REGEXP`, functions of dates and of JSON. A blob is `LIKE` nothing; some builds of SQLite take it for
 a text.

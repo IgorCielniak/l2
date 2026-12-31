@@ -150,6 +150,14 @@ test-each "queries, without sqlite3"
     ( "SELECT substr('abc', -10000000001), substr('abc', 2, 10000000000)" "|bc\n" )
     ( "SELECT group_concat(tag, '+') FROM tag" "sf+sf+travel\n" )
     ( "SELECT x.id, y.id FROM author x, author y WHERE x.id < y.id" "1|2\n1|3\n2|3\n" )
+    ( "SELECT (SELECT max(price) FROM book), (SELECT id FROM book WHERE id > 7)" "20.0|NULL\n" )
+    ( "SELECT name FROM author a WHERE NOT EXISTS (SELECT 1 FROM book WHERE author = a.id)" "Nobody\n" )
+    ( "SELECT title FROM book WHERE id IN (SELECT book FROM tag WHERE tag = 'sf') AND author IN (SELECT id FROM author)" "Solaris\nFiasko, \"the\" last\n" )
+    ( "SELECT name, (SELECT count(*) FROM book b WHERE b.author = a.id) n, (SELECT title FROM book WHERE author = a.id ORDER BY id DESC LIMIT 1) FROM author a ORDER BY n DESC, 1" "Lem|2|Fiasko, \"the\" last\nTokarczuk|1|Flights\nNobody|0|NULL\n" )
+    ( "SELECT id FROM book b WHERE id = (SELECT max(id) FROM book WHERE author = b.author) ORDER BY id" "2\n3\n" )
+    ( "SELECT author FROM book GROUP BY author HAVING count(*) > (SELECT count(*) FROM author WHERE born IS NULL)" "1\n" )
+    ( "SELECT 1 WHERE NULL IN (SELECT 1 WHERE 0)" "" )
+    ( "SELECT 5 NOT IN (SELECT born FROM author), 1921 IN (SELECT born FROM author), ')' = (SELECT ')' /* ) */ )" "NULL|1|1\n" )
     let sql:str want:str in
         shelf let f:DbvFile in
             f sql want answers
@@ -161,7 +169,14 @@ end
 test-each "what is refused, and how it is said"
     ( "" "the statement is empty" )
     ( "DELETE FROM book" "only SELECT is supported" )
-    ( "SELECT (SELECT 1)" "SELECT" )
+    ( "SELECT (SELECT 1, 2)" "one column here, not 2" )
+    ( "SELECT 1 IN (SELECT * FROM book)" "one column here, not 5" )
+    ( "SELECT 1,\n  (SELECT id FROM\n book boo boo)" "3:11" )
+    ( "SELECT (SELECT nope FROM book) FROM author" "there is no column nope" )
+    ( "SELECT (SELECT a.nope FROM book) FROM author a" "the table a has no column nope" )
+    ( "SELECT (SELECT sum(a.id) FROM book) FROM author a" "nothing but columns of the SELECT around this one" )
+    ( "SELECT (SELECT id FROM book WHERE id = ?)" "more ? than values" )
+    ( "SELECT 1 FROM (SELECT 1)" "not supported in FROM" )
     ( "SELECT 1 UNION SELECT 2" "UNION" )
     ( "WITH x AS (SELECT 1) SELECT 1" "WITH" )
     ( "SELECT nope FROM book" "nope" )
@@ -241,12 +256,64 @@ word random-tables
     end
 end
 
+global inners               # so deep may SELECTs still stand in one another
+
+# A SELECT of one column in parentheses, with the columns around it in its
+# conditions.  first: only its first row counts, so that it needs an order.
+[*, sb:ptr, cols:str, deep:int | first:bool] -> [* | sb:ptr]
+word add-inner
+    inners @ 3 below let sb cols:str deep first was table in
+        inners was 1 - !
+        table match
+            [0] => "z.id|z.n|z.r|z.s|z.x" "p z" "z.id"
+            [1] => "z.n|z.s|z.r|z.rowid" "q z" "z.rowid"
+            [_] => "z.s|z.n|z.v" "k z" "z.s, z.n"
+        end
+        let mine:str from:str key:str in
+            # (some without the table's name: the inner one's come first)
+            4 below 0 == if mine "z." "" replace else mine str_copy end let mine:str in
+                mine "|" str_cat let half:str in half cols str_cat half str_free end let all:str in
+                    5 below let form in
+                        first form 2 == and if 3 form! end
+                        sb "(SELECT " strbuf_append sb!
+                        form match
+                            [0] => sb "count(*)" strbuf_append
+                            [1] => sb "min(|max(|count(|total(|count(DISTINCT " one-of all 2 add-expr ")" strbuf_append
+                            [_] => sb form 2 == if "DISTINCT " strbuf_append mine one-of else mine 2 add-expr end
+                        end
+                        " FROM " strbuf_append from strbuf_append sb!
+                        4 below match
+                            [0] =>
+                            [1] => sb " WHERE " strbuf_append mine one-of " = | > | <= " one-of cols one-of sb!
+                            [2] => sb " WHERE " strbuf_append mine one-of " = " strbuf_append cols one-of " AND " strbuf_append all 1 add-expr sb!
+                            [_] => sb " WHERE " strbuf_append all 1 add-expr sb!
+                        end
+                        form 3 >= if sb " ORDER BY " strbuf_append key strbuf_append "| DESC" one-of "| LIMIT 1| LIMIT 3| LIMIT 1 OFFSET 1| LIMIT 0" one-of sb! end
+                    end
+                    all str_free
+                end
+                mine str_free
+            end
+        end
+        inners was !
+        sb ")" strbuf_append
+    end
+end
+
 # An expression over the columns (between bars).
 [*, sb:ptr, cols:str | deep:int] -> [* | sb:ptr]
 word add-expr
     let sb cols:str deep in
         deep 3 > 3 below 0 == or if sb cols one-of ret end
         1 deep+!
+        inners @ 0 > and-if 4 below 0 == end if
+            4 below match
+                [0] => sb "(EXISTS |(NOT EXISTS " one-of cols deep 0 add-inner ")" strbuf_append
+                [1 | 2] => sb "(" strbuf_append cols deep add-expr " IN | NOT IN " one-of cols deep 0 add-inner ")" strbuf_append
+                [_] => sb cols deep 1 add-inner
+            end
+            ret
+        end
         15 below match
             [0] => sb add-value
             [1 | 2] => sb "(" strbuf_append cols deep add-expr 6 below if " + | - | * | / | % " one-of else " || " strbuf_append end cols deep add-expr ")" strbuf_append
@@ -423,8 +490,10 @@ word random-query
     end
 end
 
-test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 2 "UTF-8" ) ( 3 "UTF-16le" ) ( 4 "UTF-8" ) ( 5 "UTF-16be" ) ( 6 "UTF-8" )
-    let seed enc:str in
+test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" 0 ) ( 2 "UTF-8" 0 ) ( 3 "UTF-16le" 0 ) ( 4 "UTF-8" 0 ) ( 5 "UTF-16be" 0 ) ( 6 "UTF-8" 0 )
+    ( 7 "UTF-8" 1 ) ( 8 "UTF-16le" 1 ) ( 9 "UTF-8" 2 ) ( 10 "UTF-8" 2 )
+    let seed enc:str nested in
+        inners nested !
         sqlite3? not if "sqlite3 is not installed" skip-test end
         _sqt_rng seed xs64_init drop
         "rq.db" scratch-path let path:str in
@@ -444,7 +513,10 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 
                                 f one 0 answer let got:str in
                                     f one 1 answer got assert-str=
                                     # (a sum that is too large ends both)
-                                    want "rror" contains? got "error: " starts_with? and not if
+                                    want "rror" contains? got "error: " starts_with? and or-if
+                                        # (a sum of the columns around it alone)
+                                        nested got "SELECT around this one is not supported" contains? and
+                                    end not if
                                         got want streq not if one "\n" str_cat got str_cat "\nsqlite3:\n" str_cat want str_cat fail-test end
                                         1 same+!
                                     end
@@ -454,7 +526,7 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 
                         end
                     end
                 end
-                same 80 > 1 assert=
+                same nested if 40 else 80 end > 1 assert=
                 asked strlist_free sql strbuf_free f dbv_close
             end
         end

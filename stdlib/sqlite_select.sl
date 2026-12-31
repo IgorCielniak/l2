@@ -14,17 +14,19 @@
 #   end
 #
 # What it knows: SELECT [DISTINCT] of expressions, FROM tables with JOIN and
-# LEFT JOIN, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT and OFFSET.  The answers
-# are SQLite's: its types, comparisons, collations and conversions.  What it
-# does not know (a SELECT inside another, UNION, WITH, windows, dates) is an
-# error that says so, never another answer.
+# LEFT JOIN, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT and OFFSET, and a SELECT
+# inside another as a value, in IN and in EXISTS.  The answers are SQLite's: its
+# types, comparisons, collations and conversions.  What it does not know (a
+# SELECT in FROM, UNION, WITH, windows, dates) is an error that says so, never
+# another answer.
 #
 # sq_select reads the statement, sq_select_step works on the answer until the
 # time given (a monotonic_ns, SQ_SELECT_ALL: as long as it takes) and leaves 1
 # when it is there.  Between two steps
 # the file is not locked; when it was written to meanwhile, the query begins
 # anew, and after SQ_SELECT_PATIENCE times keeps the file locked (for reading) until
-# it has read it.  q.hold@ of 1 does that from the start.
+# it has read it.  q.hold@ of 1 does that from the start, and so does a SELECT
+# inside of the statement.
 #
 # A ? in the statement stands for the next value of the list that
 # sq_select_with is given: `db "... WHERE name = ?" vs sq_select_with`.  A text
@@ -35,7 +37,9 @@
 # index, or in the memory, where its rows are kept by the value they are looked
 # for by.  Groups, and what DISTINCT has seen, are kept there too.  A single table
 # is read in the order of an index when that saves the sorting, and only the
-# index when that has all the columns (__sqs_shorter).
+# index when that has all the columns (__sqs_shorter).  A SELECT inside another
+# is a query of its own (n.inner@); it is answered again only when a value it
+# takes from the outer one has changed.
 #
 # Errors are thrown: SQ_WRONG_STATEMENT for the statement, else those of
 # sqlite.sl.
@@ -157,6 +161,7 @@ enum SqSelectOp
     eq ne lt le gt ge is isnot
     like glob between among
     truth choice cast collate
+    inner outer                 # the answer of a SELECT inside; a column of the SELECT around this one
 end
 
 enum SqSelectFn
@@ -223,6 +228,11 @@ struct SqSelectNode
     field desc i64
     field nulls i64             # 1: first, 2: last
     field in_range i64          # a comparison: the ends of the walk see to it
+    # a SELECT inside
+    field inner SqSelect*       # the SELECT of an `inner`, or of an IN
+    field exists i64            # 1: only whether it has a row
+    field outer SqSelectNode*   # of an `outer`: the column's node there
+    field home SqTable*         # a column's table
 end
 
 # A table of the FROM.
@@ -358,7 +368,7 @@ struct SqSelect
     field skip i64              # rows to leave out
     field take i64              # rows to give, -1: all
     field capped i64            # 1: that is because of `most`
-    field given i64
+    field given_out i64
     field counting i64          # 1: only how many rows there are
     field nearest i64           # 1: only the first value that is not NULL
     field out i64               # 1: the columns have their group's values
@@ -378,6 +388,20 @@ struct SqSelect
     field pair ptr              # and for two values
     field nodes i64             # how deep the deepest expression is
     field bufs ptr              # the nodes' strbufs
+    # SELECTs in one another
+    field inners List(SqSelect)
+    field outside SqSelect*     # the one this stands in
+    field within i64            # how deep that is
+    field given List(SqSelectNode)   # the `outer` nodes: what is taken from there
+    field single i64            # 1: the first row is enough
+    field fresh i64             # 1: its answer is that for the values it was given last
+    field set SqSelectTable*    # of an IN: the values,
+    field nulls i64             # and whether NULL is among them
+    field kept ptr              # the rows of further tables, which stay from one answer to the next,
+    field kept_used i64         # their bytes,
+    field loaded i64            # and whether they are there
+    field order_terms ptr
+    field group_terms ptr
     field t1 ptr
     field t2 ptr
     field x SqValue
@@ -552,6 +576,38 @@ word __sqs_negated
     end
 end
 
+# A SELECT in parentheses: a statement of its own.  Its text has blanks for
+# what is before it, so that an error says where it is in the whole.
+[*, q:SqSelect | text:str] -> [* | i:SqSelect]
+word __sqs_inner
+    let q:SqSelect text:str in
+        q.within@ 20 > if "too many SELECTs inside one another" __sqs_wrong end
+        q.db@ "" q.values@ _sq_select_new let i:SqSelect in
+            q.inners@ i da_push q.inners!
+            q i.outside!  q.within@ 1 + i.within!
+            text.ptr q.sql@ drop - let before in
+                i.sql@ str_free
+                before text.len + strbuf_new let sb in
+                    before for n in sb q.sql@ drop n + u8@ '\n' == if '\n' else ' ' end strbuf_append_char drop end
+                    sb text strbuf_append strbuf_detach i.sql!
+                end
+            end
+            q.asked@ i.asked!
+            i __sqs_parse
+            i.asked@ q.asked!
+            i
+        end
+    end
+end
+
+# The node for a SELECT inside.
+[*, q:SqSelect, i:SqSelect | exists:bool] -> [* | n:SqSelectNode]
+word __sqs_inside
+    let q:SqSelect i:SqSelect exists in
+        q SqSelectOp.inner "" __sqs_named let n:SqSelectNode in i n.inner! exists n.exists! 1 i.single! n end
+    end
+end
+
 grammar _SqSelectSql with q:SqSelect
     skip ([' '\t\n\r\x0c]+ / "--" [^\n]* / "/*" (!"*/" .)* ("*/" / !.))*
     rule start = K_SELECT (K_DISTINCT { 1 q.distinct! } / K_ALL)? results
@@ -612,6 +668,7 @@ grammar _SqSelectSql with q:SqSelect
                   q a b SqSelectOp.between __sqs_node a! c a.c! m a.no! q a c __sqs_deepen }
             / K_LIKE b:relation e:escape? { q a b SqSelectOp.like __sqs_node a! e a.c! m a.no! e if q a e __sqs_deepen end }
             / K_GLOB b:relation { q a b SqSelectOp.glob __sqs_node a! m a.no! }
+            / K_IN i:inner { q a 0 as SqSelectNode SqSelectOp.among __sqs_node a! i a.inner! m a.no! }
             / K_IN l:members { q a 0 as SqSelectNode SqSelectOp.among __sqs_node a!
                   l.list@ a.list! l.count@ a.count! m a.no! q a l __sqs_deepen }
             / (K_REGEXP / K_MATCH) { "REGEXP and MATCH are not supported" peg peg_fail }
@@ -619,8 +676,10 @@ grammar _SqSelectSql with q:SqSelect
         )* { a }
     rule negated -> int = K_NOT { 1 }
     rule escape -> SqSelectNode = K_ESCAPE relation
-    rule members -> SqSelectNode = "(" K_SELECT { "a SELECT inside another is not supported" peg peg_fail q __sqs_null }
-        / "(" exprs ")" / "(" ")" { q __sqs_null }
+    rule inner -> SqSelect = "(" &K_SELECT x:<balanced> ")" { q x __sqs_inner }
+    rule balanced = (text { drop drop } / quoted { drop drop } / "(" balanced ")" / plainly)*
+    token plainly = (!"--" !"/*" !['\''] !['"'] !['`'] !['['] [^()])+
+    rule members -> SqSelectNode = "(" exprs ")" / "(" ")" { q __sqs_null }
         / name { drop drop "IN takes a list in parentheses here" peg peg_fail q __sqs_null }
     rule relation -> SqSelectNode = a:bits (
           "<=" b:bits { q a b SqSelectOp.le __sqs_node a! }
@@ -653,14 +712,14 @@ grammar _SqSelectSql with q:SqSelect
     rule primary "a value" -> SqSelectNode = K_NULL { q __sqs_null }
         / case
         / K_CAST "(" a:expr K_AS t:type ")" { q a 0 as SqSelectNode SqSelectOp.cast __sqs_node let n:SqSelectNode in t n.name! n end }
-        / K_EXISTS { "a SELECT inside another is not supported" peg peg_fail q __sqs_null }
+        / K_EXISTS i:inner { q i 1 __sqs_inside }
         / d:hexadecimal {
             d.len 16 > if "a hexadecimal number has up to 16 digits" peg peg_fail end
             q d __sqs_digits __sqs_int }
         / d:number { q d __sqs_number let n:SqSelectNode in d n.name! n end }
         / d:blob { d.len 1 band if "a blob has two digits for each byte" peg peg_fail end q d __sqs_blob }
         / s:string { q s __sqs_text }
-        / "(" K_SELECT { "a SELECT inside another is not supported" peg peg_fail q __sqs_null }
+        / i:inner { q i 0 __sqs_inside }
         / "(" expr ")"
         / f:name "(" n:call_new (K_DISTINCT { 1 n.distinct! })? ("*" { q SqSelectOp.star "" __sqs_named n.a! } / a:expr { q n a __sqs_add } ("," b:expr { q n b __sqs_add })* { })?
           ")" ((K_FILTER "(") { "FILTER is not supported" peg peg_fail })?
@@ -752,9 +811,21 @@ grammar _SqSelectSql with q:SqSelect
     token K_INDEXED "INDEXED" = ~"indexed" !letter
 end
 
+# Reads q.sql@.
+[* | q:SqSelect] -> [*]
+word __sqs_parse
+    let q:SqSelect in
+        q.sql@ q _SqSelectSql.parse let problem:str in problem nip if problem __sqs_fail end end
+        q.nodes@ 900 > if "the expression is nested too deeply" __sqs_wrong end
+        q.sources@ da_len SQ_SELECT_TABLES > if "too many tables" __sqs_wrong end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  What the names mean
 # ---------------------------------------------------------------------------
+
+const _SQS_OUTER 0x100000000    # among a node's tables: a value of the SELECT around this one
 
 const _SQS_ALIAS 1              # the name of a result can be used here
 const _SQS_SUMS 2               # and a count, sum ...
@@ -831,7 +902,7 @@ word __sqs_needs
         q source __sqs_table let s:SqSelectSource in
             s.table@ let t:SqTable in
                 col t.rowid@ == t.keyed@ not and if SQ_ROWID col! end
-                SqSelectOp.column n.op!  source n.source!  col n.col!  1 source shl n.refs!
+                SqSelectOp.column n.op!  source n.source!  col n.col!  1 source shl n.refs!  t n.home!
                 col SQ_ROWID == if
                     SqAffinity.integer as int n.affinity!
                     t.rowid@ 0 >= if t t.rowid@ sq_column_at SqColumn.name@ else "rowid" end n.name!
@@ -847,10 +918,11 @@ word __sqs_needs
     end
 end
 
-# The node for a name: a column, a result, true or false.
-[*, q:SqSelect, n:SqSelectNode | mode:int] -> [* | n:SqSelectNode]
-word __sqs_column
-    0 0 0 0 let q:SqSelect n:SqSelectNode mode found source col tables in
+# How many of the tables in FROM have the column, the last of these and its
+# number there, and how many tables have that name.
+[*, q:SqSelect | n:SqSelectNode] -> [*, tables:int, source:int, col:int | found:int]
+word __sqs_where
+    0 0 0 0 let q:SqSelect n:SqSelectNode found source col tables in
         q.sources@ da_len for i in
             q i __sqs_table let s:SqSelectSource in
                 n.of@ let of:str in of.len 0 == of s.alias@ streq_ci or end if
@@ -870,10 +942,54 @@ word __sqs_column
                 end
             end
         end
+        tables source col found
+    end
+end
+
+# The node for a column of a SELECT around this one, 0: they have none of that name.
+[*, q:SqSelect | n:SqSelectNode] -> [* | g:SqSelectNode]
+word __sqs_outward
+    dup SqSelectNode.name@ let q:SqSelect n:SqSelectNode name:str in
+        q.outside@ let o:SqSelect in
+            o 0 == if 0 as SqSelectNode ret end
+            o n __sqs_where let tables source col found in
+                tables drop
+                found 1 > if name "%s: more than one table has this column; write table.column" sprintf __sqs_fail end
+                found if
+                    o SqSelectOp.column name __sqs_named let y:SqSelectNode in o source col y __sqs_needs 1 y.ready! y end
+                else
+                    n.of@ nip 0 == o.results@ 0 != and if
+                        o.results@ SqSelectNode.list@ let r:SqSelectNode in
+                            while r do
+                                r.alias@ name streq_ci if name "%s is the name of a result of the SELECT around this one: write what it stands for" sprintf __sqs_fail end
+                                r.next@ r!
+                            end
+                        end
+                    end
+                    o n __sqs_outward
+                end let y:SqSelectNode in
+                    y 0 == if y ret end
+                    q SqSelectOp.outer name __sqs_named let g:SqSelectNode in
+                        n.of@ g.of!  y g.outer!  y.affinity@ g.affinity!  y.how@ g.how!  _SQS_OUTER g.refs!  1 g.ready!
+                        q.given@ g da_push q.given!
+                        g
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The node for a name: a column, a result, true or false.
+[*, q:SqSelect, n:SqSelectNode | mode:int] -> [* | n:SqSelectNode]
+word __sqs_column
+    let q:SqSelect n:SqSelectNode mode in q n __sqs_where let tables source col found in
         found 1 > if n.name@ "%s: more than one table has this column; write table.column" sprintf __sqs_fail end
         found if q source col n __sqs_needs n ret end
         n.of@ let of:str in
             of.len if
+                q n __sqs_outward let g:SqSelectNode in g if g ret end end
+                q.outside@ let o:SqSelect in while o do o n __sqs_where 2drop drop tables max tables! o.outside@ o! end end
                 tables if of n.name@ else 0 "" end let a:str b:str in
                     tables if a b "the table %s has no column %s" sprintf else of "there is no table %s in FROM" sprintf end __sqs_fail
                 end
@@ -897,6 +1013,7 @@ word __sqs_column
                 end
             end
         end
+        q n __sqs_outward let g:SqSelectNode in g if g ret end end
         n.quoted@ not if
             n.name@ "true" streq_ci if q 1 __sqs_int ret end
             n.name@ "false" streq_ci if q 0 __sqs_int ret end
@@ -904,7 +1021,7 @@ word __sqs_column
         n.quoted@ if n.name@ "there is no column \"%s\" (a text is written in single quotes)"
         elif q.sources@ da_len 0 == if n.name@ "there is no column %s: there is no FROM"
         else n.name@ "there is no column %s" end sprintf __sqs_fail
-    end
+    end end
 end
 
 # Which function the call is, and whether it has the arguments for it.
@@ -999,7 +1116,7 @@ word __sqs_resolve
         n.op@ is? [SqSelectOp.is | SqSelectOp.isnot] if
             n.b@ let b:SqSelectNode in
                 # (for SQLite x IN () is the word false itself)
-                b.op@ SqSelectOp.among == if b.count@ 0 == if
+                b.op@ SqSelectOp.among == if b.count@ 0 == b.inner@ 0 == and if
                     q b.no@ __sqs_int n.b!  n.op@ SqSelectOp.isnot == n.no!  SqSelectOp.truth n.op!
                 end end
                 b.op@ SqSelectOp.column == if
@@ -1013,6 +1130,7 @@ word __sqs_resolve
             end
         end
         q n.a@ mode __sqs_resolve n.a!  q n.b@ mode __sqs_resolve n.b!  q n.c@ mode __sqs_resolve n.c!
+        n.inner@ if n n.inner@ __sqs_know end
         0 n.list@ 0 let before:SqSelectNode arg:SqSelectNode next:SqSelectNode in
             while arg do
                 arg.next@ next!
@@ -1039,10 +1157,16 @@ word __sqs_resolve
                 [SqSelectOp.between] =>
                     a.affinity@ b.affinity@ __sqs_as n.as!  a b __sqs_by n.by!
                     a.affinity@ n.c@ SqSelectNode.affinity@ __sqs_as n.as_too!  a n.c@ __sqs_by n.by_too!
-                [SqSelectOp.among] =>
+                [SqSelectOp.among] => n.inner@ if
+                        # (x IN (SELECT y) compares as x = y)
+                        n.inner@ SqSelect.results@ SqSelectNode.list@ let y:SqSelectNode in
+                            a.affinity@ y.affinity@ __sqs_as n.as!  a y __sqs_by n.by!
+                        end
+                    else
                     a.affinity@ SQ_SELECT_NONE __sqs_as n.as!
                     # (SQLite makes x = y of x IN (y))
                     n.count@ 1 == and-if n.list@ SqSelectNode.refs@ 0 == end if a n.list@ __sqs_by else a.how@ __sqs_how end n.by!
+                    end
                 [SqSelectOp.call | SqSelectOp.sums] =>
                     n.fn@ let fn in
                         fn is? [SqSelectFn.min | SqSelectFn.max | SqSelectFn.least | SqSelectFn.greatest | SqSelectFn.nullif] n.distinct@ or if
@@ -1052,9 +1176,26 @@ word __sqs_resolve
                 [_] =>
             end
         end
-        n.op@ SqSelectOp.sums == if 1 n.has_sums! q.sums@ n da_push q.sums! end
+        n.op@ SqSelectOp.sums == if
+            # (SQLite makes it one of the outer SELECT)
+            n.refs@ _SQS_OUTER == if n.name@ "%s: a count or sum of nothing but columns of the SELECT around this one is not supported" sprintf __sqs_fail end
+            1 n.has_sums! q.sums@ n da_push q.sums!
+        end
         1 n.ready!
         n
+    end
+end
+
+# What the names in the SELECT inside mean, and what that makes of its node.
+[*, n:SqSelectNode | i:SqSelect] -> [*]
+word __sqs_know
+    let n:SqSelectNode i:SqSelect in
+        i __sqs_names
+        n.exists@ not i.width@ 1 != and if i.width@ "a SELECT inside another gives one column here, not %d" sprintf __sqs_fail end
+        i.given@ da_len for k in
+            i.given@ k da_get SqSelectNode.outer@ SqSelectNode.refs@ n.refs@ bor n.refs!
+        end
+        n.op@ SqSelectOp.inner == n.exists@ not and if i.results@ SqSelectNode.list@ SqSelectNode.affinity@ n.affinity! end
     end
 end
 
@@ -1876,6 +2017,7 @@ word __sqs_eval
     let q:SqSelect n:SqSelectNode in
         n.op@ let op:SqSelectOp in
             op SqSelectOp.value == if ret end
+            op SqSelectOp.outer == if ret end
             op is? [SqSelectOp.column | SqSelectOp.sums] if q.out@ if ret end q n __sqs_read ret end
             op SqSelectOp.eq >= op SqSelectOp.isnot <= and if
                 q n.a@ __sqs_v q n.b@ __sqs_v let a:SqValue b:SqValue in
@@ -1904,6 +2046,7 @@ word __sqs_eval
                         let t u in t 0 == u 0 == or if 0 elif t 2 == u 2 == or if 2 else 1 end n __sqs_flag! end
                     end
                 [SqSelectOp.among] =>
+                    n.inner@ if q n __sqs_in n __sqs_flag! ret end
                     n.count@ 0 == if 0 n __sqs_flag! ret end
                     q n.a@ __sqs_v 0 n.list@ let a:SqValue t arg:SqSelectNode in
                         while arg do
@@ -1954,6 +2097,12 @@ word __sqs_eval
                 [SqSelectOp.call] =>
                     n.list@ let arg:SqSelectNode in while arg do q arg __sqs_eval arg.next@ arg! end end
                     q n __sqs_call
+                [SqSelectOp.inner] =>
+                    q n __sqs_answered let i:SqSelect in
+                        n.exists@ if i.rows@ da_len 0 != n __sqs_int!
+                        elif i.rows@ da_len if i.rows@ 0 da_get __sqs_cells as SqValue n __sqs_value!
+                        else n __sqs_null! end
+                    end
                 [_] =>
             end
         end
@@ -2035,8 +2184,8 @@ end
 [*, q:SqSelect | keys:int] -> [* | t:SqSelectTable]
 word __sqs_table_new
     let q:SqSelect keys in
-        q.keep@ SqSelectTable.size arena_zalloc as SqSelectTable let t:SqSelectTable in
-            keys t.keys!  q.keep@ keys 1 + 8 * arena_zalloc t.how!
+        q.arena@ SqSelectTable.size arena_zalloc as SqSelectTable let t:SqSelectTable in
+            keys t.keys!  q.arena@ keys 1 + 8 * arena_zalloc t.how!
             256 t.room!  4096 halloc t.slots!  t.slots@ 4096 memzero
             t
         end
@@ -2646,6 +2795,16 @@ word __sqs_group_end
     end
 end
 
+# Takes everything out of it.
+[* | t:SqSelectTable] -> [*]
+word __sqs_table_clear
+    let t:SqSelectTable in
+        t 0 == or-if t.count@ 0 == end if ret end
+        t.room@ 256 > if t.slots@ hfree  256 t.room!  4096 halloc t.slots! end
+        t.slots@ 4096 memzero  0 t.count!
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  How the tables are read
 # ---------------------------------------------------------------------------
@@ -2990,9 +3149,9 @@ end
 word __sqs_turned?
     let q:SqSelect conds in
         q 0 conds __sqs_part q 1 conds __sqs_part let a:SqSelectLoop b:SqSelectLoop in
-            q a conds 0 __sqs_reach 2 >= q b conds 0 __sqs_reach 2 >= let a_found b_found in
+            q a conds _SQS_OUTER __sqs_reach 2 >= q b conds _SQS_OUTER __sqs_reach 2 >= let a_found b_found in
                 0 a.index! 0 b.index!
-                q b conds 1 __sqs_reach q a conds 2 __sqs_reach let ab ba in
+                q b conds _SQS_OUTER 1 bor __sqs_reach q a conds _SQS_OUTER 2 bor __sqs_reach let ab ba in
                     a_found ab 2 >= and if 0 ret end
                     b_found ba 2 >= and if 1 ret end
                     ab ba or 0 == if 0 ret end
@@ -3032,7 +3191,7 @@ word __sqs_plan
         end
         count for i in q turned if 1 i - else i end __sqs_loop drop end
         # each condition is looked at as soon as its tables are on a row
-        0 0 let before coming in
+        _SQS_OUTER 0 let before coming in
             count for i in
                 q.loops@ i da_get let l:SqSelectLoop in
                     q l.source@ __sqs_table let s:SqSelectSource in
@@ -3084,7 +3243,7 @@ word __sqs_plan
                                     0 l.index!
                                     l.loads@ l.conds@ me __sqs_own l.loads!
                                     s.left@ not if l.loads@ l.after@ me __sqs_own l.loads! end
-                                    q.keep@ s.table@ sq_column_count 1 + 8 * arena_zalloc s.slots!
+                                    q.arena@ s.table@ sq_column_count 1 + 8 * arena_zalloc s.slots!
                                     # (a row's first cell is its key)
                                     s.used@ da_len for k in
                                         s.used@ k da_get let col in s.slots@ col 0 < if s.table@ sq_column_count else col end 8 * + k 1 + ! end
@@ -3495,7 +3654,11 @@ word __sqs_drop
         end
         q.sources@ da_len for i in q i __sqs_table SqSelectSource.used@ let used in used if used da_free end end end
         q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.table@ __sqs_table_free n.numbers@ __sqs_table_free end end
-        q.seen_rows@ __sqs_table_free  q.group_table@ __sqs_table_free
+        q.seen_rows@ __sqs_table_free  q.group_table@ __sqs_table_free  q.set@ __sqs_table_free
+        q.inners@ da_len for i in q.inners@ i da_get sq_select_free end
+        q.inners@ da_clear drop  q.given@ da_clear drop
+        q.kept@ if q.kept@ arena_free 0 q.kept! end
+        0 q.set! 0 q.nulls! 0 q.kept_used! 0 q.loaded! 0 q.fresh! 0 q.order_terms! 0 q.group_terms!
         q.bufs@ da_len for i in q.bufs@ i da_get strbuf_free end
         q.sort@ __sqs_sort_free
         q.loops@ da_clear drop  q.sources@ da_clear drop  q.sums@ da_clear drop  q.bufs@ da_clear drop
@@ -3504,7 +3667,7 @@ word __sqs_drop
         q.arena@ arena_reset drop  q.store@ arena_reset drop  q.keep@ arena_reset drop
         0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
         0 q.distinct! 0 q.results! 0 q.where! 0 q.groups! 0 q.having! 0 q.orders! 0 q.limit! 0 q.offset!
-        0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
+        0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
         -1 q.first_of! -1 q.take!  SqSelectPhase.begin q.phase!
     end
 end
@@ -3515,6 +3678,7 @@ word sq_select_free
         q __sqs_drop
         q.held@ if q.db@ sq_release end
         q.loops@ da_free q.sources@ da_free q.sums@ da_free q.bufs@ da_free q.bare@ da_free q.group_list@ da_free q.rows@ da_free
+        q.inners@ da_free q.given@ da_free
         q.names@ strlist_free  q.sql@ str_free
         q.arena@ arena_free q.store@ arena_free q.keep@ arena_free
         q.t1@ strbuf_free q.t2@ strbuf_free
@@ -3530,6 +3694,9 @@ word __sqs_bares
         n.op@ SqSelectOp.sums == if ret end
         n.op@ SqSelectOp.column == if q.bare@ n da_find 0 < if q.bare@ n da_push q.bare! end ret end
         q n.a@ __sqs_bares q n.b@ __sqs_bares q n.c@ __sqs_bares
+        n.inner@ if
+            n.inner@ SqSelect.given@ let given in given da_len for i in q given i da_get SqSelectNode.outer@ __sqs_bares end end
+        end
         n.list@ let arg:SqSelectNode in while arg do q arg __sqs_bares arg.next@ arg! end end
     end
 end
@@ -3558,10 +3725,16 @@ word _sq_select_read
     let q:SqSelect in
         q __sqs_drop
         q __sqs_opening
-        q.sql@ q _SqSelectSql.parse let problem:str in problem nip if problem __sqs_fail end end
+        q __sqs_parse
         q.values@ if q.values@ SqValues.count@ q.asked@ > if "there are more values than ?" __sqs_wrong end end
-        q.nodes@ 900 > if "the expression is nested too deeply" __sqs_wrong end
-        q.sources@ da_len SQ_SELECT_TABLES > if "too many tables" __sqs_wrong end
+        q __sqs_names
+    end
+end
+
+# Looks up what the names in the statement mean.
+[* | q:SqSelect] -> [*]
+word __sqs_names
+    let q:SqSelect in
         q.db@ let db:Sqlite in
             q.sources@ da_len for i in
                 q i __sqs_table let s:SqSelectSource in
@@ -3617,6 +3790,20 @@ end
 word __sqs_prepare
     let q:SqSelect in
         q _sq_select_read
+        q __sqs_ways
+        q.inners@ da_len if 1 q.hold! end
+        q.db@ _sq_stamp q.stamp!
+    end
+end
+
+# Says how the statement is answered.
+[* | q:SqSelect] -> [*]
+word __sqs_ways
+    let q:SqSelect in
+        # (one in an expression that was found not to matter)
+        q.width@ 0 == if ret end
+        # (those inside first: their answers can say where a walk begins)
+        q.inners@ da_len for i in q.inners@ i da_get __sqs_ways end
         q.grouping@ if
             q.results@ SqSelectNode.list@ let r:SqSelectNode in while r do q r __sqs_bares r.next@ r! end end
             q q.having@ __sqs_bares
@@ -3648,7 +3835,6 @@ word __sqs_prepare
         1 + SqValue.size * arena_zalloc q.cells!
         q.arena@ SqValue.size 2 * arena_zalloc q.pair!
         SqSelectPhase.begin q.phase!
-        q.db@ _sq_stamp q.stamp!
     end
 end
 
@@ -3661,6 +3847,7 @@ word _sq_select_new
             q SqSelect.size memzero
             db q.db!  sql str_copy q.sql!  values q.values!
             4 da_new q.loops! 4 da_new q.sources! 4 da_new q.sums! 4 da_new q.bufs! 4 da_new q.bare! 4 da_new q.group_list! 64 da_new q.rows!
+            2 da_new q.inners! 2 da_new q.given!
             strlist_new q.names!
             4096 arena_new_heap q.arena! 65536 arena_new_heap q.store! 65536 arena_new_heap q.keep!
             64 strbuf_new q.t1! 64 strbuf_new q.t2!
@@ -3841,12 +4028,12 @@ word __sqs_give
             q.orders@ SqSelectNode.list@ n!
             while n do q n __sqs_v q.cells@ i __sqs_cell __sqs_copy 1 i+! n.next@ n! end
         else
-            q.take@ q.given@ == if 0 ret end
+            q.take@ q.given_out@ == if 0 ret end
             q.skip@ if -1 q.skip+! 1 ret end
         end
         q.rows@ q q.store@ q.cells@ i __sqs_keep da_push q.rows!
-        1 q.given+!
-        q.orders@ or-if q.given@ q.take@ != end
+        1 q.given_out+!
+        q.orders@ or-if q.given_out@ q.take@ != end
     end
 end
 
@@ -3926,6 +4113,7 @@ word __sqs_load
     0 let q:SqSelect l:SqSelectLoop until steps in
         q l.source@ __sqs_table let s:SqSelectSource in
             l.walk@ 0 == if q l __sqs_open end
+            q.kept@ 0 == if 65536 arena_new_heap q.kept! end
             while l.walk@ sq_next do
                 1 s.serial+!  1 q.seen+!
                 q l.loads@ __sqs_hold? if
@@ -3941,7 +4129,7 @@ word __sqs_load
                         s.used@ da_len for i in
                             s.walk@ s.used@ i da_get q.cells@ i 1 + __sqs_cell _sq_get_to
                         end
-                        q q.keep@ q.cells@ s.used@ da_len 1 + __sqs_keep let row:SqSelectRow in
+                        q q.kept@ q.cells@ s.used@ da_len 1 + __sqs_keep let row:SqSelectRow in
                             l.way@ SqSelectWay.hash == if
                                 l.table@ row __sqs_cells __sqs_table_hash let h in
                                     l.table@ row __sqs_cells h __sqs_table_find let old:SqSelectRow in
@@ -4012,6 +4200,7 @@ word __sqs_begin
         q.most@ if
             q.take@ 0 < q.take@ q.most@ > or if q.most@ 1 + q.take!  1 q.capped! end
         end
+        q.single@ q.take@ 0 != and if 1 q.take! end
         q.sources@ da_len 0 == if
             # one row of no table
             q.where@ if q q.where@ __sqs_v __sqs_truth 1 == else 1 end if
@@ -4020,7 +4209,7 @@ word __sqs_begin
             q.grouping@ if SqSelectPhase.grouped else SqSelectPhase.sort end q.phase!
             ret
         end
-        1 q.loading!
+        q.loaded@ if q.loops@ da_len else 1 end q.loading!
         SqSelectPhase.load q.phase!
     end
 end
@@ -4028,7 +4217,9 @@ end
 [* | q:SqSelect] -> [* | terms:ptr]
 word __sqs_order_terms
     let q:SqSelect in
+        q.order_terms@ if q.order_terms@ ret end
         q.arena@ q.orders@ SqSelectNode.count@ SqSelectTerm.size * arena_zalloc let terms in
+            terms q.order_terms!
             q.orders@ SqSelectNode.list@ 0 let n:SqSelectNode i in
                 while n do
                     terms i SqSelectTerm.size * + as SqSelectTerm let t:SqSelectTerm in
@@ -4091,6 +4282,7 @@ word __sqs_run
                         end
                         1 q.loading+!
                     end
+                    q.loaded@ not if 1 q.loaded! q.used@ q.kept_used! end
                     0 q.level!  q q.loops@ 0 da_get __sqs_begin_loop
                     SqSelectPhase.scan q.phase!
                 [SqSelectPhase.scan] =>
@@ -4119,7 +4311,8 @@ word __sqs_run
                     # in the order of their keys, as SQLite gives them
                     q.groups@ if
                         q.sort@ 0 == if
-                            q.arena@ q.groups@ SqSelectNode.count@ SqSelectTerm.size * arena_zalloc let terms in
+                            q.group_terms@ if q.group_terms@ else q.arena@ q.groups@ SqSelectNode.count@ SqSelectTerm.size * arena_zalloc end let terms in
+                                terms q.group_terms!
                                 q.groups@ SqSelectNode.count@ for i in
                                     terms i SqSelectTerm.size * + as SqSelectTerm let t:SqSelectTerm in i t.cell! q.group_table@ SqSelectTable.how@ i 8 * + @ t.how! end
                                 end
@@ -4163,6 +4356,108 @@ word __sqs_run
     end
 end
 
+# ---------------------------------------------------------------------------
+#  A SELECT inside another
+# ---------------------------------------------------------------------------
+
+# Forgets the answer, not how it is found: it begins anew.
+[* | q:SqSelect] -> [*]
+word __sqs_again
+    let q:SqSelect in
+        q.loops@ da_len for i in q.loops@ i da_get let l:SqSelectLoop in q l __sqs_walk_free 0 l.on! 0 l.row! end end
+        q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.table@ __sqs_table_clear n.numbers@ __sqs_table_clear 0 n.seen! end end
+        q.seen_rows@ __sqs_table_clear  q.group_table@ __sqs_table_clear  q.set@ __sqs_table_clear
+        q.sort@ __sqs_sort_free 0 q.sort!
+        q.group_list@ da_clear drop  q.rows@ da_clear drop
+        q.store@ arena_reset drop  q.keep@ arena_reset drop
+        0 q.seen_last! 0 q.group_on! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.level! 0 q.nulls!
+        -1 q.take!  q.kept_used@ q.used!  SqSelectPhase.begin q.phase!
+    end
+end
+
+# Whether the value is another than the one the node has; the node has it then.
+[*, q:SqSelect, n:SqSelectNode | v:SqValue] -> [* | bool]
+word __sqs_other?
+    let q:SqSelect n:SqSelectNode v:SqValue in
+        v.kind@ SqKind.text >= let text in
+            v.kind@ n.value.kind@ == and-if text if v.v@ as ptr v.n@ n.value.v@ as ptr n.value.n@ streq else v.v@ n.value.v@ == end end if 0 ret end
+            v n __sqs_value!
+            # (its own copy: the row that it is of goes on)
+            text if q n __sqs_sb v.v@ as ptr v.n@ strbuf_append strbuf_str n.value.n! n.value.v! end
+        end
+        1
+    end
+end
+
+# The SELECT of the node, with its answer for the rows the outer one is on.
+[*, q:SqSelect | n:SqSelectNode] -> [* | i:SqSelect]
+word __sqs_answered
+    dup SqSelectNode.inner@ dup SqSelect.fresh@ let q:SqSelect n:SqSelectNode i:SqSelect fresh in
+        i.given@ da_len for k in
+            i.given@ k da_get let g:SqSelectNode in i g q g.outer@ __sqs_v __sqs_other? if 0 fresh! end end
+        end
+        fresh if i ret end
+        0 i.fresh!
+        i __sqs_again
+        i SQ_SELECT_ALL __sqs_run drop
+        n.op@ SqSelectOp.among == if i n __sqs_gather end
+        1 i.fresh!
+        i
+    end
+end
+
+# The value as IN compares it.
+[*, q:SqSelect, v:SqValue | as:int] -> [*]
+word __sqs_become
+    let q:SqSelect v:SqValue as_ in
+        as_ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply
+        elif as_ SqAffinity.text as int == if q v q.t1@ __sqs_textual end
+    end
+end
+
+# Puts the values of the answer where IN finds them.
+[*, i:SqSelect | n:SqSelectNode] -> [*]
+word __sqs_gather
+    let i:SqSelect n:SqSelectNode in
+        i.set@ 0 == if i 1 __sqs_table_new i.set! i.set@ SqSelectTable.how@ n.by@ ! end
+        i.rows@ da_len for k in
+            i.rows@ k da_get __sqs_cells as SqValue i.pair@ as SqValue let v:SqValue key:SqValue in
+                v.kind@ SqKind.null == if 1 i.nulls!
+                else
+                    v key __sqs_copy
+                    i key n.as@ __sqs_become
+                    i.set@ i.pair@ __sqs_table_hash let h in
+                        i.set@ i.pair@ h __sqs_table_find 0 == if i.set@ i i.keep@ i.pair@ 1 __sqs_keep h __sqs_table_add end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# x IN (SELECT ...): 0, 1, or 2 for NULL.
+[*, q:SqSelect | n:SqSelectNode] -> [* | t:int]
+word __sqs_in
+    let q:SqSelect n:SqSelectNode in
+        q n __sqs_answered let i:SqSelect in
+            i.rows@ da_len 0 == if 0 ret end
+            q n.a@ __sqs_v i.pair@ as SqValue __sqs_copy
+            i.pair@ SqValue.kind@ SqKind.null == if 2 ret end
+            i i.pair@ as SqValue n.as@ __sqs_become
+            i.set@ i.pair@ i.set@ i.pair@ __sqs_table_hash __sqs_table_find if 1 elif i.nulls@ if 2 else 0 end
+        end
+    end
+end
+
+# Frees every walk, those of the SELECTs inside too.
+[* | q:SqSelect] -> [*]
+word __sqs_stop
+    let q:SqSelect in
+        q.loops@ da_len for i in q.loops@ i da_get let l:SqSelectLoop in q l __sqs_walk_free end end
+        q.inners@ da_len for i in q.inners@ i da_get __sqs_stop end
+    end
+end
+
 [* | q:SqSelect] -> [*]
 word __sqs_let_go let q:SqSelect in q.held@ if 0 q.held! q.db@ sq_release end end end
 
@@ -4171,10 +4466,11 @@ word __sqs_let_go let q:SqSelect in q.held@ if 0 q.held! q.db@ sq_release end en
 word sq_select_step
     let q:SqSelect until in
         q.phase@ SqSelectPhase.done == if 1 ret end
-        q.phase@ SqSelectPhase.cut <= if
+        # (what is inside is read as long as there are rows to give)
+        q.phase@ SqSelectPhase.cut <= q.inners@ da_len or if
             q.held@ not if q.db@ sq_hold 1 q.held! end
             defer on-failure
-                q.loops@ da_len for i in q.loops@ i da_get let l:SqSelectLoop in q l __sqs_walk_free end end
+                q __sqs_stop
                 q __sqs_let_go
             end
             q.db@ _sq_stamp q.stamp@ != if
@@ -4185,7 +4481,7 @@ word sq_select_step
             end
             q __sqs_resume
             q until __sqs_run let done in
-                q.phase@ SqSelectPhase.cut > if q __sqs_let_go
+                q.phase@ SqSelectPhase.cut > done q.inners@ da_len 0 == or and if q __sqs_let_go
                 elif q.hold@ not if q __sqs_pause q __sqs_let_go end
                 done
             end

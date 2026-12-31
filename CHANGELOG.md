@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - highlight.sl: source code as HTML with its keywords, strings, comments, names and more in spans, for 31 languages (`highlight_html`, `highlight_lines`), and which language a file is in (`language_of`). `language NAME ... end` adds one in some lines. See [docs/reference/stdlib.md](docs/reference/stdlib.md#source-code-as-html-highlightsl).
+- sqlite_select.sl, and `query`, `sq_select`, UPDATE and DELETE with it: a SELECT inside another, as a value, in `IN (SELECT ...)` and in `EXISTS`, with columns of the outer one.
 - The values of a literal format are checked: `n name "%s: %d" printf` with the two in the wrong order is told while compiling (it read a number as an address).
 - markdown.sl: `markdown_html` makes HTML of Markdown (CommonMark and what GitHub adds) that is safe to show on a site, whoever wrote the text. See [docs/reference/stdlib.md](docs/reference/stdlib.md#markdown-markdownsl).
 - sqlite_tables.sl: `table NAME of STRUCT` makes a table of a SQLite file from a struct, with words that add, get, change and delete its rows, and `tables_ready` brings an older file up to date. `query NAME(VALUES) -> RESULT` makes a word of a statement; its tables, columns and types are checked while compiling. See [docs/reference/stdlib.md](docs/reference/stdlib.md#tables-from-structs-sqlite_tablessl).

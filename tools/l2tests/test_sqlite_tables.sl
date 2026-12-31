@@ -111,6 +111,13 @@ end
 query repo-ids -> List(RepoId)
     SELECT id FROM repos ORDER BY id DESC
 end
+query idle(least:int) -> List(User)
+    SELECT * FROM users u WHERE NOT EXISTS (SELECT * FROM repos WHERE owner = u.id AND stars >= {least}) ORDER BY id
+end
+query best(who:str) -> List(Repo)
+    SELECT * FROM repos r WHERE owner IN (SELECT id FROM users WHERE name = {who})
+        AND stars = (SELECT max(stars) FROM repos WHERE owner = r.owner)
+end
 query braces -> str
     SELECT '{ {{name} "q" \ -- ''x' FROM users LIMIT 1
 end
@@ -242,6 +249,9 @@ test "queries: lists, a row, single values"
                 db ann mean 1.5 f== assert-true  db 9 as UserId mean 0.0 f== assert-true
                 db 2 as RepoId vis-of Vis.closed assert=
                 db repo-ids let l:List(RepoId) in l da_len 3 assert=  l 0 da_get as int 3 assert= end
+                db 3 idle let l:List(User) in l da_len 1 assert=  l 0 da_get let u:User in u.id@ bob assert= end end
+                db 4 idle da_len 1 assert=  db 0 idle da_len 0 assert=  db 10 idle da_len 2 assert=
+                db "Ann" best let l:List(Repo) in l da_len 1 assert=  l 0 da_get let r:Repo in r.name@ "l2" assert-str= end end
                 db braces "{ {name} \"q\" \\ -- 'x" assert-str=
             end
         end
@@ -449,6 +459,9 @@ test-each "wrong queries"
     ( "query qq(id:BId) -> A\n    SELECT * FROM aa WHERE id = {id}\nend" "aa.id, a AId, is compared with a value that is a BId" "2:34" )
     ( "query qq -> A\n    SELECT * FROM aa WHERE n = {\"x\"}\nend" "aa.n, a int, is compared with a value that is a str" "2:33" )
     ( "query qq -> List(L)\n    SELECT aa.name FROM aa JOIN bb ON bb.id = aa.id\nend" "bb.id, a BId, is compared with aa.id, a AId" "2:5" )
+    ( "query qq -> List(A)\n    SELECT * FROM aa WHERE id IN (SELECT id FROM bb)\nend" "aa.id, a AId, is compared with bb.id, a BId" "2:5" )
+    ( "query qq -> List(A)\n    SELECT * FROM aa WHERE EXISTS (SELECT 1 FROM bb WHERE id = aa.id)\nend" "bb.id, a BId, is compared with aa.id, a AId" "2:5" )
+    ( "query qq -> List(A)\n    SELECT * FROM aa WHERE id = (SELECT max(id) FROM aa WHERE n = {\"x\"})\nend" "aa.n, a int, is compared with a value that is a str" "2:68" )
     ( "query qq -> A\n    SELECT * FROM aa WHERE n = ?\nend" "there are more ? than values" "2:5" )
     ( "query qq(p:ptr) -> A\n    SELECT * FROM aa WHERE n = {p}\nend" "a value is a number or a text, not a 'ptr'" "2:33" )
     ( "query qq(id) -> A\n    SELECT * FROM aa\nend" "say the type of id: id:str" "1:10" )

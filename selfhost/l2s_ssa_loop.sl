@@ -843,7 +843,8 @@ word lv-ask-rounds
             end
             lv-count-step 0 > if limit p else p limit end 4 lv-new
             3 far abs cc 4 == cc 5 == or cc 8 == or cc 9 == or if 1 - end lv-number lv-ask
-            cc 1 != if p way limit lv-ask end
+            # (one that ends at a number may pass the largest one on its way)
+            p way limit lv-ask
         end
     end
 end

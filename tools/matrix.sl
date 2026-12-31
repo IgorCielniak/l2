@@ -26,18 +26,23 @@
 # input before, from l2-nasm-cache/ in git's common directory (see there
 # what an entry is found by).  --no-cache leaves the PATH alone.
 #
-# --changed leaves out some slow suites (tier-paths: lev, the seed, the
-# nasm backend's corpus runs) when no file they depend on differs from the
-# commit they last passed at, and says so for each; the default runs every
-# suite, and so must the run before a push.  A suite of theirs that passes,
-# in any run, records the commit, in l2-green/ of git's common directory
-# (the worktrees share it), when the files it depends on are the commit's,
-# before and after it ran, selfhost/l2s is not older than its sources and
-# no L2_ variable changes what is tested; one that fails removes its
-# record.  Of test_own_asm it leaves out only the largest objects (on which
-# nasm spends most of the suite's time), when neither the own assembler (its
-# part of selfhost/l2s.sl) nor the encoder's tables changed.
-# test_modifiers_builtin compares fewer programs under it (L2_CHANGED).
+# --changed runs what a change can make fail (tools/affected.sl: which file uses which).
+# Each suite that passes, in any run, records the commit, in l2-green/ of git's common
+# directory (the worktrees share it), when the files are the commit's, before and after it
+# ran, selfhost/l2s is not older than its sources and no L2_ variable changes what is
+# tested; one that fails removes its record.  Then, by what differs from that commit:
+#   * the compiler, or what all tests go through: every suite runs, whole;
+#   * the corpus runner (tools/l2test.sl): the corpus runs whole in the four modes that it
+#     has code of its own for;
+#   * else a suite of tools/l2tests runs when it uses a changed file, the corpus runs the
+#     cases that do (l2test --affected), and the nasm backend's runs are left out.
+# It can miss a way in which a test uses a file, so the default, every suite, has to run
+# now and then too: --changed says when all passed last.
+#
+# Of test_own_asm --changed leaves out only the largest objects (on which nasm spends most
+# of the suite's time), when neither the own assembler (its part of selfhost/l2s.sl) nor
+# the encoder's tables changed.  test_modifiers_builtin compares fewer programs under it
+# (L2_CHANGED).
 
 import stdlib.sl
 import str.sl
@@ -51,6 +56,7 @@ import threads.sl
 import time.sl
 import short_circuit.sl
 import is.sl
+import affected.sl
 
 # The corpus runner, as "Build l2test" builds it.
 const L2TEST "build/l2tests/l2test"
@@ -88,6 +94,9 @@ global m_corpus    # 1 when the run has the corpus's jobs (--changed leaves one 
                    # which runs the corpus with its stage 1, that it need not
                    # when that is selfhost/l2s byte for byte
 global m_changed   # --changed
+global m_whole     # 1 for a run of every suite
+global m_since     # the commit affected_from was asked for last (a string), or 0
+global m_since_n
 global m_skipped   # how many suites --changed left out
 
 # ---------------------------------------------------------------------------
@@ -313,44 +322,18 @@ const LARGE_OBJECTS "test_own_asm's largest objects"
 const OWN_ASM_SUITE "L2: tools/l2tests/test_own_asm.sl"
 const NO_LARGE "L2_OWN_ASM_LARGE=0"
 
-# What suite i's pass is recorded as: its name, but test_own_asm's largest
-# objects for that suite ("" when it runs without them).
-[* | i:int] -> [*, addr:ptr | len:int]
-word tier-name
-    let i in
-        m_names @ i strlist_get
-        2dup OWN_ASM_SUITE streq if
-            2drop m_cmds @ i da_get NO_LARGE strlist_contains? if "" else LARGE_OBJECTS end
-        end
-    end
-end
-
-# What a suite --changed may leave out depends on: git pathspecs, split at
-# spaces; "" for a suite that always runs.  (Which files each reads was
-# checked by their access times; the seed's executable is not what lev or
-# the corpus depend on, as l2s's fixed point is the same from any seed:
-# test_seed's own check.)
-[*, name:ptr | name_len:int] -> [*, paths:ptr | paths_len:int]
+# The files whose state a suite's record stands for: git pathspecs, split at spaces; "" for
+# a build, which always runs.
+[* | name:str] -> [* | paths:str]
 word tier-paths
-    let na nn in
-        na nn "L2: tools/l2tests/test_lev.sl" streq if
-            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/lev_debug.sl tools/lev_ctdebug.sl tools/lev_prof.sl tools/lev_live.sl tools/lev_extract.sl tools/lev_comment.sl tools/lev_space.sl tools/lev_fix.sl tools/lev_repeat.sl tools/lev_rewrite.sl tools/lev_learn.sl tools/lev_hex.sl tools/lev_helpfind.sl tools/l2db.sl tools/l2db_ct.sl tools/l2db_record.sl tools/l2db_rthreads.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
-            ret
-        end
-        na nn "L2: tools/l2tests/test_seed.sl" streq if
-            "selfhost/*.sl selfhost/seed stdlib libs/l2cache.sl build.sh build.sl tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
-            ret
-        end
-        na nn "nasm backend" ends_with? if
-            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh"
-            ret
-        end
+    let name:str in
+        name "Build " starts_with? name "" streq or if "" ret end
         # (l2s_ssa_c.sl has the encoder's tables, l2s_asm.sl the assembler)
-        na nn LARGE_OBJECTS streq if
+        name LARGE_OBJECTS streq if
             "selfhost/l2s_ssa_c.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s_asm.sl"
             ret
         end
-        ""
+        "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools build.sh build.sl"
     end
 end
 
@@ -437,7 +420,7 @@ end
 word note-commit
     let i in
         m_commit @ i 0 da_set_at
-        i tier-name tier-paths
+        m_names @ i strlist_get tier-paths
         let p pn in
             pn 0 == m_env @ or if ret end
             "rev-parse --verify --quiet HEAD" "" git not if 2drop ret end
@@ -451,15 +434,15 @@ word note-commit
     end
 end
 
-# After suite i ran: the commit it passed at recorded, or its record
+# After suite i ran: the commit it passed at recorded under the name, or that record
 # removed when it did not pass.
-[* | i:int] -> [*]
-word record
-    let i in
-        i tier-name tier-paths
+[*, i:int | name:str] -> [*]
+word record-as
+    let i name:str in
+        name tier-paths
         let p pn in
             pn 0 == if ret end
-            i tier-name record-path
+            name record-path
             let r rn in
                 rn 0 == if ret end
                 i pass? not if m_env @ not if r rn unlink drop end ret end
@@ -479,69 +462,134 @@ word record
     end
 end
 
+[* | i:int] -> [*]
+word record
+    let i in
+        i m_names @ i strlist_get record-as
+        # (with test_own_asm its largest objects, when it had them)
+        m_names @ i strlist_get OWN_ASM_SUITE streq and-if m_cmds @ i da_get NO_LARGE strlist_contains? not end if i LARGE_OBJECTS record-as end
+    end
+end
+
+# What a change since the commit can make fail is known from here on (affected?).
+[* | commit:str] -> [*]
+word ask-affected
+    let commit:str in
+        m_since @ if m_since @ m_since_n @ commit streq if ret end else m_root @ m_root_n @ affected_read end
+        commit affected_since affected_from
+        commit str_copy m_since_n! m_since!
+    end
+end
+
+# The affected files in a file, for l2test.
+[*] -> [* | path:str]
+word affected-list
+    "build/matrix" mkdir_p drop
+    "build/matrix/affected-" m_since @ m_since_n @ 12 min str_cat let path:str in
+        4096 strbuf_new affected_files let sb files in
+            files strlist_len for i in
+                files i strlist_get let f:str in f affected? if sb f strbuf_append '\n' strbuf_append_char drop end end
+            end
+            path sb strbuf_str file_write ignore
+            sb strbuf_free
+        end
+        path
+    end
+end
+
+# (what skip-reason says: 0 it runs, 1 only its cases that are affected, 2 it need not run)
+
 # For --changed: whether the suite need not run, and why it is left out or
 # why it runs ("" for one that always does).
-[*, name:ptr | name_len:int] -> [*, why:ptr, why_len:int | skip:int]
+[*, name:str | cmd:ptr] -> [*, why:str | skip:int]
 word skip-reason
-    let na nn in
-        na nn tier-paths
-        let p pn in
-            pn 0 == if "" 0 ret end
+    let name:str cmd in
+        name tier-paths let paths:str in
+            paths.len 0 == if "" 0 ret end
             m_env @ if m_env @ dup strlen " is set" str_cat 0 ret end
-            na nn record-path file_read not if 2drop "no commit is recorded that it passed at" 0 ret end
-            rtrim
-            let c cn in
-                "cat-file -e " c cn str_cat "^{commit}" str_cat "" git nip nip not if
-                    "the commit it last passed at, " c cn str_cat ", is gone" str_cat 0 ret
+            name record-path file_read not if 2drop "no commit is recorded that it passed at" 0 ret end
+            rtrim let c:str in
+                "cat-file -e " c str_cat "^{commit}" str_cat "" git nip nip not if
+                    "the commit it last passed at, " c str_cat ", is gone" str_cat 0 ret
                 end
-                c cn p pn differs
-                dup if
-                    " differs from " str_cat c cn 12 min str_cat ", where it last passed" str_cat 0
-                else
-                    2drop "it passed at " c cn 12 min str_cat " and nothing it depends on differs from that ("
-                    str_cat p pn str_cat ")" str_cat 1
+                c.ptr c.len 12 min let at:str in
+                    name LARGE_OBJECTS streq if
+                        c paths differs dup if " differs from " str_cat at str_cat ", where it last passed" str_cat 0 ret end 2drop
+                        "it passed at " at str_cat " and nothing it uses differs from that" str_cat 2 ret
+                    end
+                    c ask-affected
+                    affected_all? if "the compiler, or what all tests go through, differs from " at str_cat ", where it last passed" str_cat 0 ret end
+                    name "nasm backend" ends_with? if "it passed at " at str_cat ", and the compiler is the same" str_cat 2 ret end
+                    # (the corpus runner has code of its own for these modes)
+                    "tools/l2test.sl" affected? and-if name is? ["l2s runtime suite" | "l2s compile-time main" | "l2s script mode" | "l2s leak-check mode"] end if
+                        "the corpus runner has changed since " at str_cat 0 ret
+                    end
+                    cmd corpus? if "only what uses a file changed since " at str_cat 1 ret end
+                    name "L2: " starts_with? and-if name.ptr 4 + name.len 4 - affected? not end if
+                        "it passed at " at str_cat " and nothing it uses differs from that" str_cat 2 ret
+                    end
+                    "it uses a file changed since " at str_cat 0
                 end
             end
         end
     end
 end
 
-# --changed's line for the suite, when there is a reason to give.
-[*, name:ptr, name_len:int, why:ptr, why_len:int | skip:int] -> [* | skip:int]
+# --changed's line for the suite, when there is a reason to give (with -v also for each
+# that is left out).
+[*, name:str, why:str | skip:int] -> [* | skip:int]
 word say-reason
-    let na nn w wn skip in
-        wn if
-            skip if "[SKIP ] " else "[RUNS ] " end write_buf na nn write_buf ": " write_buf w wn puts
+    let name:str why:str skip in
+        why.len skip 2 != m_verbose @ or and if
+            skip 2 == if "[SKIP ] " else "[RUNS ] " end write_buf name write_buf ": " write_buf why puts
         end
         skip
     end
 end
 
-# --changed: takes out the suites that need not run, printing a line for
-# each, and one for each that could be left out but runs; test_own_asm
-# loses only its largest objects.
+# --changed: takes out the suites that need not run; test_own_asm loses only its largest
+# objects, and the corpus what does not use a changed file.
 [*] -> [*]
 word only-changed
     m_names @ m_cmds @ m_pre @
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
     let names cmds pres in
         names strlist_len for i in
-            names i strlist_get
-            let na nn in
-                na nn OWN_ASM_SUITE streq if
-                    LARGE_OBJECTS 2dup skip-reason say-reason if
-                        na nn strlist_new "env" strlist_push NO_LARGE strlist_push
-                        cmds i da_get strlist_extend 0 add-suite
-                    else
-                        na nn cmds i da_get 0 add-suite
-                    end
-                elif na nn 2dup skip-reason say-reason if
-                    m_skipped m_skipped @ 1 + !
-                else
-                    na nn cmds i da_get pres i da_get add-suite
+            names i strlist_get cmds i da_get pres i da_get let name:str cmd pre in
+                name 2dup cmd skip-reason say-reason let skip in
+                    skip 2 == if
+                        1 m_skipped+!
+                    elif name OWN_ASM_SUITE streq and-if LARGE_OBJECTS 2dup cmd skip-reason say-reason 2 == end if
+                        name strlist_new "env" strlist_push NO_LARGE strlist_push cmd strlist_extend 0 add-suite
+                    elif skip 1 == if
+                        name cmd "--affected" strlist_push affected-list strlist_push 0 add-suite
+                    else name cmd pre add-suite end
                 end
             end
         end
+        m_skipped @ if m_skipped @ puti " suites need not run" write_buf m_verbose @ not if " (-v names them)" write_buf end cr end
+        "every suite" record-path let whole:str in
+            whole file_mtime let at in
+                at 0 < if "Every suite has not passed in one run yet: ./build.sh matrix\n" write_buf
+                else
+                    "Every suite passed in one run " write_buf realtime_ns 1000000000 / at - 3600 / puti " hours ago, at " write_buf
+                    whole file_read not if 2drop "?" end rtrim 12 min puts
+                end
+            end
+        end
+    end
+end
+
+# After a run of every suite: the commit they all passed at.
+[*] -> [*]
+word record-whole
+    m_whole @ m_env @ not and not if ret end
+    0 let commit:ptr in
+        m_names @ strlist_len for i in
+            i pass? not if ret end
+            m_pre @ i da_get not if m_commit @ i da_get dup 0 == if drop ret end as ptr commit! end
+        end
+        commit if "every suite" record-path commit dup strlen file_write ignore end
     end
 end
 
@@ -1113,7 +1161,7 @@ word main
         "list" 0 "list planned commands without running them" ap_flag
         "target" 0 "the compiler the matrix checks: l2s (the only one)" ap_option
         "only" 0 "run only the suites whose name contains TEXT (repeatable; the builds still run)" ap_option
-        "changed" 0 "leave out the slow suites (lev, the seed, the nasm backend) no file of which changed since they passed" ap_flag
+        "changed" 0 "run only what a change since the last pass can make fail (the nasm backend only when the compiler changed)" ap_flag
         "no-cache" 0 "run nasm each time, not the object it gave for the same input before" ap_flag
         "verbose" 'v' "print captured output for every suite" ap_flag
         "jobs" 'j' "suites run at once (default: half the CPUs)" ap_option
@@ -1140,8 +1188,10 @@ word main
                 add-build-dirs
                 ap "list" ap_flag? if list-all 0 ret end
                 new-results
+                ap "only" ap_get_all strlist_len 0 == m_changed @ not and m_whole!
                 jobs run-all
                 print-table
+                record-whole
                 0 m_names @ strlist_len for j in j pass? not or end
             end
         end

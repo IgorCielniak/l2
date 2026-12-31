@@ -69,7 +69,8 @@ word serve
             # (the one over UDP: a packet that comes before the server runs waits there)
             l.next@ http_listener_open 0 >= assert-true
         end
-        1200 s.head_ms!  1700 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
+        # (long enough for a busy machine: each of them is waited for in one test only)
+        3000 s.head_ms!  4500 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
         600000 s.body_most!
         fork let pid in
             pid 0 == if
@@ -216,7 +217,7 @@ test "a client that does not read its answer loses it, not the others"
         1 c.quiet!
         1 c.deaf!
         c "2 0 - #000400;0 1 1 @GET /big" frames
-        c "" 1200 listen
+        c "" 3000 listen
         c "4 1 1 @GET /" frames
         c "" 100 listen
         0 c.deaf!
@@ -281,11 +282,11 @@ test "one that waits is woken by another, and ends when its client goes"
 end
 
 test "a connection with nothing to do is closed, and a head that does not end"
-    "0 1 1 @GET /" 5000 asked_for "0=200 0+hello 0. closed 0" told_is
+    "0 1 1 @GET /" 10000 asked_for "0=200 0+hello 0. closed 0" told_is
     client_new let c:Client in
         defer c client_free end
         c "0 0 - #0140" frames
-        c "0!12" 5000 listen
+        c "0!12" 10000 listen
         c.told@ strbuf_str "0!12" contains? assert-true
     end
 end

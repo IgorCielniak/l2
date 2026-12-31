@@ -36,7 +36,11 @@ echo \"l2test $L2_BACKEND $*\" >> ran
 X
 chmod +x build/l2tests/l2test
 for f in tools/lev.sl tools/l2test.sl tools/l2tests/test_lev.sl tools/l2tests/test_seed.sl \\
-    tools/l2tests/test_other.sl tools/l2tests/test_own_asm.sl selfhost/l2s.sl selfhost/l2s_asm.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
+    tools/l2tests/test_other.sl tools/l2tests/test_own_asm.sl selfhost/l2s.sl selfhost/l2s_asm.sl stdlib/core.sl libs/text.sl libs/other.sl tests/a.sl; do echo \"# $f\" > $f; done
+echo 'import stdlib/core.sl' >> selfhost/l2s.sl
+echo 'import libs/text.sl' >> tools/lev.sl
+echo '\"tools/lev.sl\" run' >> tools/l2tests/test_lev.sl
+echo 'import ../libs/text.sl' >> tests/a.sl
 echo l2s > selfhost/l2s
 git init -q . && git config user.email t && git config user.name t
 git add . && git commit -qm one
@@ -55,55 +59,60 @@ end
 [*, text:ptr | len:int] -> [* | bool]
 word ran? "r/ran" read-scratch 2swap contains? end
 
-test "--changed: a slow suite is left out until a file it depends on changes"
+test "--changed: what a change cannot make fail is left out"
     "git" have? not if "needs git" skip-test end
     repo
     # (nothing recorded: everything runs, and is recorded)
     "--changed" matrix ok
     out "[RUNS ] L2: tools/l2tests/test_lev.sl: no commit is recorded that it passed at" assert-contains
-    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true
-    # (nothing changed: the four are left out, each with its line; the others run)
-    "--changed" matrix ok
+    out "Every suite has not passed in one run yet" assert-contains
+    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true "--affected" ran? assert-false
+    # (nothing changed: the corpus is asked, with a list of nothing)
+    "--changed -v" matrix ok
     out "[SKIP ] L2: tools/l2tests/test_lev.sl: it passed at " assert-contains
-    out "[SKIP ] L2: tools/l2tests/test_seed.sl: it passed at " assert-contains
     out "[SKIP ] l2s nasm backend: it passed at " assert-contains
-    out "[SKIP ] l2s -O3 nasm backend: it passed at " assert-contains
-    out ", 4 left out (--changed)" assert-contains
-    "test_lev" ran? assert-false "test_seed" ran? assert-false "l2test nasm" ran? assert-false
-    "test_other" ran? assert-true "--leak-check" ran? assert-true
+    out "[RUNS ] l2s -O3 runtime suite: only what uses a file changed since " assert-contains
+    out ", 6 left out (--changed)" assert-contains
+    "test_" ran? assert-false "l2test nasm" ran? assert-false "--leak-check" ran? assert-true
+    "cat r/build/matrix/affected-*" sh ok out "" assert-str=
     # (without the option all run)
     "" matrix ok
     out "SKIP" assert-not-contains out "left out" assert-not-contains
-    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true
-    # (a commit of a file of lev's alone)
-    "cd r && echo 2 >> libs/text.sl && git commit -qam two" sh-ok
+    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true "--affected" ran? assert-false
+    # (a library: what uses it, through another file too)
+    "cd r && echo '# 2' >> libs/text.sl && git commit -qam two" sh-ok
     "--changed" matrix ok
-    out "[RUNS ] L2: tools/l2tests/test_lev.sl: libs/text.sl differs from " assert-contains
-    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
-    out "[RUNS ] l2s nasm backend: libs/text.sl differs from " assert-contains
-    "test_lev" ran? assert-true "test_seed" ran? assert-false
+    out "[RUNS ] L2: tools/l2tests/test_lev.sl: it uses a file changed since " assert-contains
+    out "Every suite passed in one run 0 hours ago, at " assert-contains
+    out "SKIP" assert-not-contains
+    "test_lev" ran? assert-true "test_other" ran? assert-false "l2test nasm" ran? assert-false
+    "cat r/build/matrix/affected-*" sh ok out "tests/a.sl\n" assert-contains out "tools/lev.sl\n" assert-contains out "libs/other.sl" assert-not-contains
     # (a file git does not track yet counts)
-    "touch r/tests/new.sl" sh-ok
+    "echo 'import ../libs/other.sl' > r/tests/new.sl" sh-ok
     "--changed" matrix ok
-    out "[RUNS ] l2s nasm backend: tests/new.sl differs from " assert-contains
-    out "[SKIP ] L2: tools/l2tests/test_lev.sl: " assert-contains
+    "cat r/build/matrix/affected-*" sh ok out "tests/new.sl\n" assert-contains
+    "test_lev" ran? assert-false
+    # (what the compiler uses: all, whole)
+    "cd r && rm tests/new.sl && echo '# 2' >> stdlib/core.sl && git commit -qam three && touch selfhost/l2s" sh-ok
+    "--changed" matrix ok
+    out "[RUNS ] l2s nasm backend: the compiler, or what all tests go through, differs from " assert-contains
+    "test_lev" ran? assert-true "test_other" ran? assert-true "l2test nasm" ran? assert-true "--affected" ran? assert-false
 end
 
 test "--changed: what does not count as passing at a commit"
     "git" have? not if "needs git" skip-test end
     repo
     # (changes not committed: it passes, but at no commit)
-    "echo 2 >> r/tools/lev.sl" sh-ok
+    "echo '# 2' >> r/tools/lev.sl" sh-ok
     "--changed" matrix ok "--changed" matrix ok
     out "[RUNS ] L2: tools/l2tests/test_lev.sl: no commit is recorded" assert-contains
-    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
     "cd r && git commit -qam two" sh-ok
     "--changed" matrix ok "--changed" matrix ok
-    out "[SKIP ] L2: tools/l2tests/test_lev.sl: " assert-contains
+    "test_lev" ran? assert-false
     # (a compiler older than its sources)
-    "cd r && echo 2 >> stdlib/core.sl && git commit -qam three && touch -d @1000 selfhost/l2s" sh-ok
+    "cd r && echo '# 2' >> stdlib/core.sl && git commit -qam three && touch -d @1000 selfhost/l2s" sh-ok
     "--changed" matrix ok "--changed" matrix ok
-    out "[RUNS ] L2: tools/l2tests/test_seed.sl: stdlib/core.sl differs from " assert-contains
+    out "[RUNS ] L2: tools/l2tests/test_seed.sl: the compiler, or what all tests go through, differs from " assert-contains
     "touch r/selfhost/l2s && find r/selfhost r/stdlib -name '*.sl' -exec touch -d @1000 {} +" sh-ok
     # (another configuration: neither left out nor recorded)
     "--changed" matrix ok
@@ -112,14 +121,14 @@ test "--changed: what does not count as passing at a commit"
     "test_seed" ran? assert-true
     # (a failure in a full run takes the record away)
     "--changed" matrix ok
-    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
+    "test_seed" ran? assert-false
     "touch r/fail" sh-ok
     "" matrix code 1 assert=
     "rm r/fail" sh-ok
     "--changed" matrix ok
     out "[RUNS ] L2: tools/l2tests/test_seed.sl: no commit is recorded" assert-contains
     # (the worktrees share the records)
-    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && env -u L2_CACHE_MAX_MB build/l2matrix --changed" sh ok
+    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && env -u L2_CACHE_MAX_MB build/l2matrix --changed -v" sh ok
     out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
 end
 
@@ -130,8 +139,8 @@ test "--changed: test_own_asm without its largest objects until the assembler ch
     out "[RUNS ] test_own_asm's largest objects: no commit is recorded" assert-contains
     "test_own_asm.sl large= " ran? assert-true
     # (code around the assembler changes: they are left out, the rest runs)
-    "cd r && echo 2 >> selfhost/l2s.sl && git commit -qam two" sh-ok
-    "--changed --only own_asm" matrix ok
+    "cd r && echo '# 2' >> selfhost/l2s.sl && git commit -qam two" sh-ok
+    "--changed -v --only own_asm" matrix ok
     out "[SKIP ] test_own_asm's largest objects: it passed at " assert-contains
     "test_own_asm.sl large=0 " ran? assert-true
     # (a complete run has them)
@@ -168,7 +177,8 @@ test "what the suites are told: the corpus's jobs in the run, --changed"
     "git" have? not if "needs git" skip-test end
     repo
     "" matrix ok "corpus=1 changed=\n" ran? assert-true
-    # (the nasm backend's left out by --changed: it passed)
+    # (the nasm backend's left out by --changed: the compiler is the same)
+    "cd r && echo '# 2' >> libs/text.sl && git commit -qam two" sh-ok
     "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
     "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
 end

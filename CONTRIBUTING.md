@@ -112,13 +112,22 @@ sources, the stdlib or the seed changed), the libraries, the tools,
 build; then it runs `build.sh` (`--no-build` skips it) and the matrix, with the
 matrix's options (`-j N`, `--only TEXT`, `--changed`, `--no-cache`, `--timeout S`, `--list`, `-v`).
 
-`./bin/test --changed` leaves out the slow suites that need not run again: lev's, the
-seed's and the two corpus runs with the nasm backend, each when no file it depends on
-(`tier-paths` in `tools/matrix.sl`) differs from the commit it last passed at. It
-prints a line for each of the four, `[SKIP ]` or `[RUNS ]`, with the reason. The
-commits are in `l2-green/` of git's common directory, shared by the worktrees; any run
-of the matrix records one when a suite of the four passes with the files it depends on
-committed. CI, and the last check before a push, run everything: `./bin/test`.
+`./bin/test --changed` runs what a change can make fail. Every suite that passes on committed
+files records the commit, in `l2-green/` of git's common directory (the worktrees share it). By
+what differs from that commit:
+
+- When the compiler can be another one (`selfhost/`, the seed, the parts of the stdlib it imports,
+  the build), everything runs.
+- Otherwise a suite of `tools/l2tests` runs when it uses a changed file, at any remove, and the
+  corpus runs only the test programs that do, in every mode but nasm's: the nasm backend's runs are
+  for changes of the compiler.
+
+`tools/affected.sl` says what uses what. It reads imports, embedded files and the names in the
+suites' text, and does not run anything, so it can miss something. That is why everything has to
+run once a day too (`./bin/test`); `--changed` says when that was last. With `-v` it names each
+suite it leaves out. A new suite that depends on files it names nowhere says so with their names in
+a text.
+
 Of `test_own_asm`, `--changed` leaves out the largest objects while the own assembler
 and the encoder's tables are the same.
 `test_modifiers_builtin` leaves the test suites and most tools out of its comparison

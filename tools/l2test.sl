@@ -37,6 +37,7 @@ import fs.sl
 import json.sl
 import regex.sl
 import hash.sl
+import smap.sl
 import process.sl
 import time.sl
 import termios.sl
@@ -287,6 +288,7 @@ global g_qemu               # the emulator programs run under on an ARM host, or
 global g_qemun
 global g_flags              # --flags, split (a string list)
 global g_patterns
+global g_affected           # --affected: a smap of the sources to run, or 0
 global g_run_example
 global g_extra
 global g_list
@@ -3011,6 +3013,7 @@ word declare-options
     "examples-dir" 0 "directory of examples to compile (default examples)" ap_option
     "no-compile-examples" 0 "leave out examples and documentation examples" ap_flag
     "run-example" 0 "run the examples matching PAT, not only compile them" ap_option
+    "affected" 0 "run only the cases whose source is in FILE, a path below the root in each line (matrix.sl --changed)" ap_option
     "extra" 0 "another .sl file or directory of cases" ap_option
     "ct-run-main" 0 "run each case's main at compile time" ap_flag
     "script" 0 "compile cases with --script (main at compile time, no program)" ap_flag
@@ -3024,6 +3027,34 @@ word declare-options
     "verbose" 'v' "show the commands" ap_flag
     "root" 0 "the repository (default: the current directory)" ap_option
 end
+
+# --affected's file read.
+[* | path:str] -> [*]
+word read-affected
+    file_read not if "cannot read the file of --affected" arg-error end
+    64 smap_new let text:str sm in
+        while text.len do text '\n' cut_char text! let line:str in line.len if sm line 1 smap_set drop end end end
+        sm g_affected!
+    end
+end
+
+# Whether --affected (when it is given) has the case's source: a program, or the document
+# it is an example of (its description ends with "(DOCUMENT:LINE)").
+[* | c:Case] -> [* | bool]
+word is-affected?
+    let c:Case in
+        g_affected @ not if 1 ret end
+        c c-src let src:str in
+            src g_root @ g_rootn @ under? if g_affected @ src.ptr g_rootn @ + 1 + src.len g_rootn @ - 1 - smap_contains? if 1 ret end end
+        end
+        c Case.desc@ c Case.desc_len@ let about:str in
+            about " (" last_index_of 2 + about ":L" last_index_of let from to in
+                to from > if g_affected @ about.ptr from + to from - smap_contains? else 0 end
+            end
+        end
+    end
+end
+
 
 [*] -> [*]
 word parse-args
@@ -3059,6 +3090,7 @@ word parse-args
             2dup "l2s" streq if 2drop
             else "argument --libl2: invalid choice: '" 2swap "' (choose from l2s)" s+3 arg-error end
         else 2drop end
+        ap "affected" ap_get if read-affected else 2drop end
         ap "build-dir" ap_get if g_bdn! g_bd! else 2drop end
         ap "tests-dir" ap_get if g_tdn! g_td! else 2drop end
         ap "examples-dir" ap_get if g_edn! g_ed! else 2drop end
@@ -3151,9 +3183,10 @@ word main
     64 da_new
     g_cases @ da_len for
         g_cases @ g_cases @ da_len r@ - da_get
-        dup c-name g_patterns @ matches-any? if da_push else drop end
+        dup c-name g_patterns @ matches-any? and-if dup is-affected? end if da_push else drop end
     end
     let sel in
+        sel da_len 0 == g_affected @ 0 != and if "nothing here uses what has changed" puts 0 ret end
         sel da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
         g_list @ if sel sel da_len print-listing 0 ret end
         sel ensure-libl2

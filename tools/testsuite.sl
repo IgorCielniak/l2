@@ -4,7 +4,7 @@
 #   ./build.sh && ./bin/test                  # everything
 #   ./bin/test -j 4                           # 4 suites at once
 #   ./bin/test --only selfhost --only lints   # some suites (the builds run)
-#   ./bin/test --changed                      # without the slow suites nothing changed for
+#   ./bin/test --changed                      # what a change since the last pass can make fail
 #   ./bin/test --list                         # the planned commands
 #
 # It keeps itself current: when tools/testsuite.sl, a stdlib file or

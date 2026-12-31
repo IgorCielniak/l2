@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `s.tags[]@` and `s.tags[]!` are errors that name the right form, `s.tags@[]`: they read or wrote 8 bytes whatever the element's size was.
+- `./bin/test --changed` runs only the suites and test programs that use a changed file, and the nasm backend's only when the compiler changed. See [CONTRIBUTING.md](CONTRIBUTING.md#the-tests).
 - http_files.sl: files of a folder (`resp_from`), bytes of the program (`resp_embedded`) and packed answers (`resp_pack`) for `http_server.sl`: marks and 304, parts of a file, gzip. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-and-packed-answers).
 - compress.sl is as fast as zlib or faster, both ways, with files of the same size: it packs texts in about three quarters of zlib's time. `crc32` uses the processor's pclmulqdq.
 - websocket.sl: WebSockets for `http_server.sl`: `x &talk ws_serve`, `ws_next`, `ws_send`. See [docs/reference/stdlib.md](docs/reference/stdlib.md#websockets).

@@ -8773,6 +8773,10 @@ word ir_repair_start
             r.param@ ret
         end
         in_.len@ 1 == if
+            # (here again with no parameter made since: blocks nothing leads to,
+            # one another's only way in)
+            r.memo@ blk 3 shl + @ -2 r.b@ IrBuilder.values.len@ - == if r.param@ ret end
+            r.memo@ blk 3 shl + -2 r.b@ IrBuilder.values.len@ - !
             r in_.data@ @ 2 / in_.data@ @ 2 % ir_repair_edge v!
             r.memo@ blk 3 shl + v !
             v ret

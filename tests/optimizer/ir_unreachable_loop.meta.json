@@ -1,0 +1,7 @@
+{
+  "compile_args": ["-O3"],
+  "env": {
+    "L2_IR_OFF": "ir_prune_unreachable,ir_fuse_bounds"
+  },
+  "description": "blocks nothing leads to, one another's only way in, do not make the compiler go round for ever."
+}

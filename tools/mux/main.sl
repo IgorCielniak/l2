@@ -114,7 +114,7 @@ word screen-size
     end
 end
 
-# The file of settings: -f's, or tools/mux/model.sl in the user's directory l2 for
+# The file of settings: -f's, or mux.sl in the user's directory l2 for
 # such, which may be missing.  "" for none.
 [* | g:Given] -> [*, path:str | needed:bool]
 word config-path

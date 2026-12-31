@@ -199,18 +199,19 @@ word reads
     end
 end
 
+# (the walk's word: known stays below)
+[*, known:str, path:str | type:int] -> [* | known:str]
+word reads-in
+    drop let known:str path:str in
+        path ".sl" ends_with? and-if path "/l2tests/" contains? not end if path known reads end
+        known
+    end
+end
+
 test "the doctor knows each variable that is read, and each tool"
     "tools/l2doctor.sl" root-path file_read assert-true let known:str in
-        "selfhost tools libs stdlib" split_ws let dirs in
-            dirs strlist_len for d in
-                dirs d strlist_get root-path let dir:str in
-                    dir listdir let dl in
-                        dl dl_len for i in
-                            dl i dl_name let n:str in n ".sl" ends_with? if dir n path_join known reads end end
-                        end
-                    end
-                end
-            end
+        "selfhost tools stdlib" split_ws let dirs in
+            dirs strlist_len for d in known dirs d strlist_get root-path q( reads-in ) walk 0 assert= 2drop end
         end
         "build.sl" root-path file_read assert-true lines let l in
             l strlist_len for i in

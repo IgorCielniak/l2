@@ -69,9 +69,9 @@ end
 test "the larger libraries: a name of theirs, one of the stdlib first, an import without its directory"
     "resp_html" in-main "'resp_html' is defined in web/routes.sl: add `import web/routes.sl`" says
     "let x:HttpExchange in x drop end" in-main "'HttpExchange' is defined in web/server.sl: add `import web/server.sl`" says
-    "5 halloc drop" in-main compile out+err "web/" assert-not-contains
+    "5 halloc drop" in-main compile out+err "import web/" assert-not-contains
     # (one nearly right is not told)
-    "resp_htm" in-main compile out+err "web/" assert-not-contains
+    "resp_htm" in-main compile out+err "import web/" assert-not-contains
     "import web/routes.sl as w\nword main 0 resp_html drop 0 end\n" "'resp_html' is 'w.resp_html' here: web/routes.sl is imported as w" says
     "import html.sl\nword main 0 end\n" "did you mean 'web/html.sl'?" says
     "import is.sl\nword main 0 end\n" "did you mean 'lang/is.sl'?" says

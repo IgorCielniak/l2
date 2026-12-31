@@ -2071,7 +2071,7 @@ the files again: what a file had made (options, keys, commands, clocks, parts of
 is taken back first, so what is no longer in it is gone. `-f FILE` reads another file, `-f NONE`
 none.
 
-**With a tmux.conf.** `"~/.tmux.conf" source-tmux` in tools/mux/model.sl reads it. Much of one works as it is;
+**With a tmux.conf.** `"~/.tmux.conf" source-tmux` in mux.sl reads it. Much of one works as it is;
 a line that is wrong is told with its number, and the others count. `source-file FILE` at `:` does
 that once, and `-f FILE` takes such a file as well. (`~/.config/l2/mux.conf` is not read any more:
 `"~/.config/l2/mux.conf" source-tmux`.)
@@ -2111,7 +2111,7 @@ program. `:l2 CODE` (or `l2 mux l2 'CODE'`) runs a line and shows what it leaves
 
 The tutorial [Your own terminal multiplexer](tutorials/mux.md) goes through it step by step.
 [examples/mux](../examples/mux) has files to begin with: a configuration with a menu for the right
-mouse button (`tools/mux/model.sl`), a session for a project (`project.sl`), the load, the memory and the
+mouse button (`mux.sl`), a session for a project (`project.sl`), the load, the memory and the
 battery (`status.sl`), Alt-h j k l through panes and lev's windows alike (`lev_move.sl`), and
 sessions that are there again after a restart (`keep.sl`).
 
@@ -2121,7 +2121,7 @@ A script works in the folder of its file: `"notes.txt" file_read` is the one bes
 along, and the picture and the keys never wait for a quotation:
 
 - An error that is thrown is a message, with the line when it is in the file's own code
-  (`tools/mux/model.sl:12: there is no option x`).
+  (`mux.sl:12: there is no option x`).
 - A file that cannot be compiled, or fails before its end, leaves nothing behind: the version
   before goes on, and that is said. After a crash later on what the file had made is taken back.
   It is started again with `source-file`, not by itself.

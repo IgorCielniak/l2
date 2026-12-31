@@ -34,6 +34,9 @@
 #                       is used as a block: {"Home" layout} ... {end}, and may be in
 #                       another such block of the page
 #
+# checked="{CODE}", and so selected, disabled, required, hidden, open and the others
+# that are there or not: CODE leaves a bool, and without it the attribute is left out.
+#
 # In an address (href, src, action ...) a value is written as a part of one: at the
 # start the whole address, and one that is not http, https, mailto, tel or a
 # place on this site becomes "#"; after it a part of the path; after a ? or #
@@ -81,6 +84,10 @@ end
 
 [*, n:int | sb:ptr] -> [*]
 word _html_int swap strbuf_append_int drop end
+
+# An attribute that is there or not.
+[*, on:int, sb:ptr | name:str] -> [*]
+word _html_flag let on sb name:str in on if sb name strbuf_append drop end end end
 
 [*, c:int | sb:ptr] -> [*]
 word _html_percent
@@ -218,6 +225,12 @@ word __ht-attributes
 end
 compile-only
 
+# Those that are there or not.
+[*] -> [* | names:any]
+word __ht-flags "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected" end
+compile-only
+
+# Those whose value is an address.
 [*] -> [* | names:any]
 word __ht-addresses "action cite data formaction href itemid ping poster src xlink:href" end
 compile-only
@@ -655,15 +668,16 @@ word __ht-in-tag
                 x i to __ht-part let name in
                     s "svg math" __ht-inside nil? and-if s "tag" __ht-get "svg" __ht-is? not end if name string-lower name! end
                     s name x i to __ht-tok __ht-attribute
-                    s name __ht-text
                     s "attrtok" x i to __ht-tok __ht-put
                     x to __ht-skip let j in
-                        x j __ht-char '=' != if to ret end
+                        x j __ht-char '=' != if s name __ht-text to ret end
                         x j 1 + __ht-skip j!
                         x j __ht-char let q in
                             q is? ['"' | '\''] not if nil "the value of " name " stands in quotes: " name "=\"...\"" __ht-join x i to __ht-tok __ht-fail end
                             s "quote" q __ht-put s "mode" "value" __ht-put
-                            s "=" x j j 1 + __ht-part string-append __ht-text
+                            # (selected="{...}": the name is written with the value, or is not)
+                            name __ht-flags __ht-in? and-if x j 1 + __ht-char 0 < end if s "flag" name __ht-put
+                            else s nil name "=" x j j 1 + __ht-part __ht-join __ht-text end
                             j 1 +
                         end
                     end
@@ -679,6 +693,16 @@ compile-only
 word __ht-in-value
     let s x i in
         i s "quote" __ht-get let j q in
+            s "flag" __ht-get nil? not if
+                s "flag" __ht-get "" __ht-is? not or-if x j __ht-char q != end if
+                    nil s "attr" __ht-get " is there or not: its value is one { } that leaves a bool" __ht-join s "attrtok" __ht-get __ht-fail
+                end
+                s "flag" nil __ht-put  s "mode" "tag" __ht-put
+                x j 1 + __ht-char is? ['>' | '/' | -1] or-if x j 1 + __ht-char __ht-space? end not if
+                    "a blank stands between two attributes" x j 1 + j 2 + __ht-tok __ht-fail
+                end
+                j 1 + ret
+            end
             x i "javascript:" __ht-here? s "url" __ht-get "start" __ht-is? and if "a script stands in a file of its own, not in an address" x i i 11 + __ht-tok __ht-fail end
             begin
                 x j __ht-char let c in
@@ -799,6 +823,10 @@ word __ht-where
         end
         s "{}" 0 __ht-value-part
         s "attr" __ht-get let name in
+            s "flag" __ht-get nil? not if
+                s "flag" __ht-get "" __ht-is? if nil name " is there or not: its value is one { } that leaves a bool" __ht-join s "attrtok" __ht-get __ht-fail end
+                s "flag" "" __ht-put "flag:" name string-append ret
+            end
             name "on" string-starts-with? name "srcdoc srcset imagesrcset" __ht-in? or if
                 nil "no value can stand in " name __ht-join tok __ht-fail
             end
@@ -987,8 +1015,12 @@ word _html-value
                 top __ht-mark __ht-is? if "" put!
                 elif under __ht-mark __ht-is? if
                     top nil? if "the type of this value is not known here: say it, {... as int}" tok __ht-fail end
+                    where "flag:" string-starts-with? if
+                        top "bool" __ht-is? not if nil where 5 where string-length string-slice " is there or not: its value is a bool, and this is '" top "'" __ht-join tok __ht-fail end
+                    end
                     top ct-kind-info let info in
-                        info "form" __ht-get "enum" __ht-is? where "number" __ht-is? not and if
+                        where "flag:" string-starts-with? if nil "as int _page_out \"" where 5 where string-length string-slice "\" _html_flag" __ht-join put!
+                        elif info "form" __ht-get "enum" __ht-is? where "number" __ht-is? not and if
                             nil top ".name _page_out " where __ht-writer __ht-join put!
                         elif info "base" __ht-get "int" __ht-is? top "int" __ht-is? or top "bool" __ht-is? not and if "as int _page_out _html_int" put!
                         else
@@ -999,6 +1031,7 @@ word _html-value
                     top nil? or-if top "int" __ht-is? end under nil? or-if under "ptr" __ht-is? end and not if
                         "this leaves two values, and a { } writes one" tok __ht-fail
                     end
+                    where "flag:" string-starts-with? if nil where 5 where string-length string-slice " is there or not: its value is a bool, and this is a text" __ht-join tok __ht-fail end
                     where "number" __ht-is? if "in a style only a number can stand: give the element a class" tok __ht-fail end
                     "_page_out " where __ht-writer string-append put!
                 else

@@ -1908,7 +1908,7 @@ end
 What stands in `{ }` in a page is L2 as everywhere else. Its value is written by its type: a text so
 that nothing in it can be HTML, an int, an enum's name; blocks (`if`, `foreach`, ...) go around parts
 of the page. A page is used in another by its name, and one with `{content}` as a block around
-others. In an address a value is encoded as the part it stands in, and one like `javascript:` is
+others. An attribute that is there or not takes a bool: `<input checked="{on}">`. In an address a value is encoded as the part it stands in, and one like `javascript:` is
 not let through. Values in a script, in `on...` attributes and outside of quotes are errors.
 
 The HTML is looked at while the program is compiled: unknown elements and attributes, one that is

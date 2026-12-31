@@ -153,6 +153,23 @@ test "a page around others that stands in others"
     end
 end
 
+page choices(n:int, on:bool)
+    <select name="n">
+        {3 for i in}<option value="{i}" selected="{i n ==}">{i}</option>{end}
+    </select>
+    <input type="checkbox" checked="{on}" disabled="{on not}" required>
+end
+
+test "attributes that are there or not"
+    64 strbuf_new let sb in
+        1 1 as bool sb choices
+        sb strbuf_str "<select name=\"n\">
+<option value=\"0\" >0</option><option value=\"1\" selected>1</option><option value=\"2\" >2</option>
+</select>
+<input type=\"checkbox\" checked  required>" assert-str=
+    end
+end
+
 test "a page that calls itself"
     64 strbuf_new let sb in
         2 sb tree
@@ -235,6 +252,11 @@ test-each "wrong code in a page"
     ( "<b style=\"color: {s}\">x</b>" "in a style only a number can stand" "3:18" )
     ( "{n s}" "a { } writes one value" "3:1" )
     ( "{n if}{content}{end}" "{content} stands in no block but a page around it" "3:7" )
+    ( "<input checked=\"{n}\">" "checked is there or not: its value is a bool, and this is 'int'" "3:17" )
+    ( "<input checked=\"{s}\">" "checked is there or not: its value is a bool, and this is a text" "3:17" )
+    ( "<input checked=\"{b}x\">" "checked is there or not: its value is one { } that leaves a bool" "3:8" )
+    ( "<input checked=\"{b}{b}\">" "checked is there or not: its value is one { } that leaves a bool" "3:8" )
+    ( "<input checked=\"{n if}{end}\">" "checked is there or not: its value is one { } that leaves a bool" "3:8" )
     ( "{n n}" "this leaves two values, and a { } writes one" "3:1" )
     ( "{b}" "a page writes texts and numbers, not a 'bool': {... if}yes{else}no{end}" "3:1" )
     ( "{p}" "a page writes texts and numbers, not a 'ptr'" "3:1" )

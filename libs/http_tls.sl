@@ -12,7 +12,8 @@
 # the files (tls_ctx_self_signed makes one for a test).
 #
 # A program that imports this file is linked with OpenSSL (see tls.sl).  Its
-# requests are the same as over HTTP; req_secure? tells which it was.
+# requests are the same as over HTTP; req_secure? tells which it was.  A client is told
+# that it may speak HTTP/2 when the server does (http2.sl).
 
 import stdlib.sl
 import fs.sl
@@ -25,6 +26,7 @@ import http_server.sl
 import short_circuit.sl
 
 extern long SSL_CTX_set_options(void* ctx, unsigned long options)
+extern void SSL_CTX_set_alpn_select_cb(void* ctx, void* cb, void* arg)
 
 # How often it is looked whether the certificate's files are others by now.
 const __HTTPS_LOOK_MS 2000
@@ -38,6 +40,32 @@ struct HttpsData
     field looked i64            # when that was last asked (monotonic ms)
 end
 
+# OpenSSL asks which of the protocols the client names (each a byte that is its length,
+# and its name) it is to be: HTTP/2 when the server speaks it (http2.sl), else HTTP/1.1.
+# With neither, the handshake fails.
+[*, ssl:ptr, out:ptr, out_len:ptr, names:ptr, n:int | arg:ptr] -> [* | result:int]
+word __https_protocol
+    drop let ssl out out_len names n in
+        0 as ptr let best in
+            while n 1 > do
+                names u8@ let len in
+                    len n >= if break end
+                    names 1 + len let name:str in
+                        name "h2" streq http_server HttpServer.http2@ 0 != and if names best! break end
+                        name "http/1.1" streq if names best! end
+                    end
+                    len 1 + dup names + names! neg n + n!
+                end
+            end
+            best 0 == if 2 ret end      # SSL_TLSEXT_ERR_ALERT_FATAL
+            out best 1 + !
+            out_len best u8@ u8!
+        end
+        0
+    end
+end
+callback int __https_protocol(void* ssl, void* out, void* out_len, void* names, unsigned int n, void* arg)
+
 # Takes the context for new connections.  Those that are open keep the old one.
 [*, d:HttpsData | ctx:ptr] -> [*]
 word __https_ctx!
@@ -46,6 +74,7 @@ word __https_ctx!
         # nor may a client ask for a new handshake: SSL_OP_NO_RENEGOTIATION)
         ctx 33 16 0 SSL_CTX_ctrl drop
         ctx 0x40000000 SSL_CTX_set_options drop
+        ctx __https_protocol.cb 0 SSL_CTX_set_alpn_select_cb
         d.ctx@ if d.ctx@ tls_ctx_free end
         ctx d.ctx!
     end

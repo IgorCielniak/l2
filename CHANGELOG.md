@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- http2.sl: HTTP/2 for `http_server.sl`: `s http2_serve`, and handlers stay as they are. hpack.sl packs and unpacks its headers. See [docs/reference/stdlib.md](docs/reference/stdlib.md#http2).
 - A struct's field `Map(str Row*)` or `List(Rwo)`, with a name in its brackets that is no type, is an error; it counted as an int without a word.
 - `l2 cov --lcov FILE` and `l2cov PROGRAM --lcov FILE` write which lines ran in the format of lcov, for editors and other programs.
 - `l2 run --debug` of a web application: what is saved in its files is in the running program at once, and the browsers show it; what is wrong is shown over the page. See [docs/tools.md](docs/tools.md#a-web-application-l2-run---debug).

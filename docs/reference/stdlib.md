@@ -519,7 +519,7 @@ Import them with their directory: `import libs/tui.sl`.
 
 | Library | What it has |
 |---|---|
-| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
+| `http_server.sl`, `http2.sl`, `http_head.sl`, `hpack.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 and HTTP/2 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-libshtmlsl-libswebsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-libslive_websl)) |
 | `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-libscomponentsl)) |
@@ -1788,7 +1788,7 @@ can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its 
 
 ## A web server (`libs/http_server.sl`)
 
-`http_server.sl` answers HTTP/1.1 requests with a word of yours. Each connection is a task of
+`http_server.sl` answers HTTP/1.1 requests (and HTTP/2 ones, [below](#http2)) with a word of yours. Each connection is a task of
 `async.sl`, so the word reads as if it waited for its client while the others are served.
 
 ```l2
@@ -1873,6 +1873,31 @@ ones wait in the kernel meanwhile.
 `\n` alone, two lengths, a blank before a colon) it refuses, since two programs that guess
 differently can be made to take a part of one request for another one. It can be used alone:
 `http_head_parse` needs nothing but the bytes.
+
+### HTTP/2
+
+```
+import libs/http2.sl
+
+s http2_serve                       # before the listeners are added
+```
+
+Handlers stay as they are. Many requests of one client then go over one connection side by side:
+each is a task of its own, and large answers take turns, a piece each. Browsers speak HTTP/2 only
+over HTTPS, where they are told that they may; without TLS it is for clients that begin with it (a
+proxy, `curl --http2-prior-knowledge`). Others get HTTP/1.1 as before.
+
+The limits above count for each request. A connection has these beside them:
+
+- 100 requests at once; a client that keeps giving up requests, or making mistakes in them, is
+  disconnected.
+- 256 KB of a request's body, and 512 KB of all bodies, wait until their handlers read them. The
+  client may not send more before.
+- A head in many frames, a small one that stands for a large one (`hpack.sl`), and frames that do
+  nothing in great numbers end the connection.
+
+When the server ends, clients are told, what they ask in the next second is still answered, and the
+answers under way are finished. Server push and priorities are not used.
 
 ### HTTPS
 

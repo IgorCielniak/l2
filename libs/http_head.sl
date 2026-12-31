@@ -24,6 +24,10 @@
 # or 0 when the head has not ended yet: call it again with more bytes.
 # http_head_end alone finds the end, without looking twice at what it has seen.
 #
+# HTTP/2 and 3 send a head in pieces that are unpacked already: http_head_start,
+# http_head_add for each header and http_head_ready read one from these, with the
+# same rules.
+#
 # http_chunks_next takes a chunked body apart, as strictly, in pieces as they
 # come.
 #
@@ -367,6 +371,39 @@ word http_head_parse
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  A head that comes in pieces
+# ---------------------------------------------------------------------------
+
+# Begins one: 200 or the status to refuse it with.
+[*, h:HttpHead, method:str | target:str] -> [* | status:int]
+word http_head_start
+    let h:HttpHead method:str target:str in
+        h HttpHead.fields.offset memzero
+        1 h.minor!
+        method h.method!
+        method http_token? not if 400 ret end
+        method "CONNECT" streq if 501 ret end
+        h target __http_target
+    end
+end
+
+# The next header; the host is one called Host.
+[*, h:HttpHead, name:str | value:str] -> [* | status:int]
+word http_head_add
+    let h:HttpHead name:str value:str in
+        h.count@ HTTP_FIELDS_MAX >= if 431 ret end
+        name http_token? value http_value? and not if 400 ret end
+        h.count@ h.fields[] let f:HttpField in name f.name! value trim f.value! end
+        h.count@ 1 + h.count!
+        200
+    end
+end
+
+# All headers are there.
+[* | h:HttpHead] -> [* | status:int]
+word http_head_ready __http_framing end
 
 # ---------------------------------------------------------------------------
 #  Bodies in chunks

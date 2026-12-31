@@ -75,6 +75,20 @@ struct HttpTransport
     field start ptr(HttpListener -> )               # 0, or once, when requests are taken
 end
 
+# How the requests of a connection come and go when it is not as HTTP/1.1 text
+# (http2.sl has one).  The connection has one, and so has each request, which then
+# is an HttpConn of its own, with the connection as its `parent`.  A word that is 0
+# is not needed there.
+struct HttpCarrier
+    # sends the answer's head (a string buffer with it as HTTP/1.1 has it, or 0 when it is
+    # out), then a piece of the body; `last`: that is all.  0: the client is gone
+    field send ptr(HttpExchange ptr ptr int bool -> bool)
+    field read ptr(HttpExchange ptr int -> int)     # of the request's body, as req_read
+    field cut ptr(HttpConn -> )                     # ends it, called by another task
+    field late ptr(HttpConn -> )                    # its time is up
+    field stop ptr(HttpConn -> )                    # the server is to end
+end
+
 struct HttpListener
     field next HttpListener*
     field socket Fd             # -1 until it is open
@@ -104,6 +118,7 @@ struct HttpServer
                                 # starts what goes on beside them, until the server ends
     field told ptr(ptr int -> ) # called for what http_tell says (its text)
     field tell ptr(ptr int -> ) # http_workers.sl's: says it to the other processes
+    field http2 ptr(HttpConn -> )   # http2.sl's: serves a connection that speaks HTTP/2
     # the server's own
     field conns HttpConn*
     field open i64
@@ -137,6 +152,9 @@ struct HttpConn
     field start i64             # the first byte not used yet
     field have i64              # the end of the bytes
     field transport_data ptr
+    field carrier HttpCarrier*  # 0: HTTP/1.1
+    field carried ptr           # the carrier's
+    field parent HttpConn*      # 0: this is a connection, not a request of one
     field task ptr              # 0 until it runs
     field exchange HttpExchange*
 end
@@ -269,7 +287,7 @@ word __now_ms monotonic_ns 1000000 / end
 
 # Gives the connection that long from now.
 [*, c:HttpConn | ms:int] -> [*]
-word __http_allow __now_ms + HttpConn.deadline! end
+word _http_allow __now_ms + HttpConn.deadline! end
 
 # Fills in whom the connection is from.
 [* | c:HttpConn] -> [*]
@@ -296,9 +314,9 @@ word __http_peer
     end
 end
 
-# The record of a new connection, on the server's list.
+# A record for a connection or a request, on the server's list.
 [*, l:HttpListener | socket:Fd] -> [* | c:HttpConn]
-word __http_conn_new
+word __http_record
     HttpConn.size halloc as HttpConn
     HttpExchange.size halloc as HttpExchange
     let l:HttpListener socket:Fd c:HttpConn x:HttpExchange in
@@ -308,33 +326,60 @@ word __http_conn_new
         l c.listener!
         x c.exchange!
         c x.conn!
-        http_server HttpServer.head_most@ __HTTP_BEHIND + blk_alloc c.room!
         HttpHead.size halloc as HttpHead x.head!
         HttpChunks.size halloc as HttpChunks x.chunks!
         256 strbuf_new x.headers!
         1024 strbuf_new x.body!
-        c __http_peer
         http_server let s:HttpServer in
             s.conns@ c.next!
             s.conns@ if s.conns@ c HttpConn.prev! end
             c s.conns!
-            s.open.addr 1 +!
         end
         c
     end
 end
 
-# Closes the connection and takes it off the list.
+# The record of a new connection.
+[*, l:HttpListener | socket:Fd] -> [* | c:HttpConn]
+word __http_conn_new
+    __http_record let c:HttpConn in
+        http_server HttpServer.head_most@ __HTTP_BEHIND + blk_alloc c.room!
+        c __http_peer
+        http_server HttpServer.open.addr 1 +!
+        c
+    end
+end
+
+# The record of a request that comes over the connection beside others.  It has its
+# memory, where its head may go.
+[*, parent:HttpConn | w:HttpCarrier] -> [* | c:HttpConn]
+word _http_request_new
+    over HttpConn.listener@ -1 as Fd __http_record let p:HttpConn w:HttpCarrier c:HttpConn in
+        w c.carrier!
+        p c.parent!
+        p.address@ c.address!
+        c.peer.addr p.peer.addr p.peer_len@ memcpy 2drop
+        p.peer_len@ c.peer_len!
+        HttpPhase.answering c.phase!
+        c.exchange@ 4096 arena_new_heap HttpExchange.memory!
+        c http_server HttpServer.answer_ms@ _http_allow
+        c
+    end
+end
+
+# Takes the record off the list and frees it; a connection is closed.
 [* | c:HttpConn] -> [*]
-word __http_conn_free
+word _http_conn_free
     let c:HttpConn in
         c.prev@ if c.prev@ c.next@ HttpConn.next! else http_server c.next@ HttpServer.conns! end
         c.next@ if c.next@ c.prev@ HttpConn.prev! end
-        http_server HttpServer.open.addr -1 +!
-        c.listener@ HttpListener.transport@ let t:HttpTransport in
-            t if c t.close@ call end
+        c.parent@ not if
+            http_server HttpServer.open.addr -1 +!
+            c.listener@ HttpListener.transport@ let t:HttpTransport in
+                t if c t.close@ call end
+            end
+            c.socket@ sock_close
         end
-        c.socket@ sock_close
         c.exchange@ let x:HttpExchange in
             x.headers@ strbuf_free
             x.body@ strbuf_free
@@ -344,17 +389,27 @@ word __http_conn_free
             x.chunks@ hfree
             x hfree
         end
-        c.room@ http_server HttpServer.head_most@ __HTTP_BEHIND + blk_free
+        c.room@ if c.room@ http_server HttpServer.head_most@ __HTTP_BEHIND + blk_free end
         c hfree
     end
 end
 
 # Up to n bytes from the client: how many; 0 or less when no more come.
 [*, c:HttpConn, buf:ptr | n:int] -> [* | n:int]
-word __http_conn_read
+word _http_conn_read
     let c:HttpConn buf n in
         c.listener@ HttpListener.transport@ let t:HttpTransport in
             t if c buf n t.read@ call else c.socket@ buf n async_read end
+        end
+    end
+end
+
+# n bytes to the client, 0 when it is gone.
+[*, c:HttpConn, buf:ptr | n:int] -> [* | ok:bool]
+word _http_conn_write
+    let c:HttpConn buf n in
+        c.listener@ HttpListener.transport@ let t:HttpTransport in
+            t if c buf n t.write@ call else c.socket@ buf n async_write_all n == end
         end
     end
 end
@@ -366,13 +421,10 @@ word __http_conn_write
     let c:HttpConn text:str in
         while text.len 0 > do
             text.len __HTTP_PIECE min let n in
-                c.listener@ HttpListener.transport@ let t:HttpTransport in
-                    t if c text.ptr n t.write@ call else c.socket@ text.ptr n async_write_all n == end
-                end
-                not if 0 ret end
+                c text.ptr n _http_conn_write not if 0 ret end
                 text.ptr n + text.len n - text!
             end
-            c http_server HttpServer.move_ms@ __http_allow
+            c http_server HttpServer.move_ms@ _http_allow
         end
         1
     end
@@ -447,10 +499,10 @@ word __http_fill
                 base c.start!
             end
         end
-        c c.room@ c.have@ + http_server HttpServer.head_most@ __HTTP_BEHIND + c.have@ - __http_conn_read
+        c c.room@ c.have@ + http_server HttpServer.head_most@ __HTTP_BEHIND + c.have@ - _http_conn_read
         dup 0 <= if drop c.late@ if 408 http_refuse else __http_gone end end
         c.have@ + c.have!
-        c http_server HttpServer.move_ms@ __http_allow
+        c http_server HttpServer.move_ms@ _http_allow
     end
 end
 
@@ -462,6 +514,7 @@ word req_read
         n 0 <= if 0 ret end
         x.conn@ x.head@ let c:HttpConn h:HttpHead in
             x.left@ 0 == if 0 ret end
+            c.carrier@ if x buf n c.carrier@ HttpCarrier.read@ call ret end
             x.asked@ not if
                 1 x.asked!
                 x.answer@ HttpAnswer.waiting == and-if c "HTTP/1.1 100 Continue\r\n\r\n" __http_conn_write not end if __http_gone end
@@ -492,10 +545,10 @@ word req_read
                 end
             end
             # (nothing is waiting here: straight to where it is wanted)
-            c buf n x.left@ min __http_conn_read let got in
+            c buf n x.left@ min _http_conn_read let got in
                 got 0 <= if c.late@ if 408 http_refuse else __http_gone end end
                 x.left@ got - x.left!
-                c http_server HttpServer.move_ms@ __http_allow
+                c http_server HttpServer.move_ms@ _http_allow
                 got
             end
         end
@@ -685,6 +738,16 @@ word __http_send_buffer
     end
 end
 
+# Sends the head (0: it is out already), which is freed, and a piece of the body by the
+# request's carrier.
+[*, x:HttpExchange, own head:ptr, text:str | last:bool] -> [* | ok:bool]
+word __http_carry
+    let x:HttpExchange head text:str last in
+        defer head if head strbuf_free end end
+        x head text last x.conn@ HttpConn.carrier@ HttpCarrier.send@ call
+    end
+end
+
 # Sends what was written so far; the rest of the answer follows, in chunks.
 # The handler ends when the client is gone.
 [* | x:HttpExchange] -> [*]
@@ -697,6 +760,13 @@ word resp_flush
                 HttpAnswer.streaming x.answer!
             end
             x __http_silent? if body strbuf_reset drop end
+            c.carrier@ if
+                body strbuf_len x.sent.addr swap +!
+                x swap body strbuf_str 0 __http_carry
+                body strbuf_reset drop
+                not if 0 x.keep! __http_gone end
+                ret
+            end
             body strbuf_len 0 > if
                 dup 0 == if drop body strbuf_len 32 + strbuf_new end
                 body strbuf_len x.sent.addr swap +!
@@ -721,16 +791,20 @@ word resp_file
         x.answer@ HttpAnswer.waiting != if EINVAL neg throw end
         x.conn@ let c:HttpConn in
             HttpAnswer.streaming x.answer!
-            c x count __http_answer_head __http_send_buffer not if __http_gone end
+            c.carrier@ if
+                x x count __http_answer_head "" x __http_silent? count 0 == or __http_carry
+            else c x count __http_answer_head __http_send_buffer end
+            not if __http_gone end
             x __http_silent? if HttpAnswer.sent x.answer! ret end
             count x.sent!
-            c.listener@ HttpListener.transport@ if
+            c.listener@ HttpListener.transport@ c.carrier@ or if
                 x.body@ strbuf_reset 32768 strbuf_reserve strbuf_data let buf in
                     while count 0 > do
                         file buf count 32768 min first syscall.pread64
                         dup 0 <= if drop __http_gone end
                         let n in
-                            c buf n __http_conn_write not if __http_gone end
+                            c.carrier@ if x 0 as ptr buf n count n == __http_carry else c buf n __http_conn_write end
+                            not if __http_gone end
                             n first+!  count n - count!
                         end
                     end
@@ -747,7 +821,7 @@ word resp_file
                         drop __http_gone
                     else
                         count swap - count!
-                        c http_server HttpServer.move_ms@ __http_allow
+                        c http_server HttpServer.move_ms@ _http_allow
                     end
                 end
             end
@@ -759,7 +833,7 @@ end
 # Gives the handler that long from now: for one that waits, between two
 # flushes, for something to tell.
 [*, x:HttpExchange | ms:int] -> [*]
-word http_allow swap HttpExchange.conn@ swap __http_allow end
+word http_allow swap HttpExchange.conn@ swap _http_allow end
 
 const __HTTP_POLLRDHUP 8192
 
@@ -772,8 +846,9 @@ word http_wait
     swap HttpExchange.conn@ let ms c:HttpConn in
         c.woken@ not http_stopping? not and if
             __now_ms ms + 1 max c.waits_to!
-            c ms http_server HttpServer.answer_ms@ + __http_allow
-            c.socket@ __HTTP_POLLRDHUP await_fd
+            c ms http_server HttpServer.answer_ms@ + _http_allow
+            # (a request beside others: its connection ends this task when the client goes)
+            c.parent@ if task_park else c.socket@ __HTTP_POLLRDHUP await_fd end
             # (neither http_wake nor the clock: the client has closed)
             c.waits_to@ if 0 c.waits_to! __http_gone end
         end
@@ -853,12 +928,18 @@ word __http_finish
         x.answer@ HttpAnswer.sent == if 1 ret end
         x.answer@ HttpAnswer.streaming == if
             try x resp_flush 1 catch drop 0 end not if 0 ret end
+            x.conn@ HttpConn.carrier@ if x 0 as ptr "" 1 __http_carry ret end
             x __http_silent? x.head@ HttpHead.minor@ 0 == or if 1 ret end
             x.conn@ "0\r\n\r\n" __http_conn_write ret
         end
         HttpAnswer.sent x.answer!
         x.status@ __http_bodyless? if x.body@ strbuf_reset drop end
         x x.body@ strbuf_len __http_answer_head
+        x.conn@ HttpConn.carrier@ if
+            x __http_silent? if x.body@ strbuf_reset drop end
+            x.body@ strbuf_len x.sent!
+            x swap x.body@ strbuf_str 1 __http_carry ret
+        end
         x __http_silent? not if
             x.body@ strbuf_len x.sent!
             # (a small one goes with its head in one piece)
@@ -976,13 +1057,13 @@ word __http_read_head
         0 c.start!
         0 c.late!
         HttpPhase.idle c.phase!
-        c c.requests@ if s.idle_ms@ else s.head_ms@ end __http_allow
+        c c.requests@ if s.idle_ms@ else s.head_ms@ end _http_allow
         0 let seen in
             begin
                 c.have@ 0 > if
                     c.phase@ HttpPhase.idle == if
                         HttpPhase.reading c.phase!
-                        c s.head_ms@ __http_allow
+                        c s.head_ms@ _http_allow
                     end
                     c.room@ c.have@ s.head_most@ min seen http_head_end let n in
                         n HTTP_BROKEN == if 400 ret end
@@ -996,7 +1077,7 @@ word __http_read_head
                     end
                     c.have@ seen!
                 end
-                c c.room@ c.have@ + s.head_most@ c.have@ - __http_conn_read let n in
+                c c.room@ c.have@ + s.head_most@ c.have@ - _http_conn_read let n in
                     n 0 <= if c.late@ c.have@ 0 > and if 408 else 0 end ret end
                     n c.have@ + c.have!
                 end
@@ -1008,10 +1089,10 @@ end
 # The client may still be sending.  Closing with its bytes unread would throw
 # away the answer on its way to it, so they are read, for a second.
 [* | c:HttpConn] -> [*]
-word __http_drain
+word _http_drain
     let c:HttpConn in
         HttpPhase.closing c.phase!
-        c 1000 __http_allow
+        c 1000 _http_allow
         # (its goodbye comes before the end of what is sent)
         c.listener@ HttpListener.transport@ let t:HttpTransport in t if c t.close@ call end end
         c.socket@ SHUT_WR sock_shutdown ignore
@@ -1019,47 +1100,59 @@ word __http_drain
     end
 end
 
+# Runs the handler for the request whose head was read, with that status (200: it is
+# fine), and sends the answer: 1 when that went well and the connection may go on.
+[*, c:HttpConn | status:int] -> [* | ok:bool]
+word _http_exchange
+    http_server 2 pick HttpConn.exchange@ let c:HttpConn status s:HttpServer x:HttpExchange in
+        HttpPhase.answering c.phase!
+        c s.answer_ms@ _http_allow
+        monotonic_ns x.began!
+        0 c.woken!
+        c.requests@ 1 + c.requests!
+        s.served.addr 1 +!
+        x __http_answer_reset
+        200 x.status!
+        0 as ptr x.data!
+        x.input@ if x.input@ strbuf_reset drop end
+        x.head@ let h:HttpHead in
+            status 200 == if
+                h.keep@ x.keep!
+                h.expects@ not x.asked!
+                h.chunked@ if -1 else h.length@ end x.left!
+                x.chunks@ HttpChunks.size memzero
+                x.memory@ arena-scope-in x __http_answer end
+            else
+                # (its answer is one to an HTTP/1.1 GET, whatever it was)
+                0 x.keep!
+                0 x.left!
+                h HttpHead.fields.offset memzero
+                1 h.minor!
+                # (on_error's page takes memory as a handler does)
+                x.memory@ arena-scope-in x status __http_error_page x __http_finish end
+            end
+        end
+        s.log@ if try x s.log@ call catch err_free end end
+    end
+end
+
+# How a client that speaks HTTP/2 begins, as far as it looks like a head.
+const __HTTP2_FIRST "PRI * HTTP/2.0\r\n\r\n"
+
 # One request and its answer: 1 when the connection goes on.
 [* | c:HttpConn] -> [* | more:bool]
 word __http_exchange
     http_server over HttpConn.exchange@ let c:HttpConn s:HttpServer x:HttpExchange in
         c __http_read_head let status in
             status 0 == if 0 ret end
-            HttpPhase.answering c.phase!
-            c s.answer_ms@ __http_allow
-            monotonic_ns x.began!
-            0 c.woken!
-            c.requests@ 1 + c.requests!
-            s.served.addr 1 +!
-            x __http_answer_reset
-            200 x.status!
-            0 as ptr x.data!
-            x.input@ if x.input@ strbuf_reset drop end
+            status 505 == c.requests@ 0 == and s.http2@ 0 != and and-if c.room@ c.start@ __HTTP2_FIRST streq end if
+                c s.http2@ call 0 ret
+            end
             x.memory@ if x.memory@ arena_reset drop else 4096 arena_new_heap x.memory! end
-            x.head@ let h:HttpHead in
-                status 200 == if
-                    h.keep@ x.keep!
-                    h.expects@ not x.asked!
-                    h.chunked@ if -1 else h.length@ end x.left!
-                    x.chunks@ HttpChunks.size memzero
-                    x.memory@ arena-scope-in x __http_answer end
-                else
-                    # (its answer is one to an HTTP/1.1 GET, whatever it was)
-                    0 x.keep!
-                    0 x.left!
-                    h HttpHead.fields.offset memzero
-                    1 h.minor!
-                    # (on_error's page takes memory as a handler does)
-                    x.memory@ arena-scope-in x status __http_error_page x __http_finish end
-                end
-            end
-            let ok in
-                s.log@ if try x s.log@ call catch err_free end end
-                ok not if 0 ret end
-                x.keep@ and-if x __http_skip_body end if 1 ret end
-                c __http_drain
-                0
-            end
+            c status _http_exchange not if 0 ret end
+            x.keep@ and-if x __http_skip_body end if 1 ret end
+            c _http_drain
+            0
         end
     end
 end
@@ -1068,9 +1161,9 @@ end
 [* | c:HttpConn] -> [*]
 word __http_client
     let c:HttpConn in
-        defer c __http_conn_free end
+        defer c _http_conn_free end
         current_task c.task!
-        c http_server HttpServer.head_ms@ __http_allow
+        c http_server HttpServer.head_ms@ _http_allow
         c.listener@ HttpListener.transport@ let t:HttpTransport in
             t if c t.open@ call not if ret end end
         end
@@ -1085,8 +1178,9 @@ end
 # Ends a connection from outside its task, whatever that waits for: its
 # defers, the handler's too, run and close what is open.
 [* | c:HttpConn] -> [*]
-word __http_cut
+word _http_cut
     let c:HttpConn in
+        c.parent@ if c c.carrier@ HttpCarrier.cut@ call ret end
         c.socket@ SHUT_RDWR sock_shutdown ignore
         c.task@ if c.task@ cancel_task end
     end
@@ -1096,7 +1190,7 @@ end
 [* | address:int] -> [* | n:int]
 word __http_from
     0 http_server HttpServer.conns@ let address n c:HttpConn in
-        while c do c.address@ address == n + n! c.next@ c! end
+        while c do c.address@ address == c.parent@ 0 == and n + n! c.next@ c! end
         n
     end
 end
@@ -1111,7 +1205,7 @@ word __http_make_room
             end
             c.next@ c!
         end
-        oldest if oldest __http_cut end
+        oldest if oldest _http_cut end
     end
 end
 
@@ -1127,7 +1221,7 @@ word __http_acceptor
             dup 0 < if drop 100 async_sleep_ms continue end
             as Fd dup 1 tcp_nodelay drop
             l swap __http_conn_new let c:HttpConn in
-                c.address@ __http_from s.per_address@ > if c __http_conn_free continue end
+                c.address@ __http_from s.per_address@ > if c _http_conn_free continue end
                 q( c | c __http_client ) task_start
             end
             yield
@@ -1153,7 +1247,8 @@ word http_stop
         end
         s.conns@ let c:HttpConn in
             while c do
-                c.phase@ HttpPhase.idle == c.requests@ 0 > and if
+                c.carrier@ and-if c.carrier@ HttpCarrier.stop@ end if c c.carrier@ HttpCarrier.stop@ call
+                elif c.phase@ HttpPhase.idle == c.requests@ 0 > and if
                     c.deadline@ __now_ms __HTTP_LAST_MS + min c.deadline!
                 end
                 c.next@ c!
@@ -1168,12 +1263,13 @@ end
 word __http_cut_late
     let c:HttpConn in
         c.deadline@ __now_ms >= if ret end
+        c.carrier@ and-if c.carrier@ HttpCarrier.late@ end if c c.carrier@ HttpCarrier.late@ call ret end
         c.phase@ HttpPhase.reading == c.late@ not and if
             1 c.late!
             c.socket@ SHUT_RD sock_shutdown ignore
-            c 1000 __http_allow
+            c 1000 _http_allow
         else
-            c __http_cut
+            c _http_cut
         end
     end
 end
@@ -1188,7 +1284,7 @@ word __http_keeper
             s.stopping@ __now_ms s.stop_at@ >= and s.conns@ let all c:HttpConn in
                 while c do
                     c.waits_to@ and-if s.stopping@ c.waits_to@ __now_ms <= or end if c __http_rouse end
-                    all if c __http_cut else c __http_cut_late end
+                    all if c _http_cut else c __http_cut_late end
                     c.next@ c!
                 end
             end

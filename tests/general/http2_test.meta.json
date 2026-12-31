@@ -1,0 +1,9 @@
+{
+  "description": "http2.sl and hpack.sl: heads and frames of the standard, mistakes, floods, flow control, given up requests, ending",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 8"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

@@ -4683,6 +4683,29 @@ word dce-named?
     dict - Entry.size / dce-nmd @ + u8@ 0 !=
 end
 
+# Where the code at a place is once the blocks dropped before it are out.
+[* | at:int] -> [* | at:int]
+word dce-moved
+    0 0
+    let at k gone in
+        while k dce-nb @ < do
+            dce-blk @ k CodeBlock.[]
+            let r:CodeBlock in
+                r.end@ at <= dce-kept @ k + u8@ 0 == and if r.end@ r.start@ - gone+! end
+            end
+            1 k+!
+        end
+        at gone -
+    end
+end
+
+# A label's place then, in block bn - 1 or (0) in none (-1: dropped with it).
+[*, at:int | bn:int] -> [* | at:int]
+word dce-label-moved
+    dup 0 == if drop dce-moved ret end
+    1 - dce-kept @ over + u8@ if dce-blk @ swap CodeBlock.[] CodeBlock.gone@ - else 2drop -1 end
+end
+
 # The code of the words nothing names any more dropped (see above).
 [*] -> [*]
 word drop-unused
@@ -4789,20 +4812,7 @@ word drop-unused
                                     drop e -1 Entry.label!
                                 end
                             else
-                                drop
-                                0 0
-                                let k sh in
-                                    while k dce-nb @ < do
-                                        dce-blk @ k CodeBlock.[]
-                                        let r:CodeBlock in
-                                            r.end@ e Entry.label@ <= dce-kept @ k + u8@ 0 == and if
-                                                r.end@ r.start@ - sh+!
-                                            end
-                                        end
-                                        1 k+!
-                                    end
-                                    e Entry.label.addr dup @ sh - !
-                                end
+                                drop e Entry.label.addr dup @ dce-moved !
                             end
                         end
                     end
@@ -4812,20 +4822,14 @@ word drop-unused
             pushed -1 ! lit-end -1 !
         end
     end
-    # (the register bodies' labels the crash handler names: in their
-    # blocks, gone with them)
+    # (the register bodies' labels the crash handler names: gone with their
+    # blocks; one in no block moves down as any code)
     0
     let i in
         while i crash-rcap @ < i dce-ebn @ < and do
-            crash-rpos @ i 8 * + dup @ 0 >= dce-rb @ i 8 * + @ 0 != and if
-                dce-rb @ i 8 * + @ 1 -
-                dce-kept @ over + u8@ if
-                    dce-blk @ swap CodeBlock.[] CodeBlock.gone@ over @ swap - !
-                else
-                    drop -1 !
-                end
-            else
-                drop
+            crash-rpos @ i 8 * + dup @ dce-rb @ i 8 * + @
+            let at bn in
+                at 0 >= if at bn dce-label-moved ! else drop end
             end
             1 i+!
         end
@@ -4837,15 +4841,7 @@ word drop-unused
         while i nwords @ < i dce-ebn @ < and do
             dce-rb @ i 8 * + @ dict i Entry.[] ad-rec
             let bn r:AsmDecl in
-                bn 0 != r 0 != and if
-                    r.wrat@ 0 >= if
-                        dce-kept @ bn + 1 - u8@ if
-                            r.wrat@ dce-blk @ bn 1 - CodeBlock.[] CodeBlock.gone@ - r.wrat!
-                        else
-                            -1 r.wrat!
-                        end
-                    end
-                end
+                r 0 != and-if r.wrat@ 0 >= end if r.wrat@ bn dce-label-moved r.wrat! end
             end
             1 i+!
         end

@@ -1,0 +1,4 @@
+{
+  "compile_args": ["-O3", "--no-dce", "--crash-handler", "-W", "no-redefine"],
+  "description": "-O3 --no-dce: the register entries' places after the inline words' code is dropped."
+}

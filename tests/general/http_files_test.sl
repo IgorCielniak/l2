@@ -7,6 +7,7 @@ import net.sl
 import fs.sl
 import process.sl
 import compress.sl
+import fmt.sl
 import test.sl
 
 global the_folder
@@ -45,6 +46,10 @@ end
 
 global the_text
 global the_text_len
+
+# Until files are looked for again.
+[*] -> [*]
+word seen_anew 150 sleep_ms end
 
 [*, name:str | bytes:str] -> [*]
 word put
@@ -268,9 +273,37 @@ test "a changed file is another one"
     "/new.txt" PACKED got_with let a:str in
         a is_packed_text
         "new.txt" the_text @ the_text_len @ 7 - put
+        seen_anew
         "/new.txt" PACKED got_with let b:str in
             b body_of gunzip assert-true the_text @ the_text_len @ 7 - assert-str=
             a "ETag" header_of b "ETag" header_of streq assert-false
+        end
+    end
+end
+
+test "a small file that is changed, replaced, taken away and there again"
+    "turns.txt" "one" put
+    2 for "/turns.txt" got body_of "one" assert-str= end
+    "turns.txt" "two" put  seen_anew  "/turns.txt" got body_of "two" assert-str=
+    "other.txt" "three" put
+    folder "other.txt" path_join folder "turns.txt" path_join rename 0 assert=
+    seen_anew  "/turns.txt" got body_of "three" assert-str=
+    folder "turns.txt" path_join unlink 0 assert=
+    seen_anew  "/turns.txt" got 404 status_is
+    "turns.txt" "" put  "/turns.txt" got let a:str in a 200 status_is a body_of "" assert-str= end
+end
+
+test "more files than are kept, and large ones"
+    300 for i in i "many%d.txt" sprintf let name:str in name name put end end
+    2 for
+        300 for i in i "/many%d.txt" sprintf let path:str in path got body_of path.ptr 1 + path.len 1 - assert-str= end end
+    end
+    4096 strbuf_new let sb in
+        40 for sb the_text @ the_text_len @ strbuf_append drop end
+        sb strbuf_detach let large:str in
+            "large.bin" large put
+            2 for "/large.bin" got body_of large assert-str= end
+            "/large.bin" "Range: bytes=100000-100009\r\n" got_with body_of large.ptr 100000 + 10 assert-str=
         end
     end
 end

@@ -501,22 +501,46 @@ word _hpack_put_text
     end
 end
 
+global __hpack_lengths          # for each length of a name the first of the 61 with it, and
+                                # behind these 64 bytes for each of them the next one (0: none)
+
+[*] -> [* | p:ptr]
+word __hpack_lengths_made
+    64 __HPACK_KNOWN_N + 1 + halloc let p in
+        p 64 __HPACK_KNOWN_N + 1 + memzero
+        # (from the last to the first, so that they come in order)
+        __HPACK_KNOWN_N for i in
+            __HPACK_KNOWN_N i - let k in
+                k 1 - __hpack_known HpackField.name@ nip p + let first in
+                    p 64 + k + first u8@ u8!
+                    first k u8!
+                end
+            end
+        end
+        p __hpack_lengths!
+        p
+    end
+end
+
 # The number of the header in the tables and 1, or of one with its name and 0;
 # 0 and 0 without any.
 [*, t:HpackTable, name:str | value:str] -> [*, i:int | whole:bool]
 word __hpack_find
-    0 let t:HpackTable name:str value:str same in
-        __HPACK_KNOWN_N for i in
-            i __hpack_known let f:HpackField in
-                f.name@ name streq if
-                    f.value@ value streq if i 1 + 1 ret end
-                    same 0 == if i 1 + same! end
+    __hpack_lengths @ dup not if drop __hpack_lengths_made end 0 let t:HpackTable name:str value:str lengths same in
+        name.len 64 u< if lengths name.len + u8@ else 0 end let i in
+            while i do
+                i 1 - __hpack_known let f:HpackField in
+                    f.name@ name streq if
+                        f.value@ value streq if i 1 ret end
+                        same 0 == if i same! end
+                    end
                 end
+                lengths 64 + i + u8@ i!
             end
         end
         t.count@ for i in
             t i __hpack_entry let f:HpackField in
-                f.name@ name streq if
+                f.name@ nip name.len == and-if f.name@ name streq end if
                     f.value@ value streq if i __HPACK_KNOWN_N + 1 + 1 ret end
                     same 0 == if i __HPACK_KNOWN_N + 1 + same! end
                 end

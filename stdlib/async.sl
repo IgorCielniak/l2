@@ -80,6 +80,7 @@
 #                 have (in descriptors poll() looks at)
 #   [sched + 152] 1: the loop has events
 #   [sched + 160] how many watchers the loop has
+#   [sched + 168] 1: always epoll (async_epoll)
 
 import core/mem.sl
 import core/linux.sl
@@ -116,7 +117,7 @@ const TASK_PARKED 4
 const TASK_SIZE 376
 const __TASK_STATE 168
 # A scheduler's.
-const __SCHED_SIZE 168
+const __SCHED_SIZE 176
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -914,18 +915,24 @@ word _sched_ready?
     end
 end
 
+# Of the events a task waits for (await_drained): only what is new counts.
+const __AWAIT_NEW 0x100000000
+# (await_shared): one of the processes that wait is told.
+const __AWAIT_SHARED 0x200000000
+
 # Polls the fds of the waiting tasks and makes the ready ones runnable; with
-# block it waits until there is one.
+# block it waits until there is one.  ready: less those that wait for what is new, of
+# which epoll tells without a call before.
 [*, sched:ptr | block:bool] -> [*, waiting:int | ready:int]
 word __poll_all
-    0 0
-    let sched block n i in
+    0 0 0
+    let sched block n i cheap in
         # Gather a pollfd (fd, events) for each waiting task.
         while i sched sched_task_count < do
             sched i sched_task
             let t in
                 t task_status TASK_WAITING == if
-                    n 8 * sched 56 + @ + t 56 + @ 0xffffffff band t 64 + @ 32 shl bor !
+                    n 8 * sched 56 + @ + t 56 + @ 0xffffffff band t 64 + @ 0xffff band 32 shl bor !
                     n 8 * sched 64 + @ + i !
                     1 n+!
                 end
@@ -953,12 +960,14 @@ word __poll_all
                             sched 152 + 1 !
                         else
                             sched j 8 * sched 64 + @ + @ sched_task
+                            # (epoll would have told of it without a call before)
+                            dup 64 + @ __AWAIT_NEW band if 1 cheap+! end
                             dup _task_mark TASK_READY !
                         end
                     end
                 end
             end
-            n got
+            n got 0 > if got cheap - else got end
         end
     end
 end
@@ -982,14 +991,19 @@ end
 #   still tells: by a number for each registration it is known to be old.
 # - A child of fork would share it with its parent: the child finds the page
 #   `alive` empty, and starts again with poll().
+#
+# await_drained is for a descriptor that has nothing more now, as a read has shown: it
+# stays registered for all, and tells only what is new (EPOLLET), so that waiting for it
+# again takes no call.  What comes while no task waits for it is noted beside it.
 
 struct __Epoll
     field fd i64
     field calls i64             # how often it was told of a descriptor (for the tests)
     field alive ptr             # a page whose first cell is 1, 0 in a child
-    field fds ptr               # for each descriptor the first task that waits for
-    field fds_n i64             # it (its slot + 1) and its registration's number, 4
-                                # bytes each; how many
+    field fds ptr               # for each descriptor, 4 bytes each: the first task that
+                                # waits for it (its slot + 1), its registration's number,
+    field fds_n i64             # 1 while it tells what is new, 2 one shared, and what was told that
+                                # nobody waited for; how many
     field links ptr             # for each slot the next task that waits for the
     field links_n i64           # same (its slot + 1), and the descriptor + 1
     field last i64              # the last registration's number
@@ -1001,7 +1015,7 @@ struct __Epoll
 end
 
 const __EP_EVENTS 128
-const __EP_MANY 64              # fewer descriptors are left to poll()
+const __EP_MANY 16              # fewer descriptors are left to poll()
 # poll() looks at so many in the time of the call that epoll takes for a task
 # that waits again.
 const __EP_BUSY 20
@@ -1016,7 +1030,7 @@ word __ep_free
         # (in a child of fork the number may be another's by now)
         e.alive@ @ if e.fd@ syscall.close drop e.timer@ syscall.close drop end
         e.alive@ 4096 map_free
-        e.fds@ e.fds_n@ 8 * map_free
+        e.fds@ e.fds_n@ 16 * map_free
         e.links@ e.links_n@ 8 * map_free
         e __Epoll.size __EP_EVENTS 12 * + map_free
     end
@@ -1039,7 +1053,7 @@ word __ep_new
         __Epoll.size __EP_EVENTS 12 * + map_alloc
         let e:__Epoll in
             fd e.fd! timer e.timer! alive e.alive!
-            1024 e.fds_n! 8192 map_alloc e.fds!
+            1024 e.fds_n! 16384 map_alloc e.fds!
             sched sched_max_tasks e.links_n! e.links_n@ 8 * map_alloc e.links!
             # (told each time it is over; no registration has its number)
             e.ev.addr 0x80000001 u32! e.ev.addr 4 + 0 !
@@ -1072,7 +1086,7 @@ word __ep_unlink
         e.links@ i 8 * +
         let l in
             l 4 + u32@ dup 0 == if drop ret end
-            1 - 8 * e.fds@ +
+            1 - 16 * e.fds@ +
             # (the 4 bytes that name i: the descriptor's or another task's)
             begin
                 dup u32@ dup 0 == if 2drop break end
@@ -1097,14 +1111,22 @@ word __ep_wants
     end
 end
 
-# Registers the descriptor for one of the events.
-[*, e:__Epoll, fd:int | events:int] -> [* | res:int]
+# Registers the descriptor for one of the events (EPOLLONESHOT), or for what is new.
+const __EP_ONCE 0x40000000
+const __EP_NEW 0x80000000
+# Or for as long as it is not taken back, and of the processes that wait for it only one is
+# told (EPOLLEXCLUSIVE).
+const __EP_SHARED 0x10000000
+[*, e:__Epoll, fd:int, events:int | how:int] -> [* | res:int]
 word __ep_set
-    let e:__Epoll fd events in
-        e.fds@ fd 8 * + 4 +
+    let e:__Epoll fd events how in
+        e.fds@ fd 16 * + 4 +
         e.calls.addr 1 +!
         let gen in
-            e.ev.addr events 0x40000000 bor u32!
+            # (the kernel changes nothing about a shared one)
+            gen 4 + u32@ 2 == how __EP_SHARED == or gen u32@ and if e.fd@ 2 fd e.ev.addr syscall.epoll_ctl drop 0 gen swap u32! end
+            gen 4 + how __EP_NEW == if 1 elif how __EP_SHARED == if 2 else 0 end u32!  gen 8 + 0 u32!
+            e.ev.addr events how bor u32!
             e.ev.addr 4 + fd u32!
             gen u32@ if
                 e.ev.addr 8 + gen u32@ u32!
@@ -1124,6 +1146,9 @@ word __ep_set
     end
 end
 
+# What a descriptor that tells what is new is registered for (EPOLLIN, EPOLLOUT, EPOLLRDHUP).
+const __EP_ALL 0x2005
+
 # The task at i waits: its descriptor registered.
 [*, sched:ptr, e:__Epoll | i:int] -> [*]
 word __ep_wait
@@ -1134,18 +1159,35 @@ word __ep_wait
             fd 0 < fd __EP_FDS_MAX >= or if i 1 + e.odd! ret end
             fd e.fds_n@ >= if
                 e.fds_n@ begin 2 * dup fd > if break end again
-                let n in e.fds@ e.fds_n@ n __grown e.fds! n e.fds_n! end
+                let n in e.fds@ e.fds_n@ 2 * n 2 * __grown e.fds! n e.fds_n! end
             end
             i e.links_n@ >= if
                 e.links@ e.links_n@ sched sched_max_tasks __grown e.links! sched sched_max_tasks e.links_n!
             end
-            e.links@ i 8 * + e.fds@ fd 8 * +
+            e.links@ i 8 * + e.fds@ fd 16 * +
             let l head in
                 l 4 + u32@ fd 1 + != if
                     e i __ep_unlink
                     l head u32@ u32!
                     l 4 + fd 1 + u32!
                     head i 1 + u32!
+                end
+                t 64 + @ __AWAIT_SHARED band if
+                    head 8 + u32@ 2 != and-if e fd events __EP_SHARED __ep_set end if i 1 + e.odd! end
+                    ret
+                end
+                t 64 + @ __AWAIT_NEW band if
+                    head 8 + u32@ 1 == if
+                        # (POLLERR and POLLHUP are told unasked, and the client's end, POLLRDHUP,
+                        # may have come with what was read last)
+                        head 12 + u32@ events 24 bor events POLLIN band 13 shl bor let seen for_ in
+                            seen for_ band if
+                                head 12 + seen for_ -1 bxor band u32!
+                                e i __ep_unlink t TASK_READY task_set_status
+                            end
+                        end
+                    elif e fd __EP_ALL __EP_NEW __ep_set if i 1 + e.odd! end
+                    ret
                 end
                 # (what the others want too)
                 l u32@ head u32@ i 1 + != or if
@@ -1157,7 +1199,7 @@ word __ep_wait
                     drop
                 end
             end
-            e fd events __ep_set if i 1 + e.odd! end
+            e fd events __EP_ONCE __ep_set if i 1 + e.odd! end
         end
     end
 end
@@ -1167,7 +1209,8 @@ end
 word __ep_told
     0
     let sched e:__Epoll fd events rest in
-        e.fds@ fd 8 * + u32@
+        e.fds@ fd 16 * + let at in at 8 + u32@ if at 12 + dup u32@ events bor u32! end end
+        e.fds@ fd 16 * + u32@
         while dup do
             1 -
             let i in
@@ -1179,13 +1222,15 @@ word __ep_told
                         rest want bor rest!
                     else
                         e i __ep_unlink
+                        # (it takes what it was told; what is new after that is noted)
+                        e.fds@ fd 16 * + 12 + dup u32@ want 56 bor -1 bxor band u32!
                         want if sched i sched_task dup _task_mark TASK_READY ! end
                     end
                 end
             end
         end
         drop
-        rest if e fd rest __ep_set drop end
+        rest and-if e.fds@ fd 16 * + 8 + u32@ not end if e fd rest __EP_ONCE __ep_set drop end
     end
 end
 
@@ -1230,7 +1275,7 @@ word __ep_look
         sched 0 __poll_all drop told +
         let n in
             n e.waiting! 0 e.ran!
-            n __EP_MANY 2 / < if sched __ep_free sched 144 + 0 ! end
+            n __EP_MANY 2 / < sched 168 + @ 0 == and if sched __ep_free sched 144 + 0 ! end
         end
     end
 end
@@ -1265,8 +1310,8 @@ word __ep_poll
                 ret
             end
         end
-        e __Epoll.size + 0 0
-        let evs told due in
+        e __Epoll.size + 0 0 0
+        let evs told due cheap in
             begin
                 e.fd@ evs __EP_EVENTS limit syscall.epoll_wait
                 let n in
@@ -1280,7 +1325,8 @@ word __ep_poll
                         let v in
                             v 8 + u32@ dup 0 == if
                                 drop v 4 + u32@ if sched 152 + 1 ! else 1 due! end
-                            elif v 4 + u32@ 8 * e.fds@ + 4 + u32@ == if
+                            elif v 4 + u32@ 16 * e.fds@ + 4 + u32@ == if
+                                v 4 + u32@ 16 * e.fds@ + 8 + u32@ if 1 cheap+! end
                                 sched e v 4 + u32@ v u32@ __ep_told
                             end
                         end
@@ -1290,7 +1336,7 @@ word __ep_poll
                     0 limit!
                 end
             again
-            sched e.waiting@ told __EP_BUSY * e.waiting@ - __ep_wrong? if
+            sched 168 + @ if 0 else sched e.waiting@ told cheap - __EP_BUSY * e.waiting@ - __ep_wrong? end if
                 # (poll() from the next round on; a descriptor that stays registered
                 # would cost the kernel a word to the epoll for all that comes)
                 sched __ep_free
@@ -1328,6 +1374,12 @@ word _sched_poll
             e.alive@ @ 0 == if sched __ep_free 0 e! end
         end
         e 1 u> if sched e __ep_poll ret end
+        e 0 == sched 168 + @ and and-if sched __ep_new end if
+            sched 136 + @ e!
+            sched e __ep_all
+            e __ep_later
+            sched e __ep_poll ret
+        end
         sched dup sched _sched_ready? not __poll_all
         # (few descriptors, or no epoll: nothing to decide)
         over __EP_MANY < e 1 == or if 2drop drop else __ep_better? end
@@ -1440,6 +1492,49 @@ word await_fd
     yield
 end
 
+# As await_fd, for a descriptor that has shown since then that it has no more: a read or a
+# write gave -EAGAIN, or a read less than it asked for.  With many descriptors that saves a
+# system call.  The number must have been given to async_fd_new when it was a new one, as
+# async_accept does.
+[*, fd:Fd | events:int] -> [*]
+word await_drained __AWAIT_NEW bor await_fd end
+
+# As await_readable, for a descriptor that other processes wait for too, a listening socket
+# say: what comes wakes one of them, when their tasks run with async_epoll.  It is told of
+# again and again until it is taken, so say await_shared_end before the task does anything
+# else for long.
+[* | fd:Fd] -> [*]
+word await_shared POLLIN __AWAIT_SHARED bor await_fd end
+
+[* | fd:Fd] -> [*]
+word await_shared_end
+    as int sched_current let fd sched in
+        sched 0 == if ret end
+        sched 136 + @ let e:__Epoll in
+            e 1 u> and-if fd e.fds_n@ < end not if ret end
+            e.fds@ fd 16 * + 8 + u32@ 2 == if
+                e.fd@ 2 fd e.ev.addr syscall.epoll_ctl drop
+                e.fds@ fd 16 * + 4 + 0 !
+            end
+        end
+    end
+end
+
+# The tasks here are told by epoll from now on, also when there are few of them.
+[*] -> [*]
+word async_epoll sched_current dup if 168 + 1 ! else drop end end
+
+# Tells that the number is a new descriptor's: what is known of an older one is no longer so.
+[* | fd:Fd] -> [*]
+word async_fd_new
+    as int sched_current let fd sched in
+        sched 0 == if ret end
+        sched 136 + @ let e:__Epoll in
+            e 1 u> and-if fd 0 >= fd e.fds_n@ < and end if e.fds@ fd 16 * + 8 + 0 ! end
+        end
+    end
+end
+
 # Suspends the current task until fd is readable (POLLIN).
 [* | fd:Fd] -> [*]
 word await_readable POLLIN await_fd end
@@ -1536,7 +1631,7 @@ word async_accept
         elif dup EINTR neg == if
             drop
         else
-            nip break
+            nip dup async_fd_new break
         end
     again
 end

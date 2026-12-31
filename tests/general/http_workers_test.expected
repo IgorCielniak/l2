@@ -1,9 +1,10 @@
 TAP version 13
 ok 1 - http workers/all of them answer, and one that dies is replaced
-ok 2 - http workers/what one says all are told
-ok 3 - http workers/the longest text is heard whole by all, and a longer one by nobody
-ok 4 - http workers/a task of the program's own goes on in each of them
-ok 5 - http workers/SIGHUP starts new ones, and the old ones finish first
-ok 6 - http workers/new ones that do not start leave the old ones
-ok 7 - http workers/a server that cannot start says so with its exit code
-1..7
+ok 2 - http workers/connections that come together are shared by the workers
+ok 3 - http workers/what one says all are told
+ok 4 - http workers/the longest text is heard whole by all, and a longer one by nobody
+ok 5 - http workers/a task of the program's own goes on in each of them
+ok 6 - http workers/SIGHUP starts new ones, and the old ones finish first
+ok 7 - http workers/new ones that do not start leave the old ones
+ok 8 - http workers/a server that cannot start says so with its exit code
+1..8

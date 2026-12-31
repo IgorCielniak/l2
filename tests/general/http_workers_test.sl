@@ -7,6 +7,8 @@ import process.sl
 import fs.sl
 import str.sl
 import test.sl
+import net.sl
+import hashmap.sl
 
 global told                     # what the file said when the worker started
 global told_len
@@ -169,6 +171,44 @@ test "all of them answer, and one that dies is replaced"
     "/crash" ask "" assert-str=
     "/crash" ask "" assert-str=
     "/" "one" comes_to assert-true
+    ended 0 assert=
+end
+
+# How many of `n` connections, opened at once, the worker has that has the fewest.
+[* | n:int] -> [* | least:int]
+word fewest
+    dup 8 * alloc 16 hm_new 4096 alloc let n fds seen buf in
+        n for i in fds i 8 * + INADDR_LOOPBACK the_port @ tcp_connect ! end
+        n for i in
+            fds i 8 * + @ as Fd "GET /pid HTTP/1.1\r\nHost: a\r\n\r\n" sock_send_all ignore
+        end
+        n for i in
+            fds i 8 * + @ as Fd let fd:Fd in
+                fd buf 4096 syscall.read 0 max buf swap let text:str in
+                    text "\r\n\r\n" index_of 4 + let at in
+                        text.ptr at + text.len at - parse_int drop let pid in
+                            seen pid 2dup hm_find drop as int 1 + hm_set drop
+                        end
+                    end
+                end
+                fd close ignore
+            end
+        end
+        fds n 8 * free buf 4096 free
+        # (one that has none is not in it)
+        seen hm_len 3 < if 0 else n seen q( nip as int min ) hm_each end
+        seen hm_free
+    end
+end
+
+test "connections that come together are shared by the workers"
+    "3" begin_server
+    3 are_up
+    # (on a machine that has much to do one may be late)
+    0 let least in
+        10 for 60 fewest least max least! least 8 >= if break end 50 sleep_ms end
+        least 8 assert>=
+    end
     ended 0 assert=
 end
 

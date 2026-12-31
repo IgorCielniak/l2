@@ -368,7 +368,7 @@ word __au_begin
                 sched i sched_task
                 let t in
                     t task_status TASK_WAITING == if
-                        sched i r IORING_OP_POLL_ADD t 56 + @ 0 0 0 t 64 + @ __au_start
+                        sched i r IORING_OP_POLL_ADD t 56 + @ 0 0 0 t 64 + @ 0xffffffff band __au_start
                     end
                 end
             end

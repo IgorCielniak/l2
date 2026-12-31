@@ -274,6 +274,16 @@ thousands that wait as beside none. `ev_sched_run` does the same, and waits for 
 the tasks. A descriptor that is closed with
 `syscall.close` while a task waits for it is then noticed some milliseconds later than with `poll`.
 
+A task that has read all there was can say so: `fd POLLIN await_drained` waits as `await_fd` does, for
+what comes from then on, and with `epoll` it takes no system call. It is right only after a read or a
+write gave `-EAGAIN`, or a read of a socket gave less than it asked for. A descriptor that
+`async_accept` gave is ready for this; tell of any other one, when it is new, with `fd async_fd_new`.
+
+When several processes wait for the same listening socket, each connection wakes all of them, and all
+but one find nothing. `listener await_shared`, instead of `await_readable`, wakes one. It needs
+`async_epoll` in each of them, which has the tasks there told by `epoll` however few they are. A task
+that does something else for long says `listener await_shared_end` first, so that the others are woken.
+
 **What to know**
 
 - A cancelled task's operation is taken back from the kernel, and the task ends when that is
@@ -1995,8 +2005,12 @@ end
 `resp_from` and `resp_embedded` give each file a mark (`ETag`). A browser that has the file asks with
 it, and is told that it is still the same (304). `resp_from` also sends a part of a file (`Range`),
 so films can be wound forward and downloads go on where they stopped. Texts are packed with gzip
-when they have at least 1 KB and at most 1 MB; what was packed is kept in memory, 16 MB in all. A
-file `app.js.gz` that is not older than `app.js` is taken as it is.
+when they have at least 1 KB and at most 1 MB. A file `app.js.gz` that is not older than `app.js` is
+taken as it is.
+
+The 256 files asked for last stay open, and small ones and what was packed stay in memory, 16 MB in
+all. A file is looked at again after a tenth of a second, so a change is seen that much later at the
+most.
 
 Nothing outside the folder can be reached, by no path and no symbolic link: the kernel sees to it
 (Linux 5.6). Names that begin with a dot are not there. A folder is its `index.html`.
@@ -2077,6 +2091,9 @@ memory.
 
 No request is lost by a SIGHUP: a connection that nobody has taken yet waits for the next worker,
 and a client that is just sending still gets its answer. A worker that crashes is started again.
+
+New connections go to the workers that have fewer. A client that comes back over TLS goes on with its
+session, whichever worker takes it.
 
 ## Pages and routes (`web/html.sl`, `web/routes.sl`)
 

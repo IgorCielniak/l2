@@ -76,8 +76,8 @@ end
 # or qpack_next.  ended: no body comes.  length: what the head says of it, -1: nothing.
 [*, x:HttpExchange, r:HpackReader, next:ptr(HpackReader -> bool) | ended:bool] -> [*, length:int | status:int]
 word _http_fields_read
-    __HttpFirst.size alloc as __HttpFirst let x:HttpExchange r:HpackReader next ended f:__HttpFirst in
-        defer f.cookie@ if f.cookie@ strbuf_free end f __HttpFirst.size free end
+    __HttpFirst.size halloc as __HttpFirst let x:HttpExchange r:HpackReader next ended f:__HttpFirst in
+        defer f.cookie@ if f.cookie@ strbuf_free end f hfree end
         f __HttpFirst.size memzero
         x.memory@ r.memory!
         x.head@ 0 200 let head:HttpHead begun status in

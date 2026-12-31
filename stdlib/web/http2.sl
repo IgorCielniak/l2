@@ -355,7 +355,7 @@ word __h2_send
                     end
                     while text.len 0 > do
                         s __h2_turn not if 0 ret end
-                        text.len __H2_FRAME min s.window@ min h.window@ min let n in
+                        text.len _HTTP_CARRIED min s.window@ min h.window@ min let n in
                             last n text.len == and s.closed!
                             h __H2Type.data as int s.closed@ if __H2_LAST else 0 end s.id@ n __h2_frame
                             h.out@ text.ptr n strbuf_append h.out!
@@ -608,11 +608,11 @@ word __h2_head
             fresh if id h.last! end
             fresh and-if h.count@ HTTP2_AT_ONCE < h.leaving@ 2 != and end not if
                 # (`most` is 0: nothing of it is kept)
-                HpackReader.size alloc as HpackReader let r:HpackReader in
+                HpackReader.size halloc as HpackReader let r:HpackReader in
                     r HpackReader.size memzero
                     h.coming@ r.table!  text r.text!
                     while r hpack_next do end
-                    r.wrong@ r HpackReader.size free
+                    r.wrong@ r hfree
                 end
                 if h __H2Error.compression __h2_fail ret end
                 fresh if h id __H2Error.refused __h2_reset h __h2_given_up ret end
@@ -626,11 +626,11 @@ word __h2_head
             end
             h id __h2_stream_new s!
             flags __H2_LAST band 0 != s.ended!
-            HpackReader.size alloc as HpackReader let r:HpackReader in
+            HpackReader.size halloc as HpackReader let r:HpackReader in
                 r HpackReader.size memzero
                 h.coming@ r.table!  text r.text!  http_server HttpServer.head_most@ r.most!
                 s.http@ HttpConn.exchange@ r &hpack_next s.ended@ _http_fields_read s.status! s.length!
-                r HpackReader.size free
+                r hfree
             end
             s.status@ 0 < if
                 s.status@ let why in
@@ -910,6 +910,8 @@ word __h2_new
         # (what was read behind the first line)
         c.have@ c.start@ - h.have!
         h.input@ c.room@ c.start@ + h.have@ memcpy 2drop
+        # (its requests have their own)
+        c _http_conn_give
         h
     end
 end

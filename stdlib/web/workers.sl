@@ -45,6 +45,7 @@ import ../taskgroup.sl
 import ../process.sl
 import ../signalfd.sl
 import ../users.sl
+import ../secret.sl
 import server.sl
 import ../lang/short_circuit.sl
 
@@ -69,6 +70,8 @@ struct __Master
     field workers List(__Worker)
     field path str              # the program's file
     field round i64
+    field file Fd               # what the processes of this round share (__hw_shared); -1: nothing
+    field shared ptr
     field stopping bool
     field renewing bool         # a SIGHUP is being done
     field again bool            # another one came meanwhile
@@ -165,10 +168,33 @@ end
 [* | text:str] -> [*, rest:str | n:int]
 word __hw_number ' ' str_cut drop 2swap parse_int drop end
 
-# Serves on the sockets that were handed over: "PARENT READY LINE PASSED ELDER SOCKET...".
+const __HW_TICKETS 80
+
+# What the processes of a round share: a file in memory with HttpServer's tickets and board.
+[*, file:Fd | count:int] -> [* | p:int]
+word __hw_shared let file:Fd count in 0 as ptr __HW_TICKETS count 8 * + 3 MAP_SHARED file 0 syscall.mmap as int end end
+
+# Takes the one that was handed over: "FILE SLOT COUNT".
+[*, s:HttpServer | said:str] -> [*]
+word __hw_take_shared
+    let s:HttpServer said:str in
+        said __hw_number as Fd let file:Fd in
+            __hw_number s.slot! __hw_number s.board_n! 2drop
+            file s.board_n@ __hw_shared let p in
+                p 0 > if p as ptr s.tickets!  p __HW_TICKETS + as ptr s.board!  s.board@ s.slot@ 8 * + 0 ! end
+            end
+            file close ignore
+        end
+    end
+end
+
+# Serves on the sockets that were handed over: "PARENT READY LINE PASSED ELDER SOCKET... kSHARED"
+# (an older program that watches says nothing of the last).
 [*, s:HttpServer | said:str] -> [* | exit_code:int]
 word __hw_work
     let s:HttpServer said:str in
+        said 'k' cut_char let file:str in said! file.len if s file __hw_take_shared end end
+        said rtrim said!
         said __hw_number drop said!
         said __hw_number __hw_ready! said!
         said __hw_number __hw_line! said!
@@ -221,6 +247,11 @@ word __hw_become
                     end
                     l.next@ l!
                 end
+            end
+            m.file@ 0 >= if
+                m.file@ __hw_hand_over
+                said " k" strbuf_append m.file@ as int strbuf_append_int ' ' strbuf_append_char slot strbuf_append_int
+                ' ' strbuf_append_char m.count@ strbuf_append_int drop
             end
             m.path@ cmd_new
             argc 1 - for i in i 1 + arg cmd_arg end
@@ -398,6 +429,8 @@ word __hw_reap
                     at 0 >= if
                         m.workers@ at da_remove nip let w:__Worker in
                             w.passes@ close ignore
+                            # (it has no share of what comes)
+                            m.file@ 0 >= w.round@ m.round@ == and if m.shared@ __HW_TICKETS + w.slot@ 8 * + -1 ! end
                             w status __hw_ended
                             # (its task may still wait for its byte)
                             w.ready@ 0 < if w hfree end
@@ -410,10 +443,32 @@ word __hw_reap
     end
 end
 
+# A new round shares something new.
+[* | m:__Master] -> [*]
+word __hw_share
+    let m:__Master in
+        __HW_TICKETS m.count@ 8 * + let size in
+            m.file@ 0 >= if m.shared@ size syscall.munmap drop m.file@ close ignore end
+            -1 as Fd m.file!
+            "l2-web\0" drop 1 syscall.memfd_create let file in      # (MFD_CLOEXEC)
+                file 0 < if ret end
+                file size syscall.ftruncate drop
+                file as Fd m.count@ __hw_shared let p in
+                    p 0 < if file as Fd close ignore ret end
+                    p as ptr __HW_TICKETS secret_bytes
+                    m.count@ for i in p as ptr __HW_TICKETS + i 8 * + -1 ! end
+                    p as ptr m.shared!  file as Fd m.file!
+                end
+            end
+        end
+    end
+end
+
 # Starts `count` workers, one after the other: 0 as soon as one does not serve.
 [*] -> [* | ok:bool]
 word __hw_start_all
     __hw let m:__Master in
+        m __hw_share
         m.count@ for
             m.stopping@ if 0 ret end
             m __hw_start let w:__Worker in
@@ -511,7 +566,7 @@ word __hw_watch
     __Master.size halloc as __Master let s:HttpServer count m:__Master in
         m __Master.size memzero
         m __hw_master!
-        s m.server!  count m.count!
+        s m.server!  count m.count!  -1 as Fd m.file!
         8 da_new as List(__Worker) m.workers!
         __hw_program m.path!
         s.listeners@ let l:HttpListener in

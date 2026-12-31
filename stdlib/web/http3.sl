@@ -255,12 +255,16 @@ word __h3_message
     end
 end
 
+# (alloc's own mapping for each would cost a request more than all else)
+[* | n:int] -> [* | own p:ptr]
+word __h3_zeroed let n in n halloc dup n memzero end end
+
 # Sends a packet: it waits while the socket is full; one that cannot be sent is lost, as
 # others are on their way.
 [*, socket:Fd, path:Http3Path, buf:ptr | n:int] -> [*]
 word __h3_send_packet
-    72 alloc let socket:Fd path:Http3Path buf n m in
-        defer m 72 free end
+    72 __h3_zeroed let socket:Fd path:Http3Path buf n m in
+        defer m hfree end
         m path buf n __h3_message
         begin
             socket m MSG_NOSIGNAL syscall.sendmsg let res in
@@ -274,8 +278,8 @@ end
 # Reads a packet into `packet` and `from`: its length, or a negative errno.
 [*, e:Http3 | socket:Fd] -> [* | n:int|Errno]
 word __h3_read_packet
-    72 alloc let e:Http3 socket:Fd m in
-        defer m 72 free end
+    72 __h3_zeroed let e:Http3 socket:Fd m in
+        defer m hfree end
         e.from@ let path:Http3Path in
             path Http3Path.size memzero
             32 path.len!  40 path.control_len!
@@ -693,8 +697,8 @@ end
 # Reads the headers behind a body, which say nothing here but have to be right.
 [*, st:Http3Stream | n:int] -> [* | res:int]
 word __h3_trailers
-    HpackReader.size alloc as HpackReader let st:Http3Stream n r:HpackReader in
-        defer r HpackReader.size free end
+    HpackReader.size __h3_zeroed as HpackReader let st:Http3Stream n r:HpackReader in
+        defer r hfree end
         http_server HttpServer.head_most@ let most in
             n most > if st __H3_CALM_DOWN __h3_refuse_all ret end
             n 1 + halloc let buf in
@@ -840,8 +844,8 @@ end
 
 [*, st:Http3Stream | n:int] -> [* | status:int]
 word __h3_head_fields
-    HpackReader.size alloc as HpackReader 0 0 let st:Http3Stream n r:HpackReader byte got in
-        defer r HpackReader.size free end
+    HpackReader.size __h3_zeroed as HpackReader 0 0 let st:Http3Stream n r:HpackReader byte got in
+        defer r hfree end
         n http_server HttpServer.head_most@ > if 431 ret end
         n 1 + halloc let buf in
             defer buf hfree end
@@ -1155,7 +1159,7 @@ end
 
 # Whether OpenSSL has nothing more to do with the connection.
 [* | h:Http3Conn] -> [* | bool]
-word __h3_closed? 40 alloc let h:Http3Conn info in h.ssl@ info 40 SSL_get_conn_close_info info 40 free end end
+word __h3_closed? 40 __h3_zeroed let h:Http3Conn info in h.ssl@ info 40 SSL_get_conn_close_info info hfree end end
 
 # Does what there is to do for the connection, until it ends.
 [* | h:Http3Conn] -> [*]
@@ -1176,8 +1180,8 @@ end
 # Says goodbye: OpenSSL sends what was written, and why it ends.
 [* | h:Http3Conn] -> [*]
 word __h3_goodbye
-    16 alloc let h:Http3Conn args in
-        defer args 16 free end
+    16 __h3_zeroed let h:Http3Conn args in
+        defer args hfree end
         args h.code@ !
         args 8 + "\0" drop !
         begin
@@ -1192,7 +1196,7 @@ end
 # Takes the connection off the lists, and frees it.
 [* | h:Http3Conn] -> [*]
 word __h3_conn_free
-    16 alloc let h:Http3Conn args in
+    16 __h3_zeroed let h:Http3Conn args in
         h.engine@ let e:Http3 in
             h.gone@ not if
                 # (at once: nothing that was written is waited for)
@@ -1200,7 +1204,7 @@ word __h3_conn_free
                 args 8 + "\0" drop !
                 h.ssl@ 7 args 16 SSL_shutdown_ex drop
             end
-            args 16 free
+            args hfree
             e.ssl@ SSL_handle_events drop
             e __h3_drain drop
             e __h3_due
@@ -1302,8 +1306,8 @@ end
 # Sets the timer to when OpenSSL wants to go on, or to when we look at all connections.
 [* | e:Http3] -> [*]
 word __h3_set_timer
-    32 alloc 0 let e:Http3 t never in
-        defer t 32 free end
+    32 __h3_zeroed 0 let e:Http3 t never in
+        defer t hfree end
         e.ssl@ t &never SSL_get_event_timeout drop
         never if 0 else t @ 1000000 * t 8 + @ + 100 max end let us in
             e.conns@ if __H3_LOOK_MS 1000 * us if us min end us! end
@@ -1563,6 +1567,7 @@ word __h3_open
     0 0 let e:Http3 inner outer in
         OSSL_QUIC_server_method SSL_CTX_new e.ctx!
         e.ctx@ 0 == if 0 ret end
+        e.ctx@ _https_tickets
         # (a write may take a part, and be tried again with another copy of the text)
         e.ctx@ 33 3 0 SSL_CTX_ctrl drop
         e.ctx@ __h3_protocol.cb 0 SSL_CTX_set_alpn_select_cb

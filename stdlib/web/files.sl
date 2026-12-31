@@ -10,9 +10,12 @@
 # resp_from answers as a browser likes it: with the file's type, a mark by which it asks
 # next time only whether the file is another one (ETag, Last-Modified: 304), the part of
 # it that was asked for (Range: a film that is wound forward, a download that goes on),
-# and packed when it is a text that gets smaller.  What was packed is kept in memory, for
-# all files 16 MB at the most.  A file beside it with .gz behind its name is taken for the
-# packed one.
+# and packed when it is a text that gets smaller.  A file beside it with .gz behind its name
+# is taken for the packed one.
+#
+# Files that were asked for stay open, and small ones and what was packed stay in memory,
+# 16 MB at the most.  A file is looked at again after a tenth of a second: a change is seen
+# that much later at the most.
 #
 # Nothing outside the folder can be reached, whatever the path is: the kernel sees to it
 # (openat2, Linux 5.6), also for symbolic links.  Names that begin with a dot are not
@@ -37,6 +40,7 @@ import ../fs.sl
 import ../lang/short_circuit.sl
 import ../lang/quot.sl
 import ../lang/is.sl
+import ../lang/enum.sl
 
 # What is packed: from so many bytes, up to so many; and what is kept for all.
 const HTTP_PACK_LEAST 1024
@@ -288,23 +292,20 @@ word __hf_head
     end
 end
 
-# "\"TEXT\"" of numbers, in the handler's memory.
-[*, x:HttpExchange, a:int, b:int | end_:str] -> [* | mark:str]
+# "\"TEXT\"" of numbers.
+[*, a:int, b:int | end_:str] -> [* | own mark:str]
 word __hf_mark
-    64 strbuf_new let x:HttpExchange a b end_:str sb in
-        defer sb strbuf_free end
-        sb '"' strbuf_append_char a strbuf_append_hex '-' strbuf_append_char b strbuf_append_hex end_ strbuf_append '"' strbuf_append_char drop
-        x.memory@ sb strbuf_str arena_strdup
-    end
+    64 strbuf_new let a b end_:str sb in
+        sb '"' strbuf_append_char a strbuf_append_hex '-' strbuf_append_char b strbuf_append_hex end_ strbuf_append '"' strbuf_append_char
+    end strbuf_detach
 end
 
-# When a file was changed, as a header says it; in the handler's memory.
-[*, x:HttpExchange | ns:int] -> [* | date:str]
+# When a file was changed, as a header says it.
+[* | ns:int] -> [* | own date:str]
 word __hf_date
-    32 strbuf_new let x:HttpExchange ns sb in
-        defer sb strbuf_free end
-        x.memory@ sb "%a, %d %b %Y %H:%M:%S GMT" ns 1000000000 / 0 strbuf_append_time strbuf_str arena_strdup
-    end
+    32 strbuf_new let ns sb in
+        sb "%a, %d %b %Y %H:%M:%S GMT" ns 1000000000 / 0 strbuf_append_time
+    end strbuf_detach
 end
 
 # Which part it is: "bytes 2-5/10", or "bytes */10" for none.
@@ -351,10 +352,11 @@ word resp_embedded
         type __hf_packs? bytes.len HTTP_PACK_LEAST >= and bytes.len HTTP_PACK_MOST <= and let may_pack in
             may_pack if x "Vary" "Accept-Encoding" resp_header end
             may_pack and-if x req_takes_gzip? end let packs in
-                x bytes crc32c bytes.len packs if "-g" else "" end __hf_mark let mark:str in
+                bytes crc32c bytes.len packs if "-g" else "" end __hf_mark let mark:str in
+                    defer mark str_free end
                     x type mark "" __hf_head if ret end
                     packs if
-                        x bytes.ptr as int bytes.len "" __hf_mark bytes __hf_packed let packed:str in
+                        bytes.ptr as int bytes.len "" __hf_mark let which:str in which bytes __hf_packed which str_free end let packed:str in
                             packed.len if x "Content-Encoding" "gzip" resp_header packed bytes! end
                         end
                     end
@@ -419,7 +421,7 @@ word __hf_to_folder
 end
 
 # What the kernel says of an open file.
-struct __HfFile
+struct __HfLook
     field file Fd
     field kind i64              # 8: a file, 4: a folder
     field size i64
@@ -428,109 +430,275 @@ struct __HfFile
     field inode i64
 end
 
-[*, f:__HfFile | file:Fd] -> [*]
+# Closes it, if there is one.
+[* | l:__HfLook] -> [*]
+word __hf_unlook __HfLook.file@ let file:Fd in file 0 >= if file close ignore end end end
+
+[*, l:__HfLook | file:Fd] -> [*]
 word __hf_look
-    144 alloc let f:__HfFile file:Fd st in
+    144 alloc let l:__HfLook file:Fd st in
         defer st 144 free end
-        file f.file!
-        file st syscall.fstat dup 0 < if throw end drop
-        st 24 + u32@ 12 shr 15 band f.kind!
-        st 48 + @ f.size!
-        st 88 + @ 1000000000 * st 96 + @ + f.changed!
-        st @ f.device!  st 8 + @ f.inode!
+        file l.file!
+        file 0 < if ret end
+        file st syscall.fstat dup 0 < if file close ignore throw end drop
+        st 24 + u32@ 12 shr 15 band l.kind!
+        st 48 + @ l.size!
+        st 88 + @ 1000000000 * st 96 + @ + l.changed!
+        st @ l.device!  st 8 + @ l.inode!
     end
 end
 
-# All of a file of that size, in the handler's memory; "" when it is another size by now.
-[*, x:HttpExchange | f:__HfFile] -> [* | bytes:str]
+[*, a:__HfLook | b:__HfLook] -> [* | bool]
+word __hf_same?
+    let a:__HfLook b:__HfLook in
+        a.inode@ b.inode@ == a.device@ b.device@ == and a.size@ b.size@ == and a.changed@ b.changed@ == and a.kind@ b.kind@ == and
+    end
+end
+
+enum __HfPacks unknown bytes file none end
+
+# A file that was asked for.  It stays open, with what an answer says of it, for the next ones.
+struct __HfFile
+    field main __HfLook
+    field gz __HfLook           # the packed one beside it, for one that gets smaller
+    field looked i64            # when it was seen to be the same (monotonic ms)
+    field users i64             # answers that send it now
+    field old bool              # it is not among the kept ones: it goes with its last user
+    field type str
+    field may_pack bool
+    field packs __HfPacks       # what is sent to a client that takes packed ones:
+    field packed str            # these bytes, the file `gz`, or the same as to others
+    field mark str
+    field packed_mark str
+    field date str
+    field about str             # the headers of an answer with it,
+    field packed_about str      # and of a packed one
+    field bytes str             # all of it, when it is small
+end
+
+# How long a file is taken for what it was when it was looked at.
+const __HF_LOOK_MS 100
+# So many files are kept, and of those of so many bytes the bytes too.
+const __HF_FILES 256
+const __HF_SMALL 16384
+
+global __hf_files               # a smap: the folder and the path, and its __HfFile
+global __hf_files_size          # of all bytes that the files have in memory
+
+[* | f:__HfFile] -> [*]
+word __hf_free
+    let f:__HfFile in
+        f.main.addr __hf_unlook  f.gz.addr __hf_unlook
+        __hf_files_size f.packed@ nip f.bytes@ nip + neg +!
+        # (one that is not there is 0)
+        f.packed@ str_free  f.mark@ str_free  f.packed_mark@ str_free  f.date@ str_free
+        f.about@ str_free  f.packed_about@ str_free  f.bytes@ str_free
+        f hfree
+    end
+end
+
+# An answer has sent it.
+[* | f:__HfFile] -> [*]
+word __hf_left
+    let f:__HfFile in
+        f.users.addr -1 +!
+        f.old@ f.users@ 0 == and if f __hf_free end
+    end
+end
+
+# It is none of the kept ones any more.
+[* | f:__HfFile] -> [*]
+word __hf_drop
+    let f:__HfFile in
+        1 f.old!
+        f.users@ 0 == if f __hf_free end
+    end
+end
+
+[*] -> [*]
+word __hf_drop_all
+    __hf_files @ q( swap drop swap drop as __HfFile __hf_drop ) smap_each
+    __hf_files @ smap_clear drop
+end
+
+# The headers of an answer with that mark.
+[*, f:__HfFile | mark:str] -> [* | about:str]
+word __hf_about
+    256 strbuf_new let f:__HfFile mark:str sb in
+        sb "ETag: " strbuf_append mark strbuf_append "\r\nLast-Modified: " strbuf_append f.date@ strbuf_append "\r\n" strbuf_append
+        f.may_pack@ if "Vary: Accept-Encoding\r\n" strbuf_append end
+        strbuf_detach
+    end
+end
+
+# All of an open file; 0 0 when it is another size by now.
+[* | l:__HfLook] -> [* | own bytes:str]
 word __hf_all
-    let x:HttpExchange f:__HfFile in
-        x f.size@ req_alloc 0 let buf n in
-            while n f.size@ < do
-                f.file@ buf n + f.size@ n - n syscall.pread64 let got in got 0 <= if "" ret end got n+! end
+    let l:__HfLook in
+        l.size@ 1 + halloc 0 let buf n in
+            while n l.size@ < do
+                l.file@ buf n + l.size@ n - n syscall.pread64 let got in got 0 <= if buf hfree 0 as ptr 0 ret end got n+! end
             end
+            buf n + 0 u8!
             buf n
         end
     end
 end
 
-# Answers with the file packed: 1, or 0 when it is to go as it is.
-[*, x:HttpExchange, folder:str, path:str | f:__HfFile] -> [* | done:bool]
-word __hf_as_packed
-    __HfFile.size alloc as __HfFile let x:HttpExchange folder:str path:str f:__HfFile z:__HfFile in
-        defer z __HfFile.size free end
-        # (one that somebody packed already, not older than the file)
-        folder x.memory@ path ".gz" __hf_joined __hf_open let file:Fd in
-            file 0 >= if
-                defer file close ignore end
-                z file __hf_look
-                z.kind@ 8 == z.changed@ f.changed@ >= and if
-                    x "Content-Encoding" "gzip" resp_header
-                    x file 0 z.size@ resp_file
-                    1 ret
-                end
-            end
-        end
-        f.size@ HTTP_PACK_LEAST < f.size@ HTTP_PACK_MOST > or if 0 ret end
-        x f.changed@ f.inode@ x f.device@ f.size@ "" __hf_mark __hf_mark let which:str in
-            which __hf_kept_as let packed:str there in
-                there not if
-                    x f __hf_all let bytes:str in
-                        bytes.len 0 == if 0 ret end
-                        which bytes __hf_packed packed!
+# The file of that path below the folder as it is now, or an errno.
+[*, x:HttpExchange, folder:str | path:str] -> [* | f:__HfFile|Errno]
+word __hf_file_new
+    let x:HttpExchange folder:str path:str in
+        folder path __hf_open let file:Fd in
+            file 0 < if file as int as __HfFile ret end
+            __HfFile.size halloc as __HfFile let f:__HfFile in
+                f __HfFile.size memzero
+                f.gz.addr -1 as Fd __hf_look
+                f.main.addr file __hf_look
+                f.main.kind@ 8 != if f ret end
+                path http_type_of f.type!
+                f.type@ __hf_packs? f.may_pack!
+                f.main.changed@ f.main.size@ "" __hf_mark f.mark!
+                f.main.changed@ f.main.size@ "-g" __hf_mark f.packed_mark!
+                f.main.changed@ __hf_date f.date!
+                f f.mark@ __hf_about f.about!
+                f f.packed_mark@ __hf_about f.packed_about!
+                # (one that somebody packed already, not older than the file)
+                f.may_pack@ if
+                    folder x.memory@ path ".gz" __hf_joined __hf_open let gz:Fd in
+                        f.gz.addr gz __hf_look
+                        gz 0 >= if
+                            f.gz.kind@ 8 == f.gz.changed@ f.main.changed@ >= and if __HfPacks.file f.packs! end
+                        end
                     end
                 end
-                packed.len 0 == if 0 ret end
-                x "Content-Encoding" "gzip" resp_header
-                x packed resp_write
+                f.main.size@ __HF_SMALL <= if f.main.addr __hf_all f.bytes! __hf_files_size f.bytes@ nip +! end
+                f
             end
         end
-        1
+    end
+end
+
+# The file of that path below the folder, or an errno.  It is good until __hf_left: see `users`.
+[*, x:HttpExchange, folder:str | path:str] -> [* | f:__HfFile|Errno]
+word __hf_file
+    let x:HttpExchange folder:str path:str in
+        __hf_files @ not if __HF_FILES smap_new __hf_files! end
+        x.memory@ folder.len path.len + 1 + arena_alloc folder.len path.len + 1 + let key:str in
+            key.ptr folder memcpy 2drop  key.ptr folder.len + 0 u8!  key.ptr folder.len + 1 + path memcpy 2drop
+            __hf_files @ key smap_find monotonic_ns 1000000 / let f:__HfFile kept now in
+                kept and-if now f.looked@ - __HF_LOOK_MS < end if f ret end
+                x folder path __hf_file_new let new:__HfFile in
+                    new as int 0 < and-if new as int neg is? [ENFILE | EMFILE] end if
+                        # (the kept ones hold descriptors)
+                        __hf_drop_all 0 kept! x folder path __hf_file_new new!
+                    end
+                    new as int 0 >= and-if kept end if
+                        new.main.addr f.main.addr __hf_same? new.gz.addr f.gz.addr __hf_same? and if
+                            new __hf_free  now f.looked!  f ret
+                        end
+                    end
+                    kept if __hf_files @ key smap_remove drop drop f __hf_drop end
+                    new as int 0 < if new as __HfFile ret end
+                    now new.looked!
+                    new.main.kind@ 8 != if 1 new.old! new ret end
+                    __hf_files @ smap_len __HF_FILES >= if __hf_drop_all end
+                    __hf_files @ key new smap_set drop
+                    new
+                end
+            end
+        end
+    end
+end
+
+# Packs the file, once.
+[* | f:__HfFile] -> [*]
+word __hf_pack
+    let f:__HfFile in
+        f.packs@ __HfPacks.unknown != if ret end
+        __HfPacks.none f.packs!
+        f.main.size@ HTTP_PACK_LEAST < f.main.size@ HTTP_PACK_MOST > or if ret end
+        f.bytes@ let bytes:str in
+            bytes.len not if f.main.addr __hf_all bytes! end
+            bytes.len if
+                bytes gzip let packed:str in
+                    packed.len bytes.len >= if packed str_free else
+                        # (all go, this one with its last answer: what is used comes back at once)
+                        __hf_files_size @ packed.len + __HF_KEPT_MOST > if __hf_drop_all end
+                        packed f.packed!  __hf_files_size packed.len +!  __HfPacks.bytes f.packs!
+                    end
+                end
+            end
+            f.bytes@ nip not if bytes str_free end
+        end
+    end
+end
+
+# Whether the client has it already: then the answer is 304, with these headers.
+[*, x:HttpExchange, about:str, mark:str | date:str] -> [* | done:bool]
+word __hf_begin
+    let x:HttpExchange about:str mark:str date:str in
+        # (none that the handler has set: nothing to look for)
+        x.headers@ strbuf_len 0 == or-if x "Cache-Control" __hf_header nip not end if x.headers@ "Cache-Control: no-cache\r\n" strbuf_append drop end
+        x.headers@ about strbuf_append drop
+        x mark date __hf_known? if x 304 resp_status 1 else 0 end
+    end
+end
+
+# Answers with the file.
+[*, x:HttpExchange | f:__HfFile] -> [*]
+word __hf_send
+    let x:HttpExchange f:__HfFile in
+        x "Range" req_field let range:str asked in
+            f.may_pack@ asked not and and-if f.packs@ __HfPacks.none != and-if x req_takes_gzip? end end let packs in
+                x packs if f.packed_about@ f.packed_mark@ else f.about@ f.mark@ end f.date@ __hf_begin if ret end
+                x.typed@ not if x f.type@ resp_type end
+                packs if
+                    f __hf_pack
+                    f.packs@ __HfPacks.none != if x.headers@ "Content-Encoding: gzip\r\n" strbuf_append drop end
+                    f.packs@ match
+                        [__HfPacks.bytes] => x f.packed@ resp_write ret
+                        [__HfPacks.file] => x f.gz.file@ 0 f.gz.size@ resp_file ret
+                        [_] =>
+                    end
+                end
+                x.headers@ "Accept-Ranges: bytes\r\n" strbuf_append drop
+                # (a part is no use to one that has another version of the rest)
+                asked and-if x "If-Range" req_field if let has:str in has f.mark@ streq has f.date@ streq or end else 2drop 1 end end if
+                    f.main.size@ range __hf_part let first count in
+                        count 0 >= if x first count f.main.size@ __hf_range end
+                        count 0 == if x 416 resp_status ret end
+                        count 0 > if x 206 resp_status x f.main.file@ first count resp_file ret end
+                    end
+                end
+                f.bytes@ nip f.main.size@ == if x f.bytes@ resp_write else x f.main.file@ 0 f.main.size@ resp_file end
+            end
+        end
     end
 end
 
 # Answers with the file of that path in the folder; 404 when there is none.  The path is
 # as a program has it (not percent-encoded) and begins without a /: with web/routes.sl a route's
 # last value, else what req_path has after the part that stands for the folder.
+#
+# A file that is another one now is seen a tenth of a second after the last answer with it
+# at the latest: until then it is not looked for again.
 [*, x:HttpExchange, folder:str | path:str] -> [*]
 word resp_from
-    __HfFile.size alloc as __HfFile let x:HttpExchange folder:str path:str f:__HfFile in
-        defer f __HfFile.size free end
+    let x:HttpExchange folder:str path:str in
         x __hf_reads
         path __hf_path? not if 404 http_refuse end
         path.len 0 == or-if path "/" ends_with? end if x.memory@ path "index.html" __hf_joined path! end
-        folder path __hf_open let file:Fd in
-            file 0 < if
-                file as int neg is? [ENOENT | ENOTDIR | EXDEV | ELOOP | EACCES | ENAMETOOLONG | ENXIO] if 404 http_refuse end
-                file as int throw
+        x folder path __hf_file let f:__HfFile in
+            f as int 0 < if
+                f as int neg is? [ENOENT | ENOTDIR | EXDEV | ELOOP | EACCES | ENAMETOOLONG | ENXIO] if 404 http_refuse end
+                f as int throw
             end
-            defer file close ignore end
-            f file __hf_look
-            f.kind@ 4 == if x __hf_to_folder ret end
-            f.kind@ 8 != if 404 http_refuse end
-            path http_type_of let type:str in
-                type __hf_packs? let may_pack in
-                    may_pack if x "Vary" "Accept-Encoding" resp_header end
-                    x "Range" req_field let range:str asked in
-                        may_pack asked not and and-if x req_takes_gzip? end let packs in
-                            x f.changed@ f.size@ packs if "-g" else "" end __hf_mark  x f.changed@ __hf_date let mark:str date:str in
-                                x type mark date __hf_head if ret end
-                                packs and-if x folder path f __hf_as_packed end if ret end
-                                x "Accept-Ranges" "bytes" resp_header
-                                # (a part is no use to one that has another version of the rest)
-                                asked and-if x "If-Range" req_field if let has:str in has mark streq has date streq or end else 2drop 1 end end if
-                                    f.size@ range __hf_part let first count in
-                                        count 0 >= if x first count f.size@ __hf_range end
-                                        count 0 == if x 416 resp_status ret end
-                                        count 0 > if x 206 resp_status x file first count resp_file ret end
-                                    end
-                                end
-                                x file 0 f.size@ resp_file
-                            end
-                        end
-                    end
-                end
-            end
+            f.users.addr 1 +!
+            defer f __hf_left end
+            f.main.kind@ 4 == if x __hf_to_folder ret end
+            f.main.kind@ 8 != if 404 http_refuse end
+            x f __hf_send
         end
     end
 end

@@ -11,10 +11,12 @@ import async.sl
 import errno.sl
 import evloop.sl
 import except.sl
+import fmt.sl
 import fs.sl
 import core/linux.sl
 import process.sl
 import lang/quot.sl
+import net.sl
 import rand.sl
 import strbuf.sl
 import taskgroup.sl
@@ -166,6 +168,135 @@ end
 test "a task that reads and tasks that write the same socket" &reader-and-writer 1 many end
 
 # ---- What epoll does not say, or not so ----
+
+# ---- Descriptors that had no more (await_drained) ----
+
+# A read of up to n bytes, that waits when a read has shown that there is nothing.
+[*, r:Fd | n:int] -> [* | n:int]
+word get-new
+    8 alloc let r:Fd n b in
+        defer b 8 free end
+        begin
+            r b n syscall.read let got in
+                got EAGAIN neg != if got break end
+                r POLLIN await_drained
+            end
+        again
+    end
+end
+
+[*] -> [* | n:int]
+word epoll-calls sched_current 136 + @ 8 + @ end
+
+[*] -> [*]
+word new-only
+    new_pipe new_pipe let r1 w1 r2 w2 in
+        r1 as Fd async_fd_new r2 as Fd async_fd_new
+        task-group
+            q( r1 w2 | 300 for r1 as Fd 8 get-new 1 assert= w2 as Fd put end ) task_start
+            2 for w1 put r2 8 get-new 1 assert= end
+            epoll-calls let before in
+                298 for w1 put r2 8 get-new 1 assert= end
+                # (a call for each time they wait would be 600)
+                epoll-calls before - 20 assert<
+            end
+        end
+        epoll? assert-true
+        r1 close ignore w1 close ignore r2 close ignore w2 close ignore
+    end
+end
+test "waiting again for a descriptor that had no more takes no call" &new-only 1 many end
+
+[*] -> [*]
+word new-meanwhile
+    new_pipe let r w in
+        r async_fd_new
+        0 done!
+        task-group
+            q( r | r as Fd 1 get-new 1 assert= done 1 +!
+                   # (more comes while it does something else)
+                   10 for yield end
+                   3 for r as Fd 1 get-new 1 assert= done 1 +! end
+                   # (and then the end)
+                   r as Fd 8 get-new 0 assert= done 1 +! ) task_start
+            5 for yield end  done @ 0 assert=
+            w put  5 for yield end  done @ 1 assert=
+            w put w put  20 for yield end  done @ 3 assert=
+            w put  5 for yield end  done @ 4 assert=
+            w close ignore  5 for yield end  done @ 5 assert=
+        end
+        r close ignore
+    end
+end
+test "what comes while no task waits for it is not lost" &new-meanwhile 1 many end
+
+[*] -> [*]
+word new-end
+    8 alloc let s in
+        1 1 O_NONBLOCK bor 0 s syscall.socketpair 0 assert=
+        s u32@ as Fd s 4 + u32@ as Fd let a b in
+            a async_fd_new
+            0 done!
+            task-group
+                q( a | a as Fd 8 get-new 1 assert= done 1 +!
+                       # (less than there was room for: the next read is only tried when there is something)
+                       a as Fd POLLIN await_drained  a as Fd 8 get-new 0 assert= done 1 +! ) task_start
+                5 for yield end  done @ 0 assert=
+                # (both at once)
+                b put b SHUT_WR sock_shutdown ignore
+                5 for yield end  done @ 2 assert=
+            end
+            a close ignore b close ignore
+        end
+        s 8 free
+    end
+end
+test "the end that came with the last bytes is told" &new-end 1 many end
+
+[*] -> [*]
+word new-both
+    8 alloc let s in
+        1 1 O_NONBLOCK bor 0 s syscall.socketpair 0 assert=
+        s u32@ as Fd s 4 + u32@ as Fd let a b in
+            a async_fd_new
+            65536 alloc let buf in
+                while a buf 65536 syscall.write 0 > do end
+                0 done!
+                task-group
+                    q( a | a as Fd POLLOUT await_drained 10 done+! ) task_start
+                    q( a | a as Fd POLLIN await_drained 1 done+! ) task_start
+                    5 for yield end done @ 0 assert=
+                    b put
+                    5 for yield end done @ 1 assert=
+                    # (beside them one that waits in the other way)
+                    q( a | a as Fd await_writable 100 done+! ) task_start
+                    5 for yield end done @ 1 assert=
+                    while b buf 65536 syscall.read 0 > do end
+                    5 for yield end done @ 111 assert=
+                end
+                buf 65536 free
+            end
+            a close ignore b close ignore
+        end
+        s 8 free
+    end
+end
+test "one reads and one writes a descriptor that had no more" &new-both 1 many end
+
+[*] -> [*]
+word new-number
+    0 200 for
+        new_pipe let r w in
+            dup if r over assert= else drop r end
+            r async_fd_new
+            q( w | yield yield w as Fd put ) task_start
+            r 8 get-new 1 assert=
+            r close ignore w close ignore
+        end
+    end drop
+    epoll? assert-true
+end
+test "a number that is used again, told by async_fd_new" &new-number 1 many end
 
 [*] -> [*]
 word a-file
@@ -352,6 +483,66 @@ test "a child of fork and its parent go on, each with its own"
         r close ignore w close ignore r2 close ignore w2 close ignore
     end
     crowd-close
+end
+
+# ---- A listening socket of several processes ----
+
+const TAKERS 3
+
+# Takes connections for ever; at `counts`: how many it took.
+[*, listener:Fd, counts:ptr | shared:bool] -> [*]
+word takes
+    let listener:Fd counts shared in
+        8 sched_new q( listener shared counts |
+            async_epoll
+            begin
+                shared if listener await_shared else listener await_readable end
+                begin
+                    listener 0 0 O_NONBLOCK syscall.accept4 dup 0 < if drop break end
+                    syscall.close drop
+                    counts 1 +!
+                again
+            again
+        ) swap over &qcall swap sched_spawn_arg nip sched_run drop
+    end
+end
+
+# How often the process went to sleep.
+[* | pid:int] -> [* | n:int]
+word sleeps-of
+    "/proc/%d/status" sprintf let path:str in
+        path file_read assert-true let text:str in
+            text "voluntary_ctxt_switches:\t" index_of 25 + let at in text.ptr at + text.len at - '\n' cut_char 2drop parse_int drop end
+            text str_free
+        end
+        path str_free
+    end
+end
+
+# How often all of them slept for 60 connections that came one after the other.
+[* | shared:bool] -> [* | n:int]
+word wakes
+    INADDR_LOOPBACK 0 64 tcp_listen as Fd 0 as ptr 4096 3 MAP_SHARED 32 bor -1 0 syscall.mmap TAKERS 8 * alloc
+    let shared listener:Fd counts pids in
+        listener set_nonblocking ignore
+        TAKERS for i in
+            fork let pid in
+                pid 0 == if 1 9 0 0 0 syscall.prctl drop listener counts i 8 * + shared takes 0 syscall.exit_group drop end
+                pids i 8 * + pid !
+            end
+        end
+        50 sleep_ms
+        60 for INADDR_LOOPBACK listener sock_local_port as int tcp_connect as Fd close ignore 2 sleep_ms end
+        50 sleep_ms
+        0 TAKERS for i in pids i 8 * + @ sleeps-of + end
+        0 TAKERS for i in counts i 8 * + @ + end
+        TAKERS for i in pids i 8 * + @ as Pid SIGKILL kill ignore pids i 8 * + @ as Pid wait_code ignore end
+        listener close ignore pids TAKERS 8 * free counts 4096 syscall.munmap drop
+        60 assert=
+    end
+end
+test "a connection wakes one of the processes that wait with await_shared"
+    1 wakes 0 wakes let one all in one all 2 / assert< end
 end
 
 # ---- The same as with poll(), at random ----

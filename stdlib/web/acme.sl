@@ -669,7 +669,7 @@ word acme_or_https let x:HttpExchange in x acme_answer not if x http_to_https en
 
 [* | l:HttpListener] -> [*]
 word __ac_start
-    drop
+    _https_start
     q( __acme_names @ __acme_names_len @ __acme_dir @ __acme_dir_len @ acme_keep ) task_start
 end
 

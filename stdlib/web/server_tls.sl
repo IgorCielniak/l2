@@ -26,6 +26,7 @@ import server.sl
 import ../lang/short_circuit.sl
 
 extern long SSL_CTX_set_options(void* ctx, unsigned long options)
+extern int SSL_has_pending(void* ssl)
 extern void SSL_CTX_set_alpn_select_cb(void* ctx, void* cb, void* arg)
 
 # How often it is looked whether the certificate's files are others by now.
@@ -66,15 +67,30 @@ word __https_protocol
 end
 callback int __https_protocol(void* ssl, void* out, void* out_len, void* names, unsigned int n, void* arg)
 
+# The context packs its sessions as the other processes of the server do
+# (SSL_CTRL_SET_TLSEXT_TICKET_KEYS).
+[* | ctx:ptr] -> [*]
+word _https_tickets
+    let ctx in
+        http_server and-if http_server HttpServer.tickets@ end if ctx 59 80 http_server HttpServer.tickets@ SSL_CTX_ctrl drop end
+    end
+end
+
 # Takes the context for new connections.  Those that are open keep the old one.
 [*, d:HttpsData | ctx:ptr] -> [*]
 word __https_ctx!
     let d:HttpsData ctx in
-        # (a connection that waits keeps no buffers: SSL_MODE_RELEASE_BUFFERS;
-        # nor may a client ask for a new handshake: SSL_OP_NO_RENEGOTIATION)
-        ctx 33 16 0 SSL_CTX_ctrl drop
+        # (a connection that waits keeps no buffers: SSL_MODE_RELEASE_BUFFERS; the
+        # certificate's chain is what its file has, and not looked for at each handshake:
+        # SSL_MODE_NO_AUTO_CHAIN; nor may a client ask for a new handshake:
+        # SSL_OP_NO_RENEGOTIATION)
+        ctx 33 24 0 SSL_CTX_ctrl drop
         ctx 0x40000000 SSL_CTX_set_options drop
+        # (what came is read at once, not each record's length and then the rest:
+        # SSL_CTRL_SET_READ_AHEAD)
+        ctx 41 1 0 SSL_CTX_ctrl drop
         ctx __https_protocol.cb 0 SSL_CTX_set_alpn_select_cb
+        ctx _https_tickets
         d.ctx@ if d.ctx@ tls_ctx_free end
         ctx d.ctx!
     end
@@ -143,6 +159,10 @@ word __https_read
     end
 end
 
+# Until the client sends something, unless TLS has it already.
+[* | c:HttpConn] -> [*]
+word __https_ready let c:HttpConn in c.transport_data@ SSL_has_pending not if c.socket@ await_readable end end end
+
 [*, c:HttpConn, buf:ptr | n:int] -> [* | ok:bool]
 word __https_write
     let c:HttpConn buf n in
@@ -167,6 +187,10 @@ word __https_close
     end
 end
 
+# (its context was made before the server knew what the processes share)
+[* | l:HttpListener] -> [*]
+word _https_start HttpListener.data@ as HttpsData HttpsData.ctx@ _https_tickets end
+
 global __https_words
 
 [*] -> [* | t:HttpTransport]
@@ -176,8 +200,10 @@ word __https_transport
         t HttpTransport.size memzero
         &__https_open t.open!
         &__https_read t.read!
+        &__https_ready t.ready!
         &__https_write t.write!
         &__https_close t.close!
+        &_https_start t.start!
         t __https_words!
         t
     end

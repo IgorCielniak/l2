@@ -85,7 +85,8 @@ word client_new
         c.ssl@ "\x02h3" SSL_set_alpn_protos 0 assert=
         c.ssl@ 0 SSL_set_blocking_mode drop
         c.ssl@ SSL_set_connect_state
-        2000 for
+        # (a first packet that is lost is sent again after a second: this is for five)
+        15000 for
             c.ssl@ SSL_do_handshake 1 == if break end
             a_while
         end

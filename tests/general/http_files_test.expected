@@ -33,27 +33,29 @@ ok 31 - files/parts ("bytes" 200 "0123456789" "")
 ok 32 - files/what the client has is not sent again
 ok 33 - files/a text is packed, and once more from what is kept
 ok 34 - files/a changed file is another one
-ok 35 - files/a file that is packed already
-ok 36 - files/whether packed is wanted ("gzip" 1)
-ok 37 - files/whether packed is wanted ("GZIP" 1)
-ok 38 - files/whether packed is wanted ("br, gzip;q=0.5" 1)
-ok 39 - files/whether packed is wanted ("gzip;q=0" 0)
-ok 40 - files/whether packed is wanted ("gzip; q=0.000" 0)
-ok 41 - files/whether packed is wanted ("x-gzip" 0)
-ok 42 - files/whether packed is wanted ("br" 0)
-ok 43 - files/whether packed is wanted ("" 0)
-ok 44 - files/bytes of the program
-ok 45 - files/an answer the handler wrote
-ok 46 - files/an answer that is no text, or packed already, stays as it is
-ok 47 - files/who made the browser ask ("cross-site" 0)
-ok 48 - files/who made the browser ask ("same-site" 0)
-ok 49 - files/who made the browser ask ("same-origin" 1)
-ok 50 - files/who made the browser ask ("none" 1)
-ok 51 - files/types ("a.html" "text/html; charset=utf-8")
-ok 52 - files/types ("A.PNG" "image/png")
-ok 53 - files/types ("x/y.tar.gz" "application/gzip")
-ok 54 - files/types ("x.d/y" "application/octet-stream")
-ok 55 - files/types ("a.js" "text/javascript; charset=utf-8")
-ok 56 - files/types (".svg" "application/octet-stream")
-ok 57 - files/types ("" "application/octet-stream")
-1..57
+ok 35 - files/a small file that is changed, replaced, taken away and there again
+ok 36 - files/more files than are kept, and large ones
+ok 37 - files/a file that is packed already
+ok 38 - files/whether packed is wanted ("gzip" 1)
+ok 39 - files/whether packed is wanted ("GZIP" 1)
+ok 40 - files/whether packed is wanted ("br, gzip;q=0.5" 1)
+ok 41 - files/whether packed is wanted ("gzip;q=0" 0)
+ok 42 - files/whether packed is wanted ("gzip; q=0.000" 0)
+ok 43 - files/whether packed is wanted ("x-gzip" 0)
+ok 44 - files/whether packed is wanted ("br" 0)
+ok 45 - files/whether packed is wanted ("" 0)
+ok 46 - files/bytes of the program
+ok 47 - files/an answer the handler wrote
+ok 48 - files/an answer that is no text, or packed already, stays as it is
+ok 49 - files/who made the browser ask ("cross-site" 0)
+ok 50 - files/who made the browser ask ("same-site" 0)
+ok 51 - files/who made the browser ask ("same-origin" 1)
+ok 52 - files/who made the browser ask ("none" 1)
+ok 53 - files/types ("a.html" "text/html; charset=utf-8")
+ok 54 - files/types ("A.PNG" "image/png")
+ok 55 - files/types ("x/y.tar.gz" "application/gzip")
+ok 56 - files/types ("x.d/y" "application/octet-stream")
+ok 57 - files/types ("a.js" "text/javascript; charset=utf-8")
+ok 58 - files/types (".svg" "application/octet-stream")
+ok 59 - files/types ("" "application/octet-stream")
+1..59

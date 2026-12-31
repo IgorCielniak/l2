@@ -39,6 +39,7 @@ effect.
 | `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
 | `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-componentsl)) |
 | `login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-loginsl)) |
+| `web_parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-web_partssl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -2210,6 +2211,9 @@ one that comes later). The top of [stdlib/live_web.sl](../../stdlib/live_web.sl)
 
 ## Components (`component.sl`)
 
+`l2 new --web NAME` makes an application to start from with all of this: accounts, a list with a search, a form
+([examples/web/app](../../examples/web/app/main.sl)).
+
 A component is a part of a page with a state of its own, and words that change it: what React does, written in
 L2 and run on the server. It stands on the pages, routes and changes of the sections above.
 
@@ -2290,6 +2294,27 @@ the word looks at them, and at who asks, as one that answers a form does. Only w
 Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
 of values and the line in `routes` are checked while compiling. The top of
 [stdlib/component.sl](../../stdlib/component.sl) has all of it.
+
+## Ready-made parts (`web_parts.sl`)
+
+What most sites need, as pages of html.sl. All of them work without scripts, and none has colors of its own: your style
+decides (they have the classes `tab`, `pager`, `dialog` and `notice`).
+
+| In a page | |
+|---|---|
+| `{x "/notes" "Notes" tab}` | a link, marked with `aria-current="page"` when it is the page shown |
+| `{x 50 more pager}` | "Newer" and "Older" of a list shown in pieces of 50, as `?skip=50`; the rest of the query stays |
+| `{x "found" "Search the notes" search-box}` | a search that answers as it is typed; of the answer the element `found` is taken over |
+| `{"new-note" "New note" dialog} ... {end}` | a button, and what it opens. It closes when a form in it led on |
+| `{x notice}` | what the answer before said with `resp_notice`, once |
+
+- `pager_skip` `[* | x:HttpExchange] -> [* | n:int]`, `pager_cut` `[*, l:ptr | each:int] -> [* | more:bool]`\
+  How many come before, for the query. Ask it for one more than is shown: `notes 50 pager_cut` takes that one away and says whether
+  it was there.
+- `resp_notice` `[*, x:HttpExchange | text:str] -> [*]`\
+  A short message for the next page, before a `resp_redirect`: `x "Added." resp_notice`.
+- `req_query_with` `[*, x:HttpExchange, name:str | value:str] -> [* | s:str]`\
+  `?` and the page's query with this value: for links that sort or choose, `<a href="{x "sort" "name" req_query_with}">`.
 
 ## Logging in (`login.sl`)
 

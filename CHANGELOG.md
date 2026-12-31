@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 new --web NAME` makes a web application to start from: accounts, a list with a search, a form, a style in black and white ([examples/web/app](examples/web/app/main.sl)).
+- web_parts.sl: tabs, long lists in pieces, a search as one types, dialogs and short messages for pages. See [docs/reference/stdlib.md](docs/reference/stdlib.md#ready-made-parts-web_partssl).
 - login.sl: people log in to a site and stay so: sessions in a SQLite file, a limit for wrong tries, and the way to the login page and back. See [docs/reference/stdlib.md](docs/reference/stdlib.md#logging-in-loginsl).
 - component.sl: parts of a page with a state of their own, and words that change it (`do="more"`, `bind="title"`), with no script to write and nothing kept on the server; forms that say what is wrong. See [docs/reference/stdlib.md](docs/reference/stdlib.md#components-componentsl).
 - highlight.sl: `highlight_html_with` lets the program write the names in the code itself, for links to where they are defined.

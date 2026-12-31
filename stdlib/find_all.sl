@@ -65,6 +65,7 @@ import linux.sl
 import live_web.sl
 import component.sl
 import login.sl
+import web_parts.sl
 import log.sl
 import markdown.sl
 import math.sl

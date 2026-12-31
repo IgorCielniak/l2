@@ -1,0 +1,37 @@
+:root { color-scheme: light dark; --ink: #000; --dim: #666; --line: #ddd; --back: #fff; }
+@media (prefers-color-scheme: dark) {
+    :root { --ink: #fff; --dim: #999; --line: #333; --back: #000; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header, main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; gap: 1.5rem; align-items: baseline; }
+header b { margin-right: auto; }
+header > a:first-child { margin-right: auto; }
+main:focus { outline: none; }
+a { color: inherit; }
+header a { text-decoration: none; }
+a:hover, .tab[aria-current] { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+form { margin: 0; }
+input, button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 0; padding: .35rem .6rem; }
+input:hover, button:hover { border-color: var(--ink); }
+button { cursor: pointer; }
+button.main { background: var(--ink); border-color: var(--ink); color: var(--back); justify-self: start; padding: .35rem 1.5rem; }
+button.quiet { border-color: transparent; color: var(--dim); }
+#new { display: flex; flex-wrap: wrap; gap: .5rem; }
+#new input { flex: 1; min-width: 12rem; }
+#new [role="alert"] { flex-basis: 100%; }
+[role="search"] input { width: 100%; margin: 1rem 0; }
+[role="alert"] { margin: 0; font-weight: 700; }
+.fields { display: grid; gap: 1rem; max-width: 24rem; }
+.fields label { display: grid; gap: .25rem; }
+.notes { list-style: none; margin: 0; padding: 0; }
+.notes li { display: flex; gap: .75rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid var(--line); }
+.notes li span { flex: 1; overflow-wrap: anywhere; }
+.notes li [aria-pressed] { width: 2rem; height: 2rem; padding: 0; }
+.notes li:has([aria-pressed="true"]) span { color: var(--dim); text-decoration: line-through; }
+.pager { display: flex; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.notice { margin: 0 0 1rem; }
+.dim { color: var(--dim); }

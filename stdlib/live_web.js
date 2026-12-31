@@ -156,6 +156,8 @@
         const shown = page.url.split("#")[0];
         // Another page: nothing stays. The same one with another query starts at its top, but
         // not after a form that changed something.
+        // (what a form was opened in is done with, when it led on)
+        if (form && shown !== url.split("#")[0]) document.querySelectorAll("[popover]").forEach((e) => e.hidePopover && e.hidePopover());
         const other = new URL(shown).pathname !== new URL(here).pathname, moved = shown !== here && (other || !form);
         here = shown;
         if (target && source) morph(target, source, false);

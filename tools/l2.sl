@@ -79,6 +79,7 @@ word usage
                                        effect; --same OLD NEW compares two words, --laws tests the
                                        program's laws (--help)
     l2 new NAME                        create a project in the directory NAME
+    l2 new --web NAME                  the same as a web application: accounts, a list, a form
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
                                        (import NAME/FILE.sl), its commit kept in l2.lock
     l2 deps                            the dependencies fetched and checked out at l2.lock's commits
@@ -1803,11 +1804,42 @@ word write
     end
 end
 
+embed WEB_MAIN "../examples/web/app/main.sl"
+embed WEB_DATA "../examples/web/app/data.sl"
+embed WEB_STYLE "../examples/web/app/style.css"
+
+[*] -> [*, addr:ptr | len:int]
+word web-test-sl
+    "import ../src/data.sl
+import arena.sl
+
+# What the site keeps, in a file that is only in memory.
+word main
+    \":memory:\" sq_create let db:Sqlite in
+        db tables_ready
+        arena-scope
+            db \"ann\" \"a long password\" person-add db \"bob\" \"another password\" person-add let ann:PersonId bob:PersonId in
+                db ann \"water the plants\" note-add db ann \"call home\" note-add let plants:NoteId home:NoteId in
+                    db ann \"\" 0 10 notes-of foreach let n in n.text@ puts end end
+                    db ann \"PLANT\" 0 10 notes-of da_len puti cr
+                    # (somebody else's note is none)
+                    db bob home note-of as int puti cr
+                end
+            end
+        end
+        db sq_close
+    end
+    0
+end
+"
+end
+
 [* | args:ptr] -> [* | code:int]
 word cmd-new
     let args in
-        args strlist_len 1 != if "usage: l2 new NAME" fail end
-        args 0 strlist_get
+        args strlist_len 2 == and-if args 0 strlist_get "--web" streq end let web in
+        args strlist_len web if 2 else 1 end != if "usage: l2 new [--web] NAME" fail end
+        args web strlist_get
         let ta tn in
             ta tn exists? if "l2 new: " ta tn str_cat " already exists" str_cat fail end
             ta tn path_base
@@ -1815,13 +1847,24 @@ word cmd-new
                 ta tn "src" path_join mkdir_p 0 < if "l2 new: cannot make " ta tn str_cat fail end
                 ta tn "tests" path_join mkdir_p drop
                 ta tn "project.sl" na nn project-sl write
-                ta tn "src/main.sl" na nn main-sl write
-                ta tn "tests/hello.sl" test-sl write
-                ta tn "tests/hello.expected" "5\n" write
-                ta tn ".gitignore" "build/\n" write
-                "created " ta tn str_cat ": project.sl, src/main.sl, tests/hello.sl" str_cat puts
+                web if
+                    ta tn "src/main.sl" WEB_MAIN write
+                    ta tn "src/data.sl" WEB_DATA write
+                    ta tn "src/style.css" WEB_STYLE write
+                    ta tn "tests/data.sl" web-test-sl write
+                    ta tn "tests/data.expected" "call home\nwater the plants\n1\n0\n" write
+                    ta tn ".gitignore" "build/\n*.db\n*.db-*\n" write
+                    "created " ta tn str_cat ": project.sl, src/main.sl, src/data.sl, src/style.css, tests/data.sl" str_cat puts
+                else
+                    ta tn "src/main.sl" na nn main-sl write
+                    ta tn "tests/hello.sl" test-sl write
+                    ta tn "tests/hello.expected" "5\n" write
+                    ta tn ".gitignore" "build/\n" write
+                    "created " ta tn str_cat ": project.sl, src/main.sl, tests/hello.sl" str_cat puts
+                end
                 "next: cd " ta tn str_cat " && l2 run" str_cat puts
             end
+        end
         end
         0
     end
@@ -2223,8 +2266,9 @@ end
 [*, cmd:ptr | cmd_len:int] -> [*, list:ptr, list_len:int | simple:int]
 word simple-options
     let ca cn in
-        "deps update remove new stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
+        "deps update remove stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
         elif ca cn "add" streq if "--ref" 1
+        elif ca cn "new" streq if "--web --compiler --l2s --python --release" 1
         elif ca cn "effects" streq if "--write --compiler --l2s --python --release" 1
         elif ca cn "test" streq if "--stress --runs --order --compiler --l2s --python --release" 1
         elif ca cn "clean" streq if "--cache --leftovers -n --dry-run --temp-dir --compiler --l2s --python --release" 1

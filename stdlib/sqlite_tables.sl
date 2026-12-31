@@ -1080,6 +1080,17 @@ word __st-words
 end
 compile-only
 
+# Whether the table of that name may be there already: a program built with --live is given
+# its files again when they change.
+ifdef L2_LIVE_SESSION
+[* | name:any] -> [* | bool]
+word __st-again? drop 1 end
+elsedef
+[* | name:any] -> [* | bool]
+word __st-again? drop 0 end
+endif
+compile-only
+
 # table NAME of STRUCT LINES end: see the top.
 [*] -> [*]
 word table
@@ -1091,7 +1102,7 @@ word table
                 s nil? if nil "there is no struct " type token-lexeme " before this table" __st-join type __st-fail end
                 "sqlite-tables" list-new ct-store-get-or let all in
                     name token-lexeme __st-plain let sql in
-                        all "name" sql __st-find nil? not if nil "there is a table " sql " already" __st-join name __st-fail end
+                        all "name" sql __st-find nil? not and-if name __st-again? not end if nil "there is a table " sql " already" __st-join name __st-fail end
                         map-new "tok" name map-set "name" sql map-set "type" type token-lexeme map-set
                         "indexes" list-new map-set "refs" list-new map-set
                     end
@@ -1121,7 +1132,11 @@ word table
                         t "key" __st-get let key in
                             t "rowid?" key list-length 1 == and-if t key 0 list-get name __st-field "class" __st-get "int" string-equal? end map-set drop
                         end
-                        "sqlite-tables" all t list-append ct-store-set
+                        # (one that comes again takes the place of the first)
+                        -1 all list-length for i in all i list-get "name" __st-get t "name" __st-get string-equal? if drop i end end let had in
+                            had 0 < if all t list-append drop else all had t list-set drop end
+                        end
+                        "sqlite-tables" all ct-store-set
                         "sqlite-table-count" all list-length ct-store-set
                         list-new let out in
                             t out __st-words

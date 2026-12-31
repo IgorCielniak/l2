@@ -2213,6 +2213,8 @@ one that comes later). The top of [libs/live_web.sl](../../libs/live_web.sl) has
 
 ## Components (`libs/component.sl`)
 
+While an application is written, `l2 run --debug` shows in the browser at once what is saved in its files
+([docs/tools.md](../tools.md#a-web-application-l2-run---debug)).
 `l2 new --web NAME` makes an application to start from with all of this: accounts, a list with a search, a form
 ([examples/web/app](../../examples/web/app/main.sl)).
 

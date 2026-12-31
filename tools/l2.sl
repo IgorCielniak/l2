@@ -33,6 +33,9 @@ word usage
     l2 build [DIR|FILE] [-- ARGS]      compile and run a build script (DIR/build.sl, a FILE
                                        named build.sl, else ./build.sl) with ARGS
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
+    l2 run [OPTIONS] [-- ARGS]         the same with the project (project.sl)
+    l2 run --debug ...                 the same with source lines, unoptimized; a web application takes
+                                       in what is saved while it runs, and its pages show it at once
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
     l2 db --order SEED:N [OPTIONS] [FILE [ARGS]]
@@ -495,7 +498,16 @@ word source-or-project
                     pa pn path_dir str_copy g_cwdn! g_cwd!
                     pa pn auto-deps
                 end
-                g_opts @ sl append g_opts!
+                # (after a -- the program's own arguments)
+                0 sl strlist_len let own_ n in
+                    n for i in
+                        sl i strlist_get let a:str in
+                            own_ if g_rest @ a strlist_push g_rest!
+                            elif a "--" streq if 1 own_!
+                            else g_opts @ a strlist_push g_opts! end
+                        end
+                    end
+                end
                 ret
             end
             sl at strlist_get str_copy g_filen! g_file!
@@ -549,6 +561,27 @@ word hold-cache
     end
 end
 
+global g_again          # the command that builds the program anew (a string; 0: none)
+global g_again_n
+global g_pages          # l2 run: --debug makes a web application show its pages as their files are
+
+# With --debug the libraries for the web are told to (libs/web_debug.sl), and how the
+# program is built anew when a change needs that.
+[* | sl:List(str)] -> [* | sl:List(str)]
+word pages-debug
+    let sl:List(str) in
+        g_pages @ not or-if sl "--debug" strlist_contains? not end if sl ret end
+        sl "-D" strlist_push "L2_WEB_DEBUG" strlist_push sl!
+        256 strbuf_new let sb in
+            g_cwd @ if sb "cd " strbuf_append g_cwd @ g_cwdn @ strbuf_append_shell_quoted " && " strbuf_append sb! end
+            sb "exec" strbuf_append sb!
+            sl foreach let a:str in sb ' ' strbuf_append_char a strbuf_append_shell_quoted sb! end end
+            sb strbuf_detach g_again_n! g_again!
+        end
+        sl
+    end
+end
+
 # Compiles the file (with the extra options first): a project's output
 # where its flags say, a single file into the user's cache, not next to
 # it.  The executable's path.
@@ -568,6 +601,7 @@ word build-for-run
                     end
                 end
             end
+            sl pages-debug sl!
             sl compiling g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
             dup cmd_capture
             let cmd oa on ea en code in
@@ -1080,9 +1114,18 @@ end
 
 [* | args:ptr] -> [* | code:int]
 word cmd-run
+    1 g_pages!
     dup compiler-cmd source-or-project drop-dashes
     strlist_new build-for-run not if 2drop 1 ret end
-    program exec-list 1
+    program dup command
+    g_again @ if
+        "L2_RUN_BUILD" g_again @ g_again_n @ cmd_env
+        # (where live.sl has its socket)
+        "XDG_RUNTIME_DIR" getenv nip nip not if
+            cache-dir "live" path_join let d:str in d mkdir_p ignore d 448 chmod ignore "XDG_RUNTIME_DIR" d cmd_env end
+        end
+    end
+    exec-cmd 1
 end command "run"
 
 # Builds with source line info and no optimization, and runs gdb on it.

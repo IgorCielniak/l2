@@ -992,6 +992,28 @@ which `l2 live` removes, as `l2 run` does now and then.
 (4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
 `--coverage`, `--profile`, `--leak-check` or a library.
 
+`flags "--live"` in a file does the same as the option.
+
+### A web application: `l2 run --debug`
+
+```bash
+l2 run --debug                  # the project; or: l2 run --debug app.sl
+l2 run --debug -- 0.0.0.0 80    # with arguments of the program
+```
+
+A program that serves with `libs/http_server.sl` then watches the files it was made from. What is saved is
+compiled into the running program, as above, and every browser that shows one of its pages fetches it again:
+with `live_web.sl` only what is different changes, and what is typed, opened and scrolled stays. Nothing is
+started again, so who is logged in stays so too. What is wrong in a file is shown over the page and in the
+terminal, and the words from before go on working until it is right. A file that a word has by `embed`, as a
+style, counts too.
+
+What a running program cannot take (a struct with another field, a word with another effect) builds the program
+anew beside it; then it starts again in its place, with the same arguments. When that build fails, the old one goes on.
+
+The build is unoptimized, serves in one process (`http_run_workers` too), and no browser keeps its answers. All
+of this is in `libs/web_debug.sl`, which other builds have nothing of.
+
 ## The debugger, `l2db`
 
 `l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and

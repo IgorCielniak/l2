@@ -21,7 +21,7 @@ class Node {
         n.parentNode = this;
         return n;
     }
-    append(n) { this.insertBefore(n, null); }
+    append(...all) { for (const n of all) this.insertBefore(n, null); }
     get textContent() { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
     set textContent(v) { for (const c of [...this.childNodes]) c.remove(); this.append(new Node(3, "#text", v)); }
     addEventListener(name, f) { (this.listeners[name] = this.listeners[name] || []).push(f); }
@@ -43,6 +43,7 @@ class Element extends Node {
             get: (t, k) => (typeof k === "string" ? t.getAttribute("data-" + k) ?? undefined : undefined),
         });
         this.focused = 0;
+        this.style = {};
     }
     getAttribute(n) { const a = this.attributes.find((a) => a.name === n); return a ? a.value : null; }
     hasAttribute(n) { return this.getAttribute(n) !== null; }
@@ -168,13 +169,18 @@ class EventSource {
                     if (got.data) { b.heard.push(got.data); this.onmessage({ data: got.data, lastEventId: got.id || "" }); }
                 }
             }
-        } catch (e) { if (this.readyState !== 2) { this.readyState = 0; this.onerror(); } }
+        } catch (e) { /* the server is gone */ }
+        // (a browser connects again by itself)
+        if (this.readyState === 2) return;
+        this.readyState = 0;
+        this.onerror();
+        setTimeout(() => { if (this.readyState !== 2) this.run(url); }, 300);
     }
     close() { this.readyState = 2; this.stop.abort(); }
 }
 
 const world = {
-    console, URL, URLSearchParams, AbortController, CustomEvent: class { constructor(type, o) { Object.assign(this, event(type, o)); } },
+    fs, console, URL, URLSearchParams, AbortController, CustomEvent: class { constructor(type, o) { Object.assign(this, event(type, o)); } },
     setTimeout, clearTimeout, EventSource, navigator: { clipboard: { writeText: async (t) => { b.copied = t; } } },
     FormData: class {
         constructor(form) {
@@ -206,7 +212,7 @@ const windowListeners = {};
 world.addEventListener = (n, f) => (windowListeners[n] = windowListeners[n] || []).push(f);
 world.window = world;
 let loads = 0;
-const place = (u) => { const l = new URL(u, world.location ? world.location.href : undefined); Object.defineProperty(l, "href", { get: () => l.toString(), set: (v) => load(new URL(v, l.toString()).toString()) }); world.location = l; };
+const place = (u) => { const l = new URL(u, world.location ? world.location.href : undefined); Object.defineProperty(l, "href", { get: () => l.toString(), set: (v) => load(new URL(v, l.toString()).toString()) }); l.reload = () => load(l.toString()); world.location = l; };
 
 // Loads a page as a whole, with its script.
 async function load(url) {

@@ -462,7 +462,8 @@
             changed();
         },
         go: (url) => go(new URL(url, location.href).href),
-        refresh: (...ids) => refresh(ids.map((id) => document.getElementById(id)).filter(Boolean)),
+        // live.refresh("found"): these elements fetched again; live.refresh(): the page.
+        refresh: (...ids) => !ids.length ? go(here, { how: "replace" }) : refresh(ids.map((id) => document.getElementById(id)).filter(Boolean)),
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", changed);
     else changed();

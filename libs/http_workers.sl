@@ -489,6 +489,10 @@ word __hw_hup q( __hw_renew ) task_start end
 [*, s:HttpServer | count:int] -> [* | exit_code:int]
 word http_run_workers
     let s:HttpServer count in
+ifdef L2_WEB_DEBUG
+        # (what changes is given to one process)
+        s http_run ret
+endif
         # (a program that a worker starts has the variable too, but is no child
         # of the one that watches)
         __hw_env getenv let said:str known in

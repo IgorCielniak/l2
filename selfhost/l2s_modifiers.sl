@@ -1998,6 +1998,7 @@ word flags-text
                         "[plugin-invalid] flags: -p is an option of the command line (a plugin is loaded before the files are read)" fail
                     end
                     # (the options taken, as on the command line)
+                    w wn "--live" s= if live-asked end
                     w 2 "--" s= if
                         w wn value-option? if
                             5 take! w fa! wn fn!

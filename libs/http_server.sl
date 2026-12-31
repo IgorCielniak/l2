@@ -914,7 +914,11 @@ word __http_answer
             x __http_finish ret
         end
         try
+ifdef L2_WEB_DEBUG
+            x web_debug_answers? if 0 else x x.conn@ HttpConn.listener@ HttpListener.handler@ call 0 end
+elsedef
             x x.conn@ HttpConn.listener@ HttpListener.handler@ call 0
+endif
         catch
             dup err_code __HTTP_STOP - let status in
                 status 0 >= status 600 < and if
@@ -1235,6 +1239,9 @@ word http_run
                     end
                 end
                 s.ready@ if s.ready@ call end
+ifdef L2_WEB_DEBUG
+                web_debug_begin
+endif
                 __http_keeper
                 # (the others would go on for ever)
                 task_group_current task_group_cancel
@@ -1245,3 +1252,9 @@ word http_run
         0
     end
 end
+
+# (l2 run --debug: the pages are shown as their files are now)
+ifdef L2_WEB_DEBUG
+flags "--live"
+import ./web_debug.sl
+endif

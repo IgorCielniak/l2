@@ -234,6 +234,8 @@ word live-setup
     let input in
         input live-after
         dup @ for i in dup i live-string add-define end
+        # (for the libraries: a definition may come again)
+        "L2_LIVE_SESSION" add-define
         live-after
         nincs 0 !
         dup @ for i in
@@ -925,6 +927,9 @@ word livepatch
         else live-path end
         str-text live-path-n swap ! live-path-a swap !
         live-line req.line@ !
+        CtMarks.size halloc as CtMarks
+        let marks:CtMarks in
+        marks ct-marks
         ev-mark
         last-def 0 ! last-entry 0 !
         ev-before
@@ -933,12 +938,15 @@ word livepatch
             ok not if
                 ev-rollback
                 b ev-before-back
+                # (the compile-time words an error left)
+                marks ct-back
                 # (the effects of the words in force, found again)
                 &live-again live-run drop
             end
-            b hfree
+            b hfree marks hfree
             0 ctx-switch
             ok if 0 else 1 end
+        end
         end
     end
 end

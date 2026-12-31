@@ -507,6 +507,7 @@ word l2s-main
         cd-on @ if cd-wait end
         ct-limits-begin
         bc-begin
+        1 live-reads!
         input and-if input pi-load end if pi-head @ pi-enter else input read-source end
     end
     compile-tail

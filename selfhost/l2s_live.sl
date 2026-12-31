@@ -18,6 +18,7 @@ global live-defs        # the defines the program was read with (a list), and
 global live-incs        # how many import directories
 global live-source      # the library's: a line of a file among them
                         # ([*, path:any, n:int | line:any] -> [*, addr:ptr, n:int | found:any]), 0 none
+global live-reads       # 1: the compiler reads a program's files (not the library, nor a tool on it)
 global live-open        # the library's: finds a file among those embedded
                         # ([*, path:any | n:int] -> [* | fd:any], fd < 0: not there), 0 none
 
@@ -30,6 +31,23 @@ word live-options
     opt-pie 1 !
     # (a flags pragma's -O is not taken)
     opt-oset 1 !
+end
+
+# --live in a flags line: its part is read before the program's files, so the compiler starts
+# again with it on its command line.  (A program that is live takes such a line for read.)
+[*] -> [*]
+word live-asked
+    opt-live @ live-reads @ 0 == or if ret end
+    in-path @ 0 == if "[live-invalid] flags: --live is an option of the command line for a program read from stdin" fail end
+    argc 3 + 8 * ct-alloc
+    let av in
+        av argv @ !
+        av 8 + "--live\0" drop !
+        argc 1 - for i in av i 2 + 8 * + argv i 1 + 8 * + @ ! end
+        av argc 1 + 8 * + 0 !
+        l2s-exe av envp syscall.execve drop
+    end
+    "[live-invalid] flags: the compiler cannot be started again with --live" fail
 end
 
 # stdlib/live.sl read before the input.

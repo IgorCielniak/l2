@@ -73,7 +73,7 @@
 # A page may have one, in a file: <script src="/my.js" defer></script>.  In it
 #   live.on("canvas.chart", (e) => ...)     runs for each such element, now and when one comes
 #   live.go("/notes")                       a link's work
-#   live.refresh("found")                   an element fetched again
+#   live.refresh("found")                   an element fetched again; live.refresh() the page
 # and the document gets the events live:changed, and live:failed when a form was not sent.
 #
 # While compiling, a data-live="ID" that no page of the program has an element for is an

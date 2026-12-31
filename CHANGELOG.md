@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 run --debug` of a web application: what is saved in its files is in the running program at once, and the browsers show it; what is wrong is shown over the page. See [docs/tools.md](docs/tools.md#a-web-application-l2-run---debug).
+- `l2 run -- ARGS` gives a project's program its arguments (they went to the compiler, or were lost). `flags "--live"` in a file works (the compiler crashed).
+- Fixed: a text refused by a program built with `--live`, or by `eval`, left structs of its names changed, so a right one after it was refused too; a file with a `table` can be given again.
+- component.sl, sqlite_tables.sl: a program with hundreds of components and tables needs a third of the compiler's memory.
 - **Moved:** the libraries for the web are in `libs/` and no longer in the standard library: `import libs/html.sl`. These are http_server.sl, http_head.sl, http_tls.sl, http_workers.sl, acme.sl, http.sl, http_async.sl, https.sl, html.sl, web.sl, live_web.sl, component.sl, web_parts.sl, login.sl, multipart.sl, markdown.sl, highlight.sl and metrics_http.sl. Import one by its old name, or use a word of a library in `libs/` without an import, and the error says what to write.
 - `l2 new --web NAME` makes a web application to start from: accounts, a list with a search, a form, a style in black and white ([examples/web/app](examples/web/app/main.sl)).
 - web_parts.sl: tabs, long lists in pieces, a search as one types, dialogs and short messages for pages. See [docs/reference/stdlib.md](docs/reference/stdlib.md#ready-made-parts-libsweb_partssl).

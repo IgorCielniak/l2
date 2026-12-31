@@ -235,6 +235,51 @@ test "a word replaced in the running program"
     stop
 end
 
+test "--live in a flags line, of a file imported too"
+    "app.sl" app "ifdef CHANGES\nflags \"--live\"\nendif\n" str_cat write-scratch 2drop
+    "main.sl" "flags \"-D CHANGES\"\nimport ./app.sl\n" write-scratch 2drop
+    "main.sl --no-cache -o app" comp ok
+    "" start
+    "tick 101" wait-line
+    13 "word step 5 + end\n" sent
+    "tick 105" wait-line
+    stop
+    # without it the program is one as any other
+    "app.sl --no-cache -o plain" comp ok
+    "plain" scratch-path file_size "app" scratch-path file_size < assert-true
+end
+
+test "a file with a table, given again; one that fails leaves the structs as they were"
+    app "import sqlite_tables.sl
+struct Note
+    field id int
+    field text str
+end
+table notes of Note end
+struct Other
+    field other int
+end
+[* | n:Note] -> [* | id:int]
+word note-id Note.id@ end
+" str_cat let all:str in
+        "app.sl" all write-scratch 2drop
+        "app.sl --live --no-cache -o app" comp ok
+        "" start
+        "tick 101" wait-line
+        1 all "word step 5 + end\n" str_cat sent
+        "tick 105" wait-line
+        1 all "word step\n" str_cat "unclosed definition" send reply 2swap assert-contains
+        # (Other had the place that Note was given and lost)
+        1 "struct Other\n    field other int\nend\nword step drop 24 alloc let n:Note in 7 n.id! n.id@ n 24 free end end\n" sent
+        "tick 7" wait-line
+        # the errors before have left nothing in what the next one says
+        1 "import html.sl\n" send
+        1 "table notes of Nothing end\n" send
+        reply "stack: table -> " assert-contains
+    end
+    stop
+end
+
 test "a program with templates: a word made from one, a template and a make sent"
     "tpl.sl" app "import containers.sl\nmake Ints Vec(int)\n" str_cat write-scratch 2drop
     "tpl.sl --live --no-cache -o app" comp ok

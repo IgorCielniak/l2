@@ -1,7 +1,8 @@
 # A web application to start from: people make an account, log in, and keep notes.
 #
 #   l2 run                      then http://127.0.0.1:8080
-#   l2 run 0.0.0.0 80           for other computers too, on port 80
+#   l2 run --debug              the same, and what is saved in a file shows in the browser at once
+#   l2 run -- 0.0.0.0 80        for other computers too, on port 80
 #
 # data.sl has what is kept, this file the pages and what answers.  All of it is in site.db, which is made in
 # the current directory.  Every page works without scripts; with them only what is different changes.

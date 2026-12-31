@@ -588,6 +588,17 @@ word __ht-blanks
 end
 compile-only
 
+# What a page's head ends with in a program that shows its pages as their files are now
+# (l2 run --debug: see web_debug.sl), "" in others.
+ifdef L2_WEB_DEBUG
+[*] -> [* | text:any]
+word __ht-debug "<script src=\"/-l2/debug.js\" defer></script>" end
+elsedef
+[*] -> [* | text:any]
+word __ht-debug "" end
+endif
+compile-only
+
 # An end tag at i: past it.
 [*, s:any, x:any | i:int] -> [* | i:int]
 word __ht-end-tag
@@ -599,6 +610,7 @@ word __ht-end-tag
                 s "svg math" _html-inside nil? if name string-lower name! end
                 s "open" __ht-get list-empty? if nil else s "open" __ht-get list-last end let e in
                     s name x i to __ht-tok __ht-close
+                    name "head" string-equal? if s __ht-debug _html-text end
                     s nil "</" name ">" __ht-join _html-text
                     s "close" __ht-hook let w in w if s e w call end end
                 end

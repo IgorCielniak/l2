@@ -430,7 +430,8 @@ end
 word kd-struct
     let a n st in
         a n kd-find dup 0 < if drop a n 5 K-PTR 1 0 kd-define end
-        dup kd-form 5 == if kd-ent st Kind.struct! else drop end
+        # (an eval that fails gives it the struct it had)
+        dup kd-form 5 == if kd-ent dup Kind.struct.addr ev-keep-cell st Kind.struct! else drop end
     end
 end
 

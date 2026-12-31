@@ -28,8 +28,8 @@ import net.sl
 import except.sl
 import async.sl
 import taskgroup.sl
-import http.sl
-import http_async.sl
+import libs/http.sl
+import libs/http_async.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 4096
@@ -46,7 +46,7 @@ global open_conns
 
 # A connection record (24 bytes):
 #   [conn + 0]   the client's socket
-#   [conn + 8]   its request (stdlib/http.sl)
+#   [conn + 8]   its request (libs/http.sl)
 #   [conn + 16]  1 when the response carries a body (0 for HEAD)
 
 [* | conn:ptr] -> [* | fd:any]

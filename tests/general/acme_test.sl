@@ -1,7 +1,7 @@
 # acme.sl: a server gets its certificate from an authority that is played here, which checks
 # every signature, number and answer as a real one does.
 import stdlib.sl
-import acme.sl
+import libs/acme.sl
 import arena.sl
 import str.sl
 import strbuf.sl
@@ -10,9 +10,9 @@ import fs.sl
 import hash.sl
 import encoding.sl
 import json.sl
-import http.sl
-import http_server.sl
-import http_tls.sl
+import libs/http.sl
+import libs/http_server.sl
+import libs/http_tls.sl
 import tls.sl
 import process.sl
 import test.sl

@@ -1,7 +1,7 @@
 # http_tls.sl: the server of http_server.sl over TLS, asked by a TLS client.
 import stdlib.sl
-import http_server.sl
-import http_tls.sl
+import libs/http_server.sl
+import libs/http_tls.sl
 import tls.sl
 import process.sl
 import test.sl

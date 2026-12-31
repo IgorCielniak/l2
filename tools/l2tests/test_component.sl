@@ -4,12 +4,12 @@
 #   tools/l2tests/run.sh tools/l2tests/test_component.sl
 
 import ./support.sl
-import component.sl
+import libs/component.sl
 import enum.sl
 import is.sl
 import arena.sl
 import dyn_arr.sl
-import http_workers.sl
+import libs/http_workers.sl
 import linux.sl
 import process.sl
 
@@ -509,7 +509,7 @@ test-each "what is wrong with a component"
     ( "<p bind=\"t\">x</p>" "bind=\"...\" stands on an input, a select or a textarea" "13:9" )
     ( "<p>{c \"x\" part}</p>" "<div> cannot stand in the <p>" "13:16" )
     let html:str m:str at:str in
-        "bad.sl" "import component.sl\nstruct S\n  field n int\n  field t str\n  field b bool\n  field l List(int)\nend\n[* | c:S] -> [*]\nword up drop end\n[*, c:S | n:int] -> [*]\nword to 2drop end\ncomponent part(c:S)\n     " html
+        "bad.sl" "import libs/component.sl\nstruct S\n  field n int\n  field t str\n  field b bool\n  field l List(int)\nend\n[* | c:S] -> [*]\nword up drop end\n[*, c:S | n:int] -> [*]\nword to 2drop end\ncomponent part(c:S)\n     " html
         "\nend\n[* | n:int] -> [*]\nword other drop end\n[* | c:S] -> [* | int]\nword leaves drop 1 end\nword main 0 end\n" s+3 write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
@@ -528,7 +528,7 @@ test-each "what a state can have"
     ( "field l List(ptr)" "'S.l' is 'List(ptr)'" )
     ( "field l List(S)" "" )
     let field:str m:str in
-        "bad.sl" "import component.sl\nimport smap.sl\nstruct S\n  " field "\nend\ncomponent part(c:S)\n  <p>x</p>\nend\nword main 0 end\n" s+3 write-scratch let p:str in
+        "bad.sl" "import libs/component.sl\nimport smap.sl\nstruct S\n  " field "\nend\ncomponent part(c:S)\n  <p>x</p>\nend\nword main 0 end\n" s+3 write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
         m.len 0 == if err "" assert-str= else err "error[component-invalid]: a state has ints, bools" assert-contains err m assert-contains end
@@ -536,7 +536,7 @@ test-each "what a state can have"
 end
 
 test "a component whose words no address calls"
-    "bad.sl" "import component.sl\nimport http_server.sl\nimport web.sl\nstruct S\n  field n int\nend\ncomponent part(c:S)\n  <p>x</p>\nend\n[* | x:HttpExchange] -> [*]\nword home drop end\nroutes site\n  GET / home\nend\nword main 0 end\n" write-scratch let p:str in
+    "bad.sl" "import libs/component.sl\nimport libs/http_server.sl\nimport libs/web.sl\nstruct S\n  field n int\nend\ncomponent part(c:S)\n  <p>x</p>\nend\n[* | x:HttpExchange] -> [*]\nword home drop end\nroutes site\n  GET / home\nend\nword main 0 end\n" write-scratch let p:str in
         scratch l2s-in p cmd_arg "--check" cmd_arg run
     end
     err "no line of routes calls the words of components: POST /live live-acts" assert-contains

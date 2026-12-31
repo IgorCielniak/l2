@@ -29,7 +29,7 @@ import diff.sl
 import fs.sl
 import hma.sl
 import bufio.sl
-import http.sl
+import libs/http.sl
 import dns.sl
 import float.sl
 import sortedmap.sl

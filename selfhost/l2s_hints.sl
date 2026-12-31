@@ -10,7 +10,8 @@
 # those that begin their line.  What is in a `private` block or begins with `_`
 # is not told.  A file of stdlib/plugins/ stands for the one of stdlib/ with its
 # name (typeinfo.sl), one that stdlib.sl imports for stdlib.sl while the program
-# does not import that.
+# does not import that.  The files of libs/, beside stdlib/, are told as an import names
+# them, `import libs/html.sl`: for a name that none of stdlib/ has, and not for one nearly right.
 
 import short_circuit.sl
 const HINT_MOST 3           # the files told at most
@@ -22,11 +23,13 @@ struct StdName
     field file ptr          # its file, as an import names it
     field file_len int
     field sort int          # what it is: 1 a type, 2 a global, 0 another
+    field larger int        # 1: its file is one of libs/
 end
 
 global hint-names           # them, the files in the directory's order (0: not read yet)
 global hint-names-n
 global hint-names-cap
+global hint-larger          # 1 while the files of libs/ are read
 global hint-text            # where the next text goes, and how much is left there
 global hint-room
 
@@ -130,7 +133,7 @@ word hint-name
             end
         end
         hint-names @ hint-names-n @ StdName.[] let e:StdName in
-            a n hint-keep e.name! n e.name_len! fa e.file! fn e.file_len! sort e.sort!
+            a n hint-keep e.name! n e.name_len! fa e.file! fn e.file_len! sort e.sort! hint-larger @ e.larger!
         end
         1 hint-names-n+!
     end
@@ -189,12 +192,14 @@ word hint-read
     end
 end
 
-# The file of the directory of stdlib/, its path with a 0 after it.
+# The file of the directory of stdlib/ (or of libs/), its path with a 0 after it.
 [*, da:ptr, dn:int, fa:ptr | fn:int] -> [* | path:ptr]
 word hint-path
     ct-tb-n @
     let da dn fa fn s in
-        1 incs entry text-of tb-append da dn tb-append fa fn tb-append 0 tb-byte
+        1 incs entry text-of tb-append da dn tb-append
+        fn 5 > and-if fa 5 "libs/" s= end if "../" tb-append end
+        fa fn tb-append 0 tb-byte
         s tb-take str-text drop
     end
 end
@@ -221,10 +226,13 @@ word hint-file
         # (the language's own block words: there without an import)
         fa fn "blocks.sl" s= if ret end
         # (a plugin's words come with the library of its name)
-        dn if "" fa fn hint-path 0 syscall.access 0 != if ret end end
+        dn hint-larger @ 0 == and if "" fa fn hint-path 0 syscall.access 0 != if ret end end
         da dn fa fn hint-path hint-read
         let p n in
             n 0 <= if ret end
+            hint-larger @ if
+                ct-tb-n @ let s in "libs/" tb-append fa fn tb-append s tb-take str-text fn! fa! end
+            end
             fa fn hint-keep fa!
             p n + let e in
                 while p e < do
@@ -296,6 +304,7 @@ word hint-look
         hint-hits @ 0 == if
             HINT_MOST 1 + StdHit.size * halloc hint-hits! 64 halloc hint-last! -1 hint-last-n!
             "" hint-dir "plugins/" hint-dir
+            1 hint-larger! "../libs/" hint-dir 0 hint-larger!
         end
         # (the one looked for before: evals that fail alike)
         hint-last-n @ n == if hint-last @ n a n s= lim hint-lim @ == and types hint-types @ == and if ret end end
@@ -303,8 +312,9 @@ word hint-look
         hint-names @ let e:StdName in
             hint-names-n @ for
                 types not e.sort@ 1 == or if
-                    lim 0 == if e a n hint-same? if e 0 hint-hit end
-                    else
+                    # (those of stdlib/ come first: when there is one, no other is told)
+                    lim 0 == if e a n hint-same? if hint-n @ 0 == e.larger@ 0 == or if e 0 hint-hit end end
+                    elif e.larger@ 0 == if
                         a n e.name@ e.name_len@ lim osa let d in d lim <= if e d hint-hit end end
                     end
                 end
@@ -436,6 +446,22 @@ word std-near
             end
         end
         0
+    end
+end
+
+# A help for an import that nothing was found for: the file may be one of libs/.
+[*, a:ptr | n:int] -> [*]
+word import-hint
+    let a n in
+        nincs @ 2 < a n '/' index_of_byte 0 >= or if ret end
+        ct-tb-n @ let s in
+            "libs/" tb-append a n tb-append s tb-take str-text let b m in
+                "" b m hint-path 0 syscall.access 0 != if ret end
+                ct-tb-n @ s!
+                "'" tb-append a n tb-append "' is one of the larger libraries: write `import " tb-append b m tb-append '`' tb-byte
+                s tb-take str-text help+
+            end
+        end
     end
 end
 

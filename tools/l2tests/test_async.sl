@@ -9,7 +9,7 @@
 import stdlib.sl
 import async_test.sl
 import evloop.sl
-import http_async.sl
+import libs/http_async.sl
 import taskgroup.sl
 import except.sl
 

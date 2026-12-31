@@ -2226,7 +2226,7 @@ test-each "an L2 file: a page's text is coloured as HTML, the code in it as L2"
     ( 2 23 "0" ) ( 2 28 "3329" ) ( 2 29 "0" ) ( 2 31 "1024" ) ( 2 33 "3329" ) ( 2 35 "0" ) ( 2 36 "1024" )
     ( 3 7 "2304" ) ( 3 19 "0" ) ( 3 24 "3329" ) ( 3 25 "1024" ) ( 4 3 "1024" ) ( 5 3 "1024" ) ( 5 8 "3329" )
     let row col attr:str in
-        "p.sl" "import html.sl\npage p(n:int)\n    <b title=\"it's\">word {n if} x</b>\n    {# a word } word {end}\nend\nword main 0 end\n" "" row col cell-attr-keys "14x50" lev last-row attr assert-str=
+        "p.sl" "import libs/html.sl\npage p(n:int)\n    <b title=\"it's\">word {n if} x</b>\n    {# a word } word {end}\nend\nword main 0 end\n" "" row col cell-attr-keys "14x50" lev last-row attr assert-str=
     end
 end
 

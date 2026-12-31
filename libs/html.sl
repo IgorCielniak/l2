@@ -1,6 +1,6 @@
 # html - pages: HTML with L2 values in it, checked while the program is compiled
 #
-#   import html.sl
+#   import libs/html.sl
 #
 #   page repo-line(r:Repo)
 #       <li class="repo">

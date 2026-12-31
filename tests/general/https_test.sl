@@ -1,9 +1,9 @@
 # https.sl: requests over TLS and without, with headers, to http_server.sl in a child.
 import stdlib.sl
-import http_server.sl
-import http_tls.sl
+import libs/http_server.sl
+import libs/http_tls.sl
 import tls.sl
-import https.sl
+import libs/https.sl
 import process.sl
 import fmt.sl
 import test.sl

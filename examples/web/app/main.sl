@@ -9,12 +9,12 @@
 import stdlib.sl
 import arena.sl
 import enum.sl
-import http_server.sl
-import html.sl
-import web.sl
-import live_web.sl
-import component.sl
-import web_parts.sl
+import libs/http_server.sl
+import libs/html.sl
+import libs/web.sl
+import libs/live_web.sl
+import libs/component.sl
+import libs/web_parts.sl
 import ./data.sl
 
 const EACH 20                   # notes on a page

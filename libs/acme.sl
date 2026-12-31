@@ -621,7 +621,7 @@ word acme_keep
                     pid 0 == if names dir __ac_child syscall.exit_group drop end
                     pid 0 > if
                         pid pidfd_open let fd:Fd in
-                            fd 0 >= if fd await_readable fd pidfd_reap drop fd close ignore end
+                            fd 0 >= if fd await_readable fd pidfd_reap ignore fd close ignore end
                         end
                     end
                 end

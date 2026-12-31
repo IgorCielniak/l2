@@ -18,12 +18,12 @@
 # other; every response closes the connection.  This is the short version, to
 # read first: http_server_async.sl answers many clients at once, and serve/ is
 # a server to use.  Sockets come from stdlib/net.sl, requests and responses
-# from stdlib/http.sl.
+# from libs/http.sl.
 #
 # docs/projects/http_server.md builds this program step by step.
 
 import stdlib.sl
-import http.sl
+import libs/http.sl
 import process.sl
 import str.sl
 import strbuf.sl

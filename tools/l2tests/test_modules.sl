@@ -376,10 +376,10 @@ end
 
 # What such a word makes (a page's code, a routes' check) names the words of its own file.
 test "a library whose words make code, under a prefix"
-    "madeunder.sl" "import http_server.sl
+    "madeunder.sl" "import libs/http_server.sl
 import strbuf.sl
-import html.sl as H
-import web.sl as W
+import libs/html.sl as H
+import libs/web.sl as W
 H.page hi(n:int, s:str)
     <b title=\"{s}\">{n}</b>{n 3 > if} <i>x</i>{end}
 end
@@ -396,14 +396,14 @@ word main 100 strbuf_new let sb in 5 \"a<b\" sb hi sb strbuf_str puts end 0 end
 end
 
 test "a line in a string that looks like a page opens none"
-    "inquotes.sl" "import html.sl
-word main \"import html.sl
+    "inquotes.sl" "import libs/html.sl
+word main \"import libs/html.sl
 page hi(n:int)
     <b>{n}</b>
 end
 \" puts 0 end
 " write-scratch let src:str in
         l2s src cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "inquotes" scratch-path cmd_arg run code 0 assert=
-        "inquotes" scratch-path cmd_new run out "import html.sl\npage hi(n:int)\n    <b>{n}</b>\nend\n\n" assert-str=
+        "inquotes" scratch-path cmd_new run out "import libs/html.sl\npage hi(n:int)\n    <b>{n}</b>\nend\n\n" assert-str=
     end
 end

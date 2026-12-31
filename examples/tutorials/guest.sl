@@ -7,7 +7,7 @@
 # wrong command line.  The program of docs/tutorials/networking.md.
 
 import stdlib.sl
-import http.sl
+import libs/http.sl
 import fmt.sl
 import errno.sl
 

@@ -1,4 +1,4 @@
-// The browser's part of stdlib/live_web.sl: links and forms change the page in place, and elements
+// The browser's part of libs/live_web.sl: links and forms change the page in place, and elements
 // are fetched again when the server says that they changed. Without it all of them work as
 // plain links and forms do. The top of live_web.sl says which attributes a page can have.
 (() => {

@@ -446,7 +446,7 @@ end
 end
 
 test "a query without values, and a language's text"
-    "import highlight.sl
+    "import libs/highlight.sl
 query  a  ->  int
    SELECT  count(*)  FROM t
 end
@@ -460,7 +460,7 @@ language  drop
 end
 end
 " let text:str in
-        text format "import highlight.sl
+        text format "import libs/highlight.sl
 query a -> int
    SELECT  count(*)  FROM t
 end

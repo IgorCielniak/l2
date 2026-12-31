@@ -4,7 +4,7 @@ import stdlib.sl
 import sqlite.sl
 import sqlite_tables.sl
 import password.sl
-import login.sl
+import libs/login.sl
 
 type PersonId int
 struct Person

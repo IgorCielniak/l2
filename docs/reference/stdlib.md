@@ -30,17 +30,7 @@ effect.
 | `lock_guards.sl` | which lock protects which data, said once (`lock-guards jobs_lock jobs`): a use without the lock is a warning; `needs-lock` for a word whose caller holds it (see [Data that belongs to a lock](modifiers.md#data-that-belongs-to-a-lock-lock_guardssl)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_join`, which always joins; `path_from` for a path that may be absolute, as an argument or an import, and is then taken as it is; `path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
-| `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
-| `https.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
-| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
-| `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
-| `multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
-| `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
-| `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
-| `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-componentsl)) |
-| `login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-loginsl)) |
-| `web_parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-web_partssl)) |
-| `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
+| `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
@@ -55,7 +45,7 @@ effect.
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`, and `gunzip_most` with a limit for data of strangers) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
-| `metrics.sl`, `metrics_http.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal, and a server's `/metrics` (see [Metrics](#metrics-metricssl)) |
+| `metrics.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal (see [Metrics](#metrics-metricssl)) |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
@@ -529,6 +519,18 @@ Import them with their directory: `import libs/tui.sl`.
 
 | Library | What it has |
 |---|---|
+| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
+| `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-libshtmlsl-libswebsl)) |
+| `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-libslive_websl)) |
+| `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-libscomponentsl)) |
+| `web_parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-libsweb_partssl)) |
+| `login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-libsloginsl)) |
+| `multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
+| `https.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
+| `http.sl`, `http_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
+| `metrics_http.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
+| `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-libsmarkdownsl)) |
+| `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-libshighlightsl)) |
 | `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
 | `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
 | `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
@@ -1784,14 +1786,14 @@ A server answers `/metrics` with `metrics_http.sl`: after reading a request,
 it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
 can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
 
-## A web server (`http_server.sl`)
+## A web server (`libs/http_server.sl`)
 
 `http_server.sl` answers HTTP/1.1 requests with a word of yours. Each connection is a task of
 `async.sl`, so the word reads as if it waited for its client while the others are served.
 
 ```l2
 import stdlib.sl
-import http_server.sl
+import libs/http_server.sl
 
 [* | x:HttpExchange] -> [*]
 word answer
@@ -1875,7 +1877,7 @@ differently can be made to take a part of one request for another one. It can be
 ### HTTPS
 
 ```
-import http_tls.sl
+import libs/http_tls.sl
 
 s "0.0.0.0" 443 "cert.pem" "key.pem" &answer https_listen not if 1 exit end
 s "0.0.0.0" 80 &http_to_https http_listen
@@ -1887,7 +1889,7 @@ connections get the new certificate, without a restart.
 A server can also get its certificate itself, from Let's Encrypt, and renew it:
 
 ```
-import acme.sl
+import libs/acme.sl
 
 s "0.0.0.0" 443 "example.org www.example.org" "certs" &answer https_listen_acme
 s "0.0.0.0" 80 &acme_or_https http_listen
@@ -1906,7 +1908,7 @@ many real certificates a name gets in a week. By using it you agree to its terms
 A server uses one processor. `http_workers.sl` starts one for each:
 
 ```
-import http_workers.sl
+import libs/http_workers.sl
 
 s "0.0.0.0" 80 &answer http_listen
 "www" http_run_as               # when it was started as root, to open port 80
@@ -1925,16 +1927,16 @@ memory.
 No request is lost by a SIGHUP: a connection that nobody has taken yet waits for the next worker,
 and a client that is just sending still gets its answer. A worker that crashes is started again.
 
-## Pages and routes (`html.sl`, `web.sl`)
+## Pages and routes (`libs/html.sl`, `libs/web.sl`)
 
 `page NAME(VALUE:TYPE, ...)` of html.sl makes a word of an HTML text; `routes NAME` of web.sl
 makes a handler for `http_server.sl` that calls a word of yours for each address.
 
 ```l2
 import stdlib.sl
-import http_server.sl
-import html.sl
-import web.sl
+import libs/http_server.sl
+import libs/html.sl
+import libs/web.sl
 
 struct Note
     field id int
@@ -2018,7 +2020,7 @@ not let through. Values in a script, in `on...` attributes and outside of quotes
 The HTML is looked at while the program is compiled: unknown elements and attributes, one that is
 not closed or closed in the wrong order, a block that opens an element and does not close
 it, a picture without an `alt`, a link in a link. The error is at the place in the page. The top of
-[stdlib/html.sl](../../stdlib/html.sl) has all of it.
+[libs/html.sl](../../libs/html.sl) has all of it.
 
 A line of `routes` has a method, a path and a word. `{name}` in a path is a text for the
 word, `{id:int}` a number, `{id:UserId}` a number of that type, `{path...}` all that is left. The word
@@ -2054,7 +2056,7 @@ end
 The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
 picture or script that no line answers is a warning (`-W no-address-unanswered`).
 
-## Source code as HTML (`highlight.sl`)
+## Source code as HTML (`libs/highlight.sl`)
 
 `highlight_html` gives source code as HTML in which the parts of the language are marked, for a page
 that shows it.
@@ -2063,7 +2065,7 @@ that shows it.
 import stdlib.sl
 import str.sl
 import dyn_arr.sl
-import highlight.sl
+import libs/highlight.sl
 
 word main
   "if x < 1: # no" "python" highlight_html let html:str in html puts html str_free end
@@ -2108,7 +2110,7 @@ language. A program adds a language of its own, or another table for one of thes
 ```l2
 import stdlib.sl
 import str.sl
-import highlight.sl
+import libs/highlight.sl
 
 language recipe
     also cook
@@ -2133,10 +2135,10 @@ end
 ```
 
 A line says one thing of the language, with blanks between its words and no quotes. The top of
-[stdlib/highlight.sl](../../stdlib/highlight.sl) has all there is: nested comments, raw strings, here-documents,
+[libs/highlight.sl](../../libs/highlight.sl) has all there is: nested comments, raw strings, here-documents,
 code in strings, languages in languages. The included languages below it are examples.
 
-## Pages that change in place (`live_web.sl`)
+## Pages that change in place (`libs/live_web.sl`)
 
 `live_web.sl` makes the pages of the section above quick: a click changes what is different in the page
 shown, a search answers as it is typed, and an open page follows what changes on the server. All of it
@@ -2144,7 +2146,7 @@ is written in the pages and on the server, in L2. The browser gets one small scr
 no page needs it: links and forms work without it. Each part can be used or left out.
 
 ```l2
-import live_web.sl
+import libs/live_web.sl
 
 page layout(title:str)
     <!doctype html>
@@ -2206,10 +2208,10 @@ with it: `html:not([data-scripts]) [data-copy] { display: none; }`.
 
 A `data-live` with an id that no page has, and a `data-on` without an id, are errors while compiling.
 A page can have a script of its own (`live.on("canvas.chart", (e) => ...)` runs for each such element, also
-one that comes later). The top of [stdlib/live_web.sl](../../stdlib/live_web.sl) has all of it, and
+one that comes later). The top of [libs/live_web.sl](../../libs/live_web.sl) has all of it, and
 [examples/web/repos.sl](../../examples/web/repos.sl) is a small site made with it.
 
-## Components (`component.sl`)
+## Components (`libs/component.sl`)
 
 `l2 new --web NAME` makes an application to start from with all of this: accounts, a list with a search, a form
 ([examples/web/app](../../examples/web/app/main.sl)).
@@ -2218,10 +2220,10 @@ A component is a part of a page with a state of its own, and words that change i
 L2 and run on the server. It stands on the pages, routes and changes of the sections above.
 
 ```l2
-import component.sl
-import html.sl
-import web.sl
-import http_server.sl
+import libs/component.sl
+import libs/html.sl
+import libs/web.sl
+import libs/http_server.sl
 
 struct Counter
     field n int
@@ -2293,9 +2295,9 @@ the word looks at them, and at who asks, as one that answers a form does. Only w
 
 Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
 of values and the line in `routes` are checked while compiling. The top of
-[stdlib/component.sl](../../stdlib/component.sl) has all of it.
+[libs/component.sl](../../libs/component.sl) has all of it.
 
-## Ready-made parts (`web_parts.sl`)
+## Ready-made parts (`libs/web_parts.sl`)
 
 What most sites need, as pages of html.sl. All of them work without scripts, and none has colors of its own: your style
 decides (they have the classes `tab`, `pager`, `dialog` and `notice`).
@@ -2316,7 +2318,7 @@ decides (they have the classes `tab`, `pager`, `dialog` and `notice`).
 - `req_query_with` `[*, x:HttpExchange, name:str | value:str] -> [* | s:str]`\
   `?` and the page's query with this value: for links that sort or choose, `<a href="{x "sort" "name" req_query_with}">`.
 
-## Logging in (`login.sl`)
+## Logging in (`libs/login.sl`)
 
 `login.sl` keeps who is logged in, in the program's SQLite file. The accounts are the program's own: this knows
 them by a number.
@@ -2370,14 +2372,14 @@ end
 The browser has a cookie with a random key, which no script can read and forms of other sites do not send; the file has only its SHA-256.
 Somebody who does not come for 30 days is logged out.
 
-## Markdown (`markdown.sl`)
+## Markdown (`libs/markdown.sl`)
 
 `markdown_html` makes HTML of Markdown, safe to show on your site whoever wrote the text:
 
 ```l2
 import stdlib.sl
 import str.sl
-import markdown.sl
+import libs/markdown.sl
 
 word main
     "# Hello\n\nSome *text* <script>x()</script>and [a link](javascript:x)" 0 markdown_html

@@ -1,6 +1,6 @@
 # https - requests to http:// and https:// addresses, with headers
 #
-#   import https.sl
+#   import libs/https.sl
 #
 #   "GET" "https://example.org/" "" "" 10000 https_ask let r in
 #       r 0 < if r https_error puts

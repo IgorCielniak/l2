@@ -1,4 +1,4 @@
-// A small browser for test_live_web.sl: as much of a document as stdlib/live_web.js uses, with the
+// A small browser for test_live_web.sl: as much of a document as libs/live_web.js uses, with the
 // real script in it and real requests to the server under test.
 //
 //   node live_browser.js URL SCRIPT.js      SCRIPT is run with `b`, and writes with say(...)

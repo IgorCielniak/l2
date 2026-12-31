@@ -41360,7 +41360,7 @@ L_ir1008_11:
 L_ir1008_12:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -204528,6 +204528,9 @@ L_ir2178_8:
     sub r12, 48
     call w_fail_2dat
 L_ir2178_12:
+    mov rdi, [rel l2s_vars + 40]
+    mov rsi, [rel l2s_vars + 32]
+    call wr_import_2dhint
     mov r14, [rel l2s_vars + 728]
     lea rsi, [rel S4291]
     mov rax, [rel l2s_vars + 0x3180]
@@ -318940,7 +318943,7 @@ L_ir2959_3:
     mov rdx, [r15 + 8]
     mov rdx, [rdx]
     add rdx, rax
-    lea rax, [rel S7506]
+    lea rax, [rel S7508]
     mov r10, [r10 + 8]
     mov [rsp + 16], rcx
     mov [rsp + 40], rdi
@@ -319234,7 +319237,7 @@ L_ir2960_3:
     mov rdx, [r15 + 8]
     mov rdx, [rdx]
     add rdx, rax
-    lea rax, [rel S7505]
+    lea rax, [rel S7507]
     mov r10, [r10 + 8]
     mov [rsp + 16], rcx
     mov [rsp + 40], rdi
@@ -485031,6 +485034,9 @@ L_ir3895_69:
     sub r12, 32
     call w_fail_2dat
 L_ir3895_73:
+    mov rdi, [rel l2s_vars + 40]
+    mov rsi, [rel l2s_vars + 32]
+    call wr_import_2dhint
     mov r14, [rel l2s_vars + 728]
     lea rsi, [rel S4291]
     mov rax, [rel l2s_vars + 0x3180]
@@ -1151282,8 +1151288,8 @@ L_ir8566_8:
     mov r15, 4096
     cmp rdi, r15
     cmovl rdi, r15
-    lea r8, [rdi + rdi*4]
-    shl r8, 3
+    lea r8, [rdi + rdi*2]
+    shl r8, 4
     mov [rsp + 24], rdi
     mov rdi, r8
     call wr_halloc
@@ -1151294,7 +1151300,7 @@ L_ir8566_8:
     cmp qword [rel hint_2dnames_2dn_global], 0
     jle L_ir8566_11
 L_ir8566_10:
-    imul r8, qword [rel hint_2dnames_2dn_global], 40
+    imul r8, qword [rel hint_2dnames_2dn_global], 48
     mov r9, [rel hint_2dnames_global]
     mov rcx, r8
     mov rsi, r9
@@ -1151312,7 +1151318,7 @@ L_ir8566_11:
     mov [rel hint_2dnames_global], r10
     mov [rel hint_2dnames_2dcap_global], rdi
 L_ir8566_9:
-    imul rdi, qword [rel hint_2dnames_2dn_global], 40
+    imul rdi, qword [rel hint_2dnames_2dn_global], 48
     mov r10, rdi
     add r10, qword [rel hint_2dnames_global]
     cmp [rel hint_2droom_global], rbx
@@ -1151344,6 +1151350,8 @@ L_ir8566_13:
     mov [r10 + 16], r11
     mov [r10 + 24], rcx
     mov [r10 + 32], rsi
+    mov rcx, [rel hint_2dlarger_global]
+    mov [r10 + 40], rcx
     add qword [rel hint_2dnames_2dn_global], 1
     add rsp, 40
     pop r14
@@ -1152439,8 +1152447,12 @@ L_ir8572_4:
     mov [rsp + 16], r10
     mov rcx, r14
 L_ir8572_6:
+    mov rsi, [rel hint_2dlarger_global]
     cmp qword [rsp + 0], 0
     je L_ir8572_8
+L_ir8572_67:
+    test rsi, rsi
+    jne L_ir8572_8
 L_ir8572_7:
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3068]
@@ -1152455,11 +1152467,33 @@ L_ir8572_7:
     mov rsi, rdi
     mov rdi, rax
     call wr_memmove
+    mov rsi, [rsp + 32]
+    mov rcx, [rsp + 24]
     add [rel l2s_vars + 728], r14
     mov rax, [rel l2s_vars + 0x3180]
     mov r11, [rel l2s_vars + 728]
     mov rdi, [rel l2s_vars + 728]
     mov [rel l2s_vars + 728], rdi
+    mov r11, [rsp + 8]
+    cmp r11, 5
+    jle L_ir8572_10
+L_ir8572_9:
+    lea rdi, [rel S1093]
+    mov rdx, 5
+    mov rcx, 5
+    mov rsi, [rsp + 16]
+    call wr_s_3d
+    mov rsi, [rsp + 32]
+    mov rcx, [rsp + 24]
+    test rax, rax
+    je L_ir8572_10
+L_ir8572_11:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8572_10:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1152528,6 +1152562,24 @@ L_ir8572_8:
     call wr_memmove
     mov r11, [rsp + 0]
     add [rel l2s_vars + 728], r11
+    mov r11, [rsp + 8]
+    cmp r11, 5
+    jle L_ir8572_15
+L_ir8572_14:
+    lea rdi, [rel S1093]
+    mov rdx, 5
+    mov rcx, 5
+    mov rsi, [rsp + 16]
+    call wr_s_3d
+    test rax, rax
+    je L_ir8572_15
+L_ir8572_16:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8572_15:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1152569,10 +1152621,10 @@ L_ir8572_8:
     syscall
     mov r8, rax
     test r8, r8
-    jl L_ir8572_8_0
+    jl L_ir8572_15_0
     xor r9d, r9d
     align 32
-L_ir8572_14:
+L_ir8572_20:
     mov rax, [rel l2s_vars + 0x3348]
     lea rsi, [r9 + rax]
     mov rdi, r8
@@ -1152581,171 +1152633,223 @@ L_ir8572_14:
     syscall
 ;@
     test rax, rax
-    jle L_ir8572_14_1
-L_ir8572_15:
+    jle L_ir8572_20_1
+L_ir8572_21:
     add r9, rax
 ;@
     cmp r9, 7340032
-    jle L_ir8572_14
-    mov rbx, r9
-L_ir8572_18:
+    jle L_ir8572_20
+    mov [rsp + 0], r9
+L_ir8572_24:
     mov rdi, r8
     mov rax, 3
     syscall
     mov rax, [rel l2s_vars + 0x3348]
-    mov r14, rax
-    test rbx, rbx
-    jg L_ir8572_22
+    mov [rsp + 24], rax
+    mov r11, [rsp + 0]
+    test r11, r11
+    jg L_ir8572_28
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8572_22:
-    mov r11, [rsp + 8]
-    cmp [rel hint_2droom_global], r11
-    jge L_ir8572_24
-L_ir8572_23:
-    mov r15, [rsp + 8]
-    mov rdi, 32768
-    cmp rdi, r15
-    cmovl rdi, r15
-    mov [rel hint_2droom_global], rdi
-    call wr_halloc
-    mov [rel hint_2dtext_global], rax
-L_ir8572_24:
-    mov rdi, [rel hint_2dtext_global]
+L_ir8572_28:
+    mov rcx, [rel hint_2dlarger_global]
+    test rcx, rcx
+    je L_ir8572_28_1
+L_ir8572_29:
+    mov r10, [rel l2s_vars + 728]
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov dword [rax], 1935829356
+    mov dword [rax + 1], 796090985
+    add qword [rel l2s_vars + 728], 5
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
     call wr_memmove
-    mov r9, [rel hint_2dtext_global]
-    mov [rsp + 0], r9
     mov r11, [rsp + 8]
-    add [rel hint_2dtext_global], r11
-    sub [rel hint_2droom_global], r11
-    add rbx, r14
-    cmp r14, rbx
-    jge L_ir8572_24_1
+    add [rel l2s_vars + 728], r11
+    mov rax, [rel l2s_vars + 0x3180]
+    lea rsi, [rax + r10]
+    mov rcx, [rel l2s_vars + 728]
+    mov r14, rcx
+    sub r14, r10
+    mov [rsp + 16], r14
+    lea rdi, [r14 + 9]
+    mov [rsp + 32], r10
+    mov [rsp + 8], rsi
+    call wr_ct_2dalloc
+    mov rcx, rax
+    mov r10, [rsp + 32]
+    mov rsi, [rsp + 8]
+    mov [rcx], r14
+    lea rbx, [rcx + 8]
+    mov [rsp + 40], rcx
     mov rcx, r14
-    align 16
-L_ir8572_29:
-    cmp byte [r14], 10
-;@
-    je L_ir8572_30
-L_ir8572_31:
-    add r14, 1
-;@
-    cmp r14, rbx
-    jl L_ir8572_29
+    mov rdi, rbx
+    call wr_memmove
+    mov rcx, [rsp + 40]
+    mov byte [rcx + r14 + 8], 0
+    mov [rel l2s_vars + 728], r10
+    mov rcx, [rcx]
+    mov r14, rcx
 L_ir8572_30:
-;@
-    cmp r14, rcx
-    jle L_ir8572_33
+    cmp [rel hint_2droom_global], r14
+    jge L_ir8572_32
+L_ir8572_31:
+    mov rdi, 32768
+    cmp rdi, r14
+    cmovl rdi, r14
+    mov [rel hint_2droom_global], rdi
+    call wr_halloc
+    mov [rel hint_2dtext_global], rax
 L_ir8572_32:
-    movzx rsi, byte [rcx]
-    lea rdi, [rsi - 97]
+    mov rdi, [rel hint_2dtext_global]
+    mov rcx, r14
+    mov rsi, rbx
+    call wr_memmove
+    mov rbx, [rel hint_2dtext_global]
+    add [rel hint_2dtext_global], r14
+    sub [rel hint_2droom_global], r14
+    mov r9, [rsp + 24]
+    add r9, [rsp + 0]
+    mov [rsp + 0], r9
+    mov r11, [rsp + 24]
+    cmp r11, r9
+    jge L_ir8572_32_1
+    mov rcx, [rsp + 24]
+    mov rsi, [rsp + 24]
+    align 16
+L_ir8572_37:
+    cmp byte [rcx], 10
 ;@
-    cmp rdi, 25
-    jbe L_ir8572_34
-L_ir8572_59:
-;@
-    cmp rsi, 58
-    jne L_ir8572_35
-L_ir8572_34:
-    mov [rsp + 16], rcx
-    mov rdi, [rsp + 8]
-    mov rsi, r9
-    mov rdx, r14
-    call wr_hint_2dline
-    mov r9, [rsp + 0]
-    mov rcx, [rsp + 16]
-L_ir8572_35:
-    cmp byte [rcx], 32
-;@
-    jne L_ir8572_33
-    mov r10, rcx
-    align 32
+    je L_ir8572_37_1
 L_ir8572_39:
-    movzx rcx, byte [r10]
-;@
-    cmp rcx, 32
-    je L_ir8572_41
-L_ir8572_60:
-;@
-    cmp rcx, 9
-    jne L_ir8572_42
-L_ir8572_41:
-    add r10, 1
-;@
-    cmp r10, r14
-    jl L_ir8572_39
-;@
-    jmp L_ir8572_33
-L_ir8572_42:
-;@
-    cmp r10, r14
-    jge L_ir8572_33
-    mov rcx, r10
-    align 32
-L_ir8572_43:
-    cmp byte [rcx], 32
-;@
-    jbe L_ir8572_44
-L_ir8572_45:
     add rcx, 1
 ;@
-    cmp rcx, r14
-    jl L_ir8572_43
-L_ir8572_44:
+    cmp rcx, r9
+    jl L_ir8572_37
+    mov r10, rcx
+L_ir8572_38:
 ;@
-    cmp r10, r14
-    jge L_ir8572_33
-L_ir8572_46:
-    cmp byte [r10], 34
+    cmp r10, rsi
+    jle L_ir8572_41
+L_ir8572_40:
+    movzx rcx, byte [rsi]
+    lea rdi, [rcx - 97]
 ;@
-    jne L_ir8572_33
-L_ir8572_48:
-    lea rdi, [rel S7222]
-    mov rcx, r14
-    sub rcx, r10
+    cmp rdi, 25
+    jbe L_ir8572_42
+L_ir8572_68:
 ;@
-    cmp rcx, 19
-    jle L_ir8572_33
+    cmp rcx, 58
+    jne L_ir8572_43
+L_ir8572_42:
+    mov [rsp + 16], r10
+    mov [rsp + 8], rsi
+    mov rdi, r14
+    mov rdx, r10
+    mov rcx, rsi
+    mov rsi, rbx
+    call wr_hint_2dline
+    mov r9, [rsp + 0]
+    mov r10, [rsp + 16]
+    mov rsi, [rsp + 8]
+L_ir8572_43:
+    cmp byte [rsi], 32
+;@
+    jne L_ir8572_41
+    mov rcx, rsi
+    align 32
+L_ir8572_47:
+    movzx rsi, byte [rcx]
+;@
+    cmp rsi, 32
+    je L_ir8572_49
+L_ir8572_69:
+;@
+    cmp rsi, 9
+    jne L_ir8572_50
 L_ir8572_49:
-    lea rsi, [r14 - 19]
+    add rcx, 1
+;@
+    cmp rcx, r10
+    jl L_ir8572_47
+;@
+    jmp L_ir8572_41
+L_ir8572_50:
+;@
+    cmp rcx, r10
+    jge L_ir8572_41
+    mov rsi, rcx
+    align 32
+L_ir8572_51:
+    cmp byte [rsi], 32
+;@
+    jbe L_ir8572_52
+L_ir8572_53:
+    add rsi, 1
+;@
+    cmp rsi, r10
+    jl L_ir8572_51
+L_ir8572_52:
+;@
+    cmp rcx, r10
+    jge L_ir8572_41
+L_ir8572_54:
+    cmp byte [rcx], 34
+;@
+    jne L_ir8572_41
+L_ir8572_56:
+    lea rdi, [rel S7222]
+    mov rsi, r10
+    sub rsi, rcx
+;@
+    cmp rsi, 19
+    jle L_ir8572_41
+L_ir8572_57:
+    lea rsi, [r10 - 19]
+    mov [rsp + 8], rcx
     mov rdx, 19
     mov rcx, 19
     call wr_s_3d
+    mov rcx, [rsp + 8]
 ;@
     test rax, rax
-    je L_ir8572_33
-L_ir8572_53:
-    lea r8, [r10 + 1]
+    je L_ir8572_41
+L_ir8572_61:
+    lea r8, [rcx + 1]
 ;@
-    cmp r8, r14
-    jge L_ir8572_53_1
+    cmp r8, r10
+    jge L_ir8572_61_1
     mov rcx, r8
     align 32
-L_ir8572_56:
+L_ir8572_64:
     cmp byte [rcx], 34
 ;@
-    je L_ir8572_57
-L_ir8572_58:
+    je L_ir8572_65
+L_ir8572_66:
     add rcx, 1
 ;@
-    cmp rcx, r14
-    jl L_ir8572_56
-L_ir8572_57:
+    cmp rcx, r10
+    jl L_ir8572_64
+L_ir8572_65:
     sub rcx, r8
-    mov rdi, [rsp + 8]
-    mov rsi, r9
+    mov [rsp + 16], r10
+    mov rdi, r14
+    mov rsi, rbx
     xor edx, edx
     call wr_hint_2dname
     mov r9, [rsp + 0]
-L_ir8572_33:
-    add r14, 1
+    mov r10, [rsp + 16]
+L_ir8572_41:
+    lea rcx, [r10 + 1]
 ;@
-    cmp r14, rbx
-    jl L_ir8572_33_0
+    cmp rcx, r9
+    jl L_ir8572_41_0
     add rsp, 56
     pop r14
     pop rbx
@@ -1152760,25 +1152864,32 @@ L_ir8572_4_0:
     pop r14
     pop rbx
     ret
-L_ir8572_8_0:
+L_ir8572_15_0:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8572_14_1:
-    mov rbx, r9
-    jmp L_ir8572_18
-L_ir8572_24_1:
+L_ir8572_20_1:
+    mov [rsp + 0], r9
+    jmp L_ir8572_24
+L_ir8572_28_1:
+    mov rbx, [rsp + 16]
+    mov r14, [rsp + 8]
+    jmp L_ir8572_30
+L_ir8572_32_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8572_53_1:
+L_ir8572_37_1:
+    mov r10, rcx
+    jmp L_ir8572_38
+L_ir8572_61_1:
     mov rcx, r8
-    jmp L_ir8572_57
-L_ir8572_33_0:
-    mov rcx, r14
-    jmp L_ir8572_29
+    jmp L_ir8572_65
+L_ir8572_41_0:
+    mov rsi, rcx
+    jmp L_ir8572_37
 wr_hint_2ddir:
     push rbx
     push r14
@@ -1152843,16 +1152954,16 @@ L_ir8573_0:
     syscall
     mov rbx, rax
     test rbx, rbx
-    jge L_ir8573_2
+    jge L_ir8573_3
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8573_2:
+L_ir8573_3:
     mov rax, [rel l2s_vars + 0x3348]
     lea r14, [rax + 8388608]
     align 16
-L_ir8573_3:
+L_ir8573_4:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, 1048576
@@ -1152862,10 +1152973,10 @@ L_ir8573_3:
     mov [rsp + 16], r8
 ;@
     test r8, r8
-    jle L_ir8573_6
+    jle L_ir8573_7
     xor r9d, r9d
     align 16
-L_ir8573_8:
+L_ir8573_9:
     lea r10, [r14 + r9]
     lea rdx, [r10 + 19]
     mov rsi, rdx
@@ -1152884,10 +1152995,10 @@ L_ir8573_8:
     add r9, r10
 ;@
     cmp r9, r8
-    jge L_ir8573_3
+    jge L_ir8573_4
 ;@
-    jmp L_ir8573_8
-L_ir8573_6:
+    jmp L_ir8573_9
+L_ir8573_7:
     mov rdi, rbx
     mov rax, 3
     syscall
@@ -1152899,14 +1153010,14 @@ wr_hint_2dlook:
 L_ir8575_0:
     cmp qword [rel l2s_vars + 312], 2
     jl L_ir8575_1
-L_ir8575_30:
+L_ir8575_34:
     cmp rdx, 63
-    jle L_ir8575_30_1
+    jle L_ir8575_34_1
 L_ir8575_1:
     mov qword [rel hint_2dn_global], 0
     mov qword [rel hint_2dlast_2dn_global], -1
     ret
-L_ir8575_30_1:
+L_ir8575_34_1:
     push rbx
     push r14
     sub rsp, 56
@@ -1152934,8 +1153045,13 @@ L_ir8575_3:
     lea rsi, [rel S7095]
     mov rdi, 8
     call wr_hint_2ddir
+    mov qword [rel hint_2dlarger_global], 1
+    lea rsi, [rel S7224]
+    mov rdi, 8
+    call wr_hint_2ddir
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
+    mov qword [rel hint_2dlarger_global], 0
 L_ir8575_4:
     mov r11, [rsp + 0]
     cmp [rel hint_2dlast_2dn_global], r11
@@ -1152956,7 +1153072,7 @@ L_ir8575_5:
     and rax, rsi
     mov rsi, [rel hint_2dtypes_global]
     je L_ir8575_6
-L_ir8575_31:
+L_ir8575_35:
     cmp rcx, rsi
     jne L_ir8575_6
     add rsp, 56
@@ -1152985,7 +1153101,7 @@ L_ir8575_9:
 ;@
     test rcx, rcx
     je L_ir8575_11
-L_ir8575_32:
+L_ir8575_36:
 ;@
     cmp rdi, 1
     jne L_ir8575_12
@@ -1153069,11 +1153185,20 @@ L_ir8575_22:
 ;@
     test rdi, rdi
     jne L_ir8575_25
-L_ir8575_33:
+L_ir8575_37:
 ;@
     test rax, rax
     je L_ir8575_12
 L_ir8575_25:
+    mov rdi, [rsi + 40]
+    cmp qword [rel hint_2dn_global], 0
+;@
+    je L_ir8575_27
+L_ir8575_38:
+;@
+    test rdi, rdi
+    jne L_ir8575_12
+L_ir8575_27:
     mov [rsp + 32], r9
     xor edi, edi
     call wr_hint_2dhit
@@ -1153081,7 +1153206,7 @@ L_ir8575_25:
     mov rsi, [rsp + 40]
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
-    add rsi, 40
+    add rsi, 48
 ;@
     add r9, -1
     jne L_ir8575_9
@@ -1153090,6 +1153215,10 @@ L_ir8575_25:
     pop rbx
     ret
 L_ir8575_14:
+    cmp qword [rsi + 40], 0
+;@
+    jne L_ir8575_12
+L_ir8575_30:
     mov rdi, [rsi + 8]
     mov rdx, [rsi]
     mov [rsp + 32], r9
@@ -1153106,7 +1153235,7 @@ L_ir8575_14:
 ;@
     cmp rax, r10
     jg L_ir8575_12
-L_ir8575_28:
+L_ir8575_32:
     mov rdi, rax
     call wr_hint_2dhit
     mov r9, [rsp + 32]
@@ -1153114,7 +1153243,7 @@ L_ir8575_28:
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
 L_ir8575_12:
-    add rsi, 40
+    add rsi, 48
 ;@
     add r9, -1
     jne L_ir8575_9
@@ -1153130,29 +1153259,50 @@ L_ir8575_6_1:
 wr_hint_2dcomes_3f:
     push rbx
     push r14
-    sub rsp, 48
+    sub rsp, 56
     mov [rsp + 0], rdi
-    mov [rsp + 8], rsi
+    mov rbx, rsi
 L_ir8576_0:
-    lea r11, [rel S1091]
-    mov [rsp + 16], r11
+    lea r14, [rel S1091]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3068]
     add rax, 64
     mov rsi, [rax]
-    mov rbx, [rax + 8]
+    mov r10, [rax + 8]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov [rsp + 24], rcx
-    mov rcx, rbx
+    mov [rsp + 8], rcx
+    mov rcx, r10
     call wr_memmove
-    mov rcx, [rsp + 24]
-    add [rel l2s_vars + 728], rbx
+    add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     mov r11, [rel l2s_vars + 728]
     mov rsi, [rel l2s_vars + 728]
     mov [rel l2s_vars + 728], rsi
+    lea r9, [rel S1093]
+    mov rdx, 5
+    mov rdi, r9
+    mov rcx, 5
+    mov rsi, r14
+    call wr_s_3d
+    mov rcx, [rsp + 8]
+    test rax, rax
+    je L_ir8576_0_1
+L_ir8576_1:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+    mov r15, [rsp + 0]
+    mov [rsp + 8], r15
+    mov [rsp + 0], r14
+    mov r11, rcx
+    mov rcx, r9
+    mov r9, rbx
+    mov rbx, r11
+L_ir8576_2:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 8299679368220013683
@@ -1153165,85 +1153315,90 @@ L_ir8576_0:
     mov byte [rax + rsi], 0
     add qword [rel l2s_vars + 728], 1
     mov rax, [rel l2s_vars + 0x3180]
-    lea rbx, [rax + rcx]
-    mov rsi, [rel l2s_vars + 728]
-    mov r14, rsi
-    sub r14, rcx
-    mov [rsp + 32], r14
+    lea rsi, [rax + rbx]
+    mov rdi, [rel l2s_vars + 728]
+    mov r14, rdi
+    sub r14, rbx
+    mov [rsp + 40], r14
     lea rdi, [r14 + 9]
+    mov [rsp + 32], rsi
+    mov [rsp + 16], r9
+    mov [rsp + 24], rcx
     call wr_ct_2dalloc
-    mov rsi, rax
-    mov [rsi], r14
-    lea r10, [rsi + 8]
-    mov [rsp + 40], rsi
+    mov rdi, rax
+    mov rsi, [rsp + 32]
+    mov [rdi], r14
+    lea r10, [rdi + 8]
+    mov [rsp + 48], rdi
     mov rcx, r14
-    mov rsi, rbx
     mov rdi, r10
     call wr_memmove
-    mov rcx, [rsp + 24]
-    mov rsi, [rsp + 40]
-    mov byte [rsi + r14 + 8], 0
-    mov [rel l2s_vars + 728], rcx
-    mov r11, [rsi]
+    mov rdi, [rsp + 48]
+    mov r9, [rsp + 16]
+    mov byte [rdi + r14 + 8], 0
+    mov [rel l2s_vars + 728], rbx
+    mov r11, [rdi]
     mov rax, [rel l2s_vars + 0x3048]
     mov rdi, r10
     mov rsi, rax
     mov rax, 4
     syscall
+    mov rcx, [rsp + 24]
     test rax, rax
-    jl L_ir8576_9
-L_ir8576_2:
-    mov rax, [rel l2s_vars + 0x3048]
-    mov rcx, [rax]
-    mov rax, [rel l2s_vars + 0x3048]
-    mov rsi, [rax + 8]
-    mov rdi, [rel l2s_vars + 96]
-    test rdi, rdi
-    jle L_ir8576_9
-    mov r8, rdi
-    align 32
+    jl L_ir8576_11
 L_ir8576_4:
-    mov r9, rdi
-    sub r9, r8
+    mov rax, [rel l2s_vars + 0x3048]
+    mov rsi, [rax]
+    mov rax, [rel l2s_vars + 0x3048]
+    mov rdi, [rax + 8]
+    mov r8, [rel l2s_vars + 96]
+    test r8, r8
+    jle L_ir8576_11
+    mov r10, r8
+    align 32
+L_ir8576_6:
+    mov rdx, r8
+    sub rdx, r10
     mov rax, [rel l2s_vars + 0x3020]
-    shl r9, 6
-    add rax, r9
-    mov r9, [rax + 24]
+    shl rdx, 6
+    add rax, rdx
+    mov rdx, [rax + 24]
 ;@
-    cmp [rax + 16], rcx
-    jne L_ir8576_7
-L_ir8576_25:
+    cmp [rax + 16], rsi
+    jne L_ir8576_9
+L_ir8576_29:
 ;@
-    cmp r9, rsi
-    je L_ir8576_3
-L_ir8576_7:
-;@
-    add r8, -1
-    jne L_ir8576_4
-;@
-    jmp L_ir8576_9
-L_ir8576_3:
-    test rax, rax
-    je L_ir8576_9
-    xor eax, eax
-    add rsp, 48
-    pop r14
-    pop rbx
-    ret
+    cmp rdx, rdi
+    je L_ir8576_5
 L_ir8576_9:
-    mov rdx, 9
-    mov rdi, [rsp + 16]
-    mov rcx, [rsp + 0]
-    mov rsi, [rsp + 8]
-    call wr_s_3d
+;@
+    add r10, -1
+    jne L_ir8576_6
+;@
+    jmp L_ir8576_11
+L_ir8576_5:
     test rax, rax
     je L_ir8576_11
     xor eax, eax
-    add rsp, 48
+    add rsp, 56
     pop r14
     pop rbx
     ret
 L_ir8576_11:
+    mov rdx, 9
+    mov rdi, [rsp + 0]
+    mov rcx, [rsp + 8]
+    mov rsi, r9
+    call wr_s_3d
+    mov rcx, [rsp + 24]
+    test rax, rax
+    je L_ir8576_13
+    xor eax, eax
+    add rsp, 56
+    pop r14
+    pop rbx
+    ret
+L_ir8576_13:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1153253,38 +1153408,38 @@ L_ir8576_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 0]
-    mov rsi, [rsp + 8]
+    mov rcx, [rsp + 8]
+    mov rsi, r9
     call wr_memmove
-    mov r11, [rsp + 0]
+    mov r11, [rsp + 8]
     add [rel l2s_vars + 728], r11
     mov rax, [rel l2s_vars + 0x3180]
-    mov rcx, [rel l2s_vars + 728]
-    mov byte [rax + rcx], 10
+    mov rsi, [rel l2s_vars + 728]
+    mov byte [rax + rsi], 10
     add qword [rel l2s_vars + 728], 1
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + rbx]
-    mov rcx, [rel l2s_vars + 728]
-    mov r10, rcx
+    mov rsi, [rel l2s_vars + 728]
+    mov r10, rsi
     sub r10, rbx
     lea rdi, [r10 + 9]
-    mov [rsp + 0], r10
+    mov [rsp + 8], r10
     call wr_ct_2dalloc
-    mov rcx, rax
-    mov r10, [rsp + 0]
-    mov [rcx], r10
-    lea r11, [rcx + 8]
-    mov [rsp + 16], r11
-    mov [rsp + 8], rcx
+    mov rsi, rax
+    mov r10, [rsp + 8]
+    mov [rsi], r10
+    lea r11, [rsi + 8]
+    mov [rsp + 32], r11
+    mov [rsp + 16], rsi
     mov rcx, r10
     mov rsi, r14
-    mov rdi, [rsp + 16]
+    mov rdi, [rsp + 32]
     call wr_memmove
-    mov rcx, [rsp + 8]
-    mov byte [rcx + r10 + 8], 0
+    mov rsi, [rsp + 16]
+    mov byte [rsi + r10 + 8], 0
     mov [rel l2s_vars + 728], rbx
-    mov r11, [rcx]
-    mov [rsp + 0], r11
+    mov r11, [rsi]
+    mov [rsp + 8], r11
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3068]
     add rax, 64
@@ -1153295,11 +1153450,26 @@ L_ir8576_11:
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, r10
     call wr_memmove
+    mov rcx, [rsp + 24]
     add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     mov r11, [rel l2s_vars + 728]
-    mov rcx, [rel l2s_vars + 728]
-    mov [rel l2s_vars + 728], rcx
+    mov rsi, [rel l2s_vars + 728]
+    mov [rel l2s_vars + 728], rsi
+    mov rdx, 5
+    mov rdi, rcx
+    mov rcx, 5
+    mov rsi, [rsp + 0]
+    call wr_s_3d
+    test rax, rax
+    je L_ir8576_15
+L_ir8576_14:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8576_15:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 8299679368220013683
@@ -1153317,19 +1153487,19 @@ L_ir8576_11:
     mov r10, rcx
     sub r10, r14
     lea rdi, [r10 + 9]
-    mov [rsp + 8], rsi
-    mov [rsp + 24], r10
+    mov [rsp + 0], rsi
+    mov [rsp + 16], r10
     call wr_ct_2dalloc
     mov rcx, rax
-    mov rsi, [rsp + 8]
-    mov r10, [rsp + 24]
+    mov rsi, [rsp + 0]
+    mov r10, [rsp + 16]
     mov [rcx], r10
     lea rbx, [rcx + 8]
-    mov [rsp + 32], rcx
+    mov [rsp + 24], rcx
     mov rcx, r10
     mov rdi, rbx
     call wr_memmove
-    mov rcx, [rsp + 32]
+    mov rcx, [rsp + 24]
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov r11, [rcx]
@@ -1153340,10 +1153510,10 @@ L_ir8576_11:
     syscall
     mov r8, rax
     test r8, r8
-    jl L_ir8576_11_0
+    jl L_ir8576_15_0
     xor r9d, r9d
     align 32
-L_ir8576_15:
+L_ir8576_19:
     mov rax, [rel l2s_vars + 0x3348]
     lea rsi, [r9 + rax]
     mov rdi, r8
@@ -1153352,41 +1153522,50 @@ L_ir8576_15:
     syscall
 ;@
     test rax, rax
-    jle L_ir8576_19
-L_ir8576_16:
+    jle L_ir8576_23
+L_ir8576_20:
     add r9, rax
 ;@
     cmp r9, 7340032
-    jle L_ir8576_15
-L_ir8576_19:
+    jle L_ir8576_19
+L_ir8576_23:
     mov rdi, r8
     mov rax, 3
     syscall
     mov rax, [rel l2s_vars + 0x3348]
     test r9, r9
-    jle L_ir8576_19_1
-L_ir8576_22:
-    mov r8, [rsp + 16]
+    jle L_ir8576_23_1
+L_ir8576_26:
+    mov r8, [rsp + 32]
     mov rcx, r9
     mov rsi, rax
-    mov r9, [rsp + 0]
+    mov r9, [rsp + 8]
     call wr_text_2dfind
     test rax, rax
     setge r11b
     movzx rax, r11b
-    add rsp, 48
+    add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8576_11_0:
+L_ir8576_0_1:
+    mov r15, [rsp + 0]
+    mov [rsp + 8], r15
+    mov [rsp + 0], r14
+    mov r11, rcx
+    mov rcx, r9
+    mov r9, rbx
+    mov rbx, r11
+    jmp L_ir8576_2
+L_ir8576_15_0:
     xor eax, eax
-    add rsp, 48
+    add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8576_19_1:
+L_ir8576_23_1:
     xor eax, eax
-    add rsp, 48
+    add rsp, 56
     pop r14
     pop rbx
     ret
@@ -1153412,41 +1153591,63 @@ L_ir8579_1:
     shl r8, 4
     mov r15, [rsp + 40]
     mov r9, [r15 + r8]
-    mov rax, [r9 + 16]
-    mov rbx, [r9 + 24]
+    mov rbx, [r9 + 16]
+    mov r14, [r9 + 24]
     mov r9, [rel l2s_vars + 728]
-    mov [rsp + 56], rax
     mov rax, [rel l2s_vars + 0x3068]
-    mov rdx, rax
-    add rdx, 64
-    mov r14, [rdx]
-    mov r10, [rdx + 8]
+    add rax, 64
+    mov rdx, [rax]
+    mov r10, [rax + 8]
     mov rax, [rel l2s_vars + 0x3180]
-    mov rdx, rax
-    add rdx, qword [rel l2s_vars + 728]
+    add rax, qword [rel l2s_vars + 728]
     mov [rsp + 24], rsi
     mov [rsp + 32], rdi
     mov [rsp + 48], r8
-    mov [rsp + 64], r9
+    mov [rsp + 56], r9
     mov rcx, r10
-    mov rsi, r14
-    mov rdi, rdx
+    mov rsi, rdx
+    mov rdi, rax
     call wr_memmove
+    mov rsi, [rsp + 24]
+    mov rdi, [rsp + 32]
+    mov r8, [rsp + 48]
+    mov r9, [rsp + 56]
     add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     mov r11, [rel l2s_vars + 728]
     mov rcx, [rel l2s_vars + 728]
     mov [rel l2s_vars + 728], rcx
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rcx, rax
-    mov rax, [rsp + 56]
-    add rcx, qword [rel l2s_vars + 728]
-    mov rsi, rax
+;@
+    cmp r14, 5
+    jle L_ir8579_4
+L_ir8579_3:
+    lea rcx, [rel S1093]
+    mov rdx, 5
     mov rdi, rcx
-    mov rcx, rbx
+    mov rcx, 5
+    mov rsi, rbx
+    call wr_s_3d
+    mov rsi, [rsp + 24]
+    mov rdi, [rsp + 32]
+    mov r8, [rsp + 48]
+;@
+    test rax, rax
+    je L_ir8579_4
+L_ir8579_5:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8579_4:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov rcx, r14
+    mov rsi, rbx
+    mov rdi, rax
     call wr_memmove
-    mov r9, [rsp + 64]
-    add [rel l2s_vars + 728], rbx
+    mov r9, [rsp + 56]
+    add [rel l2s_vars + 728], r14
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 0
@@ -1153462,18 +1153663,18 @@ L_ir8579_1:
     mov r10, rax
     mov [r10], r14
     lea r11, [r10 + 8]
-    mov [rsp + 56], r11
+    mov [rsp + 64], r11
     mov rcx, r14
     mov rsi, rbx
-    mov rdi, [rsp + 56]
+    mov rdi, [rsp + 64]
     call wr_memmove
     mov r8, [rsp + 48]
-    mov r9, [rsp + 64]
+    mov r9, [rsp + 56]
     mov byte [r10 + r14 + 8], 0
     mov [rel l2s_vars + 728], r9
     mov r11, [r10]
     mov rax, [rel l2s_vars + 0x3048]
-    mov rdi, [rsp + 56]
+    mov rdi, [rsp + 64]
     mov rsi, rax
     mov rax, 4
     syscall
@@ -1153481,8 +1153682,8 @@ L_ir8579_1:
     mov rdi, [rsp + 32]
 ;@
     test rax, rax
-    jl L_ir8579_11
-L_ir8579_4:
+    jl L_ir8579_14
+L_ir8579_7:
     mov rax, [rel l2s_vars + 0x3048]
     mov rcx, [rax]
     mov rax, [rel l2s_vars + 0x3048]
@@ -1153490,10 +1153691,10 @@ L_ir8579_4:
     mov r10, [rel l2s_vars + 96]
 ;@
     test r10, r10
-    jle L_ir8579_11
+    jle L_ir8579_14
     mov rdx, r10
     align 32
-L_ir8579_6:
+L_ir8579_9:
     mov rbx, r10
     sub rbx, rdx
     mov rax, [rel l2s_vars + 0x3020]
@@ -1153505,22 +1153706,22 @@ L_ir8579_6:
     mov r14, [r15 + 16]
 ;@
     cmp r14, rcx
-    jne L_ir8579_9
-L_ir8579_26:
+    jne L_ir8579_12
+L_ir8579_29:
 ;@
     cmp rax, r9
-    je L_ir8579_5
-L_ir8579_9:
+    je L_ir8579_8
+L_ir8579_12:
 ;@
     add rdx, -1
-    jne L_ir8579_6
+    jne L_ir8579_9
 ;@
-    jmp L_ir8579_11
-L_ir8579_5:
+    jmp L_ir8579_14
+L_ir8579_8:
     cmp qword [rsp + 56], 0
 ;@
-    je L_ir8579_11
-L_ir8579_10:
+    je L_ir8579_14
+L_ir8579_13:
     mov r15, [rsp + 40]
     mov rcx, [r15 + r8]
     mov r11, [rcx + 16]
@@ -1153532,8 +1153733,8 @@ L_ir8579_10:
     mov r10, [r15 + 56]
 ;@
     test r10, r10
-    je L_ir8579_13
-L_ir8579_12:
+    je L_ir8579_16
+L_ir8579_15:
     mov r15, [rsp + 56]
     mov r8, [r15 + 48]
     mov rax, [rel l2s_vars + 0x3180]
@@ -1153589,8 +1153790,8 @@ L_ir8579_12:
     mov rdi, [rsp + 32]
 ;@
     test rax, rax
-    je L_ir8579_22
-L_ir8579_15:
+    je L_ir8579_25
+L_ir8579_18:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1153649,8 +1153850,8 @@ L_ir8579_15:
     add [rel l2s_vars + 728], rbx
     mov rbx, r10
 ;@
-    jmp L_ir8579_17
-L_ir8579_13:
+    jmp L_ir8579_20
+L_ir8579_16:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov [rsp + 80], rcx
@@ -1153699,8 +1153900,8 @@ L_ir8579_13:
     mov rdi, [rsp + 32]
 ;@
     test rax, rax
-    je L_ir8579_22
-L_ir8579_19:
+    je L_ir8579_25
+L_ir8579_22:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1153729,7 +1153930,7 @@ L_ir8579_19:
     call wr_memmove
     mov r11, [rsp + 72]
     add [rel l2s_vars + 728], r11
-    lea rcx, [rel S7231]
+    lea rcx, [rel S7232]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1153739,7 +1153940,7 @@ L_ir8579_19:
     mov rsi, [rsp + 24]
     add qword [rel l2s_vars + 728], 42
     mov rbx, r10
-L_ir8579_17:
+L_ir8579_20:
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + rbx]
     mov rcx, [rel l2s_vars + 728]
@@ -1153785,7 +1153986,7 @@ L_ir8579_17:
     pop r14
     pop rbx
     ret
-L_ir8579_11:
+L_ir8579_14:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1153819,9 +1154020,9 @@ L_ir8579_11:
     mov r10, [rsp + 32]
 ;@
     test rax, rax
-    je L_ir8579_24
-L_ir8579_23:
-    lea rcx, [rel S7224]
+    je L_ir8579_27
+L_ir8579_26:
+    lea rcx, [rel S7225]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1153831,8 +1154032,8 @@ L_ir8579_23:
     mov rsi, [rsp + 24]
     add qword [rel l2s_vars + 728], 45
 ;@
-    jmp L_ir8579_25
-L_ir8579_24:
+    jmp L_ir8579_28
+L_ir8579_27:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7594869302322489632
@@ -1153866,7 +1154067,7 @@ L_ir8579_24:
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 96
     add qword [rel l2s_vars + 728], 1
-L_ir8579_25:
+L_ir8579_28:
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + rbx]
     mov rcx, [rel l2s_vars + 728]
@@ -1153904,7 +1154105,7 @@ L_ir8579_25:
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
     mov rdi, 1
-L_ir8579_22:
+L_ir8579_25:
 ;@
     add rsi, -1
     jne L_ir8579_1
@@ -1153978,12 +1154179,12 @@ L_ir8582_3:
     cmp rcx, rdi
     cmovg rcx, rdi
     cmp rsi, 4
-    jge L_ir8582_21
+    jge L_ir8582_24
     xor eax, eax
     ret
-L_ir8582_21:
+L_ir8582_24:
     cmp rcx, 1
-    jl L_ir8582_21_0
+    jl L_ir8582_24_0
     mov r11, rcx
     mov rcx, rdx
     mov rdx, rsi
@@ -1154018,31 +1154219,52 @@ L_ir8582_6:
 L_ir8582_8:
     mov r15, [rsp + 16]
     mov rcx, [r15]
-    mov rsi, [rcx + 16]
+    mov r9, [rcx + 16]
     mov rbx, [rcx + 24]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3068]
     add rax, 64
-    mov rdi, [rax]
+    mov rsi, [rax]
     mov r14, [rax + 8]
     mov rax, [rel l2s_vars + 0x3180]
-    add rax, qword [rel l2s_vars + 728]
-    mov [rsp + 24], rsi
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov [rsp + 24], r9
     mov [rsp + 32], rcx
     mov rcx, r14
-    mov rsi, rdi
-    mov rdi, rax
     call wr_memmove
-    mov rsi, [rsp + 24]
+    mov r9, [rsp + 24]
+    mov rcx, [rsp + 32]
     add [rel l2s_vars + 728], r14
     mov rax, [rel l2s_vars + 0x3180]
     mov r11, [rel l2s_vars + 728]
-    mov rdi, [rel l2s_vars + 728]
-    mov [rel l2s_vars + 728], rdi
+    mov rsi, [rel l2s_vars + 728]
+    mov [rel l2s_vars + 728], rsi
+;@
+    cmp rbx, 5
+    jle L_ir8582_11
+L_ir8582_10:
+    lea rdi, [rel S1093]
+    mov rdx, 5
+    mov rcx, 5
+    mov rsi, r9
+    call wr_s_3d
+    mov rcx, [rsp + 32]
+;@
+    test rax, rax
+    je L_ir8582_11
+L_ir8582_12:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8582_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, rbx
+    mov rsi, r9
     call wr_memmove
     mov rcx, [rsp + 32]
     add [rel l2s_vars + 728], rbx
@@ -1154077,8 +1154299,8 @@ L_ir8582_8:
     syscall
 ;@
     test rax, rax
-    jl L_ir8582_17
-L_ir8582_11:
+    jl L_ir8582_20
+L_ir8582_14:
     mov rax, [rel l2s_vars + 0x3048]
     mov rcx, [rax]
     mov rax, [rel l2s_vars + 0x3048]
@@ -1154086,10 +1154308,10 @@ L_ir8582_11:
     mov rdi, [rel l2s_vars + 96]
 ;@
     test rdi, rdi
-    jle L_ir8582_17
+    jle L_ir8582_20
     mov r8, rdi
     align 32
-L_ir8582_13:
+L_ir8582_16:
     mov r9, rdi
     sub r9, r8
     mov rax, [rel l2s_vars + 0x3020]
@@ -1154098,22 +1154320,22 @@ L_ir8582_13:
     mov r9, [rax + 24]
 ;@
     cmp [rax + 16], rcx
-    jne L_ir8582_16
-L_ir8582_22:
+    jne L_ir8582_19
+L_ir8582_25:
 ;@
     cmp r9, rsi
-    je L_ir8582_12
-L_ir8582_16:
+    je L_ir8582_15
+L_ir8582_19:
 ;@
     add r8, -1
-    jne L_ir8582_13
+    jne L_ir8582_16
 ;@
-    jmp L_ir8582_17
-L_ir8582_12:
+    jmp L_ir8582_20
+L_ir8582_15:
 ;@
     test rax, rax
     jne L_ir8582_9
-L_ir8582_17:
+L_ir8582_20:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1154148,9 +1154370,9 @@ L_ir8582_17:
     mov r10, [rsp + 16]
 ;@
     test rax, rax
-    je L_ir8582_19
-L_ir8582_18:
-    lea rsi, [rel S7224]
+    je L_ir8582_22
+L_ir8582_21:
+    lea rsi, [rel S7225]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1154158,8 +1154380,8 @@ L_ir8582_18:
     call wr_memmove
     add qword [rel l2s_vars + 728], 45
 ;@
-    jmp L_ir8582_20
-L_ir8582_19:
+    jmp L_ir8582_23
+L_ir8582_22:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7594869302322489632
@@ -1154192,7 +1154414,7 @@ L_ir8582_19:
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 96
     add qword [rel l2s_vars + 728], 1
-L_ir8582_20:
+L_ir8582_23:
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + rbx]
     mov rcx, [rel l2s_vars + 728]
@@ -1154246,7 +1154468,7 @@ L_ir8582_9:
 L_ir8582_0_1:
     mov rcx, 2
     jmp L_ir8582_3
-L_ir8582_21_0:
+L_ir8582_24_0:
     xor eax, eax
     ret
 L_ir8582_5_1:
@@ -1154258,28 +1154480,242 @@ L_ir8582_5_1:
 L_ir8582_9_0:
     mov [rsp + 8], rcx
     jmp L_ir8582_6
+wr_import_2dhint:
+    mov r8, rdi
+    mov r9, rsi
+L_ir8583_0:
+    mov r10, [rel l2s_vars + 312]
+    mov rax, 47
+    mov rcx, r8
+    mov rdi, r9
+    call wr_index_of_byte
+    cmp r10, 2
+    jge L_ir8583_8
+    ret
+L_ir8583_8:
+    test rax, rax
+    jl L_ir8583_2
+    ret
+L_ir8583_2:
+    push rbx
+    push r14
+    sub rsp, 64
+    mov [rsp + 0], r8
+    mov [rsp + 8], r9
+    mov r10, [rel l2s_vars + 728]
+    lea rcx, [rel S1093]
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov dword [rax], 1935829356
+    mov dword [rax + 1], 796090985
+    add qword [rel l2s_vars + 728], 5
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov [rsp + 24], rcx
+    mov rcx, [rsp + 0]
+    mov rsi, [rsp + 8]
+    call wr_memmove
+    mov r11, [rsp + 0]
+    add [rel l2s_vars + 728], r11
+    mov rax, [rel l2s_vars + 0x3180]
+    lea rsi, [rax + r10]
+    mov rdi, [rel l2s_vars + 728]
+    mov rbx, rdi
+    sub rbx, r10
+    mov [rsp + 40], rbx
+    lea rdi, [rbx + 9]
+    mov [rsp + 16], r10
+    mov [rsp + 32], rsi
+    call wr_ct_2dalloc
+    mov rdi, rax
+    mov r10, [rsp + 16]
+    mov rsi, [rsp + 32]
+    mov [rdi], rbx
+    lea r11, [rdi + 8]
+    mov [rsp + 56], r11
+    mov [rsp + 48], rdi
+    mov rcx, rbx
+    mov rdi, [rsp + 56]
+    call wr_memmove
+    mov rdi, [rsp + 48]
+    mov byte [rdi + rbx + 8], 0
+    mov [rel l2s_vars + 728], r10
+    mov r11, [rdi]
+    mov [rsp + 16], r11
+    mov r10, [rel l2s_vars + 728]
+    mov rax, [rel l2s_vars + 0x3068]
+    add rax, 64
+    mov rsi, [rax]
+    mov rbx, [rax + 8]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, rbx
+    call wr_memmove
+    mov rcx, [rsp + 24]
+    add [rel l2s_vars + 728], rbx
+    mov rax, [rel l2s_vars + 0x3180]
+    mov r11, [rel l2s_vars + 728]
+    mov rsi, [rel l2s_vars + 728]
+    mov [rel l2s_vars + 728], rsi
+    mov r11, [rsp + 16]
+    cmp r11, 5
+    jle L_ir8583_4
+L_ir8583_3:
+    mov rdx, 5
+    mov rdi, rcx
+    mov rcx, 5
+    mov rsi, [rsp + 56]
+    call wr_s_3d
+    test rax, rax
+    je L_ir8583_4
+L_ir8583_5:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 11822
+    mov byte [rax + 2], 47
+    add qword [rel l2s_vars + 728], 3
+L_ir8583_4:
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, [rsp + 16]
+    mov rsi, [rsp + 56]
+    call wr_memmove
+    mov r11, [rsp + 16]
+    add [rel l2s_vars + 728], r11
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rcx, [rel l2s_vars + 728]
+    mov byte [rax + rcx], 0
+    add qword [rel l2s_vars + 728], 1
+    mov rax, [rel l2s_vars + 0x3180]
+    lea rbx, [rax + r10]
+    mov rcx, [rel l2s_vars + 728]
+    mov r14, rcx
+    sub r14, r10
+    mov [rsp + 24], r14
+    lea rdi, [r14 + 9]
+    mov [rsp + 32], r10
+    call wr_ct_2dalloc
+    mov rcx, rax
+    mov r10, [rsp + 32]
+    mov [rcx], r14
+    lea r11, [rcx + 8]
+    mov [rsp + 48], r11
+    mov [rsp + 40], rcx
+    mov rcx, r14
+    mov rsi, rbx
+    mov rdi, [rsp + 48]
+    call wr_memmove
+    mov rcx, [rsp + 40]
+    mov byte [rcx + r14 + 8], 0
+    mov [rel l2s_vars + 728], r10
+    mov r11, [rcx]
+    mov rdi, [rsp + 48]
+    xor esi, esi
+    mov rax, 21
+    syscall
+    test rax, rax
+    je L_ir8583_7
+    add rsp, 64
+    pop r14
+    pop rbx
+    ret
+L_ir8583_7:
+    mov rbx, [rel l2s_vars + 728]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rcx, [rel l2s_vars + 728]
+    mov byte [rax + rcx], 39
+    add qword [rel l2s_vars + 728], 1
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, [rsp + 0]
+    mov rsi, [rsp + 8]
+    call wr_memmove
+    mov r11, [rsp + 0]
+    add [rel l2s_vars + 728], r11
+    lea rsi, [rel S7234]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, 48
+    call wr_memmove
+    add qword [rel l2s_vars + 728], 48
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, [rsp + 16]
+    mov rsi, [rsp + 56]
+    call wr_memmove
+    mov r11, [rsp + 16]
+    add [rel l2s_vars + 728], r11
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rcx, [rel l2s_vars + 728]
+    mov byte [rax + rcx], 96
+    add qword [rel l2s_vars + 728], 1
+    mov rax, [rel l2s_vars + 0x3180]
+    lea r14, [rax + rbx]
+    mov rcx, [rel l2s_vars + 728]
+    mov r10, rcx
+    sub r10, rbx
+    lea rdi, [r10 + 9]
+    mov [rsp + 0], r10
+    call wr_ct_2dalloc
+    mov rcx, rax
+    mov r10, [rsp + 0]
+    mov [rcx], r10
+    lea r11, [rcx + 8]
+    mov [rsp + 16], r11
+    mov [rsp + 8], rcx
+    mov rcx, r10
+    mov rsi, r14
+    mov rdi, [rsp + 16]
+    call wr_memmove
+    mov rcx, [rsp + 8]
+    mov byte [rcx + r10 + 8], 0
+    mov [rel l2s_vars + 728], rbx
+    mov r10, [rcx]
+    mov rax, [rel l2s_vars + 0x32c0]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 2104]
+    mov rcx, r10
+    mov rsi, [rsp + 16]
+    call wr_memmove
+    mov rax, [rel l2s_vars + 0x32c0]
+    add rax, qword [rel l2s_vars + 2104]
+    mov byte [rax + r10], 10
+    mov rcx, r10
+    add rcx, qword [rel l2s_vars + 2104]
+    add rcx, 1
+    mov [rel l2s_vars + 2104], rcx
+    add rsp, 64
+    pop r14
+    pop rbx
+    ret
 wr_hint_2dswallowed:
     push rbx
     push r14
     sub rsp, 24
     mov r9, rdi
     mov r10, rsi
-L_ir8583_0:
+L_ir8584_0:
     mov rcx, [r9 + 16]
     cmp [r9 + 24], rcx
-    jle L_ir8583_0_1
+    jle L_ir8584_0_1
     mov rbx, rcx
     align 16
-L_ir8583_2:
+L_ir8584_2:
     mov rcx, [rbx]
 ;@
     cmp rcx, 3
-    je L_ir8583_4
-L_ir8583_14:
+    je L_ir8584_4
+L_ir8584_14:
 ;@
     cmp rcx, 12
-    jne L_ir8583_5
-L_ir8583_4:
+    jne L_ir8584_5
+L_ir8584_4:
     lea rdi, [rel S1049]
     mov rcx, [rbx + 16]
     mov rsi, [rbx + 8]
@@ -1154287,8 +1154723,8 @@ L_ir8583_4:
     call wr_s_3d
 ;@
     test rax, rax
-    je L_ir8583_5
-L_ir8583_6:
+    je L_ir8584_5
+L_ir8584_6:
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1154302,7 +1154738,7 @@ L_ir8583_6:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7233]
+    lea rsi, [rel S7235]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1154313,8 +1154749,8 @@ L_ir8583_6:
     mov r15, -9223372036854775808
 ;@
     cmp rbx, r15
-    jne L_ir8583_8
-L_ir8583_7:
+    jne L_ir8584_8
+L_ir8584_7:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1154323,28 +1154759,28 @@ L_ir8583_7:
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8583_9
-L_ir8583_8:
+    jmp L_ir8584_9
+L_ir8584_8:
 ;@
     test rbx, rbx
-    jge L_ir8583_11
-L_ir8583_10:
+    jge L_ir8584_11
+L_ir8584_10:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg rbx
-L_ir8583_11:
+L_ir8584_11:
 ;@
     cmp rbx, 9
-    jle L_ir8583_13
-L_ir8583_12:
+    jle L_ir8584_13
+L_ir8584_12:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8583_13:
+L_ir8584_13:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1154360,7 +1154796,7 @@ L_ir8583_13:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8583_9:
+L_ir8584_9:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7575175971032230176
@@ -1154408,17 +1154844,17 @@ L_ir8583_9:
     pop r14
     pop rbx
     ret
-L_ir8583_5:
+L_ir8584_5:
     add rbx, 48
 ;@
     cmp [r9 + 24], rbx
-    jg L_ir8583_2
+    jg L_ir8584_2
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8583_0_1:
+L_ir8584_0_1:
     xor eax, eax
     add rsp, 24
     pop r14
@@ -1154428,11 +1154864,11 @@ wr_top_2dend_2dhint:
     push rbx
     push r14
     sub rsp, 48
-L_ir8584_0:
+L_ir8585_0:
     mov rcx, [rel l2s_vars + 17448]
     test rcx, rcx
-    je L_ir8584_2
-L_ir8584_1:
+    je L_ir8585_2
+L_ir8585_1:
     mov rsi, [rel l2s_vars + 17448]
     mov rax, [rel l2s_vars + 0x3000]
     mov rcx, rsi
@@ -1154448,36 +1154884,36 @@ L_ir8584_1:
     lea rdi, [rcx + rax]
     call wr_hint_2dswallowed
     test rax, rax
-    je L_ir8584_2
+    je L_ir8585_2
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_2:
+L_ir8585_2:
     mov rcx, [rel l2s_vars + 2256]
     test rcx, rcx
-    je L_ir8584_6
-L_ir8584_5:
+    je L_ir8585_6
+L_ir8585_5:
     mov rcx, [rel l2s_vars + 2240]
     mov rsi, [rel l2s_vars + 2232]
     call wr_find_2dname
     test rax, rax
-    jne L_ir8584_6
-L_ir8584_7:
+    jne L_ir8585_6
+L_ir8585_7:
     mov rdi, [rel l2s_vars + 2240]
     mov rsi, [rel l2s_vars + 2232]
     call wr_std_2dhint
     test rax, rax
-    je L_ir8584_6
+    je L_ir8585_6
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_6:
+L_ir8585_6:
     mov rcx, [rel l2s_vars + 17448]
     test rcx, rcx
-    je L_ir8584_6_1
-L_ir8584_12:
+    je L_ir8585_6_1
+L_ir8585_12:
     mov rax, [rel l2s_vars + 0x3000]
     sub rcx, rax
     mov rax, rcx
@@ -1154494,30 +1154930,30 @@ L_ir8584_12:
     mov rcx, [r15 + 16]
     mov rsi, [r15 + 24]
     cmp rcx, rsi
-    jge L_ir8584_12_1
+    jge L_ir8585_12_1
     mov qword [rsp + 8], 8
     align 16
-L_ir8584_14:
+L_ir8585_14:
     mov rsi, [rcx]
 ;@
     cmp rsi, 3
-    je L_ir8584_16
-L_ir8584_23:
+    je L_ir8585_16
+L_ir8585_23:
 ;@
     cmp rsi, 12
-    je L_ir8584_16
+    je L_ir8585_16
     mov rsi, [rsp + 8]
 ;@
-    jmp L_ir8584_17
-L_ir8584_16:
+    jmp L_ir8585_17
+L_ir8585_16:
     mov rbx, [rcx + 8]
     mov [rsp + 24], rbx
     mov r14, [rcx + 16]
     mov [rsp + 32], r14
 ;@
     test r14, r14
-    jle L_ir8584_16_1
-L_ir8584_18:
+    jle L_ir8585_16_1
+L_ir8585_18:
     cmp byte [rbx], 96
     setne r11b
     movzx rsi, r11b
@@ -1154538,15 +1154974,15 @@ L_ir8584_18:
     mov rsi, [rsp + 40]
 ;@
     test rsi, rsi
-    je L_ir8584_18_1
-L_ir8584_24:
+    je L_ir8585_18_1
+L_ir8585_24:
 ;@
     test rax, rax
-    je L_ir8584_20
+    je L_ir8585_20
     mov rsi, [rsp + 8]
 ;@
-    jmp L_ir8584_17
-L_ir8584_20:
+    jmp L_ir8585_17
+L_ir8585_20:
     mov rdi, r14
     mov rsi, rbx
     call wr_std_2dhint
@@ -1154555,57 +1154991,57 @@ L_ir8584_20:
     add rsi, -1
 ;@
     test rax, rax
-    je L_ir8584_25
+    je L_ir8585_25
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_25:
+L_ir8585_25:
 ;@
     test rsi, rsi
-    je L_ir8584_25_1
-L_ir8584_17:
+    je L_ir8585_25_1
+L_ir8585_17:
     add rcx, 48
     mov r15, [rsp + 0]
     mov rdi, [r15 + 24]
 ;@
     cmp rcx, rdi
-    jl L_ir8584_17_0
+    jl L_ir8585_17_0
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_6_1:
+L_ir8585_6_1:
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_12_1:
+L_ir8585_12_1:
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_16_1:
+L_ir8585_16_1:
     mov rsi, [rsp + 8]
-    jmp L_ir8584_17
-L_ir8584_18_1:
+    jmp L_ir8585_17
+L_ir8585_18_1:
     mov rsi, [rsp + 8]
-    jmp L_ir8584_17
-L_ir8584_25_1:
+    jmp L_ir8585_17
+L_ir8585_25_1:
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8584_17_0:
+L_ir8585_17_0:
     mov [rsp + 8], rsi
-    jmp L_ir8584_14
+    jmp L_ir8585_14
 wr_fix_2das_2b:
     push rbx
     push r14
     sub rsp, 40
     mov rbx, rdi
     mov r14, rsi
-L_ir8588_0:
+L_ir8589_0:
     lea rsi, [rel fg_2dbuf_global]
     lea rdi, [rel fg_2dn_global]
     lea r10, [rel fg_2dcap_global]
@@ -1154649,20 +1155085,20 @@ L_ir8588_0:
     pop rbx
     ret
 wr_fixes_2ddrop:
-L_ir8591_0:
+L_ir8592_0:
     mov qword [rel hb_2dnear_global], 0
     mov rcx, [rel fg_2dn_global]
     test rcx, rcx
-    je L_ir8591_0_1
-L_ir8591_1:
+    je L_ir8592_0_1
+L_ir8592_1:
     push rbx
     push r14
     mov rbx, [rel fg_2dn_global]
     test rbx, rbx
-    jle L_ir8591_4
+    jle L_ir8592_4
     mov r14, rbx
     align 16
-L_ir8591_3:
+L_ir8592_3:
     mov rcx, rbx
     sub rcx, r14
     lea rcx, [rcx + rcx*2]
@@ -1154672,55 +1155108,55 @@ L_ir8591_3:
     call wr_hfree
 ;@
     add r14, -1
-    jne L_ir8591_3
-L_ir8591_4:
+    jne L_ir8592_3
+L_ir8592_4:
     mov qword [rel fg_2dn_global], 0
     pop r14
     pop rbx
     ret
-L_ir8591_0_1:
+L_ir8592_0_1:
     ret
 wr_hab_2dloop:
-L_ir8597_0:
+L_ir8598_0:
     mov rcx, -1
     add rcx, qword [rel l2s_vars + 17864]
     mov rsi, -1
     add rsi, qword [rel l2s_vars + 368]
     cmp [rel l2s_vars + 376], rsi
-    jg L_ir8597_0_1
+    jg L_ir8598_0_1
     mov r8, rsi
     mov rsi, rcx
     xor ecx, ecx
     align 32
-L_ir8597_2:
+L_ir8598_2:
     mov rax, [rel l2s_vars + 0x31a0]
     imul r9, r8, 216
     add rax, r9
     mov r9, [rax]
     cmp qword [rax + 8], 2
 ;@
-    jne L_ir8597_5
-L_ir8597_17:
+    jne L_ir8598_5
+L_ir8598_17:
 ;@
     test r9, r9
-    je L_ir8597_17_1
-L_ir8597_5:
+    je L_ir8598_17_1
+L_ir8598_5:
     mov r9, [rax + 48]
 ;@
     test r9, r9
-    je L_ir8597_6
-L_ir8597_7:
+    je L_ir8598_6
+L_ir8598_7:
     mov r9, [r9 + 48]
-L_ir8597_6:
+L_ir8598_6:
     mov r10, [rel l2s_vars + 17880]
 ;@
     test r9, r9
-    je L_ir8597_10
-L_ir8597_18:
+    je L_ir8598_10
+L_ir8598_18:
 ;@
     cmp rsi, r10
-    jl L_ir8597_10
-L_ir8597_9:
+    jl L_ir8598_10
+L_ir8598_9:
     mov r9, rsi
     shl r9, 6
     mov r10, [rel l2s_vars + 17856]
@@ -1154728,24 +1155164,24 @@ L_ir8597_9:
     add rsi, -1
 ;@
     test r10, r10
-    jne L_ir8597_10
-L_ir8597_11:
+    jne L_ir8598_10
+L_ir8598_11:
 ;@
     test rdi, rdi
-    je L_ir8597_3
-L_ir8597_14:
+    je L_ir8598_3
+L_ir8598_14:
     add rdi, -1
     mov rcx, rax
-L_ir8597_10:
+L_ir8598_10:
     add r8, -1
 ;@
     cmp [rel l2s_vars + 376], r8
-    jle L_ir8597_2
+    jle L_ir8598_2
     mov rax, rcx
-L_ir8597_3:
+L_ir8598_3:
     test rax, rax
-    je L_ir8597_3_1
-L_ir8597_15:
+    je L_ir8598_3_1
+L_ir8598_15:
     push rbx
     push r14
     mov rbx, [rax + 24]
@@ -1154769,12 +1155205,12 @@ L_ir8597_15:
     pop r14
     pop rbx
     ret
-L_ir8597_0_1:
+L_ir8598_0_1:
     ret
-L_ir8597_17_1:
+L_ir8598_17_1:
     mov r9, 1
-    jmp L_ir8597_6
-L_ir8597_3_1:
+    jmp L_ir8598_6
+L_ir8598_3_1:
     ret
 wr_defined_2dlater_3f:
     push rbx
@@ -1154782,19 +1155218,19 @@ wr_defined_2dlater_3f:
     sub rsp, 24
     mov [rsp + 0], rdi
     mov r14, rsi
-L_ir8599_0:
+L_ir8600_0:
     mov rdi, r14
     call wr_addr_2dfile
     test rax, rax
-    je L_ir8599_0_1
-L_ir8599_2:
+    je L_ir8600_0_1
+L_ir8600_2:
     mov rax, [rax + 32]
     mov rcx, rax
     sub rcx, r14
     mov [rsp + 8], rcx
     mov rsi, [rsp + 0]
     align 32
-L_ir8599_3:
+L_ir8600_3:
     lea rdi, [r14 + rsi]
     mov r8, rcx
     sub r8, rsi
@@ -1154808,8 +1155244,8 @@ L_ir8599_3:
     mov rsi, [rsp + 16]
 ;@
     test rax, rax
-    jl L_ir8599_3_1
-L_ir8599_4:
+    jl L_ir8600_3_1
+L_ir8600_4:
     lea r9, [rsi + rax]
     lea r10, [r14 + r9]
     lea rbx, [r10 - 5]
@@ -1154846,145 +1155282,145 @@ L_ir8599_4:
     add r10, [rsp + 0]
 ;@
     cmp rsi, r10
-    jle L_ir8599_4_1
-L_ir8599_6:
+    jle L_ir8600_4_1
+L_ir8600_6:
     cmp byte [r10], 33
     setb r11b
     movzx r10, r11b
-L_ir8599_8:
+L_ir8600_8:
 ;@
     test rbx, rbx
-    je L_ir8599_10
-L_ir8599_11:
+    je L_ir8600_10
+L_ir8600_11:
 ;@
     test r10, r10
-    je L_ir8599_10
+    je L_ir8600_10
     mov rax, 1
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8599_10:
+L_ir8600_10:
     mov rsi, r9
 ;@
     add rsi, [rsp + 0]
-    jmp L_ir8599_3
-L_ir8599_0_1:
+    jmp L_ir8600_3
+L_ir8600_0_1:
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8599_3_1:
+L_ir8600_3_1:
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8599_4_1:
+L_ir8600_4_1:
     xor r10d, r10d
-    jmp L_ir8599_8
+    jmp L_ir8600_8
 w_form_2dgone:
     sub rsp, 24
-L_ir8600_0:
+L_ir8601_0:
     mov rbx, [rel l2s_vars + 40]
     cmp rbx, 4
-    je L_ir8600_2
-L_ir8600_52:
+    je L_ir8601_2
+L_ir8601_52:
     cmp rbx, 11
-    je L_ir8600_2
+    je L_ir8601_2
     add rsp, 24
     ret
-L_ir8600_2:
+L_ir8601_2:
     mov rcx, [rel l2s_vars + 32]
     cmp rbx, 4
-    jne L_ir8600_8
-L_ir8600_6:
+    jne L_ir8601_8
+L_ir8601_6:
     cmp dword [rcx], 1752459639
-    je L_ir8600_3
-L_ir8600_4:
+    je L_ir8601_3
+L_ir8601_4:
     cmp dword [rcx], 1869901941
-    je L_ir8600_7
-    jmp L_ir8600_32
-L_ir8600_8:
+    je L_ir8601_7
+    jmp L_ir8601_32
+L_ir8601_8:
     cmp rbx, 11
-    jne L_ir8600_12
-L_ir8600_14:
+    jne L_ir8601_12
+L_ir8601_14:
     mov r11, 8604236358056308582
     cmp [rcx], r11
-    jne L_ir8600_30
-L_ir8600_15:
+    jne L_ir8601_30
+L_ir8601_15:
     cmp dword [rcx + 7], 1752459639
-    je L_ir8600_11
-    jmp L_ir8600_30
-L_ir8600_12:
+    je L_ir8601_11
+    jmp L_ir8601_30
+L_ir8601_12:
     cmp rbx, 10
-    jne L_ir8600_17
-L_ir8600_19:
+    jne L_ir8601_17
+L_ir8601_19:
     mov r11, 7018141417111249252
     cmp [rcx], r11
-    jne L_ir8600_32
-L_ir8600_20:
+    jne L_ir8601_32
+L_ir8601_20:
     cmp dword [rcx + 6], 1751343461
-    je L_ir8600_16
-    jmp L_ir8600_32
-L_ir8600_17:
+    je L_ir8601_16
+    jmp L_ir8601_32
+L_ir8601_17:
     cmp rbx, 15
-    jne L_ir8600_32
-L_ir8600_24:
+    jne L_ir8601_32
+L_ir8601_24:
     mov r11, 6878249427529790579
     cmp [rcx], r11
-    jne L_ir8600_32
-L_ir8600_25:
+    jne L_ir8601_32
+L_ir8601_25:
     cmp dword [rcx + 8], 1701998438
-    jne L_ir8600_32
-L_ir8600_26:
+    jne L_ir8601_32
+L_ir8601_26:
     cmp dword [rcx + 11], 1751343461
-    je L_ir8600_21
-    jmp L_ir8600_32
-L_ir8600_30:
+    je L_ir8601_21
+    jmp L_ir8601_32
+L_ir8601_30:
     mov r11, 6874854101146038118
     cmp [rcx], r11
-    jne L_ir8600_32
-L_ir8600_31:
+    jne L_ir8601_32
+L_ir8601_31:
     cmp dword [rcx + 7], 1852139359
-    je L_ir8600_27
-    jmp L_ir8600_32
-L_ir8600_3:
-    lea rbx, [rel S7235]
-    mov r14, 124
-    jmp L_ir8600_35
-L_ir8600_7:
+    je L_ir8601_27
+    jmp L_ir8601_32
+L_ir8601_3:
     lea rbx, [rel S7237]
-    mov r14, 39
-    jmp L_ir8600_35
-L_ir8600_11:
+    mov r14, 124
+    jmp L_ir8601_35
+L_ir8601_7:
     lea rbx, [rel S7239]
-    mov r14, 38
-    jmp L_ir8600_35
-L_ir8600_16:
+    mov r14, 39
+    jmp L_ir8601_35
+L_ir8601_11:
     lea rbx, [rel S7241]
-    mov r14, 85
-    jmp L_ir8600_35
-L_ir8600_21:
+    mov r14, 38
+    jmp L_ir8601_35
+L_ir8601_16:
     lea rbx, [rel S7243]
-    mov r14, 95
-    jmp L_ir8600_35
-L_ir8600_27:
+    mov r14, 85
+    jmp L_ir8601_35
+L_ir8601_21:
     lea rbx, [rel S7245]
+    mov r14, 95
+    jmp L_ir8601_35
+L_ir8601_27:
+    lea rbx, [rel S7247]
     mov r14, 133
-    jmp L_ir8600_35
-L_ir8600_32:
+    jmp L_ir8601_35
+L_ir8601_32:
     add rsp, 24
     ret
-L_ir8600_35:
+L_ir8601_35:
     mov rdi, [rel l2s_vars + 40]
     mov rsi, [rel l2s_vars + 32]
     call wr_defined_2dlater_3f
     test rax, rax
-    je L_ir8600_37
+    je L_ir8601_37
     add rsp, 24
     ret
-L_ir8600_37:
+L_ir8601_37:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1154999,16 +1155435,16 @@ L_ir8600_37:
     call wr_memmove
     add [rel l2s_vars + 728], r14
     cmp qword [rel l2s_vars + 40], 4
-    jne L_ir8600_39
-L_ir8600_38:
-    lea rsi, [rel S7247]
+    jne L_ir8601_39
+L_ir8601_38:
+    lea rsi, [rel S7249]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, 30
     call wr_memmove
     add qword [rel l2s_vars + 728], 30
-L_ir8600_39:
+L_ir8601_39:
     mov rax, [rel l2s_vars + 0x3180]
     lea rbx, [rax + r10]
     mov rcx, [rel l2s_vars + 728]
@@ -1155045,7 +1155481,7 @@ L_ir8600_39:
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7248]
+    lea rsi, [rel S7250]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1155095,32 +1155531,32 @@ L_ir8600_39:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 40]
     test rsi, rsi
-    jle L_ir8600_39_1
+    jle L_ir8601_39_1
     xor edi, edi
-L_ir8600_41:
+L_ir8601_41:
     movzx r8, byte [rcx]
     cmp r8, 192
-    jge L_ir8600_44
+    jge L_ir8601_44
     mov r8, 1
-    jmp L_ir8600_45
-L_ir8600_44:
+    jmp L_ir8601_45
+L_ir8601_44:
     cmp r8, 224
-    jge L_ir8600_47
+    jge L_ir8601_47
     mov r8, 2
-    jmp L_ir8600_45
-L_ir8600_47:
+    jmp L_ir8601_45
+L_ir8601_47:
     cmp r8, 240
-    jge L_ir8600_47_1
+    jge L_ir8601_47_1
     mov r8, 3
-L_ir8600_45:
+L_ir8601_45:
     cmp r8, rsi
     cmovg r8, rsi
     add rcx, r8
     sub rsi, r8
     add rdi, 1
     test rsi, rsi
-    jg L_ir8600_41
-L_ir8600_42:
+    jg L_ir8601_41
+L_ir8601_42:
     mov [rel l2s_vars + 2152], rdi
     mov rcx, [rel l2s_vars + 48]
     mov [rel l2s_vars + 2160], rcx
@@ -1155130,10 +1155566,10 @@ L_ir8600_42:
     mov r9, 1
     call wr_text_2dfind
     test rax, rax
-    jl L_ir8600_51
-L_ir8600_50:
+    jl L_ir8601_51
+L_ir8601_50:
     mov qword [rel l2s_vars + 2152], 1
-L_ir8600_51:
+L_ir8601_51:
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov r11, [rsp + 16]
@@ -1155145,60 +1155581,60 @@ L_ir8600_51:
     mov [r12 + -48], rsi
     sub r12, 48
     call w_fail_2dat
-L_ir8600_39_1:
+L_ir8601_39_1:
     xor edi, edi
-    jmp L_ir8600_42
-L_ir8600_47_1:
+    jmp L_ir8601_42
+L_ir8601_47_1:
     mov r8, 4
-    jmp L_ir8600_45
+    jmp L_ir8601_45
 w_hab_2dread_2dct:
-L_ir8601_0:
+L_ir8602_0:
     call w_form_2dgone
     cmp qword [rel l2s_vars + 40], 1
-    je L_ir8601_2
+    je L_ir8602_2
     ret
-L_ir8601_2:
+L_ir8602_2:
     mov rbx, [rel l2s_vars + 32]
     movzx rbx, byte [rbx]
     cmp rbx, 105
-    jge L_ir8601_18
+    jge L_ir8602_18
     ret
-L_ir8601_18:
+L_ir8602_18:
     cmp rbx, 107
-    jle L_ir8601_4
+    jle L_ir8602_4
     ret
-L_ir8601_4:
+L_ir8602_4:
     add rbx, -105
     mov rcx, -1
     add rcx, qword [rel l2s_vars + 18080]
     mov rsi, -1
     add rsi, qword [rel l2s_vars + 904]
     cmp [rel l2s_vars + 912], rsi
-    jg L_ir8601_4_1
+    jg L_ir8602_4_1
     mov rdi, rsi
     mov rsi, rcx
     xor ecx, ecx
     align 32
-L_ir8601_6:
+L_ir8602_6:
     mov rax, [rel l2s_vars + 0x31a8]
     imul r8, rdi, 248
     add rax, r8
     mov r8, [rax + 80]
 ;@
     test r8, r8
-    je L_ir8601_9
-L_ir8601_8:
+    je L_ir8602_9
+L_ir8602_8:
     mov r8, [r8 + 48]
-L_ir8601_9:
+L_ir8602_9:
     mov r9, [rel l2s_vars + 18096]
 ;@
     test r8, r8
-    je L_ir8601_11
-L_ir8601_19:
+    je L_ir8602_11
+L_ir8602_19:
 ;@
     cmp rsi, r9
-    jl L_ir8601_11
-L_ir8601_10:
+    jl L_ir8602_11
+L_ir8602_10:
     mov r8, rsi
     shl r8, 5
     mov r9, [rel l2s_vars + 18072]
@@ -1155206,24 +1155642,24 @@ L_ir8601_10:
     add rsi, -1
 ;@
     test r9, r9
-    jne L_ir8601_11
-L_ir8601_12:
+    jne L_ir8602_11
+L_ir8602_12:
 ;@
     test rbx, rbx
-    je L_ir8601_7
-L_ir8601_15:
+    je L_ir8602_7
+L_ir8602_15:
     add rbx, -1
     mov rcx, rax
-L_ir8601_11:
+L_ir8602_11:
     add rdi, -1
 ;@
     cmp [rel l2s_vars + 912], rdi
-    jle L_ir8601_6
+    jle L_ir8602_6
     mov rax, rcx
-L_ir8601_7:
+L_ir8602_7:
     test rax, rax
-    je L_ir8601_7_1
-L_ir8601_16:
+    je L_ir8602_7_1
+L_ir8602_16:
     mov rbx, [rax + 64]
     mov r14, [rax + 72]
     lea rcx, [rel hb_2dtab_global]
@@ -1155243,34 +1155679,34 @@ L_ir8601_16:
     mov [rsi + 32], r14
     add qword [rel hb_2dn_global], 1
     ret
-L_ir8601_4_1:
+L_ir8602_4_1:
     ret
-L_ir8601_7_1:
+L_ir8602_7_1:
     ret
 wr_hab_2dbase:
-L_ir8602_0:
+L_ir8603_0:
     cmp rdi, 2
-    jge L_ir8602_2
+    jge L_ir8603_2
     xor eax, eax
     ret
-L_ir8602_2:
+L_ir8603_2:
     add rsi, rdi
     movzx rcx, byte [rsi - 1]
     cmp rcx, 64
-    jne L_ir8602_4
-L_ir8602_3:
+    jne L_ir8603_4
+L_ir8603_3:
     lea rax, [rdi - 1]
     ret
-L_ir8602_4:
+L_ir8603_4:
     cmp rcx, 33
-    je L_ir8602_6
+    je L_ir8603_6
     xor eax, eax
     ret
-L_ir8602_6:
+L_ir8603_6:
     lea rcx, [rdi - 1]
     cmp rdi, 2
-    jle L_ir8602_6_1
-L_ir8602_7:
+    jle L_ir8603_6_1
+L_ir8603_7:
     movzx rsi, byte [rsi - 2]
     cmp rsi, 43
     sete r11b
@@ -1155283,35 +1155719,35 @@ L_ir8602_7:
     mov rax, rcx
     cmovne rax, rdi
     ret
-L_ir8602_6_1:
+L_ir8603_6_1:
     mov rax, rcx
     ret
 w_hab_2dread:
-L_ir8605_0:
+L_ir8606_0:
     call w_form_2dgone
     mov rbx, [rel l2s_vars + 32]
     mov r14, [rel l2s_vars + 40]
     movzx rcx, byte [rbx]
     cmp r14, 1
-    jne L_ir8605_2
-L_ir8605_15:
+    jne L_ir8606_2
+L_ir8606_15:
     cmp rcx, 59
-    je L_ir8605_2
-L_ir8605_1:
+    je L_ir8606_2
+L_ir8606_1:
     lea rdi, [rcx - 105]
     cmp rdi, 2
-    ja L_ir8605_1_1
-L_ir8605_3:
+    ja L_ir8606_1_1
+L_ir8606_3:
     call wr_hab_2dloop
     ret
-L_ir8605_2:
+L_ir8606_2:
     movzx rcx, byte [rbx + r14 - 1]
     cmp rcx, 33
-    je L_ir8605_5
-L_ir8605_16:
+    je L_ir8606_5
+L_ir8606_16:
     cmp rcx, 64
-    jne L_ir8605_6
-L_ir8605_5:
+    jne L_ir8606_6
+L_ir8606_5:
     mov rbx, [rel l2s_vars + 40]
     mov rsi, [rel l2s_vars + 32]
     mov rdi, rbx
@@ -1155324,13 +1155760,13 @@ L_ir8605_5:
     mov rsi, rax
     call wr_find_2din
     cmp [rel l2s_vars + 184], rax
-    jle L_ir8605_8
+    jle L_ir8606_8
     mov rax, -1
-L_ir8605_8:
+L_ir8606_8:
     mov [rel l2s_vars + 40], rbx
     test rax, rax
-    jl L_ir8605_8_1
-L_ir8605_9:
+    jl L_ir8606_8_1
+L_ir8606_9:
     lea rcx, [rel hb_2dtab_global]
     lea rdx, [rel hb_2dn_global]
     lea rsi, [rel hb_2dcap_global]
@@ -1155348,22 +1155784,22 @@ L_ir8605_9:
     mov qword [rcx + 32], 0
     add qword [rel hb_2dn_global], 1
     ret
-L_ir8605_6:
+L_ir8606_6:
     mov rcx, [rel hb_2dend_global]
     mov rsi, [rel l2s_vars + 2112]
     cmp [rel hb_2ddef_global], rsi
-    jne L_ir8605_12
-L_ir8605_17:
+    jne L_ir8606_12
+L_ir8606_17:
     test rcx, rcx
-    je L_ir8605_12
+    je L_ir8606_12
     ret
-L_ir8605_12:
+L_ir8606_12:
     mov rdi, r14
     mov rsi, rbx
     call wr_hab_2dends
     test rdx, rdx
-    je L_ir8605_12_1
-L_ir8605_13:
+    je L_ir8606_12_1
+L_ir8606_13:
     mov [rel hb_2dend_global], rbx
     mov [rel hb_2dendn_global], r14
     mov rbx, [rel l2s_vars + 48]
@@ -1155376,167 +1155812,167 @@ L_ir8605_13:
     mov rbx, [rel l2s_vars + 2112]
     mov [rel hb_2ddef_global], rbx
     ret
-L_ir8605_1_1:
+L_ir8606_1_1:
     ret
-L_ir8605_8_1:
+L_ir8606_8_1:
     ret
-L_ir8605_12_1:
+L_ir8606_12_1:
     ret
 wr_hab_2dends:
-L_ir8606_0:
+L_ir8607_0:
     movzx rcx, byte [rsi]
     cmp rcx, 116
-    je L_ir8606_2
-L_ir8606_53:
+    je L_ir8607_2
+L_ir8607_53:
     cmp rcx, 102
-    je L_ir8606_2
-L_ir8606_52:
+    je L_ir8607_2
+L_ir8607_52:
     cmp rcx, 101
-    je L_ir8606_2
-L_ir8606_51:
+    je L_ir8607_2
+L_ir8607_51:
     cmp rcx, 114
-    je L_ir8606_2
-L_ir8606_50:
+    je L_ir8607_2
+L_ir8607_50:
     cmp rcx, 117
-    je L_ir8606_2
-L_ir8606_49:
+    je L_ir8607_2
+L_ir8607_49:
     cmp rcx, 108
-    je L_ir8606_2
-L_ir8606_48:
+    je L_ir8607_2
+L_ir8607_48:
     cmp rcx, 43
-    je L_ir8606_2
-L_ir8606_47:
+    je L_ir8607_2
+L_ir8607_47:
     cmp rcx, 97
-    je L_ir8606_2
-L_ir8606_46:
+    je L_ir8607_2
+L_ir8607_46:
     cmp rcx, 59
-    je L_ir8606_2
-L_ir8606_1:
+    je L_ir8607_2
+L_ir8607_1:
     lea rax, [rel S15]
     xor edx, edx
     mov rcx, rax
     xor esi, esi
     ret
-L_ir8606_2:
+L_ir8607_2:
     lea r11, [rdi - 1]
     cmp r11, 10
-    ja L_ir8606_44
-    lea r15, [rel L_ir8606_jt2]
+    ja L_ir8607_44
+    lea r15, [rel L_ir8607_jt2]
     movsxd r11, dword [r15 + r11*4]
     add r11, r15
     jmp r11
     align 4
-L_ir8606_jt2:
-    dd L_ir8606_6 - L_ir8606_jt2, L_ir8606_24 - L_ir8606_jt2, L_ir8606_44 - L_ir8606_jt2, L_ir8606_15 - L_ir8606_jt2, L_ir8606_19 - L_ir8606_jt2, L_ir8606_28 - L_ir8606_jt2, L_ir8606_44 - L_ir8606_jt2, L_ir8606_44 - L_ir8606_jt2
-    dd L_ir8606_44 - L_ir8606_jt2, L_ir8606_44 - L_ir8606_jt2, L_ir8606_10 - L_ir8606_jt2
-L_ir8606_6:
+L_ir8607_jt2:
+    dd L_ir8607_6 - L_ir8607_jt2, L_ir8607_24 - L_ir8607_jt2, L_ir8607_44 - L_ir8607_jt2, L_ir8607_15 - L_ir8607_jt2, L_ir8607_19 - L_ir8607_jt2, L_ir8607_28 - L_ir8607_jt2, L_ir8607_44 - L_ir8607_jt2, L_ir8607_44 - L_ir8607_jt2
+    dd L_ir8607_44 - L_ir8607_jt2, L_ir8607_44 - L_ir8607_jt2, L_ir8607_10 - L_ir8607_jt2
+L_ir8607_6:
     cmp rcx, 59
-    je L_ir8606_3
-    jmp L_ir8606_44
-L_ir8606_10:
+    je L_ir8607_3
+    jmp L_ir8607_44
+L_ir8607_10:
     mov r11, 7166121328563810913
     cmp [rsi], r11
-    jne L_ir8606_44
-L_ir8606_11:
+    jne L_ir8607_44
+L_ir8607_11:
     cmp dword [rsi + 7], 1701867363
-    je L_ir8606_7
-    jmp L_ir8606_44
-L_ir8606_15:
+    je L_ir8607_7
+    jmp L_ir8607_44
+L_ir8607_15:
     cmp dword [rsi], 1852139636
-    je L_ir8606_12
-    jmp L_ir8606_38
-L_ir8606_19:
+    je L_ir8607_12
+    jmp L_ir8607_38
+L_ir8607_19:
     cmp dword [rsi], 1768189541
-    jne L_ir8606_33
-L_ir8606_20:
+    jne L_ir8607_33
+L_ir8607_20:
     cmp dword [rsi + 1], 1718183022
-    je L_ir8606_16
-    jmp L_ir8606_33
-L_ir8606_24:
+    je L_ir8607_16
+    jmp L_ir8607_33
+L_ir8607_24:
     movzx rsi, word [rsi]
     cmp rsi, 26982
-    je L_ir8606_21
-    jmp L_ir8606_44
-L_ir8606_28:
+    je L_ir8607_21
+    jmp L_ir8607_44
+L_ir8607_28:
     cmp dword [rsi], 1701864818
-    jne L_ir8606_44
-L_ir8606_29:
+    jne L_ir8607_44
+L_ir8607_29:
     cmp dword [rsi + 2], 1952540016
-    je L_ir8606_25
-    jmp L_ir8606_44
-L_ir8606_33:
+    je L_ir8607_25
+    jmp L_ir8607_44
+L_ir8607_33:
     cmp dword [rsi], 1769238133
-    jne L_ir8606_42
-L_ir8606_34:
+    jne L_ir8607_42
+L_ir8607_34:
     cmp dword [rsi + 1], 1818850414
-    je L_ir8606_30
-    jmp L_ir8606_42
-L_ir8606_38:
+    je L_ir8607_30
+    jmp L_ir8607_42
+L_ir8607_38:
     cmp dword [rsi], 1886351212
-    je L_ir8606_35
-    jmp L_ir8606_44
-L_ir8606_42:
+    je L_ir8607_35
+    jmp L_ir8607_44
+L_ir8607_42:
     cmp dword [rsi], 1869573163
-    jne L_ir8606_44
-L_ir8606_43:
+    jne L_ir8607_44
+L_ir8607_43:
     cmp dword [rsi + 1], 1886351212
-    je L_ir8606_39
-    jmp L_ir8606_44
-L_ir8606_3:
-    lea rax, [rel S7250]
+    je L_ir8607_39
+    jmp L_ir8607_44
+L_ir8607_3:
+    lea rax, [rel S7252]
     lea rcx, [rel S1040]
     mov rdx, 22
     mov rsi, 3
     ret
-L_ir8606_7:
-    lea rax, [rel S7251]
+L_ir8607_7:
+    lea rax, [rel S7253]
     lea rcx, [rel S15]
     mov rdx, 59
     xor esi, esi
     ret
-L_ir8606_12:
-    lea rax, [rel S7252]
+L_ir8607_12:
+    lea rax, [rel S7254]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
-L_ir8606_16:
-    lea rax, [rel S7252]
+L_ir8607_16:
+    lea rax, [rel S7254]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
-L_ir8606_21:
-    lea rax, [rel S7252]
+L_ir8607_21:
+    lea rax, [rel S7254]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
-L_ir8606_25:
-    lea rax, [rel S7255]
+L_ir8607_25:
+    lea rax, [rel S7257]
     lea rcx, [rel S15]
     mov rdx, 60
     xor esi, esi
     ret
-L_ir8606_30:
-    lea rax, [rel S7257]
+L_ir8607_30:
+    lea rax, [rel S7259]
     lea rcx, [rel S15]
     mov rdx, 62
     xor esi, esi
     ret
-L_ir8606_35:
-    lea rax, [rel S7258]
+L_ir8607_35:
+    lea rax, [rel S7260]
     lea rcx, [rel S15]
     mov rdx, 42
     xor esi, esi
     ret
-L_ir8606_39:
-    lea rax, [rel S7258]
+L_ir8607_39:
+    lea rax, [rel S7260]
     lea rcx, [rel S15]
     mov rdx, 42
     xor esi, esi
     ret
-L_ir8606_44:
+L_ir8607_44:
     lea rax, [rel S15]
     xor edx, edx
     mov rcx, rax
@@ -1155545,87 +1155981,87 @@ L_ir8606_44:
 wr_hab_2deffect_3f:
     push rbx
     mov rbx, rdi
-L_ir8607_0:
+L_ir8608_0:
     mov rdi, rbx
     call wr_addr_2dfile
     test rax, rax
-    je L_ir8607_0_1
-L_ir8607_2:
+    je L_ir8608_0_1
+L_ir8608_2:
     mov rax, [rax + 40]
     cmp rbx, rax
-    jle L_ir8607_2_1
+    jle L_ir8608_2_1
     mov rcx, rbx
     align 32
-L_ir8607_4:
+L_ir8608_4:
     lea rsi, [rcx - 1]
     cmp byte [rsi], 10
 ;@
-    je L_ir8607_4_1
-L_ir8607_6:
+    je L_ir8608_4_1
+L_ir8608_6:
 ;@
     cmp rsi, rax
-    jg L_ir8607_6_0
+    jg L_ir8608_6_0
     mov r9, rsi
-L_ir8607_5:
+L_ir8608_5:
     mov rcx, rbx
     sub rcx, r9
     lea rdi, [rel S1036]
     cmp rcx, 5
-    jge L_ir8607_8
+    jge L_ir8608_8
     xor eax, eax
     pop rbx
     ret
-L_ir8607_8:
+L_ir8608_8:
     mov rdx, 5
     mov rcx, 5
     mov rsi, r9
     call wr_s_3d
     test rax, rax
-    je L_ir8607_8_1
-L_ir8607_11:
+    je L_ir8608_8_1
+L_ir8608_11:
     add r9, 5
     cmp r9, rbx
-    jge L_ir8607_11_1
+    jge L_ir8608_11_1
     align 32
-L_ir8607_13:
+L_ir8608_13:
     cmp byte [r9], 32
 ;@
-    je L_ir8607_16
-L_ir8607_15:
+    je L_ir8608_16
+L_ir8608_15:
     add r9, 1
 ;@
     cmp r9, rbx
-    jl L_ir8607_13
+    jl L_ir8608_13
     xor eax, eax
     pop rbx
     ret
-L_ir8607_16:
+L_ir8608_16:
     cmp r9, rbx
-    jge L_ir8607_16_1
+    jge L_ir8608_16_1
     align 32
-L_ir8607_17:
+L_ir8608_17:
     cmp byte [r9], 32
 ;@
-    jne L_ir8607_18
-L_ir8607_19:
+    jne L_ir8608_18
+L_ir8608_19:
     add r9, 1
 ;@
     cmp r9, rbx
-    jl L_ir8607_17
+    jl L_ir8608_17
     xor eax, eax
     pop rbx
     ret
-L_ir8607_18:
+L_ir8608_18:
     cmp r9, rbx
-    jge L_ir8607_18_1
-L_ir8607_20:
+    jge L_ir8608_18_1
+L_ir8608_20:
     cmp byte [r9], 91
-    jne L_ir8607_20_1
-L_ir8607_24:
+    jne L_ir8608_20_1
+L_ir8608_24:
     add r9, 1
     mov rcx, r9
     align 32
-L_ir8607_25:
+L_ir8608_25:
     movzx rsi, byte [rcx]
     cmp rsi, 10
     setne r11b
@@ -1155635,69 +1156071,69 @@ L_ir8607_25:
     movzx r8, r11b
 ;@
     cmp rsi, 93
-    je L_ir8607_27
-L_ir8607_32:
+    je L_ir8608_27
+L_ir8608_32:
 ;@
     test rdi, rdi
-    je L_ir8607_27
-L_ir8607_33:
+    je L_ir8608_27
+L_ir8608_33:
 ;@
     test r8, r8
-    je L_ir8607_27
-L_ir8607_26:
+    je L_ir8608_27
+L_ir8608_26:
     lea rdi, [rcx + 1]
 ;@
     cmp rsi, 45
-    je L_ir8607_28
+    je L_ir8608_28
     mov rcx, rdi
 ;@
-    jmp L_ir8607_25
-L_ir8607_28:
+    jmp L_ir8608_25
+L_ir8608_28:
     cmp byte [rcx + 1], 62
 ;@
-    je L_ir8607_28_0
+    je L_ir8608_28_0
     mov rcx, rdi
 ;@
-    jmp L_ir8607_25
-L_ir8607_27:
+    jmp L_ir8608_25
+L_ir8608_27:
     cmp byte [r9], 42
     sete r11b
     movzx rax, r11b
     pop rbx
     ret
-L_ir8607_0_1:
+L_ir8608_0_1:
     pop rbx
     ret
-L_ir8607_2_1:
+L_ir8608_2_1:
     mov r9, rbx
-    jmp L_ir8607_5
-L_ir8607_4_1:
+    jmp L_ir8608_5
+L_ir8608_4_1:
     mov r9, rcx
-    jmp L_ir8607_5
-L_ir8607_6_0:
+    jmp L_ir8608_5
+L_ir8608_6_0:
     mov rcx, rsi
-    jmp L_ir8607_4
-L_ir8607_8_1:
+    jmp L_ir8608_4
+L_ir8608_8_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8607_11_1:
+L_ir8608_11_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8607_16_1:
+L_ir8608_16_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8607_18_1:
+L_ir8608_18_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8607_20_1:
+L_ir8608_20_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8607_28_0:
+L_ir8608_28_0:
     mov rax, 1
     pop rbx
     ret
@@ -1155707,10 +1156143,10 @@ wr_hab_2dword:
     sub rsp, 24
     mov rbx, rdi
     mov r14, rsi
-L_ir8608_0:
+L_ir8609_0:
     cmp rbx, 1
-    jne L_ir8608_2
-L_ir8608_1:
+    jne L_ir8609_2
+L_ir8609_1:
     movzx rcx, byte [r14]
     cmp rcx, 44
     sete r11b
@@ -1155718,8 +1156154,8 @@ L_ir8608_1:
     cmp rcx, 124
     sete r11b
     or sil, r11b
-    jmp L_ir8608_3
-L_ir8608_2:
+    jmp L_ir8609_3
+L_ir8609_2:
     mov rax, 58
     mov rcx, rbx
     mov rdi, r14
@@ -1155740,13 +1156176,13 @@ L_ir8608_2:
     call wr_kd_2dinit
     mov r9, [rsp + 0]
     test rbx, rbx
-    jle L_ir8608_2_1
-L_ir8608_215:
+    jle L_ir8609_2_1
+L_ir8609_215:
     lea rcx, [r14 + rbx]
     mov rsi, -3750763034362895579
     mov rdi, rbx
     align 32
-L_ir8608_4:
+L_ir8609_4:
     mov r8, rcx
     sub r8, rdi
     movzx r8, byte [r8]
@@ -1155755,8 +1156191,8 @@ L_ir8608_4:
     imul rsi, r15
 ;@
     add rdi, -1
-    jne L_ir8608_4
-L_ir8608_5:
+    jne L_ir8609_4
+L_ir8609_5:
     mov rcx, rsi
     shr rcx, 32
     xor rsi, rcx
@@ -1155764,9 +1156200,9 @@ L_ir8608_5:
     mov rcx, [rel kd_2dbuckets_global]
     mov rcx, [rcx + rsi * 8]
     test rcx, rcx
-    je L_ir8608_15
+    je L_ir8609_15
     align 32
-L_ir8608_7:
+L_ir8609_7:
     lea r10, [rcx - 1]
     imul rcx, r10, 104
     mov rsi, rcx
@@ -1155784,49 +1156220,49 @@ L_ir8608_7:
     mov rsi, [rsp + 16]
 ;@
     test rax, rax
-    je L_ir8608_10
-L_ir8608_9:
+    je L_ir8609_10
+L_ir8609_9:
     mov rsi, [rel kd_2dtab_global]
     cmp qword [rcx + rsi + 16], 9
 ;@
-    jne L_ir8608_13
-L_ir8608_11:
+    jne L_ir8609_13
+L_ir8609_11:
     mov rsi, [rel kd_2dtab_global]
     mov rcx, [rcx + rsi + 24]
     mov r10, rcx
 ;@
-    jmp L_ir8608_13
-L_ir8608_10:
+    jmp L_ir8609_13
+L_ir8609_10:
     mov rcx, [rsi + 96]
 ;@
     test rcx, rcx
-    jne L_ir8608_7
+    jne L_ir8609_7
 ;@
-    jmp L_ir8608_15
-L_ir8608_13:
+    jmp L_ir8609_15
+L_ir8609_13:
     test r10, r10
-    jge L_ir8608_16
-L_ir8608_15:
+    jge L_ir8609_16
+L_ir8609_15:
     mov rdi, rbx
     mov rsi, r14
     call wr_kd_2dfind_2dlast
     mov r9, [rsp + 0]
     mov r10, rax
-L_ir8608_16:
+L_ir8609_16:
     test r10, r10
     setge r11b
     or r9b, r11b
     mov rsi, r9
-L_ir8608_3:
+L_ir8609_3:
     test rsi, rsi
-    je L_ir8608_18
-L_ir8608_17:
+    je L_ir8609_18
+L_ir8609_17:
     mov rdi, r14
     call wr_hab_2deffect_3f
     test rax, rax
-    je L_ir8608_18
-L_ir8608_19:
-    lea rax, [rel S7260]
+    je L_ir8609_18
+L_ir8609_19:
+    lea rax, [rel S7262]
     lea rcx, [rel S15]
     mov rdx, 78
     xor esi, esi
@@ -1155834,305 +1156270,305 @@ L_ir8608_19:
     pop r14
     pop rbx
     ret
-L_ir8608_18:
+L_ir8609_18:
     cmp rbx, 1
-    jne L_ir8608_22
-L_ir8608_24:
+    jne L_ir8609_22
+L_ir8609_24:
     cmp byte [r14], 61
-    je L_ir8608_21
-    jmp L_ir8608_100
-L_ir8608_22:
+    je L_ir8609_21
+    jmp L_ir8609_100
+L_ir8609_22:
     cmp rbx, 3
-    jne L_ir8608_26
-L_ir8608_28:
+    jne L_ir8609_26
+L_ir8609_28:
     movzx rcx, word [r14]
     cmp rcx, 15677
-    jne L_ir8608_41
-L_ir8608_29:
+    jne L_ir8609_41
+L_ir8609_29:
     cmp byte [r14 + 2], 61
-    je L_ir8608_25
-    jmp L_ir8608_41
-L_ir8608_26:
+    je L_ir8609_25
+    jmp L_ir8609_41
+L_ir8609_26:
     cmp rbx, 2
-    jne L_ir8608_114
-L_ir8608_33:
+    jne L_ir8609_114
+L_ir8609_33:
     movzx rcx, word [r14]
     cmp rcx, 15932
-    je L_ir8608_30
-L_ir8608_31:
+    je L_ir8609_30
+L_ir8609_31:
     movzx rcx, word [r14]
     cmp rcx, 15663
-    je L_ir8608_34
-L_ir8608_35:
+    je L_ir8609_34
+L_ir8609_35:
     movzx rcx, word [r14]
     cmp rcx, 15742
-    je L_ir8608_43
-    jmp L_ir8608_48
-L_ir8608_41:
+    je L_ir8609_43
+    jmp L_ir8609_48
+L_ir8609_41:
     movzx rcx, word [r14]
     cmp rcx, 12093
-    jne L_ir8608_50
-L_ir8608_42:
+    jne L_ir8609_50
+L_ir8609_42:
     cmp byte [r14 + 2], 61
-    je L_ir8608_38
-L_ir8608_50:
+    je L_ir8609_38
+L_ir8609_50:
     movzx rcx, word [r14]
     cmp rcx, 15649
-    jne L_ir8608_67
-L_ir8608_51:
+    jne L_ir8609_67
+L_ir8609_51:
     cmp byte [r14 + 2], 61
-    je L_ir8608_47
-    jmp L_ir8608_67
-L_ir8608_48:
+    je L_ir8609_47
+    jmp L_ir8609_67
+L_ir8609_48:
     cmp rbx, 2
-    jne L_ir8608_61
-L_ir8608_55:
+    jne L_ir8609_61
+L_ir8609_55:
     movzx rcx, word [r14]
     cmp rcx, 15664
-    je L_ir8608_52
-L_ir8608_53:
+    je L_ir8609_52
+L_ir8609_53:
     movzx rcx, word [r14]
     cmp rcx, 15408
-    je L_ir8608_56
-L_ir8608_57:
+    je L_ir8609_56
+L_ir8609_57:
     movzx rcx, word [r14]
     cmp rcx, 15920
-    je L_ir8608_60
-    jmp L_ir8608_72
-L_ir8608_61:
+    je L_ir8609_60
+    jmp L_ir8609_72
+L_ir8609_61:
     cmp rbx, 3
-    jne L_ir8608_213
-L_ir8608_67:
+    jne L_ir8609_213
+L_ir8609_67:
     movzx rcx, word [r14]
     cmp rcx, 15408
-    jne L_ir8608_65
-L_ir8608_68:
+    jne L_ir8609_65
+L_ir8609_68:
     cmp byte [r14 + 2], 62
-    je L_ir8608_64
-L_ir8608_65:
+    je L_ir8609_64
+L_ir8609_65:
     cmp rbx, 2
-    jne L_ir8608_94
-L_ir8608_72:
+    jne L_ir8609_94
+L_ir8609_72:
     movzx rcx, word [r14]
     cmp rcx, 11057
-    je L_ir8608_69
-L_ir8608_70:
+    je L_ir8609_69
+L_ir8609_70:
     cmp rbx, 2
-    jne L_ir8608_94
-L_ir8608_76:
+    jne L_ir8609_94
+L_ir8609_76:
     movzx rcx, word [r14]
     cmp rcx, 11569
-    je L_ir8608_73
-L_ir8608_74:
+    je L_ir8609_73
+L_ir8609_74:
     movzx rcx, word [r14]
     cmp rcx, 10802
-    je L_ir8608_77
-L_ir8608_78:
+    je L_ir8609_77
+L_ir8609_78:
     movzx rcx, word [r14]
     cmp rcx, 12082
-    je L_ir8608_81
-L_ir8608_82:
+    je L_ir8609_81
+L_ir8609_82:
     movzx rcx, word [r14]
     cmp rcx, 31868
-    je L_ir8608_85
-L_ir8608_86:
+    je L_ir8609_85
+L_ir8609_86:
     movzx rcx, word [r14]
     cmp rcx, 15934
-    je L_ir8608_89
-L_ir8608_90:
+    je L_ir8609_89
+L_ir8609_90:
     movzx rcx, word [r14]
     cmp rcx, 15420
-    je L_ir8608_93
-    jmp L_ir8608_208
-L_ir8608_94:
+    je L_ir8609_93
+    jmp L_ir8609_208
+L_ir8609_94:
     cmp rbx, 3
-    je L_ir8608_116
-    jmp L_ir8608_114
-L_ir8608_100:
+    je L_ir8609_116
+    jmp L_ir8609_114
+L_ir8609_100:
     cmp byte [r14], 38
-    je L_ir8608_97
-L_ir8608_98:
+    je L_ir8609_97
+L_ir8609_98:
     cmp byte [r14], 124
-    je L_ir8608_101
-L_ir8608_102:
+    je L_ir8609_101
+L_ir8609_102:
     cmp byte [r14], 94
-    je L_ir8608_105
-L_ir8608_106:
+    je L_ir8609_105
+L_ir8609_106:
     cmp byte [r14], 126
-    je L_ir8608_109
-    jmp L_ir8608_183
-L_ir8608_116:
+    je L_ir8609_109
+    jmp L_ir8609_183
+L_ir8609_116:
     movzx rcx, word [r14]
     cmp rcx, 28525
-    jne L_ir8608_131
-L_ir8608_117:
+    jne L_ir8609_131
+L_ir8609_117:
     cmp byte [r14 + 2], 100
-    je L_ir8608_113
-    jmp L_ir8608_131
-L_ir8608_114:
+    je L_ir8609_113
+    jmp L_ir8609_131
+L_ir8609_114:
     cmp rbx, 6
-    jne L_ir8608_124
-L_ir8608_121:
+    jne L_ir8609_124
+L_ir8609_121:
     cmp dword [r14], 1634166126
-    jne L_ir8608_126
-L_ir8608_122:
+    jne L_ir8609_126
+L_ir8609_122:
     cmp dword [r14 + 2], 1702125927
-    je L_ir8608_118
-L_ir8608_119:
+    je L_ir8609_118
+L_ir8609_119:
     cmp rbx, 6
-    jne L_ir8608_129
-L_ir8608_126:
+    jne L_ir8609_129
+L_ir8609_126:
     cmp dword [r14], 1702260329
-    jne L_ir8608_124
-L_ir8608_127:
+    jne L_ir8609_124
+L_ir8609_127:
     cmp dword [r14 + 2], 1953654134
-    je L_ir8608_123
-L_ir8608_124:
+    je L_ir8609_123
+L_ir8609_124:
     cmp rbx, 3
-    jne L_ir8608_129
-L_ir8608_131:
+    jne L_ir8609_129
+L_ir8609_131:
     movzx rcx, word [r14]
     cmp rcx, 28536
-    jne L_ir8608_129
-L_ir8608_132:
+    jne L_ir8609_129
+L_ir8609_132:
     cmp byte [r14 + 2], 114
-    je L_ir8608_128
-L_ir8608_129:
+    je L_ir8609_128
+L_ir8609_129:
     cmp rbx, 6
-    jne L_ir8608_134
-L_ir8608_136:
+    jne L_ir8609_134
+L_ir8609_136:
     cmp dword [r14], 1768452972
-    jne L_ir8608_134
-L_ir8608_137:
+    jne L_ir8609_134
+L_ir8609_137:
     cmp dword [r14 + 2], 1952868712
-    je L_ir8608_133
-L_ir8608_134:
+    je L_ir8609_133
+L_ir8609_134:
     cmp rbx, 6
-    jne L_ir8608_139
-L_ir8608_141:
+    jne L_ir8609_139
+L_ir8609_141:
     cmp dword [r14], 1768452978
-    jne L_ir8608_139
-L_ir8608_142:
+    jne L_ir8609_139
+L_ir8609_142:
     cmp dword [r14 + 2], 1952868712
-    je L_ir8608_138
-L_ir8608_139:
+    je L_ir8609_138
+L_ir8609_139:
     cmp rbx, 6
-    jne L_ir8608_144
-L_ir8608_146:
+    jne L_ir8609_144
+L_ir8609_146:
     cmp dword [r14], 1970562418
-    jne L_ir8608_144
-L_ir8608_147:
+    jne L_ir8609_144
+L_ir8609_147:
     cmp dword [r14 + 2], 1852994932
-    je L_ir8608_143
-L_ir8608_144:
+    je L_ir8609_143
+L_ir8609_144:
     cmp rbx, 6
-    jne L_ir8608_149
-L_ir8608_151:
+    jne L_ir8609_149
+L_ir8609_151:
     cmp dword [r14], 1702063205
-    jne L_ir8608_149
-L_ir8608_152:
+    jne L_ir8609_149
+L_ir8609_152:
     cmp dword [r14 + 2], 1718183283
-    je L_ir8608_148
-L_ir8608_149:
+    je L_ir8609_148
+L_ir8609_149:
     cmp rbx, 5
-    jne L_ir8608_154
-L_ir8608_156:
+    jne L_ir8609_154
+L_ir8609_156:
     cmp dword [r14], 1769172069
-    jne L_ir8608_154
-L_ir8608_157:
+    jne L_ir8609_154
+L_ir8609_157:
     cmp dword [r14 + 1], 1718186860
-    je L_ir8608_153
-L_ir8608_154:
+    je L_ir8609_153
+L_ir8609_154:
     cmp rbx, 4
-    jne L_ir8608_159
-L_ir8608_161:
+    jne L_ir8609_159
+L_ir8609_161:
     cmp dword [r14], 1702195828
-    je L_ir8608_158
-L_ir8608_159:
+    je L_ir8609_158
+L_ir8609_159:
     cmp rbx, 5
-    jne L_ir8608_163
-L_ir8608_165:
+    jne L_ir8609_163
+L_ir8609_165:
     cmp dword [r14], 1936482662
-    jne L_ir8608_163
-L_ir8608_166:
+    jne L_ir8609_163
+L_ir8609_166:
     cmp dword [r14 + 1], 1702063201
-    je L_ir8608_162
-L_ir8608_163:
+    je L_ir8609_162
+L_ir8609_163:
     cmp rbx, 4
-    jne L_ir8608_168
-L_ir8608_170:
+    jne L_ir8609_168
+L_ir8609_170:
     cmp dword [r14], 1819047278
-    je L_ir8608_167
-L_ir8608_168:
+    je L_ir8609_167
+L_ir8609_168:
     cmp rbx, 4
-    jne L_ir8608_172
-L_ir8608_174:
+    jne L_ir8609_172
+L_ir8609_174:
     cmp dword [r14], 1280070990
-    je L_ir8608_171
-L_ir8608_172:
+    je L_ir8609_171
+L_ir8609_172:
     cmp rbx, 3
-    jne L_ir8608_176
-L_ir8608_178:
+    jne L_ir8609_176
+L_ir8609_178:
     movzx rcx, word [r14]
     cmp rcx, 26990
-    jne L_ir8608_176
-L_ir8608_179:
+    jne L_ir8609_176
+L_ir8609_179:
     cmp byte [r14 + 2], 108
-    je L_ir8608_175
-L_ir8608_176:
+    je L_ir8609_175
+L_ir8609_176:
     cmp rbx, 1
-    jne L_ir8608_181
-L_ir8608_183:
+    jne L_ir8609_181
+L_ir8609_183:
     cmp byte [r14], 46
-    je L_ir8608_180
-L_ir8608_181:
+    je L_ir8609_180
+L_ir8609_181:
     cmp rbx, 4
-    jne L_ir8608_185
-L_ir8608_187:
+    jne L_ir8609_185
+L_ir8609_187:
     cmp dword [r14], 1953066341
-    je L_ir8608_184
-L_ir8608_185:
+    je L_ir8609_184
+L_ir8609_185:
     cmp rbx, 4
-    jne L_ir8608_189
-L_ir8608_191:
+    jne L_ir8609_189
+L_ir8609_191:
     cmp dword [r14], 1701869940
-    je L_ir8608_188
-L_ir8608_189:
+    je L_ir8609_188
+L_ir8609_189:
     cmp rbx, 7
-    jne L_ir8608_193
-L_ir8608_195:
+    jne L_ir8609_193
+L_ir8609_195:
     cmp dword [r14], 1969448306
-    jne L_ir8608_193
-L_ir8608_196:
+    jne L_ir8609_193
+L_ir8609_196:
     cmp dword [r14 + 3], 1702064757
-    je L_ir8608_192
-L_ir8608_193:
+    je L_ir8609_192
+L_ir8609_193:
     cmp rbx, 1
-    jne L_ir8608_198
-L_ir8608_200:
+    jne L_ir8609_198
+L_ir8609_200:
     cmp byte [r14], 59
-    je L_ir8608_197
-L_ir8608_198:
+    je L_ir8609_197
+L_ir8609_198:
     cmp rbx, 1
-    jne L_ir8608_202
-L_ir8608_204:
+    jne L_ir8609_202
+L_ir8609_204:
     cmp byte [r14], 40
-    je L_ir8608_201
-L_ir8608_202:
+    je L_ir8609_201
+L_ir8609_202:
     cmp rbx, 2
-    jne L_ir8608_206
-L_ir8608_208:
+    jne L_ir8609_206
+L_ir8609_208:
     movzx rcx, word [r14]
     cmp rcx, 12079
-    je L_ir8608_205
-L_ir8608_206:
+    je L_ir8609_205
+L_ir8609_206:
     cmp rbx, 1
-    jne L_ir8608_213
-L_ir8608_212:
+    jne L_ir8609_213
+L_ir8609_212:
     cmp byte [r14], 92
-    je L_ir8608_209
-    jmp L_ir8608_213
-L_ir8608_21:
+    je L_ir8609_209
+    jmp L_ir8609_213
+L_ir8609_21:
     lea rax, [rel S15]
     lea rcx, [rel S2196]
     xor edx, edx
@@ -1156141,7 +1156577,7 @@ L_ir8608_21:
     pop r14
     pop rbx
     ret
-L_ir8608_25:
+L_ir8609_25:
     lea rax, [rel S15]
     lea rcx, [rel S2196]
     xor edx, edx
@@ -1156150,7 +1156586,7 @@ L_ir8608_25:
     pop r14
     pop rbx
     ret
-L_ir8608_30:
+L_ir8609_30:
     lea rax, [rel S15]
     lea rcx, [rel S1310]
     xor edx, edx
@@ -1156159,7 +1156595,7 @@ L_ir8608_30:
     pop r14
     pop rbx
     ret
-L_ir8608_34:
+L_ir8609_34:
     lea rax, [rel S15]
     lea rcx, [rel S1310]
     xor edx, edx
@@ -1156168,7 +1156604,7 @@ L_ir8608_34:
     pop r14
     pop rbx
     ret
-L_ir8608_38:
+L_ir8609_38:
     lea rax, [rel S15]
     lea rcx, [rel S1310]
     xor edx, edx
@@ -1156177,7 +1156613,7 @@ L_ir8608_38:
     pop r14
     pop rbx
     ret
-L_ir8608_43:
+L_ir8609_43:
     lea rax, [rel S15]
     lea rcx, [rel S1310]
     xor edx, edx
@@ -1156186,7 +1156622,7 @@ L_ir8608_43:
     pop r14
     pop rbx
     ret
-L_ir8608_47:
+L_ir8609_47:
     lea rax, [rel S15]
     lea rcx, [rel S1310]
     xor edx, edx
@@ -1156195,25 +1156631,16 @@ L_ir8608_47:
     pop r14
     pop rbx
     ret
-L_ir8608_52:
+L_ir8609_52:
     lea rax, [rel S15]
-    lea rcx, [rel S7268]
+    lea rcx, [rel S7270]
     xor edx, edx
     mov rsi, 4
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8608_56:
-    lea rax, [rel S15]
-    lea rcx, [rel S7270]
-    xor edx, edx
-    mov rsi, 3
-    add rsp, 24
-    pop r14
-    pop rbx
-    ret
-L_ir8608_60:
+L_ir8609_56:
     lea rax, [rel S15]
     lea rcx, [rel S7272]
     xor edx, edx
@@ -1156222,25 +1156649,25 @@ L_ir8608_60:
     pop r14
     pop rbx
     ret
-L_ir8608_64:
+L_ir8609_60:
     lea rax, [rel S15]
     lea rcx, [rel S7274]
-    xor edx, edx
-    mov rsi, 4
-    add rsp, 24
-    pop r14
-    pop rbx
-    ret
-L_ir8608_69:
-    lea rax, [rel S15]
-    lea rcx, [rel S7276]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8608_73:
+L_ir8609_64:
+    lea rax, [rel S15]
+    lea rcx, [rel S7276]
+    xor edx, edx
+    mov rsi, 4
+    add rsp, 24
+    pop r14
+    pop rbx
+    ret
+L_ir8609_69:
     lea rax, [rel S15]
     lea rcx, [rel S7278]
     xor edx, edx
@@ -1156249,7 +1156676,7 @@ L_ir8608_73:
     pop r14
     pop rbx
     ret
-L_ir8608_77:
+L_ir8609_73:
     lea rax, [rel S15]
     lea rcx, [rel S7280]
     xor edx, edx
@@ -1156258,7 +1156685,7 @@ L_ir8608_77:
     pop r14
     pop rbx
     ret
-L_ir8608_81:
+L_ir8609_77:
     lea rax, [rel S15]
     lea rcx, [rel S7282]
     xor edx, edx
@@ -1156267,7 +1156694,16 @@ L_ir8608_81:
     pop r14
     pop rbx
     ret
-L_ir8608_85:
+L_ir8609_81:
+    lea rax, [rel S15]
+    lea rcx, [rel S7284]
+    xor edx, edx
+    mov rsi, 3
+    add rsp, 24
+    pop r14
+    pop rbx
+    ret
+L_ir8609_85:
     lea rax, [rel S15]
     lea rcx, [rel S1140]
     xor edx, edx
@@ -1156276,7 +1156712,7 @@ L_ir8608_85:
     pop r14
     pop rbx
     ret
-L_ir8608_89:
+L_ir8609_89:
     lea rax, [rel S15]
     lea rcx, [rel S1314]
     xor edx, edx
@@ -1156285,7 +1156721,7 @@ L_ir8608_89:
     pop r14
     pop rbx
     ret
-L_ir8608_93:
+L_ir8609_93:
     lea rax, [rel S15]
     lea rcx, [rel S1313]
     xor edx, edx
@@ -1156294,7 +1156730,7 @@ L_ir8608_93:
     pop r14
     pop rbx
     ret
-L_ir8608_97:
+L_ir8609_97:
     lea rax, [rel S15]
     lea rcx, [rel S1642]
     xor edx, edx
@@ -1156303,7 +1156739,7 @@ L_ir8608_97:
     pop r14
     pop rbx
     ret
-L_ir8608_101:
+L_ir8609_101:
     lea rax, [rel S15]
     lea rcx, [rel S1630]
     xor edx, edx
@@ -1156312,7 +1156748,7 @@ L_ir8608_101:
     pop r14
     pop rbx
     ret
-L_ir8608_105:
+L_ir8609_105:
     lea rax, [rel S15]
     lea rcx, [rel S4768]
     xor edx, edx
@@ -1156321,7 +1156757,7 @@ L_ir8608_105:
     pop r14
     pop rbx
     ret
-L_ir8608_109:
+L_ir8609_109:
     lea rax, [rel S15]
     lea rcx, [rel S4767]
     xor edx, edx
@@ -1156330,7 +1156766,7 @@ L_ir8608_109:
     pop r14
     pop rbx
     ret
-L_ir8608_113:
+L_ir8609_113:
     lea rax, [rel S15]
     lea rcx, [rel S2201]
     xor edx, edx
@@ -1156339,7 +1156775,7 @@ L_ir8608_113:
     pop r14
     pop rbx
     ret
-L_ir8608_118:
+L_ir8609_118:
     lea rax, [rel S15]
     lea rcx, [rel S1298]
     xor edx, edx
@@ -1156348,7 +1156784,7 @@ L_ir8608_118:
     pop r14
     pop rbx
     ret
-L_ir8608_123:
+L_ir8609_123:
     lea rax, [rel S15]
     lea rcx, [rel S4767]
     xor edx, edx
@@ -1156357,7 +1156793,7 @@ L_ir8608_123:
     pop r14
     pop rbx
     ret
-L_ir8608_128:
+L_ir8609_128:
     lea rax, [rel S15]
     lea rcx, [rel S4768]
     xor edx, edx
@@ -1156366,7 +1156802,7 @@ L_ir8608_128:
     pop r14
     pop rbx
     ret
-L_ir8608_133:
+L_ir8609_133:
     lea rax, [rel S15]
     lea rcx, [rel S1313]
     xor edx, edx
@@ -1156375,7 +1156811,7 @@ L_ir8608_133:
     pop r14
     pop rbx
     ret
-L_ir8608_138:
+L_ir8609_138:
     lea rax, [rel S15]
     lea rcx, [rel S1314]
     xor edx, edx
@@ -1156384,7 +1156820,7 @@ L_ir8608_138:
     pop r14
     pop rbx
     ret
-L_ir8608_143:
+L_ir8609_143:
     lea rax, [rel S15]
     lea rcx, [rel S1634]
     xor edx, edx
@@ -1156393,7 +1156829,7 @@ L_ir8608_143:
     pop r14
     pop rbx
     ret
-L_ir8608_148:
+L_ir8609_148:
     lea rax, [rel S15]
     lea rcx, [rel S1890]
     xor edx, edx
@@ -1156402,7 +1156838,7 @@ L_ir8608_148:
     pop r14
     pop rbx
     ret
-L_ir8608_153:
+L_ir8609_153:
     lea rax, [rel S15]
     lea rcx, [rel S1890]
     xor edx, edx
@@ -1156411,8 +1156847,8 @@ L_ir8608_153:
     pop r14
     pop rbx
     ret
-L_ir8608_158:
-    lea rax, [rel S7290]
+L_ir8609_158:
+    lea rax, [rel S7292]
     lea rcx, [rel S3950]
     mov rdx, 27
     mov rsi, 1
@@ -1156420,8 +1156856,8 @@ L_ir8608_158:
     pop r14
     pop rbx
     ret
-L_ir8608_162:
-    lea rax, [rel S7291]
+L_ir8609_162:
+    lea rax, [rel S7293]
     lea rcx, [rel S2328]
     mov rdx, 10
     mov rsi, 1
@@ -1156429,8 +1156865,8 @@ L_ir8608_162:
     pop r14
     pop rbx
     ret
-L_ir8608_167:
-    lea rax, [rel S7292]
+L_ir8609_167:
+    lea rax, [rel S7294]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1156438,8 +1156874,8 @@ L_ir8608_167:
     pop r14
     pop rbx
     ret
-L_ir8608_171:
-    lea rax, [rel S7292]
+L_ir8609_171:
+    lea rax, [rel S7294]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1156447,8 +1156883,8 @@ L_ir8608_171:
     pop r14
     pop rbx
     ret
-L_ir8608_175:
-    lea rax, [rel S7292]
+L_ir8609_175:
+    lea rax, [rel S7294]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1156456,8 +1156892,8 @@ L_ir8608_175:
     pop r14
     pop rbx
     ret
-L_ir8608_180:
-    lea rax, [rel S7293]
+L_ir8609_180:
+    lea rax, [rel S7295]
     lea rcx, [rel S6228]
     mov rdx, 39
     mov rsi, 4
@@ -1156465,8 +1156901,8 @@ L_ir8608_180:
     pop r14
     pop rbx
     ret
-L_ir8608_184:
-    lea rax, [rel S7294]
+L_ir8609_184:
+    lea rax, [rel S7296]
     lea rcx, [rel S6232]
     mov rdx, 25
     mov rsi, 4
@@ -1156474,17 +1156910,17 @@ L_ir8608_184:
     pop r14
     pop rbx
     ret
-L_ir8608_188:
-    lea rax, [rel S7295]
-    lea rcx, [rel S7296]
+L_ir8609_188:
+    lea rax, [rel S7297]
+    lea rcx, [rel S7298]
     mov rdx, 25
     mov rsi, 9
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8608_192:
-    lea rax, [rel S7298]
+L_ir8609_192:
+    lea rax, [rel S7300]
     lea rcx, [rel S15]
     mov rdx, 31
     xor esi, esi
@@ -1156492,8 +1156928,8 @@ L_ir8608_192:
     pop r14
     pop rbx
     ret
-L_ir8608_197:
-    lea rax, [rel S7250]
+L_ir8609_197:
+    lea rax, [rel S7252]
     lea rcx, [rel S15]
     mov rdx, 22
     xor esi, esi
@@ -1156501,8 +1156937,8 @@ L_ir8608_197:
     pop r14
     pop rbx
     ret
-L_ir8608_201:
-    lea rax, [rel S7299]
+L_ir8609_201:
+    lea rax, [rel S7301]
     lea rcx, [rel S15]
     mov rdx, 46
     xor esi, esi
@@ -1156510,44 +1156946,44 @@ L_ir8608_201:
     pop r14
     pop rbx
     ret
-L_ir8608_205:
-    lea rax, [rel S7299]
-    lea rcx, [rel S7300]
+L_ir8609_205:
+    lea rax, [rel S7301]
+    lea rcx, [rel S7302]
     mov rdx, 46
     mov rsi, 1
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8608_209:
-    lea rax, [rel S7299]
-    lea rcx, [rel S7300]
+L_ir8609_209:
+    lea rax, [rel S7301]
+    lea rcx, [rel S7302]
     mov rdx, 46
     mov rsi, 1
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8608_213:
+L_ir8609_213:
     mov rdi, rbx
     mov rsi, r14
     add rsp, 24
     pop r14
     pop rbx
     jmp wr_hab_2dends
-L_ir8608_2_1:
+L_ir8609_2_1:
     mov rsi, -3750763034362895579
-    jmp L_ir8608_5
+    jmp L_ir8609_5
 wr_hab_2dsemi:
-L_ir8609_0:
+L_ir8610_0:
     mov rcx, [rel l2s_vars + 2256]
     mov rcx, [rcx + 32]
     mov rsi, [rel l2s_vars + 2248]
     add rdi, 1
     cmp rdi, rcx
-    jge L_ir8609_0_1
+    jge L_ir8610_0_1
     align 16
-L_ir8609_2:
+L_ir8610_2:
     movzx r8, byte [rdi]
     lea r9, [rsi + 1]
     cmp r8, 10
@@ -1156564,24 +1157000,24 @@ L_ir8609_2:
     lea r10, [rdi + 1]
 ;@
     cmp r10, rcx
-    jge L_ir8609_2_1
-L_ir8609_6:
+    jge L_ir8610_2_1
+L_ir8610_6:
     cmp byte [r10], 33
     setb r11b
     movzx rax, r11b
-L_ir8609_8:
+L_ir8610_8:
 ;@
     test r9, r9
-    je L_ir8609_10
-L_ir8609_13:
+    je L_ir8610_10
+L_ir8610_13:
 ;@
     test rax, rax
-    je L_ir8609_10
-L_ir8609_9:
+    je L_ir8610_10
+L_ir8610_9:
 ;@
     cmp r8, 59
-    jne L_ir8609_9_1
-L_ir8609_11:
+    jne L_ir8610_9_1
+L_ir8610_11:
     push rbx
     mov rbx, rsi
     call wr_col_2dof
@@ -1156594,118 +1157030,118 @@ L_ir8609_11:
     pop rbx
 ;@
     jmp wr_fix_2das_2b
-L_ir8609_10:
+L_ir8610_10:
 ;@
     cmp r10, rcx
-    jl L_ir8609_10_0
+    jl L_ir8610_10_0
     ret
-L_ir8609_0_1:
+L_ir8610_0_1:
     ret
-L_ir8609_2_1:
+L_ir8610_2_1:
     mov rax, 1
-    jmp L_ir8609_8
-L_ir8609_9_1:
+    jmp L_ir8610_8
+L_ir8610_9_1:
     ret
-L_ir8609_10_0:
+L_ir8610_10_0:
     mov rdi, r10
-    jmp L_ir8609_2
+    jmp L_ir8610_2
 wr_hab_2dconstant:
     push rbx
     push r14
     sub rsp, 48
-L_ir8610_0:
+L_ir8611_0:
     mov rcx, [rel l2s_vars + 2256]
     mov r9, [rcx + 32]
     mov rcx, [rel l2s_vars + 40]
     mov rsi, rcx
     add rsi, qword [rel l2s_vars + 32]
     cmp rsi, r9
-    jge L_ir8610_0_1
+    jge L_ir8611_0_1
     align 32
-L_ir8610_2:
+L_ir8611_2:
     movzx rcx, byte [rsi]
 ;@
     cmp rcx, 32
-    je L_ir8610_4
-L_ir8610_31:
+    je L_ir8611_4
+L_ir8611_31:
 ;@
     cmp rcx, 9
-    jne L_ir8610_5
-L_ir8610_4:
+    jne L_ir8611_5
+L_ir8611_4:
     add rsi, 1
 ;@
     cmp rsi, r9
-    jl L_ir8610_2
+    jl L_ir8611_2
     mov r10, rsi
 ;@
-    jmp L_ir8610_7
-L_ir8610_5:
+    jmp L_ir8611_7
+L_ir8611_5:
     cmp rsi, r9
-    jge L_ir8610_5_1
+    jge L_ir8611_5_1
     mov rcx, rsi
     align 32
-L_ir8610_6:
+L_ir8611_6:
     cmp byte [rcx], 32
 ;@
-    jbe L_ir8610_6_1
-L_ir8610_8:
+    jbe L_ir8611_6_1
+L_ir8611_8:
     add rcx, 1
 ;@
     cmp rcx, r9
-    jl L_ir8610_6
+    jl L_ir8611_6
     mov r10, rcx
-L_ir8610_7:
+L_ir8611_7:
     mov rcx, r10
     sub rcx, rsi
     lea rdi, [rel S7012]
     mov rdx, 8
     call wr_s_3d
     test rax, rax
-    je L_ir8610_7_1
-L_ir8610_11:
+    je L_ir8611_7_1
+L_ir8611_11:
     cmp r10, r9
-    jge L_ir8610_11_1
+    jge L_ir8611_11_1
     align 32
-L_ir8610_12:
+L_ir8611_12:
     movzx rcx, byte [r10]
 ;@
     cmp rcx, 32
-    je L_ir8610_14
-L_ir8610_32:
+    je L_ir8611_14
+L_ir8611_32:
 ;@
     cmp rcx, 9
-    jne L_ir8610_15
-L_ir8610_14:
+    jne L_ir8611_15
+L_ir8611_14:
     add r10, 1
 ;@
     cmp r10, r9
-    jl L_ir8610_12
+    jl L_ir8611_12
     mov [rsp + 0], r10
 ;@
-    jmp L_ir8610_17
-L_ir8610_15:
+    jmp L_ir8611_17
+L_ir8611_15:
     cmp r10, r9
-    jge L_ir8610_15_1
+    jge L_ir8611_15_1
     mov rcx, r10
     align 32
-L_ir8610_16:
+L_ir8611_16:
     cmp byte [rcx], 32
 ;@
-    jbe L_ir8610_16_1
-L_ir8610_18:
+    jbe L_ir8611_16_1
+L_ir8611_18:
     add rcx, 1
 ;@
     cmp rcx, r9
-    jl L_ir8610_16
+    jl L_ir8611_16
     mov [rsp + 0], r10
     mov r10, rcx
-L_ir8610_17:
+L_ir8611_17:
     mov r11, r10
     sub r11, [rsp + 0]
     mov [rsp + 8], r11
     cmp qword [rsp + 8], 0
-    je L_ir8610_17_1
-L_ir8610_20:
+    je L_ir8611_17_1
+L_ir8611_20:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1156763,30 +1157199,30 @@ L_ir8610_20:
     add r10, [rsp + 8]
     sub r10, r9
     test r10, r10
-    jle L_ir8610_20_1
+    jle L_ir8611_20_1
     xor eax, eax
     align 32
-L_ir8610_22:
+L_ir8611_22:
     movzx rdx, byte [r9]
 ;@
     cmp rdx, 192
-    jge L_ir8610_25
+    jge L_ir8611_25
     mov rdx, 1
 ;@
-    jmp L_ir8610_26
-L_ir8610_25:
+    jmp L_ir8611_26
+L_ir8611_25:
 ;@
     cmp rdx, 224
-    jge L_ir8610_28
+    jge L_ir8611_28
     mov rdx, 2
 ;@
-    jmp L_ir8610_26
-L_ir8610_28:
+    jmp L_ir8611_26
+L_ir8611_28:
 ;@
     cmp rdx, 240
-    jge L_ir8610_28_1
+    jge L_ir8611_28_1
     mov rdx, 3
-L_ir8610_26:
+L_ir8611_26:
     cmp rdx, r10
     cmovg rdx, r10
     add r9, rdx
@@ -1156794,8 +1157230,8 @@ L_ir8610_26:
     add rax, 1
 ;@
     test r10, r10
-    jg L_ir8610_22
-L_ir8610_23:
+    jg L_ir8611_22
+L_ir8611_23:
     mov [r12 + -8], rsi
     mov qword [r12 + -16], 0
     mov r11, [rsp + 40]
@@ -1156811,163 +1157247,163 @@ L_ir8610_23:
     pop r14
     pop rbx
     ret
-L_ir8610_0_1:
+L_ir8611_0_1:
     mov r10, rsi
-    jmp L_ir8610_7
-L_ir8610_5_1:
+    jmp L_ir8611_7
+L_ir8611_5_1:
     mov r10, rsi
-    jmp L_ir8610_7
-L_ir8610_6_1:
+    jmp L_ir8611_7
+L_ir8611_6_1:
     mov r10, rcx
-    jmp L_ir8610_7
-L_ir8610_7_1:
+    jmp L_ir8611_7
+L_ir8611_7_1:
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8610_11_1:
+L_ir8611_11_1:
     mov [rsp + 0], r10
-    jmp L_ir8610_17
-L_ir8610_15_1:
+    jmp L_ir8611_17
+L_ir8611_15_1:
     mov [rsp + 0], r10
-    jmp L_ir8610_17
-L_ir8610_16_1:
+    jmp L_ir8611_17
+L_ir8611_16_1:
     mov [rsp + 0], r10
     mov r10, rcx
-    jmp L_ir8610_17
-L_ir8610_17_1:
+    jmp L_ir8611_17
+L_ir8611_17_1:
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8610_20_1:
+L_ir8611_20_1:
     xor eax, eax
-    jmp L_ir8610_23
-L_ir8610_28_1:
+    jmp L_ir8611_23
+L_ir8611_28_1:
     mov rdx, 4
-    jmp L_ir8610_26
+    jmp L_ir8611_26
 wr_hab_2dform:
     push rbx
-L_ir8612_0:
+L_ir8613_0:
     lea r11, [rdi - 1]
     cmp r11, 7
-    ja L_ir8612_53
-    lea r15, [rel L_ir8612_jt0]
+    ja L_ir8613_53
+    lea r15, [rel L_ir8613_jt0]
     movsxd r11, dword [r15 + r11*4]
     add r11, r15
     jmp r11
     align 4
-L_ir8612_jt0:
-    dd L_ir8612_4 - L_ir8612_jt0, L_ir8612_13 - L_ir8612_jt0, L_ir8612_8 - L_ir8612_jt0, L_ir8612_17 - L_ir8612_jt0, L_ir8612_53 - L_ir8612_jt0, L_ir8612_53 - L_ir8612_jt0, L_ir8612_38 - L_ir8612_jt0, L_ir8612_21 - L_ir8612_jt0
-L_ir8612_4:
+L_ir8613_jt0:
+    dd L_ir8613_4 - L_ir8613_jt0, L_ir8613_13 - L_ir8613_jt0, L_ir8613_8 - L_ir8613_jt0, L_ir8613_17 - L_ir8613_jt0, L_ir8613_53 - L_ir8613_jt0, L_ir8613_53 - L_ir8613_jt0, L_ir8613_38 - L_ir8613_jt0, L_ir8613_21 - L_ir8613_jt0
+L_ir8613_4:
     cmp byte [rsi], 58
-    je L_ir8612_4_0
-    jmp L_ir8612_52
-L_ir8612_8:
+    je L_ir8613_4_0
+    jmp L_ir8613_52
+L_ir8613_8:
     movzx rcx, word [rsi]
     cmp rcx, 25956
-    jne L_ir8612_29
-L_ir8612_9:
+    jne L_ir8613_29
+L_ir8613_9:
     cmp byte [rsi + 2], 102
-    je L_ir8612_5
-    jmp L_ir8612_29
-L_ir8612_13:
+    je L_ir8613_5
+    jmp L_ir8613_29
+L_ir8613_13:
     movzx rcx, word [rsi]
     cmp rcx, 28262
-    je L_ir8612_10
-    jmp L_ir8612_48
-L_ir8612_17:
+    je L_ir8613_10
+    jmp L_ir8613_48
+L_ir8613_17:
     cmp dword [rsi], 1668183398
-    je L_ir8612_14
-    jmp L_ir8612_53
-L_ir8612_21:
+    je L_ir8613_14
+    jmp L_ir8613_53
+L_ir8613_21:
     mov r11, 7957695015192261990
     cmp [rsi], r11
-    je L_ir8612_18
-L_ir8612_19:
+    je L_ir8613_18
+L_ir8613_19:
     mov r11, 7308324465835925878
     cmp [rsi], r11
-    je L_ir8612_22
-L_ir8612_23:
+    je L_ir8613_22
+L_ir8613_23:
     mov r11, 8389750308618530659
     cmp [rsi], r11
-    je L_ir8612_31
-    jmp L_ir8612_53
-L_ir8612_29:
+    je L_ir8613_31
+    jmp L_ir8613_53
+L_ir8613_29:
     movzx rcx, word [rsi]
     cmp rcx, 24950
-    jne L_ir8612_53
-L_ir8612_30:
+    jne L_ir8613_53
+L_ir8613_30:
     cmp byte [rsi + 2], 114
-    je L_ir8612_26
-    jmp L_ir8612_53
-L_ir8612_38:
+    je L_ir8613_26
+    jmp L_ir8613_53
+L_ir8613_38:
     cmp dword [rsi], 1818455657
-    jne L_ir8612_43
-L_ir8612_39:
+    jne L_ir8613_43
+L_ir8613_39:
     cmp dword [rsi + 3], 1701082476
-    je L_ir8612_35
-L_ir8612_43:
+    je L_ir8613_35
+L_ir8613_43:
     cmp dword [rsi], 1970365810
-    jne L_ir8612_53
-L_ir8612_44:
+    jne L_ir8613_53
+L_ir8613_44:
     cmp dword [rsi + 3], 1701996917
-    je L_ir8612_40
-    jmp L_ir8612_53
-L_ir8612_48:
+    je L_ir8613_40
+    jmp L_ir8613_53
+L_ir8613_48:
     movzx rsi, word [rsi]
     cmp rsi, 12079
-    je L_ir8612_45
-    jmp L_ir8612_53
-L_ir8612_52:
+    je L_ir8613_45
+    jmp L_ir8613_53
+L_ir8613_52:
     cmp byte [rsi], 92
-    je L_ir8612_49
-    jmp L_ir8612_53
-L_ir8612_4_0:
+    je L_ir8613_49
+    jmp L_ir8613_53
+L_ir8613_4_0:
     mov rdi, rsi
-L_ir8612_1:
+L_ir8613_1:
     call wr_hab_2dsemi
-    lea rax, [rel S7302]
+    lea rax, [rel S7304]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
-L_ir8612_5:
-    lea rax, [rel S7302]
+L_ir8613_5:
+    lea rax, [rel S7304]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
-L_ir8612_10:
-    lea rax, [rel S7302]
+L_ir8613_10:
+    lea rax, [rel S7304]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
-L_ir8612_14:
-    lea rax, [rel S7302]
+L_ir8613_14:
+    lea rax, [rel S7304]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
-L_ir8612_18:
-    lea rax, [rel S7302]
+L_ir8613_18:
+    lea rax, [rel S7304]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
-L_ir8612_22:
+L_ir8613_22:
     lea rbx, [rel S2157]
     mov rcx, 6
     mov rsi, rbx
     call wr_find_2dname
     lea rcx, [rel S15]
-    lea rsi, [rel S7301]
+    lea rsi, [rel S7303]
     test rax, rax
     cmove rcx, rsi
     test rax, rax
@@ -1156979,13 +1157415,13 @@ L_ir8612_22:
     mov rsi, 6
     pop rbx
     ret
-L_ir8612_26:
+L_ir8613_26:
     lea rbx, [rel S2157]
     mov rcx, 6
     mov rsi, rbx
     call wr_find_2dname
     lea rcx, [rel S15]
-    lea rsi, [rel S7301]
+    lea rsi, [rel S7303]
     test rax, rax
     cmove rcx, rsi
     test rax, rax
@@ -1156997,42 +1157433,42 @@ L_ir8612_26:
     mov rsi, 6
     pop rbx
     ret
-L_ir8612_31:
-    lea rax, [rel S7306]
+L_ir8613_31:
+    lea rax, [rel S7308]
     lea rcx, [rel S15]
     mov rdx, 40
     xor esi, esi
     pop rbx
     ret
-L_ir8612_35:
+L_ir8613_35:
     lea rax, [rel S15]
     lea rcx, [rel S1049]
     xor edx, edx
     mov rsi, 6
     pop rbx
     ret
-L_ir8612_40:
+L_ir8613_40:
     lea rax, [rel S15]
     lea rcx, [rel S1049]
     xor edx, edx
     mov rsi, 6
     pop rbx
     ret
-L_ir8612_45:
-    lea rax, [rel S7299]
-    lea rcx, [rel S7300]
+L_ir8613_45:
+    lea rax, [rel S7301]
+    lea rcx, [rel S7302]
     mov rdx, 46
     mov rsi, 1
     pop rbx
     ret
-L_ir8612_49:
-    lea rax, [rel S7299]
-    lea rcx, [rel S7300]
+L_ir8613_49:
+    lea rax, [rel S7301]
+    lea rcx, [rel S7302]
     mov rdx, 46
     mov rsi, 1
     pop rbx
     ret
-L_ir8612_53:
+L_ir8613_53:
     lea rax, [rel S15]
     xor edx, edx
     mov rcx, rax
@@ -1157053,18 +1157489,18 @@ w_hab_2dtell:
     mov [rsp + 32], r15
     mov rbx, [r12 + 40]
     mov rsi, [r12 + 48]
-L_ir8613_0:
+L_ir8614_0:
     test rbx, rbx
-    jne L_ir8613_2
-L_ir8613_8:
+    jne L_ir8614_2
+L_ir8614_8:
     cmp qword [rsp + 24], 0
-    je L_ir8613_8_1
-L_ir8613_2:
+    je L_ir8614_8_1
+L_ir8614_2:
     mov rcx, [rel l2s_vars + 728]
     mov [rsp + 40], rcx
     test rbx, rbx
-    je L_ir8613_4
-L_ir8613_3:
+    je L_ir8614_4
+L_ir8614_3:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157072,8 +1157508,8 @@ L_ir8613_3:
     call wr_memmove
     mov rcx, [rsp + 40]
     add [rel l2s_vars + 728], rbx
-    jmp L_ir8613_5
-L_ir8613_4:
+    jmp L_ir8614_5
+L_ir8614_4:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 1953067639
@@ -1157092,7 +1157528,7 @@ L_ir8613_4:
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 96
     add qword [rel l2s_vars + 728], 1
-L_ir8613_5:
+L_ir8614_5:
     mov rax, [rel l2s_vars + 0x3180]
     lea rbx, [rax + rcx]
     mov rsi, [rel l2s_vars + 728]
@@ -1157128,16 +1157564,16 @@ L_ir8613_5:
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
     cmp qword [rsp + 24], 0
-    je L_ir8613_5_1
-L_ir8613_10:
+    je L_ir8614_5_1
+L_ir8614_10:
     mov r11, [rsp + 16]
     test r11, r11
-    jle L_ir8613_10_1
-L_ir8613_9:
+    jle L_ir8614_10_1
+L_ir8614_9:
     mov r11, [rsp + 8]
     test r11, r11
-    jle L_ir8613_9_1
-L_ir8613_6:
+    jle L_ir8614_9_1
+L_ir8614_6:
     mov rdi, 1
     mov rsi, [rsp + 24]
     mov rdx, [rsp + 32]
@@ -1157149,22 +1157585,22 @@ L_ir8613_6:
     add r12, 48
     add rsp, 64
     ret
-L_ir8613_8_1:
+L_ir8614_8_1:
     mov qword [r12 + 48], 0
     add r12, 48
     add rsp, 64
     ret
-L_ir8613_5_1:
+L_ir8614_5_1:
     mov qword [r12 + 48], 1
     add r12, 48
     add rsp, 64
     ret
-L_ir8613_10_1:
+L_ir8614_10_1:
     mov qword [r12 + 48], 1
     add r12, 48
     add rsp, 64
     ret
-L_ir8613_9_1:
+L_ir8614_9_1:
     mov qword [r12 + 48], 1
     add r12, 48
     add rsp, 64
@@ -1157173,291 +1157609,291 @@ w_hab_2dold:
     sub rsp, 48
     mov rbx, [r12 + 0]
     mov rcx, [r12 + 8]
-L_ir8614_0:
+L_ir8615_0:
     cmp rbx, 2
-    jne L_ir8614_6
-L_ir8614_4:
+    jne L_ir8615_6
+L_ir8615_4:
     movzx rbx, word [rcx]
     cmp rbx, 16483
-    je L_ir8614_1
-L_ir8614_2:
+    je L_ir8615_1
+L_ir8615_2:
     movzx rcx, word [rcx]
     cmp rcx, 8547
-    je L_ir8614_5
-    jmp L_ir8614_152
-L_ir8614_6:
+    je L_ir8615_5
+    jmp L_ir8615_152
+L_ir8615_6:
     cmp rbx, 6
-    jne L_ir8614_10
-L_ir8614_12:
+    jne L_ir8615_10
+L_ir8615_12:
     cmp dword [rcx], 1935630692
-    jne L_ir8614_27
-L_ir8614_13:
+    jne L_ir8615_27
+L_ir8615_13:
     cmp dword [rcx + 2], 1952805727
-    je L_ir8614_9
-    jmp L_ir8614_27
-L_ir8614_10:
+    je L_ir8615_9
+    jmp L_ir8615_27
+L_ir8615_10:
     cmp rbx, 7
-    jne L_ir8614_15
-L_ir8614_17:
+    jne L_ir8615_15
+L_ir8615_17:
     cmp dword [rcx], 1601335905
-    jne L_ir8614_32
-L_ir8614_18:
+    jne L_ir8615_32
+L_ir8615_18:
     cmp dword [rcx + 3], 1952805727
-    je L_ir8614_14
-    jmp L_ir8614_32
-L_ir8614_15:
+    je L_ir8615_14
+    jmp L_ir8615_32
+L_ir8615_15:
     cmp rbx, 12
-    jne L_ir8614_45
-L_ir8614_22:
+    jne L_ir8615_45
+L_ir8615_22:
     mov r11, 7882834718703645281
     cmp [rcx], r11
-    jne L_ir8614_110
-L_ir8614_23:
+    jne L_ir8615_110
+L_ir8615_23:
     cmp dword [rcx + 8], 1920233567
-    je L_ir8614_19
-    jmp L_ir8614_110
-L_ir8614_27:
+    je L_ir8615_19
+    jmp L_ir8615_110
+L_ir8615_27:
     cmp dword [rcx], 1935634788
-    jne L_ir8614_56
-L_ir8614_28:
+    jne L_ir8615_56
+L_ir8615_28:
     cmp dword [rcx + 2], 1952805727
-    je L_ir8614_24
-L_ir8614_25:
+    je L_ir8615_24
+L_ir8615_25:
     cmp rbx, 7
-    jne L_ir8614_56
-L_ir8614_32:
+    jne L_ir8615_56
+L_ir8615_32:
     cmp dword [rcx], 1600533110
-    jne L_ir8614_30
-L_ir8614_33:
+    jne L_ir8615_30
+L_ir8615_33:
     cmp dword [rcx + 3], 1952805727
-    je L_ir8614_29
-L_ir8614_30:
+    je L_ir8615_29
+L_ir8615_30:
     cmp rbx, 7
-    jne L_ir8614_45
-L_ir8614_37:
+    jne L_ir8615_45
+L_ir8615_37:
     cmp dword [rcx], 1600533622
-    jne L_ir8614_42
-L_ir8614_38:
+    jne L_ir8615_42
+L_ir8615_38:
     cmp dword [rcx + 3], 1952805727
-    je L_ir8614_34
-L_ir8614_42:
+    je L_ir8615_34
+L_ir8615_42:
     cmp dword [rcx], 1600729718
-    jne L_ir8614_47
-L_ir8614_43:
+    jne L_ir8615_47
+L_ir8615_43:
     cmp dword [rcx + 3], 1952805727
-    je L_ir8614_39
-L_ir8614_47:
+    je L_ir8615_39
+L_ir8615_47:
     cmp dword [rcx], 1600730230
-    jne L_ir8614_61
-L_ir8614_48:
+    jne L_ir8615_61
+L_ir8615_48:
     cmp dword [rcx + 3], 1952805727
-    je L_ir8614_44
-    jmp L_ir8614_61
-L_ir8614_45:
+    je L_ir8615_44
+    jmp L_ir8615_61
+L_ir8615_45:
     cmp rbx, 8
-    jne L_ir8614_50
-L_ir8614_52:
+    jne L_ir8615_50
+L_ir8615_52:
     mov r11, 8387236734554222966
     cmp [rcx], r11
-    je L_ir8614_49
-    jmp L_ir8614_76
-L_ir8614_50:
+    je L_ir8615_49
+    jmp L_ir8615_76
+L_ir8615_50:
     cmp rbx, 6
-    jne L_ir8614_54
-L_ir8614_56:
+    jne L_ir8615_54
+L_ir8615_56:
     cmp dword [rcx], 1734307176
-    jne L_ir8614_54
-L_ir8614_57:
+    jne L_ir8615_54
+L_ir8615_57:
     cmp dword [rcx + 2], 1952802655
-    je L_ir8614_53
-L_ir8614_54:
+    je L_ir8615_53
+L_ir8615_54:
     cmp rbx, 7
-    jne L_ir8614_59
-L_ir8614_61:
+    jne L_ir8615_59
+L_ir8615_61:
     cmp dword [rcx], 1751084392
-    jne L_ir8614_59
-L_ir8614_62:
+    jne L_ir8615_59
+L_ir8615_62:
     cmp dword [rcx + 3], 1064526184
-    je L_ir8614_58
-L_ir8614_59:
+    je L_ir8615_58
+L_ir8615_59:
     cmp rbx, 6
-    jne L_ir8614_64
-L_ir8614_66:
+    jne L_ir8615_64
+L_ir8615_66:
     cmp dword [rcx], 1734307187
-    jne L_ir8614_152
-L_ir8614_67:
+    jne L_ir8615_152
+L_ir8615_67:
     cmp dword [rcx + 2], 1952802655
-    je L_ir8614_63
-    jmp L_ir8614_152
-L_ir8614_64:
+    je L_ir8615_63
+    jmp L_ir8615_152
+L_ir8615_64:
     cmp rbx, 7
-    jne L_ir8614_69
-L_ir8614_71:
+    jne L_ir8615_69
+L_ir8615_71:
     cmp dword [rcx], 1751084403
-    jne L_ir8614_152
-L_ir8614_72:
+    jne L_ir8615_152
+L_ir8615_72:
     cmp dword [rcx + 3], 1064526184
-    je L_ir8614_68
-    jmp L_ir8614_88
-L_ir8614_69:
+    je L_ir8615_68
+    jmp L_ir8615_88
+L_ir8615_69:
     cmp rbx, 8
-    jne L_ir8614_74
-L_ir8614_76:
+    jne L_ir8615_74
+L_ir8615_76:
     mov r11, 8387223540652404083
     cmp [rcx], r11
-    je L_ir8614_73
-L_ir8614_74:
+    je L_ir8615_73
+L_ir8615_74:
     cmp rbx, 9
-    jne L_ir8614_78
-L_ir8614_80:
+    jne L_ir8615_78
+L_ir8615_80:
     mov r11, 8314041146219261299
     cmp [rcx], r11
-    jne L_ir8614_78
-L_ir8614_81:
+    jne L_ir8615_78
+L_ir8615_81:
     cmp dword [rcx + 5], 1064526184
-    je L_ir8614_77
-L_ir8614_78:
+    je L_ir8615_77
+L_ir8615_78:
     cmp rbx, 9
-    jne L_ir8614_83
-L_ir8614_85:
+    jne L_ir8615_83
+L_ir8615_85:
     mov r11, 8314041146286633833
     cmp [rcx], r11
-    jne L_ir8614_83
-L_ir8614_86:
+    jne L_ir8615_83
+L_ir8615_86:
     cmp dword [rcx + 5], 1064526184
-    je L_ir8614_82
-L_ir8614_83:
+    je L_ir8615_82
+L_ir8615_83:
     cmp rbx, 9
-    jne L_ir8614_88
-L_ir8614_90:
+    jne L_ir8615_88
+L_ir8615_90:
     mov r11, 8314041146286633843
     cmp [rcx], r11
-    jne L_ir8614_88
-L_ir8614_91:
+    jne L_ir8615_88
+L_ir8615_91:
     cmp dword [rcx + 5], 1064526184
-    je L_ir8614_87
-L_ir8614_88:
+    je L_ir8615_87
+L_ir8615_88:
     cmp rbx, 9
-    jne L_ir8614_93
-L_ir8614_95:
+    jne L_ir8615_93
+L_ir8615_95:
     mov r11, 7956002776887423859
     cmp [rcx], r11
-    jne L_ir8614_93
-L_ir8614_96:
+    jne L_ir8615_93
+L_ir8615_96:
     cmp dword [rcx + 5], 1684957542
-    je L_ir8614_92
-L_ir8614_93:
+    je L_ir8615_92
+L_ir8615_93:
     cmp rbx, 11
-    jne L_ir8614_98
-L_ir8614_100:
+    jne L_ir8615_98
+L_ir8615_100:
     mov r11, 7376736152263618153
     cmp [rcx], r11
-    jne L_ir8614_98
-L_ir8614_101:
+    jne L_ir8615_98
+L_ir8615_101:
     cmp dword [rcx + 7], 1684957542
-    je L_ir8614_97
-L_ir8614_98:
+    je L_ir8615_97
+L_ir8615_98:
     cmp rbx, 10
-    jne L_ir8614_103
-L_ir8614_105:
+    jne L_ir8615_103
+L_ir8615_105:
     mov r11, 8313491416226752866
     cmp [rcx], r11
-    jne L_ir8614_103
-L_ir8614_106:
+    jne L_ir8615_103
+L_ir8615_106:
     cmp dword [rcx + 6], 1952805727
-    je L_ir8614_102
-L_ir8614_103:
+    je L_ir8615_102
+L_ir8615_103:
     cmp rbx, 12
-    jne L_ir8614_108
-L_ir8614_110:
+    jne L_ir8615_108
+L_ir8615_110:
     mov r11, 7160569911619905890
     cmp [rcx], r11
-    jne L_ir8614_108
-L_ir8614_111:
+    jne L_ir8615_108
+L_ir8615_111:
     cmp dword [rcx + 8], 1918985580
-    je L_ir8614_107
-L_ir8614_108:
+    je L_ir8615_107
+L_ir8615_108:
     cmp rbx, 11
-    jne L_ir8614_113
-L_ir8614_115:
+    jne L_ir8615_113
+L_ir8615_115:
     mov r11, 7376742693733689698
     cmp [rcx], r11
-    jne L_ir8614_113
-L_ir8614_116:
+    jne L_ir8615_113
+L_ir8615_116:
     cmp dword [rcx + 7], 1885957222
-    je L_ir8614_112
-L_ir8614_113:
+    je L_ir8615_112
+L_ir8615_113:
     cmp rbx, 9
-    jne L_ir8614_118
-L_ir8614_120:
+    jne L_ir8615_118
+L_ir8615_120:
     mov r11, 8319679441696352626
     cmp [rcx], r11
-    jne L_ir8614_118
-L_ir8614_121:
+    jne L_ir8615_118
+L_ir8615_121:
     cmp dword [rcx + 5], 1752397168
-    je L_ir8614_117
-L_ir8614_118:
+    je L_ir8615_117
+L_ir8615_118:
     cmp rbx, 10
-    jne L_ir8614_123
-L_ir8614_125:
+    jne L_ir8615_123
+L_ir8615_125:
     mov r11, 7308325556723804530
     cmp [rcx], r11
-    jne L_ir8614_123
-L_ir8614_126:
+    jne L_ir8615_123
+L_ir8615_126:
     cmp dword [rcx + 6], 1918985580
-    je L_ir8614_122
-L_ir8614_123:
+    je L_ir8615_122
+L_ir8615_123:
     cmp rbx, 10
-    jne L_ir8614_128
-L_ir8614_130:
+    jne L_ir8615_128
+L_ir8615_130:
     mov r11, 7308325556925396083
     cmp [rcx], r11
-    jne L_ir8614_128
-L_ir8614_131:
+    jne L_ir8615_128
+L_ir8615_131:
     cmp dword [rcx + 6], 1918985580
-    je L_ir8614_127
-L_ir8614_128:
+    je L_ir8615_127
+L_ir8615_128:
     cmp rbx, 11
-    jne L_ir8614_133
-L_ir8614_135:
+    jne L_ir8615_133
+L_ir8615_135:
     mov r11, 7882832477066261619
     cmp [rcx], r11
-    jne L_ir8614_133
-L_ir8614_136:
+    jne L_ir8615_133
+L_ir8615_136:
     cmp dword [rcx + 7], 1702260589
-    je L_ir8614_132
-L_ir8614_133:
+    je L_ir8615_132
+L_ir8615_133:
     cmp rbx, 9
-    jne L_ir8614_138
-L_ir8614_140:
+    jne L_ir8615_138
+L_ir8615_140:
     mov r11, 7737593588106818675
     cmp [rcx], r11
-    jne L_ir8614_138
-L_ir8614_141:
+    jne L_ir8615_138
+L_ir8615_141:
     cmp dword [rcx + 5], 1701536116
-    je L_ir8614_137
-L_ir8614_138:
+    je L_ir8615_137
+L_ir8615_138:
     cmp rbx, 11
-    jne L_ir8614_143
-L_ir8614_145:
+    jne L_ir8615_143
+L_ir8615_145:
     mov r11, 7520857881809545570
     cmp [rcx], r11
-    jne L_ir8614_143
-L_ir8614_146:
+    jne L_ir8615_143
+L_ir8615_146:
     cmp dword [rcx + 7], 1064526184
-    je L_ir8614_142
-L_ir8614_143:
+    je L_ir8615_142
+L_ir8615_143:
     cmp rbx, 12
-    jne L_ir8614_152
-L_ir8614_150:
+    jne L_ir8615_152
+L_ir8615_150:
     mov r11, 6878249427529790579
     cmp [rcx], r11
-    jne L_ir8614_152
-L_ir8614_151:
+    jne L_ir8615_152
+L_ir8615_151:
     cmp dword [rcx + 8], 1064526184
-    je L_ir8614_147
-    jmp L_ir8614_152
-L_ir8614_1:
+    je L_ir8615_147
+    jmp L_ir8615_152
+L_ir8615_1:
     lea rbx, [rel S2104]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
@@ -1157471,7 +1157907,7 @@ L_ir8614_1:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_5:
+L_ir8615_5:
     lea rbx, [rel S2111]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
@@ -1157485,10 +1157921,10 @@ L_ir8614_5:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_9:
-    lea rbx, [rel S7313]
+L_ir8615_9:
+    lea rbx, [rel S7315]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157543,10 +1157979,10 @@ L_ir8614_9:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_14:
-    lea rbx, [rel S7316]
+L_ir8615_14:
+    lea rbx, [rel S7318]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157601,10 +1158037,10 @@ L_ir8614_14:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_19:
-    lea rbx, [rel S7318]
+L_ir8615_19:
+    lea rbx, [rel S7320]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157659,8 +1158095,8 @@ L_ir8614_19:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_24:
-    lea rbx, [rel S7321]
+L_ir8615_24:
+    lea rbx, [rel S7323]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
@@ -1157673,10 +1158109,10 @@ L_ir8614_24:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_29:
-    lea rbx, [rel S7323]
+L_ir8615_29:
+    lea rbx, [rel S7325]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157731,68 +1158167,10 @@ L_ir8614_29:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_34:
-    lea rbx, [rel S7326]
-    mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rdi, rax
-    add rdi, qword [rel l2s_vars + 728]
-    mov rcx, 47
-    call wr_memmove
-    add qword [rel l2s_vars + 728], 47
-    mov rax, [rel l2s_vars + 0x3180]
-    add rax, qword [rel l2s_vars + 728]
-    mov r11, 7575103459094702683
-    mov [rax], r11
-    mov r11, 6735168960224370732
-    mov [rax + 5], r11
-    add qword [rel l2s_vars + 728], 13
-    lea r11, [rel S2118]
-    mov [rsp + 0], r11
-    lea rcx, [rel S15]
-    mov rax, [rel l2s_vars + 0x3180]
-    lea rsi, [rax + r14]
-    mov rdi, [rel l2s_vars + 728]
-    mov r10, rdi
-    sub r10, r14
-    lea rdi, [r10 + 9]
-    mov [rsp + 8], rcx
-    mov [rsp + 16], rsi
-    mov [rsp + 24], r10
-    call wr_ct_2dalloc
-    mov rdi, rax
-    mov rsi, [rsp + 16]
-    mov r10, [rsp + 24]
-    mov [rdi], r10
-    lea r11, [rdi + 8]
-    mov [rsp + 40], r11
-    mov [rsp + 32], rdi
-    mov rcx, r10
-    mov rdi, [rsp + 40]
-    call wr_memmove
-    mov rcx, [rsp + 8]
-    mov rdi, [rsp + 32]
-    mov byte [rdi + r10 + 8], 0
-    mov [rel l2s_vars + 728], r14
-    mov rdi, [rdi]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 12
-    mov r11, [rsp + 0]
-    mov [r12 + -8], r11
-    mov qword [r12 + -16], 5
-    mov [r12 + -24], rcx
-    mov qword [r12 + -32], 0
-    mov r11, [rsp + 40]
-    mov [r12 + -40], r11
-    mov [r12 + -48], rdi
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_39:
+L_ir8615_34:
     lea rbx, [rel S7328]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157847,10 +1158225,10 @@ L_ir8614_39:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_44:
+L_ir8615_39:
     lea rbx, [rel S7330]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157905,10 +1158283,68 @@ L_ir8614_44:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_49:
+L_ir8615_44:
     lea rbx, [rel S7332]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, 47
+    call wr_memmove
+    add qword [rel l2s_vars + 728], 47
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov r11, 7575103459094702683
+    mov [rax], r11
+    mov r11, 6735168960224370732
+    mov [rax + 5], r11
+    add qword [rel l2s_vars + 728], 13
+    lea r11, [rel S2118]
+    mov [rsp + 0], r11
+    lea rcx, [rel S15]
+    mov rax, [rel l2s_vars + 0x3180]
+    lea rsi, [rax + r14]
+    mov rdi, [rel l2s_vars + 728]
+    mov r10, rdi
+    sub r10, r14
+    lea rdi, [r10 + 9]
+    mov [rsp + 8], rcx
+    mov [rsp + 16], rsi
+    mov [rsp + 24], r10
+    call wr_ct_2dalloc
+    mov rdi, rax
+    mov rsi, [rsp + 16]
+    mov r10, [rsp + 24]
+    mov [rdi], r10
+    lea r11, [rdi + 8]
+    mov [rsp + 40], r11
+    mov [rsp + 32], rdi
+    mov rcx, r10
+    mov rdi, [rsp + 40]
+    call wr_memmove
+    mov rcx, [rsp + 8]
+    mov rdi, [rsp + 32]
+    mov byte [rdi + r10 + 8], 0
+    mov [rel l2s_vars + 728], r14
+    mov rdi, [rdi]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 12
+    mov r11, [rsp + 0]
+    mov [r12 + -8], r11
+    mov qword [r12 + -16], 5
+    mov [r12 + -24], rcx
+    mov qword [r12 + -32], 0
+    mov r11, [rsp + 40]
+    mov [r12 + -40], r11
+    mov [r12 + -48], rdi
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_49:
+    lea rbx, [rel S7334]
+    mov r14, [rel l2s_vars + 728]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1157963,43 +1158399,11 @@ L_ir8614_49:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_53:
-    lea rbx, [rel S7334]
-    lea rcx, [rel S7376]
-    lea rsi, [rel S15]
-    lea rdi, [rel S7378]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 7
-    mov [r12 + -8], rcx
-    mov qword [r12 + -16], 10
-    mov [r12 + -24], rsi
-    mov qword [r12 + -32], 0
-    mov [r12 + -40], rdi
-    mov qword [r12 + -48], 25
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_58:
+L_ir8615_53:
     lea rbx, [rel S7336]
-    lea rcx, [rel S7376]
+    lea rcx, [rel S7378]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 12
-    mov [r12 + -8], rcx
-    mov qword [r12 + -16], 10
-    mov [r12 + -24], rsi
-    mov qword [r12 + -32], 0
-    mov [r12 + -40], rdi
-    mov qword [r12 + -48], 25
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_63:
-    lea rbx, [rel S7338]
-    lea rcx, [rel S7376]
-    lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 7
     mov [r12 + -8], rcx
@@ -1158011,11 +1158415,11 @@ L_ir8614_63:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_68:
-    lea rbx, [rel S7340]
-    lea rcx, [rel S7376]
+L_ir8615_58:
+    lea rbx, [rel S7338]
+    lea rcx, [rel S7378]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 12
     mov [r12 + -8], rcx
@@ -1158027,11 +1158431,43 @@ L_ir8614_68:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_73:
-    lea rbx, [rel S7342]
-    lea rcx, [rel S7377]
+L_ir8615_63:
+    lea rbx, [rel S7340]
+    lea rcx, [rel S7378]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 7
+    mov [r12 + -8], rcx
+    mov qword [r12 + -16], 10
+    mov [r12 + -24], rsi
+    mov qword [r12 + -32], 0
+    mov [r12 + -40], rdi
+    mov qword [r12 + -48], 25
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_68:
+    lea rbx, [rel S7342]
+    lea rcx, [rel S7378]
+    lea rsi, [rel S15]
+    lea rdi, [rel S7380]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 12
+    mov [r12 + -8], rcx
+    mov qword [r12 + -16], 10
+    mov [r12 + -24], rsi
+    mov qword [r12 + -32], 0
+    mov [r12 + -40], rdi
+    mov qword [r12 + -48], 25
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_73:
+    lea rbx, [rel S7344]
+    lea rcx, [rel S7379]
+    lea rsi, [rel S15]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
     mov [r12 + -8], rcx
@@ -1158043,11 +1158479,11 @@ L_ir8614_73:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_77:
-    lea rbx, [rel S7344]
-    lea rcx, [rel S7377]
+L_ir8615_77:
+    lea rbx, [rel S7346]
+    lea rcx, [rel S7379]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1158059,11 +1158495,11 @@ L_ir8614_77:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_82:
-    lea rbx, [rel S7346]
-    lea rcx, [rel S7376]
+L_ir8615_82:
+    lea rbx, [rel S7348]
+    lea rcx, [rel S7378]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1158075,11 +1158511,11 @@ L_ir8614_82:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_87:
-    lea rbx, [rel S7348]
-    lea rcx, [rel S7377]
+L_ir8615_87:
+    lea rbx, [rel S7350]
+    lea rcx, [rel S7379]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1158091,27 +1158527,11 @@ L_ir8614_87:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_92:
-    lea rbx, [rel S7350]
-    lea rcx, [rel S7377]
-    lea rsi, [rel S15]
-    lea rdi, [rel S7378]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 9
-    mov [r12 + -8], rcx
-    mov qword [r12 + -16], 12
-    mov [r12 + -24], rsi
-    mov qword [r12 + -32], 0
-    mov [r12 + -40], rdi
-    mov qword [r12 + -48], 25
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_97:
+L_ir8615_92:
     lea rbx, [rel S7352]
-    lea rcx, [rel S7377]
+    lea rcx, [rel S7379]
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
     mov [r12 + -8], rcx
@@ -1158123,11 +1158543,27 @@ L_ir8614_97:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_102:
+L_ir8615_97:
     lea rbx, [rel S7354]
-    lea rcx, [rel S7355]
+    lea rcx, [rel S7379]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7380]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 9
+    mov [r12 + -8], rcx
+    mov qword [r12 + -16], 12
+    mov [r12 + -24], rsi
+    mov qword [r12 + -32], 0
+    mov [r12 + -40], rdi
+    mov qword [r12 + -48], 25
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_102:
+    lea rbx, [rel S7356]
+    lea rcx, [rel S7357]
+    lea rsi, [rel S15]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rsi
@@ -1158139,27 +1158575,11 @@ L_ir8614_102:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_107:
-    lea rbx, [rel S7357]
-    lea rcx, [rel S7355]
-    lea rsi, [rel S15]
-    lea rdi, [rel S7379]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 13
-    mov [r12 + -8], rsi
-    mov qword [r12 + -16], 0
-    mov [r12 + -24], rcx
-    mov qword [r12 + -32], 5
-    mov [r12 + -40], rdi
-    mov qword [r12 + -48], 26
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_112:
+L_ir8615_107:
     lea rbx, [rel S7359]
-    lea rcx, [rel S7355]
+    lea rcx, [rel S7357]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 13
     mov [r12 + -8], rsi
@@ -1158171,11 +1158591,27 @@ L_ir8614_112:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_117:
+L_ir8615_112:
     lea rbx, [rel S7361]
-    lea rcx, [rel S7355]
+    lea rcx, [rel S7357]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7381]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 13
+    mov [r12 + -8], rsi
+    mov qword [r12 + -16], 0
+    mov [r12 + -24], rcx
+    mov qword [r12 + -32], 5
+    mov [r12 + -40], rdi
+    mov qword [r12 + -48], 26
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_117:
+    lea rbx, [rel S7363]
+    lea rcx, [rel S7357]
+    lea rsi, [rel S15]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 8
     mov [r12 + -8], rsi
@@ -1158187,27 +1158623,11 @@ L_ir8614_117:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_122:
-    lea rbx, [rel S7363]
-    lea rcx, [rel S7355]
-    lea rsi, [rel S15]
-    lea rdi, [rel S7379]
-    mov [r12 + 8], rbx
-    mov qword [r12 + 0], 10
-    mov [r12 + -8], rsi
-    mov qword [r12 + -16], 0
-    mov [r12 + -24], rcx
-    mov qword [r12 + -32], 5
-    mov [r12 + -40], rdi
-    mov qword [r12 + -48], 26
-    sub r12, 48
-    add rsp, 48
-    ret
-L_ir8614_127:
+L_ir8615_122:
     lea rbx, [rel S7365]
-    lea rcx, [rel S7355]
+    lea rcx, [rel S7357]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rsi
@@ -1158219,11 +1158639,27 @@ L_ir8614_127:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_132:
+L_ir8615_127:
     lea rbx, [rel S7367]
-    lea rcx, [rel S7355]
+    lea rcx, [rel S7357]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7381]
+    mov [r12 + 8], rbx
+    mov qword [r12 + 0], 10
+    mov [r12 + -8], rsi
+    mov qword [r12 + -16], 0
+    mov [r12 + -24], rcx
+    mov qword [r12 + -32], 5
+    mov [r12 + -40], rdi
+    mov qword [r12 + -48], 26
+    sub r12, 48
+    add rsp, 48
+    ret
+L_ir8615_132:
+    lea rbx, [rel S7369]
+    lea rcx, [rel S7357]
+    lea rsi, [rel S15]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rsi
@@ -1158235,11 +1158671,11 @@ L_ir8614_132:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_137:
-    lea rbx, [rel S7369]
-    lea rcx, [rel S7370]
+L_ir8615_137:
+    lea rbx, [rel S7371]
+    lea rcx, [rel S7372]
     lea rsi, [rel S15]
-    lea rdi, [rel S7379]
+    lea rdi, [rel S7381]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 12
     mov [r12 + -8], rsi
@@ -1158251,8 +1158687,8 @@ L_ir8614_137:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_142:
-    lea rbx, [rel S7372]
+L_ir8615_142:
+    lea rbx, [rel S7374]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 16
@@ -1158265,8 +1158701,8 @@ L_ir8614_142:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_147:
-    lea rbx, [rel S7374]
+L_ir8615_147:
+    lea rbx, [rel S7376]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 17
@@ -1158279,7 +1158715,7 @@ L_ir8614_147:
     sub r12, 48
     add rsp, 48
     ret
-L_ir8614_152:
+L_ir8615_152:
     add rsp, 48
     jmp w_hab_2dold_2dmade
 w_hab_2dold_2dmade:
@@ -1158288,11 +1158724,11 @@ w_hab_2dold_2dmade:
     mov [rsp + 0], r15
     mov r15, [r12 + 8]
     mov [rsp + 8], r15
-L_ir8618_0:
+L_ir8619_0:
     mov r11, [rsp + 0]
     cmp r11, 5
-    jge L_ir8618_2
-L_ir8618_1:
+    jge L_ir8619_2
+L_ir8619_1:
     lea rbx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 0
@@ -1158305,18 +1158741,18 @@ L_ir8618_1:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_2:
+L_ir8619_2:
     mov r9, [rsp + 8]
     add r9, [rsp + 0]
     lea r10, [r9 - 4]
-    lea rdi, [rel S7380]
+    lea rdi, [rel S7382]
     mov rdx, 4
     mov rcx, 4
     mov rsi, r10
     call wr_s_3d
     test rax, rax
-    je L_ir8618_4
-L_ir8618_3:
+    je L_ir8619_4
+L_ir8619_3:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1158360,8 +1158796,8 @@ L_ir8618_3:
     mov rsi, [rsp + 48]
     call wr_find_2dname
     test rax, rax
-    jne L_ir8618_6
-L_ir8618_5:
+    jne L_ir8619_6
+L_ir8619_5:
     lea rbx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 0
@@ -1158374,7 +1158810,7 @@ L_ir8618_5:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_6:
+L_ir8619_6:
     mov r10, [rsp + 0]
     add r10, -3
     mov rcx, [rel l2s_vars + 728]
@@ -1158420,8 +1158856,8 @@ L_ir8618_6:
     mov rsi, rbx
     call wr_find_2dname
     test rax, rax
-    je L_ir8618_8
-L_ir8618_7:
+    je L_ir8619_8
+L_ir8619_7:
     lea rbx, [rel S15]
     mov r11, [rsp + 48]
     mov [r12 + 8], r11
@@ -1158436,10 +1158872,10 @@ L_ir8618_7:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_8:
-    lea rbx, [rel S7383]
+L_ir8619_8:
+    lea rbx, [rel S7385]
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7375]
+    lea rsi, [rel S7377]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158495,31 +1158931,31 @@ L_ir8618_8:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_4:
-    lea rdi, [rel S7384]
+L_ir8619_4:
+    lea rdi, [rel S7386]
     mov rdx, 4
     mov rcx, 4
     mov rsi, r10
     call wr_s_3d
     test rax, rax
-    je L_ir8618_11
-L_ir8618_10:
+    je L_ir8619_11
+L_ir8619_10:
     mov rbx, [rsp + 0]
     add rbx, -3
-    jmp L_ir8618_12
-L_ir8618_11:
+    jmp L_ir8619_12
+L_ir8619_11:
     lea rsi, [r9 - 5]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7387]
     mov rdx, 5
     mov rcx, 5
     call wr_s_3d
     test rax, rax
-    je L_ir8618_14
-L_ir8618_13:
+    je L_ir8619_14
+L_ir8619_13:
     mov rbx, [rsp + 0]
     add rbx, -4
-    jmp L_ir8618_12
-L_ir8618_14:
+    jmp L_ir8619_12
+L_ir8619_14:
     lea rbx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 0
@@ -1158532,7 +1158968,7 @@ L_ir8618_14:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_12:
+L_ir8619_12:
     mov rcx, [rsp + 0]
     add rcx, -3
     lea rsi, [rel S3385]
@@ -1158589,8 +1159025,8 @@ L_ir8618_12:
     mov rsi, [rsp + 32]
     call wr_find_2dname
     test rax, rax
-    jne L_ir8618_19
-L_ir8618_18:
+    jne L_ir8619_19
+L_ir8619_18:
     lea rbx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 0
@@ -1158603,7 +1159039,7 @@ L_ir8618_18:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_19:
+L_ir8619_19:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1158643,11 +1159079,11 @@ L_ir8618_19:
     mov rsi, [rsp + 40]
     call wr_find_2dname
     test rax, rax
-    je L_ir8618_19_1
+    je L_ir8619_19_1
     mov rbx, 2
-L_ir8618_22:
-    lea rcx, [rel S7376]
-    lea rsi, [rel S7377]
+L_ir8619_22:
+    lea rcx, [rel S7378]
+    lea rsi, [rel S7379]
     cmp rbx, 2
     cmovne rcx, rsi
     cmp rbx, 2
@@ -1158655,7 +1159091,7 @@ L_ir8618_22:
     mov r15, 10
     cmove rbx, r15
     lea rsi, [rel S15]
-    lea rdi, [rel S7378]
+    lea rdi, [rel S7380]
     mov r11, [rsp + 32]
     mov [r12 + 8], r11
     mov r11, [rsp + 0]
@@ -1158669,26 +1159105,26 @@ L_ir8618_22:
     sub r12, 48
     add rsp, 80
     ret
-L_ir8618_19_1:
+L_ir8619_19_1:
     mov rbx, 3
-    jmp L_ir8618_22
+    jmp L_ir8619_22
 wr_hab_2dthere_3f:
     push rbx
     sub rsp, 24
-L_ir8620_0:
+L_ir8621_0:
     mov [r12 + -32], rdi
     mov [r12 + -24], rsi
     test rsi, rsi
-    jg L_ir8620_2
+    jg L_ir8621_2
     xor eax, eax
     add rsp, 24
     pop rbx
     ret
-L_ir8620_2:
+L_ir8621_2:
     mov rsi, [rel l2s_vars + 24]
     test rsi, rsi
-    je L_ir8620_2_1
-L_ir8620_4:
+    je L_ir8621_2_1
+L_ir8621_4:
     mov rsi, [rel l2s_vars + 24]
     mov rsi, [rsi + 8]
     mov r8, [rel l2s_vars + 24]
@@ -1158707,133 +1159143,133 @@ L_ir8620_4:
     mov rcx, [rsp + 16]
     mov rsi, [r12 + 0]
     test rsi, rsi
-    jne L_ir8620_6
-L_ir8620_5:
+    jne L_ir8621_6
+L_ir8621_5:
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop rbx
     ret
-L_ir8620_6:
+L_ir8621_6:
     mov rsi, [r12 + 8]
     mov r9, [r12 + 16]
     add rdi, -1
     test rdi, rdi
-    jle L_ir8620_6_1
+    jle L_ir8621_6_1
     xor r8d, r8d
     align 32
-L_ir8620_7:
+L_ir8621_7:
 ;@
     cmp r8, rsi
-    jge L_ir8620_10
-L_ir8620_9:
+    jge L_ir8621_10
+L_ir8621_9:
     movzx r10, byte [r9 + r8]
 ;@
     cmp r10, 192
-    jge L_ir8620_12
+    jge L_ir8621_12
     mov r10, 1
 ;@
-    jmp L_ir8620_13
-L_ir8620_12:
+    jmp L_ir8621_13
+L_ir8621_12:
 ;@
     cmp r10, 224
-    jge L_ir8620_15
+    jge L_ir8621_15
     mov r10, 2
 ;@
-    jmp L_ir8620_13
-L_ir8620_15:
+    jmp L_ir8621_13
+L_ir8621_15:
 ;@
     cmp r10, 240
-    jge L_ir8620_15_1
+    jge L_ir8621_15_1
     mov r10, 3
-L_ir8620_13:
+L_ir8621_13:
     add r8, r10
-L_ir8620_10:
+L_ir8621_10:
 ;@
     add rdi, -1
-    jne L_ir8620_7
-L_ir8620_8:
+    jne L_ir8621_7
+L_ir8621_8:
     mov r10, r8
     cmp r10, rsi
     cmovg r10, rsi
     test r10, r10
-    jge L_ir8620_19
+    jge L_ir8621_19
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop rbx
     ret
-L_ir8620_19:
+L_ir8621_19:
     cmp r10, rsi
-    jge L_ir8620_19_1
-L_ir8620_20:
+    jge L_ir8621_19_1
+L_ir8621_20:
     cmp byte [r9 + r10], 38
-    jne L_ir8620_20_1
+    jne L_ir8621_20_1
     mov rbx, 1
-L_ir8620_21:
+L_ir8621_21:
     lea rdi, [r10 + rbx]
     lea r8, [rdi + rdx]
     cmp r8, rsi
-    jle L_ir8620_24
+    jle L_ir8621_24
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop rbx
     ret
-L_ir8620_24:
+L_ir8621_24:
     lea rsi, [r9 + rdi]
     mov rdi, rcx
     mov rcx, rdx
     call wr_s_3d
     test rax, rax
-    je L_ir8620_24_1
-L_ir8620_26:
+    je L_ir8621_24_1
+L_ir8621_26:
     test r10, r10
-    jle L_ir8620_26_1
-L_ir8620_27:
+    jle L_ir8621_26_1
+L_ir8621_27:
     cmp byte [r9 + r10 - 1], 38
     sete r11b
     movzx r9, r11b
-L_ir8620_29:
+L_ir8621_29:
     test rbx, rbx
     setne r11b
     movzx rbx, r11b
     test r9, r9
     setne r11b
     or bl, r11b
-    jne L_ir8620_29_0
+    jne L_ir8621_29_0
     mov rax, 1
     add r12, 24
     add rsp, 24
     pop rbx
     ret
-L_ir8620_2_1:
+L_ir8621_2_1:
     xor eax, eax
     add rsp, 24
     pop rbx
     ret
-L_ir8620_6_1:
+L_ir8621_6_1:
     xor r8d, r8d
-    jmp L_ir8620_8
-L_ir8620_15_1:
+    jmp L_ir8621_8
+L_ir8621_15_1:
     mov r10, 4
-    jmp L_ir8620_13
-L_ir8620_19_1:
+    jmp L_ir8621_13
+L_ir8621_19_1:
     xor ebx, ebx
-    jmp L_ir8620_21
-L_ir8620_20_1:
+    jmp L_ir8621_21
+L_ir8621_20_1:
     xor ebx, ebx
-    jmp L_ir8620_21
-L_ir8620_24_1:
+    jmp L_ir8621_21
+L_ir8621_24_1:
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop rbx
     ret
-L_ir8620_26_1:
+L_ir8621_26_1:
     xor r9d, r9d
-    jmp L_ir8620_29
-L_ir8620_29_0:
+    jmp L_ir8621_29
+L_ir8621_29_0:
     mov rax, 2
     add r12, 24
     add rsp, 24
@@ -1158847,7 +1159283,7 @@ wr_hab_2dold_2dtell:
     mov [rsp + 8], rsi
     mov [rsp + 16], rdx
     mov [rsp + 24], rcx
-L_ir8621_0:
+L_ir8622_0:
     mov r11, [rsp + 0]
     mov [r12 + -32], r11
     mov r11, [rsp + 8]
@@ -1158873,8 +1159309,8 @@ L_ir8621_0:
     mov r11, [r12 + 56]
     mov [rsp + 88], r11
     cmp qword [rsp + 80], 0
-    je L_ir8621_0_1
-L_ir8621_2:
+    je L_ir8622_0_1
+L_ir8622_2:
     mov rdi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1158977,7 +1159413,7 @@ L_ir8621_2:
     call wr_memmove
     mov r11, [rsp + 16]
     add [rel l2s_vars + 728], r11
-    lea rsi, [rel S7387]
+    lea rsi, [rel S7389]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159006,12 +1159442,12 @@ L_ir8621_2:
     mov r11, [rsp + 32]
     add [rel l2s_vars + 728], r11
     cmp qword [rsp + 32], 0
-    je L_ir8621_4
-L_ir8621_25:
+    je L_ir8622_4
+L_ir8622_25:
     mov r11, [rsp + 96]
     cmp r11, 1
-    jne L_ir8621_4
-L_ir8621_3:
+    jne L_ir8622_4
+L_ir8622_3:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov word [rax], 10272
@@ -1159031,15 +1159467,15 @@ L_ir8621_3:
     mov rsi, [rsp + 72]
     call wr_s_3d
     test rax, rax
-    je L_ir8621_6
-L_ir8621_5:
-    lea rcx, [rel S7389]
+    je L_ir8622_6
+L_ir8622_5:
+    lea rcx, [rel S7391]
     mov rsi, rcx
     mov r14, 25
-    jmp L_ir8621_7
-L_ir8621_6:
-    lea rcx, [rel S7390]
-    lea rsi, [rel S7391]
+    jmp L_ir8622_7
+L_ir8622_6:
+    lea rcx, [rel S7392]
+    lea rsi, [rel S7393]
     mov r11, [rsp + 64]
     test r11, r11
     cmove rcx, rsi
@@ -1159049,14 +1159485,14 @@ L_ir8621_6:
     cmovne rsi, r15
     mov r14, rsi
     mov rsi, rcx
-L_ir8621_7:
+L_ir8622_7:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, r14
     call wr_memmove
     add [rel l2s_vars + 728], r14
-L_ir8621_4:
+L_ir8622_4:
     mov rax, [rel l2s_vars + 0x3180]
     lea r14, [rax + r10]
     mov rcx, [rel l2s_vars + 728]
@@ -1159095,36 +1159531,36 @@ L_ir8621_4:
     mov [rel l2s_vars + 2104], rcx
     mov r11, [rsp + 96]
     cmp r11, 1
-    jne L_ir8621_11
-L_ir8621_12:
+    jne L_ir8622_11
+L_ir8622_12:
     mov r11, [rsp + 16]
     test r11, r11
-    jle L_ir8621_12_1
+    jle L_ir8622_12_1
     mov rcx, [rsp + 24]
     mov rsi, [rsp + 16]
     xor edi, edi
     align 32
-L_ir8621_13:
+L_ir8622_13:
     movzx r8, byte [rcx]
 ;@
     cmp r8, 192
-    jge L_ir8621_16
+    jge L_ir8622_16
     mov r8, 1
 ;@
-    jmp L_ir8621_17
-L_ir8621_16:
+    jmp L_ir8622_17
+L_ir8622_16:
 ;@
     cmp r8, 224
-    jge L_ir8621_19
+    jge L_ir8622_19
     mov r8, 2
 ;@
-    jmp L_ir8621_17
-L_ir8621_19:
+    jmp L_ir8622_17
+L_ir8622_19:
 ;@
     cmp r8, 240
-    jge L_ir8621_19_1
+    jge L_ir8622_19_1
     mov r8, 3
-L_ir8621_17:
+L_ir8622_17:
     cmp r8, rsi
     cmovg r8, rsi
     add rcx, r8
@@ -1159132,9 +1159568,9 @@ L_ir8621_17:
     add rdi, 1
 ;@
     test rsi, rsi
-    jg L_ir8621_13
+    jg L_ir8622_13
     mov rcx, rdi
-L_ir8621_14:
+L_ir8622_14:
     mov rdi, 1
     mov rsi, [rsp + 56]
     mov rdx, [rsp + 48]
@@ -1159147,20 +1159583,20 @@ L_ir8621_14:
     pop r14
     pop rbx
     ret
-L_ir8621_11:
+L_ir8622_11:
     mov r11, [rsp + 96]
     cmp r11, 2
-    jne L_ir8621_11_1
-L_ir8621_26:
+    jne L_ir8622_11_1
+L_ir8622_26:
     cmp qword [rsp + 32], 0
-    je L_ir8621_23
+    je L_ir8622_23
     mov rax, 1
     add r12, 64
     add rsp, 128
     pop r14
     pop rbx
     ret
-L_ir8621_23:
+L_ir8622_23:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1159212,20 +1159648,20 @@ L_ir8621_23:
     pop r14
     pop rbx
     ret
-L_ir8621_0_1:
+L_ir8622_0_1:
     xor eax, eax
     add r12, 64
     add rsp, 128
     pop r14
     pop rbx
     ret
-L_ir8621_12_1:
+L_ir8622_12_1:
     xor ecx, ecx
-    jmp L_ir8621_14
-L_ir8621_19_1:
+    jmp L_ir8622_14
+L_ir8622_19_1:
     mov r8, 4
-    jmp L_ir8621_17
-L_ir8621_11_1:
+    jmp L_ir8622_17
+L_ir8622_11_1:
     mov rax, 1
     add r12, 64
     add rsp, 128
@@ -1159238,7 +1159674,7 @@ wr_hab_2dfor_2dtell:
     sub rsp, 48
     mov [rsp + 0], rdi
     mov [rsp + 8], rsi
-L_ir8623_0:
+L_ir8624_0:
     mov r10, [rel l2s_vars + 728]
     mov [rsp + 16], r10
     mov rax, [rel l2s_vars + 0x3180]
@@ -1159252,8 +1159688,8 @@ L_ir8623_0:
     mov rcx, [r15 + 24]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8623_2
-L_ir8623_1:
+    jne L_ir8624_2
+L_ir8624_1:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1159261,20 +1159697,20 @@ L_ir8623_1:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8623_3
-L_ir8623_2:
+    jmp L_ir8624_3
+L_ir8624_2:
     test rcx, rcx
-    jge L_ir8623_5
-L_ir8623_4:
+    jge L_ir8624_5
+L_ir8624_4:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8623_5:
+L_ir8624_5:
     cmp rcx, 9
-    jle L_ir8623_7
-L_ir8623_6:
+    jle L_ir8624_7
+L_ir8624_6:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1159283,7 +1159719,7 @@ L_ir8623_6:
     call wr_tb_2dudec
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
-L_ir8623_7:
+L_ir8624_7:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1159299,7 +1159735,7 @@ L_ir8623_7:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8623_3:
+L_ir8624_3:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 58
@@ -1159308,8 +1159744,8 @@ L_ir8623_3:
     mov rcx, [r15 + 32]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8623_9
-L_ir8623_8:
+    jne L_ir8624_9
+L_ir8624_8:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1159317,20 +1159753,20 @@ L_ir8623_8:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8623_10
-L_ir8623_9:
+    jmp L_ir8624_10
+L_ir8624_9:
     test rcx, rcx
-    jge L_ir8623_12
-L_ir8623_11:
+    jge L_ir8624_12
+L_ir8624_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8623_12:
+L_ir8624_12:
     cmp rcx, 9
-    jle L_ir8623_14
-L_ir8623_13:
+    jle L_ir8624_14
+L_ir8624_13:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1159339,7 +1159775,7 @@ L_ir8623_13:
     call wr_tb_2dudec
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
-L_ir8623_14:
+L_ir8624_14:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1159355,8 +1159791,8 @@ L_ir8623_14:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8623_10:
-    lea rsi, [rel S7393]
+L_ir8624_10:
+    lea rsi, [rel S7395]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159412,8 +1159848,8 @@ L_ir8623_10:
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
     cmp qword [rsp + 0], 0
-    je L_ir8623_10_1
-L_ir8623_15:
+    je L_ir8624_10_1
+L_ir8624_15:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1159471,7 +1159907,7 @@ L_ir8623_15:
     pop r14
     pop rbx
     jmp wr_fix_2das_2b
-L_ir8623_10_1:
+L_ir8624_10_1:
     add rsp, 48
     pop r14
     pop rbx
@@ -1159479,7 +1159915,7 @@ L_ir8623_10_1:
 w_hab_2dleaves:
     sub rsp, 8
     mov rbx, [r12 + 0]
-L_ir8624_0:
+L_ir8625_0:
     call wr_kd_2dinit
     mov [rsp + 0], rbx
     call w_fx_2dread
@@ -1159487,87 +1159923,87 @@ L_ir8624_0:
     mov rcx, [rel l2s_vars + 2696]
     mov rsi, [rel l2s_vars + 2704]
     test rcx, rcx
-    je L_ir8624_0_1
-L_ir8624_27:
+    je L_ir8625_0_1
+L_ir8625_27:
     test rsi, rsi
-    jle L_ir8624_27_1
-L_ir8624_2:
+    jle L_ir8625_27_1
+L_ir8625_2:
     mov rcx, [rel l2s_vars + 2728]
     test rcx, rcx
-    je L_ir8624_4
-L_ir8624_3:
+    je L_ir8625_4
+L_ir8625_3:
     mov rcx, [rel l2s_vars + 2728]
     mov rsi, rcx
     add rsi, qword [rel l2s_vars + 2736]
     cmp rsi, rcx
-    jle L_ir8624_3_1
+    jle L_ir8625_3_1
     mov rdi, rsi
     align 32
-L_ir8624_6:
+L_ir8625_6:
     lea r8, [rdi - 1]
     movzx r9, byte [r8]
 ;@
     cmp r9, 124
-    je L_ir8624_9
-L_ir8624_28:
+    je L_ir8625_9
+L_ir8625_28:
 ;@
     cmp r9, 44
-    je L_ir8624_9
-L_ir8624_8:
+    je L_ir8625_9
+L_ir8625_8:
 ;@
     cmp r8, rcx
-    jg L_ir8624_8_0
+    jg L_ir8625_8_0
     mov rdi, r8
-L_ir8624_9:
+L_ir8625_9:
     cmp rdi, rsi
-    jge L_ir8624_9_1
+    jge L_ir8625_9_1
     align 32
-L_ir8624_10:
+L_ir8625_10:
     cmp byte [rdi], 58
 ;@
-    je L_ir8624_11
-L_ir8624_12:
+    je L_ir8625_11
+L_ir8625_12:
     add rdi, 1
 ;@
     cmp rdi, rsi
-    jl L_ir8624_10
+    jl L_ir8625_10
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_11:
+L_ir8625_11:
     cmp rdi, rsi
-    jl L_ir8624_14
+    jl L_ir8625_14
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_14:
+L_ir8625_14:
     add rdi, 1
     cmp rdi, rsi
-    jge L_ir8624_14_1
+    jge L_ir8625_14_1
     mov rcx, rdi
     align 32
-L_ir8624_16:
+L_ir8625_16:
     movzx r8, byte [rcx]
 ;@
     cmp r8, 32
-    jle L_ir8624_17
-L_ir8624_29:
+    jle L_ir8625_17
+L_ir8625_29:
 ;@
     cmp r8, 58
-    je L_ir8624_17
-L_ir8624_18:
+    je L_ir8625_17
+L_ir8625_18:
     add rcx, 1
 ;@
     cmp rcx, rsi
-    jl L_ir8624_16
-L_ir8624_17:
+    jl L_ir8625_16
+L_ir8625_17:
     sub rcx, rdi
     mov rdx, rdi
     mov rsi, rcx
-    jmp L_ir8624_19
-L_ir8624_4:
+    jmp L_ir8625_19
+L_ir8625_4:
     mov rax, [rel l2s_vars + 0x3000]
     mov rcx, rbx
     sub rcx, rax
@@ -1159583,32 +1160019,32 @@ L_ir8624_4:
     setle r11b
     or sil, r11b
     mov rdi, [rel l2s_vars + 19088]
-    je L_ir8624_30
+    je L_ir8625_30
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_30:
+L_ir8625_30:
     test rdi, rdi
-    je L_ir8624_30_1
-L_ir8624_21:
+    je L_ir8625_30_1
+L_ir8625_21:
     mov rsi, [rel l2s_vars + 19088]
     mov rsi, [rsi + rcx * 8]
     test rsi, rsi
-    je L_ir8624_21_1
-L_ir8624_24:
+    je L_ir8625_21_1
+L_ir8625_24:
     mov rsi, [rsi + 24]
     mov rcx, [rsi + 56]
     mov rsi, [rsi + 64]
     mov rdx, rcx
-L_ir8624_19:
+L_ir8625_19:
     test rsi, rsi
-    jg L_ir8624_26
+    jg L_ir8625_26
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_26:
+L_ir8625_26:
     mov rax, [rel l2s_vars + 0x3000]
     sub rbx, rax
     mov rax, rbx
@@ -1159628,36 +1160064,36 @@ L_ir8624_26:
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_0_1:
+L_ir8625_0_1:
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_27_1:
+L_ir8625_27_1:
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_3_1:
+L_ir8625_3_1:
     mov rdi, rsi
-    jmp L_ir8624_9
-L_ir8624_8_0:
+    jmp L_ir8625_9
+L_ir8625_8_0:
     mov rdi, r8
-    jmp L_ir8624_6
-L_ir8624_9_1:
+    jmp L_ir8625_6
+L_ir8625_9_1:
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_14_1:
+L_ir8625_14_1:
     mov rcx, rdi
-    jmp L_ir8624_17
-L_ir8624_30_1:
+    jmp L_ir8625_17
+L_ir8625_30_1:
     mov qword [r12 + -8], 0
     sub r12, 8
     add rsp, 8
     ret
-L_ir8624_21_1:
+L_ir8625_21_1:
     mov [r12 + -8], rsi
     sub r12, 8
     add rsp, 8
@@ -1159673,15 +1160109,15 @@ w_hab_2dword_2daccess:
     mov rcx, [r12 + 24]
     mov r15, [r12 + 32]
     mov [rsp + 32], r15
-L_ir8625_0:
+L_ir8626_0:
     mov r15, [rsp + 16]
     mov rsi, [r15 + 32]
     cmp rsi, 1
-    je L_ir8625_1
-L_ir8625_57:
+    je L_ir8626_1
+L_ir8626_57:
     cmp rsi, 4
-    jne L_ir8625_2
-L_ir8625_1:
+    jne L_ir8626_2
+L_ir8626_1:
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1159711,8 +1160147,8 @@ L_ir8625_1:
     mov r15, [rsp + 32]
     movzx rdi, byte [r15 + rcx - 1]
     cmp rdi, 64
-    jne L_ir8625_4
-L_ir8625_3:
+    jne L_ir8626_4
+L_ir8626_3:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 1953067639
@@ -1159735,34 +1160171,34 @@ L_ir8625_3:
     mov byte [rax + rdi], 96
     add qword [rel l2s_vars + 728], 1
     cmp qword [rsp + 8], 0
-    je L_ir8625_17
-L_ir8625_7:
+    je L_ir8626_17
+L_ir8626_7:
     test rcx, rcx
-    jle L_ir8625_7_1
+    jle L_ir8626_7_1
     mov rbx, [rsp + 32]
     xor edi, edi
     align 32
-L_ir8625_8:
+L_ir8626_8:
     movzx r8, byte [rbx]
 ;@
     cmp r8, 192
-    jge L_ir8625_11
+    jge L_ir8626_11
     mov r8, 1
 ;@
-    jmp L_ir8625_12
-L_ir8625_11:
+    jmp L_ir8626_12
+L_ir8626_11:
 ;@
     cmp r8, 224
-    jge L_ir8625_14
+    jge L_ir8626_14
     mov r8, 2
 ;@
-    jmp L_ir8625_12
-L_ir8625_14:
+    jmp L_ir8626_12
+L_ir8626_14:
 ;@
     cmp r8, 240
-    jge L_ir8625_14_1
+    jge L_ir8626_14_1
     mov r8, 3
-L_ir8625_12:
+L_ir8626_12:
     cmp r8, rcx
     cmovg r8, rcx
     add rbx, r8
@@ -1159770,9 +1160206,9 @@ L_ir8625_12:
     add rdi, 1
 ;@
     test rcx, rcx
-    jg L_ir8625_8
+    jg L_ir8626_8
     mov rcx, rdi
-L_ir8625_9:
+L_ir8626_9:
     mov r15, [rsp + 16]
     mov rbx, [r15 + 8]
     mov rdx, [r15]
@@ -1159782,9 +1160218,9 @@ L_ir8625_9:
     mov r9, [rsp + 8]
     call wr_fix_2das_2b
     mov rsi, [rsp + 40]
-    jmp L_ir8625_17
-L_ir8625_4:
-    lea rbx, [rel S7396]
+    jmp L_ir8626_17
+L_ir8626_4:
+    lea rbx, [rel S7398]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159793,7 +1160229,7 @@ L_ir8625_4:
     call wr_memmove
     mov rsi, [rsp + 40]
     add qword [rel l2s_vars + 728], 35
-L_ir8625_17:
+L_ir8626_17:
     mov rax, [rel l2s_vars + 0x3180]
     lea rbx, [rax + rsi]
     mov rcx, [rel l2s_vars + 728]
@@ -1159830,13 +1160266,13 @@ L_ir8625_17:
     add r12, 32
     add rsp, 56
     ret
-L_ir8625_2:
+L_ir8626_2:
     test rsi, rsi
-    je L_ir8625_19
-L_ir8625_58:
+    je L_ir8626_19
+L_ir8626_58:
     cmp rsi, 2
-    jne L_ir8625_58_1
-L_ir8625_19:
+    jne L_ir8626_58_1
+L_ir8626_19:
     mov r11, [rsp + 16]
     mov [r12 + 32], r11
     mov [rsp + 24], rcx
@@ -1159845,43 +1160281,43 @@ L_ir8625_19:
     mov rcx, [rsp + 24]
     mov rsi, [r12 + 0]
     test rsi, rsi
-    je L_ir8625_27
+    je L_ir8626_27
     mov rdi, rsi
-L_ir8625_22:
+L_ir8626_22:
     imul rdi, rdi, 104
     mov r8, [rel kd_2dtab_global]
     cmp qword [rdi + r8 + 16], 4
-    jne L_ir8625_24
-L_ir8625_23:
+    jne L_ir8626_24
+L_ir8626_23:
     mov r8, [rel kd_2dtab_global]
     mov rdi, [rdi + r8 + 24]
     imul rdi, rdi, 104
     mov r8, [rel kd_2dtab_global]
     cmp qword [rdi + r8 + 16], 4
-    je L_ir8625_23
-L_ir8625_24:
+    je L_ir8626_23
+L_ir8626_24:
     mov r8, [rel kd_2dtab_global]
     mov rdi, [rdi + r8 + 16]
     test rdi, rdi
-    je L_ir8625_27
-L_ir8625_60:
+    je L_ir8626_27
+L_ir8626_60:
     cmp rdi, 2
-    je L_ir8625_27
-L_ir8625_59:
+    je L_ir8626_27
+L_ir8626_59:
     cmp rdi, 5
-    je L_ir8625_27
-L_ir8625_26:
+    je L_ir8626_27
+L_ir8626_26:
     imul r10, rsi, 104
     mov rsi, [rel kd_2dtab_global]
     mov rsi, [r10 + rsi + 32]
     mov r15, [rsp + 32]
     movzx rdi, byte [r15 + rcx - 1]
     cmp rdi, 64
-    jne L_ir8625_26_1
-L_ir8625_61:
+    jne L_ir8626_26_1
+L_ir8626_61:
     cmp rsi, 1
-    jne L_ir8625_61_1
-L_ir8625_29:
+    jne L_ir8626_61_1
+L_ir8626_29:
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1159945,7 +1160381,7 @@ L_ir8625_29:
     mov rsi, rbx
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rbx, [rel S7397]
+    lea rbx, [rel S7399]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159992,32 +1160428,32 @@ L_ir8625_29:
     mov rbx, [r15]
     mov rsi, [r15 + 8]
     test rcx, rcx
-    jle L_ir8625_29_1
+    jle L_ir8626_29_1
     mov rdi, rcx
     xor r8d, r8d
     mov rcx, [rsp + 32]
     align 32
-L_ir8625_34:
+L_ir8626_34:
     movzx r9, byte [rcx]
 ;@
     cmp r9, 192
-    jge L_ir8625_37
+    jge L_ir8626_37
     mov r9, 1
 ;@
-    jmp L_ir8625_38
-L_ir8625_37:
+    jmp L_ir8626_38
+L_ir8626_37:
 ;@
     cmp r9, 224
-    jge L_ir8625_40
+    jge L_ir8626_40
     mov r9, 2
 ;@
-    jmp L_ir8625_38
-L_ir8625_40:
+    jmp L_ir8626_38
+L_ir8626_40:
 ;@
     cmp r9, 240
-    jge L_ir8625_40_1
+    jge L_ir8626_40_1
     mov r9, 3
-L_ir8625_38:
+L_ir8626_38:
     cmp r9, rdi
     cmovg r9, rdi
     add rcx, r9
@@ -1160025,8 +1160461,8 @@ L_ir8625_38:
     add r8, 1
 ;@
     test rdi, rdi
-    jg L_ir8625_34
-L_ir8625_35:
+    jg L_ir8626_34
+L_ir8626_35:
     mov r11, [rsp + 48]
     mov [r12 + 0], r11
     mov [r12 + -8], r10
@@ -1160041,8 +1160477,8 @@ L_ir8625_35:
     call w_hab_2dtell
     mov rbx, [rel fg_2dn_global]
     test rbx, rbx
-    je L_ir8625_35_1
-L_ir8625_43:
+    je L_ir8626_35_1
+L_ir8626_43:
     mov rbx, -1
     add rbx, qword [rel fg_2dn_global]
     lea rbx, [rbx + rbx*2]
@@ -1160052,7 +1160488,7 @@ L_ir8625_43:
     mov qword [r12 + 0], 1
     add rsp, 56
     ret
-L_ir8625_27:
+L_ir8626_27:
     mov rdi, rcx
     mov rsi, [rsp + 32]
     call wr_hab_2dbase
@@ -1160094,32 +1160530,32 @@ L_ir8625_27:
     mov rsi, [rsi]
     lea rbx, [rel S15]
     test rcx, rcx
-    jle L_ir8625_27_1
+    jle L_ir8626_27_1
     mov rdi, rcx
     xor r8d, r8d
     mov rcx, [rsp + 32]
     align 32
-L_ir8625_46:
+L_ir8626_46:
     movzx r9, byte [rcx]
 ;@
     cmp r9, 192
-    jge L_ir8625_49
+    jge L_ir8626_49
     mov r9, 1
 ;@
-    jmp L_ir8625_50
-L_ir8625_49:
+    jmp L_ir8626_50
+L_ir8626_49:
 ;@
     cmp r9, 224
-    jge L_ir8625_52
+    jge L_ir8626_52
     mov r9, 2
 ;@
-    jmp L_ir8625_50
-L_ir8625_52:
+    jmp L_ir8626_50
+L_ir8626_52:
 ;@
     cmp r9, 240
-    jge L_ir8625_52_1
+    jge L_ir8626_52_1
     mov r9, 3
-L_ir8625_50:
+L_ir8626_50:
     cmp r9, rdi
     cmovg r9, rdi
     add rcx, r9
@@ -1160127,8 +1160563,8 @@ L_ir8625_50:
     add r8, 1
 ;@
     test rdi, rdi
-    jg L_ir8625_46
-L_ir8625_47:
+    jg L_ir8626_46
+L_ir8626_47:
     mov [r12 + 0], rbx
     mov qword [r12 + -8], 0
     mov r11, [rsp + 48]
@@ -1160143,8 +1160579,8 @@ L_ir8625_47:
     call w_hab_2dtell
     mov rbx, [rel fg_2dn_global]
     test rbx, rbx
-    je L_ir8625_47_1
-L_ir8625_55:
+    je L_ir8626_47_1
+L_ir8626_55:
     mov rbx, -1
     add rbx, qword [rel fg_2dn_global]
     lea rbx, [rbx + rbx*2]
@@ -1160154,42 +1160590,42 @@ L_ir8625_55:
     mov qword [r12 + 0], 1
     add rsp, 56
     ret
-L_ir8625_7_1:
+L_ir8626_7_1:
     xor ecx, ecx
-    jmp L_ir8625_9
-L_ir8625_14_1:
+    jmp L_ir8626_9
+L_ir8626_14_1:
     mov r8, 4
-    jmp L_ir8625_12
-L_ir8625_58_1:
+    jmp L_ir8626_12
+L_ir8626_58_1:
     mov qword [r12 + 32], 0
     add r12, 32
     add rsp, 56
     ret
-L_ir8625_26_1:
+L_ir8626_26_1:
     mov qword [r12 + 0], 0
     add rsp, 56
     ret
-L_ir8625_61_1:
+L_ir8626_61_1:
     mov qword [r12 + 0], 0
     add rsp, 56
     ret
-L_ir8625_29_1:
+L_ir8626_29_1:
     xor r8d, r8d
-    jmp L_ir8625_35
-L_ir8625_40_1:
+    jmp L_ir8626_35
+L_ir8626_40_1:
     mov r9, 4
-    jmp L_ir8625_38
-L_ir8625_35_1:
+    jmp L_ir8626_38
+L_ir8626_35_1:
     mov qword [r12 + 0], 1
     add rsp, 56
     ret
-L_ir8625_27_1:
+L_ir8626_27_1:
     xor r8d, r8d
-    jmp L_ir8625_47
-L_ir8625_52_1:
+    jmp L_ir8626_47
+L_ir8626_52_1:
     mov r9, 4
-    jmp L_ir8625_50
-L_ir8625_47_1:
+    jmp L_ir8626_50
+L_ir8626_47_1:
     mov qword [r12 + 0], 1
     add rsp, 56
     ret
@@ -1160199,16 +1160635,16 @@ wr_hab_2ddot:
     sub rsp, 56
     mov [rsp + 0], rdi
     mov [rsp + 8], rsi
-L_ir8627_0:
+L_ir8628_0:
     mov r11, [rsp + 8]
     test r11, r11
-    jg L_ir8627_2
+    jg L_ir8628_2
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_2:
+L_ir8628_2:
     mov rcx, [rel l2s_vars + 24]
     mov rcx, [rcx + 8]
     mov rsi, [rel l2s_vars + 24]
@@ -1160221,105 +1160657,105 @@ L_ir8627_2:
     call w_source_2dline
     mov rcx, [r12 + 0]
     test rcx, rcx
-    jne L_ir8627_4
-L_ir8627_3:
+    jne L_ir8628_4
+L_ir8628_3:
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_4:
+L_ir8628_4:
     mov rcx, [r12 + 8]
     mov rsi, [r12 + 16]
     mov rdi, [rsp + 0]
     add rdi, -1
     test rdi, rdi
-    jle L_ir8627_4_1
+    jle L_ir8628_4_1
     xor r8d, r8d
     align 32
-L_ir8627_5:
+L_ir8628_5:
 ;@
     cmp r8, rcx
-    jge L_ir8627_8
-L_ir8627_7:
+    jge L_ir8628_8
+L_ir8628_7:
     movzx r9, byte [rsi + r8]
 ;@
     cmp r9, 192
-    jge L_ir8627_10
+    jge L_ir8628_10
     mov r9, 1
 ;@
-    jmp L_ir8627_11
-L_ir8627_10:
+    jmp L_ir8628_11
+L_ir8628_10:
 ;@
     cmp r9, 224
-    jge L_ir8627_13
+    jge L_ir8628_13
     mov r9, 2
 ;@
-    jmp L_ir8627_11
-L_ir8627_13:
+    jmp L_ir8628_11
+L_ir8628_13:
 ;@
     cmp r9, 240
-    jge L_ir8627_13_1
+    jge L_ir8628_13_1
     mov r9, 3
-L_ir8627_11:
+L_ir8628_11:
     add r8, r9
-L_ir8627_8:
+L_ir8628_8:
 ;@
     add rdi, -1
-    jne L_ir8627_5
-L_ir8627_6:
+    jne L_ir8628_5
+L_ir8628_6:
     cmp r8, rcx
     cmovg r8, rcx
     lea r14, [rsi + r8]
     mov r9, rcx
     sub r9, r8
     cmp r9, 3
-    jge L_ir8627_17
+    jge L_ir8628_17
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_17:
-    lea rdi, [rel S7398]
+L_ir8628_17:
+    lea rdi, [rel S7400]
     mov rdx, 2
     mov rcx, 2
     mov rsi, r14
     call wr_s_3d
     test rax, rax
-    je L_ir8627_17_1
-L_ir8627_20:
+    je L_ir8628_17_1
+L_ir8628_20:
     cmp r9, 2
-    jle L_ir8627_20_1
+    jle L_ir8628_20_1
     mov rcx, 2
     align 32
-L_ir8627_21:
+L_ir8628_21:
     cmp byte [r14 + rcx], 34
 ;@
-    je L_ir8627_22
-L_ir8627_23:
+    je L_ir8628_22
+L_ir8628_23:
     add rcx, 1
 ;@
     cmp rcx, r9
-    jl L_ir8627_21
+    jl L_ir8628_21
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_22:
+L_ir8628_22:
     cmp rcx, r9
-    jl L_ir8627_25
+    jl L_ir8628_25
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_25:
+L_ir8628_25:
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1160328,8 +1160764,8 @@ L_ir8627_25:
     lea rdi, [r14 + 2]
     lea r8, [rcx - 2]
     test r8, r8
-    jle L_ir8627_25_1
-L_ir8627_26:
+    jle L_ir8628_25_1
+L_ir8628_26:
     movzx r9, byte [rdi]
     lea rax, [r8 - 1]
     lea rdx, [rdi + 1]
@@ -1160339,7 +1160775,7 @@ L_ir8627_26:
     mov r9, r8
     cmove r9, rax
     mov r10, r9
-L_ir8627_27:
+L_ir8628_27:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov [rsp + 16], rcx
@@ -1160385,30 +1160821,30 @@ L_ir8627_27:
     lea rsi, [rel S15]
     add rcx, 1
     test rcx, rcx
-    jle L_ir8627_27_1
+    jle L_ir8628_27_1
     xor r8d, r8d
     align 32
-L_ir8627_31:
+L_ir8628_31:
     movzx r9, byte [r14]
 ;@
     cmp r9, 192
-    jge L_ir8627_34
+    jge L_ir8628_34
     mov r9, 1
 ;@
-    jmp L_ir8627_35
-L_ir8627_34:
+    jmp L_ir8628_35
+L_ir8628_34:
 ;@
     cmp r9, 224
-    jge L_ir8627_37
+    jge L_ir8628_37
     mov r9, 2
 ;@
-    jmp L_ir8627_35
-L_ir8627_37:
+    jmp L_ir8628_35
+L_ir8628_37:
 ;@
     cmp r9, 240
-    jge L_ir8627_37_1
+    jge L_ir8628_37_1
     mov r9, 3
-L_ir8627_35:
+L_ir8628_35:
     cmp r9, rcx
     cmovg r9, rcx
     add r14, r9
@@ -1160416,8 +1160852,8 @@ L_ir8627_35:
     add r8, 1
 ;@
     test rcx, rcx
-    jg L_ir8627_31
-L_ir8627_32:
+    jg L_ir8628_31
+L_ir8628_32:
     mov [r12 + 16], rsi
     mov qword [r12 + 8], 0
     mov [r12 + 0], rbx
@@ -1160435,44 +1160871,44 @@ L_ir8627_32:
     pop r14
     pop rbx
     ret
-L_ir8627_4_1:
+L_ir8628_4_1:
     xor r8d, r8d
-    jmp L_ir8627_6
-L_ir8627_13_1:
+    jmp L_ir8628_6
+L_ir8628_13_1:
     mov r9, 4
-    jmp L_ir8627_11
-L_ir8627_17_1:
+    jmp L_ir8628_11
+L_ir8628_17_1:
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_20_1:
+L_ir8628_20_1:
     xor eax, eax
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8627_25_1:
+L_ir8628_25_1:
     mov r10, r8
-    jmp L_ir8627_27
-L_ir8627_27_1:
+    jmp L_ir8628_27
+L_ir8628_27_1:
     xor r8d, r8d
-    jmp L_ir8627_32
-L_ir8627_37_1:
+    jmp L_ir8628_32
+L_ir8628_37_1:
     mov r9, 4
-    jmp L_ir8627_35
+    jmp L_ir8628_35
 wr_hab_2dand_3f:
     sub rsp, 8
-L_ir8628_0:
+L_ir8629_0:
     test rsi, rsi
-    jg L_ir8628_2
+    jg L_ir8629_2
     xor eax, eax
     add rsp, 8
     ret
-L_ir8628_2:
+L_ir8629_2:
     mov rcx, [rel l2s_vars + 24]
     mov rcx, [rcx + 8]
     mov r8, [rel l2s_vars + 24]
@@ -1160490,61 +1160926,61 @@ L_ir8628_2:
     mov rdi, [rsp + 0]
     mov rcx, [r12 + 0]
     test rcx, rcx
-    jne L_ir8628_4
-L_ir8628_3:
+    jne L_ir8629_4
+L_ir8629_3:
     xor eax, eax
     add r12, 24
     add rsp, 8
     ret
-L_ir8628_4:
+L_ir8629_4:
     mov rcx, [r12 + 8]
     mov rsi, [r12 + 16]
     add rdi, -1
     test rdi, rdi
-    jle L_ir8628_4_1
+    jle L_ir8629_4_1
     xor r8d, r8d
     align 32
-L_ir8628_5:
+L_ir8629_5:
 ;@
     cmp r8, rcx
-    jge L_ir8628_8
-L_ir8628_7:
+    jge L_ir8629_8
+L_ir8629_7:
     movzx r9, byte [rsi + r8]
 ;@
     cmp r9, 192
-    jge L_ir8628_10
+    jge L_ir8629_10
     mov r9, 1
 ;@
-    jmp L_ir8628_11
-L_ir8628_10:
+    jmp L_ir8629_11
+L_ir8629_10:
 ;@
     cmp r9, 224
-    jge L_ir8628_13
+    jge L_ir8629_13
     mov r9, 2
 ;@
-    jmp L_ir8628_11
-L_ir8628_13:
+    jmp L_ir8629_11
+L_ir8629_13:
 ;@
     cmp r9, 240
-    jge L_ir8628_13_1
+    jge L_ir8629_13_1
     mov r9, 3
-L_ir8628_11:
+L_ir8629_11:
     add r8, r9
-L_ir8628_8:
+L_ir8629_8:
 ;@
     add rdi, -1
-    jne L_ir8628_5
-L_ir8628_6:
+    jne L_ir8629_5
+L_ir8629_6:
     cmp r8, rcx
     cmovg r8, rcx
     sub rcx, r8
     cmp rcx, 2
-    jge L_ir8628_17
+    jge L_ir8629_17
     xor eax, eax
     add r12, 24
     add rsp, 8
     ret
-L_ir8628_17:
+L_ir8629_17:
     add rsi, r8
     lea rdi, [rel S2197]
     mov rdx, 2
@@ -1160553,12 +1160989,12 @@ L_ir8628_17:
     add r12, 24
     add rsp, 8
     ret
-L_ir8628_4_1:
+L_ir8629_4_1:
     xor r8d, r8d
-    jmp L_ir8628_6
-L_ir8628_13_1:
+    jmp L_ir8629_6
+L_ir8629_13_1:
     mov r9, 4
-    jmp L_ir8628_11
+    jmp L_ir8629_11
 w_hab_2dhelp:
     sub rsp, 64
     mov r15, [r12 + 0]
@@ -1160567,7 +1161003,7 @@ w_hab_2dhelp:
     mov [rsp + 8], r15
     mov r9, [r12 + 16]
     mov rbx, [r12 + 24]
-L_ir8629_0:
+L_ir8630_0:
     mov [rsp + 16], r9
     mov rdi, [rsp + 0]
     mov rsi, [rsp + 8]
@@ -1160576,19 +1161012,19 @@ L_ir8629_0:
     call wr_hab_2dold_2dtell
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8629_2
+    je L_ir8630_2
     mov qword [r12 + 24], 1
     add r12, 24
     add rsp, 64
     ret
-L_ir8629_2:
+L_ir8630_2:
     mov r10, [rel hb_2dn_global]
     test r10, r10
-    jle L_ir8629_11
+    jle L_ir8630_11
     mov rcx, r10
     xor esi, esi
     align 32
-L_ir8629_3:
+L_ir8630_3:
     mov rdi, r10
     sub rdi, rcx
     lea rdi, [rdi + rdi*4]
@@ -1160597,8 +1161033,8 @@ L_ir8629_3:
     mov r8, [rdi]
 ;@
     cmp r8, rbx
-    je L_ir8629_3_0
-L_ir8629_6:
+    je L_ir8630_3_0
+L_ir8630_6:
     mov rax, [rdi + 8]
     mov [rsp + 32], rcx
     mov [rsp + 40], rsi
@@ -1160613,26 +1161049,26 @@ L_ir8629_6:
     mov rdi, [rsp + 48]
 ;@
     test rax, rax
-    je L_ir8629_9
+    je L_ir8630_9
     mov rsi, rdi
-L_ir8629_9:
+L_ir8630_9:
 ;@
     add rcx, -1
-    jne L_ir8629_3
-L_ir8629_7:
+    jne L_ir8630_3
+L_ir8630_7:
     test rsi, rsi
-    je L_ir8629_11
-L_ir8629_10:
+    je L_ir8630_11
+L_ir8630_10:
     cmp qword [rsi + 16], 1
-    jne L_ir8629_13
-L_ir8629_12:
+    jne L_ir8630_13
+L_ir8630_12:
     mov rdi, [rsp + 8]
     call wr_hab_2dfor_2dtell
     mov qword [r12 + 24], 1
     add r12, 24
     add rsp, 64
     ret
-L_ir8629_13:
+L_ir8630_13:
     mov rdi, r9
     mov rsi, rbx
     call wr_hab_2dbase
@@ -1160677,30 +1161113,30 @@ L_ir8629_13:
     mov rdi, [rdi]
     lea rcx, [rel S15]
     test r9, r9
-    jle L_ir8629_13_1
+    jle L_ir8630_13_1
     xor esi, esi
     align 32
-L_ir8629_16:
+L_ir8630_16:
     movzx r8, byte [rbx]
 ;@
     cmp r8, 192
-    jge L_ir8629_19
+    jge L_ir8630_19
     mov r8, 1
 ;@
-    jmp L_ir8629_20
-L_ir8629_19:
+    jmp L_ir8630_20
+L_ir8630_19:
 ;@
     cmp r8, 224
-    jge L_ir8629_22
+    jge L_ir8630_22
     mov r8, 2
 ;@
-    jmp L_ir8629_20
-L_ir8629_22:
+    jmp L_ir8630_20
+L_ir8630_22:
 ;@
     cmp r8, 240
-    jge L_ir8629_22_1
+    jge L_ir8630_22_1
     mov r8, 3
-L_ir8629_20:
+L_ir8630_20:
     cmp r8, r9
     cmovg r8, r9
     add rbx, r8
@@ -1160708,8 +1161144,8 @@ L_ir8629_20:
     add rsi, 1
 ;@
     test r9, r9
-    jg L_ir8629_16
-L_ir8629_17:
+    jg L_ir8630_16
+L_ir8630_17:
     mov [r12 + 24], rcx
     mov qword [r12 + 16], 0
     mov [r12 + 8], r14
@@ -1160726,41 +1161162,41 @@ L_ir8629_17:
     add r12, 24
     add rsp, 64
     ret
-L_ir8629_11:
+L_ir8630_11:
     lea rdi, [rel S294]
     mov rdx, 1
     mov rcx, r9
     mov rsi, rbx
     call wr_s_3d
     test rax, rax
-    je L_ir8629_27
-L_ir8629_26:
+    je L_ir8630_27
+L_ir8630_26:
     mov rdi, [rsp + 0]
     mov rsi, [rsp + 8]
     call wr_hab_2ddot
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8629_27
+    je L_ir8630_27
     mov qword [r12 + 24], 1
     add r12, 24
     add rsp, 64
     ret
-L_ir8629_27:
+L_ir8630_27:
     lea rdi, [rel S2200]
     mov rdx, 1
     mov rcx, r9
     mov rsi, rbx
     call wr_s_3d
     test rax, rax
-    je L_ir8629_31
-L_ir8629_30:
+    je L_ir8630_31
+L_ir8630_30:
     mov rdi, [rsp + 0]
     mov rsi, [rsp + 8]
     call wr_hab_2dand_3f
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8629_31
-L_ir8629_32:
+    je L_ir8630_31
+L_ir8630_32:
     lea rbx, [rel S15]
     lea rcx, [rel S1139]
     mov [r12 + 24], rbx
@@ -1160775,21 +1161211,21 @@ L_ir8629_32:
     sub r12, 24
     add rsp, 64
     jmp w_hab_2dtell
-L_ir8629_31:
+L_ir8630_31:
     mov rdi, r9
     mov rsi, rbx
     call wr_hab_2dbase
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8629_37
-L_ir8629_34:
+    je L_ir8630_37
+L_ir8630_34:
     mov rcx, rax
     mov rsi, rbx
     call wr_find_2dname
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8629_37
-L_ir8629_36:
+    je L_ir8630_37
+L_ir8630_36:
     mov [r12 + 24], rbx
     mov [r12 + 16], r9
     mov [r12 + 8], rax
@@ -1160804,42 +1161240,42 @@ L_ir8629_36:
     mov rbx, [rsp + 24]
     mov rcx, [r12 + 0]
     test rcx, rcx
-    je L_ir8629_40
+    je L_ir8630_40
     mov qword [r12 + 0], 1
     add rsp, 64
     ret
-L_ir8629_40:
+L_ir8630_40:
     sub r12, 24
-L_ir8629_37:
+L_ir8630_37:
     mov rdi, r9
     mov rsi, rbx
     call wr_hab_2dword
     mov r9, [rsp + 16]
     test r9, r9
-    jle L_ir8629_37_1
+    jle L_ir8630_37_1
     xor edi, edi
     align 32
-L_ir8629_42:
+L_ir8630_42:
     movzx r8, byte [rbx]
 ;@
     cmp r8, 192
-    jge L_ir8629_45
+    jge L_ir8630_45
     mov r8, 1
 ;@
-    jmp L_ir8629_46
-L_ir8629_45:
+    jmp L_ir8630_46
+L_ir8630_45:
 ;@
     cmp r8, 224
-    jge L_ir8629_48
+    jge L_ir8630_48
     mov r8, 2
 ;@
-    jmp L_ir8629_46
-L_ir8629_48:
+    jmp L_ir8630_46
+L_ir8630_48:
 ;@
     cmp r8, 240
-    jge L_ir8629_48_1
+    jge L_ir8630_48_1
     mov r8, 3
-L_ir8629_46:
+L_ir8630_46:
     cmp r8, r9
     cmovg r8, r9
     add rbx, r8
@@ -1160847,8 +1161283,8 @@ L_ir8629_46:
     add rdi, 1
 ;@
     test r9, r9
-    jg L_ir8629_42
-L_ir8629_43:
+    jg L_ir8630_42
+L_ir8630_43:
     mov [r12 + 24], rax
     mov [r12 + 16], rdx
     mov [r12 + 8], rcx
@@ -1160861,21 +1161297,21 @@ L_ir8629_43:
     sub r12, 24
     add rsp, 64
     jmp w_hab_2dtell
-L_ir8629_3_0:
+L_ir8630_3_0:
     mov rsi, rdi
-    jmp L_ir8629_7
-L_ir8629_13_1:
+    jmp L_ir8630_7
+L_ir8630_13_1:
     xor esi, esi
-    jmp L_ir8629_17
-L_ir8629_22_1:
+    jmp L_ir8630_17
+L_ir8630_22_1:
     mov r8, 4
-    jmp L_ir8629_20
-L_ir8629_37_1:
+    jmp L_ir8630_20
+L_ir8630_37_1:
     xor edi, edi
-    jmp L_ir8629_43
-L_ir8629_48_1:
+    jmp L_ir8630_43
+L_ir8630_48_1:
     mov r8, 4
-    jmp L_ir8629_46
+    jmp L_ir8630_46
 wr_in_2ddir:
     push rbx
     push r14
@@ -1160884,7 +1161320,7 @@ wr_in_2ddir:
     mov rbx, rsi
     mov r14, rdx
     mov r10, rcx
-L_ir8630_0:
+L_ir8631_0:
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1160896,16 +1161332,16 @@ L_ir8630_0:
     mov rcx, [rsp + 8]
     add [rel l2s_vars + 728], r14
     test r14, r14
-    je L_ir8630_2
-L_ir8630_1:
+    je L_ir8631_2
+L_ir8631_1:
     cmp byte [r10 + r14 - 1], 47
-    je L_ir8630_2
-L_ir8630_3:
+    je L_ir8631_2
+L_ir8631_3:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 47
     add qword [rel l2s_vars + 728], 1
-L_ir8630_2:
+L_ir8631_2:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1160916,16 +1161352,16 @@ L_ir8630_2:
     mov r11, [rsp + 0]
     add [rel l2s_vars + 728], r11
     cmp [rel l2s_vars + 728], rcx
-    je L_ir8630_5
+    je L_ir8631_5
     mov rbx, rcx
-    jmp L_ir8630_6
-L_ir8630_5:
+    jmp L_ir8631_6
+L_ir8631_5:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 46
     add qword [rel l2s_vars + 728], 1
     mov rbx, rcx
-L_ir8630_6:
+L_ir8631_6:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 0
@@ -1160959,16 +1161395,16 @@ L_ir8630_6:
     syscall
     mov rbx, rax
     test rbx, rbx
-    jge L_ir8630_8
+    jge L_ir8631_8
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8630_8:
+L_ir8631_8:
     mov rax, [rel l2s_vars + 0x3348]
     lea r14, [rax + 8388608]
     align 16
-L_ir8630_9:
+L_ir8631_9:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, 1048576
@@ -1160978,10 +1161414,10 @@ L_ir8630_9:
     mov [rsp + 0], r8
 ;@
     test r8, r8
-    jle L_ir8630_12
+    jle L_ir8631_12
     xor r9d, r9d
     align 16
-L_ir8630_14:
+L_ir8631_14:
     lea r10, [r14 + r9]
     lea rdx, [r10 + 19]
     mov rsi, rdx
@@ -1160998,10 +1161434,10 @@ L_ir8630_14:
     add r9, r10
 ;@
     cmp r9, r8
-    jge L_ir8630_9
+    jge L_ir8631_9
 ;@
-    jmp L_ir8630_14
-L_ir8630_12:
+    jmp L_ir8631_14
+L_ir8631_12:
     mov rdi, rbx
     mov rax, 3
     syscall
@@ -1161012,11 +1161448,11 @@ L_ir8630_12:
 wr_in_2dfile:
     mov r9, rdi
     mov r10, rsi
-L_ir8631_0:
+L_ir8632_0:
     cmp r9, 4
-    jge L_ir8631_2
+    jge L_ir8632_2
     ret
-L_ir8631_2:
+L_ir8632_2:
     lea rsi, [r10 + r9]
     add rsi, -3
     lea rdi, [rel S319]
@@ -1161024,8 +1161460,8 @@ L_ir8631_2:
     mov rcx, 3
     call wr_s_3d
     test rax, rax
-    je L_ir8631_2_1
-L_ir8631_4:
+    je L_ir8632_2_1
+L_ir8632_4:
     push rbx
     push r14
     sub rsp, 8
@@ -1161039,31 +1161475,31 @@ L_ir8631_4:
     call wr_osa
     mov r10, rax
     cmp [rel in_2ddist_global], r10
-    jge L_ir8631_6
+    jge L_ir8632_6
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8631_6:
+L_ir8632_6:
     mov rcx, [rel in_2dbestn_global]
     cmp [rel in_2ddist_global], r10
-    jne L_ir8631_8
-L_ir8631_18:
+    jne L_ir8632_8
+L_ir8632_18:
     test rcx, rcx
-    je L_ir8631_8
-L_ir8631_7:
+    je L_ir8632_8
+L_ir8632_7:
     mov rdx, [rel in_2dbestn_global]
     mov rdi, [rel in_2dbest_global]
     mov rcx, rbx
     mov rsi, r14
     call wr_s_3d
     test rax, rax
-    je L_ir8631_10
+    je L_ir8632_10
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8631_10:
+L_ir8632_10:
     mov qword [rel in_2dtie_global], 1
     mov rcx, [rel in_2dbestn_global]
     mov rsi, rbx
@@ -1161080,14 +1161516,14 @@ L_ir8631_10:
     test rax, rax
     cmove rax, rcx
     test rax, rax
-    jge L_ir8631_10_0
-    jmp L_ir8631_15
-L_ir8631_8:
+    jge L_ir8632_10_0
+    jmp L_ir8632_15
+L_ir8632_8:
     cmp [rel in_2ddist_global], r10
-    jle L_ir8631_15
-L_ir8631_16:
+    jle L_ir8632_15
+L_ir8632_16:
     mov qword [rel in_2dtie_global], 0
-L_ir8631_15:
+L_ir8632_15:
     mov rdi, [rel in_2dbest_global]
     mov rcx, rbx
     mov rsi, r14
@@ -1161098,43 +1161534,43 @@ L_ir8631_15:
     pop r14
     pop rbx
     ret
-L_ir8631_2_1:
+L_ir8632_2_1:
     ret
-L_ir8631_10_0:
+L_ir8632_10_0:
     add rsp, 8
     pop r14
     pop rbx
     ret
 wr_import_2dnear:
-L_ir8632_0:
+L_ir8633_0:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 40]
     test rsi, rsi
-    je L_ir8632_0_1
+    je L_ir8633_0_1
     mov rdi, rsi
     align 32
-L_ir8632_3:
+L_ir8633_3:
     lea r8, [rdi - 1]
     cmp byte [rdi + rcx - 1], 47
 ;@
-    je L_ir8632_4
-L_ir8632_6:
+    je L_ir8633_4
+L_ir8633_6:
 ;@
     test r8, r8
-    jne L_ir8632_6_0
+    jne L_ir8633_6_0
     mov rdi, r8
-L_ir8632_4:
+L_ir8633_4:
     cmp rsi, rdi
     sete r11b
     movzx r8, r11b
     mov r9, rsi
     sub r9, rdi
     test r8, r8
-    je L_ir8632_29
+    je L_ir8633_29
     ret
-L_ir8632_29:
+L_ir8633_29:
     cmp r9, 60
-    jg L_ir8632_29_0
+    jg L_ir8633_29_0
     push rbx
     push r14
     sub rsp, 40
@@ -1161142,7 +1161578,7 @@ L_ir8632_29:
     mov [rsp + 0], rdi
     mov r10, r9
     mov rcx, rsi
-L_ir8632_8:
+L_ir8633_8:
     mov [rsp + 8], r10
     mov [rsp + 16], rcx
     mov rdi, 512
@@ -1161165,8 +1161601,8 @@ L_ir8632_8:
     mov rcx, [rsp + 16]
     add [rel l2s_vars + 728], r10
     cmp rcx, 3
-    jle L_ir8632_12
-L_ir8632_9:
+    jle L_ir8633_12
+L_ir8633_9:
     add rcx, rbx
     add rcx, -3
     lea rdi, [rel S319]
@@ -1161176,14 +1161612,14 @@ L_ir8632_9:
     call wr_s_3d
     mov rsi, [rsp + 24]
     test rax, rax
-    jne L_ir8632_13
-L_ir8632_12:
+    jne L_ir8633_13
+L_ir8633_12:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov word [rax], 29486
     mov byte [rax + 2], 108
     add qword [rel l2s_vars + 728], 3
-L_ir8632_13:
+L_ir8633_13:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rsi
     mov rcx, [rel l2s_vars + 728]
@@ -1161226,41 +1161662,41 @@ L_ir8632_13:
     cmovg rcx, r15
     mov [rel in_2ddist_global], rcx
     cmp byte [rbx], 47
-    jne L_ir8632_15
-L_ir8632_14:
+    jne L_ir8633_15
+L_ir8633_14:
     lea rcx, [rel S15]
     mov rdi, [rsp + 0]
     mov rsi, rbx
     xor edx, edx
     call wr_in_2ddir
-    jmp L_ir8632_16
-L_ir8632_15:
+    jmp L_ir8633_16
+L_ir8633_15:
     mov rcx, [rel l2s_vars + 24]
     test rcx, rcx
-    je L_ir8632_18
-L_ir8632_17:
+    je L_ir8633_18
+L_ir8633_17:
     mov rcx, [rel l2s_vars + 24]
     mov rcx, [rcx]
     mov rsi, [rel l2s_vars + 24]
     mov rsi, [rsi + 8]
     test rsi, rsi
-    je L_ir8632_17_1
+    je L_ir8633_17_1
     align 32
-L_ir8632_21:
+L_ir8633_21:
     lea rdi, [rsi - 1]
     cmp byte [rsi + rcx - 1], 47
 ;@
-    je L_ir8632_21_0
-L_ir8632_24:
+    je L_ir8633_21_0
+L_ir8633_24:
 ;@
     test rdi, rdi
-    jne L_ir8632_24_0
+    jne L_ir8633_24_0
     mov rdx, rdi
-L_ir8632_22:
+L_ir8633_22:
     mov rdi, [rsp + 0]
     mov rsi, rbx
     call wr_in_2ddir
-L_ir8632_18:
+L_ir8633_18:
     lea rcx, [rel S15]
     mov rdi, [rsp + 0]
     mov rsi, rbx
@@ -1161273,10 +1161709,10 @@ L_ir8632_18:
     call wr_in_2ddir
     mov r14, [rel l2s_vars + 312]
     test r14, r14
-    jle L_ir8632_16
+    jle L_ir8633_16
     mov rcx, r14
     align 16
-L_ir8632_25:
+L_ir8633_25:
     mov rsi, r14
     sub rsi, rcx
     mov rax, [rel l2s_vars + 0x3068]
@@ -1161292,12 +1161728,12 @@ L_ir8632_25:
     mov rcx, [rsp + 8]
 ;@
     add rcx, -1
-    jne L_ir8632_25
-L_ir8632_16:
+    jne L_ir8633_25
+L_ir8633_16:
     mov rcx, [rel in_2dbestn_global]
     test rcx, rcx
-    je L_ir8632_28
-L_ir8632_27:
+    je L_ir8633_28
+L_ir8633_27:
     cmp qword [rel in_2ddist_global], 0
     sete r11b
     movzx rcx, r11b
@@ -1161375,58 +1161811,58 @@ L_ir8632_27:
     add rcx, qword [rel l2s_vars + 2104]
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
-L_ir8632_28:
+L_ir8633_28:
     mov rdi, [rel in_2dbest_global]
     add rsp, 40
     pop r14
     pop rbx
     jmp wr_hfree
-L_ir8632_0_1:
+L_ir8633_0_1:
     mov rdi, rsi
-    jmp L_ir8632_4
-L_ir8632_6_0:
+    jmp L_ir8633_4
+L_ir8633_6_0:
     mov rdi, r8
-    jmp L_ir8632_3
-L_ir8632_29_0:
+    jmp L_ir8633_3
+L_ir8633_29_0:
     ret
-L_ir8632_17_1:
+L_ir8633_17_1:
     mov rdx, rsi
-    jmp L_ir8632_22
-L_ir8632_21_0:
+    jmp L_ir8633_22
+L_ir8633_21_0:
     mov rdx, rsi
-    jmp L_ir8632_22
-L_ir8632_24_0:
+    jmp L_ir8633_22
+L_ir8633_24_0:
     mov rsi, rdi
-    jmp L_ir8632_21
+    jmp L_ir8633_21
 wr_option_2dnear:
     mov r8, rdi
     mov r9, rsi
-L_ir8633_0:
+L_ir8634_0:
     mov rax, 61
     mov rcx, r8
     mov rdi, r9
     call wr_index_of_byte
     test rax, rax
-    jl L_ir8633_0_1
+    jl L_ir8634_0_1
     push rbx
     push r14
     sub rsp, 88
     mov [rsp + 0], rax
     mov [rsp + 8], r9
-L_ir8633_3:
+L_ir8634_3:
     call wr_options_names
     mov [rsp + 16], rax
     mov r11, [rsp + 0]
     cmp r11, 4
-    jge L_ir8633_5
-L_ir8633_4:
+    jge L_ir8634_5
+L_ir8634_4:
     lea rax, [rel S15]
     xor edx, edx
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8633_5:
+L_ir8634_5:
     mov rax, 6148914691236517206
     imul qword [rsp + 0]
     mov rsi, rdx
@@ -1161444,14 +1161880,14 @@ L_ir8633_5:
     sar r8, 1
     mov [rsp + 32], r8
     test r8, r8
-    jle L_ir8633_5_1
+    jle L_ir8634_5_1
     mov r9, rsi
     mov r10, [rsp + 24]
     xor eax, eax
     xor edx, edx
     mov rsi, r8
     align 16
-L_ir8633_6:
+L_ir8634_6:
     mov rdi, r8
     sub rdi, rsi
     shl rdi, 1
@@ -1161480,14 +1161916,14 @@ L_ir8633_6:
     mov rdx, [rsp + 72]
 ;@
     cmp rdi, r9
-    jge L_ir8633_9
+    jge L_ir8634_9
     mov r9, rdi
     mov r10, r14
     mov rax, rbx
     xor edx, edx
 ;@
-    jmp L_ir8633_10
-L_ir8633_9:
+    jmp L_ir8634_10
+L_ir8634_9:
     cmp rdi, r9
     sete r11b
     movzx rdi, r11b
@@ -1161495,13 +1161931,13 @@ L_ir8633_9:
     setne r11b
 ;@
     and dil, r11b
-    je L_ir8633_10
+    je L_ir8634_10
     mov rdx, 1
-L_ir8633_10:
+L_ir8634_10:
 ;@
     add rsi, -1
-    jne L_ir8633_6
-L_ir8633_7:
+    jne L_ir8634_6
+L_ir8634_7:
     test rdx, rdx
     mov rcx, r10
     cmovne rcx, [rsp + 24]
@@ -1161514,31 +1161950,31 @@ L_ir8633_7:
     pop r14
     pop rbx
     ret
-L_ir8633_0_1:
+L_ir8634_0_1:
     push rbx
     push r14
     sub rsp, 88
     mov [rsp + 0], r8
     mov [rsp + 8], r9
-    jmp L_ir8633_3
-L_ir8633_5_1:
+    jmp L_ir8634_3
+L_ir8634_5_1:
     mov r10, [rsp + 24]
     xor eax, eax
     xor edx, edx
-    jmp L_ir8633_7
+    jmp L_ir8634_7
 w_hab_2dend_2dfail:
     sub rsp, 24
-L_ir8634_0:
+L_ir8635_0:
     mov rbx, [rel hb_2dend_global]
     test rbx, rbx
-    je L_ir8634_0_1
-L_ir8634_2:
+    je L_ir8635_0_1
+L_ir8635_2:
     mov rbx, [rel l2s_vars + 2112]
     cmp [rel hb_2ddef_global], rbx
-    je L_ir8634_4
+    je L_ir8635_4
     add rsp, 24
     ret
-L_ir8634_4:
+L_ir8635_4:
     mov rbx, [rel hb_2dend_global]
     mov r14, [rel hb_2dendn_global]
     mov qword [rel hb_2dend_global], 0
@@ -1161546,10 +1161982,10 @@ L_ir8634_4:
     mov rsi, rbx
     call wr_find_2dname
     test rax, rax
-    je L_ir8634_6
+    je L_ir8635_6
     add rsp, 24
     ret
-L_ir8634_6:
+L_ir8635_6:
     mov r10, [rel l2s_vars + 728]
     lea rsi, [rel S2899]
     mov rax, [rel l2s_vars + 0x3180]
@@ -1161624,7 +1162060,7 @@ L_ir8634_6:
     mov [r12 + -40], rsi
     sub r12, 40
     call w_fail_2dat
-L_ir8634_0_1:
+L_ir8635_0_1:
     add rsp, 24
     ret
 w_nr_2dstart:
@@ -1161634,104 +1162070,104 @@ w_nr_2dstart:
     mov rcx, [r12 + 8]
     mov r15, [r12 + 16]
     mov [rsp + 8], r15
-L_ir8636_0:
+L_ir8637_0:
     cmp rcx, [rsp + 8]
-    jge L_ir8636_0_0
+    jge L_ir8637_0_0
     mov qword [r12 + 16], 0
     add r12, 16
     add rsp, 32
     ret
     align 16
-L_ir8636_2:
+L_ir8637_2:
 ;@
     cmp rcx, 1
-    jne L_ir8636_5
-L_ir8636_x17:
+    jne L_ir8637_5
+L_ir8637_x17:
     mov r9, rsi
     mov r10, rcx
-L_ir8636_4:
+L_ir8637_4:
     cmp qword [rsp + 0], 0
 ;@
-    je L_ir8636_7
-L_ir8636_6:
+    je L_ir8637_7
+L_ir8637_6:
     lea rdi, [rel S1149]
     cmp qword [r9], 3
 ;@
-    je L_ir8636_8
+    je L_ir8637_8
     mov rsi, r9
     mov rcx, r10
     mov rdi, [rsi]
     lea r11, [rdi - 1]
 ;@
     cmp r11, 15
-    ja L_ir8636_27_1
-    lea r15, [rel L_ir8636_jt5]
+    ja L_ir8637_27_1
+    lea r15, [rel L_ir8637_jt5]
     movsxd r11, dword [r15 + r11*4]
 ;@
     add r11, r15
     jmp r11
-L_ir8636_8:
+L_ir8637_8:
     mov rcx, [r9 + 16]
     mov rsi, [r9 + 8]
     mov rdx, 4
     call wr_s_3d
 ;@
-    jmp L_ir8636_11
-L_ir8636_7:
+    jmp L_ir8637_11
+L_ir8637_7:
     lea rdi, [rel S1146]
     cmp qword [r9], 3
 ;@
-    je L_ir8636_12
+    je L_ir8637_12
     mov rsi, r9
     mov rcx, r10
     mov rdi, [rsi]
     lea r11, [rdi - 1]
 ;@
     cmp r11, 15
-    ja L_ir8636_27_1
-    lea r15, [rel L_ir8636_jt5]
+    ja L_ir8637_27_1
+    lea r15, [rel L_ir8637_jt5]
     movsxd r11, dword [r15 + r11*4]
 ;@
     add r11, r15
     jmp r11
-L_ir8636_12:
+L_ir8637_12:
     mov rcx, [r9 + 16]
     mov rsi, [r9 + 8]
     mov rdx, 3
     call wr_s_3d
-L_ir8636_11:
+L_ir8637_11:
 ;@
     test rax, rax
-    jne L_ir8636_11_0
+    jne L_ir8637_11_0
     mov rsi, r9
     mov rcx, r10
-L_ir8636_5:
+L_ir8637_5:
     mov rdi, [rsi]
     lea r11, [rdi - 1]
 ;@
     cmp r11, 15
-    ja L_ir8636_27_1
-    lea r15, [rel L_ir8636_jt5]
+    ja L_ir8637_27_1
+    lea r15, [rel L_ir8637_jt5]
     movsxd r11, dword [r15 + r11*4]
 ;@
     add r11, r15
     jmp r11
     align 4
-L_ir8636_jt5:
-    dd L_ir8636_5_0 - L_ir8636_jt5, L_ir8636_24_0 - L_ir8636_jt5, L_ir8636_29 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5
-    dd L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_21_0 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_27_1 - L_ir8636_jt5, L_ir8636_18_0 - L_ir8636_jt5
-L_ir8636_29:
+L_ir8637_jt5:
+    dd L_ir8637_5_0 - L_ir8637_jt5, L_ir8637_24_0 - L_ir8637_jt5, L_ir8637_29 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5
+    dd L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_21_0 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_27_1 - L_ir8637_jt5, L_ir8637_18_0 - L_ir8637_jt5
+L_ir8637_29:
     mov rbx, [rsi + 8]
     mov r14, [rsi + 16]
     movzx rdi, byte [rbx]
 ;@
     cmp rdi, 95
-    jne L_ir8636_35
-L_ir8636_34:
+    jne L_ir8637_35
+L_ir8637_34:
 ;@
     cmp r14, 5
-    jle L_ir8636_34_1
-L_ir8636_36:
+    jle L_ir8637_34_1
+L_ir8637_36:
     lea rdi, [rel S1173]
     mov [rsp + 16], rsi
     mov [rsp + 24], rcx
@@ -1161743,16 +1162179,16 @@ L_ir8636_36:
     mov rcx, [rsp + 24]
 ;@
     test rax, rax
-    jne L_ir8636_36_0
+    jne L_ir8637_36_0
     mov rbx, -1
     xor r8d, r8d
 ;@
-    jmp L_ir8636_40
-L_ir8636_35:
+    jmp L_ir8637_40
+L_ir8637_35:
 ;@
     cmp rdi, 96
-    je L_ir8636_35_0
-L_ir8636_42:
+    je L_ir8637_35_0
+L_ir8637_42:
     mov [rsp + 16], rsi
     mov [rsp + 24], rcx
     mov rcx, r14
@@ -1161781,46 +1162217,46 @@ L_ir8636_42:
     mov r8, 0
     cmovne r8, rdi
     add r12, 8
-L_ir8636_40:
+L_ir8637_40:
 ;@
     test rbx, rbx
-    jge L_ir8636_51
+    jge L_ir8637_51
     mov qword [r12 + 16], 0
     add r12, 16
     add rsp, 32
     ret
-L_ir8636_51:
+L_ir8637_51:
 ;@
     cmp r8, rcx
-    jle L_ir8636_48
+    jle L_ir8637_48
     mov qword [r12 + 16], 0
     add r12, 16
     add rsp, 32
     ret
-L_ir8636_48:
+L_ir8637_48:
     sub rcx, r8
 ;@
     add rcx, rbx
-    je L_ir8636_48_1
-L_ir8636_50:
+    je L_ir8637_48_1
+L_ir8637_50:
     add rsi, -48
 ;@
     cmp rsi, [rsp + 8]
-    jge L_ir8636_2
+    jge L_ir8637_2
     mov qword [r12 + 16], 0
     add r12, 16
     add rsp, 32
     ret
-L_ir8636_0_0:
+L_ir8637_0_0:
     mov r9, rcx
     mov r10, 1
     cmp qword [rsp + 0], 0
 ;@
-    je L_ir8636_7
+    je L_ir8637_7
     lea rdi, [rel S1149]
     cmp qword [r9], 3
 ;@
-    je L_ir8636_8
+    je L_ir8637_8
     mov rsi, r9
     mov rcx, r10
 ;@
@@ -1161828,50 +1162264,50 @@ L_ir8636_0_0:
     lea r11, [rdi - 1]
 ;@
     cmp r11, 15
-    ja L_ir8636_27_1
-    lea r15, [rel L_ir8636_jt5]
+    ja L_ir8637_27_1
+    lea r15, [rel L_ir8637_jt5]
     movsxd r11, dword [r15 + r11*4]
 ;@
     add r11, r15
     jmp r11
-L_ir8636_11_0:
+L_ir8637_11_0:
     mov [r12 + 16], r9
     add r12, 16
     add rsp, 32
     ret
-L_ir8636_5_0:
+L_ir8637_5_0:
     xor ebx, ebx
     mov r8, 1
-    jmp L_ir8636_40
-L_ir8636_18_0:
+    jmp L_ir8637_40
+L_ir8637_18_0:
     xor ebx, ebx
     mov r8, 1
-    jmp L_ir8636_40
-L_ir8636_21_0:
+    jmp L_ir8637_40
+L_ir8637_21_0:
     xor ebx, ebx
     mov r8, 1
-    jmp L_ir8636_40
-L_ir8636_24_0:
+    jmp L_ir8637_40
+L_ir8637_24_0:
     xor ebx, ebx
     mov r8, 2
-    jmp L_ir8636_40
-L_ir8636_27_1:
+    jmp L_ir8637_40
+L_ir8637_27_1:
     mov rbx, -1
     xor r8d, r8d
-    jmp L_ir8636_40
-L_ir8636_34_1:
+    jmp L_ir8637_40
+L_ir8637_34_1:
     mov rbx, -1
     xor r8d, r8d
-    jmp L_ir8636_40
-L_ir8636_36_0:
+    jmp L_ir8637_40
+L_ir8637_36_0:
     xor ebx, ebx
     mov r8, 1
-    jmp L_ir8636_40
-L_ir8636_35_0:
+    jmp L_ir8637_40
+L_ir8637_35_0:
     mov rbx, -1
     xor r8d, r8d
-    jmp L_ir8636_40
-L_ir8636_48_1:
+    jmp L_ir8637_40
+L_ir8637_48_1:
     mov [r12 + 16], rsi
     add r12, 16
     add rsp, 32
@@ -1161882,9 +1162318,9 @@ wr_nr_2dvalue:
     sub rsp, 64
     mov r9, rdi
     mov r10, rsi
-L_ir8638_0:
+L_ir8639_0:
     cmp qword [r10], 3
-    je L_ir8638_2
+    je L_ir8639_2
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1161892,7 +1162328,7 @@ L_ir8638_0:
     pop r14
     pop rbx
     ret
-L_ir8638_2:
+L_ir8639_2:
     lea rdi, [rel S1146]
     mov rcx, [r10 + 16]
     mov rsi, [r10 + 8]
@@ -1161901,21 +1162337,21 @@ L_ir8638_2:
     mov rbx, rax
     lea rdi, [rel S1149]
     cmp qword [r10], 3
-    je L_ir8638_6
+    je L_ir8639_6
     xor eax, eax
-    jmp L_ir8638_8
-L_ir8638_6:
+    jmp L_ir8639_8
+L_ir8639_6:
     mov rcx, [r10 + 16]
     mov rsi, [r10 + 8]
     mov rdx, 4
     call wr_s_3d
-L_ir8638_8:
+L_ir8639_8:
     test rbx, rbx
-    jne L_ir8638_9
-L_ir8638_46:
+    jne L_ir8639_9
+L_ir8639_46:
     test rax, rax
-    je L_ir8638_46_1
-L_ir8638_9:
+    je L_ir8639_46_1
+L_ir8639_9:
     lea rax, [rel S15]
     xor edx, edx
     mov rcx, 1
@@ -1161923,35 +1162359,35 @@ L_ir8638_9:
     pop r14
     pop rbx
     ret
-L_ir8638_46_1:
+L_ir8639_46_1:
     mov [rsp + 0], r10
     mov [rsp + 8], r9
-L_ir8638_10:
+L_ir8639_10:
     mov r15, [rsp + 0]
     mov r11, [r15 + 8]
     mov [rsp + 16], r11
     mov r11, [r15 + 16]
     mov [rsp + 24], r11
     cmp r11, 5
-    jle L_ir8638_12
-L_ir8638_11:
+    jle L_ir8639_12
+L_ir8639_11:
     lea rdi, [rel S1173]
     mov rdx, 5
     mov rcx, 5
     mov rsi, [rsp + 16]
     call wr_s_3d
     test rax, rax
-    jne L_ir8638_20
-L_ir8638_12:
+    jne L_ir8639_20
+L_ir8639_12:
     mov rcx, [rsp + 24]
     mov rsi, [rsp + 16]
     call wr_find_2dname
     test rax, rax
-    je L_ir8638_21
-L_ir8638_15:
+    je L_ir8639_21
+L_ir8639_15:
     test qword [rax + 112], 16
-    je L_ir8638_21
-L_ir8638_17:
+    je L_ir8639_21
+L_ir8639_17:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1161991,18 +1162427,18 @@ L_ir8638_17:
     mov rsi, r14
     call wr_find_2dname
     test rax, rax
-    je L_ir8638_21
-L_ir8638_20:
+    je L_ir8639_21
+L_ir8639_20:
     mov r11, [rsp + 0]
     cmp r11, [rsp + 8]
-    jge L_ir8638_20_1
-L_ir8638_22:
+    jge L_ir8639_20_1
+L_ir8639_22:
     mov rcx, [rsp + 0]
     add rcx, 48
     lea rdi, [rel S1299]
     cmp qword [rcx], 3
-    jne L_ir8638_22_1
-L_ir8638_24:
+    jne L_ir8639_22_1
+L_ir8639_24:
     mov rsi, [rcx + 16]
     mov rcx, [rcx + 8]
     mov rdx, 1
@@ -1162011,7 +1162447,7 @@ L_ir8638_24:
     mov rcx, r11
     call wr_s_3d
     test rax, rax
-    jne L_ir8638_24_0
+    jne L_ir8639_24_0
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162019,16 +1162455,16 @@ L_ir8638_24:
     pop r14
     pop rbx
     ret
-L_ir8638_21:
+L_ir8639_21:
     mov r11, [rsp + 24]
     cmp r11, 1
-    jle L_ir8638_21_1
-L_ir8638_29:
+    jle L_ir8639_21_1
+L_ir8639_29:
     mov r11, [rsp + 24]
     add r11, -1
     mov [rsp + 24], r11
     cmp r11, 1
-    jge L_ir8638_32
+    jge L_ir8639_32
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162036,12 +1162472,12 @@ L_ir8638_29:
     pop r14
     pop rbx
     ret
-L_ir8638_32:
+L_ir8639_32:
     mov r15, [rsp + 16]
     mov r11, [rsp + 24]
     movzx rcx, byte [r15 + r11]
     cmp rcx, 64
-    je L_ir8638_35
+    je L_ir8639_35
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162049,19 +1162485,19 @@ L_ir8638_32:
     pop r14
     pop rbx
     ret
-L_ir8638_35:
+L_ir8639_35:
     mov rcx, [rsp + 24]
     mov rsi, [rsp + 16]
     call wr_find_2dname
     mov [rsp + 0], rax
     cmp qword [rsp + 0], 0
-    je L_ir8638_35_1
-L_ir8638_37:
+    je L_ir8639_35_1
+L_ir8639_37:
     mov r15, [rsp + 0]
     mov rcx, [r15 + 112]
     and rcx, 16
     mov rsi, [r15 + 120]
-    jne L_ir8638_47
+    jne L_ir8639_47
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162069,10 +1162505,10 @@ L_ir8638_37:
     pop r14
     pop rbx
     ret
-L_ir8638_47:
+L_ir8639_47:
     test rsi, rsi
-    je L_ir8638_47_1
-L_ir8638_40:
+    je L_ir8639_47_1
+L_ir8639_40:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1162112,10 +1162548,10 @@ L_ir8638_40:
     mov rsi, r14
     call wr_find_2dname
     test rax, rax
-    je L_ir8638_40_1
-L_ir8638_33:
+    je L_ir8639_40_1
+L_ir8639_33:
     cmp qword [rsp + 0], 0
-    jne L_ir8638_33_0
+    jne L_ir8639_33_0
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162123,7 +1162559,7 @@ L_ir8638_33:
     pop r14
     pop rbx
     ret
-L_ir8638_20_1:
+L_ir8639_20_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162131,7 +1162567,7 @@ L_ir8638_20_1:
     pop r14
     pop rbx
     ret
-L_ir8638_22_1:
+L_ir8639_22_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162139,7 +1162575,7 @@ L_ir8638_22_1:
     pop r14
     pop rbx
     ret
-L_ir8638_24_0:
+L_ir8639_24_0:
     mov rax, [rsp + 16]
     mov rdx, [rsp + 24]
     mov rcx, 2
@@ -1162147,7 +1162583,7 @@ L_ir8638_24_0:
     pop r14
     pop rbx
     ret
-L_ir8638_21_1:
+L_ir8639_21_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162155,7 +1162591,7 @@ L_ir8638_21_1:
     pop r14
     pop rbx
     ret
-L_ir8638_35_1:
+L_ir8639_35_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162163,7 +1162599,7 @@ L_ir8638_35_1:
     pop r14
     pop rbx
     ret
-L_ir8638_47_1:
+L_ir8639_47_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162171,7 +1162607,7 @@ L_ir8638_47_1:
     pop r14
     pop rbx
     ret
-L_ir8638_40_1:
+L_ir8639_40_1:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
@@ -1162179,7 +1162615,7 @@ L_ir8638_40_1:
     pop r14
     pop rbx
     ret
-L_ir8638_33_0:
+L_ir8639_33_0:
     mov rax, [rsp + 16]
     mov rdx, [rsp + 24]
     mov rcx, 1
@@ -1162196,7 +1162632,7 @@ wr_nr_2dtests_3f:
     mov rbx, rdx
     mov r14, rcx
     mov rcx, r8
-L_ir8639_0:
+L_ir8640_0:
     mov [r12 + -40], r9
     mov [r12 + -32], r10
     mov [r12 + -24], rbx
@@ -1162211,8 +1162647,8 @@ L_ir8639_0:
     mov r15, 2
     cmovne rdx, r15
     cmp qword [r14], 3
-    jne L_ir8639_8
-L_ir8639_4:
+    jne L_ir8640_8
+L_ir8640_4:
     mov rsi, [r14 + 16]
     mov r8, [r14 + 8]
     mov [rsp + 24], rcx
@@ -1162221,8 +1162657,8 @@ L_ir8639_4:
     call wr_s_3d
     mov rcx, [rsp + 24]
     test rax, rax
-    je L_ir8639_8
-L_ir8639_7:
+    je L_ir8640_8
+L_ir8640_7:
     add r14, -48
     mov [r12 + -16], r14
     mov qword [r12 + -24], 0
@@ -1162239,14 +1162675,14 @@ L_ir8639_7:
     mov r14, [rsp + 32]
     mov r8, [r12 + 0]
     cmp r8, rcx
-    jg L_ir8639_10
+    jg L_ir8640_10
     xor eax, eax
     add r12, 8
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_10:
+L_ir8640_10:
     mov [rsp + 40], r8
     mov rdi, r9
     mov rsi, r10
@@ -1162258,14 +1162694,14 @@ L_ir8639_10:
     mov rcx, [rsp + 24]
     mov r8, [rsp + 40]
     test rax, rax
-    je L_ir8639_12
+    je L_ir8640_12
     mov rax, 1
     add r12, 8
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_12:
+L_ir8640_12:
     add r8, -48
     mov [r12 + 0], rcx
     mov [r12 + -8], r8
@@ -1162279,8 +1162715,8 @@ L_ir8639_12:
     mov r8, [rsp + 32]
     mov rcx, [r12 + 0]
     test rcx, rcx
-    je L_ir8639_12_1
-L_ir8639_14:
+    je L_ir8640_12_1
+L_ir8640_14:
     mov rdi, r9
     mov rsi, r10
     mov rdx, rbx
@@ -1162293,7 +1162729,7 @@ L_ir8639_14:
     pop r14
     pop rbx
     ret
-L_ir8639_8:
+L_ir8640_8:
     sub r12, 40
     mov [rsp + 0], r9
     mov [rsp + 8], r10
@@ -1162306,8 +1162742,8 @@ L_ir8639_8:
     mov r10, [rsp + 8]
     mov rcx, [rsp + 24]
     test rsi, rsi
-    je L_ir8639_8_1
-L_ir8639_16:
+    je L_ir8640_8_1
+L_ir8640_16:
     mov [rsp + 32], rsi
     mov rdi, rbx
     mov rcx, rdx
@@ -1162317,8 +1162753,8 @@ L_ir8639_16:
     mov rcx, [rsp + 24]
     mov rsi, [rsp + 32]
     test rax, rax
-    je L_ir8639_16_1
-L_ir8639_18:
+    je L_ir8640_16_1
+L_ir8640_18:
     lea rsi, [rsi + rsi*2]
     shl rsi, 4
     add rcx, rsi
@@ -1162332,20 +1162768,20 @@ L_ir8639_18:
     add rdx, rax
     mov rsi, rdx
     add rsi, 1
-    je L_ir8639_19
-L_ir8639_20:
+    je L_ir8640_19
+L_ir8640_20:
     cmp rsi, 1
-    je L_ir8639_22
-L_ir8639_23:
+    je L_ir8640_22
+L_ir8640_23:
     cmp rsi, 2
-    je L_ir8639_25
+    je L_ir8640_25
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_19:
+L_ir8640_19:
     test r9, r9
     sete r11b
     movzx rax, r11b
@@ -1162354,14 +1162790,14 @@ L_ir8639_19:
     pop r14
     pop rbx
     ret
-L_ir8639_22:
+L_ir8640_22:
     test r9, r9
-    je L_ir8639_22_1
-L_ir8639_30:
+    je L_ir8640_22_1
+L_ir8640_30:
     lea rdi, [rel S1297]
     cmp qword [rcx], 3
-    jne L_ir8639_30_1
-L_ir8639_32:
+    jne L_ir8640_30_1
+L_ir8640_32:
     mov rsi, [rcx + 16]
     mov rcx, [rcx + 8]
     mov rdx, 3
@@ -1162374,28 +1162810,28 @@ L_ir8639_32:
     pop r14
     pop rbx
     ret
-L_ir8639_25:
+L_ir8640_25:
     mov rsi, [rcx + 8]
     cmp qword [rcx], 1
-    jne L_ir8639_25_1
-L_ir8639_45:
+    jne L_ir8640_25_1
+L_ir8640_45:
     test rsi, rsi
-    je L_ir8639_36
+    je L_ir8640_36
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_36:
+L_ir8640_36:
     lea rcx, [rel S2196]
     lea rsi, [rel S1310]
     test r9, r9
     mov rdi, rsi
     cmovne rdi, rcx
     cmp qword [r14], 3
-    jne L_ir8639_36_1
-L_ir8639_41:
+    jne L_ir8640_36_1
+L_ir8640_41:
     mov rcx, [r14 + 16]
     mov rsi, [r14 + 8]
     mov rdx, 2
@@ -1162405,49 +1162841,49 @@ L_ir8639_41:
     pop r14
     pop rbx
     ret
-L_ir8639_12_1:
+L_ir8640_12_1:
     xor eax, eax
     add r12, 8
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_8_1:
+L_ir8640_8_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_16_1:
+L_ir8640_16_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_22_1:
+L_ir8640_22_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_30_1:
+L_ir8640_30_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_25_1:
+L_ir8640_25_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8639_36_1:
+L_ir8640_36_1:
     xor eax, eax
     add r12, 40
     add rsp, 48
@@ -1162464,12 +1162900,12 @@ wr_nr_2dpair:
     mov r10, r8
     mov [rsp + 8], r9
     mov [rsp + 16], r10
-L_ir8641_0:
+L_ir8642_0:
     cmp rdx, r14
-    jg L_ir8641_0_1
+    jg L_ir8642_0_1
     mov rcx, rdx
     align 16
-L_ir8641_2:
+L_ir8642_2:
     mov [rsp + 24], rcx
     mov rdi, r14
     mov rsi, rcx
@@ -1162484,31 +1162920,31 @@ L_ir8641_2:
     mov [rsp + 40], rdi
 ;@
     test r8, r8
-    je L_ir8641_5
-L_ir8641_4:
+    je L_ir8642_5
+L_ir8642_4:
     lea r8, [r8 + r8*2]
     shl r8, 4
     add r8, rcx
 ;@
     cmp r8, r14
-    jg L_ir8641_5
+    jg L_ir8642_5
     align 16
-L_ir8641_7:
+L_ir8642_7:
     mov rax, [r8]
 ;@
     cmp rax, 1
-    jne L_ir8641_10
-L_ir8641_9:
+    jne L_ir8642_10
+L_ir8642_9:
 ;@
     cmp r8, r14
-    jge L_ir8641_5
-L_ir8641_11:
+    jge L_ir8642_5
+L_ir8642_11:
     lea rax, [r8 + 48]
     lea rdx, [rel S1110]
     cmp qword [rax], 3
 ;@
-    jne L_ir8641_5
-L_ir8641_13:
+    jne L_ir8642_5
+L_ir8642_13:
     mov rbx, [rax + 16]
     mov rax, [rax + 8]
     mov [rsp + 48], r8
@@ -1162523,79 +1162959,79 @@ L_ir8641_13:
     mov r8, [rsp + 48]
 ;@
     test rax, rax
-    je L_ir8641_5
-L_ir8641_18:
+    je L_ir8642_5
+L_ir8642_18:
     add r8, 96
 ;@
     cmp r8, r14
-    jle L_ir8641_7
+    jle L_ir8642_7
 ;@
-    jmp L_ir8641_5
-L_ir8641_10:
+    jmp L_ir8642_5
+L_ir8642_10:
 ;@
     cmp rax, 3
-    jne L_ir8641_5
-L_ir8641_21:
+    jne L_ir8642_5
+L_ir8642_21:
     mov rax, [r8 + 8]
     mov rdx, [r8 + 16]
 ;@
     cmp rdx, 1
-    jne L_ir8641_25
-L_ir8641_26:
+    jne L_ir8642_25
+L_ir8642_26:
     cmp byte [rax], 64
 ;@
-    je L_ir8641_49
+    je L_ir8642_49
 ;@
-    jmp L_ir8641_44
-L_ir8641_25:
+    jmp L_ir8642_44
+L_ir8642_25:
 ;@
     cmp rdx, 3
-    jne L_ir8641_30
-L_ir8641_28:
+    jne L_ir8642_30
+L_ir8642_28:
     movzx rbx, word [rax]
 ;@
     cmp rbx, 14453
-    jne L_ir8641_31
-L_ir8641_29:
+    jne L_ir8642_31
+L_ir8642_29:
     cmp byte [rax + 2], 64
 ;@
-    je L_ir8641_49
-L_ir8641_31:
+    je L_ir8642_49
+L_ir8642_31:
     movzx rbx, word [rax]
 ;@
     cmp rbx, 14441
-    jne L_ir8641_44
-L_ir8641_32:
+    jne L_ir8642_44
+L_ir8642_32:
     cmp byte [rax + 2], 64
 ;@
-    je L_ir8641_49
+    je L_ir8642_49
 ;@
-    jmp L_ir8641_44
-L_ir8641_30:
+    jmp L_ir8642_44
+L_ir8642_30:
 ;@
     cmp rdx, 4
-    jne L_ir8641_44
-L_ir8641_34:
+    jne L_ir8642_44
+L_ir8642_34:
     cmp dword [rax], 1077293429
 ;@
-    je L_ir8641_49
-L_ir8641_33:
+    je L_ir8642_49
+L_ir8642_33:
     cmp dword [rax], 1077293417
 ;@
-    je L_ir8641_49
-L_ir8641_35:
+    je L_ir8642_49
+L_ir8642_35:
     cmp dword [rax], 1077031797
 ;@
-    je L_ir8641_49
-L_ir8641_37:
+    je L_ir8642_49
+L_ir8642_37:
     cmp dword [rax], 1077031785
 ;@
-    je L_ir8641_49
-L_ir8641_39:
+    je L_ir8642_49
+L_ir8642_39:
     cmp dword [rax], 1077031782
 ;@
-    je L_ir8641_49
-L_ir8641_44:
+    je L_ir8642_49
+L_ir8642_44:
     mov [rsp + 48], r8
     mov rdi, rdx
     mov rsi, rax
@@ -1162608,24 +1163044,24 @@ L_ir8641_44:
     mov r8, [rsp + 48]
 ;@
     cmp rax, 1
-    je L_ir8641_49
-L_ir8641_53:
+    je L_ir8642_49
+L_ir8642_53:
 ;@
     cmp rax, 8
-    je L_ir8641_49
-L_ir8641_46:
+    je L_ir8642_49
+L_ir8642_46:
 ;@
     cmp rax, 3
-    jne L_ir8641_5
-L_ir8641_48:
+    jne L_ir8642_5
+L_ir8642_48:
     add r8, 48
-L_ir8641_20:
+L_ir8642_20:
 ;@
     cmp r8, r14
-    jle L_ir8641_7
+    jle L_ir8642_7
 ;@
-    jmp L_ir8641_5
-L_ir8641_49:
+    jmp L_ir8642_5
+L_ir8642_49:
     mov rdx, rsi
     mov rcx, r9
     mov r8, r10
@@ -1162637,23 +1163073,23 @@ L_ir8641_49:
     mov rcx, [rsp + 24]
 ;@
     test rax, rax
-    je L_ir8641_5
+    je L_ir8642_5
     mov rax, rcx
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8641_5:
+L_ir8642_5:
     add rcx, 48
 ;@
     cmp rcx, r14
-    jle L_ir8641_2
+    jle L_ir8642_2
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8641_0_1:
+L_ir8642_0_1:
     xor eax, eax
     add rsp, 56
     pop r14
@@ -1162663,61 +1163099,61 @@ wr_nr_2dfix:
     push rbx
     push r14
     sub rsp, 56
-L_ir8644_0:
+L_ir8645_0:
     mov r9, [rcx + 40]
     cmp [r8 + 40], r9
-    je L_ir8644_2
+    je L_ir8645_2
     xor r9d, r9d
-    jmp L_ir8644_3
-L_ir8644_2:
+    jmp L_ir8645_3
+L_ir8645_2:
     mov r9, [r8 + 24]
     mov r10, [rcx + 24]
     cmp r9, r10
-    je L_ir8644_5
-L_ir8644_4:
+    je L_ir8645_5
+L_ir8645_4:
     cmp r9, r10
     setl r11b
     movzx r9, r11b
-    jmp L_ir8644_3
-L_ir8644_5:
+    jmp L_ir8645_3
+L_ir8645_5:
     mov r9, [rcx + 32]
     cmp [r8 + 32], r9
     setl r11b
     movzx r10, r11b
     mov r9, r10
-L_ir8644_3:
+L_ir8645_3:
     mov r10, [rdx + 40]
     cmp [rcx + 40], r10
-    je L_ir8644_7
+    je L_ir8645_7
     xor r10d, r10d
-    jmp L_ir8644_8
-L_ir8644_7:
+    jmp L_ir8645_8
+L_ir8645_7:
     mov r10, [rcx + 24]
     mov rax, [rdx + 24]
     cmp r10, rax
-    je L_ir8644_10
-L_ir8644_9:
+    je L_ir8645_10
+L_ir8645_9:
     cmp r10, rax
     setl r11b
     movzx r10, r11b
-    jmp L_ir8644_8
-L_ir8644_10:
+    jmp L_ir8645_8
+L_ir8645_10:
     mov r10, [rdx + 32]
     cmp [rcx + 32], r10
     setl r11b
     movzx rcx, r11b
     mov r10, rcx
-L_ir8644_8:
+L_ir8645_8:
     test r9, r9
-    je L_ir8644_8_1
-L_ir8644_110:
+    je L_ir8645_8_1
+L_ir8645_110:
     test r10, r10
-    je L_ir8644_110_1
+    je L_ir8645_110_1
     mov [rsp + 0], rdx
     mov [rsp + 8], rdi
     mov r9, r8
     mov r10, rsi
-L_ir8644_12:
+L_ir8645_12:
     mov r15, [rsp + 0]
     mov rdi, [r15 + 32]
     mov rsi, [r15 + 24]
@@ -1162746,8 +1163182,8 @@ L_ir8644_12:
     mov rcx, [rsp + 32]
     mov rsi, [rsp + 40]
     test rax, rax
-    je L_ir8644_12_1
-L_ir8644_17:
+    je L_ir8645_12_1
+L_ir8645_17:
     mov rdi, [r9 + 32]
     mov r8, [r9 + 24]
     mov rdx, [r9 + 40]
@@ -1162760,16 +1163196,16 @@ L_ir8644_17:
     mov r9, [rsp + 16]
     mov r10, [rsp + 24]
     test r14, r14
-    je L_ir8644_17_1
-L_ir8644_19:
+    je L_ir8645_17_1
+L_ir8645_19:
     cmp qword [r9], 3
-    jne L_ir8644_21
-L_ir8644_20:
+    jne L_ir8645_21
+L_ir8645_20:
     cmp [r9 + 16], r14
-    je L_ir8644_22
+    je L_ir8645_22
     xor edi, edi
-    jmp L_ir8644_24
-L_ir8644_22:
+    jmp L_ir8645_24
+L_ir8645_22:
     mov rdi, [r9 + 8]
     mov rdx, r14
     mov rcx, r14
@@ -1162778,13 +1163214,13 @@ L_ir8644_22:
     mov rcx, [rsp + 32]
     mov rsi, [rsp + 40]
     mov rdi, rax
-L_ir8644_24:
+L_ir8645_24:
     lea r8, [rel S1299]
     cmp qword [r9], 3
-    je L_ir8644_25
+    je L_ir8645_25
     xor eax, eax
-    jmp L_ir8644_27
-L_ir8644_25:
+    jmp L_ir8645_27
+L_ir8645_25:
     mov rax, [r9 + 16]
     mov rdx, [r9 + 8]
     mov [rsp + 48], rdi
@@ -1162796,16 +1163232,16 @@ L_ir8644_25:
     mov rcx, [rsp + 32]
     mov rsi, [rsp + 40]
     mov rdi, [rsp + 48]
-L_ir8644_27:
+L_ir8645_27:
     mov r8, [r9 + 16]
     cmp r8, 1
-    jle L_ir8644_27_1
-L_ir8644_28:
+    jle L_ir8645_27_1
+L_ir8645_28:
     mov rdx, [r9 + 8]
     cmp byte [rdx + r8 - 1], 64
     sete r11b
     movzx rdx, r11b
-L_ir8644_30:
+L_ir8645_30:
     test rax, rax
     setne r11b
     movzx rax, r11b
@@ -1162813,41 +1163249,41 @@ L_ir8644_30:
     setne r11b
     movzx rdx, r11b
     test rdi, rdi
-    jne L_ir8644_21
-L_ir8644_111:
+    jne L_ir8645_21
+L_ir8645_111:
     test rax, rax
-    jne L_ir8644_21
-L_ir8644_112:
+    jne L_ir8645_21
+L_ir8645_112:
     test rdx, rdx
-    je L_ir8644_112_1
-L_ir8644_21:
+    je L_ir8645_112_1
+L_ir8645_21:
     mov rdi, [r9 + 24]
     mov r9, [r9 + 32]
     test r14, r14
-    jle L_ir8644_21_1
+    jle L_ir8645_21_1
     xor r8d, r8d
     align 32
-L_ir8644_34:
+L_ir8645_34:
     movzx rax, byte [rbx]
 ;@
     cmp rax, 192
-    jge L_ir8644_37
+    jge L_ir8645_37
     mov rax, 1
 ;@
-    jmp L_ir8644_38
-L_ir8644_37:
+    jmp L_ir8645_38
+L_ir8645_37:
 ;@
     cmp rax, 224
-    jge L_ir8644_40
+    jge L_ir8645_40
     mov rax, 2
 ;@
-    jmp L_ir8644_38
-L_ir8644_40:
+    jmp L_ir8645_38
+L_ir8645_40:
 ;@
     cmp rax, 240
-    jge L_ir8644_40_1
+    jge L_ir8645_40_1
     mov rax, 3
-L_ir8644_38:
+L_ir8645_38:
     cmp rax, r14
     cmovg rax, r14
     add rbx, rax
@@ -1162855,11 +1163291,11 @@ L_ir8644_38:
     add r8, 1
 ;@
     test r14, r14
-    jg L_ir8644_34
-L_ir8644_35:
+    jg L_ir8645_34
+L_ir8645_35:
     add r8, r9
-    lea r9, [rel S7400]
-    lea rax, [rel S7401]
+    lea r9, [rel S7402]
+    lea rax, [rel S7403]
     mov r11, [rsp + 8]
     test r11, r11
     mov rdx, rax
@@ -1162879,83 +1163315,83 @@ L_ir8644_35:
     mov rdi, [rsp + 0]
     add rdi, -48
     cmp qword [rdi], 3
-    je L_ir8644_47
+    je L_ir8645_47
     xor r9d, r9d
-    jmp L_ir8644_48
-L_ir8644_47:
+    jmp L_ir8645_48
+L_ir8645_47:
     mov r8, [rdi + 8]
     mov rdi, [rdi + 16]
     cmp rdi, 2
-    jne L_ir8644_54
-L_ir8644_52:
+    jne L_ir8645_54
+L_ir8645_52:
     movzx r9, word [r8]
     cmp r9, 15677
-    je L_ir8644_52_0
-L_ir8644_50:
+    je L_ir8645_52_0
+L_ir8645_50:
     movzx r9, word [r8]
     cmp r9, 15649
-    je L_ir8644_50_0
-    jmp L_ir8644_68
-L_ir8644_54:
+    je L_ir8645_50_0
+    jmp L_ir8645_68
+L_ir8645_54:
     cmp rdi, 1
-    jne L_ir8644_70
-L_ir8644_60:
+    jne L_ir8645_70
+L_ir8645_60:
     cmp byte [r8], 60
-    je L_ir8644_60_0
-L_ir8644_58:
+    je L_ir8645_60_0
+L_ir8645_58:
     movzx r8, byte [r8]
     cmp r8, 62
     mov r8, 0
     mov r15, 1
     cmove r8, r15
     mov r9, r8
-    jmp L_ir8644_48
-L_ir8644_68:
+    jmp L_ir8645_48
+L_ir8645_68:
     movzx r9, word [r8]
     cmp r9, 15676
-    je L_ir8644_68_0
-L_ir8644_66:
+    je L_ir8645_68_0
+L_ir8645_66:
     movzx r9, word [r8]
     cmp r9, 15678
-    je L_ir8644_66_0
-    jmp L_ir8644_81
-L_ir8644_70:
+    je L_ir8645_66_0
+    jmp L_ir8645_81
+L_ir8645_70:
     cmp rdi, 3
-    je L_ir8644_76
+    je L_ir8645_76
     xor r9d, r9d
-    jmp L_ir8644_48
-L_ir8644_76:
+    jmp L_ir8645_48
+L_ir8645_76:
     movzx rdi, word [r8]
     cmp rdi, 28257
-    jne L_ir8644_85
-L_ir8644_77:
+    jne L_ir8645_85
+L_ir8645_77:
     cmp byte [r8 + 2], 100
-    je L_ir8644_77_0
-    jmp L_ir8644_85
-L_ir8644_81:
+    je L_ir8645_77_0
+    jmp L_ir8645_85
+L_ir8645_81:
     movzx r9, word [r8]
     cmp r9, 29295
-    je L_ir8644_81_0
-L_ir8644_79:
+    je L_ir8645_81_0
+L_ir8645_79:
     cmp rdi, 3
-    je L_ir8644_85
+    je L_ir8645_85
     xor r9d, r9d
-    jmp L_ir8644_48
-L_ir8644_85:
+    jmp L_ir8645_48
+L_ir8645_85:
     movzx rdi, word [r8]
     cmp rdi, 28526
-    je L_ir8644_86
+    je L_ir8645_86
     xor r9d, r9d
-    jmp L_ir8644_48
-L_ir8644_86:
+    jmp L_ir8645_48
+L_ir8645_86:
     cmp byte [r8 + 2], 116
-    jne L_ir8644_86_1
+    jne L_ir8645_86_1
     mov r9, 1
-L_ir8644_48:
+L_ir8645_48:
     mov r11, [rsp + 0]
     cmp r11, r10
-    jge L_ir8644_48_1
-L_ir8644_89:
+    jge L_ir8645_48_1
+L_ir8645_89:
     mov r10, [rsp + 0]
     add r10, 48
     mov rdi, [r10]
@@ -1162964,10 +1163400,10 @@ L_ir8644_89:
     movzx rbx, r11b
     lea r8, [rel S1297]
     cmp rdi, 3
-    je L_ir8644_91
+    je L_ir8645_91
     xor r14d, r14d
-    jmp L_ir8644_93
-L_ir8644_91:
+    jmp L_ir8645_93
+L_ir8645_91:
     mov rdi, [r10 + 16]
     mov rax, [r10 + 8]
     mov rdx, 3
@@ -1162978,12 +1163414,12 @@ L_ir8644_91:
     mov rcx, [rsp + 32]
     mov rsi, [rsp + 40]
     mov r14, rax
-L_ir8644_93:
+L_ir8645_93:
     cmp qword [r10], 3
-    je L_ir8644_94
+    je L_ir8645_94
     xor eax, eax
-    jmp L_ir8644_96
-L_ir8644_94:
+    jmp L_ir8645_96
+L_ir8645_94:
     mov rdi, [r10 + 16]
     mov r8, [r10 + 8]
     mov rdx, 3
@@ -1162992,7 +1163428,7 @@ L_ir8644_94:
     mov rsi, r8
     call wr_s_3d
     mov rcx, [rsp + 32]
-L_ir8644_96:
+L_ir8645_96:
     test r14, r14
     setne r11b
     movzx r14, r11b
@@ -1163000,10 +1163436,10 @@ L_ir8644_96:
     setne r11b
     or r14b, r11b
     cmp qword [r10], 3
-    je L_ir8644_97
+    je L_ir8645_97
     xor eax, eax
-    jmp L_ir8644_99
-L_ir8644_97:
+    jmp L_ir8645_99
+L_ir8645_97:
     mov rsi, [r10 + 16]
     mov r10, [r10 + 8]
     mov rdx, 2
@@ -1163011,12 +1163447,12 @@ L_ir8644_97:
     mov rcx, rsi
     mov rsi, r10
     call wr_s_3d
-L_ir8644_99:
+L_ir8645_99:
     test rax, rax
     setne r11b
     or r14b, r11b
     or rbx, r14
-L_ir8644_100:
+L_ir8645_100:
     test r9, r9
     setne r11b
     movzx r9, r11b
@@ -1163024,47 +1163460,47 @@ L_ir8644_100:
     setne r11b
     movzx rbx, r11b
     or rbx, r9
-    jne L_ir8644_102
-L_ir8644_101:
+    jne L_ir8645_102
+L_ir8645_101:
     mov rcx, [rel fg_2dn_global]
     test rcx, rcx
-    je L_ir8644_102
-L_ir8644_103:
+    je L_ir8645_102
+L_ir8645_103:
     mov rcx, -1
     add rcx, qword [rel fg_2dn_global]
     lea rcx, [rcx + rcx*2]
     shl rcx, 4
     mov rsi, [rel fg_2dbuf_global]
     mov qword [rsi + rcx + 40], 0
-L_ir8644_102:
+L_ir8645_102:
     mov r15, [rsp + 0]
     mov r9, [r15 + 24]
     mov r8, [r15 + 32]
     cmp qword [rsp + 8], 0
-    je L_ir8644_102_1
+    je L_ir8645_102_1
     mov rcx, 2
-L_ir8644_107:
+L_ir8645_107:
     lea rdx, [rel S1040]
     mov rdi, rbx
     mov rsi, 3
     call wr_fix_2das_2b
-    lea rsi, [rel S7402]
+    lea rsi, [rel S7404]
     mov rcx, 6
     call wr_find_2dname
     test rax, rax
-    je L_ir8644_108
+    je L_ir8645_108
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_108:
+L_ir8645_108:
     mov r15, [rsp + 0]
     mov rdi, [r15 + 40]
     call wr_file_2dabs_2dpath
     lea rsi, [rax + 8]
     mov rdi, [rax]
     call wr_import_2dplace
-    lea rdx, [rel S7403]
+    lea rdx, [rel S7405]
     mov rdi, rbx
     mov rsi, 24
     xor ecx, ecx
@@ -1163074,86 +1163510,86 @@ L_ir8644_108:
     pop r14
     pop rbx
     jmp wr_fix_2das_2b
-L_ir8644_8_1:
+L_ir8645_8_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_110_1:
+L_ir8645_110_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_12_1:
+L_ir8645_12_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_17_1:
+L_ir8645_17_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_27_1:
+L_ir8645_27_1:
     xor edx, edx
-    jmp L_ir8644_30
-L_ir8644_112_1:
+    jmp L_ir8645_30
+L_ir8645_112_1:
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8644_21_1:
+L_ir8645_21_1:
     xor r8d, r8d
-    jmp L_ir8644_35
-L_ir8644_40_1:
+    jmp L_ir8645_35
+L_ir8645_40_1:
     mov rax, 4
-    jmp L_ir8644_38
-L_ir8644_52_0:
+    jmp L_ir8645_38
+L_ir8645_52_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_50_0:
+    jmp L_ir8645_48
+L_ir8645_50_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_60_0:
+    jmp L_ir8645_48
+L_ir8645_60_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_68_0:
+    jmp L_ir8645_48
+L_ir8645_68_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_66_0:
+    jmp L_ir8645_48
+L_ir8645_66_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_77_0:
+    jmp L_ir8645_48
+L_ir8645_77_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_81_0:
+    jmp L_ir8645_48
+L_ir8645_81_0:
     mov r9, 1
-    jmp L_ir8644_48
-L_ir8644_86_1:
+    jmp L_ir8645_48
+L_ir8645_86_1:
     xor r9d, r9d
-    jmp L_ir8644_48
-L_ir8644_48_1:
+    jmp L_ir8645_48
+L_ir8645_48_1:
     xor ebx, ebx
-    jmp L_ir8644_100
-L_ir8644_102_1:
+    jmp L_ir8645_100
+L_ir8645_102_1:
     mov rcx, 3
-    jmp L_ir8644_107
+    jmp L_ir8645_107
 w_nr_2dcheck:
     sub rsp, 72
     mov rbx, [r12 + 0]
     mov r9, [r12 + 8]
     mov r10, [r12 + 16]
-L_ir8647_0:
+L_ir8648_0:
     cmp qword [r9 + 16], 2
     sete r11b
     movzx r14, r11b
     lea rcx, [r9 - 48]
     cmp rcx, r10
-    jg L_ir8647_2
+    jg L_ir8648_2
     add r12, 24
     add rsp, 72
     ret
-L_ir8647_2:
+L_ir8648_2:
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 1
     mov [rsp + 0], rbx
@@ -1163169,14 +1163605,14 @@ L_ir8647_2:
     mov rcx, [rsp + 32]
     mov rsi, [r12 + 0]
     test rsi, rsi
-    je L_ir8647_2_1
-L_ir8647_22:
+    je L_ir8648_2_1
+L_ir8648_22:
     cmp rsi, r10
-    jg L_ir8647_4
+    jg L_ir8648_4
     add r12, 8
     add rsp, 72
     ret
-L_ir8647_4:
+L_ir8648_4:
     lea rdi, [rsi - 48]
     mov [r12 + 0], r10
     mov [r12 + -8], rdi
@@ -1163194,8 +1163630,8 @@ L_ir8647_4:
     mov rdi, [rsp + 48]
     mov r8, [r12 + 0]
     test r8, r8
-    je L_ir8647_4_1
-L_ir8647_6:
+    je L_ir8648_4_1
+L_ir8648_6:
     mov [rsp + 56], r8
     mov rdx, rsi
     mov rsi, rcx
@@ -1163209,12 +1163645,12 @@ L_ir8647_6:
     mov rdi, [rsp + 48]
     mov r8, [rsp + 56]
     test rax, rax
-    je L_ir8647_8
-L_ir8647_7:
+    je L_ir8648_8
+L_ir8648_7:
     lea rcx, [rel S1149]
     cmp qword [rax], 3
-    jne L_ir8647_12
-L_ir8647_9:
+    jne L_ir8648_12
+L_ir8648_9:
     mov r8, [rax + 16]
     mov rdx, [rax + 8]
     mov [rsp + 64], rax
@@ -1163228,10 +1163664,10 @@ L_ir8647_9:
     mov rdi, [rsp + 48]
     mov rax, [rsp + 64]
     test rcx, rcx
-    je L_ir8647_12
+    je L_ir8648_12
     xor ebx, ebx
-    jmp L_ir8647_14
-L_ir8647_12:
+    jmp L_ir8648_14
+L_ir8648_12:
     mov [rsp + 64], rax
     mov rdx, r9
     mov rcx, rsi
@@ -1163242,12 +1163678,12 @@ L_ir8647_12:
     call wr_nr_2dfix
     mov rax, [rsp + 64]
     xor ebx, ebx
-    jmp L_ir8647_14
-L_ir8647_8:
+    jmp L_ir8648_14
+L_ir8648_8:
     lea rbx, [rel S1146]
     cmp qword [r8], 3
-    jne L_ir8647_19
-L_ir8647_15:
+    jne L_ir8648_19
+L_ir8648_15:
     mov r9, [r8 + 16]
     mov r10, [r8 + 8]
     mov rdx, 3
@@ -1163260,35 +1163696,35 @@ L_ir8647_15:
     mov rdi, [rsp + 48]
     mov r8, [rsp + 56]
     test rax, rax
-    je L_ir8647_19
+    je L_ir8648_19
     add r12, 8
     add rsp, 72
     ret
-L_ir8647_19:
+L_ir8648_19:
     mov rdx, r8
     mov r8, rsi
     mov rsi, rdi
     mov rdi, r14
     call wr_nr_2dpair
     test rax, rax
-    je L_ir8647_19_1
+    je L_ir8648_19_1
     mov rbx, 1
-L_ir8647_14:
+L_ir8648_14:
     mov [r12 + 0], rax
     mov [r12 + -8], r14
     mov [r12 + -16], rbx
     sub r12, 16
     add rsp, 72
     jmp w_nr_2dtell
-L_ir8647_2_1:
+L_ir8648_2_1:
     add r12, 8
     add rsp, 72
     ret
-L_ir8647_4_1:
+L_ir8648_4_1:
     add r12, 8
     add rsp, 72
     ret
-L_ir8647_19_1:
+L_ir8648_19_1:
     add r12, 8
     add rsp, 72
     ret
@@ -1163298,7 +1163734,7 @@ w_nr_2dtell:
     mov r14, [r12 + 8]
     mov r15, [r12 + 16]
     mov [rsp + 0], r15
-L_ir8648_0:
+L_ir8649_0:
     mov r15, [rsp + 0]
     mov rdi, [r15 + 32]
     mov rsi, [r15 + 24]
@@ -1163313,10 +1163749,10 @@ L_ir8648_0:
     mov r15, [rsp + 0]
     mov rsi, [r15]
     cmp rsi, 3
-    je L_ir8648_1
+    je L_ir8649_1
     xor r9d, r9d
-    jmp L_ir8648_3
-L_ir8648_1:
+    jmp L_ir8649_3
+L_ir8649_1:
     mov r15, [rsp + 0]
     mov rsi, [r15 + 16]
     mov r8, [r15 + 8]
@@ -1163326,15 +1163762,15 @@ L_ir8648_1:
     call wr_s_3d
     mov rcx, [rsp + 16]
     mov r9, rax
-L_ir8648_3:
+L_ir8649_3:
     lea rdi, [rel S1146]
     mov r15, [rsp + 0]
     mov rsi, [r15]
     cmp rsi, 3
-    je L_ir8648_4
+    je L_ir8649_4
     xor eax, eax
-    jmp L_ir8648_6
-L_ir8648_4:
+    jmp L_ir8649_6
+L_ir8649_4:
     mov r15, [rsp + 0]
     mov rsi, [r15 + 16]
     mov r8, [r15 + 8]
@@ -1163343,13 +1163779,13 @@ L_ir8648_4:
     mov rsi, r8
     call wr_s_3d
     mov rcx, [rsp + 16]
-L_ir8648_6:
+L_ir8649_6:
     test r9, r9
-    jne L_ir8648_7
-L_ir8648_32:
+    jne L_ir8649_7
+L_ir8649_32:
     test rax, rax
-    je L_ir8648_10
-L_ir8648_7:
+    je L_ir8649_10
+L_ir8649_7:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7956012744097228916
@@ -1163357,29 +1163793,29 @@ L_ir8648_7:
     mov r11, 8243122710535696416
     mov [rax + 3], r11
     add qword [rel l2s_vars + 728], 11
-    jmp L_ir8648_9
-L_ir8648_10:
+    jmp L_ir8649_9
+L_ir8649_10:
     test rcx, rcx
-    jle L_ir8648_10_1
+    jle L_ir8649_10_1
     xor esi, esi
     align 32
-L_ir8648_11:
+L_ir8649_11:
     mov r15, [rsp + 8]
     movzx rdi, byte [r15 + rsi]
 ;@
     cmp rdi, 46
-    je L_ir8648_11_1
-L_ir8648_33:
+    je L_ir8649_11_1
+L_ir8649_33:
 ;@
     cmp rdi, 64
-    je L_ir8648_33_1
-L_ir8648_13:
+    je L_ir8649_33_1
+L_ir8649_13:
     add rsi, 1
 ;@
     cmp rsi, rcx
-    jl L_ir8648_11
+    jl L_ir8649_11
     mov r10, rsi
-L_ir8648_12:
+L_ir8649_12:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 96
@@ -1163396,8 +1163832,8 @@ L_ir8648_12:
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 96
     add qword [rel l2s_vars + 728], 1
-L_ir8648_9:
-    lea rsi, [rel S7405]
+L_ir8649_9:
+    lea rsi, [rel S7407]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1163418,7 +1163854,7 @@ L_ir8648_9:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7406]
+    lea rsi, [rel S7408]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1163427,8 +1163863,8 @@ L_ir8648_9:
     mov rcx, [rsp + 16]
     add qword [rel l2s_vars + 728], 23
     test rbx, rbx
-    je L_ir8648_18
-L_ir8648_17:
+    je L_ir8649_18
+L_ir8649_17:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 2338609694625719636
@@ -1163436,9 +1163872,9 @@ L_ir8648_17:
     mov r11, 2322296597052483104
     mov [rax + 7], r11
     add qword [rel l2s_vars + 728], 15
-L_ir8648_18:
-    lea rbx, [rel S7408]
-    lea rsi, [rel S7409]
+L_ir8649_18:
+    lea rbx, [rel S7410]
+    lea rsi, [rel S7411]
     test r14, r14
     cmovne rsi, rbx
     test r14, r14
@@ -1163451,7 +1163887,7 @@ L_ir8648_18:
     mov rcx, r14
     call wr_memmove
     add [rel l2s_vars + 728], r14
-    lea rsi, [rel S7410]
+    lea rsi, [rel S7412]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1163461,32 +1163897,32 @@ L_ir8648_18:
     add qword [rel l2s_vars + 728], 19
     lea rbx, [rel S1072]
     test rcx, rcx
-    jle L_ir8648_18_1
+    jle L_ir8649_18_1
     mov rsi, rcx
     xor edi, edi
     mov rcx, [rsp + 8]
     align 32
-L_ir8648_23:
+L_ir8649_23:
     movzx r8, byte [rcx]
 ;@
     cmp r8, 192
-    jge L_ir8648_26
+    jge L_ir8649_26
     mov r8, 1
 ;@
-    jmp L_ir8648_27
-L_ir8648_26:
+    jmp L_ir8649_27
+L_ir8649_26:
 ;@
     cmp r8, 224
-    jge L_ir8648_29
+    jge L_ir8649_29
     mov r8, 2
 ;@
-    jmp L_ir8648_27
-L_ir8648_29:
+    jmp L_ir8649_27
+L_ir8649_29:
 ;@
     cmp r8, 240
-    jge L_ir8648_29_1
+    jge L_ir8649_29_1
     mov r8, 3
-L_ir8648_27:
+L_ir8649_27:
     cmp r8, rsi
     cmovg r8, rsi
     add rcx, r8
@@ -1163494,9 +1163930,9 @@ L_ir8648_27:
     add rdi, 1
 ;@
     test rsi, rsi
-    jg L_ir8648_23
+    jg L_ir8649_23
     mov [rsp + 8], rdi
-L_ir8648_24:
+L_ir8649_24:
     mov r10, [rel l2s_vars + 2760]
     mov rax, [rel l2s_vars + 0x3180]
     lea rsi, [rax + r10]
@@ -1163539,21 +1163975,21 @@ L_ir8648_24:
     sub r12, 40
     add rsp, 56
     jmp w_lint_2dreport
-L_ir8648_10_1:
+L_ir8649_10_1:
     xor r10d, r10d
-    jmp L_ir8648_12
-L_ir8648_11_1:
+    jmp L_ir8649_12
+L_ir8649_11_1:
     mov r10, rsi
-    jmp L_ir8648_12
-L_ir8648_33_1:
+    jmp L_ir8649_12
+L_ir8649_33_1:
     mov r10, rsi
-    jmp L_ir8648_12
-L_ir8648_18_1:
+    jmp L_ir8649_12
+L_ir8649_18_1:
     mov qword [rsp + 8], 0
-    jmp L_ir8648_24
-L_ir8648_29_1:
+    jmp L_ir8649_24
+L_ir8649_29_1:
     mov r8, 4
-    jmp L_ir8648_27
+    jmp L_ir8649_27
 wr_im_2dhash:
     mov rdx, 0x9E3779B97F4A7C15
     shr rcx, 3
@@ -1163677,13 +1164113,13 @@ wr_im_2dargs:
     sub rsp, 64
     mov r8, rdi
     mov r9, rsi
-L_ir8654_0:
+L_ir8655_0:
     test rdx, rdx
-    jle L_ir8654_0_1
+    jle L_ir8655_0_1
     mov r10, rdx
     xor ebx, ebx
     align 32
-L_ir8654_1:
+L_ir8655_1:
     mov rcx, rdx
     sub rcx, r10
     mov rsi, [r9 + rcx * 8]
@@ -1163692,14 +1164128,14 @@ L_ir8654_1:
     add rbx, rax
 ;@
     add r10, -1
-    jne L_ir8654_1
-L_ir8654_3:
+    jne L_ir8655_1
+L_ir8655_3:
     cmp qword [r8], 0
-    je L_ir8654_3_1
+    je L_ir8655_3_1
     mov r10, r8
     xor r14d, r14d
     align 32
-L_ir8654_4:
+L_ir8655_4:
     mov rsi, [r10]
     call wr_strlen
     add rax, 1
@@ -1163708,20 +1164144,20 @@ L_ir8654_4:
     add r10, 8
     cmp qword [r10], 0
 ;@
-    jne L_ir8654_4
-L_ir8654_5:
+    jne L_ir8655_4
+L_ir8655_5:
     lea rcx, [r10 + 8]
     cmp qword [rcx], 0
-    je L_ir8654_5_1
+    je L_ir8655_5_1
     xor esi, esi
     align 32
-L_ir8654_7:
+L_ir8655_7:
     add rsi, 1
     mov rdi, rsi
     shl rdi, 4
     cmp qword [r10 + rdi + 8], 0
 ;@
-    jne L_ir8654_7
+    jne L_ir8655_7
     mov [rsp + 0], rsi
     mov [rsp + 8], rdx
     mov rsi, rbx
@@ -1163729,7 +1164165,7 @@ L_ir8654_7:
     mov rdi, r8
     mov r8, rcx
     mov rcx, r14
-L_ir8654_8:
+L_ir8655_8:
     mov [rsp + 24], rdi
     mov [rsp + 32], r8
     add rcx, [rsp + 8]
@@ -1163752,8 +1164188,8 @@ L_ir8654_8:
     mov rdi, [rsp + 24]
     mov r8, [rsp + 32]
     test rax, rax
-    jl L_ir8654_9
-L_ir8654_10:
+    jl L_ir8655_9
+L_ir8655_10:
     mov [rax], rsi
     mov rsi, [rel l2s_vars + 19152]
     mov [rax + 8], rsi
@@ -1163763,12 +1164199,12 @@ L_ir8654_10:
     add rcx, rsi
     mov r11, [rsp + 8]
     test r11, r11
-    jle L_ir8654_10_1
+    jle L_ir8655_10_1
     mov rbx, rcx
     mov r9, rsi
     mov rcx, [rsp + 8]
     align 32
-L_ir8654_11:
+L_ir8655_11:
     mov rax, [rsp + 8]
     sub rax, rcx
     mov rdx, [r10 + rax * 8]
@@ -1163791,17 +1164227,17 @@ L_ir8654_11:
     add rbx, r14
 ;@
     add rcx, -1
-    jne L_ir8654_11
+    jne L_ir8655_11
     mov rcx, rbx
-L_ir8654_12:
+L_ir8655_12:
     add r9, 8
     cmp qword [rdi], 0
-    je L_ir8654_15
+    je L_ir8655_15
     mov [rsp + 8], rdi
     mov rbx, rcx
     mov r14, r9
     align 32
-L_ir8654_14:
+L_ir8655_14:
     mov r15, [rsp + 8]
     mov r9, [r15]
     mov rsi, r9
@@ -1163810,19 +1164246,19 @@ L_ir8654_14:
     lea r10, [rax + 1]
 ;@
     cmp r10, 13
-    jl L_ir8654_19
-L_ir8654_17:
+    jl L_ir8655_19
+L_ir8655_17:
     mov rcx, [r9 + 5]
     mov r11, 6866951790498099788
 ;@
     cmp [r9], r11
-    jne L_ir8654_19
-L_ir8654_21:
+    jne L_ir8655_19
+L_ir8655_21:
     mov r15, 4417544495728381008
 ;@
     cmp rcx, r15
-    je L_ir8654_20
-L_ir8654_19:
+    je L_ir8655_20
+L_ir8655_19:
     mov rcx, r10
     mov rsi, r9
     mov rdi, rbx
@@ -1163832,14 +1164268,14 @@ L_ir8654_19:
     mov [r14], rbx
     add r14, 8
     add rbx, r10
-L_ir8654_20:
+L_ir8655_20:
     mov rcx, [rsp + 8]
     add rcx, 8
     cmp qword [rcx], 0
 ;@
-    jne L_ir8654_20_0
+    jne L_ir8655_20_0
     mov r9, r14
-L_ir8654_15:
+L_ir8655_15:
     lea rdi, [r9 + 8]
     mov rcx, [rsp + 0]
     shl rcx, 4
@@ -1163851,7 +1164287,7 @@ L_ir8654_15:
     pop r14
     pop rbx
     ret
-L_ir8654_9:
+L_ir8655_9:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1163882,14 +1164318,14 @@ L_ir8654_9:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8654_0_1:
+L_ir8655_0_1:
     xor ebx, ebx
-    jmp L_ir8654_3
-L_ir8654_3_1:
+    jmp L_ir8655_3
+L_ir8655_3_1:
     mov r10, r8
     xor r14d, r14d
-    jmp L_ir8654_5
-L_ir8654_5_1:
+    jmp L_ir8655_5
+L_ir8655_5_1:
     mov qword [rsp + 0], 0
     mov [rsp + 8], rdx
     mov rsi, rbx
@@ -1163897,16 +1164333,16 @@ L_ir8654_5_1:
     mov rdi, r8
     mov r8, rcx
     mov rcx, r14
-    jmp L_ir8654_8
-L_ir8654_10_1:
+    jmp L_ir8655_8
+L_ir8655_10_1:
     mov r9, rsi
-    jmp L_ir8654_12
-L_ir8654_20_0:
+    jmp L_ir8655_12
+L_ir8655_20_0:
     mov [rsp + 8], rcx
-    jmp L_ir8654_14
+    jmp L_ir8655_14
 wr_im_2dsession_2dargs:
     sub rsp, 24
-L_ir8655_0:
+L_ir8656_0:
     mov [r12 + -8], rdi
     sub r12, 8
     mov [rsp + 0], rdi
@@ -1163916,8 +1164352,8 @@ L_ir8655_0:
     mov [rsp + 8], rcx
     mov rsi, [rel l2s_vars + 1992]
     test rsi, rsi
-    je L_ir8655_2
-L_ir8655_1:
+    je L_ir8656_2
+L_ir8656_1:
     mov rsi, [rel l2s_vars + 1992]
     mov r8, [rel sys_argc]
     sub r8, rsi
@@ -1163940,8 +1164376,8 @@ L_ir8655_1:
     shl r9, 3
     add rsi, r9
     mov rdx, r8
-    jmp L_ir8655_3
-L_ir8655_2:
+    jmp L_ir8656_3
+L_ir8656_2:
     push rbx
     push r14
     ; extern sys_argv (defined by the runtime)
@@ -1163954,15 +1164390,15 @@ L_ir8655_2:
     mov rcx, [rsp + 8]
     mov rsi, rax
     mov rdx, 1
-L_ir8655_3:
+L_ir8656_3:
     mov [rsp + 16], rdx
     call wr_im_2dargs
     mov rcx, [rsp + 8]
     mov rdx, [rsp + 16]
     mov rsi, [rel l2s_vars + 1992]
     test rsi, rsi
-    je L_ir8655_5
-L_ir8655_4:
+    je L_ir8656_5
+L_ir8656_4:
     mov [rsp + 0], rax
     add r12, 16
     push rbx
@@ -1163980,7 +1164416,7 @@ L_ir8655_4:
     mov rsi, [rsi]
     mov [rax], rsi
     sub r12, 8
-L_ir8655_5:
+L_ir8656_5:
     mov [rcx], rdx
     mov [rcx + 8], rax
     add r12, 16
@@ -1163988,15 +1164424,15 @@ L_ir8655_5:
     ret
 wr_im_2dforget_2denv:
     push rbx
-L_ir8656_0:
+L_ir8657_0:
     add rsi, 1
     shl rsi, 3
     add rdi, rsi
     cmp qword [rdi], 0
-    je L_ir8656_3
+    je L_ir8657_3
     mov rbx, rdi
     align 16
-L_ir8656_2:
+L_ir8657_2:
     mov rdx, [rbx]
     mov rsi, rdx
     call wr_strlen
@@ -1164007,50 +1164443,50 @@ L_ir8656_2:
     add rbx, 8
     cmp qword [rbx], 0
 ;@
-    jne L_ir8656_2
+    jne L_ir8657_2
     mov rdi, rbx
-L_ir8656_3:
+L_ir8657_3:
     add rdi, 8
     cmp qword [rdi], 0
-    je L_ir8656_3_1
+    je L_ir8657_3_1
     align 32
-L_ir8656_5:
+L_ir8657_5:
     mov qword [rdi], 0
     mov qword [rdi + 8], 0
     add rdi, 16
     cmp qword [rdi], 0
 ;@
-    jne L_ir8656_5
+    jne L_ir8657_5
     pop rbx
     ret
-L_ir8656_3_1:
+L_ir8657_3_1:
     pop rbx
     ret
 wr_im_2dhandlers_2dback:
     mov r8, rdi
-L_ir8658_0:
+L_ir8659_0:
     lea rdi, [r8 + 120]
     xor esi, esi
     mov rax, 131
     syscall
     mov rsi, [r8 + 144]
     test rsi, rsi
-    je L_ir8658_2
-L_ir8658_1:
+    je L_ir8659_2
+L_ir8659_1:
     mov rdi, 4097
     mov rax, 158
     syscall
-L_ir8658_2:
+L_ir8659_2:
     mov rsi, [r8 + 152]
     test rsi, rsi
-    je L_ir8658_2_1
-L_ir8658_3:
+    je L_ir8659_2_1
+L_ir8659_3:
     mov rdi, 4098
     mov rax, 158
     syscall
     mov r9, 64
     align 32
-L_ir8658_5:
+L_ir8659_5:
     lea rsi, [r8 + 160]
     mov rcx, 64
     sub rcx, r9
@@ -1164059,92 +1164495,92 @@ L_ir8658_5:
     add rsi, rdi
     cmp qword [rsi], 1
 ;@
-    jbe L_ir8658_9
-L_ir8658_7:
+    jbe L_ir8659_9
+L_ir8659_7:
     lea rdi, [rcx + 1]
     xor edx, edx
     mov r10, 8
     mov rax, 13
     syscall
-L_ir8658_9:
+L_ir8659_9:
 ;@
     add r9, -1
-    jne L_ir8658_5
+    jne L_ir8659_5
     ret
-L_ir8658_2_1:
+L_ir8659_2_1:
     mov r9, 64
-    jmp L_ir8658_5
+    jmp L_ir8659_5
 wr_im_2dhold_2dfds:
     push rbx
     mov r8, rdi
-L_ir8662_0:
+L_ir8663_0:
     cmp qword [r8 + 112], 0
-    je L_ir8662_0_1
-L_ir8662_2:
-    lea rdi, [rel S7412]
+    je L_ir8663_0_1
+L_ir8663_2:
+    lea rdi, [rel S7414]
     mov rsi, 2621440
     xor edx, edx
     mov rax, 2
     syscall
     mov r9, rax
     test r9, r9
-    jge L_ir8662_4
+    jge L_ir8663_4
     pop rbx
     ret
-L_ir8662_4:
+L_ir8663_4:
     mov r10, [r8 + 112]
     test r10, r10
-    jle L_ir8662_6
+    jle L_ir8663_6
     mov rbx, r10
     align 32
-L_ir8662_5:
+L_ir8663_5:
     mov rcx, r10
     sub rcx, rbx
     movzx rsi, word [r8 + rcx * 2 + 2208]
 ;@
     cmp rsi, r9
-    je L_ir8662_8
-L_ir8662_7:
+    je L_ir8663_8
+L_ir8663_7:
     mov rdi, r9
     mov rdx, 524288
     mov rax, 292
     syscall
-L_ir8662_8:
+L_ir8663_8:
 ;@
     add rbx, -1
-    jne L_ir8662_5
-L_ir8662_6:
+    jne L_ir8663_5
+L_ir8663_6:
     mov rcx, [r8 + 112]
     test rcx, rcx
-    jle L_ir8662_14
+    jle L_ir8663_14
     mov rsi, rcx
     align 32
-L_ir8662_9:
+L_ir8663_9:
     mov rdi, rcx
     sub rdi, rsi
     movzx rdi, word [r8 + rdi * 2 + 2208]
 ;@
     cmp rdi, r9
-    jne L_ir8662_12
+    jne L_ir8663_12
     pop rbx
     ret
-L_ir8662_12:
+L_ir8663_12:
 ;@
     add rsi, -1
-    jne L_ir8662_9
+    jne L_ir8663_9
 
-L_ir8662_14:
+L_ir8663_14:
     mov rdi, r9
     mov rax, 3
     syscall
     pop rbx
     ret
-L_ir8662_0_1:
+L_ir8663_0_1:
     pop rbx
     ret
 wr_im_2dput:
     mov r8, rsi
-L_ir8664_0:
+L_ir8665_0:
     mov r9, [rel im_2dout_global]
     mov rax, [r9 + 24]
     mov rcx, rdi
@@ -1164155,17 +1164591,17 @@ L_ir8664_0:
     add [rcx + 32], rdi
     mov r10, rdi
     align 32
-L_ir8664_1:
+L_ir8665_1:
     mov rcx, [r9 + 32]
 ;@
     test r10, r10
-    jle L_ir8664_1_1
-L_ir8664_12:
+    jle L_ir8665_1_1
+L_ir8665_12:
 ;@
     test rcx, rcx
-    je L_ir8664_2
+    je L_ir8665_2
     ret
-L_ir8664_2:
+L_ir8665_2:
     mov rdi, [r9]
     mov rsi, r8
     mov rdx, r10
@@ -1164173,20 +1164609,20 @@ L_ir8664_2:
     syscall
 ;@
     test rax, rax
-    jle L_ir8664_5
-L_ir8664_4:
+    jle L_ir8665_5
+L_ir8665_4:
     add r8, rax
     sub r10, rax
     mov rcx, [r9 + 32]
 ;@
     test r10, r10
-    jg L_ir8664_12
+    jg L_ir8665_12
     ret
-L_ir8664_5:
+L_ir8665_5:
 ;@
     cmp rax, -4
-    je L_ir8664_1
-L_ir8664_7:
+    je L_ir8665_1
+L_ir8665_7:
     mov rcx, 0
     sub rcx, rax
     test rax, rax
@@ -1164196,9 +1164632,9 @@ L_ir8664_7:
     mov [r9 + 32], rax
     mov rcx, [r9 + 32]
     test r10, r10
-    jg L_ir8664_12
+    jg L_ir8665_12
     ret
-L_ir8664_1_1:
+L_ir8665_1_1:
     ret
 wr_im_2dtake:
     push rbx
@@ -1164206,12 +1164642,12 @@ wr_im_2dtake:
     sub rsp, 24
     mov rbx, rdi
     mov r14, rsi
-L_ir8666_0:
+L_ir8667_0:
     mov rcx, [rel im_2dout_global]
     lea rsi, [rcx + 4304]
     cmp qword [rcx + 16], 1048576
-    jne L_ir8666_2
-L_ir8666_1:
+    jne L_ir8667_2
+L_ir8667_1:
     mov rdi, [rel im_2dout_global]
     lea r8, [rdi + 65536]
     mov r9, [rdi + 16]
@@ -1164225,7 +1164661,7 @@ L_ir8666_1:
     mov rsi, [rsp + 8]
     mov rdi, [rsp + 16]
     mov qword [rdi + 16], 0
-L_ir8666_2:
+L_ir8667_2:
     lea rdi, [rcx + 65536]
     add rdi, qword [rcx + 16]
     mov rdx, [rcx + 48]
@@ -1164238,8 +1164674,8 @@ L_ir8666_2:
     mov rcx, [rsp + 0]
     mov rsi, [rsp + 8]
     test rax, rax
-    je L_ir8666_2_1
-L_ir8666_4:
+    je L_ir8667_2_1
+L_ir8667_4:
     add qword [rcx + 16], 4096
     lea rdi, [rcx + 33554432]
     mov r8, [rsi + 48]
@@ -1164247,82 +1164683,82 @@ L_ir8666_4:
     shl r9, 4
     add rdi, r9
     test r8, r8
-    je L_ir8666_6
-L_ir8666_5:
+    je L_ir8667_6
+L_ir8667_5:
     lea r8, [rdi - 16]
     mov r9, [r8 + 8]
     mov r10, r9
     add r10, qword [r8]
     cmp r10, r14
-    jne L_ir8666_6
-L_ir8666_7:
+    jne L_ir8667_6
+L_ir8667_7:
     add r9, 4096
     mov [r8 + 8], r9
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8666_6:
+L_ir8667_6:
     mov [rdi], r14
     mov qword [rdi + 8], 4096
     add qword [rsi + 48], 1
     add rdi, 32
     sub rdi, qword [rel im_2dout_global]
     cmp rdi, 536870912
-    jle L_ir8666_6_1
-L_ir8666_9:
+    jle L_ir8667_6_1
+L_ir8667_9:
     mov qword [rcx + 32], 12
     mov qword [rsi + 48], 0
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8666_2_1:
+L_ir8667_2_1:
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8666_6_1:
+L_ir8667_6_1:
     add rsp, 24
     pop r14
     pop rbx
     ret
 wr_im_2dhex:
-L_ir8667_0:
+L_ir8668_0:
     mov rax, rdi
     xor edx, edx
-L_ir8667_1:
+L_ir8668_1:
     movzx rcx, byte [rax]
     lea rsi, [rcx - 48]
     cmp rsi, 9
-    jbe L_ir8667_4
-L_ir8667_3:
+    jbe L_ir8668_4
+L_ir8668_3:
     add rcx, -97
     cmp rcx, 5
-    ja L_ir8667_3_1
-L_ir8667_5:
+    ja L_ir8668_3_1
+L_ir8668_5:
     add rcx, 10
     mov rsi, rcx
-L_ir8667_4:
+L_ir8668_4:
     shl rdx, 4
     add rdx, rsi
     add rax, 1
     movzx rcx, byte [rax]
     lea rsi, [rcx - 48]
     cmp rsi, 9
-    ja L_ir8667_3
-    jmp L_ir8667_4
-L_ir8667_3_1:
+    ja L_ir8668_3
+    jmp L_ir8668_4
+L_ir8668_3_1:
     ret
 w_im_2dlist_2dmaps:
     sub rsp, 88
-L_ir8668_0:
+L_ir8669_0:
     mov r11, [rel im_2dout_global]
     mov [rsp + 0], r11
     mov r11, [rsp + 0]
     add r11, 4304
     mov [rsp + 8], r11
-    lea rdi, [rel S7413]
+    lea rdi, [rel S7415]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1164331,18 +1164767,18 @@ L_ir8668_0:
     mov r10, [rsp + 0]
     add r10, 2097152
     test r8, r8
-    jge L_ir8668_0_1
-L_ir8668_1:
+    jge L_ir8669_0_1
+L_ir8669_1:
     mov rcx, 0
     sub rcx, r8
     mov r15, [rsp + 0]
     mov [r15 + 32], rcx
     add rsp, 88
     ret
-L_ir8668_0_1:
+L_ir8669_0_1:
     xor r14d, r14d
     align 32
-L_ir8668_3:
+L_ir8669_3:
     lea rsi, [r10 + r14]
     mov rdx, 16777216
     sub rdx, r14
@@ -1164352,20 +1164788,20 @@ L_ir8668_3:
     syscall
 ;@
     test rax, rax
-    jle L_ir8668_6
-L_ir8668_5:
+    jle L_ir8669_6
+L_ir8669_5:
 ;@
     add r14, rax
-    jmp L_ir8668_3
-L_ir8668_6:
+    jmp L_ir8669_3
+L_ir8669_6:
     mov rdi, r8
     mov rax, 3
     syscall
     cmp byte [r10], 0
-    je L_ir8668_6_1
+    je L_ir8669_6_1
     mov rdi, r10
     align 16
-L_ir8668_8:
+L_ir8669_8:
     call wr_im_2dhex
     mov r10, rdx
     lea rdi, [rax + 1]
@@ -1164393,77 +1164829,77 @@ L_ir8668_8:
     add rax, 5
     cmp byte [rax], 32
 ;@
-    je L_ir8668_12
+    je L_ir8669_12
     align 32
-L_ir8668_11:
+L_ir8669_11:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    jne L_ir8668_11
-L_ir8668_12:
+    jne L_ir8669_11
+L_ir8669_12:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    je L_ir8668_15
+    je L_ir8669_15
     align 32
-L_ir8668_14:
+L_ir8669_14:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    jne L_ir8668_14
-L_ir8668_15:
+    jne L_ir8669_14
+L_ir8669_15:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    je L_ir8668_18
+    je L_ir8669_18
     align 32
-L_ir8668_17:
+L_ir8669_17:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    jne L_ir8668_17
-L_ir8668_18:
+    jne L_ir8669_17
+L_ir8669_18:
     add rax, 1
-L_ir8668_19:
+L_ir8669_19:
     movzx rdi, byte [rax]
 ;@
     cmp rdi, 32
-    je L_ir8668_22
-L_ir8668_54:
+    je L_ir8669_22
+L_ir8669_54:
 ;@
     cmp rdi, 10
-    je L_ir8668_22
-L_ir8668_20:
+    je L_ir8669_22
+L_ir8669_20:
     add rax, 1
     movzx rdi, byte [rax]
 ;@
     cmp rdi, 32
-    jne L_ir8668_54
-L_ir8668_22:
+    jne L_ir8669_54
+L_ir8669_22:
 ;@
     cmp rdi, 32
-    je L_ir8668_23
+    je L_ir8669_23
     mov rbx, rax
 ;@
-    jmp L_ir8668_25
+    jmp L_ir8669_25
     align 32
-L_ir8668_23:
+L_ir8669_23:
     add rax, 1
     cmp byte [rax], 32
 ;@
-    je L_ir8668_23
+    je L_ir8669_23
     mov rbx, rax
-L_ir8668_25:
+L_ir8669_25:
     cmp byte [rax], 10
 ;@
-    je L_ir8668_27
+    je L_ir8669_27
     align 32
-L_ir8668_26:
+L_ir8669_26:
     add rax, 1
     cmp byte [rax], 10
 ;@
-    jne L_ir8668_26
-L_ir8668_27:
+    jne L_ir8669_26
+L_ir8669_27:
     lea r11, [rax + 1]
     mov [rsp + 56], r11
     mov r9, rax
@@ -1164479,7 +1164915,7 @@ L_ir8668_27:
     mov rsi, rbx
     call wr_s_3d
     mov r8, rax
-    lea rax, [rel S7414]
+    lea rax, [rel S7416]
     mov [rsp + 72], r8
     mov rdx, 6
     mov rdi, rax
@@ -1164491,8 +1164927,8 @@ L_ir8668_27:
     mov r8, [rsp + 72]
 ;@
     test rax, rax
-    je L_ir8668_29
-L_ir8668_28:
+    je L_ir8669_29
+L_ir8669_28:
     mov r15, [rsp + 0]
     mov [r15 + 40], r10
     mov [r15 + 48], r14
@@ -1164500,21 +1164936,21 @@ L_ir8668_28:
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_28_0
+    jne L_ir8669_28_0
     add rsp, 88
     ret
-L_ir8668_29:
+L_ir8669_29:
 ;@
     cmp r9, 2
-    jl L_ir8668_31
-L_ir8668_30:
+    jl L_ir8669_31
+L_ir8669_30:
     lea rax, [rel S1016]
     mov rdx, 2
     mov rdi, rax
     mov rcx, 2
     mov rsi, rbx
     call wr_s_3d
-    lea rdx, [rel S7415]
+    lea rdx, [rel S7417]
     mov [rsp + 80], rax
     mov rdi, rdx
     mov rcx, r9
@@ -1164528,20 +1164964,20 @@ L_ir8668_30:
     mov rax, [rsp + 80]
 ;@
     test rax, rax
-    jne L_ir8668_32
-L_ir8668_55:
+    jne L_ir8669_32
+L_ir8669_55:
 ;@
     test rdx, rdx
-    je L_ir8668_31
-L_ir8668_32:
+    je L_ir8669_31
+L_ir8669_32:
     mov r15, [rsp + 56]
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_32_0
+    jne L_ir8669_32_0
     add rsp, 88
     ret
-L_ir8668_31:
+L_ir8669_31:
     mov r15, 17523466567680
     cmp r10, r15
     sete r11b
@@ -1164551,24 +1164987,24 @@ L_ir8668_31:
     or al, r11b
     mov rdx, [rel pi_2dwrites_global]
 ;@
-    je L_ir8668_34
-L_ir8668_56:
+    je L_ir8669_34
+L_ir8669_56:
 ;@
     test rdx, rdx
-    je L_ir8668_34
-L_ir8668_33:
+    je L_ir8669_34
+L_ir8669_33:
     mov r15, [rsp + 56]
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_33_0
+    jne L_ir8669_33_0
     add rsp, 88
     ret
-L_ir8668_34:
+L_ir8669_34:
 ;@
     test rsi, rsi
-    je L_ir8668_36
-L_ir8668_35:
+    je L_ir8669_36
+L_ir8669_35:
     cmp [rel im_2dout_global], r10
     setge r11b
     movzx rax, r11b
@@ -1164593,63 +1165029,63 @@ L_ir8668_35:
     movzx rdi, r11b
 ;@
     test rax, rax
-    jne L_ir8668_37
-L_ir8668_57:
+    jne L_ir8669_37
+L_ir8669_57:
 ;@
     test rdx, rdx
-    je L_ir8668_36
-L_ir8668_58:
+    je L_ir8669_36
+L_ir8669_58:
 ;@
     test rdi, rdi
-    je L_ir8668_36
-L_ir8668_37:
+    je L_ir8669_36
+L_ir8669_37:
     mov r15, [rsp + 56]
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_37_0
+    jne L_ir8669_37_0
     add rsp, 88
     ret
-L_ir8668_36:
+L_ir8669_36:
     mov r15, [rsp + 8]
     mov rdi, [r15 + 72]
 ;@
     test rdi, rdi
-    jne L_ir8668_40
-L_ir8668_39:
+    jne L_ir8669_40
+L_ir8669_39:
 ;@
     cmp [rel im_2down_global], r10
-    jne L_ir8668_42
-L_ir8668_41:
+    jne L_ir8669_42
+L_ir8669_41:
     mov r15, [rsp + 8]
     mov [r15 + 72], r10
     mov rdi, [rel im_2down_2dend_global]
     mov [r15 + 80], rdi
 ;@
-    jmp L_ir8668_48
-L_ir8668_42:
+    jmp L_ir8669_48
+L_ir8669_42:
 ;@
     test r8, r8
-    je L_ir8668_48
-L_ir8668_44:
+    je L_ir8669_48
+L_ir8669_44:
 ;@
     test cl, 2
-    jne L_ir8668_47
-L_ir8668_46:
+    jne L_ir8669_47
+L_ir8669_46:
     mov r15, [rsp + 56]
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_46_0
+    jne L_ir8669_46_0
     add rsp, 88
     ret
-L_ir8668_47:
+L_ir8669_47:
     mov r15, [rsp + 8]
     mov [r15 + 72], r10
     mov [r15 + 80], r14
 ;@
-    jmp L_ir8668_48
-L_ir8668_40:
+    jmp L_ir8669_48
+L_ir8669_40:
     cmp qword [rel im_2down_global], 0
     sete r11b
     movzx rdi, r11b
@@ -1164666,19 +1165102,19 @@ L_ir8668_40:
     movzx r8, r11b
 ;@
     test rdi, rdi
-    je L_ir8668_48
-L_ir8668_59:
+    je L_ir8669_48
+L_ir8669_59:
 ;@
     test rax, rax
-    jne L_ir8668_49
-L_ir8668_60:
+    jne L_ir8669_49
+L_ir8669_60:
 ;@
     test r8, r8
-    je L_ir8668_48
-L_ir8668_49:
+    je L_ir8669_48
+L_ir8669_49:
     mov r15, [rsp + 8]
     mov [r15 + 80], r14
-L_ir8668_48:
+L_ir8669_48:
     mov r15, [rsp + 8]
     mov rdi, [r15 + 72]
     test rdi, rdi
@@ -1164716,7 +1165152,7 @@ L_ir8668_48:
     test r8, r8
     setne r11b
     and sil, r11b
-    lea r8, [rel S7416]
+    lea r8, [rel S7418]
     mov [rsp + 40], rsi
     mov rdx, 6
     mov rdi, r8
@@ -1164728,7 +1165164,7 @@ L_ir8668_48:
     sete r11b
     mov r9, rsi
     and r9b, r11b
-    lea rsi, [rel S7417]
+    lea rsi, [rel S7419]
     mov rdx, 6
     mov rdi, rsi
     mov rcx, 6
@@ -1164750,9 +1165186,9 @@ L_ir8668_48:
     movzx rsi, r11b
 ;@
     and rsi, rbx
-    je L_ir8668_52
+    je L_ir8669_52
     mov rdi, 2
-L_ir8668_52:
+L_ir8669_52:
     mov rbx, [rsp + 0]
     add rbx, 18874368
     mov r15, [rsp + 8]
@@ -1164772,45 +1165208,45 @@ L_ir8668_52:
     movzx rbx, byte [r15]
 ;@
     test rbx, rbx
-    jne L_ir8668_52_0
+    jne L_ir8669_52_0
     add rsp, 88
     ret
-L_ir8668_6_1:
+L_ir8669_6_1:
     add rsp, 88
     ret
-L_ir8668_28_0:
+L_ir8669_28_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
-L_ir8668_32_0:
+    jmp L_ir8669_8
+L_ir8669_32_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
-L_ir8668_33_0:
+    jmp L_ir8669_8
+L_ir8669_33_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
-L_ir8668_37_0:
+    jmp L_ir8669_8
+L_ir8669_37_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
-L_ir8668_46_0:
+    jmp L_ir8669_8
+L_ir8669_46_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
-L_ir8668_52_0:
+    jmp L_ir8669_8
+L_ir8669_52_0:
     mov rdi, [rsp + 56]
-    jmp L_ir8668_8
+    jmp L_ir8669_8
 wr_im_2dcore:
     push rbx
     push r14
     sub rsp, 56
     mov [rsp + 0], rdi
     mov r14, rsi
-L_ir8670_0:
+L_ir8671_0:
     mov rsi, [rel im_2dout_global]
     lea r11, [rsi + 2097152]
     mov [rsp + 8], r11
     cmp rdx, r14
-    jge L_ir8670_3
+    jge L_ir8671_3
     mov r9, rdx
     align 16
-L_ir8670_2:
+L_ir8671_2:
     mov [rsp + 16], r9
     mov rcx, r14
     sub rcx, r9
@@ -1164830,10 +1165266,10 @@ L_ir8670_2:
     syscall
 ;@
     test rax, rax
-    jne L_ir8670_2_0
+    jne L_ir8671_2_0
     xor eax, eax
     align 16
-L_ir8670_6:
+L_ir8671_6:
     lea rcx, [r10 + 7]
     mov rdi, rcx
     shr rdi, 3
@@ -1164844,8 +1165280,8 @@ L_ir8670_6:
     mov [rsp + 40], rcx
 ;@
     cmp rcx, rdi
-    jge L_ir8670_9
-L_ir8670_8:
+    jge L_ir8671_9
+L_ir8671_8:
     mov rdi, rcx
     shl rdi, 15
     lea rbx, [r9 + rdi]
@@ -1164855,8 +1165291,8 @@ L_ir8670_8:
     mov [rsp + 48], rsi
     cmp qword [rsp + 0], 0
 ;@
-    jne L_ir8670_12
-L_ir8670_10:
+    jne L_ir8671_12
+L_ir8671_10:
     mov rdi, rsi
     sub rdi, rbx
     mov rsi, rdi
@@ -1164866,12 +1165302,12 @@ L_ir8670_10:
     syscall
     mov rcx, [rsp + 40]
     mov rsi, [rsp + 48]
-L_ir8670_12:
+L_ir8671_12:
 ;@
     cmp rbx, rsi
-    jge L_ir8670_14
+    jge L_ir8671_14
     align 16
-L_ir8670_13:
+L_ir8671_13:
     mov rdi, rbx
     mov rsi, rbx
     call wr_im_2dtake
@@ -1164883,35 +1165319,35 @@ L_ir8670_13:
     add rbx, 4096
 ;@
     cmp rbx, rsi
-    jl L_ir8670_13
-L_ir8670_14:
+    jl L_ir8671_13
+L_ir8671_14:
     lea rax, [rcx + 1]
 ;@
-    jmp L_ir8670_6
-L_ir8670_9:
+    jmp L_ir8671_6
+L_ir8671_9:
     add r9, r8
 ;@
     cmp r9, r14
-    jl L_ir8670_2
-L_ir8670_3:
+    jl L_ir8671_2
+L_ir8671_3:
     xor edi, edi
     mov rsi, 65536
     mov rdx, [rsp + 8]
     call wr_fill_2dbytes
-    lea rdi, [rel S7418]
+    lea rdi, [rel S7420]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
     syscall
     mov r8, rax
     test r8, r8
-    jge L_ir8670_16
+    jge L_ir8671_16
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8670_16:
+L_ir8671_16:
     mov rdi, r8
     mov rsi, [rsp + 8]
     mov rdx, 65535
@@ -1164925,35 +1165361,35 @@ L_ir8670_16:
     mov rcx, rsi
     cmp rcx, r15
     cmovl rcx, r15
-    lea rdx, [rel S7419]
+    lea rdx, [rel S7421]
     xor edi, edi
     mov rsi, 8
     mov r8, [rsp + 8]
     call wr_index_of_from
     test rax, rax
-    jge L_ir8670_18
+    jge L_ir8671_18
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8670_18:
+L_ir8671_18:
     add rax, [rsp + 8]
     add rax, 8
-L_ir8670_19:
+L_ir8671_19:
     movzx rcx, byte [rax]
     cmp rcx, 32
-    je L_ir8670_20
-L_ir8670_22:
+    je L_ir8671_20
+L_ir8671_22:
     cmp rcx, 9
-    jne L_ir8670_21
-L_ir8670_20:
+    jne L_ir8671_21
+L_ir8671_20:
     add rax, 1
     movzx rcx, byte [rax]
     cmp rcx, 32
-    jne L_ir8670_22
-    jmp L_ir8670_20
-L_ir8670_21:
+    jne L_ir8671_22
+    jmp L_ir8671_20
+L_ir8671_21:
     cmp rcx, 48
     sete r11b
     movzx rcx, r11b
@@ -1164965,14 +1165401,14 @@ L_ir8670_21:
     pop r14
     pop rbx
     ret
-L_ir8670_2_0:
+L_ir8671_2_0:
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
 wr_im_2dmap_2dpages:
-L_ir8671_0:
+L_ir8672_0:
     mov rcx, [rel im_2dout_global]
     mov rsi, [rdi]
     mov r8, rsi
@@ -1164980,18 +1165416,18 @@ L_ir8671_0:
     mov r9, 1
     and r9, qword [rdi + 16]
     cmp qword [rdi + 24], 2
-    jne L_ir8671_0_1
+    jne L_ir8672_0_1
     push rbx
     push r14
     sub rsp, 64
     mov rbx, r8
     mov r14, rcx
-L_ir8671_3:
+L_ir8672_3:
     cmp rsi, rbx
-    jge L_ir8671_3_1
+    jge L_ir8672_3_1
     mov r8, rsi
     align 16
-L_ir8671_4:
+L_ir8672_4:
     lea r9, [r14 + 2097152]
     mov rdi, [r14 + 64]
     mov rsi, r9
@@ -1165001,30 +1165437,30 @@ L_ir8671_4:
     syscall
 ;@
     cmp rax, 4096
-    jne L_ir8671_7
-L_ir8671_6:
+    jne L_ir8672_7
+L_ir8672_6:
     mov [rsp + 0], r8
     mov rdi, r9
     mov rsi, r8
     call wr_im_2dtake
     mov r8, [rsp + 0]
-L_ir8671_7:
+L_ir8672_7:
     add r8, 4096
 ;@
     cmp r8, rbx
-    jl L_ir8671_4
+    jl L_ir8672_4
     add rsp, 64
     pop r14
     pop rbx
     ret
-L_ir8671_0_1:
+L_ir8672_0_1:
     push rbx
     push r14
     sub rsp, 64
     mov [rsp + 0], rcx
     mov r14, rsi
     mov [rsp + 8], r8
-L_ir8671_2:
+L_ir8672_2:
     mov [rsp + 16], r9
     mov r10, [rsp + 0]
     add r10, 88
@@ -1165041,7 +1165477,7 @@ L_ir8671_2:
     mov qword [r10 + 80], 24
     mov qword [r10 + 88], 24
     align 16
-L_ir8671_8:
+L_ir8672_8:
     mov r15, [rsp + 0]
     mov rdi, [r15 + 56]
     mov rsi, 3227543056
@@ -1165052,14 +1165488,14 @@ L_ir8671_8:
     mov [rsp + 40], rcx
 ;@
     test rcx, rcx
-    jl L_ir8671_11
-L_ir8671_10:
+    jl L_ir8672_11
+L_ir8672_10:
 ;@
     test rcx, rcx
-    jle L_ir8671_13
+    jle L_ir8672_13
     mov rsi, rcx
     align 16
-L_ir8671_12:
+L_ir8672_12:
     mov [rsp + 48], rsi
     mov rdi, rcx
     sub rdi, rsi
@@ -1165071,8 +1165507,8 @@ L_ir8671_12:
     mov [rsp + 56], rdi
 ;@
     test r9, r9
-    jne L_ir8671_16
-L_ir8671_14:
+    jne L_ir8672_16
+L_ir8672_14:
     mov rax, rdi
     sub rax, rbx
     mov rdi, rbx
@@ -1165083,12 +1165519,12 @@ L_ir8671_14:
     mov rcx, [rsp + 40]
     mov rsi, [rsp + 48]
     mov rdi, [rsp + 56]
-L_ir8671_16:
+L_ir8672_16:
 ;@
     cmp rbx, rdi
-    jge L_ir8671_18
+    jge L_ir8672_18
     align 16
-L_ir8671_17:
+L_ir8672_17:
     mov rdi, rbx
     mov rsi, rbx
     call wr_im_2dtake
@@ -1165100,47 +1165536,47 @@ L_ir8671_17:
     add rbx, 4096
 ;@
     cmp rbx, rdi
-    jl L_ir8671_17
-L_ir8671_18:
+    jl L_ir8672_17
+L_ir8672_18:
 ;@
     add rsi, -1
-    jne L_ir8671_12
-L_ir8671_13:
+    jne L_ir8672_12
+L_ir8672_13:
     mov rcx, [r10 + 32]
 ;@
     cmp rcx, [rsp + 8]
-    jl L_ir8671_20
+    jl L_ir8672_20
     add rsp, 64
     pop r14
     pop rbx
     ret
-L_ir8671_20:
+L_ir8672_20:
     mov [r10 + 16], rcx
 ;@
-    jmp L_ir8671_8
-L_ir8671_11:
+    jmp L_ir8672_8
+L_ir8672_11:
     mov rcx, [rsp + 8]
     sub rcx, r14
     cmp rcx, 1073741824
-    jle L_ir8671_25
-L_ir8671_21:
+    jle L_ir8672_25
+L_ir8672_21:
     mov rdi, r9
     mov rsi, [rsp + 8]
     mov rdx, r14
     call wr_im_2dcore
     mov r9, [rsp + 16]
     test rax, rax
-    je L_ir8671_25
+    je L_ir8672_25
     add rsp, 64
     pop r14
     pop rbx
     ret
-L_ir8671_25:
+L_ir8672_25:
     cmp r14, [rsp + 8]
-    jge L_ir8671_25_1
+    jge L_ir8672_25_1
     mov rbx, r14
     align 16
-L_ir8671_26:
+L_ir8672_26:
     mov rcx, [rsp + 8]
     sub rcx, rbx
     shr rcx, 12
@@ -1165157,8 +1165593,8 @@ L_ir8671_26:
     syscall
 ;@
     test rax, rax
-    jg L_ir8671_29
-L_ir8671_28:
+    jg L_ir8672_29
+L_ir8672_28:
     mov rcx, 0
     sub rcx, rax
     mov r15, 5
@@ -1165170,12 +1165606,12 @@ L_ir8671_28:
     pop r14
     pop rbx
     ret
-L_ir8671_29:
+L_ir8672_29:
     mov r14, rax
     shr r14, 3
     xor eax, eax
     align 16
-L_ir8671_30:
+L_ir8672_30:
     mov rcx, r14
     mov rsi, [rsp + 32]
     call wr_im_2dpresent
@@ -1165183,8 +1165619,8 @@ L_ir8671_30:
     mov [rsp + 24], r10
 ;@
     cmp r10, r14
-    jge L_ir8671_33
-L_ir8671_32:
+    jge L_ir8672_33
+L_ir8672_32:
     mov rdi, r10
     shl rdi, 12
     lea r8, [rbx + rdi]
@@ -1165192,8 +1165628,8 @@ L_ir8671_32:
     mov [rsp + 40], rcx
 ;@
     test r9, r9
-    jne L_ir8671_36
-L_ir8671_34:
+    jne L_ir8672_36
+L_ir8672_34:
     mov rsi, rcx
     sub rsi, r8
     mov rdi, r8
@@ -1165201,13 +1165637,13 @@ L_ir8671_34:
     mov rax, 10
     syscall
     mov rcx, [rsp + 40]
-L_ir8671_36:
+L_ir8672_36:
 ;@
     cmp r8, rcx
-    jge L_ir8671_38
+    jge L_ir8672_38
     mov rdi, r8
     align 16
-L_ir8671_37:
+L_ir8672_37:
     mov [rsp + 48], rdi
     mov rsi, rdi
     call wr_im_2dtake
@@ -1165218,27 +1165654,27 @@ L_ir8671_37:
     add rdi, 4096
 ;@
     cmp rdi, rcx
-    jl L_ir8671_37
-L_ir8671_38:
+    jl L_ir8672_37
+L_ir8672_38:
     lea rax, [r10 + 1]
 ;@
-    jmp L_ir8671_30
-L_ir8671_33:
+    jmp L_ir8672_30
+L_ir8672_33:
     shl r14, 12
     add rbx, r14
 ;@
     cmp rbx, [rsp + 8]
-    jl L_ir8671_26
+    jl L_ir8672_26
     add rsp, 64
     pop r14
     pop rbx
     ret
-L_ir8671_3_1:
+L_ir8672_3_1:
     add rsp, 64
     pop r14
     pop rbx
     ret
-L_ir8671_25_1:
+L_ir8672_25_1:
     add rsp, 64
     pop r14
     pop rbx
@@ -1165246,7 +1165682,7 @@ L_ir8671_25_1:
 wr_im_2dstart:
     push rbx
     mov rbx, rdi
-L_ir8672_0:
+L_ir8673_0:
     xor edi, edi
     mov rsi, 536870912
     mov rdx, 3
@@ -1165256,11 +1165692,11 @@ L_ir8672_0:
     mov rax, 9
     syscall
     test rax, rax
-    jge L_ir8672_2
+    jge L_ir8673_2
     xor eax, eax
     pop rbx
     ret
-L_ir8672_2:
+L_ir8673_2:
     mov [rel im_2dout_global], rax
     mov r8, [rel im_2dout_global]
     lea r9, [r8 + 4304]
@@ -1165271,19 +1165707,19 @@ L_ir8672_2:
     mov qword [r9 + 32], 4096
     mov r10, 512
     align 32
-L_ir8672_3:
+L_ir8673_3:
     mov rbx, 512
     sub rbx, r10
     mov rcx, [rel im_2dfds0_global]
     movzx rcx, byte [rcx + rbx]
 ;@
     cmp rbx, 2
-    jle L_ir8672_9
-L_ir8672_12:
+    jle L_ir8673_9
+L_ir8673_12:
 ;@
     test rcx, rcx
-    jne L_ir8672_9
-L_ir8672_5:
+    jne L_ir8673_9
+L_ir8673_5:
     mov rdi, rbx
     mov rsi, 1
     xor edx, edx
@@ -1165291,17 +1165727,17 @@ L_ir8672_5:
     syscall
 ;@
     test rax, rax
-    jl L_ir8672_9
-L_ir8672_8:
+    jl L_ir8673_9
+L_ir8673_8:
     mov rcx, [r9 + 112]
     mov [r8 + rcx * 2 + 6512], bx
     add qword [r9 + 112], 1
-L_ir8672_9:
+L_ir8673_9:
 ;@
     add r10, -1
-    jne L_ir8672_3
-L_ir8672_4:
-    lea rdi, [rel S7420]
+    jne L_ir8673_3
+L_ir8673_4:
+    lea rdi, [rel S7422]
     lea rsi, [r8 + 208]
     mov rdx, 4096
     mov rax, 89
@@ -1165316,7 +1165752,7 @@ L_ir8672_4:
     mov rax, 2
     syscall
     mov [r8 + 56], rax
-    lea rdi, [rel S7421]
+    lea rdi, [rel S7423]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1165328,11 +1165764,11 @@ L_ir8672_4:
     mov [r8 + 80], rcx
     mov rcx, [r8 + 56]
     test rcx, rcx
-    jge L_ir8672_11
-L_ir8672_10:
+    jge L_ir8673_11
+L_ir8673_10:
     neg rcx
     mov [r8 + 32], rcx
-L_ir8672_11:
+L_ir8673_11:
     mov rax, [rel im_2dout_global]
     pop rbx
     ret
@@ -1165344,7 +1165780,7 @@ wr_im_2dwrite:
     mov r8, rsi
     mov [rsp + 0], r10
     mov [rsp + 8], r8
-L_ir8673_0:
+L_ir8674_0:
     mov [r12 + -16], r10
     mov [r12 + -8], r8
     mov r9, [rel im_2dout_global]
@@ -1165358,19 +1165794,19 @@ L_ir8673_0:
     mov r9, [rsp + 16]
     mov rbx, [rsp + 24]
     cmp qword [rbx + 16], 3
-    jne L_ir8673_2
-L_ir8673_1:
+    jne L_ir8674_2
+L_ir8674_1:
     mov qword [r9 + 40], 0
     mov qword [r9 + 48], 0
-L_ir8673_2:
+L_ir8674_2:
     mov rax, [r9 + 32]
     test rax, rax
-    je L_ir8673_4
+    je L_ir8674_4
     add rsp, 40
     pop r14
     pop rbx
     ret
-L_ir8673_4:
+L_ir8674_4:
     lea rsi, [r10 + 4096]
     mov rdi, r8
     xor edx, edx
@@ -1165378,14 +1165814,14 @@ L_ir8673_4:
     syscall
     mov r14, [rbx + 56]
     test r14, r14
-    jle L_ir8673_6
+    jle L_ir8674_6
     mov rcx, r14
     align 16
-L_ir8673_5:
+L_ir8674_5:
     cmp qword [r9 + 32], 0
 ;@
-    jne L_ir8673_8
-L_ir8673_7:
+    jne L_ir8674_8
+L_ir8674_7:
     lea rdi, [r9 + 18874368]
     mov rsi, r14
     sub rsi, rcx
@@ -1165397,11 +1165833,11 @@ L_ir8673_7:
     mov r8, [rsp + 8]
     mov r9, [rsp + 16]
     mov rcx, [rsp + 32]
-L_ir8673_8:
+L_ir8674_8:
 ;@
     add rcx, -1
-    jne L_ir8673_5
-L_ir8673_6:
+    jne L_ir8674_5
+L_ir8674_6:
     mov r14, [rel im_2dout_global]
     lea rsi, [r14 + 65536]
     mov rdi, [r14 + 16]
@@ -1165427,18 +1165863,18 @@ L_ir8673_6:
     call wr_im_2dhash
     mov [rbx + 40], rax
     cmp qword [r9 + 32], 0
-    jne L_ir8673_10
-L_ir8673_9:
+    jne L_ir8674_10
+L_ir8674_9:
     mov rdi, r8
     mov rsi, rbx
     mov rdx, 4096
     mov rax, 18
     syscall
     cmp rax, 4096
-    je L_ir8673_10
-L_ir8673_11:
+    je L_ir8674_10
+L_ir8674_11:
     mov qword [r9 + 32], 28
-L_ir8673_10:
+L_ir8674_10:
     mov rax, [r9 + 32]
     add rsp, 40
     pop r14
@@ -1165447,21 +1165883,21 @@ L_ir8673_10:
 wr_im_2dexe:
     push rbx
     push r14
-L_ir8674_0:
-    lea rdi, [rel S7420]
+L_ir8675_0:
+    lea rdi, [rel S7422]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
     syscall
     mov rbx, rax
     test rbx, rbx
-    jge L_ir8674_2
+    jge L_ir8675_2
     xor eax, eax
     xor edx, edx
     pop r14
     pop rbx
     ret
-L_ir8674_2:
+L_ir8675_2:
     mov rdi, rbx
     xor esi, esi
     mov rdx, 2
@@ -1165478,8 +1165914,8 @@ L_ir8674_2:
     syscall
     mov r8, rax
     test r8, r8
-    jge L_ir8674_5
-L_ir8674_3:
+    jge L_ir8675_5
+L_ir8675_3:
     mov rdi, rbx
     mov rax, 3
     syscall
@@ -1165488,12 +1165924,12 @@ L_ir8674_3:
     pop r14
     pop rbx
     ret
-L_ir8674_5:
+L_ir8675_5:
     test r14, r14
-    jle L_ir8674_7
+    jle L_ir8675_7
     xor r9d, r9d
     align 32
-L_ir8674_6:
+L_ir8675_6:
     lea rsi, [r8 + r9]
     mov rdx, r14
     sub rdx, r9
@@ -1165503,13 +1165939,13 @@ L_ir8674_6:
     syscall
 ;@
     test rax, rax
-    jle L_ir8674_7
-L_ir8674_9:
+    jle L_ir8675_7
+L_ir8675_9:
     add r9, rax
 ;@
     cmp r9, r14
-    jl L_ir8674_6
-L_ir8674_7:
+    jl L_ir8675_6
+L_ir8675_7:
     mov rdi, rbx
     mov rax, 3
     syscall
@@ -1165524,10 +1165960,10 @@ wr_im_2dno_2dsource_3f:
     sub rsp, 24
     mov r9, rdi
     mov rbx, rsi
-L_ir8677_0:
+L_ir8678_0:
     cmp r9, 3
-    jl L_ir8677_5
-L_ir8677_1:
+    jl L_ir8678_5
+L_ir8678_1:
     lea rsi, [rbx + r9]
     add rsi, -3
     lea rdi, [rel S319]
@@ -1165535,13 +1165971,13 @@ L_ir8677_1:
     mov rcx, 3
     call wr_s_3d
     test rax, rax
-    je L_ir8677_5
+    je L_ir8678_5
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8677_5:
+L_ir8678_5:
     mov rdi, rbx
     mov rsi, 524288
     xor edx, edx
@@ -1165549,8 +1165985,8 @@ L_ir8677_5:
     syscall
     mov r8, rax
     test r8, r8
-    jl L_ir8677_13
-L_ir8677_7:
+    jl L_ir8678_13
+L_ir8678_7:
     lea rsi, [rel im_2dfirst_global]
     mov rdi, r8
     mov rdx, 8
@@ -1165558,26 +1165994,26 @@ L_ir8677_7:
     mov rax, 17
     syscall
     cmp rax, 8
-    je L_ir8677_9
+    je L_ir8678_9
     xor esi, esi
-    jmp L_ir8677_11
-L_ir8677_9:
+    jmp L_ir8678_11
+L_ir8678_9:
     mov r11, 740076059567403596
     cmp [rel im_2dfirst_global], r11
     sete r11b
     movzx rcx, r11b
     mov rsi, rcx
-L_ir8677_11:
+L_ir8678_11:
     mov rdi, r8
     mov rax, 3
     syscall
     test rsi, rsi
-    je L_ir8677_13
+    je L_ir8678_13
     mov r10, r9
     mov rsi, rbx
-L_ir8677_12:
+L_ir8678_12:
     lea rbx, [rel S3916]
-    lea r14, [rel S7423]
+    lea r14, [rel S7425]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1165605,8 +1166041,8 @@ L_ir8677_12:
     sub rdi, rcx
     mov rsi, [rel l2s_vars + 14816]
     cmp qword [rsi + 32], 0
-    je L_ir8677_16
-L_ir8677_14:
+    je L_ir8678_16
+L_ir8678_14:
     mov [rsp + 8], rdi
     mov rdi, 5
     mov rsi, rbx
@@ -1165614,7 +1166050,7 @@ L_ir8677_14:
     call wr_write_2dall
     mov rcx, [rsp + 0]
     mov rdi, [rsp + 8]
-L_ir8677_16:
+L_ir8678_16:
     mov rsi, r14
     mov rdx, 1
     call wr_write_2dall
@@ -1165622,13 +1166058,13 @@ L_ir8677_16:
     lea rsi, [rel S1062]
     mov rdi, [rel l2s_vars + 14816]
     cmp qword [rdi + 32], 0
-    je L_ir8677_19
-L_ir8677_17:
+    je L_ir8678_19
+L_ir8678_17:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
     mov rcx, [rsp + 0]
-L_ir8677_19:
+L_ir8678_19:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1165640,18 +1166076,18 @@ L_ir8677_19:
     pop r14
     pop rbx
     ret
-L_ir8677_13:
+L_ir8678_13:
     mov rdi, rbx
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
     syscall
     test rax, rax
-    jl L_ir8677_13_0
+    jl L_ir8678_13_0
     mov r14, r9
     mov r8, rbx
     mov rbx, rax
-L_ir8677_21:
+L_ir8678_21:
     mov [rsp + 0], r8
     mov rdi, 4096
     call wr_ct_2dalloc
@@ -1165686,8 +1166122,8 @@ L_ir8677_21:
     mov rax, 3
     syscall
     test r10, r10
-    je L_ir8677_21_1
-L_ir8677_22:
+    je L_ir8678_21_1
+L_ir8678_22:
     lea rbx, [rel S3916]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
@@ -1165717,8 +1166153,8 @@ L_ir8677_22:
     sub rdi, rcx
     mov rsi, [rel l2s_vars + 14816]
     cmp qword [rsi + 32], 0
-    je L_ir8677_26
-L_ir8677_24:
+    je L_ir8678_26
+L_ir8678_24:
     mov [rsp + 0], rdi
     mov rdi, 5
     mov rsi, rbx
@@ -1165727,7 +1166163,7 @@ L_ir8677_24:
     mov r10, [rsp + 16]
     mov rcx, [rsp + 8]
     mov rdi, [rsp + 0]
-L_ir8677_26:
+L_ir8678_26:
     mov rsi, r14
     mov rdx, 1
     call wr_write_2dall
@@ -1165736,14 +1166172,14 @@ L_ir8677_26:
     lea rsi, [rel S1062]
     mov rdi, [rel l2s_vars + 14816]
     cmp qword [rdi + 32], 0
-    je L_ir8677_29
-L_ir8677_27:
+    je L_ir8678_29
+L_ir8678_27:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
     mov r10, [rsp + 16]
     mov rcx, [rsp + 8]
-L_ir8677_29:
+L_ir8678_29:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1165756,13 +1166192,13 @@ L_ir8677_29:
     pop r14
     pop rbx
     ret
-L_ir8677_13_0:
+L_ir8678_13_0:
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8677_21_1:
+L_ir8678_21_1:
     mov rax, r10
     add rsp, 24
     pop r14
@@ -1165773,7 +1166209,7 @@ wr_im_2dload:
     push r14
     sub rsp, 16
     mov rbx, rdi
-L_ir8678_0:
+L_ir8679_0:
     mov rdi, rsi
     mov rsi, 524288
     xor edx, edx
@@ -1165781,8 +1166217,8 @@ L_ir8678_0:
     syscall
     mov r14, rax
     test r14, r14
-    jge L_ir8678_2
-L_ir8678_1:
+    jge L_ir8679_2
+L_ir8679_1:
     mov rdi, 0
     sub rdi, r14
     call wr_strerror
@@ -1165793,7 +1166229,7 @@ L_ir8678_1:
     pop r14
     pop rbx
     ret
-L_ir8678_2:
+L_ir8679_2:
     mov rdi, r14
     xor esi, esi
     mov rdx, 2
@@ -1165803,19 +1166239,19 @@ L_ir8678_2:
     sub rcx, rbx
     mov [rsp + 0], rcx
     cmp rcx, 8
-    jge L_ir8678_4
-L_ir8678_3:
+    jge L_ir8679_4
+L_ir8679_3:
     mov rdi, r14
     mov rax, 3
     syscall
-    lea rdx, [rel S7425]
+    lea rdx, [rel S7427]
     xor eax, eax
     mov rcx, 22
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8678_4:
+L_ir8679_4:
     mov r15, 4096
     mov r11, rcx
     cmp r11, r15
@@ -1165832,24 +1166268,24 @@ L_ir8678_4:
     mov r8, rax
     mov rcx, [rsp + 0]
     test r8, r8
-    jge L_ir8678_7
-L_ir8678_5:
+    jge L_ir8679_7
+L_ir8679_5:
     mov rdi, r14
     mov rax, 3
     syscall
-    lea rdx, [rel S7426]
+    lea rdx, [rel S7428]
     xor eax, eax
     mov rcx, 9
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8678_7:
+L_ir8679_7:
     test rcx, rcx
-    jle L_ir8678_7_1
+    jle L_ir8679_7_1
     xor r9d, r9d
     align 32
-L_ir8678_8:
+L_ir8679_8:
     lea rsi, [r8 + r9]
     mov rdx, rcx
     sub rdx, r9
@@ -1165860,25 +1166296,25 @@ L_ir8678_8:
     mov rcx, [rsp + 0]
 ;@
     test rax, rax
-    jg L_ir8678_11
+    jg L_ir8679_11
     mov rdx, r9
     mov rdi, r14
     mov rbx, r8
     mov rsi, rcx
     mov r14, [rsp + 8]
 ;@
-    jmp L_ir8678_9
-L_ir8678_11:
+    jmp L_ir8679_9
+L_ir8679_11:
     add r9, rax
 ;@
     cmp r9, rcx
-    jl L_ir8678_8
+    jl L_ir8679_8
     mov rdx, r9
     mov rdi, r14
     mov rbx, r8
     mov rsi, rcx
     mov r14, [rsp + 8]
-L_ir8678_9:
+L_ir8679_9:
     mov rax, 3
     syscall
     mov rdi, rbx
@@ -1165886,8 +1166322,8 @@ L_ir8678_9:
     mov r8, rdx
     mov rdx, rax
     test r8, r8
-    je L_ir8678_9_1
-L_ir8678_12:
+    je L_ir8679_9_1
+L_ir8679_12:
     mov rdi, rbx
     mov rsi, r14
     mov rax, 11
@@ -1165898,14 +1166334,14 @@ L_ir8678_12:
     pop r14
     pop rbx
     ret
-L_ir8678_7_1:
+L_ir8679_7_1:
     xor edx, edx
     mov rdi, r14
     mov rbx, r8
     mov rsi, rcx
     mov r14, [rsp + 8]
-    jmp L_ir8678_9
-L_ir8678_9_1:
+    jmp L_ir8679_9
+L_ir8679_9_1:
     mov rax, rbx
     mov rcx, r8
     add rsp, 16
@@ -1165913,39 +1166349,39 @@ L_ir8678_9_1:
     pop rbx
     ret
 wr_im_2dwrong:
-L_ir8679_0:
+L_ir8680_0:
     mov r11, 740076059567403596
     cmp [rdi], r11
-    je L_ir8679_2
-L_ir8679_1:
-    lea rax, [rel S7425]
+    je L_ir8680_2
+L_ir8680_1:
+    lea rax, [rel S7427]
     mov rdx, 22
     ret
-L_ir8679_2:
+L_ir8680_2:
     cmp rdx, rsi
-    jne L_ir8679_3
-L_ir8679_17:
+    jne L_ir8680_3
+L_ir8680_17:
     cmp rsi, 4096
-    jge L_ir8679_4
-L_ir8679_3:
-    lea rax, [rel S7427]
+    jge L_ir8680_4
+L_ir8680_3:
+    lea rax, [rel S7429]
     mov rdx, 25
     ret
-L_ir8679_4:
+L_ir8680_4:
     cmp qword [rdi + 8], 1
-    je L_ir8679_6
-L_ir8679_5:
-    lea rax, [rel S7428]
+    je L_ir8680_6
+L_ir8680_5:
+    lea rax, [rel S7430]
     mov rdx, 31
     ret
-L_ir8679_6:
+L_ir8680_6:
     cmp [rdi + 32], rsi
-    je L_ir8679_8
-L_ir8679_7:
-    lea rax, [rel S7429]
+    je L_ir8680_8
+L_ir8680_7:
+    lea rax, [rel S7431]
     mov rdx, 48
     ret
-L_ir8679_8:
+L_ir8680_8:
     mov r8, [rdi + 40]
     mov qword [rdi + 40], 0
     lea rcx, [rdi + 4096]
@@ -1165960,23 +1166396,23 @@ L_ir8679_8:
     call wr_im_2dhash
     mov [rdi + 40], r8
     cmp rax, r8
-    je L_ir8679_10
-L_ir8679_9:
-    lea rax, [rel S7430]
+    je L_ir8680_10
+L_ir8680_9:
+    lea rax, [rel S7432]
     mov rdx, 37
     ret
-L_ir8679_10:
+L_ir8680_10:
     cmp qword [rdi + 16], 1
-    jne L_ir8679_12
-L_ir8679_11:
+    jne L_ir8680_12
+L_ir8680_11:
     push rbx
     mov rbx, [rdi + 24]
     call wr_im_2dexe
     mov rdi, rax
     mov r8, rdx
     test r8, r8
-    je L_ir8679_11_1
-L_ir8679_14:
+    je L_ir8680_11_1
+L_ir8680_14:
     lea rcx, [r8 + 7]
     and rcx, -8
     mov rax, r8
@@ -1165986,44 +1166422,44 @@ L_ir8679_14:
     lea rsi, [r8 + 8]
     mov rax, 11
     syscall
-L_ir8679_15:
+L_ir8680_15:
     cmp rbx, r9
-    jne L_ir8679_16
-L_ir8679_18:
+    jne L_ir8680_16
+L_ir8680_18:
     lea rax, [rel S15]
     xor edx, edx
     pop rbx
     ret
-L_ir8679_16:
-    lea rax, [rel S7431]
+L_ir8680_16:
+    lea rax, [rel S7433]
     mov rdx, 61
     pop rbx
     ret
-L_ir8679_12:
+L_ir8680_12:
     lea rax, [rel S15]
     xor edx, edx
     ret
-L_ir8679_11_1:
+L_ir8680_11_1:
     xor r9d, r9d
-    jmp L_ir8679_15
+    jmp L_ir8680_15
 wr_im_2daside:
     push rbx
     push r14
     sub rsp, 8
-L_ir8681_0:
+L_ir8682_0:
     mov rcx, 4095
     add rcx, qword [rdi + 32]
     and rcx, -4096
     mov rsi, [rdi + 56]
     test rsi, rsi
-    jle L_ir8681_0_1
+    jle L_ir8682_0_1
     mov r8, rdi
     mov r9, 17592186044416
     mov r10, rcx
     xor ecx, ecx
     mov rdi, rsi
     align 16
-L_ir8681_2:
+L_ir8682_2:
     mov rax, rsi
     sub rax, rdi
     lea rdx, [r8 + 4096]
@@ -1166040,30 +1166476,30 @@ L_ir8681_2:
     add rax, qword [rdx + 8]
 ;@
     test rbx, rbx
-    je L_ir8681_5
-L_ir8681_17:
+    je L_ir8682_5
+L_ir8682_17:
 ;@
     cmp rax, r9
-    jle L_ir8681_5
+    jle L_ir8682_5
     mov rcx, rax
-L_ir8681_5:
+L_ir8682_5:
 ;@
     add rdi, -1
-    jne L_ir8681_2
-L_ir8681_3:
+    jne L_ir8682_2
+L_ir8682_3:
 ;@
     test rcx, rcx
-    je L_ir8681_3_1
-L_ir8681_6:
+    je L_ir8682_3_1
+L_ir8682_6:
     mov rsi, [r8 + 56]
 ;@
     test rsi, rsi
-    jg L_ir8681_6_0
+    jg L_ir8682_6_0
     mov rbx, r8
     mov r14, rcx
     mov [rsp + 0], r10
     align 32
-L_ir8681_7:
+L_ir8682_7:
     mov rdi, r14
     mov rsi, [rsp + 0]
     mov rdx, 3
@@ -1166074,8 +1166510,8 @@ L_ir8681_7:
     syscall
 ;@
     cmp rax, r14
-    jne L_ir8681_9
-L_ir8681_8:
+    jne L_ir8682_9
+L_ir8682_8:
     mov rdi, rbx
     mov rsi, [rsp + 0]
     mov rdx, [rsp + 0]
@@ -1166085,72 +1166521,72 @@ L_ir8681_8:
     syscall
 ;@
     test rax, rax
-    jl L_ir8681_8_0
+    jl L_ir8682_8_0
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8681_9:
+L_ir8682_9:
 ;@
     test rax, rax
-    jle L_ir8681_13
-L_ir8681_12:
+    jle L_ir8682_13
+L_ir8682_12:
     mov rdi, rax
     mov rsi, [rsp + 0]
     mov rax, 11
     syscall
-L_ir8681_13:
+L_ir8682_13:
     mov r9, r14
     mov r15, 1099511627776
     add r9, r15
     mov r15, 123145302310912
 ;@
     cmp r9, r15
-    jle L_ir8681_15
+    jle L_ir8682_15
     xor eax, eax
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8681_15:
+L_ir8682_15:
     mov rsi, [rbx + 56]
 ;@
     test rsi, rsi
-    jg L_ir8681_15_0
+    jg L_ir8682_15_0
     mov r14, r9
 ;@
-    jmp L_ir8681_7
-L_ir8681_0_1:
+    jmp L_ir8682_7
+L_ir8682_0_1:
     mov rbx, rdi
     mov r14, 17592186044416
     mov [rsp + 0], rcx
-    jmp L_ir8681_7
-L_ir8681_3_1:
+    jmp L_ir8682_7
+L_ir8682_3_1:
     mov rbx, r8
     mov r14, r9
     mov [rsp + 0], r10
-    jmp L_ir8681_7
-L_ir8681_6_0:
+    jmp L_ir8682_7
+L_ir8682_6_0:
     mov rdi, rsi
     mov r9, rcx
     xor ecx, ecx
-    jmp L_ir8681_2
-L_ir8681_8_0:
+    jmp L_ir8682_2
+L_ir8682_8_0:
     xor eax, eax
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8681_15_0:
+L_ir8682_15_0:
     xor ecx, ecx
     mov rdi, rsi
     mov r8, rbx
     mov r10, [rsp + 0]
-    jmp L_ir8681_2
+    jmp L_ir8682_2
 w_im_2dresume:
     sub rsp, 56
     mov rbx, [r12 + 0]
-L_ir8684_0:
+L_ir8685_0:
     mov rdi, rbx
     call wr_im_2dhandlers_2dback
     mov rcx, [rbx + 72]
@@ -1166163,8 +1166599,8 @@ L_ir8684_0:
     shl rdi, 3
     add rdi, rcx
     cmp qword [rbx + 16], 2
-    je L_ir8684_1
-L_ir8684_2:
+    je L_ir8685_1
+L_ir8685_2:
     mov rdx, [rel sys_argc]
     mov [rsp + 0], rbx
     mov [rsp + 8], rdi
@@ -1166199,7 +1166635,7 @@ L_ir8684_2:
     mov [rel im_2dfds0_global], rax
     mov r8, 512
     align 32
-L_ir8684_6:
+L_ir8685_6:
     mov r9, [rel im_2dfds0_global]
     mov r10, 512
     sub r10, r8
@@ -1166214,8 +1166650,8 @@ L_ir8684_6:
     mov [r9 + r10], al
 ;@
     add r8, -1
-    jne L_ir8684_6
-L_ir8684_7:
+    jne L_ir8685_6
+L_ir8685_7:
     mov rdi, rbx
     call wr_im_2dhold_2dfds
     mov r11, [rbx + 112]
@@ -1166226,7 +1166662,7 @@ L_ir8684_7:
     syscall
     lea r11, [rel S1401]
     mov [rsp + 0], r11
-    lea r10, [rel S7433]
+    lea r10, [rel S7435]
     mov [rsp + 16], r10
     mov rcx, [rel rp_2ddefs_2dn_global]
     mov rsi, [rel rp_2dimports_2dn_global]
@@ -1166235,19 +1166671,19 @@ L_ir8684_7:
     mov r8, [rel l2s_vars + 728]
     mov [rsp + 48], r8
     test rcx, rcx
-    jle L_ir8684_10
-L_ir8684_9:
+    jle L_ir8685_10
+L_ir8685_9:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8684_12
-L_ir8684_11:
+    jle L_ir8685_12
+L_ir8685_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov word [rax + r9], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8684_12:
+L_ir8685_12:
     cmp rcx, 9
-    jle L_ir8684_14
-L_ir8684_13:
+    jle L_ir8685_14
+L_ir8685_13:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1166261,7 +1166697,7 @@ L_ir8684_13:
     mov rsi, [rsp + 32]
     mov rdi, [rsp + 40]
     mov r8, [rsp + 48]
-L_ir8684_14:
+L_ir8685_14:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1166287,27 +1166723,27 @@ L_ir8684_14:
     mov [rax + 2], r11
     add qword [rel l2s_vars + 728], 10
     cmp rcx, 1
-    je L_ir8684_10
-L_ir8684_15:
+    je L_ir8685_10
+L_ir8685_15:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8684_10:
+L_ir8685_10:
     test rsi, rsi
-    jle L_ir8684_19
-L_ir8684_18:
+    jle L_ir8685_19
+L_ir8685_18:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8684_21
-L_ir8684_20:
+    jle L_ir8685_21
+L_ir8685_20:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8684_21:
+L_ir8685_21:
     cmp rsi, 9
-    jle L_ir8684_23
-L_ir8684_22:
+    jle L_ir8685_23
+L_ir8685_22:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1166319,7 +1166755,7 @@ L_ir8684_22:
     mov rsi, [rsp + 32]
     mov rdi, [rsp + 40]
     mov r8, [rsp + 48]
-L_ir8684_23:
+L_ir8685_23:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1166343,27 +1166779,27 @@ L_ir8684_23:
     mov dword [rax + 2], 1953656688
     add qword [rel l2s_vars + 728], 6
     cmp rsi, 1
-    je L_ir8684_19
-L_ir8684_24:
+    je L_ir8685_19
+L_ir8685_24:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8684_19:
+L_ir8685_19:
     test rdi, rdi
-    jle L_ir8684_28
-L_ir8684_27:
+    jle L_ir8685_28
+L_ir8685_27:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8684_30
-L_ir8684_29:
+    jle L_ir8685_30
+L_ir8685_29:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8684_30:
+L_ir8685_30:
     cmp rdi, 9
-    jle L_ir8684_32
-L_ir8684_31:
+    jle L_ir8685_32
+L_ir8685_31:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1166373,7 +1166809,7 @@ L_ir8684_31:
     mov r10, [rsp + 16]
     mov rdi, [rsp + 40]
     mov r8, [rsp + 48]
-L_ir8684_32:
+L_ir8685_32:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1166399,13 +1166835,13 @@ L_ir8684_32:
     mov [rax + 3], r11
     add qword [rel l2s_vars + 728], 11
     cmp rdi, 1
-    je L_ir8684_28
-L_ir8684_33:
+    je L_ir8685_28
+L_ir8685_33:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8684_28:
+L_ir8685_28:
     mov rax, [rel l2s_vars + 0x3180]
     lea rsi, [rax + r8]
     mov rcx, [rel l2s_vars + 728]
@@ -1166450,19 +1166886,19 @@ L_ir8684_28:
     mov rsi, [rsp + 32]
     add [rel l2s_vars + 728], r14
     test rcx, rcx
-    jle L_ir8684_45
-L_ir8684_36:
+    jle L_ir8685_45
+L_ir8685_36:
     cmp [rel l2s_vars + 728], rsi
-    jle L_ir8684_39
-L_ir8684_38:
+    jle L_ir8685_39
+L_ir8685_38:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, [rel l2s_vars + 728]
     mov word [rax + rbx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8684_39:
+L_ir8685_39:
     cmp rcx, 9
-    jle L_ir8684_41
-L_ir8684_40:
+    jle L_ir8685_41
+L_ir8685_40:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1166471,7 +1166907,7 @@ L_ir8684_40:
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
     mov rsi, [rsp + 32]
-L_ir8684_41:
+L_ir8685_41:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1166495,13 +1166931,13 @@ L_ir8684_41:
     mov dword [rax + 1], 1702194273
     add qword [rel l2s_vars + 728], 5
     cmp rcx, 1
-    je L_ir8684_44
-L_ir8684_42:
+    je L_ir8685_44
+L_ir8685_42:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8684_44:
+L_ir8685_44:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 2334386829831073568
@@ -1166509,10 +1166945,10 @@ L_ir8684_44:
     mov r11, 7738135737528247656
     mov [rax + 5], r11
     add qword [rel l2s_vars + 728], 13
-L_ir8684_45:
+L_ir8685_45:
     cmp [rel l2s_vars + 728], rsi
-    jne L_ir8684_47
-L_ir8684_46:
+    jne L_ir8685_47
+L_ir8685_46:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 2334956330817974126
@@ -1166520,7 +1166956,7 @@ L_ir8684_46:
     mov r11, 7234309775409112096
     mov [rax + 7], r11
     add qword [rel l2s_vars + 728], 15
-L_ir8684_47:
+L_ir8685_47:
     mov rax, [rel l2s_vars + 0x3180]
     lea rbx, [rax + rsi]
     mov rcx, [rel l2s_vars + 728]
@@ -1166568,28 +1167004,28 @@ L_ir8684_47:
     sub rdi, r14
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8684_50
-L_ir8684_48:
+    je L_ir8685_50
+L_ir8685_48:
     mov [rsp + 16], rdi
     mov rdi, 4
     mov rsi, [rsp + 0]
     mov rdx, 1
     call wr_write_2dall
     mov rdi, [rsp + 16]
-L_ir8684_50:
+L_ir8685_50:
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
     lea rbx, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8684_53
-L_ir8684_51:
+    je L_ir8685_53
+L_ir8685_51:
     mov rdi, 4
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8684_53:
+L_ir8685_53:
     lea rsi, [rel S2]
     mov [rsp + 0], rsi
     mov rdi, 1
@@ -1166598,20 +1167034,20 @@ L_ir8684_53:
     mov rsi, [rsp + 0]
     mov [rel l2s_vars + 728], r14
     cmp qword [rsp + 8], 0
-    je L_ir8684_55
-L_ir8684_54:
+    je L_ir8685_55
+L_ir8685_54:
     lea rcx, [rel S1400]
-    lea r14, [rel S7434]
+    lea r14, [rel S7436]
     mov rdi, [rel l2s_vars + 14816]
     cmp qword [rdi + 32], 0
-    je L_ir8684_58
-L_ir8684_56:
+    je L_ir8685_58
+L_ir8685_56:
     mov rdi, 4
     mov rsi, rcx
     mov rdx, 1
     call wr_write_2dall
     mov rsi, [rsp + 0]
-L_ir8684_58:
+L_ir8685_58:
     mov rdi, 70
     mov rsi, r14
     mov rdx, 1
@@ -1166619,21 +1167055,21 @@ L_ir8684_58:
     mov rsi, [rsp + 0]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8684_61
-L_ir8684_59:
+    je L_ir8685_61
+L_ir8685_59:
     mov rdi, 4
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
     mov rsi, [rsp + 0]
-L_ir8684_61:
+L_ir8685_61:
     mov rdi, 1
     mov rdx, 1
     call wr_write_2dall
-L_ir8684_55:
+L_ir8685_55:
     add rsp, 56
     jmp w_repl_2dloop
-L_ir8684_1:
+L_ir8685_1:
     mov [r12 + 0], rsi
     mov [r12 + -8], rcx
     mov [rsp + 0], rbx
@@ -1166663,22 +1167099,22 @@ L_ir8684_1:
     call w_repl_2dcall
     mov rbx, [rsp + 16]
     cmp [rel l2s_vars + 576], rbx
-    jle L_ir8684_1_1
-L_ir8684_3:
+    jle L_ir8685_1_1
+L_ir8685_3:
     mov rbx, [rel l2s_vars + 576]
     mov rbx, [rbx - 8]
     mov rdi, rbx
-L_ir8684_5:
+L_ir8685_5:
     mov rax, 60
     syscall
-L_ir8684_1_1:
+L_ir8685_1_1:
     xor edi, edi
-    jmp L_ir8684_5
+    jmp L_ir8685_5
 wr_im_2down_2ddirs:
     push rbx
     push r14
     sub rsp, 72
-L_ir8686_0:
+L_ir8687_0:
     mov rbx, [rel l2s_vars + 312]
     mov rax, [rel l2s_vars + 0x3068]
     mov [rsp + 0], rax
@@ -1166697,12 +1167133,12 @@ L_ir8686_0:
     mov rdi, [rsp + 8]
     call wr_s_3d
     test rax, rax
-    je L_ir8686_2
+    je L_ir8687_2
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8686_2:
+L_ir8687_2:
     lea rdx, [rel l2s_vars]
     add rdx, 17360
     xor edi, edi
@@ -1166712,10 +1167148,10 @@ L_ir8686_2:
     mov r11, [rel l2s_vars + 96]
     mov [rsp + 24], r11
     test r11, r11
-    jle L_ir8686_2_1
+    jle L_ir8687_2_1
     mov rcx, [rsp + 24]
     align 16
-L_ir8686_3:
+L_ir8687_3:
     mov rsi, [rsp + 24]
     sub rsi, rcx
     mov rax, [rel l2s_vars + 0x3020]
@@ -1166723,8 +1167159,8 @@ L_ir8686_3:
     add rsi, rax
 ;@
     cmp [rsi + 8], r9
-    jle L_ir8686_6
-L_ir8686_5:
+    jle L_ir8687_6
+L_ir8687_5:
     mov rdi, [rsi]
     mov [rsp + 32], rcx
     mov [rsp + 40], rsi
@@ -1166737,8 +1167173,8 @@ L_ir8686_5:
     mov rsi, [rsp + 40]
 ;@
     test rax, rax
-    je L_ir8686_6
-L_ir8686_7:
+    je L_ir8687_6
+L_ir8687_7:
     mov rdi, [rel l2s_vars + 728]
     mov r15, [rsp + 0]
     mov r8, [r15]
@@ -1166810,13 +1167246,13 @@ L_ir8686_7:
     mov rsi, [rsp + 40]
 ;@
     test rax, rax
-    jne L_ir8686_9
-L_ir8686_8:
+    jne L_ir8687_9
+L_ir8687_8:
     mov rdi, [rbx]
     mov [rsi + 16], rdi
     mov rdi, [rbx + 8]
     mov [rsi + 24], rdi
-L_ir8686_9:
+L_ir8687_9:
     mov rsi, [rel l2s_vars + 568]
     sub rsi, rbx
     xor edi, edi
@@ -1166825,15 +1167261,15 @@ L_ir8686_9:
     mov r9, [rsp + 16]
     mov rcx, [rsp + 32]
     mov [rel l2s_vars + 568], rbx
-L_ir8686_6:
+L_ir8687_6:
 ;@
     add rcx, -1
-    jne L_ir8686_3
+    jne L_ir8687_3
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8686_2_1:
+L_ir8687_2_1:
     add rsp, 72
     pop r14
     pop rbx
@@ -1166842,7 +1167278,7 @@ wr_im_2dprompt:
     push rbx
     push r14
     sub rsp, 16
-L_ir8687_0:
+L_ir8688_0:
     mov rbx, [rel l2s_vars + 14816]
     call wr_rp_2dinit
     mov r14, [rel l2s_vars + 14816]
@@ -1166860,14 +1167296,14 @@ L_ir8687_0:
     mov [r14 + 64], rbx
     mov rcx, [r14 + 40]
     cmp qword [rcx + 80], 0
-    jne L_ir8687_2
-L_ir8687_1:
+    jne L_ir8688_2
+L_ir8688_1:
     mov rbx, [r8 + 80]
     test rbx, rbx
-    jle L_ir8687_2
+    jle L_ir8688_2
     mov rcx, rbx
     align 16
-L_ir8687_3:
+L_ir8688_3:
     mov rdx, [r14 + 40]
     mov rsi, rbx
     sub rsi, rcx
@@ -1166878,19 +1167314,19 @@ L_ir8687_3:
     add rsi, 1
 ;@
     cmp [r8 + 80], rsi
-    jle L_ir8687_6
-L_ir8687_5:
+    jle L_ir8688_6
+L_ir8688_5:
     mov rdi, [rdi + rsi * 8]
     sub rdi, r9
 ;@
     add rdi, -1
-    jmp L_ir8687_7
-L_ir8687_6:
+    jmp L_ir8688_7
+L_ir8688_6:
     mov rsi, [r8 + 40]
     sub rsi, r9
     add rsi, -1
     mov rdi, rsi
-L_ir8687_7:
+L_ir8688_7:
     mov [rsp + 8], rcx
     mov rsi, r10
     call wr_le_history_add
@@ -1166898,180 +1167334,180 @@ L_ir8687_7:
     mov rcx, [rsp + 8]
 ;@
     add rcx, -1
-    jne L_ir8687_3
-L_ir8687_2:
+    jne L_ir8688_3
+L_ir8688_2:
     mov rdi, [r8]
     test rdi, rdi
-    je L_ir8687_15
-L_ir8687_8:
+    je L_ir8688_15
+L_ir8688_8:
     mov rsi, [r8 + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_11
-L_ir8687_10:
+    je L_ir8688_11
+L_ir8688_10:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_11
-L_ir8687_12:
+    je L_ir8688_11
+L_ir8688_12:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_15
-L_ir8687_11:
+    jmp L_ir8688_15
+L_ir8688_11:
     mov rax, 11
     syscall
-L_ir8687_15:
+L_ir8688_15:
     lea rcx, [r8 + 32]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8687_23
-L_ir8687_16:
+    je L_ir8688_23
+L_ir8688_16:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_19
-L_ir8687_18:
+    je L_ir8688_19
+L_ir8688_18:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_19
-L_ir8687_20:
+    je L_ir8688_19
+L_ir8688_20:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_23
-L_ir8687_19:
+    jmp L_ir8688_23
+L_ir8688_19:
     mov rax, 11
     syscall
-L_ir8687_23:
+L_ir8688_23:
     lea rcx, [r8 + 56]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8687_31
-L_ir8687_24:
+    je L_ir8688_31
+L_ir8688_24:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_27
-L_ir8687_26:
+    je L_ir8688_27
+L_ir8688_26:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_27
-L_ir8687_28:
+    je L_ir8688_27
+L_ir8688_28:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_31
-L_ir8687_27:
+    jmp L_ir8688_31
+L_ir8688_27:
     mov rax, 11
     syscall
-L_ir8687_31:
+L_ir8688_31:
     lea rcx, [r8 + 112]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8687_39
-L_ir8687_32:
+    je L_ir8688_39
+L_ir8688_32:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_35
-L_ir8687_34:
+    je L_ir8688_35
+L_ir8688_34:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_35
-L_ir8687_36:
+    je L_ir8688_35
+L_ir8688_36:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_39
-L_ir8687_35:
+    jmp L_ir8688_39
+L_ir8688_35:
     mov rax, 11
     syscall
-L_ir8687_39:
+L_ir8688_39:
     lea rcx, [r8 + 160]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8687_47
-L_ir8687_40:
+    je L_ir8688_47
+L_ir8688_40:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_43
-L_ir8687_42:
+    je L_ir8688_43
+L_ir8688_42:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_43
-L_ir8687_44:
+    je L_ir8688_43
+L_ir8688_44:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_47
-L_ir8687_43:
+    jmp L_ir8688_47
+L_ir8688_43:
     mov rax, 11
     syscall
-L_ir8687_47:
+L_ir8688_47:
     lea rcx, [r8 + 320]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8687_55
-L_ir8687_48:
+    je L_ir8688_55
+L_ir8688_48:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_51
-L_ir8687_50:
+    je L_ir8688_51
+L_ir8688_50:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_51
-L_ir8687_52:
+    je L_ir8688_51
+L_ir8688_52:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov r8, [rsp + 0]
-    jmp L_ir8687_55
-L_ir8687_51:
+    jmp L_ir8688_55
+L_ir8688_51:
     mov rax, 11
     syscall
-L_ir8687_55:
+L_ir8688_55:
     mov rdi, [r8 + 88]
     test rdi, rdi
-    je L_ir8687_57
-L_ir8687_56:
+    je L_ir8688_57
+L_ir8688_56:
     mov r11, [r8 + 96]
     call wr_hfree
     mov r8, [rsp + 0]
-L_ir8687_57:
+L_ir8688_57:
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8687_59
-L_ir8687_58:
+    je L_ir8688_59
+L_ir8688_58:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8687_59
-L_ir8687_60:
+    je L_ir8688_59
+L_ir8688_60:
     mov [r12 + -8], r8
     mov qword [r12 + -16], 352
     mov [r12 + -24], rax
@@ -1167081,7 +1167517,7 @@ L_ir8687_60:
     pop r14
     pop rbx
     ret
-L_ir8687_59:
+L_ir8688_59:
     mov rsi, 352
     mov rdi, r8
     mov rax, 11
@@ -1167100,7 +1167536,7 @@ wr_im_2ddie:
     mov rcx, r9
     mov r8, rdi
     mov r9, rsi
-L_ir8690_0:
+L_ir8691_0:
     lea rsi, [rel S1429]
     mov [rsp + 0], rcx
     mov rdi, 2
@@ -1167135,7 +1167571,7 @@ wr_im_2dtried:
     push rbx
     push r14
     sub rsp, 8
-L_ir8692_0:
+L_ir8693_0:
     ; extern sys_argc (defined by the runtime)
     ; extern sys_argv (defined by the runtime)
     mov rax, [rel sys_argc]
@@ -1167146,27 +1167582,27 @@ L_ir8692_0:
     mov rcx, rax
     mov r8, [rcx]
     test r8, r8
-    je L_ir8692_0_1
-L_ir8692_1:
+    je L_ir8693_0_1
+L_ir8693_1:
     mov rsi, r8
     call wr_strlen
     cmp rax, 13
-    jge L_ir8692_4
+    jge L_ir8693_4
     add r12, 8
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8692_4:
+L_ir8693_4:
     mov rcx, [r8 + 5]
     mov r11, 4992030512162746956
     cmp [r8], r11
-    jne L_ir8692_4_1
-L_ir8692_11:
+    jne L_ir8693_4_1
+L_ir8693_11:
     mov r15, 4420655031569958721
     cmp rcx, r15
-    jne L_ir8692_11_1
-L_ir8692_7:
+    jne L_ir8693_11_1
+L_ir8693_7:
     add r12, 8
     ; extern sys_argc (defined by the runtime)
     ; extern sys_argv (defined by the runtime)
@@ -1167179,10 +1167615,10 @@ L_ir8692_7:
     mov rcx, [rcx]
     add rcx, 13
     cmp byte [rcx], 0
-    je L_ir8692_7_1
+    je L_ir8693_7_1
     xor esi, esi
     align 32
-L_ir8692_9:
+L_ir8693_9:
     lea rsi, [rsi + rsi*4]
     shl rsi, 1
     movzx rdi, byte [rcx]
@@ -1167191,8 +1167627,8 @@ L_ir8692_9:
     add rcx, 1
     cmp byte [rcx], 0
 ;@
-    jne L_ir8692_9
-L_ir8692_10:
+    jne L_ir8693_9
+L_ir8693_10:
     mov [rel im_2dtries_global], rsi
     add r12, 8
     ; extern sys_argv (defined by the runtime)
@@ -1167235,37 +1167671,37 @@ L_ir8692_10:
     pop r14
     pop rbx
     ret
-L_ir8692_0_1:
+L_ir8693_0_1:
     add r12, 8
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8692_4_1:
+L_ir8693_4_1:
     add r12, 8
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8692_11_1:
+L_ir8693_11_1:
     add r12, 8
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8692_7_1:
+L_ir8693_7_1:
     xor esi, esi
-    jmp L_ir8692_10
+    jmp L_ir8693_10
 wr_im_2dagain:
     push rbx
     push r14
     sub rsp, 24
-L_ir8693_0:
+L_ir8694_0:
     cmp qword [rel im_2dtries_global], 99
-    jge L_ir8693_0_0
+    jge L_ir8694_0_0
     xor ecx, ecx
     align 16
-L_ir8693_3:
+L_ir8694_3:
     mov [rsp + 0], rcx
     ; extern sys_argc (defined by the runtime)
     ; extern sys_argv (defined by the runtime)
@@ -1167279,13 +1167715,13 @@ L_ir8693_3:
     lea rbx, [rcx*8]
     cmp qword [rsi + rcx * 8], 0
 ;@
-    je L_ir8693_5
-L_ir8693_4:
+    je L_ir8694_5
+L_ir8694_4:
     add rcx, 1
 ;@
     add r12, 8
-    jmp L_ir8693_3
-L_ir8693_5:
+    jmp L_ir8694_3
+L_ir8694_5:
     add rcx, 2
     lea rsi, [rcx*8 + 8192]
     xor edi, edi
@@ -1167297,13 +1167733,13 @@ L_ir8693_5:
     syscall
     mov r10, rax
     test r10, r10
-    jge L_ir8693_8
+    jge L_ir8694_8
     add r12, 8
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8693_8:
+L_ir8694_8:
     mov r11, 4992030512162746956
     mov [r10], r11
     mov r11, 4420655031569958721
@@ -1167344,7 +1167780,7 @@ L_ir8693_8:
     lea rdi, [r10 + 8200]
     mov rcx, rbx
     call wr_memmove
-    lea r8, [rel S7420]
+    lea r8, [rel S7422]
     add r10, 4096
     mov rdi, r8
     mov rsi, r10
@@ -1167381,18 +1167817,18 @@ L_ir8693_8:
     pop r14
     pop rbx
     ret
-L_ir8693_0_0:
+L_ir8694_0_0:
     add rsp, 24
     pop r14
     pop rbx
     ret
 w_im_2dbegin:
     sub rsp, 48
-L_ir8694_0:
+L_ir8695_0:
     mov rbx, [rel l2s_image]
     test rbx, rbx
-    jne L_ir8694_1
-L_ir8694_2:
+    jne L_ir8695_1
+L_ir8695_2:
     mov rbx, -1
     add rbx, qword [rel sys_argc]
     mov r15, 0
@@ -1167401,12 +1167837,12 @@ L_ir8694_2:
     cmovl r11, r15
     mov [rsp + 0], r11
     test r11, r11
-    jle L_ir8694_80
+    jle L_ir8695_80
     mov r9, [rsp + 0]
     xor r10d, r10d
     xor r14d, r14d
     align 16
-L_ir8694_18:
+L_ir8695_18:
     mov [rsp + 8], r9
     mov [rsp + 16], r10
     mov [rsp + 24], r14
@@ -1167430,35 +1167866,35 @@ L_ir8694_18:
     call wr_s_3d
 ;@
     test rax, rax
-    je L_ir8694_21
+    je L_ir8695_21
     mov r10, 1
 ;@
-    jmp L_ir8694_22
-L_ir8694_21:
+    jmp L_ir8695_22
+L_ir8695_21:
     cmp byte [rbx], 45
 ;@
-    je L_ir8694_22
+    je L_ir8695_22
     mov r14, rbx
-L_ir8694_22:
+L_ir8695_22:
 ;@
     add r9, -1
-    je L_ir8694_26
-L_ir8694_25:
+    je L_ir8695_26
+L_ir8695_25:
 ;@
     add r12, 8
-    jmp L_ir8694_18
-L_ir8694_26:
+    jmp L_ir8695_18
+L_ir8695_26:
     test r10, r10
-    jne L_ir8694_28
+    jne L_ir8695_28
     align 16
-L_ir8694_27:
+L_ir8695_27:
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_28:
+L_ir8695_28:
     add r12, 8
     call wr_im_2dtried
-    lea rbx, [rel S7438]
+    lea rbx, [rel S7440]
     mov [rsp + 16], r14
     mov [rsp + 0], rbx
     ; extern sys_argc (defined by the runtime)
@@ -1167474,61 +1167910,61 @@ L_ir8694_28:
     mov rsi, [rcx]
 ;@
     test rsi, rsi
-    je L_ir8694_28_1
+    je L_ir8695_28_1
     mov rdi, rsi
     align 16
-L_ir8694_33:
+L_ir8695_33:
     xor r8d, r8d
     align 32
-L_ir8694_34:
+L_ir8695_34:
     movzx r9, byte [rbx + r8]
     movzx r10, byte [rdi + r8]
 ;@
     cmp r10, r9
-    jne L_ir8694_40
-L_ir8694_37:
+    jne L_ir8695_40
+L_ir8695_37:
     lea r9, [r8 + 1]
 ;@
     cmp r9, 12
-    jge L_ir8694_35
+    jge L_ir8695_35
     mov r8, r9
 ;@
-    jmp L_ir8694_34
-L_ir8694_35:
+    jmp L_ir8695_34
+L_ir8695_35:
     cmp byte [r8 + rdi + 1], 61
 ;@
-    jne L_ir8694_40
-L_ir8694_39:
+    jne L_ir8695_40
+L_ir8695_39:
     add rsi, 12
     add rsi, 1
     mov rbx, rsi
 ;@
-    jmp L_ir8694_32
-L_ir8694_40:
+    jmp L_ir8695_32
+L_ir8695_40:
     add rcx, 8
     mov rsi, [rcx]
 ;@
     test rsi, rsi
-    jne L_ir8694_40_0
+    jne L_ir8695_40_0
     mov rbx, rsi
-L_ir8694_32:
+L_ir8695_32:
 ;@
     test rbx, rbx
-    je L_ir8694_43
+    je L_ir8695_43
     mov r14, rbx
 ;@
-    jmp L_ir8694_44
-L_ir8694_43:
+    jmp L_ir8695_44
+L_ir8695_43:
 ;@
     test r14, r14
-    je L_ir8694_43_1
-L_ir8694_46:
+    je L_ir8695_43_1
+L_ir8695_46:
     mov rsi, r14
     call wr_strlen
 ;@
     cmp rax, 3
-    jl L_ir8694_51
-L_ir8694_47:
+    jl L_ir8695_51
+L_ir8695_47:
     add rax, r14
     lea rsi, [rax - 3]
     lea rdi, [rel S319]
@@ -1167537,11 +1167973,11 @@ L_ir8694_47:
     call wr_s_3d
 ;@
     test rax, rax
-    je L_ir8694_51
+    je L_ir8695_51
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_51:
+L_ir8695_51:
     mov rdi, r14
     mov rsi, 524288
     xor edx, edx
@@ -1167550,11 +1167986,11 @@ L_ir8694_51:
     mov r8, rax
 ;@
     test r8, r8
-    jge L_ir8694_53
+    jge L_ir8695_53
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_53:
+L_ir8695_53:
     lea rsi, [rel im_2dfirst_global]
     mov rdi, r8
     mov rdx, 8
@@ -1167563,43 +1167999,43 @@ L_ir8694_53:
     syscall
 ;@
     cmp rax, 8
-    je L_ir8694_55
+    je L_ir8695_55
     xor esi, esi
 ;@
-    jmp L_ir8694_57
-L_ir8694_55:
+    jmp L_ir8695_57
+L_ir8695_55:
     mov r11, 740076059567403596
     cmp [rel im_2dfirst_global], r11
     sete r11b
     movzx rcx, r11b
     mov rsi, rcx
-L_ir8694_57:
+L_ir8695_57:
     mov rdi, r8
     mov rax, 3
     syscall
 ;@
     test rsi, rsi
-    je L_ir8694_57_1
-L_ir8694_59:
+    je L_ir8695_57_1
+L_ir8695_59:
     cmp qword [rel sys_argc], 3
 ;@
-    jne L_ir8694_60
-L_ir8694_44:
+    jne L_ir8695_60
+L_ir8695_44:
     xor edi, edi
     mov rsi, r14
     call wr_im_2dload
 ;@
     test rax, rax
-    je L_ir8694_44_1
-L_ir8694_62:
+    je L_ir8695_44_1
+L_ir8695_62:
     mov rdi, rax
     call wr_im_2daside
     mov rcx, rax
     mov [rsp + 16], rcx
 ;@
     test rcx, rcx
-    je L_ir8694_66
-L_ir8694_65:
+    je L_ir8695_66
+L_ir8695_65:
     mov rsi, [rel sys_argc]
     mov [rcx + 96], rsi
     mov [rsp + 0], rbx
@@ -1167618,10 +1168054,10 @@ L_ir8694_65:
     mov [rsp + 24], rsi
 ;@
     test rsi, rsi
-    jle L_ir8694_75
+    jle L_ir8695_75
     mov rdi, rsi
     align 32
-L_ir8694_67:
+L_ir8695_67:
     mov r8, rsi
     sub r8, rdi
     lea r9, [rcx + 4096]
@@ -1167632,8 +1168068,8 @@ L_ir8694_67:
     add r8, r9
     cmp qword [r8 + 24], 1
 ;@
-    je L_ir8694_70
-L_ir8694_69:
+    je L_ir8695_70
+L_ir8695_69:
     mov rdx, 3
     or rdx, qword [r8 + 16]
     mov r9, [r8 + 8]
@@ -1167653,19 +1168089,19 @@ L_ir8694_69:
     mov r8, [rsp + 40]
 ;@
     cmp [r8], rax
-    jne L_ir8694_76
-L_ir8694_70:
+    jne L_ir8695_76
+L_ir8695_70:
 ;@
     add rdi, -1
-    jne L_ir8694_67
-L_ir8694_73:
+    jne L_ir8695_67
+L_ir8695_73:
 ;@
-    jmp L_ir8694_75
-L_ir8694_76:
+    jmp L_ir8695_75
+L_ir8695_76:
 ;@
     add r12, 16
-    jmp L_ir8694_66
-L_ir8694_75:
+    jmp L_ir8695_66
+L_ir8695_75:
     mov [r12 + 16], rcx
     add r12, 16
     call w_im_2drestore
@@ -1167673,16 +1168109,16 @@ L_ir8694_75:
     mov rbx, [rsp + 0]
     mov r14, [rsp + 8]
     sub r12, 8
-L_ir8694_66:
+L_ir8695_66:
     call wr_im_2dagain
-    lea rcx, [rel S7436]
+    lea rcx, [rel S7438]
     mov r8, rcx
     mov r9, 27
-L_ir8694_63:
+L_ir8695_63:
 ;@
     test rbx, rbx
-    je L_ir8694_78
-L_ir8694_79:
+    je L_ir8695_78
+L_ir8695_79:
     lea rsi, [rel S1429]
     mov rdi, 2
     mov rdx, 5
@@ -1167713,24 +1168149,24 @@ L_ir8694_79:
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_80:
+L_ir8695_80:
 ;@
     sub r12, 8
-    jmp L_ir8694_27
-L_ir8694_1:
+    jmp L_ir8695_27
+L_ir8695_1:
     call wr_im_2dtried
-    lea rsi, [rel S7420]
+    lea rsi, [rel S7422]
     mov rdi, [rel l2s_image]
     call wr_im_2dload
     test rax, rax
-    je L_ir8694_1_1
-L_ir8694_3:
+    je L_ir8695_1_1
+L_ir8695_3:
     mov rdi, rax
     call wr_im_2daside
     mov rbx, rax
     test rbx, rbx
-    je L_ir8694_7
-L_ir8694_6:
+    je L_ir8695_7
+L_ir8695_6:
     mov rcx, [rel sys_argc]
     mov [rbx + 96], rcx
     mov [rsp + 0], rbx
@@ -1167744,9 +1168180,9 @@ L_ir8694_6:
     mov [rbx + 104], rcx
     mov r14, [rbx + 56]
     test r14, r14
-    jle L_ir8694_16
+    jle L_ir8695_16
     mov rcx, r14
-L_ir8694_8:
+L_ir8695_8:
     mov rsi, r14
     sub rsi, rcx
     lea rdi, [rbx + 4096]
@@ -1167756,8 +1168192,8 @@ L_ir8694_8:
     shl rsi, 5
     add rsi, rdi
     cmp qword [rsi + 24], 1
-    je L_ir8694_11
-L_ir8694_10:
+    je L_ir8695_11
+L_ir8695_10:
     mov rdx, 3
     or rdx, qword [rsi + 16]
     mov rdi, [rsi + 8]
@@ -1167774,42 +1168210,42 @@ L_ir8694_10:
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
     cmp [rsi], rax
-    jne L_ir8694_17
-L_ir8694_11:
+    jne L_ir8695_17
+L_ir8695_11:
     add rcx, -1
-    jne L_ir8694_8
-L_ir8694_14:
-    jmp L_ir8694_16
-L_ir8694_17:
+    jne L_ir8695_8
+L_ir8695_14:
+    jmp L_ir8695_16
+L_ir8695_17:
     add r12, 24
-    jmp L_ir8694_7
-L_ir8694_16:
+    jmp L_ir8695_7
+L_ir8695_16:
     mov [r12 + 16], rbx
     add r12, 16
     call w_im_2drestore
     call w_im_2dresume
-L_ir8694_7:
+L_ir8695_7:
     call wr_im_2dagain
-    lea rbx, [rel S7436]
+    lea rbx, [rel S7438]
     mov rcx, rbx
     mov rdx, 27
-L_ir8694_4:
-    lea r9, [rel S7437]
+L_ir8695_4:
+    lea r9, [rel S7439]
     lea rsi, [rel S15]
     xor edi, edi
     mov r8, 27
     call wr_im_2ddie
-L_ir8694_60:
-    lea r9, [rel S7439]
+L_ir8695_60:
+    lea r9, [rel S7441]
     mov rsi, r14
     call wr_strlen
-    lea rsi, [rel S7440]
+    lea rsi, [rel S7442]
     mov rdi, 25
     mov rdx, rax
     mov rcx, r14
     mov r8, 51
     call wr_im_2ddie
-L_ir8694_78:
+L_ir8695_78:
     mov rsi, r14
     call wr_strlen
     lea rcx, [rel S307]
@@ -1167819,35 +1168255,35 @@ L_ir8694_78:
     mov r8, rax
     mov r9, r14
     call wr_im_2ddie
-L_ir8694_28_1:
+L_ir8695_28_1:
     mov rbx, rsi
-    jmp L_ir8694_32
-L_ir8694_40_0:
+    jmp L_ir8695_32
+L_ir8695_40_0:
     mov rdi, rsi
-    jmp L_ir8694_33
-L_ir8694_43_1:
+    jmp L_ir8695_33
+L_ir8695_43_1:
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_57_1:
+L_ir8695_57_1:
     add r12, 8
     add rsp, 48
     ret
-L_ir8694_44_1:
+L_ir8695_44_1:
     mov r8, rdx
     mov r9, rcx
-    jmp L_ir8694_63
-L_ir8694_1_1:
+    jmp L_ir8695_63
+L_ir8695_1_1:
     mov r11, rdx
     mov rdx, rcx
     mov rcx, r11
-    jmp L_ir8694_4
+    jmp L_ir8695_4
 wr_im_2dprocesses:
     push rbx
     push r14
     sub rsp, 56
     mov rbx, rdi
-L_ir8698_0:
+L_ir8699_0:
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1167855,14 +1168291,14 @@ L_ir8698_0:
     mov dword [rax + 2], 795045746
     add qword [rel l2s_vars + 728], 6
     cmp rbx, 9
-    jle L_ir8698_2
-L_ir8698_1:
+    jle L_ir8699_2
+L_ir8699_1:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8698_2:
+L_ir8699_2:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1167885,12 +1168321,12 @@ L_ir8698_2:
     mov dword [rax + 2], 795571041
     add qword [rel l2s_vars + 728], 6
     cmp rbx, 9
-    jle L_ir8698_4
-L_ir8698_3:
+    jle L_ir8699_4
+L_ir8699_3:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8698_4:
+L_ir8699_4:
     sub rbx, rcx
     add rbx, 48
     mov rax, [rel l2s_vars + 0x3180]
@@ -1167937,13 +1168373,13 @@ L_ir8698_4:
     syscall
     mov rbx, rax
     test rbx, rbx
-    jge L_ir8698_6
+    jge L_ir8699_6
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8698_6:
+L_ir8699_6:
     mov rdi, 4096
     call wr_ct_2dalloc
     mov r8, rax
@@ -1167956,16 +1168392,16 @@ L_ir8698_6:
     mov rax, 3
     syscall
     cmp byte [r8], 0
-    je L_ir8698_6_1
+    je L_ir8699_6_1
     mov qword [rsp + 0], 0
     align 16
-L_ir8698_10:
+L_ir8699_10:
     cmp byte [r8], 48
 ;@
-    jb L_ir8698_10_1
+    jb L_ir8699_10_1
     xor ecx, ecx
     align 32
-L_ir8698_11:
+L_ir8699_11:
     lea rcx, [rcx + rcx*4]
     shl rcx, 1
     movzx rsi, byte [r8]
@@ -1167974,9 +1168410,9 @@ L_ir8698_11:
     add r8, 1
     cmp byte [r8], 48
 ;@
-    jae L_ir8698_11
+    jae L_ir8699_11
     mov [rsp + 8], r8
-L_ir8698_12:
+L_ir8699_12:
     mov r10, [rel l2s_vars + 728]
     mov [rsp + 16], rcx
     mov [rsp + 24], r10
@@ -1167992,8 +1168428,8 @@ L_ir8698_12:
     add qword [rel l2s_vars + 728], 6
 ;@
     cmp rcx, 9
-    jle L_ir8698_14
-L_ir8698_13:
+    jle L_ir8699_14
+L_ir8699_13:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1168003,7 +1168439,7 @@ L_ir8698_13:
     mov rcx, [rsp + 16]
     mov r10, [rsp + 24]
     mov r9, [rsp + 32]
-L_ir8698_14:
+L_ir8699_14:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1168057,7 +1168493,7 @@ L_ir8698_14:
     mov rax, 89
     syscall
     mov r8, rax
-    lea rdi, [rel S7420]
+    lea rdi, [rel S7422]
     lea r10, [r9 + 4096]
     mov rsi, r10
     mov rdx, 4096
@@ -1168065,8 +1168501,8 @@ L_ir8698_14:
     syscall
 ;@
     test r8, r8
-    jle L_ir8698_14_1
-L_ir8698_15:
+    jle L_ir8699_14_1
+L_ir8699_15:
     mov rdx, rax
     mov rdi, r10
     mov rcx, r8
@@ -1168076,7 +1168512,7 @@ L_ir8698_15:
     sete r11b
     movzx rax, r11b
     mov rbx, rax
-L_ir8698_17:
+L_ir8699_17:
     mov rsi, [rel l2s_vars + 568]
     sub rsi, r9
     xor edi, edi
@@ -1168093,50 +1168529,50 @@ L_ir8698_17:
     movzx rcx, byte [r15]
 ;@
     cmp rcx, 32
-    jne L_ir8698_17_1
+    jne L_ir8699_17_1
     mov rcx, [rsp + 8]
     align 32
-L_ir8698_21:
+L_ir8699_21:
     add rcx, 1
     cmp byte [rcx], 32
 ;@
-    je L_ir8698_21
+    je L_ir8699_21
     mov r8, rcx
-L_ir8698_22:
+L_ir8699_22:
     cmp byte [r8], 0
 ;@
-    jne L_ir8698_22_0
+    jne L_ir8699_22_0
     mov rax, rbx
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8698_6_1:
+L_ir8699_6_1:
     xor eax, eax
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8698_10_1:
+L_ir8699_10_1:
     mov [rsp + 8], r8
     xor ecx, ecx
-    jmp L_ir8698_12
-L_ir8698_14_1:
+    jmp L_ir8699_12
+L_ir8699_14_1:
     xor ebx, ebx
-    jmp L_ir8698_17
-L_ir8698_17_1:
+    jmp L_ir8699_17
+L_ir8699_17_1:
     mov r8, [rsp + 8]
-    jmp L_ir8698_22
-L_ir8698_22_0:
+    jmp L_ir8699_22
+L_ir8699_22_0:
     mov [rsp + 0], rbx
-    jmp L_ir8698_10
+    jmp L_ir8699_10
 wr_im_2dlost:
-L_ir8699_0:
+L_ir8700_0:
     mov r10, [rel l2s_vars + 728]
     mov rcx, [rel rp_2dmark_global]
     test rcx, rcx
-    je L_ir8699_2
-L_ir8699_1:
+    je L_ir8700_2
+L_ir8700_1:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7742357830726150260
@@ -1168144,27 +1168580,27 @@ L_ir8699_1:
     mov r11, 8316866899637986664
     mov [rax + 1], r11
     add qword [rel l2s_vars + 728], 9
-L_ir8699_2:
+L_ir8700_2:
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 72], 0
-    je L_ir8699_4
-L_ir8699_3:
+    je L_ir8700_4
+L_ir8700_3:
     cmp [rel l2s_vars + 728], r10
-    jle L_ir8699_6
-L_ir8699_5:
+    jle L_ir8700_6
+L_ir8700_5:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8699_6:
-    lea rsi, [rel S7445]
+L_ir8700_6:
+    lea rsi, [rel S7447]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, 23
     call wr_memmove
     add qword [rel l2s_vars + 728], 23
-L_ir8699_4:
+L_ir8700_4:
     push rbx
     push r14
     sub rsp, 32
@@ -1168178,47 +1168614,47 @@ L_ir8699_4:
     mov rax, 39
     syscall
     test rdi, rdi
-    je L_ir8699_9
-L_ir8699_43:
+    je L_ir8700_9
+L_ir8700_43:
     cmp rdi, rax
-    je L_ir8699_9
-L_ir8699_7:
+    je L_ir8700_9
+L_ir8700_7:
     call wr_im_2dprocesses
     add r14, rax
-L_ir8699_9:
+L_ir8700_9:
     mov r11, [rsp + 0]
     cmp [rel l2s_vars + 728], r11
-    jle L_ir8699_11
-L_ir8699_44:
+    jle L_ir8700_11
+L_ir8700_44:
     test r14, r14
-    jle L_ir8699_11
-L_ir8699_10:
+    jle L_ir8700_11
+L_ir8700_10:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8699_11:
+L_ir8700_11:
     test r14, r14
-    jle L_ir8699_11_1
-L_ir8699_12:
+    jle L_ir8700_11_1
+L_ir8700_12:
     mov rcx, [rel l2s_vars + 728]
     cmp [rel l2s_vars + 728], rcx
-    jge L_ir8699_18
-L_ir8699_17:
+    jge L_ir8700_18
+L_ir8700_17:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8699_18:
+L_ir8700_18:
     cmp r14, 9
-    jle L_ir8699_20
-L_ir8699_19:
+    jle L_ir8700_20
+L_ir8700_19:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8699_20:
+L_ir8700_20:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1168244,8 +1168680,8 @@ L_ir8699_20:
     mov [rax + 7], r11
     add qword [rel l2s_vars + 728], 15
     cmp r14, 1
-    je L_ir8699_20_1
-L_ir8699_21:
+    je L_ir8700_20_1
+L_ir8700_21:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 115
@@ -1168253,19 +1168689,19 @@ L_ir8699_21:
     mov r14, 512
     xor r10d, r10d
     align 16
-L_ir8699_24:
+L_ir8700_24:
     mov r8, 512
     sub r8, r14
     mov rcx, [rel im_2dfds0_global]
     movzx rcx, byte [rcx + r8]
 ;@
     cmp r8, 2
-    jle L_ir8699_30
-L_ir8699_45:
+    jle L_ir8700_30
+L_ir8700_45:
 ;@
     test rcx, rcx
-    jne L_ir8699_30
-L_ir8699_26:
+    jne L_ir8700_30
+L_ir8700_26:
     mov rdi, r8
     mov rsi, 1
     xor edx, edx
@@ -1168273,8 +1168709,8 @@ L_ir8699_26:
     syscall
 ;@
     test rax, rax
-    jl L_ir8699_30
-L_ir8699_29:
+    jl L_ir8700_30
+L_ir8700_29:
     mov rdi, r8
     mov rsi, 3
     xor edx, edx
@@ -1168282,32 +1168718,32 @@ L_ir8699_29:
     syscall
 ;@
     test eax, 2097152
-    jne L_ir8699_30
-L_ir8699_31:
+    jne L_ir8700_30
+L_ir8700_31:
 ;@
     test r10, r10
-    jne L_ir8699_33
-L_ir8699_32:
+    jne L_ir8700_33
+L_ir8700_32:
     mov r11, [rsp + 0]
 ;@
     cmp [rel l2s_vars + 728], r11
-    jle L_ir8699_35
-L_ir8699_34:
+    jle L_ir8700_35
+L_ir8700_34:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8699_35:
-    lea rcx, [rel S7447]
+L_ir8700_35:
+    lea rcx, [rel S7449]
     mov rsi, rcx
     mov rbx, 12
 ;@
-    jmp L_ir8699_36
-L_ir8699_33:
+    jmp L_ir8700_36
+L_ir8700_33:
     lea rcx, [rel S305]
     mov rsi, rcx
     mov rbx, 2
-L_ir8699_36:
+L_ir8700_36:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1168319,15 +1168755,15 @@ L_ir8699_36:
     lea rbx, [r10 + 1]
 ;@
     cmp r8, 9
-    jle L_ir8699_38
-L_ir8699_37:
+    jle L_ir8700_38
+L_ir8700_37:
     mov rax, 7378697629483820647
     imul r8
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
     mov r8, [rsp + 8]
-L_ir8699_38:
+L_ir8700_38:
     mov rax, 7378697629483820647
     imul r8
     sar rdx, 2
@@ -1168351,15 +1168787,15 @@ L_ir8699_38:
     add qword [rel l2s_vars + 728], 14
 ;@
     cmp r8, 9
-    jle L_ir8699_40
-L_ir8699_39:
+    jle L_ir8700_40
+L_ir8700_39:
     mov [rsp + 24], r9
     mov [rsp + 16], rcx
     call wr_tb_2dudec
     mov r8, [rsp + 8]
     mov r9, [rsp + 24]
     mov rcx, [rsp + 16]
-L_ir8699_40:
+L_ir8700_40:
     sub r8, rcx
     add r8, 48
     mov rax, [rel l2s_vars + 0x3180]
@@ -1168385,8 +1168821,8 @@ L_ir8699_40:
     mov [rel l2s_vars + 728], r9
 ;@
     test r10, r10
-    jle L_ir8699_40_1
-L_ir8699_41:
+    jle L_ir8700_40_1
+L_ir8700_41:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 10272
@@ -1168403,11 +1168839,11 @@ L_ir8699_41:
     mov byte [rax + rcx], 41
     add qword [rel l2s_vars + 728], 1
     mov r10, rbx
-L_ir8699_30:
+L_ir8700_30:
 ;@
     add r14, -1
-    jne L_ir8699_24
-L_ir8699_25:
+    jne L_ir8700_24
+L_ir8700_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, rax
     add rbx, [rsp + 0]
@@ -1168433,17 +1168869,17 @@ L_ir8699_25:
     pop r14
     pop rbx
     ret
-L_ir8699_11_1:
+L_ir8700_11_1:
     mov r14, 512
     xor r10d, r10d
-    jmp L_ir8699_24
-L_ir8699_20_1:
+    jmp L_ir8700_24
+L_ir8700_20_1:
     mov r14, 512
     xor r10d, r10d
-    jmp L_ir8699_24
-L_ir8699_40_1:
+    jmp L_ir8700_24
+L_ir8700_40_1:
     mov r10, rbx
-    jmp L_ir8699_30
+    jmp L_ir8700_30
 wr_im_2dchild:
     push rbx
     push r14
@@ -1168453,14 +1168889,14 @@ wr_im_2dchild:
     mov r9, rdx
     mov [rsp + 16], rcx
     mov [rsp + 8], r9
-L_ir8700_0:
+L_ir8701_0:
     mov [r12 + -32], rbx
     mov [r12 + -24], r8
     mov [r12 + -16], r9
     mov r11, [rsp + 16]
     mov [r12 + -8], r11
     lea rcx, [rel S891]
-    lea rsi, [rel S7448]
+    lea rsi, [rel S7450]
     cmp r8, 2
     mov r11, rsi
     cmove r11, rcx
@@ -1168479,8 +1168915,8 @@ L_ir8700_0:
     mov r9, [rsp + 8]
     mov [rsp + 40], rsi
     test rsi, rsi
-    jne L_ir8700_5
-L_ir8700_4:
+    jne L_ir8701_5
+L_ir8701_4:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1168548,13 +1168984,13 @@ L_ir8700_4:
     mov rbx, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_8
-L_ir8700_6:
+    je L_ir8701_8
+L_ir8701_6:
     mov rdi, 5
     mov rsi, r14
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_8:
+L_ir8701_8:
     mov rdi, rbx
     mov rsi, [rsp + 72]
     mov rdx, 1
@@ -1168562,12 +1168998,12 @@ L_ir8700_8:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_11
-L_ir8700_9:
+    je L_ir8701_11
+L_ir8701_9:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_11:
+L_ir8701_11:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1168575,11 +1169011,11 @@ L_ir8700_11:
     mov rdi, 1
     mov rax, 60
     syscall
-L_ir8700_5:
+L_ir8701_5:
     cmp r8, 2
-    jne L_ir8700_5_1
+    jne L_ir8701_5_1
     mov rdx, 511
-L_ir8700_14:
+L_ir8701_14:
     mov rdi, r9
     mov rsi, 524481
     mov rax, 2
@@ -1168588,8 +1169024,8 @@ L_ir8700_14:
     mov [rsp + 48], rdi
     mov rsi, [rsp + 40]
     test rdi, rdi
-    jge L_ir8700_16
-L_ir8700_15:
+    jge L_ir8701_16
+L_ir8701_15:
     call wr_strerror
     mov rbx, rax
     mov r14, rdx
@@ -1168662,13 +1169098,13 @@ L_ir8700_15:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_19
-L_ir8700_17:
+    je L_ir8701_19
+L_ir8701_17:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_19:
+L_ir8701_19:
     mov rdi, r14
     mov rsi, [rsp + 80]
     mov rdx, 1
@@ -1168676,12 +1169112,12 @@ L_ir8700_19:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_22
-L_ir8700_20:
+    je L_ir8701_22
+L_ir8701_20:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_22:
+L_ir8701_22:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1168689,11 +1169125,11 @@ L_ir8700_22:
     mov rdi, 1
     mov rax, 60
     syscall
-L_ir8700_16:
+L_ir8701_16:
     lea r14, [rsi + 4304]
     mov rax, 64
     align 32
-L_ir8700_23:
+L_ir8701_23:
     mov rdx, 64
     sub rdx, rax
     lea r10, [rdx + 1]
@@ -1168711,8 +1169147,8 @@ L_ir8700_23:
     mov rax, [rsp + 64]
 ;@
     add rax, -1
-    jne L_ir8700_23
-L_ir8700_24:
+    jne L_ir8701_23
+L_ir8701_24:
     lea rcx, [r14 + 120]
     xor edi, edi
     mov rsi, rcx
@@ -1168763,8 +1169199,8 @@ L_ir8700_24:
     mov rsi, [rsp + 40]
     mov rdi, [rsp + 48]
     cmp r8, 1
-    jne L_ir8700_26
-L_ir8700_25:
+    jne L_ir8701_26
+L_ir8701_25:
     call wr_im_2dexe
     mov r10, rax
     mov rbx, rdx
@@ -1168773,8 +1169209,8 @@ L_ir8700_25:
     mov rsi, [rsp + 40]
     mov rdi, [rsp + 48]
     test rbx, rbx
-    je L_ir8700_25_1
-L_ir8700_28:
+    je L_ir8701_25_1
+L_ir8701_28:
     lea rcx, [rbx + 7]
     and rcx, -8
     mov rax, rbx
@@ -1168788,20 +1169224,20 @@ L_ir8700_28:
     syscall
     mov rsi, [rsp + 40]
     mov rdi, [rsp + 48]
-L_ir8700_29:
+L_ir8701_29:
     mov [r14 + 24], rdx
-L_ir8700_26:
+L_ir8701_26:
     mov rcx, [rsi + 32]
     test rcx, rcx
-    je L_ir8700_30
+    je L_ir8701_30
     mov rdi, rcx
-    jmp L_ir8700_44
-L_ir8700_30:
+    jmp L_ir8701_44
+L_ir8701_30:
     cmp r8, 2
-    je L_ir8700_32
+    je L_ir8701_32
     xor r8d, r8d
-    jmp L_ir8700_38
-L_ir8700_32:
+    jmp L_ir8701_38
+L_ir8701_32:
     call wr_im_2dput_2dexe
     mov r8, rax
     mov [rsp + 0], r8
@@ -1168815,10 +1169251,10 @@ L_ir8700_32:
     mov r10, [rel sys_argc]
     mov [rsp + 56], r10
     test r10, r10
-    jle L_ir8700_35
+    jle L_ir8701_35
     mov rdx, r10
     align 16
-L_ir8700_34:
+L_ir8701_34:
     mov [rsp + 64], rdx
     add r12, 8
     ; extern sys_argv (defined by the runtime)
@@ -1168845,15 +1169281,15 @@ L_ir8700_34:
     mov rdx, [rsp + 64]
 ;@
     add rdx, -1
-    jne L_ir8700_34
-L_ir8700_35:
+    jne L_ir8701_34
+L_ir8701_35:
     mov rbx, [rel ct_2dargs_2dcells_global]
     mov r14, [rbx]
     test r14, r14
-    jle L_ir8700_37
+    jle L_ir8701_37
     mov r10, r14
     align 16
-L_ir8700_36:
+L_ir8701_36:
     mov rcx, r14
     sub rcx, r10
     mov rax, [rbx + 8]
@@ -1168871,8 +1169307,8 @@ L_ir8700_36:
     mov r10, [rsp + 56]
 ;@
     add r10, -1
-    jne L_ir8700_36
-L_ir8700_37:
+    jne L_ir8701_36
+L_ir8701_37:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     mov rsi, 67104769
@@ -1168883,22 +1169319,22 @@ L_ir8700_37:
     mov rdi, [rsp + 48]
     mov rsi, [rsi + 32]
     mov rcx, rsi
-L_ir8700_38:
+L_ir8701_38:
     test rcx, rcx
-    je L_ir8700_39
+    je L_ir8701_39
     mov rdi, rcx
-    jmp L_ir8700_44
-L_ir8700_39:
+    jmp L_ir8701_44
+L_ir8701_39:
     mov rsi, rdi
     mov rdi, r8
     call wr_im_2dwrite
     mov r9, [rsp + 8]
     mov rdi, [rsp + 48]
     test rax, rax
-    je L_ir8700_43
+    je L_ir8701_43
     mov rdi, rax
-    jmp L_ir8700_44
-L_ir8700_43:
+    jmp L_ir8701_44
+L_ir8701_43:
     mov rax, 74
     syscall
     mov rdi, r9
@@ -1168911,10 +1169347,10 @@ L_ir8700_43:
     mov rax, 0
     cmovl rax, rcx
     mov rdi, rax
-L_ir8700_44:
+L_ir8701_44:
     test rdi, rdi
-    je L_ir8700_49
-L_ir8700_48:
+    je L_ir8701_49
+L_ir8701_48:
     call wr_strerror
     mov r10, rax
     mov rbx, rdx
@@ -1168987,13 +1169423,13 @@ L_ir8700_48:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_52
-L_ir8700_50:
+    je L_ir8701_52
+L_ir8701_50:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_52:
+L_ir8701_52:
     mov rdi, r14
     mov rsi, [rsp + 24]
     mov rdx, 1
@@ -1169001,12 +1169437,12 @@ L_ir8700_52:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8700_55
-L_ir8700_53:
+    je L_ir8701_55
+L_ir8701_53:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8700_55:
+L_ir8701_55:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1169014,28 +1169450,28 @@ L_ir8700_55:
     mov rdi, 1
     mov rax, 60
     syscall
-L_ir8700_49:
+L_ir8701_49:
     xor edi, edi
     mov rax, 60
     syscall
-L_ir8700_5_1:
+L_ir8701_5_1:
     mov rdx, 384
-    jmp L_ir8700_14
-L_ir8700_25_1:
+    jmp L_ir8701_14
+L_ir8701_25_1:
     xor edx, edx
-    jmp L_ir8700_29
+    jmp L_ir8701_29
 wr_im_2dput_2dexe:
     push rbx
     push r14
     sub rsp, 8
     mov rbx, rdi
-L_ir8701_0:
+L_ir8702_0:
     call wr_im_2dexe
     mov r8, rax
     mov r9, rdx
     test r9, r9
-    jne L_ir8701_2
-L_ir8701_1:
+    jne L_ir8702_2
+L_ir8702_1:
     mov rcx, [rel im_2dout_global]
     mov qword [rcx + 32], 2
     xor eax, eax
@@ -1169043,18 +1169479,18 @@ L_ir8701_1:
     pop r14
     pop rbx
     ret
-L_ir8701_2:
+L_ir8702_2:
     lea rax, [r9 + 4095]
     mov r11, rax
     and r11, -4096
     mov [rsp + 0], r11
     movzx rcx, word [r8 + 56]
     test rcx, rcx
-    jle L_ir8701_7
+    jle L_ir8702_7
     mov rsi, rcx
     xor edi, edi
     align 32
-L_ir8701_3:
+L_ir8702_3:
     mov rax, r8
     add rax, qword [r8 + 32]
     mov rdx, rcx
@@ -1169071,25 +1169507,25 @@ L_ir8701_3:
     and r14b, r11b
     mov r10, [rax + 32]
 ;@
-    je L_ir8701_6
-L_ir8701_14:
+    je L_ir8702_6
+L_ir8702_14:
 ;@
     cmp rdx, r10
-    jge L_ir8701_6
-L_ir8701_5:
+    jge L_ir8702_6
+L_ir8702_5:
     mov rax, [rax + 8]
     add rax, r8
     mov r11, [rsp + 0]
     mov [rax + rdx], r11
     mov rdi, 1
-L_ir8701_6:
+L_ir8702_6:
 ;@
     add rsi, -1
-    jne L_ir8701_3
-L_ir8701_4:
+    jne L_ir8702_3
+L_ir8702_4:
     test rdi, rdi
-    jne L_ir8701_9
-L_ir8701_7:
+    jne L_ir8702_9
+L_ir8702_7:
     mov rcx, [rel im_2dout_global]
     mov qword [rcx + 32], 8
     xor eax, eax
@@ -1169097,12 +1169533,12 @@ L_ir8701_7:
     pop r14
     pop rbx
     ret
-L_ir8701_9:
+L_ir8702_9:
     test r9, r9
-    jle L_ir8701_11
+    jle L_ir8702_11
     xor r10d, r10d
     align 32
-L_ir8701_10:
+L_ir8702_10:
     lea rsi, [r8 + r10]
     mov rdx, r9
     sub rdx, r10
@@ -1169111,8 +1169547,8 @@ L_ir8701_10:
     syscall
 ;@
     test rax, rax
-    jg L_ir8701_13
-L_ir8701_12:
+    jg L_ir8702_13
+L_ir8702_12:
     mov rcx, 0
     sub rcx, rax
     mov r15, 28
@@ -1169125,12 +1169561,12 @@ L_ir8701_12:
     pop r14
     pop rbx
     ret
-L_ir8701_13:
+L_ir8702_13:
     add r10, rax
 ;@
     cmp r10, r9
-    jl L_ir8701_10
-L_ir8701_11:
+    jl L_ir8702_10
+L_ir8702_11:
     lea rsi, [r9 + 8]
     mov rdi, r8
     mov rax, 11
@@ -1169147,7 +1169583,7 @@ wr_im_2dfile:
     mov rbx, rdi
     mov r14, rsi
     mov [rsp + 0], rdx
-L_ir8702_0:
+L_ir8703_0:
     mov rcx, [rel l2s_vars + 728]
     mov [rsp + 8], rcx
     mov rsi, [rsp + 0]
@@ -1169169,8 +1169605,8 @@ L_ir8702_0:
     mov rsi, rax
     mov rcx, [rsp + 8]
     cmp rsi, 9
-    jle L_ir8702_2
-L_ir8702_1:
+    jle L_ir8703_2
+L_ir8703_1:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1169179,7 +1169615,7 @@ L_ir8702_1:
     call wr_tb_2dudec
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
-L_ir8702_2:
+L_ir8703_2:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1169231,13 +1169667,13 @@ L_ir8702_2:
     syscall
     mov r8, rax
     test r8, r8
-    je L_ir8702_3
-L_ir8702_4:
+    je L_ir8703_3
+L_ir8703_4:
     test r8, r8
-    jge L_ir8702_6
-L_ir8702_5:
+    jge L_ir8703_6
+L_ir8703_5:
     lea rcx, [rel S891]
-    lea rsi, [rel S7448]
+    lea rsi, [rel S7450]
     cmp r14, 2
     mov rbx, rsi
     cmove rbx, rcx
@@ -1169318,13 +1169754,13 @@ L_ir8702_5:
     mov r14, [rsi]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8702_12
-L_ir8702_10:
+    je L_ir8703_12
+L_ir8703_10:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8702_12:
+L_ir8703_12:
     mov rdi, r14
     mov rsi, [rsp + 48]
     mov rdx, 1
@@ -1169332,12 +1169768,12 @@ L_ir8702_12:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8702_15
-L_ir8702_13:
+    je L_ir8703_15
+L_ir8703_13:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8702_15:
+L_ir8703_15:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1169347,7 +1169783,7 @@ L_ir8702_15:
     pop r14
     pop rbx
     ret
-L_ir8702_6:
+L_ir8703_6:
     mov [rsp + 8], r8
     mov rdi, 16
     call wr_ct_2dalloc
@@ -1169355,7 +1169791,7 @@ L_ir8702_6:
     mov r8, [rsp + 8]
     mov qword [r9], 0
     align 32
-L_ir8702_16:
+L_ir8703_16:
     mov rdi, r8
     mov rsi, r9
     xor edx, edx
@@ -1169364,11 +1169800,11 @@ L_ir8702_16:
     syscall
 ;@
     cmp rax, -4
-    je L_ir8702_16
-L_ir8702_19:
+    je L_ir8703_16
+L_ir8703_19:
     cmp qword [r9], 0
-    je L_ir8702_21
-L_ir8702_20:
+    je L_ir8703_21
+L_ir8703_20:
     mov rdi, [rsp + 40]
     mov rax, 87
     syscall
@@ -1169377,7 +1169813,7 @@ L_ir8702_20:
     pop r14
     pop rbx
     ret
-L_ir8702_21:
+L_ir8703_21:
     mov rdi, 144
     call wr_ct_2dalloc
     mov rbx, rax
@@ -1169386,13 +1169822,13 @@ L_ir8702_21:
     mov rax, 4
     syscall
     test rax, rax
-    je L_ir8702_22
+    je L_ir8703_22
     xor r14d, r14d
-    jmp L_ir8702_24
-L_ir8702_22:
+    jmp L_ir8703_24
+L_ir8703_22:
     mov rcx, [rbx + 48]
     mov r14, rcx
-L_ir8702_24:
+L_ir8703_24:
     mov rsi, [rel l2s_vars + 568]
     sub rsi, rbx
     xor edi, edi
@@ -1169404,7 +1169840,7 @@ L_ir8702_24:
     pop r14
     pop rbx
     ret
-L_ir8702_3:
+L_ir8703_3:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, [rsp + 40]
@@ -1169416,24 +1169852,24 @@ wr_rp_2dsave:
     sub rsp, 40
     mov rbx, rdi
     mov r14, rsi
-L_ir8704_0:
+L_ir8705_0:
     mov [r12 + -16], rbx
     mov [r12 + -8], r14
     test rbx, rbx
-    jne L_ir8704_2
-L_ir8704_1:
+    jne L_ir8705_2
+L_ir8705_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7449]
+    lea rbx, [rel S7451]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_5
-L_ir8704_3:
+    je L_ir8705_5
+L_ir8705_3:
     sub r12, 16
     mov rdi, 5
     mov rdx, 1
     call wr_write_2dall
     add r12, 16
-L_ir8704_5:
+L_ir8705_5:
     sub r12, 16
     mov rdi, 26
     mov rsi, rbx
@@ -1169442,12 +1169878,12 @@ L_ir8704_5:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_8
-L_ir8704_6:
+    je L_ir8705_8
+L_ir8705_6:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8704_8:
+L_ir8705_8:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1169457,7 +1169893,7 @@ L_ir8704_8:
     pop r14
     pop rbx
     ret
-L_ir8704_2:
+L_ir8705_2:
     lea rdi, [rbx + 1]
     sub r12, 16
     call wr_ct_2dalloc
@@ -1169469,8 +1169905,8 @@ L_ir8704_2:
     mov r15, [rsp + 0]
     mov byte [r15 + rbx], 0
     cmp rbx, 3
-    jl L_ir8704_13
-L_ir8704_9:
+    jl L_ir8705_13
+L_ir8705_9:
     lea rsi, [r14 + rbx]
     add rsi, -3
     lea rdi, [rel S319]
@@ -1169478,9 +1169914,9 @@ L_ir8704_9:
     mov rcx, 3
     call wr_s_3d
     test rax, rax
-    je L_ir8704_13
-L_ir8704_12:
-    lea rbx, [rel S7450]
+    je L_ir8705_13
+L_ir8705_12:
+    lea rbx, [rel S7452]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1169544,13 +1169980,13 @@ L_ir8704_12:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_16
-L_ir8704_14:
+    je L_ir8705_16
+L_ir8705_14:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8704_16:
+L_ir8705_16:
     mov rdi, r14
     mov rsi, [rsp + 32]
     mov rdx, 1
@@ -1169558,12 +1169994,12 @@ L_ir8704_16:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_19
-L_ir8704_17:
+    je L_ir8705_19
+L_ir8705_17:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8704_19:
+L_ir8705_19:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1169573,7 +1170009,7 @@ L_ir8704_19:
     pop r14
     pop rbx
     ret
-L_ir8704_13:
+L_ir8705_13:
     mov rdi, 144
     call wr_ct_2dalloc
     mov rdx, rax
@@ -1169582,12 +1170018,12 @@ L_ir8704_13:
     mov rax, 4
     syscall
     test rax, rax
-    je L_ir8704_20
+    je L_ir8705_20
     xor ecx, ecx
-    jmp L_ir8704_22
-L_ir8704_20:
+    jmp L_ir8705_22
+L_ir8705_20:
     mov rcx, [rdx + 48]
-L_ir8704_22:
+L_ir8705_22:
     mov rsi, [rel l2s_vars + 568]
     sub rsi, rdx
     mov [rsp + 8], rdx
@@ -1169598,8 +1170034,8 @@ L_ir8704_22:
     mov rcx, [rsp + 16]
     mov [rel l2s_vars + 568], rdx
     test rcx, rcx
-    jle L_ir8704_24
-L_ir8704_23:
+    jle L_ir8705_24
+L_ir8705_23:
     mov rdi, [rsp + 0]
     mov rsi, 524288
     xor edx, edx
@@ -1169607,8 +1170043,8 @@ L_ir8704_23:
     syscall
     mov r8, rax
     test r8, r8
-    jl L_ir8704_31
-L_ir8704_26:
+    jl L_ir8705_31
+L_ir8705_26:
     lea rsi, [rel im_2dfirst_global]
     mov rdi, r8
     mov rdx, 8
@@ -1169616,23 +1170052,23 @@ L_ir8704_26:
     mov rax, 17
     syscall
     cmp rax, 8
-    je L_ir8704_28
+    je L_ir8705_28
     xor esi, esi
-    jmp L_ir8704_30
-L_ir8704_28:
+    jmp L_ir8705_30
+L_ir8705_28:
     mov r11, 740076059567403596
     cmp [rel im_2dfirst_global], r11
     sete r11b
     movzx rcx, r11b
     mov rsi, rcx
-L_ir8704_30:
+L_ir8705_30:
     mov rdi, r8
     mov rax, 3
     syscall
     test rsi, rsi
-    jne L_ir8704_24
-L_ir8704_31:
-    lea r10, [rel S7451]
+    jne L_ir8705_24
+L_ir8705_31:
+    lea r10, [rel S7453]
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1169696,13 +1170132,13 @@ L_ir8704_31:
     mov rbx, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_34
-L_ir8704_32:
+    je L_ir8705_34
+L_ir8705_32:
     mov rdi, 5
     mov rsi, r14
     mov rdx, 1
     call wr_write_2dall
-L_ir8704_34:
+L_ir8705_34:
     mov rdi, rbx
     mov rsi, [rsp + 32]
     mov rdx, 1
@@ -1169710,12 +1170146,12 @@ L_ir8704_34:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8704_37
-L_ir8704_35:
+    je L_ir8705_37
+L_ir8705_35:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8704_37:
+L_ir8705_37:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1169725,7 +1170161,7 @@ L_ir8704_37:
     pop r14
     pop rbx
     ret
-L_ir8704_24:
+L_ir8705_24:
     call wr_im_2dlost
     mov [rsp + 8], rax
     mov rcx, rdx
@@ -1169737,8 +1170173,8 @@ L_ir8704_24:
     mov rsi, rax
     mov rcx, [rsp + 16]
     test rsi, rsi
-    je L_ir8704_24_1
-L_ir8704_39:
+    je L_ir8705_24_1
+L_ir8705_39:
     mov rdi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1169772,8 +1170208,8 @@ L_ir8704_39:
     add rdx, rax
     mov r14, rdx
     cmp r14, 9
-    jle L_ir8704_41
-L_ir8704_40:
+    jle L_ir8705_41
+L_ir8705_40:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1169782,7 +1170218,7 @@ L_ir8704_40:
     call wr_tb_2dudec
     mov rcx, [rsp + 16]
     mov rdi, [rsp + 24]
-L_ir8704_41:
+L_ir8705_41:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1169807,8 +1170243,8 @@ L_ir8704_41:
     shl r14, 1
     sub rbx, r14
     cmp rbx, 9
-    jle L_ir8704_43
-L_ir8704_42:
+    jle L_ir8705_43
+L_ir8705_42:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1169817,7 +1170253,7 @@ L_ir8704_42:
     call wr_tb_2dudec
     mov rcx, [rsp + 16]
     mov rdi, [rsp + 24]
-L_ir8704_43:
+L_ir8705_43:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1169850,19 +1170286,19 @@ L_ir8704_43:
     mov r8, [rel l2s_vars + 728]
     mov [rsp + 32], r8
     test rbx, rbx
-    jle L_ir8704_46
-L_ir8704_45:
+    jle L_ir8705_46
+L_ir8705_45:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8704_48
-L_ir8704_47:
+    jle L_ir8705_48
+L_ir8705_47:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov word [rax + r9], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8704_48:
+L_ir8705_48:
     cmp rbx, 9
-    jle L_ir8704_50
-L_ir8704_49:
+    jle L_ir8705_50
+L_ir8705_49:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1169873,7 +1170309,7 @@ L_ir8704_49:
     mov rdi, [rsp + 24]
     mov rsi, [rsp + 0]
     mov r8, [rsp + 32]
-L_ir8704_50:
+L_ir8705_50:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1169899,27 +1170335,27 @@ L_ir8704_50:
     mov [rax + 2], r11
     add qword [rel l2s_vars + 728], 10
     cmp rbx, 1
-    je L_ir8704_46
-L_ir8704_51:
+    je L_ir8705_46
+L_ir8705_51:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov byte [rax + r9], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8704_46:
+L_ir8705_46:
     test r14, r14
-    jle L_ir8704_55
-L_ir8704_54:
+    jle L_ir8705_55
+L_ir8705_54:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8704_57
-L_ir8704_56:
+    jle L_ir8705_57
+L_ir8705_56:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov word [rax + r9], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8704_57:
+L_ir8705_57:
     cmp r14, 9
-    jle L_ir8704_59
-L_ir8704_58:
+    jle L_ir8705_59
+L_ir8705_58:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1169930,7 +1170366,7 @@ L_ir8704_58:
     mov rdi, [rsp + 24]
     mov rsi, [rsp + 0]
     mov r8, [rsp + 32]
-L_ir8704_59:
+L_ir8705_59:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1169954,27 +1170390,27 @@ L_ir8704_59:
     mov dword [rax + 2], 1953656688
     add qword [rel l2s_vars + 728], 6
     cmp r14, 1
-    je L_ir8704_55
-L_ir8704_60:
+    je L_ir8705_55
+L_ir8705_60:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov byte [rax + r9], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8704_55:
+L_ir8705_55:
     test rsi, rsi
-    jle L_ir8704_64
-L_ir8704_63:
+    jle L_ir8705_64
+L_ir8705_63:
     cmp [rel l2s_vars + 728], r8
-    jle L_ir8704_66
-L_ir8704_65:
+    jle L_ir8705_66
+L_ir8705_65:
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
     mov word [rax + r9], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8704_66:
+L_ir8705_66:
     cmp rsi, 9
-    jle L_ir8704_68
-L_ir8704_67:
+    jle L_ir8705_68
+L_ir8705_67:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1169985,7 +1170421,7 @@ L_ir8704_67:
     mov rdi, [rsp + 24]
     mov rsi, [rsp + 0]
     mov r8, [rsp + 32]
-L_ir8704_68:
+L_ir8705_68:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1170011,13 +1170447,13 @@ L_ir8704_68:
     mov [rax + 3], r11
     add qword [rel l2s_vars + 728], 11
     cmp rsi, 1
-    je L_ir8704_64
-L_ir8704_69:
+    je L_ir8705_64
+L_ir8705_69:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8704_64:
+L_ir8705_64:
     mov rax, [rel l2s_vars + 0x3180]
     lea rbx, [rax + r8]
     mov rsi, [rel l2s_vars + 728]
@@ -1170060,19 +1170496,19 @@ L_ir8704_64:
     mov rsi, [rsp + 0]
     add [rel l2s_vars + 728], rbx
     test r14, r14
-    jle L_ir8704_81
-L_ir8704_72:
+    jle L_ir8705_81
+L_ir8705_72:
     cmp [rel l2s_vars + 728], rsi
-    jle L_ir8704_75
-L_ir8704_74:
+    jle L_ir8705_75
+L_ir8705_74:
     mov rax, [rel l2s_vars + 0x3180]
     mov r8, [rel l2s_vars + 728]
     mov word [rax + r8], 8236
     add qword [rel l2s_vars + 728], 2
-L_ir8704_75:
+L_ir8705_75:
     cmp r14, 9
-    jle L_ir8704_77
-L_ir8704_76:
+    jle L_ir8705_77
+L_ir8705_76:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1170082,7 +1170518,7 @@ L_ir8704_76:
     mov rcx, [rsp + 16]
     mov rdi, [rsp + 24]
     mov rsi, [rsp + 0]
-L_ir8704_77:
+L_ir8705_77:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1170106,13 +1170542,13 @@ L_ir8704_77:
     mov dword [rax + 1], 1702194273
     add qword [rel l2s_vars + 728], 5
     cmp r14, 1
-    je L_ir8704_80
-L_ir8704_78:
+    je L_ir8705_80
+L_ir8705_78:
     mov rax, [rel l2s_vars + 0x3180]
     mov r8, [rel l2s_vars + 728]
     mov byte [rax + r8], 115
     add qword [rel l2s_vars + 728], 1
-L_ir8704_80:
+L_ir8705_80:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 2334386829831073568
@@ -1170120,18 +1170556,18 @@ L_ir8704_80:
     mov r11, 7738135737528247656
     mov [rax + 5], r11
     add qword [rel l2s_vars + 728], 13
-L_ir8704_81:
+L_ir8705_81:
     cmp [rel l2s_vars + 728], rsi
-    jne L_ir8704_83
-L_ir8704_82:
-    lea r8, [rel S7432]
+    jne L_ir8705_83
+L_ir8705_82:
+    lea r8, [rel S7434]
     mov rdi, 15
     mov rsi, r8
     call wr_tb_2dappend
     mov rcx, [rsp + 16]
     mov rdi, [rsp + 24]
     mov rsi, [rsp + 0]
-L_ir8704_83:
+L_ir8705_83:
     mov rdi, rsi
     call wr_tb_2dtake
     lea rsi, [rax + 8]
@@ -1170140,7 +1170576,7 @@ L_ir8704_83:
     call wr_tb_2dappend
     mov rdi, [rsp + 24]
     lea rsi, [rel S1400]
-    lea rbx, [rel S7452]
+    lea rbx, [rel S7454]
     mov [rsp + 0], rsi
     call wr_tb_2dtake
     mov rsi, [rsp + 0]
@@ -1170162,9 +1170598,9 @@ L_ir8704_83:
     mov rsi, [rsp + 0]
     mov r8, [rsp + 24]
     test rcx, rcx
-    je L_ir8704_83_1
-L_ir8704_84:
-    lea rdi, [rel S7453]
+    je L_ir8705_83_1
+L_ir8705_84:
+    lea rdi, [rel S7455]
     mov [r12 + -8], rsi
     mov qword [r12 + -16], 4
     mov [r12 + -24], rdi
@@ -1170180,35 +1170616,35 @@ L_ir8704_84:
     pop r14
     pop rbx
     ret
-L_ir8704_24_1:
+L_ir8705_24_1:
     add r12, 16
     add rsp, 40
     pop r14
     pop rbx
     ret
-L_ir8704_83_1:
+L_ir8705_83_1:
     add rsp, 40
     pop r14
     pop rbx
     ret
 wr_rp_2dopen:
-L_ir8705_0:
+L_ir8706_0:
     test rdi, rdi
-    jne L_ir8705_0_0
+    jne L_ir8706_0_0
     push rbx
     push r14
     sub rsp, 40
-L_ir8705_1:
+L_ir8706_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7454]
+    lea rbx, [rel S7456]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8705_5
-L_ir8705_3:
+    je L_ir8706_5
+L_ir8706_3:
     mov rdi, 5
     mov rdx, 1
     call wr_write_2dall
-L_ir8705_5:
+L_ir8706_5:
     mov rdi, 26
     mov rsi, rbx
     mov rdx, 1
@@ -1170216,12 +1170652,12 @@ L_ir8705_5:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8705_8
-L_ir8705_6:
+    je L_ir8706_8
+L_ir8706_6:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8705_8:
+L_ir8706_8:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1170229,13 +1170665,13 @@ L_ir8705_8:
     pop r14
     pop rbx
     jmp wr_write_2dall
-L_ir8705_0_0:
+L_ir8706_0_0:
     push rbx
     push r14
     sub rsp, 40
     mov [rsp + 0], rdi
     mov r14, rsi
-L_ir8705_2:
+L_ir8706_2:
     mov rdi, [rsp + 0]
     add rdi, 1
     call wr_ct_2dalloc
@@ -1170254,8 +1170690,8 @@ L_ir8705_2:
     mov rcx, rdx
     mov r10, [rsp + 8]
     test rax, rax
-    jne L_ir8705_10
-L_ir8705_9:
+    jne L_ir8706_10
+L_ir8706_9:
     mov r11, [rel l2s_vars + 728]
     mov [rsp + 24], r11
     mov rax, [rel l2s_vars + 0x3180]
@@ -1170323,13 +1170759,13 @@ L_ir8705_9:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8705_13
-L_ir8705_11:
+    je L_ir8706_13
+L_ir8706_11:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8705_13:
+L_ir8706_13:
     mov rdi, r14
     mov rsi, [rsp + 32]
     mov rdx, 1
@@ -1170337,12 +1170773,12 @@ L_ir8705_13:
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8705_16
-L_ir8705_14:
+    je L_ir8706_16
+L_ir8706_14:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8705_16:
+L_ir8706_16:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1170350,12 +1170786,12 @@ L_ir8705_16:
     pop r14
     pop rbx
     jmp wr_write_2dall
-L_ir8705_10:
+L_ir8706_10:
     mov rsi, [rax + 32]
     mov rdi, rax
     mov rax, 11
     syscall
-    lea rcx, [rel S7438]
+    lea rcx, [rel S7440]
     mov rdi, [rsp + 0]
     mov rsi, r14
     mov rdx, 12
@@ -1170368,7 +1170804,7 @@ w_im_2dcomplete_3f:
     mov rbx, [r12 + 0]
     mov r15, [r12 + 8]
     mov [rsp + 0], r15
-L_ir8706_0:
+L_ir8707_0:
     mov rdi, 16
     add rdi, qword [rel l2s_vars + 64]
     mov [rsp + 8], rdi
@@ -1170377,8 +1170813,8 @@ L_ir8706_0:
     mov rdi, [rsp + 8]
     mov r11, [rsp + 16]
     test r11, r11
-    jl L_ir8706_1
-L_ir8706_2:
+    jl L_ir8707_1
+L_ir8707_2:
     mov r15, [rsp + 16]
     mov [r15], rdi
     mov rsi, [rel l2s_vars + 19152]
@@ -1170396,8 +1170832,8 @@ L_ir8706_2:
     mov rdi, [rsp + 24]
     mov r11, [rsp + 32]
     test r11, r11
-    jl L_ir8706_3
-L_ir8706_4:
+    jl L_ir8707_3
+L_ir8707_4:
     mov r15, [rsp + 32]
     mov [r15], rdi
     mov rdi, [rel l2s_vars + 19152]
@@ -1170419,7 +1170855,7 @@ L_ir8706_4:
     xor ebx, ebx
     mov rdi, 1
     align 16
-L_ir8706_6:
+L_ir8707_6:
     mov r15, [rsp + 32]
     mov r11, [r15 + rbx * 8 + 16]
     mov [rsp + 40], r11
@@ -1170430,12 +1170866,12 @@ L_ir8706_6:
     mov rax, [r15 + 120]
 ;@
     test rax, rax
-    jne L_ir8706_9
-L_ir8706_51:
+    jne L_ir8707_9
+L_ir8707_51:
 ;@
     test r10, r10
-    je L_ir8706_9
-L_ir8706_8:
+    je L_ir8707_9
+L_ir8707_8:
     mov r10, [r10 + 24]
     mov [rsp + 24], rdi
     mov rdi, r10
@@ -1170443,13 +1170879,13 @@ L_ir8706_8:
     mov rdi, [rsp + 24]
 ;@
     test rax, rax
-    jne L_ir8706_9
-L_ir8706_10:
+    jne L_ir8707_9
+L_ir8707_10:
     mov r10, [rel l2s_vars + 14304]
 ;@
     test r10, r10
-    jne L_ir8706_13
-L_ir8706_12:
+    jne L_ir8707_13
+L_ir8707_12:
     mov qword [rel l2s_vars + 14304], 1
     mov r10, [rel l2s_vars + 1408]
     mov rax, [rel l2s_vars + 5896]
@@ -1170457,13 +1170893,13 @@ L_ir8706_12:
     mov r14, [rel lx_2dfree_global]
 ;@
     test r14, r14
-    je L_ir8706_15
-L_ir8706_14:
+    je L_ir8707_15
+L_ir8707_14:
     mov rcx, [r14]
     mov [rel lx_2dfree_global], rcx
 ;@
-    jmp L_ir8706_16
-L_ir8706_15:
+    jmp L_ir8707_16
+L_ir8707_15:
     mov [rsp + 56], r10
     mov [rsp + 64], rax
     mov [rsp + 72], rdx
@@ -1170475,7 +1170911,7 @@ L_ir8706_15:
     mov rax, [rsp + 64]
     mov rdx, [rsp + 72]
     mov r14, rcx
-L_ir8706_16:
+L_ir8707_16:
     mov rcx, [rel l2s_vars]
     mov [r14], rcx
     mov rcx, [rel l2s_vars + 8]
@@ -1170520,21 +1170956,21 @@ L_ir8706_16:
     mov rcx, [rel pi_2dfar_global]
 ;@
     test rcx, rcx
-    je L_ir8706_18
-L_ir8706_17:
+    je L_ir8707_18
+L_ir8707_17:
     mov rcx, [rel l2s_vars]
     mov r10, [rel pi_2dend_global]
     mov rax, [rel pi_2dfar_global]
 ;@
     cmp [rel l2s_vars], rax
-    jbe L_ir8706_18
-L_ir8706_52:
+    jbe L_ir8707_18
+L_ir8707_52:
 ;@
     cmp rcx, r10
-    ja L_ir8706_18
-L_ir8706_19:
+    ja L_ir8707_18
+L_ir8707_19:
     mov qword [rel pi_2dlooked_global], 1
-L_ir8706_18:
+L_ir8707_18:
     mov rcx, [r14]
     mov [rel l2s_vars], rcx
     mov rcx, [r14 + 8]
@@ -1170558,24 +1170994,24 @@ L_ir8706_18:
     mov [rel lx_2dfree_global], r14
     mov qword [rel l2s_vars + 14304], 0
     sub r12, 8
-L_ir8706_13:
+L_ir8707_13:
     mov r15, [rsp + 40]
     mov rcx, [r15 + 104]
     mov r11, [rcx + 32]
     mov [rsp + 56], r11
     cmp qword [rsp + 56], 0
 ;@
-    je L_ir8706_9
-L_ir8706_22:
+    je L_ir8707_9
+L_ir8707_22:
     mov r15, [rsp + 56]
     mov rcx, [r15 + 8]
 ;@
     test rcx, rcx
-    jle L_ir8706_9
+    jle L_ir8707_9
     mov r10, rdi
     mov rdi, rcx
     align 16
-L_ir8706_25:
+L_ir8707_25:
     mov rax, rcx
     sub rax, rdi
     shl rax, 4
@@ -1170585,18 +1171021,18 @@ L_ir8706_25:
     mov rax, [rax + 8]
 ;@
     cmp rdx, 26
-    je L_ir8706_27
+    je L_ir8707_27
     mov rbx, rcx
     mov r14, rdi
 ;@
-    jmp L_ir8706_28
-L_ir8706_27:
+    jmp L_ir8707_28
+L_ir8707_27:
     lea rsi, [rax + 8]
     mov r8, [rax]
 ;@
     cmp r8, 1
-    jle L_ir8706_27_1
-L_ir8706_29:
+    jle L_ir8707_27_1
+L_ir8707_29:
     movzx rbx, byte [rsi]
     lea r9, [rsi + 1]
     lea r14, [r8 - 1]
@@ -1170607,7 +1171043,7 @@ L_ir8706_29:
     cmove rbx, r14
     mov r14, rbx
     mov rbx, r9
-L_ir8706_30:
+L_ir8707_30:
     mov [rsp + 24], rcx
     mov [rsp + 64], rdi
     mov [rsp + 72], r10
@@ -1170660,18 +1171096,18 @@ L_ir8706_30:
     mov r8, [r12 + 8]
 ;@
     test r8, r8
-    je L_ir8706_53
+    je L_ir8707_53
     mov r14, rcx
 ;@
-    jmp L_ir8706_28
-L_ir8706_53:
+    jmp L_ir8707_28
+L_ir8707_53:
 ;@
     test rdi, rdi
-    je L_ir8706_32
+    je L_ir8707_32
     mov r14, rcx
 ;@
-    jmp L_ir8706_28
-L_ir8706_32:
+    jmp L_ir8707_28
+L_ir8707_32:
     mov rbx, [rel l2s_vars + 728]
     mov r15, [rsp + 40]
     mov rcx, [r15]
@@ -1170792,13 +1171228,13 @@ L_ir8706_32:
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
 ;@
-    je L_ir8706_36
-L_ir8706_34:
+    je L_ir8707_36
+L_ir8707_34:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8706_36:
+L_ir8707_36:
     mov rdi, r14
     mov rsi, [rsp + 104]
     mov rdx, 1
@@ -1170807,12 +1171243,12 @@ L_ir8706_36:
     mov rbx, [rel l2s_vars + 14816]
     cmp qword [rbx + 32], 0
 ;@
-    je L_ir8706_39
-L_ir8706_37:
+    je L_ir8707_39
+L_ir8707_37:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8706_39:
+L_ir8707_39:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1170821,22 +1171257,22 @@ L_ir8706_39:
     add r12, 8
     add rsp, 112
     ret
-L_ir8706_28:
+L_ir8707_28:
 ;@
     cmp rdx, 3
-    je L_ir8706_40
-L_ir8706_54:
+    je L_ir8707_40
+L_ir8707_54:
 ;@
     cmp rdx, 25
-    jne L_ir8706_41
-L_ir8706_40:
+    jne L_ir8707_41
+L_ir8707_40:
     mov ecx, eax
     mov rax, [rel l2s_vars + 0x3000]
     add rcx, rax
     cmp qword [rcx + 80], 0
 ;@
-    jne L_ir8706_43
-L_ir8706_42:
+    jne L_ir8707_43
+L_ir8707_42:
     mov rsi, [rcx + 8]
     mov rdi, [rcx]
     mov [rsp + 72], r10
@@ -1170848,28 +1171284,28 @@ L_ir8706_42:
     mov rcx, [rsp + 24]
 ;@
     test rax, rax
-    je L_ir8706_43
+    je L_ir8707_43
     mov rcx, rax
-L_ir8706_43:
+L_ir8707_43:
     mov rax, [rel l2s_vars + 0x3000]
     sub rcx, rax
     imul rsi, qword [rel l2s_vars + 64], 128
 ;@
     test rcx, rcx
-    jl L_ir8706_41
-L_ir8706_55:
+    jl L_ir8707_41
+L_ir8707_55:
 ;@
     cmp rcx, rsi
-    jge L_ir8706_41
-L_ir8706_47:
+    jge L_ir8707_41
+L_ir8707_47:
     mov rsi, rcx
     shr rsi, 7
     mov r15, [rsp + 8]
     movzx rdi, byte [r15 + rsi]
 ;@
     test rdi, rdi
-    jne L_ir8706_41
-L_ir8706_49:
+    jne L_ir8707_41
+L_ir8707_49:
     mov r15, [rsp + 16]
     mov byte [r15 + rsi + 16], 1
     mov rax, [rel l2s_vars + 0x3000]
@@ -1170877,22 +1171313,22 @@ L_ir8706_49:
     mov r15, [rsp + 32]
     mov [r15 + r10 * 8 + 16], rax
     add r10, 1
-L_ir8706_41:
+L_ir8707_41:
     lea rdi, [r14 - 1]
 ;@
     test rdi, rdi
-    jg L_ir8706_41_0
+    jg L_ir8707_41_0
     mov rdi, r10
-L_ir8706_9:
+L_ir8707_9:
     mov r11, [rsp + 48]
 ;@
     cmp r11, rdi
-    jl L_ir8706_9_0
+    jl L_ir8707_9_0
     mov qword [r12 + 8], 1
     add r12, 8
     add rsp, 112
     ret
-L_ir8706_1:
+L_ir8707_1:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1170923,7 +1171359,7 @@ L_ir8706_1:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8706_3:
+L_ir8707_3:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1170954,21 +1171390,21 @@ L_ir8706_3:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8706_27_1:
+L_ir8707_27_1:
     mov rbx, rsi
     mov r14, r8
-    jmp L_ir8706_30
-L_ir8706_41_0:
+    jmp L_ir8707_30
+L_ir8707_41_0:
     mov rcx, rbx
-    jmp L_ir8706_25
-L_ir8706_9_0:
+    jmp L_ir8707_25
+L_ir8707_9_0:
     mov rbx, [rsp + 48]
-    jmp L_ir8706_6
+    jmp L_ir8707_6
 w_rp_2dbuild:
     sub rsp, 80
     mov rbx, [r12 + 0]
     mov rcx, [r12 + 8]
-L_ir8708_0:
+L_ir8709_0:
     mov [r12 + -8], rcx
     mov [r12 + -16], rbx
     sub r12, 16
@@ -1170979,18 +1171415,18 @@ L_ir8708_0:
     mov rcx, [r12 + 16]
     mov rsi, [r12 + 24]
     cmp qword [rsp + 0], 0
-    jne L_ir8708_2
-L_ir8708_1:
+    jne L_ir8709_2
+L_ir8709_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7456]
+    lea rbx, [rel S7458]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_5
-L_ir8708_3:
+    je L_ir8709_5
+L_ir8709_3:
     mov rdi, 5
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_5:
+L_ir8709_5:
     mov rdi, 34
     mov rsi, rbx
     mov rdx, 1
@@ -1170998,12 +1171434,12 @@ L_ir8708_5:
     lea rsi, [rel S1062]
     mov rbx, [rel l2s_vars + 14816]
     cmp qword [rbx + 32], 0
-    je L_ir8708_8
-L_ir8708_6:
+    je L_ir8709_8
+L_ir8709_6:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_8:
+L_ir8709_8:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1171011,7 +1171447,7 @@ L_ir8708_8:
     add r12, 32
     add rsp, 80
     ret
-L_ir8708_2:
+L_ir8709_2:
     mov r10, r14
     add r10, [rsp + 0]
     add rsi, rcx
@@ -1171048,17 +1171484,17 @@ L_ir8708_2:
     mov r11, [rsp + 0]
     mov byte [r15 + r11], 0
     cmp r11, 3
-    jl L_ir8708_15
-L_ir8708_11:
+    jl L_ir8709_15
+L_ir8709_11:
     lea rsi, [r10 - 3]
     lea rdi, [rel S319]
     mov rdx, 3
     mov rcx, 3
     call wr_s_3d
     test rax, rax
-    je L_ir8708_15
-L_ir8708_14:
-    lea r10, [rel S7450]
+    je L_ir8709_15
+L_ir8709_14:
+    lea r10, [rel S7452]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1171123,13 +1171559,13 @@ L_ir8708_14:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_18
-L_ir8708_16:
+    je L_ir8709_18
+L_ir8709_16:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_18:
+L_ir8709_18:
     mov rdi, r14
     mov rsi, [rsp + 64]
     mov rdx, 1
@@ -1171137,12 +1171573,12 @@ L_ir8708_18:
     lea rsi, [rel S1062]
     mov rbx, [rel l2s_vars + 14816]
     cmp qword [rbx + 32], 0
-    je L_ir8708_21
-L_ir8708_19:
+    je L_ir8709_21
+L_ir8709_19:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_21:
+L_ir8709_21:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1171150,13 +1171586,13 @@ L_ir8708_21:
     add r12, 16
     add rsp, 80
     ret
-L_ir8708_15:
+L_ir8709_15:
     mov rcx, [rsp + 32]
     mov rsi, [rsp + 24]
     call wr_find_2dname
     test rax, rax
-    jne L_ir8708_23
-L_ir8708_22:
+    jne L_ir8709_23
+L_ir8709_22:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1171185,26 +1171621,26 @@ L_ir8708_22:
     sub rdi, rbx
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_26
-L_ir8708_24:
+    je L_ir8709_26
+L_ir8709_24:
     mov [rsp + 48], rdi
     mov rdi, 5
     mov rdx, 1
     call wr_write_2dall
     mov rdi, [rsp + 48]
-L_ir8708_26:
+L_ir8709_26:
     mov rsi, r14
     mov rdx, 1
     call wr_write_2dall
     lea rsi, [rel S1062]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_29
-L_ir8708_27:
+    je L_ir8709_29
+L_ir8709_27:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_29:
+L_ir8709_29:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1171213,15 +1171649,15 @@ L_ir8708_29:
     add r12, 16
     add rsp, 80
     ret
-L_ir8708_23:
+L_ir8709_23:
     mov rbx, [rax + 32]
     cmp rbx, 5
-    je L_ir8708_30
-L_ir8708_52:
+    je L_ir8709_30
+L_ir8709_52:
     cmp rbx, 7
-    jne L_ir8708_31
-L_ir8708_30:
-    lea rbx, [rel S7457]
+    jne L_ir8709_31
+L_ir8709_30:
+    lea rbx, [rel S7459]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1171286,13 +1171722,13 @@ L_ir8708_30:
     mov r14, [rcx]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_34
-L_ir8708_32:
+    je L_ir8709_34
+L_ir8709_32:
     mov rdi, 5
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_34:
+L_ir8709_34:
     mov rdi, r14
     mov rsi, [rsp + 72]
     mov rdx, 1
@@ -1171300,12 +1171736,12 @@ L_ir8708_34:
     lea rsi, [rel S1062]
     mov rbx, [rel l2s_vars + 14816]
     cmp qword [rbx + 32], 0
-    je L_ir8708_37
-L_ir8708_35:
+    je L_ir8709_37
+L_ir8709_35:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_37:
+L_ir8709_37:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1171313,7 +1171749,7 @@ L_ir8708_37:
     add r12, 16
     add rsp, 80
     ret
-L_ir8708_31:
+L_ir8709_31:
     mov r11, [rsp + 40]
     mov [r12 + 8], r11
     mov [r12 + 0], rax
@@ -1171323,16 +1171759,16 @@ L_ir8708_31:
     mov rax, [rsp + 16]
     mov rbx, [r12 + 0]
     test rbx, rbx
-    je L_ir8708_31_1
-L_ir8708_39:
+    je L_ir8709_31_1
+L_ir8709_39:
     mov rdi, rax
     mov rsi, 2
     mov rdx, [rsp + 40]
     call wr_im_2dfile
     mov rbx, rax
     test rbx, rbx
-    je L_ir8708_39_1
-L_ir8708_41:
+    je L_ir8709_39_1
+L_ir8709_41:
     mov r10, [rel l2s_vars + 728]
     mov [rsp + 16], r10
     mov rax, [rel l2s_vars + 0x3180]
@@ -1171363,15 +1171799,15 @@ L_ir8708_41:
     add rdx, rax
     mov r14, rdx
     cmp r14, 9
-    jle L_ir8708_43
-L_ir8708_42:
+    jle L_ir8709_43
+L_ir8709_42:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
     mov r10, [rsp + 16]
-L_ir8708_43:
+L_ir8709_43:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1171396,15 +1171832,15 @@ L_ir8708_43:
     shl r14, 1
     sub rbx, r14
     cmp rbx, 9
-    jle L_ir8708_45
-L_ir8708_44:
+    jle L_ir8709_45
+L_ir8709_44:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
     mov r10, [rsp + 16]
-L_ir8708_45:
+L_ir8709_45:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1171489,27 +1171925,27 @@ L_ir8708_45:
     sub rdi, r14
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
-    je L_ir8708_48
-L_ir8708_46:
+    je L_ir8709_48
+L_ir8709_46:
     mov [rsp + 8], rdi
     mov rdi, 4
     mov rsi, [rsp + 0]
     mov rdx, 1
     call wr_write_2dall
     mov rdi, [rsp + 8]
-L_ir8708_48:
+L_ir8709_48:
     mov rsi, rbx
     mov rdx, 1
     call wr_write_2dall
     lea rsi, [rel S1062]
     mov rbx, [rel l2s_vars + 14816]
     cmp qword [rbx + 32], 0
-    je L_ir8708_51
-L_ir8708_49:
+    je L_ir8709_51
+L_ir8709_49:
     mov rdi, 4
     mov rdx, 1
     call wr_write_2dall
-L_ir8708_51:
+L_ir8709_51:
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 1
@@ -1171518,11 +1171954,11 @@ L_ir8708_51:
     add r12, 8
     add rsp, 80
     ret
-L_ir8708_31_1:
+L_ir8709_31_1:
     add r12, 8
     add rsp, 80
     ret
-L_ir8708_39_1:
+L_ir8709_39_1:
     add r12, 8
     add rsp, 80
     ret
@@ -1171530,15 +1171966,15 @@ wr_im_2dstrip_2dlines:
     push rbx
     push r14
     sub rsp, 24
-L_ir8710_0:
+L_ir8711_0:
     mov rbx, 16
     add rbx, qword [rel l2s_vars + 96]
     mov rdi, rbx
     call wr_own_2dmap
     mov r14, rax
     test r14, r14
-    jl L_ir8710_1
-L_ir8710_2:
+    jl L_ir8711_1
+L_ir8711_2:
     mov [r14], rbx
     mov rcx, [rel l2s_vars + 19152]
     mov [r14 + 8], rcx
@@ -1171547,10 +1171983,10 @@ L_ir8710_2:
     mov r9, [rel l2s_vars + 64]
     mov [rsp + 0], r9
     test r9, r9
-    jle L_ir8710_4
+    jle L_ir8711_4
     mov r10, r9
     align 16
-L_ir8710_3:
+L_ir8711_3:
     mov [rsp + 8], r10
     mov rax, [rel l2s_vars + 0x3000]
     mov rcx, r9
@@ -1171562,26 +1171998,26 @@ L_ir8710_3:
     lea rdi, [rel S1219]
     cmp qword [rcx + 8], 10
 ;@
-    jl L_ir8710_8
-L_ir8710_6:
+    jl L_ir8711_8
+L_ir8711_6:
     mov rcx, 10
     call wr_memeq
     mov rcx, [rsp + 16]
 ;@
     test rax, rax
-    jne L_ir8710_9
-L_ir8710_8:
+    jne L_ir8711_9
+L_ir8711_8:
     mov rdi, [rcx]
     mov rax, [rel l2s_vars + 0x3030]
     mov rsi, [rel l2s_vars + 136]
 ;@
     cmp rdi, rax
-    jl L_ir8710_11
-L_ir8710_40:
+    jl L_ir8711_11
+L_ir8711_40:
 ;@
     cmp rdi, rsi
-    jge L_ir8710_11
-L_ir8710_10:
+    jge L_ir8711_11
+L_ir8711_10:
     call wr_addr_2dfile
     mov rsi, rax
     mov r9, [rsp + 0]
@@ -1171589,8 +1172025,8 @@ L_ir8710_10:
     mov rcx, [rsp + 16]
 ;@
     test rsi, rsi
-    je L_ir8710_11
-L_ir8710_12:
+    je L_ir8711_11
+L_ir8711_12:
     mov rax, [rel l2s_vars + 0x3020]
     sub rsi, rax
     mov rax, rsi
@@ -1171599,25 +1172035,25 @@ L_ir8710_12:
     add rsi, rax
     sar rsi, 6
     mov byte [rsi + rbx], 1
-L_ir8710_11:
+L_ir8711_11:
     mov rsi, [rcx + 120]
 ;@
     test rsi, rsi
-    je L_ir8710_11_1
-L_ir8710_15:
+    je L_ir8711_11_1
+L_ir8711_15:
     lea rdi, [rsi + 8]
     mov r11, [rsi]
-L_ir8710_16:
+L_ir8711_16:
     mov rax, [rel l2s_vars + 0x3030]
     mov rsi, [rel l2s_vars + 136]
 ;@
     cmp rdi, rax
-    jl L_ir8710_18
-L_ir8710_41:
+    jl L_ir8711_18
+L_ir8711_41:
 ;@
     cmp rdi, rsi
-    jge L_ir8710_18
-L_ir8710_17:
+    jge L_ir8711_18
+L_ir8711_17:
     call wr_addr_2dfile
     mov rsi, rax
     mov r9, [rsp + 0]
@@ -1171625,8 +1172061,8 @@ L_ir8710_17:
     mov rcx, [rsp + 16]
 ;@
     test rsi, rsi
-    je L_ir8710_18
-L_ir8710_19:
+    je L_ir8711_18
+L_ir8711_19:
     mov rax, [rel l2s_vars + 0x3020]
     sub rsi, rax
     mov rax, rsi
@@ -1171635,27 +1172071,27 @@ L_ir8710_19:
     add rsi, rax
     sar rsi, 6
     mov byte [rsi + rbx], 1
-L_ir8710_18:
+L_ir8711_18:
     mov rsi, [rcx + 32]
 ;@
     cmp rsi, 1
-    je L_ir8710_22
-L_ir8710_42:
+    je L_ir8711_22
+L_ir8711_42:
 ;@
     cmp rsi, 5
-    jne L_ir8710_23
-L_ir8710_22:
+    jne L_ir8711_23
+L_ir8711_22:
     mov rdi, [rcx + 40]
     mov rax, [rel l2s_vars + 0x3030]
     mov rsi, [rel l2s_vars + 136]
 ;@
     cmp rdi, rax
-    jl L_ir8710_23
-L_ir8710_43:
+    jl L_ir8711_23
+L_ir8711_43:
 ;@
     cmp rdi, rsi
-    jge L_ir8710_23
-L_ir8710_24:
+    jge L_ir8711_23
+L_ir8711_24:
     call wr_addr_2dfile
     mov rsi, rax
     mov r9, [rsp + 0]
@@ -1171663,8 +1172099,8 @@ L_ir8710_24:
     mov rcx, [rsp + 16]
 ;@
     test rsi, rsi
-    je L_ir8710_23
-L_ir8710_26:
+    je L_ir8711_23
+L_ir8711_26:
     mov rax, [rel l2s_vars + 0x3020]
     sub rsi, rax
     mov rax, rsi
@@ -1171673,31 +1172109,31 @@ L_ir8710_26:
     add rsi, rax
     sar rsi, 6
     mov byte [rsi + rbx], 1
-L_ir8710_23:
+L_ir8711_23:
     mov rcx, [rcx + 104]
 ;@
     test rcx, rcx
-    je L_ir8710_9
-L_ir8710_29:
+    je L_ir8711_9
+L_ir8711_29:
     mov rdi, [rcx]
     mov rax, [rel l2s_vars + 0x3030]
     mov rcx, [rel l2s_vars + 136]
 ;@
     cmp rdi, rax
-    jl L_ir8710_9
-L_ir8710_44:
+    jl L_ir8711_9
+L_ir8711_44:
 ;@
     cmp rdi, rcx
-    jge L_ir8710_9
-L_ir8710_31:
+    jge L_ir8711_9
+L_ir8711_31:
     call wr_addr_2dfile
     mov rcx, rax
     mov r9, [rsp + 0]
     mov r10, [rsp + 8]
 ;@
     test rcx, rcx
-    je L_ir8710_9
-L_ir8710_33:
+    je L_ir8711_9
+L_ir8711_33:
     mov rax, [rel l2s_vars + 0x3020]
     sub rcx, rax
     mov rax, rcx
@@ -1171706,17 +1172142,17 @@ L_ir8710_33:
     add rcx, rax
     sar rcx, 6
     mov byte [rcx + rbx], 1
-L_ir8710_9:
+L_ir8711_9:
 ;@
     add r10, -1
-    jne L_ir8710_3
-L_ir8710_4:
+    jne L_ir8711_3
+L_ir8711_4:
     mov rbx, [rel l2s_vars + 96]
     test rbx, rbx
-    jle L_ir8710_4_1
+    jle L_ir8711_4_1
     mov r9, rbx
     align 16
-L_ir8710_36:
+L_ir8711_36:
     mov r10, rbx
     sub r10, r9
     mov rax, [rel l2s_vars + 0x3020]
@@ -1171735,12 +1172171,12 @@ L_ir8710_36:
     movzx rsi, byte [r14 + r10 + 16]
 ;@
     test rax, rax
-    je L_ir8710_39
-L_ir8710_45:
+    je L_ir8711_39
+L_ir8711_45:
 ;@
     test rsi, rsi
-    jne L_ir8710_39
-L_ir8710_38:
+    jne L_ir8711_39
+L_ir8711_38:
     mov rdx, [rcx + 40]
     mov rcx, [rcx + 32]
     mov rsi, rcx
@@ -1171749,15 +1172185,15 @@ L_ir8710_38:
     xor edi, edi
     call wr_fill_2dbytes
     mov r9, [rsp + 0]
-L_ir8710_39:
+L_ir8711_39:
 ;@
     add r9, -1
-    jne L_ir8710_36
+    jne L_ir8711_36
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8710_1:
+L_ir8711_1:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1171788,10 +1172224,10 @@ L_ir8710_1:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8710_11_1:
+L_ir8711_11_1:
     mov rdi, rsi
-    jmp L_ir8710_16
-L_ir8710_4_1:
+    jmp L_ir8711_16
+L_ir8711_4_1:
     add rsp, 24
     pop r14
     pop rbx
@@ -1171800,11 +1172236,11 @@ wr_im_2dstrip_2dsession:
     push rbx
     push r14
     sub rsp, 24
-L_ir8712_0:
+L_ir8713_0:
     mov rbx, [rel l2s_vars + 14816]
     mov r14, 3
     align 16
-L_ir8712_1:
+L_ir8713_1:
     mov rcx, 3
     sub rcx, r14
     mov rcx, [rbx + rcx * 8]
@@ -1171813,10 +1172249,10 @@ L_ir8712_1:
     mov [rsp + 8], rsi
 ;@
     test rsi, rsi
-    jle L_ir8712_4
+    jle L_ir8713_4
     mov rdi, rsi
     align 16
-L_ir8712_3:
+L_ir8713_3:
     mov r8, rsi
     sub r8, rdi
     shl r8, 4
@@ -1171833,12 +1172269,12 @@ L_ir8712_3:
     mov rdi, [rsp + 16]
 ;@
     add rdi, -1
-    jne L_ir8712_3
-L_ir8712_4:
+    jne L_ir8713_3
+L_ir8713_4:
 ;@
     add r14, -1
-    jne L_ir8712_1
-L_ir8712_2:
+    jne L_ir8713_1
+L_ir8713_2:
     mov rcx, [rbx + 24]
     lea rdx, [rcx + 8]
     mov rsi, [rcx]
@@ -1171846,13 +1172282,13 @@ L_ir8712_2:
     call wr_fill_2dbytes
     mov rcx, [rbx + 80]
     test rcx, rcx
-    je L_ir8712_7
-L_ir8712_5:
+    je L_ir8713_7
+L_ir8713_5:
     lea rdx, [rcx + 8]
     mov rsi, [rcx]
     xor edi, edi
     call wr_fill_2dbytes
-L_ir8712_7:
+L_ir8713_7:
     mov rdx, [rbx + 56]
     mov rsi, rdx
     call wr_strlen
@@ -1171863,10 +1172299,10 @@ L_ir8712_7:
     mov [rsp + 0], rbx
     mov r14, [rbx + 80]
     test r14, r14
-    jle L_ir8712_9
+    jle L_ir8713_9
     mov rcx, r14
     align 16
-L_ir8712_8:
+L_ir8713_8:
     mov rsi, r14
     sub rsi, rcx
     mov rdi, [rbx + 56]
@@ -1171876,214 +1172312,214 @@ L_ir8712_8:
     add rsi, 1
 ;@
     cmp [rbx + 80], rsi
-    jle L_ir8712_11
-L_ir8712_10:
+    jle L_ir8713_11
+L_ir8713_10:
     mov rdi, [rdi + rsi * 8]
     sub rdi, r8
     add rdi, -1
     mov rsi, rdi
 ;@
-    jmp L_ir8712_12
-L_ir8712_11:
+    jmp L_ir8713_12
+L_ir8713_11:
     mov rsi, [rbx + 40]
     sub rsi, r8
     add rsi, -1
-L_ir8712_12:
+L_ir8713_12:
     mov [rsp + 8], rcx
     xor edi, edi
     call wr_fill_2dbytes
     mov rcx, [rsp + 8]
 ;@
     add rcx, -1
-    jne L_ir8712_8
-L_ir8712_9:
+    jne L_ir8713_8
+L_ir8713_9:
     mov rdi, [rbx]
     test rdi, rdi
-    je L_ir8712_20
-L_ir8712_13:
+    je L_ir8713_20
+L_ir8713_13:
     mov rsi, [rbx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_16
-L_ir8712_15:
+    je L_ir8713_16
+L_ir8713_15:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_16
-L_ir8712_17:
+    je L_ir8713_16
+L_ir8713_17:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_20
-L_ir8712_16:
+    jmp L_ir8713_20
+L_ir8713_16:
     mov rax, 11
     syscall
-L_ir8712_20:
+L_ir8713_20:
     lea rcx, [rbx + 32]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8712_28
-L_ir8712_21:
+    je L_ir8713_28
+L_ir8713_21:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_24
-L_ir8712_23:
+    je L_ir8713_24
+L_ir8713_23:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_24
-L_ir8712_25:
+    je L_ir8713_24
+L_ir8713_25:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_28
-L_ir8712_24:
+    jmp L_ir8713_28
+L_ir8713_24:
     mov rax, 11
     syscall
-L_ir8712_28:
+L_ir8713_28:
     lea rcx, [rbx + 56]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8712_36
-L_ir8712_29:
+    je L_ir8713_36
+L_ir8713_29:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_32
-L_ir8712_31:
+    je L_ir8713_32
+L_ir8713_31:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_32
-L_ir8712_33:
+    je L_ir8713_32
+L_ir8713_33:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_36
-L_ir8712_32:
+    jmp L_ir8713_36
+L_ir8713_32:
     mov rax, 11
     syscall
-L_ir8712_36:
+L_ir8713_36:
     lea rcx, [rbx + 112]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8712_44
-L_ir8712_37:
+    je L_ir8713_44
+L_ir8713_37:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_40
-L_ir8712_39:
+    je L_ir8713_40
+L_ir8713_39:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_40
-L_ir8712_41:
+    je L_ir8713_40
+L_ir8713_41:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_44
-L_ir8712_40:
+    jmp L_ir8713_44
+L_ir8713_40:
     mov rax, 11
     syscall
-L_ir8712_44:
+L_ir8713_44:
     lea rcx, [rbx + 160]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8712_52
-L_ir8712_45:
+    je L_ir8713_52
+L_ir8713_45:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_48
-L_ir8712_47:
+    je L_ir8713_48
+L_ir8713_47:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_48
-L_ir8712_49:
+    je L_ir8713_48
+L_ir8713_49:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_52
-L_ir8712_48:
+    jmp L_ir8713_52
+L_ir8713_48:
     mov rax, 11
     syscall
-L_ir8712_52:
+L_ir8713_52:
     lea rcx, [rbx + 320]
     mov rdi, [rcx]
     test rdi, rdi
-    je L_ir8712_60
-L_ir8712_53:
+    je L_ir8713_60
+L_ir8713_53:
     mov rsi, [rcx + 16]
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_56
-L_ir8712_55:
+    je L_ir8713_56
+L_ir8713_55:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_56
-L_ir8712_57:
+    je L_ir8713_56
+L_ir8713_57:
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
     mov rbx, [rsp + 0]
-    jmp L_ir8712_60
-L_ir8712_56:
+    jmp L_ir8713_60
+L_ir8713_56:
     mov rax, 11
     syscall
-L_ir8712_60:
+L_ir8713_60:
     mov rdi, [rbx + 88]
     test rdi, rdi
-    je L_ir8712_62
-L_ir8712_61:
+    je L_ir8713_62
+L_ir8713_61:
     mov r11, [rbx + 96]
     call wr_hfree
-L_ir8712_62:
+L_ir8713_62:
     call wr_tls
     mov rax, [rax + 32]
     test rax, rax
-    je L_ir8712_64
-L_ir8712_63:
+    je L_ir8713_64
+L_ir8713_63:
     mov rax, [rax + 24]
     test rax, rax
-    je L_ir8712_64
-L_ir8712_65:
+    je L_ir8713_64
+L_ir8713_65:
     mov [r12 + -8], rbx
     mov qword [r12 + -16], 352
     mov [r12 + -24], rax
     sub r12, 24
     call w_mem_2esl_3a__redirect_free
-    jmp L_ir8712_67
-L_ir8712_64:
+    jmp L_ir8713_67
+L_ir8713_64:
     mov rsi, 352
     mov rdi, rbx
     mov rax, 11
     syscall
-L_ir8712_67:
+L_ir8713_67:
     mov rdx, [rel rp_2dinput_global]
     test rdx, rdx
-    je L_ir8712_67_1
-L_ir8712_68:
+    je L_ir8713_67_1
+L_ir8713_68:
     lea rdi, [rdx + 4095]
     mov rbx, rdi
     and rbx, -4096
@@ -1172100,7 +1172536,7 @@ L_ir8712_68:
     pop r14
     pop rbx
     ret
-L_ir8712_67_1:
+L_ir8713_67_1:
     add rsp, 24
     pop r14
     pop rbx
@@ -1172109,7 +1172545,7 @@ wr_im_2dstrip_2dpaths:
     push rbx
     push r14
     sub rsp, 56
-L_ir8713_0:
+L_ir8714_0:
     mov qword [rel l2s_vars + 2000], 0
     mov rax, [rel l2s_vars + 0x3068]
     mov r11, [rax]
@@ -1172118,10 +1172554,10 @@ L_ir8713_0:
     mov r9, [rel l2s_vars + 96]
     mov [rsp + 8], r9
     test r9, r9
-    jle L_ir8713_2
+    jle L_ir8714_2
     mov r10, r9
     align 16
-L_ir8713_1:
+L_ir8714_1:
     mov rcx, r9
     sub rcx, r10
     mov rax, [rel l2s_vars + 0x3020]
@@ -1172131,30 +1172567,30 @@ L_ir8713_1:
     mov rdi, [rcx + 8]
 ;@
     test rdi, rdi
-    jle L_ir8713_1_1
+    jle L_ir8714_1_1
     align 32
-L_ir8713_4:
+L_ir8714_4:
     cmp byte [rsi], 0
 ;@
-    je L_ir8713_6
+    je L_ir8714_6
     mov rbx, rsi
     mov rsi, rdi
 ;@
-    jmp L_ir8713_5
-L_ir8713_6:
+    jmp L_ir8714_5
+L_ir8714_6:
     add rsi, 1
 ;@
     add rdi, -1
-    jne L_ir8713_4
+    jne L_ir8714_4
     mov rbx, rsi
     mov rsi, rdi
-L_ir8713_5:
+L_ir8714_5:
     mov [rsp + 32], rbx
     lea rdi, [r14 + 7]
 ;@
     cmp rsi, rdi
-    jle L_ir8713_8
-L_ir8713_7:
+    jle L_ir8714_8
+L_ir8714_7:
     mov [rsp + 24], rcx
     mov [rsp + 40], rsi
     mov rdx, r14
@@ -1172176,15 +1172612,15 @@ L_ir8713_7:
     mov rdi, [rsp + 48]
 ;@
     test rdi, rdi
-    je L_ir8713_8
-L_ir8713_19:
+    je L_ir8714_8
+L_ir8714_19:
 ;@
     test rax, rax
-    je L_ir8713_8
+    je L_ir8714_8
     mov rdx, r14
 ;@
-    jmp L_ir8713_10
-L_ir8713_8:
+    jmp L_ir8714_10
+L_ir8714_8:
     lea rdi, [rel S799]
     mov [rsp + 16], r10
     mov [rsp + 24], rcx
@@ -1172200,19 +1172636,19 @@ L_ir8713_8:
     mov rsi, [rsp + 40]
     add rax, 1
     mov rdx, rax
-L_ir8713_10:
+L_ir8714_10:
     lea rdi, [rbx + rdx]
     mov [rcx], rdi
     sub rsi, rdx
     mov [rcx + 8], rsi
 ;@
     test rdx, rdx
-    jle L_ir8713_12
-L_ir8713_20:
+    jle L_ir8714_12
+L_ir8714_20:
 ;@
     cmp rdx, r14
-    je L_ir8713_12
-L_ir8713_11:
+    je L_ir8714_12
+L_ir8714_11:
     mov [rsp + 16], r10
     mov rcx, rbx
     mov r11, rsi
@@ -1172221,17 +1172657,17 @@ L_ir8713_11:
     call wr_im_2dhide
     mov r9, [rsp + 8]
     mov r10, [rsp + 16]
-L_ir8713_12:
+L_ir8714_12:
 ;@
     add r10, -1
-    jne L_ir8713_1
-L_ir8713_2:
+    jne L_ir8714_1
+L_ir8714_2:
     mov rbx, [rel l2s_vars + 312]
     test rbx, rbx
-    jle L_ir8713_14
+    jle L_ir8714_14
     mov rcx, rbx
     align 16
-L_ir8713_13:
+L_ir8714_13:
     mov rsi, rbx
     sub rsi, rcx
     mov rax, [rel l2s_vars + 0x3068]
@@ -1172240,8 +1172676,8 @@ L_ir8713_13:
     mov rsi, [rax]
 ;@
     cmp rsi, [rsp + 0]
-    je L_ir8713_16
-L_ir8713_15:
+    je L_ir8714_16
+L_ir8714_15:
     mov rdx, [rax + 8]
     mov [rsp + 8], rcx
     mov [rsp + 16], rax
@@ -1172251,12 +1172687,12 @@ L_ir8713_15:
     call wr_im_2dhide
     mov rcx, [rsp + 8]
     mov rax, [rsp + 16]
-L_ir8713_16:
+L_ir8714_16:
     mov qword [rax + 8], 0
 ;@
     add rcx, -1
-    jne L_ir8713_13
-L_ir8713_14:
+    jne L_ir8714_13
+L_ir8714_14:
     xor edi, edi
     xor esi, esi
     mov rdx, r14
@@ -1172265,14 +1172701,14 @@ L_ir8713_14:
     mov qword [rel l2s_vars + 312], 0
     mov rcx, [rel l2s_vars + 17360]
     test rcx, rcx
-    je L_ir8713_18
-L_ir8713_17:
+    je L_ir8714_18
+L_ir8714_17:
     mov rcx, [rel l2s_vars + 17360]
     lea rdx, [rcx + 8]
     mov rsi, [rcx]
     xor edi, edi
     call wr_fill_2dbytes
-L_ir8713_18:
+L_ir8714_18:
     lea rdx, [rel l2s_vars]
     add rdx, 17360
     xor edi, edi
@@ -1172281,16 +1172717,16 @@ L_ir8713_18:
     pop r14
     pop rbx
     jmp wr_fill_2dbytes
-L_ir8713_1_1:
+L_ir8714_1_1:
     mov rbx, rsi
     mov rsi, rdi
-    jmp L_ir8713_5
+    jmp L_ir8714_5
 wr_im_2dhide:
-L_ir8714_0:
+L_ir8715_0:
     cmp rdx, 1
-    jg L_ir8714_2
+    jg L_ir8715_2
     ret
-L_ir8714_2:
+L_ir8715_2:
     push rbx
     push r14
     sub rsp, 32
@@ -1172351,7 +1172787,7 @@ wr_im_2dhide_2din:
     mov r14, rdx
     mov r9, rcx
     mov [rsp + 8], r9
-L_ir8715_0:
+L_ir8716_0:
     mov r10, [rsp + 0]
     add r10, rdi
     mov [rsp + 16], r10
@@ -1172359,16 +1172795,16 @@ L_ir8715_0:
     mov [rsp + 24], rcx
     lea rsi, [r8 + r10]
     cmp rsi, r9
-    jg L_ir8715_0_1
+    jg L_ir8716_0_1
     mov rbx, r8
     align 16
-L_ir8715_2:
+L_ir8716_2:
     mov [rsp + 32], rbx
     movzx rsi, byte [rbx]
 ;@
     cmp rsi, rcx
-    jne L_ir8715_5
-L_ir8715_4:
+    jne L_ir8716_5
+L_ir8716_4:
     mov rdx, r10
     mov rdi, r14
     mov rcx, r10
@@ -1172377,8 +1172813,8 @@ L_ir8715_4:
     mov rcx, [rsp + 24]
 ;@
     test rax, rax
-    je L_ir8715_5
-L_ir8715_6:
+    je L_ir8716_5
+L_ir8716_6:
     xor edi, edi
     mov rsi, [rsp + 0]
     mov rdx, rbx
@@ -1172386,17 +1172822,17 @@ L_ir8715_6:
     mov r9, [rsp + 8]
     mov r10, [rsp + 16]
     mov rcx, [rsp + 24]
-L_ir8715_5:
+L_ir8716_5:
     add rbx, 1
     lea rsi, [rbx + r10]
 ;@
     cmp rsi, r9
-    jle L_ir8715_2
+    jle L_ir8716_2
     add rsp, 40
     pop r14
     pop rbx
     ret
-L_ir8715_0_1:
+L_ir8716_0_1:
     add rsp, 40
     pop r14
     pop rbx
@@ -1172405,11 +1172841,11 @@ wr_own_2dmap:
     push rbx
     push r14
     mov rbx, rdi
-L_ir8716_0:
+L_ir8717_0:
     mov rcx, [rel map_2dnext_global]
     test rcx, rcx
-    je L_ir8716_2
-L_ir8716_1:
+    je L_ir8717_2
+L_ir8717_1:
     mov rcx, [rel map_2dnext_global]
     lea rsi, [rcx + 2097151]
     and rsi, -2097152
@@ -1172425,8 +1172861,8 @@ L_ir8716_1:
     mov rax, 9
     syscall
     cmp rax, r14
-    jne L_ir8716_6
-L_ir8716_5:
+    jne L_ir8717_6
+L_ir8717_5:
     add rbx, 4095
     and rbx, -4096
     add rbx, r14
@@ -1172434,17 +1172870,17 @@ L_ir8716_5:
     pop r14
     pop rbx
     ret
-L_ir8716_6:
+L_ir8717_6:
     test rax, rax
-    jle L_ir8716_8
-L_ir8716_7:
+    jle L_ir8717_8
+L_ir8717_7:
     mov rdi, rax
     mov rsi, rbx
     mov rax, 11
     syscall
-L_ir8716_8:
+L_ir8717_8:
     mov qword [rel map_2dnext_global], 0
-L_ir8716_2:
+L_ir8717_2:
     xor edi, edi
     mov rsi, rbx
     mov rdx, 3
@@ -1172460,14 +1172896,14 @@ wr_pi_2dbegin:
     push rbx
     push r14
     sub rsp, 56
-L_ir8717_0:
+L_ir8718_0:
     mov r9, [rel sys_argc]
     mov [rsp + 0], r9
     test r9, r9
-    jle L_ir8717_2
+    jle L_ir8718_2
     mov r10, r9
     align 16
-L_ir8717_1:
+L_ir8718_1:
     mov [rsp + 8], r10
     ; extern sys_argv (defined by the runtime)
     mov rax, [rel sys_argv]
@@ -1172488,23 +1172924,23 @@ L_ir8717_1:
     call wr_s_3d
 ;@
     test rax, rax
-    je L_ir8717_4
+    je L_ir8718_4
     add r12, 8
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8717_4:
+L_ir8718_4:
 ;@
     add r10, -1
-    je L_ir8717_6
-L_ir8717_5:
+    je L_ir8718_6
+L_ir8718_5:
 ;@
     add r12, 8
-    jmp L_ir8717_1
-L_ir8717_6:
+    jmp L_ir8718_1
+L_ir8718_6:
     add r12, 8
-L_ir8717_2:
+L_ir8718_2:
     mov rdi, 17523466567680
     mov rsi, 16777216
     mov rdx, 3
@@ -1172515,12 +1172951,12 @@ L_ir8717_2:
     syscall
     mov r15, 17523466567680
     cmp rax, r15
-    je L_ir8717_8
+    je L_ir8718_8
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8717_8:
+L_ir8718_8:
     sub r12, 16
     ; extern sys_argv (defined by the runtime)
     mov rax, [rel sys_argv]
@@ -1172535,20 +1172971,20 @@ L_ir8717_8:
     mov r15, [rsp + 0]
     mov rcx, [r15]
     test rcx, rcx
-    je L_ir8717_8_1
+    je L_ir8718_8_1
     xor ecx, ecx
     align 32
-L_ir8717_10:
+L_ir8718_10:
     add rcx, 1
     mov r15, [rsp + 0]
     mov rsi, [r15 + rcx * 8]
 ;@
     test rsi, rsi
-    jne L_ir8717_10
+    jne L_ir8718_10
     mov [rsp + 8], rcx
     xor r14d, r14d
     align 32
-L_ir8717_12:
+L_ir8718_12:
     mov [rsp + 16], r14
     mov rcx, [rsp + 8]
     add rcx, 1
@@ -1172558,12 +1172994,12 @@ L_ir8717_12:
     shl rsi, 4
     cmp qword [rcx + rsi], 0
 ;@
-    je L_ir8717_14
-L_ir8717_13:
+    je L_ir8718_14
+L_ir8718_13:
 ;@
     add r14, 1
-    jmp L_ir8717_12
-L_ir8717_14:
+    jmp L_ir8718_12
+L_ir8718_14:
     mov r8, [rel sys_argc]
     mov [rsp + 24], r8
     mov rcx, r8
@@ -1172573,19 +1173009,19 @@ L_ir8717_14:
     add rcx, 8
     shl rcx, 3
     cmp rcx, 1048576
-    jle L_ir8717_16
+    jle L_ir8718_16
     add r12, 24
     add rsp, 56
     pop r14
     pop rbx
     ret
-L_ir8717_16:
+L_ir8718_16:
     test r8, r8
-    jle L_ir8717_38
+    jle L_ir8718_38
     xor r9d, r9d
     mov rdx, r8
     align 16
-L_ir8717_17:
+L_ir8718_17:
     mov [rsp + 32], r9
     mov [rsp + 40], rdx
     add r12, 16
@@ -1172606,32 +1173042,32 @@ L_ir8717_17:
     add r9, rax
 ;@
     add rdx, -1
-    je L_ir8717_20
-L_ir8717_19:
+    je L_ir8718_20
+L_ir8718_19:
 ;@
     sub r12, 8
-    jmp L_ir8717_17
-L_ir8717_20:
+    jmp L_ir8718_17
+L_ir8718_20:
     cmp r9, 15728640
-    jle L_ir8717_22
+    jle L_ir8718_22
     add r12, 16
     add rsp, 56
     pop r14
     pop rbx
     ret
     align 16
-L_ir8717_22:
+L_ir8718_22:
     mov [rel pi_2dargn_global], r9
     mov rcx, [rel sys_argc]
     mov [rsp + 24], rcx
 ;@
     test rcx, rcx
-    jle L_ir8717_22_1
+    jle L_ir8718_22_1
     mov rsi, rcx
     mov rdi, 17523466567680
     mov r10, 17523467616256
     align 16
-L_ir8717_23:
+L_ir8718_23:
     mov [rsp + 32], rsi
     mov [rsp + 40], rdi
     mov [rsp + 48], r10
@@ -1172663,64 +1173099,64 @@ L_ir8717_23:
     add r10, rbx
 ;@
     add rsi, -1
-    je L_ir8717_26
-L_ir8717_25:
+    je L_ir8718_26
+L_ir8718_25:
 ;@
     sub r12, 8
-    jmp L_ir8717_23
-L_ir8717_26:
+    jmp L_ir8718_23
+L_ir8718_26:
     sub r12, 8
     add rdi, 8
     mov r8, rdi
-L_ir8717_24:
+L_ir8718_24:
     mov r15, [rsp + 0]
     mov r9, [r15]
 ;@
     test r9, r9
-    je L_ir8717_24_1
-L_ir8717_27:
+    je L_ir8718_24_1
+L_ir8718_27:
     mov rsi, r9
     call wr_strlen
 ;@
     cmp rax, 13
-    jge L_ir8717_30
+    jge L_ir8718_30
     mov rsi, [rsp + 0]
     mov rcx, [rsp + 8]
 ;@
-    jmp L_ir8717_33
-L_ir8717_30:
+    jmp L_ir8718_33
+L_ir8718_30:
     mov rcx, [r9 + 5]
     mov r11, 5287031685581582924
 ;@
     cmp [r9], r11
-    je L_ir8717_37
+    je L_ir8718_37
     mov rsi, [rsp + 0]
     mov rcx, [rsp + 8]
 ;@
-    jmp L_ir8717_33
-L_ir8717_37:
+    jmp L_ir8718_33
+L_ir8718_37:
     mov r15, 4415013355501739855
 ;@
     cmp rcx, r15
-    je L_ir8717_32
+    je L_ir8718_32
     mov rsi, [rsp + 0]
     mov rcx, [rsp + 8]
 ;@
-    jmp L_ir8717_33
-L_ir8717_32:
+    jmp L_ir8718_33
+L_ir8718_32:
     mov qword [rel pi_2doff_global], 1
     mov r15, [rsp + 0]
     mov rcx, [r15]
     add rcx, 13
     mov rsi, rcx
     xor ecx, ecx
-L_ir8717_34:
+L_ir8718_34:
     movzx rdi, byte [rsi]
     add rdi, -48
 ;@
     cmp rdi, 9
-    ja L_ir8717_36
-L_ir8717_35:
+    ja L_ir8718_36
+L_ir8718_35:
     lea rcx, [rcx + rcx*4]
     shl rcx, 1
     add rcx, rdi
@@ -1172729,8 +1173165,8 @@ L_ir8717_35:
     add rdi, -48
 ;@
     cmp rdi, 9
-    jbe L_ir8717_35
-L_ir8717_36:
+    jbe L_ir8718_35
+L_ir8718_36:
     mov [rel pi_2dout_global], rcx
     mov rcx, [rsp + 0]
     add rcx, 8
@@ -1172739,7 +1173175,7 @@ L_ir8717_36:
     mov r11, rcx
     mov rcx, rsi
     mov rsi, r11
-L_ir8717_33:
+L_ir8718_33:
     add rcx, 1
     shl rcx, 3
     add r14, 1
@@ -1172764,27 +1173200,27 @@ L_ir8717_33:
     pop r14
     pop rbx
     ret
-L_ir8717_38:
+L_ir8718_38:
     add r12, 8
     xor r9d, r9d
 ;@
-    jmp L_ir8717_22
-L_ir8717_8_1:
+    jmp L_ir8718_22
+L_ir8718_8_1:
     mov qword [rsp + 8], 0
     xor r14d, r14d
-    jmp L_ir8717_12
-L_ir8717_22_1:
+    jmp L_ir8718_12
+L_ir8718_22_1:
     mov r8, 17523466567688
-    jmp L_ir8717_24
-L_ir8717_24_1:
+    jmp L_ir8718_24
+L_ir8718_24_1:
     mov rsi, [rsp + 0]
     mov rcx, [rsp + 8]
-    jmp L_ir8717_33
+    jmp L_ir8718_33
 wr_pi_2drun_2dself:
     push rbx
     push r14
     sub rsp, 24
-L_ir8719_0:
+L_ir8720_0:
     mov [r12 + -8], rdi
     sub r12, 8
     ; extern sys_argv (defined by the runtime)
@@ -1172798,15 +1173234,15 @@ L_ir8719_0:
     lea rbx, [rsi + rcx]
     mov r14, [r12 + 8]
     cmp qword [rbx], 0
-    je L_ir8719_0_1
+    je L_ir8720_0_1
     xor ecx, ecx
     align 32
-L_ir8719_2:
+L_ir8720_2:
     add rcx, 1
     cmp qword [rbx + rcx * 8], 0
 ;@
-    jne L_ir8719_2
-L_ir8719_3:
+    jne L_ir8720_2
+L_ir8720_3:
     lea rsi, [rcx + 2]
     lea rsi, [rsi*8 + 8192]
     mov [rsp + 0], rcx
@@ -1172820,8 +1173256,8 @@ L_ir8719_3:
     mov r10, rax
     mov rcx, [rsp + 0]
     test r10, r10
-    jl L_ir8719_4
-L_ir8719_5:
+    jl L_ir8720_4
+L_ir8720_5:
     mov rsi, [rel l2s_vars + 728]
     mov [rsp + 16], rsi
     mov rax, [rel l2s_vars + 0x3180]
@@ -1172833,8 +1173269,8 @@ L_ir8719_5:
     add qword [rel l2s_vars + 728], 13
     mov r15, -9223372036854775808
     cmp r14, r15
-    jne L_ir8719_7
-L_ir8719_6:
+    jne L_ir8720_7
+L_ir8720_6:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1172845,20 +1173281,20 @@ L_ir8719_6:
     mov rcx, [rsp + 0]
     mov rsi, [rsp + 16]
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8719_8
-L_ir8719_7:
+    jmp L_ir8720_8
+L_ir8720_7:
     test r14, r14
-    jge L_ir8719_10
-L_ir8719_9:
+    jge L_ir8720_10
+L_ir8720_9:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 45
     add qword [rel l2s_vars + 728], 1
     neg r14
-L_ir8719_10:
+L_ir8720_10:
     cmp r14, 9
-    jle L_ir8719_12
-L_ir8719_11:
+    jle L_ir8720_12
+L_ir8720_11:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1172868,7 +1173304,7 @@ L_ir8719_11:
     mov rcx, [rsp + 0]
     mov r10, [rsp + 8]
     mov rsi, [rsp + 16]
-L_ir8719_12:
+L_ir8720_12:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1172884,7 +1173320,7 @@ L_ir8719_12:
     mov rdi, [rel l2s_vars + 728]
     mov [rax + rdi], r14b
     add qword [rel l2s_vars + 728], 1
-L_ir8719_8:
+L_ir8720_8:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 0
@@ -1172906,7 +1173342,7 @@ L_ir8719_8:
     shl rcx, 3
     mov rsi, rbx
     call wr_memmove
-    lea r8, [rel S7420]
+    lea r8, [rel S7422]
     add r10, 4096
     mov rdi, r8
     mov rsi, r10
@@ -1172945,7 +1173381,7 @@ L_ir8719_8:
     pop r14
     pop rbx
     ret
-L_ir8719_4:
+L_ir8720_4:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1172976,18 +1173412,18 @@ L_ir8719_4:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8719_0_1:
+L_ir8720_0_1:
     xor ecx, ecx
-    jmp L_ir8719_3
+    jmp L_ir8720_3
 wr_pi_2dcheck:
     push rbx
     push r14
     sub rsp, 8
-L_ir8721_0:
+L_ir8722_0:
     mov rcx, [rel pi_2dout_global]
     test rcx, rcx
-    je L_ir8721_2
-L_ir8721_1:
+    je L_ir8722_2
+L_ir8722_1:
     mov rdx, [rel pi_2dout_global]
     mov rax, [rel l2s_vars + 0x3038]
     mov rdi, [rel l2s_vars + 160]
@@ -1172996,12 +1173432,12 @@ L_ir8721_1:
     xor edi, edi
     mov rax, 231
     syscall
-L_ir8721_2:
+L_ir8722_2:
     mov rcx, [rel pi_2dhead_global]
     test rcx, rcx
-    je L_ir8721_2_1
-L_ir8721_4:
-    lea rsi, [rel S7462]
+    je L_ir8722_2_1
+L_ir8722_4:
+    lea rsi, [rel S7464]
     mov [rsp + 0], rsi
     sub r12, 16
     ; extern sys_argc (defined by the runtime)
@@ -1173017,36 +1173453,36 @@ L_ir8721_4:
     call wr_env_lookup
     mov r8, rax
     test rcx, rcx
-    je L_ir8721_4_1
-L_ir8721_7:
+    je L_ir8722_4_1
+L_ir8722_7:
     test r8, r8
-    je L_ir8721_7_1
-L_ir8721_8:
+    je L_ir8722_7_1
+L_ir8722_8:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7463]
+    lea rdi, [rel S7465]
     mov rdx, 5
     mov rcx, rax
     mov rsi, r8
     call wr_s_3d
     test rax, rax
-    je L_ir8721_8_1
-L_ir8721_11:
+    je L_ir8722_8_1
+L_ir8722_11:
     lea rdi, [rel S1013]
     xor esi, esi
     mov rax, 319
     syscall
     mov rbx, rax
     test rbx, rbx
-    jl L_ir8721_12
-L_ir8721_13:
+    jl L_ir8722_12
+L_ir8722_13:
     mov rax, 57
     syscall
     mov r14, rax
     test r14, r14
-    jne L_ir8721_15
-L_ir8721_14:
-    lea rdi, [rel S7465]
+    jne L_ir8722_15
+L_ir8722_14:
+    lea rdi, [rel S7467]
     mov rsi, 1
     xor edx, edx
     mov rax, 2
@@ -1173065,7 +1173501,7 @@ L_ir8721_14:
     mov rdi, 127
     mov rax, 231
     syscall
-L_ir8721_15:
+L_ir8722_15:
     mov rax, [rel l2s_vars + 0x3048]
     mov rdi, r14
     mov rsi, rax
@@ -1173080,8 +1173516,8 @@ L_ir8721_15:
     syscall
     mov r14, rax
     test r14, r14
-    jle L_ir8721_22
-L_ir8721_16:
+    jle L_ir8722_22
+L_ir8722_16:
     xor edi, edi
     mov rsi, r14
     mov rdx, 1
@@ -1173092,8 +1173528,8 @@ L_ir8721_16:
     syscall
     mov r9, rax
     test r9, r9
-    jle L_ir8721_22
-L_ir8721_19:
+    jle L_ir8722_22
+L_ir8722_19:
     mov rax, [rel l2s_vars + 0x3038]
     mov rdx, [rel l2s_vars + 160]
     mov rdi, rax
@@ -1173101,8 +1173537,8 @@ L_ir8721_19:
     mov rsi, r9
     call wr_s_3d
     test rax, rax
-    je L_ir8721_22
-L_ir8721_23:
+    je L_ir8722_22
+L_ir8722_23:
     mov rdi, r9
     mov rsi, r14
     mov rax, 11
@@ -1173115,8 +1173551,8 @@ L_ir8721_23:
     pop r14
     pop rbx
     ret
-L_ir8721_12:
-    lea rbx, [rel S7464]
+L_ir8722_12:
+    lea rbx, [rel S7466]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1173145,8 +1173581,8 @@ L_ir8721_12:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8721_22:
-    lea rbx, [rel S7466]
+L_ir8722_22:
+    lea rbx, [rel S7468]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1173175,24 +1173611,24 @@ L_ir8721_22:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8721_2_1:
+L_ir8722_2_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8721_4_1:
+L_ir8722_4_1:
     add r12, 24
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8721_7_1:
+L_ir8722_7_1:
     add r12, 24
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8721_8_1:
+L_ir8722_8_1:
     add r12, 24
     add rsp, 8
     pop r14
@@ -1173203,31 +1173639,31 @@ wr_pi_2dscan:
     push r14
     sub rsp, 24
     mov r9, rsi
-L_ir8723_0:
+L_ir8724_0:
     lea r10, [rdi + r9]
     cmp r9, r10
-    jge L_ir8723_0_1
+    jge L_ir8724_0_1
     mov rbx, r9
     xor r14d, r14d
     xor ecx, ecx
     align 16
-L_ir8723_2:
+L_ir8724_2:
     movzx r8, byte [rbx]
 ;@
     cmp r8, 33
-    jge L_ir8723_5
-L_ir8723_4:
+    jge L_ir8724_5
+L_ir8724_4:
     add rbx, 1
 ;@
     cmp rbx, r10
-    jl L_ir8723_2
+    jl L_ir8724_2
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_5:
+L_ir8724_5:
     mov rsi, r10
     sub rsi, rbx
     mov [rsp + 0], rcx
@@ -1173241,48 +1173677,48 @@ L_ir8723_5:
     cmovl rsi, r10
 ;@
     cmp r8, 35
-    jne L_ir8723_10
-L_ir8723_9:
+    jne L_ir8724_10
+L_ir8724_9:
 ;@
     cmp rsi, r10
-    jl L_ir8723_9_0
+    jl L_ir8724_9_0
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_10:
+L_ir8724_10:
     mov rdi, rsi
     sub rdi, rbx
 ;@
     cmp rdi, 6
-    jge L_ir8723_12
+    jge L_ir8724_12
     xor r8d, r8d
 ;@
-    jmp L_ir8723_13
-L_ir8723_12:
+    jmp L_ir8724_13
+L_ir8724_12:
     cmp dword [rbx], 1734437990
     sete r11b
     movzx r8, r11b
     cmp dword [rbx + 2], 544434017
     sete r11b
     and r8b, r11b
-L_ir8723_13:
+L_ir8724_13:
 ;@
     cmp rdi, 6
-    jge L_ir8723_15
+    jge L_ir8724_15
     xor eax, eax
 ;@
-    jmp L_ir8723_16
-L_ir8723_15:
+    jmp L_ir8724_16
+L_ir8724_15:
     cmp dword [rbx], 1701078633
     sete r11b
     movzx rax, r11b
     cmp dword [rbx + 2], 543581540
     sete r11b
     and al, r11b
-L_ir8723_16:
+L_ir8724_16:
     test r8, r8
     setne r11b
     movzx r8, r11b
@@ -1173291,97 +1173727,97 @@ L_ir8723_16:
     or r8b, r11b
 ;@
     cmp rdi, 7
-    jge L_ir8723_18
+    jge L_ir8724_18
     xor eax, eax
 ;@
-    jmp L_ir8723_19
-L_ir8723_18:
+    jmp L_ir8724_19
+L_ir8724_18:
     cmp dword [rbx], 1684956777
     sete r11b
     movzx rax, r11b
     cmp dword [rbx + 3], 543581540
     sete r11b
     and al, r11b
-L_ir8723_19:
+L_ir8724_19:
     test rax, rax
     setne r11b
     or r8b, r11b
 ;@
     cmp rdi, 7
-    jge L_ir8723_21
+    jge L_ir8724_21
     xor eax, eax
 ;@
-    jmp L_ir8723_22
-L_ir8723_21:
+    jmp L_ir8724_22
+L_ir8724_21:
     cmp dword [rbx], 1768318308
     sete r11b
     movzx rax, r11b
     cmp dword [rbx + 3], 543518313
     sete r11b
     and al, r11b
-L_ir8723_22:
+L_ir8724_22:
     test rax, rax
     setne r11b
     or r8b, r11b
 ;@
     cmp rdi, 7
-    jge L_ir8723_24
+    jge L_ir8724_24
     xor eax, eax
 ;@
-    jmp L_ir8723_25
-L_ir8723_24:
+    jmp L_ir8724_25
+L_ir8724_24:
     cmp dword [rbx], 1702063205
     sete r11b
     movzx rax, r11b
     cmp dword [rbx + 3], 1717920869
     sete r11b
     and al, r11b
-L_ir8723_25:
+L_ir8724_25:
     test rax, rax
     setne r11b
     or r8b, r11b
 ;@
     cmp rdi, 5
-    jge L_ir8723_27
+    jge L_ir8724_27
     xor eax, eax
 ;@
-    jmp L_ir8723_28
-L_ir8723_27:
+    jmp L_ir8724_28
+L_ir8724_27:
     cmp dword [rbx], 1768189541
     sete r11b
     movzx rax, r11b
     cmp dword [rbx + 1], 1718183022
     sete r11b
     and al, r11b
-L_ir8723_28:
+L_ir8724_28:
 ;@
     test r8, r8
-    jne L_ir8723_29
-L_ir8723_50:
+    jne L_ir8724_29
+L_ir8724_50:
 ;@
     test rax, rax
-    je L_ir8723_30
-L_ir8723_29:
+    je L_ir8724_30
+L_ir8724_29:
 ;@
     cmp rsi, r10
-    jl L_ir8723_29_0
+    jl L_ir8724_29_0
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_30:
+L_ir8724_30:
 ;@
     cmp rdi, 8
-    jge L_ir8723_32
+    jge L_ir8724_32
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_32:
+L_ir8724_32:
     lea r8, [rel S1049]
     mov [rsp + 16], rdi
     mov [rsp + 8], rsi
@@ -1173395,17 +1173831,17 @@ L_ir8723_32:
     mov rsi, [rsp + 8]
 ;@
     test rax, rax
-    je L_ir8723_32_1
-L_ir8723_34:
+    je L_ir8724_32_1
+L_ir8724_34:
     movzx r8, byte [rbx + 6]
 ;@
     cmp r8, 32
-    je L_ir8723_36
-L_ir8723_51:
+    je L_ir8724_36
+L_ir8724_51:
 ;@
     cmp r8, 9
-    jne L_ir8723_51_1
-L_ir8723_36:
+    jne L_ir8724_51_1
+L_ir8724_36:
     mov rax, 35
     mov rcx, rdi
     mov rdi, rbx
@@ -1173414,32 +1173850,32 @@ L_ir8723_36:
     mov rsi, [rsp + 8]
 ;@
     test rax, rax
-    jl L_ir8723_38
-L_ir8723_37:
+    jl L_ir8724_38
+L_ir8724_37:
     cmp byte [rbx + rax - 1], 33
 ;@
-    jb L_ir8723_38
+    jb L_ir8724_38
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_38:
+L_ir8724_38:
     add rbx, rax
     test rax, rax
     mov rax, rsi
     cmovge rax, rbx
     cmp byte [rax - 1], 33
 ;@
-    jae L_ir8723_46
+    jae L_ir8724_46
     align 32
-L_ir8723_45:
+L_ir8724_45:
     add rax, -1
     cmp byte [rax - 1], 33
 ;@
-    jb L_ir8723_45
-L_ir8723_46:
+    jb L_ir8724_45
+L_ir8724_46:
     mov rcx, rax
     sub rcx, r9
     lea rdi, [rsi + 1]
@@ -1173450,34 +1173886,34 @@ L_ir8723_46:
     sub r14, r9
 ;@
     cmp rbx, r10
-    jl L_ir8723_2
+    jl L_ir8724_2
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_0_1:
+L_ir8724_0_1:
     xor eax, eax
     xor edx, edx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_9_0:
+L_ir8724_9_0:
     mov rbx, rsi
-    jmp L_ir8723_2
-L_ir8723_29_0:
+    jmp L_ir8724_2
+L_ir8724_29_0:
     mov rbx, rsi
-    jmp L_ir8723_2
-L_ir8723_32_1:
+    jmp L_ir8724_2
+L_ir8724_32_1:
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8723_51_1:
+L_ir8724_51_1:
     mov rax, r14
     mov rdx, rcx
     add rsp, 24
@@ -1173485,87 +1173921,87 @@ L_ir8723_51_1:
     pop rbx
     ret
 wr_pi_2dskip:
-L_ir8724_0:
+L_ir8725_0:
     cmp rsi, rdi
-    jge L_ir8724_0_1
+    jge L_ir8725_0_1
     align 16
-L_ir8724_2:
+L_ir8725_2:
     movzx rcx, byte [rsi]
 ;@
     cmp rcx, 33
-    jl L_ir8724_4
-L_ir8724_12:
+    jl L_ir8725_4
+L_ir8725_12:
 ;@
     cmp rcx, 35
-    jne L_ir8724_12_1
-L_ir8724_4:
+    jne L_ir8725_12_1
+L_ir8725_4:
 ;@
     cmp rcx, 35
-    jne L_ir8724_6
-L_ir8724_7:
+    jne L_ir8725_6
+L_ir8725_7:
 ;@
     cmp rsi, rdi
-    jge L_ir8724_7_1
+    jge L_ir8725_7_1
     align 32
-L_ir8724_8:
+L_ir8725_8:
     cmp byte [rsi], 10
 ;@
-    je L_ir8724_11
-L_ir8724_10:
+    je L_ir8725_11
+L_ir8725_10:
     add rsi, 1
 ;@
     cmp rsi, rdi
-    jl L_ir8724_8
+    jl L_ir8725_8
     mov rax, rsi
     ret
-L_ir8724_6:
+L_ir8725_6:
     add rsi, 1
-L_ir8724_11:
+L_ir8725_11:
 ;@
     cmp rsi, rdi
-    jl L_ir8724_2
+    jl L_ir8725_2
     mov rax, rsi
     ret
-L_ir8724_0_1:
+L_ir8725_0_1:
     mov rax, rsi
     ret
-L_ir8724_12_1:
+L_ir8725_12_1:
     mov rax, rsi
     ret
-L_ir8724_7_1:
+L_ir8725_7_1:
     mov rax, rsi
     ret
 wr_pi_2dform_2dat_3f:
-L_ir8726_0:
+L_ir8727_0:
     cmp rdi, 6
-    jge L_ir8726_2
+    jge L_ir8727_2
     xor eax, eax
     ret
-L_ir8726_2:
+L_ir8727_2:
     cmp rdi, 5
-    jge L_ir8726_4
+    jge L_ir8727_4
     xor ecx, ecx
-    jmp L_ir8726_5
-L_ir8726_4:
+    jmp L_ir8727_5
+L_ir8727_4:
     cmp dword [rsi], 1685221239
     sete r11b
     movzx rcx, r11b
     cmp dword [rsi + 1], 543453807
     sete r11b
     and cl, r11b
-L_ir8726_5:
+L_ir8727_5:
     cmp rdi, 7
-    jge L_ir8726_7
+    jge L_ir8727_7
     xor r8d, r8d
-    jmp L_ir8726_8
-L_ir8726_7:
+    jmp L_ir8727_8
+L_ir8727_7:
     cmp dword [rsi], 1869639017
     sete r11b
     movzx r8, r11b
     cmp dword [rsi + 3], 544502383
     sete r11b
     and r8b, r11b
-L_ir8726_8:
+L_ir8727_8:
     test rcx, rcx
     setne r11b
     movzx rcx, r11b
@@ -1173573,47 +1174009,47 @@ L_ir8726_8:
     setne r11b
     or cl, r11b
     cmp rdi, 5
-    jge L_ir8726_10
+    jge L_ir8727_10
     xor r8d, r8d
-    jmp L_ir8726_11
-L_ir8726_10:
+    jmp L_ir8727_11
+L_ir8727_10:
     cmp dword [rsi], 1836278074
     sete r11b
     movzx r8, r11b
     cmp dword [rsi + 1], 544043873
     sete r11b
     and r8b, r11b
-L_ir8726_11:
+L_ir8727_11:
     test r8, r8
     setne r11b
     or cl, r11b
     cmp rdi, 7
-    jge L_ir8726_13
+    jge L_ir8727_13
     xor r8d, r8d
-    jmp L_ir8726_14
-L_ir8726_13:
+    jmp L_ir8727_14
+L_ir8727_13:
     cmp dword [rsi], 1768713833
     sete r11b
     movzx r8, r11b
     cmp dword [rsi + 3], 543518313
     sete r11b
     and r8b, r11b
-L_ir8726_14:
+L_ir8727_14:
     test r8, r8
     setne r11b
     or cl, r11b
     cmp rdi, 7
-    jge L_ir8726_16
+    jge L_ir8727_16
     xor r8d, r8d
-    jmp L_ir8726_17
-L_ir8726_16:
+    jmp L_ir8727_17
+L_ir8727_16:
     cmp dword [rsi], 1970435187
     sete r11b
     movzx r8, r11b
     cmp dword [rsi + 3], 544498549
     sete r11b
     and r8b, r11b
-L_ir8726_17:
+L_ir8727_17:
     test r8, r8
     setne r11b
     or cl, r11b
@@ -1173634,39 +1174070,39 @@ L_ir8726_17:
     setne r11b
     or cl, r11b
     cmp rdi, 5
-    jge L_ir8726_25
+    jge L_ir8727_25
     xor r8d, r8d
-    jmp L_ir8726_26
-L_ir8726_25:
+    jmp L_ir8727_26
+L_ir8727_25:
     cmp dword [rsi], 1836412517
     sete r11b
     movzx r8, r11b
     cmp dword [rsi + 1], 544044398
     sete r11b
     and r8b, r11b
-L_ir8726_26:
+L_ir8727_26:
     test r8, r8
     setne r11b
     or cl, r11b
     cmp rdi, 5
-    jge L_ir8726_28
+    jge L_ir8727_28
     xor edi, edi
-    jmp L_ir8726_29
-L_ir8726_28:
+    jmp L_ir8727_29
+L_ir8727_28:
     cmp dword [rsi], 1953719668
     sete r11b
     movzx rdi, r11b
     cmp dword [rsi + 1], 544502629
     sete r11b
     and dil, r11b
-L_ir8726_29:
+L_ir8727_29:
     test rdi, rdi
     setne r11b
     mov rax, rcx
     or al, r11b
     ret
 wr_pi_2dcells_5b_26pi_2dnote_2dcell_5d:
-L_ir8728_0:
+L_ir8729_0:
     mov rcx, [rel pi_2dto_global]
     mov rsi, [rel l2s_vars]
     mov [rcx], rsi
@@ -1173785,7 +1174221,7 @@ L_ir8728_0:
     add qword [rel pi_2dto_global], 8
     ret
 wr_pi_2dcatch_2dcells_5b_26pi_2dnote_2dcell_5d:
-L_ir8730_0:
+L_ir8731_0:
     mov rcx, [rel pi_2dto_global]
     mov rsi, [rel l2s_vars + 2048]
     mov [rcx], rsi
@@ -1173817,7 +1174253,7 @@ w_pi_2dnote_2dcell:
     call wr_pi_2dnote_2dcell
     ret
 wr_pi_2dnote_2dcell:
-L_ir8732_0:
+L_ir8733_0:
     mov rcx, [rel pi_2dto_global]
     mov rdi, [rdi]
     mov [rcx], rdi
@@ -1173878,13 +1174314,13 @@ w_pi_2dhash:
     ret
 wr_pi_2dhead_3f:
     push rbx
-L_ir8738_0:
+L_ir8739_0:
     cmp rdi, 12288
-    jge L_ir8738_2
+    jge L_ir8739_2
     xor eax, eax
     pop rbx
     ret
-L_ir8738_2:
+L_ir8739_2:
     mov r11, 3555669216064178761
     cmp [rsi], r11
     sete r11b
@@ -1173907,14 +1174343,14 @@ L_ir8738_2:
     mov r10, r9
     and r10, 7
     test rcx, rcx
-    je L_ir8738_2_1
-L_ir8738_8:
+    je L_ir8739_2_1
+L_ir8739_8:
     test r10, r10
-    je L_ir8738_4
+    je L_ir8739_4
     xor eax, eax
     pop rbx
     ret
-L_ir8738_4:
+L_ir8739_4:
     mov rcx, [rsi + 48]
     mov r10, [rsi + 56]
     cmp rcx, r9
@@ -1173966,14 +1174402,14 @@ L_ir8738_4:
     and dl, r11b
     and rax, rdx
     mov rcx, [rsi + 40]
-    je L_ir8738_4_1
-L_ir8738_10:
+    je L_ir8739_4_1
+L_ir8739_10:
     cmp rcx, rdi
-    jge L_ir8738_10_1
-L_ir8738_9:
+    jge L_ir8739_10_1
+L_ir8739_9:
     test rcx, rcx
-    jl L_ir8738_9_1
-L_ir8738_5:
+    jl L_ir8739_9_1
+L_ir8739_5:
     mov rsi, [rsi + 32]
     shl rcx, 3
     cmp rsi, r9
@@ -1173992,19 +1174428,19 @@ L_ir8738_5:
     and al, r11b
     pop rbx
     ret
-L_ir8738_2_1:
+L_ir8739_2_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8738_4_1:
+L_ir8739_4_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8738_10_1:
+L_ir8739_10_1:
     xor eax, eax
     pop rbx
     ret
-L_ir8738_9_1:
+L_ir8739_9_1:
     xor eax, eax
     pop rbx
     ret
@@ -1174012,16 +1174448,16 @@ wr_pi_2ddeps_2dsame_3f:
     push rbx
     push r14
     sub rsp, 8
-L_ir8740_0:
+L_ir8741_0:
     mov rcx, rdi
     add rcx, qword [rdi + 80]
     mov rbx, rcx
     add rbx, qword [rdi + 88]
     cmp rcx, rbx
-    jge L_ir8740_0_1
+    jge L_ir8741_0_1
     mov r14, rcx
     align 16
-L_ir8740_2:
+L_ir8741_2:
     mov rcx, rbx
     sub rcx, r14
     mov rax, 10
@@ -1174029,13 +1174465,13 @@ L_ir8740_2:
     call wr_index_of_byte
 ;@
     test rax, rax
-    jge L_ir8740_5
+    jge L_ir8741_5
     xor eax, eax
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8740_5:
+L_ir8741_5:
     mov [rsp + 0], rax
     mov rdi, rax
     mov rsi, r14
@@ -1174044,32 +1174480,32 @@ L_ir8740_5:
     mov rax, [rsp + 0]
 ;@
     cmp rcx, 1
-    je L_ir8740_7
-L_ir8740_6:
+    je L_ir8741_7
+L_ir8741_6:
     mov rcx, [rel pi_2dtells_global]
 ;@
     test rcx, rcx
-    je L_ir8740_6_1
-L_ir8740_8:
+    je L_ir8741_6_1
+L_ir8741_8:
     movzx rcx, byte [r14]
 ;@
     cmp rcx, 102
-    je L_ir8740_8_0
-L_ir8740_11:
+    je L_ir8741_8_0
+L_ir8741_11:
 ;@
     cmp rcx, 101
-    jne L_ir8740_11_1
+    jne L_ir8741_11_1
     xor ecx, ecx
     mov rsi, 2
-L_ir8740_15:
+L_ir8741_15:
 ;@
     test rsi, rsi
-    jle L_ir8740_17
-L_ir8740_20:
+    jle L_ir8741_17
+L_ir8741_20:
 ;@
     cmp rcx, rax
-    jge L_ir8740_17
-L_ir8740_16:
+    jge L_ir8741_17
+L_ir8741_16:
     lea rdi, [rsi - 1]
     movzx r8, byte [r14 + rcx]
     cmp r8, 32
@@ -1174077,8 +1174513,8 @@ L_ir8740_16:
     add rcx, 1
 ;@
     test rsi, rsi
-    jg L_ir8740_20
-L_ir8740_17:
+    jg L_ir8741_20
+L_ir8741_17:
     lea rbx, [r14 + rcx]
     mov r14, rax
     sub r14, rcx
@@ -1174097,51 +1174533,51 @@ L_ir8740_17:
     pop r14
     pop rbx
     ret
-L_ir8740_7:
+L_ir8741_7:
     add rax, 1
     add r14, rax
 ;@
     cmp r14, rbx
-    jl L_ir8740_2
+    jl L_ir8741_2
     mov rax, 1
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8740_0_1:
+L_ir8741_0_1:
     mov rax, 1
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8740_6_1:
+L_ir8741_6_1:
     xor eax, eax
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8740_8_0:
+L_ir8741_8_0:
     xor ecx, ecx
     mov rsi, 3
-    jmp L_ir8740_15
-L_ir8740_11_1:
+    jmp L_ir8741_15
+L_ir8741_11_1:
     xor ecx, ecx
     mov rsi, 1
-    jmp L_ir8740_15
+    jmp L_ir8741_15
 wr_pi_2dmaps:
     push rbx
     push r14
     sub rsp, 24
-L_ir8741_0:
+L_ir8742_0:
     lea rbx, [rdi + 4096]
     mov r14, [rdi + 112]
     mov rcx, [rbx + 56]
     mov [rsp + 0], rcx
     test rcx, rcx
-    jle L_ir8741_2
+    jle L_ir8742_2
     mov rsi, rcx
     align 32
-L_ir8741_1:
+L_ir8742_1:
     mov rdi, rcx
     sub rdi, rsi
     lea r8, [rbx + 4096]
@@ -1174173,16 +1174609,16 @@ L_ir8741_1:
     movzx rax, r11b
 ;@
     test r10, r10
-    jne L_ir8741_4
-L_ir8741_11:
+    jne L_ir8742_4
+L_ir8742_11:
 ;@
     test r9, r9
-    je L_ir8741_3
-L_ir8741_12:
+    je L_ir8742_3
+L_ir8742_12:
 ;@
     test rax, rax
-    jne L_ir8741_4
-L_ir8741_3:
+    jne L_ir8742_4
+L_ir8742_3:
     mov rdx, 3
     or rdx, qword [rdi + 16]
     mov r9, [rdi + 8]
@@ -1174200,20 +1174636,20 @@ L_ir8741_3:
     mov rdi, [rsp + 16]
 ;@
     cmp [rdi], rax
-    je L_ir8741_4
+    je L_ir8742_4
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8741_4:
+L_ir8742_4:
 ;@
     add rsi, -1
-    jne L_ir8741_1
-L_ir8741_2:
+    jne L_ir8742_1
+L_ir8742_2:
     cmp [rel map_2dnext_global], r14
-    jge L_ir8741_2_1
-L_ir8741_7:
+    jge L_ir8742_2_1
+L_ir8742_7:
     mov rsi, r14
     sub rsi, qword [rel map_2dnext_global]
     mov rdi, [rel map_2dnext_global]
@@ -1174224,31 +1174660,31 @@ L_ir8741_7:
     mov rax, 9
     syscall
     cmp [rel map_2dnext_global], rax
-    jne L_ir8741_7_0
+    jne L_ir8742_7_0
     mov rax, 1
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8741_2_1:
+L_ir8742_2_1:
     mov rax, 1
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8741_7_0:
+L_ir8742_7_0:
     xor eax, eax
     add rsp, 24
     pop r14
     pop rbx
     ret
 wr_pi_2dtell:
-L_ir8743_0:
+L_ir8744_0:
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8743_0_1
+    je L_ir8744_0_1
     mov r10, rdi
-L_ir8743_2:
+L_ir8744_2:
     push rbx
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
@@ -1174277,16 +1174713,16 @@ L_ir8743_2:
     mov [rel l2s_vars + 728], rbx
     pop rbx
     ret
-L_ir8743_0_1:
+L_ir8744_0_1:
     ret
 wr_pi_2dtell_2dat:
-L_ir8744_0:
+L_ir8745_0:
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8744_0_1
+    je L_ir8745_0_1
     mov r10, rsi
     mov rsi, rdx
-L_ir8744_2:
+L_ir8745_2:
     push rbx
     push r14
     mov rbx, rdi
@@ -1174299,8 +1174735,8 @@ L_ir8744_2:
     add [rel l2s_vars + 728], r10
     mov r15, -9223372036854775808
     cmp rbx, r15
-    jne L_ir8744_4
-L_ir8744_3:
+    jne L_ir8745_4
+L_ir8745_3:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1174308,26 +1174744,26 @@ L_ir8744_3:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8744_5
-L_ir8744_4:
+    jmp L_ir8745_5
+L_ir8745_4:
     test rbx, rbx
-    jge L_ir8744_7
-L_ir8744_6:
+    jge L_ir8745_7
+L_ir8745_6:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg rbx
-L_ir8744_7:
+L_ir8745_7:
     cmp rbx, 9
-    jle L_ir8744_9
-L_ir8744_8:
+    jle L_ir8745_9
+L_ir8745_8:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8744_9:
+L_ir8745_9:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1174343,7 +1174779,7 @@ L_ir8744_9:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8744_5:
+L_ir8745_5:
     mov rax, [rel l2s_vars + 0x3180]
     lea rsi, [rax + r14]
     mov rcx, [rel l2s_vars + 728]
@@ -1174351,8 +1174787,8 @@ L_ir8744_5:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8744_12
-L_ir8744_11:
+    je L_ir8745_12
+L_ir8745_11:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1174378,26 +1174814,26 @@ L_ir8744_11:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8744_12:
+L_ir8745_12:
     mov [rel l2s_vars + 728], r14
     pop r14
     pop rbx
     ret
-L_ir8744_0_1:
+L_ir8745_0_1:
     ret
 wr_pi_2dno:
-L_ir8745_0:
+L_ir8746_0:
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8745_0_1
-L_ir8745_2:
+    je L_ir8746_0_1
+L_ir8746_2:
     push rbx
     push r14
     sub rsp, 16
     mov rbx, rdi
     mov r14, rsi
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1174407,8 +1174843,8 @@ L_ir8745_2:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8745_4
-L_ir8745_3:
+    jne L_ir8746_4
+L_ir8746_3:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1174416,20 +1174852,20 @@ L_ir8745_3:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8745_5
-L_ir8745_4:
+    jmp L_ir8746_5
+L_ir8746_4:
     test rcx, rcx
-    jge L_ir8745_7
-L_ir8745_6:
+    jge L_ir8746_7
+L_ir8746_6:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8745_7:
+L_ir8746_7:
     cmp rcx, 9
-    jle L_ir8745_9
-L_ir8745_8:
+    jle L_ir8746_9
+L_ir8746_8:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1174439,7 +1174875,7 @@ L_ir8745_8:
     call wr_tb_2dudec
     mov r10, [rsp + 0]
     mov rcx, [rsp + 8]
-L_ir8745_9:
+L_ir8746_9:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1174455,7 +1174891,7 @@ L_ir8745_9:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8745_5:
+L_ir8746_5:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1174474,8 +1174910,8 @@ L_ir8745_5:
     sub rbx, r10
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8745_12
-L_ir8745_11:
+    je L_ir8746_12
+L_ir8746_11:
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1174503,24 +1174939,24 @@ L_ir8745_11:
     call wr_write_2dall
     mov r10, [rsp + 0]
     mov [rel l2s_vars + 728], r14
-L_ir8745_12:
+L_ir8746_12:
     mov [rel l2s_vars + 728], r10
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8745_0_1:
+L_ir8746_0_1:
     ret
 wr_pi_2darg:
     push rbx
     push r14
     mov r9, rdi
-L_ir8747_0:
+L_ir8748_0:
     cmp rsi, r9
-    jge L_ir8747_0_1
+    jge L_ir8748_0_1
     mov r10, rsi
     align 32
-L_ir8747_2:
+L_ir8748_2:
     mov rsi, r10
     call wr_strlen
     mov rbx, rax
@@ -1174537,46 +1174973,46 @@ L_ir8747_2:
     call wr_s_3d
 ;@
     test r14, r14
-    jne L_ir8747_5
-L_ir8747_10:
+    jne L_ir8748_5
+L_ir8748_10:
 ;@
     test rax, rax
-    je L_ir8747_10_1
-L_ir8747_5:
+    je L_ir8748_10_1
+L_ir8748_5:
     add rbx, 1
     add r10, rbx
 ;@
     cmp r10, r9
-    jge L_ir8747_5_1
-L_ir8747_6:
+    jge L_ir8748_5_1
+L_ir8748_6:
     movzx rcx, byte [r10]
     add rcx, -48
 ;@
     cmp rcx, 10
-    jae L_ir8747_2
-L_ir8747_8:
+    jae L_ir8748_2
+L_ir8748_8:
     mov rsi, r10
     call wr_strlen
     add r10, rax
     add r10, 1
 ;@
     cmp r10, r9
-    jl L_ir8747_2
+    jl L_ir8748_2
     mov rax, r9
     pop r14
     pop rbx
     ret
-L_ir8747_0_1:
+L_ir8748_0_1:
     mov rax, r9
     pop r14
     pop rbx
     ret
-L_ir8747_10_1:
+L_ir8748_10_1:
     mov rax, r10
     pop r14
     pop rbx
     ret
-L_ir8747_5_1:
+L_ir8748_5_1:
     mov rax, r9
     pop r14
     pop rbx
@@ -1174585,7 +1175021,7 @@ wr_pi_2dargs_2dsame_3f:
     push rbx
     push r14
     sub rsp, 16
-L_ir8748_0:
+L_ir8749_0:
     mov rcx, rdi
     add rcx, qword [rdi + 48]
     mov rbx, rcx
@@ -1174596,7 +1175032,7 @@ L_ir8748_0:
     mov rsi, rcx
     mov rcx, 17523467616256
     align 16
-L_ir8748_1:
+L_ir8749_1:
     mov [rsp + 0], rcx
     mov rdi, rbx
     call wr_pi_2darg
@@ -1174610,12 +1175046,12 @@ L_ir8748_1:
     mov r9, [rsp + 8]
 ;@
     cmp r9, rbx
-    jge L_ir8748_2
-L_ir8748_7:
+    jge L_ir8749_2
+L_ir8749_7:
 ;@
     cmp r10, r14
-    jl L_ir8748_3
-L_ir8748_2:
+    jl L_ir8749_3
+L_ir8749_2:
     cmp r9, rbx
     setge r11b
     movzx r9, r11b
@@ -1174627,7 +1175063,7 @@ L_ir8748_2:
     pop r14
     pop rbx
     ret
-L_ir8748_3:
+L_ir8749_3:
     mov rsi, r9
     call wr_strlen
     mov r8, rax
@@ -1174640,8 +1175076,8 @@ L_ir8748_3:
     call wr_s_3d
 ;@
     test rax, rax
-    je L_ir8748_3_1
-L_ir8748_5:
+    je L_ir8749_3_1
+L_ir8749_5:
     mov rsi, r9
     call wr_strlen
     add r9, rax
@@ -1174652,8 +1175088,8 @@ L_ir8748_5:
     lea rcx, [r10 + 1]
     mov rsi, r9
 ;@
-    jmp L_ir8748_1
-L_ir8748_3_1:
+    jmp L_ir8749_1
+L_ir8749_3_1:
     xor eax, eax
     add rsp, 16
     pop r14
@@ -1174666,14 +1175102,14 @@ wr_pi_2dholds_3f:
     mov rbx, rdi
     mov r14, rsi
     mov r9, rcx
-L_ir8749_0:
+L_ir8750_0:
     mov [r12 + -40], rbx
     mov [r12 + -32], r14
     mov [r12 + -24], rdx
     mov [r12 + -16], r9
     mov [r12 + -8], r8
     mov qword [rel pi_2dwhy_2dof_global], 0
-    lea rcx, [rel S7475]
+    lea rcx, [rel S7477]
     mov [rel pi_2dwhy_global], rcx
     sub r12, 40
     mov [rsp + 0], rdx
@@ -1174686,9 +1175122,9 @@ L_ir8749_0:
     mov r9, [rsp + 8]
     mov r8, [rsp + 16]
     test rax, rax
-    je L_ir8749_0_1
-L_ir8749_2:
-    lea rcx, [rel S7476]
+    je L_ir8750_0_1
+L_ir8750_2:
+    lea rcx, [rel S7478]
     mov [rel pi_2dwhy_global], rcx
     mov rcx, [r8 + 72]
     test rbx, rbx
@@ -1174698,14 +1175134,14 @@ L_ir8749_2:
     setle r11b
     movzx rdi, r11b
     cmp rbx, rcx
-    je L_ir8749_3
-L_ir8749_21:
+    je L_ir8750_3
+L_ir8750_21:
     test rsi, rsi
-    je L_ir8749_21_1
-L_ir8749_22:
+    je L_ir8750_21_1
+L_ir8750_22:
     test rdi, rdi
-    je L_ir8749_22_1
-L_ir8749_3:
+    je L_ir8750_22_1
+L_ir8750_3:
     mov rsi, r8
     add rsi, qword [r8 + 64]
     mov rdi, rdx
@@ -1174713,18 +1175149,18 @@ L_ir8749_3:
     call wr_s_3d
     mov r8, [rsp + 16]
     test rax, rax
-    je L_ir8749_3_1
-L_ir8749_7:
-    lea rcx, [rel S7477]
+    je L_ir8750_3_1
+L_ir8750_7:
+    lea rcx, [rel S7479]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2dargs_2dsame_3f
     mov r9, [rsp + 8]
     mov r8, [rsp + 16]
     test rax, rax
-    je L_ir8749_7_1
-L_ir8749_9:
-    lea rcx, [rel S7478]
+    je L_ir8750_7_1
+L_ir8750_9:
+    lea rcx, [rel S7480]
     mov [rel pi_2dwhy_global], rcx
     mov rcx, [rel pi_2ds12_global]
     cmp [r8 + 96], rcx
@@ -1174736,22 +1175172,22 @@ L_ir8749_9:
     and sil, r11b
     mov rcx, [r8 + 112]
     mov rdi, [rel map_2dnext_global]
-    je L_ir8749_9_1
-L_ir8749_23:
+    je L_ir8750_9_1
+L_ir8750_23:
     cmp rcx, rdi
-    jl L_ir8749_23_1
-L_ir8749_11:
-    lea rcx, [rel S7479]
+    jl L_ir8750_23_1
+L_ir8750_11:
+    lea rcx, [rel S7481]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2ddeps_2dsame_3f
     mov r9, [rsp + 8]
     mov r8, [rsp + 16]
     test rax, rax
-    je L_ir8749_11_1
-L_ir8749_13:
+    je L_ir8750_11_1
+L_ir8750_13:
     mov qword [rel pi_2dwhy_2dof_global], 0
-    lea rcx, [rel S7480]
+    lea rcx, [rel S7482]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     mov rsi, r9
@@ -1174771,14 +1175207,14 @@ L_ir8749_13:
     mov r8, [rsp + 16]
     mov rcx, [r12 + 0]
     cmp [r14], rcx
-    je L_ir8749_15
+    je L_ir8750_15
     xor eax, eax
     add r12, 8
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_15:
+L_ir8750_15:
     mov r11, 740076059567403596
     cmp [rdi], r11
     sete r11b
@@ -1174793,16 +1175229,16 @@ L_ir8749_15:
     mov rsi, -4096
     add rsi, qword [r8 + 24]
     test rcx, rcx
-    je L_ir8749_15_1
-L_ir8749_24:
+    je L_ir8750_15_1
+L_ir8750_24:
     cmp rdi, rsi
-    jne L_ir8749_24_1
-L_ir8749_18:
+    jne L_ir8750_24_1
+L_ir8750_18:
     mov rcx, [rel pi_2ddry_global]
     test rcx, rcx
-    je L_ir8749_20
-L_ir8749_19:
-    lea rcx, [rel S7481]
+    je L_ir8750_20
+L_ir8750_19:
+    lea rcx, [rel S7483]
     mov [rel pi_2dwhy_global], rcx
     xor eax, eax
     add r12, 8
@@ -1174810,8 +1175246,8 @@ L_ir8749_19:
     pop r14
     pop rbx
     ret
-L_ir8749_20:
-    lea rcx, [rel S7482]
+L_ir8750_20:
+    lea rcx, [rel S7484]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2dmaps
@@ -1174820,70 +1175256,70 @@ L_ir8749_20:
     pop r14
     pop rbx
     ret
-L_ir8749_0_1:
+L_ir8750_0_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_21_1:
+L_ir8750_21_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_22_1:
+L_ir8750_22_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_3_1:
+L_ir8750_3_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_7_1:
+L_ir8750_7_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_9_1:
+L_ir8750_9_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_23_1:
+L_ir8750_23_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_11_1:
+L_ir8750_11_1:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_15_1:
+L_ir8750_15_1:
     xor eax, eax
     add r12, 8
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8749_24_1:
+L_ir8750_24_1:
     xor eax, eax
     add r12, 8
     add rsp, 24
@@ -1174898,7 +1175334,7 @@ wr_pi_2dtry:
     mov r14, rsi
     mov r8, rcx
     mov rcx, rdx
-L_ir8750_0:
+L_ir8751_0:
     mov [rsp + 0], rcx
     mov rdi, r8
     mov rsi, 524288
@@ -1174909,13 +1175345,13 @@ L_ir8750_0:
     mov [rsp + 16], r11
     mov rcx, [rsp + 0]
     test r11, r11
-    jge L_ir8750_2
+    jge L_ir8751_2
     xor eax, eax
     add rsp, 32
     pop r14
     pop rbx
     ret
-L_ir8750_2:
+L_ir8751_2:
     mov rdi, [rsp + 16]
     xor esi, esi
     mov rdx, 2
@@ -1174925,8 +1175361,8 @@ L_ir8750_2:
     mov [rsp + 24], r11
     mov rcx, [rsp + 0]
     test r11, r11
-    jle L_ir8750_6
-L_ir8750_3:
+    jle L_ir8751_6
+L_ir8751_3:
     mov [rsp + 8], r8
     xor edi, edi
     mov rsi, [rsp + 24]
@@ -1174939,8 +1175375,8 @@ L_ir8750_3:
     mov rcx, [rsp + 0]
     mov r8, [rsp + 8]
     test rax, rax
-    jge L_ir8750_3_1
-L_ir8750_6:
+    jge L_ir8751_3_1
+L_ir8751_6:
     mov rdi, [rsp + 16]
     mov rax, 3
     syscall
@@ -1174949,7 +1175385,7 @@ L_ir8750_6:
     pop r14
     pop rbx
     ret
-L_ir8750_3_1:
+L_ir8751_3_1:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, rcx
@@ -1174957,7 +1175393,7 @@ L_ir8750_3_1:
     mov r14, rax
     mov rcx, r8
     mov r8, [rsp + 16]
-L_ir8750_7:
+L_ir8751_7:
     mov [rsp + 0], r8
     mov [rsp + 8], rcx
     mov rcx, rbx
@@ -1174966,8 +1175402,8 @@ L_ir8750_7:
     mov r8, [rsp + 0]
     mov rcx, [rsp + 8]
     test rax, rax
-    je L_ir8750_9
-L_ir8750_8:
+    je L_ir8751_9
+L_ir8751_8:
     mov [rel pi_2dhead_global], r14
     mov [rel pi_2dfd_global], r8
     mov rdi, -100
@@ -1174981,7 +1175417,7 @@ L_ir8750_8:
     pop r14
     pop rbx
     ret
-L_ir8750_9:
+L_ir8751_9:
     mov rdi, r14
     mov rsi, rbx
     mov rax, 11
@@ -1174998,14 +1175434,14 @@ wr_pi_2dload:
     push rbx
     push r14
     sub rsp, 24
-L_ir8752_0:
+L_ir8753_0:
     mov [r12 + -8], rdi
     mov qword [rel pi_2dpath_global], 0
     cmp qword [rel l2s_vars + 7312], 0
     setne r11b
     movzx r9, r11b
     mov [rel pi_2ddry_global], r9
-    lea r10, [rel S7462]
+    lea r10, [rel S7464]
     mov [rsp + 0], r9
     mov [rsp + 8], r10
     sub r12, 32
@@ -1175025,20 +1175461,20 @@ L_ir8752_0:
     mov r9, [rsp + 0]
     mov r10, [rsp + 8]
     test rcx, rcx
-    je L_ir8752_0_1
-L_ir8752_3:
+    je L_ir8753_0_1
+L_ir8753_3:
     test r8, r8
-    je L_ir8752_5
-L_ir8752_4:
+    je L_ir8753_5
+L_ir8753_4:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7471]
+    lea rdi, [rel S7473]
     mov rdx, 3
     mov rcx, rax
     mov rsi, r8
     call wr_s_3d
     mov r8, rax
-L_ir8752_5:
+L_ir8753_5:
     test r8, r8
     setne r11b
     or r9b, r11b
@@ -1175054,11 +1175490,11 @@ L_ir8752_5:
     sete r11b
     or sil, r11b
     mov rcx, [rel l2s_vars + 1472]
-    jne L_ir8752_19
-L_ir8752_54:
+    jne L_ir8753_19
+L_ir8753_54:
     cmp rcx, -2
-    jne L_ir8752_19
-L_ir8752_7:
+    jne L_ir8753_19
+L_ir8753_7:
     cmp qword [rel l2s_vars + 18208], 0
     setne r11b
     movzx rcx, r11b
@@ -1175072,15 +1175508,15 @@ L_ir8752_7:
     setne r11b
     or cl, r11b
     mov rsi, [rel l2s_vars + 2608]
-    jne L_ir8752_19
-L_ir8752_55:
+    jne L_ir8753_19
+L_ir8753_55:
     test rsi, rsi
-    jne L_ir8752_19
-L_ir8752_10:
+    jne L_ir8753_19
+L_ir8753_10:
     mov rcx, [rel l2s_vars + 2000]
     cmp byte [rcx], 45
-    je L_ir8752_19
-L_ir8752_12:
+    je L_ir8753_19
+L_ir8753_12:
     add r12, 16
     ; extern sys_argc (defined by the runtime)
     ; extern sys_argv (defined by the runtime)
@@ -1175096,11 +1175532,11 @@ L_ir8752_12:
     call wr_env_lookup
     mov r8, rax
     test rcx, rcx
-    je L_ir8752_12_1
-L_ir8752_15:
+    je L_ir8753_12_1
+L_ir8753_15:
     test r8, r8
-    je L_ir8752_17
-L_ir8752_16:
+    je L_ir8753_17
+L_ir8753_16:
     mov rsi, r8
     call wr_strlen
     lea rdi, [rel S4040]
@@ -1175109,16 +1175545,16 @@ L_ir8752_16:
     mov rsi, r8
     call wr_s_3d
     mov r8, rax
-L_ir8752_17:
+L_ir8753_17:
     test r8, r8
-    je L_ir8752_20
-    jmp L_ir8752_59
-L_ir8752_19:
-    lea rsi, [rel S7483]
+    je L_ir8753_20
+    jmp L_ir8753_59
+L_ir8753_19:
+    lea rsi, [rel S7485]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8752_23
-L_ir8752_22:
+    je L_ir8753_23
+L_ir8753_22:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1175144,14 +1175580,14 @@ L_ir8752_22:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8752_23:
+L_ir8753_23:
     xor eax, eax
     add r12, 40
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8752_20:
+L_ir8753_20:
     add r12, 24
     mov rax, r12
     mov rcx, r13
@@ -1175185,11 +1175621,11 @@ L_ir8752_20:
     mov rsi, [rel l2s_vars + 728]
     sub rsi, r10
     test rsi, rsi
-    jle L_ir8752_25
-L_ir8752_58:
+    jle L_ir8753_25
+L_ir8753_58:
     add rax, rsi
     align 32
-L_ir8752_24:
+L_ir8753_24:
     mov rdi, rax
     sub rdi, rsi
     mov r8, [rel l2s_vars + 144]
@@ -1175198,8 +1175634,8 @@ L_ir8752_24:
     add qword [rel l2s_vars + 144], 1
 ;@
     add rsi, -1
-    jne L_ir8752_24
-L_ir8752_25:
+    jne L_ir8753_24
+L_ir8753_25:
     mov rsi, [rel l2s_vars + 144]
     mov byte [rsi], 0
     add qword [rel l2s_vars + 144], 1
@@ -1175229,11 +1175665,11 @@ L_ir8752_25:
     mov rsi, [rel l2s_vars + 728]
     sub rsi, r10
     test rsi, rsi
-    jle L_ir8752_27
-L_ir8752_57:
+    jle L_ir8753_27
+L_ir8753_57:
     add rax, rsi
     align 32
-L_ir8752_26:
+L_ir8753_26:
     mov rdi, rax
     sub rdi, rsi
     mov r8, [rel l2s_vars + 144]
@@ -1175242,8 +1175678,8 @@ L_ir8752_26:
     add qword [rel l2s_vars + 144], 1
 ;@
     add rsi, -1
-    jne L_ir8752_26
-L_ir8752_27:
+    jne L_ir8753_26
+L_ir8753_27:
     mov rsi, [rel l2s_vars + 144]
     mov byte [rsi], 0
     add qword [rel l2s_vars + 144], 1
@@ -1175252,7 +1175688,7 @@ L_ir8752_27:
     xor r8d, r8d
     mov r9, 61
     align 32
-L_ir8752_28:
+L_ir8753_28:
     mov r10, 61
     sub r10, r9
     lea rdi, [r10 + 3]
@@ -1175271,8 +1175707,8 @@ L_ir8752_28:
     cmovge r8, rcx
 ;@
     add r9, -1
-    jne L_ir8752_28
-L_ir8752_29:
+    jne L_ir8753_28
+L_ir8753_29:
     mov [rel pi_2dfds_global], r8
     mov rdi, [rel pi_2dpath_global]
     xor esi, esi
@@ -1175284,16 +1175720,16 @@ L_ir8752_29:
     mov rax, 21
     syscall
     test r8, r8
-    je L_ir8752_33
-L_ir8752_56:
+    je L_ir8753_33
+L_ir8753_56:
     test rax, rax
-    je L_ir8752_33
-L_ir8752_32:
-    lea rsi, [rel S7484]
+    je L_ir8753_33
+L_ir8753_32:
+    lea rsi, [rel S7486]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8752_36
-L_ir8752_35:
+    je L_ir8753_36
+L_ir8753_35:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1175319,15 +1175755,15 @@ L_ir8752_35:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8752_36:
+L_ir8753_36:
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8752_33:
-    lea rcx, [rel S7485]
+L_ir8753_33:
+    lea rcx, [rel S7487]
     mov [rel pi_2dwhy_global], rcx
     mov qword [rel pi_2dwhy_2dof_global], 0
     mov rdi, [r12 + 16]
@@ -1175335,37 +1175771,37 @@ L_ir8752_33:
     mov [rsp + 0], rax
     mov r14, rdx
     cmp qword [rsp + 0], 0
-    je L_ir8752_33_1
-L_ir8752_38:
+    je L_ir8753_33_1
+L_ir8753_38:
     mov rcx, [rel pi_2dpath_global]
     mov rdi, -1
     mov rsi, r14
     mov rdx, [rsp + 0]
     call wr_pi_2dtry
     test rax, rax
-    je L_ir8752_39
+    je L_ir8753_39
     mov rbx, rax
-    jmp L_ir8752_45
-L_ir8752_39:
+    jmp L_ir8753_45
+L_ir8753_39:
     mov rdi, r14
     mov rsi, [rsp + 0]
     call wr_pi_2dscan
     test rax, rax
-    je L_ir8752_39_1
-L_ir8752_41:
+    je L_ir8753_39_1
+L_ir8753_41:
     mov rcx, [rel pi_2dpath1_global]
     mov rdi, rax
     mov rsi, r14
     mov rdx, [rsp + 0]
     call wr_pi_2dtry
     test rax, rax
-    jne L_ir8752_41_0
+    jne L_ir8753_41_0
     mov r14, rax
-L_ir8752_44:
+L_ir8753_44:
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8752_44_1
-L_ir8752_47:
+    je L_ir8753_44_1
+L_ir8753_47:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1175376,8 +1175812,8 @@ L_ir8752_47:
     add qword [rel l2s_vars + 728], 11
     mov rcx, [rel pi_2dwhy_2dof_global]
     test rcx, rcx
-    je L_ir8752_50
-L_ir8752_49:
+    je L_ir8753_50
+L_ir8753_49:
     mov rcx, [rel pi_2dwhy_2dof_global]
     lea rsi, [rcx + 8]
     mov rbx, [rcx]
@@ -1175391,7 +1175827,7 @@ L_ir8752_49:
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 32
     add qword [rel l2s_vars + 728], 1
-L_ir8752_50:
+L_ir8753_50:
     mov r8, [rel pi_2dwhy_global]
     mov rsi, r8
     call wr_strlen
@@ -1175410,8 +1175846,8 @@ L_ir8752_50:
     sub rbx, r10
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8752_53
-L_ir8752_52:
+    je L_ir8753_53
+L_ir8753_52:
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1175442,10 +1175878,10 @@ L_ir8752_52:
     mov r10, [rsp + 8]
     mov rcx, [rsp + 16]
     mov [rel l2s_vars + 728], rcx
-L_ir8752_53:
+L_ir8753_53:
     mov [rel l2s_vars + 728], r10
     mov rbx, r14
-L_ir8752_45:
+L_ir8753_45:
     mov rdi, [rsp + 0]
     call wr_hfree
     mov rax, rbx
@@ -1175454,35 +1175890,35 @@ L_ir8752_45:
     pop r14
     pop rbx
     ret
-L_ir8752_59:
+L_ir8753_59:
     sub r12, 8
-    lea rsi, [rel S7483]
+    lea rsi, [rel S7485]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    jne L_ir8752_22
-    jmp L_ir8752_23
-L_ir8752_0_1:
+    jne L_ir8753_22
+    jmp L_ir8753_23
+L_ir8753_0_1:
     xor r8d, r8d
-    jmp L_ir8752_5
-L_ir8752_12_1:
+    jmp L_ir8753_5
+L_ir8753_12_1:
     xor r8d, r8d
-    jmp L_ir8752_17
-L_ir8752_33_1:
+    jmp L_ir8753_17
+L_ir8753_33_1:
     xor eax, eax
     add r12, 24
     add rsp, 24
     pop r14
     pop rbx
     ret
-L_ir8752_39_1:
+L_ir8753_39_1:
     xor r14d, r14d
-    jmp L_ir8752_44
-L_ir8752_41_0:
+    jmp L_ir8753_44
+L_ir8753_41_0:
     mov rbx, rax
-    jmp L_ir8752_45
-L_ir8752_44_1:
+    jmp L_ir8753_45
+L_ir8753_44_1:
     mov rbx, r14
-    jmp L_ir8752_45
+    jmp L_ir8753_45
 w_pi_2drestore:
     mov rcx, [r12]
     mov rdx, [r12 + 8]
@@ -1175589,11 +1176025,11 @@ w_pi_2dpaged:
     sub rsp, 16
     mov rbx, [r12 + 0]
     mov [rsp + 0], rbx
-L_ir8753_0:
+L_ir8754_0:
     mov rcx, [rel pi_2dhead_global]
     test rcx, rcx
-    je L_ir8753_0_1
-L_ir8753_2:
+    je L_ir8754_0_1
+L_ir8754_2:
     add rcx, 4096
     mov rsi, rcx
     add rsi, qword [rcx + 64]
@@ -1175601,10 +1176037,10 @@ L_ir8753_2:
     mov [rsp + 8], rsi
     mov rcx, [rcx + 48]
     test rcx, rcx
-    jle L_ir8753_2_1
+    jle L_ir8754_2_1
     mov rdi, rcx
     align 16
-L_ir8753_3:
+L_ir8754_3:
     mov r8, rcx
     sub r8, rdi
     shl r8, 4
@@ -1175629,21 +1176065,21 @@ L_ir8753_3:
     add rdi, -1
 ;@
     test rdi, rdi
-    jle L_ir8753_6
-L_ir8753_5:
+    jle L_ir8754_6
+L_ir8754_5:
 ;@
     sub r12, 8
-    jmp L_ir8753_3
-L_ir8753_6:
+    jmp L_ir8754_3
+L_ir8754_6:
     sub r12, 8
     add r12, 8
     add rsp, 16
     ret
-L_ir8753_0_1:
+L_ir8754_0_1:
     add r12, 8
     add rsp, 16
     ret
-L_ir8753_2_1:
+L_ir8754_2_1:
     add r12, 8
     add rsp, 16
     ret
@@ -1175654,7 +1176090,7 @@ w_pi_2down_2drun:
     call wr_pi_2down_2drun
     ret
 wr_pi_2down_2drun:
-L_ir8754_0:
+L_ir8755_0:
     mov rdx, 23
     mov r11, rsi
     mov rsi, rdi
@@ -1175669,16 +1176105,16 @@ w_pi_2down_2din_2dregion:
     call wr_pi_2down_2din_2dregion
     ret
 wr_pi_2down_2din_2dregion:
-L_ir8756_0:
+L_ir8757_0:
     mov r15, 15560867840
     mov rcx, r15
     add rcx, qword [rel l2s_vars + 16376]
     cmp [rel l2s_vars + 16376], rsi
-    jg L_ir8756_0_1
-L_ir8756_4:
+    jg L_ir8757_0_1
+L_ir8757_4:
     cmp rsi, rcx
-    jge L_ir8756_4_1
-L_ir8756_1:
+    jge L_ir8757_4_1
+L_ir8757_1:
     mov rdx, 23
     mov r11, rsi
     mov rsi, rdi
@@ -1175686,9 +1176122,9 @@ L_ir8756_1:
     mov rax, 28
     syscall
     ret
-L_ir8756_0_1:
+L_ir8757_0_1:
     ret
-L_ir8756_4_1:
+L_ir8757_4_1:
     ret
 w_pi_2dis_2dwithin:
     mov rdi, [r12 + 0]
@@ -1175697,23 +1176133,23 @@ w_pi_2dis_2dwithin:
     call wr_pi_2dis_2dwithin
     ret
 wr_pi_2dis_2dwithin:
-L_ir8759_0:
+L_ir8760_0:
     add rdi, rsi
     mov rcx, [rel pi_2dwithin_global]
     cmp [rel pi_2dwithin_global], rdi
-    jae L_ir8759_0_1
-L_ir8759_3:
+    jae L_ir8760_0_1
+L_ir8760_3:
     cmp rsi, rcx
-    ja L_ir8759_3_1
-L_ir8759_1:
+    ja L_ir8760_3_1
+L_ir8760_1:
     mov qword [rel pi_2dwithin_global], 0
     ret
-L_ir8759_0_1:
+L_ir8760_0_1:
     ret
-L_ir8759_3_1:
+L_ir8760_3_1:
     ret
 w_pi_2denter:
-L_ir8760_0:
+L_ir8761_0:
     mov r15, -17523483348992
     mov rbx, r15
     add rbx, qword [rel map_2dnext_global]
@@ -1175728,14 +1176164,14 @@ L_ir8760_0:
 w_pi_2dresume:
     sub rsp, 16
     mov rbx, [r12 + 0]
-L_ir8761_0:
+L_ir8762_0:
     mov [rel pi_2dhead_global], rbx
     mov qword [rel pi_2dwrites_global], 0
     cmp qword [rel l2s_vars + 7312], 0
     setne r11b
     movzx rbx, r11b
     mov [rel pi_2ddry_global], rbx
-    lea rsi, [rel S7462]
+    lea rsi, [rel S7464]
     mov [rsp + 0], rbx
     mov [rsp + 8], rsi
     sub r12, 16
@@ -1175753,20 +1176189,20 @@ L_ir8761_0:
     call wr_env_lookup
     mov r8, rax
     test rcx, rcx
-    je L_ir8761_0_1
-L_ir8761_3:
+    je L_ir8762_0_1
+L_ir8762_3:
     test r8, r8
-    je L_ir8761_5
-L_ir8761_4:
+    je L_ir8762_5
+L_ir8762_4:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7471]
+    lea rdi, [rel S7473]
     mov rdx, 3
     mov rcx, rax
     mov rsi, r8
     call wr_s_3d
     mov r8, rax
-L_ir8761_5:
+L_ir8762_5:
     test r8, r8
     setne r11b
     or bl, r11b
@@ -1175774,7 +1176210,7 @@ L_ir8761_5:
     xor ebx, ebx
     mov r8, 61
     align 32
-L_ir8761_6:
+L_ir8762_6:
     mov r9, 61
     sub r9, r8
     lea rdi, [r9 + 3]
@@ -1175793,8 +1176229,8 @@ L_ir8761_6:
     cmovge rbx, rcx
 ;@
     add r8, -1
-    jne L_ir8761_6
-L_ir8761_7:
+    jne L_ir8762_6
+L_ir8762_7:
     mov [rel pi_2dfds_global], rbx
     mov qword [rel pi_2don_global], 1
     mov rbx, [rel pi_2dunits_global]
@@ -1175816,19 +1176252,19 @@ L_ir8761_7:
     mov [rel l2s_vars + 13888], rcx
     mov rbx, [rel l2s_vars + 17320]
     test rbx, rbx
-    je L_ir8761_11
-L_ir8761_10:
+    je L_ir8762_11
+L_ir8762_10:
     mov rax, 39
     syscall
     mov [rel l2s_vars + 17320], rax
-L_ir8761_11:
+L_ir8762_11:
     mov rbx, [rel pi_2dfile_global]
     mov rcx, [rbx]
     mov rsi, [rbx + 8]
     mov rdi, [rel live_2dopen_global]
     test rdi, rdi
-    je L_ir8761_11_1
-L_ir8761_12:
+    je L_ir8762_11_1
+L_ir8762_12:
     mov rdi, [rel live_2dopen_global]
     mov [r12 + 24], rbx
     mov [r12 + 16], rcx
@@ -1175842,25 +1176278,25 @@ L_ir8761_12:
     call rax
     mov rbx, [r12 + 0]
     test rbx, rbx
-    jl L_ir8761_15
-L_ir8761_14:
+    jl L_ir8762_15
+L_ir8762_14:
     mov rcx, [r12 + 24]
     mov r8, rbx
     mov rbx, rcx
-    jmp L_ir8761_18
-L_ir8761_15:
+    jmp L_ir8762_18
+L_ir8762_15:
     mov rbx, [r12 + 24]
     mov rcx, [r12 + 16]
     mov rdi, rcx
-L_ir8761_13:
+L_ir8762_13:
     xor esi, esi
     xor edx, edx
     mov rax, 2
     syscall
     test rax, rax
-    jl L_ir8761_17
+    jl L_ir8762_17
     mov r8, rax
-L_ir8761_18:
+L_ir8762_18:
     mov rax, [rel l2s_vars + 0x3048]
     mov rdi, r8
     mov rsi, rax
@@ -1175868,10 +1176304,10 @@ L_ir8761_18:
     syscall
     mov rcx, [rel l2s_vars + 17464]
     test rcx, rcx
-    jle L_ir8761_22
+    jle L_ir8762_22
     mov rsi, rcx
     align 32
-L_ir8761_21:
+L_ir8762_21:
     mov rdi, rcx
     sub rdi, rsi
     shl rdi, 6
@@ -1175882,23 +1176318,23 @@ L_ir8761_21:
     mov r14, [rbx + 16]
 ;@
     cmp [r9], r14
-    jne L_ir8761_24
-L_ir8761_25:
+    jne L_ir8762_24
+L_ir8762_25:
 ;@
     cmp rdi, r10
-    jne L_ir8761_24
-L_ir8761_23:
+    jne L_ir8762_24
+L_ir8762_23:
     mov rax, [rel l2s_vars + 0x3048]
     mov rax, [rax]
     mov [r9], rax
     mov rax, [rel l2s_vars + 0x3048]
     mov rax, [rax + 8]
     mov [r9 + 8], rax
-L_ir8761_24:
+L_ir8762_24:
 ;@
     add rsi, -1
-    jne L_ir8761_21
-L_ir8761_22:
+    jne L_ir8762_21
+L_ir8762_22:
     mov rax, [rel l2s_vars + 0x3048]
     mov rax, [rax]
     mov [rbx + 16], rax
@@ -1176054,21 +1176490,21 @@ L_ir8761_22:
     add r12, 16
     add rsp, 16
     jmp w_file_2dtext
-L_ir8761_17:
+L_ir8762_17:
     mov rbx, [rel pi_2dpath_global]
     test rbx, rbx
-    je L_ir8761_20
-L_ir8761_19:
+    je L_ir8762_20
+L_ir8762_19:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8761_20:
+L_ir8762_20:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1176097,28 +1176533,28 @@ L_ir8761_20:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8761_0_1:
+L_ir8762_0_1:
     xor r8d, r8d
-    jmp L_ir8761_5
-L_ir8761_11_1:
+    jmp L_ir8762_5
+L_ir8762_11_1:
     mov rdi, rcx
-    jmp L_ir8761_13
+    jmp L_ir8762_13
 wr_pi_2ddefined_3f:
-L_ir8767_0:
+L_ir8768_0:
     mov rcx, [rel l2s_vars + 24]
     cmp [rel pi_2dfile_global], rcx
-    je L_ir8767_7
+    je L_ir8768_7
     push rbx
     mov rdx, rdi
     mov rcx, rsi
-    jmp L_ir8767_1
-L_ir8767_7:
+    jmp L_ir8768_1
+L_ir8768_7:
     test rcx, rcx
-    jne L_ir8767_2
+    jne L_ir8768_2
     push rbx
     mov rdx, rdi
     mov rcx, rsi
-L_ir8767_1:
+L_ir8768_1:
     mov rax, [rel l2s_vars + 0x3080]
     mov rdi, [rel l2s_vars + 352]
     mov rsi, rax
@@ -1176128,16 +1176564,16 @@ L_ir8767_1:
     movzx rax, r11b
     pop rbx
     ret
-L_ir8767_2:
+L_ir8768_2:
     mov rcx, [rel pi_2dcondn_global]
     lea r8, [rcx + 1]
     mov [rel pi_2dcondn_global], r8
     cmp rcx, 512
-    jl L_ir8767_4
+    jl L_ir8768_4
     push rbx
     mov rdx, rdi
     mov rcx, rsi
-L_ir8767_3:
+L_ir8768_3:
     mov qword [rel pi_2dlines_global], 1
     mov rax, [rel l2s_vars + 0x3080]
     mov rdi, [rel l2s_vars + 352]
@@ -1176148,20 +1176584,20 @@ L_ir8767_3:
     movzx rax, r11b
     pop rbx
     ret
-L_ir8767_4:
+L_ir8768_4:
     mov r8, [rel pi_2don_global]
     test r8, r8
-    je L_ir8767_4_1
-L_ir8767_5:
+    je L_ir8768_4_1
+L_ir8768_5:
     lea rsi, [rel pi_2dconds_global]
     movzx rax, byte [rsi + rcx]
     ret
-L_ir8767_4_1:
+L_ir8768_4_1:
     push rbx
     mov rdx, rdi
     mov rbx, rcx
     mov rcx, rsi
-L_ir8767_6:
+L_ir8768_6:
     mov rax, [rel l2s_vars + 0x3080]
     mov rdi, [rel l2s_vars + 352]
     mov rsi, rax
@@ -1176174,7 +1176610,7 @@ L_ir8767_6:
     pop rbx
     ret
 wr_tb_2dstart_2dline:
-L_ir8773_0:
+L_ir8774_0:
     cmp qword [rel pi_2dpath_global], 0
     sete r11b
     movzx rcx, r11b
@@ -1176182,12 +1176618,12 @@ L_ir8773_0:
     sete r11b
     or cl, r11b
     mov rsi, [rel pi_2dblocks_global]
-    je L_ir8773_45
+    je L_ir8774_45
     ret
-L_ir8773_45:
+L_ir8774_45:
     test rsi, rsi
-    je L_ir8773_45_1
-L_ir8773_2:
+    je L_ir8774_45_1
+L_ir8774_2:
     push rbx
     push r14
     sub rsp, 8
@@ -1176210,8 +1176646,8 @@ L_ir8773_2:
     add rcx, rdi
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8773_4
-L_ir8773_3:
+    jne L_ir8774_4
+L_ir8774_3:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1176219,27 +1176655,27 @@ L_ir8773_3:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8773_5
-L_ir8773_4:
+    jmp L_ir8774_5
+L_ir8774_4:
     test rcx, rcx
-    jge L_ir8773_4_1
-L_ir8773_6:
+    jge L_ir8774_4_1
+L_ir8774_6:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
     mov rbx, rcx
-L_ir8773_7:
+L_ir8774_7:
     cmp rbx, 9
-    jle L_ir8773_9
-L_ir8773_8:
+    jle L_ir8774_9
+L_ir8774_8:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8773_9:
+L_ir8774_9:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1176255,19 +1176691,19 @@ L_ir8773_9:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8773_5:
+L_ir8774_5:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 32
     add qword [rel l2s_vars + 728], 1
     mov rbx, [rel pi_2dplace_global]
     cmp rbx, 15
-    jle L_ir8773_11
-L_ir8773_10:
+    jle L_ir8774_11
+L_ir8774_10:
     mov rdi, rbx
     shr rdi, 4
     call wr_tb_2dhex
-L_ir8773_11:
+L_ir8774_11:
     and rbx, 15
     lea rcx, [rbx + 48]
     lea rsi, [rbx + 87]
@@ -1176285,8 +1176721,8 @@ L_ir8773_11:
     mov rcx, [rel pi_2dshared_global]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8773_16
-L_ir8773_15:
+    jne L_ir8774_16
+L_ir8774_15:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1176294,27 +1176730,27 @@ L_ir8773_15:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8773_17
-L_ir8773_16:
+    jmp L_ir8774_17
+L_ir8774_16:
     test rcx, rcx
-    jge L_ir8773_16_1
-L_ir8773_18:
+    jge L_ir8774_16_1
+L_ir8774_18:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
     mov rbx, rcx
-L_ir8773_19:
+L_ir8774_19:
     cmp rbx, 9
-    jle L_ir8773_21
-L_ir8773_20:
+    jle L_ir8774_21
+L_ir8774_20:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8773_21:
+L_ir8774_21:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1176330,7 +1176766,7 @@ L_ir8773_21:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8773_17:
+L_ir8774_17:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 32
@@ -1176338,8 +1176774,8 @@ L_ir8773_17:
     mov rcx, [rel pi_2dnimps_global]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8773_23
-L_ir8773_22:
+    jne L_ir8774_23
+L_ir8774_22:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1176347,27 +1176783,27 @@ L_ir8773_22:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8773_24
-L_ir8773_23:
+    jmp L_ir8774_24
+L_ir8774_23:
     test rcx, rcx
-    jge L_ir8773_23_1
-L_ir8773_25:
+    jge L_ir8774_23_1
+L_ir8774_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
     mov rbx, rcx
-L_ir8773_26:
+L_ir8774_26:
     cmp rbx, 9
-    jle L_ir8773_28
-L_ir8773_27:
+    jle L_ir8774_28
+L_ir8774_27:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8773_28:
+L_ir8774_28:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1176383,7 +1176819,7 @@ L_ir8773_28:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8773_24:
+L_ir8774_24:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 32
@@ -1176391,10 +1176827,10 @@ L_ir8773_24:
     mov rcx, [rel pi_2dnimps_global]
     lea rbx, [rcx + rcx]
     test rbx, rbx
-    jle L_ir8773_30
+    jle L_ir8774_30
     mov r14, rbx
     align 16
-L_ir8773_29:
+L_ir8774_29:
     mov rcx, rbx
     sub rcx, r14
     mov rsi, [rel pi_2dimps_global]
@@ -1176402,8 +1176838,8 @@ L_ir8773_29:
     mov r15, -9223372036854775808
 ;@
     cmp rsi, r15
-    jne L_ir8773_32
-L_ir8773_31:
+    jne L_ir8774_32
+L_ir8774_31:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1176412,22 +1176848,22 @@ L_ir8773_31:
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8773_33
-L_ir8773_32:
+    jmp L_ir8774_33
+L_ir8774_32:
 ;@
     test rsi, rsi
-    jge L_ir8773_35
-L_ir8773_34:
+    jge L_ir8774_35
+L_ir8774_34:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg rsi
-L_ir8773_35:
+L_ir8774_35:
 ;@
     cmp rsi, 9
-    jle L_ir8773_37
-L_ir8773_36:
+    jle L_ir8774_37
+L_ir8774_36:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1176435,7 +1176871,7 @@ L_ir8773_36:
     mov [rsp + 0], rsi
     call wr_tb_2dudec
     mov rsi, [rsp + 0]
-L_ir8773_37:
+L_ir8774_37:
     mov rax, 7378697629483820647
     imul rsi
     sar rdx, 2
@@ -1176451,35 +1176887,35 @@ L_ir8773_37:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], sil
     add qword [rel l2s_vars + 728], 1
-L_ir8773_33:
+L_ir8774_33:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 32
     add qword [rel l2s_vars + 728], 1
 ;@
     add r14, -1
-    jne L_ir8773_29
-L_ir8773_30:
+    jne L_ir8774_29
+L_ir8774_30:
     mov rbx, [rel pi_2dnblocks_global]
     test rbx, rbx
-    jle L_ir8773_39
+    jle L_ir8774_39
     mov r14, rbx
     align 16
-L_ir8773_38:
+L_ir8774_38:
     mov rcx, rbx
     sub rcx, r14
     mov rsi, [rel pi_2dblocks_global]
     mov rsi, [rsi + rcx * 8]
 ;@
     cmp rsi, 15
-    jle L_ir8773_41
-L_ir8773_40:
+    jle L_ir8774_41
+L_ir8774_40:
     mov rdi, rsi
     shr rdi, 4
     mov [rsp + 0], rsi
     call wr_tb_2dhex
     mov rsi, [rsp + 0]
-L_ir8773_41:
+L_ir8774_41:
     and rsi, 15
     lea rcx, [rsi + 48]
     lea rdi, [rsi + 87]
@@ -1176496,8 +1176932,8 @@ L_ir8773_41:
     add qword [rel l2s_vars + 728], 1
 ;@
     add r14, -1
-    jne L_ir8773_38
-L_ir8773_39:
+    jne L_ir8774_38
+L_ir8774_39:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 10
@@ -1176506,17 +1176942,17 @@ L_ir8773_39:
     pop r14
     pop rbx
     ret
-L_ir8773_45_1:
+L_ir8774_45_1:
     ret
-L_ir8773_4_1:
+L_ir8774_4_1:
     mov rbx, rcx
-    jmp L_ir8773_7
-L_ir8773_16_1:
+    jmp L_ir8774_7
+L_ir8774_16_1:
     mov rbx, rcx
-    jmp L_ir8773_19
-L_ir8773_23_1:
+    jmp L_ir8774_19
+L_ir8774_23_1:
     mov rbx, rcx
-    jmp L_ir8773_26
+    jmp L_ir8774_26
 wr_pi_2dchoose:
     push rbx
     push r14
@@ -1176524,7 +1176960,7 @@ wr_pi_2dchoose:
     mov r14, rdi
     mov rcx, rsi
     mov [rsp + 0], rcx
-L_ir8775_0:
+L_ir8776_0:
     mov [r12 + -16], r14
     mov [r12 + -8], rcx
     mov qword [rel pi_2dplace_global], 0
@@ -1176546,10 +1176982,10 @@ L_ir8775_0:
     mov [rel pi_2dblocks_global], rax
     mov rsi, [rel pi_2dnblocks_global]
     test rsi, rsi
-    jle L_ir8775_2
+    jle L_ir8776_2
     mov rdi, rsi
     align 16
-L_ir8775_1:
+L_ir8776_1:
     mov r8, rsi
     sub r8, rdi
     shl r8, 12
@@ -1176596,15 +1177032,15 @@ L_ir8775_1:
     lea rdi, [rsi - 1]
 ;@
     test rdi, rdi
-    jle L_ir8775_4
-L_ir8775_3:
+    jle L_ir8776_4
+L_ir8776_3:
     sub r12, 8
     mov rsi, rbx
 ;@
-    jmp L_ir8775_1
-L_ir8775_4:
+    jmp L_ir8776_1
+L_ir8776_4:
     sub r12, 8
-L_ir8775_2:
+L_ir8776_2:
     mov r11, [rel l2s_vars + 728]
     mov [rsp + 8], r11
     mov rdi, [rel l2s_vars + 14016]
@@ -1176618,22 +1177054,22 @@ L_ir8775_2:
     movzx rsi, r11b
     mov [rel pi_2dfirst_3f_global], rsi
     test rsi, rsi
-    je L_ir8775_6
+    je L_ir8776_6
     add r12, 16
     add rsp, 40
     pop r14
     pop rbx
     ret
-L_ir8775_6:
-    lea r8, [rel S7486]
+L_ir8776_6:
+    lea r8, [rel S7488]
     mov r9, 7
     mov rcx, rbx
     mov rsi, [rsp + 16]
     call wr_text_2dfind
     mov rcx, [rsp + 0]
     test rax, rax
-    jl L_ir8775_8
-L_ir8775_7:
+    jl L_ir8776_8
+L_ir8776_7:
     add rax, [rsp + 16]
     lea rsi, [rax + 7]
     mov rdi, [rsp + 16]
@@ -1176641,7 +1177077,7 @@ L_ir8775_7:
     mov rdx, r14
     call wr_pi_2dchoose_2dby
     mov rcx, [rsp + 0]
-L_ir8775_8:
+L_ir8776_8:
     mov rdi, [rsp + 16]
     call wr_hfree
     mov rcx, [rsp + 0]
@@ -1176653,8 +1177089,8 @@ L_ir8775_8:
     cmp rbx, rsi
     cmovl rbx, rsi
     test rbx, rbx
-    je L_ir8775_8_1
-L_ir8775_9:
+    je L_ir8776_8_1
+L_ir8776_9:
     mov rdi, rbx
     call wr_halloc
     mov rcx, [rsp + 0]
@@ -1176668,7 +1177104,7 @@ L_ir8775_9:
     pop r14
     pop rbx
     ret
-L_ir8775_8_1:
+L_ir8776_8_1:
     add r12, 16
     add rsp, 40
     pop r14
@@ -1176681,7 +1177117,7 @@ wr_pi_2dchoose_2dby:
     mov rbx, rdi
     mov [rsp + 0], rdx
     mov [rsp + 8], rcx
-L_ir8776_0:
+L_ir8777_0:
     mov [r12 + -32], rbx
     mov [r12 + -24], rsi
     mov r11, [rsp + 0]
@@ -1176689,14 +1177125,14 @@ L_ir8776_0:
     mov r11, [rsp + 8]
     mov [r12 + -8], r11
     xor ecx, ecx
-L_ir8776_1:
+L_ir8777_1:
     movzx rdi, byte [rsi]
     cmp rdi, 48
-    jl L_ir8776_3
-L_ir8776_110:
+    jl L_ir8777_3
+L_ir8777_110:
     cmp rdi, 57
-    jg L_ir8776_3
-L_ir8776_2:
+    jg L_ir8777_3
+L_ir8777_2:
     lea rcx, [rcx + rcx*4]
     shl rcx, 1
     add rdi, -48
@@ -1176704,20 +1177140,20 @@ L_ir8776_2:
     add rsi, 1
     movzx rdi, byte [rsi]
     cmp rdi, 48
-    jge L_ir8776_110
-L_ir8776_3:
+    jge L_ir8777_110
+L_ir8777_3:
     lea r8, [rsi + 1]
     cmp rdi, 32
     mov r11, rsi
     cmove r11, r8
     mov [rsp + 16], r11
     cmp rcx, 200000
-    jge L_ir8776_8
+    jge L_ir8777_8
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8776_8:
+L_ir8777_8:
     sub r12, 32
     mov rdi, [rsp + 0]
     mov rsi, [rsp + 8]
@@ -1176725,33 +1177161,33 @@ L_ir8776_8:
     mov [rel pi_2draw_2dlen1_global], rax
     mov r11, [rsp + 16]
     cmp r11, rbx
-    jge L_ir8776_8_1
+    jge L_ir8777_8_1
     mov rcx, [rsp + 16]
     align 32
-L_ir8776_10:
+L_ir8777_10:
     cmp byte [rcx], 32
 ;@
-    jbe L_ir8776_11
-L_ir8776_12:
+    jbe L_ir8777_11
+L_ir8777_12:
     add rcx, 1
 ;@
     cmp rcx, rbx
-    jl L_ir8776_10
-L_ir8776_11:
+    jl L_ir8777_10
+L_ir8777_11:
     mov r11, rcx
     sub r11, [rsp + 16]
     mov [rsp + 24], r11
     add rcx, 1
     xor r10d, r10d
-L_ir8776_13:
+L_ir8777_13:
     mov [rsp + 32], r10
     movzx r8, byte [rcx]
     cmp r8, 48
-    jl L_ir8776_15
-L_ir8776_111:
+    jl L_ir8777_15
+L_ir8777_111:
     cmp r8, 57
-    jg L_ir8776_15
-L_ir8776_14:
+    jg L_ir8777_15
+L_ir8777_14:
     lea r10, [r10 + r10*4]
     shl r10, 1
     add r8, -48
@@ -1176760,22 +1177196,22 @@ L_ir8776_14:
     mov [rsp + 32], r10
     movzx r8, byte [rcx]
     cmp r8, 48
-    jge L_ir8776_111
-L_ir8776_15:
+    jge L_ir8777_111
+L_ir8777_15:
     lea rax, [rcx + 1]
     cmp r8, 32
     mov r8, rcx
     cmove r8, rax
     xor ecx, ecx
-L_ir8776_19:
+L_ir8777_19:
     mov [rsp + 40], rcx
     movzx rax, byte [r8]
     cmp rax, 48
-    jl L_ir8776_21
-L_ir8776_112:
+    jl L_ir8777_21
+L_ir8777_112:
     cmp rax, 57
-    jg L_ir8776_21
-L_ir8776_20:
+    jg L_ir8777_21
+L_ir8777_20:
     lea rcx, [rcx + rcx*4]
     shl rcx, 1
     add rax, -48
@@ -1176784,28 +1177220,28 @@ L_ir8776_20:
     mov [rsp + 40], rcx
     movzx rax, byte [r8]
     cmp rax, 48
-    jge L_ir8776_112
-L_ir8776_21:
+    jge L_ir8777_112
+L_ir8777_21:
     lea rdx, [r8 + 1]
     cmp rax, 32
     cmove r8, rdx
     mov [rsp + 48], r8
     lea rax, [rcx + rcx]
     test rax, rax
-    jle L_ir8776_21_1
+    jle L_ir8777_21_1
     mov rdx, r8
     xor r9d, r9d
     align 32
-L_ir8776_27:
+L_ir8777_27:
     movzx rsi, byte [rdx]
 ;@
     cmp rsi, 48
-    jl L_ir8776_29
-L_ir8776_113:
+    jl L_ir8777_29
+L_ir8777_113:
 ;@
     cmp rsi, 57
-    jg L_ir8776_29
-L_ir8776_28:
+    jg L_ir8777_29
+L_ir8777_28:
     lea r9, [r9 + r9*4]
     shl r9, 1
     add rsi, -48
@@ -1176814,38 +1177250,38 @@ L_ir8776_28:
     movzx rsi, byte [rdx]
 ;@
     cmp rsi, 48
-    jge L_ir8776_113
-L_ir8776_29:
+    jge L_ir8777_113
+L_ir8777_29:
     lea rdi, [rdx + 1]
     cmp rsi, 32
     cmove rdx, rdi
     add rax, -1
     mov r9, 0
 ;@
-    jne L_ir8776_27
-L_ir8776_33:
+    jne L_ir8777_27
+L_ir8777_33:
     cmp rdx, rbx
-    jge L_ir8776_33_1
+    jge L_ir8777_33_1
     mov r9, rdx
     xor esi, esi
     align 16
-L_ir8776_34:
+L_ir8777_34:
     mov rdi, [rel pi_2dnblocks_global]
     cmp byte [r9], 10
 ;@
-    je L_ir8776_34_1
-L_ir8776_114:
+    je L_ir8777_34_1
+L_ir8777_114:
 ;@
     cmp rsi, rdi
-    jge L_ir8776_114_1
-L_ir8776_36:
+    jge L_ir8777_114_1
+L_ir8777_36:
     mov rdi, [rel l2s_vars + 728]
     mov rax, [rel pi_2dblocks_global]
     mov rax, [rax + rsi * 8]
 ;@
     cmp rax, 15
-    jle L_ir8776_38
-L_ir8776_37:
+    jle L_ir8777_38
+L_ir8777_37:
     mov rdx, rax
     shr rdx, 4
     mov [rsp + 56], r9
@@ -1176861,7 +1177297,7 @@ L_ir8776_37:
     mov rdi, [rsp + 72]
     mov rax, [rsp + 80]
     mov r8, [rsp + 48]
-L_ir8776_38:
+L_ir8777_38:
     and rax, 15
     lea rdx, [rax + 48]
     lea r14, [rax + 87]
@@ -1176878,8 +1177314,8 @@ L_ir8776_38:
     sub rax, r9
 ;@
     cmp r14, rax
-    jge L_ir8776_38_1
-L_ir8776_42:
+    jge L_ir8777_38_1
+L_ir8777_42:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rdi
     mov [rsp + 64], rsi
@@ -1176893,38 +1177329,38 @@ L_ir8776_42:
     mov rsi, [rsp + 64]
     mov rdi, [rsp + 72]
     mov r8, [rsp + 48]
-L_ir8776_44:
+L_ir8777_44:
     mov [rel l2s_vars + 728], rdi
 ;@
     test rax, rax
-    je L_ir8776_44_1
-L_ir8776_46:
+    je L_ir8777_44_1
+L_ir8777_46:
     add r14, 1
     add r9, r14
     add rsi, 1
 ;@
     cmp r9, rbx
-    jl L_ir8776_34
+    jl L_ir8777_34
     mov rdx, r9
-L_ir8776_35:
+L_ir8777_35:
     shl rsi, 12
     mov r15, [rsp + 0]
     mov r14, rsi
     cmp r14, r15
     cmovg r14, r15
     cmp rdx, rbx
-    jge L_ir8776_49
+    jge L_ir8777_49
     align 32
-L_ir8776_48:
+L_ir8777_48:
     cmp byte [rdx], 10
 ;@
-    je L_ir8776_49
-L_ir8776_50:
+    je L_ir8777_49
+L_ir8777_50:
     add rdx, 1
 ;@
     cmp rdx, rbx
-    jl L_ir8776_48
-L_ir8776_49:
+    jl L_ir8777_48
+L_ir8777_49:
     lea rsi, [rdx + 1]
     mov rdi, rbx
     call wr_pi_2dfirst_2dchanged
@@ -1176933,23 +1177369,23 @@ L_ir8776_49:
     mov r8, [rsp + 48]
     mov [rel pi_2dchanged_global], rax
     cmp qword [rel pi_2dchanged_global], 0
-    jl L_ir8776_49_1
-L_ir8776_51:
+    jl L_ir8777_49_1
+L_ir8777_51:
     test rcx, rcx
-    jle L_ir8776_51_1
+    jle L_ir8777_51_1
     mov rsi, 1
     xor edi, edi
     align 32
-L_ir8776_55:
+L_ir8777_55:
     movzx r9, byte [r8]
 ;@
     cmp r9, 48
-    jl L_ir8776_57
-L_ir8776_115:
+    jl L_ir8777_57
+L_ir8777_115:
 ;@
     cmp r9, 57
-    jg L_ir8776_57
-L_ir8776_56:
+    jg L_ir8777_57
+L_ir8777_56:
     lea rdi, [rdi + rdi*4]
     shl rdi, 1
     add r9, -48
@@ -1176958,23 +1177394,23 @@ L_ir8776_56:
     movzx r9, byte [r8]
 ;@
     cmp r9, 48
-    jge L_ir8776_115
-L_ir8776_57:
+    jge L_ir8777_115
+L_ir8777_57:
     lea rax, [r8 + 1]
     cmp r9, 32
     mov r9, r8
     cmove r9, rax
     xor r8d, r8d
-L_ir8776_61:
+L_ir8777_61:
     movzx rax, byte [r9]
 ;@
     cmp rax, 48
-    jl L_ir8776_63
-L_ir8776_116:
+    jl L_ir8777_63
+L_ir8777_116:
 ;@
     cmp rax, 57
-    jg L_ir8776_63
-L_ir8776_62:
+    jg L_ir8777_63
+L_ir8777_62:
     lea r8, [r8 + r8*4]
     shl r8, 1
     add rax, -48
@@ -1176983,42 +1177419,42 @@ L_ir8776_62:
     movzx rax, byte [r9]
 ;@
     cmp rax, 48
-    jge L_ir8776_116
-L_ir8776_63:
+    jge L_ir8777_116
+L_ir8777_63:
     lea rdx, [r9 + 1]
     cmp rax, 32
     mov rax, r9
     cmove rax, rdx
 ;@
     cmp [rel pi_2dchanged_global], r8
-    jl L_ir8776_68
+    jl L_ir8777_68
     mov rsi, rdi
-L_ir8776_68:
+L_ir8777_68:
     add rcx, -1
     mov r8, rax
     mov rdi, 0
 ;@
-    jne L_ir8776_55
-L_ir8776_52:
+    jne L_ir8777_55
+L_ir8777_52:
     test r10, r10
-    je L_ir8776_70
-L_ir8776_69:
+    je L_ir8777_70
+L_ir8777_69:
     mov rcx, rsi
     cmp rcx, r10
     cmovg rcx, r10
     test rsi, rsi
     mov rsi, r10
     cmovne rsi, rcx
-L_ir8776_70:
+L_ir8777_70:
     test rsi, rsi
-    je L_ir8776_75
-L_ir8776_74:
+    je L_ir8777_75
+L_ir8777_74:
     test rsi, rsi
-    jle L_ir8776_74_1
+    jle L_ir8777_74_1
     mov r8, rsi
     xor r9d, r9d
     align 32
-L_ir8776_76:
+L_ir8777_76:
     mov rdi, [rsp + 8]
     add rdi, r9
     mov rcx, [rsp + 0]
@@ -1177027,60 +1177463,60 @@ L_ir8776_76:
     call wr_index_of_byte
 ;@
     test rax, rax
-    jge L_ir8776_79
+    jge L_ir8777_79
     mov r9, [rsp + 0]
 ;@
-    jmp L_ir8776_80
-L_ir8776_79:
+    jmp L_ir8777_80
+L_ir8777_79:
     add rax, r9
     lea r9, [rax + 1]
 ;@
     add r8, -1
-    jne L_ir8776_76
-L_ir8776_80:
+    jne L_ir8777_76
+L_ir8777_80:
     cmp r14, r9
     cmovg r14, r9
-L_ir8776_75:
+L_ir8777_75:
     add r14, [rsp + 8]
     cmp r14, [rsp + 8]
-    jle L_ir8776_75_1
+    jle L_ir8777_75_1
     align 32
-L_ir8776_82:
+L_ir8777_82:
     lea rcx, [r14 - 1]
     cmp byte [rcx], 10
 ;@
-    je L_ir8776_85
-L_ir8776_84:
+    je L_ir8777_85
+L_ir8777_84:
 ;@
     cmp rcx, [rsp + 8]
-    jg L_ir8776_84_0
+    jg L_ir8777_84_0
     add r12, 32
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8776_85:
+L_ir8777_85:
     cmp r14, [rsp + 8]
-    jle L_ir8776_85_1
+    jle L_ir8777_85_1
     mov rbx, r14
     align 16
-L_ir8776_86:
+L_ir8777_86:
     lea rcx, [rbx - 1]
 ;@
     cmp rcx, [rsp + 8]
-    jle L_ir8776_86_1
+    jle L_ir8777_86_1
     align 32
-L_ir8776_89:
+L_ir8777_89:
     lea rsi, [rcx - 1]
     cmp byte [rsi], 10
 ;@
-    je L_ir8776_89_1
-L_ir8776_91:
+    je L_ir8777_89_1
+L_ir8777_91:
 ;@
     cmp rsi, [rsp + 8]
-    jg L_ir8776_91_0
+    jg L_ir8777_91_0
     mov r14, rsi
-L_ir8776_90:
+L_ir8777_90:
     mov rdi, rbx
     sub rdi, r14
     mov [rsp + 0], rdi
@@ -1177089,37 +1177525,37 @@ L_ir8776_90:
     mov rdi, [rsp + 0]
 ;@
     test rax, rax
-    je L_ir8776_93
-L_ir8776_92:
+    je L_ir8777_93
+L_ir8777_92:
 ;@
     cmp r14, [rsp + 8]
-    jle L_ir8776_104
-L_ir8776_95:
+    jle L_ir8777_104
+L_ir8777_95:
     lea rcx, [r14 - 1]
 ;@
     cmp rcx, [rsp + 8]
-    jle L_ir8776_95_1
+    jle L_ir8777_95_1
     align 32
-L_ir8776_98:
+L_ir8777_98:
     lea rsi, [rcx - 1]
     cmp byte [rsi], 10
 ;@
-    je L_ir8776_98_1
-L_ir8776_100:
+    je L_ir8777_98_1
+L_ir8777_100:
     cmp rsi, [rsp + 8]
     mov rcx, rsi
 ;@
-    jg L_ir8776_98
-L_ir8776_99:
+    jg L_ir8777_98
+L_ir8777_99:
     movzx rcx, byte [rsi]
 ;@
     cmp rcx, 10
-    je L_ir8776_104
-L_ir8776_117:
+    je L_ir8777_104
+L_ir8777_117:
 ;@
     cmp rcx, 35
-    je L_ir8776_104
-L_ir8776_102:
+    je L_ir8777_104
+L_ir8777_102:
     mov rcx, r14
     sub rcx, rsi
     mov rdi, rcx
@@ -1177127,8 +1177563,8 @@ L_ir8776_102:
     mov rdi, [rsp + 0]
 ;@
     test rax, rax
-    je L_ir8776_102_1
-L_ir8776_104:
+    je L_ir8777_102_1
+L_ir8777_104:
     sub rbx, [rsp + 8]
     mov [rel pi_2draw_2dlen_global], rbx
     mov rcx, r14
@@ -1177154,12 +1177590,12 @@ L_ir8776_104:
     mov r14, [rel pi_2dplace_global]
 ;@
     cmp r14, 15
-    jle L_ir8776_106
-L_ir8776_105:
+    jle L_ir8777_106
+L_ir8777_105:
     mov rdi, r14
     shr rdi, 4
     call wr_tb_2dhex
-L_ir8776_106:
+L_ir8777_106:
     and r14, 15
     lea rcx, [r14 + 48]
     lea rsi, [r14 + 87]
@@ -1177184,93 +1177620,93 @@ L_ir8776_106:
     pop r14
     pop rbx
     ret
-L_ir8776_93:
+L_ir8777_93:
 ;@
     cmp r14, [rsp + 8]
-    jg L_ir8776_93_0
+    jg L_ir8777_93_0
     add r12, 32
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8776_8_1:
+L_ir8777_8_1:
     mov rcx, [rsp + 16]
-    jmp L_ir8776_11
-L_ir8776_21_1:
+    jmp L_ir8777_11
+L_ir8777_21_1:
     mov rdx, r8
-    jmp L_ir8776_33
-L_ir8776_33_1:
+    jmp L_ir8777_33
+L_ir8777_33_1:
     xor esi, esi
-    jmp L_ir8776_35
-L_ir8776_34_1:
+    jmp L_ir8777_35
+L_ir8777_34_1:
     mov rdx, r9
-    jmp L_ir8776_35
-L_ir8776_114_1:
+    jmp L_ir8777_35
+L_ir8777_114_1:
     mov rdx, r9
-    jmp L_ir8776_35
-L_ir8776_38_1:
+    jmp L_ir8777_35
+L_ir8777_38_1:
     xor eax, eax
-    jmp L_ir8776_44
-L_ir8776_44_1:
+    jmp L_ir8777_44
+L_ir8777_44_1:
     mov rdx, r9
-    jmp L_ir8776_35
-L_ir8776_49_1:
+    jmp L_ir8777_35
+L_ir8777_49_1:
     xor esi, esi
-    jmp L_ir8776_52
-L_ir8776_51_1:
+    jmp L_ir8777_52
+L_ir8777_51_1:
     mov rsi, 1
-    jmp L_ir8776_52
-L_ir8776_74_1:
+    jmp L_ir8777_52
+L_ir8777_74_1:
     xor r9d, r9d
-    jmp L_ir8776_80
-L_ir8776_75_1:
+    jmp L_ir8777_80
+L_ir8777_75_1:
     add r12, 32
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8776_84_0:
+L_ir8777_84_0:
     mov r14, rcx
-    jmp L_ir8776_82
-L_ir8776_85_1:
+    jmp L_ir8777_82
+L_ir8777_85_1:
     add r12, 32
     add rsp, 88
     pop r14
     pop rbx
     ret
-L_ir8776_86_1:
+L_ir8777_86_1:
     mov r14, rcx
-    jmp L_ir8776_90
-L_ir8776_89_1:
+    jmp L_ir8777_90
+L_ir8777_89_1:
     mov r14, rcx
-    jmp L_ir8776_90
-L_ir8776_91_0:
+    jmp L_ir8777_90
+L_ir8777_91_0:
     mov rcx, rsi
-    jmp L_ir8776_89
-L_ir8776_95_1:
+    jmp L_ir8777_89
+L_ir8777_95_1:
     mov rsi, rcx
-    jmp L_ir8776_99
-L_ir8776_98_1:
+    jmp L_ir8777_99
+L_ir8777_98_1:
     mov rsi, rcx
-    jmp L_ir8776_99
-L_ir8776_102_1:
+    jmp L_ir8777_99
+L_ir8777_102_1:
     mov rbx, r14
-    jmp L_ir8776_86
-L_ir8776_93_0:
+    jmp L_ir8777_86
+L_ir8777_93_0:
     mov rbx, r14
-    jmp L_ir8776_86
+    jmp L_ir8777_86
 wr_pi_2dfirst_2dchanged:
     push rbx
     push r14
     sub rsp, 16
     mov rbx, rdi
-L_ir8777_0:
+L_ir8778_0:
     cmp rsi, rbx
-    jge L_ir8777_0_1
+    jge L_ir8778_0_1
     mov r14, rsi
     xor r8d, r8d
     align 16
-L_ir8777_2:
+L_ir8778_2:
     mov rcx, rbx
     sub rcx, r14
     mov rax, 10
@@ -1177278,17 +1177714,17 @@ L_ir8777_2:
     call wr_index_of_byte
 ;@
     test rax, rax
-    jge L_ir8777_5
+    jge L_ir8778_5
     mov rax, -1
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8777_5:
+L_ir8778_5:
 ;@
     test r8, r8
-    je L_ir8777_7
-L_ir8777_6:
+    je L_ir8778_7
+L_ir8778_6:
     mov [rsp + 0], r8
     mov [rsp + 8], rax
     mov rdi, rax
@@ -1177299,25 +1177735,25 @@ L_ir8777_6:
     mov rax, [rsp + 8]
 ;@
     cmp rcx, 1
-    je L_ir8777_7
+    je L_ir8778_7
     mov rax, r8
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8777_7:
+L_ir8778_7:
     add rax, 1
     add r14, rax
     add r8, 1
 ;@
     cmp r14, rbx
-    jl L_ir8777_2
+    jl L_ir8778_2
     mov rax, -1
     add rsp, 16
     pop r14
     pop rbx
     ret
-L_ir8777_0_1:
+L_ir8778_0_1:
     mov rax, -1
     add rsp, 16
     pop r14
@@ -1177329,22 +1177765,22 @@ wr_pi_2dread:
     sub rsp, 8
     mov rbx, rdi
     mov r14, rsi
-L_ir8778_0:
+L_ir8779_0:
     mov rcx, [rel pi_2don_global]
     test rcx, rcx
-    je L_ir8778_2
-L_ir8778_1:
+    je L_ir8779_2
+L_ir8779_1:
     mov rcx, [rel pi_2draw_2dend_global]
     mov rsi, [rel pi_2draw_2droom_global]
     mov rdi, rbx
     sub rdi, r14
     lea r8, [rsi - 1]
     cmp rdi, r8
-    jge L_ir8778_3
-L_ir8778_4:
+    jge L_ir8779_3
+L_ir8779_4:
     cmp rbx, rcx
-    jge L_ir8778_8
-L_ir8778_7:
+    jge L_ir8779_8
+L_ir8779_7:
     sub rcx, rbx
     mov [rsp + 0], rsi
     xor edi, edi
@@ -1177352,12 +1177788,12 @@ L_ir8778_7:
     mov rdx, rbx
     call wr_fill_2dbytes
     mov rsi, [rsp + 0]
-L_ir8778_8:
+L_ir8779_8:
     add rsi, r14
     mov [rel l2s_vars + 136], rsi
     mov [rel pi_2draw_2dend1_global], rbx
-    jmp L_ir8778_9
-L_ir8778_2:
+    jmp L_ir8779_9
+L_ir8779_2:
     mov [rel pi_2draw_global], r14
     mov [rel pi_2draw_2dend_global], rbx
     mov rcx, rbx
@@ -1177375,11 +1177811,11 @@ L_ir8778_2:
     mov [rel l2s_vars + 136], rcx
     sub rcx, r14
     mov [rel pi_2draw_2droom_global], rcx
-L_ir8778_9:
+L_ir8779_9:
     mov rcx, [rel pi_2don_global]
     test rcx, rcx
-    je L_ir8778_11
-L_ir8778_10:
+    je L_ir8779_11
+L_ir8779_10:
     mov rcx, [rel pi_2dains_global]
     mov rsi, [rel l2s_vars + 3920]
     sub rsi, rcx
@@ -1177394,8 +1177830,8 @@ L_ir8778_10:
     mov [rel pi_2daside_global], rax
     mov rcx, [rel l2s_vars + 3912]
     test rcx, rcx
-    je L_ir8778_13
-L_ir8778_12:
+    je L_ir8779_13
+L_ir8779_12:
     mov rcx, [rel pi_2dains_global]
     shl rcx, 4
     mov rsi, rcx
@@ -1177403,9 +1177839,9 @@ L_ir8778_12:
     imul rcx, qword [rel pi_2dnaside_global], 16
     mov rdi, [rel pi_2daside_global]
     call wr_memmove
-L_ir8778_13:
+L_ir8779_13:
     mov qword [rel l2s_vars + 3920], 0
-L_ir8778_11:
+L_ir8779_11:
     mov qword [rel pi_2dasked_global], 1
     mov rdi, rbx
     sub rdi, r14
@@ -1177414,21 +1177850,21 @@ L_ir8778_11:
     pop r14
     pop rbx
     jmp wr_pi_2dchoose
-L_ir8778_3:
+L_ir8779_3:
     mov rcx, [rel pi_2dpath_global]
     test rcx, rcx
-    je L_ir8778_6
-L_ir8778_5:
+    je L_ir8779_6
+L_ir8779_5:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8778_6:
+L_ir8779_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1177458,39 +1177894,39 @@ L_ir8778_6:
     mov eax, 231
     syscall
 wr_pi_2dnamed:
-L_ir8779_0:
+L_ir8780_0:
     mov qword [rel pi_2dasked_global], 0
     mov rcx, [rel pi_2don_global]
     test rcx, rcx
-    je L_ir8779_2
-L_ir8779_1:
+    je L_ir8780_2
+L_ir8780_1:
     mov rcx, [rel pi_2dstart_global]
     mov r8, [rel pi_2dunits0_global]
     cmp [rel pi_2dunits_global], r8
-    jne L_ir8779_3
-L_ir8779_21:
+    jne L_ir8780_3
+L_ir8780_21:
     cmp rsi, rcx
-    jne L_ir8779_3
+    jne L_ir8780_3
     push rbx
     push r14
     sub rsp, 8
     mov rbx, rsi
     mov r14, rdi
-L_ir8779_4:
+L_ir8780_4:
     cmp [rel pi_2draw_global], rbx
-    je L_ir8779_8
-L_ir8779_7:
+    je L_ir8780_8
+L_ir8780_7:
     mov rcx, [rel pi_2dend_global]
     mov rsi, [rel pi_2droom_global]
     mov rdi, r14
     sub rdi, rbx
     lea r8, [rsi - 1]
     cmp rdi, r8
-    jge L_ir8779_9
-L_ir8779_10:
+    jge L_ir8780_9
+L_ir8780_10:
     cmp r14, rcx
-    jge L_ir8779_14
-L_ir8779_13:
+    jge L_ir8780_14
+L_ir8780_13:
     sub rcx, r14
     mov [rsp + 0], rsi
     xor edi, edi
@@ -1177498,17 +1177934,17 @@ L_ir8779_13:
     mov rdx, r14
     call wr_fill_2dbytes
     mov rsi, [rsp + 0]
-L_ir8779_14:
+L_ir8780_14:
     add rbx, rsi
     mov [rel l2s_vars + 136], rbx
-L_ir8779_8:
+L_ir8780_8:
     mov [rel pi_2dend1_global], r14
     mov rcx, [rel l2s_vars + 3920]
     mov [rel pi_2dains_global], rcx
     mov rcx, [rel pi_2dnaside_global]
     test rcx, rcx
-    je L_ir8779_16
-L_ir8779_15:
+    je L_ir8780_16
+L_ir8780_15:
     mov rcx, [rel l2s_vars + 3920]
     shl rcx, 4
     mov rdi, rcx
@@ -1177516,7 +1177952,7 @@ L_ir8779_15:
     imul rcx, qword [rel pi_2dnaside_global], 16
     mov rsi, [rel pi_2daside_global]
     call wr_memmove
-L_ir8779_16:
+L_ir8780_16:
     mov rsi, [rel pi_2dnaside_global]
     add [rel l2s_vars + 3920], rsi
     mov rdi, [rel pi_2daside_global]
@@ -1177524,7 +1177960,7 @@ L_ir8779_16:
     pop r14
     pop rbx
     jmp wr_hfree
-L_ir8779_2:
+L_ir8780_2:
     mov [rel pi_2dstart_global], rsi
     mov [rel pi_2dend_global], rdi
     mov rcx, [rel l2s_vars + 3920]
@@ -1177534,11 +1177970,11 @@ L_ir8779_2:
     movzx rcx, r11b
     mov [rel pi_2dtold_2dreading_global], rcx
     cmp [rel pi_2draw_global], rsi
-    jne L_ir8779_19
-L_ir8779_18:
+    jne L_ir8780_19
+L_ir8780_18:
     mov rcx, [rel pi_2draw_2droom_global]
-    jmp L_ir8779_20
-L_ir8779_19:
+    jmp L_ir8780_20
+L_ir8780_19:
     mov rcx, rdi
     sub rcx, rsi
     mov rax, rcx
@@ -1177553,14 +1177989,14 @@ L_ir8779_19:
     and rcx, -4096
     mov [rel l2s_vars + 136], rcx
     sub rcx, rsi
-L_ir8779_20:
+L_ir8780_20:
     mov [rel pi_2droom_global], rcx
     ret
-L_ir8779_3:
+L_ir8780_3:
     mov rcx, [rel pi_2dpath_global]
     test rcx, rcx
-    je L_ir8779_3_1
-L_ir8779_5:
+    je L_ir8780_3_1
+L_ir8780_5:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
@@ -1177570,10 +1178006,10 @@ L_ir8779_5:
     push rbx
     push r14
     sub rsp, 8
-L_ir8779_6:
+L_ir8780_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1177602,21 +1178038,21 @@ L_ir8779_6:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8779_9:
+L_ir8780_9:
     mov rcx, [rel pi_2dpath_global]
     test rcx, rcx
-    je L_ir8779_12
-L_ir8779_11:
+    je L_ir8780_12
+L_ir8780_11:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8779_12:
+L_ir8780_12:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1177645,50 +1178081,50 @@ L_ir8779_12:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8779_3_1:
+L_ir8780_3_1:
     push rbx
     push r14
     sub rsp, 8
-    jmp L_ir8779_6
+    jmp L_ir8780_6
 wr_pi_2dparsed:
-L_ir8782_0:
+L_ir8783_0:
     mov qword [rel pi_2dat_global], 0
     mov qword [rel pi_2dat_2dlast_global], 0
     mov qword [rel pi_2dfar_global], 0
     mov qword [rel pi_2dlooked_global], 0
     mov rcx, [rel pi_2don_global]
     test rcx, rcx
-    je L_ir8782_2
-L_ir8782_1:
+    je L_ir8783_2
+L_ir8783_1:
     mov rcx, [rel pi_2dlines_global]
     mov rsi, [rel pi_2dflags_global]
     mov rdi, [rel pi_2dflags0_global]
     test rcx, rcx
-    jne L_ir8782_3
-L_ir8782_45:
+    jne L_ir8783_3
+L_ir8783_45:
     cmp rsi, rdi
-    je L_ir8782_7
-    jmp L_ir8782_3
-L_ir8782_2:
+    je L_ir8783_7
+    jmp L_ir8783_3
+L_ir8783_2:
     mov qword [rel pi_2dbase_global], 0
     mov rcx, [rel pi_2dlines_global]
-L_ir8782_7:
+L_ir8783_7:
     mov rsi, [rel l2s_vars + 1616]
     test rcx, rcx
-    jne L_ir8782_8
-L_ir8782_46:
+    jne L_ir8783_8
+L_ir8783_46:
     test rsi, rsi
-    jl L_ir8782_46_1
-L_ir8782_8:
-    lea rcx, [rel S7487]
+    jl L_ir8783_46_1
+L_ir8783_8:
+    lea rcx, [rel S7489]
     mov rsi, [rel pi_2dtells_global]
     test rsi, rsi
-    je L_ir8782_8_1
+    je L_ir8783_8_1
     push rbx
     push r14
     sub rsp, 8
     mov rsi, rcx
-L_ir8782_11:
+L_ir8783_11:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1177718,22 +1178154,22 @@ L_ir8782_11:
     pop r14
     pop rbx
     ret
-L_ir8782_46_1:
+L_ir8783_46_1:
     push rbx
     push r14
     sub rsp, 8
-L_ir8782_9:
+L_ir8783_9:
     mov rcx, [rel pi_2dline_global]
     mov rsi, [rel pi_2draw_2dlen1_global]
     test rcx, rcx
-    jne L_ir8782_14
-L_ir8782_47:
+    jne L_ir8783_14
+L_ir8783_47:
     test rsi, rsi
-    jne L_ir8782_14
-L_ir8782_13:
+    jne L_ir8783_14
+L_ir8783_13:
     mov rsi, [rel pi_2dfirst_3f_global]
-    lea rdi, [rel S7488]
-    lea r8, [rel S7489]
+    lea rdi, [rel S7490]
+    lea r8, [rel S7491]
     test rsi, rsi
     cmove rdi, r8
     test rsi, rsi
@@ -1177742,8 +1178178,8 @@ L_ir8782_13:
     cmovne r10, r15
     mov rsi, [rel pi_2dtells_global]
     test rsi, rsi
-    je L_ir8782_14
-L_ir8782_19:
+    je L_ir8783_14
+L_ir8783_19:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1177771,21 +1178207,21 @@ L_ir8782_19:
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
     mov rcx, [rel pi_2dline_global]
-L_ir8782_14:
+L_ir8783_14:
     mov rbx, [rel l2s_vars]
     mov rdi, [rel l2s_vars + 8]
     mov r14, rdi
     sub r14, rbx
     test rcx, rcx
-    je L_ir8782_22
-L_ir8782_21:
+    je L_ir8783_22
+L_ir8783_21:
     mov rcx, [rel pi_2dline_global]
     test rcx, rcx
-    jle L_ir8782_21_1
+    jle L_ir8783_21_1
     mov r8, rcx
     xor r9d, r9d
     align 32
-L_ir8782_23:
+L_ir8783_23:
     lea rdi, [rbx + r9]
     mov rcx, r14
     sub rcx, r9
@@ -1177793,57 +1178229,57 @@ L_ir8782_23:
     call wr_index_of_byte
 ;@
     test rax, rax
-    jge L_ir8782_26
+    jge L_ir8783_26
     mov r9, r14
 ;@
-    jmp L_ir8782_27
-L_ir8782_26:
+    jmp L_ir8783_27
+L_ir8783_26:
     add rax, r9
     lea r9, [rax + 1]
 ;@
     add r8, -1
-    jne L_ir8782_23
-L_ir8782_27:
+    jne L_ir8783_23
+L_ir8783_27:
     add r9, rbx
     mov [rel pi_2dfar_global], r9
     mov rcx, -1
     add rcx, qword [rel pi_2dfar_global]
     cmp rcx, rbx
-    jle L_ir8782_30
+    jle L_ir8783_30
     align 32
-L_ir8782_29:
+L_ir8783_29:
     lea rsi, [rcx - 1]
     cmp byte [rsi], 10
 ;@
-    je L_ir8782_30
-L_ir8782_31:
+    je L_ir8783_30
+L_ir8783_31:
 ;@
     cmp rsi, rbx
-    jg L_ir8782_31_0
+    jg L_ir8783_31_0
     mov rcx, rsi
-L_ir8782_30:
+L_ir8783_30:
     mov [rel pi_2dtarget_2dlast_global], rcx
     mov rcx, [rel pi_2dtarget_2dlast_global]
     cmp rcx, rbx
-    jle L_ir8782_35
+    jle L_ir8783_35
     align 16
-L_ir8782_34:
+L_ir8783_34:
     add rcx, -1
 ;@
     cmp rcx, rbx
-    jle L_ir8782_38
+    jle L_ir8783_38
     align 32
-L_ir8782_37:
+L_ir8783_37:
     lea rsi, [rcx - 1]
     cmp byte [rsi], 10
 ;@
-    je L_ir8782_38
-L_ir8782_39:
+    je L_ir8783_38
+L_ir8783_39:
 ;@
     cmp rsi, rbx
-    jg L_ir8782_39_0
+    jg L_ir8783_39_0
     mov rcx, rsi
-L_ir8782_38:
+L_ir8783_38:
     mov rdi, [rel pi_2dfar_global]
     mov [rsp + 0], rcx
     mov rsi, rcx
@@ -1177851,14 +1178287,14 @@ L_ir8782_38:
     mov rcx, [rsp + 0]
 ;@
     cmp [rel pi_2dtarget_2dlast_global], rax
-    jg L_ir8782_35
-L_ir8782_41:
+    jg L_ir8783_35
+L_ir8783_41:
 ;@
     cmp rcx, rbx
-    jg L_ir8782_34
-L_ir8782_35:
+    jg L_ir8783_34
+L_ir8783_35:
     mov [rel pi_2dat_2dlast_global], rcx
-L_ir8782_22:
+L_ir8783_22:
     cmp qword [rel pi_2don_global], 0
     sete r11b
     movzx rcx, r11b
@@ -1177874,14 +1178310,14 @@ L_ir8782_22:
     setg r11b
     movzx r8, r11b
     test rsi, rsi
-    je L_ir8782_43
-L_ir8782_48:
+    je L_ir8783_43
+L_ir8783_48:
     test rcx, rcx
-    jne L_ir8782_42
-L_ir8782_49:
+    jne L_ir8783_42
+L_ir8783_49:
     test r8, r8
-    je L_ir8782_43
-L_ir8782_42:
+    je L_ir8783_43
+L_ir8783_42:
     mov rdi, r14
     mov rsi, rbx
     call wr_pi_2dscan
@@ -1177893,7 +1178329,7 @@ L_ir8782_42:
     pop r14
     pop rbx
     ret
-L_ir8782_43:
+L_ir8783_43:
     mov rcx, [rel pi_2dat_2dlast_global]
     mov [rel pi_2dat_global], rcx
     mov rcx, [rel pi_2dtarget_2dlast_global]
@@ -1177904,11 +1178340,11 @@ L_ir8782_43:
     pop r14
     pop rbx
     ret
-L_ir8782_3:
+L_ir8783_3:
     mov rcx, [rel pi_2dpath_global]
     test rcx, rcx
-    je L_ir8782_3_1
-L_ir8782_5:
+    je L_ir8783_3_1
+L_ir8783_5:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
@@ -1177918,10 +1178354,10 @@ L_ir8782_5:
     push rbx
     push r14
     sub rsp, 8
-L_ir8782_6:
+L_ir8783_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1177950,24 +1178386,24 @@ L_ir8782_6:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8782_8_1:
+L_ir8783_8_1:
     ret
-L_ir8782_21_1:
+L_ir8783_21_1:
     xor r9d, r9d
-    jmp L_ir8782_27
-L_ir8782_31_0:
+    jmp L_ir8783_27
+L_ir8783_31_0:
     mov rcx, rsi
-    jmp L_ir8782_29
-L_ir8782_39_0:
+    jmp L_ir8783_29
+L_ir8783_39_0:
     mov rcx, rsi
-    jmp L_ir8782_37
-L_ir8782_3_1:
+    jmp L_ir8783_37
+L_ir8783_3_1:
     push rbx
     push r14
     sub rsp, 8
-    jmp L_ir8782_6
+    jmp L_ir8783_6
 wr_pi_2damount:
-L_ir8784_0:
+L_ir8785_0:
     mov rcx, [rel pi_2droom_global]
     mov rsi, rcx
     add rsi, qword [rel pi_2dstart_global]
@@ -1177982,7 +1178418,7 @@ wr_pi_2dhere:
     push rbx
     push r14
     sub rsp, 8
-L_ir8785_0:
+L_ir8786_0:
     mov rdi, [rel pi_2dend_global]
     mov rsi, [rel l2s_vars]
     call wr_pi_2dskip
@@ -1177991,22 +1178427,22 @@ L_ir8785_0:
     mov rsi, [rel pi_2dtarget_global]
     call wr_pi_2dskip
     cmp rbx, rax
-    jge L_ir8785_2
+    jge L_ir8786_2
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8785_2:
+L_ir8786_2:
     cmp rbx, rax
-    je L_ir8785_4
-L_ir8785_3:
-    lea rbx, [rel S7490]
+    je L_ir8786_4
+L_ir8786_3:
+    lea rbx, [rel S7492]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_18
-L_ir8785_6:
+    je L_ir8786_18
+L_ir8786_6:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178016,8 +1178452,8 @@ L_ir8785_6:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8785_9
-L_ir8785_8:
+    jne L_ir8786_9
+L_ir8786_8:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178025,20 +1178461,20 @@ L_ir8785_8:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8785_10
-L_ir8785_9:
+    jmp L_ir8786_10
+L_ir8786_9:
     test rcx, rcx
-    jge L_ir8785_12
-L_ir8785_11:
+    jge L_ir8786_12
+L_ir8786_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8785_12:
+L_ir8786_12:
     cmp rcx, 9
-    jle L_ir8785_14
-L_ir8785_13:
+    jle L_ir8786_14
+L_ir8786_13:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178046,7 +1178482,7 @@ L_ir8785_13:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8785_14:
+L_ir8786_14:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178062,7 +1178498,7 @@ L_ir8785_14:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8785_10:
+L_ir8786_10:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178081,8 +1178517,8 @@ L_ir8785_10:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_17
-L_ir8785_16:
+    je L_ir8786_17
+L_ir8786_16:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178108,25 +1178544,25 @@ L_ir8785_16:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8785_17:
+L_ir8786_17:
     mov [rel l2s_vars + 728], r14
-    jmp L_ir8785_18
-L_ir8785_4:
+    jmp L_ir8786_18
+L_ir8786_4:
     mov rcx, [rel pi_2dlast_global]
     mov rsi, [rel pi_2dtwice_global]
     test rcx, rcx
-    je L_ir8785_20
-L_ir8785_52:
+    je L_ir8786_20
+L_ir8786_52:
     test rsi, rsi
-    jne L_ir8785_20
-L_ir8785_19:
-    lea rbx, [rel S7491]
+    jne L_ir8786_20
+L_ir8786_19:
+    lea rbx, [rel S7493]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_18
-L_ir8785_22:
+    je L_ir8786_18
+L_ir8786_22:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178136,8 +1178572,8 @@ L_ir8785_22:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8785_25
-L_ir8785_24:
+    jne L_ir8786_25
+L_ir8786_24:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178145,20 +1178581,20 @@ L_ir8785_24:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8785_26
-L_ir8785_25:
+    jmp L_ir8786_26
+L_ir8786_25:
     test rcx, rcx
-    jge L_ir8785_28
-L_ir8785_27:
+    jge L_ir8786_28
+L_ir8786_27:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8785_28:
+L_ir8786_28:
     cmp rcx, 9
-    jle L_ir8785_30
-L_ir8785_29:
+    jle L_ir8786_30
+L_ir8786_29:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178166,7 +1178602,7 @@ L_ir8785_29:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8785_30:
+L_ir8786_30:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178182,7 +1178618,7 @@ L_ir8785_30:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8785_26:
+L_ir8786_26:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178201,8 +1178637,8 @@ L_ir8785_26:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_33
-L_ir8785_32:
+    je L_ir8786_33
+L_ir8786_32:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178228,24 +1178664,24 @@ L_ir8785_32:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8785_33:
+L_ir8786_33:
     mov [rel l2s_vars + 728], r14
-    jmp L_ir8785_18
-L_ir8785_20:
+    jmp L_ir8786_18
+L_ir8786_20:
     mov rsi, [rel pi_2dlooked_global]
     test rcx, rcx
-    je L_ir8785_35
-L_ir8785_53:
+    je L_ir8786_35
+L_ir8786_53:
     test rsi, rsi
-    je L_ir8785_35
-L_ir8785_34:
-    lea rbx, [rel S7492]
+    je L_ir8786_35
+L_ir8786_34:
+    lea rbx, [rel S7494]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_18
-L_ir8785_37:
+    je L_ir8786_18
+L_ir8786_37:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178255,8 +1178691,8 @@ L_ir8785_37:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8785_40
-L_ir8785_39:
+    jne L_ir8786_40
+L_ir8786_39:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178264,20 +1178700,20 @@ L_ir8785_39:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8785_41
-L_ir8785_40:
+    jmp L_ir8786_41
+L_ir8786_40:
     test rcx, rcx
-    jge L_ir8785_43
-L_ir8785_42:
+    jge L_ir8786_43
+L_ir8786_42:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8785_43:
+L_ir8786_43:
     cmp rcx, 9
-    jle L_ir8785_45
-L_ir8785_44:
+    jle L_ir8786_45
+L_ir8786_44:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178285,7 +1178721,7 @@ L_ir8785_44:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8785_45:
+L_ir8786_45:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178301,7 +1178737,7 @@ L_ir8785_45:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8785_41:
+L_ir8786_41:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178320,8 +1178756,8 @@ L_ir8785_41:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8785_48
-L_ir8785_47:
+    je L_ir8786_48
+L_ir8786_47:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178347,23 +1178783,23 @@ L_ir8785_47:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8785_48:
+L_ir8786_48:
     mov [rel l2s_vars + 728], r14
-    jmp L_ir8785_18
-L_ir8785_35:
+    jmp L_ir8786_18
+L_ir8786_35:
     call wr_pi_2dsave
-L_ir8785_18:
+L_ir8786_18:
     mov rcx, [rel pi_2dlast_global]
     test rcx, rcx
-    je L_ir8785_50
-L_ir8785_49:
+    je L_ir8786_50
+L_ir8786_49:
     mov qword [rel pi_2dat_global], 0
     mov qword [rel pi_2dfar_global], 0
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8785_50:
+L_ir8786_50:
     mov rcx, [rel pi_2dat_2dlast_global]
     mov [rel pi_2dat_global], rcx
     mov rcx, [rel pi_2dtarget_2dlast_global]
@@ -1178378,7 +1178814,7 @@ wr_pi_2dtext_2dhash:
     push r14
     sub rsp, 8
     mov r14, rsi
-L_ir8786_0:
+L_ir8787_0:
     mov [r12 + -8], r14
     mov rcx, rdi
     and rcx, -8
@@ -1178401,7 +1178837,7 @@ wr_pi_2dsave:
     push rbx
     push r14
     sub rsp, 8
-L_ir8787_0:
+L_ir8788_0:
     mov rcx, [rel pi_2droom_global]
     mov rsi, rcx
     add rsi, qword [rel pi_2dstart_global]
@@ -1178412,15 +1178848,15 @@ L_ir8787_0:
     sub rdi, rsi
     add rcx, rdi
     cmp rcx, 200000
-    jge L_ir8787_2
-L_ir8787_1:
-    lea rbx, [rel S7493]
+    jge L_ir8788_2
+L_ir8788_1:
+    lea rbx, [rel S7495]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_1_1
-L_ir8787_4:
+    je L_ir8788_1_1
+L_ir8788_4:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178430,8 +1178866,8 @@ L_ir8787_4:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_7
-L_ir8787_6:
+    jne L_ir8788_7
+L_ir8788_6:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178439,20 +1178875,20 @@ L_ir8787_6:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_8
-L_ir8787_7:
+    jmp L_ir8788_8
+L_ir8788_7:
     test rcx, rcx
-    jge L_ir8787_10
-L_ir8787_9:
+    jge L_ir8788_10
+L_ir8788_9:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_10:
+L_ir8788_10:
     cmp rcx, 9
-    jle L_ir8787_12
-L_ir8787_11:
+    jle L_ir8788_12
+L_ir8788_11:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178460,7 +1178896,7 @@ L_ir8787_11:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_12:
+L_ir8788_12:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178476,7 +1178912,7 @@ L_ir8787_12:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_8:
+L_ir8788_8:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178495,8 +1178931,8 @@ L_ir8787_8:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_15
-L_ir8787_14:
+    je L_ir8788_15
+L_ir8788_14:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178522,13 +1178958,13 @@ L_ir8787_14:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_15:
+L_ir8788_15:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_2:
+L_ir8788_2:
     mov rcx, [rel pi_2droom_global]
     mov rsi, rcx
     add rsi, qword [rel pi_2dstart_global]
@@ -1178539,12 +1178975,12 @@ L_ir8787_2:
     sub rdi, rsi
     add rcx, rdi
     cmp [rel pi_2dbase_global], rcx
-    jne L_ir8787_17
+    jne L_ir8788_17
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_17:
+L_ir8788_17:
     mov rcx, [rel pi_2droom_global]
     mov rsi, rcx
     add rsi, qword [rel pi_2dstart_global]
@@ -1178556,15 +1178992,15 @@ L_ir8787_17:
     add rcx, rdi
     sub rcx, qword [rel pi_2dbase_global]
     cmp rcx, 100000
-    jge L_ir8787_19
-L_ir8787_18:
-    lea rbx, [rel S7494]
+    jge L_ir8788_19
+L_ir8788_18:
+    lea rbx, [rel S7496]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_18_1
-L_ir8787_21:
+    je L_ir8788_18_1
+L_ir8788_21:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178574,8 +1179010,8 @@ L_ir8787_21:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_24
-L_ir8787_23:
+    jne L_ir8788_24
+L_ir8788_23:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178583,20 +1179019,20 @@ L_ir8787_23:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_25
-L_ir8787_24:
+    jmp L_ir8788_25
+L_ir8788_24:
     test rcx, rcx
-    jge L_ir8787_27
-L_ir8787_26:
+    jge L_ir8788_27
+L_ir8788_26:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_27:
+L_ir8788_27:
     cmp rcx, 9
-    jle L_ir8787_29
-L_ir8787_28:
+    jle L_ir8788_29
+L_ir8788_28:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178604,7 +1179040,7 @@ L_ir8787_28:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_29:
+L_ir8788_29:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178620,7 +1179056,7 @@ L_ir8787_29:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_25:
+L_ir8788_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178639,8 +1179075,8 @@ L_ir8787_25:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_32
-L_ir8787_31:
+    je L_ir8788_32
+L_ir8788_31:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178666,28 +1179102,28 @@ L_ir8787_31:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_32:
+L_ir8788_32:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_19:
+L_ir8788_19:
     cmp qword [rel pi_2dchanged_global], 0
-    jl L_ir8787_34
-L_ir8787_33:
+    jl L_ir8788_34
+L_ir8788_33:
     mov rcx, [rel pi_2dchanged_global]
     mov rsi, [rel l2s_vars + 13992]
     cmp [rsi], rcx
-    jle L_ir8787_34
-L_ir8787_35:
-    lea rbx, [rel S7495]
+    jle L_ir8788_34
+L_ir8788_35:
+    lea rbx, [rel S7497]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_35_1
-L_ir8787_38:
+    je L_ir8788_35_1
+L_ir8788_38:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178697,8 +1179133,8 @@ L_ir8787_38:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_41
-L_ir8787_40:
+    jne L_ir8788_41
+L_ir8788_40:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178706,20 +1179142,20 @@ L_ir8787_40:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_42
-L_ir8787_41:
+    jmp L_ir8788_42
+L_ir8788_41:
     test rcx, rcx
-    jge L_ir8787_44
-L_ir8787_43:
+    jge L_ir8788_44
+L_ir8788_43:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_44:
+L_ir8788_44:
     cmp rcx, 9
-    jle L_ir8787_46
-L_ir8787_45:
+    jle L_ir8788_46
+L_ir8788_45:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178727,7 +1179163,7 @@ L_ir8787_45:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_46:
+L_ir8788_46:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178743,7 +1179179,7 @@ L_ir8787_46:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_42:
+L_ir8788_42:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178762,8 +1179198,8 @@ L_ir8787_42:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_49
-L_ir8787_48:
+    je L_ir8788_49
+L_ir8788_48:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178789,28 +1179225,28 @@ L_ir8787_48:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_49:
+L_ir8788_49:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_34:
+L_ir8788_34:
     mov rcx, [rel l2s_vars + 14032]
     mov rsi, [rel l2s_vars + 2024]
     test rcx, rcx
-    jne L_ir8787_50
-L_ir8787_118:
+    jne L_ir8788_50
+L_ir8788_118:
     test rsi, rsi
-    je L_ir8787_51
-L_ir8787_50:
-    lea rbx, [rel S7496]
+    je L_ir8788_51
+L_ir8788_50:
+    lea rbx, [rel S7498]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_50_1
-L_ir8787_53:
+    je L_ir8788_50_1
+L_ir8788_53:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178820,8 +1179256,8 @@ L_ir8787_53:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_56
-L_ir8787_55:
+    jne L_ir8788_56
+L_ir8788_55:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178829,20 +1179265,20 @@ L_ir8787_55:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_57
-L_ir8787_56:
+    jmp L_ir8788_57
+L_ir8788_56:
     test rcx, rcx
-    jge L_ir8787_59
-L_ir8787_58:
+    jge L_ir8788_59
+L_ir8788_58:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_59:
+L_ir8788_59:
     cmp rcx, 9
-    jle L_ir8787_61
-L_ir8787_60:
+    jle L_ir8788_61
+L_ir8788_60:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178850,7 +1179286,7 @@ L_ir8787_60:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_61:
+L_ir8788_61:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178866,7 +1179302,7 @@ L_ir8787_61:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_57:
+L_ir8788_57:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1178885,8 +1179321,8 @@ L_ir8787_57:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_64
-L_ir8787_63:
+    je L_ir8788_64
+L_ir8788_63:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1178912,24 +1179348,24 @@ L_ir8787_63:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_64:
+L_ir8788_64:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_51:
+L_ir8788_51:
     mov rcx, [rel pi_2dtold_2dreading_global]
     test rcx, rcx
-    je L_ir8787_66
-L_ir8787_65:
-    lea rbx, [rel S7497]
+    je L_ir8788_66
+L_ir8788_65:
+    lea rbx, [rel S7499]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_65_1
-L_ir8787_68:
+    je L_ir8788_65_1
+L_ir8788_68:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1178939,8 +1179375,8 @@ L_ir8787_68:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_71
-L_ir8787_70:
+    jne L_ir8788_71
+L_ir8788_70:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1178948,20 +1179384,20 @@ L_ir8787_70:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_72
-L_ir8787_71:
+    jmp L_ir8788_72
+L_ir8788_71:
     test rcx, rcx
-    jge L_ir8787_74
-L_ir8787_73:
+    jge L_ir8788_74
+L_ir8788_73:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_74:
+L_ir8788_74:
     cmp rcx, 9
-    jle L_ir8787_76
-L_ir8787_75:
+    jle L_ir8788_76
+L_ir8788_75:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178969,7 +1179405,7 @@ L_ir8787_75:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_76:
+L_ir8788_76:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1178985,7 +1179421,7 @@ L_ir8787_76:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_72:
+L_ir8788_72:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1179004,8 +1179440,8 @@ L_ir8787_72:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_79
-L_ir8787_78:
+    je L_ir8788_79
+L_ir8788_78:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1179031,24 +1179467,24 @@ L_ir8787_78:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_79:
+L_ir8788_79:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_66:
+L_ir8788_66:
     mov rcx, [rel l2s_vars + 13984]
     test rcx, rcx
-    je L_ir8787_81
-L_ir8787_80:
-    lea rbx, [rel S7498]
+    je L_ir8788_81
+L_ir8788_80:
+    lea rbx, [rel S7500]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_80_1
-L_ir8787_83:
+    je L_ir8788_80_1
+L_ir8788_83:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179058,8 +1179494,8 @@ L_ir8787_83:
     mov rcx, [rel l2s_vars + 16]
     mov r15, -9223372036854775808
     cmp rcx, r15
-    jne L_ir8787_86
-L_ir8787_85:
+    jne L_ir8788_86
+L_ir8788_85:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1179067,20 +1179503,20 @@ L_ir8787_85:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8787_87
-L_ir8787_86:
+    jmp L_ir8788_87
+L_ir8788_86:
     test rcx, rcx
-    jge L_ir8787_89
-L_ir8787_88:
+    jge L_ir8788_89
+L_ir8788_88:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov byte [rax + rsi], 45
     add qword [rel l2s_vars + 728], 1
     neg rcx
-L_ir8787_89:
+L_ir8788_89:
     cmp rcx, 9
-    jle L_ir8787_91
-L_ir8787_90:
+    jle L_ir8788_91
+L_ir8788_90:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1179088,7 +1179524,7 @@ L_ir8787_90:
     mov [rsp + 0], rcx
     call wr_tb_2dudec
     mov rcx, [rsp + 0]
-L_ir8787_91:
+L_ir8788_91:
     mov rax, 7378697629483820647
     imul rcx
     sar rdx, 2
@@ -1179104,7 +1179540,7 @@ L_ir8787_91:
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir8787_87:
+L_ir8788_87:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 8250
@@ -1179123,8 +1179559,8 @@ L_ir8787_87:
     sub r10, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_94
-L_ir8787_93:
+    je L_ir8788_94
+L_ir8788_93:
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1179150,13 +1179586,13 @@ L_ir8787_93:
     mov rdx, 2
     call wr_write_2dall
     mov [rel l2s_vars + 728], rbx
-L_ir8787_94:
+L_ir8788_94:
     mov [rel l2s_vars + 728], r14
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_81:
+L_ir8788_81:
     cmp qword [rel l2s_vars + 1616], 0
     setl r11b
     movzx rcx, r11b
@@ -1179185,20 +1179621,20 @@ L_ir8787_81:
     sete r11b
     and cl, r11b
     mov rsi, [rel map_2dnext_global]
-    je L_ir8787_95
-L_ir8787_119:
+    je L_ir8788_95
+L_ir8788_119:
     test rsi, rsi
-    je L_ir8787_95
+    je L_ir8788_95
     mov r8, 61
-    jmp L_ir8787_100
-L_ir8787_95:
-    lea rbx, [rel S7499]
+    jmp L_ir8788_100
+L_ir8788_95:
+    lea rbx, [rel S7501]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8787_95_1
-L_ir8787_98:
+    je L_ir8788_95_1
+L_ir8788_98:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7473]
+    lea rsi, [rel S7475]
     mov rdi, 25
     call wr_tb_2dappend
     mov rdi, [rel l2s_vars + 16]
@@ -1179220,15 +1179656,15 @@ L_ir8787_98:
     pop rbx
     ret
     align 16
-L_ir8787_100:
+L_ir8788_100:
     mov rcx, 61
     sub rcx, r8
     mov rsi, [rel pi_2dfds_global]
     shr rsi, cl
 ;@
     test sil, 1
-    jne L_ir8787_103
-L_ir8787_102:
+    jne L_ir8788_103
+L_ir8788_102:
     lea rdi, [rcx + 3]
     mov rsi, 1
     xor edx, edx
@@ -1179236,32 +1179672,32 @@ L_ir8787_102:
     syscall
 ;@
     test rax, rax
-    jl L_ir8787_103
-L_ir8787_104:
-    lea rsi, [rel S7500]
+    jl L_ir8788_103
+L_ir8788_104:
+    lea rsi, [rel S7502]
     mov rdi, 20
     add rsp, 8
     pop r14
     pop rbx
 ;@
     jmp wr_pi_2dno
-L_ir8787_103:
+L_ir8788_103:
 ;@
     add r8, -1
-    jne L_ir8787_100
-L_ir8787_101:
+    jne L_ir8788_100
+L_ir8788_101:
     mov rcx, [rel pi_2ddry_global]
     test rcx, rcx
-    je L_ir8787_107
-L_ir8787_106:
-    lea rsi, [rel S7501]
+    je L_ir8788_107
+L_ir8788_106:
+    lea rsi, [rel S7503]
     mov rdi, 36
     add rsp, 8
     pop r14
     pop rbx
     jmp wr_pi_2dno
-L_ir8787_107:
-    lea rdx, [rel S7502]
+L_ir8788_107:
+    lea rdx, [rel S7504]
     mov rdi, [rel l2s_vars + 16]
     mov rsi, 33
     call wr_pi_2dtell_2dat
@@ -1179277,13 +1179713,13 @@ L_ir8787_107:
     call wr_memmove
     mov rcx, [rel pi_2dlast_global]
     test rcx, rcx
-    je L_ir8787_109
-L_ir8787_108:
+    je L_ir8788_109
+L_ir8788_108:
     mov rcx, [rel pi_2dfar_global]
-    jmp L_ir8787_110
-L_ir8787_109:
+    jmp L_ir8788_110
+L_ir8788_109:
     mov rcx, [rel l2s_vars]
-L_ir8787_110:
+L_ir8788_110:
     mov [rel pi_2dsum_2dend_global], rcx
     mov rsi, [rel pi_2dstart_global]
     mov rdi, [rel pi_2dsum_2dend_global]
@@ -1179300,28 +1179736,28 @@ L_ir8787_110:
     mov rax, 56
     syscall
     test rax, rax
-    je L_ir8787_111
-L_ir8787_113:
+    je L_ir8788_111
+L_ir8788_113:
     mov [r12 + -8], rax
-    jmp L_ir8787_112
-L_ir8787_111:
+    jmp L_ir8788_112
+L_ir8788_111:
     mov [r12 + -8], rax
     sub r12, 8
     call w_pi_2dchild
     add r12, 8
-L_ir8787_112:
+L_ir8788_112:
     mov rbx, [r12 + -8]
     test rbx, rbx
     setg r11b
     movzx r14, r11b
-    lea rsi, [rel S7462]
+    lea rsi, [rel S7464]
     sub r12, 8
     mov rdi, 15
     call wr_env_2dvalue
     mov r8, rax
     test r8, r8
-    je L_ir8787_115
-L_ir8787_114:
+    je L_ir8788_115
+L_ir8788_114:
     mov rsi, r8
     call wr_strlen
     lea rdi, [rel S5662]
@@ -1179330,13 +1179766,13 @@ L_ir8787_114:
     mov rsi, r8
     call wr_s_3d
     mov r8, rax
-L_ir8787_115:
+L_ir8788_115:
     test r14, r14
-    je L_ir8787_115_1
-L_ir8787_120:
+    je L_ir8788_115_1
+L_ir8788_120:
     test r8, r8
-    je L_ir8787_120_1
-L_ir8787_116:
+    je L_ir8788_120_1
+L_ir8788_116:
     mov rdi, rbx
     xor esi, esi
     mov rdx, 1073741824
@@ -1179348,48 +1179784,48 @@ L_ir8787_116:
     pop r14
     pop rbx
     ret
-L_ir8787_1_1:
+L_ir8788_1_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_18_1:
+L_ir8788_18_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_35_1:
+L_ir8788_35_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_50_1:
+L_ir8788_50_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_65_1:
+L_ir8788_65_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_80_1:
+L_ir8788_80_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_95_1:
+L_ir8788_95_1:
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_115_1:
+L_ir8788_115_1:
     add r12, 8
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8787_120_1:
+L_ir8788_120_1:
     add r12, 8
     add rsp, 8
     pop r14
@@ -1179397,7 +1179833,7 @@ L_ir8787_120_1:
     ret
 w_pi_2dchild:
     sub rsp, 16
-L_ir8788_0:
+L_ir8789_0:
     xor edi, edi
     mov rsi, 4294967295
     xor edx, edx
@@ -1179412,8 +1179848,8 @@ L_ir8788_0:
     mov [rel pi_2dzone_global], rbx
     mov rbx, [rel pi_2dhead_global]
     test rbx, rbx
-    je L_ir8788_2
-L_ir8788_1:
+    je L_ir8789_2
+L_ir8789_1:
     mov rbx, 4096
     add rbx, qword [rel pi_2dhead_global]
     mov rcx, [rbx + 72]
@@ -1179421,12 +1179857,12 @@ L_ir8788_1:
     mov rbx, [rbx + 80]
     mov [rel im_2down_2dend_global], rbx
     mov rbx, [rel pi_2dhead_global]
-L_ir8788_2:
+L_ir8789_2:
     lea rcx, [rel w_pi_2down_2drun]
     mov [rsp + 0], rcx
     test rbx, rbx
-    je L_ir8788_5
-L_ir8788_4:
+    je L_ir8789_5
+L_ir8789_4:
     add rbx, 4096
     mov rsi, rbx
     add rsi, qword [rbx + 64]
@@ -1179434,10 +1179870,10 @@ L_ir8788_4:
     mov [rsp + 8], rsi
     mov rbx, [rbx + 48]
     test rbx, rbx
-    jle L_ir8788_5
+    jle L_ir8789_5
     mov rdi, rbx
     align 16
-L_ir8788_6:
+L_ir8789_6:
     mov r8, rbx
     sub r8, rdi
     shl r8, 4
@@ -1179462,8 +1179898,8 @@ L_ir8788_6:
     add rdi, -1
 ;@
     test rdi, rdi
-    jg L_ir8788_6
-L_ir8788_5:
+    jg L_ir8789_6
+L_ir8789_5:
     xor edi, edi
     mov rsi, 536870912
     mov rdx, 3
@@ -1179475,12 +1179911,12 @@ L_ir8788_5:
     mov rbx, rax
     mov r14, [rel l2s_vars + 728]
     test rbx, rbx
-    jge L_ir8788_9
-L_ir8788_8:
+    jge L_ir8789_9
+L_ir8789_8:
     mov rdi, 1
     mov rax, 231
     syscall
-L_ir8788_9:
+L_ir8789_9:
     mov [rel im_2dout_global], rbx
     lea r11, [rbx + 4304]
     mov [rsp + 0], r11
@@ -1179490,7 +1179926,7 @@ L_ir8788_9:
     mov qword [r15 + 8], 1
     mov qword [r15 + 16], 3
     mov qword [r15 + 32], 4096
-    lea rdi, [rel S7420]
+    lea rdi, [rel S7422]
     lea rsi, [rbx + 208]
     mov rdx, 4096
     mov rax, 89
@@ -1179505,31 +1179941,31 @@ L_ir8788_9:
     mov rax, 2
     syscall
     mov [rbx + 56], rax
-    lea rdi, [rel S7421]
+    lea rdi, [rel S7423]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
     syscall
     mov [rbx + 64], rax
     cmp qword [rbx + 56], 0
-    jl L_ir8788_10
-L_ir8788_53:
+    jl L_ir8789_10
+L_ir8789_53:
     test rax, rax
-    jge L_ir8788_11
-L_ir8788_10:
+    jge L_ir8789_11
+L_ir8789_10:
     mov rdi, 1
     mov rax, 231
     syscall
-L_ir8788_11:
+L_ir8789_11:
     mov rbx, [rel pi_2dlast_global]
     test rbx, rbx
-    je L_ir8788_13
-L_ir8788_12:
+    je L_ir8789_13
+L_ir8789_12:
     mov rbx, [rel pi_2dpath_global]
-    jmp L_ir8788_14
-L_ir8788_13:
+    jmp L_ir8789_14
+L_ir8789_13:
     mov rbx, [rel pi_2dpath1_global]
-L_ir8788_14:
+L_ir8789_14:
     mov rsi, rbx
     call wr_strlen
     mov r10, rax
@@ -1179549,8 +1179985,8 @@ L_ir8788_14:
     mov rbx, rax
     mov r15, -9223372036854775808
     cmp rbx, r15
-    jne L_ir8788_16
-L_ir8788_15:
+    jne L_ir8789_16
+L_ir8789_15:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1179558,26 +1179994,26 @@ L_ir8788_15:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8788_17
-L_ir8788_16:
+    jmp L_ir8789_17
+L_ir8789_16:
     test rbx, rbx
-    jge L_ir8788_19
-L_ir8788_18:
+    jge L_ir8789_19
+L_ir8789_18:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg rbx
-L_ir8788_19:
+L_ir8789_19:
     cmp rbx, 9
-    jle L_ir8788_21
-L_ir8788_20:
+    jle L_ir8789_21
+L_ir8789_20:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8788_21:
+L_ir8789_21:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1179593,18 +1180029,18 @@ L_ir8788_21:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8788_17:
+L_ir8789_17:
     mov rbx, [rel l2s_vars + 144]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, r14
     mov rcx, [rel l2s_vars + 728]
     sub rcx, r14
     test rcx, rcx
-    jle L_ir8788_23
-L_ir8788_55:
+    jle L_ir8789_23
+L_ir8789_55:
     add rax, rcx
     align 32
-L_ir8788_22:
+L_ir8789_22:
     mov rsi, rax
     sub rsi, rcx
     mov rdi, [rel l2s_vars + 144]
@@ -1179613,8 +1180049,8 @@ L_ir8788_22:
     add qword [rel l2s_vars + 144], 1
 ;@
     add rcx, -1
-    jne L_ir8788_22
-L_ir8788_23:
+    jne L_ir8789_22
+L_ir8789_23:
     mov rcx, [rel l2s_vars + 144]
     mov byte [rcx], 0
     add qword [rel l2s_vars + 144], 1
@@ -1179625,8 +1180061,8 @@ L_ir8788_23:
     mov rax, 2
     syscall
     test rax, rax
-    jge L_ir8788_23_1
-L_ir8788_24:
+    jge L_ir8789_23_1
+L_ir8789_24:
     mov rdi, rbx
     mov rsi, 524482
     mov rdx, 384
@@ -1179634,14 +1180070,14 @@ L_ir8788_24:
     syscall
     mov rsi, rax
     test rsi, rsi
-    jge L_ir8788_24_1
-L_ir8788_27:
+    jge L_ir8789_24_1
+L_ir8789_27:
     mov rdi, 1
     mov rax, 231
     syscall
     mov r14, rsi
     xor ecx, ecx
-L_ir8788_28:
+L_ir8789_28:
     mov qword [rel pi_2dwrites_global], 1
     mov [rsp + 8], rcx
     mov rdi, 4096
@@ -1179649,18 +1180085,18 @@ L_ir8788_28:
     call wr_im_2dwrite
     mov rcx, [rsp + 8]
     test rax, rax
-    jne L_ir8788_51
-L_ir8788_29:
+    jne L_ir8789_51
+L_ir8789_29:
     mov rdi, [rsp + 0]
     mov rsi, r14
     call wr_pi_2drest
     mov rcx, [rsp + 8]
     test rax, rax
-    je L_ir8788_51
-L_ir8788_31:
+    je L_ir8789_51
+L_ir8789_31:
     test rcx, rcx
-    je L_ir8788_45
-L_ir8788_32:
+    je L_ir8789_45
+L_ir8789_32:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1179671,8 +1180107,8 @@ L_ir8788_32:
     add qword [rel l2s_vars + 728], 14
     mov r15, -9223372036854775808
     cmp r14, r15
-    jne L_ir8788_35
-L_ir8788_34:
+    jne L_ir8789_35
+L_ir8789_34:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1179680,20 +1180116,20 @@ L_ir8788_34:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8788_36
-L_ir8788_35:
+    jmp L_ir8789_36
+L_ir8789_35:
     test r14, r14
-    jge L_ir8788_38
-L_ir8788_37:
+    jge L_ir8789_38
+L_ir8789_37:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg r14
-L_ir8788_38:
+L_ir8789_38:
     cmp r14, 9
-    jle L_ir8788_40
-L_ir8788_39:
+    jle L_ir8789_40
+L_ir8789_39:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1179701,7 +1180137,7 @@ L_ir8788_39:
     mov [rsp + 0], r10
     call wr_tb_2dudec
     mov r10, [rsp + 0]
-L_ir8788_40:
+L_ir8789_40:
     mov rax, 7378697629483820647
     imul r14
     sar rdx, 2
@@ -1179717,18 +1180153,18 @@ L_ir8788_40:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], r14b
     add qword [rel l2s_vars + 728], 1
-L_ir8788_36:
+L_ir8789_36:
     mov rsi, [rel l2s_vars + 144]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, r10
     mov rcx, [rel l2s_vars + 728]
     sub rcx, r10
     test rcx, rcx
-    jle L_ir8788_42
-L_ir8788_54:
+    jle L_ir8789_42
+L_ir8789_54:
     add rax, rcx
     align 32
-L_ir8788_41:
+L_ir8789_41:
     mov rdi, rax
     sub rdi, rcx
     mov r8, [rel l2s_vars + 144]
@@ -1179737,8 +1180173,8 @@ L_ir8788_41:
     add qword [rel l2s_vars + 144], 1
 ;@
     add rcx, -1
-    jne L_ir8788_41
-L_ir8788_42:
+    jne L_ir8789_41
+L_ir8789_42:
     mov rcx, [rel l2s_vars + 144]
     mov byte [rcx], 0
     add qword [rel l2s_vars + 144], 1
@@ -1179750,53 +1180186,53 @@ L_ir8788_42:
     mov rax, 265
     syscall
     test rax, rax
-    jne L_ir8788_51
-L_ir8788_45:
+    jne L_ir8789_51
+L_ir8789_45:
     mov rcx, [rel pi_2dlast_global]
     test rcx, rcx
-    je L_ir8788_48
-L_ir8788_47:
+    je L_ir8789_48
+L_ir8789_47:
     mov rcx, [rel pi_2dpath_global]
     mov rsi, rcx
-    jmp L_ir8788_49
-L_ir8788_48:
+    jmp L_ir8789_49
+L_ir8789_48:
     mov rcx, [rel pi_2dpath1_global]
     mov rsi, rcx
-L_ir8788_49:
+L_ir8789_49:
     mov rdi, rbx
     mov rax, 82
     syscall
     test rax, rax
-    je L_ir8788_52
-L_ir8788_51:
+    je L_ir8789_52
+L_ir8789_51:
     mov rdi, rbx
     mov rax, 87
     syscall
     mov rdi, 1
     mov rax, 231
     syscall
-L_ir8788_52:
+L_ir8789_52:
     call wr_pi_2dprune
     xor edi, edi
     mov rax, 231
     syscall
     add rsp, 16
     ret
-L_ir8788_23_1:
+L_ir8789_23_1:
     mov r14, rax
     mov rcx, 1
-    jmp L_ir8788_28
-L_ir8788_24_1:
+    jmp L_ir8789_28
+L_ir8789_24_1:
     mov r14, rsi
     xor ecx, ecx
-    jmp L_ir8788_28
+    jmp L_ir8789_28
 wr_pi_2drest:
     push rbx
     push r14
     sub rsp, 48
     mov rbx, rdi
     mov [rsp + 0], rsi
-L_ir8790_0:
+L_ir8791_0:
     mov [r12 + -16], rbx
     mov r11, [rsp + 0]
     mov [r12 + -8], r11
@@ -1179809,8 +1180245,8 @@ L_ir8790_0:
     call wr_own_2dmap
     mov rcx, [rsp + 16]
     test rax, rax
-    jl L_ir8790_1
-L_ir8790_2:
+    jl L_ir8791_1
+L_ir8791_2:
     mov qword [rax], 524304
     mov rsi, [rel l2s_vars + 19152]
     mov [rax + 8], rsi
@@ -1179820,11 +1180256,11 @@ L_ir8790_2:
     mov rsi, [rcx + 4352]
     mov [rsp + 32], rsi
     test rsi, rsi
-    jle L_ir8790_2_1
+    jle L_ir8791_2_1
     mov rdi, rsi
     xor eax, eax
     align 32
-L_ir8790_3:
+L_ir8791_3:
     lea r8, [rcx + 33554432]
     mov r9, rsi
     sub r9, rdi
@@ -1179845,8 +1180281,8 @@ L_ir8790_3:
     mov rdi, [rsp + 40]
 ;@
     add rdi, -1
-    jne L_ir8790_3
-L_ir8790_4:
+    jne L_ir8791_3
+L_ir8791_4:
     mov [rsp + 16], rax
     mov rdi, 4096
     call wr_halloc
@@ -1179898,15 +1180334,15 @@ L_ir8790_4:
     mov rsi, [rel pi_2dcopy_global]
     mov rcx, [rel pi_2dlast_global]
     test rcx, rcx
-    je L_ir8790_6
-L_ir8790_5:
+    je L_ir8791_6
+L_ir8791_5:
     mov rcx, [rel pi_2draw_2dlen_global]
     mov r10, rcx
-    jmp L_ir8790_7
-L_ir8790_6:
+    jmp L_ir8791_7
+L_ir8791_6:
     mov rcx, [rel pi_2draw_2dlen1_global]
     mov r10, rcx
-L_ir8790_7:
+L_ir8791_7:
     mov [r8 + 72], r10
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1179924,20 +1180360,20 @@ L_ir8790_7:
     call wr_tb_2ddep_2dlines
     mov r8, [rsp + 32]
     test rax, rax
-    je L_ir8790_7_1
-L_ir8790_9:
+    je L_ir8791_7_1
+L_ir8791_9:
     mov rcx, [rel l2s_vars + 728]
     sub rcx, [rsp + 8]
     mov rsi, rcx
     add rsi, qword [r8 + 24]
     sub rsi, qword [r8 + 80]
     mov [r8 + 88], rsi
-L_ir8790_10:
+L_ir8791_10:
     mov rcx, [rel l2s_vars + 728]
     sub rcx, [rsp + 8]
     test cl, 7
-    je L_ir8790_12
-L_ir8790_11:
+    je L_ir8791_12
+L_ir8791_11:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 0
@@ -1179945,8 +1180381,8 @@ L_ir8790_11:
     mov rcx, [rel l2s_vars + 728]
     sub rcx, [rsp + 8]
     test cl, 7
-    jne L_ir8790_11
-L_ir8790_12:
+    jne L_ir8791_11
+L_ir8791_12:
     mov rsi, [r8 + 24]
     mov rcx, [rel l2s_vars + 728]
     sub rcx, [rsp + 8]
@@ -1179967,11 +1180403,11 @@ L_ir8790_12:
     mov rcx, [rel l2s_vars + 728]
     sub rcx, [rsp + 8]
     test rcx, rcx
-    jle L_ir8790_15
+    jle L_ir8791_15
     mov r9, rax
     mov r10, rcx
     align 32
-L_ir8790_14:
+L_ir8791_14:
     mov rdi, [rsp + 0]
     mov rsi, r9
     mov rdx, r10
@@ -1179979,14 +1180415,14 @@ L_ir8790_14:
     syscall
 ;@
     cmp rax, 1
-    jl L_ir8790_16
-L_ir8790_17:
+    jl L_ir8791_16
+L_ir8791_17:
     add r9, rax
     sub r10, rax
 ;@
     test r10, r10
-    jg L_ir8790_14
-L_ir8790_15:
+    jg L_ir8791_14
+L_ir8791_15:
     mov rdi, [rsp + 0]
     mov rsi, r8
     mov rdx, 4096
@@ -1179994,14 +1180430,14 @@ L_ir8790_15:
     mov rax, 18
     syscall
     cmp rax, 4096
-    je L_ir8790_19
+    je L_ir8791_19
     xor eax, eax
     add r12, 16
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8790_19:
+L_ir8791_19:
     mov rsi, [r8 + 8]
     xor edi, edi
     mov rdx, 1
@@ -1180012,24 +1180448,24 @@ L_ir8790_19:
     syscall
     mov r8, [rsp + 32]
     test rax, rax
-    jge L_ir8790_21
+    jge L_ir8791_21
     xor eax, eax
     add r12, 16
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8790_21:
+L_ir8791_21:
     mov rcx, [rax + 8]
     cmp [r8 + 8], rcx
-    je L_ir8790_23
+    je L_ir8791_23
     xor eax, eax
     add r12, 16
     add rsp, 48
     pop r14
     pop rbx
     ret
-L_ir8790_23:
+L_ir8791_23:
     lea rsi, [rax + 16]
     add rsi, 8
     add rax, rcx
@@ -1180054,7 +1180490,7 @@ L_ir8790_23:
     pop r14
     pop rbx
     ret
-L_ir8790_1:
+L_ir8791_1:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1180085,14 +1180521,14 @@ L_ir8790_1:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8790_16:
+L_ir8791_16:
     mov rdi, 1
     mov rax, 60
     syscall
-L_ir8790_2_1:
+L_ir8791_2_1:
     xor eax, eax
-    jmp L_ir8790_4
-L_ir8790_7_1:
+    jmp L_ir8791_4
+L_ir8791_7_1:
     xor eax, eax
     add r12, 16
     add rsp, 48
@@ -1180124,7 +1180560,7 @@ wr_pi_2dprune:
     push rbx
     push r14
     sub rsp, 72
-L_ir8792_0:
+L_ir8793_0:
     lea rcx, [rel S2789]
     mov [rsp + 0], rcx
     sub r12, 8
@@ -1180139,56 +1180575,56 @@ L_ir8792_0:
     mov rsi, rax
     mov rdi, [rsi]
     test rdi, rdi
-    je L_ir8792_4
+    je L_ir8793_4
     mov r8, rdi
     align 16
-L_ir8792_5:
+L_ir8793_5:
     xor r9d, r9d
     align 32
-L_ir8792_6:
+L_ir8793_6:
     movzx r10, byte [rcx + r9]
     movzx rax, byte [r8 + r9]
 ;@
     cmp rax, r10
-    jne L_ir8792_12
-L_ir8792_9:
+    jne L_ir8793_12
+L_ir8793_9:
     lea r10, [r9 + 1]
 ;@
     cmp r10, 15
-    jge L_ir8792_7
+    jge L_ir8793_7
     mov r9, r10
 ;@
-    jmp L_ir8792_6
-L_ir8792_7:
+    jmp L_ir8793_6
+L_ir8793_7:
     cmp byte [r9 + r8 + 1], 61
 ;@
-    jne L_ir8792_12
-L_ir8792_11:
+    jne L_ir8793_12
+L_ir8793_11:
     add rdi, 15
 ;@
     add rdi, 1
-    jmp L_ir8792_4
-L_ir8792_12:
+    jmp L_ir8793_4
+L_ir8793_12:
     add rsi, 8
     mov rdi, [rsi]
     test rdi, rdi
     mov r8, rdi
 ;@
-    jne L_ir8792_5
-L_ir8792_4:
+    jne L_ir8793_5
+L_ir8793_4:
     test rdi, rdi
-    je L_ir8792_4_1
-L_ir8792_14:
+    je L_ir8793_4_1
+L_ir8793_14:
     movzx rcx, byte [rdi]
     test rcx, rcx
-    je L_ir8792_14_1
-L_ir8792_17:
+    je L_ir8793_14_1
+L_ir8793_17:
     add rcx, -48
     cmp rcx, 10
-    jae L_ir8792_17_1
+    jae L_ir8793_17_1
     xor ecx, ecx
     align 32
-L_ir8792_18:
+L_ir8793_18:
     movzx rsi, byte [rdi]
     add rsi, -48
     lea rcx, [rcx + rcx*4]
@@ -1180199,24 +1180635,24 @@ L_ir8792_18:
     add rsi, -48
 ;@
     cmp rsi, 10
-    jb L_ir8792_18
-L_ir8792_20:
+    jb L_ir8793_18
+L_ir8793_20:
     test rcx, rcx
-    jg L_ir8792_22
+    jg L_ir8793_22
     add r12, 16
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8792_4_1:
+L_ir8793_4_1:
     mov rcx, 512
-L_ir8792_22:
+L_ir8793_22:
     shl rcx, 9
     mov r11, rcx
     shl r11, 10
     mov [rsp + 0], r11
     align 16
-L_ir8792_23:
+L_ir8793_23:
     mov rdi, [rel l2s_vars + 14008]
     call wr_dir_2dnames
     mov [rsp + 8], rax
@@ -1180225,13 +1180661,13 @@ L_ir8792_23:
     mov [rsp + 16], rcx
 ;@
     test rcx, rcx
-    jle L_ir8792_23_1
+    jle L_ir8793_23_1
     mov rsi, rcx
     xor edi, edi
     xor r8d, r8d
     xor r9d, r9d
     align 16
-L_ir8792_24:
+L_ir8793_24:
     mov [rsp + 24], rsi
     mov [rsp + 32], rdi
     mov [rsp + 40], r8
@@ -1180245,11 +1180681,11 @@ L_ir8792_24:
     mov [rsp + 56], rbx
     mov r14, [r10]
     mov [rsp + 64], r14
-    lea r10, [rel S7469]
+    lea r10, [rel S7471]
 ;@
     cmp r14, 6
-    jl L_ir8792_29
-L_ir8792_27:
+    jl L_ir8793_29
+L_ir8793_27:
     lea rax, [rbx + r14]
     sub rax, 6
     mov rcx, 6
@@ -1180262,9 +1180698,9 @@ L_ir8792_27:
     mov r8, [rsp + 40]
 ;@
     test rax, rax
-    jne L_ir8792_37
-L_ir8792_29:
-    lea r10, [rel S7503]
+    jne L_ir8793_37
+L_ir8793_29:
+    lea r10, [rel S7505]
     mov [rsp + 48], r9
     mov r9, 7
     mov r8, r10
@@ -1180278,8 +1180714,8 @@ L_ir8792_29:
     mov r9, [rsp + 48]
 ;@
     test rax, rax
-    jl L_ir8792_30
-L_ir8792_31:
+    jl L_ir8793_30
+L_ir8793_31:
     mov rdx, [rel l2s_vars + 14008]
     mov rdi, r14
     mov rsi, rbx
@@ -1180297,8 +1180733,8 @@ L_ir8792_31:
     mov rdi, [rsp + 32]
 ;@
     test rax, rax
-    jne L_ir8792_30
-L_ir8792_32:
+    jne L_ir8793_30
+L_ir8793_32:
     xor edi, edi
     mov rax, 201
     syscall
@@ -1180309,28 +1180745,28 @@ L_ir8792_32:
     sub rdx, qword [rax + 88]
 ;@
     cmp rdx, 3600
-    jle L_ir8792_30
-L_ir8792_34:
+    jle L_ir8793_30
+L_ir8793_34:
     mov rdi, r10
     mov rax, 87
     syscall
     mov rcx, [rsp + 16]
     mov rdi, [rsp + 32]
-L_ir8792_30:
+L_ir8793_30:
 ;@
     cmp r14, 6
-    jl L_ir8792_40
-L_ir8792_37:
+    jl L_ir8793_40
+L_ir8793_37:
     lea r10, [rbx + r14]
     mov eax, dword [r10 - 4]
     cmp dword [r10 - 6], 1634560302
 ;@
-    jne L_ir8792_40
-L_ir8792_50:
+    jne L_ir8793_40
+L_ir8793_50:
 ;@
     cmp rax, 1701273965
-    jne L_ir8792_40
-L_ir8792_39:
+    jne L_ir8793_40
+L_ir8793_39:
     mov rdx, [rel l2s_vars + 14008]
     mov [rsp + 48], r9
     mov rdi, r14
@@ -1180349,8 +1180785,8 @@ L_ir8792_39:
     mov rdi, [rsp + 32]
 ;@
     test rax, rax
-    jne L_ir8792_40
-L_ir8792_41:
+    jne L_ir8793_40
+L_ir8793_41:
     mov rax, [rel l2s_vars + 0x3048]
     add rdi, qword [rax + 48]
     mov rax, [rel l2s_vars + 0x3048]
@@ -1180364,52 +1180800,52 @@ L_ir8792_41:
     setl r11b
     or al, r11b
 ;@
-    je L_ir8792_40
+    je L_ir8793_40
     mov r8, r10
     mov r9, rdx
-L_ir8792_40:
+L_ir8793_40:
 ;@
     add rsi, -1
-    jne L_ir8792_24
-L_ir8792_25:
+    jne L_ir8793_24
+L_ir8793_25:
 ;@
     cmp rdi, [rsp + 0]
-    jg L_ir8792_51
+    jg L_ir8793_51
     add r12, 16
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8792_51:
+L_ir8793_51:
 ;@
     test r8, r8
-    je L_ir8792_51_1
-L_ir8792_46:
+    je L_ir8793_51_1
+L_ir8793_46:
     mov rdi, r8
     mov rax, 87
     syscall
 ;@
     test rax, rax
-    je L_ir8792_23
+    je L_ir8793_23
     add r12, 16
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8792_14_1:
+L_ir8793_14_1:
     mov rcx, 512
-    jmp L_ir8792_22
-L_ir8792_17_1:
+    jmp L_ir8793_22
+L_ir8793_17_1:
     add r12, 16
     add rsp, 72
     pop r14
     pop rbx
     ret
-L_ir8792_23_1:
+L_ir8793_23_1:
     xor edi, edi
     xor r8d, r8d
-    jmp L_ir8792_25
-L_ir8792_51_1:
+    jmp L_ir8793_25
+L_ir8793_51_1:
     add r12, 16
     add rsp, 72
     pop r14
@@ -1180417,17 +1180853,17 @@ L_ir8792_51_1:
     ret
 w_pi_2drenew_2dids:
     sub rsp, 72
-L_ir8794_0:
+L_ir8795_0:
     mov r11, [rel pi_2dhead_global]
     mov [rsp + 0], r11
     mov rcx, [rel l2s_vars + 13992]
     mov r11, [rcx]
     mov [rsp + 8], r11
     cmp r11, 1
-    jle L_ir8794_0_1
+    jle L_ir8795_0_1
     mov rcx, 1
     align 16
-L_ir8794_2:
+L_ir8795_2:
     mov r10, rcx
     shl r10, 4
     mov [rsp + 24], r10
@@ -1180440,12 +1180876,12 @@ L_ir8794_2:
     mov [rsp + 40], rbx
 ;@
     test rbx, rbx
-    je L_ir8794_5
-L_ir8794_4:
+    je L_ir8795_5
+L_ir8795_4:
     cmp byte [r9], 45
 ;@
-    je L_ir8794_5
-L_ir8794_6:
+    je L_ir8795_5
+L_ir8795_6:
     mov rsi, [rel l2s_vars + 13992]
     mov rsi, [rsi + 16]
     mov rsi, [r10 + rsi + 8]
@@ -1180465,15 +1180901,15 @@ L_ir8794_6:
     mov rsi, [rsp + 56]
 ;@
     test rax, rax
-    jl L_ir8794_55
-L_ir8794_8:
+    jl L_ir8795_55
+L_ir8795_8:
     mov rax, [rel l2s_vars + 0x3048]
     mov rdi, [rax + 88]
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_11
-L_ir8794_10:
+    jne L_ir8795_11
+L_ir8795_10:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180487,22 +1180923,22 @@ L_ir8794_10:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_12
-L_ir8794_11:
+    jmp L_ir8795_12
+L_ir8795_11:
 ;@
     test rdi, rdi
-    jge L_ir8794_14
-L_ir8794_13:
+    jge L_ir8795_14
+L_ir8795_13:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_14:
+L_ir8795_14:
 ;@
     cmp rdi, 9
-    jle L_ir8794_16
-L_ir8794_15:
+    jle L_ir8795_16
+L_ir8795_15:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180516,7 +1180952,7 @@ L_ir8794_15:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_16:
+L_ir8795_16:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180532,7 +1180968,7 @@ L_ir8794_16:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_12:
+L_ir8795_12:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 46
@@ -1180542,8 +1180978,8 @@ L_ir8794_12:
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_18
-L_ir8794_17:
+    jne L_ir8795_18
+L_ir8795_17:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180557,22 +1180993,22 @@ L_ir8794_17:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_19
-L_ir8794_18:
+    jmp L_ir8795_19
+L_ir8795_18:
 ;@
     test rdi, rdi
-    jge L_ir8794_21
-L_ir8794_20:
+    jge L_ir8795_21
+L_ir8795_20:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_21:
+L_ir8795_21:
 ;@
     cmp rdi, 9
-    jle L_ir8794_23
-L_ir8794_22:
+    jle L_ir8795_23
+L_ir8795_22:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180586,7 +1181022,7 @@ L_ir8794_22:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_23:
+L_ir8795_23:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180602,7 +1181038,7 @@ L_ir8794_23:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_19:
+L_ir8795_19:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 58
@@ -1180612,8 +1181048,8 @@ L_ir8794_19:
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_25
-L_ir8794_24:
+    jne L_ir8795_25
+L_ir8795_24:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180627,22 +1181063,22 @@ L_ir8794_24:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_26
-L_ir8794_25:
+    jmp L_ir8795_26
+L_ir8795_25:
 ;@
     test rdi, rdi
-    jge L_ir8794_28
-L_ir8794_27:
+    jge L_ir8795_28
+L_ir8795_27:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_28:
+L_ir8795_28:
 ;@
     cmp rdi, 9
-    jle L_ir8794_30
-L_ir8794_29:
+    jle L_ir8795_30
+L_ir8795_29:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180656,7 +1181092,7 @@ L_ir8794_29:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_30:
+L_ir8795_30:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180672,7 +1181108,7 @@ L_ir8794_30:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_26:
+L_ir8795_26:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 58
@@ -1180682,8 +1181118,8 @@ L_ir8794_26:
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_32
-L_ir8794_31:
+    jne L_ir8795_32
+L_ir8795_31:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180697,22 +1181133,22 @@ L_ir8794_31:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_33
-L_ir8794_32:
+    jmp L_ir8795_33
+L_ir8795_32:
 ;@
     test rdi, rdi
-    jge L_ir8794_35
-L_ir8794_34:
+    jge L_ir8795_35
+L_ir8795_34:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_35:
+L_ir8795_35:
 ;@
     cmp rdi, 9
-    jle L_ir8794_37
-L_ir8794_36:
+    jle L_ir8795_37
+L_ir8795_36:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180726,7 +1181162,7 @@ L_ir8794_36:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_37:
+L_ir8795_37:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180742,7 +1181178,7 @@ L_ir8794_37:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_33:
+L_ir8795_33:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 46
@@ -1180752,8 +1181188,8 @@ L_ir8794_33:
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_39
-L_ir8794_38:
+    jne L_ir8795_39
+L_ir8795_38:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180767,22 +1181203,22 @@ L_ir8794_38:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_40
-L_ir8794_39:
+    jmp L_ir8795_40
+L_ir8795_39:
 ;@
     test rdi, rdi
-    jge L_ir8794_42
-L_ir8794_41:
+    jge L_ir8795_42
+L_ir8795_41:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_42:
+L_ir8795_42:
 ;@
     cmp rdi, 9
-    jle L_ir8794_44
-L_ir8794_43:
+    jle L_ir8795_44
+L_ir8795_43:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180796,7 +1181232,7 @@ L_ir8794_43:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_44:
+L_ir8795_44:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180812,7 +1181248,7 @@ L_ir8794_44:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_40:
+L_ir8795_40:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
     mov byte [rax + rdi], 58
@@ -1180822,8 +1181258,8 @@ L_ir8794_40:
     mov r15, -9223372036854775808
 ;@
     cmp rdi, r15
-    jne L_ir8794_46
-L_ir8794_45:
+    jne L_ir8795_46
+L_ir8795_45:
     lea rdi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1180837,22 +1181273,22 @@ L_ir8794_45:
     mov rsi, [rsp + 56]
     add qword [rel l2s_vars + 728], 20
 ;@
-    jmp L_ir8794_52
-L_ir8794_46:
+    jmp L_ir8795_52
+L_ir8795_46:
 ;@
     test rdi, rdi
-    jge L_ir8794_49
-L_ir8794_48:
+    jge L_ir8795_49
+L_ir8795_48:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdx, [rel l2s_vars + 728]
     mov byte [rax + rdx], 45
     add qword [rel l2s_vars + 728], 1
     neg rdi
-L_ir8794_49:
+L_ir8795_49:
 ;@
     cmp rdi, 9
-    jle L_ir8794_51
-L_ir8794_50:
+    jle L_ir8795_51
+L_ir8795_50:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180866,7 +1181302,7 @@ L_ir8794_50:
     mov r8, [rsp + 48]
     mov rsi, [rsp + 56]
     mov rdi, [rsp + 64]
-L_ir8794_51:
+L_ir8795_51:
     mov rax, 7378697629483820647
     imul rdi
     sar rdx, 2
@@ -1180882,7 +1181318,7 @@ L_ir8794_51:
     mov rdx, [rel l2s_vars + 728]
     mov [rax + rdx], dil
     add qword [rel l2s_vars + 728], 1
-L_ir8794_52:
+L_ir8795_52:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rsi
     mov rdi, [rel l2s_vars + 728]
@@ -1180897,8 +1181333,8 @@ L_ir8794_52:
     mov rsi, [rsp + 56]
 ;@
     test rax, rax
-    jne L_ir8794_56
-L_ir8794_55:
+    jne L_ir8795_56
+L_ir8795_55:
     mov [rel l2s_vars + 728], rsi
     mov rdi, [rel l2s_vars + 13992]
     mov rdi, [rdi + 16]
@@ -1180917,20 +1181353,20 @@ L_ir8794_55:
     mov rdi, [rel bc_2dids_global]
 ;@
     test rcx, rcx
-    jge L_ir8794_55_1
-L_ir8794_57:
+    jge L_ir8795_55_1
+L_ir8795_57:
     mov r10, rcx
     add r10, qword [rdi]
-L_ir8794_59:
+L_ir8795_59:
     mov rax, [rdi]
 ;@
     test r10, r10
-    jl L_ir8794_60
-L_ir8794_79:
+    jl L_ir8795_60
+L_ir8795_79:
 ;@
     cmp r10, rax
-    jge L_ir8794_60
-L_ir8794_61:
+    jge L_ir8795_60
+L_ir8795_61:
     shl r10, 4
     mov rdi, [rdi + 16]
     add rdi, r10
@@ -1180943,12 +1181379,12 @@ L_ir8794_61:
     mov rax, [r10]
 ;@
     test rdx, rdx
-    jl L_ir8794_67
-L_ir8794_80:
+    jl L_ir8795_67
+L_ir8795_80:
 ;@
     cmp rdx, rax
-    jge L_ir8794_67
-L_ir8794_68:
+    jge L_ir8795_67
+L_ir8795_68:
     shl rdx, 4
     mov r10, [r10 + 16]
     mov r10, [r10 + rdx + 8]
@@ -1180974,8 +1181410,8 @@ L_ir8794_68:
     mov rsi, [rsp + 56]
 ;@
     test rax, rax
-    je L_ir8794_71
-L_ir8794_72:
+    je L_ir8795_71
+L_ir8795_72:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 32
@@ -1181010,21 +1181446,21 @@ L_ir8794_72:
     mov rsi, [rsp + 56]
 ;@
     test rax, rax
-    jl L_ir8794_75
-L_ir8794_56:
+    jl L_ir8795_75
+L_ir8795_56:
     mov [rel l2s_vars + 728], rsi
-L_ir8794_5:
+L_ir8795_5:
     add rcx, 1
 ;@
     cmp rcx, [rsp + 8]
-    jl L_ir8794_2
+    jl L_ir8795_2
     add rsp, 72
     ret
-L_ir8794_60:
+L_ir8795_60:
     lea rbx, [rel S2311]
     cmp qword [rel l2s_vars + 1256], 0
-    jle L_ir8794_63
-L_ir8794_62:
+    jle L_ir8795_63
+L_ir8795_62:
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + -8], rbx
@@ -1181035,7 +1181471,7 @@ L_ir8794_62:
     mov [r12 + -48], rsi
     sub r12, 48
     call w_fail_2dat
-L_ir8794_63:
+L_ir8795_63:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 40]
     mov rdi, [rel l2s_vars + 24]
@@ -1181048,11 +1181484,11 @@ L_ir8794_63:
     mov [r12 + -48], r8
     sub r12, 48
     call w_fail_2dat
-L_ir8794_67:
+L_ir8795_67:
     lea rbx, [rel S2311]
     cmp qword [rel l2s_vars + 1256], 0
-    jle L_ir8794_70
-L_ir8794_69:
+    jle L_ir8795_70
+L_ir8795_69:
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + -8], rdi
@@ -1181064,7 +1181500,7 @@ L_ir8794_69:
     mov [r12 + -56], rsi
     sub r12, 56
     call w_fail_2dat
-L_ir8794_70:
+L_ir8795_70:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 40]
     mov r8, [rel l2s_vars + 24]
@@ -1181078,21 +1181514,21 @@ L_ir8794_70:
     mov [r12 + -56], r9
     sub r12, 56
     call w_fail_2dat
-L_ir8794_71:
+L_ir8795_71:
     mov rbx, [rel pi_2dpath_global]
     test rbx, rbx
-    je L_ir8794_74
-L_ir8794_73:
+    je L_ir8795_74
+L_ir8795_73:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8794_74:
+L_ir8795_74:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1181121,21 +1181557,21 @@ L_ir8794_74:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8794_75:
+L_ir8795_75:
     mov rbx, [rel pi_2dpath_global]
     test rbx, rbx
-    je L_ir8794_78
-L_ir8794_77:
+    je L_ir8795_78
+L_ir8795_77:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8794_78:
+L_ir8795_78:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1181164,25 +1181600,25 @@ L_ir8794_78:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8794_0_1:
+L_ir8795_0_1:
     add rsp, 72
     ret
-L_ir8794_55_1:
+L_ir8795_55_1:
     mov r10, rcx
-    jmp L_ir8794_59
+    jmp L_ir8795_59
 w_pi_2dcontinue:
     sub rsp, 8
-L_ir8796_0:
+L_ir8797_0:
     mov qword [rel pi_2don_global], 0
     mov rbx, [rel pi_2dhead_global]
     mov rcx, [rel pi_2draw_2dend_global]
     mov rsi, [rel pi_2dend_global]
     mov rdi, [rbx + 40]
     test rdi, rdi
-    jle L_ir8796_2
+    jle L_ir8797_2
     mov r8, rdi
     align 32
-L_ir8796_1:
+L_ir8797_1:
     mov r9, rbx
     add r9, qword [rbx + 32]
     mov r10, rdi
@@ -1181191,27 +1181627,27 @@ L_ir8796_1:
     mov r10, [r9]
 ;@
     cmp r10, rsi
-    jne L_ir8796_4
-L_ir8796_3:
+    jne L_ir8797_4
+L_ir8797_3:
     mov r10, [rel pi_2dend1_global]
     mov [r9], r10
 ;@
     add r8, -1
-    jne L_ir8796_1
+    jne L_ir8797_1
 ;@
-    jmp L_ir8796_2
-L_ir8796_4:
+    jmp L_ir8797_2
+L_ir8797_4:
 ;@
     cmp r10, rcx
-    jne L_ir8796_5
-L_ir8796_6:
+    jne L_ir8797_5
+L_ir8797_6:
     mov r10, [rel pi_2draw_2dend1_global]
     mov [r9], r10
-L_ir8796_5:
+L_ir8797_5:
 ;@
     add r8, -1
-    jne L_ir8796_1
-L_ir8796_2:
+    jne L_ir8797_1
+L_ir8797_2:
     mov rbx, [rel pi_2dkept_global]
     mov [rel pi_2dto_global], rbx
     mov rbx, [rel pi_2dto_global]
@@ -1181334,17 +1181770,17 @@ L_ir8796_2:
     mov r14, [rel l2s_vars + 1424]
     mov rcx, [rel l2s_vars + 7408]
     test rcx, rcx
-    jne L_ir8796_9
-L_ir8796_8:
+    jne L_ir8797_9
+L_ir8797_8:
     cmp qword [rel l2s_vars + 1472], -2
-    jne L_ir8796_11
-L_ir8796_10:
+    jne L_ir8797_11
+L_ir8797_10:
     mov rdi, 25771900928
     call wr_own_2dmap
     mov r8, rax
     test r8, r8
-    jl L_ir8796_12
-L_ir8796_13:
+    jl L_ir8797_12
+L_ir8797_13:
     mov rdi, r8
     mov rsi, 25771900928
     mov rdx, 14
@@ -1181356,13 +1181792,13 @@ L_ir8796_13:
     mov [r8 + 8], rcx
     mov [rel l2s_vars + 19152], r8
     add r8, 16
-    jmp L_ir8796_14
-L_ir8796_11:
+    jmp L_ir8797_14
+L_ir8797_11:
     mov rdi, 25769803792
     call wr_own_2dmap
     test rax, rax
-    jl L_ir8796_15
-L_ir8796_16:
+    jl L_ir8797_15
+L_ir8797_16:
     mov r11, 25769803792
     mov [rax], r11
     mov rcx, [rel l2s_vars + 19152]
@@ -1181370,14 +1181806,14 @@ L_ir8796_16:
     mov [rel l2s_vars + 19152], rax
     add rax, 16
     mov r8, rax
-L_ir8796_14:
+L_ir8797_14:
     mov [rel l2s_vars + 7408], r8
-L_ir8796_9:
+L_ir8797_9:
     mov rcx, r14
     shr rcx, 29
     test rcx, rcx
-    jne L_ir8796_17
-L_ir8796_18:
+    jne L_ir8797_17
+L_ir8797_18:
     lea r14, [r14 + r14*2]
     shl r14, 4
     mov rdi, r14
@@ -1181385,12 +1181821,12 @@ L_ir8796_18:
     mov rcx, 48
     mov rsi, rbx
     call wr_memmove
-    lea rsi, [rel S7504]
+    lea rsi, [rel S7506]
     mov rbx, [rel l2s_vars + 16]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8796_21
-L_ir8796_20:
+    je L_ir8797_21
+L_ir8797_20:
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1181400,8 +1181836,8 @@ L_ir8796_20:
     add qword [rel l2s_vars + 728], 24
     mov r15, -9223372036854775808
     cmp rbx, r15
-    jne L_ir8796_23
-L_ir8796_22:
+    jne L_ir8797_23
+L_ir8797_22:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1181409,26 +1181845,26 @@ L_ir8796_22:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir8796_24
-L_ir8796_23:
+    jmp L_ir8797_24
+L_ir8797_23:
     test rbx, rbx
-    jge L_ir8796_26
-L_ir8796_25:
+    jge L_ir8797_26
+L_ir8797_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 45
     add qword [rel l2s_vars + 728], 1
     neg rbx
-L_ir8796_26:
+L_ir8797_26:
     cmp rbx, 9
-    jle L_ir8796_28
-L_ir8796_27:
+    jle L_ir8797_28
+L_ir8797_27:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
     mov rdi, rdx
     call wr_tb_2dudec
-L_ir8796_28:
+L_ir8797_28:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -1181444,7 +1181880,7 @@ L_ir8796_28:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir8796_24:
+L_ir8797_24:
     mov rax, [rel l2s_vars + 0x3180]
     lea rsi, [rax + r14]
     mov rcx, [rel l2s_vars + 728]
@@ -1181452,8 +1181888,8 @@ L_ir8796_24:
     sub rbx, r14
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
-    je L_ir8796_31
-L_ir8796_30:
+    je L_ir8797_31
+L_ir8797_30:
     mov r10, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1181481,9 +1181917,9 @@ L_ir8796_30:
     call wr_write_2dall
     mov r10, [rsp + 0]
     mov [rel l2s_vars + 728], r10
-L_ir8796_31:
+L_ir8797_31:
     mov [rel l2s_vars + 728], r14
-L_ir8796_21:
+L_ir8797_21:
     mov rdi, [rel pi_2dstart_global]
     mov rbx, [rel pi_2dsum_2dend_global]
     mov r14, rbx
@@ -1181502,8 +1181938,8 @@ L_ir8796_21:
     mov rdx, [r12 + 0]
     call wr_fnv_2dbytes
     cmp [rel pi_2dtextsum_global], rax
-    jne L_ir8796_32
-L_ir8796_33:
+    jne L_ir8797_32
+L_ir8797_33:
     mov rbx, [rel pi_2droom_global]
     mov rcx, rbx
     add rcx, qword [rel pi_2dstart_global]
@@ -1181520,13 +1181956,13 @@ L_ir8796_33:
     mov [rel pi_2dend_global], rbx
     mov rbx, [rel dfr_2dtab8_global]
     test rbx, rbx
-    je L_ir8796_37
-L_ir8796_36:
+    je L_ir8797_37
+L_ir8797_36:
     mov rdx, [rel dfr_2dtab8_global]
     xor edi, edi
     mov rsi, 192
     call wr_fill_2dbytes
-L_ir8796_37:
+L_ir8797_37:
     mov qword [rel dfr_2dclear_global], 0
     mov qword [rel dfr_2dclear_2dto_global], 0
     mov qword [rel dfr_2dclear_2din_global], 0
@@ -1181540,8 +1181976,8 @@ L_ir8796_37:
     call wr_bc_2ddep_2did
     mov rbx, [rel bc_2dids_global]
     cmp qword [rbx], 0
-    jle L_ir8796_40
-L_ir8796_41:
+    jle L_ir8797_40
+L_ir8797_41:
     mov rbx, [rbx + 16]
     mov rcx, [rel bc_2dids_global]
     mov rsi, [rcx]
@@ -1181551,11 +1181987,11 @@ L_ir8796_41:
     cmovl rdi, rsi
     mov rsi, [rcx]
     test rdi, rdi
-    jl L_ir8796_47
-L_ir8796_51:
+    jl L_ir8797_47
+L_ir8797_51:
     cmp rdi, rsi
-    jge L_ir8796_47
-L_ir8796_48:
+    jge L_ir8797_47
+L_ir8797_48:
     shl rdi, 4
     mov rcx, [rcx + 16]
     mov rcx, [rcx + rdi + 8]
@@ -1181569,7 +1182005,7 @@ L_ir8796_48:
     call wr_told_2dout
     add rsp, 8
     ret
-L_ir8796_12:
+L_ir8797_12:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1181600,7 +1182036,7 @@ L_ir8796_12:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8796_15:
+L_ir8797_15:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1181631,7 +1182067,7 @@ L_ir8796_15:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8796_17:
+L_ir8797_17:
     lea rbx, [rel S1454]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
@@ -1181661,21 +1182097,21 @@ L_ir8796_17:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8796_32:
+L_ir8797_32:
     mov rbx, [rel pi_2dpath_global]
     test rbx, rbx
-    je L_ir8796_35
-L_ir8796_34:
+    je L_ir8797_35
+L_ir8797_34:
     mov rdi, [rel pi_2dpath_global]
     mov rax, 87
     syscall
     mov rdi, [rel pi_2dpath1_global]
     mov rax, 87
     syscall
-L_ir8796_35:
+L_ir8797_35:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7463]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1181704,11 +1182140,11 @@ L_ir8796_35:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir8796_40:
+L_ir8797_40:
     lea rbx, [rel S2311]
     cmp qword [rel l2s_vars + 1256], 0
-    jle L_ir8796_43
-L_ir8796_42:
+    jle L_ir8797_43
+L_ir8797_42:
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + 0], rbx
@@ -1181719,7 +1182155,7 @@ L_ir8796_42:
     mov [r12 + -40], rsi
     sub r12, 40
     call w_fail_2dat
-L_ir8796_43:
+L_ir8797_43:
     mov rcx, [rel l2s_vars + 32]
     mov rsi, [rel l2s_vars + 40]
     mov rdi, [rel l2s_vars + 24]
@@ -1181732,11 +1182168,11 @@ L_ir8796_43:
     mov [r12 + -40], r8
     sub r12, 40
     call w_fail_2dat
-L_ir8796_47:
+L_ir8797_47:
     lea rcx, [rel S2311]
     cmp qword [rel l2s_vars + 1256], 0
-    jle L_ir8796_50
-L_ir8796_49:
+    jle L_ir8797_50
+L_ir8797_49:
     mov rsi, [rel l2s_vars + 24]
     mov rdi, [rel l2s_vars + 48]
     mov [r12 + 0], rbx
@@ -1181748,7 +1182184,7 @@ L_ir8796_49:
     mov [r12 + -48], rdi
     sub r12, 48
     call w_fail_2dat
-L_ir8796_50:
+L_ir8797_50:
     mov rsi, [rel l2s_vars + 32]
     mov rdi, [rel l2s_vars + 40]
     mov r8, [rel l2s_vars + 24]
@@ -1181771,7 +1182207,7 @@ w_quot_5:
     mov [r12 + 0], rax
     ret
 wr_quot_5:
-L_ir8797_0:
+L_ir8798_0:
     lea rdx, [rel S15]
     mov rcx, rdi
     mov r8, rsi
@@ -1181787,7 +1182223,7 @@ w_quot_6:
     mov [r12 + 0], rax
     ret
 wr_quot_6:
-L_ir8798_0:
+L_ir8799_0:
     lea rdx, [rel S15]
     mov rcx, rdi
     mov r8, rsi
@@ -1181803,7 +1182239,7 @@ w_quot_7:
     mov [r12 + 0], rax
     ret
 wr_quot_7:
-L_ir8799_0:
+L_ir8800_0:
     lea rdx, [rel S15]
     mov rcx, rdi
     mov r8, rsi
@@ -1181819,8 +1182255,8 @@ w_quot_8:
     mov [r12 + 0], rax
     ret
 wr_quot_8:
-L_ir8800_0:
-    lea rdx, [rel S7505]
+L_ir8801_0:
+    lea rdx, [rel S7507]
     mov rcx, rdi
     mov r8, rsi
     mov rdi, 16
@@ -1181835,8 +1182271,8 @@ w_quot_9:
     mov [r12 + 0], rax
     ret
 wr_quot_9:
-L_ir8801_0:
-    lea rdx, [rel S7506]
+L_ir8802_0:
+    lea rdx, [rel S7508]
     mov rcx, rdi
     mov r8, rsi
     mov rdi, 16
@@ -1181851,24 +1182287,24 @@ w_quot_10:
     mov [r12 + 0], rax
     ret
 wr_quot_10:
-L_ir8802_0:
+L_ir8803_0:
     cmp rdi, 5
-    jge L_ir8802_2
+    jge L_ir8803_2
     xor ecx, ecx
-    jmp L_ir8802_6
-L_ir8802_2:
+    jmp L_ir8803_6
+L_ir8803_2:
     lea rcx, [rsi + rdi]
     mov r8d, dword [rcx - 4]
     cmp dword [rcx - 5], 1667330094
-    je L_ir8802_7
+    je L_ir8803_7
     xor ecx, ecx
-    jmp L_ir8802_6
-L_ir8802_7:
+    jmp L_ir8803_6
+L_ir8803_7:
     cmp r8, 1801675120
-    je L_ir8802_5
+    je L_ir8803_5
     xor ecx, ecx
-    jmp L_ir8802_6
-L_ir8802_5:
+    jmp L_ir8803_6
+L_ir8803_5:
     push rbx
     push r14
     sub rsp, 8
@@ -1181895,13 +1182331,13 @@ L_ir8802_5:
     cmp rcx, 1
     sete r11b
     or al, r11b
-L_ir8802_8:
+L_ir8803_8:
     shl rax, 1
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir8802_6:
+L_ir8803_6:
     lea rax, [rcx + rcx]
     ret
 w_quot_11:
@@ -1181913,7 +1182349,7 @@ w_quot_11:
     mov [r12 + 0], rax
     ret
 wr_quot_11:
-L_ir8803_0:
+L_ir8804_0:
     mov rdi, [rdi + 16]
     mov rsi, [rsi + 16]
     mov rax, rsi
@@ -1181927,7 +1182363,7 @@ w_quot_12:
     call wr_quot_12
     ret
 wr_quot_12:
-L_ir8804_0:
+L_ir8805_0:
     jmp wr_rp_2dcomplete
 w_quot_13:
     mov rdi, [r12 + 0]
@@ -1181937,11 +1182373,11 @@ w_quot_13:
     call wr_quot_13
     ret
 wr_quot_13:
-L_ir8805_0:
+L_ir8806_0:
     cmp qword [rdi + 72], 0
-    je L_ir8805_2
+    je L_ir8806_2
     ret
-L_ir8805_2:
+L_ir8806_2:
     mov rdx, [rdx]
     mov edx, edx
     mov r15, 2654435761
@@ -1181960,163 +1182396,163 @@ L_ir8805_2:
     or [rcx + rsi], dil
     ret
 wr_OptionInfo_2enames_40:
-L_ir8818_0:
+L_ir8819_0:
     mov rax, [rdi]
     mov rdx, [rdi + 8]
     ret
 wr_OptionInfo_2enames_21:
-L_ir8823_0:
+L_ir8824_0:
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2ekind_21:
-L_ir8824_0:
+L_ir8825_0:
     mov [rsi + 16], rdi
     ret
 wr_OptionInfo_2earg_21:
-L_ir8825_0:
+L_ir8826_0:
     add rdx, 24
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2evalues_21:
-L_ir8826_0:
+L_ir8827_0:
     add rdx, 40
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2eshort_21:
-L_ir8827_0:
+L_ir8828_0:
     add rdx, 56
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2elong_21:
-L_ir8828_0:
+L_ir8829_0:
     add rdx, 72
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2etitle_21:
-L_ir8829_0:
+L_ir8830_0:
     add rdx, 88
     mov [rdx], rsi
     mov [rdx + 8], rdi
     ret
 wr_OptionInfo_2elong_40:
-L_ir8838_0:
+L_ir8839_0:
     add rdi, 72
     mov rax, [rdi]
     mov rdx, [rdi + 8]
     ret
 wr_OptionInfo_2evalues_40:
-L_ir8839_0:
+L_ir8840_0:
     add rdi, 40
     mov rax, [rdi]
     mov rdx, [rdi + 8]
     ret
 wr_CtList_2ecount_40:
-L_ir9026_0:
+L_ir9027_0:
     mov rax, [rdi]
     ret
 wr_CType_2eclass_40_5b_5d:
-L_ir9532_0:
+L_ir9533_0:
     mov rax, [rsi + rdi * 8 + 40]
     ret
 wr_CType_2eclass_21_5b_5d:
-L_ir9538_0:
+L_ir9539_0:
     mov [rdx + rsi * 8 + 40], rdi
     ret
 wr_IrAsmRegs_2earg_reg_40_5b_5d:
-L_ir11268_0:
+L_ir11269_0:
     movsxd rax, dword [rsi + rdi * 4 + 28]
     ret
 wr_IrValue_2eargs_21_5b_5d:
-L_ir11586_0:
+L_ir11587_0:
     mov [rdx + rsi * 4 + 56], edi
     ret
 wr_IrWordFrame_2ev_21_5b_5d:
-L_ir11661_0:
+L_ir11662_0:
     mov [rdx + rsi * 8 + 48], rdi
     ret
 wr_IrWordFrame_2ev_40_5b_5d:
-L_ir11662_0:
+L_ir11663_0:
     mov rax, [rsi + rdi * 8 + 48]
     ret
 wr_IrWordFrame_2eoperands_21_5b_5d:
-L_ir11666_0:
+L_ir11667_0:
     mov [rdx + rsi * 8 + 80], rdi
     ret
 wr_Shuffle_2eout_40_5b_5d:
-L_ir11669_0:
+L_ir11670_0:
     mov rax, [rsi + rdi * 8 + 24]
     ret
 wr_IrValue_2eargs_40_5b_5d:
-L_ir11696_0:
+L_ir11697_0:
     movsxd rax, dword [rsi + rdi * 4 + 56]
     ret
 wr_IrCloseLoopsFrame_2evs_21_5b_5d:
-L_ir12058_0:
+L_ir12059_0:
     mov [rdx + rsi * 8 + 824], rdi
     ret
 wr_IrCloseLoopsFrame_2eks_21_5b_5d:
-L_ir12062_0:
+L_ir12063_0:
     mov [rdx + rsi * 8 + 848], rdi
     ret
 wr_IrCloseLoopsFrame_2eat_21_5b_5d:
-L_ir12065_0:
+L_ir12066_0:
     mov [rdx + rsi * 8 + 760], rdi
     ret
 wr_IrCloseLoopsFrame_2eat_40_5b_5d:
-L_ir12067_0:
+L_ir12068_0:
     mov rax, [rsi + rdi * 8 + 760]
     ret
 wr_IrCloseLoopsFrame_2evs_2_21_5b_5d:
-L_ir12070_0:
+L_ir12071_0:
     mov [rdx + rsi * 8 + 872], rdi
     ret
 wr_IrCloseLoopsFrame_2eks_2_21_5b_5d:
-L_ir12074_0:
+L_ir12075_0:
     mov [rdx + rsi * 8 + 896], rdi
     ret
 wr_IrEmitInsnFrame_2esrc_21_5b_5d:
-L_ir12296_0:
+L_ir12297_0:
     mov [rdx + rsi * 8 + 48], rdi
     ret
 wr_IrEmitInsnFrame_2erdst_21_5b_5d:
-L_ir12298_0:
+L_ir12299_0:
     mov [rdx + rsi * 8 + 96], rdi
     ret
 wr_IrEmitInsnFrame_2ersrc_21_5b_5d:
-L_ir12299_0:
+L_ir12300_0:
     mov [rdx + rsi * 8 + 128], rdi
     ret
 wr_IrEmitInsnFrame_2edst_2_21_5b_5d:
-L_ir12302_0:
+L_ir12303_0:
     mov [rdx + rsi * 8 + 160], rdi
     ret
 wr_IrEmitInsnFrame_2esrc_2_21_5b_5d:
-L_ir12303_0:
+L_ir12304_0:
     mov [rdx + rsi * 8 + 208], rdi
     ret
 wr_IrEmitInsnFrame_2edst_3_21_5b_5d:
-L_ir12306_0:
+L_ir12307_0:
     mov [rdx + rsi * 8 + 256], rdi
     ret
 wr_IrEmitInsnFrame_2esrc_3_21_5b_5d:
-L_ir12307_0:
+L_ir12308_0:
     mov [rdx + rsi * 8 + 304], rdi
     ret
 wr_IrSplitFrameFrame_2eargs_21_5b_5d:
-L_ir12432_0:
+L_ir12433_0:
     mov [rdx + rsi * 8 + 136], rdi
     ret
 wr_IrSplitFrameFrame_2eargs_40_5b_5d:
-L_ir12433_0:
+L_ir12434_0:
     mov rax, [rsi + rdi * 8 + 136]
     ret
 wr_X86Insn_2eprefixes_40_5b_5d:
-L_ir12609_0:
+L_ir12610_0:
     mov rax, [rsi + rdi * 8 + 472]
     ret
 global _start
@@ -1187987,180 +1188423,182 @@ S7220: db 123, 34, 101, 114, 114, 111, 114, 34, 58, 0
 S7221: db 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
 S7222: db 32, 99, 116, 45, 109, 111, 100, 105, 102, 105, 101, 114, 45, 100, 101, 102, 105, 110, 101, 0
 S7223: db 98, 108, 111, 99, 107, 115, 46, 115, 108, 0
-S7224: db 32, 99, 111, 109, 101, 115, 32, 119, 105, 116, 104, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 96, 0
-S7231: db 44, 32, 119, 104, 111, 115, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 46, 46, 46, 32, 111, 110, 108, 121, 96, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 110, 97, 109, 101, 32, 105, 116, 0
-S7233: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 58, 32, 116, 104, 101, 32, 96, 105, 109, 112, 111, 114, 116, 96, 32, 97, 116, 32, 108, 105, 110, 101, 32, 0
-S7235: db 96, 108, 101, 116, 32, 78, 65, 77, 69, 83, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 58, 32, 96, 78, 65, 77, 69, 96, 32, 105, 115, 32, 116, 104, 101, 32, 118, 97, 108, 117, 101, 32, 40, 96, 78, 65, 77, 69, 32, 64, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 86, 32, 78, 65, 77, 69, 33, 96, 32, 115, 101, 116, 115, 32, 105, 116, 32, 40, 96, 78, 65, 77, 69, 32, 86, 32, 33, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 38, 78, 65, 77, 69, 96, 32, 105, 115, 32, 105, 116, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
-S7237: db 96, 78, 32, 102, 111, 114, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 44, 32, 78, 65, 77, 69, 32, 116, 104, 101, 32, 105, 110, 100, 101, 120, 0
-S7239: db 96, 76, 73, 83, 84, 32, 102, 111, 114, 101, 97, 99, 104, 32, 108, 101, 116, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 32, 101, 110, 100, 96, 0
-S7241: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7243: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7245: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 119, 104, 105, 99, 104, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 103, 101, 110, 101, 114, 97, 116, 111, 114, 58, 32, 96, 100, 117, 112, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 117, 115, 101, 100, 32, 97, 102, 116, 101, 114, 32, 116, 104, 101, 32, 108, 111, 111, 112, 32, 40, 96, 100, 117, 112, 32, 97, 115, 32, 71, 101, 110, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7247: db 59, 32, 96, 108, 50, 32, 109, 105, 103, 114, 97, 116, 101, 96, 32, 114, 101, 119, 114, 105, 116, 101, 115, 32, 97, 32, 102, 105, 108, 101, 0
-S7248: db 91, 112, 97, 114, 115, 101, 114, 45, 102, 111, 114, 109, 45, 114, 101, 109, 111, 118, 101, 100, 93, 32, 116, 104, 101, 114, 101, 32, 105, 115, 32, 110, 111, 32, 39, 0
-S7250: db 97, 32, 119, 111, 114, 100, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
-S7251: db 39, 97, 114, 101, 110, 97, 45, 115, 99, 111, 112, 101, 39, 32, 105, 115, 32, 100, 101, 102, 105, 110, 101, 100, 32, 105, 110, 32, 97, 114, 101, 110, 97, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 97, 114, 101, 110, 97, 46, 115, 108, 96, 0
-S7252: db 97, 110, 32, 96, 105, 102, 96, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
-S7255: db 96, 98, 101, 103, 105, 110, 32, 46, 46, 46, 32, 119, 104, 105, 108, 101, 32, 46, 46, 46, 32, 114, 101, 112, 101, 97, 116, 96, 32, 105, 115, 32, 96, 119, 104, 105, 108, 101, 32, 67, 79, 78, 68, 73, 84, 73, 79, 78, 32, 100, 111, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7257: db 97, 32, 96, 98, 101, 103, 105, 110, 96, 32, 108, 111, 111, 112, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 97, 103, 97, 105, 110, 96, 44, 32, 97, 110, 100, 32, 96, 105, 102, 32, 98, 114, 101, 97, 107, 32, 101, 110, 100, 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 0
-S7258: db 97, 32, 108, 111, 111, 112, 32, 116, 104, 97, 116, 32, 99, 111, 117, 110, 116, 115, 32, 105, 115, 32, 96, 78, 32, 102, 111, 114, 32, 105, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7260: db 97, 110, 32, 101, 102, 102, 101, 99, 116, 32, 115, 116, 97, 110, 100, 115, 32, 111, 110, 32, 116, 104, 101, 32, 108, 105, 110, 101, 32, 97, 98, 111, 118, 101, 32, 116, 104, 101, 32, 119, 111, 114, 100, 58, 32, 96, 91, 42, 44, 32, 97, 58, 105, 110, 116, 32, 124, 32, 98, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 96, 0
-S7268: db 48, 32, 61, 61, 0
-S7270: db 48, 32, 60, 0
-S7272: db 48, 32, 62, 0
-S7274: db 48, 32, 33, 61, 0
-S7276: db 49, 32, 43, 0
-S7278: db 49, 32, 45, 0
-S7280: db 50, 32, 42, 0
-S7282: db 50, 32, 47, 0
-S7290: db 116, 114, 117, 101, 32, 105, 115, 32, 49, 44, 32, 97, 110, 121, 32, 110, 117, 109, 98, 101, 114, 32, 98, 117, 116, 32, 48, 0
-S7291: db 102, 97, 108, 115, 101, 32, 105, 115, 32, 48, 0
-S7292: db 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 105, 115, 32, 48, 0
-S7293: db 96, 112, 117, 116, 105, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 44, 32, 96, 99, 114, 96, 32, 97, 32, 110, 101, 119, 32, 108, 105, 110, 101, 0
-S7294: db 96, 112, 117, 116, 99, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 99, 104, 97, 114, 97, 99, 116, 101, 114, 0
-S7295: db 96, 119, 114, 105, 116, 101, 95, 98, 117, 102, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 116, 101, 120, 116, 0
-S7296: db 119, 114, 105, 116, 101, 95, 98, 117, 102, 0
-S7298: db 97, 32, 119, 111, 114, 100, 32, 99, 97, 108, 108, 115, 32, 105, 116, 115, 101, 108, 102, 32, 98, 121, 32, 105, 116, 115, 32, 110, 97, 109, 101, 0
-S7299: db 97, 32, 99, 111, 109, 109, 101, 110, 116, 32, 103, 111, 101, 115, 32, 102, 114, 111, 109, 32, 96, 35, 96, 32, 116, 111, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 105, 116, 115, 32, 108, 105, 110, 101, 0
-S7300: db 35, 0
-S7301: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 103, 118, 97, 114, 115, 46, 115, 108, 96, 0
-S7302: db 97, 32, 119, 111, 114, 100, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 119, 111, 114, 100, 32, 78, 65, 77, 69, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7306: db 97, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 99, 111, 110, 115, 116, 32, 78, 65, 77, 69, 32, 86, 65, 76, 85, 69, 96, 0
-S7313: db 100, 97, 95, 115, 101, 116, 95, 97, 116, 0
-S7316: db 97, 114, 114, 95, 115, 101, 116, 95, 97, 116, 0
-S7318: db 97, 114, 114, 95, 97, 100, 100, 114, 0
-S7321: db 100, 113, 95, 115, 101, 116, 95, 97, 116, 0
-S7323: db 118, 50, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7326: db 118, 52, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7328: db 118, 50, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7330: db 118, 52, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7332: db 118, 49, 54, 98, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7334: db 104, 109, 95, 102, 105, 110, 100, 0
-S7336: db 104, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7338: db 115, 109, 95, 102, 105, 110, 100, 0
-S7340: db 115, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7342: db 115, 109, 97, 112, 95, 102, 105, 110, 100, 0
-S7344: db 115, 109, 97, 112, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7346: db 105, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7348: db 115, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7350: db 115, 115, 101, 116, 95, 115, 108, 111, 116, 0
-S7352: db 105, 110, 116, 101, 114, 110, 95, 105, 100, 0
-S7354: db 98, 105, 116, 115, 101, 116, 95, 97, 100, 100, 0
-S7355: db 32, 100, 114, 111, 112, 0
-S7357: db 98, 105, 116, 115, 101, 116, 95, 114, 101, 109, 111, 118, 101, 0
-S7359: db 98, 105, 116, 115, 101, 116, 95, 116, 111, 103, 103, 108, 101, 0
-S7361: db 114, 105, 110, 103, 95, 97, 100, 100, 0
-S7363: db 114, 105, 110, 103, 95, 114, 101, 115, 101, 116, 0
-S7365: db 115, 116, 114, 115, 95, 114, 101, 115, 101, 116, 0
-S7367: db 115, 116, 114, 115, 95, 114, 101, 109, 111, 118, 101, 95, 97, 116, 0
-S7369: db 115, 116, 114, 115, 95, 116, 97, 107, 101, 95, 97, 116, 0
-S7370: db 32, 114, 111, 116, 32, 100, 114, 111, 112, 0
-S7372: db 98, 105, 116, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7374: db 115, 116, 114, 108, 105, 115, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7375: db 44, 32, 97, 110, 100, 32, 105, 116, 115, 32, 108, 97, 115, 116, 32, 116, 119, 111, 32, 105, 110, 112, 117, 116, 115, 32, 104, 97, 118, 101, 32, 99, 104, 97, 110, 103, 101, 100, 32, 112, 108, 97, 99, 101, 115, 58, 32, 0
-S7376: db 111, 118, 101, 114, 32, 115, 119, 97, 112, 32, 0
-S7377: db 50, 32, 112, 105, 99, 107, 32, 45, 114, 111, 116, 32, 0
-S7378: db 44, 32, 97, 110, 100, 32, 116, 97, 107, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
-S7379: db 44, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
-S7380: db 46, 115, 101, 116, 0
-S7383: db 91, 42, 44, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 44, 32, 105, 32, 124, 32, 120, 93, 0
-S7384: db 46, 103, 101, 116, 0
-S7385: db 46, 104, 97, 115, 63, 0
-S7387: db 96, 32, 105, 115, 32, 110, 111, 119, 32, 99, 97, 108, 108, 101, 100, 32, 96, 0
-S7389: db 96, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 109, 32, 97, 115, 32, 116, 104, 101, 121, 32, 97, 114, 101, 41, 0
-S7390: db 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 32, 116, 104, 101, 114, 101, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
-S7391: db 96, 32, 116, 97, 107, 101, 115, 32, 105, 116, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
-S7393: db 32, 104, 97, 115, 32, 110, 111, 32, 99, 111, 117, 110, 116, 101, 114, 58, 32, 119, 114, 105, 116, 101, 32, 96, 102, 111, 114, 32, 0
-S7396: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 0
-S7397: db 44, 32, 110, 111, 116, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 0
-S7398: db 46, 34, 0
-S7400: db 32, 111, 114, 45, 105, 102, 0
-S7401: db 32, 97, 110, 100, 45, 105, 102, 0
-S7402: db 97, 110, 100, 45, 105, 102, 0
-S7403: db 105, 109, 112, 111, 114, 116, 32, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 10, 0
-S7405: db 32, 105, 115, 32, 114, 101, 97, 100, 32, 104, 101, 114, 101, 32, 97, 108, 115, 111, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 48, 58, 32, 96, 0
-S7406: db 96, 32, 114, 117, 110, 115, 32, 98, 111, 116, 104, 32, 105, 116, 115, 32, 115, 105, 100, 101, 115, 46, 32, 0
-S7408: db 96, 65, 32, 111, 114, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 48, 0
-S7409: db 96, 65, 32, 97, 110, 100, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 110, 111, 116, 32, 48, 0
-S7410: db 32, 40, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 41, 0
-S7412: db 47, 0, 0
-S7413: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 97, 112, 115, 0, 0
-S7414: db 91, 118, 100, 115, 111, 93, 0
-S7415: db 91, 115, 116, 97, 99, 107, 93, 0
-S7416: db 91, 104, 101, 97, 112, 93, 0
-S7417: db 91, 97, 110, 111, 110, 58, 0
-S7418: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 115, 116, 97, 116, 117, 115, 0, 0
-S7419: db 10, 86, 109, 83, 119, 97, 112, 58, 0
-S7420: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 101, 120, 101, 0, 0
-S7421: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 101, 109, 0, 0
-S7423: db 32, 105, 115, 32, 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 58, 32, 58, 111, 112, 101, 110, 32, 103, 111, 101, 115, 32, 111, 110, 32, 119, 105, 116, 104, 32, 105, 116, 0
-S7425: db 105, 116, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
-S7426: db 110, 111, 32, 109, 101, 109, 111, 114, 121, 0
-S7427: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 41, 0
-S7428: db 97, 110, 111, 116, 104, 101, 114, 32, 118, 101, 114, 115, 105, 111, 110, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 0
-S7429: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 44, 32, 111, 114, 32, 108, 111, 110, 103, 101, 114, 32, 116, 104, 97, 110, 32, 105, 116, 32, 119, 97, 115, 41, 0
-S7430: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 105, 116, 115, 32, 99, 104, 101, 99, 107, 115, 117, 109, 32, 105, 115, 32, 119, 114, 111, 110, 103, 41, 0
-S7431: db 97, 110, 111, 116, 104, 101, 114, 32, 98, 117, 105, 108, 100, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 32, 40, 111, 110, 108, 121, 32, 116, 104, 101, 32, 115, 97, 109, 101, 32, 111, 110, 101, 32, 99, 97, 110, 32, 111, 112, 101, 110, 32, 105, 116, 41, 0
-S7432: db 110, 111, 116, 104, 105, 110, 103, 32, 100, 101, 102, 105, 110, 101, 100, 0
-S7433: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 103, 111, 101, 115, 32, 111, 110, 58, 32, 0
-S7434: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 102, 105, 108, 101, 115, 32, 105, 116, 32, 104, 97, 100, 32, 111, 112, 101, 110, 32, 97, 114, 101, 32, 99, 108, 111, 115, 101, 100, 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 111, 114, 32, 119, 114, 105, 116, 105, 110, 103, 32, 116, 104, 101, 109, 32, 102, 97, 105, 108, 115, 0
-S7436: db 105, 116, 115, 32, 109, 101, 109, 111, 114, 121, 39, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 116, 97, 107, 101, 110, 0
-S7437: db 116, 104, 105, 115, 32, 112, 114, 111, 103, 114, 97, 109, 32, 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 58, 32, 0
-S7438: db 76, 50, 95, 82, 69, 80, 76, 95, 79, 80, 69, 78, 0
-S7439: db 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 104, 97, 115, 32, 116, 104, 101, 32, 111, 112, 116, 105, 111, 110, 115, 32, 105, 116, 32, 119, 97, 115, 32, 115, 97, 118, 101, 100, 32, 119, 105, 116, 104, 58, 32, 0
-S7440: db 32, 105, 115, 32, 111, 112, 101, 110, 101, 100, 32, 119, 105, 116, 104, 32, 110, 111, 32, 111, 116, 104, 101, 114, 115, 0
-S7445: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 97, 116, 116, 97, 99, 104, 101, 100, 32, 116, 111, 0
-S7447: db 111, 112, 101, 110, 32, 102, 105, 108, 101, 115, 58, 32, 0
-S7448: db 115, 97, 118, 101, 0
-S7449: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 115, 97, 118, 101, 32, 60, 102, 105, 108, 101, 62, 0
-S7450: db 97, 32, 110, 97, 109, 101, 32, 101, 110, 100, 105, 110, 103, 32, 105, 110, 32, 46, 115, 108, 32, 105, 115, 32, 97, 32, 115, 111, 117, 114, 99, 101, 39, 115, 0
-S7451: db 105, 116, 32, 105, 115, 32, 116, 104, 101, 114, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 97, 110, 100, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
-S7452: db 91, 114, 101, 112, 108, 93, 32, 115, 97, 118, 101, 100, 32, 116, 111, 32, 0
-S7453: db 91, 114, 101, 112, 108, 93, 32, 110, 111, 116, 32, 105, 110, 32, 116, 104, 101, 32, 102, 105, 108, 101, 58, 32, 0
-S7454: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 111, 112, 101, 110, 32, 60, 102, 105, 108, 101, 62, 0
-S7456: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 98, 117, 105, 108, 100, 32, 60, 102, 105, 108, 101, 62, 32, 91, 119, 111, 114, 100, 93, 0
-S7457: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 115, 116, 97, 114, 116, 115, 32, 97, 116, 32, 97, 32, 119, 111, 114, 100, 44, 32, 110, 111, 116, 32, 97, 32, 109, 97, 99, 114, 111, 32, 111, 114, 32, 97, 110, 32, 101, 120, 116, 101, 114, 110, 0
-S7461: db 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 32, 97, 103, 97, 105, 110, 0
-S7462: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 0
-S7463: db 99, 104, 101, 99, 107, 0
-S7464: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 99, 104, 101, 99, 107, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 0
-S7465: db 47, 100, 101, 118, 47, 110, 117, 108, 108, 0, 0
-S7466: db 116, 104, 101, 32, 105, 109, 97, 103, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 32, 103, 105, 118, 101, 115, 32, 97, 110, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 32, 116, 104, 97, 110, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 102, 114, 111, 109, 32, 110, 111, 116, 104, 105, 110, 103, 58, 32, 97, 110, 32, 101, 114, 114, 111, 114, 32, 111, 102, 32, 108, 50, 115, 39, 115, 32, 40, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 32, 100, 111, 101, 115, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 109, 97, 103, 101, 115, 41, 0
-S7469: db 46, 105, 109, 97, 103, 101, 0
-S7471: db 119, 104, 121, 0
-S7473: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
-S7475: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 44, 32, 111, 114, 32, 111, 102, 32, 97, 110, 111, 116, 104, 101, 114, 32, 108, 50, 115, 0, 0
-S7476: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 101, 120, 116, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 110, 111, 116, 104, 101, 114, 0, 0
-S7477: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 40, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 97, 110, 111, 116, 104, 101, 114, 32, 112, 97, 116, 104, 32, 116, 111, 32, 108, 50, 115, 41, 0, 0
-S7478: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 115, 116, 97, 99, 107, 32, 115, 105, 122, 101, 115, 0, 0
-S7479: db 99, 104, 97, 110, 103, 101, 100, 0, 0
-S7480: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 0, 0
-S7481: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 97, 110, 32, 105, 109, 97, 103, 101, 41, 0, 0
-S7482: db 105, 116, 115, 32, 112, 108, 97, 99, 101, 115, 32, 105, 110, 32, 109, 101, 109, 111, 114, 121, 32, 97, 114, 101, 32, 116, 97, 107, 101, 110, 0, 0
-S7483: db 110, 111, 110, 101, 58, 32, 116, 104, 101, 115, 101, 32, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 44, 32, 100, 111, 32, 119, 105, 116, 104, 111, 117, 116, 0
-S7484: db 110, 111, 110, 101, 32, 117, 115, 101, 100, 58, 32, 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 121, 101, 116, 0
-S7485: db 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 102, 111, 114, 32, 116, 104, 101, 32, 112, 108, 97, 99, 101, 0, 0
-S7486: db 10, 115, 116, 97, 114, 116, 32, 0
-S7487: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 97, 32, 102, 114, 111, 110, 116, 101, 110, 100, 44, 32, 97, 32, 115, 101, 112, 97, 114, 97, 116, 111, 114, 44, 32, 111, 114, 32, 109, 111, 114, 101, 32, 116, 104, 97, 110, 32, 53, 49, 50, 32, 105, 102, 100, 101, 102, 32, 108, 105, 110, 101, 115, 0
-S7488: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 110, 111, 116, 104, 105, 110, 103, 32, 119, 97, 115, 32, 107, 101, 112, 116, 32, 111, 102, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 98, 101, 102, 111, 114, 101, 32, 116, 104, 105, 115, 32, 111, 110, 101, 32, 40, 116, 104, 101, 114, 101, 32, 119, 97, 115, 32, 110, 111, 110, 101, 44, 32, 111, 114, 32, 105, 116, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 41, 0
-S7489: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 0
-S7490: db 116, 104, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 110, 100, 32, 116, 104, 101, 114, 101, 0
-S7491: db 116, 104, 101, 32, 108, 97, 115, 116, 32, 101, 100, 105, 116, 32, 105, 115, 32, 116, 104, 101, 32, 102, 105, 114, 115, 116, 32, 111, 110, 101, 32, 116, 104, 101, 114, 101, 0
-S7492: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 116, 104, 101, 114, 101, 32, 108, 111, 111, 107, 101, 100, 32, 97, 116, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 97, 102, 116, 101, 114, 32, 105, 116, 0
-S7493: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 0
-S7494: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 49, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 116, 119, 101, 101, 110, 32, 105, 116, 32, 97, 110, 100, 32, 116, 104, 101, 32, 108, 97, 115, 116, 32, 105, 109, 97, 103, 101, 0
-S7495: db 97, 32, 102, 105, 108, 101, 32, 116, 104, 97, 116, 32, 105, 115, 32, 114, 101, 97, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 99, 104, 97, 110, 103, 101, 100, 0
-S7496: db 97, 32, 109, 101, 115, 115, 97, 103, 101, 32, 119, 97, 115, 32, 116, 111, 108, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 116, 104, 97, 116, 32, 116, 104, 101, 32, 99, 97, 99, 104, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 107, 101, 101, 112, 0
-S7497: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 102, 105, 114, 115, 116, 32, 102, 111, 114, 109, 0
-S7498: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 105, 100, 32, 119, 104, 97, 116, 32, 97, 110, 32, 105, 109, 97, 103, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 40, 102, 105, 108, 101, 115, 44, 32, 116, 104, 101, 32, 99, 108, 111, 99, 107, 44, 32, 112, 114, 111, 99, 101, 115, 115, 101, 115, 41, 0
-S7499: db 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 105, 115, 32, 104, 97, 108, 102, 32, 114, 101, 97, 100, 32, 116, 104, 101, 114, 101, 44, 32, 111, 114, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 39, 115, 32, 109, 101, 109, 111, 114, 121, 32, 105, 115, 32, 115, 104, 97, 114, 101, 100, 32, 98, 121, 32, 116, 104, 101, 110, 0
-S7500: db 97, 32, 102, 105, 108, 101, 32, 105, 115, 32, 111, 112, 101, 110, 32, 116, 104, 101, 114, 101, 0
-S7501: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 119, 114, 105, 116, 101, 115, 32, 111, 110, 101, 41, 0
-S7502: db 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
-S7503: db 46, 105, 109, 97, 103, 101, 46, 0
-S7504: db 117, 115, 101, 100, 58, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 108, 105, 110, 101, 32, 0
-S7505: db 98, 117, 105, 108, 100, 45, 0
-S7506: db 104, 101, 108, 112, 101, 114, 45, 0
+S7224: db 46, 46, 47, 108, 105, 98, 115, 47, 0
+S7225: db 32, 99, 111, 109, 101, 115, 32, 119, 105, 116, 104, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 96, 0
+S7232: db 44, 32, 119, 104, 111, 115, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 46, 46, 46, 32, 111, 110, 108, 121, 96, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 110, 97, 109, 101, 32, 105, 116, 0
+S7234: db 39, 32, 105, 115, 32, 111, 110, 101, 32, 111, 102, 32, 116, 104, 101, 32, 108, 97, 114, 103, 101, 114, 32, 108, 105, 98, 114, 97, 114, 105, 101, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 0
+S7235: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 58, 32, 116, 104, 101, 32, 96, 105, 109, 112, 111, 114, 116, 96, 32, 97, 116, 32, 108, 105, 110, 101, 32, 0
+S7237: db 96, 108, 101, 116, 32, 78, 65, 77, 69, 83, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 58, 32, 96, 78, 65, 77, 69, 96, 32, 105, 115, 32, 116, 104, 101, 32, 118, 97, 108, 117, 101, 32, 40, 96, 78, 65, 77, 69, 32, 64, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 86, 32, 78, 65, 77, 69, 33, 96, 32, 115, 101, 116, 115, 32, 105, 116, 32, 40, 96, 78, 65, 77, 69, 32, 86, 32, 33, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 38, 78, 65, 77, 69, 96, 32, 105, 115, 32, 105, 116, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
+S7239: db 96, 78, 32, 102, 111, 114, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 44, 32, 78, 65, 77, 69, 32, 116, 104, 101, 32, 105, 110, 100, 101, 120, 0
+S7241: db 96, 76, 73, 83, 84, 32, 102, 111, 114, 101, 97, 99, 104, 32, 108, 101, 116, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 32, 101, 110, 100, 96, 0
+S7243: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7245: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7247: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 119, 104, 105, 99, 104, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 103, 101, 110, 101, 114, 97, 116, 111, 114, 58, 32, 96, 100, 117, 112, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 117, 115, 101, 100, 32, 97, 102, 116, 101, 114, 32, 116, 104, 101, 32, 108, 111, 111, 112, 32, 40, 96, 100, 117, 112, 32, 97, 115, 32, 71, 101, 110, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7249: db 59, 32, 96, 108, 50, 32, 109, 105, 103, 114, 97, 116, 101, 96, 32, 114, 101, 119, 114, 105, 116, 101, 115, 32, 97, 32, 102, 105, 108, 101, 0
+S7250: db 91, 112, 97, 114, 115, 101, 114, 45, 102, 111, 114, 109, 45, 114, 101, 109, 111, 118, 101, 100, 93, 32, 116, 104, 101, 114, 101, 32, 105, 115, 32, 110, 111, 32, 39, 0
+S7252: db 97, 32, 119, 111, 114, 100, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
+S7253: db 39, 97, 114, 101, 110, 97, 45, 115, 99, 111, 112, 101, 39, 32, 105, 115, 32, 100, 101, 102, 105, 110, 101, 100, 32, 105, 110, 32, 97, 114, 101, 110, 97, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 97, 114, 101, 110, 97, 46, 115, 108, 96, 0
+S7254: db 97, 110, 32, 96, 105, 102, 96, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
+S7257: db 96, 98, 101, 103, 105, 110, 32, 46, 46, 46, 32, 119, 104, 105, 108, 101, 32, 46, 46, 46, 32, 114, 101, 112, 101, 97, 116, 96, 32, 105, 115, 32, 96, 119, 104, 105, 108, 101, 32, 67, 79, 78, 68, 73, 84, 73, 79, 78, 32, 100, 111, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7259: db 97, 32, 96, 98, 101, 103, 105, 110, 96, 32, 108, 111, 111, 112, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 97, 103, 97, 105, 110, 96, 44, 32, 97, 110, 100, 32, 96, 105, 102, 32, 98, 114, 101, 97, 107, 32, 101, 110, 100, 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 0
+S7260: db 97, 32, 108, 111, 111, 112, 32, 116, 104, 97, 116, 32, 99, 111, 117, 110, 116, 115, 32, 105, 115, 32, 96, 78, 32, 102, 111, 114, 32, 105, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7262: db 97, 110, 32, 101, 102, 102, 101, 99, 116, 32, 115, 116, 97, 110, 100, 115, 32, 111, 110, 32, 116, 104, 101, 32, 108, 105, 110, 101, 32, 97, 98, 111, 118, 101, 32, 116, 104, 101, 32, 119, 111, 114, 100, 58, 32, 96, 91, 42, 44, 32, 97, 58, 105, 110, 116, 32, 124, 32, 98, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 96, 0
+S7270: db 48, 32, 61, 61, 0
+S7272: db 48, 32, 60, 0
+S7274: db 48, 32, 62, 0
+S7276: db 48, 32, 33, 61, 0
+S7278: db 49, 32, 43, 0
+S7280: db 49, 32, 45, 0
+S7282: db 50, 32, 42, 0
+S7284: db 50, 32, 47, 0
+S7292: db 116, 114, 117, 101, 32, 105, 115, 32, 49, 44, 32, 97, 110, 121, 32, 110, 117, 109, 98, 101, 114, 32, 98, 117, 116, 32, 48, 0
+S7293: db 102, 97, 108, 115, 101, 32, 105, 115, 32, 48, 0
+S7294: db 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 105, 115, 32, 48, 0
+S7295: db 96, 112, 117, 116, 105, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 44, 32, 96, 99, 114, 96, 32, 97, 32, 110, 101, 119, 32, 108, 105, 110, 101, 0
+S7296: db 96, 112, 117, 116, 99, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 99, 104, 97, 114, 97, 99, 116, 101, 114, 0
+S7297: db 96, 119, 114, 105, 116, 101, 95, 98, 117, 102, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 116, 101, 120, 116, 0
+S7298: db 119, 114, 105, 116, 101, 95, 98, 117, 102, 0
+S7300: db 97, 32, 119, 111, 114, 100, 32, 99, 97, 108, 108, 115, 32, 105, 116, 115, 101, 108, 102, 32, 98, 121, 32, 105, 116, 115, 32, 110, 97, 109, 101, 0
+S7301: db 97, 32, 99, 111, 109, 109, 101, 110, 116, 32, 103, 111, 101, 115, 32, 102, 114, 111, 109, 32, 96, 35, 96, 32, 116, 111, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 105, 116, 115, 32, 108, 105, 110, 101, 0
+S7302: db 35, 0
+S7303: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 103, 118, 97, 114, 115, 46, 115, 108, 96, 0
+S7304: db 97, 32, 119, 111, 114, 100, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 119, 111, 114, 100, 32, 78, 65, 77, 69, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7308: db 97, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 99, 111, 110, 115, 116, 32, 78, 65, 77, 69, 32, 86, 65, 76, 85, 69, 96, 0
+S7315: db 100, 97, 95, 115, 101, 116, 95, 97, 116, 0
+S7318: db 97, 114, 114, 95, 115, 101, 116, 95, 97, 116, 0
+S7320: db 97, 114, 114, 95, 97, 100, 100, 114, 0
+S7323: db 100, 113, 95, 115, 101, 116, 95, 97, 116, 0
+S7325: db 118, 50, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7328: db 118, 52, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7330: db 118, 50, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7332: db 118, 52, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7334: db 118, 49, 54, 98, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7336: db 104, 109, 95, 102, 105, 110, 100, 0
+S7338: db 104, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7340: db 115, 109, 95, 102, 105, 110, 100, 0
+S7342: db 115, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7344: db 115, 109, 97, 112, 95, 102, 105, 110, 100, 0
+S7346: db 115, 109, 97, 112, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7348: db 105, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7350: db 115, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7352: db 115, 115, 101, 116, 95, 115, 108, 111, 116, 0
+S7354: db 105, 110, 116, 101, 114, 110, 95, 105, 100, 0
+S7356: db 98, 105, 116, 115, 101, 116, 95, 97, 100, 100, 0
+S7357: db 32, 100, 114, 111, 112, 0
+S7359: db 98, 105, 116, 115, 101, 116, 95, 114, 101, 109, 111, 118, 101, 0
+S7361: db 98, 105, 116, 115, 101, 116, 95, 116, 111, 103, 103, 108, 101, 0
+S7363: db 114, 105, 110, 103, 95, 97, 100, 100, 0
+S7365: db 114, 105, 110, 103, 95, 114, 101, 115, 101, 116, 0
+S7367: db 115, 116, 114, 115, 95, 114, 101, 115, 101, 116, 0
+S7369: db 115, 116, 114, 115, 95, 114, 101, 109, 111, 118, 101, 95, 97, 116, 0
+S7371: db 115, 116, 114, 115, 95, 116, 97, 107, 101, 95, 97, 116, 0
+S7372: db 32, 114, 111, 116, 32, 100, 114, 111, 112, 0
+S7374: db 98, 105, 116, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7376: db 115, 116, 114, 108, 105, 115, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7377: db 44, 32, 97, 110, 100, 32, 105, 116, 115, 32, 108, 97, 115, 116, 32, 116, 119, 111, 32, 105, 110, 112, 117, 116, 115, 32, 104, 97, 118, 101, 32, 99, 104, 97, 110, 103, 101, 100, 32, 112, 108, 97, 99, 101, 115, 58, 32, 0
+S7378: db 111, 118, 101, 114, 32, 115, 119, 97, 112, 32, 0
+S7379: db 50, 32, 112, 105, 99, 107, 32, 45, 114, 111, 116, 32, 0
+S7380: db 44, 32, 97, 110, 100, 32, 116, 97, 107, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
+S7381: db 44, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
+S7382: db 46, 115, 101, 116, 0
+S7385: db 91, 42, 44, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 44, 32, 105, 32, 124, 32, 120, 93, 0
+S7386: db 46, 103, 101, 116, 0
+S7387: db 46, 104, 97, 115, 63, 0
+S7389: db 96, 32, 105, 115, 32, 110, 111, 119, 32, 99, 97, 108, 108, 101, 100, 32, 96, 0
+S7391: db 96, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 109, 32, 97, 115, 32, 116, 104, 101, 121, 32, 97, 114, 101, 41, 0
+S7392: db 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 32, 116, 104, 101, 114, 101, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
+S7393: db 96, 32, 116, 97, 107, 101, 115, 32, 105, 116, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
+S7395: db 32, 104, 97, 115, 32, 110, 111, 32, 99, 111, 117, 110, 116, 101, 114, 58, 32, 119, 114, 105, 116, 101, 32, 96, 102, 111, 114, 32, 0
+S7398: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 0
+S7399: db 44, 32, 110, 111, 116, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 0
+S7400: db 46, 34, 0
+S7402: db 32, 111, 114, 45, 105, 102, 0
+S7403: db 32, 97, 110, 100, 45, 105, 102, 0
+S7404: db 97, 110, 100, 45, 105, 102, 0
+S7405: db 105, 109, 112, 111, 114, 116, 32, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 10, 0
+S7407: db 32, 105, 115, 32, 114, 101, 97, 100, 32, 104, 101, 114, 101, 32, 97, 108, 115, 111, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 48, 58, 32, 96, 0
+S7408: db 96, 32, 114, 117, 110, 115, 32, 98, 111, 116, 104, 32, 105, 116, 115, 32, 115, 105, 100, 101, 115, 46, 32, 0
+S7410: db 96, 65, 32, 111, 114, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 48, 0
+S7411: db 96, 65, 32, 97, 110, 100, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 110, 111, 116, 32, 48, 0
+S7412: db 32, 40, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 41, 0
+S7414: db 47, 0, 0
+S7415: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 97, 112, 115, 0, 0
+S7416: db 91, 118, 100, 115, 111, 93, 0
+S7417: db 91, 115, 116, 97, 99, 107, 93, 0
+S7418: db 91, 104, 101, 97, 112, 93, 0
+S7419: db 91, 97, 110, 111, 110, 58, 0
+S7420: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 115, 116, 97, 116, 117, 115, 0, 0
+S7421: db 10, 86, 109, 83, 119, 97, 112, 58, 0
+S7422: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 101, 120, 101, 0, 0
+S7423: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 101, 109, 0, 0
+S7425: db 32, 105, 115, 32, 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 58, 32, 58, 111, 112, 101, 110, 32, 103, 111, 101, 115, 32, 111, 110, 32, 119, 105, 116, 104, 32, 105, 116, 0
+S7427: db 105, 116, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
+S7428: db 110, 111, 32, 109, 101, 109, 111, 114, 121, 0
+S7429: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 41, 0
+S7430: db 97, 110, 111, 116, 104, 101, 114, 32, 118, 101, 114, 115, 105, 111, 110, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 0
+S7431: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 44, 32, 111, 114, 32, 108, 111, 110, 103, 101, 114, 32, 116, 104, 97, 110, 32, 105, 116, 32, 119, 97, 115, 41, 0
+S7432: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 105, 116, 115, 32, 99, 104, 101, 99, 107, 115, 117, 109, 32, 105, 115, 32, 119, 114, 111, 110, 103, 41, 0
+S7433: db 97, 110, 111, 116, 104, 101, 114, 32, 98, 117, 105, 108, 100, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 32, 40, 111, 110, 108, 121, 32, 116, 104, 101, 32, 115, 97, 109, 101, 32, 111, 110, 101, 32, 99, 97, 110, 32, 111, 112, 101, 110, 32, 105, 116, 41, 0
+S7434: db 110, 111, 116, 104, 105, 110, 103, 32, 100, 101, 102, 105, 110, 101, 100, 0
+S7435: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 103, 111, 101, 115, 32, 111, 110, 58, 32, 0
+S7436: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 102, 105, 108, 101, 115, 32, 105, 116, 32, 104, 97, 100, 32, 111, 112, 101, 110, 32, 97, 114, 101, 32, 99, 108, 111, 115, 101, 100, 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 111, 114, 32, 119, 114, 105, 116, 105, 110, 103, 32, 116, 104, 101, 109, 32, 102, 97, 105, 108, 115, 0
+S7438: db 105, 116, 115, 32, 109, 101, 109, 111, 114, 121, 39, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 116, 97, 107, 101, 110, 0
+S7439: db 116, 104, 105, 115, 32, 112, 114, 111, 103, 114, 97, 109, 32, 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 58, 32, 0
+S7440: db 76, 50, 95, 82, 69, 80, 76, 95, 79, 80, 69, 78, 0
+S7441: db 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 104, 97, 115, 32, 116, 104, 101, 32, 111, 112, 116, 105, 111, 110, 115, 32, 105, 116, 32, 119, 97, 115, 32, 115, 97, 118, 101, 100, 32, 119, 105, 116, 104, 58, 32, 0
+S7442: db 32, 105, 115, 32, 111, 112, 101, 110, 101, 100, 32, 119, 105, 116, 104, 32, 110, 111, 32, 111, 116, 104, 101, 114, 115, 0
+S7447: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 97, 116, 116, 97, 99, 104, 101, 100, 32, 116, 111, 0
+S7449: db 111, 112, 101, 110, 32, 102, 105, 108, 101, 115, 58, 32, 0
+S7450: db 115, 97, 118, 101, 0
+S7451: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 115, 97, 118, 101, 32, 60, 102, 105, 108, 101, 62, 0
+S7452: db 97, 32, 110, 97, 109, 101, 32, 101, 110, 100, 105, 110, 103, 32, 105, 110, 32, 46, 115, 108, 32, 105, 115, 32, 97, 32, 115, 111, 117, 114, 99, 101, 39, 115, 0
+S7453: db 105, 116, 32, 105, 115, 32, 116, 104, 101, 114, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 97, 110, 100, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
+S7454: db 91, 114, 101, 112, 108, 93, 32, 115, 97, 118, 101, 100, 32, 116, 111, 32, 0
+S7455: db 91, 114, 101, 112, 108, 93, 32, 110, 111, 116, 32, 105, 110, 32, 116, 104, 101, 32, 102, 105, 108, 101, 58, 32, 0
+S7456: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 111, 112, 101, 110, 32, 60, 102, 105, 108, 101, 62, 0
+S7458: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 98, 117, 105, 108, 100, 32, 60, 102, 105, 108, 101, 62, 32, 91, 119, 111, 114, 100, 93, 0
+S7459: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 115, 116, 97, 114, 116, 115, 32, 97, 116, 32, 97, 32, 119, 111, 114, 100, 44, 32, 110, 111, 116, 32, 97, 32, 109, 97, 99, 114, 111, 32, 111, 114, 32, 97, 110, 32, 101, 120, 116, 101, 114, 110, 0
+S7463: db 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 32, 97, 103, 97, 105, 110, 0
+S7464: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 0
+S7465: db 99, 104, 101, 99, 107, 0
+S7466: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 99, 104, 101, 99, 107, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 0
+S7467: db 47, 100, 101, 118, 47, 110, 117, 108, 108, 0, 0
+S7468: db 116, 104, 101, 32, 105, 109, 97, 103, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 32, 103, 105, 118, 101, 115, 32, 97, 110, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 32, 116, 104, 97, 110, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 102, 114, 111, 109, 32, 110, 111, 116, 104, 105, 110, 103, 58, 32, 97, 110, 32, 101, 114, 114, 111, 114, 32, 111, 102, 32, 108, 50, 115, 39, 115, 32, 40, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 32, 100, 111, 101, 115, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 109, 97, 103, 101, 115, 41, 0
+S7471: db 46, 105, 109, 97, 103, 101, 0
+S7473: db 119, 104, 121, 0
+S7475: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
+S7477: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 44, 32, 111, 114, 32, 111, 102, 32, 97, 110, 111, 116, 104, 101, 114, 32, 108, 50, 115, 0, 0
+S7478: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 101, 120, 116, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 110, 111, 116, 104, 101, 114, 0, 0
+S7479: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 40, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 97, 110, 111, 116, 104, 101, 114, 32, 112, 97, 116, 104, 32, 116, 111, 32, 108, 50, 115, 41, 0, 0
+S7480: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 115, 116, 97, 99, 107, 32, 115, 105, 122, 101, 115, 0, 0
+S7481: db 99, 104, 97, 110, 103, 101, 100, 0, 0
+S7482: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 0, 0
+S7483: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 97, 110, 32, 105, 109, 97, 103, 101, 41, 0, 0
+S7484: db 105, 116, 115, 32, 112, 108, 97, 99, 101, 115, 32, 105, 110, 32, 109, 101, 109, 111, 114, 121, 32, 97, 114, 101, 32, 116, 97, 107, 101, 110, 0, 0
+S7485: db 110, 111, 110, 101, 58, 32, 116, 104, 101, 115, 101, 32, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 44, 32, 100, 111, 32, 119, 105, 116, 104, 111, 117, 116, 0
+S7486: db 110, 111, 110, 101, 32, 117, 115, 101, 100, 58, 32, 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 121, 101, 116, 0
+S7487: db 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 102, 111, 114, 32, 116, 104, 101, 32, 112, 108, 97, 99, 101, 0, 0
+S7488: db 10, 115, 116, 97, 114, 116, 32, 0
+S7489: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 97, 32, 102, 114, 111, 110, 116, 101, 110, 100, 44, 32, 97, 32, 115, 101, 112, 97, 114, 97, 116, 111, 114, 44, 32, 111, 114, 32, 109, 111, 114, 101, 32, 116, 104, 97, 110, 32, 53, 49, 50, 32, 105, 102, 100, 101, 102, 32, 108, 105, 110, 101, 115, 0
+S7490: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 110, 111, 116, 104, 105, 110, 103, 32, 119, 97, 115, 32, 107, 101, 112, 116, 32, 111, 102, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 98, 101, 102, 111, 114, 101, 32, 116, 104, 105, 115, 32, 111, 110, 101, 32, 40, 116, 104, 101, 114, 101, 32, 119, 97, 115, 32, 110, 111, 110, 101, 44, 32, 111, 114, 32, 105, 116, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 41, 0
+S7491: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 0
+S7492: db 116, 104, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 110, 100, 32, 116, 104, 101, 114, 101, 0
+S7493: db 116, 104, 101, 32, 108, 97, 115, 116, 32, 101, 100, 105, 116, 32, 105, 115, 32, 116, 104, 101, 32, 102, 105, 114, 115, 116, 32, 111, 110, 101, 32, 116, 104, 101, 114, 101, 0
+S7494: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 116, 104, 101, 114, 101, 32, 108, 111, 111, 107, 101, 100, 32, 97, 116, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 97, 102, 116, 101, 114, 32, 105, 116, 0
+S7495: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 0
+S7496: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 49, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 116, 119, 101, 101, 110, 32, 105, 116, 32, 97, 110, 100, 32, 116, 104, 101, 32, 108, 97, 115, 116, 32, 105, 109, 97, 103, 101, 0
+S7497: db 97, 32, 102, 105, 108, 101, 32, 116, 104, 97, 116, 32, 105, 115, 32, 114, 101, 97, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 99, 104, 97, 110, 103, 101, 100, 0
+S7498: db 97, 32, 109, 101, 115, 115, 97, 103, 101, 32, 119, 97, 115, 32, 116, 111, 108, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 116, 104, 97, 116, 32, 116, 104, 101, 32, 99, 97, 99, 104, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 107, 101, 101, 112, 0
+S7499: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 102, 105, 114, 115, 116, 32, 102, 111, 114, 109, 0
+S7500: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 105, 100, 32, 119, 104, 97, 116, 32, 97, 110, 32, 105, 109, 97, 103, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 40, 102, 105, 108, 101, 115, 44, 32, 116, 104, 101, 32, 99, 108, 111, 99, 107, 44, 32, 112, 114, 111, 99, 101, 115, 115, 101, 115, 41, 0
+S7501: db 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 105, 115, 32, 104, 97, 108, 102, 32, 114, 101, 97, 100, 32, 116, 104, 101, 114, 101, 44, 32, 111, 114, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 39, 115, 32, 109, 101, 109, 111, 114, 121, 32, 105, 115, 32, 115, 104, 97, 114, 101, 100, 32, 98, 121, 32, 116, 104, 101, 110, 0
+S7502: db 97, 32, 102, 105, 108, 101, 32, 105, 115, 32, 111, 112, 101, 110, 32, 116, 104, 101, 114, 101, 0
+S7503: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 119, 114, 105, 116, 101, 115, 32, 111, 110, 101, 41, 0
+S7504: db 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
+S7505: db 46, 105, 109, 97, 103, 101, 46, 0
+S7506: db 117, 115, 101, 100, 58, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 108, 105, 110, 101, 32, 0
+S7507: db 98, 117, 105, 108, 100, 45, 0
+S7508: db 104, 101, 108, 112, 101, 114, 45, 0
 section .data
 align 8
 oom_handler_global: dq 0
@@ -1189718,6 +1190156,8 @@ align 8
 hint_2dnames_2dn_global: dq 0
 align 8
 hint_2dnames_2dcap_global: dq 0
+align 8
+hint_2dlarger_global: dq 0
 align 8
 hint_2dtext_global: dq 0
 align 8

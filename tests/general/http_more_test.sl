@@ -16,8 +16,8 @@ import fs.sl
 import net.sl
 import async.sl
 import gvars.sl
-import http.sl
-import http_async.sl
+import libs/http.sl
+import libs/http_async.sl
 
 # Prints the bytes with each carriage return as "\r", and a newline.
 [*, addr:ptr | len:int] -> [*]

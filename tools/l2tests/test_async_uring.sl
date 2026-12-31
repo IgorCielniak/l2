@@ -304,7 +304,7 @@ end
 test-each "a test-async runs on its clock, whichever file is imported first"
     ( "import async_test.sl\nimport async_uring.sl\n" ) ( "import async_uring.sl\nimport async_test.sl\n" )
     let imports:str in
-        "t.sl" imports "import evloop.sl\nimport http_async.sl\n
+        "t.sl" imports "import evloop.sl\nimport libs/http_async.sl\n
 test-async \"an hour\"
     mem_pair let a b in
         task-group

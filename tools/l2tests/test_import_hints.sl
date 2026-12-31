@@ -66,6 +66,17 @@ test "code run by the compiler"
     "word f 5 halloc drop end\ncompile-only immediate\nword main f 0 end\n" "'halloc' is defined in hma.sl: add `import hma.sl`" says
 end
 
+test "the larger libraries: a name of theirs, one of the stdlib first, an import without its directory"
+    "resp_html" in-main "'resp_html' is defined in libs/web.sl: add `import libs/web.sl`" says
+    "let x:HttpExchange in x drop end" in-main "'HttpExchange' is defined in libs/http_server.sl: add `import libs/http_server.sl`" says
+    "5 halloc drop" in-main compile out+err "libs/" assert-not-contains
+    # (one nearly right is not told)
+    "resp_htm" in-main compile out+err "libs/" assert-not-contains
+    "import libs/web.sl as w\nword main 0 resp_html drop 0 end\n" "'resp_html' is 'w.resp_html' here: libs/web.sl is imported as w" says
+    "import html.sl\nword main 0 end\n" "'html.sl' is one of the larger libraries: write `import libs/html.sl`" says
+    "import nosuch.sl\nword main 0 end\n" compile out+err "larger" assert-not-contains
+end
+
 test "a file that is imported, under another name or without the word"
     "import hma.sl as h\nword main 5 halloc drop 0 end\n" "'halloc' is 'h.halloc' here: hma.sl is imported as h" says
 end

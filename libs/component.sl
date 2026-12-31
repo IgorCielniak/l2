@@ -1,6 +1,6 @@
 # component - parts of a page with a state of their own, and words that change it
 #
-#   import component.sl
+#   import libs/component.sl
 #
 #   struct Counter
 #       field n int

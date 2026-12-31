@@ -15,7 +15,7 @@ import str.sl
 import strbuf.sl
 import fmt.sl
 import net.sl
-import http.sl
+import libs/http.sl
 import process.sl
 import errno.sl
 import gvars.sl

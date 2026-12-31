@@ -1,6 +1,6 @@
 # highlight - source code to HTML, its parts marked
 #
-#   import highlight.sl
+#   import libs/highlight.sl
 #
 #   code "python" highlight_html                # the code as HTML; str_free
 #   path code language_of                       # "python" for "a/b.py", "" when unknown

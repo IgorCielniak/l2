@@ -5,8 +5,8 @@
 #   tools/l2tests/run.sh tools/l2tests/test_web.sl
 
 import ./support.sl
-import web.sl
-import multipart.sl
+import libs/web.sl
+import libs/multipart.sl
 import linux.sl
 import process.sl
 
@@ -333,7 +333,7 @@ end
 [* | lines:str] -> [*]
 word compiled
     let s:str in
-        "bad.sl" "import web.sl\ntype Id int routes bad\n" s str_cat "\nend\n[* | x:HttpExchange] -> [*]\nword h drop end\n[*, x:HttpExchange | id:Id] -> [*]\nword takes-id 2drop end\n[*, x:HttpExchange | s:str] -> [* | int]\nword gives 2drop drop 1 end\nword main 0 end\n" str_cat write-scratch let p:str in
+        "bad.sl" "import libs/web.sl\ntype Id int routes bad\n" s str_cat "\nend\n[* | x:HttpExchange] -> [*]\nword h drop end\n[*, x:HttpExchange | id:Id] -> [*]\nword takes-id 2drop end\n[*, x:HttpExchange | s:str] -> [* | int]\nword gives 2drop drop 1 end\nword main 0 end\n" str_cat write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
     end
@@ -354,7 +354,7 @@ test-each "the addresses in pages: each has a line"
     ( "<form method=\"post\" action=\"/a\"></form>" "no line of routes answers POST /a (only GET)\n" "5:23" )
     ( "<img src=\"/b.png\" alt=\"\">" "no line of routes answers GET /b.png\n" "5:8" )
     let s:str m:str at:str in
-        "bad.sl" "import web.sl\n[* | x:HttpExchange] -> [*]\nword h drop end\npage p(n:int, s:str)\n  " s str_cat
+        "bad.sl" "import libs/web.sl\n[* | x:HttpExchange] -> [*]\nword h drop end\npage p(n:int, s:str)\n  " s str_cat
         "\nend\n[*, x:HttpExchange | n:int] -> [*]\nword hn 2drop end\n[*, x:HttpExchange | s:str] -> [*]\nword hs 2drop drop end\nroutes r\n  GET / h\n  GET /a h\n  GET /n/{n:int} hn\n  POST /p h\n  GET /f/{p...} hs\nend\nword main 0 end\n" str_cat write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end

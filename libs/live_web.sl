@@ -1,7 +1,7 @@
 # live_web - pages that change in place: links and forms without a new page, parts of a
 # page answered alone, and pages that follow what changes on the server
 #
-#   import live_web.sl
+#   import libs/live_web.sl
 #
 #   page layout(title:str)
 #       <!doctype html>

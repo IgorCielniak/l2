@@ -133,7 +133,7 @@ end
 # http_tell's text, to the one that watches.  It waits while that one is behind.
 [*, text:ptr | n:int] -> [*]
 word __hw_tell
-    let text n in __hw_line @ as Fd text n async_write_all drop end
+    let text n in __hw_line @ as Fd text n async_write_all ignore end
 end
 
 # Hears what the other workers say.
@@ -239,7 +239,7 @@ word __hw_pass_on
                         while i m.workers@ da_len < do
                             m.workers@ i da_get let o:__Worker in
                                 # (one that has ended does not take it)
-                                o w != o.line@ 0 >= and if o.line@ buf n async_write_all drop end
+                                o w != o.line@ 0 >= and if o.line@ buf n async_write_all ignore end
                             end
                             1 i+!
                         end
@@ -468,7 +468,7 @@ word __hw_watch
             end
         end
         # (what it says may have nobody to read it)
-        SIGPIPE signal_ignore drop
+        SIGPIPE signal_ignore ignore
         task-group
             q( SIGCHLD &__hw_reap __hw_on ) task_start
             q( SIGHUP &__hw_hup __hw_on ) task_start

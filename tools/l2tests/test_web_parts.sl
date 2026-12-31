@@ -4,7 +4,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_web_parts.sl
 
 import ./support.sl
-import web_parts.sl
+import libs/web_parts.sl
 import fmt.sl
 import linux.sl
 import process.sl

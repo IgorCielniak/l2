@@ -4,7 +4,7 @@
 import stdlib.sl
 import process.sl
 import strbuf.sl
-import http.sl
+import libs/http.sl
 
 word serve_one
     let lfd req in

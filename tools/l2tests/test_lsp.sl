@@ -362,7 +362,7 @@ end
 
 test "pages and routes: their text is no code, the words in them are found"
     begin-session
-    "ws/site.sl" "import html.sl\nimport web.sl\n\n# A greeting.\npage hello(n:int)\n    <b title=\"it's\">{n}</b> <!-- word x end -->\nend\n\n# Greets.\n[*, x:HttpExchange | n:int] -> [*]\nword greet let x:HttpExchange n in n x resp_html hello end end\n\n# The site.\nroutes site\n    GET /{n:int}    greet\nend\n" write-scratch 2drop
+    "ws/site.sl" "import libs/html.sl\nimport libs/web.sl\n\n# A greeting.\npage hello(n:int)\n    <b title=\"it's\">{n}</b> <!-- word x end -->\nend\n\n# Greets.\n[*, x:HttpExchange | n:int] -> [*]\nword greet let x:HttpExchange n in n x resp_html hello end end\n\n# The site.\nroutes site\n    GET /{n:int}    greet\nend\n" write-scratch 2drop
     "site.sl" open-doc
     2 "textDocument/hover" "site.sl" 10 51 at request
     3 "textDocument/definition" "site.sl" 14 21 at request
@@ -378,7 +378,7 @@ end
 
 test "a language of highlight.sl: its text is no code"
     begin-session
-    "ws/tongue.sl" "import highlight.sl\n\nlanguage tongue  # mine\n    keywords word x\n    line comment \"\nend\n\n# Says it.\n[* | n:int] -> [* | n:int]\nword greet end\n\nword main 1 greet end\n" write-scratch 2drop
+    "ws/tongue.sl" "import libs/highlight.sl\n\nlanguage tongue  # mine\n    keywords word x\n    line comment \"\nend\n\n# Says it.\n[* | n:int] -> [* | n:int]\nword greet end\n\nword main 1 greet end\n" write-scratch 2drop
     "tongue.sl" open-doc
     2 "textDocument/hover" "tongue.sl" 11 14 at request
     3 "textDocument/documentSymbol" "{\"textDocument\":" "tongue.sl" doc str_cat "}" str_cat request

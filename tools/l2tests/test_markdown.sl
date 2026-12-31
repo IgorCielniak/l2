@@ -4,8 +4,8 @@
 #   tools/l2tests/run.sh tools/l2tests/test_markdown.sl
 
 import ./support.sl
-import markdown.sl
-import html.sl
+import libs/markdown.sl
+import libs/html.sl
 import rand.sl
 import short_circuit.sl
 

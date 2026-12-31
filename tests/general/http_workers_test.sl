@@ -1,8 +1,8 @@
 # http_workers.sl: the program itself is the server (it is run again for the
 # server and for each worker), and the tests ask it and send it signals.
 import stdlib.sl
-import http_server.sl
-import http_workers.sl
+import libs/http_server.sl
+import libs/http_workers.sl
 import process.sl
 import fs.sl
 import str.sl

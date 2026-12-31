@@ -1,7 +1,7 @@
 # web - what a web application needs between http_server.sl and html.sl: which
 # word answers which address, the values in an address, a form and a cookie
 #
-#   import web.sl
+#   import libs/web.sl
 #
 #   routes site
 #       GET  /                      home
@@ -174,6 +174,7 @@ end
 
 # ---- What routes calls -------------------------------------------------------
 
+[*] -> [* | n:int]
 inline word _WEB_PARTS 32 end
 
 # A request's path in its parts.

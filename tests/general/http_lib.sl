@@ -1,5 +1,5 @@
 import stdlib.sl
-import http.sl
+import libs/http.sl
 
 # libs/http.sl without a network: requests are read from a pipe and the
 # response is written to stdout.

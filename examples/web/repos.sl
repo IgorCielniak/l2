@@ -14,10 +14,10 @@
 import stdlib.sl
 import arena.sl
 import enum.sl
-import http_server.sl
-import html.sl
-import web.sl
-import live_web.sl
+import libs/http_server.sl
+import libs/html.sl
+import libs/web.sl
+import libs/live_web.sl
 import sqlite_tables.sl
 
 enum Language L2 Go C Other end

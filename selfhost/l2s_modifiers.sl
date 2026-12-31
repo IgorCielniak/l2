@@ -1593,6 +1593,7 @@ end
 # The import (the token) is found nowhere: the error, with each place looked.
 [*] -> [*]
 word import-unresolved
+    tok @ tok-len @ import-hint
     ct-tb-n @ 0
     let s nt in
         "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append

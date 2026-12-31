@@ -1,7 +1,7 @@
 # web_parts - ready-made parts of pages: tabs, long lists in pieces, a search, dialogs, and
 # short messages after a form
 #
-#   import web_parts.sl
+#   import libs/web_parts.sl
 #
 #   page notes-page(x:HttpExchange, notes:List(Note), more:bool)
 #       {"Notes" layout}

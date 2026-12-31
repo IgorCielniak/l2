@@ -1,6 +1,6 @@
 # login - who is asking: people log in to a site and stay so, in a SQLite file
 #
-#   import login.sl
+#   import libs/login.sl
 #
 #   # in the word that a login form sends to:
 #   db name password kept x login_try match         # kept: the account's password_hash, "" for no account
@@ -190,7 +190,7 @@ end
 
 [*] -> [* | kept:str]
 word __login_nobodys
-    __login_nobody @ 0 == if "nobody has this one" password_hash drop __login_nobody! end
+    __login_nobody @ 0 == if "nobody has this one" password_hash let kept:str in kept.ptr __login_nobody! end end
     __login_nobody @ as ptr dup strlen
 end
 

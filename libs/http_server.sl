@@ -256,9 +256,9 @@ word http_server_free
     end
 end
 
-# The port the listener has (the one the kernel picked, when it was 0).
+# The port the listener has (the one the kernel picked, when it was 0); 0 when it is not open.
 [* | l:HttpListener] -> [* | port:int]
-word http_listener_port HttpListener.socket@ sock_local_port end
+word http_listener_port HttpListener.socket@ sock_local_port let port in port 0 < if 0 else port as int end end end
 
 # ---------------------------------------------------------------------------
 #  Connections
@@ -1217,7 +1217,7 @@ word http_run
                 l.next@ l!
             end
         end
-        SIGPIPE signal_ignore drop
+        SIGPIPE signal_ignore ignore
         SIGTERM signalfd_new SIGINT signalfd_new let term:Fd interrupt:Fd in
             task-group
                 q( term | term __http_signal ) task_start
@@ -1239,7 +1239,7 @@ word http_run
                 # (the others would go on for ever)
                 task_group_current task_group_cancel
             end
-            term close drop interrupt close drop
+            term close ignore interrupt close ignore
             SIGTERM sig_unblock drop SIGINT sig_unblock drop
         end
         0

@@ -188,7 +188,11 @@ word authority
                     said "limited.test" contains? if
                         x 429 resp_status  x "{\"type\":\"urn:ietf:params:acme:error:rateLimited\",\"detail\":\"too many certificates\",\"subproblems\":[{\"detail\":\"wait a week\"}]}" resp_write ret
                     end
-                    said "{\"identifiers\":[{\"type\":\"dns\",\"value\":\"a.test\"},{\"type\":\"dns\",\"value\":\"www.a.test\"}]}" assert-str=
+                    said "ip" contains? if
+                        said "{\"identifiers\":[{\"type\":\"ip\",\"value\":\"127.0.0.1\"},{\"type\":\"ip\",\"value\":\"2001:db8::7\"}],\"profile\":\"shortlived\"}" assert-str=
+                    else
+                        said "{\"identifiers\":[{\"type\":\"dns\",\"value\":\"a.test\"},{\"type\":\"dns\",\"value\":\"www.a.test\"}]}" assert-str=
+                    end
                     orders @ 1 + orders!  0 shown!  0 made_len!
                     x 201 resp_status  x "Location" "/order/1" there_ resp_header
                     x "/authz/1" there_ "/finalize" there_ "{\"status\":\"pending\",\"authorizations\":[\"%s\"],\"finalize\":\"%s\"}" sprintf resp_write ret
@@ -299,6 +303,19 @@ test "a server gets its certificate, shows it, and keeps it"
     # (the answer is not left lying there)
     "answers/tok-en_1" at_ exists? assert-false
     "failed" at_ exists? assert-false
+end
+
+test "a certificate for addresses"
+    begin_
+    defer end_ end
+    "/CN=from the authority" comes assert-true
+    dir "certs" path_join let d:str in
+        "127.0.0.1 2001:db8::7" d acme_get "" assert-str=
+        "127.0.0.1" d acme_left 0 > assert-true
+        "2001:db8:0::7" d acme_left 0 > assert-true
+        "127.0.0.2" d acme_left 0 assert=
+        "a.test" d acme_left 0 assert=
+    end
 end
 
 test "port 80 sends the rest to https"

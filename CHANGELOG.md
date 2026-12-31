@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `web/acme.sl` gets certificates for public IP addresses too, not only for names (Let's Encrypt's, good for six days).
 - `--check-memory` tells of `free` given a block that is not `alloc`'s (`halloc`'s, for one: that took the page away with all that was in it) or an address inside a mapping.
 - HTTP/2 and HTTP/3 take the h2spec and h3spec test suites: a request that names no host is malformed, a setting said twice is an error whatever its number, HTTP/3 keeps the streams that have to stay until the client was told why a connection ends, and data for a request the client gave up ends an HTTP/2 connection. What h3spec still finds is in OpenSSL.
 - `web/websocket.sl` compresses messages (permessage-deflate), and refuses text that cannot become UTF-8 at once, not at its end; it passes all cases of the Autobahn test suite. str.sl has `utf8_whole`, for text that comes in pieces.

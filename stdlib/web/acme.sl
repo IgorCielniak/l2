@@ -20,6 +20,9 @@
 # port 80 acme_or_https answers it and sends everything else to https://; a
 # handler of your own asks acme_answer first.
 #
+# An address works in place of a name, "203.0.113.7" or "2001:db8::7", one that the whole
+# internet can reach.  Its certificate is good for six days (the profile "shortlived").
+#
 # By using it you agree to the terms of who gives the certificates
 # (https://letsencrypt.org/repository/).  acme_server names another one, and
 # acme_email an address for their mails; both before https_listen_acme.
@@ -83,6 +86,7 @@ extern void* X509_get0_notAfter(void* x509)
 extern void* X509_get0_notBefore(void* x509)
 extern int ASN1_TIME_diff(void* days, void* seconds, void* from, void* to)
 extern int X509_check_private_key(void* x509, void* key)
+extern int X509_check_ip_asc(void* x509, const char* ip, unsigned int flags)
 extern int X509_check_host(void* x509, const char* name, size_t len, unsigned int flags, void* peer)
 extern int EVP_PKEY_get_octet_string_param(void* key, const char* name, void* buf, size_t most, void* len)
 extern void* EVP_MD_CTX_new()
@@ -274,6 +278,15 @@ word __ac_between
     end
 end
 
+# Whether it is an address and no name.
+[* | name:str] -> [* | bool]
+word __ac_ip?
+    let name:str in
+        name ipv4_parse nip if 1 ret end
+        name arena_current 16 arena_alloc ipv6_parse
+    end
+end
+
 # How long the certificate in the directory is good for, in seconds, and for how long
 # it was made: 0 0 when there is none for all of these names.
 [*, names:str | dir:str] -> [*, left:int | whole:int]
@@ -287,7 +300,8 @@ word __ac_life
                     names __ac_name let name:str in
                         names!
                         name.len 0 == if break end
-                        x name 0 0 as ptr X509_check_host 1 != if 0 0 ret end
+                        name __ac_ip? if x arena_current name arena_strdup drop 0 X509_check_ip_asc
+                        else x name 0 0 as ptr X509_check_host end 1 != if 0 0 ret end
                     end
                 again
                 0 as ptr x X509_get0_notAfter __ac_between 0 max
@@ -315,7 +329,7 @@ word __ac_request
             names __ac_name let name:str in
                 names!
                 name.len 0 == if break end
-                alt alt.len if "," __ac+ end "DNS:" __ac+ name __ac+ alt!
+                alt alt.len if "," __ac+ end name __ac_ip? if "IP:" else "DNS:" end __ac+ name __ac+ alt!
             end
         again
         # (85: subjectAltName)
@@ -499,15 +513,15 @@ word __ac_get
         __acme_email_len @ if ",\"contact\":[" __ac+ "mailto:" __acme_email @ __acme_email_len @ __ac+ __ac_quoted __ac+ "]" __ac+ end "}" __ac+
         __ac_post __AcAnswer.where@ r.kid!
 
-        "" names let list:str left:str in
+        "" names 0 let list:str left:str short in
             begin
                 left __ac_name let name:str in
                     left!
                     name.len 0 == if break end
-                    list list.len if "," __ac+ end "{\"type\":\"dns\",\"value\":" __ac+ name __ac_quoted __ac+ "}" __ac+ list!
+                    list list.len if "," __ac+ end name __ac_ip? if 1 short! "{\"type\":\"ip\",\"value\":" else "{\"type\":\"dns\",\"value\":" end __ac+ name __ac_quoted __ac+ "}" __ac+ list!
                 end
             again
-            r r.orders@ "{\"identifiers\":[" list __ac+ "]}" __ac+ __ac_post
+            r r.orders@ "{\"identifiers\":[" list __ac+ "]" __ac+ short if ",\"profile\":\"shortlived\"" __ac+ end "}" __ac+ __ac_post
         end
         let order:__AcAnswer in
             order.where@ order.json@ "authorizations" json_get let at:str all in

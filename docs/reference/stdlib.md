@@ -1976,6 +1976,9 @@ on stderr and tried again, first after 5 minutes, then less and less often; remo
 makes it try at once. For trying things out use `ACME_TRY acme_server`: Let's Encrypt limits how
 many real certificates a name gets in a week. By using it you agree to its terms.
 
+Without a name of your own, a public address works too: `"203.0.113.7"` in place of `"example.org"`.
+Its certificate is good for six days, and is renewed every four.
+
 ### Files and packed answers
 
 ```

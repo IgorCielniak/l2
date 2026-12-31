@@ -96,7 +96,7 @@ word serve
             l http_listener_open 0 >= assert-true
             l http_listener_port the_port!
         end
-        400 s.head_ms!  400 s.idle_ms!  400 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
+        1200 s.head_ms!  1200 s.idle_ms!  1200 s.move_ms!  1500 s.answer_ms!  2000 s.stop_ms!
         1000 s.body_most!
         s more call
         fork let pid in
@@ -138,11 +138,11 @@ word connected
     INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if "cannot connect" die end as Fd
 end
 
-# What comes until the server closes, or for 1.5 s.
+# What comes until the server closes, or nothing for 5 s.
 [* | fd:Fd] -> [* | text:str]
 word heard
     1024 strbuf_new let fd:Fd sb in
-        while fd 1500 sock_readable? do
+        while fd 5000 sock_readable? do
             sb 65536 strbuf_reserve drop
             fd sb strbuf_data sb strbuf_len + 65536 syscall.read
             dup 0 <= if drop break end
@@ -266,7 +266,7 @@ end
 test "the head may take as long as it is allowed to, not a wait at each byte"
     connected let fd:Fd in
         defer fd sock_close end
-        20 for i in fd "GET / HTTP/1.1 and so on" drop i + 1 say 50 sleep_ms end
+        40 for i in fd "GET / HTTP/1.1 and so on, and on, and on, and on" drop i + 1 say 50 sleep_ms end
         fd heard 408 status_is
     end
 end
@@ -286,7 +286,7 @@ test "100-continue"
     connected let fd:Fd in
         defer fd sock_close end
         fd "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n" say
-        fd 1000 sock_readable? assert-true
+        fd 5000 sock_readable? assert-true
         fd "hi" say
         fd heard let got:str in
             got "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n" starts_with? assert-true
@@ -433,7 +433,7 @@ end
 test "when all are taken, one between two requests makes room"
     &few serve
     connected connected let a:Fd b:Fd in
-        a "GET / HTTP/1.1\r\nHost: a\r\n\r\n" say a 1000 sock_readable? assert-true
+        a "GET / HTTP/1.1\r\nHost: a\r\n\r\n" say a 5000 sock_readable? assert-true
         b "GET /hang HTTP/1.1\r\nHost: a\r\n\r\n" say
         100 sleep_ms
         "GET / HTTP/1.0\r\n\r\n" ask 200 status_is

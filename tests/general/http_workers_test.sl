@@ -175,6 +175,7 @@ end
 test "what one says all are told"
     "3" begin_server
     "/" "one" comes_to assert-true
+    3 are_up
     # (two that say it: also the one that a worker says itself is heard once)
     "/say" ask "said" assert-str= "/say" ask "said" assert-str=
     50 sleep_ms

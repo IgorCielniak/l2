@@ -57,7 +57,7 @@ word answer
                 3 for x "abc" resp_write x resp_flush end x "end" resp_write
                 ret
             end
-            path "/big" streq if 30000 for x "0123456789" resp_write end ret end
+            path "/big" streq if 3000 for x "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789" resp_write end ret end
             path "/file" streq if
                 "/proc/self/exe\0" drop 0 0 syscall.open as Fd let f:Fd in
                     defer f close ignore end

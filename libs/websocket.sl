@@ -222,6 +222,12 @@ word __ws_unmask
         end
     end
 end
+wrapping
+
+# The four bytes of a mask twice.
+[* | mask:int] -> [* | mask:int]
+word __ws_twice dup 32 shl bor end
+wrapping
 
 # What is there of a frame's head: 1 when it was whole, 0 when more is needed; `what`
 # is one of WsEvent, or -1: nothing yet.
@@ -254,7 +260,7 @@ word __ws_head
                         # (len may be anything: no sum of it)
                         len w.most@ w.message@ strbuf_len - > if w 1009 "The message is too long." __ws_wrong 0 ret end
                     else 0 w.control_len! end
-                    p used + u32@ dup 32 shl bor w.mask!
+                    p used + u32@ __ws_twice w.mask!
                     op w.op! last w.last! len w.left! 1 w.inside!
                     c.start@ used + 4 + c.start!
                     -1 1

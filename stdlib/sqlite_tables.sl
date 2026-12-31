@@ -1586,15 +1586,34 @@ word __st-ready
 end
 compile-only
 
+# The db the queries are read with, and how many of the n tables it has already.  It is kept from one check to the
+# next: a program has many files with queries, and each time all tables were read again.
+[* | n:int] -> [*, db:any | declared:int]
+word __st-declared
+    let n in
+        "sqlite-db" 0 ct-store-get-or let db in
+            0 let declared in
+                db if db as Sqlite Sqlite.tables@ let l:List(SqTable) in l if l da_len declared! end end end
+                # (tables that are not there any more: an evaluation that failed)
+                db 0 == declared n > or if _sqd_nowhere as int db! 0 declared! "sqlite-db" db ct-store-set end
+                db declared
+            end
+        end
+    end
+end
+compile-only
+
 # All queries looked at, when all tables are known.
 [*] -> [*]
 word _sqlite-check
     "sqlite-tables" list-new ct-store-get-or "sqlite-queries" list-new ct-store-get-or "sqlite-checked" 0 ct-store-get-or let all queries from in
         "sqlite-checked" queries list-length ct-store-set
-        list-new _sqd_nowhere let out db in
-            all list-length for i in
-                all all i list-get __st-check-refs
-                db all i list-get __st-create drop _sqd_declare
+        list-new all list-length __st-declared let out db declared in
+            all list-length declared - for i in
+                all i declared + list-get let t in
+                    all t __st-check-refs
+                    db t __st-create drop _sqd_declare
+                end
             end
             from queries list-length < if
                 while from queries list-length < do queries from list-get all db out __st-check-query 1 from+! end

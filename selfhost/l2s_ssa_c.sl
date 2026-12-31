@@ -22072,6 +22072,15 @@ word ir_clone_block
                 end
                 1 k+!
             end
+            # (a result of an :asm word names the instruction that leaves it)
+            0 k!
+            while fr.c.kind@ 37 == and-if k fr.from.len@ u< end do
+                fr.c.disp@ fr.from.data@ k 3 shl + @ == if
+                    fr.to_.data@ k 3 shl + @ fr.c.disp!
+                    break
+                end
+                1 k+!
+            end
             b.values.addr fr.c.addr 120 vec-push-agg
             b.values.len@ sx32 1 - y!
             b.blocks@ nb IrBlock.[] IrBlock.insns.addr y vec-push

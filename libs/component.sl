@@ -56,6 +56,14 @@
 # `component NAME(x:HttpExchange, STATE:STRUCT)` is one that looks at the request when it is shown, for who is
 # asking: {x c "top" counter}.  (Its address is the page's at first, and that of live-acts after a press.)
 #
+# One that has no state of its own leaves it out, and its words get none:
+#
+#   component log-out-button(x:HttpExchange)
+#       <button do="log-out">Log out</button>
+#   end
+#   [* | x:HttpExchange] -> [*]
+#   word log-out ... end
+#
 # A word that is done with a form leads on, with resp_redirect, to another page or to the one it is on: the
 # component begins anew then, as that page has it.
 #
@@ -759,7 +767,8 @@ word __cp-field
             part "fields" __cp-get let fields in
                 fields list-length for i in fields i list-get let f in f "name" __cp-get name string-equal? if f ret end end end
             end
-            nil part "type" __cp-get " has no field " name __cp-join s "vals" __cp-get "bind" __cp-get "tok" __cp-get __cp-fail
+            part "type" __cp-get "" string-equal? if nil part "name" __cp-get " has no state, so there is no field " name __cp-join
+            else nil part "type" __cp-get " has no field " name __cp-join end s "vals" __cp-get "bind" __cp-get "tok" __cp-get __cp-fail
             nil
         end
     end
@@ -882,30 +891,32 @@ compile-only
 word component
     ct-parser-current _html-read list-new let name names kinds toks out in
         # (the request may come before the state)
-        kinds list-length 2 == and-if kinds 0 list-get "HttpExchange" string-equal? end let asks in
+        kinds list-length 0 > and-if kinds 0 list-get "HttpExchange" string-equal? end let asks in
         asks if names 0 list-get token-lexeme else "" end let request in
         asks if names list-pop-front 2drop drop kinds list-pop-front 2drop drop end
-        kinds list-length 1 != if "a component takes its state, and before it the request if it wants to: component counter(c:Counter), component counter(x:HttpExchange, c:Counter)" name __cp-fail end
-        kinds 0 list-get names 0 list-get token-lexeme name token-lexeme let type state n in
-            type name out __cp-struct let layout in
+        kinds list-length 1 > if "a component takes the request, if it wants to, and its state, if it has one: component counter(c:Counter), component counter(x:HttpExchange, c:Counter)" name __cp-fail end
+        # (without a state of its own: the type is "")
+        kinds list-length 1 == let has in
+        has if kinds 0 list-get names 0 list-get token-lexeme else "" "" end name token-lexeme let type state n in
+            has if type name out __cp-struct else "" end let layout in
                 map-new "name" n map-set "tok" name map-set "type" type map-set "state" state map-set "layout" layout map-set "asks" asks map-set
-                "fields" type __cp-type "fields" __cp-get map-set "dos" list-new map-set "binds" list-new map-set
+                "fields" has if type __cp-type "fields" __cp-get else list-new end map-set "dos" list-new map-set "binds" list-new map-set
                 let part in
                     names name "part_id" token-with-lexeme list-append drop
                     kinds "str" list-append drop
                     asks if names 0 name request token-with-lexeme list-insert drop kinds 0 "HttpExchange" list-insert drop end
-                    out name nil "word " n " let " asks if "_x:HttpExchange " else "" end "_c:" type " part_id:str _page_out in
-                        \"" n "\" part_id _live_state let _s in _s if _s as " type " _c! end end
+                    out name nil "word " n " let " asks if "_x:HttpExchange " else "" end has if nil "_c:" type __cp-join else "" end " part_id:str _page_out in
+                        " has if nil "\"" n "\" part_id _live_state let _s in _s if _s as " type " _c! end end" __cp-join else "" end "
                         \"" n "\" part_id _live_writing let _sb in
-                            _c _sb _live_put." type "
+                            " has if nil "_c _sb _live_put." type __cp-join else "" end "
                             \"" layout "\" part_id _sb _page_out _live_open
                         end
-                        " asks if "_x " else "" end "_c part_id _page_out " n ".view
+                        " asks if "_x " else "" end has if "_c" else "" end " part_id _page_out " n ".view
                         _page_out _live_close
                     end end" __cp-join __cp-code
-                    out name nil "word " n ".new arena_current " type ".size arena_zalloc as " type " let _c:" type " in _c _live_new." type " _c end end" __cp-join __cp-code
-                    n ".new" string-append nil "[*] -> [* | c:" type "]" __cp-join ct-definition-set-kinds drop
-                    n nil "[*, " asks if request ":HttpExchange, " string-append else "" end state ":" type ", part_id:str | page:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
+                    has if out name nil "word " n ".new arena_current " type ".size arena_zalloc as " type " let _c:" type " in _c _live_new." type " _c end end" __cp-join __cp-code
+                    n ".new" string-append nil "[*] -> [* | c:" type "]" __cp-join ct-definition-set-kinds drop end
+                    n nil "[*, " asks if request ":HttpExchange, " string-append else "" end has if nil state ":" type ", " __cp-join else "" end "part_id:str | page:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
                     name names kinds toks
                     map-new "attribute" &_component-attribute map-set "tag" &_component-tag map-set "close" &_component-close map-set
                     "word" ".view" map-set "part" part map-set
@@ -914,6 +925,7 @@ word component
                     "components" "components" list-new ct-store-get-or part list-append ct-store-set
                 end
             end
+        end
         end
         end
         end
@@ -972,13 +984,16 @@ word __cp-call
                 e _web-takes let takes in
                     takes list-length 0 > and-if takes 0 list-get "HttpExchange" string-equal? end let asks in
                         asks if takes list-pop-front 2drop drop end
-                        takes list-length 0 > and-if takes 0 list-get part "type" __cp-get string-equal? end and-if e "-> [*]" string-ends-with? end not if
-                            nil "'" name "' is " e ", but a `do` of " part "name" __cp-get " needs one that is [*, " part "state" __cp-get ":" part "type" __cp-get ", values ...] -> [*]" __cp-join tok __cp-fail
+                        part "type" __cp-get let type in
+                        # (what is taken first is the state; without one, only the values)
+                        type "" string-equal? if takes 0 "" list-insert drop end
+                        takes list-length 0 > and-if takes 0 list-get type string-equal? end and-if e "-> [*]" string-ends-with? end not if
+                            nil "'" name "' is " e ", but a `do` of " part "name" __cp-get " needs one that is [*, " type "" string-equal? if "" else nil part "state" __cp-get ":" type ", " __cp-join end "values ...] -> [*]" __cp-join tok __cp-fail
                         end
                         takes list-length 1 - d "count" __cp-get != if
-                            nil name " takes " takes list-length 1 - int>string " values after its state, and is given " d "count" __cp-get int>string __cp-join tok __cp-fail
+                            nil name " takes " takes list-length 1 - int>string type "" string-equal? if " values" else " values after its state" end ", and is given " d "count" __cp-get int>string __cp-join tok __cp-fail
                         end
-                        nil "_w \"" name "\" streq if " asks if "_a.x@ _c " else "_c " end __cp-join
+                        nil "_w \"" name "\" streq if " asks if "_a.x@ " else "" end type "" string-equal? if "" else "_c " end __cp-join
                         takes list-length for i in
                             i 0 > if
                                 takes i list-get let t in
@@ -991,6 +1006,7 @@ word __cp-call
                             end
                         end
                         name string-append " ret end " string-append
+                        end
                     end
                 end
             end
@@ -1023,7 +1039,7 @@ word _components-made
                 parts i list-get let part in
                     part "tok" __cp-get part "name" __cp-get part "type" __cp-get let tok n type in
                         i 0 == and-if __cp-routed? not end if "no line of routes calls the words of components: POST /live live-acts" tok __cp-fail end
-                        nil "word _live_did." n " let _a:LiveAct _c:" type " in " __cp-join let text in
+                        nil "word _live_did." n " let _a:LiveAct" type "" string-equal? if "" else nil " _c:" type __cp-join end " in " __cp-join let text in
                         part "binds" __cp-get let binds in
                             list-new let had in
                                 binds list-length for j in
@@ -1048,7 +1064,7 @@ word _components-made
                         end
                         out tok text "400 http_refuse end end end" string-append __cp-code
                         end
-                        nil "_live_did." n __cp-join nil "[*, a:LiveAct | c:" type "] -> [*]" __cp-join ct-definition-set-kinds drop
+                        nil "_live_did." n __cp-join type "" string-equal? if "[* | a:LiveAct] -> [*]" else nil "[*, a:LiveAct | c:" type "] -> [*]" __cp-join end ct-definition-set-kinds drop
                     end
                 end
             end
@@ -1057,10 +1073,11 @@ word _components-made
                 parts i list-get let part in
                     part "name" __cp-get part "type" __cp-get let n type in
                         nil swap "_a \"" n "\" \"" part "layout" __cp-get "\" _live_of? if
-                            _a arena_current " type ".size arena_zalloc as " type " _live_get." type " let _c:" type " in
+                            " type "" string-equal? if nil "_a _live_did." n " _a 0 as ptr _live_done if " part "asks" __cp-get if "_x " else "" end "_a.id@ _x resp_html " n " end ret end " __cp-join else nil
+                            "_a arena_current " type ".size arena_zalloc as " type " _live_get." type " let _c:" type " in
                                 _a _c _live_did." n "
                                 _a _c as ptr _live_done if " part "asks" __cp-get if "_x " else "" end "_c _a.id@ _x resp_html " n " end
-                            end ret end " __cp-join
+                            end ret end " __cp-join end __cp-join
                     end
                 end
             end

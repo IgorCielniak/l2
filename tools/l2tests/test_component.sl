@@ -219,7 +219,35 @@ end
 [* | x:HttpExchange] -> [*]
 word show-note let x:HttpExchange in x note-form.new x resp_html note-page end end
 
+# Ones without a state of their own, with the request and without it.
+component asking(x:HttpExchange)
+    <p class="who">{x req_method} {stored @ as int}</p><button do="store-by 5">by</button><button do="to-note">note</button>
+end
+[*, x:HttpExchange | n:int] -> [*]
+word store-by nip stored+! end
+[* | x:HttpExchange] -> [*]
+word to-note "/note" resp_redirect end
+
+component bare()
+    {"form" live-wrong}<button do="refuse">no</button><button do="store-one">one</button>
+end
+[*] -> [*]
+word refuse "form" "No." live_wrong end
+[*] -> [*]
+word store-one 1 stored+! end
+
+page plain-page(x:HttpExchange)
+    {"Plain" around}
+        {x "a" asking}
+        {"b" bare}
+        {"c" bare}
+    {end}
+end
+[* | x:HttpExchange] -> [*]
+word show-plain dup resp_html plain-page end
+
 routes site
+    GET  /plain      show-plain
     GET  /note       show-note
     GET  /           home
     GET  /form       show-form
@@ -402,6 +430,14 @@ test "one that asks the request, and begins anew when its word led on"
     " browse "POST 0  kept true\nGET 1   false\n" assert-str=
 end
 
+test "ones without a state"
+    "press() { curl -s -D head -H 'X-Live: 1' --data-urlencode live-state=$(state a $1) --data-urlencode \"live-do=$2\" $U/live | tr -d '\\n' | sed 's/<form.*<\\/form>//; s/<button.*//; s/<[^>]*>/ /g'; echo; }
+     curl -s $U/plain > a; press 1 'store-by 5'; press 2 refuse; press 3 store-one; press 1 ''; press 1 to-note; grep -i '^location' head | tr -d '\\r'
+     curl -s -o /dev/null -w '%{http_code}\\n' -d live-state=$(state a 2) -d live-do=to-note $U/live
+     curl -s -e $U/plain -d live-state=$(state a 2) -d live-do=refuse $U/live | grep -o 'No\\.\\|<title>Plain\\|GET 6'"
+    shell "  POST 5 \n  No. \n \n  POST 6 \n\nLocation: /note\n400\n<title>Plain\nGET 6\nNo.\n" assert-str=
+end
+
 test "elsewhere, and what goes wrong in a word"
     "/" "
         $('#a-away').click();
@@ -532,6 +568,22 @@ test-each "what a state can have"
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
         m.len 0 == if err "" assert-str= else err "error[component-invalid]: a state has ints, bools" assert-contains err m assert-contains end
+    end
+end
+
+test-each "what is wrong with one that has no state"
+    ( "x:HttpExchange" "<button do=\"asks\">x</button><button do=\"to 1\">x</button>" "" )
+    ( "" "<button do=\"to 1\">x</button>" "" )
+    ( "" "<button do=\"to\">x</button>" "to takes 1 values, and is given 0" )
+    ( "" "<button do=\"leaves\">x</button>" "'leaves' is [*] -> [* | int], but a `do` of part needs one that is [*, values ...] -> [*]" )
+    ( "" "<input bind=\"n\">" "part has no state, so there is no field n" )
+    ( "a:int, b:int" "<p>x</p>" "a component takes the request, if it wants to, and its state, if it has one" )
+    let takes:str html:str m:str in
+        "bad.sl" "import libs/component.sl\n[* | x:HttpExchange] -> [*]\nword asks drop end\n[* | n:int] -> [*]\nword to drop end\n[*] -> [* | int]\nword leaves 1 end\ncomponent part(" takes
+        ")\n     " html "\nend\nword main 0 end\n" s+3 s+3 write-scratch let p:str in
+            scratch l2s-in p cmd_arg "--check" cmd_arg run
+        end
+        m.len 0 == if err "" assert-str= code 0 assert= else code 0 != assert-true err m assert-contains end
     end
 end
 

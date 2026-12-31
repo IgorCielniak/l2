@@ -280,6 +280,8 @@ or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-wo
 words it calls, and warns where one of these is certain:
 
 - memory is used after it was freed, freed twice, or returned after it was freed;
+- memory is freed with another allocator's word: `halloc`'s with `free`, `alloc`'s with
+  `hfree` or `str_free`;
 - memory that is freed on one way through the word is not freed on another (an early `ret`);
 - memory is made in each round of a loop and never freed;
 - something is freed that is not the program's to free: a string literal, or the result of

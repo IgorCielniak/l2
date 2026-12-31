@@ -48,7 +48,15 @@ struct MemSite
     field a int
     field b int
     field freed int         # the line it is freed on (0: nowhere)
+    field from int          # the allocator it is from (MA_...); an input's: the one it is
+                            # given back to, -1: not always the same
 end
+
+# The allocators: memory goes back to the one it is from.
+const MA_MAP 1              # alloc's mappings, free
+const MA_HEAP 2             # halloc, hfree
+const MA_BLK 3              # blk_alloc, blk_free
+const MA_SMA 4              # salloc, sfree
 
 # What a word leaves.
 const MO_NONE 0
@@ -66,6 +74,7 @@ struct MemOut
     field i int
     field off int
     field plus int          # (a return's MO_NEW: not 0 when it may be nothing)
+    field from int          # MO_NEW: the allocator (MA_..., 0: not known)
 end
 
 struct MemFact
@@ -76,6 +85,7 @@ struct MemFact
     field outs MemOut*
     field code int          # a word the walk knows (MC_...)
     field ends bool         # it does not return
+    field way int           # the allocator that what it frees goes back to (0: not known)
     field walked bool
     field held ptr          # the cells of inputs freed with it: input and offset
     field nheld int
@@ -127,6 +137,7 @@ struct MemPlace
     field whats int         # what was found, a bit each (MW_...)
     field held bool         # memory that op's held
     field rounds int        # how often that op runs (see mz-loop)
+    field from int          # the allocator the memory is from (MA_...)
 end
 
 # A definition of more ops is not followed (its states would take too much).
@@ -138,6 +149,7 @@ const MW_BACK 3             # freed memory is returned
 const MW_ANEW 4             # a local set anew
 const MW_ROUND 5
 const MW_LEAK 6
+const MW_OTHER 8            # freed by another allocator's word
 const MW_WORDS 7            # a word's own buffer or a literal is freed (its site: the value)
 
 const MZ_FEW 16             # so many rounds of a loop are not few
@@ -300,7 +312,7 @@ word mz-site-of
             end
         end
         mz-nsites @ MZ_SITES >= if MZ_BIG mz-fail 0 ret end
-        mz-site @ mz-nsites @ MemSite.[] let s:MemSite in k s.kind! a s.a! b s.b! 0 s.freed! end
+        mz-site @ mz-nsites @ MemSite.[] let s:MemSite in k s.kind! a s.a! b s.b! 0 s.freed! 0 s.from! end
         mz-st @ mz-nsites @ + 0 u8!
         mz-nsites @ mz-nsites 1 +!
     end
@@ -460,6 +472,8 @@ word mz-freed
             s MS_FREED mz-state!
             mz-site @ s MemSite.[] let r:MemSite in
                 r.freed@ 0 == if mz-ops @ mz-pc @ LogOp.[] LogOp.line@ r.freed! end
+                r.kind@ MB_INPUT == if f.way@ dup 0 == if drop -1 end let way in r.from@ 0 == if way elif r.from@ way != if -1 else way end r.from! end
+                elif r.kind@ MB_MADE == r.from@ 0 > and f.way@ 0 > and r.from@ f.way@ != and if MW_OTHER s mz-report end
             end
             s f i mz-freed-in
         end
@@ -709,11 +723,15 @@ const MC_LE 29
 # Words of the library: what they do with each input (`-` nothing, r reads, w writes, k
 # keeps, x frees) and what they leave (`n` new memory, `c` a number, a digit: that input).
 [*, names:ptr, names-n:int, ins:ptr, ins-n:int, outs:ptr | outs-n:int] -> [*]
-word mz-root
-    let a n ia ni oa no in
+word mz-root 0 mz-root-of end
+
+# The same with the allocator (MA_...) that what they free goes to and what they make is from.
+[*, names:ptr, names-n:int, ins:ptr, ins-n:int, outs:ptr, outs-n:int | way:int] -> [*]
+word mz-root-of
+    let a n ia ni oa no way in
         MemFact.size halloc let f:MemFact in
             f MemFact.size 0 fill-bytes
-            1 f.known! 1 f.walked! ni f.nin! no f.nout!
+            1 f.known! 1 f.walked! ni f.nin! no f.nout! way f.way!
             ni 8 * 8 + halloc f.ins! no MemOut.size * 8 + halloc f.outs!
             ni for i in
                 ia i + u8@ match ['r'] => MU_READ ['w'] => MU_WRITE ['k'] => MU_KEEP ['x'] => MU_FREE [_] => MU_NONE end
@@ -722,7 +740,7 @@ word mz-root
             no for i in
                 f.outs@ i MemOut.[] let o:MemOut in
                     o MemOut.size 0 fill-bytes
-                    oa i + u8@ match ['n'] => MO_NEW o.kind! ['c'] => MO_SOME o.kind! [_] => MO_INPUT o.kind! oa i + u8@ '0' - o.i! end
+                    oa i + u8@ match ['n'] => MO_NEW o.kind! way o.from! ['c'] => MO_SOME o.kind! [_] => MO_INPUT o.kind! oa i + u8@ '0' - o.i! end
                 end
             end
             while n 0 > do
@@ -755,13 +773,20 @@ word mz-roots-make
     mz-roots @ if ret end
     256 smap_new mz-roots!
     MC_FETCH "@ ! dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over noop pick >r r> r@ rdrop + - not == != < >= > <=" mz-codes
-    "alloc map_alloc try_alloc halloc hzalloc try_halloc blk_alloc blk_alloc0" "-" "n" mz-root
-    "free map_free blk_free" "x-" "" mz-root
-    "hfree" "x" "" mz-root
-    "str_free" "x-" "" mz-root
+    "alloc map_alloc try_alloc" "-" "n" MA_MAP mz-root-of
+    "halloc try_halloc" "-" "n" MA_HEAP mz-root-of
+    "blk_alloc blk_alloc0" "-" "n" MA_BLK mz-root-of
+    "salloc" "-" "n" MA_SMA mz-root-of
+    "sfree" "x" "" MA_SMA mz-root-of
+    "srealloc" "x-" "n" MA_SMA mz-root-of
+    "free map_free" "x-" "" MA_MAP mz-root-of
+    "blk_free" "x-" "" MA_BLK mz-root-of
+    "hfree" "x" "" MA_HEAP mz-root-of
+    "str_free" "x-" "" MA_HEAP mz-root-of
     "a_free" "-x-" "" mz-root
-    "hrealloc" "x-" "n" mz-root
-    "realloc map_realloc blk_realloc" "x--" "n" mz-root
+    "hrealloc" "x-" "n" MA_HEAP mz-root-of
+    "realloc map_realloc" "x--" "n" MA_MAP mz-root-of
+    "blk_realloc" "x--" "n" MA_BLK mz-root-of
     "w@ d@ u8@ u16@ u32@ i8@ i16@ i32@ b@ h@ f@ f32@ be32@ be64@ atomic_load strlen" "r" "c" mz-root
     "w! d! u8! u16! u32! b! h! f! f32! +! atomic_store be32! be64!" "wk" "" mz-root
     "memcpy" "wr-" "02" mz-root
@@ -1315,7 +1340,9 @@ word mz-call
         mz-nstk @ let base in
             f.nout@ for j in
                 mz-res @ j 8 * + @ let v in
-                    v MV_MADE == if j mz-made
+                    v MV_MADE == if
+                        j mz-made
+                        mz-site @ MB_MADE mz-pc @ j mz-site-of MemSite.[] f.outs@ j MemOut.[] MemOut.from@ MemSite.from!
                     else
                         v mv-mem? if v mv-site let s in
                             mz-st @ s + u8@ 0 == if s s mz-state mz-state! end
@@ -1573,7 +1600,7 @@ word mz-row
                                         MO_HELD o.kind! b.a@ o.i! r.b@ o.off! v mv-off o.plus!
                                     end
                                 end
-                            elif v mv-off 0 == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if MO_NEW o.kind! st MS_NONE band o.plus!
+                            elif v mv-off 0 == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if MO_NEW o.kind! st MS_NONE band o.plus! r.from@ o.from!
                             elif st MS_NONE == if MO_NUM o.kind! end
                         end
                     end
@@ -1697,6 +1724,25 @@ word mz-column
     end
 end
 
+# Whose memory it is, when all returns say the same.
+[*, fact:MemFact | column:int] -> [*]
+word mz-from
+    let f:MemFact j in
+        f.outs@ j MemOut.[] let o:MemOut in
+            0 o.from!
+            o.kind@ MO_NEW != if ret end
+            mz-nrows @ for i in
+                i j mz-at let x:MemOut in
+                    x.kind@ MO_NEW == if
+                        x.from@ 0 == o.from@ x.from@ != o.from@ 0 != and or if 0 o.from! ret end
+                        x.from@ o.from!
+                    end
+                end
+            end
+        end
+    end
+end
+
 # New memory that may be nothing, a number left next to it that may say so, and
 # no way to see how: not known.
 [*, fact:MemFact | column:int] -> [*]
@@ -1739,7 +1785,7 @@ word mz-place
                     drop
                     mz-pl mz-pln mz-plcap MemPlace.size sr-room
                     mz-pl @ mz-pln @ MemPlace.[] let p:MemPlace in
-                        mz-e @ p.entry! sort p.what! at p.at! made p.op! r.freed@ p.freed! 1 what shl p.whats! r.kind@ MB_HELD == p.held!
+                        mz-e @ p.entry! sort p.what! at p.at! made p.op! r.freed@ p.freed! 1 what shl p.whats! r.kind@ MB_HELD == p.held! r.from@ p.from!
                         made and-if mz-on @ 3 band end if mz-loop @ made mz-ops @ - LogOp.size / + u8@ else 0 end p.rounds!
                     end
                     mz-pln 1 +!
@@ -1785,13 +1831,23 @@ word mz-finish
             end
             f mz-nin @ mz-w @ mz-room
             0 f.nheld! 0 f.ntells!
-            mz-w @ for j in f j mz-column end
+            mz-w @ for j in f j mz-column f j mz-from end
             mz-w @ for j in f j mz-doubt end
             mz-nin @ for i in
                 how i 8 * + @ MS_NONE -1 bxor band let st in
                     st MS_FREED == if MU_FREE elif st MS_LIVE != st 0 != and if MU_KEEP else mz-mode @ i 8 * + @ MU_KEEP min end
                 end
                 f.ins@ i 8 * + swap !
+            end
+        end
+        # (where what it frees goes, when it is one place)
+        0 f.way!
+        mz-nsites @ for s in
+            mz-site @ s MemSite.[] let r:MemSite in
+                r.kind@ MB_INPUT == r.from@ 0 != and if
+                    r.from@ 0 < f.way@ 0 != f.way@ r.from@ != and or if 0 f.way! break end
+                    r.from@ f.way!
+                end
             end
         end
         mz-nsites @ for s in
@@ -1993,6 +2049,10 @@ word mz-tell
                             "the result of `" tb-append p.op@ LogOp.a@ p.op@ LogOp.n@ fx-source-name tb-append "` (line " tb-append p.op@ LogOp.line@ tb-dec
                             ") is freed: it is the word's own buffer, which a later call overwrites" tb-append
                         end
+                    [8] =>
+                        p.op@ p.held@ mz-tb-made p.op@ if " (line " tb-append p.op@ LogOp.line@ tb-dec ")" tb-append end
+                        " is given to another allocator: it is freed with `" tb-append
+                        p.from@ match [MA_MAP] => "free" [MA_BLK] => "blk_free" [MA_SMA] => "sfree" [_] => "hfree" end tb-append "`" tb-append
                     [_] =>
                         p.freed@ if
                             p.op@ p.held@ mz-tb-made " is freed on line " tb-append p.freed@ tb-dec

@@ -527,9 +527,9 @@ test "Ctrl-C lets a transfer end, and SIGTERM again cuts it"
     end
 end
 
-# The server's resident size now.
+# The server's memory of its own now (pages of files come and go).
 [*] -> [* | kB:int]
-word resident "VmRSS:" status-kb end
+word resident "RssAnon:" status-kb end
 
 # How many descriptors the server has open.
 [*] -> [* | n:int]

@@ -152,7 +152,7 @@ end
 
 # The file mapped, nothing of it read: its lines and 0, or 0 and a negative
 # errno (-22 for a file that is not a plain one, or empty).
-[*, path:ptr | path_len:int] -> [*, f:FileLines|0 | res:int]
+[*, path:ptr | path_len:int] -> [*, own f:FileLines|0 | res:int]
 word fl_open
     # (a fifo is not opened: that would wait for a writer)
     2dup is_file? not if exists? if 0 -22 else 0 -2 end ret end

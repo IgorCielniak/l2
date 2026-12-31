@@ -109,10 +109,10 @@ echo done >> log
     "ls -A" sh out ".lev-" assert-not-contains
 end
 
-# The process's resident size.
+# The process's resident size without the pages of files, which come and go.
 [* | pid:int] -> [* | kb:int]
 word rss-kb
-    "/proc/" rot int>s str_cat "/statm" str_cat file_read ignore 32 split_char 1 strlist_get parse_int drop 4 *
+    "/proc/" rot int>s str_cat "/statm" str_cat file_read ignore 32 split_char let l:List(str) in l 1 strlist_get parse_int drop l 2 strlist_get parse_int drop - 4 * end
 end
 
 # The key sent n times, each once what the one before drew was read.

@@ -64,6 +64,17 @@ test "used after it was freed, freed twice, returned after that"
     "2 the word returns the memory `str_cat` makes after freeing it on line 2\n" assert-str=
 end
 
+test "freed with another allocator's word"
+    "memory" "word f 64 halloc let p in\n p 64 free end end\nword g 64 alloc hfree \"a\" str_copy free end" told
+    "3 the memory `halloc` makes (line 2) is given to another allocator: it is freed with `hfree`\n4 the memory `alloc` makes (line 4) is given to another allocator: it is freed with `free`\n4 the memory `str_copy` makes (line 4) is given to another allocator: it is freed with `hfree`\n" assert-str=
+    # (through words: whose it is, and where a word gives it back to)
+    "memory" "word made 40 halloc end\nword gone 40 free end\nword f made gone end" told
+    "4 the memory `made` makes (line 4) is given to another allocator: it is freed with `hfree`\n" assert-str=
+    "import hma.sl\nword made 40 halloc end\nword gone 40 free end\nword f made hfree 40 alloc gone \"a\" str_copy str_free 64 halloc 128 hrealloc hfree end" silent
+    # (not where it may be from either, or a word frees by both)
+    "word f let n in n if 64 halloc else 64 alloc end let p in n if p hfree else p 64 free end end end end" silent
+end
+
 test "what a freed value held"
     "memory" "word f 64 strbuf_new \"ab\" strbuf_append let sb in\n sb strbuf_str let a n in sb strbuf_free\n a n puts end end end" told
     "4 memory held by what `strbuf_new` makes (line 2) is used after it was freed on line 3\n" assert-str=

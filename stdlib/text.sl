@@ -1496,7 +1496,7 @@ end
 # plain file (-22), or cannot be mapped (tb_open reads it then).  Lines that
 # end in CR LF keep the CR in the text, but not in what tb_line_end and tb_line
 # give (tb_crlf? is 1 when the first ones are so).
-[*, path_addr:ptr | path_len:int] -> [*, tb:ptr|0 | res:int]
+[*, path_addr:ptr | path_len:int] -> [*, own tb:ptr|0 | res:int]
 word tb_open_large
     let p pn in
         p pn fl_open

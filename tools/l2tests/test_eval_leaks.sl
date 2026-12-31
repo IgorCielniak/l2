@@ -233,10 +233,11 @@ word grow-host
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+/* What it has of its own: pages of files come and go with the memory that is free. */
 static long rss(void) {
     char l[256]; long k = 0;
     FILE *f = fopen(\"/proc/self/status\", \"r\");
-    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"VmRSS:\", 6)) k = atol(l + 6);
+    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"RssAnon:\", 8)) k = atol(l + 8);
     fclose(f);
     return k;
 }
@@ -373,7 +374,8 @@ test "a failing eval that took a word's address, or made a global, keeps their p
     out "done\n" assert-str=
 end
 
-# An L2 host: each text 8000 times, then the resident size's growth in pages
+# An L2 host: each text 8000 times, then the growth of what it has of its own (the
+# resident size without the pages of files, which come and go) in pages
 # over 10000 more when it is 16 or more.
 [*] -> [*, addr:ptr | len:int]
 word l2-host-source
@@ -384,7 +386,7 @@ import str.sl
 [*] -> [* | n:int]
 word pages
     \"/proc/self/statm\" file_read drop
-    let a n in a n split_ws 1 strlist_get parse_int drop end
+    split_ws let l:List(str) in l 1 strlist_get parse_int drop l 2 strlist_get parse_int drop - end
 end
 [*, text:any | n:int] -> [*]
 word grows

@@ -12,7 +12,8 @@ static long rss_kb(void) {
     char line[256];
     long kb = -1;
     while (f && fgets(line, sizeof line, f)) {
-        if (strncmp(line, "VmRSS:", 6) == 0) kb = atol(line + 6);
+        /* (its own: pages of files come and go with the memory that is free) */
+        if (strncmp(line, "RssAnon:", 8) == 0) kb = atol(line + 8);
     }
     if (f) fclose(f);
     return kb;

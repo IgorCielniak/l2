@@ -464,7 +464,7 @@ word __hl_at?
     let s i text n in
         s i __hl_load text bxor 64 n 8 * - shl 0 ==
     end
-end
+end wrapping
 
 [*, s:__Hl | i:int] -> [* | c:int]
 inline word __hl_byte let s:__Hl i in s.text@ i + u8@ end end
@@ -582,7 +582,7 @@ word __hl_info
         s.table@ let t:_HlTable in
             s i __hl_load t.case@ bor
             n 8 > if s.text@ i + n + 8 - @ t.case@ bor else
-                64 n 8 * - let k in k shl k shr end 0
+                -1 64 n 8 * - shr band 0
             end
             let head tail in t head tail n __hl_look end
         end
@@ -630,7 +630,7 @@ word __hl_key?
         end
         0
     end
-end
+end wrapping
 
 # The token from a to b may be one that code of another language follows.
 [*, s:__Hl, a:int | b:int] -> [*]
@@ -653,7 +653,7 @@ word __hl_inside
             end
         end
     end
-end
+end wrapping
 
 # What each token of the class k, w or m is asked for beside its class.
 [*, s:__Hl, info:int, a:int | b:int] -> [*]
@@ -1533,7 +1533,7 @@ word __hl-words
                         p len __hl-packed w.head!
                         len 8 > if p len + 8 - 8 __hl-packed else 0 end w.tail!
                         t.case@ if
-                            w.head@ t.case@ 64 len 8 min 8 * - let k in k shl k shr end bor w.head!
+                            w.head@ t.case@ -1 64 len 8 min 8 * - shr band bor w.head!
                             len 8 > if w.tail@ t.case@ bor w.tail! end
                         end
                         len w.length!

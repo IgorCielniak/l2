@@ -1392,9 +1392,13 @@ word __sqs_whole
     end
 end
 
+# (bits go off at the top, as they do in SQLite)
+[*, x:int | y:int] -> [* | n:int]
+word __sqs_shl shl end wrapping
+
 # The same in 32 bits: SQLite's functions take no more of an integer.
 [* | v:SqValue] -> [* | n:int]
-word __sqs_small __sqs_whole 32 shl 32 sar end
+word __sqs_small __sqs_whole 32 shl 32 sar end wrapping
 
 # 0: false, 1: true, 2: NULL.
 [* | v:SqValue] -> [* | t:int]
@@ -2088,7 +2092,7 @@ word __sqs_eval
                                 op SqSelectOp.shl == let left in
                                     y 0 < if left not left!  y -64 > if y neg else 64 end y! end
                                     y 64 >= if left x 0 >= or if 0 else -1 end
-                                    elif left if x y shl else x y sar end
+                                    elif left if x y __sqs_shl else x y sar end
                                 end
                             end
                             n __sqs_int!
@@ -2392,7 +2396,7 @@ word __sqs_sort_key
         end
         t.desc@ if bnot end
     end
-end
+end wrapping
 
 # Whether values with this key are equal.
 [*, key:int | desc:int] -> [* | bool]
@@ -2402,7 +2406,7 @@ word __sqs_key_whole?
         desc if key bnot key! end
         key 62 shr 1 == if key 61 shr key bxor 1 band else key 63 band 8 < end
     end
-end
+end wrapping
 
 # Two rows with their keys.
 [*, q:SqSelect, s:SqSelectSort, a:ptr | b:ptr] -> [* | order:int]

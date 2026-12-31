@@ -252,6 +252,8 @@ test-each "a field that is none, or has not that form" (
 ) ( "Deep.s.pos!" "help: 'Deep.s.pos' is a Point inside 'Shape': use 'Deep.s.pos.x!' or 'Deep.s.pos.addr'"
 ) ( "Shape.tags@" "help: 'Shape.tags' is an array: its elements are 'Shape.tags@[]'"
 ) ( "Shape.pts!" "help: 'Shape.pts' is an array: its elements are 'Shape.pts[]'"
+) ( "Shape.tags[]@" "help: an element of the array is 'Shape.tags@[]'"
+) ( "Shape.tags[]!" "help: an element of the array is 'Shape.tags![]'"
 ) ( "Shape.pts.x@" "help: 'Shape.pts' is an array of structs: 'Shape.pts[]' is an element's address"
 ) ( "Shape.raw@" "help: the field 'Shape.raw' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): 'Shape.raw.addr' is its address"
 ) ( "Shape.pos.z@" "help: the struct 'Point' has no field 'z' (it has x, y)"

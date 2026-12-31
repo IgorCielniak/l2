@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `s.tags[]@` and `s.tags[]!` are errors that name the right form, `s.tags@[]`: they read or wrote 8 bytes whatever the element's size was.
 - http2.sl: HTTP/2 for `http_server.sl`: `s http2_serve`, and handlers stay as they are. hpack.sl packs and unpacks its headers. See [docs/reference/stdlib.md](docs/reference/stdlib.md#http2).
 - A struct's field `Map(str Row*)` or `List(Rwo)`, with a name in its brackets that is no type, is an error; it counted as an int without a word.
 - `l2 cov --lcov FILE` and `l2cov PROGRAM --lcov FILE` write which lines ran in the format of lcov, for editors and other programs.

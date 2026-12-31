@@ -1247,6 +1247,10 @@ end
 [*, struct:int, pre:ptr, pre_n:int, addr:ptr, n:int | op:int] -> [*]
 word sf-wrong
     let s p pn a n op in
+        # (p.x[]@)
+        op SW-SET <= and-if a n "[]" sw-ends? end if
+            "an element of the array is '" tb-append p pn tb-append a n 2 - tb-append op SW-SET == if '!' else '@' end tb-byte "[]'" tb-append ret
+        end
         s sr-ent dup StructRec.name@ swap StructRec.name_len@
         let sa sn in
             # (S.[])

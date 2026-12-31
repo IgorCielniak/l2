@@ -239,17 +239,17 @@ end
 # Whether the part at i is that text.
 [*, p:WebPath, i:int | text:str] -> [* | bool]
 word _web_part?
-    let p:WebPath i text:str in i p.starts[]@ i p.lens[]@ text streq end
+    let p:WebPath i text:str in i p.starts@[] i p.lens@[] text streq end
 end
 
 [*, p:WebPath | i:int] -> [* | bool]
-word _web_any? let p:WebPath i in i p.lens[]@ 0 > end end
+word _web_any? let p:WebPath i in i p.lens@[] 0 > end end
 
 # The number in that part: 1 to 18 digits, no zero before others.
 [*, p:WebPath | i:int] -> [* | bool]
 word _web_int?
     let p:WebPath i in
-        i p.starts[]@ i p.lens[]@ let a n in
+        i p.starts@[] i p.lens@[] let a n in
             n 1 < n 18 > or if 0 ret end
             a u8@ '0' == n 1 > and if 0 ret end
             n for j in a j + u8@ is_digit? not if 0 ret end end
@@ -261,7 +261,7 @@ end
 [*, p:WebPath | i:int] -> [* | n:int]
 word _web_int
     let p:WebPath i in
-        0 i p.lens[]@ for j in 10 * i p.starts[]@ j + u8@ '0' - + end
+        0 i p.lens@[] for j in 10 * i p.starts@[] j + u8@ '0' - + end
     end
 end
 
@@ -269,14 +269,14 @@ end
 [*, p:WebPath | i:int] -> [* | s:str]
 word _web_str
     let p:WebPath i in
-        p.x@ i p.starts[]@ i p.lens[]@ 0 _web_decoded not if 400 http_refuse end
+        p.x@ i p.starts@[] i p.lens@[] 0 _web_decoded not if 400 http_refuse end
     end
 end
 
 [*, p:WebPath | i:int] -> [* | s:str]
 word _web_rest
     let p:WebPath i in
-        i p.starts[]@ let a in p.x@ a p.end@ a - 0 _web_decoded not if 400 http_refuse end end
+        i p.starts@[] let a in p.x@ a p.end@ a - 0 _web_decoded not if 400 http_refuse end end
     end
 end
 

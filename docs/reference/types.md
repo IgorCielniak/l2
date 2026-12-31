@@ -153,6 +153,7 @@ end
 | `S.[]` | `[*, a:S \| i:int] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
 
 `s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
+The `@` or `!` stands before the brackets: `Shape.tags[]@` is an error that says so.
 A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
 (`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
 

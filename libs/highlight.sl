@@ -1015,7 +1015,7 @@ word __hl_open
                             depth @ if depth -1 +! 1 ret end
                             # (the string goes on)
                             -1 s.holes+!
-                            k 1 - s.hole_rules[]@ let r:__HlRule in
+                            k 1 - s.hole_rules@[] let r:__HlRule in
                                 s r i 1 + __hl_close drop let to in s r.class@ i to __hl_text_put end
                             end
                             1 ret

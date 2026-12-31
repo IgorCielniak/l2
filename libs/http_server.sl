@@ -830,6 +830,17 @@ word resp_file
     end
 end
 
+# How many bytes are on their way to the client, which has not said yet that it has them:
+# for a handler that leaves out what a slow client would only see too late.
+[* | x:HttpExchange] -> [* | n:int]
+word resp_unsent
+    HttpExchange.conn@ let c:HttpConn in
+        c.parent@ if c.parent@ c! end
+        # (SIOCOUTQ)
+        0 let n in c.socket@ 0x5411 &n syscall.ioctl 0 < if 0 else n 0xffffffff band end end
+    end
+end
+
 # Gives the handler that long from now: for one that waits, between two
 # flushes, for something to tell.
 [*, x:HttpExchange | ms:int] -> [*]

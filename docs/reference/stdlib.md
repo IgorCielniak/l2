@@ -1830,6 +1830,7 @@ The answer:
 | `resp_type`, `resp_header` | `[*, x:HttpExchange, name:str \| value:str] -> [*]` | a value with a line's end in it is an error, not a second header |
 | `resp_write` | `[*, x:HttpExchange \| text:str] -> [*]` | adds to the body |
 | `resp_flush` | `[* \| x:HttpExchange] -> [*]` | sends what there is; the rest follows in chunks |
+| `resp_unsent` | `[* \| x:HttpExchange] -> [* \| n:int]` | the bytes that the client has not said to have: a handler can leave out what would come too late |
 | `resp_file` | `[*, x:HttpExchange, file:Fd, first:int \| count:int] -> [*]` | a part of a file is the body |
 | `resp_redirect` | `[*, x:HttpExchange \| where:str] -> [*]` | 303 |
 | `http_refuse` | `[* \| status:int] -> [*]` | ends the word with an error page |

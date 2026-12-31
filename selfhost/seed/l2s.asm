@@ -41360,7 +41360,7 @@ L_ir1008_11:
 L_ir1008_12:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -47475,7 +47475,7 @@ L_ir1077_33:
     je L_ir1077_35
 L_ir1077_34:
     mov qword [rel l2s_vars + 2656], 1023
-    lea rbx, [rel S7133]
+    lea rbx, [rel S7134]
     mov r14, 127
     align 16
 L_ir1077_37:
@@ -89079,10 +89079,26 @@ L_ir1333_5:
     jne L_ir1333_4
 L_ir1333_6:
     add qword [rel l2s_vars], 2
+    mov rcx, [rel l2s_vars + 8]
+    cmp [rel l2s_vars], rcx
+    jge L_ir1333_4
+L_ir1333_8:
+    mov rcx, [rel l2s_vars]
+    movzx rsi, byte [rcx]
+    cmp rsi, 64
+    je L_ir1333_10
+L_ir1333_71:
+    cmp rsi, 33
+    jne L_ir1333_4
+L_ir1333_10:
+    add rcx, 1
+    mov [rel l2s_vars], rcx
 L_ir1333_4:
     cmp [rel l2s_vars], rbx
-    je L_ir1333_9
-L_ir1333_8:
+    je L_ir1333_12
+L_ir1333_11:
+    lea rcx, [rbx + 2]
+    mov [rel l2s_vars], rcx
     mov r14, 2
     add r14, qword [rel l2s_vars + 40]
     mov rdi, r14
@@ -89098,15 +89114,15 @@ L_ir1333_8:
     mov byte [rcx + 1], 93
     mov rcx, [rel l2s_vars + 3720]
     test rcx, rcx
-    jne L_ir1333_12
-L_ir1333_11:
+    jne L_ir1333_15
+L_ir1333_14:
     mov [rsp + 0], r10
     mov rdi, 1048592
     call wr_own_2dmap
     mov r10, [rsp + 0]
     test rax, rax
-    jl L_ir1333_13
-L_ir1333_14:
+    jl L_ir1333_16
+L_ir1333_17:
     mov qword [rax], 1048592
     mov rcx, [rel l2s_vars + 19152]
     mov [rax + 8], rcx
@@ -89119,24 +89135,24 @@ L_ir1333_14:
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_17
-L_ir1333_16:
+    jne L_ir1333_20
+L_ir1333_19:
     mov rdi, 67108864
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_17
-L_ir1333_19:
+    jne L_ir1333_20
+L_ir1333_22:
     mov rdi, 4194304
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    je L_ir1333_21
-L_ir1333_17:
+    je L_ir1333_24
+L_ir1333_20:
     mov [rel l2s_vars + 3728], rcx
     lea rdx, [rel S2308]
     mov rdi, 1073741824
@@ -89144,24 +89160,24 @@ L_ir1333_17:
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_24
-L_ir1333_23:
+    jne L_ir1333_27
+L_ir1333_26:
     mov rdi, 67108864
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_24
-L_ir1333_26:
+    jne L_ir1333_27
+L_ir1333_29:
     mov rdi, 4194304
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    je L_ir1333_28
-L_ir1333_24:
+    je L_ir1333_31
+L_ir1333_27:
     mov [rel l2s_vars + 3744], rcx
     lea rdx, [rel S2309]
     mov rdi, 1073741824
@@ -89169,43 +89185,43 @@ L_ir1333_24:
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_31
-L_ir1333_30:
+    jne L_ir1333_34
+L_ir1333_33:
     mov rdi, 67108864
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    jne L_ir1333_31
-L_ir1333_33:
+    jne L_ir1333_34
+L_ir1333_36:
     mov rdi, 4194304
     mov rsi, rdx
     mov rdx, rax
     call wr_gt_2dmap_2dtry
     mov r10, [rsp + 0]
     test rcx, rcx
-    je L_ir1333_35
-L_ir1333_31:
+    je L_ir1333_38
+L_ir1333_34:
     mov [rel l2s_vars + 3760], rcx
-L_ir1333_12:
+L_ir1333_15:
     mov [rsp + 0], r10
     mov rdi, rbx
     call wr_ao_2dfind
     mov r10, [rsp + 0]
     test rax, rax
-    je L_ir1333_12_1
-L_ir1333_36:
+    je L_ir1333_15_1
+L_ir1333_39:
     cmp qword [rax + 8], 0
-    je L_ir1333_38
+    je L_ir1333_41
     mov rdx, 1
     mov rsi, rbx
-    jmp L_ir1333_39
-L_ir1333_38:
+    jmp L_ir1333_42
+L_ir1333_41:
     mov rax, [rax + 16]
     xor edx, edx
     mov rsi, rax
-L_ir1333_39:
+L_ir1333_42:
     mov r15, 1
     mov rdi, r14
     cmp rdi, r15
@@ -89215,22 +89231,22 @@ L_ir1333_39:
     mov r10, [rsp + 0]
     mov [rel l2s_vars + 32], r10
     mov [rel l2s_vars + 40], r14
-L_ir1333_9:
+L_ir1333_12:
     mov rbx, [rel l2s_vars + 1424]
     mov r14, [rel l2s_vars + 1424]
     mov rcx, [rel l2s_vars + 7408]
     test rcx, rcx
-    jne L_ir1333_41
-L_ir1333_40:
+    jne L_ir1333_44
+L_ir1333_43:
     cmp qword [rel l2s_vars + 1472], -2
-    jne L_ir1333_43
-L_ir1333_42:
+    jne L_ir1333_46
+L_ir1333_45:
     mov rdi, 25771900928
     call wr_own_2dmap
     mov r8, rax
     test r8, r8
-    jl L_ir1333_44
-L_ir1333_45:
+    jl L_ir1333_47
+L_ir1333_48:
     mov rdi, r8
     mov rsi, 25771900928
     mov rdx, 14
@@ -89242,13 +89258,13 @@ L_ir1333_45:
     mov [r8 + 8], rcx
     mov [rel l2s_vars + 19152], r8
     add r8, 16
-    jmp L_ir1333_46
-L_ir1333_43:
+    jmp L_ir1333_49
+L_ir1333_46:
     mov rdi, 25769803792
     call wr_own_2dmap
     test rax, rax
-    jl L_ir1333_47
-L_ir1333_48:
+    jl L_ir1333_50
+L_ir1333_51:
     mov r11, 25769803792
     mov [rax], r11
     mov rcx, [rel l2s_vars + 19152]
@@ -89256,14 +89272,14 @@ L_ir1333_48:
     mov [rel l2s_vars + 19152], rax
     add rax, 16
     mov r8, rax
-L_ir1333_46:
+L_ir1333_49:
     mov [rel l2s_vars + 7408], r8
-L_ir1333_41:
+L_ir1333_44:
     mov rcx, r14
     shr rcx, 29
     test rcx, rcx
-    jne L_ir1333_49
-L_ir1333_50:
+    jne L_ir1333_52
+L_ir1333_53:
     lea r14, [r14 + r14*2]
     shl r14, 4
     mov rcx, r14
@@ -89281,22 +89297,22 @@ L_ir1333_50:
     mov [rel l2s_vars + 7416], rbx
     mov rcx, [rel l2s_vars + 7816]
     test rcx, rcx
-    je L_ir1333_52
-L_ir1333_51:
+    je L_ir1333_55
+L_ir1333_54:
     mov rbx, [rel l2s_vars + 1424]
     mov rcx, [rel l2s_vars + 7408]
     test rcx, rcx
-    jne L_ir1333_54
-L_ir1333_53:
+    jne L_ir1333_57
+L_ir1333_56:
     cmp qword [rel l2s_vars + 1472], -2
-    jne L_ir1333_56
-L_ir1333_55:
+    jne L_ir1333_59
+L_ir1333_58:
     mov rdi, 25771900928
     call wr_own_2dmap
     mov r8, rax
     test r8, r8
-    jl L_ir1333_57
-L_ir1333_58:
+    jl L_ir1333_60
+L_ir1333_61:
     mov rdi, r8
     mov rsi, 25771900928
     mov rdx, 14
@@ -89308,13 +89324,13 @@ L_ir1333_58:
     mov [r8 + 8], rcx
     mov [rel l2s_vars + 19152], r8
     add r8, 16
-    jmp L_ir1333_59
-L_ir1333_56:
+    jmp L_ir1333_62
+L_ir1333_59:
     mov rdi, 25769803792
     call wr_own_2dmap
     test rax, rax
-    jl L_ir1333_60
-L_ir1333_61:
+    jl L_ir1333_63
+L_ir1333_64:
     mov r11, 25769803792
     mov [rax], r11
     mov rcx, [rel l2s_vars + 19152]
@@ -89322,22 +89338,22 @@ L_ir1333_61:
     mov [rel l2s_vars + 19152], rax
     add rax, 16
     mov r8, rax
-L_ir1333_59:
+L_ir1333_62:
     mov [rel l2s_vars + 7408], r8
-L_ir1333_54:
+L_ir1333_57:
     mov rcx, rbx
     shr rcx, 29
     test rcx, rcx
-    jne L_ir1333_62
-L_ir1333_63:
+    jne L_ir1333_65
+L_ir1333_66:
     lea rbx, [rbx + rbx*2]
     shl rbx, 4
     mov rcx, rbx
     add rcx, qword [rel l2s_vars + 7408]
     mov rsi, [rel pl_2din_global]
     test rsi, rsi
-    je L_ir1333_65
-L_ir1333_64:
+    je L_ir1333_68
+L_ir1333_67:
     mov rsi, [rel l2s_vars]
     mov [rcx + 24], rsi
     mov rsi, [rel l2s_vars + 16]
@@ -89349,21 +89365,21 @@ L_ir1333_64:
     pop r14
     pop rbx
     ret
-L_ir1333_65:
+L_ir1333_68:
     mov qword [rcx + 24], 0
     mov rax, 1
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir1333_52:
+L_ir1333_55:
     call wr_pl_2dbase
     mov rax, 1
     add rsp, 8
     pop r14
     pop rbx
     ret
-L_ir1333_13:
+L_ir1333_16:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -89394,7 +89410,7 @@ L_ir1333_13:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1333_21:
+L_ir1333_24:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -89425,7 +89441,7 @@ L_ir1333_21:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1333_28:
+L_ir1333_31:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -89456,38 +89472,7 @@ L_ir1333_28:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1333_35:
-    call wr_ecap_2dend
-    mov rax, [rel l2s_vars + 0x3040]
-    mov [rel l2s_vars + 152], rax
-    mov qword [rel l2s_vars + 160], 0
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, rcx
-    add rsi, qword [rel l2s_vars + 152]
-    mov dword [rsi], 980628076
-    mov dword [rsi + 1], 540701490
-    add qword [rel l2s_vars + 160], 5
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, rcx
-    add rsi, qword [rel l2s_vars + 152]
-    mov r11, 7863397576860792175
-    mov [rsi], r11
-    mov r11, 8751179541578063974
-    mov [rsi + 5], r11
-    add qword [rel l2s_vars + 160], 13
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, [rel l2s_vars + 152]
-    mov byte [rsi + rcx], 10
-    add qword [rel l2s_vars + 160], 1
-    mov rax, [rel l2s_vars + 0x3040]
-    mov rdi, [rel l2s_vars + 160]
-    mov rsi, rax
-    mov rdx, 2
-    call wr_write_2dall
-    mov rdi, 1
-    mov eax, 231
-    syscall
-L_ir1333_44:
+L_ir1333_38:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -89549,37 +89534,7 @@ L_ir1333_47:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1333_49:
-    lea rbx, [rel S1454]
-    call wr_ecap_2dend
-    mov rax, [rel l2s_vars + 0x3040]
-    mov [rel l2s_vars + 152], rax
-    mov qword [rel l2s_vars + 160], 0
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, rcx
-    add rsi, qword [rel l2s_vars + 152]
-    mov dword [rsi], 980628076
-    mov dword [rsi + 1], 540701490
-    add qword [rel l2s_vars + 160], 5
-    mov rdi, [rel l2s_vars + 160]
-    add rdi, qword [rel l2s_vars + 152]
-    mov rcx, 34
-    mov rsi, rbx
-    call wr_memmove
-    add qword [rel l2s_vars + 160], 34
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, [rel l2s_vars + 152]
-    mov byte [rsi + rcx], 10
-    add qword [rel l2s_vars + 160], 1
-    mov rax, [rel l2s_vars + 0x3040]
-    mov rdi, [rel l2s_vars + 160]
-    mov rsi, rax
-    mov rdx, 2
-    call wr_write_2dall
-    mov rdi, 1
-    mov eax, 231
-    syscall
-L_ir1333_57:
+L_ir1333_50:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -89598,6 +89553,36 @@ L_ir1333_57:
     mov r11, 8751179541578063974
     mov [rsi + 5], r11
     add qword [rel l2s_vars + 160], 13
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, [rel l2s_vars + 152]
+    mov byte [rsi + rcx], 10
+    add qword [rel l2s_vars + 160], 1
+    mov rax, [rel l2s_vars + 0x3040]
+    mov rdi, [rel l2s_vars + 160]
+    mov rsi, rax
+    mov rdx, 2
+    call wr_write_2dall
+    mov rdi, 1
+    mov eax, 231
+    syscall
+L_ir1333_52:
+    lea rbx, [rel S1454]
+    call wr_ecap_2dend
+    mov rax, [rel l2s_vars + 0x3040]
+    mov [rel l2s_vars + 152], rax
+    mov qword [rel l2s_vars + 160], 0
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, rcx
+    add rsi, qword [rel l2s_vars + 152]
+    mov dword [rsi], 980628076
+    mov dword [rsi + 1], 540701490
+    add qword [rel l2s_vars + 160], 5
+    mov rdi, [rel l2s_vars + 160]
+    add rdi, qword [rel l2s_vars + 152]
+    mov rcx, 34
+    mov rsi, rbx
+    call wr_memmove
+    add qword [rel l2s_vars + 160], 34
     mov rcx, [rel l2s_vars + 160]
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
@@ -89641,7 +89626,38 @@ L_ir1333_60:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1333_62:
+L_ir1333_63:
+    call wr_ecap_2dend
+    mov rax, [rel l2s_vars + 0x3040]
+    mov [rel l2s_vars + 152], rax
+    mov qword [rel l2s_vars + 160], 0
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, rcx
+    add rsi, qword [rel l2s_vars + 152]
+    mov dword [rsi], 980628076
+    mov dword [rsi + 1], 540701490
+    add qword [rel l2s_vars + 160], 5
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, rcx
+    add rsi, qword [rel l2s_vars + 152]
+    mov r11, 7863397576860792175
+    mov [rsi], r11
+    mov r11, 8751179541578063974
+    mov [rsi + 5], r11
+    add qword [rel l2s_vars + 160], 13
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, [rel l2s_vars + 152]
+    mov byte [rsi + rcx], 10
+    add qword [rel l2s_vars + 160], 1
+    mov rax, [rel l2s_vars + 0x3040]
+    mov rdi, [rel l2s_vars + 160]
+    mov rsi, rax
+    mov rdx, 2
+    call wr_write_2dall
+    mov rdi, 1
+    mov eax, 231
+    syscall
+L_ir1333_65:
     lea rbx, [rel S1454]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
@@ -89677,10 +89693,10 @@ L_ir1333_0_1:
     pop r14
     pop rbx
     ret
-L_ir1333_12_1:
+L_ir1333_15_1:
     mov rdx, 1
     mov rsi, rbx
-    jmp L_ir1333_39
+    jmp L_ir1333_42
 w_token_2dread:
 L_ir1334_0:
     cmp qword [rel l2s_vars + 40], 0
@@ -89751,7 +89767,7 @@ L_ir1334_9:
 ;@
     test rsi, rsi
     jne L_ir1334_20
-L_ir1334_119:
+L_ir1334_122:
 ;@
     cmp rcx, 5
     jae L_ir1334_7
@@ -89823,7 +89839,7 @@ L_ir1334_34:
     mov rdi, [rel l2s_vars]
     cmp byte [rdi], 92
     jne L_ir1334_38
-L_ir1334_120:
+L_ir1334_123:
     cmp rcx, rsi
     jge L_ir1334_38
 L_ir1334_37:
@@ -89874,7 +89890,7 @@ L_ir1334_46:
     mov rsi, [rel l2s_vars]
     cmp byte [rsi], 34
     je L_ir1334_52
-L_ir1334_121:
+L_ir1334_124:
     cmp rcx, 39
     jne L_ir1334_53
 L_ir1334_52:
@@ -89925,7 +89941,7 @@ L_ir1334_65:
     add rbx, -9
     test rcx, rcx
     jne L_ir1334_63
-L_ir1334_122:
+L_ir1334_125:
     cmp rbx, 5
     jb L_ir1334_63
 L_ir1334_68:
@@ -89944,7 +89960,7 @@ L_ir1334_68:
     mov rcx, [rel l2s_vars]
     movzx rcx, byte [rcx]
     jne L_ir1334_63
-L_ir1334_123:
+L_ir1334_126:
     cmp rcx, 96
     je L_ir1334_63
 L_ir1334_71:
@@ -89958,7 +89974,7 @@ L_ir1334_73:
     mov rdi, [rel l2s_vars]
     cmp byte [rdi], 92
     jne L_ir1334_76
-L_ir1334_124:
+L_ir1334_127:
     cmp rcx, rsi
     jge L_ir1334_76
 L_ir1334_74:
@@ -89990,6 +90006,20 @@ L_ir1334_81:
     jne L_ir1334_32
 L_ir1334_82:
     add qword [rel l2s_vars], 2
+    mov rbx, [rel l2s_vars + 8]
+    cmp [rel l2s_vars], rbx
+    jge L_ir1334_32
+L_ir1334_84:
+    mov rbx, [rel l2s_vars]
+    movzx rcx, byte [rbx]
+    cmp rcx, 64
+    je L_ir1334_86
+L_ir1334_128:
+    cmp rcx, 33
+    jne L_ir1334_32
+L_ir1334_86:
+    add rbx, 1
+    mov [rel l2s_vars], rbx
 L_ir1334_32:
     mov rbx, [rel l2s_vars + 32]
     mov rcx, [rel l2s_vars]
@@ -89998,40 +90028,40 @@ L_ir1334_32:
     mov rbx, [rel l2s_vars + 40]
     test rbx, rbx
     je L_ir1334_32_1
-L_ir1334_84:
+L_ir1334_87:
     mov rbx, [rel l2s_vars + 1424]
     mov rcx, [rel l2s_vars + 40]
     mov rsi, [rel l2s_vars + 32]
     cmp byte [rsi], 96
-    je L_ir1334_125
+    je L_ir1334_129
     mov r14, rbx
-    jmp L_ir1334_87
-L_ir1334_125:
+    jmp L_ir1334_90
+L_ir1334_129:
     cmp rcx, 1
-    jle L_ir1334_125_1
-L_ir1334_86:
+    jle L_ir1334_129_1
+L_ir1334_89:
     mov [r12 + -8], rbx
     sub r12, 8
     call w_quote_2dlog
     mov rbx, [r12 + 0]
     add r12, 8
-    jmp L_ir1334_88
-L_ir1334_125_1:
+    jmp L_ir1334_91
+L_ir1334_129_1:
     mov r14, rbx
-L_ir1334_87:
+L_ir1334_90:
     mov rcx, [rel l2s_vars + 7408]
     test rcx, rcx
-    jne L_ir1334_90
-L_ir1334_89:
+    jne L_ir1334_93
+L_ir1334_92:
     cmp qword [rel l2s_vars + 1472], -2
-    jne L_ir1334_92
-L_ir1334_91:
+    jne L_ir1334_95
+L_ir1334_94:
     mov rdi, 25771900928
     call wr_own_2dmap
     mov r8, rax
     test r8, r8
-    jl L_ir1334_93
-L_ir1334_94:
+    jl L_ir1334_96
+L_ir1334_97:
     mov rdi, r8
     mov rsi, 25771900928
     mov rdx, 14
@@ -90043,13 +90073,13 @@ L_ir1334_94:
     mov [r8 + 8], rcx
     mov [rel l2s_vars + 19152], r8
     add r8, 16
-    jmp L_ir1334_95
-L_ir1334_92:
+    jmp L_ir1334_98
+L_ir1334_95:
     mov rdi, 25769803792
     call wr_own_2dmap
     test rax, rax
-    jl L_ir1334_96
-L_ir1334_97:
+    jl L_ir1334_99
+L_ir1334_100:
     mov r11, 25769803792
     mov [rax], r11
     mov rcx, [rel l2s_vars + 19152]
@@ -90057,14 +90087,14 @@ L_ir1334_97:
     mov [rel l2s_vars + 19152], rax
     add rax, 16
     mov r8, rax
-L_ir1334_95:
+L_ir1334_98:
     mov [rel l2s_vars + 7408], r8
-L_ir1334_90:
+L_ir1334_93:
     mov rcx, r14
     shr rcx, 29
     test rcx, rcx
-    jne L_ir1334_98
-L_ir1334_99:
+    jne L_ir1334_101
+L_ir1334_102:
     lea r14, [r14 + r14*2]
     shl r14, 4
     mov rcx, r14
@@ -90079,27 +90109,27 @@ L_ir1334_99:
     mov rsi, [rel l2s_vars + 24]
     mov [rcx + 16], rsi
     add qword [rel l2s_vars + 1424], 1
-L_ir1334_88:
+L_ir1334_91:
     mov [rel l2s_vars + 7416], rbx
     mov rbx, [rel l2s_vars + 7816]
     test rbx, rbx
-    je L_ir1334_102
-L_ir1334_101:
+    je L_ir1334_105
+L_ir1334_104:
     mov rbx, [rel l2s_vars + 1424]
     mov rcx, [rel l2s_vars + 7408]
     test rcx, rcx
-    jne L_ir1334_104
-L_ir1334_103:
+    jne L_ir1334_107
+L_ir1334_106:
     cmp qword [rel l2s_vars + 1472], -2
-    jne L_ir1334_106
-L_ir1334_105:
+    jne L_ir1334_109
+L_ir1334_108:
     sub r12, 8
     mov rdi, 25771900928
     call wr_own_2dmap
     mov r8, rax
     test r8, r8
-    jl L_ir1334_107
-L_ir1334_108:
+    jl L_ir1334_110
+L_ir1334_111:
     mov rdi, r8
     mov rsi, 25771900928
     mov rdx, 14
@@ -90111,14 +90141,14 @@ L_ir1334_108:
     mov [r8 + 8], rcx
     mov [rel l2s_vars + 19152], r8
     add r8, 16
-    jmp L_ir1334_109
-L_ir1334_106:
+    jmp L_ir1334_112
+L_ir1334_109:
     sub r12, 8
     mov rdi, 25769803792
     call wr_own_2dmap
     test rax, rax
-    jl L_ir1334_110
-L_ir1334_111:
+    jl L_ir1334_113
+L_ir1334_114:
     mov r11, 25769803792
     mov [rax], r11
     mov rcx, [rel l2s_vars + 19152]
@@ -90126,23 +90156,23 @@ L_ir1334_111:
     mov [rel l2s_vars + 19152], rax
     add rax, 16
     mov r8, rax
-L_ir1334_109:
+L_ir1334_112:
     add r12, 8
     mov [rel l2s_vars + 7408], r8
-L_ir1334_104:
+L_ir1334_107:
     mov rcx, rbx
     shr rcx, 29
     test rcx, rcx
-    jne L_ir1334_112
-L_ir1334_113:
+    jne L_ir1334_115
+L_ir1334_116:
     lea rbx, [rbx + rbx*2]
     shl rbx, 4
     mov rcx, rbx
     add rcx, qword [rel l2s_vars + 7408]
     mov rbx, [rel pl_2din_global]
     test rbx, rbx
-    je L_ir1334_115
-L_ir1334_114:
+    je L_ir1334_118
+L_ir1334_117:
     mov rbx, [rel l2s_vars]
     mov [rcx + 24], rbx
     mov rbx, [rel l2s_vars + 16]
@@ -90150,45 +90180,14 @@ L_ir1334_114:
     mov rbx, [rel pl_2din_global]
     mov [rcx + 40], rbx
     ret
-L_ir1334_115:
+L_ir1334_118:
     mov qword [rcx + 24], 0
     ret
-L_ir1334_102:
+L_ir1334_105:
     sub r12, 8
     call wr_pl_2dbase
     add r12, 8
     ret
-L_ir1334_93:
-    call wr_ecap_2dend
-    mov rax, [rel l2s_vars + 0x3040]
-    mov [rel l2s_vars + 152], rax
-    mov qword [rel l2s_vars + 160], 0
-    mov rbx, [rel l2s_vars + 160]
-    mov rcx, rbx
-    add rcx, qword [rel l2s_vars + 152]
-    mov dword [rcx], 980628076
-    mov dword [rcx + 1], 540701490
-    add qword [rel l2s_vars + 160], 5
-    mov rbx, [rel l2s_vars + 160]
-    mov rcx, rbx
-    add rcx, qword [rel l2s_vars + 152]
-    mov r11, 7863397576860792175
-    mov [rcx], r11
-    mov r11, 8751179541578063974
-    mov [rcx + 5], r11
-    add qword [rel l2s_vars + 160], 13
-    mov rbx, [rel l2s_vars + 160]
-    mov rcx, [rel l2s_vars + 152]
-    mov byte [rcx + rbx], 10
-    add qword [rel l2s_vars + 160], 1
-    mov rax, [rel l2s_vars + 0x3040]
-    mov rdi, [rel l2s_vars + 160]
-    mov rsi, rax
-    mov rdx, 2
-    call wr_write_2dall
-    mov rdi, 1
-    mov eax, 231
-    syscall
 L_ir1334_96:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
@@ -90220,37 +90219,7 @@ L_ir1334_96:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1334_98:
-    lea rbx, [rel S1454]
-    call wr_ecap_2dend
-    mov rax, [rel l2s_vars + 0x3040]
-    mov [rel l2s_vars + 152], rax
-    mov qword [rel l2s_vars + 160], 0
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, rcx
-    add rsi, qword [rel l2s_vars + 152]
-    mov dword [rsi], 980628076
-    mov dword [rsi + 1], 540701490
-    add qword [rel l2s_vars + 160], 5
-    mov rdi, [rel l2s_vars + 160]
-    add rdi, qword [rel l2s_vars + 152]
-    mov rcx, 34
-    mov rsi, rbx
-    call wr_memmove
-    add qword [rel l2s_vars + 160], 34
-    mov rbx, [rel l2s_vars + 160]
-    mov rcx, [rel l2s_vars + 152]
-    mov byte [rcx + rbx], 10
-    add qword [rel l2s_vars + 160], 1
-    mov rax, [rel l2s_vars + 0x3040]
-    mov rdi, [rel l2s_vars + 160]
-    mov rsi, rax
-    mov rdx, 2
-    call wr_write_2dall
-    mov rdi, 1
-    mov eax, 231
-    syscall
-L_ir1334_107:
+L_ir1334_99:
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -90269,6 +90238,36 @@ L_ir1334_107:
     mov r11, 8751179541578063974
     mov [rcx + 5], r11
     add qword [rel l2s_vars + 160], 13
+    mov rbx, [rel l2s_vars + 160]
+    mov rcx, [rel l2s_vars + 152]
+    mov byte [rcx + rbx], 10
+    add qword [rel l2s_vars + 160], 1
+    mov rax, [rel l2s_vars + 0x3040]
+    mov rdi, [rel l2s_vars + 160]
+    mov rsi, rax
+    mov rdx, 2
+    call wr_write_2dall
+    mov rdi, 1
+    mov eax, 231
+    syscall
+L_ir1334_101:
+    lea rbx, [rel S1454]
+    call wr_ecap_2dend
+    mov rax, [rel l2s_vars + 0x3040]
+    mov [rel l2s_vars + 152], rax
+    mov qword [rel l2s_vars + 160], 0
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, rcx
+    add rsi, qword [rel l2s_vars + 152]
+    mov dword [rsi], 980628076
+    mov dword [rsi + 1], 540701490
+    add qword [rel l2s_vars + 160], 5
+    mov rdi, [rel l2s_vars + 160]
+    add rdi, qword [rel l2s_vars + 152]
+    mov rcx, 34
+    mov rsi, rbx
+    call wr_memmove
+    add qword [rel l2s_vars + 160], 34
     mov rbx, [rel l2s_vars + 160]
     mov rcx, [rel l2s_vars + 152]
     mov byte [rcx + rbx], 10
@@ -90312,7 +90311,38 @@ L_ir1334_110:
     mov rdi, 1
     mov eax, 231
     syscall
-L_ir1334_112:
+L_ir1334_113:
+    call wr_ecap_2dend
+    mov rax, [rel l2s_vars + 0x3040]
+    mov [rel l2s_vars + 152], rax
+    mov qword [rel l2s_vars + 160], 0
+    mov rbx, [rel l2s_vars + 160]
+    mov rcx, rbx
+    add rcx, qword [rel l2s_vars + 152]
+    mov dword [rcx], 980628076
+    mov dword [rcx + 1], 540701490
+    add qword [rel l2s_vars + 160], 5
+    mov rbx, [rel l2s_vars + 160]
+    mov rcx, rbx
+    add rcx, qword [rel l2s_vars + 152]
+    mov r11, 7863397576860792175
+    mov [rcx], r11
+    mov r11, 8751179541578063974
+    mov [rcx + 5], r11
+    add qword [rel l2s_vars + 160], 13
+    mov rbx, [rel l2s_vars + 160]
+    mov rcx, [rel l2s_vars + 152]
+    mov byte [rcx + rbx], 10
+    add qword [rel l2s_vars + 160], 1
+    mov rax, [rel l2s_vars + 0x3040]
+    mov rdi, [rel l2s_vars + 160]
+    mov rsi, rax
+    mov rdx, 2
+    call wr_write_2dall
+    mov rdi, 1
+    mov eax, 231
+    syscall
+L_ir1334_115:
     lea rbx, [rel S1454]
     sub r12, 8
     call wr_ecap_2dend
@@ -106236,7 +106266,7 @@ L_ir1524_53:
     add rsp, 48
     ret
 L_ir1524_5:
-    lea rbx, [rel S7047]
+    lea rbx, [rel S7048]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     je L_ir1524_7
@@ -106276,7 +106306,7 @@ L_ir1524_12:
     jne L_ir1524_9
     xor ebx, ebx
 L_ir1524_8:
-    lea r14, [rel S7048]
+    lea r14, [rel S7049]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     je L_ir1524_16
@@ -222226,7 +222256,7 @@ w_cth_2dfork:
 
     add r12, 8
     cmp rax, 0
-    jge L_if_false_11377
+    jge L_if_false_11386
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -222313,7 +222343,7 @@ syscall_0_skip_rdi:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_11377:
+L_if_false_11386:
     mov rax, [rbp - 8]
     mov rbx, rax
     mov rbx, [rbx]
@@ -222419,7 +222449,7 @@ syscall_1_skip_rdi:
     mov [r12], rax
 
     cmp rax, 0
-    jne L_if_false_11378
+    jne L_if_false_11387
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -222480,7 +222510,7 @@ syscall_1_skip_rdi:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_11378:
+L_if_false_11387:
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
@@ -222497,7 +222527,7 @@ L_if_false_11378:
     mov rax, [r12 + 8]
     add r12, 8
     cmp rax, 0
-    jle L_if_false_11379
+    jle L_if_false_11388
     mov rax, [rbp - 8]
     mov rbx, [rbp]
     lea rbx, [rbx - 8]
@@ -222521,7 +222551,7 @@ L_if_false_11378:
     sub r12, 8
     mov [r12], rax
     add r12, 8
-L_if_false_11379:
+L_if_false_11388:
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -304243,7 +304273,7 @@ w_ct_2drun_2dops:
     mov [rbp - 8], rcx
     add r12, 24
     mov r10, [r12]
-L_begin_14403:
+L_begin_14412:
     mov rax, [rbp - 24]
     mov rbx, [rbp - 8]
     mov rcx, rax
@@ -304271,22 +304301,22 @@ L_begin_14403:
     add r12, 8
     mov rax, [r12]
     cmp rax, 1
-    jne L_14408
+    jne L_14417
 
-L_match_clause_14407:
+L_match_clause_14416:
     add r12, 8
     mov rax, [rbp - 16]
     mov qword [r12 - 8], 0
     mov [r12 - 16], rax
     sub r12, 16
     call w_cpush
-    jmp L_match_end_14406
-L_14408:
+    jmp L_match_end_14415
+L_14417:
     mov rax, [r12]
     cmp rax, 2
-    jne L_14410
+    jne L_14419
 
-L_match_clause_14409:
+L_match_clause_14418:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, rax
@@ -304307,7 +304337,7 @@ L_match_clause_14409:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14412
+    jz L_if_false_14421
     mov rax, [r12]
     add rax, 8
     mov rbx, [r12]
@@ -304333,17 +304363,17 @@ L_match_clause_14409:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-    jmp L_match_end_14406
-L_if_false_14412:
+    jmp L_match_end_14415
+L_if_false_14421:
     call w_cpush
-L_if_end_14413:
-    jmp L_match_end_14406
-L_14410:
+L_if_end_14422:
+    jmp L_match_end_14415
+L_14419:
     mov rax, [r12]
     cmp rax, 3
-    jne L_14415
+    jne L_14424
 
-L_match_clause_14414:
+L_match_clause_14423:
     add r12, 8
     mov rax, [rel l2s_vars + 0x930]
     mov [r12 - 8], rax
@@ -304381,7 +304411,7 @@ L_match_clause_14414:
     add r13, 8
     mov rax, [rel l2s_vars + 0x3980]
     test rax, rax
-    jz L_match_end_14406
+    jz L_match_end_14415
     mov qword [rel l2s_vars + 0x3980], 0
     mov r13, rbp
     mov rbp, [r13]
@@ -304390,14 +304420,14 @@ L_match_clause_14414:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14416:
-    jmp L_match_end_14406
-L_14415:
+L_if_false_14425:
+    jmp L_match_end_14415
+L_14424:
     mov rax, [r12]
     cmp rax, 4
-    jne L_14418
+    jne L_14427
 
-L_match_clause_14417:
+L_match_clause_14426:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, rax
@@ -304408,37 +304438,37 @@ L_match_clause_14417:
     mov [r12 - 16], rcx
     sub r12, 16
     call w_builtin_2dat
-    jmp L_match_end_14406
-L_14418:
+    jmp L_match_end_14415
+L_14427:
     mov rax, [r12]
     cmp rax, 5
-    jne L_14420
+    jne L_14429
 
-L_match_clause_14419:
+L_match_clause_14428:
     add r12, 8
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14421
+    jz L_if_false_14430
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov rbx, [rbx]
     cmp rax, rbx
-    jge L_if_false_14422
+    jge L_if_false_14431
     call w_ctx_2dgive_2dway
-L_if_false_14422:
-L_if_false_14421:
+L_if_false_14431:
+L_if_false_14430:
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov [rbx], rax
-    jmp L_match_end_14406
-L_14420:
+    jmp L_match_end_14415
+L_14429:
     mov rax, [r12]
     cmp rax, 6
-    jne L_14424
+    jne L_14433
 
-L_match_clause_14423:
+L_match_clause_14432:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, rax
@@ -304449,7 +304479,7 @@ L_match_clause_14423:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_match_end_14406
+    jne L_match_end_14415
     mov rax, [rbp - 16]
     mov rbx, rax
     mov rcx, 4294967295
@@ -304459,17 +304489,17 @@ L_match_clause_14423:
     mov [rcx], rbx
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14426
+    jz L_if_false_14435
     call w_ctx_2dgive_2dway
-L_if_false_14426:
-L_if_false_14425:
-    jmp L_match_end_14406
-L_14424:
+L_if_false_14435:
+L_if_false_14434:
+    jmp L_match_end_14415
+L_14433:
     mov rax, [r12]
     cmp rax, 7
-    jne L_14428
+    jne L_14437
 
-L_match_clause_14427:
+L_match_clause_14436:
     add r12, 8
     mov r13, rbp
     mov rbp, [r13]
@@ -304479,25 +304509,25 @@ L_match_clause_14427:
     add r13, 8
     ret
 
-L_14428:
+L_14437:
     mov rax, [r12]
     cmp rax, 8
-    jne L_14430
+    jne L_14439
 
-L_match_clause_14429:
+L_match_clause_14438:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14431
+    jz L_if_false_14440
     mov rax, [rbp - 16]
     mov rbx, rax
     and rbx, 65535
     mov [r12 - 8], rbx
     sub r12, 8
     call w_ct_2denter_2devents
-L_if_false_14431:
+L_if_false_14440:
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -304506,24 +304536,24 @@ L_if_false_14431:
     mov [r12 - 16], rbx
     sub r12, 16
     call w_ct_2dwith_2dop
-    jmp L_match_end_14406
-L_14430:
+    jmp L_match_end_14415
+L_14439:
     mov rax, [r12]
     cmp rax, 9
-    jne L_14433
+    jne L_14442
 
-L_match_clause_14432:
+L_match_clause_14441:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14434
+    jz L_if_false_14443
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dwl_2devent
-L_if_false_14434:
+L_if_false_14443:
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -304536,13 +304566,13 @@ L_if_false_14434:
     mov [r12 - 16], rax
     sub r12, 16
     call w_cpush
-    jmp L_match_end_14406
-L_14433:
+    jmp L_match_end_14415
+L_14442:
     mov rax, [r12]
     cmp rax, 10
-    jne L_14436
+    jne L_14445
 
-L_match_clause_14435:
+L_match_clause_14444:
     add r12, 8
     mov rax, [rel l2s_vars + 0x2c8]
     mov rbx, [rbp - 16]
@@ -304557,13 +304587,13 @@ L_match_clause_14435:
     mov [r12 - 16], rax
     sub r12, 16
     call w_cpush
-    jmp L_match_end_14406
-L_14436:
+    jmp L_match_end_14415
+L_14445:
     mov rax, [r12]
     cmp rax, 11
-    jne L_14439
+    jne L_14448
 
-L_match_clause_14438:
+L_match_clause_14447:
     add r12, 8
     mov rax, [rbp]
     lea rax, [rax - 8]
@@ -304585,13 +304615,13 @@ L_match_clause_14438:
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     add [rbx], rax
-    jmp L_match_end_14406
-L_14439:
+    jmp L_match_end_14415
+L_14448:
     mov rax, [r12]
     cmp rax, 15
-    jne L_14441
+    jne L_14450
 
-L_match_clause_14440:
+L_match_clause_14449:
     add r12, 8
     mov r13, rbp
     mov rbp, [r13]
@@ -304601,12 +304631,12 @@ L_match_clause_14440:
     add r13, 8
     ret
 
-L_14441:
+L_14450:
     mov rax, [r12]
     cmp rax, 16
-    jne L_14443
+    jne L_14452
 
-L_match_clause_14442:
+L_match_clause_14451:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -304631,7 +304661,7 @@ L_match_clause_14442:
     mov rcx, [rcx]
     add r12, 16
     cmp rbx, rcx
-    je L_if_false_10804__inl52
+    je L_if_false_10813__inl52
     mov rcx, [rbp]
     lea rcx, [rcx - 8]
     mov rcx, [rcx]
@@ -304640,7 +304670,7 @@ L_match_clause_14442:
     mov [r12 - 24], rcx
     sub r12, 24
     call w_ct_2dkind_2derror
-L_if_false_10804__inl52:
+L_if_false_10813__inl52:
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
@@ -304652,14 +304682,14 @@ L_if_false_10804__inl52:
     add r13, 8
 
     cmp rax, 0
-    jg L_if_false_14444
+    jg L_if_false_14453
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov [rbx], rax
     add r12, 8
-    jmp L_match_end_14406
-L_if_false_14444:
+    jmp L_match_end_14415
+L_if_false_14453:
     mov rax, [rel l2s_vars + 0x250]
     mov rbx, [r12]
     mov [r12 - 8], rax
@@ -304684,7 +304714,7 @@ L_if_false_14444:
     mov [r12 + 8], rax
     add r12, 8
     cmp rax, 327680
-    jl L_if_false_10877__inl54
+    jl L_if_false_10886__inl54
     ; push S2301
     sub r12, 8
     lea rax, [rel S2301]
@@ -304693,7 +304723,7 @@ L_if_false_14444:
     sub r12, 8
     mov qword [r12], 41
     call w_fail_2dtok
-L_if_false_10877__inl54:
+L_if_false_10886__inl54:
     mov rax, [rel l2s_vars + 0x3128]
     sub r12, 8
     mov [r12], rax
@@ -304722,7 +304752,7 @@ L_if_false_10877__inl54:
     mov [r12 + 8], rax
     add r12, 8
     cmp rax, 327680
-    jl L_if_false_10877__inl56
+    jl L_if_false_10886__inl56
     ; push S2301
     sub r12, 8
     lea rax, [rel S2301]
@@ -304731,7 +304761,7 @@ L_if_false_10877__inl54:
     sub r12, 8
     mov qword [r12], 41
     call w_fail_2dtok
-L_if_false_10877__inl56:
+L_if_false_10886__inl56:
     mov rax, [rel l2s_vars + 0x3128]
     sub r12, 8
     mov [r12], rax
@@ -304742,37 +304772,37 @@ L_if_false_10877__inl56:
     inc rbx
     mov [rax], rbx
     add r12, 24
-L_if_end_14445:
-    jmp L_match_end_14406
-L_14443:
+L_if_end_14454:
+    jmp L_match_end_14415
+L_14452:
     mov rax, [r12]
     cmp rax, 17
-    jne L_14447
+    jne L_14456
 
-L_match_clause_14446:
+L_match_clause_14455:
     add r12, 8
     call w_ct_2dfor_2dnext
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_match_end_14406
+    jz L_match_end_14415
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov [rbx], rax
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14449
+    jz L_if_false_14458
     call w_ctx_2dgive_2dway
-L_if_false_14449:
-L_if_false_14448:
-    jmp L_match_end_14406
-L_14447:
+L_if_false_14458:
+L_if_false_14457:
+    jmp L_match_end_14415
+L_14456:
     mov rax, [r12]
     cmp rax, 18
-    jne L_14451
+    jne L_14460
 
-L_match_clause_14450:
+L_match_clause_14459:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -304781,7 +304811,7 @@ L_match_clause_14450:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_match_end_14406
+    jne L_match_end_14415
     mov rax, [rbp - 16]
     mov rbx, rax
     add rbx, 16
@@ -304789,14 +304819,14 @@ L_match_clause_14450:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14452:
-    jmp L_match_end_14406
-L_14451:
+L_if_false_14461:
+    jmp L_match_end_14415
+L_14460:
     mov rax, [r12]
     cmp rax, 19
-    jne L_14454
+    jne L_14463
 
-L_match_clause_14453:
+L_match_clause_14462:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -304804,10 +304834,10 @@ L_match_clause_14453:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_match_end_14406
+    jne L_match_end_14415
     mov rax, [rel l2s_vars + 0x308]
     cmp rax, 0
-    jle L_if_false_11663__inl58
+    jle L_if_false_11672__inl58
     lea rax, [rel l2s_vars + 0x300]
     mov [r12 - 8], rax
     sub r12, 8
@@ -304825,7 +304855,7 @@ L_match_clause_14453:
     dec rax
     mov [rel l2s_vars + 0x308], rax
     add r12, 16
-L_if_false_11663__inl58:
+L_if_false_11672__inl58:
     mov rax, [rbp - 16]
     mov rbx, rax
     add rbx, 16
@@ -304833,14 +304863,14 @@ L_if_false_11663__inl58:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14455:
-    jmp L_match_end_14406
-L_14454:
+L_if_false_14464:
+    jmp L_match_end_14415
+L_14463:
     mov rax, [r12]
     cmp rax, 20
-    jne L_14457
+    jne L_14466
 
-L_match_clause_14456:
+L_match_clause_14465:
     add r12, 8
     mov rax, [rel l2s_vars + 0x3160]
     sub r12, 8
@@ -304852,17 +304882,17 @@ L_match_clause_14456:
     add rax, 8
     mov [r12], rax
     call w_lex_2dload
-    jmp L_match_end_14406
-L_14457:
+    jmp L_match_end_14415
+L_14466:
     mov rax, [r12]
     cmp rax, 21
-    jne L_14459
+    jne L_14468
 
-L_match_clause_14458:
+L_match_clause_14467:
     add r12, 8
     mov rax, [rel l2s_vars + 0x308]
     cmp rax, 0
-    jle L_match_end_14406
+    jle L_match_end_14415
     lea rax, [rel l2s_vars + 0x300]
     mov [r12 - 8], rax
     sub r12, 8
@@ -304880,25 +304910,25 @@ L_match_clause_14458:
     dec rax
     mov [rel l2s_vars + 0x308], rax
     add r12, 16
-L_if_false_11663__inl65:
-    jmp L_match_end_14406
-L_14459:
+L_if_false_11672__inl65:
+    jmp L_match_end_14415
+L_14468:
     mov rax, [r12]
     cmp rax, 22
-    jne L_14461
+    jne L_14470
 
-L_match_clause_14460:
+L_match_clause_14469:
     add r12, 8
     mov rax, [rbp - 16]
     mov [rel l2s_vars + 0x930], rax
     call w_m_2dfail
-    jmp L_match_end_14406
-L_14461:
+    jmp L_match_end_14415
+L_14470:
     mov rax, [r12]
     cmp rax, 23
-    jne L_14463
+    jne L_14472
 
-L_match_clause_14462:
+L_match_clause_14471:
     add r12, 8
     mov rax, [rel l2s_vars + 0x3160]
     sub r12, 8
@@ -304914,26 +304944,26 @@ L_match_clause_14462:
     add rax, 8
     mov [r12], rax
     call w_lex_2dsave
-    jmp L_match_end_14406
-L_14463:
+    jmp L_match_end_14415
+L_14472:
     mov rax, [r12]
     cmp rax, 24
-    jne L_14465
+    jne L_14474
 
-L_match_clause_14464:
+L_match_clause_14473:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_bind_2dvalue
     call w_cpush
-    jmp L_match_end_14406
-L_14465:
+    jmp L_match_end_14415
+L_14474:
     mov rax, [r12]
     cmp rax, 25
-    jne L_14467
+    jne L_14476
 
-L_match_clause_14466:
+L_match_clause_14475:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -304941,7 +304971,7 @@ L_match_clause_14466:
     call w_ct_2dcall_2dor_2dbuiltin
     mov rax, [rel l2s_vars + 0x3980]
     test rax, rax
-    jz L_match_end_14406
+    jz L_match_end_14415
     mov qword [rel l2s_vars + 0x3980], 0
     mov r13, rbp
     mov rbp, [r13]
@@ -304950,14 +304980,14 @@ L_match_clause_14466:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14468:
-    jmp L_match_end_14406
-L_14467:
+L_if_false_14477:
+    jmp L_match_end_14415
+L_14476:
     mov rax, [r12]
     cmp rax, 26
-    jne L_14470
+    jne L_14479
 
-L_match_clause_14469:
+L_match_clause_14478:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -304965,7 +304995,7 @@ L_match_clause_14469:
     call w_ct_2dlate
     mov rax, [rel l2s_vars + 0x3980]
     test rax, rax
-    jz L_match_end_14406
+    jz L_match_end_14415
     mov qword [rel l2s_vars + 0x3980], 0
     mov r13, rbp
     mov rbp, [r13]
@@ -304974,20 +305004,20 @@ L_match_clause_14469:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14471:
-    jmp L_match_end_14406
-L_14470:
+L_if_false_14480:
+    jmp L_match_end_14415
+L_14479:
     mov rax, [r12]
     cmp rax, 27
-    jne L_14473
+    jne L_14482
 
-L_match_clause_14472:
+L_match_clause_14481:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_match_end_14406
+    jz L_match_end_14415
     ; push S1089
     sub r12, 8
     lea rax, [rel S1089]
@@ -304997,20 +305027,20 @@ L_match_clause_14472:
     mov qword [r12], 12
     call w_ct_2dexec_2dbegin
     call w_ct_2dexec_2dend
-L_if_false_14474:
-    jmp L_match_end_14406
-L_14473:
+L_if_false_14483:
+    jmp L_match_end_14415
+L_14482:
     mov rax, [r12]
     cmp rax, 28
-    jne L_14476
+    jne L_14485
 
-L_match_clause_14475:
+L_match_clause_14484:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14477
+    jz L_if_false_14486
     ; push S1209
     sub r12, 8
     lea rax, [rel S1209]
@@ -305024,20 +305054,20 @@ L_match_clause_14475:
     sub r12, 16
     call w_cpush
     call w_ct_2dexec_2dend
-    jmp L_match_end_14406
-L_if_false_14477:
+    jmp L_match_end_14415
+L_if_false_14486:
     mov qword [r12 - 8], 0
     mov qword [r12 - 16], 1
     sub r12, 16
     call w_cpush
-L_if_end_14478:
-    jmp L_match_end_14406
-L_14476:
+L_if_end_14487:
+    jmp L_match_end_14415
+L_14485:
     mov rax, [r12]
     cmp rax, 29
-    jne L_14480
+    jne L_14489
 
-L_match_clause_14479:
+L_match_clause_14488:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305050,25 +305080,25 @@ L_match_clause_14479:
     mov [r12 + 8], rax
     add r12, 8
     call w_macro_2drun
-    jmp L_match_end_14406
-L_14480:
+    jmp L_match_end_14415
+L_14489:
     mov rax, [r12]
     cmp rax, 30
-    jne L_14482
+    jne L_14491
 
-L_match_clause_14481:
+L_match_clause_14490:
     add r12, 8
     mov rax, [rel l2s_vars + 0x240]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dlist_2dopen
-    jmp L_match_end_14406
-L_14482:
+    jmp L_match_end_14415
+L_14491:
     mov rax, [r12]
     cmp rax, 31
-    jne L_14484
+    jne L_14493
 
-L_match_clause_14483:
+L_match_clause_14492:
     add r12, 8
     mov rax, [rel l2s_vars + 0x930]
     mov rbx, [rbp - 16]
@@ -305079,34 +305109,34 @@ L_match_clause_14483:
     mov rax, [r12]
     mov [rel l2s_vars + 0x930], rax
     add r12, 8
-    jmp L_match_end_14406
-L_14484:
+    jmp L_match_end_14415
+L_14493:
     mov rax, [r12]
     cmp rax, 32
-    jne L_14486
+    jne L_14495
 
-L_match_clause_14485:
+L_match_clause_14494:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dloop_2dindex_2dat
-    jmp L_match_end_14406
-L_14486:
+    jmp L_match_end_14415
+L_14495:
     mov rax, [r12]
     cmp rax, 33
-    jne L_14488
+    jne L_14497
 
-L_match_clause_14487:
+L_match_clause_14496:
     add r12, 8
     call w_ct_2dneg_2dtop
-    jmp L_match_end_14406
-L_14488:
+    jmp L_match_end_14415
+L_14497:
     mov rax, [r12]
     cmp rax, 34
-    jne L_14490
+    jne L_14499
 
-L_match_clause_14489:
+L_match_clause_14498:
     add r12, 8
     mov rax, [rel l2s_vars + 0x250]
     mov rbx, [rbp - 16]
@@ -305115,13 +305145,13 @@ L_match_clause_14489:
     shl rcx, 4
     add rax, rcx
     mov [rel l2s_vars + 0x250], rax
-    jmp L_match_end_14406
-L_14490:
+    jmp L_match_end_14415
+L_14499:
     mov rax, [r12]
     cmp rax, 35
-    jne L_14492
+    jne L_14501
 
-L_match_clause_14491:
+L_match_clause_14500:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, [rbp]
@@ -305135,7 +305165,7 @@ L_match_clause_14491:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14493
+    jz L_if_false_14502
     add r12, 24
     call w_tw_2dagain
     mov rax, [rbp]
@@ -305143,8 +305173,8 @@ L_match_clause_14491:
     mov rbx, [r12]
     mov [rax], rbx
     add r12, 8
-    jmp L_match_end_14406
-L_if_false_14493:
+    jmp L_match_end_14415
+L_if_false_14502:
     call w_ct_2dcall
     mov qword [rel l2s_vars + 0x4ae0], 0
     mov rax, [r12]
@@ -305154,26 +305184,26 @@ L_if_false_14493:
     add rbx, 208
     mov [rbx], rax
     add r12, 16
-L_if_end_14494:
-    jmp L_match_end_14406
-L_14492:
+L_if_end_14503:
+    jmp L_match_end_14415
+L_14501:
     mov rax, [r12]
     cmp rax, 36
-    jne L_14496
+    jne L_14505
 
-L_match_clause_14495:
+L_match_clause_14504:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2duncaught
-    jmp L_match_end_14406
-L_14496:
+    jmp L_match_end_14415
+L_14505:
     mov rax, [r12]
     cmp rax, 37
-    jne L_14498
+    jne L_14507
 
-L_match_clause_14497:
+L_match_clause_14506:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, [rbp]
@@ -305193,7 +305223,7 @@ L_match_clause_14497:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_match_end_14406
+    jne L_match_end_14415
     mov rax, [rbp - 16]
     mov rbx, rax
     mov rcx, 281474976710655
@@ -305203,14 +305233,14 @@ L_match_clause_14497:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14499:
-    jmp L_match_end_14406
-L_14498:
+L_if_false_14508:
+    jmp L_match_end_14415
+L_14507:
     mov rax, [r12]
     cmp rax, 38
-    jne L_14502
+    jne L_14511
 
-L_match_clause_14501:
+L_match_clause_14510:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -305218,7 +305248,7 @@ L_match_clause_14501:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_match_end_14406
+    jne L_match_end_14415
     mov rax, [rbp - 16]
     mov rbx, rax
     mov rcx, 281474976710655
@@ -305228,14 +305258,14 @@ L_match_clause_14501:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14503:
-    jmp L_match_end_14406
-L_14502:
+L_if_false_14512:
+    jmp L_match_end_14415
+L_14511:
     mov rax, [r12]
     cmp rax, 39
-    jne L_14506
+    jne L_14515
 
-L_match_clause_14505:
+L_match_clause_14514:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305244,36 +305274,36 @@ L_match_clause_14505:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jle L_match_end_14406
+    jle L_match_end_14415
     sub r13, 8
     mov [r13], rax
     mov r9, rax
     mov r10, [r12]
-L_for_loop_12031__inl85:
+L_for_loop_12040__inl85:
     call w_cpop
     add r12, 16
     mov r9, [r13]
     mov r10, [r12]
     dec r9
     mov [r13], r9
-    jg L_for_loop_12031__inl85
+    jg L_for_loop_12040__inl85
     add r13, 8
-L_for_end_12034__inl85:
-    jmp L_match_end_14406
-L_14506:
+L_for_end_12043__inl85:
+    jmp L_match_end_14415
+L_14515:
     mov rax, [r12]
     cmp rax, 40
-    jne L_14508
+    jne L_14517
 
-L_match_clause_14507:
+L_match_clause_14516:
     add r12, 8
-    jmp L_match_end_14406
-L_14508:
+    jmp L_match_end_14415
+L_14517:
     mov rax, [r12]
     cmp rax, 41
-    jne L_14510
+    jne L_14519
 
-L_match_clause_14509:
+L_match_clause_14518:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305282,28 +305312,28 @@ L_match_clause_14509:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jle L_match_end_14406
+    jle L_match_end_14415
     sub r13, 8
     mov [r13], rax
     mov r9, rax
     mov r10, [r12]
-L_for_loop_12031__inl86:
+L_for_loop_12040__inl86:
     call w_cpop
     add r12, 16
     mov r9, [r13]
     mov r10, [r12]
     dec r9
     mov [r13], r9
-    jg L_for_loop_12031__inl86
+    jg L_for_loop_12040__inl86
     add r13, 8
-L_for_end_12034__inl86:
-    jmp L_match_end_14406
-L_14510:
+L_for_end_12043__inl86:
+    jmp L_match_end_14415
+L_14519:
     mov rax, [r12]
     cmp rax, 42
-    jne L_14512
+    jne L_14521
 
-L_match_clause_14511:
+L_match_clause_14520:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305312,28 +305342,28 @@ L_match_clause_14511:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jle L_match_end_14406
+    jle L_match_end_14415
     sub r13, 8
     mov [r13], rax
     mov r9, rax
     mov r10, [r12]
-L_for_loop_12031__inl87:
+L_for_loop_12040__inl87:
     call w_cpop
     add r12, 16
     mov r9, [r13]
     mov r10, [r12]
     dec r9
     mov [r13], r9
-    jg L_for_loop_12031__inl87
+    jg L_for_loop_12040__inl87
     add r13, 8
-L_for_end_12034__inl87:
-    jmp L_match_end_14406
-L_14512:
+L_for_end_12043__inl87:
+    jmp L_match_end_14415
+L_14521:
     mov rax, [r12]
     cmp rax, 43
-    jne L_14514
+    jne L_14523
 
-L_match_clause_14513:
+L_match_clause_14522:
     add r12, 8
     mov rax, [rbp]
     lea rax, [rax - 16]
@@ -305348,30 +305378,30 @@ L_match_clause_14513:
     mov rbx, [r12]
     mov [rax], rbx
     add r12, 8
-    jmp L_match_end_14406
-L_14514:
+    jmp L_match_end_14415
+L_14523:
     mov rax, [r12]
     cmp rax, 44
-    jne L_14516
+    jne L_14525
 
-L_match_clause_14515:
+L_match_clause_14524:
     add r12, 8
     call w_ct_2dgetenv
-    jmp L_match_end_14406
-L_14516:
+    jmp L_match_end_14415
+L_14525:
     mov rax, [r12]
     cmp rax, 45
-    jne L_match_clause_14519
+    jne L_match_clause_14528
 
-L_match_clause_14517:
+L_match_clause_14526:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dspread
-    jmp L_match_end_14406
+    jmp L_match_end_14415
 
-L_match_clause_14519:
+L_match_clause_14528:
     add r12, 8
     ; push S2698
     sub r12, 8
@@ -305382,13 +305412,13 @@ L_match_clause_14519:
     mov qword [r12], 34
     call w_fail_2dtok
 
-L_match_end_14406:
+L_match_end_14415:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     mov r10, [r12]
-    jmp L_begin_14403
-L_again_end_14404:
+    jmp L_begin_14412
+L_again_end_14413:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -318943,7 +318973,7 @@ L_ir2959_3:
     mov rdx, [r15 + 8]
     mov rdx, [rdx]
     add rdx, rax
-    lea rax, [rel S7513]
+    lea rax, [rel S7514]
     mov r10, [r10 + 8]
     mov [rsp + 16], rcx
     mov [rsp + 40], rdi
@@ -319237,7 +319267,7 @@ L_ir2960_3:
     mov rdx, [r15 + 8]
     mov rdx, [rdx]
     add rdx, rax
-    lea rax, [rel S7512]
+    lea rax, [rel S7513]
     mov r10, [r10 + 8]
     mov [rsp + 16], rcx
     mov [rsp + 40], rdi
@@ -320714,14 +320744,14 @@ w_l2cache_2esl_2ecache_remove:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15085
+    jz L_if_false_15094
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15085:
+L_if_false_15094:
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -320749,14 +320779,14 @@ L_if_false_15085:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15086
+    jz L_if_false_15095
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15086:
+L_if_false_15095:
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -320791,7 +320821,7 @@ L_if_false_15086:
     mov [r13 + 24], rbp
     lea rbp, [r13 + 24]
     mov qword [rbp - 24], 0
-    lea rax, [rel L_15087]
+    lea rax, [rel L_15096]
     mov [rbp - 16], rax
     mov rax, [gs:152]
     mov [rbp - 8], rax
@@ -320800,7 +320830,7 @@ L_if_false_15086:
     lea rax, [rax - 8]
     mov rax, [rax]
     cmp rax, 0
-    jge L_if_false_15088
+    jge L_if_false_15097
     mov qword [r12 - 8], 0
     sub r12, 8
     mov rax, [rbp - 8]
@@ -320815,7 +320845,7 @@ L_if_false_15086:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15088:
+L_if_false_15097:
     or qword [rbp - 24], 1
     mov rax, [rbp]
     mov rax, [rax]
@@ -320853,7 +320883,7 @@ L_if_false_15088:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15089
+    jz L_if_false_15098
     mov qword [r12 - 8], 0
     sub r12, 8
     mov rax, [rbp - 8]
@@ -320884,13 +320914,13 @@ L_if_false_15088:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15089:
+L_if_false_15098:
     lea rax, [rel l2cache_2esl_2e_cache_st_global]
     add rax, 24
     mov eax, dword [rax]
     and rax, 61440
     cmp rax, 16384
-    je L_if_false_15090
+    je L_if_false_15099
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -320948,7 +320978,7 @@ L_if_false_15089:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15090:
+L_if_false_15099:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -320991,7 +321021,7 @@ L_if_false_15090:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15091
+    jz L_if_false_15100
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
@@ -321037,7 +321067,7 @@ L_if_false_15090:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15091:
+L_if_false_15100:
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
@@ -321074,15 +321104,15 @@ L_if_false_15091:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_15092
+    jne L_if_false_15101
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
     mov [r12 - 16], rbx
     sub r12, 16
     call w_rm_tree
-    jmp L_if_end_15093
-L_if_false_15092:
+    jmp L_if_end_15102
+L_if_false_15101:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -321093,7 +321123,7 @@ L_if_false_15092:
     mov [r12 - 16], rbx
     sub r12, 16
     call w_rm_tree
-L_if_end_15093:
+L_if_end_15102:
     mov rax, [r12]
     mov rbx, [rbp - 8]
     mov rcx, [rbp - 16]
@@ -321128,8 +321158,8 @@ L_if_end_15093:
     sub r12, 8
     mov [r12], rax
     add r12, 8
-    jmp L_15094
-L_15087:
+    jmp L_15103
+L_15096:
     push rbp
     mov rbp, [r12]
     add r12, 8
@@ -321139,7 +321169,7 @@ L_15087:
     mov rbx, rax
     and rbx, 1
     test rbx, rbx
-    jz L_15095
+    jz L_15104
     mov rbx, [rbp]
     lea rbx, [rbx - 8]
     mov rbx, [rbx]
@@ -321156,11 +321186,11 @@ L_15087:
     sub r12, 8
     mov [r12], rax
     add r12, 8
-L_15095:
+L_15104:
     pop r13
     pop rbp
     ret
-L_15094:
+L_15103:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -323298,7 +323328,7 @@ L_ir2986_0:
     mov r10, [rel l2s_vars]
     cmp byte [r10], 92
     jne L_ir2986_2
-L_ir2986_40:
+L_ir2986_43:
     cmp rdi, 2
     jne L_ir2986_2
 L_ir2986_1:
@@ -323349,7 +323379,7 @@ L_ir2986_10:
 L_ir2986_13:
     test rax, rax
     jg L_ir2986_15
-L_ir2986_44:
+L_ir2986_48:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -323375,7 +323405,7 @@ L_ir2986_18:
 ;@
     add rax, -1
     jne L_ir2986_15
-L_ir2986_45:
+L_ir2986_49:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -323400,7 +323430,7 @@ L_ir2986_21:
     add rcx, -9
     test rsi, rsi
     jne L_ir2986_22
-L_ir2986_41:
+L_ir2986_44:
     cmp rcx, 5
     jb L_ir2986_22
 L_ir2986_24:
@@ -323419,7 +323449,7 @@ L_ir2986_24:
     mov rsi, [rel l2s_vars]
     movzx rsi, byte [rsi]
     jne L_ir2986_22
-L_ir2986_42:
+L_ir2986_45:
     cmp rsi, 96
     je L_ir2986_22
 L_ir2986_27:
@@ -323434,7 +323464,7 @@ L_ir2986_29:
     mov r8, [rel l2s_vars]
     cmp byte [r8], 92
     jne L_ir2986_32
-L_ir2986_43:
+L_ir2986_46:
     cmp rsi, rdi
     jge L_ir2986_32
 L_ir2986_30:
@@ -323456,7 +323486,7 @@ L_ir2986_22:
     add rcx, qword [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     jl L_ir2986_35
-L_ir2986_46:
+L_ir2986_50:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -323472,7 +323502,7 @@ L_ir2986_35:
     mov rcx, [rel l2s_vars]
     cmp byte [rcx], 91
     je L_ir2986_37
-L_ir2986_47:
+L_ir2986_51:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -323488,7 +323518,7 @@ L_ir2986_37:
     mov rcx, [rel l2s_vars]
     cmp byte [rcx + 1], 93
     je L_ir2986_38
-L_ir2986_48:
+L_ir2986_52:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -323502,7 +323532,45 @@ L_ir2986_48:
     ret
 L_ir2986_38:
     add qword [rel l2s_vars], 2
-L_ir2986_49:
+    mov rcx, [rel l2s_vars + 8]
+    cmp [rel l2s_vars], rcx
+    jl L_ir2986_40
+L_ir2986_53:
+    mov rcx, [rel l2s_vars + 8]
+    cmp [rel l2s_vars], rcx
+    sete r11b
+    movzx rax, r11b
+    mov [rel l2s_vars], rbx
+    mov [rel l2s_vars + 8], r14
+    mov [rel l2s_vars + 16], r9
+    add rsp, 8
+    pop r14
+    pop rbx
+    ret
+L_ir2986_40:
+    mov rcx, [rel l2s_vars]
+    movzx rsi, byte [rcx]
+    cmp rsi, 64
+    je L_ir2986_42
+L_ir2986_47:
+    cmp rsi, 33
+    je L_ir2986_42
+L_ir2986_54:
+    mov rcx, [rel l2s_vars + 8]
+    cmp [rel l2s_vars], rcx
+    sete r11b
+    movzx rax, r11b
+    mov [rel l2s_vars], rbx
+    mov [rel l2s_vars + 8], r14
+    mov [rel l2s_vars + 16], r9
+    add rsp, 8
+    pop r14
+    pop rbx
+    ret
+L_ir2986_42:
+    add rcx, 1
+    mov [rel l2s_vars], rcx
+L_ir2986_55:
     mov rcx, [rel l2s_vars + 8]
     cmp [rel l2s_vars], rcx
     sete r11b
@@ -370381,7 +370449,7 @@ L_ir3216_12:
     mov rax, 60
     syscall
 L_ir3216_33:
-    lea rbx, [rel S6641]
+    lea rbx, [rel S6642]
     lea rsi, [rel S1285]
     mov rdi, 8
     mov rdx, 2
@@ -370398,7 +370466,7 @@ L_ir3216_33:
     mov rax, 60
     syscall
 L_ir3216_58:
-    lea rsi, [rel S6896]
+    lea rsi, [rel S6897]
     mov rdi, 44
     mov rdx, 2
     call wr_write_2dall
@@ -370406,7 +370474,7 @@ L_ir3216_58:
     mov rsi, r14
     mov rdx, 2
     call wr_write_2dall
-    lea rsi, [rel S6897]
+    lea rsi, [rel S6898]
     mov rdi, 34
     mov rdx, 2
     call wr_write_2dall
@@ -391004,12 +391072,12 @@ w_ev_2dpublish:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17399
+    jz L_if_false_17411
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_17399:
+L_if_false_17411:
     call w_now_2dns
     mov rax, [rel l2s_vars + 0x570]
     mov [r12 - 8], rax
@@ -391041,7 +391109,7 @@ L_if_false_17399:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17400
+    jz L_if_false_17412
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -391058,13 +391126,13 @@ L_if_false_17399:
     mov [r12 - 32], rdx
     sub r12, 32
     call w_evs_2dwrite
-L_if_false_17400:
+L_if_false_17412:
     mov r10, [r12]
-L_begin_17401:
+L_begin_17413:
     mov rax, [rbp - 24]
     mov rbx, [rbp - 16]
     cmp rax, rbx
-    jge L_end_17402
+    jge L_end_17414
     mov rax, [rel l2s_vars + 0x3230]
     sub r12, 8
     mov [r12], rax
@@ -391089,17 +391157,17 @@ L_begin_17401:
     mov [r12 - 8], rbx
     sub r12, 8
     cmp rbx, 1
-    jle L_if_false_17403
+    jle L_if_false_17415
     call w_entry_2deligible_3f
-    jmp L_if_end_17404
-L_if_false_17403:
+    jmp L_if_end_17416
+L_if_false_17415:
     mov qword [r12], 0
-L_if_end_17404:
+L_if_end_17416:
     call w_or
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17410
+    jz L_if_false_17422
     mov rax, [rbp - 8]
     mov rbx, rax
     add rbx, 8
@@ -391136,7 +391204,7 @@ L_if_end_17404:
     lea rax, [rax - 16]
     mov rax, [rax]
     cmp rax, 11
-    jl L_if_false_17408
+    jl L_if_false_17420
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -391155,7 +391223,7 @@ L_if_end_17404:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17408
+    jz L_if_false_17420
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -391166,11 +391234,11 @@ L_if_end_17404:
     movzx rbx, bl
     mov [r12], rbx
     call w_and
-L_if_false_17408:
+L_if_false_17420:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17410
+    jz L_if_false_17422
     mov rax, [rbp]
     lea rax, [rax - 32]
     add qword [rax], 1
@@ -391313,7 +391381,7 @@ L_if_false_17408:
     mov [r12 - 24], rcx
     sub r12, 24
     test r9, r9
-    jz L_if_false_14391__inl123
+    jz L_if_false_14400__inl123
     ; push S2695
     sub r12, 8
     lea rax, [rel S2695]
@@ -391322,14 +391390,14 @@ L_if_false_17408:
     sub r12, 8
     mov qword [r12], 10
     call w_sym_2dfind
-    jmp L_if_end_14392__inl123
-L_if_false_14391__inl123:
+    jmp L_if_end_14401__inl123
+L_if_false_14400__inl123:
     mov qword [r12 - 8], 0
     sub r12, 8
-L_if_end_14392__inl123:
+L_if_end_14401__inl123:
     mov rax, [r12]
     test rax, rax
-    jz L_if_false_17411
+    jz L_if_false_17423
     add rax, 16
     mov rax, [rax]
     mov rbx, [r12]
@@ -391342,12 +391410,12 @@ L_if_end_14392__inl123:
     mov [r12 - 8], rbx
     mov [r12 - 16], rcx
     sub r12, 16
-    jmp L_if_end_17412
-L_if_false_17411:
+    jmp L_if_end_17424
+L_if_false_17423:
     mov qword [r12 - 8], 0
     mov qword [r12 - 16], 0
     sub r12, 16
-L_if_end_17412:
+L_if_end_17424:
     sub r13, 8
     mov [r13], rbp
     mov rbp, r13
@@ -391402,7 +391470,7 @@ L_if_end_17412:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17413
+    jz L_if_false_17425
     mov rax, [rbp - 56]
     mov [rel l2s_vars + 0x240], rax
     mov rax, [rbp - 64]
@@ -391431,7 +391499,7 @@ L_if_end_17412:
     mov [rel l2s_vars + 0xfa8], rax
     mov rax, [rel l2s_vars + 0x520]
     test rax, rax
-    jz L_if_false_14391__inl124
+    jz L_if_false_14400__inl124
     ; push S2695
     sub r12, 8
     lea rax, [rel S2695]
@@ -391440,14 +391508,14 @@ L_if_end_17412:
     sub r12, 8
     mov qword [r12], 10
     call w_sym_2dfind
-    jmp L_if_end_14392__inl124
-L_if_false_14391__inl124:
+    jmp L_if_end_14401__inl124
+L_if_false_14400__inl124:
     mov qword [r12 - 8], 0
     sub r12, 8
-L_if_end_14392__inl124:
+L_if_end_14401__inl124:
     mov rax, [r12]
     test rax, rax
-    jz L_if_false_17414
+    jz L_if_false_17426
     add rax, 16
     mov rbx, [rbp - 160]
     mov [rax], rbx
@@ -391460,21 +391528,21 @@ L_if_end_14392__inl124:
     mov rbx, [rbp - 176]
     mov [rax], rbx
     add r12, 8
-    jmp L_if_end_17416
-L_if_false_17414:
+    jmp L_if_end_17428
+L_if_false_17426:
     add r12, 8
-L_if_end_17415:
-    jmp L_if_end_17416
-L_if_false_17413:
+L_if_end_17427:
+    jmp L_if_end_17428
+L_if_false_17425:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
     cmp rax, 0
-    jne L_or_if_false_15160
+    jne L_or_if_false_15169
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_15161
-L_or_if_false_15160:
+    jmp L_or_if_end_15170
+L_or_if_false_15169:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
@@ -391495,12 +391563,12 @@ L_or_if_false_15160:
     mov [r12 - 16], rax
     sub r12, 16
     call w_and
-L_or_if_end_15161:
+L_or_if_end_15170:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_17419
+    jz L_if_false_17431
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
@@ -391520,11 +391588,11 @@ L_or_if_end_15161:
     sub r12, 16
     call w_or
     call w_or
-L_if_false_17419:
+L_if_false_17431:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17420
+    jz L_if_false_17432
     mov rax, [rel l2s_vars + 0x2d8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -391584,7 +391652,7 @@ L_if_false_17419:
     lea rax, [rax - 56]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_17421
+    jne L_if_false_17433
     ; push S3343
     sub r12, 8
     lea rax, [rel S3343]
@@ -391592,8 +391660,8 @@ L_if_false_17419:
     ; push 16
     sub r12, 8
     mov qword [r12], 16
-    jmp L_if_end_17422
-L_if_false_17421:
+    jmp L_if_end_17434
+L_if_false_17433:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 56]
@@ -391602,7 +391670,7 @@ L_if_false_17421:
     mov rax, [rax]
     and rax, 1
     test rax, rax
-    jz L_if_false_17423
+    jz L_if_false_17435
     ; push S3344
     sub r12, 8
     lea rax, [rel S3344]
@@ -391610,8 +391678,8 @@ L_if_false_17421:
     ; push 14
     sub r12, 8
     mov qword [r12], 14
-    jmp L_if_end_17424
-L_if_false_17423:
+    jmp L_if_end_17436
+L_if_false_17435:
     ; push S3345
     sub r12, 8
     lea rax, [rel S3345]
@@ -391619,8 +391687,8 @@ L_if_false_17423:
     ; push 28
     sub r12, 8
     mov qword [r12], 28
-L_if_end_17424:
-L_if_end_17422:
+L_if_end_17436:
+L_if_end_17434:
     call w_tb_2dappend
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
@@ -391642,7 +391710,7 @@ L_if_end_17422:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17420:
+L_if_false_17432:
     mov qword [r12 - 8], 24
     sub r12, 8
     call w_ct_2dalloc
@@ -391819,7 +391887,7 @@ L_if_false_17420:
     call w_cpush
     mov rax, [rbp - 24]
     cmp rax, 32
-    jge L_if_false_17425
+    jge L_if_false_17437
     mov rbx, rax
     shl rbx, 3
     lea rcx, [rel l2s_vars + 0x33b0]
@@ -391835,7 +391903,7 @@ L_if_false_17420:
     mov rbx, rax
     inc rbx
     mov [rel l2s_vars + 0x33a8], rbx
-L_if_false_17425:
+L_if_false_17437:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 56]
@@ -391848,7 +391916,7 @@ L_if_false_17425:
     mov rax, [rel l2s_vars + 0x240]
     mov rbx, [rbp - 16]
     cmp rax, rbx
-    je L_if_false_17426
+    je L_if_false_17438
     mov rax, [rel l2s_vars + 0x2d8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -391967,11 +392035,11 @@ L_if_false_17425:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17426:
+L_if_false_17438:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_end_17416:
+L_if_end_17428:
     mov rax, [rbp - 8]
     mov [rel l2s_vars + 0x37a8], rax
     lea rax, [rel l2s_vars + 0x37a8]
@@ -392010,14 +392078,14 @@ L_if_end_17416:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17410:
+L_if_false_17422:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     add qword [rbp - 24], 1
     mov r10, [r12]
-    jmp L_begin_17401
-L_end_17402:
+    jmp L_begin_17413
+L_end_17414:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -455747,7 +455815,7 @@ L_ir3781_14:
     mov r10, [rsp + 8]
     mov rsi, [rsp + 16]
     mov r14, [rsp + 24]
-    lea rcx, [rel S7062]
+    lea rcx, [rel S7063]
     mov [rsp + 32], rcx
     mov rdi, [rel l2s_vars + 1408]
     test rdi, rdi
@@ -456328,7 +456396,7 @@ L_ir3782_32:
     call w_compile_2dtext
     mov rsi, [rsp + 16]
     mov rbx, [rsp + 24]
-    lea r14, [rel S7062]
+    lea r14, [rel S7063]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     jne L_ir3782_44
@@ -462249,7 +462317,7 @@ L_ir3804_12:
 L_ir3804_14:
     call wr_dg_2dfinish
 L_ir3804_13:
-    lea r14, [rel S7062]
+    lea r14, [rel S7063]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     jne L_ir3804_26
@@ -475194,7 +475262,7 @@ L_ir3858_33:
 L_ir3858_20:
     mov rsi, rcx
     sub rsi, rbx
-    lea r8, [rel S6598]
+    lea r8, [rel S6599]
     mov [rsp + 16], rdi
     mov [rsp + 24], rcx
     mov r9, 5
@@ -498793,7 +498861,7 @@ w_compile_2dtop_2d1:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_22976
+    jz L_if_false_22988
     lea rax, [rel l2s_vars + 0x4780]
     add rax, 40
     mov qword [rax], 0
@@ -498804,7 +498872,7 @@ w_compile_2dtop_2d1:
     mov [r12 - 8], rax
     sub r12, 8
     call w_rw_2din
-L_if_false_22976:
+L_if_false_22988:
     mov rax, [rbp - 72]
     mov rbx, [rbp - 80]
     mov rcx, [rbp - 88]
@@ -526539,7 +526607,7 @@ L_ir4161_48:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6708]
+    lea rsi, [rel S6709]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 34
@@ -526581,7 +526649,7 @@ L_ir4161_51:
     je L_ir4161_54
 L_ir4161_52:
     call wr_hd_2dput_2denter
-    lea rsi, [rel S6724]
+    lea rsi, [rel S6725]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 211
@@ -635714,7 +635782,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6949]
+    lea rsi, [rel S6950]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 51
@@ -635724,7 +635792,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6950]
+    lea rsi, [rel S6951]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 49
@@ -635734,7 +635802,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6951]
+    lea rsi, [rel S6952]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 59
@@ -635744,7 +635812,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6952]
+    lea rsi, [rel S6953]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 48
@@ -635754,7 +635822,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6953]
+    lea rsi, [rel S6954]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 42
@@ -635764,7 +635832,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6954]
+    lea rsi, [rel S6955]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 44
@@ -635774,7 +635842,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6955]
+    lea rsi, [rel S6956]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 36
@@ -635784,7 +635852,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6956]
+    lea rsi, [rel S6957]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 44
@@ -635794,7 +635862,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6957]
+    lea rsi, [rel S6958]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 38
@@ -635804,7 +635872,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6958]
+    lea rsi, [rel S6959]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 30
@@ -635814,7 +635882,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6959]
+    lea rsi, [rel S6960]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 29
@@ -635824,7 +635892,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6960]
+    lea rsi, [rel S6961]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 30
@@ -635834,7 +635902,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6961]
+    lea rsi, [rel S6962]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 36
@@ -635844,7 +635912,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6962]
+    lea rsi, [rel S6963]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 44
@@ -635854,7 +635922,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6963]
+    lea rsi, [rel S6964]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 35
@@ -635864,7 +635932,7 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6964]
+    lea rsi, [rel S6965]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 48
@@ -635874,16 +635942,16 @@ L_ir4966_54:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6965]
+    lea rsi, [rel S6966]
     mov rdi, 36
     call wr_say
-    lea rsi, [rel S6966]
+    lea rsi, [rel S6967]
     mov rdi, 49
     call wr_say
-    lea rsi, [rel S6967]
+    lea rsi, [rel S6968]
     mov rdi, 30
     call wr_say
-    lea rsi, [rel S6968]
+    lea rsi, [rel S6969]
     mov rdi, 30
     call wr_say
     mov rdi, 8
@@ -636556,7 +636624,7 @@ L_ir4967_73:
     cmp rcx, 12
     jle L_ir4967_74
 L_ir4967_75:
-    lea rcx, [rel S6969]
+    lea rcx, [rel S6970]
     mov rdx, 11
     mov rdi, rcx
     mov rcx, 11
@@ -672096,7 +672164,7 @@ L_ir5211_100:
     mov rbx, [rel l2s_vars + 312]
     mov [rel live_2dincs_global], rbx
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S6559]
+    lea rsi, [rel S6560]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -672126,7 +672194,7 @@ L_ir5211_100:
     mov [rel l2s_vars + 728], rbx
     mov qword [rel l2s_vars + 1432], 0
     mov rcx, [rcx]
-    lea rbx, [rel S6560]
+    lea rbx, [rel S6561]
     mov r11, [rsp + 24]
     mov [r12 + 0], r11
     mov [r12 + -8], rcx
@@ -685801,7 +685869,7 @@ L_ir5612_9:
     shl rcx, 3
     mov rsi, [rel l2s_vars + 13328]
     mov qword [rsi + rcx + 8], 0
-    lea rsi, [rel S6969]
+    lea rsi, [rel S6970]
     sub r12, 8
     mov rdi, 11
     call wr_tx_2dappend
@@ -710042,7 +710110,7 @@ w_ir_callable:
     mov rsi, [rsi]
     add r12, 32
     test rsi, rsi
-    jz L_if_false_34802
+    jz L_if_false_34814
     mov qword [rbp - 8], 0
     mov qword [rbp - 16], 0
     mov rcx, [rbp]
@@ -710054,34 +710122,34 @@ w_ir_callable:
     mov [r12 - 8], rcx
     sub r12, 8
     test rdx, rdx
-    jz L_if_false_34803
+    jz L_if_false_34815
     mov rcx, [rbp]
     lea rcx, [rcx - 16]
     mov rcx, [rcx]
     mov [r12 - 8], rcx
     sub r12, 8
-    jmp L_if_end_34804
-L_if_false_34803:
+    jmp L_if_end_34816
+L_if_false_34815:
     lea rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
-L_if_end_34804:
+L_if_end_34816:
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_34805
+    jz L_if_false_34817
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     mov [r12 - 8], rax
     sub r12, 8
-    jmp L_if_end_34806
-L_if_false_34805:
+    jmp L_if_end_34818
+L_if_false_34817:
     lea rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
-L_if_end_34806:
+L_if_end_34818:
     call w_ir_extern_effect
     mov r13, rbp
     mov rbp, [r13]
@@ -710090,18 +710158,18 @@ L_if_end_34806:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34802:
+L_if_false_34814:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 16
     mov rax, [rax]
     test rax, rax
-    jz L_or_if_false_28258
+    jz L_or_if_false_28267
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28259
-L_or_if_false_28258:
+    jmp L_or_if_end_28268
+L_or_if_false_28267:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710112,15 +710180,15 @@ L_or_if_false_28258:
     movzx rbx, bl
     mov [r12 - 8], rbx
     sub r12, 8
-L_or_if_end_28259:
+L_or_if_end_28268:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28260
+    jz L_or_if_false_28269
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28261
-L_or_if_false_28260:
+    jmp L_or_if_end_28270
+L_or_if_false_28269:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710131,11 +710199,11 @@ L_or_if_false_28260:
     movzx rbx, bl
     mov [r12 - 8], rbx
     sub r12, 8
-L_or_if_end_28261:
+L_or_if_end_28270:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_34811
+    jz L_if_false_34823
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710145,21 +710213,21 @@ L_or_if_end_28261:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34811:
+L_if_false_34823:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 112
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34814
+    jne L_if_false_34826
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 120
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34814
+    jne L_if_false_34826
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710169,12 +710237,12 @@ L_if_false_34811:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34814:
+L_if_false_34826:
     mov rax, [rbp]
     lea rax, [rax - 32]
     mov qword [rax], 0
     mov r10, [r12]
-L_begin_34815:
+L_begin_34827:
     mov rax, [rel l2s_vars + 0x3408]
     add rax, 5528
     mov rbx, [rbp]
@@ -710184,7 +710252,7 @@ L_begin_34815:
     add rax, rbx
     mov rax, [rax]
     test rax, rax
-    jz L_end_34816
+    jz L_end_34828
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710204,7 +710272,7 @@ L_begin_34815:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_34819
+    jne L_if_false_34831
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710214,20 +710282,20 @@ L_begin_34815:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34819:
+L_if_false_34831:
     mov rax, [rbp]
     lea rax, [rax - 32]
     add qword [rax], 1
     mov r10, [r12]
-    jmp L_begin_34815
-L_end_34816:
+    jmp L_begin_34827
+L_end_34828:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 120
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_34823
+    jz L_if_false_34835
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710237,7 +710305,7 @@ L_end_34816:
     add rbx, 32
     mov rbx, [rbx]
     cmp rax, rbx
-    jne L_if_false_34823
+    jne L_if_false_34835
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710247,29 +710315,29 @@ L_end_34816:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34823:
+L_if_false_34835:
     mov qword [rbp - 24], 0
     mov qword [rbp - 32], 0
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34824
+    jne L_if_false_34836
     mov rax, [rbp]
     lea rax, [rax - 16]
     lea rbx, [rbp - 24]
     mov [rax], rbx
-L_if_false_34824:
+L_if_false_34836:
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34825
+    jne L_if_false_34837
     mov rax, [rbp]
     lea rax, [rax - 24]
     lea rbx, [rbp - 32]
     mov [rax], rbx
-L_if_false_34825:
+L_if_false_34837:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710286,7 +710354,7 @@ L_if_false_34825:
     mov rax, [rax]
     add r12, 8
     test rax, rax
-    jz L_if_false_34826
+    jz L_if_false_34838
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -710313,7 +710381,7 @@ L_if_false_34825:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34826:
+L_if_false_34838:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710331,11 +710399,11 @@ L_if_false_34826:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28275
+    jz L_or_if_false_28284
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28276
-L_or_if_false_28275:
+    jmp L_or_if_end_28285
+L_or_if_false_28284:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710355,15 +710423,15 @@ L_or_if_false_28275:
     setne bl
     movzx rbx, bl
     mov [r12], rbx
-L_or_if_end_28276:
+L_or_if_end_28285:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28277
+    jz L_or_if_false_28286
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28278
-L_or_if_false_28277:
+    jmp L_or_if_end_28287
+L_or_if_false_28286:
     mov rax, [rel l2s_vars + 0x3408]
     add rax, 2752
     mov rbx, [rbp]
@@ -710389,7 +710457,7 @@ L_or_if_false_28277:
     setne bl
     movzx rbx, bl
     mov [r12], rbx
-L_or_if_end_28278:
+L_or_if_end_28287:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -779343,7 +779411,7 @@ L_ir6178_262:
 L_ir6178_271:
     mov rsi, [rsp + 24]
     sub rsi, [rsp + 40]
-    lea r8, [rel S6598]
+    lea r8, [rel S6599]
     mov r9, 5
     mov rcx, rsi
     mov rsi, [rsp + 40]
@@ -1013847,7 +1013915,7 @@ L_ir7431_12:
     mov byte [rsi + r14 + 8], 0
     mov [rel l2s_vars + 728], rdi
     mov rbx, [rsi]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1024059,39 +1024127,181 @@ L_ir7480_14_1:
 L_ir7480_102_1:
     mov rdi, rsi
     jmp L_ir7480_105
+wr_sr_2dtb_2dfields:
+    push rbx
+    push r14
+    sub rsp, 16
+L_ir7481_0:
+    lea rdi, [rdi + rdi*2]
+    shl rdi, 5
+    add rdi, qword [rel sr_2dtab_global]
+    mov r10, [rdi + 40]
+    mov r11, [rdi + 48]
+    mov [rsp + 0], r11
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov r11, 8314040875703937056
+    mov [rax], r11
+    mov r11, 2338319731384412456
+    mov [rax + 1], r11
+    add qword [rel l2s_vars + 728], 9
+    cmp qword [rsp + 0], 0
+    jne L_ir7481_2
+L_ir7481_1:
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rcx, [rel l2s_vars + 728]
+    mov dword [rax + rcx], 1701736302
+    add qword [rel l2s_vars + 728], 4
+L_ir7481_2:
+    mov r15, 12
+    mov r14, [rsp + 0]
+    cmp r14, r15
+    cmovg r14, r15
+    test r14, r14
+    jle L_ir7481_4
+    mov rcx, r14
+    align 32
+L_ir7481_3:
+    mov rsi, r14
+;@
+    sub rsi, rcx
+    je L_ir7481_6
+L_ir7481_5:
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, [rel l2s_vars + 728]
+    mov word [rax + rdi], 8236
+    add qword [rel l2s_vars + 728], 2
+L_ir7481_6:
+    add rsi, r10
+    lea rsi, [rsi + rsi*2]
+    shl rsi, 5
+    add rsi, qword [rel sf_2dtab_global]
+    mov rdi, [rsi]
+    mov rbx, [rsi + 8]
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov [rsp + 8], rcx
+    mov rcx, rbx
+    mov rsi, rdi
+    mov rdi, rax
+    call wr_memmove
+    mov rcx, [rsp + 8]
+    add [rel l2s_vars + 728], rbx
+;@
+    add rcx, -1
+    jne L_ir7481_3
+L_ir7481_4:
+    mov r11, [rsp + 0]
+    cmp r11, 12
+    jle L_ir7481_8
+L_ir7481_7:
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov dword [rax], 774774828
+    mov dword [rax + 1], 774778400
+    add qword [rel l2s_vars + 728], 5
+L_ir7481_8:
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rcx, [rel l2s_vars + 728]
+    mov byte [rax + rcx], 41
+    add qword [rel l2s_vars + 728], 1
+    add rsp, 16
+    pop r14
+    pop rbx
+    ret
 wr_sf_2dwrong:
     push rbx
     push r14
-    sub rsp, 88
+    sub rsp, 96
     mov [rsp + 0], rdi
     mov [rsp + 8], rsi
     mov [rsp + 16], rdx
-    mov r14, rcx
-    mov [rsp + 24], r8
-    mov rcx, r9
+    mov [rsp + 24], rcx
+    mov [rsp + 32], r8
 L_ir7482_0:
-    lea rcx, [rcx + rcx*2]
+    mov r11, [rsp + 0]
+    cmp r11, 2
+    jg L_ir7482_2
+L_ir7482_1:
+    lea rdi, [rel S1236]
+    mov r11, [rsp + 8]
+    cmp r11, 2
+    jle L_ir7482_2
+L_ir7482_3:
+    mov rsi, [rsp + 16]
+    add rsi, [rsp + 8]
+    add rsi, -2
+    mov rdx, 2
+    mov rcx, 2
+    call wr_s_3d
+    test rax, rax
+    je L_ir7482_2
+L_ir7482_6:
+    lea rsi, [rel S6533]
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, 28
+    call wr_memmove
+    add qword [rel l2s_vars + 728], 28
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, [rsp + 24]
+    mov rsi, [rsp + 32]
+    call wr_memmove
+    mov r11, [rsp + 24]
+    add [rel l2s_vars + 728], r11
+    mov rbx, [rsp + 8]
+    add rbx, -2
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rdi, rax
+    add rdi, qword [rel l2s_vars + 728]
+    mov rcx, rbx
+    mov rsi, [rsp + 16]
+    call wr_memmove
+    add [rel l2s_vars + 728], rbx
+    mov r11, [rsp + 0]
+    cmp r11, 2
+    jne L_ir7482_6_1
+    mov rcx, 33
+L_ir7482_9:
+    mov rax, [rel l2s_vars + 0x3180]
+    mov rsi, [rel l2s_vars + 728]
+    mov [rax + rsi], cl
+    add qword [rel l2s_vars + 728], 1
+    mov rax, [rel l2s_vars + 0x3180]
+    add rax, qword [rel l2s_vars + 728]
+    mov word [rax], 23899
+    mov byte [rax + 2], 39
+    add qword [rel l2s_vars + 728], 3
+    add rsp, 96
+    pop r14
+    pop rbx
+    ret
+L_ir7482_2:
+    lea rcx, [r9 + r9*2]
     shl rcx, 5
-    mov [rsp + 32], rcx
+    mov [rsp + 40], rcx
     mov rsi, rcx
     add rsi, qword [rel sr_2dtab_global]
     mov rdi, [rsi]
-    mov [rsp + 40], rdi
+    mov [rsp + 48], rdi
     mov r11, [rsi + 8]
-    mov [rsp + 48], r11
+    mov [rsp + 56], r11
     cmp qword [rsp + 8], 0
-    jne L_ir7482_2
-L_ir7482_60:
+    jne L_ir7482_11
+L_ir7482_61:
     mov r11, [rsp + 0]
     cmp r11, 7
-    jne L_ir7482_2
-L_ir7482_1:
+    jne L_ir7482_11
+L_ir7482_10:
     mov rsi, rcx
     add rsi, qword [rel sr_2dtab_global]
     mov r8, [rsi + 48]
     test r8, r8
-    je L_ir7482_2
-L_ir7482_4:
+    je L_ir7482_11
+L_ir7482_13:
     mov rsi, [rsi + 40]
     add rsi, r8
     add rsi, -1
@@ -1024099,24 +1024309,24 @@ L_ir7482_4:
     shl rsi, 5
     add rsi, qword [rel sf_2dtab_global]
     cmp qword [rsi + 80], 0
-    je L_ir7482_2
-L_ir7482_5:
+    je L_ir7482_11
+L_ir7482_14:
     test rsi, rsi
-    je L_ir7482_2
-L_ir7482_8:
+    je L_ir7482_11
+L_ir7482_17:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 39
     add qword [rel l2s_vars + 728], 1
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov [rsp + 56], rsi
-    mov rcx, [rsp + 48]
+    mov [rsp + 64], rsi
+    mov rcx, [rsp + 56]
     mov rsi, rdi
     mov rdi, rax
     call wr_memmove
-    mov rsi, [rsp + 56]
-    mov r11, [rsp + 48]
+    mov rsi, [rsp + 64]
+    mov r11, [rsp + 56]
     add [rel l2s_vars + 728], r11
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1024145,26 +1024355,26 @@ L_ir7482_8:
     mov rcx, 26
     call wr_memmove
     add qword [rel l2s_vars + 728], 26
-    lea rsi, [rel S6533]
+    lea rsi, [rel S6535]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, 58
     call wr_memmove
     add qword [rel l2s_vars + 728], 58
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_2:
+L_ir7482_11:
     mov rsi, [rel sr_2dtab_global]
     mov rsi, [rcx + rsi + 48]
-    mov [rsp + 56], rsi
+    mov [rsp + 64], rsi
     test rsi, rsi
-    jle L_ir7482_2_1
+    jle L_ir7482_11_1
     mov r8, rsi
     align 16
-L_ir7482_10:
+L_ir7482_19:
     mov rax, rsi
     sub rax, r8
     mov rdx, [rel sr_2dtab_global]
@@ -1024177,79 +1024387,84 @@ L_ir7482_10:
     mov r10, [rax + 8]
 ;@
     cmp r10, [rsp + 8]
-    jge L_ir7482_13
-L_ir7482_12:
+    jge L_ir7482_22
+L_ir7482_21:
     mov rdx, [rax]
-    mov [rsp + 64], r8
-    mov [rsp + 72], rax
+    mov [rsp + 72], r8
+    mov [rsp + 80], rax
     mov rdi, [rsp + 16]
     mov rcx, r10
     mov rsi, rdx
     mov rdx, r10
     call wr_s_3d
     mov rdx, rax
-    mov rcx, [rsp + 32]
-    mov rdi, [rsp + 40]
-    mov rsi, [rsp + 56]
-    mov r8, [rsp + 64]
-    mov rax, [rsp + 72]
-    mov r9, [rsp + 16]
-    add r9, r10
-    movzx rbx, byte [r9]
+    mov rcx, [rsp + 40]
+    mov rdi, [rsp + 48]
+    mov rsi, [rsp + 64]
+    mov r8, [rsp + 72]
+    mov rax, [rsp + 80]
+    mov rbx, [rsp + 16]
+    add rbx, r10
+    movzx r14, byte [rbx]
 ;@
     test rdx, rdx
-    je L_ir7482_21
-L_ir7482_61:
+    je L_ir7482_30
+L_ir7482_62:
 ;@
-    cmp rbx, 46
-    jne L_ir7482_21
-L_ir7482_14:
+    cmp r14, 46
+    jne L_ir7482_30
+L_ir7482_23:
     mov rcx, [rax + 48]
     mov rsi, [rax + 40]
 ;@
     test rcx, rcx
-    je L_ir7482_16
-L_ir7482_62:
+    je L_ir7482_25
+L_ir7482_63:
 ;@
     test rsi, rsi
-    jge L_ir7482_16
-    mov rsi, [rsp + 8]
-    mov rdi, [rsp + 0]
-    mov r8, [rsp + 24]
-L_ir7482_15:
+    jge L_ir7482_25
+    mov rsi, [rsp + 24]
+    mov rdi, [rsp + 8]
+    mov r8, [rsp + 0]
+    mov r9, [rsp + 32]
+L_ir7482_24:
     add rcx, -1
-    add r14, r10
-    add r14, 1
-    lea rdx, [r9 + 1]
-    sub rsi, r10
-    add rsi, -1
+    add rsi, r10
+    add rsi, 1
+    lea rdx, [rbx + 1]
+    sub rdi, r10
+    add rdi, -1
+    mov r11, r8
+    mov r8, r9
     mov r9, rcx
-    mov rcx, r14
-    add rsp, 88
+    mov rcx, rsi
+    mov rsi, rdi
+    mov rdi, r11
+    add rsp, 96
     pop r14
     pop rbx
 ;@
     jmp wr_sf_2dwrong
-L_ir7482_16:
+L_ir7482_25:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, rax
     mov rsi, [rel l2s_vars + 728]
     mov byte [rcx + rsi], 39
     add qword [rel l2s_vars + 728], 1
-    add r14, r10
+    add r10, [rsp + 24]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    mov rax, [rsp + 72]
-    add [rel l2s_vars + 728], r14
+    mov rax, [rsp + 80]
+    add [rel l2s_vars + 728], r10
     cmp qword [rax + 48], 0
 ;@
-    je L_ir7482_18
-L_ir7482_17:
-    lea rsi, [rel S6534]
+    je L_ir7482_27
+L_ir7482_26:
+    lea rsi, [rel S6536]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1024259,77 +1024474,78 @@ L_ir7482_17:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
-    lea rcx, [rel S6535]
+    add [rel l2s_vars + 728], r10
+    lea rcx, [rel S6537]
     mov rsi, rcx
     mov r10, 27
 ;@
-    jmp L_ir7482_19
-L_ir7482_18:
-    lea rcx, [rel S6536]
+    jmp L_ir7482_28
+L_ir7482_27:
+    lea rcx, [rel S6538]
     mov rsi, rcx
     mov r10, 32
-L_ir7482_19:
+L_ir7482_28:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_13:
+L_ir7482_22:
 ;@
     cmp r10, [rsp + 8]
-    jne L_ir7482_21
-L_ir7482_20:
-    mov r9, [rax]
-    mov [rsp + 64], r8
-    mov [rsp + 72], rax
-    mov rdx, [rsp + 8]
+    jne L_ir7482_30
+L_ir7482_29:
+    mov rdx, [rax]
+    mov [rsp + 72], r8
+    mov [rsp + 80], rax
     mov rdi, [rsp + 16]
     mov rcx, r10
-    mov rsi, r9
+    mov rsi, rdx
+    mov rdx, [rsp + 8]
     call wr_s_3d
-    mov r9, rax
-    mov rcx, [rsp + 32]
-    mov rdi, [rsp + 40]
-    mov rsi, [rsp + 56]
-    mov r8, [rsp + 64]
-    mov rax, [rsp + 72]
+    mov r10, rax
+    mov rcx, [rsp + 40]
+    mov rdi, [rsp + 48]
+    mov rsi, [rsp + 64]
+    mov r8, [rsp + 72]
+    mov rax, [rsp + 80]
 ;@
-    test r9, r9
-    je L_ir7482_21
-L_ir7482_22:
+    test r10, r10
+    je L_ir7482_30
+L_ir7482_31:
     mov rcx, [rax + 40]
 ;@
     test rcx, rcx
-    jl L_ir7482_24
-L_ir7482_63:
+    jl L_ir7482_33
+L_ir7482_64:
     mov r11, [rsp + 0]
 ;@
     cmp r11, 2
-    jg L_ir7482_24
-L_ir7482_23:
+    jg L_ir7482_33
+L_ir7482_32:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, rax
     mov rsi, [rel l2s_vars + 728]
     mov byte [rcx + rsi], 39
     add qword [rel l2s_vars + 728], 1
-    add r14, [rsp + 8]
+    mov r10, [rsp + 24]
+    add r10, [rsp + 8]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
-    lea rsi, [rel S6537]
+    add [rel l2s_vars + 728], r10
+    lea rsi, [rel S6539]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1024339,36 +1024555,36 @@ L_ir7482_23:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    mov rax, [rsp + 72]
-    add [rel l2s_vars + 728], r14
+    mov rax, [rsp + 80]
+    add [rel l2s_vars + 728], r10
     cmp qword [rax + 32], 0
 ;@
-    je L_ir7482_26
-L_ir7482_25:
+    je L_ir7482_35
+L_ir7482_34:
     mov r11, [rsp + 0]
 ;@
     cmp r11, 2
-    jne L_ir7482_25_1
+    jne L_ir7482_34_1
     mov rcx, 33
-L_ir7482_29:
+L_ir7482_38:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
-L_ir7482_26:
+L_ir7482_35:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov word [rax], 23899
     mov byte [rax + 2], 39
     add qword [rel l2s_vars + 728], 3
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_24:
+L_ir7482_33:
     mov rsi, [rax + 80]
     mov r11, [rsp + 0]
     cmp r11, 4
@@ -1024380,77 +1024596,79 @@ L_ir7482_24:
     movzx r9, r11b
 ;@
     test rsi, rsi
-    je L_ir7482_31
-L_ir7482_64:
-;@
-    test r8, r8
-    jne L_ir7482_30
+    je L_ir7482_40
 L_ir7482_65:
 ;@
+    test r8, r8
+    jne L_ir7482_39
+L_ir7482_66:
+;@
     test r9, r9
-    je L_ir7482_31
-L_ir7482_30:
+    je L_ir7482_40
+L_ir7482_39:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 39
     add qword [rel l2s_vars + 728], 1
-    add r14, [rsp + 8]
+    mov r10, [rsp + 24]
+    add r10, [rsp + 8]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     mov rdi, rax
     call wr_memmove
-    add [rel l2s_vars + 728], r14
-    lea rsi, [rel S6539]
+    add [rel l2s_vars + 728], r10
+    lea rsi, [rel S6540]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov rcx, 69
     mov rdi, rax
     call wr_memmove
-    mov rdi, [rsp + 40]
+    mov rdi, [rsp + 48]
     add qword [rel l2s_vars + 728], 69
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 48]
+    mov rcx, [rsp + 56]
     mov rsi, rdi
     mov rdi, rax
     call wr_memmove
-    mov r11, [rsp + 48]
+    mov r11, [rsp + 56]
     add [rel l2s_vars + 728], r11
-    lea rsi, [rel S6540]
+    lea rsi, [rel S6541]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
     mov rcx, 64
     call wr_memmove
     add qword [rel l2s_vars + 728], 64
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_31:
+L_ir7482_40:
 ;@
     test rcx, rcx
-    jge L_ir7482_33
-L_ir7482_66:
+    jge L_ir7482_42
+L_ir7482_67:
     mov r11, [rsp + 0]
 ;@
     cmp r11, 6
-    jl L_ir7482_33
-L_ir7482_32:
+    jl L_ir7482_42
+L_ir7482_41:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 39
     add qword [rel l2s_vars + 728], 1
-    add r14, [rsp + 8]
+    mov r10, [rsp + 24]
+    add r10, [rsp + 8]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
+    add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 2337207817282854951
@@ -1024458,16 +1024676,16 @@ L_ir7482_32:
     mov r11, 8746397786911567726
     mov [rax + 5], r11
     add qword [rel l2s_vars + 728], 13
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_33:
+L_ir7482_42:
     mov rcx, [rax + 48]
 ;@
     test rcx, rcx
-    je L_ir7482_35
-L_ir7482_34:
+    je L_ir7482_44
+L_ir7482_43:
     add rcx, -1
     lea rcx, [rcx + rcx*2]
     shl rcx, 5
@@ -1024479,30 +1024697,30 @@ L_ir7482_34:
     mov rsi, [rel l2s_vars + 728]
     mov byte [rcx + rsi], 39
     add qword [rel l2s_vars + 728], 1
-    mov r11, r14
+    mov r11, [rsp + 24]
     add r11, [rsp + 8]
-    mov [rsp + 80], r11
+    mov [rsp + 88], r11
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, rax
     add rcx, qword [rel l2s_vars + 728]
-    mov rsi, [rsp + 24]
+    mov rsi, [rsp + 32]
     mov rdi, rcx
-    mov rcx, [rsp + 80]
+    mov rcx, [rsp + 88]
     call wr_memmove
-    mov rdi, [rsp + 40]
-    mov rax, [rsp + 72]
-    mov r11, [rsp + 80]
+    mov rdi, [rsp + 48]
+    mov rax, [rsp + 80]
+    mov r11, [rsp + 88]
     add [rel l2s_vars + 728], r11
     cmp qword [rax + 40], 0
 ;@
-    jl L_ir7482_37
-L_ir7482_36:
-    lea rcx, [rel S6542]
+    jl L_ir7482_46
+L_ir7482_45:
+    lea rcx, [rel S6543]
     mov rsi, rcx
     mov rbx, 24
 ;@
-    jmp L_ir7482_38
-L_ir7482_37:
+    jmp L_ir7482_47
+L_ir7482_46:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 1936269351
@@ -1024515,7 +1024733,7 @@ L_ir7482_37:
     mov rcx, r14
     mov rdi, rax
     call wr_memmove
-    mov rdi, [rsp + 40]
+    mov rdi, [rsp + 48]
     add [rel l2s_vars + 728], r14
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1024526,15 +1024744,15 @@ L_ir7482_37:
     add qword [rel l2s_vars + 728], 9
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 48]
+    mov rcx, [rsp + 56]
     mov rsi, rdi
     mov rdi, rax
     call wr_memmove
-    mov r11, [rsp + 48]
+    mov r11, [rsp + 56]
     add [rel l2s_vars + 728], r11
     mov rsi, rbx
     mov rbx, 1
-L_ir7482_38:
+L_ir7482_47:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1024549,20 +1024767,20 @@ L_ir7482_38:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 80]
-    mov rsi, [rsp + 24]
+    mov rcx, [rsp + 88]
+    mov rsi, [rsp + 32]
     call wr_memmove
-    mov r11, [rsp + 80]
+    mov r11, [rsp + 88]
     add [rel l2s_vars + 728], r11
     cmp qword [r10 + 48], 0
 ;@
-    je L_ir7482_40
-L_ir7482_67:
+    je L_ir7482_49
+L_ir7482_68:
     mov r11, [rsp + 0]
 ;@
     cmp r11, 2
-    jg L_ir7482_40
-L_ir7482_39:
+    jg L_ir7482_49
+L_ir7482_48:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 46
@@ -1024580,9 +1024798,9 @@ L_ir7482_39:
     mov r11, [rsp + 0]
 ;@
     cmp r11, 2
-    jne L_ir7482_39_1
+    jne L_ir7482_48_1
     mov rcx, 33
-L_ir7482_43:
+L_ir7482_52:
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
     mov [rax + rsi], cl
@@ -1024595,14 +1024813,14 @@ L_ir7482_43:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 80]
-    mov rsi, [rsp + 24]
+    mov rcx, [rsp + 88]
+    mov rsi, [rsp + 32]
     call wr_memmove
-    mov r11, [rsp + 80]
+    mov r11, [rsp + 88]
     add [rel l2s_vars + 728], r11
-L_ir7482_40:
-    lea rcx, [rel S6538]
-    lea rsi, [rel S6546]
+L_ir7482_49:
+    lea rcx, [rel S6534]
+    lea rsi, [rel S6547]
     mov r11, [rsp + 0]
     cmp r11, 2
     cmovg rsi, rcx
@@ -1024616,48 +1024834,49 @@ L_ir7482_40:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_35:
+L_ir7482_44:
     mov rax, [rax + 32]
     mov r11, [rsp + 0]
 ;@
     test r11, r11
-    jne L_ir7482_48
-L_ir7482_68:
+    jne L_ir7482_57
+L_ir7482_69:
 ;@
     test rax, rax
-    je L_ir7482_48
-L_ir7482_47:
+    je L_ir7482_57
+L_ir7482_56:
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 39
     add qword [rel l2s_vars + 728], 1
-    add r14, [rsp + 8]
+    mov r10, [rsp + 24]
+    add r10, [rsp + 8]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     mov rdi, rax
     call wr_memmove
-    add [rel l2s_vars + 728], r14
-    lea rsi, [rel S6547]
+    add [rel l2s_vars + 728], r10
+    lea rsi, [rel S6548]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov rcx, 17
     mov rdi, rax
     call wr_memmove
-    mov rdi, [rsp + 40]
+    mov rdi, [rsp + 48]
     add qword [rel l2s_vars + 728], 17
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
-    mov rcx, [rsp + 48]
+    mov rcx, [rsp + 56]
     mov rsi, rdi
     mov rdi, rax
     call wr_memmove
-    mov r11, [rsp + 48]
+    mov r11, [rsp + 56]
     add [rel l2s_vars + 728], r11
     mov rax, [rel l2s_vars + 0x3180]
     mov rcx, [rel l2s_vars + 728]
@@ -1024667,10 +1024886,10 @@ L_ir7482_47:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
+    add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 539764544
@@ -1024679,10 +1024898,10 @@ L_ir7482_47:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
+    add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 1864378145
@@ -1024691,20 +1024910,20 @@ L_ir7482_47:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
+    add [rel l2s_vars + 728], r10
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov dword [rax], 1684300078
     mov dword [rax + 2], 661808228
     add qword [rel l2s_vars + 728], 6
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_48:
+L_ir7482_57:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 7810765016095090804
@@ -1024712,15 +1024931,16 @@ L_ir7482_48:
     mov r11, 2819363783454582304
     mov [rax + 3], r11
     add qword [rel l2s_vars + 728], 11
-    add r14, [rsp + 8]
+    mov r10, [rsp + 24]
+    add r10, [rsp + 8]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
-    lea rsi, [rel S6552]
+    add [rel l2s_vars + 728], r10
+    lea rsi, [rel S6553]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1024730,10 +1024950,10 @@ L_ir7482_48:
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
-    mov rcx, r14
-    mov rsi, [rsp + 24]
+    mov rcx, r10
+    mov rsi, [rsp + 32]
     call wr_memmove
-    add [rel l2s_vars + 728], r14
+    add [rel l2s_vars + 728], r10
     lea rcx, [rel S1236]
     lea rsi, [rel S2115]
     mov r11, [rsp + 0]
@@ -1024756,19 +1024976,20 @@ L_ir7482_48:
     mov r11, 8319104478668415264
     mov [rax + 8], r11
     add qword [rel l2s_vars + 728], 16
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
     ret
-L_ir7482_21:
+L_ir7482_30:
 ;@
     add r8, -1
-    jne L_ir7482_10
-    mov r10, [rsp + 48]
+    jne L_ir7482_19
+    mov r10, [rsp + 56]
     mov rsi, rdi
     mov rbx, [rsp + 8]
     mov r14, [rsp + 16]
-L_ir7482_11:
+    mov rcx, r9
+L_ir7482_20:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 8462954687596161140
@@ -1024790,100 +1025011,34 @@ L_ir7482_11:
     mov r11, 2819363783454582304
     mov [rax + 8], r11
     add qword [rel l2s_vars + 728], 16
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rdi, rax
-    add rdi, qword [rel l2s_vars + 728]
-    mov rcx, rbx
+    mov rdi, rbx
     mov rsi, r14
-    call wr_memmove
-    mov rcx, [rsp + 0]
-    add [rel l2s_vars + 728], rbx
-    mov rax, [rel l2s_vars + 0x3180]
-    mov rsi, [rel l2s_vars + 728]
-    mov byte [rax + rsi], 39
-    add qword [rel l2s_vars + 728], 1
-    add rcx, qword [rel sr_2dtab_global]
-    mov rbx, [rcx + 40]
-    mov r14, [rcx + 48]
-    mov rax, [rel l2s_vars + 0x3180]
-    add rax, qword [rel l2s_vars + 728]
-    mov r11, 8314040875703937056
-    mov [rax], r11
-    mov r11, 2338319731384412456
-    mov [rax + 1], r11
-    add qword [rel l2s_vars + 728], 9
-    test r14, r14
-    jne L_ir7482_53
-L_ir7482_52:
-    lea rsi, [rel S6532]
-    mov rdi, 4
     call wr_tb_2dappend
-L_ir7482_53:
-    mov r15, 12
-    mov rcx, r14
-    cmp rcx, r15
-    cmovg rcx, r15
-    mov [rsp + 0], rcx
-    test rcx, rcx
-    jle L_ir7482_55
-    mov rsi, rcx
-    align 16
-L_ir7482_54:
+    lea rsi, [rel S1020]
+    mov rdi, 1
+    call wr_tb_2dappend
+    mov rcx, [rsp + 0]
     mov rdi, rcx
-;@
-    sub rdi, rsi
-    je L_ir7482_57
-L_ir7482_56:
-    lea r8, [rel S305]
-    mov [rsp + 8], rsi
-    mov [rsp + 16], rdi
-    mov rdi, 2
-    mov rsi, r8
-    call wr_tb_2dappend
-    mov rcx, [rsp + 0]
-    mov rsi, [rsp + 8]
-    mov rdi, [rsp + 16]
-L_ir7482_57:
-    add rdi, rbx
-    lea rdi, [rdi + rdi*2]
-    shl rdi, 5
-    add rdi, qword [rel sf_2dtab_global]
-    mov r8, [rdi + 8]
-    mov rdi, [rdi]
-    mov [rsp + 8], rsi
-    mov rsi, rdi
-    mov rdi, r8
-    call wr_tb_2dappend
-    mov rcx, [rsp + 0]
-    mov rsi, [rsp + 8]
-;@
-    add rsi, -1
-    jne L_ir7482_54
-L_ir7482_55:
-    cmp r14, 12
-    jle L_ir7482_59
-L_ir7482_58:
-    lea rsi, [rel S2192]
-    mov rdi, 5
-    call wr_tb_2dappend
-L_ir7482_59:
-    mov rdi, 41
-    add rsp, 88
+    add rsp, 96
     pop r14
     pop rbx
-    jmp wr_tb_2dbyte
-L_ir7482_2_1:
-    mov r10, [rsp + 48]
+    jmp wr_sr_2dtb_2dfields
+L_ir7482_6_1:
+    mov rcx, 64
+    jmp L_ir7482_9
+L_ir7482_11_1:
+    mov r10, [rsp + 56]
     mov rsi, rdi
     mov rbx, [rsp + 8]
     mov r14, [rsp + 16]
-    jmp L_ir7482_11
-L_ir7482_25_1:
+    mov rcx, r9
+    jmp L_ir7482_20
+L_ir7482_34_1:
     mov rcx, 64
-    jmp L_ir7482_29
-L_ir7482_39_1:
+    jmp L_ir7482_38
+L_ir7482_48_1:
     mov rcx, 64
-    jmp L_ir7482_43
+    jmp L_ir7482_52
 wr_sw_2dhelp:
     push rbx
     push r14
@@ -1025117,7 +1025272,7 @@ L_ir7485_2:
     test rbx, rbx
     jne L_ir7485_4
 L_ir7485_3:
-    lea rbx, [rel S6556]
+    lea rbx, [rel S6557]
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + -8], rbx
@@ -1025143,7 +1025298,7 @@ L_ir7485_4:
     mov rbx, [r12 + 0]
     mov rbx, [rbx]
     mov [rax], rbx
-    lea rbx, [rel S6557]
+    lea rbx, [rel S6558]
     mov [rax + 8], rbx
     mov rbx, -1
     add rbx, qword [rel sys_argc]
@@ -1025188,7 +1025343,7 @@ L_ir7485_6:
     mov rsi, rax
     mov rax, 59
     syscall
-    lea rbx, [rel S6558]
+    lea rbx, [rel S6559]
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + 16], rbx
@@ -1025291,7 +1025446,7 @@ L_ir7492_0:
     mov r10, [rel l2s_vars + 56]
     mov [rsp + 0], r10
     add qword [rel l2s_vars + 56], 1
-    lea rsi, [rel S6564]
+    lea rsi, [rel S6565]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 18
@@ -1025568,7 +1025723,7 @@ L_ir7493_11_1:
 w_put_2dlive_2dinfo:
     sub rsp, 88
 L_ir7494_0:
-    lea rsi, [rel S6566]
+    lea rsi, [rel S6567]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 24
@@ -1025626,7 +1025781,7 @@ L_ir7494_0:
     mov r10, [rel l2s_vars + 56]
     mov [rsp + 0], r10
     add qword [rel l2s_vars + 56], 1
-    lea r11, [rel S6564]
+    lea r11, [rel S6565]
     mov [rsp + 8], r11
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1025713,7 +1025868,7 @@ L_ir7494_4:
     mov r9, [rel l2s_vars + 152]
     mov byte [r9 + r8], 10
     add qword [rel l2s_vars + 160], 1
-    lea r11, [rel S6565]
+    lea r11, [rel S6566]
     mov [rsp + 40], r11
     mov r9, [rel l2s_vars + 160]
     mov rax, r9
@@ -1026551,13 +1026706,13 @@ L_ir7494_66:
     mov rcx, [rsp + 64]
     mov rdi, rcx
     call wr_put_2ddec
-    lea rsi, [rel S6570]
+    lea rsi, [rel S6571]
     mov rdi, 13
     call wr_put
     mov rcx, [rsp + 64]
     mov rdi, rcx
     call wr_put_2ddec
-    lea rsi, [rel S6571]
+    lea rsi, [rel S6572]
     mov rdi, 14
     call wr_put
     mov rcx, [rsp + 64]
@@ -1026573,7 +1026728,7 @@ L_ir7494_66:
     mov rcx, [rsp + 64]
     mov rdi, rcx
     call wr_put_2ddec
-    lea rsi, [rel S6572]
+    lea rsi, [rel S6573]
     mov rdi, 10
     call wr_put
     mov rdi, r14
@@ -1026582,13 +1026737,13 @@ L_ir7494_66:
     mov rdi, 1
     mov rsi, [rsp + 72]
     call wr_say
-    lea rsi, [rel S6573]
+    lea rsi, [rel S6574]
     mov rdi, 11
     call wr_put
     mov rcx, [rsp + 64]
     mov rdi, rcx
     call wr_put_2ddec
-    lea rsi, [rel S6574]
+    lea rsi, [rel S6575]
     mov rdi, 6
     call wr_say
     mov rdi, 13
@@ -1026638,7 +1026793,7 @@ L_ir7494_31:
     call w_fail_2dat
     add r13, 16
 L_ir7494_65:
-    lea rbx, [rel S6569]
+    lea rbx, [rel S6570]
     mov [r12 + -8], rbx
     mov qword [r12 + -16], 46
     mov r11, [rsp + 16]
@@ -1027578,8 +1027733,8 @@ L_ir7510_9:
     cmp r14, 7
     je L_ir7510_5
 L_ir7510_6:
-    lea rcx, [rel S6576]
-    lea rsi, [rel S6577]
+    lea rcx, [rel S6577]
+    lea rsi, [rel S6578]
     cmp r14, 10
     cmovne rcx, rsi
     cmp r14, 10
@@ -1027591,7 +1027746,7 @@ L_ir7510_6:
 ;@
     jmp L_ir7510_15
 L_ir7510_5:
-    lea rcx, [rel S6575]
+    lea rcx, [rel S6576]
     mov rsi, rcx
     mov rbx, 32
 L_ir7510_15:
@@ -1027601,7 +1027756,7 @@ L_ir7510_15:
     mov rcx, rbx
     call wr_memmove
     add [rel l2s_vars + 728], rbx
-    lea rsi, [rel S6596]
+    lea rsi, [rel S6597]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1027680,55 +1027835,55 @@ L_ir7510_jt18:
     dd L_ir7510_23 - L_ir7510_jt18, L_ir7510_26 - L_ir7510_jt18, L_ir7510_29 - L_ir7510_jt18, L_ir7510_32 - L_ir7510_jt18, L_ir7510_35 - L_ir7510_jt18, L_ir7510_38 - L_ir7510_jt18, L_ir7510_41 - L_ir7510_jt18, L_ir7510_44 - L_ir7510_jt18
     dd L_ir7510_44 - L_ir7510_jt18
 L_ir7510_23:
-    lea rbx, [rel S6578]
-    mov rsi, rbx
-    mov rbx, 57
-;@
-    jmp L_ir7510_49
-L_ir7510_26:
     lea rbx, [rel S6579]
     mov rsi, rbx
     mov rbx, 57
 ;@
     jmp L_ir7510_49
-L_ir7510_29:
+L_ir7510_26:
     lea rbx, [rel S6580]
+    mov rsi, rbx
+    mov rbx, 57
+;@
+    jmp L_ir7510_49
+L_ir7510_29:
+    lea rbx, [rel S6581]
     mov rsi, rbx
     mov rbx, 58
 ;@
     jmp L_ir7510_49
 L_ir7510_32:
-    lea rbx, [rel S6581]
+    lea rbx, [rel S6582]
     mov rsi, rbx
     mov rbx, 52
 ;@
     jmp L_ir7510_49
 L_ir7510_35:
-    lea rbx, [rel S6582]
+    lea rbx, [rel S6583]
     mov rsi, rbx
     mov rbx, 71
 ;@
     jmp L_ir7510_49
 L_ir7510_38:
-    lea rbx, [rel S6583]
-    mov rsi, rbx
-    mov rbx, 55
-;@
-    jmp L_ir7510_49
-L_ir7510_41:
     lea rbx, [rel S6584]
     mov rsi, rbx
     mov rbx, 55
 ;@
     jmp L_ir7510_49
-L_ir7510_44:
+L_ir7510_41:
     lea rbx, [rel S6585]
+    mov rsi, rbx
+    mov rbx, 55
+;@
+    jmp L_ir7510_49
+L_ir7510_44:
+    lea rbx, [rel S6586]
     mov rsi, rbx
     mov rbx, 212
 ;@
     jmp L_ir7510_49
 L_ir7510_48:
-    lea rbx, [rel S6586]
+    lea rbx, [rel S6587]
     mov rsi, rbx
     mov rbx, 95
 L_ir7510_49:
@@ -1028241,7 +1028396,7 @@ L_ir7513_18:
     imul rcx, [rsp + 8], 24
     mov r10, rcx
     add r10, qword [rel ov_2dtab_global]
-    lea rdx, [rel S6599]
+    lea rdx, [rel S6600]
     mov [rsp + 16], r10
     mov rdi, [rsp + 8]
     mov rsi, 14
@@ -1028254,7 +1028409,7 @@ L_ir7513_18:
     mov rcx, rbx
     call wr_memmove
     add [rel l2s_vars + 160], rbx
-    lea rsi, [rel S6600]
+    lea rsi, [rel S6601]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 21
@@ -1028403,8 +1028558,8 @@ L_ir7513_jt35:
     dd L_ir7513_36 - L_ir7513_jt35, L_ir7513_40 - L_ir7513_jt35, L_ir7513_43 - L_ir7513_jt35, L_ir7513_46 - L_ir7513_jt35, L_ir7513_49 - L_ir7513_jt35, L_ir7513_52 - L_ir7513_jt35, L_ir7513_55 - L_ir7513_jt35, L_ir7513_56 - L_ir7513_jt35
     dd L_ir7513_56 - L_ir7513_jt35, L_ir7513_36 - L_ir7513_jt35
 L_ir7513_56:
-    lea rcx, [rel S6594]
-    lea rsi, [rel S6595]
+    lea rcx, [rel S6595]
+    lea rsi, [rel S6596]
     cmp r10, 8
     cmovne rcx, rsi
     cmp r10, 8
@@ -1028417,49 +1028572,49 @@ L_ir7513_56:
 ;@
     jmp L_ir7513_65
 L_ir7513_36:
-    lea rcx, [rel S6587]
-    mov rsi, rcx
-    mov r10, 5
-    xor ecx, ecx
-;@
-    jmp L_ir7513_64
-L_ir7513_40:
     lea rcx, [rel S6588]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
 ;@
     jmp L_ir7513_64
-L_ir7513_43:
+L_ir7513_40:
     lea rcx, [rel S6589]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
 ;@
     jmp L_ir7513_64
-L_ir7513_46:
+L_ir7513_43:
     lea rcx, [rel S6590]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
 ;@
     jmp L_ir7513_64
-L_ir7513_49:
+L_ir7513_46:
     lea rcx, [rel S6591]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
 ;@
     jmp L_ir7513_64
-L_ir7513_52:
+L_ir7513_49:
     lea rcx, [rel S6592]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
 ;@
     jmp L_ir7513_64
-L_ir7513_55:
+L_ir7513_52:
     lea rcx, [rel S6593]
+    mov rsi, rcx
+    mov r10, 5
+    xor ecx, ecx
+;@
+    jmp L_ir7513_64
+L_ir7513_55:
+    lea rcx, [rel S6594]
     mov rsi, rcx
     mov r10, 5
     xor ecx, ecx
@@ -1028564,14 +1028719,14 @@ L_ir7513_19:
 L_ir7513_17:
     mov rdi, [rsp + 0]
     call wr_hfree
-    lea rsi, [rel S6601]
+    lea rsi, [rel S6602]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 1034
     call wr_memmove
     add qword [rel l2s_vars + 160], 1034
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S6602]
+    lea rsi, [rel S6603]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1028976,7 +1029131,7 @@ L_ir7519_11:
     cmp qword [rcx + 8], 11
     jle L_ir7519_11_1
 L_ir7519_12:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1028993,7 +1029148,7 @@ L_ir7519_14:
     cmp qword [rcx + 8], 11
     jle L_ir7519_22
 L_ir7519_18:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1029183,7 +1029338,7 @@ L_ir7521_10:
     test rax, rax
     je L_ir7521_6
 L_ir7521_12:
-    lea rsi, [rel S6603]
+    lea rsi, [rel S6604]
     mov rcx, [rbx]
     mov rdi, [rbx + 8]
     lea r8, [rdi - 1]
@@ -1029247,7 +1029402,7 @@ L_ir7521_18:
     mov [rel l2s_vars + 728], rcx
     mov r15, [rsp + 0]
     mov [r15], rax
-    lea rsi, [rel S6604]
+    lea rsi, [rel S6605]
     mov rcx, [rbx]
     mov rdi, [rbx + 8]
     lea r8, [rdi - 1]
@@ -1029311,7 +1029466,7 @@ L_ir7521_23:
     mov [rel l2s_vars + 728], rcx
     mov r15, [rsp + 0]
     mov [r15 + 8], rax
-    lea rsi, [rel S6605]
+    lea rsi, [rel S6606]
     mov rcx, [rbx]
     mov rbx, [rbx + 8]
     lea rdi, [rbx - 1]
@@ -1029498,7 +1029653,7 @@ L_ir7526_21:
     jne L_ir7526_21_1
 L_ir7526_12:
     lea rbx, [r9 + 32]
-    lea rdi, [rel S6612]
+    lea rdi, [rel S6613]
     mov rcx, [rbx + 16]
     cmp qword [rbx], 0
     je L_ir7526_22
@@ -1029853,7 +1030008,7 @@ L_ir7528_6:
     ret
 L_ir7528_8:
     lea rcx, [rsi + 8]
-    lea r8, [rel S6613]
+    lea r8, [rel S6614]
     mov rsi, [rsi]
     mov r9, 13
     mov r11, rsi
@@ -1030251,7 +1030406,7 @@ L_ir7530_54:
     test rsi, rsi
     jne L_ir7530_57
 L_ir7530_56:
-    lea rsi, [rel S6614]
+    lea rsi, [rel S6615]
     mov rcx, 8
     call wr_find_2dname
     mov rsi, [rax + 8]
@@ -1030310,7 +1030465,7 @@ L_ir7530_55:
     mov rdx, rax
     mov rcx, 3
     call wr_rc_2dout4
-    lea rsi, [rel S6615]
+    lea rsi, [rel S6616]
     mov rcx, 9
     call wr_find_2dname
     mov rsi, [rax + 8]
@@ -1030444,7 +1030599,7 @@ L_ir7530_82:
     mov rdx, rax
     mov rcx, 3
     call wr_rc_2dout4
-    lea rsi, [rel S6616]
+    lea rsi, [rel S6617]
     mov rcx, 9
     call wr_find_2dname
     mov rsi, [rax + 8]
@@ -1030539,7 +1030694,7 @@ L_ir7536_0:
     cmp rcx, 11
     jle L_ir7536_5
 L_ir7536_1:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1030584,7 +1030739,7 @@ L_ir7536_15:
 L_ir7536_13:
     add rcx, rsi
     sub r14, rsi
-    lea rdi, [rel S6621]
+    lea rdi, [rel S6622]
     mov rdx, 10
     mov rsi, rcx
     mov rcx, r14
@@ -1030597,7 +1030752,7 @@ L_ir7536_6:
     cmp rcx, 11
     jle L_ir7536_19
 L_ir7536_16:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1030953,7 +1031108,7 @@ L_ir7538_0:
     cmp qword [r9 + 8], 11
     jle L_ir7538_5
 L_ir7538_1:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1031147,13 +1031302,13 @@ L_ir7538_13:
     movzx r9, r11b
     mov r10, [rbx]
     mov rbx, [rbx + 8]
-    lea rdi, [rel S6622]
+    lea rdi, [rel S6623]
     mov rdx, 14
     mov rcx, rbx
     mov rsi, r10
     call wr_s_3d
     mov r14, rax
-    lea rdi, [rel S6623]
+    lea rdi, [rel S6624]
     mov rdx, 12
     mov rcx, rbx
     mov rsi, r10
@@ -1031228,8 +1031383,8 @@ wr_tc_2dturns:
     push r14
     sub rsp, 24
 L_ir7539_0:
-    lea rbx, [rel S6624]
-    lea rsi, [rel S6614]
+    lea rbx, [rel S6625]
+    lea rsi, [rel S6615]
     mov rcx, 8
     call wr_find_2dname
     mov [rsp + 0], rax
@@ -1031256,7 +1031411,7 @@ L_ir7539_5:
     cmp r14, 7
     jle L_ir7539_5_1
 L_ir7539_6:
-    lea rdi, [rel S6625]
+    lea rdi, [rel S6626]
     mov rdx, 7
     mov rcx, 7
     mov rsi, rbx
@@ -1031276,11 +1031431,11 @@ L_ir7539_8:
     test r8, r8
     jg L_ir7539_2
 L_ir7539_3:
-    lea rsi, [rel S6626]
+    lea rsi, [rel S6627]
     mov rcx, 25
     call wr_find_2dname
     mov rbx, rax
-    lea rsi, [rel S6627]
+    lea rsi, [rel S6628]
     mov rcx, 7
     call wr_find_2dname
     mov rdi, 1
@@ -1031369,8 +1031524,8 @@ L_ir7541_131:
     ret
 L_ir7541_2:
     mov rbx, [rel opt_2dtc_global]
-    lea rcx, [rel S6628]
-    lea rsi, [rel S6614]
+    lea rcx, [rel S6629]
+    lea rsi, [rel S6615]
     cmp rbx, 1
     cmove rsi, rcx
     cmp rbx, 1
@@ -1031422,7 +1031577,7 @@ L_ir7541_12:
 ;@
     jle L_ir7541_18
 L_ir7541_14:
-    lea rdi, [rel S6618]
+    lea rdi, [rel S6619]
     mov rdx, 11
     mov rcx, 11
     call wr_s_3d
@@ -1031662,13 +1031817,13 @@ L_ir7541_27:
     movzx r9, r11b
     mov rbx, [rcx]
     mov r14, [rcx + 8]
-    lea rdi, [rel S6622]
+    lea rdi, [rel S6623]
     mov rdx, 14
     mov rcx, r14
     mov rsi, rbx
     call wr_s_3d
     mov rcx, rax
-    lea rdi, [rel S6623]
+    lea rdi, [rel S6624]
     mov [rsp + 24], rcx
     mov rdx, 12
     mov rcx, r14
@@ -1032686,7 +1032841,7 @@ L_ir7542_9:
     pop rbx
     ret
 L_ir7542_7:
-    lea rdi, [rel S6629]
+    lea rdi, [rel S6630]
     mov rdx, 5
     mov rcx, 5
     mov rsi, r9
@@ -1032742,7 +1032897,7 @@ L_ir7542_5:
     test r9, r9
     je L_ir7542_5_1
 L_ir7542_16:
-    lea rdi, [rel S6630]
+    lea rdi, [rel S6631]
     mov rdx, 5
     mov rcx, 5
     mov rsi, r9
@@ -1032771,7 +1032926,7 @@ L_ir7542_21:
     pop rbx
     ret
 L_ir7542_19:
-    lea rdi, [rel S6631]
+    lea rdi, [rel S6632]
     mov rdx, 5
     mov rcx, 5
     mov rsi, r9
@@ -1032802,7 +1032957,7 @@ L_ir7542_27:
     pop rbx
     ret
 L_ir7542_24:
-    lea rdi, [rel S6632]
+    lea rdi, [rel S6633]
     mov rdx, 5
     mov rcx, 5
     mov rsi, r9
@@ -1032867,7 +1033022,7 @@ L_ir7546_2:
     push rbx
     push r14
     sub rsp, 32
-    lea rsi, [rel S6633]
+    lea rsi, [rel S6634]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 40
@@ -1033010,7 +1033165,7 @@ L_ir7546_13:
     add r14, -1
     jne L_ir7546_5
 L_ir7546_6:
-    lea rsi, [rel S6635]
+    lea rsi, [rel S6636]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 68
@@ -1033220,7 +1033375,7 @@ L_ir7546_28:
 ;@
     jne L_ir7546_14
 L_ir7546_15:
-    lea rsi, [rel S6636]
+    lea rsi, [rel S6637]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 20
@@ -1033433,7 +1033588,7 @@ L_ir7546_55:
     add r14, -1
     jne L_ir7546_45
 L_ir7546_46:
-    lea rsi, [rel S6640]
+    lea rsi, [rel S6641]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 18
@@ -1033515,7 +1033670,7 @@ L_ir7569_7:
     mov rbx, rcx
     align 16
 L_ir7569_10:
-    lea rcx, [rel S6642]
+    lea rcx, [rel S6643]
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1034832,7 +1034987,7 @@ L_ir7586_36:
     mov rcx, [rel kd_2dtab_global]
     mov r9, [r9 + rcx + 16]
     lea rcx, [rel S2185]
-    lea rsi, [rel S6646]
+    lea rsi, [rel S6647]
     cmp r9, 5
     cmove rsi, rcx
     cmp r9, 5
@@ -1034950,7 +1035105,7 @@ L_ir7586_51:
     add [rel l2s_vars + 160], r10
     mov rcx, [rel kd_2dtab_global]
     mov rbx, [rbx + rcx + 16]
-    lea rcx, [rel S6648]
+    lea rcx, [rel S6649]
     lea rsi, [rel S893]
     cmp rbx, 5
     cmove rsi, rcx
@@ -1035715,8 +1035870,8 @@ L_ir7594_79:
     mov rcx, r10
     mov rsi, r9
     call wr_s_3d
-    lea rcx, [rel S6656]
-    lea rsi, [rel S6657]
+    lea rcx, [rel S6657]
+    lea rsi, [rel S6658]
     test rax, rax
     cmovne rsi, rcx
     test rax, rax
@@ -1036145,7 +1036300,7 @@ L_ir7597_41:
     jle L_ir7597_41_1
 L_ir7597_43:
     sub r9, rdi
-    lea rax, [rel S6663]
+    lea rax, [rel S6664]
     mov rdx, [rel l2s_vars + 160]
     mov rbx, rdx
     add rbx, qword [rel l2s_vars + 152]
@@ -1036313,7 +1036468,7 @@ L_ir7597_53:
     mov rdi, r9
     call wr_memmove
     add [rel l2s_vars + 160], r10
-    lea rbx, [rel S6642]
+    lea rbx, [rel S6643]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
@@ -1036360,7 +1036515,7 @@ L_ir7597_57:
     je L_ir7597_59
 L_ir7597_58:
     mov rcx, [r8 + 16]
-    lea r9, [rel S6665]
+    lea r9, [rel S6666]
     lea r10, [rel S1236]
     test rcx, rcx
     cmovne r9, r10
@@ -1036543,7 +1036698,7 @@ L_ir7597_111:
 L_ir7597_115:
     mov r14, rcx
     sub r14, rdi
-    lea rsi, [rel S6663]
+    lea rsi, [rel S6664]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 22
@@ -1036610,8 +1036765,8 @@ L_ir7597_119:
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
 L_ir7597_112:
-    lea rcx, [rel S6667]
-    lea rsi, [rel S6668]
+    lea rcx, [rel S6668]
+    lea rsi, [rel S6669]
     mov r11, [rsp + 16]
     test r11, r11
     cmovne rsi, rcx
@@ -1037048,7 +1037203,7 @@ L_ir7601_49:
     cmp r11, r15
     jne L_ir7601_51
 L_ir7601_50:
-    lea rsi, [rel S6671]
+    lea rsi, [rel S6672]
     mov rbx, [rel l2s_vars + 160]
     mov rcx, rbx
     add rcx, qword [rel l2s_vars + 152]
@@ -1037706,7 +1037861,7 @@ L_ir7607_65:
     test rsi, rsi
     jne L_ir7607_10
 L_ir7607_11:
-    lea r14, [rel S6673]
+    lea r14, [rel S6674]
     lea rcx, [rel hd_2dskips_global]
     lea rdx, [rel hd_2dsn_global]
     lea rsi, [rel hd_2dsc_global]
@@ -1037739,7 +1037894,7 @@ L_ir7607_66:
     test rcx, rcx
     jge L_ir7607_15
 L_ir7607_14:
-    lea r14, [rel S6674]
+    lea r14, [rel S6675]
     lea rcx, [rel hd_2dskips_global]
     lea rdx, [rel hd_2dsn_global]
     lea rsi, [rel hd_2dsc_global]
@@ -1037905,7 +1038060,7 @@ L_ir7607_35:
     mov [rax + r8], r14b
     add qword [rel l2s_vars + 728], 1
 L_ir7607_31:
-    lea r8, [rel S6675]
+    lea r8, [rel S6676]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov rcx, 26
@@ -1038035,7 +1038190,7 @@ L_ir7607_49:
     mov [rax + r8], r14b
     add qword [rel l2s_vars + 728], 1
 L_ir7607_45:
-    lea r14, [rel S6676]
+    lea r14, [rel S6677]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rdi
     mov r8, [rel l2s_vars + 728]
@@ -1038158,7 +1038313,7 @@ L_ir7607_55:
     mov r11, [r13 + 0]
     mov [rsp + 56], r11
     add r13, 16
-    lea rdi, [rel S6676]
+    lea rdi, [rel S6677]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, r10
     mov r8, [rel l2s_vars + 728]
@@ -1038278,7 +1038433,7 @@ L_ir7607_13:
     test r11, r11
     jge L_ir7607_63
 L_ir7607_62:
-    lea rbx, [rel S6677]
+    lea rbx, [rel S6678]
     lea rcx, [rel hd_2dskips_global]
     lea rdx, [rel hd_2dsn_global]
     lea rsi, [rel hd_2dsc_global]
@@ -1038343,7 +1038498,7 @@ wr_hd_2dc_2dname_3f:
     mov rbx, rdi
     mov r14, rsi
 L_ir7610_0:
-    lea r10, [rel S6642]
+    lea r10, [rel S6643]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rsi, [rel l2s_vars + 728]
@@ -1038374,7 +1038529,7 @@ L_ir7610_0:
     setge r11b
     movzx rsi, r11b
     mov [rel l2s_vars + 728], rcx
-    lea r10, [rel S6643]
+    lea r10, [rel S6644]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1038409,7 +1038564,7 @@ L_ir7610_0:
     mov [rel l2s_vars + 728], rcx
     mov rcx, rsi
     or rcx, rax
-    lea r10, [rel S6644]
+    lea r10, [rel S6645]
     mov rsi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, [rel l2s_vars + 728]
@@ -1038470,7 +1038625,7 @@ L_ir7610_1:
     test rax, rax
     setne r11b
     or r10b, r11b
-    lea rdi, [rel S6645]
+    lea rdi, [rel S6646]
     mov rdx, 3
     mov rcx, 3
     mov rsi, r14
@@ -1038755,7 +1038910,7 @@ L_ir7611_31:
     mov [rsp + 24], r8
     mov [rsp + 32], rcx
 L_ir7611_27:
-    lea rcx, [rel S6642]
+    lea rcx, [rel S6643]
     mov rdi, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov r8, [rel l2s_vars + 728]
@@ -1038789,7 +1038944,7 @@ L_ir7611_27:
     setge r11b
     movzx rcx, r11b
     mov [rel l2s_vars + 728], rdi
-    lea rdi, [rel S6643]
+    lea rdi, [rel S6644]
     mov r8, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
@@ -1038887,7 +1039042,7 @@ L_ir7611_37:
     call wr_memmove
     mov r11, [rsp + 32]
     add [rel l2s_vars + 728], r11
-    lea rdi, [rel S6644]
+    lea rdi, [rel S6645]
     mov r8, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
@@ -1038960,7 +1039115,7 @@ L_ir7611_39:
     test rax, rax
     setne r11b
     or dil, r11b
-    lea r8, [rel S6645]
+    lea r8, [rel S6646]
     mov [rsp + 48], rdi
     mov rdx, 3
     mov rdi, r8
@@ -1038977,8 +1039132,8 @@ L_ir7611_41:
     test rdi, rdi
     setne r11b
     or r9b, r11b
-    lea rdi, [rel S6678]
-    lea r8, [rel S6679]
+    lea rdi, [rel S6679]
+    lea r8, [rel S6680]
     cmove rdi, r8
     test r9, r9
     mov r10, 8
@@ -1038991,7 +1039146,7 @@ L_ir7611_41:
     mov rdi, rax
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rdi, [rel S6680]
+    lea rdi, [rel S6681]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov rcx, 43
@@ -1039000,7 +1039155,7 @@ L_ir7611_41:
     call wr_memmove
     mov rcx, [rsp + 40]
     add qword [rel l2s_vars + 728], 43
-    lea r10, [rel S6681]
+    lea r10, [rel S6682]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rcx
     mov rdi, [rel l2s_vars + 728]
@@ -1039556,7 +1039711,7 @@ L_ir7613_23:
     call wr_memmove
     mov r11, [rsp + 16]
     add [rel l2s_vars + 728], r11
-    lea rdi, [rel S6644]
+    lea rdi, [rel S6645]
     mov r8, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov r9, [rel l2s_vars + 728]
@@ -1039628,7 +1039783,7 @@ L_ir7613_25:
     test rax, rax
     setne r11b
     or dil, r11b
-    lea r8, [rel S6645]
+    lea r8, [rel S6646]
     mov [rsp + 40], rdi
     mov rdx, 3
     mov rdi, r8
@@ -1039645,8 +1039800,8 @@ L_ir7613_27:
     test rdi, rdi
     setne r11b
     or r9b, r11b
-    lea rdi, [rel S6678]
-    lea r8, [rel S6679]
+    lea rdi, [rel S6679]
+    lea r8, [rel S6680]
     cmove rdi, r8
     test r9, r9
     mov r14, 8
@@ -1039659,7 +1039814,7 @@ L_ir7613_27:
     mov rdi, rax
     call wr_memmove
     add [rel l2s_vars + 728], r14
-    lea rdi, [rel S6680]
+    lea rdi, [rel S6681]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov rcx, 43
@@ -1039668,7 +1039823,7 @@ L_ir7613_27:
     call wr_memmove
     mov rsi, [rsp + 32]
     add qword [rel l2s_vars + 728], 43
-    lea r14, [rel S6681]
+    lea r14, [rel S6682]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, rsi
     mov rdi, [rel l2s_vars + 728]
@@ -1039910,7 +1040065,7 @@ L_ir7614_14:
     test rax, rax
     je L_ir7614_17
 L_ir7614_16:
-    lea rsi, [rel S6682]
+    lea rsi, [rel S6683]
     lea rdi, [rel hd_2dskips_global]
     lea rdx, [rel hd_2dsn_global]
     lea r8, [rel hd_2dsc_global]
@@ -1040252,8 +1040407,8 @@ L_ir7615_31:
     movzx r9, r11b
     mov rcx, r9
 L_ir7615_32:
-    lea rsi, [rel S6683]
-    lea rdi, [rel S6684]
+    lea rsi, [rel S6684]
+    lea rdi, [rel S6685]
     test rcx, rcx
     cmove rsi, rdi
     test rcx, rcx
@@ -1041629,7 +1041784,7 @@ L_ir7619_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6688]
+    lea rsi, [rel S6689]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 94
@@ -1041685,7 +1041840,7 @@ L_ir7619_2:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6689]
+    lea rsi, [rel S6690]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 20
@@ -1042441,7 +1042596,7 @@ L_ir7619_12:
     mov rsi, rax
     call wr_put
     call wr_nl
-    lea rsi, [rel S6693]
+    lea rsi, [rel S6694]
     mov rdi, 20
     call wr_put
     mov rdi, [rsp + 16]
@@ -1042455,17 +1042610,17 @@ L_ir7619_12:
     call wr_put
     mov rdi, 2
     call wr_hd_2dslot
-    lea rsi, [rel S6694]
+    lea rsi, [rel S6695]
     mov rdi, 14
     call wr_put
     xor edi, edi
     call wr_hd_2dslot
-    lea rsi, [rel S6695]
+    lea rsi, [rel S6696]
     mov rdi, 33
     call wr_put
     mov rdi, 1
     call wr_hd_2dslot
-    lea rsi, [rel S6696]
+    lea rsi, [rel S6697]
     mov rdi, 23
     call wr_say
     mov r15, [rsp + 0]
@@ -1042497,7 +1042652,7 @@ L_ir7619_83:
     mov rdi, rsi
     call wr_hd_2dslot
     call wr_nl
-    lea rsi, [rel S6697]
+    lea rsi, [rel S6698]
     mov rdi, 31
     call wr_put
     mov rsi, [rel hd_2dlab_global]
@@ -1042518,19 +1042673,19 @@ L_ir7619_83:
     cmp rax, 2
     jne L_ir7619_88
 L_ir7619_85:
-    lea rsi, [rel S6698]
+    lea rsi, [rel S6699]
     mov rdi, 66
     call wr_say
     mov rcx, [rsp + 16]
 ;@
     jmp L_ir7619_89
 L_ir7619_88:
-    lea rsi, [rel S6699]
+    lea rsi, [rel S6700]
     mov rdi, 18
     call wr_say
     mov rcx, [rsp + 16]
 L_ir7619_89:
-    lea rsi, [rel S6700]
+    lea rsi, [rel S6701]
     mov rdi, 6
     call wr_put
     mov rdi, [rel hd_2dlab_global]
@@ -1042559,12 +1042714,12 @@ L_ir7619_93:
     je L_ir7619_95
     jmp L_ir7619_98
 L_ir7619_92:
-    lea rsi, [rel S6701]
+    lea rsi, [rel S6702]
     mov rdi, 21
     call wr_say
     jmp L_ir7619_91
 L_ir7619_95:
-    lea rsi, [rel S6702]
+    lea rsi, [rel S6703]
     mov rdi, 52
     call wr_say
     jmp L_ir7619_91
@@ -1042573,12 +1042728,12 @@ L_ir7619_98:
     mov rdi, 18
     call wr_say
 L_ir7619_91:
-    lea rsi, [rel S6703]
+    lea rsi, [rel S6704]
     mov rdi, 14
     call wr_put
     mov rdi, 3
     call wr_hd_2dslot
-    lea rsi, [rel S6704]
+    lea rsi, [rel S6705]
     mov rdi, 17
     call wr_put
     mov rdi, [rel hd_2dlab_global]
@@ -1042589,10 +1042744,10 @@ L_ir7619_91:
     call wr_put
     mov rdi, 3
     call wr_hd_2dslot
-    lea rsi, [rel S6705]
+    lea rsi, [rel S6706]
     mov rdi, 21
     call wr_say
-    lea rsi, [rel S6700]
+    lea rsi, [rel S6701]
     mov rdi, 6
     call wr_put
     mov rdi, [rel hd_2dlab_global]
@@ -1042601,7 +1042756,7 @@ L_ir7619_91:
     mov rsi, [rsp + 8]
     call wr_say
     add qword [rel hd_2dlab_global], 1
-    lea rsi, [rel S6706]
+    lea rsi, [rel S6707]
     mov rdi, 103
     call wr_say
     lea rsi, [rel S15]
@@ -1042668,7 +1042823,7 @@ wr_hd_2dput_2denter:
     push r14
     sub rsp, 32
 L_ir7624_0:
-    lea rsi, [rel S6709]
+    lea rsi, [rel S6710]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 1180
@@ -1042678,7 +1042833,7 @@ L_ir7624_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea r10, [rel S6722]
+    lea r10, [rel S6723]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 75
@@ -1042689,7 +1042844,7 @@ L_ir7624_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6710]
+    lea rsi, [rel S6711]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 65
@@ -1042699,7 +1042854,7 @@ L_ir7624_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rbx, [rel S6723]
+    lea rbx, [rel S6724]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 69
@@ -1042710,7 +1042865,7 @@ L_ir7624_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6711]
+    lea rsi, [rel S6712]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 18
@@ -1042749,7 +1042904,7 @@ L_ir7624_4:
     add rsi, 63
     and rsi, -64
     lea rcx, [rbx + rsi]
-    lea rsi, [rel S6712]
+    lea rsi, [rel S6713]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov [rsp + 16], rcx
@@ -1042790,7 +1042945,7 @@ L_ir7624_6:
     mov rdi, [rel l2s_vars + 152]
     mov byte [rdi + rsi], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6713]
+    lea rsi, [rel S6714]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 258
@@ -1042800,7 +1042955,7 @@ L_ir7624_6:
     mov rdi, [rel l2s_vars + 152]
     mov byte [rdi + rsi], 10
     add qword [rel l2s_vars + 160], 1
-    lea r14, [rel S6714]
+    lea r14, [rel S6715]
     mov [rsp + 24], r14
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1042835,7 +1042990,7 @@ L_ir7624_8:
     mov rdi, [rel l2s_vars + 152]
     mov [rdi + rsi], cl
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6715]
+    lea rsi, [rel S6716]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 49
@@ -1042876,7 +1043031,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov [rsi + rcx], bl
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6716]
+    lea rsi, [rel S6717]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 340
@@ -1042896,7 +1043051,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6717]
+    lea rsi, [rel S6718]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 272
@@ -1042916,7 +1043071,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6718]
+    lea rsi, [rel S6719]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 92
@@ -1042936,7 +1043091,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6719]
+    lea rsi, [rel S6720]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 19
@@ -1042956,7 +1043111,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6720]
+    lea rsi, [rel S6721]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 984
@@ -1042976,7 +1043131,7 @@ L_ir7624_10:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6721]
+    lea rsi, [rel S6722]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 213
@@ -1043606,7 +1043761,7 @@ wr_msg_2derror:
 L_ir7757_0:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea rbx, [rel S6725]
+    lea rbx, [rel S6726]
     mov r14, [rel lk_2dmsg_global]
 L_ir7757_1:
     mov rcx, [r14 + 8]
@@ -1044587,7 +1044742,7 @@ L_ir7786_56:
 L_ir7786_24:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 16], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 24], rcx
@@ -1044641,7 +1044796,7 @@ L_ir7786_28:
     mov rcx, [rsp + 24]
     add qword [rcx + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea r14, [rel S6726]
+    lea r14, [rel S6727]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 16], r9
 L_ir7786_29:
@@ -1045130,7 +1045285,7 @@ L_ir7787_31:
     test r8, r8
     je L_ir7787_5
 L_ir7787_4:
-    lea rsi, [rel S6727]
+    lea rsi, [rel S6728]
     mov [rsp + 32], rsi
     mov r15, [rsp + 8]
     mov rdi, [r15 + 56]
@@ -1045487,11 +1045642,11 @@ L_ir7788_0:
     test rax, rax
     jne L_ir7788_2
 L_ir7788_1:
-    lea r11, [rel S6728]
+    lea r11, [rel S6729]
     mov [rsp + 16], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 24], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 32], rcx
@@ -1046013,7 +1046168,7 @@ L_ir7790_5:
     mov rbx, rdi
     jmp L_ir7790_10
 L_ir7790_9:
-    lea rcx, [rel S6731]
+    lea rcx, [rel S6732]
     mov rsi, [rel lk_2dunsup_global]
     test rsi, rsi
     jne L_ir7790_9_0
@@ -1046081,11 +1046236,11 @@ L_ir7790_15:
     pop rbx
     ret
 L_ir7790_10:
-    lea r11, [rel S6732]
+    lea r11, [rel S6733]
     mov [rsp + 0], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 8], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 16], rcx
@@ -1046649,7 +1046804,7 @@ L_ir7794_0:
     mov r9, r11
     jmp L_ir7794_2
 L_ir7794_1:
-    lea rcx, [rel S6733]
+    lea rcx, [rel S6734]
     mov rsi, [rel lk_2dunsup_global]
     test rsi, rsi
     jne L_ir7794_1_0
@@ -1046898,11 +1047053,11 @@ L_ir7794_24:
     mov rsi, r9
     mov rdi, [rsp + 24]
     call wr_memcpy
-    lea r11, [rel S6734]
+    lea r11, [rel S6735]
     mov [rsp + 8], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 16], r9
 L_ir7794_25:
@@ -1047696,7 +1047851,7 @@ L_ir7799_91:
     test r10, r10
     jne L_ir7799_13
 L_ir7799_12:
-    lea r14, [rel S6735]
+    lea r14, [rel S6736]
     mov rdi, [rel lk_2dunsup_global]
 ;@
     test rdi, rdi
@@ -1047796,7 +1047951,7 @@ L_ir7799_25:
     cmp rcx, 7
     jl L_ir7799_28
 L_ir7799_27:
-    lea rbx, [rel S6736]
+    lea rbx, [rel S6737]
     mov rdi, [rel lk_2dunsup_global]
 ;@
     test rdi, rdi
@@ -1047992,7 +1048147,7 @@ L_ir7799_95:
     cmp rdi, r15
     je L_ir7799_95_0
 L_ir7799_61:
-    lea rbx, [rel S6743]
+    lea rbx, [rel S6744]
     mov rdi, [rel lk_2dmsg_global]
     mov qword [rdi + 8], 0
     mov r9, [rel lk_2dmsg_global]
@@ -1048201,7 +1048356,7 @@ L_ir7799_26:
     test rcx, rcx
     jne L_ir7799_74
 L_ir7799_73:
-    lea rbx, [rel S6735]
+    lea rbx, [rel S6736]
     mov rdi, [rel lk_2dunsup_global]
 ;@
     test rdi, rdi
@@ -1048800,7 +1048955,7 @@ L_ir7801_0:
     cmp rdi, 8
     jle L_ir7801_0_1
 L_ir7801_1:
-    lea rcx, [rel S6744]
+    lea rcx, [rel S6745]
     mov rsi, [rel lk_2dunsup_global]
     test rsi, rsi
     jne L_ir7801_1_0
@@ -1048884,11 +1049039,11 @@ L_ir7801_2:
     test rax, rax
     jne L_ir7801_9
 L_ir7801_8:
-    lea r11, [rel S6745]
+    lea r11, [rel S6746]
     mov [rsp + 40], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 48], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 56], rcx
@@ -1049263,11 +1049418,11 @@ L_ir7801_44:
     cmp dword [rax], 1179403647
     jne L_ir7801_45
 L_ir7801_46:
-    lea r11, [rel S6749]
+    lea r11, [rel S6750]
     mov [rsp + 8], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 40], r9
 L_ir7801_47:
@@ -1049689,7 +1049844,7 @@ L_ir7805_53:
     test rsi, rsi
     jne L_ir7805_14
 L_ir7805_13:
-    lea rbx, [rel S6751]
+    lea rbx, [rel S6752]
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
     mov r14, [rel lk_2dmsg_global]
@@ -1049859,7 +1050014,7 @@ L_ir7805_23:
 L_ir7805_14:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea rbx, [rel S6725]
+    lea rbx, [rel S6726]
     mov r14, [rel lk_2dmsg_global]
 L_ir7805_26:
     mov rcx, [r14 + 8]
@@ -1049904,7 +1050059,7 @@ L_ir7805_28:
     call wr_memcpy
     add qword [r14 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6751]
+    lea rbx, [rel S6752]
     mov r14, [rel lk_2dmsg_global]
 L_ir7805_29:
     mov rcx, [r14 + 8]
@@ -1050344,7 +1050499,7 @@ L_ir7805_44:
     test rax, rax
     je L_ir7805_52
 L_ir7805_51:
-    lea rcx, [rel S6752]
+    lea rcx, [rel S6753]
     mov rdi, [rsp + 0]
     mov rsi, [rsp + 8]
     mov rdx, 14
@@ -1050354,7 +1050509,7 @@ L_ir7805_51:
     jmp wr_lk_2dunsupported_2ds
 L_ir7805_52:
     call wr_msg_2derror
-    lea rsi, [rel S6752]
+    lea rsi, [rel S6753]
     mov rdi, 14
     call wr_msg
     mov rdi, [rsp + 0]
@@ -1050369,7 +1050524,7 @@ wr_lk_2dlinker_2dsym:
     mov r9, rdi
     mov r10, rsi
 L_ir7807_0:
-    lea rdi, [rel S6753]
+    lea rdi, [rel S6754]
     cmp r9, 21
     jne L_ir7807_5
 L_ir7807_2:
@@ -1050422,7 +1050577,7 @@ L_ir7807_17:
     and cl, r11b
     mov rbx, rcx
 L_ir7807_18:
-    lea rdi, [rel S6757]
+    lea rdi, [rel S6758]
     cmp r9, 18
     je L_ir7807_20
     xor eax, eax
@@ -1050444,7 +1050599,7 @@ L_ir7807_88:
     pop rbx
     ret
 L_ir7807_23:
-    lea rdi, [rel S6758]
+    lea rdi, [rel S6759]
     cmp r9, 18
     je L_ir7807_25
     xor ebx, ebx
@@ -1050455,7 +1050610,7 @@ L_ir7807_25:
     call wr_memeq
     mov rbx, rax
 L_ir7807_26:
-    lea rdi, [rel S6759]
+    lea rdi, [rel S6760]
     cmp r9, 21
     je L_ir7807_28
     xor eax, eax
@@ -1050471,7 +1050626,7 @@ L_ir7807_29:
     test rax, rax
     setne r11b
     or bl, r11b
-    lea rdi, [rel S6760]
+    lea rdi, [rel S6761]
     cmp r9, 19
     je L_ir7807_31
     xor eax, eax
@@ -1050508,7 +1050663,7 @@ L_ir7807_90:
     pop rbx
     ret
 L_ir7807_39:
-    lea rdi, [rel S6762]
+    lea rdi, [rel S6763]
     cmp r9, 18
     jne L_ir7807_44
 L_ir7807_41:
@@ -1050675,7 +1050830,7 @@ L_ir7807_95:
     pop rbx
     ret
 L_ir7807_81:
-    lea rdi, [rel S6771]
+    lea rdi, [rel S6772]
     cmp r9, 17
     je L_ir7807_83
     xor eax, eax
@@ -1051077,7 +1051232,7 @@ L_ir7811_62:
     test rsi, rsi
     jne L_ir7811_23
 L_ir7811_22:
-    lea rbx, [rel S6774]
+    lea rbx, [rel S6775]
     mov r15, [rsp + 8]
     mov r9, [r15]
     mov [rsp + 16], r9
@@ -1051271,7 +1051426,7 @@ L_ir7811_32:
 L_ir7811_23:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 16], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 24], rcx
@@ -1051325,7 +1051480,7 @@ L_ir7811_37:
     mov rcx, [rsp + 24]
     add qword [rcx + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6775]
+    lea rbx, [rel S6776]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 16], r9
 L_ir7811_38:
@@ -1051750,7 +1051905,7 @@ wr_lk_2drc_2derror:
 L_ir7818_0:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 16], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 24], rcx
@@ -1051804,7 +1051959,7 @@ L_ir7818_3:
     mov rcx, [rsp + 24]
     add qword [rcx + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 16], r9
 L_ir7818_4:
@@ -1051854,7 +1052009,7 @@ L_ir7818_6:
     cmp rcx, 1
     jne L_ir7818_8
 L_ir7818_7:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7818_9
@@ -1051862,7 +1052017,7 @@ L_ir7818_8:
     cmp rcx, 2
     jne L_ir7818_11
 L_ir7818_10:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7818_9
@@ -1051870,7 +1052025,7 @@ L_ir7818_11:
     cmp rcx, 10
     jne L_ir7818_13
 L_ir7818_12:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7818_9
@@ -1051878,13 +1052033,13 @@ L_ir7818_13:
     cmp rcx, 11
     jne L_ir7818_15
 L_ir7818_14:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7818_9
 L_ir7818_15:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1051949,7 +1052104,7 @@ L_ir7818_20:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7818_21:
     mov rcx, [r14 + 8]
@@ -1052952,7 +1053107,7 @@ L_ir7824_8:
     jne L_ir7824_8_0
     mov rax, rcx
 L_ir7824_33:
-    lea rcx, [rel S6784]
+    lea rcx, [rel S6785]
     mov rsi, [rel lk_2dunsup_global]
     test rsi, rsi
     je L_ir7824_36
@@ -1053093,7 +1053248,7 @@ L_ir7825_jt5:
     dd L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5
     dd L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_84 - L_ir7825_jt5, L_ir7825_95_0 - L_ir7825_jt5
 L_ir7825_10:
-    lea rbx, [rel S6785]
+    lea rbx, [rel S6786]
     mov rcx, [rel lk_2dunsup_global]
     test rcx, rcx
     je L_ir7825_13
@@ -1053170,11 +1053325,11 @@ L_ir7825_19:
     test rcx, rcx
     je L_ir7825_22
 L_ir7825_21:
-    lea r11, [rel S6786]
+    lea r11, [rel S6787]
     mov [rsp + 24], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 32], r9
 L_ir7825_23:
@@ -1053221,7 +1053376,7 @@ L_ir7825_25:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7825_26:
     mov rcx, [r14 + 8]
@@ -1053269,7 +1053424,7 @@ L_ir7825_28:
     cmp rcx, 1
     jne L_ir7825_30
 L_ir7825_29:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7825_31
@@ -1053277,7 +1053432,7 @@ L_ir7825_30:
     cmp rcx, 2
     jne L_ir7825_33
 L_ir7825_32:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7825_31
@@ -1053285,7 +1053440,7 @@ L_ir7825_33:
     cmp rcx, 10
     jne L_ir7825_35
 L_ir7825_34:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7825_31
@@ -1053293,13 +1053448,13 @@ L_ir7825_35:
     cmp rcx, 11
     jne L_ir7825_37
 L_ir7825_36:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7825_31
 L_ir7825_37:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1053364,7 +1053519,7 @@ L_ir7825_42:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7825_43:
     mov rcx, [r14 + 8]
@@ -1053789,7 +1053944,7 @@ L_ir7825_22:
     test rax, rax
     je L_ir7825_22_1
 L_ir7825_70:
-    lea rsi, [rel S6787]
+    lea rsi, [rel S6788]
     mov rdi, 36
     add rsp, 64
     pop r14
@@ -1053859,7 +1054014,7 @@ L_ir7825_91:
     cmp qword [rax + 16], 4
     jne L_ir7825_91_1
 L_ir7825_93:
-    lea rsi, [rel S6788]
+    lea rsi, [rel S6789]
     mov rdi, 54
     add rsp, 64
     pop r14
@@ -1054171,11 +1054326,11 @@ L_ir7826_112:
     cmp rcx, 2147483647
     jle L_ir7826_39
 L_ir7826_38:
-    lea r11, [rel S6797]
+    lea r11, [rel S6798]
     mov [rsp + 24], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 32], r9
 L_ir7826_40:
@@ -1054222,7 +1054377,7 @@ L_ir7826_42:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7826_43:
     mov rcx, [r14 + 8]
@@ -1054270,7 +1054425,7 @@ L_ir7826_45:
     cmp rcx, 1
     jne L_ir7826_47
 L_ir7826_46:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7826_48
@@ -1054278,7 +1054433,7 @@ L_ir7826_47:
     cmp rcx, 2
     jne L_ir7826_50
 L_ir7826_49:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7826_48
@@ -1054286,7 +1054441,7 @@ L_ir7826_50:
     cmp rcx, 10
     jne L_ir7826_52
 L_ir7826_51:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7826_48
@@ -1054294,13 +1054449,13 @@ L_ir7826_52:
     cmp rcx, 11
     jne L_ir7826_54
 L_ir7826_53:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7826_48
 L_ir7826_54:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1054365,7 +1054520,7 @@ L_ir7826_59:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7826_60:
     mov rcx, [r14 + 8]
@@ -1054762,7 +1054917,7 @@ L_ir7826_97:
 L_ir7826_99:
     mov rdx, [rsp + 40]
     add rdx, -4
-    lea rsi, [rel S6789]
+    lea rsi, [rel S6790]
     mov rdi, 24
     call wr_lk_2dhex
     mov rdi, 1
@@ -1054779,7 +1054934,7 @@ L_ir7826_99:
 L_ir7826_100:
     mov rdx, [rsp + 40]
     add rdx, -4
-    lea rsi, [rel S6790]
+    lea rsi, [rel S6791]
     mov rdi, 24
     call wr_lk_2dhex
     mov rcx, [rsp + 40]
@@ -1054804,7 +1054959,7 @@ L_ir7826_102:
 L_ir7826_104:
     mov rdx, [rsp + 40]
     add rdx, -3
-    lea rsi, [rel S6791]
+    lea rsi, [rel S6792]
     mov rdi, 24
     add rsp, 88
     pop r14
@@ -1054813,7 +1054968,7 @@ L_ir7826_104:
 L_ir7826_105:
     mov rdx, [rsp + 40]
     add rdx, -3
-    lea rsi, [rel S6792]
+    lea rsi, [rel S6793]
     mov rdi, 26
     add rsp, 88
     pop r14
@@ -1054899,11 +1055054,11 @@ L_ir7830_1:
     push rbx
     push r14
     sub rsp, 40
-    lea r11, [rel S6793]
+    lea r11, [rel S6794]
     mov [rsp + 0], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 8], r9
 L_ir7830_3:
@@ -1054950,7 +1055105,7 @@ L_ir7830_5:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7830_6:
     mov rcx, [r14 + 8]
@@ -1054998,7 +1055153,7 @@ L_ir7830_8:
     cmp rcx, 1
     jne L_ir7830_10
 L_ir7830_9:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7830_11
@@ -1055006,7 +1055161,7 @@ L_ir7830_10:
     cmp rcx, 2
     jne L_ir7830_13
 L_ir7830_12:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7830_11
@@ -1055014,7 +1055169,7 @@ L_ir7830_13:
     cmp rcx, 10
     jne L_ir7830_15
 L_ir7830_14:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7830_11
@@ -1055022,13 +1055177,13 @@ L_ir7830_15:
     cmp rcx, 11
     jne L_ir7830_17
 L_ir7830_16:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7830_11
 L_ir7830_17:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1055093,7 +1055248,7 @@ L_ir7830_22:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7830_23:
     mov rcx, [r14 + 8]
@@ -1055644,11 +1055799,11 @@ L_ir7831_16:
     cmp qword [rel lk_2dztext_global], 1
     jne L_ir7831_19
 L_ir7831_18:
-    lea r11, [rel S6793]
+    lea r11, [rel S6794]
     mov [rsp + 0], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 8], r9
 L_ir7831_20:
@@ -1055695,7 +1055850,7 @@ L_ir7831_22:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7831_23:
     mov rcx, [r14 + 8]
@@ -1055743,7 +1055898,7 @@ L_ir7831_25:
     cmp rcx, 1
     jne L_ir7831_27
 L_ir7831_26:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7831_28
@@ -1055751,7 +1055906,7 @@ L_ir7831_27:
     cmp rcx, 2
     jne L_ir7831_30
 L_ir7831_29:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7831_28
@@ -1055759,7 +1055914,7 @@ L_ir7831_30:
     cmp rcx, 10
     jne L_ir7831_32
 L_ir7831_31:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7831_28
@@ -1055767,13 +1055922,13 @@ L_ir7831_32:
     cmp rcx, 11
     jne L_ir7831_34
 L_ir7831_33:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7831_28
 L_ir7831_34:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1055838,7 +1055993,7 @@ L_ir7831_39:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7831_40:
     mov rcx, [r14 + 8]
@@ -1056338,7 +1056493,7 @@ L_ir7831_77:
     pop rbx
     ret
 L_ir7831_80:
-    lea rsi, [rel S6786]
+    lea rsi, [rel S6787]
     mov rdi, 65
     add rsp, 40
     pop r14
@@ -1056401,8 +1056556,8 @@ L_ir7831_87:
     ret
 L_ir7831_89:
     mov rcx, [rel lk_2dkind_global]
-    lea rsi, [rel S6786]
-    lea rdi, [rel S6794]
+    lea rsi, [rel S6787]
+    lea rdi, [rel S6795]
     cmp rcx, 1
     cmovne rsi, rdi
     cmp rcx, 1
@@ -1056417,7 +1056572,7 @@ L_ir7831_94:
     test rax, rax
     je L_ir7831_94_1
 L_ir7831_96:
-    lea rsi, [rel S6795]
+    lea rsi, [rel S6796]
     mov rdi, 45
     add rsp, 40
     pop r14
@@ -1056462,7 +1056617,7 @@ L_ir7831_110:
     pop rbx
     ret
 L_ir7831_101:
-    lea rdx, [rel S6796]
+    lea rdx, [rel S6797]
     mov rdi, rbx
     mov rsi, 16
     add rsp, 40
@@ -1056655,11 +1056810,11 @@ L_ir7835_4:
     push rbx
     push r14
     sub rsp, 40
-    lea r11, [rel S6797]
+    lea r11, [rel S6798]
     mov [rsp + 0], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 8], r9
 L_ir7835_6:
@@ -1056706,7 +1056861,7 @@ L_ir7835_8:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7835_9:
     mov rcx, [r14 + 8]
@@ -1056754,7 +1056909,7 @@ L_ir7835_11:
     cmp rcx, 1
     jne L_ir7835_13
 L_ir7835_12:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7835_14
@@ -1056762,7 +1056917,7 @@ L_ir7835_13:
     cmp rcx, 2
     jne L_ir7835_16
 L_ir7835_15:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7835_14
@@ -1056770,7 +1056925,7 @@ L_ir7835_16:
     cmp rcx, 10
     jne L_ir7835_18
 L_ir7835_17:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7835_14
@@ -1056778,13 +1056933,13 @@ L_ir7835_18:
     cmp rcx, 11
     jne L_ir7835_20
 L_ir7835_19:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7835_14
 L_ir7835_20:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1056849,7 +1057004,7 @@ L_ir7835_25:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7835_26:
     mov rcx, [r14 + 8]
@@ -1057610,11 +1057765,11 @@ L_ir7836_105:
     cmp rcx, r15
     jle L_ir7836_41
 L_ir7836_40:
-    lea r11, [rel S6797]
+    lea r11, [rel S6798]
     mov [rsp + 24], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov r9, [rel lk_2dmsg_global]
     mov [rsp + 32], r9
 L_ir7836_42:
@@ -1057661,7 +1057816,7 @@ L_ir7836_44:
     call wr_memcpy
     add qword [r9 + 8], 14
     add qword [rel lk_2derr_global], 1
-    lea rbx, [rel S6782]
+    lea rbx, [rel S6783]
     mov r14, [rel lk_2dmsg_global]
 L_ir7836_45:
     mov rcx, [r14 + 8]
@@ -1057709,7 +1057864,7 @@ L_ir7836_47:
     cmp rcx, 1
     jne L_ir7836_49
 L_ir7836_48:
-    lea rcx, [rel S6776]
+    lea rcx, [rel S6777]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7836_50
@@ -1057717,7 +1057872,7 @@ L_ir7836_49:
     cmp rcx, 2
     jne L_ir7836_52
 L_ir7836_51:
-    lea rcx, [rel S6777]
+    lea rcx, [rel S6778]
     mov rbx, rcx
     mov r14, 13
     jmp L_ir7836_50
@@ -1057725,7 +1057880,7 @@ L_ir7836_52:
     cmp rcx, 10
     jne L_ir7836_54
 L_ir7836_53:
-    lea rcx, [rel S6778]
+    lea rcx, [rel S6779]
     mov rbx, rcx
     mov r14, 11
     jmp L_ir7836_50
@@ -1057733,13 +1057888,13 @@ L_ir7836_54:
     cmp rcx, 11
     jne L_ir7836_56
 L_ir7836_55:
-    lea rcx, [rel S6779]
+    lea rcx, [rel S6780]
     mov rbx, rcx
     mov r14, 12
     jmp L_ir7836_50
 L_ir7836_56:
-    lea rsi, [rel S6780]
-    lea rdi, [rel S6781]
+    lea rsi, [rel S6781]
+    lea rdi, [rel S6782]
     cmp rcx, 24
     cmovne rsi, rdi
     cmp rcx, 24
@@ -1057804,7 +1057959,7 @@ L_ir7836_61:
     mov rcx, [r15 + 8]
     add rcx, r14
     mov [r15 + 8], rcx
-    lea rbx, [rel S6783]
+    lea rbx, [rel S6784]
     mov r14, [rel lk_2dmsg_global]
 L_ir7836_62:
     mov rcx, [r14 + 8]
@@ -1058730,7 +1058885,7 @@ L_ir7843_0:
     mov qword [rbx + 16], 16
     mov qword [rbx + 24], 112
     mov [rel lk_2dosec_global], rbx
-    lea rbx, [rel S6798]
+    lea rbx, [rel S6799]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058773,7 +1058928,7 @@ L_ir7843_2:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 1
     mov qword [rcx + 96], 0
-    lea rbx, [rel S6799]
+    lea rbx, [rel S6800]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058816,7 +1058971,7 @@ L_ir7843_4:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 4
     mov qword [rcx + 96], 0
-    lea rbx, [rel S6800]
+    lea rbx, [rel S6801]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058859,7 +1059014,7 @@ L_ir7843_6:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 8
     mov qword [rcx + 96], 4
-    lea rbx, [rel S6801]
+    lea rbx, [rel S6802]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058902,7 +1059057,7 @@ L_ir7843_8:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 8
     mov qword [rcx + 96], 0
-    lea rbx, [rel S6802]
+    lea rbx, [rel S6803]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058945,7 +1059100,7 @@ L_ir7843_10:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 8
     mov qword [rcx + 96], 24
-    lea rbx, [rel S6803]
+    lea rbx, [rel S6804]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1058988,7 +1059143,7 @@ L_ir7843_12:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 1
     mov qword [rcx + 96], 0
-    lea rbx, [rel S6804]
+    lea rbx, [rel S6805]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1059031,7 +1059186,7 @@ L_ir7843_14:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 2
     mov qword [rcx + 96], 2
-    lea rbx, [rel S6805]
+    lea rbx, [rel S6806]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1059074,7 +1059229,7 @@ L_ir7843_16:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 8
     mov qword [rcx + 96], 0
-    lea rbx, [rel S6806]
+    lea rbx, [rel S6807]
     mov r14, [rel lk_2dosec_global]
     mov rcx, [r14 + 16]
     cmp [r14 + 8], rcx
@@ -1059117,7 +1059272,7 @@ L_ir7843_18:
     mov qword [rcx + 24], 2
     mov qword [rcx + 32], 8
     mov qword [rcx + 96], 24
-    lea r9, [rel S6807]
+    lea r9, [rel S6808]
     mov rdi, 24
     mov rsi, 8
     mov rdx, 66
@@ -1059131,21 +1059286,21 @@ L_ir7843_18:
     mov rcx, 1
     mov r8, 7
     call wr_lk_2dosdef
-    lea r9, [rel S6808]
+    lea r9, [rel S6809]
     xor edi, edi
     mov rsi, 4
     mov rdx, 2
     mov rcx, 1
     mov r8, 13
     call wr_lk_2dosdef
-    lea r9, [rel S6809]
+    lea r9, [rel S6810]
     xor edi, edi
     mov rsi, 8
     mov rdx, 2
     mov rcx, 1
     mov r8, 9
     call wr_lk_2dosdef
-    lea r9, [rel S6810]
+    lea r9, [rel S6811]
     mov rdi, 16
     mov rsi, 16
     mov rdx, 6
@@ -1059159,56 +1059314,56 @@ L_ir7843_18:
     mov rcx, 1
     mov r8, 5
     call wr_lk_2dosdef
-    lea r9, [rel S6811]
+    lea r9, [rel S6812]
     xor edi, edi
     mov rsi, 1
     mov rdx, 1027
     mov rcx, 1
     mov r8, 6
     call wr_lk_2dosdef
-    lea r9, [rel S6812]
+    lea r9, [rel S6813]
     xor edi, edi
     mov rsi, 1
     mov rdx, 1027
     mov rcx, 8
     mov r8, 5
     call wr_lk_2dosdef
-    lea r9, [rel S6813]
+    lea r9, [rel S6814]
     mov rdi, 8
     mov rsi, 8
     mov rdx, 3
     mov rcx, 14
     mov r8, 11
     call wr_lk_2dosdef
-    lea r9, [rel S6814]
+    lea r9, [rel S6815]
     mov rdi, 8
     mov rsi, 8
     mov rdx, 3
     mov rcx, 15
     mov r8, 11
     call wr_lk_2dosdef
-    lea r9, [rel S6815]
+    lea r9, [rel S6816]
     xor edi, edi
     mov rsi, 1
     mov rdx, 3
     mov rcx, 1
     mov r8, 12
     call wr_lk_2dosdef
-    lea r9, [rel S6816]
+    lea r9, [rel S6817]
     mov rdi, 16
     mov rsi, 8
     mov rdx, 3
     mov rcx, 6
     mov r8, 8
     call wr_lk_2dosdef
-    lea r9, [rel S6817]
+    lea r9, [rel S6818]
     mov rdi, 8
     mov rsi, 8
     mov rdx, 3
     mov rcx, 1
     mov r8, 4
     call wr_lk_2dosdef
-    lea r9, [rel S6818]
+    lea r9, [rel S6819]
     mov rdi, 8
     mov rsi, 8
     mov rdx, 3
@@ -1059617,7 +1059772,7 @@ L_ir7846_96:
     test rsi, rsi
     je L_ir7846_48
 L_ir7846_47:
-    lea rcx, [rel S6823]
+    lea rcx, [rel S6824]
     mov rsi, [rel lk_2dunsup_global]
     test rsi, rsi
     jne L_ir7846_47_0
@@ -1060203,7 +1060358,7 @@ L_ir7849_23:
     cmp [r14 + 16], rcx
     je L_ir7849_25
 L_ir7849_24:
-    lea rbx, [rel S6827]
+    lea rbx, [rel S6828]
     mov r9, [r14]
     mov [rsp + 24], r9
     mov r11, [r14 + 8]
@@ -1061107,7 +1061262,7 @@ L_ir7856_129:
     xor ebx, ebx
     jmp L_ir7856_58
 L_ir7856_17:
-    lea rbx, [rel S6767]
+    lea rbx, [rel S6768]
     mov r8, [rel lk_2dsmap_global]
     mov rcx, 11
     mov rsi, rbx
@@ -1061212,7 +1061367,7 @@ L_ir7856_30:
     add r14, qword [rcx]
     or qword [r14 + 72], 16
 L_ir7856_31:
-    lea rbx, [rel S6765]
+    lea rbx, [rel S6766]
     mov r8, [rel lk_2dsmap_global]
     mov rcx, 6
     mov rsi, rbx
@@ -1061317,7 +1061472,7 @@ L_ir7856_43:
     add r14, qword [rcx]
     or qword [r14 + 72], 16
 L_ir7856_44:
-    lea rbx, [rel S6764]
+    lea rbx, [rel S6765]
     mov r8, [rel lk_2dsmap_global]
     mov rcx, 4
     mov rsi, rbx
@@ -1067058,7 +1067213,7 @@ L_ir7892_8:
     add r14, 6
     sub r9, r14
     mov [rdx + 2], r9d
-    lea rcx, [rel S6828]
+    lea rcx, [rel S6829]
     xor r9d, r9d
     align 32
 L_ir7892_11:
@@ -1067270,7 +1067425,7 @@ L_ir7895_2:
     mov rsi, [rsi]
     mov r11, [rsp + 0]
     mov [rcx + rsi], r11
-    lea rcx, [rel S6829]
+    lea rcx, [rel S6830]
     xor esi, esi
     align 32
 L_ir7895_4:
@@ -1067335,7 +1067490,7 @@ L_ir7895_5:
     mov word [r15 + 62], 5
     mov rbx, [rsp + 0]
     add rbx, 64
-    lea rsi, [rel S6830]
+    lea rsi, [rel S6831]
     mov rdi, 69
     mov rdx, rbx
     call wr_lk_2dhex_2dws
@@ -1067383,7 +1067538,7 @@ L_ir7895_5:
     mov dword [rcx + 3], 1953653108
     mov dword [rcx + 8], 1852399981
     lea rdi, [rcx + 13]
-    lea rsi, [rel S6831]
+    lea rsi, [rel S6832]
     mov rcx, 17
     call wr_memcpy
     mov rcx, [rsp + 0]
@@ -1069085,7 +1069240,7 @@ L_ir7910_15:
     jg L_ir7910_12
 L_ir7910_13:
     mov rbx, [rel lk_2dshstr_global]
-    lea r14, [rel S6833]
+    lea r14, [rel S6834]
 L_ir7910_22:
     mov r11, [rbx + 8]
     mov [rsp + 48], r11
@@ -1069171,7 +1069326,7 @@ L_ir7910_26:
 L_ir7910_27:
     mov [rbx + 8], rcx
     mov rbx, [rel lk_2dshstr_global]
-    lea r14, [rel S6834]
+    lea r14, [rel S6835]
 L_ir7910_28:
     mov r11, [rbx + 8]
     mov [rsp + 32], r11
@@ -1069257,7 +1069412,7 @@ L_ir7910_32:
 L_ir7910_33:
     mov [rbx + 8], rcx
     mov rbx, [rel lk_2dshstr_global]
-    lea r14, [rel S6835]
+    lea r14, [rel S6836]
 L_ir7910_34:
     mov r11, [rbx + 8]
     mov [rsp + 0], r11
@@ -1069528,10 +1069683,10 @@ L_ir7910_59:
     cmp [r8 + 8], rcx
     je L_ir7910_68
 L_ir7910_67:
-    lea rbx, [rel S6837]
+    lea rbx, [rel S6838]
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r14, [rel S6725]
+    lea r14, [rel S6726]
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 8], rcx
 L_ir7910_69:
@@ -1069687,7 +1069842,7 @@ L_ir7910_79:
     mov rsi, r14
     mov rdi, rbx
     call wr_memcpy
-    lea rcx, [rel S6829]
+    lea rcx, [rel S6830]
     mov rdi, 14
     mov rsi, rcx
     mov rdx, [rsp + 16]
@@ -1071383,7 +1071538,7 @@ L_ir7919_160:
 ;@
     jmp L_ir7919_16
 L_ir7919_161:
-    lea rcx, [rel S6876]
+    lea rcx, [rel S6877]
     mov [rsp + 40], rcx
     mov rsi, [rel lk_2dmsg_global]
     mov qword [rsi + 8], 0
@@ -1071554,7 +1071709,7 @@ L_ir7919_170:
 ;@
     jmp L_ir7919_16
 L_ir7919_145:
-    lea rcx, [rel S6854]
+    lea rcx, [rel S6855]
     mov [rsp + 16], rdx
     mov [rsp + 24], rsi
     mov rdi, 19
@@ -1071574,7 +1071729,7 @@ L_ir7919_173:
 ;@
     jmp L_ir7919_16
 L_ir7919_174:
-    lea rcx, [rel S6855]
+    lea rcx, [rel S6856]
     mov rdi, 18
     mov r11, rcx
     mov rcx, rdx
@@ -1071592,7 +1071747,7 @@ L_ir7919_175:
 ;@
     jmp L_ir7919_16
 L_ir7919_176:
-    lea rcx, [rel S6856]
+    lea rcx, [rel S6857]
     mov rdi, 8
     mov r11, rcx
     mov rcx, rdx
@@ -1071602,7 +1071757,7 @@ L_ir7919_176:
     mov rbx, rax
     mov rdx, [rsp + 16]
     mov rsi, [rsp + 24]
-    lea rcx, [rel S6857]
+    lea rcx, [rel S6858]
     mov rdi, 7
     mov r11, rcx
     mov rcx, rdx
@@ -1071617,7 +1071772,7 @@ L_ir7919_176:
     test rax, rax
     setne r11b
     or bl, r11b
-    lea rcx, [rel S6858]
+    lea rcx, [rel S6859]
     mov rdi, 3
     mov r11, rcx
     mov rcx, rdx
@@ -1071629,7 +1071784,7 @@ L_ir7919_176:
     test rax, rax
     setne r11b
     or bl, r11b
-    lea rcx, [rel S6859]
+    lea rcx, [rel S6860]
     mov rdi, 11
     mov r11, rcx
     mov rcx, rdx
@@ -1071651,7 +1071806,7 @@ L_ir7919_177:
 ;@
     jmp L_ir7919_16
 L_ir7919_178:
-    lea rcx, [rel S6860]
+    lea rcx, [rel S6861]
     mov rdi, 9
     mov r11, rcx
     mov rcx, rdx
@@ -1071661,7 +1071816,7 @@ L_ir7919_178:
     mov rbx, rax
     mov rdx, [rsp + 16]
     mov rsi, [rsp + 24]
-    lea rcx, [rel S6861]
+    lea rcx, [rel S6862]
     mov rdi, 3
     mov r11, rcx
     mov rcx, rdx
@@ -1071676,7 +1071831,7 @@ L_ir7919_178:
     test rax, rax
     setne r11b
     or bl, r11b
-    lea rcx, [rel S6862]
+    lea rcx, [rel S6863]
     mov rdi, 12
     mov r11, rcx
     mov rcx, rdx
@@ -1071712,7 +1071867,7 @@ L_ir7919_180:
 L_ir7919_182:
     mov rdi, [rel lk_2dmsg_global]
     call wr_vec_2dempty
-    lea rcx, [rel S6863]
+    lea rcx, [rel S6864]
     mov rdi, 14
     mov rsi, rcx
     call wr_msg
@@ -1072017,7 +1072172,7 @@ L_ir7921_35:
     setne r11b
     mov rbx, rcx
     or bl, r11b
-    lea rdi, [rel S6872]
+    lea rdi, [rel S6873]
     cmp r9, 23
     je L_ir7921_37
     xor eax, eax
@@ -1072030,7 +1072185,7 @@ L_ir7921_38:
     test rax, rax
     setne r11b
     or bl, r11b
-    lea rdi, [rel S6873]
+    lea rdi, [rel S6874]
     cmp r9, 26
     je L_ir7921_40
     xor eax, eax
@@ -1072228,7 +1072383,7 @@ L_ir7923_61:
     mov r14, rsi
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6887]
+    lea r9, [rel S6888]
     mov [rsp + 8], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 16], rcx
@@ -1072577,7 +1072732,7 @@ L_ir7925_17:
     cmp r14, rcx
     jl L_ir7925_2
 L_ir7925_3:
-    lea rsi, [rel S6750]
+    lea rsi, [rel S6751]
     mov rdi, 143
     call wr_lk_2dadd_2ddirs
     mov qword [rsp + 8], 0
@@ -1073135,7 +1073290,7 @@ L_ir7927_17:
     add r10, -1
     jne L_ir7927_1
 L_ir7927_2:
-    lea rsi, [rel S6750]
+    lea rsi, [rel S6751]
     mov rdi, 143
     call wr_lk_2dadd_2ddirs
     mov r15, [rsp + 0]
@@ -1074303,7 +1074458,7 @@ L_ir7930_48:
 L_ir7930_18:
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea rbx, [rel S6888]
+    lea rbx, [rel S6889]
     mov r14, [rel lk_2dmsg_global]
 L_ir7930_20:
     mov rcx, [r14 + 8]
@@ -1074348,8 +1074503,8 @@ L_ir7930_22:
     call wr_memcpy
     add qword [r14 + 8], 38
     mov rcx, [rel lk_2dkind_global]
-    lea rsi, [rel S6889]
-    lea rdi, [rel S6890]
+    lea rsi, [rel S6890]
+    lea rdi, [rel S6891]
     cmp rcx, 1
     mov rbx, rdi
     cmove rbx, rsi
@@ -1074622,11 +1074777,11 @@ L_ir7932_0:
     test rax, rax
     jne L_ir7932_2
 L_ir7932_1:
-    lea r11, [rel S6728]
+    lea r11, [rel S6729]
     mov [rsp + 32], r11
     mov rcx, [rel lk_2dmsg_global]
     mov qword [rcx + 8], 0
-    lea r9, [rel S6725]
+    lea r9, [rel S6726]
     mov [rsp + 40], r9
     mov rcx, [rel lk_2dmsg_global]
     mov [rsp + 48], rcx
@@ -1075063,7 +1075218,7 @@ L_ir7932_27:
     test r10, r10
     cmove rdx, rax
     mov [rsp + 88], rdx
-    lea rax, [rel S6746]
+    lea rax, [rel S6747]
     mov [rsp + 96], rax
 L_ir7932_34:
     mov r15, [rsp + 56]
@@ -1075419,7 +1075574,7 @@ L_ir7932_60:
     mov rsi, [rsp + 8]
     mov rdx, [rsp + 56]
     call wr_buf_2dput
-    lea rsi, [rel S6891]
+    lea rsi, [rel S6892]
     mov rdi, 2
     mov rdx, [rsp + 56]
     call wr_buf_2dput
@@ -1075432,8 +1075587,8 @@ L_ir7932_62:
     mov rdx, [rsp + 56]
     call wr_buf_2dput
 L_ir7932_63:
-    lea r8, [rel S6892]
-    lea rdx, [rel S6893]
+    lea r8, [rel S6893]
+    lea rdx, [rel S6894]
     mov rdi, [rsp + 24]
     mov rsi, 3
     mov rcx, 2
@@ -1075452,7 +1075607,7 @@ L_ir7932_61:
     call wr_memcpy
     mov r11, [rsp + 48]
     mov byte [r14 + r11], 47
-    lea rdx, [rel S6893]
+    lea rdx, [rel S6894]
     mov rdi, [rsp + 24]
     mov rsi, 3
     mov rcx, rbx
@@ -1075540,7 +1075695,7 @@ L_ir7934_1:
     pop rbx
     ret
 L_ir7934_2:
-    lea rcx, [rel S6898]
+    lea rcx, [rel S6899]
     mov [rsp + 0], rcx
     ; extern sys_argc (defined by the runtime)
     ; extern sys_argv (defined by the runtime)
@@ -1075651,7 +1075806,7 @@ L_ir7934_31:
     pop rbx
     ret
 L_ir7934_34:
-    lea rsi, [rel S6899]
+    lea rsi, [rel S6900]
     mov rdi, 24
     mov rdx, 2
     call wr_write_2dall
@@ -1075659,7 +1075814,7 @@ L_ir7934_34:
     mov rsi, rbx
     mov rdx, 2
     call wr_write_2dall
-    lea rsi, [rel S6900]
+    lea rsi, [rel S6901]
     mov rdi, 31
     mov rdx, 2
     call wr_write_2dall
@@ -1075692,7 +1075847,7 @@ L_ir7935_1:
     cmp qword [rel l2s_vars + 1984], 2
     jne L_ir7935_4
 L_ir7935_3:
-    lea rsi, [rel S6901]
+    lea rsi, [rel S6902]
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
     test rax, rax
@@ -1075713,7 +1075868,7 @@ L_ir7935_31:
     test rsi, rsi
     je L_ir7935_9
 L_ir7935_8:
-    lea rsi, [rel S6894]
+    lea rsi, [rel S6895]
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
     test rax, rax
@@ -1075726,7 +1075881,7 @@ L_ir7935_32:
     test rcx, rcx
     je L_ir7935_32_1
 L_ir7935_13:
-    lea rsi, [rel S6895]
+    lea rsi, [rel S6896]
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
     test rax, rax
@@ -1075739,7 +1075894,7 @@ L_ir7935_18:
     cmp qword [rel l2s_vars + 1984], 2
     jne L_ir7935_21
 L_ir7935_20:
-    lea rsi, [rel S6901]
+    lea rsi, [rel S6902]
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
     test rax, rax
@@ -1075748,7 +1075903,7 @@ L_ir7935_21:
     cmp qword [rel l2s_vars + 1984], 2
     jge L_ir7935_21_1
 L_ir7935_25:
-    lea rsi, [rel S6895]
+    lea rsi, [rel S6896]
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
     test rax, rax
@@ -1076006,7 +1076161,7 @@ L_ir7937_2:
     mov rcx, [rel l2s_vars + 728]
     mov byte [rax + rcx], 39
     add qword [rel l2s_vars + 728], 1
-    lea rsi, [rel S6903]
+    lea rsi, [rel S6904]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1077403,8 +1077558,8 @@ L_ir7940_96:
     setne r11b
     movzx rsi, r11b
     and rsi, rcx
-    lea rcx, [rel S6895]
-    lea rdi, [rel S6894]
+    lea rcx, [rel S6896]
+    lea rdi, [rel S6895]
     mov r14, rdi
     cmovne r14, rcx
     mov rdi, 2
@@ -1077545,7 +1077700,7 @@ L_ir7940_100:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], r14w
     add qword [rel l2s_vars + 728], 2
-    lea rsi, [rel S6907]
+    lea rsi, [rel S6908]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1077869,7 +1078024,7 @@ L_ir7941_9:
     sete r11b
     movzx rbx, r11b
     and rbx, rcx
-    lea rsi, [rel S6894]
+    lea rsi, [rel S6895]
     mov [rsp + 48], rax
     mov rdi, 2
     call wr_tool_2don_2dpath_3f
@@ -1078103,7 +1078258,7 @@ L_ir7941_44:
     mov qword [rel lk_2dtbmode_global], 2
     call wr_tb_2dlink_2dargs
     mov qword [rel lk_2dtbmode_global], 0
-    lea rsi, [rel S6909]
+    lea rsi, [rel S6910]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1078145,7 +1078300,7 @@ L_ir7941_85:
     jmp L_ir7941_63
 L_ir7941_79:
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S6910]
+    lea rsi, [rel S6911]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1078208,7 +1078363,7 @@ L_ir7941_79:
     mov eax, 231
     syscall
 L_ir7941_81:
-    lea rbx, [rel S6911]
+    lea rbx, [rel S6912]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1078726,7 +1078881,7 @@ L_ir7974_14:
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov rbx, [rcx]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1078802,7 +1078957,7 @@ L_ir7974_25:
     xor ecx, ecx
     jmp L_ir7974_32
 L_ir7974_27:
-    lea rsi, [rel S6913]
+    lea rsi, [rel S6914]
     mov [r12 + 16], rcx
     mov [r12 + 8], rsi
     mov qword [r12 + 0], 7
@@ -1083202,7 +1083357,7 @@ L_ir8012_49:
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov rbx, [rcx]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1083278,7 +1083433,7 @@ L_ir8012_59:
     mov qword [rsp + 0], 0
     jmp L_ir8012_66
 L_ir8012_61:
-    lea rcx, [rel S6913]
+    lea rcx, [rel S6914]
     mov [r12 + 16], rbx
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 7
@@ -1083491,7 +1083646,7 @@ L_ir8012_96:
     add qword [rel l2s_vars + 160], 1
     add qword [rel l2s_vars + 16408], 1
 L_ir8012_102:
-    lea rsi, [rel S6936]
+    lea rsi, [rel S6937]
     mov [r12 + 16], rcx
     mov [r12 + 8], rsi
     mov qword [r12 + 0], 5
@@ -1083873,7 +1084028,7 @@ L_ir8014_13:
     mov r8, [rel l2s_vars + 152]
     mov byte [r8 + rdi], 10
     add qword [rel l2s_vars + 160], 1
-    lea rdi, [rel S6938]
+    lea rdi, [rel S6939]
     mov [r12 + 8], rsi
     mov [r12 + 0], rdi
     mov qword [r12 + -8], 6
@@ -1085064,7 +1085219,7 @@ L_ir8014_174:
     mov rdi, r14
     call wr_pf_2dcfi_2duleb
     call wr_pf_2dcfi_2dflush
-    lea rcx, [rel S6939]
+    lea rcx, [rel S6940]
     mov rdi, 9
     mov rsi, rcx
     call wr_put
@@ -1085075,7 +1085230,7 @@ L_ir8014_174:
     call wr_say
     mov rdi, 18
     call wr_pf_2dcfi_2dbyte
-    lea rsi, [rel S6940]
+    lea rsi, [rel S6941]
     mov rdi, 3
     call wr_dw_2dname_2dout
     call wr_pf_2dcfi_2dflush
@@ -1085086,12 +1085241,12 @@ L_ir8014_174:
     mov rdi, 23
     call wr_pf_2dcfi_2dbyte
     call wr_pf_2dcfi_2dflush
-    lea rsi, [rel S6941]
+    lea rsi, [rel S6942]
     mov rdi, 16
     call wr_put
     mov rdi, [rsp + 0]
     call wr_put_2ddec
-    lea rsi, [rel S6918]
+    lea rsi, [rel S6919]
     mov [rsp + 16], rsi
     mov rdi, 15
     call wr_say
@@ -1085122,7 +1085277,7 @@ L_ir8014_184:
     mov rdi, 24
     call wr_pf_2dcfi_2dbyte
     mov rdx, [rsp + 32]
-    lea r8, [rel S6936]
+    lea r8, [rel S6937]
     mov rdi, 5
     mov rsi, r8
     call wr_pm_2dget
@@ -1085413,7 +1085568,7 @@ L_ir8016_2:
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov rbx, [rcx]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1085529,7 +1085684,7 @@ L_ir8016_16:
     mov byte [rcx + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov rbx, [rcx]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1085607,7 +1085762,7 @@ L_ir8016_27:
     xor ebx, ebx
     jmp L_ir8016_34
 L_ir8016_29:
-    lea rcx, [rel S6913]
+    lea rcx, [rel S6914]
     mov [r12 + 16], rbx
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 7
@@ -1086354,7 +1086509,7 @@ L_ir8016_109:
     test rax, rax
     je L_ir8016_102
 L_ir8016_101:
-    lea rsi, [rel S6944]
+    lea rsi, [rel S6945]
     mov rdi, 16
     call wr_put
     mov rcx, [rsp + 24]
@@ -1086363,7 +1086518,7 @@ L_ir8016_101:
     add rsi, rcx
     mov rdi, rsi
     call wr_put_2ddec
-    lea rsi, [rel S6918]
+    lea rsi, [rel S6919]
     mov rdi, 15
     call wr_say
     mov rdi, [rsp + 32]
@@ -1089048,7 +1089203,7 @@ L_ir8034_jt11:
     dd L_ir8034_21 - L_ir8034_jt11, L_ir8034_63 - L_ir8034_jt11, L_ir8034_24 - L_ir8034_jt11, L_ir8034_27 - L_ir8034_jt11, L_ir8034_30 - L_ir8034_jt11, L_ir8034_33 - L_ir8034_jt11, L_ir8034_36 - L_ir8034_jt11, L_ir8034_39 - L_ir8034_jt11
     dd L_ir8034_42 - L_ir8034_jt11, L_ir8034_45 - L_ir8034_jt11, L_ir8034_48 - L_ir8034_jt11, L_ir8034_51 - L_ir8034_jt11, L_ir8034_54 - L_ir8034_jt11, L_ir8034_57 - L_ir8034_jt11, L_ir8034_60 - L_ir8034_jt11
 L_ir8034_21:
-    lea rsi, [rel S6919]
+    lea rsi, [rel S6920]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 25
@@ -1089064,7 +1089219,7 @@ L_ir8034_21:
 ;@
     jmp L_ir8034_89
 L_ir8034_24:
-    lea rsi, [rel S6920]
+    lea rsi, [rel S6921]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 23
@@ -1089074,7 +1089229,7 @@ L_ir8034_24:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6921]
+    lea rsi, [rel S6922]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 19
@@ -1089124,7 +1089279,7 @@ L_ir8034_24:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6922]
+    lea rsi, [rel S6923]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 19
@@ -1089201,7 +1089356,7 @@ L_ir8034_27:
 ;@
     jmp L_ir8034_89
 L_ir8034_30:
-    lea rsi, [rel S6925]
+    lea rsi, [rel S6926]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 25
@@ -1089266,7 +1089421,7 @@ L_ir8034_33:
 ;@
     jmp L_ir8034_89
 L_ir8034_36:
-    lea rsi, [rel S6927]
+    lea rsi, [rel S6928]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 26
@@ -1089282,22 +1089437,6 @@ L_ir8034_36:
 ;@
     jmp L_ir8034_89
 L_ir8034_39:
-    lea rsi, [rel S6928]
-    mov rdi, [rel l2s_vars + 160]
-    add rdi, qword [rel l2s_vars + 152]
-    mov rcx, 24
-    call wr_memmove
-    add qword [rel l2s_vars + 160], 24
-    mov rcx, [rel l2s_vars + 160]
-    mov rsi, [rel l2s_vars + 152]
-    mov byte [rsi + rcx], 10
-    add qword [rel l2s_vars + 160], 1
-;@
-    add rbx, -1
-    jne L_ir8034_3
-;@
-    jmp L_ir8034_89
-L_ir8034_42:
     lea rsi, [rel S6929]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1089313,13 +1089452,13 @@ L_ir8034_42:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_45:
+L_ir8034_42:
     lea rsi, [rel S6930]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
-    mov rcx, 25
+    mov rcx, 24
     call wr_memmove
-    add qword [rel l2s_vars + 160], 25
+    add qword [rel l2s_vars + 160], 24
     mov rcx, [rel l2s_vars + 160]
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
@@ -1089329,7 +1089468,7 @@ L_ir8034_45:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_48:
+L_ir8034_45:
     lea rsi, [rel S6931]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1089345,7 +1089484,7 @@ L_ir8034_48:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_51:
+L_ir8034_48:
     lea rsi, [rel S6932]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1089361,7 +1089500,7 @@ L_ir8034_51:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_54:
+L_ir8034_51:
     lea rsi, [rel S6933]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1089377,7 +1089516,7 @@ L_ir8034_54:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_57:
+L_ir8034_54:
     lea rsi, [rel S6934]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
@@ -1089393,8 +1089532,24 @@ L_ir8034_57:
     jne L_ir8034_3
 ;@
     jmp L_ir8034_89
-L_ir8034_60:
+L_ir8034_57:
     lea rsi, [rel S6935]
+    mov rdi, [rel l2s_vars + 160]
+    add rdi, qword [rel l2s_vars + 152]
+    mov rcx, 25
+    call wr_memmove
+    add qword [rel l2s_vars + 160], 25
+    mov rcx, [rel l2s_vars + 160]
+    mov rsi, [rel l2s_vars + 152]
+    mov byte [rsi + rcx], 10
+    add qword [rel l2s_vars + 160], 1
+;@
+    add rbx, -1
+    jne L_ir8034_3
+;@
+    jmp L_ir8034_89
+L_ir8034_60:
+    lea rsi, [rel S6936]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 26
@@ -1089410,7 +1089565,7 @@ L_ir8034_60:
 ;@
     jmp L_ir8034_89
 L_ir8034_63:
-    lea rsi, [rel S6924]
+    lea rsi, [rel S6925]
     mov rdi, 12
     call wr_put
     mov rcx, [rel l2s_vars + 160]
@@ -1091045,7 +1091200,7 @@ L_ir8078_11:
     mov rax, [rel l2s_vars + 152]
     mov [rax + r9], r8b
     add qword [rel l2s_vars + 160], 1
-    lea r8, [rel S6974]
+    lea r8, [rel S6975]
     mov r9, [rel l2s_vars + 160]
     mov rax, r9
     add rax, qword [rel l2s_vars + 152]
@@ -1091869,7 +1092024,7 @@ L_ir8078_74_1:
     jmp L_ir8078_77
 wr_rt_2dcrash_2dinstall:
 L_ir8079_0:
-    lea rsi, [rel S6978]
+    lea rsi, [rel S6979]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 1050
@@ -1091882,7 +1092037,7 @@ L_ir8079_0:
     ret
 wr_rt_2dcrash_2dhandler:
 L_ir8080_0:
-    lea rsi, [rel S6979]
+    lea rsi, [rel S6980]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 7001
@@ -1091908,7 +1092063,7 @@ L_ir8080_0:
     test rcx, rcx
     je L_ir8080_2
 L_ir8080_1:
-    lea rsi, [rel S6981]
+    lea rsi, [rel S6982]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 148
@@ -1091919,7 +1092074,7 @@ L_ir8080_1:
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
 L_ir8080_2:
-    lea rsi, [rel S6982]
+    lea rsi, [rel S6983]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 49
@@ -1091929,7 +1092084,7 @@ L_ir8080_2:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6983]
+    lea rsi, [rel S6984]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 1073
@@ -1091939,7 +1092094,7 @@ L_ir8080_2:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6984]
+    lea rsi, [rel S6985]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 1109
@@ -1091953,7 +1092108,7 @@ L_ir8080_2:
     test rcx, rcx
     je L_ir8080_4
 L_ir8080_3:
-    lea rsi, [rel S6985]
+    lea rsi, [rel S6986]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 142
@@ -1091964,7 +1092119,7 @@ L_ir8080_3:
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
 L_ir8080_4:
-    lea rsi, [rel S6986]
+    lea rsi, [rel S6987]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 5055
@@ -1091974,7 +1092129,7 @@ L_ir8080_4:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S6987]
+    lea rsi, [rel S6988]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 2277
@@ -1092708,108 +1092863,108 @@ L_ir8085_45:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rcx, [rel S6995]
-    lea rsi, [rel S6996]
+    lea rcx, [rel S6996]
+    lea rsi, [rel S6997]
     mov rdi, 28
     mov rdx, 10
     call wr_crash_2dtext
     lea rcx, [rel S1569]
-    lea rsi, [rel S6997]
+    lea rsi, [rel S6998]
     mov rdi, 9
     mov rdx, 2
     call wr_crash_2dtext
-    lea rcx, [rel S6998]
-    lea rsi, [rel S6999]
+    lea rcx, [rel S6999]
+    lea rsi, [rel S7000]
     mov rdi, 10
     mov rdx, 8
     call wr_crash_2dtext
-    lea rcx, [rel S7000]
-    lea rsi, [rel S7001]
+    lea rcx, [rel S7001]
+    lea rsi, [rel S7002]
     mov rdi, 16
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7002]
+    lea rcx, [rel S7003]
     lea rsi, [rel S847]
     mov rdi, 4
     mov rdx, 2
     call wr_crash_2dtext
-    lea rcx, [rel S7003]
+    lea rcx, [rel S7004]
     lea rsi, [rel S1403]
     mov rdi, 1
     mov rdx, 5
     call wr_crash_2dtext
-    lea rcx, [rel S7004]
-    lea rsi, [rel S7005]
+    lea rcx, [rel S7005]
+    lea rsi, [rel S7006]
     mov rdi, 15
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7006]
-    lea rsi, [rel S7007]
+    lea rcx, [rel S7007]
+    lea rsi, [rel S7008]
     mov rdi, 21
     mov rdx, 10
     call wr_crash_2dtext
-    lea rcx, [rel S7008]
-    lea rsi, [rel S7009]
+    lea rcx, [rel S7009]
+    lea rsi, [rel S7010]
     mov rdi, 18
     mov rdx, 4
     call wr_crash_2dtext
     lea rcx, [rel S5107]
-    lea rsi, [rel S7010]
+    lea rsi, [rel S7011]
     mov rdi, 18
     mov rdx, 5
     call wr_crash_2dtext
-    lea rcx, [rel S7011]
-    lea rsi, [rel S7012]
+    lea rcx, [rel S7012]
+    lea rsi, [rel S7013]
     mov rdi, 20
     mov rdx, 7
     call wr_crash_2dtext
-    lea rcx, [rel S7013]
-    lea rsi, [rel S7014]
+    lea rcx, [rel S7014]
+    lea rsi, [rel S7015]
     mov rdi, 16
     mov rdx, 3
     call wr_crash_2dtext
     lea rcx, [rel S1221]
-    lea rsi, [rel S7015]
+    lea rsi, [rel S7016]
     mov rdi, 18
     mov rdx, 4
     call wr_crash_2dtext
     lea rcx, [rel S2443]
-    lea rsi, [rel S7016]
+    lea rsi, [rel S7017]
     mov rdi, 19
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7017]
-    lea rsi, [rel S7018]
+    lea rcx, [rel S7018]
+    lea rsi, [rel S7019]
     mov rdi, 41
     mov rdx, 8
     call wr_crash_2dtext
-    lea rcx, [rel S7019]
-    lea rsi, [rel S7020]
+    lea rcx, [rel S7020]
+    lea rsi, [rel S7021]
     mov rdi, 55
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7021]
-    lea rsi, [rel S7022]
+    lea rcx, [rel S7022]
+    lea rsi, [rel S7023]
     mov rdi, 55
     mov rdx, 6
     call wr_crash_2dtext
-    lea rcx, [rel S7023]
-    lea rsi, [rel S7024]
+    lea rcx, [rel S7024]
+    lea rsi, [rel S7025]
     mov rdi, 33
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7025]
-    lea rsi, [rel S7026]
+    lea rcx, [rel S7026]
+    lea rsi, [rel S7027]
     mov rdi, 18
     mov rdx, 6
     call wr_crash_2dtext
-    lea rcx, [rel S7027]
-    lea rsi, [rel S7028]
+    lea rcx, [rel S7028]
+    lea rsi, [rel S7029]
     mov rdi, 37
     mov rdx, 7
     call wr_crash_2dtext
-    lea rcx, [rel S7029]
-    lea rsi, [rel S7030]
+    lea rcx, [rel S7030]
+    lea rsi, [rel S7031]
     mov rdi, 41
     mov rdx, 8
     call wr_crash_2dtext
@@ -1092819,26 +1092974,26 @@ L_ir8085_45:
     mov rdx, 4
     call wr_crash_2dtext
     lea rcx, [rel S4874]
-    lea rsi, [rel S7031]
+    lea rsi, [rel S7032]
     mov rdi, 7
     mov rdx, 5
     call wr_crash_2dtext
-    lea rcx, [rel S7032]
-    lea rsi, [rel S7033]
+    lea rcx, [rel S7033]
+    lea rsi, [rel S7034]
     mov rdi, 7
     mov rdx, 4
     call wr_crash_2dtext
-    lea rcx, [rel S7034]
-    lea rsi, [rel S7035]
+    lea rcx, [rel S7035]
+    lea rsi, [rel S7036]
     mov rdi, 11
     mov rdx, 5
     call wr_crash_2dtext
     lea rcx, [rel S1156]
-    lea rsi, [rel S7036]
+    lea rsi, [rel S7037]
     mov rdi, 13
     mov rdx, 5
     call wr_crash_2dtext
-    lea rcx, [rel S7037]
+    lea rcx, [rel S7038]
     lea rsi, [rel S1160]
     mov rdi, 5
     mov rdx, 4
@@ -1092848,12 +1093003,12 @@ L_ir8085_45:
     mov rdi, 6
     mov rdx, 5
     call wr_crash_2dtext
-    lea rcx, [rel S7038]
+    lea rcx, [rel S7039]
     lea rsi, [rel S2]
     mov rdi, 1
     mov rdx, 7
     call wr_crash_2dtext
-    lea rsi, [rel S7039]
+    lea rsi, [rel S7040]
     mov rdi, 95
     call wr_say
     lea rsi, [rel S3145]
@@ -1092876,7 +1093031,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7040]
+    lea rsi, [rel S7041]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 28
@@ -1092886,7 +1093041,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7041]
+    lea rsi, [rel S7042]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 25
@@ -1092896,7 +1093051,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7042]
+    lea rsi, [rel S7043]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 26
@@ -1092906,7 +1093061,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7043]
+    lea rsi, [rel S7044]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 23
@@ -1092916,7 +1093071,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7044]
+    lea rsi, [rel S7045]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 27
@@ -1092926,7 +1093081,7 @@ L_ir8086_0:
     mov rsi, [rel l2s_vars + 152]
     mov byte [rsi + rcx], 10
     add qword [rel l2s_vars + 160], 1
-    lea rsi, [rel S7045]
+    lea rsi, [rel S7046]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 22
@@ -1092946,7 +1093101,7 @@ L_ir8090_0:
     cmp r9, 10
     jle L_ir8090_0_1
 L_ir8090_1:
-    lea rdi, [rel S7050]
+    lea rdi, [rel S7051]
     mov rdx, 10
     mov rcx, 10
     mov rsi, r10
@@ -1093103,7 +1093258,7 @@ L_ir8093_3:
     je L_ir8093_7
 L_ir8093_6:
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7051]
+    lea rsi, [rel S7052]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1093224,7 +1093379,7 @@ L_ir8093_7:
     je L_ir8093_19
 L_ir8093_18:
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7052]
+    lea rsi, [rel S7053]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1093292,7 +1093447,7 @@ L_ir8093_25:
     cmp qword [rel l2s_vars + 4000], 8
     jle L_ir8093_25_1
 L_ir8093_26:
-    lea rdi, [rel S7053]
+    lea rdi, [rel S7054]
     mov rsi, [rel l2s_vars + 3992]
     mov rdx, 8
     mov rcx, 8
@@ -1093733,7 +1093888,7 @@ L_ir8094_91:
     add rsp, 72
     ret
 L_ir8094_1:
-    lea rbx, [rel S7056]
+    lea rbx, [rel S7057]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1093999,7 +1094154,7 @@ L_ir8094_58:
     sub r12, 88
     call w_fail_2dat
 L_ir8094_59:
-    lea rsi, [rel S7057]
+    lea rsi, [rel S7058]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1094130,7 +1094285,7 @@ L_ir8102_113:
     add rsp, 72
     ret
 L_ir8102_2:
-    lea r11, [rel S7046]
+    lea r11, [rel S7047]
     mov [rsp + 0], r11
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
@@ -1094266,7 +1094421,7 @@ L_ir8102_24:
     mov [r12 + -40], r11
     sub r12, 40
     call w_map_2dput
-    lea rsi, [rel S7065]
+    lea rsi, [rel S7066]
     mov [rsp + 32], rsi
     mov rdi, 24
     call wr_ct_2dalloc
@@ -1094316,7 +1094471,7 @@ L_ir8102_33:
     je L_ir8102_36
 L_ir8102_35:
     mov r10, [r9]
-    lea rax, [rel S7063]
+    lea rax, [rel S7064]
     cmp qword [r9 + 8], 10
 ;@
     jl L_ir8102_36
@@ -1094727,7 +1094882,7 @@ L_ir8102_64:
     ret
 L_ir8102_65:
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7059]
+    lea rsi, [rel S7060]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1094741,7 +1094896,7 @@ L_ir8102_65:
     mov r11, 7234315311538777709
     mov [rax + 6], r11
     add qword [rel l2s_vars + 728], 14
-    lea rsi, [rel S7060]
+    lea rsi, [rel S7061]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1094913,7 +1095068,7 @@ L_ir8103_7:
     cmp r10, 3
     je L_ir8103_9
 L_ir8103_10:
-    lea rcx, [rel S7049]
+    lea rcx, [rel S7050]
     lea rsi, [rel S5376]
     cmp r10, 5
     cmovne rcx, rsi
@@ -1094923,15 +1095078,15 @@ L_ir8103_10:
     cmove rsi, r15
     jmp L_ir8103_16
 L_ir8103_3:
-    lea rcx, [rel S7046]
+    lea rcx, [rel S7047]
     mov rsi, 14
     jmp L_ir8103_16
 L_ir8103_6:
-    lea rcx, [rel S7047]
+    lea rcx, [rel S7048]
     mov rsi, 15
     jmp L_ir8103_16
 L_ir8103_9:
-    lea rcx, [rel S7048]
+    lea rcx, [rel S7049]
     mov rsi, 15
 L_ir8103_16:
     mov [r12 + 8], rcx
@@ -1094983,7 +1095138,7 @@ L_ir8103_54:
     jmp L_ir8103_37
 L_ir8103_21:
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7066]
+    lea rsi, [rel S7067]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1094999,7 +1095154,7 @@ L_ir8103_27:
     cmp r10, 3
     je L_ir8103_29
 L_ir8103_30:
-    lea rcx, [rel S7049]
+    lea rcx, [rel S7050]
     lea rsi, [rel S5376]
     cmp r10, 5
     cmovne rcx, rsi
@@ -1095010,17 +1095165,17 @@ L_ir8103_30:
     mov rsi, rcx
     jmp L_ir8103_36
 L_ir8103_23:
-    lea rcx, [rel S7046]
+    lea rcx, [rel S7047]
     mov rsi, rcx
     mov r10, 14
     jmp L_ir8103_36
 L_ir8103_26:
-    lea rcx, [rel S7047]
+    lea rcx, [rel S7048]
     mov rsi, rcx
     mov r10, 15
     jmp L_ir8103_36
 L_ir8103_29:
-    lea rcx, [rel S7048]
+    lea rcx, [rel S7049]
     mov rsi, rcx
     mov r10, 15
 L_ir8103_36:
@@ -1095030,7 +1095185,7 @@ L_ir8103_36:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7067]
+    lea rsi, [rel S7068]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1095070,7 +1095225,7 @@ L_ir8103_36:
     call w_fail_2dat
 L_ir8103_37:
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7066]
+    lea rsi, [rel S7067]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1095086,7 +1095241,7 @@ L_ir8103_43:
     cmp r10, 3
     je L_ir8103_45
 L_ir8103_46:
-    lea rcx, [rel S7049]
+    lea rcx, [rel S7050]
     lea rsi, [rel S5376]
     cmp r10, 5
     cmovne rcx, rsi
@@ -1095097,17 +1095252,17 @@ L_ir8103_46:
     mov rsi, rcx
     jmp L_ir8103_52
 L_ir8103_39:
-    lea rcx, [rel S7046]
+    lea rcx, [rel S7047]
     mov rsi, rcx
     mov r10, 14
     jmp L_ir8103_52
 L_ir8103_42:
-    lea rcx, [rel S7047]
+    lea rcx, [rel S7048]
     mov rsi, rcx
     mov r10, 15
     jmp L_ir8103_52
 L_ir8103_45:
-    lea rcx, [rel S7048]
+    lea rcx, [rel S7049]
     mov rsi, rcx
     mov r10, 15
 L_ir8103_52:
@@ -1095117,7 +1095272,7 @@ L_ir8103_52:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7068]
+    lea rsi, [rel S7069]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1095203,7 +1095358,7 @@ L_ir8108_4:
     add qword [rbx + 32], 1
     mov rbx, [rel l2s_vars + 18208]
 L_ir8108_5:
-    lea rsi, [rel S7069]
+    lea rsi, [rel S7070]
     test rbx, rbx
     je L_ir8108_8
 L_ir8108_7:
@@ -1095225,7 +1095380,7 @@ L_ir8108_7:
 L_ir8108_8:
     call w_label_2dclash_2dcheck
     call wr_tr_2dout
-    lea rsi, [rel S7070]
+    lea rsi, [rel S7071]
     mov rbx, [rel l2s_vars + 18208]
     test rbx, rbx
     je L_ir8108_11
@@ -1095248,7 +1095403,7 @@ L_ir8108_10:
 L_ir8108_11:
     call w_rstack_2dcheck
     call wr_tr_2dout
-    lea rsi, [rel S7071]
+    lea rsi, [rel S7072]
     mov rbx, [rel l2s_vars + 18208]
     test rbx, rbx
     je L_ir8108_14
@@ -1095581,7 +1095736,7 @@ L_ir8109_0:
     cmp qword [rel l2s_vars + 2024], 0
     setg r11b
     movzx rbx, r11b
-    lea r14, [rel S7047]
+    lea r14, [rel S7048]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     je L_ir8109_2
@@ -1095989,7 +1096144,7 @@ L_ir8109_49:
     jmp L_ir8109_24
 L_ir8109_33:
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7075]
+    lea rsi, [rel S7076]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1096076,7 +1096231,7 @@ L_ir8111_3:
     cmovg rcx, r15
     sub rcx, r14
     lea r10, [rcx + rcx]
-    lea rcx, [rel S7073]
+    lea rcx, [rel S7074]
     lea rsi, [rel S2810]
     test r10, r10
     cmove rcx, rsi
@@ -1096203,7 +1096358,7 @@ L_ir8113_0:
     add rsp, 40
     ret
 L_ir8113_2:
-    lea rbx, [rel S7048]
+    lea rbx, [rel S7049]
     mov rcx, [rel l2s_vars + 1408]
     test rcx, rcx
     je L_ir8113_4
@@ -1096383,7 +1096538,7 @@ L_ir8113_37:
     je L_ir8113_40
 L_ir8113_39:
     mov r8, [rdi]
-    lea r9, [rel S7063]
+    lea r9, [rel S7064]
     cmp qword [rdi + 8], 10
 ;@
     jl L_ir8113_40
@@ -1097688,7 +1097843,7 @@ L_ir8124_7:
     je L_ir8124_10
 L_ir8124_9:
     mov r8, [rdi]
-    lea r9, [rel S7063]
+    lea r9, [rel S7064]
     cmp qword [rdi + 8], 10
 ;@
     jl L_ir8124_10
@@ -1098219,7 +1098374,7 @@ L_ir8133_7:
     je L_ir8133_10
 L_ir8133_9:
     mov rcx, [r10]
-    lea rax, [rel S7063]
+    lea rax, [rel S7064]
     cmp qword [r10 + 8], 10
 ;@
     jl L_ir8133_10
@@ -1099078,7 +1099233,7 @@ L_ir8139_12:
     test rcx, rcx
     je L_ir8139_14
 L_ir8139_13:
-    lea rcx, [rel S6936]
+    lea rcx, [rel S6937]
     mov r14, rcx
     mov rbx, 5
     jmp L_ir8139_15
@@ -1099207,7 +1099362,7 @@ L_ir8139_20:
     mov [r12 + -40], rbx
     sub r12, 40
     call w_map_2dput
-    lea rbx, [rel S7084]
+    lea rbx, [rel S7085]
     mov r15, [rsp + 0]
     mov rcx, [r15 + 80]
     test rcx, rcx
@@ -1099417,7 +1099572,7 @@ L_ir8143_4:
 L_ir8143_5:
     xor esi, esi
 L_ir8143_6:
-    lea rdi, [rel S6913]
+    lea rdi, [rel S6914]
     mov [r12 + 16], rsi
     mov [r12 + 8], rbx
     mov [r12 + 0], rdi
@@ -1099498,7 +1099653,7 @@ L_ir8143_9:
     test rax, rax
     je L_ir8143_11
 L_ir8143_10:
-    lea rsi, [rel S7084]
+    lea rsi, [rel S7085]
     lea rdi, [rel S2123]
     mov r11, [rsp + 8]
     mov [r12 + -8], r11
@@ -1099766,7 +1099921,7 @@ L_ir8143_29:
     mov rbx, [r13 + 8]
     mov rcx, [r13 + 0]
     add r13, 16
-    lea rsi, [rel S6936]
+    lea rsi, [rel S6937]
     mov [r12 + -8], rdi
     mov [r12 + -16], rsi
     mov qword [r12 + -24], 5
@@ -1099836,7 +1099991,7 @@ L_ir8143_32:
     mov rbx, [r13 + 8]
     mov rcx, [r13 + 0]
     add r13, 16
-    lea rsi, [rel S6938]
+    lea rsi, [rel S6939]
     mov r11, [rsp + 32]
     mov [r12 + -8], r11
     mov [r12 + -16], rsi
@@ -1099906,7 +1100061,7 @@ L_ir8143_37:
 ;@
     jmp L_ir8143_40
 L_ir8143_39:
-    lea rcx, [rel S7087]
+    lea rcx, [rel S7088]
     mov r11, [rsp + 32]
     mov [r12 + 16], r11
     mov [r12 + 8], rcx
@@ -1100214,7 +1100369,7 @@ L_ir8145_4:
     mov byte [rcx + r14 + 8], 0
     mov [rel l2s_vars + 728], rsi
     mov rbx, [rcx]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1100679,7 +1100834,7 @@ L_ir8145_19:
 ;@
     jg L_ir8145_1
 L_ir8145_2:
-    lea rbx, [rel S7086]
+    lea rbx, [rel S7087]
     mov rcx, 16
     mov rsi, rbx
     call wr_bucket
@@ -1100736,7 +1100891,7 @@ L_ir8145_39:
     mov [rbx + 8], r14
     mov [rsp + 24], rbx
 L_ir8145_44:
-    lea rcx, [rel S7088]
+    lea rcx, [rel S7089]
     mov r11, [rsp + 24]
     mov [r12 + -8], r11
     mov [r12 + -16], rcx
@@ -1101177,7 +1101332,7 @@ L_ir8147_25:
     mov rcx, rbx
     call wr_memmove
     add [rel l2s_vars + 728], rbx
-    lea rsi, [rel S7089]
+    lea rsi, [rel S7090]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1101753,7 +1101908,7 @@ L_ir8152_3:
     call w_map_2dput
     mov rdi, [rsp + 0]
     call wr_pm_2dplace
-    lea rsi, [rel S7078]
+    lea rsi, [rel S7079]
     mov [rsp + 40], rsi
     mov [rsp + 24], rax
     mov [rsp + 32], rdx
@@ -1102316,7 +1102471,7 @@ L_ir8152_70:
     add rbx, qword [rel pm_2dmk_global]
     je L_ir8152_70_1
 L_ir8152_72:
-    lea r14, [rel S7093]
+    lea r14, [rel S7094]
     mov rdi, 24
     call wr_ct_2dalloc
     mov qword [rax + 16], 0
@@ -1102760,7 +1102915,7 @@ L_ir8155_15:
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 2604
     add qword [rel l2s_vars + 728], 2
-    lea rcx, [rel S7096]
+    lea rcx, [rel S7097]
     mov [r12 + -8], rcx
     mov qword [r12 + -16], 5
     sub r12, 16
@@ -1102860,7 +1103015,7 @@ L_ir8155_26:
     mov rcx, [rel l2s_vars + 728]
     mov word [rax + rcx], 2604
     add qword [rel l2s_vars + 728], 2
-    lea rsi, [rel S7097]
+    lea rsi, [rel S7098]
     mov [rsp + 0], rsi
     call wr_pm_2dimports
     mov rcx, rax
@@ -1103802,14 +1103957,14 @@ L_ir8167_0:
     test rbx, rbx
     je L_ir8167_4
 L_ir8167_3:
-    lea rbx, [rel S7098]
+    lea rbx, [rel S7099]
     mov rsi, rbx
     mov rbx, 4
     jmp L_ir8167_5
 L_ir8167_4:
     mov rbx, [rel plg_2dlint_global]
-    lea rcx, [rel S7099]
-    lea rsi, [rel S7100]
+    lea rcx, [rel S7100]
+    lea rsi, [rel S7101]
     test rbx, rbx
     cmove rcx, rsi
     test rbx, rbx
@@ -1103997,14 +1104152,14 @@ L_ir8168_0:
     test rcx, rcx
     je L_ir8168_2
 L_ir8168_1:
-    lea rcx, [rel S7101]
+    lea rcx, [rel S7102]
     mov rsi, rcx
     mov r14, 24
     jmp L_ir8168_3
 L_ir8168_2:
     mov rcx, [rel plg_2dlint_global]
-    lea rsi, [rel S7102]
-    lea rdi, [rel S7103]
+    lea rsi, [rel S7103]
+    lea rdi, [rel S7104]
     test rcx, rcx
     cmove rsi, rdi
     test rcx, rcx
@@ -1104232,14 +1104387,14 @@ L_ir8169_8:
     test rcx, rcx
     je L_ir8169_11
 L_ir8169_10:
-    lea rcx, [rel S7098]
+    lea rcx, [rel S7099]
     mov rsi, rcx
     mov rbx, 5
     jmp L_ir8169_12
 L_ir8169_11:
     mov rcx, [rel plg_2dlint_global]
-    lea rsi, [rel S7099]
-    lea rdi, [rel S7100]
+    lea rsi, [rel S7100]
+    lea rdi, [rel S7101]
     test rcx, rcx
     cmove rsi, rdi
     test rcx, rcx
@@ -1104498,7 +1104653,7 @@ L_ir8171_2:
     mov [rel l2s_vars + 728], rcx
     mov qword [rel l2s_vars + 1432], 0
     mov rdi, [rdi]
-    lea rcx, [rel S7104]
+    lea rcx, [rel S7105]
     mov [r12 + 16], rbx
     mov [r12 + 8], rdi
     mov [r12 + 0], rcx
@@ -1104667,7 +1104822,7 @@ L_ir8171_18:
     add r13, 8
 L_ir8171_19:
     mov rdi, [rel l2s_vars + 728]
-    lea r8, [rel S7105]
+    lea r8, [rel S7106]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov [rsp + 40], rdi
@@ -1104917,7 +1105072,7 @@ L_ir8172_21:
     add rsp, 40
     ret
 L_ir8172_10:
-    lea rbx, [rel S7111]
+    lea rbx, [rel S7112]
     mov rcx, [rel l2s_vars + 24]
     mov rsi, [rel l2s_vars + 48]
     mov [r12 + 8], rbx
@@ -1104967,7 +1105122,7 @@ L_ir8178_10:
     call wr_find_2dname
     mov r10, rax
     mov rcx, [rel l2s_vars + 728]
-    lea rsi, [rel S7114]
+    lea rsi, [rel S7115]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1105067,8 +1105222,8 @@ L_ir8178_2:
     call wr_memmove
     add qword [rel l2s_vars + 728], 19
     mov rbx, [rel l2s_vars + 1720]
-    lea rcx, [rel S7112]
-    lea rsi, [rel S7113]
+    lea rcx, [rel S7113]
+    lea rsi, [rel S7114]
     test rbx, rbx
     cmovne rsi, rcx
     test rbx, rbx
@@ -1105327,7 +1105482,7 @@ L_ir8178_39:
     sub r12, 48
     call w_fail_2dat
 L_ir8178_43:
-    lea rsi, [rel S7115]
+    lea rsi, [rel S7116]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1105389,7 +1105544,7 @@ L_ir8178_46:
     sub r12, 48
     call w_fail_2dat
 L_ir8178_50:
-    lea rsi, [rel S7116]
+    lea rsi, [rel S7117]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1105485,8 +1105640,8 @@ L_ir8179_2:
     call wr_memmove
     add qword [rel l2s_vars + 728], 22
     mov rbx, [rel l2s_vars + 1720]
-    lea rcx, [rel S7112]
-    lea rsi, [rel S7113]
+    lea rcx, [rel S7113]
+    lea rsi, [rel S7114]
     test rbx, rbx
     cmovne rsi, rcx
     test rbx, rbx
@@ -1105598,8 +1105753,8 @@ L_ir8180_2:
     call wr_memmove
     add qword [rel l2s_vars + 728], 21
     mov rbx, [rel l2s_vars + 1720]
-    lea rcx, [rel S7112]
-    lea rsi, [rel S7113]
+    lea rcx, [rel S7113]
+    lea rsi, [rel S7114]
     test rbx, rbx
     cmovne rsi, rcx
     test rbx, rbx
@@ -1105669,7 +1105824,7 @@ L_ir8180_8:
     sub r12, 48
     call w_fail_2dat
 L_ir8180_9:
-    lea rbx, [rel S7117]
+    lea rbx, [rel S7118]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1105851,8 +1106006,8 @@ L_ir8181_2:
     call wr_memmove
     add qword [rel l2s_vars + 728], 21
     mov rbx, [rel l2s_vars + 1720]
-    lea rcx, [rel S7112]
-    lea rsi, [rel S7113]
+    lea rcx, [rel S7113]
+    lea rsi, [rel S7114]
     test rbx, rbx
     cmovne rsi, rcx
     test rbx, rbx
@@ -1106056,7 +1106211,7 @@ L_ir8181_35:
     sub r12, 64
     call w_fail_2dat
 L_ir8181_39:
-    lea rbx, [rel S7118]
+    lea rbx, [rel S7119]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1106087,7 +1106242,7 @@ L_ir8181_42:
     sub r12, 48
     call w_fail_2dat
 L_ir8181_43:
-    lea rbx, [rel S7119]
+    lea rbx, [rel S7120]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1106118,7 +1106273,7 @@ L_ir8181_46:
     sub r12, 48
     call w_fail_2dat
 L_ir8181_47:
-    lea rbx, [rel S7120]
+    lea rbx, [rel S7121]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1106149,7 +1106304,7 @@ L_ir8181_50:
     sub r12, 48
     call w_fail_2dat
 L_ir8181_62:
-    lea rbx, [rel S7121]
+    lea rbx, [rel S7122]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1106214,8 +1106369,8 @@ L_ir8182_2:
     call wr_memmove
     add qword [rel l2s_vars + 728], 23
     mov rbx, [rel l2s_vars + 1720]
-    lea rcx, [rel S7112]
-    lea rsi, [rel S7113]
+    lea rcx, [rel S7113]
+    lea rsi, [rel S7114]
     test rbx, rbx
     cmovne rsi, rcx
     test rbx, rbx
@@ -1106426,7 +1106581,7 @@ L_ir8183_9:
     add rsp, 16
     jmp w_cpush
 L_ir8183_4:
-    lea rbx, [rel S7122]
+    lea rbx, [rel S7123]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1109793,7 +1109948,7 @@ L_ir8207_0_1:
 w_bn_2dchildren:
     sub rsp, 32
 L_ir8208_0:
-    lea rbx, [rel S7125]
+    lea rbx, [rel S7126]
     mov rdi, 24
     call wr_ct_2dalloc
     mov r10, rax
@@ -1110004,7 +1110159,7 @@ w_bn_2dmatch:
     mov r15, [r12 + 0]
     mov [rsp + 0], r15
 L_ir8210_0:
-    lea r10, [rel S7125]
+    lea r10, [rel S7126]
     mov [rsp + 8], r10
     mov rdi, 24
     call wr_ct_2dalloc
@@ -1110439,7 +1110594,7 @@ L_ir8210_127:
     test rax, rax
     je L_ir8210_129
 L_ir8210_128:
-    lea rbx, [rel S7126]
+    lea rbx, [rel S7127]
     mov rcx, [rel bn_2dl_global]
     mov rsi, [rel bn_2di_global]
 ;@
@@ -1110950,7 +1111105,7 @@ L_ir8211_0:
     mov r10, [rcx]
     mov [rsp + 8], r10
     call w_bn_2dnames
-    lea r14, [rel S7125]
+    lea r14, [rel S7126]
     mov rdi, 24
     call wr_ct_2dalloc
     mov rcx, rax
@@ -1111970,7 +1112125,7 @@ L_ir8213_8:
     mov [r12 + -40], rdx
     sub r12, 40
     call w_map_2dput
-    lea r8, [rel S7125]
+    lea r8, [rel S7126]
     mov [rsp + 56], r8
     mov rdi, 24
     call wr_ct_2dalloc
@@ -1112556,7 +1112711,7 @@ L_ir8213_36:
     add rsp, 104
     jmp w_bn_2dflat
 L_ir8213_40:
-    lea rsi, [rel S7127]
+    lea rsi, [rel S7128]
     mov rdi, 5
     call wr_bn_2dnew
     lea rbx, [rel S1714]
@@ -1113226,7 +1113381,7 @@ L_ir8214_6:
     test rax, rax
     je L_ir8214_16
 L_ir8214_15:
-    lea rsi, [rel S7128]
+    lea rsi, [rel S7129]
     mov rdi, 5
     call wr_bn_2dnew
     lea rcx, [rel S1250]
@@ -1113266,7 +1113421,7 @@ L_ir8214_59:
     test rax, rax
     je L_ir8214_18
 L_ir8214_19:
-    lea rsi, [rel S7128]
+    lea rsi, [rel S7129]
     mov rdi, 5
     call wr_bn_2dnew
     mov rbx, rax
@@ -1113306,7 +1113461,7 @@ L_ir8214_20:
     test rax, rax
     je L_ir8214_21
 L_ir8214_22:
-    lea rsi, [rel S7128]
+    lea rsi, [rel S7129]
     mov rdi, 5
     call wr_bn_2dnew
     mov rdi, [rsp + 8]
@@ -1113331,7 +1113486,7 @@ L_ir8214_22:
     call wr_map_2dsput
     mov rax, [rsp + 16]
     movzx r14, byte [r14 + rbx - 2]
-    lea rbx, [rel S7129]
+    lea rbx, [rel S7130]
     lea rcx, [rel S1130]
     cmp r14, 45
     cmove rcx, rbx
@@ -1113364,7 +1113519,7 @@ L_ir8214_26:
     test rax, rax
     je L_ir8214_29
 L_ir8214_28:
-    lea rsi, [rel S7128]
+    lea rsi, [rel S7129]
     mov rdi, 5
     call wr_bn_2dnew
     lea rcx, [rel S1250]
@@ -1113381,7 +1113536,7 @@ L_ir8214_28:
     mov r8, rax
     call wr_map_2dsput
     mov rax, [rsp + 8]
-    lea rcx, [rel S7130]
+    lea rcx, [rel S7131]
     mov rdi, 1
     xor esi, esi
     mov rdx, 7
@@ -1113512,7 +1113667,7 @@ L_ir8214_41:
     cmp rbx, 3
     jne L_ir8214_44
 L_ir8214_43:
-    lea rbx, [rel S7125]
+    lea rbx, [rel S7126]
     mov [r12 + -8], rbx
     mov qword [r12 + -16], 8
     mov qword [r12 + -24], 2
@@ -1114505,7 +1114660,7 @@ L_ir8217_19:
     add r12, 8
     call w_bn_2dwrite
     mov rdi, [rsp + 0]
-    lea rbx, [rel S7125]
+    lea rbx, [rel S7126]
     mov r11, [rsp + 8]
     mov [r12 + -8], r11
     mov [r12 + -16], rdi
@@ -1114654,7 +1114809,7 @@ L_ir8217_59:
     call w_fail_2dat
     add r13, 8
 L_ir8217_22:
-    lea rsi, [rel S7132]
+    lea rsi, [rel S7133]
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -1115664,7 +1115819,7 @@ L_ir8223_25_1:
 w_lint_2dask_2dall:
     sub rsp, 24
 L_ir8227_0:
-    lea rbx, [rel S7133]
+    lea rbx, [rel S7134]
     mov r14, 127
     align 16
 L_ir8227_2:
@@ -1115900,7 +1116055,7 @@ L_ir8232_15:
 ;@
     jne L_ir8232_21
 L_ir8232_18:
-    lea r8, [rel S7078]
+    lea r8, [rel S7079]
     mov r10, [r10 + 8]
     mov [r12 + 24], r10
     mov [r12 + 16], r8
@@ -1116007,7 +1116162,7 @@ L_ir8232_17:
 L_ir8232_21:
     add r12, 8
 L_ir8232_22:
-    lea rcx, [rel S7136]
+    lea rcx, [rel S7137]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rsi, r11b
@@ -1116200,7 +1116355,7 @@ L_ir8234_19:
     mov r11, 4189025452468216443
     mov [r9 + rsi], r11
     add qword [rel l2s_vars + 160], 8
-    lea rsi, [rel S7078]
+    lea rsi, [rel S7079]
     mov [r12 + 0], r8
     mov [r12 + -8], rsi
     mov qword [r12 + -16], 4
@@ -1116544,7 +1116699,7 @@ L_ir8235_0:
     test rbx, rbx
     je L_ir8235_0_1
 L_ir8235_2:
-    lea rsi, [rel S7139]
+    lea rsi, [rel S7140]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov rcx, 21
@@ -1116593,7 +1116748,7 @@ L_ir8235_12:
     mov byte [rdi + rsi], 44
     add qword [rel l2s_vars + 160], 1
 L_ir8235_13:
-    lea rsi, [rel S7140]
+    lea rsi, [rel S7141]
     mov rdi, [rel l2s_vars + 160]
     add rdi, qword [rel l2s_vars + 152]
     mov [rsp + 8], rcx
@@ -1116601,7 +1116756,7 @@ L_ir8235_13:
     call wr_memmove
     mov rcx, [rsp + 8]
     add qword [rel l2s_vars + 160], 47
-    lea rsi, [rel S7078]
+    lea rsi, [rel S7079]
     mov [r12 + 0], rcx
     mov [r12 + -8], rsi
     mov qword [r12 + -16], 4
@@ -1117357,7 +1117512,7 @@ L_ir8245_75:
     mov r14, [r15 + 16]
     mov r11, [r14 + rax + 8]
     mov [rsp + 40], r11
-    lea rax, [rel S7078]
+    lea rax, [rel S7079]
     mov [r12 + 0], rbx
     mov [r12 + -8], r11
     mov [r12 + -16], rax
@@ -1118862,7 +1119017,7 @@ L_ir8247_20:
     add r13, 16
 L_ir8247_60:
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7142]
+    lea rsi, [rel S7143]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1118878,7 +1119033,7 @@ L_ir8247_60:
     mov rcx, rbx
     call wr_memmove
     add [rel l2s_vars + 728], rbx
-    lea rsi, [rel S7143]
+    lea rsi, [rel S7144]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1119412,7 +1119567,7 @@ L_ir8251_13:
     add rsp, 48
     ret
 L_ir8251_14:
-    lea rcx, [rel S7078]
+    lea rcx, [rel S7079]
     mov [r12 + 16], r9
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 4
@@ -1119630,7 +1119785,7 @@ L_ir8251_5:
     call wr_memmove
     mov r11, [rsp + 0]
     add [rel l2s_vars + 728], r11
-    lea rsi, [rel S7144]
+    lea rsi, [rel S7145]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1119941,7 +1120096,7 @@ L_ir8254_27:
     call w_fail_2dat
 L_ir8254_35:
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7145]
+    lea rsi, [rel S7146]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1119956,7 +1120111,7 @@ L_ir8254_35:
     mov rcx, r14
     call wr_memmove
     add [rel l2s_vars + 728], r14
-    lea rsi, [rel S7146]
+    lea rsi, [rel S7147]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1121969,7 +1122124,7 @@ L_ir8269_2:
     sub r12, 16
     jmp w_cpush
 L_ir8269_1:
-    lea rbx, [rel S7149]
+    lea rbx, [rel S7150]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1123496,7 +1123651,7 @@ L_ir8297_8_1:
 w_b_2ddef_2drepeats:
     sub rsp, 24
 L_ir8298_0:
-    lea rbx, [rel S7152]
+    lea rbx, [rel S7153]
     call wr_cpop
     mov r10, rax
     test r10, r10
@@ -1123950,7 +1124105,7 @@ L_ir8298_41:
     call w_fail_2dat
     add r13, 16
 L_ir8298_42:
-    lea rbx, [rel S7153]
+    lea rbx, [rel S7154]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rsi, r11b
@@ -1124879,7 +1125034,7 @@ L_ir8301_170:
     call w_map_2dput
     mov r10, [rsp + 8]
     mov r14, [rsp + 16]
-    lea rbx, [rel S7078]
+    lea rbx, [rel S7079]
     mov rdi, [r10 + 24]
     call wr_file_2dabs_2dpath
     mov rdi, rax
@@ -1124909,7 +1125064,7 @@ L_ir8301_171:
     call wr_map_2dmake
     mov rbx, rax
 L_ir8301_172:
-    lea r14, [rel S7148]
+    lea r14, [rel S7149]
     add r12, 16
     mov rdi, [rsp + 0]
     call wr_lint_2dnamed_2dby_2dhand_3f
@@ -1125217,7 +1125372,7 @@ L_ir8301_85:
     call w_fail_2dat
 L_ir8301_86:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7135]
+    lea rsi, [rel S7136]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1126508,7 +1126663,7 @@ L_ir8323_24:
     add rsp, 24
     ret
 L_ir8323_25:
-    lea rbx, [rel S7154]
+    lea rbx, [rel S7155]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1128235,7 +1128390,7 @@ L_ir8336_14:
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 32
     add qword [rel l2s_vars + 728], 1
-    lea rbx, [rel S7159]
+    lea rbx, [rel S7160]
     mov rdi, 14
     mov rsi, rbx
     call wr_fv_2dhelper
@@ -1128313,7 +1128468,7 @@ L_ir8336_jt18:
     dd L_ir8336_18_0 - L_ir8336_jt18, L_ir8336_20_0 - L_ir8336_jt18, L_ir8336_25 - L_ir8336_jt18, L_ir8336_28 - L_ir8336_jt18, L_ir8336_32 - L_ir8336_jt18, L_ir8336_35 - L_ir8336_jt18, L_ir8336_33_1 - L_ir8336_jt18, L_ir8336_33_1 - L_ir8336_jt18
     dd L_ir8336_28 - L_ir8336_jt18
 L_ir8336_25:
-    lea rsi, [rel S7160]
+    lea rsi, [rel S7161]
     mov rdi, 15
     call wr_fv_2dhelper
     mov qword [r12 + 0], 118
@@ -1128429,7 +1128584,7 @@ L_ir8337_3:
     je L_ir8337_5
 L_ir8337_4:
     mov qword [rel l2s_vars + 1432], 0
-    lea rbx, [rel S7161]
+    lea rbx, [rel S7162]
     mov [r12 + -8], rbx
     mov qword [r12 + -16], 8
     sub r12, 16
@@ -1128774,7 +1128929,7 @@ L_ir8342_15:
 ;@
     jne L_ir8342_18
 L_ir8342_17:
-    lea rdx, [rel S7162]
+    lea rdx, [rel S7163]
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, rax
     add rbx, qword [rel l2s_vars + 728]
@@ -1128832,7 +1128987,7 @@ L_ir8342_27:
     sete r11b
     movzx rsi, r11b
     mov r8, [rcx]
-    lea rdi, [rel S7063]
+    lea rdi, [rel S7064]
     cmp qword [rcx + 8], 10
 ;@
     jl L_ir8342_27_1
@@ -1128874,7 +1129029,7 @@ L_ir8342_34:
 ;@
     jmp L_ir8342_16
 L_ir8342_36:
-    lea rsi, [rel S7163]
+    lea rsi, [rel S7164]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1128895,7 +1129050,7 @@ L_ir8342_36:
     mov rcx, rbx
     call wr_memmove
     add [rel l2s_vars + 728], rbx
-    lea rsi, [rel S7164]
+    lea rsi, [rel S7165]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1128914,7 +1129069,7 @@ L_ir8342_21:
     mov rbx, rax
     mov r14, rdx
     mov r10, [rsp + 56]
-    lea rsi, [rel S7165]
+    lea rsi, [rel S7166]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1128943,7 +1129098,7 @@ L_ir8342_21:
     mov rsi, rbx
     call wr_memmove
     add [rel l2s_vars + 728], r14
-    lea rsi, [rel S7167]
+    lea rsi, [rel S7168]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1130853,7 +1131008,7 @@ L_ir8364_7:
     mov byte [rdi + r10 + 8], 0
     mov [rel l2s_vars + 728], rcx
     mov r9, [rdi]
-    lea r10, [rel S7086]
+    lea r10, [rel S7087]
     mov rcx, 16
     mov rsi, r10
     call wr_bucket
@@ -1130944,7 +1131099,7 @@ L_ir8364_17:
     add rsp, 64
     ret
 L_ir8364_19:
-    lea rcx, [rel S6913]
+    lea rcx, [rel S6914]
     mov [r12 + 16], rbx
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 7
@@ -1131145,7 +1131300,7 @@ L_ir8364_58:
 L_ir8364_59:
     mov rsi, [rsi]
     lea rax, [rel S15]
-    lea rdx, [rel S6936]
+    lea rdx, [rel S6937]
     mov [r12 + 16], r14
     mov [r12 + 8], rsi
     mov [r12 + 0], rax
@@ -1131371,7 +1131526,7 @@ L_ir8365_9:
     mov byte [rdi + r10 + 8], 0
     mov [rel l2s_vars + 728], rsi
     mov rbx, [rdi]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1131494,7 +1131649,7 @@ L_ir8365_23:
     mov byte [rsi + r10 + 8], 0
     mov [rel l2s_vars + 728], r14
     mov rbx, [rsi]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1131576,7 +1131731,7 @@ L_ir8365_34:
     xor ebx, ebx
     jmp L_ir8365_41
 L_ir8365_36:
-    lea rsi, [rel S6913]
+    lea rsi, [rel S6914]
     mov [r12 + 16], rbx
     mov [r12 + 8], rsi
     mov qword [r12 + 0], 7
@@ -1132038,7 +1132193,7 @@ L_ir8367_2:
     mov r10, 8
 L_ir8367_3:
     mov r8, [r8]
-    lea r14, [rel S6938]
+    lea r14, [rel S6939]
     mov [r12 + 16], r10
     mov [r12 + 8], r8
     mov [r12 + 0], rbx
@@ -1132365,7 +1132520,7 @@ L_ir8367_48:
     sub r12, 32
 L_ir8367_11:
     lea r8, [rel S15]
-    lea r9, [rel S6936]
+    lea r9, [rel S6937]
     mov [r12 + 32], rdi
     mov [r12 + 24], rsi
     mov [r12 + 16], rcx
@@ -1132639,7 +1132794,7 @@ L_ir8368_38:
     mov byte [r8 + r10 + 8], 0
     mov [rel l2s_vars + 728], rdi
     mov rbx, [r8]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1133549,7 +1133704,7 @@ L_ir8373_26:
     mov byte [rsi + r10 + 8], 0
     mov [rel l2s_vars + 728], rcx
     mov rbx, [rsi]
-    lea r9, [rel S7086]
+    lea r9, [rel S7087]
     mov rcx, 16
     mov rsi, r9
     call wr_bucket
@@ -1133635,7 +1133790,7 @@ L_ir8373_37:
     add rsp, 56
     ret
 L_ir8373_39:
-    lea rcx, [rel S6913]
+    lea rcx, [rel S6914]
     mov [r12 + 16], rbx
     mov [r12 + 8], rcx
     mov qword [r12 + 0], 7
@@ -1134506,7 +1134661,7 @@ L_ir8382_0:
     test rax, rax
     je L_ir8382_2
 L_ir8382_1:
-    lea rax, [rel S7172]
+    lea rax, [rel S7173]
     mov rdx, 9
     ret
 L_ir8382_2:
@@ -1136327,7 +1136482,7 @@ L_ir8406_6:
     cmp rcx, rbx
     jl L_ir8406_2
 L_ir8406_3:
-    lea rbx, [rel S7175]
+    lea rbx, [rel S7176]
     mov [rel l2s_vars + 32], rdi
     mov qword [rel l2s_vars + 40], 1
     mov rsi, [rel l2s_vars + 24]
@@ -1137182,7 +1137337,7 @@ L_ir8409_37:
 L_ir8409_39:
     add rax, rdx
     lea rsi, [rax - 5]
-    lea rdi, [rel S7178]
+    lea rdi, [rel S7179]
     mov rdx, 5
     mov rcx, 5
     call wr_s_3d
@@ -1137571,7 +1137726,7 @@ L_ir8411_70:
     add rsp, 88
     ret
 L_ir8411_53:
-    lea rbx, [rel S7179]
+    lea rbx, [rel S7180]
     mov [rel l2s_vars + 32], r9
     mov [rel l2s_vars + 40], r10
     mov rsi, [rel l2s_vars + 24]
@@ -1141595,7 +1141750,7 @@ L_ir8447_4:
     test rax, rax
     jl L_ir8447_37
 L_ir8447_36:
-    lea r8, [rel S7173]
+    lea r8, [rel S7174]
     mov r9, 5
     mov rcx, rbx
     mov rsi, r14
@@ -1141793,7 +1141948,7 @@ L_ir8447_25:
     add rsp, 24
     jmp w_b_2dstring_2dslice
 L_ir8447_38:
-    lea rbx, [rel S7174]
+    lea rbx, [rel S7175]
     cmp qword [rel l2s_vars + 1256], 0
     setg r11b
     movzx rcx, r11b
@@ -1142023,7 +1142178,7 @@ L_ir8465_0:
     cmp qword [rsi + r14 * 8], 0
     jne L_ir8465_10
 L_ir8465_1:
-    lea rdx, [rel S7182]
+    lea rdx, [rel S7183]
     mov [rsp + 0], rcx
     mov [rsp + 8], rsi
     mov rdi, 1073741824
@@ -1144430,7 +1144585,7 @@ L_ir8496_10:
     call wr_halloc
     mov [rel cd_2dibuf_global], rax
     mov qword [rel cd_2dibuf_2dn_global], 0
-    lea rdx, [rel S7183]
+    lea rdx, [rel S7184]
     mov rdi, 1073741824
     mov rsi, 9
     call wr_gt_2dmap_2dtry
@@ -1144452,7 +1144607,7 @@ L_ir8496_15:
     je L_ir8496_17
 L_ir8496_13:
     mov [rel cd_2dpoints_global], rcx
-    lea rdx, [rel S7184]
+    lea rdx, [rel S7185]
     mov rdi, 1073741824
     mov rsi, 9
     call wr_gt_2dmap_2dtry
@@ -1144474,7 +1144629,7 @@ L_ir8496_22:
     je L_ir8496_24
 L_ir8496_20:
     mov [rel cd_2dframes_global], rcx
-    lea rdx, [rel S7185]
+    lea rdx, [rel S7186]
     mov rdi, 1073741824
     mov rsi, 9
     call wr_gt_2dmap_2dtry
@@ -1144872,7 +1145027,7 @@ L_ir8503_3:
     mov rbx, rcx
     cmp rbx, r15
     cmovl rbx, r15
-    lea rdi, [rel S7189]
+    lea rdi, [rel S7190]
     mov rdx, 2
     mov rcx, r10
     mov rsi, r9
@@ -1144893,7 +1145048,7 @@ L_ir8503_7:
     mov rbx, 1
     jmp L_ir8503_11
 L_ir8503_10:
-    lea rdi, [rel S7186]
+    lea rdi, [rel S7187]
     mov rdx, 4
     mov rcx, rbx
     mov rsi, r14
@@ -1144903,7 +1145058,7 @@ L_ir8503_10:
     mov rbx, 2
     jmp L_ir8503_11
 L_ir8503_13:
-    lea rdi, [rel S7187]
+    lea rdi, [rel S7188]
     mov rdx, 6
     mov rcx, rbx
     mov rsi, r14
@@ -1144913,7 +1145068,7 @@ L_ir8503_13:
     mov rbx, 3
     jmp L_ir8503_11
 L_ir8503_15:
-    lea rdi, [rel S7188]
+    lea rdi, [rel S7189]
     mov rdx, 5
     mov rcx, rbx
     mov rsi, r14
@@ -1144998,7 +1145153,7 @@ L_ir8503_29:
     add rsp, 8
     ret
 L_ir8503_25:
-    lea rdi, [rel S7190]
+    lea rdi, [rel S7191]
     mov rdx, 6
     mov rcx, r10
     mov rsi, r9
@@ -1145956,7 +1146111,7 @@ L_ir8515_13:
     test rax, rax
     je L_ir8515_16
 L_ir8515_15:
-    lea rbx, [rel S7191]
+    lea rbx, [rel S7192]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rax
@@ -1146345,7 +1146500,7 @@ L_ir8521_6:
     test rax, rax
     je L_ir8521_8
 L_ir8521_7:
-    lea rbx, [rel S7191]
+    lea rbx, [rel S7192]
     mov [r12 + 0], rbx
     mov qword [r12 + -8], 10
     mov [r12 + -16], rax
@@ -1146688,7 +1146843,7 @@ L_ir8522_27:
     test rax, rax
     je L_ir8522_31
 L_ir8522_30:
-    lea rbx, [rel S7191]
+    lea rbx, [rel S7192]
     mov [r12 + -8], rbx
     mov qword [r12 + -16], 10
     mov [r12 + -24], rax
@@ -1146876,7 +1147031,7 @@ L_ir8523_2:
     ret
 L_ir8523_4:
     mov rdi, [rel l2s_vars + 728]
-    lea r8, [rel S7192]
+    lea r8, [rel S7193]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov [rsp + 24], rsi
@@ -1147318,7 +1147473,7 @@ L_ir8527_0:
     ret
 L_ir8527_2:
     mov rsi, [rel l2s_vars + 728]
-    lea rdi, [rel S7194]
+    lea rdi, [rel S7195]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov [rsp + 8], rsi
@@ -1148148,7 +1148303,7 @@ L_ir8531_78:
     add rsp, 32
     ret
 L_ir8531_80:
-    lea rsi, [rel S7200]
+    lea rsi, [rel S7201]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1148208,7 +1148363,7 @@ L_ir8531_88:
     add rsp, 32
     ret
 L_ir8531_89:
-    lea rsi, [rel S7201]
+    lea rsi, [rel S7202]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1150109,7 +1150264,7 @@ L_ir8548_46:
     mov rcx, [rel l2s_vars + 2288]
     mov r14, rcx
 L_ir8548_34:
-    lea rsi, [rel S7215]
+    lea rsi, [rel S7216]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1150324,7 +1150479,7 @@ L_ir8548_133:
     test rcx, rcx
     je L_ir8548_79
 L_ir8548_78:
-    lea rsi, [rel S7216]
+    lea rsi, [rel S7217]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1150611,7 +1150766,7 @@ L_ir8548_118:
     je L_ir8548_118_1
     mov r14, rax
 L_ir8548_121:
-    lea rsi, [rel S7218]
+    lea rsi, [rel S7219]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1150655,7 +1150810,7 @@ L_ir8548_126:
 L_ir8548_127:
     call wr_tb_2dudec
 L_ir8548_125:
-    lea rsi, [rel S7220]
+    lea rsi, [rel S7221]
     mov rdi, 7
     call wr_tb_2dappend
     mov rcx, [rel cd_2dxm_2dtok_global]
@@ -1150736,7 +1150891,7 @@ L_ir8551_0:
     test rax, rax
     jge L_ir8551_2
 L_ir8551_1:
-    lea rsi, [rel S7221]
+    lea rsi, [rel S7222]
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1150780,7 +1150935,7 @@ L_ir8551_9:
     mov rdi, r14
     mov rax, 3
     syscall
-    lea rsi, [rel S7222]
+    lea rsi, [rel S7223]
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1150857,7 +1151012,7 @@ L_ir8551_16:
     mov rbx, [r15]
     mov rsi, rbx
     and rsi, 127
-    lea rdi, [rel S7223]
+    lea rdi, [rel S7224]
     cmp rsi, 14
     cmovne rdi, r14
     mov rcx, [rcx]
@@ -1150867,8 +1151022,8 @@ L_ir8551_16:
     cmove rsi, r15
     movzx rbx, bx
     mov r14, [rel l2s_vars + 728]
-    lea rcx, [rel S7224]
-    lea r8, [rel S7225]
+    lea rcx, [rel S7225]
+    lea r8, [rel S7226]
     test rbx, rbx
     mov rbx, r8
     cmove rbx, rcx
@@ -1151745,7 +1151900,7 @@ L_ir8569_5:
     test rax, rax
     setne r11b
     or r9b, r11b
-    lea rdi, [rel S7226]
+    lea rdi, [rel S7227]
     mov rdx, 11
     mov rcx, [rsp + 8]
     mov rsi, [rsp + 16]
@@ -1152924,7 +1153079,7 @@ L_ir8575_2:
     test rax, rax
     je L_ir8575_2_1
 L_ir8575_4:
-    lea rdi, [rel S7228]
+    lea rdi, [rel S7229]
     mov rdx, 9
     mov rcx, r9
     mov rsi, r10
@@ -1153293,7 +1153448,7 @@ L_ir8575_54:
 ;@
     jne L_ir8575_41
 L_ir8575_56:
-    lea rdi, [rel S7227]
+    lea rdi, [rel S7228]
     mov rsi, r10
     sub rsi, rcx
 ;@
@@ -1153531,11 +1153686,11 @@ L_ir8578_3:
     lea rsi, [rel S15]
     xor edi, edi
     call wr_hint_2ddir
-    lea rsi, [rel S7100]
+    lea rsi, [rel S7101]
     mov rdi, 8
     call wr_hint_2ddir
     mov qword [rel hint_2dlarger_global], 1
-    lea rsi, [rel S7229]
+    lea rsi, [rel S7230]
     mov rdi, 8
     call wr_hint_2ddir
     mov r10, [rsp + 16]
@@ -1154419,7 +1154574,7 @@ L_ir8582_22:
     call wr_memmove
     mov r11, [rsp + 72]
     add [rel l2s_vars + 728], r11
-    lea rcx, [rel S7237]
+    lea rcx, [rel S7238]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1154511,7 +1154666,7 @@ L_ir8582_14:
     test rax, rax
     je L_ir8582_27
 L_ir8582_26:
-    lea rcx, [rel S7230]
+    lea rcx, [rel S7231]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1154861,7 +1155016,7 @@ L_ir8585_20:
     test rax, rax
     je L_ir8585_22
 L_ir8585_21:
-    lea rsi, [rel S7230]
+    lea rsi, [rel S7231]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1155125,7 +1155280,7 @@ L_ir8586_7:
     call wr_memmove
     mov r11, [rsp + 0]
     add [rel l2s_vars + 728], r11
-    lea rsi, [rel S7239]
+    lea rsi, [rel S7240]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1155227,7 +1155382,7 @@ L_ir8587_6:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7240]
+    lea rsi, [rel S7241]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1155875,27 +1156030,27 @@ L_ir8604_31:
     je L_ir8604_27
     jmp L_ir8604_32
 L_ir8604_3:
-    lea rbx, [rel S7242]
+    lea rbx, [rel S7243]
     mov r14, 124
     jmp L_ir8604_35
 L_ir8604_7:
-    lea rbx, [rel S7244]
+    lea rbx, [rel S7245]
     mov r14, 39
     jmp L_ir8604_35
 L_ir8604_11:
-    lea rbx, [rel S7246]
+    lea rbx, [rel S7247]
     mov r14, 38
     jmp L_ir8604_35
 L_ir8604_16:
-    lea rbx, [rel S7248]
+    lea rbx, [rel S7249]
     mov r14, 85
     jmp L_ir8604_35
 L_ir8604_21:
-    lea rbx, [rel S7250]
+    lea rbx, [rel S7251]
     mov r14, 95
     jmp L_ir8604_35
 L_ir8604_27:
-    lea rbx, [rel S7252]
+    lea rbx, [rel S7253]
     mov r14, 133
     jmp L_ir8604_35
 L_ir8604_32:
@@ -1155926,7 +1156081,7 @@ L_ir8604_37:
     cmp qword [rel l2s_vars + 40], 4
     jne L_ir8604_39
 L_ir8604_38:
-    lea rsi, [rel S7254]
+    lea rsi, [rel S7255]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1155970,7 +1156125,7 @@ L_ir8604_39:
     add rcx, 1
     mov [rel l2s_vars + 2104], rcx
     mov rbx, [rel l2s_vars + 728]
-    lea rsi, [rel S7255]
+    lea rsi, [rel S7256]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1156408,55 +1156563,55 @@ L_ir8610_43:
     je L_ir8610_39
     jmp L_ir8610_44
 L_ir8610_3:
-    lea rax, [rel S7257]
+    lea rax, [rel S7258]
     lea rcx, [rel S1040]
     mov rdx, 22
     mov rsi, 3
     ret
 L_ir8610_7:
-    lea rax, [rel S7258]
+    lea rax, [rel S7259]
     lea rcx, [rel S15]
     mov rdx, 59
     xor esi, esi
     ret
 L_ir8610_12:
-    lea rax, [rel S7259]
+    lea rax, [rel S7260]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
 L_ir8610_16:
-    lea rax, [rel S7259]
+    lea rax, [rel S7260]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
 L_ir8610_21:
-    lea rax, [rel S7259]
+    lea rax, [rel S7260]
     lea rcx, [rel S1040]
     mov rdx, 23
     mov rsi, 3
     ret
 L_ir8610_25:
-    lea rax, [rel S7262]
+    lea rax, [rel S7263]
     lea rcx, [rel S15]
     mov rdx, 60
     xor esi, esi
     ret
 L_ir8610_30:
-    lea rax, [rel S7264]
+    lea rax, [rel S7265]
     lea rcx, [rel S15]
     mov rdx, 62
     xor esi, esi
     ret
 L_ir8610_35:
-    lea rax, [rel S7265]
+    lea rax, [rel S7266]
     lea rcx, [rel S15]
     mov rdx, 42
     xor esi, esi
     ret
 L_ir8610_39:
-    lea rax, [rel S7265]
+    lea rax, [rel S7266]
     lea rcx, [rel S15]
     mov rdx, 42
     xor esi, esi
@@ -1156751,7 +1156906,7 @@ L_ir8612_17:
     test rax, rax
     je L_ir8612_18
 L_ir8612_19:
-    lea rax, [rel S7267]
+    lea rax, [rel S7268]
     lea rcx, [rel S15]
     mov rdx, 78
     xor esi, esi
@@ -1157122,7 +1157277,7 @@ L_ir8612_47:
     ret
 L_ir8612_52:
     lea rax, [rel S15]
-    lea rcx, [rel S7275]
+    lea rcx, [rel S7276]
     xor edx, edx
     mov rsi, 4
     add rsp, 24
@@ -1157131,7 +1157286,7 @@ L_ir8612_52:
     ret
 L_ir8612_56:
     lea rax, [rel S15]
-    lea rcx, [rel S7277]
+    lea rcx, [rel S7278]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157140,7 +1157295,7 @@ L_ir8612_56:
     ret
 L_ir8612_60:
     lea rax, [rel S15]
-    lea rcx, [rel S7279]
+    lea rcx, [rel S7280]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157149,7 +1157304,7 @@ L_ir8612_60:
     ret
 L_ir8612_64:
     lea rax, [rel S15]
-    lea rcx, [rel S7281]
+    lea rcx, [rel S7282]
     xor edx, edx
     mov rsi, 4
     add rsp, 24
@@ -1157158,7 +1157313,7 @@ L_ir8612_64:
     ret
 L_ir8612_69:
     lea rax, [rel S15]
-    lea rcx, [rel S7283]
+    lea rcx, [rel S7284]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157167,7 +1157322,7 @@ L_ir8612_69:
     ret
 L_ir8612_73:
     lea rax, [rel S15]
-    lea rcx, [rel S7285]
+    lea rcx, [rel S7286]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157176,7 +1157331,7 @@ L_ir8612_73:
     ret
 L_ir8612_77:
     lea rax, [rel S15]
-    lea rcx, [rel S7287]
+    lea rcx, [rel S7288]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157185,7 +1157340,7 @@ L_ir8612_77:
     ret
 L_ir8612_81:
     lea rax, [rel S15]
-    lea rcx, [rel S7289]
+    lea rcx, [rel S7290]
     xor edx, edx
     mov rsi, 3
     add rsp, 24
@@ -1157337,7 +1157492,7 @@ L_ir8612_153:
     pop rbx
     ret
 L_ir8612_158:
-    lea rax, [rel S7297]
+    lea rax, [rel S7298]
     lea rcx, [rel S3950]
     mov rdx, 27
     mov rsi, 1
@@ -1157346,7 +1157501,7 @@ L_ir8612_158:
     pop rbx
     ret
 L_ir8612_162:
-    lea rax, [rel S7298]
+    lea rax, [rel S7299]
     lea rcx, [rel S2328]
     mov rdx, 10
     mov rsi, 1
@@ -1157355,7 +1157510,7 @@ L_ir8612_162:
     pop rbx
     ret
 L_ir8612_167:
-    lea rax, [rel S7299]
+    lea rax, [rel S7300]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1157364,7 +1157519,7 @@ L_ir8612_167:
     pop rbx
     ret
 L_ir8612_171:
-    lea rax, [rel S7299]
+    lea rax, [rel S7300]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1157373,7 +1157528,7 @@ L_ir8612_171:
     pop rbx
     ret
 L_ir8612_175:
-    lea rax, [rel S7299]
+    lea rax, [rel S7300]
     lea rcx, [rel S2328]
     mov rdx, 15
     mov rsi, 1
@@ -1157382,7 +1157537,7 @@ L_ir8612_175:
     pop rbx
     ret
 L_ir8612_180:
-    lea rax, [rel S7300]
+    lea rax, [rel S7301]
     lea rcx, [rel S6228]
     mov rdx, 39
     mov rsi, 4
@@ -1157391,7 +1157546,7 @@ L_ir8612_180:
     pop rbx
     ret
 L_ir8612_184:
-    lea rax, [rel S7301]
+    lea rax, [rel S7302]
     lea rcx, [rel S6232]
     mov rdx, 25
     mov rsi, 4
@@ -1157400,8 +1157555,8 @@ L_ir8612_184:
     pop rbx
     ret
 L_ir8612_188:
-    lea rax, [rel S7302]
-    lea rcx, [rel S7303]
+    lea rax, [rel S7303]
+    lea rcx, [rel S7304]
     mov rdx, 25
     mov rsi, 9
     add rsp, 24
@@ -1157409,7 +1157564,7 @@ L_ir8612_188:
     pop rbx
     ret
 L_ir8612_192:
-    lea rax, [rel S7305]
+    lea rax, [rel S7306]
     lea rcx, [rel S15]
     mov rdx, 31
     xor esi, esi
@@ -1157418,7 +1157573,7 @@ L_ir8612_192:
     pop rbx
     ret
 L_ir8612_197:
-    lea rax, [rel S7257]
+    lea rax, [rel S7258]
     lea rcx, [rel S15]
     mov rdx, 22
     xor esi, esi
@@ -1157427,7 +1157582,7 @@ L_ir8612_197:
     pop rbx
     ret
 L_ir8612_201:
-    lea rax, [rel S7306]
+    lea rax, [rel S7307]
     lea rcx, [rel S15]
     mov rdx, 46
     xor esi, esi
@@ -1157436,8 +1157591,8 @@ L_ir8612_201:
     pop rbx
     ret
 L_ir8612_205:
-    lea rax, [rel S7306]
-    lea rcx, [rel S7307]
+    lea rax, [rel S7307]
+    lea rcx, [rel S7308]
     mov rdx, 46
     mov rsi, 1
     add rsp, 24
@@ -1157445,8 +1157600,8 @@ L_ir8612_205:
     pop rbx
     ret
 L_ir8612_209:
-    lea rax, [rel S7306]
-    lea rcx, [rel S7307]
+    lea rax, [rel S7307]
+    lea rcx, [rel S7308]
     mov rdx, 46
     mov rsi, 1
     add rsp, 24
@@ -1157582,7 +1157737,7 @@ L_ir8614_8:
 L_ir8614_7:
     mov rcx, r10
     sub rcx, rsi
-    lea rdi, [rel S7017]
+    lea rdi, [rel S7018]
     mov rdx, 8
     call wr_s_3d
     test rax, rax
@@ -1157852,35 +1158007,35 @@ L_ir8616_4_0:
     mov rdi, rsi
 L_ir8616_1:
     call wr_hab_2dsemi
-    lea rax, [rel S7309]
+    lea rax, [rel S7310]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
 L_ir8616_5:
-    lea rax, [rel S7309]
+    lea rax, [rel S7310]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
 L_ir8616_10:
-    lea rax, [rel S7309]
+    lea rax, [rel S7310]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
 L_ir8616_14:
-    lea rax, [rel S7309]
+    lea rax, [rel S7310]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
     pop rbx
     ret
 L_ir8616_18:
-    lea rax, [rel S7309]
+    lea rax, [rel S7310]
     lea rcx, [rel S1433]
     mov rdx, 37
     mov rsi, 4
@@ -1157892,7 +1158047,7 @@ L_ir8616_22:
     mov rsi, rbx
     call wr_find_2dname
     lea rcx, [rel S15]
-    lea rsi, [rel S7308]
+    lea rsi, [rel S7309]
     test rax, rax
     cmove rcx, rsi
     test rax, rax
@@ -1157910,7 +1158065,7 @@ L_ir8616_26:
     mov rsi, rbx
     call wr_find_2dname
     lea rcx, [rel S15]
-    lea rsi, [rel S7308]
+    lea rsi, [rel S7309]
     test rax, rax
     cmove rcx, rsi
     test rax, rax
@@ -1157923,7 +1158078,7 @@ L_ir8616_26:
     pop rbx
     ret
 L_ir8616_31:
-    lea rax, [rel S7313]
+    lea rax, [rel S7314]
     lea rcx, [rel S15]
     mov rdx, 40
     xor esi, esi
@@ -1157944,15 +1158099,15 @@ L_ir8616_40:
     pop rbx
     ret
 L_ir8616_45:
-    lea rax, [rel S7306]
-    lea rcx, [rel S7307]
+    lea rax, [rel S7307]
+    lea rcx, [rel S7308]
     mov rdx, 46
     mov rsi, 1
     pop rbx
     ret
 L_ir8616_49:
-    lea rax, [rel S7306]
-    lea rcx, [rel S7307]
+    lea rax, [rel S7307]
+    lea rcx, [rel S7308]
     mov rdx, 46
     mov rsi, 1
     pop rbx
@@ -1158411,9 +1158566,9 @@ L_ir8618_5:
     add rsp, 48
     ret
 L_ir8618_9:
-    lea rbx, [rel S7320]
+    lea rbx, [rel S7321]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158469,9 +1158624,9 @@ L_ir8618_9:
     add rsp, 48
     ret
 L_ir8618_14:
-    lea rbx, [rel S7323]
+    lea rbx, [rel S7324]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158527,9 +1158682,9 @@ L_ir8618_14:
     add rsp, 48
     ret
 L_ir8618_19:
-    lea rbx, [rel S7325]
+    lea rbx, [rel S7326]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158585,7 +1158740,7 @@ L_ir8618_19:
     add rsp, 48
     ret
 L_ir8618_24:
-    lea rbx, [rel S7328]
+    lea rbx, [rel S7329]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
@@ -1158599,9 +1158754,9 @@ L_ir8618_24:
     add rsp, 48
     ret
 L_ir8618_29:
-    lea rbx, [rel S7330]
+    lea rbx, [rel S7331]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158657,9 +1158812,9 @@ L_ir8618_29:
     add rsp, 48
     ret
 L_ir8618_34:
-    lea rbx, [rel S7333]
+    lea rbx, [rel S7334]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158715,9 +1158870,9 @@ L_ir8618_34:
     add rsp, 48
     ret
 L_ir8618_39:
-    lea rbx, [rel S7335]
+    lea rbx, [rel S7336]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158773,9 +1158928,9 @@ L_ir8618_39:
     add rsp, 48
     ret
 L_ir8618_44:
-    lea rbx, [rel S7337]
+    lea rbx, [rel S7338]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158831,9 +1158986,9 @@ L_ir8618_44:
     add rsp, 48
     ret
 L_ir8618_49:
-    lea rbx, [rel S7339]
+    lea rbx, [rel S7340]
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1158889,10 +1159044,10 @@ L_ir8618_49:
     add rsp, 48
     ret
 L_ir8618_53:
-    lea rbx, [rel S7341]
-    lea rcx, [rel S7383]
+    lea rbx, [rel S7342]
+    lea rcx, [rel S7384]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 7
     mov [r12 + -8], rcx
@@ -1158905,10 +1159060,10 @@ L_ir8618_53:
     add rsp, 48
     ret
 L_ir8618_58:
-    lea rbx, [rel S7343]
-    lea rcx, [rel S7383]
+    lea rbx, [rel S7344]
+    lea rcx, [rel S7384]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 12
     mov [r12 + -8], rcx
@@ -1158921,10 +1159076,10 @@ L_ir8618_58:
     add rsp, 48
     ret
 L_ir8618_63:
-    lea rbx, [rel S7345]
-    lea rcx, [rel S7383]
+    lea rbx, [rel S7346]
+    lea rcx, [rel S7384]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 7
     mov [r12 + -8], rcx
@@ -1158937,10 +1159092,10 @@ L_ir8618_63:
     add rsp, 48
     ret
 L_ir8618_68:
-    lea rbx, [rel S7347]
-    lea rcx, [rel S7383]
+    lea rbx, [rel S7348]
+    lea rcx, [rel S7384]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 12
     mov [r12 + -8], rcx
@@ -1158953,10 +1159108,10 @@ L_ir8618_68:
     add rsp, 48
     ret
 L_ir8618_73:
-    lea rbx, [rel S7349]
-    lea rcx, [rel S7384]
+    lea rbx, [rel S7350]
+    lea rcx, [rel S7385]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
     mov [r12 + -8], rcx
@@ -1158969,10 +1159124,10 @@ L_ir8618_73:
     add rsp, 48
     ret
 L_ir8618_77:
-    lea rbx, [rel S7351]
-    lea rcx, [rel S7384]
+    lea rbx, [rel S7352]
+    lea rcx, [rel S7385]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1158985,10 +1159140,10 @@ L_ir8618_77:
     add rsp, 48
     ret
 L_ir8618_82:
-    lea rbx, [rel S7353]
-    lea rcx, [rel S7383]
+    lea rbx, [rel S7354]
+    lea rcx, [rel S7384]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1159001,10 +1159156,10 @@ L_ir8618_82:
     add rsp, 48
     ret
 L_ir8618_87:
-    lea rbx, [rel S7355]
-    lea rcx, [rel S7384]
+    lea rbx, [rel S7356]
+    lea rcx, [rel S7385]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rcx
@@ -1159017,10 +1159172,10 @@ L_ir8618_87:
     add rsp, 48
     ret
 L_ir8618_92:
-    lea rbx, [rel S7357]
-    lea rcx, [rel S7384]
+    lea rbx, [rel S7358]
+    lea rcx, [rel S7385]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
     mov [r12 + -8], rcx
@@ -1159033,10 +1159188,10 @@ L_ir8618_92:
     add rsp, 48
     ret
 L_ir8618_97:
-    lea rbx, [rel S7359]
-    lea rcx, [rel S7384]
+    lea rbx, [rel S7360]
+    lea rcx, [rel S7385]
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 9
     mov [r12 + -8], rcx
@@ -1159049,10 +1159204,10 @@ L_ir8618_97:
     add rsp, 48
     ret
 L_ir8618_102:
-    lea rbx, [rel S7361]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7362]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rsi
@@ -1159065,10 +1159220,10 @@ L_ir8618_102:
     add rsp, 48
     ret
 L_ir8618_107:
-    lea rbx, [rel S7364]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7365]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 13
     mov [r12 + -8], rsi
@@ -1159081,10 +1159236,10 @@ L_ir8618_107:
     add rsp, 48
     ret
 L_ir8618_112:
-    lea rbx, [rel S7366]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7367]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 13
     mov [r12 + -8], rsi
@@ -1159097,10 +1159252,10 @@ L_ir8618_112:
     add rsp, 48
     ret
 L_ir8618_117:
-    lea rbx, [rel S7368]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7369]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 8
     mov [r12 + -8], rsi
@@ -1159113,10 +1159268,10 @@ L_ir8618_117:
     add rsp, 48
     ret
 L_ir8618_122:
-    lea rbx, [rel S7370]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7371]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rsi
@@ -1159129,10 +1159284,10 @@ L_ir8618_122:
     add rsp, 48
     ret
 L_ir8618_127:
-    lea rbx, [rel S7372]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7373]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 10
     mov [r12 + -8], rsi
@@ -1159145,10 +1159300,10 @@ L_ir8618_127:
     add rsp, 48
     ret
 L_ir8618_132:
-    lea rbx, [rel S7374]
-    lea rcx, [rel S7362]
+    lea rbx, [rel S7375]
+    lea rcx, [rel S7363]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 14
     mov [r12 + -8], rsi
@@ -1159161,10 +1159316,10 @@ L_ir8618_132:
     add rsp, 48
     ret
 L_ir8618_137:
-    lea rbx, [rel S7376]
-    lea rcx, [rel S7377]
+    lea rbx, [rel S7377]
+    lea rcx, [rel S7378]
     lea rsi, [rel S15]
-    lea rdi, [rel S7386]
+    lea rdi, [rel S7387]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 12
     mov [r12 + -8], rsi
@@ -1159177,7 +1159332,7 @@ L_ir8618_137:
     add rsp, 48
     ret
 L_ir8618_142:
-    lea rbx, [rel S7379]
+    lea rbx, [rel S7380]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 16
@@ -1159191,7 +1159346,7 @@ L_ir8618_142:
     add rsp, 48
     ret
 L_ir8618_147:
-    lea rbx, [rel S7381]
+    lea rbx, [rel S7382]
     lea rcx, [rel S15]
     mov [r12 + 8], rbx
     mov qword [r12 + 0], 17
@@ -1159234,7 +1159389,7 @@ L_ir8622_2:
     mov r9, [rsp + 8]
     add r9, [rsp + 0]
     lea r10, [r9 - 4]
-    lea rdi, [rel S7387]
+    lea rdi, [rel S7388]
     mov rdx, 4
     mov rcx, 4
     mov rsi, r10
@@ -1159362,9 +1159517,9 @@ L_ir8622_7:
     add rsp, 80
     ret
 L_ir8622_8:
-    lea rbx, [rel S7390]
+    lea rbx, [rel S7391]
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7382]
+    lea rsi, [rel S7383]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159421,7 +1159576,7 @@ L_ir8622_8:
     add rsp, 80
     ret
 L_ir8622_4:
-    lea rdi, [rel S7391]
+    lea rdi, [rel S7392]
     mov rdx, 4
     mov rcx, 4
     mov rsi, r10
@@ -1159434,7 +1159589,7 @@ L_ir8622_10:
     jmp L_ir8622_12
 L_ir8622_11:
     lea rsi, [r9 - 5]
-    lea rdi, [rel S7392]
+    lea rdi, [rel S7393]
     mov rdx, 5
     mov rcx, 5
     call wr_s_3d
@@ -1159571,8 +1159726,8 @@ L_ir8622_19:
     je L_ir8622_19_1
     mov rbx, 2
 L_ir8622_22:
-    lea rcx, [rel S7383]
-    lea rsi, [rel S7384]
+    lea rcx, [rel S7384]
+    lea rsi, [rel S7385]
     cmp rbx, 2
     cmovne rcx, rsi
     cmp rbx, 2
@@ -1159580,7 +1159735,7 @@ L_ir8622_22:
     mov r15, 10
     cmove rbx, r15
     lea rsi, [rel S15]
-    lea rdi, [rel S7385]
+    lea rdi, [rel S7386]
     mov r11, [rsp + 32]
     mov [r12 + 8], r11
     mov r11, [rsp + 0]
@@ -1159902,7 +1160057,7 @@ L_ir8625_2:
     call wr_memmove
     mov r11, [rsp + 16]
     add [rel l2s_vars + 728], r11
-    lea rsi, [rel S7394]
+    lea rsi, [rel S7395]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1159958,13 +1160113,13 @@ L_ir8625_3:
     test rax, rax
     je L_ir8625_6
 L_ir8625_5:
-    lea rcx, [rel S7396]
+    lea rcx, [rel S7397]
     mov rsi, rcx
     mov r14, 25
     jmp L_ir8625_7
 L_ir8625_6:
-    lea rcx, [rel S7397]
-    lea rsi, [rel S7398]
+    lea rcx, [rel S7398]
+    lea rsi, [rel S7399]
     mov r11, [rsp + 64]
     test r11, r11
     cmove rcx, rsi
@@ -1160281,7 +1160436,7 @@ L_ir8627_14:
     mov [rax + rsi], cl
     add qword [rel l2s_vars + 728], 1
 L_ir8627_10:
-    lea rsi, [rel S7400]
+    lea rsi, [rel S7401]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1160709,7 +1160864,7 @@ L_ir8629_9:
     mov rsi, [rsp + 40]
     jmp L_ir8629_17
 L_ir8629_4:
-    lea rbx, [rel S7403]
+    lea rbx, [rel S7404]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1160870,7 +1161025,7 @@ L_ir8629_29:
     mov rsi, rbx
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rbx, [rel S7404]
+    lea rbx, [rel S7405]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1161208,7 +1161363,7 @@ L_ir8631_6:
     pop rbx
     ret
 L_ir8631_17:
-    lea rdi, [rel S7405]
+    lea rdi, [rel S7406]
     mov rdx, 2
     mov rcx, 2
     mov rsi, r14
@@ -1163783,8 +1163938,8 @@ L_ir8648_38:
     jg L_ir8648_34
 L_ir8648_35:
     add r8, r9
-    lea r9, [rel S7407]
-    lea rax, [rel S7408]
+    lea r9, [rel S7408]
+    lea rax, [rel S7409]
     mov r11, [rsp + 8]
     test r11, r11
     mov rdx, rax
@@ -1163973,7 +1164128,7 @@ L_ir8648_107:
     mov rdi, rbx
     mov rsi, 3
     call wr_fix_2das_2b
-    lea rsi, [rel S7409]
+    lea rsi, [rel S7410]
     mov rcx, 6
     call wr_find_2dname
     test rax, rax
@@ -1163989,7 +1164144,7 @@ L_ir8648_108:
     lea rsi, [rax + 8]
     mov rdi, [rax]
     call wr_import_2dplace
-    lea rdx, [rel S7410]
+    lea rdx, [rel S7411]
     mov rdi, rbx
     mov rsi, 24
     xor ecx, ecx
@@ -1164322,7 +1164477,7 @@ L_ir8652_12:
     mov byte [rax + rsi], 96
     add qword [rel l2s_vars + 728], 1
 L_ir8652_9:
-    lea rsi, [rel S7412]
+    lea rsi, [rel S7413]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1164343,7 +1164498,7 @@ L_ir8652_9:
     mov rcx, r10
     call wr_memmove
     add [rel l2s_vars + 728], r10
-    lea rsi, [rel S7413]
+    lea rsi, [rel S7414]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1164362,8 +1164517,8 @@ L_ir8652_17:
     mov [rax + 7], r11
     add qword [rel l2s_vars + 728], 15
 L_ir8652_18:
-    lea rbx, [rel S7415]
-    lea rsi, [rel S7416]
+    lea rbx, [rel S7416]
+    lea rsi, [rel S7417]
     test r14, r14
     cmovne rsi, rbx
     test r14, r14
@@ -1164376,7 +1164531,7 @@ L_ir8652_18:
     mov rcx, r14
     call wr_memmove
     add [rel l2s_vars + 728], r14
-    lea rsi, [rel S7417]
+    lea rsi, [rel S7418]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1165006,7 +1165161,7 @@ L_ir8666_0:
     cmp qword [r8 + 112], 0
     je L_ir8666_0_1
 L_ir8666_2:
-    lea rdi, [rel S7419]
+    lea rdi, [rel S7420]
     mov rsi, 2621440
     xor edx, edx
     mov rax, 2
@@ -1165247,7 +1165402,7 @@ L_ir8672_0:
     mov r11, [rsp + 0]
     add r11, 4304
     mov [rsp + 8], r11
-    lea rdi, [rel S7420]
+    lea rdi, [rel S7421]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1165404,7 +1165559,7 @@ L_ir8672_27:
     mov rsi, rbx
     call wr_s_3d
     mov r8, rax
-    lea rax, [rel S7421]
+    lea rax, [rel S7422]
     mov [rsp + 72], r8
     mov rdx, 6
     mov rdi, rax
@@ -1165439,7 +1165594,7 @@ L_ir8672_30:
     mov rcx, 2
     mov rsi, rbx
     call wr_s_3d
-    lea rdx, [rel S7422]
+    lea rdx, [rel S7423]
     mov [rsp + 80], rax
     mov rdi, rdx
     mov rcx, r9
@@ -1165641,7 +1165796,7 @@ L_ir8672_48:
     test r8, r8
     setne r11b
     and sil, r11b
-    lea r8, [rel S7423]
+    lea r8, [rel S7424]
     mov [rsp + 40], rsi
     mov rdx, 6
     mov rdi, r8
@@ -1165653,7 +1165808,7 @@ L_ir8672_48:
     sete r11b
     mov r9, rsi
     and r9b, r11b
-    lea rsi, [rel S7424]
+    lea rsi, [rel S7425]
     mov rdx, 6
     mov rdi, rsi
     mov rcx, 6
@@ -1165823,7 +1165978,7 @@ L_ir8674_3:
     mov rsi, 65536
     mov rdx, [rsp + 8]
     call wr_fill_2dbytes
-    lea rdi, [rel S7425]
+    lea rdi, [rel S7426]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1165850,7 +1166005,7 @@ L_ir8674_16:
     mov rcx, rsi
     cmp rcx, r15
     cmovl rcx, r15
-    lea rdx, [rel S7426]
+    lea rdx, [rel S7427]
     xor edi, edi
     mov rsi, 8
     mov r8, [rsp + 8]
@@ -1166226,7 +1166381,7 @@ L_ir8676_9:
     add r10, -1
     jne L_ir8676_3
 L_ir8676_4:
-    lea rdi, [rel S7427]
+    lea rdi, [rel S7428]
     lea rsi, [r8 + 208]
     mov rdx, 4096
     mov rax, 89
@@ -1166241,7 +1166396,7 @@ L_ir8676_4:
     mov rax, 2
     syscall
     mov [r8 + 56], rax
-    lea rdi, [rel S7428]
+    lea rdi, [rel S7429]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1166373,7 +1166528,7 @@ wr_im_2dexe:
     push rbx
     push r14
 L_ir8678_0:
-    lea rdi, [rel S7427]
+    lea rdi, [rel S7428]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1166502,7 +1166657,7 @@ L_ir8681_11:
     mov rsi, rbx
 L_ir8681_12:
     lea rbx, [rel S3916]
-    lea r14, [rel S7430]
+    lea r14, [rel S7431]
     mov rcx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1166733,7 +1166888,7 @@ L_ir8682_3:
     mov rdi, r14
     mov rax, 3
     syscall
-    lea rdx, [rel S7432]
+    lea rdx, [rel S7433]
     xor eax, eax
     mov rcx, 22
     add rsp, 16
@@ -1166762,7 +1166917,7 @@ L_ir8682_5:
     mov rdi, r14
     mov rax, 3
     syscall
-    lea rdx, [rel S7433]
+    lea rdx, [rel S7434]
     xor eax, eax
     mov rcx, 9
     add rsp, 16
@@ -1166843,7 +1166998,7 @@ L_ir8683_0:
     cmp [rdi], r11
     je L_ir8683_2
 L_ir8683_1:
-    lea rax, [rel S7432]
+    lea rax, [rel S7433]
     mov rdx, 22
     ret
 L_ir8683_2:
@@ -1166853,21 +1167008,21 @@ L_ir8683_17:
     cmp rsi, 4096
     jge L_ir8683_4
 L_ir8683_3:
-    lea rax, [rel S7434]
+    lea rax, [rel S7435]
     mov rdx, 25
     ret
 L_ir8683_4:
     cmp qword [rdi + 8], 1
     je L_ir8683_6
 L_ir8683_5:
-    lea rax, [rel S7435]
+    lea rax, [rel S7436]
     mov rdx, 31
     ret
 L_ir8683_6:
     cmp [rdi + 32], rsi
     je L_ir8683_8
 L_ir8683_7:
-    lea rax, [rel S7436]
+    lea rax, [rel S7437]
     mov rdx, 48
     ret
 L_ir8683_8:
@@ -1166887,7 +1167042,7 @@ L_ir8683_8:
     cmp rax, r8
     je L_ir8683_10
 L_ir8683_9:
-    lea rax, [rel S7437]
+    lea rax, [rel S7438]
     mov rdx, 37
     ret
 L_ir8683_10:
@@ -1166920,7 +1167075,7 @@ L_ir8683_18:
     pop rbx
     ret
 L_ir8683_16:
-    lea rax, [rel S7438]
+    lea rax, [rel S7439]
     mov rdx, 61
     pop rbx
     ret
@@ -1167151,7 +1167306,7 @@ L_ir8688_7:
     syscall
     lea r11, [rel S1401]
     mov [rsp + 0], r11
-    lea r10, [rel S7440]
+    lea r10, [rel S7441]
     mov [rsp + 16], r10
     mov rcx, [rel rp_2ddefs_2dn_global]
     mov rsi, [rel rp_2dimports_2dn_global]
@@ -1167526,7 +1167681,7 @@ L_ir8688_53:
     je L_ir8688_55
 L_ir8688_54:
     lea rcx, [rel S1400]
-    lea r14, [rel S7441]
+    lea r14, [rel S7442]
     mov rdi, [rel l2s_vars + 14816]
     cmp qword [rdi + 32], 0
     je L_ir8688_58
@@ -1168269,7 +1168424,7 @@ L_ir8697_8:
     lea rdi, [r10 + 8200]
     mov rcx, rbx
     call wr_memmove
-    lea r8, [rel S7427]
+    lea r8, [rel S7428]
     add r10, 4096
     mov rdi, r8
     mov rsi, r10
@@ -1168383,7 +1168538,7 @@ L_ir8698_27:
 L_ir8698_28:
     add r12, 8
     call wr_im_2dtried
-    lea rbx, [rel S7445]
+    lea rbx, [rel S7446]
     mov [rsp + 16], r14
     mov [rsp + 0], rbx
     ; extern sys_argc (defined by the runtime)
@@ -1168600,7 +1168755,7 @@ L_ir8698_75:
     sub r12, 8
 L_ir8698_66:
     call wr_im_2dagain
-    lea rcx, [rel S7443]
+    lea rcx, [rel S7444]
     mov r8, rcx
     mov r9, 27
 L_ir8698_63:
@@ -1168644,7 +1168799,7 @@ L_ir8698_80:
     jmp L_ir8698_27
 L_ir8698_1:
     call wr_im_2dtried
-    lea rsi, [rel S7427]
+    lea rsi, [rel S7428]
     mov rdi, [rel l2s_image]
     call wr_im_2dload
     test rax, rax
@@ -1168715,20 +1168870,20 @@ L_ir8698_16:
     call w_im_2dresume
 L_ir8698_7:
     call wr_im_2dagain
-    lea rbx, [rel S7443]
+    lea rbx, [rel S7444]
     mov rcx, rbx
     mov rdx, 27
 L_ir8698_4:
-    lea r9, [rel S7444]
+    lea r9, [rel S7445]
     lea rsi, [rel S15]
     xor edi, edi
     mov r8, 27
     call wr_im_2ddie
 L_ir8698_60:
-    lea r9, [rel S7446]
+    lea r9, [rel S7447]
     mov rsi, r14
     call wr_strlen
-    lea rsi, [rel S7447]
+    lea rsi, [rel S7448]
     mov rdi, 25
     mov rdx, rax
     mov rcx, r14
@@ -1168982,7 +1169137,7 @@ L_ir8702_14:
     mov rax, 89
     syscall
     mov r8, rax
-    lea rdi, [rel S7427]
+    lea rdi, [rel S7428]
     lea r10, [r9 + 4096]
     mov rsi, r10
     mov rdx, 4096
@@ -1169082,7 +1169237,7 @@ L_ir8703_5:
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
 L_ir8703_6:
-    lea rsi, [rel S7452]
+    lea rsi, [rel S7453]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1169223,7 +1169378,7 @@ L_ir8703_34:
     mov word [rax + rcx], 8236
     add qword [rel l2s_vars + 728], 2
 L_ir8703_35:
-    lea rcx, [rel S7454]
+    lea rcx, [rel S7455]
     mov rsi, rcx
     mov rbx, 12
 ;@
@@ -1169385,7 +1169540,7 @@ L_ir8704_0:
     mov r11, [rsp + 16]
     mov [r12 + -8], r11
     lea rcx, [rel S891]
-    lea rsi, [rel S7455]
+    lea rsi, [rel S7456]
     cmp r8, 2
     mov r11, rsi
     cmove r11, rcx
@@ -1170162,7 +1170317,7 @@ L_ir8706_4:
     jge L_ir8706_6
 L_ir8706_5:
     lea rcx, [rel S891]
-    lea rsi, [rel S7455]
+    lea rsi, [rel S7456]
     cmp r14, 2
     mov rbx, rsi
     cmove rbx, rcx
@@ -1170348,7 +1170503,7 @@ L_ir8708_0:
     jne L_ir8708_2
 L_ir8708_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7456]
+    lea rbx, [rel S7457]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
     je L_ir8708_5
@@ -1170405,7 +1170560,7 @@ L_ir8708_9:
     test rax, rax
     je L_ir8708_13
 L_ir8708_12:
-    lea rbx, [rel S7457]
+    lea rbx, [rel S7458]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1170557,7 +1170712,7 @@ L_ir8708_30:
     test rsi, rsi
     jne L_ir8708_24
 L_ir8708_31:
-    lea r10, [rel S7458]
+    lea r10, [rel S7459]
     mov rbx, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1171049,7 +1171204,7 @@ L_ir8708_81:
     cmp [rel l2s_vars + 728], rsi
     jne L_ir8708_83
 L_ir8708_82:
-    lea r8, [rel S7439]
+    lea r8, [rel S7440]
     mov rdi, 15
     mov rsi, r8
     call wr_tb_2dappend
@@ -1171065,7 +1171220,7 @@ L_ir8708_83:
     call wr_tb_2dappend
     mov rdi, [rsp + 24]
     lea rsi, [rel S1400]
-    lea rbx, [rel S7459]
+    lea rbx, [rel S7460]
     mov [rsp + 0], rsi
     call wr_tb_2dtake
     mov rsi, [rsp + 0]
@@ -1171089,7 +1171244,7 @@ L_ir8708_83:
     test rcx, rcx
     je L_ir8708_83_1
 L_ir8708_84:
-    lea rdi, [rel S7460]
+    lea rdi, [rel S7461]
     mov [r12 + -8], rsi
     mov qword [r12 + -16], 4
     mov [r12 + -24], rdi
@@ -1171125,7 +1171280,7 @@ L_ir8709_0:
     sub rsp, 40
 L_ir8709_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7461]
+    lea rbx, [rel S7462]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
     je L_ir8709_5
@@ -1171280,7 +1171435,7 @@ L_ir8709_10:
     mov rdi, rax
     mov rax, 11
     syscall
-    lea rcx, [rel S7445]
+    lea rcx, [rel S7446]
     mov rdi, [rsp + 0]
     mov rsi, r14
     mov rdx, 12
@@ -1171907,7 +1172062,7 @@ L_ir8712_0:
     jne L_ir8712_2
 L_ir8712_1:
     lea rsi, [rel S3916]
-    lea rbx, [rel S7463]
+    lea rbx, [rel S7464]
     mov rcx, [rel l2s_vars + 14816]
     cmp qword [rcx + 32], 0
     je L_ir8712_5
@@ -1171983,7 +1172138,7 @@ L_ir8712_11:
     test rax, rax
     je L_ir8712_15
 L_ir8712_14:
-    lea r10, [rel S7457]
+    lea r10, [rel S7458]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1172146,7 +1172301,7 @@ L_ir8712_52:
     cmp rbx, 7
     jne L_ir8712_31
 L_ir8712_30:
-    lea rbx, [rel S7464]
+    lea rbx, [rel S7465]
     mov r14, [rel l2s_vars + 728]
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
@@ -1173831,7 +1173986,7 @@ L_ir8723_8:
     shl rcx, 3
     mov rsi, rbx
     call wr_memmove
-    lea r8, [rel S7427]
+    lea r8, [rel S7428]
     add r10, 4096
     mov rdi, r8
     mov rsi, r10
@@ -1173926,7 +1174081,7 @@ L_ir8725_2:
     test rcx, rcx
     je L_ir8725_2_1
 L_ir8725_4:
-    lea rsi, [rel S7469]
+    lea rsi, [rel S7470]
     mov [rsp + 0], rsi
     sub r12, 16
     ; extern sys_argc (defined by the runtime)
@@ -1173949,7 +1174104,7 @@ L_ir8725_7:
 L_ir8725_8:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7470]
+    lea rdi, [rel S7471]
     mov rdx, 5
     mov rcx, rax
     mov rsi, r8
@@ -1173971,7 +1174126,7 @@ L_ir8725_13:
     test r14, r14
     jne L_ir8725_15
 L_ir8725_14:
-    lea rdi, [rel S7472]
+    lea rdi, [rel S7473]
     mov rsi, 1
     xor edx, edx
     mov rax, 2
@@ -1174041,7 +1174196,7 @@ L_ir8725_23:
     pop rbx
     ret
 L_ir8725_12:
-    lea rbx, [rel S7471]
+    lea rbx, [rel S7472]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1174071,7 +1174226,7 @@ L_ir8725_12:
     mov eax, 231
     syscall
 L_ir8725_22:
-    lea rbx, [rel S7473]
+    lea rbx, [rel S7474]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1175322,7 +1175477,7 @@ L_ir8749_2:
     mov rbx, rdi
     mov r14, rsi
     mov r10, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1175598,7 +1175753,7 @@ L_ir8753_0:
     mov [r12 + -16], r9
     mov [r12 + -8], r8
     mov qword [rel pi_2dwhy_2dof_global], 0
-    lea rcx, [rel S7482]
+    lea rcx, [rel S7483]
     mov [rel pi_2dwhy_global], rcx
     sub r12, 40
     mov [rsp + 0], rdx
@@ -1175613,7 +1175768,7 @@ L_ir8753_0:
     test rax, rax
     je L_ir8753_0_1
 L_ir8753_2:
-    lea rcx, [rel S7483]
+    lea rcx, [rel S7484]
     mov [rel pi_2dwhy_global], rcx
     mov rcx, [r8 + 72]
     test rbx, rbx
@@ -1175640,7 +1175795,7 @@ L_ir8753_3:
     test rax, rax
     je L_ir8753_3_1
 L_ir8753_7:
-    lea rcx, [rel S7484]
+    lea rcx, [rel S7485]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2dargs_2dsame_3f
@@ -1175649,7 +1175804,7 @@ L_ir8753_7:
     test rax, rax
     je L_ir8753_7_1
 L_ir8753_9:
-    lea rcx, [rel S7485]
+    lea rcx, [rel S7486]
     mov [rel pi_2dwhy_global], rcx
     mov rcx, [rel pi_2ds12_global]
     cmp [r8 + 96], rcx
@@ -1175666,7 +1175821,7 @@ L_ir8753_23:
     cmp rcx, rdi
     jl L_ir8753_23_1
 L_ir8753_11:
-    lea rcx, [rel S7486]
+    lea rcx, [rel S7487]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2ddeps_2dsame_3f
@@ -1175676,7 +1175831,7 @@ L_ir8753_11:
     je L_ir8753_11_1
 L_ir8753_13:
     mov qword [rel pi_2dwhy_2dof_global], 0
-    lea rcx, [rel S7487]
+    lea rcx, [rel S7488]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     mov rsi, r9
@@ -1175727,7 +1175882,7 @@ L_ir8753_18:
     test rcx, rcx
     je L_ir8753_20
 L_ir8753_19:
-    lea rcx, [rel S7488]
+    lea rcx, [rel S7489]
     mov [rel pi_2dwhy_global], rcx
     xor eax, eax
     add r12, 8
@@ -1175736,7 +1175891,7 @@ L_ir8753_19:
     pop rbx
     ret
 L_ir8753_20:
-    lea rcx, [rel S7489]
+    lea rcx, [rel S7490]
     mov [rel pi_2dwhy_global], rcx
     mov rdi, r8
     call wr_pi_2dmaps
@@ -1175930,7 +1176085,7 @@ L_ir8756_0:
     setne r11b
     movzx r9, r11b
     mov [rel pi_2ddry_global], r9
-    lea r10, [rel S7469]
+    lea r10, [rel S7470]
     mov [rsp + 0], r9
     mov [rsp + 8], r10
     sub r12, 32
@@ -1175957,7 +1176112,7 @@ L_ir8756_3:
 L_ir8756_4:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7478]
+    lea rdi, [rel S7479]
     mov rdx, 3
     mov rcx, rax
     mov rsi, r8
@@ -1176039,7 +1176194,7 @@ L_ir8756_17:
     je L_ir8756_20
     jmp L_ir8756_59
 L_ir8756_19:
-    lea rsi, [rel S7490]
+    lea rsi, [rel S7491]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8756_23
@@ -1176214,7 +1176369,7 @@ L_ir8756_56:
     test rax, rax
     je L_ir8756_33
 L_ir8756_32:
-    lea rsi, [rel S7491]
+    lea rsi, [rel S7492]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8756_36
@@ -1176252,7 +1176407,7 @@ L_ir8756_36:
     pop rbx
     ret
 L_ir8756_33:
-    lea rcx, [rel S7492]
+    lea rcx, [rel S7493]
     mov [rel pi_2dwhy_global], rcx
     mov qword [rel pi_2dwhy_2dof_global], 0
     mov rdi, [r12 + 16]
@@ -1176381,7 +1176536,7 @@ L_ir8756_45:
     ret
 L_ir8756_59:
     sub r12, 8
-    lea rsi, [rel S7490]
+    lea rsi, [rel S7491]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     jne L_ir8756_22
@@ -1176660,7 +1176815,7 @@ L_ir8765_0:
     setne r11b
     movzx rbx, r11b
     mov [rel pi_2ddry_global], rbx
-    lea rsi, [rel S7469]
+    lea rsi, [rel S7470]
     mov [rsp + 0], rbx
     mov [rsp + 8], rsi
     sub r12, 16
@@ -1176685,7 +1176840,7 @@ L_ir8765_3:
 L_ir8765_4:
     mov rsi, r8
     call wr_strlen
-    lea rdi, [rel S7478]
+    lea rdi, [rel S7479]
     mov rdx, 3
     mov rcx, rax
     mov rsi, r8
@@ -1176993,7 +1177148,7 @@ L_ir8765_19:
 L_ir8765_20:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1177550,7 +1177705,7 @@ L_ir8779_2:
     pop rbx
     ret
 L_ir8779_6:
-    lea r8, [rel S7493]
+    lea r8, [rel S7494]
     mov r9, 7
     mov rcx, rbx
     mov rsi, [rsp + 16]
@@ -1178353,7 +1178508,7 @@ L_ir8782_5:
 L_ir8782_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1178498,7 +1178653,7 @@ L_ir8783_5:
 L_ir8783_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1178541,7 +1178696,7 @@ L_ir8783_11:
 L_ir8783_12:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1178605,7 +1178760,7 @@ L_ir8786_46:
     test rsi, rsi
     jl L_ir8786_46_1
 L_ir8786_8:
-    lea rcx, [rel S7494]
+    lea rcx, [rel S7495]
     mov rsi, [rel pi_2dtells_global]
     test rsi, rsi
     je L_ir8786_8_1
@@ -1178657,8 +1178812,8 @@ L_ir8786_47:
     jne L_ir8786_14
 L_ir8786_13:
     mov rsi, [rel pi_2dfirst_3f_global]
-    lea rdi, [rel S7495]
-    lea r8, [rel S7496]
+    lea rdi, [rel S7496]
+    lea r8, [rel S7497]
     test rsi, rsi
     cmove rdi, r8
     test rsi, rsi
@@ -1178846,7 +1179001,7 @@ L_ir8786_5:
 L_ir8786_6:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1178925,13 +1179080,13 @@ L_ir8789_2:
     cmp rbx, rax
     je L_ir8789_4
 L_ir8789_3:
-    lea rbx, [rel S7497]
+    lea rbx, [rel S7498]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8789_18
 L_ir8789_6:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179045,13 +1179200,13 @@ L_ir8789_52:
     test rsi, rsi
     jne L_ir8789_20
 L_ir8789_19:
-    lea rbx, [rel S7498]
+    lea rbx, [rel S7499]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8789_18
 L_ir8789_22:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179164,13 +1179319,13 @@ L_ir8789_53:
     test rsi, rsi
     je L_ir8789_35
 L_ir8789_34:
-    lea rbx, [rel S7499]
+    lea rbx, [rel S7500]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8789_18
 L_ir8789_37:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179339,13 +1179494,13 @@ L_ir8791_0:
     cmp rcx, 200000
     jge L_ir8791_2
 L_ir8791_1:
-    lea rbx, [rel S7500]
+    lea rbx, [rel S7501]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_1_1
 L_ir8791_4:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179483,13 +1179638,13 @@ L_ir8791_17:
     cmp rcx, 100000
     jge L_ir8791_19
 L_ir8791_18:
-    lea rbx, [rel S7501]
+    lea rbx, [rel S7502]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_18_1
 L_ir8791_21:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179606,13 +1179761,13 @@ L_ir8791_33:
     cmp [rsi], rcx
     jle L_ir8791_34
 L_ir8791_35:
-    lea rbx, [rel S7502]
+    lea rbx, [rel S7503]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_35_1
 L_ir8791_38:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179729,13 +1179884,13 @@ L_ir8791_118:
     test rsi, rsi
     je L_ir8791_51
 L_ir8791_50:
-    lea rbx, [rel S7503]
+    lea rbx, [rel S7504]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_50_1
 L_ir8791_53:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179848,13 +1180003,13 @@ L_ir8791_51:
     test rcx, rcx
     je L_ir8791_66
 L_ir8791_65:
-    lea rbx, [rel S7504]
+    lea rbx, [rel S7505]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_65_1
 L_ir8791_68:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1179967,13 +1180122,13 @@ L_ir8791_66:
     test rcx, rcx
     je L_ir8791_81
 L_ir8791_80:
-    lea rbx, [rel S7505]
+    lea rbx, [rel S7506]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_80_1
 L_ir8791_83:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
     add rdi, qword [rel l2s_vars + 728]
@@ -1180117,13 +1180272,13 @@ L_ir8791_119:
     mov r8, 61
     jmp L_ir8791_100
 L_ir8791_95:
-    lea rbx, [rel S7506]
+    lea rbx, [rel S7507]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
     je L_ir8791_95_1
 L_ir8791_98:
     mov r14, [rel l2s_vars + 728]
-    lea rsi, [rel S7480]
+    lea rsi, [rel S7481]
     mov rdi, 25
     call wr_tb_2dappend
     mov rdi, [rel l2s_vars + 16]
@@ -1180163,7 +1180318,7 @@ L_ir8791_102:
     test rax, rax
     jl L_ir8791_103
 L_ir8791_104:
-    lea rsi, [rel S7507]
+    lea rsi, [rel S7508]
     mov rdi, 20
     add rsp, 8
     pop r14
@@ -1180179,14 +1180334,14 @@ L_ir8791_101:
     test rcx, rcx
     je L_ir8791_107
 L_ir8791_106:
-    lea rsi, [rel S7508]
+    lea rsi, [rel S7509]
     mov rdi, 36
     add rsp, 8
     pop r14
     pop rbx
     jmp wr_pi_2dno
 L_ir8791_107:
-    lea rdx, [rel S7509]
+    lea rdx, [rel S7510]
     mov rdi, [rel l2s_vars + 16]
     mov rsi, 33
     call wr_pi_2dtell_2dat
@@ -1180239,7 +1180394,7 @@ L_ir8791_112:
     test rbx, rbx
     setg r11b
     movzx r14, r11b
-    lea rsi, [rel S7469]
+    lea rsi, [rel S7470]
     sub r12, 8
     mov rdi, 15
     call wr_env_2dvalue
@@ -1180415,7 +1180570,7 @@ L_ir8792_9:
     mov qword [r15 + 8], 1
     mov qword [r15 + 16], 3
     mov qword [r15 + 32], 4096
-    lea rdi, [rel S7427]
+    lea rdi, [rel S7428]
     lea rsi, [rbx + 208]
     mov rdx, 4096
     mov rax, 89
@@ -1180430,7 +1180585,7 @@ L_ir8792_9:
     mov rax, 2
     syscall
     mov [rbx + 56], rax
-    lea rdi, [rel S7428]
+    lea rdi, [rel S7429]
     mov rsi, 524288
     xor edx, edx
     mov rax, 2
@@ -1181170,7 +1181325,7 @@ L_ir8796_24:
     mov [rsp + 56], rbx
     mov r14, [r10]
     mov [rsp + 64], r14
-    lea r10, [rel S7476]
+    lea r10, [rel S7477]
 ;@
     cmp r14, 6
     jl L_ir8796_29
@@ -1181189,7 +1181344,7 @@ L_ir8796_27:
     test rax, rax
     jne L_ir8796_37
 L_ir8796_29:
-    lea r10, [rel S7510]
+    lea r10, [rel S7511]
     mov [rsp + 48], r9
     mov r9, 7
     mov r8, r10
@@ -1182017,7 +1182172,7 @@ L_ir8798_73:
 L_ir8798_74:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1182060,7 +1182215,7 @@ L_ir8798_77:
 L_ir8798_78:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1182310,7 +1182465,7 @@ L_ir8800_18:
     mov rcx, 48
     mov rsi, rbx
     call wr_memmove
-    lea rsi, [rel S7511]
+    lea rsi, [rel S7512]
     mov rbx, [rel l2s_vars + 16]
     mov rcx, [rel pi_2dtells_global]
     test rcx, rcx
@@ -1182600,7 +1182755,7 @@ L_ir8800_34:
 L_ir8800_35:
     xor edi, edi
     call wr_pi_2drun_2dself
-    lea rbx, [rel S7468]
+    lea rbx, [rel S7469]
     call wr_ecap_2dend
     mov rax, [rel l2s_vars + 0x3040]
     mov [rel l2s_vars + 152], rax
@@ -1182745,7 +1182900,7 @@ w_quot_8:
     ret
 wr_quot_8:
 L_ir8804_0:
-    lea rdx, [rel S7512]
+    lea rdx, [rel S7513]
     mov rcx, rdi
     mov r8, rsi
     mov rdi, 16
@@ -1182761,7 +1182916,7 @@ w_quot_9:
     ret
 wr_quot_9:
 L_ir8805_0:
-    lea rdx, [rel S7513]
+    lea rdx, [rel S7514]
     mov rcx, rdi
     mov r8, rsi
     mov rdi, 16
@@ -1188444,655 +1188599,655 @@ S6527: db 39, 44, 32, 116, 104, 101, 32, 119, 111, 114, 100, 32, 102, 111, 114, 
 S6528: db 44, 32, 105, 115, 32, 110, 111, 32, 105, 109, 109, 101, 100, 105, 97, 116, 101, 32, 119, 111, 114, 100, 0
 S6529: db 91, 108, 101, 116, 45, 102, 105, 101, 108, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 0
 S6530: db 91, 112, 97, 114, 115, 101, 114, 45, 108, 101, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 97, 32, 102, 105, 101, 108, 100, 32, 111, 102, 32, 116, 119, 111, 32, 99, 101, 108, 108, 115, 32, 116, 97, 107, 101, 115, 32, 110, 111, 32, 78, 65, 77, 69, 43, 33, 32, 111, 114, 32, 78, 65, 77, 69, 45, 33, 58, 32, 115, 101, 116, 32, 105, 116, 32, 119, 105, 116, 104, 32, 105, 116, 115, 32, 78, 65, 77, 69, 33, 0
-S6532: db 110, 111, 110, 101, 0
-S6533: db 58, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 116, 104, 101, 109, 32, 104, 97, 115, 32, 110, 111, 32, 102, 105, 120, 101, 100, 32, 115, 116, 101, 112, 44, 32, 107, 101, 101, 112, 32, 116, 104, 101, 105, 114, 32, 97, 100, 100, 114, 101, 115, 115, 101, 115, 0
-S6534: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 115, 116, 114, 117, 99, 116, 115, 58, 32, 39, 0
-S6535: db 91, 93, 39, 32, 105, 115, 32, 97, 110, 32, 101, 108, 101, 109, 101, 110, 116, 39, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
-S6536: db 39, 32, 105, 115, 32, 110, 111, 32, 115, 116, 114, 117, 99, 116, 58, 32, 105, 116, 32, 104, 97, 115, 32, 110, 111, 32, 102, 105, 101, 108, 100, 115, 0
-S6537: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 58, 32, 105, 116, 115, 32, 101, 108, 101, 109, 101, 110, 116, 115, 32, 97, 114, 101, 32, 39, 0
-S6538: db 91, 93, 39, 0
-S6539: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 111, 112, 101, 110, 32, 108, 101, 110, 103, 116, 104, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 107, 110, 111, 119, 115, 32, 104, 111, 119, 32, 109, 97, 110, 121, 32, 116, 104, 101, 114, 101, 32, 97, 114, 101, 59, 32, 39, 0
-S6540: db 46, 115, 105, 122, 101, 95, 102, 111, 114, 39, 32, 91, 42, 32, 124, 32, 99, 111, 117, 110, 116, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 32, 105, 115, 32, 116, 104, 101, 32, 115, 105, 122, 101, 32, 119, 105, 116, 104, 32, 115, 111, 32, 109, 97, 110, 121, 0
-S6542: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 115, 116, 114, 117, 99, 116, 115, 0
-S6546: db 46, 97, 100, 100, 114, 39, 0
-S6547: db 39, 32, 105, 115, 32, 97, 32, 102, 105, 101, 108, 100, 32, 111, 102, 32, 39, 0
-S6552: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 64, 32, 111, 114, 32, 33, 32, 40, 105, 116, 115, 32, 119, 105, 100, 116, 104, 32, 105, 115, 32, 110, 111, 116, 32, 49, 44, 32, 50, 44, 32, 52, 32, 111, 114, 32, 56, 32, 98, 121, 116, 101, 115, 41, 58, 32, 39, 0
-S6556: db 91, 108, 105, 118, 101, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 102, 108, 97, 103, 115, 58, 32, 45, 45, 108, 105, 118, 101, 32, 105, 115, 32, 97, 110, 32, 111, 112, 116, 105, 111, 110, 32, 111, 102, 32, 116, 104, 101, 32, 99, 111, 109, 109, 97, 110, 100, 32, 108, 105, 110, 101, 32, 102, 111, 114, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 32, 114, 101, 97, 100, 32, 102, 114, 111, 109, 32, 115, 116, 100, 105, 110, 0
-S6557: db 45, 45, 108, 105, 118, 101, 0, 0
-S6558: db 91, 108, 105, 118, 101, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 102, 108, 97, 103, 115, 58, 32, 116, 104, 101, 32, 99, 111, 109, 112, 105, 108, 101, 114, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 115, 116, 97, 114, 116, 101, 100, 32, 97, 103, 97, 105, 110, 32, 119, 105, 116, 104, 32, 45, 45, 108, 105, 118, 101, 0
-S6559: db 105, 109, 112, 111, 114, 116, 32, 34, 108, 105, 118, 101, 46, 115, 108, 34, 10, 0
-S6560: db 60, 108, 105, 118, 101, 62, 0
-S6564: db 32, 32, 32, 32, 100, 113, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
-S6565: db 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
-S6566: db 103, 108, 111, 98, 97, 108, 32, 108, 50, 95, 108, 105, 118, 101, 95, 105, 110, 102, 111, 58, 100, 97, 116, 97, 0
-S6569: db 45, 45, 108, 105, 118, 101, 58, 32, 97, 32, 115, 111, 117, 114, 99, 101, 32, 102, 105, 108, 101, 39, 115, 32, 112, 97, 116, 104, 32, 104, 97, 115, 32, 97, 32, 113, 117, 111, 116, 101, 32, 105, 110, 32, 105, 116, 0
-S6570: db 44, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 101, 0
-S6571: db 32, 45, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
-S6572: db 58, 32, 105, 110, 99, 98, 105, 110, 32, 34, 0
-S6573: db 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 101, 0
-S6574: db 58, 32, 100, 98, 32, 48, 0
-S6575: db 91, 42, 32, 124, 32, 97, 58, 105, 110, 116, 58, 114, 97, 120, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 58, 114, 100, 120, 93, 0
-S6576: db 91, 42, 44, 32, 112, 58, 112, 116, 114, 58, 114, 100, 105, 32, 124, 32, 105, 110, 116, 58, 114, 99, 120, 93, 32, 45, 62, 32, 91, 42, 93, 0
-S6577: db 91, 42, 44, 32, 97, 58, 105, 110, 116, 58, 114, 97, 120, 32, 124, 32, 98, 58, 105, 110, 116, 58, 114, 99, 120, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 58, 114, 100, 120, 93, 0
-S6578: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6579: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6580: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 105, 109, 117, 108, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6581: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6582: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 99, 109, 111, 118, 115, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 125, 0
-S6583: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6584: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6585: db 123, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 54, 51, 10, 32, 32, 32, 32, 106, 97, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 100, 120, 44, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 115, 97, 114, 32, 114, 115, 105, 44, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 100, 105, 44, 32, 99, 108, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 111, 118, 101, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
-S6586: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 100, 105, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 114, 100, 120, 10, 125, 0
-S6587: db 64, 32, 43, 32, 36, 0
-S6588: db 64, 32, 45, 32, 36, 0
-S6589: db 64, 32, 42, 32, 36, 0
-S6590: db 64, 32, 110, 101, 103, 0
-S6591: db 64, 32, 97, 98, 115, 0
-S6592: db 64, 32, 105, 110, 99, 0
-S6593: db 64, 32, 100, 101, 99, 0
-S6594: db 64, 32, 36, 32, 115, 104, 108, 0
-S6595: db 64, 32, 36, 32, 115, 97, 108, 0
-S6596: db 10, 105, 110, 108, 105, 110, 101, 32, 58, 97, 115, 109, 32, 95, 95, 108, 50, 95, 111, 118, 95, 0
-S6598: db 76, 50, 79, 86, 95, 0
-S6599: db 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 58, 10, 0
-S6600: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 111, 118, 95, 102, 97, 105, 108, 0
-S6601: db 95, 95, 108, 50, 95, 111, 118, 95, 102, 97, 105, 108, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 111, 118, 95, 109, 115, 103, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 46, 110, 101, 120, 116, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 115, 112, 32, 43, 32, 57, 54, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 98, 32, 46, 114, 111, 111, 109, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 102, 108, 117, 115, 104, 10, 46, 114, 111, 111, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 98, 120, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 98, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 50, 10, 32, 32, 32, 32, 106, 98, 101, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 97, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 120, 116, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 102, 108, 117, 115, 104, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 49, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 118, 97, 108, 117, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 49, 10, 32, 32, 32, 32, 106, 97, 32, 46, 115, 101, 99, 111, 110, 100, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 101, 120, 116, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 117, 109, 98, 101, 114, 10, 46, 115, 101, 99, 111, 110, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 53, 10, 46, 110, 117, 109, 98, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 112, 111, 115, 105, 116, 105, 118, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 98, 121, 116, 101, 32, 91, 114, 100, 105, 93, 44, 32, 52, 53, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 97, 120, 10, 46, 112, 111, 115, 105, 116, 105, 118, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 49, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 100, 105, 118, 105, 100, 101, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 100, 105, 118, 32, 114, 49, 48, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 100, 120, 44, 32, 52, 56, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 118, 105, 100, 101, 10, 46, 100, 105, 103, 105, 116, 115, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 100, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 100, 101, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 115, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 101, 120, 116, 10, 46, 102, 108, 117, 115, 104, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 100, 105, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 111, 118, 95, 109, 115, 103, 58, 10, 0
-S6602: db 101, 114, 114, 111, 114, 58, 32, 105, 110, 116, 101, 103, 101, 114, 32, 111, 118, 101, 114, 102, 108, 111, 119, 32, 105, 110, 32, 119, 111, 114, 100, 58, 32, 0
-S6603: db 95, 116, 99, 98, 95, 0
-S6604: db 95, 116, 99, 97, 95, 0
-S6605: db 95, 116, 99, 105, 95, 0
-S6612: db 37, 108, 105, 110, 101, 32, 49, 43, 49, 32, 34, 60, 103, 101, 110, 101, 114, 97, 116, 101, 100, 62, 34, 10, 0
-S6613: db 95, 103, 108, 111, 98, 97, 108, 93, 44, 32, 114, 97, 120, 0
-S6614: db 95, 116, 99, 95, 116, 117, 114, 110, 0
-S6615: db 95, 116, 99, 95, 115, 116, 111, 114, 101, 0
-S6616: db 95, 116, 99, 98, 95, 102, 114, 111, 109, 0
-S6618: db 95, 95, 108, 50, 95, 116, 99, 95, 102, 110, 95, 0
-S6621: db 116, 104, 114, 101, 97, 100, 115, 46, 115, 108, 0
-S6622: db 115, 108, 97, 98, 95, 97, 108, 108, 111, 99, 97, 116, 111, 114, 0
-S6623: db 115, 108, 97, 98, 95, 114, 101, 97, 108, 108, 111, 99, 0
-S6624: db 64, 32, 117, 56, 64, 32, 105, 56, 64, 32, 117, 49, 54, 64, 32, 105, 49, 54, 64, 32, 117, 51, 50, 64, 32, 105, 51, 50, 64, 32, 102, 51, 50, 64, 32, 98, 101, 51, 50, 64, 32, 98, 101, 54, 52, 64, 32, 33, 32, 43, 33, 32, 117, 56, 33, 32, 117, 49, 54, 33, 32, 117, 51, 50, 33, 32, 102, 51, 50, 33, 32, 98, 101, 51, 50, 33, 32, 98, 101, 54, 52, 33, 32, 99, 101, 108, 108, 64, 32, 99, 101, 108, 108, 33, 32, 99, 101, 108, 108, 115, 95, 115, 119, 97, 112, 32, 118, 50, 102, 64, 32, 118, 50, 102, 33, 32, 118, 50, 102, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 50, 102, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 52, 102, 64, 32, 118, 52, 102, 33, 32, 118, 52, 102, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 52, 102, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 52, 105, 64, 32, 118, 52, 105, 33, 32, 118, 52, 105, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 52, 105, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 50, 105, 64, 32, 118, 50, 105, 33, 32, 118, 50, 105, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 50, 105, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 49, 54, 98, 64, 32, 118, 49, 54, 98, 33, 32, 118, 49, 54, 98, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 49, 54, 98, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 109, 101, 109, 99, 112, 121, 32, 109, 101, 109, 109, 111, 118, 101, 32, 109, 101, 109, 99, 109, 112, 32, 109, 101, 109, 101, 113, 32, 109, 101, 109, 115, 101, 116, 32, 109, 101, 109, 115, 101, 116, 95, 98, 121, 116, 101, 115, 32, 115, 116, 114, 108, 101, 110, 32, 105, 110, 100, 101, 120, 95, 111, 102, 95, 98, 121, 116, 101, 32, 108, 97, 115, 116, 95, 105, 110, 100, 101, 120, 95, 111, 102, 95, 98, 121, 116, 101, 32, 115, 111, 114, 116, 32, 97, 116, 111, 109, 105, 99, 95, 108, 111, 97, 100, 32, 97, 116, 111, 109, 105, 99, 95, 115, 116, 111, 114, 101, 32, 97, 116, 111, 109, 105, 99, 95, 120, 99, 104, 103, 0
-S6625: db 97, 116, 111, 109, 105, 99, 95, 0
-S6626: db 116, 104, 114, 101, 97, 100, 115, 46, 115, 108, 58, 95, 95, 116, 104, 114, 101, 97, 100, 95, 99, 108, 111, 110, 101, 0
-S6627: db 95, 116, 99, 95, 97, 115, 107, 0
-S6628: db 95, 116, 99, 95, 114, 117, 110, 0
-S6629: db 100, 113, 32, 48, 10, 0
-S6630: db 114, 101, 115, 98, 32, 0
-S6631: db 114, 101, 115, 100, 32, 0
-S6632: db 114, 101, 115, 113, 32, 0
-S6633: db 115, 101, 99, 116, 105, 111, 110, 32, 46, 100, 97, 116, 97, 10, 97, 108, 105, 103, 110, 32, 56, 10, 95, 95, 108, 50, 95, 116, 99, 95, 115, 105, 116, 101, 115, 58, 32, 100, 113, 32, 0
-S6635: db 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 58, 32, 100, 113, 32, 40, 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 95, 101, 110, 100, 32, 45, 32, 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 32, 45, 32, 56, 41, 32, 47, 32, 50, 52, 0
-S6636: db 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 95, 101, 110, 100, 58, 0
-S6640: db 100, 98, 32, 48, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 116, 101, 120, 116, 0
-S6641: db 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 45, 112, 114, 101, 102, 105, 120, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 115, 116, 97, 114, 116, 32, 111, 102, 32, 97, 32, 67, 32, 110, 97, 109, 101, 32, 40, 108, 101, 116, 116, 101, 114, 115, 44, 32, 100, 105, 103, 105, 116, 115, 32, 97, 110, 100, 32, 95, 41, 0
-S6642: db 32, 97, 108, 105, 103, 110, 97, 115, 32, 97, 108, 105, 103, 110, 111, 102, 32, 97, 110, 100, 32, 97, 110, 100, 95, 101, 113, 32, 97, 115, 109, 32, 97, 117, 116, 111, 32, 98, 105, 116, 97, 110, 100, 32, 98, 105, 116, 111, 114, 32, 98, 111, 111, 108, 32, 98, 114, 101, 97, 107, 32, 99, 97, 115, 101, 32, 99, 97, 116, 99, 104, 32, 99, 104, 97, 114, 32, 99, 108, 97, 115, 115, 32, 99, 111, 109, 112, 108, 32, 99, 111, 110, 99, 101, 112, 116, 32, 99, 111, 110, 115, 116, 32, 99, 111, 110, 115, 116, 101, 118, 97, 108, 32, 99, 111, 110, 115, 116, 101, 120, 112, 114, 32, 99, 111, 110, 115, 116, 105, 110, 105, 116, 32, 99, 111, 110, 115, 116, 95, 99, 97, 115, 116, 32, 99, 111, 110, 116, 105, 110, 117, 101, 32, 99, 111, 95, 97, 119, 97, 105, 116, 32, 99, 111, 95, 114, 101, 116, 117, 114, 110, 32, 99, 111, 95, 121, 105, 101, 108, 100, 32, 100, 101, 99, 108, 116, 121, 112, 101, 32, 100, 101, 102, 97, 117, 108, 116, 32, 100, 101, 108, 101, 116, 101, 32, 100, 111, 32, 100, 111, 117, 98, 108, 101, 32, 100, 121, 110, 97, 109, 105, 99, 95, 99, 97, 115, 116, 32, 101, 108, 115, 101, 32, 101, 110, 117, 109, 32, 101, 120, 112, 108, 105, 99, 105, 116, 32, 101, 120, 112, 111, 114, 116, 32, 101, 120, 116, 101, 114, 110, 32, 102, 97, 108, 115, 101, 32, 102, 108, 111, 97, 116, 32, 102, 111, 114, 32, 102, 114, 105, 101, 110, 100, 32, 103, 111, 116, 111, 32, 105, 102, 32, 105, 110, 108, 105, 110, 101, 32, 105, 110, 116, 32, 108, 111, 110, 103, 32, 109, 117, 116, 97, 98, 108, 101, 32, 110, 97, 109, 101, 115, 112, 97, 99, 101, 32, 110, 101, 119, 32, 110, 111, 101, 120, 99, 101, 112, 116, 32, 110, 111, 116, 32, 110, 111, 116, 95, 101, 113, 32, 110, 117, 108, 108, 112, 116, 114, 32, 111, 112, 101, 114, 97, 116, 111, 114, 32, 111, 114, 32, 111, 114, 95, 101, 113, 32, 112, 114, 105, 118, 97, 116, 101, 32, 112, 114, 111, 116, 101, 99, 116, 101, 100, 32, 112, 117, 98, 108, 105, 99, 32, 114, 101, 103, 105, 115, 116, 101, 114, 32, 114, 101, 105, 110, 116, 101, 114, 112, 114, 101, 116, 95, 99, 97, 115, 116, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 114, 101, 115, 116, 114, 105, 99, 116, 32, 114, 101, 116, 117, 114, 110, 32, 115, 104, 111, 114, 116, 32, 115, 105, 103, 110, 101, 100, 32, 115, 105, 122, 101, 111, 102, 32, 115, 116, 97, 116, 105, 99, 32, 115, 116, 97, 116, 105, 99, 95, 97, 115, 115, 101, 114, 116, 32, 115, 116, 97, 116, 105, 99, 95, 99, 97, 115, 116, 32, 115, 116, 114, 117, 99, 116, 32, 115, 119, 105, 116, 99, 104, 32, 116, 101, 109, 112, 108, 97, 116, 101, 32, 116, 104, 105, 115, 32, 116, 104, 114, 101, 97, 100, 95, 108, 111, 99, 97, 108, 32, 116, 104, 114, 111, 119, 32, 116, 114, 117, 101, 32, 116, 114, 121, 32, 116, 121, 112, 101, 100, 101, 102, 32, 116, 121, 112, 101, 105, 100, 32, 116, 121, 112, 101, 110, 97, 109, 101, 32, 116, 121, 112, 101, 111, 102, 32, 117, 110, 105, 111, 110, 32, 117, 110, 115, 105, 103, 110, 101, 100, 32, 117, 115, 105, 110, 103, 32, 118, 105, 114, 116, 117, 97, 108, 32, 118, 111, 105, 100, 32, 118, 111, 108, 97, 116, 105, 108, 101, 32, 119, 99, 104, 97, 114, 95, 116, 32, 119, 104, 105, 108, 101, 32, 120, 111, 114, 32, 120, 111, 114, 95, 101, 113, 32, 0
-S6643: db 32, 78, 85, 76, 76, 32, 69, 79, 70, 32, 70, 73, 76, 69, 32, 97, 98, 111, 114, 116, 32, 97, 98, 115, 32, 97, 99, 99, 101, 112, 116, 32, 97, 99, 99, 101, 115, 115, 32, 97, 99, 111, 115, 32, 97, 99, 111, 115, 104, 32, 97, 99, 111, 115, 102, 32, 97, 108, 105, 103, 110, 101, 100, 95, 97, 108, 108, 111, 99, 32, 97, 108, 97, 114, 109, 32, 97, 108, 108, 111, 99, 97, 32, 97, 115, 99, 116, 105, 109, 101, 32, 97, 115, 105, 110, 32, 97, 115, 105, 110, 102, 32, 97, 115, 105, 110, 104, 32, 97, 115, 112, 114, 105, 110, 116, 102, 32, 97, 115, 115, 101, 114, 116, 32, 97, 116, 95, 113, 117, 105, 99, 107, 95, 101, 120, 105, 116, 32, 97, 116, 97, 110, 32, 97, 116, 97, 110, 50, 32, 97, 116, 97, 110, 50, 102, 32, 97, 116, 97, 110, 102, 32, 97, 116, 97, 110, 104, 32, 97, 116, 101, 120, 105, 116, 32, 97, 116, 111, 102, 32, 97, 116, 111, 105, 32, 97, 116, 111, 108, 32, 97, 116, 111, 108, 108, 32, 98, 97, 115, 101, 110, 97, 109, 101, 32, 98, 99, 109, 112, 32, 98, 99, 111, 112, 121, 32, 98, 105, 110, 100, 32, 98, 111, 111, 108, 32, 98, 114, 107, 32, 98, 115, 101, 97, 114, 99, 104, 32, 98, 116, 111, 119, 99, 32, 98, 122, 101, 114, 111, 32, 99, 97, 98, 115, 32, 99, 97, 108, 108, 111, 99, 32, 99, 98, 114, 116, 32, 99, 101, 105, 108, 32, 99, 101, 105, 108, 102, 32, 99, 104, 100, 105, 114, 32, 99, 104, 109, 111, 100, 32, 99, 104, 111, 119, 110, 32, 99, 104, 114, 111, 111, 116, 32, 99, 108, 101, 97, 114, 101, 110, 118, 32, 99, 108, 101, 97, 114, 101, 114, 114, 32, 99, 108, 111, 99, 107, 32, 99, 108, 111, 99, 107, 95, 103, 101, 116, 114, 101, 115, 32, 99, 108, 111, 99, 107, 95, 103, 101, 116, 116, 105, 109, 101, 32, 99, 108, 111, 99, 107, 95, 110, 97, 110, 111, 115, 108, 101, 101, 112, 32, 99, 108, 111, 99, 107, 95, 115, 101, 116, 116, 105, 109, 101, 32, 99, 108, 111, 115, 101, 32, 99, 108, 111, 115, 101, 100, 105, 114, 32, 99, 111, 110, 102, 115, 116, 114, 32, 99, 111, 110, 110, 101, 99, 116, 32, 99, 111, 112, 121, 115, 105, 103, 110, 32, 99, 111, 115, 32, 99, 111, 115, 102, 32, 99, 111, 115, 104, 32, 99, 114, 101, 97, 116, 32, 99, 116, 105, 109, 101, 32, 99, 117, 115, 101, 114, 105, 100, 32, 100, 97, 101, 109, 111, 110, 32, 100, 105, 102, 102, 116, 105, 109, 101, 32, 100, 105, 114, 102, 100, 32, 100, 105, 114, 110, 97, 109, 101, 32, 100, 105, 118, 32, 100, 108, 97, 100, 100, 114, 32, 100, 108, 99, 108, 111, 115, 101, 32, 100, 108, 101, 114, 114, 111, 114, 32, 100, 108, 111, 112, 101, 110, 32, 100, 108, 115, 121, 109, 32, 100, 112, 114, 105, 110, 116, 102, 32, 100, 114, 97, 110, 100, 52, 56, 32, 100, 117, 112, 32, 100, 117, 112, 50, 32, 100, 117, 112, 51, 32, 101, 110, 100, 112, 119, 101, 110, 116, 32, 101, 110, 118, 105, 114, 111, 110, 32, 101, 112, 111, 108, 108, 95, 99, 114, 101, 97, 116, 101, 32, 101, 112, 111, 108, 108, 95, 99, 114, 101, 97, 116, 101, 49, 32, 101, 112, 111, 108, 108, 95, 99, 116, 108, 32, 101, 112, 111, 108, 108, 95, 119, 97, 105, 116, 32, 101, 114, 97, 110, 100, 52, 56, 32, 101, 114, 102, 32, 101, 114, 102, 99, 32, 101, 114, 114, 32, 101, 114, 114, 110, 111, 32, 101, 114, 114, 120, 32, 101, 118, 101, 110, 116, 102, 100, 32, 101, 120, 101, 99, 108, 32, 101, 120, 101, 99, 108, 101, 32, 101, 120, 101, 99, 108, 112, 32, 101, 120, 101, 99, 118, 32, 101, 120, 101, 99, 118, 101, 32, 101, 120, 101, 99, 118, 112, 32, 101, 120, 105, 116, 32, 101, 120, 112, 32, 101, 120, 112, 50, 32, 101, 120, 112, 102, 32, 101, 120, 112, 108, 105, 99, 105, 116, 95, 98, 122, 101, 114, 111, 32, 101, 120, 112, 109, 49, 32, 102, 97, 98, 115, 32, 102, 97, 98, 115, 102, 32, 102, 97, 99, 99, 101, 115, 115, 97, 116, 32, 102, 97, 108, 108, 111, 99, 97, 116, 101, 32, 102, 99, 104, 100, 105, 114, 32, 102, 99, 104, 109, 111, 100, 32, 102, 99, 104, 111, 119, 110, 32, 102, 99, 108, 111, 115, 101, 32, 102, 99, 110, 116, 108, 32, 102, 100, 97, 116, 97, 115, 121, 110, 99, 32, 102, 100, 105, 109, 32, 102, 100, 111, 112, 101, 110, 32, 102, 101, 111, 102, 32, 102, 101, 114, 114, 111, 114, 32, 102, 102, 108, 117, 115, 104, 32, 102, 102, 115, 32, 102, 103, 101, 116, 99, 32, 102, 103, 101, 116, 112, 111, 115, 32, 102, 103, 101, 116, 115, 32, 102, 105, 108, 101, 110, 111, 32, 102, 108, 111, 99, 107, 32, 102, 108, 111, 111, 114, 32, 102, 108, 111, 111, 114, 102, 32, 102, 109, 97, 32, 102, 109, 97, 120, 32, 102, 109, 105, 110, 32, 102, 109, 111, 100, 32, 102, 109, 111, 100, 102, 32, 102, 110, 109, 97, 116, 99, 104, 32, 102, 111, 112, 101, 110, 32, 102, 111, 114, 107, 32, 102, 112, 97, 116, 104, 99, 111, 110, 102, 32, 102, 112, 114, 105, 110, 116, 102, 32, 102, 112, 117, 116, 99, 32, 102, 112, 117, 116, 115, 32, 102, 114, 101, 97, 100, 32, 102, 114, 101, 101, 32, 102, 114, 101, 101, 97, 100, 100, 114, 105, 110, 102, 111, 32, 102, 114, 101, 111, 112, 101, 110, 32, 102, 114, 101, 120, 112, 32, 102, 115, 99, 97, 110, 102, 32, 102, 115, 101, 101, 107, 32, 102, 115, 101, 101, 107, 111, 32, 102, 115, 101, 116, 112, 111, 115, 32, 102, 115, 116, 97, 116, 32, 102, 115, 116, 97, 116, 97, 116, 32, 102, 115, 121, 110, 99, 32, 102, 116, 101, 108, 108, 32, 102, 116, 101, 108, 108, 111, 32, 102, 116, 114, 117, 110, 99, 97, 116, 101, 32, 102, 117, 116, 105, 109, 101, 110, 115, 32, 102, 119, 114, 105, 116, 101, 32, 103, 101, 116, 97, 100, 100, 114, 105, 110, 102, 111, 32, 103, 101, 116, 97, 117, 120, 118, 97, 108, 32, 103, 101, 116, 99, 32, 103, 101, 116, 99, 104, 97, 114, 32, 103, 101, 116, 99, 119, 100, 32, 103, 101, 116, 100, 101, 108, 105, 109, 32, 103, 101, 116, 101, 103, 105, 100, 32, 103, 101, 116, 101, 110, 118, 32, 103, 101, 116, 101, 117, 105, 100, 32, 103, 101, 116, 103, 105, 100, 32, 103, 101, 116, 103, 114, 103, 105, 100, 32, 103, 101, 116, 103, 114, 110, 97, 109, 32, 103, 101, 116, 103, 114, 111, 117, 112, 115, 32, 103, 101, 116, 104, 111, 115, 116, 98, 121, 110, 97, 109, 101, 32, 103, 101, 116, 104, 111, 115, 116, 110, 97, 109, 101, 32, 103, 101, 116, 105, 116, 105, 109, 101, 114, 32, 103, 101, 116, 108, 105, 110, 101, 32, 103, 101, 116, 108, 111, 103, 105, 110, 32, 103, 101, 116, 110, 97, 109, 101, 105, 110, 102, 111, 32, 103, 101, 116, 111, 112, 116, 32, 103, 101, 116, 112, 97, 103, 101, 115, 105, 122, 101, 32, 103, 101, 116, 112, 101, 101, 114, 110, 97, 109, 101, 32, 103, 101, 116, 112, 103, 105, 100, 32, 103, 101, 116, 112, 103, 114, 112, 32, 103, 101, 116, 112, 105, 100, 32, 103, 101, 116, 112, 112, 105, 100, 32, 103, 101, 116, 112, 114, 105, 111, 114, 105, 116, 121, 32, 103, 101, 116, 112, 119, 110, 97, 109, 32, 103, 101, 116, 112, 119, 117, 105, 100, 32, 103, 101, 116, 114, 97, 110, 100, 111, 109, 32, 103, 101, 116, 114, 108, 105, 109, 105, 116, 32, 103, 101, 116, 114, 117, 115, 97, 103, 101, 32, 103, 101, 116, 115, 32, 103, 101, 116, 115, 105, 100, 32, 103, 101, 116, 115, 111, 99, 107, 110, 97, 109, 101, 32, 103, 101, 116, 115, 111, 99, 107, 111, 112, 116, 32, 103, 101, 116, 116, 105, 109, 101, 111, 102, 100, 97, 121, 32, 103, 101, 116, 117, 105, 100, 32, 103, 101, 116, 119, 32, 103, 101, 116, 119, 99, 104, 97, 114, 32, 103, 108, 111, 98, 32, 103, 108, 111, 98, 102, 114, 101, 101, 32, 103, 109, 116, 105, 109, 101, 32, 104, 121, 112, 111, 116, 32, 105, 99, 111, 110, 118, 32, 105, 108, 111, 103, 98, 32, 105, 110, 100, 101, 120, 32, 105, 110, 101, 116, 95, 97, 100, 100, 114, 32, 105, 110, 101, 116, 95, 110, 116, 111, 97, 32, 105, 110, 101, 116, 95, 110, 116, 111, 112, 32, 105, 110, 101, 116, 95, 112, 116, 111, 110, 32, 105, 110, 105, 116, 103, 114, 111, 117, 112, 115, 32, 105, 110, 111, 116, 105, 102, 121, 95, 105, 110, 105, 116, 32, 105, 110, 116, 49, 54, 95, 116, 32, 105, 110, 116, 51, 50, 95, 116, 32, 105, 110, 116, 54, 52, 95, 116, 32, 105, 110, 116, 56, 95, 116, 32, 105, 110, 116, 109, 97, 120, 95, 116, 32, 105, 110, 116, 112, 116, 114, 95, 116, 32, 105, 111, 99, 116, 108, 32, 105, 115, 97, 108, 110, 117, 109, 32, 105, 115, 97, 108, 112, 104, 97, 32, 105, 115, 97, 115, 99, 105, 105, 32, 105, 115, 97, 116, 116, 121, 32, 105, 115, 98, 108, 97, 110, 107, 32, 105, 115, 99, 110, 116, 114, 108, 32, 105, 115, 100, 105, 103, 105, 116, 32, 105, 115, 103, 114, 97, 112, 104, 32, 105, 115, 105, 110, 102, 32, 105, 115, 108, 111, 119, 101, 114, 32, 105, 115, 110, 97, 110, 32, 105, 115, 112, 114, 105, 110, 116, 32, 105, 115, 112, 117, 110, 99, 116, 32, 105, 115, 115, 112, 97, 99, 101, 32, 105, 115, 117, 112, 112, 101, 114, 32, 105, 115, 120, 100, 105, 103, 105, 116, 32, 106, 48, 32, 106, 49, 32, 106, 110, 32, 106, 114, 97, 110, 100, 52, 56, 32, 107, 105, 108, 108, 32, 107, 105, 108, 108, 112, 103, 32, 108, 97, 98, 115, 32, 108, 99, 104, 111, 119, 110, 32, 108, 99, 111, 110, 103, 52, 56, 32, 108, 100, 101, 120, 112, 32, 108, 100, 105, 118, 32, 108, 102, 105, 110, 100, 32, 108, 103, 97, 109, 109, 97, 32, 108, 105, 110, 107, 32, 108, 105, 110, 107, 97, 116, 32, 108, 105, 115, 116, 101, 110, 32, 108, 108, 97, 98, 115, 32, 108, 108, 100, 105, 118, 32, 108, 108, 114, 105, 110, 116, 32, 108, 108, 114, 111, 117, 110, 100, 32, 108, 111, 99, 97, 108, 101, 99, 111, 110, 118, 32, 108, 111, 99, 97, 108, 116, 105, 109, 101, 32, 108, 111, 99, 107, 102, 32, 108, 111, 103, 32, 108, 111, 103, 49, 48, 32, 108, 111, 103, 49, 112, 32, 108, 111, 103, 50, 32, 108, 111, 103, 98, 32, 108, 111, 103, 102, 32, 108, 111, 110, 103, 106, 109, 112, 32, 108, 114, 97, 110, 100, 52, 56, 32, 108, 114, 105, 110, 116, 32, 108, 114, 111, 117, 110, 100, 32, 108, 115, 101, 97, 114, 99, 104, 32, 108, 115, 101, 101, 107, 32, 108, 115, 116, 97, 116, 32, 109, 97, 100, 118, 105, 115, 101, 32, 109, 97, 105, 110, 32, 109, 97, 108, 108, 111, 99, 32, 109, 97, 120, 95, 97, 108, 105, 103, 110, 95, 116, 32, 109, 98, 108, 101, 110, 32, 109, 98, 115, 116, 111, 119, 99, 115, 32, 109, 98, 116, 111, 119, 99, 32, 109, 101, 109, 99, 99, 112, 121, 32, 109, 101, 109, 99, 104, 114, 32, 109, 101, 109, 99, 109, 112, 32, 109, 101, 109, 99, 112, 121, 32, 109, 101, 109, 109, 101, 109, 32, 109, 101, 109, 109, 111, 118, 101, 32, 109, 101, 109, 112, 99, 112, 121, 32, 109, 101, 109, 114, 99, 104, 114, 32, 109, 101, 109, 115, 101, 116, 32, 109, 105, 110, 99, 111, 114, 101, 32, 109, 107, 100, 105, 114, 32, 109, 107, 100, 105, 114, 97, 116, 32, 109, 107, 100, 116, 101, 109, 112, 32, 109, 107, 102, 105, 102, 111, 32, 109, 107, 110, 111, 100, 32, 109, 107, 111, 115, 116, 101, 109, 112, 32, 109, 107, 115, 116, 101, 109, 112, 32, 109, 107, 116, 101, 109, 112, 32, 109, 107, 116, 105, 109, 101, 32, 109, 108, 111, 99, 107, 32, 109, 108, 111, 99, 107, 97, 108, 108, 32, 109, 109, 97, 112, 32, 109, 111, 100, 102, 32, 109, 111, 117, 110, 116, 32, 109, 112, 114, 111, 116, 101, 99, 116, 32, 109, 114, 97, 110, 100, 52, 56, 32, 109, 114, 101, 109, 97, 112, 32, 109, 115, 121, 110, 99, 32, 109, 117, 110, 108, 111, 99, 107, 32, 109, 117, 110, 109, 97, 112, 32, 110, 97, 110, 32, 110, 97, 110, 111, 115, 108, 101, 101, 112, 32, 110, 101, 97, 114, 98, 121, 105, 110, 116, 32, 110, 101, 120, 116, 97, 102, 116, 101, 114, 32, 110, 102, 116, 119, 32, 110, 105, 99, 101, 32, 110, 114, 97, 110, 100, 52, 56, 32, 110, 116, 111, 104, 108, 32, 110, 116, 111, 104, 115, 32, 104, 116, 111, 110, 108, 32, 104, 116, 111, 110, 115, 32, 111, 102, 102, 115, 101, 116, 111, 102, 32, 111, 110, 95, 101, 120, 105, 116, 32, 111, 112, 101, 110, 32, 111, 112, 101, 110, 97, 116, 32, 111, 112, 101, 110, 100, 105, 114, 32, 111, 112, 101, 110, 108, 111, 103, 32, 112, 97, 116, 104, 99, 111, 110, 102, 32, 112, 97, 117, 115, 101, 32, 112, 99, 108, 111, 115, 101, 32, 112, 101, 114, 114, 111, 114, 32, 112, 101, 114, 115, 111, 110, 97, 108, 105, 116, 121, 32, 112, 105, 112, 101, 32, 112, 105, 112, 101, 50, 32, 112, 111, 108, 108, 32, 112, 111, 112, 101, 110, 32, 112, 111, 115, 105, 120, 95, 102, 97, 100, 118, 105, 115, 101, 32, 112, 111, 115, 105, 120, 95, 109, 101, 109, 97, 108, 105, 103, 110, 32, 112, 111, 115, 105, 120, 95, 111, 112, 101, 110, 112, 116, 32, 112, 111, 115, 105, 120, 95, 115, 112, 97, 119, 110, 32, 112, 111, 119, 32, 112, 111, 119, 102, 32, 112, 112, 111, 108, 108, 32, 112, 114, 99, 116, 108, 32, 112, 114, 101, 97, 100, 32, 112, 114, 105, 110, 116, 102, 32, 112, 114, 108, 105, 109, 105, 116, 32, 112, 115, 101, 108, 101, 99, 116, 32, 112, 116, 114, 97, 99, 101, 32, 112, 116, 114, 100, 105, 102, 102, 95, 116, 32, 112, 116, 115, 110, 97, 109, 101, 32, 112, 117, 116, 99, 32, 112, 117, 116, 99, 104, 97, 114, 32, 112, 117, 116, 101, 110, 118, 32, 112, 117, 116, 115, 32, 112, 117, 116, 119, 32, 112, 119, 114, 105, 116, 101, 32, 113, 115, 111, 114, 116, 32, 113, 117, 105, 99, 107, 95, 101, 120, 105, 116, 32, 114, 97, 105, 115, 101, 32, 114, 97, 110, 100, 32, 114, 97, 110, 100, 95, 114, 32, 114, 97, 110, 100, 111, 109, 32, 114, 101, 97, 100, 32, 114, 101, 97, 100, 97, 104, 101, 97, 100, 32, 114, 101, 97, 100, 100, 105, 114, 32, 114, 101, 97, 100, 108, 105, 110, 107, 32, 114, 101, 97, 100, 108, 105, 110, 107, 97, 116, 32, 114, 101, 97, 100, 118, 32, 114, 101, 97, 108, 108, 111, 99, 32, 114, 101, 97, 108, 108, 111, 99, 97, 114, 114, 97, 121, 32, 114, 101, 97, 108, 112, 97, 116, 104, 32, 114, 101, 98, 111, 111, 116, 32, 114, 101, 99, 118, 32, 114, 101, 99, 118, 102, 114, 111, 109, 32, 114, 101, 99, 118, 109, 115, 103, 32, 114, 101, 103, 99, 111, 109, 112, 32, 114, 101, 103, 101, 114, 114, 111, 114, 32, 114, 101, 103, 101, 120, 101, 99, 32, 114, 101, 103, 102, 114, 101, 101, 32, 114, 101, 109, 97, 105, 110, 100, 101, 114, 32, 114, 101, 109, 111, 118, 101, 32, 114, 101, 109, 113, 117, 111, 32, 114, 101, 110, 97, 109, 101, 32, 114, 101, 110, 97, 109, 101, 97, 116, 32, 114, 101, 119, 105, 110, 100, 32, 114, 101, 119, 105, 110, 100, 100, 105, 114, 32, 114, 105, 110, 100, 101, 120, 32, 114, 105, 110, 116, 32, 114, 109, 100, 105, 114, 32, 114, 111, 117, 110, 100, 32, 115, 98, 114, 107, 32, 115, 99, 97, 108, 98, 32, 115, 99, 97, 108, 98, 110, 32, 115, 99, 97, 110, 100, 105, 114, 32, 115, 99, 97, 110, 102, 32, 115, 99, 104, 101, 100, 95, 121, 105, 101, 108, 100, 32, 115, 101, 101, 100, 52, 56, 32, 115, 101, 101, 107, 100, 105, 114, 32, 115, 101, 108, 101, 99, 116, 32, 115, 101, 109, 95, 99, 108, 111, 115, 101, 32, 115, 101, 109, 95, 111, 112, 101, 110, 32, 115, 101, 109, 95, 112, 111, 115, 116, 32, 115, 101, 109, 95, 119, 97, 105, 116, 32, 115, 101, 110, 100, 32, 115, 101, 110, 100, 102, 105, 108, 101, 32, 115, 101, 110, 100, 109, 115, 103, 32, 115, 101, 110, 100, 116, 111, 32, 115, 101, 116, 98, 117, 102, 32, 115, 101, 116, 101, 103, 105, 100, 32, 115, 101, 116, 101, 110, 118, 32, 115, 101, 116, 101, 117, 105, 100, 32, 115, 101, 116, 103, 105, 100, 32, 115, 101, 116, 103, 114, 111, 117, 112, 115, 32, 115, 101, 116, 104, 111, 115, 116, 110, 97, 109, 101, 32, 115, 101, 116, 105, 116, 105, 109, 101, 114, 32, 115, 101, 116, 106, 109, 112, 32, 115, 101, 116, 108, 111, 99, 97, 108, 101, 32, 115, 101, 116, 108, 111, 103, 109, 97, 115, 107, 32, 115, 101, 116, 112, 103, 105, 100, 32, 115, 101, 116, 112, 114, 105, 111, 114, 105, 116, 121, 32, 115, 101, 116, 114, 101, 103, 105, 100, 32, 115, 101, 116, 114, 101, 117, 105, 100, 32, 115, 101, 116, 114, 108, 105, 109, 105, 116, 32, 115, 101, 116, 115, 105, 100, 32, 115, 101, 116, 115, 111, 99, 107, 111, 112, 116, 32, 115, 101, 116, 116, 105, 109, 101, 111, 102, 100, 97, 121, 32, 115, 101, 116, 117, 105, 100, 32, 115, 101, 116, 118, 98, 117, 102, 32, 115, 104, 109, 95, 111, 112, 101, 110, 32, 115, 104, 109, 95, 117, 110, 108, 105, 110, 107, 32, 115, 104, 117, 116, 100, 111, 119, 110, 32, 115, 105, 103, 97, 99, 116, 105, 111, 110, 32, 115, 105, 103, 97, 100, 100, 115, 101, 116, 32, 115, 105, 103, 97, 108, 116, 115, 116, 97, 99, 107, 32, 115, 105, 103, 100, 101, 108, 115, 101, 116, 32, 115, 105, 103, 101, 109, 112, 116, 121, 115, 101, 116, 32, 115, 105, 103, 102, 105, 108, 108, 115, 101, 116, 32, 115, 105, 103, 108, 111, 110, 103, 106, 109, 112, 32, 115, 105, 103, 110, 97, 108, 32, 115, 105, 103, 110, 105, 102, 105, 99, 97, 110, 100, 32, 115, 105, 103, 112, 101, 110, 100, 105, 110, 103, 32, 115, 105, 103, 112, 114, 111, 99, 109, 97, 115, 107, 32, 115, 105, 103, 113, 117, 101, 117, 101, 32, 115, 105, 103, 115, 117, 115, 112, 101, 110, 100, 32, 115, 105, 103, 119, 97, 105, 116, 32, 115, 105, 110, 32, 115, 105, 110, 102, 32, 115, 105, 110, 104, 32, 115, 105, 122, 101, 95, 116, 32, 115, 108, 101, 101, 112, 32, 115, 110, 112, 114, 105, 110, 116, 102, 32, 115, 111, 99, 107, 101, 116, 32, 115, 111, 99, 107, 101, 116, 112, 97, 105, 114, 32, 115, 112, 108, 105, 99, 101, 32, 115, 112, 114, 105, 110, 116, 102, 32, 115, 113, 114, 116, 32, 115, 113, 114, 116, 102, 32, 115, 114, 97, 110, 100, 32, 115, 114, 97, 110, 100, 52, 56, 32, 115, 114, 97, 110, 100, 111, 109, 32, 115, 115, 99, 97, 110, 102, 32, 115, 115, 105, 122, 101, 95, 116, 32, 115, 116, 97, 116, 32, 115, 116, 97, 116, 102, 115, 32, 115, 116, 97, 116, 118, 102, 115, 32, 115, 116, 100, 101, 114, 114, 32, 115, 116, 100, 105, 110, 32, 115, 116, 100, 111, 117, 116, 32, 115, 116, 105, 109, 101, 32, 115, 116, 112, 99, 112, 121, 32, 115, 116, 112, 110, 99, 112, 121, 32, 115, 116, 114, 99, 97, 115, 101, 99, 109, 112, 32, 115, 116, 114, 99, 97, 116, 32, 115, 116, 114, 99, 104, 114, 32, 115, 116, 114, 99, 109, 112, 32, 115, 116, 114, 99, 111, 108, 108, 32, 115, 116, 114, 99, 112, 121, 32, 115, 116, 114, 99, 115, 112, 110, 32, 115, 116, 114, 100, 117, 112, 32, 115, 116, 114, 101, 114, 114, 111, 114, 32, 115, 116, 114, 102, 109, 111, 110, 32, 115, 116, 114, 102, 116, 105, 109, 101, 32, 115, 116, 114, 108, 99, 97, 116, 32, 115, 116, 114, 108, 99, 112, 121, 32, 115, 116, 114, 108, 101, 110, 32, 115, 116, 114, 110, 99, 97, 115, 101, 99, 109, 112, 32, 115, 116, 114, 110, 99, 97, 116, 32, 115, 116, 114, 110, 99, 109, 112, 32, 115, 116, 114, 110, 99, 112, 121, 32, 115, 116, 114, 110, 100, 117, 112, 32, 115, 116, 114, 110, 108, 101, 110, 32, 115, 116, 114, 112, 98, 114, 107, 32, 115, 116, 114, 112, 116, 105, 109, 101, 32, 115, 116, 114, 114, 99, 104, 114, 32, 115, 116, 114, 115, 101, 112, 32, 115, 116, 114, 115, 105, 103, 110, 97, 108, 32, 115, 116, 114, 115, 112, 110, 32, 115, 116, 114, 115, 116, 114, 32, 115, 116, 114, 116, 111, 100, 32, 115, 116, 114, 116, 111, 102, 32, 115, 116, 114, 116, 111, 105, 109, 97, 120, 32, 115, 116, 114, 116, 111, 107, 32, 115, 116, 114, 116, 111, 107, 95, 114, 32, 115, 116, 114, 116, 111, 108, 32, 115, 116, 114, 116, 111, 108, 100, 32, 115, 116, 114, 116, 111, 108, 108, 32, 115, 116, 114, 116, 111, 117, 108, 32, 115, 116, 114, 116, 111, 117, 108, 108, 32, 115, 116, 114, 120, 102, 114, 109, 32, 115, 119, 97, 98, 32, 115, 121, 109, 108, 105, 110, 107, 32, 115, 121, 110, 99, 32, 115, 121, 110, 99, 102, 115, 32, 115, 121, 115, 99, 111, 110, 102, 32, 115, 121, 115, 105, 110, 102, 111, 32, 115, 121, 115, 99, 97, 108, 108, 32, 115, 121, 115, 108, 111, 103, 32, 115, 121, 115, 116, 101, 109, 32, 116, 97, 110, 32, 116, 97, 110, 102, 32, 116, 97, 110, 104, 32, 116, 99, 103, 101, 116, 97, 116, 116, 114, 32, 116, 99, 115, 101, 116, 97, 116, 116, 114, 32, 116, 101, 101, 32, 116, 101, 108, 108, 100, 105, 114, 32, 116, 101, 109, 112, 110, 97, 109, 32, 116, 103, 97, 109, 109, 97, 32, 116, 105, 109, 101, 32, 116, 105, 109, 101, 103, 109, 32, 116, 105, 109, 101, 115, 32, 116, 109, 112, 102, 105, 108, 101, 32, 116, 109, 112, 110, 97, 109, 32, 116, 111, 97, 115, 99, 105, 105, 32, 116, 111, 108, 111, 119, 101, 114, 32, 116, 111, 117, 112, 112, 101, 114, 32, 116, 114, 117, 110, 99, 32, 116, 114, 117, 110, 99, 97, 116, 101, 32, 116, 116, 121, 110, 97, 109, 101, 32, 116, 122, 115, 101, 116, 32, 117, 105, 110, 116, 49, 54, 95, 116, 32, 117, 105, 110, 116, 51, 50, 95, 116, 32, 117, 105, 110, 116, 54, 52, 95, 116, 32, 117, 105, 110, 116, 56, 95, 116, 32, 117, 105, 110, 116, 109, 97, 120, 95, 116, 32, 117, 105, 110, 116, 112, 116, 114, 95, 116, 32, 117, 108, 105, 109, 105, 116, 32, 117, 109, 97, 115, 107, 32, 117, 109, 111, 117, 110, 116, 32, 117, 110, 97, 109, 101, 32, 117, 110, 103, 101, 116, 99, 32, 117, 110, 108, 105, 110, 107, 32, 117, 110, 108, 105, 110, 107, 97, 116, 32, 117, 110, 115, 101, 116, 101, 110, 118, 32, 117, 110, 115, 104, 97, 114, 101, 32, 117, 115, 108, 101, 101, 112, 32, 117, 115, 116, 97, 116, 32, 117, 116, 105, 109, 101, 32, 117, 116, 105, 109, 101, 115, 32, 118, 97, 95, 97, 114, 103, 32, 118, 97, 95, 101, 110, 100, 32, 118, 97, 95, 108, 105, 115, 116, 32, 118, 97, 95, 115, 116, 97, 114, 116, 32, 118, 97, 108, 108, 111, 99, 32, 118, 97, 115, 112, 114, 105, 110, 116, 102, 32, 118, 100, 112, 114, 105, 110, 116, 102, 32, 118, 101, 114, 114, 32, 118, 102, 111, 114, 107, 32, 118, 102, 112, 114, 105, 110, 116, 102, 32, 118, 102, 115, 99, 97, 110, 102, 32, 118, 104, 97, 110, 103, 117, 112, 32, 118, 109, 115, 112, 108, 105, 99, 101, 32, 118, 112, 114, 105, 110, 116, 102, 32, 118, 115, 99, 97, 110, 102, 32, 118, 115, 110, 112, 114, 105, 110, 116, 102, 32, 118, 115, 112, 114, 105, 110, 116, 102, 32, 118, 115, 115, 99, 97, 110, 102, 32, 119, 97, 105, 116, 32, 119, 97, 105, 116, 51, 32, 119, 97, 105, 116, 52, 32, 119, 97, 105, 116, 105, 100, 32, 119, 97, 105, 116, 112, 105, 100, 32, 119, 97, 114, 110, 32, 119, 97, 114, 110, 120, 32, 119, 99, 115, 108, 101, 110, 32, 119, 99, 115, 116, 111, 109, 98, 115, 32, 119, 99, 116, 111, 109, 98, 32, 119, 114, 105, 116, 101, 32, 119, 114, 105, 116, 101, 118, 32, 121, 48, 32, 121, 49, 32, 121, 110, 32, 0
-S6644: db 32, 95, 115, 116, 97, 114, 116, 32, 100, 115, 116, 97, 99, 107, 32, 100, 115, 116, 97, 99, 107, 95, 116, 111, 112, 32, 100, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 32, 114, 115, 116, 97, 99, 107, 32, 114, 115, 116, 97, 99, 107, 95, 116, 111, 112, 32, 114, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 32, 108, 105, 115, 116, 95, 99, 97, 112, 116, 117, 114, 101, 95, 115, 112, 32, 108, 105, 115, 116, 95, 99, 97, 112, 116, 117, 114, 101, 95, 115, 116, 97, 99, 107, 32, 108, 50, 95, 116, 108, 115, 95, 111, 110, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 32, 119, 95, 115, 121, 115, 99, 97, 108, 108, 32, 0
-S6645: db 108, 50, 99, 0
-S6646: db 105, 110, 116, 54, 52, 95, 116, 32, 0
-S6648: db 32, 42, 0
-S6656: db 99, 104, 97, 114, 32, 0
-S6657: db 105, 110, 116, 56, 95, 116, 32, 0
-S6663: db 32, 32, 32, 32, 117, 110, 115, 105, 103, 110, 101, 100, 32, 99, 104, 97, 114, 32, 95, 112, 97, 100, 0
-S6665: db 91, 48, 93, 0
-S6667: db 125, 59, 0
-S6668: db 125, 32, 95, 95, 97, 116, 116, 114, 105, 98, 117, 116, 101, 95, 95, 40, 40, 112, 97, 99, 107, 101, 100, 41, 41, 59, 0
-S6671: db 45, 57, 50, 50, 51, 51, 55, 50, 48, 51, 54, 56, 53, 52, 55, 55, 53, 56, 48, 55, 32, 45, 32, 49, 0
-S6673: db 105, 116, 32, 109, 111, 118, 101, 115, 32, 99, 101, 108, 108, 115, 32, 111, 102, 32, 116, 104, 101, 32, 99, 97, 108, 108, 101, 114, 39, 115, 32, 114, 101, 116, 117, 114, 110, 32, 115, 116, 97, 99, 107, 0
-S6674: db 105, 116, 32, 116, 97, 107, 101, 115, 32, 111, 114, 32, 108, 101, 97, 118, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 32, 111, 102, 32, 99, 101, 108, 108, 115, 32, 116, 104, 97, 116, 32, 118, 97, 114, 105, 101, 115, 0
-S6675: db 32, 40, 99, 101, 108, 108, 115, 41, 44, 32, 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 32, 115, 97, 121, 115, 32, 0
-S6676: db 99, 45, 104, 101, 97, 100, 101, 114, 45, 101, 102, 102, 101, 99, 116, 0
-S6677: db 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 0
-S6678: db 39, 32, 105, 115, 32, 116, 104, 101, 32, 97, 115, 115, 101, 109, 98, 108, 121, 39, 115, 0
-S6679: db 39, 32, 105, 115, 32, 67, 39, 115, 0
-S6680: db 58, 32, 114, 101, 110, 97, 109, 101, 32, 105, 116, 44, 32, 111, 114, 32, 103, 105, 118, 101, 32, 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 45, 112, 114, 101, 102, 105, 120, 32, 80, 0
-S6681: db 99, 45, 104, 101, 97, 100, 101, 114, 45, 110, 97, 109, 101, 0
-S6682: db 97, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 0
-S6683: db 116, 121, 112, 101, 100, 101, 102, 32, 117, 110, 105, 111, 110, 32, 0
-S6684: db 116, 121, 112, 101, 100, 101, 102, 32, 115, 116, 114, 117, 99, 116, 32, 0
-S6688: db 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 98, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 98, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 52, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 53, 0
-S6689: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 0
-S6693: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 112, 44, 32, 91, 114, 115, 112, 32, 43, 32, 0
-S6694: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 0
-S6695: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 0
-S6696: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 0
-S6697: db 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 122, 32, 46, 46, 64, 108, 50, 104, 0
-S6698: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 101, 116, 110, 101, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 49, 48, 93, 44, 32, 101, 99, 120, 0
-S6699: db 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 49, 48, 93, 44, 32, 114, 97, 120, 0
-S6700: db 46, 46, 64, 108, 50, 104, 0
-S6701: db 32, 32, 32, 32, 109, 111, 118, 115, 100, 32, 120, 109, 109, 48, 44, 32, 91, 114, 49, 50, 93, 0
-S6702: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 49, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 115, 101, 116, 110, 101, 32, 97, 108, 0
-S6703: db 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 0
-S6704: db 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 46, 64, 108, 50, 104, 0
-S6705: db 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 108, 50, 95, 99, 104, 95, 108, 101, 97, 118, 101, 0
-S6706: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 112, 44, 32, 91, 114, 98, 112, 32, 45, 32, 52, 48, 93, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 53, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 52, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 98, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 98, 112, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6708: db 59, 32, 84, 104, 101, 32, 67, 32, 102, 117, 110, 99, 116, 105, 111, 110, 115, 32, 111, 102, 32, 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 0
-S6709: db 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 56, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 99, 56, 10, 46, 103, 115, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 44, 32, 91, 114, 97, 120, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 48, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 97, 120, 32, 43, 32, 56, 48, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 46, 114, 101, 99, 111, 114, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 91, 114, 98, 120, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 52, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 105, 116, 104, 105, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 93, 44, 32, 48, 10, 46, 119, 105, 116, 104, 105, 110, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 49, 50, 44, 32, 53, 49, 50, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 49, 51, 44, 32, 53, 49, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 111, 116, 104, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 52, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 122, 32, 46, 107, 101, 121, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 52, 32, 43, 32, 56, 48, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 107, 101, 121, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 52, 100, 44, 32, 114, 49, 52, 100, 10, 46, 107, 101, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 10, 46, 102, 105, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 98, 120, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 109, 97, 112, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 98, 120, 32, 43, 32, 54, 52, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 120, 116, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 98, 120, 32, 43, 32, 56, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 111, 117, 110, 100, 10, 46, 110, 101, 120, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 102, 105, 110, 100, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 53, 54, 93, 44, 32, 114, 97, 120, 10, 46, 115, 101, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 116, 95, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 56, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 100, 98, 10, 46, 111, 108, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 114, 101, 99, 111, 114, 100, 10, 46, 115, 101, 116, 95, 115, 108, 111, 119, 58, 0
-S6710: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 0
-S6711: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 111, 108, 100, 10, 46, 109, 97, 112, 58, 0
-S6712: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 0
-S6713: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 51, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 45, 49, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 57, 100, 44, 32, 114, 57, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 52, 48, 57, 54, 10, 32, 32, 32, 32, 106, 97, 32, 46, 110, 111, 109, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 50, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 54, 57, 54, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 93, 44, 32, 114, 99, 120, 0
-S6714: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 0
-S6715: db 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 50, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 114, 99, 120, 0
-S6716: db 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 51, 50, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 53, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 54, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 10, 46, 108, 105, 110, 107, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 108, 105, 110, 107, 0
-S6717: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 116, 10, 46, 110, 111, 109, 101, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 110, 111, 109, 101, 109, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 53, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 55, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 115, 108, 111, 119, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 98, 32, 46, 98, 101, 103, 105, 110, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 115, 107, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 114, 101, 99, 111, 114, 100, 10, 46, 97, 115, 107, 58, 0
-S6718: db 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 0
-S6719: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 103, 115, 10, 46, 98, 101, 103, 105, 110, 58, 0
-S6720: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 105, 116, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 52, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 108, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 51, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 97, 117, 120, 118, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 115, 105, 44, 32, 101, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 115, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 46, 97, 117, 120, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 57, 44, 32, 49, 54, 10, 32, 32, 32, 32, 106, 115, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 44, 32, 50, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 104, 119, 99, 97, 112, 50, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 49, 54, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 97, 117, 120, 10, 46, 104, 119, 99, 97, 112, 50, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 122, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 50, 10, 46, 107, 110, 111, 119, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 116, 108, 115, 95, 111, 110, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 100, 111, 110, 101, 10, 46, 97, 108, 111, 110, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 100, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 114, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 10, 46, 100, 111, 110, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 101, 98, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 98, 101, 103, 117, 110, 10, 46, 119, 97, 105, 116, 58, 10, 32, 32, 32, 32, 112, 97, 117, 115, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 105, 116, 10, 46, 98, 101, 103, 117, 110, 58, 0
-S6721: db 32, 32, 32, 32, 106, 109, 112, 32, 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 10, 108, 50, 95, 99, 104, 95, 97, 117, 120, 118, 58, 32, 100, 98, 32, 34, 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 97, 117, 120, 118, 34, 44, 32, 48, 10, 108, 50, 95, 99, 104, 95, 110, 111, 109, 101, 109, 58, 32, 100, 98, 32, 34, 101, 114, 114, 111, 114, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 115, 32, 111, 102, 32, 97, 32, 116, 104, 114, 101, 97, 100, 32, 116, 104, 97, 116, 32, 99, 97, 108, 108, 115, 32, 76, 50, 34, 44, 32, 49, 48, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 98, 115, 115, 10, 97, 108, 105, 103, 110, 98, 32, 56, 10, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 58, 32, 114, 101, 115, 113, 32, 49, 10, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 58, 32, 114, 101, 115, 113, 32, 49, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 116, 101, 120, 116, 0
-S6722: db 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 57, 0
-S6723: db 32, 32, 32, 32, 112, 111, 112, 32, 114, 57, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 105, 0
-S6724: db 108, 50, 95, 99, 104, 95, 108, 101, 97, 118, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 57, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 100, 97, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 115, 108, 111, 119, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6725: db 91, 101, 114, 114, 111, 114, 93, 32, 108, 105, 110, 107, 58, 32, 0
-S6726: db 109, 117, 108, 116, 105, 112, 108, 101, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 32, 111, 102, 32, 96, 0
-S6727: db 97, 110, 32, 73, 70, 85, 78, 67, 32, 115, 121, 109, 98, 111, 108, 32, 40, 83, 84, 84, 95, 71, 78, 85, 95, 73, 70, 85, 78, 67, 41, 44, 32, 0
-S6728: db 110, 111, 116, 32, 97, 110, 32, 120, 56, 54, 45, 54, 52, 32, 69, 76, 70, 32, 111, 98, 106, 101, 99, 116, 0
-S6731: db 97, 110, 32, 97, 114, 99, 104, 105, 118, 101, 32, 119, 105, 116, 104, 32, 97, 32, 54, 52, 45, 98, 105, 116, 32, 105, 110, 100, 101, 120, 0
-S6732: db 97, 110, 32, 97, 114, 99, 104, 105, 118, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 105, 110, 100, 101, 120, 32, 40, 114, 117, 110, 32, 114, 97, 110, 108, 105, 98, 32, 111, 110, 32, 105, 116, 41, 0
-S6733: db 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 32, 119, 105, 116, 104, 111, 117, 116, 32, 115, 101, 99, 116, 105, 111, 110, 32, 104, 101, 97, 100, 101, 114, 115, 0
-S6734: db 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 32, 119, 105, 116, 104, 111, 117, 116, 32, 100, 121, 110, 97, 109, 105, 99, 32, 115, 121, 109, 98, 111, 108, 115, 0
-S6735: db 97, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 98, 101, 121, 111, 110, 100, 32, 71, 82, 79, 85, 80, 44, 32, 73, 78, 80, 85, 84, 44, 32, 65, 83, 95, 78, 69, 69, 68, 69, 68, 32, 97, 110, 100, 32, 79, 85, 84, 80, 85, 84, 95, 70, 79, 82, 77, 65, 84, 0
-S6736: db 97, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 110, 101, 115, 116, 101, 100, 32, 116, 111, 111, 32, 100, 101, 101, 112, 0
-S6743: db 116, 104, 101, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 99, 111, 109, 109, 97, 110, 100, 32, 0
-S6744: db 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 115, 32, 110, 101, 115, 116, 101, 100, 32, 116, 111, 111, 32, 100, 101, 101, 112, 0
-S6745: db 99, 97, 110, 110, 111, 116, 32, 114, 101, 97, 100, 32, 105, 116, 0
-S6746: db 33, 60, 97, 114, 99, 104, 62, 10, 0
-S6749: db 110, 111, 116, 32, 97, 110, 32, 120, 56, 54, 45, 54, 52, 32, 111, 98, 106, 101, 99, 116, 32, 111, 114, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
-S6750: db 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 117, 115, 114, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 54, 52, 58, 47, 108, 105, 98, 54, 52, 58, 47, 117, 115, 114, 47, 108, 105, 98, 54, 52, 58, 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 58, 47, 108, 105, 98, 58, 47, 117, 115, 114, 47, 108, 105, 98, 0
-S6751: db 99, 97, 110, 110, 111, 116, 32, 102, 105, 110, 100, 32, 45, 108, 58, 0
-S6752: db 99, 97, 110, 110, 111, 116, 32, 102, 105, 110, 100, 32, 45, 108, 0
-S6753: db 95, 71, 76, 79, 66, 65, 76, 95, 79, 70, 70, 83, 69, 84, 95, 84, 65, 66, 76, 69, 95, 0
-S6757: db 95, 95, 101, 120, 101, 99, 117, 116, 97, 98, 108, 101, 95, 115, 116, 97, 114, 116, 0
-S6758: db 95, 95, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
-S6759: db 95, 95, 112, 114, 101, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
-S6760: db 95, 95, 112, 114, 101, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 101, 110, 100, 0
-S6762: db 95, 95, 102, 105, 110, 105, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
-S6764: db 95, 101, 110, 100, 0
-S6765: db 95, 101, 100, 97, 116, 97, 0
-S6767: db 95, 95, 98, 115, 115, 95, 115, 116, 97, 114, 116, 0
-S6771: db 95, 84, 76, 83, 95, 77, 79, 68, 85, 76, 69, 95, 66, 65, 83, 69, 95, 0
-S6774: db 117, 110, 100, 101, 102, 105, 110, 101, 100, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101, 32, 116, 111, 32, 0
-S6775: db 117, 110, 100, 101, 102, 105, 110, 101, 100, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101, 32, 116, 111, 32, 96, 0
-S6776: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 54, 52, 0
-S6777: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 80, 67, 51, 50, 0
-S6778: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 51, 50, 0
-S6779: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 51, 50, 83, 0
-S6780: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 80, 67, 54, 52, 0
-S6781: db 97, 32, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 0
-S6782: db 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 0
-S6783: db 32, 97, 103, 97, 105, 110, 115, 116, 32, 0
-S6784: db 84, 76, 83, 32, 99, 111, 100, 101, 32, 111, 102, 32, 97, 32, 102, 111, 114, 109, 32, 108, 100, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 114, 101, 108, 97, 120, 0
-S6785: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 68, 84, 80, 77, 79, 68, 54, 52, 32, 111, 117, 116, 115, 105, 100, 101, 32, 116, 104, 101, 32, 71, 79, 84, 0
-S6786: db 99, 97, 110, 32, 110, 111, 116, 32, 98, 101, 32, 117, 115, 101, 100, 32, 119, 104, 101, 110, 32, 109, 97, 107, 105, 110, 103, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 111, 98, 106, 101, 99, 116, 59, 32, 114, 101, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 32, 45, 102, 80, 73, 67, 0
-S6787: db 97, 103, 97, 105, 110, 115, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 111, 102, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
-S6788: db 97, 32, 84, 76, 83, 32, 100, 101, 115, 99, 114, 105, 112, 116, 111, 114, 32, 111, 102, 32, 95, 84, 76, 83, 95, 77, 79, 68, 85, 76, 69, 95, 66, 65, 83, 69, 95, 32, 105, 110, 32, 97, 110, 32, 101, 120, 101, 99, 117, 116, 97, 98, 108, 101, 0
-S6789: db 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 52, 56, 48, 51, 48, 53, 0
-S6790: db 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 52, 56, 56, 100, 56, 48, 0
-S6791: db 54, 54, 54, 54, 54, 54, 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 0
-S6792: db 54, 54, 54, 54, 54, 54, 54, 54, 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 0
-S6793: db 105, 110, 32, 97, 32, 114, 101, 97, 100, 45, 111, 110, 108, 121, 32, 115, 101, 99, 116, 105, 111, 110, 44, 32, 119, 105, 116, 104, 32, 45, 122, 32, 116, 101, 120, 116, 0
-S6794: db 99, 97, 110, 32, 110, 111, 116, 32, 98, 101, 32, 117, 115, 101, 100, 32, 119, 104, 101, 110, 32, 109, 97, 107, 105, 110, 103, 32, 97, 32, 80, 73, 69, 32, 111, 98, 106, 101, 99, 116, 59, 32, 114, 101, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 32, 45, 102, 80, 73, 69, 0
-S6795: db 71, 79, 84, 79, 70, 70, 54, 52, 32, 97, 103, 97, 105, 110, 115, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 111, 102, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
-S6796: db 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 116, 121, 112, 101, 32, 0
-S6797: db 105, 115, 32, 111, 117, 116, 32, 111, 102, 32, 114, 97, 110, 103, 101, 32, 40, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 116, 114, 117, 110, 99, 97, 116, 101, 100, 32, 116, 111, 32, 102, 105, 116, 41, 0
-S6798: db 46, 105, 110, 116, 101, 114, 112, 0
-S6799: db 46, 110, 111, 116, 101, 46, 103, 110, 117, 46, 98, 117, 105, 108, 100, 45, 105, 100, 0
-S6800: db 46, 104, 97, 115, 104, 0
-S6801: db 46, 103, 110, 117, 46, 104, 97, 115, 104, 0
-S6802: db 46, 100, 121, 110, 115, 121, 109, 0
-S6803: db 46, 100, 121, 110, 115, 116, 114, 0
-S6804: db 46, 103, 110, 117, 46, 118, 101, 114, 115, 105, 111, 110, 0
-S6805: db 46, 103, 110, 117, 46, 118, 101, 114, 115, 105, 111, 110, 95, 114, 0
-S6806: db 46, 114, 101, 108, 97, 46, 100, 121, 110, 0
-S6807: db 46, 114, 101, 108, 97, 46, 112, 108, 116, 0
-S6808: db 46, 101, 104, 95, 102, 114, 97, 109, 101, 95, 104, 100, 114, 0
-S6809: db 46, 101, 104, 95, 102, 114, 97, 109, 101, 0
-S6810: db 46, 112, 108, 116, 0
-S6811: db 46, 116, 100, 97, 116, 97, 0
-S6812: db 46, 116, 98, 115, 115, 0
-S6813: db 46, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 0
-S6814: db 46, 102, 105, 110, 105, 95, 97, 114, 114, 97, 121, 0
-S6815: db 46, 100, 97, 116, 97, 46, 114, 101, 108, 46, 114, 111, 0
-S6816: db 46, 100, 121, 110, 97, 109, 105, 99, 0
-S6817: db 46, 103, 111, 116, 0
-S6818: db 46, 103, 111, 116, 46, 112, 108, 116, 0
-S6823: db 97, 32, 46, 99, 116, 111, 114, 115, 32, 111, 114, 32, 46, 100, 116, 111, 114, 115, 32, 115, 101, 99, 116, 105, 111, 110, 0
-S6827: db 115, 101, 99, 116, 105, 111, 110, 115, 32, 111, 102, 32, 111, 110, 101, 32, 110, 97, 109, 101, 32, 40, 95, 95, 115, 116, 97, 114, 116, 95, 78, 65, 77, 69, 41, 32, 111, 102, 32, 100, 105, 102, 102, 101, 114, 101, 110, 116, 32, 107, 105, 110, 100, 115, 44, 32, 0
-S6828: db 54, 54, 48, 102, 49, 102, 52, 52, 48, 48, 48, 48, 48, 102, 49, 102, 52, 48, 48, 48, 0
-S6829: db 55, 102, 52, 53, 52, 99, 52, 54, 48, 50, 48, 49, 48, 49, 0
-S6830: db 51, 49, 101, 100, 52, 57, 56, 57, 100, 49, 53, 101, 52, 56, 56, 57, 101, 50, 52, 56, 56, 51, 101, 52, 102, 48, 53, 48, 53, 52, 52, 53, 32, 51, 49, 99, 48, 51, 49, 99, 57, 52, 56, 56, 100, 51, 100, 48, 48, 48, 48, 48, 48, 48, 48, 102, 102, 49, 53, 48, 48, 48, 48, 48, 48, 48, 48, 102, 52, 0
-S6831: db 95, 95, 108, 105, 98, 99, 95, 115, 116, 97, 114, 116, 95, 109, 97, 105, 110, 0
-S6833: db 46, 115, 121, 109, 116, 97, 98, 0
-S6834: db 46, 115, 116, 114, 116, 97, 98, 0
-S6835: db 46, 115, 104, 115, 116, 114, 116, 97, 98, 0
-S6837: db 105, 110, 116, 101, 114, 110, 97, 108, 32, 101, 114, 114, 111, 114, 58, 32, 116, 104, 101, 32, 100, 121, 110, 97, 109, 105, 99, 32, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 115, 32, 109, 105, 115, 99, 111, 117, 110, 116, 101, 100, 0
-S6854: db 45, 45, 100, 105, 115, 97, 98, 108, 101, 45, 110, 101, 119, 45, 100, 116, 97, 103, 115, 0
-S6855: db 45, 45, 101, 110, 97, 98, 108, 101, 45, 110, 101, 119, 45, 100, 116, 97, 103, 115, 0
-S6856: db 45, 66, 115, 116, 97, 116, 105, 99, 0
-S6857: db 45, 115, 116, 97, 116, 105, 99, 0
-S6858: db 45, 100, 110, 0
-S6859: db 45, 110, 111, 110, 95, 115, 104, 97, 114, 101, 100, 0
-S6860: db 45, 66, 100, 121, 110, 97, 109, 105, 99, 0
-S6861: db 45, 100, 121, 0
-S6862: db 45, 99, 97, 108, 108, 95, 115, 104, 97, 114, 101, 100, 0
-S6863: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 0
-S6872: db 45, 45, 97, 108, 108, 111, 119, 45, 115, 104, 108, 105, 98, 45, 117, 110, 100, 101, 102, 105, 110, 101, 100, 0
-S6873: db 45, 45, 110, 111, 45, 97, 108, 108, 111, 119, 45, 115, 104, 108, 105, 98, 45, 117, 110, 100, 101, 102, 105, 110, 101, 100, 0
-S6876: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 45, 45, 104, 97, 115, 104, 45, 115, 116, 121, 108, 101, 61, 0
-S6887: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 45, 122, 32, 0
-S6888: db 91, 119, 97, 114, 110, 93, 32, 108, 105, 110, 107, 58, 32, 99, 114, 101, 97, 116, 105, 110, 103, 32, 68, 84, 95, 84, 69, 88, 84, 82, 69, 76, 32, 105, 110, 32, 97, 32, 0
-S6889: db 115, 104, 97, 114, 101, 100, 32, 111, 98, 106, 101, 99, 116, 0
-S6890: db 80, 73, 69, 0
-S6891: db 47, 10, 0
-S6892: db 47, 48, 0
-S6893: db 54, 52, 52, 0
-S6894: db 108, 100, 0
-S6895: db 99, 99, 0
-S6896: db 91, 101, 114, 114, 111, 114, 93, 32, 97, 114, 103, 117, 109, 101, 110, 116, 32, 45, 45, 108, 105, 110, 107, 101, 114, 58, 32, 105, 110, 118, 97, 108, 105, 100, 32, 99, 104, 111, 105, 99, 101, 58, 32, 39, 0
-S6897: db 39, 32, 40, 99, 104, 111, 111, 115, 101, 32, 102, 114, 111, 109, 32, 39, 111, 119, 110, 39, 44, 32, 39, 108, 100, 39, 44, 32, 39, 99, 99, 39, 41, 10, 0
-S6898: db 76, 50, 95, 76, 73, 78, 75, 69, 82, 0
-S6899: db 91, 101, 114, 114, 111, 114, 93, 32, 117, 110, 107, 110, 111, 119, 110, 32, 108, 105, 110, 107, 101, 114, 32, 39, 0
-S6900: db 39, 32, 105, 110, 32, 76, 50, 95, 76, 73, 78, 75, 69, 82, 32, 40, 111, 119, 110, 44, 32, 108, 100, 32, 111, 114, 32, 99, 99, 41, 10, 0
-S6901: db 97, 114, 0
-S6903: db 32, 38, 38, 32, 99, 99, 32, 45, 87, 108, 44, 45, 122, 44, 110, 111, 101, 120, 101, 99, 115, 116, 97, 99, 107, 0
-S6907: db 44, 32, 119, 104, 105, 99, 104, 32, 119, 111, 117, 108, 100, 32, 108, 105, 110, 107, 32, 105, 116, 32, 105, 110, 115, 116, 101, 97, 100, 44, 32, 105, 115, 32, 110, 111, 116, 32, 111, 110, 32, 80, 65, 84, 72, 10, 0
-S6909: db 32, 45, 100, 121, 110, 97, 109, 105, 99, 45, 108, 105, 110, 107, 101, 114, 32, 47, 108, 105, 98, 54, 52, 47, 108, 100, 45, 108, 105, 110, 117, 120, 45, 120, 56, 54, 45, 54, 52, 46, 115, 111, 46, 50, 32, 45, 108, 99, 32, 45, 108, 109, 32, 62, 38, 50, 0
-S6910: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 116, 111, 32, 114, 117, 110, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 98, 117, 105, 108, 116, 32, 40, 0
-S6911: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 116, 111, 32, 114, 117, 110, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 98, 117, 105, 108, 116, 32, 40, 116, 104, 101, 32, 111, 119, 110, 32, 108, 105, 110, 107, 101, 114, 41, 0
-S6913: db 109, 101, 109, 98, 101, 114, 115, 0
-S6918: db 32, 45, 32, 46, 46, 64, 108, 50, 100, 119, 95, 105, 110, 102, 111, 0
-S6919: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 110, 116, 39, 44, 32, 48, 44, 32, 53, 44, 32, 56, 0
-S6920: db 32, 32, 32, 32, 100, 98, 32, 49, 49, 44, 32, 39, 115, 116, 114, 39, 44, 32, 48, 44, 32, 49, 54, 0
-S6921: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 39, 108, 101, 110, 39, 44, 32, 48, 0
-S6922: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 39, 112, 116, 114, 39, 44, 32, 48, 0
-S6924: db 32, 32, 32, 32, 100, 98, 32, 49, 52, 44, 32, 56, 0
-S6925: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 102, 54, 52, 39, 44, 32, 48, 44, 32, 52, 44, 32, 56, 0
-S6927: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 99, 104, 97, 114, 39, 44, 32, 48, 44, 32, 54, 44, 32, 49, 0
-S6928: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 56, 39, 44, 32, 48, 44, 32, 55, 44, 32, 49, 0
-S6929: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 56, 39, 44, 32, 48, 44, 32, 53, 44, 32, 49, 0
-S6930: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 49, 54, 39, 44, 32, 48, 44, 32, 55, 44, 32, 50, 0
-S6931: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 49, 54, 39, 44, 32, 48, 44, 32, 53, 44, 32, 50, 0
-S6932: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 51, 50, 39, 44, 32, 48, 44, 32, 55, 44, 32, 52, 0
-S6933: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 51, 50, 39, 44, 32, 48, 44, 32, 53, 44, 32, 52, 0
-S6934: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 102, 51, 50, 39, 44, 32, 48, 44, 32, 52, 44, 32, 52, 0
-S6935: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 98, 121, 116, 101, 39, 44, 32, 48, 44, 32, 56, 44, 32, 49, 0
-S6936: db 118, 97, 108, 117, 101, 0
-S6938: db 102, 105, 101, 108, 100, 115, 0
-S6939: db 46, 46, 64, 108, 50, 100, 119, 95, 100, 0
-S6940: db 116, 97, 103, 0
-S6941: db 32, 32, 32, 32, 100, 100, 32, 46, 46, 64, 108, 50, 100, 119, 95, 100, 0
-S6944: db 32, 32, 32, 32, 100, 100, 32, 46, 46, 64, 108, 50, 100, 119, 95, 97, 0
-S6949: db 32, 32, 32, 32, 100, 98, 32, 52, 44, 32, 52, 54, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 51, 50, 44, 32, 49, 49, 44, 32, 53, 56, 44, 32, 49, 53, 44, 32, 53, 57, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6950: db 32, 32, 32, 32, 100, 98, 32, 54, 44, 32, 52, 54, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 54, 51, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
-S6951: db 32, 32, 32, 32, 100, 98, 32, 55, 44, 32, 50, 57, 44, 32, 49, 44, 32, 52, 57, 44, 32, 49, 57, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 56, 56, 44, 32, 49, 53, 44, 32, 56, 57, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6952: db 32, 32, 32, 32, 100, 98, 32, 56, 44, 32, 49, 49, 44, 32, 49, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 49, 55, 56, 44, 32, 56, 56, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6953: db 32, 32, 32, 32, 100, 98, 32, 57, 44, 32, 53, 50, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 50, 44, 32, 50, 52, 44, 32, 48, 44, 32, 48, 0
-S6954: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 51, 54, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 54, 50, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
-S6955: db 32, 32, 32, 32, 100, 98, 32, 49, 49, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
-S6956: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 49, 51, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 53, 54, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
-S6957: db 32, 32, 32, 32, 100, 98, 32, 49, 51, 44, 32, 49, 53, 44, 32, 48, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
-S6958: db 32, 32, 32, 32, 100, 98, 32, 49, 52, 44, 32, 49, 53, 44, 32, 48, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
-S6959: db 32, 32, 32, 32, 100, 98, 32, 49, 53, 44, 32, 49, 44, 32, 49, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
-S6960: db 32, 32, 32, 32, 100, 98, 32, 49, 54, 44, 32, 51, 51, 44, 32, 48, 44, 32, 53, 53, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6961: db 32, 32, 32, 32, 100, 98, 32, 49, 55, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6962: db 32, 32, 32, 32, 100, 98, 32, 49, 56, 44, 32, 49, 51, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 53, 54, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
-S6963: db 32, 32, 32, 32, 100, 98, 32, 49, 57, 44, 32, 52, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
-S6964: db 32, 32, 32, 32, 100, 98, 32, 50, 48, 44, 32, 52, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 49, 55, 57, 44, 32, 56, 56, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
-S6965: db 32, 32, 32, 32, 100, 98, 32, 50, 49, 44, 32, 52, 48, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 50, 56, 44, 32, 49, 51, 44, 32, 48, 44, 32, 48, 0
-S6966: db 32, 32, 32, 32, 100, 98, 32, 50, 50, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 53, 44, 32, 49, 55, 57, 44, 32, 56, 56, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
-S6967: db 32, 32, 32, 32, 100, 98, 32, 50, 51, 44, 32, 53, 49, 44, 32, 49, 44, 32, 50, 49, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
-S6968: db 32, 32, 32, 32, 100, 98, 32, 50, 52, 44, 32, 50, 53, 44, 32, 49, 44, 32, 50, 50, 44, 32, 49, 51, 44, 32, 48, 44, 32, 48, 0
-S6969: db 32, 32, 32, 32, 59, 37, 108, 50, 108, 110, 32, 0
-S6974: db 32, 45, 32, 46, 46, 64, 108, 50, 100, 119, 95, 116, 101, 120, 116, 44, 32, 0
-S6978: db 95, 95, 108, 50, 95, 105, 110, 115, 116, 97, 108, 108, 95, 99, 114, 97, 115, 104, 95, 104, 97, 110, 100, 108, 101, 114, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 116, 97, 99, 107, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 100, 115, 116, 97, 99, 107, 95, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 100, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 50, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 114, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 51, 50, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 49, 54, 51, 56, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 115, 105, 44, 32, 101, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 48, 120, 52, 67, 48, 48, 48, 48, 48, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 115, 116, 111, 114, 101, 114, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 50, 52, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 100, 44, 32, 48, 120, 48, 98, 48, 56, 48, 55, 48, 52, 10, 46, 105, 110, 115, 116, 97, 108, 108, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 105, 44, 32, 114, 57, 98, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 105, 110, 115, 116, 97, 108, 108, 10, 32, 32, 32, 32, 59, 32, 40, 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 111, 102, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 115, 116, 97, 121, 115, 32, 116, 104, 101, 114, 101, 58, 32, 119, 104, 111, 32, 108, 111, 111, 107, 115, 32, 116, 104, 114, 111, 117, 103, 104, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 102, 111, 114, 10, 32, 32, 32, 32, 59, 32, 114, 101, 116, 117, 114, 110, 32, 97, 100, 100, 114, 101, 115, 115, 101, 115, 32, 119, 111, 117, 108, 100, 32, 116, 97, 107, 101, 32, 105, 116, 32, 102, 111, 114, 32, 111, 110, 101, 41, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 57, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 57, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 115, 116, 111, 114, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 0
-S6979: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 100, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 56, 54, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 93, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 103, 97, 105, 110, 10, 46, 119, 97, 105, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 105, 116, 10, 46, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 112, 44, 32, 114, 98, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 114, 97, 120, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 50, 52, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 51, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 108, 100, 10, 32, 32, 32, 32, 114, 101, 112, 32, 115, 116, 111, 115, 113, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 52, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 93, 44, 32, 114, 98, 112, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 104, 101, 97, 100, 95, 102, 97, 105, 108, 101, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 55, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 101, 114, 114, 111, 114, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 112, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 117, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 105, 108, 108, 10, 32, 32, 32, 32, 59, 32, 40, 99, 111, 100, 101, 32, 114, 117, 110, 32, 105, 110, 32, 97, 32, 115, 116, 97, 99, 107, 39, 115, 32, 112, 97, 103, 101, 32, 105, 115, 32, 97, 32, 119, 114, 111, 110, 103, 32, 99, 97, 108, 108, 44, 32, 110, 111, 32, 111, 118, 101, 114, 102, 108, 111, 119, 41, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 102, 97, 117, 108, 116, 95, 107, 105, 110, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 48, 93, 44, 32, 54, 53, 53, 51, 54, 10, 32, 32, 32, 32, 106, 98, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 102, 97, 117, 108, 116, 95, 116, 101, 120, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 100, 120, 32, 43, 32, 55, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 99, 120, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 56, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 49, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 55, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 104, 101, 114, 101, 10, 46, 115, 101, 103, 118, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 115, 101, 103, 118, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 97, 99, 99, 101, 115, 115, 10, 46, 98, 117, 115, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 98, 117, 115, 93, 10, 46, 97, 99, 99, 101, 115, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 103, 32, 46, 107, 105, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 105, 108, 108, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 108, 108, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 110, 116, 10, 46, 102, 112, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 112, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 110, 116, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 110, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 116, 111, 111, 95, 108, 97, 114, 103, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 122, 101, 114, 111, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 116, 111, 111, 95, 108, 97, 114, 103, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 108, 97, 114, 103, 101, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 115, 101, 110, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 103, 32, 46, 107, 105, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 51, 10, 46, 107, 105, 110, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 119, 104, 101, 114, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 99, 97, 108, 108, 101, 114, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 95, 99, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 110, 111, 95, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 115, 10, 46, 104, 101, 97, 100, 95, 102, 97, 105, 108, 101, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 99, 97, 108, 108, 101, 114, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 97, 109, 97, 103, 101, 100, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 99, 97, 108, 108, 101, 114, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 99, 97, 108, 108, 101, 114, 115, 95, 102, 97, 105, 108, 101, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 44, 32, 45, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 100, 44, 32, 48, 120, 52, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 98, 112, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 122, 32, 46, 116, 111, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 57, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 116, 111, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 44, 32, 114, 97, 120, 10, 46, 116, 111, 112, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 108, 107, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 108, 107, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 10, 46, 119, 97, 108, 107, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 115, 32, 46, 117, 110, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 49, 50, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 10, 32, 32, 32, 32, 106, 97, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 46, 99, 97, 108, 108, 101, 114, 58, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 53, 100, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 111, 111, 116, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 108, 107, 10, 46, 111, 116, 104, 101, 114, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 117, 110, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 108, 107, 10, 46, 117, 110, 119, 97, 108, 107, 101, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 51, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 114, 49, 50, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 99, 109, 111, 118, 98, 32, 114, 49, 51, 44, 32, 114, 97, 120, 10, 46, 115, 99, 97, 110, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 51, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 100, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 59, 32, 40, 97, 32, 114, 101, 116, 117, 114, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 97, 32, 99, 97, 108, 108, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 41, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 52, 93, 44, 32, 48, 120, 101, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 49, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 50, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 53, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 10, 46, 99, 97, 108, 108, 101, 114, 115, 95, 102, 97, 105, 108, 101, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 100, 101, 112, 116, 104, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 101, 115, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 111, 95, 115, 116, 97, 99, 107, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 100, 101, 112, 116, 104, 10, 46, 119, 97, 108, 107, 101, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 101, 115, 116, 10, 46, 100, 101, 112, 116, 104, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 101, 110, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 98, 112, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 122, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 57, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 106, 98, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 56, 49, 57, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 97, 114, 32, 114, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 101, 112, 116, 104, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 101, 108, 108, 115, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 99, 101, 108, 108, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 101, 108, 108, 93, 10, 46, 99, 101, 108, 108, 115, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 101, 110, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 101, 119, 108, 105, 110, 101, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 59, 32, 116, 104, 101, 32, 115, 105, 103, 110, 97, 108, 32, 97, 103, 97, 105, 110, 44, 32, 97, 115, 32, 105, 102, 32, 116, 104, 101, 114, 101, 32, 119, 101, 114, 101, 32, 110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 102, 97, 117, 108, 116, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 114, 49, 52, 100, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 114, 49, 52, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 101, 100, 105, 44, 32, 91, 114, 49, 52, 32, 43, 32, 49, 50, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 115, 97, 121, 95, 114, 117, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 48, 93, 44, 32, 49, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 115, 97, 121, 95, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 57, 54, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 49, 48, 52, 93, 44, 32, 114, 99, 120, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 115, 97, 121, 95, 111, 110, 101, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 97, 108, 108, 95, 97, 103, 97, 105, 110, 10, 32, 32, 32, 32, 105, 109, 117, 108, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 97, 108, 108, 95, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 97, 100, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 46, 115, 97, 121, 95, 114, 101, 115, 116, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 117, 110, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 108, 101, 32, 46, 115, 97, 121, 95, 108, 97, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 109, 111, 114, 101, 93, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 97, 108, 108, 115, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 97, 121, 95, 108, 97, 115, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 51, 44, 32, 114, 49, 50, 10, 32, 32, 32, 32, 106, 97, 101, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 57, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 49, 48, 52, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 111, 110, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 97, 121, 95, 108, 97, 115, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6981: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 109, 97, 105, 110, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 98, 32, 46, 119, 111, 114, 100, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 109, 97, 105, 110, 46, 110, 111, 95, 101, 120, 105, 116, 95, 118, 97, 108, 117, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 32, 46, 119, 111, 114, 100, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 56, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 119, 111, 114, 100, 115, 58, 0
-S6982: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 50, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6983: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 100, 120, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 57, 32, 43, 32, 114, 57, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 48, 32, 43, 32, 114, 115, 105, 32, 42, 32, 56, 32, 43, 32, 56, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 99, 120, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 56, 32, 45, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 56, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 102, 114, 97, 109, 101, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 57, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 48, 32, 43, 32, 114, 97, 120, 32, 43, 32, 56, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 99, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6984: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 48, 120, 102, 102, 99, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 46, 46, 64, 108, 50, 100, 119, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 98, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 100, 120, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 57, 32, 43, 32, 114, 57, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 115, 105, 32, 42, 32, 52, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 99, 120, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 52, 32, 43, 32, 52, 93, 10, 46, 115, 105, 116, 101, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 115, 105, 116, 101, 115, 93, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 49, 51, 44, 32, 52, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 51, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 51, 32, 43, 32, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 91, 114, 49, 51, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 100, 105, 44, 32, 51, 49, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 100, 120, 44, 32, 48, 120, 55, 102, 102, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 105, 116, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 51, 32, 43, 32, 49, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 91, 114, 49, 51, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 105, 116, 101, 10, 46, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 115, 112, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 100, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 100, 111, 110, 101, 0
-S6985: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 50, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 48, 50, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 112, 108, 97, 99, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 100, 101, 102, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 57, 32, 42, 32, 52, 32, 45, 32, 52, 93, 10, 46, 112, 108, 97, 99, 101, 100, 58, 0
-S6986: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 105, 116, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 46, 100, 111, 110, 101, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 105, 116, 101, 109, 58, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 50, 100, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 56, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 57, 50, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 99, 111, 109, 112, 97, 114, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 97, 103, 97, 105, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 56, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 111, 109, 112, 97, 114, 101, 10, 46, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 101, 119, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 49, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 108, 105, 110, 101, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 57, 50, 93, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 48, 93, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 56, 93, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 49, 10, 46, 108, 105, 110, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 114, 111, 109, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 114, 111, 109, 95, 109, 97, 99, 114, 111, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 99, 109, 111, 118, 110, 122, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 95, 109, 97, 99, 114, 111, 93, 10, 46, 112, 114, 101, 102, 105, 120, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 50, 48, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 99, 109, 111, 118, 97, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 112, 108, 97, 99, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 98, 101, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 111, 112, 101, 110, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 116, 105, 109, 101, 115, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 112, 108, 97, 99, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 97, 120, 44, 32, 50, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 49, 48, 50, 50, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 50, 100, 44, 32, 48, 120, 51, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 102, 105, 108, 101, 115, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 97, 120, 32, 42, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 52, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 56, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 115, 97, 109, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 56, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 97, 108, 44, 32, 97, 108, 10, 32, 32, 32, 32, 106, 122, 32, 46, 117, 110, 100, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 97, 109, 101, 10, 46, 117, 110, 100, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 44, 32, 52, 55, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 100, 120, 44, 32, 101, 99, 120, 10, 46, 112, 97, 116, 104, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 97, 116, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 111, 108, 111, 110, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 48, 120, 51, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 110, 100, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 108, 97, 114, 103, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 46, 108, 97, 114, 103, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 108, 97, 114, 103, 101, 95, 104, 105, 110, 116, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 101, 110, 100, 101, 114, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 115, 101, 110, 100, 101, 114, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 46, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 49, 50, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 101, 120, 101, 99, 117, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 117, 115, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 119, 114, 105, 116, 101, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 98, 120, 32, 43, 32, 49, 57, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 117, 115, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 114, 101, 97, 100, 93, 10, 46, 117, 115, 101, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 97, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 57, 54, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 117, 108, 108, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 104, 105, 110, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 97, 116, 97, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 104, 105, 110, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 111, 110, 115, 116, 97, 110, 116, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 98, 120, 32, 43, 32, 49, 57, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 104, 105, 110, 116, 10, 46, 110, 111, 116, 104, 105, 110, 103, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 112, 97, 115, 116, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 112, 97, 115, 116, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 46, 104, 105, 110, 116, 58, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 110, 111, 95, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 104, 105, 100, 100, 101, 110, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 117, 115, 101, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 119, 105, 108, 100, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 104, 105, 100, 100, 101, 110, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 104, 105, 100, 100, 101, 110, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 57, 54, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 106, 98, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 50, 52, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 46, 100, 105, 103, 105, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 99, 120, 44, 32, 49, 53, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 99, 120, 44, 32, 52, 56, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 53, 56, 10, 32, 32, 32, 32, 106, 98, 32, 46, 112, 117, 116, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 99, 120, 44, 32, 51, 57, 10, 46, 112, 117, 116, 58, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 105, 93, 44, 32, 99, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 44, 32, 48, 120, 55, 56, 51, 48, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 100, 120, 44, 32, 50, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 50, 52, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 112, 111, 115, 105, 116, 105, 118, 101, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 97, 120, 10, 46, 112, 111, 115, 105, 116, 105, 118, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 48, 10, 46, 100, 105, 103, 105, 116, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 100, 105, 118, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 100, 108, 44, 32, 52, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 105, 93, 44, 32, 100, 108, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 44, 32, 52, 53, 10, 46, 119, 114, 105, 116, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 120, 44, 32, 91, 114, 115, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6987: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 48, 100, 44, 32, 114, 49, 48, 100, 10, 46, 112, 114, 101, 102, 105, 120, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 54, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 99, 120, 44, 32, 48, 120, 102, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 48, 120, 52, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 112, 99, 111, 100, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 46, 111, 112, 99, 111, 100, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 49, 100, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 48, 102, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 110, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 111, 100, 114, 109, 10, 46, 111, 110, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 52, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 108, 111, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 54, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 56, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 57, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 99, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 99, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 54, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 108, 111, 119, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 97, 108, 44, 32, 52, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 109, 111, 100, 114, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 105, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 54, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 114, 101, 103, 105, 115, 116, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 105, 110, 100, 101, 120, 101, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 53, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 98, 97, 115, 101, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 98, 97, 115, 101, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 98, 97, 115, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 111, 118, 101, 100, 10, 46, 105, 110, 100, 101, 120, 101, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 56, 100, 44, 32, 114, 56, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 50, 10, 32, 32, 32, 32, 106, 122, 32, 46, 105, 110, 100, 101, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 105, 110, 100, 101, 120, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 105, 110, 100, 101, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 54, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 97, 120, 44, 32, 99, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 110, 111, 95, 105, 110, 100, 101, 120, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 53, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 100, 32, 114, 97, 120, 44, 32, 100, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 101, 109, 111, 114, 121, 10, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 97, 100, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 97, 100, 100, 95, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 109, 111, 118, 101, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 109, 101, 109, 111, 114, 121, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 121, 116, 101, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 100, 32, 114, 97, 120, 44, 32, 100, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 101, 109, 111, 114, 121, 10, 46, 98, 121, 116, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 32, 114, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 109, 101, 109, 111, 114, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 117, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 56, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 105, 122, 101, 10, 46, 114, 101, 103, 105, 115, 116, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 108, 97, 105, 110, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 112, 108, 97, 105, 110, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 115, 105, 122, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 49, 100, 44, 32, 48, 120, 102, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 121, 116, 101, 95, 115, 105, 122, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 111, 117, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 46, 111, 117, 116, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 98, 121, 116, 101, 95, 115, 105, 122, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 97, 108, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 117, 110, 107, 110, 111, 119, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 118, 97, 108, 117, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 103, 105, 115, 116, 101, 114, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 57, 32, 43, 32, 114, 97, 120, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 114, 97, 120, 93, 10, 32, 32, 32, 32, 114, 101, 116, 0
-S6995: db 108, 97, 114, 103, 101, 95, 104, 105, 110, 116, 0
-S6996: db 32, 40, 116, 104, 101, 32, 113, 117, 111, 116, 105, 101, 110, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 102, 105, 116, 41, 0
-S6997: db 32, 105, 110, 32, 119, 111, 114, 100, 32, 0
-S6998: db 105, 110, 95, 109, 97, 99, 114, 111, 0
-S6999: db 32, 105, 110, 32, 109, 97, 99, 114, 111, 32, 0
-S7000: db 105, 110, 95, 99, 0
-S7001: db 32, 105, 110, 32, 97, 32, 67, 32, 102, 117, 110, 99, 116, 105, 111, 110, 0
-S7002: db 97, 116, 0
-S7003: db 99, 111, 108, 111, 110, 0
-S7004: db 102, 114, 111, 109, 0
-S7005: db 10, 32, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114, 111, 109, 32, 0
-S7006: db 102, 114, 111, 109, 95, 109, 97, 99, 114, 111, 0
-S7007: db 10, 32, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114, 111, 109, 32, 109, 97, 99, 114, 111, 32, 0
-S7008: db 114, 101, 97, 100, 0
-S7009: db 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
-S7010: db 58, 32, 119, 114, 105, 116, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
-S7011: db 101, 120, 101, 99, 117, 116, 101, 0
-S7012: db 58, 32, 101, 120, 101, 99, 117, 116, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
-S7013: db 117, 115, 101, 0
-S7014: db 58, 32, 117, 115, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
-S7015: db 32, 40, 97, 32, 110, 117, 108, 108, 32, 112, 111, 105, 110, 116, 101, 114, 63, 41, 0
-S7016: db 32, 40, 105, 116, 32, 104, 111, 108, 100, 115, 32, 110, 111, 32, 99, 111, 100, 101, 41, 0
-S7017: db 99, 111, 110, 115, 116, 97, 110, 116, 0
-S7018: db 32, 40, 105, 116, 32, 99, 97, 110, 32, 111, 110, 108, 121, 32, 98, 101, 32, 114, 101, 97, 100, 58, 32, 97, 32, 115, 116, 114, 105, 110, 103, 32, 108, 105, 116, 101, 114, 97, 108, 63, 41, 0
-S7019: db 119, 105, 108, 100, 0
-S7020: db 32, 40, 110, 111, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 115, 117, 99, 104, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 105, 115, 32, 105, 116, 32, 97, 110, 111, 116, 104, 101, 114, 32, 118, 97, 108, 117, 101, 63, 41, 0
-S7021: db 104, 105, 100, 100, 101, 110, 0
-S7022: db 58, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 32, 116, 104, 97, 116, 32, 110, 111, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 40, 105, 115, 32, 105, 116, 32, 97, 110, 111, 116, 104, 101, 114, 32, 118, 97, 108, 117, 101, 63, 41, 0
-S7023: db 112, 97, 115, 116, 0
-S7024: db 32, 40, 112, 97, 115, 116, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 97, 32, 109, 97, 112, 112, 101, 100, 32, 102, 105, 108, 101, 63, 41, 0
-S7025: db 115, 101, 110, 100, 101, 114, 0
-S7026: db 58, 32, 115, 101, 110, 116, 32, 98, 121, 32, 112, 114, 111, 99, 101, 115, 115, 32, 0
-S7027: db 100, 97, 109, 97, 103, 101, 100, 0
-S7028: db 10, 32, 32, 40, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 97, 98, 108, 101, 115, 32, 97, 114, 101, 32, 100, 97, 109, 97, 103, 101, 100, 41, 0
-S7029: db 110, 111, 95, 115, 116, 97, 99, 107, 0
-S7030: db 10, 32, 32, 40, 116, 104, 101, 32, 114, 101, 115, 116, 32, 111, 102, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 114, 101, 97, 100, 41, 0
-S7031: db 32, 116, 105, 109, 101, 115, 41, 0
-S7032: db 109, 111, 114, 101, 0
-S7033: db 10, 32, 32, 46, 46, 46, 32, 0
-S7034: db 99, 97, 108, 108, 115, 0
-S7035: db 32, 109, 111, 114, 101, 32, 99, 97, 108, 108, 115, 0
-S7036: db 10, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 58, 32, 0
-S7037: db 99, 101, 108, 108, 0
-S7038: db 110, 101, 119, 108, 105, 110, 101, 0
-S7039: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 103, 105, 115, 116, 101, 114, 115, 58, 32, 100, 98, 32, 49, 52, 52, 44, 32, 49, 53, 50, 44, 32, 49, 51, 54, 44, 32, 49, 50, 56, 44, 32, 49, 54, 48, 44, 32, 49, 50, 48, 44, 32, 49, 49, 50, 44, 32, 49, 48, 52, 44, 32, 52, 48, 44, 32, 52, 56, 44, 32, 53, 54, 44, 32, 54, 52, 44, 32, 55, 50, 44, 32, 56, 48, 44, 32, 56, 56, 44, 32, 57, 54, 0
-S7040: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 116, 97, 99, 107, 58, 32, 114, 101, 115, 98, 32, 49, 54, 51, 56, 52, 0
-S7041: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 58, 32, 114, 101, 115, 98, 32, 49, 48, 50, 52, 0
-S7042: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 102, 97, 117, 108, 116, 58, 32, 114, 101, 115, 113, 32, 52, 0
-S7043: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 58, 32, 114, 101, 115, 113, 32, 49, 0
-S7044: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 58, 32, 114, 101, 115, 113, 32, 49, 0
-S7045: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 58, 32, 114, 101, 115, 113, 32, 49, 0
-S7046: db 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 0
-S7047: db 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 0
-S7048: db 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 0
-S7049: db 108, 105, 110, 116, 0
-S7050: db 60, 97, 100, 100, 101, 100, 32, 98, 121, 32, 0
-S7051: db 97, 100, 100, 101, 100, 32, 98, 121, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 32, 97, 116, 32, 0
-S7052: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 98, 111, 100, 105, 101, 115, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 103, 97, 118, 101, 0
-S7053: db 112, 114, 111, 103, 114, 97, 109, 46, 0
-S7056: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 58, 32, 115, 111, 117, 114, 99, 101, 32, 99, 97, 110, 32, 98, 101, 32, 97, 100, 100, 101, 100, 32, 111, 110, 108, 121, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
-S7057: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 32, 101, 120, 112, 101, 99, 116, 115, 32, 97, 32, 115, 116, 114, 105, 110, 103, 32, 111, 114, 32, 97, 32, 83, 121, 110, 116, 97, 120, 0
-S7059: db 91, 112, 114, 111, 103, 114, 97, 109, 45, 114, 111, 117, 110, 100, 115, 45, 101, 120, 99, 101, 101, 100, 101, 100, 93, 32, 0
-S7060: db 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 115, 116, 105, 108, 108, 32, 97, 100, 100, 32, 115, 111, 117, 114, 99, 101, 32, 97, 102, 116, 101, 114, 32, 0
-S7062: db 101, 118, 97, 108, 46, 99, 104, 101, 99, 107, 101, 100, 0
-S7063: db 95, 102, 109, 116, 95, 99, 97, 108, 108, 95, 0
-S7065: db 97, 100, 100, 101, 100, 0
-S7066: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 97, 32, 0
-S7067: db 32, 104, 97, 110, 100, 108, 101, 114, 32, 101, 109, 105, 116, 116, 101, 100, 32, 115, 111, 117, 114, 99, 101, 44, 32, 119, 104, 105, 99, 104, 32, 110, 111, 116, 104, 105, 110, 103, 32, 114, 101, 97, 100, 115, 58, 32, 115, 111, 117, 114, 99, 101, 32, 99, 97, 110, 32, 98, 101, 32, 97, 100, 100, 101, 100, 32, 111, 110, 108, 121, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
-S7068: db 32, 104, 97, 110, 100, 108, 101, 114, 32, 99, 104, 97, 110, 103, 101, 100, 32, 97, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 44, 32, 119, 104, 111, 115, 101, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 58, 32, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 111, 114, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
-S7069: db 108, 97, 98, 101, 108, 32, 99, 108, 97, 115, 104, 101, 115, 0
-S7070: db 114, 101, 116, 117, 114, 110, 32, 115, 116, 97, 99, 107, 0
-S7071: db 115, 116, 97, 99, 107, 32, 101, 102, 102, 101, 99, 116, 115, 0
-S7073: db 44, 32, 39, 0
-S7075: db 91, 112, 114, 111, 103, 114, 97, 109, 45, 114, 111, 117, 110, 100, 115, 45, 101, 120, 99, 101, 101, 100, 101, 100, 93, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 115, 116, 105, 108, 108, 32, 114, 101, 112, 108, 97, 99, 101, 32, 98, 111, 100, 105, 101, 115, 32, 97, 102, 116, 101, 114, 32, 50, 48, 32, 114, 111, 117, 110, 100, 115, 0
-S7078: db 102, 105, 108, 101, 0
-S7084: db 115, 105, 122, 101, 0
-S7086: db 95, 99, 116, 45, 115, 116, 111, 114, 101, 45, 97, 110, 99, 104, 111, 114, 0
-S7087: db 102, 117, 108, 108, 0
-S7088: db 101, 110, 117, 109, 46, 116, 121, 112, 101, 115, 0
-S7089: db 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 115, 116, 105, 108, 108, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 32, 40, 117, 115, 101, 32, 105, 116, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 42, 32, 104, 97, 110, 100, 108, 101, 114, 41, 0
-S7093: db 109, 97, 100, 101, 95, 98, 121, 0
-S7096: db 116, 121, 112, 101, 115, 0
-S7097: db 105, 109, 112, 111, 114, 116, 115, 0
-S7098: db 109, 101, 116, 97, 47, 0
-S7099: db 112, 108, 117, 103, 105, 110, 115, 47, 108, 105, 110, 116, 47, 0
-S7100: db 112, 108, 117, 103, 105, 110, 115, 47, 0
-S7101: db 91, 101, 114, 114, 111, 114, 93, 32, 45, 45, 109, 101, 116, 97, 112, 114, 111, 103, 114, 97, 109, 58, 32, 39, 0
-S7102: db 91, 112, 108, 117, 103, 105, 110, 45, 110, 111, 116, 45, 102, 111, 117, 110, 100, 93, 32, 45, 87, 58, 32, 108, 105, 110, 116, 32, 39, 0
-S7103: db 91, 112, 108, 117, 103, 105, 110, 45, 110, 111, 116, 45, 102, 111, 117, 110, 100, 93, 32, 112, 108, 117, 103, 105, 110, 32, 39, 0
-S7104: db 60, 112, 108, 117, 103, 105, 110, 115, 62, 0
-S7105: db 91, 112, 108, 117, 103, 105, 110, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 116, 119, 111, 32, 112, 108, 117, 103, 105, 110, 115, 32, 97, 114, 101, 32, 110, 97, 109, 101, 100, 32, 39, 0
-S7111: db 91, 112, 108, 117, 103, 105, 110, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 45, 112, 58, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 110, 97, 109, 101, 32, 105, 115, 32, 101, 120, 112, 101, 99, 116, 101, 100, 32, 40, 45, 112, 32, 78, 65, 77, 69, 91, 61, 65, 82, 71, 93, 41, 0
-S7112: db 58, 32, 111, 110, 108, 121, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 32, 40, 45, 45, 97, 114, 116, 105, 102, 97, 99, 116, 32, 101, 120, 101, 41, 32, 104, 97, 115, 32, 97, 32, 115, 116, 97, 114, 116, 0
-S7113: db 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 32, 40, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 99, 97, 108, 108, 101, 100, 32, 117, 112, 32, 116, 111, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 41, 0
-S7114: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 116, 45, 115, 116, 97, 114, 116, 58, 32, 39, 0
-S7115: db 39, 32, 105, 115, 32, 110, 111, 116, 32, 97, 32, 119, 111, 114, 100, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 119, 105, 116, 104, 32, 99, 111, 100, 101, 32, 111, 102, 32, 105, 116, 115, 32, 111, 119, 110, 0
-S7116: db 39, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 116, 104, 101, 32, 101, 102, 102, 101, 99, 116, 32, 91, 42, 93, 32, 45, 62, 32, 91, 42, 93, 0
-S7117: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 99, 97, 108, 108, 45, 108, 105, 110, 101, 115, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 58, 32, 105, 116, 32, 105, 115, 32, 102, 111, 114, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
-S7118: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 114, 111, 111, 109, 32, 111, 102, 32, 97, 32, 112, 111, 105, 110, 116, 32, 105, 115, 32, 48, 32, 116, 111, 32, 52, 48, 57, 54, 32, 98, 121, 116, 101, 115, 0
-S7119: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 58, 32, 105, 116, 32, 105, 115, 32, 102, 111, 114, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
-S7120: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 112, 111, 105, 110, 116, 115, 32, 104, 97, 118, 101, 32, 99, 111, 100, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 40, 97, 110, 111, 116, 104, 101, 114, 32, 112, 108, 117, 103, 105, 110, 39, 115, 44, 32, 111, 114, 32, 45, 45, 99, 111, 118, 101, 114, 97, 103, 101, 39, 115, 41, 0
-S7121: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 110, 111, 32, 99, 111, 100, 101, 0
-S7122: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 115, 58, 32, 116, 104, 101, 32, 112, 111, 105, 110, 116, 115, 32, 97, 114, 101, 32, 107, 110, 111, 119, 110, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 32, 111, 114, 32, 112, 114, 111, 103, 114, 97, 109, 46, 98, 117, 105, 108, 116, 32, 104, 97, 110, 100, 108, 101, 114, 44, 32, 119, 105, 116, 104, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 0
-S7125: db 99, 104, 105, 108, 100, 114, 101, 110, 0
-S7126: db 99, 108, 97, 117, 115, 101, 0
-S7127: db 113, 117, 111, 116, 101, 0
-S7128: db 108, 111, 99, 97, 108, 0
-S7129: db 115, 117, 98, 116, 114, 97, 99, 116, 0
-S7130: db 97, 100, 100, 114, 101, 115, 115, 0
-S7132: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 108, 97, 99, 101, 58, 32, 97, 32, 116, 114, 101, 101, 32, 104, 111, 108, 100, 115, 32, 110, 111, 100, 101, 115, 44, 32, 116, 111, 107, 101, 110, 115, 44, 32, 115, 116, 114, 105, 110, 103, 115, 44, 32, 83, 121, 110, 116, 97, 120, 32, 118, 97, 108, 117, 101, 115, 32, 97, 110, 100, 32, 105, 110, 116, 101, 103, 101, 114, 115, 0
-S7133: db 115, 101, 108, 102, 45, 114, 101, 99, 117, 114, 115, 105, 111, 110, 32, 117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 105, 100, 105, 111, 109, 32, 101, 120, 105, 116, 45, 99, 111, 100, 101, 32, 109, 97, 105, 110, 45, 101, 102, 102, 101, 99, 116, 32, 117, 110, 117, 115, 101, 100, 32, 117, 110, 117, 115, 101, 100, 45, 105, 109, 112, 111, 114, 116, 32, 115, 121, 115, 99, 97, 108, 108, 45, 110, 97, 109, 101, 115, 32, 115, 116, 97, 99, 107, 45, 106, 117, 103, 103, 108, 105, 110, 103, 32, 101, 108, 115, 101, 45, 105, 102, 32, 101, 108, 105, 102, 45, 99, 111, 110, 100, 105, 116, 105, 111, 110, 0
-S7135: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 108, 105, 110, 116, 45, 100, 101, 102, 105, 110, 101, 58, 32, 39, 0
-S7136: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 108, 105, 110, 116, 45, 119, 97, 114, 110, 58, 32, 97, 32, 114, 101, 108, 97, 116, 101, 100, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 32, 109, 97, 112, 32, 119, 105, 116, 104, 32, 102, 105, 108, 101, 44, 32, 108, 105, 110, 101, 32, 97, 110, 100, 32, 99, 111, 108, 117, 109, 110, 0
-S7139: db 44, 34, 114, 101, 108, 97, 116, 101, 100, 76, 111, 99, 97, 116, 105, 111, 110, 115, 34, 58, 91, 0
-S7140: db 123, 34, 112, 104, 121, 115, 105, 99, 97, 108, 76, 111, 99, 97, 116, 105, 111, 110, 34, 58, 123, 34, 97, 114, 116, 105, 102, 97, 99, 116, 76, 111, 99, 97, 116, 105, 111, 110, 34, 58, 123, 34, 117, 114, 105, 34, 58, 0
-S7142: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 116, 104, 101, 32, 108, 105, 110, 116, 32, 39, 0
-S7143: db 39, 58, 32, 105, 116, 115, 32, 119, 111, 114, 100, 32, 109, 117, 115, 116, 32, 116, 97, 107, 101, 32, 116, 104, 101, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 115, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 32, 110, 111, 116, 104, 105, 110, 103, 0
-S7144: db 58, 32, 97, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 32, 116, 111, 107, 101, 110, 44, 32, 97, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 44, 32, 97, 32, 110, 111, 100, 101, 32, 111, 114, 32, 97, 110, 32, 111, 112, 101, 114, 97, 116, 105, 111, 110, 32, 111, 102, 32, 97, 32, 102, 105, 108, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 0
-S7145: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 102, 105, 108, 101, 45, 119, 111, 114, 100, 115, 58, 32, 39, 0
-S7146: db 39, 32, 105, 115, 32, 110, 111, 32, 102, 105, 108, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 0
-S7148: db 110, 97, 109, 101, 100, 63, 0
-S7149: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 58, 32, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 114, 101, 97, 100, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
-S7152: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 101, 97, 116, 115, 32, 101, 120, 112, 101, 99, 116, 115, 32, 104, 111, 119, 32, 109, 97, 110, 121, 32, 116, 111, 107, 101, 110, 115, 0
-S7153: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 101, 97, 116, 115, 32, 101, 120, 112, 101, 99, 116, 115, 32, 97, 32, 108, 105, 115, 116, 32, 111, 102, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 115, 0
-S7154: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 37, 118, 32, 105, 110, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 58, 32, 105, 116, 115, 32, 118, 97, 108, 117, 101, 115, 32, 104, 97, 118, 101, 32, 110, 111, 32, 107, 105, 110, 100, 115, 32, 116, 104, 101, 114, 101, 59, 32, 110, 97, 109, 101, 32, 97, 32, 108, 101, 116, 116, 101, 114, 32, 40, 37, 100, 44, 32, 37, 115, 41, 44, 32, 111, 114, 32, 109, 97, 107, 101, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 119, 105, 116, 104, 32, 114, 101, 112, 114, 0
-S7159: db 95, 102, 109, 116, 95, 115, 104, 111, 119, 95, 110, 97, 109, 101, 0
-S7160: db 95, 102, 109, 116, 95, 115, 104, 111, 119, 95, 102, 108, 111, 97, 116, 0
-S7161: db 60, 102, 111, 114, 109, 97, 116, 62, 0
-S7162: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 116, 104, 101, 32, 107, 105, 110, 100, 32, 111, 102, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 32, 104, 101, 114, 101, 59, 32, 115, 97, 121, 32, 105, 116, 32, 119, 105, 116, 104, 32, 39, 97, 115, 32, 75, 73, 78, 68, 39, 0
-S7163: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 116, 104, 101, 32, 107, 105, 110, 100, 32, 111, 102, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 58, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 111, 102, 32, 39, 0
-S7164: db 39, 32, 99, 111, 117, 108, 100, 32, 110, 111, 116, 32, 98, 101, 32, 102, 111, 108, 108, 111, 119, 101, 100, 32, 116, 111, 32, 105, 116, 59, 32, 112, 117, 116, 32, 116, 104, 101, 32, 99, 97, 108, 108, 32, 105, 110, 32, 97, 32, 119, 111, 114, 100, 32, 111, 102, 32, 105, 116, 115, 32, 111, 119, 110, 44, 32, 105, 116, 115, 32, 105, 110, 112, 117, 116, 115, 39, 32, 116, 121, 112, 101, 115, 32, 105, 110, 32, 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 0
-S7165: db 91, 102, 111, 114, 109, 97, 116, 45, 115, 104, 111, 119, 45, 109, 105, 115, 115, 105, 110, 103, 93, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 97, 32, 39, 0
-S7167: db 46, 115, 104, 111, 119, 32, 40, 100, 101, 114, 105, 118, 101, 32, 115, 104, 111, 119, 32, 102, 111, 114, 32, 0
-S7172: db 116, 121, 112, 101, 32, 78, 65, 77, 69, 0
-S7173: db 32, 78, 65, 77, 69, 0
-S7174: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 97, 114, 115, 101, 114, 45, 114, 101, 103, 105, 115, 116, 101, 114, 45, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 45, 102, 111, 114, 109, 58, 32, 97, 32, 102, 111, 114, 109, 32, 105, 115, 32, 105, 116, 115, 32, 119, 111, 114, 100, 32, 97, 108, 111, 110, 101, 32, 111, 114, 32, 105, 116, 115, 32, 119, 111, 114, 100, 44, 32, 78, 65, 77, 69, 32, 97, 110, 100, 32, 116, 104, 101, 32, 110, 97, 109, 101, 115, 32, 105, 116, 32, 109, 97, 107, 101, 115, 58, 32, 34, 115, 116, 97, 99, 107, 32, 78, 65, 77, 69, 32, 62, 78, 65, 77, 69, 32, 78, 65, 77, 69, 62, 34, 0
-S7175: db 91, 115, 121, 110, 116, 97, 120, 45, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 45, 116, 101, 120, 116, 93, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 116, 104, 97, 116, 32, 115, 116, 97, 114, 116, 115, 32, 104, 101, 114, 101, 32, 104, 97, 115, 32, 110, 111, 32, 96, 125, 96, 0
-S7178: db 32, 116, 101, 120, 116, 0
-S7179: db 91, 115, 121, 110, 116, 97, 120, 45, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 45, 116, 101, 120, 116, 93, 32, 116, 104, 105, 115, 32, 116, 101, 120, 116, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 32, 97, 108, 111, 110, 101, 32, 111, 110, 32, 97, 32, 108, 105, 110, 101, 32, 97, 116, 32, 105, 116, 115, 32, 99, 111, 108, 117, 109, 110, 0
-S7182: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 100, 97, 116, 97, 0
-S7183: db 99, 100, 45, 112, 111, 105, 110, 116, 115, 0
-S7184: db 99, 100, 45, 102, 114, 97, 109, 101, 115, 0
-S7185: db 99, 100, 45, 98, 114, 101, 97, 107, 115, 0
-S7186: db 110, 101, 120, 116, 0
-S7187: db 102, 105, 110, 105, 115, 104, 0
-S7188: db 115, 116, 101, 112, 105, 0
-S7189: db 103, 111, 0
-S7190: db 101, 114, 114, 111, 114, 115, 0
-S7191: db 98, 114, 101, 97, 107, 112, 111, 105, 110, 116, 0
-S7192: db 123, 34, 115, 116, 111, 112, 34, 58, 123, 34, 114, 101, 97, 115, 111, 110, 34, 58, 34, 101, 114, 114, 111, 114, 34, 44, 34, 101, 114, 114, 111, 114, 34, 58, 123, 34, 116, 101, 120, 116, 34, 58, 0
-S7194: db 123, 34, 115, 116, 111, 112, 34, 58, 123, 34, 114, 101, 97, 115, 111, 110, 34, 58, 0
-S7200: db 97, 32, 114, 101, 119, 114, 105, 116, 101, 39, 115, 32, 104, 97, 110, 100, 108, 101, 32, 0
-S7201: db 97, 32, 116, 111, 107, 101, 110, 32, 104, 111, 111, 107, 39, 115, 32, 104, 97, 110, 100, 108, 101, 32, 0
-S7215: db 44, 34, 115, 111, 117, 114, 99, 101, 34, 58, 123, 34, 116, 111, 107, 101, 110, 34, 58, 0
-S7216: db 44, 34, 114, 101, 97, 100, 105, 110, 103, 34, 58, 123, 34, 116, 111, 107, 101, 110, 34, 58, 0
-S7218: db 44, 34, 101, 120, 112, 97, 110, 115, 105, 111, 110, 34, 58, 123, 34, 116, 101, 120, 116, 34, 58, 0
-S7220: db 44, 34, 108, 101, 110, 34, 58, 0
-S7221: db 110, 111, 32, 112, 105, 112, 101, 0
-S7222: db 110, 111, 32, 112, 114, 111, 99, 101, 115, 115, 0
-S7223: db 105, 116, 32, 100, 105, 100, 32, 110, 111, 116, 32, 101, 110, 100, 32, 105, 110, 32, 49, 48, 32, 115, 101, 99, 111, 110, 100, 115, 0
-S7224: db 123, 34, 118, 97, 108, 117, 101, 34, 58, 0
-S7225: db 123, 34, 101, 114, 114, 111, 114, 34, 58, 0
-S7226: db 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
-S7227: db 32, 99, 116, 45, 109, 111, 100, 105, 102, 105, 101, 114, 45, 100, 101, 102, 105, 110, 101, 0
-S7228: db 98, 108, 111, 99, 107, 115, 46, 115, 108, 0
-S7229: db 46, 46, 47, 108, 105, 98, 115, 47, 0
-S7230: db 32, 99, 111, 109, 101, 115, 32, 119, 105, 116, 104, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 96, 0
-S7237: db 44, 32, 119, 104, 111, 115, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 46, 46, 46, 32, 111, 110, 108, 121, 96, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 110, 97, 109, 101, 32, 105, 116, 0
-S7239: db 39, 32, 105, 115, 32, 111, 110, 101, 32, 111, 102, 32, 116, 104, 101, 32, 108, 97, 114, 103, 101, 114, 32, 108, 105, 98, 114, 97, 114, 105, 101, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 0
-S7240: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 58, 32, 116, 104, 101, 32, 96, 105, 109, 112, 111, 114, 116, 96, 32, 97, 116, 32, 108, 105, 110, 101, 32, 0
-S7242: db 96, 108, 101, 116, 32, 78, 65, 77, 69, 83, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 58, 32, 96, 78, 65, 77, 69, 96, 32, 105, 115, 32, 116, 104, 101, 32, 118, 97, 108, 117, 101, 32, 40, 96, 78, 65, 77, 69, 32, 64, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 86, 32, 78, 65, 77, 69, 33, 96, 32, 115, 101, 116, 115, 32, 105, 116, 32, 40, 96, 78, 65, 77, 69, 32, 86, 32, 33, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 38, 78, 65, 77, 69, 96, 32, 105, 115, 32, 105, 116, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
-S7244: db 96, 78, 32, 102, 111, 114, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 44, 32, 78, 65, 77, 69, 32, 116, 104, 101, 32, 105, 110, 100, 101, 120, 0
-S7246: db 96, 76, 73, 83, 84, 32, 102, 111, 114, 101, 97, 99, 104, 32, 108, 101, 116, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 32, 101, 110, 100, 96, 0
-S7248: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7250: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7252: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 119, 104, 105, 99, 104, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 103, 101, 110, 101, 114, 97, 116, 111, 114, 58, 32, 96, 100, 117, 112, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 117, 115, 101, 100, 32, 97, 102, 116, 101, 114, 32, 116, 104, 101, 32, 108, 111, 111, 112, 32, 40, 96, 100, 117, 112, 32, 97, 115, 32, 71, 101, 110, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
-S7254: db 59, 32, 96, 108, 50, 32, 109, 105, 103, 114, 97, 116, 101, 96, 32, 114, 101, 119, 114, 105, 116, 101, 115, 32, 97, 32, 102, 105, 108, 101, 0
-S7255: db 91, 112, 97, 114, 115, 101, 114, 45, 102, 111, 114, 109, 45, 114, 101, 109, 111, 118, 101, 100, 93, 32, 116, 104, 101, 114, 101, 32, 105, 115, 32, 110, 111, 32, 39, 0
-S7257: db 97, 32, 119, 111, 114, 100, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
-S7258: db 39, 97, 114, 101, 110, 97, 45, 115, 99, 111, 112, 101, 39, 32, 105, 115, 32, 100, 101, 102, 105, 110, 101, 100, 32, 105, 110, 32, 97, 114, 101, 110, 97, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 97, 114, 101, 110, 97, 46, 115, 108, 96, 0
-S7259: db 97, 110, 32, 96, 105, 102, 96, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
-S7262: db 96, 98, 101, 103, 105, 110, 32, 46, 46, 46, 32, 119, 104, 105, 108, 101, 32, 46, 46, 46, 32, 114, 101, 112, 101, 97, 116, 96, 32, 105, 115, 32, 96, 119, 104, 105, 108, 101, 32, 67, 79, 78, 68, 73, 84, 73, 79, 78, 32, 100, 111, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7264: db 97, 32, 96, 98, 101, 103, 105, 110, 96, 32, 108, 111, 111, 112, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 97, 103, 97, 105, 110, 96, 44, 32, 97, 110, 100, 32, 96, 105, 102, 32, 98, 114, 101, 97, 107, 32, 101, 110, 100, 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 0
-S7265: db 97, 32, 108, 111, 111, 112, 32, 116, 104, 97, 116, 32, 99, 111, 117, 110, 116, 115, 32, 105, 115, 32, 96, 78, 32, 102, 111, 114, 32, 105, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7267: db 97, 110, 32, 101, 102, 102, 101, 99, 116, 32, 115, 116, 97, 110, 100, 115, 32, 111, 110, 32, 116, 104, 101, 32, 108, 105, 110, 101, 32, 97, 98, 111, 118, 101, 32, 116, 104, 101, 32, 119, 111, 114, 100, 58, 32, 96, 91, 42, 44, 32, 97, 58, 105, 110, 116, 32, 124, 32, 98, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 96, 0
-S7275: db 48, 32, 61, 61, 0
-S7277: db 48, 32, 60, 0
-S7279: db 48, 32, 62, 0
-S7281: db 48, 32, 33, 61, 0
-S7283: db 49, 32, 43, 0
-S7285: db 49, 32, 45, 0
-S7287: db 50, 32, 42, 0
-S7289: db 50, 32, 47, 0
-S7297: db 116, 114, 117, 101, 32, 105, 115, 32, 49, 44, 32, 97, 110, 121, 32, 110, 117, 109, 98, 101, 114, 32, 98, 117, 116, 32, 48, 0
-S7298: db 102, 97, 108, 115, 101, 32, 105, 115, 32, 48, 0
-S7299: db 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 105, 115, 32, 48, 0
-S7300: db 96, 112, 117, 116, 105, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 44, 32, 96, 99, 114, 96, 32, 97, 32, 110, 101, 119, 32, 108, 105, 110, 101, 0
-S7301: db 96, 112, 117, 116, 99, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 99, 104, 97, 114, 97, 99, 116, 101, 114, 0
-S7302: db 96, 119, 114, 105, 116, 101, 95, 98, 117, 102, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 116, 101, 120, 116, 0
-S7303: db 119, 114, 105, 116, 101, 95, 98, 117, 102, 0
-S7305: db 97, 32, 119, 111, 114, 100, 32, 99, 97, 108, 108, 115, 32, 105, 116, 115, 101, 108, 102, 32, 98, 121, 32, 105, 116, 115, 32, 110, 97, 109, 101, 0
-S7306: db 97, 32, 99, 111, 109, 109, 101, 110, 116, 32, 103, 111, 101, 115, 32, 102, 114, 111, 109, 32, 96, 35, 96, 32, 116, 111, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 105, 116, 115, 32, 108, 105, 110, 101, 0
-S7307: db 35, 0
-S7308: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 103, 118, 97, 114, 115, 46, 115, 108, 96, 0
-S7309: db 97, 32, 119, 111, 114, 100, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 119, 111, 114, 100, 32, 78, 65, 77, 69, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
-S7313: db 97, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 99, 111, 110, 115, 116, 32, 78, 65, 77, 69, 32, 86, 65, 76, 85, 69, 96, 0
-S7320: db 100, 97, 95, 115, 101, 116, 95, 97, 116, 0
-S7323: db 97, 114, 114, 95, 115, 101, 116, 95, 97, 116, 0
-S7325: db 97, 114, 114, 95, 97, 100, 100, 114, 0
-S7328: db 100, 113, 95, 115, 101, 116, 95, 97, 116, 0
-S7330: db 118, 50, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7333: db 118, 52, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7335: db 118, 50, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7337: db 118, 52, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7339: db 118, 49, 54, 98, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
-S7341: db 104, 109, 95, 102, 105, 110, 100, 0
-S7343: db 104, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7345: db 115, 109, 95, 102, 105, 110, 100, 0
-S7347: db 115, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7349: db 115, 109, 97, 112, 95, 102, 105, 110, 100, 0
-S7351: db 115, 109, 97, 112, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7353: db 105, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7355: db 115, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7357: db 115, 115, 101, 116, 95, 115, 108, 111, 116, 0
-S7359: db 105, 110, 116, 101, 114, 110, 95, 105, 100, 0
-S7361: db 98, 105, 116, 115, 101, 116, 95, 97, 100, 100, 0
-S7362: db 32, 100, 114, 111, 112, 0
-S7364: db 98, 105, 116, 115, 101, 116, 95, 114, 101, 109, 111, 118, 101, 0
-S7366: db 98, 105, 116, 115, 101, 116, 95, 116, 111, 103, 103, 108, 101, 0
-S7368: db 114, 105, 110, 103, 95, 97, 100, 100, 0
-S7370: db 114, 105, 110, 103, 95, 114, 101, 115, 101, 116, 0
-S7372: db 115, 116, 114, 115, 95, 114, 101, 115, 101, 116, 0
-S7374: db 115, 116, 114, 115, 95, 114, 101, 109, 111, 118, 101, 95, 97, 116, 0
-S7376: db 115, 116, 114, 115, 95, 116, 97, 107, 101, 95, 97, 116, 0
-S7377: db 32, 114, 111, 116, 32, 100, 114, 111, 112, 0
-S7379: db 98, 105, 116, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7381: db 115, 116, 114, 108, 105, 115, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
-S7382: db 44, 32, 97, 110, 100, 32, 105, 116, 115, 32, 108, 97, 115, 116, 32, 116, 119, 111, 32, 105, 110, 112, 117, 116, 115, 32, 104, 97, 118, 101, 32, 99, 104, 97, 110, 103, 101, 100, 32, 112, 108, 97, 99, 101, 115, 58, 32, 0
-S7383: db 111, 118, 101, 114, 32, 115, 119, 97, 112, 32, 0
-S7384: db 50, 32, 112, 105, 99, 107, 32, 45, 114, 111, 116, 32, 0
-S7385: db 44, 32, 97, 110, 100, 32, 116, 97, 107, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
-S7386: db 44, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
-S7387: db 46, 115, 101, 116, 0
-S7390: db 91, 42, 44, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 44, 32, 105, 32, 124, 32, 120, 93, 0
-S7391: db 46, 103, 101, 116, 0
-S7392: db 46, 104, 97, 115, 63, 0
-S7394: db 96, 32, 105, 115, 32, 110, 111, 119, 32, 99, 97, 108, 108, 101, 100, 32, 96, 0
-S7396: db 96, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 109, 32, 97, 115, 32, 116, 104, 101, 121, 32, 97, 114, 101, 41, 0
-S7397: db 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 32, 116, 104, 101, 114, 101, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
-S7398: db 96, 32, 116, 97, 107, 101, 115, 32, 105, 116, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
-S7400: db 32, 104, 97, 115, 32, 110, 111, 32, 99, 111, 117, 110, 116, 101, 114, 58, 32, 119, 114, 105, 116, 101, 32, 96, 102, 111, 114, 32, 0
-S7403: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 0
-S7404: db 44, 32, 110, 111, 116, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 0
-S7405: db 46, 34, 0
-S7407: db 32, 111, 114, 45, 105, 102, 0
-S7408: db 32, 97, 110, 100, 45, 105, 102, 0
-S7409: db 97, 110, 100, 45, 105, 102, 0
-S7410: db 105, 109, 112, 111, 114, 116, 32, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 10, 0
-S7412: db 32, 105, 115, 32, 114, 101, 97, 100, 32, 104, 101, 114, 101, 32, 97, 108, 115, 111, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 48, 58, 32, 96, 0
-S7413: db 96, 32, 114, 117, 110, 115, 32, 98, 111, 116, 104, 32, 105, 116, 115, 32, 115, 105, 100, 101, 115, 46, 32, 0
-S7415: db 96, 65, 32, 111, 114, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 48, 0
-S7416: db 96, 65, 32, 97, 110, 100, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 110, 111, 116, 32, 48, 0
-S7417: db 32, 40, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 41, 0
-S7419: db 47, 0, 0
-S7420: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 97, 112, 115, 0, 0
-S7421: db 91, 118, 100, 115, 111, 93, 0
-S7422: db 91, 115, 116, 97, 99, 107, 93, 0
-S7423: db 91, 104, 101, 97, 112, 93, 0
-S7424: db 91, 97, 110, 111, 110, 58, 0
-S7425: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 115, 116, 97, 116, 117, 115, 0, 0
-S7426: db 10, 86, 109, 83, 119, 97, 112, 58, 0
-S7427: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 101, 120, 101, 0, 0
-S7428: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 101, 109, 0, 0
-S7430: db 32, 105, 115, 32, 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 58, 32, 58, 111, 112, 101, 110, 32, 103, 111, 101, 115, 32, 111, 110, 32, 119, 105, 116, 104, 32, 105, 116, 0
-S7432: db 105, 116, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
-S7433: db 110, 111, 32, 109, 101, 109, 111, 114, 121, 0
-S7434: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 41, 0
-S7435: db 97, 110, 111, 116, 104, 101, 114, 32, 118, 101, 114, 115, 105, 111, 110, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 0
-S7436: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 44, 32, 111, 114, 32, 108, 111, 110, 103, 101, 114, 32, 116, 104, 97, 110, 32, 105, 116, 32, 119, 97, 115, 41, 0
-S7437: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 105, 116, 115, 32, 99, 104, 101, 99, 107, 115, 117, 109, 32, 105, 115, 32, 119, 114, 111, 110, 103, 41, 0
-S7438: db 97, 110, 111, 116, 104, 101, 114, 32, 98, 117, 105, 108, 100, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 32, 40, 111, 110, 108, 121, 32, 116, 104, 101, 32, 115, 97, 109, 101, 32, 111, 110, 101, 32, 99, 97, 110, 32, 111, 112, 101, 110, 32, 105, 116, 41, 0
-S7439: db 110, 111, 116, 104, 105, 110, 103, 32, 100, 101, 102, 105, 110, 101, 100, 0
-S7440: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 103, 111, 101, 115, 32, 111, 110, 58, 32, 0
-S7441: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 102, 105, 108, 101, 115, 32, 105, 116, 32, 104, 97, 100, 32, 111, 112, 101, 110, 32, 97, 114, 101, 32, 99, 108, 111, 115, 101, 100, 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 111, 114, 32, 119, 114, 105, 116, 105, 110, 103, 32, 116, 104, 101, 109, 32, 102, 97, 105, 108, 115, 0
-S7443: db 105, 116, 115, 32, 109, 101, 109, 111, 114, 121, 39, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 116, 97, 107, 101, 110, 0
-S7444: db 116, 104, 105, 115, 32, 112, 114, 111, 103, 114, 97, 109, 32, 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 58, 32, 0
-S7445: db 76, 50, 95, 82, 69, 80, 76, 95, 79, 80, 69, 78, 0
-S7446: db 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 104, 97, 115, 32, 116, 104, 101, 32, 111, 112, 116, 105, 111, 110, 115, 32, 105, 116, 32, 119, 97, 115, 32, 115, 97, 118, 101, 100, 32, 119, 105, 116, 104, 58, 32, 0
-S7447: db 32, 105, 115, 32, 111, 112, 101, 110, 101, 100, 32, 119, 105, 116, 104, 32, 110, 111, 32, 111, 116, 104, 101, 114, 115, 0
-S7452: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 97, 116, 116, 97, 99, 104, 101, 100, 32, 116, 111, 0
-S7454: db 111, 112, 101, 110, 32, 102, 105, 108, 101, 115, 58, 32, 0
-S7455: db 115, 97, 118, 101, 0
-S7456: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 115, 97, 118, 101, 32, 60, 102, 105, 108, 101, 62, 0
-S7457: db 97, 32, 110, 97, 109, 101, 32, 101, 110, 100, 105, 110, 103, 32, 105, 110, 32, 46, 115, 108, 32, 105, 115, 32, 97, 32, 115, 111, 117, 114, 99, 101, 39, 115, 0
-S7458: db 105, 116, 32, 105, 115, 32, 116, 104, 101, 114, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 97, 110, 100, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
-S7459: db 91, 114, 101, 112, 108, 93, 32, 115, 97, 118, 101, 100, 32, 116, 111, 32, 0
-S7460: db 91, 114, 101, 112, 108, 93, 32, 110, 111, 116, 32, 105, 110, 32, 116, 104, 101, 32, 102, 105, 108, 101, 58, 32, 0
-S7461: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 111, 112, 101, 110, 32, 60, 102, 105, 108, 101, 62, 0
-S7463: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 98, 117, 105, 108, 100, 32, 60, 102, 105, 108, 101, 62, 32, 91, 119, 111, 114, 100, 93, 0
-S7464: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 115, 116, 97, 114, 116, 115, 32, 97, 116, 32, 97, 32, 119, 111, 114, 100, 44, 32, 110, 111, 116, 32, 97, 32, 109, 97, 99, 114, 111, 32, 111, 114, 32, 97, 110, 32, 101, 120, 116, 101, 114, 110, 0
-S7468: db 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 32, 97, 103, 97, 105, 110, 0
-S7469: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 0
-S7470: db 99, 104, 101, 99, 107, 0
-S7471: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 99, 104, 101, 99, 107, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 0
-S7472: db 47, 100, 101, 118, 47, 110, 117, 108, 108, 0, 0
-S7473: db 116, 104, 101, 32, 105, 109, 97, 103, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 32, 103, 105, 118, 101, 115, 32, 97, 110, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 32, 116, 104, 97, 110, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 102, 114, 111, 109, 32, 110, 111, 116, 104, 105, 110, 103, 58, 32, 97, 110, 32, 101, 114, 114, 111, 114, 32, 111, 102, 32, 108, 50, 115, 39, 115, 32, 40, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 32, 100, 111, 101, 115, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 109, 97, 103, 101, 115, 41, 0
-S7476: db 46, 105, 109, 97, 103, 101, 0
-S7478: db 119, 104, 121, 0
-S7480: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
-S7482: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 44, 32, 111, 114, 32, 111, 102, 32, 97, 110, 111, 116, 104, 101, 114, 32, 108, 50, 115, 0, 0
-S7483: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 101, 120, 116, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 110, 111, 116, 104, 101, 114, 0, 0
-S7484: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 40, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 97, 110, 111, 116, 104, 101, 114, 32, 112, 97, 116, 104, 32, 116, 111, 32, 108, 50, 115, 41, 0, 0
-S7485: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 115, 116, 97, 99, 107, 32, 115, 105, 122, 101, 115, 0, 0
-S7486: db 99, 104, 97, 110, 103, 101, 100, 0, 0
-S7487: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 0, 0
-S7488: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 97, 110, 32, 105, 109, 97, 103, 101, 41, 0, 0
-S7489: db 105, 116, 115, 32, 112, 108, 97, 99, 101, 115, 32, 105, 110, 32, 109, 101, 109, 111, 114, 121, 32, 97, 114, 101, 32, 116, 97, 107, 101, 110, 0, 0
-S7490: db 110, 111, 110, 101, 58, 32, 116, 104, 101, 115, 101, 32, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 44, 32, 100, 111, 32, 119, 105, 116, 104, 111, 117, 116, 0
-S7491: db 110, 111, 110, 101, 32, 117, 115, 101, 100, 58, 32, 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 121, 101, 116, 0
-S7492: db 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 102, 111, 114, 32, 116, 104, 101, 32, 112, 108, 97, 99, 101, 0, 0
-S7493: db 10, 115, 116, 97, 114, 116, 32, 0
-S7494: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 97, 32, 102, 114, 111, 110, 116, 101, 110, 100, 44, 32, 97, 32, 115, 101, 112, 97, 114, 97, 116, 111, 114, 44, 32, 111, 114, 32, 109, 111, 114, 101, 32, 116, 104, 97, 110, 32, 53, 49, 50, 32, 105, 102, 100, 101, 102, 32, 108, 105, 110, 101, 115, 0
-S7495: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 110, 111, 116, 104, 105, 110, 103, 32, 119, 97, 115, 32, 107, 101, 112, 116, 32, 111, 102, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 98, 101, 102, 111, 114, 101, 32, 116, 104, 105, 115, 32, 111, 110, 101, 32, 40, 116, 104, 101, 114, 101, 32, 119, 97, 115, 32, 110, 111, 110, 101, 44, 32, 111, 114, 32, 105, 116, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 41, 0
-S7496: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 0
-S7497: db 116, 104, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 110, 100, 32, 116, 104, 101, 114, 101, 0
-S7498: db 116, 104, 101, 32, 108, 97, 115, 116, 32, 101, 100, 105, 116, 32, 105, 115, 32, 116, 104, 101, 32, 102, 105, 114, 115, 116, 32, 111, 110, 101, 32, 116, 104, 101, 114, 101, 0
-S7499: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 116, 104, 101, 114, 101, 32, 108, 111, 111, 107, 101, 100, 32, 97, 116, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 97, 102, 116, 101, 114, 32, 105, 116, 0
-S7500: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 0
-S7501: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 49, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 116, 119, 101, 101, 110, 32, 105, 116, 32, 97, 110, 100, 32, 116, 104, 101, 32, 108, 97, 115, 116, 32, 105, 109, 97, 103, 101, 0
-S7502: db 97, 32, 102, 105, 108, 101, 32, 116, 104, 97, 116, 32, 105, 115, 32, 114, 101, 97, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 99, 104, 97, 110, 103, 101, 100, 0
-S7503: db 97, 32, 109, 101, 115, 115, 97, 103, 101, 32, 119, 97, 115, 32, 116, 111, 108, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 116, 104, 97, 116, 32, 116, 104, 101, 32, 99, 97, 99, 104, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 107, 101, 101, 112, 0
-S7504: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 102, 105, 114, 115, 116, 32, 102, 111, 114, 109, 0
-S7505: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 105, 100, 32, 119, 104, 97, 116, 32, 97, 110, 32, 105, 109, 97, 103, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 40, 102, 105, 108, 101, 115, 44, 32, 116, 104, 101, 32, 99, 108, 111, 99, 107, 44, 32, 112, 114, 111, 99, 101, 115, 115, 101, 115, 41, 0
-S7506: db 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 105, 115, 32, 104, 97, 108, 102, 32, 114, 101, 97, 100, 32, 116, 104, 101, 114, 101, 44, 32, 111, 114, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 39, 115, 32, 109, 101, 109, 111, 114, 121, 32, 105, 115, 32, 115, 104, 97, 114, 101, 100, 32, 98, 121, 32, 116, 104, 101, 110, 0
-S7507: db 97, 32, 102, 105, 108, 101, 32, 105, 115, 32, 111, 112, 101, 110, 32, 116, 104, 101, 114, 101, 0
-S7508: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 119, 114, 105, 116, 101, 115, 32, 111, 110, 101, 41, 0
-S7509: db 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
-S7510: db 46, 105, 109, 97, 103, 101, 46, 0
-S7511: db 117, 115, 101, 100, 58, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 108, 105, 110, 101, 32, 0
-S7512: db 98, 117, 105, 108, 100, 45, 0
-S7513: db 104, 101, 108, 112, 101, 114, 45, 0
+S6533: db 97, 110, 32, 101, 108, 101, 109, 101, 110, 116, 32, 111, 102, 32, 116, 104, 101, 32, 97, 114, 114, 97, 121, 32, 105, 115, 32, 39, 0
+S6534: db 91, 93, 39, 0
+S6535: db 58, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 116, 104, 101, 109, 32, 104, 97, 115, 32, 110, 111, 32, 102, 105, 120, 101, 100, 32, 115, 116, 101, 112, 44, 32, 107, 101, 101, 112, 32, 116, 104, 101, 105, 114, 32, 97, 100, 100, 114, 101, 115, 115, 101, 115, 0
+S6536: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 115, 116, 114, 117, 99, 116, 115, 58, 32, 39, 0
+S6537: db 91, 93, 39, 32, 105, 115, 32, 97, 110, 32, 101, 108, 101, 109, 101, 110, 116, 39, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
+S6538: db 39, 32, 105, 115, 32, 110, 111, 32, 115, 116, 114, 117, 99, 116, 58, 32, 105, 116, 32, 104, 97, 115, 32, 110, 111, 32, 102, 105, 101, 108, 100, 115, 0
+S6539: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 58, 32, 105, 116, 115, 32, 101, 108, 101, 109, 101, 110, 116, 115, 32, 97, 114, 101, 32, 39, 0
+S6540: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 111, 112, 101, 110, 32, 108, 101, 110, 103, 116, 104, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 107, 110, 111, 119, 115, 32, 104, 111, 119, 32, 109, 97, 110, 121, 32, 116, 104, 101, 114, 101, 32, 97, 114, 101, 59, 32, 39, 0
+S6541: db 46, 115, 105, 122, 101, 95, 102, 111, 114, 39, 32, 91, 42, 32, 124, 32, 99, 111, 117, 110, 116, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 32, 105, 115, 32, 116, 104, 101, 32, 115, 105, 122, 101, 32, 119, 105, 116, 104, 32, 115, 111, 32, 109, 97, 110, 121, 0
+S6543: db 39, 32, 105, 115, 32, 97, 110, 32, 97, 114, 114, 97, 121, 32, 111, 102, 32, 115, 116, 114, 117, 99, 116, 115, 0
+S6547: db 46, 97, 100, 100, 114, 39, 0
+S6548: db 39, 32, 105, 115, 32, 97, 32, 102, 105, 101, 108, 100, 32, 111, 102, 32, 39, 0
+S6553: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 64, 32, 111, 114, 32, 33, 32, 40, 105, 116, 115, 32, 119, 105, 100, 116, 104, 32, 105, 115, 32, 110, 111, 116, 32, 49, 44, 32, 50, 44, 32, 52, 32, 111, 114, 32, 56, 32, 98, 121, 116, 101, 115, 41, 58, 32, 39, 0
+S6557: db 91, 108, 105, 118, 101, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 102, 108, 97, 103, 115, 58, 32, 45, 45, 108, 105, 118, 101, 32, 105, 115, 32, 97, 110, 32, 111, 112, 116, 105, 111, 110, 32, 111, 102, 32, 116, 104, 101, 32, 99, 111, 109, 109, 97, 110, 100, 32, 108, 105, 110, 101, 32, 102, 111, 114, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 32, 114, 101, 97, 100, 32, 102, 114, 111, 109, 32, 115, 116, 100, 105, 110, 0
+S6558: db 45, 45, 108, 105, 118, 101, 0, 0
+S6559: db 91, 108, 105, 118, 101, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 102, 108, 97, 103, 115, 58, 32, 116, 104, 101, 32, 99, 111, 109, 112, 105, 108, 101, 114, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 115, 116, 97, 114, 116, 101, 100, 32, 97, 103, 97, 105, 110, 32, 119, 105, 116, 104, 32, 45, 45, 108, 105, 118, 101, 0
+S6560: db 105, 109, 112, 111, 114, 116, 32, 34, 108, 105, 118, 101, 46, 115, 108, 34, 10, 0
+S6561: db 60, 108, 105, 118, 101, 62, 0
+S6565: db 32, 32, 32, 32, 100, 113, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
+S6566: db 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
+S6567: db 103, 108, 111, 98, 97, 108, 32, 108, 50, 95, 108, 105, 118, 101, 95, 105, 110, 102, 111, 58, 100, 97, 116, 97, 0
+S6570: db 45, 45, 108, 105, 118, 101, 58, 32, 97, 32, 115, 111, 117, 114, 99, 101, 32, 102, 105, 108, 101, 39, 115, 32, 112, 97, 116, 104, 32, 104, 97, 115, 32, 97, 32, 113, 117, 111, 116, 101, 32, 105, 110, 32, 105, 116, 0
+S6571: db 44, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 101, 0
+S6572: db 32, 45, 32, 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 115, 0
+S6573: db 58, 32, 105, 110, 99, 98, 105, 110, 32, 34, 0
+S6574: db 95, 95, 108, 50, 95, 108, 105, 118, 101, 95, 101, 0
+S6575: db 58, 32, 100, 98, 32, 48, 0
+S6576: db 91, 42, 32, 124, 32, 97, 58, 105, 110, 116, 58, 114, 97, 120, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 58, 114, 100, 120, 93, 0
+S6577: db 91, 42, 44, 32, 112, 58, 112, 116, 114, 58, 114, 100, 105, 32, 124, 32, 105, 110, 116, 58, 114, 99, 120, 93, 32, 45, 62, 32, 91, 42, 93, 0
+S6578: db 91, 42, 44, 32, 97, 58, 105, 110, 116, 58, 114, 97, 120, 32, 124, 32, 98, 58, 105, 110, 116, 58, 114, 99, 120, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 58, 114, 100, 120, 93, 0
+S6579: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6580: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6581: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 105, 109, 117, 108, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6582: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6583: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 99, 109, 111, 118, 115, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 125, 0
+S6584: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6585: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6586: db 123, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 54, 51, 10, 32, 32, 32, 32, 106, 97, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 100, 120, 44, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 115, 97, 114, 32, 114, 115, 105, 44, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 100, 105, 44, 32, 99, 108, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 111, 118, 101, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 125, 0
+S6587: db 123, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 100, 105, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 111, 32, 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 114, 100, 120, 10, 125, 0
+S6588: db 64, 32, 43, 32, 36, 0
+S6589: db 64, 32, 45, 32, 36, 0
+S6590: db 64, 32, 42, 32, 36, 0
+S6591: db 64, 32, 110, 101, 103, 0
+S6592: db 64, 32, 97, 98, 115, 0
+S6593: db 64, 32, 105, 110, 99, 0
+S6594: db 64, 32, 100, 101, 99, 0
+S6595: db 64, 32, 36, 32, 115, 104, 108, 0
+S6596: db 64, 32, 36, 32, 115, 97, 108, 0
+S6597: db 10, 105, 110, 108, 105, 110, 101, 32, 58, 97, 115, 109, 32, 95, 95, 108, 50, 95, 111, 118, 95, 0
+S6599: db 76, 50, 79, 86, 95, 0
+S6600: db 76, 50, 79, 86, 95, 48, 48, 48, 48, 48, 48, 48, 58, 10, 0
+S6601: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 111, 118, 95, 102, 97, 105, 108, 0
+S6602: db 95, 95, 108, 50, 95, 111, 118, 95, 102, 97, 105, 108, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 111, 118, 95, 109, 115, 103, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 46, 110, 101, 120, 116, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 115, 112, 32, 43, 32, 57, 54, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 98, 32, 46, 114, 111, 111, 109, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 102, 108, 117, 115, 104, 10, 46, 114, 111, 111, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 98, 120, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 98, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 50, 10, 32, 32, 32, 32, 106, 98, 101, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 97, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 120, 116, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 102, 108, 117, 115, 104, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 49, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 118, 97, 108, 117, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 49, 10, 32, 32, 32, 32, 106, 97, 32, 46, 115, 101, 99, 111, 110, 100, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 101, 120, 116, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 117, 109, 98, 101, 114, 10, 46, 115, 101, 99, 111, 110, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 53, 10, 46, 110, 117, 109, 98, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 112, 111, 115, 105, 116, 105, 118, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 98, 121, 116, 101, 32, 91, 114, 100, 105, 93, 44, 32, 52, 53, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 97, 120, 10, 46, 112, 111, 115, 105, 116, 105, 118, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 49, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 100, 105, 118, 105, 100, 101, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 100, 105, 118, 32, 114, 49, 48, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 100, 120, 44, 32, 52, 56, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 118, 105, 100, 101, 10, 46, 100, 105, 103, 105, 116, 115, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 100, 105, 93, 44, 32, 100, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 100, 105, 10, 32, 32, 32, 32, 100, 101, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 115, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 110, 101, 120, 116, 10, 46, 102, 108, 117, 115, 104, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 100, 105, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 111, 118, 95, 109, 115, 103, 58, 10, 0
+S6603: db 101, 114, 114, 111, 114, 58, 32, 105, 110, 116, 101, 103, 101, 114, 32, 111, 118, 101, 114, 102, 108, 111, 119, 32, 105, 110, 32, 119, 111, 114, 100, 58, 32, 0
+S6604: db 95, 116, 99, 98, 95, 0
+S6605: db 95, 116, 99, 97, 95, 0
+S6606: db 95, 116, 99, 105, 95, 0
+S6613: db 37, 108, 105, 110, 101, 32, 49, 43, 49, 32, 34, 60, 103, 101, 110, 101, 114, 97, 116, 101, 100, 62, 34, 10, 0
+S6614: db 95, 103, 108, 111, 98, 97, 108, 93, 44, 32, 114, 97, 120, 0
+S6615: db 95, 116, 99, 95, 116, 117, 114, 110, 0
+S6616: db 95, 116, 99, 95, 115, 116, 111, 114, 101, 0
+S6617: db 95, 116, 99, 98, 95, 102, 114, 111, 109, 0
+S6619: db 95, 95, 108, 50, 95, 116, 99, 95, 102, 110, 95, 0
+S6622: db 116, 104, 114, 101, 97, 100, 115, 46, 115, 108, 0
+S6623: db 115, 108, 97, 98, 95, 97, 108, 108, 111, 99, 97, 116, 111, 114, 0
+S6624: db 115, 108, 97, 98, 95, 114, 101, 97, 108, 108, 111, 99, 0
+S6625: db 64, 32, 117, 56, 64, 32, 105, 56, 64, 32, 117, 49, 54, 64, 32, 105, 49, 54, 64, 32, 117, 51, 50, 64, 32, 105, 51, 50, 64, 32, 102, 51, 50, 64, 32, 98, 101, 51, 50, 64, 32, 98, 101, 54, 52, 64, 32, 33, 32, 43, 33, 32, 117, 56, 33, 32, 117, 49, 54, 33, 32, 117, 51, 50, 33, 32, 102, 51, 50, 33, 32, 98, 101, 51, 50, 33, 32, 98, 101, 54, 52, 33, 32, 99, 101, 108, 108, 64, 32, 99, 101, 108, 108, 33, 32, 99, 101, 108, 108, 115, 95, 115, 119, 97, 112, 32, 118, 50, 102, 64, 32, 118, 50, 102, 33, 32, 118, 50, 102, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 50, 102, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 52, 102, 64, 32, 118, 52, 102, 33, 32, 118, 52, 102, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 52, 102, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 52, 105, 64, 32, 118, 52, 105, 33, 32, 118, 52, 105, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 52, 105, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 50, 105, 64, 32, 118, 50, 105, 33, 32, 118, 50, 105, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 50, 105, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 118, 49, 54, 98, 64, 32, 118, 49, 54, 98, 33, 32, 118, 49, 54, 98, 95, 97, 108, 105, 103, 110, 101, 100, 64, 32, 118, 49, 54, 98, 95, 97, 108, 105, 103, 110, 101, 100, 33, 32, 109, 101, 109, 99, 112, 121, 32, 109, 101, 109, 109, 111, 118, 101, 32, 109, 101, 109, 99, 109, 112, 32, 109, 101, 109, 101, 113, 32, 109, 101, 109, 115, 101, 116, 32, 109, 101, 109, 115, 101, 116, 95, 98, 121, 116, 101, 115, 32, 115, 116, 114, 108, 101, 110, 32, 105, 110, 100, 101, 120, 95, 111, 102, 95, 98, 121, 116, 101, 32, 108, 97, 115, 116, 95, 105, 110, 100, 101, 120, 95, 111, 102, 95, 98, 121, 116, 101, 32, 115, 111, 114, 116, 32, 97, 116, 111, 109, 105, 99, 95, 108, 111, 97, 100, 32, 97, 116, 111, 109, 105, 99, 95, 115, 116, 111, 114, 101, 32, 97, 116, 111, 109, 105, 99, 95, 120, 99, 104, 103, 0
+S6626: db 97, 116, 111, 109, 105, 99, 95, 0
+S6627: db 116, 104, 114, 101, 97, 100, 115, 46, 115, 108, 58, 95, 95, 116, 104, 114, 101, 97, 100, 95, 99, 108, 111, 110, 101, 0
+S6628: db 95, 116, 99, 95, 97, 115, 107, 0
+S6629: db 95, 116, 99, 95, 114, 117, 110, 0
+S6630: db 100, 113, 32, 48, 10, 0
+S6631: db 114, 101, 115, 98, 32, 0
+S6632: db 114, 101, 115, 100, 32, 0
+S6633: db 114, 101, 115, 113, 32, 0
+S6634: db 115, 101, 99, 116, 105, 111, 110, 32, 46, 100, 97, 116, 97, 10, 97, 108, 105, 103, 110, 32, 56, 10, 95, 95, 108, 50, 95, 116, 99, 95, 115, 105, 116, 101, 115, 58, 32, 100, 113, 32, 0
+S6636: db 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 58, 32, 100, 113, 32, 40, 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 95, 101, 110, 100, 32, 45, 32, 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 32, 45, 32, 56, 41, 32, 47, 32, 50, 52, 0
+S6637: db 95, 95, 108, 50, 95, 116, 99, 95, 103, 108, 111, 98, 97, 108, 115, 95, 101, 110, 100, 58, 0
+S6641: db 100, 98, 32, 48, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 116, 101, 120, 116, 0
+S6642: db 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 45, 112, 114, 101, 102, 105, 120, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 115, 116, 97, 114, 116, 32, 111, 102, 32, 97, 32, 67, 32, 110, 97, 109, 101, 32, 40, 108, 101, 116, 116, 101, 114, 115, 44, 32, 100, 105, 103, 105, 116, 115, 32, 97, 110, 100, 32, 95, 41, 0
+S6643: db 32, 97, 108, 105, 103, 110, 97, 115, 32, 97, 108, 105, 103, 110, 111, 102, 32, 97, 110, 100, 32, 97, 110, 100, 95, 101, 113, 32, 97, 115, 109, 32, 97, 117, 116, 111, 32, 98, 105, 116, 97, 110, 100, 32, 98, 105, 116, 111, 114, 32, 98, 111, 111, 108, 32, 98, 114, 101, 97, 107, 32, 99, 97, 115, 101, 32, 99, 97, 116, 99, 104, 32, 99, 104, 97, 114, 32, 99, 108, 97, 115, 115, 32, 99, 111, 109, 112, 108, 32, 99, 111, 110, 99, 101, 112, 116, 32, 99, 111, 110, 115, 116, 32, 99, 111, 110, 115, 116, 101, 118, 97, 108, 32, 99, 111, 110, 115, 116, 101, 120, 112, 114, 32, 99, 111, 110, 115, 116, 105, 110, 105, 116, 32, 99, 111, 110, 115, 116, 95, 99, 97, 115, 116, 32, 99, 111, 110, 116, 105, 110, 117, 101, 32, 99, 111, 95, 97, 119, 97, 105, 116, 32, 99, 111, 95, 114, 101, 116, 117, 114, 110, 32, 99, 111, 95, 121, 105, 101, 108, 100, 32, 100, 101, 99, 108, 116, 121, 112, 101, 32, 100, 101, 102, 97, 117, 108, 116, 32, 100, 101, 108, 101, 116, 101, 32, 100, 111, 32, 100, 111, 117, 98, 108, 101, 32, 100, 121, 110, 97, 109, 105, 99, 95, 99, 97, 115, 116, 32, 101, 108, 115, 101, 32, 101, 110, 117, 109, 32, 101, 120, 112, 108, 105, 99, 105, 116, 32, 101, 120, 112, 111, 114, 116, 32, 101, 120, 116, 101, 114, 110, 32, 102, 97, 108, 115, 101, 32, 102, 108, 111, 97, 116, 32, 102, 111, 114, 32, 102, 114, 105, 101, 110, 100, 32, 103, 111, 116, 111, 32, 105, 102, 32, 105, 110, 108, 105, 110, 101, 32, 105, 110, 116, 32, 108, 111, 110, 103, 32, 109, 117, 116, 97, 98, 108, 101, 32, 110, 97, 109, 101, 115, 112, 97, 99, 101, 32, 110, 101, 119, 32, 110, 111, 101, 120, 99, 101, 112, 116, 32, 110, 111, 116, 32, 110, 111, 116, 95, 101, 113, 32, 110, 117, 108, 108, 112, 116, 114, 32, 111, 112, 101, 114, 97, 116, 111, 114, 32, 111, 114, 32, 111, 114, 95, 101, 113, 32, 112, 114, 105, 118, 97, 116, 101, 32, 112, 114, 111, 116, 101, 99, 116, 101, 100, 32, 112, 117, 98, 108, 105, 99, 32, 114, 101, 103, 105, 115, 116, 101, 114, 32, 114, 101, 105, 110, 116, 101, 114, 112, 114, 101, 116, 95, 99, 97, 115, 116, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 114, 101, 115, 116, 114, 105, 99, 116, 32, 114, 101, 116, 117, 114, 110, 32, 115, 104, 111, 114, 116, 32, 115, 105, 103, 110, 101, 100, 32, 115, 105, 122, 101, 111, 102, 32, 115, 116, 97, 116, 105, 99, 32, 115, 116, 97, 116, 105, 99, 95, 97, 115, 115, 101, 114, 116, 32, 115, 116, 97, 116, 105, 99, 95, 99, 97, 115, 116, 32, 115, 116, 114, 117, 99, 116, 32, 115, 119, 105, 116, 99, 104, 32, 116, 101, 109, 112, 108, 97, 116, 101, 32, 116, 104, 105, 115, 32, 116, 104, 114, 101, 97, 100, 95, 108, 111, 99, 97, 108, 32, 116, 104, 114, 111, 119, 32, 116, 114, 117, 101, 32, 116, 114, 121, 32, 116, 121, 112, 101, 100, 101, 102, 32, 116, 121, 112, 101, 105, 100, 32, 116, 121, 112, 101, 110, 97, 109, 101, 32, 116, 121, 112, 101, 111, 102, 32, 117, 110, 105, 111, 110, 32, 117, 110, 115, 105, 103, 110, 101, 100, 32, 117, 115, 105, 110, 103, 32, 118, 105, 114, 116, 117, 97, 108, 32, 118, 111, 105, 100, 32, 118, 111, 108, 97, 116, 105, 108, 101, 32, 119, 99, 104, 97, 114, 95, 116, 32, 119, 104, 105, 108, 101, 32, 120, 111, 114, 32, 120, 111, 114, 95, 101, 113, 32, 0
+S6644: db 32, 78, 85, 76, 76, 32, 69, 79, 70, 32, 70, 73, 76, 69, 32, 97, 98, 111, 114, 116, 32, 97, 98, 115, 32, 97, 99, 99, 101, 112, 116, 32, 97, 99, 99, 101, 115, 115, 32, 97, 99, 111, 115, 32, 97, 99, 111, 115, 104, 32, 97, 99, 111, 115, 102, 32, 97, 108, 105, 103, 110, 101, 100, 95, 97, 108, 108, 111, 99, 32, 97, 108, 97, 114, 109, 32, 97, 108, 108, 111, 99, 97, 32, 97, 115, 99, 116, 105, 109, 101, 32, 97, 115, 105, 110, 32, 97, 115, 105, 110, 102, 32, 97, 115, 105, 110, 104, 32, 97, 115, 112, 114, 105, 110, 116, 102, 32, 97, 115, 115, 101, 114, 116, 32, 97, 116, 95, 113, 117, 105, 99, 107, 95, 101, 120, 105, 116, 32, 97, 116, 97, 110, 32, 97, 116, 97, 110, 50, 32, 97, 116, 97, 110, 50, 102, 32, 97, 116, 97, 110, 102, 32, 97, 116, 97, 110, 104, 32, 97, 116, 101, 120, 105, 116, 32, 97, 116, 111, 102, 32, 97, 116, 111, 105, 32, 97, 116, 111, 108, 32, 97, 116, 111, 108, 108, 32, 98, 97, 115, 101, 110, 97, 109, 101, 32, 98, 99, 109, 112, 32, 98, 99, 111, 112, 121, 32, 98, 105, 110, 100, 32, 98, 111, 111, 108, 32, 98, 114, 107, 32, 98, 115, 101, 97, 114, 99, 104, 32, 98, 116, 111, 119, 99, 32, 98, 122, 101, 114, 111, 32, 99, 97, 98, 115, 32, 99, 97, 108, 108, 111, 99, 32, 99, 98, 114, 116, 32, 99, 101, 105, 108, 32, 99, 101, 105, 108, 102, 32, 99, 104, 100, 105, 114, 32, 99, 104, 109, 111, 100, 32, 99, 104, 111, 119, 110, 32, 99, 104, 114, 111, 111, 116, 32, 99, 108, 101, 97, 114, 101, 110, 118, 32, 99, 108, 101, 97, 114, 101, 114, 114, 32, 99, 108, 111, 99, 107, 32, 99, 108, 111, 99, 107, 95, 103, 101, 116, 114, 101, 115, 32, 99, 108, 111, 99, 107, 95, 103, 101, 116, 116, 105, 109, 101, 32, 99, 108, 111, 99, 107, 95, 110, 97, 110, 111, 115, 108, 101, 101, 112, 32, 99, 108, 111, 99, 107, 95, 115, 101, 116, 116, 105, 109, 101, 32, 99, 108, 111, 115, 101, 32, 99, 108, 111, 115, 101, 100, 105, 114, 32, 99, 111, 110, 102, 115, 116, 114, 32, 99, 111, 110, 110, 101, 99, 116, 32, 99, 111, 112, 121, 115, 105, 103, 110, 32, 99, 111, 115, 32, 99, 111, 115, 102, 32, 99, 111, 115, 104, 32, 99, 114, 101, 97, 116, 32, 99, 116, 105, 109, 101, 32, 99, 117, 115, 101, 114, 105, 100, 32, 100, 97, 101, 109, 111, 110, 32, 100, 105, 102, 102, 116, 105, 109, 101, 32, 100, 105, 114, 102, 100, 32, 100, 105, 114, 110, 97, 109, 101, 32, 100, 105, 118, 32, 100, 108, 97, 100, 100, 114, 32, 100, 108, 99, 108, 111, 115, 101, 32, 100, 108, 101, 114, 114, 111, 114, 32, 100, 108, 111, 112, 101, 110, 32, 100, 108, 115, 121, 109, 32, 100, 112, 114, 105, 110, 116, 102, 32, 100, 114, 97, 110, 100, 52, 56, 32, 100, 117, 112, 32, 100, 117, 112, 50, 32, 100, 117, 112, 51, 32, 101, 110, 100, 112, 119, 101, 110, 116, 32, 101, 110, 118, 105, 114, 111, 110, 32, 101, 112, 111, 108, 108, 95, 99, 114, 101, 97, 116, 101, 32, 101, 112, 111, 108, 108, 95, 99, 114, 101, 97, 116, 101, 49, 32, 101, 112, 111, 108, 108, 95, 99, 116, 108, 32, 101, 112, 111, 108, 108, 95, 119, 97, 105, 116, 32, 101, 114, 97, 110, 100, 52, 56, 32, 101, 114, 102, 32, 101, 114, 102, 99, 32, 101, 114, 114, 32, 101, 114, 114, 110, 111, 32, 101, 114, 114, 120, 32, 101, 118, 101, 110, 116, 102, 100, 32, 101, 120, 101, 99, 108, 32, 101, 120, 101, 99, 108, 101, 32, 101, 120, 101, 99, 108, 112, 32, 101, 120, 101, 99, 118, 32, 101, 120, 101, 99, 118, 101, 32, 101, 120, 101, 99, 118, 112, 32, 101, 120, 105, 116, 32, 101, 120, 112, 32, 101, 120, 112, 50, 32, 101, 120, 112, 102, 32, 101, 120, 112, 108, 105, 99, 105, 116, 95, 98, 122, 101, 114, 111, 32, 101, 120, 112, 109, 49, 32, 102, 97, 98, 115, 32, 102, 97, 98, 115, 102, 32, 102, 97, 99, 99, 101, 115, 115, 97, 116, 32, 102, 97, 108, 108, 111, 99, 97, 116, 101, 32, 102, 99, 104, 100, 105, 114, 32, 102, 99, 104, 109, 111, 100, 32, 102, 99, 104, 111, 119, 110, 32, 102, 99, 108, 111, 115, 101, 32, 102, 99, 110, 116, 108, 32, 102, 100, 97, 116, 97, 115, 121, 110, 99, 32, 102, 100, 105, 109, 32, 102, 100, 111, 112, 101, 110, 32, 102, 101, 111, 102, 32, 102, 101, 114, 114, 111, 114, 32, 102, 102, 108, 117, 115, 104, 32, 102, 102, 115, 32, 102, 103, 101, 116, 99, 32, 102, 103, 101, 116, 112, 111, 115, 32, 102, 103, 101, 116, 115, 32, 102, 105, 108, 101, 110, 111, 32, 102, 108, 111, 99, 107, 32, 102, 108, 111, 111, 114, 32, 102, 108, 111, 111, 114, 102, 32, 102, 109, 97, 32, 102, 109, 97, 120, 32, 102, 109, 105, 110, 32, 102, 109, 111, 100, 32, 102, 109, 111, 100, 102, 32, 102, 110, 109, 97, 116, 99, 104, 32, 102, 111, 112, 101, 110, 32, 102, 111, 114, 107, 32, 102, 112, 97, 116, 104, 99, 111, 110, 102, 32, 102, 112, 114, 105, 110, 116, 102, 32, 102, 112, 117, 116, 99, 32, 102, 112, 117, 116, 115, 32, 102, 114, 101, 97, 100, 32, 102, 114, 101, 101, 32, 102, 114, 101, 101, 97, 100, 100, 114, 105, 110, 102, 111, 32, 102, 114, 101, 111, 112, 101, 110, 32, 102, 114, 101, 120, 112, 32, 102, 115, 99, 97, 110, 102, 32, 102, 115, 101, 101, 107, 32, 102, 115, 101, 101, 107, 111, 32, 102, 115, 101, 116, 112, 111, 115, 32, 102, 115, 116, 97, 116, 32, 102, 115, 116, 97, 116, 97, 116, 32, 102, 115, 121, 110, 99, 32, 102, 116, 101, 108, 108, 32, 102, 116, 101, 108, 108, 111, 32, 102, 116, 114, 117, 110, 99, 97, 116, 101, 32, 102, 117, 116, 105, 109, 101, 110, 115, 32, 102, 119, 114, 105, 116, 101, 32, 103, 101, 116, 97, 100, 100, 114, 105, 110, 102, 111, 32, 103, 101, 116, 97, 117, 120, 118, 97, 108, 32, 103, 101, 116, 99, 32, 103, 101, 116, 99, 104, 97, 114, 32, 103, 101, 116, 99, 119, 100, 32, 103, 101, 116, 100, 101, 108, 105, 109, 32, 103, 101, 116, 101, 103, 105, 100, 32, 103, 101, 116, 101, 110, 118, 32, 103, 101, 116, 101, 117, 105, 100, 32, 103, 101, 116, 103, 105, 100, 32, 103, 101, 116, 103, 114, 103, 105, 100, 32, 103, 101, 116, 103, 114, 110, 97, 109, 32, 103, 101, 116, 103, 114, 111, 117, 112, 115, 32, 103, 101, 116, 104, 111, 115, 116, 98, 121, 110, 97, 109, 101, 32, 103, 101, 116, 104, 111, 115, 116, 110, 97, 109, 101, 32, 103, 101, 116, 105, 116, 105, 109, 101, 114, 32, 103, 101, 116, 108, 105, 110, 101, 32, 103, 101, 116, 108, 111, 103, 105, 110, 32, 103, 101, 116, 110, 97, 109, 101, 105, 110, 102, 111, 32, 103, 101, 116, 111, 112, 116, 32, 103, 101, 116, 112, 97, 103, 101, 115, 105, 122, 101, 32, 103, 101, 116, 112, 101, 101, 114, 110, 97, 109, 101, 32, 103, 101, 116, 112, 103, 105, 100, 32, 103, 101, 116, 112, 103, 114, 112, 32, 103, 101, 116, 112, 105, 100, 32, 103, 101, 116, 112, 112, 105, 100, 32, 103, 101, 116, 112, 114, 105, 111, 114, 105, 116, 121, 32, 103, 101, 116, 112, 119, 110, 97, 109, 32, 103, 101, 116, 112, 119, 117, 105, 100, 32, 103, 101, 116, 114, 97, 110, 100, 111, 109, 32, 103, 101, 116, 114, 108, 105, 109, 105, 116, 32, 103, 101, 116, 114, 117, 115, 97, 103, 101, 32, 103, 101, 116, 115, 32, 103, 101, 116, 115, 105, 100, 32, 103, 101, 116, 115, 111, 99, 107, 110, 97, 109, 101, 32, 103, 101, 116, 115, 111, 99, 107, 111, 112, 116, 32, 103, 101, 116, 116, 105, 109, 101, 111, 102, 100, 97, 121, 32, 103, 101, 116, 117, 105, 100, 32, 103, 101, 116, 119, 32, 103, 101, 116, 119, 99, 104, 97, 114, 32, 103, 108, 111, 98, 32, 103, 108, 111, 98, 102, 114, 101, 101, 32, 103, 109, 116, 105, 109, 101, 32, 104, 121, 112, 111, 116, 32, 105, 99, 111, 110, 118, 32, 105, 108, 111, 103, 98, 32, 105, 110, 100, 101, 120, 32, 105, 110, 101, 116, 95, 97, 100, 100, 114, 32, 105, 110, 101, 116, 95, 110, 116, 111, 97, 32, 105, 110, 101, 116, 95, 110, 116, 111, 112, 32, 105, 110, 101, 116, 95, 112, 116, 111, 110, 32, 105, 110, 105, 116, 103, 114, 111, 117, 112, 115, 32, 105, 110, 111, 116, 105, 102, 121, 95, 105, 110, 105, 116, 32, 105, 110, 116, 49, 54, 95, 116, 32, 105, 110, 116, 51, 50, 95, 116, 32, 105, 110, 116, 54, 52, 95, 116, 32, 105, 110, 116, 56, 95, 116, 32, 105, 110, 116, 109, 97, 120, 95, 116, 32, 105, 110, 116, 112, 116, 114, 95, 116, 32, 105, 111, 99, 116, 108, 32, 105, 115, 97, 108, 110, 117, 109, 32, 105, 115, 97, 108, 112, 104, 97, 32, 105, 115, 97, 115, 99, 105, 105, 32, 105, 115, 97, 116, 116, 121, 32, 105, 115, 98, 108, 97, 110, 107, 32, 105, 115, 99, 110, 116, 114, 108, 32, 105, 115, 100, 105, 103, 105, 116, 32, 105, 115, 103, 114, 97, 112, 104, 32, 105, 115, 105, 110, 102, 32, 105, 115, 108, 111, 119, 101, 114, 32, 105, 115, 110, 97, 110, 32, 105, 115, 112, 114, 105, 110, 116, 32, 105, 115, 112, 117, 110, 99, 116, 32, 105, 115, 115, 112, 97, 99, 101, 32, 105, 115, 117, 112, 112, 101, 114, 32, 105, 115, 120, 100, 105, 103, 105, 116, 32, 106, 48, 32, 106, 49, 32, 106, 110, 32, 106, 114, 97, 110, 100, 52, 56, 32, 107, 105, 108, 108, 32, 107, 105, 108, 108, 112, 103, 32, 108, 97, 98, 115, 32, 108, 99, 104, 111, 119, 110, 32, 108, 99, 111, 110, 103, 52, 56, 32, 108, 100, 101, 120, 112, 32, 108, 100, 105, 118, 32, 108, 102, 105, 110, 100, 32, 108, 103, 97, 109, 109, 97, 32, 108, 105, 110, 107, 32, 108, 105, 110, 107, 97, 116, 32, 108, 105, 115, 116, 101, 110, 32, 108, 108, 97, 98, 115, 32, 108, 108, 100, 105, 118, 32, 108, 108, 114, 105, 110, 116, 32, 108, 108, 114, 111, 117, 110, 100, 32, 108, 111, 99, 97, 108, 101, 99, 111, 110, 118, 32, 108, 111, 99, 97, 108, 116, 105, 109, 101, 32, 108, 111, 99, 107, 102, 32, 108, 111, 103, 32, 108, 111, 103, 49, 48, 32, 108, 111, 103, 49, 112, 32, 108, 111, 103, 50, 32, 108, 111, 103, 98, 32, 108, 111, 103, 102, 32, 108, 111, 110, 103, 106, 109, 112, 32, 108, 114, 97, 110, 100, 52, 56, 32, 108, 114, 105, 110, 116, 32, 108, 114, 111, 117, 110, 100, 32, 108, 115, 101, 97, 114, 99, 104, 32, 108, 115, 101, 101, 107, 32, 108, 115, 116, 97, 116, 32, 109, 97, 100, 118, 105, 115, 101, 32, 109, 97, 105, 110, 32, 109, 97, 108, 108, 111, 99, 32, 109, 97, 120, 95, 97, 108, 105, 103, 110, 95, 116, 32, 109, 98, 108, 101, 110, 32, 109, 98, 115, 116, 111, 119, 99, 115, 32, 109, 98, 116, 111, 119, 99, 32, 109, 101, 109, 99, 99, 112, 121, 32, 109, 101, 109, 99, 104, 114, 32, 109, 101, 109, 99, 109, 112, 32, 109, 101, 109, 99, 112, 121, 32, 109, 101, 109, 109, 101, 109, 32, 109, 101, 109, 109, 111, 118, 101, 32, 109, 101, 109, 112, 99, 112, 121, 32, 109, 101, 109, 114, 99, 104, 114, 32, 109, 101, 109, 115, 101, 116, 32, 109, 105, 110, 99, 111, 114, 101, 32, 109, 107, 100, 105, 114, 32, 109, 107, 100, 105, 114, 97, 116, 32, 109, 107, 100, 116, 101, 109, 112, 32, 109, 107, 102, 105, 102, 111, 32, 109, 107, 110, 111, 100, 32, 109, 107, 111, 115, 116, 101, 109, 112, 32, 109, 107, 115, 116, 101, 109, 112, 32, 109, 107, 116, 101, 109, 112, 32, 109, 107, 116, 105, 109, 101, 32, 109, 108, 111, 99, 107, 32, 109, 108, 111, 99, 107, 97, 108, 108, 32, 109, 109, 97, 112, 32, 109, 111, 100, 102, 32, 109, 111, 117, 110, 116, 32, 109, 112, 114, 111, 116, 101, 99, 116, 32, 109, 114, 97, 110, 100, 52, 56, 32, 109, 114, 101, 109, 97, 112, 32, 109, 115, 121, 110, 99, 32, 109, 117, 110, 108, 111, 99, 107, 32, 109, 117, 110, 109, 97, 112, 32, 110, 97, 110, 32, 110, 97, 110, 111, 115, 108, 101, 101, 112, 32, 110, 101, 97, 114, 98, 121, 105, 110, 116, 32, 110, 101, 120, 116, 97, 102, 116, 101, 114, 32, 110, 102, 116, 119, 32, 110, 105, 99, 101, 32, 110, 114, 97, 110, 100, 52, 56, 32, 110, 116, 111, 104, 108, 32, 110, 116, 111, 104, 115, 32, 104, 116, 111, 110, 108, 32, 104, 116, 111, 110, 115, 32, 111, 102, 102, 115, 101, 116, 111, 102, 32, 111, 110, 95, 101, 120, 105, 116, 32, 111, 112, 101, 110, 32, 111, 112, 101, 110, 97, 116, 32, 111, 112, 101, 110, 100, 105, 114, 32, 111, 112, 101, 110, 108, 111, 103, 32, 112, 97, 116, 104, 99, 111, 110, 102, 32, 112, 97, 117, 115, 101, 32, 112, 99, 108, 111, 115, 101, 32, 112, 101, 114, 114, 111, 114, 32, 112, 101, 114, 115, 111, 110, 97, 108, 105, 116, 121, 32, 112, 105, 112, 101, 32, 112, 105, 112, 101, 50, 32, 112, 111, 108, 108, 32, 112, 111, 112, 101, 110, 32, 112, 111, 115, 105, 120, 95, 102, 97, 100, 118, 105, 115, 101, 32, 112, 111, 115, 105, 120, 95, 109, 101, 109, 97, 108, 105, 103, 110, 32, 112, 111, 115, 105, 120, 95, 111, 112, 101, 110, 112, 116, 32, 112, 111, 115, 105, 120, 95, 115, 112, 97, 119, 110, 32, 112, 111, 119, 32, 112, 111, 119, 102, 32, 112, 112, 111, 108, 108, 32, 112, 114, 99, 116, 108, 32, 112, 114, 101, 97, 100, 32, 112, 114, 105, 110, 116, 102, 32, 112, 114, 108, 105, 109, 105, 116, 32, 112, 115, 101, 108, 101, 99, 116, 32, 112, 116, 114, 97, 99, 101, 32, 112, 116, 114, 100, 105, 102, 102, 95, 116, 32, 112, 116, 115, 110, 97, 109, 101, 32, 112, 117, 116, 99, 32, 112, 117, 116, 99, 104, 97, 114, 32, 112, 117, 116, 101, 110, 118, 32, 112, 117, 116, 115, 32, 112, 117, 116, 119, 32, 112, 119, 114, 105, 116, 101, 32, 113, 115, 111, 114, 116, 32, 113, 117, 105, 99, 107, 95, 101, 120, 105, 116, 32, 114, 97, 105, 115, 101, 32, 114, 97, 110, 100, 32, 114, 97, 110, 100, 95, 114, 32, 114, 97, 110, 100, 111, 109, 32, 114, 101, 97, 100, 32, 114, 101, 97, 100, 97, 104, 101, 97, 100, 32, 114, 101, 97, 100, 100, 105, 114, 32, 114, 101, 97, 100, 108, 105, 110, 107, 32, 114, 101, 97, 100, 108, 105, 110, 107, 97, 116, 32, 114, 101, 97, 100, 118, 32, 114, 101, 97, 108, 108, 111, 99, 32, 114, 101, 97, 108, 108, 111, 99, 97, 114, 114, 97, 121, 32, 114, 101, 97, 108, 112, 97, 116, 104, 32, 114, 101, 98, 111, 111, 116, 32, 114, 101, 99, 118, 32, 114, 101, 99, 118, 102, 114, 111, 109, 32, 114, 101, 99, 118, 109, 115, 103, 32, 114, 101, 103, 99, 111, 109, 112, 32, 114, 101, 103, 101, 114, 114, 111, 114, 32, 114, 101, 103, 101, 120, 101, 99, 32, 114, 101, 103, 102, 114, 101, 101, 32, 114, 101, 109, 97, 105, 110, 100, 101, 114, 32, 114, 101, 109, 111, 118, 101, 32, 114, 101, 109, 113, 117, 111, 32, 114, 101, 110, 97, 109, 101, 32, 114, 101, 110, 97, 109, 101, 97, 116, 32, 114, 101, 119, 105, 110, 100, 32, 114, 101, 119, 105, 110, 100, 100, 105, 114, 32, 114, 105, 110, 100, 101, 120, 32, 114, 105, 110, 116, 32, 114, 109, 100, 105, 114, 32, 114, 111, 117, 110, 100, 32, 115, 98, 114, 107, 32, 115, 99, 97, 108, 98, 32, 115, 99, 97, 108, 98, 110, 32, 115, 99, 97, 110, 100, 105, 114, 32, 115, 99, 97, 110, 102, 32, 115, 99, 104, 101, 100, 95, 121, 105, 101, 108, 100, 32, 115, 101, 101, 100, 52, 56, 32, 115, 101, 101, 107, 100, 105, 114, 32, 115, 101, 108, 101, 99, 116, 32, 115, 101, 109, 95, 99, 108, 111, 115, 101, 32, 115, 101, 109, 95, 111, 112, 101, 110, 32, 115, 101, 109, 95, 112, 111, 115, 116, 32, 115, 101, 109, 95, 119, 97, 105, 116, 32, 115, 101, 110, 100, 32, 115, 101, 110, 100, 102, 105, 108, 101, 32, 115, 101, 110, 100, 109, 115, 103, 32, 115, 101, 110, 100, 116, 111, 32, 115, 101, 116, 98, 117, 102, 32, 115, 101, 116, 101, 103, 105, 100, 32, 115, 101, 116, 101, 110, 118, 32, 115, 101, 116, 101, 117, 105, 100, 32, 115, 101, 116, 103, 105, 100, 32, 115, 101, 116, 103, 114, 111, 117, 112, 115, 32, 115, 101, 116, 104, 111, 115, 116, 110, 97, 109, 101, 32, 115, 101, 116, 105, 116, 105, 109, 101, 114, 32, 115, 101, 116, 106, 109, 112, 32, 115, 101, 116, 108, 111, 99, 97, 108, 101, 32, 115, 101, 116, 108, 111, 103, 109, 97, 115, 107, 32, 115, 101, 116, 112, 103, 105, 100, 32, 115, 101, 116, 112, 114, 105, 111, 114, 105, 116, 121, 32, 115, 101, 116, 114, 101, 103, 105, 100, 32, 115, 101, 116, 114, 101, 117, 105, 100, 32, 115, 101, 116, 114, 108, 105, 109, 105, 116, 32, 115, 101, 116, 115, 105, 100, 32, 115, 101, 116, 115, 111, 99, 107, 111, 112, 116, 32, 115, 101, 116, 116, 105, 109, 101, 111, 102, 100, 97, 121, 32, 115, 101, 116, 117, 105, 100, 32, 115, 101, 116, 118, 98, 117, 102, 32, 115, 104, 109, 95, 111, 112, 101, 110, 32, 115, 104, 109, 95, 117, 110, 108, 105, 110, 107, 32, 115, 104, 117, 116, 100, 111, 119, 110, 32, 115, 105, 103, 97, 99, 116, 105, 111, 110, 32, 115, 105, 103, 97, 100, 100, 115, 101, 116, 32, 115, 105, 103, 97, 108, 116, 115, 116, 97, 99, 107, 32, 115, 105, 103, 100, 101, 108, 115, 101, 116, 32, 115, 105, 103, 101, 109, 112, 116, 121, 115, 101, 116, 32, 115, 105, 103, 102, 105, 108, 108, 115, 101, 116, 32, 115, 105, 103, 108, 111, 110, 103, 106, 109, 112, 32, 115, 105, 103, 110, 97, 108, 32, 115, 105, 103, 110, 105, 102, 105, 99, 97, 110, 100, 32, 115, 105, 103, 112, 101, 110, 100, 105, 110, 103, 32, 115, 105, 103, 112, 114, 111, 99, 109, 97, 115, 107, 32, 115, 105, 103, 113, 117, 101, 117, 101, 32, 115, 105, 103, 115, 117, 115, 112, 101, 110, 100, 32, 115, 105, 103, 119, 97, 105, 116, 32, 115, 105, 110, 32, 115, 105, 110, 102, 32, 115, 105, 110, 104, 32, 115, 105, 122, 101, 95, 116, 32, 115, 108, 101, 101, 112, 32, 115, 110, 112, 114, 105, 110, 116, 102, 32, 115, 111, 99, 107, 101, 116, 32, 115, 111, 99, 107, 101, 116, 112, 97, 105, 114, 32, 115, 112, 108, 105, 99, 101, 32, 115, 112, 114, 105, 110, 116, 102, 32, 115, 113, 114, 116, 32, 115, 113, 114, 116, 102, 32, 115, 114, 97, 110, 100, 32, 115, 114, 97, 110, 100, 52, 56, 32, 115, 114, 97, 110, 100, 111, 109, 32, 115, 115, 99, 97, 110, 102, 32, 115, 115, 105, 122, 101, 95, 116, 32, 115, 116, 97, 116, 32, 115, 116, 97, 116, 102, 115, 32, 115, 116, 97, 116, 118, 102, 115, 32, 115, 116, 100, 101, 114, 114, 32, 115, 116, 100, 105, 110, 32, 115, 116, 100, 111, 117, 116, 32, 115, 116, 105, 109, 101, 32, 115, 116, 112, 99, 112, 121, 32, 115, 116, 112, 110, 99, 112, 121, 32, 115, 116, 114, 99, 97, 115, 101, 99, 109, 112, 32, 115, 116, 114, 99, 97, 116, 32, 115, 116, 114, 99, 104, 114, 32, 115, 116, 114, 99, 109, 112, 32, 115, 116, 114, 99, 111, 108, 108, 32, 115, 116, 114, 99, 112, 121, 32, 115, 116, 114, 99, 115, 112, 110, 32, 115, 116, 114, 100, 117, 112, 32, 115, 116, 114, 101, 114, 114, 111, 114, 32, 115, 116, 114, 102, 109, 111, 110, 32, 115, 116, 114, 102, 116, 105, 109, 101, 32, 115, 116, 114, 108, 99, 97, 116, 32, 115, 116, 114, 108, 99, 112, 121, 32, 115, 116, 114, 108, 101, 110, 32, 115, 116, 114, 110, 99, 97, 115, 101, 99, 109, 112, 32, 115, 116, 114, 110, 99, 97, 116, 32, 115, 116, 114, 110, 99, 109, 112, 32, 115, 116, 114, 110, 99, 112, 121, 32, 115, 116, 114, 110, 100, 117, 112, 32, 115, 116, 114, 110, 108, 101, 110, 32, 115, 116, 114, 112, 98, 114, 107, 32, 115, 116, 114, 112, 116, 105, 109, 101, 32, 115, 116, 114, 114, 99, 104, 114, 32, 115, 116, 114, 115, 101, 112, 32, 115, 116, 114, 115, 105, 103, 110, 97, 108, 32, 115, 116, 114, 115, 112, 110, 32, 115, 116, 114, 115, 116, 114, 32, 115, 116, 114, 116, 111, 100, 32, 115, 116, 114, 116, 111, 102, 32, 115, 116, 114, 116, 111, 105, 109, 97, 120, 32, 115, 116, 114, 116, 111, 107, 32, 115, 116, 114, 116, 111, 107, 95, 114, 32, 115, 116, 114, 116, 111, 108, 32, 115, 116, 114, 116, 111, 108, 100, 32, 115, 116, 114, 116, 111, 108, 108, 32, 115, 116, 114, 116, 111, 117, 108, 32, 115, 116, 114, 116, 111, 117, 108, 108, 32, 115, 116, 114, 120, 102, 114, 109, 32, 115, 119, 97, 98, 32, 115, 121, 109, 108, 105, 110, 107, 32, 115, 121, 110, 99, 32, 115, 121, 110, 99, 102, 115, 32, 115, 121, 115, 99, 111, 110, 102, 32, 115, 121, 115, 105, 110, 102, 111, 32, 115, 121, 115, 99, 97, 108, 108, 32, 115, 121, 115, 108, 111, 103, 32, 115, 121, 115, 116, 101, 109, 32, 116, 97, 110, 32, 116, 97, 110, 102, 32, 116, 97, 110, 104, 32, 116, 99, 103, 101, 116, 97, 116, 116, 114, 32, 116, 99, 115, 101, 116, 97, 116, 116, 114, 32, 116, 101, 101, 32, 116, 101, 108, 108, 100, 105, 114, 32, 116, 101, 109, 112, 110, 97, 109, 32, 116, 103, 97, 109, 109, 97, 32, 116, 105, 109, 101, 32, 116, 105, 109, 101, 103, 109, 32, 116, 105, 109, 101, 115, 32, 116, 109, 112, 102, 105, 108, 101, 32, 116, 109, 112, 110, 97, 109, 32, 116, 111, 97, 115, 99, 105, 105, 32, 116, 111, 108, 111, 119, 101, 114, 32, 116, 111, 117, 112, 112, 101, 114, 32, 116, 114, 117, 110, 99, 32, 116, 114, 117, 110, 99, 97, 116, 101, 32, 116, 116, 121, 110, 97, 109, 101, 32, 116, 122, 115, 101, 116, 32, 117, 105, 110, 116, 49, 54, 95, 116, 32, 117, 105, 110, 116, 51, 50, 95, 116, 32, 117, 105, 110, 116, 54, 52, 95, 116, 32, 117, 105, 110, 116, 56, 95, 116, 32, 117, 105, 110, 116, 109, 97, 120, 95, 116, 32, 117, 105, 110, 116, 112, 116, 114, 95, 116, 32, 117, 108, 105, 109, 105, 116, 32, 117, 109, 97, 115, 107, 32, 117, 109, 111, 117, 110, 116, 32, 117, 110, 97, 109, 101, 32, 117, 110, 103, 101, 116, 99, 32, 117, 110, 108, 105, 110, 107, 32, 117, 110, 108, 105, 110, 107, 97, 116, 32, 117, 110, 115, 101, 116, 101, 110, 118, 32, 117, 110, 115, 104, 97, 114, 101, 32, 117, 115, 108, 101, 101, 112, 32, 117, 115, 116, 97, 116, 32, 117, 116, 105, 109, 101, 32, 117, 116, 105, 109, 101, 115, 32, 118, 97, 95, 97, 114, 103, 32, 118, 97, 95, 101, 110, 100, 32, 118, 97, 95, 108, 105, 115, 116, 32, 118, 97, 95, 115, 116, 97, 114, 116, 32, 118, 97, 108, 108, 111, 99, 32, 118, 97, 115, 112, 114, 105, 110, 116, 102, 32, 118, 100, 112, 114, 105, 110, 116, 102, 32, 118, 101, 114, 114, 32, 118, 102, 111, 114, 107, 32, 118, 102, 112, 114, 105, 110, 116, 102, 32, 118, 102, 115, 99, 97, 110, 102, 32, 118, 104, 97, 110, 103, 117, 112, 32, 118, 109, 115, 112, 108, 105, 99, 101, 32, 118, 112, 114, 105, 110, 116, 102, 32, 118, 115, 99, 97, 110, 102, 32, 118, 115, 110, 112, 114, 105, 110, 116, 102, 32, 118, 115, 112, 114, 105, 110, 116, 102, 32, 118, 115, 115, 99, 97, 110, 102, 32, 119, 97, 105, 116, 32, 119, 97, 105, 116, 51, 32, 119, 97, 105, 116, 52, 32, 119, 97, 105, 116, 105, 100, 32, 119, 97, 105, 116, 112, 105, 100, 32, 119, 97, 114, 110, 32, 119, 97, 114, 110, 120, 32, 119, 99, 115, 108, 101, 110, 32, 119, 99, 115, 116, 111, 109, 98, 115, 32, 119, 99, 116, 111, 109, 98, 32, 119, 114, 105, 116, 101, 32, 119, 114, 105, 116, 101, 118, 32, 121, 48, 32, 121, 49, 32, 121, 110, 32, 0
+S6645: db 32, 95, 115, 116, 97, 114, 116, 32, 100, 115, 116, 97, 99, 107, 32, 100, 115, 116, 97, 99, 107, 95, 116, 111, 112, 32, 100, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 32, 114, 115, 116, 97, 99, 107, 32, 114, 115, 116, 97, 99, 107, 95, 116, 111, 112, 32, 114, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 32, 108, 105, 115, 116, 95, 99, 97, 112, 116, 117, 114, 101, 95, 115, 112, 32, 108, 105, 115, 116, 95, 99, 97, 112, 116, 117, 114, 101, 95, 115, 116, 97, 99, 107, 32, 108, 50, 95, 116, 108, 115, 95, 111, 110, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 32, 119, 95, 115, 121, 115, 99, 97, 108, 108, 32, 0
+S6646: db 108, 50, 99, 0
+S6647: db 105, 110, 116, 54, 52, 95, 116, 32, 0
+S6649: db 32, 42, 0
+S6657: db 99, 104, 97, 114, 32, 0
+S6658: db 105, 110, 116, 56, 95, 116, 32, 0
+S6664: db 32, 32, 32, 32, 117, 110, 115, 105, 103, 110, 101, 100, 32, 99, 104, 97, 114, 32, 95, 112, 97, 100, 0
+S6666: db 91, 48, 93, 0
+S6668: db 125, 59, 0
+S6669: db 125, 32, 95, 95, 97, 116, 116, 114, 105, 98, 117, 116, 101, 95, 95, 40, 40, 112, 97, 99, 107, 101, 100, 41, 41, 59, 0
+S6672: db 45, 57, 50, 50, 51, 51, 55, 50, 48, 51, 54, 56, 53, 52, 55, 55, 53, 56, 48, 55, 32, 45, 32, 49, 0
+S6674: db 105, 116, 32, 109, 111, 118, 101, 115, 32, 99, 101, 108, 108, 115, 32, 111, 102, 32, 116, 104, 101, 32, 99, 97, 108, 108, 101, 114, 39, 115, 32, 114, 101, 116, 117, 114, 110, 32, 115, 116, 97, 99, 107, 0
+S6675: db 105, 116, 32, 116, 97, 107, 101, 115, 32, 111, 114, 32, 108, 101, 97, 118, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 32, 111, 102, 32, 99, 101, 108, 108, 115, 32, 116, 104, 97, 116, 32, 118, 97, 114, 105, 101, 115, 0
+S6676: db 32, 40, 99, 101, 108, 108, 115, 41, 44, 32, 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 32, 115, 97, 121, 115, 32, 0
+S6677: db 99, 45, 104, 101, 97, 100, 101, 114, 45, 101, 102, 102, 101, 99, 116, 0
+S6678: db 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 0
+S6679: db 39, 32, 105, 115, 32, 116, 104, 101, 32, 97, 115, 115, 101, 109, 98, 108, 121, 39, 115, 0
+S6680: db 39, 32, 105, 115, 32, 67, 39, 115, 0
+S6681: db 58, 32, 114, 101, 110, 97, 109, 101, 32, 105, 116, 44, 32, 111, 114, 32, 103, 105, 118, 101, 32, 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 45, 112, 114, 101, 102, 105, 120, 32, 80, 0
+S6682: db 99, 45, 104, 101, 97, 100, 101, 114, 45, 110, 97, 109, 101, 0
+S6683: db 97, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 0
+S6684: db 116, 121, 112, 101, 100, 101, 102, 32, 117, 110, 105, 111, 110, 32, 0
+S6685: db 116, 121, 112, 101, 100, 101, 102, 32, 115, 116, 114, 117, 99, 116, 32, 0
+S6689: db 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 98, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 98, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 52, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 53, 0
+S6690: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 0
+S6694: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 112, 44, 32, 91, 114, 115, 112, 32, 43, 32, 0
+S6695: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 0
+S6696: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 0
+S6697: db 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 0
+S6698: db 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 122, 32, 46, 46, 64, 108, 50, 104, 0
+S6699: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 101, 116, 110, 101, 32, 99, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 49, 48, 93, 44, 32, 101, 99, 120, 0
+S6700: db 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 49, 48, 93, 44, 32, 114, 97, 120, 0
+S6701: db 46, 46, 64, 108, 50, 104, 0
+S6702: db 32, 32, 32, 32, 109, 111, 118, 115, 100, 32, 120, 109, 109, 48, 44, 32, 91, 114, 49, 50, 93, 0
+S6703: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 49, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 115, 101, 116, 110, 101, 32, 97, 108, 0
+S6704: db 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 0
+S6705: db 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 46, 64, 108, 50, 104, 0
+S6706: db 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 108, 50, 95, 99, 104, 95, 108, 101, 97, 118, 101, 0
+S6707: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 112, 44, 32, 91, 114, 98, 112, 32, 45, 32, 52, 48, 93, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 53, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 52, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 98, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 98, 112, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6709: db 59, 32, 84, 104, 101, 32, 67, 32, 102, 117, 110, 99, 116, 105, 111, 110, 115, 32, 111, 102, 32, 45, 45, 101, 109, 105, 116, 45, 104, 101, 97, 100, 101, 114, 0
+S6710: db 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 56, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 99, 56, 10, 46, 103, 115, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 44, 32, 91, 114, 97, 120, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 48, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 97, 120, 32, 43, 32, 56, 48, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 46, 114, 101, 99, 111, 114, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 91, 114, 98, 120, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 52, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 105, 116, 104, 105, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 93, 44, 32, 48, 10, 46, 119, 105, 116, 104, 105, 110, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 49, 50, 44, 32, 53, 49, 50, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 49, 51, 44, 32, 53, 49, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 111, 116, 104, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 52, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 122, 32, 46, 107, 101, 121, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 52, 32, 43, 32, 56, 48, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 107, 101, 121, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 52, 100, 44, 32, 114, 49, 52, 100, 10, 46, 107, 101, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 10, 46, 102, 105, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 98, 120, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 109, 97, 112, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 98, 120, 32, 43, 32, 54, 52, 93, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 120, 116, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 98, 120, 32, 43, 32, 56, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 111, 117, 110, 100, 10, 46, 110, 101, 120, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 102, 105, 110, 100, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 53, 54, 93, 44, 32, 114, 97, 120, 10, 46, 115, 101, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 116, 95, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 56, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 100, 98, 10, 46, 111, 108, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 114, 101, 99, 111, 114, 100, 10, 46, 115, 101, 116, 95, 115, 108, 111, 119, 58, 0
+S6711: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 0
+S6712: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 111, 108, 100, 10, 46, 109, 97, 112, 58, 0
+S6713: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 0
+S6714: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 51, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 45, 49, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 57, 100, 44, 32, 114, 57, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 52, 48, 57, 54, 10, 32, 32, 32, 32, 106, 97, 32, 46, 110, 111, 109, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 50, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 54, 57, 54, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 93, 44, 32, 114, 99, 120, 0
+S6715: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 0
+S6716: db 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 50, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 44, 32, 114, 99, 120, 0
+S6717: db 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 51, 50, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 53, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 52, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 102, 115, 58, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 54, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 56, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 10, 46, 108, 105, 110, 107, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 108, 105, 110, 107, 0
+S6718: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 116, 10, 46, 110, 111, 109, 101, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 110, 111, 109, 101, 109, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 53, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 55, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 115, 108, 111, 119, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 98, 32, 46, 98, 101, 103, 105, 110, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 115, 107, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 98, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 114, 101, 99, 111, 114, 100, 10, 46, 97, 115, 107, 58, 0
+S6719: db 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 0
+S6720: db 32, 32, 32, 32, 106, 109, 112, 32, 46, 103, 115, 10, 46, 98, 101, 103, 105, 110, 58, 0
+S6721: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 105, 116, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 51, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 52, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 108, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 51, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 97, 117, 120, 118, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 115, 105, 44, 32, 101, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 115, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 46, 97, 117, 120, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 57, 44, 32, 49, 54, 10, 32, 32, 32, 32, 106, 115, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 44, 32, 50, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 104, 119, 99, 97, 112, 50, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 49, 54, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 97, 117, 120, 10, 46, 104, 119, 99, 97, 112, 50, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 122, 32, 46, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 98, 120, 44, 32, 50, 10, 46, 107, 110, 111, 119, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 116, 108, 115, 95, 111, 110, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 100, 111, 110, 101, 10, 46, 97, 108, 111, 110, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 100, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 114, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 95, 115, 116, 97, 99, 107, 115, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 10, 46, 100, 111, 110, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 101, 98, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 98, 101, 103, 117, 110, 10, 46, 119, 97, 105, 116, 58, 10, 32, 32, 32, 32, 112, 97, 117, 115, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 105, 116, 10, 46, 98, 101, 103, 117, 110, 58, 0
+S6722: db 32, 32, 32, 32, 106, 109, 112, 32, 108, 50, 95, 99, 104, 95, 101, 110, 116, 101, 114, 10, 108, 50, 95, 99, 104, 95, 97, 117, 120, 118, 58, 32, 100, 98, 32, 34, 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 97, 117, 120, 118, 34, 44, 32, 48, 10, 108, 50, 95, 99, 104, 95, 110, 111, 109, 101, 109, 58, 32, 100, 98, 32, 34, 101, 114, 114, 111, 114, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 115, 32, 111, 102, 32, 97, 32, 116, 104, 114, 101, 97, 100, 32, 116, 104, 97, 116, 32, 99, 97, 108, 108, 115, 32, 76, 50, 34, 44, 32, 49, 48, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 98, 115, 115, 10, 97, 108, 105, 103, 110, 98, 32, 56, 10, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 58, 32, 114, 101, 115, 113, 32, 49, 10, 108, 50, 95, 99, 104, 95, 116, 104, 114, 101, 97, 100, 115, 58, 32, 114, 101, 115, 113, 32, 49, 10, 115, 101, 99, 116, 105, 111, 110, 32, 46, 116, 101, 120, 116, 0
+S6723: db 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 57, 0
+S6724: db 32, 32, 32, 32, 112, 111, 112, 32, 114, 57, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 105, 0
+S6725: db 108, 50, 95, 99, 104, 95, 108, 101, 97, 118, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 101, 108, 32, 108, 50, 95, 99, 104, 95, 115, 116, 97, 116, 101, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 108, 111, 119, 10, 32, 32, 32, 32, 100, 98, 32, 48, 120, 102, 51, 44, 32, 48, 120, 52, 57, 44, 32, 48, 120, 48, 102, 44, 32, 48, 120, 97, 101, 44, 32, 48, 120, 100, 97, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 115, 108, 111, 119, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 48, 120, 49, 48, 48, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 56, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6726: db 91, 101, 114, 114, 111, 114, 93, 32, 108, 105, 110, 107, 58, 32, 0
+S6727: db 109, 117, 108, 116, 105, 112, 108, 101, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 32, 111, 102, 32, 96, 0
+S6728: db 97, 110, 32, 73, 70, 85, 78, 67, 32, 115, 121, 109, 98, 111, 108, 32, 40, 83, 84, 84, 95, 71, 78, 85, 95, 73, 70, 85, 78, 67, 41, 44, 32, 0
+S6729: db 110, 111, 116, 32, 97, 110, 32, 120, 56, 54, 45, 54, 52, 32, 69, 76, 70, 32, 111, 98, 106, 101, 99, 116, 0
+S6732: db 97, 110, 32, 97, 114, 99, 104, 105, 118, 101, 32, 119, 105, 116, 104, 32, 97, 32, 54, 52, 45, 98, 105, 116, 32, 105, 110, 100, 101, 120, 0
+S6733: db 97, 110, 32, 97, 114, 99, 104, 105, 118, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 105, 110, 100, 101, 120, 32, 40, 114, 117, 110, 32, 114, 97, 110, 108, 105, 98, 32, 111, 110, 32, 105, 116, 41, 0
+S6734: db 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 32, 119, 105, 116, 104, 111, 117, 116, 32, 115, 101, 99, 116, 105, 111, 110, 32, 104, 101, 97, 100, 101, 114, 115, 0
+S6735: db 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 32, 119, 105, 116, 104, 111, 117, 116, 32, 100, 121, 110, 97, 109, 105, 99, 32, 115, 121, 109, 98, 111, 108, 115, 0
+S6736: db 97, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 98, 101, 121, 111, 110, 100, 32, 71, 82, 79, 85, 80, 44, 32, 73, 78, 80, 85, 84, 44, 32, 65, 83, 95, 78, 69, 69, 68, 69, 68, 32, 97, 110, 100, 32, 79, 85, 84, 80, 85, 84, 95, 70, 79, 82, 77, 65, 84, 0
+S6737: db 97, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 110, 101, 115, 116, 101, 100, 32, 116, 111, 111, 32, 100, 101, 101, 112, 0
+S6744: db 116, 104, 101, 32, 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 32, 99, 111, 109, 109, 97, 110, 100, 32, 0
+S6745: db 108, 105, 110, 107, 101, 114, 32, 115, 99, 114, 105, 112, 116, 115, 32, 110, 101, 115, 116, 101, 100, 32, 116, 111, 111, 32, 100, 101, 101, 112, 0
+S6746: db 99, 97, 110, 110, 111, 116, 32, 114, 101, 97, 100, 32, 105, 116, 0
+S6747: db 33, 60, 97, 114, 99, 104, 62, 10, 0
+S6750: db 110, 111, 116, 32, 97, 110, 32, 120, 56, 54, 45, 54, 52, 32, 111, 98, 106, 101, 99, 116, 32, 111, 114, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
+S6751: db 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 117, 115, 114, 47, 108, 105, 98, 47, 120, 56, 54, 95, 54, 52, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117, 58, 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 54, 52, 58, 47, 108, 105, 98, 54, 52, 58, 47, 117, 115, 114, 47, 108, 105, 98, 54, 52, 58, 47, 117, 115, 114, 47, 108, 111, 99, 97, 108, 47, 108, 105, 98, 58, 47, 108, 105, 98, 58, 47, 117, 115, 114, 47, 108, 105, 98, 0
+S6752: db 99, 97, 110, 110, 111, 116, 32, 102, 105, 110, 100, 32, 45, 108, 58, 0
+S6753: db 99, 97, 110, 110, 111, 116, 32, 102, 105, 110, 100, 32, 45, 108, 0
+S6754: db 95, 71, 76, 79, 66, 65, 76, 95, 79, 70, 70, 83, 69, 84, 95, 84, 65, 66, 76, 69, 95, 0
+S6758: db 95, 95, 101, 120, 101, 99, 117, 116, 97, 98, 108, 101, 95, 115, 116, 97, 114, 116, 0
+S6759: db 95, 95, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
+S6760: db 95, 95, 112, 114, 101, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
+S6761: db 95, 95, 112, 114, 101, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 95, 101, 110, 100, 0
+S6763: db 95, 95, 102, 105, 110, 105, 95, 97, 114, 114, 97, 121, 95, 115, 116, 97, 114, 116, 0
+S6765: db 95, 101, 110, 100, 0
+S6766: db 95, 101, 100, 97, 116, 97, 0
+S6768: db 95, 95, 98, 115, 115, 95, 115, 116, 97, 114, 116, 0
+S6772: db 95, 84, 76, 83, 95, 77, 79, 68, 85, 76, 69, 95, 66, 65, 83, 69, 95, 0
+S6775: db 117, 110, 100, 101, 102, 105, 110, 101, 100, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101, 32, 116, 111, 32, 0
+S6776: db 117, 110, 100, 101, 102, 105, 110, 101, 100, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101, 32, 116, 111, 32, 96, 0
+S6777: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 54, 52, 0
+S6778: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 80, 67, 51, 50, 0
+S6779: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 51, 50, 0
+S6780: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 51, 50, 83, 0
+S6781: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 80, 67, 54, 52, 0
+S6782: db 97, 32, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 0
+S6783: db 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 0
+S6784: db 32, 97, 103, 97, 105, 110, 115, 116, 32, 0
+S6785: db 84, 76, 83, 32, 99, 111, 100, 101, 32, 111, 102, 32, 97, 32, 102, 111, 114, 109, 32, 108, 100, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 114, 101, 108, 97, 120, 0
+S6786: db 82, 95, 88, 56, 54, 95, 54, 52, 95, 68, 84, 80, 77, 79, 68, 54, 52, 32, 111, 117, 116, 115, 105, 100, 101, 32, 116, 104, 101, 32, 71, 79, 84, 0
+S6787: db 99, 97, 110, 32, 110, 111, 116, 32, 98, 101, 32, 117, 115, 101, 100, 32, 119, 104, 101, 110, 32, 109, 97, 107, 105, 110, 103, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 111, 98, 106, 101, 99, 116, 59, 32, 114, 101, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 32, 45, 102, 80, 73, 67, 0
+S6788: db 97, 103, 97, 105, 110, 115, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 111, 102, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
+S6789: db 97, 32, 84, 76, 83, 32, 100, 101, 115, 99, 114, 105, 112, 116, 111, 114, 32, 111, 102, 32, 95, 84, 76, 83, 95, 77, 79, 68, 85, 76, 69, 95, 66, 65, 83, 69, 95, 32, 105, 110, 32, 97, 110, 32, 101, 120, 101, 99, 117, 116, 97, 98, 108, 101, 0
+S6790: db 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 52, 56, 48, 51, 48, 53, 0
+S6791: db 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 52, 56, 56, 100, 56, 48, 0
+S6792: db 54, 54, 54, 54, 54, 54, 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 0
+S6793: db 54, 54, 54, 54, 54, 54, 54, 54, 54, 52, 52, 56, 56, 98, 48, 52, 50, 53, 48, 48, 48, 48, 48, 48, 48, 48, 0
+S6794: db 105, 110, 32, 97, 32, 114, 101, 97, 100, 45, 111, 110, 108, 121, 32, 115, 101, 99, 116, 105, 111, 110, 44, 32, 119, 105, 116, 104, 32, 45, 122, 32, 116, 101, 120, 116, 0
+S6795: db 99, 97, 110, 32, 110, 111, 116, 32, 98, 101, 32, 117, 115, 101, 100, 32, 119, 104, 101, 110, 32, 109, 97, 107, 105, 110, 103, 32, 97, 32, 80, 73, 69, 32, 111, 98, 106, 101, 99, 116, 59, 32, 114, 101, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 32, 45, 102, 80, 73, 69, 0
+S6796: db 71, 79, 84, 79, 70, 70, 54, 52, 32, 97, 103, 97, 105, 110, 115, 116, 32, 97, 32, 115, 121, 109, 98, 111, 108, 32, 111, 102, 32, 97, 32, 115, 104, 97, 114, 101, 100, 32, 108, 105, 98, 114, 97, 114, 121, 0
+S6797: db 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 116, 121, 112, 101, 32, 0
+S6798: db 105, 115, 32, 111, 117, 116, 32, 111, 102, 32, 114, 97, 110, 103, 101, 32, 40, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 32, 116, 114, 117, 110, 99, 97, 116, 101, 100, 32, 116, 111, 32, 102, 105, 116, 41, 0
+S6799: db 46, 105, 110, 116, 101, 114, 112, 0
+S6800: db 46, 110, 111, 116, 101, 46, 103, 110, 117, 46, 98, 117, 105, 108, 100, 45, 105, 100, 0
+S6801: db 46, 104, 97, 115, 104, 0
+S6802: db 46, 103, 110, 117, 46, 104, 97, 115, 104, 0
+S6803: db 46, 100, 121, 110, 115, 121, 109, 0
+S6804: db 46, 100, 121, 110, 115, 116, 114, 0
+S6805: db 46, 103, 110, 117, 46, 118, 101, 114, 115, 105, 111, 110, 0
+S6806: db 46, 103, 110, 117, 46, 118, 101, 114, 115, 105, 111, 110, 95, 114, 0
+S6807: db 46, 114, 101, 108, 97, 46, 100, 121, 110, 0
+S6808: db 46, 114, 101, 108, 97, 46, 112, 108, 116, 0
+S6809: db 46, 101, 104, 95, 102, 114, 97, 109, 101, 95, 104, 100, 114, 0
+S6810: db 46, 101, 104, 95, 102, 114, 97, 109, 101, 0
+S6811: db 46, 112, 108, 116, 0
+S6812: db 46, 116, 100, 97, 116, 97, 0
+S6813: db 46, 116, 98, 115, 115, 0
+S6814: db 46, 105, 110, 105, 116, 95, 97, 114, 114, 97, 121, 0
+S6815: db 46, 102, 105, 110, 105, 95, 97, 114, 114, 97, 121, 0
+S6816: db 46, 100, 97, 116, 97, 46, 114, 101, 108, 46, 114, 111, 0
+S6817: db 46, 100, 121, 110, 97, 109, 105, 99, 0
+S6818: db 46, 103, 111, 116, 0
+S6819: db 46, 103, 111, 116, 46, 112, 108, 116, 0
+S6824: db 97, 32, 46, 99, 116, 111, 114, 115, 32, 111, 114, 32, 46, 100, 116, 111, 114, 115, 32, 115, 101, 99, 116, 105, 111, 110, 0
+S6828: db 115, 101, 99, 116, 105, 111, 110, 115, 32, 111, 102, 32, 111, 110, 101, 32, 110, 97, 109, 101, 32, 40, 95, 95, 115, 116, 97, 114, 116, 95, 78, 65, 77, 69, 41, 32, 111, 102, 32, 100, 105, 102, 102, 101, 114, 101, 110, 116, 32, 107, 105, 110, 100, 115, 44, 32, 0
+S6829: db 54, 54, 48, 102, 49, 102, 52, 52, 48, 48, 48, 48, 48, 102, 49, 102, 52, 48, 48, 48, 0
+S6830: db 55, 102, 52, 53, 52, 99, 52, 54, 48, 50, 48, 49, 48, 49, 0
+S6831: db 51, 49, 101, 100, 52, 57, 56, 57, 100, 49, 53, 101, 52, 56, 56, 57, 101, 50, 52, 56, 56, 51, 101, 52, 102, 48, 53, 48, 53, 52, 52, 53, 32, 51, 49, 99, 48, 51, 49, 99, 57, 52, 56, 56, 100, 51, 100, 48, 48, 48, 48, 48, 48, 48, 48, 102, 102, 49, 53, 48, 48, 48, 48, 48, 48, 48, 48, 102, 52, 0
+S6832: db 95, 95, 108, 105, 98, 99, 95, 115, 116, 97, 114, 116, 95, 109, 97, 105, 110, 0
+S6834: db 46, 115, 121, 109, 116, 97, 98, 0
+S6835: db 46, 115, 116, 114, 116, 97, 98, 0
+S6836: db 46, 115, 104, 115, 116, 114, 116, 97, 98, 0
+S6838: db 105, 110, 116, 101, 114, 110, 97, 108, 32, 101, 114, 114, 111, 114, 58, 32, 116, 104, 101, 32, 100, 121, 110, 97, 109, 105, 99, 32, 114, 101, 108, 111, 99, 97, 116, 105, 111, 110, 115, 32, 109, 105, 115, 99, 111, 117, 110, 116, 101, 100, 0
+S6855: db 45, 45, 100, 105, 115, 97, 98, 108, 101, 45, 110, 101, 119, 45, 100, 116, 97, 103, 115, 0
+S6856: db 45, 45, 101, 110, 97, 98, 108, 101, 45, 110, 101, 119, 45, 100, 116, 97, 103, 115, 0
+S6857: db 45, 66, 115, 116, 97, 116, 105, 99, 0
+S6858: db 45, 115, 116, 97, 116, 105, 99, 0
+S6859: db 45, 100, 110, 0
+S6860: db 45, 110, 111, 110, 95, 115, 104, 97, 114, 101, 100, 0
+S6861: db 45, 66, 100, 121, 110, 97, 109, 105, 99, 0
+S6862: db 45, 100, 121, 0
+S6863: db 45, 99, 97, 108, 108, 95, 115, 104, 97, 114, 101, 100, 0
+S6864: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 0
+S6873: db 45, 45, 97, 108, 108, 111, 119, 45, 115, 104, 108, 105, 98, 45, 117, 110, 100, 101, 102, 105, 110, 101, 100, 0
+S6874: db 45, 45, 110, 111, 45, 97, 108, 108, 111, 119, 45, 115, 104, 108, 105, 98, 45, 117, 110, 100, 101, 102, 105, 110, 101, 100, 0
+S6877: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 45, 45, 104, 97, 115, 104, 45, 115, 116, 121, 108, 101, 61, 0
+S6888: db 116, 104, 101, 32, 108, 100, 32, 111, 112, 116, 105, 111, 110, 32, 45, 122, 32, 0
+S6889: db 91, 119, 97, 114, 110, 93, 32, 108, 105, 110, 107, 58, 32, 99, 114, 101, 97, 116, 105, 110, 103, 32, 68, 84, 95, 84, 69, 88, 84, 82, 69, 76, 32, 105, 110, 32, 97, 32, 0
+S6890: db 115, 104, 97, 114, 101, 100, 32, 111, 98, 106, 101, 99, 116, 0
+S6891: db 80, 73, 69, 0
+S6892: db 47, 10, 0
+S6893: db 47, 48, 0
+S6894: db 54, 52, 52, 0
+S6895: db 108, 100, 0
+S6896: db 99, 99, 0
+S6897: db 91, 101, 114, 114, 111, 114, 93, 32, 97, 114, 103, 117, 109, 101, 110, 116, 32, 45, 45, 108, 105, 110, 107, 101, 114, 58, 32, 105, 110, 118, 97, 108, 105, 100, 32, 99, 104, 111, 105, 99, 101, 58, 32, 39, 0
+S6898: db 39, 32, 40, 99, 104, 111, 111, 115, 101, 32, 102, 114, 111, 109, 32, 39, 111, 119, 110, 39, 44, 32, 39, 108, 100, 39, 44, 32, 39, 99, 99, 39, 41, 10, 0
+S6899: db 76, 50, 95, 76, 73, 78, 75, 69, 82, 0
+S6900: db 91, 101, 114, 114, 111, 114, 93, 32, 117, 110, 107, 110, 111, 119, 110, 32, 108, 105, 110, 107, 101, 114, 32, 39, 0
+S6901: db 39, 32, 105, 110, 32, 76, 50, 95, 76, 73, 78, 75, 69, 82, 32, 40, 111, 119, 110, 44, 32, 108, 100, 32, 111, 114, 32, 99, 99, 41, 10, 0
+S6902: db 97, 114, 0
+S6904: db 32, 38, 38, 32, 99, 99, 32, 45, 87, 108, 44, 45, 122, 44, 110, 111, 101, 120, 101, 99, 115, 116, 97, 99, 107, 0
+S6908: db 44, 32, 119, 104, 105, 99, 104, 32, 119, 111, 117, 108, 100, 32, 108, 105, 110, 107, 32, 105, 116, 32, 105, 110, 115, 116, 101, 97, 100, 44, 32, 105, 115, 32, 110, 111, 116, 32, 111, 110, 32, 80, 65, 84, 72, 10, 0
+S6910: db 32, 45, 100, 121, 110, 97, 109, 105, 99, 45, 108, 105, 110, 107, 101, 114, 32, 47, 108, 105, 98, 54, 52, 47, 108, 100, 45, 108, 105, 110, 117, 120, 45, 120, 56, 54, 45, 54, 52, 46, 115, 111, 46, 50, 32, 45, 108, 99, 32, 45, 108, 109, 32, 62, 38, 50, 0
+S6911: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 116, 111, 32, 114, 117, 110, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 98, 117, 105, 108, 116, 32, 40, 0
+S6912: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 116, 111, 32, 114, 117, 110, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 98, 117, 105, 108, 116, 32, 40, 116, 104, 101, 32, 111, 119, 110, 32, 108, 105, 110, 107, 101, 114, 41, 0
+S6914: db 109, 101, 109, 98, 101, 114, 115, 0
+S6919: db 32, 45, 32, 46, 46, 64, 108, 50, 100, 119, 95, 105, 110, 102, 111, 0
+S6920: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 110, 116, 39, 44, 32, 48, 44, 32, 53, 44, 32, 56, 0
+S6921: db 32, 32, 32, 32, 100, 98, 32, 49, 49, 44, 32, 39, 115, 116, 114, 39, 44, 32, 48, 44, 32, 49, 54, 0
+S6922: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 39, 108, 101, 110, 39, 44, 32, 48, 0
+S6923: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 39, 112, 116, 114, 39, 44, 32, 48, 0
+S6925: db 32, 32, 32, 32, 100, 98, 32, 49, 52, 44, 32, 56, 0
+S6926: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 102, 54, 52, 39, 44, 32, 48, 44, 32, 52, 44, 32, 56, 0
+S6928: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 99, 104, 97, 114, 39, 44, 32, 48, 44, 32, 54, 44, 32, 49, 0
+S6929: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 56, 39, 44, 32, 48, 44, 32, 55, 44, 32, 49, 0
+S6930: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 56, 39, 44, 32, 48, 44, 32, 53, 44, 32, 49, 0
+S6931: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 49, 54, 39, 44, 32, 48, 44, 32, 55, 44, 32, 50, 0
+S6932: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 49, 54, 39, 44, 32, 48, 44, 32, 53, 44, 32, 50, 0
+S6933: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 117, 51, 50, 39, 44, 32, 48, 44, 32, 55, 44, 32, 52, 0
+S6934: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 105, 51, 50, 39, 44, 32, 48, 44, 32, 53, 44, 32, 52, 0
+S6935: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 102, 51, 50, 39, 44, 32, 48, 44, 32, 52, 44, 32, 52, 0
+S6936: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 39, 98, 121, 116, 101, 39, 44, 32, 48, 44, 32, 56, 44, 32, 49, 0
+S6937: db 118, 97, 108, 117, 101, 0
+S6939: db 102, 105, 101, 108, 100, 115, 0
+S6940: db 46, 46, 64, 108, 50, 100, 119, 95, 100, 0
+S6941: db 116, 97, 103, 0
+S6942: db 32, 32, 32, 32, 100, 100, 32, 46, 46, 64, 108, 50, 100, 119, 95, 100, 0
+S6945: db 32, 32, 32, 32, 100, 100, 32, 46, 46, 64, 108, 50, 100, 119, 95, 97, 0
+S6950: db 32, 32, 32, 32, 100, 98, 32, 52, 44, 32, 52, 54, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 51, 50, 44, 32, 49, 49, 44, 32, 53, 56, 44, 32, 49, 53, 44, 32, 53, 57, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6951: db 32, 32, 32, 32, 100, 98, 32, 54, 44, 32, 52, 54, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 54, 51, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
+S6952: db 32, 32, 32, 32, 100, 98, 32, 55, 44, 32, 50, 57, 44, 32, 49, 44, 32, 52, 57, 44, 32, 49, 57, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 56, 56, 44, 32, 49, 53, 44, 32, 56, 57, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6953: db 32, 32, 32, 32, 100, 98, 32, 56, 44, 32, 49, 49, 44, 32, 49, 44, 32, 49, 55, 44, 32, 49, 44, 32, 49, 56, 44, 32, 55, 44, 32, 49, 55, 56, 44, 32, 56, 56, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6954: db 32, 32, 32, 32, 100, 98, 32, 57, 44, 32, 53, 50, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 50, 44, 32, 50, 52, 44, 32, 48, 44, 32, 48, 0
+S6955: db 32, 32, 32, 32, 100, 98, 32, 49, 48, 44, 32, 51, 54, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 54, 50, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
+S6956: db 32, 32, 32, 32, 100, 98, 32, 49, 49, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
+S6957: db 32, 32, 32, 32, 100, 98, 32, 49, 50, 44, 32, 49, 51, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 53, 54, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
+S6958: db 32, 32, 32, 32, 100, 98, 32, 49, 51, 44, 32, 49, 53, 44, 32, 48, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
+S6959: db 32, 32, 32, 32, 100, 98, 32, 49, 52, 44, 32, 49, 53, 44, 32, 48, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
+S6960: db 32, 32, 32, 32, 100, 98, 32, 49, 53, 44, 32, 49, 44, 32, 49, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
+S6961: db 32, 32, 32, 32, 100, 98, 32, 49, 54, 44, 32, 51, 51, 44, 32, 48, 44, 32, 53, 53, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6962: db 32, 32, 32, 32, 100, 98, 32, 49, 55, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6963: db 32, 32, 32, 32, 100, 98, 32, 49, 56, 44, 32, 49, 51, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 55, 51, 44, 32, 49, 57, 44, 32, 53, 54, 44, 32, 49, 53, 44, 32, 48, 44, 32, 48, 0
+S6964: db 32, 32, 32, 32, 100, 98, 32, 49, 57, 44, 32, 52, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 48, 44, 32, 48, 0
+S6965: db 32, 32, 32, 32, 100, 98, 32, 50, 48, 44, 32, 52, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 49, 44, 32, 49, 55, 57, 44, 32, 56, 56, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
+S6966: db 32, 32, 32, 32, 100, 98, 32, 50, 49, 44, 32, 52, 48, 44, 32, 48, 44, 32, 51, 44, 32, 56, 44, 32, 50, 56, 44, 32, 49, 51, 44, 32, 48, 44, 32, 48, 0
+S6967: db 32, 32, 32, 32, 100, 98, 32, 50, 50, 44, 32, 49, 57, 44, 32, 49, 44, 32, 51, 44, 32, 56, 44, 32, 49, 49, 44, 32, 49, 53, 44, 32, 49, 55, 57, 44, 32, 56, 56, 44, 32, 50, 53, 44, 32, 48, 44, 32, 48, 0
+S6968: db 32, 32, 32, 32, 100, 98, 32, 50, 51, 44, 32, 53, 49, 44, 32, 49, 44, 32, 50, 49, 44, 32, 49, 57, 44, 32, 48, 44, 32, 48, 0
+S6969: db 32, 32, 32, 32, 100, 98, 32, 50, 52, 44, 32, 50, 53, 44, 32, 49, 44, 32, 50, 50, 44, 32, 49, 51, 44, 32, 48, 44, 32, 48, 0
+S6970: db 32, 32, 32, 32, 59, 37, 108, 50, 108, 110, 32, 0
+S6975: db 32, 45, 32, 46, 46, 64, 108, 50, 100, 119, 95, 116, 101, 120, 116, 44, 32, 0
+S6979: db 95, 95, 108, 50, 95, 105, 110, 115, 116, 97, 108, 108, 95, 99, 114, 97, 115, 104, 95, 104, 97, 110, 100, 108, 101, 114, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 116, 97, 99, 107, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 100, 115, 116, 97, 99, 107, 95, 116, 111, 112, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 100, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 50, 52, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 101, 108, 32, 114, 115, 116, 97, 99, 107, 95, 103, 117, 97, 114, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 51, 50, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 49, 54, 51, 56, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 115, 105, 44, 32, 101, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 48, 120, 52, 67, 48, 48, 48, 48, 48, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 56, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 115, 116, 111, 114, 101, 114, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 115, 112, 32, 43, 32, 50, 52, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 100, 44, 32, 48, 120, 48, 98, 48, 56, 48, 55, 48, 52, 10, 46, 105, 110, 115, 116, 97, 108, 108, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 105, 44, 32, 114, 57, 98, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 105, 110, 115, 116, 97, 108, 108, 10, 32, 32, 32, 32, 59, 32, 40, 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 111, 102, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 115, 116, 97, 121, 115, 32, 116, 104, 101, 114, 101, 58, 32, 119, 104, 111, 32, 108, 111, 111, 107, 115, 32, 116, 104, 114, 111, 117, 103, 104, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 102, 111, 114, 10, 32, 32, 32, 32, 59, 32, 114, 101, 116, 117, 114, 110, 32, 97, 100, 100, 114, 101, 115, 115, 101, 115, 32, 119, 111, 117, 108, 100, 32, 116, 97, 107, 101, 32, 105, 116, 32, 102, 111, 114, 32, 111, 110, 101, 41, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 93, 44, 32, 114, 57, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 57, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 115, 116, 111, 114, 101, 114, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 53, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 0
+S6980: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 114, 100, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 56, 54, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 108, 111, 99, 107, 32, 99, 109, 112, 120, 99, 104, 103, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 93, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 103, 97, 105, 110, 10, 46, 119, 97, 105, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 105, 116, 10, 46, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 112, 44, 32, 114, 98, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 52, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 114, 97, 120, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 120, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 50, 52, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 98, 112, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 51, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 108, 100, 10, 32, 32, 32, 32, 114, 101, 112, 32, 115, 116, 111, 115, 113, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 56, 93, 44, 32, 114, 49, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 93, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 52, 93, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 93, 44, 32, 114, 98, 112, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 104, 101, 97, 100, 95, 102, 97, 105, 108, 101, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 49, 48, 50, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 55, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 101, 114, 114, 111, 114, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 112, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 117, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 105, 108, 108, 10, 32, 32, 32, 32, 59, 32, 40, 99, 111, 100, 101, 32, 114, 117, 110, 32, 105, 110, 32, 97, 32, 115, 116, 97, 99, 107, 39, 115, 32, 112, 97, 103, 101, 32, 105, 115, 32, 97, 32, 119, 114, 111, 110, 103, 32, 99, 97, 108, 108, 44, 32, 110, 111, 32, 111, 118, 101, 114, 102, 108, 111, 119, 41, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 49, 53, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 98, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 102, 97, 117, 108, 116, 95, 107, 105, 110, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 48, 93, 44, 32, 54, 53, 53, 51, 54, 10, 32, 32, 32, 32, 106, 98, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 102, 97, 117, 108, 116, 95, 116, 101, 120, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 101, 103, 118, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 100, 120, 32, 43, 32, 55, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 99, 120, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 56, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 49, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 55, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 104, 101, 114, 101, 10, 46, 115, 101, 103, 118, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 115, 101, 103, 118, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 97, 99, 99, 101, 115, 115, 10, 46, 98, 117, 115, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 98, 117, 115, 93, 10, 46, 97, 99, 99, 101, 115, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 103, 32, 46, 107, 105, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 105, 108, 108, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 108, 108, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 110, 116, 10, 46, 102, 112, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 112, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 101, 110, 116, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 110, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 116, 111, 111, 95, 108, 97, 114, 103, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 122, 101, 114, 111, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 116, 111, 111, 95, 108, 97, 114, 103, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 108, 97, 114, 103, 101, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 52, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 107, 105, 110, 100, 10, 46, 115, 101, 110, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 103, 32, 46, 107, 105, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 51, 10, 46, 107, 105, 110, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 119, 104, 101, 114, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 99, 97, 108, 108, 101, 114, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 95, 99, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 110, 111, 95, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 115, 10, 46, 104, 101, 97, 100, 95, 102, 97, 105, 108, 101, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 99, 97, 108, 108, 101, 114, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 97, 109, 97, 103, 101, 100, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 99, 97, 108, 108, 101, 114, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 99, 97, 108, 108, 101, 114, 115, 95, 102, 97, 105, 108, 101, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 44, 32, 45, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 53, 100, 44, 32, 48, 120, 52, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 98, 112, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 122, 32, 46, 116, 111, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 57, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 116, 111, 112, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 44, 32, 114, 97, 120, 10, 46, 116, 111, 112, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 108, 107, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 119, 97, 108, 107, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 10, 46, 119, 97, 108, 107, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 115, 32, 46, 117, 110, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 49, 50, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 10, 32, 32, 32, 32, 106, 97, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 46, 99, 97, 108, 108, 101, 114, 58, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 53, 100, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 111, 111, 116, 10, 32, 32, 32, 32, 106, 101, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 116, 104, 101, 114, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 108, 107, 10, 46, 111, 116, 104, 101, 114, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 117, 110, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 119, 97, 108, 107, 10, 46, 117, 110, 119, 97, 108, 107, 101, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 51, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 56, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 114, 49, 50, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 99, 109, 111, 118, 98, 32, 114, 49, 51, 44, 32, 114, 97, 120, 10, 46, 115, 99, 97, 110, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 51, 44, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 97, 108, 107, 101, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 49, 50, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 50, 44, 32, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 56, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 100, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 59, 32, 40, 97, 32, 114, 101, 116, 117, 114, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 97, 32, 99, 97, 108, 108, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 41, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 52, 93, 44, 32, 48, 120, 101, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 49, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 50, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 101, 32, 46, 99, 97, 108, 108, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 56, 32, 45, 32, 53, 93, 44, 32, 48, 120, 102, 102, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 115, 99, 97, 110, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 97, 108, 108, 101, 114, 10, 46, 99, 97, 108, 108, 101, 114, 115, 95, 102, 97, 105, 108, 101, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 100, 101, 112, 116, 104, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 101, 115, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 111, 95, 115, 116, 97, 99, 107, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 100, 101, 112, 116, 104, 10, 46, 119, 97, 108, 107, 101, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 101, 115, 116, 10, 46, 100, 101, 112, 116, 104, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 46, 101, 110, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 93, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 98, 112, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 122, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 57, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 106, 98, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 56, 49, 57, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 32, 46, 101, 110, 100, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 97, 114, 32, 114, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 101, 112, 116, 104, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 101, 108, 108, 115, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 99, 101, 108, 108, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 101, 108, 108, 93, 10, 46, 99, 101, 108, 108, 115, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 101, 110, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 101, 119, 108, 105, 110, 101, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 59, 32, 116, 104, 101, 32, 115, 105, 103, 110, 97, 108, 32, 97, 103, 97, 105, 110, 44, 32, 97, 115, 32, 105, 102, 32, 116, 104, 101, 114, 101, 32, 119, 101, 114, 101, 32, 110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 102, 97, 117, 108, 116, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 114, 49, 52, 100, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 51, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 114, 115, 112, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 51, 57, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 114, 49, 52, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 52, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 108, 101, 97, 32, 101, 100, 105, 44, 32, 91, 114, 49, 52, 32, 43, 32, 49, 50, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 50, 51, 49, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 46, 115, 97, 121, 95, 114, 117, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 55, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 54, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 48, 93, 44, 32, 49, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 115, 97, 121, 95, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 57, 54, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 49, 48, 52, 93, 44, 32, 114, 99, 120, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 115, 97, 121, 95, 111, 110, 101, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 44, 32, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 97, 108, 108, 95, 97, 103, 97, 105, 110, 10, 32, 32, 32, 32, 105, 109, 117, 108, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 97, 108, 108, 95, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 97, 100, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 46, 115, 97, 121, 95, 114, 101, 115, 116, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 114, 117, 110, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 56, 93, 44, 32, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 108, 101, 32, 46, 115, 97, 121, 95, 108, 97, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 109, 111, 114, 101, 93, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 97, 108, 108, 115, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 97, 121, 95, 108, 97, 115, 116, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 51, 44, 32, 114, 49, 50, 10, 32, 32, 32, 32, 106, 97, 101, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 57, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 99, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 114, 97, 120, 32, 43, 32, 49, 48, 52, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 115, 97, 121, 95, 111, 110, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 97, 121, 95, 108, 97, 115, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 50, 10, 32, 32, 32, 32, 115, 121, 115, 99, 97, 108, 108, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6982: db 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 109, 97, 105, 110, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 98, 32, 46, 119, 111, 114, 100, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 109, 97, 105, 110, 46, 110, 111, 95, 101, 120, 105, 116, 95, 118, 97, 108, 117, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 32, 46, 119, 111, 114, 100, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 56, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 119, 111, 114, 100, 115, 58, 0
+S6983: db 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 45, 50, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6984: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 100, 120, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 57, 32, 43, 32, 114, 57, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 48, 32, 43, 32, 114, 115, 105, 32, 42, 32, 56, 32, 43, 32, 56, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 99, 120, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 56, 32, 45, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 56, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 102, 114, 97, 109, 101, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 57, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 99, 109, 112, 32, 91, 114, 49, 48, 32, 43, 32, 114, 97, 120, 32, 43, 32, 56, 93, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 99, 120, 44, 32, 52, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6985: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 97, 109, 101, 115, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 50, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 48, 120, 102, 102, 99, 48, 48, 48, 48, 48, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 116, 101, 120, 116, 95, 101, 110, 100, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 46, 46, 64, 108, 50, 100, 119, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 56, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 98, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 115, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 49, 48, 93, 10, 46, 115, 101, 97, 114, 99, 104, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 102, 111, 117, 110, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 100, 120, 93, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 57, 44, 32, 49, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 57, 32, 43, 32, 114, 57, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 115, 105, 32, 42, 32, 52, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 114, 56, 10, 32, 32, 32, 32, 106, 97, 32, 46, 98, 101, 108, 111, 119, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 57, 32, 43, 32, 49, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 98, 101, 108, 111, 119, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 101, 97, 114, 99, 104, 10, 46, 102, 111, 117, 110, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 99, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 99, 120, 32, 43, 32, 114, 99, 120, 32, 42, 32, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 99, 120, 32, 42, 32, 52, 32, 43, 32, 52, 93, 10, 46, 115, 105, 116, 101, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 51, 100, 44, 32, 114, 49, 51, 100, 10, 32, 32, 32, 32, 106, 122, 32, 46, 119, 111, 114, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 115, 105, 116, 101, 115, 93, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 49, 51, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 49, 51, 44, 32, 52, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 49, 51, 44, 32, 114, 49, 48, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 51, 32, 43, 32, 52, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 91, 114, 49, 51, 32, 43, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 105, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 100, 105, 44, 32, 51, 49, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 100, 120, 44, 32, 48, 120, 55, 102, 102, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 105, 116, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 51, 32, 43, 32, 49, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 51, 100, 44, 32, 91, 114, 49, 51, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 105, 116, 101, 10, 46, 119, 111, 114, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 115, 112, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 111, 114, 100, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 100, 120, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 100, 111, 110, 101, 0
+S6986: db 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 50, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 48, 50, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 112, 108, 97, 99, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 100, 101, 102, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 50, 100, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 57, 32, 42, 32, 52, 32, 45, 32, 52, 93, 10, 46, 112, 108, 97, 99, 101, 100, 58, 0
+S6987: db 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 105, 116, 101, 109, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 49, 10, 46, 100, 111, 110, 101, 58, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 56, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 51, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 49, 50, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 105, 116, 101, 109, 58, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 48, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 50, 100, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 56, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 91, 114, 98, 112, 32, 43, 32, 49, 57, 50, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 99, 111, 109, 112, 97, 114, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 97, 103, 97, 105, 110, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 56, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 101, 119, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 99, 111, 109, 112, 97, 114, 101, 10, 46, 97, 103, 97, 105, 110, 58, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 110, 101, 119, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 50, 52, 93, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 102, 105, 114, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 51, 50, 93, 44, 32, 49, 10, 46, 102, 105, 114, 115, 116, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 108, 105, 110, 101, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 49, 57, 50, 93, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 48, 93, 44, 32, 114, 100, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 98, 112, 32, 43, 32, 50, 48, 56, 93, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 49, 10, 46, 108, 105, 110, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 114, 111, 109, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 97, 120, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 102, 114, 111, 109, 95, 109, 97, 99, 114, 111, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 99, 109, 111, 118, 110, 122, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 100, 105, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 105, 110, 95, 109, 97, 99, 114, 111, 93, 10, 46, 112, 114, 101, 102, 105, 120, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 50, 48, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 99, 109, 111, 118, 97, 32, 114, 100, 120, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 112, 108, 97, 99, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 56, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 53, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 109, 101, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 113, 119, 111, 114, 100, 32, 91, 114, 98, 112, 32, 43, 32, 50, 49, 54, 93, 44, 32, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 98, 101, 32, 46, 115, 97, 105, 100, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 111, 112, 101, 110, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 116, 105, 109, 101, 115, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 97, 105, 100, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 112, 108, 97, 99, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 97, 120, 44, 32, 50, 50, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 49, 48, 50, 50, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 50, 100, 44, 32, 48, 120, 51, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 106, 122, 32, 46, 110, 111, 110, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 102, 105, 108, 101, 115, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 49, 48, 44, 32, 91, 114, 49, 48, 32, 43, 32, 114, 97, 120, 32, 42, 32, 56, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 100, 120, 44, 32, 91, 114, 49, 48, 32, 43, 32, 52, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 108, 105, 110, 101, 95, 116, 101, 120, 116, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 56, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 115, 97, 109, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 97, 108, 44, 32, 91, 114, 56, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 97, 108, 44, 32, 97, 108, 10, 32, 32, 32, 32, 106, 122, 32, 46, 117, 110, 100, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 97, 109, 101, 10, 46, 117, 110, 100, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 99, 109, 112, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 32, 43, 32, 114, 99, 120, 93, 44, 32, 52, 55, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 112, 97, 116, 104, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 105, 44, 32, 114, 99, 120, 10, 32, 32, 32, 32, 115, 117, 98, 32, 101, 100, 120, 44, 32, 101, 99, 120, 10, 46, 112, 97, 116, 104, 58, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 115, 105, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 100, 120, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 97, 116, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 100, 120, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 111, 108, 111, 110, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 114, 49, 50, 100, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 48, 120, 51, 102, 102, 102, 102, 102, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 46, 110, 111, 110, 101, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 116, 97, 105, 108, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 115, 101, 110, 100, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 108, 97, 114, 103, 101, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 100, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 56, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 46, 108, 97, 114, 103, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 108, 97, 114, 103, 101, 95, 104, 105, 110, 116, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 115, 101, 110, 100, 101, 114, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 115, 101, 110, 100, 101, 114, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 91, 114, 49, 53, 32, 43, 32, 49, 54, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 46, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 49, 50, 56, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 101, 120, 101, 99, 117, 116, 101, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 117, 115, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 119, 114, 105, 116, 101, 93, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 98, 120, 32, 43, 32, 49, 57, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 117, 115, 101, 100, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 114, 101, 97, 100, 93, 10, 46, 117, 115, 101, 100, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 97, 115, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 112, 32, 43, 32, 52, 48, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 57, 54, 93, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 110, 117, 108, 108, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 106, 98, 32, 46, 104, 105, 110, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 100, 97, 116, 97, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 106, 101, 32, 46, 104, 105, 110, 116, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 99, 111, 110, 115, 116, 97, 110, 116, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 98, 121, 116, 101, 32, 91, 114, 98, 120, 32, 43, 32, 49, 57, 50, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 104, 105, 110, 116, 10, 46, 110, 111, 116, 104, 105, 110, 103, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 112, 97, 115, 116, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 112, 97, 115, 116, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 100, 119, 111, 114, 100, 32, 91, 114, 49, 53, 32, 43, 32, 56, 93, 44, 32, 50, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 110, 111, 116, 104, 105, 110, 103, 10, 46, 104, 105, 110, 116, 58, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 110, 111, 95, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 104, 105, 100, 100, 101, 110, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 56, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 117, 115, 101, 93, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 97, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 119, 105, 108, 100, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 46, 104, 105, 100, 100, 101, 110, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 95, 104, 105, 100, 100, 101, 110, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 97, 121, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 97, 100, 100, 114, 101, 115, 115, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 99, 120, 44, 32, 91, 114, 97, 120, 32, 43, 32, 52, 48, 57, 54, 93, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 99, 120, 44, 32, 56, 49, 57, 50, 10, 32, 32, 32, 32, 106, 98, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 50, 52, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 50, 52, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 46, 100, 105, 103, 105, 116, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 99, 120, 44, 32, 49, 53, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 99, 120, 44, 32, 52, 56, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 53, 56, 10, 32, 32, 32, 32, 106, 98, 32, 46, 112, 117, 116, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 99, 120, 44, 32, 51, 57, 10, 46, 112, 117, 116, 58, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 105, 93, 44, 32, 99, 108, 10, 32, 32, 32, 32, 105, 110, 99, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 114, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 105, 44, 32, 50, 10, 32, 32, 32, 32, 109, 111, 118, 32, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 44, 32, 48, 120, 55, 56, 51, 48, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 100, 120, 44, 32, 50, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 50, 52, 10, 32, 32, 32, 32, 114, 101, 116, 10, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 117, 109, 58, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 115, 105, 44, 32, 91, 114, 115, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 57, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 112, 111, 115, 105, 116, 105, 118, 101, 10, 32, 32, 32, 32, 110, 101, 103, 32, 114, 97, 120, 10, 46, 112, 111, 115, 105, 116, 105, 118, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 48, 10, 46, 100, 105, 103, 105, 116, 58, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 100, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 100, 105, 118, 32, 114, 99, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 100, 108, 44, 32, 52, 56, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 91, 114, 115, 105, 93, 44, 32, 100, 108, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 97, 120, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 100, 105, 103, 105, 116, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 57, 44, 32, 114, 57, 10, 32, 32, 32, 32, 106, 110, 115, 32, 46, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 100, 101, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 44, 32, 52, 53, 10, 46, 119, 114, 105, 116, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 100, 120, 44, 32, 91, 114, 115, 112, 32, 43, 32, 51, 50, 93, 10, 32, 32, 32, 32, 115, 117, 98, 32, 114, 100, 120, 44, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 119, 114, 105, 116, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 115, 112, 44, 32, 51, 50, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6988: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 111, 112, 101, 114, 97, 110, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 115, 105, 44, 32, 91, 114, 98, 120, 32, 43, 32, 49, 54, 56, 93, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 49, 48, 100, 44, 32, 114, 49, 48, 100, 10, 46, 112, 114, 101, 102, 105, 120, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 54, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 50, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 112, 114, 101, 102, 105, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 99, 120, 44, 32, 48, 120, 102, 48, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 48, 120, 52, 48, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 112, 99, 111, 100, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 48, 100, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 46, 111, 112, 99, 111, 100, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 49, 49, 100, 44, 32, 101, 97, 120, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 48, 102, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 110, 101, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 111, 100, 114, 109, 10, 46, 111, 110, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 52, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 108, 111, 119, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 54, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 56, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 57, 48, 10, 32, 32, 32, 32, 106, 98, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 99, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 99, 55, 10, 32, 32, 32, 32, 106, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 99, 109, 112, 32, 97, 108, 44, 32, 48, 120, 102, 54, 10, 32, 32, 32, 32, 106, 97, 101, 32, 46, 109, 111, 100, 114, 109, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 108, 111, 119, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 97, 108, 44, 32, 52, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 109, 111, 100, 114, 109, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 105, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 100, 105, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 54, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 51, 10, 32, 32, 32, 32, 106, 101, 32, 46, 114, 101, 103, 105, 115, 116, 101, 114, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 105, 110, 100, 101, 120, 101, 100, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 53, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 98, 97, 115, 101, 100, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 117, 110, 107, 110, 111, 119, 110, 10, 46, 98, 97, 115, 101, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 98, 97, 115, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 111, 118, 101, 100, 10, 46, 105, 110, 100, 101, 120, 101, 100, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 100, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 105, 110, 99, 32, 114, 115, 105, 10, 32, 32, 32, 32, 120, 111, 114, 32, 114, 56, 100, 44, 32, 114, 56, 100, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 97, 120, 44, 32, 51, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 50, 10, 32, 32, 32, 32, 106, 122, 32, 46, 105, 110, 100, 101, 120, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 105, 110, 100, 101, 120, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 52, 10, 32, 32, 32, 32, 106, 101, 32, 46, 110, 111, 95, 105, 110, 100, 101, 120, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 112, 117, 115, 104, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 115, 104, 114, 32, 101, 99, 120, 44, 32, 54, 10, 32, 32, 32, 32, 115, 104, 108, 32, 114, 97, 120, 44, 32, 99, 108, 10, 32, 32, 32, 32, 112, 111, 112, 32, 114, 99, 120, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 110, 111, 95, 105, 110, 100, 101, 120, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 100, 120, 10, 32, 32, 32, 32, 97, 110, 100, 32, 101, 97, 120, 44, 32, 55, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 97, 120, 44, 32, 53, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 100, 32, 114, 97, 120, 44, 32, 100, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 101, 109, 111, 114, 121, 10, 46, 105, 110, 100, 101, 120, 101, 100, 95, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 97, 100, 100, 95, 98, 97, 115, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 97, 100, 100, 95, 98, 97, 115, 101, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 109, 111, 118, 101, 100, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 32, 32, 32, 32, 106, 122, 32, 46, 109, 101, 109, 111, 114, 121, 10, 32, 32, 32, 32, 99, 109, 112, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 121, 116, 101, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 100, 32, 114, 97, 120, 44, 32, 100, 119, 111, 114, 100, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 109, 101, 109, 111, 114, 121, 10, 46, 98, 121, 116, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 115, 120, 32, 114, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 115, 105, 93, 10, 32, 32, 32, 32, 97, 100, 100, 32, 114, 56, 44, 32, 114, 97, 120, 10, 46, 109, 101, 109, 111, 114, 121, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 49, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 52, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 101, 32, 46, 111, 117, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 56, 93, 10, 32, 32, 32, 32, 106, 109, 112, 32, 46, 115, 105, 122, 101, 10, 46, 114, 101, 103, 105, 115, 116, 101, 114, 58, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 49, 10, 32, 32, 32, 32, 106, 122, 32, 46, 112, 108, 97, 105, 110, 10, 32, 32, 32, 32, 97, 100, 100, 32, 101, 97, 120, 44, 32, 56, 10, 46, 112, 108, 97, 105, 110, 58, 10, 32, 32, 32, 32, 99, 97, 108, 108, 32, 46, 118, 97, 108, 117, 101, 10, 32, 32, 32, 32, 120, 111, 114, 32, 101, 99, 120, 44, 32, 101, 99, 120, 10, 46, 115, 105, 122, 101, 58, 10, 32, 32, 32, 32, 99, 109, 112, 32, 114, 49, 49, 100, 44, 32, 48, 120, 102, 54, 10, 32, 32, 32, 32, 106, 101, 32, 46, 98, 121, 116, 101, 95, 115, 105, 122, 101, 10, 32, 32, 32, 32, 116, 101, 115, 116, 32, 114, 49, 48, 100, 44, 32, 56, 10, 32, 32, 32, 32, 106, 110, 122, 32, 46, 111, 117, 116, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 97, 120, 44, 32, 101, 97, 120, 10, 46, 111, 117, 116, 58, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 98, 121, 116, 101, 95, 115, 105, 122, 101, 58, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 97, 108, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 117, 110, 107, 110, 111, 119, 110, 58, 10, 32, 32, 32, 32, 109, 111, 118, 32, 101, 99, 120, 44, 32, 45, 49, 10, 32, 32, 32, 32, 114, 101, 116, 10, 46, 118, 97, 108, 117, 101, 58, 10, 32, 32, 32, 32, 108, 101, 97, 32, 114, 57, 44, 32, 91, 114, 101, 108, 32, 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 103, 105, 115, 116, 101, 114, 115, 93, 10, 32, 32, 32, 32, 109, 111, 118, 122, 120, 32, 101, 97, 120, 44, 32, 98, 121, 116, 101, 32, 91, 114, 57, 32, 43, 32, 114, 97, 120, 93, 10, 32, 32, 32, 32, 109, 111, 118, 32, 114, 97, 120, 44, 32, 91, 114, 98, 120, 32, 43, 32, 114, 97, 120, 93, 10, 32, 32, 32, 32, 114, 101, 116, 0
+S6996: db 108, 97, 114, 103, 101, 95, 104, 105, 110, 116, 0
+S6997: db 32, 40, 116, 104, 101, 32, 113, 117, 111, 116, 105, 101, 110, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 102, 105, 116, 41, 0
+S6998: db 32, 105, 110, 32, 119, 111, 114, 100, 32, 0
+S6999: db 105, 110, 95, 109, 97, 99, 114, 111, 0
+S7000: db 32, 105, 110, 32, 109, 97, 99, 114, 111, 32, 0
+S7001: db 105, 110, 95, 99, 0
+S7002: db 32, 105, 110, 32, 97, 32, 67, 32, 102, 117, 110, 99, 116, 105, 111, 110, 0
+S7003: db 97, 116, 0
+S7004: db 99, 111, 108, 111, 110, 0
+S7005: db 102, 114, 111, 109, 0
+S7006: db 10, 32, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114, 111, 109, 32, 0
+S7007: db 102, 114, 111, 109, 95, 109, 97, 99, 114, 111, 0
+S7008: db 10, 32, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114, 111, 109, 32, 109, 97, 99, 114, 111, 32, 0
+S7009: db 114, 101, 97, 100, 0
+S7010: db 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
+S7011: db 58, 32, 119, 114, 105, 116, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
+S7012: db 101, 120, 101, 99, 117, 116, 101, 0
+S7013: db 58, 32, 101, 120, 101, 99, 117, 116, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
+S7014: db 117, 115, 101, 0
+S7015: db 58, 32, 117, 115, 105, 110, 103, 32, 97, 100, 100, 114, 101, 115, 115, 32, 0
+S7016: db 32, 40, 97, 32, 110, 117, 108, 108, 32, 112, 111, 105, 110, 116, 101, 114, 63, 41, 0
+S7017: db 32, 40, 105, 116, 32, 104, 111, 108, 100, 115, 32, 110, 111, 32, 99, 111, 100, 101, 41, 0
+S7018: db 99, 111, 110, 115, 116, 97, 110, 116, 0
+S7019: db 32, 40, 105, 116, 32, 99, 97, 110, 32, 111, 110, 108, 121, 32, 98, 101, 32, 114, 101, 97, 100, 58, 32, 97, 32, 115, 116, 114, 105, 110, 103, 32, 108, 105, 116, 101, 114, 97, 108, 63, 41, 0
+S7020: db 119, 105, 108, 100, 0
+S7021: db 32, 40, 110, 111, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 115, 117, 99, 104, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 105, 115, 32, 105, 116, 32, 97, 110, 111, 116, 104, 101, 114, 32, 118, 97, 108, 117, 101, 63, 41, 0
+S7022: db 104, 105, 100, 100, 101, 110, 0
+S7023: db 58, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 32, 116, 104, 97, 116, 32, 110, 111, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 40, 105, 115, 32, 105, 116, 32, 97, 110, 111, 116, 104, 101, 114, 32, 118, 97, 108, 117, 101, 63, 41, 0
+S7024: db 112, 97, 115, 116, 0
+S7025: db 32, 40, 112, 97, 115, 116, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 97, 32, 109, 97, 112, 112, 101, 100, 32, 102, 105, 108, 101, 63, 41, 0
+S7026: db 115, 101, 110, 100, 101, 114, 0
+S7027: db 58, 32, 115, 101, 110, 116, 32, 98, 121, 32, 112, 114, 111, 99, 101, 115, 115, 32, 0
+S7028: db 100, 97, 109, 97, 103, 101, 100, 0
+S7029: db 10, 32, 32, 40, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 97, 98, 108, 101, 115, 32, 97, 114, 101, 32, 100, 97, 109, 97, 103, 101, 100, 41, 0
+S7030: db 110, 111, 95, 115, 116, 97, 99, 107, 0
+S7031: db 10, 32, 32, 40, 116, 104, 101, 32, 114, 101, 115, 116, 32, 111, 102, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 114, 101, 97, 100, 41, 0
+S7032: db 32, 116, 105, 109, 101, 115, 41, 0
+S7033: db 109, 111, 114, 101, 0
+S7034: db 10, 32, 32, 46, 46, 46, 32, 0
+S7035: db 99, 97, 108, 108, 115, 0
+S7036: db 32, 109, 111, 114, 101, 32, 99, 97, 108, 108, 115, 0
+S7037: db 10, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 58, 32, 0
+S7038: db 99, 101, 108, 108, 0
+S7039: db 110, 101, 119, 108, 105, 110, 101, 0
+S7040: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 114, 101, 103, 105, 115, 116, 101, 114, 115, 58, 32, 100, 98, 32, 49, 52, 52, 44, 32, 49, 53, 50, 44, 32, 49, 51, 54, 44, 32, 49, 50, 56, 44, 32, 49, 54, 48, 44, 32, 49, 50, 48, 44, 32, 49, 49, 50, 44, 32, 49, 48, 52, 44, 32, 52, 48, 44, 32, 52, 56, 44, 32, 53, 54, 44, 32, 54, 52, 44, 32, 55, 50, 44, 32, 56, 48, 44, 32, 56, 56, 44, 32, 57, 54, 0
+S7041: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 115, 116, 97, 99, 107, 58, 32, 114, 101, 115, 98, 32, 49, 54, 51, 56, 52, 0
+S7042: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 99, 119, 100, 58, 32, 114, 101, 115, 98, 32, 49, 48, 50, 52, 0
+S7043: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 100, 101, 102, 97, 117, 108, 116, 58, 32, 114, 101, 115, 113, 32, 52, 0
+S7044: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 110, 101, 120, 116, 58, 32, 114, 101, 115, 113, 32, 49, 0
+S7045: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 102, 114, 97, 109, 101, 95, 97, 116, 58, 32, 114, 101, 115, 113, 32, 49, 0
+S7046: db 95, 95, 108, 50, 95, 99, 114, 97, 115, 104, 95, 116, 105, 100, 58, 32, 114, 101, 115, 113, 32, 49, 0
+S7047: db 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 0
+S7048: db 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 0
+S7049: db 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 0
+S7050: db 108, 105, 110, 116, 0
+S7051: db 60, 97, 100, 100, 101, 100, 32, 98, 121, 32, 0
+S7052: db 97, 100, 100, 101, 100, 32, 98, 121, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 32, 97, 116, 32, 0
+S7053: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 98, 111, 100, 105, 101, 115, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 103, 97, 118, 101, 0
+S7054: db 112, 114, 111, 103, 114, 97, 109, 46, 0
+S7057: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 58, 32, 115, 111, 117, 114, 99, 101, 32, 99, 97, 110, 32, 98, 101, 32, 97, 100, 100, 101, 100, 32, 111, 110, 108, 121, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
+S7058: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 100, 100, 45, 115, 111, 117, 114, 99, 101, 32, 101, 120, 112, 101, 99, 116, 115, 32, 97, 32, 115, 116, 114, 105, 110, 103, 32, 111, 114, 32, 97, 32, 83, 121, 110, 116, 97, 120, 0
+S7060: db 91, 112, 114, 111, 103, 114, 97, 109, 45, 114, 111, 117, 110, 100, 115, 45, 101, 120, 99, 101, 101, 100, 101, 100, 93, 32, 0
+S7061: db 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 115, 116, 105, 108, 108, 32, 97, 100, 100, 32, 115, 111, 117, 114, 99, 101, 32, 97, 102, 116, 101, 114, 32, 0
+S7063: db 101, 118, 97, 108, 46, 99, 104, 101, 99, 107, 101, 100, 0
+S7064: db 95, 102, 109, 116, 95, 99, 97, 108, 108, 95, 0
+S7066: db 97, 100, 100, 101, 100, 0
+S7067: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 97, 32, 0
+S7068: db 32, 104, 97, 110, 100, 108, 101, 114, 32, 101, 109, 105, 116, 116, 101, 100, 32, 115, 111, 117, 114, 99, 101, 44, 32, 119, 104, 105, 99, 104, 32, 110, 111, 116, 104, 105, 110, 103, 32, 114, 101, 97, 100, 115, 58, 32, 115, 111, 117, 114, 99, 101, 32, 99, 97, 110, 32, 98, 101, 32, 97, 100, 100, 101, 100, 32, 111, 110, 108, 121, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
+S7069: db 32, 104, 97, 110, 100, 108, 101, 114, 32, 99, 104, 97, 110, 103, 101, 100, 32, 97, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 44, 32, 119, 104, 111, 115, 101, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 58, 32, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 112, 97, 114, 115, 101, 100, 32, 111, 114, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
+S7070: db 108, 97, 98, 101, 108, 32, 99, 108, 97, 115, 104, 101, 115, 0
+S7071: db 114, 101, 116, 117, 114, 110, 32, 115, 116, 97, 99, 107, 0
+S7072: db 115, 116, 97, 99, 107, 32, 101, 102, 102, 101, 99, 116, 115, 0
+S7074: db 44, 32, 39, 0
+S7076: db 91, 112, 114, 111, 103, 114, 97, 109, 45, 114, 111, 117, 110, 100, 115, 45, 101, 120, 99, 101, 101, 100, 101, 100, 93, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 115, 32, 115, 116, 105, 108, 108, 32, 114, 101, 112, 108, 97, 99, 101, 32, 98, 111, 100, 105, 101, 115, 32, 97, 102, 116, 101, 114, 32, 50, 48, 32, 114, 111, 117, 110, 100, 115, 0
+S7079: db 102, 105, 108, 101, 0
+S7085: db 115, 105, 122, 101, 0
+S7087: db 95, 99, 116, 45, 115, 116, 111, 114, 101, 45, 97, 110, 99, 104, 111, 114, 0
+S7088: db 102, 117, 108, 108, 0
+S7089: db 101, 110, 117, 109, 46, 116, 121, 112, 101, 115, 0
+S7090: db 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 115, 116, 105, 108, 108, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 32, 40, 117, 115, 101, 32, 105, 116, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 42, 32, 104, 97, 110, 100, 108, 101, 114, 41, 0
+S7094: db 109, 97, 100, 101, 95, 98, 121, 0
+S7097: db 116, 121, 112, 101, 115, 0
+S7098: db 105, 109, 112, 111, 114, 116, 115, 0
+S7099: db 109, 101, 116, 97, 47, 0
+S7100: db 112, 108, 117, 103, 105, 110, 115, 47, 108, 105, 110, 116, 47, 0
+S7101: db 112, 108, 117, 103, 105, 110, 115, 47, 0
+S7102: db 91, 101, 114, 114, 111, 114, 93, 32, 45, 45, 109, 101, 116, 97, 112, 114, 111, 103, 114, 97, 109, 58, 32, 39, 0
+S7103: db 91, 112, 108, 117, 103, 105, 110, 45, 110, 111, 116, 45, 102, 111, 117, 110, 100, 93, 32, 45, 87, 58, 32, 108, 105, 110, 116, 32, 39, 0
+S7104: db 91, 112, 108, 117, 103, 105, 110, 45, 110, 111, 116, 45, 102, 111, 117, 110, 100, 93, 32, 112, 108, 117, 103, 105, 110, 32, 39, 0
+S7105: db 60, 112, 108, 117, 103, 105, 110, 115, 62, 0
+S7106: db 91, 112, 108, 117, 103, 105, 110, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 116, 119, 111, 32, 112, 108, 117, 103, 105, 110, 115, 32, 97, 114, 101, 32, 110, 97, 109, 101, 100, 32, 39, 0
+S7112: db 91, 112, 108, 117, 103, 105, 110, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 45, 112, 58, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 110, 97, 109, 101, 32, 105, 115, 32, 101, 120, 112, 101, 99, 116, 101, 100, 32, 40, 45, 112, 32, 78, 65, 77, 69, 91, 61, 65, 82, 71, 93, 41, 0
+S7113: db 58, 32, 111, 110, 108, 121, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 32, 40, 45, 45, 97, 114, 116, 105, 102, 97, 99, 116, 32, 101, 120, 101, 41, 32, 104, 97, 115, 32, 97, 32, 115, 116, 97, 114, 116, 0
+S7114: db 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 32, 40, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 99, 97, 108, 108, 101, 100, 32, 117, 112, 32, 116, 111, 32, 112, 114, 111, 103, 114, 97, 109, 46, 99, 104, 101, 99, 107, 101, 100, 41, 0
+S7115: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 97, 116, 45, 115, 116, 97, 114, 116, 58, 32, 39, 0
+S7116: db 39, 32, 105, 115, 32, 110, 111, 116, 32, 97, 32, 119, 111, 114, 100, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 119, 105, 116, 104, 32, 99, 111, 100, 101, 32, 111, 102, 32, 105, 116, 115, 32, 111, 119, 110, 0
+S7117: db 39, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 116, 104, 101, 32, 101, 102, 102, 101, 99, 116, 32, 91, 42, 93, 32, 45, 62, 32, 91, 42, 93, 0
+S7118: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 99, 97, 108, 108, 45, 108, 105, 110, 101, 115, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 58, 32, 105, 116, 32, 105, 115, 32, 102, 111, 114, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
+S7119: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 114, 111, 111, 109, 32, 111, 102, 32, 97, 32, 112, 111, 105, 110, 116, 32, 105, 115, 32, 48, 32, 116, 111, 32, 52, 48, 57, 54, 32, 98, 121, 116, 101, 115, 0
+S7120: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 105, 115, 32, 98, 101, 105, 110, 103, 32, 114, 101, 97, 100, 58, 32, 105, 116, 32, 105, 115, 32, 102, 111, 114, 32, 97, 32, 112, 108, 117, 103, 105, 110, 39, 115, 32, 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
+S7121: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 112, 111, 105, 110, 116, 115, 32, 104, 97, 118, 101, 32, 99, 111, 100, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 40, 97, 110, 111, 116, 104, 101, 114, 32, 112, 108, 117, 103, 105, 110, 39, 115, 44, 32, 111, 114, 32, 45, 45, 99, 111, 118, 101, 114, 97, 103, 101, 39, 115, 41, 0
+S7122: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 58, 32, 110, 111, 32, 99, 111, 100, 101, 0
+S7123: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 115, 58, 32, 116, 104, 101, 32, 112, 111, 105, 110, 116, 115, 32, 97, 114, 101, 32, 107, 110, 111, 119, 110, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 32, 111, 114, 32, 112, 114, 111, 103, 114, 97, 109, 46, 98, 117, 105, 108, 116, 32, 104, 97, 110, 100, 108, 101, 114, 44, 32, 119, 105, 116, 104, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 112, 111, 105, 110, 116, 45, 99, 111, 100, 101, 0
+S7126: db 99, 104, 105, 108, 100, 114, 101, 110, 0
+S7127: db 99, 108, 97, 117, 115, 101, 0
+S7128: db 113, 117, 111, 116, 101, 0
+S7129: db 108, 111, 99, 97, 108, 0
+S7130: db 115, 117, 98, 116, 114, 97, 99, 116, 0
+S7131: db 97, 100, 100, 114, 101, 115, 115, 0
+S7133: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 108, 97, 99, 101, 58, 32, 97, 32, 116, 114, 101, 101, 32, 104, 111, 108, 100, 115, 32, 110, 111, 100, 101, 115, 44, 32, 116, 111, 107, 101, 110, 115, 44, 32, 115, 116, 114, 105, 110, 103, 115, 44, 32, 83, 121, 110, 116, 97, 120, 32, 118, 97, 108, 117, 101, 115, 32, 97, 110, 100, 32, 105, 110, 116, 101, 103, 101, 114, 115, 0
+S7134: db 115, 101, 108, 102, 45, 114, 101, 99, 117, 114, 115, 105, 111, 110, 32, 117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 105, 100, 105, 111, 109, 32, 101, 120, 105, 116, 45, 99, 111, 100, 101, 32, 109, 97, 105, 110, 45, 101, 102, 102, 101, 99, 116, 32, 117, 110, 117, 115, 101, 100, 32, 117, 110, 117, 115, 101, 100, 45, 105, 109, 112, 111, 114, 116, 32, 115, 121, 115, 99, 97, 108, 108, 45, 110, 97, 109, 101, 115, 32, 115, 116, 97, 99, 107, 45, 106, 117, 103, 103, 108, 105, 110, 103, 32, 101, 108, 115, 101, 45, 105, 102, 32, 101, 108, 105, 102, 45, 99, 111, 110, 100, 105, 116, 105, 111, 110, 0
+S7136: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 108, 105, 110, 116, 45, 100, 101, 102, 105, 110, 101, 58, 32, 39, 0
+S7137: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 108, 105, 110, 116, 45, 119, 97, 114, 110, 58, 32, 97, 32, 114, 101, 108, 97, 116, 101, 100, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 32, 109, 97, 112, 32, 119, 105, 116, 104, 32, 102, 105, 108, 101, 44, 32, 108, 105, 110, 101, 32, 97, 110, 100, 32, 99, 111, 108, 117, 109, 110, 0
+S7140: db 44, 34, 114, 101, 108, 97, 116, 101, 100, 76, 111, 99, 97, 116, 105, 111, 110, 115, 34, 58, 91, 0
+S7141: db 123, 34, 112, 104, 121, 115, 105, 99, 97, 108, 76, 111, 99, 97, 116, 105, 111, 110, 34, 58, 123, 34, 97, 114, 116, 105, 102, 97, 99, 116, 76, 111, 99, 97, 116, 105, 111, 110, 34, 58, 123, 34, 117, 114, 105, 34, 58, 0
+S7143: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 116, 104, 101, 32, 108, 105, 110, 116, 32, 39, 0
+S7144: db 39, 58, 32, 105, 116, 115, 32, 119, 111, 114, 100, 32, 109, 117, 115, 116, 32, 116, 97, 107, 101, 32, 116, 104, 101, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 115, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 32, 110, 111, 116, 104, 105, 110, 103, 0
+S7145: db 58, 32, 97, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 32, 116, 111, 107, 101, 110, 44, 32, 97, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 44, 32, 97, 32, 110, 111, 100, 101, 32, 111, 114, 32, 97, 110, 32, 111, 112, 101, 114, 97, 116, 105, 111, 110, 32, 111, 102, 32, 97, 32, 102, 105, 108, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 0
+S7146: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 102, 105, 108, 101, 45, 119, 111, 114, 100, 115, 58, 32, 39, 0
+S7147: db 39, 32, 105, 115, 32, 110, 111, 32, 102, 105, 108, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 0
+S7149: db 110, 97, 109, 101, 100, 63, 0
+S7150: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 114, 111, 103, 114, 97, 109, 45, 99, 111, 100, 101, 58, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 105, 115, 32, 109, 97, 100, 101, 58, 32, 105, 116, 32, 99, 97, 110, 32, 98, 101, 32, 114, 101, 97, 100, 32, 105, 110, 32, 97, 32, 112, 114, 111, 103, 114, 97, 109, 46, 101, 109, 105, 116, 116, 101, 100, 32, 104, 97, 110, 100, 108, 101, 114, 0
+S7153: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 101, 97, 116, 115, 32, 101, 120, 112, 101, 99, 116, 115, 32, 104, 111, 119, 32, 109, 97, 110, 121, 32, 116, 111, 107, 101, 110, 115, 0
+S7154: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 116, 121, 112, 101, 93, 32, 99, 116, 45, 100, 101, 102, 45, 114, 101, 112, 101, 97, 116, 115, 32, 101, 120, 112, 101, 99, 116, 115, 32, 97, 32, 108, 105, 115, 116, 32, 111, 102, 32, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 115, 0
+S7155: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 37, 118, 32, 105, 110, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 58, 32, 105, 116, 115, 32, 118, 97, 108, 117, 101, 115, 32, 104, 97, 118, 101, 32, 110, 111, 32, 107, 105, 110, 100, 115, 32, 116, 104, 101, 114, 101, 59, 32, 110, 97, 109, 101, 32, 97, 32, 108, 101, 116, 116, 101, 114, 32, 40, 37, 100, 44, 32, 37, 115, 41, 44, 32, 111, 114, 32, 109, 97, 107, 101, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 119, 105, 116, 104, 32, 114, 101, 112, 114, 0
+S7160: db 95, 102, 109, 116, 95, 115, 104, 111, 119, 95, 110, 97, 109, 101, 0
+S7161: db 95, 102, 109, 116, 95, 115, 104, 111, 119, 95, 102, 108, 111, 97, 116, 0
+S7162: db 60, 102, 111, 114, 109, 97, 116, 62, 0
+S7163: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 116, 104, 101, 32, 107, 105, 110, 100, 32, 111, 102, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 32, 104, 101, 114, 101, 59, 32, 115, 97, 121, 32, 105, 116, 32, 119, 105, 116, 104, 32, 39, 97, 115, 32, 75, 73, 78, 68, 39, 0
+S7164: db 91, 102, 111, 114, 109, 97, 116, 45, 107, 105, 110, 100, 45, 117, 110, 107, 110, 111, 119, 110, 93, 32, 116, 104, 101, 32, 107, 105, 110, 100, 32, 111, 102, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 58, 32, 116, 104, 101, 32, 115, 116, 97, 99, 107, 32, 111, 102, 32, 39, 0
+S7165: db 39, 32, 99, 111, 117, 108, 100, 32, 110, 111, 116, 32, 98, 101, 32, 102, 111, 108, 108, 111, 119, 101, 100, 32, 116, 111, 32, 105, 116, 59, 32, 112, 117, 116, 32, 116, 104, 101, 32, 99, 97, 108, 108, 32, 105, 110, 32, 97, 32, 119, 111, 114, 100, 32, 111, 102, 32, 105, 116, 115, 32, 111, 119, 110, 44, 32, 105, 116, 115, 32, 105, 110, 112, 117, 116, 115, 39, 32, 116, 121, 112, 101, 115, 32, 105, 110, 32, 105, 116, 115, 32, 101, 102, 102, 101, 99, 116, 0
+S7166: db 91, 102, 111, 114, 109, 97, 116, 45, 115, 104, 111, 119, 45, 109, 105, 115, 115, 105, 110, 103, 93, 32, 37, 118, 39, 115, 32, 118, 97, 108, 117, 101, 32, 105, 115, 32, 97, 32, 39, 0
+S7168: db 46, 115, 104, 111, 119, 32, 40, 100, 101, 114, 105, 118, 101, 32, 115, 104, 111, 119, 32, 102, 111, 114, 32, 0
+S7173: db 116, 121, 112, 101, 32, 78, 65, 77, 69, 0
+S7174: db 32, 78, 65, 77, 69, 0
+S7175: db 91, 99, 116, 45, 97, 114, 103, 117, 109, 101, 110, 116, 45, 105, 110, 118, 97, 108, 105, 100, 93, 32, 99, 116, 45, 112, 97, 114, 115, 101, 114, 45, 114, 101, 103, 105, 115, 116, 101, 114, 45, 100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 45, 102, 111, 114, 109, 58, 32, 97, 32, 102, 111, 114, 109, 32, 105, 115, 32, 105, 116, 115, 32, 119, 111, 114, 100, 32, 97, 108, 111, 110, 101, 32, 111, 114, 32, 105, 116, 115, 32, 119, 111, 114, 100, 44, 32, 78, 65, 77, 69, 32, 97, 110, 100, 32, 116, 104, 101, 32, 110, 97, 109, 101, 115, 32, 105, 116, 32, 109, 97, 107, 101, 115, 58, 32, 34, 115, 116, 97, 99, 107, 32, 78, 65, 77, 69, 32, 62, 78, 65, 77, 69, 32, 78, 65, 77, 69, 62, 34, 0
+S7176: db 91, 115, 121, 110, 116, 97, 120, 45, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 45, 116, 101, 120, 116, 93, 32, 116, 104, 101, 32, 99, 111, 100, 101, 32, 116, 104, 97, 116, 32, 115, 116, 97, 114, 116, 115, 32, 104, 101, 114, 101, 32, 104, 97, 115, 32, 110, 111, 32, 96, 125, 96, 0
+S7179: db 32, 116, 101, 120, 116, 0
+S7180: db 91, 115, 121, 110, 116, 97, 120, 45, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 45, 116, 101, 120, 116, 93, 32, 116, 104, 105, 115, 32, 116, 101, 120, 116, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 32, 97, 108, 111, 110, 101, 32, 111, 110, 32, 97, 32, 108, 105, 110, 101, 32, 97, 116, 32, 105, 116, 115, 32, 99, 111, 108, 117, 109, 110, 0
+S7183: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 100, 97, 116, 97, 0
+S7184: db 99, 100, 45, 112, 111, 105, 110, 116, 115, 0
+S7185: db 99, 100, 45, 102, 114, 97, 109, 101, 115, 0
+S7186: db 99, 100, 45, 98, 114, 101, 97, 107, 115, 0
+S7187: db 110, 101, 120, 116, 0
+S7188: db 102, 105, 110, 105, 115, 104, 0
+S7189: db 115, 116, 101, 112, 105, 0
+S7190: db 103, 111, 0
+S7191: db 101, 114, 114, 111, 114, 115, 0
+S7192: db 98, 114, 101, 97, 107, 112, 111, 105, 110, 116, 0
+S7193: db 123, 34, 115, 116, 111, 112, 34, 58, 123, 34, 114, 101, 97, 115, 111, 110, 34, 58, 34, 101, 114, 114, 111, 114, 34, 44, 34, 101, 114, 114, 111, 114, 34, 58, 123, 34, 116, 101, 120, 116, 34, 58, 0
+S7195: db 123, 34, 115, 116, 111, 112, 34, 58, 123, 34, 114, 101, 97, 115, 111, 110, 34, 58, 0
+S7201: db 97, 32, 114, 101, 119, 114, 105, 116, 101, 39, 115, 32, 104, 97, 110, 100, 108, 101, 32, 0
+S7202: db 97, 32, 116, 111, 107, 101, 110, 32, 104, 111, 111, 107, 39, 115, 32, 104, 97, 110, 100, 108, 101, 32, 0
+S7216: db 44, 34, 115, 111, 117, 114, 99, 101, 34, 58, 123, 34, 116, 111, 107, 101, 110, 34, 58, 0
+S7217: db 44, 34, 114, 101, 97, 100, 105, 110, 103, 34, 58, 123, 34, 116, 111, 107, 101, 110, 34, 58, 0
+S7219: db 44, 34, 101, 120, 112, 97, 110, 115, 105, 111, 110, 34, 58, 123, 34, 116, 101, 120, 116, 34, 58, 0
+S7221: db 44, 34, 108, 101, 110, 34, 58, 0
+S7222: db 110, 111, 32, 112, 105, 112, 101, 0
+S7223: db 110, 111, 32, 112, 114, 111, 99, 101, 115, 115, 0
+S7224: db 105, 116, 32, 100, 105, 100, 32, 110, 111, 116, 32, 101, 110, 100, 32, 105, 110, 32, 49, 48, 32, 115, 101, 99, 111, 110, 100, 115, 0
+S7225: db 123, 34, 118, 97, 108, 117, 101, 34, 58, 0
+S7226: db 123, 34, 101, 114, 114, 111, 114, 34, 58, 0
+S7227: db 112, 108, 117, 103, 105, 110, 45, 105, 110, 105, 116, 0
+S7228: db 32, 99, 116, 45, 109, 111, 100, 105, 102, 105, 101, 114, 45, 100, 101, 102, 105, 110, 101, 0
+S7229: db 98, 108, 111, 99, 107, 115, 46, 115, 108, 0
+S7230: db 46, 46, 47, 108, 105, 98, 115, 47, 0
+S7231: db 32, 99, 111, 109, 101, 115, 32, 119, 105, 116, 104, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 115, 116, 100, 108, 105, 98, 46, 115, 108, 96, 0
+S7238: db 44, 32, 119, 104, 111, 115, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 46, 46, 46, 32, 111, 110, 108, 121, 96, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 110, 97, 109, 101, 32, 105, 116, 0
+S7240: db 39, 32, 105, 115, 32, 111, 110, 101, 32, 111, 102, 32, 116, 104, 101, 32, 108, 97, 114, 103, 101, 114, 32, 108, 105, 98, 114, 97, 114, 105, 101, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 105, 109, 112, 111, 114, 116, 32, 0
+S7241: db 39, 32, 104, 97, 115, 32, 110, 111, 32, 96, 101, 110, 100, 96, 58, 32, 116, 104, 101, 32, 96, 105, 109, 112, 111, 114, 116, 96, 32, 97, 116, 32, 108, 105, 110, 101, 32, 0
+S7243: db 96, 108, 101, 116, 32, 78, 65, 77, 69, 83, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 58, 32, 96, 78, 65, 77, 69, 96, 32, 105, 115, 32, 116, 104, 101, 32, 118, 97, 108, 117, 101, 32, 40, 96, 78, 65, 77, 69, 32, 64, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 86, 32, 78, 65, 77, 69, 33, 96, 32, 115, 101, 116, 115, 32, 105, 116, 32, 40, 96, 78, 65, 77, 69, 32, 86, 32, 33, 96, 32, 98, 101, 102, 111, 114, 101, 41, 44, 32, 96, 38, 78, 65, 77, 69, 96, 32, 105, 115, 32, 105, 116, 115, 32, 97, 100, 100, 114, 101, 115, 115, 0
+S7245: db 96, 78, 32, 102, 111, 114, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 44, 32, 78, 65, 77, 69, 32, 116, 104, 101, 32, 105, 110, 100, 101, 120, 0
+S7247: db 96, 76, 73, 83, 84, 32, 102, 111, 114, 101, 97, 99, 104, 32, 108, 101, 116, 32, 78, 65, 77, 69, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 32, 101, 110, 100, 96, 0
+S7249: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7251: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 102, 111, 114, 32, 97, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 97, 110, 100, 32, 97, 108, 108, 32, 101, 108, 115, 101, 32, 40, 96, 120, 115, 32, 97, 115, 32, 76, 105, 115, 116, 40, 115, 116, 114, 41, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7253: db 96, 102, 111, 114, 101, 97, 99, 104, 96, 44, 32, 119, 104, 105, 99, 104, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 32, 103, 101, 110, 101, 114, 97, 116, 111, 114, 58, 32, 96, 100, 117, 112, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 117, 115, 101, 100, 32, 97, 102, 116, 101, 114, 32, 116, 104, 101, 32, 108, 111, 111, 112, 32, 40, 96, 100, 117, 112, 32, 97, 115, 32, 71, 101, 110, 32, 102, 111, 114, 101, 97, 99, 104, 96, 32, 119, 104, 101, 114, 101, 32, 105, 116, 115, 32, 116, 121, 112, 101, 32, 105, 115, 32, 110, 111, 116, 32, 107, 110, 111, 119, 110, 41, 0
+S7255: db 59, 32, 96, 108, 50, 32, 109, 105, 103, 114, 97, 116, 101, 96, 32, 114, 101, 119, 114, 105, 116, 101, 115, 32, 97, 32, 102, 105, 108, 101, 0
+S7256: db 91, 112, 97, 114, 115, 101, 114, 45, 102, 111, 114, 109, 45, 114, 101, 109, 111, 118, 101, 100, 93, 32, 116, 104, 101, 114, 101, 32, 105, 115, 32, 110, 111, 32, 39, 0
+S7258: db 97, 32, 119, 111, 114, 100, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
+S7259: db 39, 97, 114, 101, 110, 97, 45, 115, 99, 111, 112, 101, 39, 32, 105, 115, 32, 100, 101, 102, 105, 110, 101, 100, 32, 105, 110, 32, 97, 114, 101, 110, 97, 46, 115, 108, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 97, 114, 101, 110, 97, 46, 115, 108, 96, 0
+S7260: db 97, 110, 32, 96, 105, 102, 96, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 101, 110, 100, 96, 0
+S7263: db 96, 98, 101, 103, 105, 110, 32, 46, 46, 46, 32, 119, 104, 105, 108, 101, 32, 46, 46, 46, 32, 114, 101, 112, 101, 97, 116, 96, 32, 105, 115, 32, 96, 119, 104, 105, 108, 101, 32, 67, 79, 78, 68, 73, 84, 73, 79, 78, 32, 100, 111, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7265: db 97, 32, 96, 98, 101, 103, 105, 110, 96, 32, 108, 111, 111, 112, 32, 101, 110, 100, 115, 32, 119, 105, 116, 104, 32, 96, 97, 103, 97, 105, 110, 96, 44, 32, 97, 110, 100, 32, 96, 105, 102, 32, 98, 114, 101, 97, 107, 32, 101, 110, 100, 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 0
+S7266: db 97, 32, 108, 111, 111, 112, 32, 116, 104, 97, 116, 32, 99, 111, 117, 110, 116, 115, 32, 105, 115, 32, 96, 78, 32, 102, 111, 114, 32, 105, 32, 105, 110, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7268: db 97, 110, 32, 101, 102, 102, 101, 99, 116, 32, 115, 116, 97, 110, 100, 115, 32, 111, 110, 32, 116, 104, 101, 32, 108, 105, 110, 101, 32, 97, 98, 111, 118, 101, 32, 116, 104, 101, 32, 119, 111, 114, 100, 58, 32, 96, 91, 42, 44, 32, 97, 58, 105, 110, 116, 32, 124, 32, 98, 58, 105, 110, 116, 93, 32, 45, 62, 32, 91, 42, 32, 124, 32, 105, 110, 116, 93, 96, 0
+S7276: db 48, 32, 61, 61, 0
+S7278: db 48, 32, 60, 0
+S7280: db 48, 32, 62, 0
+S7282: db 48, 32, 33, 61, 0
+S7284: db 49, 32, 43, 0
+S7286: db 49, 32, 45, 0
+S7288: db 50, 32, 42, 0
+S7290: db 50, 32, 47, 0
+S7298: db 116, 114, 117, 101, 32, 105, 115, 32, 49, 44, 32, 97, 110, 121, 32, 110, 117, 109, 98, 101, 114, 32, 98, 117, 116, 32, 48, 0
+S7299: db 102, 97, 108, 115, 101, 32, 105, 115, 32, 48, 0
+S7300: db 110, 111, 32, 97, 100, 100, 114, 101, 115, 115, 32, 105, 115, 32, 48, 0
+S7301: db 96, 112, 117, 116, 105, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 110, 117, 109, 98, 101, 114, 44, 32, 96, 99, 114, 96, 32, 97, 32, 110, 101, 119, 32, 108, 105, 110, 101, 0
+S7302: db 96, 112, 117, 116, 99, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 99, 104, 97, 114, 97, 99, 116, 101, 114, 0
+S7303: db 96, 119, 114, 105, 116, 101, 95, 98, 117, 102, 96, 32, 119, 114, 105, 116, 101, 115, 32, 97, 32, 116, 101, 120, 116, 0
+S7304: db 119, 114, 105, 116, 101, 95, 98, 117, 102, 0
+S7306: db 97, 32, 119, 111, 114, 100, 32, 99, 97, 108, 108, 115, 32, 105, 116, 115, 101, 108, 102, 32, 98, 121, 32, 105, 116, 115, 32, 110, 97, 109, 101, 0
+S7307: db 97, 32, 99, 111, 109, 109, 101, 110, 116, 32, 103, 111, 101, 115, 32, 102, 114, 111, 109, 32, 96, 35, 96, 32, 116, 111, 32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32, 105, 116, 115, 32, 108, 105, 110, 101, 0
+S7308: db 35, 0
+S7309: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 58, 32, 97, 100, 100, 32, 96, 105, 109, 112, 111, 114, 116, 32, 103, 118, 97, 114, 115, 46, 115, 108, 96, 0
+S7310: db 97, 32, 119, 111, 114, 100, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 119, 111, 114, 100, 32, 78, 65, 77, 69, 32, 46, 46, 46, 32, 101, 110, 100, 96, 0
+S7314: db 97, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 99, 111, 110, 115, 116, 32, 78, 65, 77, 69, 32, 86, 65, 76, 85, 69, 96, 0
+S7321: db 100, 97, 95, 115, 101, 116, 95, 97, 116, 0
+S7324: db 97, 114, 114, 95, 115, 101, 116, 95, 97, 116, 0
+S7326: db 97, 114, 114, 95, 97, 100, 100, 114, 0
+S7329: db 100, 113, 95, 115, 101, 116, 95, 97, 116, 0
+S7331: db 118, 50, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7334: db 118, 52, 102, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7336: db 118, 50, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7338: db 118, 52, 105, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7340: db 118, 49, 54, 98, 95, 115, 101, 116, 95, 108, 97, 110, 101, 0
+S7342: db 104, 109, 95, 102, 105, 110, 100, 0
+S7344: db 104, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7346: db 115, 109, 95, 102, 105, 110, 100, 0
+S7348: db 115, 109, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7350: db 115, 109, 97, 112, 95, 102, 105, 110, 100, 0
+S7352: db 115, 109, 97, 112, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7354: db 105, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7356: db 115, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7358: db 115, 115, 101, 116, 95, 115, 108, 111, 116, 0
+S7360: db 105, 110, 116, 101, 114, 110, 95, 105, 100, 0
+S7362: db 98, 105, 116, 115, 101, 116, 95, 97, 100, 100, 0
+S7363: db 32, 100, 114, 111, 112, 0
+S7365: db 98, 105, 116, 115, 101, 116, 95, 114, 101, 109, 111, 118, 101, 0
+S7367: db 98, 105, 116, 115, 101, 116, 95, 116, 111, 103, 103, 108, 101, 0
+S7369: db 114, 105, 110, 103, 95, 97, 100, 100, 0
+S7371: db 114, 105, 110, 103, 95, 114, 101, 115, 101, 116, 0
+S7373: db 115, 116, 114, 115, 95, 114, 101, 115, 101, 116, 0
+S7375: db 115, 116, 114, 115, 95, 114, 101, 109, 111, 118, 101, 95, 97, 116, 0
+S7377: db 115, 116, 114, 115, 95, 116, 97, 107, 101, 95, 97, 116, 0
+S7378: db 32, 114, 111, 116, 32, 100, 114, 111, 112, 0
+S7380: db 98, 105, 116, 115, 101, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7382: db 115, 116, 114, 108, 105, 115, 116, 95, 99, 111, 110, 116, 97, 105, 110, 115, 63, 0
+S7383: db 44, 32, 97, 110, 100, 32, 105, 116, 115, 32, 108, 97, 115, 116, 32, 116, 119, 111, 32, 105, 110, 112, 117, 116, 115, 32, 104, 97, 118, 101, 32, 99, 104, 97, 110, 103, 101, 100, 32, 112, 108, 97, 99, 101, 115, 58, 32, 0
+S7384: db 111, 118, 101, 114, 32, 115, 119, 97, 112, 32, 0
+S7385: db 50, 32, 112, 105, 99, 107, 32, 45, 114, 111, 116, 32, 0
+S7386: db 44, 32, 97, 110, 100, 32, 116, 97, 107, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
+S7387: db 44, 32, 97, 110, 100, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 115, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 0
+S7388: db 46, 115, 101, 116, 0
+S7391: db 91, 42, 44, 32, 99, 111, 110, 116, 97, 105, 110, 101, 114, 44, 32, 105, 32, 124, 32, 120, 93, 0
+S7392: db 46, 103, 101, 116, 0
+S7393: db 46, 104, 97, 115, 63, 0
+S7395: db 96, 32, 105, 115, 32, 110, 111, 119, 32, 99, 97, 108, 108, 101, 100, 32, 96, 0
+S7397: db 96, 32, 116, 97, 107, 101, 115, 32, 116, 104, 101, 109, 32, 97, 115, 32, 116, 104, 101, 121, 32, 97, 114, 101, 41, 0
+S7398: db 96, 32, 108, 101, 97, 118, 101, 115, 32, 105, 116, 32, 116, 104, 101, 114, 101, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
+S7399: db 96, 32, 116, 97, 107, 101, 115, 32, 105, 116, 44, 32, 97, 115, 32, 98, 101, 102, 111, 114, 101, 41, 0
+S7401: db 32, 104, 97, 115, 32, 110, 111, 32, 99, 111, 117, 110, 116, 101, 114, 58, 32, 119, 114, 105, 116, 101, 32, 96, 102, 111, 114, 32, 0
+S7404: db 97, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 96, 103, 108, 111, 98, 97, 108, 32, 78, 65, 77, 69, 96, 0
+S7405: db 44, 32, 110, 111, 116, 32, 97, 110, 32, 97, 100, 100, 114, 101, 115, 115, 58, 32, 119, 114, 105, 116, 101, 32, 96, 0
+S7406: db 46, 34, 0
+S7408: db 32, 111, 114, 45, 105, 102, 0
+S7409: db 32, 97, 110, 100, 45, 105, 102, 0
+S7410: db 97, 110, 100, 45, 105, 102, 0
+S7411: db 105, 109, 112, 111, 114, 116, 32, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 10, 0
+S7413: db 32, 105, 115, 32, 114, 101, 97, 100, 32, 104, 101, 114, 101, 32, 97, 108, 115, 111, 32, 119, 104, 101, 110, 32, 105, 116, 32, 105, 115, 32, 48, 58, 32, 96, 0
+S7414: db 96, 32, 114, 117, 110, 115, 32, 98, 111, 116, 104, 32, 105, 116, 115, 32, 115, 105, 100, 101, 115, 46, 32, 0
+S7416: db 96, 65, 32, 111, 114, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 48, 0
+S7417: db 96, 65, 32, 97, 110, 100, 45, 105, 102, 32, 66, 32, 101, 110, 100, 96, 32, 114, 117, 110, 115, 32, 66, 32, 111, 110, 108, 121, 32, 119, 104, 101, 110, 32, 65, 32, 105, 115, 32, 110, 111, 116, 32, 48, 0
+S7418: db 32, 40, 115, 104, 111, 114, 116, 95, 99, 105, 114, 99, 117, 105, 116, 46, 115, 108, 41, 0
+S7420: db 47, 0, 0
+S7421: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 97, 112, 115, 0, 0
+S7422: db 91, 118, 100, 115, 111, 93, 0
+S7423: db 91, 115, 116, 97, 99, 107, 93, 0
+S7424: db 91, 104, 101, 97, 112, 93, 0
+S7425: db 91, 97, 110, 111, 110, 58, 0
+S7426: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 115, 116, 97, 116, 117, 115, 0, 0
+S7427: db 10, 86, 109, 83, 119, 97, 112, 58, 0
+S7428: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 101, 120, 101, 0, 0
+S7429: db 47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 109, 101, 109, 0, 0
+S7431: db 32, 105, 115, 32, 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 58, 32, 58, 111, 112, 101, 110, 32, 103, 111, 101, 115, 32, 111, 110, 32, 119, 105, 116, 104, 32, 105, 116, 0
+S7433: db 105, 116, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
+S7434: db 110, 111, 32, 109, 101, 109, 111, 114, 121, 0
+S7435: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 41, 0
+S7436: db 97, 110, 111, 116, 104, 101, 114, 32, 118, 101, 114, 115, 105, 111, 110, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 0
+S7437: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 99, 117, 116, 32, 115, 104, 111, 114, 116, 44, 32, 111, 114, 32, 108, 111, 110, 103, 101, 114, 32, 116, 104, 97, 110, 32, 105, 116, 32, 119, 97, 115, 41, 0
+S7438: db 105, 116, 32, 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 32, 40, 105, 116, 115, 32, 99, 104, 101, 99, 107, 115, 117, 109, 32, 105, 115, 32, 119, 114, 111, 110, 103, 41, 0
+S7439: db 97, 110, 111, 116, 104, 101, 114, 32, 98, 117, 105, 108, 100, 32, 111, 102, 32, 108, 50, 115, 32, 119, 114, 111, 116, 101, 32, 105, 116, 32, 40, 111, 110, 108, 121, 32, 116, 104, 101, 32, 115, 97, 109, 101, 32, 111, 110, 101, 32, 99, 97, 110, 32, 111, 112, 101, 110, 32, 105, 116, 41, 0
+S7440: db 110, 111, 116, 104, 105, 110, 103, 32, 100, 101, 102, 105, 110, 101, 100, 0
+S7441: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 103, 111, 101, 115, 32, 111, 110, 58, 32, 0
+S7442: db 91, 114, 101, 112, 108, 93, 32, 116, 104, 101, 32, 102, 105, 108, 101, 115, 32, 105, 116, 32, 104, 97, 100, 32, 111, 112, 101, 110, 32, 97, 114, 101, 32, 99, 108, 111, 115, 101, 100, 58, 32, 114, 101, 97, 100, 105, 110, 103, 32, 111, 114, 32, 119, 114, 105, 116, 105, 110, 103, 32, 116, 104, 101, 109, 32, 102, 97, 105, 108, 115, 0
+S7444: db 105, 116, 115, 32, 109, 101, 109, 111, 114, 121, 39, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 116, 97, 107, 101, 110, 0
+S7445: db 116, 104, 105, 115, 32, 112, 114, 111, 103, 114, 97, 109, 32, 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 58, 32, 0
+S7446: db 76, 50, 95, 82, 69, 80, 76, 95, 79, 80, 69, 78, 0
+S7447: db 97, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 32, 104, 97, 115, 32, 116, 104, 101, 32, 111, 112, 116, 105, 111, 110, 115, 32, 105, 116, 32, 119, 97, 115, 32, 115, 97, 118, 101, 100, 32, 119, 105, 116, 104, 58, 32, 0
+S7448: db 32, 105, 115, 32, 111, 112, 101, 110, 101, 100, 32, 119, 105, 116, 104, 32, 110, 111, 32, 111, 116, 104, 101, 114, 115, 0
+S7453: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 97, 116, 116, 97, 99, 104, 101, 100, 32, 116, 111, 0
+S7455: db 111, 112, 101, 110, 32, 102, 105, 108, 101, 115, 58, 32, 0
+S7456: db 115, 97, 118, 101, 0
+S7457: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 115, 97, 118, 101, 32, 60, 102, 105, 108, 101, 62, 0
+S7458: db 97, 32, 110, 97, 109, 101, 32, 101, 110, 100, 105, 110, 103, 32, 105, 110, 32, 46, 115, 108, 32, 105, 115, 32, 97, 32, 115, 111, 117, 114, 99, 101, 39, 115, 0
+S7459: db 105, 116, 32, 105, 115, 32, 116, 104, 101, 114, 101, 32, 97, 108, 114, 101, 97, 100, 121, 32, 97, 110, 100, 32, 105, 115, 32, 110, 111, 32, 115, 97, 118, 101, 100, 32, 115, 101, 115, 115, 105, 111, 110, 0
+S7460: db 91, 114, 101, 112, 108, 93, 32, 115, 97, 118, 101, 100, 32, 116, 111, 32, 0
+S7461: db 91, 114, 101, 112, 108, 93, 32, 110, 111, 116, 32, 105, 110, 32, 116, 104, 101, 32, 102, 105, 108, 101, 58, 32, 0
+S7462: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 111, 112, 101, 110, 32, 60, 102, 105, 108, 101, 62, 0
+S7464: db 91, 114, 101, 112, 108, 93, 32, 117, 115, 97, 103, 101, 58, 32, 58, 98, 117, 105, 108, 100, 32, 60, 102, 105, 108, 101, 62, 32, 91, 119, 111, 114, 100, 93, 0
+S7465: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 115, 116, 97, 114, 116, 115, 32, 97, 116, 32, 97, 32, 119, 111, 114, 100, 44, 32, 110, 111, 116, 32, 97, 32, 109, 97, 99, 114, 111, 32, 111, 114, 32, 97, 110, 32, 101, 120, 116, 101, 114, 110, 0
+S7469: db 99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 114, 116, 32, 97, 103, 97, 105, 110, 0
+S7470: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 0
+S7471: db 99, 104, 101, 99, 107, 0
+S7472: db 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 99, 104, 101, 99, 107, 58, 32, 110, 111, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 116, 104, 101, 32, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 0
+S7473: db 47, 100, 101, 118, 47, 110, 117, 108, 108, 0, 0
+S7474: db 116, 104, 101, 32, 105, 109, 97, 103, 101, 32, 111, 102, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 115, 116, 97, 114, 116, 32, 103, 105, 118, 101, 115, 32, 97, 110, 111, 116, 104, 101, 114, 32, 97, 115, 115, 101, 109, 98, 108, 121, 32, 116, 104, 97, 110, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 102, 114, 111, 109, 32, 110, 111, 116, 104, 105, 110, 103, 58, 32, 97, 110, 32, 101, 114, 114, 111, 114, 32, 111, 102, 32, 108, 50, 115, 39, 115, 32, 40, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 32, 100, 111, 101, 115, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 109, 97, 103, 101, 115, 41, 0
+S7477: db 46, 105, 109, 97, 103, 101, 0
+S7479: db 119, 104, 121, 0
+S7481: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
+S7483: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 44, 32, 111, 114, 32, 111, 102, 32, 97, 110, 111, 116, 104, 101, 114, 32, 108, 50, 115, 0, 0
+S7484: db 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 39, 115, 32, 116, 101, 120, 116, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 112, 108, 97, 99, 101, 32, 105, 115, 32, 97, 110, 111, 116, 104, 101, 114, 0, 0
+S7485: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 40, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 97, 110, 111, 116, 104, 101, 114, 32, 112, 97, 116, 104, 32, 116, 111, 32, 108, 50, 115, 41, 0, 0
+S7486: db 105, 116, 32, 119, 97, 115, 32, 109, 97, 100, 101, 32, 119, 105, 116, 104, 32, 111, 116, 104, 101, 114, 32, 115, 116, 97, 99, 107, 32, 115, 105, 122, 101, 115, 0, 0
+S7487: db 99, 104, 97, 110, 103, 101, 100, 0, 0
+S7488: db 105, 115, 32, 100, 97, 109, 97, 103, 101, 100, 0, 0
+S7489: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 97, 110, 32, 105, 109, 97, 103, 101, 41, 0, 0
+S7490: db 105, 116, 115, 32, 112, 108, 97, 99, 101, 115, 32, 105, 110, 32, 109, 101, 109, 111, 114, 121, 32, 97, 114, 101, 32, 116, 97, 107, 101, 110, 0, 0
+S7491: db 110, 111, 110, 101, 58, 32, 116, 104, 101, 115, 101, 32, 111, 112, 116, 105, 111, 110, 115, 44, 32, 111, 114, 32, 76, 50, 95, 80, 82, 69, 70, 73, 88, 95, 73, 77, 65, 71, 69, 61, 111, 102, 102, 44, 32, 100, 111, 32, 119, 105, 116, 104, 111, 117, 116, 0
+S7492: db 110, 111, 110, 101, 32, 117, 115, 101, 100, 58, 32, 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 121, 101, 116, 0
+S7493: db 110, 111, 110, 101, 32, 105, 115, 32, 119, 114, 105, 116, 116, 101, 110, 32, 102, 111, 114, 32, 116, 104, 101, 32, 112, 108, 97, 99, 101, 0, 0
+S7494: db 10, 115, 116, 97, 114, 116, 32, 0
+S7495: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 97, 32, 102, 114, 111, 110, 116, 101, 110, 100, 44, 32, 97, 32, 115, 101, 112, 97, 114, 97, 116, 111, 114, 44, 32, 111, 114, 32, 109, 111, 114, 101, 32, 116, 104, 97, 110, 32, 53, 49, 50, 32, 105, 102, 100, 101, 102, 32, 108, 105, 110, 101, 115, 0
+S7496: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 110, 111, 116, 104, 105, 110, 103, 32, 119, 97, 115, 32, 107, 101, 112, 116, 32, 111, 102, 32, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 98, 101, 102, 111, 114, 101, 32, 116, 104, 105, 115, 32, 111, 110, 101, 32, 40, 116, 104, 101, 114, 101, 32, 119, 97, 115, 32, 110, 111, 110, 101, 44, 32, 111, 114, 32, 105, 116, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 41, 0
+S7497: db 110, 111, 110, 101, 32, 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 104, 97, 115, 32, 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 0
+S7498: db 116, 104, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 110, 100, 32, 116, 104, 101, 114, 101, 0
+S7499: db 116, 104, 101, 32, 108, 97, 115, 116, 32, 101, 100, 105, 116, 32, 105, 115, 32, 116, 104, 101, 32, 102, 105, 114, 115, 116, 32, 111, 110, 101, 32, 116, 104, 101, 114, 101, 0
+S7500: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 116, 104, 101, 114, 101, 32, 108, 111, 111, 107, 101, 100, 32, 97, 116, 32, 116, 104, 101, 32, 116, 101, 120, 116, 32, 97, 102, 116, 101, 114, 32, 105, 116, 0
+S7501: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 50, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 0
+S7502: db 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 49, 48, 48, 32, 75, 66, 32, 111, 102, 32, 116, 101, 120, 116, 32, 105, 115, 32, 98, 101, 116, 119, 101, 101, 110, 32, 105, 116, 32, 97, 110, 100, 32, 116, 104, 101, 32, 108, 97, 115, 116, 32, 105, 109, 97, 103, 101, 0
+S7503: db 97, 32, 102, 105, 108, 101, 32, 116, 104, 97, 116, 32, 105, 115, 32, 114, 101, 97, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 99, 104, 97, 110, 103, 101, 100, 0
+S7504: db 97, 32, 109, 101, 115, 115, 97, 103, 101, 32, 119, 97, 115, 32, 116, 111, 108, 100, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 116, 104, 97, 116, 32, 116, 104, 101, 32, 99, 97, 99, 104, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 107, 101, 101, 112, 0
+S7505: db 114, 101, 97, 100, 105, 110, 103, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 116, 111, 108, 100, 32, 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 115, 32, 102, 105, 114, 115, 116, 32, 102, 111, 114, 109, 0
+S7506: db 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 32, 98, 101, 102, 111, 114, 101, 32, 105, 116, 32, 100, 105, 100, 32, 119, 104, 97, 116, 32, 97, 110, 32, 105, 109, 97, 103, 101, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 104, 97, 118, 101, 32, 40, 102, 105, 108, 101, 115, 44, 32, 116, 104, 101, 32, 99, 108, 111, 99, 107, 44, 32, 112, 114, 111, 99, 101, 115, 115, 101, 115, 41, 0
+S7507: db 115, 111, 109, 101, 116, 104, 105, 110, 103, 32, 105, 115, 32, 104, 97, 108, 102, 32, 114, 101, 97, 100, 32, 116, 104, 101, 114, 101, 44, 32, 111, 114, 32, 99, 111, 109, 112, 105, 108, 101, 45, 116, 105, 109, 101, 32, 99, 111, 100, 101, 39, 115, 32, 109, 101, 109, 111, 114, 121, 32, 105, 115, 32, 115, 104, 97, 114, 101, 100, 32, 98, 121, 32, 116, 104, 101, 110, 0
+S7508: db 97, 32, 102, 105, 108, 101, 32, 105, 115, 32, 111, 112, 101, 110, 32, 116, 104, 101, 114, 101, 0
+S7509: db 45, 118, 32, 40, 97, 32, 99, 111, 109, 112, 105, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 105, 116, 32, 119, 114, 105, 116, 101, 115, 32, 111, 110, 101, 41, 0
+S7510: db 119, 114, 105, 116, 116, 101, 110, 58, 32, 116, 104, 101, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 101, 102, 111, 114, 101, 32, 108, 105, 110, 101, 32, 0
+S7511: db 46, 105, 109, 97, 103, 101, 46, 0
+S7512: db 117, 115, 101, 100, 58, 32, 103, 111, 101, 115, 32, 111, 110, 32, 102, 114, 111, 109, 32, 108, 105, 110, 101, 32, 0
+S7513: db 98, 117, 105, 108, 100, 45, 0
+S7514: db 104, 101, 108, 112, 101, 114, 45, 0
 section .data
 align 8
 oom_handler_global: dq 0

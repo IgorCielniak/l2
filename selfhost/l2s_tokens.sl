@@ -91,11 +91,15 @@ word word-char?
 end
 
 # Past a [] right after a word's characters: part of it (S.tags[], an
-# element of an array).
+# element of an array), with an @ or ! right behind it, so that sw-help can say how
+# that is written (it would be a read of 8 bytes, whatever the element has).
 [*] -> [*]
 inline word skip-brackets
     cur @ src-end @ 1 - < and-if cur @ u8@ '[' == end if
-        cur @ 1 + u8@ ']' == if cur cur @ 2 + ! end
+        cur @ 1 + u8@ ']' == if
+            cur cur @ 2 + !
+            cur @ src-end @ < and-if cur @ u8@ dup '@' == swap '!' == or end if cur cur @ 1 + ! end
+        end
     end
 end
 
@@ -755,7 +759,9 @@ word token-esc?
         cur @ e esc-text tok-len swap ! tok swap !
         cur e !
         skip-brackets
+        # (no more than the two)
         cur @ e != if
+            cur e 2 + !
             # (a [] right after it: part of it, as of a word)
             tok-len @ 2 + dup ct-alloc
             let n m in

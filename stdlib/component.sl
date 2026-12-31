@@ -53,6 +53,12 @@
 #   when="input"        on a field: what is typed is sent at once; "change": when it is left
 #   part_id             in the component's code: the id it was given
 #
+# `component NAME(x:HttpExchange, STATE:STRUCT)` is one that looks at the request when it is shown, for who is
+# asking: {x c "top" counter}.  (Its address is the page's at first, and that of live-acts after a press.)
+#
+# A word that is done with a form leads on, with resp_redirect, to another page or to the one it is on: the
+# component begins anew then, as that page has it.
+#
 # Only words that stand in a `do` of the component can be called, and only the fields with
 # a `bind` are written.  The values and those fields come from a browser: a word looks at them, and at
 # who is asking, as one that answers a form does.
@@ -875,26 +881,31 @@ compile-only
 [*] -> [*]
 word component
     ct-parser-current _html-read list-new let name names kinds toks out in
-        kinds list-length 1 != if "a component takes its state: component counter(c:Counter)" name __cp-fail end
+        # (the request may come before the state)
+        kinds list-length 2 == and-if kinds 0 list-get "HttpExchange" string-equal? end let asks in
+        asks if names 0 list-get token-lexeme else "" end let request in
+        asks if names list-pop-front 2drop drop kinds list-pop-front 2drop drop end
+        kinds list-length 1 != if "a component takes its state, and before it the request if it wants to: component counter(c:Counter), component counter(x:HttpExchange, c:Counter)" name __cp-fail end
         kinds 0 list-get names 0 list-get token-lexeme name token-lexeme let type state n in
             type name out __cp-struct let layout in
-                map-new "name" n map-set "tok" name map-set "type" type map-set "state" state map-set "layout" layout map-set
+                map-new "name" n map-set "tok" name map-set "type" type map-set "state" state map-set "layout" layout map-set "asks" asks map-set
                 "fields" type __cp-type "fields" __cp-get map-set "dos" list-new map-set "binds" list-new map-set
                 let part in
                     names name "part_id" token-with-lexeme list-append drop
                     kinds "str" list-append drop
-                    out name nil "word " n " let _c:" type " part_id:str _page_out in
+                    asks if names 0 name request token-with-lexeme list-insert drop kinds 0 "HttpExchange" list-insert drop end
+                    out name nil "word " n " let " asks if "_x:HttpExchange " else "" end "_c:" type " part_id:str _page_out in
                         \"" n "\" part_id _live_state let _s in _s if _s as " type " _c! end end
                         \"" n "\" part_id _live_writing let _sb in
                             _c _sb _live_put." type "
                             \"" layout "\" part_id _sb _page_out _live_open
                         end
-                        _c part_id _page_out " n ".view
+                        " asks if "_x " else "" end "_c part_id _page_out " n ".view
                         _page_out _live_close
                     end end" __cp-join __cp-code
                     out name nil "word " n ".new arena_current " type ".size arena_zalloc as " type " let _c:" type " in _c _live_new." type " _c end end" __cp-join __cp-code
                     n ".new" string-append nil "[*] -> [* | c:" type "]" __cp-join ct-definition-set-kinds drop
-                    n nil "[*, " state ":" type ", part_id:str | page:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
+                    n nil "[*, " asks if request ":HttpExchange, " string-append else "" end state ":" type ", part_id:str | page:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
                     name names kinds toks
                     map-new "attribute" &_component-attribute map-set "tag" &_component-tag map-set "close" &_component-close map-set
                     "word" ".view" map-set "part" part map-set
@@ -903,6 +914,8 @@ word component
                     "components" "components" list-new ct-store-get-or part list-append ct-store-set
                 end
             end
+        end
+        end
         end
     end
 end
@@ -1046,7 +1059,7 @@ word _components-made
                         nil swap "_a \"" n "\" \"" part "layout" __cp-get "\" _live_of? if
                             _a arena_current " type ".size arena_zalloc as " type " _live_get." type " let _c:" type " in
                                 _a _c _live_did." n "
-                                _a _c as ptr _live_done if _c _a.id@ _x resp_html " n " end
+                                _a _c as ptr _live_done if " part "asks" __cp-get if "_x " else "" end "_c _a.id@ _x resp_html " n " end
                             end ret end " __cp-join
                     end
                 end

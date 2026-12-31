@@ -2265,7 +2265,7 @@ routes site
 end
 ```
 
-`component NAME(STATE:STRUCT)` makes a page of html.sl that takes the state and an id, and `NAME.new`, an
+`component NAME(STATE:STRUCT)`, or `component NAME(x:HttpExchange, STATE:STRUCT)` for one that looks at who is asking, makes a page of html.sl that takes the state and an id, and `NAME.new`, an
 empty state. Somebody presses a button, its word changes the state, and the component is shown as
 it is then; the browser changes only what is different.
 

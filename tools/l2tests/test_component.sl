@@ -191,7 +191,36 @@ end
 [* | x:HttpExchange] -> [*]
 word store let x:HttpExchange in 1 stored+! "stored" live_changed x "ok" resp_write end end
 
+# One that asks the request, and leads back to its own page when all is right.
+struct Note
+    field text str
+end
+
+component note-form(x:HttpExchange, n:Note)
+    <p id="who">{x req_method}</p>
+    <input id="text" bind="text">{"text" live-wrong}
+    <input id="more" name="more">
+    <button id="put" do="put">Put</button>
+end
+
+[*, x:HttpExchange | n:Note] -> [*]
+word put
+    let x:HttpExchange n:Note in
+        n.text@ "" streq if "text" "Write something." live_wrong ret end
+        1 stored+!
+        x "/note" resp_redirect
+    end
+end
+
+page note-page(x:HttpExchange, n:Note)
+    <!doctype html><html lang="en"><head><title>n</title>{live-script}</head><body><p id="puts">{stored @ as int}</p>{x n "note" note-form}</body></html>
+end
+
+[* | x:HttpExchange] -> [*]
+word show-note let x:HttpExchange in x note-form.new x resp_html note-page end end
+
 routes site
+    GET  /note       show-note
     GET  /           home
     GET  /form       show-form
     GET  /all        show-all
@@ -362,6 +391,15 @@ test "a form: what is wrong, what is typed meanwhile, and what the word empties"
         await b.until(() => $('#found').textContent.startsWith('next'));
         say($('#title').value);
     " browse "Too <short>. ab secret\nabc:secret [] false\nlater\n" assert-str=
+end
+
+test "one that asks the request, and begins anew when its word led on"
+    "/note" "
+        const s = () => [$('#who').textContent, $('#puts').textContent, $('#text').value, $('#more').value, !!$('.wrong')].join(' ');
+        b.type('#more', 'kept'); $('#put').click(); await b.until(() => $('.wrong')); say(s());
+        b.type('#text', 'new'); b.world.document.activeElement = b.world.document.body;
+        $('#put').click(); await b.until(() => $('#puts').textContent === '1'); say(s());
+    " browse "POST 0  kept true\nGET 1   false\n" assert-str=
 end
 
 test "elsewhere, and what goes wrong in a word"

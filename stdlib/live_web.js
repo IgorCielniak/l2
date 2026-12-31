@@ -14,6 +14,7 @@
     let here = location.href.split("#")[0];
     // What was changed before this is in what is shown (the server's clock).
     let since = (script && script.dataset.now) || "0";
+    let done = null;            // the form or component whose answer led on: it begins anew
 
     // ---- Changing what is there into what came -------------------------------------------
 
@@ -26,6 +27,7 @@
             if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
             return;
         }
+        if (from === done) fresh = true;
         if (!fresh && from.hasAttribute("data-keep") && to.hasAttribute("data-keep")) return;
         if (!fresh && from !== acting && isPart(from) && isPart(to) && keptPart(from, to)) return;
         const name = from.nodeName;
@@ -115,7 +117,7 @@
     const newScripts = (doc) => [...doc.querySelectorAll("script[src]")].some((s) => !known.has(new URL(s.getAttribute("src"), location.href).href));
 
     // Shows the page in the place of this one. how: "push", "replace" or "back".
-    async function go(url, { form, how = "push", part, y = 0 } = {}) {
+    async function go(url, { form, by, how = "push", part, y = 0 } = {}) {
         if (going) going.abort();
         const mine = (going = new AbortController());
         const wait = setTimeout(() => root.setAttribute("aria-busy", "true"), 150);
@@ -131,7 +133,7 @@
                 location.href = form && page ? page.url : url;
                 return;
             }
-            show(page, url, { form, how, part, y });
+            show(page, url, { form, by, how, part, y });
         } catch (e) {
             if (e.name === "AbortError") return;
             if (form) tell("live:failed", { url, error: e });
@@ -146,10 +148,10 @@
     }
 
     // Puts what came in the place of what is shown.
-    function show(page, url, { form, how, part, y = 0 }) {
+    function show(page, url, { form, by, how, part, y = 0 }) {
         const hash = url.split("#")[1];
         const target = part && document.getElementById(part), source = part && page.doc.getElementById(part);
-        if (how === "push") {
+        if (how === "push" && !(form && page.url.split("#")[0] === here)) {
             history.replaceState({ y: scrollY }, "");
             history.pushState({ y: 0 }, "", page.url.split("#")[0] + (hash ? "#" + hash : ""));
         } else if (how === "replace") history.replaceState({ y: scrollY }, "", page.url);
@@ -166,7 +168,9 @@
             if (!page.plain) children(document.head, page.doc.head, false);
             const now = page.doc.querySelector("script[data-now]");
             if (now) since = now.dataset.now;
+            done = form && shown !== url.split("#")[0] ? by : null;
             morph(document.body, page.doc.body, other);
+            done = null;
             if (moved) {
                 const goal = hash && document.getElementById(decodeURIComponent(hash));
                 if (goal) goal.scrollIntoView();
@@ -240,7 +244,9 @@
             if (!next) {
                 // (another page, or what went wrong)
                 if (page.url === to) return show({ ...page, url: here }, here, { form: true });
-                return show(page, page.url, { form: true, how: "push" });
+                given.delete(part);
+                stale.delete(part);
+                return show(page, to, { form: true, by: part, how: "push" });
             }
             if (document.getElementById(part.id) !== part) return;
             if (!given.has(part)) given.set(part, saidOf(part));
@@ -299,7 +305,7 @@
         if (busyForms.has(form)) return;
         busyForms.add(form);
         try {
-            await go(to.href, { form: text, part: form.dataset.live, how });
+            await go(to.href, { form: text, by: form, part: form.dataset.live, how });
         } finally {
             busyForms.delete(form);
         }

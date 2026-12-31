@@ -825,7 +825,11 @@ word lv-ask-rounds
     let far limit cc p in
         cc 1 == if lv-count-step 0 > if 2 else 3 end else cc end
         let way in
-            lv LvLoop.fixed@ if
+            # (unsigned numbers go on in order from the first one asked of only
+            # when they do not pass 0)
+            lv LvLoop.fixed@ and-if
+                lv LvLoop.from@ dup far + swap lv LvLoop.after@ if lv-count-step + end bxor 0 >= cc 6 < or
+            end if
                 # (the limit from a number on)
                 lv LvLoop.from@ far + lv-number way limit lv-ask ret
             end

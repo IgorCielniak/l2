@@ -1,0 +1,57 @@
+import stdlib.sl
+import lang/gvars.sl
+
+# A loop over an array that counts from a constant through 0 with an unsigned
+# test: it ends after one round when the first number tested is a large one, so
+# it is not done some elements at a time by where it would be later.
+sized_global mem 256
+
+[*, a:ptr | n:int] -> [*]
+word up
+    -2 let a n i in
+        begin
+            a i 8 * + dup @ 5 + !
+            1 i+!
+            i n u< not if break end
+        again
+    end
+end noinline
+
+[*, a:ptr | n:int] -> [*]
+word up4
+    -5 let a n i in
+        begin
+            a i 4 * + dup u32@ 5 + u32!
+            1 i+!
+            i n u< not if break end
+        again
+    end
+end noinline
+
+[*, a:ptr | n:int] -> [*]
+word down
+    1 let a n i in
+        begin
+            a i 8 * + dup @ 5 + !
+            -1 i+!
+            i n u> not if break end
+        again
+    end
+end noinline
+
+# The bytes changed, and the memory cleared.
+[*] -> [*]
+word show
+    0 256 for i in mem i + u8@ 0 != + end puti 32 putc
+    mem 256 0 memset_bytes
+end
+
+word main
+    8 for n in
+        mem 128 + n up show
+        mem 128 + n up4 show
+        mem 128 + n down show
+        cr
+    end
+    0
+end

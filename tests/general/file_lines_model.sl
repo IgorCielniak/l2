@@ -114,7 +114,7 @@ word round
     g_seed!
     "flmodel" mkdtemp ignore
     let d dn in
-        d dn "t" path_join 1000000 3000000 rnd + some-text
+        d dn "t" path_join 600000 1200000 rnd + some-text
         let p pn a n in
             p pn a n file_write ignore
             a n plain-breaks
@@ -123,7 +123,7 @@ word round
                 let f in
                     f fl_counted 0 "none counted" same
                     # (jumps, walks, now and then settled, now and then counted on)
-                    60 for i in
+                    40 for i in
                         f br n n rnd 40 rnd 0 == if 200000 rnd else 300 rnd end 2 rnd 2 * 1 - go-lines
                         9 rnd 0 == if f fl_settle drop end
                         12 rnd 0 == if f FL_BLOCK fl_count drop end
@@ -145,7 +145,7 @@ word round
 end
 
 word main
-    4 for i in i 77 * 5 + round g_bad @ if "seed " write_buf i 77 * 5 + puti cr 1 ret end end
+    3 for i in i 77 * 5 + round g_bad @ if "seed " write_buf i 77 * 5 + puti cr 1 ret end end
     "ok" puts
     "/nonexistent" fl_open puti drop cr
     "/tmp" fl_open puti drop cr

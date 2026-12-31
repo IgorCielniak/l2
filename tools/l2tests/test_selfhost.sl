@@ -1427,7 +1427,10 @@ test "doc examples"
                 let p pn in
                     root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg p pn cmd_arg 60000 cmd_timeout run
                     code 0 == and-if
-                        scratch out "doc" 0 0 assemble-in
+                        scratch out "doc" 0
+                        # (the one library of the stdlib whose examples need another one)
+                        g_doc_texts @ i strlist_get "import password.sl" contains? if strlist_new "-l:libcrypto.so.3" strlist_push else 0 end
+                        assemble-in
                         dup 1 == if "nasm failed on a doc example:\n" err str_cat fail-test end
                         0 == if
                             root 2swap cmd-in "" cmd_stdin 30000 cmd_timeout run

@@ -170,6 +170,29 @@ test "attributes that are there or not"
     end
 end
 
+page counted(n:int, m:int)
+    <p class="{n 1 == if "one" elif n 2 == and-if m 5 < end if "two" elif n 3 == or-if m 9 == end if "three" else "more" end}">
+        {n 1 == and-if m 1 == end if}both{elif n 2 == or-if m 2 == end if}either{else}none{end}
+        {n and-if m 7 == end or-if n 9 == end if}odd{end}
+    </p>
+end
+
+[*, n:int, m:int | text:str] -> [*]
+word counted_is
+    256 strbuf_new let n m text:str sb in
+        n m sb counted
+        sb strbuf_str text assert-str=
+        sb strbuf_free
+    end
+end
+
+test "code whose conditions have ends of their own"
+    1 1 "<p class=\"one\">\nboth\n\n</p>" counted_is
+    2 0 "<p class=\"two\">\neither\n\n</p>" counted_is
+    4 7 "<p class=\"more\">\nnone\nodd\n</p>" counted_is
+    5 9 "<p class=\"three\">\nnone\n\n</p>" counted_is
+end
+
 test "a page that calls itself"
     64 strbuf_new let sb in
         2 sb tree

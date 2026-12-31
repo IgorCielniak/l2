@@ -913,7 +913,7 @@ compile-only
 
 # The blocks the language and its libraries have, by what opens and what ends one.
 [*] -> [* | names:any]
-word __ht-openers "if for while begin let match foreach range defer unless repeat arena-scope try" end
+word __ht-openers "if and-if or-if for while begin let match foreach range defer unless repeat arena-scope try" end
 compile-only
 
 # The code of a { } (toks, at the { tok).
@@ -929,10 +929,11 @@ word __ht-code
                 first "else elif catch finally" __ht-in? or-if last "=>" __ht-is? end let part in
                     0 0 let depth down in
                         # (an elif's if goes on with the block)
-                        first "elif" __ht-is? let chain in
+                        0 let chain in
                             n for i in
                                 toks i list-get token-lexeme let x in
-                                    x __ht-openers __ht-in? if
+                                    x "elif" __ht-is? if 1 chain!
+                                    elif x __ht-openers __ht-in? if
                                         chain x "if" __ht-is? and if 0 chain! else 1 depth+! end
                                     elif x "end again until" __ht-in? if
                                         depth 0 > if -1 depth+! else 1 down+! end

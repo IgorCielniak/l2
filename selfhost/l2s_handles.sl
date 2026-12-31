@@ -1741,18 +1741,42 @@ word b-tokenizer-run-read
     tok-count @ lex-state list-make
     let path txt tc c e l d mf t n tl out in
         txt str-text over + cur rot ! src-end swap ! lineno 1 ! mfloor mdepth @ !
-        begin
-            token
-            tok-len @ 0 == if
-                break
-            end
-            tok-value
-            let tv:TokenValue in
-                tv.origin.addr txt str-text drop path tok @ txt str-text drop - dup tok-len @ + text-origin !
-                0 tv.at!
-                out 3 tv list-push
-            end
-        again
+        # (the place reached, from token to token: the text is walked once,
+        # not from its start for each.  A part of a file's text has marks.)
+        txt str-text drop dup ow-marks not 0 1 1
+        let at walk off ln col in
+            begin
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                tok-value
+                let tv:TokenValue in
+                    # (a NUL ends the walk)
+                    off ln col
+                    let so sl sc in
+                        walk if
+                            at tok @ off ln col text-walk col! ln! off! at!
+                            off so! ln sl! col sc!
+                            at tok @ == walk!
+                        end
+                        walk if
+                            tok @ tok-len @ +
+                            let stop in
+                                at stop off ln col text-walk col! ln! off! at!
+                                at stop == walk!
+                            end
+                        end
+                        tv.origin.addr
+                        walk if path so sl sc off ln col origin-map
+                        else txt str-text drop path tok @ txt str-text drop - dup tok-len @ + text-origin end
+                    end
+                    !
+                    0 tv.at!
+                    out 3 tv list-push
+                end
+            again
+        end
         c e l d mf t n tl lex-leave
         tok-count tc !
         2 out cpush

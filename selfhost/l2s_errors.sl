@@ -1702,6 +1702,24 @@ end
 }
 ;
 
+# An origin: the file and its places.
+[*, path:ptr, so:int, sl:int, sc:int, eo:int, el:int | ec:int] -> [* | map:CtMap]
+word origin-map
+    let path so sl sc eo el ec in
+        map-make
+        let m in
+            m "path" 1 path map-sput
+            m "start" 0 so map-sput
+            m "end" 0 eo map-sput
+            m "start_line" 0 sl map-sput
+            m "start_column" 0 sc map-sput
+            m "end_line" 0 el map-sput
+            m "end_column" 0 ec map-sput
+            m
+        end
+    end
+end
+
 # The origin of bytes start to end of
 # the text (a NUL ends it; an alias's prefix put in it is not counted, as
 # the file has none).
@@ -1755,17 +1773,7 @@ word text-origin
             end
         end
         end
-        map-make
-        let m in
-            m "path" 1 path map-sput
-            m "start" 0 so map-sput
-            m "end" 0 eo map-sput
-            m "start_line" 0 sl map-sput
-            m "start_column" 0 sc map-sput
-            m "end_line" 0 el map-sput
-            m "end_column" 0 ec map-sput
-            m
-        end
+        path so sl sc eo el ec origin-map
     end
 end
 

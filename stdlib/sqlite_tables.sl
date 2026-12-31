@@ -836,10 +836,16 @@ compile-only
 # The struct's description, nil without one.
 [* | name:any] -> [* | type:any]
 word __st-struct
-    ct-program-types let name all in
-        all list-length for i in
-            all i list-get let t in
-                t "name" __st-get name string-equal? and-if t "form" __st-get "struct" string-equal? end if t ret end
+    let name in
+        # (all are made anew each time they are asked for: one is looked for once)
+        "sqlite-struct " name string-append let key in
+            key nil ct-store-get-or let known in known nil? not if known ret end end
+            ct-program-types let all in
+                all list-length for i in
+                    all i list-get let t in
+                        t "name" __st-get name string-equal? and-if t "form" __st-get "struct" string-equal? end if key t ct-store-set t ret end
+                    end
+                end
             end
         end
         nil

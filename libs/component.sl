@@ -592,9 +592,16 @@ compile-only
 # The description of the type of that name, nil without one.
 [* | name:any] -> [* | type:any]
 word __cp-type
-    ct-program-types let name all in
-        all list-length for i in
-            all i list-get let t in t "name" __cp-get name string-equal? if t ret end end
+    let name in
+        # (all are made anew each time they are asked for: one is looked for once)
+        name "int str bool float ptr" __cp-in? if nil ret end
+        "component-type " name string-append let key in
+            key nil ct-store-get-or let known in known nil? not if known ret end end
+            ct-program-types let all in
+                all list-length for i in
+                    all i list-get let t in t "name" __cp-get name string-equal? if key t ct-store-set t ret end end
+                end
+            end
         end
         nil
     end

@@ -41,7 +41,7 @@ a=0 b=1
 9 entries: Beta _x alpha alpha2 b.txt b10 b2 x/ zeta
 listdir failed: -20
 listdir failed: -2
-ok=0 len=-2 addr=0
+addr=0 len=-2 ok=0
 -2
 -2
 -22

@@ -25,9 +25,9 @@ struct FormatCall
     field cells int         # the cells the placeholders take (a string's %v
                             # two, once it is known to be one)
     field shown int         # how many %v
-    field args ptr          # with a %v: the arguments' letters (`*` too), a
-    field count int         # byte each, and their count
-    field kinds ptr         # each argument's kind (-1: not seen)
+    field args ptr          # the arguments' letters (`*` too), a byte each,
+    field count int         # and their count
+    field kinds ptr         # with a %v: each argument's kind (-1: not seen)
 end
 
 global fv-lit           # the string literal read last, its length, and the
@@ -163,10 +163,12 @@ word fv-call
                 # (the op is logged already)
                 lg-n @ LogOp.size - r.pos! kd-own @ r.own! cells r.cells! shown r.shown!
                 0 r.args! count r.count! 0 r.kinds!
-                shown if
+                count if
                     count halloc r.args!
-                    count 8 * halloc r.kinds!
                     r.lit@ 1 + r.lit_len@ 2 - r.args@ fv-scan 2drop drop
+                end
+                shown if
+                    count 8 * halloc r.kinds!
                     fv-nv fv-nv @ 1 + !
                     # (in a match's guard: no op of the log)
                     r.pos@ lg-guards >= if
@@ -264,11 +266,43 @@ word fv-effect
     end
 end
 
+# Tells of arguments whose kinds are none their placeholders print, the depth
+# being d.  (Two in the wrong order are one of these most of the time, and the
+# program would read a number as an address.)
+[*, op:LogOp, rec:FormatCall | d:int] -> [*]
+word fv-fits
+    let o r:FormatCall d in
+        -2 d+!
+        r.count@ let k in
+            while k do
+                -1 k+!
+                r.args@ k + u8@ let c in
+                    d c 's' == if 2 else 1 end - d!
+                    d kw@ let v in
+                        c match
+                            ['s'] => v K-PTR kc-fits? and-if d 1 + kw@ K-INT kc-fits? end
+                            ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] => v K-FLOAT kc-fits?
+                            # (an address may be printed as a number of any base)
+                            ['x' | 'X' | 'o' | 'b' | 'p'] => v kc-part-id K-FLOAT !=
+                            ['v'] => 1
+                            # (a Pid is a number too)
+                            [_] => v K-INT kc-fits? or-if v kc-part-id kc-root dup K-FLOAT != swap kd-form is? [2 | 5 | 6] not and end
+                        end not if
+                            o 40 c 's' == if v K-PTR kc-fits? if d 1 + kw@ else v end else v end c k 1 + kw-warn
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The kinds after such a call: what is below its cells stays, what it
 # leaves has its comment's.
-[*, rec:FormatCall, addr:ptr, n:int, d:int | nd:int] -> [*]
+[*, rec:FormatCall, addr:ptr, n:int, d:int, nd:int | op:LogOp] -> [*]
 word fv-called
-    let r a n d nd in
+    let r a n d nd o in
+        o r d fv-fits
         r a n fv-effect
         let takes gives in
             d takes - d nd kw-forget

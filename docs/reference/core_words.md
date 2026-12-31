@@ -289,6 +289,10 @@ known is an error at the `%v` (`format-kind-unknown`), and so is a type nothing 
 is an error too. In a format that is no literal, `%v` takes two cells, the value and the
 address of its show word: `p &Point.show fmt printf`.
 
+The kinds of the other values are checked as well: a number for `%s`, a text for `%d` or an
+integer for `%f` is told (`warning-kinds`), as two values in the wrong order are. An address may be
+printed by `%x`, `%p` and the like.
+
 The words of `fmt.sl` have this from their modifier `takes-format`, which a word of
 yours that hands its arguments on takes as well:
 

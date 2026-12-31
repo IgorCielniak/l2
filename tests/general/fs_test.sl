@@ -126,7 +126,7 @@ word main
             b bn listing
             "/nonexistent-dir-l2" listing
 
-            "/nonexistent-dir-l2/f" file_read "ok=%d len=%d addr=%d\n" printf
+            "/nonexistent-dir-l2/f" file_read "addr=%x len=%d ok=%d\n" printf
             "/nonexistent-dir-l2/f" "x" file_write puti cr
             "/nonexistent-dir-l2" file_size puti cr
 

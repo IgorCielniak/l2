@@ -261,3 +261,36 @@ end
         end
     end
 end
+
+test-each "values a format has no use for"
+    ( "n s \"%s %d\\n\" printf" "the 1st value of the format, for %s, is a text, but gets an int" )
+    ( "s n \"%d %s\\n\" printf" "the 2nd value of the format, for %s, is a text, but gets an int" )
+    ( "s n \"%d %s\\n\" printf" "the 1st value of the format, for %d, is a number, but gets a ptr" )
+    ( "n f \"%d %d\\n\" printf" "the 2nd value of the format, for %d, is a number, but gets a float" )
+    ( "n \"%.2f\\n\" printf" "the 1st value of the format, for %f, is a float, but gets an int" )
+    ( "f \"%x\\n\" printf" "the 1st value of the format, for %x, is a number, but gets a float" )
+    ( "n p s \"%d %d %s\\n\" sprintf str_free" "the 2nd value of the format, for %d, is a number, but gets a Point" )
+    let code_:str m:str in
+        "fits" "[*, n:int, s:str, f:float | p:Point] -> [*]\nword one\n    let n s:str f p in\n        " code_ str_cat "\n    end\nend\nword main 0 end\n" str_cat typed "-o prog" compile-src
+        err m assert-contains
+    end
+end
+
+test "values a format prints"
+    "good" "[*, n:int, s:str, f:float, p:Point, d:Fd, t:Tone | u:any] -> [*]
+word one
+    let n s:str f p d t u in
+        n s \"%d %s\\n\" printf
+        p n n f \"%p %x %c %.1f\\n\" sprintf str_free
+        d t \"%d %d\\n\" printf
+        u u \"%d %x\\n\" printf
+        n 0 == n \"%d %d\\n\" printf
+        5 s \"%*s\\n\" printf
+        5 s \"%.*s\\n\" printf
+        s.len n \"%d %d%%\\n\" printf
+    end
+end
+word main 0 end
+" typed "-W all -o prog" compile-src
+    err "of the format" assert-not-contains
+end

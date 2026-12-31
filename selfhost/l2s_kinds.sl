@@ -3135,7 +3135,7 @@ word kw-named
                 d 1 - kw@ let v in
                     v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
                 end
-                fv-n @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
+                fv-n @ if o kw-e @ fv-op dup if a n d nd o fv-called 1 ret end drop end
                 e kf-of
                 let sig in
                     sig 1 == if e d nd kw-unknown e d nd ko-called
@@ -4367,6 +4367,11 @@ word kw-tb-message
                     "address and value look swapped: " tb-append o kw-tb-op " takes [addr value], but gets " tb-append
                     x kw-tb-kind " and " tb-append y kw-tb-kind
                     o kw-tb-swapped
+                [40] =>
+                    o kw-tb-op ": the " tb-append z tb-dec z match [1] => "st" [2] => "nd" [3] => "rd" [_] => "th" end tb-append
+                    " value of the format, for %" tb-append y tb-byte ", is " tb-append
+                    y 's' == if "a text" elif y is? ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] if "a float" elif y 'c' == if "a character" else "a number" end tb-append
+                    ", but gets " tb-append x kw-tb-kind
                 [22] => o kw-tb-op " divides by 0: the program stops there (`0 as int` is not checked)" tb-append
                 [23] =>
                     o kw-tb-op " takes a number, and this is a text: its length is taken, its address stays on the stack" tb-append

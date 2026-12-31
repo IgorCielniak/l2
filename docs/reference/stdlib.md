@@ -34,6 +34,7 @@ effect.
 | `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
 | `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
+| `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -2085,6 +2086,67 @@ A `data-live` with an id that no page has, and a `data-on` without an id, are er
 A page can have a script of its own (`live.on("canvas.chart", (e) => ...)` runs for each such element, also
 one that comes later). The top of [stdlib/live_web.sl](../../stdlib/live_web.sl) has all of it, and
 [examples/web/repos.sl](../../examples/web/repos.sl) is a small site made with it.
+
+## Markdown (`markdown.sl`)
+
+`markdown_html` makes HTML of Markdown, safe to show on your site whoever wrote the text:
+
+```l2
+import stdlib.sl
+import str.sl
+import markdown.sl
+
+word main
+    "# Hello\n\nSome *text* <script>x()</script>and [a link](javascript:x)" 0 markdown_html
+    2dup write_buf str_free
+    0
+end
+```
+
+```output
+<h1 id="doc-hello">Hello</h1>
+<p>Some <em>text</em> and a link</p>
+```
+
+It reads CommonMark 0.31 and what GitHub adds: tables, `~~strikethrough~~`, task lists, bare
+`http://`, `https://` and `www.` addresses, and footnotes. In a page of html.sl the result
+stands as `{html raw-html}`.
+
+The second argument is 0 or a `Markdown`, a struct of options. A field left empty says nothing:
+
+| Field | What it says |
+|---|---|
+| `links str` | stands before the address of a file in the repository, in a link: `/igor/l2/blob/main/` |
+| `images str` | the same for images |
+| `folder str` | the folder of the text's file in the repository, `docs/en`: `guide.md` is looked for there, `/guide.md` in the first folder |
+| `code` | a word's address, `[*, code:str \| language:str] -> [* \| own html:str]`: it makes the HTML in the `<pre><code>` of a fenced code block. It has to escape the code (`html_text`), and may put spans in it; what it gives is not looked at again |
+
+```text
+Markdown.size alloc as Markdown let o:Markdown in
+    "/igor/l2/blob/main" o.links!  "/igor/l2/raw/main" o.images!  "docs" o.folder!
+    text o markdown_html        # [x](../a.md) goes to /igor/l2/blob/main/a.md
+end
+```
+
+`.` and `..` in such an address are resolved, also when they are written `%2e`, and it never leaves
+what stands before it. Without `links` and `images` these addresses stay as they are.
+
+What a text of a stranger cannot do, whatever the options:
+
+- **HTML.** Tags are never copied. These are made anew: `p div span br hr b i em strong s del ins
+  sub sup kbd code pre blockquote ul ol li table thead tbody tr th td h1`-`h6 a img details summary`,
+  with `align width height href src alt title open colspan rowspan` where they belong. `script` and
+  `style` are left out with what is in them, and so are comments, `picture` and `source`, and a tag
+  where it cannot stand. Other tags are shown as text.
+- **The page around it.** Each element that is opened is closed, in its order, and an end
+  tag without its start tag is left out.
+- **Addresses.** They are `http`, `https`, `mailto` or without a scheme. Of a link with another one its text is
+  left, of an image its alt text. Links to other sites have `rel="nofollow noopener"`.
+- **Ids.** A heading's is `doc-` and its text as GitHub writes it (`doc-hello-world`, `doc-hello-world-1`
+  for the second one), a link to `#hello-world` goes there, and so does one to `x.md#hello-world`. The classes are
+  `language-NAME` of code and `task` of a task's `li`.
+- **Time.** It grows with the text's length only, and so does the HTML. Quotes and lists, tags,
+  and emphasis can each be 100 deep; what is deeper is text, or has no element.
 
 ## Structs of arrays (`soa.sl`)
 

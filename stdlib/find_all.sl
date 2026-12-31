@@ -62,6 +62,7 @@ import linedit.sl
 import linux.sl
 import live_web.sl
 import log.sl
+import markdown.sl
 import math.sl
 import mem.sl
 import meta.sl

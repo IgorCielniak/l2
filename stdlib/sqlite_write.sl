@@ -94,7 +94,7 @@ struct _SqWriter
     field db Sqlite*
     field open i64              # 1: in a transaction
     field changing i64          # 1: in the middle of a change
-    field broken i64            # 1: one failed there: only sq_rollback helps
+    field broken i64            # 1: one failed there: only sq_rollback helps; 2: a transaction in it was left
     field schema i64            # 1: the tables are others than before
     field unsynced i64          # 1: do not wait for the disk; 2: not for the journal's end
     field pages i64             # the file's before the transaction
@@ -2535,10 +2535,10 @@ word sq_commit
     let db:Sqlite in
         db __sq_writer let w:_SqWriter in
             w.open@ not if db.path@ SQ_MISUSE "sq_commit without sq_begin" str_copy _sq_fail end
-            w.broken@ if
+            w.broken@ if w.broken@ 2 == let left in
                 db sq_rollback
-                db.path@ SQ_MISUSE "a change failed in the middle: the transaction is undone" str_copy _sq_fail
-            end
+                db.path@ SQ_MISUSE left if "an sq-transaction in this one was left before its end: all of it is undone" else "a change failed in the middle: the transaction is undone" end str_copy _sq_fail
+            end end
             w __sq_unchanged? if db sq_rollback ret end
             db.head.addr 24 + be32@ 1 + 0xffffffff band let change in
                 db 24 change __sq_head_put  db 92 change __sq_head_put  db 96 _SQ_VERSION __sq_head_put
@@ -3787,24 +3787,38 @@ word sq-update ct-parser-current 1 __sq-row end
 immediate
 compile-only
 
-# A transaction's block is left: undone when it did not come to its end.
-[* | db:Sqlite] -> [*]
-word _sq_scope_end
+# A transaction's block begins: 1 when it is in another one, whose part it is then.
+[* | db:Sqlite] -> [* | inner:int]
+word _sq_scope_begin
     let db:Sqlite in
-        db.writer@ if db.writer@ as _SqWriter let w:_SqWriter in w.open@ if db sq_rollback end end end
+        db.writer@ if db.writer@ as _SqWriter _SqWriter.open@ if 1 ret end end
+        db sq_begin 0
+    end
+end
+
+# It is left; inner is 2 when it was an inner one that came to its end.  Else it is undone, and with
+# an inner one all of the outer one will be.
+[*, db:Sqlite | inner:int] -> [*]
+word _sq_scope_end
+    let db:Sqlite inner in
+        db.writer@ 0 == inner 2 == or if ret end
+        db.writer@ as _SqWriter let w:_SqWriter in
+            w.open@ if inner if 2 w.broken! else db sq_rollback end end
+        end
     end
 end
 
 # `db sq-transaction BODY end`: what BODY writes is in the file as a whole
 # when it comes to its end.  When it is left before, by ret, break or a throw,
-# nothing of it is.
+# nothing of it is.  One in another, in a word that BODY calls for instance, is a part of
+# that one: it is in the file when the outer one is.
 [*] -> [*]
 word sq-transaction
     ct-parser-collect-block not if drop "[sq-transaction-invalid] 'sq-transaction' without 'end'" ct-parser-error end
     let body in
-        `let __sq_tx:Sqlite in __sq_tx sq_begin defer __sq_tx _sq_scope_end end` emit
+        `dup _sq_scope_begin let __sq_tx:Sqlite __sq_inner in defer __sq_tx __sq_inner _sq_scope_end end` emit
         body list>syntax emit
-        `__sq_tx sq_commit end` emit
+        `__sq_inner if 2 __sq_inner! else __sq_tx sq_commit end end` emit
     end
 end
 immediate

@@ -803,6 +803,38 @@ word left-by-ret
     end
 end
 
+[*, db:Sqlite | n:int] -> [*]
+word put-in-one
+    let db:Sqlite n in
+        db sq-transaction
+            db "t" sq-insert a:int in n end drop
+            n 5 == if ret end
+            n 6 == if 66 throw end
+        end
+    end
+end
+
+test "a transaction in another is a part of it"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(a)" sq_define drop
+        db sq-transaction db 1 put-in-one db 2 put-in-one db "t" rows-of "2\n1|1\n2|2\n" assert-str= end
+        db "t" rows-of "2\n1|1\n2|2\n" assert-str=
+        # the outer one is left
+        0 try db sq-transaction db 3 put-in-one 77 throw end catch caught end 77 assert=
+        db "t" rows-of "2\n1|1\n2|2\n" assert-str=
+        # an inner one is left: by a throw that goes on, by one that is caught, by ret
+        0 try db sq-transaction db 6 put-in-one end catch caught end 66 assert=
+        0 try db sq-transaction try db 6 put-in-one catch caught drop end end catch caught end SQ_MISUSE assert=
+        0 try db sq-transaction db 5 put-in-one end catch caught end SQ_MISUSE assert=
+        db "t" rows-of "2\n1|1\n2|2\n" assert-str=
+        # in one that was begun by hand
+        db sq_begin db 4 put-in-one db sq_rollback
+        db sq_begin db 4 put-in-one db sq_commit
+        db "t" rows-of "3\n1|1\n2|2\n3|4\n" assert-str=
+        db sq_close
+    end
+end
+
 test "a transaction is there as a whole or not at all"
     "a.db" made let db:Sqlite in
         db "CREATE TABLE t(a)" sq_define drop

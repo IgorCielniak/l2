@@ -1226,7 +1226,7 @@ takes and gives back the lock: 4 times as long, about what single statements tak
 | `db "t" sq-insert a:int b:str in 5 "x" end` | a new row; leaves its rowid. Columns not named get their default |
 | `db "t" 7 sq-update b:str in "y" end` | changes columns of the row with the rowid 7; 0: there is none |
 | `db "t" 7 sq_delete` | deletes it; 0: there is none |
-| `db sq-transaction ... end` | the changes in it are in the file together, or none |
+| `db sq-transaction ... end` | the changes in it are in the file together, or none; one in another is a part of that one |
 | `db "t" sq_drop_table`, `db "i" sq_drop_index` | take one out |
 | `db "copy.db" sq_backup` | copies the whole file as it is now, while the program and others use it |
 | `db "t" "about TEXT NOT NULL DEFAULT ''" sq_add_column` | a new last column; the rows that are there have its default |

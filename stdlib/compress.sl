@@ -463,6 +463,37 @@ word __inflate
     end
 end
 
+# Such a message decoded: all of the data, whichever blocks it says are the last.  0: it is
+# malformed, -1: it stands for more than most bytes.
+[*, addr:ptr, len:int | most:int] -> [*, own addr:ptr, len:int | ok:int]
+word _inflate_message
+    __INF_SIZE halloc dup __INF_SIZE memzero let a n most s in
+        s a ! s 8 + n ! s __INF_MOST + most !
+        n 3 * 64 + __cz_new s 40 + swap !
+        begin
+            s 1 __inf_bits s 2 __inf_bits
+            let last type in
+                type 0 == if s __inf_stored
+                elif type 1 == if s __inf_fixed
+                elif type 2 == if s __inf_dynamic
+                else 0 end
+                s 48 + @ not and
+                s 40 + @ strbuf_len let ok size in
+                    ok not size most > or if
+                        s 40 + @ __cz_free s hfree
+                        0 0 size most > if -1 else 0 end ret
+                    end
+                end
+                # (after a last one the next begins with a byte of its own)
+                last if s 24 + 0 ! s 32 + 0 ! end
+            end
+            s 16 + @ n == s 32 + @ 0 == and if break end
+        again
+        s 40 + @ __cz_text 1
+        s hfree
+    end
+end
+
 # Raw DEFLATE data decoded, as a new string (free it with str_free); 0 0 0
 # for data that is cut short or malformed.
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
@@ -943,6 +974,7 @@ struct __DefSeen
     field fours ptr
     field before ptr
     field shift i64
+    field far i64               # how far back a match may be, 32767 at the most
 end
 
 # How many bytes (at most max) are the same at both.
@@ -987,7 +1019,7 @@ word __def_find
             w a i __def_note
             best most >= if 2drop 0 0 ret end
             best __DEF_GOOD >= if __DEF_CHAIN 4 / else __DEF_CHAIN end
-            0 a i + w.before@ i 32767 - 0 max
+            0 a i + w.before@ i w.far@ - 0 max
             let three at tries dist here before oldest in
                 # (three bytes from far away take more bits than they save)
                 best 3 < and-if three oldest > end and-if i three - 4096 < end and-if a three + 1 - u32@ here u32@ bxor 16777215 band 0 == end if
@@ -1029,11 +1061,13 @@ word __def_put
     end
 end
 
-# The bytes as raw DEFLATE data at the end of sb.
-[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
-word __deflate_onto
+# The bytes as raw DEFLATE data at the end of sb, with matches that are at most so far away.
+# last 0: more is to follow, what is there ends with an empty stored block.
+[*, sb:ptr, addr:ptr, len:int, far:int | last:bool] -> [* | sb:ptr]
+word __deflate_far
     __DEF_SIZE halloc __DEF_BLOCK 8 * halloc __DefSeen.size halloc as __DefSeen 0 0 0 0 0 0
-    let sb a n s syms w:__DefSeen i from l d found alone in
+    let sb a n far last s syms w:__DefSeen i from l d found alone in
+        far w.far!
         n 1 bor ilog2 1 + 8 max 15 min let bits in
             32 bits - w.shift!
             4 bits shl let size in
@@ -1070,12 +1104,21 @@ word __deflate_onto
             end
             s __DEF_N + @ __DEF_BLOCK 1 - >= i n < and if s a from + i from - 0 __def_block i from! end
         end
-        s a from + n from - 1 __def_block
+        s a from + n from - last __def_block
+        last not if s 0 as ptr 0 0 __def_stored end
         s __def_align
         s @
         s hfree syms hfree w.threes@ hfree w.fours@ hfree w.before@ hfree w hfree
     end
 end
+
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
+word __deflate_onto 32767 1 __deflate_far end
+
+# A message as a WebSocket has it (web/websocket.sl): raw DEFLATE data that does not end, so
+# its last four bytes are always 00 00 ff ff; matches are at most 2 to the `bits` bytes away.
+[*, sb:ptr, addr:ptr, len:int | bits:int] -> [* | sb:ptr]
+word _deflate_message 1 swap shl 32767 min 0 __deflate_far end
 
 # The bytes as raw DEFLATE data, a new string (free it with str_free).
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]

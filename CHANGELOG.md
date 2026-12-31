@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `web/websocket.sl` compresses messages (permessage-deflate), and refuses text that cannot become UTF-8 at once, not at its end; it passes all cases of the Autobahn test suite. str.sl has `utf8_whole`, for text that comes in pieces.
 - `web/server.sl` is as fast as nginx or faster, in what it takes of the processor for each request: files that are asked for again, HTTP/2, large files, new connections with and without TLS, thousands of clients at once. A connection that waits for its next request keeps no buffers; workers share new connections evenly, and TLS sessions. async.sl has `await_drained` for a descriptor that has no more now, and `await_shared` for a listening socket of several processes. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-and-packed-answers).
 - The library has folders, and `libs/` is gone: `import lang/enum.sl`, `import web/server.sl`, `import tui/tui.sl`, `import sqlite/sqlite.sl`. `str.sl`, `fs.sl`, `json.sl` and others that many programs use are where they were. `l2 migrate --rule folders --write .` changes a program's imports. The C header and the Python module are in `bindings/`. See [docs/tools.md](docs/tools.md#the-librarys-folders).
 - `s.tags[]@` and `s.tags[]!` are errors that name the right form, `s.tags@[]`: they read or wrote 8 bytes whatever the element's size was.

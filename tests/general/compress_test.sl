@@ -57,6 +57,30 @@ word filled
     end
 end
 
+# Text whose parts come again 1000 bytes later: a message that may look so far back is short.
+# Its last four bytes are always the same, and one after another is a message too.
+[*] -> [*]
+word messages
+    20 1000 * alloc 64 strbuf_new let p sb in
+        20000 for i in p i + i 1000 % dup * 7 / 255 band u8! end
+        8 16 range bits in
+            sb strbuf_reset p 20000 bits _deflate_message drop
+            bits puti ": " write_buf sb strbuf_len puti
+            sb strbuf_data sb strbuf_len + 4 - u32@ 0xffff0000 == if " " else " a wrong end " end write_buf
+            sb strbuf_str 20000 _inflate_message let text:str ok in
+                ok 1 == and-if text p 20000 streq end if "same" else "different" end write_buf " " write_buf
+                text str_free
+            end
+            sb strbuf_str 19999 _inflate_message puti 2drop cr
+        end
+        # (one that says it is the last is none for this: what follows is read on)
+        sb strbuf_reset "\x4b\x04\x00" strbuf_append "\x4b\x04\x00" strbuf_append "\x00\x00\x00\xff\xff" strbuf_append strbuf_str 100 _inflate_message puti " " write_buf 2dup puts str_free
+        "\x4a\x4c\x4a\x06\x00" 100 _inflate_message puti cr 2drop
+        "" 100 _inflate_message puti cr 2drop
+        p 20000 free sb strbuf_free
+    end
+end
+
 word main
     "raw stored" "010e00f1ff68656c6c6f2c2073746f7265640a" &inflate t
     "raw fixed" "4b4c4a4e44425c00" &inflate t
@@ -92,6 +116,7 @@ word main
     "few values" 100000 q( drop 5 below dup * ) filled
     # (code lengths that would be longer than 15 bits)
     "skewed" 150000 q( drop 0 while 2 below 0 == over 40 < and do 1 + end ) filled
+    messages
     g_mt @ mt_free
     0
 end

@@ -7,13 +7,15 @@
 #   81 *70000         so many times 'x'
 #   ! #0a0b           no frame, just bytes
 #   N* ...            N times the same
+#   c1 ~abc           these characters, compressed; c1 ~*70000: so many times 'x'
 #
 # and what comes back: `1=abc` the kind and the text (`1*70000` of a long one of 'x'), `8=1000 why`
-# a goodbye, `closed`.
+# a goodbye, `closed`.  `~1=abc` was compressed.
 import stdlib.sl
 import web/server.sl
 import web/websocket.sl
 import encoding.sl
+import compress.sl
 import process.sl
 import lang/quot.sl
 import taskgroup.sl
@@ -170,7 +172,18 @@ word look
                 len 126 == if n 4 < if 0 ret end p 2 + be16@ len! 4 used!
                 elif len 127 == if n 10 < if 0 ret end p 2 + be64@ len! 10 used! end
                 n used len + < if 0 ret end
-                c p u8@ 15 band p used + len came
+                p u8@ 0x40 band if
+                    # (a compressed one: `~1=text`)
+                    64 strbuf_new p used + len strbuf_append "\x00\x00\xff\xff" strbuf_append let sb in
+                        sb strbuf_str 10000000 _inflate_message 1 assert= let text:str in
+                            c.told@ strbuf_len if c.told@ " " strbuf_append drop end
+                            c.told@ "~" strbuf_append p u8@ 15 band strbuf_append_int
+                            text.len 40 > if "*" strbuf_append text.len strbuf_append_int else "=" strbuf_append text strbuf_append end drop
+                            text str_free
+                        end
+                        sb strbuf_free
+                    end
+                else c p u8@ 15 band p used + len came end
                 c.at@ used + len + c.at!
                 1
             end
@@ -229,9 +242,13 @@ word head_of
     end
 end
 
+# (what the client offers, a header's line or more)
+global the_offer
+global the_offer_len
+
 [*] -> [* | c:Client]
 word client_new
-    256 strbuf_new "GET /talk HTTP/1.1\r\n" strbuf_append HELLO strbuf_append "\r\n" strbuf_append let sb in
+    256 strbuf_new "GET /talk HTTP/1.1\r\n" strbuf_append HELLO strbuf_append the_offer @ as ptr the_offer_len @ strbuf_append "\r\n" strbuf_append let sb in
         defer sb strbuf_free end
         sb strbuf_str client_with let c:Client in
             c head_of "HTTP/1.1 101 " starts_with? assert-true
@@ -259,6 +276,12 @@ word frame+
                     line.ptr 1 + line.len 1 - let text:str in
                         line.ptr u8@ '=' == if body text strbuf_append drop end
                         line.ptr u8@ '*' == if text parse_int drop for body 'x' strbuf_append_char drop end end
+                        line.ptr u8@ '~' == if
+                            text "*" starts_with? if
+                                text.ptr 1 + text.len 1 - parse_int drop let many in many alloc many let long:str in long 'x' memset body long 15 _deflate_message drop long free end end
+                            else body text 15 _deflate_message drop end
+                            body 8 + -4 +!
+                        end
                         line.ptr u8@ '#' == if text from_hex let raw:str ok in body raw strbuf_append drop raw str_free end end
                     end
                 end
@@ -471,6 +494,73 @@ test "the server ends: everyone is told"
         the_pid @ as Pid SIGTERM kill ignore
         c "closed" 5000 listen
         c.told@ strbuf_str "1=a 8=1001 The server ends. closed" assert-str=
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Compressed messages
+# ---------------------------------------------------------------------------
+
+[* | offer:str] -> [*]
+word offering the_offer_len! the_offer! end
+
+test-each "compressed messages, both ways"
+    # (a short one goes back as it is)
+    ( "c1 ~hello" "1=hello 8=1000 closed" )
+    ( "c1 ~*300;c2 ~*70000;c1 ~*200000" "~1*300 ~2*70000 ~1*200000 8=1000 closed" )
+    ( "81 *300;81 *199" "~1*300 1*199 8=1000 closed" )
+    ( "c1 #00" "1= 8=1000 closed" )
+    # (in parts, only the first one says it)
+    ( "41 #4a;89 =p;00 #4c4a;80 #0600" "10=p 1=abc 8=1000 closed" )
+    ( "41 #4a;c0 #4c4a0600" "8=1002 a frame with an extension's bits closed" )
+    ( "c9 =p" "8=1002 a frame with an extension's bits closed" )
+    ( "a1 =a" "8=1002 a frame with an extension's bits closed" )
+    ( "e1 =a" "8=1002 a frame with an extension's bits closed" )
+    # (broken, no UTF-8, and few bytes that stand for more than is allowed)
+    ( "c1 #ffff" "8=1007 a compressed message that is broken closed" )
+    ( "c1 #fa0f00" "8=1007 a text that is not UTF-8 closed" )
+    ( "c1 ~*200001" "8=1009 The message is too long. closed" )
+    ( "c1 ~*9000000" "8=1009 The message is too long. closed" )
+    let lines:str want:str in
+        "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n" offering
+        lines asked want told_is
+        "" offering
+    end
+end
+
+test-each "what is agreed on"
+    ( "permessage-deflate" "" )
+    ( "permessage-deflate; client_max_window_bits" "" )
+    ( "permessage-deflate; server_no_context_takeover; client_no_context_takeover; client_max_window_bits=9" "" )
+    ( "permessage-deflate; server_max_window_bits=10" "; server_max_window_bits=10" )
+    ( "permessage-deflate; server_max_window_bits=\"8\"" "; server_max_window_bits=8" )
+    ( "permessage-deflate; server_max_window_bits=15" "" )
+    # (the first that we can keep to)
+    ( "x-other, permessage-deflate; new=1, permessage-deflate; server_max_window_bits=9, permessage-deflate" "; server_max_window_bits=9" )
+    ( "permessage-deflate; server_max_window_bits=7" "none" )
+    ( "permessage-deflate; server_max_window_bits=16" "none" )
+    ( "permessage-deflate; server_max_window_bits=09" "none" )
+    ( "permessage-deflate; server_max_window_bits" "none" )
+    ( "permessage-deflate; server_no_context_takeover=1" "none" )
+    ( "permessage-deflate; server_no_context_takeover; server_no_context_takeover" "none" )
+    ( "permessage-deflate; client_max_window_bits=x" "none" )
+    ( "x-webkit-deflate-frame" "none" )
+    let offer:str want:str in
+        1024 strbuf_new "GET /talk HTTP/1.1\r\n" strbuf_append HELLO strbuf_append "Sec-WebSocket-Extensions: " strbuf_append offer strbuf_append "\r\n\r\n" strbuf_append let sb in
+            defer sb strbuf_free end
+            sb strbuf_str client_with let c:Client in
+                defer c client_free end
+                c head_of let got:str in
+                    got "\r\nSec-WebSocket-Extensions: " index_of let at in
+                        want "none" streq if at -1 assert=
+                        else
+                            sb strbuf_reset "permessage-deflate; server_no_context_takeover; client_no_context_takeover" strbuf_append want strbuf_append drop
+                            got.ptr at + 28 + got.len at - 28 - '\r' cut_char 2drop sb strbuf_str assert-str=
+                        end
+                    end
+                end
+            end
+        end
     end
 end
 

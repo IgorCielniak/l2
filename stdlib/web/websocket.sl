@@ -28,7 +28,11 @@
 # a connection that is gone without a word is noticed, and one that is only quiet stays.
 #
 # It is for HTTP/1.1, which is what browsers use for it, whatever else they speak with the
-# server.  No extensions (compression) are used.
+# server.
+#
+# Messages of pack_from bytes and more are sent compressed when the browser can read that
+# (permessage-deflate, RFC 7692), and compressed ones are read.  Each is for itself, so a
+# connection keeps no memory for that.
 
 import ../stdlib.sl
 import server.sl
@@ -40,6 +44,7 @@ import ../except.sl
 import ../encoding.sl
 import ../hash.sl
 import ../net.sl
+import ../compress.sl
 import ../lang/quot.sl
 import ../lang/short_circuit.sl
 
@@ -59,6 +64,7 @@ struct WebSocket
     field ask_ms i64                # the other side is asked when it was quiet for that long (30 s)
     field behind_most i64           # bytes that may wait to be sent by this task (4 MiB): one
                                     # that takes them too slowly is disconnected
+    field pack_from i64             # a message of so many bytes is sent compressed (200); WS_NEVER: none
     field code i64                  # why it was closed: 1000 and up, 1006: without a word
     field reason str                # and what was said to it
     field data ptr                  # the program's own
@@ -74,6 +80,9 @@ struct WebSocket
     field control u8 128            # and a control frame's text
     field control_len i64
     field kind i64                  # the message's opcode, 0: none has begun
+    field pack_bits i64             # how far back a compressed message may look, as a power of 2;
+                                    # 0: none was agreed on
+    field packed bool               # the message is compressed
     field good i64                  # so many of its bytes are known to be UTF-8, when it is text
     # the frame whose text is being read
     field inside bool
@@ -89,6 +98,12 @@ const __WS_BINARY 2
 const __WS_CLOSE 8
 const __WS_PING 9
 const __WS_PONG 10
+
+# In a frame's first byte: its message is compressed.
+const __WS_PACKED 0x40
+
+# For pack_from.
+const WS_NEVER 0x7fffffffffffffff
 
 # How much is sent, or read into a message, at once.
 const __WS_PIECE 65536
@@ -167,14 +182,30 @@ word __ws_say
     end
 end
 
+# A message, compressed when that was agreed on and makes it shorter.
+[*, w:WebSocket, op:int | text:str] -> [*]
+word __ws_message
+    let w:WebSocket op text:str in
+        w.closed@ if ret end
+        w.pack_bits@ 0 != text.len w.pack_from@ >= and if
+            text.len 2 / 64 + strbuf_new text w.pack_bits@ _deflate_message let sb in
+                defer sb strbuf_free end
+                # (its last four bytes are known to the other side)
+                sb strbuf_len 4 - text.len < if w op __WS_PACKED bor sb strbuf_data sb strbuf_len 4 - __ws_say ret end
+            end
+        end
+        w op text __ws_say
+    end
+end
+
 # Sends a message of text, which has to be UTF-8.  It is copied.  After the end nothing
 # is sent, and nothing said about that: ws_next tells it.
 [*, w:WebSocket | text:str] -> [*]
-word ws_send let w:WebSocket text:str in w __WS_TEXT text __ws_say end end
+word ws_send let w:WebSocket text:str in w __WS_TEXT text __ws_message end end
 
 # Sends a message of bytes.
 [*, w:WebSocket | bytes:str] -> [*]
-word ws_send_bytes let w:WebSocket text:str in w __WS_BINARY text __ws_say end end
+word ws_send_bytes let w:WebSocket text:str in w __WS_BINARY text __ws_message end end
 
 # Ends it: the code (1000: all is well; 4000 to 4999: the program's own) and a reason of
 # 123 bytes at the most are told to the other side.  What was sent before still arrives.
@@ -239,7 +270,12 @@ word __ws_head
             c.room@ c.start@ + c.have@ c.start@ - let p n in
                 n 2 < if -1 0 ret end
                 p u8@ dup 15 band swap 128 band 0 !=  p 1 + u8@ 127 band  2 let op last len used in
-                    p u8@ 0x70 band if w 1002 "a frame with an extension's bits" __ws_wrong 0 ret end
+                    # (that a message is compressed is said in its first frame)
+                    p u8@ 0x70 band let bits in
+                        bits __WS_PACKED == w.pack_bits@ 0 != and op __WS_TEXT == op __WS_BINARY == or and bits 0 == or not if
+                            w 1002 "a frame with an extension's bits" __ws_wrong 0 ret
+                        end
+                    end
                     p 1 + u8@ 128 band 0 == if w 1002 "a frame without a mask" __ws_wrong 0 ret end
                     op 8 >= if
                         op __WS_PONG > if w 1002 "a frame of an unknown kind" __ws_wrong 0 ret end
@@ -257,7 +293,7 @@ word __ws_head
                     end
                     n used 4 + < if -1 0 ret end
                     op 8 < if
-                        op __WS_MORE != if w.message@ strbuf_reset drop op w.kind! 0 w.good! end
+                        op __WS_MORE != if w.message@ strbuf_reset drop op w.kind! 0 w.good! p u8@ __WS_PACKED band 0 != w.packed! end
                         # (len may be anything: no sum of it)
                         len w.most@ w.message@ strbuf_len - > if w 1009 "The message is too long." __ws_wrong 0 ret end
                     else 0 w.control_len! end
@@ -305,7 +341,7 @@ end
 [* | w:WebSocket] -> [* | bool]
 word __ws_text?
     let w:WebSocket in
-        w.kind@ __WS_TEXT != if 1 ret end
+        w.kind@ __WS_TEXT != w.packed@ or if 1 ret end
         w.message@ strbuf_data w.good@ + w.message@ strbuf_len w.good@ - utf8_whole let n in
             n 0 < if 0 else w.good@ n + w.good! 1 end
         end
@@ -314,6 +350,21 @@ end
 
 [* | w:WebSocket] -> [* | what:int]
 word __ws_no_text 1007 "a text that is not UTF-8" __ws_wrong end
+
+# The message is whole: what it is when it is no longer compressed.  -1, or one of WsEvent.
+[* | w:WebSocket] -> [* | what:int]
+word __ws_unpack
+    let w:WebSocket in
+        0 w.packed!
+        w.message@ "\x00\x00\xff\xff" strbuf_append strbuf_str w.most@ _inflate_message let text:str ok in
+            ok 0 < if w 1009 "The message is too long." __ws_wrong ret end
+            ok not if w 1007 "a compressed message that is broken" __ws_wrong ret end
+            w.message@ strbuf_reset text strbuf_append drop
+            text str_free
+        end
+        -1
+    end
+end
 
 # A whole frame is there.
 [* | w:WebSocket] -> [* | what:int]
@@ -326,6 +377,7 @@ word __ws_frame
             op __WS_PONG == if -1 ret end
         end
         w.last@ not if -1 ret end
+        w.packed@ if w __ws_unpack dup 0 >= if ret end drop w __ws_text? not if w __ws_no_text ret end end
         w.kind@ 0 w.kind! __WS_BINARY == if WsEvent.binary as int ret end
         w.good@ w.message@ strbuf_len != if w __ws_no_text ret end
         WsEvent.text as int
@@ -479,16 +531,81 @@ word ws_accept_key
 end
 
 # The answer's head goes out: 0 when the client is gone.
-[*, x:HttpExchange | key:str] -> [* | ok:bool]
+[*, x:HttpExchange, key:str | pack_bits:int] -> [* | ok:bool]
 word __ws_begin
-    let x:HttpExchange key:str in
+    let x:HttpExchange key:str pack_bits in
         key ws_accept_key 512 strbuf_new let accept:str sb in
             defer accept str_free sb strbuf_free end
             sb "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " strbuf_append
             accept strbuf_append "\r\n" strbuf_append
+            pack_bits if
+                "Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover" strbuf_append
+                pack_bits 15 < if "; server_max_window_bits=" strbuf_append pack_bits strbuf_append_int end
+                "\r\n" strbuf_append
+            end
             x.headers@ strbuf_str strbuf_append "\r\n" strbuf_append drop
             x.conn@ sb strbuf_str _http_conn_write
         end
+    end
+end
+
+# A number of bits as an offer has it, 8 to 15; 0: it is none.
+[* | s:str] -> [* | bits:int]
+word __ws_bits
+    let s:str in
+        s "\"" starts_with? s "\"" ends_with? and s.len 2 > and if s.ptr 1 + s.len 2 - s! end
+        s.len 2 > if 0 ret end
+        s parse_int swap let ok n in
+            ok n 8 >= and n 15 <= and s.ptr u8@ '0' != and if n else 0 end
+        end
+    end
+end
+
+# One offer of the client: how far back what we compress may look, 0 when it is not for us.
+[* | offer:str] -> [* | bits:int]
+word __ws_offer
+    15 0 let offer:str bits seen in
+        offer ';' cut_char offer! trim "permessage-deflate" streq_ci not if 0 ret end
+        while offer.len do
+            offer ';' cut_char offer! trim '=' cut_char trim 2swap trim 2swap let name:str value:str in
+                name match
+                    ["server_no_context_takeover"] => 1
+                    ["client_no_context_takeover"] => 2
+                    ["server_max_window_bits"] => 4
+                    ["client_max_window_bits"] => 8
+                    [_] => 0
+                end let one in
+                    # (one that nobody knows, or that is there twice)
+                    one 0 == seen one band 0 != or if 0 ret end
+                    one seen bor seen!
+                    one 4 < if value.len if 0 ret end
+                    elif one 4 == value.len 0 != or if
+                        value __ws_bits dup 0 == if ret end
+                        one 4 == if bits! else drop end
+                    end
+                end
+            end
+        end
+        bits
+    end
+end
+
+# The first of the client's offers that we can keep to, 0: there is none.
+[* | h:HttpHead] -> [* | bits:int]
+word __ws_offers
+    let h:HttpHead in
+        h.count@ for i in
+            i h.fields[] let f:HttpField in
+                f.name@ "Sec-WebSocket-Extensions" streq_ci if
+                    f.value@ let rest:str in
+                        while rest.len do
+                            rest ',' cut_char rest! __ws_offer dup if ret end drop
+                        end
+                    end
+                end
+            end
+        end
+        0
     end
 end
 
@@ -498,7 +615,7 @@ end
 # such as the Sec-WebSocket-Protocol that was chosen from those the client offers.
 [*, x:HttpExchange | run:ptr(WebSocket -> )] -> [*]
 word ws_serve
-    let x:HttpExchange run in
+    0 let x:HttpExchange run pack_bits in
         x.head@ let h:HttpHead in
             h "Upgrade" "websocket" http_head_lists? h "Connection" "upgrade" http_head_lists? and
             h.minor@ 1 == and x.conn@ HttpConn.parent@ 0 == and not if
@@ -507,6 +624,7 @@ word ws_serve
             end
             h.method@ "GET" streq not x.left@ 0 != or if 400 http_refuse end
             x "Sec-WebSocket-Version" req_field drop "13" streq not if x 426 "Sec-WebSocket-Version" "13" __ws_refuse end
+            h __ws_offers pack_bits!
             x "Sec-WebSocket-Key" req_field drop let key:str in
                 key base64_decode let bytes:str ok in
                     bytes str_free
@@ -514,13 +632,13 @@ word ws_serve
                 end
                 x req_foreign? if 403 http_refuse end
                 HttpAnswer.sent x.answer!  101 x.status!  0 x.keep!
-                x key __ws_begin not if 0 http_refuse end
+                x key pack_bits __ws_begin not if 0 http_refuse end
             end
         end
         WebSocket.size halloc as WebSocket let w:WebSocket in
             w WebSocket.size memzero
             x w.exchange!
-            http_server HttpServer.body_most@ w.most!  30000 w.ask_ms!  4194304 w.behind_most!
+            http_server HttpServer.body_most@ w.most!  30000 w.ask_ms!  4194304 w.behind_most!  200 w.pack_from!  pack_bits w.pack_bits!
             "" w.reason!
             256 strbuf_new w.out!  256 strbuf_new w.going!  256 strbuf_new w.message!
             __ws_now w.heard!

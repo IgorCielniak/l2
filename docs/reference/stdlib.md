@@ -2062,7 +2062,11 @@ What can be set in the word, before its first `ws_next`: `w.most` (bytes of a me
 `body_most`), `w.quiet_ms` (`ws_next` returns `quiet` after that; 0: never), `w.ask_ms` (after 30
 seconds without a word the other side is asked whether it is there; without an answer in as long
 again the connection is over), `w.behind_most` (4 MB: a client that takes what other tasks send
-more slowly than that is disconnected).
+more slowly than that is disconnected), `w.pack_from`.
+
+Messages of `w.pack_from` bytes and more (200) are sent compressed when the browser can read that and
+they get shorter (permessage-deflate); `WS_NEVER` sends none so. Each message is compressed by itself, so
+a waiting connection keeps no memory for it. `w.most` holds for what a compressed message stands for.
 
 After `closed`, `w.code` says why: 1006 stands for a client that went without a word, 1001 also for
 a server that ends. Then the page should connect again. The record is freed when the word returns:

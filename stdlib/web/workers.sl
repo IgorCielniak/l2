@@ -491,6 +491,8 @@ word __hw_renew
             m.round@ 1 + m.round!
             __hw_start_all let ok in
                 m.stopping@ if ret end
+                # (what clients have just been told over UDP only the old ones know: http3.sl)
+                ok m.server@ HttpServer.http3@ 0 != and if 300 async_sleep_ms m.stopping@ if ret end end
                 ok not if "the new program does not start, the old one goes on" 0 "" __hw_say end
                 m.workers@ da_len for i in
                     m.workers@ i da_get let w:__Worker in

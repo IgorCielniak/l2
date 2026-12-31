@@ -154,6 +154,8 @@ struct Http3
     field waiting Http3Packet*  # those that may begin one: each has its turn,
     field waiting_last Http3Packet*
     field waiting_n i64         # and too many are not kept
+    field asked ptr             # a map: who has asked here since `placed`, 0 when that is long ago
+    field placed i64            # when this process took the place of an older one (monotonic ms)
     field reader TaskCall*      # the task that reads the packets; 0: another process does
     field out_packet ptr
     field out_to ptr            # a BIO_ADDR
@@ -1380,6 +1382,22 @@ word __h3_cert
     end
 end
 
+# How long the older process may have sent an answer to a first packet, which only it can
+# check when the client shows it (web/workers.sl lets it live so long).
+const __H3_ELDER_MS 250
+
+# Whether the first packet of a client, which is in `packet`, is the older process': it shows
+# an answer that this one has not given.
+[*, e:Http3 | opens:bool] -> [* | bool]
+word __h3_elders?
+    let e:Http3 opens in
+        e.asked@ 0 == if 0 ret end
+        __h3_ms e.placed@ - __H3_ELDER_MS > if e.asked@ smap_free 0 as ptr e.asked! 0 ret end
+        opens if e.asked@ e.from@ __h3_key smap_find nip not
+        else e.asked@ e.from@ __h3_key 1 smap_set drop 0 end
+    end
+end
+
 # A packet has come: it is in `packet`, and from where in `from`.
 [*, e:Http3 | n:int] -> [*]
 word __h3_packet
@@ -1391,11 +1409,11 @@ word __h3_packet
                 else e e.from@ e.packet@ n __h3_feed end
                 while h do 1 h.touched! h.same@ h! end
             else
-                e.packet@ u8@ 0xf0 band 0xc0 == let first in
+                e.packet@ u8@ 0xf0 band 0xc0 == e.packet@ n __h3_opens? let first opens in
                     # (one for a connection that is not known here may be the older process')
-                    first s.stopping@ or not s.elder@ 0 >= and if e n __h3_pass_on ret end
+                    s.elder@ 0 >= and-if first s.stopping@ or not or-if first and-if e opens __h3_elders? end end end if e n __h3_pass_on ret end
                     s.stopping@ e.packet@ u8@ 128 band 0 == or if ret end
-                    e.packet@ n __h3_opens? if e __h3_cert e n __h3_wait
+                    opens if e __h3_cert e n __h3_wait
                     else e e.from@ e.packet@ n __h3_feed_new end
                 end
             end
@@ -1460,7 +1478,10 @@ end
 word __h3_take_place
     0 let e:Http3 place in
         e.listener@ __h3_place place!
-        http_server HttpServer.elder@ 0 >= if http_server HttpServer.elder@ &place 8 MSG_NOSIGNAL 0 0 syscall.sendto drop end
+        http_server HttpServer.elder@ 0 >= if
+            http_server HttpServer.elder@ &place 8 MSG_NOSIGNAL 0 0 syscall.sendto drop
+            64 smap_new e.asked!  __h3_ms e.placed!
+        end
     end
 end
 

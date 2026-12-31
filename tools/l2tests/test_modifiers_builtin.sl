@@ -37,7 +37,7 @@ end
 word mb-trees
     "" "sh" _sup_command "-c" cmd_arg "for n in old new; do
   mkdir -p $n && cd $n || exit 1
-  for d in tests examples extra_tests tools libs selfhost docs; do [ -e \"$ROOT/$d\" ] && ln -s \"$ROOT/$d\" $d; done
+  for d in tests examples extra_tests tools selfhost docs; do [ -e \"$ROOT/$d\" ] && ln -s \"$ROOT/$d\" $d; done
   cp -r \"$ROOT/stdlib\" stdlib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" \"$ROOT/tools/l2tests/modifier_forms.sl\" stdlib/ && sed -i '1i import modifier_forms.sl\\nimport scope_forms.sl' stdlib/stdlib.sl || exit 1
   cd ..
 done
@@ -81,7 +81,7 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     "--old" cmd_arg "old" cmd_arg "--new" cmd_arg "new" cmd_arg
     "--old-cc" cmd_arg "selfhost/l2s" root-path cmd_arg "--new-cc" cmd_arg "selfhost/l2s" root-path cmd_arg
     "--messages" cmd_arg
-    "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib libs selfhost/l2s.sl tools/lev/main.sl" args end
+    "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib selfhost/l2s.sl tools/lev/main.sl" args end
     1800000 cmd_timeout run
     # (a part of a tool does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)

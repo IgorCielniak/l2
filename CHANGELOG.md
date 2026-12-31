@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed at -O3: a division's results in the copied end of a word could be another's; a loop over an array that counts with an unsigned test past 0 was done some elements at a time beyond its end; with `--no-dce` an entry of the crash handler's table could point to another place; with `--profile-use` a constant of an unrolled loop could change.
 - elf.sl reads damaged programs without a crash (the debugger, the profiler), and `elf_of` a program that is in memory.
 - Fixed: a form with files (`web/multipart.sl`) whose heads named thousands of values in quotes took gigabytes of memory.
 - Programs with much compile-time code (pages, tables, routes) compile about a fifth faster: what such code does most has a short way, and the fields of structs are looked up once. `ct-program-type` gives one type by its name.

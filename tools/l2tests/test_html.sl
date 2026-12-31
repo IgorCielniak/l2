@@ -309,6 +309,15 @@ test "an unknown word and a field, in a page"
     err "bad.sl:3:20" assert-contains
 end
 
+test "a text that is made in a loop, whose type is not known"
+    "bad.sl" "import html.sl\nimport fmt.sl\npage bad(n:int)\n{3 for i in}{i \"%d\" sprintf}{end}\nend\nword main 0 end\n" write-scratch let p:str in
+        scratch l2s-in p cmd_arg "--check" cmd_arg run
+    end
+    code 1 assert=
+    err "a { } writes one value, a text or a number, and this leaves something else" assert-contains
+    err "bad.sl:4:13" assert-contains
+end
+
 test "a page's values have types"
     "bad.sl" "import html.sl\npage bad(a, b:int)\nx\nend\nword main 0 end\n" write-scratch let p:str in
         scratch l2s-in p cmd_arg "--check" cmd_arg run

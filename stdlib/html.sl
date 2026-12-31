@@ -1039,7 +1039,7 @@ word _html-value
                 else
                     # (an unknown word: the compiler tells of it)
                     names list-length 1 - for i in
-                        names i 1 + list-get dup ct-definition-exists? swap ct-parser-local-type nil? not or not if ret end
+                        names i 1 + list-get dup ct-definition-exists? swap ct-parser-local-kind nil? not or not if ret end
                     end
                     "a { } writes one value, a text or a number, and this leaves something else, or calls what stands later in the file" tok __ht-fail
                 end

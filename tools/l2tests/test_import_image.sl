@@ -205,7 +205,7 @@ test "imported files written again with the text they had"
     start
     3 for i in
         write-files
-        "word again " i int>str str_cat " end\n" str_cat
+        "word anew " i int>str str_cat " end\n" str_cat
         let t tn in middle-text t tn write-source end
         "" same-as-new
         used 1 assert=
@@ -338,7 +338,7 @@ test-each "errors and warnings are those of a compile from nothing" (
     let t tn in
         start
         middle-text t tn write-source "" same-as-new
-        middle-text t tn "word again 1 end\n" str_cat write-source "" same-as-new
+        middle-text t tn "word anew 1 end\n" str_cat write-source "" same-as-new
         middle-text "word fine 1 end\n" write-source "" same-as-new
         "x" exe-out "11\n" assert-str=
     end

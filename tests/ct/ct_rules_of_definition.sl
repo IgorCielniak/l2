@@ -64,4 +64,4 @@ word main
     0
 end
 compile-time pack-gone
-word again pi puti cr end
+word again-pi pi puti cr end

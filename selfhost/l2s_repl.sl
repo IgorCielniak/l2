@@ -2589,7 +2589,10 @@ end
 # The token is to be a word's name: one of a keyword could never be called.
 [*] -> [*]
 word callable-name
-    local-reserved? if
+    tok @ tok-len @ let a n in
+        # (these are read as more only at other places: such a word can be called)
+        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "jmp" s= or not local-reserved? and
+    end if
         ct-tb-n @
         let s in
             "[parser-definition-name-reserved] '" tb-append tok @ tok-len @ tb-append

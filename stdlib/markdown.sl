@@ -7,6 +7,7 @@
 #       "/igor/l2/raw/main/" o.images!        # and before the images
 #       "docs" o.folder!                      # the folder of the file the text is from
 #       &highlighted o.code!                  # makes the HTML of a code block
+#       &drawn o.block!                       # or something else in the place of some of them
 #       text o markdown_html
 #   end
 #
@@ -51,6 +52,9 @@ struct Markdown
     # [*, code:str | language:str] -> [* | own html:str]: what stands in the <pre><code> of a
     # block between ``` lines: the code, escaped, with spans in it; it is not looked at again
     field code ptr(ptr int ptr int -> ptr int)
+    # the same, but what it makes stands there in place of the whole block, as it is: that it is
+    # safe is its maker's duty.  An address of 0 for a block that is none of its own.
+    field block ptr(ptr int ptr int -> ptr int)
 end
 
 const __MD_DEEP 100         # how deep quotes and lists, tags, and emphasis may be in each other
@@ -2783,6 +2787,9 @@ word __md_put_code_block
             0 let n in
                 while n language.len < and-if language.ptr n + u8@ 32 > end do 1 n+! end
                 language.ptr n language!
+            end
+            b.tight@ m.opts@ Markdown.block@ 0 != and if
+                m b __md_of language m.opts@ Markdown.block@ call let own:str in own.ptr if m own __md_put own str_free ret end end
             end
             m "<pre><code" __md_put
             language.len if m " class=\"language-" __md_put m language __md_text m '"' __md_putc end

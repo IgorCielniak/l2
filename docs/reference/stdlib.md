@@ -2236,6 +2236,7 @@ The second argument is 0 or a `Markdown`, a struct of options. A field left empt
 | `images str` | the same for images |
 | `folder str` | the folder of the text's file in the repository, `docs/en`: `guide.md` is looked for there, `/guide.md` in the first folder |
 | `code` | a word's address, `[*, code:str \| language:str] -> [* \| own html:str]`: it makes the HTML in the `<pre><code>` of a fenced code block. It has to escape the code (`html_text`), and may put spans in it; what it gives is not looked at again |
+| `block` | the same, but what it makes stands there in the place of the whole block: a drawing, a list. It gives an address of 0 for a block that is none of its own. That its HTML is safe is its own duty |
 
 ```text
 Markdown.size alloc as Markdown let o:Markdown in

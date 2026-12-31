@@ -245,6 +245,22 @@ test-each "addresses in a repository"
     end
 end
 
+# Its own HTML for one language, nothing for the others.
+[*, code:str | language:str] -> [* | own html:str]
+word drawn
+    let code:str language:str in
+        language "draw" streq if "<hr id=\"" code trim str_cat let a:str in a "\">\n" str_cat a str_free end else 0 as ptr 0 end
+    end
+end
+
+test "another thing in the place of a block"
+    in-repo let o:Markdown in
+        &drawn o.block!
+        "a\n```draw\nx\n```\n- ```draw\n  y\n  ```\n\n```l2\n1\n```\n\n    draw" o markdown_html
+        "<p>a</p>\n<hr id=\"x\">\n<ul>\n<li>\n<hr id=\"y\">\n</li>\n</ul>\n<pre><code class=\"language-l2\">1\n</code></pre>\n<pre><code>draw\n</code></pre>\n" assert-str=
+    end
+end
+
 test "images and code of a repository"
     in-repo let o:Markdown in
         &shouted o.code!

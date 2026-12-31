@@ -1,0 +1,4 @@
+{
+  "compile_args": ["-O3"],
+  "description": "a vector of two of a call's results is made after all of the call's results."
+}

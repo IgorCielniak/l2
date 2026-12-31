@@ -247,9 +247,21 @@ word ir_pair_plan
     end
 end
 
-# The place after v in the block.
+# The place after v in the block (a call's result: after all of the call's,
+# which are taken together).
 [*, b:IrBuilder, bi:int | v:int] -> [* | at:int]
-word ir_pair_after ir_pair_at 1 + end
+word ir_pair_after
+    let b:IrBuilder bi v in
+        b bi v ir_pair_at 1 +
+        b.values.data@ v IrValue.[] IrValue.kind@ 37 == if
+            b.blocks@ bi IrBlock.[] IrBlock.insns.addr
+            let at is:IntVec in
+                while at is.len@ < and-if b.values.data@ is.data@ at 8 * + @ IrValue.[] IrValue.kind@ dup 37 == swap 0 == or end do 1 at+! end
+                at
+            end
+        end
+    end
+end
 
 # w is x and y from now on: its cells, after it.
 [*, b:IrBuilder, rep:IntVec, bi:int, x:int, y:int | w:int] -> [*]

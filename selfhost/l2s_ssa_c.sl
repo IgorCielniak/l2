@@ -20478,6 +20478,29 @@ word ir_verify_loops
     end
 end
 
+# A result of a call that does not follow the call right behind it, with the
+# others of the call (its register may be another value's by then), or -1.  A
+# constant and a move of the data stack's pointer write no register of it.
+[*, b:IrBuilder | t:IrBlock] -> [* | v:int]
+word ir_result_apart
+    0 -1
+    let b:IrBuilder t:IrBlock i c in
+        while i t.insns.len@ < do
+            t.insns.data@ i 8 * + @
+            let v in
+                b.values.data@ v IrValue.[]
+                let val:IrValue in
+                    val.kind@ 37 == if
+                        val.disp@ c != if v ret end
+                    elif val.kind@ 0 != val.kind@ 33 != and if v c! end
+                end
+            end
+            1 i+!
+        end
+        -1
+    end
+end
+
 struct IrVerifyFrame
     field d IrDom
 end
@@ -20512,6 +20535,10 @@ word ir_verify
                 end
                 pos x 3 shl + i sx32 1 + !
                 1 i+!
+            end
+            bad not if
+                b t ir_result_apart
+                let r in r 0 >= if "a call's result apart from its call" drop bad! r bad_value! bi bad_block! end end
             end
             1 oi+!
         end

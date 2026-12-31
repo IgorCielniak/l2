@@ -55,9 +55,10 @@ class Element extends Node {
     get method() { return (this.getAttribute("method") || "get").toLowerCase(); }
     get enctype() { return this.getAttribute("enctype") || "application/x-www-form-urlencoded"; }
     get name() { return this.getAttribute("name") || ""; }
-    get form() { return this.closest("form"); }
+    get form() { return this.hasAttribute("form") ? world.document.getElementById(this.getAttribute("form")) : this.closest("form"); }
+    get elements() { return [...world.document.all()].filter((e) => /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.nodeName) && e.form === this); }
     // A field's value is what was typed, else what the page says.
-    get defaultValue() { return this.nodeName === "TEXTAREA" ? this.textContent : this.getAttribute("value") || ""; }
+    get defaultValue() { return this.nodeName === "TEXTAREA" ? this.textContent.replace(/^\n/, "") : this.getAttribute("value") || ""; }
     get defaultChecked() { return this.hasAttribute("checked"); }
     get value() {
         if (this.typed !== undefined) return this.typed;
@@ -178,9 +179,9 @@ const world = {
     FormData: class {
         constructor(form) {
             this.list = [];
-            for (const e of form.all()) {
+            for (const e of form.elements) {
                 if (!e.name || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.nodeName)) continue;
-                if (e.getAttribute("type") === "checkbox" && !e.checked) continue;
+                if (/^(checkbox|radio)$/.test(e.getAttribute("type")) && !e.checked) continue;
                 this.append(e.name, e.value);
             }
         }

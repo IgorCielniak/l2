@@ -37,6 +37,7 @@ effect.
 | `multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
 | `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
 | `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
+| `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-componentsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -2082,6 +2083,9 @@ end
 - `highlight_html` `[*, code:str | language:str] -> [* | own html:str]`\
   The language is a name (`python`), another name of it or a file's ending (`py`), in any case. The
   code of an unknown one is only escaped.
+- `highlight_html_with` `[*, code:str, language:str | names:ptr] -> [* | own html:str]`\
+  the same, and a word of the program writes the names, for links: `[*, sb:ptr, name:str | defined:bool] -> [* | written:bool]`
+  appends HTML for the name and gives 1, or gives 0 and the name stays as it is.
 - `highlight_lines` `[*, code:str | language:str] -> [*, own html:str | own lines:List(str)]`\
   The same and its lines, which are parts of it: for a page with line numbers. No span goes over
   a line's end, so each line is HTML of its own.
@@ -2202,6 +2206,89 @@ A `data-live` with an id that no page has, and a `data-on` without an id, are er
 A page can have a script of its own (`live.on("canvas.chart", (e) => ...)` runs for each such element, also
 one that comes later). The top of [stdlib/live_web.sl](../../stdlib/live_web.sl) has all of it, and
 [examples/web/repos.sl](../../examples/web/repos.sl) is a small site made with it.
+
+## Components (`component.sl`)
+
+A component is a part of a page with a state of its own, and words that change it: what React does, written in
+L2 and run on the server. It stands on the pages, routes and changes of the sections above.
+
+```l2
+import component.sl
+import html.sl
+import web.sl
+import http_server.sl
+
+struct Counter
+    field n int
+    field step int
+end
+
+component counter(c:Counter)
+    <p>{c.n@}</p>
+    <label>Step <input type="number" bind="step"></label>{"step" live-wrong}
+    <button do="more">+</button>
+    {3 for i in}<button do="set-to {i}">{i}</button>{end}
+end
+
+[* | c:Counter] -> [*]
+word more let c:Counter in c.step@ c.n+! end end
+
+[*, c:Counter | n:int] -> [*]
+word set-to let c:Counter n in n c.n! end end
+
+page home-page(c:Counter)
+    <!doctype html>
+    <html lang="en">
+        <head><title>Counters</title>{live-script}</head>
+        <body>{c "top" counter}</body>
+    </html>
+end
+
+[* | x:HttpExchange] -> [*]
+word home
+    counter.new let x:HttpExchange c:Counter in
+        1 c.step!
+        c x resp_html home-page
+    end
+end
+
+routes site
+    GET  /          home
+    GET  /live.js   live-js
+    GET  /live      live-events
+    POST /live      live-acts
+end
+```
+
+`component NAME(STATE:STRUCT)` makes a page of html.sl that takes the state and an id, and `NAME.new`, an
+empty state. Somebody presses a button, its word changes the state, and the component is shown as
+it is then; the browser changes only what is different.
+
+| In a component | |
+|---|---|
+| `do="WORD VALUES"` | on a button: calls the word with the state and the values, numbers and texts between blanks. A word that takes an `HttpExchange` first gets the request too |
+| `bind="FIELD"` | on an input, a textarea or a select: shows this field of the state, and what is typed is in it before the word is called |
+| `when="input"` | on a field: sent as it is typed in (`change`: when it is left), with a `do` or without |
+| `data-on="NAME ..."` | shown again, with its state, when a name has changed (`live_changed`) |
+| `part_id` | in its code: the id it was given |
+
+- `live_wrong` `[*, field:str | text:str] -> [*]`\
+  In a word that a `do` calls: what this field has is wrong. `{"FIELD" live-wrong}` in the component shows the
+  text, and what was typed stays. `live_wrong?` says whether anything is. A number that is none
+  is told of by itself, and then no word is called.
+- `live_key!` `[* | key:str] -> [*]`\
+  What the states are signed with. Without it each start of the program has its own, and an older page is
+  fetched again when something in it is pressed.
+
+The state is kept in the page and comes back with what was pressed, signed: the server remembers nothing, and
+any of its processes can answer. Who sees the page can read it, so it is no place for secrets. It can have ints,
+bools, enums, floats, texts, structs in place, and Lists. The values of a `do` and the bound fields come from a browser:
+the word looks at them, and at who asks, as one that answers a form does. Only words that stand in a
+`do` of the component can be called.
+
+Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
+of values and the line in `routes` are checked while compiling. The top of
+[stdlib/component.sl](../../stdlib/component.sl) has all of it.
 
 ## Markdown (`markdown.sl`)
 

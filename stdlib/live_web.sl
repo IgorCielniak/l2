@@ -133,7 +133,7 @@ word __live_now monotonic_ns 1000000 / end
 word live_at! str_copy drop __live_at! end
 
 [*] -> [* | path:str]
-word __live_at_text __live_at @ if __live_at @ as ptr dup strlen else "" end end
+word _live_at_text __live_at @ if __live_at @ as ptr dup strlen else "" end end
 
 # The word that says whether a browser may hear of changes of that name.
 [* | may:ptr(HttpExchange ptr int -> bool)] -> [*]
@@ -319,7 +319,7 @@ end
 
 # In a page's head: {live-script}.
 page live-script()
-    {__live_begin}{__live_at_text __live_js_version __live_now _live-script-at}
+    {__live_begin}{_live_at_text __live_js_version __live_now _live-script-at}
 end
 
 # Whether only the element with that id of the page is asked for: then the answer may be it

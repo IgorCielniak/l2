@@ -166,6 +166,11 @@ end
 #   tag, attrs, attr, quote, url    of the tag and the attribute being read
 #   text     the parts of the text not written yet, gap the space before the next
 #   out      the tokens of the word
+#   hooks    what a library adds to the tags (live_web.sl's components), nil without: a map
+#            of compile-time words. attribute: [*, s:any, name:any | tok:any] -> [* | name:any],
+#            how an attribute of its own is written, nil for all others; tag: [*, s:any |
+#            after?:bool] -> [*], before and after a tag's >; close: [*, s:any | elem:any] -> [*],
+#            after an end tag. word: what follows the page's name in the name of its word.
 
 type _HtmlMark int
 
@@ -272,7 +277,7 @@ compile-only
 
 # A part of the text, as a string literal has it.
 [*, s:any | part:any] -> [*]
-word __ht-text
+word _html-text
     let s part in
         s "gap" __ht-get let gap in
             gap "" __ht-is? not if s "text" __ht-get gap __ht-add s "gap" "" __ht-put end
@@ -284,7 +289,7 @@ compile-only
 
 # Tokens for the words of the text.
 [*, s:any, words:any | tok:any] -> [*]
-word __ht-words
+word _html-words
     let s words tok in
         words " " string-split let ws in
             ws list-length for i in s "out" __ht-get tok ws i list-get token-with-lexeme __ht-add end
@@ -295,20 +300,33 @@ compile-only
 
 # The text so far written by the word.
 [*, s:any | tok:any] -> [*]
-word __ht-flush
+word _html-flush
     let s tok in
-        s "gap" __ht-get "" __ht-is? not if s "" __ht-text end
+        s "gap" __ht-get "" __ht-is? not if s "" _html-text end
         s "text" __ht-get "" string-join let text in
             text "" __ht-is? if ret end
             s "text" list-new __ht-put
             s "out" __ht-get tok nil "\"" text "\"" __ht-join token-with-lexeme __ht-add
-            s "_page_out _html_put" tok __ht-words
+            s "_page_out _html_put" tok _html-words
         end
     end
 end
 compile-only
 
 # ---- Elements ----------------------------------------------------------------
+
+# What the library has for that place, 0 without one.
+[*, s:any | key:any] -> [* | word:any]
+word __ht-hook
+    let s key in
+        s "hooks" __ht-get let h in h nil? if 0 else h key map-get not if drop 0 end end end
+    end
+end
+compile-only
+
+[*, s:any | after?:bool] -> [*]
+word __ht-at-tag let s after in s "tag" __ht-hook let w in w if s after w call end end end end
+compile-only
 
 # The number of open elements that the innermost block did not open.
 [* | s:any] -> [* | n:int]
@@ -318,7 +336,7 @@ end
 compile-only
 
 [*, s:any | names:any] -> [* | elem:any]
-word __ht-inside
+word _html-inside
     # (the innermost open one of those, nil when there is none)
     let s names in
         s "open" __ht-get let open in
@@ -337,19 +355,19 @@ compile-only
 [*, s:any, name:any | tok:any] -> [*]
 word __ht-place
     let s name tok in
-        s "svg math" __ht-inside nil? not if ret end
+        s "svg math" _html-inside nil? not if ret end
         name __ht-elements __ht-in? name "-" string-contains? or not if
             nil "HTML has no element <" name ">" __ht-join tok __ht-fail
         end
         name __ht-blocks __ht-in? if
-            s "p button" __ht-inside let e in
+            s "p button" _html-inside let e in
                 e nil? not and-if e "name" __ht-get "p" __ht-is? end if
                     nil "<" name "> cannot stand in the <p> of " e "tok" __ht-get __ht-line ": a browser ends the <p> before it" __ht-join tok __ht-fail
                 end
             end
         end
         name "a button form" __ht-in? if
-            s name __ht-inside let e in
+            s name _html-inside let e in
                 e nil? not if nil "<" name "> in the <" name "> of " e "tok" __ht-get __ht-line __ht-join tok __ht-fail end
             end
         end
@@ -375,7 +393,7 @@ word __ht-opened
                 "an <img> says in alt=\"...\" what it shows (alt=\"\" for an ornament)" tok __ht-fail
             end
             name __ht-voids __ht-in? let void in
-                closed void not and and-if s "svg math" __ht-inside nil? name "svg" __ht-is? not and end if
+                closed void not and and-if s "svg math" _html-inside nil? name "svg" __ht-is? not and end if
                     nil "/> does not end a <" name "> in HTML: write <" name "></" name ">" __ht-join tok __ht-fail
                 end
                 void closed or not if
@@ -415,7 +433,8 @@ compile-only
 [*, s:any, name:any | tok:any] -> [*]
 word __ht-attribute
     let s name tok in
-        s "svg math" __ht-inside nil? s "tag" __ht-get "svg math" __ht-in? not and if
+        s "attribute" __ht-hook let w in s "written" w if s name tok w call else nil end __ht-put end
+        s "written" __ht-get nil? s "svg math" _html-inside nil? and s "tag" __ht-get "svg math" __ht-in? not and if
             name __ht-attributes __ht-in? name "data-" string-starts-with? or name "aria-" string-starts-with? or name "on" string-starts-with? or
             s "tag" __ht-get "-" string-contains? or not if
                 nil "HTML has no attribute " name __ht-join tok __ht-fail
@@ -425,7 +444,8 @@ word __ht-attribute
         s "attrs" __ht-get name __ht-add
         s "attr" name __ht-put
         s "vals" __ht-get name map-new "text" "" map-set "tok" tok map-set "open" 1 map-set __ht-put
-        s "url" name __ht-addresses __ht-in? if "start" else "" end __ht-put
+        # (the values of a library's attribute stand between blanks: each is written as one)
+        s "url" name __ht-addresses __ht-in? if "start" elif s "written" __ht-get nil? not if "query" else "" end __ht-put
     end
 end
 compile-only
@@ -576,9 +596,12 @@ word __ht-end-tag
             to from == if "an end tag has a name after </" x i i 1 + __ht-tok __ht-fail end
             x from to __ht-part let name in
                 # (HTML's names are the same in capitals, SVG's are not)
-                s "svg math" __ht-inside nil? if name string-lower name! end
-                s name x i to __ht-tok __ht-close
-                s nil "</" name ">" __ht-join __ht-text
+                s "svg math" _html-inside nil? if name string-lower name! end
+                s "open" __ht-get list-empty? if nil else s "open" __ht-get list-last end let e in
+                    s name x i to __ht-tok __ht-close
+                    s nil "</" name ">" __ht-join _html-text
+                    s "close" __ht-hook let w in w if s e w call end end
+                end
             end
             x to __ht-skip to!
             x to __ht-char '>' != if "this end tag has no >" x i from __ht-tok __ht-fail end
@@ -602,17 +625,17 @@ word __ht-tag
             x i "<!doctype" __ht-here? if
                 x i ">" __ht-find let j in
                     j 0 < if "this <!doctype has no >" x i i 1 + __ht-tok __ht-fail end
-                    s x i j 1 + __ht-part __ht-text j 1 + ret
+                    s x i j 1 + __ht-part _html-text j 1 + ret
                 end
             end
             c '/' == if s x i __ht-end-tag ret end
             c is? ['a'..'z' | 'A'..'Z'] not if "a < that starts no tag is written &lt;" x i i 1 + __ht-tok __ht-fail end
             i 1 + x i 1 + __ht-name let from to in
                 x from to __ht-part x i to __ht-tok let name tok in
-                    s "svg math" __ht-inside nil? if name string-lower name! end
+                    s "svg math" _html-inside nil? if name string-lower name! end
                     s name tok __ht-place
                     s "tag" name __ht-put s "tagtok" tok __ht-put s "attrs" list-new __ht-put s "vals" map-new __ht-put
-                    s "<" name string-append __ht-text
+                    s "<" name string-append _html-text
                     s "mode" "tag" __ht-put
                     to
                 end
@@ -627,7 +650,7 @@ compile-only
 word __ht-in-text
     let s x i in
         x i __ht-char '<' == if s x i __ht-tag ret end
-        s "pre textarea" __ht-inside nil? let packed in
+        s "pre textarea" _html-inside nil? let packed in
             packed and-if x i __ht-char __ht-space? end if s x i __ht-blanks ret end
             i let j in
                 begin
@@ -638,16 +661,16 @@ word __ht-in-text
                         c '{' == x j 1 + __ht-char '#' == and if
                             x j "}" __ht-find let k in
                                 k 0 < if "this comment has no }" x j j 2 + __ht-tok __ht-fail end
-                                j i > if s x i j __ht-part __ht-text end
+                                j i > if s x i j __ht-part _html-text end
                                 k 1 + ret
                             end
                         end
                         # ({{ is a {)
-                        c '{' == x j 1 + __ht-char '{' == and if s x i j 1 + __ht-part __ht-text j 2 + ret end
+                        c '{' == x j 1 + __ht-char '{' == and if s x i j 1 + __ht-part _html-text j 2 + ret end
                     end
                     1 j+!
                 again
-                s x i j __ht-part __ht-text
+                s x i j __ht-part _html-text
                 j
             end
         end
@@ -661,24 +684,26 @@ compile-only
 word __ht-in-tag
     let s x i in
         x i __ht-char let c in
-            c __ht-space? if x i __ht-skip let j in x j __ht-char '>' != if s " " __ht-text end j ret end end
-            c '>' == if s ">" __ht-text s 0 __ht-opened i 1 + ret end
-            c '/' == and-if x i 1 + __ht-char '>' == end if s "/>" __ht-text s 1 __ht-opened i 2 + ret end
+            c __ht-space? if x i __ht-skip let j in x j __ht-char '>' != if s " " _html-text end j ret end end
+            c '>' == if s 0 __ht-at-tag s ">" _html-text s 0 __ht-opened s 1 __ht-at-tag i 1 + ret end
+            c '/' == and-if x i 1 + __ht-char '>' == end if s 0 __ht-at-tag s "/>" _html-text s 1 __ht-opened s 1 __ht-at-tag i 2 + ret end
             x i __ht-name let to in
                 to i == if "this cannot stand in a tag" x i i 1 + __ht-tok __ht-fail end
                 x i to __ht-part let name in
-                    s "svg math" __ht-inside nil? and-if s "tag" __ht-get "svg" __ht-is? not end if name string-lower name! end
+                    s "svg math" _html-inside nil? and-if s "tag" __ht-get "svg" __ht-is? not end if name string-lower name! end
                     s name x i to __ht-tok __ht-attribute
+                    # (one of a library's has another name in HTML)
+                    s "written" __ht-get nil? not if s "written" __ht-get name! end
                     s "attrtok" x i to __ht-tok __ht-put
                     x to __ht-skip let j in
-                        x j __ht-char '=' != if s name __ht-text to ret end
+                        x j __ht-char '=' != if s name _html-text to ret end
                         x j 1 + __ht-skip j!
                         x j __ht-char let q in
                             q is? ['"' | '\''] not if nil "the value of " name " stands in quotes: " name "=\"...\"" __ht-join x i to __ht-tok __ht-fail end
                             s "quote" q __ht-put s "mode" "value" __ht-put
                             # (selected="{...}": the name is written with the value, or is not)
                             name __ht-flags __ht-in? and-if x j 1 + __ht-char 0 < end if s "flag" name __ht-put
-                            else s nil name "=" x j j 1 + __ht-part __ht-join __ht-text end
+                            else s nil name "=" x j j 1 + __ht-part __ht-join _html-text end
                             j 1 +
                         end
                     end
@@ -707,17 +732,17 @@ word __ht-in-value
             x i "javascript:" __ht-here? s "url" __ht-get "start" __ht-is? and if "a script stands in a file of its own, not in an address" x i i 11 + __ht-tok __ht-fail end
             begin
                 x j __ht-char let c in
-                    c 0 < if s x i j __ht-part __ht-text s x i j __ht-part 0 __ht-value-part j ret end
+                    c 0 < if s x i j __ht-part _html-text s x i j __ht-part 0 __ht-value-part j ret end
                     c q == if
                         s x i j __ht-part 0 __ht-value-part
-                        s x i j 1 + __ht-part __ht-text s "mode" "tag" __ht-put
+                        s x i j 1 + __ht-part _html-text s "mode" "tag" __ht-put
                         x j 1 + __ht-char is? ['>' | '/' | -1] or-if x j 1 + __ht-char __ht-space? end not if
                             "a blank stands between two attributes" x j 1 + j 2 + __ht-tok __ht-fail
                         end
                         j 1 + ret
                     end
                     c '{' == x j 1 + __ht-char '{' == and if
-                        s x i j 1 + __ht-part __ht-text s x i j 1 + __ht-part 0 __ht-value-part j 2 + ret
+                        s x i j 1 + __ht-part _html-text s x i j 1 + __ht-part 0 __ht-value-part j 2 + ret
                     end
                     s "url" __ht-get "" __ht-is? not if
                         c is? ['?' | '#'] if s "url" "query" __ht-put
@@ -737,7 +762,7 @@ word __ht-in-raw
     let s x i in
         x i "</" s "tag" __ht-get string-append __ht-find let j in
             j 0 < if x "chars" __ht-get list-length j! else s "mode" "text" __ht-put end
-            j i > if s x i j __ht-part "{{" "{" string-replace __ht-text end
+            j i > if s x i j __ht-part "{{" "{" string-replace _html-text end
             j
         end
     end
@@ -787,10 +812,12 @@ word __ht-code-token
                 found if
                     page "content" __ht-get if nil x " is a page around others: {... " x "} ... {end}" __ht-join t __ht-fail end
                     s t __ht-text-only
-                    s "_page_out" t __ht-words
+                    # (one that is an element of its own stands where that can)
+                    page "element" map-get if s swap t __ht-place else drop end
+                    s "_page_out" t _html-words
                 elif x "raw-html" __ht-is? if
                     s t __ht-text-only
-                    s "_page_out _html_put" t __ht-words ret
+                    s "_page_out _html_put" t _html-words ret
                 end
                 out t __ht-add
             end
@@ -803,7 +830,7 @@ compile-only
 [*, s:any | t:any] -> [*]
 word __ht-text-only
     let s t in
-        s "mode" __ht-get "text" __ht-is? not s "title textarea" __ht-inside nil? not or if
+        s "mode" __ht-get "text" __ht-is? not s "title textarea" _html-inside nil? not or if
             nil t token-lexeme " writes HTML: it stands between tags, not in one" __ht-join t __ht-fail
         end
     end
@@ -899,9 +926,9 @@ word __ht-around
             end
             s "out" __ht-get list-length let begun in
                 toks 0 -1 list-slice let args in args list-length for i in s args i list-get __ht-code-token end end
-                lets list-empty? not if s nil "let " lets " " string-join " in" __ht-join name __ht-words end
+                lets list-empty? not if s nil "let " lets " " string-join " in" __ht-join name _html-words end
                 s "out" __ht-get dup list-length begun swap list-slice let again_ in
-                    s nil given " " string-join " _page_out " name token-lexeme ".open" __ht-join string-strip name __ht-words
+                    s nil given " " string-join " _page_out " name token-lexeme ".open" __ht-join string-strip name _html-words
                     # (with no values there is no let, so no end)
                     s name name token-lexeme nil given " " string-join " _page_out " name token-lexeme ".close" __ht-join string-strip __ht-open-block
                     s "blocks" __ht-get list-last "again" again_ map-set "named?" lets list-empty? not map-set drop
@@ -925,7 +952,7 @@ word __ht-code
             n 0 == if ret end
             toks 0 list-get token-lexeme toks n 1 - list-get token-lexeme let first last in
                 n 1 == first "content" __ht-is? and s "slot?" __ht-get and if s tok __ht-content ret end
-                s tok __ht-flush
+                s tok _html-flush
                 last __ht-around? if s toks __ht-around ret end
                 first "else elif catch finally" __ht-in? or-if last "=>" __ht-is? end let part in
                     0 0 let depth down in
@@ -952,7 +979,7 @@ word __ht-code
                             s toks i list-get first __ht-part-end drop
                             s "blocks" __ht-get list-pop drop let b in
                                 drop
-                                b "close" __ht-get "" __ht-is? not if s b "close" __ht-get tok __ht-words end
+                                b "close" __ht-get "" __ht-is? not if s b "close" __ht-get tok _html-words end
                                 b "page" __ht-get nil? not and-if b "close" __ht-get "_page_out" string-starts-with? end if toks list-pop-front 2drop drop -1 n+! end
                             end
                         end
@@ -963,9 +990,9 @@ word __ht-code
                         else
                             # (what is under the value says how many cells it has)
                             s "mode" __ht-get "text" __ht-is? if "text" else s tok __ht-where end let where in
-                                s "0 as _HtmlMark" tok __ht-words
+                                s "0 as _HtmlMark" tok _html-words
                                 n for i in s toks i list-get __ht-code-token end
-                                s "_html-value" tok __ht-words
+                                s "_html-value" tok _html-words
                                 # (with the names in the code)
                                 n for i in toks i list-get let t in t identifier? if nil where " " t token-lexeme __ht-join where! end end end
                                 s "out" __ht-get tok nil "\"" where "\"" __ht-join token-with-lexeme __ht-add
@@ -993,8 +1020,8 @@ word __ht-content
             end
             s tok __ht-text-only
             s "half" __ht-get nil? not if "a page has one {content}" tok __ht-fail end
-            s tok __ht-flush
-            blocks list-length for i in blocks i list-get "named?" __ht-get if s "end" tok __ht-words end end
+            s tok _html-flush
+            blocks list-length for i in blocks i list-get "named?" __ht-get if s "end" tok _html-words end end
             s "half" s "out" __ht-get __ht-put
             s "out" again_ __ht-put
         end
@@ -1107,7 +1134,7 @@ word __ht-word
         s "values" __ht-get s "kinds" __ht-get "[*, " let names kinds effect in
             list-new let out in
                 s "out" out __ht-put
-                s nil "word " full " let" __ht-join name __ht-words
+                s nil "word " full " let" __ht-join name _html-words
                 names list-length for i in
                     names i list-get kinds i list-get let v kind in
                         nil effect v token-lexeme ":" kind ", " __ht-join effect!
@@ -1115,9 +1142,9 @@ word __ht-word
                         out v nil v token-lexeme ":" kind dup "|0" string-ends-with? if 0 -2 string-slice end __ht-join token-with-lexeme __ht-add
                     end
                 end
-                s "_page_out in" name __ht-words
+                s "_page_out in" name _html-words
                 out code list-extend drop
-                s "end end" name __ht-words
+                s "end end" name _html-words
                 full nil effect 0 -2 string-slice " | page:ptr] -> [*]" __ht-join ct-definition-set-kinds drop
                 s "all" __ht-get out list-extend drop
             end
@@ -1126,14 +1153,14 @@ word __ht-word
 end
 compile-only
 
-# page NAME(VALUES) TEXT end: see the top.
-[*] -> [*]
-word page
-    ct-parser-current let at in
-        ct-parser-definition nil? not if "page stands at the top level" at __ht-fail end
+# What stands behind `page`: the name, the values' names and types, the text's tokens.
+[* | at:any] -> [*, name:any, names:any, kinds:any | toks:any]
+word _html-read
+    let at in
+        ct-parser-definition nil? not if at token-lexeme " stands at the top level" string-append at __ht-fail end
         ct-parser-consume at __ht-values list-new let name names kinds toks in
             begin
-                ct-parser-eof? if "this page has no end" name __ht-fail end
+                ct-parser-eof? if nil "this " at token-lexeme " has no end" __ht-join name __ht-fail end
                 ct-parser-consume let t in
                     toks t __ht-add
                     t token-lexeme "\"" string-starts-with? t token-lexeme "{" __ht-is? or not if break end
@@ -1142,12 +1169,23 @@ word page
                     end
                 end
             again
-            map-new "mode" "text" map-set "open" list-new map-set "blocks" list-new map-set "attrs" list-new map-set
-            "text" list-new map-set "gap" "" map-set "out" list-new map-set "all" list-new map-set "url" "" map-set
-            "values" names map-set "kinds" kinds map-set "slot?" 1 map-set
-            let s in
-                # (a page may call itself)
-                name token-lexeme map-new "kinds" kinds map-set "content" 0 map-set __ht-page!
+            name names kinds toks
+        end
+    end
+end
+compile-only
+
+# Makes the page's word (hooks: see `s` above, nil for a plain page).
+[*, name:any, names:any, kinds:any, toks:any | hooks:any] -> [*]
+word _html-make
+    let name names kinds toks hooks in
+        map-new "mode" "text" map-set "open" list-new map-set "blocks" list-new map-set "attrs" list-new map-set
+        "text" list-new map-set "gap" "" map-set "out" list-new map-set "all" list-new map-set "url" "" map-set
+        "values" names map-set "kinds" kinds map-set "slot?" 1 map-set "hooks" hooks map-set
+        let s in
+            # (a page may call itself)
+            hooks nil? if nil else hooks "word" __ht-get end let more in
+                name token-lexeme map-new "kinds" kinds map-set "content" 0 map-set more nil? not if "element" "div" map-set end __ht-page!
                 0 let i in
                     while i toks list-length 1 - < do
                         toks i list-get let t in
@@ -1165,11 +1203,12 @@ word page
                         s "open" __ht-get list-last let e in nil "this <" e "name" __ht-get "> is not closed: </" e "name" __ht-get ">" __ht-join e "tok" __ht-get __ht-fail end
                     end
                     s "gap" "" __ht-put
-                    s last __ht-flush
+                    s last _html-flush
                 end
                 s "half" __ht-get s "out" __ht-get let half code in
-                    half nil? if s name name token-lexeme code __ht-word
+                    half nil? if s name name token-lexeme more nil? not if more string-append end code __ht-word
                     else
+                        more nil? not if "only a page has {content}" name __ht-fail end
                         name token-lexeme map-new "kinds" kinds map-set "content" 1 map-set __ht-page!
                         s name name token-lexeme ".open" string-append half __ht-word
                         s name name token-lexeme ".close" string-append code __ht-word
@@ -1180,6 +1219,11 @@ word page
         end
     end
 end
+compile-only
+
+# page NAME(VALUES) TEXT end: see the top.
+[*] -> [*]
+word page ct-parser-current _html-read nil _html-make end
 immediate
 compile-only
 

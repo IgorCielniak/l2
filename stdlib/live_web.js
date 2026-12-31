@@ -27,6 +27,7 @@
             return;
         }
         if (!fresh && from.hasAttribute("data-keep") && to.hasAttribute("data-keep")) return;
+        if (!fresh && from !== acting && isPart(from) && isPart(to) && keptPart(from, to)) return;
         const name = from.nodeName;
         const field = name === "INPUT" || name === "TEXTAREA";
         // What the server says of a field: when that is as before, what was typed stays.
@@ -39,6 +40,14 @@
             if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
         }
         children(from, to, fresh);
+        if (sent && sent.has(from)) {
+            // (what was typed since it was sent stays, and what is wrong)
+            if (shownOf(from) === sent.get(from) && !to.hasAttribute("aria-invalid")) {
+                if (ticks(from)) from.checked = to.defaultChecked;
+                else if (from.value !== valueOf(to)) from.value = valueOf(to);
+            }
+            return;
+        }
         if (field && (fresh || said) && !(document.activeElement === from && !fresh)) {
             from.value = to.defaultValue;
             from.checked = to.defaultChecked;
@@ -82,14 +91,14 @@
         const answer = await fetch(url, { credentials: "same-origin", ...options, headers });
         const type = answer.headers.get("Content-Type") || "";
         if (type.startsWith("text/html")) {
-            return { url: answer.url, doc: new DOMParser().parseFromString(await answer.text(), "text/html") };
+            return { url: answer.url, status: answer.status, doc: new DOMParser().parseFromString(await answer.text(), "text/html") };
         }
         if (answer.ok || !type.startsWith("text/plain")) return null;
         // (an error said in plain text)
         const doc = document.implementation.createHTMLDocument(String(answer.status));
         doc.body.append(doc.createElement("pre"));
         doc.body.firstChild.textContent = await answer.text();
-        return { url: answer.url, doc, plain: true };
+        return { url: answer.url, status: answer.status, doc, plain: true };
     }
 
     let ahead = null;           // a page fetched when the pointer came to its link: {url, page, at}
@@ -122,36 +131,7 @@
                 location.href = form && page ? page.url : url;
                 return;
             }
-            const hash = url.split("#")[1];
-            const target = part && document.getElementById(part), source = part && page.doc.getElementById(part);
-            if (how === "push") {
-                history.replaceState({ y: scrollY }, "");
-                history.pushState({ y: 0 }, "", page.url.split("#")[0] + (hash ? "#" + hash : ""));
-            } else if (how === "replace") history.replaceState({ y: scrollY }, "", page.url);
-            const shown = page.url.split("#")[0];
-            // Another page: nothing stays. The same one with another query starts at its top, but
-            // not after a form that changed something.
-            const other = new URL(shown).pathname !== new URL(here).pathname, moved = shown !== here && (other || !form);
-            here = shown;
-            if (target && source) morph(target, source, false);
-            else {
-                document.title = page.doc.title;
-                if (!page.plain) children(document.head, page.doc.head, false);
-                const now = page.doc.querySelector("script[data-now]");
-                if (now) since = now.dataset.now;
-                morph(document.body, page.doc.body, other);
-                if (moved) {
-                    const goal = hash && document.getElementById(decodeURIComponent(hash));
-                    if (goal) goal.scrollIntoView();
-                    else scrollTo(0, y);
-                }
-                if (other) {
-                    const first = document.querySelector("[autofocus]") || document.querySelector("main") || document.body;
-                    if (!first.hasAttribute("autofocus") && !first.hasAttribute("tabindex")) first.tabIndex = -1;
-                    first.focus({ preventScroll: true });
-                }
-            }
-            changed();
+            show(page, url, { form, how, part, y });
         } catch (e) {
             if (e.name === "AbortError") return;
             if (form) tell("live:failed", { url, error: e });
@@ -162,6 +142,119 @@
                 going = null;
                 root.removeAttribute("aria-busy");
             }
+        }
+    }
+
+    // Puts what came in the place of what is shown.
+    function show(page, url, { form, how, part, y = 0 }) {
+        const hash = url.split("#")[1];
+        const target = part && document.getElementById(part), source = part && page.doc.getElementById(part);
+        if (how === "push") {
+            history.replaceState({ y: scrollY }, "");
+            history.pushState({ y: 0 }, "", page.url.split("#")[0] + (hash ? "#" + hash : ""));
+        } else if (how === "replace") history.replaceState({ y: scrollY }, "", page.url);
+        const shown = page.url.split("#")[0];
+        // Another page: nothing stays. The same one with another query starts at its top, but
+        // not after a form that changed something.
+        const other = new URL(shown).pathname !== new URL(here).pathname, moved = shown !== here && (other || !form);
+        here = shown;
+        if (target && source) morph(target, source, false);
+        else {
+            document.title = page.doc.title;
+            if (!page.plain) children(document.head, page.doc.head, false);
+            const now = page.doc.querySelector("script[data-now]");
+            if (now) since = now.dataset.now;
+            morph(document.body, page.doc.body, other);
+            if (moved) {
+                const goal = hash && document.getElementById(decodeURIComponent(hash));
+                if (goal) goal.scrollIntoView();
+                else scrollTo(0, y);
+            }
+            if (other) {
+                const first = document.querySelector("[autofocus]") || document.querySelector("main") || document.body;
+                if (!first.hasAttribute("autofocus") && !first.hasAttribute("tabindex")) first.tabIndex = -1;
+                first.focus({ preventScroll: true });
+            }
+        }
+        changed();
+    }
+
+    // ---- Components: parts with a state of their own (component.sl) ---------------------------
+
+    const given = new WeakMap();    // of those that somebody changed: which state the page gave them
+    const lines = new WeakMap();    // what was pressed in one goes after what was pressed before
+    const idle = new WeakSet();     // it will be fetched anyway
+    const stale = new Set();        // kept while the page around them was renewed
+    let acting = null, sent = null;
+
+    const isPart = (e) => e.hasAttribute("data-part");
+    const stateOf = (e) => [...e.childNodes].find((n) => n.nodeName === "FORM" && n.id === e.id + ".");
+    const saidOf = (e) => (stateOf(e) && stateOf(e).dataset.of) || "";
+    const partOf = (form) => (form && form.parentNode && form.id && form.id === form.parentNode.id + "." && isPart(form.parentNode) ? form.parentNode : null);
+    const ticks = (e) => e.nodeName === "INPUT" && /^(checkbox|radio)$/.test(e.getAttribute("type") || "");
+    const shownOf = (e) => (ticks(e) ? e.checked : e.value);
+    const valueOf = (e) => (e.nodeName === "SELECT" ? e.value : e.defaultValue);
+
+    // Whether the component stays as it is when the page around it comes again: somebody changed it, and
+    // the page gives it the same state to begin with.
+    function keptPart(from, to) {
+        if (!given.has(from)) return false;
+        if (given.get(from) === saidOf(to)) {
+            stale.add(from);
+            return true;
+        }
+        given.delete(from);
+        return false;
+    }
+
+    // Calls the word of a `do` ("" for none: it is only shown again).
+    function act(part, word) {
+        if (!word && idle.has(part)) return;
+        if (!word) idle.add(part);
+        lines.set(part, (lines.get(part) || Promise.resolve()).then(() => {
+            if (!word) idle.delete(part);
+            return press(part, word);
+        }));
+    }
+
+    async function press(part, word) {
+        const form = stateOf(part);
+        if (!form || document.getElementById(part.id) !== part) return;
+        const to = new URL(form.getAttribute("action"), location.href).href;
+        const wait = setTimeout(() => part.setAttribute("aria-busy", "true"), 150);
+        try {
+            const fields = new FormData(form), was = new Map();
+            fields.append("live-do", word);
+            for (const e of form.elements) if (e.hasAttribute("data-bind")) was.set(e, shownOf(e));
+            const body = new URLSearchParams([...fields].map(([k, v]) => [k, typeof v === "string" ? v : v.name]));
+            const page = await get(to, { method: "POST", body }, part.id);
+            if (!page) return;
+            if (page.status === 409) {
+                // (the program is another one by now: the page has a state that it knows)
+                given.delete(part);
+                return go(here, { how: "replace" });
+            }
+            const next = page.url === to && !page.plain && page.doc.getElementById(part.id);
+            if (!next) {
+                // (another page, or what went wrong)
+                if (page.url === to) return show({ ...page, url: here }, here, { form: true });
+                return show(page, page.url, { form: true, how: "push" });
+            }
+            if (document.getElementById(part.id) !== part) return;
+            if (!given.has(part)) given.set(part, saidOf(part));
+            acting = part;
+            sent = was;
+            try {
+                morph(part, next, false);
+            } finally {
+                acting = sent = null;
+            }
+            changed();
+        } catch (error) {
+            tell("live:failed", { url: to, error });
+        } finally {
+            clearTimeout(wait);
+            part.removeAttribute("aria-busy");
         }
     }
 
@@ -220,6 +313,8 @@
         if (ask && !confirm(ask)) return e.preventDefault();
         if (!sendable(e.target, e.submitter)) return;
         e.preventDefault();
+        const part = partOf(e.target);
+        if (part) return act(part, (e.submitter && e.submitter.value) || "");
         send(e.target, e.submitter, "push");
     });
 
@@ -227,7 +322,12 @@
     const timers = new WeakMap();
     for (const when of ["input", "change"]) {
         document.addEventListener(when, (e) => {
-            const form = e.target.form;
+            const form = e.target.form, part = partOf(form);
+            if (part && e.target.dataset.when === when && sendable(form)) {
+                clearTimeout(timers.get(e.target));
+                timers.set(e.target, setTimeout(act, when === "input" ? 150 : 0, part, e.target.getAttribute("data-do") || ""));
+                return;
+            }
             if (!form || form.dataset.when !== when || !sendable(form)) return;
             clearTimeout(timers.get(form));
             timers.set(form, setTimeout(send, when === "input" ? 150 : 0, form, null, "replace"));
@@ -301,7 +401,11 @@
     // Fetches the elements again, all that are asked for in a short time at once.
     let refreshing = false;
     function refresh(elements) {
-        for (const e of elements) if (e.id) waiting.add(e.id);
+        for (const e of elements) {
+            const part = e.closest("[data-part]");
+            if (part) act(part, "");
+            else if (e.id) waiting.add(e.id);
+        }
         if (refreshing || !waiting.size) return;
         refreshing = true;
         setTimeout(async () => {
@@ -328,6 +432,9 @@
     // ---- For scripts of the page's own -----------------------------------------------------
 
     function changed() {
+        const again = [...stale];
+        stale.clear();
+        for (const e of again) act(e, "");
         listen();
         for (const [selector, code, seen] of hooks) {
             for (const e of document.querySelectorAll(selector)) {

@@ -381,7 +381,7 @@ compile-only
 
 # int or str when the type is one of them or made of it (`type UserId int`), else "".
 [* | type:any] -> [* | base:any]
-word __wb-base
+word _web-base
     let type in
         begin
             type nil? if "" ret end
@@ -408,7 +408,7 @@ word __wb-value
                 v ":" string-split let ps in
                     ps list-length 2 > if "a value is {name}, {name:int} or {name...}" tok __wb-fail end
                     ps list-length 1 == if "str" else ps 1 list-get end let type in
-                        type __wb-base let base in
+                        type _web-base let base in
                             base "" string-equal? if nil "'" type "' is no type of numbers or texts" __wb-join tok __wb-fail end
                             base "int" string-equal? if 1 else 2 end ps 0 list-get type
                         end
@@ -585,7 +585,7 @@ compile-only
 
 # What an effect takes: a list of types.
 [* | effect:any] -> [* | types:any]
-word __wb-takes
+word _web-takes
     list-new let e types in
         e "]" string-split 0 list-get "[" "" string-replace "|" "," string-replace "," string-split let parts in
             parts list-length for i in
@@ -605,7 +605,7 @@ compile-only
 # Whether a word that takes the one type can be given the other.
 [*, takes:any | given:any] -> [* | bool]
 word __wb-is?
-    let takes given in takes given string-equal? takes "any" string-equal? or takes given __wb-base string-equal? or end
+    let takes given in takes given string-equal? takes "any" string-equal? or takes given _web-base string-equal? or end
 end
 compile-only
 
@@ -714,7 +714,7 @@ word _routes-check
                     end
                     h token-lexeme ct-definition-kinds let e in
                         e nil? not if
-                            e __wb-takes let takes in
+                            e _web-takes let takes in
                                 takes list-length want list-length == let ok in
                                     ok if want list-length for j in takes j list-get want j list-get __wb-is? not if 0 ok! end end end
                                     ok not e "-> [*]" string-ends-with? not or if

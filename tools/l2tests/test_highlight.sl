@@ -232,6 +232,26 @@ end
 #  Lines
 # ---------------------------------------------------------------------------
 
+# (what is written for a name: <NAME>, <=NAME> where it is defined, nothing for "plain")
+[*, sb:ptr, name:str | defined:bool] -> [* | written:bool]
+word named
+    let sb name:str defined in
+        name "plain" streq if 0 as bool ret end
+        sb '<' strbuf_append_char defined if '=' strbuf_append_char end name strbuf_append '>' strbuf_append_char drop
+        1 as bool
+    end
+end
+
+test-each "names that the program writes"
+    ( "l2" "word go plain x@ 12 \"s\" if end # c" "<span class=\"k\">word</span> <=go> plain <x@> <span class=\"n\">12</span> <span class=\"s\">&quot;s&quot;</span> <span class=\"k\">if</span> <span class=\"k\">end</span> <span class=\"c\"># c</span>" )
+    ( "python" "def f(a): return a&b" "<span class=\"k\">def</span> <=f>(<a>): <span class=\"k\">return</span> <a>&amp;<b>" )
+    ( "nothing" "a < b" "a &lt; b" )
+    ( "l2" "word plain a" "<span class=\"k\">word</span> <span class=\"d\">plain</span> <a>" )
+    let language:str code:str html:str in
+        code language &named highlight_html_with let out:str in out html assert-str= out str_free end
+    end
+end
+
 test "the lines of the result"
     "/* a\n\n b */ int x;\r\n<\n" "c" highlight_lines let html:str rows in
         rows strlist_len 4 assert=

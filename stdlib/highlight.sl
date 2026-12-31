@@ -10,6 +10,11 @@
 #       rows strlist_free html str_free
 #   end
 #
+#   code "l2" &linked highlight_html_with       # a word of the program writes the names
+#
+#   [*, sb:ptr, name:str | defined:bool] -> [* | written:bool]
+#   word linked ...     # appends HTML of its own for the name and says 1, or says 0
+#
 # The parts are <span class="..."> with one of these classes; what has none is plain:
 #
 #   k   a keyword                   n     a number
@@ -413,6 +418,7 @@ struct __Hl
     field holes int             # the strings that wait for the } of code in them:
     field hole_rules __HlRule* 16
     field hole_depths int 16    # and how many { of that code are open
+    field names ptr(ptr ptr int int -> int) # the program's word for names (highlight_html_with), or 0
     field failed int 64         # by rule: up to here nothing ends it
 end
 
@@ -921,7 +927,7 @@ word __hl_region
             table 0 == if ret end
             __Hl.size halloc let in_:__Hl in
                 s.text@ s.from@ s.sb@ table a b in_ __hl_begin
-                s.depth@ 1 + in_.depth!
+                s.depth@ 1 + in_.depth! s.names@ in_.names!
                 in_ __hl_scan
                 in_.from@ s.from!
                 in_ hfree
@@ -1075,6 +1081,19 @@ word __hl_jump
     end
 end
 
+# A name from i to j, as the program's word writes it: whether it did.
+[*, s:__Hl, class:int, i:int | j:int] -> [* | written:bool]
+word __hl_named
+    let s:__Hl class i j in
+        # (what is before it stands in the page already when it is asked)
+        s.from@ let from in i from > if s.sb@ 0 s.text@ from + i from - __hl_write i s.from! end end
+        s.sb@ s.text@ i + j i - class __HL_NAME == s.names@ call as bool let written in
+            written if j s.from! end
+            written
+        end
+    end
+end
+
 # The word from i to j: what it is, and what follows from it.
 [*, s:__Hl, i:int | j:int] -> [*]
 word __hl_word
@@ -1087,6 +1106,7 @@ word __hl_word
                     j s.value!
                 end
                 t.keys_n@ if s i j __hl_key? if __HL_NAME class! end end
+                s.names@ if class 0 == class __HL_NAME == or and-if s class i j __hl_named end if 0 class! end end
                 class if s class i j __hl_put end
                 info t.insides_n@ or if s info i j __hl_follow end
             end
@@ -1216,12 +1236,19 @@ end
 # str_free.  language is a name ("python"), another name of it or a file's ending
 # ("py"), in any case; when it is unknown the code is only escaped.
 [*, code:str | language:str] -> [* | own html:str]
-word highlight_html
-    let code:str language:str in
+word highlight_html 0 as ptr highlight_html_with end
+
+# The same, and the program writes the names itself: what is no keyword, number or
+# string of the language, and is no plain sign.  Its word gets the strbuf, the name and
+# whether it is defined there; it appends HTML and gives 1, or gives 0 and the name stays
+# as it is.  What it appends has no line end, and it escapes the name itself (html.sl).
+[*, code:str, language:str | names:ptr] -> [* | own html:str]
+word highlight_html_with
+    let code:str language:str names in
         code.len 3 * 256 + strbuf_new __Hl.size halloc let sb s:__Hl in
             language _hl_find let table in
                 table if
-                    code.ptr 0 sb table 0 code.len s __hl_begin
+                    code.ptr 0 sb table 0 code.len s __hl_begin names s.names!
                     s __hl_scan
                     s.from@
                 else 0 end

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- component.sl: parts of a page with a state of their own, and words that change it (`do="more"`, `bind="title"`), with no script to write and nothing kept on the server; forms that say what is wrong. See [docs/reference/stdlib.md](docs/reference/stdlib.md#components-componentsl).
+- highlight.sl: `highlight_html_with` lets the program write the names in the code itself, for links to where they are defined.
 - multipart.sl: a form with files (`multipart/form-data`) is read piece by piece, with 64 KB of memory for files of any size (`multipart_open`, `multipart_next`, `multipart_read`, `multipart_text`).
 - sqlite_select.sl: values that the WHERE has for the first columns of an index, the range of the next one, and the order after them say which part of the index is read (before: of the first column only, and all of its rows were sorted). `max(n)` and `ORDER BY n DESC LIMIT 1` with `WHERE g = 7` read one row.
 - A word named as a keyword (`again`, `end`, `match`, ...) is an error where it is made, `parser-definition-name-reserved`: it could not be called.

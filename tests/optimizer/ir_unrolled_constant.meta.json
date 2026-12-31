@@ -1,4 +1,5 @@
 {
   "compile_args": ["-O3", "--profile-use", "tests/optimizer/ir_unrolled_constant.profile"],
-  "description": "-O3 --profile-use: a constant of an unrolled loop's block that is read after it stays the constant."
+  "description": "-O3 --profile-use: a constant of an unrolled loop's block that is read after it stays the constant.",
+  "skip_flags": {"-O0": "--profile-use works at -O3 only", "-O2": "--profile-use works at -O3 only"}
 }

@@ -42,7 +42,7 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
 | no kind, `any` | everything (and a value whose kind is not known fits everywhere) |
 | `int`, `bool` | each other, a number literal |
 | `ptr` | an address of any kind, the literal 0 |
-| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's, nor a word's address (`&NAME`) |
+| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's, nor a word's address (`&NAME`), nor the address of a text (`str`): that one needs `as` |
 | `ptr(int -> int)` | a word's address (`&NAME`), `ptr`, the literal 0; not a struct's |
 | `ptr(float)`, `List(int)` | the same, `ptr` or `List` without a type in brackets; not `ptr(int)`, not `List(str)` |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |

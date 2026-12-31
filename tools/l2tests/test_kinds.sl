@@ -1346,6 +1346,22 @@ test-each "where a cell that is too many was left"
     end
 end
 
+test-each "one of a text's two cells where a struct is asked for"
+    ( "[* | s:str] -> [*]\nword w swap f drop end" )
+    ( "[* | s:str] -> [*]\nword w let s:str in s swap f drop end end" )
+    ( "[* | s:str] -> [*]\nword w drop T.a@ puti end" )
+    ( "[*] -> [*]\nword w \"ab\" drop f end" )
+    let s:str in
+        "ta" "struct T field a int end\n[* | t:T] -> [*]\nword f T.a@ puti end\n" s str_cat "\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        code 1 assert=
+        err "but gets a text's address" assert-contains
+    end
+end
+
+test "a text's address is one of a struct with `as`"
+    "tb" "struct T field a int end\n[* | s:str] -> [*]\nword w drop as T T.a@ puti end\nword main \"A\\0\\0\\0\\0\\0\\0\\0\" w 0 end\n" "" "65" runs
+end
+
 test "q( is the quotation where a local is called q"
     "qq" "import quot.sl\nword f let q in q( 1 + ) let r in q r qcall end end end\nword main 2 f puti 0 end\n" "" "3" runs
 end

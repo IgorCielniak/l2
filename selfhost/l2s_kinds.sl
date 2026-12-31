@@ -1925,9 +1925,15 @@ end
 [* | id:int] -> [* | bool]
 word kd-loose? dup kd-form 7 == if kd-parts 0 != else drop 0 end end
 
+# A text's address where a struct is asked for: most often a word took one of the text's two
+# cells for all of it (`swap` for `rot`).
+[*, c:int | id:int] -> [* | bool]
+word kc-text-as? swap 0xffffff band K-STR == over kd-form 5 == and swap kd-ent Kind.args@ 0 == and end
+
 # A cell of kind c fits where one of the kind is asked (a kind of one cell).
 [*, c:int | id:int] -> [* | bool]
 word kc-fits?
+    2dup kc-text-as? if 2drop 0 ret end
     swap kc-one
     let p c in
         c kc-id
@@ -2269,7 +2275,7 @@ end
 # name).
 [*, op:LogOp, slot:FrameCell | v:int] -> [*]
 word kw-misfit
-    let o s:FrameCell v in o 2 s.name@ s.name_len@ s.kind@ kc-id v kc-part-id 16 shl bor v kc-word? if 1 32 shl bor end kw-warn end
+    let o s:FrameCell v in o 2 s.name@ s.name_len@ s.kind@ kc-id v s.kind@ kc-id kc-text-as? if K-STR else v kc-part-id end 16 shl bor v kc-word? if 1 32 shl bor end kw-warn end
 end
 
 # A word's address (no quotation of it).
@@ -4187,6 +4193,7 @@ word kw-tb-value
         elif k kd-form 5 == c KC-CELL band 0 != and if
             # (see kw-holds?: another address fits)
             "the address of a local that holds one (write its name without the '&')" tb-append
+        elif c k kc-text-as? if "a text's address (a text is two cells: `rot` moves what is below it up)" tb-append
         else c kw-tb-kind end
     end
 end
@@ -4335,7 +4342,9 @@ word kw-tb-message
                 [1] => o kw-tb-op " takes " tb-append x kw-tb-item x y z kw-tb-got
                 [2] =>
                     '\'' tb-byte x y tb-append "' is " tb-append z 0xffff band kw-tb-id
-                    "; " tb-append z 32 shr if "a word's address" tb-append else z 16 shr kw-tb-id end " is stored in it" tb-append
+                    "; " tb-append z 32 shr if "a word's address" tb-append
+                    elif z 16 shr z 0xffff band kc-text-as? if "a text's address" tb-append
+                    else z 16 shr kw-tb-id end " is stored in it" tb-append
                     z 0xffff band z 16 shr 0xffff band kw-tb-hint
                 [3] => o kw-tb-op " has two addresses" tb-append
                 [4] => o kw-tb-op " has a float and an int: convert the int with int>float" tb-append

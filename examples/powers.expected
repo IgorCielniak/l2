@@ -3,6 +3,5 @@
 x 2 pow -> x dup *   (square)
 x 3 pow -> x 3 pow   (no rule)
 1024
-0
 49
 343

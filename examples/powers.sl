@@ -85,7 +85,7 @@ immediate compile-only
 word main
     show-rules puts
     2 10 pow puti cr
-    2 80 pow puti cr
+    # (not 2 80 pow: that number has no place in 64 bits)
     7 let x in x 2 pow puti cr x 3 pow puti cr end
     0
 end

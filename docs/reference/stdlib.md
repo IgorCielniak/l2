@@ -1993,8 +1993,11 @@ Nothing outside the folder can be reached, by no path and no symbolic link: the 
 A browser asks again at each use. Where it need not, the handler says so first:
 `x "Cache-Control" "public, max-age=86400" resp_header`.
 
-Do not use `resp_pack` for a page that has a secret, such as a form's token, together with text that
-others can put in by a link: the packed length can give the secret away (the BREACH attack).
+`resp_pack` leaves alone what is no text or is packed already, so one word around all handlers can
+end with it. From the length of a packed page one can guess a secret in it, when one can have it asked
+for again and again with guesses in it (the BREACH attack): so nothing is packed when another site made
+the browser ask (`Sec-Fetch-Site`). Browsers from before 2023 do not say that. With `SameSite` cookies, as
+`resp_cookie` sets them, what another site asks for then comes without the login, unless a link is followed.
 
 ### WebSockets
 

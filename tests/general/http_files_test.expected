@@ -44,11 +44,16 @@ ok 42 - files/whether packed is wanted ("br" 0)
 ok 43 - files/whether packed is wanted ("" 0)
 ok 44 - files/bytes of the program
 ok 45 - files/an answer the handler wrote
-ok 46 - files/types ("a.html" "text/html; charset=utf-8")
-ok 47 - files/types ("A.PNG" "image/png")
-ok 48 - files/types ("x/y.tar.gz" "application/gzip")
-ok 49 - files/types ("x.d/y" "application/octet-stream")
-ok 50 - files/types ("a.js" "text/javascript; charset=utf-8")
-ok 51 - files/types (".svg" "application/octet-stream")
-ok 52 - files/types ("" "application/octet-stream")
-1..52
+ok 46 - files/an answer that is no text, or packed already, stays as it is
+ok 47 - files/who made the browser ask ("cross-site" 0)
+ok 48 - files/who made the browser ask ("same-site" 0)
+ok 49 - files/who made the browser ask ("same-origin" 1)
+ok 50 - files/who made the browser ask ("none" 1)
+ok 51 - files/types ("a.html" "text/html; charset=utf-8")
+ok 52 - files/types ("A.PNG" "image/png")
+ok 53 - files/types ("x/y.tar.gz" "application/gzip")
+ok 54 - files/types ("x.d/y" "application/octet-stream")
+ok 55 - files/types ("a.js" "text/javascript; charset=utf-8")
+ok 56 - files/types (".svg" "application/octet-stream")
+ok 57 - files/types ("" "application/octet-stream")
+1..57

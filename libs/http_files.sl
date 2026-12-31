@@ -79,18 +79,46 @@ word __hf_packs?
     end
 end
 
+# The value of a header that the handler has set; "" without it.
+[*, x:HttpExchange | name:str] -> [* | value:str]
+word __hf_header
+    let x:HttpExchange name:str in
+        x.headers@ strbuf_str let all:str in
+            while all.len do
+                all '\n' cut_char all! ':' cut_char let one:str value:str in one name streq_ci if value trim ret end end
+            end
+        end
+        ""
+    end
+end
+
+# Whether another site has made the browser ask: a page that has such a link or picture.
+[* | x:HttpExchange] -> [* | bool]
+word __hf_from_elsewhere?
+    "Sec-Fetch-Site" req_field if is? ["same-origin" | "none"] not else 2drop 0 end
+end
+
 # Packs what was written of the answer so far, when the client takes that and it is worth
-# it (from HTTP_PACK_LEAST bytes on).  It is for the end of a handler: what comes after it
-# would not be packed.  Packing takes about 3 ms for 100 KB, in which nothing else runs.
+# it: a text of its type (resp_type), of HTTP_PACK_LEAST bytes or more.  Anything else stays
+# as it is, so one word around all handlers can end with it:
 #
-# Not for a page that has both a secret (a form's token) and something that others can put
-# into it by a link: from the packed length one could guess the secret (BREACH).
+#       word answer let x:HttpExchange in x site x resp_pack end end
+#
+# Packing takes about 3 ms for 100 KB, in which nothing else runs.
+#
+# From the length of a packed page one could guess a secret in it, when one can have it
+# asked for again and again with guesses in it (BREACH).  So a page is not packed when
+# another site made the browser ask.  Browsers from before 2023 do not say so: what
+# another site asks for then comes without the login (SameSite cookies, as resp_cookie sets
+# them), unless a link is followed.
 [* | x:HttpExchange] -> [*]
 word resp_pack
     let x:HttpExchange in
         x.answer@ HttpAnswer.waiting == x.body@ strbuf_len HTTP_PACK_LEAST >= and x.body@ strbuf_len HTTP_PACK_MOST <= and not if ret end
+        x "Content-Type" __hf_header let type:str in type.len and-if type __hf_packs? not end if ret end end
+        x "Content-Encoding" __hf_header nip if ret end
         x "Vary" "Accept-Encoding" resp_header
-        x req_takes_gzip? not if ret end
+        x req_takes_gzip? not x __hf_from_elsewhere? or if ret end
         x.body@ strbuf_str gzip let packed:str in
             packed.len x.body@ strbuf_len < if
                 x.body@ strbuf_reset packed strbuf_append drop
@@ -246,19 +274,6 @@ word http_type_of
     end
 end
 
-# Whether the handler has set that header.
-[*, x:HttpExchange | name:str] -> [* | bool]
-word __hf_has?
-    let x:HttpExchange name:str in
-        x.headers@ strbuf_str let all:str in
-            while all.len do
-                all '\n' cut_char all! ':' cut_char 2drop name streq_ci if 1 ret end
-            end
-        end
-        0
-    end
-end
-
 # The headers of a thing that has a mark (without its quotes) and maybe a date: 1 when that is
 # all of the answer, since the client has it.
 [*, x:HttpExchange, type:str, mark:str | date:str] -> [* | done:bool]
@@ -266,9 +281,9 @@ word __hf_head
     let x:HttpExchange type:str mark:str date:str in
         x "ETag" mark resp_header
         date.len if x "Last-Modified" date resp_header end
-        x "Cache-Control" __hf_has? not if x "Cache-Control" "no-cache" resp_header end
+        x "Cache-Control" __hf_header nip not if x "Cache-Control" "no-cache" resp_header end
         x mark date __hf_known? if x 304 resp_status 1 ret end
-        x "Content-Type" __hf_has? not if x type resp_type end
+        x "Content-Type" __hf_header nip not if x type resp_type end
         0
     end
 end

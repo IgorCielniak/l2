@@ -248,6 +248,14 @@ word __af_changed
     end
 end
 
+# Whether a name is STEM.something.
+[*, name:str | stem:str] -> [* | bool]
+word __af_called?
+    let name:str stem:str in
+        name.len stem.len > and-if name stem starts_with? end and-if name.ptr stem.len + u8@ '.' == end
+    end
+end
+
 # A file of a test, not a program: of those beside it the ones it is called after, or all.
 [* | path:str] -> [*]
 word __af_beside
@@ -256,7 +264,7 @@ word __af_beside
             __af_files @ strlist_len for i in
                 i __af_path let f:str in
                     f ".sl" ends_with? and-if f path_dir p path_dir streq end and-if
-                        round or-if p path_base f path_stem "." str_cat starts_with? end
+                        round or-if p path_base f path_stem __af_called? end
                     end if i __af_mark 1 found! end
                 end
             end

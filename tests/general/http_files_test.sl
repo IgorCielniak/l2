@@ -26,6 +26,10 @@ word answer
             path "/css" streq if x PATTERN "text/css" resp_embedded ret end
             path "/embedded" streq if x the_text @ the_text_len @ "text/css" resp_embedded ret end
             path "/page" streq if x "text/html" resp_type 100 for x PATTERN resp_write end x resp_pack ret end
+            path "/picture" streq if x "image/png" resp_type 100 for x PATTERN resp_write end x resp_pack ret end
+            path "/packed-before" streq if
+                x "text/html" resp_type x "content-encoding" "br" resp_header 100 for x PATTERN resp_write end x resp_pack ret
+            end
             path "/short" streq if x "short" resp_write x resp_pack ret end
             path "/typed" streq if
                 x "Cache-Control" "public, max-age=60" resp_header x "text/x-own" resp_type x folder "small.txt" resp_from ret
@@ -300,6 +304,26 @@ test "an answer the handler wrote"
     "/page" got let a:str in a body_of the_text @ the_text_len @ assert-str= a "Vary" header_of "Accept-Encoding" assert-str= end
     "HEAD" "/page" PACKED ask let a:str in a "Content-Encoding" header_of "gzip" assert-str= a body_of "" assert-str= end
     "/short" PACKED got_with let a:str in a body_of "short" assert-str= a "Content-Encoding" header_of "" assert-str= end
+end
+
+test "an answer that is no text, or packed already, stays as it is"
+    "/picture" PACKED got_with let a:str in
+        a body_of the_text @ the_text_len @ assert-str=
+        a "Content-Encoding" header_of "" assert-str=
+        a "Vary" header_of "" assert-str=
+    end
+    "/packed-before" PACKED got_with let a:str in
+        a body_of the_text @ the_text_len @ assert-str=
+        a "content-encoding" header_of "br" assert-str=
+    end
+end
+
+test-each "who made the browser ask" ( "cross-site" 0 ) ( "same-site" 0 ) ( "same-origin" 1 ) ( "none" 1 )
+    let from:str packed in
+        "/page" "Accept-Encoding: gzip\r\nSec-Fetch-Site: " from str_cat "\r\n" str_cat got_with let a:str in
+            packed if a is_packed_text else a body_of the_text @ the_text_len @ assert-str= end
+        end
+    end
 end
 
 test-each "types" ( "a.html" "text/html; charset=utf-8" ) ( "A.PNG" "image/png" ) ( "x/y.tar.gz" "application/gzip" )

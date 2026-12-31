@@ -349,6 +349,18 @@ word add-orders
     end
 end
 
+# Nothing, or a WHERE with values for columns, one after the other: these may be the first of an index.
+[*, sb:ptr | cols:str] -> [* | sb:ptr]
+word add-ones
+    let sb cols:str in
+        3 below for i in
+            sb i if " AND " else " WHERE " end strbuf_append cols one-of " = " strbuf_append add-value
+            i 3 below 0 == and if " AND " strbuf_append cols one-of " > | <= | < | >= " one-of add-value end sb!
+        end
+        sb
+    end
+end
+
 # Columns as they are of one table, in the order of columns: what an index
 # may have.
 [* | sb:ptr] -> [* | sb:ptr]
@@ -360,11 +372,11 @@ word add-plain-query
             # (of k's texts "b" and "b " are the same, of q's "a" and "A": either can be the one that is shown)
             4 below match
                 [0] => sb "count(*)|count(*), count(*) + 1" one-of from strbuf_append "| WHERE | LIMIT 1" one-of sb! sb strbuf_str " WHERE " ends_with? if sb cols 2 add-expr sb! end
-                [1] => sb "min(|max(" one-of table match [0] => cols [1] => "n|r|rowid" [_] => "n|v" end one-of ")" strbuf_append from strbuf_append "| WHERE n > 1" one-of sb!
+                [1] => sb "min(|max(" one-of table match [0] => cols [1] => "n|r|rowid" [_] => "n|v" end one-of ")" strbuf_append from strbuf_append 2 below if cols add-ones else "| WHERE n > 1" one-of end sb!
                 [2] => sb "DISTINCT " strbuf_append table 2 == if "n|v" else cols end one-of from strbuf_append 1 add-orders sb!
                 [_] =>
                     # (the last ones tell the rows apart)
-                    sb cols one-of ", " strbuf_append cols one-of ", n" strbuf_append from strbuf_append "| WHERE n > 1| WHERE s >= 'a'" one-of
+                    sb cols one-of ", " strbuf_append cols one-of ", n" strbuf_append from strbuf_append 2 below if cols add-ones else "| WHERE n > 1| WHERE s >= 'a'" one-of end
                     " ORDER BY " strbuf_append cols one-of "| DESC| DESC NULLS FIRST| NULLS LAST" one-of ", " strbuf_append
                     2 below if cols one-of "| DESC" one-of ", " strbuf_append end
                     table match [0] => "id" [1] => "rowid" [_] => "s, n" end strbuf_append "| DESC" one-of
@@ -685,6 +697,41 @@ test-each "an index saves the sorting, and the reading of the table"
                 f.db@ sql sq_select let q:SqSelect in
                     q sq_select_rows_come? come assert=
                     q DBV_ALL sq_select_step drop
+                    q.seen@ seen assert=
+                    q sq_select_free
+                end
+                f dbv_close
+            end
+        end
+    end
+end
+
+# (the rows that are read, and whether the answer's come at once)
+test-each "conditions on the first columns of an index say which part of it is read"
+    ( "SELECT max(n) FROM t WHERE g = 7" 1 1 "99" ) ( "SELECT n FROM t WHERE g = 7 ORDER BY n DESC LIMIT 1" 1 1 "99" )
+    ( "SELECT v FROM t WHERE g = 7 AND n = 42" 1 1 "742" ) ( "SELECT v FROM t WHERE n = 42 AND 7 = g" 1 1 "742" )
+    ( "SELECT v FROM t WHERE g = 7 AND n >= 90 AND n < 92 ORDER BY n" 3 1 "790" )
+    ( "SELECT v FROM t WHERE g = 7 AND n > 89 ORDER BY g, n DESC LIMIT 2" 2 1 "799" )
+    ( "SELECT min(n) FROM t WHERE g = 7 AND n > 10" 2 1 "11" ) ( "SELECT count(*) FROM t WHERE g = 7 AND n = NULL" 100 1 "0" )
+    ( "SELECT v FROM t WHERE k = 3 AND g = 7 ORDER BY id LIMIT 1" 1 1 "703" ) ( "SELECT v FROM t WHERE g = 7 ORDER BY v DESC LIMIT 1" 100 0 "799" )
+    let sql:str seen come first:str in
+        "wide.db" scratch-path let path:str in
+            path exists? not if
+                path sq_create let db:Sqlite in
+                    db sq_no_sync
+                    db sq-transaction
+                        db "CREATE TABLE t(id INTEGER PRIMARY KEY, g INT, n INT, k INT, v INT, UNIQUE(g, n))" sq_define drop
+                        db "CREATE INDEX tk ON t(g, k)" sq_define drop
+                        40 for g in 100 for n in db "t" sq-insert g:int n:int k:int v:int in g n n 10 % g 100 * n + end drop end end
+                    end
+                    db sq_close
+                end
+            end
+            path dbv_open let f:DbvFile in
+                f.db@ sql sq_select let q:SqSelect in
+                    q sq_select_rows_come? come assert=
+                    q DBV_ALL sq_select_step drop
+                    q 0 0 sq_select_text first assert-str=
                     q.seen@ seen assert=
                     q sq_select_free
                 end

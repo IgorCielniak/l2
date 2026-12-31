@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- sqlite_select.sl: values that the WHERE has for the first columns of an index, the range of the next one, and the order after them say which part of the index is read (before: of the first column only, and all of its rows were sorted). `max(n)` and `ORDER BY n DESC LIMIT 1` with `WHERE g = 7` read one row.
+- A word named as a keyword (`again`, `end`, `match`, ...) is an error where it is made, `parser-definition-name-reserved`: it could not be called.
+- Fixed: sqlite_tables.sl: a table whose key is a field called as a word of L2 that no local can have (`word`) did not compile. live_web.sl: `live_changed` crashed in a program without a server; nothing happens there.
 - `ct-macro-metadata-set` sets one value of a macro's metadata. `ct-store-set` uses it: what is kept there was copied as a whole each time, which filled the compiler's memory for programs with many tables and queries.
 - sqlite_tables.sl: the tables are read once for all queries of a program and not again for each file with queries: a program with 40 tables and 200 queries compiles three times as fast.
 - Fixed: `http_tell` cut a text over 4096 bytes for the other processes of the server without a word. It throws `-EMSGSIZE` now, also with one process.

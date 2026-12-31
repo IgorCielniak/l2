@@ -37,7 +37,8 @@
 # index, or in the memory, where its rows are kept by the value they are looked
 # for by.  Groups, and what DISTINCT has seen, are kept there too.  A single table
 # is read in the order of an index when that saves the sorting, and only the
-# index when that has all the columns (__sqs_shorter).  A SELECT inside another
+# index when that has all the columns; the conditions on an index's first
+# columns say which part of it is read (__sqs_shorter).  A SELECT inside another
 # is a query of its own (n.inner@); it is answered again only when a value it
 # takes from the outer one has changed.
 #
@@ -371,6 +372,7 @@ struct SqSelect
     field given_out i64
     field counting i64          # 1: only how many rows there are
     field nearest i64           # 1: only the first value that is not NULL
+    field pins i64              # so many first columns of an index have one value (__sqs_range)
     field out i64               # 1: the columns have their group's values
     field at i64
     field arena ptr             # nodes
@@ -1435,6 +1437,14 @@ end
 word __sqs_textual
     let q:SqSelect v:SqValue sb in
         v.kind@ is? [SqKind.int | SqKind.real] if q v sb __sqs_str v.n! v.v! SqKind.text v.kind! end
+    end
+end
+
+# The value's text is copied to sb: its place may be written over.
+[*, v:SqValue | sb:ptr] -> [*]
+word __sqs_aside
+    let v:SqValue sb in
+        v.kind@ SqKind.text >= if sb strbuf_reset v.v@ as ptr v.n@ strbuf_append strbuf_data v.v! end
     end
 end
 
@@ -3181,6 +3191,34 @@ word __sqs_own
     end
 end
 
+# Whether the index has all rows, in an order that is known.
+[* | ix:SqIndex] -> [* | bool]
+word __sqs_sound?
+    let ix:SqIndex in
+        ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
+        ix.keys@ da_len for i in ix i sq_key_at SqKey.collation@ SqCollation.other == if 0 ret end end
+        1
+    end
+end
+
+# Whether more of an index than its first column may be of use for the first
+# table, whose rows are found by l.index: __sqs_shorter looks at it then.
+[*, q:SqSelect | l:SqSelectLoop] -> [* | bool]
+word __sqs_wider?
+    let q:SqSelect l:SqSelectLoop in
+        l.after@ da_len 1 > or-if q.sources@ da_len 1 == q.orders@ 0 != q.sums@ da_len 1 == or and end not if 0 ret end
+        l.index@ SqIndex.unique@ 0 != l.index@ SqIndex.count@ 1 == and if 0 ret end
+        q l.source@ __sqs_table SqSelectSource.table@ let t:SqTable in
+            t sq_index_count 1 + for i in
+                i if t i 1 - sq_index_at else t.key@ end let ix:SqIndex in
+                    ix and-if ix __sqs_sound? end and-if ix.count@ 1 > q.orders@ 0 != or ix 0 sq_key_at SqKey.column@ l.side@ SqSelectNode.col@ == and end if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
 # Makes the loops.
 [* | q:SqSelect] -> [*]
 word __sqs_plan
@@ -3230,6 +3268,7 @@ word __sqs_plan
                                             [_] => q l __sqs_coming
                                         end coming!
                                     end
+                                    l.way@ SqSelectWay.index == and-if q l __sqs_wider? end if SqSelectWay.scan l.way! q l __sqs_limits end
                                 else
                                     q coming i 1 == and-if q q.loops@ 0 da_get l __sqs_near? end l worth __sqs_cost l.way! s.left@ if coming max end coming! drop
                                     s.left@ not if coming int>float q l me __sqs_passing f* float>int 1 max coming! end
@@ -3265,16 +3304,6 @@ word __sqs_plan
     end
 end
 
-# Whether the index has all rows, in an order that is known.
-[* | ix:SqIndex] -> [* | bool]
-word __sqs_sound?
-    let ix:SqIndex in
-        ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
-        ix.keys@ da_len for i in ix i sq_key_at SqKey.collation@ SqCollation.other == if 0 ret end end
-        1
-    end
-end
-
 # Whether the index has all the columns that are needed.
 [*, s:SqSelectSource | ix:SqIndex] -> [* | bool]
 word __sqs_covers?
@@ -3291,17 +3320,30 @@ word __sqs_covers?
     end
 end
 
+# Whether one of the index's first columns, that have one value in all rows
+# (__sqs_range was asked for it last), is this one.
+[*, q:SqSelect, ix:SqIndex, of:SqSelectNode | how:int] -> [* | bool]
+word __sqs_pinned?
+    let q:SqSelect ix:SqIndex of:SqSelectNode how in
+        q.pins@ for i in ix i sq_key_at let k:SqKey in k.column@ of.col@ == k.collation@ as int how == and if 1 ret end end end
+        0
+    end
+end
+
 # Whether the index, 0: the table's rowids, has the order that is asked for:
-# 1, or 2 from its end; 0: it has not.
+# 1, or 2 from its end; 0: it has not.  (__sqs_range was asked for it last.)
 [*, q:SqSelect | ix:SqIndex] -> [* | way:int]
 word __sqs_sorted_by
     0 0 let q:SqSelect ix:SqIndex p way in
+        q.pins@ p!
         q.orders@ SqSelectNode.list@ let n:SqSelectNode in
             while n do
                 # (the term's node has the collation; the column is in it)
                 n.a@ let of:SqSelectNode in
                 while of.op@ SqSelectOp.collate == do of.a@ of! end
                 of.op@ SqSelectOp.column != if 0 ret end
+                # (all rows have the same there)
+                q.pins@ and-if q ix of n.how@ __sqs_how __sqs_pinned? end if n.next@ n! continue end
                 of.col@ SQ_ROWID == n.desc@ 0 != let rowid back in
                     ix if
                         p ix.keys@ da_len >= if 0 ret end
@@ -3320,7 +3362,19 @@ word __sqs_sorted_by
                 1 p+!  n.next@ n!
             end
         end
-        way
+        way 1 max
+    end
+end
+
+# The value of key as the comparison has it, in q.z.  0: it is NULL.
+[*, q:SqSelect, key:SqSelectNode, as:int | v:SqValue] -> [* | bool]
+word __sqs_compared
+    let q:SqSelect key:SqSelectNode as_ v:SqValue in
+        q key __sqs_v v __sqs_copy
+        v.kind@ SqKind.null == if 0 ret end
+        as_ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply
+        elif as_ SqAffinity.text as int == if q v q.t1@ __sqs_textual end
+        1
     end
 end
 
@@ -3330,10 +3384,7 @@ end
 word __sqs_range_end
     let q:SqSelect key:SqSelectNode as_ by to:SqValues lower in
         q.z.addr as SqValue q.y.addr as SqValue let v:SqValue old:SqValue in
-            q key __sqs_v v __sqs_copy
-            v.kind@ SqKind.null == if 0 ret end
-            as_ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply
-            elif as_ SqAffinity.text as int == if q v q.t1@ __sqs_textual end
+            q key as_ v __sqs_compared not if 0 ret end
             to.count@ if
                 to 0 old _sq_value_at
                 v old by __sqs_how as SqCollation _sq_order let d in lower if d 0 > else d 0 < end not if 1 ret end end
@@ -3345,52 +3396,113 @@ word __sqs_range_end
     end
 end
 
-# What the conditions say of the index's first column, 0: of the rowid (that
-# is in l.low and l.high): the ends of the range, in the order of the index.
+# Adds the values of the other list.
+[*, q:SqSelect, to:SqValues | more:SqValues] -> [*]
+word __sqs_values_add
+    let q:SqSelect to:SqValues more:SqValues in
+        q.y.addr as SqValue let v:SqValue in more.count@ for i in more i v _sq_value_at to v _sq_add_value end end
+    end
+end
+
+# A condition that the index's column p has one value: it is added to pins.
+[*, q:SqSelect, l:SqSelectLoop, ix:SqIndex, p:int | pins:SqValues] -> [* | bool]
+word __sqs_pin
+    let q:SqSelect l:SqSelectLoop ix:SqIndex p pins:SqValues in
+        ix p sq_key_at let k:SqKey in
+            l.after@ da_len for i in
+                l.after@ i da_get let n:SqSelectNode in
+                    n.op@ SqSelectOp.eq == n.has_sums@ not and k.collation@ as int n.by@ == and if
+                        2 for turn in
+                            turn if n.b@ n.a@ else n.a@ n.b@ end let side:SqSelectNode key:SqSelectNode in
+                                side.op@ SqSelectOp.column == and-if side.source@ l.source@ == side.col@ k.column@ == and key.refs@ 0 == and end
+                                and-if side n.as@ __sqs_as_kept? end and-if q key n.as@ q.z.addr as SqValue __sqs_compared end if
+                                    pins q.z.addr as SqValue _sq_add_value
+                                    # (a column of texts has its index make a text of a number)
+                                    side.affinity@ SqAffinity.text as int == n.as@ SqAffinity.text as int != and if 2 else 1 end n.in_range!
+                                    1 ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# What the conditions say of the index, 0: of the rowid (that is in l.low and
+# l.high): the ends of the range, in the order of the index.  They begin with
+# the values of its first columns that have only one, q.pins of them; then the
+# least or greatest of the next one.
 # left: how many of the conditions are to be looked at besides.
 [*, q:SqSelect, l:SqSelectLoop, ix:SqIndex, from:SqValues | to:SqValues] -> [* | left:int]
 word __sqs_range
     let q:SqSelect l:SqSelectLoop ix:SqIndex from:SqValues to:SqValues in
         from sq_values_clear to sq_values_clear
-        ix 0 == if
-            l.low@ 0x8000000000000000 != if from l.low@ sq_add_int end
-            l.high@ 0x7fffffffffffffff != if to l.high@ sq_add_int end
-        end
-        l.conds@ da_len 0 as SqSelectNode let left of:SqSelectNode in
-            l.after@ da_len for i in
-                l.after@ i da_get let n:SqSelectNode in
-                    0 let known in
-                        n.op@ SqSelectOp.lt >= n.op@ SqSelectOp.ge <= and if
-                            2 for turn in
-                                turn if n.b@ n.a@ else n.a@ n.b@ end let side:SqSelectNode key:SqSelectNode in
-                                    known not side.op@ SqSelectOp.column == and side.source@ l.source@ == and key.refs@ 0 == and if
-                                        ix if
-                                            ix 0 sq_key_at let k:SqKey in
-                                                k.column@ side.col@ == k.collation@ as int n.by@ == and and-if side n.as@ __sqs_as_kept? end if
+        0 q.pins!
+        l.after@ da_len for i in l.after@ i da_get as SqSelectNode 0 SqSelectNode.in_range! end
+        0 as SqValues let pins:SqValues in
+            defer pins if pins sq_values_free end end
+            ix if
+                l.after@ da_len for i in
+                    l.after@ i da_get as SqSelectNode SqSelectNode.op@ SqSelectOp.eq == if sq_values_new pins! break end
+                end
+                pins if
+                    while q.pins@ ix.keys@ da_len < and-if ix q.pins@ sq_key_at SqKey.column@ 0 >= end and-if q l ix q.pins@ pins __sqs_pin end do 1 q.pins+! end
+                end
+            else
+                l.low@ 0x8000000000000000 != if from l.low@ sq_add_int end
+                l.high@ 0x7fffffffffffffff != if to l.high@ sq_add_int end
+            end
+            ix and-if q.pins@ ix.keys@ da_len < end if ix q.pins@ sq_key_at else 0 as SqKey end
+            0 0 as SqSelectNode let k:SqKey left of:SqSelectNode in
+                l.after@ da_len for i in
+                    l.after@ i da_get let n:SqSelectNode in
+                        n.in_range@ let known in
+                            n.op@ SqSelectOp.lt >= n.op@ SqSelectOp.ge <= and if
+                                2 for turn in
+                                    turn if n.b@ n.a@ else n.a@ n.b@ end let side:SqSelectNode key:SqSelectNode in
+                                        known not side.op@ SqSelectOp.column == and side.source@ l.source@ == and key.refs@ 0 == and if
+                                            ix if
+                                                k and-if k.column@ side.col@ == k.collation@ as int n.by@ == and end and-if side n.as@ __sqs_as_kept? end if
                                                     n.op@ is? [SqSelectOp.gt | SqSelectOp.ge] turn != let lower in
                                                         q key n.as@ n.by@ lower k.desc@ 0 != != if from else to end lower __sqs_range_end if 1 known! side of! end
                                                     end
                                                 end
-                                            end
-                                        elif side.col@ SQ_ROWID == if q key __sqs_v SqValue.kind@ SqKind.int == known! end
+                                            elif side.col@ SQ_ROWID == if q key __sqs_v SqValue.kind@ SqKind.int == known! end
+                                        end
                                     end
                                 end
                             end
+                            known not if 1 left+! end
+                            n.op@ SqSelectOp.eq == if n.in_range@ 1 == else known n.op@ is? [SqSelectOp.le | SqSelectOp.ge] and end n.in_range!
                         end
-                        known not if 1 left+! end
-                        known n.op@ is? [SqSelectOp.le | SqSelectOp.ge] and n.in_range!
+                    end
+                end
+                # (a value is less than another: it is not NULL then)
+                of if
+                    k.desc@ if to else from end let low:SqValues in
+                        low.count@ 0 == if
+                            of.affinity@ SqAffinity.text as int == if low "" sq_add_text else low 0xfff0000000000000 as float sq_add_real end
+                        end
+                    end
+                end
+                left
+            end
+            q.pins@ if
+                2 for turn in
+                    turn if to else from end let edge:SqValues in
+                        # (one value may come after them)
+                        edge.count@ let more in
+                            more if edge 0 q.z.addr as SqValue _sq_value_at q.z.addr as SqValue q.t1@ __sqs_aside end
+                            edge sq_values_clear
+                            q edge pins __sqs_values_add
+                            more if edge q.z.addr as SqValue _sq_add_value end
+                        end
                     end
                 end
             end
-            # (a value is less than another: it is not NULL then)
-            of if
-                ix 0 sq_key_at SqKey.desc@ if to else from end let low:SqValues in
-                    low.count@ 0 == if
-                        of.affinity@ SqAffinity.text as int == if low "" sq_add_text else low 0xfff0000000000000 as float sq_add_real end
-                    end
-                end
-            end
-            left
         end
     end
 end
@@ -3504,24 +3616,27 @@ word __sqs_nearest
             n.fn@ is? [SqSelectFn.min | SqSelectFn.max] n.list@ 0 != and not if 0 ret end
             n.list@ let of:SqSelectNode in
                 of.op@ SqSelectOp.column != if 0 ret end
-                n.fn@ SqSelectFn.max == 0 as SqIndex let back ix:SqIndex in
-                    of.col@ SQ_ROWID != if
-                        t of.col@ _sq_index_on ix!
-                        ix 0 == t.key@ and if t t.key@ of.col@ _sq_usable? if t.key@ ix! end end
-                        ix 0 == if 0 ret end
-                        ix 0 sq_key_at let k:SqKey in
-                            k.collation@ as int n.by@ __sqs_how != if 0 ret end
-                            back k.desc@ 0 != != back!
+                sq_values_new sq_values_new let from:SqValues to:SqValues in
+                    defer from sq_values_free to sq_values_free end
+                    t sq_index_count 1 + for i in
+                        i if t i 1 - sq_index_at else t.key@ end let ix:SqIndex in
+                            ix if ix __sqs_sound? else i 0 == end and-if q l ix from to __sqs_range 0 == end if
+                                n.fn@ SqSelectFn.max == let back in
+                                    # (the column comes after those that have one value)
+                                    ix if
+                                        q.pins@ ix.keys@ da_len <
+                                        and-if ix q.pins@ sq_key_at let k:SqKey in k.desc@ 0 != back != back! k.column@ of.col@ == k.collation@ as int n.by@ __sqs_how == and end end
+                                    else of.col@ SQ_ROWID == end if
+                                        q l ix from to back __sqs_take
+                                        1 q.nearest!
+                                        1 ret
+                                    end
+                                end
+                            end
                         end
-                    elif t.keyed@ if 0 ret end
-                    sq_values_new sq_values_new let from:SqValues to:SqValues in
-                        defer from sq_values_free to sq_values_free end
-                        q l ix from to __sqs_range if 0 ret end
-                        q l ix from to back __sqs_take
                     end
-                    1 q.nearest!
-                    1
                 end
+                0
             end
         end
     end
@@ -3541,8 +3656,8 @@ word __sqs_take
         end
         ix if
             0x8000000000000000 l.low!  0x7fffffffffffffff l.high!
-            from.count@ if sq_values_new l.from!  from 0 q.z.addr as SqValue _sq_value_at  l.from@ q.z.addr as SqValue _sq_add_value end
-            to.count@ if sq_values_new l.to!  to 0 q.z.addr as SqValue _sq_value_at  l.to@ q.z.addr as SqValue _sq_add_value end
+            from.count@ if sq_values_new l.from!  q l.from@ from __sqs_values_add end
+            to.count@ if sq_values_new l.to!  q l.to@ to __sqs_values_add end
         end
     end
 end

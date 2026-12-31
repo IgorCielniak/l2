@@ -2586,6 +2586,19 @@ end
 
 # ---- Definitions and files -------------------------------------------------
 
+# The token is to be a word's name: one of a keyword could never be called.
+[*] -> [*]
+word callable-name
+    local-reserved? if
+        ct-tb-n @
+        let s in
+            "[parser-definition-name-reserved] '" tb-append tok @ tok-len @ tb-append
+            "' is a keyword and cannot be the name of a word: it could not be called" tb-append
+            s tb-take str-text fail-tok
+        end
+    end
+end
+
 [*] -> [*]
 word compile-word
     tok @ tok-line @ cur @ src-end @ lineno @ mdepth @ token
@@ -2608,6 +2621,7 @@ word compile-word
             end
         end
     end
+    callable-name
     kw-addr tok @ !
     wordno nwords @ !
     last-on on @ !
@@ -3014,6 +3028,7 @@ word compile-inline
             end
         end
     end
+    callable-name
     wordno nwords @ !
     # (the definition a modifier after it (immediate, compile-only,
     # noinline, noreturn, ...) applies to, as a word's)

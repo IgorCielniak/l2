@@ -167,6 +167,10 @@ word browse
     end
 end
 
+test "a change in a program that has no server"
+    "talk-1" live_changed
+end
+
 test "a link changes the page in place"
     "/" "
         const body = b.doc.body, nav = $('nav');

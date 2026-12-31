@@ -36,6 +36,13 @@ struct Star
     field at i64
 end
 
+# (fields called as words of L2)
+struct Found
+    field word str
+    field match int
+    field at i64
+end
+
 struct Setting
     field name str
     field value str
@@ -59,6 +66,10 @@ table stars of Star
     key user repo
     references users user
     references repos repo
+end
+
+table finds of Found
+    key word match
 end
 
 table settings of Setting
@@ -198,6 +209,12 @@ test "a key of two fields, and one that is a text"
                         db s stars.add  db ann l2 stars.delete assert-true  db ann l2 stars.delete 0 assert=
                     end
                 end
+            end
+            finds.new let f:Found in
+                "x" f.word!  3 f.match!  5 f.at!  db f finds.add
+                db "x" 3 finds.get let g:Found in g.at@ 5 assert= end
+                6 f.at!  db f finds.save assert-true
+                db "x" 4 finds.delete 0 assert=  db "x" 3 finds.delete assert-true
             end
             settings.new let s:Setting in
                 "color" s.name!  "black" s.value!  db s settings.add

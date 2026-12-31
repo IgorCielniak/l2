@@ -199,9 +199,12 @@ word __live_told
 end
 
 # What the name stands for has changed: every page that shows an element with
-# data-on="NAME" fetches it again.  Called by the server's handlers and tasks.
+# data-on="NAME" fetches it again.  Called by the server's handlers and tasks; in
+# a program that has no server (a tool that writes to the same database) nothing
+# happens.
 [* | name:str] -> [*]
 word live_changed
+    http_server 0 == if 2drop ret end
     __live_begin
     let name:str in
         name.len 40 + strbuf_new let sb in

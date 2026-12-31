@@ -1045,20 +1045,21 @@ word __st-words
                 rowid if nil "0 as ptr _r." key 0 list-get "@ as int" __st-join else nil "&" name "._key 0" __st-join end
                 " _sqd_save end end" __st-join tok __st-code
                 nil name ".save" __st-join nil "[*, db:" __st-db " | r:" type "] -> [* | there:bool]" __st-join ct-definition-set-kinds drop
-                # delete, get
-                list-new "" let args code in
+                # delete, get (the values under names of ours: a field may be called as a word of L2)
+                list-new list-new "" let args shown code in
                     key list-length for i in
                         t key i list-get tok __st-field let f in
-                            args nil key i list-get ":" f "kind" __st-get __st-join list-append drop
-                            nil code " _v " key i list-get " " f "class" __st-get 0 __st-adds __st-join code!
+                            args nil "_k" i int>string ":" f "kind" __st-get __st-join list-append drop
+                            shown nil key i list-get ":" f "kind" __st-get __st-join list-append drop
+                            nil code " _v _k" i int>string " " f "class" __st-get 0 __st-adds __st-join code!
                         end
                     end
                     out nil "word " name ".delete let _d:Sqlite " args " " string-join " in" __st-join tok __st-code
-                    rowid if out nil " _d " sql " " key 0 list-get " as int sq_delete" __st-join tok __st-code
+                    rowid if out nil " _d " sql " _k0 as int sq_delete" __st-join tok __st-code
                     else out nil " sq_values_new let _v:SqValues in defer _v sq_values_free end" code " _d " sql " _v sq_delete_key end" __st-join tok __st-code end
                     out " end end" tok __st-code
                     nil name ".delete" __st-join
-                    nil "[*, db:" __st-db args list-length 1 - for i in ", " args i list-get end " | " args list-last "] -> [* | there:bool]" __st-join ct-definition-set-kinds drop
+                    nil "[*, db:" __st-db shown list-length 1 - for i in ", " shown i list-get end " | " shown list-last "] -> [* | there:bool]" __st-join ct-definition-set-kinds drop
                     # (get is a query, as one the program has)
                     `query` syntax>list 0 list-get token-lexeme let q in
                         out tok q token-with-lexeme list-append drop
@@ -1066,7 +1067,7 @@ word __st-words
                         nil "\"SELECT * FROM \\\"" t "name" __st-get "\\\" WHERE \"" __st-join let text in
                             key list-length for i in
                                 out tok nil i if "\" AND \"" else text end 0 -1 string-slice "\\\"" key i list-get "\\\" = \"" __st-join token-with-lexeme list-append drop
-                                out nil "{ " key i list-get " }" __st-join tok __st-code
+                                out nil "{ _k" i int>string " }" __st-join tok __st-code
                             end
                         end
                         out tok "\"\"" token-with-lexeme list-append drop

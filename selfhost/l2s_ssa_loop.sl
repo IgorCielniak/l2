@@ -789,10 +789,18 @@ word lv-count-step lv-block IrBlock.params.data@ lv LvLoop.count@ 8 * + @ lv-ste
 [* | n:int] -> [* | dist:int]
 word lv-far lv LvLoop.after@ if else 1 - end lv-count-step * end
 
+# The number the loop starts from goes on in the order of the test for n
+# rounds: unsigned ones do when they do not pass 0.
+[* | n:int] -> [* | bool]
+word lv-in-order?
+    lv-far lv LvLoop.from@ dup rot + bxor 0 >= lv LvLoop.cc@ 6 < or
+end
+
 # The rounds, when they are known (-1: they are not): at most so many as
 # matter.
 [*] -> [* | n:int]
 word lv-rounds
+    lv LvLoop.lanes@ lv LvLoop.times@ * lv-in-order? not if -1 ret end
     lv LvLoop.limit@ lv-const
     let k known in
         known lv LvLoop.fixed@ and not if -1 ret end
@@ -821,15 +829,11 @@ end
 # More than n rounds, asked.
 [* | n:int] -> [*]
 word lv-ask-rounds
-    lv-far lv LvLoop.limit@ lv LvLoop.cc@ lv LvLoop.gargs@ IntVec.data@ lv LvLoop.count@ 8 * + @
-    let far limit cc p in
+    dup lv-far lv LvLoop.limit@ lv LvLoop.cc@ lv LvLoop.gargs@ IntVec.data@ lv LvLoop.count@ 8 * + @
+    let n far limit cc p in
         cc 1 == if lv-count-step 0 > if 2 else 3 end else cc end
         let way in
-            # (unsigned numbers go on in order from the first one asked of only
-            # when they do not pass 0)
-            lv LvLoop.fixed@ and-if
-                lv LvLoop.from@ dup far + swap lv LvLoop.after@ if lv-count-step + end bxor 0 >= cc 6 < or
-            end if
+            lv LvLoop.fixed@ and-if n lv-in-order? end if
                 # (the limit from a number on)
                 lv LvLoop.from@ far + lv-number way limit lv-ask ret
             end

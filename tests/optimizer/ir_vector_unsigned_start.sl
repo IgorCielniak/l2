@@ -39,6 +39,29 @@ word down
     end
 end noinline
 
+# (the last rounds are asked of by the limit less the ones done at a time)
+[*, a:ptr | n:int] -> [*]
+word from-last
+    -1 let a n i in
+        begin
+            a i 8 * + dup @ 5 + !
+            1 i+!
+            i n u<= not if break end
+        again
+    end
+end noinline
+
+[* | a:ptr] -> [*]
+word from-last-to-3
+    -1 let a i in
+        begin
+            a i 8 * + 5 !
+            1 i+!
+            i 3 u<= not if break end
+        again
+    end
+end noinline
+
 # (no number is above -1, the largest one)
 [*, a:ptr | n:int] -> [*]
 word down-to-last
@@ -64,7 +87,9 @@ word main
         mem 128 + n up4 show
         mem 128 + n down show
         mem 128 + n 8 + down-to-last show
+        mem 128 + n from-last show
         cr
     end
+    mem 128 + from-last-to-3 show
     0
 end

@@ -35,7 +35,8 @@ compile-only
 # Store a value under a key, replacing any earlier value.
 [*, key:any | value:any] -> [*]
 word ct-store-set
-	__ct-store-map rot rot map-set _ct-store-save
+	"_ct-store-anchor" rot rot ct-macro-metadata-set
+	0 == if "ct_store.sl: could not update the store" ct-parser-error end
 end
 compile-only
 

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `ct-macro-metadata-set` sets one value of a macro's metadata. `ct-store-set` uses it: what is kept there was copied as a whole each time, which filled the compiler's memory for programs with many tables and queries.
+- sqlite_tables.sl: the tables are read once for all queries of a program and not again for each file with queries: a program with 40 tables and 200 queries compiles three times as fast.
 - Fixed: `http_tell` cut a text over 4096 bytes for the other processes of the server without a word. It throws `-EMSGSIZE` now, also with one process.
 - Fixed: http_server.sl: an `on_error` page that takes memory of the request (`arena_current`, `req_alloc`, an html.sl page) crashed the server when the request was so broken that no handler saw it.
 - acme.sl: an HTTPS server gets its certificate from Let's Encrypt by itself and renews it (`https_listen_acme`). http_tls.sl takes a certificate file that changed without a restart.

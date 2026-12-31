@@ -2162,7 +2162,7 @@ word ct-builtin-id
         ["token-effect"] => 452
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
-        ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
+        ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -3390,7 +3390,8 @@ word add-builtins
         "ct-lang-remove ct-lang-remove-token-hook ct-lang-set-meta " pa pn l add-builtin-names
         "ct-lang-set-resource-priority ct-lang-set-token-hook-enabled " pa pn l add-builtin-names
         "ct-lang-set-token-hook-priority ct-lang-set-token-hook-words ct-lang-status ct-lang-unregister-resource " pa pn l add-builtin-names
-        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-metadata ct-macro-set " pa pn l add-builtin-names
+        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-metadata " pa pn l add-builtin-names
+        "ct-macro-metadata-set ct-macro-set " pa pn l add-builtin-names
         "ct-macro-set-by-name ct-op-emit ct-output-append-bss ct-output-append-data " pa pn l add-builtin-names
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa pn l add-builtin-names
@@ -3735,6 +3736,45 @@ word b-macro-metadata
     end
 end
 
+# A handle is good for one moment only: metadata holds none, nor a list or map with one in it.
+[*, kind:int, payload:any | by_:str] -> [*]
+word metadata-holds
+    let k v w wn in
+        k v handle-kind-in dup if
+            ct-tb-n @
+            let hk s in
+                "[definition-argument-invalid] " tb-append w wn tb-append ": metadata cannot hold a " tb-append
+                hk 9 == if "RewriteHandle" elif hk 10 == if "TokenHookHandle" else "DefinitionHandle" end
+                tb-append
+                s tb-take str-text fail-tok
+            end
+        end
+        drop
+    end
+end
+
+# ct-macro-metadata-set: one value of a macro's metadata, and the others as
+# they are (ct_store.sl keeps hundreds: they are not copied for each).
+[*] -> [*]
+word b-macro-metadata-set
+    cpop cpop map-key-check 0 cpop-target
+    let vk vp kk kp e:Entry in
+        e and-if e macro-entry? end not if 0 cpush-int ret end
+        vk vp "ct-macro-metadata-set" metadata-holds
+        e.asmtext@ let m:CtMap in
+            # (an eval that fails puts the map back that was there)
+            m 0 == ev-rules @ or if
+                map-make let own:CtMap in
+                    m if m.keys@ list-copy own.keys! m.vals@ list-copy own.vals! m own map-index-copy end
+                    e.asmtext.addr ev-keep-cell own m! m e.asmtext!
+                end
+            end
+            m kk kp vk vp deep-copy map-put
+        end
+        1 cpush-int
+    end
+end
+
 # The macro made again, of these parameters and body.
 [*, e:Entry, pl:CtList | body:StrRec] -> [*]
 word macro-redefine-read
@@ -3815,16 +3855,7 @@ word b-macro-set
             over 8 != if
                 "ct-macro-set-by-name: the metadata is not a map" fail-tok
             end
-            over over handle-kind-in dup if
-                ct-tb-n @
-                let hk s in
-                    "[definition-argument-invalid] ct-macro-set-by-name: metadata cannot hold a " tb-append
-                    hk 9 == if "RewriteHandle" elif hk 10 == if "TokenHookHandle" else "DefinitionHandle" end
-                    tb-append
-                    s tb-take str-text fail-tok
-                end
-            end
-            drop
+            over over "ct-macro-set-by-name" metadata-holds
             deep-copy nip e.asmtext.addr ev-keep-cell e.asmtext!
         else
             drop drop
@@ -5555,7 +5586,7 @@ word ct-builtin
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
         [373] => b-kind-define [374] => b-kind-info [457] => b-local-type [453] => b-kind-top
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
-        [378] => b-kind-fields [379] => b-macro-metadata
+        [378] => b-kind-fields [379] => b-macro-metadata [458] => b-macro-metadata-set
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

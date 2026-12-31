@@ -764,18 +764,18 @@ compile-only
 
 # ---- Code ------------------------------------------------------------------------
 
-# The pages there are, by name: their values' types (kinds) and whether they
-# have a {content}.
-[*] -> [* | pages:any]
-word __ht-pages "html-pages" map-new ct-store-get-or end
+# The page of that name: its values' types (kinds) and whether it has a {content}.  Each is kept
+# on its own, for this is asked for each word of the pages' code.
+[* | name:any] -> [*, page:any | found:any]
+word __ht-page "html-page " swap string-append ct-store-get end
 compile-only
 
 [*, name:any | page:any] -> [*]
-word __ht-page! __ht-pages -rot map-set "html-pages" swap ct-store-set end
+word __ht-page! swap "html-page " swap string-append swap ct-store-set end
 compile-only
 
 [* | name:any] -> [* | bool]
-word __ht-around? __ht-pages swap map-get if "content" __ht-get else drop 0 end end
+word __ht-around? __ht-page if "content" __ht-get else drop 0 end end
 compile-only
 
 # The code's tokens for the word: a page called gets the buffer.
@@ -783,7 +783,7 @@ compile-only
 word __ht-code-token
     let s t in
         t token-lexeme s "out" __ht-get let x out in
-            __ht-pages x map-get let page found in
+            x __ht-page let page found in
                 found if
                     page "content" __ht-get if nil x " is a page around others: {... " x "} ... {end}" __ht-join t __ht-fail end
                     s t __ht-text-only
@@ -889,7 +889,7 @@ word __ht-around
     let s toks in
         toks list-last list-new list-new let name lets given in
             s name __ht-text-only
-            __ht-pages name token-lexeme __ht-get "kinds" __ht-get let kinds in
+            name token-lexeme __ht-page drop "kinds" __ht-get let kinds in
                 kinds list-length for i in
                     "page_value" gensym let v in
                         lets kinds i list-get "str" string-starts-with? if v ":str" string-append else v end __ht-add
@@ -957,7 +957,7 @@ word __ht-code
                             end
                         end
                         # (what ends in a page leaves no value)
-                        part depth or down or last "raw-html" __ht-is? or __ht-pages last map-has? or if
+                        part depth or down or last "raw-html" __ht-is? or last __ht-page nip or if
                             n for i in s toks i list-get __ht-code-token end
                             depth for i in s tok nil "" __ht-open-block end
                         else

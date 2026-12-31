@@ -1121,6 +1121,7 @@ word table
                             t "rowid?" key list-length 1 == and-if t key 0 list-get name __st-field "class" __st-get "int" string-equal? end map-set drop
                         end
                         "sqlite-tables" all t list-append ct-store-set
+                        "sqlite-table-count" all list-length ct-store-set
                         list-new let out in
                             t out __st-words
                             out ct-parser-inject
@@ -1249,7 +1250,8 @@ word query
                 result list-length for i in i if type result i list-get token-lexeme string-append type! end end
                 type "" string-equal? if "after -> comes what the query gives: List(STRUCT), STRUCT, int, str ..." result 0 list-get __st-fail end
             end
-            "sqlite-queries" list-new ct-store-get-or let all in
+            # (each query is kept on its own: a list of them would be copied for each)
+            "sqlite-query-count" 0 ct-store-get-or let number in
                 out nil "word " name token-lexeme " let _db:Sqlite" __st-join name __st-code
                 names list-length for i in out names i list-get nil names i list-get token-lexeme ":" kinds i list-get __st-join token-with-lexeme list-append drop end
                 out "in sq_values_new let _v:SqValues in defer _v sq_values_free end" name __st-code
@@ -1264,7 +1266,7 @@ word query
                                 out name "_v" token-with-lexeme list-append drop
                                 out code list-extend drop
                                 out t "_query-value" token-with-lexeme list-append drop
-                                out code 0 list-get nil "\"" all list-length int>string " " n int>string "\"" __st-join token-with-lexeme list-append drop
+                                out code 0 list-get nil "\"" number int>string " " n int>string "\"" __st-join token-with-lexeme list-append drop
                             end
                         else
                             pieces map-new "tok" t map-set "at" sql string-utf8-length map-set list-append drop
@@ -1286,11 +1288,11 @@ word query
                     end
                     ct-definition-set-kinds drop
                 end
-                "sqlite-queries" all
-                map-new "tok" name map-set "sql" sql map-set "count" n map-set "number" all list-length map-set "result" type map-set "pieces" pieces map-set "values" vals map-set
+                "sqlite-query-count" number 1 + ct-store-set
+                map-new "tok" name map-set "sql" sql map-set "count" n map-set "number" number map-set "result" type map-set "pieces" pieces map-set "values" vals map-set
                 let m in
                     m "at" m sql 0 _sqd_part drop __st-spot-at map-set drop
-                    m list-append ct-store-set
+                    nil "sqlite-query " number int>string __st-join m ct-store-set
                 end
                 out ct-parser-inject
                 `_sqlite-check` syntax>list ct-parser-inject-end
@@ -1606,20 +1608,22 @@ compile-only
 # All queries looked at, when all tables are known.
 [*] -> [*]
 word _sqlite-check
-    "sqlite-tables" list-new ct-store-get-or "sqlite-queries" list-new ct-store-get-or "sqlite-checked" 0 ct-store-get-or let all queries from in
-        "sqlite-checked" queries list-length ct-store-set
-        list-new all list-length __st-declared let out db declared in
-            all list-length declared - for i in
-                all i declared + list-get let t in
-                    all t __st-check-refs
-                    db t __st-create drop _sqd_declare
+    "sqlite-query-count" 0 ct-store-get-or "sqlite-checked" 0 ct-store-get-or let queries from in
+        # (it is asked after each file; the tables are copied by reading them)
+        from queries == and-if "sqlite-tables-checked" 0 ct-store-get-or "sqlite-table-count" 0 ct-store-get-or == end if ret end
+        "sqlite-checked" queries ct-store-set "sqlite-tables-checked" "sqlite-table-count" 0 ct-store-get-or ct-store-set
+        "sqlite-tables" list-new ct-store-get-or list-new let all out in
+            all list-length __st-declared let db declared in
+                all list-length declared - for i in
+                    all i declared + list-get let t in
+                        all t __st-check-refs
+                        db t __st-create drop _sqd_declare
+                    end
                 end
+                while from queries < do nil "sqlite-query " from int>string __st-join ct-store-get drop all db out __st-check-query 1 from+! end
+                all list-empty? "sqlite-ready" ct-store-has? or not if "sqlite-ready" 1 ct-store-set all out __st-ready end
+                out list-empty? not if out ct-parser-inject end
             end
-            from queries list-length < if
-                while from queries list-length < do queries from list-get all db out __st-check-query 1 from+! end
-            end
-            all list-empty? "sqlite-ready" ct-store-has? or not if "sqlite-ready" 1 ct-store-set all out __st-ready end
-            out list-empty? not if out ct-parser-inject end
         end
     end
 end

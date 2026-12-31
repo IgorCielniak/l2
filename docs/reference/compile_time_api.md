@@ -1587,6 +1587,9 @@ macros](macros.md). These words look at them and change them.
 - `ct-macro-metadata` `[*, name:any | key:any] -> [*, value:any | found:any]`\
   One value of the macro's metadata, a copy of it alone: `ct-macro-get-by-name`
   copies all of the metadata. nil 0 without the macro or the key.
+- `ct-macro-metadata-set` `[*, name:any, key:any | value:any] -> [* | ok:bool]`\
+  Sets one value of the macro's metadata to a copy of `value` and leaves the others
+  alone: it costs the same however many there are. 0 without the macro.
 - `ct-macro-set` `[*, handle:any | patch:any] -> [* | ok:bool]`\
   `ct-macro-set-by-name` `[*, name:any | patch:any] -> [* | ok:bool]`\
   Update any of parameters, body, and metadata in place (handle,

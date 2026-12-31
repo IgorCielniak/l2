@@ -349,6 +349,9 @@ immediate compile-only
     "ct-macro-metadata" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"l\" list-new 1 list-append map-set \"n\" 7 map-set map-set "
     "ct-macro-set-by-name drop \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop 2 list-append repr puts cr " str_cat
     "\"pm\" \"l\" ct-macro-metadata drop repr puts cr \"pm\" \"none\" ct-macro-metadata puti cr nil? puti cr \"nope\" \"l\" ct-macro-metadata puti cr nil? puti cr" str_cat snip
+    "ct-macro-metadata-set" "macro pm (a b) `$a $b +` emit ;" "\"pm\" \"n\" 7 ct-macro-metadata-set puti cr list-new 1 list-append let l in \"pm\" \"l\" l ct-macro-metadata-set puti cr l 2 list-append drop end "
+    "\"pm\" \"n\" 8 ct-macro-metadata-set puti cr \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop repr puts cr " str_cat
+    "\"pm\" ct-macro-get-by-name drop \"metadata\" map-get drop repr puts cr \"nope\" \"l\" 1 ct-macro-metadata-set puti cr" str_cat snip
     "ct-macro-set-by-name" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"doc\" \"adds\" map-set map-set "
     "ct-macro-set-by-name puti cr \"pm\" ct-macro-get-by-name drop \"metadata\" map-get " str_cat
     "drop \"doc\" map-get drop puts cr \"pm\" map-new \"body\" `\\` \\$a \\$b * \\` emit` " str_cat

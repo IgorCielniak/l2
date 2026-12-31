@@ -73,6 +73,10 @@ struct HttpTransport
     field write ptr(HttpConn ptr int -> bool)       # all of them
     field close ptr(HttpConn -> )                   # may be called twice
     field start ptr(HttpListener -> )               # 0, or once, when requests are taken
+    # for one that is not over TCP (http3.sl), else 0: opens a socket for the listener's
+    # address, and starts the tasks that serve on it, until the server ends
+    field listen ptr(HttpListener -> Fd|Errno)
+    field serve ptr(HttpListener -> )
 end
 
 # How the requests of a connection come and go when it is not as HTTP/1.1 text
@@ -119,6 +123,9 @@ struct HttpServer
     field told ptr(ptr int -> ) # called for what http_tell says (its text)
     field tell ptr(ptr int -> ) # http_workers.sl's: says it to the other processes
     field http2 ptr(HttpConn -> )   # http2.sl's: serves a connection that speaks HTTP/2
+    field http3 ptr(HttpServer HttpListener -> )    # http3.sl's: told of a listener with TLS
+    field alt_svc str               # said to clients that came over TLS and TCP: where
+                                    # HTTP/3 is spoken; "": nowhere
     # the server's own
     field conns HttpConn*
     field open i64
@@ -234,7 +241,9 @@ word http_listen http_listen_new drop end
 [* | l:HttpListener] -> [* | res:int]
 word http_listener_open
     let l:HttpListener in
-        l.address.addr 4096 tcp_listen_sa
+        l.transport@ let t:HttpTransport in
+            t and-if t.listen@ end if l t.listen@ call else l.address.addr 4096 tcp_listen_sa end
+        end
         dup 0 < if ret end
         as Fd dup l.socket! set_nonblocking
     end
@@ -270,6 +279,7 @@ word http_server_free
             end
         end
         s.heard@ if s.heard@ hfree end
+        s.alt_svc@ nip if s.alt_svc@ str_free end
         s hfree
     end
 end
@@ -290,12 +300,9 @@ word __now_ms monotonic_ns 1000000 / end
 word _http_allow __now_ms + HttpConn.deadline! end
 
 # Fills in whom the connection is from.
-[* | c:HttpConn] -> [*]
+[*, c:HttpConn | sa:ptr] -> [*]
 word __http_peer
-    SOCKADDR_SIZE halloc let c:HttpConn sa in
-        defer sa hfree end
-        sa SOCKADDR_SIZE memzero
-        c.socket@ sa sock_peer 0 < if ret end
+    let c:HttpConn sa in
         sa sockaddr_family AF_INET6 == if
             sa sockaddr_ip6 let ip in
                 # (an IPv4 address in an IPv6 socket's form)
@@ -342,11 +349,24 @@ end
 # The record of a new connection.
 [*, l:HttpListener | socket:Fd] -> [* | c:HttpConn]
 word __http_conn_new
-    __http_record let c:HttpConn in
+    __http_record SOCKADDR_SIZE halloc let c:HttpConn sa in
+        defer sa hfree end
         http_server HttpServer.head_most@ __HTTP_BEHIND + blk_alloc c.room!
-        c __http_peer
+        c.socket@ sa sock_peer 0 >= if c sa __http_peer end
         http_server HttpServer.open.addr 1 +!
         c
+    end
+end
+
+# The record of a connection that has no socket of its own, with that client.
+[*, l:HttpListener | sa:ptr] -> [* | c:HttpConn]
+word _http_conn_new_from
+    let l:HttpListener sa in
+        l -1 as Fd __http_record let c:HttpConn in
+            c sa __http_peer
+            http_server HttpServer.open.addr 1 +!
+            c
+        end
     end
 end
 
@@ -376,9 +396,9 @@ word _http_conn_free
         c.parent@ not if
             http_server HttpServer.open.addr -1 +!
             c.listener@ HttpListener.transport@ let t:HttpTransport in
-                t if c t.close@ call end
+                t and-if t.close@ end if c t.close@ call end
             end
-            c.socket@ sock_close
+            c.socket@ 0 >= if c.socket@ sock_close end
         end
         c.exchange@ let x:HttpExchange in
             x.headers@ strbuf_free
@@ -705,6 +725,9 @@ word __http_answer_head
         "HTTP/1.1 " strbuf_append x.status@ strbuf_append_int ' ' strbuf_append_char
         x.status@ http_status_name strbuf_append "\r\n" strbuf_append
         __http_date
+        http_server HttpServer.alt_svc@ nip and-if x.conn@ HttpConn.listener@ HttpListener.transport@ let t:HttpTransport in t and-if t.serve@ 0 == end end end if
+            "Alt-Svc: " strbuf_append http_server HttpServer.alt_svc@ strbuf_append "\r\n" strbuf_append
+        end
         x.headers@ strbuf_str strbuf_append
         x.status@ __http_bodyless? not if
             x.typed@ not if "Content-Type: text/plain; charset=utf-8\r\n" strbuf_append end
@@ -1199,7 +1222,7 @@ end
 
 # How many connections the address has.
 [* | address:int] -> [* | n:int]
-word __http_from
+word _http_from
     0 http_server HttpServer.conns@ let address n c:HttpConn in
         while c do c.address@ address == c.parent@ 0 == and n + n! c.next@ c! end
         n
@@ -1232,7 +1255,7 @@ word __http_acceptor
             dup 0 < if drop 100 async_sleep_ms continue end
             as Fd dup 1 tcp_nodelay drop
             l swap __http_conn_new let c:HttpConn in
-                c.address@ __http_from s.per_address@ > if c _http_conn_free continue end
+                c.address@ _http_from s.per_address@ > if c _http_conn_free continue end
                 q( c | c __http_client ) task_start
             end
             yield
@@ -1254,7 +1277,7 @@ word http_stop
         1 s.stopping!
         __now_ms s.stop_ms@ + s.stop_at!
         s.listeners@ let l:HttpListener in
-            while l do l.acceptor@ task_cancel l.next@ l! end
+            while l do l.acceptor@ if l.acceptor@ task_cancel end l.next@ l! end
         end
         s.conns@ let c:HttpConn in
             while c do
@@ -1335,7 +1358,9 @@ word http_run
                 q( interrupt | interrupt __http_signal ) task_start
                 s.listeners@ let l:HttpListener in
                     while l do
-                        q( l | l __http_acceptor 0 ) task_call l.acceptor!
+                        l.transport@ let t:HttpTransport in
+                            t and-if t.serve@ end if l t.serve@ call else q( l | l __http_acceptor 0 ) task_call l.acceptor! end
+                        end
                         l.next@ l!
                     end
                 end

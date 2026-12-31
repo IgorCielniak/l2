@@ -13,7 +13,7 @@
 #
 # A program that imports this file is linked with OpenSSL (see tls.sl).  Its
 # requests are the same as over HTTP; req_secure? tells which it was.  A client is told
-# that it may speak HTTP/2 when the server does (http2.sl).
+# that it may speak HTTP/2 or HTTP/3 when the server does (http2.sl, http3.sl).
 
 import stdlib.sl
 import fs.sl
@@ -95,7 +95,7 @@ end
 # Reads the files again when they are others.  Those that cannot be used
 # change nothing.
 [* | d:HttpsData] -> [*]
-word __https_look
+word _https_look
     monotonic_ns 1000000 / let d:HttpsData now in
         d.cert@ nip 0 == or-if now d.looked@ - __HTTPS_LOOK_MS < end if ret end
         now d.looked!
@@ -117,7 +117,7 @@ end
 word __https_open
     let c:HttpConn in
         c.listener@ HttpListener.data@ as HttpsData let d:HttpsData in
-            d __https_look
+            d _https_look
             d.ctx@ c.socket@ tls_new_server dup c.transport_data!
         end
         0 == if 0 ret end
@@ -172,11 +172,11 @@ global __https_words
 word __https_transport
     __https_words @ dup if as HttpTransport ret end drop
     HttpTransport.size halloc as HttpTransport let t:HttpTransport in
+        t HttpTransport.size memzero
         &__https_open t.open!
         &__https_read t.read!
         &__https_write t.write!
         &__https_close t.close!
-        0 as ptr t.start!
         t __https_words!
         t
     end
@@ -192,6 +192,7 @@ word https_listen_ctx
             d ctx __https_ctx!
             d l.data!
             __https_transport l.transport!
+            s.http3@ if s l s.http3@ call end
             l
         end
     end

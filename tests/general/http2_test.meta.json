@@ -1,5 +1,9 @@
 {
   "description": "http2.sl and hpack.sl: heads and frames of the standard, mistakes, floods, flow control, given up requests, ending",
+  "libs": [
+    "libssl.so.3|libssl.so.4",
+    "libcrypto.so.3|libcrypto.so.4"
+  ],
   "env": {
     "L2TEST_OPTS": "--format tap -j 8"
   },

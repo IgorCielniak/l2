@@ -87,11 +87,59 @@ struct Mux
     field stop bool
     field undo ptr              # a dyn_arr of MuxUndo that changes are noted in, 0: none
     field told ptr              # a strbuf: what was told without being asked
-    field scripts List(MuxScript) # (mux_scripts.sl)
+    field scripts List(MuxScript)
     field on_script ptr(... -> ...)    # reads a file in L2: [k:MuxCall, path:str] -> [], 0: nobody
 end
 
-# A command of the shell in the status line.
+# A script that runs beside the server (mux_scripts.sl), and a call it was given.
+enum MuxRun compiling waits running ready over end
+
+struct MuxScript
+    field m Mux*
+    field id i64
+    field path str
+    field exe str
+    field kept Fd               # holds the program's folder in the cache
+    field last bool             # it runs the one that worked last (EXE.last)
+    field state MuxRun
+    field pid Pid
+    field child ptr             # watches the process
+    field fd Fd                 # the socket
+    field watch ptr
+    field said_fd Fd            # what it prints: a pipe
+    field said_watch ptr
+    field in ptr                # strbufs
+    field out ptr
+    field full bool             # `out` waits for room
+    field said ptr              # printed, and nobody told yet
+    field note str              # what is said along with the answer
+    field until i64             # when it is ended if nothing comes, 0: never
+    field look i64              # when its memory is measured
+    field began i64
+    field calls List(MuxScriptCall) # MuxScriptCalls it has not answered, the first runs
+    field wait MuxWait*         # who asked for it to be read
+    field undo List(MuxUndo)    # MuxUndos
+    field hooks ptr             # a dyn_arr: MuxEvent, quotation, ...
+    field late bool             # events were lost, and that was said
+    field stays bool
+    field once bool             # `l2 CODE`: its files go when it has run
+    field again bool            # it was started again after a crash
+    field deep i64              # files that read files
+    field busy i64              # in use: not to be freed
+    field why str               # why the server ended it
+end
+
+struct MuxScriptCall
+    field id i64
+    field client i64
+    field wait MuxWait*
+    field failed bool           # it said an error
+    field session i64           # what it is about: numbers
+    field window i64
+    field pane i64
+    field deep i64
+end
+
 # What happens, for scripts (mux_event_names has their names).
 enum MuxEvent
     session_created session_closed session_renamed window_created window_closed window_renamed window_selected
@@ -104,6 +152,7 @@ struct MuxPart
     field owner i64
 end
 
+# A command of the shell in the status line.
 struct MuxJob
     field m Mux*
     field line str

@@ -1040,8 +1040,8 @@ word __http_exchange
                     0 x.left!
                     h HttpHead.fields.offset memzero
                     1 h.minor!
-                    x status __http_error_page
-                    x __http_finish
+                    # (on_error's page takes memory as a handler does)
+                    x.memory@ arena-scope-in x status __http_error_page x __http_finish end
                 end
             end
             let ok in

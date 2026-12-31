@@ -82,7 +82,8 @@ end
 word own_page
     let x:HttpExchange status in
         x "X-Own" "1" resp_header
-        x resp_buffer "own " strbuf_append status strbuf_append_int drop
+        # (it has a handler's memory, also when no request could be read)
+        x resp_buffer arena_current "own " arena_strdup strbuf_append status strbuf_append_int drop
         x req_query "bad" streq if EINVAL neg throw end
     end
 end

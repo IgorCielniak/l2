@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: http_server.sl: an `on_error` page that takes memory of the request (`arena_current`, `req_alloc`, an html.sl page) crashed the server when the request was so broken that no handler saw it.
 - acme.sl: an HTTPS server gets its certificate from Let's Encrypt by itself and renews it (`https_listen_acme`). http_tls.sl takes a certificate file that changed without a restart.
 - The address of a text where a struct is asked for is an error (`warning-kinds`): `swap` had taken one of the text's two cells for all of it, and the program crashed.
 - html.sl: a page's value may be nothing: `page p(owner:User|0)`, asked for with `{owner if}`. An effect that a library gives a word is read for `-W maybe` as a written one is.

@@ -199,23 +199,26 @@ end
 
 global __hpack_known_made
 
-# The i-th of them, from 0.
-[* | i:int] -> [* | f:HpackField]
-word __hpack_known
-    __hpack_known_made @ dup 0 == if
-        drop HpackField.size __HPACK_KNOWN_N * halloc let all in
-            __HPACK_KNOWN let rest:str in
-                __HPACK_KNOWN_N for i in
-                    rest '\n' cut_char rest! ' ' cut_char
-                    all i HpackField.size * + as HpackField let f:HpackField in f.value! f.name! end
+# The i-th (from 0) of n headers that a text has a line each of; `made` is a global where
+# they are kept once they are made.  qpack.sl has others.
+[*, i:int, lines:str, n:int | made:ptr] -> [* | f:HpackField]
+word _hpack_known
+    let i lines:str n made in
+        made @ 0 == if
+            HpackField.size n * halloc let all in
+                n for k in
+                    lines '\n' cut_char lines! ' ' cut_char
+                    all k HpackField.size * + as HpackField let f:HpackField in f.value! f.name! end
                 end
+                made all !
             end
-            all __hpack_known_made!
-            all
         end
+        made @ i HpackField.size * + as HpackField
     end
-    swap HpackField.size * + as HpackField
 end
+
+[* | i:int] -> [* | f:HpackField]
+inline word __hpack_known __HPACK_KNOWN __HPACK_KNOWN_N __hpack_known_made _hpack_known end
 
 # What an entry counts beside its texts.
 const __HPACK_ENTRY 32
@@ -333,7 +336,7 @@ word hpack_end let r:HpackReader in r.work@ if r.work@ strbuf_free 0 as ptr r.wo
 
 # A number whose first `bits` bits are in the byte that comes next; -1 when it is none.
 [*, r:HpackReader | bits:int] -> [* | n:int]
-word __hpack_number
+word _hpack_number
     let r:HpackReader bits in
         r.text@ let s:str in
             s.len 0 == if -1 ret end
@@ -361,13 +364,15 @@ word __hpack_number
     end
 end
 
-# A text: 0 when it is none.  It is good until the next one is read.
-[*, r:HpackReader | second:bool] -> [*, text:str | ok:bool]
-word __hpack_text
-    let r:HpackReader second in
+# A text whose length begins with `bits` bits, behind the one that says whether it is
+# in the code: 0 when it is none.  It is good until the next one is read, or, if that is
+# asked for as the `second`, the one after.
+[*, r:HpackReader, bits:int | second:bool] -> [*, text:str | ok:bool]
+word _hpack_text
+    let r:HpackReader bits second in
         r.text@ nip 0 == if "" 0 ret end
-        r.text@ drop u8@ 128 band let coded in
-            r 7 __hpack_number r.text@ let n s:str in
+        r.text@ drop u8@ 1 bits shl band let coded in
+            r bits _hpack_number r.text@ let n s:str in
                 n 0 < n s.len > or if "" 0 ret end
                 s.ptr n + s.len n - r.text!
                 s.ptr n coded not if 1 ret end
@@ -387,7 +392,7 @@ end
 
 # The header is the one to tell; 1.
 [*, r:HpackReader, name:str | value:str] -> [* | more:bool]
-word __hpack_tell
+word _hpack_tell
     let r:HpackReader name:str value:str in
         name.len value.len + __HPACK_ENTRY + r.taken@ + r.taken!
         r.taken@ r.most@ > if 1 r.much! end
@@ -407,21 +412,21 @@ word hpack_next
             r.text@ drop u8@ let c in
                 c 128 band if
                     1 r.begun!
-                    r.table@ r 7 __hpack_number __hpack_at let f:HpackField in
+                    r.table@ r 7 _hpack_number __hpack_at let f:HpackField in
                         f 0 == if 1 r.wrong! continue end
-                        r f.name@ f.value@ __hpack_tell ret
+                        r f.name@ f.value@ _hpack_tell ret
                     end
                 end
                 c 0xe0 band 0x20 == if
                     # (a new size: only before the headers)
-                    r 5 __hpack_number let n in
+                    r 5 _hpack_number let n in
                         n 0 < n r.table@ HpackTable.limit@ > or r.begun@ or if 1 r.wrong! continue end
                         r.table@ n __hpack_resize
                     end
                     continue
                 end
                 1 r.begun!
-                r c 64 band if 6 else 4 end __hpack_number let i in
+                r c 64 band if 6 else 4 end _hpack_number let i in
                     i 0 < if 1 r.wrong! continue end
                     "" let name:str in
                         0 let coded_name in
@@ -431,10 +436,10 @@ word hpack_next
                                     f.name@ name!
                                 end
                             else
-                                r 0 __hpack_text not if 2drop 1 r.wrong! continue end name!
+                                r 7 0 _hpack_text not if 2drop 1 r.wrong! continue end name!
                                 r.work@ and-if name.ptr r.work@ strbuf_data == end coded_name!
                             end
-                            r coded_name __hpack_text not if 2drop 1 r.wrong! continue end let value:str in
+                            r 7 coded_name _hpack_text not if 2drop 1 r.wrong! continue end let value:str in
                                 # (the buffer may have moved when the value came behind the name)
                                 coded_name if r.work@ strbuf_data name.ptr! end
                                 c 64 band if
@@ -444,7 +449,7 @@ word hpack_next
                                         i if r.table@ 0 __hpack_entry HpackField.name@ name! end
                                     end
                                 end
-                                r name value __hpack_tell ret
+                                r name value _hpack_tell ret
                             end
                         end
                     end
@@ -474,7 +479,7 @@ end
 
 # A number of which the first `bits` bits go into a byte that has `first` in the others.
 [*, sb:ptr, first:int, bits:int | n:int] -> [* | sb:ptr]
-word __hpack_put_number
+word _hpack_put_number
     1 2 pick shl 1 - let sb first bits n mask in
         n mask < if sb first n bor strbuf_append_char ret end
         sb first mask bor strbuf_append_char sb!
@@ -487,11 +492,12 @@ word __hpack_put_number
     end
 end
 
-[*, sb:ptr | text:str] -> [* | sb:ptr]
-word __hpack_put_text
-    2dup __huffman_len let sb text:str coded in
-        coded text.len < if sb 128 7 coded __hpack_put_number text __huffman_put
-        else sb 0 7 text.len __hpack_put_number text strbuf_append end
+# A text whose length has `bits` bits in the first byte, which has `first` in the others.
+[*, sb:ptr, first:int, bits:int | text:str] -> [* | sb:ptr]
+word _hpack_put_text
+    2dup __huffman_len let sb first bits text:str coded in
+        coded text.len < if sb first 1 bits shl bor bits coded _hpack_put_number text __huffman_put
+        else sb first bits text.len _hpack_put_number text strbuf_append end
     end
 end
 
@@ -533,19 +539,19 @@ end
 word hpack_put
     let t:HpackTable sb name:str value:str how:HpackKeep in
         t.told@ 0 >= if
-            t.least@ t.told@ < if sb 0x20 5 t.least@ __hpack_put_number sb! end
-            sb 0x20 5 t.told@ __hpack_put_number sb!
+            t.least@ t.told@ < if sb 0x20 5 t.least@ _hpack_put_number sb! end
+            sb 0x20 5 t.told@ _hpack_put_number sb!
             -1 t.told!
         end
         t name value __hpack_find let i whole in
-            whole how HpackKeep.secret != and if sb 128 7 i __hpack_put_number ret end
+            whole how HpackKeep.secret != and if sb 128 7 i _hpack_put_number ret end
             # (one that would empty half the table is not worth it)
             name.len value.len + __HPACK_ENTRY + t.most@ 2 / <= how HpackKeep.keep == and let keep in
                 sb
                 how HpackKeep.secret == if 0x10 4 elif keep if 0x40 6 else 0 4 end
-                i __hpack_put_number sb!
-                i 0 == if sb name __hpack_put_text sb! end
-                sb value __hpack_put_text
+                i _hpack_put_number sb!
+                i 0 == if sb 0 7 name _hpack_put_text sb! end
+                sb 0 7 value _hpack_put_text
                 keep if t name value __hpack_add end
             end
         end

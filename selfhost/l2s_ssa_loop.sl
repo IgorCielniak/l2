@@ -835,7 +835,7 @@ word lv-ask-rounds
             end
             limit lv-const
             let k known in
-                known k abs 1 40 shl < and k far - 0 >= and if p way k far - lv-number lv-ask ret end
+                known k abs 1 40 shl < and k far - 0 >= and k 0 >= cc 6 < or and if p way k far - lv-number lv-ask ret end
             end
             lv-count-step 0 > if limit p else p limit end 4 lv-new
             3 far abs cc 4 == cc 5 == or cc 8 == or cc 9 == or if 1 - end lv-number lv-ask

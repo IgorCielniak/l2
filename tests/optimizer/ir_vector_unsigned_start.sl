@@ -39,6 +39,18 @@ word down
     end
 end noinline
 
+# (no number is above -1, the largest one)
+[*, a:ptr | n:int] -> [*]
+word down-to-last
+    let a n in
+        begin
+            a n 8 * + dup @ 5 + !
+            -1 n+!
+            n -1 u> not if break end
+        again
+    end
+end noinline
+
 # The bytes changed, and the memory cleared.
 [*] -> [*]
 word show
@@ -51,6 +63,7 @@ word main
         mem 128 + n up show
         mem 128 + n up4 show
         mem 128 + n down show
+        mem 128 + n 8 + down-to-last show
         cr
     end
     0

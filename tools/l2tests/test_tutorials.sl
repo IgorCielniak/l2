@@ -15,7 +15,7 @@
 #                            prints; it must succeed
 #   <!-- not run: WHY -->    the block after it is neither run nor written
 #
-# "exercises" checks those of each page (libs/l2learn.sl says how one is
+# "exercises" checks those of each page (tools/learn/lessons.sl says how one is
 # written) with `l2 learn --verify`: each has its task, two hints and more,
 # its start fails and its solution passes; from control_flow on one of a page
 # has only the effect of the word to write.
@@ -30,7 +30,7 @@
 #   build/l2tests/test_tutorials
 
 import ./tools_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The documents
@@ -165,13 +165,13 @@ end
 global g_mux_dir            # where the servers of `l2 mux` have their sockets, for "mux"
 global g_mux_dir_len
 
-# Makes the scratch directory a reader's: examples/, libs/, build/, and l2
+# Makes the scratch directory a reader's: examples/, bindings/, build/, and l2
 # and l2s.
 [*] -> [*]
 word tutorial-dir
     "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg
     "mkdir -p bin cache && ln -sfn '" root str_cat "/examples' examples && ln -sfn '" str_cat
-    root str_cat "/libs' libs && ln -sfn '" str_cat root str_cat "/build' build && ln -sfn '" str_cat
+    root str_cat "/bindings' bindings && ln -sfn '" str_cat root str_cat "/build' build && ln -sfn '" str_cat
     compiler-path str_cat "' bin/l2s && ln -sfn '" str_cat root str_cat "/l2' bin/l2" str_cat cmd_arg run
     code 0 assert=
 end
@@ -253,7 +253,7 @@ test-each "parts"
     check-parts
 end
 
-global g_learn_tool         # tools/l2learn.sl as this test built it (a path), or 0
+global g_learn_tool         # tools/learn/main.sl as this test built it (a path), or 0
 
 # `l2 learn --verify` of the page finds nothing wrong.
 [*, page:ptr | len:int] -> [*]

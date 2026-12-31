@@ -15,7 +15,7 @@ your home folder changes until the last section.
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "base-index" "1" set
 "hello" q( "hello " cmd-arg str_cat puts ) command
@@ -52,7 +52,7 @@ To look at the session, run `l2 mux -L demo attach` in another terminal. `Ctrl-b
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "|" q( "split-window -h" mux ) bind
 "-" q( "split-window" mux ) bind
@@ -76,7 +76,7 @@ A script does not have to wait for you to press a key. `keys` types for you:
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "|" q( "split-window -h" mux ) bind
 "side" q( "split-window -h -d" mux this-window panes da_len "%d panes" sprintf puts ) command
@@ -104,7 +104,7 @@ l2 mux: there is no command hello
 
 ```l2
 # docs:skip-check (a mistake: there is no such option)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "side" q( "split-window -h -d" mux ) command
 "status-lift" "#S" set
@@ -135,7 +135,7 @@ quotation that leaves the text. This one shows how many lines of `todo.txt` are 
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 # The lines that do not start with an x.
 [* | text:str] -> [* | n:int]
@@ -249,7 +249,7 @@ window for a server.
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 [*, name:str | dir:str] -> [*]
 word project
@@ -299,7 +299,7 @@ everything goes on:
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 global made
 
@@ -338,7 +338,7 @@ Your own file is `~/.config/l2/mux.sl`. Start with what you know from here, or w
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "~/.tmux.conf" source-tmux
 ```

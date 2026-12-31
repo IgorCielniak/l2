@@ -3,8 +3,8 @@
 
 import stdlib.sl
 import str.sl
-import law.sl
-import str_laws.sl
+import lang/law.sl
+import lang/str_laws.sl
 
 [* | n:int] -> [* | n:int]
 word slow dup + end

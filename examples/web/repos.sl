@@ -1,7 +1,7 @@
 # A small web application: a list of repositories to look through, search, add to
-# and delete from.  Pages of html.sl, routes of web.sl, the server of http_server.sl,
-# the table and its queries of sqlite_tables.sl.
-# live_web.sl makes it quick: links and forms change the page in place, the search answers
+# and delete from.  Pages of html.sl, routes of web/routes.sl, the server of web/server.sl,
+# the table and its queries of sqlite/tables.sl.
+# web/live_pages.sl makes it quick: links and forms change the page in place, the search answers
 # as it is typed, and who has the list open sees what others add to it.  All of it works
 # without scripts too.
 #
@@ -13,12 +13,12 @@
 
 import stdlib.sl
 import arena.sl
-import enum.sl
-import libs/http_server.sl
-import libs/html.sl
-import libs/web.sl
-import libs/live_web.sl
-import sqlite_tables.sl
+import lang/enum.sl
+import web/server.sl
+import web/html.sl
+import web/routes.sl
+import web/live_pages.sl
+import sqlite/tables.sl
 
 enum Language L2 Go C Other end
 

@@ -1123,7 +1123,7 @@ says how many there are:
 
 ```l2
 import stdlib.sl
-import is.sl
+import lang/is.sl
 import stack.sl
 
 stack undo 100
@@ -1156,7 +1156,7 @@ What a closing one has to do is missing.
 
 ```l2 start
 import stdlib.sl
-import is.sl
+import lang/is.sl
 import stack.sl
 
 stack open 100
@@ -1211,7 +1211,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import is.sl
+import lang/is.sl
 import stack.sl
 
 stack open 100
@@ -1253,7 +1253,7 @@ writes words for just that type. A map can then have a struct as its key.
 ```l2
 import stdlib.sl
 import containers.sl
-import derive.sl
+import lang/derive.sl
 
 struct Point field x i32 field y i32 end derive eq hash
 

@@ -27,7 +27,7 @@ Neovim uses vim/'s highlighting and Helix has none.
 Each directory has its own README.txt (the Emacs mode's instructions are
 at the top of l2-mode.el).
 
-All of them indent as `l2 fmt` (libs/l2fmt.sl) does: four spaces per
+All of them indent as `l2 fmt` (tools/fmt/layout.sl) does: four spaces per
 block; else, elif, end, again, ; and } at the level of the line that
 opened the block; the first `if` after an `elif` in its block goes on
 with the same chain.

@@ -24,7 +24,7 @@
 # takes and gives nothing, goes before each word that loads or stores
 # (TURN_WORDS), and _tc_ask before the one that makes a thread.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global opt-tc           # 1: --check-threads, 2: --check-threads=order
 global tc-words         # by entry number: _tcb_, _tca_, _tci_'s entries, 1 once looked for
 global tc-sites         # the places: two cells each

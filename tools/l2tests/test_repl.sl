@@ -55,7 +55,7 @@ test "output without a newline stays before the next prompt"
 end
 
 test "a block word's definition over more lines and its blocks in the REPL"
-    "import control.sl
+    "import core/control.sl
 block-word xif   branch_zero if_false
     => label if_false ;
 block-word xif after xelif   branch_zero if_false
@@ -250,7 +250,7 @@ test "an error names no word the compiler made for the input's code"
 end
 
 test "immediate words at a line's top level run once, their strings as values"
-    l2s "--repl" cmd_arg "word h \"a\" \"b\" string-append puts end immediate compile-only\nh\nh 7 puti cr\nimport enum.sl\nenum C x y end\nC.y puti cr\n" cmd_stdin run
+    l2s "--repl" cmd_arg "word h \"a\" \"b\" string-append puts end immediate compile-only\nh\nh 7 puti cr\nimport lang/enum.sl\nenum C x y end\nC.y puti cr\n" cmd_stdin run
     out "l2> l2> ab\nl2> ab\n7\nl2> l2> l2> 1\nl2> " assert-contains
     err "error" assert-not-contains
 end
@@ -314,7 +314,7 @@ test "a long session keeps no process for each input, and an error leaves the st
 end
 
 test "the stack has structs, enums, bits, variants, floats and texts by their kinds"
-    "import enum.sl
+    "import lang/enum.sl
 import float.sl
 enum Color red green 5 blue end
 bits Perm r w x end
@@ -347,7 +347,7 @@ drop drop 1 picks 3
 end
 
 test ":mark and :forget: definitions, values, the stack, imports, kinds"
-    "import gvars.sl
+    "import lang/gvars.sl
 global g
 word sq dup * end
 word twice sq 2 * end
@@ -356,7 +356,7 @@ word twice sq 2 * end
 :mark a
 word sq 0 end
 word cube dup dup * * end
-import enum.sl
+import lang/enum.sl
 enum C x y end
 type Meter int
 priority 9 word sq 77 end
@@ -377,7 +377,7 @@ g @ puti cr
 C.y
 enum
 3 as Meter
-import enum.sl
+import lang/enum.sl
 enum C z y x end
 C.x puti cr
 :show
@@ -388,7 +388,7 @@ C.x puti cr
     out "[repl] back at mark a: 5 definitions, 1 import forgotten\nl2> <2> 1:int 2:int\nl2> 5\nl2> 16\nl2> 32\nl2> no matching words\n" assert-contains
     err "unknown word 'cube'" assert-contains
     err "unknown word 'C.y'" assert-contains
-    out "l2> 2\nl2> import stdlib.sl\nimport gvars.sl\nimport enum.sl\nglobal g\nword sq dup * end\nword twice sq 2 * end\nenum C z y x end\n" assert-contains
+    out "l2> 2\nl2> import stdlib.sl\nimport lang/gvars.sl\nimport lang/enum.sl\nglobal g\nword sq dup * end\nword twice sq 2 * end\nenum C z y x end\n" assert-contains
 end
 
 test ":forget NAME drops the newer marks; wrong names"
@@ -500,7 +500,7 @@ end
 [*, seed:int | n:int] -> [*, all:ptr, all_len:int, kept:ptr | kept_len:int]
 word rand-session
     swap rand-state!
-    "import gvars.sl\nglobal g\nglobal h\n"
+    "import lang/gvars.sl\nglobal g\nglobal h\n"
     4096 strbuf_new 4096 strbuf_new 0
     let n s sn all kept marks in
         # (at each mark, how long the kept text was)
@@ -583,7 +583,7 @@ word b 3 end 1 2
 end
 
 test "quotations: in a line's code, as its last words, in a definition a line runs"
-    "import quot.sl
+    "import lang/quot.sl
 q( 1 2 + )
 :stack
 qcall
@@ -644,7 +644,7 @@ test "the prompt's :asm is a definition when it has a body; a line starting with
 syscall.getpid 0 > puti cr
 macro three 0 ` 1 2 + ` emit ;
 three puti cr
-import gvars.sl
+import lang/gvars.sl
 global c
 word im c @ 1 + c! end immediate compile-only
 macro m ` 3 im drop ` emit ;

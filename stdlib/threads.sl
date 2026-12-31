@@ -95,10 +95,10 @@
 #               above an empty stack, which must not be another mapping)
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import hma.sl
 import errno.sl
-import quot.sl
+import lang/quot.sl
 
 const THREAD_DATA_STACK 65536
 const THREAD_RETURN_STACK 65536

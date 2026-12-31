@@ -32,8 +32,8 @@
 import stdlib.sl
 import hma.sl
 import math.sl
-import quot.sl
-import short_circuit.sl
+import lang/quot.sl
+import lang/short_circuit.sl
 
 const SM_MAX_LEVEL 24
 const SM_SIZE 232

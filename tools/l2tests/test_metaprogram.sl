@@ -307,7 +307,7 @@ end
 
 test "--emit-model: every kind of definition"
     "lib.sl" "[* | n:int] -> [* | m:any]\nword twice 2 * end\nword __hidden 3 end\nword uses __hidden end\n" write-scratch 2drop
-    "import gvars.sl
+    "import lang/gvars.sl
 import lib.sl
 import lib.sl as other
 extern int getpid()
@@ -334,7 +334,7 @@ word main 0 end
 end
 
 test "--emit-model: types"
-    "import enum.sl
+    "import lang/enum.sl
 struct Point field x i32 field y f64 field name 24 end
 cstruct C cfield a int cfield s char* cfield arr int 4 cfield next struct C * end
 cunion U
@@ -359,7 +359,7 @@ test "--emit-model is written with every artifact"
 end
 
 test "the copies -O2 makes of words for quotations are not the program's definitions"
-    "copies" "import quot.sl\nword inc 1 + end noinline\nword twice let x f in x f qcall f qcall end end
+    "copies" "import lang/quot.sl\nword inc 1 + end noinline\nword twice let x f in x f qcall f qcall end end
 word h drop ct-program-defs let l in l list-length for i in l i list-get dup ct-def-own? if ct-def-name puts else drop end end end
 end on-event \"program.emitted\"
 word main 1 &inc quot twice puti cr 0 end\n" "-O2 -o copies" build
@@ -411,7 +411,7 @@ test-each "a defining word's declaration" ( "form NME" 1 ) ( "form name NAMES" 0
 end
 
 test "the types read so far, the last one, and whether the events come"
-    "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
+    "sofar" "import lang/enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
 h struct A field x end h enum E a b end h type K int h\nword main 0 end\n" "--check" build
     code 0 assert=
     out "none\n01\nA\n11\nE\n21\nK\n21\n" assert-str=
@@ -432,7 +432,7 @@ word main 0 end\n   h here\n" "--check" build
 end
 
 test "the macros and the store of a program stay for its later handlers"
-    "store" "import ct_store.sl\nword h drop \"k\" 5 ct-store-set \"k\" ct-store-get drop puti cr end on-event \"program.checked\"\nword main 0 end\n" "-o store" build
+    "store" "import lang/ct_store.sl\nword h drop \"k\" 5 ct-store-set \"k\" ct-store-get drop puti cr end on-event \"program.checked\"\nword main 0 end\n" "-o store" build
     code 0 assert=
     out "5\n" assert-contains
 end
@@ -485,7 +485,7 @@ end
 # only looks, one that stops at its first message.
 [*] -> [*, addr:ptr | len:int]
 word loop-src
-    "import metaprogram.sl
+    "import lang/metaprogram.sl
 word my-build
     \"started\" puts 0
     let n in
@@ -525,10 +525,10 @@ test "compiler-loop: the last message of a check and of an assembly"
 end
 
 test "compiler-loop: errors"
-    "lost" "import metaprogram.sl\ncompiler-loop nothing\nword main 0 end\n" "--check" build
+    "lost" "import lang/metaprogram.sl\ncompiler-loop nothing\nword main 0 end\n" "--check" build
     code 1 assert=
     err "nothing" assert-contains
-    "bad" "import metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-diagnostic-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
+    "bad" "import lang/metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-diagnostic-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
     code 1 assert=
     err "stop here" assert-contains
 end
@@ -740,7 +740,7 @@ end
 [*] -> [*]
 word shl-plugin
     "shl.sl" "import stdlib.sl
-import tree.sl
+import lang/tree.sl
 word on-checked
     drop
     ct-program-defs let l in
@@ -843,7 +843,7 @@ end
 
 test "the tree of every word of a program, written back, is the program"
     "back.sl" "import stdlib.sl
-import tree.sl
+import lang/tree.sl
 word on-checked
     \"round\" event-payload-get drop 1 != if ret end
     ct-program-defs let l in
@@ -854,14 +854,14 @@ word on-checked
 end compile-only
 word plugin-init \"program.checked\" \"on-checked\" nil ct-event-subscribe drop end compile-only
 " write-scratch 2drop
-    "tools/migrate.sl" root-path l2s -rot cmd_arg "-p" cmd_arg "back.sl" scratch-path cmd_arg "-o" cmd_arg "migrate" scratch-path cmd_arg run
+    "tools/migrate/main.sl" root-path l2s -rot cmd_arg "-p" cmd_arg "back.sl" scratch-path cmd_arg "-o" cmd_arg "migrate" scratch-path cmd_arg run
     code 0 assert= err "" assert-str=
     "o.sl" "word main 1 if 2 drop else 3 if 4 drop end end 0 end\n" write-scratch
     let a an in
         "migrate" scratch-path root 2swap _sup_command "--rule" cmd_arg "elif" cmd_arg a an cmd_arg run
         code out str_copy err str_copy
         let c o on e en in
-            "tools/migrate.sl" root-path l2s -rot cmd_arg "--run" cmd_arg "-o" cmd_arg "m0" scratch-path cmd_arg
+            "tools/migrate/main.sl" root-path l2s -rot cmd_arg "--run" cmd_arg "-o" cmd_arg "m0" scratch-path cmd_arg
             "--" cmd_arg "--rule" cmd_arg "elif" cmd_arg a an cmd_arg run
             out o on assert-contains c code assert=
         end
@@ -991,7 +991,7 @@ end
 
 test "a new body's q( stays a quotation in a program with a word q"
     "q" "\"w\" named dup ct-def-tree ct-def-replace \"v\" named \"3 let n in q( n | n 1 + ) qcall end\" ct-def-replace"
-    "import quot.sl
+    "import lang/quot.sl
 word q drop 99 end
 word w let n in q( n | n 1 + ) qcall puti cr n q puti cr end end
 word v 1 end
@@ -1001,7 +1001,7 @@ word main 6 w v puti cr 0 end\n" replacing "-o q" build
 end
 
 test "core.sl imported as a name"
-    "c.sl" "import core.sl as c\nword main 3 4 c.* 12 c.- end\n" write-scratch
+    "c.sl" "import core/core.sl as c\nword main 3 4 c.* 12 c.- end\n" write-scratch
     let p pn in scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "c" cmd_arg run end
     code 0 assert=
     "c" exe code 0 assert=
@@ -1030,7 +1030,7 @@ word main 0 end\n" "--check" build
 end
 
 test "the operation of a const, and what made a definition"
-    "k" "import enum.sl
+    "k" "import lang/enum.sl
 enum Dir up down end
 macro three () `word made 3 end` emit ;
 three
@@ -1092,7 +1092,7 @@ end
 
 # The quotations of the old bodies go with them.
 test "ct-def-replace: what was made for the old body"
-    "rq" "import quot.sl
+    "rq" "import lang/quot.sl
 word a 3 let n in n q( 1 + ) qcall drop end end
 word back
     \"round\" event-payload-get drop 1 != if ret end
@@ -1148,7 +1148,7 @@ end
 test "an error keeps its notes in a build that listens to events"
     "ev" "word h drop end on-event \"program.emitted\"\nword main 0 end\nglobal seed\n" "-o ev" build
     code 1 assert=
-    err "'global' is defined in gvars.sl: add `import gvars.sl`" assert-contains
+    err "'global' is defined in lang/gvars.sl: add `import lang/gvars.sl`" assert-contains
 end
 
 test "ct-program-frame-table: the tables are there"
@@ -1171,7 +1171,7 @@ end
 
 test "a quotation in a word compile-time code runs"
     "ctquot" "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 word helper q( 1 2 + ) qcall end
 word now helper puti cr 5 let x in q( x | x 1 + ) end dup qcall puti cr qfree end
 immediate compile-only
@@ -1209,8 +1209,8 @@ end
 [*] -> [*]
 word top-library
     "top.sl" "import stdlib.sl
-import quot.sl
-import enum.sl
+import lang/quot.sl
+import lang/enum.sl
 word made
     list-new ct-parser-current ct-parser-top-code let l at names in
         l at \"word\" token-with-lexeme list-append at \"main\" token-with-lexeme list-append drop
@@ -1240,7 +1240,7 @@ word prints
 end
 
 test "a piece of code outside of definitions has its text"
-    "text.sl" "import stdlib.sl
+    "outside.sl" "import stdlib.sl
 word made
     ct-parser-top-code 0 list-get ct-definition-source-by-name static-assert string-strip \"1 2 +\" string-equal? static-assert
     ct-parser-top-code list-length 3 == static-assert
@@ -1258,7 +1258,7 @@ word on
 end
 compile-only
 compile-time on" write-scratch 2drop
-    "first" "import text.sl\n\n1 2 +\n  drop\nword a end\n1 if\n 5 else\n 6 end drop\n" "-o first" build
+    "first" "import outside.sl\n\n1 2 +\n  drop\nword a end\n1 if\n 5 else\n 6 end drop\n" "-o first" build
     err "" assert-str= code 0 assert=
 end
 

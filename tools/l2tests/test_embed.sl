@@ -6,7 +6,7 @@
 #   build/l2tests/test_embed
 
 import ./support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there to NAME with the arguments (split at spaces): code, out and err are

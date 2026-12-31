@@ -28,9 +28,9 @@
 import stdlib.sl
 import strbuf.sl
 import dyn_arr.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  Bytes

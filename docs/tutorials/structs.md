@@ -678,7 +678,7 @@ each case has its own fields:
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Shape
   case circle r:int
@@ -718,7 +718,7 @@ And you cannot forget a case. Without the clause for `dot`:
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Shape
   case circle r:int
@@ -773,7 +773,7 @@ not know it. Add the clause.
 
 ```l2 start
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Shape
   case rect w:int h:int
@@ -815,7 +815,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Shape
   case rect w:int h:int
@@ -838,7 +838,7 @@ case is new.
 
 ## derive: words you do not write
 
-The last line above asks the compiler for words. `derive.sl` reads the fields of a type and makes
+The last line above asks the compiler for words. `lang/derive.sl` reads the fields of a type and makes
 them:
 
 | `derive` | makes | Effect |
@@ -854,7 +854,7 @@ from the kind.
 
 ```l2
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 import fmt.sl
 
 struct Vec field x i32 field y i32 end derive show eq hash
@@ -911,7 +911,7 @@ addresses, and two records never have the same one. Let `derive` make the right 
 
 ```l2 start
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 
 struct Point field x i32 field y i32 end
 
@@ -950,7 +950,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 
 struct Point field x i32 field y i32 end derive eq
 
@@ -971,7 +971,7 @@ in the records.
 
 ```l2
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 import json.sl
 import fmt.sl
 
@@ -1075,7 +1075,7 @@ and the list `fields`, and leaves the source of the new word as a string.
 
 ```l2
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 import strbuf.sl
 
 [* | type:any] -> [* | text:any]
@@ -1137,7 +1137,7 @@ for every type, write a template. This one keeps the largest value it was given:
 
 ```l2
 import stdlib.sl
-import template.sl
+import lang/template.sl
 
 template Best(T) needs T.less
   struct Best field any i64 field v end
@@ -1189,9 +1189,9 @@ end
 
 `make Winner Best(Player)` compiles the template's definitions with `Winner` for `Best`
 and `Player` for `T`: `Winner.see` calls `Player.less`. `int.less` comes with
-`template.sl`. The value is a cell, `field v`, as a `Player` is the address of one;
+`lang/template.sl`. The value is a cell, `field v`, as a `Player` is the address of one;
 `as T` says what it is when it is read. A mistake in the template is shown at its line,
-with the `make` that made the word. [The reference](../reference/types.md#templates-templatesl)
+with the `make` that made the word. [The reference](../reference/types.md#templates-langtemplatesl)
 has the rules.
 
 ## Common mistakes
@@ -1251,7 +1251,7 @@ end
 
 ```l2
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 
 [* | type:any] -> [* | text:any]
 word zero-of

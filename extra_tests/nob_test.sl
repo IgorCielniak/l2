@@ -1,4 +1,4 @@
-import libs/nob.sl
+import nob.sl
 
 word main
     "ls" sh

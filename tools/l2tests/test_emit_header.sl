@@ -15,7 +15,7 @@ import ./tools_support.sl
 
 const GEO "import stdlib.sl
 import float.sl
-import enum.sl
+import lang/enum.sl
 import threads.sl
 import arr.sl
 
@@ -656,7 +656,7 @@ test-each "names C has already"
 end
 
 test "--emit-header-prefix is on every name"
-    "import enum.sl\nenum Color red green end\nstruct P field a end\ntype Fd int\n[*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
+    "import lang/enum.sl\nenum Color red green end\nstruct P field a end\ntype Fd int\n[*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
     "--emit-header-prefix=x_" header-of
     err "" assert-str= code 0 assert=
     "n.h" read-scratch "typedef struct x_P x_P;

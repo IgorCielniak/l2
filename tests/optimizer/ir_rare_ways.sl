@@ -1,5 +1,5 @@
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 # Branches on an equal value where one way sets locals before both go on: these
 # moves are out of line at -O3. Next to them: a way back to a loop's start with

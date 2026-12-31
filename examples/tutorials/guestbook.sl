@@ -15,10 +15,10 @@ import str.sl
 import strbuf.sl
 import fmt.sl
 import net.sl
-import libs/http.sl
+import web/client.sl
 import process.sl
 import errno.sl
-import gvars.sl
+import lang/gvars.sl
 
 const MAX_HEAD 8192         # the longest request line and headers
 const MAX_ENTRY 1000        # the longest entry

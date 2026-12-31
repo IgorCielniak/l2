@@ -1,4 +1,4 @@
-# The history of the system monitor (libs/l2top_history.sl, `l2 top
+# The history of the system monitor (tools/top/history.sl, `l2 top
 # --record`, `l2 top --at`): what is written and read back, rows that are
 # joined as they get older, the size limit, a writer that is killed or finds
 # the file in use, times as people write them; and the program, recording and
@@ -17,7 +17,7 @@ import process.sl
 import time.sl
 import errno.sl
 import except.sl
-import ../../libs/l2top_history.sl
+import ../top/history.sl
 
 global __top_tool           # the program this test built (a path), or 0
 

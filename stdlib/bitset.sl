@@ -14,7 +14,7 @@ import stdlib.sl
 import hma.sl
 import arr.sl
 import math.sl
-import quot.sl
+import lang/quot.sl
 
 # A set of the numbers 0 .. n - 1, all clear (free it with bitset_free).
 [* | n:int] -> [* | own bs:ptr]

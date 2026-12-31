@@ -5,15 +5,15 @@
 #   tools/l2tests/run.sh tools/l2tests/test_never.sl
 
 import ./support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const HEAD "import stdlib.sl
 import hma.sl
-import quot.sl
+import lang/quot.sl
 import except.sl
-import linux.sl
+import core/linux.sl
 import dyn_arr.sl
-import never.sl
+import lang/never.sl
 extern double cbrt(double x)
 word grab 8 halloc ignore end
 word say puts end
@@ -186,7 +186,7 @@ test "wrong use"
 end
 
 test "names of an imported file, private ones too"
-    "lib.sl" "import stdlib.sl\nimport never.sl\nprivate\nword inner 1 puts end\nend\nword outer inner end\nword kept 1 drop end never inner\n" write-scratch 2drop
+    "lib.sl" "import stdlib.sl\nimport lang/never.sl\nprivate\nword inner 1 puts end\nend\nword outer inner end\nword kept 1 drop end never inner\n" write-scratch 2drop
     "import ./lib.sl as l\nword w l.outer end never puts" "w -> l.outer -> inner -> puts (called at " breaks
     "import ./lib.sl as l\nword w l.kept end never l.outer" keeps
 end
@@ -255,7 +255,7 @@ import eval.sl
 word t eval if \"ok\" else \"failed\" end puts end
 word main
     \"import hma.sl
-import never.sl
+import lang/never.sl
 trust grab no-alloc
 word user grab end no-alloc
 word early later end no-alloc never puts
@@ -281,7 +281,7 @@ end
     err "'bad' is no-alloc, but takes memory: bad -> later2 -> halloc (called at " assert-contains
     err "trust: there is no word 'nothing'" assert-contains
     l2s "--repl" cmd_arg "import hma.sl
-import never.sl
+import lang/never.sl
 word bad 8 halloc ignore end no-alloc
 word soon later end no-alloc
 word bad 1 drop end no-alloc
@@ -295,7 +295,7 @@ later 7 puti cr
         o on "7\n" assert-contains
         o on "error" split strlist_len 1 - 4 assert=
     end
-    "loaded.sl" "import stdlib.sl\nimport hma.sl\nimport never.sl\nword bad later end no-alloc\nword later 8 halloc ignore end\n" write-scratch
+    "loaded.sl" "import stdlib.sl\nimport hma.sl\nimport lang/never.sl\nword bad later end no-alloc\nword later 8 halloc ignore end\n" write-scratch
     let p pn in l2s "--repl" cmd_arg p pn cmd_arg ":quit\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run end
     out err str_cat "'bad' is no-alloc, but takes memory: bad -> later -> halloc (called at " assert-contains
 end

@@ -12,9 +12,9 @@
 # answer, `0!2` a request ended with an error (256 less), `leaving`, `closed 0` the end
 # and why.
 import stdlib.sl
-import libs/http3.sl
-import libs/hpack.sl
-import libs/qpack.sl
+import web/http3.sl
+import web/hpack.sl
+import web/qpack.sl
 import tls.sl
 import encoding.sl
 import test.sl

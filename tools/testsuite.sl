@@ -24,7 +24,7 @@ import str.sl
 import fs.sl
 import process.sl
 import time.sl
-import is.sl
+import lang/is.sl
 
 global t_root      # the repository (the directory above bin/), a string
 global t_root_n

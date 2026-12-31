@@ -1,4 +1,4 @@
-import stdlib/mem.sl
+import core/mem.sl
 
 :asm brk {
     mov rdi, [r12]

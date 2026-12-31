@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # (the first `end` closes the inner if, the second the and-if)
 word first-is-one

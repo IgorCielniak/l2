@@ -7,7 +7,7 @@
 import stdlib.sl
 import str.sl
 import strbuf.sl
-import enum.sl
+import lang/enum.sl
 
 # Calls the caller's function: name, len, user and, on top, its address.
 extern const char* (*call_lookup)(const char* name, size_t len, void* user)

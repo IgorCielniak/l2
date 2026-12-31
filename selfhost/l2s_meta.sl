@@ -12,7 +12,7 @@
 # Without a subscriber (and without --events-stream) each is one look at
 # the subscriptions.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global pg-comes     # program-parsed is to run at the input's end
 global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
 global pg-srcs      # the source added in this round (a list of AddedSources; 0: none)
@@ -1528,7 +1528,7 @@ end
 # code of the plugin's at each source line, placed by the compiler as it
 # writes the optimized code.  (Not by the plugin in the words' source:
 # what it adds there is read and optimized as code, and reading the bodies
-# of tools/lev.sl back alone took the compile from 1.1 s to 4.6.)
+# of tools/lev/main.sl back alone took the compile from 1.1 s to 4.6.)
 #
 # --leak-check is no plugin: it puts nothing in the program, which it runs
 # under ptrace and whose system calls it reads.

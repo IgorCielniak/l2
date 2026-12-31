@@ -243,7 +243,7 @@ done
 defer on-failure BODY end
 ```
 
-(on_failure.sl, which must be imported) runs BODY only when the scope fails: a throw
+(lang/on_failure.sl, which must be imported) runs BODY only when the scope fails: a throw
 (`?fail` is one) leaves it, or a `?ret` of a negative value. That is for what a word
 makes and hands to its caller: it is taken back when a later step fails, and kept when
 all went well. A plain `ret` is a normal way out whatever it returns, as are `end`,
@@ -263,7 +263,7 @@ ways out BODY is not compiled, so it costs nothing there.
 import stdlib.sl
 import errno.sl
 import hma.sl
-import on_failure.sl
+import lang/on_failure.sl
 
 # A new block with the squares of 0..n-1, or a negative errno (and no block).
 [* | n:int] -> [* | cells-or-err:ptr]
@@ -308,7 +308,7 @@ it until the block ends, and it is freed (`arena_free`) wherever the block is le
 `defer`'s body would run: its end, `ret`, `?ret`, `break`, `continue`, and a throw that
 leaves it (with except.sl imported before the code). The block is a scope for `defer` as a
 `let` block is. Scopes nest: the inner one is current until it ends, then the outer one
-again. `1 arena_redirect` in a scope makes `alloc`, `free` and `realloc` (mem.sl) take the
+again. `1 arena_redirect` in a scope makes `alloc`, `free` and `realloc` (core/mem.sl) take the
 arena's memory until the scope ends, in the scopes inside it too: alloc gives the arena's
 memory (zeroed, 8-byte aligned), free of it does nothing (other memory is unmapped), realloc
 of it copies into a new block of the arena. That is for code whose alloc'd memory dies with
@@ -349,7 +349,7 @@ end
 ## `let`, `defer` and `arena-scope` written in L2
 
 The three are block words like `if` ([Block words](compile_time_api.md#block-words)):
-`let` and `defer` are defined in `stdlib/blocks.sl`, `arena-scope` in `arena.sl`:
+`let` and `defer` are defined in `stdlib/core/blocks.sl`, `arena-scope` in `arena.sl`:
 
 ```text
 block-word let names scope ;
@@ -362,8 +362,8 @@ A block of your own that needs something undone at every way out is made as
 
 ```l2
 import stdlib.sl
-import control.sl
-import gvars.sl
+import core/control.sl
+import lang/gvars.sl
 
 global depth
 [*] -> [*]
@@ -399,15 +399,15 @@ end
 One that does more while it is compiled is an immediate word: it opens a block
 with `ct-control-push` (its frame's `locals`, `scope` and `exits` fields, see
 [the compile-time API](compile_time_api.md#control-frames-operations-and-labels)) or
-gives the scope tokens to run at its exits with `ct-scope-on-exit`; `scope_words.sl` has
+gives the scope tokens to run at its exits with `ct-scope-on-exit`; `lang/scope_words.sl` has
 `scope-names`, which reads `let`'s names, and `scope-body`, a body to its `end`. After
 `control-override NAME` it takes the place of the language's word of its name.
 This `defer` says when it runs:
 
 ```l2
 import stdlib.sl
-import control.sl
-import scope_words.sl
+import core/control.sl
+import lang/scope_words.sl
 
 # Compile time: a defer that says on stdout that its body
 # runs, and the line it was written at.

@@ -3,7 +3,7 @@
 # an event loop, tasks freed from outside with a group open, generators, and
 # thousands of tasks with failures at random moments.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import net.sl
 import gen.sl
 import evloop.sl

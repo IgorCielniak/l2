@@ -10,7 +10,7 @@
 
 import ./support.sl
 import regex.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Text as Python reads it

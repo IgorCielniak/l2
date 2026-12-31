@@ -9,10 +9,10 @@
 # async_accept on a non-blocking loopback listener (the accepted socket
 # non-blocking too; a descriptor that is not open refused).
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import net.sl
 import async.sl
-import gvars.sl
+import lang/gvars.sl
 
 global pipe_r
 global pipe_w

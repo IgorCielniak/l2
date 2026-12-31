@@ -2,7 +2,7 @@ extern l2_compile 2 1
 extern l2_release 1 0
 
 import stdlib/stdlib.sl
-import stdlib/control.sl
+import core/control.sl
 
 # Stress test: repeatedly compile a snippet, call it, and release the
 # executable page.  A leaking l2_release (or leaking mmap allocations

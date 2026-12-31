@@ -17,9 +17,9 @@ import stdlib.sl
 import str.sl
 import scan.sl
 import fs.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The number in a line's rest behind the name (x:ID:...).
 [* | rest:str] -> [*, id:int | ok:bool]

@@ -775,7 +775,7 @@ not free it, unless a later step fails. Write `on-failure` at the start of the `
 import stdlib.sl
 import errno.sl
 import hma.sl
-import on_failure.sl
+import lang/on_failure.sl
 
 # A new block with 0 to n-1, or a negative number.
 [* | n:int] -> [* | block-or-err:ptr]
@@ -820,7 +820,7 @@ never freed. Mend it: the box is freed when `box` fails, and only then.
 import stdlib.sl
 import errno.sl
 import hma.sl
-import on_failure.sl
+import lang/on_failure.sl
 
 [* | n:int] -> [* | box-or-err:any]
 word box
@@ -865,7 +865,7 @@ It shall print:
 import stdlib.sl
 import errno.sl
 import hma.sl
-import on_failure.sl
+import lang/on_failure.sl
 
 [* | n:int] -> [* | box-or-err:ptr]
 word box
@@ -1106,7 +1106,7 @@ import str.sl
 import fs.sl
 import errno.sl
 import except.sl
-import gvars.sl
+import lang/gvars.sl
 
 global tries
 

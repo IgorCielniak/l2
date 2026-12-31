@@ -37,8 +37,8 @@
 # or a yield, another finds on top.
 
 import stdlib.sl
-import gvars.sl
-import short_circuit.sl
+import lang/gvars.sl
+import lang/short_circuit.sl
 
 # An error at the token.
 [*, message:any | token:any] -> [*]

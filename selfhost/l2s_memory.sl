@@ -8,7 +8,7 @@
 # says it too.  Told is only what is certain: memory that was stored somewhere
 # or given to a word that keeps it is nobody's here any more.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global mz-on                # -W memory: 1, =all: 2, =marks: 4 (the marks in the comments checked), -W maybe: 8,
                             # without any option 16: as memory, but not what is never freed at all
 

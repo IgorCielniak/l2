@@ -62,7 +62,7 @@
 import stdlib.sl
 import errno.sl
 import hma.sl
-import is.sl
+import lang/is.sl
 
 # The innermost try's record (0: none) is the thread block's cell 16,
 # which async.sl keeps per task, as cell 24: the chain of the scopes with

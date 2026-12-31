@@ -3,7 +3,7 @@
 # scope's end, a ret, a throw) runs them on the source's tokens.
 import stdlib.sl
 import except.sl
-import quot.sl
+import lang/quot.sl
 
 # Injects `1 puti`.
 [*] -> [*]

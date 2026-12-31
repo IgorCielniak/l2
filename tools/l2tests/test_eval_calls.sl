@@ -14,7 +14,7 @@ word host-source
     "extern eval 2 0
 extern l2_eval_last_failed 0 1
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 global g_q
 
@@ -22,7 +22,7 @@ global g_q
 word keep g_q swap ! end
 
 word main
-    \"import stdlib.sl\\nimport quot.sl\\nq( 41 1 + ) keep\" eval
+    \"import stdlib.sl\\nimport lang/quot.sl\\nq( 41 1 + ) keep\" eval
     l2_eval_last_failed puti cr
     g_q @ qcall puti cr
     g_q @ qcall g_q @ qcall + puti cr
@@ -221,10 +221,10 @@ word retry
     end
 end
 word main
-    \"import enum.sl\" \"enum C a b end C.b puti\" retry
-    \"import enum.sl\\nenum E a b end\" \"E.b puti\" retry
-    \"import enum.sl\\nvariant V case a n:int case b end\" \"5 V.a match [V.a n] => n puti [V.b] => end\" retry
-    \"import enum.sl\\nbits B r w end\" \"B.w puti\" retry
+    \"import lang/enum.sl\" \"enum C a b end C.b puti\" retry
+    \"import lang/enum.sl\\nenum E a b end\" \"E.b puti\" retry
+    \"import lang/enum.sl\\nvariant V case a n:int case b end\" \"5 V.a match [V.a n] => n puti [V.b] => end\" retry
+    \"import lang/enum.sl\\nbits B r w end\" \"B.w puti\" retry
     \"import strbuf.sl\" \"8 strbuf_new strbuf_free 3 puti\" retry
     \"import stdlib.sl\\nstruct P field x int field y int end\" \"P.size puti\" retry
     \"word foo 4 end\" eval drop
@@ -269,9 +269,9 @@ word embed-source
     "import stdlib.sl
 import eval.sl
 import except.sl
-import enum.sl
+import lang/enum.sl
 import json.sl
-import derive.sl
+import lang/derive.sl
 enum Color red green end derive show
 variant Shape case circle r:int case square side:int end
 bits Perm read write end
@@ -326,7 +326,7 @@ test "an immediate word with an `if` of control.sl's, used in a word the eval ru
 extern l2_eval_last_failed 0 1
 import stdlib.sl
 word main
-    \"import control.sl
+    \"import core/control.sl
 word five 1 if 2 drop end \\\"literal\\\" 5 ct-op-emit end immediate compile-only
 word fives five five + end
 fives puti cr\" eval

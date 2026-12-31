@@ -1,6 +1,6 @@
 import stdlib.sl
 import float.sl
-import gvars.sl
+import lang/gvars.sl
 
 # L2 words called from C (`callback`): NAME.cb is a C function pointer.
 

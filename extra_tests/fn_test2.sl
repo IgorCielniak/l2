@@ -1,5 +1,5 @@
 import stdlib.sl
-import libs/fn.sl
+import lang/fn.sl
 
 fn print(int x) {
     x puti cr

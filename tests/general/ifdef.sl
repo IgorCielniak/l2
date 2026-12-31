@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
+import core/io.sl
 
 # Test ifdef: TESTFLAG is defined via -D TESTFLAG
 ifdef TESTFLAG

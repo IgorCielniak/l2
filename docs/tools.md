@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/db/main.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word: names, and types where they are known |
@@ -42,11 +42,11 @@ compiler):
 | `l2 test`, `l2 new NAME`, `l2 new --web NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`, in other orders of its threads with `--order`; create a project, or with `--web` a web application |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
 | `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
-| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
+| `l2 fmt`, `l2 lsp` | format source files (`tools/fmt/main.sl`); the language server (`tools/lsp/main.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
-| `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 lev [FILE...]` | the editor (`tools/lev/main.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
 | `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries; changes to rows ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
@@ -100,7 +100,7 @@ lessons, `l2 learn --check` checks what you wrote so far, `l2 learn --reset LESS
 puts an exercise back.
 
 A tutorial and its lesson are the same file. An exercise is a `### Try it:` section of the
-page; the head of `libs/l2learn.sl` shows how one is written. `l2 learn --verify` checks that
+page; the head of `tools/learn/lessons.sl` shows how one is written. `l2 learn --verify` checks that
 each has its hints, that its start fails and that its solution passes. With `--docs DIR` (or
 `$L2_LEARN_DOCS`) the lessons are your own: `DIR/README.md` links to `(tutorials/NAME.md)`
 in their order, and to `(projects/NAME.md)`.
@@ -122,7 +122,7 @@ main:
   return  104 bytes: _thread_spawn_flags 104
           main -> _thread_spawn_flags 104
   native  216 bytes: _oom_die 192, main 8, _thread_spawn_flags 8
-          main 16 -> _thread_spawn_flags 8 -> map_alloc -> mem.sl:__alloc_failed -> _oom_die 192
+          main 16 -> _thread_spawn_flags 8 -> map_alloc -> core/mem.sl:__alloc_failed -> _oom_die 192
 work (started as a thread or a task):
   data    0 bytes
   return  16 bytes: work 16
@@ -135,7 +135,7 @@ A number below 0: the word takes cells before it goes on. `l2 stack-depth FILE W
 What cannot be followed (a call of an address, a C function, a word that calls itself) is listed below
 the numbers, which then are of the rest. The numbers are those of the build, so give the options the program is
 built with (`l2 stack-depth -O3 app.sl`). `trust` lines of
-[max_stack.sl](reference/modifiers.md#promises-about-the-stacks-max_stacksl), which makes such a
+[lang/max_stack.sl](reference/modifiers.md#promises-about-the-stacks-langmax_stacksl), which makes such a
 number a promise, count. The command is a plugin: `l2s -p stack-depth=WORD app.sl --no-artifact`.
 
 ## Installing and upgrading
@@ -588,7 +588,7 @@ there are places, 1 when there are none, 2 for an error, as `grep` does. In lev 
 Two others change code by its tokens. The [rewrite rules](reference/compile_time_api.md#rewrites)
 of compile-time code work while a program compiles, each time, and leave its source as it is;
 their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
-tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate.sl`) has the changes the
+tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate/main.sl`) has the changes the
 language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
 
 ### Changes of the language: `l2 migrate`
@@ -662,6 +662,24 @@ The rule is `order`.
 - `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
 - Strings, comments and Markdown are read as for the rule `bytes`. A call in backticks in a Markdown
   text, or in a string that is no whole word, is listed and left when its inputs are none of the above.
+
+### The library's folders
+
+The modules of `stdlib/` that belong together are in folders now, and `libs/` is gone:
+
+| Before | Now |
+|---|---|
+| `import core.sl`, `mem.sl`, `io.sl`, `linux.sl`, `control.sl` | `import core/core.sl`, ... |
+| `import enum.sl`, `quot.sl`, `is.sl`, `short_circuit.sl`, `gvars.sl`, `template.sl` and others that add to the language | `import lang/enum.sl`, ... |
+| `import sqlite.sl`, `sqlite_write.sl` | `import sqlite/sqlite.sl`, `sqlite/write.sl` |
+| `import libs/tui.sl`, `libs/vt.sl` | `import tui/tui.sl`, `tui/vt.sl` |
+| `import libs/http_server.sl`, `libs/web.sl`, `libs/live_web.sl` | `import web/server.sl`, `web/routes.sl`, `web/live_pages.sl` |
+| `import libs/bpf.sl` | `import bpf/bpf.sl` |
+| `import libs/mux_api.sl` in a configuration of `l2 mux` | `import tools/mux/api.sl` |
+
+The rule is `folders`: `l2 migrate --rule folders --write .` changes the imports, in Markdown texts too.
+A file of your own with such a name, beside the one that imports it, is meant as before. The compiler
+helps with one that was forgotten: `did you mean 'lang/enum.sl'?`.
 
 ### Asking a container takes it, changing it keeps it
 
@@ -747,8 +765,8 @@ same code:
 - It changes only conditions: what follows only asks whether they are 0 (`if`, `do`, `not`, `and`,
   `or`, `0 ==`), or B leaves a flag (a comparison, a name that ends in `?`, a word whose effect
   names its one result `flag`). `n if n 1 - else 0 end` is a value and stays. `-v` lists what stays.
-- A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
-  or uses control.sl, stays as it is.
+- A file that changes gets `import lang/short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
+  or uses core/control.sl, stays as it is.
 
 ### `else A if B end end` as `elif`
 
@@ -772,7 +790,7 @@ The rule `add` runs only when it is named, after `with` when both are:
 | `G @ V + G!`, `V G @ + G!`, `G @ 3 - G!` | `V G+!`, `V G+!`, `-3 G+!` |
 
 - `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
-  one value and takes none, as for the rule `with`. `G` is a global that has a word `G+!` (gvars.sl).
+  one value and takes none, as for the rule `with`. `G` is a global that has a word `G+!` (lang/gvars.sl).
 - For a field, a global, and where the address of `x` is taken, `V` may only have names, constants, numbers and
   words that compute: another word could change `x` before the sum is stored. Such a place is listed and left.
 - `x V - x!` with another `V` than a number stays.
@@ -804,7 +822,7 @@ The rule `is` runs only when it is named: `l2 migrate --rule is --write .`
 - The value is a `let` name, a field of one (`p.x@`) or a `dup`. Another value would be computed once
   where it was computed often, so its chain stays.
 - An element is a number, a character, a constant's name or a local.
-- `import is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
+- `import lang/is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
 - A chain with a comment in it is listed and left.
 - `immediate` and `compile-only` words stay: a range is one `u<`, an `:asm` word, which compile-time code runs
   slower than `>=` and `<=`. So does a file with a word `is?` of its own.
@@ -840,7 +858,7 @@ enum's or bits type's name, a float, a `str` as its text in the place of its two
 type stands behind it, where the text does not begin with that. A word whose effect gives no kinds has those found in its code:
 
 ```
-l2> import enum.sl
+l2> import lang/enum.sl
 l2> enum Color red green blue end
 l2> struct Point field x i32 field y i32 field c Color end
 l2> Point.size alloc as Point
@@ -886,7 +904,7 @@ l2> 5 area puti cr
 
 At each mark a process waits with the session as it was, so a mark costs the memory that
 changes after it, half a MB or more. In a program that evals text, `l2_words_mark` and
-`l2_words_forget` (`libs/l2.h`) take back definitions only, not values.
+`l2_words_forget` (`bindings/l2.h`) take back definitions only, not values.
 
 ### Saved sessions
 
@@ -934,7 +952,7 @@ is given), which finds the stack and all values as they were, so what took long 
 is there at once:
 
 ```
-l2> import gvars.sl
+l2> import lang/gvars.sl
 l2> import str.sl
 l2> global table
 l2> 1000 8 * alloc table!
@@ -1001,9 +1019,9 @@ l2 run --debug                  # the project; or: l2 run --debug app.sl
 l2 run --debug -- 0.0.0.0 80    # with arguments of the program
 ```
 
-A program that serves with `libs/http_server.sl` then watches the files it was made from. What is saved is
+A program that serves with `stdlib/web/server.sl` then watches the files it was made from. What is saved is
 compiled into the running program, as above, and every browser that shows one of its pages fetches it again:
-with `live_web.sl` only what is different changes, and what is typed, opened and scrolled stays. Nothing is
+with `web/live_pages.sl` only what is different changes, and what is typed, opened and scrolled stays. Nothing is
 started again, so who is logged in stays so too. What is wrong in a file is shown over the page and in the
 terminal, and the words from before go on working until it is right. A file that a word has by `embed`, as a
 style, counts too.
@@ -1012,12 +1030,12 @@ What a running program cannot take (a struct with another field, a word with ano
 anew beside it; then it starts again in its place, with the same arguments. When that build fails, the old one goes on.
 
 The build is unoptimized, serves in one process (`http_run_workers` too), and no browser keeps its answers. All
-of this is in `libs/web_debug.sl`, which other builds have nothing of.
+of this is in `stdlib/web/debug_pages.sl`, which other builds have nothing of.
 
 ## The debugger, `l2db`
 
-`l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
-`libs/elf.sl` (the program's symbols, DWARF line table, locals and types): breakpoints on words, macros
+`l2db` (`tools/db/main.sl`, `l2 db`) is a debugger written in L2, on ptrace and
+`stdlib/elf.sl` (the program's symbols, DWARF line table, locals and types): breakpoints on words, macros
 and lines, `run`, `continue`, `step` (into macros and words that have lines), `next` (over
 the macros and the words called, and through the lines of words inlined from other files),
 `until`, `finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
@@ -1085,8 +1103,8 @@ breakpoints out and leave it running, its system calls and signals undisturbed:
 ```
 $ l2 db --attach $(pgrep server)
 Attached to 48213, /home/me/server (3 threads), stopped in
-#0  syscall3 at /home/me/l2/stdlib/linux.sl:127
-#1  syscall.read at /home/me/l2/stdlib/linux.sl:150
+#0  syscall3 at /home/me/l2/stdlib/core/linux.sl:127
+#1  syscall.read at /home/me/l2/stdlib/core/linux.sl:150
 #2  serve at server.sl:28
 #3  main at server.sl:42
 #4  _start
@@ -1461,7 +1479,7 @@ from the times shown, but not exactly: a time is right to a few µs, and a call 
 calls in it is some more off. Use `l2 prof` to see where time goes in short words. `--debug -O0`
 code is slower than the optimized program's.
 
-`traced` of `modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
+`traced` of `lang/modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
 
 ### In an editor
 
@@ -1559,12 +1577,12 @@ OUT by a line of JSON with what it says, the breakpoint it made, or where the pr
 stopped: the frames, both stacks, the locals and the watched expressions. The program
 has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs.
 Without a PROGRAM the command `attach PID` comes first. The
-header of `tools/l2db.sl` has the whole of it.
+header of `tools/db/main.sl` has the whole of it.
 
 ### Debugging compile-time code
 
 `l2 db --ct [OPTIONS] FILE` steps through what the compiler runs for the file: macros,
-compile-time words (those of `template.sl` and `enum.sl` too), event handlers, token hooks
+compile-time words (those of `lang/template.sl` and `lang/enum.sl` too), event handlers, token hooks
 and rewrites. The commands are those above, and a stop shows two places: the line of
 compile-time code, and the line of the file the compiler is reading, with the token marked:
 
@@ -1616,10 +1634,10 @@ The program is not built. `l2s --ct-control` is the compiler's side of it
 
 ## The documentation explorer
 
-`l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
+`l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `stdlib/tui/tui.sl`) is a
 terminal interface to the documentation, in nine tabs: the library's entries
 (every documented word, macro, `:asm` word, inline word, compile-time word,
-const, global, struct and extern of `stdlib/` and `libs/`), the language
+const, global, struct and extern of `stdlib/`), the language
 reference ([the language reference](reference/README.md)) by section, the compile-time
 reference by entry, the Q&A, the philosophy, the license, Everything (the
 search over all of them at once, a text's lines among them), the library's
@@ -1654,7 +1672,7 @@ with their effects.
 
 ## What the machine does, `l2 top`
 
-`l2 top` (`build/l2top`, `tools/l2top.sl`) shows the processor (each core), the memory and
+`l2 top` (`build/l2top`, `tools/top/main.sl`) shows the processor (each core), the memory and
 swap, the disks, the network and the processes in the terminal, read once a second from `/proc`
 and `/sys`; it starts no other program. There are four views: `1` the processes, `2` charts of
 the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
@@ -1679,7 +1697,7 @@ READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means no
 tells that of your own processes only, or to root.
 
 **What each program sends and receives.** Linux does not count that, so for root `l2 top` counts it
-with two small programs in the kernel ([`bpf_net.sl`](reference/stdlib.md#programs-in-the-kernel-libsbpfsl)):
+with two small programs in the kernel ([`bpf/packets.sl`](reference/stdlib.md#programs-in-the-kernel-bpfbpfsl)):
 `sudo l2 top`, and `sudo "$(command -v l2)" top` when `sudo` does not find `l2`. The view `4` then lists the
 programs with the most traffic below the interfaces, and on a screen of 124 columns or more the
 processes have the columns SEND/s and RECV/s. These are the bytes that programs give to tcp and udp and get
@@ -1786,17 +1804,17 @@ you delete it.
 
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
-`libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`); `libs/l2top_net.sl` is the one for
-the network use of programs. `libs/l2top_history.sl` writes
+`stdlib/proc.sl` reads and takes the files apart, `tools/top/model.sl` makes the numbers of them, and
+each source of numbers is one entry in a list there (`top_source`); `tools/top/network.sl` is the one for
+the network use of programs. `tools/top/history.sl` writes
 and reads the history.
 
 ## A SQLite file, `l2 dbview`
 
-`l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/l2dbview.sl`) shows a SQLite database file in
+`l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/dbview/main.sl`) shows a SQLite database file in
 the terminal: `1` its tables, views and indexes with their columns and numbers of rows, `2` the rows
 of one, `3` the answer to a query, `4` the changes that are not written yet. It reads the file itself
-(`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing before you say so ([Changes](#changes)).
+(`stdlib/sqlite/sqlite.sl`), SQLite is not needed. It writes nothing before you say so ([Changes](#changes)).
 
 Only the rows near those shown are read, so a table of a million rows opens at once, and its last
 row or a rowid is there as fast as the first. A line at the bottom has the value the cursor is on.
@@ -1931,12 +1949,12 @@ written as they are found, and the file is locked meanwhile as `sqlite3` does it
 when there is no answer or not all of it, 2 for wrong options; the reason is on the error output.
 
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
-tests use it. `libs/dbview.sl` reads the rows, `libs/sqlite_select.sl` answers the queries and
-`libs/dbview_edit.sl` has the changes (their headers say how to use them).
+tests use it. `tools/dbview/model.sl` reads the rows, `sqlite/select.sl` answers the queries and
+`tools/dbview/edit.sl` has the changes (their headers say how to use them).
 
 ## Several terminals in one, `l2 mux`
 
-`l2 mux` (`build/l2mux`, `tools/l2mux.sl`) divides a terminal into panes, each with a shell or
+`l2 mux` (`build/l2mux`, `tools/mux/main.sl`) divides a terminal into panes, each with a shell or
 another program in it, and keeps more of them in windows, listed in the line at the bottom. It
 works as tmux does: a key after the prefix Ctrl-b is for the multiplexer, every other key goes
 to the program.
@@ -2028,7 +2046,7 @@ what stands outside of its words runs from top to bottom when the server starts,
 `~/.config/l2/plugins/*.sl`, by their names.
 
 ```
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "prefix" "C-a" set
 "C-a" q( "send-prefix" mux ) bind
@@ -2053,7 +2071,7 @@ the files again: what a file had made (options, keys, commands, clocks, parts of
 is taken back first, so what is no longer in it is gone. `-f FILE` reads another file, `-f NONE`
 none.
 
-**With a tmux.conf.** `"~/.tmux.conf" source-tmux` in mux.sl reads it. Much of one works as it is;
+**With a tmux.conf.** `"~/.tmux.conf" source-tmux` in tools/mux/model.sl reads it. Much of one works as it is;
 a line that is wrong is told with its number, and the others count. `source-file FILE` at `:` does
 that once, and `-f FILE` takes such a file as well. (`~/.config/l2/mux.conf` is not read any more:
 `"~/.config/l2/mux.conf" source-tmux`.)
@@ -2093,7 +2111,7 @@ program. `:l2 CODE` (or `l2 mux l2 'CODE'`) runs a line and shows what it leaves
 
 The tutorial [Your own terminal multiplexer](tutorials/mux.md) goes through it step by step.
 [examples/mux](../examples/mux) has files to begin with: a configuration with a menu for the right
-mouse button (`mux.sl`), a session for a project (`project.sl`), the load, the memory and the
+mouse button (`tools/mux/model.sl`), a session for a project (`project.sl`), the load, the memory and the
 battery (`status.sl`), Alt-h j k l through panes and lev's windows alike (`lev_move.sl`), and
 sessions that are there again after a restart (`keep.sl`).
 
@@ -2103,7 +2121,7 @@ A script works in the folder of its file: `"notes.txt" file_read` is the one bes
 along, and the picture and the keys never wait for a quotation:
 
 - An error that is thrown is a message, with the line when it is in the file's own code
-  (`mux.sl:12: there is no option x`).
+  (`tools/mux/model.sl:12: there is no option x`).
 - A file that cannot be compiled, or fails before its end, leaves nothing behind: the version
   before goes on, and that is said. After a crash later on what the file had made is taken back.
   It is started again with `source-file`, not by itself.
@@ -2177,14 +2195,14 @@ server beside the usual one, `-S PATH` one at a path. `--alone` does without a s
 with the terminal.
 
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text, without a terminal and without
-programs. The panes are in `libs/mux.sl`, the pictures in `libs/mux_draw.sl`, the commands and
-keys in `libs/mux_cmd.sl`, the server and its protocol in `libs/mux_net.sl`; each pane is a
-screen of `libs/vt.sl`.
+programs. The panes are in `tools/mux/model.sl`, the pictures in `tools/mux/draw.sl`, the commands and
+keys in `tools/mux/commands.sl`, the server and its protocol in `tools/mux/server.sl`; each pane is a
+screen of `stdlib/tui/vt.sl`.
 
 ## lev, the editor
 
-`l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
-on `libs/text.sl` (the text: a piece table, marks, an undo tree), `libs/tui.sl`
+`l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev/main.sl`) is a modal editor written in L2,
+on `stdlib/text.sl` (the text: a piece table, marks, an undo tree), `stdlib/tui/tui.sl`
 and `stdlib/evloop.sl`. `:help [TOPIC]` (or F1, in normal, visual and insert mode) opens
 its help in the window: the modes, each mode's keys and the `:` commands (listed from
 the editor's keymaps and command table, so a script's maps and commands are there
@@ -2258,7 +2276,7 @@ lev's keys are vi's:
   terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effects), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
+defined, effects), and lev knows them as `l2 lsp` does (`tools/shared/source.sl`'s
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
@@ -2328,7 +2346,7 @@ wants that), with `:w` and `:bd`; where the server can:
   a picker.
 
 Programs run in windows, on pseudo-terminals. A terminal emulator
-(`libs/vt.sl`) draws their output, so full-screen programs (vim, less, top)
+(`stdlib/tui/vt.sl`) draws their output, so full-screen programs (vim, less, top)
 work. The buffer's text is the screen, in the program's colours, after the
 lines that scrolled off it:
 
@@ -2539,7 +2557,7 @@ and commands), and every other word of the editor's is callable too. What a scri
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
 too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
-words of short_circuit.sl, quot.sl, except.sl, arr.sl and gvars.sl (`and-if`, `q(`, `try`, `range`,
+words of lang/short_circuit.sl, lang/quot.sl, except.sl, arr.sl and lang/gvars.sl (`and-if`, `q(`, `try`, `range`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate
 copies, with state of their own.

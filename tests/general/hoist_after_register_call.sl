@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # A loop whose value after a call's flag (i = e + 1) is the same on both
 # sides of the if: -O3 moves it above the branch, and must not put it

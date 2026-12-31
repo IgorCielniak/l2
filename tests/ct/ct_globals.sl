@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/gvars.sl
+import lang/gvars.sl
 
 # Compile-time code can use a program's globals and argc: asm that refers to
 # a data label (`global`, `sized_global`) or to sys_argc gets the VM's own

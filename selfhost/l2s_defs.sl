@@ -1,7 +1,7 @@
 # Of l2s.sl, the compiler, which imports this file in its place: definitions cloned and
 # renamed, C functions at compile time.
 
-import ../libs/l2cache.sl only cache_use_file cache_clean_sometimes
+import ../tools/shared/cache.sl only cache_use_file cache_clean_sometimes
 
 # ---- Cloning and renaming definitions ---------------------------------------
 

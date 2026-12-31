@@ -33,11 +33,11 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "label_at_start " write_buf 0 "begin 9 break again" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "override_break " write_buf 0 "import stdlib.sl\nimport control.sl\n0 10 for 1 + dup 4 == if break end end" get_stack_top eval_env
+    "override_break " write_buf 0 "import stdlib.sl\nimport core/control.sl\n0 10 for 1 + dup 4 == if break end end" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "override_continue " write_buf 0 "import stdlib.sl\nimport control.sl\n0 5 for dup 2 == if 10 + continue end 1 + end" get_stack_top eval_env
+    "override_continue " write_buf 0 "import stdlib.sl\nimport core/control.sl\n0 5 for dup 2 == if 10 + continue end 1 + end" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "override_while " write_buf 0 "import stdlib.sl\nimport control.sl\n0 while dup 10 < do 1 + dup 3 == if break end end" get_stack_top eval_env
+    "override_while " write_buf 0 "import stdlib.sl\nimport core/control.sl\n0 while dup 10 < do 1 + dup 3 == if break end end" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "r_at " write_buf 0 "import stdlib.sl\n0 3 for r@ + end" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

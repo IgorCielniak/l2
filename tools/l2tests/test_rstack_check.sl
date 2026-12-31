@@ -25,25 +25,11 @@ word rstack-warnings
     end
 end
 
-# stdlib/*.sl then libs/*.sl, each in name order, as paths from the root.
+# The library's modules, as paths from the root.
 [*] -> [* | sl:any]
 word modules
-    strlist_new
-    let sl in
-        "libs" "stdlib"
-        2 for
-            let dir dirn in
-                dir dirn root-path listdir
-                let dl in
-                    dl dl_len for
-                        dl dl dl_len r@ - dl_name
-                        2dup ".sl" ends_with? if
-                            dir dirn "/" str_cat 2swap str_cat sl -rot strlist_push sl!
-                        else 2drop end
-                    end
-                end
-            end
-        end
+    library-files strlist_new let from sl in
+        from strlist_len for i in sl "stdlib/" from i strlist_get str_cat strlist_push sl! end
         sl
     end
 end

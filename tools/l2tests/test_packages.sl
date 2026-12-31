@@ -1,4 +1,4 @@
-# test_packages - the l2 entry point's dependencies (tools/l2.sl): l2 add,
+# test_packages - the l2 entry point's dependencies (tools/l2/main.sl): l2 add,
 # l2.lock, l2 deps, l2 update, l2 remove, and a build fetching what deps/
 # lacks, on git repositories in the scratch directory.
 

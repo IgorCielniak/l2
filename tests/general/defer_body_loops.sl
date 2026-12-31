@@ -1,6 +1,6 @@
 # break and continue of a loop that stands in a defer's body, at every way out of the scope.
 import stdlib.sl
-import control.sl
+import core/control.sl
 import arr.sl
 import except.sl
 

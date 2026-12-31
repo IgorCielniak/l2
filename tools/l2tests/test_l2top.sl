@@ -1,8 +1,8 @@
-# The system monitor (`l2 top`, tools/l2top.sl) and what it is made of: the
-# parsers of /proc's texts (libs/proc.sl) with texts recorded here, the
-# model (libs/l2top.sl) on a directory with such files that change between
+# The system monitor (`l2 top`, tools/top/main.sl) and what it is made of: the
+# parsers of /proc's texts (stdlib/proc.sl) with texts recorded here, the
+# model (tools/top/model.sl) on a directory with such files that change between
 # two reads (rates, processes that start and end, a container's limits, the
-# tree), charts on a screen (libs/tui_chart.sl), and the program itself:
+# tree), charts on a screen (stdlib/tui/charts.sl), and the program itself:
 # printed once, as JSON, its screens without a terminal (--root, --screen,
 # --keys), and on a pseudo-terminal (another size, stopped, killed, a signal
 # to a process of the test's own).
@@ -15,10 +15,10 @@ import fmt.sl
 import pty.sl
 import json.sl
 import process.sl
-import ../../libs/vt.sl
-import ../../libs/l2top.sl
-import ../../libs/l2top_net.sl
-import ../../libs/tui_chart.sl
+import tui/vt.sl
+import ../top/model.sl
+import ../top/network.sl
+import tui/charts.sl
 
 global __top_tool           # the program this test built (a path), or 0
 

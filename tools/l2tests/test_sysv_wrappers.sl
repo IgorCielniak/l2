@@ -23,7 +23,7 @@
 #   build/l2tests/test_sysv_wrappers
 
 import ./tools_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Words with and without stack effects, one consuming its
 # argument and pushing nothing, one leaving the stack as it is.

@@ -99,10 +99,10 @@ import str.sl
 import math.sl
 import linedit.sl
 import smap.sl
-import typetable.sl
+import lang/typetable.sl
 import l2s_records.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 import meta/options.sl
 import meta/clean.sl
 import meta/watch.sl

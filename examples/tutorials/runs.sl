@@ -13,7 +13,7 @@ import fmt.sl
 import str.sl
 import except.sl
 import float.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 # The file with its table and index; both are made the first time.
 [* | path:str] -> [* | db:Sqlite]

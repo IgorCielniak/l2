@@ -43,8 +43,8 @@
 # hash table by the block's address, and in a list in the order made.
 
 import stdlib.sl
-import gvars.sl
-import short_circuit.sl
+import lang/gvars.sl
+import lang/short_circuit.sl
 
 const _MC_GUARD 250
 const _MC_POISON 253

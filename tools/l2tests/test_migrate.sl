@@ -1,4 +1,4 @@
-# The migration tool (tools/migrate.sl, build/l2migrate; built by
+# The migration tool (tools/migrate/main.sl, build/l2migrate; built by
 # selfhost/l2s): its rule elif on fixtures written to the test's scratch
 # directory, each migrated once (--write) and compared with the text
 # expected: else-if chains over lines, with blocks in their conditions,
@@ -55,13 +55,13 @@ word check-reporter
     let a n in a n "else\t" starts_with? not if 1 g_norep! end a n str_free end
 end
 
-# tools/migrate.sl built by selfhost/l2s, once (before-all: in the runner,
+# tools/migrate/main.sl built by selfhost/l2s, once (before-all: in the runner,
 # its scratch directory the tests' processes inherit).
 [*] -> [*]
 word build-tool
     l2s-path exists? not if ret end
     "l2migrate" scratch-path g_tool_n! g_tool!
-    root l2s-path _sup_command "tools/migrate.sl" root-path cmd_arg "--no-cache" cmd_arg
+    root l2s-path _sup_command "tools/migrate/main.sl" root-path cmd_arg "--no-cache" cmd_arg
     "--temp-dir" cmd_arg "l2migrate-build" scratch-path cmd_arg "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg
     300000 cmd_timeout run
     code 0 != if err str_copy g_fail_n! g_fail! ret end
@@ -80,7 +80,7 @@ end
 word need-tool
     l2s-path "the compiler the tool is built by" require
     g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
-    g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
+    g_fail @ if "building tools/migrate/main.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
     reporter "the compiler that reports its parsers' decisions (L2MIGRATE_L2S)" require
     g_norep @ if
         reporter " has no --chain-report (L2MIGRATE_L2S names an l2s from before the layout rule for else-if chains was removed)" str_cat
@@ -666,7 +666,7 @@ word gv-tool-in
     let d dn a an in
         l2s-path "the compiler the tool is built by" require
         g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
-        g_fail @ if "building tools/migrate.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
+        g_fail @ if "building tools/migrate/main.sl failed:\n" g_fail @ g_fail_n @ str_cat fail-test end
         d dn g_tool @ g_tool_n @ _sup_command a an args 300000 cmd_timeout run
     end
 end
@@ -700,7 +700,7 @@ end
 [*] -> [*, addr:ptr | len:int]
 word gv-text
 "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global count
 global total
@@ -724,7 +724,7 @@ end
 [*] -> [*, addr:ptr | len:int]
 word gv-text-new
 "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global count
 global total
@@ -755,7 +755,7 @@ end
 
 test "what the rule leaves: a local or parameter of the name, a macro's body, a comment, code taking from below, a word of its own"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global a
 global b
@@ -779,7 +779,7 @@ word d! drop end
         "keep.sl" t tn gv-migrated t tn assert-str=
         code 0 assert=
     end
-    "import stdlib.sl\nimport gvars.sl\nglobal a\nword swap 1 end\nword f a swap ! end\n"
+    "import stdlib.sl\nimport lang/gvars.sl\nglobal a\nword swap 1 end\nword f a swap ! end\n"
     let t tn in
         "swap.sl" t tn gv-migrated t tn assert-str=
     end
@@ -855,7 +855,7 @@ end
 suite "else-if"
 
 const ELSE_IF_OLD "import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 [*, a:int | b:int] -> [* | n:int]
 word pick let a b in
     a 1 == if 1 else a and-if b end if 2 else 3 end end
@@ -906,7 +906,7 @@ word main 3 let c in c 1 == c 3 == or puti end 3 a puti cr 0 end
 " write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --rule short --rule is --write si.sl" str_cat gv-tool-in
     code 0 assert=
-    "si.sl" read-scratch "import stdlib.sl\nimport short_circuit.sl\nimport is.sl\nifdef NOT_THERE\n" assert-contains
+    "si.sl" read-scratch "import stdlib.sl\nimport lang/short_circuit.sl\nimport lang/is.sl\nifdef NOT_THERE\n" assert-contains
     "si.sl" gv-output "11\n" assert-str=
 end
 
@@ -954,7 +954,7 @@ test "conditions become and-if and or-if, values stay ifs, the program the same"
     out "sh.sl:23:19: short: undecided: a value" assert-contains
     out "sh.sl:26:19: short: undecided: a comment beside its `else 0 end`" assert-contains
     "sh.sl" read-scratch let t tn in
-        t tn "import stdlib.sl\nimport short_circuit.sl\n\n[* | int] -> [* | is:bool]\nword three?" assert-contains
+        t tn "import stdlib.sl\nimport lang/short_circuit.sl\n\n[* | int] -> [* | is:bool]\nword three?" assert-contains
         t tn "in n 0 > and-if s u8@ '#' == end if 1 else 2 end end end" assert-contains
         t tn "    n 0 > and-if\n        # why\n        n odd\n    end\nend end" assert-contains
         t tn "word c let n in n 5 == or-if n three? end end end" assert-contains
@@ -974,7 +974,7 @@ test "conditions become and-if and or-if, values stay ifs, the program the same"
 end
 
 test "and-if: files that define if or end are left, one that has the import gets no second"
-    "import stdlib.sl\nimport control.sl\nword f let n in n if n 5 > else 0 end end end\n" let t tn in
+    "import stdlib.sl\nimport core/control.sl\nword f let n in n if n 5 > else 0 end end end\n" let t tn in
         "sh1.sl" t tn write-scratch 2drop
         scratch "--rule short --write sh1.sl" gv-tool-in
         "sh1.sl" read-scratch t tn assert-str=
@@ -985,9 +985,9 @@ test "and-if: files that define if or end are left, one that has the import gets
         scratch "--rule short --write sh3.sl" gv-tool-in
         "sh3.sl" read-scratch t tn assert-str=
     end
-    "sh2.sl" "import short_circuit.sl\nimport stdlib.sl\nword f let n in n if n 5 > else 0 end end end\n" write-scratch 2drop
+    "sh2.sl" "import lang/short_circuit.sl\nimport stdlib.sl\nword f let n in n if n 5 > else 0 end end end\n" write-scratch 2drop
     scratch "--rule short --write sh2.sl" gv-tool-in
-    "sh2.sl" read-scratch "import short_circuit.sl\nimport stdlib.sl\nword f let n in n and-if n 5 > end end end\n" assert-str=
+    "sh2.sl" read-scratch "import lang/short_circuit.sl\nimport stdlib.sl\nword f let n in n and-if n 5 > end end end\n" assert-str=
 end
 
 suite "bytes"
@@ -1044,7 +1044,7 @@ test-each "what the rule bytes leaves"
     ( "a word without a name at the end" "word g end\ninline word" 0 "" )
     ( "a c! of the file's own" ":asm c! { ret } ;\nword f 5 c! \"c!\" drop end\n" 0 "" )
     ( "a c@ of the file's own" "# c@ is this\nword c@ @ 255 band end\nword f c@ end\n" 0 "" )
-    ( "a global c" "import gvars.sl\nglobal c\nword f 5 c! end\n" 0 "" )
+    ( "a global c" "import lang/gvars.sl\nglobal c\nword f 5 c! end\n" 0 "" )
     ( "a piece of code whose c is named elsewhere" "word f \"c 1 + c!\" end\n" 2 "b.sl:1:15: bytes: undecided: `c!` left as it is: a c is used here that is named elsewhere" )
     ( "stores of locals that are named elsewhere" "word f \"a! b! c!\" end\n" 2 "b.sl:1:15: bytes: undecided: `c!` left as it is: a c is used here that is named elsewhere" )
     ( "blocks that do not add up" "word f let c in 5 c! end\n\nword g 1 end\n" 2 "b.sl:1:19: bytes: undecided: `c!` left as it is: the blocks of this definition do not add up" )
@@ -1297,7 +1297,7 @@ test-each "a with block by what is done with its names"
     ( "blocks in blocks" "word f with a in a @ with a b in a @ b @ end a @ end end" "word f let a in a let a b in a b end a end end" )
     ( "under a let and a loop" "word f with a in 3 for a in a drop end 4 let a in a @ drop end a @ end end" "word f let a in 3 for a in a drop end 4 let a in a @ drop end a end end" )
     ( "a name that hides a word used" "word c! 2drop end\nword f with c in c @ 5 c! c 6 ! end end" "word c! 2drop end\nword f let c_ in c_ 5 c! 6 c_! end end" )
-    ( "a name that would hide a word" "import gvars.sl\nglobal n\nword f with n in n 1 +! end end" "import gvars.sl\nglobal n\nword f let n_ in n_ 1 + n_! end end" )
+    ( "a name that would hide a word" "import lang/gvars.sl\nglobal n\nword f with n in n 1 +! end end" "import lang/gvars.sl\nglobal n\nword f let n_ in n_ 1 + n_! end end" )
     ( "a kind" "struct P\n    field x int\nend\nword f let p:P in 1 with n in n p.x@ ! end end end" "struct P\n    field x int\nend\nword f let p:P in 1 let n in p.x@ n! end end end" )
     ( "over lines" "word f\n    with a b in\n        a\n            b @ 1 +\n        !\n    end\nend" "word f\n    let a b in\n            b 1 +\n        a!\n    end\nend" )
     ( "comments stay in their column" "word f\n    with a in     # one\n        a @ drop  # two\n    end\nend" "word f\n    let a in      # one\n        a drop    # two\n    end\nend" )
@@ -1395,7 +1395,7 @@ end
 test "a program with all of it does the same"
     "import stdlib.sl
 import arr.sl
-import quot.sl
+import lang/quot.sl
 word add-to with p n in p @ @ n @ + p @ swap ! end end
 word three 1 2 3 end
 word main
@@ -1424,18 +1424,18 @@ end
 test "without --rule old code becomes new code, and new code stays"
     "app" scratch-path mkdir_p drop
     "app/words.sl" "import stdlib.sl\nword two with x in x @ 1 + x swap ! x @ dup end end\n" write-scratch 2drop
-    "app/main.sl" "import stdlib.sl\nimport arr.sl\nimport quot.sl\nimport words.sl\nword main\n    5 7 with a b in\n        a b @ two + !\n        2 upto puti end\n        q( a | a @ puti ) with q in q @ qcall q @ qfree end\n    end\n    0\nend\n" write-scratch 2drop
+    "app/main.sl" "import stdlib.sl\nimport arr.sl\nimport lang/quot.sl\nimport words.sl\nword main\n    5 7 with a b in\n        a b @ two + !\n        2 upto puti end\n        q( a | a @ puti ) with q in q @ qcall q @ qfree end\n    end\n    0\nend\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
     code 0 assert=
     "app/words.sl" read-scratch "import stdlib.sl\nword two let x in x 1 + x! x dup end end\n" assert-str=
     # (what two takes and leaves is known, from the other file)
-    "app/main.sl" read-scratch "import stdlib.sl\nimport arr.sl\nimport quot.sl\nimport words.sl\nword main\n    5 7 let a b in\n        b two + a!\n        2 for i in i puti end\n        q( a | a puti ) let q in q qcall q qfree end\n    end\n    0\nend\n" assert-str=
+    "app/main.sl" read-scratch "import stdlib.sl\nimport arr.sl\nimport lang/quot.sl\nimport words.sl\nword main\n    5 7 let a b in\n        b two + a!\n        2 for i in i puti end\n        q( a | a puti ) let q in q qcall q qfree end\n    end\n    0\nend\n" assert-str=
     "app/main.sl" gv-output "0116" assert-str=
     # (now that it compiles, two gets its effect)
     scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
     "app/words.sl" read-scratch "import stdlib.sl\n[* | any] -> [*, any | any]\nword two let x in x 1 + x! x dup end end\n" assert-str=
     # a quotation's copy that is an address: read as before
-    "app/new.sl" "import stdlib.sl\nimport quot.sl\nword main 5 let a in &a let p in q( p | p @ puti ) let q in q qcall q qfree end end end 0 end\n" write-scratch 2drop
+    "app/new.sl" "import stdlib.sl\nimport lang/quot.sl\nword main 5 let a in &a let p in q( p | p @ puti ) let q in q qcall q qfree end end end 0 end\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
     out "l2 migrate: nothing to change in 3 files\n" assert-str=
     code 0 assert=
@@ -1466,7 +1466,7 @@ test-each "x V + x! as V x+!"
     ( "a global's that stays" "g @ b - g! g @ 1 + a! g 1 + g!" "g @ b - g! g @ 1 + a! g 1 + g!" )
     ( "a global without g+!" "bare @ 1 + bare !" "bare @ 1 + bare !" )
     let what whatn t tn want wantn in
-        "import stdlib.sl\nimport gvars.sl\nimport quot.sl\nimport short_circuit.sl\nstruct In field z int end\nstruct P field x int field y int field in In end\nglobal g\nglobal bare\nconst STEP 8\nword one 1 end\nword f let a:int b:int p:P in\n    " let h hn in
+        "import stdlib.sl\nimport lang/gvars.sl\nimport lang/quot.sl\nimport lang/short_circuit.sl\nstruct In field z int end\nstruct P field x int field y int field in In end\nglobal g\nglobal bare\nconst STEP 8\nword one 1 end\nword f let a:int b:int p:P in\n    " let h hn in
             "add.sl" h hn t tn str_cat "\nend end\n" str_cat write-scratch 2drop
             scratch "--l2s " l2s-path str_cat " --rule add --write add.sl" str_cat gv-tool-in
             code 0 assert=
@@ -1479,7 +1479,7 @@ end
 @timeout 300000
 test "x V + x! that is left: a word may change x, or a comment is in the way"
     "add.sl" "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 struct P field x int end
 global g
 word one 1 end
@@ -1521,8 +1521,8 @@ test-each "a chain of comparisons as is?"
     ( "none" "c 1 == c d == d 2 == or and c 1 == d 1 == or and c 5 >= d 9 <= and and" "c 1 == c d == d 2 == or and c 1 == d 1 == or and c 5 >= d 9 <= and and" )
     ( "no range" "c 9 >= c 0 <= and" "c 9 >= c 0 <= and" )
     let what whatn t tn want wantn in
-        "import is.sl\n" let imp impn in
-            "import stdlib.sl\nimport str.sl\nimport enum.sl\n" let h hn in
+        "import lang/is.sl\n" let imp impn in
+            "import stdlib.sl\nimport str.sl\nimport lang/enum.sl\n" let h hn in
                 "const BIG 7\nstruct P field x int end\nenum Color red green end\nword f let c:int d:int a:ptr n:int s:str p:P k:Color in\n    " let g gn in
                     "chain.sl" h hn g gn str_cat t tn str_cat "\nend end\nword main 0 end\n" str_cat write-scratch 2drop
                     scratch "--l2s " l2s-path str_cat " --rule is --write chain.sl" str_cat gv-tool-in
@@ -1556,7 +1556,7 @@ word main 0 end
     "own.sl" "import stdlib.sl\nword f let c in c 1 == c 2 == or if c c is? end end end\nword is? == end\nword main 0 end\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --rule is own.sl" str_cat gv-tool-in
     out "l2 migrate: nothing to change in 1 file\n" assert-str=
-    "low.sl" "import core.sl\nword f let c in c 1 == c 2 == or end end\nword main 0 end\n" write-scratch 2drop
+    "low.sl" "import core/core.sl\nword f let c in c 1 == c 2 == or end end\nword main 0 end\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --rule is low.sl" str_cat gv-tool-in
     out "l2 migrate: nothing to change in 1 file\n" assert-str=
 end
@@ -1574,6 +1574,51 @@ word da_foreach end # da_foreach
 " assert-str=
 end
 
+suite "folders"
+
+test "imports by the names the modules have in the folders"
+    "f" scratch-path mkdir_p 0 assert=
+    "f/mine.sl" "word mine end\n" write-scratch 2drop "f/term.sl" "word own end\n" write-scratch 2drop
+    "f/gen.sl" "word gen end\n" write-scratch 2drop
+    "f/is.sl" "word of-its-own end\n" write-scratch 2drop
+    "f/a.sl" "import stdlib.sl  # import enum.sl
+import enum.sl
+import str.sl
+import libs/http_server.sl only http_run
+import   sqlite_write.sl as q
+import mine.sl
+import is.sl
+import lang/quot.sl
+word main \"import enum.sl\" puts 0 end
+" write-scratch 2drop
+    scratch "--rule folders --write f/a.sl" gv-tool-in code 0 assert=
+    "f/a.sl" scratch-path file_read assert-true "import stdlib.sl  # import enum.sl
+import lang/enum.sl
+import str.sl
+import web/server.sl only http_run
+import   sqlite/write.sl as q
+import mine.sl
+import is.sl
+import lang/quot.sl
+word main \"import enum.sl\" puts 0 end
+" assert-str=
+end
+
+test "every name of today is there"
+    "tools/migrate/main.sl" root-path file_read assert-true let text:str in
+        text "const FOLDERS \"" index_of 15 + let from in text.ptr from + text.len from - text! end
+        text '"' cut_char 2drop
+    end
+    "\\n" split let l in
+        l strlist_len 80 assert>
+        l strlist_len for i in
+            l i strlist_get ' ' cut_char 2swap 2drop let new:str in
+                "stdlib/" new str_cat root-path exists? or-if new root-path exists? end not if new fail-test end
+            end
+        end
+    end
+end
+
 suite "containers"
 
 const CONTAINER_FILE "import stdlib.sl
@@ -1585,7 +1630,7 @@ import intern.sl
 import bitset.sl
 import ring.sl
 import strs.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 make Ages Map(int int)
 make Names StrMap(int)
 make Nums Set(int)

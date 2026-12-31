@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Words of a middling size called from one place, put there at -O3: with
 # returns in the middle, loops left early, their own calls and locals; one that

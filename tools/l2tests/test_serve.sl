@@ -9,7 +9,7 @@ import ./support.sl
 import net.sl
 import poll.sl
 import time.sl
-import linux.sl
+import core/linux.sl
 
 global g_pid
 global g_out

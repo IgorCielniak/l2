@@ -1,10 +1,10 @@
-# HTTP/3 (libs/http3.sl) in several processes (libs/http_workers.sl): the program itself is
+# HTTP/3 (stdlib/web/http3.sl) in several processes (stdlib/web/workers.sl): the program itself is
 # the server, and new workers take the place of those that still answer.
 import stdlib.sl
-import libs/http_server.sl
-import libs/http_workers.sl
-import libs/http_tls.sl
-import libs/http3.sl
+import web/server.sl
+import web/workers.sl
+import web/server_tls.sl
+import web/http3.sl
 import ./import_helpers/http3_client.sl
 import tls.sl
 import process.sl

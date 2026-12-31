@@ -127,7 +127,7 @@ additions is lost. The result is too small, by a different amount in each run. T
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global counter
@@ -153,7 +153,7 @@ others wait in `mutex_lock`:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global lock
@@ -200,7 +200,7 @@ balance and writing it back, the other thread did the same. Mend `deposit` with 
 
 ```l2 start
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 
@@ -249,7 +249,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 
@@ -474,7 +474,7 @@ adding must be safe.
 
 ```l2 start
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global queue
@@ -515,7 +515,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global queue
@@ -547,9 +547,9 @@ Worth keeping: any number of threads may take from one channel. Each cell goes t
 - Build with `--check-threads` while you test: it reports memory that two threads use with
   nothing that orders them, and locks taken in different orders, also when all went well
   ([compiler.md](../compiler.md#data-races-and-the-order-of-locks)).
-- `import lock_guards.sl` and a line `lock-guards lock total largest` say which mutex goes with
+- `import lang/lock_guards.sl` and a line `lock-guards lock total largest` say which mutex goes with
   which data; the compiler then warns where the data is used without it
-  ([modifiers.md](../reference/modifiers.md#data-that-belongs-to-a-lock-lock_guardssl)).
+  ([modifiers.md](../reference/modifiers.md#data-that-belongs-to-a-lock-langlock_guardssl)).
 - `l2 db --order 1:200 FILE` runs the program in 200 orders of its threads and shows the first
   that ends in a deadlock or with an exit code that is not 0
   ([tools.md](../tools.md#going-back)).
@@ -608,7 +608,7 @@ end
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global numbers

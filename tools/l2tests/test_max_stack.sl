@@ -6,12 +6,12 @@
 
 import ./support.sl
 import ./stack_measure.sl
-import stackdepth.sl
+import lang/stackdepth.sl
 
 const HEAD "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 import threads.sl
-import max_stack.sl
+import lang/max_stack.sl
 extern int abs(int x)
 word show puti cr end
 word deep dup 100 > if show else dup * show end end
@@ -159,7 +159,7 @@ end
     "error[max-stack-unproved]: what 'fib' takes of the stacks cannot be proved:\n  fib: fib calls itself...bad.sl:12:22" breaks
 end
 
-# (the options tools/matrix.sl has the corpus under)
+# (the options tools/matrix/main.sl has the corpus under)
 test-each "promises, trusts and stack-need hold under every option"
     ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory --check-overflow" ) ( "--check-memory=full" ) ( "--check-threads" ) ( "--check-threads=order" )
     ( "--check-overflow --check-rstack" ) ( "-O3 --check-overflow --check-rstack" )
@@ -198,13 +198,13 @@ test "a promise leaves the program as it is"
 end
 
 test "in the REPL and without events a promise is not looked at"
-    l2s "--repl" cmd_arg "import max_stack.sl\nword a 1 2 + end max-stack 4\na puti cr\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
+    l2s "--repl" cmd_arg "import lang/max_stack.sl\nword a 1 2 + end max-stack 4\na puti cr\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
     code 0 assert=
     out err str_cat let o on in
         o on "3\n" assert-contains
         o on "error" assert-not-contains
     end
-    l2s "--repl" cmd_arg "import max_stack.sl\nword a 1 2 + end max-stack 4\nstack-need a puti cr puti cr puti cr\nstack-need b\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
+    l2s "--repl" cmd_arg "import lang/max_stack.sl\nword a 1 2 + end max-stack 4\nstack-need a puti cr puti cr puti cr\nstack-need b\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
     out err str_cat let o on in
         o on "8388608\n1048576\n1048576\n" assert-contains
         o on "stack-need: there is no word 'b' above here" assert-contains

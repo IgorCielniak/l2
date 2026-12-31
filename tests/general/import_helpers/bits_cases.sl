@@ -2,7 +2,7 @@
 # name with the bits no name has and 0, and the bit operations on them
 # (bits_O0, bits_O2, bits_O3 run it at those levels).
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Perm read write exec end
 bits Open rd 4 wr big 0x4000000000000000 end

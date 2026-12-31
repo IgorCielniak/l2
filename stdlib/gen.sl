@@ -75,8 +75,8 @@
 # The generator running now is kept in a cell of the thread's block
 # (core.sl's tls, + 56).
 
-import mem.sl
-import quot.sl
+import core/mem.sl
+import lang/quot.sl
 import arr.sl
 
 # A generator, the values it yields of type a.

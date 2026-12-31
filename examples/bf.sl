@@ -19,7 +19,7 @@
 
 import stdlib.sl
 import dyn_arr.sl
-import enum.sl
+import lang/enum.sl
 import fmt.sl
 import fs.sl
 import math.sl

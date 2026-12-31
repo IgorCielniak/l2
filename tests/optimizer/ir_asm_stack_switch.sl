@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
 
 # A coroutine of the program's own, its switch an :asm word that writes

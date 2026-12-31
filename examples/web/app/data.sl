@@ -1,10 +1,10 @@
 # What the site keeps: people and their notes, in one SQLite file.
 
 import stdlib.sl
-import sqlite.sl
-import sqlite_tables.sl
+import sqlite/sqlite.sl
+import sqlite/tables.sl
 import password.sl
-import libs/login.sl
+import web/login.sl
 
 type PersonId int
 struct Person

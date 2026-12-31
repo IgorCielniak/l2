@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Joins that test what the ways into them settle: under -O3 a way whose
 # test is known goes straight to where the join's branch would take it.

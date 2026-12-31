@@ -1,6 +1,6 @@
 import stdlib.sl
 import arr.sl
-import gvars.sl
+import lang/gvars.sl
 
 # sort and sort8 on pseudo-random data of many lengths (small parts use
 # insertion sort, larger ones are partitioned), then bsearch.

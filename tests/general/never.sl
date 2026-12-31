@@ -1,6 +1,6 @@
 import stdlib.sl
 import math.sl
-import never.sl
+import lang/never.sl
 
 # never.sl: an audio mixer whose inner words promise to take no memory, a
 # logger that is vouched for, and a word handed to one that calls it.

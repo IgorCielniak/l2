@@ -19,7 +19,7 @@ end
 [*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
-        n nn ".sl" str_cat "import stdlib.sl\nimport enum.sl\nimport derive.sl\nimport json.sl\n" s sn str_cat write-scratch
+        n nn ".sl" str_cat "import stdlib.sl\nimport lang/enum.sl\nimport lang/derive.sl\nimport json.sl\n" s sn str_cat write-scratch
         let p pn in
             scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg a an args run
         end
@@ -194,8 +194,8 @@ end
 
 test "types of a module, and private ones"
     "shp.sl" "import stdlib.sl
-import enum.sl
-import derive.sl
+import lang/enum.sl
+import lang/derive.sl
 struct P field x i32 end derive show eq hash json
 enum C a b end derive show json
 struct R field p P field c C end derive show eq hash json
@@ -216,7 +216,7 @@ end
 
 test "derived words in the REPL"
     l2s "--repl" cmd_arg
-    "import derive.sl\nimport enum.sl\nenum C a b end\nC.b puti cr
+    "import lang/derive.sl\nimport lang/enum.sl\nenum C a b end\nC.b puti cr
 struct P field x i32 end derive show json eq
 P.size alloc as P let p in p 5 P.x! 32 strbuf_new p P.show strbuf_str puts p P.json P.from-json puti p P.eq puti cr end\n" cmd_stdin run
     out "P(x: 5)\n11\n" assert-contains

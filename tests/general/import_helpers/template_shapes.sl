@@ -1,7 +1,7 @@
 # A module with a template that uses a private word and a struct of the
 # module's, a private template, and makes of them (template_private).
 import stdlib.sl
-import template.sl
+import lang/template.sl
 
 word __twice 2 * end
 

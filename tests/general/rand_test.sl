@@ -1,6 +1,6 @@
 import stdlib.sl
 import rand.sl
-import is.sl
+import lang/is.sl
 
 # xorshift64* and PCG32: PCG32's reference outputs for seed 42 on stream
 # 54, xorshift64* sequences, unbiased ranges (histograms of fixed seeds),

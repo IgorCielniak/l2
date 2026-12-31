@@ -3,7 +3,7 @@
 # far the places asked for before are (lines of several hundred bytes, some
 # of several bytes a character, between them).
 import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 
 # Its own token noted.
 [*] -> [*]

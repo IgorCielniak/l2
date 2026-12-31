@@ -9,7 +9,7 @@ import ./tools_support.sl
 import net.sl
 import poll.sl
 import time.sl
-import linux.sl
+import core/linux.sl
 
 global g_pid            # the program running, and what its stdout is read from
 global g_out
@@ -250,7 +250,7 @@ test "--live in a flags line, of a file imported too"
 end
 
 test "a file with a table, given again; one that fails leaves the structs as they were"
-    app "import sqlite_tables.sl
+    app "import sqlite/tables.sl
 struct Note
     field id int
     field text str
@@ -273,13 +273,13 @@ word note-id Note.id@ end
         1 "struct Other\n    field other int\nend\nword step drop 24 alloc let n:Note in 7 n.id! n.id@ n 24 free end end\n" sent
         "tick 7" wait-line
         # an enum, a variant
-        1 "import enum.sl\nenum Color red green end\nvariant Shape\n    case dot\n    case circle r\nend\nword step drop Color.green 40 + end\n" sent
+        1 "import lang/enum.sl\nenum Color red green end\nvariant Shape\n    case dot\n    case circle r\nend\nword step drop Color.green 40 + end\n" sent
         "tick 41" wait-line
         1 "enum Color red green end\nvariant Shape\n    case dot\n    case circle r\nend\n" sent
         1 "enum Color red blue green end\n" send reply ": live: the type Color has other members now" assert-contains
         1 "variant Shape\n    case dot\n    case circle r s\nend\n" send reply ": live: the type Shape has other members now" assert-contains
         # the errors before have left nothing in what the next one says
-        1 "import html.sl\n" send
+        1 "import web/html.sl\n" send
         1 "table notes of Nothing end\n" send
         reply "stack: table -> " assert-contains
     end
@@ -301,7 +301,7 @@ test "a program with templates: a word made from one, a template and a make sent
 end
 
 test "the promises of a text sent"
-    "prom.sl" "import never.sl\nimport hma.sl\nword early late end no-alloc\nword late 1 drop end\n" app str_cat write-scratch 2drop
+    "prom.sl" "import lang/never.sl\nimport hma.sl\nword early late end no-alloc\nword late 1 drop end\n" app str_cat write-scratch 2drop
     "prom.sl --live --no-cache -o app" comp ok
     "" start
     "tick 101" wait-line
@@ -314,7 +314,7 @@ end
 test "where unshare is refused, as in a container"
     # (runs its arguments with a seccomp filter that answers unshare with EPERM)
     "refuse.sl" "import stdlib.sl
-import linux.sl
+import core/linux.sl
 [*, at:a, code:any, jt:any, jf:any | k:any] -> [* | at:a]
 word insn
     let p code jt jf k in p code u16! p 2 + jt u8! p 3 + jf u8! p 4 + k u32! p 8 + end

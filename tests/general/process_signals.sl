@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 
 # Signal handlers written in L2 (callback words installed with

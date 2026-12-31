@@ -31,11 +31,11 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "import_off " write_buf 0 "import stdlib.sl\nifdef NOPE\nimport no_such_file.sl\nendif\n6" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "imports_inline " write_buf 0 "import stdlib.sl import lambda.sl lambda( 1 2 + ) call" get_stack_top eval_env
+    "imports_inline " write_buf 0 "import stdlib.sl import lang/lambda.sl lambda( 1 2 + ) call" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "import_quoted " write_buf 0 "import \"stdlib.sl\" 0 3 for 1 + end" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "import_later " write_buf 0 "import stdlib.sl\n1 drop import lambda.sl lambda( 4 ) call" get_stack_top eval_env
+    "import_later " write_buf 0 "import stdlib.sl\n1 drop import lang/lambda.sl lambda( 4 ) call" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "extern " write_buf 0 "import stdlib.sl\nextern long labs(long x)\n-9 labs" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

@@ -1,4 +1,4 @@
-# The terminal emulation (libs/vt.sl): what each control sequence makes of
+# The terminal emulation (stdlib/tui/vt.sl): what each control sequence makes of
 # the screen, the answers, what a program cannot do with it, lines wrapped
 # again at another size, the history with its attributes, and random streams
 # under the memory check (vt_fuzz.sl).
@@ -14,8 +14,8 @@
 
 import ./tools_support.sl
 import ./fuzz_support.sl
-import ../../libs/vt.sl
-import short_circuit.sl
+import tui/vt.sl
+import lang/short_circuit.sl
 
 # Its rows, each ended by `|`, those that are empty at the end left out, then
 # the cursor.

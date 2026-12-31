@@ -65,7 +65,7 @@ l2 build --release hello.sl   # optimized
 ```
 
 Some things need more: `cimport` reads C headers with a C compiler, and
-`libs/l2.py` needs Python 3.
+`bindings/l2.py` needs Python 3.
 
 **[Getting started](docs/tutorials/getting_started.md)** goes on from here. It teaches the
 stack from the beginning. `./l2 learn` teaches the same with exercises, in the editor, with
@@ -182,7 +182,6 @@ Only the modules that you import are compiled.
 |---|---|
 | [selfhost/](selfhost/README.md) | the compiler, and the seed it is built from |
 | [stdlib/](stdlib/) | the standard library |
-| [libs/](libs/) | larger libraries: terminal interfaces, language servers, text buffers, ... |
 | [tools/](tools/) | the `l2` command and what it runs |
 | [examples/](examples/README.md), [docs/](docs/README.md) | programs to read, and the documentation |
 | [tests/](tests/), [tools/l2tests/](tools/l2tests/) | the tests: programs with their expected output, and suites for the compiler and the tools |

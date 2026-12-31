@@ -23,11 +23,11 @@
 # ends it, and the word is not fuzzed further (--allow-system: no filter).
 
 import stdlib.sl
-import linux.sl
-import gvars.sl
+import core/linux.sl
+import lang/gvars.sl
 import errno.sl
-import io.sl
-import mem.sl
+import core/io.sl
+import core/mem.sl
 import except.sl
 import str.sl
 import strbuf.sl
@@ -35,12 +35,12 @@ import dyn_arr.sl
 import rand.sl
 import process.sl
 import time.sl
-import values.sl
+import lang/values.sl
 import fuzz_state.sl
 import fs.sl
 import termios.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # What a failure is.
 const FUZZ_CRASH 1          # a signal
@@ -1160,7 +1160,7 @@ word _fz_save
                     wa wn 2dup '\n' index_of_byte dup 0 >= if swap drop else drop end strbuf_append
                     sh.kind@ FUZZ_MEMORY == if "\nflags \"--check-memory=full\"" strbuf_append end
                     "\n\nimport test.sl\n" strbuf_append
-                    f.vs@ vals_len 0 > if "import values.sl\n" strbuf_append end
+                    f.vs@ vals_len 0 > if "import lang/values.sl\n" strbuf_append end
                     "import " strbuf_append ia in_ "." starts_with? not if "./" strbuf_append end
                     ia in_ strbuf_append "\n\n" strbuf_append
                     sh.kind@ FUZZ_HANG == if "@timeout " strbuf_append f.limit@ 5 * strbuf_append_int "\n" strbuf_append end

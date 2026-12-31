@@ -8,7 +8,7 @@
 
 import stdlib.sl
 import strbuf.sl
-import is.sl
+import lang/is.sl
 
 # Writes a random UUID (version 4, variant 1) as 16 bytes at buf, from
 # the kernel's random numbers.

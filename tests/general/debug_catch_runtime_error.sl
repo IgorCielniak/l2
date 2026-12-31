@@ -1,5 +1,5 @@
 import stdlib/debug.sl
-import stdlib/io.sl
+import core/io.sl
 
 :asm crash_segv {
 	mov qword [0], 1

@@ -439,7 +439,7 @@ makes one, and `qcall` runs it:
 
 ```l2
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 [*, ... | q:any] -> [*, ...]
 word twice let q in q qcall q qcall end end
@@ -505,7 +505,7 @@ The words of `dyn_arr.sl` and `arr.sl` for this are:
 ```l2
 import stdlib.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 
 word main
     8 da_new 10 for i in i da_push end
@@ -558,7 +558,7 @@ the work. The quotation needs the limit, so it takes it along: `q( limit | ... )
 ```l2 start
 import stdlib.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 
 [*, arr:ptr | limit:int] -> [* | n:int]
 word above
@@ -600,7 +600,7 @@ end
 ```l2 solution
 import stdlib.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 
 [*, arr:ptr | limit:int] -> [* | n:int]
 word above
@@ -1080,7 +1080,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 
 [* | text:str] -> [* | n:int]
 word dates

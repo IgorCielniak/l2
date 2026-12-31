@@ -1,4 +1,4 @@
-import stdlib/mem.sl
+import core/mem.sl
 
 # The program break (where the heap would start): an address, so the test
 # checks its form only; main returns 0.

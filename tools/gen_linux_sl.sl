@@ -1,4 +1,4 @@
-# Writes stdlib/linux.sl from syscall_64.tbl (lines "ARGC NUMBER
+# Writes stdlib/core/linux.sl from syscall_64.tbl (lines "ARGC NUMBER
 # ALIAS/ALIAS/...", in the order of the numbers): the header below, then
 # for each alias a macro syscall.NAME and its .num and .argc constants.
 #
@@ -10,7 +10,7 @@ import strbuf.sl
 import dyn_arr.sl
 import fs.sl
 import set.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Everything before the entries, verbatim.
 [*] -> [*, addr:ptr | len:int]
@@ -261,8 +261,8 @@ word main
         end
         # (no blank line at the end: one newline)
         sb dup strbuf_len 1 - strbuf_truncate
-        "stdlib/linux.sl" 2 pick strbuf_str file_write 0 < if "gen_linux_sl: cannot write stdlib/linux.sl" fail-run end
-        drop "wrote stdlib/linux.sl" puts
+        "stdlib/core/linux.sl" 2 pick strbuf_str file_write 0 < if "gen_linux_sl: cannot write stdlib/core/linux.sl" fail-run end
+        drop "wrote stdlib/core/linux.sl" puts
     end
     0
 end

@@ -1,13 +1,13 @@
-# live_web.sl: links and forms that change the page in place, parts of a page, pages that
+# web/live_pages.sl: links and forms that change the page in place, parts of a page, pages that
 # follow what changes on the server, in one process and in several; and what is told of
 # while compiling.  The browser's script runs in live_browser.js, with node.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_live_web.sl
 
 import ./support.sl
-import libs/live_web.sl
-import libs/http_workers.sl
-import linux.sl
+import web/live_pages.sl
+import web/workers.sl
+import core/linux.sl
 import process.sl
 
 # ---------------------------------------------------------------------------
@@ -398,7 +398,7 @@ test-each "what a page says of parts is looked at"
     ( "<button data-copy=\"b\">x</button>" "data-copy=\"b\": no page has" "3:11" )
     ( "<p data-on=\"a\">x</p>" "an element with data-on has an id" "3:6" )
     let s:str m:str at:str in
-        "bad.sl" "import libs/live_web.sl\npage p(n:int)\n  " s str_cat "\nend\nword main 0 end\n" str_cat write-scratch let p:str in
+        "bad.sl" "import web/live_pages.sl\npage p(n:int)\n  " s str_cat "\nend\nword main 0 end\n" str_cat write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
         code m.len 0 != assert=

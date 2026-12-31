@@ -7,9 +7,9 @@ import stdlib.sl
 # list literals, { } lists, and string literals as (address, length) as in a
 # compiled program.
 word main
-    "global " write_buf 0 "import stdlib.sl\nimport gvars.sl\nglobal gg\nword f gg 5 ! gg @ end f" get_stack_top eval_env
+    "global " write_buf 0 "import stdlib.sl\nimport lang/gvars.sl\nglobal gg\nword f gg 5 ! gg @ end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "sized_global " write_buf 0 "import stdlib.sl\nimport gvars.sl\nsized_global sg 32\nsg 24 + 7 ! sg 24 + @" get_stack_top eval_env
+    "sized_global " write_buf 0 "import stdlib.sl\nimport lang/gvars.sl\nsized_global sg 32\nsg 24 + 7 ! sg 24 + @" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "alloc " write_buf 0 "import stdlib.sl\nword f 64 alloc dup 9 ! dup @ swap 64 free end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

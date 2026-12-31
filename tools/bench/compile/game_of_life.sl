@@ -1,8 +1,8 @@
 # Conway's Game of Life
 
 import stdlib/stdlib.sl
-import stdlib/io.sl
-import stdlib/mem.sl
+import core/io.sl
+import core/mem.sl
 import stdlib/time.sl
 import stdlib/term.sl
 import stdlib/bufio.sl

@@ -39,7 +39,7 @@ import json.sl
 import float.sl
 import time.sl
 import chart.sl
-import ../libs/l2leftovers.sl
+import shared/leftovers.sl
 
 global bh_tmp
 global bh_tmp_n

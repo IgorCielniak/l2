@@ -17,7 +17,7 @@
 # to its neighbour's, a store down to it, over stores and loads of other cells
 # with the same address but for the number added, and over nothing else that
 # writes memory.
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const PAIR_DEPTH 6      # operations one above the other that are followed
 const PAIR_NO -1000     # it cannot be done

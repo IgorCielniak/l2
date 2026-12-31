@@ -32,7 +32,7 @@
 # the dynamic loader has relocated it (-z norelro: none).
 
 # The linker's variables.
-import short_circuit.sl
+import lang/short_circuit.sl
 global lk-objs
 global lk-sos
 global lk-syms

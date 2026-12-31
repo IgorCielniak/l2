@@ -4,7 +4,7 @@ import stdlib.sl
 import metrics.sl
 import rand.sl
 import arr.sl
-import io.sl
+import core/io.sl
 
 word write let sb in sb strbuf_str write_buf sb strbuf_free end end
 

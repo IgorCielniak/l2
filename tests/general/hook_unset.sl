@@ -1,5 +1,5 @@
 import stdlib.sl
-import hook.sl
+import lang/hook.sl
 
 # A hook without a handler ends the program with a line that names it; so does
 # one that got its first handler back.

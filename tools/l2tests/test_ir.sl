@@ -39,7 +39,7 @@
 # remainder), which run at once.
 
 import ./fuzz_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Python's CONSTANTS, as words.
 [*] -> [*, addr:ptr | len:int]
@@ -784,7 +784,7 @@ word ir-program
     0 3 g-int 0 2 g-int
     let cells helpers in
         1024 strbuf_new
-        "import stdlib.sl\nimport gvars.sl\n\nglobal buf\nglobal mem\nglobal zero\n\n" +s fixed +s "\n" +s
+        "import stdlib.sl\nimport lang/gvars.sl\n\nglobal buf\nglobal mem\nglobal zero\n\n" +s fixed +s "\n" +s
         1 in-pr!
         "[*, a:any | b:any] -> [*, c:any | d:any]\nword pr " +s 2 2 8 g-int 1 0 0 ir-block +t " end noinline\n\n" +s
         0 in-pr!

@@ -4,10 +4,10 @@ Modifiers of your own, such as `inline` and `must-use` are. (Part of the [langua
 reference](README.md).)
 
 - [Modifiers without code](#modifiers-without-code)
-- [`modifiers.sl`](#modifierssl)
-- [Promises: `never.sl`](#promises-neversl)
-- [Promises about the stacks: `max_stack.sl`](#promises-about-the-stacks-max_stacksl)
-- [Data that belongs to a lock: `lock_guards.sl`](#data-that-belongs-to-a-lock-lock_guardssl)
+- [`lang/modifiers.sl`](#langmodifierssl)
+- [Promises: `lang/never.sl`](#promises-langneversl)
+- [Promises about the stacks: `lang/max_stack.sl`](#promises-about-the-stacks-langmax_stacksl)
+- [Data that belongs to a lock: `lang/lock_guards.sl`](#data-that-belongs-to-a-lock-langlock_guardssl)
 - [Worked examples](#worked-examples)
 
 A modifier of your own is a name written next to a definition, as `inline` or
@@ -121,11 +121,11 @@ read before one.
 A modifier that only sets flags is one line. The language's own (`inline`, `preserve`,
 `priority`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`,
 `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) are made so in
-`stdlib/modifier_words.sl`, which the compiler reads before a program:
+`stdlib/core/modifier_words.sl`, which the compiler reads before a program:
 
 ```l2
 import stdlib.sl
-import control.sl
+import core/control.sl
 
 # The one place that writes to the disk: not copied, and its result is looked at.
 modifier-word door after sets noinline must-use ;
@@ -144,9 +144,9 @@ word main 21 store puti cr 0 end
 definition (one of the WORDs has to follow, when they are given), `after` its end, or
 either way when none is said. The flags are those of `ct-def-set-flag`.
 
-## `modifiers.sl`
+## `lang/modifiers.sl`
 
-`import modifiers.sl` gives modifiers made with the API, and words that make more
+`import lang/modifiers.sl` gives modifiers made with the API, and words that make more
 (each written before a definition or after its end):
 
 | Modifier or word | Effect |
@@ -158,9 +158,9 @@ either way when none is said. The flags are those of `ct-def-set-flag`.
 | `wrap-modifier [*, name, before \| after]` | a modifier wrapping words in the two texts (strings or nil; `{name}` is the word's name) |
 | `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle:any] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
 
-## Promises: `never.sl`
+## Promises: `lang/never.sl`
 
-`import never.sl` gives modifiers that promise what a word does not do, at any depth of
+`import lang/never.sl` gives modifiers that promise what a word does not do, at any depth of
 its calls. A broken promise is a compile error.
 
 | Written | Promise |
@@ -176,7 +176,7 @@ They stand before a definition or after its end, several on one, next to `inline
 ```l2
 import stdlib.sl
 import math.sl
-import never.sl
+import lang/never.sl
 
 extern long labs(long n)
 trust labs no-alloc
@@ -227,7 +227,7 @@ only asks) and `shmat`, a list literal `[ ... ]`, and the allocators of C (`mall
 ...). `halloc`, `alloc`, arenas, pools and slabs are found by the system call they
 come to, so an arena's `arena_alloc` counts: it maps a chunk when one is full. If yours never
 fills, say `trust arena_alloc no-alloc`. Giving memory back (`hfree`, `free`) is no
-allocation. The list is at the top of `stdlib/never.sl`.
+allocation. The list is at the top of `stdlib/lang/never.sl`.
 
 **Errors and `throw`.** A branch that handles an error is a branch: an allocation there
 breaks the promise. `throw` of a code takes no memory; `throw_msg` and `err_new` make a record with
@@ -266,9 +266,9 @@ REPL does so after each input, and a program built with `--live` for each text s
 later in the same text, but not in a later one. With `--no-events` a promise is looked at
 when its definition is read, so all of that must stand before it.
 
-## Promises about the stacks: `max_stack.sl`
+## Promises about the stacks: `lang/max_stack.sl`
 
-`import max_stack.sl` gives the modifier `max-stack N`: the word, with all it calls, takes at
+`import lang/max_stack.sl` gives the modifier `max-stack N`: the word, with all it calls, takes at
 most N bytes (a number, or a const that is one) of each of the three stacks. When it can take more, the compile fails. So a
 thread or a task can have small stacks, and never runs over one.
 
@@ -283,7 +283,7 @@ thread or a task can have small stacks, and never runs over one.
 ```l2
 import stdlib.sl
 import threads.sl
-import max_stack.sl
+import lang/max_stack.sl
 
 # (fib calls itself with a smaller number: at most 25 deep from 25)
 trust fib max-nested 25
@@ -342,9 +342,9 @@ code of their own (`stack-need` gives 256 KB more there). In an eval and in the 
 1 MB, 1 MB and 8 MB, more than a program's own stacks have; with `--no-events` it is an error. The other checks (`--check-rstack`,
 `--check-overflow`, `--debug`) are counted.
 
-## Data that belongs to a lock: `lock_guards.sl`
+## Data that belongs to a lock: `lang/lock_guards.sl`
 
-`import lock_guards.sl` lets the program say once which lock protects which data. A use of
+`import lang/lock_guards.sl` lets the program say once which lock protects which data. A use of
 the data where the lock is not held is a warning when the program is compiled.
 
 | Written | Meaning |
@@ -355,10 +355,10 @@ the data where the lock is not held is a warning when the program is compiled.
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
 import threads.sl
-import lock_guards.sl
+import lang/lock_guards.sl
 
 struct Queue
   field lock int
@@ -588,7 +588,7 @@ for `40 fib`:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # memoize: a word [* | n:int] -> [* | r:any] keeps its results for n 0..1023 in a
 # table; the word is renamed NAME-raw, and NAME looks the table up first.
@@ -629,12 +629,12 @@ end
 41
 ```
 
-`traced` here is made by `wrap-modifier`, printing on stdout (modifiers.sl's
+`traced` here is made by `wrap-modifier`, printing on stdout (lang/modifiers.sl's
 prints on stderr); defining a modifier's name again replaces it:
 
 ```l2
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [*] -> [*]
 word defs

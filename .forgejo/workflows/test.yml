@@ -59,7 +59,7 @@ jobs:
           restore-keys: nasm-
 
       - name: Run the full test matrix
-        # All suites, through l2s (tools/matrix.sl), built from the seed
+        # All suites, through l2s (tools/matrix/main.sl), built from the seed
         # (selfhost/seed/l2s) to its fixed point: runtime, compile-time
         # main, script, leak-check, memory check and return-stack check (both
         # with --check-overflow), the runtime library build, the backends,

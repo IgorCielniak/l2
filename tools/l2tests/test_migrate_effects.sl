@@ -1,5 +1,5 @@
-# The migration tool's rules effects and types (tools/migrate_effects.sl,
-# tools/migrate_types.sl): files written anew and compared with the text expected,
+# The migration tool's rules effects and types (tools/migrate/effects.sl,
+# tools/migrate/types.sl): files written anew and compared with the text expected,
 # and what they do compiled.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_migrate_effects.sl
@@ -12,7 +12,7 @@ global g_tool_n
 before-all
     "selfhost/l2s" root-path exists? not if ret end
     "l2migrate" scratch-path g_tool_n! g_tool!
-    root "selfhost/l2s" root-path _sup_command "tools/migrate.sl" root-path cmd_arg "--no-cache" cmd_arg
+    root "selfhost/l2s" root-path _sup_command "tools/migrate/main.sl" root-path cmd_arg "--no-cache" cmd_arg
     "--temp-dir" cmd_arg "l2migrate-build" scratch-path cmd_arg "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg
     300000 cmd_timeout run code if err fail-test end
 end
@@ -128,7 +128,7 @@ end
 
 test "the rule effects: checkpoints and laws"
     "import stdlib.sl
-import law.sl
+import lang/law.sl
 law [* | s:str] to_upper str_len => str_len
 struct S
     field cells Quot*       # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
@@ -150,7 +150,7 @@ word own_law drop end
 word main f \"`#: [* | b:Fd]` says it.\\n    #area [* | w:int] -> [*]\\n    word area drop end\" 2drop 0 end
 "
     "effects" "--only-written" "p.sl" migrated "import stdlib.sl
-import law.sl
+import lang/law.sl
 law [* | s:str] to_upper str_len => str_len
 struct S
     field cells (sb:ptr row:int col:int -> sb:ptr)

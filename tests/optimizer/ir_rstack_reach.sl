@@ -1,5 +1,5 @@
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 # -O3 passes a word's arguments in registers when what it calls keeps off the
 # caller's return stack cells: a word that does not return ends a path (its

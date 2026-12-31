@@ -1,7 +1,7 @@
 # dyn_arr.sl: da_slice (clamped), da_map, da_filter and da_get_or.
 import stdlib.sl
 import dyn_arr.sl
-import lambda.sl
+import lang/lambda.sl
 
 # The length, then the elements; the array is freed.
 [* | arr:ptr] -> [*]

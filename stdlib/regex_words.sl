@@ -68,9 +68,9 @@ import regex.sl
 import str.sl
 import strbuf.sl
 import hma.sl
-import gvars.sl
-import short_circuit.sl
-import is.sl
+import lang/gvars.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  What the words of all patterns share

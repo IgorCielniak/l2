@@ -5,7 +5,7 @@ import stdlib.sl
 import import_helpers/forms_lib.sl as m
 import import_helpers/forms_lib.sl only pts ab un-ab Side count
 import import_helpers/forms_lib.sl as A only fds told lib_run >pts
-import hook.sl
+import lang/hook.sl
 
 # names forms_lib.sl keeps for itself
 stack own 1

@@ -1,5 +1,5 @@
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Big a 0x2000000000000000 b c end
 

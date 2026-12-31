@@ -4,8 +4,8 @@ This tutorial builds `runs`, a log of the runs you made: where, how far and how 
 in a SQLite database file. You will make tables, write and read rows, find them by an index, and
 change many of them in one step that happens as a whole or not at all.
 
-SQLite is the database in most phones and browsers, and its files are documented. `sqlite.sl` reads
-them and `sqlite_write.sl` writes them, both without SQLite's own library. Other programs can use
+SQLite is the database in most phones and browsers, and its files are documented. `sqlite/sqlite.sl` reads
+them and `sqlite/write.sl` writes them, both without SQLite's own library. Other programs can use
 the same file, also at the same time.
 
 The whole program is [examples/tutorials/runs.sl](../../examples/tutorials/runs.sl). It uses strings
@@ -21,7 +21,7 @@ A database file has *tables*. A table has *columns*, each with a name, and any n
 ```l2
 import stdlib.sl
 import fs.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 word main
   "/tmp/runs-" temp_file close ignore let path:str in
@@ -71,7 +71,7 @@ A name that the table does not have is an error when the program runs. The file 
 ```l2 start
 import stdlib.sl
 import float.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [* | db:Sqlite] -> [* | km:float]
 word distance
@@ -116,7 +116,7 @@ end
 ```l2 solution
 import stdlib.sl
 import float.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [* | db:Sqlite] -> [* | km:float]
 word distance
@@ -141,7 +141,7 @@ no such row:
 ```l2
 import stdlib.sl
 import fs.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | id:int] -> [*]
 word show
@@ -191,7 +191,7 @@ comment yet.
 
 ```l2 start
 import stdlib.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | id:int] -> [* | seen:int]
 ```
@@ -233,7 +233,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | id:int] -> [* | seen:int]
 word visit
@@ -260,7 +260,7 @@ steps. It follows every change of the table:
 ```l2
 import stdlib.sl
 import fs.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 word main
   "/tmp/runs-" temp_file close ignore let path:str in
@@ -311,7 +311,7 @@ and the file larger: have one for what you look for often.
 
 ```l2 start
 import stdlib.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | route:str] -> [* | minutes:int]
 ```
@@ -356,7 +356,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | route:str] -> [* | minutes:int]
 word best
@@ -382,7 +382,7 @@ between `sq-transaction` and its `end` are in the file together, or none of them
 import stdlib.sl
 import fs.sl
 import except.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 word main
   "/tmp/runs-" temp_file close ignore let path:str in
@@ -437,7 +437,7 @@ too little money.
 ```l2 start
 import stdlib.sl
 import except.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | id:int] -> [* | amount:int]
 word balance
@@ -499,7 +499,7 @@ end
 ```l2 solution
 import stdlib.sl
 import except.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | id:int] -> [* | amount:int]
 word balance
@@ -650,7 +650,7 @@ If you have the program `sqlite3`, `sqlite3 my.db "select * from run"` shows the
 import stdlib.sl
 import float.sl
 import fs.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 [*, db:Sqlite | km:float] -> [* | n:int]
 word clear-short
@@ -699,7 +699,7 @@ end
 
 ## Next steps
 
-- [The reference](../reference/stdlib.md#sqlite-files-sqlitesl) has the rest: keys of several values,
+- [The reference](../reference/stdlib.md#sqlite-files-sqlitesqlitesl) has the rest: keys of several values,
   tables `WITHOUT ROWID`, locks, what is refused, and how fast it is.
 - [examples/dbview.sl](../../examples/dbview.sl) shows what is in any SQLite file.
 - [Files and processes](files.md): when a text file is enough.

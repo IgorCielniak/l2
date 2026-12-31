@@ -3,7 +3,7 @@
 # skipped, cases with alternatives, [_], nesting, recursion, ret and loops
 # (variant_O0, variant_O2, variant_O3 run it at those levels).
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Op add mul neg end
 

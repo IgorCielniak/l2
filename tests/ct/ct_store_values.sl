@@ -1,6 +1,6 @@
 import stdlib.sl
 # The compile-time key/value store library.
-import ct_store.sl
+import lang/ct_store.sl
 macro remember (x) "last" $x ct-store-set ;
 macro recall () `$( "last" ct-store-get drop )` emit ;
 remember 42

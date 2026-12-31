@@ -21,7 +21,7 @@
 #   build/l2tests/test_eval_parity
 
 import ./eval_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const SHARDS 4
 

@@ -1,7 +1,7 @@
 import stdlib.sl
-import meta.sl
-import ct_store.sl
-import rewrite_trace.sl
+import lang/meta.sl
+import lang/ct_store.sl
+import lang/rewrite_trace.sl
 
 # The meta.sl helpers, ct_store.sl and rewrite_trace.sl words no other test
 # uses: lists and tokens, peeking and collecting input, one-word rewrites and

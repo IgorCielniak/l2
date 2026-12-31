@@ -1,4 +1,4 @@
 {
-  "description": "libs/fn.sl through eval_program: functions, let, assignment, call syntax via a language pack token hook, and the DSL mode (rewrites)",
+  "description": "stdlib/lang/fn.sl through eval_program: functions, let, assignment, call syntax via a language pack token hook, and the DSL mode (rewrites)",
   "use_l2": true
 }

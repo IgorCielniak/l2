@@ -2,7 +2,7 @@
 
 import stdlib.sl
 import arr.sl
-import linux.sl
+import core/linux.sl
 import time.sl
 import termios.sl
 import term.sl

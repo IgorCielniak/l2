@@ -40,7 +40,7 @@
 import ./support.sl
 import regex.sl
 import json.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 global __mut_found
 

@@ -5,7 +5,7 @@
 # the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
 # compiles from texts in memory (tools/c_api/build.c, and stdlib's
 # l2build.sl from L2),
-# and the Python bindings (libs/l2.py, run as a Python program with
+# and the Python bindings (bindings/l2.py, run as a Python program with
 # L2_LIB naming that library).
 #
 #   selfhost/l2s tools/l2tests/test_l2_ctx.sl -o build/l2tests/test_l2_ctx
@@ -25,7 +25,7 @@ test "C contexts and threads"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_threads" scratch-path cmd_arg
-        "tools/c_api/ctx_threads.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/ctx_threads.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
@@ -53,7 +53,7 @@ test "contexts on eight threads at once, with evals that fail"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_storm" scratch-path cmd_arg
-        "tools/c_api/ctx_storm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/ctx_storm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -89,7 +89,7 @@ int main(void)
 " write-scratch
     let lib libn src srcn in
         "cc" cmd_new "-o" cmd_arg "t" scratch-path cmd_arg src srcn cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -127,7 +127,7 @@ int main(void)
 " write-scratch
     let lib libn src srcn in
         "cc" cmd_new "-o" cmd_arg "t" scratch-path cmd_arg src srcn cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -143,7 +143,7 @@ test "50 contexts used and freed leave the address space as it was"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_many" scratch-path cmd_arg
-        "tools/c_api/ctx_many.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/ctx_many.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -158,7 +158,7 @@ test "l2_cli and l2_ks_assemble from C"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "cli_asm" scratch-path cmd_arg
-        "tools/c_api/cli_asm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/cli_asm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -203,7 +203,7 @@ test "the C API's refusals and contexts kept apart"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "api_edges" scratch-path cmd_arg
-        "tools/c_api/api_edges.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/api_edges.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
@@ -243,7 +243,7 @@ test "builds from C: l2_build_*"
     need-lib
     let lib libn in
         "cc" cmd_new "-Wall" cmd_arg "-Werror" cmd_arg "-o" cmd_arg "builds" scratch-path cmd_arg
-        "tools/c_api/build.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        "tools/c_api/build.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -335,7 +335,7 @@ test "the Python bindings"
     let lib libn in
         root python-in "-c" cmd_arg
         "import sys
-sys.path.insert(0, \"" "libs" root-path str_cat "\")
+sys.path.insert(0, \"" "bindings" root-path str_cat "\")
 import l2
 with l2.Context() as c:
     c.eval(\"import stdlib.sl\\nword sq dup * end\")

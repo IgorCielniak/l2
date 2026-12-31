@@ -1,5 +1,5 @@
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 # A match on an enum's members without a default, given a value that is no
 # member: it goes past every clause, the value gone and nothing in its place.

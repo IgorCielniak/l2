@@ -132,14 +132,14 @@ end
 test "--labels: a block's labels by their order, not their names"
     "a" tree "b" tree
     "a" "p.sl" "import stdlib.sl\nword f let n in n 0 > if n 5 < else 0 end end end\nword main 6 f puti cr 0 end\n" put
-    "b" "p.sl" "import stdlib.sl\nimport short_circuit.sl\nword f let n in n 0 > and-if n 5 < end end end\nword main 6 f puti cr 0 end\n" put
+    "b" "p.sl" "import stdlib.sl\nimport lang/short_circuit.sl\nword f let n in n 0 > and-if n 5 < end end end\nword main 6 f puti cr 0 end\n" put
     "--old a --new b --dce p.sl" asm-same
     code 1 assert=
     "--old a --new b --dce --labels p.sl" asm-same
     code 0 assert=
     out "1 same, 0 differ" assert-contains
     # (a jump to another place)
-    "b" "p.sl" "import stdlib.sl\nimport short_circuit.sl\nword f let n in n 0 > or-if n 5 < end end end\nword main 6 f puti cr 0 end\n" put
+    "b" "p.sl" "import stdlib.sl\nimport lang/short_circuit.sl\nword f let n in n 0 > or-if n 5 < end end end\nword main 6 f puti cr 0 end\n" put
     "--old a --new b --dce --labels p.sl" asm-same
     code 1 assert=
 end

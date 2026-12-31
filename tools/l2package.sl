@@ -25,7 +25,7 @@ import float.sl
 import compress.sl
 import time.sl
 import process.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [*, addr:ptr | len:int] -> [*]
 word fail "l2package: " 2swap str_cat eputs 1 exit end

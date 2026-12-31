@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import libs/fn.sl
+import lang/fn.sl
 use-fn-dsl
 
 fn add(int a, int b){

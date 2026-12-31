@@ -13,7 +13,7 @@
 import ./support.sl
 import ./pyrandom.sl
 import float.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Text

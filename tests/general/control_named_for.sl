@@ -2,10 +2,10 @@
 # the program, in compile-time code and in the libraries read after it, whose
 # handlers and generators use it.  A for without a name is control.sl's.
 import stdlib/stdlib.sl
-import stdlib/control.sl
-import stdlib/never.sl
-import stdlib/template.sl
-import stdlib/derive.sl
+import core/control.sl
+import lang/never.sl
+import lang/template.sl
+import lang/derive.sl
 
 struct Pt field x i32 field y i32 end
 derive show

@@ -9,7 +9,7 @@
 - [Keeping a failure as a test](#keeping-a-failure-as-a-test)
 - [Words that change files or start programs](#words-that-change-files-or-start-programs)
 - [Options](#options)
-- [Making values yourself (`values.sl`)](#making-values-yourself-valuessl)
+- [Making values yourself (`lang/values.sl`)](#making-values-yourself-langvaluessl)
 
 `l2 fuzz FILE.sl WORD` runs a word with many inputs and shows one that makes it fail,
 made as small as possible. The word needs nothing but its effect.
@@ -34,7 +34,7 @@ end
 
 ```console
 $ l2 fuzz port.sl port_name
-port_name: segmentation fault in word u8@ at stdlib/core.sl:236
+port_name: segmentation fault in word u8@ at stdlib/core/core.sl:236
   it reads 1 byte past the end of s
   called from port_name at port.sl:10
 
@@ -44,7 +44,7 @@ port_name: segmentation fault in word u8@ at stdlib/core.sl:236
   41 runs in 0.0 s, 322 places of the code reached, 9 inputs kept; seed 1204409572
 ```
 
-The line in the middle is L2 code that repeats the failure. (`edge_copy`, of `values.sl`,
+The line in the middle is L2 code that repeats the failure. (`edge_copy`, of `lang/values.sl`,
 gives a copy of the text that ends where the readable memory ends; with a plain literal
 the word would read the byte that happens to follow.) The exit status is 0 when nothing
 was found, 1 when something was, 2 when the word could not be tried.
@@ -250,14 +250,14 @@ away.
 
 Any other option goes to the compiler (`-I DIR`, `-D NAME`, `-O2`).
 
-## Making values yourself (`values.sl`)
+## Making values yourself (`lang/values.sl`)
 
-`stdlib/values.sl` is the part that makes the values, for other libraries and for tests of
+`stdlib/lang/values.sl` is the part that makes the values, for other libraries and for tests of
 your own:
 
 ```sl
 import stdlib.sl
-import values.sl
+import lang/values.sl
 
 struct Point field x i32 field y i32 end
 

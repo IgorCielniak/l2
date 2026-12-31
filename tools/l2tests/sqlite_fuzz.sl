@@ -9,7 +9,7 @@ import fmt.sl
 import fs.sl
 import except.sl
 import rand.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 sized_global rng_ 24
 [* | int] -> [* | int]

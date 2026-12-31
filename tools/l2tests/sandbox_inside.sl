@@ -5,7 +5,7 @@
 #   inside calls | fds | pid1 | int80 | tcp PORT | abstract NAME | forks N | memory MB | spin
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import str.sl
 import fs.sl
 import fmt.sl

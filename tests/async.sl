@@ -1,6 +1,6 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
-import ../stdlib/mem.sl
+import core/io.sl
+import core/mem.sl
 import ../stdlib/async.sl
 
 # ── Worker words for scheduler tests ─────────────────────────

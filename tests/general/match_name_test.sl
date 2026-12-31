@@ -1,7 +1,7 @@
 import stdlib.sl
-import enum.sl
-import match_name.sl
-import gvars.sl
+import lang/enum.sl
+import lang/match_name.sl
+import lang/gvars.sl
 
 # Match clauses that name the value, in their body and in their guard.
 

@@ -31,24 +31,27 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-echo \"$by ${src##*/}\" >> log
+name=${src##*/}
+[ $name = main.sl ] && name=$(basename \"$(dirname \"$src\")\")
+echo \"$by $name\" >> log
 [ \"$src\" = \"$FAIL\" ] && exit 1
 case \"$src\" in
 */l2s.sl) sed '2s/.*/#l2s/' \"$0\" > \"$out\" ;;
-*/matrix.sl) printf '#!/bin/sh\\necho matrix \"$@\"\\nexit 3\\n' > \"$out\" ;;
+*/matrix/main.sl) printf '#!/bin/sh\\necho matrix \"$@\"\\nexit 3\\n' > \"$out\" ;;
 *) echo \"$src\" > \"$out\" ;;
 esac
 chmod 755 \"$out\"
 echo \"[info] built $out\"
 " write-scratch 493 chmod ignore
-    "mkdir -p t/selfhost/seed t/stdlib/meta t/libs t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
+    "mkdir -p t/selfhost/seed t/stdlib/meta t/stdlib/core t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
     "'/build.sh . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
-    "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
-    " && for f in l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev lev_debug lev_ctdebug lev_prof lev_live lev_extract lev_repeat lev_rewrite lev_learn lev_hex l2db l2db_ct l2db_record l2db_rthreads l2merge l2extract l2rewrite l2learn l2bisect l2stress l2fail l2reduce l2upgrade l2top l2dbview l2mux l2find l2doctor l2 migrate asm_same matrix l2package gen_man testsuite bench_compile bench_runtime bench_sqlite bench_history; do touch tools/$f.sl; done" str_cat
-    " && for f in l2fmt l2cov l2prof elf l2lsp l2extract l2repeat l2rewrite l2learn lsp tui text tui_ev tui_table tui_chart proc bpf bpf_code bpf_net l2top_net l2cache l2leftovers l2top l2top_history dbview vt mux mux_layout mux_keys mux_format mux_copy mux_draw mux_cmd mux_loop mux_net formats l2editor; do touch libs/$f.sl; done" str_cat
-    # (what a program imports is found: a library's library too)
-    " && echo 'import l2fmt.sl' > tools/l2fmt.sl && echo 'import  l2lsp.sl' > tools/l2lsp.sl && echo '    import l2fmt.sl as f' > libs/l2lsp.sl" str_cat
-    " && printf '# import l2fmt.sl\\nimport ./lev_hex.sl\\nimport nosuch.sl\\n' > tools/lev.sl && echo 'import \"l2lsp.sl\"' > tools/lev_hex.sl" str_cat
+    "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core/core.sl stdlib/meta/default.sl" str_cat
+    " && for f in l2fuzz l2docs l2merge l2bisect l2stress l2fail l2upgrade l2find l2doctor asm_same l2package gen_man testsuite bench_compile bench_runtime bench_sqlite bench_history; do touch tools/$f.sl; done" str_cat
+    " && for d in l2 fmt cov prof lsp lev db extract rewrite learn reduce top dbview mux migrate matrix; do mkdir tools/$d && touch tools/$d/main.sl; done" str_cat
+    " && mkdir tools/shared && touch tools/shared/cache.sl tools/fmt/layout.sl" str_cat
+    # (what a program imports is found: a part's part too)
+    " && echo 'import ../fmt/layout.sl' > tools/fmt/main.sl && echo 'import  ../lsp/analysis.sl' > tools/lsp/main.sl && echo '    import ../fmt/layout.sl as f' > tools/lsp/analysis.sl" str_cat
+    " && printf '# import ../fmt/layout.sl\\nimport ./hex.sl\\nimport nosuch.sl\\n' > tools/lev/main.sl && echo 'import \"../lsp/analysis.sl\"' > tools/lev/hex.sl" str_cat
     " && echo 'import meta/options.sl' > selfhost/l2s.sl && echo 'import compiler_options.sl' > stdlib/meta/options.sl && touch stdlib/meta/compiler_options.sl" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
     sh-ok
@@ -97,11 +100,11 @@ test "a fresh tree, then only what changed"
     "./build.sh" in-tree
     ok out "[build] all is up to date\n" assert-str=
     "t/log" scratch-path exists? assert-false
-    # (a library file: the programs that import it, and lev's copy)
-    "touch libs/l2fmt.sl && ./build.sh" in-tree
+    # (a part of a tool: the programs that import it, and lev's copy)
+    "touch tools/fmt/layout.sl && ./build.sh" in-tree
     "l2fmt l2lsp lev bin/lev" built
-    "t/log" read-scratch "l2s l2fmt.sl" assert-contains
-    "touch tools/matrix.sl && ./build.sh l2matrix l2fmt" in-tree
+    "t/log" read-scratch "l2s fmt\n" assert-contains
+    "touch tools/matrix/main.sl && ./build.sh l2matrix l2fmt" in-tree
     ok out "[build] l2matrix\n[build] l2fmt is up to date\n" assert-str=
     # (a tool in stdlib/meta: every program, not l2s)
     "touch stdlib/meta/default.sl && ./build.sh" in-tree
@@ -130,9 +133,9 @@ test "the options, and the arguments of the programs it runs"
     ok out "[build] libl2s\n[build] libs\n[build] lev\n" assert-str=
     # (L2S=: another compiler, and selfhost/l2s left alone)
     "sed '2s/.*/#other/' selfhost/l2s > other && chmod 755 other && ./build.sh L2S=other l2fmt && cat log" in-tree
-    ok out "[build] l2fmt\nother l2fmt.sl\n" assert-str=
+    ok out "[build] l2fmt\nother fmt\n" assert-str=
     # (one that fails stops the build)
-    "touch tools/l2db.sl; FAIL=tools/l2db.sl ./build.sh KEEP=1 l2db bin" in-tree
+    "touch tools/db/main.sl; FAIL=tools/db/main.sl ./build.sh KEEP=1 l2db bin" in-tree
     code 1 assert= out "[build] l2db\n" assert-str= err "l2db" assert-contains
     "./build.sh --force-it" in-tree
     code 2 assert= err "unknown option '--force-it'" assert-contains

@@ -25,8 +25,8 @@
 
 import stdlib.sl
 import hma.sl
-import mem.sl
-import quot.sl
+import core/mem.sl
+import lang/quot.sl
 
 # The size above which a block is a mapping of its own.
 const BLK_BIG 262144

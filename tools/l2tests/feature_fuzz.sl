@@ -44,14 +44,14 @@
 import stdlib.sl
 import str.sl
 import time.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
 import strbuf.sl
 import dyn_arr.sl
 import float.sl
 import ./pyrandom.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  The tree
@@ -1250,7 +1250,7 @@ end
 word ff-text
     0 ff-bad!
     8192 strbuf_new ff-sb!
-    "import stdlib.sl\nimport except.sl\nimport arena.sl\nimport quot.sl\nimport gvars.sl\nimport arr.sl\nimport enum.sl\nimport dyn_arr.sl\n" o
+    "import stdlib.sl\nimport except.sl\nimport arena.sl\nimport lang/quot.sl\nimport lang/gvars.sl\nimport arr.sl\nimport lang/enum.sl\nimport dyn_arr.sl\n" o
     ff-has-gen? if "import gen.sl\n" o end
     "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\ntype Num int\nembed D0 \"d0.txt\"\nembed D1 \"d1.txt\"\n" o
     "macro marked (n b) `$n let M in defer M pr end $b end` emit ;\nmacro each-marked (n b) `$n for defer 77 pr end $b end` emit ;\n" o

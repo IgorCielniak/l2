@@ -13,9 +13,9 @@
 #   error: my.json:4:43: server.port: expected an int from 0 to 65535, got 80800
 
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import import_data.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 enum Level debug info warn end
 

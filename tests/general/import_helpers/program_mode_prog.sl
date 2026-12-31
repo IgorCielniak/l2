@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global counter
 word bump 5 counter+! "compile-time output" puts end

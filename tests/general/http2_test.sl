@@ -1,4 +1,4 @@
-# HTTP/2 (libs/http2.sl) over real connections: a client that sends frames as it likes.
+# HTTP/2 (stdlib/web/http2.sl) over real connections: a client that sends frames as it likes.
 #
 # What it sends is written so: one frame a line, or parts of a line with ';' between:
 #
@@ -11,10 +11,10 @@
 # and what comes back: `1=200` a head, `1+text` a piece of a body, `1.` the end of an
 # answer, `1!8` a request ended with an error, `pong`, `bye 0` the end and why, `closed`.
 import stdlib.sl
-import libs/http_server.sl
-import libs/http2.sl
-import libs/http_tls.sl
-import libs/hpack.sl
+import web/server.sl
+import web/http2.sl
+import web/server_tls.sl
+import web/hpack.sl
 import tls.sl
 import encoding.sl
 import process.sl

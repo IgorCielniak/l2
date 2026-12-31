@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word source_probe
     1 2 +

@@ -1,6 +1,6 @@
 import stdlib.sl
 import async.sl
-import gvars.sl
+import lang/gvars.sl
 
 # A stray `end` after the imports (async.sl's elif chains before it, each
 # closed by its one `end`): the stray `end` is the one error, at its place

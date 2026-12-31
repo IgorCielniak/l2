@@ -10,7 +10,7 @@
 # code after the program's names the word, the line and the values.  A word
 # marked `wrapping` keeps the words it calls (and the q( ... ) in it).
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global opt-ov           # --check-overflow
 global ov-in            # the inline word whose body is read in the caller (0: none)
 global ov-n             # the sites made

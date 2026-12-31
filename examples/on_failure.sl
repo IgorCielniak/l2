@@ -14,7 +14,7 @@ import except.sl
 import fs.sl
 import hma.sl
 import str.sl
-import on_failure.sl
+import lang/on_failure.sl
 
 # ---- 1. Two files, both open or neither -------------------------------------
 

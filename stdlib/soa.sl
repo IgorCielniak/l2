@@ -55,8 +55,8 @@
 
 import stdlib.sl
 import blk.sl
-import template.sl
-import ct_store.sl
+import lang/template.sl
+import lang/ct_store.sl
 
 # ---- What the templates' words call -----------------------------------------
 

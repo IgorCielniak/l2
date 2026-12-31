@@ -14,7 +14,7 @@
 # (im-maps), then l2s's own memory is written over (im-restore, which uses
 # nothing but registers and the native stack), and im-resume goes on in it.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 struct ImageHead
     field magic int
     field version int

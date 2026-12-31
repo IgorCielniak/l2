@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word setup_meta
     "dupalias" "dup" meta-reader-alias

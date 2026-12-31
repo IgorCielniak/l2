@@ -1,5 +1,5 @@
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 
 # Opens a file and never closes it; closes another twice.
 word leak-fd "/dev/null\0" drop 0 0 syscall.open drop end

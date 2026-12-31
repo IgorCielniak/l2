@@ -49,17 +49,17 @@
 # With async_test.sl's test-async the tasks run on its clock, without a ring.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
 import async.sl
 import evloop.sl
 import uring.sl
 import fs.sl
-import on_failure.sl
+import lang/on_failure.sl
 import strbuf.sl
 import hma.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # Gives the words this file has its own of another name, _au_plain_NAME.
 [*] -> [*]

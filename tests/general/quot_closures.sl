@@ -1,5 +1,5 @@
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 # quot.sl's quotations: q( ) is static (the same block each time, nothing
 # to free), curry and compose make new ones, q( names | body ) copies the

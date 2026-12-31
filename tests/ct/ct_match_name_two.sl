@@ -1,5 +1,5 @@
 import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 # One clause, one name.
 word main

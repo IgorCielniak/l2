@@ -1,4 +1,4 @@
-/* libs/l2.h's l2_build_* from a C host (tools/l2tests/test_l2_ctx.sl builds
+/* bindings/l2.h's l2_build_* from a C host (tools/l2tests/test_l2_ctx.sl builds
  * and runs it): programs compiled from texts in memory, their diagnostics as
  * structs, and compile-time code that crashes, exits or never ends, which
  * the host outlives.  argv[1] is a directory to write to. */

@@ -15,7 +15,7 @@
 # g-rnd, g-chance, g-int, g-below, g-pick, g-pick-by, g-pick-cell.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import float.sl
 import mt.sl
 

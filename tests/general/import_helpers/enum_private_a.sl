@@ -1,6 +1,6 @@
 # Private types whose names enum_private_b.sl has too.
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 private
     enum Color red green end
     bits Perm read

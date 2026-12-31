@@ -7,7 +7,7 @@
 
 # ct-parser-definition [*] -> [* | name:any]: the definition the parser is in, nil
 # at the top level.
-import short_circuit.sl
+import lang/short_circuit.sl
 [*] -> [*]
 word b-parser-definition
     cur-def @

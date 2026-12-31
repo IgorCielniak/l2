@@ -2,7 +2,7 @@
 # blocks of words that registered as openers (and-if, a program's own).
 import stdlib.sl
 import arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # `twice ... end`: the body two times.
 [*] -> [*]

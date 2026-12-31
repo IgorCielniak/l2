@@ -1,4 +1,4 @@
-# test_l2db_core - l2db on core files (tools/l2db_core.sl): those it writes
+# test_l2db_core - l2db on core files (tools/db/corefile.sl): those it writes
 # (gcore) and, where the kernel writes them into the program's directory
 # (/proc/sys/kernel/core_pattern, which is not changed), the kernel's: the
 # place, why it ended, the stacks, locals, memory and threads; what a core file
@@ -10,7 +10,7 @@ import process.sl
 global __db_tool            # the debugger this test built (a path), or 0
 
 const CRASH "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global g_total
 [* | list:any] -> [* | sum:any]
 word sum-list
@@ -149,7 +149,7 @@ end
 
 # (the one that crashes waits for the first one to be in thread_join)
 const THREADS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import time.sl
 import threads.sl
 global g_up

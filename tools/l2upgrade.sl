@@ -20,8 +20,8 @@ import fs.sl
 import process.sl
 import errno.sl
 import termios.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 [*] -> [*, addr:ptr | len:int]
 word usage

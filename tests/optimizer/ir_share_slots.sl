@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Many values live at once at -O3: values of the frame that are not live at the
 # same time share a cell of it, and a cell changed in place at its store reads

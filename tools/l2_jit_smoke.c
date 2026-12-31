@@ -10,7 +10,7 @@
  */
 #include <stdio.h>
 #include <stdint.h>
-#include "libs/l2.h"
+#include "bindings/l2.h"
 
 // SysV C ABI function pointer type: takes (long, long), returns long.
 typedef long (*add_fn_t)(long, long);

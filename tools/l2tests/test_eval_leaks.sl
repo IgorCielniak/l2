@@ -70,7 +70,7 @@ int main(int n, char **v) {
 " write-scratch 2drop
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "host" scratch-path cmd_arg "host.c" scratch-path cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg lib libn cmd_arg
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
@@ -106,7 +106,7 @@ int main(void) {
 " write-scratch 2drop
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx" scratch-path cmd_arg "ctx.c" scratch-path cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg lib libn cmd_arg
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
@@ -134,7 +134,7 @@ int main(void) {
 " s sn str_cat "    return 0;\n}\n" str_cat write-scratch 2drop
         let lib libn in
             "cc" cmd_new "-o" cmd_arg "h" scratch-path cmd_arg "h.c" scratch-path cmd_arg
-            "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+            "-I" "bindings" root-path str_cat cmd_arg lib libn cmd_arg
             "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
             code 0 assert=
         end
@@ -262,7 +262,7 @@ int main(int n, char **v) {
 " write-scratch 2drop
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "grow" scratch-path cmd_arg "grow.c" scratch-path cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg lib libn cmd_arg
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
@@ -282,7 +282,7 @@ end
 # kind (the limit is for what the C library and the kernel round).
 @timeout 600000
 test "10000 failing evals of a kind keep no memory"
-    grow-host cmd_new "import gvars.sl import except.sl import fmt.sl" memo-full cmd_arg "500" cmd_arg "10000" cmd_arg "64" cmd_arg
+    grow-host cmd_new "import lang/gvars.sl import except.sl import fmt.sl" memo-full cmd_arg "500" cmd_arg "10000" cmd_arg "64" cmd_arg
     # (an unknown word; what is left open)
     "nosuch" cmd_arg
     "begin" cmd_arg
@@ -328,10 +328,10 @@ end
 test "failing evals that import, or use compile-time libraries, keep no memory"
     grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "100" cmd_arg "300" cmd_arg "64" cmd_arg
     "import str.sl nosuch" cmd_arg "import json.sl nosuch" cmd_arg
-    "import enum.sl enum E a b end nosuch" cmd_arg "import template.sl nosuch" cmd_arg 290000 cmd_timeout run
+    "import lang/enum.sl enum E a b end nosuch" cmd_arg "import lang/template.sl nosuch" cmd_arg 290000 cmd_timeout run
     code 0 assert=
     out "done\n" assert-str=
-    cmd_new "import enum.sl import derive.sl import modifiers.sl" memo-full cmd_arg "100" cmd_arg "2000" cmd_arg "64" cmd_arg
+    cmd_new "import lang/enum.sl import lang/derive.sl import lang/modifiers.sl" memo-full cmd_arg "100" cmd_arg "2000" cmd_arg "64" cmd_arg
     "enum E a b c end nosuch" cmd_arg "bits B x y end nosuch" cmd_arg
     "variant V case none case some v int end nosuch" cmd_arg
     "struct P field x int field y int end\nderive eq hash for P\nnosuch" cmd_arg
@@ -344,8 +344,8 @@ end
 # (Where the importer of a file went on was kept by the file's number, in
 # memory the failed eval gave back: the next file of the number crashed.)
 test "a file a failed eval imported is read again by the next"
-    "again_b.sl" "import short_circuit.sl\nword b1 let a in a 1 > and-if a 5 < end end end\n" write-scratch 2drop
-    "again_a.sl" "import stdlib.sl\nimport again_b.sl\nimport is.sl
+    "again_b.sl" "import lang/short_circuit.sl\nword b1 let a in a 1 > and-if a 5 < end end end\n" write-scratch 2drop
+    "again_a.sl" "import stdlib.sl\nimport again_b.sl\nimport lang/is.sl
 word a1 let a in a is? [1 | 5..7] and-if a b1 end if 1 else 2 end end end\n" write-scratch
     let p pn in
         "    char t[2000]; int n = 0;
@@ -367,7 +367,7 @@ end
 # address in, the code of a text that took one and a global's place, about 100
 # bytes (its text, ops and names do not stay).
 test "a failing eval that took a word's address, or made a global, keeps their place only"
-    grow-host cmd_new "import gvars.sl" cmd_arg "7000" cmd_arg "10000" cmd_arg "1500" cmd_arg
+    grow-host cmd_new "import lang/gvars.sl" cmd_arg "7000" cmd_arg "10000" cmd_arg "1500" cmd_arg
     "word q 1 end &q 0 @" cmd_arg "global g g @ 0 @" cmd_arg 100000 cmd_timeout run
     code 0 assert=
     out "done\n" assert-str=
@@ -444,7 +444,7 @@ test "evals that fail between those that do not: what is defined stays right"
         \"macro w%d (a) $a %ld ; nosuch\", \"inline word w%d %ld end w%d 1 0 /\", \"word w%d [ %ld 2 ] drop end w%d 0 @\" };
     unsigned long s = 7; char t[256]; long bads = 0, uses = 0;
 #define RND(n) ((s = s * 6364136223846793005UL + 1442695040888963407UL) >> 33) % (n)
-    ev(\"import gvars.sl\");
+    ev(\"import lang/gvars.sl\");
     if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
     for (int step = 0; step < 6000; step++) {
         int i = RND(64); long n = RND(100000);
@@ -510,7 +510,7 @@ test "a good eval after one that failed late, or after a priority alone"
     n += ev(\"1 2 +\") == 0 && r == 3;
     /* (what the output held before is not the failed text's to replace; the words made
        when they are used are found after it) */
-    ev(\"import stdlib.sl import gvars.sl import enum.sl global gone 5 gone!\");
+    ev(\"import stdlib.sl import lang/gvars.sl import lang/enum.sl global gone 5 gone!\");
     n += ev(\"[*] -> [*] word wipe ct-output-clear-data ct-output-clear-bss end compile-only compile-time wipe nosuch\") != 0;
     n += ev(\"gone@\") == 0 && r == 5;
     n += ev(\"[*] -> [*] word own list-new \\\"kept: dq 41\\\" list-append ct-output-set-data end compile-only compile-time own [*] -> [* | int] :asm kept_value { sub r12, 8\\n mov rax, [rel kept]\\n mov [r12], rax } ; kept_value\") == 0 && r == 41;

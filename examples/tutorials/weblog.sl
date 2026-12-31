@@ -15,8 +15,8 @@ import regex.sl
 import json.sl
 import smap.sl
 import dyn_arr.sl
-import quot.sl
-import gvars.sl
+import lang/quot.sl
+import lang/gvars.sl
 import math.sl
 
 struct Page

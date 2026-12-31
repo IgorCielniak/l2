@@ -1,5 +1,5 @@
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Named case named s:str end
 

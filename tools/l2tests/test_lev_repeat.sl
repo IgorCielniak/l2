@@ -1,5 +1,5 @@
 # test_lev_repeat - repeated code made a word in lev, and the words compared
-# with what they were (tools/lev_repeat.sl: :repeated, gX, gR, :same),
+# with what they were (tools/lev/repeat.sl: :repeated, gX, gR, :same),
 # without a terminal: the file the keys leave and the screen.  What is found
 # is test_lints.sl's, what the comparison says test_l2extract.sl's.
 

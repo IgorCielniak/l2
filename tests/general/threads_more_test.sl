@@ -11,10 +11,10 @@
 # waiting for it sleeps.
 import stdlib.sl
 import hma.sl
-import mem.sl
+import core/mem.sl
 import process.sl
 import threads.sl
-import gvars.sl
+import lang/gvars.sl
 
 # (futex-cell, not cell: a global's cell! would replace core's)
 global futex-cell

@@ -6,13 +6,13 @@ type, and templates: words and types written once for many types. (Part of the [
 - [`struct`, `cstruct` and `cunion`](#struct-cstruct-and-cunion)
   - [Fields of other types](#fields-of-other-types)
 - [Globals](#globals)
-- [Enums (`enum.sl`)](#enums-enumsl)
-- [Bit sets (`bits`, `enum.sl`)](#bit-sets-bits-enumsl)
-- [Variants (`variant`, `enum.sl`)](#variants-variant-enumsl)
-- [Words made for a type (`derive.sl`)](#words-made-for-a-type-derivesl)
-- [Types while the program runs (`typeinfo.sl`)](#types-while-the-program-runs-typeinfosl)
+- [Enums (`lang/enum.sl`)](#enums-langenumsl)
+- [Bit sets (`bits`, `lang/enum.sl`)](#bit-sets-bits-langenumsl)
+- [Variants (`variant`, `lang/enum.sl`)](#variants-variant-langenumsl)
+- [Words made for a type (`lang/derive.sl`)](#words-made-for-a-type-langderivesl)
+- [Types while the program runs (`lang/typeinfo.sl`)](#types-while-the-program-runs-langtypeinfosl)
   - [The table's format](#the-tables-format)
-- [Templates (`template.sl`)](#templates-templatesl)
+- [Templates (`lang/template.sl`)](#templates-langtemplatesl)
   - [Words a template needs](#words-a-template-needs)
   - [Makes](#makes)
 
@@ -49,7 +49,7 @@ A `struct` field's `@` and `!` read and write its width. A field of 1, 2 or 4 by
 sign-extended; `f32` is read as a double and written from one (L2's floats are
 doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
 value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
-bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
+bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `core/mem.sl`'s sized loads
 and stores (`stdlib.sl` imports it). A `cstruct`'s
 fields have the words of their C types: `char`, `short`, `int` and `long` are
 sign-extended, the unsigned ones and `bool` zero-extended, `float` is read as a
@@ -224,7 +224,7 @@ write yourself take `...`.
 
 ## Globals
 
-`stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
+`stdlib/lang/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
 variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
 a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
 forms, and each defines these words:
@@ -247,7 +247,7 @@ of your own of such a name is the one that is called, before or after the global
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global counter
 
@@ -267,9 +267,9 @@ end
 10
 ```
 
-## Enums (`enum.sl`)
+## Enums (`lang/enum.sl`)
 
-`stdlib/enum.sl` (not imported by `stdlib.sl`) defines the top-level form
+`stdlib/lang/enum.sl` (not imported by `stdlib.sl`) defines the top-level form
 
 ```
 enum NAME MEMBER [VALUE] MEMBER [VALUE] ... end
@@ -298,7 +298,7 @@ match itself is the built-in one: the members are constants.
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Color red green 5 blue end
 
@@ -329,12 +329,12 @@ blue
 The generated words have [kinds](kinds.md): `Color.red` is a `Color`, `Color.name` takes
 one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
 
-The form records each type in `ct_store.sl`'s store, for tools and the kinds:
+The form records each type in `lang/ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
 `members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
 the member's type. An enum is meant to be a kind of its own, distinct from `int`.
 
-## Bit sets (`bits`, `enum.sl`)
+## Bit sets (`bits`, `lang/enum.sl`)
 
 ```
 bits NAME MEMBER [BIT] MEMBER [BIT] ... end
@@ -361,7 +361,7 @@ an enum's members.
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Perm read write exec end
 
@@ -384,7 +384,7 @@ read|write|exec
 read|exec|0x8
 ```
 
-## Variants (`variant`, `enum.sl`)
+## Variants (`variant`, `lang/enum.sl`)
 
 ```
 variant NAME case CASE FIELD ... case CASE FIELD ... end
@@ -421,7 +421,7 @@ as an enum's are, and a value of theirs does nothing.
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 variant Shape
   case circle r:int
@@ -462,14 +462,14 @@ with `__`, is its file's own, so two files may each declare a type of one name, 
 for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
 column, or in a `private` block no further in than the block's first definition.
 
-## Words made for a type (`derive.sl`)
+## Words made for a type (`lang/derive.sl`)
 
 `derive` makes the text, equality, hash and JSON words of a type from its fields:
 
 ```l2
 import stdlib.sl
-import enum.sl
-import derive.sl
+import lang/enum.sl
+import lang/derive.sl
 import json.sl
 
 enum Color red green blue end derive show json
@@ -521,7 +521,7 @@ kind `name`, `form` `"kind"` and `base`) and gives the source of the words it ma
 
 ```l2
 import stdlib.sl
-import derive.sl
+import lang/derive.sl
 
 word make-fields let t in
   "word " t "name" map-get drop string-append ".fields " string-append
@@ -533,15 +533,15 @@ struct Pair field a field b end derive fields
 word main Pair.fields puti cr 0 end      # 2
 ```
 
-## Types while the program runs (`typeinfo.sl`)
+## Types while the program runs (`lang/typeinfo.sl`)
 
 A program knows nothing of its types once it is compiled. `type-info` keeps what you
 ask for, as data the program (and other tools) can read:
 
 ```l2
 import stdlib.sl
-import enum.sl
-import typeinfo.sl
+import lang/enum.sl
+import lang/typeinfo.sl
 
 enum Color red green blue end
 struct Point field x i32 field y i32 field c Color end type-info
@@ -619,19 +619,19 @@ A name is its bytes and a NUL, with their count as a `u16` before them.
 | a type, 24 bytes | `u32` form (1 struct, 2 cstruct, 3 cunion, 4 enum, 5 bits, 6 variant, 7 a variant's case), link to its name, `u32` size, `u32` alignment, `u32` how many members, `u32` 0; the members follow |
 | a member, 32 bytes | link to its name, link to its kind's name, link to its type, `u32` what it holds (0 nothing, 1 a signed integer, 2 an unsigned one, 3 a float, 4 an address, 5 a value of its type, 6 a struct in place, 7 bytes), `i32` how many elements (-1: no array), `u32` the bytes of one, `i64` its offset, or its value |
 
-`typetable.sl` has the words that read a table at any address (`tt_count`, `tt_at`,
+`lang/typetable.sl` has the words that read a table at any address (`tt_count`, `tt_at`,
 `tt_find`) or find it in a file's bytes (`tt_in_bytes`), those that build one while a program runs (`tt_new`, `tt_add`, `tt_member!`,
 `tt_done`) and `type_show`, which shows a value with limits and with a word of yours that
 reads the memory; `l2db` and the REPL use it.
 
-## Templates (`template.sl`)
+## Templates (`lang/template.sl`)
 
 A template is a set of definitions written once, for a type that is named later;
 `make` compiles them for one:
 
 ```l2
 import stdlib.sl
-import template.sl
+import lang/template.sl
 
 template Stack(T)
   struct Stack field len i64 field cap i64 field data ptr end
@@ -704,8 +704,8 @@ first and give its name.
 
 ```l2
 import stdlib.sl
-import derive.sl
-import template.sl
+import lang/derive.sl
+import lang/template.sl
 
 template Pair(T) needs T.eq
   struct Pair field a field b end
@@ -727,11 +727,11 @@ An argument without one is an error at the `make`, which says what is missing an
 to get it:
 
 ```
-error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import derive.sl), or define it (as int.eq [*, a:any | b:any] -> [* | bool])
+error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import lang/derive.sl), or define it (as int.eq [*, a:any | b:any] -> [* | bool])
 ```
 
 A `kind`, an `enum` or a `bits` type without a word of its own takes that of what it
-is over. `template.sl` has `int.eq`, `int.less` and `int.hash` (for any number), and
+is over. `lang/template.sl` has `int.eq`, `int.less` and `int.hash` (for any number), and
 `ptr.eq` and `ptr.hash` (the same address); a program can define others, `ptr.less`
 say. A word of the type's own must be defined before the `make` that would else take
 the base's.

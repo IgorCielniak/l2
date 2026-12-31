@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <sys/mman.h>
 #include <string.h>
-#include "libs/l2.h"
+#include "bindings/l2.h"
 
 /* An 8-cell data stack for the toy test. */
 static uint64_t stack[8];

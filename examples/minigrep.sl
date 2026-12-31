@@ -24,7 +24,7 @@ import stdlib.sl
 import argparse.sl
 import fmt.sl
 import fs.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 import regex.sl
 import str.sl

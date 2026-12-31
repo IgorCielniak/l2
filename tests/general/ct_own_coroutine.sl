@@ -5,7 +5,7 @@
 # while the program compiles; under --ct-run-main, --script and
 # --leak-check all of main runs at compile time.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Fiber layout (64 bytes; a fiber made by fiber_new has its stacks after):
 #   [+0] r12   [+8] r13   [+16] rsp   [+24] rbp   (saved when it switched away)

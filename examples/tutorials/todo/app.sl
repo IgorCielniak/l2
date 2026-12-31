@@ -7,11 +7,11 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
-import gvars.sl
+import lang/gvars.sl
 import fs.sl
 import errno.sl
 import fmt.sl
-import ../../../libs/tui.sl
+import ../../../stdlib/tui/tui.sl
 
 # ---------------------------------------------------------------------------
 #  The items

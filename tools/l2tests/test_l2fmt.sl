@@ -1,7 +1,7 @@
-# The formatter (tools/l2fmt.sl over libs/l2fmt.sl, `l2 fmt`; built by the
+# The formatter (tools/fmt/main.sl over tools/fmt/layout.sl, `l2 fmt`; built by the
 # compiler under test): indentation by block, spacing, effects; strings,
 # quotations and :asm bodies kept; the tokens of every .sl file of
-# stdlib/, libs/, examples/, tests/ (recursively) and extra_tests/
+# stdlib/, examples/, tests/ (recursively) and extra_tests/
 # unchanged by formatting (as the compiler under test's --emit-tokens
 # lists them) and formatting idempotent; --check and --diff.
 #
@@ -341,12 +341,13 @@ word sl-files
     end
 end
 
-# stdlib/*.sl, libs/*.sl, examples/*.sl, tests/**/*.sl and extra_tests/*.sl
+# stdlib/**/*.sl, examples/*.sl, tests/**/*.sl and extra_tests/*.sl
 # (absolute paths).
 [*] -> [* | sl:any]
 word repository-files
     strlist_new __fmt_files!
-    "stdlib" sl-files "libs" sl-files "examples" sl-files
+    "stdlib" root-path q( __fmt_visit ) walk ignore
+    "examples" sl-files
     "tests" root-path q( __fmt_visit ) walk ignore
     "extra_tests" sl-files
     __fmt_files @
@@ -446,7 +447,7 @@ end
 end
 
 test "a query without values, and a language's text"
-    "import libs/highlight.sl
+    "import web/highlight.sl
 query  a  ->  int
    SELECT  count(*)  FROM t
 end
@@ -460,7 +461,7 @@ language  drop
 end
 end
 " let text:str in
-        text format "import libs/highlight.sl
+        text format "import web/highlight.sl
 query a -> int
    SELECT  count(*)  FROM t
 end

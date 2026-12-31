@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # A global's store words: NAME! stores the top of the stack in it and
 # NAME+! adds the top of the stack to it, for `global` and `sized_global`

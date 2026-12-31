@@ -1,8 +1,8 @@
 # is? (is.sl): numbers, characters, ranges, names and strings, against the
 # comparisons written out.
 import stdlib.sl
-import enum.sl
-import is.sl
+import lang/enum.sl
+import lang/is.sl
 
 const LIMIT 200
 enum Kind number string list end

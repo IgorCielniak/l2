@@ -13,12 +13,12 @@ ignoring case. The whole program is
 
 | Source | Get | Give back | Good for |
 |---|---|---|---|
-| `mem.sl` | `alloc` `[* \| size:int] -> [* \| addr:ptr]` | `free` `[*, addr:ptr \| size:int] -> [*]` | large blocks, a few at a time |
+| `core/mem.sl` | `alloc` `[* \| size:int] -> [* \| addr:ptr]` | `free` `[*, addr:ptr \| size:int] -> [*]` | large blocks, a few at a time |
 | `hma.sl`, the heap | `halloc` `[* \| size:int] -> [* \| addr:ptr]` | `hfree` `[* \| addr:ptr] -> [*]` | many objects of mixed sizes |
 | `pool.sl` | `pool_alloc` `[* \| pool:ptr] -> [* \| addr:ptr]` | `pool_release` `[*, pool:ptr \| addr:ptr] -> [*]` | many objects of one size |
 | `arena.sl` | `arena_alloc` `[*, arena:ptr \| size:int] -> [* \| addr:ptr\|0]` | `arena_free`, all at once | everything that dies together |
 
-`stdlib.sl` imports `mem.sl`; the others are imported by name.
+`stdlib.sl` imports `core/mem.sl`; the others are imported by name.
 
 `alloc` maps fresh pages from the kernel. The memory is zeroed. `free` needs
 the size you asked for, because the kernel unmaps by size:
@@ -839,7 +839,7 @@ A handler that frees a spare block:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global spare
 

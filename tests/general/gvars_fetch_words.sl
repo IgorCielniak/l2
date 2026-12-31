@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import import_helpers/gvars_fetch_lib.sl
 import import_helpers/gvars_fetch_as.sl as lib
 import import_helpers/gvars_fetch_only.sl only step steps

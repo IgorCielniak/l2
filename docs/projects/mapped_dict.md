@@ -502,7 +502,7 @@ line may have no line end. Then put `start` and `took` around the steps in `save
 
 ```l2 start
 import fmt.sl
-import gvars.sl
+import lang/gvars.sl
 import strbuf.sl
 import time.sl
 

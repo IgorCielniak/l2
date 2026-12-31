@@ -40,8 +40,8 @@ import hma.sl
 import bigint.sl
 import strbuf.sl
 import float.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 type Dec ptr
 type Rounding int

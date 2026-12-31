@@ -141,7 +141,7 @@ of their own, so the order seldom matters:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global total
 
@@ -176,7 +176,7 @@ end
 
 ```l2
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 struct Node
     field value int
@@ -213,7 +213,7 @@ with `xs` itself:
 ```l2
 import stdlib.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 
 word main
     1 da_new let xs:List(int) in
@@ -233,7 +233,7 @@ end
 ```
 
 That is good as long as the block of `xs` runs. For a quotation that lives longer, use a box
-(`box_new` in `quot.sl`). See [Quotations](tutorials/data.md#code-as-a-value-quotations).
+(`box_new` in `lang/quot.sl`). See [Quotations](tutorials/data.md#code-as-a-value-quotations).
 
 ## Two modules have a word of the same name. How do I use both?
 
@@ -270,7 +270,7 @@ makes one more:
 
 ```l2
 import stdlib.sl
-import control.sl
+import core/control.sl
 
 block-word unless as if   word not branch_zero if_false   => label if_false ;
 

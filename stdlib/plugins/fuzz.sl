@@ -28,9 +28,9 @@ compile-only
 compile-time _fuzz-points
 
 import ../fuzz.sl
-import ../ct_store.sl
-import ../law.sl
-import short_circuit.sl
+import ../lang/ct_store.sl
+import ../lang/law.sl
+import ../lang/short_circuit.sl
 
 # The cells of the program's own globals are between two labels: what is imported so far is
 # the fuzzer's, what comes from here on is the program's.

@@ -1,6 +1,6 @@
 " Vim indent file for L2 (.sl)
 "
-" Indents as `l2 fmt` (libs/l2fmt.sl) does: one shiftwidth per line that
+" Indents as `l2 fmt` (tools/fmt/layout.sl) does: one shiftwidth per line that
 " opened blocks still open (word/if/for/while/begin/let/match/struct ...
 " end or again, the test library's test/test-each/property and fixtures,
 " words the file makes block openers, macro ... ;, { ... }); end, again,

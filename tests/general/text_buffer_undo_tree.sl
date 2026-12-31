@@ -1,5 +1,5 @@
 import stdlib.sl
-import libs/text.sl
+import text.sl
 
 # text.sl's undo tree walked in the order the changes were made, across
 # branches (vi's g- and g+, :earlier, :later, :undolist).

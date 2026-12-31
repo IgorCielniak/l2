@@ -14,7 +14,7 @@
 # happened.  Errors are negative errnos.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import fs.sl
 
 const IN_ACCESS 1

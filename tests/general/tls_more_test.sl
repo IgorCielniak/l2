@@ -11,7 +11,7 @@
 import stdlib.sl
 import str.sl
 import fs.sl
-import linux.sl
+import core/linux.sl
 import net.sl
 import process.sl
 import tls.sl

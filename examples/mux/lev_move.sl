@@ -22,7 +22,7 @@
 # (Ctrl-h and Ctrl-j would do as well in a shell, but a terminal sends for them
 # what Backspace and Enter do in an editor.)
 
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 [*, key:str | way:str] -> [*]
 word move

@@ -1,6 +1,6 @@
-# The strict reading of requests (libs/http_head.sl).
+# The strict reading of requests (stdlib/web/http_head.sl).
 import stdlib.sl
-import libs/http_head.sl
+import web/http_head.sl
 import strbuf.sl
 import str.sl
 import test.sl

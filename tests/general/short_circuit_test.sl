@@ -1,7 +1,7 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # and-if and or-if: the second half runs only when it matters.
 

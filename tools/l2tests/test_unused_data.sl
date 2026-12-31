@@ -51,7 +51,7 @@ word excepted?
     match
         # its line `flags "-l libssl.so.3 ..."` links the program with OpenSSL
         # (and all modules at once, for `l2 find`)
-        ["tls.sl"] => 1 ["http_tls.sl"] => 1 ["https.sl"] => 1 ["acme.sl"] => 1 ["password.sl"] => 1 ["find_all.sl"] => 1
+        ["tls.sl"] => 1 ["web/server_tls.sl"] => 1 ["web/client_tls.sl"] => 1 ["web/acme.sl"] => 1 ["password.sl"] => 1 ["find_all.sl"] => 1
         # --check-memory's and --check-threads' runtimes, which the compiler imports
         # with the option: they put their own words in place of the allocators'
         # and the locks', and are called at the program's end; threadorder.sl's are
@@ -96,7 +96,7 @@ immediate compile-only
 
 # The library lib.sl of the scratch directory.
 [*, src:ptr | src_len:int] -> [*]
-word lib let s sn in "lib.sl" "import stdlib.sl\nimport gvars.sl\n" s sn str_cat write-scratch 2drop end end
+word lib let s sn in "lib.sl" "import stdlib.sl\nimport lang/gvars.sl\n" s sn str_cat write-scratch 2drop end end
 
 # The assembly of a program that imports lib.sl and has the definitions.
 [*, words:ptr, words_len:int, args:ptr | args_len:int] -> [*, asm:ptr | asm_len:int]
@@ -104,8 +104,8 @@ word uses let s sn a an in "import stdlib.sl\nimport ./lib.sl\n" s sn str_cat a 
 
 test-each "a quotation's cells go with the word it is in" ( "-O0" ) ( "-O2" ) ( "-O3" )
     let o on in
-        "import stdlib.sl\nimport quot.sl\nword a q( 1 puti ) qcall end\nword main 0 end\n" o on asm-of "_qb_global" assert-not-contains
-        "import stdlib.sl\nimport quot.sl\nword a q( 1 puti ) end\nword b q( 2 puti ) end\nword main b dup puti qcall 0 end\n" o on asm-of
+        "import stdlib.sl\nimport lang/quot.sl\nword a q( 1 puti ) qcall end\nword main 0 end\n" o on asm-of "_qb_global" assert-not-contains
+        "import stdlib.sl\nimport lang/quot.sl\nword a q( 1 puti ) end\nword b q( 2 puti ) end\nword main b dup puti qcall 0 end\n" o on asm-of
         2dup "_qb_global: times 24" count_of 1 assert=
         "_qb_global: times 24 db 0" assert-contains
     end
@@ -196,7 +196,7 @@ test "a program that does not use a library's callback starts as one without"
 end
 
 test "in the REPL and an eval"
-    l2s "--repl" cmd_arg "import quot.sl\nword a q( 7 puti cr ) end\nglobal gg\n5 gg!\na qcall\ngg @ puti cr\n" cmd_stdin run
+    l2s "--repl" cmd_arg "import lang/quot.sl\nword a q( 7 puti cr ) end\nglobal gg\n5 gg!\na qcall\ngg @ puti cr\n" cmd_stdin run
     out "7\n" assert-contains
     out "5\n" assert-contains
 end

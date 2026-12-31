@@ -36,8 +36,8 @@ import fs.sl
 import process.sl
 import smap.sl
 import diff.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # What a line or an item is.
 const BLANK 0

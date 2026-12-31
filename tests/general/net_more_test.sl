@@ -6,7 +6,7 @@
 # and -111 ECONNREFUSED on a closed port), udp_bind and udp6_bind (a
 # datagram each way, a port taken twice) and tcp_nodelay.
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 import net.sl
 
 #puts [*, addr:ptr | len:int] -> [*]

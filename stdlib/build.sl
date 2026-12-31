@@ -90,8 +90,8 @@ import process.sl
 import time.sl
 import json.sl
 import errno.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 struct Diagnostic
     field severity ptr

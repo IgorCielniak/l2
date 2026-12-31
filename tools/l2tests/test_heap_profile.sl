@@ -10,7 +10,7 @@
 import ./support.sl
 import time.sl
 import process.sl
-import ../../libs/l2heap.sl
+import ../prof/heap.sl
 
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.

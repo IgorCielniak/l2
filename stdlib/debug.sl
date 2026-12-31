@@ -1,6 +1,6 @@
 import stdlib.sl
-import io.sl
-import linux.sl
+import core/io.sl
+import core/linux.sl
 
 # dump takes the first element from the stack
 # and prints that much consequent elements

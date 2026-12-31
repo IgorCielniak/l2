@@ -286,7 +286,7 @@ test "L2_PREFIX_IMAGE=why and -v 1 tell of the images, and why there is none"
     "part.sl" "word part 5 end\n" write-scratch 2drop
     "" "part.sl changed\n" why-told
     "part.sl" "word part 1 end\n" write-scratch 2drop
-    "import enum.sl\nword early 9 end\n" "" write-source
+    "import lang/enum.sl\nword early 9 end\n" "" write-source
     "" "[v1] image: none used: the program's text before its place is another\n" why-told
 end
 

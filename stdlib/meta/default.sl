@@ -31,8 +31,8 @@
 # (imported, its main is the importing program's: write `as`.)
 
 import stdlib.sl
-import short_circuit.sl
-import is.sl
+import ../lang/short_circuit.sl
+import ../lang/is.sl
 import str.sl
 # (by its path: the project it is run in may have a build.sl of its own)
 import stdlib/build.sl

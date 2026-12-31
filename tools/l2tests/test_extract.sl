@@ -1,4 +1,4 @@
-# libs/l2extract.sl: a part of a word made a word of its own (lev's gx, the
+# tools/extract/pieces.sl: a part of a word made a word of its own (lev's gx, the
 # language server's refactor.extract).  Each case is a program with the
 # selection between « and »; its result is compared, compiled, and must
 # print what the program before printed.  The last test does it at random in
@@ -10,7 +10,7 @@
 
 import ./tools_support.sl
 import ./fuzz_support.sl
-import ../../libs/l2extract.sl
+import ../extract/pieces.sl
 
 global seed             # the random numbers' state
 
@@ -518,9 +518,9 @@ test-each "what cannot be a word, and why"
     ( "word f 16 alloc let p in «defer p hfree end» p puti end end" "a 'defer' runs when the word it is in ends" )
     ( "word f let «a b» in a b + end end" "the selection starts within the names" )
     ( "word f let a in q( a | «a 1 +» ) end end" "the selection starts within the names, the pattern or the quotation of 'q'" )
-    ( "import is.sl\nword f let c in c is? ['a' | «'b'»] end end" "the selection starts within the names, the pattern or the quotation of 'is?'" )
-    ( "import is.sl\nword f let c in c is? ['a' | «'b'] if 1 else 2 end» end end" "the selection starts within the names, the pattern or the quotation of 'is?'" )
-    ( "import is.sl\nword f let c in «c is? ['a' |» 'b'] end end" "the selection ends within a block, a pattern or a quotation, at '|'" )
+    ( "import lang/is.sl\nword f let c in c is? ['a' | «'b'»] end end" "the selection starts within the names, the pattern or the quotation of 'is?'" )
+    ( "import lang/is.sl\nword f let c in c is? ['a' | «'b'] if 1 else 2 end» end end" "the selection starts within the names, the pattern or the quotation of 'is?'" )
+    ( "import lang/is.sl\nword f let c in «c is? ['a' |» 'b'] end end" "the selection ends within a block, a pattern or a quotation, at '|'" )
     ( "word f let a in «a zork» 1 end end" "'zork' is not a word that is known here" )
     ( "word f 1 # «only this»\n 2 end" "no code is selected" )
     ( "word f 1«  » 2 end" "no code is selected" )

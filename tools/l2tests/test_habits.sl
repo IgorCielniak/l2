@@ -183,10 +183,10 @@ test "a word, a variable, a constant made as elsewhere"
     "import stdlib.sl\nword sq dup * end\nword main 3 sq puti 0 end\n" becomes
     "import stdlib.sl\nword sq dup * ;\nword main 3 sq puti 0 end\n" "a word ends with `end`"
     "import stdlib.sl\nword sq dup * end\nword main 3 sq puti 0 end\n" becomes
-    "import stdlib.sl\nvariable x\nword main 0 end\n" "a variable is written `global NAME`: add `import gvars.sl`"
-    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main 0 end\n" becomes
-    "import stdlib.sl\nimport gvars.sl\nvariable x\nword main 0 end\n" "write `global`"
-    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main 0 end\n" becomes
+    "import stdlib.sl\nvariable x\nword main 0 end\n" "a variable is written `global NAME`: add `import lang/gvars.sl`"
+    "import stdlib.sl\nimport lang/gvars.sl\nglobal x\nword main 0 end\n" becomes
+    "import stdlib.sl\nimport lang/gvars.sl\nvariable x\nword main 0 end\n" "write `global`"
+    "import stdlib.sl\nimport lang/gvars.sl\nglobal x\nword main 0 end\n" becomes
     "import stdlib.sl\n5 constant five\nword main five puti 0 end\n" "write `const five 5`"
     "import stdlib.sl\nconst five 5\nword main five puti 0 end\n" becomes
     "import stdlib.sl\ncompile-time \"x\" puts\nword main 0 end\n"
@@ -300,7 +300,7 @@ end
 # The code as a word's, in a program that needs no import more.
 [* | code:str] -> [* | text:str]
 word reads
-    "import stdlib.sl\nimport gvars.sl\nimport short_circuit.sl\nstruct Node field v int field next Node* end\nglobal head\nword f " 2swap str_cat
+    "import stdlib.sl\nimport lang/gvars.sl\nimport lang/short_circuit.sl\nstruct Node field v int field next Node* end\nglobal head\nword f " 2swap str_cat
     " end\nword main 0 f drop 0 end\n" str_cat
 end
 
@@ -353,7 +353,7 @@ end
 test "the fix of a pointer read beside its test imports short_circuit.sl"
     "8 alloc let p in p 0 != p @ 5 == and if 1 else 2 end end drop" in-main "--Werror" check-with
     1 fixed
-    "import stdlib.sl\nimport short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
+    "import stdlib.sl\nimport lang/short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
 end
 
 # ---- Words of the library that have another name now

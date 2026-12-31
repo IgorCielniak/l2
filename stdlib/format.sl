@@ -77,11 +77,11 @@
 #
 #   T.parse  [*, addr:ptr | len:int] -> [* | v:T]     0 when it is wrong (format_error)
 #   T.used   [* | v:T] -> [* | n:int]             how many bytes it took
-#   T.free   [* | v:T] -> [*]                 what T.parse or T.new made
+#   T.free   [* | own v:T] -> [*]                 what T.parse or T.new made
 #
 # Both have
 #
-#   T.new    [*] -> [* | v:T]                 all 0, but for the `=` ones
+#   T.new    [*] -> [* | own v:T]                 all 0, but for the `=` ones
 #   T.f@  T.f!  T.f.a@  T.f.a!                a field, and a part of one; a text or
 #                                             bytes are two cells
 #   T.f@ [* | v:any] -> [*, addr:ptr | n:int]  T.f.len  T.f[]  T.f@[]
@@ -107,9 +107,9 @@ import hma.sl
 import str.sl
 import strbuf.sl
 import float.sl
-import ct_store.sl
-import short_circuit.sl
-import is.sl
+import lang/ct_store.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  What went wrong
@@ -2430,8 +2430,8 @@ word __fm-fixed-words
             d ".at" nil n " &" T ".__test &" T ".__walk \"" T __fm-shown "\" _format_at as " T __fm-join "[*, addr:ptr | len:int] -> [* | v:$T]"
             "The bytes at addr as one, when they are: else 0, and format_error says why." __fm-word
             d ".[]" nil n " * + as " T __fm-join "[*, v:$T | i:int] -> [* | w:$T]" "The i-th of some that stand one after the other." __fm-word
-            d ".new" nil n " halloc dup " n " memzero dup " T ".__init as " T __fm-join "[*] -> [* | v:$T]" "A new one, all 0 but for what is always the same; $T.free frees it." __fm-word
-            d ".free" "hfree" "[* | v:$T] -> [*]" "Frees one of $T.new." __fm-word
+            d ".new" nil n " halloc dup " n " memzero dup " T ".__init as " T __fm-join "[*] -> [* | own v:$T]" "A new one, all 0 but for what is always the same; $T.free frees it." __fm-word
+            d ".free" "hfree" "[* | own v:$T] -> [*]" "Frees one of $T.new." __fm-word
             d ".len" nil "drop " n __fm-join "[* | v:$T] -> [* | bytes:int]" "How many bytes $T.write writes." __fm-word
             d ".write" nil "over swap " n " strbuf_append strbuf_str + " n " - " T ".seal 1" __fm-join "[*, sb:ptr | v:$T] -> [*, sb:ptr | ok:bool]" "Appends it to a strbuf, its sums computed." __fm-word
             d ".fields" nil n " &" T ".__test &" T ".__walk \"" T __fm-shown "\" _format_fields_at" __fm-join "[*, addr:ptr, len:int, fn:ptr | ctx:any] -> [* | ok:bool]"
@@ -2456,9 +2456,9 @@ word __fm-record-words
             d ".__walk" nil "over @ let _fr _fv _fp in\n" d l __fm-walk-items "end" __fm-join "[*, v:ptr | f:FormatField] -> [*]" "" __fm-word
             d ".parse" nil T ".__cells &" T ".__read \"" T __fm-shown "\" _format_parse _format_parsed as " T __fm-join "[*, addr:ptr | len:int] -> [* | v:$T]"
             "The bytes read: a record to give to $T.free, its texts and bytes parts of them; or 0, and format_error says why." __fm-word
-            d ".free" "_format_free" "[* | v:$T] -> [*]" "Frees what $T.parse or $T.new made." __fm-word
+            d ".free" "_format_free" "[* | own v:$T] -> [*]" "Frees what $T.parse or $T.new made." __fm-word
             d ".used" "8 + @" "[* | v:$T] -> [* | bytes:int]" "How many bytes $T.parse read." __fm-word
-            d ".new" nil T ".__cells _format_new dup " T ".__init as " T __fm-join "[*] -> [* | v:$T]" "A new one, all 0 but for what is always the same." __fm-word
+            d ".new" nil T ".__cells _format_new dup " T ".__init as " T __fm-join "[*] -> [* | own v:$T]" "A new one, all 0 but for what is always the same." __fm-word
             d ".len" d __fm-placed list-length if
                 nil "let _fr in _fr " T ".__len let _fn in\n"
                 d __fm-placed let fs in "" fs list-length for i in nil swap d fs i list-get __fm-len-value "let _fa in _fa if _fn 7 + -8 band _fa + _fn! end end\n" __fm-join end end

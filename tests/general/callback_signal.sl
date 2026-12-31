@@ -2,7 +2,7 @@
 # above that word's cells, not on the stacks as they were at the C call.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 
 extern void qsort(void* base, long n, long size, void* cmp)

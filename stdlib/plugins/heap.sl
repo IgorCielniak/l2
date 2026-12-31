@@ -15,7 +15,7 @@
 # while it runs.  A child made with fork gets a file of its own at its first
 # allocation, l2heap.out.PID, which starts with the blocks it was born with.
 #
-# The file (cells; libs/l2heap.sl reads it):
+# The file (cells; tools/prof/heap.sl reads it):
 #
 #   0    "L2HEAP\0\1"          56   the most bytes there were in use at once
 #   8    where __l2_hp_entry   64   how often that grew (the peak's number)

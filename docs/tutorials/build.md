@@ -247,7 +247,7 @@ there yet.
 ```l2 start
 import stdlib.sl
 import build.sl
-import gvars.sl
+import lang/gvars.sl
 
 global done
 
@@ -291,7 +291,7 @@ end
 ```l2 solution
 import stdlib.sl
 import build.sl
-import gvars.sl
+import lang/gvars.sl
 
 global done
 

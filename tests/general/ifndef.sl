@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
+import core/io.sl
 
 # No -D flags, so ifdef FOO is false, ifndef FOO is true
 

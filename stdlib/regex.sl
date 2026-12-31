@@ -52,10 +52,10 @@ import hma.sl
 import strbuf.sl
 import str.sl
 import arr.sl
-import gvars.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/gvars.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2

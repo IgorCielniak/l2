@@ -7,7 +7,7 @@
 import stdlib.sl
 import str.sl
 import strbuf.sl
-import quot.sl
+import lang/quot.sl
 import gen.sl
 import time.sl
 import fs.sl

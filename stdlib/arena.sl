@@ -54,9 +54,9 @@
 import stdlib.sl
 import hma.sl
 import blk.sl
-import quot.sl
-import short_circuit.sl
-import control.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import core/control.sl
 
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
 # size recorded; 0 when there is no memory for it.

@@ -16,7 +16,7 @@
 # (tools/build_libl2s.sh).
 
 import libl2s.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # (of the library, not of a context's)
 global live-ctx         # the context (0: not made)

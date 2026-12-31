@@ -1,9 +1,9 @@
-# l2docs: the documentation explorer (`l2 docs`), on libs/tui.sl
+# l2docs: the documentation explorer (`l2 docs`), on stdlib/tui/tui.sl
 #
 #   l2docs [OPTIONS] [QUERY...]
 #
-# Nine tabs: the library (the documented definitions of stdlib/ and
-# libs/, and of the files --path names: a word's effect and the
+# Nine tabs: the library (the documented definitions of
+# stdlib/, and of the files --path names: a word's effect and the
 # comment block above it; a const's, a global's or an extern's comment at
 # the end of its line), the language reference (the chapters
 # docs/reference/README.md links to, an entry a section), the compile-time
@@ -25,7 +25,7 @@
 # newlines read one after the other, so an ESC at the end of a part is the
 # Esc key), then the screen printed as text.
 
-import ../libs/tui.sl
+import tui/tui.sl
 import stdlib.sl
 import str.sl
 import strbuf.sl
@@ -36,9 +36,9 @@ import arr.sl
 import smap.sl
 import encoding.sl
 import find.sl
-import ../libs/l2effect.sl
-import short_circuit.sl
-import is.sl
+import shared/effects.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
@@ -83,7 +83,7 @@ The L2 documentation explorer: the library's words, the language and
 compile-time references, the Q&A, philosophy and license texts, the
 library's files and the examples.
 
-    --root DIR        the L2 tree (its stdlib/, libs/ and docs/; default: the
+    --root DIR        the L2 tree (its stdlib/ and docs/; default: the
                       one it belongs to, or L2_ROOT)
     --path PATH       document the .sl files of PATH too (a file or a
                       directory, searched recursively; can be repeated)
@@ -362,7 +362,7 @@ word add-path
     2dup is_dir? if add-dir else add-file end
 end
 
-# The library's files: the --path ones, stdlib/ and libs/.
+# The library's files: the --path ones and stdlib/.
 [*] -> [*]
 word load-files
     strlist_new g_paths!
@@ -370,7 +370,6 @@ word load-files
     16 da_new g_fon!
     g_extra @ strlist_len for j in j g_extra @ swap strlist_get add-path end
     "stdlib" root-path add-dir
-    "libs" root-path add-dir
 end
 
 [*] -> [*]

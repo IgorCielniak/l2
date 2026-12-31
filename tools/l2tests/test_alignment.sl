@@ -96,7 +96,7 @@ end
 word unaligned
     let n nn u un in
         "u.sl"
-        "import stdlib.sl\nimport gvars.sl\nimport threads.sl\nsized_global area 32\nword main " u un str_cat " 0 end\n" str_cat
+        "import stdlib.sl\nimport lang/gvars.sl\nimport threads.sl\nsized_global area 32\nword main " u un str_cat " 0 end\n" str_cat
         write-scratch "" build
         "p" scratch-path cmd_new 10000 cmd_timeout run
         code 1 == err "multiple of 4" contains? and not if

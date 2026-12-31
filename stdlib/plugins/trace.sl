@@ -14,9 +14,9 @@
 # enums and variants in those effects are in the debug information, also those
 # that no local has.
 
-import core.sl
-import ../ct_store.sl
-import short_circuit.sl
+import ../core/core.sl
+import ../lang/ct_store.sl
+import ../lang/short_circuit.sl
 
 # The name is the pattern, a * in it being any text.
 [*, name:any | pattern:any] -> [* | bool]

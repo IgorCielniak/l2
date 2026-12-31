@@ -29,13 +29,13 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
-| `l2s_expand.sl` | What `template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. And the names a library's defining words make (`ct-parser-register-definition-form`), for `import ... as`, `only` and `private`. |
+| `l2s_expand.sl` | What `lang/template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. And the names a library's defining words make (`ct-parser-register-definition-form`), for `import ... as`, `only` and `private`. |
 | `l2s_ctdebug.sl` | `--ct-control`: a debugger for compile-time code (`l2 db --ct`): breakpoints, steps, the stacks, locals and where in the source it reads. |
 | `l2s_hints.sl` | The help that names the file of stdlib/ an unknown word, kind or type is defined in; stdlib/ is read when the error is told. |
 | `l2s_image.sl` | The REPL's session in a file (`:save`, `:open`, `:build`): the image of l2s's memory, written and put back. |
 | `l2s_show.sl` | The kinds of what a definition leaves (the REPL's stack, `--emit-model`'s `leaves`), and a value written by its type: `Point(x: 1, y: 2)`. |
 | `l2s_fmt.sl` | `%v` in a literal format before a word marked `takes-format` (`printf`): the word that prints each value, picked by its kind. |
-| `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
+| `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`bindings/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
 | `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -235,7 +235,7 @@ and `--ct-memory-limit` (8192 MB), `--ct-max-depth` and
 `--macro-expansion-limit` bound it; `--ct-profile`, `--ct-break`, `--macro-preview`,
 `--macro-profile` and `--preview` show what it did.
 
-Rewrites (`ct-rewrite-*`, `meta.sl`) apply their rules to the parser's tokens. A
+Rewrites (`ct-rewrite-*`, `lang/meta.sl`) apply their rules to the parser's tokens. A
 rewrite that makes a sequence of the input it already made at that place is a loop,
 and it is reported as one (`rw-loop-check`; `ct-rewrite-set-loop-detection` turns
 that off, `tests/ct/ct_rewrite_loop_cross_stage.sl` is one); the step budget
@@ -248,7 +248,7 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 
 ## As a library: eval
 
-`libl2s.sl` is l2s as a library, with libl2's C API (`libs/l2.h`).
+`libl2s.sl` is l2s as a library, with libl2's C API (`bindings/l2.h`).
 `./build.sh libl2s` (or `tools/build_libl2s.sh`) builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
 and Python hosts) with `selfhost/l2s` (the script takes another from `L2S`, another output
@@ -288,7 +288,7 @@ built by l2s, and its output, its compile errors and the assembly lines its test
 ask for are checked. The L2 suites of `tools/l2tests/` test the compiler, the
 library and the tools from the outside; `tools/l2tests/support.sl` gives them the
 compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
-`build/l2matrix` (`./build.sh matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
+`build/l2matrix` (`./build.sh matrix`, `tools/matrix/main.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `--check-memory` and the return-stack check, both with

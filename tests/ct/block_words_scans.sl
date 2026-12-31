@@ -2,7 +2,7 @@
 # source, words known before they are read, a defer's scope in a loop of the program's own.
 import stdlib.sl
 import arr.sl
-import control.sl
+import core/control.sl
 block-word whilst as whilst_open with stop then doing   label top ;
 block-word doing after whilst_open as whilst loop top stop   branch_zero stop => jump top label stop ;
 block-word repeat loop next done then until   label begin ;

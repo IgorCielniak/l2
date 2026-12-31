@@ -99,7 +99,7 @@ Adds DIR to where imports are looked for (repeatable, in order).  An
 the -I directories, then the compiler's own root and its stdlib.  --docs
 FILE looks there too.  Also -IDIR and --include=DIR.
 examples:
-  %c app.sl -I libs -I vendor/l2
+  %c app.sl -I lib -I vendor/l2
   %c app.sl --include=../shared" option_long
     "-l" option_new
         OPT_VALUE "LIB" option_value
@@ -260,7 +260,7 @@ for typeinfo.sl (its type-info names single ones)" option_short
 The structs, enums, bits types and variants of the program's own files, and
 those they hold, are in the program as data (l2_type_info): their fields,
 offsets, sizes and names.  typeinfo.sl reads them, and `type-info NAME` asks
-for one type without the option.  stdlib/typetable.sl has the format.
+for one type without the option.  stdlib/lang/typetable.sl has the format.
 examples:
   %c app.sl --type-info -o app" option_long
     "--live" option_new
@@ -933,7 +933,7 @@ examples:
   %c app.sl --debug --dbg" option_long
     "--coverage" option_new
         "the program records the source lines it reaches in
-l2cov.out; OUTPUT.covmap lists them (tools/l2cov.sl, l2
+l2cov.out; OUTPUT.covmap lists them (tools/cov/main.sl, l2
 cov report it)" option_short
         "shared static obj module"
             "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" option_refuses
@@ -941,20 +941,20 @@ cov report it)" option_short
             "the counters mapped to l2cov.out would be the program's leak: build it once with each" option_excludes
         "--coverage
 The program records the source lines it reaches in l2cov.out; OUTPUT.covmap
-lists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs
+lists the lines there are.  tools/cov/main.sl (l2 cov) reports them.  Needs
 --artifact exe.
 examples:
   %c app.sl --coverage -o app && ./app && build/l2cov app" option_long
     "--profile" option_new
         "the program samples where it runs each millisecond of
-its CPU time to l2prof.out (tools/l2prof.sl reports it)" option_short
+its CPU time to l2prof.out (tools/prof/main.sl reports it)" option_short
         "shared static obj module"
             "only a program (--artifact exe) is profiled" option_excludes
         "--leak-check"
             "l2prof.out, open while the program runs, would be its leak: build it once with each" option_excludes
         "--profile
 The program samples where it runs every millisecond of CPU time into
-l2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a
+l2prof.out; tools/prof/main.sl (l2 prof) reports it, and its --hot writes a
 --hot-words file.  Needs --artifact exe.
 examples:
   %c app.sl --profile -o app && ./app && build/l2prof app" option_long

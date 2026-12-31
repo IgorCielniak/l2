@@ -8,9 +8,9 @@
 # ct-executing? (1 at compile time, and as CT in main: 0 in a running
 # program, 1 under --ct-run-main and --script).
 import stdlib.sl
-import control.sl
-import lambda.sl
-import meta.sl
+import core/control.sl
+import lang/lambda.sl
+import lang/meta.sl
 
 # Marks an else branch run.
 [*] -> [*]

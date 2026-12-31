@@ -4,10 +4,10 @@
 #   tools/l2tests/run.sh tools/l2tests/test_markdown.sl
 
 import ./support.sl
-import libs/markdown.sl
-import libs/html.sl
+import web/markdown.sl
+import web/html.sl
 import rand.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [*, text:str | want:str] -> [*]
 word gives

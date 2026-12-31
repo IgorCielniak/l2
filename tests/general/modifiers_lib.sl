@@ -1,5 +1,5 @@
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 # modifiers.sl: its modifiers, and ones made by modifier-word,
 # wrap-modifier and check-modifier.

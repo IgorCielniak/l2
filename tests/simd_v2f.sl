@@ -2,7 +2,7 @@
 
 import stdlib.sl
 import simd.sl
-import gvars.sl
+import lang/gvars.sl
 
 # (one byte past a multiple of 16: no word may ask for more)
 sized_global da 1040

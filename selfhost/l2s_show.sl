@@ -6,7 +6,7 @@
 # kinds (fv-follow's way), and at each return the kinds of the cells left are
 # kept (ko-note).
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global ko-tab           # a cell for each definition: its KoLeft (0: not known)
 global ko-tabn         # how many (the code that ran may have made more definitions)
 global ko-one           # the one asked for (0: all of the program's own)

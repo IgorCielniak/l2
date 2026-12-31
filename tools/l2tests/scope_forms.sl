@@ -1,7 +1,7 @@
 # let, defer and arena-scope as immediate words, with control frames
 # (test_scopes_builtin.sl and test_modifiers_builtin.sl build programs with
 # these in place of the language's: the code and the messages are the same).
-import scope_words.sl
+import lang/scope_words.sl
 
 # Compile time: `let a b:KIND in BODY end`: the names push the values
 # taken from the stack, NAME! sets one; BODY is a scope.

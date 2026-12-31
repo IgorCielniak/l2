@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word verify_ct_word_inventory_coverage
   "CT" ct-definition-exists? static-assert

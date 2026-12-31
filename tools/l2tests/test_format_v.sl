@@ -11,7 +11,7 @@ import ./support.sl
 [*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
-        n nn ".sl" str_cat "import stdlib.sl\nimport fmt.sl\nimport derive.sl\nimport enum.sl\n" s sn str_cat write-scratch
+        n nn ".sl" str_cat "import stdlib.sl\nimport fmt.sl\nimport lang/derive.sl\nimport lang/enum.sl\n" s sn str_cat write-scratch
         let p pn in
             scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg a an args run
         end
@@ -162,8 +162,8 @@ end
 test "types and fmt.sl under other names, a private type"
     "ty.sl" "import stdlib.sl
 import fmt.sl as f
-import derive.sl
-import enum.sl
+import lang/derive.sl
+import lang/enum.sl
 struct __H field a int end derive show
 enum Mode on off end
 word hshow __H.size alloc let h:__H in 5 h.a! h 1.5 \"%v %v\\n\" f.printf end end
@@ -196,7 +196,7 @@ end
 
 test "in the REPL"
     l2s "--repl" cmd_arg
-    "import fmt.sl\nimport derive.sl\nimport enum.sl\nenum Color red green end
+    "import fmt.sl\nimport lang/derive.sl\nimport lang/enum.sl\nenum Color red green end
 5 \"<%d>\\n\" printf
 Color.green 5 \"s\" 1.5 \"<%v %v %v %v>\\n\" printf
 struct P field x i32 end derive show
@@ -240,7 +240,7 @@ test "in an eval"
 extern l2_eval_last_failed 0 1
 import stdlib.sl
 word main
-    \"import stdlib.sl\\nimport fmt.sl\\nimport derive.sl\\nimport enum.sl\\nenum Color red green end\\nColor.green 1.5 \\\"%v %v\\\\n\\\" printf\" eval
+    \"import stdlib.sl\\nimport fmt.sl\\nimport lang/derive.sl\\nimport lang/enum.sl\\nenum Color red green end\\nColor.green 1.5 \\\"%v %v\\\\n\\\" printf\" eval
     \"8 alloc @ \\\"%v\\\\n\\\" printf\" eval
     l2_eval_last_failed puti cr
     \"struct P field x i32 end derive show\\nP.size alloc let p:P in 7 p.x! p \\\"%v\\\\n\\\" printf end\" eval

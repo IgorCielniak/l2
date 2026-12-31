@@ -33,7 +33,7 @@ paths are not found.
 
 ```l2 start
 import stdlib.sl
-import libs/http.sl
+import web/client.sl
 import str.sl
 import strbuf.sl
 

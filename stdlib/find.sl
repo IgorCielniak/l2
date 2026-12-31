@@ -26,18 +26,18 @@
 # with a page after it that no access is allowed to.
 
 import stdlib.sl
-import linux.sl
-import mem.sl
+import core/linux.sl
+import core/mem.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 import float.sl
 import process.sl
 import time.sl
 import fs.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const _FD_EXAMPLES 16           # the most examples
 const _FD_VALUES 6              # the most values a state has

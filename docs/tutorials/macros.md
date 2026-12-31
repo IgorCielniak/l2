@@ -489,7 +489,7 @@ one name. `"count" gensym` gives a name nobody else has, for what the macro need
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # counter NAME: a word NAME that gives 1, 2, 3, ...
 #               and reset-NAME, which starts again
@@ -529,7 +529,7 @@ which leaves 1 or 0. Two of them are missing.
 
 ```l2 start
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # switch NAME: NAME-on, NAME-off and NAME?
 macro switch (name)
@@ -573,7 +573,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # switch NAME: NAME-on, NAME-off and NAME?
 macro switch (name)

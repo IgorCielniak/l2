@@ -305,7 +305,7 @@
 
 ;;;; Indentation
 ;;
-;; The scan of `l2 fmt' (libs/l2fmt.sl): the state at a line is the stack
+;; The scan of `l2 fmt' (tools/fmt/layout.sl): the state at a line is the stack
 ;; of open blocks (e: closed by end/again, b: a begin, M: a match, C: its
 ;; clause, ;: a macro, }: a { block, N: an enum, bits or variant, P: a
 ;; private block), the line each opened on (a line

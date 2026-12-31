@@ -6,6 +6,6 @@ error[ct-parser-error-raised]: a match's [_] clause must be its last
      | = note: compile-time stack: _en-at-clause -> enum.sl:__en-variant-step -> enum.sl:__en-vclause -> enum.sl:__en-err -> ct-parser-error-at
      | = note: while parsing definition 'f'
      | = note: inside 'match' block opened at 9:42
-     | = note: raised by compile-time code at: stdlib/enum.sl:57:38
+     | = note: raised by compile-time code at: stdlib/lang/enum.sl:57:38
 
 1 error(s) emitted

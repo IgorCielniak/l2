@@ -2,7 +2,7 @@
 # counted on, count, name, and match on them (enum_O0, enum_O2, enum_O3
 # run it at those levels).
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Color red green 5 blue end
 enum Sign minus -1 zero plus end

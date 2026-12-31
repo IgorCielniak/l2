@@ -45,7 +45,7 @@ import regex.sl
 import dyn_arr.sl
 import set.sl
 import hash.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Commands
@@ -1106,7 +1106,7 @@ word program-sources
 end
 
 # Stage 1 is the compiler under test, byte for byte, and the matrix that
-# runs this suite (L2_CORPUS_JOBS, tools/matrix.sl) has the corpus's jobs
+# runs this suite (L2_CORPUS_JOBS, tools/matrix/main.sl) has the corpus's jobs
 # for it, own assembler and nasm: they build and run the same programs and
 # the documentation's examples with the same compiler.
 [*] -> [* | bool]
@@ -2412,7 +2412,7 @@ test-each "--debug: --run and --dbg without an executable" ( "--dbg --no-artifac
 end
 
 # Stage 1 builds tests/fib.sl with --coverage, the program runs and writes
-# l2cov.out: the coverage tool's (tools/l2cov.sl) report, and the points
+# l2cov.out: the coverage tool's (tools/cov/main.sl) report, and the points
 # of the program its covmap lists (sorted, each once, a line each).
 [*] -> [*, report:ptr, report_len:int, points:ptr | points_len:int]
 word coverage-of
@@ -3771,7 +3771,7 @@ test "eval library"
             names "w_main" strlist_contains? assert-false
             names strlist_len words strlist_len 9 * 10 / assert<
         end
-        # (all of libs/l2.h's entries but l2_cli and l2_build_*; those, and
+        # (all of bindings/l2.h's entries but l2_cli and l2_build_*; those, and
         # l2build.sl's l2s_build, too in the full library and the shared one)
         lib libn "libl2s.a" path_join c-entries
         lib libn "libl2s-full.a" path_join c-entries
@@ -3823,7 +3823,7 @@ test "eval library"
         err "__l2s_top_1" eval-word "w_sq2" assert-not-contains
         err "__l2s_top_3" eval-word "w_sq2" assert-not-contains
         scratch "cc" cmd-in "-o" cmd_arg "ctx_threads" scratch-path cmd_arg "tools/c_api/ctx_threads.c" root-path cmd_arg
-        "-I" "libs" root-path str_cat cmd_arg lib libn "libl2s.so" path_join cmd_arg
+        "-I" "bindings" root-path str_cat cmd_arg lib libn "libl2s.so" path_join cmd_arg
         "-Wl,-rpath," lib libn str_cat cmd_arg "-ldl -lpthread" args run ran-ok
         root "ctx_threads" scratch-path cmd-in 300000 cmd_timeout run
         rep-out
@@ -3833,7 +3833,7 @@ test "eval library"
     end
 end
 
-# The library's exported functions that are libs/l2.h's or stdlib/eval.sl's
+# The library's exported functions that are bindings/l2.h's or stdlib/eval.sl's
 # entries (nm's T lines: l2_NAME, l2s_NAME, eval and eval_NAME).
 [*, lib:ptr | len:int] -> [* | sl:List(str)]
 word c-entries

@@ -5,7 +5,7 @@
 #
 # A struct is an id into sr-tab (StructRec), a field one into sf-tab (FieldRec).
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global sr-tab
 global sr-n
 global sr-cap

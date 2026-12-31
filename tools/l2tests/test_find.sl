@@ -334,15 +334,16 @@ end
 
 # The modules whose words are not tried: they change the program they are in,
 # belong to one of its kinds, or are for files.
-const NOT_SEARCHED "async_test async_uring blocks build control debug eval fault find find_all fuzz fuzz_state gvars highlight is l2build live live_client lock_guards macro_switch macro_variadic maptype match_clauses match_name match_pattern max_stack memcheck metaprogram modifier_words password rewrite_trace short_circuit sqlite sqlite_select sqlite_sql sqlite_tables sqlite_write stackdepth stdlib template test threadcheck threadorder typetable uring"
+const NOT_SEARCHED "async_test.sl async_uring.sl build.sl core/blocks.sl core/control.sl core/modifier_words.sl debug.sl elf.sl eval.sl fault.sl find.sl find_all.sl formats.sl fuzz.sl fuzz_state.sl l2build.sl lang/fn.sl lang/gvars.sl lang/is.sl lang/lock_guards.sl lang/macro_switch.sl lang/macro_variadic.sl lang/maptype.sl lang/match_clauses.sl lang/match_name.sl lang/match_pattern.sl lang/max_stack.sl lang/metaprogram.sl lang/rewrite_trace.sl lang/short_circuit.sl lang/stackdepth.sl lang/template.sl lang/typetable.sl live.sl live_client.sl lsp.sl memcheck.sl nob.sl password.sl proc.sl search.sl sqlite/select.sl sqlite/sql.sl sqlite/sqlite.sl sqlite/tables.sl sqlite/write.sl stdlib.sl test.sl text.sl threadcheck.sl threadorder.sl uring.sl"
 
 test "each module of the library is searched, or known not to be"
     "stdlib/find_all.sl" root-path file_read assert-true NOT_SEARCHED split_ws 256 strbuf_new let all:str out_ left in
-        "stdlib" root-path listdir let dl in
-            dl dl_len for i in
-                dl i dl_name let n:str in
-                    n ".sl" ends_with? not if continue end
-                    all "import " n str_cat "\n" str_cat contains? out_ n path_stem strlist_contains? or not if left " " strbuf_append n strbuf_append drop end
+        library-files let l in
+            l strlist_len for i in
+                l i strlist_get let n:str in
+                    # (the web's, the terminal's and the kernel's words need a world to try them in)
+                    n "web/" starts_with? n "tui/" starts_with? or n "bpf/" starts_with? or if continue end
+                    all "import " n str_cat "\n" str_cat contains? out_ n strlist_contains? or not if left " " strbuf_append n strbuf_append drop end
                 end
             end
         end

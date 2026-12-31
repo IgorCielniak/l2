@@ -114,7 +114,7 @@ end
 ```
 
 ```l2 tests
-import hook.sl
+import lang/hook.sl
 
 [* | text:str] -> [* | n:int]
 hook count-words
@@ -246,7 +246,7 @@ end
 ```
 
 ```l2 tests
-import hook.sl
+import lang/hook.sl
 
 [* | name:str] -> [*]
 hook greet
@@ -377,7 +377,7 @@ import test.sl
 ```
 
 ```l2 tests
-import hook.sl
+import lang/hook.sl
 
 [*, n:int, low:int | high:int] -> [* | m:int]
 hook keep-in
@@ -462,7 +462,7 @@ l2 fuzz initials.sl initials --seed 1 | head -6
 ```
 
 ```text
-initials: segmentation fault in word memcpy at stdlib/mem.sl:247
+initials: segmentation fault in word memcpy at stdlib/core/mem.sl:247
   it reads 1 byte past the end of text
   called from strbuf_append at stdlib/strbuf.sl:173
   called from initials at initials.sl:9
@@ -501,7 +501,7 @@ end
 
 ```l2 tests
 import test.sl
-import values.sl
+import lang/values.sl
 
 test-each "initials" ( "ada lovelace" "al" ) ( "one" "o" ) ( "" "" ) ( " " "" ) ( "a  b " "ab" ) ( " x" "x" )
   let text:str want:str in
@@ -563,7 +563,7 @@ one in your program:
 
 ```l2
 import stdlib.sl
-import law.sl
+import lang/law.sl
 
 [* | n:int] -> [* | n:int]
 word twice 2 * end

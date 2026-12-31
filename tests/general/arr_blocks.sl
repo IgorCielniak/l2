@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import arr.sl
 import dyn_arr.sl
 import pq.sl

@@ -96,7 +96,7 @@ end
 [*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word lib-error
     let s sn m mn in
-        "bad" "import stdlib.sl\nimport modifiers.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        "bad" "import stdlib.sl\nimport lang/modifiers.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
         code 1 assert=
         err m mn assert-contains
     end
@@ -118,7 +118,7 @@ test "modifiers.sl's checks"
 end
 
 test "a wrap-modifier before a definition"
-    "wrap" "import stdlib.sl\nimport modifiers.sl\nword d \"w\" \"\\\"[{name}\\\" puts\" \"\\\"{name}]\\\" puts\" wrap-modifier end\ncompile-only compile-time d\nw\nword a 1 puti cr end w\ntraced\nword b 2 puti cr end\nword main a b 0 end\n" "-o wrap" build
+    "wrap" "import stdlib.sl\nimport lang/modifiers.sl\nword d \"w\" \"\\\"[{name}\\\" puts\" \"\\\"{name}]\\\" puts\" wrap-modifier end\ncompile-only compile-time d\nw\nword a 1 puti cr end w\ntraced\nword b 2 puti cr end\nword main a b 0 end\n" "-o wrap" build
     code 0 assert=
     "wrap" exe
     out "[a\n[a\n1\na]\na]\n2\n" assert-str=
@@ -137,7 +137,7 @@ word main 10 fib puti cr 0 end
 end
 
 test "timed: a body with a q( ... ) where q is a word of the program"
-    "timedq" "import stdlib.sl\nimport quot.sl\nimport modifiers.sl\nword q drop 99 end\nword w let n in q( n | n 1 + ) qcall puti cr n q puti cr end end timed\nword main 6 w 0 end\n" "-o timedq" build
+    "timedq" "import stdlib.sl\nimport lang/quot.sl\nimport lang/modifiers.sl\nword q drop 99 end\nword w let n in q( n | n 1 + ) qcall puti cr n q puti cr end end timed\nword main 6 w 0 end\n" "-o timedq" build
     code 0 assert=
     "timedq" exe
     out "7\n99\n" assert-str=
@@ -198,14 +198,14 @@ test-each "a suffix modifier cannot follow" (
     ( "enum" "enum E\n A\n B\nend" )
     ( "bits" "bits F\n A\n B\nend" )
     ( "callback" "callback void up(int a)" )
-    ( "import" "import mem.sl" )
+    ( "import" "import core/mem.sl" )
     ( "macro" "macro m ` 1 ` emit ;" )
     ( "variant" "variant V\n case A\n case B\nend" )
     let k kn d dn in
         "immediate" "compile-only" "runtime" "noinline" "wrapping" "pure" "must-use" 7 for
             let m mn in
                 k kn "extern" streq m mn "pure" streq m mn "must-use" streq or and not if
-                    "bad" "import stdlib.sl\nimport enum.sl\nimport gvars.sl\n[* | a:int] -> [*]\nword up drop end\n"
+                    "bad" "import stdlib.sl\nimport lang/enum.sl\nimport lang/gvars.sl\n[* | a:int] -> [*]\nword up drop end\n"
                     d dn str_cat "\n  " str_cat m mn str_cat "\nword main 0 end\n" str_cat "-o bad" build
                     code 1 assert=
                     err "error[definition-modifier-invalid]: '" m mn str_cat "' cannot follow '" str_cat k kn str_cat
@@ -291,7 +291,7 @@ test "a new body given at the input's end, with the modifiers of modifier_forms.
     # definition)
     "a" "import modifier_forms.sl
 import stdlib.sl
-import law.sl
+import lang/law.sl
 law $x 0 + => $x
 word main 5 0 + puti 0 end
 " "-o a" build
@@ -320,7 +320,7 @@ test-each "modifier-word: modifiers of a program's own that set flags, before a 
     ( "-O0" ) ( "" ) ( "-O3" )
     let flags nf in
         "p" "import stdlib.sl
-import control.sl
+import core/control.sl
 modifier-word hot sets inline ;
 modifier-word quiet after sets noinline must-use ;
 modifier-word kept before word sets preserve ;
@@ -350,7 +350,7 @@ test-each "what is wrong in or at a modifier-word is told"
     ( "inline const X 1\nword main 0 end" "'inline' must be followed by 'word', ':asm', or 'preserve'" "p.sl:3:1" )
     ( "preserve const X 1\nword main 0 end" "'preserve' must be followed by 'word' or ':asm'" "p.sl:3:1" )
     let text n part pn place ln in
-        "p" "import stdlib.sl\nimport control.sl\n" text n str_cat "\n" str_cat "--no-effects -o p" build
+        "p" "import stdlib.sl\nimport core/control.sl\n" text n str_cat "\n" str_cat "--no-effects -o p" build
         code 1 assert=
         err part pn assert-contains err place ln assert-contains
     end

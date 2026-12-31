@@ -1,4 +1,4 @@
-import stdlib/mem.sl
+import core/mem.sl
 
 word main
     4096 alloc ignore

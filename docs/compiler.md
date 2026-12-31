@@ -44,7 +44,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
 | `--heap-profile` | [what each line allocates, and what is never freed](#the-heap-profile) |
-| `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-typeinfosl) |
+| `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-langtypeinfosl) |
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
@@ -390,7 +390,7 @@ that ran over. A path under the directory the program runs in is shortened.
   destroyed: it leaves out what it cannot read, and says so.
 - Then the program ends by the signal, as it would without the report.
 
-A path in the compiler's own library is told from the compiler's directory (`stdlib/mem.sl`).
+A path in the compiler's own library is told from the compiler's directory (`stdlib/core/mem.sl`).
 
 What it costs: the program's code is the same and as fast. A program is about 6 KB larger, and has
 12 bytes for each piece of code from another line, in read-only data: a program of 380 KB has
@@ -514,7 +514,7 @@ l2 cov source.sl                      # build with --coverage, run, report the l
 
 A `--profile` build samples the program every millisecond of its CPU time into
 `l2prof.out`: the address it runs at and the return addresses of the words it is in,
-up to 64 deep, found with the frame table. `build/l2prof PROGRAM` (tools/l2prof.sl) reports each
+up to 64 deep, found with the frame table. `build/l2prof PROGRAM` (tools/prof/main.sl) reports each
 word's own time and its total (with its callees); `--callers WORD`, `--callees WORD`,
 `--chains` (the busiest words' commonest caller chains), `--tree` (the call tree),
 `--time` (a picture of when the busiest words ran),
@@ -634,7 +634,7 @@ The caches in the home folder have a limit of their own, by the same variable: s
 [What L2 keeps in your home folder](tools.md#what-l2-keeps-in-your-home-folder).
 
 Warnings are told for every file of a program, the ones it imports too, each once. Those
-in l2's own `stdlib/` and `libs/`, the directories beside the compiler (`L2_ROOT`), are left
+in l2's own `stdlib/`, the directory beside the compiler (`L2_ROOT`), are left
 out: they are nothing a program can mend. A program that is itself below that
 directory, as those of l2's repository, is told them all.
 

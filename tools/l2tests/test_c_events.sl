@@ -163,7 +163,7 @@ end
 
 # (3.6 million events and more, nearly all of compile-time calls)
 @timeout 1800000
-test-each "the whole stream of a program with millions of events" ( "tools/lev.sl" ) ( "tests/general/max_stack_test.sl" )
+test-each "the whole stream of a program with millions of events" ( "tools/lev/main.sl" ) ( "tests/general/max_stack_test.sl" )
     let p pn in
         l2s p pn root-path cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
         "--events-stream" cmd_arg "/dev/null" cmd_arg 1700000 cmd_timeout run
@@ -176,7 +176,7 @@ end
 # events of other calls written before, between and after them.
 test "a handler keeps events while the stream is written"
     "import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 word step 1 + end
 word other 2 * end
 word keep
@@ -431,7 +431,7 @@ end
 # recorded in tools/goldens/test_c_events.json.  Timestamps, handle ids,
 # intrinsic flags, sizes of generated code, rewrite.applied's start and
 # end (positions in the parser's own token list) and the positions in
-# other files are left out, so the stdlib's and libs/' changes do not
+# other files are left out, so the stdlib's changes do not
 # change them.
 
 # Removes the object's members whose key is not one of KEYS (separated by

@@ -263,8 +263,8 @@ word main f puti cr 0 end
 end
 
 test "enum.sl's types and compile-time code's kinds"
-    "types" "import enum.sl
-import ct_store.sl
+    "types" "import lang/enum.sl
+import lang/ct_store.sl
 enum Color red green end
 bits Perm r w end
 variant Shape case dot case line a:Color b:Shape end
@@ -303,7 +303,7 @@ Shape pointer ptr 1 -
 Handle distinct int 1 -
 Pair tuple Pair 2 Color,Handle
 " assert-contains
-    "type Color int\nimport enum.sl\nenum Color a b end" "type 'Color' is already defined as int" fails
+    "type Color int\nimport lang/enum.sl\nenum Color a b end" "type 'Color' is already defined as int" fails
 end
 
 test "errors"
@@ -562,7 +562,7 @@ test-each "a C function's integer result fits a kind over int, and is an int els
     ( "0 as Paint paint_next fdin" "'fdin' takes f:Fd, but gets a Paint" )
     ( "\"1\" drop strdup fdin" "'fdin' takes f:Fd, but gets a ptr" )
     let b bn m mn in
-        "cres" "import enum.sl
+        "cres" "import lang/enum.sl
 type Fd int
 type Sock Fd
 type Addr ptr
@@ -714,7 +714,7 @@ word main 1 as User num 1 as Upper num 1 as Item num 0 end
 end
 
 test "outputs, quotations and unknown kinds"
-    "chk" "import quot.sl
+    "chk" "import lang/quot.sl
 type Fd int
 [* | n:int] -> [* | fd:Fd]
 word good as Fd end
@@ -993,7 +993,7 @@ test-each "the words of enum.sl's types have kinds"
     ( "8 Shape.tag drop" "'Shape.tag' takes s:Shape, but gets an int" )
     ( "2.5 Shape.pin 2 Shape.pin.f!" "'Shape.pin.f!' takes x:float, but gets an int" )
     let b bn m mn in
-        "en" "import enum.sl
+        "en" "import lang/enum.sl
 enum Color red green end
 bits Perm r w end
 variant Shape case dot case line a:int b:Color case pin f:float end
@@ -1005,7 +1005,7 @@ end
 
 test-each "a const without a kind stays a literal, also beside an enum's" ( "" ) ( "enum Color red green end\n" )
     let decl:str in
-        "enc" "import enum.sl\nconst BITS 0x7ff0000000000000\n" decl str_cat
+        "enc" "import lang/enum.sl\nconst BITS 0x7ff0000000000000\n" decl str_cat
         "[* | float] -> [* | yes:bool]\nword top? BITS == end\nword main 1.0 top? puti cr 0 end\n" str_cat "-O0" build
         code 0 assert= err "" assert-str=
     end
@@ -1046,7 +1046,7 @@ end
 [*, body:ptr | body_len:int] -> [*]
 word quot-body
     let b bn in
-        "qk" "import quot.sl
+        "qk" "import lang/quot.sl
 import taskgroup.sl
 import threads.sl
 struct Opts
@@ -1106,7 +1106,7 @@ end
 [*, body:ptr | body_len:int] -> [*]
 word code-body
     let b bn in
-        "cg" "import quot.sl
+        "cg" "import lang/quot.sl
 type Row int
 struct Grid
     field cells (sb:ptr row:Row -> sb:ptr)
@@ -1137,7 +1137,7 @@ word same end
 [*, a | b:any] -> [* | a]
 word two drop end
 word bare drop 7 end
-import enum.sl
+import lang/enum.sl
 enum Side left right end
 [*, r:Row | s:Side] -> [* | n:int]
 word side 2drop 1 end
@@ -1198,7 +1198,7 @@ end
 test-each "a comment's brackets say nothing of the code that is taken"
     ( "Calls f [a, -> [ twice." ) ( "Calls it with a [ -> thing, f being [ and ]." )
     let c cn in
-        "un" "import quot.sl\n# " c cn str_cat "\n[* | f:Quot] -> [*]\nword w drop end\nword main q( ) w 0 end\n" str_cat
+        "un" "import lang/quot.sl\n# " c cn str_cat "\n[* | f:Quot] -> [*]\nword w drop end\nword main q( ) w 0 end\n" str_cat
         "-O0 --no-artifact" build
         code 0 assert=
         err "" assert-str=
@@ -1206,7 +1206,7 @@ test-each "a comment's brackets say nothing of the code that is taken"
 end
 
 test "the locals of a word with an error are not the next word's"
-    "hn" "import gvars.sl\nglobal n\n[*] -> [*]\nword w 1 let n in n nosuch-type as nosuch end end\n[*] -> [*]\nword v 1 n+! end\nword main 0 end\n" "-O0 --no-artifact" build
+    "hn" "import lang/gvars.sl\nglobal n\n[*] -> [*]\nword w 1 let n in n nosuch-type as nosuch end end\n[*] -> [*]\nword v 1 n+! end\nword main 0 end\n" "-O0 --no-artifact" build
     err "unknown type 'nosuch'" assert-contains
     err "adds to the local" contains? assert-false
 end
@@ -1230,8 +1230,8 @@ end
 [*, body:ptr | body_len:int] -> [*]
 word small-program
     let b bn in
-        "z" "import gvars.sl
-import mem.sl
+        "z" "import lang/gvars.sl
+import core/mem.sl
 struct P field a int field next P* end
 const NUL 0
 global gh
@@ -1340,7 +1340,7 @@ test-each "where a cell that is too many was left"
     ( "[* | n:int] -> [*]\nword w\n  for i in\n i dup\n puti\n end\nend" " (line 6 leaves it), so what the word leaves" )
     ( "word w\n  q( puti\n 7\n cr ) each_\nend" "the quotation takes 1 cell and leaves 1 (from line 5), but 'each_'" )
     let s sn m mn in
-        "lf" "import quot.sl\n" s sn str_cat "\nword main 0 end\n# Calls f.\n[* | f:(n:int -> )] -> [*]\nword each_ drop end\n" str_cat
+        "lf" "import lang/quot.sl\n" s sn str_cat "\nword main 0 end\n# Calls f.\n[* | f:(n:int -> )] -> [*]\nword each_ drop end\n" str_cat
         "-O0 --no-artifact" build
         err m mn assert-contains
     end
@@ -1363,5 +1363,5 @@ test "a text's address is one of a struct with `as`"
 end
 
 test "q( is the quotation where a local is called q"
-    "qq" "import quot.sl\nword f let q in q( 1 + ) let r in q r qcall end end end\nword main 2 f puti 0 end\n" "" "3" runs
+    "qq" "import lang/quot.sl\nword f let q in q( 1 + ) let r in q r qcall end end end\nword main 2 f puti 0 end\n" "" "3" runs
 end

@@ -9,7 +9,7 @@ import regex.sl
 import float.sl
 import slab.sl
 import hash.sl
-import gvars.sl
+import lang/gvars.sl
 
 # What the stdlib keeps for the running code is each thread's own: many
 # threads at once use int>str and uint>str, list literals, try and throw,

@@ -1,5 +1,5 @@
 import stdlib.sl
-import macro_switch.sl
+import lang/macro_switch.sl
 
 # Between macros-off and macros-on a macro name compiles as a word call.
 macro seven () `7` emit ;

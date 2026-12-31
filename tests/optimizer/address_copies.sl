@@ -2,7 +2,7 @@
 # copy of the word, in which each `call` of the address is a call of the word.
 
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word sq dup * end
 word half 2 / end

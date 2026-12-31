@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
+import core/io.sl
 
 [*, lexemes:any | template:any] -> [* | tokens:any]
 word pc-tokens

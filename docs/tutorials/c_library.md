@@ -278,7 +278,7 @@ is only the effect yet. Write the whole word.
 ```l2 start
 import stdlib.sl
 import str.sl
-import enum.sl
+import lang/enum.sl
 
 enum PortStatus ok not_a_number out_of_range end
 
@@ -313,7 +313,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import enum.sl
+import lang/enum.sl
 
 enum PortStatus ok not_a_number out_of_range end
 
@@ -441,7 +441,7 @@ text of its own. What it kept before has to be freed.
 ```l2 start
 import stdlib.sl
 import str.sl
-import gvars.sl
+import lang/gvars.sl
 
 global kept
 global kept_len
@@ -493,7 +493,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import gvars.sl
+import lang/gvars.sl
 
 global kept
 global kept_len

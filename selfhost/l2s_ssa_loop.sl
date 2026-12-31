@@ -28,7 +28,7 @@
 #
 # A value of the loop is of one of these classes: not changed by it, a number
 # that goes on by the same step, a vector's lane, or a sum's.
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const LV_INV 1
 const LV_LIN 2

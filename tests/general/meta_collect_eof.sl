@@ -1,5 +1,5 @@
 import ../../stdlib/stdlib.sl
-import ../../stdlib/meta.sl
+import ../../stdlib/lang/meta.sl
 
 # meta-collect-until at the end of the input names the stop lexeme and the call.
 

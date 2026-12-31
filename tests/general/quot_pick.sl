@@ -3,7 +3,7 @@
 # reached through qcall's jump).
 
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word main
     5 6

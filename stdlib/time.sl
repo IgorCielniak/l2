@@ -2,8 +2,8 @@ import stdlib.sl
 import math.sl
 import strbuf.sl
 import arr.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.

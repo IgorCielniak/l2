@@ -1,6 +1,6 @@
 import stdlib.sl
 import async.sl
-import gvars.sl
+import lang/gvars.sl
 
 # The async words no other test uses: current_task (the running task),
 # await_readable / await_writable (waiting for a descriptor while other

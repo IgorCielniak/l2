@@ -1,5 +1,5 @@
 # test_lev_fix - the fixes that the compiler's messages know, in lev
-# (tools/lev_fix.sl): g., :fix and :fixall in L2 files without a language
+# (tools/lev/fix.sl): g., :fix and :fixall in L2 files without a language
 # server.  Those of a server are in test_lev.sl, with its fake one.
 
 import ./lev_screen.sl
@@ -44,7 +44,7 @@ test "g.: words of Forth and C, a variable with its import"
     "import stdlib.sl\nword main\n    3 4 = if 5 . then 0\nend\n" "3Gg.:fixall\r:w\r" lev-on
     "import stdlib.sl\nword main\n    3 4 == if 5 puti end 0\nend\n" file=
     "import stdlib.sl\nvariable x\nword main\n    3 for i x +! end 0\nend\n" "2Gg.5Gg.:w\r" lev-on
-    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main\n    3 for i in i x +! end 0\nend\n" file=
+    "import stdlib.sl\nimport lang/gvars.sl\nglobal x\nword main\n    3 for i in i x +! end 0\nend\n" file=
 end
 
 test ":fixall: checked again until nothing certain is left, one change for u"

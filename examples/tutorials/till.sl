@@ -16,8 +16,8 @@
 import stdlib.sl
 import str.sl
 import bufio.sl
-import enum.sl
-import gvars.sl
+import lang/enum.sl
+import lang/gvars.sl
 
 type Cents int
 type Count int

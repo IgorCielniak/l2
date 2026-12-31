@@ -752,7 +752,7 @@ test "--emit-ir writes a compile-only redefinition's own body"
     # (a compile-only word redefined keeps the earlier definition for the
     # program; the one the file wrote is the one --emit-ir prints)
     "import stdlib.sl
-import control.sl
+import core/control.sl
 word else
     \"word\" \"else-taken\" ct-op-emit
 end

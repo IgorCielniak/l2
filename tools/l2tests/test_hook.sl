@@ -6,8 +6,8 @@
 import ./support.sl
 
 const HEAD "import stdlib.sl
-import quot.sl
-import hook.sl
+import lang/quot.sl
+import lang/hook.sl
 type Fd int
 struct P field x i32 end
 struct Q field x i32 end
@@ -116,7 +116,7 @@ word main 7 a 0 end
     out "5\n6\n" assert-contains
     "ct" scratch-path cmd_new run
     out "7\n" assert-str=
-    l2s "--repl" cmd_arg "import hook.sl
+    l2s "--repl" cmd_arg "import lang/hook.sl
 [* | n:int] -> [*]
 hook r &show
 word show 60 putc puti 62 putc end

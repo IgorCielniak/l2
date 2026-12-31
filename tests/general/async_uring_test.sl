@@ -2,11 +2,11 @@
 # prints is the same where the kernel gives no ring.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
 import str.sl
 import hma.sl
-import quot.sl
+import lang/quot.sl
 import except.sl
 import net.sl
 import process.sl

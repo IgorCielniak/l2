@@ -15,9 +15,9 @@
 
 import stdlib.sl
 import hma.sl
-import mem.sl
-import short_circuit.sl
-import is.sl
+import core/mem.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const __BIG_BASE 1000000000
 

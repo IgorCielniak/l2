@@ -585,9 +585,9 @@ end
 # out the same and the compiler leaves the file as it is.
 test "the l2 script builds the driver once"
     "cp" cmd_new "l2" root-path cmd_arg "." scratch-path cmd_arg run ok
-    "mkdir -p selfhost build tools libs
-echo > tools/l2.sl
-echo > libs/l2editor.sl
+    "mkdir -p selfhost build tools/l2
+echo > tools/l2/main.sl
+echo > tools/l2/editor.sl
 printf '#!/bin/sh\\necho built >> log\\n' > selfhost/l2s
 printf '#!/bin/sh\\necho driver\\n' > build/l2
 chmod +x selfhost/l2s build/l2
@@ -778,10 +778,10 @@ test "the l2 entry point's compiler"
     code 0 assert!= err "unknown option --theris (did you mean --theirs?)" assert-contains
 end
 
-# The l2 commands: those tools/l2.sl registers.
+# The l2 commands: those tools/l2/main.sl registers.
 [*] -> [* | names:ptr]
 word commands
-    strlist_new "tools/l2.sl" root-path file_read assert-true lines
+    strlist_new "tools/l2/main.sl" root-path file_read assert-true lines
     let names ls in
         ls strlist_len for i in
             ls i strlist_get
@@ -863,10 +863,10 @@ test "each l2 command has a help and refuses an unknown option"
     "ls none proj" sh-ok out "none:\n\nproj:\nproject.sl\n" assert-str=
 end
 
-# (the tool's source is tools/migrate.sl)
+# (the tool's source is tools/migrate/main.sl)
 test "l2 migrate builds its tool when the tree has none"
     require-l2s
-    "R=" root str_cat "; mkdir tree tree/build && ln -s $R/stdlib $R/libs $R/selfhost $R/tools tree && cp $R/build/l2 tree/build && tree/build/l2 migrate --list-rules" str_cat sh-ok
+    "R=" root str_cat "; mkdir tree tree/build && ln -s $R/stdlib $R/selfhost $R/tools tree && cp $R/build/l2 tree/build && tree/build/l2 migrate --list-rules" str_cat sh-ok
     out "bytes: " assert-contains
     "ls tree/build/l2migrate" sh-ok
 end

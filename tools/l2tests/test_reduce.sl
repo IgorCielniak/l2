@@ -1,15 +1,15 @@
-# `l2 reduce` (tools/l2reduce.sl, built by selfhost/l2s): each question on a
+# `l2 reduce` (tools/reduce/main.sl, built by selfhost/l2s): each question on a
 # program that fails in that way, what a cut program must not do (change
 # files, reach other processes), what is said when the program does not
 # fail or not each time, the same result with any --jobs, an interrupted run;
-# and libs/l2reduce.sl alone, asked about the text only.
+# and tools/reduce/smaller.sl alone, asked about the text only.
 #
 # Where the system gives a program no view of its own (a container may refuse
 # it), the programs run with --unsafe: they do no harm.
 
 import ./tools_support.sl
 import fmt.sl
-import ../../libs/l2reduce.sl
+import ../reduce/smaller.sl
 
 global g_tool       # the tool (a path), built by before-all
 global g_tool_n
@@ -21,11 +21,11 @@ before-all
     "selfhost/l2s" root-path exists? not if ret end
     # (it looks for the compiler as from build/)
     "build" mkdir-scratch 2drop "selfhost" mkdir-scratch 2drop "selfhost/l2s" root-path "selfhost/l2s" symlink
-    "stdlib" root-path "stdlib" symlink "libs" root-path "libs" symlink
+    "stdlib" root-path "stdlib" symlink
     "build/l2reduce" scratch-path str_copy g_tool_n! g_tool!
-    root "selfhost/l2s" root-path _sup_command "tools/l2reduce.sl" root-path cmd_arg "--no-cache" cmd_arg
+    root "selfhost/l2s" root-path _sup_command "tools/reduce/main.sl" root-path cmd_arg "--no-cache" cmd_arg
     "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg 300000 cmd_timeout run
-    code if "building tools/l2reduce.sl failed:\n" err str_cat eputs end
+    code if "building tools/reduce/main.sl failed:\n" err str_cat eputs end
     "any.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
     g_tool @ g_tool_n @ " any.sl -- true" str_cat sh
     err "--unsafe" contains? if "--unsafe " g_free_n! g_free! end
@@ -146,7 +146,7 @@ test "a command, and what it is given"
     "-- 'grep -q needle {} && grep -q main {}'" reduce
     code 0 assert= out rd_tokens 4 < assert-true
     # (its input, its arguments, the result in a file)
-    "import gvars.sl\nsized_global room 16\nword main 1 argv@ dup strlen puts 0 room 5 syscall.read puti 0 @ end\n" program
+    "import lang/gvars.sl\nsized_global room 16\nword main 1 argv@ dup strlen puts 0 room 5 syscall.read puti 0 @ end\n" program
     "in" "12345" write-scratch 2drop
     "--crash --stdin in -o small.sl -- arg" reduce
     code 0 assert= out "" assert-str= err "SIGSEGV" assert-contains

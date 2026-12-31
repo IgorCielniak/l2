@@ -21,7 +21,7 @@ import stdlib.sl
 import dyn_arr.sl
 import fmt.sl
 import gen.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 const FIRST_PRIMES 25

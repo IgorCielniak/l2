@@ -13,7 +13,7 @@ import process.sl
 import taskgroup.sl
 import async.sl
 import time.sl
-import quot.sl
+import lang/quot.sl
 import async_process.sl
 
 [* | text:str] -> [* | cmd:ptr]

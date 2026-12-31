@@ -1,6 +1,6 @@
-# The HTTP server (libs/http_server.sl), asked over real connections.
+# The HTTP server (stdlib/web/server.sl), asked over real connections.
 import stdlib.sl
-import libs/http_server.sl
+import web/server.sl
 import process.sl
 import test.sl
 

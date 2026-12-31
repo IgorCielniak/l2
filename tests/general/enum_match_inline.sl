@@ -2,7 +2,7 @@
 # `end`s close no match, its own match is checked where it is written, and
 # only the last match here has a member left out.
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Hue red green blue end
 variant Shape case circle r:int case rect w:int h:int end

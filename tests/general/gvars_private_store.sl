@@ -1,7 +1,7 @@
 # A private global's NAME!, NAME+! and NAME-! (a __ name, and one in a private
 # block) are its file's words too.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global __hits
 

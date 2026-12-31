@@ -40,8 +40,8 @@ import stdlib.sl
 import hashmap.sl
 import hma.sl
 import hash.sl
-import quot.sl
-import short_circuit.sl
+import lang/quot.sl
+import lang/short_circuit.sl
 
 # ── Integer sets ──────────────────────────────────────────────
 

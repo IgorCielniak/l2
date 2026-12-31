@@ -7,9 +7,9 @@
 # condition with an if in it: elif takes the first if for its own.  So is
 # `else if`, whose condition is already on the stack.
 
-import ../../core.sl
-import ../../tree.sl
-import short_circuit.sl
+import ../../core/core.sl
+import ../../lang/tree.sl
+import ../../lang/short_circuit.sl
 
 [* | defs:any] -> [*]
 word run

@@ -81,8 +81,8 @@ import hashmap.sl
 import hash.sl
 import fs.sl
 import errno.sl
-import ct_store.sl
-import short_circuit.sl
+import lang/ct_store.sl
+import lang/short_circuit.sl
 
 # A block being built (rel_new).
 type RelBlock ptr

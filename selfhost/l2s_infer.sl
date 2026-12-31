@@ -7,7 +7,7 @@
 # the bits from 32 on; with bit 48 a sum it is in, a second input of the sum in
 # the bits from 40 on.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global kx-on            # the rounds are made
 global kx-tab           # by word: what the round found (0: nothing)
 global kx-level         # how sure a kind must be to be used by the next round

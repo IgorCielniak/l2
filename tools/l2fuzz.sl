@@ -5,7 +5,7 @@
 #
 # It builds the program with stdlib/plugins/fuzz.sl and the checks of the
 # memory and the stack, runs it and removes it.  stdlib/fuzz.sl is what
-# runs the word, stdlib/values.sl what makes the values.
+# runs the word, stdlib/lang/values.sl what makes the values.
 
 import stdlib.sl
 import str.sl
@@ -13,7 +13,7 @@ import strbuf.sl
 import fs.sl
 import process.sl
 import errno.sl
-import is.sl
+import lang/is.sl
 
 [*] -> [*, addr:ptr | len:int]
 word usage

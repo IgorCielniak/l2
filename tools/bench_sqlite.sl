@@ -1,4 +1,4 @@
-# stdlib/sqlite.sl and sqlite_write.sl against SQLite's own library: the
+# stdlib/sqlite/sqlite.sl and sqlite/write.sl against SQLite's own library: the
 # same work on the same files, by tools/bench/sqlite_speed.sl (L2) and
 # tools/bench/c/sqlite_speed.c (prepared statements, built with cc -O2).
 #
@@ -20,7 +20,7 @@
 # SQLite's integrity_check; else the run fails.
 #
 # The cases q-... are SELECTs over a million rows with an index: SQLite's
-# prepared, L2's by the database viewer's libs/sqlite_select.sl, which keeps the
+# prepared, L2's by the database viewer's sqlite/select.sl, which keeps the
 # answer in memory; both read each value of it.
 #
 # Needs cc and libsqlite3.so.0 (its header is not needed).
@@ -30,7 +30,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import fs.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 import argparse.sl
 import json.sl
@@ -163,12 +163,12 @@ end
 word print-import
     DIR "/none.sl" str_cat DIR "/uses.sl" str_cat let none:str uses:str in
         none "import stdlib.sl\nword main 0 end\n" file_write ignore
-        uses "import stdlib.sl\nimport sqlite_write.sl\nword main \"x.db\" sq_open let db:Sqlite in db \"t\" sq_rows sq-each a:int in a puti cr end db sq_close end 0 end\n" file_write ignore
+        uses "import stdlib.sl\nimport sqlite/write.sl\nword main \"x.db\" sq_open let db:Sqlite in db \"t\" sq_rows sq-each a:int in a puti cr end db sq_close end 0 end\n" file_write ignore
         none compile-us uses compile-us let a b in
             uses DIR "selfhost/l2s -O3 --no-cache %s -o %s/uses" sprintf must-run str_free
             DIR "/uses" str_cat let p:str in
                 "" puts
-                b a - ms p file_size int>float 1024.0 f/ "import sqlite_write.sl: %.0f ms more to compile; a program that prints a table: %.0f KB\n" printf
+                b a - ms p file_size int>float 1024.0 f/ "import sqlite/write.sl: %.0f ms more to compile; a program that prints a table: %.0f KB\n" printf
             end
         end
     end

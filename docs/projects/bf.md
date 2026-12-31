@@ -39,7 +39,7 @@ number. `+` is `Op.add` with 1, `-` is `Op.add` with -1. So there are fewer kind
 ```l2 start
 import stdlib.sl
 import dyn_arr.sl
-import enum.sl
+import lang/enum.sl
 
 # The kinds of operations, and what the argument is.
 enum Op

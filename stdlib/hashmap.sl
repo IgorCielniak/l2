@@ -20,11 +20,11 @@
 # and tombstones together exceed it, the map is rebuilt at its size (the
 # probe needs an empty slot to stop at).
 
-import mem.sl
+import core/mem.sl
 import blk.sl
 import math.sl
-import quot.sl
-import maptype.sl
+import lang/quot.sl
+import lang/maptype.sl
 
 # ── Hash function ─────────────────────────────────────────────
 

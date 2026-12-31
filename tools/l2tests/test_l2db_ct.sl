@@ -1,4 +1,4 @@
-# test_l2db_ct - compile-time code in the debugger (tools/l2db_ct.sl, l2 db
+# test_l2db_ct - compile-time code in the debugger (tools/db/compile_time.sl, l2 db
 # --ct, on l2s --ct-control): breakpoints on macros, compile-time words and
 # lines, steps, the stacks, locals, expressions, what is read and emitted;
 # macros of text step by step; template.sl's and enum.sl's words; an error
@@ -136,8 +136,8 @@ test "a macro of text: its expansion token by token, another in it, over it, out
 end
 
 const TYPES "import stdlib.sl
-import template.sl
-import enum.sl
+import lang/template.sl
+import lang/enum.sl
 
 variant Shape
     case circle r
@@ -168,10 +168,10 @@ end
 test "template.sl's make, enum.sl's variant and match: their code, the text they make"
     TYPES "step\nwhere\nb make\nc\nwhere\nfinish\ntext\nb _en-at-match\nc\nwhere\nq\n" stepped
     out "(l2db) variant at " assert-contains
-    out "stdlib/enum.sl:" assert-contains
+    out "stdlib/lang/enum.sl:" assert-contains
     out "reading `variant` at p.sl:5\n5\tvariant Shape\n\t^\n" assert-contains
     out "Breakpoint 1, make at " assert-contains
-    out "stdlib/template.sl:" assert-contains
+    out "stdlib/lang/template.sl:" assert-contains
     out "reading `make` at p.sl:15\n15\tmake TwoInts Twice(int)\n" assert-contains
     out "    | word TwoInts.of dup int.add end\n" assert-contains
     out "Breakpoint 2, _en-at-match at " assert-contains

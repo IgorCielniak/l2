@@ -1369,55 +1369,55 @@
  },
  "test_ct_reflection.InfixTests.test_empty_and_errors#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new fn-infix>postfix list-length 0 == static-assert\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check\nlist-new fn-infix>postfix list-length 0 == static-assert\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_empty_and_errors#2": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"(\" list-append \"a\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check\nlist-new \"(\" list-append \"a\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_empty_and_errors#3": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"a\" list-append \")\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check\nlist-new \"a\" list-append \")\" list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_empty_and_errors#4": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check\nlist-new \"a\" list-append 3 list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check\nlist-new \"a\" list-append 3 list-append fn-infix>postfix drop\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_no_grammar_validation#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"+\" list-append \"+\" list-append \"a\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check list-new \"+\" list-append \"+\" list-append \"a\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"+\" list-append \"b\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check list-new \"a\" list-append \"+\" list-append \"b\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#2": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"(\" list-append \"a\" list-append \"+\" list-append \"b\" list-append \")\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check list-new \"(\" list-append \"a\" list-append \"+\" list-append \"b\" list-append \")\" list-append \"*\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#3": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"-\" list-append \"b\" list-append \"-\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check list-new \"a\" list-append \"-\" list-append \"b\" list-append \"-\" list-append \"c\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#4": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport libs/fn.sl\nword check list-new \"a\" list-append \"/\" list-append \"b\" list-append \"%\" list-append \"c\" list-append \"+\" list-append \"d\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport lang/fn.sl\nword check list-new \"a\" list-append \"/\" list-append \"b\" list-append \"%\" list-append \"c\" list-append \"+\" list-append \"d\" list-append fn-infix>postfix \" \" string-join ct-diagnostic-note end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
@@ -1441,7 +1441,7 @@
  },
  "test_ct_reflection.SourceTests.test_ct_lookup_follows_the_selected_candidate#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nimport stdlib/meta.sl\nword pick 1 end\npriority 3 word pick 3 end\npriority 3 word pick 33 end\npriority 1 word pick 2 end\nword check\n  \"pick\" meta-runtime-get-source\n  over \"33\" string-contains? static-assert\n  swap string-utf8-length == static-assert\n  \"missing\" meta-runtime-get-source 0 == static-assert \"\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nimport stdlib/lang/meta.sl\nword pick 1 end\npriority 3 word pick 3 end\npriority 3 word pick 33 end\npriority 1 word pick 2 end\nword check\n  \"pick\" meta-runtime-get-source\n  over \"33\" string-contains? static-assert\n  swap string-utf8-length == static-assert\n  \"missing\" meta-runtime-get-source 0 == static-assert \"\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },

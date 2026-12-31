@@ -1,5 +1,5 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
+import core/io.sl
 
 :asm mem-slot {
     lea rax, [rel core_slot]

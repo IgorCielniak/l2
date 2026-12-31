@@ -1,5 +1,5 @@
 # test_lev_extract - the code selected made a word of its own in lev
-# (tools/lev_extract.sl: gx, :extract), without a terminal: the file the
+# (tools/lev/extract.sl: gx, :extract), without a terminal: the file the
 # keys leave and the screen.  What can be extracted, and how, is
 # test_extract.sl's.
 

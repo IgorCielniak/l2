@@ -1,5 +1,5 @@
 # format.sl: the errors of a format, the kinds of its fields' words, what a
-# fixed one costs, and ELF files read as libs/elf.sl reads them.
+# fixed one costs, and ELF files read as stdlib/elf.sl reads them.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_format.sl
 
@@ -8,7 +8,7 @@ import regex.sl
 
 const HEAD "import stdlib.sl
 import hash.sl
-import enum.sl
+import lang/enum.sl
 import format.sl
 enum C a b end
 format P field x u8 field c u8:C end
@@ -134,9 +134,9 @@ test-each "a fixed format's field costs what a struct's does"
     end
 end
 
-test "ELF files as libs/elf.sl reads them"
+test "ELF files as stdlib/elf.sl reads them"
     "e" "import fs.sl
-import \"" "libs/elf.sl" root-path str_cat "\"\nimport \"" str_cat "libs/formats.sl" root-path str_cat "\"
+import \"" "stdlib/elf.sl" root-path str_cat "\"\nimport \"" str_cat "stdlib/formats.sl" root-path str_cat "\"
 # How many sections and symbols are the same in both.
 [*, elf:ptr, a:ptr | f:ElfFile] -> [*]
 word same

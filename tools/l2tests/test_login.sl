@@ -4,10 +4,10 @@
 #   tools/l2tests/run.sh tools/l2tests/test_login.sl
 
 import ./support.sl
-import libs/login.sl
-import libs/component.sl
+import web/login.sl
+import web/component.sl
 import arena.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 import password.sl
 

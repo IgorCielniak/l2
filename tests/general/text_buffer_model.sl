@@ -7,9 +7,9 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
-import gvars.sl
+import lang/gvars.sl
 import rand.sl
-import libs/text.sl
+import text.sl
 
 global rng
 global model

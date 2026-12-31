@@ -4,7 +4,7 @@
 #
 # (l2s finds it as plugins/lint/documented.sl in the working directory.)
 
-import core.sl
+import core/core.sl
 
 # A warning at each word without an effect; main needs none, and what a macro
 # made has no line of its own.

@@ -1,5 +1,5 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
+import core/io.sl
 
 # eputs writes the string and its newline to stderr; stdout gets nothing.
 word main

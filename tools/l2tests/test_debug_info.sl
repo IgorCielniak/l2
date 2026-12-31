@@ -220,7 +220,7 @@ end
 # (a branch and a loop, whose blocks have labels, and an :asm word with
 # two of its own)
 const BLOCKS "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 [*, n:int:rax | m:any:rcx] -> [* | r:any:rax]
 :asm spin {
 .again:
@@ -750,7 +750,7 @@ test-each "gdb prints a struct a local has the address of" ( "" ) ( "--backend n
 end
 
 const TYPED "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 enum Color red green 5 blue end
 bits Perm r w x end
 variant Shape case dot case rect w:int h:float c:Color end

@@ -38,7 +38,7 @@ import str.sl
 import strbuf.sl
 import hma.sl
 import except.sl
-import enum.sl
+import lang/enum.sl
 import fs.sl
 import process.sl
 struct Point field x i32 field y i32 field name ptr field name_len i64 end
@@ -382,7 +382,7 @@ word out2 bw_stdout \"ac\" bw_write drop end
 word file1 \"/dev/null\" O_RDONLY 0 open_file hits! end
 word main 0 end
 " write-scratch 2drop
-    "cells.sl" "import core.sl\nimport gvars.sl\nglobal __priv\nword bump 1 __priv+! end\n" write-scratch 2drop
+    "cells.sl" "import core/core.sl\nimport lang/gvars.sl\nglobal __priv\nword bump 1 __priv+! end\n" write-scratch 2drop
 end
 
 test-each "--same compares the globals"
@@ -446,7 +446,7 @@ test "--save writes a test that fails until the bug is gone"
 flags \"--check-memory=full\"
 
 import test.sl
-import values.sl
+import lang/values.sl
 import ../bugs.sl
 
 test \"after_free: an input l2 fuzz found\"

@@ -3,7 +3,7 @@
 # them, checks what must hold (what is written reads back, an order, the same
 # as a simpler way) and frees it.
 #
-#   l2 fuzz tools/l2tests/fuzz_stdlib.sl fuzz_json --leaks -I libs
+#   l2 fuzz tools/l2tests/fuzz_stdlib.sl fuzz_json --leaks
 #
 # test_stdlib_fuzz.sl runs all of them.
 
@@ -29,7 +29,7 @@ import diff.sl
 import fs.sl
 import hma.sl
 import bufio.sl
-import libs/http.sl
+import web/client.sl
 import dns.sl
 import float.sl
 import sortedmap.sl
@@ -43,8 +43,8 @@ import dyn_arr.sl
 import intern.sl
 import argparse.sl
 import linedit.sl
-import vt.sl
-import l2fmt.sl
+import tui/vt.sl
+import ../fmt/layout.sl
 import text.sl
 import inotify.sl
 

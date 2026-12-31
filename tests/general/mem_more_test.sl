@@ -7,7 +7,7 @@
 # unlimited included: the estimate ends at the stack pointer and starts
 # the soft limit below it, or at 0).  No address is printed.
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 
 word dumps
     24 alloc

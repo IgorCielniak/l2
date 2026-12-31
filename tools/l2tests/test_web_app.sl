@@ -5,7 +5,7 @@
 
 import ./support.sl
 import fmt.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 import net.sl
 import time.sl

@@ -527,7 +527,7 @@ and when it is given an argument only 4 without a pause. Then start it yourself:
 `l2 run FILE`, with the file you see beside this.
 
 ```l2 start
-import linux.sl
+import core/linux.sl
 import poll.sl
 import process.sl
 import signalfd.sl

@@ -1,7 +1,7 @@
 # The code of a word's copy for a known quotation (see quotation_copies.sl).
 
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 [* | int] -> [* | y:int]
 word inc3 3 + end noinline

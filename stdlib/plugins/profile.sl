@@ -6,7 +6,7 @@
 # Each millisecond of the program's CPU time (a SIGPROF timer), l2prof.out
 # gets the address the program runs at and those of the words it was called
 # from, 64 at most, read through the frame table the compiler makes for it
-# (ct-program-frame-table: the reference has its form).  tools/l2prof.sl
+# (ct-program-frame-table: the reference has its form).  tools/prof/main.sl
 # has the form of the file.
 #
 # The start is put in the program with ct-program-at-start, so a plugin of

@@ -38,7 +38,7 @@ number began.
 import stdlib.sl
 import hashmap.sl
 import intern.sl
-import is.sl
+import lang/is.sl
 import math.sl
 import str.sl
 

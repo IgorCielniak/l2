@@ -1,5 +1,5 @@
 # The language's modifiers (inline, priority, noinline, must-use, ...) as a library names
-# them: stdlib/modifier_words.sl, whose text is read before a program (bw-load).
+# them: stdlib/core/modifier_words.sl, whose text is read before a program (bw-load).
 #
 #   modifier-word NAME [before [NEXT...] | after] sets FLAG... ;
 #   modifier-word NAME before number priority ;

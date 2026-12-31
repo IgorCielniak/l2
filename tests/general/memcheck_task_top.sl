@@ -3,8 +3,8 @@
 # the walk through the callers of what is freed there ends at the top of the
 # task's native stack, also when nothing readable is above.
 import stdlib.sl
-import linux.sl
-import quot.sl
+import core/linux.sl
+import lang/quot.sl
 import async.sl
 import taskgroup.sl
 

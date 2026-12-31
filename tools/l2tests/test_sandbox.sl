@@ -16,7 +16,7 @@ import errno.sl
 import except.sl
 import net.sl
 import pty.sl
-import quot.sl
+import lang/quot.sl
 import sandbox.sl
 import taskgroup.sl
 import threads.sl

@@ -1,5 +1,5 @@
 # test_l2db_rthreads - recording programs with several threads
-# (tools/l2db_rthreads.sl): a queue, a lock, threads that wait and sleep,
+# (tools/db/record_threads.sl): a queue, a lock, threads that wait and sleep,
 # signals; the history of a value that several threads write; every state the
 # same again, backwards and forward; a thread's own steps back over what others
 # did; what the kernel writes while others run; Ctrl-C while all wait; the
@@ -17,7 +17,7 @@ import net.sl
 global g_rng
 
 const QUEUE "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 global line
 global sum
@@ -43,7 +43,7 @@ end
 "
 
 const LOCKS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 global safe
 global lock
@@ -73,7 +73,7 @@ end
 "
 
 const MIX "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 import rand.sl
@@ -248,7 +248,7 @@ end
 
 test "a pipe one thread reads while another looks at the buffer: the kernel writes when it is the reader's turn"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 global ends
@@ -422,7 +422,7 @@ end
 
 test "threads that sleep, and a timer's signal that any of them gets"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 import process.sl
@@ -453,7 +453,7 @@ end
 
 test "a thread that waits for another's word in memory only: its turn ends"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 global flag
 global n

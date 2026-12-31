@@ -1,6 +1,6 @@
 # Writes the man pages: l2s(1) from l2s's option table (selfhost/l2s
 # --help) and l2(1) from the l2 driver's usage text (build/l2 --help,
-# tools/l2.sl).
+# tools/l2/main.sl).
 #
 #   build/gen_man [OUT_DIR]      # default build/man (./build.sh man)
 
@@ -11,8 +11,8 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import regex.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 global gm_root
 global gm_root_n

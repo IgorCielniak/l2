@@ -14,7 +14,7 @@
 #       b l2_build_free
 #   end
 #
-# These are libs/l2.h's functions of the same names.  They need the library
+# These are bindings/l2.h's functions of the same names.  They need the library
 # with l2s's whole command line: l2s links a program that uses them with
 # build/libl2s.so, which it then loads from there; with
 # L2S_LIB=build/libl2s-full.a (./build.sh libl2s-full builds it) the program holds
@@ -25,7 +25,7 @@
 # this program's rights.  One compile at a time: l2_build_run waits for it,
 # and evals and builds of other threads wait too.
 
-import core.sl
+import core/core.sl
 
 # A diagnostic.  Its strings are C strings that stay until the build's next
 # run or its end.

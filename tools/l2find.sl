@@ -16,9 +16,9 @@ import hash.sl
 import process.sl
 import errno.sl
 import float.sl
-import ../libs/l2cache.sl
-import short_circuit.sl
-import is.sl
+import shared/cache.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 [*] -> [*, addr:ptr | len:int]
 word usage

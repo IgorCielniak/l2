@@ -53,7 +53,7 @@ import strbuf.sl
 import fs.sl
 import time.sl
 import arr.sl
-import is.sl
+import lang/is.sl
 
 const SIGHUP 1
 const SIGINT 2

@@ -42,7 +42,7 @@
 #   [br + 40]  state: 0 open, 1 end of input, or a negative errno
 
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  Writer

@@ -285,7 +285,7 @@ a reader does it for lines.
 ## A web server
 
 An HTTP request is text: a line `POST / HTTP/1.1`, some headers, an empty line and perhaps
-a body. `http.sl` reads one and writes the answer:
+a body. `web/client.sl` reads one and writes the answer:
 
 | Word | Effect |
 |---|---|
@@ -435,7 +435,7 @@ nothing. The request's memory is freed already.
 ```l2 start
 import stdlib.sl
 import net.sl
-import libs/http.sl
+import web/client.sl
 
 [* | fd:Fd] -> [*]
 word answer-one
@@ -491,7 +491,7 @@ end
 ```l2 solution
 import stdlib.sl
 import net.sl
-import libs/http.sl
+import web/client.sl
 
 [* | fd:Fd] -> [*]
 word answer-one
@@ -550,7 +550,7 @@ status is not 200, it shall leave an empty one.
 
 ```l2 start
 import stdlib.sl
-import libs/http.sl
+import web/client.sl
 import str.sl
 
 [* | url:str] -> [* | text:str]
@@ -619,7 +619,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import libs/http.sl
+import web/client.sl
 import str.sl
 
 [* | url:str] -> [* | text:str]

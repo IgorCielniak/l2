@@ -4,7 +4,7 @@
 # match warns once, however often it is used, and inline words defined
 # before and after matches on enums are used as any other.
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Color red green blue end
 

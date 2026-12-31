@@ -4,10 +4,10 @@
 
 import stdlib.sl
 import time.sl
-import linux.sl
+import core/linux.sl
 import net.sl
 import except.sl
-import quot.sl
+import lang/quot.sl
 import taskgroup.sl
 import async_uring.sl
 

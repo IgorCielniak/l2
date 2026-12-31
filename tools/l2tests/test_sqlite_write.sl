@@ -1,4 +1,4 @@
-# sqlite_write.sl: rows, tables and indexes, what is refused, transactions
+# sqlite/write.sl: rows, tables and indexes, what is refused, transactions
 # and locks; the program stopped, the power cut and the disk full at every
 # write of a commit; and, where sqlite3 is installed, random changes made by
 # both, and both at work on one file.
@@ -7,8 +7,8 @@
 
 import ./support.sl
 import ./sqlite_support.sl
-import sqlite_write.sl
-import short_circuit.sl
+import sqlite/write.sl
+import lang/short_circuit.sl
 
 [*] -> [*]
 word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end

@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import except.sl
 import gen.sl
 import async.sl

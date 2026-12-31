@@ -1,4 +1,4 @@
-# test_l2db_order - `record order SEED` of l2db (tools/l2db_rthreads.sl): a
+# test_l2db_order - `record order SEED` of l2db (tools/db/record_threads.sl): a
 # random number says which thread goes on, at system calls and at locks and
 # atomic words.  A lost wakeup, locks taken in two orders and a program that ends before its threads are found, and can be gone
 # back in; the same seed gives the same order; what is a deadlock and what is not.
@@ -7,8 +7,8 @@ import ./tools_support.sl
 import ./record_support.sl
 
 const HEAD "import stdlib.sl
-import gvars.sl
-import linux.sl
+import lang/gvars.sl
+import core/linux.sl
 import threads.sl
 import time.sl
 import fault.sl

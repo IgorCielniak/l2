@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
+import core/io.sl
 
 word target
     "via word ptr\n" puts

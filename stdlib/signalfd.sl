@@ -12,7 +12,7 @@
 # Errors are negative errnos.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 
 const SFD_NONBLOCK 2048
 const SFD_CLOEXEC 524288

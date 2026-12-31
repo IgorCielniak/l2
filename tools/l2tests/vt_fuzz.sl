@@ -1,5 +1,5 @@
 # Random streams of valid, broken and cut escape sequences through
-# libs/vt.sl, with other sizes between them: what test_vt.sl runs under
+# stdlib/tui/vt.sl, with other sizes between them: what test_vt.sl runs under
 # --check-memory=full.
 #
 #   vt_fuzz SEED RUNS
@@ -10,14 +10,14 @@
 # it may be at most.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import rand.sl
 import str.sl
 import strbuf.sl
 import process.sl
 import unicode.sl
-import ../../libs/vt.sl
-import short_circuit.sl
+import tui/vt.sl
+import lang/short_circuit.sl
 
 global g_seed
 global g_rng                    # the generator of this run

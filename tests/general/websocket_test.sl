@@ -1,4 +1,4 @@
-# WebSockets (libs/websocket.sl) over real connections: a client that sends frames as it likes.
+# WebSockets (stdlib/web/websocket.sl) over real connections: a client that sends frames as it likes.
 #
 # What it sends is written so, with ';' between the frames:
 #
@@ -11,11 +11,11 @@
 # and what comes back: `1=abc` the kind and the text (`1*70000` of a long one of 'x'), `8=1000 why`
 # a goodbye, `closed`.
 import stdlib.sl
-import libs/http_server.sl
-import libs/websocket.sl
+import web/server.sl
+import web/websocket.sl
 import encoding.sl
 import process.sl
-import quot.sl
+import lang/quot.sl
 import taskgroup.sl
 import test.sl
 

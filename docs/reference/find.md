@@ -116,7 +116,7 @@ A word is tried only when it can do no harm. This is decided before anything run
   touches files, processes, signals, sockets, the terminal or the clock is tried.
 - What cannot be followed counts as harmful: a call of an address or a quotation that the
   compiler does not know, a function of C. These are the rules of
-  [`never`](modifiers.md#promises-neversl).
+  [`never`](modifiers.md#promises-langneversl).
 - Words that free memory, or read the arguments and the environment, are left out.
 
 `l2 find --words` lists the words that are tried.
@@ -176,7 +176,7 @@ caches take [more than their limit](../tools.md#what-l2-keeps-in-your-home-folde
 
 The search goes from the values of the examples, one word at a time. The values a program
 leaves are kept once, with the simplest program that leaves them. In the last place every word
-is tried, before it only the words of `core.sl`, `math.sl`, `str.sl`, `float.sl`, `arr.sl` and
+is tried, before it only the words of `core/core.sl`, `math.sl`, `str.sl`, `float.sl`, `arr.sl` and
 `unicode.sl`, your own, some numbers (0, 1, 2, 10 ...) and texts, and `dup`, `swap`, `drop`,
 `over`, `nip`, `rot` and `-rot`.
 

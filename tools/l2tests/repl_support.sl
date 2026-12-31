@@ -2,7 +2,7 @@
 
 import ./tools_support.sl
 import time.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # A REPL that reads the input from a pipe (its output is `out`).
 [*, input:ptr | input_len:int] -> [*]
@@ -47,7 +47,7 @@ word rand-line
             [10] => "drop"
             [11] => "struct S field a" n int>s str_cat " int field b int end S.size" str_cat
             [12] => "macro w" a int>s str_cat " " str_cat n int>s str_cat " " str_cat n int>s str_cat " + ;" str_cat
-            [13] => "import enum.sl"
+            [13] => "import lang/enum.sl"
             [14] => "enum E e" n int>s str_cat " f end E.f" str_cat
             [15] => "word rule list-new \"zz\" list-append list-new \"" n int>s str_cat "\" list-append ct-rewrite-add-grammar drop end compile-time rule" str_cat
             [16] => "zz"

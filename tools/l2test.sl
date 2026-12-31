@@ -7,7 +7,7 @@
 #   tools/l2tests/run.sh tools/l2test.sl
 #
 # The summary ends with the run's time; --durations N lists
-# the slowest cases.  tools/matrix.sl runs the corpus with it in each
+# the slowest cases.  tools/matrix/main.sl runs the corpus with it in each
 # mode (--ct-run-main, --script, --leak-check, --flags, --libl2,
 # L2_CHECK_RSTACK=1, L2_BACKEND=nasm), for l2s.
 #
@@ -43,9 +43,9 @@ import time.sl
 import termios.sl
 import threads.sl
 import argparse.sl
-import enum.sl
-import short_circuit.sl
-import is.sl
+import lang/enum.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  Strings
@@ -2761,7 +2761,7 @@ global g_l2_failuren
 # missing one counts for nothing).
 [*] -> [* | ns:int]
 word l2s-newest
-    g_root @ g_rootn @ "libs/l2cache.sl" path_join file_mtime_ns 0 max
+    g_root @ g_rootn @ "tools/shared/cache.sl" path_join file_mtime_ns 0 max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost" path_join 2dup listdir let dir:str dl in
         defer dir str_free end
@@ -3013,7 +3013,7 @@ word declare-options
     "examples-dir" 0 "directory of examples to compile (default examples)" ap_option
     "no-compile-examples" 0 "leave out examples and documentation examples" ap_flag
     "run-example" 0 "run the examples matching PAT, not only compile them" ap_option
-    "affected" 0 "run only the cases whose source is in FILE, a path below the root in each line (matrix.sl --changed)" ap_option
+    "affected" 0 "run only the cases whose source is in FILE, a path below the root in each line (tools/matrix/main.sl --changed)" ap_option
     "extra" 0 "another .sl file or directory of cases" ap_option
     "ct-run-main" 0 "run each case's main at compile time" ap_flag
     "script" 0 "compile cases with --script (main at compile time, no program)" ap_flag

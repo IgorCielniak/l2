@@ -30,9 +30,9 @@ import stdlib.sl
 import strbuf.sl
 import str.sl
 import arr.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const DT_UNKNOWN 0
 const DT_DIR 4

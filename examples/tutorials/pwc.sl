@@ -18,7 +18,7 @@ import fmt.sl
 import errno.sl
 import argparse.sl
 import threads.sl
-import gvars.sl
+import lang/gvars.sl
 
 struct Job
   field path ptr

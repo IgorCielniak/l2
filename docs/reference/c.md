@@ -126,7 +126,7 @@ first deepest; narrower integers extended by their types, a `float` as a double)
 C callee-saved registers. A callback
 runs while the program is inside a C call it made (`qsort` calling a comparison) or
 in a signal handler that interrupted L2 code, on any thread: each thread's C calls
-record its own stacks (the thread header's `TLS_HDR_C_RECORD`, see core.sl), and a
+record its own stacks (the thread header's `TLS_HDR_C_RECORD`, see core/core.sl), and a
 thread C started (`pthread_create`'s start routine, a C library's worker) is given
 a header, a block of the stdlib's state and stacks of its own at its first callback,
 which it keeps until the program ends. A program that declares a callback has the

@@ -1,7 +1,7 @@
 # The status line with the load of the machine, its memory and the battery.
 # Where there is no battery (or a file cannot be read) nothing is shown.
 
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 const BATTERY "/sys/class/power_supply/BAT0/"
 

@@ -1,6 +1,6 @@
 import stdlib.sl
 import pq.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Adds the value to the running total (a global the test reads).
 global g_sum

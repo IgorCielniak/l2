@@ -26,7 +26,7 @@
 # tree that the test corpus builds (tests/ but its import_helpers,
 # examples/ and extra_tests/, at every depth, with the "compile_args" and
 # "env" of NAME.meta.json beside NAME.sl, read from each side's own tree),
-# and tools/*.sl, tools/l2tests/*.sl, libs/*.sl, stdlib/*.sl and
+# and tools/*.sl, tools/l2tests/*.sl, stdlib/*.sl, their folders and
 # selfhost/l2s.sl.  Each is built on each side as
 #
 #   CC PROGRAM --emit-asm -o TMP/SIDE/PROGRAM/out.asm --no-cache
@@ -42,7 +42,7 @@
 # see "The copies of the trees").  --no-dce writes every word,
 # not only the words main reaches, so every word's code is compared (--dce
 # compares the default builds instead).  A program without main (a
-# library: most of stdlib/, libs/, tools/l2tests/) fails with
+# library: most of stdlib/, tools/l2tests/) fails with
 # emission-main-missing and is built again with --artifact obj, which
 # writes every word; one whose --no-dce build fails otherwise (it has a
 # word only compile-time code runs that calls a compile-only word, as
@@ -84,10 +84,10 @@ import diff.sl
 import threads.sl
 import time.sl
 import smap.sl
-import short_circuit.sl
-import enum.sl
-import ../libs/l2leftovers.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/enum.sl
+import shared/leftovers.sl
+import lang/is.sl
 
 # How a side builds a program.
 enum Mode
@@ -324,6 +324,9 @@ word find-sl
     end
 end
 
+# Those of the standard library and of the tools that have programs or parts of them.
+const FOLDERS "stdlib/core stdlib/lang stdlib/sqlite stdlib/tui stdlib/bpf stdlib/web tools/shared tools/l2 tools/cov tools/prof tools/fmt tools/learn tools/lsp tools/reduce tools/rewrite tools/extract tools/mux tools/dbview tools/top tools/db tools/lev tools/matrix tools/migrate"
+
 # Adds the programs of the default set in the tree.
 [*, sl:List(str), root:ptr | root_len:int] -> [* | sl:List(str)]
 word default-set
@@ -333,8 +336,8 @@ word default-set
         r rn "extra_tests" 1 find-sl
         r rn "tools" 0 find-sl
         r rn "tools/l2tests" 0 find-sl
-        r rn "libs" 0 find-sl
         r rn "stdlib" 0 find-sl
+        FOLDERS split_ws let dirs in dirs strlist_len for i in r rn dirs i strlist_get 0 find-sl end dirs strlist_free end
         r rn "selfhost/l2s.sl" path_join
         let fa fn in
             fa fn is_file? if "selfhost/l2s.sl" strlist_push end
@@ -1490,7 +1493,7 @@ word new-programs
 end
 
 # g_order: both builds of each program still to compare, the programs of
-# a large source (100 KB or more: selfhost/l2s.sl, tools/lev.sl, ...)
+# a large source (100 KB or more: selfhost/l2s.sl, tools/lev/main.sl, ...)
 # first, as they take the longest.
 [*] -> [*]
 word build-order
@@ -1592,7 +1595,7 @@ end
 word main
     monotonic_ns
     let t0 in
-        "asm_same" "Builds programs with --emit-asm on two sides (trees, compilers) and checks that the assembly is the same.\nPROGRAM...: files or directories relative to the trees (default: the corpus, the tools, libs/, stdlib/, selfhost/l2s.sl)." ap_new
+        "asm_same" "Builds programs with --emit-asm on two sides (trees, compilers) and checks that the assembly is the same.\nPROGRAM...: files or directories relative to the trees (default: the corpus, the tools, stdlib/, selfhost/l2s.sl)." ap_new
         "old" 0 "the side compared with: a tree (built by DIR/selfhost/l2s) or a compiler (on --tree's sources)" ap_option
         "new" 0 "the side checked, as --old" ap_option
         "old-cc" 0 "the compiler of --old's tree (or of --tree's, without --old)" ap_option

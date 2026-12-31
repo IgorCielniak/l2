@@ -3,7 +3,7 @@
 # writable on the two ends of a pipe, then to nothing it has), and a
 # descriptor that is not watched (-2, ENOENT) or not open (-9, EBADF).
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import poll.sl
 
 # Polls without waiting and prints how many events there were and the

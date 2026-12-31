@@ -75,8 +75,8 @@ import str.sl
 import fmt.sl
 import fs.sl
 import smap.sl
-import is.sl
-import short_circuit.sl
+import lang/is.sl
+import lang/short_circuit.sl
 
 # Whether the byte is one of a word's.
 [* | c:int] -> [* | bool]

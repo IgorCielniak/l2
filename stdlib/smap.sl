@@ -29,9 +29,9 @@
 import stdlib.sl
 import hma.sl
 import blk.sl
-import quot.sl
-import short_circuit.sl
-import maptype.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/maptype.sl
 
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
 [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]

@@ -1,7 +1,7 @@
 import stdlib.sl
 import regex.sl
 import test.sl
-import is.sl
+import lang/is.sl
 
 # regex.sl: Python's syntax, matched by backtracking.  Written with the test
 # runner of test.sl.

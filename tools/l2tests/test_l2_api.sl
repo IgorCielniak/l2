@@ -17,7 +17,7 @@ word api-run
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
     let b bn lib libn in
         "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 extern int l2_eval_ex(const char* src, long n, long* out)
 extern int l2_eval(const char* src, long n)
 extern eval_program 2 1

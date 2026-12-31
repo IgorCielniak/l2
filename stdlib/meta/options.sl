@@ -28,8 +28,8 @@
 # (meta/default.sl has the words for a whole command line.)
 
 import stdlib.sl
-import short_circuit.sl
-import is.sl
+import ../lang/short_circuit.sl
+import ../lang/is.sl
 import strbuf.sl
 import str.sl
 import dyn_arr.sl

@@ -14,7 +14,7 @@
 #   build/l2tests/test_ct_tools
 
 import ./tools_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 test "--ct-time-limit"
     "spin.sl" "import stdlib.sl\nword spin begin again end compile-only\nword outer spin end immediate compile-only\nword main outer 0 end\n"

@@ -1,7 +1,7 @@
 # a store in a captured copy that nothing reads: the next call
 # starts with the value captured, and the word's local stays: a warning each
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 import dyn_arr.sl
 
 word pushed 4 da_new let a in q( a | a 7 da_push a! ) drop a da_free end end

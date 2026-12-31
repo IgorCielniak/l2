@@ -1,4 +1,4 @@
-# The language server (tools/l2lsp.sl over libs/l2lsp.sl and libs/lsp.sl,
+# The language server (tools/lsp/main.sl over tools/lsp/analysis.sl and stdlib/lsp.sl,
 # `l2 lsp`; built by the compiler under test, its diagnostics the compiler
 # under test's): scripted sessions over a small workspace (hover,
 # definition, references, rename, symbols, formatting, completion,
@@ -237,7 +237,7 @@ end
 test "a global's NAME@, NAME!, NAME+! and NAME-!: hover, definition, references, rename, completion"
     begin-session
     "ws/glob.sl" "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 # How many.
 global total
 global theirs
@@ -362,7 +362,7 @@ end
 
 test "pages and routes: their text is no code, the words in them are found"
     begin-session
-    "ws/site.sl" "import libs/html.sl\nimport libs/web.sl\n\n# A greeting.\npage hello(n:int)\n    <b title=\"it's\">{n}</b> <!-- word x end -->\nend\n\n# Greets.\n[*, x:HttpExchange | n:int] -> [*]\nword greet let x:HttpExchange n in n x resp_html hello end end\n\n# The site.\nroutes site\n    GET /{n:int}    greet\nend\n" write-scratch 2drop
+    "ws/site.sl" "import web/html.sl\nimport stdlib/web/routes.sl\n\n# A greeting.\npage hello(n:int)\n    <b title=\"it's\">{n}</b> <!-- word x end -->\nend\n\n# Greets.\n[*, x:HttpExchange | n:int] -> [*]\nword greet let x:HttpExchange n in n x resp_html hello end end\n\n# The site.\nroutes site\n    GET /{n:int}    greet\nend\n" write-scratch 2drop
     "site.sl" open-doc
     2 "textDocument/hover" "site.sl" 10 51 at request
     3 "textDocument/definition" "site.sl" 14 21 at request
@@ -378,7 +378,7 @@ end
 
 test "a language of highlight.sl: its text is no code"
     begin-session
-    "ws/tongue.sl" "import libs/highlight.sl\n\nlanguage tongue  # mine\n    keywords word x\n    line comment \"\nend\n\n# Says it.\n[* | n:int] -> [* | n:int]\nword greet end\n\nword main 1 greet end\n" write-scratch 2drop
+    "ws/tongue.sl" "import web/highlight.sl\n\nlanguage tongue  # mine\n    keywords word x\n    line comment \"\nend\n\n# Says it.\n[* | n:int] -> [* | n:int]\nword greet end\n\nword main 1 greet end\n" write-scratch 2drop
     "tongue.sl" open-doc
     2 "textDocument/hover" "tongue.sl" 11 14 at request
     3 "textDocument/documentSymbol" "{\"textDocument\":" "tongue.sl" doc str_cat "}" str_cat request
@@ -463,7 +463,7 @@ end
 test "enums, bit sets and variants"
     begin-session
     "ws/enums.sl" "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 # A colour.
 enum Color red green 5 blue end
@@ -769,7 +769,7 @@ word third let x y in x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 
     "\"range\":{\"start\":{\"line\":7,\"character\":8},\"end\":{\"line\":7,\"character\":68}},\"newText\":\"limit\"}]" assert-contains
     4 result "[]" assert-str=
     # (an action leaves nothing in the heap)
-    "heapr.sl" "import \"" "libs/l2lsp.sl" root-path str_cat "\"
+    "heapr.sl" "import \"" "tools/lsp/analysis.sl" root-path str_cat "\"
 word heap drop halloc_count json_new_int end
 word main strlist_new \"repeated\" strlist_push ls_lints! \"" str_cat compiler-path str_cat "\" ls_compiler_n! ls_compiler! \"test/heap\" &heap lsp_on_request ls_serve 0 end
 " str_cat write-scratch
@@ -853,7 +853,7 @@ end
 test "a template's words: their documentation, their place in the template"
     begin-session
     "ws/tpl.sl" "import stdlib.sl
-import template.sl
+import lang/template.sl
 # One T.
 template Box(T)
     struct Box field v T end
@@ -1048,7 +1048,7 @@ end
 
 test "changes and requests leave nothing in the heap or on the stack"
     # (the server with one more request: its blocks in the heap, its stack)
-    "heapd.sl" "import \"" "libs/l2lsp.sl" root-path str_cat "\"
+    "heapd.sl" "import \"" "tools/lsp/analysis.sl" root-path str_cat "\"
 word heap drop json_new_array halloc_count json_new_int json_push depth json_new_int json_push end
 word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
 " str_cat write-scratch
@@ -1201,8 +1201,8 @@ end
 test "l2 stack follows loops with a name, let, defer, match, try and the ways of an if"
     "ways.sl" "import stdlib.sl
 import arr.sl
-import enum.sl
-import gvars.sl
+import lang/enum.sl
+import lang/gvars.sl
 const LIMIT 9
 global total
 variant Shape case circle r:int case rect w:int h:int end
@@ -1360,7 +1360,7 @@ end
 
 test "a match clause's name for the value: l2 stack and the tokens"
     "named.sl" "import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 [* | n:int] -> [* | r:int]
 word f
     match
@@ -1401,7 +1401,7 @@ end
 
 test "l2 stack in an and-if"
     "short.sl" "import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 [* | p:ptr] -> [* | r:int]
 word five?
     let p in
@@ -1426,7 +1426,7 @@ end
 
 test "l2 stack at an is?"
     "is.sl" "import stdlib.sl
-import is.sl
+import lang/is.sl
 [* | c:int] -> [* | yes:int]
 word name?
     let c in c is? ['a'..'z' | '_' | 5] c + end

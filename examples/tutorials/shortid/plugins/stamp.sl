@@ -4,7 +4,7 @@
 #
 # `version` leaves the text (`[*] -> [*, ptr | int]`).
 
-import core.sl
+import core/core.sl
 
 [*] -> [*]
 word plugin-init

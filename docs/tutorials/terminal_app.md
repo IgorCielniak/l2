@@ -1,7 +1,7 @@
 # A terminal program
 
 You will build `todo`, a to-do list that fills the terminal: arrow keys move, Space marks an item as done,
-`a` adds one, `d` deletes one. The list is a text file. The library for this is `libs/tui.sl`. It
+`a` adds one, `d` deletes one. The list is a text file. The library for this is `stdlib/tui/tui.sl`. It
 reads keys, draws a screen of cells, and has ready widgets such as lists and input lines.
 
 The tutorial also shows how to *test* such a program. That decides its form: the part that knows the
@@ -13,12 +13,12 @@ list, its screen and its keys, `todo.sl` runs it in the terminal, and `test_todo
 
 ## A screen without a terminal
 
-`tui.sl` draws into a *screen*, a block of memory with rows and columns of cells. It needs no
+`tui/tui.sl` draws into a *screen*, a block of memory with rows and columns of cells. It needs no
 terminal for that. `tui_text` gives the screen back as text:
 
 ```l2
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 word main
   5 40 tui_screen_new let scr in
@@ -60,7 +60,7 @@ two of its cells.
 
 ```l2 start
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, scr:any | name:str] -> [*]
 word title
@@ -105,7 +105,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, scr:TuiScreen | name:str] -> [*]
 word title
@@ -129,7 +129,7 @@ name:
 
 ```l2
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 word main
   tui_init not if "keys: this needs a terminal" eputs 2 ret end
@@ -369,7 +369,7 @@ Worth keeping: a file that people edit too will have lines you did not write. De
 
 ## Drawing the list
 
-`tui.sl` has a list widget. It knows how many items there are, which one is selected and which one is at the top of
+`tui/tui.sl` has a list widget. It knows how many items there are, which one is selected and which one is at the top of
 the screen. What an item looks like is our part: a word that draws one row.
 
 ```l2
@@ -460,7 +460,7 @@ row is a full bar in reverse, as wide as the screen. The others are plain.
 
 ```l2 start
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, scr:any, row:int, text:str | selected:bool] -> [*]
 word draw-row
@@ -509,7 +509,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, scr:TuiScreen, row:int, text:str | selected:bool] -> [*]
 word draw-row
@@ -536,7 +536,7 @@ key changes nothing.
 
 ```l2 start
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, row:int, count:int | key:int] -> [* | row:int]
 word move
@@ -571,7 +571,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import libs/tui.sl
+import tui/tui.sl
 
 [*, row:int, count:int | key:int] -> [* | row:int]
 word move
@@ -703,8 +703,8 @@ end
 
 ```l2 start
 import stdlib.sl
-import gvars.sl
-import libs/tui.sl
+import lang/gvars.sl
+import tui/tui.sl
 
 global adding                 # an item is being typed
 global quit
@@ -758,8 +758,8 @@ end
 
 ```l2 solution
 import stdlib.sl
-import gvars.sl
-import libs/tui.sl
+import lang/gvars.sl
+import tui/tui.sl
 
 global adding                 # an item is being typed
 global quit
@@ -786,14 +786,14 @@ Worth keeping: a key means something else in another state. Look at the state fi
 ## Rows with columns
 
 Our items have one text each. A list of files or of processes has columns, and people want to
-sort it. `libs/tui_table.sl` has a table for that. It is a file of its own, and imports
-`tui.sl`. You give it the columns, and a quotation that writes the text of one cell. It asks only
+sort it. `stdlib/tui/table.sl` has a table for that. It is a file of its own, and imports
+`tui/tui.sl`. You give it the columns, and a quotation that writes the text of one cell. It asks only
 for the cells on the screen:
 
 ```l2
 import stdlib.sl
 import str.sl
-import libs/tui_table.sl
+import tui/table.sl
 
 [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word cell
@@ -839,7 +839,7 @@ bread                  1
   wherever it stands on the screen.
 - `tui_table_key` takes the keys, as `tui_list_key` does.
 
-The whole list is in [the reference](../reference/stdlib.md#tables-in-the-terminal-libstui_tablesl).
+The whole list is in [the reference](../reference/stdlib.md#tables-in-the-terminal-tuitablesl).
 
 ### Try it: files in a table
 
@@ -852,7 +852,7 @@ The word `file-cell` that writes a cell is there.
 ```l2 start
 import stdlib.sl
 import str.sl
-import libs/tui_table.sl
+import tui/table.sl
 
 [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word file-cell
@@ -917,7 +917,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import libs/tui_table.sl
+import tui/table.sl
 
 [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word file-cell
@@ -1057,7 +1057,7 @@ each, so write many.
 
 They do not prove that `todo.sl` works in a real terminal. For that, one test starts the program in a
 *pseudo-terminal*. The program cannot tell it from a real one. `pty_spawn` starts it, and
-`libs/vt.sl` is a terminal's screen in memory: it reads the output, with all its escape
+`stdlib/tui/vt.sl` is a terminal's screen in memory: it reads the output, with all its escape
 sequences, and knows what stands where.
 
 ```l2
@@ -1163,5 +1163,5 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
 - [testing.md](testing.md): fixtures, tables and the runner's options.
 - [systems.md](systems.md): processes and signals.
-- `libs/tui.sl` begins with a list of all it can do: views of long text, tabs, popups, menus.
-  `libs/tui_ev.sl` reads keys in an event loop, for a program that also waits for the network.
+- `stdlib/tui/tui.sl` begins with a list of all it can do: views of long text, tabs, popups, menus.
+  `stdlib/tui/events.sl` reads keys in an event loop, for a program that also waits for the network.

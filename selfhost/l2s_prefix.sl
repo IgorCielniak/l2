@@ -32,7 +32,7 @@
 # What cannot be known before the memory is the image's (the new text has a
 # preprocessor's line, say) makes l2s start again without images (pi-again).
 
-import short_circuit.sl
+import lang/short_circuit.sl
 struct PrefixHead
     field magic int
     field bytes int         # the file's length

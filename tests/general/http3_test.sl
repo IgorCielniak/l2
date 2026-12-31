@@ -1,10 +1,10 @@
-# HTTP/3 (libs/http3.sl) over real connections: a client that sends frames as it likes, see
+# HTTP/3 (stdlib/web/http3.sl) over real connections: a client that sends frames as it likes, see
 # import_helpers/http3_client.sl.
 import stdlib.sl
-import libs/http_server.sl
-import libs/http2.sl
-import libs/http3.sl
-import libs/http_tls.sl
+import web/server.sl
+import web/http2.sl
+import web/http3.sl
+import web/server_tls.sl
 import tls.sl
 import process.sl
 import ./import_helpers/http3_client.sl

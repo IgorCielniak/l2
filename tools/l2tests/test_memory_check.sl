@@ -251,7 +251,7 @@ test "a callback's address takes nothing from the stack"
 end
 
 test "memory=all says what was not followed"
-    "part.sl" "import stdlib.sl\nimport quot.sl\nword f let q in 1 q qcall end end\nword g 1 drop end\nword main q( drop ) f g 0 end\n" write-scratch 2drop
+    "part.sl" "import stdlib.sl\nimport lang/quot.sl\nword f let q in 1 q qcall end end\nword g 1 drop end\nword main q( drop ) f g 0 end\n" write-scratch 2drop
     scratch l2s-in "part.sl --no-cache --check -W memory=all" args run code 0 assert=
     err "[note] -W memory: 2 of 4 words were not followed (names with -v)\n" assert-contains
     scratch l2s-in "part.sl --no-cache --check -W memory=all -v" args run code 0 assert=
@@ -279,19 +279,21 @@ test "a value with a mark has its kind and its cells"
     end
 end
 
-# An import of each module of the stdlib (not control.sl: it is other
-# spellings of the compiler's own words).
+const NOT_TOGETHER "core/control.sl lang/fn.sl async_uring.sl async_test.sl"
+
+# An import of each module of the stdlib (not core/control.sl: it is other
+# spellings of the compiler's own words; nor those that take another's place, or have main).
 [* | own sb:ptr] -> [* | own sb:ptr]
 word library
-    "stdlib" root-path listdir let sb dl in
-        dl dl_len for i in
-            dl i dl_name let a n in
-                a n ".sl" ends_with? a n "control.sl" streq not and if
+    library-files let sb l in
+        l strlist_len for i in
+            l i strlist_get let a n in
+                NOT_TOGETHER split_ws a n strlist_contains? not if
                     sb "import " strbuf_append a n strbuf_append "\n" strbuf_append sb!
                 end
             end
         end
-        dl dl_free sb
+        sb
     end
 end
 
@@ -332,31 +334,12 @@ word programs-in
     end
 end
 
-# The import lines of the directory's files, as "/NAME.sl" lines.
-[*, sb:ptr | dir:str] -> [* | sb:ptr]
-word imports-of
-    let sb dir:str in
-        strlist_new dir programs-in let l in
-            l strlist_len for i in
-                l i strlist_get root-path file_read ignore lines let sl in
-                    sl strlist_len for k in
-                        sl k strlist_get let a n in a n "import " starts_with? if sb "/" strbuf_append a 7 + n 7 - path_base strbuf_append "\n" strbuf_append sb! end end
-                    end
-                end
-            end
-        end
-        sb
-    end
-end
-
-# What -W memory says of the programs, but the files another one imports (they
-# are checked with it, and may not compile by themselves).
+# What -W memory says of the programs.
 [* | list:ptr] -> [*, addr:ptr | len:int]
 word lost-in
-    256 strbuf_new 4096 strbuf_new "libs" imports-of "tools" imports-of let l sb seen in
+    256 strbuf_new let l sb in
         l strlist_len for i in
             l i strlist_get let a n in
-                a n "stdlib" starts_with? if 0 else seen strbuf_str "/" a n path_base str_cat contains? end if continue end
                 l2s "--no-cache --check -W memory" args a n root-path cmd_arg run
             end
             err lines let sl in
@@ -371,12 +354,28 @@ word lost-in
     end
 end
 
-test "nothing of it in the stdlib"
-    strlist_new "stdlib" programs-in lost-in "" assert-str=
+# (in parts, which run beside each other)
+[* | part:int] -> [*]
+word library-part
+    strlist_new library-files let part l from in
+        from strlist_len for i in i 4 % part == if l "stdlib/" from i strlist_get str_cat strlist_push l! end end
+        l lost-in "" assert-str=
+    end
 end
 
-test "nothing of it in the libraries and the tools"
-    strlist_new "libs" programs-in "tools" programs-in lost-in "" assert-str=
+test "nothing of it in the stdlib, 1" 0 library-part end
+test "nothing of it in the stdlib, 2" 1 library-part end
+test "nothing of it in the stdlib, 3" 2 library-part end
+test "nothing of it in the stdlib, 4" 3 library-part end
+
+# (the parts of a tool are checked with its main.sl, those of tools/shared/ too)
+test "nothing of it in the tools"
+    strlist_new "tools" programs-in TOOL_FOLDERS split_ws let l dirs in
+        dirs strlist_len for i in
+            dirs i strlist_get "/main.sl" str_cat let p:str in p root-path exists? if l p strlist_push l! end end
+        end
+        l lost-in "" assert-str=
+    end
 end
 
 test "nothing of it in the compiler and the examples"

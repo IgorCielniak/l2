@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
+import core/io.sl
 
 :asm big-size {
     lea rax, [rel big_buf_end]

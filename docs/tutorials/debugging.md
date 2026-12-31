@@ -532,7 +532,7 @@ is 0. It was 50 at first, so who made it 0?
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global g_limit
 global g_sum
@@ -845,7 +845,7 @@ see it. `l2 reduce` takes out what it can while the program still fails in the s
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global g_sum
 
@@ -872,7 +872,7 @@ l2 reduce average.sl --crash < /dev/null
 
 ```text
 l2 reduce: the program ends by SIGFPE in average
-import gvars.sl
+import stdlib.sl
 [* | price:int] -> [*]
 word a drop end
 [* | n:int] -> [* | average:int]

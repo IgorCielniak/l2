@@ -81,12 +81,12 @@
 #   [sched + 152] 1: the loop has events
 #   [sched + 160] how many watchers the loop has
 
-import mem.sl
-import linux.sl
+import core/mem.sl
+import core/linux.sl
 import errno.sl
 import gen.sl
-import io.sl
-import short_circuit.sl
+import core/io.sl
+import lang/short_circuit.sl
 
 # ── Constants ─────────────────────────────────────────────────
 

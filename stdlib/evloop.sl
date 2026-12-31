@@ -56,10 +56,10 @@
 #   [w + 40]  the signal (EV_SIGNAL), the interval (EV_TIMER)
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import hma.sl
 import dyn_arr.sl
-import quot.sl
+import lang/quot.sl
 import poll.sl
 import signalfd.sl
 import inotify.sl

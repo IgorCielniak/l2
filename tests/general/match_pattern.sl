@@ -1,9 +1,9 @@
 # match_pattern.sl: patterns of a library in a match, beside the language's own.
 import stdlib.sl
-import match_pattern.sl
-import match_name.sl
+import lang/match_pattern.sl
+import lang/match_name.sl
 import regex.sl
-import is.sl
+import lang/is.sl
 
 const BIG 1000
 

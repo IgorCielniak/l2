@@ -32,7 +32,7 @@
 # Errors are negative errnos, also those of an operation (uring_res).
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
 
 # Operations (IORING_OP_), as the kernel's <linux/io_uring.h> numbers them.

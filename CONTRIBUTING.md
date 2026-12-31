@@ -17,7 +17,7 @@ built from its seed (below). The tests also need NASM (2.16.03, for the byte-for
 comparisons of the own assembler, and for `--backend nasm`), GNU binutils
 (`--linker ld`) and a C compiler (the corpus's cases with a C file, `--libc`,
 `cimport`); `gdb` is used by the debugger tests when installed. Python 3 is needed only
-for the Python bindings, `libs/l2.py`; no test needs it.
+for the Python bindings, `bindings/l2.py`; no test needs it.
 
 ```bash
 ./build.sh                             # selfhost/l2s, build/libl2.a, build/libl2.so, the tools,
@@ -51,10 +51,10 @@ Other targets:
 | `./build.sh libl2s-full` | `build/libl2s-full.a`: l2s's static library with `l2_cli` (l2s's command line), which `build/libl2s.a` leaves out |
 | `./build.sh man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
 | `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime` and `build/bench_history` |
-| `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
+| `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix/main.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
 | `./l2 bisect --bench FILE.sl GOOD`, `--test PATTERN GOOD` | the commit that made FILE's program slower, or broke a test ([docs/tools.md](docs/tools.md#the-commit-that-broke-it)) |
 | `./l2 reduce FILE.sl -- COMMAND` | a small program that still fails as FILE does, for a report or a test ([docs/tools.md](docs/tools.md#a-small-program-that-still-fails)) |
-| `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
+| `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `bindings/l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
 | `./build.sh deb`, `./build.sh arch` (`MAINTAINER=`, `URL=`) | a Debian package, a `PKGBUILD` with its source, in `build/pkg` (`tools/l2package.sl`) |
 | `tools/try_packages.sh [deb] [arch]` | both packages installed, used, upgraded and removed by `apt-get` and `pacman` in roots that are thrown away ([docs/tools.md](docs/tools.md#trying-the-packages)) |
 
@@ -122,7 +122,7 @@ what differs from that commit:
   corpus runs only the test programs that do, in every mode but nasm's: the nasm backend's runs are
   for changes of the compiler.
 
-`tools/affected.sl` says what uses what. It reads imports, embedded files and the names in the
+`tools/matrix/affected.sl` says what uses what. It reads imports, embedded files and the names in the
 suites' text, and does not run anything, so it can miss something. That is why everything has to
 run once a day too (`./bin/test`); `--changed` says when that was last. With `-v` it names each
 suite it leaves out. A new suite that depends on files it names nowhere says so with their names in
@@ -147,7 +147,7 @@ Every test is written in L2, in two kinds:
   drive the compiler and the tools from the outside (options, diagnostics, recorded
   results, the self-hosted compilers and the seed, random programs, the libraries).
 
-`./build.sh matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
+`./build.sh matrix` runs all of it (`tools/matrix/main.sl`, built into `build/l2matrix`).
 
 ### The corpus: `tools/l2test.sl`
 
@@ -279,12 +279,12 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials`, `test_docs_links` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, the tutorials' commands and the examples the corpus only compiles, and the documents' links |
 | `test_fuzz`, `test_stdlib_fuzz` | `l2 fuzz`: planted bugs of every kind, what it refuses, `--same`, `--save`; the words of `fuzz_stdlib.sl` (the standard library's parsers, writers and containers) with a few hundred inputs each, `L2_STDLIB_FUZZ_SECONDS=N` for longer |
-| `test_law` | `law.sl`: where a law is used and where not, laws that never end or that nothing can test, `l2 fuzz --laws`, the laws of a project in `l2 test`, those of `str_laws.sl` |
+| `test_law` | `lang/law.sl`: where a law is used and where not, laws that never end or that nothing can test, `l2 fuzz --laws`, the laws of a project in `l2 test`, those of `lang/str_laws.sl` |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_learn`, `test_lev_learn` | `l2 learn`: how exercises are read and checked, `--plain`, and `:learn` in lev; the exercises of the tutorials themselves are checked by `test_tutorials` |
-| `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
-| `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
-| `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
+| `test_matrix` | `tools/matrix/main.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
+| `test_migrate` | `build/l2migrate` (`tools/migrate/main.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
+| `test_tui` | `stdlib/tui/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
 The randomized suites take their seeds and sizes from the environment
 (`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_FUZZ_PROGRAMS`, `L2_FUZZ_SECONDS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
@@ -354,7 +354,7 @@ edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/g
 
 ## Migrating source for a change of the syntax
 
-`build/l2migrate` (`tools/migrate.sl`, built by `./build.sh`) rewrites
+`build/l2migrate` (`tools/migrate/main.sl`, built by `./build.sh`) rewrites
 L2 source token by token for a change of the syntax, leaving every other byte
 (comments, layout, strings) as it is. Its rule `elif` writes today's else-if
 chains with `elif`, and the `end`s that an `end` closed silently, exactly as
@@ -374,7 +374,7 @@ build/l2migrate --report r1 --report r2 FILE... # reports collected with other f
 ```
 
 Its rule `gvars` writes a global's stores and increments with the words
-`gvars.sl` gives it (`NAME swap !` and `NAME CODE !` as `NAME!`, `NAME NAME @ N
+`lang/gvars.sl` gives it (`NAME swap !` and `NAME CODE !` as `NAME!`, `NAME NAME @ N
 + !` as `N NAME+!`), where the file declares the global and nothing else in it
 binds the name; it needs no compiler (`--rule gvars`). Its rule `qret` writes
 `dup 0 < if ret end` as `?ret` where that is the same: in a word's body, with no
@@ -383,7 +383,7 @@ binds the name; it needs no compiler (`--rule gvars`). Its rule `qret` writes
 What it cannot decide (an `else` no report covers, reports that disagree, an
 else-if in a string literal's text) it lists, and leaves for a person; the exit
 status is then 2 (`--help` lists the rest). A new rule is a `NAME-prepare` and
-a `NAME-file` word registered in `rules` (the head of `tools/migrate.sl` says
+a `NAME-file` word registered in `rules` (the head of `tools/migrate/main.sl` says
 how).
 
 ## The own assembler and `-O3` in `l2s`
@@ -483,7 +483,7 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   `./build.sh` builds): that a mechanical rewrite of the sources, or a change
   to the compiler (`--old OLD_L2S --new selfhost/l2s`, on one tree's sources),
   leaves the assembly as it was. It builds the corpus's programs (with their
-  `.meta.json` options), the tools, `libs/`, `stdlib/` and `selfhost/l2s.sl`
+  `.meta.json` options), the tools, `stdlib/` and `selfhost/l2s.sl`
   on both sides with `--emit-asm --no-dce` (every word; a file without `main`
   with `--artifact obj`), in parallel, in copies of the two trees at paths of
   one length (a program may hold its source's path), and prints each program
@@ -510,7 +510,7 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - **Documentation.** New language behaviour goes into the
   [reference](docs/reference/README.md), an option into [docs/compiler.md](docs/compiler.md), a
   tool into [docs/tools.md](docs/tools.md), and what one learns step by step into a tutorial,
-  with exercises (the head of `libs/l2learn.sl` says how one is written)
+  with exercises (the head of `tools/learn/lessons.sl` says how one is written)
   (`selfhost/README.md` for `l2s`'s insides), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
   (`build/l2tests/l2test readme`). Give an example that prints an `output` block;

@@ -6,7 +6,7 @@ import stdlib.sl
 import str.sl
 import fs.sl
 import regex.sl
-import libs/text.sl
+import text.sl
 
 word main
     "tbtest" mkdtemp ignore

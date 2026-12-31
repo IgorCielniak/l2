@@ -5,7 +5,7 @@
 # program running.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import except.sl
 import threads.sl
 import process.sl

@@ -44,7 +44,7 @@ there, or the same place when no letter is there. `"to be" 0 word_end` is 2, and
 ```l2 start
 import stdlib.sl
 import str.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # A word goes on with a letter or an apostrophe.
 [* | c:int] -> [* | bool]
@@ -96,7 +96,7 @@ end
 
 1. Two questions. Is a letter at `at`? If not, the answer is `at`. If so, how far does the word go?
 2. A `while` moves `at` on as long as `line.ptr at + u8@ word_byte?` is true.
-3. Look at the line only when `at` is below `line.len`. `and-if`, of short_circuit.sl,
+3. Look at the line only when `at` is below `line.len`. `and-if`, of lang/short_circuit.sl,
    in the condition does that:
 
    ```

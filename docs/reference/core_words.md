@@ -11,7 +11,7 @@ The words every program has. (Part of the [language reference](README.md).)
 - [Input and output](#input-and-output)
 - [Strings](#strings)
 
-These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
+These are the words of `stdlib/core/core.sl`, `core/mem.sl` and `core/io.sl`, which
 `import stdlib.sl` brings in. `l2s --docs` lists them and the rest of the stdlib
 (see [Standard library modules](stdlib.md)), each with its comment.
 
@@ -36,11 +36,11 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `pick` | `[* \| n:int] -> [* \| any]`: the cell n below the top (`0 pick` is `dup`) |
 | `depth` | `[*] -> [* \| n:int]`: the number of cells on the data stack the code runs on (below 0 after the stack underflowed) |
 
-`depth`, mem.sl's `stack_bounds` and `is_stack_addr?` measure the data stack
+`depth`, core/mem.sl's `stack_bounds` and `is_stack_addr?` measure the data stack
 the code runs on: the thread's own, or the one a coroutine runs on.
 A library that runs code on a data stack of its own (gen.sl's generators and
 async.sl's tasks do, and so may a program's own coroutines) says so with
-mem.sl's `stack_bounds_set [*, low:ptr | high:ptr] -> [*]` when it switches to that
+core/mem.sl's `stack_bounds_set [*, low:ptr | high:ptr] -> [*]` when it switches to that
 stack, and when it switches back it sets what `stack_bounds` gave before
 (`0 0` is the thread's own). The bounds are kept per thread, and a `throw`
 caught outside a generator puts back the ones of the `try`.
@@ -110,7 +110,7 @@ A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
 regions of that length as equal. `uint>buf [*, buf:ptr, n:int, base:int | width:int] -> [* | end:ptr]`
 writes an unsigned number in base 2 to 36 at buf, zero-padded to width digits,
 and `hex_char` and `hex_digit_value` convert one digit. `u8@` and `u8!` were called `c@` and `c!`;
-`l2 migrate --rule bytes --write .` writes the new names ([tools](../tools.md#c-and-c-are-u8-and-u8)). mem.sl has the sized loads and stores, little
+`l2 migrate --rule bytes --write .` writes the new names ([tools](../tools.md#c-and-c-are-u8-and-u8)). core/mem.sl has the sized loads and stores, little
 endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
 store the low bytes, `f32@` and `f32!` load and store a 32-bit float (a double
 on the stack), and `sext8 sext16 sext32 zext32` extend a value already on
@@ -183,7 +183,7 @@ The output words write with a system call each time; there is no buffer to flush
 
 ## Strings
 
-`mem.sl` has the few string words every program gets:
+`core/mem.sl` has the few string words every program gets:
 
 | Word | Effect |
 |---|---|
@@ -192,7 +192,7 @@ The output words write with a system call each time; there is no buffer to flush
 | `strcmp` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| n:int]`: negative, 0 or positive, comparing unsigned bytes; a string sorts before a longer one it begins |
 | `index_of_byte`, `last_index_of_byte` | `[*, addr:ptr, len:int \| byte:int] -> [* \| index:int]`: the first (last) byte equal to `byte`, -1 when absent |
 
-`mem.sl` also has the big-endian loads and stores `be16@`, `be32@`, `be64@`, `be16!`,
+`core/mem.sl` also has the big-endian loads and stores `be16@`, `be32@`, `be64@`, `be16!`,
 `be32!`, `be64!` (`[* | addr:ptr] -> [* | any]`, `[*, addr:ptr | any] -> [*]`) and `cells_swap`
 (`[*, p:any | q:any] -> [*]`).
 
@@ -252,8 +252,8 @@ string lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`,
 ```l2
 import stdlib.sl
 import fmt.sl
-import enum.sl
-import derive.sl
+import lang/enum.sl
+import lang/derive.sl
 
 struct Point field x i32 field y i32 end derive show
 enum Color red green end

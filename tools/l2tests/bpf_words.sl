@@ -11,7 +11,7 @@ import ../../stdlib/rand.sl
 import ../../stdlib/str.sl
 import ../../stdlib/strbuf.sl
 import ../../stdlib/fmt.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 global bw-rng
 global bw-out

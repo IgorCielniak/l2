@@ -8,7 +8,7 @@
 
 # ---- The fixes a message gives
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global fg-buf               # them (Fix), how many, and the room
 global fg-n
 global fg-cap
@@ -398,7 +398,7 @@ end
 
 [*] -> [* | help:str]
 word hab-global
-    "global" find-name if "" else "a variable is written `global NAME`: add `import gvars.sl`" end
+    "global" find-name if "" else "a variable is written `global NAME`: add `import lang/gvars.sl`" end
 end
 
 # The same for what stands outside a definition.
@@ -1078,7 +1078,7 @@ word nr-fix
                 sure not if fix-guess! end
                 o.line@ o.col@ isor if 2 else 3 end "end" sure fix-as+
                 "and-if" fx-entry 0 == if
-                    o.file@ file-abs-path str-text import-place 1 0 "import short_circuit.sl\n" sure fix-as+
+                    o.file@ file-abs-path str-text import-place 1 0 "import lang/short_circuit.sl\n" sure fix-as+
                 end
             end
         end

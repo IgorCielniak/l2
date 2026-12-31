@@ -7,9 +7,9 @@
 # that stays inside works.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
-import enum.sl
+import lang/enum.sl
 import str.sl
 import strbuf.sl
 import fs.sl

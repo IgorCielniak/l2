@@ -10,7 +10,7 @@
 
 import ./support.sl
 import regex.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
@@ -136,7 +136,7 @@ end
 test-each "a global's NAME@ is NAME @" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" ) ( "--check-memory" ) ( "--small" )
     let f fn in
         "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global total
 sized_global buf 24
 word below total VAL + 1 + end
@@ -686,7 +686,7 @@ end
 # rounds), or may do something else first (late))
 test "-O3: equal calls of a pure word are one, and one a loop repeats goes before it"
     "pu.sl" "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 [*, a:any | b:any] -> [* | c:any]
 word gcd while dup 0 != do swap over % end drop end pure noinline
 [*, a:any | b:any] -> [* | c:any]
@@ -791,7 +791,7 @@ end
 
 test "-O3: a quotation made and run at once is a call of its word; qcall in place"
     "qc.sl" "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 word inc 1 + end noinline
 word now 5 q( inc ) qcall end noinline
 word run qcall 1 + end noinline
@@ -809,7 +809,7 @@ word main now puti cr 5 q( inc ) run puti cr 5 10 q( + ) curry run puti cr 0 end
 end
 
 const GLOBALS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global g1
 global g2
 sized_global gbuf 32
@@ -1111,7 +1111,7 @@ end
 test-each "a word with a copy for an address or a quotation: an unknown name in it is an error at its place"
     ( "f call" "&sq" ) ( "f qcall" "q( 3 + )" )
     let r rn a an in
-        "unk.sl" "import stdlib.sl\nimport quot.sl\nword sq dup * end\nword b let x f in x " r rn str_cat " nosuch end end\nword main 3 " str_cat
+        "unk.sl" "import stdlib.sl\nimport lang/quot.sl\nword sq dup * end\nword b let x f in x " r rn str_cat " nosuch end end\nword main 3 " str_cat
         a an str_cat " b puti 0 end\n" str_cat write-scratch
         let src srcn in
             l2s src srcn cmd_arg "-O2 --no-cache -o" args "unk" scratch-path cmd_arg run
@@ -1230,7 +1230,7 @@ end
 # (its frame, for the values more than the registers hold, ends at the jmp)
 test "-O3: a word that jumps back to a get_addr of its own is compiled as at -O2"
     "jb.sl" "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 sized_global g 256
 word main
     14 for i in g i 8 * + i 7 * argc + ! end
@@ -1268,7 +1268,7 @@ word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 e
 end
 
 const BYTES "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 word sum let p n in 0 n for i in p i + u8@ + end end end
 word fill let p n v in n for i in p i + v u8! 1 v+! end end end noinline
 word twice q( dup u8@ swap u8@ + ) qcall end

@@ -67,9 +67,9 @@ test-each "compile-time code" ( "--script" ) ( "--ct-run-main --no-artifact" )
 end
 
 test "promises: a clock takes no memory, but may be a system call"
-    "import stdlib.sl\nimport time.sl\nimport never.sl\nword tick monotonic_ns end no-alloc\nword main tick drop 0 end\n" "--check" built
+    "import stdlib.sl\nimport time.sl\nimport lang/never.sl\nword tick monotonic_ns end no-alloc\nword main tick drop 0 end\n" "--check" built
     "no-alloc" ok
-    "import stdlib.sl\nimport time.sl\nimport never.sl\nword tick monotonic_ns end never syscall\nword main tick drop 0 end\n" "--check" built
+    "import stdlib.sl\nimport time.sl\nimport lang/never.sl\nword tick monotonic_ns end never syscall\nword main tick drop 0 end\n" "--check" built
     code 1 assert=
     out+err "tick -> monotonic_ns -> clock_read -> syscall" assert-contains
 end

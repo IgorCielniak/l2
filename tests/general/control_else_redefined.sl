@@ -1,7 +1,7 @@
 # A block word's later definition takes the place of the one before it: here an
 # else that calls a word where its branch starts.
 import stdlib.sl
-import control.sl
+import core/control.sl
 
 [*] -> [*]
 word else-taken "else: " write_buf end

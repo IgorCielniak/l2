@@ -1,10 +1,10 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import arr.sl
 import str.sl
 import strbuf.sl
 import encoding.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The encoders and decoders, which work on blocks of 12 or 16 bytes, against
 # plain ones that take one byte a turn: every length up to 70, wrong bytes at

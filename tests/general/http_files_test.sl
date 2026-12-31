@@ -1,8 +1,8 @@
-# Files and packed answers (libs/http_files.sl), asked over real connections.
+# Files and packed answers (stdlib/web/files.sl), asked over real connections.
 import stdlib.sl
-import libs/http_server.sl
-import libs/http_files.sl
-import libs/http2.sl
+import web/server.sl
+import web/files.sl
+import web/http2.sl
 import net.sl
 import fs.sl
 import process.sl
@@ -34,7 +34,7 @@ word answer
             path "/typed" streq if
                 x "Cache-Control" "public, max-age=60" resp_header x "text/x-own" resp_type x folder "small.txt" resp_from ret
             end
-            # (as web.sl gives a path: decoded)
+            # (as web/routes.sl gives a path: decoded)
             path "/dots" streq if x folder "../secret" resp_from ret end
             path "/zero" streq if x folder "small.txt\0.html" resp_from ret end
             path "/no-folder" streq if x "/nothing/here" "small.txt" resp_from ret end

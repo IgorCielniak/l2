@@ -10,7 +10,7 @@
 # (into a scratch home).  Parts whose tools (node, cc,
 # tree-sitter, vim, nvim, emacs) are missing are skipped.
 #
-# The formatter is tools/l2fmt.sl, built by the compiler under test and
+# The formatter is tools/fmt/main.sl, built by the compiler under test and
 # run as a program.  The VS Code regexes are Oniguruma's (TextMate's); they
 # are checked, converted where they can be, with stdlib/regex.sl (Python's
 # re syntax, look-arounds and named groups included), as the Python test
@@ -22,7 +22,7 @@
 import ./tools_support.sl
 import dyn_arr.sl
 import regex.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # A program using most of the syntax, formatted as `l2 fmt` formats it
 # (checked below); the indentation tests strip its indentation and expect
@@ -329,7 +329,7 @@ word read-file
     2drop "cannot read " 2swap str_cat fail-test ""
 end
 
-# The text as the formatter writes it (tools/l2fmt.sl's -, reading stdin;
+# The text as the formatter writes it (tools/fmt/main.sl's -, reading stdin;
 # a new string).
 [*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word format-text
@@ -1488,7 +1488,7 @@ end
 # The formatted repository files the indentation is compared on.
 [*] -> [* | sl:List(str)]
 word indent-files
-    "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl tests/general/import_helpers/variant_cases.sl"
+    "stdlib/core/core.sl stdlib/str.sl stdlib/core/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl stdlib/lang/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl tests/general/import_helpers/variant_cases.sl"
     32 split_char
 end
 
@@ -1783,7 +1783,7 @@ end
 global __scan_quote
 
 # The index of the byte closing a string ('"', with backslash escapes) or
-# quotation ('`') from i on, or -1 (libs/l2fmt.sl's __lf_closing).
+# quotation ('`') from i on, or -1 (tools/fmt/layout.sl's __lf_closing).
 [*, line:ptr, line_len:int, i:int | quote:int] -> [* | j:any]
 word closing
     let a n i q in
@@ -1796,7 +1796,7 @@ word closing
     end
 end
 
-# The line's code tokens as libs/l2fmt.sl's __lf_split finds them (a string or
+# The line's code tokens as tools/fmt/layout.sl's __lf_split finds them (a string or
 # quotation in a token is part of it; one open at the end of the line
 # stays open in __scan_quote, its closing byte, for the next line).
 [*, line:ptr | line_len:int] -> [* | sl:List(str)]
@@ -2046,8 +2046,8 @@ test-each "every keyword of the language server is known" ( "vim/syntax/l2.vim" 
     end
     text-words
     # (the keywords: the string in __ls_keyword_list)
-    "libs/l2lsp.sl" root-path read-file
-    2dup "word __ls_keyword_list\n    \"" index_of dup 0 < if "no __ls_keyword_list in libs/l2lsp.sl" fail-test end
+    "tools/lsp/analysis.sl" root-path read-file
+    2dup "word __ls_keyword_list\n    \"" index_of dup 0 < if "no __ls_keyword_list in tools/lsp/analysis.sl" fail-test end
     "word __ls_keyword_list\n    \"" nip + /rest
     2dup "\"" index_of nip
     let known ka kn in

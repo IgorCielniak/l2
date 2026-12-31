@@ -1,5 +1,5 @@
-# The terminal multiplexer (`l2 mux`, tools/l2mux.sl): the tree of panes and
-# the keys (libs/mux_layout.sl, libs/mux_keys.sl), what is seen after keys and
+# The terminal multiplexer (`l2 mux`, tools/mux/main.sl): the tree of panes and
+# the keys (tools/mux/layout.sl, tools/mux/keys.sl), what is seen after keys and
 # commands without any program (the screens as text), random ones under the
 # memory check (mux_fuzz.sl), and the program itself on a pseudo-terminal.
 #
@@ -12,10 +12,10 @@ import fmt.sl
 import pty.sl
 import process.sl
 import poll.sl
-import ../../libs/vt.sl
-import ../../libs/mux_loop.sl
-import ../../libs/mux_net.sl
-import short_circuit.sl
+import tui/vt.sl
+import ../mux/loop.sl
+import ../mux/server.sl
+import lang/short_circuit.sl
 
 global __mux_tool           # the program this test built (a path), or 0
 global place                # the directory of the test's servers (a socket's path has a limit)
@@ -2701,7 +2701,7 @@ end
 word script
     let code:str in
         ".config/l2" scratch-path mkdir_p ignore
-        ".config/l2/mux.sl" "import libs/mux_api.sl\n" code str_cat write-scratch 2drop
+        ".config/l2/mux.sl" "import tools/mux/api.sl\n" code str_cat write-scratch 2drop
     end
 end
 
@@ -2873,7 +2873,7 @@ test "a script sets options, binds keys and defines commands"
             master "^B:hello you there\r" types
             vt master "hello you there" shows? drop
             master "^B:wrong\r" types
-            vt master "mux.sl: there is no command no-such-thing" shows? drop
+            vt master "tools/mux/model.sl: there is no command no-such-thing" shows? drop
             master "^B:press\r" types
             vt master "4:sh" shows? drop
             # (a key that presses itself comes to an end)
@@ -2885,19 +2885,19 @@ test "a script sets options, binds keys and defines commands"
         end ) attached
         "hello -x you" mux-ok "hello -x you\n" assert-str=
         "rename-window scripted ; ask" mux-ok "scripted\n" assert-str=
-        "wrong" mux code 1 assert= err "l2 mux: mux.sl: there is no command no-such-thing\n" assert-str=
+        "wrong" mux code 1 assert= err "l2 mux: tools/mux/model.sl: there is no command no-such-thing\n" assert-str=
         "hel" mux code 1 assert=
         # (what is asked for from a shell is answered there)
         "tell World" mux-ok "told World\n" assert-str=
         "fails World" mux code 1 assert= err "l2 mux: not World\nafter\n" assert-str= out "" assert-str=
         "list-keys -T prefix" mux-ok let l:str in
-            l "b           # mux.sl: names the window" assert-contains
+            l "b           # tools/mux/model.sl: names the window" assert-contains
         end
-        "list-commands" mux-ok "# mux.sl: greets" assert-contains
-        "list-scripts" mux-ok "mux.sl: runs (process" assert-contains
-        "unload mux.sl" mux-ok "" assert-str=
+        "list-commands" mux-ok "# tools/mux/model.sl: greets" assert-contains
+        "list-scripts" mux-ok "tools/mux/model.sl: runs (process" assert-contains
+        "unload tools/mux/model.sl" mux-ok "" assert-str=
         "hello" mux code 1 assert=
-        "list-keys -T prefix" mux-ok "mux.sl" contains? 0 assert=
+        "list-keys -T prefix" mux-ok "tools/mux/model.sl" contains? 0 assert=
         "show -g base-index" mux-ok "base-index 0\n" assert-str=
         "list-scripts" mux-ok "" assert-str=
     ) with-server
@@ -2934,7 +2934,7 @@ test "a script that crashes, ends or does not come back takes nothing along but 
             master "^B:forever\recho on''e\r" types
             vt master "\none" shows? drop
             "display-message -p x" mux-ok "x\n" assert-str=
-            "list-scripts" mux-ok "mux.sl: runs" assert-contains
+            "list-scripts" mux-ok "tools/mux/model.sl: runs" assert-contains
             vt master "more than 5 seconds" shows? drop
             master "q" types
             "source-file" mux-ok "" assert-str=
@@ -2969,17 +2969,17 @@ test "a script is read again: what it had made is taken back first"
 
 \"no-such-option\" \"1\" set" script
         2 for
-            "source-file" mux code 1 assert= err "l2 mux: mux.sl:4: there is no option no-such-option\n(the one before is used again)" assert-starts-with
+            "source-file" mux code 1 assert= err "l2 mux: tools/mux/model.sl:4: there is no option no-such-option\n(the one before is used again)" assert-starts-with
             "show -g base-index" mux-ok "base-index 0\n" assert-str=
             "show -g history-limit" mux-ok "history-limit 5\n" assert-str=
             "two" mux-ok "2\n" assert-str=
         end
         "\"a\" set" script
-        "source-file" mux code 1 assert= err "mux.sl:2: " assert-contains
+        "source-file" mux code 1 assert= err "tools/mux/model.sl:2: " assert-contains
         "\"base-index\" \"1\"
 set
 3 4" script
-        "source-file" mux code 1 assert= err "mux.sl:4: this leaves something that nobody takes" assert-contains
+        "source-file" mux code 1 assert= err "tools/mux/model.sl:4: this leaves something that nobody takes" assert-contains
         # a file that reads itself
         "\"source-file ~/.config/l2/mux.sl\" mux" script
         "source-file" mux code 1 assert= err "is being read" assert-contains
@@ -3006,7 +3006,7 @@ test "a script that is no program when the server starts: the last that was one"
     ) with-server
 end
 
-# examples/mux/NAME.sl as mux.sl, but the clock that runs every 10 seconds
+# examples/mux/NAME.sl as tools/mux/model.sl, but the clock that runs every 10 seconds
 # does so three times a second.
 [* | name:str] -> [*]
 word example
@@ -3023,7 +3023,7 @@ test-each "the examples: they start and have nothing to say" ( "mux" ) ( "projec
         name example
         q(
             "new -d -s one" mux-ok "" assert-str=
-            "list-scripts" mux-ok "mux.sl: " assert-contains
+            "list-scripts" mux-ok "tools/mux/model.sl: " assert-contains
             "show-messages" mux-ok "" assert-str=
         ) with-server
     end
@@ -3075,8 +3075,8 @@ test "scripts in plugins/, and a mux.conf that nobody reads"
     q(
         ".config/l2/plugins" scratch-path mkdir_p ignore
         ".config/l2/mux.conf" "set -g base-index 7" write-scratch 2drop
-        ".config/l2/plugins/b.sl" "import libs/mux_api.sl\n\"status-left\" \"b\" set \"who\" q( \"b\" puts ) command" write-scratch 2drop
-        ".config/l2/plugins/a.sl" "import libs/mux_api.sl\n\"status-left\" \"a\" set" write-scratch 2drop
+        ".config/l2/plugins/b.sl" "import tools/mux/api.sl\n\"status-left\" \"b\" set \"who\" q( \"b\" puts ) command" write-scratch 2drop
+        ".config/l2/plugins/a.sl" "import tools/mux/api.sl\n\"status-left\" \"a\" set" write-scratch 2drop
         "new -d -s one" mux-ok "" assert-str=
         "show -g status-left" mux-ok "status-left b\n" assert-str=
         "who" mux-ok "b\n" assert-str=
@@ -3184,7 +3184,7 @@ global n
         "show-messages" "<out> 3" until-out
         "long" mux-ok "" assert-str=
         "show-messages" "588895" until-out
-        "unload mux.sl ; display -p <#{ticks}>" mux-ok "<>\n" assert-str=
+        "unload tools/mux/model.sl ; display -p <#{ticks}>" mux-ok "<>\n" assert-str=
     ) with-server
 end
 

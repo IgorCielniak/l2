@@ -5,7 +5,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import regex.sl
-import libs/text.sl
+import text.sl
 
 global g_seed
 word rnd

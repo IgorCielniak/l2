@@ -74,7 +74,7 @@ end
 [*, format:ptr | format_len:int] -> [*]
 word load-prog
     let f fn in
-        "load" "import enum.sl\nenum Level debug info warn end\nimport-" f fn str_cat " \"a." str_cat f fn str_cat "\" as C" str_cat
+        "load" "import lang/enum.sl\nenum Level debug info warn end\nimport-" f fn str_cat " \"a." str_cat f fn str_cat "\" as C" str_cat
         f fn "json" streq if " with port u16 log_level Level strict users.mail str end" elif f fn "csv" streq if " with id u8 end" else " with net.port u16 strict end" end str_cat
         "\nword main 1 argv@ dup strlen C.load exit_if_error C.free \"ok\" puts 0 end\n" str_cat "-o load" compile-src
         code 0 assert=

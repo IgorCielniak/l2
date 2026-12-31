@@ -1,4 +1,4 @@
-# test_lev_prof - what a run cost beside the text (tools/lev_prof.sl:
+# test_lev_prof - what a run cost beside the text (tools/lev/profile.sl:
 # :profile, :coverage, :heap), on a pseudo-terminal.
 
 import ./lev_screen.sl

@@ -17,7 +17,7 @@
 import ./support.sl
 import rand.sl
 import strbuf.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Compiles the text (p.sl in the scratch directory) with --check-threads
 # and the flags to p, with no warning.
@@ -41,7 +41,7 @@ word assert-lacks
 end
 
 const HEAD "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import hma.sl
 global x
@@ -154,7 +154,7 @@ end
 [*, body:ptr | len:int] -> [*, text:ptr | len:int]
 word in-turn
     "import time.sl
-import linux.sl
+import core/linux.sl
 import slab.sl
 import blk.sl
 [* | i:int] -> [*]
@@ -240,7 +240,7 @@ word main 100 strbuf_new y! &w &w both &z &zz both 0 end
 end
 
 test "atomic against plain, bytes of a cell, a system call's buffer"
-    "import linux.sl
+    "import core/linux.sl
 [* | p:any] -> [*]
 word a drop x 1 atomic_add drop y 1 u8! end
 [* | p:any] -> [*]
@@ -434,7 +434,7 @@ word w drop 50 for y @ rw_write_lock 1 x+! y @ rw_write_unlock end end
 [* | p:any] -> [*]
 word r drop 50 for y @ rw_read_lock x @ drop y @ rw_read_unlock end end
 word main rw_new y! &w &r both &w &w both y @ rw_free 0 end" )
-    ( "a pipe" "import linux.sl
+    ( "a pipe" "import core/linux.sl
 [* | p:any] -> [*]
 word w drop 5 x! y 4 + u32@ \"a\" syscall.write drop end
 word main y 0 syscall.pipe2 drop &w 0 thread_spawn y u32@ n 1 syscall.read drop x @ drop 6 x! thread_free 0 end" )
@@ -600,7 +600,7 @@ word random-program
     65536 strbuf_new r-b! 256 strbuf_new r-want!
     3 rnd 2 + r-threads! 3 rnd 1 + r-phases!
     r-plant 1024 memzero 3 rnd r-order!
-    "import stdlib.sl\nimport time.sl\nglobal k0\nglobal k1\nimport gvars.sl\nimport threads.sl\nimport hma.sl\n" t+
+    "import stdlib.sl\nimport time.sl\nglobal k0\nglobal k1\nimport lang/gvars.sl\nimport threads.sl\nimport hma.sl\n" t+
     3 for i in "global m" t+ i n+ "\nglobal c" t+ i n+ "\nsized_global b" t+ i n+ " 16\n" t+ end
     "global a0\nglobal a1\nsized_global own 64\nglobal bytes\nsized_global ro 32\nglobal rwp\nword rw rwp @ end\n" t+
     r-phases @ for p in

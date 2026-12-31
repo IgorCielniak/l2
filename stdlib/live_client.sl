@@ -12,8 +12,8 @@
 # `l2 live`, the REPL's :attach and lev's :live are made of these words.
 
 import stdlib.sl
-import linux.sl
-import short_circuit.sl
+import core/linux.sl
+import lang/short_circuit.sl
 
 # The text sent to the program: a descriptor to read its answer from, to the
 # end (a line `ok` or `error`, then what there is to say), or a negative

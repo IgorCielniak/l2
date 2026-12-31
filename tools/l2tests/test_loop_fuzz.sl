@@ -170,7 +170,7 @@ end
 word program
     1000003 * 12345 + rnd!
     4096 strbuf_new sb!
-    "import stdlib.sl\nimport float.sl\nimport gvars.sl\n\nglobal mem\nglobal rnd\n
+    "import stdlib.sl\nimport float.sl\nimport lang/gvars.sl\n\nglobal mem\nglobal rnd\n
 [*] -> [* | n:int]
 word next rnd @ 6364136223846793005 * 1442695040888963407 + dup rnd! 33 shr end
 

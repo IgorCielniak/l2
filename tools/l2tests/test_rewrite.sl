@@ -1,4 +1,4 @@
-# `l2 rewrite` and `l2 find` (libs/l2rewrite.sl, tools/l2rewrite.sl): what
+# `l2 rewrite` and `l2 find` (tools/rewrite/rules.sl, tools/rewrite/main.sl): what
 # patterns match, what the replacement keeps of the text (comments, line
 # breaks, the formatting), the options and the exit status.  Then over the
 # repository: patterns made at random from its code find the place they came
@@ -12,8 +12,8 @@ import ./tools_support.sl
 import ./fuzz_support.sl
 import rand.sl
 import diff.sl
-import ../../libs/l2rewrite.sl
-import short_circuit.sl
+import ../rewrite/rules.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Patterns
@@ -221,7 +221,7 @@ global g_files          # the repository's sources (a strlist)
 [*] -> [* | files:any]
 word sources
     g_files @ if g_files @ ret end
-    strlist_new "stdlib" root-path strlist_push "libs" root-path strlist_push "tools" root-path strlist_push
+    strlist_new "stdlib" root-path strlist_push "tools" root-path strlist_push
     "tests" root-path strlist_push "selfhost" root-path strlist_push
     lrw_files drop g_files!
     g_files @
@@ -640,7 +640,7 @@ end
 test "l2s built after a neutral rewrite of its source is the same file"
     "selfhost/l2s" root-path "the compiler that is built" require
     # (a tree of its own: the compiler finds the library above it)
-    "mkdir tree && cp -rL " root str_cat "/selfhost " str_cat root str_cat "/stdlib " str_cat root str_cat "/libs tree/" str_cat sh-ok
+    "mkdir tree && cp -rL " root str_cat "/selfhost " str_cat root str_cat "/stdlib tree/ && mkdir tree/tools && cp -r " str_cat root str_cat "/tools/shared tree/tools/" str_cat sh-ok
     build-l2s
     "cp tree/l2s-new before" sh-ok
     "$x 0 ==" "$x 0x0 ==" "--write tree/selfhost tree/stdlib" rw code 0 assert=

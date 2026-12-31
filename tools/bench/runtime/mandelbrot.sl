@@ -1,7 +1,7 @@
 import stdlib.sl
 import float.sl
 import arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The points of a 1000 x 1000 grid that stay in the Mandelbrot set for 100
 # rounds: doubles that live across a loop's rounds and comparisons

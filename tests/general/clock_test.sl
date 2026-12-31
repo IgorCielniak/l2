@@ -2,7 +2,7 @@
 # the system call, for the clocks the kernel's vDSO has and those it has not;
 # from threads that all look for it at once, tasks (their small stacks); after the environment has lost a variable; without a vDSO.
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import time.sl
 import async.sl
 import threads.sl

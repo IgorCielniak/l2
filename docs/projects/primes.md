@@ -399,7 +399,7 @@ it. `job_start` shall make a job and start a thread for it. `job_end` shall wait
 free it and the job, and leave the count.
 
 ```l2 start
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 global total                # the threads' counts, added atomically

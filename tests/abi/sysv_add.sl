@@ -1,4 +1,4 @@
-import stdlib/core.sl
+import core/core.sl
 
 word add2
     +

@@ -4,10 +4,10 @@
 #   tools/l2tests/run.sh tools/l2tests/test_typeinfo.sl
 
 import ./support.sl
-import ../../stdlib/typetable.sl
+import ../../stdlib/lang/typetable.sl
 
 const HEAD "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import strbuf.sl
 import str.sl
 import float.sl
@@ -36,9 +36,9 @@ word compile-ok compile-src err "" assert-str= code 0 assert= end
 test-each "the program is the same without type info" ( "" ) ( "-O2" ) ( "-O3" ) ( "--pie" )
     let a an in
         "plain" TYPES MAIN str_cat a an compile-ok
-        "imported" "import typeinfo.sl\n" TYPES str_cat MAIN str_cat a an compile-ok
+        "imported" "import lang/typeinfo.sl\n" TYPES str_cat MAIN str_cat a an compile-ok
         "plain" read-scratch "imported" read-scratch streq 1 assert=
-        "asked" "import typeinfo.sl\n" TYPES str_cat "type-info Line\n" str_cat MAIN str_cat a an compile-ok
+        "asked" "import lang/typeinfo.sl\n" TYPES str_cat "type-info Line\n" str_cat MAIN str_cat a an compile-ok
         "plain" read-scratch "asked" read-scratch streq 0 assert=
         "asked" read-scratch "L2TI" contains? 1 assert=
         "plain" read-scratch "L2TI" contains? 0 assert=
@@ -64,7 +64,7 @@ test-each "the types asked for and those they hold" ( "type-info Point" "Point "
         ( "type-info Color Point" "Color Point " ) ( "type-info Point\ntype-info Point Color" "Point Color " )
         ( "struct Q field p Line* end type-info" "Q " )
     let a an want wn in
-        "t" "import typeinfo.sl\n" TYPES str_cat a an str_cat "\n" str_cat MAIN str_cat "" compile-ok
+        "t" "import lang/typeinfo.sl\n" TYPES str_cat a an str_cat "\n" str_cat MAIN str_cat "" compile-ok
         "t" table-of names-of want wn assert-str=
     end
 end
@@ -91,7 +91,7 @@ test "--type-info: all types of the program's files, and typetable.sl reads them
 end
 
 test "--type-info and typeinfo.sl in one program"
-    "t" "import typeinfo.sl\nstruct P field x i32 end
+    "t" "import lang/typeinfo.sl\nstruct P field x i32 end
 word main
     P.size alloc as P let p in p 4 P.x! p type-of P print_any p P.size free end
     type_count puti cr 0
@@ -106,7 +106,7 @@ test-each "errors" ( "word f type-of Point type_name puts end" "type-of: 'Point'
         ( "type-info int" "type-info: 'int' is no struct, enum, bits type or variant" "10:11" )
         ( "type-info Point Nope" "type-info: 'Nope' is no struct, enum, bits type or variant" "10:17" )
     let s sn m mn at atn in
-        "t" "import typeinfo.sl\n" TYPES str_cat s sn str_cat "\n" str_cat MAIN str_cat "" compile-src
+        "t" "import lang/typeinfo.sl\n" TYPES str_cat s sn str_cat "\n" str_cat MAIN str_cat "" compile-src
         code 1 assert=
         err "error[type-info-invalid]: " m mn str_cat "\n" str_cat assert-contains
         err "p.sl:" at atn str_cat "\n" str_cat assert-contains
@@ -116,7 +116,7 @@ end
 test-each "the table read by a program that asked for none"
         ( "\"Point\" type_find" "type_find" "10:19" ) ( "type_count" "type_count" "10:11" ) ( "0 type_at" "type_at" "10:13" )
     let s sn w wn at atn in
-        "t" "import typeinfo.sl\n" TYPES str_cat "word main " str_cat s sn str_cat " end\n" str_cat "" compile-src
+        "t" "import lang/typeinfo.sl\n" TYPES str_cat "word main " str_cat s sn str_cat " end\n" str_cat "" compile-src
         code 1 assert=
         err "error[type-info-invalid]: " w wn str_cat ": no type has type info: write `type-info NAME` after a type, or compile with --type-info\n" str_cat assert-contains
         err "p.sl:" at atn str_cat "\n" str_cat assert-contains
@@ -125,19 +125,19 @@ end
 
 test-each "imported and not used: a table of no types where the words that read it are kept" ( "--no-dce" ) ( "--artifact obj" ) ( "--artifact shared" )
     let o on in
-        "t" "import typeinfo.sl\n" MAIN str_cat o on compile-ok
+        "t" "import lang/typeinfo.sl\n" MAIN str_cat o on compile-ok
         "t" table-of names-of "" assert-str=
     end
 end
 
 test "type-info with no type before it"
-    "t" "import typeinfo.sl\ntype-info\nword main 0 end\n" "" compile-src
+    "t" "import lang/typeinfo.sl\ntype-info\nword main 0 end\n" "" compile-src
     code 1 assert= err "type-info: no type of this file before it; name one: type-info NAME\n" assert-contains
 end
 
 test "types a derive or a template makes later"
-    "t" "import typeinfo.sl
-import template.sl
+    "t" "import lang/typeinfo.sl
+import lang/template.sl
 template Pair(T) struct Pair field a T field b T end end
 make Ints Pair(int)
 type-info Ints
@@ -147,8 +147,8 @@ word main Ints.size alloc as Ints let p in p 1 Ints.a! p 2 Ints.b! p type-of Int
 end
 
 test "in the REPL the table grows with each type-info"
-    "in" "import typeinfo.sl
-import enum.sl
+    "in" "import lang/typeinfo.sl
+import lang/enum.sl
 struct Pt field x i32 field y i32 end type-info
 Pt.size alloc
 dup 5 Pt.y!

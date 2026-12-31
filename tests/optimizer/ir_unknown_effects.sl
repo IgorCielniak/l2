@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # -O3 compiles words whose code it cannot follow cell by cell: a call
 # through a word's address (r12 where the callee leaves it, the code after

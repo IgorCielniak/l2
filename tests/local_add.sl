@@ -1,7 +1,7 @@
 # `V n+!` adds to a let local, `V p.f+!` to a field of a struct through a let
 # name: as `n V + n!` and `p.f@ V + p.f!`.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import float.sl
 import gen.sl
 import arr.sl

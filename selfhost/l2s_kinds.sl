@@ -5,7 +5,7 @@
 #
 # A kind is an id into kd-tab (Kind).
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global kd-tab
 global kd-n
 global kd-cap

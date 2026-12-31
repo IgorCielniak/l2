@@ -1,6 +1,6 @@
 import stdlib.sl
 import hma.sl
-import gvars.sl
+import lang/gvars.sl
 import hash.sl
 import secret.sl
 

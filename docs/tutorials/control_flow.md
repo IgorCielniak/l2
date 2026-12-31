@@ -192,11 +192,11 @@ comparison.
 
 `and` joins two conditions, but both are computed first. Often the second one is only safe
 when the first holds: there is no first letter in an empty text. `and-if` from
-`short_circuit.sl` computes the second one only then:
+`lang/short_circuit.sl` computes the second one only then:
 
 ```l2
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [* | s:str] -> [* | yes:int]
 word order?
@@ -237,7 +237,7 @@ for 0 people it crashes.
 
 ```l2 start
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [*, sum:int | people:int] -> [* | yes:int]
 word fits?
@@ -276,7 +276,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [*, sum:int | people:int] -> [* | yes:int]
 word fits?
@@ -393,12 +393,12 @@ Worth keeping: `[4 | 6 | 9 | 11] => 30` is one clause for several values.
 
 </details>
 
-A clause often needs the value itself. `match` has dropped it, but with `match_name.sl` a clause
+A clause often needs the value itself. `match` has dropped it, but with `lang/match_name.sl` a clause
 can give it a name, after the pattern:
 
 ```l2
 import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 [* | amount:int] -> [* | fee:int]
 word fee
@@ -423,7 +423,7 @@ end
 50
 ```
 
-And with `match_pattern.sl` a clause can test more than equality: `[starts "GET "] =>`,
+And with `lang/match_pattern.sl` a clause can test more than equality: `[starts "GET "] =>`,
 `[above 100] =>`, or a pattern of your own (see
 [Patterns of your own](../reference/control.md#patterns-of-your-own-in-a-match)).
 
@@ -439,7 +439,7 @@ the stack.
 
 ```l2 start
 import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 [* | c:int] -> [* | n:int]
 word hex-value
@@ -482,7 +482,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 [* | c:int] -> [* | n:int]
 word hex-value
@@ -501,12 +501,12 @@ other clauses.
 
 ## One of several: `is?`
 
-Often you only ask whether a value is one of some. `is?` (`is.sl`) takes the value and leaves 1 or 0.
+Often you only ask whether a value is one of some. `is?` (`lang/is.sl`) takes the value and leaves 1 or 0.
 Between its brackets stands what a clause of `match` has:
 
 ```l2
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 [* | c:int] -> [* | yes:int]
 word vowel? is? ['a' | 'e' | 'i' | 'o' | 'u'] end
@@ -534,7 +534,7 @@ small letters are there.
 
 ```l2 start
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 [* | c:int] -> [* | yes:int]
 word name-char? is? ['a'..'z'] end
@@ -573,7 +573,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 [* | c:int] -> [* | yes:int]
 word name-char? is? ['a'..'z' | '0'..'9' | '_'] end
@@ -1251,7 +1251,7 @@ word main
 end
 ```
 
-`balance`, `history` and `bad-lines` are globals (`import gvars.sl`).
+`balance`, `history` and `bad-lines` are globals (`import lang/gvars.sl`).
 `global balance` defines `balance` (its address), `balance@` (its value, the same as
 `balance @`), `balance!` (store) and `balance+!` (add). The `continue` inside the `let` leaves the block and starts
 the next line; the two defers still run at the end of `main`.

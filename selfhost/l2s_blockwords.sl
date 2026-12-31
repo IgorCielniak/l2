@@ -1,5 +1,5 @@
 # The words that open, go on with and close blocks (if, else, elif, for, while, do, begin,
-# again), as a library defines them (stdlib/blocks.sl): ct-block-define reads
+# again), as a library defines them (stdlib/core/blocks.sl): ct-block-define reads
 #
 #   NAME [after TYPE] [as TYPE] [loop CONTINUE BREAK] [with LABEL...] [then WORD]
 #        OP... [=> OP...] ;
@@ -836,8 +836,8 @@ word bw-order
     end
 end
 
-embed BLOCKS "../stdlib/blocks.sl"
-embed MODIFIERS "../stdlib/modifier_words.sl"
+embed BLOCKS "../stdlib/core/blocks.sl"
+embed MODIFIERS "core/modifier_words.sl"
 
 global bw-loading           # the language's own are being read
 

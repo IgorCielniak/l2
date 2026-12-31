@@ -3,7 +3,7 @@
 # importer's after its import: the input does not end at the import's
 # end, and main is found.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global saved
 global done
 global reads

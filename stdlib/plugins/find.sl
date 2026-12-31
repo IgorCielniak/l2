@@ -9,9 +9,9 @@
 # main becomes find.sl's, with a line about each word.
 
 import ../find.sl
-import ../never.sl
-import ../effect_items.sl
-import short_circuit.sl
+import ../lang/never.sl
+import ../lang/effect_items.sl
+import ../lang/short_circuit.sl
 
 # The library's words for memory, whose system calls and locks are for memory
 # alone, and those that end the program with a message (in the search: the try).
@@ -213,13 +213,12 @@ word _find-dir
 end
 compile-only
 
-# A file of the user's: not one of the library, nor of the libs/ next to it.
+# A file of the user's: not one of the library.
 [*, path:any | library:any] -> [* | bool]
 word _find-own?
     let path lib in
         path _find-dir let dir in
-            dir lib string-equal? dir lib "/" string-append string-starts-with? or
-            dir lib _find-dir "/libs" string-append string-equal? or not
+            dir lib string-equal? dir lib "/" string-append string-starts-with? or not
         end
     end
 end
@@ -231,8 +230,10 @@ word _find-module
     let path own in
         path "/" string-split list-last let file in
             path own _find-own? if file ret end
-            " core.sl mem.sl io.sl " " " file string-append " " string-append string-contains? if "import stdlib.sl" ret end
-            path "/libs/" string-contains? if "import libs/" else "import " end file string-append
+            path own string-length 1 + path string-length string-slice let inside in
+                " core/core.sl core/mem.sl core/io.sl " " " inside string-append " " string-append string-contains? if "import stdlib.sl" ret end
+                "import " inside string-append
+            end
         end
     end
 end

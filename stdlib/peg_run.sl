@@ -5,7 +5,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import errors.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const PEG_MAX_DEPTH 1024       # so many rules inside each other, those that nest
 const PEG_MAX_STACK 49152      # and so many bytes of the return stack (it has 65536)

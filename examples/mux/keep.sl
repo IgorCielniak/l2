@@ -5,7 +5,7 @@
 # They are written down every 10 seconds, and made again when the server starts.
 # `l2 mux forget` begins with nothing the next time.
 
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 global saved                    # what the file has: a str
 global saved_len

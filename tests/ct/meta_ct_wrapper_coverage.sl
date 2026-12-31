@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word verify_meta_ct_wrapper_coverage
   "ct-parser-current" ct-definition-exists? static-assert

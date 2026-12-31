@@ -4,7 +4,7 @@
 #
 # Code that moves the cells that much reads better with names: `let a b in`.
 
-import ../../core.sl
+import ../../core/core.sl
 
 [* | defs:any] -> [*]
 word run

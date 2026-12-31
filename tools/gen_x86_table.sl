@@ -31,8 +31,8 @@ import fs.sl
 import smap.sl
 import regex.sl
 import argparse.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const TARGET "selfhost/l2s_ssa_c.sl"
 

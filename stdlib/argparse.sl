@@ -55,8 +55,8 @@ import stdlib.sl
 import strbuf.sl
 import str.sl
 import dyn_arr.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const AP_OK 0
 const AP_HELP 1

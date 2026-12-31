@@ -1594,12 +1594,12 @@ end
 [*] -> [*]
 word import-unresolved
     tok @ tok-len @ import-hint
-    ct-tb-n @ 0
-    let s nt in
+    ct-tb-n @
+    let told s in
         "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append
         file @ file-abs-path str-text tb-append
         tb-tried
-        import-near
+        told not if import-near end
         dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
         s tb-take str-text 0 0 file @ tok-line @ fail-at
     end

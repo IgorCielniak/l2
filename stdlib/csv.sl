@@ -18,7 +18,7 @@ import strbuf.sl
 import str.sl
 import dyn_arr.sl
 import arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # How many bytes there are before the first separator, newline or carriage
 # return (len when there is none).

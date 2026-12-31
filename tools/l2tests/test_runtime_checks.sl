@@ -266,7 +266,7 @@ end
 # What a crash is told as: the word, the place, the callers with theirs, the
 # address, and what it may be.
 const CRASHES "import stdlib.sl
-import linux.sl
+import core/linux.sl
 import str.sl
 global zero
 word get 8 + @ end
@@ -377,7 +377,7 @@ test-each "what a crash says" ( "--crash-handler" ) ( "--crash-handler -O0" ) ( 
         "literal" 11 "error: segmentation fault in word literal at @7: writing address 0x" crashes
         err " (it can only be read: a string literal?)\n  called from run-it at " assert-contains
         "dense" 11 "error: segmentation fault in word dense at @76: reading address 16 (a null pointer?)\n  called from run-it at @66\n  called from main at @83\n" crashes
-        "asm" 11 "error: segmentation fault in word index_of_byte at stdlib/mem.sl:" crashes
+        "asm" 11 "error: segmentation fault in word index_of_byte at stdlib/core/mem.sl:" crashes
         err ": reading address 7 (a null pointer?)\n  called from run-it at " assert-contains
         "wild" 11 "error: segmentation fault in word wild at @8: using address 0x6162636465666768 (no program has such an address: is it another value?)\n" crashes
         "below" 11 "error: segmentation fault in word below at @9: reading address -8 (a null pointer?)\n" crashes
@@ -624,7 +624,7 @@ test "--check-memory with the data stack's top on a page boundary"
     # (optimized code loads the cell at the top of an empty data stack:
     # the return stack's guard page must not start right there)
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
 sized_global pad "
     let head head_n in

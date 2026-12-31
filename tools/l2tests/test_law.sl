@@ -11,7 +11,7 @@ global g_fuzz
 
 const HEAD "import stdlib.sl
 import str.sl
-import law.sl
+import lang/law.sl
 struct Point field x int field y int end
 [* | n:int] -> [* | n:int]
 word sq dup * end
@@ -155,8 +155,8 @@ word main 3 slow puti calls @ puti cr 0 end
 end
 
 test "in a file imported as a name, with a private word"
-    "lib.sl" "import core.sl
-import law.sl
+    "lib.sl" "import core/core.sl
+import lang/law.sl
 law twice twice => __four
 [* | n:int] -> [* | n:int]
 word twice 2 * end
@@ -297,7 +297,7 @@ end
 
 test "l2 test tests a project's laws"
     "pj/project.sl" "import src/main.sl\n" write-file
-    "pj/src/main.sl" "import stdlib.sl\nimport law.sl\nlaw abs abs => abs\nlaw abs => \nword main 0 end\n" write-file
+    "pj/src/main.sl" "import stdlib.sl\nimport lang/law.sl\nlaw abs abs => abs\nlaw abs => \nword main 0 end\n" write-file
     "pj/tests/a.sl" "import stdlib.sl\nword main 0 end\n" write-file
     "build/l2" root-path cmd_new "pj" scratch-path cmd_cwd "test" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg 60000 cmd_timeout run
     code 1 assert=
@@ -308,7 +308,7 @@ end
 
 test "str_laws.sl holds"
     root g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
-    "--laws stdlib/str_laws.sl --runs 1500 --time 20" args "--compiler" cmd_arg compiler-path cmd_arg 120000 cmd_timeout run
+    "--laws stdlib/lang/str_laws.sl --runs 1500 --time 20" args "--compiler" cmd_arg compiler-path cmd_arg 120000 cmd_timeout run
     code 0 assert=
     out "PASS law" count_of 15 assert>
     out "FAIL" assert-not-contains

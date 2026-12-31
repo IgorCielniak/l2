@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/quot.sl
+import lang/quot.sl
 
 word main
     3 for i in

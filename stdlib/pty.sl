@@ -19,7 +19,7 @@
 # its output.  Errors are negative errnos.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import fs.sl
 import process.sl
 import poll.sl

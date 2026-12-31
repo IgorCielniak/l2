@@ -17,7 +17,7 @@
 
 import stdlib.sl
 import errno.sl
-import on_failure.sl
+import lang/on_failure.sl
 import except.sl
 import hma.sl
 import str.sl
@@ -25,8 +25,8 @@ import strbuf.sl
 import process.sl
 import async.sl
 import taskgroup.sl
-import quot.sl
-import short_circuit.sl
+import lang/quot.sl
+import lang/short_circuit.sl
 
 struct Process
     field pid Pid

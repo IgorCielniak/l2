@@ -7,7 +7,7 @@
 # EAGAIN; the old flags saved) and stdin_nonblock_off (the flags back).
 # Standard input is put back at the end.
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import str.sl
 import fs.sl
 import net.sl

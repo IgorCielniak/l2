@@ -1,5 +1,5 @@
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 
 # Compile-time code hands a local's address to :asm words (+!, u8@, u8!,
 # u32@, u16!): they read and write the local, as at run time.

@@ -1,7 +1,7 @@
 # q( &l | BODY ): the body works with the local itself: a list that moves as it grows, a
 # struct, a number, a string buffer; in a quotation in it too, by its address or a copy.
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 import dyn_arr.sl
 import strbuf.sl
 struct P

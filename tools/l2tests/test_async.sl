@@ -1,4 +1,4 @@
-# async.sl, taskgroup.sl, evloop.sl and http_async.sl in many orders, on a
+# async.sl, taskgroup.sl, evloop.sl and web/client_async.sl in many orders, on a
 # clock of their own (stdlib/async_test.sl): groups in groups that end by
 # errors, limits and cancels, servers and clients that are slow or give up,
 # timers of a loop, tasks freed from outside: every task ends, and no memory
@@ -9,7 +9,7 @@
 import stdlib.sl
 import async_test.sl
 import evloop.sl
-import libs/http_async.sl
+import web/client_async.sl
 import taskgroup.sl
 import except.sl
 

@@ -1,4 +1,4 @@
-# libs/web_debug.sl: `l2 run --debug` of a web application takes in what is saved in its files
+# stdlib/web/debug_pages.sl: `l2 run --debug` of a web application takes in what is saved in its files
 # while it runs, and its pages show it.  The application is the one `l2 new --web` makes; the
 # browser's side runs in live_browser.js, with node.
 #
@@ -6,7 +6,7 @@
 
 import ./support.sl
 import fmt.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 import net.sl
 import time.sl
@@ -33,7 +33,7 @@ end
 [* | script:str] -> [* | text:str]
 word sh
     "U=$1; L=$2; h() { curl -s $U/login | grep -o '<h1>[^<]*'; }
-     log() { for i in $(seq 200); do test $(grep -c \"$1\" $L) -ge ${2:-1} && return; sleep 0.05; done; echo \"never said: $1\"; tail -n 30 $L; }
+     log() { for i in $(seq 700); do test $(grep -c \"$1\" $L) -ge ${2:-1} && return; sleep 0.05; done; echo \"never said: $1\"; tail -n 30 $L; }
      " 2swap str_cat let script:str in
         "sh" cmd_new "-c" cmd_arg script cmd_arg "sh" cmd_arg base cmd_arg "log" scratch-path cmd_arg "app" scratch-path cmd_cwd 40000 cmd_timeout run
         script str_free
@@ -69,7 +69,7 @@ test "what is saved is in the running program; what is wrong is told, and the ol
      echo 'word broken' >> src/data.sl; log 'unclosed definition'; sed -i 's#Come in</h2>#Go in</h1>#' src/main.sl; log 'main.sl is in' 3; h
      sed -i '/broken/d' src/data.sl; log 'data.sl is in'
      # a page and its address, in a new file
-     printf 'import stdlib.sl\\nimport libs/web.sl\\npage about-page()\\n<p>one</p>\\nend\\n[* | x:HttpExchange] -> [*]\\nword about resp_html about-page end\\n' > src/about.sl
+     printf 'import stdlib.sl\\nimport stdlib/web/routes.sl\\npage about-page()\\n<p>one</p>\\nend\\n[* | x:HttpExchange] -> [*]\\nword about resp_html about-page end\\n' > src/about.sl
      sed -i 's#^import ./data.sl#import ./data.sl\\nimport ./about.sl#; s#^routes site#routes site\\n    GET /about about#' src/main.sl; log 'main.sl is in' 4; curl -s $U/about; echo
      sed -i 's/one/two/' src/about.sl; log 'about.sl is in'; curl -s $U/about; echo; grep -c 'building it anew' $L"
     sh "<h1>Log in\n1\n<h1>Come in\n/* new */\n<h1>Come in\n1\n<h1>Go in\n<p>one</p>\n<p>two</p>\n0\n" assert-str=

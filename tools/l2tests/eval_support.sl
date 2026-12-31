@@ -12,7 +12,7 @@
 #   end
 
 import ./support.sl
-import gvars.sl
+import lang/gvars.sl
 
 global __eh_exe
 global __eh_exen

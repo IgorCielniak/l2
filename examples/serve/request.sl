@@ -9,7 +9,7 @@
 # and in every other build it is a word nothing calls.
 
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import str.sl
 import strbuf.sl
 import encoding.sl

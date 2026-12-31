@@ -12,9 +12,9 @@ import errno.sl
 import evloop.sl
 import except.sl
 import fs.sl
-import linux.sl
+import core/linux.sl
 import process.sl
-import quot.sl
+import lang/quot.sl
 import rand.sl
 import strbuf.sl
 import taskgroup.sl

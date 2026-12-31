@@ -12,7 +12,7 @@ import async_uring.sl
 import errno.sl
 import except.sl
 import net.sl
-import quot.sl
+import lang/quot.sl
 import rand.sl
 import taskgroup.sl
 import time.sl
@@ -29,7 +29,7 @@ end
 # What a program's source begins with to have no ring: a filter of its own for
 # its system calls refuses io_uring_setup with that errno, as a container does.
 const REFUSE "
-import linux.sl
+import core/linux.sl
 word refuse_ring
     let error in
         48 map_alloc
@@ -304,7 +304,7 @@ end
 test-each "a test-async runs on its clock, whichever file is imported first"
     ( "import async_test.sl\nimport async_uring.sl\n" ) ( "import async_uring.sl\nimport async_test.sl\n" )
     let imports:str in
-        "t.sl" imports "import evloop.sl\nimport libs/http_async.sl\n
+        "t.sl" imports "import evloop.sl\nimport stdlib/web/client_async.sl\n
 test-async \"an hour\"
     mem_pair let a b in
         task-group

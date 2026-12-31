@@ -5,10 +5,20 @@ name says how to use a word before you read its comment.
 
 ## Imports
 
-`import stdlib.sl` brings in `core.sl`, `mem.sl` and `io.sl`: the stack, arithmetic,
+`import stdlib.sl` brings in `core/core.sl`, `core/mem.sl` and `core/io.sl`: the stack, arithmetic,
 memory, the basic string words (`strlen`, `streq`, `strcmp`, `index_of_byte`) and
-console and descriptor I/O. Every other module is imported by name (`import str.sl`,
-`import fmt.sl`, `import fs.sl`, ...), and each imports what it needs itself.
+console and descriptor I/O. Every other module is imported by its path below `stdlib/` (`import str.sl`,
+`import lang/enum.sl`, `import web/server.sl`, ...), and each imports what it needs itself.
+
+## Where a file goes
+
+- What would be of use in somebody else's program is in `stdlib/`: `core/` for what `import stdlib.sl`
+  gives and the words that open and close blocks, `lang/` for what adds to the language, `sqlite/`,
+  `tui/`, `web/` and `bpf/` for these fields, and beside the folders what many programs use.
+- A file of a folder has no name that one beside the folders has: an import looks next to its own
+  file first.
+- What belongs to one of our tools is in `tools/`. A tool with several files has a folder, in it
+  `main.sl`; what several tools share is in `tools/shared/`.
 
 ## Names
 
@@ -77,7 +87,7 @@ A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on to
 of its results (`parse_int` leaves `value ok`). The comment says which. In a word with a
 `defer on-failure`, return the error with `ENOENT fail-ret`: a plain `ret` is no failure.
 
-`sqlite.sl` and `sqlite_write.sl` are an exception: their words throw (except.sl), an error record with a code and
+`sqlite/sqlite.sl` and `sqlite/write.sl` are an exception: their words throw (except.sl), an error record with a code and
 a text. Any read of a value may come upon a damaged page, so nearly every word can fail,
 also those in the condition of a loop. A result that has to be looked at after each of
 them would be overlooked, and wrong data taken for right. Such a module says at its top

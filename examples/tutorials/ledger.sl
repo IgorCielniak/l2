@@ -17,7 +17,7 @@ import stdlib.sl
 import str.sl
 import bufio.sl
 import dyn_arr.sl
-import gvars.sl
+import lang/gvars.sl
 
 # The errors, as negative codes.
 const E_COMMAND -1

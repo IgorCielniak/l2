@@ -7,7 +7,7 @@
 # variant made and named, of one with the tag "used" (ct-def-tag), nor of a
 # library's, whose words are its users'.
 
-import ../../core.sl
+import ../../core/core.sl
 
 [* | defs:any] -> [*]
 word run

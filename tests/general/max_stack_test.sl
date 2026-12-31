@@ -1,10 +1,10 @@
 # max_stack.sl's promises, trusts and stack-need: they hold in a build with any
 # option.
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 import except.sl
 import threads.sl
-import max_stack.sl
+import lang/max_stack.sl
 
 trust fib max-nested 20
 trust through max-stack data 128 return 256 native 512

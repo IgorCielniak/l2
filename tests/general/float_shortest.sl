@@ -2,7 +2,7 @@ import stdlib.sl
 import arr.sl
 import str.sl
 import float.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Doubles of many sizes as f>str_short, f>str_e and f>str_f write them (the
 # expected text is Python's repr, %e and %f of the same bits), and the first

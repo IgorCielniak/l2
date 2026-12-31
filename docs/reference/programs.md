@@ -36,7 +36,7 @@ declares stay ([what stays](compile_time_api.md#assembly-output-control)).
 `import PATH` includes a file once per compilation, where the parser reaches the
 line. The path is searched for in the importing file's directory, then `.`,
 `./stdlib`, the `-I` directories, and the compiler's own directory and its
-`stdlib/`; so `import stdlib.sl` and `import libs/fn.sl` work from anywhere. A file
+`stdlib/`; so `import stdlib.sl` and `import lang/fn.sl` work from anywhere. A file
 next to the importer that hides a stdlib module of the same name is reported; write
 `import ./name.sl` to mean the local one. A file never imports itself: in a file
 `build.sl`, `import build.sl` is the library's, and `.` and the compiler's own

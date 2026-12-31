@@ -20,7 +20,7 @@
 # its own; they run at once.
 
 import ./fuzz_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The model of x86-64's words

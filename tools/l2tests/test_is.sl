@@ -9,7 +9,7 @@ import ./support.sl
 [*, body:ptr, len:int, args:ptr | args_len:int] -> [*]
 word compile-w
     let b bn a an in
-        "is.sl" "import stdlib.sl\nimport is.sl\nword w let c in " b bn str_cat " end end\nword main 5 w puti 0 end\n" str_cat write-scratch
+        "is.sl" "import stdlib.sl\nimport lang/is.sl\nword w let c in " b bn str_cat " end end\nword main 5 w puti 0 end\n" str_cat write-scratch
         let p pn in
             scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg a an args run
         end
@@ -78,7 +78,7 @@ end
 
 test "in compile-time code, and in a macro's text"
     "ct.sl" "import stdlib.sl
-import is.sl
+import lang/is.sl
 word vowels 0 let k in 128 for c in c is? ['a' | 'e' | 'i' | 'o' | 'u'] if 1 k+! end end k end end compile-only
 static-assert vowels 5 == \"vowels\" end
 word odd is? [1 | 3 | 5 | 7 | 9 | 200] end
@@ -92,7 +92,7 @@ word main 7 odd puti 8 odd puti digit? '4' puti digit? 'x' puti cr 0 end
 end
 
 test "in the REPL"
-    l2s "--repl" cmd_arg "import is.sl
+    l2s "--repl" cmd_arg "import lang/is.sl
 'q' is? ['a'..'z'] puti
 word w is? [\"on\" | \"yes\"] end
 \"yes\" w puti \"no\" w puti
@@ -103,7 +103,7 @@ end
 
 test "a value far below a range is no overflow"
     "far.sl" "import stdlib.sl
-import is.sl
+import lang/is.sl
 word main -9223372036854775808 let c in
     c is? [5..9] puti c is? [' ' | ',' | '.' | '!' | ':'] puti cr
 end 0 end

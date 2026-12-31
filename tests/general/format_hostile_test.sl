@@ -4,7 +4,7 @@
 # too (nothing overflows).
 import stdlib.sl
 import strbuf.sl
-import linux.sl
+import core/linux.sl
 import format.sl
 
 format Pair                     # 10 bytes, a fixed one with something to check

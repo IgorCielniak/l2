@@ -1,7 +1,7 @@
 # Coverage in the compiler under test (support.sl's compiler-path): a
 # --coverage build records the source lines it reaches in l2cov.out (also
 # when the program exits through a syscall); OUTPUT.covmap lists the
-# points; a label's line counts when a jump reaches it; tools/l2cov.sl
+# points; a label's line counts when a jump reaches it; tools/cov/main.sl
 # reports the lines not run and the words that never ran; `l2 cov` does it
 # in one command.
 #
@@ -9,7 +9,7 @@
 #   build/l2tests/test_coverage
 
 import ./support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
@@ -33,7 +33,7 @@ end
 [*, prog:ptr | prog_len:int] -> [*]
 word in-scratch cmd_new scratch cmd_cwd 60000 cmd_timeout run end
 
-# Runs the coverage tool (tools/l2cov.sl) on the program, in the scratch
+# Runs the coverage tool (tools/cov/main.sl) on the program, in the scratch
 # directory.
 [*, exe:ptr | exe_len:int] -> [*]
 word l2cov

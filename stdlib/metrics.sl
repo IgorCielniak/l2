@@ -34,21 +34,21 @@
 # the number it stands for, whatever the numbers are.  One takes 7.7 KB
 # (METRIC_HISTOGRAM_BYTES) for each thread that counts in it.
 #
-# metrics_http.sl answers a server's /metrics; metrics_report draws them all
+# web/metrics_page.sl answers a server's /metrics; metrics_report draws them all
 # for a terminal.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import strbuf.sl
 import str.sl
 import smap.sl
 import float.sl
-import quot.sl
+import lang/quot.sl
 import time.sl
 import threads.sl
 import chart.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # What a histogram's or a gauge's numbers are.  Times are given in
 # nanoseconds and shown in seconds, as Prometheus wants them.

@@ -28,9 +28,9 @@
 import stdlib.sl
 import termios.sl
 import str.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # An editor: (each buffer an address, a length and a capacity)
 #   0   the line                24  the cursor (a byte offset)

@@ -1,4 +1,4 @@
-# A language server for plain-text notes, on libs/lsp.sl: hovering a word
+# A language server for plain-text notes, on stdlib/lsp.sl: hovering a word
 # shows how often it occurs in the note, and each line with TODO in it is
 # a warning.  The library keeps the open documents (their changes applied)
 # and answers initialize, shutdown and exit; the server gives a handler for
@@ -10,8 +10,8 @@
 #
 #   ./l2 run examples/lsp_notes.sl < examples/lsp_notes.stdin
 
-import ../libs/lsp.sl
-import short_circuit.sl
+import lsp.sl
+import lang/short_circuit.sl
 
 # A letter, digit or a byte of a UTF-8 sequence.
 [* | byte:int] -> [* | bool]

@@ -8,7 +8,7 @@
 #
 # L2 programs reach it natively (stdlib/eval.sl: l2s_eval and the rest,
 # called with r12 and r13 as any word); C and Python hosts through the C
-# API of libs/l2.h (eval_env, l2_eval, l2_compile, l2_ctx_*, ...), entry
+# API of bindings/l2.h (eval_env, l2_eval, l2_compile, l2_ctx_*, ...), entry
 # points that set up an L2 stack and call the same words.
 #
 # Built with: l2s selfhost/libl2s.sl --artifact static (or shared), the
@@ -59,7 +59,7 @@ noreturn
 define L2S_LIBRARY
 import l2s.sl
 import l2s_root.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The library's own cells (its bss): 0 the guard's rsp (0: none), 8 its
 # r12, 16 its r13, 24 where it resumes; 32 the running eval's rsp (0:
@@ -3346,7 +3346,7 @@ section .text
 }
 ;
 
-# The C API of libs/l2.h: entry points with the SysV calling convention that
+# The C API of bindings/l2.h: entry points with the SysV calling convention that
 # set up stacks of the library's own and call the L2 words (l2_cli's is
 # lib-c-cli).
 [*] -> [*]

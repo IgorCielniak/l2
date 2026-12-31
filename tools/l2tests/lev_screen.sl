@@ -1,9 +1,9 @@
 # lev_screen - what the tests of lev's live features share: the editor (built
 # by the compiler under test) on a pseudo-terminal, its output drawn on a
-# screen (libs/vt.sl) that a test waits on.
+# screen (stdlib/tui/vt.sl) that a test waits on.
 
 import ./tools_support.sl
-import ../../libs/vt.sl
+import tui/vt.sl
 import pty.sl
 import poll.sl
 import time.sl

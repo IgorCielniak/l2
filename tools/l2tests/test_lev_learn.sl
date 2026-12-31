@@ -1,4 +1,4 @@
-# test_lev_learn - the lessons in lev (tools/lev_learn.sl: :learn), without a
+# test_lev_learn - the lessons in lev (tools/lev/lessons.sl: :learn), without a
 # terminal: the list, the page beside one's file, the tests that run as one
 # types, hints, the next exercise.  How a page is read is test_learn.sl's.
 

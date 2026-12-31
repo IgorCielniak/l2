@@ -67,8 +67,8 @@ import arena.sl
 import strbuf.sl
 import float.sl
 import arr.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const JSON_NULL 0
 const JSON_BOOL 1

@@ -27,31 +27,31 @@ word in-main "word main " 2swap str_cat " 0 end\n" str_cat end
 
 test "a word, a name with a parenthesis, a pointer"
     "5 halloc drop" in-main "help: 'halloc' is defined in hma.sl: add `import hma.sl`" says
-    "5 q( 1 + ) qcall drop" in-main "'q' is defined in quot.sl: add `import quot.sl`" says
+    "5 q( 1 + ) qcall drop" in-main "'q' is defined in lang/quot.sl: add `import lang/quot.sl`" says
     "&halloc drop" in-main "'halloc' is defined in hma.sl: add `import hma.sl`" says
 end
 
 test "what libraries make definitions with"
-    "global x\nword main 0 end\n" "'global' is defined in gvars.sl: add `import gvars.sl`" says
-    "make Ps Soa(P)\nword main 0 end\n" "'make' is defined in template.sl: add `import template.sl`" says
-    "[* | n:int] -> [*]\nhook h\nword main 0 end\n" "'hook' is defined in hook.sl: add `import hook.sl`" says
-    "law $x 0 + => $x\nword main 0 end\n" "'law' is defined in law.sl: add `import law.sl`" says
-    "type-info\nword main 0 end\n" "'type-info' is defined in typeinfo.sl: add `import typeinfo.sl`" says
+    "global x\nword main 0 end\n" "'global' is defined in lang/gvars.sl: add `import lang/gvars.sl`" says
+    "make Ps Soa(P)\nword main 0 end\n" "'make' is defined in lang/template.sl: add `import lang/template.sl`" says
+    "[* | n:int] -> [*]\nhook h\nword main 0 end\n" "'hook' is defined in lang/hook.sl: add `import lang/hook.sl`" says
+    "law $x 0 + => $x\nword main 0 end\n" "'law' is defined in lang/law.sl: add `import lang/law.sl`" says
+    "type-info\nword main 0 end\n" "'type-info' is defined in lang/typeinfo.sl: add `import lang/typeinfo.sl`" says
 end
 
 test "modifiers"
-    "never alloc word main 0 end\n" "'never' is defined in never.sl: add `import never.sl`" says
-    "word f 1 drop end max-stack 100\nword main 0 end\n" "'max-stack' is defined in max_stack.sl: add `import max_stack.sl`" says
+    "never alloc word main 0 end\n" "'never' is defined in lang/never.sl: add `import lang/never.sl`" says
+    "word f 1 drop end max-stack 100\nword main 0 end\n" "'max-stack' is defined in lang/max_stack.sl: add `import lang/max_stack.sl`" says
 end
 
 test "a block nothing opened: the error is its end's"
     "format R big\n    field n u8\nend\nword main 0 end\n" "'format' is defined in format.sl: add `import format.sl`" says
-    "enum Color red green end\nword main 0 end\n" "'enum' is defined in enum.sl: add `import enum.sl`" says
+    "enum Color red green end\nword main 0 end\n" "'enum' is defined in lang/enum.sl: add `import lang/enum.sl`" says
     "try 1 catch drop end" in-main "'try' is defined in except.sl: add `import except.sl`" says
     "task-group end" in-main "'task-group' is defined in taskgroup.sl: add `import taskgroup.sl`" says
     "word main 0 end end\n" silent
     # (a definition not ended, with the next import and block in it)
-    "word f 1 drop\n\nimport enum.sl\nenum A x end\nenum B x end\nword main 0 end\n" "'f' has no `end`: the `import` at line 4 is in it" says
+    "word f 1 drop\n\nimport lang/enum.sl\nenum A x end\nenum B x end\nword main 0 end\n" "'f' has no `end`: the `import` at line 4 is in it" says
 end
 
 test "kinds and types"
@@ -67,14 +67,15 @@ test "code run by the compiler"
 end
 
 test "the larger libraries: a name of theirs, one of the stdlib first, an import without its directory"
-    "resp_html" in-main "'resp_html' is defined in libs/web.sl: add `import libs/web.sl`" says
-    "let x:HttpExchange in x drop end" in-main "'HttpExchange' is defined in libs/http_server.sl: add `import libs/http_server.sl`" says
-    "5 halloc drop" in-main compile out+err "libs/" assert-not-contains
+    "resp_html" in-main "'resp_html' is defined in web/routes.sl: add `import web/routes.sl`" says
+    "let x:HttpExchange in x drop end" in-main "'HttpExchange' is defined in web/server.sl: add `import web/server.sl`" says
+    "5 halloc drop" in-main compile out+err "web/" assert-not-contains
     # (one nearly right is not told)
-    "resp_htm" in-main compile out+err "libs/" assert-not-contains
-    "import libs/web.sl as w\nword main 0 resp_html drop 0 end\n" "'resp_html' is 'w.resp_html' here: libs/web.sl is imported as w" says
-    "import html.sl\nword main 0 end\n" "'html.sl' is one of the larger libraries: write `import libs/html.sl`" says
-    "import nosuch.sl\nword main 0 end\n" compile out+err "larger" assert-not-contains
+    "resp_htm" in-main compile out+err "web/" assert-not-contains
+    "import web/routes.sl as w\nword main 0 resp_html drop 0 end\n" "'resp_html' is 'w.resp_html' here: web/routes.sl is imported as w" says
+    "import html.sl\nword main 0 end\n" "did you mean 'web/html.sl'?" says
+    "import is.sl\nword main 0 end\n" "did you mean 'lang/is.sl'?" says
+    "import nosuchthing.sl\nword main 0 end\n" compile out+err "did you mean" assert-not-contains
 end
 
 test "a file that is imported, under another name or without the word"
@@ -146,9 +147,9 @@ end
 
 test "each file of stdlib/: its first word names it"
     0
-    "stdlib" root-path listdir let count names in
-        names dl_len for j in
-            j names swap dl_name let f fn in
+    library-files let count names in
+        names strlist_len for j in
+            names j strlist_get let f fn in
                 f fn ".sl" ends_with? if
                     "stdlib/" f fn str_cat root-path file_read drop first-word let w wn in
                         wn 0 > if

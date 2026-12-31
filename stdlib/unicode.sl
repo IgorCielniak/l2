@@ -30,9 +30,9 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import unicode_tables.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # The property cell's fields (see tools/gen_unicode.sl).
 const GCB_OTHER 0

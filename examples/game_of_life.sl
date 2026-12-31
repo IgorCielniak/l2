@@ -12,7 +12,7 @@
 
 import stdlib.sl
 import bufio.sl
-import linux.sl
+import core/linux.sl
 import poll.sl
 import process.sl
 import signalfd.sl

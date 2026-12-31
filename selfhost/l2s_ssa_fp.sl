@@ -20,7 +20,7 @@
 # keeps its operations where they are, as calls.
 
 # The clobber mask of code that may change every register.
-import short_circuit.sl
+import lang/short_circuit.sl
 [*] -> [* | mask:int]
 word ir_all_regs g_ir_fcls @ if 0x3ffffff else 1023 end end
 

@@ -72,7 +72,7 @@
 # syscall.timerfd_create, ...) stay real.  Not for programs with threads.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import async.sl
 import taskgroup.sl
 import poll.sl
@@ -81,8 +81,8 @@ import rand.sl
 import strbuf.sl
 import str.sl
 import test.sl
-import ct_store.sl
-import is.sl
+import lang/ct_store.sl
+import lang/is.sl
 
 # Gives the words this file has its own of another name, _at_real_NAME.
 [*] -> [*]

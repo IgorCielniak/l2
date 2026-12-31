@@ -3,7 +3,7 @@
 import stdlib.sl
 import errno.sl
 import except.sl
-import on_failure.sl
+import lang/on_failure.sl
 import gen.sl
 import async.sl
 

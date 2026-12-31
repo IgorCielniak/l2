@@ -948,7 +948,7 @@ on top. (It could also stay on the stack, below them.)
 ```l2
 import stdlib.sl
 import fs.sl
-import gvars.sl
+import lang/gvars.sl
 
 global total
 

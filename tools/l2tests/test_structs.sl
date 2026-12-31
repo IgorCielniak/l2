@@ -130,7 +130,7 @@ word main 0 end
 end
 
 test "the words of a struct in blocks, macros, inline words, quotations and defers"
-    "blocks" "import quot.sl
+    "blocks" "import lang/quot.sl
 struct Point field x i32 field y i32 end
 struct S field p Point field n S* field t u16 3 end
 [* | s:S] -> [* | n:int]
@@ -754,7 +754,7 @@ S.size alloc let s:S in 1 s.a! s.a@ puti cr end
     err "the struct 'S' has no field 'b' (it has a, t)" assert-contains
 end
 
-const VARIANT "import enum.sl
+const VARIANT "import lang/enum.sl
 struct Pt field x i32 field y i32 end
 variant Shape case dot case rect w h:int case at p:Pt next:Shape end
 word main
@@ -787,12 +787,12 @@ test "the kinds of a variant's fields"
     err "'p' is a Pt; a Shape is stored in it" assert-contains
     err "'Shape.at.p!' takes " assert-contains
     err "1 error(s) and 1 warning(s) emitted" assert-contains
-    "import enum.sl\nvariant S case a x end\nword main 0 let s:S in s.a.y@ end 0 end\n"
+    "import lang/enum.sl\nvariant S case a x end\nword main 0 let s:S in s.a.y@ end 0 end\n"
     "'s' is a S: the struct 'S' has no field 'a.y' (it has a.x)" fails
 end
 
 test "a field of a variant's kind is its address"
-    "varf" "import enum.sl
+    "varf" "import lang/enum.sl
 variant Shape case dot case rect w:int h:int end
 struct Box field s Shape field n u8 field two Shape 2 end
 word main
@@ -1003,9 +1003,9 @@ test-each "what an array of open length cannot be" (
 ) ( "word main let m:Msg in 2 m.[] end end" "'m' is a Msg: 'Msg' ends in 'rows', an array of open length: an array of them has no fixed step"
 ) ( "word main 3 Row.size_for end" "unknown word 'Row.size_for'"
 ) ( "import soa.sl\nmake Msgs Soa(Msg)" "Soa(Msg): Msg ends in 'rows', an array of open length, so each one's size is its own"
-) ( "import derive.sl\nderive eq for Msg" "derive eq: 'Msg.rows' is an array of open length: nothing says how many there are; write the word yourself"
-) ( "import derive.sl\nderive hash for Msg" "derive hash: 'Msg.rows' is an array of open length"
-) ( "import derive.sl\nimport json.sl\nderive json for Msg" "derive json: 'Msg.rows' is an array of open length"
+) ( "import lang/derive.sl\nderive eq for Msg" "derive eq: 'Msg.rows' is an array of open length: nothing says how many there are; write the word yourself"
+) ( "import lang/derive.sl\nderive hash for Msg" "derive hash: 'Msg.rows' is an array of open length"
+) ( "import lang/derive.sl\nimport json.sl\nderive json for Msg" "derive json: 'Msg.rows' is an array of open length"
 ) ( "import relptr.sl\nrelative struct A field x i32 field k rel A ... end" "an array of open length has no count a file could be checked with: make the field `rels T`"
 ) ( "import relptr.sl\nrelative struct A field x i32 field k rel Msg end" "Msg.rows is an array of open length, which has no count a file could be checked with" )
     let s sn m mn in
@@ -1014,7 +1014,7 @@ test-each "what an array of open length cannot be" (
 end
 
 test "a struct that ends in an array of open length is shown with [...], pointed to and listed"
-    "oshow" "import derive.sl\nimport typeinfo.sl\n" OPEN str_cat "derive show for Msg
+    "oshow" "import lang/derive.sl\nimport lang/typeinfo.sl\n" OPEN str_cat "derive show for Msg
 type-info Msg
 type-info Raw
 struct Link field to Msg* end

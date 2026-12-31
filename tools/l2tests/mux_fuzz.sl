@@ -1,20 +1,20 @@
 # Random keys, commands, mouse reports, sizes and output through the model of
-# `l2 mux` (libs/mux_cmd.sl and what it is made of) without programs: what
+# `l2 mux` (tools/mux/commands.sl and what it is made of) without programs: what
 # test_mux.sl runs under --check-memory=full.
 #
 #   mux_fuzz SEED RUNS
 #
-# Every client's bytes go to a terminal (libs/vt.sl), which must then show what
+# Every client's bytes go to a terminal (stdlib/tui/vt.sl), which must then show what
 # the client's grid says, cell for cell, and the panes of each window must
 # fill it.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import rand.sl
 import str.sl
 import strbuf.sl
 import process.sl
-import ../../libs/mux_cmd.sl
+import ../mux/commands.sl
 
 global g_rng
 global g_seed

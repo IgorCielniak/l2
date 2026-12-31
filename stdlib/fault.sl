@@ -19,7 +19,7 @@
 # runs.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 
 # Compile time: the address of the handlers' mapping, in .bss.

@@ -1,5 +1,5 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
+import core/io.sl
 import ../stdlib/debug.sl
 
 word main

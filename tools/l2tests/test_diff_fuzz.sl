@@ -34,7 +34,7 @@
 
 import ./fuzz_support.sl
 import ./float_fuzz.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const DEFAULT_ITERATIONS 40
 const DEFAULT_SEED 20261201

@@ -7,7 +7,7 @@ import str.sl
 import strbuf.sl
 import fs.sl
 import regex.sl
-import libs/text.sl
+import text.sl
 
 global g_seed
 global g_step

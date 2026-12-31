@@ -17,7 +17,7 @@ import dyn_arr.sl
 import fmt.sl
 import intern.sl
 import str.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const DEFAULT_TOP 10
 

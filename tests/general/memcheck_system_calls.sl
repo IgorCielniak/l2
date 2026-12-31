@@ -1,6 +1,6 @@
 import ../../stdlib/stdlib.sl
 import ../../stdlib/hma.sl
-import ../../stdlib/linux.sl
+import ../../stdlib/core/linux.sl
 
 # --check-memory=full: the memory a system call reads or fills (a buffer, a
 # text's bytes up to its 0, a struct, what the pairs of writev name), and what

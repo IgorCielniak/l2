@@ -3,7 +3,7 @@
 # in two files.
 import stdlib.sl
 import import_helpers/template_shapes.sl as P
-import template.sl
+import lang/template.sl
 struct Point field x i32 end
 make PP P.Pair(Point int)
 private

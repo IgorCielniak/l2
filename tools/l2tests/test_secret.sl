@@ -8,7 +8,7 @@ import ./support.sl
 
 const SRC "import stdlib.sl
 import hma.sl
-import gvars.sl
+import lang/gvars.sl
 import secret.sl
 sized_global key 32
 [*] -> [*]

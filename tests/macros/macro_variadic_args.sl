@@ -1,5 +1,5 @@
 import stdlib.sl
-import macro_variadic.sl
+import lang/macro_variadic.sl
 
 # Variadic macro arguments.
 # sum-of 1 2 3 end-sum  ->  1 2 + 3 +

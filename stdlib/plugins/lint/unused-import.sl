@@ -9,8 +9,8 @@
 # another file of the program's needs: that names a word of it and does not
 # import it itself (a big program's main file imports all its parts).
 
-import ../../core.sl
-import ../../short_circuit.sl
+import ../../core/core.sl
+import ../../lang/short_circuit.sl
 
 [* | defs:any] -> [*]
 word run

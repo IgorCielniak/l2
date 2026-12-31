@@ -1,6 +1,6 @@
 # A block word with `clauses` is a match by another name, in a program and at compile time.
 import stdlib.sl
-import control.sl
+import core/control.sl
 
 block-word choose clauses ;
 

@@ -3,7 +3,7 @@
 # The other files here are scripts of their own; they work as they are in
 # ~/.config/l2/plugins/.
 
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 "prefix" "C-a" set
 "C-a" q( "send-prefix" mux ) bind

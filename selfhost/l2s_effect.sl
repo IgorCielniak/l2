@@ -13,7 +13,7 @@
 # with names for the types that stand alone, which is made here once:
 # `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global ef-pend                  # the effect read for the next definition (0: none)
 global ef-now                   # the one being read
 global ef-p                     # where, and the text's end
@@ -1068,7 +1068,7 @@ end
 word ef-tb-unknown
     let a n in
         # (what a `(int -> int)` is, a struct of the library)
-        a n "Quot" s= if "code in an effect, (int -> int), is a quotation: import quot.sl" tb-append ret end
+        a n "Quot" s= if "code in an effect, (int -> int), is a quotation: import lang/quot.sl" tb-append ret end
         '\'' tb-byte a n tb-append "' is no type" tb-append
         ct-tb-n @ a n kd-tb-near ct-tb-n @ != if ret end
         a n for i in a i + u8@ ':' == if drop ret end end drop

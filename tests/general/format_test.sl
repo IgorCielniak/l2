@@ -5,8 +5,8 @@ import stdlib.sl
 import float.sl
 import strbuf.sl
 import hash.sl
-import linux.sl
-import enum.sl
+import core/linux.sl
+import lang/enum.sl
 import format.sl
 
 enum Color red green 5 blue end

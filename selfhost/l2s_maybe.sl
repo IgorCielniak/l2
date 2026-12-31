@@ -12,7 +12,7 @@
 # use0, usee and walked.)
 
 # What the sites are.
-import short_circuit.sl
+import lang/short_circuit.sl
 const MB_MAYBE 4            # a: the op of the call, b: the output
 const MB_BESIDE 5
 const MB_TAKEN 6            # an input of the word followed: a: its number

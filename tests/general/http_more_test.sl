@@ -1,4 +1,4 @@
-# http.sl's words no other test calls, and http_async.sl's: a request read
+# web/client.sl's words no other test calls, and web/client_async.sl's: a request read
 # by hand in pieces through the read-loop words (http_room, http_add_read,
 # http_wants_more?, http_headers_done?, http_finish_read,
 # http_request_reset, http_buf); http_parse_request_line on good and
@@ -9,15 +9,15 @@
 # http_respond_async and http_send_async in tasks of async.sl over a
 # socket pair, the client sending its request in two pieces.
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 import str.sl
 import strbuf.sl
 import fs.sl
 import net.sl
 import async.sl
-import gvars.sl
-import libs/http.sl
-import libs/http_async.sl
+import lang/gvars.sl
+import web/client.sl
+import web/client_async.sl
 
 # Prints the bytes with each carriage return as "\r", and a newline.
 [*, addr:ptr | len:int] -> [*]

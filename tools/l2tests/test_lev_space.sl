@@ -1,4 +1,4 @@
-# test_lev_space - spaces and tabs shown in lev (tools/lev_space.sl: :set
+# test_lev_space - spaces and tabs shown in lev (tools/lev/space.sl: :set
 # list, :set listchars): the screen, and on a pseudo-terminal the looks.
 
 import ./lev_screen.sl

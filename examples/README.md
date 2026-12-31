@@ -15,7 +15,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [typed_config.sl](typed_config.sl) | `import_data.sl`: a JSON configuration file whose structs the compiler makes from a sample; a file that does not fit is refused with the field and the line, a changed one written back |
 | [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret, numbers that are too large refused |
 | [grammars.sl](grammars.sl) | `peg.sl`: grammars in the source that become parsers: arithmetic with precedence, INI, a subset of JSON as a tree, errors with line and column |
-| [dbview.sl](dbview.sl) | `sqlite.sl`, `sqlite_write.sl`: writes a SQLite file and shows what is in any, without SQLite: its tables, all rows of one, the rows with a value, by an index when there is one |
+| [dbview.sl](dbview.sl) | `sqlite/sqlite.sl`, `sqlite/write.sl`: writes a SQLite file and shows what is in any, without SQLite: its tables, all rows of one, the rows with a value, by an index when there is one |
 | [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run by a jump table |
 | [mandelbrot.sl](mandelbrot.sl) | the Mandelbrot set in ASCII, with the double arithmetic of `float.sl` |
 | [minigrep.sl](minigrep.sl) | a grep (`-i -n -c -v -o`) with `regex.sl` and `argparse.sl`; without arguments it runs sample command lines |
@@ -27,10 +27,10 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit); the game is words that need no terminal |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
-| [web/](web/repos.sl) | a small web application: a list to look through, search, add to and delete from; pages of `html.sl` checked while compiling, routes and forms of `web.sl`, answered by `http_server.sl` |
+| [web/](web/repos.sl) | a small web application: a list to look through, search, add to and delete from; pages of `web/html.sl` checked while compiling, routes and forms of `web/routes.sl`, answered by `web/server.sl` |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it): the shortest server, to read first |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task per connection (`async.sl`), all in one `task-group`, each with a time limit: what changes when many clients come at once; `serve/` is a whole server built this way |
-| [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `libs/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
+| [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `stdlib/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
 | [eval_runtime.sl](eval_runtime.sl) | `eval` and `eval_program` from `libl2`: L2 source compiled and run by the program itself |
 | [hma_test.sl](hma_test.sl) | the `hma.sl` heap: allocations, frees and its free list |
 | [time_accuracy.sl](time_accuracy.sl) | measures a one-second sleep with the monotonic clock |

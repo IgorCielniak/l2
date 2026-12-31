@@ -1,4 +1,4 @@
-# The editor (tools/lev.sl, `l2 lev`), built by the compiler under test:
+# The editor (tools/lev/main.sl, `l2 lev`), built by the compiler under test:
 # its commands run without a terminal (--screen, --keys) on files in the
 # scratch directory, each checked by the file it leaves (the keys end
 # with :w) or by the screen it shows; and, when `script` is there, a run
@@ -988,7 +988,7 @@ test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
     out " 7 word one 1 end" assert-contains
     out " 8 +-- 3 lines: :asm nop {" assert-contains
     last-row "folded 2 definitions" assert-str=
-    "f.sl" "import enum.sl\nenum C r g end\nvariant S\n    case a x:int\n    case b\nend\n" ":folddefs\r" "12x60" lev
+    "f.sl" "import lang/enum.sl\nenum C r g end\nvariant S\n    case a x:int\n    case b\nend\n" ":folddefs\r" "12x60" lev
     out " 2 enum C r g end" assert-contains
     out " 3 +-- 4 lines: variant S" assert-contains
 end
@@ -1236,7 +1236,7 @@ end
 
 test "an L2 file: drawn highlighted all the way through"
     # (the editor's own source: strings over lines, comments, effects)
-    "lev.sl" "tools/lev.sl" root-path file_read drop "G^B^B^Bgg/q( \r" "30x100" lev
+    "lev.sl" "tools/lev/main.sl" root-path file_read drop "G^B^B^Bgg/q( \r" "30x100" lev
     out "lev.sl" assert-contains
 end
 
@@ -1287,7 +1287,7 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # K: the effect, the file and line, the comment
     "p.sl" mistake-prog "5GwwK" "16x60" lev
     out "dup  [* | a:rax] -> [*, a | a]" assert-contains
-    out "stdlib/core.sl:" assert-contains
+    out "stdlib/core/core.sl:" assert-contains
     out "Copies the top value." assert-contains
     out "┌" assert-contains
     # (any key closes it)
@@ -1295,7 +1295,7 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # gd: to the definition (its name), ^O back
     "p.sl" mistake-prog "10Gwgd" "12x60" lev out " p.sl                                              4:6  Top" assert-contains
     "p.sl" mistake-prog "10Gwgd^O" "12x60" lev out "10:7  Top" assert-contains
-    "p.sl" mistake-prog "10Gwwwwgd" "12x60" lev out "stdlib/io.sl" assert-contains
+    "p.sl" mistake-prog "10Gwwwwgd" "12x60" lev out "stdlib/core/io.sl" assert-contains
     # :check: the compiler's diagnostics, the cursor's line's under the windows
     "p.sl" mistake-prog ":check\r" "12x60" lev last-row "1 diagnostic" assert-str=
     "p.sl" mistake-prog ":check\r]d" "12x60" lev
@@ -1334,7 +1334,7 @@ test "scripting: a script's modes, keys"
 end
 
 test "an L2 file: :rename of a global from its NAME@"
-    "g.sl" "import stdlib.sl\nimport gvars.sl\nglobal total\nword main 1 total! total@ puti total @ drop 0 end\n"
+    "g.sl" "import stdlib.sl\nimport lang/gvars.sl\nglobal total\nword main 1 total! total@ puti total @ drop 0 end\n"
     "4Gf@:rename sum@\r:w\r" "16x80" lev
     last-row "\"g.sl\"" assert-contains
     "g.sl" read-scratch "global sum\nword main 1 sum! sum@ puti sum @ drop 0 end" assert-contains
@@ -1815,7 +1815,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     out "● 1 x" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
-    out " 1 puts  [*, addr:ptr | len:int] -> [*]\n 2 stdlib/io.sl:" assert-contains
+    out " 1 puts  [*, addr:ptr | len:int] -> [*]\n 2 stdlib/core/io.sl:" assert-contains
     out "Writes len bytes at addr" assert-contains
     out "word puts" assert-contains
     out " [doc] puts" assert-contains
@@ -2226,7 +2226,7 @@ test-each "an L2 file: a page's text is coloured as HTML, the code in it as L2"
     ( 2 23 "0" ) ( 2 28 "3329" ) ( 2 29 "0" ) ( 2 31 "1024" ) ( 2 33 "3329" ) ( 2 35 "0" ) ( 2 36 "1024" )
     ( 3 7 "2304" ) ( 3 19 "0" ) ( 3 24 "3329" ) ( 3 25 "1024" ) ( 4 3 "1024" ) ( 5 3 "1024" ) ( 5 8 "3329" )
     let row col attr:str in
-        "p.sl" "import libs/html.sl\npage p(n:int)\n    <b title=\"it's\">word {n if} x</b>\n    {# a word } word {end}\nend\nword main 0 end\n" "" row col cell-attr-keys "14x50" lev last-row attr assert-str=
+        "p.sl" "import web/html.sl\npage p(n:int)\n    <b title=\"it's\">word {n if} x</b>\n    {# a word } word {end}\nend\nword main 0 end\n" "" row col cell-attr-keys "14x50" lev last-row attr assert-str=
     end
 end
 

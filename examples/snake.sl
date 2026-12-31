@@ -16,8 +16,8 @@
 import stdlib.sl
 import bufio.sl
 import dyn_arr.sl
-import enum.sl
-import linux.sl
+import lang/enum.sl
+import core/linux.sl
 import math.sl
 import poll.sl
 import process.sl

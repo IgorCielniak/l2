@@ -6,7 +6,7 @@ import stdlib.sl
 # L2 string literals push (ptr, len) so we match the 2-arg C signature
 # `void *l2_compile(const char *source, long source_len)` directly.
 # `l2_compile` returns a native function pointer that, when invoked via
-# `call` (from stdlib/core.sl), runs the snippet against the current L2
+# `call` (from stdlib/core/core.sl), runs the snippet against the current L2
 # data stack (r12).  Call `l2_release` to free the executable page.
 
 word main

@@ -1,7 +1,7 @@
 extern eval_env 3 0
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Built with --no-dce --word-table, eval runs the program's own words as
 # native code: `bump` changes the runtime global `counter` and `show` prints

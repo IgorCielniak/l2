@@ -14,8 +14,8 @@
 import stdlib.sl
 import hma.sl
 import str.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # Layout (cells): [0] scheme, [16] user info, [32] host, [48] path,
 # [64] query, [80] fragment (addr len each), [96] port (-1: none).

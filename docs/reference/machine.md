@@ -59,7 +59,7 @@ same as ever.
 A program that wants to handle an overflow installs its handler with
 `signal_handle_fault` of `fault.sl`, which runs it on stacks with room (`stack_guard`
 makes the lowest page of each stack inaccessible: only a program with an `:asm _start`
-needs it); `fault_stack` names the stack that overflowed. `tui.sl` does both, so
+needs it); `fault_stack` names the stack that overflowed. `tui/tui.sl` does both, so
 `tui_on_crash` words run for an overflow too.
 
 ## Memory

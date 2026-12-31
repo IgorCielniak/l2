@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # `here` emitted by a macro: the place of the `here` token in the macro's
 # text (its line and column; the file's name is left out).

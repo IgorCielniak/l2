@@ -15,7 +15,7 @@ flags "--no-ct-run-main"
 import stdlib.sl
 import argparse.sl
 import dyn_arr.sl
-import enum.sl
+import lang/enum.sl
 import errno.sl
 import fmt.sl
 import fs.sl
@@ -23,15 +23,15 @@ import json.sl
 import net.sl
 import process.sl
 import pty.sl
-import quot.sl
+import lang/quot.sl
 import str.sl
 import strbuf.sl
 import termios.sl
 import time.sl
-import ../libs/proc.sl
-import ../libs/l2cache.sl
-import ../libs/l2leftovers.sl
-import short_circuit.sl
+import proc.sl
+import shared/cache.sl
+import shared/leftovers.sl
+import lang/short_circuit.sl
 
 enum State ok note wrong end
 
@@ -329,7 +329,7 @@ word check-tree
     end
     strs let missing in
         g_checkout @ if "stdlib/stdlib.sl build/l2 build/libl2s.a build/libl2s.so build/libl2s-live.a"
-        else "stdlib/stdlib.sl libs/proc.sl l2 build/libl2s.a build/libl2s.so build/libl2s-live.a" end split_ws let l in
+        else "stdlib/stdlib.sl stdlib/proc.sl l2 build/libl2s.a build/libl2s.so build/libl2s-live.a" end split_ws let l in
             l strlist_len for i in l i strlist_get in-root is_file? not if missing l i strlist_get strlist_push missing! end end
         end
         g_checkout @ not if

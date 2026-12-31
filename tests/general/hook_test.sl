@@ -1,5 +1,5 @@
 import stdlib.sl
-import hook.sl
+import lang/hook.sl
 
 # hook.sl: a word whose handler is set while the program runs: from a comment's
 # effect and from one after the name, with a first handler and without, set for

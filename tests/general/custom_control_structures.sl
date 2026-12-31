@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/control.sl
+import core/control.sl
 
 word main
     1 if

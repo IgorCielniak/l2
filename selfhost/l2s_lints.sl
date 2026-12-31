@@ -444,7 +444,7 @@ word own-file?
     end
 end
 
-# Its warnings are not told: one of the stdlib/ and libs/ of the install, for a
+# Its warnings are not told: one of the stdlib/ of the install, for a
 # program that is not below the install itself (in l2's repository all are told).
 [* | file:File|0] -> [* | bool]
 word quiet-file?
@@ -454,7 +454,7 @@ word quiet-file?
         let r rn p n in
             rn 0 == n rn <= or if 0 ret end
             p rn r rn s= not if 0 ret end
-            p rn + n rn - "stdlib/" starts? p rn + n rn - "libs/" starts? or not if 0 ret end
+            p rn + n rn - "stdlib/" starts? not if 0 ret end
             input-file file-abs-path str-text
             let mp mn in
                 mn rn > if mp rn r rn s= not else 1 end

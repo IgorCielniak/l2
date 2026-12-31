@@ -13,7 +13,7 @@ Reading and writing files, the command line and running a program are in
 ## Raw system calls
 
 `syscall.NAME` makes the system call NAME. It takes the arguments in the order of the C
-prototype. The names and the constants (`O_RDONLY`, `SEEK_END`, ...) are in `linux.sl`,
+prototype. The names and the constants (`O_RDONLY`, `SEEK_END`, ...) are in `core/linux.sl`,
 which `stdlib.sl` imports:
 
 ```l2
@@ -52,7 +52,7 @@ Three things to know:
   `fs.sl` take any string: they add the byte themselves.
 - When the kernel fills in a structure, give it memory of that size.
 
-For a call `linux.sl` does not name, push the arguments, their count and the number, and
+For a call `core/linux.sl` does not name, push the arguments, their count and the number, and
 use `syscall`: `1 "hi\n" 3 1 syscall` is `write` too.
 
 ### Try it: which error
@@ -434,7 +434,7 @@ A handler is a word that C can call: `callback` makes `NAME.cb` from it, and
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import except.sl
 import process.sl
 
@@ -481,7 +481,7 @@ loop ([below](#an-event-loop)) gets signals without a handler at all.
 
 ```l2 start
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 
 global seen
@@ -526,7 +526,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 
 global seen
@@ -1008,12 +1008,12 @@ shows what each takes. `ev_sched_run` runs `async.sl`'s tasks in the same loop.
 ## A look into the kernel
 
 Linux can run small programs of yours inside itself (eBPF), each time something happens there: a
-program starts, a packet comes, a function of the kernel is called. With `bpf.sl` such a program is
+program starts, a packet comes, a function of the kernel is called. With `bpf/bpf.sl` such a program is
 a word. This one counts how many programs the machine starts in ten seconds:
 
 ```l2
 import stdlib.sl
-import libs/bpf.sl
+import bpf/bpf.sl
 
 bpf-license "GPL"
 bpf-map started array int 1             # a table of one number
@@ -1052,7 +1052,7 @@ the kernel refuses the map 'started': that needs root (CAP_BPF and CAP_PERFMON),
 
 The kernel reads the program first and refuses one that might not end or might read memory that
 is not there; `bpf_error` then names the line and what to change. The
-[reference](../reference/stdlib.md#programs-in-the-kernel-libsbpfsl) lists the places, the maps and what such a
+[reference](../reference/stdlib.md#programs-in-the-kernel-bpfbpfsl) lists the places, the maps and what such a
 program can use. A program made this way is in `l2 top`: with `sudo l2 top`, the view `4` shows what
 each program sends and receives, which Linux itself does not count.
 

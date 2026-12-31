@@ -14,7 +14,7 @@
 import stdlib.sl
 import fmt.sl
 import fs.sl
-import gvars.sl
+import lang/gvars.sl
 import relptr.sl
 import str.sl
 import strbuf.sl

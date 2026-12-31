@@ -1,10 +1,10 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import arr.sl
 import str.sl
 import strbuf.sl
 import encoding.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The string words that work on blocks of bytes, or in assembly, against
 # plain loops of one byte a turn, over many short random strings of few

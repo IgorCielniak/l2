@@ -1,7 +1,7 @@
 # enum, bits and variant types of one name in two private blocks, in a file
 # imported under an alias and in the program, and a match on each.
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import import_helpers/enum_private_a.sl
 import import_helpers/enum_private_b.sl
 import import_helpers/enum_shapes.sl as P

@@ -11,9 +11,9 @@
 # saves enough (see saving).  Not part of -W all: some of what is alike is
 # better left so.
 
-import ../../core.sl
-import ../../tree.sl
-import short_circuit.sl
+import ../../core/core.sl
+import ../../lang/tree.sl
+import ../../lang/short_circuit.sl
 
 # How many tokens there must be, and how many fewer the program must have with
 # the word.

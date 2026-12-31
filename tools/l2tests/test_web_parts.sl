@@ -1,12 +1,12 @@
-# web_parts.sl: pieces of a list, tabs, a search, dialogs and short messages.  A small site is asked by
+# web/parts.sl: pieces of a list, tabs, a search, dialogs and short messages.  A small site is asked by
 # curl, and the dialog's end by live_browser.js.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_web_parts.sl
 
 import ./support.sl
-import libs/web_parts.sl
+import web/parts.sl
 import fmt.sl
-import linux.sl
+import core/linux.sl
 import process.sl
 
 page around(x:HttpExchange)

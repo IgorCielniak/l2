@@ -3,7 +3,7 @@ error[parser-nested-definition]: 'word' inside the definition of '<top>': nested
      |
   12 | word main
      | ^^^^
-     | = note: inside 'while_open' block opened at 5:26
+     | = note: inside 'while_open' block opened at 5:24
 error[parser-unexpected-end]: unexpected 'end' at 28:1
   --> control_while_open_end.sl:28:1
      |

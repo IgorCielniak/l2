@@ -3854,4 +3854,4 @@ import l2s_ssa_vec.sl
 import l2s_ssa_pair.sl
 import l2s_ssa_step.sl
 import l2s_ssa_loop.sl
-import short_circuit.sl
+import lang/short_circuit.sl

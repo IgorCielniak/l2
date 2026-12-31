@@ -86,6 +86,6 @@ word main SUM puti cr 0 end
 
 The words compile-time code can use (lists, maps, strings, tokens, the parser, the
 dictionary, rewrites, language packs, events, ...) are listed in
-[the compile-time API](compile_time_api.md); `stdlib/meta.sl` has
+[the compile-time API](compile_time_api.md); `stdlib/lang/meta.sl` has
 higher-level helpers built on them. See
 [tutorials/macros.md](../tutorials/macros.md) and [tutorials/ct_dsl.md](../tutorials/ct_dsl.md).

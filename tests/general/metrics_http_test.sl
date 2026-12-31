@@ -1,7 +1,7 @@
-# metrics_http.sl: what a server answers for /metrics, over a socket pair;
+# web/metrics_page.sl: what a server answers for /metrics, over a socket pair;
 # also in a task of async.sl.
 import stdlib.sl
-import libs/metrics_http.sl
+import web/metrics_page.sl
 import net.sl
 
 global near_end

@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 # Emitted definitions are processed after the compile-time word that emits
 # them, so the "if missing" checks run in a later step.

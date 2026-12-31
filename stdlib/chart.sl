@@ -49,9 +49,9 @@ import float.sl
 import unicode.sl
 import term.sl
 import hma.sl
-import quot.sl
-import short_circuit.sl
-import is.sl
+import lang/quot.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # What the numbers are (Chart.unit): how they are written.
 const CHART_PLAIN 0             # 950, 12.5, 120k, 3.1M

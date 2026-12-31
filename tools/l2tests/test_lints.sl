@@ -9,7 +9,7 @@
 
 import ./support.sl
 import json.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Runs the compiler under test in DIR with the arguments (split at
 # spaces): code, out and err are its results.
@@ -361,7 +361,7 @@ end
 # macro makes and names is left out, and so are the tests of a build without -p test.
 test "-W unused, generated words and tests"
     "gen.sl" "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import test.sl
 enum Colour red green end
 variant Shape case dot case circle r:int end
@@ -535,10 +535,10 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "words after them, the second's local not the first" "word f let v in 1 v! end end\nword g let tally cut in 1 tally! 2 cut! end end\nword tally! drop end\nword cut! drop end" "3:27 3:36" )
     ( "a word after it, a library's local of the name before it" "import fmt.sl\nword f let n in 1 n! n end end\nword n! drop end" "3:19" )
     ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
-    ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
+    ( "a global's" "import lang/gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
     ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
     ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 let tally_ in 1 tally! end end" "" )
-    ( "a library's local, a global of the program" "import gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
+    ( "a library's local, a global of the program" "import lang/gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
     ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
     let what whatn t tn want wantn in
         "lw.sl" "import stdlib.sl\n" t tn str_cat "\nword main 0 end\n" str_cat write-scratch 2drop
@@ -587,7 +587,7 @@ end
 [*] -> [*]
 word own-lint
     "plugins/lint" scratch-path mkdir_p drop
-    "plugins/lint/lone-cr.sl" "import core.sl
+    "plugins/lint/lone-cr.sl" "import core/core.sl
 word run let defs in
     defs list-length for i in
         defs i list-get let h in
@@ -641,7 +641,7 @@ end
 # The places ct-lint-warn takes, and what ct-source-token reads at them.
 test "the places of a lint's warnings"
     "plugins/lint" scratch-path mkdir_p drop
-    "plugins/lint/places.sl" "import core.sl
+    "plugins/lint/places.sl" "import core/core.sl
 word tell let p in \"places\" \"at \" p ct-source-token string-append p ct-lint-warn end end compile-only
 word run
     0 list-get let h in
@@ -664,7 +664,7 @@ end
 
 test "-W syscall-names"
     "s.sl" "import stdlib.sl
-import linux.sl
+import core/linux.sl
 const SYS 1
 word main
     1 \"a\" swap 1 3 1 syscall drop
@@ -859,7 +859,7 @@ end
 # names, a dash in NAME or a word with a field's name.
 test "a lint with consts and structs"
     "plugins/lint" scratch-path mkdir_p drop
-    "plugins/lint/two-words.sl" "import core.sl
+    "plugins/lint/two-words.sl" "import core/core.sl
 const LIMIT 3
 struct Seen field run int end
 word run drop 16 alloc-it let s:Seen in LIMIT s.run! \"two-words\" s.run@ int>string \"main\" ct-definition-get-by-name drop \"handle\" map-get drop ct-lint-warn end end compile-only
@@ -872,7 +872,7 @@ end
 
 # A file of imports only is there for them.
 test "-W unused-import: a file that only imports"
-    "all.sl" "import stdlib.sl\nimport gvars.sl\n" write-scratch 2drop
+    "all.sl" "import stdlib.sl\nimport lang/gvars.sl\n" write-scratch 2drop
     "some.sl" "import all.sl\nimport float.sl\nglobal g\nword main 0 end\n" "-W unused-import" check-scratch
     err "all.sl:" assert-not-contains
     err "import of 'float.sl'" assert-contains

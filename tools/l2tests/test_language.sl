@@ -431,7 +431,7 @@ end
 word emit-prog
     let m in
         "import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word ctw 1 end
 compile-only
@@ -600,7 +600,7 @@ end
 test "NAME+! in compile-time code"
     "ctadd" "import stdlib.sl
 import float.sl
-import gvars.sl
+import lang/gvars.sl
 struct P field x i32 field f f32 field n int end
 word cta let a b in a b+! b dup a+! a * end end compile-only
 word ctl 0 let acc in 4 for i in i acc+! end -1 acc+! acc end end compile-only
@@ -934,7 +934,7 @@ end
 # let-error with quot.sl and on_failure.sl.
 [*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word failure-error
-    let s sn m mn in "import quot.sl\nimport on_failure.sl\n" s sn str_cat m mn let-error end
+    let s sn m mn in "import lang/quot.sl\nimport lang/on_failure.sl\n" s sn str_cat m mn let-error end
 end
 
 test "defer on-failure's errors"
@@ -947,7 +947,7 @@ end
 
 test "defer on-failure costs nothing at the normal ways out"
     # (the same assembly as with no such defer)
-    "on-f" "import stdlib.sl\nimport on_failure.sl\nword w 1 let x in defer on-failure \"no\" puts end x puti end end\nword main w 0 end\n" "--emit-asm -o on.asm" build
+    "on-f" "import stdlib.sl\nimport lang/on_failure.sl\nword w 1 let x in defer on-failure \"no\" puts end x puti end end\nword main w 0 end\n" "--emit-asm -o on.asm" build
     code 0 assert=
     "no-f" "import stdlib.sl\nword w 1 let x in x puti end end\nword main w 0 end\n" "--emit-asm -o no.asm" build
     code 0 assert=
@@ -1469,7 +1469,7 @@ test "tables that grow: 300 names after an import's only, a REPL input of 1.2 MB
 end
 
 test "tables that grow: the ?rets of a word, open blocks before a defer, the ops of a word"
-    "rets" "import stdlib.sl\nimport gvars.sl\nglobal G\n[*] -> [* | y:any]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
+    "rets" "import stdlib.sl\nimport lang/gvars.sl\nglobal G\n[*] -> [* | y:any]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
     "    7 G @ ?ret drop drop\n    1\nend\nword main f puti cr 0 end\n" str_cat "-o rets" build
     code 1 assert=
     err "'?ret' in 'f' returns with the stack at +2" assert-contains

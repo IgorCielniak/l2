@@ -1,7 +1,7 @@
 # Of l2s.sl, the compiler, which imports this file in its place: the build cache,
 # modules, nasm in parts, --build, --time-report.
 
-import ../libs/l2cache.sl only cache_use cache_clean_sometimes
+import ../tools/shared/cache.sl only cache_use cache_clean_sometimes
 
 # ---- The build cache and the incremental build -----------------------------
 # The whole assembly of a compile is kept in <temp>/.l2cache/l2s

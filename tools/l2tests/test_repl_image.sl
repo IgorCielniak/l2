@@ -25,14 +25,14 @@ word opened
 end
 
 test "a session goes on where it was saved: words, values, the stack, imports, kinds"
-    "import gvars.sl
+    "import lang/gvars.sl
 global g
 global text
 word sq dup * end
 word twice sq 2 * end
 5 g!
 \"some text\" drop text!
-import enum.sl
+import lang/enum.sl
 enum C x y end
 type Meter int
 64 alloc dup 8 + 77 !
@@ -80,7 +80,7 @@ end
 test "random sessions saved and opened twice are those never interrupted"
     8 for seed in
         seed 1 + rand-state!
-        "import gvars.sl\nglobal g\nglobal h\n" str_copy "" str_copy "" str_copy
+        "import lang/gvars.sl\nglobal g\nglobal h\n" str_copy "" str_copy "" str_copy
         let a an b bn c cn in
             20 for rand-line let l ln in a an l ln str_cat "\n" str_cat an! a! end end
             20 for rand-line let l ln in b bn l ln str_cat "\n" str_cat bn! b! end end
@@ -176,7 +176,7 @@ test "what is not in the file: marks, open files, programs"
     "f.txt" "hello" write-scratch 2drop
     "f.txt" scratch-path
     let f fn in
-        "import gvars.sl
+        "import lang/gvars.sl
 global fd
 :mark m
 \"" f fn str_cat "\\0\" drop 0 0 syscall.open dup puti cr fd!
@@ -196,7 +196,7 @@ end
 
 test ":build makes a program that starts at a word, with its own arguments"
     "lib.sl" "word from-file 40 + end # NOTE-IN-FILE\n" write-scratch 2drop
-    "import gvars.sl
+    "import lang/gvars.sl
 import lib.sl
 global g
 word main argc puti cr argc 1 > if argv 8 + @ dup strlen puts else \"none\" puts end g @ from-file puti cr 7 end
@@ -274,7 +274,7 @@ end
 
 test "threads and locks in an opened session and in a program made of one"
     "import threads.sl
-import gvars.sl
+import lang/gvars.sl
 global m
 mutex_new m!
 word work m @ mutex_lock 1 + m @ mutex_unlock end

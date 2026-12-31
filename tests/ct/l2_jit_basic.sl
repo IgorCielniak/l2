@@ -4,7 +4,7 @@ extern l2_jit_release 1 0
 import stdlib.sl
 
 # JIT-assemble an L2-ABI asm snippet at runtime and invoke it via
-# `call` from stdlib/core.sl.  The snippet reads top-of-stack from
+# `call` from stdlib/core/core.sl.  The snippet reads top-of-stack from
 # r12, adds 100, writes back, and returns.
 
 word main

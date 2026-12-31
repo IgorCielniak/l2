@@ -19,8 +19,8 @@
 
 import stdlib.sl
 import str.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # The text from its first byte that is no blank.
 [* | s:str] -> [* | rest:str]

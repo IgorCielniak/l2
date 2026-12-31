@@ -13,7 +13,7 @@
 #   watch_changed     the first file two snapshots differ in
 
 import stdlib.sl
-import short_circuit.sl
+import ../lang/short_circuit.sl
 import str.sl
 import strbuf.sl
 import fs.sl

@@ -4,8 +4,8 @@
 #   tools/l2tests/run.sh tools/l2tests/test_html.sl
 
 import ./support.sl
-import libs/html.sl
-import enum.sl
+import web/html.sl
+import lang/enum.sl
 
 enum Level Low High end
 type Count int
@@ -106,7 +106,7 @@ end
 word written strbuf_str str_copy end
 
 test "numbers computed in a page need no `as int`"
-    "import libs/html.sl\nword puts-page strbuf_str puts end\npage p(n:int)\n    {n 1 +} {n n *} {3 for i in}{i 2 * n +},{end}\nend\nword main 256 strbuf_new let sb in 5 sb p sb puts-page end 0 end\n" 0
+    "import web/html.sl\nword puts-page strbuf_str puts end\npage p(n:int)\n    {n 1 +} {n n *} {3 for i in}{i 2 * n +},{end}\nend\nword main 256 strbuf_new let sb in 5 sb p sb puts-page end 0 end\n" 0
     drop let s:str in "nums.sl" s write-scratch let p:str in scratch l2s-in "--no-artifact" cmd_arg "--script" cmd_arg p cmd_arg run end end
     code 0 assert= out "6 25 5,7,9," assert-contains
 end
@@ -302,7 +302,7 @@ test-each "wrong code in a page"
 end
 
 test "an unknown word and a field, in a page"
-    "bad.sl" "import libs/html.sl\npage bad(n:int)\n<b title=\"it's\">{n nosuch}</b>\nend\nword main 0 end\n" write-scratch let p:str in
+    "bad.sl" "import web/html.sl\npage bad(n:int)\n<b title=\"it's\">{n nosuch}</b>\nend\nword main 0 end\n" write-scratch let p:str in
         scratch l2s-in p cmd_arg "--check" cmd_arg run
     end
     code 1 assert=
@@ -310,7 +310,7 @@ test "an unknown word and a field, in a page"
 end
 
 test "a text that is made in a loop, whose type is not known"
-    "bad.sl" "import libs/html.sl\nimport fmt.sl\npage bad(n:int)\n{3 for i in}{i \"%d\" sprintf}{end}\nend\nword main 0 end\n" write-scratch let p:str in
+    "bad.sl" "import web/html.sl\nimport fmt.sl\npage bad(n:int)\n{3 for i in}{i \"%d\" sprintf}{end}\nend\nword main 0 end\n" write-scratch let p:str in
         scratch l2s-in p cmd_arg "--check" cmd_arg run
     end
     code 1 assert=
@@ -319,7 +319,7 @@ test "a text that is made in a loop, whose type is not known"
 end
 
 test "a page's values have types"
-    "bad.sl" "import libs/html.sl\npage bad(a, b:int)\nx\nend\nword main 0 end\n" write-scratch let p:str in
+    "bad.sl" "import web/html.sl\npage bad(a, b:int)\nx\nend\nword main 0 end\n" write-scratch let p:str in
         scratch l2s-in p cmd_arg "--check" cmd_arg run
     end
     code 1 assert=
@@ -334,7 +334,7 @@ word s+3 str_cat str_cat end
 [*, body:str, message:str | at:str] -> [*]
 word wrong
     let s:str m:str at:str in
-        "helpers.sl" "import libs/html.sl\npage other(n:int)\nx\nend\npage around(n:int)\n{content}\nend\n" write-scratch 2drop
+        "helpers.sl" "import web/html.sl\npage other(n:int)\nx\nend\npage around(n:int)\n{content}\nend\n" write-scratch 2drop
         "bad.sl" "import helpers.sl\npage bad(n:int, s:str, p:ptr, b:bool)\n" s "\nend\nword main 0 end\n" s+3 write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end

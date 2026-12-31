@@ -6,7 +6,7 @@
 
 import ./tools_support.sl
 
-const HEAD "import stdlib.sl\nimport quot.sl\n"
+const HEAD "import stdlib.sl\nimport lang/quot.sl\n"
 
 # HEAD and the text as p.sl, compiled with the options.
 [*, text:str | args:str] -> [*]
@@ -91,7 +91,7 @@ word main \"ABC\" drop 1 byte-at puti 0 end
 end
 
 test "a template's word, a private word, a word with modifiers"
-    "import template.sl
+    "import lang/template.sl
 template Box(T)
     struct Box field v T end
     [* | T] -> [* | Box]
@@ -274,7 +274,7 @@ end
 
 [*] -> [*, ptr | int]
 word missing
-"import gvars.sl
+"import lang/gvars.sl
 [* | int] -> [* | int]
 word has 1 + end
 # (a comment that says nothing of it)
@@ -341,7 +341,7 @@ test "nothing is said of a missing effect at the prompt"
 end
 
 test "a hook takes the effect above it"
-    "import hook.sl
+    "import lang/hook.sl
 # Runs last.
 [* | code:int]
  -> [*]
@@ -354,7 +354,7 @@ hook on-more
 word more 1 + end
 word main &mine is on-last &more is on-more 5 on-more on-last 0 end
 " "6" prints
-    "import hook.sl
+    "import lang/hook.sl
 [* | int] -> [* | int]
 hook on-one
 word mine drop end
@@ -470,7 +470,7 @@ word main \"a\" two drop 0 end
 word three match [1] => 5 [2] => 6 end end
 word main 1 three drop 0 end
 " "'three' leaves the stack -1 on one path and +0 on another" says
-    "import enum.sl
+    "import lang/enum.sl
 enum Side left right end
 [* | s:Side] -> [* | int]
 word turn match [Side.left] => -1 [Side.right] => 1 end end
@@ -630,7 +630,7 @@ end
 
 test "--emit-types: the callers know better than arithmetic"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global room
 word rest 7 band end
 word inner + 1 + end
@@ -650,7 +650,7 @@ end
 
 test-each "--emit-types: words whose effect is written alike have types of their own" ( "[* | any] -> [* | any]" ) ( "[* | a] -> [* | b]" )
     let e en in
-        "import float.sl\nimport gvars.sl\nglobal room\n" e en str_cat "\nword one @ end\n" str_cat
+        "import float.sl\nimport lang/gvars.sl\nglobal room\n" e en str_cat "\nword one @ end\n" str_cat
         e en str_cat "\nword two 1 + end\n" str_cat e en str_cat "\nword three 2.0 f+ end\n" str_cat
         "word main room one drop 5 two drop 1.0 three drop 0 end\n" str_cat
     end
@@ -736,15 +736,15 @@ end
 
 test "a template's effect with a private type of the file that makes it"
     # (its full name, FILE.sl:NAME, is no NAME:TYPE; shapes.sl has one of that name)
-    "shapes.sl" "import stdlib.sl\nimport template.sl\nstruct Extra field n i32 end\ntemplate Pair(A B)\n    struct Pair field a A* field b B end\n    [*, A | y:B] -> [* | p:Pair]\n    word Pair.of Pair.size alloc let x:A y:B p:Pair in x p.a! y p.b! p end end\nend\n" write-scratch 2drop
-    "import stdlib.sl\nimport shapes.sl as P\nimport template.sl\nprivate\nstruct Extra field z i64 end\ntype Sec int\nmake SP P.Pair(Extra Sec)\nend\nword main Extra.size alloc 2 as Sec SP.of SP.b@ as int puti cr 0 end\n" "" compiled ok
+    "shapes.sl" "import stdlib.sl\nimport lang/template.sl\nstruct Extra field n i32 end\ntemplate Pair(A B)\n    struct Pair field a A* field b B end\n    [*, A | y:B] -> [* | p:Pair]\n    word Pair.of Pair.size alloc let x:A y:B p:Pair in x p.a! y p.b! p end end\nend\n" write-scratch 2drop
+    "import stdlib.sl\nimport shapes.sl as P\nimport lang/template.sl\nprivate\nstruct Extra field z i64 end\ntype Sec int\nmake SP P.Pair(Extra Sec)\nend\nword main Extra.size alloc 2 as Sec SP.of SP.b@ as int puti cr 0 end\n" "" compiled ok
     err "" assert-str=
     "p" exe-out "2\n" assert-str=
 end
 
 test "the REPL's :type and :doc show the effect above a word"
     scratch "selfhost/l2s" root-path _sup_command "--repl" cmd_arg
-    "import linux.sl\n# One more.\n[* | n:int]\n  -> [* | int]\nword inc 1 + end\n:type inc\n:doc inc\n:effect inc\n:quit\n" cmd_stdin run
+    "import core/linux.sl\n# One more.\n[* | n:int]\n  -> [* | int]\nword inc 1 + end\n:type inc\n:doc inc\n:effect inc\n:quit\n" cmd_stdin run
     out "\n    [* | n:int] -> [* | int]\n    word inc 1 + end\n" assert-contains
     out "inc [* | n:int] -> [* | int]\nOne more.\nl2> [* | n:int] -> [* | int]\n" assert-contains
 end

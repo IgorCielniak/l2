@@ -6,7 +6,7 @@
 #   l2 run examples/dbview.sl FILE TABLE COLUMN VALUE     # the rows that have it
 #   l2 run examples/dbview.sl --make FILE                 # writes the file of books
 #
-# sqlite_write.sl writes the file of books, which sqlite3 can read as well;
+# sqlite/write.sl writes the file of books, which sqlite3 can read as well;
 # sqlite.sl reads any.  Rows with a value are found by an index when there is
 # one on that column, else by reading the whole table.  (`l2 dbview FILE` shows
 # a file in the terminal.)
@@ -16,7 +16,7 @@ import fmt.sl
 import except.sl
 import fs.sl
 import str.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 # A table's name, its columns with their types, and its indexes.
 [* | t:SqTable] -> [*]

@@ -6,10 +6,10 @@
 #
 # `l2 fuzz --laws app.sl` tests them.
 
-import ../core.sl
-import ../law.sl
-import ../ct_store.sl
-import ../effect_items.sl
+import ../core/core.sl
+import ../lang/law.sl
+import ../lang/ct_store.sl
+import ../lang/effect_items.sl
 
 [*] -> [* | ns:int:rax]
 :asm _law_now {

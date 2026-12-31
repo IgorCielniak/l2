@@ -6,7 +6,7 @@
 
 import stdlib.sl
 import str.sl
-import libs/vt.sl
+import tui/vt.sl
 
 # Its rows between bars, then the cursor.
 [* | vt:VT] -> [*]

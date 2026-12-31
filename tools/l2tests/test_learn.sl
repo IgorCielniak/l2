@@ -1,11 +1,11 @@
 # test_learn - lessons with exercises: how a page is read, shown in plain
-# letters and checked (libs/l2learn.sl), and `l2 learn --plain`, --list,
-# --check, --reset and --verify (tools/l2learn.sl).  That the exercises of the
+# letters and checked (tools/learn/lessons.sl), and `l2 learn --plain`, --list,
+# --check, --reset and --verify (tools/learn/main.sl).  That the exercises of the
 # tutorials themselves are right is test_tutorials.sl's; lev's :learn is
 # test_lev_learn.sl's.
 
 import ./tools_support.sl
-import ../../libs/l2learn.sl
+import ../learn/lessons.sl
 
 global g_tool               # the tool this test built (a path), or 0
 
@@ -514,7 +514,7 @@ word checks 1 1 assert= end
 ```
 
 ```l2 tests
-import gvars.sl
+import lang/gvars.sl
 
 global wrong
 word three wrong @ if 4 else 3 end end
@@ -548,7 +548,7 @@ Worth keeping: a check says what must come out.
 "
 
 test "what the compiler says of its own code is left out"
-    PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nimport never.sl\nword a 8 alloc drop end no-alloc\nword main a 0 end\n" write-scratch 2drop
+    PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nimport lang/never.sl\nword a 8 alloc drop end no-alloc\nword main a 0 end\n" write-scratch 2drop
     "--check one/hello" learn code 1 assert=
     out "error[promise-broken]: 'a' is no-alloc" assert-contains out "compile-time" assert-not-contains out "event handler" assert-not-contains
 end

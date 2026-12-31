@@ -5,11 +5,11 @@
 
 import ./support.sl
 import smap.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const HEAD "import stdlib.sl
-import derive.sl
-import template.sl
+import lang/derive.sl
+import lang/template.sl
 struct Point field x i32 end
 template Box(T)
     struct Box field v end
@@ -76,7 +76,7 @@ test-each "the errors of make"
     ( "make A Box(int)\nmake A Box(ptr)" "'A' is Box(int) already (bad.sl:11)" "12:6" )
     ( "word w make A Box(int) end" "make stands at the top level, not in the definition of 'w'" "11:8" )
     ( "template Q(T)\n    make Q.x Q(T)\nend\nmake A Q(int)" "make: the templates make one another without end (32 deep): Q -> Q -> Q -> ..." "12:5" )
-    ( "template Q(T) needs T.hash T.less end\nmake A Q(Point)" "template Q needs Point.hash, which is not defined: `derive hash for Point` makes it (import derive.sl), or define it (as int.hash [* | v:any] -> [* | hash:int])" "12:1" )
+    ( "template Q(T) needs T.hash T.less end\nmake A Q(Point)" "template Q needs Point.hash, which is not defined: `derive hash for Point` makes it (import lang/derive.sl), or define it (as int.hash [* | v:any] -> [* | hash:int])" "12:1" )
     ( "template Q(T) needs T.less end\nmake A Q(Point)" "template Q needs Point.less, which is not defined: define it (as int.less [*, a:any | b:any] -> [* | bool])" "12:1" )
     ( "template Q(T) needs T.foo end\nmake A Q(int)" "template Q needs int.foo, which is not defined: define it" "12:1" )
     ( "type Fd int\ntemplate Q(T) needs T.eq end\nmake A Q(Fd)\nword Fd.eq == end" "Fd.eq is defined after this make, which took int.eq in its place: define it before" "13:1" )
@@ -341,7 +341,7 @@ test-each "a container's word is the code of the word it stands on"
 end
 
 test "in the REPL"
-    l2s "--repl" cmd_arg "import template.sl
+    l2s "--repl" cmd_arg "import lang/template.sl
 template Box(T)
     struct Box field v end
     # The T in a Box.
@@ -369,6 +369,6 @@ make PU U(Pt)
     out "l2> IB.get [* | b:IB] -> [* | v:int]\nThe int in a IB.\nl2> [* | b:IB] -> [* | v:int]\n" assert-contains
     out "l2> 7\n" assert-contains
     err "'IB' is Box(int) already (<repl>:1)\n" assert-contains
-    err "template U needs Pt.hash, which is not defined: `derive hash for Pt` makes it (import derive.sl), or define it" assert-contains
+    err "template U needs Pt.hash, which is not defined: `derive hash for Pt` makes it (import lang/derive.sl), or define it" assert-contains
     err "error[" count_of 2 assert=
 end

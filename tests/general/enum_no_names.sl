@@ -1,5 +1,5 @@
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Color end
 

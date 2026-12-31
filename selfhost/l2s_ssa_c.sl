@@ -6,7 +6,7 @@
 # calls); selfhost/l2s_ssa.sl gives it that world.
 
 # -- the globals (9632 bytes)
-import short_circuit.sl
+import lang/short_circuit.sl
 [*] -> [* | any]
 inline word emit_inline_ops cglob @ 0 + end
 [*] -> [* | any]

@@ -4,7 +4,7 @@
 # (spaces, tabs, newlines and carriage returns skipped, nothing else; at
 # the end of input it stops).
 import stdlib.sl
-import io.sl
+import core/io.sl
 import bufio.sl
 
 word main

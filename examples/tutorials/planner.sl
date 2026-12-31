@@ -23,7 +23,7 @@ import dyn_arr.sl
 import smap.sl
 import set.sl
 import pq.sl
-import gvars.sl
+import lang/gvars.sl
 
 struct Task
   field name ptr

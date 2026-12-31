@@ -16,7 +16,7 @@
 #   build/l2tests/test_c_diagnostics
 
 import ./parity_support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The cases' paths from the root: tools/diagnostic_cases/*.sl, then the
 # tests expecting a compile error, each in name order.

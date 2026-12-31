@@ -460,7 +460,7 @@ pattern, and call `grep_all`. A pattern that is wrong is an error: `regex_error`
 
 ```l2 start
 import argparse.sl
-import gvars.sl
+import lang/gvars.sl
 
 global stdin_addr           # standard input, read once (a str_free string)
 global stdin_len

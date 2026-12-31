@@ -12,11 +12,11 @@
 # keep (they are loaded before the program: see plugins/fuzz.sl).
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
-import values.sl
+import lang/values.sl
 import fs.sl
 ifdef __L2_CHECK_MEMORY
 import memcheck.sl

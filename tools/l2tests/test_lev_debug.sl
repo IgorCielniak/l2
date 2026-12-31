@@ -1,4 +1,4 @@
-# test_lev_debug - debugging in lev (tools/lev_debug.sl): on a
+# test_lev_debug - debugging in lev (tools/lev/debugger.sl): on a
 # pseudo-terminal the editor, the debugger and the program run together, and
 # each test waits for what the screen shows.
 

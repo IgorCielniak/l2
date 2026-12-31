@@ -5,16 +5,16 @@
 #   tools/l2tests/run.sh tools/l2tests/test_lock_data.sl
 
 import ./support.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const HEAD "import stdlib.sl
 import threads.sl
-import quot.sl
+import lang/quot.sl
 import hma.sl
 import except.sl
-import gvars.sl
-import match_name.sl
-import lock_guards.sl
+import lang/gvars.sl
+import lang/match_name.sl
+import lang/lock_guards.sl
 struct Queue
     field lock i64
     field first ptr
@@ -268,9 +268,9 @@ word bytes-of
 end
 
 test "the program is the same with them and without"
-    "without" "import stdlib.sl\nimport threads.sl\nimport gvars.sl\nglobal m\nglobal n\nword add 1 n+! end
+    "without" "import stdlib.sl\nimport threads.sl\nimport lang/gvars.sl\nglobal m\nglobal n\nword add 1 n+! end
 word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn thread_free n @ puti 0 end\n" bytes-of
-    "with" "import stdlib.sl\nimport threads.sl\nimport gvars.sl\nimport lock_guards.sl\nglobal m\nglobal n\nlock-guards m n\nword add 1 n+! end needs-lock m
+    "with" "import stdlib.sl\nimport threads.sl\nimport lang/gvars.sl\nimport lang/lock_guards.sl\nglobal m\nglobal n\nlock-guards m n\nword add 1 n+! end needs-lock m
 word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn thread_free n @ puti 0 end\n" bytes-of
     assert-str=
 end
@@ -285,8 +285,8 @@ end
 
 const LIB "import stdlib.sl
 import threads.sl
-import gvars.sl
-import lock_guards.sl
+import lang/gvars.sl
+import lang/lock_guards.sl
 struct __Box
     field lock i64
     field n i64

@@ -19,7 +19,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import arr.sl
-import is.sl
+import lang/is.sl
 
 # The entry of the section's key, or 0.
 [*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]

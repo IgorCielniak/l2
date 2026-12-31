@@ -4,9 +4,9 @@
 
 import stdlib.sl
 import arr.sl
-import quot.sl
+import lang/quot.sl
 import math.sl
-import gvars.sl
+import lang/gvars.sl
 
 [*, a:any | b:any] -> [* | order:any]
 word down swap - end

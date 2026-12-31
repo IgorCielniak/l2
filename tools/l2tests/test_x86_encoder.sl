@@ -23,7 +23,7 @@
 import ./asm_support.sl
 import smap.sl
 import encoding.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The instruction table

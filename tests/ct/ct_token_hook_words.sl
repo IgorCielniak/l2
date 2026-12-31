@@ -1,5 +1,5 @@
 import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 
 # A hook that names its words (ct-lang-set-token-hook-words) runs on these
 # tokens alone: of a quotation, on its backtick; nil: on all again.

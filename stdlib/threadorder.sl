@@ -19,7 +19,7 @@
 # --check-threads does that.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global _tc_turns                # so many loads and stores until a thread may change
 
@@ -38,7 +38,7 @@ global _tc_turns                # so many loads and stores until a thread may ch
     push rax
     push rcx
     push r11
-    mov eax, 19506              ; (TURN_CALL of tools/l2db_rthreads.sl)
+    mov eax, 19506              ; (TURN_CALL of tools/db/record_threads.sl)
     syscall
     test rax, rax
     jg .told

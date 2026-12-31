@@ -1,4 +1,4 @@
-# test_lev_live - results as you type (tools/lev_live.sl: gl, :live), on a
+# test_lev_live - results as you type (tools/lev/live_code.sl: gl, :live), on a
 # pseudo-terminal.
 
 import ./lev_screen.sl
@@ -171,7 +171,7 @@ end
 
 test "structs, enums, bits and variants by their types"
     "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import float.sl
 enum Color red green blue end
 bits Perm r w end

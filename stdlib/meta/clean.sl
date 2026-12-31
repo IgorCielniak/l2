@@ -8,8 +8,8 @@
 # Other files stay; the directory goes too when nothing is left in it.
 
 import stdlib.sl
-import short_circuit.sl
-import is.sl
+import ../lang/short_circuit.sl
+import ../lang/is.sl
 import str.sl
 import fs.sl
 import errno.sl

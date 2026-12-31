@@ -24,7 +24,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import rand.sl
-import gvars.sl
+import lang/gvars.sl
 
 # gen N: N lines "STATION;TEMPERATURE", the same ones each time.
 
@@ -190,7 +190,7 @@ end
 took some time
 ```
 
-`start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with `modifiers.sl`,
+`start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with `lang/modifiers.sl`,
 prints it for each call of a word: see [modifiers_and_plugins.md](modifiers_and_plugins.md).
 
 One number hides much. A word may be fast 98 times and slow twice, and the sum looks fine.
@@ -374,7 +374,7 @@ other from it:
 This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
 do not make. `smap_find` takes the name as a view too. Only a new station's name is copied, once.
 
-You can let the compiler watch over it. With `import never.sl`, `no-alloc` after the `end` of a word
+You can let the compiler watch over it. With `import lang/never.sl`, `no-alloc` after the `end` of a word
 is a promise: neither the word nor anything it calls takes memory. When somebody breaks it later, the
 program does not compile, and the message shows the way to the call
 ([more of these promises](modifiers_and_plugins.md#never-a-promise-about-what-is-called)).
@@ -390,7 +390,7 @@ it without a list.
 ```l2 start
 import stdlib.sl
 import str.sl
-import never.sl
+import lang/never.sl
 
 [* | line:str] -> [* | n:int]
 word temperature
@@ -423,7 +423,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import never.sl
+import lang/never.sl
 
 [* | line:str] -> [* | n:int]
 word temperature

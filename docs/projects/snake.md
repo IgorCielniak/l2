@@ -41,7 +41,7 @@ wall is there.
 ```l2 start
 import stdlib.sl
 import dyn_arr.sl
-import enum.sl
+import lang/enum.sl
 import math.sl
 
 const WIDTH 20
@@ -627,7 +627,7 @@ draw once more. `main` shall play with `FRAME_MS`, and show the last picture aga
 lost or won, since the fresh screen is gone then. Then play: `l2 run FILE`.
 
 ```l2 start
-import linux.sl
+import core/linux.sl
 import poll.sl
 import process.sl
 import signalfd.sl
@@ -731,6 +731,6 @@ What you could add:
 - It gets faster with each bite: the pause depends on `g score`.
 - The best score, kept in a file.
 - The board as large as the terminal: `term_size`.
-- `libs/tui.sl` has keys, colors and a screen that sends only what has changed:
+- `stdlib/tui/tui.sl` has keys, colors and a screen that sends only what has changed:
   [A terminal program](../tutorials/terminal_app.md).
 - A snake that plays by itself. The model does not care who turns it.

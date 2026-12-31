@@ -1,6 +1,6 @@
 import stdlib.sl
-import meta.sl
-import gvars.sl
+import lang/meta.sl
+import lang/gvars.sl
 
 # A global declared after a data line naming a symbol (meta.sl's
 # `__meta_source_catalog: dq l2_source_catalog`): at compile time

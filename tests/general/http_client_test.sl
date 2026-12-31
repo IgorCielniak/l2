@@ -1,10 +1,10 @@
-# http.sl's client: http_get and http_fetch against a forked server (a plain
+# web/client.sl's client: http_get and http_fetch against a forked server (a plain
 # response, a chunked one with a header, a POST echoed with its headers, a
 # body read to the close, garbage), and URLs it refuses.
 import stdlib.sl
 import process.sl
 import strbuf.sl
-import libs/http.sl
+import web/client.sl
 
 word serve_one
     let lfd req in

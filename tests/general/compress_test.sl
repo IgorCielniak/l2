@@ -7,7 +7,7 @@ import encoding.sl
 import hash.sl
 import compress.sl
 import mt.sl
-import quot.sl
+import lang/quot.sl
 
 [*, name_addr:ptr, name_len:int, hex_addr:ptr, hex_len:int | xt:ptr] -> [*]
 word t

@@ -7,7 +7,7 @@
 # against a server in a child process on a loopback port (an answer,
 # NXDOMAIN, no answer in time), and on a port nobody listens on.
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 import encoding.sl
 import fs.sl
 import net.sl

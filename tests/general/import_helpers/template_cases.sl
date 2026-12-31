@@ -2,9 +2,9 @@
 # argument, numbers, makes in a template (template_O0, template_O2 and
 # template_O3 run it at those levels).
 import stdlib.sl
-import enum.sl
-import derive.sl
-import template.sl
+import lang/enum.sl
+import lang/derive.sl
+import lang/template.sl
 
 template Stack(T)
     struct Stack

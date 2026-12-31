@@ -1,7 +1,7 @@
 import stdlib.sl
-import libs/http.sl
+import web/client.sl
 
-# libs/http.sl without a network: requests are read from a pipe and the
+# stdlib/web/client.sl without a network: requests are read from a pipe and the
 # response is written to stdout.
 
 # A pipe holding the given bytes, its write end closed.

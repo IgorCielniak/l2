@@ -66,7 +66,7 @@
 
 import stdlib.sl
 import errno.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 import arr.sl
 import dyn_arr.sl
 import strbuf.sl

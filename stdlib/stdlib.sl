@@ -1,3 +1,3 @@
-import core.sl
-import mem.sl
-import io.sl
+import core/core.sl
+import core/mem.sl
+import core/io.sl

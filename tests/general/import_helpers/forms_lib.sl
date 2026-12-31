@@ -2,10 +2,10 @@
 # stack.sl, enum.sl, template.sl) no file has imported before this one.
 import ../../../stdlib/stdlib.sl
 import forms_def.sl
-import ../../../stdlib/hook.sl
+import ../../../stdlib/lang/hook.sl
 import ../../../stdlib/stack.sl
-import ../../../stdlib/enum.sl
-import ../../../stdlib/gvars.sl
+import ../../../stdlib/lang/enum.sl
+import ../../../stdlib/lang/gvars.sl
 
 global count
 pair ab 1 2

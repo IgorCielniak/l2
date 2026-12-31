@@ -1,6 +1,6 @@
 import stdlib/stdlib.sl
-import stdlib/io.sl
-import libs/fn.sl
+import core/io.sl
+import lang/fn.sl
 
 [*, lexemes:any | template:any] -> [* | tokens:any]
 word fn-dsl-test-tokens

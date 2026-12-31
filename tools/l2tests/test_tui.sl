@@ -1,4 +1,4 @@
-# The TUI library (libs/tui.sl, libs/tui_table.sl) and the documentation explorer on it
+# The TUI library (stdlib/tui/tui.sl, stdlib/tui/table.sl) and the documentation explorer on it
 # (tools/l2docs.sl, `l2 docs`), both built by the compiler under test:
 # key decoding, the screen buffer and its rendering, wrapping, the list,
 # view and input widgets and the bars; the explorer's listing (stdout not
@@ -12,16 +12,16 @@
 import ./tools_support.sl
 import fmt.sl
 import pty.sl
-import ../../libs/vt.sl
+import tui/vt.sl
 
 global __tui_l2docs         # the explorer this test built (a path), or 0
 
-# Builds the program (libs/tui.sl imported, then BODY) with the compiler
+# Builds the program (stdlib/tui/tui.sl imported, then BODY) with the compiler
 # under test and runs it: code, out and err give what it did.
 [*, body:ptr | body_len:int] -> [*]
 word tui-prog
     let b bn in
-        "import " "libs/tui.sl" root-path str_cat "\n" str_cat b bn str_cat
+        "import " "stdlib/tui/tui.sl" root-path str_cat "\n" str_cat b bn str_cat
         let s sn in "p.sl" s sn write-scratch 2drop s sn str_free end
         "p.sl --no-cache -o p" comp ok
         "p" exe-out 2drop
@@ -334,7 +334,7 @@ end
 
 # What the table's tests share: a table of names, sizes and notes, a word
 # that types keys at it and one that draws it into a new screen.
-const TABLE_PROG "import libs/tui_table.sl
+const TABLE_PROG "import tui/table.sl
 global names
 global sizes
 
@@ -653,7 +653,7 @@ find 1003
 end
 
 test "tui_text of an empty first row reads only its buffer"
-    "import libs/tui.sl
+    "import tui/tui.sl
 word main 2 4 tui_screen_new dup tui_text write_buf tui_screen_free 0 end
 " let b bn in "p.sl" b bn write-scratch 2drop end
     "p.sl --no-cache --check-memory=full -o p" comp ok
@@ -883,9 +883,9 @@ aé👩‍👩‍👧🇵🇱❤️z
 " assert-str=
 end
 
-test "keys from an event loop (libs/tui_ev.sl)"
-    "import " "libs/tui_ev.sl" root-path str_cat "
-import gvars.sl
+test "keys from an event loop (stdlib/tui/events.sl)"
+    "import " "stdlib/tui/events.sl" root-path str_cat "
+import lang/gvars.sl
 import process.sl
 
 global wfd
@@ -1070,7 +1070,7 @@ end
 
 test "l2docs: the kinds (kind:, the kind bar)"
     "kind:ct while" l2docs ok
-    out "while " assert-starts-with out "stdlib/blocks.sl:" assert-contains
+    out "while " assert-starts-with out "stdlib/core/blocks.sl:" assert-contains
     "kind:const AF_UNIX" l2docs ok
     out "AF_UNIX " assert-starts-with
     "kind:struct" l2docs ok
@@ -1186,9 +1186,9 @@ end
 test "l2docs: navigation (files, marks, go to, the references' links)"
     # ({ } the next and the previous file)
     "}" "8x100" screen
-    out " stdlib/core.sl:" assert-not-contains
+    out " stdlib/core/core.sl:" assert-not-contains
     "}{" "8x100" screen
-    out " stdlib/core.sl:" assert-contains
+    out " stdlib/core/core.sl:" assert-contains
     # (: goes to an entry by its name)
     ":str_cat\r" "12x100" screen
     out "\nstr_cat " assert-contains out "Stack effect" assert-contains

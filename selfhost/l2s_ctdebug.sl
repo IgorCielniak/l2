@@ -1,4 +1,4 @@
-# Stepping through compile-time code (--ct-control IN,OUT).  tools/l2db_ct.sl
+# Stepping through compile-time code (--ct-control IN,OUT).  tools/db/compile_time.sl
 # is the debugger people use (l2 db --ct, lev's :debug --ct): it starts l2s
 # with this option and speaks to it on two descriptors.  Here is only what it
 # cannot do itself: stop, tell where, and go on.
@@ -31,7 +31,7 @@
 # lines those of its definition.
 
 # A token of a body: where it is, what the code after it sees.
-import short_circuit.sl
+import lang/short_circuit.sl
 struct CdPoint
     field op ptr            # its first operation, as the body was compiled
     field owner CtBody*     # the body

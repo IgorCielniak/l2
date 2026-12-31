@@ -21,7 +21,7 @@
 import stdlib.sl
 import blk.sl
 import arr.sl
-import quot.sl
+import lang/quot.sl
 
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.

@@ -60,13 +60,13 @@ An `if` after an `else` is a block of its own, with its own `end`:
 Loops, `let` and `match` always need their own `end`, and so does the definition.
 Older code chained by layout (an `if` on the same line as an `else` continued the
 else's chain, and the parser counted the `end`s that followed); `build/l2migrate`
-(tools/migrate.sl) rewrites such code into `elif` chains, given an l2s from before
+(tools/migrate/main.sl) rewrites such code into `elif` chains, given an l2s from before
 that rule went.
 
 ## `and-if` and `or-if`
 
 `and` and `or` are words like any other: both conditions are computed before they run. With
-`short_circuit.sl` the second one is computed only when it matters:
+`lang/short_circuit.sl` the second one is computed only when it matters:
 
 | Code | Leaves | B runs |
 |---|---|---|
@@ -75,7 +75,7 @@ that rule went.
 
 ```l2
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # The first byte is read only when there is one.
 [*, a:ptr | n:int] -> [* | yes:int]
@@ -317,12 +317,12 @@ hello!
 
 ## Naming the value of a `match`
 
-With `match_name.sl` a clause of a `match` in runtime code can give the value a name, after its
+With `lang/match_name.sl` a clause of a `match` in runtime code can give the value a name, after its
 pattern:
 
 ```l2
 import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 [* | int] -> [* | int]
 word digit
@@ -361,7 +361,7 @@ good morning
 The name is a local, as one of a `let`, in the clause's body and in its guard. A guard with a
 name finds no copy of the value on the stack. In a match on strings it is a `str` (`s`,
 `s.ptr`, `s.len`). `[_ c:KIND]` gives it a kind. All patterns can have a name, an enum's
-members too (`[Color.red c]`); in a match on a [variant](types.md#variants-variant-enumsl) the names after a case
+members too (`[Color.red c]`); in a match on a [variant](types.md#variants-variant-langenumsl) the names after a case
 are its fields, as without this module.
 
 The value is computed once. The match is compiled as `VALUE let c in c match ... end end`,
@@ -372,13 +372,13 @@ follow, a clause cannot give the value a name: that is an error, as without the 
 
 ## Patterns of your own in a `match`
 
-`match_pattern.sl` lets a library or a program add patterns. `match-pattern NAME VALUE ARG... WORD`,
+`lang/match_pattern.sl` lets a library or a program add patterns. `match-pattern NAME VALUE ARG... WORD`,
 on a line of its own, makes `[NAME ARG...]` fit when WORD, given the value and the arguments,
 leaves a flag that is not 0:
 
 ```l2
 import stdlib.sl
-import match_pattern.sl
+import lang/match_pattern.sl
 import regex.sl
 
 match-pattern re str str regex_matches?
@@ -431,7 +431,7 @@ ARGs are the types of the arguments, each one literal or constant in the clause.
 name is a name of its file as a word's is: `import lib.sl as P` gives `[P.odd] =>`.
 
 Such a pattern can be one of several alternatives, have a guard after it, and with
-`match_name.sl` a name (`[starts "GET " s] =>`). The clause is compiled as `[*] when TEST =>`: it
+`lang/match_name.sl` a name (`[starts "GET " s] =>`). The clause is compiled as `[*] when TEST =>`: it
 costs what the test costs written by hand, and the language's own alternatives beside it
 are tested first. A match with such a clause has no jump table; a match without one is
 compiled as if the module were not there. In `immediate` and `compile-only` words, where `match` tests
@@ -439,12 +439,12 @@ tokens, there are no such patterns.
 
 ## One of some values: `is?`
 
-`is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,
+`lang/is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,
 else 0:
 
 ```l2
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 word blank? is? [' ' | '\t' | '\r' | '\n'] end
 word name-char? is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_'] end

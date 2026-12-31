@@ -23,7 +23,7 @@ import strbuf.sl
 import str.sl
 import dyn_arr.sl
 import arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const DIFF_SAME 0
 const DIFF_DEL 1

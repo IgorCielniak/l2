@@ -1,4 +1,4 @@
-# `l2 db --diff OLD NEW [ARGS]` (a part of tools/l2.sl): two versions of a
+# `l2 db --diff OLD NEW [ARGS]` (a part of tools/l2/main.sl): two versions of a
 # program run with the same input, and the first place where they do something
 # different.
 #
@@ -12,7 +12,7 @@ import strbuf.sl
 import fs.sl
 import process.sl
 import dyn_arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const DF_SHOWN 3            # calls shown of each after the difference
 const DF_DEPTH 20           # words shown that had not returned

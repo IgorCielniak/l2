@@ -90,10 +90,10 @@
 # may be set to a string or an array of the program's own.
 
 import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 import data_load.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  Helpers

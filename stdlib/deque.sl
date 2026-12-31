@@ -24,7 +24,7 @@
 
 import stdlib.sl
 import blk.sl
-import quot.sl
+import lang/quot.sl
 
 # The number of elements.
 [* | dq:ptr] -> [* | n:int]

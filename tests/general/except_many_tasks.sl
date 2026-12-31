@@ -5,7 +5,7 @@ import stdlib.sl
 import except.sl
 import gen.sl
 import async.sl
-import gvars.sl
+import lang/gvars.sl
 
 global caught
 global cleaned

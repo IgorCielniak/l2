@@ -1,7 +1,7 @@
 # A session for a project: `:project ~/src/thing` in l2 mux, or
 # `l2 mux project ~/src/thing` in a shell.  When it is there already, it is shown.
 
-import libs/mux_api.sl
+import tools/mux/api.sl
 
 # Goes to the session, when somebody looks at one.
 [* | name:str] -> [*]

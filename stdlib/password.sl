@@ -19,7 +19,7 @@ import except.sl
 import fmt.sl
 import hma.sl
 import str.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 import secret.sl
 
 flags "-l libcrypto.so.3|libcrypto.so.4"

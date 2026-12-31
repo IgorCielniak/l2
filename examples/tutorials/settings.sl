@@ -18,7 +18,7 @@ import fs.sl
 import fmt.sl
 import errno.sl
 import except.sl
-import gvars.sl
+import lang/gvars.sl
 
 const E_SYNTAX 1
 const E_DEEP 2

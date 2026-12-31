@@ -2,7 +2,7 @@
 # every level and under the other checks; the word and the line the report
 # names (an inline word's, a macro's call, a quotation's); `wrapping`; a
 # library; and nothing of it in a plain build.  The corpus under the option
-# is tools/matrix.sl's.
+# is tools/matrix/main.sl's.
 #
 #   selfhost/l2s tools/l2tests/test_check_overflow.sl -o build/l2tests/test_check_overflow
 #   build/l2tests/test_check_overflow
@@ -38,7 +38,7 @@ word stops
 end
 
 const OPS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import str.sl
 global mem
 word val 8 * argv + @ dup strlen parse_int drop end
@@ -129,7 +129,7 @@ test-each "each word at its limits"
 end
 
 const WHERE "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 word big 9223372036854775807 end noinline
 inline word twice
     dup + end

@@ -29,7 +29,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import fs.sl
-import gvars.sl
+import lang/gvars.sl
 import dyn_arr.sl
 import arr.sl
 

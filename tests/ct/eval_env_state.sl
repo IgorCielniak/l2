@@ -15,7 +15,7 @@ word main
     "import stdlib.sl\n8" get_stack_top eval_env
     puti cr
     # One eval declares a global, a later one is the first to use it.
-    "import stdlib.sl\nimport gvars.sl\nglobal shared" get_stack_top eval_env
+    "import stdlib.sl\nimport lang/gvars.sl\nglobal shared" get_stack_top eval_env
     "import stdlib.sl\nshared 41 ! shared @ 1 +" get_stack_top eval_env
     puti cr
     # A define does not carry over to the next eval.

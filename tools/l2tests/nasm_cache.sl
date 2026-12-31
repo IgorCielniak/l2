@@ -29,7 +29,7 @@ import dyn_arr.sl
 import fs.sl
 import hash.sl
 import process.sl
-import is.sl
+import lang/is.sl
 
 # Changes when what an entry holds or its key does.
 const VERSION "l2 nasm cache 3"

@@ -5,7 +5,7 @@
 # `if` and `while` on a constant, `dup drop`, `swap swap`, and a `for` with
 # nothing in it.
 
-import ../../core.sl
+import ../../core/core.sl
 
 [* | defs:any] -> [*]
 word run

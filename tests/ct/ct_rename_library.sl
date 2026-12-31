@@ -2,7 +2,7 @@
 # with a new word of the old name that calls it (in eval the library's code is
 # there before the program's).
 import stdlib/stdlib.sl
-import stdlib/linux.sl
+import core/linux.sl
 
 word wrap-them
     "close" "_old_close" ct-definition-rename-by-name static-assert

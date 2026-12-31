@@ -1,4 +1,4 @@
-# sqlite_tables.sl: tables made from structs, what tables_ready does to a file that has older
+# sqlite/tables.sl: tables made from structs, what tables_ready does to a file that has older
 # ones, queries of each kind, and every error a wrong table or query is while compiling,
 # at its place.
 #
@@ -6,7 +6,7 @@
 
 import ./support.sl
 import ./sqlite_support.sl
-import sqlite_tables.sl
+import sqlite/tables.sl
 
 type UserId int
 type RepoId int
@@ -403,7 +403,7 @@ end
 #  Errors while compiling
 # ---------------------------------------------------------------------------
 
-const HEAD "import sqlite_tables.sl
+const HEAD "import sqlite/tables.sl
 type AId int
 type BId int
 struct A field id AId field name str field b BId field n end
@@ -493,7 +493,7 @@ test-each "wrong queries"
 end
 
 test "the library, its tables and its queries under a prefix"
-    "shop.sl" "import sqlite_tables.sl as Q
+    "shop.sl" "import sqlite/tables.sl as Q
 type ThingId int
 struct Thing field id ThingId field name str end
 Q.table things of Thing
@@ -503,7 +503,7 @@ Q.query all-things -> List(Thing)
     SELECT * FROM things WHERE name <> {\"no\"} ORDER BY id
 end
 " write-scratch 2drop
-    "under.sl" "import sqlite_write.sl
+    "under.sl" "import sqlite/write.sl
 import arr.sl
 import arena.sl
 import shop.sl as S

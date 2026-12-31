@@ -1,5 +1,5 @@
 # Every word called (or referenced by pointer) from a definition or macro
-# body in stdlib/*.sl and libs/*.sl must exist once that file is imported:
+# body in stdlib/ must exist once that file is imported:
 # the --check-references lint.  Unknown words are otherwise reported only
 # when a definition is emitted or run, so a typo in an unused library word
 # would never fail a build.  Checked with the compiler under test
@@ -19,33 +19,19 @@ word check
     end
 end
 
-# stdlib/*.sl and libs/*.sl, as paths from the root, in order.
-[*] -> [* | sl:any]
+# The library's modules, as paths from the root, in order; and what users of l2 mux import.
+[*] -> [* | sl:List(str)]
 word libraries
-    strlist_new
-    let sl in
-        "stdlib" "libs"
-        2 for
-            let dir dirn in
-                dir dirn root-path listdir
-                let dl in
-                    dl dl_len for j in
-                        j dl swap dl_name
-                        2dup ".sl" ends_with? if
-                            dir dirn "/" str_cat 2swap str_cat sl -rot strlist_push sl!
-                        else 2drop end
-                    end
-                end
-            end
-        end
-        sl strlist_sort
+    library-files strlist_new let from sl in
+        from strlist_len for i in sl "stdlib/" from i strlist_get str_cat strlist_push sl! end
+        sl "tools/mux/api.sl" strlist_push
     end
 end
 
 # The --check-references lint over the library, imported: its errors (an
 # unknown word, or a file that does not compile), with its stderr when
 # any; "" when it is clean.  A library that makes main itself, of the code
-# outside of words (libs/mux_api.sl), gets none.
+# outside of words (tools/mux/api.sl), gets none.
 [*, library:ptr | library_len:int] -> [*, addr:ptr | len:int]
 word unresolved
     let l ln in

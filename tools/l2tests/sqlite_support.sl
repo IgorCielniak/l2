@@ -1,4 +1,4 @@
-# sqlite_support - what the suites of sqlite.sl and sqlite_write.sl share: all
+# sqlite_support - what the suites of sqlite.sl and sqlite/write.sl share: all
 # rows of a file as text, the SQL that has sqlite3 print the same, and
 # databases made of random values
 
@@ -10,7 +10,7 @@ import fs.sl
 import except.sl
 import process.sl
 import rand.sl
-import sqlite.sl
+import sqlite/sqlite.sl
 
 # In a catch, over a 0: the error's code.  caught-msg has its text.
 sized_global _sqt_msg 16

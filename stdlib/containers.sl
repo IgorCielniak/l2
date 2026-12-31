@@ -42,8 +42,8 @@ import hashmap.sl
 import set.sl
 import smap.sl
 import pq.sl
-import template.sl
-import short_circuit.sl
+import lang/template.sl
+import lang/short_circuit.sl
 
 # `_if-plain WORD .. | PLAIN OTHER`: the word PLAIN when each WORD is one of
 # template.sl's for numbers and addresses, which are what hashmap.sl and pq.sl

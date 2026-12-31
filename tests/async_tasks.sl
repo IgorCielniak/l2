@@ -1,6 +1,6 @@
 import ../stdlib/stdlib.sl
 import ../stdlib/async.sl
-import ../stdlib/gvars.sl
+import lang/gvars.sl
 
 # Tasks yield from nested words and from inside `for` loops (each task has
 # its own stacks), spawn more tasks while the scheduler runs, and wait for

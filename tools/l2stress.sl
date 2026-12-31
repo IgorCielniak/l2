@@ -24,8 +24,8 @@ import fs.sl
 import process.sl
 import threads.sl
 import time.sl
-import is.sl
-import ../libs/firstdiff.sl
+import lang/is.sl
+import shared/firstdiff.sl
 
 const RUNS 100
 const LOAD_PER_CPU 2

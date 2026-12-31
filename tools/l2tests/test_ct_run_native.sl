@@ -209,7 +209,7 @@ end
 # open-file (opens /etc/hostname) and pipe-ends (a pipe's two ends).
 [*] -> [*, addr:ptr | len:int]
 word fd-prelude
-    "import stdlib/stdlib.sl\nimport stdlib/linux.sl
+    "import stdlib/stdlib.sl\nimport stdlib/core/linux.sl
 word open-file \"/etc/hostname\" drop 0 0 syscall.open end
 word pipe-ends 16 alloc dup syscall.pipe drop dup @ 4294967295 band swap dup 4 + @ 4294967295 band swap 16 free end
 "

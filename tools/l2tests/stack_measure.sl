@@ -3,12 +3,12 @@
 # left is read then.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import fs.sl
 import str.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const PAINT_PAGE 0x7e0000000000
 

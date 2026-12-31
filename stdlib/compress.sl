@@ -19,11 +19,11 @@ import stdlib.sl
 import hma.sl
 import strbuf.sl
 import blk.sl
-import quot.sl
+import lang/quot.sl
 import hash.sl
 import arr.sl
 import math.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # A string buffer whose bytes are a block of the heap at any size: what is in it becomes a
 # string without being copied (strbuf_detach copies a large one).

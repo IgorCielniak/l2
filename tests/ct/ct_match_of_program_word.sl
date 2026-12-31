@@ -1,5 +1,5 @@
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import str.sl
 
 # The match of a program's word tests the value at compile time too: the word

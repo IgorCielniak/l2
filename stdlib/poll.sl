@@ -14,7 +14,7 @@
 # readable when it is not 0.  Errors are negative errnos.
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 
 const POLL_EVENT_SIZE 12
 const TFD_NONBLOCK 2048

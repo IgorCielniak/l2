@@ -1,4 +1,4 @@
-# BPF programs written in L2 (libs/bpf.sl, bpf_code.sl, bpf_net.sl): random words
+# BPF programs written in L2 (stdlib/bpf/bpf.sl, bpf/code.sl, bpf/packets.sl): random words
 # that give the same as BPF as they do in a program, maps, what is refused and
 # where, what is made of the kernel's refusals; and, when L2_BPF_KERNEL names a
 # kernel's image (a vmlinuz with BPF, BTF and tracefs), the real thing in a machine
@@ -17,7 +17,7 @@ import process.sl
 import str.sl
 import strbuf.sl
 import ./bpf_words.sl
-import ../../libs/bpf.sl
+import bpf/bpf.sl
 
 
 # Compiles a program that has the libraries and the interpreter; the test fails
@@ -50,7 +50,7 @@ end
 word refused
     let name:str body:str line why:str in
         name ".sl" str_cat
-        "import libs/bpf.sl\nimport gvars.sl\nbpf-map m hash u32 int 8\nglobal g\nstruct Odd field a u8 field b u32 end\n\n"
+        "import bpf/bpf.sl\nimport lang/gvars.sl\nbpf-map m hash u32 int 8\nglobal g\nstruct Odd field a u8 field b u32 end\n\n"
         body str_cat "\nword main p_bpf drop 0 end\n" str_cat write-scratch let src:str in
             l2s src.ptr src.len cmd_arg "--check" args run
             code 1 assert=
@@ -220,7 +220,7 @@ end
 [*, text:str | why:str] -> [*]
 word form
     let text:str why:str in
-        "form.sl" "import libs/bpf.sl\n" text str_cat "\nword main 0 end\n" str_cat write-scratch let src:str in
+        "form.sl" "import bpf/bpf.sl\n" text str_cat "\nword main 0 end\n" str_cat write-scratch let src:str in
             l2s src.ptr src.len cmd_arg "--check" args run
             code 1 assert= err "bpf-invalid" assert-contains err why assert-contains
         end
@@ -281,7 +281,7 @@ end
 
 test "a program that does not use its BPF programs is not larger for them"
     2 for i in
-        "size.sl" i if "import libs/bpf_net.sl\n" else "import stdlib.sl\n" end "word main 0 end\n" str_cat write-scratch let src:str in
+        "size.sl" i if "import bpf/packets.sl\n" else "import stdlib.sl\n" end "word main 0 end\n" str_cat write-scratch let src:str in
             l2s src.ptr src.len cmd_arg "-o" cmd_arg "size" scratch-path cmd_arg run code 0 assert=
         end
         "size" scratch-path file_size

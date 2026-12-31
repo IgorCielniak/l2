@@ -104,9 +104,9 @@
 # error and the nodes.
 
 import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 import peg_run.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Helpers of the compile-time code

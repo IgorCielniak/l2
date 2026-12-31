@@ -24,26 +24,26 @@
 #   serve.sl     the connections, the answers and the command line
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import errno.sl
-import gvars.sl
-import enum.sl
+import lang/gvars.sl
+import lang/enum.sl
 import net.sl
 import async.sl
-import libs/http.sl
-import libs/http_async.sl
+import web/client.sl
+import web/client_async.sl
 import signalfd.sl
-import quot.sl
+import lang/quot.sl
 import process.sl
 import argparse.sl
 import term.sl
 import metrics.sl
-import libs/metrics_http.sl
+import web/metrics_page.sl
 import tz.sl
 import ./request.sl
 import ./files.sl
 import ./pages.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 type Socket Fd
 
@@ -70,7 +70,7 @@ struct Conn
     field deadline i64          # when the keeper ends it (monotonic ms)
     field late bool             # it did
     field began i64             # when the request was there (monotonic ns)
-    field request ptr           # http.sl's
+    field request ptr           # web/client.sl's
     field method Method
     field status Status
     field file File             # what is being sent, -1 for none

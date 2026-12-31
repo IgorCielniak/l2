@@ -24,7 +24,7 @@
 # A name given twice is an error.
 
 import stdlib.sl
-import ../ct_store.sl
+import ../lang/ct_store.sl
 
 # A string literal's token, as it is written (else an error).
 [* | token:any] -> [* | text:any]

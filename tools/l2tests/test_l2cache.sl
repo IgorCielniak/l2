@@ -1,12 +1,12 @@
-# What L2 keeps in the user's folder (libs/l2cache.sl): the one limit for all of
+# What L2 keeps in the user's folder (tools/shared/cache.sl): the one limit for all of
 # it, who is left alone, and what killed programs left behind
-# (libs/l2leftovers.sl, `l2 clean`, `l2 live`).  All in folders of its own.
+# (tools/shared/leftovers.sl, `l2 clean`, `l2 live`).  All in folders of its own.
 #
 #   selfhost/l2s tools/l2tests/test_l2cache.sl -o build/l2tests/test_l2cache
 #   build/l2tests/test_l2cache
 
 import ./tools_support.sl
-import ../../libs/l2cache.sl
+import ../shared/cache.sl
 import fmt.sl
 import net.sl
 import process.sl
@@ -245,7 +245,7 @@ test "l2 clean: what it does not know"
 end
 
 test "scratch_dir removes the folders of its earlier runs that were killed"
-    "s.sl" "" root-path "import stdlib.sl\nimport %s/libs/l2leftovers.sl\nword main \"mine-\" scratch_dir if 2drop 1 else puts 0 end end\n" sprintf write-scratch 2drop
+    "s.sl" "" root-path "import stdlib.sl\nimport %s/tools/shared/leftovers.sl\nword main \"mine-\" scratch_dir if 2drop 1 else puts 0 end end\n" sprintf write-scratch 2drop
     "s.sl --no-cache -o s" comp ok
     gone-pid let pid in
         getpid pid "mkdir -p tmp/mine-%d-0123456789ab/x tmp/mine-%d-0123456789ab tmp/mine-7 tmp/mine-too" sprintf sh-ok

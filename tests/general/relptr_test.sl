@@ -3,7 +3,7 @@
 import stdlib.sl
 import float.sl
 import fs.sl
-import gvars.sl
+import lang/gvars.sl
 import relptr.sl
 
 type Fd int

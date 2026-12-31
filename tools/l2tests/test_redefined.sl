@@ -13,7 +13,7 @@
 import ./fuzz_support.sl
 import ./tools_support.sl
 import stdlib/rand.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const WORDS 12
 const PROGRAMS 5              # the rows of the test below
@@ -149,7 +149,7 @@ word make-program
     let seed in 24 halloc seed 1 pcg32_init g-rng! end
     WORDS 8 * halloc g-prio! WORDS 8 * halloc g-value! WORDS 16 * halloc g-calls!
     WORDS for i in g-prio @ i 8 * + -1 ! end
-    "import stdlib.sl\nimport quot.sl\n" let head hn in
+    "import stdlib.sl\nimport lang/quot.sl\n" let head hn in
         4096 strbuf_new head hn +s g-sb!
         # (what comes before this one is in lib.sl)
         WORDS 1 - roll let cut in
@@ -227,7 +227,7 @@ end
 
 test "a word of a template replaced after it was used"
     "import stdlib.sl
-import template.sl
+import lang/template.sl
 template Box(T)
     inline word Box.cells 4 end
     word Box.twice Box.cells Box.cells + end

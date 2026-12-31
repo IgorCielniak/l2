@@ -7,11 +7,11 @@
 # This module targets fixed-layout lists (heap literals and BSS literals).
 # Growable dynamic arrays live in stdlib/dyn_arr.sl.
 
-import mem.sl
-import quot.sl
+import core/mem.sl
+import lang/quot.sl
 import blk.sl
-import short_circuit.sl
-import ct_store.sl
+import lang/short_circuit.sl
+import lang/ct_store.sl
 
 # What `[1 2 3]` leaves: a list of a fixed length, its elements of type a.
 type Arr(a) ptr

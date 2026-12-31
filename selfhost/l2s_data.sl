@@ -19,7 +19,7 @@
 # is written, as it is when a line is none of those read here.
 
 # A run's lines in the output: where they start, the run, whether they stay.
-import short_circuit.sl
+import lang/short_circuit.sl
 struct DataPiece
     field at int
     field run int

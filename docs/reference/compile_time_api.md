@@ -268,7 +268,7 @@ directive's SourceOrigin at key `source-origin`.
   handlers of the `program.parsed` or `program.checked` round have run,
   and the operations it was compiled from (`{op data line column file}`).
   See [Bodies as trees, and new
-  bodies](compilation.md#bodies-as-trees-and-new-bodies); `stdlib/tree.sl` walks trees.
+  bodies](compilation.md#bodies-as-trees-and-new-bodies); `stdlib/lang/tree.sl` walks trees.
 - `ct-lint-define` `[*, name:any | word:any] -> [*]`\
   `ct-lint-warn` `[*, name:any, message:any | place:any] -> [*]`\
   `ct-def-find-ops` `[*, handle:any | pattern:any] -> [* | list:any]`\
@@ -529,7 +529,7 @@ bare lexeme.
   Declare / read a word's stack effect in cells (nil: unknown).
   A declared effect is checked by the stack checker (calls and the
   body's final depth); effects count items, not cells, and
-  are not used for that. `stack-effect NAME IN OUT` (core.sl)
+  are not used for that. `stack-effect NAME IN OUT` (core/core.sl)
   declares one in source; fn declares its functions'.
   `ct-definition-set-rstack-effect` declares the return stack's, as the
   `R:` part of an effect does (`rstack-effect NAME IN OUT` in source), for
@@ -733,7 +733,7 @@ may add `line`/`column` fields.
   9:15)`, where wanted is the text after `an open` (`"'if'"`).
 - `ct-block-define` `[*] -> [*]`\
   Read the definition of a block word from the text after it, to the `;`
-  (`block-word` of control.sl; see [Block words](#block-words)).
+  (`block-word` of core/control.sl; see [Block words](#block-words)).
 - `ct-control-add-close-op` `[*, frame:a, op:any | data:any] -> [* | frame:a]`\
   Append the descriptor `{op, data}` to `frame.close_ops`. When `end`
   closes the frame, every descriptor is validated first (exactly the
@@ -759,13 +759,13 @@ are errors in compile-time code.
 #### Block words
 
 `if`, `else`, `elif`, `for`, `while`, `do`, `begin`, `again`, `let`, `defer` and `match` are not
-built into the compiler: `stdlib/blocks.sl` says what each places, and the compiler reads that
-text before a program. With `import control.sl` a program defines its own the same
+built into the compiler: `stdlib/core/blocks.sl` says what each places, and the compiler reads that
+text before a program. With `import core/control.sl` a program defines its own the same
 way, and they cost no more than the language's:
 
 ```l2
 import stdlib.sl
-import control.sl
+import core/control.sl
 
 # `COND unless ... end`: the block runs when the value on top is zero.
 block-word unless as if   word not branch_zero if_false   => label if_false ;
@@ -842,7 +842,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   of the three, the innermost scope's first. A loop or `let` in
   the body changes nothing, but the body of an inline word or a quotation
   in it is no part of the defer's (nil), and that word's own defers have
-  their own scopes' ways out. on_failure.sl's `on-failure` is made with it.
+  their own scopes' ways out. lang/on_failure.sl's `on-failure` is made with it.
 - `ct-op-emit` `[*, op:any | data:any] -> [*]`\
   Append an internal operation to the current body; `data` is kept
   by reference. Unsupported operations fail later, at emission.
@@ -886,7 +886,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   a pointer type, and its fields have the words of a struct's
   (`NAME.F@`, `NAME.F!`, `NAME.F.addr`, `p.F@` on `let p:NAME`), each made when
   it is used and only when the program has no word of that name; `NAME.size`
-  is not one of them. A field's name may have dots. enum.sl's variants
+  is not one of them. A field's name may have dots. lang/enum.sl's variants
   are described by it.
 - `ct-definition-kinds` `[* | name:any] -> [* | text:any]`\
   A word's effect with its types and its `own` and `tmp`, from the line above
@@ -1133,7 +1133,7 @@ A file selects a custom frontend with a header on its first
 nonblank line:
 
 ```
-frontend "libs/my_lang.sl" entry-word   # entry optional
+frontend "my_lang.sl" entry-word   # entry optional
 ```
 
 The implementation is ordinary L2 source, imported once per
@@ -1501,13 +1501,13 @@ priority as the native modifiers are); reading it is
   `ct-defs-tagged` `[* | tag:any] -> [* | handles:any]`\
   The definitions tagged so, in the order tagged.
 
-`stdlib/modifiers.sl` has modifiers made so (`tag`, `hot`, `traced`, `timed`,
+`stdlib/lang/modifiers.sl` has modifiers made so (`tag`, `hot`, `traced`, `timed`,
 `leaf`, `nosys`) and `wrap-modifier` and `check-modifier`. A modifier named as one of
 the language's takes its place.
 
 - `ct-modifier-word` `[*] -> [*]`\
   The modifier defined by the text after it, to its `;`: one that needs no code
-  (`modifier-word` of control.sl; see [Modifiers without code](modifiers.md#modifiers-without-code)).
+  (`modifier-word` of core/control.sl; see [Modifiers without code](modifiers.md#modifiers-without-code)).
 
 Errors: `definition-modifier-invalid` (a modifier with no definition,
 a kind it does not take, a handler that is not defined or leaves the
@@ -1671,6 +1671,6 @@ unknown pack is an error except for the queries noted below.
   A readable debug representation of any CT value. Not a stable
   format: do not parse it or base decisions on it.
 
-A definition's source at run time: `meta.sl`'s `meta-runtime-get-source` returns
+A definition's source at run time: `lang/meta.sl`'s `meta-runtime-get-source` returns
 the selected definition's exact source and its length in bytes, at compile time and,
 in a program built with `--source-embed`, at run time (when there is none, `"" 0` at compile time and `0 0` at run time).

@@ -1,4 +1,4 @@
-# test_l2db - the debugger (tools/l2db.sl, `l2 db`) on programs the
+# test_l2db - the debugger (tools/db/main.sl, `l2 db`) on programs the
 # compiler under test builds with --debug: breakpoints on words and lines,
 # run, continue, step, next, finish, stepi, the stacks, where, list, x,
 # regs, a signal, the end, the arguments, and a program without a line
@@ -158,7 +158,7 @@ end
 
 test "where, asked before and after a step into a word inlined where the program is"
     "import stdlib.sl
-import linux.sl
+import core/linux.sl
 word deep 1 drop end
 word two drop deep syscall.getppid drop end
 word main 7 two 0 end
@@ -219,7 +219,7 @@ test "not a program"
 end
 
 const LOCALS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import float.sl
 struct Pt field x field y i32 end
 struct Box field at Pt field tags u8 4 field next Box* field w f64 end
@@ -282,12 +282,12 @@ end
 
 test "enums, bits, variants, texts and bytes by their types; nil and bad addresses"
     "shp.sl" "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 enum Kind small 3 big end
 struct Dot field k Kind end
 " write-scratch 2drop
     "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import ./shp.sl as S
 enum Color red green 5 blue end
 bits Perm r w x end
@@ -638,8 +638,8 @@ end
 
 test "--attach: a program that cannot stop (its child has not left vfork): the signal ends l2db, not the program"
     "import stdlib.sl
-import linux.sl
-import mem.sl
+import core/linux.sl
+import core/mem.sl
 [* | ts:ptr:rdi] -> [* | pid:int:rax]
 :asm vfork_sleep {
     mov eax, 58

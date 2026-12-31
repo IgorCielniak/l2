@@ -1,5 +1,5 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
+import core/io.sl
 import ../stdlib/arr.sl
 
 # Get element from static array, preserving the array pointer

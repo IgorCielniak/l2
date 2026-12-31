@@ -2,7 +2,7 @@
 # name that calls it: the calls of the new name run the old code, with -O3's
 # register entry of an :asm word too, and a clone keeps its original.
 import stdlib/stdlib.sl
-import stdlib/gvars.sl
+import lang/gvars.sl
 
 global on
 

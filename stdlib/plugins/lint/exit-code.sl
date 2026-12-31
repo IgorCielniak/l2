@@ -4,7 +4,7 @@
 #
 # A number under 0 or over 255 given to `exit`, or left by main.
 
-import ../../core.sl
+import ../../core/core.sl
 
 # Each a list of operations, the number first.
 [* | matches:any] -> [*]

@@ -919,7 +919,7 @@ struct Block
 end
 
 # What a word does with blocks, as every scan ahead asks it: the definitions say it (the
-# language's in stdlib/blocks.sl, the program's own), not the compiler.
+# language's in stdlib/core/blocks.sl, the program's own), not the compiler.
 const ROLE_NONE 0
 const ROLE_OPENS 1          # opens a block (or is for later)
 const ROLE_CLOSES 2         # closes one: `end`, `again`

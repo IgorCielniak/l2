@@ -1,18 +1,18 @@
-# The queries of the database viewer (libs/sqlite_select.sl): random ones on
+# The queries of the database viewer (sqlite/select.sl): random ones on
 # random tables answered as sqlite3 answers them, in one go and paused at
 # every step; what is refused and with which words; a file that changes while
 # a query runs; damaged files; and the answer as columns, CSV and JSON
-# (libs/dbview_out.sl).  What sqlite3 is needed for is skipped where it is not
+# (tools/dbview/output.sl).  What sqlite3 is needed for is skipped where it is not
 # installed.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_l2sqlite_select.sl
 
 import ./support.sl
 import ./sqlite_support.sl
-import ../../libs/dbview_complete.sl
-import ../../libs/dbview_out.sl
-import sqlite_select.sl
-import sqlite_write.sl
+import ../dbview/complete.sl
+import ../dbview/output.sl
+import sqlite/select.sl
+import sqlite/write.sl
 
 # A small database, made without sqlite3.
 [*] -> [* | f:DbvFile]

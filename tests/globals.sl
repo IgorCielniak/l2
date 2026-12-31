@@ -1,4 +1,4 @@
-import gvars.sl
+import lang/gvars.sl
 
 sized_global blob 16
 

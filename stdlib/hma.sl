@@ -1,6 +1,6 @@
 import stdlib.sl
-import gvars.sl
-import short_circuit.sl
+import lang/gvars.sl
+import lang/short_circuit.sl
 ifdef __L2_CHECK_MEMORY
 import memcheck.sl
 endif

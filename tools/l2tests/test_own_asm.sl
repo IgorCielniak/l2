@@ -28,13 +28,13 @@
 # seed 1 and 3000 by default; L2_OWN_ASM_SHOW how many differences a
 # failure shows, 10 by default.)
 #
-# L2_OWN_ASM_LARGE=0 (tools/matrix.sl's --changed) leaves out the objects
+# L2_OWN_ASM_LARGE=0 (tools/matrix/main.sl's --changed) leaves out the objects
 # with more than LARGE bytes of code: nasm's time grows with the square of
 # their size, and these few take most of it.
 
 import ./asm_support.sl
 import encoding.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # What comparing one program gave: not compared, the same, or different
 # (with what differs).

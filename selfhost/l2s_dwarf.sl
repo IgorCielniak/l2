@@ -25,7 +25,7 @@
 # caller's rbp and r13 (dw-cfa-frames), so its locals are known in a callee.
 
 # A macro's expansion.
-import short_circuit.sl
+import lang/short_circuit.sl
 struct DwExp
     field region Region*
     field up int            # the expansion it was called in (an id, 0: none)

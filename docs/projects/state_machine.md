@@ -52,7 +52,7 @@ Write `number_step` after the table above.
 
 ```l2 start
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import fmt.sl
 import str.sl
 

@@ -1,5 +1,5 @@
 # lev_fake_lsp - a language server for test_lev.sl's tests of lev's LSP
-# client, on libs/lsp.sl: scripted answers from the documents' text.
+# client, on stdlib/lsp.sl: scripted answers from the documents' text.
 #
 #   lev_fake_lsp [--log PATH] [--full] [--die PATH]
 #
@@ -45,9 +45,9 @@ import strbuf.sl
 import json.sl
 import fs.sl
 import process.sl
-import quot.sl
-import ../../libs/lsp.sl
-import short_circuit.sl
+import lang/quot.sl
+import lsp.sl
+import lang/short_circuit.sl
 
 # The argument after --NAME (found 0 without one; for a flag, "").
 [*, name:ptr | name_len:int] -> [*, addr:ptr|0, len:int | found:int]

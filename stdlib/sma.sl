@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import debug.sl
 ifdef __L2_CHECK_MEMORY
 import memcheck.sl

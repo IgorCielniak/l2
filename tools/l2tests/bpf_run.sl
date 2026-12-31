@@ -1,16 +1,16 @@
-# bpf_run - runs BPF programs of libs/bpf.sl without the kernel, for test_bpf.sl
+# bpf_run - runs BPF programs of stdlib/bpf/bpf.sl without the kernel, for test_bpf.sl
 #
 #   ctx f_bpf bpf_run        # what the program leaves
 #
 # An interpreter of the instructions as the kernel's documents describe them, not as
-# bpf_code.sl writes them: what the two do not agree on is an error.  Addresses are
+# bpf/code.sl writes them: what the two do not agree on is an error.  Addresses are
 # those of this program; the 512 bytes of stack are filled with rubbish first, and
 # so are the registers a helper overwrites.  Maps are tables here (fake_find,
 # fake_update, fake_delete), so that no kernel is asked.
 
 import ../../stdlib/stdlib.sl
 import ../../stdlib/hash.sl
-import ../../libs/bpf.sl
+import bpf/bpf.sl
 
 global br-regs                      # r0 to r10
 global br-stack

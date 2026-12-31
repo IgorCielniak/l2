@@ -1,8 +1,8 @@
 # signal_handle_fault gives a negative errno when there is no memory for
 # its stacks (setrlimit(RLIMIT_AS): nothing more can be mapped).
 import stdlib.sl
-import gvars.sl
-import linux.sl
+import lang/gvars.sl
+import core/linux.sl
 import process.sl
 import fault.sl
 

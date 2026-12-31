@@ -1,6 +1,6 @@
 import stdlib.sl
-import mem.sl
-import gvars.sl
+import core/mem.sl
+import lang/gvars.sl
 
 # words in the SSA form (-O3) that change a cell or a byte in memory in
 # place: a load, an op and a store to the same address made one

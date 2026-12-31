@@ -1,8 +1,8 @@
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import net.sl
 import tls.sl
-import is.sl
+import lang/is.sl
 
 # TLS through OpenSSL (stdlib/tls.sl) without a network: a server context
 # with a new self-signed certificate for "localhost", and clients talking

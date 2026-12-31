@@ -3,7 +3,7 @@
 # sleeps when it is contended (the kernel waits on no unaligned word).
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 import time.sl
 

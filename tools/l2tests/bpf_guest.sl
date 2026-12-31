@@ -6,18 +6,18 @@
 # On another machine it does nothing: it is to be process 1.
 
 import ../../stdlib/stdlib.sl
-import ../../stdlib/linux.sl
+import ../../stdlib/core/linux.sl
 import ../../stdlib/process.sl
 import ../../stdlib/fs.sl
 import ../../stdlib/str.sl
 import ../../stdlib/fmt.sl
 import ../../stdlib/time.sl
 import ../../stdlib/net.sl
-import ../../stdlib/gvars.sl
-import ../../libs/bpf.sl
-import ../../libs/bpf_net.sl
-import ../../libs/l2top.sl
-import ../../libs/l2top_net.sl
+import ../../stdlib/lang/gvars.sl
+import bpf/bpf.sl
+import bpf/packets.sl
+import ../top/model.sl
+import ../top/network.sl
 
 bpf-license "GPL"
 

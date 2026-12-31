@@ -30,12 +30,12 @@
 # thread-safe (memory comes from alloc).
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import net.sl
 import time.sl
 import fs.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const DNS_A 1
 const DNS_NS 2

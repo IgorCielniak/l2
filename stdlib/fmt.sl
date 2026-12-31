@@ -55,8 +55,8 @@ import stdlib.sl
 import strbuf.sl
 import bufio.sl
 import float.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ---------------------------------------------------------------------------
 #  Parsing a placeholder

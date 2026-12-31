@@ -2,8 +2,8 @@
 # Rule 110 is a Turing-complete cellular automaton
 
 import stdlib/stdlib.sl
-import stdlib/io.sl
-import stdlib/mem.sl
+import core/io.sl
+import core/mem.sl
 
 # Configuration
 macro WIDTH `80` emit ;

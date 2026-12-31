@@ -16,7 +16,7 @@ import hashmap.sl
 import fmt.sl
 import fs.sl
 import errno.sl
-import gvars.sl
+import lang/gvars.sl
 
 # The build's (build.sl gives it with the plugin stamp), else this one.
 [*] -> [*, addr:ptr | len:int]

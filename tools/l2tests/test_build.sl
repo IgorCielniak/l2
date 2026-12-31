@@ -9,7 +9,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_build.sl
 
 import ./tools_support.sl
-import linux.sl
+import core/linux.sl
 # (not the repository's own build.sl)
 import stdlib/build.sl
 import stdlib/meta/watch.sl

@@ -5,7 +5,7 @@
 #
 # A function is an id into hd-tab (HdFn), its parameters are HdPar's.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global opt-hdr          # --emit-header
 global hd-file          # its FILE (0: beside the output)
 global hd-filen

@@ -3,7 +3,7 @@
 # cells passed in (called through its code), one with cells (the cells
 # pushed first), in a tail call too, and a quotation calling one.
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word sq dup * end
 word twice 2 * end

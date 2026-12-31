@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Code as the default build emits it, pinned by the .asm.golden file: the
 # control flow the asm pass cleans up (a branch to a jump, a jump to the

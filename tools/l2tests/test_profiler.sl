@@ -1,12 +1,12 @@
 # The runtime profiler and profile-guided inlining in the compiler under
 # test (support.sl's compiler-path): --profile builds sample where they run into
-# l2prof.out (also with the own assembler), tools/l2prof.sl attributes the
+# l2prof.out (also with the own assembler), tools/prof/main.sl attributes the
 # samples to words and writes the hot ones (--hot), --hot-words inlines
 # them, --profile-use steers -O3 by the profile, and `l2 prof` does it in one command.  The builds also record the
 # words each sample was called from (walked with the frame table they
 # emit), which l2prof reports as callers, callees, chains, a call tree and
 # collapsed stacks; the frame table of an :asm word has the distances
-# expected of it.  l2prof's word names (libs/l2prof.sl's,
+# expected of it.  l2prof's word names (tools/prof/profile.sl's,
 # called here) and its reading of both formats of l2prof.out are checked
 # too.
 #
@@ -16,7 +16,7 @@
 import ./support.sl
 import float.sl
 import regex.sl
-import ../../libs/l2prof.sl
+import ../prof/profile.sl
 
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
@@ -109,7 +109,7 @@ word after
     end
 end
 
-# Runs the profile tool (tools/l2prof.sl) with the arguments (split at
+# Runs the profile tool (tools/prof/main.sl) with the arguments (split at
 # spaces) in the scratch directory.
 [*, args:ptr | args_len:int] -> [*]
 word l2prof

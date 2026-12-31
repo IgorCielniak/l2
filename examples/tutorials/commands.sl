@@ -8,7 +8,7 @@
 
 import stdlib.sl
 import str.sl
-import gvars.sl
+import lang/gvars.sl
 
 # ---------------------------------------------------------------------------
 #  The language

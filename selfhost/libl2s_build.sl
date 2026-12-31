@@ -14,7 +14,7 @@
 # each file it opens.
 
 # (of the library, not of a context's)
-import short_circuit.sl
+import lang/short_circuit.sl
 global lb-now           # the build the child compiles (0: l2_cli's)
 global lb-p             # where a diagnostic's line is read,
 global lb-w             # and its strings are written
@@ -47,7 +47,7 @@ struct LibSource
     field path          # in the child: the name made absolute (a str)
 end
 
-# (libs/l2.h's l2_diagnostic)
+# (bindings/l2.h's l2_diagnostic)
 struct LibDiag
     field severity
     field code
@@ -607,7 +607,7 @@ l2_cli:
     call l2s_cword
     ret
 
-; l2_build_*: libs/l2.h.  Each: its arguments pushed, the first first, and
+; l2_build_*: bindings/l2.h.  Each: its arguments pushed, the first first, and
 ; libbuild called with its number and the last one's address.
 global l2_build_new:function
 l2_build_new:

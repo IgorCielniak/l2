@@ -2,8 +2,8 @@
 # cases no clause has, and does nothing for a value of theirs; an inline
 # word, a loop left from a clause and a quotation have such matches too.
 import stdlib.sl
-import quot.sl
-import enum.sl
+import lang/quot.sl
+import lang/enum.sl
 
 variant Shape
     case circle r:int

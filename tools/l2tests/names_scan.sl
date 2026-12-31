@@ -6,7 +6,7 @@
 
 import ../../selfhost/l2s.sl
 import rand.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 global sc-rng
 global sc-page      # the page before the one that cannot be read

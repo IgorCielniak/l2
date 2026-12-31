@@ -21,8 +21,8 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import build.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 [*] -> [*]
 word usage
@@ -379,7 +379,7 @@ word dirty? "git status --porcelain --untracked-files=no 2>/dev/null" shell_outp
 word copy-tree
     let n nn in
         strlist_new "cp" strlist_push "-r" strlist_push n nn strlist_push share dest "/" str_cat strlist_push run
-        # (what Python leaves beside libs/l2.py where it is imported)
+        # (what Python leaves beside a module where it is imported)
         share dest "/" str_cat n nn str_cat "/__pycache__" str_cat rm_tree ignore
     end
 end
@@ -467,10 +467,16 @@ word install
         "build/install/libl2s.a" p pn "/lib/libl2.a" str_cat 0o644 put
         "build/install/libl2s.so" p pn "/lib/libl2.so" str_cat 0o755 put
         p pn "/lib/pkgconfig/libl2.pc" str_cat pkg-config-text write-text
-        "libs/l2.h" p pn "/include/l2.h" str_cat 0o644 put
+        "bindings/l2.h" p pn "/include/l2.h" str_cat 0o644 put
         "build/man/man1/l2s.1" p pn "/share/man/man1/l2s.1" str_cat 0o644 put
         "build/man/man1/l2.1" p pn "/share/man/man1/l2.1" str_cat 0o644 put
-        "stdlib" copy-tree "libs" copy-tree
+        "stdlib" copy-tree
+        # (what l2 mux's configuration imports, as in the repository)
+        s sn "/tools/mux" str_cat mkdir_p "making the directories" check
+        "tools/mux/api.sl" s sn "/tools/mux/api.sl" str_cat 0o644 put
+        "tools/mux/wire.sl" s sn "/tools/mux/wire.sl" str_cat 0o644 put
+        # (of an install from before)
+        s sn "/libs" str_cat rm_tree ignore
         s sn "/editors" str_cat rm_tree ignore
         "editors" copy-tree
         s sn "/docs" str_cat rm_tree ignore
@@ -625,7 +631,7 @@ word by-l2s
 end
 
 # The string list with the file, if there is one, and what it imports from
-# its own directory and libs/, and those files import.
+# places beside it, and those files import (the stdlib is asked for as a whole).
 [*, files:ptr, path:ptr | path_len:int] -> [* | files:ptr]
 word with-imports
     let files p pn in
@@ -640,8 +646,7 @@ word with-imports
                             q 7 + qn 7 - split_ws let w in
                                 w strlist_len if
                                     w 0 strlist_get "\"" "" replace let f fn in
-                                        files p pn path_dir f fn path_from path_normalize with-imports
-                                        "libs/" f fn str_cat with-imports files!
+                                        files p pn path_dir f fn path_from path_normalize with-imports files!
                                         f fn str_free
                                     end
                                 end
@@ -674,20 +679,29 @@ end
 [*, t:ptr, name:ptr, name_len:int, source:ptr, source_len:int, output:ptr | output_len:int] -> [* | t:ptr]
 word program "" program-at end
 
-# The program tools/NAME.sl as build/NAME, built with -O3: one that works on
-# whole files while its user waits.
-[*, t:ptr, name:ptr | name_len:int] -> [* | t:ptr]
-word fast-tool
-    let t na nn in
-        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat "-O3" program-at
+# Where a tool's source is: tools/NAME.sl, or tools/SHORT/main.sl when it has several
+# files (SHORT: its name without the l2 in front).
+[*, name:ptr | name_len:int] -> [* | path:str]
+word tool-source
+    let na nn in
+        "tools/" na nn str_cat ".sl" str_cat 2dup exists? if ret end str_free
+        "tools/" nn 2 > if na nn "l2" strip_prefix drop else na nn end str_cat "/main.sl" str_cat
     end
 end
 
-# The program tools/NAME.sl as build/NAME.
+# A tool as build/NAME, built with -O3: one that works on whole files while its user waits.
+[*, t:ptr, name:ptr | name_len:int] -> [* | t:ptr]
+word fast-tool
+    let t na nn in
+        t na nn na nn tool-source "build/" na nn str_cat "-O3" program-at
+    end
+end
+
+# A tool as build/NAME.
 [*, t:ptr, name:ptr | name_len:int] -> [* | t:ptr]
 word tool
     let t na nn in
-        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat program
+        t na nn na nn tool-source "build/" na nn str_cat program
     end
 end
 
@@ -701,7 +715,7 @@ end
 # A target made from l2s's sources by l2s, with the options here.
 [*, t:ptr, name:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
 word library-target
-    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input "build.sl" target-input
+    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "tools/shared/cache.sl" target-input "build.sl" target-input
 end
 
 # What l2s itself takes from stdlib/meta: the other files there are for the
@@ -727,7 +741,7 @@ end
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
-        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs meta-files target-inputs "libs/l2cache.sl" target-input
+        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs "stdlib/core/*.sl" build-glob target-inputs "stdlib/lang/*.sl" build-glob target-inputs meta-files target-inputs "tools/shared/cache.sl" target-input
         "SEED" "selfhost/seed/l2s" option target-input
     end
 end
@@ -784,9 +798,9 @@ word targets
     "l2rewrite" fast-tool
     "l2learn" fast-tool
     "l2" tool
-    "l2migrate" "tools/migrate.sl" "build/l2migrate" program
+    "l2migrate" "tools/migrate/main.sl" "build/l2migrate" program
     "asm_same" tool
-    "l2matrix" "tools/matrix.sl" "build/l2matrix" program
+    "l2matrix" "tools/matrix/main.sl" "build/l2matrix" program
     "gen_man" tool
 
     "bin" 0 target-add "bin/l2s bin/lev bin/l2db bin/test" deps
@@ -811,7 +825,7 @@ word targets
     "build/install/libl2s.a" target-output "build/install/libl2s.so" target-output
     "build/install/libl2s-live.a" target-output
     installed-root? not if target-force end
-    "lev-installed" "tools/lev.sl" "build/install/lev" "-O3 -D LEV_INSTALLED" program-at "libl2s-install" target-dep
+    "lev-installed" "tools/lev/main.sl" "build/install/lev" "-O3 -D LEV_INSTALLED" program-at "libl2s-install" target-dep
     "install" q( install ) target-add
     "l2s libl2s-install lev-installed man" deps INSTALLED_TOOLS deps "l2" target-dep
     "uninstall" q( uninstall ) target-add

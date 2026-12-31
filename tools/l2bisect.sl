@@ -28,8 +28,8 @@ import fs.sl
 import process.sl
 import poll.sl
 import time.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 [*] -> [*, addr:ptr | len:int]
 word usage

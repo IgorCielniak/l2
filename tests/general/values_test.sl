@@ -5,9 +5,9 @@ import hma.sl
 import str.sl
 import strbuf.sl
 import rand.sl
-import enum.sl
-import values.sl
-import short_circuit.sl
+import lang/enum.sl
+import lang/values.sl
+import lang/short_circuit.sl
 
 struct Pos
     field x i16

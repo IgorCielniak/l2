@@ -10,10 +10,11 @@
 # those that begin their line.  What is in a `private` block or begins with `_`
 # is not told.  A file of stdlib/plugins/ stands for the one of stdlib/ with its
 # name (typeinfo.sl), one that stdlib.sl imports for stdlib.sl while the program
-# does not import that.  The files of libs/, beside stdlib/, are told as an import names
-# them, `import libs/html.sl`: for a name that none of stdlib/ has, and not for one nearly right.
+# does not import that.  The files of its folders are told as an import names them,
+# `import web/html.sl`.  Those of core/ and lang/ are the language's; one of the others is
+# told for a name that no file besides has, and not for one nearly right.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 const HINT_MOST 3           # the files told at most
 
 # A definition of a file of stdlib/, its texts in memory of their own.
@@ -23,13 +24,13 @@ struct StdName
     field file ptr          # its file, as an import names it
     field file_len int
     field sort int          # what it is: 1 a type, 2 a global, 0 another
-    field larger int        # 1: its file is one of libs/
+    field larger int        # 1: its file is in a folder that is not of the language
 end
 
 global hint-names           # them, the files in the directory's order (0: not read yet)
 global hint-names-n
 global hint-names-cap
-global hint-larger          # 1 while the files of libs/ are read
+global hint-larger          # 1 while the files of such a folder are read
 global hint-text            # where the next text goes, and how much is left there
 global hint-room
 
@@ -192,13 +193,12 @@ word hint-read
     end
 end
 
-# The file of the directory of stdlib/ (or of libs/), its path with a 0 after it.
+# The file of the directory of stdlib/, its path with a 0 after it.
 [*, da:ptr, dn:int, fa:ptr | fn:int] -> [* | path:ptr]
 word hint-path
     ct-tb-n @
     let da dn fa fn s in
         1 incs entry text-of tb-append da dn tb-append
-        fn 5 > and-if fa 5 "libs/" s= end if "../" tb-append end
         fa fn tb-append 0 tb-byte
         s tb-take str-text drop
     end
@@ -225,13 +225,19 @@ word hint-file
         fa fn + 3 - 3 ".sl" s= not if ret end
         # (the language's own block words: there without an import)
         fa fn "blocks.sl" s= if ret end
+        da dn "plugins/" s= let plugin in
         # (a plugin's words come with the library of its name)
-        dn hint-larger @ 0 == and if "" fa fn hint-path 0 syscall.access 0 != if ret end end
-        da dn fa fn hint-path hint-read
+        plugin if
+            "" fa fn hint-path 0 syscall.access 0 != if
+                ct-tb-n @ let s in "lang/" tb-append fa fn tb-append s tb-take str-text end fn! fa!
+                "" fa fn hint-path 0 syscall.access 0 != if ret end
+            end
+        end
+        plugin if da dn fa fn dir-length neg fn + fa fn dir-length fa + swap hint-path else da dn fa fn hint-path end hint-read
         let p n in
             n 0 <= if ret end
-            hint-larger @ if
-                ct-tb-n @ let s in "libs/" tb-append fa fn tb-append s tb-take str-text fn! fa! end
+            dn 0 > plugin not and if
+                ct-tb-n @ let s in da dn tb-append fa fn tb-append s tb-take str-text fn! fa! end
             end
             fa fn hint-keep fa!
             p n + let e in
@@ -251,30 +257,46 @@ word hint-file
                 end
             end
         end
+        end
     end
 end
 
-# The files of a directory of stdlib/ ("" itself).
+# The folder of stdlib/, its name ending with /: those of core/ and lang/ belong to the
+# language, the metaprograms are no libraries.
+[*, da:ptr | dn:int] -> [*]
+word hint-folder
+    let da dn in
+        da u8@ '.' == da dn "meta/" s= or if ret end
+        da dn "core/" s= da dn "lang/" s= or da dn "plugins/" s= or not hint-larger!
+        da dn hint-dir
+        0 hint-larger!
+    end
+end
+
+# The files of a directory of stdlib/ ("" itself: and of its folders).
 [*, da:ptr | dn:int] -> [*]
 word hint-dir
     let da dn in
         da dn "" hint-path 0x10000 0 syscall.open
         let fd in
             fd 0 < if ret end
-            src-scr 0x800000 +
+            0x10000 halloc
             let buf in
                 begin
-                    fd buf 0x100000 syscall.getdents64 0
+                    fd buf 0x10000 syscall.getdents64 0
                     let got off in
                         got 0 <= if break end
                         while off got < do
                             buf off + let d:DirEntry in
-                                da dn d.name.addr dup strlen hint-file
+                                d.type@ 4 == if
+                                    dn 0 == if ct-tb-n @ let s in d.name.addr dup strlen tb-append '/' tb-byte s tb-take str-text hint-folder end end
+                                else da dn d.name.addr dup strlen hint-file end
                                 off d.size@ + off!
                             end
                         end
                     end
                 again
+                buf hfree
             end
             fd syscall.close drop
         end
@@ -303,22 +325,22 @@ word hint-look
         nincs @ 2 < n 63 > or if 0 hint-n! -1 hint-last-n! ret end
         hint-hits @ 0 == if
             HINT_MOST 1 + StdHit.size * halloc hint-hits! 64 halloc hint-last! -1 hint-last-n!
-            "" hint-dir "plugins/" hint-dir
-            1 hint-larger! "../libs/" hint-dir 0 hint-larger!
+            "" hint-dir
         end
         # (the one looked for before: evals that fail alike)
         hint-last-n @ n == if hint-last @ n a n s= lim hint-lim @ == and types hint-types @ == and if ret end end
         a hint-last @ n copy-bytes n hint-last-n! lim hint-lim! types hint-types! 0 hint-n!
-        hint-names @ let e:StdName in
-            hint-names-n @ for
-                types not e.sort@ 1 == or if
-                    # (those of stdlib/ come first: when there is one, no other is told)
-                    lim 0 == if e a n hint-same? if hint-n @ 0 == e.larger@ 0 == or if e 0 hint-hit end end
-                    elif e.larger@ 0 == if
-                        a n e.name@ e.name_len@ lim osa let d in d lim <= if e d hint-hit end end
+        # (the other folders after the rest: when there is one, no other is told)
+        2 for round in
+            hint-n @ round 0 != lim 0 != and or if break end
+            hint-names @ let e:StdName in
+                hint-names-n @ for
+                    e.larger@ round == and-if types not e.sort@ 1 == or end if
+                        lim 0 == if e a n hint-same? if e 0 hint-hit end
+                        else a n e.name@ e.name_len@ lim osa let d in d lim <= if e d hint-hit end end end
                     end
+                    StdName.size e+!
                 end
-                StdName.size e+!
             end
         end
     end
@@ -449,17 +471,38 @@ word std-near
     end
 end
 
-# A help for an import that nothing was found for: the file may be one of libs/.
-[*, a:ptr | n:int] -> [*]
+# A help for an import that nothing was found for: the file may be in a folder of stdlib/.
+[*, a:ptr | n:int] -> [* | told:bool]
 word import-hint
     let a n in
-        nincs @ 2 < a n '/' index_of_byte 0 >= or if ret end
-        ct-tb-n @ let s in
-            "libs/" tb-append a n tb-append s tb-take str-text let b m in
-                "" b m hint-path 0 syscall.access 0 != if ret end
-                ct-tb-n @ s!
-                "'" tb-append a n tb-append "' is one of the larger libraries: write `import " tb-append b m tb-append '`' tb-byte
-                s tb-take str-text help+
+        nincs @ 2 < a n '/' index_of_byte 0 >= or if 0 ret end
+        "" "" hint-path 0x10000 0 syscall.open let fd in
+            fd 0 < if 0 ret end
+            0x10000 halloc 0 let buf shown in
+                begin
+                    fd buf 0x10000 syscall.getdents64 0 let got off in
+                        got 0 <= if break end
+                        while off got < do
+                            buf off + let d:DirEntry in
+                                off d.size@ + off!
+                                d.type@ 4 == and-if d.name.addr u8@ '.' != end if
+                                    ct-tb-n @ let s in
+                                        d.name.addr dup strlen tb-append '/' tb-byte a n tb-append s tb-take str-text let b m in
+                                            "" b m hint-path 0 syscall.access 0 == if
+                                                ct-tb-n @ s!
+                                                "did you mean '" tb-append b m tb-append "'?" tb-append
+                                                s tb-take str-text help+
+                                                shown not near-sure! 1 shown!
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                again
+                buf hfree fd syscall.close drop
+                shown
             end
         end
     end

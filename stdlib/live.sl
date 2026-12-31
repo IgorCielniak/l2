@@ -23,10 +23,10 @@
 # exit_process leaves it, and `l2 live` removes it.
 
 import stdlib.sl
-import gvars.sl
-import linux.sl
+import lang/gvars.sl
+import core/linux.sl
 import threads.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const __LIVE_PATH_MAX 107           # a socket's path (sockaddr_un)
 const __LIVE_TEXT_MAX 67108864      # a text sent

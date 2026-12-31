@@ -58,10 +58,10 @@
 import stdlib.sl
 import errno.sl
 import hma.sl
-import quot.sl
+import lang/quot.sl
 import except.sl
 import async.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # What a cancelled task is thrown, except.sl's and gen.sl's number: no catch
 # part is given it.

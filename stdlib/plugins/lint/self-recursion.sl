@@ -3,8 +3,8 @@
 #
 #   l2s -W self-recursion app.sl
 
-import ../../core.sl
-import short_circuit.sl
+import ../../core/core.sl
+import ../../lang/short_circuit.sl
 
 [* | defs:any] -> [*]
 word run

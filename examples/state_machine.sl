@@ -35,9 +35,9 @@
 # enums, `match` and a table made when the program starts.
 
 import stdlib.sl
-import ct_store.sl
+import lang/ct_store.sl
 import fmt.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # ── The DSL: words the compiler runs ──────────────────────────
 # Compile-time code works on values: strings, lists and maps are one value

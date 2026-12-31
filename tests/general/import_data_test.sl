@@ -3,7 +3,7 @@
 # are no fields' names, corrections, a struct written by hand.
 
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import import_data.sl
 
 type UserId int

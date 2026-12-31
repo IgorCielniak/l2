@@ -11,9 +11,9 @@
 # counted.  What cannot be followed is listed: the numbers are then those of
 # the rest.
 
-import core.sl
-import ../ct_store.sl
-import ../stackdepth.sl
+import ../core/core.sl
+import ../lang/ct_store.sl
+import ../lang/stackdepth.sl
 
 [* | s:any] -> [* | text:any]
 word _stack-name let s in s 0 == if "data  " elif s 1 == if "return" else "native" end end end

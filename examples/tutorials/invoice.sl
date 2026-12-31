@@ -14,7 +14,7 @@ import strbuf.sl
 import fmt.sl
 import unicode.sl
 import bufio.sl
-import gvars.sl
+import lang/gvars.sl
 
 const NAME_WIDTH 16
 

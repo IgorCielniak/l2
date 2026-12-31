@@ -1,7 +1,7 @@
 extern eval_env 3 0
 
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 # With --source-embed, eval re-parses the program, including meta.sl's
 # `extern const char *l2_source_catalog_lookup(const char *name, ...)`,

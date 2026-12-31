@@ -1,7 +1,7 @@
 # the copies of q( NAMES | BODY ) are let locals:
 # a name pushes the copy's value, NAME! sets it and &NAME is its address
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word run-free let q in q qcall q qfree end end
 

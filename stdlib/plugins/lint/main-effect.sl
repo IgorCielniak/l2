@@ -2,7 +2,7 @@
 #
 #   l2s -W main-effect app.sl
 
-import ../../core.sl
+import ../../core/core.sl
 
 [* | defs:any] -> [*]
 word run

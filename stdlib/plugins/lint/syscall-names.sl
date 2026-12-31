@@ -6,8 +6,8 @@
 # linux.sl.  Nothing is said of a call with another count of arguments than the
 # name's, which takes other cells, nor of a number that has a name (a const).
 
-import ../../core.sl
-import ../../linux.sl as sys
+import ../../core/core.sl
+import ../../core/linux.sl as sys
 
 [* | defs:any] -> [*]
 word run

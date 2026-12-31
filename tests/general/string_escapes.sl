@@ -4,7 +4,7 @@
 import stdlib.sl
 import str.sl
 import strbuf.sl
-import gvars.sl
+import lang/gvars.sl
 import regex_words.sl
 import peg.sl
 import format.sl

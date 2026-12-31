@@ -7,12 +7,12 @@
 - [Laws nothing can test](#laws-nothing-can-test)
 - [Laws that never end](#laws-that-never-end)
 - [Seeing what they do](#seeing-what-they-do)
-- [Laws for texts (`str_laws.sl`)](#laws-for-texts-str_lawssl)
+- [Laws for texts (`lang/str_laws.sl`)](#laws-for-texts-langstr_lawssl)
 - [What they cost and bring](#what-they-cost-and-bring)
 
 A law says that two pieces of code do the same. Written once, it does two things: the
 compiler puts the right side in place of the left one, and `l2 test` runs both sides with
-the same random inputs and tells when they differ. Laws are a library, `law.sl`: a program
+the same random inputs and tells when they differ. Laws are a library, `lang/law.sl`: a program
 that does not import it is compiled as before.
 
 ## An example
@@ -21,7 +21,7 @@ that does not import it is compiled as before.
 # scale.sl
 import stdlib.sl
 import str.sl
-import law.sl
+import lang/law.sl
 
 [* | n:int] -> [* | n:int]
 word twice 2 * end
@@ -177,17 +177,17 @@ laws: 3 places in 1 word, 16.7 ms
   1  law twice half =>
 ```
 
-## Laws for texts (`str_laws.sl`)
+## Laws for texts (`lang/str_laws.sl`)
 
-`import str_laws.sl`, or without changing the source `l2s -p ./stdlib/str_laws.sl app.sl`:
+`import lang/str_laws.sl`, or without changing the source `l2s -p ./stdlib/lang/str_laws.sl app.sl`:
 `strcmp 0 ==` becomes `streq`, `split strlist_len` counts without making the list, `trim trim`
 is one `trim`, and more; the file is the list. It is not part of `stdlib.sl`.
 
 ## What they cost and bring
 
-Nothing, for a program without `law.sl`: its assembly is the same, byte for byte. With it,
-building takes about 25 ms more for the compile-time code of `law.sl` itself. Looking for the
-21 laws of `str_laws.sl` in the biggest program here (the editor `lev`, 0.9 s to build) takes
+Nothing, for a program without `lang/law.sl`: its assembly is the same, byte for byte. With it,
+building takes about 25 ms more for the compile-time code of `lang/law.sl` itself. Looking for the
+21 laws of `lang/str_laws.sl` in the biggest program here (the editor `lev`, 0.9 s to build) takes
 80 ms more.
 
 What the laws for texts save, in a loop that does nothing else (nanoseconds for one time,

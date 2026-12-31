@@ -1,8 +1,8 @@
 # L2 Floating Point Library (Double Precision)
 
 import stdlib.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # Arithmetic
 

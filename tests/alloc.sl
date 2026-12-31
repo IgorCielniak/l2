@@ -1,6 +1,6 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
-import ../stdlib/mem.sl
+import core/io.sl
+import core/mem.sl
 
 word test-mem-alloc
     4096 alloc dup 1337 !   # allocate 4096 bytes, store 1337 at start

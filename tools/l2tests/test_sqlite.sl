@@ -207,7 +207,7 @@ test-each "sq-each: what is wrong with its names"
     ( "sq-each a:int:x in end" "'a:int:x' is no name with a kind" )
     ( "sq-each 5:int in end" "'5:int' is no name with a kind" )
     let use:str why:str in
-        "bad.sl" "import stdlib.sl\nimport sqlite.sl\nword f sq_rows " use str_cat "\nend\nword main 0 end\n" str_cat write-scratch
+        "bad.sl" "import stdlib.sl\nimport sqlite/sqlite.sl\nword f sq_rows " use str_cat "\nend\nword main 0 end\n" str_cat write-scratch
         let p:str in l2s p cmd_arg "--check" cmd_arg run end
         code 1 assert=
         err "error[sq-each-invalid]" assert-contains

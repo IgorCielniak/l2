@@ -1,4 +1,4 @@
-import stdlib/mem.sl
+import core/mem.sl
 
 # A leak's trace names a private word whose name has _ and two hex
 # letters (_ad) as it is.

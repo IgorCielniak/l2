@@ -1,4 +1,4 @@
-# The changes that the database viewer collects (libs/dbview_edit.sl): what a
+# The changes that the database viewer collects (tools/dbview/edit.sl): what a
 # typed text is as a value, and what one types for a value; one change for a
 # row; that all is written or nothing, also when another program wrote to the
 # file before, or between the try and the writing; what foreign keys refer to
@@ -8,7 +8,7 @@
 
 import ./support.sl
 import ./sqlite_support.sl
-import ../../libs/dbview_edit.sl
+import ../dbview/edit.sl
 
 # A new database, open for reading.
 [*] -> [* | f:DbvFile]

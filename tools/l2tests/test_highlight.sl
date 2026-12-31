@@ -5,7 +5,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_highlight.sl
 
 import ./support.sl
-import libs/highlight.sl
+import web/highlight.sl
 import rand.sl
 import time.sl
 import arr.sl
@@ -423,7 +423,7 @@ test-each "a wrong line of a language"
     ( "    keywords A\n    any-case" "`any-case` stands before the words" "4:5" )
     ( "    line comment {x}" "a { that is only a character is written {{ here" "3:18" )
     let s:str m:str at:str in
-        "bad.sl" "import libs/highlight.sl\nlanguage bad\n" s str_cat "\nend\nword main 0 end\n" str_cat write-scratch let p:str in
+        "bad.sl" "import web/highlight.sl\nlanguage bad\n" s str_cat "\nend\nword main 0 end\n" str_cat write-scratch let p:str in
             scratch l2s-in p cmd_arg "--check" cmd_arg run
         end
         code 1 assert=
@@ -433,7 +433,7 @@ test-each "a wrong line of a language"
 end
 
 test "a program that imports it under a prefix, and a library"
-    "p.sl" "import libs/highlight.sl as h
+    "p.sl" "import web/highlight.sl as h
 import stdlib.sl
 h.language mine
     keywords foo
@@ -443,7 +443,7 @@ word main \"foo if\" \"mine\" h.highlight_html puts \"if\" \"py\" h.highlight_ht
         scratch l2s-in p cmd_arg "--run" cmd_arg run
     end
     out "<span class=\"k\">foo</span> if\n<span class=\"k\">if</span>\n" assert-contains
-    "lib.sl" "import libs/highlight.sl
+    "lib.sl" "import web/highlight.sl
 language mine
     keywords foo
 end

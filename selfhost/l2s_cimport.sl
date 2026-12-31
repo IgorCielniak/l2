@@ -2302,16 +2302,22 @@ word text-defines-main?
     end
 end
 
+# The file is there, its path as from the one being read.
+[*, path:ptr | len:int] -> [* | bool]
+word beside-there?
+    ct-tb-n @
+    let a n s in
+        file @ dup File.path@ swap dup File.path@ swap File.path_len@ dir-length tb-append a n tb-append 0 tb-byte
+        ct-tb s + 0 syscall.access 0 ==
+        ct-tb-n s !
+    end
+end
+
 # The file being read is in a stdlib, l2s's own or another (a checkout's
 # while an installed l2s compiles in it): its imports mean the files beside it.
 [*] -> [* | bool]
 word in-stdlib-copy?
-    ct-tb-n @
-    let s in
-        file @ dup File.path@ swap dup File.path@ swap File.path_len@ dir-length tb-append "linux.sl" tb-append 0 tb-byte
-        ct-tb s + 0 syscall.access 0 ==
-        ct-tb-n s !
-    end
+    "core/linux.sl" beside-there? or-if "../core/linux.sl" beside-there? end
 end
 
 # The import (the token) found next to its file: an include

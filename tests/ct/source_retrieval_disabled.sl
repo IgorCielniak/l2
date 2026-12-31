@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 # Without --source-embed there is no catalog: lookups are unavailable.
 word source_probe

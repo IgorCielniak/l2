@@ -2,7 +2,7 @@
 # in a macro's template, at compile time, and in the
 # check that a match on an enum has all its members.
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 [* | c:int] -> [* | s:str]
 word kind

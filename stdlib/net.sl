@@ -24,10 +24,10 @@
 # heap, which is not (see threads.sl).
 
 import stdlib.sl
-import linux.sl
+import core/linux.sl
 import hma.sl
 import time.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const INADDR_LOOPBACK 2130706433
 const SOL_SOCKET 1

@@ -3,7 +3,7 @@
 #
 #   sqlite_write_fuzz FILE SEED CHANGES PAGE_SIZE ENCODING > changes.sql
 #
-# The changes are made with sqlite_write.sl and printed as SQL.  The program
+# The changes are made with sqlite/write.sl and printed as SQL.  The program
 # ends with 1 and a message when the file does not hold together after them.
 
 import stdlib.sl
@@ -12,7 +12,7 @@ import str.sl
 import strbuf.sl
 import float.sl
 import ./sqlite_support.sl
-import sqlite_write.sl
+import sqlite/write.sl
 
 global sql                      # a strbuf: the statement
 global names                    # the columns of it

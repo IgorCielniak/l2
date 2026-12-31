@@ -16,7 +16,7 @@ import ./support.sl
 import net.sl
 import poll.sl
 import time.sl
-import linux.sl
+import core/linux.sl
 
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.

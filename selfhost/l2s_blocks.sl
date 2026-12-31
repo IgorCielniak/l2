@@ -1577,7 +1577,7 @@ word qx-test
     "dup" find-name "<" find-name
     let d lt in
         d 0 == lt 0 == or if
-            "[parser-early-return-invalid] '?ret' and '?fail' test the value on top with the stdlib's dup and <: import stdlib/core.sl" fail-tok
+            "[parser-early-return-invalid] '?ret' and '?fail' test the value on top with the stdlib's dup and <: import core/core.sl" fail-tok
         end
         d qx-call
         1 0 0 lg-op 0 push-value

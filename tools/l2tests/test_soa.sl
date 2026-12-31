@@ -7,7 +7,7 @@ import ./support.sl
 import regex.sl
 
 const HEAD "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 import soa.sl
 import relptr.sl
 type Fd int

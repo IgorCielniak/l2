@@ -39,13 +39,13 @@
 #      stdlib at (24 bits), the set of locks held (16 bits)
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import hma.sl
 import sma.sl
 import slab.sl
 import threads.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const __TIDS 16384
 const __HELD 32

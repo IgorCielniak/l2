@@ -1,4 +1,4 @@
-# test_l2db_record - going back in the debugger (tools/l2db_record.sl): random
+# test_l2db_record - going back in the debugger (tools/db/record.sl): random
 # programs run forward with every state noted and gone through backwards, each
 # state the same; last-write against histories that are known, of values
 # written a few times and very often; a crash; signals, memory mapped and
@@ -67,7 +67,7 @@ end
 word program
     let words in
         1024 strbuf_new
-        "import stdlib.sl\nimport mem.sl\nimport gvars.sl\nimport time.sl\nglobal ga\nglobal gb\nglobal gc\nglobal gh\nglobal gbuf\n" strbuf_append
+        "import stdlib.sl\nimport core/mem.sl\nimport lang/gvars.sl\nimport time.sl\nglobal ga\nglobal gb\nglobal gc\nglobal gh\nglobal gbuf\n" strbuf_append
         "[*] -> [* | any:rax]\n:asm ticks {\n rdtsc\n shl rdx, 32\n or rax, rdx\n}\n;\n" strbuf_append
         words for k in
             "word w" strbuf_append k strbuf_append_int "\n    let a in\n        0\n        let b in\n" strbuf_append
@@ -200,7 +200,7 @@ end
 
 test "rdtsc in a program recorded from its start: the same time again"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 [*] -> [* | any:rax]
 :asm ticks {
     rdtsc
@@ -218,7 +218,7 @@ word main ticks t! t @ here 0 end
     8 answer "(past" assert-contains
     # (many of them on the way back)
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 [*] -> [* | any:rax]
 :asm ticks {
     rdtsc
@@ -268,7 +268,7 @@ end
 # ---------------------------------------------------------------------------
 
 const OFTEN "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global h
 global o
 word put_it
@@ -301,7 +301,7 @@ end
 # ---------------------------------------------------------------------------
 
 const CRASH "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 struct Node field next field val end
 global g_head
 word push-node
@@ -353,7 +353,7 @@ end
 # ---------------------------------------------------------------------------
 
 const ALARMS "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 global ticks
 global work
@@ -401,9 +401,9 @@ end
 
 test "memory mapped, moved and given back; the block's text is that of then"
     "import stdlib.sl
-import mem.sl
+import core/mem.sl
 import hma.sl
-import gvars.sl
+import lang/gvars.sl
 global last
 word fill
     let p n k in n 8 / for i in p i 8 * + i k * ! end end
@@ -430,10 +430,10 @@ end
 
 test "child processes, pipes and random bytes"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import process.sl
 import str.sl
-import mem.sl
+import core/mem.sl
 global n
 global buf
 word step-on n+! end
@@ -454,8 +454,8 @@ end
 
 test "libc's clocks, which make no system call"
     "import stdlib.sl
-import gvars.sl
-import mem.sl
+import lang/gvars.sl
+import core/mem.sl
 extern int clock_gettime(int c, ptr t)
 extern i64 time(ptr t)
 extern int gettimeofday(ptr t, ptr z)
@@ -486,7 +486,7 @@ end
 test "another program run in its place: the recording ends, the program goes on"
     "import stdlib.sl
 import process.sl
-import gvars.sl
+import lang/gvars.sl
 global n
 word main
     7 n!
@@ -501,8 +501,8 @@ end
 end
 
 const TOUCHES "import stdlib.sl
-import mem.sl
-import gvars.sl
+import core/mem.sl
+import lang/gvars.sl
 import time.sl
 import process.sl
 global n
@@ -634,7 +634,7 @@ word read-until
 end
 
 const FOREVER "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global n
 word main
     \"goes\\n\" write_buf
@@ -659,7 +659,7 @@ end
 
 test "SIGINT between two steps of the program is kept: finish without end, a condition never true"
     "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 global n
 word turns
     \"goes\\n\" write_buf
@@ -720,8 +720,8 @@ end
 
 test "what pselect6, epoll_pwait2 and sched_getparam wrote is there in the past"
     "import stdlib.sl
-import gvars.sl
-import linux.sl
+import lang/gvars.sl
+import core/linux.sl
 global b
 global ends
 global set

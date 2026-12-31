@@ -2,7 +2,7 @@
 # is still a quotation, the curried form `q( a | ... )` too, and q alone is
 # the program's word.
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word q 42 end
 word sq dup * end

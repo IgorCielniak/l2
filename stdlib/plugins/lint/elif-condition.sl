@@ -21,9 +21,9 @@
 # written in one line is a value (`x if 1 elif y if 2 else 0 end if ...`).
 # And told is a chain that ends with an elif's `if end`.
 
-import ../../core.sl
-import ../../tree.sl
-import short_circuit.sl
+import ../../core/core.sl
+import ../../lang/tree.sl
+import ../../lang/short_circuit.sl
 
 [* | defs:any] -> [*]
 word run

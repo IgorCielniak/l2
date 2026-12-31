@@ -24,7 +24,7 @@
 
 # An instruction that writes its first operand, a register, from its others
 # and leaves the flags.
-import short_circuit.sl
+import lang/short_circuit.sl
 [*, s:ptr | n:int] -> [* | bool]
 word ir_simd_mnem?
     match

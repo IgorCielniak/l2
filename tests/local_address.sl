@@ -2,7 +2,7 @@
 # by the name and the other way round, in every place a local can be used.
 import ../stdlib/stdlib.sl
 import ../stdlib/fmt.sl
-import ../stdlib/quot.sl
+import lang/quot.sl
 import ../stdlib/gen.sl
 import ../stdlib/async.sl
 import ../stdlib/except.sl

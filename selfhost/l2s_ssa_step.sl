@@ -8,7 +8,7 @@
 # It is done in a loop of one block (it is where most of the time goes, and
 # one more value in a register costs nothing else there), for a factor that is
 # no power of two.  Numbers wrap around in both forms alike.
-import short_circuit.sl
+import lang/short_circuit.sl
 
 const STEP_MOST 3       # running values made for one loop
 

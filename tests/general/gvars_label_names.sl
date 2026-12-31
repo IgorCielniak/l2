@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # Globals named with characters an assembler label cannot hold: a hyphen
 # and other punctuation, a leading digit, and non-ASCII letters, for both

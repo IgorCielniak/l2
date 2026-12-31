@@ -10,14 +10,14 @@
 
 import stdlib.sl
 import errors.sl
-import mem.sl
+import core/mem.sl
 import arena.sl
 import strbuf.sl
 import float.sl
 import json.sl
 import fs.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 const DATA_JSON 1
 const DATA_CSV 2

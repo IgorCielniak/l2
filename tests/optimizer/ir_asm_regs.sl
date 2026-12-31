@@ -1,5 +1,5 @@
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 
 # :asm put in place read as code on registers in the SSA form (-O3): its
 # argument cells loaded first, code that leaves the stacks alone, its

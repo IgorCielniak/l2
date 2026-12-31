@@ -3,7 +3,7 @@
 # on such a word.
 
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import threads.sl
 
 sized_global area 16

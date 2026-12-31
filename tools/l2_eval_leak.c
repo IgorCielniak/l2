@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../libs/l2.h"
+#include "../bindings/l2.h"
 
 static long rss_kb(void) {
     FILE *f = fopen("/proc/self/status", "r");

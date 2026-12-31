@@ -42,7 +42,7 @@ test-each "nothing is found" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
                 i 6 % shard == names i strlist_get "L2_STDLIB_FUZZ_WORDS" "" env-str contains? and if
                     names i strlist_get let w wn in
                         root g_tool "l2fuzz" _sup_tool dup strlen _sup_command
-                        "tools/l2tests/fuzz_stdlib.sl" cmd_arg w wn cmd_arg "--leaks" cmd_arg "-I" cmd_arg "libs" cmd_arg
+                        "tools/l2tests/fuzz_stdlib.sl" cmd_arg w wn cmd_arg "--leaks" cmd_arg
                         "--compiler" cmd_arg compiler-path cmd_arg
                         "--seed" cmd_arg "L2_FUZZ_SEED" "1000" env-str cmd_arg
                         "L2_STDLIB_FUZZ_SECONDS" "" env-str let s sn in

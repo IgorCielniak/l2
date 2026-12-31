@@ -54,7 +54,7 @@ import time.sl
 import errno.sl
 import arr.sl
 import test.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 global __sup_root
 global __sup_rootn
@@ -326,12 +326,46 @@ word tools-dir
     run-dir "/tools" str_cat
 end
 
-# Builds tools/NAME.sl into PATH; when that fails, what the compiler said
+# The modules of the standard library, as an import names them ("str.sl", "web/html.sl"), in
+# order; not what is in meta/ and plugins/.
+[*] -> [* | files:List(str)]
+word library-files
+    strlist_new "stdlib" root-path listdir let l dl in
+        dl dl_len for i in
+            dl i dl_name let n:str in
+                n ".sl" ends_with? if l n str_copy strlist_push l!
+                elif n '.' index_of_byte 0 < and-if n "meta" streq n "plugins" streq or not end if
+                    "stdlib/" n str_cat root-path listdir let in_ in
+                        in_ dl_len for k in
+                            in_ k dl_name let f:str in f ".sl" ends_with? if l n "/" str_cat f str_cat strlist_push l! end end
+                        end
+                    end
+                end
+            end
+        end
+        l strlist_sort
+    end
+end
+
+# The folders of the tools that have several files, as paths from the root.
+const TOOL_FOLDERS "tools/shared tools/l2 tools/cov tools/prof tools/fmt tools/learn tools/lsp tools/reduce tools/rewrite tools/extract tools/mux tools/dbview tools/top tools/db tools/lev tools/matrix tools/migrate"
+
+# Where a tool's source is: tools/NAME.sl, or tools/SHORT/main.sl.
+[*, name:ptr | name_len:int] -> [* | path:str]
+word tool-source
+    let na nn in
+        "tools/" na nn str_cat ".sl" str_cat root-path 2dup is_file? if ret end 2drop
+        na nn "l2" streq if "tools/l2/main.sl" root-path ret end
+        "tools/" na nn "l2" strip_prefix drop str_cat "/main.sl" str_cat root-path
+    end
+end
+
+# Builds the tool into PATH; when that fails, what the compiler said
 # is left in PATH.failed.  PATH is there only once it is whole.
 [*, name:ptr, name_len:int, path:ptr | path_len:int] -> [*]
 word __sup_build_tool
     let na nn pa pn in
-        l2s "tools/" na nn str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
+        l2s na nn tool-source cmd_arg "--no-cache" cmd_arg
         "--temp-dir" cmd_arg pa pn "-build" str_cat cmd_arg
         "-o" cmd_arg pa pn ".new" str_cat cmd_arg target-env 300000 cmd_timeout run
         code 0 == if
@@ -371,13 +405,13 @@ word _sup_tool
     end
 end
 
-# The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root (see _sup_tool).
+# The formatter (tools/fmt/main.sl, `l2 fmt`), run in the root (see _sup_tool).
 [*] -> [* | cmd:ptr]
 word l2fmt-cmd
     root __sup_l2fmt "l2fmt" _sup_tool dup strlen _sup_command
 end
 
-# The coverage tool (tools/l2cov.sl, `l2 cov`), run in the scratch
+# The coverage tool (tools/cov/main.sl, `l2 cov`), run in the scratch
 # directory, with L2_ROOT the root (whose stdlib its report leaves out).
 [*] -> [* | cmd:ptr]
 word l2cov-cmd
@@ -385,7 +419,7 @@ word l2cov-cmd
     "L2_ROOT" root cmd_env
 end
 
-# The profile tool (tools/l2prof.sl, `l2 prof`), run in the scratch
+# The profile tool (tools/prof/main.sl, `l2 prof`), run in the scratch
 # directory.
 [*] -> [* | cmd:ptr]
 word l2prof-cmd
@@ -396,7 +430,7 @@ end
 [*] -> [*, path:ptr | path_len:int]
 word l2lsp-path __sup_l2lsp "l2lsp" _sup_tool dup strlen end
 
-# The language server (tools/l2lsp.sl, `l2 lsp` and `l2 stack`), run in
+# The language server (tools/lsp/main.sl, `l2 lsp` and `l2 stack`), run in
 # the scratch directory: the root's stdlib, the compiler under test's
 # diagnostics.
 [*] -> [* | cmd:ptr]

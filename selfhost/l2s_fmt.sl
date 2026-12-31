@@ -15,7 +15,7 @@
 # reads.  A program without %v has only the calls' records.
 
 # A call with a literal format.
-import short_circuit.sl
+import lang/short_circuit.sl
 struct FormatCall
     field at ptr            # its token
     field lit ptr           # the literal's

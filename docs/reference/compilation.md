@@ -83,7 +83,7 @@ tells whether the `program.*` events come: not in an eval or the REPL.
 
 ```l2
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Prints what each of the program's own words calls, before the program is
 # optimized.
@@ -150,13 +150,13 @@ until no body is replaced. After 20 rounds of `program.checked` that is an error
 error in a new body is reported at the token it came from, or for text at the word's
 name. A handler that runs later in the same round sees the new body.
 
-[tree.sl](../../stdlib/tree.sl) walks trees: `tree-lists` gives every list of nodes in
+[lang/tree.sl](../../stdlib/lang/tree.sl) walks trees: `tree-lists` gives every list of nodes in
 one, `tree-nodes` every node, and `node-is?` tests a node.
 
 ```l2
 import stdlib.sl
-import tree.sl
-import short_circuit.sl
+import lang/tree.sl
+import lang/short_circuit.sl
 
 # `2 *` in the word written `1 shl`.
 [* | h:any] -> [*]
@@ -242,7 +242,7 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `main-effect` | a `main` documented to leave more than its exit code |
 | `unused` | words and structs of the program that nothing uses. A word that a macro, an enum or a variant made and named is left out, and one with the tag `used` |
 | `unused-import` | an import of which the file names nothing (not of a file of the program's with a `preserve` word, which is there for who links it, nor of one that another file of the program needs and does not import itself) |
-| `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
+| `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in core/linux.sl (`syscall.write`) |
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
 | `repeated` | the same code in several places that could be a word, or is one already (see below); only when it is named, not in `-W all` |
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
@@ -341,7 +341,7 @@ having asked:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global price
 
@@ -389,7 +389,7 @@ the code is made:
 
 ```sl
 # plugins/lint/exit-zero.sl: l2s -W exit-zero app.sl
-import core.sl
+import core/core.sl
 
 [* | defs:any] -> [*]
 word run
@@ -425,11 +425,11 @@ word plugin-init "exit-zero" "run" ct-lint-define end compile-only
 
 The warnings of all lints are told together, sorted by their places. The files a lint
 imports are shared with the program, as any plugin's: in a program without the stdlib the
-words of core.sl are there when a lint is on.
+words of core/core.sl are there when a lint is on.
 
 ## One loop instead of handlers
 
-`metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
+`lang/metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
 compile: `compiler-next-message [*] -> [*, map:any | any] || [* | any]` waits for the next
 `program.*` event and gives it, and 0 once no other follows. What the word does
 between two messages runs in the event's handler, so source is added after a
@@ -437,7 +437,7 @@ between two messages runs in the event's handler, so source is added after a
 
 ```l2
 import stdlib.sl
-import metaprogram.sl
+import lang/metaprogram.sl
 
 word my-build
   0 let own in
@@ -506,7 +506,7 @@ These come with the stdlib:
 - `profile`, `coverage` and `heap` are what `--profile`, `--coverage` and
   `--heap-profile` load (see "What a plugin adds to the program's code").
 - `typeinfo` is what `--type-info` loads: the types of the program's own files are data in
-  it (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)).
+  it (see [Types while the program runs](types.md#types-while-the-program-runs-langtypeinfosl)).
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
   every word with `test` after its end (on that line), which another build leaves a
   word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).

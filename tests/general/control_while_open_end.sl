@@ -2,7 +2,7 @@ extern l2_jit_from_asm 2 1
 extern l2_jit_release  0
 
 import stdlib.sl
-import stdlib/control.sl while
+import core/control.sl while
 
 # Stress test: repeatedly install a runtime-assembled asm snippet,
 # invoke it, and release it.  Exercises `l2_jit_from_asm` +

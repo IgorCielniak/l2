@@ -1,4 +1,4 @@
-# test_lev_comment - lines commented out and back in lev (tools/lev_comment.sl:
+# test_lev_comment - lines commented out and back in lev (tools/lev/comment.sl:
 # gc, gcc, :comment), without a terminal: the file the keys leave.
 
 import ./tools_support.sl

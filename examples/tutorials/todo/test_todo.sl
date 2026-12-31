@@ -11,7 +11,7 @@ import fs.sl
 import process.sl
 import pty.sl
 import app.sl
-import ../../../libs/vt.sl
+import ../../../stdlib/tui/vt.sl
 
 [*, path:ptr, path_len:int, want:ptr | want_len:int] -> [*]
 word file-is

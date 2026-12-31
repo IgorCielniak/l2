@@ -1,5 +1,5 @@
 import stdlib.sl
-import lambda.sl
+import lang/lambda.sl
 
 word main
   lambda(

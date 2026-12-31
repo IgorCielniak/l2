@@ -45,7 +45,7 @@ end
 word both-in
     let s sn f fn act in
         act side "/p.sl" str_cat
-        "import stdlib.sl\nimport arena.sl\nimport except.sl\nimport quot.sl\nimport lib/scopes.sl\n" s sn str_cat
+        "import stdlib.sl\nimport arena.sl\nimport except.sl\nimport lang/quot.sl\nimport lib/scopes.sl\n" s sn str_cat
         write-scratch 2drop
         "" "sh" _sup_command "-c" cmd_arg
         "cd " act side str_cat " && rm -f p && { \"$CC\" p.sl --no-cache -o p " str_cat f fn str_cat
@@ -166,7 +166,7 @@ end
 [*, src:ptr, src_len:int, wanted:ptr | wanted_len:int] -> [*]
 word compiled
     let s sn w wn in
-        "p.sl" "import stdlib.sl\nimport control.sl\nimport scope_words.sl\n" s sn str_cat write-scratch 2drop
+        "p.sl" "import stdlib.sl\nimport core/control.sl\nimport lang/scope_words.sl\n" s sn str_cat write-scratch 2drop
         "p.sl --no-cache -o p" comp
         code if err w wn assert-contains else "p" exe-out w wn assert-str= end
     end
@@ -195,7 +195,7 @@ test "the reference's defer that says when it runs"
 end
 
 test "a defer in control.sl's loops"
-    "import control.sl
+    "import core/control.sl
 word main
   4 for
     r@ let i in
@@ -212,8 +212,8 @@ end" "4\nd\nd\nd\ne\ne\nt\nw\nw\nt\nw\n" compiled
 end
 
 test "break and continue in control.sl's loops with more on the stack than at the loop's end"
-    "import control.sl
-import short_circuit.sl
+    "import core/control.sl
+import lang/short_circuit.sl
 [* | n:int] -> [* | int]
 word first let n in 0 while 1 + dup n < do 7 over 3 == if drop break end drop end end end
 [* | n:int] -> [* | int]
@@ -225,7 +225,7 @@ end
 
 test "control.sl's blocks in compile-time code: a ret out of a for, and a compile-only word kept by --no-dce"
     "flags \"--no-dce\"
-import control.sl
+import core/control.sl
 word at-three 5 for r@ 3 == if 33 ret end end 0 end
 compile-only
 word named if ct-control-depth else 7 end end
@@ -265,7 +265,7 @@ test-each "control.sl's loops with names, loop-index and the ways out of them, a
     ( "-O0" ) ( "" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" )
     let flags nf in
         2 for active in
-            "p.sl" "import stdlib.sl\n" active if "import control.sl\n" else "\n" end str_cat loops str_cat write-scratch 2drop
+            "p.sl" "import stdlib.sl\n" active if "import core/control.sl\n" else "\n" end str_cat loops str_cat write-scratch 2drop
             "p.sl --no-cache -o p " flags nf str_cat comp ok
             "p" exe-out "30 231 2 5 103 40\n" assert-str=
         end
@@ -300,7 +300,7 @@ end
 
 test-each "let in compile-time code written in L2, as the compiler's own"
     ( "" "" ) ( "" "--debug" ) ( "import lib/scopes.sl" "" ) ( "import lib/scopes.sl" "--debug" )
-    ( "import control.sl\nimport lib/scopes.sl" "" ) ( "import control.sl\nimport lib/scopes.sl" "-O3" )
+    ( "import core/control.sl\nimport lib/scopes.sl" "" ) ( "import core/control.sl\nimport lib/scopes.sl" "-O3" )
     let head hn flags nf in
         "" "sh" _sup_command "-c" cmd_arg "mkdir -p lib && cp \"$ROOT/tools/l2tests/scope_forms.sl\" lib/scopes.sl" cmd_arg
         scratch cmd_cwd "ROOT" root cmd_env run
@@ -330,7 +330,7 @@ test-each "an error in the blocks of blocks.sl, and the rest is still read"
     ( "word f 1 if 2 elif 3 else 4 end end" 2
       "error[parser-control-mismatch]: 'elif' at 3:15 has no 'if' before this 'else': write 'elif <condition> if <body>'" "p.sl:3:22\n" )
     let text n count first fn place pn in
-        "p.sl" "import core.sl\n\n" text n str_cat "\nword main 0 end\nword g else end\n" str_cat write-scratch 2drop
+        "p.sl" "import core/core.sl\n\n" text n str_cat "\nword main 0 end\nword g else end\n" str_cat write-scratch 2drop
         "p.sl --no-cache -o p" comp code 1 assert=
         err first fn assert-contains err place pn assert-contains
         err count int>str " error(s) emitted" str_cat assert-contains
@@ -351,7 +351,7 @@ test-each "block words of a program's own: unless with the language's else, a lo
     ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" ) ( "--no-dce" )
     let flags nf in
         "p.sl" "import stdlib.sl
-import control.sl
+import core/control.sl
 block-word unless as if   word not branch_zero if_false   => label if_false ;
 block-word repeat loop next done then until   label begin ;
 block-word until after repeat   label next branch_zero begin label done ;
@@ -376,7 +376,7 @@ test-each "block words of a program's own like while, elif and begin, in a defer
     ( "" ) ( "-O0" ) ( "-O3" )
     let flags nf in
         "q.sl" "import stdlib.sl
-import control.sl
+import core/control.sl
 block-word xif   branch_zero if_false   => label if_false ;
 block-word xif after xelif   branch_zero if_false   => label if_false label if_end ;
 block-word xelse after xif   jump if_end label if_false   => label if_end ;
@@ -413,7 +413,7 @@ test-each "block words of a program's own with names, a word at every way out, a
     ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack --debug" ) ( "--annotate-asm" ) ( "--no-dce" )
     let flags nf in
         "p.sl" "import stdlib.sl
-import control.sl
+import core/control.sl
 import except.sl
 block-word given names scope ;
 block-word finally-do later ;
@@ -451,7 +451,7 @@ test-each "what is wrong at a block word of a program's own is told by its name"
     ( "block-word after-all later ; word main after-all 0 if after-all 1 drop end end end 0 end" "'after-all' in a defer's body" )
     ( "block-word after-all later ; word x after-all 1 drop end end compile-only compile-time x word main 0 end" "'after-all' in compile-time code" )
     let text n part pn in
-        "p.sl" "import stdlib.sl\nimport control.sl\n" text n str_cat "\n" str_cat write-scratch 2drop
+        "p.sl" "import stdlib.sl\nimport core/control.sl\n" text n str_cat "\n" str_cat write-scratch 2drop
         "p.sl --no-cache --no-effects -o p" comp code 1 assert=
         err part pn assert-contains err "p.sl:" assert-contains
     end
@@ -465,7 +465,7 @@ test-each "what is wrong in the definition of a block word is told"
     ( "block-word a label b label b label b label b label b label b label b label b label b label b label b label b label b ;" "more than 12 operations" )
     ( "block-word a then b label x ;\n\nword f a end end word main 0 end" "'a'" )
     let text n part pn in
-        "p.sl" "import stdlib.sl\nimport control.sl\n" text n str_cat " " str_cat write-scratch 2drop
+        "p.sl" "import stdlib.sl\nimport core/control.sl\n" text n str_cat " " str_cat write-scratch 2drop
         "p.sl --no-cache -o p" comp code 1 assert=
         err part pn assert-contains err "p.sl:" assert-contains
     end
@@ -473,7 +473,7 @@ end
 
 test "the kinds of let's names are known: %v, a wrong kind, floats"
     0 lib 1 lib
-    "import derive.sl
+    "import lang/derive.sl
 import fmt.sl
 struct Box field a i64 field c i64 end
 derive show

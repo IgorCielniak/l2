@@ -1,4 +1,4 @@
-import ../stdlib/linux.sl
+import core/linux.sl
 
 # Uses only linux.sl, none of the rest of the stdlib.  Each syscall leaves its
 # return value on the stack; this test ignores them (the `#drop` lines), but

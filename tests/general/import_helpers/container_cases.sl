@@ -2,8 +2,8 @@
 # numbers and of structs with a hash, an order and an equality of their own
 # (containers_O0, containers_O2 and containers_O3 run it at those levels).
 import stdlib.sl
-import derive.sl
-import enum.sl
+import lang/derive.sl
+import lang/enum.sl
 import containers.sl
 
 struct Point field x i32 field y i32 end derive eq hash

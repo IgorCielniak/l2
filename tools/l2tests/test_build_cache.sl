@@ -246,7 +246,7 @@ word main shown 0 end
     "--temp-dir u -v 1 -o x" build out+err "1\n" assert-contains
     "--temp-dir u -v 1 -o x" build hit? assert-false
     "import stdlib.sl
-import mem.sl
+import core/mem.sl
 import process.sl
 word cmd \"EN_CMD\" getenv drop cmd_new cmd_output ignore puts end
 word n argc puti cr argv @ puti cr end

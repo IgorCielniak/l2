@@ -1,7 +1,7 @@
 # control.sl's elif: a chain one end closes, a block in a condition, and an
 # if after an else nested with its own end.
 import stdlib/stdlib.sl
-import stdlib/control.sl
+import core/control.sl
 
 word f
     dup 0 < if drop 1

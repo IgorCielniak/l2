@@ -1,5 +1,5 @@
 import stdlib/debug.sl
-import stdlib/io.sl
+import core/io.sl
 
 word ct_checks
     1 static-assert

@@ -1,5 +1,5 @@
 import stdlib/stdlib.sl
-import stdlib/quot.sl
+import lang/quot.sl
 
 # qcall of a quotation whose word is known (a q( ... ) literal, `&W quot`)
 # has that word's effect, the quotation taken first; moved by literals and

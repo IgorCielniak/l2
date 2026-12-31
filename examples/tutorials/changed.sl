@@ -21,7 +21,7 @@ import fmt.sl
 import errno.sl
 import process.sl
 import argparse.sl
-import gvars.sl
+import lang/gvars.sl
 
 global old              # path -> its hash in the snapshot (an address)
 global now              # the new snapshot's text

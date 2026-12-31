@@ -16,7 +16,7 @@
 # The table is read only and holds no addresses (they are counted from
 # ..@l2dw_text, the code's start), so a damaged program still has it.
 
-import short_circuit.sl
+import lang/short_circuit.sl
 global crl-defs         # the program's words' places, in the order of the
 global crl-defs-n       # crash handler's table (__l2_crash_nK)
 
@@ -340,7 +340,7 @@ word crl-name-out
 end
 
 # A file's path as a report says it: one of the compiler's own library is
-# told from the compiler's directory (stdlib/mem.sl), wherever that is.
+# told from the compiler's directory (stdlib/core/mem.sl), wherever that is.
 [*, path:ptr | len:int] -> [*, path:ptr | len:int]
 word crl-path-named
     let a n in
@@ -349,7 +349,7 @@ word crl-path-named
             rn 0 == if a n ret end
             a n root rn starts? not if a n ret end
             a rn + n rn - let b m in
-                b m "stdlib/" starts? b m "libs/" starts? or if b m else a n end
+                b m "stdlib/" starts? if b m else a n end
             end
         end
     end

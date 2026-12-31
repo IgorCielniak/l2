@@ -8,7 +8,7 @@
 # constants here are the positive numbers, as in C, so a test reads
 # `res ENOENT neg ==`.  errno_name and strerror take either sign.
 
-import core.sl
+import core/core.sl
 
 const EPERM 1
 const ENOENT 2

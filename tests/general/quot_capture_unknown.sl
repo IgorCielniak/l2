@@ -1,6 +1,6 @@
 # names before the | of a quotation that are no locals, meant as its inputs
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 global g
 word main
     1 g! q( g | g ) drop

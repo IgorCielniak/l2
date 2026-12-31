@@ -118,7 +118,7 @@ end
 word program
     1000003 * 12345 + rnd!
     4096 strbuf_new sb!
-    "import stdlib.sl\nimport float.sl\nimport gvars.sl\n\nglobal x\nglobal mem\n
+    "import stdlib.sl\nimport float.sl\nimport lang/gvars.sl\n\nglobal x\nglobal mem\n
 [*] -> [*]
 word fill 24 for i in mem @ i 8 * + i 3 - int>float 1.25 f* 0.5 f+ ! end end
 

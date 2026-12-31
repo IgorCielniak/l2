@@ -1,4 +1,4 @@
-# `l2 extract` (tools/l2extract.sl, built by selfhost/l2s): code made a word
+# `l2 extract` (tools/extract/main.sl, built by selfhost/l2s): code made a word
 # from the terminal, and whether the words it touched do what they did: the
 # findings of the lint `repeated`, a change shown and written, and the check's
 # answers (the same code, no difference found, different, not checked).  What
@@ -15,9 +15,9 @@ word tool-path "l2extract" scratch-path end
 before-all
     "selfhost/l2s" root-path exists? not if ret end
     tool-path str_copy g_tool_n! g_tool!
-    root "selfhost/l2s" root-path _sup_command "tools/l2extract.sl" root-path cmd_arg "--no-cache" cmd_arg
+    root "selfhost/l2s" root-path _sup_command "tools/extract/main.sl" root-path cmd_arg "--no-cache" cmd_arg
     "-o" cmd_arg g_tool @ g_tool_n @ cmd_arg 300000 cmd_timeout run
-    code if "building tools/l2extract.sl failed:\n" err str_cat eputs end
+    code if "building tools/extract/main.sl failed:\n" err str_cat eputs end
 end
 
 # The tool in the scratch directory.
@@ -126,7 +126,7 @@ end
 @timeout 300000
 test "code with the name a match clause gives the value"
     "m.sl" "import stdlib.sl
-import match_name.sl
+import lang/match_name.sl
 
 [* | c:int] -> [* | n:int]
 word worth
@@ -156,7 +156,7 @@ end
 @timeout 300000
 test "code before and in an and-if"
     "a.sl" "import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 [*, a:int | b:int] -> [* | r:int]
 word near
@@ -175,7 +175,7 @@ end
 @timeout 300000
 test "code with an is?, whose elements name a local"
     "a.sl" "import stdlib.sl
-import is.sl
+import lang/is.sl
 
 [*, a:int | c:int] -> [* | r:int]
 word ends

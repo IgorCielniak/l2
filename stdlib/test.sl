@@ -103,8 +103,8 @@
 #                      ^ at byte 2
 
 import stdlib.sl
-import ct_store.sl
-import gvars.sl
+import lang/ct_store.sl
+import lang/gvars.sl
 import hma.sl
 import strbuf.sl
 import str.sl
@@ -118,8 +118,8 @@ import termios.sl
 import threads.sl
 import diff.sl
 import term.sl
-import short_circuit.sl
-import is.sl
+import lang/short_circuit.sl
+import lang/is.sl
 
 # ===========================================================================
 #  Declarations (compile time)

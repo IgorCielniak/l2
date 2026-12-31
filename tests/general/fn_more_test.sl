@@ -1,7 +1,7 @@
 import stdlib/stdlib.sl
-import libs/fn.sl
+import lang/fn.sl
 
-# libs/fn.sl's words that extra_tests/fn_dsl_test.sl does not call, checked
+# stdlib/lang/fn.sl's words that extra_tests/fn_dsl_test.sl does not call, checked
 # at compile time (static-assert) and through the code they make:
 # fn-op-prec and fn-operator? (+ and - bind at 1, * / % at 2, others 0),
 # fn-valid-type? (int, number, float), fn-stmt-decl? (`let TYPE NAME =

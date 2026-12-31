@@ -1,6 +1,6 @@
 # --check of a file without main: it is checked as a library, all its words,
 # and a line says so; and where warnings are told: in the files the program
-# imports as in its own, not in those of the installed stdlib/ and libs/.
+# imports as in its own, not in those of the installed stdlib/
 #
 #   tools/l2tests/run.sh tools/l2tests/test_check_library.sl
 
@@ -119,18 +119,18 @@ test "the warnings of an imported file are told as the main file's"
 end
 
 test "the installed libraries' warnings are not told to a program"
-    # (an install: its stdlib/ and libs/, found by L2_ROOT)
-    "inst" scratch-path mkdir 0 assert= "inst/libs" scratch-path mkdir 0 assert=
-    "inst/libs/part3.sl" LIB write-scratch 2drop
-    "stdlib" root-path drop "inst/stdlib" scratch-path drop syscall.symlink 0 assert=
+    # (an install: its stdlib/, found by L2_ROOT)
+    "inst/stdlib" scratch-path mkdir_p 0 assert=
+    "sh" cmd_new "-c" cmd_arg "ln -s \"$1\"/* \"$2\"" cmd_arg "sh" cmd_arg "stdlib" root-path cmd_arg "inst/stdlib" scratch-path cmd_arg run code 0 assert=
+    "inst/stdlib/part3.sl" LIB write-scratch 2drop
     "whole" ".sl" str_cat "import part3.sl\nword main 0 half ignore 0 end\n" write-scratch
     let p pn in
-        scratch l2s-in p pn cmd_arg "--no-cache --no-artifact -I inst/libs -W all" args "L2_ROOT" "inst" scratch-path cmd_env run
+        scratch l2s-in p pn cmd_arg "--no-cache --no-artifact -I inst/stdlib -W all" args "L2_ROOT" "inst" scratch-path cmd_env run
         code 0 assert=
         err "part3.sl" assert-not-contains
     end
     # (a program of the install itself has them all)
-    "inst/libs/user.sl" "import part3.sl\nword main 0 half ignore 0 end\n" write-scratch
+    "inst/stdlib/user.sl" "import part3.sl\nword main 0 half ignore 0 end\n" write-scratch
     let p pn in
         scratch l2s-in p pn cmd_arg "--no-cache --no-artifact -W all" args "L2_ROOT" "inst" scratch-path cmd_env run
         code 0 assert=

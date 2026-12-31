@@ -1,10 +1,10 @@
-# test_lev_help - the search through all of lev's help (tools/lev_helpfind.sl:
-# / in the help, :help SOME WORDS) and the library under it, libs/search.sl;
+# test_lev_help - the search through all of lev's help (tools/lev/helpfind.sl:
+# / in the help, :help SOME WORDS) and the library under it, stdlib/search.sl;
 # without a terminal, and on a pseudo-terminal what is highlighted.
 
 import ./lev_screen.sl
-import ../../libs/tui.sl
-import ../../libs/search.sl
+import tui/tui.sl
+import search.sl
 
 global g_lev_script         # the script it runs at start (a scratch file's name), or 0
 
@@ -521,7 +521,7 @@ test "on a terminal: what matched is bold, the L2 documentation is asked"
 end
 
 # ---------------------------------------------------------------------------
-#  libs/search.sl
+#  stdlib/search.sl
 # ---------------------------------------------------------------------------
 
 # The entries the query finds, in order: "0 2 1".
@@ -537,7 +537,7 @@ word found
     end
 end
 
-test "libs/search.sl: words, forms, places and keys"
+test "stdlib/search.sl: words, forms, places and keys"
     search_new let ix:SearchIndex in
         ix SEARCH_ENGLISH search_stop_words
         ix "copy yank" search_same

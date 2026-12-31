@@ -23,8 +23,8 @@ import fs.sl
 import process.sl
 import errno.sl
 import time.sl
-import is.sl
-import ../libs/elf.sl
+import lang/is.sl
+import elf.sl
 
 const PT_TRACEME 0
 const PT_PEEK 2

@@ -10,9 +10,9 @@
 # The types are read when the whole program is (program.checked), so that
 # those a library's code makes are among them.
 
-import ../core.sl
-import ../ct_store.sl
-import short_circuit.sl
+import ../core/core.sl
+import ../lang/ct_store.sl
+import ../lang/short_circuit.sl
 
 [*, map:any | key:any] -> [* | value:any]
 word __ti-get map-get drop end

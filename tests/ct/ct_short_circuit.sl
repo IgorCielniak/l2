@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # and-if and or-if in compile-time code, in words both run, and in a macro.
 

@@ -1,5 +1,5 @@
 import stdlib.sl
-import meta.sl
+import lang/meta.sl
 
 word pd_check token-lexeme "7" string-equal? static-assert end
 compile-only

@@ -1,7 +1,7 @@
 # q( NAMES | BODY ) capturing each kind of local: a let local,
 # a str let local's two cells and a for loop's index, by their values then.
 import stdlib.sl
-import quot.sl
+import lang/quot.sl
 
 word kinds
     1 2 "three" let a b s:str in

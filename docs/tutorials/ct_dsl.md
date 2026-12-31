@@ -587,12 +587,12 @@ l2s examples/tutorials/commands.sl --emit-ir 2> /dev/null |
 ## Going further
 
 - **Another way to write calls.** A *token hook* sees each token before the compiler does and
-  can replace it. `libs/fn.sl` uses one for calls like `area(6, 7)`, and brings functions
+  can replace it. `stdlib/lang/fn.sl` uses one for calls like `area(6, 7)`, and brings functions
   with infix arithmetic:
 
   ```l2
   import stdlib.sl
-  import libs/fn.sl
+  import lang/fn.sl
 
   fn hyp2(int a, int b){
       return a * a + b * b;
@@ -608,7 +608,7 @@ l2s examples/tutorials/commands.sl --emit-ir 2> /dev/null |
 
   Its source is a good next thing to read. The reference describes
   [token hooks](../reference/macros.md).
-- **State between calls.** `ct_store.sl` keeps values by name for compile-time code:
+- **State between calls.** `lang/ct_store.sl` keeps values by name for compile-time code:
   `ct-store-set`, `ct-store-get`, `ct-store-remove`.
 - **Many definitions at once.** When you want to look at every word of the program, write a
   [modifier](../reference/modifiers.md) instead.

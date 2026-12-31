@@ -1,9 +1,9 @@
 # typeinfo.sl: any chosen type printed, a struct's fields walked, an enum's
 # names and a variant's cases read, a field found by its name.
 import stdlib/stdlib.sl
-import stdlib/enum.sl
-import stdlib/derive.sl
-import stdlib/typeinfo.sl
+import lang/enum.sl
+import lang/derive.sl
+import lang/typeinfo.sl
 
 enum Color red green 5 blue end
 bits Perm r w x end

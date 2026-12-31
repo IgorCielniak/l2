@@ -2,7 +2,7 @@
 # the stdlib's: `1 +` in its body is not rewritten to `inc` (which called
 # the new `inc` itself, forever), nor `inc dec` taken out.
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # The stdlib's inc, again in L2.
 [* | n:int] -> [* | n:any]

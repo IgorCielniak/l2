@@ -1,5 +1,5 @@
 # test_lev_rewrite - search and replace by structure in lev
-# (tools/lev_rewrite.sl: :rewrite), without a terminal: the files the keys
+# (tools/lev/rewrite.sl: :rewrite), without a terminal: the files the keys
 # leave and the screen.  What patterns match is test_rewrite.sl's.
 
 import ./tools_support.sl

@@ -2,8 +2,22 @@
 
 What each module of `stdlib/` is for. (Part of the [language reference](README.md).)
 
-The other modules are imported by name (`import json.sl`); each imports what it
-needs. Each module's header comment shows its use, and each word has its stack
+A module is imported by its path below `stdlib/`: `import json.sl`, `import lang/enum.sl`; each
+imports what it needs. The folders say what a module is for:
+
+| Folder | What is in it |
+|---|---|
+| `core/` | the base: what `import stdlib.sl` gives, and the words that open and close blocks, which are there without an import |
+| `lang/` | what adds to the language: enums, patterns, quotations, generics, compile-time tools |
+| `sqlite/` | the database |
+| `tui/` | terminal interfaces |
+| `web/` | servers, clients, pages and components |
+| `bpf/` | programs in the kernel |
+
+What many programs use (`str.sl`, `fs.sl`, `json.sl`, ...) is in none of them. Old names, from before
+the folders (`import enum.sl`, `import libs/html.sl`), are changed by `l2 migrate`.
+
+The tables below go by what one wants to do, not by folder. Each module's header comment shows its use, and each word has its stack
 effect.
 
 | Module | What it has |
@@ -22,12 +36,12 @@ effect.
 | `ring.sl` | the last N cells of a series (`ring_add`, `ring_last`: in one piece, for a chart or an average), nothing allocated after `ring_new` |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
-| `gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
-| `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
-| `modifiers.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)) |
-| `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
-| `max_stack.sl`, `stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-max_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
-| `lock_guards.sl` | which lock protects which data, said once (`lock-guards jobs_lock jobs`): a use without the lock is a warning; `needs-lock` for a word whose caller holds it (see [Data that belongs to a lock](modifiers.md#data-that-belongs-to-a-lock-lock_guardssl)) |
+| `lang/gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
+| `lang/enum.sl` | `enum` (see [Enums](types.md#enums-langenumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-langenumsl)) and `variant` (see [Variants](types.md#variants-variant-langenumsl)) |
+| `lang/modifiers.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `wrap-modifier`, `check-modifier` (see [lang/modifiers.sl](modifiers.md#langmodifierssl)) |
+| `lang/never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-langneversl)) |
+| `lang/max_stack.sl`, `lang/stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-langmax_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
+| `lang/lock_guards.sl` | which lock protects which data, said once (`lock-guards jobs_lock jobs`): a use without the lock is a warning; `needs-lock` for a word whose caller holds it (see [Data that belongs to a lock](modifiers.md#data-that-belongs-to-a-lock-langlock_guardssl)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_join`, which always joins; `path_from` for a path that may be absolute, as an argument or an import, and is then taken as it is; `path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`) |
@@ -51,40 +65,40 @@ effect.
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `async_test.sl` | tests of programs with tasks: `test-async` runs its body in many orders, on a clock that jumps to the next timer (see [Tests of tasks](#tests-of-tasks-async_testsl)) |
-| `values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
+| `lang/values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
 | `find.sl`, `find_all.sl`, `plugins/find.sl` | what `l2 find` puts into the program it runs: the search for words by an example, and the modules it looks in (see [Finding a word by an example](find.md)) |
-| `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `q( &a | ... )` (the local `a` itself: `a x da_push a!` in it changes the one outside), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
+| `lang/law.sl`, `lang/str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
+| `lang/quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `q( &a | ... )` (the local `a` itself: `a x da_push a!` in it changes the one outside), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
-| `on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw or a `?ret` of a negative value leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
+| `lang/on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw or a `?ret` of a negative value leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
-| `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `blocks.sl`, `modifier_words.sl`, `scope_words.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, block words of your own, the language's own block words, and what a `let` or a `defer` of your own reads |
-| `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
-| `typeinfo.sl`, `typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)); the table's format, for tools |
+| `core/linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
+| `lang/lambda.sl`, `lang/meta.sl`, `lang/ct_store.sl`, `lang/metaprogram.sl`, `lang/macro_switch.sl`, `lang/macro_variadic.sl`, `lang/rewrite_trace.sl`, `core/control.sl`, `core/blocks.sl`, `core/modifier_words.sl`, `lang/scope_words.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, block words of your own, the language's own block words, and what a `let` or a `defer` of your own reads |
+| `lang/derive.sl`, `lang/derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-langderivesl)) |
+| `lang/typeinfo.sl`, `lang/typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-langtypeinfosl)); the table's format, for tools |
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out; `secret_text`, `secret_bytes`: random keys (see [Secrets](#secrets-secretsl)) |
 | `password.sl`, `totp.sl` | passwords kept with Argon2id: `password_hash`, `password_check`, `password_old?`; the codes of a login app: `totp_check` (see [Logging in](#logging-in-passwordsl-totpsl)) |
-| `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
-| `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
-| `match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `match_clauses.sl` is the part it shares with `match_name.sl` |
-| `is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
-| `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
+| `lang/hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-langhooksl)) |
+| `lang/match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
+| `lang/match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `lang/match_clauses.sl` is the part it shares with `lang/match_name.sl` |
+| `lang/is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
+| `lang/short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
 | `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
-| `sqlite.sl`, `sqlite_sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesl)) |
-| `sqlite_write.sl` | the same files written: tables, indexes, rows (`db "users" sq-insert name:str age:int in "Ann" 30 end`), transactions that a crash leaves whole (see [Writing](#writing-sqlite_writesl)) |
-| `sqlite_select.sl` | `SELECT` on such a file, with joins, groups and `?` for values (see [SELECT](#select-sqlite_selectsl)) |
-| `sqlite_tables.sl` | tables made from structs, and queries checked while compiling: `table repos of Repo`, `query repos-of(owner:UserId) -> List(Repo)` (see [Tables from structs](#tables-from-structs-sqlite_tablessl)) |
+| `sqlite/sqlite.sl`, `sqlite/sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesqlitesl)) |
+| `sqlite/write.sl` | the same files written: tables, indexes, rows (`db "users" sq-insert name:str age:int in "Ann" 30 end`), transactions that a crash leaves whole (see [Writing](#writing-sqlitewritesl)) |
+| `sqlite/select.sl` | `SELECT` on such a file, with joins, groups and `?` for values (see [SELECT](#select-sqliteselectsl)) |
+| `sqlite/tables.sl` | tables made from structs, and queries checked while compiling: `table repos of Repo`, `query repos-of(owner:UserId) -> List(Repo)` (see [Tables from structs](#tables-from-structs-sqlitetablessl)) |
 | `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
-| `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
+| `lang/template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-langtemplatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
 | `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
-| `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
+| `lang/tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/trace.sl` | keeps the words of `-p trace=WORD,...` out of line and notes their effects for [`l2 trace`](../tools.md#every-call-of-a-word-l2-trace) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
@@ -450,7 +464,7 @@ clock runs as a real one, up to the next timer. Such a run is not the same each 
 test's message says so. After 10 seconds of waiting it fails.
 
 Only a program that imports the file has the clock: it gives a few words of `async.sl`,
-`poll.sl`, `time.sl` and `core.sl` new definitions. Other programs pay nothing. System calls
+`poll.sl`, `time.sl` and `core/core.sl` new definitions. Other programs pay nothing. System calls
 made directly (`syscall.poll`) stay real, and it is not for programs with threads.
 
 ## Telling `--check-threads` what orders what
@@ -513,54 +527,51 @@ word main
 end
 ```
 
-## The larger libraries: `libs/`
+## The larger libraries
 
-Import them with their directory: `import libs/tui.sl`.
+Import them with their folder: `import tui/tui.sl`.
 
 | Library | What it has |
 |---|---|
-| `http_server.sl`, `http2.sl`, `http3.sl`, `http_head.sl`, `http_fields.sl`, `hpack.sl`, `qpack.sl`, `http_tls.sl`, `acme.sl`, `websocket.sl`, `http_workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
-| `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-libshtmlsl-libswebsl)) |
-| `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-libslive_websl)) |
-| `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-libscomponentsl)) |
-| `web_parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-libsweb_partssl)) |
-| `login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-libsloginsl)) |
-| `multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
-| `https.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
-| `http.sl`, `http_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
-| `metrics_http.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
-| `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-libsmarkdownsl)) |
-| `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-libshighlightsl)) |
-| `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
-| `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
-| `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
-| `tui_chart.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `web/server.sl`, `web/http2.sl`, `web/http3.sl`, `web/http_head.sl`, `web/http_fields.sl`, `web/hpack.sl`, `web/qpack.sl`, `web/server_tls.sl`, `web/acme.sl`, `web/websocket.sl`, `web/workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`web/acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-webserversl)) |
+| `web/html.sl`, `web/routes.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-webhtmlsl-webroutessl)) |
+| `web/live_pages.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-weblive_pagessl)) |
+| `web/component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-webcomponentsl)) |
+| `web/parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-webpartssl)) |
+| `web/login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-webloginsl)) |
+| `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
+| `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
+| `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
+| `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
+| `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
+| `web/highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-webhighlightsl)) |
+| `lang/fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
+| `tui/tui.sl`, `tui/events.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
+| `tui/table.sl` | a table for `tui/tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-tuitablesl)) |
+| `tui/charts.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui/tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
-| `bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-libsbpfsl)) |
-| `bpf_net.sl` | how many bytes each program sends and receives, counted that way |
-| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-libssearchsl)) |
+| `bpf/bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-bpfbpfsl)) |
+| `bpf/packets.sl` | how many bytes each program sends and receives, counted that way |
+| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-searchsl)) |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
-| `vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
+| `tui/vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2effect.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `l2top_history.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
-| `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
-| `sqlite_select.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
-| `dbview_edit.sl` | changes to rows of a SQLite file, collected and then written all at once, or not at all when another program changed one of the rows |
-| `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+| `sqlite/select.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers |
+| `bindings/l2.h`, `bindings/l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
-## Programs in the kernel (`libs/bpf.sl`)
+## Programs in the kernel (`bpf/bpf.sl`)
 
 Linux runs small programs inside itself at places you name: at each system call, when a function of
 the kernel is called, for each packet. They count or look, and leave what they found in a *map*, a
-table that your program reads. With `bpf.sl` they are words of L2 in the same file as the rest;
+table that your program reads. With `bpf/bpf.sl` they are words of L2 in the same file as the rest;
 no other compiler and no other library is needed.
 
 ```l2
 import stdlib.sl
-import libs/bpf.sl
+import bpf/bpf.sl
 
 bpf-license "GPL"
 bpf-map calls hash u32 int 4096         # name, kind, key, value, how many entries
@@ -627,7 +638,7 @@ If `sudo` does not find `l2`, write `sudo "$(command -v l2)" top`.
 `bpf_pid`, `bpf_ns`, `bpf_cpu`, `bpf_uid_gid`, `bpf_comm`, `bpf_read_kernel` and `bpf_read_user` are for
 the kernel's side.
 
-**What such a program can use.** Numbers, `let`, `if`, loops, structs, memory, the words of `core.sl`
+**What such a program can use.** Numbers, `let`, `if`, loops, structs, memory, the words of `core/core.sl`
 for the stack and arithmetic, `N alloc` with N known at compile time, `atomic_add`, and your own words made
 of these. Not: texts, floats, globals, `match`, recursion, system calls, and words in assembly.
 The compiler names the word and the line:
@@ -661,14 +672,14 @@ the kernel refuses the BPF program 'not_tested': R0 invalid mem access 'map_valu
 one, a shift counts by the low 6 bits of its count, `u32@` fills up with 0 and `i32@` with the sign. `/` and `%`
 need Linux 6.6; `u/` and `u%` do not.
 
-## Searching a help text (`libs/search.sl`)
+## Searching a help text (`search.sl`)
 
 An index of short texts, searched with a few words as people type them. An entry has
 names (a key, a command), headings and a text.
 
 ```l2
 import stdlib.sl
-import libs/search.sl
+import search.sl
 
 word main
   search_new let ix:SearchIndex in
@@ -707,7 +718,7 @@ use for it and that none of its texts has, the most usual first; `search_boost` 
 entry count more, in percent. `ix.unknown@` has the words that nothing has, `ix.near@`
 words a little like them.
 
-## Tables in the terminal (`libs/tui_table.sl`)
+## Tables in the terminal (`tui/table.sl`)
 
 A `TuiTable` shows rows under titles, sorts them and filters them. The rows stay with the
 program: the table asks for the text of a cell when it draws it, so 100,000 rows cost
@@ -716,7 +727,7 @@ nothing until they are shown.
 ```l2
 import stdlib.sl
 import arr.sl
-import libs/tui_table.sl
+import tui/table.sl
 
 word main
   [ 4879 12104 12756 ] let sizes in
@@ -802,14 +813,14 @@ These fields take a quotation each, which stays the program's:
 - `t.more` is asked once for each draw, for two screens more than are shown. End asks for
   `TUI_ALL_ROWS`; it may read a part and leave 1. `tui_table_loading?` tells whether more may come.
 
-## Hooks (`hook.sl`)
+## Hooks (`lang/hook.sl`)
 
 `hook NAME` defines a word that calls its handler, a word set while the program runs
 (Forth's `DEFER`). `&WORD is NAME` sets it.
 
 ```l2
 import stdlib.sl
-import hook.sl
+import lang/hook.sl
 
 # Called for each request that fails.
 [*, code:int, msg:ptr | len:int] -> [*]
@@ -1091,15 +1102,15 @@ a tree takes 1.1 times as long as `json_parse` (which also decodes the strings),
 0.8 times; on 29 MB of CSV, with a node for each field, 0.8 times `csv_parse`. A grammar of ten rules
 adds about 15 ms to a compilation, the import 30 ms.
 
-## SQLite files (`sqlite.sl`)
+## SQLite files (`sqlite/sqlite.sl`)
 
-`sqlite.sl` reads the database files of SQLite 3 itself: no `libsqlite3`, no SQL. The tutorial is
+`sqlite/sqlite.sl` reads the database files of SQLite 3 itself: no `libsqlite3`, no SQL. The tutorial is
 [A database file](../tutorials/database.md).
 
 ```l2
 import stdlib.sl
 import fs.sl
-import sqlite_write.sl          # (sqlite.sl alone when nothing is written)
+import sqlite/write.sl          # (sqlite/sqlite.sl alone when nothing is written)
 
 # Writes the file that main reads.
 [* | path:str] -> [*]
@@ -1221,7 +1232,7 @@ and so does finding 100,000 rows by rowid with `sq_find`. Finding 100,000 by an 
 1.2 times as long as in one SQL statement when `sq_hold` is around them. Without it each walk
 takes and gives back the lock: 4 times as long, about what single statements take SQLite.
 
-### Writing (`sqlite_write.sl`)
+### Writing (`sqlite/write.sl`)
 
 `sq_create` opens a file for reading and writing and makes it when it is not there;
 `sq_open_write` opens one that is. All of the words above work on it.
@@ -1281,7 +1292,7 @@ db "CREATE TABLE posts(author INT REFERENCES users, title TEXT)" sq_define drop
 db "posts" sq-insert author:int title:str in 1 "Hello" end drop    # throws: there is no user 1
 ```
 
-### SELECT (`sqlite_select.sl`)
+### SELECT (`sqlite/select.sl`)
 
 ```
 db "SELECT name, count(*) FROM users GROUP BY name" sq_select let q:SqSelect in
@@ -1302,7 +1313,7 @@ is an error, never another answer. A `?` in the statement is the next value of a
 `sq_select_int`, `sq_select_real` and `sq_select_text` give a value as that type, with 0 or `""` for
 `NULL`; `sq_select_value` gives it as it is.
 
-### Tables from structs (`sqlite_tables.sl`)
+### Tables from structs (`sqlite/tables.sl`)
 
 `table` makes a table from a struct, and `query` a word from a statement. Both are checked while
 the program is compiled.
@@ -1310,7 +1321,7 @@ the program is compiled.
 ```l2
 import stdlib.sl
 import arena.sl
-import sqlite_tables.sl
+import sqlite/tables.sl
 
 type UserId int
 type RepoId int
@@ -1716,7 +1727,7 @@ round ends and steps. Long labels are cut, control characters in them are writte
 row is wider than the chart (from about 20 columns on). A float that is no number is a gap.
 `strbuf_append_amount` (`[*, sb, x | unit]`) writes one float the same way: `1.18 MiB`.
 
-`libs/tui_chart.sl` puts a chart on a screen of `libs/tui.sl`:
+`stdlib/tui/charts.sl` puts a chart on a screen of `stdlib/tui/tui.sl`:
 `scr row col height width c q( chart_lines ) tui_chart`. Its `tui_put_sgr` (`tui_put_clip`'s
 effect) writes any text with colour sequences in it, such as another program's output.
 
@@ -1781,19 +1792,19 @@ end
   too many (4 MiB of cells a thread, about 500 histograms) a new one counts without its label.
 - Times are counted in nanoseconds and told to Prometheus in seconds.
 
-A server answers `/metrics` with `metrics_http.sl`: after reading a request,
+A server answers `/metrics` with `web/metrics_page.sl`: after reading a request,
 `req fd metrics_answer` (`[*, req:ptr | fd:Fd] -> [* | bool]`) answers it and gives 1, or gives 0 when
-it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
+it is for another path; `metrics_answer_async` does it in a task of `web/client_async.sl`. Whoever
 can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
 
-## A web server (`libs/http_server.sl`)
+## A web server (`web/server.sl`)
 
-`http_server.sl` answers HTTP/1.1 requests (and [HTTP/2](#http2) and [HTTP/3](#http3) ones) with a word of yours. Each connection is a task of
+`web/server.sl` answers HTTP/1.1 requests (and [HTTP/2](#http2) and [HTTP/3](#http3) ones) with a word of yours. Each connection is a task of
 `async.sl`, so the word reads as if it waited for its client while the others are served.
 
 ```l2
 import stdlib.sl
-import libs/http_server.sl
+import web/server.sl
 
 [* | x:HttpExchange] -> [*]
 word answer
@@ -1870,7 +1881,7 @@ They are fields of `HttpServer`, set before `http_run`:
 When all connections are taken, the one that has waited longest for a next request ends, and new
 ones wait in the kernel meanwhile.
 
-`http_head.sl` reads the requests. Where the standard lets a server guess (a line that ends in
+`web/http_head.sl` reads the requests. Where the standard lets a server guess (a line that ends in
 `\n` alone, two lengths, a blank before a colon) it refuses, since two programs that guess
 differently can be made to take a part of one request for another one. It can be used alone:
 `http_head_parse` needs nothing but the bytes.
@@ -1878,7 +1889,7 @@ differently can be made to take a part of one request for another one. It can be
 ### HTTP/2
 
 ```
-import libs/http2.sl
+import web/http2.sl
 
 s http2_serve                       # before the listeners are added
 ```
@@ -1894,7 +1905,7 @@ The limits above count for each request. A connection has these beside them:
   disconnected.
 - 256 KB of a request's body, and 512 KB of all bodies, wait until their handlers read them. The
   client may not send more before.
-- A head in many frames, a small one that stands for a large one (`hpack.sl`), and frames that do
+- A head in many frames, a small one that stands for a large one (`web/hpack.sl`), and frames that do
   nothing in great numbers end the connection.
 
 When the server ends, clients are told, what they ask in the next second is still answered, and the
@@ -1903,7 +1914,7 @@ answers under way are finished. Server push and priorities are not used.
 ### HTTP/3
 
 ```
-import libs/http3.sl
+import web/http3.sl
 
 s http3_serve                       # serves over UDP too, wherever the server has TLS
 ```
@@ -1929,7 +1940,7 @@ to connect again.
 ### HTTPS
 
 ```
-import libs/http_tls.sl
+import web/server_tls.sl
 
 s "0.0.0.0" 443 "cert.pem" "key.pem" &answer https_listen not if 1 exit end
 s "0.0.0.0" 80 &http_to_https http_listen
@@ -1941,7 +1952,7 @@ connections get the new certificate, without a restart.
 A server can also get its certificate itself, from Let's Encrypt, and renew it:
 
 ```
-import libs/acme.sl
+import web/acme.sl
 
 s "0.0.0.0" 443 "example.org www.example.org" "certs" &answer https_listen_acme
 s "0.0.0.0" 80 &acme_or_https http_listen
@@ -1958,7 +1969,7 @@ many real certificates a name gets in a week. By using it you agree to its terms
 ### Files and packed answers
 
 ```
-import libs/http_files.sl
+import web/files.sl
 
 embed STYLE "style.css"
 
@@ -2002,7 +2013,7 @@ the browser ask (`Sec-Fetch-Site`). Browsers from before 2023 do not say that. W
 ### WebSockets
 
 ```
-import libs/websocket.sl
+import web/websocket.sl
 
 [* | w:WebSocket] -> [*]
 word echo
@@ -2022,7 +2033,7 @@ word answer &echo ws_serve end
 
 In the page: `new WebSocket("wss://example.org/")`. The word runs in the task of its connection. When
 it returns, the page is told that this was all. For news that only go to the page,
-[pages that change in place](#pages-that-change-in-place-libslive_websl) need no script.
+[pages that change in place](#pages-that-change-in-place-weblive_pagessl) need no script.
 
 | Word | Effect | What it does |
 |---|---|---|
@@ -2045,10 +2056,10 @@ one that others know has to be taken from their lists in a `defer`.
 
 ### Several processes
 
-A server uses one processor. `http_workers.sl` starts one for each:
+A server uses one processor. `web/workers.sl` starts one for each:
 
 ```
-import libs/http_workers.sl
+import web/workers.sl
 
 s "0.0.0.0" 80 &answer http_listen
 "www" http_run_as               # when it was started as root, to open port 80
@@ -2067,16 +2078,16 @@ memory.
 No request is lost by a SIGHUP: a connection that nobody has taken yet waits for the next worker,
 and a client that is just sending still gets its answer. A worker that crashes is started again.
 
-## Pages and routes (`libs/html.sl`, `libs/web.sl`)
+## Pages and routes (`web/html.sl`, `web/routes.sl`)
 
-`page NAME(VALUE:TYPE, ...)` of html.sl makes a word of an HTML text; `routes NAME` of web.sl
-makes a handler for `http_server.sl` that calls a word of yours for each address.
+`page NAME(VALUE:TYPE, ...)` of web/html.sl makes a word of an HTML text; `routes NAME` of web/routes.sl
+makes a handler for `web/server.sl` that calls a word of yours for each address.
 
 ```l2
 import stdlib.sl
-import libs/http_server.sl
-import libs/html.sl
-import libs/web.sl
+import web/server.sl
+import web/html.sl
+import web/routes.sl
 
 struct Note
     field id int
@@ -2160,7 +2171,7 @@ not let through. Values in a script, in `on...` attributes and outside of quotes
 The HTML is looked at while the program is compiled: unknown elements and attributes, one that is
 not closed or closed in the wrong order, a block that opens an element and does not close
 it, a picture without an `alt`, a link in a link. The error is at the place in the page. The top of
-[libs/html.sl](../../libs/html.sl) has all of it.
+[stdlib/web/html.sl](../../stdlib/web/html.sl) has all of it.
 
 A line of `routes` has a method, a path and a word. `{name}` in a path is a text for the
 word, `{id:int}` a number, `{id:UserId}` a number of that type, `{path...}` all that is left. The word
@@ -2173,11 +2184,11 @@ need no secret against that.
 and of a cookie, `resp_cookie` sets one, and `resp_html` begins a page, with headers that keep scripts
 out that are not the site's own. The texts are good until the handler returns; keep a copy
 (`str_copy`) of what stays. `req_alloc` gives memory that lasts as long as they do, and so does
-`arena_current`: the word runs in an `arena-scope`. So a query of `sqlite_tables.sl` can stand in it as
+`arena_current`: the word runs in an `arena-scope`. So a query of `sqlite/tables.sl` can stand in it as
 it is. The others of the process run when it waits: do all of a change (`sq_begin` to
 `sq_commit`) before the first word that sends or reads.
 
-A form that sends files (`enctype="multipart/form-data"`) is read with `multipart.sl`, part after part, so that a
+A form that sends files (`enctype="multipart/form-data"`) is read with `web/multipart.sl`, part after part, so that a
 file of any size needs no memory:
 
 ```l2
@@ -2196,7 +2207,7 @@ end
 The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
 picture or script that no line answers is a warning (`-W no-address-unanswered`).
 
-## Source code as HTML (`libs/highlight.sl`)
+## Source code as HTML (`web/highlight.sl`)
 
 `highlight_html` gives source code as HTML in which the parts of the language are marked, for a page
 that shows it.
@@ -2205,7 +2216,7 @@ that shows it.
 import stdlib.sl
 import str.sl
 import dyn_arr.sl
-import libs/highlight.sl
+import web/highlight.sl
 
 word main
   "if x < 1: # no" "python" highlight_html let html:str in html puts html str_free end
@@ -2239,7 +2250,7 @@ end
 A span's class is `k` (a keyword), `t` (a built-in type), `s` (a string), `c` (a comment), `n` (a
 number), `d` (a name where it is defined, a key), `m` (a directive, an attribute, a stack effect), `add` or
 `del` (lines of a diff). The code may have any bytes. Nothing of it gets into the page as HTML,
-and the result without its spans is the code again. In a page of `html.sl` it is written with
+and the result without its spans is the code again. In a page of `web/html.sl` it is written with
 `{row raw-html}`. The time grows with the length alone, about 100 MB in a second.
 
 Known are l2, c, cpp, python, shell, javascript, typescript, go, rust, java, csharp, zig, lua, ruby, php, sql,
@@ -2250,7 +2261,7 @@ language. A program adds a language of its own, or another table for one of thes
 ```l2
 import stdlib.sl
 import str.sl
-import libs/highlight.sl
+import web/highlight.sl
 
 language recipe
     also cook
@@ -2275,18 +2286,18 @@ end
 ```
 
 A line says one thing of the language, with blanks between its words and no quotes. The top of
-[libs/highlight.sl](../../libs/highlight.sl) has all there is: nested comments, raw strings, here-documents,
+[stdlib/web/highlight.sl](../../stdlib/web/highlight.sl) has all there is: nested comments, raw strings, here-documents,
 code in strings, languages in languages. The included languages below it are examples.
 
-## Pages that change in place (`libs/live_web.sl`)
+## Pages that change in place (`web/live_pages.sl`)
 
-`live_web.sl` makes the pages of the section above quick: a click changes what is different in the page
+`web/live_pages.sl` makes the pages of the section above quick: a click changes what is different in the page
 shown, a search answers as it is typed, and an open page follows what changes on the server. All of it
 is written in the pages and on the server, in L2. The browser gets one small script of the library, and
 no page needs it: links and forms work without it. Each part can be used or left out.
 
 ```l2
-import libs/live_web.sl
+import web/live_pages.sl
 
 page layout(title:str)
     <!doctype html>
@@ -2337,7 +2348,7 @@ with it: `html:not([data-scripts]) [data-copy] { display: none; }`.
 - `live_changed` `[* | name:str] -> [*]`\
   What the name stands for has changed: every browser that shows an element with
   `data-on="NAME"` asks for it again, as its reader, so nobody sees more than before. With
-  `http_workers.sl` the browsers of all processes are told. One that was away hears of what it missed.
+  `web/workers.sl` the browsers of all processes are told. One that was away hears of what it missed.
 - `live_part?` `[*, x:HttpExchange | id:str] -> [* | bool]`\
   Whether only the element with that id is wanted. The answer may then be that part alone; a word that
   does not ask gives its whole page, which works too.
@@ -2349,10 +2360,10 @@ with it: `html:not([data-scripts]) [data-copy] { display: none; }`.
 
 A `data-live` with an id that no page has, and a `data-on` without an id, are errors while compiling.
 A page can have a script of its own (`live.on("canvas.chart", (e) => ...)` runs for each such element, also
-one that comes later). The top of [libs/live_web.sl](../../libs/live_web.sl) has all of it, and
+one that comes later). The top of [stdlib/web/live_pages.sl](../../stdlib/web/live_pages.sl) has all of it, and
 [examples/web/repos.sl](../../examples/web/repos.sl) is a small site made with it.
 
-## Components (`libs/component.sl`)
+## Components (`web/component.sl`)
 
 While an application is written, `l2 run --debug` shows in the browser at once what is saved in its files
 ([docs/tools.md](../tools.md#a-web-application-l2-run---debug)).
@@ -2363,10 +2374,10 @@ A component is a part of a page with a state of its own, and words that change i
 L2 and run on the server. It stands on the pages, routes and changes of the sections above.
 
 ```l2
-import libs/component.sl
-import libs/html.sl
-import libs/web.sl
-import libs/http_server.sl
+import web/component.sl
+import web/html.sl
+import web/routes.sl
+import web/server.sl
 
 struct Counter
     field n int
@@ -2410,7 +2421,7 @@ routes site
 end
 ```
 
-`component NAME(STATE:STRUCT)`, or `component NAME(x:HttpExchange, STATE:STRUCT)` for one that looks at who is asking, makes a page of html.sl that takes the state and an id, and `NAME.new`, an
+`component NAME(STATE:STRUCT)`, or `component NAME(x:HttpExchange, STATE:STRUCT)` for one that looks at who is asking, makes a page of web/html.sl that takes the state and an id, and `NAME.new`, an
 empty state. Somebody presses a button, its word changes the state, and the component is shown as
 it is then; the browser changes only what is different.
 
@@ -2441,11 +2452,11 @@ The Enter key in a field presses the first button of the component. When buttons
 
 Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
 of values and the line in `routes` are checked while compiling. The top of
-[libs/component.sl](../../libs/component.sl) has all of it.
+[stdlib/web/component.sl](../../stdlib/web/component.sl) has all of it.
 
-## Ready-made parts (`libs/web_parts.sl`)
+## Ready-made parts (`web/parts.sl`)
 
-What most sites need, as pages of html.sl. All of them work without scripts, and none has colors of its own: your style
+What most sites need, as pages of web/html.sl. All of them work without scripts, and none has colors of its own: your style
 decides (they have the classes `tab`, `pager`, `dialog` and `notice`).
 
 | In a page | |
@@ -2464,9 +2475,9 @@ decides (they have the classes `tab`, `pager`, `dialog` and `notice`).
 - `req_query_with` `[*, x:HttpExchange, name:str | value:str] -> [* | s:str]`\
   `?` and the page's query with this value: for links that sort or choose, `<a href="{x "sort" "name" req_query_with}">`.
 
-## Logging in (`libs/login.sl`)
+## Logging in (`web/login.sl`)
 
-`login.sl` keeps who is logged in, in the program's SQLite file. The accounts are the program's own: this knows
+`web/login.sl` keeps who is logged in, in the program's SQLite file. The accounts are the program's own: this knows
 them by a number.
 
 ```l2
@@ -2518,14 +2529,14 @@ end
 The browser has a cookie with a random key, which no script can read and forms of other sites do not send; the file has only its SHA-256.
 Somebody who does not come for 30 days is logged out.
 
-## Markdown (`libs/markdown.sl`)
+## Markdown (`web/markdown.sl`)
 
 `markdown_html` makes HTML of Markdown, safe to show on your site whoever wrote the text:
 
 ```l2
 import stdlib.sl
 import str.sl
-import libs/markdown.sl
+import web/markdown.sl
 
 word main
     "# Hello\n\nSome *text* <script>x()</script>and [a link](javascript:x)" 0 markdown_html
@@ -2540,7 +2551,7 @@ end
 ```
 
 It reads CommonMark 0.31 and what GitHub adds: tables, `~~strikethrough~~`, task lists, bare
-`http://`, `https://` and `www.` addresses, and footnotes. In a page of html.sl the result
+`http://`, `https://` and `www.` addresses, and footnotes. In a page of web/html.sl the result
 stands as `{html raw-html}`.
 
 The second argument is 0 or a `Markdown`, a struct of options. A field left empty says nothing:
@@ -2804,7 +2815,7 @@ On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is
 - Reading the 45 bytes of a DNS answer into its record takes 0.4 microseconds, a PNG chunk
   as above 120 ns; by hand the chunk takes 12 ns, without a record.
 
-`libs/formats.sl` has ELF files, PNG, gzip's header, ZIP and DNS messages, and lev shows a file
+`stdlib/formats.sl` has ELF files, PNG, gzip's header, ZIP and DNS messages, and lev shows a file
 by any format ([`:hex`](../tools.md)).
 
 ## Relative pointers (`relptr.sl`)

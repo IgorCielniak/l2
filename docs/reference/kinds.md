@@ -81,13 +81,13 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
   does not take it.  Its integer result goes to an L2 word's `fd:Fd` without `as`, also
   through a local without a kind; elsewhere it is an `int` (what is computed from it too).
   A C enum's result, or one of a type that names a kind, has that kind.
-- `linux.sl` (so `stdlib.sl`) has `type Fd int`, a file descriptor, which the words of
-  `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
+- `core/linux.sl` (so `stdlib.sl`) has `type Fd int`, a file descriptor, which the words of
+  `core/io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
   made over it: `type Socket Fd`.
-- `linux.sl` also has `type Pid int`, a process's or a thread's id: what `fork`,
+- `core/linux.sl` also has `type Pid int`, a process's or a thread's id: what `fork`,
   `cmd_spawn` and `getpid` leave, `waitpid` and `kill` take. A number read from a
   text or a file is one with `as Pid`.
-- A quotation is a `Quot` (quot.sl's struct), a word's address a `WordAddr`, and neither
+- A quotation is a `Quot` (lang/quot.sl's struct), a word's address a `WordAddr`, and neither
   fits the other. `q( ... )`, `quot`, `curry` and `compose` make a `Quot`;
   `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.
   `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
@@ -196,4 +196,4 @@ warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'so
 - A `Quot` or a `ptr` without an effect of its own is not checked.
 - Checked are a `q( ... )`, `&WORD` and `&WORD quot`, also through `dup`, `swap`, a local or `curry`. Code that a
   call or a field leaves is not known, and not checked.
-- [hook.sl](stdlib.md#hooks-hooksl)'s `is` is checked in the same way.
+- [lang/hook.sl](stdlib.md#hooks-langhooksl)'s `is` is checked in the same way.

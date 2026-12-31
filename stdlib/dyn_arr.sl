@@ -15,7 +15,7 @@
 
 import blk.sl
 import arr.sl
-import quot.sl
+import lang/quot.sl
 
 # A dynamic array, its elements of type a (a list of texts, two cells each, is
 # a List(str): str.sl's strlist_ words).

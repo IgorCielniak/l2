@@ -237,7 +237,7 @@ its own locals. The compiler checks that:
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global calls
 
@@ -316,7 +316,7 @@ call itself. The opposite is `noinline`.
 ## never: a promise about what is called
 
 A word that plays sound must be ready in time, each time. So it may not take memory, and it may not
-wait for the system. The next person who works on it does not know that. `never.sl` turns the rule
+wait for the system. The next person who works on it does not know that. `lang/never.sl` turns the rule
 into a modifier. `no-alloc` promises that the word takes no memory, `never syscall` that it makes no
 system call, and `never NAME` that it does not call that word. All of this counts for the words it
 calls too, and for those that they call:
@@ -327,7 +327,7 @@ calls too, and for those that they call:
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 import str.sl
-import never.sl
+import lang/never.sl
 
 [* | sample:int] -> [* | sample:int]
 word louder 3 * -32768 max 32767 min end no-alloc
@@ -351,7 +351,7 @@ error[promise-broken]: 'play' is no-alloc, but takes memory: play -> tell -> str
 
 The message shows the way from the word to the call. The compiler checks this in the source, so a promise
 costs nothing in the program. Some calls it cannot follow, such as one of a C function. For those you give your
-own word: `trust labs no-alloc`. [The reference](../reference/modifiers.md#promises-neversl) has the
+own word: `trust labs no-alloc`. [The reference](../reference/modifiers.md#promises-langneversl) has the
 rules.
 
 ### Try it: keep the promise
@@ -364,7 +364,7 @@ the whole word, with the promise.
 
 ```l2 start
 import stdlib.sl
-import never.sl
+import lang/never.sl
 
 [*, buffer:ptr | n:int] -> [* | s:str]
 ```
@@ -399,7 +399,7 @@ word promised stars end no-alloc
 
 ```l2 solution
 import stdlib.sl
-import never.sl
+import lang/never.sl
 
 [*, buffer:ptr | n:int] -> [* | s:str]
 word stars
@@ -418,14 +418,14 @@ it.
 ## max-stack: a promise about the stacks
 
 A thread with a small stack must not run over it. How much a word takes, with all that it calls,
-is hard to see in the source. `max_stack.sl` lets the compiler add it up:
+is hard to see in the source. `lang/max_stack.sl` lets the compiler add it up:
 
 <!-- file: report.sl -->
 
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import max_stack.sl
+import lang/max_stack.sl
 
 [* | n:int] -> [*]
 word report "so far: " write_buf puti cr end max-stack 64
@@ -445,19 +445,19 @@ The message goes on with what it can take, and with the way that goes deepest: `
 With `max-stack 256` the program compiles, and stays
 as it was: this promise costs nothing either. `l2 stack-depth report.sl` prints the numbers for a
 whole program. A word that calls itself needs your word for how often:
-`trust fib max-nested 25`. [The reference](../reference/modifiers.md#promises-about-the-stacks-max_stacksl)
+`trust fib max-nested 25`. [The reference](../reference/modifiers.md#promises-about-the-stacks-langmax_stacksl)
 has the rules, and a thread whose stack is just as large as it must be.
 
 ## hook: a word that can be exchanged
 
 A library wants to say something, but the program decides where it goes: to the terminal, to a file, or nowhere.
-With `hook.sl` the library's word is a *hook*, and `is` gives it another meaning while the program runs:
+With `lang/hook.sl` the library's word is a *hook*, and `is` gives it another meaning while the program runs:
 
 <!-- file: report.sl -->
 
 ```l2
 import stdlib.sl
-import hook.sl
+import lang/hook.sl
 
 # Called for each thing worth telling.
 [* | text:str] -> [*]
@@ -504,7 +504,7 @@ be a hook, and at first it prints. Only that word has to be changed.
 ```l2 start
 import stdlib.sl
 import str.sl
-import hook.sl
+import lang/hook.sl
 
 [* | name:str] -> [*]
 word print-message "message to " write_buf puts end
@@ -518,7 +518,7 @@ word remind foreach send end end
 
 ```l2 tests
 import test.sl
-import gvars.sl
+import lang/gvars.sl
 
 global seen
 
@@ -553,7 +553,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import hook.sl
+import lang/hook.sl
 
 [* | name:str] -> [*]
 word print-message "message to " write_buf puts end
@@ -571,14 +571,14 @@ Worth keeping: a hook is the place where a program, or a test, may put a word of
 
 ## Ready-made modifiers
 
-`modifiers.sl` has some more. `traced` prints when a word starts and when it is left, `timed` how
+`lang/modifiers.sl` has some more. `traced` prints when a word starts and when it is left, `timed` how
 long it took:
 
 <!-- file: traced.sl -->
 
 ```l2
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [* | n:int] -> [* | n:int]
 word half 2 / end traced
@@ -615,7 +615,7 @@ the first time, and the modifier saw that too.
 
 ## Your own, in one line
 
-`wrap-modifier` of `modifiers.sl` makes a modifier that runs a text of code before and after a
+`wrap-modifier` of `lang/modifiers.sl` makes a modifier that runs a text of code before and after a
 word. `check-modifier` makes one that looks at the word while the program is compiled:
 
 <!-- file: own.sl -->
@@ -623,7 +623,7 @@ word. `check-modifier` makes one that looks at the word while the program is com
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 # An error when the word has more than 12 tokens.
 [* | def:any] -> [*]
@@ -681,7 +681,7 @@ line breaks. The line for `line-after` shows how.
 
 ```l2 start
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [*] -> [*]
 word modifiers
@@ -723,7 +723,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [*] -> [*]
 word modifiers
@@ -996,7 +996,7 @@ status 1
 ## Which one do I need?
 
 - Something is true of a word, and the compiler can use it or check it: a built-in modifier.
-- Something must never happen in a word, however deep: `never.sl`.
+- Something must never happen in a word, however deep: `lang/never.sl`.
 - What a word does is decided while the program runs: a hook.
 - The same thing happens around, or for, many words: a modifier of your own.
 - A rule for the whole program, or something the source should not know about: a plugin.
@@ -1007,7 +1007,7 @@ A plugin runs in the compiler, with your rights. Load only what you would run.
 ## Exercises
 
 1. Make a modifier `loud` for `traced.sl`: it prints `!` and the word's name before the word runs.
-2. Mark a word with `leaf` of `modifiers.sl`. What does the compiler say when the word calls
+2. Mark a word with `leaf` of `lang/modifiers.sl`. What does the compiler say when the word calls
    another one?
 3. Write a lint `short-names`: a warning for a word whose name has more than 20 letters.
 
@@ -1017,7 +1017,7 @@ A plugin runs in the compiler, with your rights. Load only what you would run.
 
 ```l2
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [*] -> [*]
 word modifiers "loud" "\"!{name}\" puts" nil wrap-modifier end
@@ -1042,7 +1042,7 @@ word main 10 half puti cr 0 end
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import modifiers.sl
+import lang/modifiers.sl
 
 [* | n:int] -> [*]
 word show puti cr end
@@ -1083,7 +1083,7 @@ The loop is the one of `documented`:
 
 ```l2
 # docs:skip-check (a plugin, not a program)
-import core.sl
+import core/core.sl
 
 [* | defs:any] -> [*]
 word check

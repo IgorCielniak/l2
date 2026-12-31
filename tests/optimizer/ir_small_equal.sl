@@ -1,5 +1,5 @@
 import stdlib.sl
-import is.sl
+import lang/is.sl
 
 # memeq and streq of a known length, compared in place at -O3: every length to
 # 18 of a literal and of memory, the same and with each byte changed.

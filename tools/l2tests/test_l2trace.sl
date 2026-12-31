@@ -1,4 +1,4 @@
-# test_l2trace - every call of a word while a program runs (tools/l2db_trace.sl,
+# test_l2trace - every call of a word while a program runs (tools/db/trace.sl,
 # `l2 trace`): inputs and results by the effect, nested and last calls,
 # throws, conditions, what fails, the summary, words without code of their own,
 # optimized programs, threads, tasks, and a program that runs already.
@@ -11,7 +11,7 @@ global __db_tool            # the debugger this test built (a path), or 0
 
 const PROG "import stdlib.sl
 import except.sl
-import enum.sl
+import lang/enum.sl
 import float.sl
 struct Pt field x int field y int end
 enum Color red green end

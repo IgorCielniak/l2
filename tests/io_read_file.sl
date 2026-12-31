@@ -1,5 +1,5 @@
 import ../stdlib/stdlib.sl
-import ../stdlib/io.sl
+import core/io.sl
 import ../stdlib/fs.sl
 import ../stdlib/fmt.sl
 

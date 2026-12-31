@@ -81,7 +81,7 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     "--old" cmd_arg "old" cmd_arg "--new" cmd_arg "new" cmd_arg
     "--old-cc" cmd_arg "selfhost/l2s" root-path cmd_arg "--new-cc" cmd_arg "selfhost/l2s" root-path cmd_arg
     "--messages" cmd_arg
-    "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib libs selfhost/l2s.sl tools/lev.sl" args end
+    "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib libs selfhost/l2s.sl tools/lev/main.sl" args end
     1800000 cmd_timeout run
     # (a part of a tool does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)

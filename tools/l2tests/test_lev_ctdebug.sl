@@ -1,4 +1,4 @@
-# test_lev_ctdebug - :debug --ct in lev (tools/lev_ctdebug.sl): the compiler
+# test_lev_ctdebug - :debug --ct in lev (tools/lev/ctdebug.sl): the compiler
 # runs under l2 db --ct beside the editor, and each test waits for what the
 # screen shows.
 
@@ -93,7 +93,7 @@ end
 
 test "an error in compile-time code: stopped there, its text; code of another file"
     "import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Color
     red

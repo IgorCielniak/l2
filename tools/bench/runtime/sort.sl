@@ -1,5 +1,5 @@
 import stdlib.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 # Insertion sort of 20000 pseudo-random cells (an LCG), then a checksum.
 [*, buf:ptr | n:int] -> [*]

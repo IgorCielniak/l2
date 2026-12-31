@@ -1,4 +1,4 @@
-# test_l2db_dap - l2db as a debug adapter (tools/l2db_dap.sl, `l2 db --dap`):
+# test_l2db_dap - l2db as a debug adapter (tools/db/dap.sl, `l2 db --dap`):
 # a client of the Debug Adapter Protocol starts it, asks what editors ask, and
 # checks each message, its own too, against the protocol's schema
 # (dap_schema.json, parts of the published one).  A file built and launched,
@@ -10,8 +10,8 @@ import ./tools_support.sl
 import ./db_target.sl
 import poll.sl
 import json.sl
-import ../../libs/lsp.sl
-import short_circuit.sl
+import lsp.sl
+import lang/short_circuit.sl
 
 global __db_tool            # the debugger this test built (a path), or 0
 global g_a                  # the adapter's pid, its input and output
@@ -371,8 +371,8 @@ word go-on "continue" "{'threadId':1}" ask end
 # ---------------------------------------------------------------------------
 
 const PROG "import stdlib.sl no-effects
-import enum.sl
-import gvars.sl
+import lang/enum.sl
+import lang/gvars.sl
 import except.sl
 
 enum Color red green blue end
@@ -597,7 +597,7 @@ test "going back: stepBack, reverseContinue, the start and the end; only what wa
 end
 
 const LOOP "import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 import time.sl
 global g_n
 word tick

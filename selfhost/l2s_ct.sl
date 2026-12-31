@@ -6282,7 +6282,7 @@ end
 
 # ---- Control frames of compile-time code
 #
-# Compile-time code can open blocks of its own (stdlib/control.sl's if,
+# Compile-time code can open blocks of its own (stdlib/core/control.sl's if,
 # for, while, ...).  A frame is a map: its "type", the labels it uses and
 # "close_ops", the operations its end places (maps of "op" and "data").
 # In a word's body a frame is a block on the control stack (ctl-fr holds

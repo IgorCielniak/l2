@@ -1,5 +1,5 @@
-# The database viewer (`l2 dbview`, tools/l2dbview.sl) and its model
-# (libs/dbview.sl): windows of rows read forwards and backwards, sorted,
+# The database viewer (`l2 dbview`, tools/dbview/main.sl) and its model
+# (tools/dbview/model.sl): windows of rows read forwards and backwards, sorted,
 # filtered, counted, on random databases as sqlite3 orders them; the program's
 # screens without a terminal (--screen, --keys), with a query too
 # (test_l2sqlite_select.sl has the queries themselves); what it prints for
@@ -12,8 +12,8 @@
 import ./tools_support.sl
 import ./sqlite_support.sl
 import ./lev_screen.sl
-import ../../libs/dbview.sl
-import sqlite_write.sl
+import ../dbview/model.sl
+import sqlite/write.sl
 
 global __dbv_tool           # the program this test built (a path), or 0
 
@@ -29,7 +29,7 @@ word made
     end
 end
 
-# A database for tests without sqlite3, made by sqlite_write.sl.
+# A database for tests without sqlite3, made by sqlite/write.sl.
 [*] -> [*]
 word books
     "books.db" scratch-path sq_create let db:Sqlite in

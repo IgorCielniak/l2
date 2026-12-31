@@ -11,7 +11,7 @@ import ./tools_support.sl
 import ./fuzz_support.sl
 import rand.sl
 import dyn_arr.sl
-import short_circuit.sl
+import lang/short_circuit.sl
 
 global g_tool       # the tool (a path), built by before-all
 global g_tool_n

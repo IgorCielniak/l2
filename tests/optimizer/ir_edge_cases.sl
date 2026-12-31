@@ -1,5 +1,5 @@
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 # -O3 compiles the words below as well (each printed the same as at -O2):
 # shifts by a count not known, a loop that leaves a cell each round (its

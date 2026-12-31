@@ -1,5 +1,5 @@
 import stdlib.sl
-import mem.sl
+import core/mem.sl
 
 # Loads and stores of 1, 2 and 4 bytes as operations of the form (-O3): their
 # values, what a store of one size does to a load of another at the same place,

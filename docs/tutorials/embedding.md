@@ -284,13 +284,13 @@ of any other word.
 
 ## From C
 
-[libs/l2.h](../../libs/l2.h) has the C functions. An `l2_ctx` is a context: what one text
+[bindings/l2.h](../../bindings/l2.h) has the C functions. An `l2_ctx` is a context: what one text
 defines, the next texts can use. This program evaluates each line it reads:
 
 <!-- file: calc.c -->
 
 ```c
-#include "libs/l2.h"
+#include "bindings/l2.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -351,7 +351,7 @@ give, an array of cells. It grows down, and the function returns the new top:
 <!-- file: limit.c -->
 
 ```c
-#include "libs/l2.h"
+#include "bindings/l2.h"
 #include <stdio.h>
 
 int main(void) {
@@ -384,13 +384,13 @@ cc limit.c -I. -Lbuild -ll2 -Wl,-rpath,build -o limit
 
 ## From Python
 
-[libs/l2.py](../../libs/l2.py) has the contexts for Python:
+[bindings/l2.py](../../bindings/l2.py) has the contexts for Python:
 
 <!-- file: calc.py -->
 
 ```python
 import sys
-sys.path.insert(0, "libs")
+sys.path.insert(0, "bindings")
 import l2
 
 with l2.Context(sandbox=True) as ctx:
@@ -421,7 +421,7 @@ stderr here too.
 ## Compiling whole programs
 
 An editor, or a tool that makes L2, wants to compile a program from memory and get the
-errors as data. That is a *build*. `l2build.sl` has it for L2, and `l2.h` for C, with the same
+errors as data. That is a *build*. `l2build.sl` has it for L2, and `bindings/l2.h` for C, with the same
 names:
 
 <!-- file: check.sl -->
@@ -537,5 +537,5 @@ Worth keeping: the compiler as a library gives you its messages as data: the lin
 ## Next steps
 
 - [Calling C](calling_c.md) is the other direction.
-- [libs/l2.h](../../libs/l2.h) says for each function what it returns and which thread may
+- [bindings/l2.h](../../bindings/l2.h) says for each function what it returns and which thread may
   call it.

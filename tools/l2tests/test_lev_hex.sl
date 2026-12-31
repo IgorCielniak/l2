@@ -1,4 +1,4 @@
-# test_lev_hex - a binary file's bytes and fields (tools/lev_hex.sl: :hex), on
+# test_lev_hex - a binary file's bytes and fields (tools/lev/hex.sl: :hex), on
 # a pseudo-terminal.
 
 import ./lev_screen.sl
@@ -110,7 +110,7 @@ end
 
 const OWN "import stdlib.sl
 import format.sl
-import enum.sl
+import lang/enum.sl
 enum Place attic cellar end
 format Reading big
     field magic text 2 = \"RD\"

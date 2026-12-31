@@ -210,7 +210,7 @@ end
 test "the documents named in sources and texts are there"
     strlist_new g_wrong!
     pages
-    "stdlib" ".sl" files-under strlist_extend "libs" ".sl" files-under strlist_extend
+    "stdlib" ".sl" files-under strlist_extend
     "tools" ".sl" files-under strlist_extend
     "selfhost" ".sl" files-under strlist_extend "examples" ".sl" files-under strlist_extend
     "build.sl" strlist_push

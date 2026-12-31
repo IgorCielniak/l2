@@ -9,8 +9,8 @@
 # The program of docs/tutorials/structs.md.
 
 import stdlib.sl
-import enum.sl
-import derive.sl
+import lang/enum.sl
+import lang/derive.sl
 import json.sl
 import fmt.sl
 import strbuf.sl

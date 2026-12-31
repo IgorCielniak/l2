@@ -319,11 +319,11 @@ Worth keeping: `as` belongs where one unit becomes another, in a word of its own
 
 ## Enums: one of a few
 
-`enum` of `enum.sl` names a few values. The enum's name is a kind too:
+`enum` of `lang/enum.sl` names a few values. The enum's name is a kind too:
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Item coffee tea cake end
 
@@ -361,7 +361,7 @@ coffee tea cake
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Item coffee tea cake juice end
 
@@ -401,7 +401,7 @@ word does not know it yet.
 
 ```l2 start
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Item coffee tea cake juice end
 
@@ -440,7 +440,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 enum Item coffee tea cake juice end
 
@@ -466,7 +466,7 @@ them together, and `band` asks for one:
 
 ```l2
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Extra milk sugar takeaway end
 
@@ -508,7 +508,7 @@ them or both. Whether it is a takeaway does not matter.
 
 ```l2 start
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Extra milk sugar takeaway end
 
@@ -551,7 +551,7 @@ end
 
 ```l2 solution
 import stdlib.sl
-import enum.sl
+import lang/enum.sl
 
 bits Extra milk sugar takeaway end
 
@@ -597,7 +597,7 @@ saying so: `ok` is 0 for a name that is not on the menu.
 ```l2 start
 import stdlib.sl
 import str.sl
-import enum.sl
+import lang/enum.sl
 
 enum Season spring summer autumn winter end
 
@@ -641,7 +641,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import enum.sl
+import lang/enum.sl
 
 enum Season spring summer autumn winter end
 
@@ -664,7 +664,7 @@ right kind.
 ## Handles: the Fd
 
 The kernel gives an open file a small number, a *file descriptor*. `stdlib.sl` has
-`type Fd int` for it, and the words of `io.sl`, `fs.sl` and `net.sl` take and leave an `Fd`:
+`type Fd int` for it, and the words of `core/io.sl`, `fs.sl` and `net.sl` take and leave an `Fd`:
 
 <!-- file: fd.sl -->
 

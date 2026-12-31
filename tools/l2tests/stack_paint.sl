@@ -5,8 +5,8 @@
 #
 #   l2s -p tools/l2tests/stack_paint.sl=app.asm app.sl -o app
 import stdlib.sl
-import linux.sl
-import ct_store.sl
+import core/linux.sl
+import lang/ct_store.sl
 
 [*] -> [*]
 :asm paint {

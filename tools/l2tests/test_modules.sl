@@ -59,7 +59,7 @@ end
 
 test "effects above the module's words: in the interface without its types and registers"
     "plain.sl" "import stdlib.sl
-import linux.sl
+import core/linux.sl
 type Pair (int int)
 type Err int error
 struct Node field n int end
@@ -235,10 +235,10 @@ end
 # it stays in that text.
 test "a hook that goes back in quotations"
     "hooked.sl" "import stdlib.sl
-import quot.sl
+import lang/quot.sl
 word f q( 5 match [0] => 8 [_] => 9 end puti ) qcall q( 6 match [0] => 8 [_] => 7 end puti cr ) qcall end
 " write-scratch 2drop
-    "hooks.sl" "import match_name.sl
+    "hooks.sl" "import lang/match_name.sl
 import hooked.sl
 word main f 0 end
 " write-scratch
@@ -252,7 +252,7 @@ end
 # A match's own patterns are names of the library that makes them: a prefix, an
 # `only` and a private block hold for them, and for the module itself.
 test "patterns of a match through every kind of import"
-    "patlib.sl" "import match_pattern.sl
+    "patlib.sl" "import lang/match_pattern.sl
 [* | n:int] -> [* | bool]
 word odd? 2 % 0 != end
 match-pattern odd int odd?
@@ -266,8 +266,8 @@ end
 " write-scratch 2drop
     "patmain.sl" "import stdlib.sl
 import patlib.sl as M
-import match_pattern.sl as P
-import match_name.sl as N
+import lang/match_pattern.sl as P
+import lang/match_name.sl as N
 [* | n:int] -> [*]
 word w match [M.odd] => 2 puti [P.above 7 c] => c puti [_] => 3 puti end end
 word main 9 w 2 w 8 w 3 M.show 4 M.show cr 0 end
@@ -350,15 +350,16 @@ word main 5 f puti cr 5 g puti cr 5 h puti cr k puti cr z puti cr [ 0 0 0 ] dup 
 end
 
 # (modifier_words.sl is the compiler's own text; the async ones take the place of other
-# modules' words, which a prefix undoes)
-const NOT_PREFIXED "modifier_words async_test async_uring"
+# modules' words, which a prefix undoes; fn.sl reads the text itself, and the words NAME_bpf
+# that packets.sl uses are in no text)
+const NOT_PREFIXED "core/modifier_words.sl async_test.sl async_uring.sl lang/fn.sl bpf/packets.sl"
 
 test "each module of the library under a prefix"
-    "stdlib" root-path listdir let dl in
+    library-files let l in
         256 strbuf_new let bad in
-            dl dl_len for i in
-                dl i dl_name let n:str in
-                    n ".sl" ends_with? not or-if NOT_PREFIXED split_ws n path_stem strlist_contains? end if continue end
+            l strlist_len for i in
+                l i strlist_get let n:str in
+                    NOT_PREFIXED split_ws n strlist_contains? if continue end
                     "underprefix.sl" "import stdlib.sl\nimport " n str_cat " as P
 [* | n:int] -> [*]
 word w let n in n match [5] => 1 puti [_] => 2 puti end n 3 > if 3 puti end end end
@@ -376,10 +377,10 @@ end
 
 # What such a word makes (a page's code, a routes' check) names the words of its own file.
 test "a library whose words make code, under a prefix"
-    "madeunder.sl" "import libs/http_server.sl
+    "madeunder.sl" "import web/server.sl
 import strbuf.sl
-import libs/html.sl as H
-import libs/web.sl as W
+import web/html.sl as H
+import web/routes.sl as W
 H.page hi(n:int, s:str)
     <b title=\"{s}\">{n}</b>{n 3 > if} <i>x</i>{end}
 end
@@ -396,14 +397,14 @@ word main 100 strbuf_new let sb in 5 \"a<b\" sb hi sb strbuf_str puts end 0 end
 end
 
 test "a line in a string that looks like a page opens none"
-    "inquotes.sl" "import libs/html.sl
-word main \"import libs/html.sl
+    "inquotes.sl" "import web/html.sl
+word main \"import web/html.sl
 page hi(n:int)
     <b>{n}</b>
 end
 \" puts 0 end
 " write-scratch let src:str in
         l2s src cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "inquotes" scratch-path cmd_arg run code 0 assert=
-        "inquotes" scratch-path cmd_new run out "import libs/html.sl\npage hi(n:int)\n    <b>{n}</b>\nend\n\n" assert-str=
+        "inquotes" scratch-path cmd_new run out "import web/html.sl\npage hi(n:int)\n    <b>{n}</b>\nend\n\n" assert-str=
     end
 end

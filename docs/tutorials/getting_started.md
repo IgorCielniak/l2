@@ -820,7 +820,7 @@ zeros, and `free` gives it back:
 
 ```l2
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 const SLOTS 4
 global calls
@@ -1066,7 +1066,7 @@ without writing a program:
 ```l2
 # docs:skip-check (deliberate warnings)
 import stdlib.sl
-import gvars.sl
+import lang/gvars.sl
 
 global total
 

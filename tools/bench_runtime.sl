@@ -37,8 +37,8 @@ import argparse.sl
 import json.sl
 import float.sl
 import time.sl
-import short_circuit.sl
-import ../libs/l2leftovers.sl
+import lang/short_circuit.sl
+import shared/leftovers.sl
 
 global br_root
 global br_root_n

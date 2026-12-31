@@ -306,6 +306,12 @@ test "character literals and the spaces in a string"
     "word f\n    \"a  \nb \n\" puts\nend\n" assert-str=
 end
 
+test "a value called test at the start of a line"
+    "word f\nlet test in\ntest 1 +\nputi\nend\nend\n" format
+    "word f\n    let test in\n        test 1 +\n        puti\n    end\nend\n" assert-str=
+    "test \"a\"\n1 drop\nend\n" format "test \"a\"\n    1 drop\nend\n" assert-str=
+end
+
 global __fmt_files
 
 # walk's callback: keeps a .sl file (its absolute path, a copy).

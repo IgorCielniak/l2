@@ -914,6 +914,20 @@ word __lf_block_words
     end
 end
 
+# One of test.sl's words that has a name, a string, after it: it opens blocks only in a text
+# that has it so (a value may be called `test`).
+[*, text:ptr, text_len:int, name:ptr | name_len:int] -> [*]
+word __lf_extra_named
+    0 let a n na nn at in
+        begin
+            a n at na nn __lf_word_from dup 0 < if drop break end
+            at!
+            a at + n at - __lf_lstrip_blank dup 0 > if drop u8@ '"' == else 2drop 0 end
+            if a n na nn __lf_extra_add break end
+        again
+    end
+end
+
 # The words that open blocks in the text besides the language's: the test
 # library's (test, test-each, property and the fixtures), and those the
 # text registers itself (`"NAME" ct-parser-register-block-opener`,
@@ -925,8 +939,8 @@ word __lf_extras
             dup strlist_len for j in j over swap strlist_get str_free end strlist_free
         else drop end
         strlist_new __lf_extra!
-        a n "test" __lf_extra_add a n "test-each" __lf_extra_add
-        a n "property" __lf_extra_add
+        a n "test" __lf_extra_named a n "test-each" __lf_extra_named
+        a n "property" __lf_extra_named
         a n "before-each" __lf_extra_add a n "after-each" __lf_extra_add
         a n "before-all" __lf_extra_add a n "after-all" __lf_extra_add
         a n __lf_block_words

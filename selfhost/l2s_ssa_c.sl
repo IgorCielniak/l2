@@ -22854,6 +22854,7 @@ word ir_lower_word
             b.nblocks@ 1 + 8 ir_calloc fr.L.is_head!
         end
         b regmode ir_fp_classes
+        b name "with its vectors" drop ir_verify
         b.values.len@ sx32 fr.L.nvals!
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.loc!
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.start!

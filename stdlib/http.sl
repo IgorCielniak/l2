@@ -510,53 +510,71 @@ word __http_host
     end
 end
 
+# The text of a request: headers are lines "Name: value\r\n" beside those it always has.
+[*, method:str, url:ptr, headers:str | body:str] -> [* | own sb:ptr]
+word _http_request_text
+    let m:str url h:str b:str in
+        256 h.len + b.len + strbuf_new
+        m strbuf_append 32 strbuf_append_char
+        url url_path dup 0 == if 2drop "/" end strbuf_append
+        url url_query nip if 63 strbuf_append_char url url_query strbuf_append end
+        " HTTP/1.1\r\nHost: " strbuf_append url __http_host
+        "\r\nUser-Agent: l2\r\nAccept: */*\r\nConnection: close\r\n" strbuf_append h strbuf_append
+        b.len 0 > or-if m "POST" streq end if "Content-Length: " strbuf_append b.len strbuf_append_uint "\r\n" strbuf_append end
+        "\r\n" strbuf_append b strbuf_append
+    end
+end
+
+# A connection to the URL's host, each receive and send of which may take
+# ms: the socket, or a negative error as http_fetch's.
+[*, url:ptr | ms:int] -> [* | fd:int]
+word _http_dial
+    SOCKADDR_SIZE alloc let url ms sa in
+        url url_host url url_port sa dns_resolve_sa
+        dup 1 != if
+            dup 0 == if drop DNS_E_NAME end
+        else
+            drop sa tcp_connect_sa
+            # (without the limit, a refused option: it only waits longer)
+            dup 0 >= if dup as Fd ms sock_set_timeout ignore end
+        end
+        sa SOCKADDR_SIZE free
+    end
+end
+
+# The response from all the bytes that came (freed) and how reading them ended.
+[*, own a:ptr, n:int | res:int] -> [* | resp:any]
+word _http_response
+    let ra rn res in
+        res 0 < rn 0 == and if ra rn str_free res ret end
+        ra rn __http_parse_resp
+    end
+end
+
 # Sends a request (the body, when there is one, with its Content-Length)
 # to an http:// URL and reads the whole response: a new resp (free it with
 # http_resp_free), or a negative error: an errno (-22 for a URL that is not
 # one, -93 for one that is not http://, -71 for a reply that is not
-# HTTP), or one of dns.sl's DNS_E_ errors.
+# HTTP), or one of dns.sl's DNS_E_ errors.  (https.sl's https_ask takes
+# https:// too, and headers.)
 [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp:any]
 word http_fetch
     let m mn u un b bn in
         u un url_parse dup 0 == if drop -22 ret end
-        SOCKADDR_SIZE alloc
-        let url sa in
-            url url_scheme "http" streq_ci url url_host nip 0 > and not if
-                url url_free sa SOCKADDR_SIZE free -93 ret
-            end
-            url url_host url url_port sa dns_resolve_sa
-            dup 1 != if
-                dup 0 == if drop DNS_E_NAME end
-                url url_free sa SOCKADDR_SIZE free ret
-            end
-            drop
-            sa tcp_connect_sa
-            sa SOCKADDR_SIZE free
-            dup 0 < if url url_free ret end
-            let fd in
-                # (without the limit, a refused option: it only waits longer)
-                fd HTTP_TIMEOUT_MS sock_set_timeout ignore
-                256 bn + strbuf_new
-                m mn strbuf_append 32 strbuf_append_char
-                url url_path dup 0 == if 2drop "/" end strbuf_append
-                url url_query nip if 63 strbuf_append_char url url_query strbuf_append end
-                " HTTP/1.1\r\nHost: " strbuf_append url __http_host
-                "\r\nUser-Agent: l2\r\nAccept: */*\r\nConnection: close\r\n" strbuf_append
-                bn 0 > if "Content-Length: " strbuf_append bn strbuf_append_uint "\r\n" strbuf_append end
-                "\r\n" strbuf_append b bn strbuf_append
-                url url_free
-                let sb in
-                    fd sb strbuf_data sb strbuf_len sock_send_all
+        let url in
+            defer url url_free end
+            url url_scheme "http" streq_ci url url_host nip 0 > and not if -93 ret end
+            url HTTP_TIMEOUT_MS _http_dial as Fd let fd:Fd in
+                fd as int 0 < if fd as int ret end
+                m mn url "" b bn _http_request_text let sb in
+                    fd sb strbuf_str sock_send_all
                     sb strbuf_free
                     dup 0 < if fd close ignore ret end
                     drop
                 end
                 fd fd_read_all
                 fd close ignore
-                let ra rn res in
-                    res 0 < rn 0 == and if ra rn str_free res ret end
-                    ra rn __http_parse_resp
-                end
+                _http_response
             end
         end
     end

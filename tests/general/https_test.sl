@@ -1,0 +1,80 @@
+# https.sl: requests over TLS and without, with headers, to http_server.sl in a child.
+import stdlib.sl
+import http_server.sl
+import http_tls.sl
+import tls.sl
+import https.sl
+import process.sl
+import fmt.sl
+import test.sl
+
+global the_port
+global plain_port
+global the_pid
+
+[* | x:HttpExchange] -> [*]
+word answer
+    let x:HttpExchange in
+        x req_path let path:str in
+            path "/who" streq if x x "Authorization" req_field drop resp_write x req_secure? if x " safe" resp_write end ret end
+            path "/echo" streq if x x req_method resp_write x " " resp_write x x req_body resp_write ret end
+            path "/big" streq if 50000 for x "0123456789" resp_write end ret end
+            path "/pieces" streq if 3 for x "abc" resp_write x resp_flush end ret end
+            404 http_refuse
+        end
+    end
+end
+
+[*] -> [*]
+word serve
+    http_server_new tls_server_ctx let s:HttpServer ctx in
+        ctx "localhost" tls_ctx_self_signed assert-true
+        https_ctx ctx tls_ctx_trust_ctx assert-true
+        s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in l http_listener_open 0 >= assert-true l http_listener_port the_port! end
+        s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in l http_listener_open 0 >= assert-true l http_listener_port plain_port! end
+        fork let pid in
+            pid 0 == if 1 SIGKILL 0 0 0 syscall.prctl drop s http_run exit end
+            pid the_pid!
+        end
+    end
+end
+
+[*] -> [*]
+word served the_pid @ as Pid SIGTERM kill ignore the_pid @ as Pid wait_code 0 assert= end
+
+# The address of a path there; it is not freed.
+[* | path:str] -> [* | url:str]
+word safe let p:str in the_port @ p "https://localhost:%d%s" sprintf end end
+[* | path:str] -> [* | url:str]
+word open_ let p:str in plain_port @ p "http://localhost:%d%s" sprintf end end
+
+suite "https"
+before-each serve end
+after-each served end
+
+test "headers and bodies, safe and in the open"
+    "GET" "/who" safe "Authorization: Bearer x\r\n" "" 3000 https_ask let r in
+        r http_resp_status 200 assert= r http_resp_body "Bearer x safe" assert-str= r http_resp_free
+    end
+    "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
+    "POST" "/echo" safe "" "hello" 3000 https_ask let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
+    # (one without a body says so)
+    "POST" "/echo" safe "" "" 3000 https_ask let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end
+    "GET" "/nothing" safe "" "" 3000 https_ask let r in r http_resp_status 404 assert= r http_resp_free end
+end
+
+test "long answers and ones in pieces"
+    "GET" "/big" safe "" "" 3000 https_ask let r in r http_resp_body nip 500000 assert= r http_resp_free end
+    "GET" "/pieces" safe "" "" 3000 https_ask let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
+end
+
+test "what does not work is told"
+    # (the certificate is for localhost)
+    "GET" the_port @ "https://127.0.0.1:%d/" sprintf "" "" 3000 https_ask let e in
+        e E_HTTPS_TLS assert= e https_error "certificate" assert-contains
+    end
+    "GET" plain_port @ "https://localhost:%d/" sprintf "" "" 3000 https_ask E_HTTPS_TLS assert=
+    "GET" "ftp://localhost/" "" "" 3000 https_ask EPROTONOSUPPORT neg assert=
+    "GET" "http://127.0.0.1:1/" "" "" 3000 https_ask ECONNREFUSED neg assert=
+    "GET" "nothing" "" "" 3000 https_ask 0 assert<
+end

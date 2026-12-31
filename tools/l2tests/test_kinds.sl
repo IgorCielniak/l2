@@ -1260,6 +1260,10 @@ test-each "address 0 and division by 0, where it is certain"
     ( "0 8 n memset" "address-zero" "'memset' at address 0" )
     ( "0 strlen drop" "address-zero" "'strlen' at address 0" )
     ( "x as P let p:P in p 0 == if p.a@ puti end end" "address-zero" "'P.a@' at address 0" )
+    ( "&gh @ drop" "global-code" "`&gh` is the address of the code of the word 'gh': `gh` alone is the address of the global's value" )
+    ( "&gh 5 !" "global-code" "`&gh` is the address of the code" )
+    ( "&gh u8@ drop" "global-code" "`&gh` is the address of the code" )
+    ( "&gh let p in p @ drop end" "global-code" "`&gh` is the address of the code" )
     ( "n 0 / drop" "divide-by-zero" "'/' divides by 0: the program stops there (`0 as int` is not checked)" )
     ( "n NUL % drop" "divide-by-zero" "'%' divides by 0" )
     ( "n 0 u/ drop" "divide-by-zero" "'u/' divides by 0" )
@@ -1280,10 +1284,12 @@ test-each "a 0 that is meant, only passed on, or not certain"
     ( "0 let d in d if n d / drop end end n 0 - drop 0 n / drop" )
     ( "x as P let p:P in p 0 == if gh as P let o:P in p if o.a@ p.a@ > else 1 end if o p! end end end p.a@ drop end" )
     ( "1.0 0.0 f/ drop" )
+    ( "&gh let p in gh p ! gh @ drop end &f @ drop" )
     let b bn in
         b bn small-program
         err "warning-address-zero" assert-not-contains
         err "warning-divide-by-zero" assert-not-contains
+        err "warning-global-code" assert-not-contains
     end
 end
 

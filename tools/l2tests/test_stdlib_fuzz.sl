@@ -1,6 +1,6 @@
-# The words of fuzz_stdlib.sl under `l2 fuzz`: the standard library's
-# parsers, writers and containers neither crash, nor leak, nor break what
-# fuzz_stdlib.sl says of them, for any input.
+# The words of fuzz_stdlib.sl and fuzz_web.sl under `l2 fuzz`: the standard
+# library's parsers, writers and containers neither crash, nor leak, nor break
+# what these files say of them, for any input.
 #
 # A run tries a few hundred inputs of a fixed seed for each.  Other runs:
 #
@@ -16,10 +16,10 @@ import ./fuzz_support.sl
 
 global g_tool           # the fuzzer this suite built, or 0
 
-# The fuzz_ words of fuzz_stdlib.sl (a strlist).
-[*] -> [* | names:ptr]
+# The fuzz_ words of the file (a strlist).
+[* | file:str] -> [* | names:List(str)]
 word fuzz_words
-    root "tools/l2tests/fuzz_stdlib.sl" path_join file_read assert-true let a n in
+    root 2swap path_join file_read assert-true let a n in
         a n lines strlist_new let ls out in
             ls strlist_len for i in
                 ls i strlist_get "word fuzz_" starts_with? if
@@ -34,15 +34,19 @@ word fuzz_words
 end
 
 @timeout 3600000
-test-each "nothing is found" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
-    let shard in
-        fuzz_words let names in
-            names strlist_len 40 > assert-true
+test-each "nothing is found"
+    ( "tools/l2tests/fuzz_stdlib.sl" 0 ) ( "tools/l2tests/fuzz_stdlib.sl" 1 ) ( "tools/l2tests/fuzz_stdlib.sl" 2 )
+    ( "tools/l2tests/fuzz_stdlib.sl" 3 ) ( "tools/l2tests/fuzz_stdlib.sl" 4 ) ( "tools/l2tests/fuzz_stdlib.sl" 5 )
+    ( "tools/l2tests/fuzz_web.sl" 0 ) ( "tools/l2tests/fuzz_web.sl" 1 ) ( "tools/l2tests/fuzz_web.sl" 2 )
+    ( "tools/l2tests/fuzz_web.sl" 3 ) ( "tools/l2tests/fuzz_web.sl" 4 ) ( "tools/l2tests/fuzz_web.sl" 5 )
+    let file:str shard in
+        file fuzz_words let names in
+            names strlist_len 8 > assert-true
             names strlist_len for i in
                 i 6 % shard == names i strlist_get "L2_STDLIB_FUZZ_WORDS" "" env-str contains? and if
                     names i strlist_get let w wn in
                         root g_tool "l2fuzz" _sup_tool dup strlen _sup_command
-                        "tools/l2tests/fuzz_stdlib.sl" cmd_arg w wn cmd_arg "--leaks" cmd_arg
+                        file cmd_arg w wn cmd_arg "--leaks" cmd_arg
                         "--compiler" cmd_arg compiler-path cmd_arg
                         "--seed" cmd_arg "L2_FUZZ_SEED" "1000" env-str cmd_arg
                         "L2_STDLIB_FUZZ_SECONDS" "" env-str let s sn in

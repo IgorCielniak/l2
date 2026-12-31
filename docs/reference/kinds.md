@@ -63,6 +63,8 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
   found to be 0) is told where a word surely reads or writes there: `@`, `!`, `u8@`, `u8!` and the like, `+!`, `cell@`, `memcpy`,
   `memset`, a struct's field (`warning-address-zero`). A 0 that is passed on is not: `0 free`. Dividing by such a 0 is
   `warning-divide-by-zero`. Where it is meant, `0 as ptr @` and `0 as int /` are not checked.
+- `&total @` of a global reads the code of the word `total`, not its value: `warning-global-code`. A global's name alone is
+  its value's address: `total @`.
 - `!` takes [addr value]. An address stored at a number is told as swapped, with what to write: `0 total !` is `total 0 !` or
   `0 total!`.
 - A text is two cells, so `"abc" puti` prints its length and leaves its address, and `"a" "b" ==` compares an address with a

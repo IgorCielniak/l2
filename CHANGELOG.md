@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - The compiler tells of memory that is freed with another allocator's word (`48 halloc 48 free`), also through the words in between. It is a part of the memory check that is always on.
+- `&total @` and `&total 5 !` of a global are told: `&total` is the address of the word's code (`warning-global-code`).
 - Fixed: lev wrote a new file in the place of a symbolic link and left the link's file as it was; now that one is written. text.sl: `tb_save`, `tb_save_copy`.
 - lev opens files of any size at once, also ones larger than the memory: from 64 MB on (`:set largefile=N`) a file is mapped and read where one looks. Moving, searching, changing and writing work; line numbers are counted while nothing is typed. `{N}%` goes to the line N% down any file. See [docs/tools.md](docs/tools.md#lev-the-editor).
 - file_lines.sl: the lines of a file of any size. text.sl: `tb_open_large`, a text to edit made of such a file. map_guard.sl: a mapped file that is cut shorter does not end the program. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-larger-than-the-memory-file_linessl).

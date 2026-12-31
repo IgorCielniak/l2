@@ -2569,10 +2569,24 @@ end
 [*, op:LogOp | c:int] -> [*]
 word kw-truth kc-part-id K-FLOAT == if 8 0 0 0 kw-warn else drop end end
 
+# `&NAME` of a global given to a word that reads or writes there: that is the
+# address of its code. (1 when it was told.)
+[*, op:LogOp | c:int] -> [* | told:bool]
+word kw-code-of-global
+    let o c in
+        c KC-WORD band 0 == c kc-quote? or c kc-captured or if 0 ret end
+        c kc-word let e:Entry in
+            e.name@ e.name_len@ gv-global? not if 0 ret end
+            o 41 e 0 0 kw-warn 1
+        end
+    end
+end
+
 # What @ and ! are given: an address.
 [*, op:LogOp | c:int] -> [*]
 word kw-address
     let o c in
+        o c kw-code-of-global if ret end
         kx-on @ if c K-PTR 2 kx-used end
         c KC-ZERO band if o 20 0 0 0 kw-warn elif c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end
     end
@@ -2916,7 +2930,8 @@ word kw-args
                                         # (a store's value is told with it)
                                         i n 2 - == if kw-callee-memory 2 == if n i! end end
                                     end
-                                elif v KC-WORD band if o c v kw-code
+                                elif v KC-WORD band if
+                                    i 0 == kw-callee-memory is? [1 | 2] and and-if o v kw-code-of-global end not if o c v kw-code end
                                 elif n 1 == if
                                     v KC-LIT 0xffffff bor band K-STR KC-LIT bor 1 16 shl bor == c.kind@ kc-id K-INT == and if o at 1 + kw-text-given end
                                 end
@@ -4382,6 +4397,11 @@ word kw-tb-message
                     " value of the format, for %" tb-append y tb-byte ", is " tb-append
                     y 's' == if "a text" elif y is? ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] if "a float" elif y 'c' == if "a character" else "a number" end tb-append
                     ", but gets " tb-append x kw-tb-kind
+                [41] =>
+                    x as Entry let e:Entry in e.name@ e.name_len@ fx-source-name end let a n in
+                        "`&" tb-append a n tb-append "` is the address of the code of the word '" tb-append a n tb-append
+                        "': `" tb-append a n tb-append "` alone is the address of the global's value" tb-append
+                    end
                 [22] => o kw-tb-op " divides by 0: the program stops there (`0 as int` is not checked)" tb-append
                 [23] =>
                     o kw-tb-op " takes a number, and this is a text: its length is taken, its address stays on the stack" tb-append
@@ -4561,7 +4581,7 @@ word kw-report
                                         w kw-fix
                                         w.entry@ xi-def-notes
                                         w.what@ 0 == if w.x@ w.y@ std-type-hint end
-                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [_] => w kw-effect? if "effect-wrong" else "kinds" end end end s tb-take str-text w kw-place lint-report
+                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [41] => "global-code" [_] => w kw-effect? if "effect-wrong" else "kinds" end end end s tb-take str-text w kw-place lint-report
                                     end
                                 end
                             end

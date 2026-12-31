@@ -1,0 +1,8 @@
+2 10 pow -> 1 10 shl   (power of two)
+2 80 pow -> 2 80 pow   (no rule)
+x 2 pow -> x dup *   (square)
+x 3 pow -> x 3 pow   (no rule)
+1024
+0
+49
+343

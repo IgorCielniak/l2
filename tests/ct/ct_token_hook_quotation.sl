@@ -45,8 +45,8 @@ word hk2
     "second" mode if ct-parser-consume drop ct-parser-consume drop ct-parser-consume drop "literal" 77 ct-op-emit 1 ret end
     0
 end compile-only
-word on "hk" ct-parser-set-token-hook end compile-only
-word off ct-parser-clear-token-hook end compile-only
+word on "p" ct-lang-create drop "p" "hk" ct-lang-add-token-hook drop "p" ct-lang-activate drop end compile-only
+word off "p" ct-lang-deactivate drop end compile-only
 compile-time on
 word taken `take a "b c" \$d` puti cr end
 word q-skip `skip a b` words-of end compile-only

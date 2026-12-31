@@ -1109,30 +1109,6 @@
   },
   "main": "o.sl"
  },
- "test_ct_packs.GlobalHookTests.test_global_hook_binds_a_candidate#1": {
-  "files": {
-   "p.sl": "import stdlib.sl\nword hook token-lexeme \"gone\" string-equal? end\nword install \"hook\" ct-parser-set-token-hook end\ncompile-time install\nword redefine `word hook drop 0 end` emit end\ncompile-time redefine\nword value 3 gone end\nword stop ct-parser-clear-token-hook ct-parser-clear-token-hook end\ncompile-time stop\nword gone 4 end\nword after gone end\nword main 0 end\n"
-  },
-  "main": "p.sl"
- },
- "test_ct_packs.GlobalHookTests.test_global_hook_rejections#1": {
-  "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\"missing\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
-  },
-  "main": "p.sl"
- },
- "test_ct_packs.GlobalHookTests.test_global_hook_rejections#2": {
-  "files": {
-   "p.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword check\n\"mac\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
-  },
-  "main": "p.sl"
- },
- "test_ct_packs.GlobalHookTests.test_global_hook_rejections#3": {
-  "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\"list-new\" ct-parser-set-token-hook\nend\ncompile-time check\n\nword main 0 end\n"
-  },
-  "main": "p.sl"
- },
  "test_ct_packs.LifecycleTests.test_create_activate_deactivate_remove#1": {
   "files": {
    "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create 1 == static-assert\n\"p\" ct-lang-create 0 == static-assert\n\"p\" ct-lang-exists? static-assert\n\"p\" ct-lang-active? 0 == static-assert\n\"missing\" ct-lang-active? 0 == static-assert\n\"missing\" ct-lang-exists? 0 == static-assert\n\"p\" ct-lang-activate 1 == static-assert\n\"p\" ct-lang-activate 0 == static-assert\n\"p\" ct-lang-active? static-assert\n\"b\" ct-lang-create drop\nct-lang-list dup list-length 2 == static-assert 0 list-get \"b\" string-equal? static-assert\nct-lang-list-active dup list-length 1 == static-assert 0 list-get \"p\" string-equal? static-assert\n\"p\" ct-lang-deactivate 1 == static-assert\n\"p\" ct-lang-deactivate 0 == static-assert\n\"p\" ct-lang-remove 1 == static-assert\n\"p\" ct-lang-remove 0 == static-assert\n\"missing\" ct-lang-status 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"

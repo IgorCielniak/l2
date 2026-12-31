@@ -1831,7 +1831,7 @@ end
 # rw-save's copy: the cells, then the rules, the token hooks, the packs and
 # each definition's pack.
 struct RulesCopy
-    field cells int 11      # rw-cell's
+    field cells int 8      # rw-cell's
     field npacks int
     field ndefs int         # 0 without packs
     field prev RulesCopy*   # rw-classify's copy before it (rw-copies)

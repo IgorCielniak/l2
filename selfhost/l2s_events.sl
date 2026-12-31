@@ -2087,7 +2087,6 @@ word ct-builtin-id
         ["ct-lang-set-token-hook-priority"] => 228 ["ct-lang-set-token-hook-enabled"] => 229
         ["ct-lang-set-resource-priority"] => 230 ["ct-lang-get-resource-priority"] => 231
         ["ct-lang-unregister-resource"] => 232 ["ct-lang-remove"] => 233 ["ct-lang-active?"] => 234
-        ["ct-parser-set-token-hook"] => 235 ["ct-parser-clear-token-hook"] => 236
         ["ct-output-append-text-preamble"] => 237 ["ct-output-set-text-preamble"] => 238
          ["ct-output-set-data"] => 240
          ["ct-output-set-bss"] => 242
@@ -5323,8 +5322,6 @@ word ct-builtin
         [232] => b-res-unregister
         [233] => b-lang-remove
         [234] => "ct-lang-active?" "pack name" cpop-pack-name lang-find dup if pack-active? end cpush-int
-        [235] => b-set-token-hook
-        [236] => rw-hook-changed tok-hook 0 !
         [237] => ct-pre ct-pre-n ct-output-line
         [238] => out-gen out-gen @ 1 + ! ct-pre-n out-pre-floor @ ! ct-pre ct-pre-n "ct-output-set-text-preamble" ct-output-lines
         [240] => out-gen out-gen @ 1 + ! ct-data-n out-data-floor @ ! ct-data ct-data-n "ct-output-set-data" ct-output-lines

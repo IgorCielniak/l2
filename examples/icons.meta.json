@@ -1,0 +1,4 @@
+{
+  "description": "a handler that repairs an error of the compiler: an unknown word `icon.NAME` is looked up in a table, defined, and the compiler tries again",
+  "run_example": true
+}

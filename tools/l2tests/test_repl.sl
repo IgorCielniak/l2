@@ -258,9 +258,16 @@ end
 test "a body read later has its definition's token hook"
     "word hk dup token-lexeme \"zz\" string-equal? if drop \"literal\" 5 ct-op-emit 1 else drop 0 end end compile-only
 word hk9 dup token-lexeme \"zz\" string-equal? if drop \"literal\" 9 ct-op-emit 1 else drop 0 end end compile-only
-word on \"hk\" ct-parser-set-token-hook end compile-only
-word on9 \"hk9\" ct-parser-set-token-hook end compile-only
-word off ct-parser-clear-token-hook end compile-only
+word hooked
+    let h in
+        h ct-lang-exists? not if h ct-lang-create drop h h ct-lang-add-token-hook drop end
+        h ct-lang-activate drop
+    end
+end compile-only
+word unhook dup ct-lang-exists? if ct-lang-deactivate drop else drop end end compile-only
+word on \"hk\" hooked end compile-only
+word on9 \"hk\" unhook \"hk9\" hooked end compile-only
+word off \"hk\" unhook \"hk9\" unhook end compile-only
 compile-time on
 inline word f zz 1 + end
 word g zz 2 + end

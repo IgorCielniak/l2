@@ -117,14 +117,6 @@ here.
   ```
   CT puti cr   # prints 1 at compile time and 0 at runtime
   ```
-- `ct-parser-set-token-hook` `[* | name:any] -> [*]` (compile-only)\
-  Install the global token hook: bind the name's selected word
-  (not a macro, not a built-in-only name). Each Token the
-  parser reads is passed to the hook as `token -- handled?`;
-  nonzero consumes the Token. Language packs add more hooks
-  with `ct-lang-add-token-hook` ([Language packs](#language-packs)).
-- `ct-parser-clear-token-hook` `[*] -> [*]` (compile-only)\
-  Remove the global token hook (pack hooks stay).
 
 ## Compiler events
 
@@ -320,6 +312,7 @@ after 20 unresolved errors, and recovered attempts do not count.
 
 To supply missing definitions, a handler calls
 `ct-def-register-source` (see [Definitions](#definitions)) before resuming.
+[examples/icons.sl](../../examples/icons.sl) makes the words it uses this way.
 
 - `ct-recovery-get-retry-limit` `[*] -> [* | limit:any]`\
   `ct-recovery-set-retry-limit` `[* | limit:any] -> [* | previous:any]`\
@@ -642,7 +635,8 @@ capture). Everything is validated at registration.
 
 A guard is a CT word `payload -- applies?` called when its rule
 matches; payload has stage, handle, rule, start, end, pattern,
-replacement, and captures. 0 skips the rule.
+replacement, and captures. 0 skips the rule. See
+[examples/powers.sl](../../examples/powers.sl).
 
 - `ct-rewrite-set-pipeline-active` `[*, stage:any, pipeline:any | bool] -> [*]`\
   `ct-rewrite-list-active-pipelines` `[* | stage:any] -> [* | pipelines:any]`\
@@ -1573,6 +1567,8 @@ A pack owns token hooks, word and macro candidates, and rewrite
 rules. They take part in parsing only while the pack is active;
 registering does not activate. Pack names are exact strings; an
 unknown pack is an error except for the queries noted below.
+[examples/timetable.sl](../../examples/timetable.sl) makes `9:30` and `45min` numbers with one.
+A hook that belongs to no language is a pack of its own.
 
 - `ct-lang-create` `[* | name:any] -> [* | created:any]`\
   `ct-lang-remove` `[* | name:any] -> [* | removed:any]`\

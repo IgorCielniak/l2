@@ -28,6 +28,7 @@ word main
             i 2 - a!
             &a q i 2 - way-of say
         end
+        q 16 free
     end
     0
 end

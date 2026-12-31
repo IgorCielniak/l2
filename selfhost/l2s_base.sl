@@ -1228,8 +1228,6 @@ inline :asm hk-next { lea rax, [rel l2s_vars + 0x4d0] } ;
 [*] -> [* | p:ptr:rax]
 inline :asm hk-sp { lea rax, [rel l2s_vars + 0x4d8] } ;        # the hooks being run,
 [*] -> [* | p:ptr:rax]
-inline :asm tok-hook { lea rax, [rel l2s_vars + 0x4e0] } ;     # ct-parser-set-token-hook's word (0: none)
-[*] -> [* | p:ptr:rax]
 inline :asm ct-calls { lea rax, [rel l2s_vars + 0x4e8] } ;     # compile-time words running, nested
 [*] -> [* | p:ptr:rax]
 inline :asm lab-n { lea rax, [rel l2s_vars + 0x4f0] } ;        # the definition's labels and gotos

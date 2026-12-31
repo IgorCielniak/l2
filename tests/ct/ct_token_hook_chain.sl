@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# The ct-parser-set-token-hook hook is in one chain with the packs' hooks
+# The hooks of all packs are in one chain
 # (higher priority first, later registration first), before keywords and
 # grammar rewrites; a hook can take a quotation's backticks.
 word gh
@@ -16,7 +16,9 @@ compile-only
 word setup
     "p" ct-lang-create drop
     "p" "ph" ct-lang-add-token-hook drop
-    "gh" ct-parser-set-token-hook
+    "q" ct-lang-create drop
+    "q" "gh" ct-lang-add-token-hook drop
+    "q" ct-lang-activate drop
     "p" "ph2" ct-lang-add-token-hook drop
     "p" ct-lang-activate drop
     list-new "zz" list-append list-new "7" list-append "grammar" nil ct-rewrite-add drop

@@ -217,27 +217,6 @@ word snippets-8
     "ct-output-set-bss" "" "list-new \"y: resq 1\" list-append ct-output-set-bss 1 puti cr" snip
 end
 
-# Adds the snippets of: token hook.
-[*] -> [*]
-word snippets-9
-    "ct-parser-set-token-hook" "
-word hook token-lexeme \"skipme\" string-equal? end
-compile-only
-word install \"hook\" ct-parser-set-token-hook end
-immediate compile-only
-word remove ct-parser-clear-token-hook end
-immediate compile-only
-" "install skipme 5 remove puti cr" snip
-    "ct-parser-clear-token-hook" "
-word hook token-lexeme \"skipme\" string-equal? end
-compile-only
-word install \"hook\" ct-parser-set-token-hook end
-immediate compile-only
-word remove ct-parser-clear-token-hook end
-immediate compile-only
-" "install remove 6 puti cr" snip
-end
-
 # Adds the snippets of: quotations and Syntax values.
 [*] -> [*]
 word snippets-10
@@ -527,9 +506,9 @@ word hook_probe
   else drop 0 end
 end
 compile-only
-word install_hook \"hook_probe\" ct-parser-set-token-hook end
+word install_hook \"hf\" ct-lang-create drop \"hf\" \"hook_probe\" ct-lang-add-token-hook drop \"hf\" ct-lang-activate drop end
 compile-time install_hook
-" str_cat "hook_trigger drop ct-parser-clear-token-hook" snip
+" str_cat "hook_trigger drop" snip
     "expansion-frame-call-site" frame-prelude "
 macro site_macro `inspect_site frame_target` emit ;
 " str_cat "site_macro drop" snip
@@ -1126,7 +1105,7 @@ end
 # Fills the table: every snippet, in order.
 [*] -> [*]
 word snippets
-    snippets-1 snippets-2 snippets-3 snippets-4 snippets-5 snippets-6 snippets-7 snippets-8 snippets-9 snippets-10 snippets-11 snippets-12 snippets-13 snippets-14 snippets-15 snippets-16 snippets-17 snippets-18 snippets-19 snippets-20 snippets-21 snippets-22 snippets-23 snippets-24 snippets-25 snippets-26 snippets-27 snippets-28 snippets-29 snippets-30 snippets-31
+    snippets-1 snippets-2 snippets-3 snippets-4 snippets-5 snippets-6 snippets-7 snippets-8 snippets-10 snippets-11 snippets-12 snippets-13 snippets-14 snippets-15 snippets-16 snippets-17 snippets-18 snippets-19 snippets-20 snippets-21 snippets-22 snippets-23 snippets-24 snippets-25 snippets-26 snippets-27 snippets-28 snippets-29 snippets-30 snippets-31
 end
 
 # The snippets as three lists of the same length (filled once).

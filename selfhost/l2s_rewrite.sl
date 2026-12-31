@@ -1874,7 +1874,7 @@ word rewrite-in?
         end
         tw-restore
     end
-    hk-n @ tok-hook @ or if
+    hk-n @ if
         run-hooks if
             1 ret
         end
@@ -2029,11 +2029,11 @@ endif
 word rw-cell
     match
         [0] => rw-nrules [1] => rw-nrules 8 + [2] => rw-total [3] => rw-pipes [4] => rw-pipes 8 +
-        [5] => rw-max [6] => rw-loopdet [7] => hk-n [8] => tok-hook [9] => tg-id [_] => tg-bound
+        [5] => rw-max [6] => rw-loopdet [_] => hk-n
     end
 end
 
-# A copy of the rules, token hooks and packs in force: the cells (11), the
+# A copy of the rules, token hooks and packs in force: the cells (8), the
 # packs' number and the definitions' (0 without packs), then of each rule its
 # address, priority, whether it is enabled, its pipeline and guard, the hooks'
 # table, of each pack whether it is active and was removed, and the pack of

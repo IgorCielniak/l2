@@ -853,16 +853,6 @@ inline :asm bq-open { lea rax, [rel l2s_vars + 0x3878] } ;   # the token is an u
 [*] -> [* | p:ptr:rax]
 inline :asm bq-noalt { lea rax, [rel l2s_vars + 0x3880] } ;   # an unclosed quotation is the error (no hook took its backtick)
 [*] -> [* | p:ptr:rax]
-inline :asm tg-ent { lea rax, [rel l2s_vars + 0x3888] } ;   # the ct-parser-set-token-hook hook's entry in the hook chain
-[*] -> [* | p:ptr:rax]
-inline :asm tg-id { lea rax, [rel l2s_vars + 0x3890] } ;   # its id (its place among the packs' hooks)
-[*] -> [* | p:ptr:rax]
-inline :asm tg-at { lea rax, [rel l2s_vars + 0x3898] } ;   # its index in the chain being run (-1: none)
-[*] -> [* | p:ptr:rax]
-inline :asm tg-bound { lea rax, [rel l2s_vars + 0x38a0] } ;   # the definition the ct-parser-set-token-hook hook runs
-[*] -> [* | p:ptr:rax]
-inline :asm hc-ent { lea rax, [rel l2s_vars + 0x38a8] } ;   # the definition hook-call runs next (0: the name's)
-[*] -> [* | p:ptr:rax]
 inline :asm ptr-reread { lea rax, [rel l2s_vars + 0x37e8] } ;   # an immediate word's address taken: read again as a runtime word
 
 # Text compiled after the input (see compile-tail).
@@ -1536,9 +1526,6 @@ end
 # A token hook would run.
 [*] -> [* | bool]
 word hooks-live?
-    tok-hook @ if
-        1 ret
-    end
     0
     let i in
         while i hk-n @ < do
@@ -1718,7 +1705,7 @@ end
 word hook-call
     ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ tok @ tok-len @ tok-line @
     let h ofl osp oeb oargs odir ot otl otline in
-        hc-ent @ dup if hc-ent 0 ! else drop h str-text hook-target end
+        h str-text hook-target
         dup 0 == if
             drop
             ct-tb-n @
@@ -1825,34 +1812,6 @@ word run-hooks
                 1 i+!
             end
         end
-        # (the ct-parser-set-token-hook one: in the chain by its
-        # registration)
-        tok-hook @ if
-            tg-ent @ 0 == if Hook.size zero-pages tg-ent swap ! end
-            tg-ent @
-            let k:Hook in
-                tg-id @ k.id! tok-hook @ k.handler! 0 k.priority!
-                n
-                let j in
-                    while j 0 > and-if k base j 1 - 8 * + @ hook-before? end do
-                        base j 8 * + base j 1 - 8 * + @ !
-                        -1 j+!
-                    end
-                    base j 8 * + k !
-                end
-                1 n+!
-                # (its place, marked for the message of an unknown one)
-                0
-                let i in
-                    while i n < do
-                        base i 8 * + @ k == if tg-at i ! end
-                        1 i+!
-                    end
-                end
-            end
-        else
-            tg-at -1 !
-        end
         # (the handlers are taken now: hooks may change the packs)
         0
         let i in
@@ -1865,24 +1824,6 @@ word run-hooks
         0
         let i in
             while i n < do
-                i tg-at @ == if
-                    # (the definition it was bound to; one unregistered since:
-                    # skipped)
-                    tg-bound @ if
-                        tg-bound @ own-of @ -1 == if
-                            1 i+! continue
-                        end
-                        hc-ent tg-bound @ !
-                    end
-                    hc-ent @ 0 == base i 8 * + @ str-text hook-target 0 == and if
-                        ct-tb-n @
-                        let s in
-                            "[token-hook-handler-invalid] unknown token hook '" tb-append
-                            base i 8 * + @ str-text tb-append "'" tb-append
-                            s tb-take str-text rw-error
-                        end
-                    end
-                end
                 base i 8 * + @ hook-call if
                     hk-sp base !
                     1 ret
@@ -2149,43 +2090,6 @@ word b-lang-remove
         end
         1 p.removed!
         1 cpush-int
-    end
-end
-
-[*] -> [*]
-word b-set-token-hook
-    cpop over 1 != or-if dup @ 0 == end if
-        over over "[token-hook-handler-invalid] ct-parser-set-token-hook: handler name must be a nonempty string" 1 type-fail
-    end
-    nip
-    let h in
-        h str-text find-name
-        let e in
-            e 0 == if
-                ct-tb-n @
-                let s in
-                    "[token-hook-handler-invalid] ct-parser-set-token-hook: '" tb-append h str-text tb-append
-                    "' is not defined; a hook needs a word definition" tb-append
-                    s tb-take str-text rw-error
-                end
-            end
-            e Entry.kind@ 5 == e Entry.flags@ 2 band 0 != or if
-                ct-tb-n @
-                let s in
-                    "[token-hook-handler-invalid] ct-parser-set-token-hook: '" tb-append h str-text tb-append
-                    "' is a macro, not an ordinary word" tb-append
-                    s tb-take str-text rw-error
-                end
-            end
-            # (the definition it names now: a later one of the name is
-            # not it) (after the copy kept of the hooks as they were, which
-            # has it)
-            rw-hook-changed
-            tg-bound e !
-        end
-        tok-hook h !
-        # (a registration of its own, after those before it)
-        hk-next hk-next @ 1 + ! tg-id hk-next @ !
     end
 end
 

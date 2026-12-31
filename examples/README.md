@@ -21,6 +21,9 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [minigrep.sl](minigrep.sl) | a grep (`-i -n -c -v -o`) with `regex.sl` and `argparse.sl`; without arguments it runs sample command lines |
 | [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
 | [state_machine.sl](state_machine.sl) | compile-time metaprogramming: a `machine ... end` DSL whose transition tables are computed while compiling |
+| [timetable.sl](timetable.sl) | tokens of your own: `9:30` and `45min` as numbers, by a language pack (a token hook, a macro and a rewrite rule) that is switched on and off |
+| [powers.sl](powers.sl) | rewrite rules that write better code for some uses of a word, with a guard that may refuse and priorities; a dry run shows what they do |
+| [icons.sl](icons.sl) | an error of the compiler repaired by the program: `icon.heart` is defined when it is first used, from a table |
 | [kvstore.sl](kvstore.sl) | a key-value store (`set`, `get`, `del`, `list`) kept in a file that is always whole, with a journal of the changes: a crash loses nothing |
 | [on_failure.sl](on_failure.sl) | cleaning up only when something fails (`defer on-failure`): two files both open or neither, a struct with several allocations, a file written whole or not at all |
 | [mapped_dict.sl](mapped_dict.sl) | a dictionary in a file that is mapped and searched without loading it: a tree with relative pointers (`relptr.sl`); with an argument it prints how long each step takes |

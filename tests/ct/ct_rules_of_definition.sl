@@ -6,9 +6,17 @@ import stdlib.sl
 # (a hook that gives an operation, not a token)
 word hk dup token-lexeme "zz" string-equal? if drop "literal" 5 ct-op-emit 1 else drop 0 end end compile-only
 word hk9 dup token-lexeme "zz" string-equal? if drop "literal" 9 ct-op-emit 1 else drop 0 end end compile-only
-word on "hk" ct-parser-set-token-hook end compile-only
-word on9 "hk9" ct-parser-set-token-hook end compile-only
-word off ct-parser-clear-token-hook end compile-only
+# (a pack for each hook)
+word hooked
+    let h in
+        h ct-lang-exists? not if h ct-lang-create drop h h ct-lang-add-token-hook drop end
+        h ct-lang-activate drop
+    end
+end compile-only
+word unhook dup ct-lang-exists? if ct-lang-deactivate drop else drop end end compile-only
+word on "hk" hooked end compile-only
+word on9 "hk" unhook "hk9" hooked end compile-only
+word off "hk" unhook "hk9" unhook end compile-only
 
 # The number, read next.
 [* | n:int] -> [*]

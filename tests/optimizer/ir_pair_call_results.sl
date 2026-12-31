@@ -38,6 +38,7 @@ word main
     let p in
         p 3.0 5.0 both-up fputln p show
         p 3.0 5.0 both-down fputln p show
+        p 16 free
     end
     0
 end

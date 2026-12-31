@@ -392,8 +392,8 @@ word verify_ct_word_inventory_coverage
   "ct-rewrite-rule-get-pipeline" ct-def-exists? static-assert
   "ct-rewrite-rule-set-guard" ct-def-exists? static-assert
   "ct-rewrite-rule-get-guard" ct-def-exists? static-assert
-  "ct-parser-set-token-hook" ct-def-exists? static-assert
-  "ct-parser-clear-token-hook" ct-def-exists? static-assert
+  "ct-parser-set-token-hook" ct-def-exists? 0 == static-assert
+  "ct-parser-clear-token-hook" ct-def-exists? 0 == static-assert
   "ct-lang-list-active" ct-def-exists? static-assert
   "ct-lang-get-meta" ct-def-exists? static-assert
   "ct-lang-set-meta" ct-def-exists? static-assert

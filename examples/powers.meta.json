@@ -1,0 +1,4 @@
+{
+  "description": "rewrite rules with a guard and priorities, and what they do to some code shown by a dry run",
+  "run_example": true
+}

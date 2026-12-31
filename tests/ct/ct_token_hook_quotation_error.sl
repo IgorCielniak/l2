@@ -7,6 +7,6 @@ word hk
     end
     0
 end compile-only
-word on "hk" ct-parser-set-token-hook end compile-only
+word on "p" ct-lang-create drop "p" "hk" ct-lang-add-token-hook drop "p" ct-lang-activate drop end compile-only
 compile-time on
 word main `a b` 0 end

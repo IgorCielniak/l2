@@ -21646,6 +21646,13 @@ word ir_unroll_exit
             args.data@ i 3 shl + @ dup 0 >= if marks + 1 u8! else drop end
             1 i+!
         end
+        # (a constant is read anywhere, also where this way out does not lead)
+        0 i!
+        while i b.blocks@ bi IrBlock.[] IrBlock.insns.len@ u< do
+            b.blocks@ bi IrBlock.[] IrBlock.insns.data@ i 3 shl + @
+            dup b.values.data@ swap IrValue.[] IrValue.kind@ 0 == if marks + 0 u8! else drop end
+            1 i+!
+        end
         # (the loop's: its parameters, its values)
         b.blocks@ bi IrBlock.[] IrBlock.params.addr w marks ir_add_marked
         b.blocks@ bi IrBlock.[] IrBlock.insns.addr w marks ir_add_marked

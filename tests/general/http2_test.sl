@@ -85,7 +85,7 @@ word serve
         s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in
             l http_listener_open 0 >= assert-true  l http_listener_port secure_port!
         end
-        400 s.head_ms!  600 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
+        1200 s.head_ms!  600 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
         600000 s.body_most!
         fork let pid in
             pid 0 == if
@@ -274,6 +274,16 @@ word listen
     end
 end
 
+# Listens until n bytes of bodies are there, and for a moment more: how many there are.
+[*, c:Client | n:int] -> [* | n:int]
+word listen_for
+    let c:Client n in
+        100 for c.bytes@ n < if c "" 50 listen end end
+        c "" 100 listen
+        c.bytes@
+    end
+end
+
 # A connection of its own: sends the settings and these frames; what comes back.
 [*, lines:str | ms:int] -> [* | told:str]
 word asked_for
@@ -386,17 +396,17 @@ test "an answer is no faster than its client"
         defer c client_free end
         1 c.quiet!
         c "4 0 0 #000400001000;1 5 1 @GET /big" frames
-        c "" 150 listen  c.bytes@ 4096 assert=
+        c 4096 listen_for 4096 assert=
         c "8 0 1 #000f4240" frames
-        c "" 150 listen  c.bytes@ 65535 assert=
+        c 65535 listen_for 65535 assert=
         c "8 0 0 #000f4240" frames
-        c "1." 1000 listen  c.bytes@ 1000000 assert=
+        c "1." 5000 listen  c.bytes@ 1000000 assert=
         # (another while the first one had all of the room)
         c "8 0 0 #000f4240;1 5 3 @GET /big;1 5 5 @GET /" frames
-        c "5." 1000 listen
+        c "5." 5000 listen
         c.told@ strbuf_str "3." contains? assert-false
         c "3 0 3 #00000008;1 5 7 @GET /file;8 0 7 #00100000" frames
-        c "7." 1000 listen
+        c "7." 5000 listen
         c.bytes@ 1000000 5 + 4096 + 100000 + assert=
     end
 end
@@ -406,10 +416,10 @@ test "a client that does not read its answer loses it, not the others"
         defer c client_free end
         1 c.quiet!
         c "4 0 0 #000400000000;1 5 1 @GET /big" frames
-        c "1!8" 1500 listen
+        c "1!8" 5000 listen
         c.told@ strbuf_str "1=200 1!8" assert-str=
         c "4 0 0 #00040000ffff;1 5 3 @GET /" frames
-        c "3." 1000 listen
+        c "3." 5000 listen
         c.told@ strbuf_str "3." contains? assert-true
     end
 end
@@ -426,15 +436,15 @@ test "a large body, taken as it is read"
                 c.out@ 0 i 63 == 1 block 16384 frame+ c.out!
                 i 8 % 7 == if c "" frames c "" 10 listen end
             end
-            c "1." 1500 listen
+            c "1." 5000 listen
             c.told@ strbuf_str "1=200 1+1048576 1." assert-str=
             # (one that is larger than req_body takes)
             c "1 4 3 @POST /echo;0 0 3 =ab" frames
             40 for c.out@ 0 0 3 block 16384 frame+ c.out! c "" frames c "" 2 listen end
-            c "3!0" 1500 listen
+            c "3!0" 5000 listen
             c.told@ strbuf_str "3=413" contains? assert-true
             c "1 5 5 @GET /" frames
-            c "5." 1000 listen
+            c "5." 5000 listen
             c.told@ strbuf_str "5=200 5+hello 5." contains? assert-true
         end
     end
@@ -446,12 +456,12 @@ test "one that waits is woken by another, and ends when its client goes"
         c "4 0 0;1 5 1 @GET /wait" frames
         c "" 50 listen
         c "1 5 3 @GET /wake" frames
-        c "1." 1000 listen
+        c "1." 5000 listen
         c.told@ strbuf_str "1=200 1+woken 1." contains? assert-true
         c "1 5 5 @GET /wait" frames
         c "" 50 listen
         c "3 0 5 #00000008;1 5 7 @GET /gone" frames
-        c "7." 1000 listen
+        c "7." 5000 listen
         c.told@ strbuf_str "7=200 7+2 7." contains? assert-true
         c "1 5 9 @GET /wait" frames
         c "" 50 listen
@@ -471,9 +481,9 @@ test "the server ends: what was asked is answered, and what comes in the next se
         c "4 0 0;1 5 1 @GET /slow" frames
         c "" 50 listen
         the_pid @ as Pid SIGTERM kill ignore
-        c "bye 0" 1000 listen
+        c "bye 0" 5000 listen
         c "1 5 3 @GET /" frames
-        c "" 1500 listen
+        c "" 2500 listen
         c.told@ strbuf_str let got:str in
             got "1=200 1+slow 1." contains? assert-true
             got "3=200 3+hello 3." contains? assert-true

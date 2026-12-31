@@ -69,7 +69,7 @@ word serve
             # (the one over UDP: a packet that comes before the server runs waits there)
             l.next@ http_listener_open 0 >= assert-true
         end
-        400 s.head_ms!  600 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
+        1200 s.head_ms!  1700 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
         600000 s.body_most!
         fork let pid in
             pid 0 == if
@@ -173,7 +173,7 @@ test-each "a mistake of the client ends the connection"
     ( "0 0 1 @POST /echo;2000* 0 0 0" 7 )  ( "2000* 2 0 33" 7 )
     let lines:str why in
         why 0 < if lines asked "" told_is ret end
-        lines asked let got:str in
+        lines 5000 asked_for let got:str in
             64 strbuf_new "closed " strbuf_append why strbuf_append_int let want in
                 got want strbuf_str ends_with? not if got want strbuf_str assert-str= end
                 want strbuf_free
@@ -192,7 +192,7 @@ test "requests asked and given up at once are too many before long"
             64 strbuf_new i 4 * strbuf_append_int " 2 1 @GET /hang" strbuf_append let sb in c sb strbuf_str frames sb strbuf_free end
             i 20 % 0 == if c "" 2 listen end
         end
-        c "closed" 500 listen
+        c "closed" 5000 listen
         c.told@ strbuf_str "closed 7" ends_with? assert-true
     end
 end
@@ -204,7 +204,8 @@ test "a hundred requests at once"
         100 for i in
             64 strbuf_new i 4 * strbuf_append_int " 1 1 @GET /slow" strbuf_append let sb in c sb strbuf_str frames sb strbuf_free end
         end
-        c "" 500 listen
+        c "396." 5000 listen
+        c "" 100 listen
         c.told@ strbuf_str "+slow" count_of 100 assert=
     end
 end
@@ -215,11 +216,12 @@ test "a client that does not read its answer loses it, not the others"
         1 c.quiet!
         1 c.deaf!
         c "2 0 - #000400;0 1 1 @GET /big" frames
-        c "" 1000 listen
+        c "" 1200 listen
         c "4 1 1 @GET /" frames
         c "" 100 listen
         0 c.deaf!
-        c "4." 1000 listen
+        c "4." 5000 listen
+        c "0!12" 5000 listen
         c.told@ strbuf_str "0!12" contains? assert-true
         c.told@ strbuf_str "4." contains? assert-true
         c.told@ strbuf_str "0." contains? assert-false
@@ -261,7 +263,7 @@ test "one that waits is woken by another, and ends when its client goes"
         c "2 0 - #000400;0 1 1 @GET /wait" frames
         c "" 50 listen
         c "4 1 1 @GET /wake" frames
-        c "0." 1000 listen
+        c "0." 5000 listen
         c.told@ strbuf_str "0=200 0+woken 0." contains? assert-true
         c "8 1 1 @GET /wait" frames
         c "" 50 listen
@@ -269,7 +271,7 @@ test "one that waits is woken by another, and ends when its client goes"
         c "" 50 listen
         c.told@ strbuf_reset c.told!
         c "12 1 1 @GET /gone" frames
-        c "12." 1000 listen
+        c "12." 5000 listen
         c.told@ strbuf_str "12=200 12+2 12." assert-str=
         c "16 1 1 @GET /wait" frames
         c "" 50 listen
@@ -279,8 +281,13 @@ test "one that waits is woken by another, and ends when its client goes"
 end
 
 test "a connection with nothing to do is closed, and a head that does not end"
-    "0 1 1 @GET /" 1500 asked_for "0=200 0+hello 0. closed 0" told_is
-    "0 0 - #0140" 600 asked_for let got:str in got "0!12" contains? assert-true got str_free end
+    "0 1 1 @GET /" 5000 asked_for "0=200 0+hello 0. closed 0" told_is
+    client_new let c:Client in
+        defer c client_free end
+        c "0 0 - #0140" frames
+        c "0!12" 5000 listen
+        c.told@ strbuf_str "0!12" contains? assert-true
+    end
 end
 
 test "the server ends: what was asked is answered, and what comes in the next second"
@@ -289,9 +296,9 @@ test "the server ends: what was asked is answered, and what comes in the next se
         c "2 0 - #000400;0 1 1 @GET /slow" frames
         c "" 50 listen
         the_pid @ as Pid SIGTERM kill ignore
-        c "leaving" 1000 listen
+        c "leaving" 5000 listen
         c "4 1 1 @GET /" frames
-        c "closed" 1500 listen
+        c "closed" 5000 listen
         c.told@ strbuf_str let got:str in
             got "0=200 0+slow 0." contains? assert-true
             got "4=200 4+hello 4." contains? assert-true

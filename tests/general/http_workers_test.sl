@@ -41,7 +41,11 @@ word hears let text:str in text "hello" streq text.len HTTP_TELL_MOST >= or if t
 # What goes on beside the requests, in every worker.
 global rounds
 [*] -> [*]
-word beside q( begin 10 async_sleep_ms rounds @ 1 + rounds! again ) task_start end
+word beside up q( begin 10 async_sleep_ms rounds @ 1 + rounds! again ) task_start end
+
+# A worker is there: a byte more in a file beside that of what it says.
+[*] -> [*]
+word up 3 arg ".up" str_cat let name:str in name "x" file_append drop name str_free end end
 
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
@@ -142,6 +146,19 @@ word ended
     the_pid @ as Pid wait_code
 end
 
+# Until so many workers are there: before that, one more of the first ones would read what
+# the file says by then.
+[* | n:int] -> [*]
+word are_up
+    file ".up" str_cat let n name:str in
+        500 for
+            name file_read if let text:str in text.len text str_free end else 2drop 0 end n >= if break end
+            20 sleep_ms
+        end
+        name str_free
+    end
+end
+
 suite "http workers"
 
 test "all of them answer, and one that dies is replaced"
@@ -218,6 +235,7 @@ end
 test "new ones that do not start leave the old ones"
     "2" begin_server
     "/" "one" comes_to assert-true
+    2 are_up
     "bad" file_says
     SIGHUP send
     300 sleep_ms

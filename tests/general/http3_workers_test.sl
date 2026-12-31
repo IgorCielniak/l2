@@ -27,6 +27,10 @@ word answer
     end
 end
 
+# A worker is there: a byte more in a file beside that of what it says.
+[*] -> [*]
+word up 3 arg ".up" str_cat let name:str in name "x" file_append drop name str_free end end
+
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
 word serve
@@ -34,7 +38,7 @@ word serve
     told @ as ptr told_len @ "bad" starts_with? if 4 ret end
     http_server_new tls_server_ctx let s:HttpServer ctx in
         ctx "localhost" tls_ctx_self_signed drop
-        s http3_serve
+        s http3_serve  &up s.ready!
         s "127.0.0.1" 2 arg parse_int drop ctx &answer https_listen_ctx drop
         s 4 arg parse_int drop http_run_workers
     end
@@ -112,6 +116,19 @@ word begun
     "0+one 0." comes_to assert-true
 end
 
+# Until so many workers are there: before that, one more of the first ones would read what
+# the file says by then.
+[* | n:int] -> [*]
+word are_up
+    file ".up" str_cat let n name:str in
+        500 for
+            name file_read if let text:str in text.len text str_free end else 2drop 0 end n >= if break end
+            20 sleep_ms
+        end
+        name str_free
+    end
+end
+
 suite "http/3 workers"
 
 test "new workers take the place of those that still answer"
@@ -151,6 +168,7 @@ end
 test "when the new ones do not start the old ones go on"
     "2" begin_server
     begun
+    2 are_up
     "bad" file_says
     SIGHUP send
     300 sleep_ms

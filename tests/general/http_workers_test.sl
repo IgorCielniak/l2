@@ -21,6 +21,7 @@ word answer
             path "/slow" streq if 500 async_sleep_ms x "slow" resp_write ret end
             path "/say" streq if "hello" http_tell x "said" resp_write ret end
             path "/heard" streq if x resp_buffer getpid as int strbuf_append_int ' ' strbuf_append_char heard @ strbuf_append_int drop ret end
+            path "/rounds" streq if 50 async_sleep_ms x rounds @ 2 > if "many" else "none" end resp_write ret end
             path "/crash" streq if getpid SIGKILL kill ignore end
             404 http_refuse
         end
@@ -30,6 +31,11 @@ end
 [*, text:ptr | n:int] -> [*]
 word hears let text:str in text "hello" streq if text.len heard+! end end end
 
+# What goes on beside the requests, in every worker.
+global rounds
+[*] -> [*]
+word beside q( begin 10 async_sleep_ms rounds @ 1 + rounds! again ) task_start end
+
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
 word serve
@@ -38,6 +44,7 @@ word serve
     http_server_new let s:HttpServer in
         s "127.0.0.1" 2 arg parse_int drop &answer http_listen
         s &hears HttpServer.told!
+        &beside s.ready!
         s 4 arg parse_int drop http_run_workers
     end
 end
@@ -159,6 +166,13 @@ test "what one says all are told"
         end
         third 0 > assert-true
     end
+    ended 0 assert=
+end
+
+test "a task of the program's own goes on in each of them"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    6 for "/rounds" ask "many" assert-str= end
     ended 0 assert=
 end
 

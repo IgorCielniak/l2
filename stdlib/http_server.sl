@@ -96,7 +96,8 @@ struct HttpServer
     field stop_ms i64           # for the open answers when the server ends (30 s)
     field on_error ptr(HttpExchange int -> )    # makes the page for a status
     field log ptr(HttpExchange -> )             # called when an answer is out
-    field ready ptr( -> )       # called once the server takes requests
+    field ready ptr( -> )       # called once the server takes requests; a task_start in it
+                                # starts what goes on beside them, until the server ends
     field told ptr(ptr int -> ) # called for what http_tell says (its text)
     field tell ptr(ptr int -> ) # http_workers.sl's: says it to the other processes
     # the server's own

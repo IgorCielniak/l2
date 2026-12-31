@@ -77,6 +77,7 @@ global __hw_master
 global __hw_user
 global __hw_user_len
 global __hw_ready
+global __hw_own_ready          # the program's HttpServer.ready
 global __hw_line
 
 [*] -> [* | m:__Master]
@@ -160,6 +161,7 @@ word __hw_tell_ready
     q( __hw_hear ) task_start
     1 let one in __hw_ready @ as Fd &one 1 syscall.write drop end
     __hw_ready @ as Fd close ignore
+    __hw_own_ready @ as ptr let own in own if own call end end
 end
 
 # The next number of a text "12 13 ...", and what is behind it.
@@ -186,7 +188,7 @@ word __hw_work
         end
         # (it goes when the one that watches is gone: PR_SET_PDEATHSIG)
         1 SIGTERM 0 0 0 syscall.prctl drop
-        &__hw_tell_ready s.ready!
+        s.ready@ __hw_own_ready! &__hw_tell_ready s.ready!
         s http_run
     end
 end

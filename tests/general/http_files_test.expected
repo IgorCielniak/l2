@@ -1,0 +1,54 @@
+TAP version 13
+ok 1 - files/a small file
+ok 2 - files/is not there ("/nothing")
+ok 3 - files/is not there ("/.hidden")
+ok 4 - files/is not there ("/sub/.git/config")
+ok 5 - files/is not there ("/out")
+ok 6 - files/is not there ("//small.txt")
+ok 7 - files/is not there ("/sub//index.html")
+ok 8 - files/is not there ("/small.txt/")
+ok 9 - files/is not there ("/small.txt/x")
+ok 10 - files/is not there ("/empty/")
+ok 11 - files/is not there ("/dots")
+ok 12 - files/is not there ("/zero")
+ok 13 - files/is not there ("/no-folder")
+ok 14 - files/a link that stays inside is followed
+ok 15 - files/a folder is its index.html, with a / at the end
+ok 16 - files/what the handler said before counts
+ok 17 - files/parts ("bytes=0-0" 206 "0" "bytes 0-0/10")
+ok 18 - files/parts ("bytes=2-5" 206 "2345" "bytes 2-5/10")
+ok 19 - files/parts ("bytes=7-" 206 "789" "bytes 7-9/10")
+ok 20 - files/parts ("bytes=-3" 206 "789" "bytes 7-9/10")
+ok 21 - files/parts ("bytes=-30" 206 "0123456789" "bytes 0-9/10")
+ok 22 - files/parts ("bytes=5-100" 206 "56789" "bytes 5-9/10")
+ok 23 - files/parts ("bytes=10-" 416 "" "bytes */10")
+ok 24 - files/parts ("bytes=-0" 416 "" "bytes */10")
+ok 25 - files/parts ("bytes=99999999999999999999999-" 416 "" "bytes */10")
+ok 26 - files/parts ("bytes=5-2" 200 "0123456789" "")
+ok 27 - files/parts ("bytes=0-1,3-4" 200 "0123456789" "")
+ok 28 - files/parts ("bytes=-" 200 "0123456789" "")
+ok 29 - files/parts ("bytes=a-b" 200 "0123456789" "")
+ok 30 - files/parts ("lines=1-2" 200 "0123456789" "")
+ok 31 - files/parts ("bytes" 200 "0123456789" "")
+ok 32 - files/what the client has is not sent again
+ok 33 - files/a text is packed, and once more from what is kept
+ok 34 - files/a changed file is another one
+ok 35 - files/a file that is packed already
+ok 36 - files/whether packed is wanted ("gzip" 1)
+ok 37 - files/whether packed is wanted ("GZIP" 1)
+ok 38 - files/whether packed is wanted ("br, gzip;q=0.5" 1)
+ok 39 - files/whether packed is wanted ("gzip;q=0" 0)
+ok 40 - files/whether packed is wanted ("gzip; q=0.000" 0)
+ok 41 - files/whether packed is wanted ("x-gzip" 0)
+ok 42 - files/whether packed is wanted ("br" 0)
+ok 43 - files/whether packed is wanted ("" 0)
+ok 44 - files/bytes of the program
+ok 45 - files/an answer the handler wrote
+ok 46 - files/types ("a.html" "text/html; charset=utf-8")
+ok 47 - files/types ("A.PNG" "image/png")
+ok 48 - files/types ("x/y.tar.gz" "application/gzip")
+ok 49 - files/types ("x.d/y" "application/octet-stream")
+ok 50 - files/types ("a.js" "text/javascript; charset=utf-8")
+ok 51 - files/types (".svg" "application/octet-stream")
+ok 52 - files/types ("" "application/octet-stream")
+1..52

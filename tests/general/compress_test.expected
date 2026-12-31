@@ -17,7 +17,7 @@ text 135: 79 ok ok ok
 run 100000: 114 ok ok ok
 longest match and one 259: 4 ok ok ok
 every byte 256: 261 ok ok ok
-far 70000: 601 ok ok ok
+far 70000: 609 ok ok ok
 random, stored in several blocks 200000: 200035 ok ok ok
-few values 100000: 34315 ok ok ok
-skewed 150000: 48370 ok ok ok
+few values 100000: 34337 ok ok ok
+skewed 150000: 48008 ok ok ok

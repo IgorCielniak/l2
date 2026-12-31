@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `s.tags[]@` and `s.tags[]!` are errors that name the right form, `s.tags@[]`: they read or wrote 8 bytes whatever the element's size was.
+- http_files.sl: files of a folder (`resp_from`), bytes of the program (`resp_embedded`) and packed answers (`resp_pack`) for `http_server.sl`: marks and 304, parts of a file, gzip. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-and-packed-answers).
+- compress.sl is as fast as zlib or faster, both ways, with files of the same size: it packs texts in about three quarters of zlib's time. `crc32` uses the processor's pclmulqdq.
 - websocket.sl: WebSockets for `http_server.sl`: `x &talk ws_serve`, `ws_next`, `ws_send`. See [docs/reference/stdlib.md](docs/reference/stdlib.md#websockets).
 - `req_foreign?` is in http_server.sl (it was in web.sl, which imports it). Fixed: `--check-memory=full` could crash a program with tasks that calls C.
 - http3.sl: HTTP/3 over QUIC for `http_server.sl`: `s http3_serve` (OpenSSL 3.5 or newer). See [docs/reference/stdlib.md](docs/reference/stdlib.md#http3).

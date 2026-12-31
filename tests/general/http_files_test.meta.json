@@ -1,0 +1,9 @@
+{
+  "description": "http_files.sl: files of a folder, what lies outside or is hidden, parts, marks and dates, packed answers",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 8"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

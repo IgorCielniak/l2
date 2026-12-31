@@ -53,7 +53,10 @@ word __hash_emit_data
     "l2_sha256_k: dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2" ct-output-append-data
     # the CRC-32 tables and the mark that they are filled
     "alignb 16" ct-output-append-bss
-    "l2_crc32_table: resb 8196" ct-output-append-bss
+    # ... and what the processor can: 0 not asked yet, 1 the tables, 2 pclmulqdq
+    "l2_crc32_table: resb 8200" ct-output-append-bss
+    "align 16" ct-output-append-data
+    "l2_crc32_folds: dq 0x154442bd4, 0x1c6e41596, 0x1751997d0, 0x0ccaa009e, 0x163cd6124, 0, 0x1db710641, 0x1f7011641, 0x00000000ffffffff, 0x00000000ffffffff" ct-output-append-data
 end
 immediate compile-only
 
@@ -90,6 +93,10 @@ end
 
 # Feeds len more bytes into a CRC-32 (IEEE 802.3, as zlib's crc32): start
 # from 0, and the result of each call goes into the next.
+#
+# From 64 bytes on by pclmulqdq, where the processor has it: 64 bytes a turn are folded
+# onto the next 64 (Gopal and others, "Fast CRC Computation for Generic Polynomials Using
+# PCLMULQDQ Instruction", Intel 2009).
 [*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:int:rax]
 :asm crc32_update {
     lea rdi, [rel l2_crc32_table]
@@ -128,6 +135,121 @@ end
     mov eax, r9d
     mov r9, rdi
     not eax
+    cmp r8, 64
+    jl .tables
+    cmp dword [r9 + 8196], 1
+    je .tables
+    ja .fold
+    ; (cpuid is slow in a virtual machine: asked once)
+    push rbx
+    push rax
+    mov eax, 1
+    xor ecx, ecx
+    cpuid
+    pop rax
+    pop rbx
+    mov edx, 1
+    and ecx, 0x80002
+    cmp ecx, 0x80002
+    jne .asked
+    mov edx, 2
+.asked:
+    mov [r9 + 8196], edx
+    cmp edx, 1
+    je .tables
+.fold:
+    lea rdi, [rel l2_crc32_folds]
+    movd xmm0, eax
+    movdqu xmm1, [rsi]
+    movdqu xmm2, [rsi + 16]
+    movdqu xmm3, [rsi + 32]
+    movdqu xmm4, [rsi + 48]
+    pxor xmm1, xmm0
+    movdqa xmm0, [rdi]
+    add rsi, 64
+    sub r8, 128
+    jl .folded
+.turn:
+    movdqa xmm5, xmm1
+    movdqa xmm6, xmm2
+    movdqa xmm7, xmm3
+    movdqa xmm8, xmm4
+    pclmulqdq xmm1, xmm0, 0
+    pclmulqdq xmm2, xmm0, 0
+    pclmulqdq xmm3, xmm0, 0
+    pclmulqdq xmm4, xmm0, 0
+    pclmulqdq xmm5, xmm0, 17
+    pclmulqdq xmm6, xmm0, 17
+    pclmulqdq xmm7, xmm0, 17
+    pclmulqdq xmm8, xmm0, 17
+    pxor xmm1, xmm5
+    pxor xmm2, xmm6
+    pxor xmm3, xmm7
+    pxor xmm4, xmm8
+    movdqu xmm5, [rsi]
+    movdqu xmm6, [rsi + 16]
+    movdqu xmm7, [rsi + 32]
+    movdqu xmm8, [rsi + 48]
+    pxor xmm1, xmm5
+    pxor xmm2, xmm6
+    pxor xmm3, xmm7
+    pxor xmm4, xmm8
+    add rsi, 64
+    sub r8, 64
+    jge .turn
+.folded:
+    ; the four become one, then 16 bytes a turn
+    movdqa xmm0, [rdi + 16]
+    movdqa xmm5, xmm1
+    pclmulqdq xmm1, xmm0, 0
+    pclmulqdq xmm5, xmm0, 17
+    pxor xmm1, xmm5
+    pxor xmm1, xmm2
+    movdqa xmm5, xmm1
+    pclmulqdq xmm1, xmm0, 0
+    pclmulqdq xmm5, xmm0, 17
+    pxor xmm1, xmm5
+    pxor xmm1, xmm3
+    movdqa xmm5, xmm1
+    pclmulqdq xmm1, xmm0, 0
+    pclmulqdq xmm5, xmm0, 17
+    pxor xmm1, xmm5
+    pxor xmm1, xmm4
+    add r8, 48
+    jl .one
+.sixteen:
+    movdqa xmm5, xmm1
+    pclmulqdq xmm1, xmm0, 0
+    pclmulqdq xmm5, xmm0, 17
+    pxor xmm1, xmm5
+    movdqu xmm5, [rsi]
+    pxor xmm1, xmm5
+    add rsi, 16
+    sub r8, 16
+    jge .sixteen
+.one:
+    ; 128 bits to 64, and those to 32
+    movdqa xmm3, [rdi + 64]
+    movdqa xmm2, xmm1
+    pclmulqdq xmm2, xmm0, 16
+    psrldq xmm1, 8
+    pxor xmm1, xmm2
+    movdqa xmm0, [rdi + 32]
+    movdqa xmm2, xmm1
+    psrldq xmm2, 4
+    pand xmm1, xmm3
+    pclmulqdq xmm1, xmm0, 0
+    pxor xmm1, xmm2
+    movdqa xmm0, [rdi + 48]
+    movdqa xmm2, xmm1
+    pand xmm2, xmm3
+    pclmulqdq xmm2, xmm0, 16
+    pand xmm2, xmm3
+    pclmulqdq xmm2, xmm0, 0
+    pxor xmm1, xmm2
+    pextrd eax, xmm1, 1
+    add r8, 16
+.tables:
     sub r8, 8
     jl .rest
 .words:

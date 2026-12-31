@@ -18,10 +18,29 @@
 import stdlib.sl
 import hma.sl
 import strbuf.sl
+import blk.sl
+import quot.sl
 import hash.sl
 import arr.sl
 import math.sl
 import short_circuit.sl
+
+# A string buffer whose bytes are a block of the heap at any size: what is in it becomes a
+# string without being copied (strbuf_detach copies a large one).
+[* | capacity:int] -> [* | sb:ptr]
+word __cz_new q( halloc ) q( drop hfree ) q( nip hrealloc ) allocator_new strbuf_new_in end
+
+[* | sb:ptr] -> [*]
+word __cz_free dup strbuf_allocator swap strbuf_free allocator_free end
+
+# What is in it, as a string; the buffer is gone.
+[* | sb:ptr] -> [*, own addr:ptr | len:int]
+word __cz_text
+    0 strbuf_append_char let sb in
+        sb strbuf_data sb strbuf_len hrealloc sb strbuf_len 1 -
+        sb strbuf_allocator sb hfree allocator_free
+    end
+end
 
 # The decoder's state (cells): [0] the input, [8] its length, [16] the
 # next byte, [24] bits read but not used, [32] how many, [40] the output
@@ -422,7 +441,7 @@ word __inflate
         __INF_SIZE halloc dup __INF_SIZE memzero
         let s in
             s a ! s 8 + n ! s __INF_MOST + most !
-            n 3 * 64 + strbuf_new s 40 + swap !
+            n 3 * 64 + __cz_new s 40 + swap !
             begin
                 s 1 __inf_bits s 2 __inf_bits
                 let last type in
@@ -433,12 +452,12 @@ word __inflate
                     s 48 + @ not and
                     s 40 + @ strbuf_len most <= and
                     not if
-                        s 40 + @ strbuf_free s hfree 0 0 0 0 ret
+                        s 40 + @ __cz_free s hfree 0 0 0 0 ret
                     end
                     last if break end
                 end
             again
-            s 40 + @ strbuf_detach s 16 + @ 1
+            s 40 + @ __cz_text s 16 + @ 1
             s hfree
         end
     end
@@ -471,38 +490,36 @@ word zlib_decompress
     end
 end
 
-# Decodes one gzip member onto sb: the bytes it took, or 0 when it is not
+# Decodes one gzip member: what is in it and the bytes it took; not ok when it is not
 # a whole member, fails its checks or has more than most bytes in it.
-[*, sb:ptr, addr:ptr, len:int | most:int] -> [* | used:int]
+[*, addr:ptr, len:int | most:int] -> [*, own out_addr:ptr, out_len:int, used:int | ok:bool]
 word __gz_member
-    let sb a n most in
-        n 18 < if 0 ret end
-        a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 ret end
+    let a n most in
+        n 18 < if 0 0 0 0 ret end
+        a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 0 0 0 ret end
         a 3 + u8@ 10
         let flg i in
             flg 4 band if
-                i 2 + n > if 0 ret end
+                i 2 + n > if 0 0 0 0 ret end
                 a i + u16@ 2 + i+!
             end
             flg 8 band if
-                i n > if 0 ret end
-                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i+!
+                i n > if 0 0 0 0 ret end
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 0 0 0 ret end 1 + i+!
             end
             flg 16 band if
-                i n > if 0 ret end
-                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i+!
+                i n > if 0 0 0 0 ret end
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 0 0 0 ret end 1 + i+!
             end
             flg 2 band if 2 i+! end
-            i n > if 0 ret end
-            a i + n i - most __inflate not if 2drop drop 0 ret end
+            i n > if 0 0 0 0 ret end
+            a i + n i - most __inflate not if 2drop drop 0 0 0 0 ret end
             let oa on used in
                 used i+!
-                i 8 + n > if oa on str_free 0 ret end
+                i 8 + n > if oa on str_free 0 0 0 0 ret end
                 a i + u32@ oa on crc32 !=
-                a i + 4 + u32@ on 4294967295 band != or if oa on str_free 0 ret end
-                sb oa on strbuf_append drop
-                oa on str_free
-                i 8 +
+                a i + 4 + u32@ on 4294967295 band != or if oa on str_free 0 0 0 0 ret end
+                oa on i 8 + 1
             end
         end
     end
@@ -513,15 +530,23 @@ end
 [*, addr:ptr, len:int | most:int] -> [*, own addr:ptr, len:int | ok:bool]
 word gunzip_most
     let a n most in
-        n 2 * most min 64 + strbuf_new 0
-        let sb i in
-            begin
-                sb a i + n i - most sb strbuf_len - __gz_member
-                dup 0 == if drop sb strbuf_free 0 0 0 ret end
-                i+!
-                i n >= if break end
-            again
-            sb strbuf_detach 1
+        a n most __gz_member not if 2drop drop 0 0 0 ret end
+        let oa on used in
+            # (nearly always there is only one)
+            used n == if oa on 1 ret end
+            on 2 * __cz_new oa on strbuf_append used
+            oa on str_free
+            let sb i in
+                while i n < do
+                    a i + n i - most sb strbuf_len - __gz_member not if 2drop drop sb __cz_free 0 0 0 ret end
+                    let more_a more_n took in
+                        sb more_a more_n strbuf_append drop
+                        more_a more_n str_free
+                        took i+!
+                    end
+                end
+                sb __cz_text 1
+            end
         end
     end
 end
@@ -561,20 +586,30 @@ word __def_bits
     let s x n in
         s __DEF_BITS + @ x s __DEF_NBITS + @ shl bor s __DEF_NBITS + @ n +
         let b k in
-            s @
-            let sb in
-                while k 8 >= do sb b 255 band strbuf_append_char sb! b 8 shr b! -8 k+! end
-                s sb !
+            k 32 >= if
+                # (four whole bytes at once)
+                s @ 4 strbuf_reserve let sb in
+                    sb strbuf_data sb strbuf_len + b u32!
+                    sb 8 + 4 +!
+                    s sb !
+                end
+                b 32 shr b! -32 k+!
             end
             s __DEF_BITS + b ! s __DEF_NBITS + k !
         end
     end
 end
 
-# Zero bits up to a whole byte.
+# Zero bits up to a whole byte, and all of them in the output.
 [* | s:ptr] -> [*]
 word __def_align
-    let s in s 0 8 s __DEF_NBITS + @ - 7 band __def_bits end
+    let s in
+        s 0 8 s __DEF_NBITS + @ - 7 band __def_bits
+        s __DEF_BITS + @ s __DEF_NBITS + @ let b k in
+            while k 0 > do s s @ b 255 band strbuf_append_char ! b 8 shr b! -8 k+! end
+        end
+        s __DEF_BITS + 0 ! s __DEF_NBITS + 0 !
+    end
 end
 
 # The n counts (cells, in rising order) become the depths of their leaves
@@ -885,6 +920,7 @@ word __def_stored
                 s n k == last and 3 __def_bits
                 s __def_align
                 s k 16 __def_bits s k 65535 bxor 16 __def_bits
+                s __def_align
                 s @ a k strbuf_append s swap !
                 k a+! n k - n!
             end
@@ -893,12 +929,21 @@ word __def_stored
     end
 end
 
-const __DEF_CHAIN 128           # how many earlier places are tried
-const __DEF_NICE 128            # a match this long is taken without a look at the next byte
+const __DEF_CHAIN 48            # how many earlier places are tried
+const __DEF_NICE 100            # a match this long is not searched for a longer one
+const __DEF_LAZY 40             # ... is taken without a look at the next byte
+const __DEF_GOOD 8              # with a match this long a quarter of the places is enough
 
-# Of the three bytes there.
-[* | addr:ptr] -> [* | h:int]
-word __def_hash u32@ 16777215 band 2654435761 * 15 shr 32767 band end
+# Where the places of the bytes already seen are kept, plus one each (0 is none), in 4
+# bytes: the last one for three bytes, the last one for four, and for each place the one
+# before it with the same four.  `shift` makes 32 bits an index of the first two, which are
+# smaller for a short text.
+struct __DefSeen
+    field threes ptr
+    field fours ptr
+    field before ptr
+    field shift i64
+end
 
 # How many bytes (at most max) are the same at both.
 [*, a:ptr, b:ptr | max:int] -> [* | n:int]
@@ -906,49 +951,69 @@ word __def_same
     let a b m in
         0
         let n in
-            while n 8 + m <= and-if a n + @ b n + @ == end do 8 n+! end
+            while n 8 + m <= do
+                a n + @ b n + @ bxor let x in x if n x ctz 3 shr + ret end end
+                8 n+!
+            end
             while n m < and-if a n + u8@ b n + u8@ == end do 1 n+! end
             n
         end
     end
 end
 
-# The longest match for the bytes at i among those before it, longer than
-# least (0 0: none).
-[*, a:ptr, i:int, n:int, head:ptr, prev:ptr | least:int] -> [*, len:int | dist:int]
-word __def_find
-    let a i n head prev best in
-        n i - 258 min
-        let max in
-            max 4 < best max >= or if 0 0 ret end
-            0 head a i + __def_hash 8 * + @ __DEF_CHAIN
-            let dist at tries in
-                while at 0 > and-if i at - 32767 < tries 0 > and end do
-                    at 1 -
-                    let p in
-                        a p + best + u8@ a i + best + u8@ == if
-                            a p + a i + max __def_same
-                            let l in l best > if l best! i p - dist! l max == if break end end end
-                        end
-                        prev p 32767 band 8 * + @ at!
-                    end
-                    -1 tries+!
-                end
-                # (three bytes from far away take more bits than they save)
-                dist 0 == best 3 == dist 4096 > and or if 0 0 else best dist end
+# The bytes at i can be found from now on: where the same three and four were before.
+[*, w:__DefSeen, a:ptr | i:int] -> [*, three:int | four:int]
+inline word __def_note
+    let w:__DefSeen a i in
+        a i + u32@ let x in
+            w.threes@ x 16777215 band 506832829 * 4294967295 band w.shift@ shr 4 * +
+            w.fours@ x 506832829 * 4294967295 band w.shift@ shr 4 * +
+            let t f in
+                t u32@ f u32@
+                t i 1 + u32! f i 1 + u32!
+                dup w.before@ i 32767 band 4 * + swap u32!
             end
         end
     end
 end
 
-# The bytes at i are there to be found from now on.  (The places are kept
-# plus one: 0 is none.)
-[*, a:ptr, i:int, n:int, head:ptr | prev:ptr] -> [*]
-word __def_note
-    let a i n head prev in
-        i 4 + n > if ret end
-        head a i + __def_hash 8 * +
-        let h in prev i 32767 band 8 * + h @ ! h i 1 + ! end
+# The longest match for the bytes at i among those before it, longer than least (0 0:
+# none).  The bytes at i can be found from then on.
+[*, w:__DefSeen, a:ptr, i:int, n:int | least:int] -> [*, len:int | dist:int]
+word __def_find
+    let w:__DefSeen a i n best in
+        n i - 258 min let most in
+            most 4 < if 0 0 ret end
+            w a i __def_note
+            best most >= if 2drop 0 0 ret end
+            best __DEF_GOOD >= if __DEF_CHAIN 4 / else __DEF_CHAIN end
+            0 a i + w.before@ i 32767 - 0 max
+            let three at tries dist here before oldest in
+                # (three bytes from far away take more bits than they save)
+                best 3 < and-if three oldest > end and-if i three - 4096 < end and-if a three + 1 - u32@ here u32@ bxor 16777215 band 0 == end if
+                    3 best! i three - 1 + dist!
+                end
+                # (what a longer match has at its end)
+                best 3 - 0 max let off in
+                    here off + u32@ a off + 1 - let ends base in
+                        while at oldest > do
+                            base at + u32@ ends == if
+                                a at + 1 - here most __def_same let l in
+                                    l best > if
+                                        l best! i at - 1 + dist!
+                                        l __DEF_NICE >= l most == or if break end
+                                        l 3 - off! here off + u32@ ends! a off + 1 - base!
+                                    end
+                                end
+                            end
+                            -1 tries+! tries 0 == if break end
+                            before at 1 - 32767 band 4 * + u32@ at!
+                        end
+                    end
+                end
+                dist if best dist else 0 0 end
+            end
+        end
     end
 end
 
@@ -967,51 +1032,66 @@ end
 # The bytes as raw DEFLATE data at the end of sb.
 [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __deflate_onto
-    __DEF_SIZE halloc __DEF_BLOCK 8 * halloc 262144 halloc 262144 halloc 0 0
-    let sb a n s syms head prev i from in
-        s __DEF_SIZE memzero head 262144 memzero prev 262144 memzero
+    __DEF_SIZE halloc __DEF_BLOCK 8 * halloc __DefSeen.size halloc as __DefSeen 0 0 0 0 0 0
+    let sb a n s syms w:__DefSeen i from l d found alone in
+        n 1 bor ilog2 1 + 8 max 15 min let bits in
+            32 bits - w.shift!
+            4 bits shl let size in
+                size halloc w.threes! w.threes@ size memzero
+                size halloc w.fours! w.fours@ size memzero
+            end
+        end
+        n 32768 min 4 * 8 + halloc w.before!
+        s __DEF_SIZE memzero
         s sb ! s __DEF_SYMS + syms !
         while i n < do
-            a i n head prev 2 __def_find
-            let l d in
-                a i n head prev __def_note
-                l if
-                    # (a longer one at the next byte is better)
-                    l __DEF_NICE < i 1 + n < and if a i 1 + n head prev l __def_find drop if 0 l! end end
+            found if 0 found! else w a i n 2 __def_find d! l! end
+            l if
+                0 alone!
+                1 let noted in
+                    l __DEF_LAZY < if
+                        # (a longer one at the next byte is better)
+                        2 noted!
+                        w a i 1 + n l __def_find let more far in
+                            more if s a i + u8@ __def_put 1 i+! more l! far d! 1 found! end
+                        end
+                    end
+                    found not if
+                        s l 65536 * d 1 - + __def_put
+                        i noted + i l + n 3 - min range k in w a k __def_note 2drop end
+                        l i+!
+                    end
                 end
-                l if
-                    s l 65536 * d 1 - + __def_put
-                    l 1 - for k in a i k + 1 + n head prev __def_note end
-                    l i+!
-                else
-                    s a i + u8@ __def_put
-                    1 i+!
-                end
+            else
+                s a i + u8@ __def_put
+                1 i+! 1 alone+!
+                # (where nothing was found for long, not every place is searched)
+                alone 9 shr 15 min n i - min s __DEF_N + @ __DEF_BLOCK 1 - swap - min 0 max for s a i + u8@ __def_put 1 i+! end
             end
             s __DEF_N + @ __DEF_BLOCK 1 - >= i n < and if s a from + i from - 0 __def_block i from! end
         end
         s a from + n from - 1 __def_block
         s __def_align
         s @
-        s hfree syms hfree head hfree prev hfree
+        s hfree syms hfree w.threes@ hfree w.fours@ hfree w.before@ hfree w hfree
     end
 end
 
 # The bytes as raw DEFLATE data, a new string (free it with str_free).
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word deflate
-    dup 2 / 64 + strbuf_new -rot __deflate_onto strbuf_detach
+    dup 2 / 64 + __cz_new -rot __deflate_onto __cz_text
 end
 
 # The bytes as zlib data (what zlib_decompress reads), a new string.
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word zlib_compress
     let a n in
-        n 2 / 64 + strbuf_new 120 strbuf_append_char 156 strbuf_append_char
+        n 2 / 64 + __cz_new 120 strbuf_append_char 156 strbuf_append_char
         a n __deflate_onto
         a n adler32
         let c in 4 for i in c 24 i 8 * - shr 255 band strbuf_append_char end end
-        strbuf_detach
+        __cz_text
     end
 end
 
@@ -1020,12 +1100,12 @@ end
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word gzip
     let a n in
-        n 2 / 64 + strbuf_new 31 strbuf_append_char 139 strbuf_append_char 8 strbuf_append_char
+        n 2 / 64 + __cz_new 31 strbuf_append_char 139 strbuf_append_char 8 strbuf_append_char
         6 for 0 strbuf_append_char end 255 strbuf_append_char
         a n __deflate_onto
         a n crc32
         let c in 4 for i in c i 8 * shr 255 band strbuf_append_char end end
         4 for i in n i 8 * shr 255 band strbuf_append_char end
-        strbuf_detach
+        __cz_text
     end
 end

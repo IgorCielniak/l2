@@ -92,6 +92,7 @@ import hash.sl
 import time.sl
 import quot.sl
 import http_server.sl
+import http_files.sl
 import html.sl
 import web.sl
 import ct_store.sl
@@ -311,9 +312,8 @@ end
 [* | x:HttpExchange] -> [*]
 word live-js
     let x:HttpExchange in
-        x "text/javascript; charset=utf-8" resp_type
         x "Cache-Control" x "v" req_param drop parse_int drop __live_js_version == if "public, max-age=31536000, immutable" else "no-cache" end resp_header
-        x __LIVE_JS resp_write
+        x __LIVE_JS "text/javascript; charset=utf-8" resp_embedded
     end
 end
 

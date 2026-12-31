@@ -1955,6 +1955,47 @@ on stderr and tried again, first after 5 minutes, then less and less often; remo
 makes it try at once. For trying things out use `ACME_TRY acme_server`: Let's Encrypt limits how
 many real certificates a name gets in a week. By using it you agree to its terms.
 
+### Files and packed answers
+
+```
+import libs/http_files.sl
+
+embed STYLE "style.css"
+
+[* | x:HttpExchange] -> [*]
+word answer
+    let x:HttpExchange in
+        x req_path let path:str in
+            path "/style.css" streq if x STYLE "text/css" resp_embedded ret end
+            x "public" path.ptr 1 + path.len 1 - resp_from
+        end
+    end
+end
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `resp_from` | `[*, x:HttpExchange, folder:str \| path:str] -> [*]` | the file of that path in the folder; 404 when there is none |
+| `resp_embedded` | `[*, x:HttpExchange, bytes:str \| type:str] -> [*]` | bytes that stay the same as long as the program runs |
+| `resp_pack` | `[* \| x:HttpExchange] -> [*]` | packs what the handler has written, as its last word |
+| `req_takes_gzip?` | `[* \| x:HttpExchange] -> [* \| bool]` | whether the client takes packed answers |
+| `http_type_of` | `[* \| path:str] -> [* \| type:str]` | the type for a file's name |
+
+`resp_from` and `resp_embedded` give each file a mark (`ETag`). A browser that has the file asks with
+it, and is told that it is still the same (304). `resp_from` also sends a part of a file (`Range`),
+so films can be wound forward and downloads go on where they stopped. Texts are packed with gzip
+when they have at least 1 KB and at most 1 MB; what was packed is kept in memory, 16 MB in all. A
+file `app.js.gz` that is not older than `app.js` is taken as it is.
+
+Nothing outside the folder can be reached, by no path and no symbolic link: the kernel sees to it
+(Linux 5.6). Names that begin with a dot are not there. A folder is its `index.html`.
+
+A browser asks again at each use. Where it need not, the handler says so first:
+`x "Cache-Control" "public, max-age=86400" resp_header`.
+
+Do not use `resp_pack` for a page that has a secret, such as a form's token, together with text that
+others can put in by a link: the packed length can give the secret away (the BREACH attack).
+
 ### WebSockets
 
 ```

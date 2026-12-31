@@ -50,6 +50,7 @@ l2c's said `(l2c)`).
 - quot.sl: `q( &list x | list x da_push list! )` works with the local itself, so a list that moves as it grows stays right outside; a captured name keeps its type (`q( p | p.x@ )`). `ct-parser-local-type` gives compile-time code the type of a `let` name.
 - Fixed: after a failed eval whose `match` tested a name nothing defined, whose `pure` word was not pure, or that came after a `priority` alone, evals without a mistake failed too, with the old error; an impure `pure` word is told by the eval that defines it.
 - Fixed: `libs/tui.sl` crashed at the 65th different grapheme cluster (a letter with a combining mark, an emoji of several characters) drawn; the editor's picker wrote to freed memory for a query that matched more than 8 bytes.
+- Fixed: `l2fmt` took the backtick in `'['..'`'` for the start of a quotation, and lost the indentation of what came after it.
 - Fixed: `l2fmt` did not see `block-opener NAME`, `block-word NAME` or `word range` with a tab or several spaces in it, so formatting a second time changed the text again.
 - Fixed: a thread that freed the heap's last block freed the io_uring ring the main thread keeps for its next scheduler too, which the main thread could be taking at that moment.
 - Fixed: after a failed eval, the next one could not use `NAME@` and `NAME-!` of a global it defined itself.

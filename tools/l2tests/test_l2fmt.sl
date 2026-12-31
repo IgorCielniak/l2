@@ -299,6 +299,9 @@ test "character literals and the spaces in a string"
     # (right after a bracket too)
     "word f\nis? ['\"' | '`'] if\n\"a\n  b\" puts\nend\nend\n" format
     "word f\n    is? ['\"' | '`'] if\n        \"a\n  b\" puts\n    end\nend\n" assert-str=
+    # (the second of a range too)
+    "word f\nis? ['['..'`' | 'x'] if\n\"a\n  b\" puts\nend\nend\n" format
+    "word f\n    is? ['['..'`' | 'x'] if\n        \"a\n  b\" puts\n    end\nend\n" assert-str=
     "word f\n\"a  \nb \n\" puts  \nend\n" format
     "word f\n    \"a  \nb \n\" puts\nend\n" assert-str=
 end

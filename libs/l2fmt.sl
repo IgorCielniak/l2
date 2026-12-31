@@ -212,8 +212,9 @@ word __lf_split
                 # (a character literal: '"' and '`' start no string)
                 a i + u8@ 39 == if a n i __lf_char_len i+! end
                 while i n < and-if a i + u8@ __lf_ws? not end do
-                    # (a character literal right after a bracket, a token of its own: ['"' | '`'])
-                    i start > and-if a i + u8@ 39 == a i + 1 - u8@ __lf_bracket? and end if
+                    # (a character literal right after a bracket, or the second of a range:
+                    # ['"' | '['..'`'])
+                    i start > and-if a i + u8@ 39 == a i + 1 - u8@ dup __lf_bracket? swap '.' == or and end if
                         a n i __lf_char_len dup if i+! continue end drop
                     end
                     # (a double quote, 34, or a backtick, 96)

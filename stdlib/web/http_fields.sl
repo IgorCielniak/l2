@@ -109,6 +109,8 @@ word _http_fields_read
             r.much@ if -1 431 ret end
             begun not status 200 == and if head f __http_fields_begin status! end
             f.cookie@ status 200 == and if head "cookie" x.memory@ f.cookie@ strbuf_str arena_strdup http_head_add status! end
+            # (nobody is asked)
+            status 200 == and-if head "host" http_head_field nip nip not end if -1 _HTTP_NO_REQUEST ret end
             status 200 == if head http_head_ready status! end
             status 200 != if -1 status ret end
             head "content-length" http_head_field nip nip if head.length@ else -1 end let length in

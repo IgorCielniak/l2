@@ -195,6 +195,7 @@ struct Http3Conn
     field newest i64            # the next request's number, at least
     field last_taken i64        # when leaving is 2: the first that does not count
     field control ptr           # our stream with settings (0: not open yet)
+    field over Http3Stream*     # streams that are kept until the client was told why it ends
     field heard i64             # bits: the streams that the client may have once
     field push_most i64         # -1: not said
     field calm i64
@@ -871,14 +872,17 @@ word __h3_head_fields
     end
 end
 
-# Takes the stream off its connection's list, and frees it.
+# Takes the stream off its connection's list, and frees it.  When the connection ends for a
+# reason it is only put aside: OpenSSL would tell the client to stop sending on it first, which
+# for one that has to stay is a mistake by itself.
 [* | st:Http3Stream] -> [*]
 word __h3_free
     let st:Http3Stream in
         st.conn@ let h:Http3Conn in
             h.streams.addr while dup @ st != do @ Http3Stream.next.addr end st.next@ !
-            st.ssl@ SSL_free
             st.work@ strbuf_free
+            h.code@ if h.over@ st.next! st h.over! ret end
+            st.ssl@ SSL_free
             h.engine@ __h3_due
             st hfree
         end
@@ -919,11 +923,15 @@ end
 # ---------------------------------------------------------------------------
 
 # The frame with what the client wants: nothing of it changes anything here.
+# (names that are not known are counted too; nobody has so many)
+const __H3_SETTINGS_MOST 64
+
 [*, st:Http3Stream | n:int] -> [* | ok:bool]
 word __h3_settings
-    let st:Http3Stream n in
+    __H3_SETTINGS_MOST 8 * halloc 0 let st:Http3Stream n known count in
+        defer known hfree end
         n 4096 > if st.conn@ __H3_CALM_DOWN __h3_fail 0 ret end
-        n 1 + halloc 0 let buf seen in
+        n 1 + halloc let buf in
             defer buf hfree end
             n and-if st buf n __h3_get_all 1 != end if 0 ret end
             buf n let text:str in
@@ -932,10 +940,9 @@ word __h3_settings
                         text __h3_number_in let ok in text! drop ok end not if st.conn@ __H3_FRAME_WRONG __h3_fail 0 ret end
                         # (those of HTTP/2, and one that is said twice)
                         what 2 >= what 5 <= and what 0 == or if st.conn@ __H3_SETTINGS_WRONG __h3_fail 0 ret end
-                        what 64 < if
-                            seen 1 what shl band if st.conn@ __H3_SETTINGS_WRONG __h3_fail 0 ret end
-                            seen 1 what shl bor seen!
-                        end
+                        count for i in known i 8 * + @ what == if st.conn@ __H3_SETTINGS_WRONG __h3_fail 0 ret end end
+                        count __H3_SETTINGS_MOST == if st.conn@ __H3_CALM_DOWN __h3_fail 0 ret end
+                        known count 8 * + what ! 1 count+!
                     end
                 end
             end
@@ -960,6 +967,7 @@ word __h3_control
                                 first not if h __H3_UNEXPECTED __h3_fail ret end
                                 st n __h3_settings not if break end
                             [3 | 7 | 13] =>
+                                n 4096 > if h __H3_CALM_DOWN __h3_fail ret end
                                 n 8 > n 0 == or if h __H3_FRAME_WRONG __h3_fail ret end
                                 # (a number, and nothing else)
                                 0 let bytes in
@@ -996,7 +1004,8 @@ word __h3_table
             begin
                 st &byte 1 __h3_get_all 1 != if break end
                 encoder if
-                    # (a table of no size)
+                    # (a table of no size; a larger number goes on in the next byte)
+                    byte 63 == and-if st &byte 1 __h3_get_all 1 != end if break end
                     byte 32 != if h __H3_ENCODER_WRONG __h3_fail ret end
                 elif byte 0xc0 band 0x40 != if h __H3_DECODER_WRONG __h3_fail ret
                 else
@@ -1210,6 +1219,7 @@ word __h3_conn_free
             e.ssl@ SSL_handle_events drop
             e __h3_drain drop
             e __h3_due
+            h.over@ let st:Http3Stream in while st do st.ssl@ SSL_free st.next@ st hfree st! end end
             h.control@ if h.control@ SSL_free end
             h.ssl@ SSL_free
             e.conns.addr while dup @ h != do @ Http3Conn.next.addr end h.next@ !

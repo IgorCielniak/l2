@@ -827,6 +827,8 @@ word __h2_on_frame
                 text.len 4 != if h __H2Error.size __h2_fail ret end
                 h id __h2_find let s:Http2Stream in
                     s 0 == if h __h2_idle_frame ret end
+                    # (after this nothing may come for it)
+                    1 s.ended!
                     s.gone@ if 1 ret end
                     s __h2_drop
                 end

@@ -436,6 +436,38 @@ end
 " assert-str=
 end
 
+test "a query without values, and a language's text"
+    "import highlight.sl
+query  a  ->  int
+   SELECT  count(*)  FROM t
+end
+language   b  # c
+      quote  text  \" \"  {{
+   keywords if (  for
+end
+word f
+let language in
+language  drop
+end
+end
+" let text:str in
+        text format "import highlight.sl
+query a -> int
+   SELECT  count(*)  FROM t
+end
+language b  # c
+      quote  text  \" \"  {{
+   keywords if (  for
+end
+word f
+    let language in
+        language drop
+    end
+end
+" assert-str=
+    end
+end
+
 test "a page's text stays as it is, its first line and its `end` do not"
     "page  a(x:int,   # it's (
   y:int)

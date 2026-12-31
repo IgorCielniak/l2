@@ -376,6 +376,18 @@ test "pages and routes: their text is no code, the words in them are found"
     5 result "\"line\":4" assert-contains
 end
 
+test "a language of highlight.sl: its text is no code"
+    begin-session
+    "ws/tongue.sl" "import highlight.sl\n\nlanguage tongue  # mine\n    keywords word x\n    line comment \"\nend\n\n# Says it.\n[* | n:int] -> [* | n:int]\nword greet end\n\nword main 1 greet end\n" write-scratch 2drop
+    "tongue.sl" open-doc
+    2 "textDocument/hover" "tongue.sl" 11 14 at request
+    3 "textDocument/documentSymbol" "{\"textDocument\":" "tongue.sl" doc str_cat "}" str_cat request
+    end-session
+    "tongue.sl" uri-of published "[]" assert-str=
+    2 result "Says it." assert-contains
+    3 result 2dup "\"greet\"" assert-contains "\"x\"" assert-not-contains
+end
+
 test "loop names in hover and completion"
     begin-session
     "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 for kk in kk end\nend\n" write-scratch 2drop

@@ -33,6 +33,7 @@ effect.
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
+| `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-live_websl)) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -1930,6 +1931,85 @@ it is. The others of the process run when it waits: do all of a change (`sq_begi
 
 The addresses of this site in the pages are checked against the lines of `routes` too: a link, form,
 picture or script that no line answers is a warning (`-W no-address-unanswered`).
+
+## Source code as HTML (`highlight.sl`)
+
+`highlight_html` gives source code as HTML in which the parts of the language are marked, for a page
+that shows it.
+
+```l2
+import stdlib.sl
+import str.sl
+import dyn_arr.sl
+import highlight.sl
+
+word main
+  "if x < 1: # no" "python" highlight_html let html:str in html puts html str_free end
+
+  "int a; /* one\n two */" "a.c" "" language_of highlight_lines let html:str rows in
+    rows foreach let row:str in row puts end end
+    rows strlist_free html str_free
+  end
+  0
+end
+```
+
+```output
+<span class="k">if</span> x &lt; <span class="n">1</span>: <span class="c"># no</span>
+<span class="t">int</span> a; <span class="c">/* one</span>
+<span class="c"> two */</span>
+```
+
+- `highlight_html` `[*, code:str | language:str] -> [* | own html:str]`\
+  The language is a name (`python`), another name of it or a file's ending (`py`), in any case. The
+  code of an unknown one is only escaped.
+- `highlight_lines` `[*, code:str | language:str] -> [*, own html:str | own lines:List(str)]`\
+  The same and its lines, which are parts of it: for a page with line numbers. No span goes over
+  a line's end, so each line is HTML of its own.
+- `language_of` `[*, path:str | first_line:str] -> [* | language:str]`\
+  By the file's name, its ending or its `#!` line; `""` when it is not known.
+
+A span's class is `k` (a keyword), `t` (a built-in type), `s` (a string), `c` (a comment), `n` (a
+number), `d` (a name where it is defined, a key), `m` (a directive, an attribute, a stack effect), `add` or
+`del` (lines of a diff). The code may have any bytes. Nothing of it gets into the page as HTML,
+and the result without its spans is the code again. In a page of `html.sl` it is written with
+`{row raw-html}`. The time grows with the length alone, about 100 MB in a second.
+
+Known are l2, c, cpp, python, shell, javascript, typescript, go, rust, java, csharp, zig, lua, ruby, php, sql,
+json, yaml, toml, ini, html (and XML), css, make, dockerfile, nasm, diff, markdown, forth, haskell, nix and
+jai. A script or style in HTML, code in Markdown and `:asm` in L2 are marked in their own
+language. A program adds a language of its own, or another table for one of these:
+
+```l2
+import stdlib.sl
+import str.sl
+import highlight.sl
+
+language recipe
+    also cook
+    files .recipe Recipes
+    keywords take mix bake serve
+    types gram litre
+    defines dish
+    line comment //
+    quote text " " \
+end
+
+word main
+  "dish Bread // easy\ntake 500 gram \"flour\"" "a.recipe" "" language_of highlight_html
+  let html:str in html puts html str_free end
+  0
+end
+```
+
+```output
+<span class="k">dish</span> <span class="d">Bread</span> <span class="c">// easy</span>
+<span class="k">take</span> <span class="n">500</span> <span class="t">gram</span> <span class="s">&quot;flour&quot;</span>
+```
+
+A line says one thing of the language, with blanks between its words and no quotes. The top of
+[stdlib/highlight.sl](../../stdlib/highlight.sl) has all there is: nested comments, raw strings, here-documents,
+code in strings, languages in languages. The included languages below it are examples.
 
 ## Pages that change in place (`live_web.sl`)
 

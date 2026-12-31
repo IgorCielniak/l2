@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- highlight.sl: source code as HTML with its keywords, strings, comments, names and more in spans, for 31 languages (`highlight_html`, `highlight_lines`), and which language a file is in (`language_of`). `language NAME ... end` adds one in some lines. See [docs/reference/stdlib.md](docs/reference/stdlib.md#source-code-as-html-highlightsl).
 - sqlite_tables.sl: `table NAME of STRUCT` makes a table of a SQLite file from a struct, with words that add, get, change and delete its rows, and `tables_ready` brings an older file up to date. `query NAME(VALUES) -> RESULT` makes a word of a statement; its tables, columns and types are checked while compiling. See [docs/reference/stdlib.md](docs/reference/stdlib.md#tables-from-structs-sqlite_tablessl).
 - sqlite_select.sl: `SELECT` on a SQLite file without SQLite's library, with joins, groups, order and values for `?`. sqlite_write.sl has `sq_add_column`.
 - async_process.sl: programs that run beside the tasks of async.sl. password.sl: passwords kept with Argon2id. totp.sl: the codes of a login app. secret.sl has `secret_text` and `secret_bytes`, encoding.sl base32, hash.sl `hmac_sha1`, compress.sl `gunzip_most`.
@@ -14,6 +15,7 @@ l2c's said `(l2c)`).
 - http_server.sl: a handler runs in an `arena-scope` that lasts until its answer is out. arena.sl: `ar arena-scope-in ... end` is one in an arena that is there already.
 - arena.sl: `arena_memory` lets a container live in an arena, with nothing to free. str.sl: `cut_char` splits a text at the first of a character.
 - Compile-time code: the operations that take a string take one that is in a `let` local, a field or a word's result of type `str` too. The head of a word defined with text may be `NAME -> ...`, without `( )`.
+- Fixed: `l2 fmt` took the text of a query without values (`query NAME -> int`) for code and moved its lines.
 - Fixed: code that a library's words make did not find the words of its own file when that was imported under a prefix.
 - live_web.sl: pages that change in place, on top of html.sl and web.sl: links and forms without a new page, parts of a page answered alone (`data-live`, `data-when`), and pages that follow what changes on the server (`data-on`, `live_changed`). It needs no script of yours, and the pages work without scripts. See [docs/reference/stdlib.md](docs/reference/stdlib.md#pages-that-change-in-place-live_websl).
 - web.sl: an address in a page that no line of `routes` answers is a warning, `address-unanswered`.

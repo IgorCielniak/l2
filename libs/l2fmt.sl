@@ -20,8 +20,8 @@
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
-# - a page of html.sl (`page NAME(...)` to the `end` below it): its text is
-#   left as it is.
+# - a page of html.sl (`page NAME(...)` to the `end` below it), a query of
+#   sqlite_tables.sl and a language of highlight.sl: its text is left as it is.
 # - effects (`#name [a, b | c] -> [d]`): one space around `->` and
 #   after each comma, single spaces elsewhere.
 # Strings, character literals, backtick quotations (also over several
@@ -55,9 +55,9 @@ global __lf_mids         # those that go on with one as `else` and `do` do,
 global __lf_chains       # those that do as `elif` does,
 global __lf_thens        # and the words after their conditions
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
-global __lf_page        # in a page (html.sl) or a query (sqlite_tables.sl), whose text stays as it is: 1 in
+global __lf_page        # in a page (html.sl), a query (sqlite_tables.sl) or a language (highlight.sl), whose text stays as it is: 1 in
                         # its first line, whose ( ) may go on over lines, 2 after it (0: not in one)
-global __lf_texts       # the words that start one: 1 page, 2 query (the text defines no word of the name)
+global __lf_texts       # the words that start one: 1 page, 2 query, 4 language (the text defines no word of the name)
 global __lf_page_col    # the column it starts at, where its `end` is
 global __lf_page_open   # how many ( are open in its first line
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
@@ -740,7 +740,7 @@ end
 [*, addr:ptr, len:int | line:any] -> [* | depth:int]
 word l2fmt_block __lf_lineno! __lf_track __lf_depth end
 
-# A line of a page (html.sl) or a query (sqlite_tables.sl): `page NAME(...)`, formatted as others are; its
+# A line of a page (html.sl), a query (sqlite_tables.sl) or a language (highlight.sl): `page NAME(...)`, formatted as others are; its
 # text, written as it is (1); and its `end`, at the start of a line as `page` is.
 [*, addr:ptr | len:int] -> [* | written:bool]
 word __lf_page_line?
@@ -751,12 +751,13 @@ word __lf_page_line?
                 __lf_top is? [0 | 'P'] not if 0 ret end
                 t tn "page " starts_with? __lf_texts @ 1 band and if 5
                 elif t tn "query " starts_with? __lf_texts @ 2 band and if 6
+                elif t tn "language " starts_with? __lf_texts @ 4 band and if 9
                 else 0 ret end
                 let m in t m + tn m - end __lf_lstrip_blank dup 0 == if 2drop 0 ret end
-                # (a name, then nothing or its values)
+                # (a name, then nothing, its values or what it gives)
                 0 while 2dup > and-if 2 pick over + u8@ dup 32 > swap '(' != and end do 1 + end
                 let p pn k in
-                    k pn < and-if p k + u8@ '(' != end and-if p k + pn k - __lf_lstrip_blank dup 0 == if 2drop 0 else drop u8@ '#' != end end if 0 ret end
+                    k pn < and-if p k + u8@ '(' != end and-if p k + pn k - __lf_lstrip_blank dup 0 == if 2drop 0 else 2dup "->" starts_with? -rot drop u8@ '#' == or not end end if 0 ret end
                     k 0 == if 0 ret end
                 end
                 1 __lf_page! n a n __lf_lstrip_blank nip - __lf_page_col! 0 __lf_page_open!
@@ -794,7 +795,9 @@ word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm! 0 __lf_eff_end!
         0 __lf_page!
-        a n "page" __lf_defines? if 0 else 1 end a n "query" __lf_defines? if 0 else 2 end bor __lf_texts!
+        a n "page" __lf_defines? if 0 else 1 end a n "query" __lf_defines? if 0 else 2 end bor
+        # (highlight.sl has both the word and texts of it)
+        a n "language" __lf_defines? not or-if a n "\"language NAME text\"" contains? end if 4 bor end __lf_texts!
         a n l2fmt_blocks_start
         n n 4 / + 64 + strbuf_new __lf_out!
         a n lines

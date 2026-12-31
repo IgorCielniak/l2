@@ -155,22 +155,26 @@ word __ll_pointer_star?
     end
 end
 
-global __ll_pages       # 1 when a text whose tokens were made has a page (html.sl)
+global __ll_pages       # 1 when a text whose tokens were made has a page (html.sl) or a language (highlight.sl)
 
-# The text of the page (html.sl) whose `page` is at AT, on a line that starts at LSTART:
-# from the end of `page NAME(...)` up to the `end` in its column; 0 0 when it is none.
-[*, addr:ptr, len:int, at:int | lstart:int] -> [*, from:int | to:int]
+# The text of the page (html.sl) or the language (highlight.sl) whose `page` or
+# `language`, of that many letters, is at AT, on a line that starts at LSTART: from the end of
+# `page NAME(...)` up to the `end` in its column; 0 0 when it is none.
+[*, addr:ptr, len:int, at:int, lstart:int | letters:int] -> [*, from:int | to:int]
 word ll_page_text
-    let a n at lstart in
+    let a n at lstart letters in
         at lstart range i in a i + u8@ is? [32 | 9] not if 0 0 ret end end
-        at 4 + let i in
+        # (`language NAME` in the middle of code is a value and a word)
+        letters 8 == at lstart > and if 0 0 ret end
+        at letters + let i in
             while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
             i let name in
                 while i n < and-if a i + u8@ let c in c is_alnum? c is? ['_' | '-' | '.' | '?'] or end end do 1 i+! end
-                name i == name at 4 + == or if 0 0 ret end
+                name i == name at letters + == or if 0 0 ret end
             end
             while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
-            i n < and-if a i + u8@ '(' == end not if 0 0 ret end
+            letters 8 == if i n >= or-if a i + u8@ is? [10 | 13 | '#'] end
+            else i n < and-if a i + u8@ '(' == end end not if 0 0 ret end
             # (its values, on one line or more)
             0 let open in
                 while i n < and-if open 0 > a i + u8@ 10 != or end do
@@ -349,9 +353,9 @@ word __ll_lex
                                             kind LK_WORD == e n < and-if a e + u8@ '(' == end and if a n toks s e __ll_type_end e! end
                                             toks s e l c kind asm 8 shl bor __ll_push_tok toks!
                                             e at!
-                                            # (html.sl's page: its text is none of L2's)
-                                            e s - 4 == asm 0 == and and-if a s + 4 "page" streq end if
-                                                a n s lstart ll_page_text let pf pt in
+                                            # (html.sl's page, highlight.sl's language: their text is none of L2's)
+                                            asm 0 == and-if a s + e s - is? ["page" | "language"] end if
+                                                a n s lstart e s - ll_page_text let pf pt in
                                                     pt if pf pfrom! pt pto! 0 pcode! 1 __ll_pages! end
                                                 end
                                             end

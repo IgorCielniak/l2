@@ -361,16 +361,46 @@
             if (e.key === "Escape") at.blur();
             return;
         }
-        for (const goal of document.querySelectorAll("[aria-keyshortcuts]")) {
-            if (!goal.getAttribute("aria-keyshortcuts").split(" ").includes(e.key)) continue;
-            e.preventDefault();
-            if (FIELD.test(goal.nodeName)) {
-                goal.focus();
-                if (goal.select) goal.select();
-            } else goal.click();
-            return;
-        }
+        // (what stands last is the page's own, before it is what every page has)
+        const goal = [...document.querySelectorAll("[aria-keyshortcuts]")].filter((n) => keysOf(n).includes(e.key)).pop();
+        if (goal && FIELD.test(goal.nodeName)) {
+            goal.focus();
+            if (goal.select) goal.select();
+        } else if (goal) goal.click();
+        else if (e.key === "j" || e.key === "k") {
+            const rows = [...document.querySelectorAll("[data-walk]")].flatMap((l) => [...l.children]).map((n) => n.querySelector("a[href]")).filter(Boolean);
+            const next = rows[rows.indexOf(document.activeElement) + (e.key === "j" ? 1 : -1)];
+            if (!next) return;
+            next.focus();
+        } else if (e.key === "?") showKeys();
+        else return;
+        e.preventDefault();
     });
+
+    const keysOf = (n) => n.getAttribute("aria-keyshortcuts").split(" ");
+
+    // The keys that this page has.
+    function showKeys() {
+        const box = document.createElement("dialog"), list = document.createElement("dl");
+        const row = (key, text) => {
+            for (const [name, what] of [["dt", key], ["dd", text]]) {
+                const e = document.createElement(name);
+                e.textContent = what;
+                list.append(e);
+            }
+        };
+        for (const n of document.querySelectorAll("[aria-keyshortcuts]")) {
+            row(keysOf(n).join(" "), n.getAttribute("aria-label") || n.textContent.trim().replace(/\s+/g, " "));
+        }
+        if (document.querySelector("[data-walk]")) row("j k", "\u2193 \u2191");
+        if (!list.firstChild) return;
+        box.setAttribute("class", "keys");
+        box.append(list);
+        box.addEventListener("close", () => box.remove());
+        box.addEventListener("click", () => box.close());
+        document.body.append(box);
+        box.showModal();
+    }
 
     history.scrollRestoration = "manual";
     addEventListener("popstate", (e) => {

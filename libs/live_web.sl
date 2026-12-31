@@ -32,7 +32,11 @@
 #   data-keep           what is in the element is not touched: it is a script's
 #   data-ask="Delete?"  on a form or a button: it is asked before it is sent
 #   data-copy="ID"      on a button: copies the text of the element with that id
-#   aria-keyshortcuts="n"   on a link, a button or a field: the key goes there
+#   aria-keyshortcuts="n"   on a link, a button or a field: the key goes there (of
+#                         two with the same key to the one that stands last)
+#   data-walk             on a list: j and k go from the link of one of its entries to
+#                         the next one's.  ? shows which keys the page has, in a
+#                         <dialog class="keys">
 #
 # <html> has data-scripts then, so a style can hide what needs it:
 #   html:not([data-scripts]) [data-copy] { display: none; }

@@ -55,6 +55,14 @@ page home-page(q:str)
     {end}
 end
 
+page walk-page()
+    {"Walk" around}
+        <ul data-walk><li><b>1</b> <a href="/new">one</a> <a href="/slow">x</a></li><li>none</li><li><a href="/file">two</a></li></ul>
+        <ul data-walk><li><a href="/">three</a></li></ul>
+        <a href="/another" aria-keyshortcuts="n">Another  one</a>
+    {end}
+end
+
 page new-page(wrong:str, name:str)
     {"New" around}
         {wrong.len if}<p id="wrong">{wrong}</p>{end}
@@ -107,9 +115,14 @@ word slow let x:HttpExchange in "slow" "" x resp_html new-page end end
 [* | x:HttpExchange] -> [*]
 word how-often let x:HttpExchange in x resp_buffer asked @ strbuf_append_int drop end end
 
+[* | x:HttpExchange] -> [*]
+word show-walk resp_html walk-page end
+
 routes site
     GET  /           home
     GET  /new        new-form
+    GET  /walk       show-walk
+    GET  /another    new-form
     POST /new        add
     POST /clear      clear
     GET  /file       file
@@ -242,6 +255,17 @@ test "keys and copying"
         $('#copy').click(); await b.rest(1); say(b.copied, $('#copy').hasAttribute('data-copied'), $('html').hasAttribute('data-scripts'));
         b.key('n'); await b.until(() => b.doc.title === 'New'); say(b.doc.title);
     " browse "q\nThings\ntrue\nto copy true true\nNew\n" assert-str=
+end
+
+test "j and k go through a list, ? shows the keys"
+    "/walk" "
+        const at = () => b.doc.activeElement.textContent;
+        for (const k of 'jjkjjjk') { b.key(k); say(at()); }
+        b.key('x'); say(at());
+        b.key('?'); say($('dialog').hasAttribute('open'), $('dialog').textContent);
+        $('dialog').click(); say($('dialog'));
+        b.key('n'); await b.rest(50); say(b.world.location.pathname);
+    " browse "one\ntwo\none\ntwo\nthree\nthree\ntwo\ntwo\ntrue nNewnAnother onej k↓ ↑\nnull\n/another\n" assert-str=
 end
 
 test "a change reaches who shows it, and is not lost between"

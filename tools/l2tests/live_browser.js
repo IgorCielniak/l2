@@ -82,6 +82,9 @@ class Element extends Node {
             return v === undefined ? this.hasAttribute(n) : this.getAttribute(n) === v.slice(1, -1);
         });
     }
+    get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
+    showModal() { this.setAttribute("open", ""); }
+    close() { this.removeAttribute("open"); this.dispatchEvent(event("close")); }
     focus() { world.document.activeElement = this; }
     blur() { world.document.activeElement = world.document.body; }
     select() {}

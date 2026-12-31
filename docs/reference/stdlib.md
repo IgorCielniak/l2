@@ -2186,7 +2186,8 @@ focused stays when the page is the same one.
 | `data-key="..."` | on what a list repeats: the element is moved, not made again |
 | `data-ask="Delete it?"` | on a form or button: asked before it is sent |
 | `data-copy="ID"` | on a button: copies that element's text |
-| `aria-keyshortcuts="n"` | on a link, button or field: the key goes there |
+| `aria-keyshortcuts="n"` | on a link, button or field: the key goes there. Of two with the same key the one that stands last has it. `?` shows the keys of the page in a `<dialog class="keys">` |
+| `data-walk` | on a list: `j` and `k` go from the link of one entry to that of the next |
 | `data-keep` | what is in it belongs to a script of the page and is left alone |
 | `data-plain` | links and forms in it load pages as without the script |
 

@@ -2780,6 +2780,8 @@ word command-end
     0 g_incmd!
     g_replay @ 0 == if
         g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end 0 g_group_tb! end
+        # (j and k go on in the column the change left the cursor in)
+        g_changes @ g_changes_at @ != visual? not and if 0 g_want_end! set-want end
         g_changes @ g_changes_at @ != g_isdot @ not and if
             g_dot @ da_clear drop
             g_rec @ da_len for j in j g_dot g_rec @ rot da_get push end
@@ -3002,6 +3004,39 @@ end
 #  Motions
 # ---------------------------------------------------------------------------
 
+# Whether the line has only spaces and tabs before pos.
+[* | pos:int] -> [* | bool]
+word in-indent? dup line-of first-nonblank <= end
+
+# Whether the line has only spaces and tabs from pos on.
+[* | pos:int] -> [* | bool]
+word blank-after?
+    dup line-of lend over - slice
+    let a n in a n trim nip 0 == a n str_free end
+end
+
+# The operator waiting on the text from the cursor to pos.  As in vim, a
+# motion that is not inclusive and ends at a line's start ends at the line
+# before, and is lines when it began in an indentation; d of parts of
+# several lines that leaves only spaces of them is lines too.
+[* | pos:int] -> [*]
+word op-over
+    g_mkind @ over cpos min 2 pick cpos max
+    let to kind s e in
+        kind MK_LINE == s line-of e line-of == or if cpos to kind apply-op ret end
+        kind MK_EXCL == and-if e line-of lstart e == end if
+            e 1 - e!
+            s in-indent? if s e MK_LINE apply-op ret end
+            # (an empty line at the end: there is no character to be taken with it)
+            e line-of lstart e == if MK_EXCL else e line-of last-char e! MK_INCL end kind!
+        end
+        g_op @ 100 == and-if s in-indent? and-if kind MK_INCL == if e next-char else e end blank-after? end end if MK_LINE kind! end
+        # (nothing: only c has something to do)
+        s e == kind MK_EXCL == and g_op @ 99 != and if reset-op 0 g_jump! ret end
+        s e kind apply-op
+    end
+end
+
 # Where a motion went: the operator waiting acts up to there, or the
 # cursor moves there.  -1: nowhere (the command is cancelled); -2: the
 # motion waits for more (a character, the command line).
@@ -3010,7 +3045,7 @@ word motion-finish
     dup -2 == if drop ret end
     dup 0 < if drop reset-op -1 g_tstart! 0 g_jump! 1 g_failed! ret end
     g_tstart @ 0 >= if g_tstart @ -1 g_tstart! 0 g_jump! tobj-finish ret end
-    g_op @ if 0 g_jump! cpos swap g_mkind @ apply-op ret end
+    g_op @ if 0 g_jump! op-over ret end
     g_jump @ if jump-push 0 g_jump! end
     cpos!
     g_mode @ M_NORMAL == if clamp-normal end
@@ -3056,23 +3091,39 @@ word tobj-finish
     end
 end
 
+# The end of the run of one class at p (a word, or the spaces between two).
+[*, addr:ptr, len:int | p:int] -> [* | e:int]
+word run-end
+    dup let a n e p in
+        while e n < and-if a e cls-at a p cls-at == a e brk-at? not and end do 1 e+! end
+        e
+    end
+end
+
 # iw (0) and aw (1): the word at the cursor (a run of spaces is one too),
-# with the spaces after it (or before it, when none follow).
+# with the spaces after it (or before it, when none follow; those at the
+# cursor with the word after them).  With a count so many of them, to the
+# line's end at most.
 [* | around:int] -> [* | pos:int]
 word tobj-word
     near-text
     let ar a n p in
         p n >= if a n str_free 0 g_big! -1 ret end
-        a p cls-at p p
-        let c st e in
+        a p cls-at p a n p run-end 0
+        let c st e spaced in
             while st 0 > and-if a st 1 - cls-at c == a st 1 - brk-at? not and end do -1 st+! end
-            while e n < and-if a e cls-at c == a e brk-at? not and end do 1 e+! end
-            ar if
-                e
-                while e n < and-if a e + u8@ is? [32 | 9] end do 1 e+! end
-                e == if
-                    while st 0 > and-if a st 1 - + u8@ is? [32 | 9] end do -1 st+! end
+            count1 for i in
+                i if a n e run-end e! end
+                ar if
+                    a n e run-end
+                    let e2 in
+                        c 0 == if e2 e!
+                        else e n < and-if a e + u8@ is? [32 | 9] end spaced! spaced if e2 e! end end
+                    end
                 end
+            end
+            ar c 0 != and spaced not and if
+                while st 0 > and-if a st 1 - + u8@ is? [32 | 9] end do -1 st+! end
             end
             a n str_free
             0 g_big!
@@ -3118,7 +3169,12 @@ word tobj-pair
         p n < and-if a p + u8@ c == end if p 1 - else p end
         a swap o c find-open
         let st in
-            st 0 < if a n str_free -1 ret end
+            # (in none: the next pair that begins on the line)
+            st 0 < if
+                p st!
+                while st n < and-if a st + u8@ dup o != swap 10 != and end do 1 st+! end
+                st n < and-if a st + u8@ o == end not if a n str_free -1 ret end
+            end
             a n st 1 + o c find-close
             let e in
                 a n str_free
@@ -3360,8 +3416,9 @@ word words-in
             end
             a n str_free
             # (an operator with w: when the last word moved over ends its line,
-            # the end of that line, not the next line's first word)
-            how 0 == g_op @ and if
+            # the end of that line, not the next line's first word; an empty
+            # line is taken whole)
+            how 0 == g_op @ and and-if q lo + line-of dup lstart swap lend != end if
                 p lo + line-of q lo + line-of > if q lo + line-of lend lo - p! end
             end
             p lo +
@@ -3383,6 +3440,8 @@ word m-words
         end
         0 g_big!
         how 1 == if g_mkind MK_INCL ! end
+        # (no word before: no motion for an operator)
+        how 2 == g_op @ and and-if dup cpos == end if drop -1 end
     end
 end
 
@@ -3533,6 +3592,16 @@ end
 
 global g_vre_err                # 1 when the last translation failed (\zs \ze)
 
+global g_vre_wide               # 1 when the pattern has characters past ASCII
+
+# \< (60) and \> (62): a word's start and end.  (regex.sl's \b, which it is
+# quick at, knows the letters of ASCII only.)
+[* | c:int] -> [*, addr:ptr | len:int]
+word vre-edge
+    g_vre_wide @ not if drop "\\b" ret end
+    60 == if "(?<![\\w\\x80-\\xff])(?=[\\w\\x80-\\xff])" else "(?<=[\\w\\x80-\\xff])(?![\\w\\x80-\\xff])" end
+end
+
 # What \c is as a regex: a class or a boundary (0 0 for none).
 [* | c:int] -> [*, addr:ptr|0 | len:int]
 word vre-class
@@ -3554,7 +3623,7 @@ word vre-class
     dup is? [105 | 107] if drop "\\w" ret end
     dup 102 == if drop "[\\w./~+-]" ret end
     dup 112 == if drop "[ -~]" ret end
-    dup is? [60 | 62] if drop "\\b" ret end
+    dup is? [60 | 62] if vre-edge ret end
     dup 110 == if drop "\\n" ret end
     dup 116 == if drop "\\t" ret end
     dup 101 == if drop "\\x1b" ret end
@@ -3672,8 +3741,9 @@ word vre-op? "()|+?=" rot index_of_byte 0 >= end
 # for neither.  0 0 0 and g_vre_err set for a pattern it cannot take.
 [*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | icase:int]
 word vre
-    0 g_vre_err!
+    0 g_vre_err! 0 g_vre_wide!
     let a n in
+        n for i in a i + u8@ 128 >= if 1 g_vre_wide! end end
         n 2 * 16 + strbuf_new 2 0 0
         let sb m ic i in
             begin
@@ -3736,7 +3806,7 @@ word vre
                             continue
                         end
                         c 61 == if sb 63 strbuf_append_char drop continue end
-                        c is? [60 | 62] if sb "\\b" strbuf_append drop continue end
+                        c is? [60 | 62] if sb c vre-edge strbuf_append drop continue end
                         c 37 == i n < and if a i + u8@ 40 == if sb "(?:" strbuf_append drop 1 i+! continue end end
                         c 36 == if sb vre-eol drop continue end
                         c vre-op? c 46 == or c 42 == or c 94 == or if sb c strbuf_append_char drop continue end
@@ -3978,6 +4048,8 @@ word tb-cls ctb swap tb_byte byte-class dup 0 != g_big @ and if drop 1 end end
 word m-word-end-back
     near-start cpos
     let lo p in
+    # (nowhere to go back to: no motion for an operator)
+    p 0 == g_op @ and if 0 g_big! -1 ret end
     count1 for
             p lo <= if lo p! else
                 p tlen < if p tb-cls else 0 end
@@ -4001,6 +4073,7 @@ word m-word-end-back
     end
     p
     end
+    0 g_big!
     g_mkind MK_INCL !
 end
 
@@ -4306,7 +4379,11 @@ word c-replace-char
             p cnt for dup next-char tuck != if 1 got_+! end end
             let e in
                 got_ cnt < if ret end
-                k TUI_KEY_ENTER == if ctb p e p - "\n" tb_replace p 1 + cpos! ret end
+                k TUI_KEY_ENTER == if
+                    p e p - del p cpos!
+                    ins-newline ai-drop
+                    ret
+                end
                 8 alloc
                 let buf in
                     buf k utf8_encode
@@ -4440,6 +4517,10 @@ word v-op
     g_mode @ M_VLINE == if MK_LINE else MK_INCL end
     g_vanchor @ tb_mark_pos cpos
     let op kind a b in
+        # (an empty line at its end is taken with its newline)
+        kind MK_INCL == and-if a b max line-of let l in l lstart l lend == l 1 + nlines < and end end if
+            a b min a b max 1 + b! a! MK_EXCL kind!
+        end
         visual-end
         g_op op !
         a b kind apply-op
@@ -5006,8 +5087,17 @@ word ins-text let a n in cpos dup a n ins n + cpos! end end
 # Enter: a new line, indented as this one (autoindent, not while pasting).
 [*] -> [*]
 word ins-newline
-    cline indent-of
+    # (only what is before the cursor of it)
+    cline lstart cline first-nonblank cpos min over - slice
     ai-drop
+    # (with autoindent, the spaces at the cursor do not add to the indentation)
+    g_autoindent @ g_pasting @ not and if
+        cpos dup
+        let p e in
+            while e tlen < and-if ctb e tb_byte is? [32 | 9] end do 1 e+! end
+            e p > if p e p - del end
+        end
+    end
     let ia in_ in
         "\n" ins-text
         g_autoindent @ g_pasting @ not and if ia in_ ins-text in_ ai-set end
@@ -9266,7 +9356,7 @@ word define-keys
     KM_MOTION "T" q( 3 m-fchar ) key-map
     KM_MOTION ";" q( 0 m-repeat-f ) key-map
     KM_MOTION "," q( 1 m-repeat-f ) key-map
-    KM_MOTION "%" q( 1 g_jump! g_count @ g_op @ 0 == and if m-percent else m-match end ) key-map
+    KM_MOTION "%" q( 1 g_jump! g_count @ if m-percent else m-match end ) key-map
     KM_MOTION "}" q( 1 g_jump! 1 m-para ) key-map
     KM_MOTION "{" q( 1 g_jump! -1 m-para ) key-map
     KM_MOTION "H" q( 1 g_jump! 0 m-screen ) key-map
@@ -9505,7 +9595,7 @@ word define-key-docs
     KM_MOTION "TEXT OBJECTS (AFTER AN OPERATOR, OR IN VISUAL MODE)" doc-key-head
     KM_MOTION "iw aw" "the word (a run of spaces is one too); aw with the spaces after it, else before" doc-key
     KM_MOTION "iW aW" "the same for words between spaces" doc-key
-    KM_MOTION "i( a( i) a) ib ab" "inside the ( ) around the cursor; a: with them" doc-key
+    KM_MOTION "i( a( i) a) ib ab" "inside the ( ) around the cursor, or the next on the line; a: with them" doc-key
     KM_MOTION "i[ a[ i] a]" "inside the [ ], with them" doc-key
     KM_MOTION "i{ a{ i} a} iB aB" "inside the { }, with them (inside a block on lines of its own: its lines)" doc-key
     KM_MOTION "i<lt> a<lt> i> a>" "inside the < >, with them" doc-key

@@ -210,7 +210,9 @@ test "text objects"
     "f(a, (b), c)\n" "fbdi(" "f(a, (), c)\n" edits
     "f(a, (b), c)\n" "fbda(" "f(a, , c)\n" edits
     "f(a, (b), c)\n" "fadib" "f()\n" edits
-    "f(a, (b), c)\n" "di(" "f(a, (b), c)\n" edits
+    # (before the bracket: the next pair on the line)
+    "f(a, (b), c)\n" "di(" "f()\n" edits
+    "f a, b\n" "di(" "f a, b\n" edits
     "x [1 2] y\n" "f1ci[z\e" "x [z] y\n" edits
     "say \"abc\" and \"d\"\n" "fbdi\"" "say \"\" and \"d\"\n" edits
     "say \"abc\" and \"d\"\n" "fdda\"" "say \"abc\" and \n" edits
@@ -221,6 +223,34 @@ test "text objects"
     "x {\n    a\n    b\n}\n" "jdi{" "x {\n}\n" edits
     "x {\n    a\n    b\n}\n" "jci{y\e" "x {\n    y\n}\n" edits
     "x {a b}\n" "fadi{" "x {}\n" edits
+end
+
+test "operators as vim's: what a motion takes, counts of text objects, the column kept after a change"
+    # (a motion that ends at a line's start ends at the line before; lines when it began in the indentation)
+    "end a b\n\nx\n" "wd}" "end \n\nx\n" edits
+    "end a b\n\nx\n" "y}P" "end a b\nend a b\n\nx\n" edits
+    "end a b\n\nx\n" "c}(\e" "(\n\nx\n" edits
+    "\nend a b\n" "dw" "end a b\n" edits
+    # (nowhere to go: nothing done)
+    "end a b\n" "dge" "end a b\n" edits
+    "end a b\n" "cb\e" "end a b\n" edits
+    "end a b\n" "gUgE" "end a b\n" edits
+    "a\nb\nc\nd\n" "d50%" "c\nd\n" edits
+    # (gE does not make the next w a W)
+    "a b.c d\n" "$gEwix\e" "a b.c xd\n" edits
+    "a.b c.d e.f\n" "$gE0wx" "ab c.d e.f\n" edits
+    "    bar  a  =\n" "5diw" "=\n" edits
+    "a b c d\n" "2daw" "c d\n" edits
+    "a b c d\n" "ww2daw" "a b\n" edits
+    "a b  c d\n" "wldaw" "a b d\n" edits
+    "\nend a b\n" "vd" "end a b\n" edits
+    "end a b\n0123456789\n" "yw2Pjx" "end end end a b\n012345689\n" edits
+    "é b é = b\n" "*x" "é b  = b\n" edits
+    "é bé é\n" "*x" "é bé \n" edits
+    # (with autoindent, the spaces after the cursor are no indentation)
+    "foo  bar\n" "elr\r" "foo\nbar\n" edits
+    "foo  bar\n" "ea\r\e" "foo\nbar\n" edits
+    "    foo\n" "lli\r\e" "  \n  foo\n" edits
 end
 
 test "undo, redo, the repeat"

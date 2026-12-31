@@ -77,14 +77,15 @@ word __mp_param
             1 i+!
             i s.len < and-if s.ptr i + u8@ '"' == end if
                 1 i+!
-                arena_current s.len arena_alloc 0 let to n in
+                # (memory for the one that is asked for only: a head may have thousands)
+                ours if arena_current s.len arena_alloc else 0 end 0 let to n in
                     begin
                         i s.len >= if "" 0 ret end
                         s.ptr i + u8@ let c in
                             1 i+!
                             c '"' == if break end
                             c '\\' == i s.len < and and-if s.ptr i + u8@ is? ['"' | '\\'] end if s.ptr i + u8@ c! 1 i+! end
-                            to n + c u8! 1 n+!
+                            ours if to n + c u8! end 1 n+!
                         end
                     again
                     ours if to n 1 ret end

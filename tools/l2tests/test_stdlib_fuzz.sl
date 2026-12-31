@@ -33,6 +33,14 @@ word fuzz_words
     end
 end
 
+# A small program with all that a debugger reads.
+[*] -> [* | path:str]
+word small-program
+    "small.sl" "import stdlib.sl\nstruct Pt field x int field y f64 end\n[* | int] -> [* | int]\ninline word sq dup * end\n[*, int | int] -> [* | int]\nword f let a b in Pt.size alloc as Pt let p:Pt in a p.x! p.x@ sq b + p Pt.size free end end end\nword main 3 4 f puti cr 0 end\n" write-scratch 2drop
+    scratch l2s-in "small.sl --no-cache --debug -o small.elf" args run
+    "small.elf" scratch-path
+end
+
 @timeout 3600000
 test-each "nothing is found"
     ( "tools/l2tests/fuzz_stdlib.sl" 0 ) ( "tools/l2tests/fuzz_stdlib.sl" 1 ) ( "tools/l2tests/fuzz_stdlib.sl" 2 )
@@ -52,6 +60,7 @@ test-each "nothing is found"
                         "L2_STDLIB_FUZZ_SECONDS" "" env-str let s sn in
                             sn if "--time" cmd_arg s sn cmd_arg else "--time" cmd_arg "60" cmd_arg "--runs" cmd_arg "300" cmd_arg end
                         end
+                        w wn "fuzz_elf" starts_with? if small-program let e:str in "L2_FUZZ_ELF" e cmd_env end end
                         3600000 cmd_timeout run
                         code 0 != if w wn ":\n" str_cat out+err str_cat fail-test end
                     end

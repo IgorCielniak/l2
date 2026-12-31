@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- elf.sl reads damaged programs without a crash (the debugger, the profiler), and `elf_of` a program that is in memory.
+- Fixed: a form with files (`web/multipart.sl`) whose heads named thousands of values in quotes took gigabytes of memory.
 - Programs with much compile-time code (pages, tables, routes) compile about a fifth faster: what such code does most has a short way, and the fields of structs are looked up once. `ct-program-type` gives one type by its name.
 - Fixed: in the REPL and `eval`, compile-time code read a struct's fields at their old places after the struct was typed again.
 - Fixed: `--profile` recorded nothing for a program that runs compile-time code (`eval`, the compiler itself).

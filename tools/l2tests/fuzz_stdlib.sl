@@ -47,6 +47,8 @@ import tui/vt.sl
 import ../fmt/layout.sl
 import text.sl
 import inotify.sl
+import elf.sl
+import formats.sl
 
 # A text that parses is printed and parsed again: the same text comes out.
 [* | s:str] -> [*]
@@ -676,5 +678,112 @@ end
 
 [* | s:str] -> [*]
 word fuzz_float_text str>float 2drop end
+
+# ---- Files' formats
+
+# A copy of the bytes with changes: each four bytes of how are a place (from the end, near
+# the start, or anywhere) and what stands there.
+[*, base:str | how:str] -> [* | own s:str]
+word changed
+    let b:str how:str in
+        b str_copy let s:str in
+            how.len 4 / for i in
+                how.ptr i 4 * + let e in
+                    e u16@ e 2 + u8@ 16 shl bor let p in
+                        p 1 band if s.len 1 - p 1 shr 600 % - 0 max
+                        elif p 2 band if p 2 shr 400 % s.len 1 - min
+                        else p 2 shr s.len % end
+                        s.ptr + e 3 + u8@ u8!
+                    end
+                end
+            end
+            s
+        end
+    end
+end
+
+const A_ZIP "504b03041400000000008318225086a61036050000000500000005000000612e74787468656c6c6f504b010214031400000000008318225086a610360500000005000000050000000000000000000000800100000000612e747874504b0506000000000100010033000000280000000000"
+const A_PNG "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c63600700000900082023c38c0000000049454e44ae426082"
+
+# The program of L2_FUZZ_ELF (test_stdlib_fuzz.sl builds one with --debug), or this one.
+global g_elf
+global g_elf_n
+[*] -> [* | s:str]
+word an_elf
+    g_elf @ 0 == if
+        "L2_FUZZ_ELF" getenv not if 2drop "/proc/self/exe" end file_read not if "no program to read" die end g_elf_n! g_elf!
+    end
+    g_elf @ g_elf_n @
+end
+
+# All that elf.sl reads of a program, in one that is damaged.
+[*, how:str | part:int] -> [*]
+word fuzz_elf
+    let how:str part in
+        an_elf how changed let s:str in
+            s.ptr part 7 band if s.len else part 3 shr abs s.len % end elf_of let f in
+                s str_free
+                f 0 == if ret end
+                f ".text" elf_section 2drop 2drop
+                f elf_build_id 2drop 2drop
+                f elf_sym_count 5000 min for i in f i elf_sym_name 2drop f i elf_sym_value drop f i elf_sym_code? drop end
+                f elf_lines let l in
+                    f l elf_inlines let t in
+                        l if l elf_line_count 2000 min for i in l i elf_line_row drop l swap elf_line_file 2drop drop end end
+                        t elf_inline_count 200 min for i in t i elf_inline_name 2drop end
+                        f "main" elf_sym_find drop t swap elf_block_at drop let first count in
+                            ElfType.size alloc as ElfType let y:ElfType in
+                                count 0 max 50 min for i in
+                                    t first i + elf_local_name 2drop
+                                    t y t first i + elf_local_type elf_type drop
+                                end
+                                y ElfType.size free
+                            end
+                        end
+                        t elf_inlines_free
+                    end
+                    l if l elf_lines_free end
+                end
+                f elf_free
+            end
+        end
+    end
+end
+
+[* | how:str] -> [*]
+word fuzz_elf_format
+    let how:str in
+        an_elf how changed let s:str in s ElfFile.parse dup if ElfFile.free else drop end s str_free end
+    end
+end
+
+# The bytes the hexadecimal digits are, damaged.
+[*, digits:str | how:str] -> [* | own s:str]
+word damaged
+    let digits:str how:str in
+        digits from_hex not if "not hex" die end let b:str in b how changed b str_free end
+    end
+end
+
+[* | how:str] -> [*]
+word fuzz_zip
+    let how:str in
+        A_ZIP how damaged let s:str in
+            s ZipFile.parse dup if ZipFile.free else drop end
+            s ZipLocal.parse dup if ZipLocal.free else drop end
+            s str_free
+        end
+    end
+end
+
+[* | how:str] -> [*]
+word fuzz_png
+    let how:str in
+        A_PNG how damaged let s:str in s PngFile.parse dup if PngFile.free else drop end s str_free end
+    end
+end
+
+[* | s:str] -> [*]
+word fuzz_dns_message DnsMessage.parse dup if DnsMessage.free else drop end end
 
 word main 0 end

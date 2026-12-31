@@ -14,6 +14,9 @@
 #   ... dup address elf_block_at             # the locals: elf_local_name ... elf_type
 #   elf_inlines_free  elf_lines_free  elf_free
 #
+# What a damaged file says of itself is not believed: a place outside of it is no
+# place, and what is read there is empty.
+#
 # The file is read whole; the names it gives are parts of it (valid until
 # elf_free).
 
@@ -25,6 +28,10 @@ import fs.sl
 import encoding.sl
 import lang/short_circuit.sl
 import lang/is.sl
+
+# (so many 0s are behind the file's bytes: a text, a number or a table that does not end
+# ends there)
+const __ELF_AFTER 4096
 
 struct Elf
     field data                  # the file's bytes
@@ -50,70 +57,88 @@ word __elf_u16 swap Elf.data@ + u16@ end
 [*, elf:Elf | off:int] -> [*, addr:ptr | len:int]
 word __elf_cstr
     let e o in
+        # (a place outside of the file: "")
+        o 0 < if "" ret end
         e Elf.data@ o +
         0 while dup o + e Elf.len@ < and-if over over + u8@ 0 != end do 1 + end
     end
+end
+
+# The n bytes from the offset are in the file.
+[*, elf:Elf, off:int | n:int] -> [* | bool]
+word __elf_in?
+    let e:Elf off n in off 0 >= n 0 >= and off e.len@ <= and and-if n e.len@ off - <= end end
 end
 
 # Where section header i is in the file.
 [*, elf:ptr | i:int] -> [* | off:any]
 word __elf_sh let e i in e Elf.shoff@ i 64 * + end end
 
-# The program read, or 0 when it cannot be read or is no ELF64 x86-64 file.
-[*, path:ptr | path_len:int] -> [* | own elf:ptr|0]
-word elf_open
-    file_read not if 2drop 0 ret end
-    let a n in
-        n 64 < if a n str_free 0 ret end
-        a u32@ 0x464c457f != a 4 + u8@ 2 != or a 18 + u16@ 62 != or if a n str_free 0 ret end
-        Elf.size alloc
-        let e in
-            e a Elf.data! e n Elf.len!
-            e e 40 __elf_u64 Elf.shoff! e e 60 __elf_u16 Elf.shnum!
-            e Elf.shoff@ e Elf.shnum@ 64 * + n > if e 0 Elf.shnum! end
-            e Elf.shnum@ if e e e e 62 __elf_u16 __elf_sh 24 + __elf_u64 Elf.shstr! end
-            # (.symtab, and the names its sh_link names)
-            e Elf.shnum@ for i in
-                e i __elf_sh
-                let h in
-                    e h 4 + __elf_u32 2 == if
-                        e e h 24 + __elf_u64 Elf.symoff!
-                        e e h 32 + __elf_u64 24 / Elf.symnum!
-                        e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
+# The symbols are those of the sections of that kind (.symtab's, .dynsym's), their names
+# where its sh_link says; those that are not in the file are left out.
+[*, elf:Elf | kind:int] -> [*]
+word __elf_symbols
+    let e:Elf kind in
+        0 e.symnum!
+        e.shnum@ for i in
+            e i __elf_sh let h in
+                e h 4 + __elf_u32 kind == if
+                    e h 24 + __elf_u64 e h 32 + __elf_u64 e h 40 + __elf_u32 let off size names in
+                        e off size __elf_in? names e.shnum@ < and if
+                            off e.symoff! size 24 / e.symnum!
+                            e e names __elf_sh 24 + __elf_u64 e.stroff!
+                        end
                     end
                 end
             end
+        end
+    end
+end
+
+# The program those bytes are (a copy of them is kept), or 0 when they are no ELF64
+# x86-64 file.
+[*, addr:ptr | len:int] -> [* | own elf:ptr|0]
+word elf_of
+    let a n in
+        n 64 < if 0 ret end
+        a u32@ 0x464c457f != a 4 + u8@ 2 != or a 18 + u16@ 62 != or if 0 ret end
+        Elf.size alloc
+        let e:Elf in
+            n __ELF_AFTER + alloc let data:ptr in
+                data a n memcpy 2drop
+                data e.data! n e.len!
+            end
+            e 40 __elf_u64 e.shoff! e 60 __elf_u16 e.shnum!
+            e e.shoff@ e.shnum@ 64 * __elf_in? not if 0 e.shnum! end
+            e 62 __elf_u16 let names in
+                names e.shnum@ < if e e names __elf_sh 24 + __elf_u64 e.shstr! end
+            end
+            e 2 __elf_symbols
             e
         end
     end
 end
 
+# The program read, or 0 when it cannot be read or is no ELF64 x86-64 file.
+[*, path:ptr | path_len:int] -> [* | own elf:ptr|0]
+word elf_open
+    file_read not if 2drop 0 ret end
+    let a n in a n elf_of a n str_free end
+end
+
 # The symbols are those of .dynsym from now on: what a library gives to others,
 # which is there when .symtab was stripped.
 [* | elf:Elf] -> [*]
-word elf_dynamic
-    let e in
-        e 0 Elf.symnum!
-        e Elf.shnum@ for i in
-            e i __elf_sh
-            let h in
-                e h 4 + __elf_u32 11 == if
-                    e e h 24 + __elf_u64 Elf.symoff!
-                    e e h 32 + __elf_u64 24 / Elf.symnum!
-                    e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
-                end
-            end
-        end
-    end
-end
+word elf_dynamic 11 __elf_symbols end
 
 [* | elf:ptr] -> [*]
 word elf_free
-    let e in e Elf.data@ e Elf.len@ str_free e Elf.size free end
+    let e in e Elf.data@ e Elf.len@ __ELF_AFTER + free e Elf.size free end
 end
 
 # The section of that name: its file offset, size and address (0 0 0 0
-# when there is none).
+# when there is none, or it is not all in the file; one without bytes there,
+# .bss, has its size).
 [*, elf:Elf, name:ptr | name_len:int] -> [*, offset:any, size:any, address:any | found:int]
 word elf_section
     let e na nn in
@@ -121,7 +146,9 @@ word elf_section
             j e swap __elf_sh
             let h in
                 e e Elf.shstr@ e h __elf_u32 + __elf_cstr na nn streq if
-                    e h 24 + __elf_u64 e h 32 + __elf_u64 e h 16 + __elf_u64 1 ret
+                    e h 24 + __elf_u64 e h 32 + __elf_u64 let off size in
+                        e h 4 + __elf_u32 8 == or-if e off size __elf_in? end if off size e h 16 + __elf_u64 1 ret end
+                    end
                 end
             end
         end
@@ -142,7 +169,7 @@ word elf_entry 24 __elf_u64 end
 word elf_build_id
     dup ".note.gnu.build-id" elf_section
     let e off n at found in
-        found n 16 > and off n + e Elf.len@ <= and if
+        found n 16 > and e off n __elf_in? and if
             # (the note: its name's size, the id's, the kind, "GNU")
             e off __elf_u32 4 == e off 8 + __elf_u32 3 == and if
                 e off 4 + __elf_u32 let len in
@@ -287,6 +314,7 @@ word __elf_line_unit
                 let mininst q in
                     q 1 + u8@ dup 128 >= if 256 - end q 2 + u8@ q 3 + u8@
                     let lbase lrange obase in
+                        lrange 0 == prog e > or if ret end
                         q 4 +
                         # (the standard opcodes' lengths, then the directories)
                         obase 1 - +
@@ -325,7 +353,7 @@ word __elf_line_unit
                                                         end
                                                         sub 2 == if at 1 + @ addr! end
                                                     end
-                                                    at len + pc!
+                                                    len e at - min 0 max at + pc!
                                                 end
                                             else
                                                 op 1 == if t addr file_ fbase + line 0 __elf_row end
@@ -430,6 +458,7 @@ struct ElfInlines
     field vars                  # 5 cells a local: its name (address, length), its type, where it
                                 # is (a DWARF expression: address, length)
     field units                 # 3 cells a unit: its first byte, its end and its abbreviations
+    field stop ptr              # the end of the file's bytes
 end
 
 # A type (elf_type), or a struct's field.
@@ -480,7 +509,11 @@ struct __ElfDie
     field value                 # DW_AT_const_value or discr_value
     field own                   # l2s's 0x2c33: of an enumeration a set of bits, of a
                                 # structure a variant
+    field stop ptr              # the end of the file's bytes (__elf_die_new's)
 end
+
+[* | stop:ptr] -> [* | own die:__ElfDie]
+word __elf_die_new __ElfDie.size alloc as __ElfDie let d:__ElfDie in d.stop! d end end
 
 # Where the abbreviation of that code (its tag) is in the table at p, or 0.
 [*, p:ptr | code:int] -> [* | p:any]
@@ -504,7 +537,8 @@ end
 [*, die:__ElfDie, p:ptr | abbrevs:ptr] -> [* | p:ptr]
 word __elf_die
     let d p abbrevs in
-        d __ElfDie.size 0 memset_bytes
+        d __ElfDie.stop.offset 0 memset_bytes
+        p d __ElfDie.stop@ >= if 0 ret end
         p __elf_uleb p!
         let code in
             code 0 == if p ret end
@@ -515,6 +549,7 @@ word __elf_die
             a __elf_uleb a! d swap __ElfDie.tag!
             d a u8@ __ElfDie.children! 1 a+!
             begin
+                p d __ElfDie.stop@ > if 0 ret end
                 a __elf_uleb __elf_uleb a!
                 let at form in
                     at form or 0 == if break end
@@ -528,13 +563,13 @@ word __elf_die
                         [15] => p __elf_uleb p!
                         [19] => p u32@ 4 p+!
                         [23] => p u32@ 4 p+!
-                        [24] => p __elf_uleb let n at_ in d n __ElfDie.at_len! at_ at_ n + p! end
+                        [24] => p __elf_uleb let n at_ in n 0 < n d __ElfDie.stop@ at_ - > or if 0 ret end d n __ElfDie.at_len! at_ at_ n + p! end
                         [25] => 1
                         [_] => 0 ret
                     end
                     let v in
-                        at 0x03 == if d v __ElfDie.name! end
-                        at 0x25 == if d v __ElfDie.producer! end
+                        at 0x03 == form 8 == and if d v __ElfDie.name! end
+                        at 0x25 == form 8 == and if d v __ElfDie.producer! end
                         at 0x11 == if d v __ElfDie.low! end
                         at 0x12 == if d v __ElfDie.high! end
                         at 0x31 == if d v __ElfDie.origin! end
@@ -564,11 +599,11 @@ word __elf_text dup if dup __elf_skip_str over - 1 - else drop "" end end
 
 # The inlined functions of a unit l2s wrote (its bytes from its length to
 # end) added.
-[*, inl:ptr, lines:ElfLines, unit:ptr, end:ptr | abbrevs:ptr] -> [*]
+[*, inl:ptr, lines:ElfLines|0, unit:ptr, end:ptr | abbrevs:ptr] -> [*]
 word __elf_inline_unit
     let t lines u stop abbrevs in
         u 4 + u16@ 4 != if ret end
-        __ElfDie.size alloc __ElfDie.size alloc 8 da_new
+        t ElfInlines.stop@ __elf_die_new t ElfInlines.stop@ __elf_die_new 8 da_new
         let d o open in
             defer d __ElfDie.size free o __ElfDie.size free open da_free end
             d u 11 + abbrevs __elf_die
@@ -618,7 +653,7 @@ word __elf_inline_unit
                                     d __ElfDie.at@ da_push d __ElfDie.at_len@ da_push
                                     t swap ElfInlines.vars!
                                     t ElfInlines.blocks@ dup da_len 1 -
-                                    let bs k in bs k over k da_get 1 + da_set_at end
+                                    let bs k in k 0 >= if bs k over k da_get 1 + da_set_at end end
                                 elif d __ElfDie.children@ if open in_ da_push open! end
                             end
                         end
@@ -632,13 +667,13 @@ end
 # The macros' expansions of an l2s --debug build, as inlined functions (their
 # files are the line table's), each after the one it is in; and its words'
 # locals (elf_block_at).
-[*, elf:Elf | lines:ElfLines] -> [* | own inlines:ptr]
+[*, elf:Elf | lines:ElfLines|0] -> [* | own inlines:ptr]
 word elf_inlines
     let e lines in
         ElfInlines.size alloc
         let t in
             t 64 da_new ElfInlines.all! t 64 da_new ElfInlines.blocks! t 64 da_new ElfInlines.vars!
-            t 8 da_new ElfInlines.units!
+            t 8 da_new ElfInlines.units! t e Elf.data@ e Elf.len@ + ElfInlines.stop!
             e ".debug_abbrev" elf_section
             let aoff asize aaddr afound in
                 e ".debug_info" elf_section swap drop
@@ -650,7 +685,7 @@ word elf_inlines
                             p u32@ 4 +
                             let len in
                                 len 0xfffffff4 >= if break end
-                                t lines p p len + stop min e Elf.data@ aoff + p 6 + u32@ + __elf_inline_unit
+                                t lines p p len + stop min e Elf.data@ aoff + p 6 + u32@ + t ElfInlines.stop@ min __elf_inline_unit
                                 len p+!
                             end
                         end
@@ -665,7 +700,7 @@ end
 # Every address known (the symbols', the lines', the functions' and the
 # blocks') moved by so many bytes: a position independent program is
 # somewhere else when it runs.  lines and inlines may be 0.
-[*, elf:Elf, lines:ElfLines, inlines:ElfInlines | by:int] -> [*]
+[*, elf:Elf, lines:ElfLines|0, inlines:ElfInlines|0 | by:int] -> [*]
 word elf_move
     let e:Elf t inl by in
         e elf_sym_count for i in
@@ -778,7 +813,7 @@ word elf_type
     let t out:ElfType ty in
         out ElfType.size 0 memset_bytes
         ty 0 == if 0 ret end
-        __ElfDie.size alloc
+        t ElfInlines.stop@ __elf_die_new
         let d in
             defer d __ElfDie.size free end
             t d ty __elf_unit_die
@@ -817,7 +852,7 @@ end
 [*, inlines:ElfInlines, name:ptr, name_len:int | ending:int] -> [* | type:ptr|0]
 word __elf_type_by
     let t a n ending in
-        __ElfDie.size alloc t ElfInlines.units@
+        t ElfInlines.stop@ __elf_die_new t ElfInlines.units@
         let d us in
             defer d __ElfDie.size free end
             us da_len 3 / for i in
@@ -859,7 +894,7 @@ word elf_field
     let t out:ElfType at in
         out ElfType.size 0 memset_bytes
         at 0 == if 0 ret end
-        __ElfDie.size alloc
+        t ElfInlines.stop@ __elf_die_new
         let d in
             defer d __ElfDie.size free end
             t d at __elf_unit_die

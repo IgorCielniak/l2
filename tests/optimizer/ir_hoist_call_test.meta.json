@@ -1,0 +1,4 @@
+{
+  "compile_args": ["-O3"],
+  "description": "what both ways of a branch compute is not put between a call and the result that decides it."
+}

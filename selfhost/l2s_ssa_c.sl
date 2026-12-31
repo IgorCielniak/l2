@@ -9185,10 +9185,7 @@ word ir_hoist_common
                         break
                     end
                     b.blocks@ top IrBlock.[] tb!
-                    tb.insns.len@ pos!
-                    tb.term@ 2 == and-if pos 0 != end and-if tb.insns.data@ pos 1 - 3 shl + @ tb.cond@ == end if
-                        -1 pos+!
-                    end
+                    b top ir_step_end pos!
                     tb.insns.addr 0 vec-push
                     tb.insns.data@ pos 1 + 3 shl + tb.insns.data@ pos 3 shl + tb.insns.len@ pos - 1 - 8 * c-memmove drop
                     tb.insns.data@ pos 3 shl + keep !

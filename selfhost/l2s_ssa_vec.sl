@@ -685,12 +685,7 @@ end
 word ir_simd_edge
     let b:IrBuilder bi x y in
         b x y ir_simd_whole dup 0 >= if ret end drop
-        b.blocks@ bi IrBlock.[]
-        let t:IrBlock in
-            t.insns.len@
-            dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end if 1 - end
-            let at in b bi at x y 0 ir_simd_new end
-        end
+        b bi ir_step_end let at in b bi at x y 0 ir_simd_new end
     end
 end
 
@@ -886,13 +881,9 @@ word ir_simd_sink_to
     0
     let b:IrBuilder ws copies bi vs:IntVec i in
         while i vs.len@ < do
-            b.blocks@ bi IrBlock.[]
-            let t:IrBlock in
-                t.insns.len@
-                dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end if 1 - end
-                let at in
-                    vs.data@ i 8 * + b ws copies bi at vs.data@ i 8 * + @ ir_simd_local !
-                end
+            b bi ir_step_end
+            let at in
+                vs.data@ i 8 * + b ws copies bi at vs.data@ i 8 * + @ ir_simd_local !
             end
             1 i+!
         end

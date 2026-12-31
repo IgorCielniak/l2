@@ -72,14 +72,15 @@ word ir_step_sum
     end
 end
 
-# The place at the end of the block, before the test its branch takes.
+# The place at the end of the block, before the test its branch takes (after
+# one that is a call's result: those are read right behind the call).
 [*, b:IrBuilder | bi:int] -> [* | at:int]
 word ir_step_end
     let b:IrBuilder bi in
         b.blocks@ bi IrBlock.[]
         let t:IrBlock in
             t.insns.len@
-            dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end if 1 - end
+            dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end and-if b.values.data@ t.cond@ IrValue.[] IrValue.kind@ 37 != end if 1 - end
         end
     end
 end

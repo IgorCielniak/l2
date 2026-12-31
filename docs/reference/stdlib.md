@@ -1843,7 +1843,7 @@ A handler can wait for something another one does:
 | `http_wait` | `[*, x:HttpExchange \| ms:int] -> [* \| woken:bool]` | waits until `http_wake`; 0 after that time, or when the server is to end. When the client goes, the handler ends here |
 | `http_wake` | `[* \| x:HttpExchange] -> [*]` | that handler goes on. It also counts when it comes before the `http_wait` |
 | `HttpServer.ready` | a field: `[*] -> [*]` | called once requests are taken, in every process; `q( ... ) task_start` in it starts what goes on beside them until the server ends |
-| `http_tell` | `[* \| text:str] -> [*]` | calls `HttpServer.told` with the text, in every process of the server |
+| `http_tell` | `[* \| text:str] -> [*]` | calls `HttpServer.told` with the text, in every process of the server. A text over `HTTP_TELL_MOST` (4096) bytes throws `-EMSGSIZE` |
 
 ### Limits
 

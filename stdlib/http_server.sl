@@ -793,11 +793,16 @@ word __http_rouse
     end
 end
 
+# The longest text http_tell can say.
+const HTTP_TELL_MOST 4096
+
 # Says a text to every process of the server: `told` of each is called with it,
-# this one's before http_tell returns.
+# this one's before http_tell returns.  One over HTTP_TELL_MOST bytes throws -EMSGSIZE,
+# also when there is only one process.
 [* | text:str] -> [*]
 word http_tell
     http_server let text:str s:HttpServer in
+        text.len HTTP_TELL_MOST > if EMSGSIZE neg throw end
         s.told@ if text s.told@ call end
         s.tell@ if text s.tell@ call end
     end

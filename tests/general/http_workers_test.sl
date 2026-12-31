@@ -20,6 +20,13 @@ word answer
             path "/pid" streq if x resp_buffer getpid as int strbuf_append_int drop ret end
             path "/slow" streq if 500 async_sleep_ms x "slow" resp_write ret end
             path "/say" streq if "hello" http_tell x "said" resp_write ret end
+            path "/say-long" streq if
+                HTTP_TELL_MOST alloc HTTP_TELL_MOST let long:str in long 'a' memset long http_tell end
+                HTTP_TELL_MOST 1 + alloc HTTP_TELL_MOST 1 + let longer:str in
+                    try longer http_tell "said" catch EMSGSIZE neg == if "too long" else "?" end end x -rot resp_write
+                end
+                ret
+            end
             path "/heard" streq if x resp_buffer getpid as int strbuf_append_int ' ' strbuf_append_char heard @ strbuf_append_int drop ret end
             path "/rounds" streq if 50 async_sleep_ms x rounds @ 2 > if "many" else "none" end resp_write ret end
             path "/crash" streq if getpid SIGKILL kill ignore end
@@ -29,7 +36,7 @@ word answer
 end
 
 [*, text:ptr | n:int] -> [*]
-word hears let text:str in text "hello" streq if text.len heard+! end end end
+word hears let text:str in text "hello" streq text.len HTTP_TELL_MOST >= or if text.len heard+! end end end
 
 # What goes on beside the requests, in every worker.
 global rounds
@@ -165,6 +172,24 @@ test "what one says all are told"
             third if break end
         end
         third 0 > assert-true
+    end
+    ended 0 assert=
+end
+
+test "the longest text is heard whole by all, and a longer one by nobody"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    "/say-long" ask "too long" assert-str=
+    50 sleep_ms
+    0 0 let first second in
+        200 for
+            "/heard" ask ' ' str_cut 1 assert= let pid:str n:str in
+                n "4096" assert-str=
+                pid parse_int drop let p in first 0 == first p == or if p first! else p second! end end
+            end
+            second if break end
+        end
+        second 0 > assert-true
     end
     ended 0 assert=
 end

@@ -130,15 +130,10 @@ end
 #  In a worker
 # ---------------------------------------------------------------------------
 
-# The longest text http_tell can say.
-const HTTP_TELL_MOST 4096
-
 # http_tell's text, to the one that watches.  It waits while that one is behind.
 [*, text:ptr | n:int] -> [*]
 word __hw_tell
-    HTTP_TELL_MOST min let text n in
-        __hw_line @ as Fd text n async_write_all drop
-    end
+    let text n in __hw_line @ as Fd text n async_write_all drop end
 end
 
 # Hears what the other workers say.

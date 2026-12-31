@@ -39,6 +39,15 @@
 #
 # A handler that computes for long holds up the others of its process: it
 # should `yield` now and then, or leave the work to another program.
+#
+# What it speaks, and how that was tested with the suites others wrote (2026-12-31; what
+# is left over is told in each file):
+#
+#   HTTP/1.1    this file        our own tests and fuzzing (tests/general/http_*)
+#   HTTP/2      http2.sl         h2spec 2.6.0, strict: 146 of 147
+#   HTTP/3      http3.sl         h3spec 0.1.15: 69 or 70 of 86, the rest is in OpenSSL
+#   WebSocket   websocket.sl     Autobahn's fuzzingclient: all 517
+#   TLS         server_tls.sl    1.2 and 1.3, by OpenSSL 3
 
 import ../stdlib.sl
 import ../core/linux.sl

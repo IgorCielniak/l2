@@ -26,6 +26,18 @@
 # socket of the one before it, and sends on what is still for that one.
 #
 # Pushing is not done, and what a client says about priorities is not looked at.
+#
+# Tested with h3spec 0.1.15 (2026-12-31, OpenSSL 3.5.10): all cases of HTTP/3 and QPACK.  Of
+# those of QUIC 16 fail, all of them below this file, in OpenSSL:
+#
+# - a handshake that is refused ends without a word, so the client waits until its own time
+#   is up: wrong transport parameters (11 cases), no protocol in common (1)
+# - transport parameters that are missing are noticed only at the handshake's end (1, which
+#   sometimes passes)
+# - a packet without frames, HANDSHAKE_DONE from a client, and RETIRE_CONNECTION_ID with a
+#   number that was never given are not taken as mistakes (3)
+#
+# One more, about data sent before the handshake (0-RTT), cannot be run: that is not offered.
 
 import ../stdlib.sl
 import ../core/linux.sl

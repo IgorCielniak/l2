@@ -1,0 +1,4 @@
+{
+  "description": "text forms: words that take the text of a page as it stands (places are printed while it is compiled, so not in the modes that run it there)",
+  "ct_run_main": false
+}

@@ -9,6 +9,7 @@ import net.sl
 import process.sl
 import str.sl
 import test.sl
+import ./import_helpers/free_port.sl
 
 extern void* SSL_get1_session(void* ssl)
 extern int SSL_set_session(void* ssl, void* session)
@@ -53,7 +54,7 @@ word visits
 end
 
 test "a session goes on in another process"
-    getpid as int 10000 % 20000 + the_port!
+    20000 free_port the_port!
     "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg cmd_tied
     fork let cmd pid in
         pid 0 == if cmd cmd_exec ignore 127 exit end

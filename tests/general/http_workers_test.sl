@@ -7,6 +7,7 @@ import process.sl
 import fs.sl
 import str.sl
 import test.sl
+import ./import_helpers/free_port.sl
 import net.sl
 import hashmap.sl
 
@@ -126,8 +127,7 @@ word begin_server
     let workers:str in
         "l2hw" mkdtemp 0 assert= "said" path_join the_file_len! the_file!
         "one" file_says
-        # (one that no connection of another test is given meanwhile: these are above 32767)
-        getpid as int 10000 % 20000 + the_port!
+        20000 free_port the_port!
         "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg workers cmd_arg
         cmd_tied
         fork let cmd pid in

@@ -163,7 +163,11 @@ word may-fact
                     end
                 end
                 e lw-rec Def.effect@ let w:Effect in
-                    w if 1 f.anew! f w.text@ w.text_len@ may-marks end
+                    w if 1 f.anew! f w.text@ w.text_len@ may-marks
+                    else
+                        # (a page's, which compile-time code gave)
+                        e.name@ e.name_len@ ks-find let r:GivenEffect in r if 1 f.anew! f r.written@ r.written_len@ may-marks end end
+                    end
                 end
                 f
             end

@@ -257,7 +257,7 @@ word in-asm
     end
 end
 
-const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer range try catch finally foreach dup foreach foreach foreach task-group-ms and-if or-if test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar static-assert const global field cfield ; ( ) [ ] { } , block-opener"
+const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer range try catch finally foreach dup foreach foreach foreach task-group-ms and-if or-if test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar static-assert const global field cfield as ; ( ) [ ] { } , block-opener"
 
 # Whether token i can be a hole.
 [*, toks:ptr, i:int, text:ptr | len:int] -> [* | bool]
@@ -265,6 +265,8 @@ word plain?
     let toks i t tn in
         toks i 4 ll_tok LK_STRING == if 1 ret end
         toks i 4 ll_tok LK_WORD != if 0 ret end
+        # (a type after `as` belongs to it)
+        i 0 > and-if t tn toks i 1 - ll_text "as" streq end if 0 ret end
         PARTS t tn toks i ll_text _ll_word_in? not
         t tn toks i ll_text "foreach" ends_with? not and
     end
@@ -332,7 +334,7 @@ word from-code
         # (an enum without its end: the word after it is read as its names)
         p pn "/enum_no_end.sl" ends_with? if 0 ret end
         # (a block word's own definition: its name is no block there)
-        p pn "/block_words_clauses.sl" ends_with? if 0 ret end
+        t tn "\nblock-word " contains? if 0 ret end
         g_rng @ toks ll_ntoks rng_below g_rng @ 12 rng_below 1 + 16 da_new
         let i count at in
             while i toks ll_ntoks < at da_len count < and do

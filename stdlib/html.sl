@@ -19,7 +19,8 @@
 #
 # `page NAME(VALUE:TYPE, ...)` makes the word NAME: [*, values ... | sb:ptr] -> [*].
 # Its body is text up to the `end` in the column of `page`; `{` starts L2
-# code, up to its `}` (`{ ` and `{}` are text, and `{{` is one `{`).
+# code, up to its `}` (`{ ` and `{}` are text, and `{{` is one `{`).  `VALUE:TYPE|0` may be 0:
+# nobody, nothing; the page asks for it with `if`.
 #
 #   {CODE}              the value CODE leaves, by its type: a text (str), with
 #                       its & < > " ' written so that they are only text; an
@@ -1110,7 +1111,8 @@ word __ht-word
                 names list-length for i in
                     names i list-get kinds i list-get let v kind in
                         nil effect v token-lexeme ":" kind ", " __ht-join effect!
-                        out v nil v token-lexeme ":" kind __ht-join token-with-lexeme __ht-add
+                        # (a value that may be 0 is said in the effect; a local has only the type)
+                        out v nil v token-lexeme ":" kind dup "|0" string-ends-with? if 0 -2 string-slice end __ht-join token-with-lexeme __ht-add
                     end
                 end
                 s "_page_out in" name __ht-words

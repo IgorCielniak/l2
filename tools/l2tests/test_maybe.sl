@@ -133,6 +133,14 @@ test "an input that takes an error: `ptr|Errno`"
     "maybe" "[* | ptr|Errno] -> [*]\nword shut drop end\n[*] -> [*]\nword a 1 look shut end" told "`look` may leave 0" assert-contains
 end
 
+# (its effect is given by html.sl, not written above it)
+test "a page's value that may be 0"
+    "page.sl" "import html.sl\nstruct T field a int end\n[* | n:int] -> [* | t:T|0]\nword find let n in n if T.size halloc as T else 0 as T end end end\npage p(t:T|0)\n{t if}{t.a@}{end}\nend\npage q(t:T)\n{t.a@}\nend\n[*] -> [*]\nword main 64 strbuf_new let sb in 0 find sb p 1 find sb q sb strbuf_free end end\n" write-scratch 2drop
+    scratch l2s-in "page.sl --no-cache --check" args run
+    err "before `q`" assert-contains
+    err "before `p`" assert-not-contains
+end
+
 test "on by itself, and turned off"
     "maybe" "[*] -> [*]\nword a 1 look @ puti end" told 2drop
     scratch l2s-in "maybe.sl --no-cache --check" args run err "warning-maybe" assert-contains

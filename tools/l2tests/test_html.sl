@@ -63,6 +63,9 @@ page part-of(title:str, n:int)
     {end}
 end
 
+page owner(r:Repo|0, more:str)
+    <p>{r if}{r.name@}{else}nobody{end}{more}</p>
+end
 page inner(s:str)
     {s 4 part-of}<b>{s}</b>{end}
 end
@@ -197,6 +200,14 @@ test "a page that calls itself"
     64 strbuf_new let sb in
         2 sb tree
         sb strbuf_str "<ul><li>2<ul><li>1<ul><li>0</li></ul></li></ul></li></ul>" assert-str=
+    end
+end
+
+test "a value that may be 0"
+    256 strbuf_new let sb in
+        0 as Repo "." sb owner
+        sb strbuf_str "<p>nobody.</p>" assert-str=
+        sb strbuf_free
     end
 end
 

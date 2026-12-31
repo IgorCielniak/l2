@@ -18,7 +18,7 @@
 #
 #   - at a free: the guards (an overrun, an underrun), and whether the
 #     address is a block's (a double free, a free of no block, a block
-#     freed by another allocator's free);
+#     freed by another allocator's free, or by free as alloc's mapping);
 #   - when a block leaves the quarantine, and at exit: its 0xfd bytes and
 #     guards (a write after its free); at exit, every live block's guards;
 #   - with =full, every @, !, u8@, u8! and +! through a heap block's guard or
@@ -83,6 +83,8 @@ global _mc_c_tab
 global _mc_c_rsp
 global _mc_c_r14
 global _mc_c_pending
+# The thread that has the lock (its block), for free called by an allocator under it.
+global _mc_owner
 # =full's checks of system calls: 1 at the number of each that is looked at; the
 # word that looks (_mc_sys), the registers of the call being looked at, its name;
 # and where _mc_chain starts, when that is not at its caller.
@@ -106,9 +108,19 @@ __mc_c_reserve
 [*] -> [* | bool]
 inline word _mc_on? _mc_on @ end
 
+# The word that core/mem.sl's free asks.
+[* | word:ptr:rax] -> [*]
+ifdef __L2_CHECK_MEMORY
+:asm _mc_free_hook! { mov [rel __l2_mc_free_hook], rax }
+;
+elsedef
+:asm _mc_free_hook! { }
+;
+endif
+
 # The program's start calls it.
 [*] -> [*]
-preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
+preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 # Whether the code running is a C call's of malloc and the like: on
 # _mc_c_entry's data stack.
@@ -430,6 +442,7 @@ word _mc_kind
     dup 2 == if drop "an sma block" ret end
     dup 3 == if drop "a blk mapping" ret end
     dup 5 == if drop "a malloc block" ret end
+    dup 6 == if drop "a mapping of alloc's" ret end
     drop "an arena block"
 end
 
@@ -845,10 +858,10 @@ endif
 
 # The lock taken, the thread's accesses not checked.
 [*] -> [*]
-word _mc_enter 1 _mc_busy _mc_take end
+word _mc_enter 1 _mc_busy _mc_take _mc_owner tls ! end
 
 [*] -> [*]
-word _mc_leave _mc_drop 0 _mc_busy end
+word _mc_leave _mc_owner 0 ! _mc_drop 0 _mc_busy end
 
 # ---- The checks
 
@@ -914,7 +927,7 @@ word _mc_bad_free
     let r u kd in
         r 0 == if
             kd 2 == if 0 ret end
-            "memcheck: invalid free: " _mc_s _mc_st 192 + @ _mc_st 200 + @ _mc_s " of an address that is no block's start\n" _mc_s
+            "memcheck: invalid free: " _mc_s _mc_st 192 + @ _mc_st 200 + @ _mc_s " of an address that is no " _mc_s kd 6 == if "mapping" else "block" end _mc_s "'s start\n" _mc_s
             "freed" _mc_cline
             0 _mc_error
             0 ret
@@ -1617,6 +1630,26 @@ word _mc_free
                 r _mc_q_push
                 _mc_q_trim
             end
+        end
+        _mc_leave
+    end
+end noinline
+
+# Whether free may unmap what is at user: 0 after a report, for a block of another
+# allocator's (it would take the whole page away, with all that is in it, or be
+# refused by the system) and for an address inside a page.
+[* | user:ptr] -> [* | ok:bool]
+word _mc_free_ok?
+    let u in
+        # (none, or an error's number; or an allocator gives its own memory back)
+        u 1 < _mc_owner @ tls == or if 1 ret end
+        _mc_enter
+        _mc_cur _mc_chain
+        "free" _mc_called
+        u _mc_find let r in
+            r if r u 6 _mc_bad_free
+            elif u 4095 band if 0 u 6 _mc_bad_free
+            else 1 end
         end
         _mc_leave
     end

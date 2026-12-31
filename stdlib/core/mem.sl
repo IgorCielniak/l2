@@ -5,7 +5,12 @@ import ../stdlib.sl
 # say); if it returns, the allocation is tried once more, and on a second failure the program
 # ends.  Set it with `&word oom_handler!`.
 [*] -> [*]
-word __oom_data "align 8\noom_handler_global: dq 0" ct-output-append-data end
+word __oom_data
+    "align 8\noom_handler_global: dq 0" ct-output-append-data
+ifdef __L2_CHECK_MEMORY
+    "align 8\n__l2_mc_free_hook: dq 0" ct-output-append-data
+endif
+end
 immediate compile-only
 __oom_data
 
@@ -231,12 +236,26 @@ endif
 end
 must-use
 
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: free asks memcheck.sl whether the address is a mapping's; the hook
+# is 0 before the program's start, and in code run at compile time)
+[*] -> [* | hook:ptr:rax]
+:asm __mc_free_hook { mov rax, [rel __l2_mc_free_hook] }
+;
+
+[*, addr:ptr | hook:ptr] -> [* | ok:bool]
+word __mc_free_call call end noinline
+endif
+
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
 [*, addr:ptr | size:int] -> [*]
 word free
     tls 32 + @ dup if 24 + @ dup if __redirect_free ret end end drop
 ifdef __L2_HEAP_PROFILE
     2dup _hp_gone
+endif
+ifdef __L2_CHECK_MEMORY
+    over __mc_free_hook dup if __mc_free_call else 2drop 1 end not if 2drop ret end
 endif
     munmap drop
 end

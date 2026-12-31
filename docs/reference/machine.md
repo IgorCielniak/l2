@@ -82,7 +82,7 @@ instead (-errno, -12, 0). `--leak-check` reports what was not freed.
 `--check-memory` builds a program whose `halloc`, `salloc`, `blk_alloc` and
 `arena_alloc` blocks have guard bytes on both sides and whose freed blocks are
 poisoned (`0xfd`) and kept from reuse a while: an overrun, an underrun, a write
-after a free, a double free or a free of what is no block is reported on stderr
+after a free, a double free, a free of what is no block or `free` on a block that is not from `alloc` is reported on stderr
 at the free or at exit, with the words that allocated and freed the block, and the
 program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
 `realloc` and `free` are checked the same way, the libraries' own calls too.

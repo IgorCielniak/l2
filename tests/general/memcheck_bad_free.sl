@@ -17,7 +17,11 @@ word main
     300000 blk_alloc
     dup 100 blk_free                     # a mapping freed as a small block
     300000 blk_free
+    dup 48 free                          # as a mapping: it would take the page away
     hfree
+    8192 alloc
+    dup 8 + 8192 free                    # inside the mapping
+    8192 free
     halloc_count puti cr                 # 0
     0
 end

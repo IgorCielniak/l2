@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--check-memory` tells of `free` given a block that is not `alloc`'s (`halloc`'s, for one: that took the page away with all that was in it) or an address inside a mapping.
 - HTTP/2 and HTTP/3 take the h2spec and h3spec test suites: a request that names no host is malformed, a setting said twice is an error whatever its number, HTTP/3 keeps the streams that have to stay until the client was told why a connection ends, and data for a request the client gave up ends an HTTP/2 connection. What h3spec still finds is in OpenSSL.
 - `web/websocket.sl` compresses messages (permessage-deflate), and refuses text that cannot become UTF-8 at once, not at its end; it passes all cases of the Autobahn test suite. str.sl has `utf8_whole`, for text that comes in pieces.
 - `web/server.sl` is as fast as nginx or faster, in what it takes of the processor for each request: files that are asked for again, HTTP/2, large files, new connections with and without TLS, thousands of clients at once. A connection that waits for its next request keeps no buffers; workers share new connections evenly, and TLS sessions. async.sl has `await_drained` for a descriptor that has no more now, and `await_shared` for a listening socket of several processes. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-and-packed-answers).

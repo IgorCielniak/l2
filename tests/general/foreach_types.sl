@@ -25,7 +25,7 @@ word ages
 end
 
 [* | p:Person] -> [*]
-word drop-person let p:Person in p.friends@ da_free p Person.size free end end
+word drop-person let p:Person in p.friends@ da_free p hfree end end
 
 [* | n:int] -> [*]
 word upto-yield for i in i gen_yield end end
@@ -60,7 +60,7 @@ word main
         5 person let kid:Person in xs 0 da_get let p:Person in p.friends@ kid da_push p.friends! end end
         xs ages puti cr
         xs foreach i in Person.age@ i + puti " " write_buf end cr
-        xs foreach let p:Person in p.friends@ foreach drop-person end p.friends@ da_free p Person.size free end end
+        xs foreach let p:Person in p.friends@ foreach drop-person end p.friends@ da_free p hfree end end
         xs da_free
     end
     "a b c" " " split let names in
@@ -80,7 +80,7 @@ word main
         3 s.from! 6 s.to!
         s foreach puti end cr
         s foreach i in i 1 + * puti " " write_buf end cr
-        s Span.size free
+        s hfree
     end
     strlist_new "ab" strlist_push "cde" strlist_push dup after-a-global strlist_free
     0

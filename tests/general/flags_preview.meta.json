@@ -1,5 +1,5 @@
 {
   "compile_only": true,
   "description": "Source flags pragma enables preview output without a CLI flag",
-  "skip_flags": {"--check-memory=full": "the trace names core.sl's compile-time words, which has one more then"}
+  "skip_flags": {"--check-memory": "the preview has the data of the check, too", "--check-memory=full": "the trace names core.sl's compile-time words, which has one more then"}
 }

@@ -360,10 +360,10 @@ word __ws_unpack
     let w:WebSocket in
         0 w.packed!
         w.message@ "\x00\x00\xff\xff" strbuf_append strbuf_str w.most@ _inflate_message let text:str ok in
+            ok 0 > if w.message@ strbuf_reset text strbuf_append drop end
+            text str_free
             ok 0 < if w 1009 "The message is too long." __ws_wrong ret end
             ok not if w 1007 "a compressed message that is broken" __ws_wrong ret end
-            w.message@ strbuf_reset text strbuf_append drop
-            text str_free
         end
         -1
     end

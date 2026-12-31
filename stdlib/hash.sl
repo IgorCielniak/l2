@@ -1069,6 +1069,34 @@ word hmac_sha256
     end
 end
 
+# Writes the 20-byte HMAC-SHA-1 of the message under the key at out
+# (RFC 2104; a key longer than 64 bytes is hashed first): what old protocols ask
+# for; for new ones take hmac_sha256.
+[*, key_addr:ptr, key_len:int, msg_addr:ptr, msg_len:int | out:ptr] -> [*]
+word hmac_sha1
+    let ka kn ma mn out in
+        256 halloc
+        let buf in
+            # buf: the context (112 bytes), the padded key (64), the inner
+            # digest (20)
+            buf 112 + 64 memzero
+            kn 64 > if
+                ka kn buf 112 + sha1
+            else
+                buf 112 + ka kn memcpy 2drop
+            end
+            64 for j in j buf 112 + + dup u8@ 0x36 bxor u8! end
+            buf sha1_init buf 112 + 64 sha1_update ma mn sha1_update
+            buf 176 + sha1_final
+            64 for j in j buf 112 + + dup u8@ 0x6a bxor u8! end
+            buf sha1_init buf 112 + 64 sha1_update buf 176 + 20 sha1_update
+            out sha1_final
+            # (nothing of the key stays in the heap)
+            buf 256 secret_wipe buf hfree
+        end
+    end
+end
+
 # Adds the bytes to an Adler-32 checksum (start from 1).
 [*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:int:rax]
 :asm adler32_update {

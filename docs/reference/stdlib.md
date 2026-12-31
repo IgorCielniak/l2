@@ -40,10 +40,11 @@ effect.
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
 | `async_uring.sl`, `uring.sl` | the tasks of `async.sl` on the kernel's io_uring, by one `import`, and files that do not hold the other tasks up: `async_file_read`, `async_open`, `async_read_at`, `async_fsync`, `async_stat` (see [Tasks on io_uring](#tasks-on-io_uring-async_uringsl)); io_uring's two queues themselves |
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
+| `async_process.sl` | programs that run beside the tasks of `async.sl`: `async_output`, or a `Process` to write to and read from (see [Programs beside tasks](#programs-beside-tasks-async_processsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
-| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
+| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`, and `gunzip_most` with a limit for data of strangers) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `metrics.sl`, `metrics_http.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal, and a server's `/metrics` (see [Metrics](#metrics-metricssl)) |
@@ -65,7 +66,8 @@ effect.
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
 | `typeinfo.sl`, `typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)); the table's format, for tools |
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
-| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out; `secret_text`, `secret_bytes`: random keys (see [Secrets](#secrets-secretsl)) |
+| `password.sl`, `totp.sl` | passwords kept with Argon2id: `password_hash`, `password_check`, `password_old?`; the codes of a login app: `totp_check` (see [Logging in](#logging-in-passwordsl-totpsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
 | `match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `match_clauses.sl` is the part it shares with `match_name.sl` |
@@ -276,6 +278,45 @@ the tasks. A descriptor that is closed with
 `uring_op!`, `uring_wait`, `uring_cqe`, `uring_seen`. Its header shows a read from start to end. Do not wait for a
 ring's descriptor with `epoll`: it is told some milliseconds late. Let the ring poll the `epoll`
 descriptor.
+
+## Programs beside tasks: `async_process.sl`
+
+`process.sl` waits for the program it runs, and everything else waits with it. In a task of
+`async.sl`, a server's handler for one, the other tasks go on:
+
+```l2
+import async_process.sl
+
+word main
+  task-group
+    "date" cmd_new "+%Y" cmd_arg 1000 async_output let year:str code in
+      code puti cr
+      year str_free
+    end
+  end
+  0
+end
+```
+
+```output
+0
+```
+
+- `async_output` `[*, cmd:ptr | most:int] -> [*, own out:str | code:int]` runs the command, frees it, and
+  gives what it printed and its exit code. When it prints more than `most` bytes it is ended,
+  and the code is `E2BIG neg`.
+- `process_start` `[* | cmd:ptr] -> [* | p:Process]` gives the program with its input and output in hand;
+  it throws an errno when it cannot be started. Always end with `process_end`, best in a `defer`:
+  a program that still runs then is asked to end (SIGTERM) and waited for.
+- `process_write` `[*, p:Process | s:str] -> [* | ok:bool]`: 0 when it takes no more.
+  `process_no_more` ends its input.
+- `process_read` `[*, p:Process, buf:ptr | n:int] -> [* | n:int]`: 0 at the end of its output.
+  `process_line` `[* | p:Process] -> [*, line:str | there:bool]` gives it line by line; use one of the two.
+- `process_wait` `[* | p:Process] -> [* | code:int]` waits for it: its exit code, 128 and the signal's number when
+  a signal ended it.
+
+A program that answers while it still reads (`cat`, `git`) needs both ways at once: write in a task
+of its own, as `q( p text | p text process_write drop p process_no_more ) task_start`.
 
 ## Tests of tasks: `async_test.sl`
 
@@ -1475,6 +1516,46 @@ end
 - `secret_wipe` `[*, addr:ptr | len:int] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+- `secret_text` `[* | n:int] -> [* | own s:str]` gives `n` random characters of `a` to `z` and `2` to `7`,
+  5 bits each: 26 of them are a key nobody can guess. `secret_bytes` `[*, addr:ptr | len:int] -> [*]` fills
+  memory with random bytes. Both take them from the kernel, and end the program when it has none.
+
+## Logging in (`password.sl`, `totp.sl`)
+
+A password is never written down, only what Argon2id makes of it: slow and with much memory
+on purpose (about 20 ms and 19 MB), so that somebody who has the file cannot try many.
+
+```l2
+import password.sl
+
+word main
+  "correct horse" password_hash let kept:str in     # $argon2id$v=19$m=19456,t=2,p=1$...
+    "correct horse" kept password_check puti cr
+    "wrong horse" kept password_check puti cr
+    kept str_free
+  end
+  0
+end
+```
+
+```output
+1
+0
+```
+
+- `password_hash` `[* | pw:str] -> [* | own kept:str]` gives the text to keep; it has its own salt and says how
+  it was made, as other programs write it. Longer than 1024 bytes: `E_PASSWORD` is thrown.
+- `password_check` `[*, pw:str | kept:str] -> [* | bool]`; `password_old?` `[* | kept:str] -> [* | bool]` tells that it was
+  made with less than `password_hash` takes today: make it anew when its owner logs in.
+- A server has to limit how often one address may try, as each check takes its time.
+- The program is linked with OpenSSL's libcrypto, 3.2 or later.
+
+`totp.sl` checks the six digits that a login app shows. The key is in base32 (`32 secret_text`), and
+the app gets it by the link `otpauth://totp/NAME?secret=KEY&issuer=SITE`:
+
+- `totp_check` `[*, key:str, code:str, now:int | last:int] -> [* | step:int]`: 0 when the code is wrong, else the step
+  of 30 seconds it belongs to. Keep the step and give it as `last` the next time, then no code
+  works twice. A code is taken one step early or late, as clocks differ.
 
 ## Charts in the terminal (`chart.sl`)
 

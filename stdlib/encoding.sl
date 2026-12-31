@@ -1,4 +1,4 @@
-# encoding - hexadecimal, base64, percent-encoding and LEB128
+# encoding - hexadecimal, base32, base64, percent-encoding and LEB128
 #
 #   "hi!" to_hex 2dup puts str_free                # 686921
 #   "aGkh" base64_decode drop 2dup puts str_free    # hi!
@@ -659,6 +659,55 @@ end
     mov rax, rdi
 }
 ;
+
+# The bytes in base32 (RFC 4648): A to Z and 2 to 7, 5 bits each, with = up
+# to a multiple of 8 characters, a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
+word base32_encode
+    let a n in
+        n 4 + 5 / 8 * 1 + strbuf_new 0 0 let sb bits have in
+            n for i in
+                bits 8 shl a i + u8@ bor bits! 8 have+!
+                while have 5 >= do
+                    -5 have+!
+                    sb bits have shr 31 band __base32_letter strbuf_append_char drop
+                    bits 1 have shl 1 - band bits!
+                end
+            end
+            have if sb bits 5 have - shl __base32_letter strbuf_append_char drop end
+            while sb strbuf_len 7 band do sb '=' strbuf_append_char drop end
+            sb strbuf_detach
+        end
+    end
+end
+
+[* | v:int] -> [* | c:int]
+word __base32_letter dup 26 < if 'A' + else 24 + end end
+
+# The bytes of a text in base32, a new string: small letters are read too, and
+# blanks and = are passed over, as people type keys.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
+word base32_decode
+    let a n in
+        n 5 * 8 / 1 + strbuf_new 0 0 let sb bits have in
+            n for i in
+                a i + u8@ let c in
+                    c ' ' == c '=' == or if continue end
+                    c 32 bor 'a' >= c 32 bor 'z' <= and if c 32 bor 'a' -
+                    elif c '2' >= c '7' <= and if c 24 -
+                    else sb strbuf_detach 0 ret end
+                    bits 5 shl bor bits! 5 have+!
+                end
+                have 8 >= if
+                    -8 have+!
+                    sb bits have shr strbuf_append_char drop
+                    bits 1 have shl 1 - band bits!
+                end
+            end
+            sb strbuf_detach 1
+        end
+    end
+end
 
 # The bytes percent-encoded (RFC 3986): letters, digits and - . _ ~ as
 # they are, every other byte as %XX (upper case), a new string.

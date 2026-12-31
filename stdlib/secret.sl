@@ -4,6 +4,7 @@
 #
 #   given given_len token token_len secret_eq? not if refuse end
 #   buf 32 secret_wipe  buf hfree
+#   26 secret_text let key:str in ... end       # 26 random letters and digits (130 bits)
 #
 # streq stops at the first byte that differs, so how long it takes tells
 # someone who sends guesses how much of one is right.  secret_eq? takes the same
@@ -18,6 +19,7 @@
 # stack or in a register.
 
 import stdlib.sl
+import hma.sl
 
 # Whether two byte strings are equal.  Of two of the same length every byte is
 # read, whatever the bytes are: the time depends on the length alone.  Of two
@@ -59,3 +61,43 @@ noinline
 }
 ;
 noinline
+
+# Up to 256 random bytes of the kernel's at addr (getrandom): how many, or a
+# negative errno.
+[*, addr:ptr:rdi | len:int:rsi] -> [* | got:int:rax]
+:asm __random_bytes {
+    mov eax, 318
+    xor edx, edx
+    syscall
+}
+;
+
+# Fills the memory with random bytes nobody can guess.  Without the kernel's the
+# program ends: a key that can be guessed is worse than none.
+[*, addr:ptr | len:int] -> [*]
+word secret_bytes
+    let p n in
+        while n 0 > do
+            p n 256 min __random_bytes let got in
+                got -4 == if continue end
+                got 0 <= if "secret.sl: the kernel gives no random bytes" die end
+                got p+! got neg n+!
+            end
+        end
+    end
+end
+
+# n random characters of a to z and 2 to 7, 5 bits each: a key, a token, a
+# name nobody can guess.  A new string.
+[* | n:int] -> [* | own s:str]
+word secret_text
+    0 max dup 1 + halloc let n p in
+        p n secret_bytes
+        n for i in
+            p i + u8@ 31 band let v in p i + v 26 < if v 'a' + else v 24 + end u8! end
+        end
+        p n + 0 u8!
+        p n
+    end
+end
+must-use

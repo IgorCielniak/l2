@@ -10,6 +10,8 @@
 # inflate decodes raw DEFLATE data (RFC 1951), zlib_decompress the zlib
 # format around it (RFC 1950, its Adler-32 checked), gunzip gzip's (RFC
 # 1952: members one after another, each one's CRC-32 and size checked).
+# gunzip_most is for data of strangers: a few bytes can stand for millions, and it
+# stops when there are more than it was allowed.
 # Each gives a new string (free it with str_free) and 1, or 0 0 0 for data
 # that is cut short, malformed or fails its check.
 
@@ -28,9 +30,12 @@ import short_circuit.sl
 # symbols at 2624), code lengths (2864) and offsets (5424).  Then two
 # tables of 1024 numbers of 16 bits, the literal/length code's (5560) and the
 # distance code's (7608): for the next 10 bits the symbol they start with
-# times 16, plus its length, or 0 when it is longer (or none).
+# times 16, plus its length, or 0 when it is longer (or none).  Last [9656],
+# how many bytes the output may have.
 
-const __INF_SIZE 9656
+const __INF_SIZE 9664
+const __INF_MOST 9656
+const __ANY_SIZE 0x3fffffffffffffff
 const __INF_LTAB 5560
 const __INF_DTAB 7608
 const __INF_LCOUNT 64
@@ -295,6 +300,7 @@ word __inf_codes
             s __inf_run
             dup 2 != if ret end
             drop
+            s 40 + @ strbuf_len s __INF_MOST + @ > if 0 ret end
             s 40 + @ 600 strbuf_reserve drop
         again
     end
@@ -410,12 +416,12 @@ end
 
 # Raw DEFLATE data decoded: the output (a new string; 0 0 when not ok)
 # and how many input bytes it took (the last one whole).
-[*, addr:ptr | len:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:bool]
+[*, addr:ptr, len:int | most:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:bool]
 word __inflate
-    let a n in
+    let a n most in
         __INF_SIZE halloc dup __INF_SIZE memzero
         let s in
-            s a ! s 8 + n !
+            s a ! s 8 + n ! s __INF_MOST + most !
             n 3 * 64 + strbuf_new s 40 + swap !
             begin
                 s 1 __inf_bits s 2 __inf_bits
@@ -425,6 +431,7 @@ word __inflate
                     elif type 2 == if s __inf_dynamic
                     else 0 end
                     s 48 + @ not and
+                    s 40 + @ strbuf_len most <= and
                     not if
                         s 40 + @ strbuf_free s hfree 0 0 0 0 ret
                     end
@@ -441,7 +448,7 @@ end
 # for data that is cut short or malformed.
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word inflate
-    __inflate nip
+    __ANY_SIZE __inflate nip
 end
 
 # zlib data (a two-byte header, DEFLATE data, the Adler-32 of the output)
@@ -455,7 +462,7 @@ word zlib_decompress
             cmf 15 band 8 != cmf 4 shr 7 > or
             cmf 8 shl flg + 31 % 0 != or flg 32 band or if 0 0 0 ret end
         end
-        a 2 + n 2 - __inflate not if 2drop drop 0 0 0 ret end
+        a 2 + n 2 - __ANY_SIZE __inflate not if 2drop drop 0 0 0 ret end
         let oa on used in
             used 2 + 4 + n > if oa on str_free 0 0 0 ret end
             a used 2 + + be32@ oa on adler32 != if oa on str_free 0 0 0 ret end
@@ -465,10 +472,10 @@ word zlib_decompress
 end
 
 # Decodes one gzip member onto sb: the bytes it took, or 0 when it is not
-# a whole member or fails its checks.
-[*, sb:ptr, addr:ptr | len:int] -> [* | used:int]
+# a whole member, fails its checks or has more than most bytes in it.
+[*, sb:ptr, addr:ptr, len:int | most:int] -> [* | used:int]
 word __gz_member
-    let sb a n in
+    let sb a n most in
         n 18 < if 0 ret end
         a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 ret end
         a 3 + u8@ 10
@@ -487,7 +494,7 @@ word __gz_member
             end
             flg 2 band if 2 i+! end
             i n > if 0 ret end
-            a i + n i - __inflate not if 2drop drop 0 ret end
+            a i + n i - most __inflate not if 2drop drop 0 ret end
             let oa on used in
                 used i+!
                 i 8 + n > if oa on str_free 0 ret end
@@ -501,14 +508,15 @@ word __gz_member
     end
 end
 
-# gzip data (one member or more, one after another) decoded, as inflate.
-[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
-word gunzip
-    let a n in
-        n 2 * 64 + strbuf_new 0
+# gzip data decoded, as gunzip, but data that stands for more than most bytes
+# is refused like malformed data.
+[*, addr:ptr, len:int | most:int] -> [*, own addr:ptr, len:int | ok:bool]
+word gunzip_most
+    let a n most in
+        n 2 * most min 64 + strbuf_new 0
         let sb i in
             begin
-                sb a i + n i - __gz_member
+                sb a i + n i - most sb strbuf_len - __gz_member
                 dup 0 == if drop sb strbuf_free 0 0 0 ret end
                 i+!
                 i n >= if break end
@@ -517,6 +525,10 @@ word gunzip
         end
     end
 end
+
+# gzip data (one member or more, one after another) decoded, as inflate.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
+word gunzip __ANY_SIZE gunzip_most end
 
 # ---------------------------------------------------------------------------
 #  Compression

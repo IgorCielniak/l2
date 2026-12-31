@@ -1,0 +1,137 @@
+# async_process - programs run by a task of async.sl, while the other tasks go on
+#
+#   import async_process.sl
+#
+#   "git" cmd_new "log" cmd_arg 1000000 async_output let out:str code in ... out str_free end
+#
+#   cmd process_start let p:Process in          # with its input and output in hand
+#       defer p process_end end
+#       p text process_write                    # 0: it reads no more
+#       p process_no_more                       # its input ends
+#       p buf n process_read                    # 0: its output ends
+#       p process_wait                          # its exit code
+#   end
+#
+# The commands are process.sl's.  A process that is still running when process_end is called
+# (a task that was cancelled, a client that is gone) is asked to end, and waited for.
+
+import stdlib.sl
+import errno.sl
+import on_failure.sl
+import except.sl
+import hma.sl
+import str.sl
+import strbuf.sl
+import process.sl
+import async.sl
+import taskgroup.sl
+import quot.sl
+import short_circuit.sl
+
+struct Process
+    field pid Pid
+    field fd Fd             # its pidfd
+    field in_ Fd            # -1: closed
+    field out Fd
+    field code int          # -1: it runs
+    field text ptr          # of process_line: a strbuf, 0 before it
+    field room ptr
+    field at int            # and where its next line begins
+end
+
+# Starts the command, which is freed.  Throws an errno when it cannot be started (an
+# unknown program runs, and ends with 127).
+[* | cmd:ptr] -> [* | p:Process]
+word process_start
+    dup cmd_spawn_pipes let cmd pid in_ out in
+        cmd cmd_free
+        pid as int 0 < if pid as int "a program cannot be started" err_new throw end
+        Process.size halloc as Process let p:Process in
+            pid p.pid! in_ p.in_! out p.out! -1 p.code! 0 p.text! 0 p.room! 0 p.at!
+            in_ set_nonblocking drop out set_nonblocking drop
+            pid pidfd_open p.fd!
+            p
+        end
+    end
+end
+
+# All of the text: 0 when the process takes no more.
+[*, p:Process | s:str] -> [* | ok:bool]
+word process_write let p:Process s:str in p.in_@ s async_write_all s.len == end end
+
+[* | p:Process] -> [*]
+word process_no_more let p:Process in p.in_@ as int 0 >= if p.in_@ syscall.close drop -1 as Fd p.in_! end end end
+
+# The next bytes it prints, n at the most; 0 at the end.
+[*, p:Process, buf:ptr | n:int] -> [* | n:int]
+word process_read let p:Process buf n in p.out@ buf n async_read 0 max end end
+
+# The next line it prints, without its end: there until the next one is asked for.  0: there is none.
+[* | p:Process] -> [*, line:str | there:bool]
+word process_line
+    let p:Process in
+        p.text@ 0 == if 65536 strbuf_new p.text! 65536 halloc p.room! end
+        begin
+            p.text@ strbuf_data p.at@ + p.text@ strbuf_len p.at@ - let s:str in
+                s '\n' index_of_byte let i in
+                    i 0 >= if p.at@ i + 1 + p.at! s.ptr i 1 ret end
+                end
+                # (what is left goes to the front, and more is read after it)
+                p.at@ if p.text@ strbuf_data s.ptr s.len memmove p.text@ s.len strbuf_truncate drop 0 p.at! end
+                p p.room@ 65536 process_read let n in
+                    n 0 == if
+                        p.text@ strbuf_data s.len s.len 0 != let last:str there in
+                            p.text@ s.len strbuf_truncate drop s.len p.at! last there ret
+                        end
+                    end
+                    p.text@ p.room@ n strbuf_append p.text!
+                end
+            end
+        again
+    end
+end
+
+[* | p:Process] -> [* | code:int]
+word process_wait
+    let p:Process in
+        p.code@ -1 == if p.fd@ await_readable p.fd@ pidfd_reap p.code! end
+        p.code@
+    end
+end
+
+[* | p:Process] -> [*]
+word process_end
+    let p:Process in
+        p process_no_more
+        p.code@ -1 == if p.pid@ SIGTERM kill ignore end
+        p.out@ syscall.close drop
+        # (it may take a moment to clean up)
+        p process_wait drop
+        p.fd@ syscall.close drop
+        p.text@ if p.text@ strbuf_free p.room@ hfree end
+        p hfree
+    end
+end
+
+# Runs the command, which is freed: what it prints, most bytes of it at the most (str_free),
+# and its exit code, -E2BIG when it printed more.
+[*, cmd:ptr | most:int] -> [*, own out:str | code:int]
+word async_output
+    swap process_start let most p:Process in
+        defer p process_end end
+        p process_no_more
+        4096 strbuf_new 65536 halloc let sb buf in
+            defer buf hfree end
+            defer on-failure sb strbuf_free end
+            begin
+                p buf 65536 process_read let n in
+                    n 0 == if break end
+                    sb strbuf_len n + most > if sb strbuf_detach E2BIG neg ret end
+                    sb buf n strbuf_append sb!
+                end
+            again
+            p process_wait let code in sb strbuf_detach code end
+        end
+    end
+end
+must-use

@@ -199,6 +199,17 @@ test "changes, ranges, undo and saving: the same as in another file"
     end
 end
 
+test "lines that end in CR LF: the same as in another file"
+    -1 g_min! 16777216 g_first! 0 g_kb!
+    some-text let t0 tn0 in t0 tn0 "\n" "\r\n" replace t0 tn0 str_free end
+    let t tn in
+        t tn "/ab$\rJ5GJJ:10,14j\rG{gewwbbe" both-ways
+        t tn "8Gdiwyiwdawjdwp$x0A!\x1b:20,30j!\r" both-ways
+        t tn "ohello\rworld\x1b\x04GONE\x1bdd\x12" both-ways
+        t tn str_free
+    end
+end
+
 test "parts of it go to other files; lines that end in CR LF stay so"
     -1 g_min! 16777216 g_first! 0 g_kb!
     "crlf" "one\r\ntwo\r\nthree\r\n" write-scratch 2drop

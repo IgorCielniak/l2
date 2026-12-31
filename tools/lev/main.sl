@@ -3991,7 +3991,7 @@ word m-word-end-back
                     begin
                         p lo <= if break end
                         p tb-cls 0 != if break end
-                        ctb p tb_byte 10 == ctb p 1 - tb_byte 10 == and if break end
+                        p brk-len 0 > ctb p 1 - tb_byte 10 == and if break end
                         -1 p+!
                     again
                     # (a character's first byte)

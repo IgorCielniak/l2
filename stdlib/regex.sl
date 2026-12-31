@@ -993,12 +993,11 @@ word __re_start_kind
         1
         # (a word's edge takes no byte)
         while dup __re_ins @ __RE_SAVE == or-if dup __re_ins @ __RE_WORDB == end do 1 + end
-        __re_ins dup @
+        dup __re_ins dup @
         dup __RE_CHAR == if
             drop 8 + @ re 64 + swap ! re 56 + 1 !
             # (and the bytes after it)
-            1 while dup __re_ins @ __RE_SAVE == do 1 + end 0
-            let pc k in
+            0 let pc k in
                 while k 16 < and-if pc k + __re_ins @ __RE_CHAR == end do
                     re 224 + k + pc k + __re_ins 8 + @ u8! 1 k+!
                 end
@@ -1007,9 +1006,9 @@ word __re_start_kind
             ret
         end
         __RE_BOL == if
-            8 + @ if 2 else 3 end re 56 + swap ! ret
+            8 + @ if 2 else 3 end re 56 + swap ! drop ret
         end
-        drop
+        2drop
         re 56 + 0 !
         re __re_first_set
     end

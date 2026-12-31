@@ -1771,6 +1771,7 @@ They are fields of `HttpServer`, set before `http_run`:
 |---|---|---|
 | `head_most`, `body_most` | 16 KB, 1 MB | a request's head; a body that `req_body` takes |
 | `connections`, `per_address` | 1024, 100 | at once in a process; from one address of them |
+| `per_second`, `at_once` | 0 (no limit), 200 | requests from one address over time, in a process; how many may come together before that counts. What is too much gets the status 429 |
 | `head_ms` | 10 s | for a whole head, however it is sent |
 | `move_ms` | 30 s | for the next piece of a body or an answer |
 | `idle_ms` | 60 s | between two requests of a connection |

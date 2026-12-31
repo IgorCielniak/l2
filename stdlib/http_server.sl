@@ -47,6 +47,7 @@ import except.sl
 import gvars.sl
 import enum.sl
 import hma.sl
+import math.sl
 import arena.sl
 import str.sl
 import strbuf.sl
@@ -89,6 +90,8 @@ struct HttpServer
     field body_most i64         # of a body req_body reads (1 MiB)
     field connections i64       # at once, in each process (1024)
     field per_address i64       # of them, from one address (100)
+    field per_second i64        # requests from one address, over time (0: as many as come);
+    field at_once i64           # so many may come together before that counts (200)
     field head_ms i64           # for a whole head to arrive (10 s)
     field idle_ms i64           # between two requests (60 s)
     field move_ms i64           # for the next piece of a body or an answer (30 s)
@@ -106,6 +109,8 @@ struct HttpServer
     field served i64            # requests
     field stopping bool
     field stop_at i64           # when the answers still open are cut
+    field heard ptr             # who asked lately: __HTTP_HEARD pairs of an address and
+                                # when all it asked for is made up for (monotonic us)
     field date_for i64          # the second `date` is of
     field date u8 32
 end
@@ -181,7 +186,7 @@ word http_server_new
     HttpServer.size halloc as HttpServer let s:HttpServer in
         s HttpServer.size memzero
         16384 s.head_most!  1048576 s.body_most!
-        1024 s.connections!  100 s.per_address!
+        1024 s.connections!  100 s.per_address!  200 s.at_once!
         10000 s.head_ms!  60000 s.idle_ms!  30000 s.move_ms!  60000 s.answer_ms!  30000 s.stop_ms!
         s
     end
@@ -245,6 +250,7 @@ word http_server_free
                 l l.next@ l! hfree
             end
         end
+        s.heard@ if s.heard@ hfree end
         s hfree
     end
 end
@@ -861,11 +867,46 @@ word __http_finish
     end
 end
 
+# How many addresses are remembered, and in how many places one can be.
+const __HTTP_HEARD 4096
+const __HTTP_NEAR 8
+
+# Whether the address has asked too often: each request takes a second / per_second to be
+# made up for, and may be ahead by at_once of them.  When all the places of an address
+# are taken it gets the one that is free first.
+[*, s:HttpServer | address:int] -> [* | bool]
+word __http_often?
+    let s:HttpServer address in
+        s.per_second@ 0 <= if 0 ret end
+        s.heard@ not if __HTTP_HEARD 16 * halloc dup __HTTP_HEARD 16 * memzero s.heard! end
+        monotonic_ns 1000 / 1000000 s.per_second@ / 1 max 0
+        s.heard@ address mix64 __HTTP_HEARD __HTTP_NEAR / 1 - band __HTTP_NEAR * 16 * +
+        let now step best at in
+            at best!
+            __HTTP_NEAR for i in
+                at i 16 * + let p in
+                    p @ address == if p best! break end
+                    p 8 + @ best 8 + @ < if p best! end
+                end
+            end
+            best @ address == if best 8 + @ now max else now end let until in
+                until now - s.at_once@ 1 - 0 max step * > if 1 ret end
+                best address !  best 8 + until step + !
+            end
+            0
+        end
+    end
+end
+
 # Runs the handler and sends its answer: 0 when the connection is of no more
 # use.
 [* | x:HttpExchange] -> [* | ok:bool]
 word __http_answer
     let x:HttpExchange in
+        http_server x.conn@ HttpConn.address@ __http_often? if
+            x 429 __http_error_page  x "Retry-After" "1" resp_header
+            x __http_finish ret
+        end
         try
             x x.conn@ HttpConn.listener@ HttpListener.handler@ call 0
         catch

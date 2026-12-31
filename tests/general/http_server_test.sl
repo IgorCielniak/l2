@@ -106,7 +106,7 @@ word serve
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
                 s http_run exit
             end
-            pid the_server_pid!
+            pid the_server_pid!  0 told_to_end!
         end
     end
 end
@@ -114,12 +114,17 @@ end
 [* | s:HttpServer] -> [*]
 word as_it_is drop end
 
+# Tells it to end, once: a second signal could find it done with them already, and kill it.
+global told_to_end
+[*] -> [*]
+word tell_to_end told_to_end @ not if 1 told_to_end! the_server_pid @ SIGTERM kill ignore end end
+
 # Ends it: its exit code.
 [*] -> [* | code:int]
 word served
     # (0 would be this whole group of processes)
     the_server_pid @ 0 <= if -1 ret end
-    the_server_pid @ SIGTERM kill ignore
+    tell_to_end
     the_server_pid @ wait_code
 end
 
@@ -349,7 +354,7 @@ test "an answer under way when the server is told to end"
         defer idle sock_close end
         slow "GET /slow HTTP/1.1\r\nHost: a\r\n\r\n" say
         100 sleep_ms
-        the_server_pid @ SIGTERM kill ignore
+        tell_to_end
         100 sleep_ms
         # (a connection that was there before, with its first request)
         idle "GET / HTTP/1.1\r\nHost: a\r\n\r\n" say
@@ -382,7 +387,7 @@ test "a handler that waits: woken, its time over, its client gone, the server's 
         defer fd sock_close end
         fd "GET /wait?5000 HTTP/1.0\r\n\r\n" say
         50 sleep_ms
-        the_server_pid @ SIGTERM kill ignore
+        tell_to_end
         fd heard "\r\nending" ends_with? assert-true
     end
 end
@@ -407,6 +412,20 @@ test "connections from one address"
         100 sleep_ms
         "GET / HTTP/1.0\r\n\r\n" ask 200 status_is
     end
+    served 0 assert=
+end
+
+[* | s:HttpServer] -> [*]
+word seldom let s:HttpServer in 5 s.per_second! 3 s.at_once! end end
+
+test "requests from one address over time"
+    &seldom serve
+    3 for i in "GET / HTTP/1.0\r\n\r\n" ask 200 status_is end
+    "GET / HTTP/1.0\r\n\r\n" ask let s:str in s "\r\nRetry-After: 1\r\n" contains? assert-true s 429 status_is end
+    # one more each 200 ms
+    250 sleep_ms
+    "GET / HTTP/1.0\r\n\r\n" ask 200 status_is
+    "GET / HTTP/1.0\r\n\r\n" ask 429 status_is
     served 0 assert=
 end
 

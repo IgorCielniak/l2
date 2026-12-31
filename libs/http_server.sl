@@ -69,7 +69,8 @@ import short_circuit.sl
 # and writes (http_tls.sl has one).  The words wait as async.sl's do.
 struct HttpTransport
     field open ptr(HttpConn -> bool)                # before the first request
-    field read ptr(HttpConn ptr int -> int)         # how many, 0 or less: over
+    field read ptr(HttpConn ptr int -> int)         # how many, HTTP_STIRRED (see
+                                                    # HttpConn.stirs), 0 or less else: over
     field write ptr(HttpConn ptr int -> bool)       # all of them
     field close ptr(HttpConn -> )                   # may be called twice
     field start ptr(HttpListener -> )               # 0, or once, when requests are taken
@@ -159,6 +160,7 @@ struct HttpConn
     field late bool             # its time for a request was up
     field waits_to i64          # until when http_wait waits (0: it does not)
     field woken bool            # http_wake was called
+    field stirs bool            # a read of it is over, with HTTP_STIRRED, once waits_to is 0
     field requests i64
     field address i64           # whom it counts for: an IPv4 address, or the
                                 # half of an IPv6 one that names a network
@@ -208,7 +210,7 @@ const __HTTP_DONE 18632           # (that and 200)
 # What a piece of an answer or a file may have.
 const __HTTP_PIECE 65536
 # Room behind a head, for the bytes of a body.
-const __HTTP_BEHIND 4096
+const _HTTP_BEHIND 4096
 
 # ---------------------------------------------------------------------------
 #  Setting up
@@ -361,7 +363,7 @@ end
 word __http_conn_new
     __http_record SOCKADDR_SIZE halloc let c:HttpConn sa in
         defer sa hfree end
-        http_server HttpServer.head_most@ __HTTP_BEHIND + blk_alloc c.room!
+        http_server HttpServer.head_most@ _HTTP_BEHIND + blk_alloc c.room!
         c.socket@ sa sock_peer 0 >= if c sa __http_peer end
         http_server HttpServer.open.addr 1 +!
         c
@@ -419,7 +421,7 @@ word _http_conn_free
             x.chunks@ hfree
             x hfree
         end
-        c.room@ if c.room@ http_server HttpServer.head_most@ __HTTP_BEHIND + blk_free end
+        c.room@ if c.room@ http_server HttpServer.head_most@ _HTTP_BEHIND + blk_free end
         c hfree
     end
 end
@@ -431,6 +433,32 @@ word _http_conn_read
         c.listener@ HttpListener.transport@ let t:HttpTransport in
             t if c buf n t.read@ call else c.socket@ buf n async_read end
         end
+    end
+end
+
+# What a read says that ended before anything came, for _http_conn_read_until.
+const HTTP_STIRRED -1000
+
+# As _http_conn_read, but for ms milliseconds at the most: HTTP_STIRRED when they are over,
+# with _http_rouse, and when the server is to end.
+[*, c:HttpConn, buf:ptr, n:int | ms:int] -> [* | n:int]
+word _http_conn_read_until
+    let c:HttpConn buf n ms in
+        __now_ms ms + 1 max c.waits_to!
+        1 c.stirs!
+        c.listener@ HttpListener.transport@ let t:HttpTransport in
+            t if c buf n t.read@ call else
+                begin
+                    c.socket@ buf n syscall.read let got in
+                        got EAGAIN neg == if
+                            c.socket@ await_readable
+                            c.waits_to@ 0 == if HTTP_STIRRED break end
+                        elif got EINTR neg != if got break end
+                    end
+                again
+            end
+        end
+        0 c.stirs! 0 c.waits_to!
     end
 end
 
@@ -499,6 +527,20 @@ word req_peer HttpExchange.conn@ let c:HttpConn in c.peer.addr c.peer_len@ end e
 [* | x:HttpExchange] -> [* | bool]
 word req_secure? HttpExchange.conn@ HttpConn.listener@ HttpListener.transport@ 0 != end
 
+# A request a browser sends for a page of another site: it says so
+# (Sec-Fetch-Site), an old one gives that page's Origin.  Programs send neither.
+[* | x:HttpExchange] -> [* | bool]
+word req_foreign?
+    let x:HttpExchange in
+        x "Sec-Fetch-Site" req_field if "same-origin" 2over streq -rot "none" streq or not ret end 2drop
+        x "Origin" req_field if
+            2dup "://" index_of dup 0 < if drop 2drop 1 ret end
+            3 + let a n k in a k + n k - x req_host streq_ci not end ret
+        end 2drop
+        0
+    end
+end
+
 # Ends the handler with that status (400 to 599) and its error page.  When a
 # part of the answer is out already, the connection is cut instead.
 [* | status:int] -> [*]
@@ -510,6 +552,10 @@ noreturn
 [*] -> [*]
 word http_done __HTTP_DONE throw end
 noreturn
+
+# Whether that was thrown by http_done.
+[* | e:int] -> [* | bool]
+word _http_is_done? err_code __HTTP_DONE == end
 
 # Ends the handler: its client is gone.
 [*] -> [*]
@@ -529,7 +575,7 @@ word __http_fill
                 base c.start!
             end
         end
-        c c.room@ c.have@ + http_server HttpServer.head_most@ __HTTP_BEHIND + c.have@ - _http_conn_read
+        c c.room@ c.have@ + http_server HttpServer.head_most@ _HTTP_BEHIND + c.have@ - _http_conn_read
         dup 0 <= if drop c.late@ if 408 http_refuse else __http_gone end end
         c.have@ + c.have!
         c http_server HttpServer.move_ms@ _http_allow
@@ -560,7 +606,7 @@ word req_read
                         piece.len 0 != status 200 == or if piece.len ret end
                         # (a line longer than n: it is looked at whole)
                         used 0 == if
-                            c.have@ c.start@ - n > n __HTTP_BEHIND < and if __HTTP_BEHIND n! continue end
+                            c.have@ c.start@ - n > n _HTTP_BEHIND < and if _HTTP_BEHIND n! continue end
                             c __http_fill
                         end
                     end
@@ -640,6 +686,7 @@ word http_status_name
         [417] => "Expectation Failed"
         [421] => "Misdirected Request"
         [422] => "Unprocessable Content"
+        [426] => "Upgrade Required"
         [429] => "Too Many Requests"
         [431] => "Request Header Fields Too Large"
         [500] => "Internal Server Error"
@@ -902,11 +949,11 @@ end
 
 # The handler goes on that waits, or will wait, for it with http_wait.
 [* | x:HttpExchange] -> [*]
-word http_wake HttpExchange.conn@ dup 1 HttpConn.woken! __http_rouse end
+word http_wake HttpExchange.conn@ dup 1 HttpConn.woken! _http_rouse end
 
-# What http_wait waits for has come, if it waits.
+# What http_wait or a read waits for has come, if one does.
 [* | c:HttpConn] -> [*]
-word __http_rouse
+word _http_rouse
     let c:HttpConn in
         c.waits_to@ if 0 c.waits_to! c.task@ _task_rouse end
     end
@@ -1330,7 +1377,7 @@ word __http_keeper
         while s.stopping@ s.open@ 0 == and not do
             s.stopping@ __now_ms s.stop_at@ >= and s.conns@ let all c:HttpConn in
                 while c do
-                    c.waits_to@ and-if s.stopping@ c.waits_to@ __now_ms <= or end if c __http_rouse end
+                    c.waits_to@ and-if s.stopping@ c.waits_to@ __now_ms <= or end if c _http_rouse end
                     all if c _http_cut else c __http_cut_late end
                     c.next@ c!
                 end

@@ -1,0 +1,9 @@
+{
+  "description": "websocket.sl: messages both ways, in parts, mistakes, goodbyes, other tasks, quiet and slow clients, the beginning",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 8"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

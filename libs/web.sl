@@ -196,20 +196,6 @@ word _web_method_bit
     end
 end
 
-# A request a browser sends for a page of another site: it says so
-# (Sec-Fetch-Site), an old one gives that page's Origin.  Programs send neither.
-[* | x:HttpExchange] -> [* | bool]
-word req_foreign?
-    let x:HttpExchange in
-        x "Sec-Fetch-Site" req_field if "same-origin" 2over streq -rot "none" streq or not ret end 2drop
-        x "Origin" req_field if
-            2dup "://" index_of dup 0 < if drop 2drop 1 ret end
-            3 + let a n k in a k + n k - x req_host streq_ci not end ret
-        end 2drop
-        0
-    end
-end
-
 # The request's path in parts.
 [* | x:HttpExchange] -> [* | p:WebPath]
 word _web_begin

@@ -239,6 +239,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     mov r11, [rel _mc_from_global]
     test r11, r11
     cmovz r11, rsp
+    push rbp
+    mov rbp, r11
+    and rbp, -4096
     call .return
 .walk:
     test r8, r8                 ; (0 - 1: above a task's outermost word)
@@ -254,6 +257,8 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     call .return
     jmp .walk
 .return:
+    call .there
+    jne .nothing
     mov r8, [r11]
     add r11, 8
     lea rax, [rel __l2_text_end]
@@ -267,12 +272,57 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 .returned:
     dec r8
     ret
+.nothing:
+    or r8, -1
+    ret
+; Whether r11 can be read (equal): a guess may lead past the end of the stack.  A page
+; other than rbp's is asked for: the kernel reads the set before it looks at the first
+; argument, which is wrong.
+.there:
+    mov rax, r11
+    and rax, -4096
+    cmp rax, rbp
+    je .is
+    push rdi
+    push rsi
+    push rdx
+    push r10
+    push r8
+    push r11
+    push rax
+    mov rsi, r11
+    mov rdi, -1
+    xor edx, edx
+    mov r10d, 8
+    mov eax, 14                 ; (rt_sigprocmask)
+    syscall
+    cmp rax, -14                ; (EFAULT)
+    pop rax
+    pop r11
+    pop r8
+    pop r10
+    pop rdx
+    pop rsi
+    pop rdi
+    je .gone
+    mov rbp, rax
+    cmp eax, eax
+.is:
+    ret
+.gone:
+    test rsp, rsp
+    ret
 .from_c:
+    push rbp
     mov r11, [rel _mc_c_rsp_global]
+    mov rbp, r11
+    and rbp, -4096
     lea r14, [r11 + 2048]
 .scan:
     cmp r11, r14
     jae .done
+    call .there
+    jne .done
     mov r8, [r11]
     add r11, 8
     dec r8
@@ -327,6 +377,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     pop r11
     ret
 .done:
+    pop rbp
     mov [rdi], rbx
 }
 ;

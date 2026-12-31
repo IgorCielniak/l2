@@ -519,7 +519,7 @@ Import them with their directory: `import libs/tui.sl`.
 
 | Library | What it has |
 |---|---|
-| `http_server.sl`, `http2.sl`, `http3.sl`, `http_head.sl`, `http_fields.sl`, `hpack.sl`, `qpack.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
+| `http_server.sl`, `http2.sl`, `http3.sl`, `http_head.sl`, `http_fields.sl`, `hpack.sl`, `qpack.sl`, `http_tls.sl`, `acme.sl`, `websocket.sl`, `http_workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-libshtmlsl-libswebsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-libslive_websl)) |
 | `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-libscomponentsl)) |
@@ -1788,7 +1788,7 @@ can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its 
 
 ## A web server (`libs/http_server.sl`)
 
-`http_server.sl` answers HTTP/1.1 requests (and HTTP/2 ones, [below](#http2)) with a word of yours. Each connection is a task of
+`http_server.sl` answers HTTP/1.1 requests (and [HTTP/2](#http2) and [HTTP/3](#http3) ones) with a word of yours. Each connection is a task of
 `async.sl`, so the word reads as if it waited for its client while the others are served.
 
 ```l2
@@ -1954,6 +1954,50 @@ shows one of its own. A new one is gotten when a third of the time is left. What
 on stderr and tried again, first after 5 minutes, then less and less often; removing `certs/failed`
 makes it try at once. For trying things out use `ACME_TRY acme_server`: Let's Encrypt limits how
 many real certificates a name gets in a week. By using it you agree to its terms.
+
+### WebSockets
+
+```
+import libs/websocket.sl
+
+[* | w:WebSocket] -> [*]
+word echo
+    let w:WebSocket in
+        begin
+            w ws_next let text:str what in
+                what WsEvent.text == if w text ws_send
+                elif what WsEvent.closed == if break end
+            end
+        again
+    end
+end
+
+[* | x:HttpExchange] -> [*]
+word answer &echo ws_serve end
+```
+
+In the page: `new WebSocket("wss://example.org/")`. The word runs in the task of its connection. When
+it returns, the page is told that this was all. For news that only go to the page,
+[pages that change in place](#pages-that-change-in-place-libslive_websl) need no script.
+
+| Word | Effect | What it does |
+|---|---|---|
+| `ws_serve` | `[*, x:HttpExchange \| run:ptr(WebSocket -> )] -> [*]` | makes the request a WebSocket; refuses one that asks for something else (426), and a page of another site (403) |
+| `ws_next` | `[* \| w:WebSocket] -> [*, text:str \| what:WsEvent]` | waits: `text`, `binary`, `woken`, `quiet`, `closed`. The text is good until the next call |
+| `ws_send` | `[*, w:WebSocket \| text:str] -> [*]` | sends text, from any task of the process |
+| `ws_send_bytes` | `[*, w:WebSocket \| bytes:str] -> [*]` | sends bytes |
+| `ws_wake` | `[* \| w:WebSocket] -> [*]` | makes `ws_next` return with `woken` |
+| `ws_close` | `[*, w:WebSocket, code:int \| reason:str] -> [*]` | ends it: 1000, or a code of the program's own from 4000 to 4999 |
+
+What can be set in the word, before its first `ws_next`: `w.most` (bytes of a message: the server's
+`body_most`), `w.quiet_ms` (`ws_next` returns `quiet` after that; 0: never), `w.ask_ms` (after 30
+seconds without a word the other side is asked whether it is there; without an answer in as long
+again the connection is over), `w.behind_most` (4 MB: a client that takes what other tasks send
+more slowly than that is disconnected).
+
+After `closed`, `w.code` says why: 1006 stands for a client that went without a word, 1001 also for
+a server that ends. Then the page should connect again. The record is freed when the word returns:
+one that others know has to be taken from their lists in a `defer`.
 
 ### Several processes
 

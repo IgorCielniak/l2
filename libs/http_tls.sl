@@ -137,6 +137,7 @@ word __https_read
             c.transport_data@ buf n tls_read let res in
                 res 0 >= if res ret end
                 c res __https_wait not if res ret end
+                c.stirs@ c.waits_to@ 0 == and if HTTP_STIRRED ret end
             end
         again
     end

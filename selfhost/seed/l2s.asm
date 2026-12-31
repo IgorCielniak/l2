@@ -304647,7 +304647,23 @@ L_match_clause_14516:
     mov [r12 + 8], rax
     add r12, 8
     call w_ct_2dresolve
+    mov rax, [rel l2s_vars + 0xd68]
+    mov rbx, [rel l2s_vars + 0x4720]
+    mov [r12 - 8], rax
+    mov [r12 - 16], rbx
+    sub r12, 16
+    call w_or
+    call w_ct_2dexec_2dwanted_3f
+    call w_or
+    mov rax, [r12]
+    add r12, 8
+    test rax, rax
+    jz L_if_false_14518
     call w_ct_2dcall
+    jmp L_if_end_14519
+L_if_false_14518:
+    call w_ct_2dcall_2dbody
+L_if_end_14519:
     mov rax, [rbp - 8]
     mov [rel l2s_vars + 0x930], rax
     mov r13, rbp
@@ -304664,14 +304680,14 @@ L_match_clause_14516:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14518:
+L_if_false_14520:
     jmp L_match_end_14508
 L_14517:
     mov rax, [r12]
     cmp rax, 4
-    jne L_14520
+    jne L_14522
 
-L_match_clause_14519:
+L_match_clause_14521:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [rel l2s_vars + 0xd68]
@@ -304681,7 +304697,7 @@ L_match_clause_14519:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14521
+    jz L_if_false_14523
     mov rax, [rbp - 16]
     mov rbx, rax
     and rbx, 65535
@@ -304692,7 +304708,7 @@ L_match_clause_14519:
     sub r12, 16
     call w_builtin_2dat
     jmp L_match_end_14508
-L_if_false_14521:
+L_if_false_14523:
     mov rax, [rbp - 16]
     mov rbx, rax
     and rbx, 65535
@@ -304702,7 +304718,7 @@ L_if_false_14521:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_14523
+    jne L_if_false_14525
     mov rax, [rbp - 16]
     mov rbx, rax
     and rbx, 65535
@@ -304712,39 +304728,39 @@ L_if_false_14521:
     mov [r12 - 16], rcx
     sub r12, 16
     call w_builtin_2drun
-L_if_false_14523:
-L_if_end_14522:
+L_if_false_14525:
+L_if_end_14524:
     jmp L_match_end_14508
-L_14520:
+L_14522:
     mov rax, [r12]
     cmp rax, 5
-    jne L_14525
+    jne L_14527
 
-L_match_clause_14524:
+L_match_clause_14526:
     add r12, 8
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14526
+    jz L_if_false_14528
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov rbx, [rbx]
     cmp rax, rbx
-    jge L_if_false_14527
+    jge L_if_false_14529
     call w_ctx_2dgive_2dway
-L_if_false_14527:
-L_if_false_14526:
+L_if_false_14529:
+L_if_false_14528:
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov [rbx], rax
     jmp L_match_end_14508
-L_14525:
+L_14527:
     mov rax, [r12]
     cmp rax, 6
-    jne L_14529
+    jne L_14531
 
-L_match_clause_14528:
+L_match_clause_14530:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, rax
@@ -304765,17 +304781,17 @@ L_match_clause_14528:
     mov [rcx], rbx
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14531
+    jz L_if_false_14533
     call w_ctx_2dgive_2dway
-L_if_false_14531:
-L_if_false_14530:
+L_if_false_14533:
+L_if_false_14532:
     jmp L_match_end_14508
-L_14529:
+L_14531:
     mov rax, [r12]
     cmp rax, 7
-    jne L_14533
+    jne L_14535
 
-L_match_clause_14532:
+L_match_clause_14534:
     add r12, 8
     mov r13, rbp
     mov rbp, [r13]
@@ -304785,25 +304801,25 @@ L_match_clause_14532:
     add r13, 8
     ret
 
-L_14533:
+L_14535:
     mov rax, [r12]
     cmp rax, 8
-    jne L_14535
+    jne L_14537
 
-L_match_clause_14534:
+L_match_clause_14536:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14536
+    jz L_if_false_14538
     mov rax, [rbp - 16]
     mov rbx, rax
     and rbx, 65535
     mov [r12 - 8], rbx
     sub r12, 8
     call w_ct_2denter_2devents
-L_if_false_14536:
+L_if_false_14538:
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -304813,12 +304829,12 @@ L_if_false_14536:
     sub r12, 16
     call w_ct_2dwith_2dop
     jmp L_match_end_14508
-L_14535:
+L_14537:
     mov rax, [r12]
     cmp rax, 9
-    jne L_14538
+    jne L_14540
 
-L_match_clause_14537:
+L_match_clause_14539:
     add r12, 8
     mov rax, [rbp]
     lea rax, [rax - 16]
@@ -304840,14 +304856,14 @@ L_match_clause_14537:
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     test rax, rax
-    jz L_if_false_14539
+    jz L_if_false_14541
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dwl_2devent
-L_if_false_14539:
+L_if_false_14541:
     mov rax, [rel l2s_vars + 0xd68]
     mov [r12 - 8], rax
     sub r12, 8
@@ -304855,7 +304871,7 @@ L_if_false_14539:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_14543
+    jne L_if_false_14545
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 24]
@@ -304885,7 +304901,7 @@ L_if_false_14539:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14543
+    jz L_if_false_14545
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 24]
@@ -304900,24 +304916,24 @@ L_if_false_14539:
     mov [r12 - 16], rcx
     sub r12, 16
     call w_cpush
-    jmp L_if_end_14545
-L_if_false_14543:
+    jmp L_if_end_14547
+L_if_false_14545:
     mov rax, [rbp - 8]
     mov qword [r12 - 8], 6
     mov [r12 - 16], rax
     sub r12, 16
     call w_cpush
-L_if_end_14545:
+L_if_end_14547:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     jmp L_match_end_14508
-L_14538:
+L_14540:
     mov rax, [r12]
     cmp rax, 10
-    jne L_14547
+    jne L_14549
 
-L_match_clause_14546:
+L_match_clause_14548:
     add r12, 8
     mov rax, [rel l2s_vars + 0x2c8]
     mov rbx, [rbp - 16]
@@ -304933,12 +304949,12 @@ L_match_clause_14546:
     sub r12, 16
     call w_cpush
     jmp L_match_end_14508
-L_14547:
+L_14549:
     mov rax, [r12]
     cmp rax, 11
-    jne L_14550
+    jne L_14552
 
-L_match_clause_14549:
+L_match_clause_14551:
     add r12, 8
     mov rax, [rbp]
     lea rax, [rax - 8]
@@ -304961,12 +304977,12 @@ L_match_clause_14549:
     lea rbx, [rbx - 24]
     add [rbx], rax
     jmp L_match_end_14508
-L_14550:
+L_14552:
     mov rax, [r12]
     cmp rax, 15
-    jne L_14552
+    jne L_14554
 
-L_match_clause_14551:
+L_match_clause_14553:
     add r12, 8
     mov r13, rbp
     mov rbp, [r13]
@@ -304976,12 +304992,12 @@ L_match_clause_14551:
     add r13, 8
     ret
 
-L_14552:
+L_14554:
     mov rax, [r12]
     cmp rax, 16
-    jne L_14554
+    jne L_14556
 
-L_match_clause_14553:
+L_match_clause_14555:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -305027,14 +305043,14 @@ L_if_false_10853__inl61:
     add r13, 8
 
     cmp rax, 0
-    jg L_if_false_14555
+    jg L_if_false_14557
     mov rax, [rbp - 16]
     mov rbx, [rbp]
     lea rbx, [rbx - 24]
     mov [rbx], rax
     add r12, 8
     jmp L_match_end_14508
-L_if_false_14555:
+L_if_false_14557:
     mov rax, [rel l2s_vars + 0x250]
     mov rbx, [r12]
     mov [r12 - 8], rax
@@ -305117,14 +305133,14 @@ L_if_false_10926__inl65:
     inc rbx
     mov [rax], rbx
     add r12, 24
-L_if_end_14556:
+L_if_end_14558:
     jmp L_match_end_14508
-L_14554:
+L_14556:
     mov rax, [r12]
     cmp rax, 17
-    jne L_14558
+    jne L_14560
 
-L_match_clause_14557:
+L_match_clause_14559:
     add r12, 8
     call w_ct_2dfor_2dnext
     mov rax, [r12]
@@ -305137,17 +305153,17 @@ L_match_clause_14557:
     mov [rbx], rax
     mov rax, [rel l2s_vars + 0x4b90]
     test rax, rax
-    jz L_if_false_14560
+    jz L_if_false_14562
     call w_ctx_2dgive_2dway
-L_if_false_14560:
-L_if_false_14559:
+L_if_false_14562:
+L_if_false_14561:
     jmp L_match_end_14508
-L_14558:
+L_14560:
     mov rax, [r12]
     cmp rax, 18
-    jne L_14562
+    jne L_14564
 
-L_match_clause_14561:
+L_match_clause_14563:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305164,14 +305180,14 @@ L_match_clause_14561:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14563:
+L_if_false_14565:
     jmp L_match_end_14508
-L_14562:
+L_14564:
     mov rax, [r12]
     cmp rax, 19
-    jne L_14565
+    jne L_14567
 
-L_match_clause_14564:
+L_match_clause_14566:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -305208,14 +305224,14 @@ L_if_false_11712__inl67:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14566:
+L_if_false_14568:
     jmp L_match_end_14508
-L_14565:
+L_14567:
     mov rax, [r12]
     cmp rax, 20
-    jne L_14568
+    jne L_14570
 
-L_match_clause_14567:
+L_match_clause_14569:
     add r12, 8
     mov rax, [rel l2s_vars + 0x3160]
     sub r12, 8
@@ -305228,12 +305244,12 @@ L_match_clause_14567:
     mov [r12], rax
     call w_lex_2dload
     jmp L_match_end_14508
-L_14568:
+L_14570:
     mov rax, [r12]
     cmp rax, 21
-    jne L_14570
+    jne L_14572
 
-L_match_clause_14569:
+L_match_clause_14571:
     add r12, 8
     mov rax, [rel l2s_vars + 0x308]
     cmp rax, 0
@@ -305257,23 +305273,23 @@ L_match_clause_14569:
     add r12, 16
 L_if_false_11712__inl74:
     jmp L_match_end_14508
-L_14570:
+L_14572:
     mov rax, [r12]
     cmp rax, 22
-    jne L_14572
+    jne L_14574
 
-L_match_clause_14571:
+L_match_clause_14573:
     add r12, 8
     mov rax, [rbp - 16]
     mov [rel l2s_vars + 0x930], rax
     call w_m_2dfail
     jmp L_match_end_14508
-L_14572:
+L_14574:
     mov rax, [r12]
     cmp rax, 23
-    jne L_14574
+    jne L_14576
 
-L_match_clause_14573:
+L_match_clause_14575:
     add r12, 8
     mov rax, [rel l2s_vars + 0x3160]
     sub r12, 8
@@ -305290,12 +305306,12 @@ L_match_clause_14573:
     mov [r12], rax
     call w_lex_2dsave
     jmp L_match_end_14508
-L_14574:
+L_14576:
     mov rax, [r12]
     cmp rax, 24
-    jne L_14576
+    jne L_14578
 
-L_match_clause_14575:
+L_match_clause_14577:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305303,12 +305319,12 @@ L_match_clause_14575:
     call w_bind_2dvalue
     call w_cpush
     jmp L_match_end_14508
-L_14576:
+L_14578:
     mov rax, [r12]
     cmp rax, 25
-    jne L_14578
+    jne L_14580
 
-L_match_clause_14577:
+L_match_clause_14579:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305325,14 +305341,14 @@ L_match_clause_14577:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14579:
+L_if_false_14581:
     jmp L_match_end_14508
-L_14578:
+L_14580:
     mov rax, [r12]
     cmp rax, 26
-    jne L_14581
+    jne L_14583
 
-L_match_clause_14580:
+L_match_clause_14582:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305341,12 +305357,12 @@ L_match_clause_14580:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_14582
+    jne L_if_false_14584
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dlate
-L_if_false_14582:
+L_if_false_14584:
     mov rax, [rel l2s_vars + 0x3980]
     test rax, rax
     jz L_match_end_14508
@@ -305358,14 +305374,14 @@ L_if_false_14582:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_14583:
+L_if_false_14585:
     jmp L_match_end_14508
-L_14581:
+L_14583:
     mov rax, [r12]
     cmp rax, 27
-    jne L_14585
+    jne L_14587
 
-L_match_clause_14584:
+L_match_clause_14586:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
@@ -305381,20 +305397,20 @@ L_match_clause_14584:
     mov qword [r12], 12
     call w_ct_2dexec_2dbegin
     call w_ct_2dexec_2dend
-L_if_false_14586:
+L_if_false_14588:
     jmp L_match_end_14508
-L_14585:
+L_14587:
     mov rax, [r12]
     cmp rax, 28
-    jne L_14588
+    jne L_14590
 
-L_match_clause_14587:
+L_match_clause_14589:
     add r12, 8
     call w_ct_2dexec_2dwanted_3f
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14589
+    jz L_if_false_14591
     ; push S1208
     sub r12, 8
     lea rax, [rel S1208]
@@ -305409,19 +305425,19 @@ L_match_clause_14587:
     call w_cpush
     call w_ct_2dexec_2dend
     jmp L_match_end_14508
-L_if_false_14589:
+L_if_false_14591:
     mov qword [r12 - 8], 0
     mov qword [r12 - 16], 1
     sub r12, 16
     call w_cpush
-L_if_end_14590:
+L_if_end_14592:
     jmp L_match_end_14508
-L_14588:
+L_14590:
     mov rax, [r12]
     cmp rax, 29
-    jne L_14592
+    jne L_14594
 
-L_match_clause_14591:
+L_match_clause_14593:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305435,24 +305451,24 @@ L_match_clause_14591:
     add r12, 8
     call w_macro_2drun
     jmp L_match_end_14508
-L_14592:
+L_14594:
     mov rax, [r12]
     cmp rax, 30
-    jne L_14594
+    jne L_14596
 
-L_match_clause_14593:
+L_match_clause_14595:
     add r12, 8
     mov rax, [rel l2s_vars + 0x240]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dlist_2dopen
     jmp L_match_end_14508
-L_14594:
+L_14596:
     mov rax, [r12]
     cmp rax, 31
-    jne L_14596
+    jne L_14598
 
-L_match_clause_14595:
+L_match_clause_14597:
     add r12, 8
     mov rax, [rel l2s_vars + 0x930]
     mov rbx, [rbp - 16]
@@ -305464,33 +305480,33 @@ L_match_clause_14595:
     mov [rel l2s_vars + 0x930], rax
     add r12, 8
     jmp L_match_end_14508
-L_14596:
+L_14598:
     mov rax, [r12]
     cmp rax, 32
-    jne L_14598
+    jne L_14600
 
-L_match_clause_14597:
+L_match_clause_14599:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2dloop_2dindex_2dat
     jmp L_match_end_14508
-L_14598:
-    mov rax, [r12]
-    cmp rax, 33
-    jne L_14600
-
-L_match_clause_14599:
-    add r12, 8
-    call w_ct_2dneg_2dtop
-    jmp L_match_end_14508
 L_14600:
     mov rax, [r12]
-    cmp rax, 34
+    cmp rax, 33
     jne L_14602
 
 L_match_clause_14601:
+    add r12, 8
+    call w_ct_2dneg_2dtop
+    jmp L_match_end_14508
+L_14602:
+    mov rax, [r12]
+    cmp rax, 34
+    jne L_14604
+
+L_match_clause_14603:
     add r12, 8
     mov rax, [rel l2s_vars + 0x250]
     mov rbx, [rbp - 16]
@@ -305500,12 +305516,12 @@ L_match_clause_14601:
     add rax, rcx
     mov [rel l2s_vars + 0x250], rax
     jmp L_match_end_14508
-L_14602:
+L_14604:
     mov rax, [r12]
     cmp rax, 35
-    jne L_14604
+    jne L_14606
 
-L_match_clause_14603:
+L_match_clause_14605:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, [rbp]
@@ -305519,7 +305535,7 @@ L_match_clause_14603:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_14605
+    jz L_if_false_14607
     add r12, 24
     call w_tw_2dagain
     mov rax, [rbp]
@@ -305528,7 +305544,7 @@ L_match_clause_14603:
     mov [rax], rbx
     add r12, 8
     jmp L_match_end_14508
-L_if_false_14605:
+L_if_false_14607:
     call w_ct_2dcall
     mov qword [rel l2s_vars + 0x4ae0], 0
     mov rax, [r12]
@@ -305538,26 +305554,26 @@ L_if_false_14605:
     add rbx, 208
     mov [rbx], rax
     add r12, 16
-L_if_end_14606:
+L_if_end_14608:
     jmp L_match_end_14508
-L_14604:
+L_14606:
     mov rax, [r12]
     cmp rax, 36
-    jne L_14608
+    jne L_14610
 
-L_match_clause_14607:
+L_match_clause_14609:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
     call w_ct_2duncaught
     jmp L_match_end_14508
-L_14608:
+L_14610:
     mov rax, [r12]
     cmp rax, 37
-    jne L_14610
+    jne L_14612
 
-L_match_clause_14609:
+L_match_clause_14611:
     add r12, 8
     mov rax, [rbp - 16]
     mov rbx, [rbp]
@@ -305587,14 +305603,14 @@ L_match_clause_14609:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14611:
+L_if_false_14613:
     jmp L_match_end_14508
-L_14610:
+L_14612:
     mov rax, [r12]
     cmp rax, 38
-    jne L_14614
+    jne L_14616
 
-L_match_clause_14613:
+L_match_clause_14615:
     add r12, 8
     mov qword [r12 - 8], 0
     sub r12, 8
@@ -305612,14 +305628,14 @@ L_match_clause_14613:
     mov rcx, [rbp]
     lea rcx, [rcx - 24]
     mov [rcx], rbx
-L_if_false_14615:
+L_if_false_14617:
     jmp L_match_end_14508
-L_14614:
+L_14616:
     mov rax, [r12]
     cmp rax, 39
-    jne L_14618
+    jne L_14620
 
-L_match_clause_14617:
+L_match_clause_14619:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305644,20 +305660,20 @@ L_for_loop_12080__inl94:
     add r13, 8
 L_for_end_12083__inl94:
     jmp L_match_end_14508
-L_14618:
-    mov rax, [r12]
-    cmp rax, 40
-    jne L_14620
-
-L_match_clause_14619:
-    add r12, 8
-    jmp L_match_end_14508
 L_14620:
     mov rax, [r12]
-    cmp rax, 41
+    cmp rax, 40
     jne L_14622
 
 L_match_clause_14621:
+    add r12, 8
+    jmp L_match_end_14508
+L_14622:
+    mov rax, [r12]
+    cmp rax, 41
+    jne L_14624
+
+L_match_clause_14623:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305682,12 +305698,12 @@ L_for_loop_12080__inl95:
     add r13, 8
 L_for_end_12083__inl95:
     jmp L_match_end_14508
-L_14622:
+L_14624:
     mov rax, [r12]
     cmp rax, 42
-    jne L_14624
+    jne L_14626
 
-L_match_clause_14623:
+L_match_clause_14625:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305712,12 +305728,12 @@ L_for_loop_12080__inl96:
     add r13, 8
 L_for_end_12083__inl96:
     jmp L_match_end_14508
-L_14624:
+L_14626:
     mov rax, [r12]
     cmp rax, 43
-    jne L_14626
+    jne L_14628
 
-L_match_clause_14625:
+L_match_clause_14627:
     add r12, 8
     mov rax, [rbp]
     lea rax, [rax - 16]
@@ -305733,21 +305749,21 @@ L_match_clause_14625:
     mov [rax], rbx
     add r12, 8
     jmp L_match_end_14508
-L_14626:
+L_14628:
     mov rax, [r12]
     cmp rax, 44
-    jne L_14628
+    jne L_14630
 
-L_match_clause_14627:
+L_match_clause_14629:
     add r12, 8
     call w_ct_2dgetenv
     jmp L_match_end_14508
-L_14628:
+L_14630:
     mov rax, [r12]
     cmp rax, 45
-    jne L_match_clause_14631
+    jne L_match_clause_14633
 
-L_match_clause_14629:
+L_match_clause_14631:
     add r12, 8
     mov rax, [rbp - 16]
     mov [r12 - 8], rax
@@ -305755,7 +305771,7 @@ L_match_clause_14629:
     call w_ct_2dspread
     jmp L_match_end_14508
 
-L_match_clause_14631:
+L_match_clause_14633:
     add r12, 8
     ; push S2698
     sub r12, 8
@@ -321149,14 +321165,14 @@ w_cache_2esl_2ecache_remove:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15202
+    jz L_if_false_15204
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15202:
+L_if_false_15204:
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -321184,14 +321200,14 @@ L_if_false_15202:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15203
+    jz L_if_false_15205
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15203:
+L_if_false_15205:
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -321226,7 +321242,7 @@ L_if_false_15203:
     mov [r13 + 24], rbp
     lea rbp, [r13 + 24]
     mov qword [rbp - 24], 0
-    lea rax, [rel L_15204]
+    lea rax, [rel L_15206]
     mov [rbp - 16], rax
     mov rax, [gs:152]
     mov [rbp - 8], rax
@@ -321235,7 +321251,7 @@ L_if_false_15203:
     lea rax, [rax - 8]
     mov rax, [rax]
     cmp rax, 0
-    jge L_if_false_15205
+    jge L_if_false_15207
     mov qword [r12 - 8], 0
     sub r12, 8
     mov rax, [rbp - 8]
@@ -321250,7 +321266,7 @@ L_if_false_15203:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15205:
+L_if_false_15207:
     or qword [rbp - 24], 1
     mov rax, [rbp]
     mov rax, [rax]
@@ -321288,7 +321304,7 @@ L_if_false_15205:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15206
+    jz L_if_false_15208
     mov qword [r12 - 8], 0
     sub r12, 8
     mov rax, [rbp - 8]
@@ -321319,13 +321335,13 @@ L_if_false_15205:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15206:
+L_if_false_15208:
     lea rax, [rel cache_2esl_2e_cache_st_global]
     add rax, 24
     mov eax, dword [rax]
     and rax, 61440
     cmp rax, 16384
-    je L_if_false_15207
+    je L_if_false_15209
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -321383,7 +321399,7 @@ L_if_false_15206:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15207:
+L_if_false_15209:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -321426,7 +321442,7 @@ L_if_false_15207:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_15208
+    jz L_if_false_15210
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
@@ -321472,7 +321488,7 @@ L_if_false_15207:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_15208:
+L_if_false_15210:
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
@@ -321509,15 +321525,15 @@ L_if_false_15208:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_15209
+    jne L_if_false_15211
     mov rax, [rbp - 8]
     mov rbx, [rbp - 16]
     mov [r12 - 8], rax
     mov [r12 - 16], rbx
     sub r12, 16
     call w_rm_tree
-    jmp L_if_end_15210
-L_if_false_15209:
+    jmp L_if_end_15212
+L_if_false_15211:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -321528,7 +321544,7 @@ L_if_false_15209:
     mov [r12 - 16], rbx
     sub r12, 16
     call w_rm_tree
-L_if_end_15210:
+L_if_end_15212:
     mov rax, [r12]
     mov rbx, [rbp - 8]
     mov rcx, [rbp - 16]
@@ -321563,8 +321579,8 @@ L_if_end_15210:
     sub r12, 8
     mov [r12], rax
     add r12, 8
-    jmp L_15211
-L_15204:
+    jmp L_15213
+L_15206:
     push rbp
     mov rbp, [r12]
     add r12, 8
@@ -321574,7 +321590,7 @@ L_15204:
     mov rbx, rax
     and rbx, 1
     test rbx, rbx
-    jz L_15212
+    jz L_15214
     mov rbx, [rbp]
     lea rbx, [rbx - 8]
     mov rbx, [rbx]
@@ -321591,11 +321607,11 @@ L_15204:
     sub r12, 8
     mov [r12], rax
     add r12, 8
-L_15212:
+L_15214:
     pop r13
     pop rbp
     ret
-L_15211:
+L_15213:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -391477,12 +391493,12 @@ w_ev_2dpublish:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17519
+    jz L_if_false_17521
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_17519:
+L_if_false_17521:
     call w_now_2dns
     mov rax, [rel l2s_vars + 0x570]
     mov [r12 - 8], rax
@@ -391514,7 +391530,7 @@ L_if_false_17519:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17520
+    jz L_if_false_17522
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -391531,13 +391547,13 @@ L_if_false_17519:
     mov [r12 - 32], rdx
     sub r12, 32
     call w_evs_2dwrite
-L_if_false_17520:
+L_if_false_17522:
     mov r10, [r12]
-L_begin_17521:
+L_begin_17523:
     mov rax, [rbp - 24]
     mov rbx, [rbp - 16]
     cmp rax, rbx
-    jge L_end_17522
+    jge L_end_17524
     mov rax, [rel l2s_vars + 0x3230]
     sub r12, 8
     mov [r12], rax
@@ -391562,17 +391578,17 @@ L_begin_17521:
     mov [r12 - 8], rbx
     sub r12, 8
     cmp rbx, 1
-    jle L_if_false_17523
+    jle L_if_false_17525
     call w_entry_2deligible_3f
-    jmp L_if_end_17524
-L_if_false_17523:
+    jmp L_if_end_17526
+L_if_false_17525:
     mov qword [r12], 0
-L_if_end_17524:
+L_if_end_17526:
     call w_or
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17530
+    jz L_if_false_17532
     mov rax, [rbp - 8]
     mov rbx, rax
     add rbx, 8
@@ -391609,7 +391625,7 @@ L_if_end_17524:
     lea rax, [rax - 16]
     mov rax, [rax]
     cmp rax, 11
-    jl L_if_false_17528
+    jl L_if_false_17530
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 8]
@@ -391628,7 +391644,7 @@ L_if_end_17524:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17528
+    jz L_if_false_17530
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -391639,11 +391655,11 @@ L_if_end_17524:
     movzx rbx, bl
     mov [r12], rbx
     call w_and
-L_if_false_17528:
+L_if_false_17530:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17530
+    jz L_if_false_17532
     mov rax, [rbp]
     lea rax, [rax - 32]
     add qword [rax], 1
@@ -391802,7 +391818,7 @@ L_if_false_14440__inl132:
 L_if_end_14441__inl132:
     mov rax, [r12]
     test rax, rax
-    jz L_if_false_17531
+    jz L_if_false_17533
     add rax, 16
     mov rax, [rax]
     mov rbx, [r12]
@@ -391815,12 +391831,12 @@ L_if_end_14441__inl132:
     mov [r12 - 8], rbx
     mov [r12 - 16], rcx
     sub r12, 16
-    jmp L_if_end_17532
-L_if_false_17531:
+    jmp L_if_end_17534
+L_if_false_17533:
     mov qword [r12 - 8], 0
     mov qword [r12 - 16], 0
     sub r12, 16
-L_if_end_17532:
+L_if_end_17534:
     sub r13, 8
     mov [r13], rbp
     mov rbp, r13
@@ -391875,7 +391891,7 @@ L_if_end_17532:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17533
+    jz L_if_false_17535
     mov rax, [rbp - 56]
     mov [rel l2s_vars + 0x240], rax
     mov rax, [rbp - 64]
@@ -391920,7 +391936,7 @@ L_if_false_14440__inl133:
 L_if_end_14441__inl133:
     mov rax, [r12]
     test rax, rax
-    jz L_if_false_17534
+    jz L_if_false_17536
     add rax, 16
     mov rbx, [rbp - 160]
     mov [rax], rbx
@@ -391933,21 +391949,21 @@ L_if_end_14441__inl133:
     mov rbx, [rbp - 176]
     mov [rax], rbx
     add r12, 8
-    jmp L_if_end_17536
-L_if_false_17534:
+    jmp L_if_end_17538
+L_if_false_17536:
     add r12, 8
-L_if_end_17535:
-    jmp L_if_end_17536
-L_if_false_17533:
+L_if_end_17537:
+    jmp L_if_end_17538
+L_if_false_17535:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
     cmp rax, 0
-    jne L_or_if_false_15240
+    jne L_or_if_false_15242
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_15241
-L_or_if_false_15240:
+    jmp L_or_if_end_15243
+L_or_if_false_15242:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
@@ -391968,12 +391984,12 @@ L_or_if_false_15240:
     mov [r12 - 16], rax
     sub r12, 16
     call w_and
-L_or_if_end_15241:
+L_or_if_end_15243:
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_17539
+    jz L_if_false_17541
     mov rax, [rbp]
     lea rax, [rax - 56]
     mov rax, [rax]
@@ -391993,11 +392009,11 @@ L_or_if_end_15241:
     sub r12, 16
     call w_or
     call w_or
-L_if_false_17539:
+L_if_false_17541:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_17540
+    jz L_if_false_17542
     mov rax, [rel l2s_vars + 0x2d8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -392057,7 +392073,7 @@ L_if_false_17539:
     lea rax, [rax - 56]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_17541
+    jne L_if_false_17543
     ; push S3343
     sub r12, 8
     lea rax, [rel S3343]
@@ -392065,8 +392081,8 @@ L_if_false_17539:
     ; push 16
     sub r12, 8
     mov qword [r12], 16
-    jmp L_if_end_17542
-L_if_false_17541:
+    jmp L_if_end_17544
+L_if_false_17543:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 56]
@@ -392075,7 +392091,7 @@ L_if_false_17541:
     mov rax, [rax]
     and rax, 1
     test rax, rax
-    jz L_if_false_17543
+    jz L_if_false_17545
     ; push S3344
     sub r12, 8
     lea rax, [rel S3344]
@@ -392083,8 +392099,8 @@ L_if_false_17541:
     ; push 14
     sub r12, 8
     mov qword [r12], 14
-    jmp L_if_end_17544
-L_if_false_17543:
+    jmp L_if_end_17546
+L_if_false_17545:
     ; push S3345
     sub r12, 8
     lea rax, [rel S3345]
@@ -392092,8 +392108,8 @@ L_if_false_17543:
     ; push 28
     sub r12, 8
     mov qword [r12], 28
+L_if_end_17546:
 L_if_end_17544:
-L_if_end_17542:
     call w_tb_2dappend
     mov rax, [rbp - 8]
     mov [r12 - 8], rax
@@ -392115,7 +392131,7 @@ L_if_end_17542:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17540:
+L_if_false_17542:
     mov qword [r12 - 8], 24
     sub r12, 8
     call w_ct_2dalloc
@@ -392292,7 +392308,7 @@ L_if_false_17540:
     call w_cpush
     mov rax, [rbp - 24]
     cmp rax, 32
-    jge L_if_false_17545
+    jge L_if_false_17547
     mov rbx, rax
     shl rbx, 3
     lea rcx, [rel l2s_vars + 0x33b0]
@@ -392308,7 +392324,7 @@ L_if_false_17540:
     mov rbx, rax
     inc rbx
     mov [rel l2s_vars + 0x33a8], rbx
-L_if_false_17545:
+L_if_false_17547:
     mov rax, [rbp]
     mov rax, [rax]
     lea rax, [rax - 56]
@@ -392321,7 +392337,7 @@ L_if_false_17545:
     mov rax, [rel l2s_vars + 0x240]
     mov rbx, [rbp - 16]
     cmp rax, rbx
-    je L_if_false_17546
+    je L_if_false_17548
     mov rax, [rel l2s_vars + 0x2d8]
     mov [r12 - 8], rax
     sub r12, 8
@@ -392440,11 +392456,11 @@ L_if_false_17545:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17546:
+L_if_false_17548:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_end_17536:
+L_if_end_17538:
     mov rax, [rbp - 8]
     mov [rel l2s_vars + 0x37a8], rax
     lea rax, [rel l2s_vars + 0x37a8]
@@ -392483,14 +392499,14 @@ L_if_end_17536:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
-L_if_false_17530:
+L_if_false_17532:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
     add qword [rbp - 24], 1
     mov r10, [r12]
-    jmp L_begin_17521
-L_end_17522:
+    jmp L_begin_17523
+L_end_17524:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8
@@ -398559,7 +398575,7 @@ L_ir3433_12:
     mov rcx, [rbx + 32]
     test qword [rbx + 112], 2
     jne L_ir3433_22
-L_ir3433_66:
+L_ir3433_69:
     cmp rcx, 5
     jne L_ir3433_23
 L_ir3433_22:
@@ -398582,6 +398598,11 @@ L_ir3433_25:
     add qword [rel l2s_vars + 19216], 1
 L_ir3433_26:
     add qword [rel l2s_vars + 1256], 1
+    mov rcx, [rbx + 104]
+    mov rcx, [rcx + 32]
+    test rcx, rcx
+    jne L_ir3433_28
+L_ir3433_27:
     mov rcx, [rel l2s_vars + 17400]
     mov rsi, [rel l2s_vars + 5896]
     mov qword [rel l2s_vars + 17400], 0
@@ -398597,18 +398618,20 @@ L_ir3433_26:
     mov rdi, [r12 + 16]
     mov [rel l2s_vars + 5896], rsi
     mov [rel l2s_vars + 17400], rdi
+    add r12, 16
+L_ir3433_28:
     mov rsi, [rel l2s_vars + 600]
     mov rdi, [rel l2s_vars + 592]
     mov r8, [rel l2s_vars + 768]
     mov r9, [rel l2s_vars + 776]
-    mov [r12 + 16], rbx
-    mov [r12 + 8], rcx
+    mov [r12 + 0], rbx
+    mov [r12 + -8], rcx
     mov [rsp + 8], rcx
     mov [rsp + 16], rsi
     mov [rsp + 24], rdi
     mov [rsp + 32], r8
     mov [rsp + 40], r9
-    add r12, 8
+    sub r12, 8
     call w_ct_2dstr_2dargs
     mov rbx, [rsp + 0]
     mov rcx, [rsp + 8]
@@ -398621,11 +398644,11 @@ L_ir3433_26:
     mov [rel l2s_vars + 600], r10
     mov r10, [rel l2s_vars + 17712]
     test r10, r10
-    je L_ir3433_26_1
-L_ir3433_27:
+    je L_ir3433_28_1
+L_ir3433_30:
     mov r10, [rel l2s_vars + 17712]
     mov r10, [r10]
-L_ir3433_29:
+L_ir3433_32:
     mov [r12 + -8], rcx
     mov [r12 + -16], rsi
     mov qword [r12 + -24], 0
@@ -398641,14 +398664,14 @@ L_ir3433_29:
     mov r10, [rsp + 48]
     mov r14, [rel l2s_vars + 17712]
     test r14, r14
-    je L_ir3433_31
-L_ir3433_30:
+    je L_ir3433_34
+L_ir3433_33:
     mov r14, [rel l2s_vars + 17712]
     mov rax, [r14]
     cmp rax, r10
     cmovg rax, r10
     mov [r14], rax
-L_ir3433_31:
+L_ir3433_34:
     mov [r12 + -8], rbx
     mov [r12 + -16], rcx
     sub r12, 16
@@ -398661,11 +398684,11 @@ L_ir3433_31:
     mov rcx, [rel l2s_vars + 1624]
     mov r10, [rel l2s_vars + 592]
     test rcx, rcx
-    jne L_ir3433_32
-L_ir3433_67:
+    jne L_ir3433_35
+L_ir3433_70:
     cmp r10, rdi
-    je L_ir3433_33
-L_ir3433_32:
+    je L_ir3433_36
+L_ir3433_35:
     mov rax, [rel l2s_vars + 0x3000]
     cmp rbx, rax
     setge r11b
@@ -398674,11 +398697,11 @@ L_ir3433_32:
     mov rax, [rel l2s_vars + 0x3000]
     add r10, rax
     test rcx, rcx
-    je L_ir3433_33
-L_ir3433_68:
+    je L_ir3433_36
+L_ir3433_71:
     cmp rbx, r10
-    jge L_ir3433_33
-L_ir3433_34:
+    jge L_ir3433_36
+L_ir3433_37:
     mov [r12 + -8], rbx
     mov [r12 + -16], rbx
     sub r12, 16
@@ -398692,9 +398715,9 @@ L_ir3433_34:
     add rcx, 1
     mov r10, [rel l2s_vars + 1576]
     test r10, r10
-    jle L_ir3433_43
+    jle L_ir3433_46
     align 32
-L_ir3433_35:
+L_ir3433_38:
     mov rax, [rel l2s_vars + 0x3268]
     mov r14, [rel l2s_vars + 1576]
     sub r14, r10
@@ -398703,17 +398726,17 @@ L_ir3433_35:
     add rax, r14
 ;@
     cmp [rax], rcx
-    je L_ir3433_39
-L_ir3433_38:
+    je L_ir3433_42
+L_ir3433_41:
 ;@
     add r10, -1
-    jne L_ir3433_35
+    jne L_ir3433_38
 ;@
-    jmp L_ir3433_43
-L_ir3433_39:
+    jmp L_ir3433_46
+L_ir3433_42:
     test rax, rax
-    je L_ir3433_43
-L_ir3433_40:
+    je L_ir3433_46
+L_ir3433_43:
     mov rcx, [rax + 8]
     mov rax, [rax + 16]
     mov qword [rel l2s_vars + 14728], 1
@@ -398733,40 +398756,40 @@ L_ir3433_40:
     cmovl rax, r15
     mov [rel l2s_vars + 14752], rax
     mov qword [rel l2s_vars + 14792], 0
-    jmp L_ir3433_43
-L_ir3433_33:
+    jmp L_ir3433_46
+L_ir3433_36:
     mov qword [rel l2s_vars + 14728], 0
     sub r12, 8
-L_ir3433_43:
+L_ir3433_46:
     mov rcx, [rel l2s_vars + 14728]
     mov r10, [rel l2s_vars + 14736]
     test rcx, rcx
-    je L_ir3433_43_1
-L_ir3433_69:
+    je L_ir3433_46_1
+L_ir3433_72:
     test r10, r10
-    je L_ir3433_69_1
-L_ir3433_45:
+    je L_ir3433_72_1
+L_ir3433_48:
     mov rcx, [rel l2s_vars + 14744]
     mov r10, [rel l2s_vars + 14752]
     sub r10, rcx
     shl r10, 4
-L_ir3433_47:
+L_ir3433_50:
     mov rcx, [rel l2s_vars + 1624]
     test rcx, rcx
-    je L_ir3433_49
-L_ir3433_48:
+    je L_ir3433_52
+L_ir3433_51:
     mov rcx, [rel l2s_vars + 14728]
     mov r14, [rel l2s_vars + 14736]
     test rcx, rcx
-    je L_ir3433_51
-L_ir3433_70:
+    je L_ir3433_54
+L_ir3433_73:
     test r14, r14
-    je L_ir3433_49
-L_ir3433_51:
+    je L_ir3433_52
+L_ir3433_54:
     lea rcx, [rdi + r10]
     cmp [rel l2s_vars + 592], rcx
-    jne L_ir3433_53
-L_ir3433_49:
+    jne L_ir3433_56
+L_ir3433_52:
     mov [rel l2s_vars + 600], rsi
     add rdi, r10
     mov [rel l2s_vars + 592], rdi
@@ -398913,7 +398936,7 @@ L_ir3433_17:
     mov [r12 + -40], rsi
     sub r12, 40
     call w_fail_2dat
-L_ir3433_53:
+L_ir3433_56:
     add rdi, r10
     mov rcx, [rel l2s_vars + 592]
     sub rcx, rdi
@@ -398944,19 +398967,19 @@ L_ir3433_53:
     mov byte [rax + 2], 40
     add qword [rel l2s_vars + 728], 3
     test r14, r14
-    jle L_ir3433_55
-L_ir3433_54:
+    jle L_ir3433_58
+L_ir3433_57:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 43
     add qword [rel l2s_vars + 728], 1
     mov rbx, r14
-    jmp L_ir3433_60
-L_ir3433_55:
+    jmp L_ir3433_63
+L_ir3433_58:
     mov r15, -9223372036854775808
     cmp r14, r15
-    jne L_ir3433_57
-L_ir3433_56:
+    jne L_ir3433_60
+L_ir3433_59:
     lea rsi, [rel S2304]
     mov rax, [rel l2s_vars + 0x3180]
     mov rdi, rax
@@ -398964,21 +398987,21 @@ L_ir3433_56:
     mov rcx, 20
     call wr_memmove
     add qword [rel l2s_vars + 728], 20
-    jmp L_ir3433_58
-L_ir3433_57:
+    jmp L_ir3433_61
+L_ir3433_60:
     test r14, r14
-    jge L_ir3433_57_1
-L_ir3433_59:
+    jge L_ir3433_60_1
+L_ir3433_62:
     mov rax, [rel l2s_vars + 0x3180]
     mov rbx, [rel l2s_vars + 728]
     mov byte [rax + rbx], 45
     add qword [rel l2s_vars + 728], 1
     mov rbx, 0
     sub rbx, r14
-L_ir3433_60:
+L_ir3433_63:
     cmp rbx, 9
-    jle L_ir3433_62
-L_ir3433_61:
+    jle L_ir3433_65
+L_ir3433_64:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -398986,7 +399009,7 @@ L_ir3433_61:
     mov [rsp + 8], r10
     call wr_tb_2dudec
     mov r10, [rsp + 8]
-L_ir3433_62:
+L_ir3433_65:
     mov rax, 7378697629483820647
     imul rbx
     sar rdx, 2
@@ -399002,7 +399025,7 @@ L_ir3433_62:
     mov rcx, [rel l2s_vars + 728]
     mov [rax + rcx], bl
     add qword [rel l2s_vars + 728], 1
-L_ir3433_58:
+L_ir3433_61:
     mov rax, [rel l2s_vars + 0x3180]
     add rax, qword [rel l2s_vars + 728]
     mov r11, 4191007837757203232
@@ -399065,18 +399088,18 @@ L_ir3433_58:
     mov [r12 + -40], rsi
     sub r12, 40
     call w_fail_2dat
-L_ir3433_26_1:
+L_ir3433_28_1:
     xor r10d, r10d
-    jmp L_ir3433_29
-L_ir3433_43_1:
+    jmp L_ir3433_32
+L_ir3433_46_1:
     xor r10d, r10d
-    jmp L_ir3433_47
-L_ir3433_69_1:
+    jmp L_ir3433_50
+L_ir3433_72_1:
     xor r10d, r10d
-    jmp L_ir3433_47
-L_ir3433_57_1:
+    jmp L_ir3433_50
+L_ir3433_60_1:
     mov rbx, r14
-    jmp L_ir3433_62
+    jmp L_ir3433_65
 w_ct_2dflush:
     sub rsp, 32
     mov r15, [r12 + 0]
@@ -499294,7 +499317,7 @@ w_compile_2dtop_2d1:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_23102
+    jz L_if_false_23105
     lea rax, [rel l2s_vars + 0x4780]
     add rax, 40
     mov qword [rax], 0
@@ -499305,7 +499328,7 @@ w_compile_2dtop_2d1:
     mov [r12 - 8], rax
     sub r12, 8
     call w_rw_2din
-L_if_false_23102:
+L_if_false_23105:
     mov rax, [rbp - 72]
     mov rbx, [rbp - 80]
     mov rcx, [rbp - 88]
@@ -710534,7 +710557,7 @@ w_ir_callable:
     mov rsi, [rsi]
     add r12, 32
     test rsi, rsi
-    jz L_if_false_34928
+    jz L_if_false_34931
     mov qword [rbp - 8], 0
     mov qword [rbp - 16], 0
     mov rcx, [rbp]
@@ -710546,34 +710569,34 @@ w_ir_callable:
     mov [r12 - 8], rcx
     sub r12, 8
     test rdx, rdx
-    jz L_if_false_34929
+    jz L_if_false_34932
     mov rcx, [rbp]
     lea rcx, [rcx - 16]
     mov rcx, [rcx]
     mov [r12 - 8], rcx
     sub r12, 8
-    jmp L_if_end_34930
-L_if_false_34929:
+    jmp L_if_end_34933
+L_if_false_34932:
     lea rax, [rbp - 8]
     mov [r12 - 8], rax
     sub r12, 8
-L_if_end_34930:
+L_if_end_34933:
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_34931
+    jz L_if_false_34934
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     mov [r12 - 8], rax
     sub r12, 8
-    jmp L_if_end_34932
-L_if_false_34931:
+    jmp L_if_end_34935
+L_if_false_34934:
     lea rax, [rbp - 16]
     mov [r12 - 8], rax
     sub r12, 8
-L_if_end_34932:
+L_if_end_34935:
     call w_ir_extern_effect
     mov r13, rbp
     mov rbp, [r13]
@@ -710582,18 +710605,18 @@ L_if_end_34932:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34928:
+L_if_false_34931:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 16
     mov rax, [rax]
     test rax, rax
-    jz L_or_if_false_28341
+    jz L_or_if_false_28344
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28342
-L_or_if_false_28341:
+    jmp L_or_if_end_28345
+L_or_if_false_28344:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710604,15 +710627,15 @@ L_or_if_false_28341:
     movzx rbx, bl
     mov [r12 - 8], rbx
     sub r12, 8
-L_or_if_end_28342:
+L_or_if_end_28345:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28343
+    jz L_or_if_false_28346
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28344
-L_or_if_false_28343:
+    jmp L_or_if_end_28347
+L_or_if_false_28346:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710623,35 +710646,11 @@ L_or_if_false_28343:
     movzx rbx, bl
     mov [r12 - 8], rbx
     sub r12, 8
-L_or_if_end_28344:
+L_or_if_end_28347:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_if_false_34937
-    mov qword [r12 - 8], 0
-    sub r12, 8
-    mov r13, rbp
-    mov rbp, [r13]
-    add r13, 8
-    mov r13, rbp
-    mov rbp, [r13]
-    add r13, 8
-    ret
-L_if_false_34937:
-    mov rax, [rbp]
-    lea rax, [rax - 8]
-    mov rax, [rax]
-    add rax, 112
-    mov rax, [rax]
-    cmp rax, 0
-    jne L_if_false_34940
-    mov rax, [rbp]
-    lea rax, [rax - 8]
-    mov rax, [rax]
-    add rax, 120
-    mov rax, [rax]
-    cmp rax, 0
-    jne L_if_false_34940
+    jz L_if_false_34940
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710663,10 +710662,34 @@ L_if_false_34937:
     ret
 L_if_false_34940:
     mov rax, [rbp]
+    lea rax, [rax - 8]
+    mov rax, [rax]
+    add rax, 112
+    mov rax, [rax]
+    cmp rax, 0
+    jne L_if_false_34943
+    mov rax, [rbp]
+    lea rax, [rax - 8]
+    mov rax, [rax]
+    add rax, 120
+    mov rax, [rax]
+    cmp rax, 0
+    jne L_if_false_34943
+    mov qword [r12 - 8], 0
+    sub r12, 8
+    mov r13, rbp
+    mov rbp, [r13]
+    add r13, 8
+    mov r13, rbp
+    mov rbp, [r13]
+    add r13, 8
+    ret
+L_if_false_34943:
+    mov rax, [rbp]
     lea rax, [rax - 32]
     mov qword [rax], 0
     mov r10, [r12]
-L_begin_34941:
+L_begin_34944:
     mov rax, [rel l2s_vars + 0x3408]
     add rax, 5528
     mov rbx, [rbp]
@@ -710676,7 +710699,7 @@ L_begin_34941:
     add rax, rbx
     mov rax, [rax]
     test rax, rax
-    jz L_end_34942
+    jz L_end_34945
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710696,7 +710719,7 @@ L_begin_34941:
     mov rax, [r12]
     add r12, 8
     cmp rax, 0
-    jne L_if_false_34945
+    jne L_if_false_34948
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710706,20 +710729,20 @@ L_begin_34941:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34945:
+L_if_false_34948:
     mov rax, [rbp]
     lea rax, [rax - 32]
     add qword [rax], 1
     mov r10, [r12]
-    jmp L_begin_34941
-L_end_34942:
+    jmp L_begin_34944
+L_end_34945:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
     add rax, 120
     mov rax, [rax]
     test rax, rax
-    jz L_if_false_34949
+    jz L_if_false_34952
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710729,7 +710752,7 @@ L_end_34942:
     add rbx, 32
     mov rbx, [rbx]
     cmp rax, rbx
-    jne L_if_false_34949
+    jne L_if_false_34952
     mov qword [r12 - 8], 0
     sub r12, 8
     mov r13, rbp
@@ -710739,29 +710762,29 @@ L_end_34942:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34949:
+L_if_false_34952:
     mov qword [rbp - 24], 0
     mov qword [rbp - 32], 0
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34950
+    jne L_if_false_34953
     mov rax, [rbp]
     lea rax, [rax - 16]
     lea rbx, [rbp - 24]
     mov [rax], rbx
-L_if_false_34950:
+L_if_false_34953:
     mov rax, [rbp]
     lea rax, [rax - 24]
     mov rax, [rax]
     cmp rax, 0
-    jne L_if_false_34951
+    jne L_if_false_34954
     mov rax, [rbp]
     lea rax, [rax - 24]
     lea rbx, [rbp - 32]
     mov [rax], rbx
-L_if_false_34951:
+L_if_false_34954:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710778,7 +710801,7 @@ L_if_false_34951:
     mov rax, [rax]
     add r12, 8
     test rax, rax
-    jz L_if_false_34952
+    jz L_if_false_34955
     mov rax, [rbp]
     lea rax, [rax - 16]
     mov rax, [rax]
@@ -710805,7 +710828,7 @@ L_if_false_34951:
     mov rbp, [r13]
     add r13, 8
     ret
-L_if_false_34952:
+L_if_false_34955:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710823,11 +710846,11 @@ L_if_false_34952:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28358
+    jz L_or_if_false_28361
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28359
-L_or_if_false_28358:
+    jmp L_or_if_end_28362
+L_or_if_false_28361:
     mov rax, [rbp]
     lea rax, [rax - 8]
     mov rax, [rax]
@@ -710847,15 +710870,15 @@ L_or_if_false_28358:
     setne bl
     movzx rbx, bl
     mov [r12], rbx
-L_or_if_end_28359:
+L_or_if_end_28362:
     mov rax, [r12]
     add r12, 8
     test rax, rax
-    jz L_or_if_false_28360
+    jz L_or_if_false_28363
     mov qword [r12 - 8], 1
     sub r12, 8
-    jmp L_or_if_end_28361
-L_or_if_false_28360:
+    jmp L_or_if_end_28364
+L_or_if_false_28363:
     mov rax, [rel l2s_vars + 0x3408]
     add rax, 2752
     mov rbx, [rbp]
@@ -710881,7 +710904,7 @@ L_or_if_false_28360:
     setne bl
     movzx rbx, bl
     mov [r12], rbx
-L_or_if_end_28361:
+L_or_if_end_28364:
     mov r13, rbp
     mov rbp, [r13]
     add r13, 8

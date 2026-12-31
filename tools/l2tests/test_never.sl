@@ -77,7 +77,7 @@ test "every option gives the same answer"
     # (memory words, exit, a caught error, an allocator's cells: what the
     # options add code to)
     "global nn
-word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn u8@ drop &nn 7 u8! end
+word mem nn@ 1 + nn! nn @ drop nn 1 +! nn u8@ drop nn 7 u8! end
 word kept mem try 1 throw catch drop end 0 exit end no-alloc never puts never hfree
 word quiet mem 3 4 + drop end never syscall"
     let s sn in

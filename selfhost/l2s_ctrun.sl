@@ -2626,7 +2626,9 @@ word ct-run-ops
                         ct-op-loc @
                         let ol in
                             ct-op-loc arg 32 shr !
-                            arg 0xffffffff band dict + ct-resolve ct-call
+                            arg 0xffffffff band dict + ct-resolve
+                            # (nobody asks for what runs, nor for its time)
+                            ct-breaks @ tr @ or ct-exec-wanted? or if ct-call else ct-call-body end
                             ct-op-loc ol !
                         end
                         ct-tail @ if ct-tail 0 ! ret end

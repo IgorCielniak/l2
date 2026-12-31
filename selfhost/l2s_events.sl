@@ -1603,8 +1603,11 @@ word ct-call-body
         ct-calls ct-calls @ 1 + !
         # (what runs while it is read, immediate words, is the compiler's:
         # its strings are values, in the REPL too)
-        ct-rtstr @ ct-reread @ ct-rtstr 0 ! ct-reread 1 !
-        e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
+        e.ct@ CtBody.code@ dup 0 == if
+            drop
+            ct-rtstr @ ct-reread @ ct-rtstr 0 ! ct-reread 1 !
+            e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
+        end
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         let cd fp rp bn sn in
             e cd ct-str-args

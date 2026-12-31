@@ -108,7 +108,7 @@ word given
     event-payload \"round\" map-get drop let round in
         \"a b c\" \" \" string-split let names in
             names list-length for i in
-                names i list-get ct-definition-get-by-name drop \"handle\" map-get drop let h in
+                names i list-get ct-def-find let h in
                     round 1 == if h \"10 20 +\" ct-def-set-body
                     elif round 2 == if \"priority \" h ct-def-priority int>string string-append ct-diagnostic-note end
                 end

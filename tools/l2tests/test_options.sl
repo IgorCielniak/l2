@@ -787,7 +787,7 @@ test "--preview and --macro-preview show a token no source could have as it is"
 word eat ct-parser-consume drop end immediate compile-only
 macro pass (x) `eat $x` emit ;
 word setup
-    list-new \"odd\" list-append list-new \"pass\" list-append \"\\\"half end\" list-append ct-rewrite-add-grammar drop
+    list-new \"odd\" list-append list-new \"pass\" list-append \"\\\"half end\" list-append \"grammar\" nil ct-rewrite-add drop
 end compile-only
 compile-time setup
 word main odd 0 end

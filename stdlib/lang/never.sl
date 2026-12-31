@@ -114,7 +114,7 @@ compile-only
 [* | record:any] -> [* | bool]
 word __nv-own-word?
     dup "memcheck.sl" __nv-of-file? if drop 1 ret end
-    dup "name" _nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
+    dup ct-def-name "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
 end
 compile-only
 
@@ -127,11 +127,6 @@ compile-only
 
 [*, map:any | key:any] -> [* | value:any]
 word _nv-get map-get drop end
-compile-only
-
-# The definition the program has of the name; nil when none.
-[* | name:any] -> [* | record:any]
-word _nv-def ct-definition-get-by-name not if drop nil end end
 compile-only
 
 # A private word of another file, FILE.sl:NAME.
@@ -164,7 +159,7 @@ compile-only
 [*, record:any | file:any] -> [* | bool]
 word __nv-of-file?
     let r f in
-        r "source-origin" _nv-get dup nil? if drop 0 ret end
+        r ct-def-place dup nil? if drop 0 ret end
         source-origin-path "/" f string-append string-ends-with?
     end
 end
@@ -250,9 +245,9 @@ compile-only
 word __nv-asm-word
     let w in
         w "w_" string-starts-with? if
-            w 2 w string-length string-slice dup _nv-def nil? if drop else ret end
+            w 2 w string-length string-slice dup ct-def-find nil? if drop else ret end
         end
-        w _nv-def nil? if nil else w end
+        w ct-def-find nil? if nil else w end
     end
 end
 compile-only
@@ -470,7 +465,7 @@ compile-only
 word __nv-op-word
     let fs ops i line file in
         ops i list-get "data" _nv-get let n in
-            n _nv-def let r in
+            n ct-def-find let r in
                 # (none: a cell of let or for, or a word to come)
                 r nil? if
                     n "__wl_" string-starts-with? n "__with_" string-starts-with? or n "__loop_index_" string-starts-with? or not if
@@ -478,7 +473,7 @@ word __nv-op-word
                     end
                     ret
                 end
-                n "syscall" string-equal? r "source-origin" _nv-get nil? and if fs ops i line file __nv-op-syscall ret end
+                n "syscall" string-equal? r ct-def-place nil? and if fs ops i line file __nv-op-syscall ret end
                 __nv-callers n __nv-base __nv-one-of? and-if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or end if
                     # (an address or a quotation written right before it is a
                     # call already)
@@ -525,7 +520,7 @@ compile-only
 [* | name:a] -> [* | name:a]
 word __nv-find-word
     let n in
-        n _nv-def nil? not if n ret end
+        n ct-def-find nil? not if n ret end
         ct-program-events? if
             "." n string-append ct-program-defs let suffix defs in
                 defs list-length for i in
@@ -568,17 +563,17 @@ word _nv-facts
     __nv-facts-new let cache n fs in
         cache n map-get if ret end drop
         cache n fs map-set drop
-        n _nv-def let r in
-            r "source-origin" _nv-get dup nil? if drop "" 0 else dup source-origin-path swap source-origin-start-line end
+        n ct-def-find let r in
+            r ct-def-place dup nil? if drop "" 0 else dup source-origin-path swap source-origin-start-line end
             let file line in
-                r "kind" _nv-get "external" string-equal? if
+                r ct-def-kind "extern" string-equal? if
                     fs "holes" "a C function" line file __nv-add
                 else
-                    r "handle" _nv-get dup ct-def-ops let h ops in
+                    r ct-def-ops let ops in
                         ops nil? not if fs ops __nv-word-facts
-                        elif h ct-definition-asm if fs swap line file __nv-asm-facts
+                        elif r ct-def-asm nil? not if fs r ct-def-asm line file __nv-asm-facts
                         else
-                            drop fs "holes" "its body is not in this compile" line file __nv-add
+                            fs "holes" "its body is not in this compile" line file __nv-add
                         end
                     end
                     fs n r __nv-known-calls
@@ -606,7 +601,7 @@ compile-only
 
 [*, record:any | goal:any] -> [* | bool]
 word __nv-promises?
-    swap "handle" _nv-get ct-tags-of swap "never:" swap string-append map-has?
+    swap ct-tags-of swap "never:" swap string-append map-has?
 end
 compile-only
 
@@ -716,7 +711,7 @@ word __nv-visit-call
         # would break no-alloc for it)
         c "except.sl:__rec_page" string-equal? if ret end
         w "trust" _nv-get c map-get if w "goal" _nv-get list-contains? else drop 0 end if ret end
-        c _nv-def let r in
+        c ct-def-find let r in
             # (in a whole program the compiler says so itself)
             r nil? if
                 ct-program-events? not if w n c __nv-quoted " is not defined yet" string-append line file __nv-hole end
@@ -725,7 +720,7 @@ word __nv-visit-call
             r __nv-own-word? if ret end
             # (a word with the promise itself is looked at for its own)
             r w "goal" _nv-get __nv-promises? if ret end
-            r "kind" _nv-get "external" string-equal? w "goal" _nv-get "no-alloc" string-equal? and if
+            r ct-def-kind "extern" string-equal? w "goal" _nv-get "no-alloc" string-equal? and if
                 __nv-c-allocators c __nv-base __nv-one-of? if w n c line file __nv-broken! ret end
             end
         end
@@ -844,7 +839,7 @@ word __nv-check-trust
     "never:trusts" list-new ct-store-get-or let ts in
         ts list-length for i in
             ts i list-get dup 0 list-get swap 1 list-get let tok goal in
-                tok token-lexeme _nv-def let r in
+                tok token-lexeme ct-def-find let r in
                     r nil? if
                         "trust: there is no word " tok token-lexeme __nv-shown __nv-quoted string-append "promise-invalid" tok __nv-fail
                     end
@@ -868,12 +863,12 @@ compile-only
 word __nv-check-goal
     let goal tok in
         goal "no-alloc" string-equal? goal "syscall" string-equal? or if ret end
-        goal _nv-def let r in
+        goal ct-def-find let r in
             r nil? if "never: there is no word " goal __nv-shown __nv-quoted string-append "promise-invalid" tok __nv-fail end
-            r "kind" _nv-get "macro" string-equal? if
+            r ct-def-kind "macro" string-equal? if
                 "never: " goal __nv-shown __nv-quoted string-append " is a macro: name a word it calls" string-append "promise-invalid" tok __nv-fail
             end
-            r "immediate?" _nv-get r "compile-only?" _nv-get or if
+            r "immediate" ct-def-flag? r "compile-only" ct-def-flag? or if
                 "never: " goal __nv-shown __nv-quoted string-append " runs at compile time: the program does not call it" string-append
                 "promise-invalid" tok __nv-fail
             end
@@ -895,8 +890,8 @@ word _nv-on-checked
                 hs list-length for j in
                     hs j list-get dup ct-tags-of "never:" goal string-append _nv-get let h tok in
                         # (not of a definition another replaced)
-                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name _nv-def else nil end
-                        dup nil? if drop 0 else "handle" _nv-get h == end if
+                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name ct-def-find else nil end
+                        h == if
                             ct-program-events? not if h "never-seen:" goal string-append 1 ct-def-tag end
                             goal tok __nv-check-goal
                             cache h ct-def-name goal __nv-check let p in

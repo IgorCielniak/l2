@@ -242,10 +242,10 @@ directive's SourceOrigin at key `source-origin`.
   `ct-program-type` `[* | name:any] -> [* | type:any]`\
   `ct-program-imports` `[*] -> [* | list:any]`\
   `ct-program-files` `[*] -> [* | list:any]`\
-  `ct-def-callees` `[* | handle:any] -> [* | list:any]`\
-  `ct-def-callers` `[* | handle:any] -> [* | list:any]`\
-  `ct-def-reached?` `[* | handle:any] -> [* | bool]`\
-  `ct-def-own?` `[* | handle:any] -> [* | bool]`\
+  `ct-def-callees` `[* | def:any] -> [* | list:any]`\
+  `ct-def-callers` `[* | def:any] -> [* | list:any]`\
+  `ct-def-reached?` `[* | def:any] -> [* | bool]`\
+  `ct-def-own?` `[* | def:any] -> [* | bool]`\
   The program as a handler of a `program.*` event finds it: its
   definitions (handles), types (maps `{name form size align file line
   own? fields}`), one type by its name (nil: none), imports (`{path resolved file line column own?}`) and
@@ -260,9 +260,9 @@ directive's SourceOrigin at key `source-origin`.
   in the file being read, nil when there is none.
 - `ct-program-events?` `[*] -> [* | bool]`\
   Whether the `program.*` events come: 0 in an eval and in the REPL.
-- `ct-def-tree` `[* | handle:any] -> [* | tree:any]`\
-  `ct-def-replace` `[*, handle:any | body:any] -> [*]`\
-  `ct-def-ops` `[* | handle:any] -> [* | list:any]`\
+- `ct-def-tree` `[* | def:any] -> [* | tree:any]`\
+  `ct-def-replace` `[*, def:any | body:any] -> [*]`\
+  `ct-def-ops` `[* | def:any] -> [* | list:any]`\
   A word's body as a tree (a list of nodes, maps `{op token line column
   name def value names children parts end}`; nil when it has none), a
   new body for it (a string, a Syntax or such a tree), read once the
@@ -272,12 +272,12 @@ directive's SourceOrigin at key `source-origin`.
   bodies](compilation.md#bodies-as-trees-and-new-bodies); `stdlib/lang/tree.sl` walks trees.
 - `ct-lint-define` `[*, name:any | word:any] -> [*]`\
   `ct-lint-warn` `[*, name:any, message:any | place:any] -> [*]`\
-  `ct-def-find-ops` `[*, handle:any | pattern:any] -> [* | list:any]`\
+  `ct-def-find-ops` `[*, def:any | pattern:any] -> [* | list:any]`\
   `ct-file-words` `[* | path:any] -> [* | map:any]`\
   `ct-source-token` `[* | place:any] -> [* | str:any]`\
-  `ct-def-made-by` `[* | handle:any] -> [* | map:any]`\
+  `ct-def-made-by` `[* | def:any] -> [* | map:any]`\
   `ct-def-repeats` `[*, handles:any | n:int] -> [* | list:any]`\
-  `ct-def-tokens-effect` `[*, handle:any, first:any | last:any] -> [*, in:any | out:any]`\
+  `ct-def-tokens-effect` `[*, def:any, first:any | last:any] -> [*, in:any | out:any]`\
   What the lints (`-W NAME`: `plugins/lint/NAME.sl`) are written with: the
   word (a string) given the program's own definitions when the lint is
   on, a warning at a place (a definition, token, node, operation or
@@ -319,7 +319,7 @@ after 20 unresolved errors, and recovered attempts do not count.
   dispatch, jump and resume raise `recovery-operation-unavailable`.
 
 To supply missing definitions, a handler calls
-`ct-definition-register-source` (see [Definitions](#definitions)) before resuming.
+`ct-def-register-source` (see [Definitions](#definitions)) before resuming.
 
 - `ct-recovery-get-retry-limit` `[*] -> [* | limit:any]`\
   `ct-recovery-set-retry-limit` `[* | limit:any] -> [* | previous:any]`\
@@ -331,7 +331,7 @@ Example repair handler:
 ```
 word repair_missing
   event-payload dup "recoverable" map-get drop if
-    "word missing_word 42 end" ct-definition-register-source drop
+    "word missing_word 42 end" ct-def-register-source drop
     ct-recovery-resume drop
   end drop
 end on-event compiler.error
@@ -520,27 +520,14 @@ are built from an explicit origin or an existing token, never from a
 bare lexeme.
 
 - `token-lexeme` `[* | token:any] -> [* | str:any]`\
-  Push the token's lexeme. Non-token values are errors.
+  The token's lexeme; a string is given back as it is.
 - `token-from-origin` `[*, lexeme:any | origin:any] -> [* | token:any]`\
   New token with a non-empty lexeme, anchored at a SourceOrigin, with
   an empty expansion chain.
-- `ct-definition-set-effect` `[*, name:any, inputs:any | outputs:any] -> [* | ok:bool]`\
-  `ct-definition-set-rstack-effect` `[*, name:any, inputs:any | outputs:any] -> [* | ok:bool]`\
-  `ct-definition-effect` `[* | name:any] -> [*, inputs:any, outputs:any | found:any]`\
-  Declare / read a word's stack effect in cells (nil: unknown).
-  A declared effect is checked by the stack checker (calls and the
-  body's final depth); effects count items, not cells, and
-  are not used for that. `stack-effect NAME IN OUT` (core/core.sl)
-  declares one in source; fn declares its functions'.
-  `ct-definition-set-rstack-effect` declares the return stack's, as the
-  `R:` part of an effect does (`rstack-effect NAME IN OUT` in source), for
-  `--check-rstack`.
 - `token-slice` `[*, token:a, start:any | end:any] -> [* | token:a]`\
   The code points `[start, end)` of the lexeme as a new token. A token
   read from source gets the exact sub-span as its origin; otherwise
   the origin is kept. The expansion chain is kept.
-- `lexeme` `[* | token-or-string:any] -> [* | string:any]`\
-  A token's lexeme, or the string itself.
 - `token?` `[* | value:any] -> [* | bool]`\
   1 when the value is a token.
 - `token-with-lexeme` `[*, token:a | lexeme:any] -> [* | token:a]`\
@@ -569,7 +556,7 @@ bare lexeme.
   The effect above the token's line, `[*, a:int | b:int] -> [* | int]`, on one line and
   without its comments; nil when there is none. A word that makes a definition
   of its own out of what follows it (`hook NAME`) takes the effect with it, and
-  gives it to its words with `ct-definition-set-kinds`; one that nobody takes
+  gives it to its words with `ct-def-set-kinds`; one that nobody takes
   is the next `word`'s.
 
 A SourceOrigin is an immutable span: canonical path, 0-based
@@ -623,27 +610,22 @@ string char literal. Replacement elements are literals, `\x`
 escapes, `$name` (a single-token capture), or `$*name` (a sequence
 capture). Everything is validated at registration.
 
-- `ct-rewrite-add-reader` `[*, pattern:any | replacement:any] -> [* | handle:any]`\
-  `ct-rewrite-add-reader-named` `[*, name:any, pattern:any | replacement:any] -> [* | handle:any]`\
-  `ct-rewrite-add-grammar` `[*, pattern:any | replacement:any] -> [* | handle:any]`\
-  `ct-rewrite-add-grammar-named` `[*, name:any, pattern:any | replacement:any] -> [* | handle:any]`\
-  Register a rule (priority 0, enabled, pipeline "default", no
-  guard) and push its RewriteHandle. Names need not be unique;
-  unnamed rules get a generated name. Example:
+- `ct-rewrite-add` `[*, pattern:any, replacement:any, stage:any | name:any] -> [* | handle:any]`\
+  Register a rule of the stage, "reader" or "grammar" (priority 0,
+  enabled, pipeline "default", no guard), and push its RewriteHandle.
+  Names need not be unique; with nil the rule gets a generated name. Example:
 
   ```
   list-new "kw" list-append
   list-new "42" list-append
-  ct-rewrite-add-grammar drop
+  "grammar" nil ct-rewrite-add drop
   ```
 - `ct-rewrite-remove` `[* | handle:any] -> [* | removed:any]`\
   Remove the rule a handle identifies (either stage). A stale
   handle pushes 0.
-- `ct-rewrite-clear-reader` `[*] -> [* | count:int]`\
-  `ct-rewrite-clear-grammar` `[*] -> [* | count:int]`\
+- `ct-rewrite-clear` `[* | stage:any] -> [* | count:int]`\
   Remove every rule of the stage that no language pack owns.
-- `ct-rewrite-list-reader` `[*] -> [* | list:any]`\
-  `ct-rewrite-list-grammar` `[*] -> [* | list:any]`\
+- `ct-rewrite-list` `[* | stage:any] -> [* | list:any]`\
   One `{handle, name}` map per registration, in registration order,
   including disabled rules and rules of inactive packs.
 - `ct-rewrite-rule-set-priority` `[*, handle:any | priority:any] -> [* | found:any]`\
@@ -715,10 +697,8 @@ may add `line`/`column` fields.
 
 - `ct-control-frame-new` `[* | type:any] -> [* | frame:any]`\
   A map with `type` set.
-- `ct-control-get` `[*, frame:any | key:any] -> [*, value:any | found:any]`\
-  The key's value and 1, or nil 0 when absent (nil 1 for a stored nil).
-- `ct-control-get?` `[*, frame:any | key:any] -> [* | value:any]`\
-  The key's value, or nil when absent (no found flag).
+- `ct-control-get` `[*, frame:any | key:any] -> [* | value:any]`\
+  The key's value, or nil when absent (`map-get` tells a stored nil).
 - `ct-control-set` `[*, frame:a, key:any | value:any] -> [* | frame:a]`\
   Store a value in the map and return that same map.
 - `ct-control-push` `[* | frame:any] -> [*]`\
@@ -877,7 +857,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   name with `[*, "v", "NAME" | ".REST"]`, and what it injects
   (`ct-parser-inject`) is compiled in its place. A struct's kind has its
   own. soa.sl's `i ps.x@` is made so.
-- `ct-definition-set-kinds` `[*, name:any | text:any] -> [* | ok:bool]`\
+- `ct-def-set-kinds` `[*, name:any | text:any] -> [* | ok:bool]`\
   Give a word, or a const, the effect in the text, with kinds, as an
   effect above it would: `"[* | c:Color] -> [* | str]"`. The name may
   be defined later (generated code). ok is 0 when text has no effect.
@@ -889,16 +869,16 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   it is used and only when the program has no word of that name; `NAME.size`
   is not one of them. A field's name may have dots. lang/enum.sl's variants
   are described by it.
-- `ct-definition-kinds` `[* | name:any] -> [* | text:any]`\
+- `ct-def-kinds` `[* | name:any] -> [* | text:any]`\
   A word's effect with its types and its `own` and `tmp`, from the line above
-  the word, its operands, its C declaration or `ct-definition-set-kinds`; nil
+  the word, its operands, its C declaration or `ct-def-set-kinds`; nil
   when it is not known. Code has its own effect: `f:ptr(int -> )`.
-- `ct-definition-set-doc` `[*, name:any | text:any] -> [*]`\
+- `ct-def-set-doc` `[*, name:any | text:any] -> [*]`\
   Give a word a description, instead of the comment above it (generated
   code has none): lines without `#`. The name may be defined later. The
   REPL's `:doc` and the language server show it.
-- `ct-definition-doc` `[* | name:any] -> [* | text:any]`\
-  A word's description: that of `ct-definition-set-doc`, else the comment
+- `ct-def-doc` `[* | name:any] -> [* | text:any]`\
+  A word's description: that of `ct-def-set-doc`, else the comment
   above the word without the `#`s and without its `#NAME [...] -> [...]`
   line. nil when it has none.
 - `ct-parser-register-block-opener` `[* | name:any] -> [*]`\
@@ -965,7 +945,7 @@ rewrites); they are never turned back into source text.
   (`ct-parser-inject-end`), and that one writes `word main` with the names in
   it. A `[ ... ]` right before a definition is not code. In an eval and in the
   REPL, which run such code themselves, it changes nothing and names is empty.
-  `ct-definition-source-by-name` has the text of a piece, the candidate's
+  `ct-def-source` has the text of a piece, the candidate's
   `source-origin` its line.
 - `ct-parser-inject-as` `[*, tokens:any, kind:any, name:any | site:any] -> [*]`\
   The same, the tokens being an expansion: they get an ExpansionFrame of
@@ -1244,15 +1224,13 @@ the whole list before changing the buffer.
 
 - `ct-output-append-text-preamble` `[* | fragment:any] -> [*]`\
   `ct-output-set-text-preamble` `[* | fragment-list:any] -> [*]`\
-  `ct-output-clear-text-preamble` `[*] -> [*]`\
   The .text preamble: emitted after the runtime prelude and before
   word definitions. It never owns the entry point: a program with
   its own `_start` uses `:asm _start { ... } ;`.
 - `ct-output-append-data` `[* | fragment:any] -> [*]`\
   `ct-output-set-data` `[* | fragment-list:any] -> [*]`\
-  `ct-output-clear-data` `[*] -> [*]`\
   CT .data fragments, emitted after definition data (string
-  literals) and before variable storage. Set and clear affect only
+  literals) and before variable storage. Set affects only
   these fragments, never compiler-generated data.
   What one run of compile-time code (an immediate word, a `compile-time` line)
   appends is one piece, and a piece that nothing names is left out of
@@ -1266,10 +1244,9 @@ the whole list before changing the buffer.
   when a line is none of nasm's data lines (`%macro`, `section`).
 - `ct-output-append-bss` `[* | fragment:any] -> [*]`\
   `ct-output-set-bss` `[* | fragment-list:any] -> [*]`\
-  `ct-output-clear-bss` `[*] -> [*]`\
   The runtime BSS buffer, which starts as the standard runtime
   layout (dstack, rstack, `list_capture_*`, `l2_tls_on`, `__tls_main`).
-  Append adds to it; set replaces all of it and clear empties it,
+  Append adds to it; set replaces all of it (`list-new`: empties it),
   so a replacement must provide those runtime symbols itself.
   Compiler-generated BSS (for example bss lists) is always emitted
   after the buffer.
@@ -1324,11 +1301,6 @@ categories, for example `lexer-unterminated-string` -> `lexer_error`,
   all its fields: it is reported at its primary origin when that is in
   a file of the program, else at the call. Custom frontends report
   syntax errors this way.
-- `ct-diagnostic-error` `[* | message] -> (raises)`\
-  `ct-diagnostic-error-at` `[* | message line column] -> (raises)`\
-  Raise `ct-diagnostic-raised` (category `ct_diagnostic`) at the
-  parser's current input, or at the given 1-based line and column
-  of the file being read; the raising CT code is a related note.
 - `ct-diagnostic-warning` `[* | message:any] -> [*]`\
   `ct-diagnostic-note` `[* | message:any] -> [*]`\
   Report at the calling CT code's location. The warning and
@@ -1363,68 +1335,51 @@ one snapshot of the selected definitions per attempt.
 
 Each candidate has an opaque DefinitionHandle. Copies compare
 equal, handles have no order and are not map keys, and a removed
-candidate's handle goes stale forever. With a stale handle,
-getters push nil 0 and setters push 0. Name-based reads use the
-selected candidate; name-based changes need exactly one unowned
-candidate (else 0). Candidates owned by a language pack can be
-read but not changed by these words (`definition-owned`).
-Argument errors use category `definition_error`.
+candidate's handle goes stale forever.
 
-- `ct-definition-candidates` `[* | name:any] -> [* | records:any]`\
+Every word here takes a definition as `def`: its handle, or its name,
+which means the candidate the name selects. A name without a
+definition is an error (`definition-unknown`); `ct-def-find` tells
+whether there is one. Candidates owned by a language pack can be read
+but not changed by these words (`definition-owned`; `ct-macro-set`
+may). Argument errors
+use category `definition_error`. What reads or changes a definition in
+other ways is in [User-defined modifiers](#user-defined-modifiers).
+
+- `ct-def-find` `[* | def:any] -> [* | handle:any]`\
+  The handle; nil when no definition has the name, or the handle is stale.
+- `ct-def-candidates` `[* | name:any] -> [* | records:any]`\
   Immutable DefinitionCandidate maps, highest priority first then
   newest, with keys handle, name, owner, eligible?, priority,
   selected?, kind (`l2`, `assembly`, `external`, `macro`),
   `source-origin`, immediate?, compile-only?, runtime-only?,
   inline?, preserve?, prefer-l2?, compile-time-intrinsic?,
   runtime-intrinsic?, and `emission-intrinsic?`.
-- `ct-definition-exists?` `[* | name:any] -> [* | bool]`\
-  `ct-definition-list-names` `[*] -> [* | names:any]`\
-  `ct-definition-list-names-prefix` `[* | prefix:any] -> [* | names:any]`\
-  Names backed by a candidate or a built-in, each once, sorted.
-- `ct-definition-get` `[* | handle:any] -> [*, record:any | found:any]`\
-  `ct-definition-get-by-name` `[* | name:any] -> [*, record:any | found:any]`\
-  `ct-definition-body` `[* | handle:any] -> [*, body:any | found:any]`\
-  `ct-definition-body-by-name` `[* | name:any] -> [*, body:any | found:any]`\
-  `ct-definition-asm` `[* | handle:any] -> [*, asm:any | found:any]`\
-  `ct-definition-asm-by-name` `[* | name:any] -> [*, asm:any | found:any]`\
-  `ct-definition-source` `[* | handle:any] -> [*, source:any | found:any]`\
-  `ct-definition-source-by-name` `[* | name:any] -> [*, source:any | found:any]`\
-  Detached snapshots. body is a word's op maps (or a text macro's
-  expansion); asm is an `:asm` body; source is the declaration's
-  exact original text, kept across body edits and by clones, and
-  unavailable for generated or built-in definitions.
-- `ct-definition-set-priority` `[*, handle:any | priority:any] -> [* | ok:bool]`\
-  `ct-definition-set-priority-by-name` `[*, name:any | priority:any] -> [* | ok:bool]`\
-  `ct-definition-set-flags` `[*, handle:any | patch:any] -> [* | ok:bool]`\
-  `ct-definition-set-flags-by-name` `[*, name:any | patch:any] -> [* | ok:bool]`\
-  `ct-definition-set-asm` `[*, handle:any | source:any] -> [* | ok:bool]`\
-  `ct-definition-set-asm-by-name` `[*, name:any | source:any] -> [* | ok:bool]`\
-  A flag patch holds any of immediate, compile-only, runtime-only,
-  inline, preserve. set-asm needs an assembly candidate. Unchanged
-  values succeed silently; invalid values change nothing.
-- `ct-definition-rename` `[*, handle:any | new-name:any] -> [* | ok:bool]`\
-  `ct-definition-rename-by-name` `[*, name:any | new-name:any] -> [* | ok:bool]`\
-  Move one candidate to another name, where it becomes the newest
-  registration; its handle is kept.
-- `ct-definition-clone` `[*, handle:a | new-name:any] -> [*, handle:a | created:any]`\
-  `ct-definition-clone-by-name` `[*, name:any | new-name:any] -> [*, handle:any | created:any]`\
+- `ct-def-exists?` `[* | name:any] -> [* | bool]`\
+  `ct-def-names` `[* | prefix:any] -> [* | names:any]`\
+  Names backed by a candidate or a built-in; those that begin with the
+  prefix (`""`: all), each once, sorted.
+- `ct-def-body` `[* | def:any] -> [* | ops:any]`\
+  `ct-def-asm` `[* | def:any] -> [* | text:any]`\
+  `ct-def-source` `[* | def:any] -> [* | text:any]`\
+  A word's op maps (or a text macro's expansion); an `:asm` body; the
+  declaration's exact original text, kept across body edits and by
+  clones. nil when the definition has none (generated definitions have
+  no source).
+- `ct-def-set-asm` `[*, def:any | source:any] -> [*]`\
+  Needs an `:asm` definition.
+- `ct-def-clone` `[*, def:any | new-name:any] -> [* | handle:any]`\
   Copy a candidate under a name with its priority, a new handle,
   and a new registration position. Built-in handlers are not copied.
-- `ct-definition-unregister` `[* | handle:any] -> [* | removed:any]`\
-  `ct-definition-unregister-by-name` `[* | name:any] -> [* | removed:any]`
-- `ct-definition-prefer-l2` `[* | handle:any] -> [* | ok:bool]`\
-  `ct-definition-prefer-l2-by-name` `[* | name:any] -> [* | ok:bool]`\
-  Mark a candidate to run its L2 body at compile time instead of
-  the name's compile-time intrinsic while it is selected. The
-  by-name form marks the selected candidate.
-- `ct-definition-register-source` `[* | source:any] -> [* | handles:any]`\
+- `ct-def-unregister` `[* | def:any] -> [*]`
+- `ct-def-register-source` `[* | source:any] -> [* | handles:any]`\
   Parse a fragment of `word` and `:asm` definitions and register
   them in order, returning their handles. Nothing is registered
   when the fragment fails to parse. Needs an active compilation.
   A word followed by immediate or compile-only is so at once: the
   input after the call can use it (its code is compiled after the
   input).
-- `ct-definition-predeclare-all` `[*] -> [*]` (immediate)\
+- `ct-def-predeclare-all` `[*] -> [*]` (immediate)\
   Register every later top-level `word` in the parse stream now,
   so CT code can call them early. When parsing reaches one, it
   completes the same candidate.
@@ -1470,35 +1425,41 @@ priority as the native modifiers are); reading it is
   of a `[code] ` prefix).
 - `ct-modifier-warning` `[* | message:any] -> [*]`\
   A warning at the modifier (`warning-modifier`).
-- `ct-def-name` `[* | handle:any] -> [* | name:any]`\
-  `ct-def-kind` `[* | handle:any] -> [* | kind:any]`, "word" or ":asm"\
-  `ct-def-place` `[* | handle:any] -> [* | origin:any]`, a source origin\
-  `ct-def-tokens` `[* | handle:any] -> [* | syntax:any]`\
+- `ct-def-name` `[* | def:any] -> [* | name:any]`\
+  `ct-def-kind` `[* | def:any] -> [* | kind:any]`, "word" or ":asm"\
+  `ct-def-place` `[* | def:any] -> [* | origin:any]`, a source origin\
+  `ct-def-tokens` `[* | def:any] -> [* | syntax:any]`\
   The last: a word's body without `word NAME` and `end` (the one set
   last, if any); nil for `:asm`.
-- `ct-def-effect` `[* | handle:any] -> [*, in:any | out:any]`\
-  The counts set by `ct-def-set-effect`, else its effect's;
+- `ct-def-effect` `[* | def:any] -> [*, in:any | out:any]`\
+  The counts set by `ct-def-set-effect`, else its effect's, in cells;
   nil nil when neither is known.
-- `ct-def-priority` `[* | handle:any] -> [* | priority:any]`\
-  `ct-def-flag?` `[*, handle:any | bool] -> [* | on:any]`\
+- `ct-def-priority` `[* | def:any] -> [* | priority:any]`\
+  `ct-def-flag?` `[*, def:any | bool] -> [* | on:any]`\
   flag: inline, preserve, noinline, noreturn, returns-twice,
   must-use, pure, wrapping, takes-format, immediate, compile-only, runtime-only,
-  and implicit-compile-only (one that is compile-only because it calls
+  prefer-l2 (its L2 body runs at compile time, not the built-in of its
+  name), and implicit-compile-only (one that is compile-only because it calls
   a compile-only word; it cannot be set).
-- `ct-tags-of` `[* | handle:any] -> [* | map:any]`, tag -> value
-- `ct-def-set-flag` `[*, handle:any, bool | on:any] -> [*]`\
+- `ct-tags-of` `[* | def:any] -> [* | map:any]`, tag -> value
+- `ct-def-set-flag` `[*, def:any, bool | on:any] -> [*]`\
   immediate and compile-only only on the definition just read.
-- `ct-def-set-priority` `[*, handle:any | priority:any] -> [*]`\
-  `ct-def-rename` `[*, handle:any | name:any] -> [*]`\
-  `ct-def-set-effect` `[*, handle:any, in:any | out:any] -> [*]`\
-  `ct-def-set-body` `[*, handle:any | body:any] -> [*]`\
+- `ct-def-set-priority` `[*, def:any | priority:any] -> [*]`\
+  `ct-def-rename` `[*, def:any | name:any] -> [*]`: the handle is kept, and the
+  definition becomes the newest of that name\
+  `ct-def-set-effect` `[*, def:any, in:any | out:any] -> [*]`\
+  `ct-def-set-rstack-effect` `[*, def:any, in:any | out:any] -> [*]`: the return
+  stack's, as the `R:` part of an effect says it (nil: unknown). The stack
+  checks look at both. `stack-effect NAME IN OUT` and `rstack-effect NAME IN OUT`
+  (core/core.sl) say them in source\
+  `ct-def-set-body` `[*, def:any | body:any] -> [*]`\
   body: a string or Syntax; the word is compiled again from it,
   keeping its flags, priority and effect.
-- `ct-def-wrap` `[*, handle:any, before:any | after:any] -> [*]`\
+- `ct-def-wrap` `[*, def:any, before:any | after:any] -> [*]`\
   The body becomes `BEFORE defer AFTER end BODY`: AFTER runs wherever
   it is left (`end`, `ret`, `?ret`, `break`, `continue`, a throw). A string,
   Syntax or nil each.
-- `ct-def-tag` `[*, handle:any, tag:any | value:any] -> [*]`\
+- `ct-def-tag` `[*, def:any, tag:any | value:any] -> [*]`\
   `ct-defs-tagged` `[* | tag:any] -> [* | handles:any]`\
   The definitions tagged so, in the order tagged.
 
@@ -1580,29 +1541,22 @@ macros](macros.md). These words look at them and change them.
   map with macro, definition-origin, call-site, and expansion-trace
   (maps with the same three keys, outermost first). Elsewhere it is
   `macro-context-unavailable`.
-- `ct-macro-get` `[* | handle:any] -> [*, record:any | found:any]`\
-  `ct-macro-get-by-name` `[* | name:any] -> [*, record:any | found:any]`\
+- `ct-macro-get` `[* | def:any] -> [*, record:any | found:any]`\
   A detached record with parameters (list of names), body (the
-  body's Syntax), and metadata (a user map); nil 0 when the
-  candidate is stale or not a macro.
-- `ct-macro-metadata` `[*, name:any | key:any] -> [*, value:any | found:any]`\
-  One value of the macro's metadata, a copy of it alone: `ct-macro-get-by-name`
+  body's Syntax), and metadata (a user map); nil 0 when there is no
+  such macro.
+- `ct-macro-metadata` `[*, def:any | key:any] -> [*, value:any | found:any]`\
+  One value of the macro's metadata, a copy of it alone: `ct-macro-get`
   copies all of the metadata. nil 0 without the macro or the key.
-- `ct-macro-metadata-set` `[*, name:any, key:any | value:any] -> [* | ok:bool]`\
+- `ct-macro-metadata-set` `[*, def:any, key:any | value:any] -> [* | ok:bool]`\
   Sets one value of the macro's metadata to a copy of `value` and leaves the others
   alone: it costs the same however many there are. 0 without the macro.
-- `ct-macro-set` `[*, handle:any | patch:any] -> [* | ok:bool]`\
-  `ct-macro-set-by-name` `[*, name:any | patch:any] -> [* | ok:bool]`\
+- `ct-macro-set` `[*, def:any | patch:any] -> [* | ok:bool]`\
   Update any of parameters, body, and metadata in place (handle,
   priority, and position kept). The patch is validated and the
   body parsed before anything changes; the body is not run. A
-  change publishes a definition update event. The by-name form
-  needs exactly one unowned candidate.
-- `ct-definition-set-body` `[*, handle:any | syntax:any] -> [* | ok:bool]`\
-  `ct-definition-set-body-by-name` `[*, name:any | syntax:any] -> [* | ok:bool]`\
-  Replace an L2 word's body with Syntax parsed as a body (not run);
-  flags and source provenance are kept. Calls already running keep
-  the old body. Macros use `ct-macro-set`.
+  change publishes a definition update event. 0 when there is no such
+  macro.
 - `ct-lang-register-macro` `[*, language:any | name:any] -> [* | ok:bool]`\
   Adopt the selected unowned macro into a language pack; it is
   then eligible only while the pack is active. 0 when there is no
@@ -1661,8 +1615,7 @@ unknown pack is an error except for the queries noted below.
   Adopt the selected unowned word into the pack (replacing the
   pack's earlier candidate of that name), and manage owned words
   and macros. Generic definition words cannot change them.
-- `ct-lang-add-reader-rewrite-named` `[*, name:any, rule:any, pattern:any | replacement:any] -> [* | handle:any]`\
-  `ct-lang-add-grammar-rewrite-named` `[*, name:any, rule:any, pattern:any | replacement:any] -> [* | handle:any]`\
+- `ct-lang-add-rewrite` `[*, name:any, pattern:any, replacement:any, stage:any | rule:any] -> [* | handle:any]`\
   Register a pack-owned rewrite ([Token stream manipulation](#token-stream-manipulation)); it matches while the pack is
   active and the rule is enabled.
 

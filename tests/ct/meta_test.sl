@@ -29,9 +29,9 @@ end
 compile-time setup_meta
 
 word verify_meta_tmp
-    "meta_tmp" ct-definition-exists? static-assert
+    "meta_tmp" ct-def-exists? static-assert
     "meta_tmp" meta-word-drop-if-exists static-assert
-    "meta_tmp" ct-definition-exists? 0 == static-assert
+    "meta_tmp" ct-def-exists? 0 == static-assert
 end compile-only
 compile-time verify_meta_tmp
 

@@ -1022,32 +1022,32 @@ word __st-words
                     end
                 end
                 out "end end" tok __st-code
-                nil name "._put" __st-join nil "[*, vs:" __st-vals " | r:" type "] -> [*]" __st-join ct-definition-set-kinds drop
+                nil name "._put" __st-join nil "[*, vs:" __st-vals " | r:" type "] -> [*]" __st-join ct-def-set-kinds drop
                 rowid not if
                     out nil "word " name "._key let _v:SqValues _r:" type " in" __st-join tok __st-code
                     key list-length for i in
                         t key i list-get tok __st-field let f in out nil " _v _r." f "name" __st-get "@ " f "class" __st-get f "null?" map-has? __st-adds __st-join tok __st-code end
                     end
                     out "end end" tok __st-code
-                    nil name "._key" __st-join nil "[*, vs:" __st-vals " | r:" type "] -> [*]" __st-join ct-definition-set-kinds drop
+                    nil name "._key" __st-join nil "[*, vs:" __st-vals " | r:" type "] -> [*]" __st-join ct-def-set-kinds drop
                 end
                 # new, add, save
                 out nil "word " name ".new _sqd_memory " type ".size arena_zalloc as " type " end" __st-join tok __st-code
-                nil name ".new" __st-join nil "[*] -> [* | r:" type "]" __st-join ct-definition-set-kinds drop
+                nil name ".new" __st-join nil "[*] -> [* | r:" type "]" __st-join ct-def-set-kinds drop
                 out nil "word " name ".add let _d:Sqlite _r:" type " in _d " sql " " cols " _r as ptr &" name "._put _sqd_add " __st-join tok __st-code
                 rowid if
                     t key 0 list-get tok __st-field "kind" __st-get let kind in
                         out nil "as " kind " dup _r." key 0 list-get "! end end" __st-join tok __st-code
-                        nil name ".add" __st-join nil "[*, db:" __st-db " | r:" type "] -> [* | " key 0 list-get ":" kind "]" __st-join ct-definition-set-kinds drop
+                        nil name ".add" __st-join nil "[*, db:" __st-db " | r:" type "] -> [* | " key 0 list-get ":" kind "]" __st-join ct-def-set-kinds drop
                     end
                 else
                     out "drop end end" tok __st-code
-                    nil name ".add" __st-join nil "[*, db:" __st-db " | r:" type "] -> [*]" __st-join ct-definition-set-kinds drop
+                    nil name ".add" __st-join nil "[*, db:" __st-db " | r:" type "] -> [*]" __st-join ct-def-set-kinds drop
                 end
                 out nil "word " name ".save let _d:Sqlite _r:" type " in _d " sql " " cols " _r as ptr &" name "._put "
                 rowid if nil "0 as ptr _r." key 0 list-get "@ as int" __st-join else nil "&" name "._key 0" __st-join end
                 " _sqd_save end end" __st-join tok __st-code
-                nil name ".save" __st-join nil "[*, db:" __st-db " | r:" type "] -> [* | there:bool]" __st-join ct-definition-set-kinds drop
+                nil name ".save" __st-join nil "[*, db:" __st-db " | r:" type "] -> [* | there:bool]" __st-join ct-def-set-kinds drop
                 # delete, get (the values under names of ours: a field may be called as a word of L2)
                 list-new list-new "" let args shown code in
                     key list-length for i in
@@ -1062,7 +1062,7 @@ word __st-words
                     else out nil " sq_values_new let _v:SqValues in defer _v sq_values_free end" code " _d " sql " _v sq_delete_key end" __st-join tok __st-code end
                     out " end end" tok __st-code
                     nil name ".delete" __st-join
-                    nil "[*, db:" __st-db shown list-length 1 - for i in ", " shown i list-get end " | " shown list-last "] -> [* | there:bool]" __st-join ct-definition-set-kinds drop
+                    nil "[*, db:" __st-db shown list-length 1 - for i in ", " shown i list-get end " | " shown list-last "] -> [* | there:bool]" __st-join ct-def-set-kinds drop
                     # (get is a query, as one the program has)
                     `query` syntax>list 0 list-get token-lexeme let q in
                         out tok q token-with-lexeme list-append drop
@@ -1297,7 +1297,7 @@ word query
                 end
                 out nil "_db _v " name token-lexeme "._run end end end" __st-join name __st-code
                 nil type "" string-equal? if " -> [*]" else " -> [* | " type "]" end __st-join let gives in
-                    nil name token-lexeme "._run" __st-join nil "[*, db:" __st-db " | vs:" __st-vals "]" gives __st-join ct-definition-set-kinds drop
+                    nil name token-lexeme "._run" __st-join nil "[*, db:" __st-db " | vs:" __st-vals "]" gives __st-join ct-def-set-kinds drop
                     name token-lexeme
                     names list-empty? if nil "[* | db:" __st-db "]" gives __st-join
                     else
@@ -1305,7 +1305,7 @@ word query
                         names list-length for i in i 1 + names list-length == if " | " else ", " end names i list-get token-lexeme ":" kinds i list-get end
                         "]" gives __st-join
                     end
-                    ct-definition-set-kinds drop
+                    ct-def-set-kinds drop
                 end
                 "sqlite-query-count" number 1 + ct-store-set
                 map-new "tok" name map-set "sql" sql map-set "count" n map-set "number" number map-set "result" type map-set "pieces" pieces map-set "values" vals map-set
@@ -1476,7 +1476,7 @@ word __st-row
                     end
                 end
                 out nil "word " name "._row let _q:SqSelect _i _r:" type " in" code "" string-join " end end" __st-join tok __st-code
-                nil name "._row" __st-join nil "[*, q:" `SqSelect` syntax>list 0 list-get token-lexeme ", i:int | r:" type "] -> [*]" __st-join ct-definition-set-kinds drop
+                nil name "._row" __st-join nil "[*, q:" `SqSelect` syntax>list 0 list-get token-lexeme ", i:int | r:" type "] -> [*]" __st-join ct-def-set-kinds drop
             end
         end
     end
@@ -1601,7 +1601,7 @@ word __st-ready
                 end
             end
             out "_d _o _sqd_done 1 _d.foreign_keys! end end end" at __st-code
-            "tables_ready" nil "[* | db:" __st-db "] -> [*]" __st-join ct-definition-set-kinds drop
+            "tables_ready" nil "[* | db:" __st-db "] -> [*]" __st-join ct-def-set-kinds drop
         end
     end
 end

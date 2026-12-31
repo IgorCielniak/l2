@@ -642,11 +642,11 @@ word try
     swap "catch" swap ct-control-set
     # (no catch part: an error is dropped)
     "word" "_try_pop" ct-control-add-close-op
-    dup "end" ct-control-get? "jump" swap ct-control-add-close-op
-    dup "catch" ct-control-get? "label" swap ct-control-add-close-op
+    dup "end" ct-control-get "jump" swap ct-control-add-close-op
+    dup "catch" ct-control-get "label" swap ct-control-add-close-op
     "word" "_caught" ct-control-add-close-op
     "word" "drop" ct-control-add-close-op
-    dup "end" ct-control-get? "label" swap ct-control-add-close-op
+    dup "end" ct-control-get "label" swap ct-control-add-close-op
     ct-control-push
 end
 immediate compile-only
@@ -656,7 +656,7 @@ immediate compile-only
 word __try-frame
     ct-control-depth 0 == if "'catch' or 'finally' outside a try" ct-parser-error end
     ct-control-pop
-    dup "type" ct-control-get? "try" string-equal? not if
+    dup "type" ct-control-get "try" string-equal? not if
         "'catch' or 'finally' outside a try" ct-parser-error
     end
 end
@@ -667,12 +667,12 @@ compile-only
 word catch
     __try-frame >r
     "word" "_try_pop" ct-op-emit
-    r@ "end" ct-control-get? "jump" swap ct-op-emit
-    r@ "catch" ct-control-get? "label" swap ct-op-emit
+    r@ "end" ct-control-get "jump" swap ct-op-emit
+    r@ "catch" ct-control-get "label" swap ct-op-emit
     "word" "_caught" ct-op-emit
     "catch" ct-control-frame-new
-    r@ "end" ct-control-get? "end" swap ct-control-set
-    dup "end" ct-control-get? "label" swap ct-control-add-close-op
+    r@ "end" ct-control-get "end" swap ct-control-set
+    dup "end" ct-control-get "label" swap ct-control-add-close-op
     ct-control-push
     r> drop
 end
@@ -683,10 +683,10 @@ immediate compile-only
 word finally
     __try-frame >r
     "word" "_fin_none" ct-op-emit
-    r@ "end" ct-control-get? "jump" swap ct-op-emit
-    r@ "catch" ct-control-get? "label" swap ct-op-emit
+    r@ "end" ct-control-get "jump" swap ct-op-emit
+    r@ "catch" ct-control-get "label" swap ct-op-emit
     "word" "_fin_caught" ct-op-emit
-    r@ "end" ct-control-get? "label" swap ct-op-emit
+    r@ "end" ct-control-get "label" swap ct-op-emit
     "finally" ct-control-frame-new
     "word" "_fin_end" ct-control-add-close-op
     ct-control-push

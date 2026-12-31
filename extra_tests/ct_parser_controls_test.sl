@@ -67,10 +67,9 @@ word ct_parser_controls_checks
     nil? static-assert
 
     ct-rewrite-scope-push drop
-    "ct.parser.tmp.rule"
     list-new "kwx" list-append
     list-new "123" list-append
-    ct-rewrite-add-grammar-named
+    "grammar" "ct.parser.tmp.rule" ct-rewrite-add
     "ct.parser.tmp" ct-rewrite-rule-set-pipeline static-assert
     "grammar" "ct.parser.tmp" 1 ct-rewrite-set-pipeline-active
     "grammar" list-new "kwx" list-append ct-rewrite-run-on-list

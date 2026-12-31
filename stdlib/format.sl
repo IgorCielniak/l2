@@ -895,7 +895,7 @@ word __fm-expr
             end
             s __fm-int? s "rest" string-equal? or if list-new d __fm-next list-append ret end
             d s __fm-find drop nil? not if list-new d __fm-next list-append ret end
-            s identifier? if s ct-definition-exists? if list-new d __fm-next list-append ret end end
+            s identifier? if s ct-def-exists? if list-new d __fm-next list-append ret end end
             nil what " is a number, a field before this one, `rest` or code in parentheses, " s "" string-equal? if "and is missing" else nil "not '" s __fm-shown "'" __fm-join end __fm-join d __fm-tok __fm-fail
             nil
         end
@@ -976,7 +976,7 @@ compile-only
 [* | item:any] -> [* | text:any]
 word __fm-kind-name
     "kind" __fm-get dup nil? if drop "0" ret end
-    ".name" string-append dup ct-definition-exists? if "&" swap string-append else drop "0" end
+    ".name" string-append dup ct-def-exists? if "&" swap string-append else drop "0" end
 end
 compile-only
 
@@ -1150,7 +1150,7 @@ word __fm-hex
                 end
                 drop
                 d "out" __fm-get nil "sized_global " w ".buf " n 7 + -8 band __fm-n "\nword " w " " t w ".buf " n __fm-n "end\n" __fm-join list-append drop
-                w "[*] -> [*, addr:ptr | len:int]" ct-definition-set-kinds drop
+                w "[*] -> [*, addr:ptr | len:int]" ct-def-set-kinds drop
                 f "const" w __fm-put
             end
         end
@@ -1198,7 +1198,7 @@ word __fm-field
                         elif s "sum" string-equal? if
                             d __fm-next drop d __fm-next let w in
                                 f "value" __fm-get "int" string-equal? not if "a sum is an integer" at __fm-fail end
-                                w token-lexeme ct-definition-exists? not if nil "the sum's word '" w token-lexeme "' is not defined before this" __fm-join w __fm-fail end
+                                w token-lexeme ct-def-exists? not if nil "the sum's word '" w token-lexeme "' is not defined before this" __fm-join w __fm-fail end
                                 map-new "word" w token-lexeme map-set "from" d __fm-next map-set let m in
                                     m "to" m "from" __fm-get __fm-put
                                     d __fm-peek ".." string-equal? if
@@ -2169,8 +2169,8 @@ compile-only
 word __fm-word
     let d name code effect doc in
         d "name" __fm-get name string-append let w in
-            w effect "$T" d "name" __fm-get string-replace ct-definition-set-kinds drop
-            w doc "$T" d "name" __fm-get string-replace ct-definition-set-doc
+            w effect "$T" d "name" __fm-get string-replace ct-def-set-kinds drop
+            w doc "$T" d "name" __fm-get string-replace ct-def-set-doc
             d "out" __fm-get nil name "." string-starts-with? name ".__" string-starts-with? not and code string-length 90 < and if "inline word " else "word " end
             w " " code " end\n" __fm-join list-append drop
         end
@@ -2530,9 +2530,9 @@ word _format-field
         rest "+!" string-ends-with? rest "-!" string-ends-with? or if
             rest -2 -1 string-slice let sign in
             T rest 0 -2 string-slice string-append let f in
-                f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and
+                f "@" string-append ct-def-exists? f "!" string-append ct-def-exists? and
                 "format-pair:" f string-append "!" string-append ct-store-has? not and if
-                    list-new nil name " " f "@ " sign "-" string-equal? if "swap " else "" end "format-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f" sign string-append else sign end " " name " swap " f "!" __fm-join " " string-split let new ts in
+                    list-new nil name " " f "@ " sign "-" string-equal? if "swap " else "" end "format-float:" f string-append ct-store-has? "f+" ct-def-exists? and if "f" sign string-append else sign end " " name " swap " f "!" __fm-join " " string-split let new ts in
                         ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
                         new ct-parser-inject
                     end
@@ -2542,7 +2542,7 @@ word _format-field
             end
         end
         T rest string-append let w in
-            w ct-definition-exists? not if
+            w ct-def-exists? not if
                 nil "'" name "' is a " T __fm-shown ": it has no word '" w __fm-shown "'" __fm-join at __fm-fail
             end
             list-new at name token-with-lexeme list-append let new in

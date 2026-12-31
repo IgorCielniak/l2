@@ -6,7 +6,7 @@
 # An error a handler may repair (an unknown word in compile-time code, or one
 # a definition calls) is published as compiler.error (and
 # compiler.error.CATEGORY) while someone listens: the handler can register
-# definitions (ct-definition-register-source) and resume, and the word is
+# definitions (ct-def-register-source) and resume, and the word is
 # looked up again, until the retry limit of the chain of attempts.  A
 # definition registered gets a compile-time meaning at once and its code after
 # the input, as text ct-parser-inject puts there.
@@ -625,7 +625,7 @@ word b-diag-field
     end
 end
 
-# The errors of a source given to ct-definition-register-source
+# The errors of a source given to ct-def-register-source
 # its parse finds at once (blocks closed wrong, a definition in a definition),
 # at their place in it.
 [*, addr:ptr | n:int] -> [*]
@@ -637,7 +637,7 @@ word rs-check-read
         # another block)
         ct-tb-n @ 0 0 0 0 0 0 0 -1 0
         let sb k da dn wl wc wd:BlockWord bad el mda in
-            # (a body given to ct-definition-set-body: inside its definition)
+            # (a body given to ct-def-set-body: inside its definition)
             rs-sb @ if
                 1 tb-byte 1 k! rs-sb @ Entry.name@ da! rs-sb @ Entry.name_len@ dn!
             end
@@ -777,7 +777,7 @@ word rs-check-read
                                     end
                                 end
                             end
-                            "<ct-definition-register-source>" dg-pn swap ! dg-pa swap !
+                            "<ct-def-register-source>" dg-pn swap ! dg-pa swap !
                             dg-col cc ! dg-len cl ! dg-line cln !
                             dg-noctx 1 ! dg-nostack 1 !
                             ma mn fail
@@ -791,7 +791,7 @@ word rs-check-read
         cu e l d mf t n tl lex-leave
         tok-count tc !
         if
-            "[definition-source-invalid] ct-definition-register-source source must contain only word or :asm definitions"
+            "[definition-source-invalid] ct-def-register-source source must contain only word or :asm definitions"
             fail-tok
         end
     end
@@ -811,7 +811,7 @@ word rs-ct-flag
     swap Entry.flags.addr dup @ rot bor !
 end
 
-# ct-definition-register-source: the text's words defined (seen at once by
+# ct-def-register-source: the text's words defined (seen at once by
 # compile-time code), their code compiled after the input; their handles
 [*] -> [*]
 word b-register-source-read
@@ -861,7 +861,7 @@ word b-register-source-read
                             again
                         end
                     end
-                    # (its text, for ct-definition-source)
+                    # (its text, for ct-def-source)
                     ent tok-len @ 0 != and if
                         ent kw tok @ tok-len @ + ds-note
                     end
@@ -1239,12 +1239,13 @@ word msg-code?
 end
 
 # MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)".
-[*, word-addr:ptr | word-n:int] -> [*]
+[*] -> [*]
 word b-error-at
+    "ct-parser-error-at"
     let wa wn in
         cpop cpop
         let ck cv lk lv in
-            wa wn "ct-parser-error-at" s= if cpop-vm-string else wa wn cpop-string-for end
+            cpop-vm-string
             let m in
                 lk 0 != ck 0 != or if
                     ct-tb-n @
@@ -1265,18 +1266,13 @@ word b-error-at
                     end
                 end
                 # (at that line and column of the file parsed, the last
-                # token's length marked; both words)
+                # token's length marked)
                 raised-note pl-at 1 !
                 dg-col cv ! dg-len file @ lv cv word-len-at ! dg-line lv !
                 ct-tb-n @
                 let s in
                     m str-text msg-code? not if
-                        wa wn "ct-parser-error-at" s= if
-                            "[ct-parser-error-raised] "
-                        else
-                            "[ct-diagnostic-raised] "
-                        end
-                        tb-append
+                        "[ct-parser-error-raised] " tb-append
                     end
                     m str-text tb-append
                     s tb-take str-text 0 0 file @ lv fail-at

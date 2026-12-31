@@ -7,14 +7,14 @@ word b 2 end
 word c 3 end
 
 word q
-  "a" ct-definition-get-by-name drop "runtime-only?" map-get drop static-assert
-  "b" ct-definition-get-by-name drop "runtime-only?" map-get drop 0 == static-assert
-  "c" map-new "runtime-only" 1 map-set ct-definition-set-flags-by-name static-assert
-  "c" ct-definition-get-by-name drop "runtime-only?" map-get drop static-assert
-  "b" ct-definition-candidates 0 list-get "handle" map-get drop
-  "b" ct-definition-candidates 0 list-get "handle" map-get drop == static-assert
-  "b" ct-definition-candidates 0 list-get "handle" map-get drop
-  "a" ct-definition-candidates 0 list-get "handle" map-get drop != static-assert
+  "a" "runtime-only" ct-def-flag? static-assert
+  "b" "runtime-only" ct-def-flag? 0 == static-assert
+  "c" "runtime-only" 1 ct-def-set-flag
+  "c" "runtime-only" ct-def-flag? static-assert
+  "b" ct-def-find
+  "b" ct-def-find == static-assert
+  "b" ct-def-find
+  "a" ct-def-find != static-assert
 end compile-only
 compile-time q
 

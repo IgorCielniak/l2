@@ -7,7 +7,7 @@ end
 compile-only
 
 word emit-overridden
-    "dup" ct-definition-prefer-l2-by-name drop
+    "dup" "prefer-l2" 1 ct-def-set-flag
     42
     dup
     int>string

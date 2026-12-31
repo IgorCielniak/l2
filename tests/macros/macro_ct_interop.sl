@@ -13,22 +13,22 @@ macro pd_identity (x)
 ;
 
 word setup_part_d
-  "pd_text" ct-macro-get-by-name static-assert
+  "pd_text" ct-macro-get static-assert
   "body" map-get drop syntax-length 6 == static-assert
 
-  "pd_text" map-new "body" `\` \$x \$y * \` emit` map-set ct-macro-set-by-name static-assert
+  "pd_text" map-new "body" `\` \$x \$y * \` emit` map-set ct-macro-set static-assert
 
-  "pd_text" "pd_text_clone" ct-definition-clone-by-name static-assert drop
-  "pd_text_clone" "pd_text_renamed" ct-definition-rename-by-name static-assert
-  "pd_text_renamed" ct-definition-exists? static-assert
-  "pd_text_clone" ct-definition-exists? 0 == static-assert
+  "pd_text" "pd_text_clone" ct-def-clone drop
+  "pd_text_clone" "pd_text_renamed" ct-def-rename
+  "pd_text_renamed" ct-def-exists? static-assert
+  "pd_text_clone" ct-def-exists? 0 == static-assert
 
   "pd_text_renamed"
   map-new "metadata"
     map-new "doc" "part d doc" map-set "tier" "core" map-set
   map-set
-  ct-macro-set-by-name static-assert
-  "pd_text_renamed" ct-macro-get-by-name static-assert
+  ct-macro-set static-assert
+  "pd_text_renamed" ct-macro-get static-assert
   "metadata" map-get drop
   dup "doc" map-get drop "part d doc" string-equal? static-assert
   "tier" map-get drop "core" string-equal? static-assert

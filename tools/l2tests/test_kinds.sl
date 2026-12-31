@@ -1015,10 +1015,10 @@ test "effects given by compile-time code"
     "sets" "import float.sl
 type Fd int
 word set
-    \"three\" \"[*] -> [* | fd:Fd]\" ct-definition-set-kinds puti cr
-    \"LIMIT\" \"[*] -> [* | n:Fd]\" ct-definition-set-kinds puti cr
-    \"half\" \"[* | float] -> [* | r:float]\" ct-definition-set-kinds puti cr
-    \"half\" \"no effect\" ct-definition-set-kinds puti cr
+    \"three\" \"[*] -> [* | fd:Fd]\" ct-def-set-kinds puti cr
+    \"LIMIT\" \"[*] -> [* | n:Fd]\" ct-def-set-kinds puti cr
+    \"half\" \"[* | float] -> [* | r:float]\" ct-def-set-kinds puti cr
+    \"half\" \"no effect\" ct-def-set-kinds puti cr
 end immediate compile-only
 set
 word three 3 end
@@ -1030,9 +1030,9 @@ word num drop end
 word open 2drop 2drop 1 end
 extern int area(struct Point *p, double scale)
 word told
-    \"open\" ct-definition-kinds puts \"area\" ct-definition-kinds puts
-    \"three\" ct-definition-kinds puts \"LIMIT\" ct-definition-kinds puts
-    \"none\" ct-definition-kinds nil? puti cr
+    \"open\" ct-def-kinds puts \"area\" ct-def-kinds puts
+    \"three\" ct-def-kinds puts \"LIMIT\" ct-def-kinds puts
+    \"none\" ct-def-kinds nil? puti cr
 end immediate compile-only
 told
 word main three num LIMIT num 3.0 half fputln 0 end

@@ -97,7 +97,7 @@ word __replace
     "_async_faked?" list-append
     let names in
         names list-length for i in
-            names i list-get dup "_at_real_" swap string-append ct-definition-rename-by-name drop
+            names i list-get dup "_at_real_" swap string-append ct-def-rename
         end
     end
 end
@@ -243,7 +243,7 @@ word __quotations
         # (again only when there are more: a new body is another round)
         text "at.quotations" "" ct-store-get-or string-equal? not if
             "at.quotations" text ct-store-set
-            `_at_quotations` 0 syntax-get token-lexeme ct-definition-get-by-name drop "handle" map-get drop
+            `_at_quotations` 0 syntax-get token-lexeme ct-def-find
             "\"" text string-append "\"" string-append ct-def-replace
         end
     end

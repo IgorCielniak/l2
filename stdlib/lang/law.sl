@@ -323,7 +323,7 @@ compile-only
 [*, st:any | def:any] -> [* | why:any]
 word _law-call
     let st d in
-        d ct-def-name ct-definition-kinds let text in
+        d ct-def-name ct-def-kinds let text in
             text nil? if "nobody knows what `" d ct-def-name string-append "` takes: it has no effect that says so" string-append ret end
             text _vals-sides let sides in
                 sides nil? if nil nil else
@@ -695,7 +695,7 @@ compile-only
 [* | name:any] -> [* | def:any]
 word _law-def-of
     let name in
-        name ct-definition-get-by-name if "handle" _vals-get ret end drop
+        name ct-def-find dup nil? not if ret end drop
         ct-program-defs let defs in
             defs list-length for i in
                 defs i list-get dup ct-def-name dup "." name string-append string-ends-with? swap name string-equal? or if ret end drop
@@ -951,7 +951,7 @@ word _law-locals
             nodes i list-get let n in
                 n "names" map-get not if drop list-new end let ks in
                     ks list-length for k in
-                        ks k list-get lexeme ":" string-split let p in
+                        ks k list-get token-lexeme ":" string-split let p in
                             p list-length 1 > if p 1 list-get else nil end let kind in
                                 kind nil? if 1 elif kind "str" string-equal? if 0
                                 elif kind ct-kind-info dup nil? if drop 1 else "cells" _vals-get 1 == end

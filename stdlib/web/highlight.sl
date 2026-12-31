@@ -1753,7 +1753,7 @@ word __hl-list
         names list-length for i in out nil "[" i int>string "] => " names i list-get ".language " __hl-join __hl-add end
         out "[_] => 0 end end" __hl-add
         out "" string-join at __hl-emit
-        w "[* | i:int] -> [* | table:ptr]" ct-definition-set-kinds drop
+        w "[* | i:int] -> [* | table:ptr]" ct-def-set-kinds drop
     end
 end
 compile-only
@@ -1789,13 +1789,13 @@ word language
             name body __hl-read name __hl-table __hl-asm name token-lexeme let asm n in
                 name n ".language" string-append token-with-lexeme name asm token-with-lexeme
                 let table text in `:asm $(table) { $(text) } ;` emit end
-                n ".language" string-append "[*] -> [* | table:ptr]" ct-definition-set-kinds drop
+                n ".language" string-append "[*] -> [* | table:ptr]" ct-def-set-kinds drop
                 "highlight:names" list-new ct-store-get-or let names in
                     names n __hl-add
                     "highlight:names" names ct-store-set
                     "highlight:more" ct-store-has? if
                         `_hl_more` syntax>list 0 list-get token-lexeme let more in
-                            more ct-definition-unregister-by-name drop
+                            more ct-def-unregister
                             more names at __hl-list
                         end
                     end

@@ -1418,7 +1418,7 @@ end
 [* | entry:Entry] -> [* | id:any]
 word kc-get entry-no dup kc-tabc @ < if 8 * kc-tab @ + @ else drop 0 end end
 
-# ---- Effects given by compile-time code (ct-definition-set-kinds)
+# ---- Effects given by compile-time code (ct-def-set-kinds)
 
 struct GivenEffect
     field name ptr
@@ -1518,12 +1518,12 @@ word ks-const
     end
 end
 
-# ct-definition-set-kinds [*, name:any | text:any] -> [* | ok:bool]: the word's effect is
+# ct-def-set-kinds [*, name:any | text:any] -> [* | ok:bool]: the word's effect is
 # the text's, as if it stood above it (ok 0: no effect in it).
 [*] -> [*]
 word b-def-set-kinds
-    "ct-definition-set-kinds" cpop-string-for str-text
-    "ct-definition-set-kinds" cpop-string-for str-text
+    "ct-def-set-kinds" cpop-string-for str-text
+    "ct-def-set-kinds" cpop-string-for str-text
     let t tn a n in
         # (as it is written above a word; a name may stand alone)
         t tn c-copy-n
@@ -1613,12 +1613,12 @@ word kf-short
     end
 end
 
-# ct-definition-kinds [* | name:any] -> [* | text:any]: the word's effect with its
+# ct-def-kinds [* | name:any] -> [* | text:any]: the word's effect with its
 # types, as it is written above a word (each way it may end when there are
 # several); nil when it is not known.
 [*] -> [*]
 word b-def-kinds
-    "ct-definition-kinds" cpop-string-for str-text find-name
+    "ct-def-kinds" cpop-string-for str-text find-name
     let e:Entry in
         e 0 == if 7 0 cpush ret end
         ct-tb-n @

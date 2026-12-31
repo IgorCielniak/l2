@@ -91,7 +91,7 @@ word gen-print-stats
         end
       end
     end
-    source "end" string-append ct-definition-register-source drop
+    source "end" string-append ct-def-register-source drop
   end
 end
 compile-only

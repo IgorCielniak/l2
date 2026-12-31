@@ -1,9 +1,8 @@
-error[emission-unknown-word]: unknown word 'rf'
-  --> ct_set_body_by_name_mentioned.sl:9:11
+error[definition-unknown]: ct-def-set-body: there is no definition 'rf'
+  --> ct_set_body_by_name_mentioned.sl:6:23
     |
-  9 | word main rf puti cr 0 end
-    |           ^
-    |
-    = help: did you mean 'r>'?
+  6 | word reg "rf" `5 2 +` ct-def-set-body end
+    |                       ^
+    | = note: compile-time stack: reg -> ct-def-set-body
 
 1 error(s) emitted

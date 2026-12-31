@@ -795,7 +795,7 @@ end
 
 global dc-tab       # the names' documentation compile-time code gave (a smap of Texts)
 
-# What ct-definition-set-doc gave the word (0 0: nothing).
+# What ct-def-set-doc gave the word (0 0: nothing).
 [* | entry:Entry] -> [*, addr:ptr | n:int]
 word dc-find
     let e:Entry in
@@ -805,11 +805,11 @@ word dc-find
     end
 end
 
-# ct-definition-set-doc [*, name:any | text:any] -> [*]
+# ct-def-set-doc [*, name:any | text:any] -> [*]
 [*] -> [*]
 word b-set-doc
-    "ct-definition-set-doc" cpop-string-for str-text c-copy-n
-    "ct-definition-set-doc" "name" cpop-nonempty str-text
+    "ct-def-set-doc" cpop-string-for str-text c-copy-n
+    "ct-def-set-doc" "name" cpop-nonempty str-text
     dc-tab @ 0 == if 16 smap_new dc-tab! end
     let t tn a n in
         dc-tab @ a n smap_find not if
@@ -846,7 +846,7 @@ word cm-doc
     end
 end
 
-# The word's documentation: what ct-definition-set-doc gave it, else the
+# The word's documentation: what ct-def-set-doc gave it, else the
 # comment above it (cm-doc); 0 0 when it has none.
 [* | entry:Entry] -> [*, addr:ptr | n:int]
 word def-doc
@@ -868,10 +868,10 @@ word def-doc
     end
 end
 
-# ct-definition-doc [* | name:any] -> [* | text:any]
+# ct-def-doc [* | name:any] -> [* | text:any]
 [*] -> [*]
 word b-doc
-    "ct-definition-doc" cpop-string-for str-text find-name
+    "ct-def-doc" cpop-string-for str-text find-name
     dup if def-doc else 0 end
     let a n in n if 1 a n ct-str else 7 0 end cpush end
 end

@@ -213,8 +213,8 @@ word fsm-emit-table
         ":asm " fsm-name string-append ".table {\n" string-append
         "    lea rax, [rel " string-append lbl string-append "]\n" string-append
         "    sub r12, 8\n    mov [r12], rax\n} ;\n" string-append
-        ct-definition-register-source drop
-        fsm-name ".table" string-append 0 1 ct-definition-set-effect drop
+        ct-def-register-source drop
+        fsm-name ".table" string-append 0 1 ct-def-set-effect
     end
 end
 compile-only

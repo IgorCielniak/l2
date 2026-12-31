@@ -111,11 +111,6 @@ compile-only
 word __lg-drop map-delete 2drop end
 compile-only
 
-# The definition of the name (nil: none).
-[* | name:any] -> [* | handle:any]
-word __lg-handle ct-definition-get-by-name if "handle" __lg-get else drop nil end end
-compile-only
-
 # A name as its file has it.
 [* | name:a] -> [* | name:a]
 word __lg-shown dup ".sl:" string-contains? if ".sl:" string-split list-last end end
@@ -533,7 +528,7 @@ word __lg-effect-of
         list-new let outs in
             nout for outs nil list-append drop end
             # (`(a -> b)` and `T|0` are of no use here)
-            n ct-definition-kinds dup nil? if drop else
+            n ct-def-kinds dup nil? if drop else
                 _vals-sides dup nil? if drop else let sides in
                     sides 0 __lg-at __lg-plain __lg-items sides list-length 2 == if sides 1 __lg-at __lg-plain __lg-items else nil end
                     let a b in
@@ -635,7 +630,7 @@ word __lg-classify-new
         g "lock-words" __lg-get n map-get if "lock" swap __lg-pair ret end drop
         g "uses" __lg-get n map-get if "use" swap __lg-pair ret end drop
         n match-one? if ret end drop
-        n __lg-handle let h in
+        n ct-def-find let h in
             h nil? if
                 # (NAME@ and NAME-! of a global: made when they are used)
                 n __lg-global-word dup nil? not if ret end drop
@@ -687,10 +682,10 @@ compile-only
 [* | name:any] -> [* | bool]
 word __lg-global?
     let n in
-        n __lg-handle dup nil? if drop 0 ret end
+        n ct-def-find dup nil? if drop 0 ret end
         dup ct-def-kind ":asm" string-equal? not if drop 0 ret end
         ct-def-effect let a b in a nil? b nil? or a 0 == b 1 == and or not if 0 ret end end
-        n "!" string-append __lg-handle nil? not
+        n "!" string-append ct-def-find nil? not
     end
 end
 compile-only
@@ -1445,7 +1440,7 @@ word __lg-entry
             end
         end else drop end
         n __lg-shown "quot_" string-starts-with? if
-            n __lg-handle ct-def-callers let by in
+            n ct-def-find ct-def-callers let by in
                 by list-length for i in
                     g by i __lg-at ct-def-name __lg-walk let c in
                         c nil? or-if c "why" __lg-get nil? not or-if c "quots" __lg-get n map-has? not end end if held "any" "W" __lg-put continue end
@@ -1485,7 +1480,7 @@ compile-only
 word __lg-walk
     let g n in
         g "walks" __lg-get n map-get if ret end drop
-        n __lg-handle let h in
+        n ct-def-find let h in
             h nil? or-if h ct-def-kind "word" string-equal? not end if g "walks" __lg-get n nil __lg-put nil ret end
             h ct-def-ops h ct-def-effect drop let ops nin in
                 ops nil? if g "walks" __lg-get n nil __lg-put nil ret end
@@ -1651,7 +1646,7 @@ compile-only
 word __lg-alone-step
     let g key n todo in
         n "main" string-equal? if 1 ret end
-        n __lg-handle ct-def-callers let by in
+        n ct-def-find ct-def-callers let by in
             by list-length for i in
                 by i __lg-at let c in
                     c "compile-only" ct-def-flag? if continue end
@@ -1679,7 +1674,7 @@ compile-only
 word __lg-given-fresh?
     let g n k depth in
         depth 3 > if 0 ret end
-        n __lg-handle ct-def-callers 0 let by any in
+        n ct-def-find ct-def-callers 0 let by any in
             by list-length for i in
                 g by i __lg-at ct-def-name __lg-walk let c in
                     c nil? or-if c "why" __lg-get nil? not end if 0 ret end
@@ -1751,7 +1746,7 @@ compile-only
 [*, g:any, key:any, name:any | todo:any] -> [* | bool]
 word __lg-hold-step
     let g key n todo in
-        key " " string-split dup 0 __lg-at swap 1 __lg-at n __lg-handle ct-def-callers 0 let lock mode by any in
+        key " " string-split dup 0 __lg-at swap 1 __lg-at n ct-def-find ct-def-callers 0 let lock mode by any in
             by list-length for i in
                 by i __lg-at let h in
                     h "compile-only" ct-def-flag? if continue end
@@ -1922,7 +1917,7 @@ compile-only
 [*, g:any, prefix:any, name:any, lock:any | inner:int] -> [*]
 word __lg-guard-field
     let g p n lock inner in
-        p ct-definition-list-names-prefix let ns in
+        p ct-def-names let ns in
             ns list-length for i in
                 ns i __lg-at let w in
                     w p string-length __lg-from let e in
@@ -1963,7 +1958,7 @@ word __lg-guard-line
     let g ts in
         ts 0 __lg-at token-lexeme let lock in
             g lock __lg-field-offset nil? not let field in
-                field not and-if lock __lg-handle nil? end if ts 0 __lg-at __lg-none end
+                field not and-if lock ct-def-find nil? end if ts 0 __lg-at __lg-none end
                 g "locks" __lg-get lock field if 2 else 1 end __lg-put
             end
             ts list-length 1 - for i in
@@ -2006,7 +2001,7 @@ word __lg-callers-of
         while todo list-empty? not do
             todo list-pop drop nip let n in
                 seen n map-has? if continue end
-                n __lg-handle let h in
+                n ct-def-find let h in
                     h nil? if continue end
                     seen n 1 __lg-put
                     h ct-def-callers let by in by list-length for i in todo by i __lg-at ct-def-name list-append drop end end
@@ -2024,7 +2019,7 @@ word __lg-users
     map-new let g to in
         g "data" __lg-get map-keys g "needs" __lg-get map-keys list-extend let ns in
             ns list-length for i in
-                ns i __lg-at __lg-handle dup nil? if drop continue end
+                ns i __lg-at ct-def-find dup nil? if drop continue end
                 ct-def-callers let by in
                     by list-length for k in
                         by k __lg-at dup ct-def-name let h n in
@@ -2093,7 +2088,7 @@ word __lg-lockers
     "" let g names in
         g "lock-words" __lg-get map-keys let ns in
             ns list-length for i in
-                ns i __lg-at __lg-handle dup nil? if drop continue end
+                ns i __lg-at ct-def-find dup nil? if drop continue end
                 ct-def-callers let by in
                     by list-length for k in
                         by k __lg-at let c in
@@ -2120,7 +2115,7 @@ word __lg-direct?
         g "lockers" __lg-get n map-has? if g "direct" __lg-get n 1 __lg-put 1 ret end
         # (0 for one that calls itself on the way)
         g "direct" __lg-get n 0 __lg-put
-        n __lg-handle ct-def-callees let cs in
+        n ct-def-find ct-def-callees let cs in
             cs list-length for i in
                 cs i __lg-at ct-def-name let c in
                     g "lock-words" __lg-get c map-has? or-if g c __lg-direct? not end if continue end
@@ -2152,7 +2147,7 @@ word _lg-on-checked
     drop map-new let g in
         # (a program that starts no thread has no one to lock out)
         "_thread_spawn_flags pthread_create thrd_create" __lg-callers-of g "starts" 2 pick __lg-put
-        "main" __lg-handle nil? if drop else "main" map-has? not if ret end end
+        "main" ct-def-find nil? if drop else "main" map-has? not if ret end end
         "data needs locks trust class walks so why told direct lockers may-lock" " " string-split let ks in ks list-length for i in g ks i __lg-at map-new __lg-put end end
         g "fields" nil __lg-put g "moves" __lg-moves __lg-put g "lock-words" __lg-lock-words __lg-put g "uses" __lg-uses __lg-put
         g "all" __lg-all? __lg-put
@@ -2176,7 +2171,7 @@ word _lg-on-checked
         "lock-guards:trust" list-new ct-store-get-or let ts in
             ts list-length for i in
                 ts i __lg-at let t in
-                    t token-lexeme __lg-handle nil? if "trust: there is no word " t token-lexeme __lg-quoted string-append t __lg-fail end
+                    t token-lexeme ct-def-find nil? if "trust: there is no word " t token-lexeme __lg-quoted string-append t __lg-fail end
                     g "trust" __lg-get t token-lexeme 1 __lg-put
                 end
             end

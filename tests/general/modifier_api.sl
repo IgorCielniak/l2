@@ -115,7 +115,7 @@ word getter-do
     ct-def-name
     let n in
         "word " n cat ".get " cat n cat " 100 + end" cat
-        ct-definition-register-source drop
+        ct-def-register-source drop
     end
 end
 compile-only

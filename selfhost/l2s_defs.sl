@@ -141,9 +141,9 @@ end
 
 # (fails) the new name (op: 0 clone, 1 rename; flag: by handle) is not one
 # a definition could declare.
-[*, addr:ptr, n:int, bool | op:any] -> [*, addr:ptr | n:int]
+[*, addr:ptr, n:int | rename?:bool] -> [*, addr:ptr | n:int]
 word new-name-check
-    let a n bn op in
+    let a n op in
         n 0 > and-if a u8@ dup '"' != swap '\'' != and end
         and-if
             1 0
@@ -174,9 +174,8 @@ word new-name-check
         not if
             ct-tb-n @
             let s in
-                "[definition-argument-invalid] ct-definition-" tb-append
+                "[definition-argument-invalid] ct-def-" tb-append
                 op if "rename" else "clone" end tb-append
-                bn not if "-by-name" tb-append end
                 ": '" tb-append a n tb-append "' is not a valid definition name" tb-append
                 s tb-take str-text fail-tok
             end
@@ -189,15 +188,11 @@ end
 # placed its new name, [*, old:any, old-n:any, new:any | new-n:any] -> [*]
 global placed-renamed
 
-# ct-definition-clone-by-name [*, name:any | new-name:any] -> [*, handle:any | found:any]
-[* | bool] -> [*]
+# ct-def-clone [*, name:any | new-name:any] -> [*, handle:any | found:any]
+[*] -> [*]
 word b-clone
-    dup >r
-    "name" cpop-def-text r> 0 new-name-check rot cpop-target
+    "name" cpop-def-text 0 new-name-check "ct-def-clone" cpop-def
     let na nn e:Entry in
-        e 0 == if
-            7 0 cpush 0 cpush-int ret
-        end
         dict nwords @ Entry.[] na nn find-name
         let c pv in
             e c 128 copy-bytes
@@ -235,7 +230,7 @@ word b-clone
                 end
                 na nn pv cur "clone" sel-event
             end
-            11 c cpush 1 cpush-int
+            11 c cpush
         end
     end
 end
@@ -259,16 +254,11 @@ word wr-rename
     end
 end
 
-# ct-definition-rename-by-name [*, name:any | new-name:any] -> [* | ok:bool] (flag: the
-# definition by its handle).
-[* | bool] -> [*]
-word b-rename
-    dup >r
-    "name" cpop-def-text r> 1 new-name-check rot cpop-target
-    let na nn e:Entry in
-        e 0 == if
-            0 cpush-int ret
-        end
+# ct-def-rename's work: the definition under another name.
+[*, entry:Entry, name-addr:ptr | name-n:int] -> [*]
+word def-rename
+    1 new-name-check
+    let e:Entry na nn in
         # (one of the eval's own goes with it)
         e ct-held-entry
         e.name@ e.name_len@
@@ -315,7 +305,6 @@ word b-rename
                 na nn np ns "rename" sel-event
             end
         end
-        1 cpush-int
     end
 end
 
@@ -370,9 +359,9 @@ word put-extern-labels
     end
 end
 
-# ---- ct-definition-predeclare-all -------------------------------------------
+# ---- ct-def-predeclare-all -------------------------------------------
 
-# ct-definition-predeclare-all met by the parser: run at once.
+# ct-def-predeclare-all met by the parser: run at once.
 [*] -> [*]
 word predeclare-now
     # (as compile-time code: an error in it ends the compile)
@@ -382,7 +371,7 @@ word predeclare-now
 end
 
 [*] -> [* | p:ptr:rax]
-inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50] } ;     # the names ct-definition-predeclare-all registered (a map, 0: none)
+inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50] } ;     # the names ct-def-predeclare-all registered (a map, 0: none)
 
 # Each word the input defines from here on (the ones defined already
 # too) defined now for compile-time code (its body compiled when it

@@ -2828,9 +2828,9 @@ word __sd-give-trust
     let name t in
         t "limits" map-get not if drop nil end t "nested" map-get not if drop 0 end SD_FAR
         let ls nested net in
-            name ct-definition-get-by-name if "handle" map-get if
+            name ct-def-find dup nil? if drop else
                 ct-def-effect over nil? over nil? or if 2drop else - 8 * net! end
-            else drop end else drop end
+            end
             3 for k in
                 k 2 == if "$" name string-append sd_text else name sd_text k sd_label end
                 ls nil? if -1 0 0 else

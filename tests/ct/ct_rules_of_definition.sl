@@ -24,9 +24,9 @@ word ctf9 zz 1 + as-int end immediate compile-only
 compile-time off
 
 # (rules: one added, one removed, one switched off, one of another order)
-word rule-a list-new "aa" list-append list-new "10" list-append ct-rewrite-add-grammar drop end compile-only
-word rule-b list-new "aa" list-append list-new "20" list-append ct-rewrite-add-grammar drop end compile-only
-word rules-off ct-rewrite-clear-grammar drop end compile-only
+word rule-a list-new "aa" list-append list-new "10" list-append "grammar" nil ct-rewrite-add drop end compile-only
+word rule-b list-new "aa" list-append list-new "20" list-append "grammar" nil ct-rewrite-add drop end compile-only
+word rules-off "grammar" ct-rewrite-clear drop end compile-only
 compile-time rule-a
 inline word ra aa 1 + end
 word cta aa 2 + as-int end immediate compile-only

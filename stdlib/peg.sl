@@ -1938,7 +1938,7 @@ end
 compile-only
 
 [*, name:any | effect:any] -> [*]
-word __pg-effect ct-definition-set-kinds drop end
+word __pg-effect ct-def-set-kinds drop end
 compile-only
 
 # A side of an effect with those items: "[*, a:int | b:int]".

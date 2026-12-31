@@ -169,7 +169,7 @@ test "the errors are told in the order of the words"
 end
 
 test "a body that compile-time code sets keeps the effect above the word"
-    "[*] -> [* | int]\nword v 1 end\n[*] -> [* | int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
+    "[*] -> [* | int]\nword v 1 end\n[*] -> [* | int]\nword w 1 end\nword fix \"v\" `1 2` ct-def-set-body \"w\" `3` ct-def-set-body end\ncompile-only\ncompile-time fix\nword main v w + end\n"
     "error[effect-wrong]: 'v' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]" says
     err "'w'" assert-not-contains
 end
@@ -251,13 +251,13 @@ end
 test "in a text that compile-time code registers"
     "word made
     \"# Twice n.\\n[* | n:int] -> [* | int]\\nword twice dup + end [*, int:rbx | int:rax] -> [* | int:rax] :asm less { sub rbx, rax\\n mov rax, rbx } ;\"
-    ct-definition-register-source drop
+    ct-def-register-source drop
 end
 compile-only
 compile-time made
 word main 4 twice 3 less puti 0 end
 " "5" prints
-    "word made \"[* | n:int] -> [*]\\nword twice dup + end\" ct-definition-register-source drop end
+    "word made \"[* | n:int] -> [*]\\nword twice dup + end\" ct-def-register-source drop end
 compile-only
 compile-time made
 word main 4 twice 0 end
@@ -422,9 +422,9 @@ end
 
 test "compile-time code gives a word an effect in the new form"
     "word more 1 + end
-word give \"more\" \"[* | n:int] -> [* | float]\" ct-definition-set-kinds drop
-    \"more\" ct-definition-kinds puts
-    \"more\" \"[* | int] -> \" ct-definition-set-kinds puti cr end immediate compile-only
+word give \"more\" \"[* | n:int] -> [* | float]\" ct-def-set-kinds drop
+    \"more\" ct-def-kinds puts
+    \"more\" \"[* | int] -> \" ct-def-set-kinds puti cr end immediate compile-only
 give
 word main 0 end
 " "--no-artifact" compiled ok
@@ -749,10 +749,10 @@ test "the REPL's :type and :doc show the effect above a word"
     out "inc [* | n:int] -> [* | int]\nOne more.\nl2> [* | n:int] -> [* | int]\n" assert-contains
 end
 
-test "ct-definition-kinds writes code with its effect"
+test "ct-def-kinds writes code with its effect"
     "[*, cmp:(int int -> int) | f:ptr(int -> )] -> [* | (int -> int)]
 word sorted 2drop q( 1 + ) end
-word show \"sorted\" ct-definition-kinds puts end compile-only
+word show \"sorted\" ct-def-kinds puts end compile-only
 compile-time show
 word main 0 end
 " "--no-artifact" compiled ok

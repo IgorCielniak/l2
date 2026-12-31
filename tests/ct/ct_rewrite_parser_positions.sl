@@ -3,7 +3,7 @@ import stdlib.sl
 # A rewrite's tokens are at the parser's positions of those it matched
 # in the list of its tokens.
 word setup
-  list-new "a" list-append list-new "q" list-append "r" list-append ct-rewrite-add-grammar drop
+  list-new "a" list-append list-new "q" list-append "r" list-append "grammar" nil ct-rewrite-add drop
 end compile-only
 compile-time setup
 

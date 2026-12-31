@@ -7,10 +7,10 @@ error[emission-unknown-word]: unknown word 'in'
      |
      = help: did you mean 'inc'?
 error[recovery-operation-unavailable]: ct-recovery-resume is only available while a recoverable error is being dispatched
-  --> compile_error_handler_fails_emit.sl:8:66
+  --> compile_error_handler_fails_emit.sl:8:59
     |
-  8 |     drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
-    |                                                                  ^
+  8 |     drop "word helper 42 end" ct-def-register-source drop ct-recovery-resume drop
+    |                                                           ^
     | = note: compile-time stack: repair_compile_error -> ct-recovery-resume
 
 2 error(s) emitted

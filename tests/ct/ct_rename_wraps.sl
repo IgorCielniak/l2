@@ -42,10 +42,10 @@ word plain-one
 end
 
 word wrap-them
-    "renamed" "_old_renamed" ct-definition-rename-by-name static-assert
-    "cloned" "_old_cloned" ct-definition-clone-by-name static-assert drop
-    "counted" "_old_counted" ct-definition-clone-by-name static-assert drop
-    "plain-one" "_old_plain" ct-definition-rename-by-name static-assert
+    "renamed" "_old_renamed" ct-def-rename
+    "cloned" "_old_cloned" ct-def-clone dup nil? not static-assert drop
+    "counted" "_old_counted" ct-def-clone dup nil? not static-assert drop
+    "plain-one" "_old_plain" ct-def-rename
 end
 compile-only
 compile-time wrap-them

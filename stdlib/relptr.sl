@@ -706,9 +706,9 @@ compile-only
 [*, out:any, word:any, code:any, effect:any | doc:any] -> [*]
 word __rp-word
     let out w code effect doc in
-        w ct-definition-unregister-by-name drop
-        w effect ct-definition-set-kinds drop
-        w doc ct-definition-set-doc
+        w ct-def-find dup nil? if drop else ct-def-unregister end
+        w effect ct-def-set-kinds drop
+        w doc ct-def-set-doc
         out nil "inline word " w " " code " end\n" __rp-join list-append drop
     end
 end
@@ -804,8 +804,8 @@ compile-only
 [*, out:any, name:any, code:any, effect:any | doc:any] -> [*]
 word __rp-own
     let out w code effect doc in
-        w effect ct-definition-set-kinds drop
-        w doc ct-definition-set-doc
+        w effect ct-def-set-kinds drop
+        w doc ct-def-set-doc
         out nil "word " w " " code " end\n" __rp-join list-append drop
     end
 end

@@ -513,7 +513,7 @@ test "a good eval after one that failed late, or after a priority alone"
     /* (what the output held before is not the failed text's to replace; the words made
        when they are used are found after it) */
     ev(\"import stdlib.sl import lang/gvars.sl import lang/enum.sl global gone 5 gone!\");
-    n += ev(\"[*] -> [*] word wipe ct-output-clear-data ct-output-clear-bss end compile-only compile-time wipe nosuch\") != 0;
+    n += ev(\"[*] -> [*] word wipe list-new ct-output-set-data list-new ct-output-set-bss end compile-only compile-time wipe nosuch\") != 0;
     n += ev(\"gone@\") == 0 && r == 5;
     n += ev(\"[*] -> [*] word own list-new \\\"kept: dq 41\\\" list-append ct-output-set-data end compile-only compile-time own [*] -> [* | int] :asm kept_value { sub r12, 8\\n mov rax, [rel kept]\\n mov [r12], rax } ; kept_value\") == 0 && r == 41;
     n += ev(\"gone@ kept_value +\") == 0 && r == 46;

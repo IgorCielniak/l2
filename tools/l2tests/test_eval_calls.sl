@@ -228,7 +228,7 @@ word main
     \"import strbuf.sl\" \"8 strbuf_new strbuf_free 3 puti\" retry
     \"import stdlib.sl\\nstruct P field x int field y int end\" \"P.size puti\" retry
     \"word foo 4 end\" eval drop
-    \"word rule list-new \\\"foo\\\" list-append list-new \\\"7\\\" list-append ct-rewrite-add-grammar drop end\\ncompile-time rule\\nfoo puti\"
+    \"word rule list-new \\\"foo\\\" list-append list-new \\\"7\\\" list-append \\\"grammar\\\" nil ct-rewrite-add drop end\\ncompile-time rule\\nfoo puti\"
     let r rn in
         r rn \"\\nnosuch\" str_cat eval drop \"foo puti\" eval drop
         r rn \"\\n1 0 / drop\" str_cat eval drop \"foo puti\" eval drop

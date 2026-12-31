@@ -49,7 +49,7 @@ word rand-line
             [12] => "macro w" a int>s str_cat " " str_cat n int>s str_cat " " str_cat n int>s str_cat " + ;" str_cat
             [13] => "import lang/enum.sl"
             [14] => "enum E e" n int>s str_cat " f end E.f" str_cat
-            [15] => "word rule list-new \"zz\" list-append list-new \"" n int>s str_cat "\" list-append ct-rewrite-add-grammar drop end compile-time rule" str_cat
+            [15] => "word rule list-new \"zz\" list-append list-new \"" n int>s str_cat "\" list-append \"grammar\" nil ct-rewrite-add drop end compile-time rule" str_cat
             [16] => "zz"
             [_] => "word w" a int>s str_cat " nosuch end w" str_cat a int>s str_cat
         end

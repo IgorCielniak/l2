@@ -7,10 +7,10 @@ error[emission-main-missing]: missing 'main' definition
      |
      = help: did you mean 'main'? The program starts at that word, and this one is 'mian'
 error[recovery-operation-unavailable]: ct-recovery-resume is only available while a recoverable error is being dispatched
-  --> compile_error_emit_handler_fails.sl:7:66
+  --> compile_error_emit_handler_fails.sl:7:59
     |
-  7 |     drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
-    |                                                                  ^
+  7 |     drop "word helper 42 end" ct-def-register-source drop ct-recovery-resume drop
+    |                                                           ^
     | = note: compile-time stack: fixer -> ct-recovery-resume
     |
     = help: did you mean 'main'? The program starts at that word, and this one is 'mian'

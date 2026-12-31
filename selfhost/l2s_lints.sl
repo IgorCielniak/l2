@@ -205,7 +205,7 @@ word lg-at
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ >= and if lg-full 1 ! end
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
             # (the op's text, when its record lacks it: --preview and
-            # ct-definition-body read it)
+            # ct-def-body read it)
             pv-side-set
             lg-buf lg-n @ +
             let r:LogOp in
@@ -1119,8 +1119,7 @@ word ct-noret-name?
     let a n in
         n 3 > if a 2 + u8@ '-' != else 1 end if 0 ret end
         a n "ct-parser-error" s= a n "ct-parser-error-at" s= or
-        a n "ct-diagnostic-raise" s= or a n "ct-diagnostic-error" s= or
-        a n "ct-diagnostic-error-at" s= or a n "ct-modifier-error" s= or
+        a n "ct-diagnostic-raise" s= or a n "ct-modifier-error" s= or
     end
 end
 

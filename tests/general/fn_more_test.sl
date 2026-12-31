@@ -69,8 +69,8 @@ compile-only
 
 word enabled_checks
     fn-dsl-active? static-assert
-    "pipe" ct-macro-get-by-name nip static-assert
-    "fn_simplify" ct-macro-get-by-name nip static-assert
+    "pipe" ct-macro-get nip static-assert
+    "fn_simplify" ct-macro-get nip static-assert
     rules
     fn-dsl-install-operators fn-dsl-install-pattern-macros fn-dsl-register-macros
     rules == static-assert

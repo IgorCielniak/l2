@@ -9,7 +9,7 @@ word configure_compile_error_retry
         # to later chains.
         "limit" map-get drop 8 == static-assert
         ct-recovery-get-retry-limit 2 == static-assert
-        "word configured_word 42 end" ct-definition-register-source drop
+        "word configured_word 42 end" ct-def-register-source drop
     end
     ct-recovery-resume drop
 end on-event compiler.error

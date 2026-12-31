@@ -114,8 +114,8 @@ compile-only
 word __hk-word
     let name suffix effect doc in
         name suffix string-append let w in
-            w effect ct-definition-set-kinds drop
-            w doc ct-definition-set-doc
+            w effect ct-def-set-kinds drop
+            w doc ct-def-set-doc
             w
         end
     end

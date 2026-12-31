@@ -90,7 +90,7 @@ compile-only
 [*, message:any | def:any] -> [*]
 word _fuzz-die
     let m d in
-        d nil? if m ct-diagnostic-error end
+        d nil? if m ct-parser-error end
         "error" "fuzz-refused" "ct_diagnostic" nil m d ct-def-place list-new diagnostic-new ct-diagnostic-raise
     end
 end
@@ -98,15 +98,15 @@ compile-only
 
 # The word's effect, with all the ways it may end (nil: nobody knows).
 [*, name:any | def:any] -> [* | effect:any]
-word _fuzz-effect drop ct-definition-kinds end
+word _fuzz-effect drop ct-def-kinds end
 compile-only
 
 # The word's definition, or an error.
 [* | name:any] -> [* | def:any]
 word _fuzz-def
     let name in
-        name ct-definition-get-by-name not if drop "l2 fuzz: the program has no word `" name string-append "`" string-append nil _fuzz-die nil ret end
-        "handle" map-get drop let d in
+        name ct-def-find let d in
+            d nil? if "l2 fuzz: the program has no word `" name string-append "`" string-append nil _fuzz-die nil ret end
             d "immediate" ct-def-flag? d "compile-only" ct-def-flag? or if "l2 fuzz: `" name string-append "` runs at compile time only" string-append d _fuzz-die end
             d
         end
@@ -336,7 +336,7 @@ word _fuzz-laws
                 end
             end
             main "" string-equal? if "l2 fuzz: the program has no laws (`law LEFT => RIGHT`, law.sl)" nil _fuzz-die end
-            "main" "program-main" ct-definition-rename-by-name drop
+            "main" ct-def-exists? if "main" "program-main" ct-def-rename end
             _fuzz-globals words string-append _fuzz-main string-append "    _fuzz_globals _fuzz_places fuzz_laws_start\n" string-append main string-append "    fuzz_laws_end\nend\n" string-append ct-program-add-source
         end
     end
@@ -365,8 +365,8 @@ word _fuzz-run
                             text "    " string-append n _vals-quote string-append " &" string-append n string-append " fuzz_word\n" string-append text!
                         end
                     end
-                    "main" ct-definition-exists? if text "    fuzz_has_main\n" string-append text! end
-                    "main" "program-main" ct-definition-rename-by-name drop
+                    "main" ct-def-exists? if text "    fuzz_has_main\n" string-append text! end
+                    "main" ct-def-exists? if "main" "program-main" ct-def-rename end
                     names list-length 2 == if _fuzz-globals _fuzz-main string-append "    _fuzz_globals" string-append else _fuzz-main end
                     "    _fuzz_places fuzz_start\n" string-append text string-append "    fuzz_main\nend\n" string-append ct-program-add-source
                 end

@@ -149,7 +149,7 @@ compile-only
 # A word of the program, or one to be made.
 [*, field:any | name:any] -> [* | bool]
 word __dv-known?
-    dup ct-definition-exists? if 2drop 1 ret end
+    dup ct-def-exists? if 2drop 1 ret end
     swap "words" __dv-run-get swap map-has?
 end
 compile-only
@@ -932,7 +932,7 @@ word __dv-kept
     let t w in
         "note" "derive-kept" nil nil
         "'" w __dv-shown string-append "' is written by hand" string-append
-        w ct-definition-get-by-name drop "handle" __dv-get ct-def-place let p in
+        w ct-def-place let p in
             p nil? not if
                 " (" string-append p "path" __dv-get string-append ":" string-append p "start_line" __dv-get int>string string-append
                 ")" string-append
@@ -954,10 +954,10 @@ word __dv-missing
                 i 0 == if out part string-append out! else
                     part string-strip "\n" " " string-replace " " string-split 0 list-get let w in
                         done w map-has? not if
-                            w ct-definition-exists? if t w __dv-kept
+                            w ct-def-exists? if t w __dv-kept
                             else
                                 done w 1 map-set drop
-                                t "effects" __dv-run-get w map-get if w swap ct-definition-set-kinds drop else drop end
+                                t "effects" __dv-run-get w map-get if w swap ct-def-set-kinds drop else drop end
                                 out "\nword " string-append part string-append out!
                             end
                         end
@@ -1126,7 +1126,7 @@ word derive-register
             n identifier? not n __dv-builtin? or n "for" string-equal? or if
                 "derive-register: '" n string-append "' cannot be a name of a derive" string-append t __dv-fail
             end
-            w ct-definition-exists? not if
+            w ct-def-exists? not if
                 "derive-register: no word '" w string-append "' is defined before it" string-append toks 1 list-get __dv-fail
             end
             t "word _derive_reg_$1 &$2 \"$1\" _derive-register end compile-only compile-time _derive_reg_$1" n w __dv-2 __dv-syntax emit

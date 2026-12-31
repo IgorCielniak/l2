@@ -55,10 +55,10 @@ compile-only
 [* | event:any] -> [*]
 word _on-checked
     drop "stack-depth:word" ct-store-get if
-        dup ct-definition-get-by-name not if
-            drop "[stack-depth] there is no word '" swap string-append "'" string-append ct-parser-error ret
+        dup ct-def-find nil? if
+            "[stack-depth] there is no word '" swap string-append "'" string-append ct-parser-error ret
         end
-        nip "handle" map-get if dup ct-def-kind "word" string-equal? if "noinline" 1 ct-def-set-flag else drop end else drop end
+        dup ct-def-kind "word" string-equal? if "noinline" 1 ct-def-set-flag else drop end
     else drop end
 end
 compile-only

@@ -679,7 +679,7 @@ compile-only
 # file (this word's own call).
 [* | name:any] -> [* | text:any]
 word __mux_place
-    ct-definition-candidates 0 list-get "source-origin" map-get drop let o in
+    ct-def-place let o in
         o nil? if "" ret end
         o source-origin-path "/" string-split list-last repr " " string-append o source-origin-start-line int>string string-append
     end
@@ -689,9 +689,9 @@ compile-only
 # At the end of the program: main, made of the code outside of its words.
 [*] -> [*]
 word _mux_main
-    "main" ct-definition-get-by-name if
+    "main" ct-def-find dup nil? not if
         "error" "script-main" "parser_error" nil "what imports tools/mux/api.sl is a script of l2 mux and has no main: its code outside of words is what runs"
-        5 pick "source-origin" map-get drop list-new diagnostic-new ct-diagnostic-raise
+        5 pick ct-def-place list-new diagnostic-new ct-diagnostic-raise
     end drop
     list-new ct-parser-current let l at in
         l at "word main mux-begin try" __mux_tokens

@@ -5,8 +5,8 @@ import stdlib.sl
 inline word iw 41 + end
 word pw 40 + end
 word flip
-    "iw" map-new "inline" 0 map-set ct-definition-set-flags-by-name drop
-    "pw" map-new "inline" 1 map-set ct-definition-set-flags-by-name drop
+    "iw" "inline" 0 ct-def-set-flag
+    "pw" "inline" 1 ct-def-set-flag
 end compile-only
 compile-time flip
 word use_iw 1 iw end

@@ -675,7 +675,7 @@ compile-only
 # written NAME:KIND.
 [*, word:any, inputs:any | outputs:any] -> [*]
 word __en-kinds
-    >r __en-side " -> " string-append r> __en-side string-append ct-definition-set-kinds drop
+    >r __en-side " -> " string-append r> __en-side string-append ct-def-set-kinds drop
 end
 compile-only
 

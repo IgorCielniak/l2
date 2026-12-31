@@ -22,7 +22,7 @@ word setup_meta_helpers
     list-new "kwx" list-append
     list-new "42" list-append
     meta-grammar-upsert-seq drop
-    ct-rewrite-list-grammar list-length 1 == static-assert
+    "grammar" ct-rewrite-list list-length 1 == static-assert
 
     nil "rw_rule"
     list-new "ra" list-append

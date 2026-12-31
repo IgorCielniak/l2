@@ -4,7 +4,7 @@ import stdlib.sl
 # rule listing.
 [* | name:any] -> [* | handle:any]
 word grammar-handle
-  >r ct-rewrite-list-grammar
+  >r "grammar" ct-rewrite-list
   begin
     list-pop-front drop
     dup "name" map-get drop r@ string-equal? if
@@ -16,22 +16,19 @@ end compile-only
 
 word setup-meta
   # Grammar rewrites with named rules and explicit priorities.
-  "tw-low"
   list-new "tw" list-append
   list-new "2" list-append
-  ct-rewrite-add-grammar-named drop
+  "grammar" "tw-low" ct-rewrite-add drop
 
-  "tw-high"
   list-new "tw" list-append
   list-new "3" list-append
-  ct-rewrite-add-grammar-named
+  "grammar" "tw-high" ct-rewrite-add
   10 ct-rewrite-rule-set-priority static-assert
 
   # Reader rewrite rule and rule controls.
-  "coldup"
   list-new "::" list-append
   list-new "dup" list-append
-  ct-rewrite-add-reader-named
+  "reader" "coldup" ct-rewrite-add
   7 ct-rewrite-rule-set-priority static-assert
 
   # A macro generated with ordinary macro syntax.

@@ -1,12 +1,12 @@
 import stdlib.sl
 
-# ct-definition-predeclare-all skips :asm bodies (nasm's `word [r12]` is no
+# ct-def-predeclare-all skips :asm bodies (nasm's `word [r12]` is no
 # definition) and predeclares a later definition of a name defined already:
 # compile-time code then runs the later one, with no redefinition warning.
 word val 1 end
 
 word a
-    ct-definition-predeclare-all
+    ct-def-predeclare-all
     val 2 == static-assert
     later 7 == static-assert
 end compile-only compile-time a

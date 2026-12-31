@@ -54,7 +54,7 @@ What the handler can do with the handle:
 | `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
 | `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
 
-A handler can also define words (`ct-definition-register-source`, `emit`: read after
+A handler can also define words (`ct-def-register-source`, `emit`: read after
 the definition's last modifier) and subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
 own pays nothing for them.
 
@@ -474,7 +474,7 @@ word gen-run-tests
         n string-append " FAIL\" end puts\n" string-append src!
       end
     end
-    src "end\n" string-append ct-definition-register-source drop
+    src "end\n" string-append ct-def-register-source drop
   end
 end
 compile-only
@@ -508,7 +508,7 @@ word export-h
   string-arg
   let h c in
     "preserve word " c string-append " " string-append h ct-def-name string-append " end\n" string-append
-    ct-definition-register-source drop
+    ct-def-register-source drop
   end
 end
 [*] -> [*]
@@ -561,7 +561,7 @@ word gen-dispatch
         " streq if 2drop " string-append h ct-def-name string-append " ret end\n" string-append src!
       end
     end
-    src "  2drop \"unknown command\" puts\nend\n" string-append ct-definition-register-source drop
+    src "  2drop \"unknown command\" puts\nend\n" string-append ct-def-register-source drop
   end
 end
 compile-only
@@ -681,7 +681,7 @@ word deprecated-h
       "word " n string-append " \"" string-append n string-append " is deprecated: \" " string-append
       text string-append " string-append ct-parser-warning `" string-append n string-append
       "-old` emit end\nimmediate compile-only\n" string-append
-      ct-definition-register-source drop
+      ct-def-register-source drop
     end
   end
 end

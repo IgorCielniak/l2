@@ -2289,7 +2289,7 @@ word publish-events
                     "word.compile.end" pl ev-publish-own
                 end
             end
-            # (a definition ct-definition-predeclare-all registered ahead
+            # (a definition ct-def-predeclare-all registered ahead
             # stands for this one: not registered again)
             prev 0 != prev e != and if
                 prev.flags@ 0x100000 band e.flags@ 0x100000 band not and if

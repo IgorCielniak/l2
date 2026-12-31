@@ -1,7 +1,7 @@
 import stdlib.sl
 
 word a
-    ct-definition-predeclare-all
+    ct-def-predeclare-all
     b 42 == static-assert
 end compile-only compile-time a
 

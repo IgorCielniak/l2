@@ -2160,7 +2160,7 @@ test-each "repl commands"
     ( "--repl" 0 ":seteditor sh ed.sh\nword three 3 end\n:edit\n:show\n4 tw three\n:stack\n" )
     ( "--repl;lib.sl" 0 "3 cube\n:stack\n:show\n" )
     ( "--repl" 1 "word sq dup * end\n:type sq\n:stack\n4 sq\n:stack\n:words sq\n:doc nosuch\n:help\n:frob\n" )
-    ( "--repl" 0 "word sq dup * end 3 sq\n:stack\nword decl \"sq\" 1 1 ct-definition-set-effect drop end\ncompile-time decl\n:effect sq\nword h '#' '\"' + end h\n:stack\n:type syscall\n:type ct-definition-set-effect\n:doc ct-definition-set-effect\n" )
+    ( "--repl" 0 "word sq dup * end 3 sq\n:stack\nword decl \"sq\" 1 1 ct-def-set-effect end\ncompile-time decl\n:effect sq\nword h '#' '\"' + end h\n:stack\n:type syscall\n:type ct-def-set-effect\n:doc ct-def-set-effect\n" )
     ( "--repl" 0 "import str.sl\n\"ab\" drop u8@ puti cr\n\"ab\" str_copy puts\n\"abc\" \"def\" str_cat puts\nword f \"x\" \"y\" str_cat puts end\nf\n\"hi\" puti cr drop\n1 1 + puti cr\n" )
     need-l2s
     let aa an col ia in_ in
@@ -4104,7 +4104,7 @@ test-each "errors"
     ( 0 "word f frob end\nimmediate\nword main f end\n" )
     ( 0 "word f drop end\nimmediate\nf\n" )
     ( 0 "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n" )
-    ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new ct-rewrite-add-grammar drop end compile-only\ncompile-time r\nword main q `x` z end\n" )
+    ( 0 "word r list-new \"q\" list-append \"*\" list-append \"z\" list-append list-new \"grammar\" nil ct-rewrite-add drop end compile-only\ncompile-time r\nword main q `x` z end\n" )
     ( 0 "word f 1 end\nimmediate\nword main &f drop end\n" )
     ( 0 "macro m match [ x ] => end ;\nword main m y end\n" )
     ( 0 "word f \"a\" 1 string-append end\nimmediate\nf\n" )
@@ -4156,7 +4156,7 @@ end
 @timeout 300000
 test "errors: a body read again under rules added since"
     need-l2s
-    s1 "word r list-new \"five\" list-append list-new \"6\" list-append ct-rewrite-add-grammar drop end compile-only\ncompile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n"
+    s1 "word r list-new \"five\" list-append list-new \"6\" list-append \"grammar\" nil ct-rewrite-add drop end compile-only\ncompile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n"
     1 compile-text
     rep-err "exit 0\n--- stderr\n" assert-str=
 end

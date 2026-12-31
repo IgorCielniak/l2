@@ -4,7 +4,7 @@ import stdlib.sl
 word setup
     list-new "take" list-append
     list-new "import" list-append "ct_parser_counts.sl" list-append "as" list-append "o\"d" list-append
-    ct-rewrite-add-grammar drop
+    "grammar" nil ct-rewrite-add drop
 end compile-only
 compile-time setup
 take

@@ -21,8 +21,8 @@ word main
    "import stdlib.sl word main map-new \"k\" list-new 1 list-append nil list-append \"q\\\"\\n\" list-append map-set 2 \"two\" map-set nil 5 map-set \"é😀\" 1 map-set repr puts cr end" eval_program drop
    "import stdlib.sl word main 1 static-assert 5 static-assert \"ok\" puts cr end" eval_program drop
    "import stdlib.sl word main \"zz\" token? puti cr 1 token? puti cr end" eval_program drop
-   "import stdlib.sl word main \"list-new\" ct-definition-exists? puti cr \"no-such-word-xyz\" ct-definition-exists? puti cr end" eval_program drop
-   "import stdlib.sl word main \"string-sp\" ct-definition-list-names-prefix repr puts cr ct-definition-list-names list-length 100 > puti cr end" eval_program drop
+   "import stdlib.sl word main \"list-new\" ct-def-exists? puti cr \"no-such-word-xyz\" ct-def-exists? puti cr end" eval_program drop
+   "import stdlib.sl word main \"string-sp\" ct-def-names repr puts cr \"\" ct-def-names list-length 100 > puti cr end" eval_program drop
    # errors make eval_program fail (prints 0: the result is not success)
    "import stdlib.sl word main 0 static-assert end" eval_program 0 == puti cr
    "import stdlib.sl word main \"a\" static-assert end" eval_program 0 == puti cr
@@ -30,7 +30,7 @@ word main
    "import stdlib.sl word main list-new 2 1 list-insert end" eval_program 0 == puti cr
    "import stdlib.sl word main list-new 1 list-append \",\" string-join end" eval_program 0 == puti cr
    "import stdlib.sl word main list-new 0 list-remove end" eval_program 0 == puti cr
-   "import stdlib.sl word main \"\" ct-definition-exists? end" eval_program 0 == puti cr
+   "import stdlib.sl word main \"\" ct-def-exists? end" eval_program 0 == puti cr
    "c vm more words ok" puts cr
    0
 end

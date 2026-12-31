@@ -16,8 +16,8 @@ const PRIO 11           # lower priority: PRIO stays 10
 const UNUSED 123        # never used, but defined all the same
 
 word checks
-  "ANSWER" ct-definition-exists? static-assert
-  "UNUSED" ct-definition-exists? static-assert
+  "ANSWER" ct-def-exists? static-assert
+  "UNUSED" ct-def-exists? static-assert
 end compile-only
 compile-time checks
 

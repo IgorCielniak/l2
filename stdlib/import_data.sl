@@ -486,7 +486,7 @@ end
 compile-only
 
 [*, name:any | effect:any] -> [*]
-word __id-effect ct-definition-set-kinds drop end
+word __id-effect ct-def-set-kinds drop end
 compile-only
 
 # The words for the arrays of the struct (its name), those of the structs in
@@ -539,7 +539,7 @@ word __id-make
                 found and-if t "form" __id-get "struct" string-equal? end not if
                     nil "data-words: '" n __id-shown "' is no struct" __id-join name __id-fail
                 end
-                ct-program-events? and-if n ".load" string-append ct-definition-exists? end if
+                ct-program-events? and-if n ".load" string-append ct-def-exists? end if
                     nil "data-words: '" n __id-shown "' has these words already, for one format" __id-join name __id-fail
                 end
                 format "csv" string-equal? if
@@ -1326,7 +1326,7 @@ compile-only
 word _data-embedded
     "import_data.request" ct-store-get drop "name" __id-get let name in
         name token-lexeme ".sample" string-append let text in
-            text ct-definition-exists? not if ret end
+            text ct-def-exists? not if ret end
             name text token-with-lexeme name text "-read" string-append token-with-lexeme let sample read in
                 `word $(read) $(sample) _data-import end immediate compile-only $(read)` emit
             end

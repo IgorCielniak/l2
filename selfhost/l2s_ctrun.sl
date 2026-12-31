@@ -171,7 +171,7 @@ struct MacroOutput
     field pad int
 end
 
-# A text ct-definition-register-source read (rs-regs).
+# A text ct-def-register-source read (rs-regs).
 struct ReadText
     field at ptr
     field len int
@@ -273,48 +273,34 @@ word cpop-handle
     end
 end
 
-[*, stage:int | named:int] -> [*]
-word b-rw-add 0 b-rw-add-own end
-
-# (a pack's: its name under the rule's).
-[*, stage:int, named:int | pack?:int] -> [*]
-word b-rw-add-own
+# ct-rewrite-add [*, pattern:any, replacement:any, stage:any | name:any] -> [* | handle:any], and
+# ct-lang-add-rewrite, a pack's (its name under the pattern); the rule's name may be nil.
+[* | pack?:bool] -> [*]
+word b-rw-add
     rw-init
-    let st named popack in
-        cpop cpop
-        let rk rv pk pv in
-            0
-            named if
-                drop
-                cpop
-                let nk nv in
-                    nk 1 != or-if nv @ 0 == end if
-                        ct-tb-n @
-                        let s in
-                            "[rewrite-name-invalid] " tb-append tb-top-frame
-                            ": rule name must be a nonempty string, got " tb-append nk nv py-repr
-                            s tb-take str-text rw-error
-                        end
+    let popack in
+        cpop
+        let nk nv in
+            nk 7 == if
+                0
+            else
+                nk 1 != or-if nv @ 0 == end if
+                    ct-tb-n @
+                    let s in
+                        "[rewrite-name-invalid] " tb-append tb-top-frame
+                        ": rule name must be a nonempty string or nil, got " tb-append nk nv py-repr
+                        s tb-take str-text rw-error
                     end
-                    nv
                 end
+                nv
             end
-            let nm in
-                # (a pack's: the pack before the rule)
-                popack if
-                    st if
-                        "ct-lang-add-grammar-rewrite-named"
-                    else
-                        "ct-lang-add-reader-rewrite-named"
-                    end
-                    cpop-pack
-                else
-                    0
-                end
-                pk pv "pattern" rw-strings rk rv "replacement" rw-strings
-                let own pat rep in
-                    9 st nm pat rep own rw-register cpush
-                end
+        end
+        cpop-stage cpop cpop
+        let nm st rk rv pk pv in
+            popack if "ct-lang-add-rewrite" cpop-pack else 0 end
+            pk pv "pattern" rw-strings rk rv "replacement" rw-strings
+            let own pat rep in
+                9 st nm pat rep own rw-register cpush
             end
         end
     end
@@ -352,9 +338,10 @@ word b-rw-remove
 end
 
 # The rules no pack owns removed.
-[* | stage:int] -> [*]
+[*] -> [*]
 word b-rw-clear
     rw-init
+    cpop-stage
     rw-changed
     0 0 0
     let st kept removed i in
@@ -376,8 +363,8 @@ word b-rw-clear
 end
 
 # [{handle, name} ...] in registration order.
-[* | stage:int] -> [*]
-word b-rw-list -1 rw-listing 2 swap cpush end
+[*] -> [*]
+word b-rw-list cpop-stage -1 rw-listing 2 swap cpush end
 
 # The stage's rules (the pack's; -1: all) as
 # [{handle, name} ...], in registration order.
@@ -1065,17 +1052,20 @@ word compile-tail
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
 
-# ct-definition-unregister-by-name: the selected definition taken
+# ct-def-unregister: the selected definition taken
 # away (the next of the name selected).
-[* | bool] -> [*]
+[*] -> [*]
 word b-unregister
-    cpop-target
+    "ct-def-unregister" cpop-def
     let e:Entry in
-        e 0 == if
-            0 cpush-int ret
-        end
+        "ct-def-unregister" e def-owned-check
         e.kind@ 1 == if
-            0 cpush-int ret
+            ct-tb-n @
+            let s in
+                "[definition-argument-invalid] ct-def-unregister: '" tb-append e.name@ e.name_len@ tb-append
+                "' is a constant" tb-append
+                s tb-take str-text fail-tok
+            end
         end
         "definition.candidates.changed" ev-wanted? "definition.selection.changed" ev-wanted? or
         dup if e def-record e.name@ e.name_len@ find-name else 0 0 end
@@ -1112,7 +1102,6 @@ word b-unregister
                 end
             end
         end
-        1 cpush-int
     end
 end
 

@@ -137,7 +137,7 @@ test "the frontend's output skips reader rewrites"
     with-calc
     "rules.sl" "import stdlib.sl
 word add-rule
-  list-new \"seven\" list-append list-new \"7\" list-append ct-rewrite-add-reader drop
+  list-new \"seven\" list-append list-new \"7\" list-append \"reader\" nil ct-rewrite-add drop
 end
 compile-time add-rule
 " put

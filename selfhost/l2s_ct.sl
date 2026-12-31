@@ -7709,19 +7709,13 @@ word b-control-set
     end
 end
 
-# ct-control-get (with the flag) or ct-control-get?
-[* | bool] -> [*]
+# ct-control-get [*, frame:any | key:any] -> [* | value:any]: nil without the key.
+[*] -> [*]
 word b-control-get
-    dup if "[ct-argument-type] ct-control-get: key must be a string" else "[ct-argument-type] ct-control-get?: key must be a string" end
-    cpop-str-as
-    over if "ct-control-get" else "ct-control-get?" end cpop-frame
-    let wantflag key m in
-        m key str-text map-lookup
-        wantflag if
-            rot rot cpush cpush-int
-        else
-            drop cpush
-        end
+    "[ct-argument-type] ct-control-get: key must be a string" cpop-str-as
+    "ct-control-get" cpop-frame
+    let key m in
+        m key str-text map-lookup drop cpush
     end
 end
 

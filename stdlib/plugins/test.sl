@@ -19,11 +19,11 @@ import ../test.sl
 [* | event:any] -> [*]
 word _tests-main
     "round" event-payload-get drop 1 == not if ret end
-    "run-tests" ct-definition-exists? not if
-        "the program has no tests (word NAME ... end test, or test \"NAME\" ... end)" ct-diagnostic-error
+    "run-tests" ct-def-exists? not if
+        "the program has no tests (word NAME ... end test, or test \"NAME\" ... end)" ct-parser-error
         ret
     end
-    "main" "program-main" ct-definition-rename-by-name drop
+    "main" ct-def-exists? if "main" "program-main" ct-def-rename end
     "word main run-tests end" ct-program-add-source
 end
 compile-only

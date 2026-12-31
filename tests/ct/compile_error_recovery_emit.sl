@@ -6,7 +6,7 @@ word repair_compile_error
     "restore-point-id" map-get drop dup
     ct-recovery-get-restore-point drop
     ct-recovery-jump
-    "word repaired_word 42 end" ct-definition-register-source drop
+    "word repaired_word 42 end" ct-def-register-source drop
     ct-recovery-resume drop
 end on-event compiler.error
 

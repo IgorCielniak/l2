@@ -3,7 +3,7 @@
 import stdlib.sl
 
 word drop-it drop end
-word mk "drop-it" "[* | x:f64] -> [*]" ct-definition-set-kinds drop end
+word mk "drop-it" "[* | x:f64] -> [*]" ct-def-set-kinds drop end
 compile-only
 compile-time mk
 

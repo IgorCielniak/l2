@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# ct-definition-body gives a body with control flow as the parser's ops:
+# ct-def-body gives a body with control flow as the parser's ops:
 # its labels, branches, for loops, let blocks and lists, for a
 # runtime word and for a compile-only one.
 word f
@@ -15,7 +15,7 @@ word g
 end
 compile-only
 word body-of
-    ct-definition-body-by-name drop
+    ct-def-body
     "" swap
     dup list-length for
         list-pop-front drop

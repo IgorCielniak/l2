@@ -4,7 +4,7 @@ import stdlib.sl
 # error it cannot repair (no main): when the retries run out, its resume
 # fails; both errors are reported, and the redefinitions are not.
 word fixer
-    drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
+    drop "word helper 42 end" ct-def-register-source drop ct-recovery-resume drop
 end on-event compiler.error
 
 word helper 1 end

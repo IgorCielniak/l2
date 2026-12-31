@@ -4,7 +4,7 @@ error[parser-nested-definition]: 'word' inside the definition of 'b': nested def
   13 | word main
      | ^^^^
      | = note: while parsing definition 'b'
-     | = note: compile-time stack: ct-definition-predeclare-all
+     | = note: compile-time stack: ct-def-predeclare-all
      | = note: while parsing definition 'a'
 
 1 error(s) emitted

@@ -186,11 +186,11 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p ":stack\r" pty-send
         p pty-text "<2> 9 10:int\n" assert-contains
         # (a compile-time line; :effect then shows the effect it declared, as it was given)
-        p "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
+        p "word decl \"sq\" 1 1 ct-def-set-effect end\r" pty-send
         p "compile-time decl\r" pty-send
         p ":effect sq\r" pty-send
         p pty-text "1 in -> 1 out\n" assert-contains
-        p "word given \"sq\" \"[* | int] -> [* | n:int]\" ct-definition-set-kinds drop end\r" pty-send
+        p "word given \"sq\" \"[* | int] -> [* | n:int]\" ct-def-set-kinds drop end\r" pty-send
         p "compile-time given\r" pty-send
         p ":effect sq\r" pty-send
         p pty-text "[* | int] -> [* | n:int]\n" assert-contains
@@ -204,8 +204,8 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p "word qq \"a\\\"#\" 2drop 1 end qq\r" pty-send
         p ":stack\r" pty-send
         p pty-text "<4> 9 10:int 69:int 1:int\n" assert-contains
-        p ":type ct-definition-set-effect\r" pty-send
-        p pty-text "ct-definition-set-effect  builtin\n" assert-contains
+        p ":type ct-def-set-effect\r" pty-send
+        p pty-text "ct-def-set-effect  builtin\n" assert-contains
         p "extern long (*lp)(long a, const char *b)\r" pty-send
         p ":effect lp\r" pty-send
         p pty-text "[long a, const char *b] -> [long]  (C function)\n" assert-contains
@@ -225,10 +225,10 @@ test "an error at the input's own line; :doc and :effect of a built-in"
         p pty-text "division by zero" assert-contains
         p pty-text "<repl>:2:" assert-not-contains
         p pty-text "<repl>:" contains? if p pty-text "<repl>:1:5" assert-contains end
-        p ":doc ct-definition-set-effect\r" pty-send
-        p pty-text "no documentation comment for 'ct-definition-set-effect'" assert-contains
-        p ":effect ct-definition-set-effect\r" pty-send
-        p pty-text "no effect for 'ct-definition-set-effect'" assert-contains
+        p ":doc ct-def-set-effect\r" pty-send
+        p pty-text "no documentation comment for 'ct-def-set-effect'" assert-contains
+        p ":effect ct-def-set-effect\r" pty-send
+        p pty-text "no effect for 'ct-def-set-effect'" assert-contains
         p pty-end 0 assert=
     end
 end

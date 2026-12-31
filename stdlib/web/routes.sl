@@ -762,7 +762,7 @@ word _routes-check
                             kind 0 > if want parts j list-get "type" __wb-get list-append drop end
                         end
                     end
-                    h token-lexeme ct-definition-kinds let e in
+                    h token-lexeme ct-def-kinds let e in
                         e nil? not if
                             e _web-takes let takes in
                                 takes list-length want list-length == let ok in
@@ -800,7 +800,7 @@ word routes
                 out name nil "word " name token-lexeme " let _web_x:HttpExchange in _web_x _web_begin let _web_p:WebPath in" __wb-join __wb-words
                 all list-length for i in out all i list-get __wb-code end
                 out name "_web_p _web_none end end end" __wb-words
-                name token-lexeme "[* | x:HttpExchange] -> [*]" ct-definition-set-kinds drop
+                name token-lexeme "[* | x:HttpExchange] -> [*]" ct-def-set-kinds drop
                 out ct-parser-inject
                 # (the words may stand below: they are looked at when all is read)
                 "web-routes" list-new ct-store-get-or let waiting in

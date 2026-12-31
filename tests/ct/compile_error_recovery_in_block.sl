@@ -4,7 +4,7 @@ import stdlib.sl
 # definition being parsed is open: the source's `end` closes its own
 # definition, not the block.
 word repair_compile_error
-    drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
+    drop "word helper 42 end" ct-def-register-source drop ct-recovery-resume drop
 end on-event compiler.error
 
 word caller helper drop end immediate

@@ -784,7 +784,7 @@ word gen-print-stats
         end
       end
     end
-    source "end" string-append ct-definition-register-source drop
+    source "end" string-append ct-def-register-source drop
   end
 end
 compile-only
@@ -895,7 +895,7 @@ word plugin-init
   ct-plugin-arg dup nil? if drop "unknown" end
   let text in
     "[*] -> [*, addr:ptr | len:int]\nword version \"" text string-append "\" end" string-append
-    ct-definition-register-source drop
+    ct-def-register-source drop
   end
 end compile-only
 ```

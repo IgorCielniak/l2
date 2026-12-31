@@ -2218,7 +2218,7 @@ word __rg-word-of
     let out name rest effect body in
         name token-lexeme rest string-append let full in
             out name nil "word " full " " body " end" __rg-join __rg-words
-            full effect ct-definition-set-kinds drop
+            full effect ct-def-set-kinds drop
         end
     end
 end
@@ -2266,8 +2266,8 @@ word __rg-make
                 out name nil " lea rax, [rel " place "] " __rg-join token-with-lexeme list-append drop
                 out name "} ;" __rg-words
             end
-            n ".__run" string-append "[*, m:ptr, text:ptr, len:int, start:int | must:int] -> [* | found:bool]" ct-definition-set-kinds drop
-            n ".__place" string-append nil "[*] -> [* | m:" n "]" __rg-join ct-definition-set-kinds drop
+            n ".__run" string-append "[*, m:ptr, text:ptr, len:int, start:int | must:int] -> [* | found:bool]" ct-def-set-kinds drop
+            n ".__place" string-append nil "[*] -> [* | m:" n "]" __rg-join ct-def-set-kinds drop
             out name names list-length 1 + __rg-own-words
         end
         out list>syntax emit

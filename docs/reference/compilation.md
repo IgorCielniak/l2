@@ -34,7 +34,7 @@ text is read and its code has not run. An error in its handler fails that text.
 `program.parsed` handler only. Once the handlers have run, what they added is read
 as if it stood at the input's end (its imports are looked for next to the input),
 and `program.parsed` is published again, until a round adds nothing. So a handler
-runs once a round and must add its source once: it tests `ct-definition-exists?`,
+runs once a round and must add its source once: it tests `ct-def-exists?`,
 or looks at `round` or `added`. After 100 rounds that still add source the compile
 stops with `program-rounds-exceeded`. Errors in added source are shown in the file
 `<added by HANDLER>`, with the call that added it; the tokens of a Syntax value
@@ -47,7 +47,7 @@ import stdlib.sl
 [* | event:any] -> [*]
 word add-answer
   drop
-  "answer" ct-definition-exists? not if
+  "answer" ct-def-exists? not if
     "word answer 42 end" ct-program-add-source
   end
 end on-event "program.parsed"
@@ -62,7 +62,7 @@ word main answer puti cr 0 end
 ## The program model
 
 In a handler of these events the program can be read. A definition is the handle
-`ct-definition-get` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
+`ct-def-find` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
 `ct-def-tokens`, ...).
 
 | Word | Effect | Gives |
@@ -199,7 +199,7 @@ word main 21 2 * puti cr 0 end
 
 `ct-def-ops [* | h:any] -> [* | list:any]` gives the operations the compiler made of the body,
 macros expanded and blocks turned into branches and labels: maps `{op data line column
-file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
+file}` as `ct-def-body` gives them, with the place each came from (nil for a word
 whose new body is not read yet). Those of a macro of another file are at its call. A
 `const` has one, its literal.
 
@@ -214,14 +214,14 @@ effect doc written made_by leaves}`: `in` and `out` the cells it takes and leave
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
 code or said by its effect (`["Color", "str", "", "int"]`: `""` is not known, and a
 `str`'s second cell), `effect` its effect, `doc` the documentation compile-time code
-gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
+gave it (`ct-def-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
 in a file; `written` `{file line column}` is then its place in what was expanded
 (`ct-parser-inject-as`), as a template.
 
 Handlers run in the order they were subscribed. An error in one ends the compile
 with exit status 1 and names the handler and its event; nothing is built, except in
-`program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`
+`program.built`, whose artifact stays. `ct-parser-error`, `ct-diagnostic-warning`
 and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
 `--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
 not kept in the build cache, since a cached build would not run it. Code evaluated by

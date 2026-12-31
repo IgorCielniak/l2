@@ -72,9 +72,7 @@ compile-only
 word _trace-read
     event-payload "name" map-get let name found in
         found and-if name _trace-named? end if
-            name ct-definition-get-by-name if
-                "handle" map-get drop dup "inline" ct-def-flag? if "inline" 0 ct-def-set-flag else drop end
-            else drop end
+            name ct-def-find let h in h nil? not and-if h "inline" ct-def-flag? end if h "inline" 0 ct-def-set-flag end end
         end
     end
 end
@@ -100,7 +98,7 @@ compile-only
 word _trace-kinds
     list-new let words names in
         words list-length for i in
-            words i list-get ct-def-name ct-definition-kinds dup nil? if drop continue end
+            words i list-get ct-def-name ct-def-kinds dup nil? if drop continue end
             let text in
                 "[],|*()->" string-length for c in text "[],|*()->" c c 1 + string-slice " " string-replace text! end
                 text " " string-split let items in
@@ -126,7 +124,7 @@ compile-only
 word _trace-parsed
     drop
     # (its second round: the word this one adds is read)
-    "_trace_types" ct-definition-exists? if
+    "_trace_types" ct-def-exists? if
         "trace:started" ct-store-get nip not if "trace:started" 1 ct-store-set "_trace_types" ct-program-at-start end
         ret
     end
@@ -180,7 +178,7 @@ compile-only
 
 # The word's effect with its types ("": nobody knows it).
 [* | handle:any] -> [* | effect:any]
-word _trace-effect ct-def-name ct-definition-kinds dup nil? if drop "" end end
+word _trace-effect ct-def-name ct-def-kinds dup nil? if drop "" end end
 compile-only
 
 # The text of l2_trace_info, once.
@@ -222,7 +220,7 @@ compile-only
 
 [*] -> [*]
 word plugin-init
-    ct-plugin-arg dup nil? if drop "trace: which words? -p trace=WORD,WORD" ct-diagnostic-error end
+    ct-plugin-arg dup nil? if drop "trace: which words? -p trace=WORD,WORD" ct-parser-error end
     "trace:words" swap ct-store-set
     "word.compile.end" "_trace-read" nil ct-event-subscribe drop
     "program.parsed" "_trace-parsed" nil ct-event-subscribe drop

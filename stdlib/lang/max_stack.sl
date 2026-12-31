@@ -90,7 +90,7 @@ word __ms-number?
     token-lexeme 0 let s steps in
         begin
             s try-string>int if dup 0 >= ret end drop
-            s ct-definition-source-by-name not if drop break end
+            s ct-def-find dup nil? not if ct-def-source end dup nil? if drop break end
             " " string-split let ps in
                 ps 0 list-get "const" string-equal? steps 32 < and not if break end
                 ps list-last string-strip s!
@@ -147,11 +147,6 @@ word __ms-limits-text
 end
 compile-only
 
-# The definition the program has of the name; nil when none.
-[* | name:any] -> [* | record:any]
-word __ms-def ct-definition-get-by-name not if drop nil end end
-compile-only
-
 # ---- What is looked at -----------------------------------------------------------
 
 # The word and those it calls: one that calls an address gets code of its own,
@@ -161,8 +156,7 @@ word __ms-keep-code
     let name seen in
         seen name map-has? if ret end
         seen name 1 map-set drop
-        name __ms-def dup nil? if drop ret end
-        "handle" map-get not if drop ret end
+        name ct-def-find dup nil? if drop ret end
         dup ct-def-callees let h cs in
             cs list-length for i in
                 cs i list-get ct-def-name let c in
@@ -196,20 +190,20 @@ compile-only
 word _ms-on-checked
     drop map-new __ms-trusts dup map-keys "max-stack" ct-defs-tagged __ms-needs let seen ts names hs needs in
         names list-length for i in
-            names i list-get dup __ms-def let name r in
+            names i list-get dup ct-def-find let name h in
                 ts name map-get drop "token" map-get drop let tok in
-                    r nil? if "trust: there is no word " name __ms-shown string-append "max-stack-invalid" tok __ms-fail end
+                    h nil? if "trust: there is no word " name __ms-shown string-append "max-stack-invalid" tok __ms-fail end
                     name "qcall" string-equal? name "call" string-equal? or if
                         "trust: " name __ms-shown string-append " calls any address: trust the word that uses it" string-append "max-stack-invalid" tok __ms-fail
                     end
                 end
-                r "handle" map-get if __ms-noinline else drop end
+                h nil? not if h __ms-noinline end
             end
         end
         hs list-length for i in hs i list-get ct-def-name seen __ms-keep-code end
         needs list-length for i in
             needs i list-get 0 list-get let name in
-                name __ms-def "handle" map-get if __ms-noinline else drop end
+                name ct-def-find dup nil? if drop else __ms-noinline end
                 name seen __ms-keep-code
             end
         end
@@ -289,7 +283,7 @@ compile-only
 # :asm word is a call.)
 [*] -> [* | bool]
 word __ms-tool?
-    "live.sl:__live_main" ct-definition-exists?
+    "live.sl:__live_main" ct-def-exists?
 ifdef __L2_CHECK_MEMORY
     drop 1
 endif
@@ -461,7 +455,7 @@ compile-only
 word _ms-need-index
     let tok in
         ct-event-enabled? not if "stack-need: no code is looked at here (with --no-events)" "max-stack-invalid" tok __ms-fail end
-        tok token-lexeme __ms-def nil? if "stack-need: there is no word " tok token-lexeme __ms-shown string-append " above here" string-append "max-stack-invalid" tok __ms-fail end
+        tok token-lexeme ct-def-find nil? if "stack-need: there is no word " tok token-lexeme __ms-shown string-append " above here" string-append "max-stack-invalid" tok __ms-fail end
         __ms-looked-at? not if 0 ret end
         __ms-look-later
         __ms-needs let ns in

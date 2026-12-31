@@ -183,7 +183,7 @@ test "path ends at noreturn words, R: on an :asm word, R: ?"
     "marks.sl" "import stdlib.sl
 # a noreturn word ends the path: nothing after it counts
 word gone 1 >r 0 exit end
-word ct-gone 1 >r \"no\" ct-diagnostic-error end compile-only
+word ct-gone 1 >r \"no\" ct-parser-error end compile-only
 # its declared R: effect is taken over what its code does (a loop
 # pushing two cells, counted as one)
 [* | any] -> [*]  R: [*] -> [*, any | any]

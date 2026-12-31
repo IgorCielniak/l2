@@ -9,15 +9,15 @@ word kinds
 end compile-only
 
 word check
-    list-new "$x:float" list-append list-new "F" list-append ct-rewrite-add-grammar drop
-    list-new "$x:int" list-append list-new "I" list-append ct-rewrite-add-grammar drop
+    list-new "$x:float" list-append list-new "F" list-append "grammar" nil ct-rewrite-add drop
+    list-new "$x:int" list-append list-new "I" list-append "grammar" nil ct-rewrite-add drop
     "1e3" kinds "1e3" string-equal? static-assert
     "1.5e3" kinds "F" string-equal? static-assert
     "99999999999999999999" kinds "99999999999999999999" string-equal? static-assert
     "-9223372036854775808" kinds "I" string-equal? static-assert
     "9223372036854775808" kinds "9223372036854775808" string-equal? static-assert
     "0x1_F" kinds "I" string-equal? static-assert
-    ct-rewrite-clear-grammar drop
+    "grammar" ct-rewrite-clear drop
     `1    2 ` repr "\"`1 2`\"" string-equal? static-assert
 end
 compile-time check

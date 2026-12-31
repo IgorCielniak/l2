@@ -1,4 +1,4 @@
 {
-  "description": "ct-definition-set-rstack-effect declared twice: the second effect is the one --check-rstack checks",
+  "description": "ct-def-set-rstack-effect declared twice: the second effect is the one --check-rstack checks",
   "compile_args": ["--check-rstack"]
 }

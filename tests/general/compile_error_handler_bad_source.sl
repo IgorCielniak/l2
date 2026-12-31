@@ -4,7 +4,7 @@ import stdlib/stdlib.sl
 # inside a word): the handler's error is reported at the source's own
 # place, then the error it was given, at its own place.
 word repair_compile_error
-    drop "word nested_missing_word 42 macro end" ct-definition-register-source drop ct-recovery-resume drop
+    drop "word nested_missing_word 42 macro end" ct-def-register-source drop ct-recovery-resume drop
 end on-event compiler.error
 
 word compile_time_caller

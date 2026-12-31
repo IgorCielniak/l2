@@ -5,7 +5,7 @@ import stdlib.sl
 word setup
   list-new "a" list-append "$x*" list-append
   list-new "$x" list-append
-  ct-rewrite-add-grammar drop
+  "grammar" nil ct-rewrite-add drop
 end
 compile-time setup
 

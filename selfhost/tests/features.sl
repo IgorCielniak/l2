@@ -294,20 +294,20 @@ word set-me 1 end
 } ;
 
 word ct-defs
-    "twice-m" ct-definition-exists? "no-such-word" ct-definition-exists? 2 * +
-    "twice-m" ct-macro-get-by-name drop
+    "twice-m" ct-def-exists? "no-such-word" ct-def-exists? 2 * +
+    "twice-m" ct-macro-get drop
     let acc m in
         acc m "parameters" map-get drop list-length + acc!
         acc m "body" map-get drop syntax-length 10 * + acc!
         acc m "metadata" map-get drop map-length + acc!
-        "twice-m" map-new "metadata" map-new "k" 700 map-set map-set ct-macro-set-by-name drop
-        "twice-m" ct-macro-get-by-name drop "metadata" map-get drop "k" map-get drop
+        "twice-m" map-new "metadata" map-new "k" 700 map-set map-set ct-macro-set drop
+        "twice-m" ct-macro-get drop "metadata" map-get drop "k" map-get drop
         acc+!
-        "twice-m" map-new "body" `\`\$x 3 *\` emit` map-set ct-macro-set-by-name drop
-        "asm-two" ct-definition-asm-by-name drop string-length 0 >
+        "twice-m" map-new "body" `\`\$x 3 *\` emit` map-set ct-macro-set drop
+        "asm-two" ct-def-asm string-length 0 >
         1000 * acc+!
-        "set-me" `40` ct-definition-set-body-by-name drop
-        "set-m" ct-definition-list-names-prefix list-length
+        "set-me" `40` ct-def-set-body
+        "set-m" ct-def-names list-length
         10000 * acc+!
         `$( acc )` emit
     end
@@ -375,8 +375,8 @@ word pk-setup
     "pk" "pk-hook" ct-lang-add-token-hook drop
     "pk" "pk-hook2" ct-lang-add-token-hook -5 ct-lang-set-token-hook-priority drop
     "pk" "pk-word" ct-lang-register-word drop
-    "pk" "pk-five" list-new "pk-five" list-append list-new "5" list-append
-    ct-lang-add-grammar-rewrite-named drop
+    "pk" list-new "pk-five" list-append list-new "5" list-append
+    "grammar" "pk-five" ct-lang-add-rewrite drop
     "pk" map-new "v" 7 map-set ct-lang-set-meta drop
     "pk" ct-lang-activate drop
 end compile-only
@@ -392,8 +392,8 @@ word pk-info
     end
     "pk" ct-lang-get-meta drop "v" map-get drop 10000 * +
     ct-lang-list-active list-length 100000 * +
-    "pk" ct-lang-deactivate drop "pk-word" ct-definition-exists? 10000000 * +
-    "pk" ct-lang-activate drop "pk-word" ct-definition-exists? 100000000 * +
+    "pk" ct-lang-deactivate drop "pk-word" ct-def-exists? 10000000 * +
+    "pk" ct-lang-activate drop "pk-word" ct-def-exists? 100000000 * +
     "pk" "pk-word" ct-lang-get-resource-priority drop 1000000 * +
     int>string `$( )` emit
 end
@@ -420,10 +420,10 @@ compile-time pk-quiet
 word swap-args
     list-new "swapped" list-append "$a:int" list-append "$*rest" list-append "done" list-append
     list-new "$*rest" list-append "$a" list-append
-    ct-rewrite-add-grammar drop
-    "triple" list-new "thrice" list-append "$x" list-append
+    "grammar" nil ct-rewrite-add drop
+    list-new "thrice" list-append "$x" list-append
     list-new "$x" list-append "3" list-append "*" list-append
-    ct-rewrite-add-reader-named
+    "reader" "triple" ct-rewrite-add
     dup 5 ct-rewrite-rule-set-priority drop
     "small?" ct-rewrite-rule-set-guard drop
 end compile-only

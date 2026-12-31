@@ -2034,7 +2034,7 @@ word ct-builtin-id
         ["string-contains?"] => 56 ["int>string"] => 57 ["try-string>int"] => 58
         ["identifier?"] => 59 ["string-join"] => 60 ["string-strip"] => 61
         ["string-lower"] => 62 ["string-upper"] => 63 ["string-utf8-length"] => 64
-        ["string-replace"] => 65 ["lexeme"] => 66
+        ["string-replace"] => 65
         ["list-new"] => 70 ["list-append"] => 71 ["list-get"] => 72 ["list-set"] => 73
         ["list-length"] => 74 ["list-empty?"] => 75 ["list-pop"] => 76
         ["list-pop-front"] => 77 ["list-peek-front"] => 78 ["list-push-front"] => 79
@@ -2052,22 +2052,20 @@ word ct-builtin-id
         ["ct-parser-consume"] => 110 ["ct-parser-peek"] => 111 ["ct-parser-eof?"] => 112
         ["ct-output-append-data"] => 113 ["ct-output-append-bss"] => 114 ["emit"] => 115
         ["ct-parser-current"] => 116 ["ct-parser-inject"] => 117 ["ct-parser-error"] => 118
-        ["ct-definition-exists?"] => 150 ["ct-definition-list-names"] => 151
-        ["ct-definition-list-names-prefix"] => 152 ["ct-macro-get-by-name"] => 153
-        ["ct-macro-set-by-name"] => 154 ["ct-definition-set-body-by-name"] => 155
-        ["ct-definition-prefer-l2-by-name"] => 156 ["ct-definition-asm-by-name"] => 157
-        ["ct-definition-body-by-name"] => 158
+        ["ct-def-exists?"] => 150
+        ["ct-def-names"] => 152
+         ["ct-def-asm"] => 157
+        ["ct-def-body"] => 158
         ["ct-control-frame-new"] => 160 ["ct-control-set"] => 161 ["ct-control-get"] => 162
-        ["ct-control-get?"] => 163 ["ct-control-add-close-op"] => 164 ["ct-control-push"] => 165
+         ["ct-control-add-close-op"] => 164 ["ct-control-push"] => 165
         ["ct-control-pop"] => 166 ["ct-control-take"] => 454 ["ct-block-define"] => 455 ["ct-modifier-word"] => 456 ["ct-control-peek"] => 167 ["ct-control-depth"] => 168
         ["ct-label-new"] => 169 ["ct-op-emit"] => 170 ["ct-parser-register-block-opener"] => 171
         ["ct-control-register-override"] => 172 ["ct-control-unregister-override"] => 173
         ["ct-parser-last-line"] => 174
-        ["ct-rewrite-add-reader"] => 180 ["ct-rewrite-add-reader-named"] => 181
-        ["ct-rewrite-add-grammar"] => 182 ["ct-rewrite-add-grammar-named"] => 183
-        ["ct-rewrite-remove"] => 184 ["ct-rewrite-clear-reader"] => 185
-        ["ct-rewrite-clear-grammar"] => 186 ["ct-rewrite-list-reader"] => 187
-        ["ct-rewrite-list-grammar"] => 188 ["ct-rewrite-set-loop-detection"] => 189
+        ["ct-rewrite-add"] => 180
+        ["ct-rewrite-remove"] => 184 ["ct-rewrite-clear"] => 185
+         ["ct-rewrite-list"] => 187
+         ["ct-rewrite-set-loop-detection"] => 189
         ["ct-rewrite-loop-detection?"] => 190 ["ct-rewrite-get-loop-reports"] => 191
         ["ct-rewrite-clear-loop-reports"] => 192 ["ct-rewrite-set-max-steps"] => 193
         ["ct-rewrite-get-max-steps"] => 194 ["ct-rewrite-set-pipeline-active"] => 195
@@ -2077,22 +2075,22 @@ word ct-builtin-id
         ["ct-rewrite-rule-set-enabled"] => 202 ["ct-rewrite-rule-set-pipeline"] => 203
         ["ct-rewrite-rule-set-guard"] => 204 ["ct-rewrite-rule-get-priority"] => 205
         ["ct-rewrite-rule-get-enabled"] => 206 ["ct-rewrite-rule-get-pipeline"] => 207
-        ["ct-rewrite-rule-get-guard"] => 208 ["ct-definition-unregister-by-name"] => 209
+        ["ct-rewrite-rule-get-guard"] => 208 ["ct-def-unregister"] => 209
         ["ct-parser-remaining"] => 210 ["ct-expansion-get-depth-limit"] => 211
         ["ct-expansion-set-depth-limit"] => 212
         ["ct-lang-create"] => 213 ["ct-lang-exists?"] => 214 ["ct-lang-activate"] => 215
         ["ct-lang-deactivate"] => 216 ["ct-lang-status"] => 217 ["ct-lang-register-macro"] => 218
         ["ct-lang-register-word"] => 219 ["ct-lang-add-token-hook"] => 220
-        ["ct-lang-remove-token-hook"] => 221 ["ct-lang-add-grammar-rewrite-named"] => 222
-        ["ct-lang-add-reader-rewrite-named"] => 223 ["ct-lang-list"] => 224
+        ["ct-lang-remove-token-hook"] => 221 ["ct-lang-add-rewrite"] => 222
+         ["ct-lang-list"] => 224
         ["ct-lang-list-active"] => 225 ["ct-lang-set-meta"] => 226 ["ct-lang-get-meta"] => 227
         ["ct-lang-set-token-hook-priority"] => 228 ["ct-lang-set-token-hook-enabled"] => 229
         ["ct-lang-set-resource-priority"] => 230 ["ct-lang-get-resource-priority"] => 231
         ["ct-lang-unregister-resource"] => 232 ["ct-lang-remove"] => 233 ["ct-lang-active?"] => 234
         ["ct-parser-set-token-hook"] => 235 ["ct-parser-clear-token-hook"] => 236
         ["ct-output-append-text-preamble"] => 237 ["ct-output-set-text-preamble"] => 238
-        ["ct-output-clear-text-preamble"] => 239 ["ct-output-set-data"] => 240
-        ["ct-output-clear-data"] => 241 ["ct-output-set-bss"] => 242 ["ct-output-clear-bss"] => 243
+         ["ct-output-set-data"] => 240
+         ["ct-output-set-bss"] => 242
         ["syntax-get"] => 244 ["syntax-slice"] => 245 ["ct-parser-collect-until"] => 246
         ["ct-parser-collect-balanced"] => 247 ["ct-parser-expected"] => 248
         ["event-new"] => 249 ["event-name"] => 250 ["event-payload"] => 251
@@ -2102,15 +2100,15 @@ word ct-builtin-id
         ["ct-event-stream-enabled?"] => 261 ["ct-event-stream-set-enabled"] => 262 ["repr"] => 263
         ["ct-parser-get-pos"] => 264 ["ct-parser-set-pos"] => 265
         ["ct-rng-seed"] => 266 ["ct-rng-int"] => 267 ["ct-rng-range"] => 268
-        ["ct-definition-clone-by-name"] => 269 ["ct-definition-rename-by-name"] => 270
-        ["ct-definition-predeclare-all"] => 271
+        ["ct-def-clone"] => 269
+        ["ct-def-predeclare-all"] => 271
         ["ct-recovery-list-restore-points"] => 272 ["ct-recovery-get-restore-point"] => 273
         ["ct-recovery-jump"] => 274 ["ct-recovery-resume"] => 275
         ["ct-recovery-get-retry-limit"] => 276 ["ct-recovery-set-retry-limit"] => 277
         ["diagnostic-severity"] => 278 ["diagnostic-code"] => 279 ["diagnostic-category"] => 280
         ["diagnostic-phase"] => 281 ["diagnostic-message"] => 282 ["diagnostic-primary"] => 283
-        ["diagnostic-related"] => 284 ["ct-definition-register-source"] => 285
-        ["ct-diagnostic-error"] => 286 ["ct-diagnostic-error-at"] => 287 ["ct-parser-error-at"] => 288
+        ["diagnostic-related"] => 284 ["ct-def-register-source"] => 285
+          ["ct-parser-error-at"] => 288
         ["ct-diagnostic-warning"] => 289 ["ct-diagnostic-note"] => 290 ["ct-diagnostic-list"] => 291
         ["ct-diagnostic-raise"] => 292 ["diagnostic-new"] => 293
         ["token-origin"] => 295 ["token-from-origin"] => 296 ["token-slice"] => 297
@@ -2120,23 +2118,17 @@ word ct-builtin-id
         ["source-origin-end-column"] => 305 ["expansion-frame-kind"] => 306
         ["expansion-frame-name"] => 307 ["expansion-frame-call-site"] => 308
         ["expansion-frame-definition-origin"] => 309 ["source-cursor-span"] => 310
-        ["ct-macro-get"] => 311 ["ct-macro-set"] => 312 ["ct-definition-set-body"] => 313
-        ["ct-definition-prefer-l2"] => 314 ["ct-definition-asm"] => 315 ["ct-definition-body"] => 316
-        ["ct-definition-clone"] => 317 ["ct-definition-rename"] => 318
-        ["ct-definition-unregister"] => 319 ["ct-definition-get"] => 320
-        ["ct-definition-get-by-name"] => 321 ["ct-definition-source"] => 322
-        ["ct-definition-source-by-name"] => 323 ["ct-definition-set-priority"] => 324
-        ["ct-definition-set-priority-by-name"] => 325 ["ct-definition-set-flags"] => 326
-        ["ct-definition-set-flags-by-name"] => 327 ["ct-definition-set-asm"] => 328
-        ["ct-definition-set-asm-by-name"] => 329 ["ct-definition-candidates"] => 330
-        ["ct-definition-effect"] => 331 ["ct-definition-set-effect"] => 332
+        ["ct-macro-get"] => 153 ["ct-macro-set"] => 154
+        ["ct-def-find"] => 320
+        ["ct-def-source"] => 322
+        ["ct-def-set-asm"] => 328 ["ct-def-candidates"] => 330
         ["ct-parser-checkpoint"] => 333 ["ct-parser-restore"] => 334
         ["ct-parser-session-begin"] => 335 ["ct-parser-session-commit"] => 336
         ["ct-parser-session-rollback"] => 337 ["ct-parser-slice"] => 338 ["ct-parser-tail"] => 339
         ["ct-parser-unregister-block-opener"] => 340 ["ct-macro-context"] => 341
         ["ct-tokenizer-get-config"] => 342 ["ct-tokenizer-set-config"] => 343
         ["ct-tokenizer-run"] => 344 ["_meta-runtime-source"] => 345
-        ["ct-definition-set-rstack-effect"] => 346
+        ["ct-def-set-rstack-effect"] => 346
         ["ct-modifier-define"] => 347 ["ct-modifier-name"] => 348 ["ct-modifier-place"] => 349
         ["ct-modifier-error"] => 350 ["ct-modifier-warning"] => 351 ["ct-modifier-later"] => 352
         ["ct-def-name"] => 353 ["ct-def-kind"] => 354 ["ct-def-place"] => 355 ["ct-def-tokens"] => 356
@@ -2160,11 +2152,11 @@ word ct-builtin-id
         ["ct-program-code"] => 431
         ["ct-parser-definition"] => 440 ["ct-parser-register-definition-form"] => 441
         ["ct-parser-collect-definitions"] => 442 ["token-comment"] => 443
-        ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
+        ["ct-def-set-doc"] => 444 ["ct-def-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
         ["ct-parser-inject-end"] => 449 ["ct-lang-set-token-hook-words"] => 450 ["ct-parser-top-code"] => 451
         ["token-effect"] => 452
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-program-type"] => 459 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
-        ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
+        ["ct-def-set-kinds"] => 375 ["ct-def-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
@@ -3121,7 +3113,7 @@ word b-lexeme
         k 1 == if
             1 v cpush ret
         end
-        k v "[ct-argument-type] lexeme expects a token or a string" 0 type-fail
+        k v "[ct-argument-type] token-lexeme expects a token or a string" 0 type-fail
     end
 end
 
@@ -3351,110 +3343,23 @@ word sorted-insert
 end
 
 # The names of the compile-time built-ins (words of the dictionary, so listed
-# by ct-definition-list-names) that start with the prefix, into the sorted
-# list.
+# by ct-def-names) that start with the prefix, into the sorted list: those
+# with an effect, and the ones that do not come back.
 [*, prefix-addr:ptr, prefix-n:int | list:CtList] -> [*]
 word add-builtins
     let pa pn l in
-        "CT _meta-runtime-source ct-control-add-close-op ct-control-depth " pa pn l add-builtin-names
-        "ct-control-frame-new ct-control-get ct-control-get? ct-control-peek " pa pn l add-builtin-names
-        "ct-control-pop ct-control-push ct-control-register-override ct-control-set " pa pn l add-builtin-names
-        "ct-control-take ct-block-define ct-modifier-word " pa pn l add-builtin-names
-        "ct-control-unregister-override ct-definition-asm ct-definition-asm-by-name " pa pn l add-builtin-names
-        "ct-definition-body ct-definition-body-by-name ct-definition-candidates " pa pn l add-builtin-names
-        "ct-definition-clone ct-definition-clone-by-name ct-definition-effect " pa pn l add-builtin-names
-        "ct-definition-exists? ct-definition-get ct-definition-get-by-name " pa pn l add-builtin-names
-        "ct-definition-list-names ct-definition-list-names-prefix " pa pn l add-builtin-names
-        "ct-definition-predeclare-all ct-definition-prefer-l2 " pa pn l add-builtin-names
-        "ct-definition-prefer-l2-by-name ct-definition-register-source " pa pn l add-builtin-names
-        "ct-definition-rename ct-definition-rename-by-name ct-definition-set-asm " pa pn l add-builtin-names
-        "ct-definition-set-asm-by-name ct-definition-set-body " pa pn l add-builtin-names
-        "ct-definition-set-body-by-name ct-definition-set-effect " pa pn l add-builtin-names
-        "ct-definition-set-rstack-effect " pa pn l add-builtin-names
-        "ct-definition-set-flags ct-definition-set-flags-by-name " pa pn l add-builtin-names
-        "ct-definition-set-priority ct-definition-set-priority-by-name " pa pn l add-builtin-names
-        "ct-definition-source ct-definition-source-by-name ct-definition-unregister " pa pn l add-builtin-names
-        "ct-definition-unregister-by-name ct-diagnostic-error " pa pn l add-builtin-names
-        "ct-def-effect ct-def-flag? ct-def-kind ct-def-name ct-def-place ct-def-priority " pa pn l add-builtin-names
-        "ct-def-rename ct-def-set-body ct-def-set-effect ct-def-set-flag " pa pn l add-builtin-names
-        "ct-def-set-priority ct-def-tag ct-def-tokens ct-def-wrap ct-defs-tagged " pa pn l add-builtin-names
-        "ct-modifier-define ct-modifier-error ct-modifier-later ct-modifier-name " pa pn l add-builtin-names
-        "ct-modifier-place ct-modifier-warning ct-parser-warning ct-tags-of " pa pn l add-builtin-names
-        "ct-diagnostic-error-at ct-diagnostic-list ct-diagnostic-note " pa pn l add-builtin-names
-        "ct-diagnostic-raise ct-diagnostic-warning ct-event-emit " pa pn l add-builtin-names
-        "ct-event-emit-object ct-event-enabled? ct-event-set-enabled " pa pn l add-builtin-names
-        "ct-event-stream-enabled? ct-event-stream-set-enabled ct-event-subscribe " pa pn l add-builtin-names
-        "ct-event-unsubscribe ct-expansion-get-depth-limit " pa pn l add-builtin-names
-        "ct-expansion-set-depth-limit ct-label-new ct-lang-activate ct-lang-active? " pa pn l add-builtin-names
-        "ct-lang-add-grammar-rewrite-named ct-lang-add-reader-rewrite-named " pa pn l add-builtin-names
-        "ct-lang-add-token-hook ct-lang-create ct-lang-deactivate ct-lang-exists? " pa pn l add-builtin-names
-        "ct-lang-get-meta ct-lang-get-resource-priority ct-lang-list " pa pn l add-builtin-names
-        "ct-lang-list-active ct-lang-register-macro ct-lang-register-word " pa pn l add-builtin-names
-        "ct-lang-remove ct-lang-remove-token-hook ct-lang-set-meta " pa pn l add-builtin-names
-        "ct-lang-set-resource-priority ct-lang-set-token-hook-enabled " pa pn l add-builtin-names
-        "ct-lang-set-token-hook-priority ct-lang-set-token-hook-words ct-lang-status ct-lang-unregister-resource " pa pn l add-builtin-names
-        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-metadata " pa pn l add-builtin-names
-        "ct-macro-metadata-set ct-macro-set " pa pn l add-builtin-names
-        "ct-macro-set-by-name ct-op-emit ct-output-append-bss ct-output-append-data " pa pn l add-builtin-names
-        "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
-        "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa pn l add-builtin-names
-        "ct-output-set-text-preamble ct-parser-checkpoint " pa pn l add-builtin-names
-        "ct-parser-collect-block ct-scope-exit ct-scope-on-exit ct-kind-define ct-kind-fields ct-kind-info ct-kind-top ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa pn l add-builtin-names
-        "ct-parser-clear-token-hook ct-parser-collect-balanced " pa pn l add-builtin-names
-        "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa pn l add-builtin-names
-        "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa pn l add-builtin-names
-        "ct-parser-inject ct-parser-last-line ct-parser-local-kind ct-parser-local-type ct-parser-peek " pa pn l add-builtin-names
-        "ct-parser-register-block-opener ct-parser-remaining ct-parser-restore " pa pn l add-builtin-names
-        "ct-parser-session-begin ct-parser-session-commit " pa pn l add-builtin-names
-        "ct-parser-session-rollback ct-parser-set-pos ct-parser-set-token-hook " pa pn l add-builtin-names
-        "ct-program-defs ct-program-files ct-program-imports ct-program-type ct-program-types " pa pn l add-builtin-names
-        "ct-def-callees ct-def-callers ct-def-own? ct-def-reached? " pa pn l add-builtin-names
-        "ct-program-add-source ct-event-current ct-plugin-arg ct-def-ops ct-def-tree ct-def-replace " pa pn l add-builtin-names
-        "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa pn l add-builtin-names
-        "ct-program-at-start ct-program-frame-table ct-program-point-code ct-program-point-blocks ct-program-points ct-file-write ct-program-call-lines ct-def-repeats ct-def-tokens-effect ct-program-code " pa pn l add-builtin-names
-        "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa pn l add-builtin-names
-        "ct-parser-definition ct-parser-register-definition-form ct-parser-collect-definitions " pa pn l add-builtin-names
-        "token-comment token-effect ct-definition-set-doc ct-definition-doc ct-parser-inject-as ct-parser-inject-end ct-parser-top-code string-slice cells>string " pa pn l add-builtin-names
-        "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa pn l add-builtin-names
-        "ct-recovery-list-restore-points ct-recovery-resume " pa pn l add-builtin-names
-        "ct-recovery-set-retry-limit ct-rewrite-add-grammar " pa pn l add-builtin-names
-        "ct-rewrite-add-grammar-named ct-rewrite-add-reader " pa pn l add-builtin-names
-        "ct-rewrite-add-reader-named ct-rewrite-clear-grammar " pa pn l add-builtin-names
-        "ct-rewrite-clear-loop-reports ct-rewrite-clear-reader ct-rewrite-dry-run " pa pn l add-builtin-names
-        "ct-rewrite-get-loop-reports ct-rewrite-get-max-steps " pa pn l add-builtin-names
-        "ct-rewrite-list-active-pipelines ct-rewrite-list-grammar " pa pn l add-builtin-names
-        "ct-rewrite-list-reader ct-rewrite-loop-detection? ct-rewrite-remove " pa pn l add-builtin-names
-        "ct-rewrite-rule-get-enabled ct-rewrite-rule-get-guard " pa pn l add-builtin-names
-        "ct-rewrite-rule-get-pipeline ct-rewrite-rule-get-priority " pa pn l add-builtin-names
-        "ct-rewrite-rule-set-enabled ct-rewrite-rule-set-guard " pa pn l add-builtin-names
-        "ct-rewrite-rule-set-pipeline ct-rewrite-rule-set-priority " pa pn l add-builtin-names
-        "ct-rewrite-run-on-list ct-rewrite-scope-pop ct-rewrite-scope-push " pa pn l add-builtin-names
-        "ct-rewrite-set-loop-detection ct-rewrite-set-max-steps " pa pn l add-builtin-names
-        "ct-rewrite-set-pipeline-active ct-rng-int ct-rng-range ct-rng-seed " pa pn l add-builtin-names
-        "ct-tokenizer-get-config ct-tokenizer-run ct-tokenizer-set-config " pa pn l add-builtin-names
-        "diagnostic-category diagnostic-code diagnostic-message diagnostic-new " pa pn l add-builtin-names
-        "diagnostic-phase diagnostic-primary diagnostic-related diagnostic-severity " pa pn l add-builtin-names
-        "emit event-name event-new event-payload event-payload-get " pa pn l add-builtin-names
-        "event-payload-set event-timestamp expansion-frame-call-site " pa pn l add-builtin-names
-        "expansion-frame-definition-origin expansion-frame-kind " pa pn l add-builtin-names
-        "expansion-frame-name gensym identifier? int>string lexeme list-append " pa pn l add-builtin-names
-        "list-clear list-clone list-contains? list-deep-clone list-empty? " pa pn l add-builtin-names
-        "list-extend list-find list-get list-insert list-last list-length list-new " pa pn l add-builtin-names
-        "list-peek-front list-pop list-pop-front list-push-front list-remove " pa pn l add-builtin-names
-        "list-reverse list-set list-slice list>syntax map-clear map-clone " pa pn l add-builtin-names
-        "map-delete map-empty? map-get map-has? map-keys map-length map-merge " pa pn l add-builtin-names
-        "map-new map-set map-values nil nil? repr source-cursor-eof? " pa pn l add-builtin-names
-        "source-cursor-new source-cursor-peek source-cursor-pos source-cursor-read " pa pn l add-builtin-names
-        "source-cursor-set-pos source-cursor-slice source-cursor-span " pa pn l add-builtin-names
-        "source-origin-end source-origin-end-column source-origin-end-line " pa pn l add-builtin-names
-        "source-origin-path source-origin-start source-origin-start-column " pa pn l add-builtin-names
-        "source-origin-start-line static-assert string-append string-contains? " pa pn l add-builtin-names
-        "string-ends-with? string-equal? string-join string-length string-lower " pa pn l add-builtin-names
-        "string-replace string-split string-starts-with? string-strip string-upper " pa pn l add-builtin-names
-        "string-utf8-length syntax-concat syntax-get syntax-length syntax-slice " pa pn l add-builtin-names
-        "syntax>list token-column token-expansion-chain token-from-origin " pa pn l add-builtin-names
-        "token-lexeme token-line token-origin token-slice token-with-lexeme token? " pa pn l add-builtin-names
-        "try-string>int " pa pn l add-builtin-names
+        "ct-parser-error ct-parser-error-at ct-diagnostic-raise _meta-runtime-source CT " pa pn l add-builtin-names
+        ct-effects over +
+        let p e in
+            while p e < do
+                p e over - 0 ' ' find-byte
+                let n in
+                    p n ct-builtin-id if p n pa pn l add-builtin-name end
+                end
+                while p u8@ '\n' != do 1 p+! end
+                1 p+!
+            end
+        end
     end
 end
 
@@ -3471,16 +3376,21 @@ word add-builtin-names
                     while ta j + u8@ 32 != do
                         1 j+!
                     end
-                    ta i + j i -
-                    let na nn in
-                        na nn pa pn starts_with? if
-                            na nn defined-name? not if
-                                l na nn ct-str sorted-insert
-                            end
-                        end
-                    end
+                    ta i + j i - pa pn l add-builtin-name
                     j 1 + i!
                 end
+            end
+        end
+    end
+end
+
+# The name into the list, when it starts with the prefix and no definition has it.
+[*, addr:ptr, n:int, prefix-addr:ptr, prefix-n:int | list:CtList] -> [*]
+word add-builtin-name
+    let a n pa pn l in
+        a n pa pn starts_with? if
+            a n defined-name? not if
+                l a n ct-str sorted-insert
             end
         end
     end
@@ -3530,7 +3440,7 @@ word b-def-exists
     "name" cpop-def-text
     let a n in
         n 0 == if
-            "ct-definition-exists?: definition name must not be empty" fail-tok
+            "ct-def-exists?: definition name must not be empty" fail-tok
         end
         a n find-name 0 != a n ct-builtin-id 0 != or a n pack-owned? or
         a n "CT" s= or cpush-int
@@ -3702,7 +3612,7 @@ word map-lookup
     end
 end
 
-[* | bool] -> [*]
+[*] -> [*]
 word b-macro-get
     cpop-target
     let e:Entry in
@@ -3730,7 +3640,7 @@ end
 # ct_store.sl's maps are read for each token).
 [*] -> [*]
 word b-macro-metadata
-    cpop map-key-check 0 cpop-target
+    cpop map-key-check cpop-target
     let kk kp e:Entry in
         e and-if e macro-entry? end if e.asmtext@ else 0 end
         dup if kk kp map-find-value else drop 7 0 0 end
@@ -3760,7 +3670,7 @@ end
 # they are (ct_store.sl keeps hundreds: they are not copied for each).
 [*] -> [*]
 word b-macro-metadata-set
-    cpop cpop map-key-check 0 cpop-target
+    cpop cpop map-key-check cpop-target
     let vk vp kk kp e:Entry in
         e and-if e macro-entry? end not if 0 cpush-int ret end
         vk vp "ct-macro-metadata-set" metadata-holds
@@ -3825,7 +3735,7 @@ word macro-redefine
     pl-off @ pl-off 1 ! >r macro-redefine-read r> pl-off swap !
 end
 
-[* | int] -> [*]
+[*] -> [*]
 word b-macro-set
     cpop
     over 8 != if
@@ -3836,17 +3746,7 @@ word b-macro-set
             s tb-take str-text fail-tok
         end
     end
-    nip swap
-    if
-        11 cpop-kind
-    else
-        # (by name: only a sole candidate no language pack owns)
-        "name" cpop-def-text over over def-count 1 != if
-            2drop 0
-        else
-            find-name dup if dup own-of @ 0 > if drop 0 end end
-        end
-    end
+    nip cpop-target
     let pm e:Entry in
         e 0 == if
             0 cpush-int ret
@@ -3856,9 +3756,9 @@ word b-macro-set
         end
         pm "metadata" map-lookup if
             over 8 != if
-                "ct-macro-set-by-name: the metadata is not a map" fail-tok
+                "ct-macro-set: the metadata is not a map" fail-tok
             end
-            over over "ct-macro-set-by-name" metadata-holds
+            over over "ct-macro-set" metadata-holds
             deep-copy nip e.asmtext.addr ev-keep-cell e.asmtext!
         else
             drop drop
@@ -3869,10 +3769,10 @@ word b-macro-set
             hp hb or if
                 e ct-held-entry
                 hp pk 2 != and if
-                    "ct-macro-set-by-name: the parameters are not a list" fail-tok
+                    "ct-macro-set: the parameters are not a list" fail-tok
                 end
                 hb bk 4 != and if
-                    "ct-macro-set-by-name: the body is not Syntax" fail-tok
+                    "ct-macro-set: the body is not Syntax" fail-tok
                 end
                 e
                 hp if
@@ -3888,29 +3788,6 @@ word b-macro-set
                 macro-redefine
             end
         end
-        1 cpush-int
-    end
-end
-
-# Name body (popped): a word's body set: its compile-time code now, and a new
-# definition of it (of its priority) read next.
-[* | bool] -> [*]
-word b-set-body
-    cpop over 4 != if
-        over ct-tb-n @
-        let k s in
-            "[definition-argument-type] " tb-append tb-top-frame " expects a Syntax body, got " tb-append
-            k kind-text tb-append
-            s tb-take str-text fail
-        end
-    end
-    nip swap cpop-target
-    let body e in
-        e 0 == if
-            0 cpush-int ret
-        end
-        e ct-held-entry
-        e body 0 set-body-core
         1 cpush-int
     end
 end
@@ -3942,7 +3819,7 @@ word set-body-core
             e t str-text drop tok-line @ ct-record-at
             e.ct@ t str-text + CtBody.end!
             # (the ops logged when it was read are the old body's:
-            # ct-definition-body reads the new one)
+            # ct-def-body reads the new one)
             e lw-rec 0 Def.logged!
         end
         e.kind@ 6 != if
@@ -3988,26 +3865,12 @@ word md-mod-tokens
     end
 end
 
-[* | bool] -> [*]
-word b-prefer-l2
-    cpop-target
-    dup 0 == if
-        cpush-int ret
-    end
-    dup Entry.flags@ 8 bor Entry.flags!
-    1 cpush-int
-end
-
-[* | bool] -> [*]
-word b-asm-by-name
-    cpop-target
+# ct-def-asm [* | def:any] -> [* | text:any]: an :asm word's body, nil for others.
+[*] -> [*]
+word b-asm
+    "ct-def-asm" cpop-def
     let e:Entry in
-        e 0 != if
-            e.flags@ 16 band if
-                1 e.asmtext@ cpush 1 cpush-int ret
-            end
-        end
-        7 0 cpush 0 cpush-int
+        e.flags@ 16 band if 1 e.asmtext@ else 7 0 end cpush
     end
 end
 
@@ -4194,7 +4057,7 @@ word body-log-lines
     end
 end
 
-# An op logged, as ct-definition-body gives it.
+# An op logged, as ct-def-body gives it.
 [*, list:CtList | rec:LogOp] -> [*]
 word body-log-op
     let l r:LogOp in
@@ -4291,7 +4154,7 @@ word body-log-ops
 end
 
 # A token a body's operations here do not show (control flow, a
-# binding, a const or a macro: the ops ct-definition-body gives for them
+# binding, a const or a macro: the ops ct-def-body gives for them
 # differ).
 [*] -> [* | bool]
 word body-op-unknown?
@@ -4317,22 +4180,19 @@ word body-op-unknown?
 end
 
 # The body's operations: a map of op and data each (for straight bodies)
-[* | bool] -> [*]
-word b-body-by-name-read
-    cpop-target
+[*] -> [*]
+word b-body-read
+    "ct-def-body" cpop-def
     let e:Entry in
-        e 0 == if
-            7 0 cpush 0 cpush-int ret
-        end
         # (the ops logged when it was read: as the parser made them, with the
         # token hooks and rewrites of then)
         e body-log-ops
         dup if
-            2 swap cpush 1 cpush-int ret
+            2 swap cpush ret
         end
         drop
         e.ct@ 0 == if
-            7 0 cpush 0 cpush-int ret
+            7 0 cpush ret
         end
         e.ct@ lex-state list-make tok-count @
         let r:CtBody c en l d mf t n tl ops otc in
@@ -4381,26 +4241,26 @@ word b-body-by-name-read
                         >r
                         c en l d mf t n tl lex-leave
                         tok-count otc !
-                        2 r> cpush 1 cpush-int ret
+                        2 r> cpush ret
                     end
                     drop
-                    "ct-definition-body-by-name: control flow, bindings, consts and macros are not taken"
+                    "ct-def-body: control flow, bindings, consts and macros are not taken"
                     fail-tok
                 end
                 ops "word" 1 tok @ tok-len @ ct-str op-push
             again
             c en l d mf t n tl lex-leave
             tok-count otc !
-            2 ops cpush 1 cpush-int
+            2 ops cpush
         end
     end
 end
 
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
-[* | bool] -> [*]
-word b-body-by-name
-    pl-off @ pl-off 1 ! >r b-body-by-name-read r> pl-off swap !
+[*] -> [*]
+word b-body
+    pl-off @ pl-off 1 ! >r b-body-read r> pl-off swap !
 end
 
 # A word that has a built-in of its name: the one that would run now.
@@ -4495,8 +4355,7 @@ end
 [* | id:int] -> [* | depth:int]
 word cand-update-depth
     match
-        [154] => 1 [312] => 1 [155] => 1 [313] => 1 [156] => 0 [314] => 0
-        [326] => 1 [327] => 1 [328] => 1 [329] => 1
+        [154] => 1 [328] => 1 [364] => 1 [361] => 2 [365] => 2
         [_] => -1
     end
 end
@@ -4515,17 +4374,15 @@ word builtin-cand
         ct-sp @ ct-floor @ - Value.size / d <= if id ct-builtin ret end
         ct-sp @ d 1 + Value.size * - val@
         let k v in
-            k 1 == if v str-text find-name elif k 11 == if v else 0 end
+            k 1 == if v str-text find-name elif k 11 == v md-pend-h != and if v else 0 end
         end
         dup 0 == if drop id ct-builtin ret end
-        id is? [154 | 312] if dup macro-state else 0 end ct-ms swap !
+        id 154 == if dup macro-state else 0 end ct-ms swap !
         dup def-record over dup Entry.name@ swap Entry.name_len@ find-name
         let e:Entry before prev in
             id ct-builtin
-            ct-sp @ ct-floor @ - Value.size / 0 > if ct-sp @ Value.size - val@ else 7 0 end
-            let okk okv in
-                okk 0 == okv 0 != and not if ret end
-            end
+            # (ct-macro-set says whether it is one)
+            id 154 == and-if ct-sp @ Value.size - Value.payload@ 0 == end if ret end
             # (the definition the name has now, when the change made one)
             e.seen@ 0 == if
                 e.name@ e.name_len@ find-name dup 0 != if e! else drop end
@@ -5257,7 +5114,7 @@ end
 word b-held?
     match
         [209] => 1 [212] => 1 [237..243] => 1 [256..258] => 1 [260] => 1 [262] => 1 [269] => 1 [271] => 1 [274..277] => 1
-        [314] => 1 [317] => 1 [319] => 1 [335..337] => 1 [340] => 1 [343] => 1 [346] => 1 [401] => 1 [414..416] => 1
+        [335..337] => 1 [340] => 1 [343] => 1 [346] => 1 [401] => 1 [414..416] => 1
         [423..427] => 1 [_] => 0
     end
 end
@@ -5323,7 +5180,6 @@ word ct-builtin
         [63] => 1 b-string-case
         [64] => 1 cpop-kind @ cpush-int
         [65] => b-string-replace
-        [66] => b-lexeme
         [70] => b-list-new
         [71] => b-list-append
         [72] => b-list-get
@@ -5347,7 +5203,7 @@ word ct-builtin
         [88] => b-list-remove
         [89] => b-list-slice
         [99] => 2 cpop-kind list-deep 2 swap cpush
-        [90] => 1 3 cpop-kind @ cpush
+        [90] => b-lexeme
         [91] => b-token-with-lexeme
         [92] => 3 cpop-kind TokenValue.line@ cpush-int
         [93] => cpop drop 3 == cpush-int
@@ -5397,18 +5253,14 @@ word ct-builtin
         [140] => b-map-delete
         [141] => b-map-merge
         [150] => b-def-exists
-        [151] => 1 0 0 ct-str cpush b-def-names
         [152] => b-def-names
-        [153] => 0 b-macro-get
-        [154] => 0 b-macro-set
-        [155] => 0 b-set-body
-        [156] => 0 b-prefer-l2
-        [157] => 0 b-asm-by-name
-        [158] => 0 b-body-by-name
+        [153] => b-macro-get
+        [154] => b-macro-set
+        [157] => b-asm
+        [158] => b-body
         [160] => b-frame-new
         [161] => b-control-set
-        [162] => 1 b-control-get
-        [163] => 0 b-control-get
+        [162] => b-control-get
         [164] => b-add-close-op
         [165] => "ct-control-push" cpop-frame frame-push
         [166] => 8 frame-pop cpush [454] => 8 frame-take cpush [455] => b-block-define [456] => b-modifier-word
@@ -5420,15 +5272,10 @@ word ct-builtin
         [172] => 1 b-override
         [173] => 0 b-override
         [174] => tok-line @ cpush-int
-        [180] => 0 0 b-rw-add
-        [181] => 0 1 b-rw-add
-        [182] => 1 0 b-rw-add
-        [183] => 1 1 b-rw-add
+        [180] => 0 b-rw-add
         [184] => b-rw-remove
-        [185] => 0 b-rw-clear
-        [186] => 1 b-rw-clear
-        [187] => 0 b-rw-list
-        [188] => 1 b-rw-list
+        [185] => b-rw-clear
+        [187] => b-rw-list
         [189] => rw-init rw-loopdet
                  "[rewrite-control-invalid] ct-rewrite-set-loop-detection: enabled must be an integer or boolean"
                  0 cpop-int-as 0 != !
@@ -5451,7 +5298,7 @@ word ct-builtin
         [206] => "enabled" b-rw-get
         [207] => "pipeline" b-rw-get
         [208] => "guard" b-rw-get
-        [209] => 0 b-unregister
+        [209] => b-unregister
         [210] => b-remaining
         [211] => exp-limit @ dup 0 == if drop 256 end cpush-int
         [212] => b-exp-limit
@@ -5464,8 +5311,7 @@ word ct-builtin
         [219] => "ct-lang-register-word" 0 b-lang-adopt
         [220] => b-hook-add
         [221] => b-hook-remove
-        [222] => 1 1 1 b-rw-add-own
-        [223] => 0 1 1 b-rw-add-own
+        [222] => 1 b-rw-add
         [224] => 0 b-lang-list
         [225] => 1 b-lang-list
         [226] => b-lang-set-meta
@@ -5481,11 +5327,8 @@ word ct-builtin
         [236] => rw-hook-changed tok-hook 0 !
         [237] => ct-pre ct-pre-n ct-output-line
         [238] => out-gen out-gen @ 1 + ! ct-pre-n out-pre-floor @ ! ct-pre ct-pre-n "ct-output-set-text-preamble" ct-output-lines
-        [239] => out-gen out-gen @ 1 + ! ct-pre-n out-pre-floor @ !
         [240] => out-gen out-gen @ 1 + ! ct-data-n out-data-floor @ ! ct-data ct-data-n "ct-output-set-data" ct-output-lines
-        [241] => out-gen out-gen @ 1 + ! ct-data-n out-data-floor @ !
         [242] => out-gen out-gen @ 1 + ! ct-bss-n out-bss-floor @ ! bss-set 1 ! ct-bss ct-bss-n "ct-output-set-bss" ct-output-lines
-        [243] => out-gen out-gen @ 1 + ! ct-bss-n out-bss-floor @ ! bss-set 1 !
         [244] => b-syntax-get
         [245] => b-syntax-slice
         [246] => b-collect-until
@@ -5519,8 +5362,7 @@ word ct-builtin
             drop rng-seed
         [267] => b-rng-int
         [268] => b-rng-range
-        [269] => 0 b-clone
-        [270] => 0 b-rename
+        [269] => b-clone
         [271] => b-predeclare
         [272] => b-rec-list [273] => b-rec-get [274] => b-rec-jump [275] => b-rec-resume
         [276] => b-rec-get-limit [277] => b-rec-set-limit
@@ -5528,13 +5370,7 @@ word ct-builtin
         [280] => "category" b-diag-field [281] => "phase" b-diag-field
         [282] => "message" b-diag-field [283] => "primary" b-diag-field
         [284] => "related" b-diag-field [285] => b-register-source
-        [286] => "ct-diagnostic-error" cpop-string-for
-                 ct-tb-n @
-                 let m s in
-                     "[ct-diagnostic-raised] " tb-append m str-text tb-append
-                     s tb-take str-text fail
-                 end
-        [287] => "ct-diagnostic-error-at" b-error-at [288] => "ct-parser-error-at" b-error-at
+        [288] => b-error-at
         [289] => b-diag-warning [290] => b-diag-note [291] => b-diag-list
         [292] => b-diag-raise [293] => b-diag-new
         [295] => b-token-origin [296] => b-token-from-origin [297] => b-token-slice
@@ -5551,17 +5387,8 @@ word ct-builtin
         [308] => "call-site" "expansion-frame-call-site" b-frame-field
         [309] => "definition-origin" "expansion-frame-definition-origin" b-frame-field
         [310] => b-cursor-span
-        [311] => 1 b-macro-get [312] => 1 b-macro-set [313] => 1 b-set-body
-        [314] => 1 b-prefer-l2 [315] => 1 b-asm-by-name [316] => 1 b-body-by-name
-        [317] => 1 b-clone [318] => 1 b-rename [319] => 1 b-unregister
-        [320] => 1 b-def-get [321] => 0 b-def-get [322] => 1 b-def-source [323] => 0 b-def-source
-        [324] => "ct-definition-set-priority" 1 b-def-set-priority
-        [325] => "ct-definition-set-priority-by-name" 0 b-def-set-priority
-        [326] => "ct-definition-set-flags" 1 b-def-set-flags
-        [327] => "ct-definition-set-flags-by-name" 0 b-def-set-flags
-        [328] => "ct-definition-set-asm" 1 b-def-set-asm
-        [329] => "ct-definition-set-asm-by-name" 0 b-def-set-asm
-        [330] => b-def-candidates [331] => b-def-effect [332] => b-def-set-effect
+        [320] => b-def-find [322] => b-def-source [328] => b-def-set-asm
+        [330] => b-def-candidates
         [333] => b-checkpoint [334] => b-restore [335] => b-session-begin
         [336] => b-session-commit [337] => b-session-rollback [338] => b-parser-slice
         [339] => b-parser-tail [340] => b-unregister-opener [341] => b-macro-context

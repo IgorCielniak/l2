@@ -275,8 +275,8 @@ compile-only
 word __sa-add
     let d suffix code effect doc in
         d "names" __sa-get d "w" __sa-get suffix string-append let names w in
-            w effect names __sa-fill ct-definition-set-kinds drop
-            w doc ct-definition-set-doc
+            w effect names __sa-fill ct-def-set-kinds drop
+            w doc ct-def-set-doc
             d "out" __sa-get "inline word " w string-append " " string-append code names __sa-fill string-append " end\n" string-append list-append drop
         end
     end
@@ -442,9 +442,9 @@ word _soa-field
         rest "+!" string-ends-with? rest "-!" string-ends-with? or if
             rest -2 -1 string-slice let sign in
             soa rest 0 -2 string-slice string-append let f in
-                f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and "soa-pair:" f string-append "!" string-append ct-store-has? not and if
+                f "@" string-append ct-def-exists? f "!" string-append ct-def-exists? and "soa-pair:" f string-append "!" string-append ct-store-has? not and if
                     "dup " name string-append " swap " string-append f string-append "@ rot " string-append
-                    "soa-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f" sign string-append else sign end " " string-append string-append
+                    "soa-float:" f string-append ct-store-has? "f+" ct-def-exists? and if "f" sign string-append else sign end " " string-append string-append
                     name string-append " -rot " string-append f string-append "!" string-append
                     " " string-split list-new let ts new in
                         ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
@@ -458,10 +458,10 @@ word _soa-field
         soa rest string-append let w in
             # (a word of a field, not the Soa's `len` or `push`)
             soa "." string-append rest "." string-split 1 list-get "@" "" string-replace "!" "" string-replace "[]" "" string-replace string-append
-            ".data" string-append ct-definition-exists? w ct-definition-exists? and not if
+            ".data" string-append ct-def-exists? w ct-def-exists? and not if
                 "'" name string-append "' is a " string-append soa string-append ": it has no field word '" string-append w string-append "'" string-append
                 # (its own words are not the name's)
-                w ct-definition-exists? if " (write `" string-append name string-append " " string-append w string-append "`)" string-append end
+                w ct-def-exists? if " (write `" string-append name string-append " " string-append w string-append "`)" string-append end
                 at __sa-fail
             end
             name " " string-append rest "soa-pair:" w string-append ct-store-has? __sa-under string-append " " string-append w string-append

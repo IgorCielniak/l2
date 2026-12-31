@@ -28,7 +28,7 @@ compile-only
 # (arena.sl's), freed where it is left.
 [*] -> [*]
 word arena-scope
-    "arena_scope_open" ct-definition-exists? not if
+    "arena_scope_open" ct-def-exists? not if
         "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" ct-parser-error
     end
     "arena-scope" ct-control-frame-new "exits" 1 ct-control-set ct-control-push

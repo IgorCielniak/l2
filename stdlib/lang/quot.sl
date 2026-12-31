@@ -196,7 +196,7 @@ word __q-define
     # end's tokens is read after them)
     ct-parser-inject
     # (the seed, until it is made again, does not have the word: there by hand)
-    "ct-parser-inject-end" ct-definition-exists? if ct-parser-inject-end
+    "ct-parser-inject-end" ct-def-exists? if ct-parser-inject-end
     else
         ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
         >r ct-parser-inject r> ct-parser-set-pos drop
@@ -251,7 +251,7 @@ compile-only
 [* | name:any] -> [*]
 word __q-known
     let name in
-        name token-lexeme ct-definition-exists? if ret end
+        name token-lexeme ct-def-exists? if ret end
         "warning" "quotation-capture" "ct_diagnostic" nil
         "'" name token-lexeme string-append "' is no local here: q( NAMES | BODY ) keeps copies of locals; to name what the quotation takes from the stack, write q( let " string-append
         name token-lexeme string-append " in ... end )" string-append

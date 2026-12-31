@@ -52,9 +52,9 @@ word show-tags
             end
         end
     end
-    "w" ct-definition-get-by-name drop "handle" map-get drop ct-tags-of "weight" map-get drop
+    "w" ct-def-find ct-tags-of "weight" map-get drop
     3 == if "weight is the integer 3" ct-diagnostic-note end
-    "tri" ct-definition-get-by-name drop dup "inline?" map-get drop swap "preserve?" map-get drop and
+    "tri" "inline" ct-def-flag? "tri" "preserve" ct-def-flag? and
     if "tri is inline and kept" ct-diagnostic-note end
 end
 compile-only

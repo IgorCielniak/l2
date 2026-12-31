@@ -207,13 +207,13 @@ end
 [*] -> [*]
 word snippets-8
     "ct-output-append-data" "" "\"x: dq 1\" ct-output-append-data 1 puti cr" snip
-    "ct-output-clear-data" "" "ct-output-clear-data 1 puti cr" snip
+    "ct-output-set-data: nothing" "" "list-new ct-output-set-data 1 puti cr" snip
     "ct-output-set-data" "" "list-new \"x: dq 1\" list-append ct-output-set-data 1 puti cr" snip
     "ct-output-append-text-preamble" "" "\"; nothing\" ct-output-append-text-preamble 1 puti cr" snip
-    "ct-output-clear-text-preamble" "" "ct-output-clear-text-preamble 1 puti cr" snip
+    "ct-output-set-text-preamble: nothing" "" "list-new ct-output-set-text-preamble 1 puti cr" snip
     "ct-output-set-text-preamble" "" "list-new ct-output-set-text-preamble 1 puti cr" snip
     "ct-output-append-bss" "" "\"y: resq 1\" ct-output-append-bss 1 puti cr" snip
-    "ct-output-clear-bss" "" "ct-output-clear-bss 1 puti cr" snip
+    "ct-output-set-bss: nothing" "" "list-new ct-output-set-bss 1 puti cr" snip
     "ct-output-set-bss" "" "list-new \"y: resq 1\" list-append ct-output-set-bss 1 puti cr" snip
 end
 
@@ -262,9 +262,9 @@ getter x" "get-x puti cr" snip
 macro one-plus (x) one `$x +` emit ;" "one-plus 41 puti cr" snip
     "macro: const" "const ANSWER 42" "ANSWER puti cr" snip
     "float literals are IEEE bits" "import float.sl" "1.5 2.25 f+ float>int puti cr 0.1 0.2 f< puti cr" snip
-    "ct-definition-prefer-l2-by-name" "
+    "ct-def-set-flag: prefer-l2, by name" "
 word twice dup + end
-" "\"twice\" ct-definition-prefer-l2-by-name puti cr" snip
+" "\"twice\" \"prefer-l2\" 1 ct-def-set-flag \"twice\" \"prefer-l2\" ct-def-flag? puti cr" snip
 end
 
 # Adds the snippets of: more stack words.
@@ -293,11 +293,11 @@ word snippets-13
     "repr" "" "map-new \"k\" list-new 1 list-append nil list-append \"q\\\"\\n\" list-append map-set 2 "
     "\"two\" map-set nil 5 map-set \"é😀\" 1 map-set repr puts cr `a b` repr puts cr" str_cat snip
     "token?" "" "\"zz\" token? puti cr 1 token? puti cr" snip
-    "ct-definition-exists?" "word my-word 1 end" "\"my-word\" ct-definition-exists? puti cr \"no-such-word-xyz\" ct-definition-exists? "
+    "ct-def-exists?" "word my-word 1 end" "\"my-word\" ct-def-exists? puti cr \"no-such-word-xyz\" ct-def-exists? "
     "puti cr" str_cat snip
-    "ct-definition-list-names" "" "ct-definition-list-names dup list-length 100 > puti cr \"list-new\" list-contains? "
+    "ct-def-names: the built-ins" "" "\"\" ct-def-names dup list-length 100 > puti cr \"list-new\" list-contains? "
     "puti cr" str_cat snip
-    "ct-definition-list-names-prefix" "" "\"string-sp\" ct-definition-list-names-prefix repr puts cr" snip
+    "ct-def-names" "" "\"string-sp\" ct-def-names repr puts cr" snip
 end
 
 # Adds the snippets of: lists and maps.
@@ -326,7 +326,7 @@ end
 # Adds the snippets of: tokens, the token stream, and macro records.
 [*] -> [*]
 word snippets-15
-    "lexeme" "" "\"abc\" lexeme puts cr `xy` syntax>list 0 list-get lexeme puts cr" snip
+    "token-lexeme: of a string too" "" "\"abc\" token-lexeme puts cr `xy` syntax>list 0 list-get token-lexeme puts cr" snip
     "token-slice" "" "`größe` syntax>list 0 list-get 1 4 token-slice token-lexeme puts cr" snip
     "ct-parser-tail" "
 word tail-count ct-parser-tail list-length 0 > puti cr ct-parser-tail 0 list-get token-lexeme puts cr end
@@ -342,24 +342,24 @@ word exp \"5\" ct-parser-expected puti cr token-lexeme puts cr
 immediate compile-only
 " "exp 5 drop" snip
     "ct-parser-error-at" "" "\"boom\" 1 1 ct-parser-error-at" snip
-    "ct-macro-get-by-name" "macro pm (a b) `$a $b +` emit ;" "\"pm\" ct-macro-get-by-name puti cr dup \"parameters\" map-get drop repr puts cr dup "
+    "ct-macro-get" "macro pm (a b) `$a $b +` emit ;" "\"pm\" ct-macro-get puti cr dup \"parameters\" map-get drop repr puts cr dup "
     "\"body\" map-get drop syntax-length puti cr \"metadata\" map-get drop repr puts cr " str_cat
-    "\"nope\" ct-macro-get-by-name puti cr nil? puti cr" str_cat snip
+    "\"nope\" ct-macro-get puti cr nil? puti cr" str_cat snip
     "cells>string" "" "8 alloc let p in p 'a' u8! p 1 + 'b' u8! p 2 cells>string dup puts cr string-length puti cr end" snip
     "ct-macro-metadata" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"l\" list-new 1 list-append map-set \"n\" 7 map-set map-set "
-    "ct-macro-set-by-name drop \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop 2 list-append repr puts cr " str_cat
+    "ct-macro-set drop \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop 2 list-append repr puts cr " str_cat
     "\"pm\" \"l\" ct-macro-metadata drop repr puts cr \"pm\" \"none\" ct-macro-metadata puti cr nil? puti cr \"nope\" \"l\" ct-macro-metadata puti cr nil? puti cr" str_cat snip
     "ct-macro-metadata-set" "macro pm (a b) `$a $b +` emit ;" "\"pm\" \"n\" 7 ct-macro-metadata-set puti cr list-new 1 list-append let l in \"pm\" \"l\" l ct-macro-metadata-set puti cr l 2 list-append drop end "
     "\"pm\" \"n\" 8 ct-macro-metadata-set puti cr \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop repr puts cr " str_cat
-    "\"pm\" ct-macro-get-by-name drop \"metadata\" map-get drop repr puts cr \"nope\" \"l\" 1 ct-macro-metadata-set puti cr" str_cat snip
-    "ct-macro-set-by-name" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"doc\" \"adds\" map-set map-set "
-    "ct-macro-set-by-name puti cr \"pm\" ct-macro-get-by-name drop \"metadata\" map-get " str_cat
+    "\"pm\" ct-macro-get drop \"metadata\" map-get drop repr puts cr \"nope\" \"l\" 1 ct-macro-metadata-set puti cr" str_cat snip
+    "ct-macro-set" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"doc\" \"adds\" map-set map-set "
+    "ct-macro-set puti cr \"pm\" ct-macro-get drop \"metadata\" map-get " str_cat
     "drop \"doc\" map-get drop puts cr \"pm\" map-new \"body\" `\\` \\$a \\$b * \\` emit` " str_cat
-    "map-set ct-macro-set-by-name puti cr \"pm\" ct-macro-get-by-name drop \"body\" " str_cat
-    "map-get drop syntax-length puti cr \"nope\" map-new ct-macro-set-by-name puti cr" str_cat snip
-    "ct-macro-set-by-name: the new body expands" "
+    "map-set ct-macro-set puti cr \"pm\" ct-macro-get drop \"body\" " str_cat
+    "map-get drop syntax-length puti cr \"nope\" map-new ct-macro-set puti cr" str_cat snip
+    "ct-macro-set: the new body expands" "
 macro pm (a b) `$a $b +` emit ;
-word fix \"pm\" map-new \"body\" `\\` \\$a \\$b * \\` emit` map-set ct-macro-set-by-name drop end
+word fix \"pm\" map-new \"body\" `\\` \\$a \\$b * \\` emit` map-set ct-macro-set drop end
 immediate compile-only
 " "fix pm 3 4 puti cr" snip
 end
@@ -460,8 +460,7 @@ word snippets-17
     "ct-rng-range: lo above hi" "" "9 5 ct-rng-range puti cr" snip
     "ct-diagnostic-warning" "" "\"careful\" ct-diagnostic-warning 1 puti cr" snip
     "ct-diagnostic-note" "" "\"fyi\" ct-diagnostic-note 2 puti cr" snip
-    "ct-diagnostic-error" "" "\"stop\" ct-diagnostic-error 3 puti cr" snip
-    "ct-diagnostic-error-at" "" "\"stop\" 1 1 ct-diagnostic-error-at" snip
+    "ct-parser-error: in the body" "" "\"stop\" ct-parser-error 3 puti cr" snip
     "event-new" "" "\"my.event\" event-new repr puts cr" snip
     "event-name" "" "\"my.event\" event-new event-name puts cr" snip
     "event-payload" "" "\"e\" event-new \"k\" 5 event-payload-set event-payload repr puts cr" snip
@@ -514,9 +513,9 @@ macro probe_macro `inspect_next frame_target` emit ;
     "token-expansion-chain: plain token" "" "\"x\" \"<p>\" ct-tokenizer-run 0 list-get token-expansion-chain list-length puti cr" snip
     "expansion-frame-kind" frame-prelude "
 word frame_setup
-  \"frame_rule\" list-new \"frame_trigger\" list-append
+  list-new \"frame_trigger\" list-append
   list-new \"inspect_next\" list-append \"frame_target\" list-append
-  ct-rewrite-add-grammar-named drop
+  \"grammar\" \"frame_rule\" ct-rewrite-add drop
 end
 compile-time frame_setup
 " str_cat "frame_trigger drop" snip
@@ -591,53 +590,52 @@ word w9 9 end
 word own9 \"p9\" ct-lang-create drop \"p9\" ct-lang-activate drop \"p9\" \"w9\" ct-lang-register-word puti cr end
 immediate compile-only
 " "own9 w9 puti cr" snip
-    "ct-definition-set-effect" "word two 1 2 end" "\"two\" 0 2 ct-definition-set-effect puti cr \"nope\" 1 1 ct-definition-set-effect "
-    "puti cr" str_cat snip
-    "ct-definition-effect" "word three 1 2 3 end" "\"three\" 0 3 ct-definition-set-effect drop \"three\" ct-definition-effect puti cr "
-    "puti cr puti cr \"nope\" ct-definition-effect puti cr nil? puti cr nil? puti cr" str_cat snip
-    "ct-definition-set-rstack-effect" "word push1 >r end" "\"push1\" 0 1 ct-definition-set-rstack-effect puti cr "
-    "\"nope\" 1 1 ct-definition-set-rstack-effect puti cr \"push1\" nil 1 ct-definition-set-rstack-effect puti cr" str_cat snip
+    "ct-def-set-effect: by name" "word two 1 2 end" "\"two\" 0 2 ct-def-set-effect \"two\" ct-def-effect puti cr puti cr" snip
+    "ct-def-set-effect: no such word" "" "\"nope\" 1 1 ct-def-set-effect" snip
+    "ct-def-effect: by name" "word three 1 2 3 end" "\"three\" 0 3 ct-def-set-effect \"three\" ct-def-effect puti cr puti cr" snip
+    "ct-def-set-rstack-effect" "word push1 >r end" "\"push1\" 0 1 ct-def-set-rstack-effect \"push1\" nil 1 ct-def-set-rstack-effect 1 puti cr" snip
+    "ct-def-set-rstack-effect: no such word" "" "\"nope\" 1 1 ct-def-set-rstack-effect" snip
 end
 
 # Adds the snippets of: the rewrite engine (handles are compared by use, not printed).
 [*] -> [*]
 word snippets-21
-    "ct-rewrite-add-reader" "
-word setup list-new \"sq\" list-append list-new \"dup\" list-append \"*\" list-append ct-rewrite-add-reader drop end
+    "ct-rewrite-add" "
+word setup list-new \"sq\" list-append list-new \"dup\" list-append \"*\" list-append \"reader\" nil ct-rewrite-add drop end
 immediate compile-only
 " "setup 7 sq puti cr" snip
-    "ct-rewrite-add-reader-named" "
-word setup \"dbl\" list-new \"dbl\" list-append list-new \"2\" list-append \"*\" list-append ct-rewrite-add-reader-named drop end
+    "ct-rewrite-add: a named one" "
+word setup list-new \"dbl\" list-append list-new \"2\" list-append \"*\" list-append \"reader\" \"dbl\" ct-rewrite-add drop end
 immediate compile-only
 " "setup 21 dbl puti cr" snip
-    "ct-rewrite-add-grammar" "
+    "ct-rewrite-add: grammar" "
 word setup list-new \"$a\" list-append \"plus\" list-append \"$b\" list-append
-  list-new \"$a\" list-append \"$b\" list-append \"+\" list-append ct-rewrite-add-grammar drop end
+  list-new \"$a\" list-append \"$b\" list-append \"+\" list-append \"grammar\" nil ct-rewrite-add drop end
 immediate compile-only
 " "setup 2 plus 3 puti cr" snip
-    "ct-rewrite-add-grammar-named" "
-word setup \"swapper\" list-new \"$*xs\" list-append \"rev!\" list-append list-new \"$*xs\" list-append \"swap\" list-append
-  ct-rewrite-add-grammar-named drop end
+    "ct-rewrite-add: a named one of grammar" "
+word setup list-new \"$*xs\" list-append \"rev!\" list-append list-new \"$*xs\" list-append \"swap\" list-append
+  \"grammar\" \"swapper\" ct-rewrite-add drop end
 immediate compile-only
 " "setup 1 2 rev! - puti cr" snip
     "ct-rewrite-run-on-list" "" "\"grammar\" list-new \"$x:int\" list-append \"inc\" list-append list-new \"$x\" "
-    "list-append \"1\" list-append \"+\" list-append ct-rewrite-add-grammar drop " str_cat
+    "list-append \"1\" list-append \"+\" list-append \"grammar\" nil ct-rewrite-add drop " str_cat
     "\"grammar\" list-new \"5\" list-append \"inc\" list-append \"a\" list-append " str_cat
     "ct-rewrite-run-on-list list-length puti cr repr puts cr" str_cat snip
-    "ct-rewrite-dry-run" "" "\"reader\" list-new \"x\" list-append list-new \"y\" list-append "
-    "ct-rewrite-add-reader-named drop \"reader\" list-new \"x\" list-append \"x\" " str_cat
+    "ct-rewrite-dry-run" "" "list-new \"x\" list-append list-new \"y\" list-append "
+    "\"reader\" \"reader\" ct-rewrite-add drop \"reader\" list-new \"x\" list-append \"x\" " str_cat
     "list-append 1 ct-rewrite-dry-run 0 list-get dup \"rule\" map-get drop puts cr " str_cat
     "\"after\" map-get drop repr puts cr repr puts cr" str_cat snip
-    "ct-rewrite-remove" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader dup "
+    "ct-rewrite-remove" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add dup "
     "ct-rewrite-remove puti cr ct-rewrite-remove puti cr" str_cat snip
-    "ct-rewrite-clear-reader" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader drop "
-    "ct-rewrite-clear-reader puti cr ct-rewrite-clear-reader puti cr" str_cat snip
-    "ct-rewrite-clear-grammar" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-grammar drop "
-    "ct-rewrite-clear-grammar puti cr" str_cat snip
-    "ct-rewrite-list-reader" "" "\"n1\" list-new \"q\" list-append list-new \"r\" list-append "
-    "ct-rewrite-add-reader-named drop ct-rewrite-list-reader dup list-length puti cr " str_cat
+    "ct-rewrite-clear" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add drop "
+    "\"reader\" ct-rewrite-clear puti cr \"reader\" ct-rewrite-clear puti cr" str_cat snip
+    "ct-rewrite-clear: grammar" "" "list-new \"q\" list-append list-new \"r\" list-append \"grammar\" nil ct-rewrite-add drop "
+    "\"grammar\" ct-rewrite-clear puti cr" str_cat snip
+    "ct-rewrite-list" "" "list-new \"q\" list-append list-new \"r\" list-append "
+    "\"reader\" \"n1\" ct-rewrite-add drop \"reader\" ct-rewrite-list dup list-length puti cr " str_cat
     "0 list-get \"name\" map-get drop puts cr" str_cat snip
-    "ct-rewrite-list-grammar" "" "ct-rewrite-list-grammar list-length puti cr" snip
+    "ct-rewrite-list: grammar" "" "\"grammar\" ct-rewrite-list list-length puti cr" snip
     "ct-rewrite-set-loop-detection" "" "0 ct-rewrite-set-loop-detection ct-rewrite-loop-detection? puti cr 1 "
     "ct-rewrite-set-loop-detection ct-rewrite-loop-detection? puti cr" str_cat snip
     "ct-rewrite-loop-detection?" "" "ct-rewrite-loop-detection? puti cr" snip
@@ -654,51 +652,51 @@ immediate compile-only
     "ct-rewrite-scope-pop puti cr \"reader\" ct-rewrite-list-active-pipelines repr puts " str_cat
     "cr" str_cat snip
     "ct-rewrite-scope-pop" "" "ct-rewrite-scope-pop puti cr" snip
-    "ct-rewrite-rule-set-priority" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader dup 5 "
+    "ct-rewrite-rule-set-priority" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add dup 5 "
     "ct-rewrite-rule-set-priority puti cr ct-rewrite-rule-get-priority puti cr puti " str_cat
     "cr" str_cat snip
     "ct-rewrite-rule-get-priority" "" "\"reader\" \"nope\" ct-rewrite-rule-get-priority puti cr nil? puti cr" snip
-    "ct-rewrite-rule-set-enabled" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader dup 0 "
+    "ct-rewrite-rule-set-enabled" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add dup 0 "
     "ct-rewrite-rule-set-enabled puti cr ct-rewrite-rule-get-enabled puti cr puti cr" str_cat snip
-    "ct-rewrite-rule-get-enabled" "" "\"r1\" list-new \"q\" list-append list-new \"r\" list-append "
-    "ct-rewrite-add-reader-named drop \"reader\" \"r1\" ct-rewrite-rule-get-enabled puti " str_cat
+    "ct-rewrite-rule-get-enabled" "" "list-new \"q\" list-append list-new \"r\" list-append "
+    "\"reader\" \"r1\" ct-rewrite-add drop \"reader\" \"r1\" ct-rewrite-rule-get-enabled puti " str_cat
     "cr puti cr" str_cat snip
-    "ct-rewrite-rule-set-pipeline" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader dup "
+    "ct-rewrite-rule-set-pipeline" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add dup "
     "\"side\" ct-rewrite-rule-set-pipeline puti cr ct-rewrite-rule-get-pipeline puti cr " str_cat
     "puts cr" str_cat snip
-    "ct-rewrite-rule-get-pipeline" "" "\"r2\" list-new \"q\" list-append list-new \"r\" list-append "
-    "ct-rewrite-add-reader-named drop \"reader\" \"r2\" ct-rewrite-rule-get-pipeline puti " str_cat
+    "ct-rewrite-rule-get-pipeline" "" "list-new \"q\" list-append list-new \"r\" list-append "
+    "\"reader\" \"r2\" ct-rewrite-add drop \"reader\" \"r2\" ct-rewrite-rule-get-pipeline puti " str_cat
     "cr puts cr" str_cat snip
     "ct-rewrite-rule-set-guard" "
 word never drop 0 end
 compile-only
-word setup list-new \"sq\" list-append list-new \"dup\" list-append \"*\" list-append ct-rewrite-add-reader
+word setup list-new \"sq\" list-append list-new \"dup\" list-append \"*\" list-append \"reader\" nil ct-rewrite-add
   \"never\" ct-rewrite-rule-set-guard drop
-  list-new \"sq\" list-append list-new \"1\" list-append \"+\" list-append ct-rewrite-add-reader drop end
+  list-new \"sq\" list-append list-new \"1\" list-append \"+\" list-append \"reader\" nil ct-rewrite-add drop end
 immediate compile-only
 " "setup 7 sq puti cr" snip
-    "ct-rewrite-rule-get-guard" "" "list-new \"q\" list-append list-new \"r\" list-append ct-rewrite-add-reader dup \"g\" "
+    "ct-rewrite-rule-get-guard" "" "list-new \"q\" list-append list-new \"r\" list-append \"reader\" nil ct-rewrite-add dup \"g\" "
     "ct-rewrite-rule-set-guard drop ct-rewrite-rule-get-guard puti cr puts cr" str_cat snip
     "rewrites: a loop is detected" "
-word setup list-new \"a\" list-append list-new \"b\" list-append ct-rewrite-add-grammar drop
-  list-new \"b\" list-append list-new \"a\" list-append ct-rewrite-add-grammar drop end
+word setup list-new \"a\" list-append list-new \"b\" list-append \"grammar\" nil ct-rewrite-add drop
+  list-new \"b\" list-append list-new \"a\" list-append \"grammar\" nil ct-rewrite-add drop end
 immediate compile-only
 " "setup a" snip
     "rewrites: the step budget" "
 word setup 3 ct-rewrite-set-max-steps 0 ct-rewrite-set-loop-detection
-  list-new \"grow\" list-append list-new \"grow\" list-append \"x\" list-append ct-rewrite-add-reader drop end
+  list-new \"grow\" list-append list-new \"grow\" list-append \"x\" list-append \"reader\" nil ct-rewrite-add drop end
 immediate compile-only
 " "setup grow" snip
-    "ct-lang-add-grammar-rewrite-named" "
-word setup \"pk\" ct-lang-create drop \"pk\" \"twice\" list-new \"$v\" list-append \"twice\" list-append
-  list-new \"$v\" list-append \"2\" list-append \"*\" list-append ct-lang-add-grammar-rewrite-named drop end
+    "ct-lang-add-rewrite" "
+word setup \"pk\" ct-lang-create drop \"pk\" list-new \"$v\" list-append \"twice\" list-append
+  list-new \"$v\" list-append \"2\" list-append \"*\" list-append \"grammar\" \"twice\" ct-lang-add-rewrite drop end
 immediate compile-only
 word on \"pk\" ct-lang-activate drop end
 immediate compile-only
 " "setup on 4 twice puti cr" snip
-    "ct-lang-add-reader-rewrite-named" "
-word setup \"pk2\" ct-lang-create drop \"pk2\" \"seven\" list-new \"seven\" list-append list-new \"7\" list-append
-  ct-lang-add-reader-rewrite-named drop \"pk2\" ct-lang-status drop \"reader_rewrites\" map-get drop list-length puti cr end
+    "ct-lang-add-rewrite: reader" "
+word setup \"pk2\" ct-lang-create drop \"pk2\" list-new \"seven\" list-append list-new \"7\" list-append
+  \"reader\" \"seven\" ct-lang-add-rewrite drop \"pk2\" ct-lang-status drop \"reader_rewrites\" map-get drop list-length puti cr end
 immediate compile-only
 " "setup" snip
     "ct-lang-active?" "" "\"pa\" ct-lang-create drop \"pa\" ct-lang-active? puti cr \"pa\" ct-lang-activate drop "
@@ -764,7 +762,7 @@ immediate compile-only
     "ct-lang-unregister-resource" "
 word gone 1 end
 word setup \"ur\" ct-lang-create drop \"ur\" ct-lang-activate drop \"ur\" \"gone\" ct-lang-register-word drop
-  \"ur\" \"gone\" ct-lang-unregister-resource puti cr \"gone\" ct-definition-exists? puti cr end
+  \"ur\" \"gone\" ct-lang-unregister-resource puti cr \"gone\" ct-def-exists? puti cr end
 immediate compile-only
 " "setup" snip
     "ct-lang-remove" "" "\"rm\" ct-lang-create drop \"rm\" ct-lang-remove puti cr \"rm\" ct-lang-remove puti cr "
@@ -876,81 +874,55 @@ end
 # Adds the snippets of: definitions: records, bodies and changes (handles compared by use).
 [*] -> [*]
 word snippets-28
-    "ct-definition-get-by-name" "word dw 1 2 + end" "\"dw\" ct-definition-get-by-name puti cr dup \"name\" map-get drop puts cr dup "
-    "\"kind\" map-get drop puts cr dup \"priority\" map-get drop puti cr \"compile-only?\" " str_cat
-    "map-get drop puti cr \"nope\" ct-definition-get-by-name puti cr nil? puti cr" str_cat snip
-    "ct-definition-get" "word dg 1 end" "\"dg\" ct-definition-get-by-name drop \"handle\" map-get drop ct-definition-get puti "
-    "cr \"name\" map-get drop puts cr" str_cat snip
-    "ct-definition-candidates" "word dc 1 end" "\"dc\" ct-definition-candidates dup list-length puti cr 0 list-get \"name\" map-get "
-    "drop puts cr \"zzz\" ct-definition-candidates list-length puti cr" str_cat snip
-    "ct-definition-body-by-name" "word db 5 dup + end" "\"db\" ct-definition-body-by-name puti cr dup list-length puti cr 0 list-get dup "
-    "\"op\" map-get drop puts cr \"data\" map-get drop puti cr" str_cat snip
-    "ct-definition-body" "word db2 7 end" "\"db2\" ct-definition-get-by-name drop \"handle\" map-get drop ct-definition-body "
-    "puti cr 0 list-get \"data\" map-get drop puti cr" str_cat snip
-    "ct-definition-asm-by-name" ":asm da { nop } ;" "\"da\" ct-definition-asm-by-name puti cr string-strip puts cr \"dup\" "
-    "ct-definition-asm-by-name puti cr drop" str_cat snip
-    "ct-definition-asm" ":asm da2 { nop } ;" "\"da2\" ct-definition-get-by-name drop \"handle\" map-get drop ct-definition-asm "
-    "puti cr string-strip puts cr" str_cat snip
-    "ct-definition-source-by-name" "word ds 1 2 + end" "\"ds\" ct-definition-source-by-name puti cr puts cr" snip
-    "ct-definition-source" "word ds2 3 end" "\"ds2\" ct-definition-get-by-name drop \"handle\" map-get drop ct-definition-source "
-    "puti cr puts cr" str_cat snip
-    "ct-definition-set-priority-by-name" "word dp 1 end" "\"dp\" 9 ct-definition-set-priority-by-name puti cr \"dp\" ct-definition-get-by-name "
-    "drop \"priority\" map-get drop puti cr" str_cat snip
-    "ct-definition-set-priority" "word dp2 1 end" "\"dp2\" ct-definition-get-by-name drop \"handle\" map-get drop 4 "
-    "ct-definition-set-priority puti cr \"nope\" 1 ct-definition-set-priority-by-name " str_cat
-    "puti cr" str_cat snip
-    "ct-definition-set-flags-by-name" "word df 1 end" "\"df\" map-new \"inline\" 1 map-set ct-definition-set-flags-by-name puti cr \"df\" "
-    "ct-definition-get-by-name drop \"inline?\" map-get drop puti cr" str_cat snip
-    "ct-definition-set-flags" "word df2 1 end" "\"df2\" ct-definition-get-by-name drop \"handle\" map-get drop map-new \"bogus\" 1 "
-    "map-set ct-definition-set-flags" str_cat snip
-    "ct-definition-set-asm-by-name" ":asm sa { nop } ;" "\"sa\" \"mov rax, rax\" ct-definition-set-asm-by-name puti cr \"sa\" "
-    "ct-definition-asm-by-name drop puts cr" str_cat snip
-    "ct-definition-set-asm" "word notasm 1 end" "\"notasm\" ct-definition-get-by-name drop \"handle\" map-get drop \"nop\" "
-    "ct-definition-set-asm" str_cat snip
-    "ct-definition-set-body-by-name" "
+    "ct-def-find" "word dw 1 2 + end" "\"dw\" ct-def-find nil? puti cr \"dw\" ct-def-find ct-def-find \"dw\" ct-def-find == puti cr "
+    "\"nope\" ct-def-find nil? puti cr" str_cat snip
+    "ct-def-find: one that is gone" "word dw 1 end" "\"dw\" ct-def-find dup ct-def-unregister ct-def-find nil? puti cr" snip
+    "ct-def-name: no such word" "" "\"nope\" ct-def-name" snip
+    "ct-def-candidates" "word dc 1 2 + end" "\"dc\" ct-def-candidates dup list-length puti cr 0 list-get dup \"name\" map-get "
+    "drop puts cr dup \"kind\" map-get drop puts cr dup \"priority\" map-get drop puti cr \"compile-only?\" map-get drop puti cr " str_cat
+    "\"zzz\" ct-def-candidates list-length puti cr" str_cat snip
+    "ct-def-names: all" "word dn-one 1 end word dn-two 2 end" "\"dn-\" ct-def-names repr puts cr \"\" ct-def-names list-length 300 > puti cr" snip
+    "ct-def-body" "word db 5 dup + end" "\"db\" ct-def-body dup list-length puti cr 0 list-get dup "
+    "\"op\" map-get drop puts cr \"data\" map-get drop puti cr \"db\" ct-def-find ct-def-body list-length puti cr" str_cat snip
+    "ct-def-asm" ":asm da { nop } ; word db 5 end" "\"da\" ct-def-asm string-strip puts cr \"da\" ct-def-find ct-def-asm string-strip puts cr "
+    "\"db\" ct-def-asm nil? puti cr" str_cat snip
+    "ct-def-source" "word ds 1 2 + end" "\"ds\" ct-def-source puts cr \"ds\" ct-def-find ct-def-source puts cr" snip
+    "ct-def-set-priority: by name" "word dp 1 end" "\"dp\" 9 ct-def-set-priority \"dp\" ct-def-priority puti cr" snip
+    "ct-def-set-flag: by name" "word df 1 end" "\"df\" \"inline\" 1 ct-def-set-flag \"df\" \"inline\" ct-def-flag? puti cr" snip
+    "ct-def-set-flag: no such flag" "word df2 1 end" "\"df2\" \"bogus\" 1 ct-def-set-flag" snip
+    "ct-def-set-asm" ":asm sa { nop } ;" "\"sa\" \"mov rax, rax\" ct-def-set-asm \"sa\" ct-def-asm puts cr" snip
+    "ct-def-set-asm: no :asm word" "word notasm 1 end" "\"notasm\" \"nop\" ct-def-set-asm" snip
+    "ct-def-set-body: by name" "
 word target 1 end
-word fix \"target\" `40 2 +` ct-definition-set-body-by-name drop end
+word fix \"target\" `40 2 +` ct-def-set-body end
 immediate compile-only
 " "fix target puti cr" snip
-    "ct-definition-set-body" "
-word target2 1 end
-word fix2 \"target2\" ct-definition-get-by-name drop \"handle\" map-get drop `3 4 *` ct-definition-set-body puti cr end
-immediate compile-only
-" "fix2 target2 puti cr" snip
-    "ct-definition-rename-by-name" "
+    "ct-def-rename: by name" "
 word old-name 5 end
-word ren \"old-name\" \"new-name\" ct-definition-rename-by-name drop end
-immediate compile-only
-" "\"old-name\" ct-definition-exists? puti cr ren new-name puti cr" snip
-    "ct-definition-rename" "word r1 1 end" "\"r1\" ct-definition-get-by-name drop \"handle\" map-get drop \"r2\" "
-    "ct-definition-rename puti cr \"r2\" ct-definition-exists? puti cr" str_cat snip
-    "ct-definition-clone-by-name" "
+word ren \"old-name\" \"new-name\" ct-def-rename end
+compile-only
+compile-time ren
+" "\"old-name\" ct-def-exists? puti cr new-name puti cr" snip
+    "ct-def-clone" "
 word orig 6 end
-word cl \"orig\" \"copy\" ct-definition-clone-by-name puti cr drop end
+word cl \"orig\" \"copy\" ct-def-clone ct-def-name puts cr end
 immediate compile-only
 " "cl copy orig + puti cr" snip
-    "ct-definition-clone" "word c1 1 end" "\"c1\" ct-definition-get-by-name drop \"handle\" map-get drop \"c2\" "
-    "ct-definition-clone puti cr drop \"c2\" ct-definition-exists? puti cr" str_cat snip
-    "ct-definition-unregister-by-name" "word u1 1 end" "\"u1\" ct-definition-unregister-by-name puti cr \"u1\" ct-definition-exists? puti cr "
-    "\"u1\" ct-definition-unregister-by-name puti cr" str_cat snip
-    "ct-definition-unregister" "word u2 1 end" "\"u2\" ct-definition-get-by-name drop \"handle\" map-get drop "
-    "ct-definition-unregister puti cr \"u2\" ct-definition-exists? puti cr" str_cat snip
-    "ct-definition-prefer-l2" "word pl 1 end" "\"pl\" ct-definition-get-by-name drop \"handle\" map-get drop "
-    "ct-definition-prefer-l2 puti cr \"pl\" ct-definition-get-by-name drop \"prefer-l2?\" " str_cat
-    "map-get drop puti cr" str_cat snip
-    "ct-definition-register-source" "
-word reg \"word made 77 end\" ct-definition-register-source list-length puti cr end
+    "ct-def-unregister" "word u1 1 end" "\"u1\" ct-def-unregister \"u1\" ct-def-exists? puti cr" snip
+    "ct-def-unregister: no such word" "" "\"u1\" ct-def-unregister" snip
+    "ct-def-register-source" "
+word reg \"word made 77 end\" ct-def-register-source list-length puti cr end
 immediate compile-only
 " "reg made puti cr" snip
-    "ct-definition-predeclare-all" "" "ct-definition-predeclare-all 1 puti cr" snip
+    "ct-def-predeclare-all" "" "ct-def-predeclare-all 1 puti cr" snip
     "ct-expansion-set-depth-limit" "" "40 ct-expansion-set-depth-limit ct-expansion-get-depth-limit puti cr" snip
     "ct-expansion-get-depth-limit" "" "0 ct-expansion-set-depth-limit" snip
     "ct-parser-unregister-block-opener" "" "\"blk\" ct-parser-register-block-opener \"blk\" ct-parser-unregister-block-opener 1 "
     "puti cr" str_cat snip
-    "ct-macro-get" "macro mg (a) `$a` emit ;" "\"mg\" ct-definition-get-by-name drop \"handle\" map-get drop ct-macro-get puti cr "
+    "ct-macro-get: by its handle" "macro mg (a) `$a` emit ;" "\"mg\" ct-def-find ct-macro-get puti cr "
     "\"parameters\" map-get drop repr puts cr" str_cat snip
-    "ct-macro-set" "macro ms (a) `$a` emit ;" "\"ms\" ct-definition-get-by-name drop \"handle\" map-get drop map-new \"metadata\" "
-    "map-new \"k\" 1 map-set map-set ct-macro-set puti cr \"ms\" ct-macro-get-by-name " str_cat
+    "ct-macro-set: by its handle" "macro ms (a) `$a` emit ;" "\"ms\" ct-def-find map-new \"metadata\" "
+    "map-new \"k\" 1 map-set map-set ct-macro-set puti cr \"ms\" ct-macro-get " str_cat
     "drop \"metadata\" map-get drop repr puts cr" str_cat snip
     "gensym" "" "\"my-x\" gensym dup \"my_x_\" string-starts-with? puti cr \"my-x\" gensym "
     "string-equal? puti cr" str_cat snip
@@ -961,20 +933,19 @@ end
 # Adds the snippets of: control frames and the control stack.
 [*] -> [*]
 word snippets-29
-    "ct-control-frame-new" "" "\"if\" ct-control-frame-new \"type\" ct-control-get? puts cr" snip
-    "ct-control-set" "" "\"if\" ct-control-frame-new \"k\" 5 ct-control-set \"k\" ct-control-get? puti cr" snip
+    "ct-control-frame-new" "" "\"if\" ct-control-frame-new \"type\" ct-control-get puts cr" snip
+    "ct-control-set" "" "\"if\" ct-control-frame-new \"k\" 5 ct-control-set \"k\" ct-control-get puti cr" snip
     "ct-control-get" "" "\"if\" ct-control-frame-new \"k\" 5 ct-control-set dup \"k\" ct-control-get puti cr "
-    "puti cr \"z\" ct-control-get puti cr nil? puti cr" str_cat snip
-    "ct-control-get?" "" "\"if\" ct-control-frame-new \"z\" ct-control-get? nil? puti cr" snip
+    "\"z\" ct-control-get nil? puti cr" str_cat snip
     "ct-control-add-close-op" "" "\"x\" ct-control-frame-new \"literal\" 5 ct-control-add-close-op \"close_ops\" "
-    "ct-control-get? list-length puti cr" str_cat snip
+    "ct-control-get list-length puti cr" str_cat snip
     "ct-control-push" "" "ct-control-depth \"x\" ct-control-frame-new ct-control-push ct-control-depth swap "
     "- puti cr ct-control-pop drop" str_cat snip
-    "ct-control-pop" "" "\"x\" ct-control-frame-new ct-control-push ct-control-pop \"type\" ct-control-get? "
+    "ct-control-pop" "" "\"x\" ct-control-frame-new ct-control-push ct-control-pop \"type\" ct-control-get "
     "puts cr" str_cat snip
-    "ct-control-peek" "" "\"x\" ct-control-frame-new ct-control-push ct-control-peek \"type\" ct-control-get? "
+    "ct-control-peek" "" "\"x\" ct-control-frame-new ct-control-push ct-control-peek \"type\" ct-control-get "
     "puts cr ct-control-pop drop" str_cat snip
-    "ct-control-take" "" "\"x\" ct-control-frame-new ct-control-push \"x\" \"'x'\" ct-control-take \"type\" ct-control-get? "
+    "ct-control-take" "" "\"x\" ct-control-frame-new ct-control-push \"x\" \"'x'\" ct-control-take \"type\" ct-control-get "
     "puts cr" str_cat snip
     "ct-block-define" "" "`unless branch_zero body jump over label body => label over ;` syntax>list ct-parser-inject "
     "ct-block-define 1 puti cr" str_cat snip
@@ -1049,7 +1020,7 @@ end
 
 # Code pushing w's handle.
 [*] -> [*, addr:ptr | len:int]
-word w-handle "\"w\" ct-definition-get-by-name drop \"handle\" map-get drop " end
+word w-handle "\"w\" ct-def-find " end
 
 # Adds the snippets of: user-defined modifiers and the handle words.
 [*] -> [*]
@@ -1080,12 +1051,12 @@ word snippets-31
         "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
     "ct-parser-local-type" "word lk ct-parser-consume token-lexeme ct-parser-local-type dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
-    "ct-definition-kinds" "[* | n:int] -> [*, n:int | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
+    "ct-def-kinds" "[* | n:int] -> [*, n:int | p:ptr]\nword two 0 end\nword dk \"two\" ct-def-kinds puts end\nimmediate compile-only"
         "dk" snip
-    "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip
-    "ct-definition-doc" "# Two of them,\n# at once.\n[*] -> [*, a:any | b:any]\nword two 1 2 end\nword three 3 end\nword dd \"two\" ct-definition-doc puts \"three\" ct-definition-doc nil? puti cr end\nimmediate compile-only"
+    "ct-def-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-def-set-kinds puti cr" snip
+    "ct-def-doc" "# Two of them,\n# at once.\n[*] -> [*, a:any | b:any]\nword two 1 2 end\nword three 3 end\nword dd \"two\" ct-def-doc puts \"three\" ct-def-doc nil? puti cr end\nimmediate compile-only"
         "dd" snip
-    "ct-definition-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-definition-set-doc \"two\" ct-definition-doc puts cr" snip
+    "ct-def-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-def-set-doc \"two\" ct-def-doc puts cr" snip
     "ct-parser-definition" "word pd ct-parser-definition dup nil? if drop \"top\" end puts cr end\nimmediate compile-only\npd" "pd" snip
     "token-comment: of an origin" "word tco \"new\" ct-parser-consume token-origin token-from-origin token-comment dup nil? if drop \"none\" end puts end\nimmediate compile-only\n# One.\ntco a\n\ntco b" "1 puti cr" snip
     "token-effect" "word te ct-parser-consume dup token-effect dup nil? if drop \"none\" end puts token-comment dup nil? if drop \"none\" end puts end\nimmediate compile-only\n# One.\n[* | a:int  # two\n ] -> [* | int]\nte a\n\nte b" "1 puti cr" snip
@@ -1117,7 +1088,7 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
         "16 alloc let r:Rc in 70001 r.b! r.b@ puti r Rc.b.addr r - puti cr r 16 free end" snip
     "ct-event-current" "word he drop ct-event-current \"event\" map-get drop puts end\nword nc ct-event-current repr puts \"x.y\" \"he\" nil ct-event-subscribe drop \"x.y\" nil ct-event-emit drop end\nimmediate compile-only" "nc 1 puti cr" snip
     "ct-plugin-arg" "word pg ct-plugin-arg nil? puti cr end\nimmediate compile-only" "pg" snip
-    "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
+    "ct-program-add-source" "word pa drop \"pw\" ct-def-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
     "ct-program-at-start" "word pas \"started\" puts end\nword pat \"pas\" ct-program-at-start end\nimmediate compile-only" "pat 1 puti cr" snip
     "ct-program-point-code" "word ppc \"nop\" 0 ct-program-point-code end\nimmediate compile-only" "ppc" snip
     "ct-program-point-blocks" "word ppb ct-program-point-blocks \"asked\" puts end\nimmediate compile-only" "ppb" snip
@@ -1134,21 +1105,21 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-type" "struct Tn field x end\nword tn \"Tn\" ct-program-type \"fields\" map-get drop list-length puti \"Nosuch\" ct-program-type nil? puti cr end\nimmediate compile-only" "tn" snip
     "ct-type-last" "struct Tl field x end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
     "ct-program-events?" "word pe ct-program-events? puti cr end\nimmediate compile-only" "pe" snip
-    "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-own?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-own? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-reached?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-reached? not if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
-    "ct-def-tree" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-tree list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
-    "ct-def-replace" "word pur 1 end\nword pm \"round\" event-payload-get drop 1 == if \"pur\" ct-definition-get-by-name drop \"handle\" map-get drop \"2\" ct-def-replace end end on-event \"program.checked\"" "pur puti cr" snip
-    "ct-def-find-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop \"%int\" ct-def-find-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-made-by" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by nil? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-def-repeats" "word pu 1 2 + 3 * end\nword pw 0 1 2 + 3 * + end\nword pm drop list-new \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop list-append \"pw\" ct-definition-get-by-name drop \"handle\" map-get drop list-append 5 ct-def-repeats dup list-length 1 == if 0 list-get \"places\" map-get drop list-length 2 == else drop 0 end if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu pw + puti cr" snip
-    "ct-def-tokens-effect" "word pu 1 2 + end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop dup ct-def-tree let h t in h t 1 list-get t 2 list-get ct-def-tokens-effect 1 == swap 1 == and if \"yes\" ct-diagnostic-note end end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-own?" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-own? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-reached?" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-reached? not if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-ops" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-tree" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-tree list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-replace" "word pur 1 end\nword pm \"round\" event-payload-get drop 1 == if \"pur\" ct-def-find \"2\" ct-def-replace end end on-event \"program.checked\"" "pur puti cr" snip
+    "ct-def-find-ops" "word pu 1 end\nword pm drop \"pu\" ct-def-find \"%int\" ct-def-find-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-made-by" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-made-by nil? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-repeats" "word pu 1 2 + 3 * end\nword pw 0 1 2 + 3 * + end\nword pm drop list-new \"pu\" ct-def-find list-append \"pw\" ct-def-find list-append 5 ct-def-repeats dup list-length 1 == if 0 list-get \"places\" map-get drop list-length 2 == else drop 0 end if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu pw + puti cr" snip
+    "ct-def-tokens-effect" "word pu 1 2 + end\nword pm drop \"pu\" ct-def-find dup ct-def-tree let h t in h t 1 list-get t 2 list-get ct-def-tokens-effect 1 == swap 1 == and if \"yes\" ct-diagnostic-note end end end on-event \"program.checked\"" "pu puti cr" snip
     "ct-file-words" "word pu 1 end\nword pm drop ct-program-files 0 list-get ct-file-words map-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
-    "ct-source-token" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-source-token \"word\" string-equal? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-source-token" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-source-token \"word\" string-equal? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-lint-define" "word plugin-init \"x\" \"run\" ct-lint-define end compile-only" "1 puti cr" snip
-    "ct-lint-warn" "word pl \"x\" \"heads up\" \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-lint-warn end compile-only\nword pu 1 end" "1 puti cr" snip
+    "ct-lint-warn" "word pl \"x\" \"heads up\" \"pu\" ct-def-find ct-lint-warn end compile-only\nword pu 1 end" "1 puti cr" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

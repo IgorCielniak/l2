@@ -1,5 +1,5 @@
 error[macro-signature-invalid]: macro definitions must be top-level forms
-  --> <ct-definition-register-source>:1:29
+  --> <ct-def-register-source>:1:29
 error[ct-word-unavailable]: unknown word 'nested_missing_word' during compile-time execution
   --> compile_error_handler_bad_source.sl:15:5
      |

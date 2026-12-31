@@ -2811,8 +2811,8 @@ end
 # A handle popped: its entry, -1 for the definition not read yet.
 [*, word-addr:ptr | word-n:int] -> [*, word-addr:ptr, word-n:int | entry:Entry]
 word md-cpop-h
-    11 cpop-kind
-    dup md-pend-h == if drop -1 end
+    0 cslot dup @ 11 == swap Value.payload@ md-pend-h == and if cpop 2drop -1 as Entry ret end
+    2dup cpop-def
 end
 
 # A handle popped by a word that reads the definition: an error for one
@@ -3013,6 +3013,8 @@ end
 word md-flag-bit
     let a n in
         a n def-flag-bit dup if ret end drop
+        # (runs its L2 body at compile time, not the built-in of its name)
+        a n "prefer-l2" s= if 8 ret end
         a n "noinline" s= if 0x40000000 ret end
         a n "noreturn" s= if 0x800000000 ret end
         a n "returns-twice" s= if 0x1000000000 ret end
@@ -3444,8 +3446,8 @@ word md-apply
         let wa wn in
             op match
                 [0] => e v1 v2 md-set-flag
-                [1] => 11 e cpush 0 v1 cpush wa wn 1 b-def-set-priority cpop 2drop
-                [2] => 11 e cpush 1 v1 cpush 1 b-rename cpop 2drop
+                [1] => wa wn e v1 def-set-priority
+                [2] => e v1 str-text def-rename
                 [3] => wa wn e md-word-check e v1 md-set-body
                 [4] => wa wn e md-word-check
                        e md-body-of
@@ -3464,10 +3466,13 @@ word md-apply
                            end
                        end
                 [5] => e v1 k2 v2 md-tag-add
-                [_] => wa wn e md-word-check
+                [_] => wa wn e def-code-check
                        e effect-of
                        dup 0 == if drop effs neffs @ SetEffect.[] neffs neffs @ 1 + ! end
-                       let r:SetEffect in e as int r.key! v1 r.ins! v2 r.outs! end
+                       let r:SetEffect in
+                           r.ins.addr ev-keep-cell r.outs.addr ev-keep-cell
+                           e as int r.key! v1 r.ins! v2 r.outs!
+                       end
             end
         end
     end

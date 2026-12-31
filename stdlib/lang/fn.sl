@@ -17,7 +17,7 @@ compile-only
 # Body elements are tokens (or, for generated code, strings).
 [*, element:any | text:any] -> [* | bool]
 word fn-is?
-	swap lexeme string-equal?
+	swap token-lexeme string-equal?
 end
 compile-only
 
@@ -45,7 +45,7 @@ compile-only
 # word becomes postfix `args... name`.
 [*, fnameTok:any | groups:any] -> [*]
 word call-syntax-emit
-	over token-lexeme ct-macro-get-by-name swap drop if
+	over token-lexeme ct-macro-get swap drop if
 		list-new 2 pick list-append       # fname groups out
 		swap                              # fname out groups
 		begin
@@ -146,7 +146,7 @@ compile-only
 # 0 when it is not an operator.
 [* | token:any] -> [* | precedence:any]
 word fn-op-prec
-	lexeme
+	token-lexeme
 	dup "+" string-equal? if drop 1 exit end
 	dup "-" string-equal? if drop 1 exit end
 	dup "*" string-equal? if drop 2 exit end
@@ -167,7 +167,7 @@ word fn-infix>postfix
 	begin
 		dup list-empty? if drop break end
 		list-pop-front drop            # out ops tokens' tok
-		dup lexeme drop                # elements must be tokens or strings
+		dup token-lexeme drop                # elements must be tokens or strings
 		swap >r                        # out ops tok          (r: tokens')
 		dup "(" fn-is? if
 			list-append r> continue
@@ -769,7 +769,7 @@ compile-only
 
 [*, typeMap:any | tok:any] -> [* | type:any]
 word fn-token-type
-	lexeme
+	token-lexeme
 	dup try-string>int
 	if
 		drop
@@ -834,8 +834,8 @@ compile-only
 [* | stmt:any] -> [*, type:any, name:any | expr:any]
 word fn-parse-let-stmt
 	dup fn-stmt-decl? 0 == if "invalid let statement in fn body" fn-error end
-	dup 1 list-get lexeme
-	over 2 list-get lexeme
+	dup 1 list-get token-lexeme
+	over 2 list-get token-lexeme
 	rot 4 fn-stmt-expr-from
 end
 compile-only
@@ -844,7 +844,7 @@ compile-only
 [* | stmt:any] -> [*, name:any | expr:any]
 word fn-parse-assign-stmt
 	dup fn-stmt-assign? 0 == if "invalid assignment statement in fn body" fn-error end
-	dup 0 list-get lexeme
+	dup 0 list-get token-lexeme
 	swap 2 fn-stmt-expr-from
 end
 compile-only
@@ -1152,10 +1152,10 @@ compile-only
 # anchored at the variable itself; anything else keeps its token.
 [*, out:a, map:b | tok:any] -> [*, out:a | map:b]
 word fn-translate-token
-	dup lexeme try-string>int nip if   # out map tok
+	dup token-lexeme try-string>int nip if   # out map tok
 		swap >r list-append r> exit
 	end
-	over over lexeme map-get if        # out map tok idx
+	over over token-lexeme map-get if        # out map tok idx
 		over swap int>string token-with-lexeme   # out map tok idxTok
 		swap "rpick" token-with-lexeme           # out map idxTok rpickTok
 		>r >r swap r> list-append r> list-append swap
@@ -1346,7 +1346,7 @@ compile-time fn-forms
 # The macro's metadata map (empty when it has none or is not a macro).
 [* | name:any] -> [* | metadata:any]
 word fn-dsl-macro-metadata
-	ct-macro-get-by-name if "metadata" map-get drop else drop map-new end
+	ct-macro-get if "metadata" map-get drop else drop map-new end
 end
 compile-only
 
@@ -1356,7 +1356,7 @@ word fn-dsl-set-metadata
 	>r >r dup fn-dsl-macro-metadata     # name metadata (r: value key)
 	r> r> map-set                       # name metadata'
 	>r map-new "metadata" r> map-set    # name patch
-	ct-macro-set-by-name drop
+	ct-macro-set drop
 end
 compile-only
 
@@ -1679,14 +1679,12 @@ compile-only
 [*] -> [* | map:any]
 word fn-dsl-ct-capabilities
 	map-new
-	"ct_total" "ct-" ct-definition-list-names-prefix list-length map-set
-	"ct_parser" "ct-parser-" ct-definition-list-names-prefix list-length map-set
-	"ct_rewrite" "ct-rewrite-" ct-definition-list-names-prefix list-length map-set
-	"ct_reader" "ct-rewrite-add-reader" ct-definition-list-names-prefix list-length map-set
-	"ct_grammar" "ct-rewrite-add-grammar" ct-definition-list-names-prefix list-length map-set
-	"ct_macro" "ct-macro-" ct-definition-list-names-prefix list-length map-set
-	"ct_rng" "ct-rng-" ct-definition-list-names-prefix list-length map-set
-	"ct_word_introspection" "ct-definition-" ct-definition-list-names-prefix list-length map-set
+	"ct_total" "ct-" ct-def-names list-length map-set
+	"ct_parser" "ct-parser-" ct-def-names list-length map-set
+	"ct_rewrite" "ct-rewrite-" ct-def-names list-length map-set
+	"ct_macro" "ct-macro-" ct-def-names list-length map-set
+	"ct_rng" "ct-rng-" ct-def-names list-length map-set
+	"ct_word_introspection" "ct-def-" ct-def-names list-length map-set
 end
 compile-only
 
@@ -1722,10 +1720,10 @@ compile-only
 # Install (or reinstall) a pack-owned grammar rule on the fn.dsl pipeline.
 [*, name:any, pattern:any | replacement:any] -> [*]
 word fn-dsl-upsert-grammar-rule
-	>r >r
-	dup fn-dsl-drop-owned-rule
-	fn-dsl-lang-name swap r> r>
-	ct-lang-add-grammar-rewrite-named
+	let name pattern replacement in
+		name fn-dsl-drop-owned-rule
+		fn-dsl-lang-name pattern replacement "grammar" name ct-lang-add-rewrite
+	end
 	"fn.dsl" ct-rewrite-rule-set-pipeline drop
 end
 compile-only

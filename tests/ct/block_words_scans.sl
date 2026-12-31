@@ -11,11 +11,11 @@ block-word until after repeat   label next branch_zero begin label done ;
 # compile time: words of a source registered, with blocks of the program's own
 [*] -> [*]
 word reg
-    "word three 0 whilst dup 3 < doing 1 + end puti cr end word two 0 repeat 1 + dup 2 == until puti cr end" ct-definition-register-source drop
+    "word three 0 whilst dup 3 < doing 1 + end puti cr end word two 0 repeat 1 + dup 2 == until puti cr end" ct-def-register-source drop
 end
 compile-only
 compile-time reg
-[*] -> [*] word pre ct-definition-predeclare-all end immediate compile-only
+[*] -> [*] word pre ct-def-predeclare-all end immediate compile-only
 pre
 [*] -> [*]
 word list-it [ 1 2 3 ] let l in l foreach let x in x puti end end cr l arr_free end end

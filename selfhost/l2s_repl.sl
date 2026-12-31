@@ -1160,7 +1160,7 @@ word rp-type
 end
 
 # :doc (the comment lines above the definition, in order) or :effect (the one
-# above it; an extern's C signature; the cells ct-definition-set-effect
+# above it; an extern's C signature; the cells ct-def-set-effect
 # declared).
 [*, word-a:ptr, word-n:int | effect:int] -> [*]
 word rp-doc

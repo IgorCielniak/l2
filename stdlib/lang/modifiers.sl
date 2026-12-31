@@ -162,8 +162,7 @@ word _md-timed-do
 end
 compile-only
 
-# The definitions the word's body names (records of
-# ct-definition-get-by-name), each once, in order.
+# The definitions the word's body names, each once, in order.
 [* | h:any] -> [* | list:any]
 word _md-calls
     ct-def-tokens
@@ -175,7 +174,7 @@ word _md-calls
                 let s in
                     seen s map-has? not if
                         seen s 1 map-set drop
-                        s ct-definition-get-by-name if out swap list-append drop else drop end
+                        s ct-def-find dup nil? if drop else out swap list-append drop end
                     end
                 end
             end
@@ -192,11 +191,10 @@ word _md-leaf-do
     let calls in
         calls list-length for
             calls calls list-length r@ - list-get
-            let rec in
-                rec "kind" map-get drop "l2" string-equal?
-                rec "inline?" map-get drop not and if
+            let d in
+                d ct-def-kind "word" string-equal? d "inline" ct-def-flag? not and if
                     "[definition-modifier-error] a leaf word calls no other word; this one calls '"
-                    rec "name" map-get drop string-append "'" string-append ct-modifier-error
+                    d ct-def-name string-append "'" string-append ct-modifier-error
                 end
             end
         end
@@ -219,18 +217,16 @@ word _md-sys-path
         let calls in
             calls list-length for
                 calls calls list-length r@ - list-get
-                let rec in
-                    rec "name" map-get drop
+                let d in
+                    d ct-def-name
                     let n in
                         n _md-sys-word? if n ret end
                         seen n map-has? not if
                             seen n 1 map-set drop
-                            rec "kind" map-get drop "assembly" string-equal? if
-                                rec "handle" map-get drop ct-definition-asm if
-                                    "syscall" string-contains? if n ret end
-                                else drop end
-                            elif rec "kind" map-get drop "l2" string-equal? if
-                                rec "handle" map-get drop seen _md-sys-path
+                            d ct-def-kind ":asm" string-equal? if
+                                d ct-def-asm dup nil? if drop else "syscall" string-contains? if n ret end end
+                            elif d ct-def-kind "word" string-equal? if
+                                d seen _md-sys-path
                                 dup nil? not if n " -> " string-append swap string-append ret end
                                 drop
                             end

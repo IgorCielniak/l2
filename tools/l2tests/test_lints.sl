@@ -862,7 +862,7 @@ test "a lint with consts and structs"
     "plugins/lint/two-words.sl" "import core/core.sl
 const LIMIT 3
 struct Seen field run int end
-word run drop 16 alloc-it let s:Seen in LIMIT s.run! \"two-words\" s.run@ int>string \"main\" ct-definition-get-by-name drop \"handle\" map-get drop ct-lint-warn end end compile-only
+word run drop 16 alloc-it let s:Seen in LIMIT s.run! \"two-words\" s.run@ int>string \"main\" ct-def-find ct-lint-warn end end compile-only
 word alloc-it 0 swap 3 34 -1 0 mmap end
 word plugin-init \"two-words\" \"run\" ct-lint-define end compile-only
 " write-scratch 2drop

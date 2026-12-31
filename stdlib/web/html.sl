@@ -1086,7 +1086,7 @@ word _html-value
                 else
                     # (an unknown word: the compiler tells of it)
                     names list-length 1 - for i in
-                        names i 1 + list-get dup ct-definition-exists? swap ct-parser-local-kind nil? not or not if ret end
+                        names i 1 + list-get dup ct-def-exists? swap ct-parser-local-kind nil? not or not if ret end
                     end
                     "a { } writes one value, a text or a number, and this leaves something else, or calls what stands later in the file" tok __ht-fail
                 end
@@ -1165,7 +1165,7 @@ word __ht-word
                 s "_page_out in" name _html-words
                 out code list-extend drop
                 s "end end" name _html-words
-                full nil effect 0 -2 string-slice " | page:ptr] -> [*]" __ht-join ct-definition-set-kinds drop
+                full nil effect 0 -2 string-slice " | page:ptr] -> [*]" __ht-join ct-def-set-kinds drop
                 s "all" __ht-get out list-extend drop
             end
         end

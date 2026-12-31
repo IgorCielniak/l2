@@ -59,7 +59,7 @@ compile-only
 [*] -> [*]
 word plugin-init
     ct-plugin-arg dup nil? if drop "" end let mode in
-        "show off cost" " " string-split mode list-contains? not if "-p law=show, -p law=cost or -p law=off" ct-diagnostic-error end
+        "show off cost" " " string-split mode list-contains? not if "-p law=show, -p law=cost or -p law=off" ct-parser-error end
         "law.mode" mode ct-store-set
         mode "cost" string-equal? if "program.parsed" "_law-cost" nil ct-event-subscribe drop end
     end

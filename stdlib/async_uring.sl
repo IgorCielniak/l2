@@ -71,7 +71,7 @@ word __replace
     "ev_sched_run" list-append "close" list-append "hshutdown" list-append
     let names in
         names list-length for i in
-            names i list-get dup "_au_plain_" swap string-append ct-definition-rename-by-name drop
+            names i list-get dup "_au_plain_" swap string-append ct-def-rename
         end
     end
 end

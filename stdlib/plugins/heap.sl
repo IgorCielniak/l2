@@ -1034,7 +1034,7 @@ section .text
 word _hook-cells
     drop
     # (without `not`, which such a program may not have)
-    "_hp_new" ct-definition-exists? if else
+    "_hp_new" ct-def-exists? if else
         "alignb 8\n__l2_hp_hook: resq 1\n__l2_hp_lock: resq 1" ct-output-append-bss
     end
 end

@@ -36,17 +36,33 @@ word cpop-def-text
     end
 end
 
-# The target popped: a definition handle (the flag set) or
-# a name (its definition seen; 0: none).
-[* | bool] -> [* | entry:Entry]
+# The definition a built-in is given, as a handle or by its name (the one the
+# name selects; 0: there is none).
+[*] -> [* | entry:Entry]
 word cpop-target
-    if
-        11 cpop-kind
-        dup md-pend-h == if
-            drop "[definition-modifier-invalid] the definition after the modifier is not read yet (read it in a word ct-modifier-later names)" md-ctx-fail
+    0 cslot @ 1 == if "name" cpop-def-text find-name ret end
+    11 cpop-kind
+    dup md-pend-h == if
+        drop "[definition-modifier-invalid] the definition after the modifier is not read yet (read it in a word ct-modifier-later names)" md-ctx-fail
+    end
+end
+
+# The same for the built-in of that name; a name without a definition is an
+# error.
+[*, word-addr:ptr | word-n:int] -> [* | entry:Entry]
+word cpop-def
+    let wa wn in
+        0 cslot @ 1 == if 0 cslot Value.payload@ str-text else 0 0 end
+        cpop-target
+        let a n e in
+            e if e ret end
+            ct-tb-n @
+            let s in
+                "[definition-unknown] " tb-append wa wn tb-append ": there is no definition '" tb-append
+                a n tb-append "'" tb-append
+                s tb-take str-text fail-tok
+            end
         end
-    else
-        "name" cpop-def-text find-name
     end
 end
 
@@ -218,9 +234,9 @@ word def-origin
             end
         end
         f 0 == if
-            # (a source ct-definition-register-source read: its text's)
+            # (a source ct-def-register-source read: its text's)
             p rs-region dup if
-                "<ct-definition-register-source>" ct-str
+                "<ct-def-register-source>" ct-str
             else
                 # (read from what compile-time code emitted: its keyword's
                 # token's origin)
@@ -262,12 +278,12 @@ word def-origin
 end
 
 [*] -> [* | p:ptr:rax]
-inline :asm rs-regs { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-definition-register-source read
+inline :asm rs-regs { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-def-register-source read
 [*] -> [* | p:ptr:rax]
 inline :asm rs-nregs { lea rax, [rel l2s_vars + 0xee0] } ;      # (ReadText)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
-# A text ct-definition-register-source reads.
+# A text ct-def-register-source reads.
 [*, addr:ptr | n:int] -> [*]
 word rs-region-add
     rs-regs @ 0 == if "rs-regs" grow-table rs-regs swap ! end
@@ -317,7 +333,7 @@ inline :asm sb-pa { lea rax, [rel l2s_vars + 0xfb8] } ;
 [*] -> [* | p:ptr:rax]
 inline :asm sb-pe { lea rax, [rel l2s_vars + 0xfc0] } ;
 
-# start, or 0: the start of the text ct-definition-register-source
+# start, or 0: the start of the text ct-def-register-source
 # read that holds the address.
 [* | addr:ptr] -> [* | start:ptr]
 word rs-region
@@ -351,7 +367,7 @@ word def-kind-text
     end
 end
 
-# The definition's record (as ct-definition-get's).
+# The definition's record (as ct-def-candidates's).
 [* | entry:Entry] -> [* | map:CtMap]
 word def-record
     map-make
@@ -381,14 +397,11 @@ word def-record
     end
 end
 
-# ct-definition-get(-by-name).
-[* | bool] -> [*]
-word b-def-get
+# ct-def-find [* | def:any] -> [* | handle:any]: nil when there is none (any more).
+[*] -> [*]
+word b-def-find
     cpop-target
-    dup 0 == if
-        drop 7 0 cpush 0 cpush-int ret
-    end
-    def-record 8 swap cpush 1 cpush-int
+    dup and-if dup own-of @ -1 != end if 11 swap cpush else drop 7 0 cpush end
 end
 
 [*] -> [* | p:ptr:rax]
@@ -521,7 +534,7 @@ word src-place
 end
 
 # The text the address is in: a file's entry, the start of a text
-# ct-definition-register-source read, or of a cimport's declarations
+# ct-def-register-source read, or of a cimport's declarations
 # (0: none).
 [* | addr:ptr] -> [* | id:ptr]
 word src-region
@@ -608,7 +621,7 @@ word ds-copy
     end
 end
 
-# A body set (ct-definition-set-body): the definition read again from the
+# A body set (ct-def-set-body): the definition read again from the
 # new body keeps its source.
 [* | entry:Entry] -> [*]
 word sbo-add
@@ -717,17 +730,11 @@ word back-token
     end
 end
 
-# ct-definition-source(-by-name).
-[* | bool] -> [*]
+# ct-def-source [* | def:any] -> [* | text:any]: nil for one without a text.
+[*] -> [*]
 word b-def-source
-    cpop-target
-    dup if
-        def-source
-    end
-    dup 0 == if
-        drop 7 0 cpush 0 cpush-int ret
-    end
-    1 swap cpush 1 cpush-int
+    "ct-def-source" cpop-def def-source
+    dup if 1 swap cpush else drop 7 0 cpush end
 end
 
 # The definitions of the name not taken away.
@@ -761,46 +768,27 @@ word def-owned-check
     end
 end
 
-# A setter's target (by name: 0 unless the name has
-# one definition).
-[*, bool | entry:Entry] -> [* | entry:Entry]
-word setter-target
-    let h e:Entry in
-        h not e 0 != and if
-            e.name@ e.name_len@ def-count 1 > if
-                0 ret
-            end
+# The definition has code, whose effect can be said.
+[*, word-addr:ptr, word-n:int | entry:Entry] -> [*]
+word def-code-check
+    let a n e:Entry in
+        e def-has-code? if ret end
+        ct-tb-n @
+        let s in
+            "[definition-argument-invalid] " tb-append a n tb-append ": '" tb-append e.name@ e.name_len@ tb-append
+            "' has no code" tb-append
+            s tb-take str-text fail-tok
         end
-        e
     end
 end
 
-# ct-definition-set-priority(-by-name).
-[*, word-addr:ptr, word-n:int | bool] -> [*]
-word b-def-set-priority
-    let wa wn h in
-        cpop
-        let k v in
-            k 0 != if
-                ct-tb-n @
-                let s in
-                    "[definition-argument-type] " tb-append
-                    wa wn tb-append " expects an integer priority, got " tb-append k kind-text tb-append
-                    s tb-take str-text fail-tok
-                end
-            end
-            h h cpop-target setter-target
-            let e:Entry in
-                e 0 == if
-                    0 cpush-int ret
-                end
-                wa wn e def-owned-check
-                e ct-held-entry
-                v e.prio!
-                e.name@ e.name_len@ reselect
-                1 cpush-int
-            end
-        end
+# ct-def-set-priority's work.
+[*, word-addr:ptr, word-n:int, entry:Entry | priority:int] -> [*]
+word def-set-priority
+    let wa wn e:Entry v in
+        wa wn e def-owned-check
+        v e.prio!
+        e.name@ e.name_len@ reselect
     end
 end
 
@@ -814,68 +802,6 @@ word def-flag-bit
         a n "inline" s= if 128 ret end
         a n "preserve" s= if 512 ret end
         0
-    end
-end
-
-# ct-definition-set-flags(-by-name).
-[*, word-addr:ptr, word-n:int | bool] -> [*]
-word b-def-set-flags
-    let wa wn h in
-        cpop
-        let k m:CtMap in
-            k 8 != if
-                ct-tb-n @
-                let s in
-                    "[definition-argument-type] " tb-append
-                    wa wn tb-append " expects a flag map, got " tb-append k kind-text tb-append
-                    s tb-take str-text fail-tok
-                end
-            end
-            m.keys@ CtList.count@ for
-                m.keys@ m.keys@ CtList.count@ r@ - list-at val@
-                m.vals@ m.keys@ CtList.count@ r@ - list-at val@
-                let yk yv xk xv in
-                    yk 1 == and-if yv str-text def-flag-bit end 0 == if
-                        ct-tb-n @
-                        let s in
-                            wa wn tb-append ": unknown definition flag '" tb-append
-                            yk 1 == if yv str-text tb-append end
-                            "'" tb-append
-                            s tb-take str-text fail-tok
-                        end
-                    end
-                    xk 0 != if
-                        ct-tb-n @
-                        let s in
-                            wa wn tb-append ": flag '" tb-append yv str-text tb-append
-                            "' expects an integer or boolean" tb-append
-                            s tb-take str-text fail-tok
-                        end
-                    end
-                end
-            end
-            h h cpop-target setter-target
-            let e:Entry in
-                e 0 == if
-                    0 cpush-int ret
-                end
-                e ct-held-entry
-                m.keys@ CtList.count@ for
-                    m.keys@ m.keys@ CtList.count@ r@ - list-at val@ nip str-text def-flag-bit
-                    m.vals@ m.keys@ CtList.count@ r@ - list-at val@ nip
-                    let bit on in
-                        on if
-                            bit 4 == if e.flags@ 0x8000000 -1 bxor band e.flags! end
-                            e.flags@ bit bor e.flags!
-                        else
-                            e.flags@ bit -1 bxor band e.flags!
-                        end
-                        bit 128 == if e on def-inline-set end
-                    end
-                end
-                1 cpush-int
-            end
-        end
     end
 end
 
@@ -905,16 +831,14 @@ word def-inline-set
     end
 end
 
-# ct-definition-set-asm(-by-name).
-[*, word-addr:ptr, word-n:int | bool] -> [*]
+# ct-def-set-asm [*, def:any | source:any] -> [*]
+[*] -> [*]
 word b-def-set-asm
-    let wa wn h in
+    "ct-def-set-asm"
+    let wa wn in
         "assembly source" cpop-def-text ct-str
-        h h cpop-target setter-target
+        wa wn cpop-def
         let t e:Entry in
-            e 0 == if
-                0 cpush-int ret
-            end
             e.flags@ 16 band not if
                 ct-tb-n @
                 let s in
@@ -940,12 +864,11 @@ word b-def-set-asm
                     drop
                 end
             end
-            1 cpush-int
         end
     end
 end
 
-# ct-definition-candidates [* | name:any] -> [* | records:any]: by priority, the
+# ct-def-candidates [* | name:any] -> [* | records:any]: by priority, the
 # newest first
 [*] -> [*]
 word b-def-candidates
@@ -1038,36 +961,14 @@ word def-has-code?
     end
 end
 
-[*] -> [*]
-word b-def-set-effect
-    "ct-definition-set-effect" cpop-effect-count
-    "ct-definition-set-effect" cpop-effect-count
-    cpop-text find-name
-    let o i e in
-        e 0 == or-if e def-has-code? not end if
-            0 cpush-int ret
-        end
-        e effect-of
-        dup 0 == if
-            drop effs neffs @ SetEffect.[] neffs neffs @ 1 + !
-        end
-        let r:SetEffect in
-            r.ins.addr ev-keep-cell r.outs.addr ev-keep-cell
-            e as int r.key! i r.ins! o r.outs!
-        end
-        1 cpush-int
-    end
-end
-
+# ct-def-set-rstack-effect [*, def:any, inputs:any | outputs:any] -> [*] (its counts in cells; nil: not known).
 [*] -> [*]
 word b-def-set-rstack-effect
-    "ct-definition-set-rstack-effect" cpop-effect-count
-    "ct-definition-set-rstack-effect" cpop-effect-count
-    cpop-text find-name
+    "ct-def-set-rstack-effect" cpop-effect-count
+    "ct-def-set-rstack-effect" cpop-effect-count
+    "ct-def-set-rstack-effect" cpop-def
     let o i e:Entry in
-        e 0 == or-if e def-has-code? not end if
-            0 cpush-int ret
-        end
+        "ct-def-set-rstack-effect" e def-code-check
         # (kept with the data stack's, under entry + 1)
         e 1 + effect-of
         dup 0 == if
@@ -1079,27 +980,6 @@ word b-def-set-rstack-effect
         # (its code written already, with a check of no change: the check
         # made to allow it)
         opt-rs @ if e o i - i 0 < o 0 < or not rsw-patch end
-        1 cpush-int
-    end
-end
-
-[*] -> [*]
-word b-def-effect
-    "name" cpop-def-text find-name
-    let e in
-        e 0 == or-if e def-has-code? not end if
-            7 0 cpush 7 0 cpush 0 cpush-int ret
-        end
-        e effect-of
-        let r:SetEffect in
-            r 0 == if
-                7 0 cpush 7 0 cpush
-            else
-                r.ins@ dup 0 < if drop 7 0 cpush else cpush-int end
-                r.outs@ dup 0 < if drop 7 0 cpush else cpush-int end
-            end
-        end
-        1 cpush-int
     end
 end
 

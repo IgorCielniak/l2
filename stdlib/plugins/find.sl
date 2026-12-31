@@ -45,7 +45,7 @@ compile-only
 [*, name:any | def:any] -> [*, effect:any | about:any]
 word _find-comment
     let name d in
-        name ct-definition-kinds dup nil? if nil ret end
+        name ct-def-kinds dup nil? if nil ret end
         name d ct-def-place dup nil? if 2drop "" ret end
         token-from-origin token-comment dup nil? if drop "" ret end
         "\n" string-split 0 list-get "#" "" _find-lstrip string-strip
@@ -163,9 +163,9 @@ word _find-refused
             while i todo list-length < do
                 todo i list-get 1 i+! let n in
                     n _find-trusted? if continue end
-                    n _nv-def nil? if why n "it is not defined" map-set drop bad n list-append drop continue end
+                    n ct-def-find nil? if why n "it is not defined" map-set drop bad n list-append drop continue end
                     cache n _nv-facts let fs in
-                        fs n _nv-def "handle" _nv-get ct-definition-asm not if drop nil end _find-own-reason let r in
+                        fs n ct-def-asm _find-own-reason let r in
                             r nil? not if why n r map-set drop bad n list-append drop end
                         end
                         fs "calls" _nv-get let cs in
@@ -204,7 +204,7 @@ compile-only
 
 # The library's directory: this file's import find.sl is in it.
 [*] -> [* | dir:any]
-word _find-library "find_main" _nv-def "source-origin" _nv-get source-origin-path _find-dir end
+word _find-library "find_main" ct-def-place source-origin-path _find-dir end
 compile-only
 
 [* | path:any] -> [* | dir:any]
@@ -310,7 +310,7 @@ word _find-run
                         end
                     end
                 end
-                "main" "program-main" ct-definition-rename-by-name drop
+                "main" ct-def-exists? if "main" "program-main" ct-def-rename end
                 "[*] -> [*]\nword _find_these\n    " lines "\n" string-join _find-quote string-append " find_rows\n    " string-append addrs "\n    " string-join string-append
                 "\n    " string-append ct-program-files "\n" string-join _find-quote string-append " find_files\nend\n" string-append main string-append ct-program-add-source
             end

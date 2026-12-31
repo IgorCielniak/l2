@@ -716,9 +716,9 @@ word __cp-struct
                 end
                 layout ")" string-append layout!
                 "component-struct " type string-append layout ct-store-set
-                nil "_live_put." type __cp-join nil "[*, v:" type " | sb:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
-                nil "_live_get." type __cp-join nil "[*, a:LiveAct | v:" type "] -> [* | v:" type "]" __cp-join ct-definition-set-kinds drop
-                nil "_live_new." type __cp-join nil "[* | v:" type "] -> [*]" __cp-join ct-definition-set-kinds drop
+                nil "_live_put." type __cp-join nil "[*, v:" type " | sb:ptr] -> [*]" __cp-join ct-def-set-kinds drop
+                nil "_live_get." type __cp-join nil "[*, a:LiveAct | v:" type "] -> [* | v:" type "]" __cp-join ct-def-set-kinds drop
+                nil "_live_new." type __cp-join nil "[* | v:" type "] -> [*]" __cp-join ct-def-set-kinds drop
                 out tok nil new " end end " put " end end " get " _v end end" __cp-join __cp-code
                 layout
             end
@@ -917,8 +917,8 @@ word component
                         _page_out _live_close
                     end end" __cp-join __cp-code
                     has if out name nil "word " n ".new arena_current " type ".size arena_zalloc as " type " let _c:" type " in _c _live_new." type " _c end end" __cp-join __cp-code
-                    n ".new" string-append nil "[*] -> [* | c:" type "]" __cp-join ct-definition-set-kinds drop end
-                    n nil "[*, " asks if request ":HttpExchange, " string-append else "" end has if nil state ":" type ", " __cp-join else "" end "part_id:str | page:ptr] -> [*]" __cp-join ct-definition-set-kinds drop
+                    n ".new" string-append nil "[*] -> [* | c:" type "]" __cp-join ct-def-set-kinds drop end
+                    n nil "[*, " asks if request ":HttpExchange, " string-append else "" end has if nil state ":" type ", " __cp-join else "" end "part_id:str | page:ptr] -> [*]" __cp-join ct-def-set-kinds drop
                     name names kinds toks
                     map-new "attribute" &_component-attribute map-set "tag" &_component-tag map-set "close" &_component-close map-set
                     "word" ".view" map-set "part" part map-set
@@ -980,8 +980,8 @@ compile-only
 word __cp-call
     let part d in
         d "word" __cp-get d "tok" __cp-get let name tok in
-            name ct-definition-exists? not if nil "no word is called " name __cp-join tok __cp-fail end
-            name ct-definition-kinds let e in
+            name ct-def-exists? not if nil "no word is called " name __cp-join tok __cp-fail end
+            name ct-def-kinds let e in
                 e nil? if nil name " needs its effect: what values it takes is read there" __cp-join tok __cp-fail end
                 e _web-takes let takes in
                     takes list-length 0 > and-if takes 0 list-get "HttpExchange" string-equal? end let asks in
@@ -1066,7 +1066,7 @@ word _components-made
                         end
                         out tok text "400 http_refuse end end end" string-append __cp-code
                         end
-                        nil "_live_did." n __cp-join type "" string-equal? if "[* | a:LiveAct] -> [*]" else nil "[*, a:LiveAct | c:" type "] -> [*]" __cp-join end ct-definition-set-kinds drop
+                        nil "_live_did." n __cp-join type "" string-equal? if "[* | a:LiveAct] -> [*]" else nil "[*, a:LiveAct | c:" type "] -> [*]" __cp-join end ct-def-set-kinds drop
                     end
                 end
             end
@@ -1085,7 +1085,7 @@ word _components-made
             end
             # (a page from before the program was renewed)
             "409 http_refuse end end end" string-append let text in out at text __cp-code end
-            "live-acts" "[* | x:HttpExchange] -> [*]" ct-definition-set-kinds drop
+            "live-acts" "[* | x:HttpExchange] -> [*]" ct-def-set-kinds drop
             out ct-parser-inject
         end
     end

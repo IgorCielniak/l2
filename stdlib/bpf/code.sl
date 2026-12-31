@@ -1284,7 +1284,7 @@ word __b-call-word
     let g w in
         g w __b-frame-word if ret end
         g w _bpf-word? if ret end
-        w ct-definition-get-by-name if "handle" __bg else drop nil end let h in
+        w ct-def-find let h in
             h nil? if g w __b-refused ret end
             g h _bpf-ops
         end
@@ -1518,8 +1518,8 @@ word _bpf-checked
                 h ct-def-name h _bpf-compile let g in
                     g "section" h ct-tags-of "bpf" __bg __bs
                     # (what the program never loads is checked, but not in it)
-                    h ct-def-name "_bpf" string-append ct-definition-get-by-name if "handle" __bg ct-def-reached? else drop 1 end
-                    "main" ct-definition-exists? not or if g __b-data else
+                    h ct-def-name "_bpf" string-append ct-def-find dup nil? if drop 1 else ct-def-reached? end
+                    "main" ct-def-exists? not or if g __b-data else
                         "align 8\n" h ct-def-name gvars-label string-append "_bpf:\n" string-append ct-output-append-data
                     end
                 end

@@ -7,7 +7,7 @@ word check_and_repair
     dup diagnostic-code "ct-word-unavailable" string-equal? static-assert
     dup diagnostic-category "ct_execution_error" string-equal? static-assert
     diagnostic-phase "ct-execution" string-equal? static-assert
-    "word coded_word 7 end" ct-definition-register-source drop
+    "word coded_word 7 end" ct-def-register-source drop
     ct-recovery-resume drop
 end on-event compiler.error
 

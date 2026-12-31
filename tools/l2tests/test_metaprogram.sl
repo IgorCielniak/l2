@@ -88,7 +88,7 @@ end
 test "the events' payloads"
     "pay" "word tell repr ct-diagnostic-note end on-event \"program.*\"
 word w 1 end
-word h \"three\" ct-definition-exists? not if \"word three 3 end word four 4 end\" ct-program-add-source end drop end on-event \"program.parsed\"
+word h \"three\" ct-def-exists? not if \"word three 3 end word four 4 end\" ct-program-add-source end drop end on-event \"program.parsed\"
 word main three four + puti cr 0 end
 "   "-o pay" build
     code 0 assert=
@@ -113,9 +113,9 @@ end
 # first's in the next round.
 [*] -> [*, addr:ptr | len:int]
 word add-prog
-    "word a \"one\" ct-definition-exists? not if \"word one 1 end\" ct-program-add-source end drop end on-event \"program.parsed\"
+    "word a \"one\" ct-def-exists? not if \"word one 1 end\" ct-program-add-source end drop end on-event \"program.parsed\"
 word b
-    \"one\" ct-definition-exists? \"two\" ct-definition-exists? not and if
+    \"one\" ct-def-exists? \"two\" ct-def-exists? not and if
         `word two one one + end` ct-program-add-source
     end
     \"round\" event-payload-get drop 3 == if \"last round\" ct-diagnostic-note end
@@ -159,7 +159,7 @@ test "added source is a file of its own"
     "sub/x.sl" "word subw 77 end\n" write-scratch 2drop
     # (its imports are looked for next to the input)
     "sub/imp.sl" "import stdlib.sl
-word h \"subw\" ct-definition-exists? not if \"import x.sl\" ct-program-add-source end drop end on-event \"program.parsed\"
+word h \"subw\" ct-def-exists? not if \"import x.sl\" ct-program-add-source end drop end on-event \"program.parsed\"
 word main subw puti cr 0 end
 "   write-scratch
     let p pn in scratch l2s-in p pn cmd_arg "-o imp --no-cache" args run end
@@ -167,7 +167,7 @@ word main subw puti cr 0 end
     "imp" exe
     out "77\n" assert-str=
     # (what emit gives is read too)
-    "emits" "word h \"w\" ct-definition-exists? not if `word w 5 end` emit end drop end on-event \"program.parsed\"\nword main w puti cr 0 end\n" "-o emits" build
+    "emits" "word h \"w\" ct-def-exists? not if `word w 5 end` emit end drop end on-event \"program.parsed\"\nword main w puti cr 0 end\n" "-o emits" build
     code 0 assert=
     "emits" exe
     out "5\n" assert-str=
@@ -182,7 +182,7 @@ end
 [*, text:ptr | text_len:int] -> [*, src:ptr | src_len:int]
 word adds
     let t tn in
-        "word h \"one\" ct-definition-exists? not if\n        \"" t tn str_cat
+        "word h \"one\" ct-def-exists? not if\n        \"" t tn str_cat
         "\" ct-program-add-source end drop end on-event \"program.parsed\"\nword main 0 end\n" str_cat
     end
 end
@@ -233,9 +233,9 @@ end
 [*, event:ptr | event_len:int] -> [*]
 word fails-in
     let e en in
-        "fail" "word h drop \"no\" ct-diagnostic-error end on-event \"" e en str_cat "\"\nword main 0 end\n" str_cat "-o fail" build
+        "fail" "word h drop \"no\" ct-parser-error end on-event \"" e en str_cat "\"\nword main 0 end\n" str_cat "-o fail" build
         code 1 assert=
-        err "error[ct-diagnostic-raised]: no" assert-contains
+        err "error[ct-parser-error-raised]: no" assert-contains
         err "note: event handler 'h' (" "fail.sl" scratch-path str_cat ":2) failed in " str_cat e en str_cat "\n" str_cat assert-contains
         # (program.built's artifact is there)
         "fail" scratch-path exists? e en "program.built" streq assert=
@@ -248,7 +248,7 @@ test "a failing handler is named"
     "program.emitted" fails-in
     "program.built" fails-in
     # (another event's handler: no note)
-    "fail" "word h drop \"no\" ct-diagnostic-error end on-event \"compile.end\"\nword main 0 end\n" "-o fail" build
+    "fail" "word h drop \"no\" ct-parser-error end on-event \"compile.end\"\nword main 0 end\n" "-o fail" build
     code 1 assert=
     err "failed in" assert-not-contains
 end
@@ -320,7 +320,7 @@ macro sq (x) `$x $x *` emit ;
 macro defw (n) `word $n 4 end` emit ;
 macro text 2 dup * ;
 word mk `word made 7 end` emit end immediate compile-only
-word reg \"word registered 8 end\" ct-definition-register-source drop end immediate compile-only
+word reg \"word registered 8 end\" ct-def-register-source drop end immediate compile-only
 mk
 defw nine
 reg
@@ -370,7 +370,7 @@ end
 test "the model words in a handler"
     "words" "word leaf 1 end\nword both leaf leaf + 2 * end\nword unused both drop end
 word names let l in l list-length for i in l i list-get ct-def-name puts end end end compile-only
-word get ct-definition-get-by-name drop \"handle\" map-get drop end compile-only
+word get ct-def-find end compile-only
 word own let l in list-new l list-length for i in l i list-get dup ct-def-own? if list-append else drop end end end end compile-only
 word h drop
     \"defs\" puts ct-program-defs own names
@@ -493,7 +493,7 @@ word my-build
             1 n+!
             let e in
                 e event-name \"program.parsed\" string-equal? if
-                    \"answer\" ct-definition-exists? not if \"word answer 42 end\" ct-program-add-source end
+                    \"answer\" ct-def-exists? not if \"word answer 42 end\" ct-program-add-source end
                 end
                 e event-name \"program.built\" string-equal? if e \"kind\" event-payload-get drop puts end
             end
@@ -528,7 +528,7 @@ test "compiler-loop: errors"
     "lost" "import lang/metaprogram.sl\ncompiler-loop nothing\nword main 0 end\n" "--check" build
     code 1 assert=
     err "nothing" assert-contains
-    "bad" "import lang/metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-diagnostic-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
+    "bad" "import lang/metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-parser-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
     code 1 assert=
     err "stop here" assert-contains
 end
@@ -1038,12 +1038,12 @@ const K 42
 const S \"ab\"
 word look
     drop
-    \"K\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops 0 list-get
+    \"K\" ct-def-find ct-def-ops 0 list-get
     dup \"op\" map-get drop puts dup \"data\" map-get drop puti cr \"line\" map-get drop puti cr
-    \"S\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops 0 list-get \"op\" map-get drop puts
-    \"made\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by
+    \"S\" ct-def-find ct-def-ops 0 list-get \"op\" map-get drop puts
+    \"made\" ct-def-find ct-def-made-by
     dup \"name\" map-get drop puts dup \"line\" map-get drop puti cr \"named?\" map-get drop puti cr
-    \"look\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by nil? puti cr
+    \"look\" ct-def-find ct-def-made-by nil? puti cr
 end on-event \"program.checked\"
 word main 0 end\n" "--check" build
     code 0 assert=
@@ -1057,7 +1057,7 @@ test "the places of another file's macro"
     "ml" "import ./lib.sl
 word w 7 lines + end
 word look
-    drop \"w\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops let ops in
+    drop \"w\" ct-def-find ct-def-ops let ops in
         ops list-length for i in ops i list-get \"line\" map-get drop puti end cr
     end
 end on-event \"program.checked\"
@@ -1242,10 +1242,10 @@ end
 test "a piece of code outside of definitions has its text"
     "outside.sl" "import stdlib.sl
 word made
-    ct-parser-top-code 0 list-get ct-definition-source-by-name static-assert string-strip \"1 2 +\" string-equal? static-assert
+    ct-parser-top-code 0 list-get ct-def-source dup nil? not static-assert string-strip \"1 2 +\" string-equal? static-assert
     ct-parser-top-code list-length 3 == static-assert
-    ct-parser-top-code 1 list-get ct-definition-candidates 0 list-get \"source-origin\" map-get drop source-origin-start-line 5 == static-assert
-    ct-parser-top-code 2 list-get ct-definition-source-by-name static-assert string-strip \"1 if\\n 5 else\\n 6 end drop\" string-equal? static-assert
+    ct-parser-top-code 1 list-get ct-def-candidates 0 list-get \"source-origin\" map-get drop source-origin-start-line 5 == static-assert
+    ct-parser-top-code 2 list-get ct-def-source dup nil? not static-assert string-strip \"1 if\\n 5 else\\n 6 end drop\" string-equal? static-assert
     list-new ct-parser-current \"word main 0 end\" let l at text in
         text at token-origin source-origin-path ct-tokenizer-run dup list-length for i in dup i list-get token-lexeme let w in l at w token-with-lexeme list-append drop end end drop
         l ct-parser-inject

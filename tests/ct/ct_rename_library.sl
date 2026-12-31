@@ -5,8 +5,8 @@ import stdlib/stdlib.sl
 import core/linux.sl
 
 word wrap-them
-    "close" "_old_close" ct-definition-rename-by-name static-assert
-    "strlen" "_old_strlen" ct-definition-clone-by-name static-assert drop
+    "close" "_old_close" ct-def-rename
+    "strlen" "_old_strlen" ct-def-clone dup nil? not static-assert drop
 end
 compile-only
 compile-time wrap-them

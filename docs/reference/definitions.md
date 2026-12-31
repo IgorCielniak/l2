@@ -373,7 +373,7 @@ declares. An `:asm` word's declared `R:` effect is taken over what the checker r
 from its code. `R: ?` says the return stack after the word is not known (`jmp`'s):
 the word is not checked, and neither is the rest of a path that calls it. A path
 ends at a call of a word marked `noreturn` and at the compile-time built-ins that
-abort or raise (`ct-parser-error`, `ct-diagnostic-error`, ...). In compile-time
+abort or raise (`ct-parser-error`, `throw`, ...). In compile-time
 code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 
 An `:asm` word's effect is read from its `add` and `sub` of `r12` and its `[r12 + N]`

@@ -173,7 +173,7 @@ word __st-number
         tok token-lexeme 0 let s steps in
             begin
                 s try-string>int if ret end drop
-                s ct-definition-source-by-name not if drop break end
+                s ct-def-find dup nil? not if ct-def-source end dup nil? if drop break end
                 " " string-split let ps in
                     ps 0 list-get "const" string-equal? steps 32 < and not if break end
                     ps list-last string-strip s!
@@ -191,8 +191,8 @@ compile-only
 [*, name:any, word:any, effect:any | doc:any] -> [* | token:any]
 word __st-word
     let name w effect doc in
-        w effect ct-definition-set-kinds drop
-        w doc ct-definition-set-doc
+        w effect ct-def-set-kinds drop
+        w doc ct-def-set-doc
         name w token-with-lexeme
     end
 end
@@ -298,7 +298,7 @@ word stack
                     ct-program-events? if
                         nil ">" n __st-join nil n ">" __st-join nil n "@" __st-join list-new swap list-append swap list-append swap list-append let ws in
                             ws list-length for k in
-                                ws k list-get ct-definition-exists? if
+                                ws k list-get ct-def-exists? if
                                     nil "stack " n ": there is a word " ws k list-get " already" __st-join name __st-fail
                                 end
                             end

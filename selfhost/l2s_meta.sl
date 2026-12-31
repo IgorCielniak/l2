@@ -496,7 +496,7 @@ end
 # ---- The program model -------------------------------------------------------
 #
 # What the program is made of, for the handlers of program.* events and for
-# --emit-model: its definitions (as the handles ct-definition-get gives),
+# --emit-model: its definitions (as the handles ct-def-candidates gives),
 # types, imports and files, and which definition calls which.  The indexes
 # are made when first asked for.
 
@@ -776,7 +776,7 @@ word pm-place
             e def-name-at addr-place
             let f a in f if f f a file-line-of ret end end
         end
-        # (read by ct-definition-register-source: at the word that ran it)
+        # (read by ct-def-register-source: at the word that ran it)
         e def-name-at rs-region if rs-src @ else 0 end
         let w in
             w 0 == if 0 0 ret end
@@ -1200,7 +1200,7 @@ end
 # doc written made_by}, in and out the cells it takes and leaves (declared, its
 # effect's or those the stack check found; null: not known, out also of a
 # word that does not return), effect the one above it, doc what
-# ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
+# ct-def-set-doc gave it.  (leaves is added after: ko-leaves.)
 [* | entry:Entry] -> [* | map:CtMap]
 word pm-def-map
     map-make
@@ -2227,7 +2227,7 @@ word bn-op
     end
 end
 
-# The ops logged there, as ct-definition-body gives them with their places.
+# The ops logged there, as ct-def-body gives them with their places.
 [*, from:LogOp | to:LogOp] -> [* | list:CtList]
 word bn-ops
     list-make

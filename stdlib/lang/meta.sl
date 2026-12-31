@@ -200,22 +200,14 @@ compile-only
 # Register a named reader rewrite that replaces one lexeme with another.
 [*, name:any, from:any | to:any] -> [* | handle:any]
 word meta-reader-replace-word
-	meta-list1
-	swap
-	meta-list1
-	swap
-	ct-rewrite-add-reader-named
+	let name from to in from meta-list1 to meta-list1 "reader" name ct-rewrite-add end
 end
 compile-only
 
 # Register a named grammar rewrite that replaces one lexeme with another.
 [*, name:any, from:any | to:any] -> [* | handle:any]
 word meta-grammar-replace-word
-	meta-list1
-	swap
-	meta-list1
-	swap
-	ct-rewrite-add-grammar-named
+	let name from to in from meta-list1 to meta-list1 "grammar" name ct-rewrite-add end
 end
 compile-only
 
@@ -284,9 +276,9 @@ compile-only
 # Remove a word definition if it exists and return whether removal happened.
 [* | name:any] -> [* | bool]
 word meta-word-drop-if-exists
-	dup ct-definition-exists?
+	dup ct-def-exists?
 	if
-		ct-definition-unregister-by-name
+		ct-def-unregister 1
 	else
 		drop 0
 	end
@@ -296,7 +288,7 @@ compile-only
 # Assert that a word exists, otherwise raise a descriptive parse error.
 [* | name:any] -> [*]
 word meta-word-require
-	dup ct-definition-exists?
+	dup ct-def-exists?
 	if
 		drop
 	else
@@ -350,10 +342,10 @@ compile-only
 # rule built from full pattern/replacement lists.
 [*, previous:any, name:any, patternList:any | replacementList:any] -> [* | handle:any]
 word meta-reader-upsert-seq
-	>r >r >r
-	meta-rewrite-drop-previous
-	r> r> r>
-	ct-rewrite-add-reader-named
+	let name pattern replacement in
+		meta-rewrite-drop-previous
+		pattern replacement "reader" name ct-rewrite-add
+	end
 end
 compile-only
 
@@ -361,10 +353,10 @@ compile-only
 # rule built from full pattern/replacement lists.
 [*, previous:any, name:any, patternList:any | replacementList:any] -> [* | handle:any]
 word meta-grammar-upsert-seq
-	>r >r >r
-	meta-rewrite-drop-previous
-	r> r> r>
-	ct-rewrite-add-grammar-named
+	let name pattern replacement in
+		meta-rewrite-drop-previous
+		pattern replacement "grammar" name ct-rewrite-add
+	end
 end
 compile-only
 
@@ -380,7 +372,7 @@ compile-only
 [*, name:any | value:any] -> [*]
 word meta-define-const-if-missing
 	>r
-	dup ct-definition-exists?
+	dup ct-def-exists?
 	if
 		drop
 		rdrop
@@ -395,7 +387,7 @@ compile-only
 [*, name:any | targetWord:any] -> [*]
 word meta-define-alias-if-missing
 	>r
-	dup ct-definition-exists?
+	dup ct-def-exists?
 	if
 		drop
 		rdrop

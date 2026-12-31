@@ -18,7 +18,7 @@ word _macro-switch-hook
 	dup token-lexeme "macros-on" string-equal? if
 		drop "macro-switch" ct-lang-deactivate drop 1 exit
 	end
-	dup token-lexeme ct-macro-get-by-name nip if
+	dup token-lexeme ct-macro-get nip if
 		token-lexeme "word" swap ct-op-emit 1
 	else
 		drop 0

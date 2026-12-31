@@ -21,7 +21,7 @@ must-use
 [*] -> [* | n:int]
 word late 5 end
 
-word mark "late" ct-definition-get-by-name drop "handle" map-get drop "must-use" 1 ct-def-set-flag end
+word mark "late" ct-def-find "must-use" 1 ct-def-set-flag end
 compile-only
 compile-time mark
 

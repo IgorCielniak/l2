@@ -1269,7 +1269,7 @@ word stack-effect
     ct-parser-consume token-lexeme
     "stack-effect" _effect-count
     "stack-effect" _effect-count
-    ct-definition-set-effect drop
+    ct-def-set-effect
 end
 immediate
 compile-only
@@ -1284,7 +1284,7 @@ word rstack-effect
     ct-parser-consume token-lexeme
     "rstack-effect" _effect-count
     "rstack-effect" _effect-count
-    ct-definition-set-rstack-effect drop
+    ct-def-set-rstack-effect
 end
 immediate
 compile-only

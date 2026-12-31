@@ -367,7 +367,7 @@ word _ti-parsed
     "typeinfo.marks" map-new ct-store-get-or map-keys let ns in
         ns list-length for i in
             "_type_of_" i __ti-n string-append let w in
-                w ct-definition-exists? not if
+                w ct-def-exists? not if
                     "[*] -> [* | T:TypeInfo:rax] :asm " w string-append " { lea rax, [rel ..@l2_type_info_u" string-append i __ti-n string-append
                     "] }\n;" string-append ct-program-add-source
                 end
@@ -576,9 +576,9 @@ word __ti-here-word
             types __ti-chosen let chosen in
                 map-new tok token-lexeme list-new n list-append tok list-append map-set types chosen rot __ti-unasked
                 "_type_of_" n __ti-n string-append let w in
-                    w ct-definition-exists? not if
+                    w ct-def-exists? not if
                         "word " w string-append " _type_table " string-append chosen tok token-lexeme __ti-get __ti-n string-append
-                        " tt_at end" string-append ct-definition-register-source drop
+                        " tt_at end" string-append ct-def-register-source drop
                     end
                 end
             end
@@ -595,7 +595,7 @@ word _ti-here
         let ls labels in
             ls labels 0 __ti-assemble halloc let to in
                 ls labels to __ti-assemble drop
-                "word _type_table " to int>string string-append " end" string-append ct-definition-register-source drop
+                "word _type_table " to int>string string-append " end" string-append ct-def-register-source drop
             end
         end
     end

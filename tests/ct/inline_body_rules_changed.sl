@@ -6,16 +6,15 @@ import stdlib.sl
 # A rule: tw is 2.
 [*] -> [*]
 word ADD-TW
-  "tw-rule"
   list-new "tw" list-append
   list-new "2" list-append
-  ct-rewrite-add-grammar-named drop
+  "grammar" "tw-rule" ct-rewrite-add drop
 end
 immediate compile-only
 
 # The rules gone.
 [*] -> [*]
-word DROP-TW ct-rewrite-clear-grammar drop end
+word DROP-TW "grammar" ct-rewrite-clear drop end
 immediate compile-only
 
 [* | n:int] -> [*]

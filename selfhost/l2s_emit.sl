@@ -332,7 +332,7 @@ inline :asm pv-lg { lea rax, [rel l2s_vars + 0x1ef8] } ;    # the ops of a compi
 # with --preview: its own text of them).
 [* | rec:CtBody] -> [* | text:StrRec]
 word ct-eager-logged
-    # (logged with --preview and --emit-ir too: ct-definition-body reads it)
+    # (logged with --preview and --emit-ir too: ct-def-body reads it)
     pv-lg @ last-entry @ last-entry @ lg-begin
     let r opl e sv in
         pv-lg 1 !
@@ -348,7 +348,7 @@ end
 word pv-line-log
     let a n in
         n 0 == if ret end
-        # (the line beside its record: ct-definition-body reads a value's,
+        # (the line beside its record: ct-def-body reads a value's,
         # a for's end label, a match op's name)
         n 2 > and-if a 1 + u8@ 2 == a u8@ '[' == a u8@ ']' == or and end if
             # (a list's `[` or `]`: a word's record, its label beside it)
@@ -1128,7 +1128,7 @@ word tok-place
     tok-line @ tok-column 1 - file @
 end
 
-# ct-definition-predeclare-all, an immediate word: run, and with --preview its
+# ct-def-predeclare-all, an immediate word: run, and with --preview its
 # event.
 [*] -> [*]
 word pv-predeclare
@@ -1138,7 +1138,7 @@ word pv-predeclare
         predeclare-now
         ct-tb-n @
         let s in
-            "immediate" "ct-definition-predeclare-all" f l c tb-pv-head
+            "immediate" "ct-def-predeclare-all" f l c tb-pv-head
             before pv-stack tb-pv-stacks
             s pv-event-done
         end
@@ -1922,7 +1922,7 @@ end
 # A definition whose place is in the program's own files: one in a file's
 # text, or made from a place in one; one compile-time code emitted or
 # registered is placed at its keyword's origin (the stdlib's quotation that
-# emitted it, or no file for a text ct-definition-register-source read).
+# emitted it, or no file for a text ct-def-register-source read).
 [* | entry:Entry] -> [* | bool]
 word ir-own-def?
     dup lw-rec dup Def.intext@ swap Def.shown@ or if drop 1 ret end

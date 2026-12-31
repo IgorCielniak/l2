@@ -114,7 +114,7 @@ word fn_dsl_compile_checks
     ct-rewrite-get-max-steps 100000 == static-assert
     ct-rewrite-loop-detection? static-assert
 
-    "ct-definition-list-names" ct-definition-list-names-prefix "ct-definition-list-names-prefix" list-contains? static-assert
+    "" ct-def-names "ct-def-names" list-contains? static-assert
 
     fn-dsl-ct-capabilities
     dup "ct_total" map-get static-assert 50 >= static-assert
@@ -123,7 +123,7 @@ word fn_dsl_compile_checks
     drop
 
     # fn_simplify is a unified macro adopted by the fn.dsl pack
-    "fn_simplify" ct-macro-get-by-name static-assert
+    "fn_simplify" ct-macro-get static-assert
     "parameters" map-get drop list-length 0 == static-assert
 
 
@@ -157,10 +157,9 @@ word fn_dsl_compile_checks
     r> ct-parser-session-rollback static-assert
 
     ct-rewrite-scope-push drop
-    "fn.dsl.test.inline"
     list-new "kwdsl" list-append
     list-new "77" list-append
-    ct-rewrite-add-grammar-named
+    "grammar" "fn.dsl.test.inline" ct-rewrite-add
     "fn.dsl.test.pipeline" ct-rewrite-rule-set-pipeline static-assert
     "grammar" "fn.dsl.test.pipeline" 1 ct-rewrite-set-pipeline-active
 

@@ -18,7 +18,7 @@ macro _ct-store-anchor () ;
 
 [*] -> [* | map:any]
 word __ct-store-map
-	"_ct-store-anchor" ct-macro-get-by-name
+	"_ct-store-anchor" ct-macro-get
 	0 == if "ct_store.sl: the store's anchor macro is missing" ct-parser-error end
 	"metadata" map-get drop
 end
@@ -27,7 +27,7 @@ compile-only
 [* | map:any] -> [*]
 word _ct-store-save
 	map-new swap "metadata" swap map-set
-	"_ct-store-anchor" swap ct-macro-set-by-name
+	"_ct-store-anchor" swap ct-macro-set
 	0 == if "ct_store.sl: could not update the store" ct-parser-error end
 end
 compile-only

@@ -51,7 +51,7 @@ inline :asm fd-c { lea rax, [rel l2s_vars + 0xbb0] } ;         # a definition's 
 [*] -> [* | p:ptr:rax]
 inline :asm fd-hi { lea rax, [rel l2s_vars + 0xbb8] } ;        # outputs given, their counts, declared
 [*] -> [* | p:ptr:rax]
-inline :asm fd-ho { lea rax, [rel l2s_vars + 0xbc0] } ;        # (ct-definition-set-effect)
+inline :asm fd-ho { lea rax, [rel l2s_vars + 0xbc0] } ;        # (ct-def-set-effect)
 [*] -> [* | p:ptr:rax]
 inline :asm fd-in { lea rax, [rel l2s_vars + 0xbc8] } ;
 [*] -> [* | p:ptr:rax]
@@ -1802,7 +1802,7 @@ word rs-asm-effect
 end
 
 # Its return stack effect (fx-rok and the rest): declared
-# (ct-definition-set-rstack-effect), else the one above it.
+# (ct-def-set-rstack-effect), else the one above it.
 [* | entry:Entry] -> [*]
 word fx-rdecl
     dup fx-read

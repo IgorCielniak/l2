@@ -52,7 +52,7 @@ __l2_cov_path:
 word _map
     event-payload "artifact" map-get if
         ".covmap" string-append ct-program-points ct-file-write
-        if "cannot write the coverage map" ct-diagnostic-error end
+        if "cannot write the coverage map" ct-parser-error end
     else drop end
 end
 compile-only

@@ -576,7 +576,7 @@ word __tp-argument
                 name ct-kind-info let k in
                     k nil? if
                         # (a const, for a parameter that is no kind)
-                        kind not name ct-definition-exists? and if ret end
+                        kind not name ct-def-exists? and if ret end
                         shown " is no kind (a struct, enum, variant or `kind` before the make, int, ptr ...)" string-append
                         kind not if " and no number" string-append end tok __tp-fail
                     end
@@ -634,11 +634,11 @@ word __tp-need
     let need arg in
         need "." string-split 1 list-get let w in
             arg "." string-append w string-append let own in
-                own ct-definition-exists? arg w __tp-derived? or if own 1 ret end
+                own ct-def-exists? arg w __tp-derived? or if own 1 ret end
                 arg __tp-base let k in
                     begin
                         k nil? if break end
-                        k "." string-append w string-append dup ct-definition-exists? if 0 ret end drop
+                        k "." string-append w string-append dup ct-def-exists? if 0 ret end drop
                         k __tp-base k!
                     again
                 end
@@ -658,7 +658,7 @@ word __tp-no-need
             "show eq hash json" " " string-split w list-contains? arg "" string-equal? not and if
                 "`derive " string-append w string-append " for " string-append shown string-append "` makes it (import lang/derive.sl), or define it" string-append
             else "define it" string-append end
-            "int." w string-append dup ct-definition-kinds dup nil? if 2drop else
+            "int." w string-append dup ct-def-kinds dup nil? if 2drop else
                 " " swap string-append string-append " (as " swap string-append string-append ")" string-append
             end
             tok __tp-fail
@@ -676,8 +676,8 @@ word __tp-check
             needs list-length for i in
                 needs i list-get args i list-get words i list-get let need arg w in
                     arg "." string-append need "." string-split 1 list-get string-append let own in
-                        w ct-definition-exists? not if t need arg tok __tp-no-need end
-                        w own string-equal? not own ct-definition-exists? and if
+                        w ct-def-exists? not if t need arg tok __tp-no-need end
+                        w own string-equal? not own ct-def-exists? and if
                             own __tp-shown " is defined after this make, which took " string-append w string-append
                             " in its place: define it before" string-append tok __tp-fail
                         end
@@ -767,7 +767,7 @@ word __tp-again?
                     m 1 list-get string-append ")" string-append tok __tp-fail
                 end
             end
-            name ct-kind-info nil? not name ct-definition-exists? or if
+            name ct-kind-info nil? not name ct-def-exists? or if
                 "'" name __tp-shown string-append "' is taken: a kind, type or word has the name" string-append tok __tp-fail
             end
             "template.made" made name list-new what list-append tok __tp-place list-append map-set ct-store-set
@@ -783,7 +783,7 @@ word __tp-give
     swap "words" __tp-get let values ws in
         ws list-length 2 / for k in
             ws k 2 * list-get values __tp-fill
-            ws k 2 * 1 + list-get values __tp-fill ct-definition-set-doc
+            ws k 2 * 1 + list-get values __tp-fill ct-def-set-doc
         end
     end
 end

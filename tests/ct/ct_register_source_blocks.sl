@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# ct-definition-register-source reads each definition to the end that
+# ct-def-register-source reads each definition to the end that
 # closes it: the if after an elif continues its chain (one end closes it),
 # and a block opener compile-time code registered opens a block, past the
 # 64th too.
@@ -10,7 +10,7 @@ word ct-check
     "word ra dup 0 == if drop 10 elif dup 1 == if drop 20 else drop 30 end end
 word rb 7 end
 :asm rc { sub r12, 8
- mov qword [r12], 8 } ;" ct-definition-register-source
+ mov qword [r12], 8 } ;" ct-def-register-source
     list-length 3 == static-assert
     "op0" ct-parser-register-block-opener
     "op1" ct-parser-register-block-opener
@@ -84,7 +84,7 @@ word rb 7 end
     "op69" ct-parser-register-block-opener
     "blk" ct-parser-register-block-opener
     "word rd blk end 5 end
-word re 6 end" ct-definition-register-source
+word re 6 end" ct-def-register-source
     list-length 2 == static-assert
 end compile-only
 compile-time ct-check

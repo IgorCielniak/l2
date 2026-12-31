@@ -408,7 +408,7 @@ compile-only
 word _l2t-finish
     "l2t.n" __l2t-get 1 - int>string "&__l2t_rec_" swap string-append
     `word run-tests $( ) __l2t_main end` emit
-    "main" ct-definition-exists? not if
+    "main" ct-def-exists? not if
         `word main run-tests end` emit
     end
 end

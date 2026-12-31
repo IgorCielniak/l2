@@ -7,6 +7,23 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The words of compile-time code that did one job under several names are one word each (396 of them, now 361). A definition's words are all `ct-def-…` and take its handle or its name; a name without a definition is an error (`definition-unknown`), what is not there is nil, and there are no found flags or handles beside the result. See [docs/reference/compile_time_api.md](docs/reference/compile_time_api.md#definitions). The old names are gone:
+
+  | Was | Now |
+  |---|---|
+  | `ct-definition-get(-by-name)` | `ct-def-find` for the handle, `ct-def-candidates` for the record |
+  | `ct-definition-X(-by-name)` (asm, body, source, clone, rename, unregister, set-asm, set-body, set-priority, set-effect, set-rstack-effect, effect) | `ct-def-X` |
+  | `ct-definition-X` (exists?, candidates, register-source, predeclare-all, kinds, set-kinds, doc, set-doc) | `ct-def-X` |
+  | `ct-definition-set-flags(-by-name)`, `ct-definition-prefer-l2(-by-name)` | `DEF "inline" 1 ct-def-set-flag`, `DEF "prefer-l2" 1 ct-def-set-flag` |
+  | `ct-definition-list-names`, `ct-definition-list-names-prefix` | `"" ct-def-names`, `PREFIX ct-def-names` |
+  | `ct-macro-get-by-name`, `ct-macro-set-by-name` | `ct-macro-get`, `ct-macro-set` |
+  | `ct-rewrite-add-reader(-named)`, `ct-rewrite-add-grammar(-named)` | `PATTERN REPLACEMENT "reader" NAME ct-rewrite-add` (nil: no name) |
+  | `ct-rewrite-clear-reader`, `ct-rewrite-list-reader`, `…-grammar` | `"reader" ct-rewrite-clear`, `"reader" ct-rewrite-list` |
+  | `ct-lang-add-reader-rewrite-named`, `ct-lang-add-grammar-rewrite-named` | `PACK PATTERN REPLACEMENT "reader" NAME ct-lang-add-rewrite` |
+  | `ct-control-get?` (and `ct-control-get` with its flag) | `ct-control-get` |
+  | `ct-output-clear-data`, `-bss`, `-text-preamble` | `list-new ct-output-set-data` … |
+  | `ct-diagnostic-error`, `ct-diagnostic-error-at` | `ct-parser-error`, `ct-parser-error-at` |
+  | `lexeme` | `token-lexeme` |
 - regex.sl: `regex_fullmatch` finds a match of the whole text also when a shorter one is tried first (`a|ab` for "ab"), and `regex_replace` (and regex_words.sl's `replace`) replaces the matches that `regex_find_all` finds, as Python's `re.sub`.
 - sqlite/tables.sl: a query that is asked again is not read again: what was read of its text is kept with the open file (64 of them), which takes about 40 % off a small query.
 - lev, as vim: an operator's motion that ends at a line's start ends at the line before (`d}`, `y}`); `dw` on an empty line; `ge`, `b` with nowhere to go do nothing; counts of `iw` `aw`; `i(` and the like from before the bracket; `*` on words with letters past ASCII; `gE` no longer turns the next `w` into `W`; `j` `k` keep the column a change left; Enter takes the spaces after the cursor with autoindent.

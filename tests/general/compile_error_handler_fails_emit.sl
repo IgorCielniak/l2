@@ -5,7 +5,7 @@ import stdlib.sl
 # has no restore point and the handler fails; each error is reported at its
 # own place, with its own code.
 word repair_compile_error
-    drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
+    drop "word helper 42 end" ct-def-register-source drop ct-recovery-resume drop
 end on-event compiler.error
 
 word caller helper drop end immediate

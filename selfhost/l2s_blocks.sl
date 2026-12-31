@@ -3602,9 +3602,9 @@ word compile-token
     end
     # (a compile-time built-in makes the word compile-only, as a
     # compile-only word does)
-    # (ct-definition-predeclare-all is immediate: it runs as the parser reads
+    # (ct-def-predeclare-all is immediate: it runs as the parser reads
     # it)
-    tok @ tok-len @ "ct-definition-predeclare-all" s= if
+    tok @ tok-len @ "ct-def-predeclare-all" s= if
         pv-predeclare ret
     end
     # (an operator's built-in stands for the program's definition of it:

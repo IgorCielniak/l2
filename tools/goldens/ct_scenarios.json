@@ -1,7 +1,7 @@
 {
  "test_ct_control.CloseOpTests.test_end_is_atomic#1": {
   "files": {
-   "c.sl": "import stdlib.sl\nword open-bad\n  \"custom\" ct-control-frame-new\n  \"label\" \"L_first\" ct-control-add-close-op\n  dup \"close_ops\" ct-control-get drop \"not-a-descriptor\" list-append drop\n  ct-control-push\nend\nimmediate compile-only\nword main open-bad end 0 end\n"
+   "c.sl": "import stdlib.sl\nword open-bad\n  \"custom\" ct-control-frame-new\n  \"label\" \"L_first\" ct-control-add-close-op\n  dup \"close_ops\" ct-control-get \"not-a-descriptor\" list-append drop\n  ct-control-push\nend\nimmediate compile-only\nword main open-bad end 0 end\n"
   },
   "main": "c.sl"
  },
@@ -55,7 +55,7 @@
  },
  "test_ct_definitions.DispatchTests.test_ct_calls_observe_new_selection#1": {
   "files": {
-   "d.sl": "import stdlib.sl\nword helper 1 end\nword use helper end\nword first use 1 == static-assert end\ncompile-time first\nword helper 2 end\nword second use 2 == static-assert end\ncompile-time second\nword drop_it \"helper\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n    ct-definition-unregister static-assert end\ncompile-time drop_it\nword third use 1 == static-assert end\ncompile-time third\nword main 0 end\n"
+   "d.sl": "import stdlib.sl\nword helper 1 end\nword use helper end\nword first use 1 == static-assert end\ncompile-time first\nword helper 2 end\nword second use 2 == static-assert end\ncompile-time second\nword drop_it \"helper\" ct-def-find\n    ct-def-unregister end\ncompile-time drop_it\nword third use 1 == static-assert end\ncompile-time third\nword main 0 end\n"
   },
   "main": "d.sl"
  },
@@ -127,7 +127,7 @@
  },
  "test_ct_definitions.PreferL2Tests.test_prefer_l2_runs_definition_instead_of_intrinsic#1": {
   "files": {
-   "d.sl": "import stdlib.sl\nword list-new 77 end\nword probe \"list-new\" ct-definition-prefer-l2-by-name drop end\ncompile-time probe\nword check list-new 77 == static-assert end\ncompile-time check\nword main 0 end\n"
+   "d.sl": "import stdlib.sl\nword list-new 77 end\nword probe \"list-new\" \"prefer-l2\" 1 ct-def-set-flag end\ncompile-time probe\nword check list-new 77 == static-assert end\ncompile-time check\nword main 0 end\n"
   },
   "main": "d.sl"
  },
@@ -157,7 +157,7 @@
  },
  "test_ct_definitions.RegisterSourceTests.test_batch_returns_handles_and_publishes_per_candidate#1": {
   "files": {
-   "d.sl": "            import stdlib.sl\n            word batch\n                \"word one 1 end\n# between\n:asm two { nop };\" ct-definition-register-source\n                dup list-length 2 == static-assert\n                0 list-get ct-definition-source static-assert \"word one 1 end\" string-equal? static-assert\n            end\n            compile-time batch\n            word main one drop 0 end\n"
+   "d.sl": "            import stdlib.sl\n            word batch\n                \"word one 1 end\n# between\n:asm two { nop };\" ct-def-register-source\n                dup list-length 2 == static-assert\n                0 list-get ct-def-source \"word one 1 end\" string-equal? static-assert\n            end\n            compile-time batch\n            word main one drop 0 end\n"
   },
   "main": "d.sl"
  },
@@ -169,13 +169,13 @@
  },
  "test_ct_definitions.RegisterSourceTests.test_validation_failure_registers_nothing#1": {
   "files": {
-   "d.sl": "            import stdlib.sl\n            word bad \"word leaked 1 end\nword broken else end\" ct-definition-register-source drop end\n            compile-time bad\n            word main 0 end\n"
+   "d.sl": "            import stdlib.sl\n            word bad \"word leaked 1 end\nword broken else end\" ct-def-register-source drop end\n            compile-time bad\n            word main 0 end\n"
   },
   "main": "d.sl"
  },
  "test_ct_definitions.RegisterSourceTests.test_validation_failure_registers_nothing#2": {
   "files": {
-   "d.sl": "            import stdlib.sl\n            word bad \"word ok 1 end\nextern foo 1 1\" ct-definition-register-source drop end\n            compile-time bad\n            word main 0 end\n"
+   "d.sl": "            import stdlib.sl\n            word bad \"word ok 1 end\nextern foo 1 1\" ct-def-register-source drop end\n            compile-time bad\n            word main 0 end\n"
   },
   "main": "d.sl"
  },
@@ -217,13 +217,13 @@
  },
  "test_ct_definitions.StagingAndOrderTests.test_partial_definition_is_invisible_to_ct_code#1": {
   "files": {
-   "d.sl": "import stdlib.sl\nword probe \"staged\" ct-definition-exists? 0 == static-assert end\nword staged compile-time probe 1 end\nword after \"staged\" ct-definition-exists? static-assert end\ncompile-time after\nword main 0 end\n"
+   "d.sl": "import stdlib.sl\nword probe \"staged\" ct-def-exists? 0 == static-assert end\nword staged compile-time probe 1 end\nword after \"staged\" ct-def-exists? static-assert end\ncompile-time after\nword main 0 end\n"
   },
   "main": "d.sl"
  },
  "test_ct_definitions.StagingAndOrderTests.test_predeclare_completes_the_same_candidate#1": {
   "files": {
-   "d.sl": "import stdlib.sl\nword a\n    ct-definition-predeclare-all\n    b 42 == static-assert\nend compile-time a\nword b 42 end\nword main 0 end\n"
+   "d.sl": "import stdlib.sl\nword a\n    ct-def-predeclare-all\n    b 42 == static-assert\nend compile-time a\nword b 42 end\nword main 0 end\n"
   },
   "main": "d.sl"
  },
@@ -301,7 +301,7 @@
  },
  "test_ct_events_ext.OwnedSubscriptionTests.test_ineligible_owner_skips_and_bad_owners_fail#1": {
   "files": {
-   "e.sl": "import stdlib.sl\nword owned 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"p\" ct-lang-create drop \"p\" \"owned\" ct-lang-register-word drop\n  \"app.evt\" \"listener\" \"owned\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"p\" ct-lang-activate drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+   "e.sl": "import stdlib.sl\nword owned 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"p\" ct-lang-create drop \"p\" \"owned\" ct-lang-register-word drop\n  \"app.evt\" \"listener\" \"owned\" ct-def-find\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"p\" ct-lang-activate drop\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
   },
   "main": "e.sl"
  },
@@ -313,13 +313,13 @@
  },
  "test_ct_events_ext.OwnedSubscriptionTests.test_ineligible_owner_skips_and_bad_owners_fail#3": {
   "files": {
-   "e.sl": "import stdlib.sl\nword gone 1 end\nword setup\n  \"gone\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  \"gone\" ct-definition-unregister-by-name drop\n  \"e\" \"x\" rot ct-event-subscribe drop\nend\ncompile-time setup\nword main 0 end\n"
+   "e.sl": "import stdlib.sl\nword gone 1 end\nword setup\n  \"gone\" ct-def-find\n  \"gone\" ct-def-unregister\n  \"e\" \"x\" rot ct-event-subscribe drop\nend\ncompile-time setup\nword main 0 end\n"
   },
   "main": "e.sl"
  },
  "test_ct_events_ext.OwnedSubscriptionTests.test_owned_subscription_lifecycle#1": {
   "files": {
-   "e.sl": "import stdlib.sl\nword owner_word 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"app.evt\" \"listener\" \"owner_word\" ct-definition-candidates 0 list-get \"handle\" map-get drop\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"owner_word\" ct-definition-unregister-by-name static-assert\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
+   "e.sl": "import stdlib.sl\nword owner_word 1 end\nword listener drop \"heard\" ct-diagnostic-note end\nword setup\n  \"app.evt\" \"listener\" \"owner_word\" ct-def-find\n  ct-event-subscribe drop\n  \"app.evt\" nil ct-event-emit drop\n  \"owner_word\" ct-def-unregister\n  \"app.evt\" nil ct-event-emit drop\nend\ncompile-time setup\nword main 0 end\n"
   },
   "main": "e.sl"
  },
@@ -439,7 +439,7 @@
  },
  "test_ct_macros.BindingAndExecutionTests.test_winner_first_selection#2": {
   "files": {
-   "m.sl": "import stdlib.sl\nmacro rt `1` emit ;\nword mark \"rt\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end\ncompile-time mark\nword main rt 0 end\n"
+   "m.sl": "import stdlib.sl\nmacro rt `1` emit ;\nword mark \"rt\" \"runtime-only\" 1 ct-def-set-flag end\ncompile-time mark\nword main rt 0 end\n"
   },
   "main": "m.sl"
  },
@@ -559,7 +559,7 @@
  },
  "test_ct_macros.MacroRecordTests.test_set_body_of_a_word#1": {
   "files": {
-   "m.sl": "import stdlib.sl\nword value 1 end\nword change \"value\" `40 2 +` ct-definition-set-body-by-name static-assert end\ncompile-time change\nword check value 42 == static-assert end\ncompile-time check\nword main 0 end\n"
+   "m.sl": "import stdlib.sl\nword value 1 end\nword change \"value\" `40 2 +` ct-def-set-body end\ncompile-time change\nword check value 42 == static-assert end\ncompile-time check\nword main 0 end\n"
   },
   "main": "m.sl"
  },
@@ -1057,7 +1057,7 @@
  },
  "test_ct_output.BssTests.test_set_replaces_and_clear_empties_but_compiler_bss_stays#2": {
   "files": {
-   "o.sl": "import stdlib.sl\nword setup\nct-output-clear-bss \"after: resq 2\" ct-output-append-bss\nend\ncompile-time setup\n\nword main { 1 2 } drop 0 end\n"
+   "o.sl": "import stdlib.sl\nword setup\nlist-new ct-output-set-bss \"after: resq 2\" ct-output-append-bss\nend\ncompile-time setup\n\nword main { 1 2 } drop 0 end\n"
   },
   "main": "o.sl"
  },
@@ -1075,7 +1075,7 @@
  },
  "test_ct_output.DataTests.test_set_and_clear_keep_compiler_data#2": {
   "files": {
-   "o.sl": "import stdlib.sl\nword setup\n\"ct_a: dq 1\" ct-output-append-data ct-output-clear-data\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+   "o.sl": "import stdlib.sl\nword setup\n\"ct_a: dq 1\" ct-output-append-data list-new ct-output-set-data\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
   },
   "main": "o.sl"
  },
@@ -1105,7 +1105,7 @@
  },
  "test_ct_output.TextPreambleTests.test_set_and_clear#2": {
   "files": {
-   "o.sl": "import stdlib.sl\nword setup\n\"; GONE\" ct-output-append-text-preamble ct-output-clear-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
+   "o.sl": "import stdlib.sl\nword setup\n\"; GONE\" ct-output-append-text-preamble list-new ct-output-set-text-preamble\nend\ncompile-time setup\n\nword main \"ok\" puts 0 end\n"
   },
   "main": "o.sl"
  },
@@ -1189,7 +1189,7 @@
  },
  "test_ct_packs.LifecycleTests.test_unknown_and_empty_names#6": {
   "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" \"r\" list-new \"a\" list-append list-new ct-lang-add-grammar-rewrite-named\nend\ncompile-time check\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\n\nword check\n\"nope\" list-new \"a\" list-append list-new \"grammar\" \"r\" ct-lang-add-rewrite\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
@@ -1225,7 +1225,7 @@
  },
  "test_ct_packs.MetadataAndStatusTests.test_status_shape#1": {
   "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"h1\" ct-lang-add-token-hook drop\n\"p\" \"h2\" ct-lang-add-token-hook 5 ct-lang-set-token-hook-priority drop\n\"p\" \"r\" list-new \"aa\" list-append list-new \"bb\" list-append ct-lang-add-reader-rewrite-named drop\n\"p\" ct-lang-status static-assert\ndup map-keys list-length 8 == static-assert\ndup \"token_hooks\" map-get drop\n  dup 0 list-get \"handler\" map-get drop \"h2\" string-equal? static-assert\n  dup 0 list-get map-length 5 == static-assert\n  0 list-get \"active?\" map-get drop 0 == static-assert\ndup \"reader_rewrites\" map-get drop 0 list-get \"name\" map-get drop \"r\" string-equal? static-assert\n\"words\" map-get drop list-length 0 == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"h1\" ct-lang-add-token-hook drop\n\"p\" \"h2\" ct-lang-add-token-hook 5 ct-lang-set-token-hook-priority drop\n\"p\" list-new \"aa\" list-append list-new \"bb\" list-append \"reader\" \"r\" ct-lang-add-rewrite drop\n\"p\" ct-lang-status static-assert\ndup map-keys list-length 8 == static-assert\ndup \"token_hooks\" map-get drop\n  dup 0 list-get \"handler\" map-get drop \"h2\" string-equal? static-assert\n  dup 0 list-get map-length 5 == static-assert\n  0 list-get \"active?\" map-get drop 0 == static-assert\ndup \"reader_rewrites\" map-get drop 0 list-get \"name\" map-get drop \"r\" string-equal? static-assert\n\"words\" map-get drop list-length 0 == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
@@ -1243,25 +1243,25 @@
  },
  "test_ct_packs.ResourceTests.test_generic_mutation_of_owned_candidates_is_rejected#1": {
   "files": {
-   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word drop\n\"value\" ct-definition-candidates 0 list-get \"handle\" map-get drop 9 ct-definition-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word drop\n\"value\" ct-def-find 9 ct-def-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
  "test_ct_packs.ResourceTests.test_owned_rewrites_follow_activation_and_enabled#1": {
   "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" \"r\" list-new \"x\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named >r\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\"p\" ct-lang-activate drop\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"1\" string-equal? static-assert\nr@ 0 ct-rewrite-rule-set-enabled drop\n\"p\" ct-lang-deactivate drop \"p\" ct-lang-activate drop\nr> ct-rewrite-rule-get-enabled drop 0 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"p\" ct-lang-create drop\n\"p\" list-new \"x\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-lang-add-rewrite >r\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\"p\" ct-lang-activate drop\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"1\" string-equal? static-assert\nr@ 0 ct-rewrite-rule-set-enabled drop\n\"p\" ct-lang-deactivate drop \"p\" ct-lang-activate drop\nr> ct-rewrite-rule-get-enabled drop 0 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"x\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
  "test_ct_packs.ResourceTests.test_remove_cleans_up_only_its_own_resources#1": {
   "files": {
-   "p.sl": "import stdlib.sl\n\nword check\n\n\"a\" ct-lang-create drop \"a\" ct-lang-activate drop\n\"b\" ct-lang-create drop \"b\" ct-lang-activate drop\n\"a\" \"r\" list-new \"x\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named drop\n\"b\" \"r\" list-new \"x\" list-append list-new \"2\" list-append ct-lang-add-grammar-rewrite-named drop\n\"a\" \"h\" ct-lang-add-token-hook >r\n\"a\" ct-lang-remove static-assert\nr> ct-lang-remove-token-hook 0 == static-assert\nct-rewrite-list-grammar list-length 1 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"2\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\n\nword check\n\n\"a\" ct-lang-create drop \"a\" ct-lang-activate drop\n\"b\" ct-lang-create drop \"b\" ct-lang-activate drop\n\"a\" list-new \"x\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-lang-add-rewrite drop\n\"b\" list-new \"x\" list-append list-new \"2\" list-append \"grammar\" \"r\" ct-lang-add-rewrite drop\n\"a\" \"h\" ct-lang-add-token-hook >r\n\"a\" ct-lang-remove static-assert\nr> ct-lang-remove-token-hook 0 == static-assert\n\"grammar\" ct-rewrite-list list-length 1 == static-assert\n\"grammar\" list-new \"x\" list-append ct-rewrite-run-on-list drop 0 list-get \"2\" string-equal? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
  "test_ct_packs.ResourceTests.test_replacement_priority_and_unregistration#1": {
   "files": {
-   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word static-assert\n`word value 2 end` emit\n\nend\ncompile-time check\n\nword step2\n  \"p\" \"value\" ct-lang-register-word static-assert\n  \"value\" ct-definition-candidates list-length 1 == static-assert\n  value 2 == static-assert\n  \"p\" \"value\" -3 ct-lang-set-resource-priority static-assert\n  \"p\" \"value\" ct-lang-get-resource-priority drop -3 == static-assert\n  \"p\" \"missing\" 1 ct-lang-set-resource-priority 0 == static-assert\n  \"p\" \"missing\" ct-lang-get-resource-priority 0 == static-assert nil? static-assert\n  \"p\" \"value\" ct-lang-unregister-resource static-assert\n  \"p\" \"value\" ct-lang-unregister-resource 0 == static-assert\n  \"value\" ct-definition-exists? 0 == static-assert\nend\ncompile-time step2\n\nword main 0 end\n"
+   "p.sl": "import stdlib.sl\nword value 1 end\nword check\n\n\"p\" ct-lang-create drop \"p\" ct-lang-activate drop\n\"p\" \"value\" ct-lang-register-word static-assert\n`word value 2 end` emit\n\nend\ncompile-time check\n\nword step2\n  \"p\" \"value\" ct-lang-register-word static-assert\n  \"value\" ct-def-candidates list-length 1 == static-assert\n  value 2 == static-assert\n  \"p\" \"value\" -3 ct-lang-set-resource-priority static-assert\n  \"p\" \"value\" ct-lang-get-resource-priority drop -3 == static-assert\n  \"p\" \"missing\" 1 ct-lang-set-resource-priority 0 == static-assert\n  \"p\" \"missing\" ct-lang-get-resource-priority 0 == static-assert nil? static-assert\n  \"p\" \"value\" ct-lang-unregister-resource static-assert\n  \"p\" \"value\" ct-lang-unregister-resource 0 == static-assert\n  \"value\" ct-def-exists? 0 == static-assert\nend\ncompile-time step2\n\nword main 0 end\n"
   },
   "main": "p.sl"
  },
@@ -1357,13 +1357,13 @@
  },
  "test_ct_recovery.ResumeTests.test_parse_stage_recovery#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-definition-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword trigger helper drop end\ncompile-time trigger\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-def-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword trigger helper drop end\ncompile-time trigger\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_recovery.ResumeTests.test_successful_recovery_lifecycle#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-definition-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword main helper drop 0 end\n"
+   "r.sl": "import stdlib.sl\nword repair\n  event-payload dup \"recoverable\" map-get drop if\n    \"word helper 42 end\" ct-def-register-source drop\n    ct-recovery-resume drop\n  end drop\nend on-event compiler.error\n\nword main helper drop 0 end\n"
   },
   "main": "r.sl"
  },
@@ -1459,79 +1459,79 @@
  },
  "test_ct_rewrites.EventTests.test_rewrite_applied_events#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword setup \"seven\" list-new \"seven\" list-append list-new \"7\" list-append ct-rewrite-add-grammar-named drop end\ncompile-time setup\nword main seven drop 0 end\n"
+   "r.sl": "import stdlib.sl\nword setup list-new \"seven\" list-append list-new \"7\" list-append \"grammar\" \"seven\" ct-rewrite-add drop end\ncompile-time setup\nword main seven drop 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.EventTests.test_simulations_publish_no_events#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\nlist-new \"a\" list-append list-new \"b\" list-append ct-rewrite-add-grammar drop\n\"grammar\" list-new \"a\" list-append \"a\" list-append ct-rewrite-run-on-list\nlist-length 2 == static-assert\ndup 0 list-get \"b\" string-equal? static-assert drop\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\nlist-new \"a\" list-append list-new \"b\" list-append \"grammar\" nil ct-rewrite-add drop\n\"grammar\" list-new \"a\" list-append \"a\" list-append ct-rewrite-run-on-list\nlist-length 2 == static-assert\ndup 0 list-get \"b\" string-equal? static-assert drop\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_failures#1": {
   "files": {
-   "r.sl": "import stdlib.sl\n\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"missing_guard\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+   "r.sl": "import stdlib.sl\n\nword setup\n  list-new \"trigger\" list-append list-new \"1\" list-append \"grammar\" \"g\" ct-rewrite-add\n  \"missing_guard\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_failures#2": {
   "files": {
-   "r.sl": "import stdlib.sl\nword two drop 1 1 end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"two\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+   "r.sl": "import stdlib.sl\nword two drop 1 1 end\nword setup\n  list-new \"trigger\" list-append list-new \"1\" list-append \"grammar\" \"g\" ct-rewrite-add\n  \"two\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_failures#3": {
   "files": {
-   "r.sl": "import stdlib.sl\nword none drop end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"none\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+   "r.sl": "import stdlib.sl\nword none drop end\nword setup\n  list-new \"trigger\" list-append list-new \"1\" list-append \"grammar\" \"g\" ct-rewrite-add\n  \"none\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_failures#4": {
   "files": {
-   "r.sl": "import stdlib.sl\nword str drop \"y\" end\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"str\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+   "r.sl": "import stdlib.sl\nword str drop \"y\" end\nword setup\n  list-new \"trigger\" list-append list-new \"1\" list-append \"grammar\" \"g\" ct-rewrite-add\n  \"str\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_failures#5": {
   "files": {
-   "r.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword setup\n  \"g\" list-new \"trigger\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n  \"mac\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
+   "r.sl": "import stdlib.sl\nmacro mac `1` emit ;\nword setup\n  list-new \"trigger\" list-append list-new \"1\" list-append \"grammar\" \"g\" ct-rewrite-add\n  \"mac\" ct-rewrite-rule-set-guard static-assert\nend\ncompile-time setup\nword main trigger end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.GuardTests.test_guard_payload_and_rejection#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword only_big   # payload -- applies?\n  dup \"stage\" map-get drop \"grammar\" string-equal? static-assert\n  dup \"rule\" map-get drop \"big\" string-equal? static-assert\n  dup \"handle\" map-get drop nil? 0 == static-assert\n  dup \"pattern\" map-get drop list-length 2 == static-assert\n  dup \"replacement\" map-get drop list-length 1 == static-assert\n  dup \"end\" map-get drop over \"start\" map-get drop - 2 == static-assert\n  dup map-length 8 == static-assert\n  \"captures\" map-get drop \"n\" map-get drop try-string>int drop 10 >\nend\nword check\n  \"big\" list-new \"big\" list-append \"$n:int\" list-append list-new \"1000\" list-append ct-rewrite-add-grammar-named\n  \"only_big\" ct-rewrite-rule-set-guard static-assert\n  \"grammar\" list-new \"big\" list-append \"3\" list-append \"big\" list-append \"30\" list-append ct-rewrite-run-on-list\n  list-length 1 == static-assert\n  dup list-length 3 == static-assert\n  dup 1 list-get \"3\" string-equal? static-assert\n  2 list-get \"1000\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword only_big   # payload -- applies?\n  dup \"stage\" map-get drop \"grammar\" string-equal? static-assert\n  dup \"rule\" map-get drop \"big\" string-equal? static-assert\n  dup \"handle\" map-get drop nil? 0 == static-assert\n  dup \"pattern\" map-get drop list-length 2 == static-assert\n  dup \"replacement\" map-get drop list-length 1 == static-assert\n  dup \"end\" map-get drop over \"start\" map-get drop - 2 == static-assert\n  dup map-length 8 == static-assert\n  \"captures\" map-get drop \"n\" map-get drop try-string>int drop 10 >\nend\nword check\n  list-new \"big\" list-append \"$n:int\" list-append list-new \"1000\" list-append \"grammar\" \"big\" ct-rewrite-add\n  \"only_big\" ct-rewrite-rule-set-guard static-assert\n  \"grammar\" list-new \"big\" list-append \"3\" list-append \"big\" list-append \"30\" list-append ct-rewrite-run-on-list\n  list-length 1 == static-assert\n  dup list-length 3 == static-assert\n  dup 1 list-get \"3\" string-equal? static-assert\n  2 list-get \"1000\" string-equal? static-assert\nend\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.LoopAndBudgetTests.test_live_budget_is_shared_across_stages#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword setup\n  list-new \"r\" list-append list-new \"g\" list-append ct-rewrite-add-reader drop\n  list-new \"g\" list-append list-new \"1\" list-append ct-rewrite-add-grammar drop\n  1 ct-rewrite-set-max-steps\nend\ncompile-time setup\nword main r end\n"
+   "r.sl": "import stdlib.sl\nword setup\n  list-new \"r\" list-append list-new \"g\" list-append \"reader\" nil ct-rewrite-add drop\n  list-new \"g\" list-append list-new \"1\" list-append \"grammar\" nil ct-rewrite-add drop\n  1 ct-rewrite-set-max-steps\nend\ncompile-time setup\nword main r end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.LoopAndBudgetTests.test_live_loop_is_recoverable_and_reported#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword setup \"ping\" list-new \"ping\" list-append list-new \"pong\" list-append ct-rewrite-add-grammar-named drop\n           \"pong\" list-new \"pong\" list-append list-new \"ping\" list-append ct-rewrite-add-grammar-named drop end\ncompile-time setup\nword main ping end\n"
+   "r.sl": "import stdlib.sl\nword setup list-new \"ping\" list-append list-new \"pong\" list-append \"grammar\" \"ping\" ct-rewrite-add drop\n           list-new \"pong\" list-append list-new \"ping\" list-append \"grammar\" \"pong\" ct-rewrite-add drop end\ncompile-time setup\nword main ping end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PipelineAndScopeTests.test_pipeline_gates_live_rules_and_scope_restores#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword kw 1 end\nword setup\n  \"kw\" list-new \"kw\" list-append list-new \"42\" list-append ct-rewrite-add-grammar-named\n  \"special\" ct-rewrite-rule-set-pipeline drop\nend\ncompile-time setup\nword before kw end\nword on\n  ct-rewrite-scope-push 1 == static-assert\n  \"grammar\" \"special\" 1 ct-rewrite-set-pipeline-active\nend\ncompile-time on\nword during kw end\nword off ct-rewrite-scope-pop static-assert ct-rewrite-scope-pop 0 == static-assert end\ncompile-time off\nword after kw end\nword check before 1 == static-assert during 42 == static-assert after 1 == static-assert end\ncompile-time check\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword kw 1 end\nword setup\n  list-new \"kw\" list-append list-new \"42\" list-append \"grammar\" \"kw\" ct-rewrite-add\n  \"special\" ct-rewrite-rule-set-pipeline drop\nend\ncompile-time setup\nword before kw end\nword on\n  ct-rewrite-scope-push 1 == static-assert\n  \"grammar\" \"special\" 1 ct-rewrite-set-pipeline-active\nend\ncompile-time on\nword during kw end\nword off ct-rewrite-scope-pop static-assert ct-rewrite-scope-pop 0 == static-assert end\ncompile-time off\nword after kw end\nword check before 1 == static-assert during 42 == static-assert after 1 == static-assert end\ncompile-time check\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_ambiguous_by_name_query#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n\"r\" list-new \"a\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named drop\n\"r\" list-new \"b\" list-append list-new \"2\" list-append ct-rewrite-add-grammar-named drop\n\"grammar\" \"r\" ct-rewrite-rule-get-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\nlist-new \"a\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add drop\nlist-new \"b\" list-append list-new \"2\" list-append \"grammar\" \"r\" ct-rewrite-add drop\n\"grammar\" \"r\" ct-rewrite-rule-get-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_clear_removes_only_unowned_rules#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n\"pack\" ct-lang-create drop\n\"pack\" \"owned\" list-new \"a\" list-append list-new \"1\" list-append ct-lang-add-grammar-rewrite-named >r\nlist-new \"b\" list-append list-new \"2\" list-append ct-rewrite-add-grammar\nlist-new \"c\" list-append list-new \"3\" list-append ct-rewrite-add-grammar drop\nct-rewrite-clear-grammar 2 == static-assert\nct-rewrite-remove 0 == static-assert\nct-rewrite-list-grammar list-length 1 == static-assert\nct-rewrite-list-grammar 0 list-get \"handle\" map-get drop r> == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n\"pack\" ct-lang-create drop\n\"pack\" list-new \"a\" list-append list-new \"1\" list-append \"grammar\" \"owned\" ct-lang-add-rewrite >r\nlist-new \"b\" list-append list-new \"2\" list-append \"grammar\" nil ct-rewrite-add\nlist-new \"c\" list-append list-new \"3\" list-append \"grammar\" nil ct-rewrite-add drop\n\"grammar\" ct-rewrite-clear 2 == static-assert\nct-rewrite-remove 0 == static-assert\n\"grammar\" ct-rewrite-list list-length 1 == static-assert\n\"grammar\" ct-rewrite-list 0 list-get \"handle\" map-get drop r> == static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
@@ -1591,49 +1591,49 @@
  },
  "test_ct_rewrites.PropertyWordTests.test_handle_properties_and_stale_handles#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n\"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\ndup 5 ct-rewrite-rule-set-priority static-assert\ndup ct-rewrite-rule-get-priority static-assert 5 == static-assert\ndup 0 ct-rewrite-rule-set-enabled static-assert\ndup ct-rewrite-rule-get-enabled static-assert 0 == static-assert\ndup \"pipe\" ct-rewrite-rule-set-pipeline static-assert\ndup ct-rewrite-rule-get-pipeline static-assert \"pipe\" string-equal? static-assert\ndup \"guard_word\" ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert \"guard_word\" string-equal? static-assert\ndup nil ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert nil? static-assert\n\"grammar\" \"r\" ct-rewrite-rule-get-priority static-assert 5 == static-assert\n\"grammar\" \"nope\" ct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\ndup ct-rewrite-remove static-assert\ndup ct-rewrite-remove 0 == static-assert\ndup 1 ct-rewrite-rule-set-priority 0 == static-assert\nct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\nlist-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\ndup 5 ct-rewrite-rule-set-priority static-assert\ndup ct-rewrite-rule-get-priority static-assert 5 == static-assert\ndup 0 ct-rewrite-rule-set-enabled static-assert\ndup ct-rewrite-rule-get-enabled static-assert 0 == static-assert\ndup \"pipe\" ct-rewrite-rule-set-pipeline static-assert\ndup ct-rewrite-rule-get-pipeline static-assert \"pipe\" string-equal? static-assert\ndup \"guard_word\" ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert \"guard_word\" string-equal? static-assert\ndup nil ct-rewrite-rule-set-guard static-assert\ndup ct-rewrite-rule-get-guard static-assert nil? static-assert\n\"grammar\" \"r\" ct-rewrite-rule-get-priority static-assert 5 == static-assert\n\"grammar\" \"nope\" ct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\ndup ct-rewrite-remove static-assert\ndup ct-rewrite-remove 0 == static-assert\ndup 1 ct-rewrite-rule-set-priority 0 == static-assert\nct-rewrite-rule-get-priority 0 == static-assert nil? static-assert\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#1": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"1\" ct-rewrite-rule-set-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        dup \"1\" ct-rewrite-rule-set-enabled\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#2": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"\" ct-rewrite-rule-set-pipeline\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        dup \"\" ct-rewrite-rule-set-pipeline\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#3": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        dup \"\" ct-rewrite-rule-set-guard\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        dup \"\" ct-rewrite-rule-set-guard\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#4": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        \"x\" 1 ct-rewrite-rule-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        \"x\" 1 ct-rewrite-rule-set-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#5": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        1 ct-rewrite-remove\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        1 ct-rewrite-remove\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#6": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        1 ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        1 ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },
  "test_ct_rewrites.PropertyWordTests.test_invalid_property_values_and_handle_types#7": {
   "files": {
-   "r.sl": "import stdlib.sl\nword check\n\n        \"r\" list-new \"kw\" list-append list-new \"1\" list-append ct-rewrite-add-grammar-named\n        \"Grammar\" \"r\" ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
+   "r.sl": "import stdlib.sl\nword check\n\n        list-new \"kw\" list-append list-new \"1\" list-append \"grammar\" \"r\" ct-rewrite-add\n        \"Grammar\" \"r\" ct-rewrite-rule-get-priority\n\nend\ncompile-time check\n\nword main 0 end\n"
   },
   "main": "r.sl"
  },

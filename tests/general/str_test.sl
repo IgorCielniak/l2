@@ -30,6 +30,40 @@ word show_cps
     while dup 0 > do utf8_next puti 32 putc end 2drop cr
 end
 
+# Whether something behind the n bytes makes UTF-8 of them.
+[*, buf:ptr | n:int] -> [* | bool]
+word can_be_utf8
+    let buf n in
+        4 for more in
+            2 for high in
+                buf n + high if 0xbfbfbf else 0x808080 end !
+                buf n more + utf8_valid? if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+# Up to three bytes, each one of those that matter: utf8_whole says of all of them what is so.
+[*] -> [*]
+word utf8_beginnings
+    16 alloc "\x00A\x7f\x80\x8f\x90\x9f\xa0\xbf\xc0\xc1\xc2\xdf\xe0\xe1\xec\xed\xee\xef\xf0\xf1\xf3\xf4\xf5\xff" 0 let buf of_:str wrong in
+        1 4 range n in
+            of_.len of_.len * of_.len * for i in
+                buf of_.ptr i of_.len % + u8@ u8!
+                buf 1 + of_.ptr i of_.len / of_.len % + u8@ u8!
+                buf 2 + of_.ptr i of_.len / of_.len / + u8@ u8!
+                buf n utf8_whole buf n can_be_utf8 let whole can in
+                    whole 0 >= can != if 1 wrong+! end
+                    whole 0 > and-if buf whole utf8_valid? not end if 1 wrong+! end
+                end
+            end
+        end
+        "beginnings, wrong: " write_buf wrong puti cr
+        buf 16 free
+    end
+end
+
 word main
     # byte classes
     "a0Z_ \t9f" 0 let s n i in
@@ -146,6 +180,9 @@ word main
     "aé" drop 2 show_cps
     "aé" 2 - swap 2 + swap utf8_valid? puti cr
     "aé" drop 2 utf8_valid? puti cr
+    # the whole characters at the start, -1: it cannot become UTF-8 any more
+    "héllo €𝄞" utf8_whole puti " " write_buf "aé" drop 2 utf8_whole puti " " write_buf "a\xff" utf8_whole puti " " write_buf "a\xf4\x90" utf8_whole puti cr
+    utf8_beginnings
     # overlong '/' (C0 AF), a surrogate (ED A0 80), past U+10FFFF (F4 90 80 80)
     16 alloc
     let b in

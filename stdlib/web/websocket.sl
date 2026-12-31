@@ -74,6 +74,7 @@ struct WebSocket
     field control u8 128            # and a control frame's text
     field control_len i64
     field kind i64                  # the message's opcode, 0: none has begun
+    field good i64                  # so many of its bytes are known to be UTF-8, when it is text
     # the frame whose text is being read
     field inside bool
     field op i64
@@ -256,7 +257,7 @@ word __ws_head
                     end
                     n used 4 + < if -1 0 ret end
                     op 8 < if
-                        op __WS_MORE != if w.message@ strbuf_reset drop op w.kind! end
+                        op __WS_MORE != if w.message@ strbuf_reset drop op w.kind! 0 w.good! end
                         # (len may be anything: no sum of it)
                         len w.most@ w.message@ strbuf_len - > if w 1009 "The message is too long." __ws_wrong 0 ret end
                     else 0 w.control_len! end
@@ -300,6 +301,20 @@ word __ws_over
     end
 end
 
+# Whether the text so far can still become UTF-8: one that cannot is not waited for.
+[* | w:WebSocket] -> [* | bool]
+word __ws_text?
+    let w:WebSocket in
+        w.kind@ __WS_TEXT != if 1 ret end
+        w.message@ strbuf_data w.good@ + w.message@ strbuf_len w.good@ - utf8_whole let n in
+            n 0 < if 0 else w.good@ n + w.good! 1 end
+        end
+    end
+end
+
+[* | w:WebSocket] -> [* | what:int]
+word __ws_no_text 1007 "a text that is not UTF-8" __ws_wrong end
+
 # A whole frame is there.
 [* | w:WebSocket] -> [* | what:int]
 word __ws_frame
@@ -312,7 +327,7 @@ word __ws_frame
         end
         w.last@ not if -1 ret end
         w.kind@ 0 w.kind! __WS_BINARY == if WsEvent.binary as int ret end
-        w.message@ strbuf_str utf8_valid? not if w 1007 "a text that is not UTF-8" __ws_wrong ret end
+        w.good@ w.message@ strbuf_len != if w __ws_no_text ret end
         WsEvent.text as int
     end
 end
@@ -342,6 +357,7 @@ word __ws_look
                     w c.room@ c.start@ + n __ws_came
                     c.start@ n + c.start!
                 end
+                w __ws_text? not if w __ws_no_text ret end
                 w.left@ if -1 ret end
                 w __ws_frame dup 0 >= if ret end drop
             again

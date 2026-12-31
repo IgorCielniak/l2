@@ -762,6 +762,33 @@ word utf8_valid?
     2drop 1
 end
 
+# How many of the bytes are whole characters of UTF-8, when more is to come: up to three at
+# the end may be the beginning of one.  -1: what is there cannot become UTF-8 any more.
+[*, addr:ptr | len:int] -> [* | n:int]
+word utf8_whole
+    0 let p len n in
+        while n len < do
+            len n - 8 >= and-if p n + @ 0x8080808080808080 band 0 == end if 8 n+! continue end
+            p n + len n - utf8_decode let cp size in
+                cp 65533 == size 1 == and not if size n+! continue end
+            end
+            # (a mistake, or not all of it is there yet)
+            p n + u8@ len n - let b left in
+                b match [0xc2..0xdf] => 2 [0xe0..0xef] => 3 [0xf0..0xf4] => 4 [_] => 0 end left <= if -1 ret end
+                left 2 >= if
+                    p n + 1 + u8@ let c in
+                        c b match [0xe0] => 0xa0 [0xf0] => 0x90 [_] => 0x80 end <
+                        c b match [0xed] => 0x9f [0xf4] => 0x8f [_] => 0xbf end > or if -1 ret end
+                    end
+                end
+                left 3 == and-if p n + 2 + u8@ 0xc0 band 0x80 != end if -1 ret end
+            end
+            break
+        end
+        n
+    end
+end
+
 # Writes the code point as UTF-8 at buf (up to 4 bytes) and gives the
 # number of bytes; a value that is no code point (negative, a surrogate,
 # past U+10FFFF) is written as U+FFFD.

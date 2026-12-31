@@ -346,6 +346,8 @@ test-each "a mistake of the client ends it"
     # (too long, at once and in parts)
     ( "82 *200001" 1009 )  ( "02 *150000;00 *50001" 1009 )
     # (text that is not UTF-8)
+    # (it is said at once, though more of it is to come)
+    ( "01 #cef4" 1007 )  ( "01 #f490" 1007 )  ( "01 #61;00 #eda0" 1007 )  ( "! #81880000000061f49061" 1007 )
     ( "81 #ff" 1007 )  ( "81 #cebae1bdb9cf83cebcceb5eda080656469746564" 1007 )  ( "81 #c080" 1007 )  ( "81 #f4908080" 1007 )  ( "01 #ce;80" 1007 )
     # (goodbyes)
     ( "88 #03" 1002 )  ( "88 #0000" 1002 )  ( "88 #03e7" 1002 )  ( "88 #03ec" 1002 )  ( "88 #03ed" 1002 )  ( "88 #03ee" 1002 )

@@ -2295,6 +2295,9 @@ bools, enums, floats, texts, structs in place, and Lists. The values of a `do` a
 the word looks at them, and at who asks, as one that answers a form does. Only words that stand in a
 `do` of the component can be called.
 
+The Enter key in a field presses the first button of the component. When buttons that belong to a list, such as
+`Remove`, stand above the field, put the list in a component of its own inside.
+
 Without scripts every button works too: the whole page is answered, with the new state. Fields, words, the number and types
 of values and the line in `routes` are checked while compiling. The top of
 [libs/component.sl](../../libs/component.sl) has all of it.

@@ -1437,16 +1437,26 @@ word tb_changed_on_disk?
     end
 end
 
-# Writes the text to the buffer's file: to a new file beside it, renamed
-# over it, keeping its mode and (where it may) its owner; a new file gets
+# The file that is written for a path: what a symbolic link leads to, so that the link stays.
+[*, path:ptr | len:int] -> [*, own path:ptr | len:int]
+word __tb_target
+    2dup is_symlink? if
+        2dup realpath 0 == if 2swap 2drop ret end 2drop
+    end
+    str_copy
+end
+
+# Writes the text to the buffer's file (the one a symbolic link leads to): to a new file beside it,
+# renamed over it, keeping its mode and (where it may) its owner; a new file gets
 # 0644.  0 or a negative errno (-22 with no path).
 [* | tb:ptr] -> [* | res:int]
 word tb_save
     let tb in
         tb 88 + @ 0 == if -22 ret end
         tb 176 + @ if tb __tb_big_save ret end
-        tb 88 + @ tb 96 + @
+        tb 88 + @ tb 96 + @ __tb_target
         let p pn in
+            defer p pn str_free end
             p pn file_mode
             # (the owner, from the struct stat file_mode filled)
             dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
@@ -2068,8 +2078,9 @@ word __tb_big_save
     let tb in
         tb tb_cut? if -116 ret end
         tb tb_add_crs
-        tb tb_path
+        tb tb_path __tb_target
         let p pn in
+            defer p pn str_free end
             p pn file_mode
             dup 0 >= if 4095 band _fs_stat_buf 28 + u32@ _fs_stat_buf 32 + u32@ else drop 420 -1 -1 end
             let mode uid gid in tb p pn mode uid gid __tb_big_write ?ret drop end
@@ -2097,7 +2108,9 @@ end
 # new one 0644), the buffer as it is: 0 or a negative errno.
 [*, tb:ptr, path_addr:ptr | path_len:int] -> [* | res:int]
 word tb_save_copy
+    __tb_target
     let tb p pn in
+        defer p pn str_free end
         p pn file_mode dup 0 < if drop 420 else 4095 band end
         let mode in
             tb tb_large? if

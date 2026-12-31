@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: lev wrote a new file in the place of a symbolic link and left the link's file as it was; now that one is written. text.sl: `tb_save`, `tb_save_copy`.
 - lev opens files of any size at once, also ones larger than the memory: from 64 MB on (`:set largefile=N`) a file is mapped and read where one looks. Moving, searching, changing and writing work; line numbers are counted while nothing is typed. `{N}%` goes to the line N% down any file. See [docs/tools.md](docs/tools.md#lev-the-editor).
 - file_lines.sl: the lines of a file of any size. text.sl: `tb_open_large`, a text to edit made of such a file. map_guard.sl: a mapped file that is cut shorter does not end the program. See [docs/reference/stdlib.md](docs/reference/stdlib.md#files-larger-than-the-memory-file_linessl).
 - regex.sl: a search for a pattern that begins with several plain characters, also after `\b`, is many times faster.

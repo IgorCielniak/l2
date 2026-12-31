@@ -5,6 +5,7 @@
 import stdlib.sl
 import str.sl
 import fs.sl
+import core/linux.sl
 import regex.sl
 import text.sl
 
@@ -49,10 +50,26 @@ word main
                 p pn file_mode 511 band puti cr
                 tb tb_free
             end
-            p pn unlink drop
+            # through a symbolic link: its file is written and the link stays, also for a large text
+            2 for large in
+                p pn "one\n" file_write ignore
+                d dn "link" path_join let l ln in
+                    "a.txt\0" drop l ln 0 _fs_cpath syscall.symlink drop
+                    l ln large if tb_open_large else tb_open end drop let tb in
+                        tb 0 "zero " tb_insert
+                        tb tb_save puti " " write_buf
+                        l ln is_symlink? puti " " write_buf p pn is_symlink? puti " " write_buf
+                        p pn file_read ignore 2dup write_buf str_free
+                        tb l ln tb_save_copy puti " " write_buf l ln is_symlink? puti cr
+                        tb tb_free
+                    end
+                    l ln unlink drop l ln str_free
+                end
+                p pn unlink drop
+            end
             p pn str_free
         end
-        d dn rmdir drop
+        d dn rmdir puti cr
         d dn str_free
     end
     0

@@ -373,6 +373,16 @@ word __ac_problem
     end
 end
 
+# What was wrong with the proof: said at one of the challenges, which may stand in another
+# order than when they were asked for.
+[* | challenges:ptr] -> [* | why:str]
+word __ac_why_not
+    let all in
+        all if all json_len for i in all i json_at "error" json_get dup if __ac_problem ret end drop end end
+        "it was not shown that the name is ours"
+    end
+end
+
 # A signed request; the payload is "" where something is only asked for.
 [*, r:__AcRun, url:str | payload:str] -> [* | a:__AcAnswer]
 word __ac_post
@@ -448,8 +458,7 @@ word __ac_prove
                         end
                         a.json@ "status" __ac_text "valid" streq if ret end
                         a.json@ "identifier" json_get "value" __ac_text ": " __ac+
-                        a.json@ "challenges" json_get dup if i json_at end dup if "error" json_get end
-                        dup if __ac_problem else drop "it was not shown that the name is ours" end __ac+ __ac_fail
+                        a.json@ "challenges" json_get __ac_why_not __ac+ __ac_fail
                     end
                 end
                 "it knows no way that works here (http-01)" __ac_fail

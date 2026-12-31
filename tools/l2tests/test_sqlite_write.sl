@@ -38,6 +38,29 @@ word ints sq_values_new let n m vs:SqValues in vs n sq_add_int vs m sq_add_int v
 #  Rows
 # ---------------------------------------------------------------------------
 
+test "a copy of a file in use"
+    "b.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT)" sq_define drop
+        db sq-transaction 3000 for i in db "t" sq-insert name:str in "a name that takes some room" end drop end end
+        db "copy.db" scratch-path sq_backup
+        # (what comes later is not in it, and the file is still ours to write)
+        db "t" sq-insert name:str in "later" end drop
+        "copy.db" scratch-path sq_open let c:Sqlite in
+            c "t" sq_rows let r:SqRows in r sq_count 3000 assert= r sq_rows_free end
+            c sq_close
+        end
+        db "copy.db" scratch-path sq_backup
+        "copy.db" scratch-path sq_open let c:Sqlite in c "t" 3001 sq_row sq-each name:str in name "later" assert-str= end c sq_close end
+        db sq_begin
+        0 try db "copy.db" scratch-path sq_backup catch caught end SQ_MISUSE assert=
+        db sq_rollback
+        0 try db "/nowhere/copy.db" sq_backup catch caught end 0 assert<
+        db "t" sq-insert name:str in "still open" end 3002 assert=
+        db sq_close
+    end
+    "copy.db" scratch-path holds-together
+end
+
 test "rows added, changed and deleted"
     "a.db" made let db:Sqlite in
         db "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT, n INT DEFAULT 7, x REAL)" sq_define 1 assert=

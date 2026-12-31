@@ -1147,6 +1147,7 @@ takes and gives back the lock: 4 times as long, about what single statements tak
 | `db "t" 7 sq_delete` | deletes it; 0: there is none |
 | `db sq-transaction ... end` | the changes in it are in the file together, or none |
 | `db "t" sq_drop_table`, `db "i" sq_drop_index` | take one out |
+| `db "copy.db" sq_backup` | copies the whole file as it is now, while the program and others use it |
 | `db "t" "about TEXT NOT NULL DEFAULT ''" sq_add_column` | a new last column; the rows that are there have its default |
 | `db 3 sq_set_user_version` | a number of the program's own in the file (`db.user_version@`) |
 

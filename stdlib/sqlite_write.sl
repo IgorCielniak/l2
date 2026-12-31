@@ -3605,6 +3605,43 @@ word sq_refusal
     end
 end
 
+# Copies the database to that path while others go on reading it, and it is in use here:
+# what is in the file now, as a whole.  Who writes waits until it is done.  A file
+# that is there is replaced once the copy is whole and on the disk.  Not in a transaction.
+[*, db:Sqlite | path:str] -> [*]
+word sq_backup
+    let db:Sqlite path:str in
+        db sq_begin
+        defer db sq_rollback end
+        path ".new" str_cat 1048576 halloc let new:str buf in
+            defer buf hfree new str_free end
+            new 0o600 _sq_make let to in
+                to 0 < if new to "cannot be made" str_copy _sq_fail end
+                defer to as Fd close ignore end
+                defer on-failure new _sq_remove drop end
+                # (by db's own descriptor: a second one of the file, closed, would end its locks)
+                0 0 let at bad in
+                    begin
+                        db.fd@ buf 1048576 at syscall.pread64 let n in
+                            n EINTR neg == if continue end
+                            n 0 < if db.path@ n "cannot be read" str_copy _sq_fail end
+                            n 0 == if break end
+                            to as Fd buf n at _sq_put bad!
+                            bad if new bad "cannot be written" str_copy _sq_fail end
+                            n at+!
+                        end
+                    again
+                    to as Fd _sq_sync bad!
+                    bad if new bad "cannot be written" str_copy _sq_fail end
+                    path str_copy let z:str in new.ptr z.ptr syscall.rename bad! z str_free end
+                    bad if path bad "cannot be replaced" str_copy _sq_fail end
+                    path _sq_sync_dir
+                end
+            end
+        end
+    end
+end
+
 # Do not wait for the disk from here on: many times faster for small
 # transactions.  A program that is stopped still leaves the file whole; a
 # power cut can damage it.

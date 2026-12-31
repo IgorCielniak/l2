@@ -87,7 +87,8 @@ struct HttpCarrier
     # sends the answer's head (a string buffer with it as HTTP/1.1 has it, or 0 when it is
     # out), then a piece of the body; `last`: that is all.  0: the client is gone
     field send ptr(HttpExchange ptr ptr int bool -> bool)
-    field read ptr(HttpExchange ptr int -> int)     # of the request's body, as req_read
+    # of the request's body, as req_read; less than 0: the client is gone
+    field read ptr(HttpExchange ptr int -> int)
     field cut ptr(HttpConn -> )                     # ends it, called by another task
     field late ptr(HttpConn -> )                    # its time is up
     field stop ptr(HttpConn -> )                    # the server is to end
@@ -101,6 +102,8 @@ struct HttpListener
     field transport HttpTransport*  # 0: plain
     field data ptr              # the transport's
     field acceptor TaskCall*
+    field sockets ptr           # http_workers.sl's: one for each worker, when `transport` has
+                                # a `listen` of its own; 0: they share the one above
 end
 
 struct HttpServer
@@ -126,6 +129,12 @@ struct HttpServer
     field http3 ptr(HttpServer HttpListener -> )    # http3.sl's: told of a listener with TLS
     field alt_svc str               # said to clients that came over TLS and TCP: where
                                     # HTTP/3 is spoken; "": nowhere
+    # http_workers.sl's, for what is not over TCP: a worker that goes on for a while after
+    # another has taken its place gets what is still for it by a socket, `passed`, and the
+    # other one sends that to its `elder`; -1: there is none.  A single byte says that the
+    # other one did not stay
+    field passed Fd
+    field elder Fd
     # the server's own
     field conns HttpConn*
     field open i64
@@ -213,6 +222,7 @@ word http_server_new
         s HttpServer.size memzero
         16384 s.head_most!  1048576 s.body_most!
         1024 s.connections!  100 s.per_address!  200 s.at_once!
+        -1 as Fd s.passed!  -1 as Fd s.elder!
         10000 s.head_ms!  60000 s.idle_ms!  30000 s.move_ms!  60000 s.answer_ms!  30000 s.stop_ms!
         s
     end
@@ -534,7 +544,7 @@ word req_read
         n 0 <= if 0 ret end
         x.conn@ x.head@ let c:HttpConn h:HttpHead in
             x.left@ 0 == if 0 ret end
-            c.carrier@ if x buf n c.carrier@ HttpCarrier.read@ call ret end
+            c.carrier@ if x buf n c.carrier@ HttpCarrier.read@ call dup 0 < if __http_gone end ret end
             x.asked@ not if
                 1 x.asked!
                 x.answer@ HttpAnswer.waiting == and-if c "HTTP/1.1 100 Continue\r\n\r\n" __http_conn_write not end if __http_gone end
@@ -1277,7 +1287,10 @@ word http_stop
         1 s.stopping!
         __now_ms s.stop_ms@ + s.stop_at!
         s.listeners@ let l:HttpListener in
-            while l do l.acceptor@ if l.acceptor@ task_cancel end l.next@ l! end
+            while l do
+                l.acceptor@ if l.acceptor@ task_cancel end
+                l.next@ l!
+            end
         end
         s.conns@ let c:HttpConn in
             while c do

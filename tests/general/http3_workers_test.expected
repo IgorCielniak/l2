@@ -1,0 +1,4 @@
+TAP version 13
+ok 1 - http/3 workers/new workers take the place of those that still answer
+ok 2 - http/3 workers/when the new ones do not start the old ones go on
+1..2

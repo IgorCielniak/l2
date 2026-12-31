@@ -55,6 +55,8 @@ struct __Worker
     field pid Pid
     field ready Fd              # a byte comes when it serves; -1 once that is known
     field line Fd               # what it tells the others, and they it; -1: closed
+    field passes Fd             # where the one after it sends what is for this one
+    field slot i64              # which of the listeners' own sockets it has, from 0
     field round i64             # which start it belongs to
     field began i64             # monotonic ms
     field serves bool
@@ -163,13 +165,15 @@ end
 [* | text:str] -> [*, rest:str | n:int]
 word __hw_number ' ' str_cut drop 2swap parse_int drop end
 
-# Serves on the sockets that were handed over: "PARENT READY LINE SOCKET...".
+# Serves on the sockets that were handed over: "PARENT READY LINE PASSED ELDER SOCKET...".
 [*, s:HttpServer | said:str] -> [* | exit_code:int]
 word __hw_work
     let s:HttpServer said:str in
         said __hw_number drop said!
         said __hw_number __hw_ready! said!
         said __hw_number __hw_line! said!
+        said __hw_number as Fd s.passed! said!
+        said __hw_number as Fd s.elder! said!
         &__hw_tell s.tell!
         s.listeners@ let l:HttpListener in
             while l do
@@ -197,20 +201,24 @@ end
 word __hw_hand_over F_SETFD 0 syscall.fcntl drop end
 
 # The new process becomes a worker.
-[*, m:__Master, ready:Fd | line:Fd] -> [*]
+[*, m:__Master, slot:int, ready:Fd, line:Fd, passed:Fd | elder:Fd] -> [*]
 word __hw_become
-    let m:__Master ready:Fd line:Fd in
+    let m:__Master slot ready:Fd line:Fd passed:Fd elder:Fd in
         # (a group of its own: Ctrl-C is for the one that watches, which tells)
         0 0 syscall.setpgid drop
         SIGTERM sig_unblock drop SIGINT sig_unblock drop SIGHUP sig_unblock drop SIGCHLD sig_unblock drop
         64 strbuf_new getppid as int strbuf_append_int
         ' ' strbuf_append_char ready as int strbuf_append_int ' ' strbuf_append_char line as int strbuf_append_int
+        ' ' strbuf_append_char passed as int strbuf_append_int ' ' strbuf_append_char elder as int strbuf_append_int
         let said in
-            ready __hw_hand_over line __hw_hand_over
+            ready __hw_hand_over line __hw_hand_over passed __hw_hand_over
+            elder 0 >= if elder __hw_hand_over end
             m.server@ HttpServer.listeners@ let l:HttpListener in
                 while l do
-                    l.socket@ __hw_hand_over
-                    said ' ' strbuf_append_char l.socket@ as int strbuf_append_int drop
+                    l.sockets@ if l.sockets@ slot 8 * + @ as Fd else l.socket@ end let socket:Fd in
+                        socket __hw_hand_over
+                        said ' ' strbuf_append_char socket as int strbuf_append_int drop
+                    end
                     l.next@ l!
                 end
             end
@@ -252,25 +260,53 @@ word __hw_pass_on
     end
 end
 
+# The first slot that no worker of this round has.
+[* | m:__Master] -> [* | slot:int]
+word __hw_free_slot
+    0 let m:__Master slot in
+        begin
+            0 m.workers@ da_len for i in
+                m.workers@ i da_get let w:__Worker in w.slot@ slot == w.round@ m.round@ == and w.going@ not and or end
+            end
+            not if slot ret end
+            1 slot+!
+        again
+    end
+end
+
+# Where what is for the worker that had the slot before is sent to, -1: there is none.
+[*, m:__Master | slot:int] -> [* | to:Fd]
+word __hw_elder
+    -1 as Fd let m:__Master slot to:Fd in
+        m.workers@ da_len for i in m.workers@ i da_get let w:__Worker in w.slot@ slot == if w.passes@ to! end end end
+        to
+    end
+end
+
 # Starts a worker: its record, or 0 when there can be none.
 [* | m:__Master] -> [* | w:__Worker]
 word __hw_start
-    0 0 let m:__Master fds pair in
+    dup __hw_free_slot 2dup __hw_elder 0 0 0 let m:__Master slot elder:Fd fds pair mail in
         &fds O_CLOEXEC syscall.pipe2 0 < if 0 ret end
         &fds u32@ as Fd &fds 4 + u32@ as Fd let from:Fd to:Fd in
             # (messages, each read whole)
             AF_UNIX SOCK_SEQPACKET SOCK_CLOEXEC bor SOCK_NONBLOCK bor 0 &pair syscall.socketpair 0 < if
                 from close ignore to close ignore 0 ret
             end
-            &pair u32@ as Fd &pair 4 + u32@ as Fd let line:Fd its:Fd in
+            AF_UNIX SOCK_DGRAM SOCK_CLOEXEC bor SOCK_NONBLOCK bor 0 &mail syscall.socketpair 0 < if
+                from close ignore to close ignore
+                &pair u32@ as Fd close ignore &pair 4 + u32@ as Fd close ignore 0 ret
+            end
+            &pair u32@ as Fd &pair 4 + u32@ as Fd &mail u32@ as Fd &mail 4 + u32@ as Fd let line:Fd its:Fd passes:Fd passed:Fd in
                 fork let pid:Pid in
-                    pid 0 == if m to its __hw_become end
-                    to close ignore its close ignore
-                    pid 0 < if from close ignore line close ignore 0 ret end
+                    pid 0 == if m slot to its passed elder __hw_become end
+                    to close ignore its close ignore passed close ignore
+                    pid 0 < if from close ignore line close ignore passes close ignore 0 ret end
                     from set_nonblocking drop
                     __Worker.size halloc as __Worker let w:__Worker in
                         w __Worker.size memzero
                         pid w.pid!  from w.ready!  line w.line!  m.round@ w.round!  __hw_now w.began!
+                        passes w.passes!  slot w.slot!
                         m.workers@ w da_push m.workers!
                         q( w | w __hw_pass_on ) task_start
                         w
@@ -361,6 +397,7 @@ word __hw_reap
                 let at in
                     at 0 >= if
                         m.workers@ at da_remove nip let w:__Worker in
+                            w.passes@ close ignore
                             w status __hw_ended
                             # (its task may still wait for its byte)
                             w.ready@ 0 < if w hfree end
@@ -402,7 +439,8 @@ word __hw_renew
                 ok not if "the new program does not start, the old one goes on" 0 "" __hw_say end
                 m.workers@ da_len for i in
                     m.workers@ i da_get let w:__Worker in
-                        w.round@ m.round@ == ok != if w __hw_dismiss end
+                        w.round@ m.round@ == ok != if w __hw_dismiss
+                        elif ok not if w.passes@ "n" MSG_NOSIGNAL 0 0 syscall.sendto drop end
                     end
                 end
             end
@@ -445,6 +483,28 @@ word __hw_begin
     end
 end
 
+# What is not over TCP needs a socket for each worker: the kernel always gives the packets
+# of a client to the same one.  They are all open before the first comes, and as long as
+# this process, as another number of them would send clients to others.  0: one cannot be
+# opened.
+[*, l:HttpListener | count:int] -> [* | ok:bool]
+word __hw_own_sockets
+    let l:HttpListener count in
+        l.transport@ let t:HttpTransport in t and-if t.listen@ end not if 1 ret end end
+        count 8 * halloc l.sockets!
+        l.socket@ let first:Fd in
+            l.sockets@ first !
+            1 count range i in
+                -1 as Fd l.socket!
+                l _http_listener_open_or_say not if 0 ret end
+                l.sockets@ i 8 * + l.socket@ !
+            end
+            first l.socket!
+        end
+        1
+    end
+end
+
 # Watches the workers until they have ended: the exit code.
 [*, s:HttpServer | count:int] -> [* | exit_code:int]
 word __hw_watch
@@ -457,6 +517,7 @@ word __hw_watch
         s.listeners@ let l:HttpListener in
             while l do
                 l _http_listener_open_or_say not if 1 ret end
+                l count __hw_own_sockets not if 1 ret end
                 l.next@ l!
             end
         end

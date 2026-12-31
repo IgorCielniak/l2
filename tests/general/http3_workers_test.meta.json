@@ -1,0 +1,14 @@
+{
+  "description": "http3.sl with http_workers.sl: new workers in the place of those that still answer, ones that do not start",
+  "libs": [
+    "libssl.so.3|libssl.so.4",
+    "libcrypto.so.3|libcrypto.so.4"
+  ],
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  },
+  "native_only": true
+}

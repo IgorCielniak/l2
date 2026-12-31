@@ -519,7 +519,7 @@ Import them with their directory: `import libs/tui.sl`.
 
 | Library | What it has |
 |---|---|
-| `http_server.sl`, `http2.sl`, `http_head.sl`, `hpack.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 and HTTP/2 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
+| `http_server.sl`, `http2.sl`, `http3.sl`, `http_head.sl`, `http_fields.sl`, `hpack.sl`, `qpack.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-libshttp_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-libshtmlsl-libswebsl)) |
 | `live_web.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-libslive_websl)) |
 | `component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-libscomponentsl)) |
@@ -1899,6 +1899,32 @@ The limits above count for each request. A connection has these beside them:
 
 When the server ends, clients are told, what they ask in the next second is still answered, and the
 answers under way are finished. Server push and priorities are not used.
+
+### HTTP/3
+
+```
+import libs/http3.sl
+
+s http3_serve                       # serves over UDP too, wherever the server has TLS
+```
+
+HTTP/3 goes over UDP: the same port has to be open for it. Browsers learn of it from the answers
+they get over TCP (`Alt-Svc`) and use it the next time. For those whose network lets no UDP
+through nothing changes. Handlers stay as they are, and what one request of a client loses on the
+way holds up none of its others.
+
+The certificate, the limits and what happens when the server ends are the same as with HTTP/2.
+Beside that:
+
+- A new client has to show that it is where it says (QUIC's Retry), so a flood under false
+  addresses keeps no memory. Packets that begin connections have a turn each: the connections
+  that are open go on beside a flood of them.
+- Of the answers of a connection, 1 MB at most waits for a client that is slow to take them.
+- With [several processes](#several-processes), each has a socket of its own. New ones send on
+  what is still for the old ones, so a restart cuts no answer off here either.
+
+A program with this import needs OpenSSL 3.5 or newer. A client that moves to another network has
+to connect again.
 
 ### HTTPS
 

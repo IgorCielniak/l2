@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `q( &v | ... match ... end )` was refused whatever its clauses; only a clause that names `v` is. A name twice before the `|` is told where it stands.
+- Fixed at -O3: code that nothing reaches, whose loops lead only to one another, could make the compiler recurse without end.
 - The words of compile-time code that did one job under several names are one word each (396 of them, now 361). A definition's words are all `ct-def-…` and take its handle or its name; a name without a definition is an error (`definition-unknown`), what is not there is nil, and there are no found flags or handles beside the result. See [docs/reference/compile_time_api.md](docs/reference/compile_time_api.md#definitions). The old names are gone:
 
   | Was | Now |

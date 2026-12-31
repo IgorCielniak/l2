@@ -268,13 +268,25 @@ end
 compile-only
 
 # Compile time: a block in the body gives the name anew: it is in a list of
-# names before an `in` (`let a b:int in`), or a match clause may have it.
+# names before an `in` (`let a b:int in`), or in the pattern of a match clause.
 [*, body:any | name:any] -> [* | bool]
 word __q-rebinds?
     let body name in
         0 body list-length for i in                     # in the names from here to an in
             body i list-get token-lexeme let t in
-                t "=>" string-equal? if drop 1 ret end
+                t "=>" string-equal? if
+                    # (back over the guard, `[PATTERN] when GUARD =>`)
+                    i 1 - dup 0 > and-if body over list-get token-lexeme "]" string-equal? not end if
+                        begin 1 - dup 1 < if break end body over list-get token-lexeme "when" string-equal? if break end again
+                    end
+                    begin
+                        1 - dup 0 < if break end
+                        body over list-get token-lexeme let p in
+                            p "[" string-equal? if break end
+                            p name __q-names? if 2drop 1 ret end
+                        end
+                    again drop
+                end
                 t "in" string-equal? if if 1 ret end 0
                 elif t "let" string-equal? t "for" string-equal? or if drop 0
                 elif t identifier? t ":" string-contains? or not if drop 0
@@ -477,6 +489,14 @@ word __q-capture-itself
 end
 compile-only
 
+# Compile time: the name, as itself (`&NAME`) or a copy, is among the names.
+[*, names:any | name:any] -> [* | bool]
+word __q-taken?
+    token-lexeme dup "&" string-starts-with? if 1 over string-length string-slice end
+    let names n in names n __q-named? names "&" n string-append __q-named? or end
+end
+compile-only
+
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
 [*] -> [*]
@@ -499,6 +519,10 @@ word __q-read
             2dup > not if 2drop break end
             names over list-get
             let name in
+                names 0 2 pick list-slice name __q-taken? if
+                    "'" name token-lexeme string-append "' stands twice before the quotation's |" string-append
+                    name token-line name token-column ct-parser-error-at
+                end
                 name token-lexeme "&" string-starts-with? if name body out cells __q-capture-itself body! 1 + continue end
                 name token-lexeme ct-parser-local-kind
                 # (a global: its value)

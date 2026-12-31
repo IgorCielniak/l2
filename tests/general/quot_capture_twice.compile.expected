@@ -1,0 +1,11 @@
+error[ct-parser-error-raised]: '&v' stands twice before the quotation's |
+  --> quot_capture_twice.sl:7:12
+    |
+  7 |            &v | v ) qcall puti cr
+    |            ^^
+    | = note: compile-time stack: _q-open -> quot.sl:__q-read -> ct-parser-error-at
+    | = note: while parsing definition 'main'
+    | = note: inside 'let' block opened at 5:13
+    | = note: raised by compile-time code at: stdlib/lang/quot.sl:524:55
+
+1 error(s) emitted

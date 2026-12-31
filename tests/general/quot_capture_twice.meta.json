@@ -1,0 +1,4 @@
+{
+  "description": "a name captured twice by a quotation is an error where it stands",
+  "expect_compile_error": true
+}

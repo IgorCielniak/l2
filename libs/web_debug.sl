@@ -266,11 +266,12 @@ word __wd_take
             fd as Fd __wd_all let said:str in
                 defer said str_free end
                 said "ok\n" strip_prefix let rest:str ok in
-                    ok if rest str_copy __WdTaken.taken ret end
+                    # (words of other files have a constant's value from before in them)
+                    ok if rest str_copy rest "live: warning: the constant '" contains? if __WdTaken.unfit else __WdTaken.taken end ret end
                 end
                 said "error\n" strip_prefix drop let why:str in
                     why str_copy
-                    why "live: " starts_with? if __WdTaken.unfit else __WdTaken.wrong end
+                    why "live: " starts_with? why "]: live: " contains? or if __WdTaken.unfit else __WdTaken.wrong end
                 end
             end
         end

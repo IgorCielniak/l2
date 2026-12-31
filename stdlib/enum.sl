@@ -115,6 +115,17 @@ word __en-str
 end
 compile-only
 
+# Whether a type may be defined once more: in a text for a program that was
+# built with --live, which gets its files again when they change.
+ifdef L2_LIVE_SESSION
+[*] -> [* | bool]
+word __en-again? 1 end
+elsedef
+[*] -> [* | bool]
+word __en-again? 0 end
+endif
+compile-only
+
 # The type's name after enum, variant or bits: an identifier no form has
 # taken yet.
 [* | form:any] -> [* | token:any]
@@ -129,7 +140,7 @@ word __en-type
                     form " needs a name, an identifier: '" string-append n __en-shown string-append
                     "' is not one" string-append t __en-err
                 end
-                "enum.type:" n string-append ct-store-has? if
+                "enum.type:" n string-append ct-store-has? __en-again? not and if
                     form " " string-append n __en-shown string-append
                     ": the name is already an enum, variant or bits type" string-append t __en-err
                 end
@@ -714,11 +725,45 @@ word __en-case-words
 end
 compile-only
 
+ifdef L2_LIVE_SESSION
+# What a type is: its form and its members with their values and fields.
+[* | record:any] -> [* | text:any]
+word __en-text
+    let rec in
+        rec "form" map-get drop
+        rec "members" map-get drop let ms in
+            ms list-length for k in
+                ms k list-get let m in
+                    " " string-append m "full" map-get drop string-append "=" string-append m "value" map-get drop int>string string-append
+                    m "fields" map-get if
+                        let fs in
+                            fs list-length for f in
+                                " " string-append fs f list-get "name" map-get drop string-append
+                                ":" string-append fs f list-get "kind" map-get drop string-append
+                            end
+                        end
+                    else drop end
+                end
+            end
+        end
+    end
+end
+compile-only
+endif
+
 # Stores the type's record and its members' "enum.case:" keys, declares
 # its kind, and turns the match checks on.
 [*, name:any | record:any] -> [*]
 word __en-record
     let name rec in
+        # (a program built with --live gets its files again when they change)
+        ifdef L2_LIVE_SESSION
+        "enum.type:" name string-append ct-store-get if
+            __en-text rec __en-text string-equal? not if
+                "live: the type " name __en-shown string-append " has other members now: build the program again" string-append ct-parser-error
+            end
+        else drop end
+        endif
         "enum.type:" name string-append rec ct-store-set
         "enum.types" list-new ct-store-get-or name list-append
         "enum.types" swap ct-store-set

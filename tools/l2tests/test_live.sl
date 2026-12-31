@@ -268,10 +268,16 @@ word note-id Note.id@ end
         "tick 101" wait-line
         1 all "word step 5 + end\n" str_cat sent
         "tick 105" wait-line
-        1 all "word step\n" str_cat "unclosed definition" send reply 2swap assert-contains
+        1 all "word step\n" str_cat send reply "unclosed definition" assert-contains
         # (Other had the place that Note was given and lost)
         1 "struct Other\n    field other int\nend\nword step drop 24 alloc let n:Note in 7 n.id! n.id@ n 24 free end end\n" sent
         "tick 7" wait-line
+        # an enum, a variant
+        1 "import enum.sl\nenum Color red green end\nvariant Shape\n    case dot\n    case circle r\nend\nword step drop Color.green 40 + end\n" sent
+        "tick 41" wait-line
+        1 "enum Color red green end\nvariant Shape\n    case dot\n    case circle r\nend\n" sent
+        1 "enum Color red blue green end\n" send reply ": live: the type Color has other members now" assert-contains
+        1 "variant Shape\n    case dot\n    case circle r s\nend\n" send reply ": live: the type Shape has other members now" assert-contains
         # the errors before have left nothing in what the next one says
         1 "import html.sl\n" send
         1 "table notes of Nothing end\n" send

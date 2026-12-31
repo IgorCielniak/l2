@@ -30,6 +30,15 @@
 # (tb_redo_branch picks another child).  Changes between tb_group_begin
 # and tb_group_end make one node: one undo for a command's changes.
 #
+# A file of any size (tb_open_large): it is mapped and its lines are counted
+# where one looks (file_lines.sl), so opening costs nothing and the memory
+# that is this process's own stays small; the changes are in memory as with
+# any text, and tb_save writes the text in parts.  Its line numbers are for
+# going from line to line: they are in order, but too large where not all
+# before them was counted yet, and tb_settle, called when none is held, makes
+# them smaller as more is known.  tb_true_line and tb_true_start have the
+# true ones.  A line longer than 64 KB may be several (tb_soft?).
+#
 # Listeners (tb_listen) are called after every change to the text, also
 # those undo and redo make, with [*, pos, deleted_len, ins_addr | ins_len]:
 # what an LSP client or a compiler needs to follow the text.
@@ -53,6 +62,9 @@
 #              clears it; a lookup rebuilds it)
 #   [tb + 160] the index: where each piece starts (a dyn_arr; 0 none yet)
 #   [tb + 168] the index: the newlines before each piece (a dyn_arr)
+#   [tb + 176] the lines of the file (a FileLines of file_lines.sl) for a
+#              text from tb_open_large, whose original text is its mapping; 0
+#   [tb + 184] 1: the lines of such a text end in CR LF, and the CRs are in it
 # Piece (32 bytes): [+0] 0 the original, 1 the append buffer, [+8] start,
 #   [+16] length, [+24] its newlines.
 # Mark (16 bytes): [+0] position, [+8] gravity.
@@ -74,6 +86,9 @@ import regex.sl
 import lang/gvars.sl
 import time.sl
 import lang/short_circuit.sl
+import core/linux.sl
+import map_guard.sl
+import file_lines.sl
 
 # ---------------------------------------------------------------------------
 #  Pieces
@@ -103,39 +118,24 @@ word __tb_npieces 24 + @ da_len end
 [*, tb:ptr | i:int] -> [* | piece:any]
 word __tb_pget swap 24 + @ swap da_get end
 
-# The newlines in the bytes (16 at a time).
-[*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax]
-:asm __tb_nl {
-    xor eax, eax
-    mov edx, 10
-    movd xmm0, edx
-    punpcklbw xmm0, xmm0
-    punpcklwd xmm0, xmm0
-    pshufd xmm0, xmm0, 0
-.vec:
-    cmp rcx, 16
-    jb .tail
-    movdqu xmm1, [rsi]
-    pcmpeqb xmm1, xmm0
-    pmovmskb edx, xmm1
-    popcnt edx, edx
-    add rax, rdx
-    add rsi, 16
-    sub rcx, 16
-    jmp .vec
-.tail:
-    test rcx, rcx
-    jz .done
-    cmp byte [rsi], 10
-    jne .next
-    inc rax
-.next:
-    inc rsi
-    dec rcx
-    jmp .tail
-.done:
-}
-;
+# The line breaks in the original text's bytes (with those that are not in
+# the file, for a large one).
+[*, tb:ptr, start:int | len:int] -> [* | n:int]
+word __tb_orig_nl
+    let tb st n in
+        tb 176 + @ let f in
+            f if f st n + fl_line_of f st fl_line_of - else tb @ st + n fl_newlines end
+        end
+    end
+end
+
+# The line breaks in the first k bytes of the piece.
+[*, tb:ptr, piece:ptr | k:int] -> [* | n:int]
+word __tb_pnl
+    let tb p k in
+        p @ if tb p __tb_ptext drop k fl_newlines else tb p 8 + @ k __tb_orig_nl end
+    end
+end
 
 # Makes the piece index current: where each piece starts and the newlines
 # before it, for the lookups by position and line (binary searches).
@@ -235,7 +235,7 @@ word __tb_split
                 # split p at pos - at
                 pos at -
                 let k in
-                    tb p __tb_ptext drop k __tb_nl
+                    tb p k __tb_pnl
                     let lnl in
                         p @ p 8 + @ k + p 16 + @ k - p 24 + @ lnl - __tb_piece
                         p 16 + k !
@@ -275,14 +275,14 @@ end
 # A buffer whose original text is the string (the buffer owns it).
 [*, addr:ptr | len:int] -> [* | tb:ptr]
 word __tb_from
-    176 halloc
+    192 halloc
     let a n tb in
-        176 for tb 176 r@ - + 0 u8! end
+        tb 192 memzero
         tb a !
         tb 8 + n !
         tb 16 + 64 strbuf_new !
         tb 24 + 8 da_new !
-        a n __tb_nl
+        a n fl_newlines
         let nl in
             n 0 > if
                 tb 24 + dup @ 0 0 n nl __tb_piece da_push !
@@ -383,7 +383,7 @@ word __tb_crlf_text?
         dup 1 < if drop 0 ret end
         a over + 1 - u8@ 13 != if drop 0 ret end
         drop
-        a n __tb_nl
+        a n fl_newlines
         let nl in
             a n __tb_crlfs
             nl ==
@@ -406,6 +406,7 @@ word tb_open
                 0 ma!
             end
             ma if
+                ma mn map_watch drop
                 ma mn __tb_from dup 144 + mn ! 0
             else
                 p pn file_read
@@ -471,7 +472,9 @@ word tb_free
         tb 80 + @ dup da_len for j in j over swap da_get qfree end da_free
         tb 160 + @ if tb 160 + @ da_free tb 168 + @ da_free end
         tb 64 + @ __tb_free_tree
-        tb 144 + @ if tb @ tb 144 + @ syscall.munmap drop else tb @ tb 8 + @ str_free end
+        tb 176 + @ if tb 176 + @ fl_close
+        elif tb 144 + @ if tb @ map_unwatch tb @ tb 144 + @ syscall.munmap drop
+        else tb @ tb 8 + @ str_free end
         tb 16 + @ strbuf_free
         tb 88 + @ if tb 88 + @ tb 96 + @ str_free end
         tb 128 + @ if tb 128 + @ da_free end
@@ -606,9 +609,80 @@ end
 word tb_line_start
     let tb line in
         line 0 <= if 0 ret end
+        tb 176 + @ if tb line __tb_big_start drop ret end
         tb line __tb_lines_to
         dup da_len line > if line da_get ret end
         drop tb tb_len
+    end
+end
+
+# Where line v (0 < v) of a large text starts, and its number: another when v
+# is of no line (file_lines.sl's fl_need).
+[*, tb:ptr | v:int] -> [*, pos:int | v:int]
+word __tb_big_start
+    let tb v in
+        tb 176 + @
+        let f in
+            # (once more for a number that was of no line)
+            4 for
+                v 0 <= if 0 0 ret end
+                v tb 40 + @ > if tb tb_len v ret end
+                tb __tb_index
+                # (the last piece with fewer line breaks before it than v)
+                0 tb __tb_npieces 1 -
+                let lo hi in
+                    while lo hi < do
+                        lo hi + 1 + 2 /
+                        dup tb 168 + @ swap da_get v < if lo! else 1 - hi! end
+                    end
+                    tb lo __tb_pget tb 160 + @ lo da_get v tb 168 + @ lo da_get -
+                    let p at k in
+                        p @ if at tb p __tb_ptext k __tb_nth_nl + v ret end
+                        f p 8 + @ fl_line_of k +
+                        let fv in
+                            f fv fl_need
+                            let skip in
+                                skip 0 == if
+                                    f fv fl_start p 8 + @ - 0 max p 16 + @ min at + v ret
+                                end
+                                skip v+!
+                            end
+                        end
+                    end
+                end
+            end
+            v 0 max tb 40 + @ min v!
+            tb tb_len v
+        end
+    end
+end
+
+# The offset after the k-th newline (from 1) of the bytes.
+[*, addr:ptr, len:int | k:int] -> [* | offset:int]
+word __tb_nth_nl
+    0 let a n k o in
+        while k 0 > o n < and do
+            a o + n o - 10 index_of_byte
+            dup 0 < if drop n o! else o + 1 + o! -1 k+! end
+        end
+        o
+    end
+end
+
+# Where the line of a large text ends: its newline (the CR before it), or the
+# next one's start for a line that goes on there.
+[*, tb:ptr | line:int] -> [* | pos:int]
+word __tb_big_end
+    let tb line in
+        line 0 > if tb line __tb_big_start line! else 0 0 line! end
+        tb line 1 + __tb_big_start drop
+        let st e in
+            # (no line after it)
+            e st <= if tb tb_len ret end
+            tb e 1 - tb_byte 10 != if e ret end
+            tb 184 + @ if tb e 2 - tb_byte 13 == if e 2 - ret end end
+            e 1 -
+        end
     end
 end
 
@@ -648,7 +722,7 @@ word __tb_line_of_scan
         pos 0 < if 0 ret end
         tb pos __tb_piece_at
         let i at in
-            tb tb i __tb_pget __tb_ptext drop pos at - __tb_nl
+            tb tb i __tb_pget pos at - __tb_pnl
             tb 168 + @ i da_get +
         end
     end
@@ -658,6 +732,7 @@ end
 [*, tb:ptr | line:int] -> [* | pos:any]
 word tb_line_end
     let tb line in
+        tb 176 + @ if tb line __tb_big_end ret end
         line tb tb_line_count 1 - >= if tb tb_len ret end
         tb line 1 + tb_line_start 1 -
     end
@@ -744,7 +819,7 @@ word __tb_insert
         n 0 <= if ret end
         tb pos __tb_cut_lines
         tb 16 + @ strbuf_len
-        a n __tb_nl
+        a n fl_newlines
         let start nl in
             tb 16 + @ a n strbuf_append tb 16 + swap !
             tb pos __tb_split
@@ -1202,98 +1277,6 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-# Where the bn bytes at b first occur in the n bytes at a (index_of's
-# answer, 16 start positions at a time: the first and the last byte of
-# the needle are compared, the rest where both match), or -1.
-[*, a:any, n:int, b:any | bn:any] -> [* | at:any]
-:asm __tb_search {
-    push rbx
-    push rbp
-    mov r9, [r12]
-    mov rdx, [r12 + 8]
-    mov r8, [r12 + 16]
-    mov rsi, [r12 + 24]
-    add r12, 24
-    xor ecx, ecx
-    test r9, r9
-    jz .found
-    cmp r8, r9
-    jb .none
-    movzx eax, byte [rdx]
-    movd xmm0, eax
-    punpcklbw xmm0, xmm0
-    punpcklwd xmm0, xmm0
-    pshufd xmm0, xmm0, 0
-    movzx eax, byte [rdx + r9 - 1]
-    movd xmm1, eax
-    punpcklbw xmm1, xmm1
-    punpcklwd xmm1, xmm1
-    pshufd xmm1, xmm1, 0
-    lea r10, [r9 - 1]
-    mov r11, r8
-    sub r11, r9
-.vec:
-    lea rax, [rcx + 15]
-    cmp rax, r11
-    ja .scalar
-    movdqu xmm2, [rsi + rcx]
-    pcmpeqb xmm2, xmm0
-    lea rax, [rsi + rcx]
-    movdqu xmm3, [rax + r10]
-    pcmpeqb xmm3, xmm1
-    pand xmm2, xmm3
-    pmovmskb eax, xmm2
-.bits:
-    test eax, eax
-    jz .nextvec
-    bsf edi, eax
-    push rax
-    lea rbx, [rsi + rcx]
-    add rbx, rdi
-    xor ebp, ebp
-.cmp:
-    mov al, [rdx + rbp]
-    cmp al, [rbx + rbp]
-    jne .miss
-    inc rbp
-    cmp rbp, r9
-    jb .cmp
-    pop rax
-    add rcx, rdi
-    jmp .found
-.miss:
-    pop rax
-    lea edi, [rax - 1]
-    and eax, edi
-    jmp .bits
-.nextvec:
-    add rcx, 16
-    jmp .vec
-.scalar:
-    cmp rcx, r11
-    ja .none
-    lea rbx, [rsi + rcx]
-    xor ebp, ebp
-.scmp:
-    mov al, [rdx + rbp]
-    cmp al, [rbx + rbp]
-    jne .snext
-    inc rbp
-    cmp rbp, r9
-    jb .scmp
-    jmp .found
-.snext:
-    inc rcx
-    jmp .scalar
-.none:
-    mov rcx, -1
-.found:
-    pop rbp
-    pop rbx
-    mov [r12], rcx
-}
-;
-
 # Appends the last keep bytes (at most) of the string to the buffer tail,
 # then cuts tail to its last keep bytes (win is scratch space).
 [*, tail:ptr, win:ptr, addr:ptr, len:int | keep:int] -> [*]
@@ -1323,6 +1306,7 @@ word tb_find
     let tb from a n in
         n 0 == if from ret end
         from 0 max from!
+        tb 176 + @ if tb from a n __tb_big_find ret end
         n 64 + strbuf_new n 64 + strbuf_new 0
         let tail win at in
             tb __tb_npieces for i in
@@ -1341,14 +1325,14 @@ word tb_find
                                         win strbuf_reset drop
                                         win tail strbuf_str strbuf_append drop
                                         win ra rl n 1 - min strbuf_append drop
-                                        win strbuf_str a n __tb_search
+                                        win strbuf_str a n _bytes_search
                                         dup 0 >= if
                                             at sk + tail strbuf_len - + tail strbuf_free win strbuf_free
                                             ret
                                         end
                                         drop
                                     end
-                                    ra rl a n __tb_search
+                                    ra rl a n _bytes_search
                                     dup 0 >= if
                                         at sk + + tail strbuf_free win strbuf_free
                                         ret
@@ -1385,6 +1369,7 @@ end
 [*, tb:ptr, from:int | re:ptr] -> [*, start:int | end:int]
 word tb_regex_find
     let tb from re in
+        tb 176 + @ if tb from tb tb_len re tb_regex_find_to ret end
         tb __tb_npieces 1 == if
             tb tb 0 __tb_pget __tb_ptext
             let t tn in
@@ -1459,6 +1444,7 @@ end
 word tb_save
     let tb in
         tb 88 + @ 0 == if -22 ret end
+        tb 176 + @ if tb __tb_big_save ret end
         tb 88 + @ tb 96 + @
         let p pn in
             p pn file_mode
@@ -1487,6 +1473,636 @@ word tb_save
                 tb 120 + tb __tb_here !
                 0
             end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Texts of any size
+# ---------------------------------------------------------------------------
+
+# A buffer of the file, which may be larger than the memory (see the top): 0
+# and a negative errno when there is no such file, when it is empty or no
+# plain file (-22), or cannot be mapped (tb_open reads it then).  Lines that
+# end in CR LF keep the CR in the text, but not in what tb_line_end and tb_line
+# give (tb_crlf? is 1 when the first ones are so).
+[*, path_addr:ptr | path_len:int] -> [*, tb:ptr|0 | res:int]
+word tb_open_large
+    let p pn in
+        p pn fl_open
+        let f:FileLines res in
+            res 0 < if 0 res ret end
+            0 0 __tb_from
+            let tb in
+                tb 176 + f !
+                tb f __tb_whole
+                # (whether the lines of the first 64 KB end in CR LF)
+                f fl_addr f fl_len 65536 min
+                let a n in
+                    a n fl_newlines let nl in
+                        nl 0 > and-if a n __tb_crlfs nl == end if tb 136 + 1 ! tb 184 + 1 ! end
+                    end
+                end
+                tb 88 + p pn str_copy >r ! r> tb 96 + swap !
+                tb __tb_stat
+                tb 0
+            end
+        end
+    end
+end
+
+# The text is the file as it is mapped, one piece.
+[*, tb:ptr | f:FileLines] -> [*]
+word __tb_whole
+    let tb f in
+        tb 24 + @ da_len for i in tb 24 + @ i da_get hfree end
+        tb 24 + @ da_clear drop
+        tb f fl_addr ! tb 8 + f fl_len ! tb 32 + f fl_len !
+        tb 40 + f fl_last_line !
+        tb 24 + dup @ 0 0 f fl_len f fl_last_line __tb_piece da_push !
+        tb 152 + 0 !
+    end
+end
+
+# Whether the text is one of tb_open_large.
+[* | tb:ptr] -> [* | bool]
+word tb_large? 176 + @ 0 != end
+
+# The lines of the file (file_lines.sl), 0 for another text.
+[* | tb:ptr] -> [* | f:FileLines|0]
+word tb_file_lines 176 + @ as FileLines end
+
+# Whether tb_settle would change line numbers.
+[* | tb:ptr] -> [* | bool]
+word tb_unsettled? 176 + @ dup if fl_unsettled? end end
+
+# The line numbers of a large text made again for what was counted since (see
+# the top): whether some changed.  No line number from before is right after it.
+[* | tb:ptr] -> [* | changed:bool]
+word tb_settle
+    let tb in
+        tb tb_unsettled? not if 0 ret end
+        tb 176 + @ fl_settle drop
+        0 tb __tb_npieces for i in
+            tb i __tb_pget
+            let p in
+                p @ 0 == if p 24 + tb p 8 + @ p 16 + @ __tb_orig_nl ! end
+                p 24 + @ +
+            end
+        end
+        tb 40 + swap !
+        tb 152 + 0 !
+        1
+    end
+end
+
+# Whether the line that starts at pos goes on from the one before: no
+# newline ends that one (a line of a large text longer than 64 KB).
+[*, tb:ptr | pos:int] -> [* | bool]
+word tb_soft?
+    let tb pos in
+        tb 176 + @ 0 == pos 0 <= or if 0 ret end
+        tb pos 1 - tb_byte 10 !=
+    end
+end
+
+# The bytes of the file counted from its start on, and all there are.
+[* | tb:ptr] -> [*, counted:int | all_:int]
+word tb_counted
+    let tb in
+        tb 176 + @ dup if dup fl_counted swap fl_len else drop tb tb_len dup end
+    end
+end
+
+# So many bytes more of a large text's file counted: whether there is more to
+# count.  Its numbers stay (tb_settle).
+[*, tb:ptr | bytes:int] -> [* | more:bool]
+word tb_count_more swap 176 + @ dup if swap fl_count else nip end end
+
+# The line pos is on (from 0), its true number: -1 when not all before it was
+# counted yet.
+[*, tb:ptr | pos:int] -> [* | line:int]
+word tb_true_line
+    let tb pos in
+        tb 176 + @
+        let f in
+            f 0 == if tb pos tb_line_of ret end
+            0 0
+            let at n in
+                tb __tb_npieces for i in
+                    tb i __tb_pget
+                    let p in
+                        pos at - 0 max p 16 + @ min
+                        let k in
+                            p @ if tb p k __tb_pnl n+! elif k 0 > if
+                                f p 8 + @ k + fl_true f p 8 + @ fl_true
+                                let e s in
+                                    e 0 < s 0 < or if -1 ret end
+                                    e s - n+!
+                                end
+                            end
+                            p 16 + @ at+!
+                            at pos >= if n ret end
+                        end
+                    end
+                end
+                n
+            end
+        end
+    end
+end
+
+# Where the line with the true number starts (from 0), what is before it
+# counted when it was not: -1 when there are not so many lines, -2 when
+# fl_on_wait's word stopped it.
+[*, tb:ptr | line:int] -> [* | pos:int]
+word tb_true_start
+    let tb k in
+        tb 176 + @
+        let f in
+            k 0 <= if 0 ret end
+            f 0 == if k tb tb_line_count >= if -1 else tb k tb_line_start end ret end
+            0
+            let at in
+                tb __tb_npieces for i in
+                    tb i __tb_pget
+                    let p in
+                        p @ if
+                            tb p p 16 + @ __tb_pnl
+                            let n in
+                                k n <= if tb p __tb_ptext k __tb_nth_nl at + ret end
+                                n neg k+!
+                            end
+                        else
+                            f p 8 + @ __tb_count_to not if -2 ret end
+                            f p 8 + @ fl_true
+                            let s in
+                                f s k + fl_true_start
+                                dup -2 == if ret end
+                                dup 0 >= over p 8 + @ p 16 + @ + <= and if p 8 + @ - at + ret end
+                                drop
+                                f p 8 + @ p 16 + @ + fl_true s - neg k+!
+                            end
+                        end
+                        p 16 + @ at+!
+                    end
+                end
+                -1
+            end
+        end
+    end
+end
+
+# The file counted up to pos: 0 when it was stopped.
+[*, f:FileLines | pos:int] -> [* | ok:bool]
+word __tb_count_to
+    let f pos in
+        while f pos fl_true 0 < do
+            f 4194304 fl_count drop
+            f fl_counted f fl_len fl_wait if 0 ret end
+        end
+        1
+    end
+end
+
+# Whether a part of the text is gone: its file, which is mapped, was cut
+# shorter by another program (map_guard.sl).
+[* | tb:ptr] -> [* | bool]
+word tb_cut?
+    let tb in
+        tb 176 + @ if tb 176 + @ fl_changed? 2 == ret end
+        tb 144 + @ if tb @ map_cut? else 0 end
+    end
+end
+
+# The parts of the text between the positions, where they are: addresses and
+# lengths (a dyn_arr).
+[*, tb:ptr, from:int | to:int] -> [* | parts:ptr]
+word __tb_parts
+    8 da_new
+    let tb from to parts in
+        from to < if
+            tb from __tb_piece_at
+            let i at in
+                while at to < i tb __tb_npieces < and do
+                    tb tb i __tb_pget __tb_ptext
+                    let a n in
+                        from at - 0 max to at - n min
+                        let s e in
+                            e s > if parts a s + da_push e s - da_push parts! end
+                        end
+                        n at+!
+                    end
+                    1 i+!
+                end
+            end
+        end
+        parts
+    end
+end
+
+const __TB_AROUND 4096          # what a search sees before its start
+const __TB_AHEAD 1048576        # ... and after the part it searches
+const __TB_PART 16777216        # the largest part searched at once
+
+# regex_search_from between two places of the text: where the match is, -1 -1
+# for none.  cut 1: it goes up to the part's end, where the text goes on.
+[*, tb:ptr, re:ptr, from:int, start:int | to:int] -> [*, s:int | e:int]
+word __tb_match_in
+    let tb re from start to in
+        tb from to __tb_parts
+        let parts in
+            parts da_len 2 == if
+                re parts 0 da_get parts 1 da_get start from - regex_search_from
+            else
+                re parts da_data parts da_len 2 / start from - regex_search_pieces
+            end
+            parts da_free
+            if re 0 regex_group from + swap from + swap else -1 -1 end
+        end
+    end
+end
+
+# The first match of the regex from `from` on that starts before `to`: -1 -1
+# for none, or when fl_on_wait's word stopped the search.  The text of a file
+# of any size is searched in parts and what was searched is let go; a match is
+# seen whole when it is no longer than 1 MB.
+[*, tb:ptr, from:int, to:int | re:ptr] -> [*, start:int | end:int]
+word tb_regex_find_to
+    let tb from to re in
+        from 0 max from! to tb tb_len min to!
+        65536 from
+        let part first in
+            begin
+                from part + __TB_AHEAD + tb tb_len min
+                let end_ in
+                    tb re from __TB_AROUND - 0 max from end_ __tb_match_in
+                    let s e in
+                        s 0 >= if
+                            s to > if -1 -1 ret end
+                            # (up to where the bytes looked at end: once more from there)
+                            e end_ == end_ tb tb_len < and s from > and if s from! continue end
+                            s e ret
+                        end
+                    end
+                    end_ tb tb_len == from part + to > or if -1 -1 ret end
+                    tb from part __tb_passed
+                    part from+!
+                end
+                part 4 * __TB_PART min part!
+                part 4194304 >= and-if from first - to first - fl_wait end if -1 -1 ret end
+            again
+        end
+    end
+end
+
+# The bytes a long search has passed let go: they stay in the system's
+# cache, but for a file of half the memory.
+[*, tb:ptr, from:int | len:int] -> [*]
+word __tb_passed
+    let tb from n in
+        tb 176 + @ 0 == n 1048576 < or if ret end
+        tb from __tb_piece_at
+        let i at in
+            tb i __tb_pget
+            let p in
+                p @ if ret end
+                tb 176 + @ p 8 + @ from at - + n p 16 + @ from at - - min fl_let_go
+            end
+        end
+    end
+end
+
+# The last match of the regex that starts before limit, -1 -1 for none (or
+# stopped, as tb_regex_find_to).  Each line's matches are taken from its start on.
+[*, tb:ptr, limit:int | re:ptr] -> [*, start:int | end:int]
+word tb_regex_find_back
+    let tb limit re in
+        limit tb tb_len 1 + min limit!
+        # (the line limit is on: to its end)
+        65536 limit tb limit tb tb_len min __tb_line_after -1 -1
+        let part top end_ bs be in
+            begin
+                top 0 <= if -1 -1 ret end
+                tb top part - __tb_line_near
+                let from in
+                    from
+                    let at in
+                        begin
+                            at end_ > at limit >= or if break end
+                            tb re from at end_ __tb_match_in
+                            let s e in
+                                s 0 < s limit >= or if break end
+                                s bs! e be!
+                                # (on from its end, or the next line's start when it goes past that)
+                                tb s __tb_line_after let nl in e s 1 + max nl min at! end
+                            end
+                        again
+                    end
+                    bs 0 >= if bs be ret end
+                    tb from top from - __tb_passed
+                    from top! from end_! from limit min limit!
+                end
+                part 4 * __TB_PART min part!
+                part 4194304 >= and-if tb tb_len top - tb tb_len fl_wait end if -1 -1 ret end
+            again
+        end
+    end
+end
+
+# The start of the line after the one pos is on, found by its newline alone
+# (200 KB on at most; the text's end).
+[*, tb:ptr | pos:int] -> [* | pos:int]
+word __tb_line_after
+    let tb pos in
+        pos 200000 + tb tb_len min
+        let end_ in
+            tb pos end_ __tb_parts
+            let parts in
+                pos
+                parts da_len 2 / for i in
+                    parts i 2 * da_get parts i 2 * 1 + da_get
+                    let a n in
+                        a n 10 index_of_byte
+                        dup 0 >= if + 1 + parts da_free ret end
+                        drop n +
+                    end
+                end
+                parts da_free
+            end
+        end
+    end
+end
+
+# The start of the line pos is on, found by the newline before it alone
+# (200 KB back at most, there the start of a character).
+[*, tb:ptr | pos:int] -> [* | pos:int]
+word __tb_line_near
+    let tb pos in
+        pos 0 <= if 0 ret end
+        pos 200000 - 0 max
+        let from in
+            tb from pos from - tb_slice
+            let a n in
+                a n 10 last_index_of_byte
+                a n str_free
+                dup 0 >= if from + 1 + ret end drop
+            end
+            from while dup 0 > over from 4 - > and and-if tb over tb_byte 192 band 128 == end do 1 - end
+        end
+    end
+end
+
+# tb_find in a large text.
+[*, tb:ptr, from:int, addr:ptr | len:int] -> [* | pos:int]
+word __tb_big_find
+    let tb from a n in
+        65536 from
+        let part first in
+            begin
+                from part + n 1 - + tb tb_len min
+                let end_ in
+                    tb from end_ __tb_parts
+                    let parts in
+                        parts da_len 2 == if
+                            parts 0 da_get parts 1 da_get a n _bytes_search
+                        elif parts da_len 0 == if -1 else
+                            # (across changes: a copy of this part)
+                            tb from end_ from - tb_slice let ta tn in ta tn a n _bytes_search ta tn str_free end
+                        end
+                        parts da_free
+                    end
+                    dup 0 >= if from + ret end drop
+                    end_ tb tb_len == if -1 ret end
+                    tb from part __tb_passed
+                    part from+!
+                end
+                part 4 * __TB_PART min part!
+                part 4194304 >= and-if from first - tb tb_len first - fl_wait end if -1 ret end
+            again
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Saving a text of any size
+# ---------------------------------------------------------------------------
+
+# The bytes to the descriptor in parts: 0 or a negative errno (-4 when
+# fl_on_wait's word stopped it).  done: the bytes before these, all_: of all.
+[*, fd:Fd, addr:ptr, len:int, done:int | all_:int] -> [* | res:int]
+word __tb_write_part
+    let fd a n done all_ in
+        0 let o in
+            while o n < do
+                n o - 8388608 min
+                let k in
+                    fd a o + k write_all
+                    dup k != if dup 0 >= if drop -5 end ret end drop
+                    k o+!
+                    # (what is written goes to the disk as it comes, not all at the end)
+                    done o + 268435456 % 8388608 < done o + 268435456 > and if fd syscall.fdatasync drop end
+                end
+                n 8388608 > and-if done o + all_ fl_wait end if -4 ret end
+            end
+        end
+        0
+    end
+end
+
+# A piece of the file to the descriptor: what the file has as a hole becomes
+# one.
+[*, fd:Fd, f:FileLines, start:int, len:int, done:int | all_:int] -> [* | res:int]
+word __tb_write_orig
+    let fd f st n done all_ in
+        st n +
+        let end_ in
+            st
+            let at in
+                while at end_ < do
+                    # (SEEK_DATA 3, SEEK_HOLE 4; a file system without them: all is data)
+                    f fl_fd at 3 syscall.lseek
+                    dup -6 == if drop end_ elif dup 0 < if drop at end
+                    end_ min at max
+                    let data in
+                        data at > if fd data at - 1 syscall.lseek dup 0 < if ret end drop end
+                        data end_ >= if break end
+                        f fl_fd data 4 syscall.lseek dup data <= if drop end_ end end_ min
+                        let hole in
+                            fd f fl_addr data + hole data - done data st - + all_ __tb_write_part ?ret drop
+                            f data hole data - fl_let_go
+                            hole at!
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# The text of a large buffer to the path, in parts: to a new file beside it,
+# renamed over it when it is whole.  0 or a negative errno: -28 when the disk
+# has no room for it (asked before), -116 when the file the text is from was
+# changed or cut meanwhile, -4 when it was stopped.
+[*, tb:ptr, path:ptr, path_len:int, mode:int, uid:int | gid:int] -> [* | res:int]
+word __tb_big_write
+    let tb p pn mode uid gid in
+        tb 176 + @
+        let f in
+            p pn 47 index_of_byte 0 < if "./" p pn str_cat else p pn str_copy end
+            2dup ".tmp-" str_cat 2swap str_free
+            2dup temp_file >r 2swap str_free r>
+            let t tn fd in
+                fd 0 < if fd else
+                    tb fd __tb_big_out
+                    dup 0 == if drop fd tb tb_len syscall.ftruncate end
+                    dup 0 == if drop fd syscall.fsync end
+                    # (the text was what the file had all the time)
+                    dup 0 == f fl_changed? 2 == and if drop -116 end
+                    dup 0 == if
+                        uid 0 >= if fd uid gid syscall.fchown drop end
+                        drop fd mode syscall.fchmod
+                    end
+                    fd syscall.close drop
+                    dup 0 == if drop t tn p pn rename end
+                    dup 0 < if t tn unlink drop end
+                end
+                t tn str_free
+            end
+        end
+    end
+end
+
+# The pieces to the descriptor of a new file.
+[*, tb:ptr | fd:Fd] -> [* | res:int]
+word __tb_big_out
+    let tb fd in
+        tb 176 + @
+        let f in
+            # (room: the bytes the file has on the disk, and what was put in)
+            120 alloc
+            let st in
+                st 120 memzero
+                fd st syscall.fstatfs drop
+                st 8 + @ st 32 + @ *
+                st 120 free
+            end
+            f fl_fd _fs_stat_buf syscall.fstat drop _fs_stat_buf 64 + @ 512 * f fl_len min
+            tb __tb_npieces for i in tb i __tb_pget dup @ if 16 + @ + else drop end end
+            < if -28 ret end
+            0
+            let done in
+                tb __tb_npieces for i in
+                    tb i __tb_pget
+                    let q in
+                        q @ if fd tb q __tb_ptext done tb tb_len __tb_write_part
+                        else fd f q 8 + @ q 16 + @ done tb tb_len __tb_write_orig end
+                        ?ret drop
+                        q 16 + @ done+!
+                    end
+                end
+            end
+            0
+        end
+    end
+end
+
+# A CR before each newline put into a text whose lines end in CR LF (as a
+# part of the last change).
+[* | tb:ptr] -> [*]
+word __tb_big_crs
+    let tb in
+        tb 184 + @ not if ret end
+        tb tb_group_end
+        tb __tb_bare_lfs
+        let at in
+            at da_len if
+                # (from the last: the places before it stay)
+                tb tb_group_begin
+                at da_len for tb at r@ 1 - da_get "\r" tb_insert end
+                tb tb_group_end
+                tb tb_undo_join drop
+            end
+            at da_free
+        end
+    end
+end
+
+# The newlines put in that have no CR before them (a dyn_arr of places).
+[* | tb:ptr] -> [* | places:ptr]
+word __tb_bare_lfs
+    8 da_new
+    let tb out_ in
+        tb __tb_index
+        tb __tb_npieces for i in
+            tb i __tb_pget tb 160 + @ i da_get
+            let p at in
+                p @ if
+                    tb p __tb_ptext 0
+                    let a n o in
+                        begin
+                            a o + n o - 10 index_of_byte dup 0 < if drop break end
+                            o + o!
+                            o if a o + 1 - u8@ else tb at 1 - tb_byte end 13 != if out_ at o + da_push out_! end
+                            1 o+!
+                        again
+                    end
+                end
+            end
+        end
+        out_
+    end
+end
+
+# tb_save for a large text.  The new file is mapped then in place of the one
+# before, whose room on the disk is free again.
+[* | tb:ptr] -> [* | res:int]
+word __tb_big_save
+    let tb in
+        tb tb_cut? if -116 ret end
+        tb __tb_big_crs
+        tb tb_path
+        let p pn in
+            p pn file_mode
+            dup 0 >= if 4095 band _fs_stat_buf 28 + u32@ _fs_stat_buf 32 + u32@ else drop 420 -1 -1 end
+            let mode uid gid in tb p pn mode uid gid __tb_big_write ?ret drop end
+            tb __tb_here
+            let here in
+                tb 72 + 0 !
+                p pn fl_open
+                let f res in
+                    # (as good as never: the file just written cannot be read; the text goes on with the one before)
+                    res 0 == if
+                        tb 176 + @ fl_close
+                        tb 176 + f !
+                        tb f __tb_whole
+                        tb 16 + @ strbuf_reset drop
+                    end
+                end
+                tb __tb_stat
+                tb 120 + here !
+            end
+            0
+        end
+    end
+end
+
+# The text written to another file, as tb_save writes its own (its mode kept, a
+# new one 0644), the buffer as it is: 0 or a negative errno.
+[*, tb:ptr, path_addr:ptr | path_len:int] -> [* | res:int]
+word tb_save_copy
+    let tb p pn in
+        p pn file_mode dup 0 < if drop 420 else 4095 band end
+        let mode in
+            tb tb_large? if
+                tb tb_cut? if -116 ret end
+                tb p pn mode -1 -1 __tb_big_write ret
+            end
+            tb tb_text
+            let t tn in p pn t tn file_write_atomic t tn str_free end
+            ?ret drop
+            p pn mode chmod
         end
     end
 end

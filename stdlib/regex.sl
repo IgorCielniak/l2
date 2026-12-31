@@ -147,6 +147,8 @@ global __re_set
 #   [re + 192]  the size of the bits in bytes
 #   [re + 200]  where the match being tried starts (-1: in a look-around)
 #   [re + 208]  where a match of nothing does not count (-1: nowhere)
+#   [re + 216]  how many bytes every match starts with (kind 1), 16 at most,
+#   [re + 224]  and these bytes
 global __rx
 [*] -> [* | any]
 inline word __rx_sp __rx @ 80 + end
@@ -182,7 +184,7 @@ inline word __rx_seen_size __rx @ 192 + end
 inline word __rx_start __rx @ 200 + end
 [*] -> [* | any]
 inline word __rx_must __rx @ 208 + end
-const __RX_SIZE 216
+const __RX_SIZE 240
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
 global __rx_ch
@@ -991,7 +993,18 @@ word __re_start_kind
         1
         while dup __re_ins @ __RE_SAVE == do 1 + end
         __re_ins dup @
-        dup __RE_CHAR == if drop 8 + @ re 64 + swap ! re 56 + 1 ! ret end
+        dup __RE_CHAR == if
+            drop 8 + @ re 64 + swap ! re 56 + 1 !
+            # (and the bytes after it)
+            1 while dup __re_ins @ __RE_SAVE == do 1 + end 0
+            let pc k in
+                while k 16 < and-if pc k + __re_ins @ __RE_CHAR == end do
+                    re 224 + k + pc k + __re_ins 8 + @ u8! 1 k+!
+                end
+                re 216 + k !
+            end
+            ret
+        end
         __RE_BOL == if
             8 + @ if 2 else 3 end re 56 + swap ! ret
         end
@@ -1593,6 +1606,98 @@ end
 }
 ;
 
+# Where the bn bytes at b first occur in the n bytes at a (index_of's
+# answer, 16 start positions at a time: the first and the last byte of
+# the needle are compared, the rest where both match), or -1.
+[*, a:any, n:int, b:any | bn:any] -> [* | at:any]
+:asm _bytes_search {
+    push rbx
+    push rbp
+    mov r9, [r12]
+    mov rdx, [r12 + 8]
+    mov r8, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 24
+    xor ecx, ecx
+    test r9, r9
+    jz .found
+    cmp r8, r9
+    jb .none
+    movzx eax, byte [rdx]
+    movd xmm0, eax
+    punpcklbw xmm0, xmm0
+    punpcklwd xmm0, xmm0
+    pshufd xmm0, xmm0, 0
+    movzx eax, byte [rdx + r9 - 1]
+    movd xmm1, eax
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+    lea r10, [r9 - 1]
+    mov r11, r8
+    sub r11, r9
+.vec:
+    lea rax, [rcx + 15]
+    cmp rax, r11
+    ja .scalar
+    movdqu xmm2, [rsi + rcx]
+    pcmpeqb xmm2, xmm0
+    lea rax, [rsi + rcx]
+    movdqu xmm3, [rax + r10]
+    pcmpeqb xmm3, xmm1
+    pand xmm2, xmm3
+    pmovmskb eax, xmm2
+.bits:
+    test eax, eax
+    jz .nextvec
+    bsf edi, eax
+    push rax
+    lea rbx, [rsi + rcx]
+    add rbx, rdi
+    xor ebp, ebp
+.cmp:
+    mov al, [rdx + rbp]
+    cmp al, [rbx + rbp]
+    jne .miss
+    inc rbp
+    cmp rbp, r9
+    jb .cmp
+    pop rax
+    add rcx, rdi
+    jmp .found
+.miss:
+    pop rax
+    lea edi, [rax - 1]
+    and eax, edi
+    jmp .bits
+.nextvec:
+    add rcx, 16
+    jmp .vec
+.scalar:
+    cmp rcx, r11
+    ja .none
+    lea rbx, [rsi + rcx]
+    xor ebp, ebp
+.scmp:
+    mov al, [rdx + rbp]
+    cmp al, [rbx + rbp]
+    jne .snext
+    inc rbp
+    cmp rbp, r9
+    jb .scmp
+    jmp .found
+.snext:
+    inc rcx
+    jmp .scalar
+.none:
+    mov rcx, -1
+.found:
+    pop rbp
+    pop rbx
+    mov [r12], rcx
+}
+;
+
 # __rx_skip over text in chunks (kind 1, 2 or 4, p inside the text): each
 # chunk from the one holding p is skipped in as the contiguous text is.
 [*, re:ptr, kind:int | p:int] -> [* | pos:int]
@@ -1640,7 +1745,8 @@ word __rx_skip
         end
         dup 4 == if drop __rx_t @ __rx_n @ re 72 + @ p __re_set_skip ret end
         1 == if
-            __rx_t @ p + __rx_n @ p - re 64 + @ index_of_byte
+            __rx_t @ p + __rx_n @ p -
+            re 216 + @ 1 > if re 224 + re 216 + @ _bytes_search else re 64 + @ index_of_byte end
             dup 0 < if drop __rx_n @ 1 + else p + end
         else
             p 0 == if 0 ret end

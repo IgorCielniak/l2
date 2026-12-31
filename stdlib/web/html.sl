@@ -670,13 +670,14 @@ word __ht-in-text
         x i __ht-char '<' == if s x i __ht-tag ret end
         s "pre textarea" _html-inside nil? let packed in
             packed and-if x i __ht-char __ht-space? end if s x i __ht-blanks ret end
-            i let j in
-                begin
-                    x j __ht-char let c in
-                        c 0 < c '<' == or if break end
-                        packed and-if c __ht-space? end if break end
+            i x "chars" __ht-get let j chars in
+                chars list-length let n in
+                while j n < do
+                    chars j list-get let c in
+                        c '<' == if break end
+                        packed and-if c 32 <= and-if c __ht-space? end end if break end
                         # ({# ... } is a comment)
-                        c '{' == x j 1 + __ht-char '#' == and if
+                        c '{' == and-if x j 1 + __ht-char '#' == end if
                             x j "}" __ht-find let k in
                                 k 0 < if "this comment has no }" x j j 2 + __ht-tok __ht-fail end
                                 j i > if s x i j __ht-part _html-text end
@@ -684,10 +685,11 @@ word __ht-in-text
                             end
                         end
                         # ({{ is a {)
-                        c '{' == x j 1 + __ht-char '{' == and if s x i j 1 + __ht-part _html-text j 2 + ret end
+                        c '{' == and-if x j 1 + __ht-char '{' == end if s x i j 1 + __ht-part _html-text j 2 + ret end
                     end
                     1 j+!
-                again
+                end
+                end
                 s x i j __ht-part _html-text
                 j
             end

@@ -646,27 +646,51 @@ word __wb-tree
 end
 compile-only
 
-# Puts the lines that an address, from its part i on, can be one of into found.  A value
-# ({}) may be more than one part.
-[*, given:any, i:int, node:any | found:any] -> [*]
-word __wb-reached
-    let given i node found in
-        i given list-length == if found node "ends" __wb-get list-extend drop ret end
-        found node "rest" __wb-get list-extend drop
+# Whether one of the lines answers the method ("": whatever it is); the others' methods are
+# put into others.
+[*, lines:any, method:any | others:any] -> [* | bool]
+word __wb-answers?
+    let lines method others in
+        lines list-length for i in
+            lines i list-get "method" __wb-get let m in
+                method "" string-equal? m method string-equal? or if 1 ret end
+                others m list-append drop
+            end
+        end
+        0
+    end
+end
+compile-only
+
+# Whether a line answers an address, from its part i on.  A value ({}) may be more than one
+# part.
+[*, given:any, i:int, node:any, method:any | others:any] -> [* | bool]
+word __wb-reached?
+    let given i node method others in
+        i given list-length == if node "ends" __wb-get method others __wb-answers? ret end
         given i list-get node "next" __wb-get let text next in
             text "{}" string-contains? let open in
+                # (a text that is one of the parts as it stands)
+                open not if
+                    next "=" text string-append map-get if
+                        given i 1 + rot "node" __wb-get method others __wb-reached? if 1 ret end
+                    else drop end
+                end
                 next map-keys let keys in
                     keys list-length for k in
                         next keys k list-get __wb-get let way in
-                            open or-if text way "part" __wb-get __wb-fits? end if
-                                given i 1 + way "node" __wb-get found __wb-reached
-                                open if given i way "node" __wb-get found __wb-reached end
+                            way "part" __wb-get let part in
+                                open or-if part "kind" __wb-get 0 > and-if text part __wb-fits? end end if
+                                    given i 1 + way "node" __wb-get method others __wb-reached? if 1 ret end
+                                    open and-if given i way "node" __wb-get method others __wb-reached? end if 1 ret end
+                                end
                             end
                         end
                     end
                 end
             end
         end
+        node "rest" __wb-get method others __wb-answers?
     end
 end
 compile-only
@@ -685,11 +709,12 @@ word __wb-address
             at "/" string-split let given in
                 given list-pop-front 2drop drop
                 list-new "" let found others in
-                    given 0 tree found __wb-reached
+                    given 0 tree method found __wb-reached? if ret end
                     found list-length for i in
-                        found i list-get "method" __wb-get let m in
-                            method "" string-equal? m method string-equal? or if ret end
-                            others " " m string-append string-append others!
+                        found i list-get let m in
+                            " " others string-append " " string-append " " m string-append " " string-append string-contains? not if
+                                others " " m string-append string-append others!
+                            end
                         end
                     end
                     "warning" "address-unanswered" "ct_diagnostic" nil

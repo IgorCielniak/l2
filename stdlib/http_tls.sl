@@ -5,7 +5,9 @@
 #   s http_run
 #
 # The certificate file holds the server's certificate and those it was signed
-# with, in that order; both files are PEM.  TLS 1.2 is the oldest version
+# with, in that order; both files are PEM, and may be one file.  When they
+# change, new connections get the new certificate, without a restart (acme.sl
+# gets certificates and renews them by itself).  TLS 1.2 is the oldest version
 # taken.  https_listen_ctx takes a context made with tls.sl's words instead of
 # the files (tls_ctx_self_signed makes one for a test).
 #
@@ -13,12 +15,64 @@
 # requests are the same as over HTTP; req_secure? tells which it was.
 
 import stdlib.sl
+import fs.sl
+import hma.sl
+import str.sl
+import time.sl
 import async.sl
 import tls.sl
 import http_server.sl
 import short_circuit.sl
 
 extern long SSL_CTX_set_options(void* ctx, unsigned long options)
+
+# How often it is looked whether the certificate's files are others by now.
+const __HTTPS_LOOK_MS 2000
+
+# What a listener keeps.
+struct HttpsData
+    field ctx ptr               # tls.sl's context for new connections
+    field cert str              # the files, "" when the context was given
+    field key str
+    field changed i64           # when the certificate's file was written (ns), 0: it is not there
+    field looked i64            # when that was last asked (monotonic ms)
+end
+
+# Takes the context for new connections.  Those that are open keep the old one.
+[*, d:HttpsData | ctx:ptr] -> [*]
+word __https_ctx!
+    let d:HttpsData ctx in
+        # (a connection that waits keeps no buffers: SSL_MODE_RELEASE_BUFFERS;
+        # nor may a client ask for a new handshake: SSL_OP_NO_RENEGOTIATION)
+        ctx 33 16 0 SSL_CTX_ctrl drop
+        ctx 0x40000000 SSL_CTX_set_options drop
+        d.ctx@ if d.ctx@ tls_ctx_free end
+        ctx d.ctx!
+    end
+end
+
+# Reads the files: 0 when they cannot be read or do not belong together.
+[* | d:HttpsData] -> [* | ok:bool]
+word __https_load
+    tls_server_ctx let d:HttpsData ctx in
+        ctx 0 == if 0 ret end
+        d.cert@ file_mtime_ns 0 max d.changed!
+        ctx d.cert@ d.key@ tls_ctx_cert_files not if ctx tls_ctx_free 0 ret end
+        d ctx __https_ctx!
+        1
+    end
+end
+
+# Reads the files again when they are others.  Those that cannot be used
+# change nothing.
+[* | d:HttpsData] -> [*]
+word __https_look
+    monotonic_ns 1000000 / let d:HttpsData now in
+        d.cert@ nip 0 == or-if now d.looked@ - __HTTPS_LOOK_MS < end if ret end
+        now d.looked!
+        d.cert@ file_mtime_ns let at in at 0 > and-if at d.changed@ != end if d __https_load drop end end
+    end
+end
 
 # Waits for what TLS needs next: 1, or 0 when that is nothing more.
 [*, c:HttpConn | res:int] -> [* | more:bool]
@@ -33,7 +87,10 @@ end
 [* | c:HttpConn] -> [* | ok:bool]
 word __https_open
     let c:HttpConn in
-        c.listener@ HttpListener.data@ c.socket@ tls_new_server dup c.transport_data!
+        c.listener@ HttpListener.data@ as HttpsData let d:HttpsData in
+            d __https_look
+            d.ctx@ c.socket@ tls_new_server dup c.transport_data!
+        end
         0 == if 0 ret end
         begin
             c.transport_data@ tls_handshake let res in
@@ -90,6 +147,7 @@ word __https_transport
         &__https_read t.read!
         &__https_write t.write!
         &__https_close t.close!
+        0 as ptr t.start!
         t __https_words!
         t
     end
@@ -100,14 +158,22 @@ end
 [*, s:HttpServer, address:str, port:int, ctx:ptr | handler:ptr(HttpExchange -> )] -> [* | l:HttpListener]
 word https_listen_ctx
     let s:HttpServer address:str port ctx handler in
-        # (a connection that waits keeps no buffers: SSL_MODE_RELEASE_BUFFERS;
-        # nor may a client ask for a new handshake: SSL_OP_NO_RENEGOTIATION)
-        ctx 33 16 0 SSL_CTX_ctrl drop
-        ctx 0x40000000 SSL_CTX_set_options drop
-        s address port handler http_listen_new let l:HttpListener in
-            ctx l.data!
+        s address port handler http_listen_new HttpsData.size halloc as HttpsData let l:HttpListener d:HttpsData in
+            d HttpsData.size memzero
+            d ctx __https_ctx!
+            d l.data!
             __https_transport l.transport!
             l
+        end
+    end
+end
+
+# From now on the listener's certificate comes from these files, when they change after that time.
+[*, l:HttpListener, cert:str, key:str | changed:int] -> [*]
+word _https_files!
+    let l:HttpListener cert:str key:str changed in
+        l.data@ as HttpsData let d:HttpsData in
+            cert str_copy d.cert!  key str_copy d.key!  changed d.changed!
         end
     end
 end
@@ -118,8 +184,10 @@ end
 word https_listen
     tls_server_ctx let s:HttpServer address:str port cert:str key:str handler ctx in
         ctx 0 == if 0 ret end
-        ctx cert key tls_ctx_cert_files not if ctx tls_ctx_free 0 ret end
-        s address port ctx handler https_listen_ctx drop
+        cert file_mtime_ns 0 max let changed in
+            ctx cert key tls_ctx_cert_files not if ctx tls_ctx_free 0 ret end
+            s address port ctx handler https_listen_ctx cert key changed _https_files!
+        end
         1
     end
 end

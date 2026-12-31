@@ -1,0 +1,9 @@
+TAP version 13
+ok 1 - acme/a server gets its certificate, shows it, and keeps it
+ok 2 - acme/port 80 sends the rest to https
+ok 3 - acme/why there is none is told, and it waits before it tries again
+ok 4 - acme/until there is one the server shows its own
+ok 5 - acme/renewed when a third of its time is left (90 0)
+ok 6 - acme/renewed when a third of its time is left (31 0)
+ok 7 - acme/renewed when a third of its time is left (29 1)
+1..7

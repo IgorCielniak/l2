@@ -72,6 +72,7 @@ struct HttpTransport
     field read ptr(HttpConn ptr int -> int)         # how many, 0 or less: over
     field write ptr(HttpConn ptr int -> bool)       # all of them
     field close ptr(HttpConn -> )                   # may be called twice
+    field start ptr(HttpListener -> )               # 0, or once, when requests are taken
 end
 
 struct HttpListener
@@ -1219,6 +1220,12 @@ word http_run
                 s.listeners@ let l:HttpListener in
                     while l do
                         q( l | l __http_acceptor 0 ) task_call l.acceptor!
+                        l.next@ l!
+                    end
+                end
+                s.listeners@ let l:HttpListener in
+                    while l do
+                        l.transport@ let t:HttpTransport in t and-if t.start@ end if l t.start@ call end end
                         l.next@ l!
                     end
                 end

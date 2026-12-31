@@ -32,7 +32,7 @@ effect.
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `https.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
-| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS, several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
+| `http_server.sl`, `http_head.sl`, `http_tls.sl`, `acme.sl`, `http_workers.sl` | an HTTP/1.1 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-http_serversl)) |
 | `html.sl`, `web.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-htmlsl-websl)) |
 | `highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-highlightsl)) |
 | `markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-markdownsl)) |
@@ -1877,7 +1877,25 @@ s "0.0.0.0" 443 "cert.pem" "key.pem" &answer https_listen not if 1 exit end
 s "0.0.0.0" 80 &http_to_https http_listen
 ```
 
-The program is linked with OpenSSL then. Without the import it is not.
+The program is linked with OpenSSL then. Without the import it is not. When the files change, new
+connections get the new certificate, without a restart.
+
+A server can also get its certificate itself, from Let's Encrypt, and renew it:
+
+```
+import acme.sl
+
+s "0.0.0.0" 443 "example.org www.example.org" "certs" &answer https_listen_acme
+s "0.0.0.0" 80 &acme_or_https http_listen
+```
+
+The names have to lead to this machine and port 80 has to be open, since that is how the other
+side sees that they are yours. The directory `certs` keeps the certificate and its key; it belongs
+to the user the server runs as. Until the first certificate is there (some seconds) the server
+shows one of its own. A new one is gotten when a third of the time is left. What goes wrong is said
+on stderr and tried again, first after 5 minutes, then less and less often; removing `certs/failed`
+makes it try at once. For trying things out use `ACME_TRY acme_server`: Let's Encrypt limits how
+many real certificates a name gets in a week. By using it you agree to its terms.
 
 ### Several processes
 

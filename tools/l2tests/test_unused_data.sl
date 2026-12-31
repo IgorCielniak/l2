@@ -51,7 +51,7 @@ word excepted?
     match
         # its line `flags "-l libssl.so.3 ..."` links the program with OpenSSL
         # (and all modules at once, for `l2 find`)
-        ["tls.sl"] => 1 ["http_tls.sl"] => 1 ["https.sl"] => 1 ["password.sl"] => 1 ["find_all.sl"] => 1
+        ["tls.sl"] => 1 ["http_tls.sl"] => 1 ["https.sl"] => 1 ["acme.sl"] => 1 ["password.sl"] => 1 ["find_all.sl"] => 1
         # --check-memory's and --check-threads' runtimes, which the compiler imports
         # with the option: they put their own words in place of the allocators'
         # and the locks', and are called at the program's end; threadorder.sl's are

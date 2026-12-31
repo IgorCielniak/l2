@@ -287,6 +287,40 @@ word sf-type
     0 0 0 0 0
 end
 
+# That is, when all is read: a field's `Map(str Row)` of which there is no Row is an
+# error there.
+[* | f:FieldRec] -> [*]
+word sf-later-known
+    let f:FieldRec in
+        f.lazy@ f.struct@ 0 == and and-if f.type_len@ 3 > end and-if f.file@ own-file? end not if ret end
+        f.type@ f.type_len@ f.file@
+        let a n g:File in
+            a n + 1 - u8@ ')' == and-if a u8@ '(' != end and-if a 4 "ptr(" s= not end not if ret end
+            # (a type that compile-time code gave has no place in a file)
+            a g.start@ < a g.end@ >= or if ret end
+            a n g kd-resolve 0 >= if ret end
+            a n sr-find 0 >= if ret end
+            g a file-line-of ct-tb-n @
+            let line s in
+                "[parser-struct-invalid] invalid type '" tb-append a n tb-append "' of the field '" tb-append
+                f.name@ f.name_len@ tb-append "'" tb-append
+                0 n for i in a i + u8@ '*' == if drop 1 end end if
+                    ": in the brackets of a type a struct's address is the struct's name, without `*`" tb-append
+                else
+                    ": a name in its brackets is no type" tb-append
+                end
+                dg-col a col-of ! dg-len n ! dg-line line !
+                s tb-take str-text 0 0 g line fail-at
+            end
+        end
+    end
+end
+[*] -> [*]
+word sf-types-known
+    kd-off @ if ret end
+    sf-n @ for i in i sf-ent sf-later-known end
+end
+
 # The bracket at p holds an effect (`ptr(int -> int)`), no type (`ptr(float)`).
 [* | p:ptr] -> [* | bool]
 word sf-arrow?

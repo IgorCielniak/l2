@@ -60,6 +60,7 @@ word usage
     l2 trace [OPTIONS] WORD... --attach PID
                                        ... in a program that runs
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
+                                       (--lcov FILE: the lines also as an LCOV file)
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
     l2 prof --heap [--leaks] [--paths] [OPTIONS] [FILE [ARGS]]
@@ -1400,17 +1401,20 @@ word cmd-trace
 end command "trace"
 
 # Builds with --coverage, runs the program (it writes l2cov.out here), and
-# prints the coverage of its own files.
+# prints the coverage of its own files (--lcov FILE: also into that file).
 [* | args:ptr] -> [* | code:int]
 word cmd-cov
-    dup compiler-cmd source-or-project drop-dashes
+    dup "--lcov" take-option not if 2drop "" end let args la ln in
+    args dup compiler-cmd source-or-project drop-dashes
     strlist_new "--coverage" strlist_push build-for-run not if 2drop 1 ret end
     let ea en in
         ea en program run-list
         dup 0 != if int>str "l2 cov: the program exited with " 2swap str_cat puts else drop end
         "l2cov" tool not if 2drop 1 ret end
         # (L2_ROOT: the stdlib the report leaves out is this tree's)
-        cmd_new ea en cmd_arg "l2cov.out" cmd_arg "L2_ROOT" root cmd_env dup cmd_run swap cmd_free
+        cmd_new ea en cmd_arg "l2cov.out" cmd_arg "L2_ROOT" root cmd_env
+        ln if "--lcov" cmd_arg la ln cmd_arg end dup cmd_run swap cmd_free
+    end
     end
 end command "cov"
 

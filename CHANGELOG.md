@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A struct's field `Map(str Row*)` or `List(Rwo)`, with a name in its brackets that is no type, is an error; it counted as an int without a word.
+- `l2 cov --lcov FILE` and `l2cov PROGRAM --lcov FILE` write which lines ran in the format of lcov, for editors and other programs.
 - `l2 run --debug` of a web application: what is saved in its files is in the running program at once, and the browsers show it; what is wrong is shown over the page. See [docs/tools.md](docs/tools.md#a-web-application-l2-run---debug).
 - `l2 run -- ARGS` gives a project's program its arguments (they went to the compiler, or were lost). `flags "--live"` in a file works (the compiler crashed).
 - Fixed: a text refused by a program built with `--live`, or by `eval`, left structs of its names changed, so a right one after it was refused too; a file with a `table` can be given again.

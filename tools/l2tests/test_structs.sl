@@ -278,6 +278,18 @@ test-each "a field's type and count that are wrong" (
     let s sn m mn in s sn "\nword main 0 end\n" str_cat m mn fails end
 end
 
+test-each "a field's type with a name in its brackets that is none" (
+    "field m Map(str A*)" "invalid type 'Map(str A*)' of the field 'm': in the brackets of a type a struct's address is the struct's name, without `*`"
+) ( "field m List(A*)" "invalid type 'List(A*)' of the field 'm': in the brackets"
+) ( "field m Map(str nope)" "invalid type 'Map(str nope)' of the field 'm': a name in its brackets is no type"
+) ( "field a int field m List(Map(str nope)) field c int" "invalid type 'List(Map(str nope))' of the field 'm': a name in its brackets is no type"
+) ( "field m Map(str A)" "" ) ( "field m List(Later)" "" ) ( "field m Map(str List(Later))" "" ) ( "field m List(S)" "" ) ( "field m Map(str ptr)" "" )
+    let f fn m mn in
+        "import stdlib.sl\nimport smap.sl\nimport dyn_arr.sl\nstruct A field x int end\nstruct S " f fn str_cat " end\nstruct Later field y int end\nword main 0 end\n" str_cat
+        mn if m mn fails else "brackets" 2swap "" build code 0 assert= end
+    end
+end
+
 test "a field without a type is a cell"
     "cells" "struct Node
     field value         # a cell

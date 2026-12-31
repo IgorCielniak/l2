@@ -107,6 +107,13 @@ end
             out "6/7 lines (85.7%)" assert-contains
             out "not run 7: \"not\" puts" assert-contains
             out "words that never ran: unused (2)" assert-contains
+            # the same lines for other programs
+            l2cov-cmd exe exen cmd_arg "--lcov" cmd_arg "c.info" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
+            code 0 assert= out "6/7 lines (85.7%)" assert-contains
+            "c.info" scratch-path file_read not if "no c.info" fail-test end
+            "SF:" src srcn str_cat "\nDA:4,1\nDA:5,1\nDA:6,1\nDA:7,0\nDA:8,1\nDA:11,1\nDA:12,1\nLF:7\nLH:6\nend_of_record\n" str_cat assert-str=
+            l2cov-cmd exe exen cmd_arg "--lcov" cmd_arg "no/such/c.info" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
+            code 1 assert= err "cannot write no/such/c.info" assert-contains
         end
     end
 end
@@ -138,12 +145,13 @@ end
 test "an exit by syscall, and l2 cov"
     "e.sl" "import stdlib.sl\nword main\n    \"before\" puts\n    3 exit\n    \"after\" puts\nend\n" write-scratch
     let src srcn in
-        "l2" root-path cmd_new "cov" cmd_arg src srcn cmd_arg scratch cmd_cwd
+        "l2" root-path cmd_new "cov" cmd_arg "--lcov" cmd_arg "e.info" cmd_arg src srcn cmd_arg scratch cmd_cwd
         "XDG_CACHE_HOME" ".c" scratch-path cmd_env 300000 cmd_timeout run
         out "before" assert-contains
         out "the program exited with 3" assert-contains
         out "2/3 lines" assert-contains
         out "not run 5: \"after\" puts" assert-contains
+        "e.info" scratch-path file_read not if "no e.info" fail-test end "DA:5,0\nLF:3\nLH:2\n" assert-contains
     end
 end
 

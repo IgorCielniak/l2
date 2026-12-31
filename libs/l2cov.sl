@@ -31,6 +31,7 @@ global __lc_maxl        # each file's highest line
 global __lc_state       # each file's lines: a byte each, 0 none, 1 not run, 2 run
 global __lc_words       # word -> whether it ran
 global __lc_out         # the report
+global __lc_trace       # the same lines as an LCOV file, 0 when none is asked for
 
 [*] -> [*, addr:ptr | len:int]
 word __lc_usage
@@ -42,6 +43,8 @@ word __lc_usage
     options:
       --all                         also the stdlib's files
       --file PATH                   only this source file
+      --lcov FILE                   write the lines to FILE as well, in the format of
+                                    lcov (coverage.info), which other programs read
 
 A --coverage build records each source line its code reaches (a byte per
 line in l2cov.out, written however the program ends).  The report lists, per
@@ -360,6 +363,27 @@ word __lc_under?
     end
 end
 
+# A file's lines for the LCOV file: which there are, and whether each ran.
+[*, path:ptr, path_len:int, state:ptr, max:int, ran:int | total:int] -> [*]
+word __lc_traced
+    let pa pn st mx ran total_ in
+        __lc_trace @ 0 == if ret end
+        __lc_trace @ "SF:" strbuf_append pa pn strbuf_append 10 strbuf_append_char
+        1
+        let k in
+            while k mx <= do
+                st k + u8@
+                let was in
+                    was if "DA:" strbuf_append k strbuf_append_int was 2 == if ",1\n" else ",0\n" end strbuf_append end
+                end
+                1 k+!
+            end
+        end
+        "LF:" strbuf_append total_ strbuf_append_int "\nLH:" strbuf_append ran strbuf_append_int
+        "\nend_of_record\n" strbuf_append __lc_trace!
+    end
+end
+
 # File FILE's part of the report (nothing when it is left out), and its
 # lines run and recorded.
 [*, file:int, stdlib:ptr, stdlib_len:int, all:int, only:ptr | only_len:int] -> [*, ran:any | total:any]
@@ -380,6 +404,7 @@ word __lc_file
                     2 == if 1 ran+! end
                     1 k+!
                 end
+                pa pn st mx ran total_ __lc_traced
                 pa pn __lc_append ": " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
                 " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
                 # (the source's lines: split at newlines, as Python's split)
@@ -429,11 +454,11 @@ word __lc_absolute
 end
 
 # The coverage tool's command line (a string list: PROGRAM [COUNTS],
-# --all, --file PATH, -h): the report on stdout, and its exit status.
+# --all, --file PATH, --lcov FILE, -h): the report on stdout, and its exit status.
 [* | args:ptr] -> [* | status:int]
 word l2cov_run
-    0 0 -1 strlist_new 0
-    let args all_ oa on_ pos i in
+    0 0 -1 0 -1 strlist_new 0
+    let args all_ oa on_ la ln_ pos i in
         while i args strlist_len < do
             args i strlist_get
             let t tn in
@@ -445,6 +470,11 @@ word l2cov_run
                         i args strlist_len < if
                             args i strlist_get on_! oa!
                         end
+                    elif t tn "--lcov" streq if
+                        1 i+!
+                        i args strlist_len < if
+                            args i strlist_get ln_! la!
+                        end
                     else
                         t tn is? ["-h" | "--help"] if __lc_usage puts 0 ret end
                         pos t tn strlist_push pos!
@@ -455,6 +485,7 @@ word l2cov_run
         end
         pos strlist_len 0 == if __lc_usage puts 2 ret end
         4096 strbuf_new __lc_out!
+        ln_ 0 > if 4096 strbuf_new else 0 end __lc_trace!
         pos 0 strlist_get
         pos strlist_len 1 > if pos 1 strlist_get else "l2cov.out" end
         __lc_load not if
@@ -483,6 +514,11 @@ word l2cov_run
             end
         end
         1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore
+        __lc_trace @ if
+            la ln_ __lc_trace @ strbuf_data __lc_trace @ strbuf_len file_write 0 < if
+                "l2cov: cannot write " ewrite_buf la ln_ eputs 1 ret
+            end
+        end
         0
     end
 end

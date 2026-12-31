@@ -527,7 +527,12 @@ and unrolls the loops it was in (`--profile-layout` also writes the code it neve
 after the rest). The profile goes by the lines' text, so it stays good for the lines not changed since.
 A `--coverage` build records the source lines it reaches in `l2cov.out`
 and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
-words that ran and those that did not.
+words that ran and those that did not. `--lcov FILE` writes the lines to a file as well, in the
+format of lcov (`coverage.info`) that editors and other programs read:
+
+```bash
+l2 cov --lcov coverage.info source.sl
+```
 
 ## The heap profile
 

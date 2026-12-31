@@ -149,6 +149,7 @@ global __re_set
 #   [re + 208]  where a match of nothing does not count (-1: nowhere)
 #   [re + 216]  how many bytes every match starts with (kind 1), 16 at most,
 #   [re + 224]  and these bytes
+#   [re + 240]  1: only a match of the whole text counts (regex_fullmatch)
 global __rx
 [*] -> [* | any]
 inline word __rx_sp __rx @ 80 + end
@@ -184,7 +185,9 @@ inline word __rx_seen_size __rx @ 192 + end
 inline word __rx_start __rx @ 200 + end
 [*] -> [* | any]
 inline word __rx_must __rx @ 208 + end
-const __RX_SIZE 240
+[*] -> [* | any]
+inline word __rx_whole __rx @ 240 + end
+const __RX_SIZE 248
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
 global __rx_ch
@@ -1095,6 +1098,7 @@ word __regex_compile
     dup 40 + 256 16 * halloc !
     dup 72 + 0 !
     dup 208 + -1 !
+    dup 240 + 0 !
     dup __re_start_kind
     __re_note_ways
 end
@@ -1428,7 +1432,7 @@ word __rx_next_start
     let re in
         re 200 + @ re 56 + @ re 120 + @ re 128 + @ +
         let p kind end_ in
-            p 0 < kind 3 band or if -1 ret end
+            p 0 < kind 3 band or re 240 + @ or if -1 ret end
             p 1 +
             kind if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
             dup end_ < if dup re 200 + swap ! ret end
@@ -1513,7 +1517,7 @@ word __rx_go
             __rx @ __rx_run let r in
                 r 0 == if 0 ret end
                 r 2 == if
-                    __rx_sp @ __rx_must @ != if 1 ret end
+                    __rx_sp @ __rx_must @ != and-if __rx_whole @ 0 == or-if __rx_sp @ __rx_n @ == end end if 1 ret end
                     __rx_backtrack
                 elif r 3 == if
                     target 0 < __rx_sp @ target == or if 1 ret end
@@ -1795,6 +1799,7 @@ word __regex_search_run
             re swap __rx_skip
             dup n > if drop break end
             dup __rx_exec if drop drop 1 break end
+            __rx_whole @ if drop break end
             __rx_steps @ __rx_limit @ >= if drop break end
             drop __rx_start @ 1 +
         again
@@ -1915,15 +1920,16 @@ end
 [*, re:ptr, text:ptr | text_len:int] -> [* | found:bool]
 word regex_search 0 regex_search_from end
 
-# Whether the regex matches the whole text (its first match from the start
-# that ends at the end; with backtracking that ends early, an anchored
-# pattern "\A(?:...)\Z" is exact).
+# Whether the regex matches the whole text, as Python's fullmatch: `a|ab` and
+# `.*?` match "ab" so.
 [*, re:ptr, text:ptr | text_len:int] -> [* | found:bool]
 word regex_fullmatch
-    2 pick 2 pick 2 pick regex_search if
-        nip swap 0 regex_group rot == swap 0 == and
-    else
-        2drop drop 0
+    let re text:str in
+        re 240 + 1 !
+        re text regex_search
+        re 240 + 0 !
+        # (the first place where a match can begin is another than the start)
+        dup and-if re 0 regex_group drop 0 != end if drop 0 end
     end
 end
 
@@ -1987,33 +1993,39 @@ word __re_expand
     end
 end
 
+# The next match from start, as Python's engine finds it: when must is
+# nonzero (the last match was empty and ended at start) an empty match at
+# start does not count: another way to match there does, or the search goes
+# on from the next byte.
+[*, re:ptr, text:ptr, text_len:int, start:int | must:int] -> [*, ms:int, me:int | found:bool]
+word __re_next_match
+    let re t n st must in
+        st n > if 0 0 0 ret end
+        must if re 208 + st ! end
+        re t n st regex_search_from
+        re 208 + -1 !
+        if re 0 regex_group 1 else 0 0 0 end
+    end
+end
+
 # A new string (free it with str_free): the text with every match replaced
 # by repl, where \1 ... \9 and \g<N> stand for a group, \n and \t for a
-# newline and a tab, \\ for a backslash.  After a match of nothing the
-# next byte is kept and the search goes on after it.
+# newline and a tab, \\ for a backslash.  The matches are those of
+# regex_find_all, as in Python's re.sub.
 [*, re:ptr, text:ptr, text_len:int, repl:ptr | repl_len:int] -> [*, own addr:ptr | len:int]
 word regex_replace
     let re t n r rn in
-        n 16 + strbuf_new
-        0
-        let sb pos in
+        n 16 + strbuf_new 0 0 let sb pos must in
             begin
-                pos n > if break end
-                re t n pos regex_search_from not if break end
-                re 0 regex_group
+                re t n pos must __re_next_match not if 2drop break end
                 let ms me in
                     sb t pos + ms pos - strbuf_append drop
                     sb re t r rn __re_expand drop
-                    me ms == if
-                        me n < if sb t me + u8@ strbuf_append_char drop end
-                        me 1 + pos!
-                    else
-                        me pos!
-                    end
+                    me ms == must!
+                    me pos!
                 end
             again
-            pos n < if sb t pos + n pos - strbuf_append drop end
-            sb strbuf_detach
+            sb t pos + n pos - strbuf_append strbuf_detach
         end
     end
 end
@@ -2043,21 +2055,6 @@ word regex_escape
             strbuf_append_char
         end
         strbuf_detach
-    end
-end
-
-# The next match from start, as Python's engine finds it: when must is
-# nonzero (the last match was empty and ended at start) an empty match at
-# start does not count: another way to match there does, or the search goes
-# on from the next byte.
-[*, re:ptr, text:ptr, text_len:int, start:int | must:int] -> [*, ms:int, me:int | found:bool]
-word __re_next_match
-    let re t n st must in
-        st n > if 0 0 0 ret end
-        must if re 208 + st ! end
-        re t n st regex_search_from
-        re 208 + -1 !
-        if re 0 regex_group 1 else 0 0 0 end
     end
 end
 

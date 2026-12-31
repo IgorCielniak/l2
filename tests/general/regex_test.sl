@@ -174,6 +174,20 @@ test "fullmatch takes the whole text"
     regex_free
 end
 
+# (what is tried first ends too early)
+test-each "fullmatch goes back for a match that ends at the end"
+    ( "a|ab" "ab" 1 ) ( ".*?" "abc" 1 ) ( "(?:a|ab)(?:c|bcd)?" "abcd" 1 ) ( "a?" "" 1 ) ( "a??" "a" 1 )
+    ( "b" "ab" 0 ) ( "b|ab" "ab" 1 ) ( "^b" "a\nb" 0 ) ( "a$" "a\n" 0 ) ( "(a+)+" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab" 0 )
+    let p:str t:str want in
+        p REGEX_MULTILINE regex_compile let re in
+            re t regex_fullmatch want assert=
+            # (a search is as before)
+            re "ab" regex_search re "ab" 0 regex_search_from assert=
+            re regex_free
+        end
+    end
+end
+
 test "an iteration that matches nothing ends the repetition"
     "(|a)*" "aab" 0 group "" assert-str=
     "(a|)*" "aab" 0 group "aa" assert-str=
@@ -197,11 +211,14 @@ test "replaces every match, with groups"
     regex_free
 end
 
-test "a match of nothing keeps the next byte"
-    "x*" 0 regex_compile
-    dup "abc" "-" regex_replace
-    2dup "-a-b-c-" assert-str= str_free
-    regex_free
+test-each "matches of nothing are replaced as Python's re.sub does"
+    ( "x*" "abc" "-a-b-c-" ) ( "x*" "abxd" "-a-b--d-" ) ( "x*?" "ax" "-a---" ) ( "|x" "xax" "---a---" ) ( "$" "a\n" "a-\n-" ) ( "" "" "-" )
+    let p:str t:str want:str in
+        p 0 regex_compile let re in
+            re t "-" regex_replace 2dup want assert-str= str_free
+            re regex_free
+        end
+    end
 end
 
 end-suite

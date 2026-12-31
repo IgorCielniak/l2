@@ -62,13 +62,28 @@ PASS  groups/repetition is greedy, or lazy with ?
 PASS  groups/a group that took no part
 PASS  groups/searches from a position
 PASS  groups/fullmatch takes the whole text
+PASS  groups/fullmatch goes back for a match that ends at the end ("a|ab" "ab" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end (".*?" "abc" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end ("(?:a|ab)(?:c|bcd)?" "abcd" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end ("a?" "" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end ("a??" "a" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end ("b" "ab" 0)
+PASS  groups/fullmatch goes back for a match that ends at the end ("b|ab" "ab" 1)
+PASS  groups/fullmatch goes back for a match that ends at the end ("^b" "a\nb" 0)
+PASS  groups/fullmatch goes back for a match that ends at the end ("a$" "a\n" 0)
+PASS  groups/fullmatch goes back for a match that ends at the end ("(a+)+" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab" 0)
 PASS  groups/an iteration that matches nothing ends the repetition
 PASS  groups/\b in a set is a backspace
 PASS  replacing/replaces every match, with groups
-PASS  replacing/a match of nothing keeps the next byte
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("x*" "abc" "-a-b-c-")
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("x*" "abxd" "-a-b--d-")
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("x*?" "ax" "-a---")
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("|x" "xax" "---a---")
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("$" "a\n" "a-\n-")
+PASS  replacing/matches of nothing are replaced as Python's re.sub does ("" "" "-")
 PASS  errors/a wrong pattern says why
 PASS  errors/a look-behind of a varying width is refused
 PASS  errors/huge or nested counts are refused
 PASS  an escaped string matches itself, whole
 
-72 passed (seed 1)
+87 passed (seed 1)

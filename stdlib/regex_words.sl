@@ -163,20 +163,17 @@ end
 
 [*, run:ptr(... -> ...), size:int, text:ptr, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 word _rxw_replace
-    4 pick halloc 3 pick 16 + strbuf_new 0 let run size t n r rn m sb pos in
+    4 pick halloc 3 pick 16 + strbuf_new 0 0 let run size t n r rn m sb pos must in
         t 0 == if m t! end
-        while pos n <= and-if m t n pos 0 run call end do
+        while m t n pos must run call do
             m @ t - m 8 + @ let at len in
                 sb t pos + at pos - strbuf_append drop
                 sb m size r rn __rxw_expand
                 at len + pos!
-                len 0 == if
-                    pos n < if sb t pos + u8@ strbuf_append_char drop end
-                    1 pos+!
-                end
+                len 0 == must!
             end
         end
-        pos n < if sb t pos + n pos - strbuf_append drop end
+        sb t pos + n pos - strbuf_append drop
         m hfree
         sb strbuf_detach
     end

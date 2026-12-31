@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- regex.sl: `regex_fullmatch` finds a match of the whole text also when a shorter one is tried first (`a|ab` for "ab"), and `regex_replace` (and regex_words.sl's `replace`) replaces the matches that `regex_find_all` finds, as Python's `re.sub`.
 - sqlite/tables.sl: a query that is asked again is not read again: what was read of its text is kept with the open file (64 of them), which takes about 40 % off a small query.
 - Fixed at -O3: a division's results in the copied end of a word could be another's; a loop over an array that counts with an unsigned test past 0 was done some elements at a time beyond its end; with `--no-dce` an entry of the crash handler's table could point to another place; with `--profile-use` a constant of an unrolled loop could change.
 - elf.sl reads damaged programs without a crash (the debugger, the profiler), and `elf_of` a program that is in memory.

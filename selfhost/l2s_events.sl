@@ -2160,7 +2160,7 @@ word ct-builtin-id
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
         ["ct-parser-inject-end"] => 449 ["ct-lang-set-token-hook-words"] => 450 ["ct-parser-top-code"] => 451
         ["token-effect"] => 452
-        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
+        ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-program-type"] => 459 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -3404,7 +3404,7 @@ word add-builtins
         "ct-parser-register-block-opener ct-parser-remaining ct-parser-restore " pa pn l add-builtin-names
         "ct-parser-session-begin ct-parser-session-commit " pa pn l add-builtin-names
         "ct-parser-session-rollback ct-parser-set-pos ct-parser-set-token-hook " pa pn l add-builtin-names
-        "ct-program-defs ct-program-files ct-program-imports ct-program-types " pa pn l add-builtin-names
+        "ct-program-defs ct-program-files ct-program-imports ct-program-type ct-program-types " pa pn l add-builtin-names
         "ct-def-callees ct-def-callers ct-def-own? ct-def-reached? " pa pn l add-builtin-names
         "ct-program-add-source ct-event-current ct-plugin-arg ct-def-ops ct-def-tree ct-def-replace " pa pn l add-builtin-names
         "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa pn l add-builtin-names
@@ -5572,7 +5572,7 @@ word ct-builtin
         [361] => 0 b-def-write [362] => 1 b-def-write [363] => 2 b-def-write [364] => 3 b-def-write
         [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged [369] => b-parser-warning
         [401] => b-program-add-source
-        [402] => 0 b-program-model [403] => 1 b-program-model [404] => 2 b-program-model [405] => 3 b-program-model
+        [402] => 0 b-program-model [403] => 1 b-program-model [459] => b-program-type [404] => 2 b-program-model [405] => 3 b-program-model
         [406] => 4 b-program-model [407] => 5 b-program-model [408] => 6 b-program-model [409] => 7 b-program-model
         [410] => b-event-current [411] => b-plugin-arg
         [412] => 0 b-def-tree [413] => 1 b-def-tree [414] => 2 b-def-tree

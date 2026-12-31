@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Programs with much compile-time code (pages, tables, routes) compile about a fifth faster: what such code does most has a short way, and the fields of structs are looked up once. `ct-program-type` gives one type by its name.
+- Fixed: in the REPL and `eval`, compile-time code read a struct's fields at their old places after the struct was typed again.
+- Fixed: `--profile` recorded nothing for a program that runs compile-time code (`eval`, the compiler itself).
 - The compiler tells of memory that is freed with another allocator's word (`48 halloc 48 free`), also through the words in between. It is a part of the memory check that is always on.
 - `&total @` and `&total 5 !` of a global are told: `&total` is the address of the word's code (`warning-global-code`).
 - Fixed: lev wrote a new file in the place of a symbolic link and left the link's file as it was; now that one is written. text.sl: `tb_save`, `tb_save_copy`.

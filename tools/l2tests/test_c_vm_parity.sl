@@ -1131,6 +1131,7 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-types" "word pm drop ct-program-types list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-program-type" "struct Tn field x end\nword tn \"Tn\" ct-program-type \"fields\" map-get drop list-length puti \"Nosuch\" ct-program-type nil? puti cr end\nimmediate compile-only" "tn" snip
     "ct-type-last" "struct Tl field x end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
     "ct-program-events?" "word pe ct-program-events? puti cr end\nimmediate compile-only" "pe" snip
     "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

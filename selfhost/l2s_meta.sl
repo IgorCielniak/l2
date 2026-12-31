@@ -1100,6 +1100,18 @@ word pm-types
     end
 end
 
+# ct-program-type [* | name:any] -> [* | type:any]: the type of that name as
+# ct-program-types has it, made alone (nil: there is none).
+[*] -> [*]
+word b-program-type
+    "ct-program-type" cpop-string-for str-text let a n in
+        a n sr-find let id in id 0 < not and-if id pm-variant? not end if 8 id pm-struct-map cpush ret end end
+        ct-tb-n @ let s in "enum.type:" tb-append a n tb-append s tb-take str-text end let ka kn in
+            pm-store ka kn pm-get dup if 8 swap pm-enum-map cpush else drop 7 0 cpush end
+        end
+    end
+end
+
 [* | op:int] -> [*, addr:ptr | n:int]
 word pm-word-name
     match

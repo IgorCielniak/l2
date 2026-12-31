@@ -611,20 +611,61 @@ word __wb-fits?
 end
 compile-only
 
-# Whether an address, from its part i on, can be one of the line's, from its part j on.
-# A value ({}) may be more than one part.
-[*, given:any, i:int, parts:any | j:int] -> [* | bool]
-word __wb-reaches?
-    let given i parts j in
-        i given list-length == if j parts list-length == ret end
-        j parts list-length == if 0 ret end
-        given i list-get parts j list-get let text part in
-            part "kind" __wb-get 3 == if 1 ret end
-            text "{}" string-contains? if
-                given i 1 + parts j 1 + __wb-reaches? if 1 ret end
-                given i parts j 1 + __wb-reaches? ret
+# The lines as a tree, part by part, so that lines that begin alike are looked at once: a
+# node has the lines that end at it ("ends"), those that take all the rest there ("rest")
+# and the nodes after it ("next": a map, by what the part has to be, to its part and node).
+[*] -> [* | node:any]
+word __wb-node map-new "ends" list-new map-set "rest" list-new map-set "next" map-new map-set end
+compile-only
+
+[* | lines:any] -> [* | node:any]
+word __wb-tree
+    __wb-node let lines top in
+        lines list-length for i in
+            lines i list-get let line in
+                top line "parts" __wb-get let node parts in
+                    0 let open in
+                        parts list-length for j in
+                            parts j list-get let part in
+                                part "kind" __wb-get 3 == if node "rest" __wb-get line list-append drop 1 open! break end
+                                part "kind" __wb-get 0 == if "=" part "text" __wb-get string-append else part "kind" __wb-get int>string end let key in
+                                    node "next" __wb-get let next in
+                                        next key map-has? not if next key map-new "part" part map-set "node" __wb-node map-set map-set drop end
+                                        next key __wb-get "node" __wb-get node!
+                                    end
+                                end
+                            end
+                        end
+                        open not if node "ends" __wb-get line list-append drop end
+                    end
+                end
             end
-            text part __wb-fits? and-if given i 1 + parts j 1 + __wb-reaches? end
+        end
+        top
+    end
+end
+compile-only
+
+# Puts the lines that an address, from its part i on, can be one of into found.  A value
+# ({}) may be more than one part.
+[*, given:any, i:int, node:any | found:any] -> [*]
+word __wb-reached
+    let given i node found in
+        i given list-length == if found node "ends" __wb-get list-extend drop ret end
+        found node "rest" __wb-get list-extend drop
+        given i list-get node "next" __wb-get let text next in
+            text "{}" string-contains? let open in
+                next map-keys let keys in
+                    keys list-length for k in
+                        next keys k list-get __wb-get let way in
+                            open or-if text way "part" __wb-get __wb-fits? end if
+                                given i 1 + way "node" __wb-get found __wb-reached
+                                open if given i way "node" __wb-get found __wb-reached end
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
 end
@@ -636,22 +677,19 @@ word __wb-until let text a b in text a string-split 0 list-get b string-split 0 
 compile-only
 
 # Tells of an address on this site that no line answers (method "": whatever it is).
-[*, lines:any, val:any | method:any] -> [*]
+[*, tree:any, val:any | method:any] -> [*]
 word __wb-address
-    let lines val method in
+    let tree val method in
         val "text" __wb-get "?" "#" __wb-until let at in
             at "/" string-starts-with? not at "//" string-starts-with? or if ret end
             at "/" string-split let given in
                 given list-pop-front 2drop drop
-                "" let others in
-                    lines list-length for i in
-                        lines i list-get let line in
-                            given 0 line "parts" __wb-get 0 __wb-reaches? if
-                                line "method" __wb-get let m in
-                                    method "" string-equal? m method string-equal? or if ret end
-                                    others " " m string-append string-append others!
-                                end
-                            end
+                list-new "" let found others in
+                    given 0 tree found __wb-reached
+                    found list-length for i in
+                        found i list-get "method" __wb-get let m in
+                            method "" string-equal? m method string-equal? or if ret end
+                            others " " m string-append string-append others!
                         end
                     end
                     "warning" "address-unanswered" "ct_diagnostic" nil
@@ -668,15 +706,15 @@ compile-only
 # The links, forms and files of the program's pages: each needs a line.
 [* | lines:any] -> [*]
 word __wb-addresses
-    _html-tags let lines tags in
+    __wb-tree _html-tags let tree tags in
         tags list-length for i in
             tags i list-get dup "tag" __wb-get swap "vals" __wb-get let tag vals in
-                vals "href" map-get if lines swap "GET" __wb-address else drop end
-                vals "src" map-get if lines swap "GET" __wb-address else drop end
-                vals "formaction" map-get if lines swap "" __wb-address else drop end
+                vals "href" map-get if tree swap "GET" __wb-address else drop end
+                vals "src" map-get if tree swap "GET" __wb-address else drop end
+                vals "formaction" map-get if tree swap "" __wb-address else drop end
                 vals "action" map-get if
                     vals "method" map-get if "text" __wb-get string-upper else drop "GET" end let val method in
-                        lines val method "{}" string-contains? if "" else method end __wb-address
+                        tree val method "{}" string-contains? if "" else method end __wb-address
                     end
                 else drop end
             end

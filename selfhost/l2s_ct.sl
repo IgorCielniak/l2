@@ -2548,7 +2548,7 @@ ifdef L2S_FULL_EVAL
         nm str-text "l2s-eval" s= if fe-eval ret end
         nm str-text fe-bound dup if asm-run ret end drop
 endif
-        e 0 == if nm str-text sw-late dup if ct-call ret end drop end
+        e 0 == if nm str-text sw-late dup if nm over late-note ct-call ret end drop end
         e 0 == if nm str-text tail-late if nm ct-late ret end end
         nm ct-unknown
     end

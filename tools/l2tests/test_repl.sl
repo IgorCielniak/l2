@@ -602,6 +602,25 @@ compose qcall
     out "<6> 3 5 9 9 3 4\n" assert-contains
 end
 
+test "a struct typed again: compile-time code has its fields' new places"
+    "--repl" pty-start
+    let p in
+        p "import hma.sl\r" pty-send
+        p "struct Pq field a int field b int end\r" pty-send
+        p "word look 24 halloc let p in p 5 ! p 8 + 7 ! p 16 + 9 ! \"at \" puts p Pq.b@ puti cr p hfree end end immediate compile-only\r" pty-send
+        p "look\r" pty-send
+        p pty-text "at \n7\n" assert-contains
+        p "struct Pq field b int field a int end\r" pty-send
+        p "look\r" pty-send
+        p pty-text "at \n5\n" assert-contains
+        # (one that a wrong line took back again)
+        p "struct Pq field a int field c int field b int end nosuch\r" pty-send
+        p "look\r" pty-send
+        p pty-text "at \n5\n" count_of 2 assert=
+        p pty-end 0 assert=
+    end
+end
+
 test "an effect above a word typed at the prompt, and its comment"
     "# Six times it.
 [* | n:int] -> [* | m:int]

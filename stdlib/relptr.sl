@@ -531,15 +531,8 @@ compile-only
 # The struct of that name as ct-program-types has it, else nil.
 [* | name:any] -> [* | type:any]
 word __rp-type
-    ct-program-types let name l in
-        l list-length for i in
-            l i list-get let t in
-                t "name" __rp-get name string-equal? if
-                    "struct cstruct cunion" " " string-split t "form" __rp-get list-contains? if t ret end
-                end
-            end
-        end
-        nil
+    ct-program-type let t in
+        t nil? or-if "struct cstruct cunion" " " string-split t "form" __rp-get list-contains? not end if nil else t end
     end
 end
 compile-only

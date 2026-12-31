@@ -205,8 +205,14 @@ word __ht-join
 end
 compile-only
 
+# (nil is none of them)
 [*, name:any | names:any] -> [* | bool]
-word __ht-in? " " string-split swap list-contains? end
+word __ht-in?
+    let name names in
+        name nil? if 0 ret end
+        " " names string-append " " string-append " " name string-append " " string-append string-contains?
+    end
+end
 compile-only
 
 # (nil is no text)

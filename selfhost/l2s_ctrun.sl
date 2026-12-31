@@ -98,9 +98,9 @@ struct SigStack
 end
 struct Interval
     field every_s int
-    field every_us int
+    field every_ns int
     field first_s int
-    field first_us int
+    field first_ns int
 end
 
 # A map's key and its place in it, sorted for repr.
@@ -2559,6 +2559,58 @@ end noreturn
 [* | op:CgOp] -> [*, op:int | arg:int]
 inline word op-val dup CgOp.op@ swap CgOp.arg@ end
 
+# The built-ins that code runs most, done where they stand, the values on the stack
+# being what they take (integers, but for drop, dup, swap, over and nip); false: nothing
+# was done, and the built-in itself runs (with its errors and its other kinds of values).
+[* | id:int] -> [* | done:bool]
+word ct-short?
+    ct-sp @ dup ct-floor @ -
+    let id sp room in
+        room Value.size < if 0 ret end
+        sp Value.size - let b:Value in
+            id match
+                [1] =>
+                    sp ct-rstack >= if 0 ret end
+                    b @ sp swap ! b.payload@ sp 8 + swap ! ct-sp sp Value.size + ! 1 ret
+                [2] => ct-sp b ! 1 ret
+                [33] => b.kind@ if 0 ret end b.payload@ 0 == b.payload! 1 ret
+                [_] =>
+            end
+            room Value.size 2 * < if 0 ret end
+            b Value.size - let a:Value in
+                id match
+                    [3] =>
+                        a.kind@ a.payload@ b.kind@ a.kind! b.payload@ a.payload! b.payload! b.kind! 1 ret
+                    [4] =>
+                        sp ct-rstack >= if 0 ret end
+                        sp a.kind@ ! sp 8 + a.payload@ ! ct-sp sp Value.size + ! 1 ret
+                    [7] => b.kind@ a.kind! b.payload@ a.payload! ct-sp b ! 1 ret
+                    [_] =>
+                end
+                a.kind@ b.kind@ bor if 0 ret end
+                a.payload@ b.payload@
+                id match
+                    [20] => +
+                    [21] => -
+                    [22] => *
+                    [25] => ==
+                    [26] => !=
+                    [27] => <
+                    [28] => >
+                    [29] => <=
+                    [30] => >=
+                    [31] => 0 != swap 0 != and
+                    [32] => bor 0 !=
+                    [34] => band
+                    [35] => bor
+                    [_] => 2drop 0 ret
+                end
+                a.payload! ct-sp b ! 1
+            end
+        end
+    end
+end
+
 # ct-run's operations.
 [*, code:CgCode, fp:ptr | ip:int] -> [*]
 word ct-run-ops
@@ -2578,7 +2630,12 @@ word ct-run-ops
                             ct-op-loc ol !
                         end
                         ct-tail @ if ct-tail 0 ! ret end
-                    [4] => arg 0xffff band arg 16 shr builtin-at
+                    [4] =>
+                        ct-exec-wanted? ct-breaks @ or if
+                            arg 0xffff band arg 16 shr builtin-at
+                        else
+                            arg 0xffff band ct-short? not if arg 0xffff band arg 16 shr builtin-run end
+                        end
                     # (a loop's way back gives way to a thread that waits)
                     [5] => ctx-want @ if arg ip < if ctx-give-way end end arg ip!
                     [6] =>
@@ -2591,8 +2648,16 @@ word ct-run-ops
                         ct-exec-wanted? if arg 0xffff band ct-enter-events end
                         fp arg ct-with-op
                     [9] =>
-                        ct-exec-wanted? if arg ct-wl-event end
-                        6 fp arg 0xffff band Value.[] cpush
+                        fp arg 0xffff band Value.[] let cell in
+                            ct-exec-wanted? dup if arg ct-wl-event end
+                            # (most often it is read next: both at once)
+                            ct-breaks @ or not and-if ip cd.ops[] op-val 0xffff band 42 == swap 4 == and end if
+                                1 ip+!
+                                cell val@ cpush
+                            else
+                                6 cell cpush
+                            end
+                        end
                     [10] => ct-args @ arg Value.[] val@ cpush
                     [11] => cd fp ip arg ct-quote-run arg ip+!
                     [15] => ret
@@ -2606,7 +2671,7 @@ word ct-run-ops
                     [23] => m-default
                     [24] => arg bind-value cpush
                     [25] => arg ct-call-or-builtin ct-tail @ if ct-tail 0 ! ret end
-                    [26] => arg ct-late ct-tail @ if ct-tail 0 ! ret end
+                    [26] => arg as ptr late-run? not if arg ct-late end ct-tail @ if ct-tail 0 ! ret end
                     [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
@@ -4191,13 +4256,26 @@ word ct-limit-time drop ct-tlim @ dup 0 == if drop 61 end 1 - end
 [* | any] -> [* | MB:int]
 word ct-limit-memory drop ct-mlim @ dup 0 == if drop 8193 end 1 - end
 
-# SIGPROF each tenths of 0.1 s of l2s's CPU time (0: none).
+global ct-timer-id          # the timer, + 1 (0: none yet)
+
+# SIGVTALRM each tenths of 0.1 s of l2s's CPU time (0: none).  A timer of its own:
+# setitimer's is the profiler's, in an l2s, or a program with eval, built with --profile.
 [* | tenths:int] -> [*]
 word ct-timer
-    100000 * 32 ct-alloc
-    let us a:Interval in
-        0 a.every_s! us a.every_us! 0 a.first_s! us a.first_us!
-        2 a 0 syscall.setitimer drop
+    100000000 * 32 ct-alloc
+    let ns a:Interval in
+        0 a.every_s! ns a.every_ns! 0 a.first_s! ns a.first_ns!
+        ct-timer-id@ and-if ct-timer-id@ 1 - 0 a 0 syscall.timer_settime 0 >= end if ret end
+        # (a process forked since then has none)
+        ns 0 == if ret end
+        64 ct-alloc 8 ct-alloc let event id in
+            # struct sigevent: the signal, and that it is a signal
+            event 64 0 fill-bytes event 8 + 26 !
+            id 0 !
+            2 event id syscall.timer_create 0 < if ret end
+            id @ 1 + ct-timer-id!
+            id @ 0 a 0 syscall.timer_settime drop
+        end
     end
 end
 
@@ -4244,7 +4322,7 @@ word ct-limits-begin
                 # SA_SIGINFO: on fault-init's stack, a system call it
                 # stops goes on)
                 &prof-entry a.handler! 0x5c000004 a.flags! &prof-restorer a.restorer! 0 a.mask!
-                27 a 0 8 syscall.rt_sigaction drop
+                26 a 0 8 syscall.rt_sigaction drop
             end
             1 ct-timer
         end

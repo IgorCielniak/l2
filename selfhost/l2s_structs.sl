@@ -8,6 +8,7 @@
 import lang/short_circuit.sl
 global sr-tab
 global sr-n
+global late-gen         # goes up with each struct that is read or taken back (see LateField)
 global sr-cap
 global sr-buckets       # 256 cells: each hash chain's last struct (an id + 1)
 global sf-tab
@@ -153,7 +154,7 @@ word sr-end
             gen-at GenAt.file@ s.file! gen-at GenAt.line@ s.line! 0 s.letname!
             # (where its words are made: its name, or the token ct-struct-record ran at)
             form 3 == if gen-at GenAt.at@ else struct-name @ end s.at!
-            sr-n sr-n @ 1 + !
+            sr-n sr-n @ 1 + ! late-gen 1 +! late-gen @ s.born!
             b sr-n @ !
         end
         struct-name @ struct-name-len @ sr-n @ kd-struct
@@ -901,8 +902,10 @@ word sw-late
         a n sr-hash 8 * sw-lates @ +
         let b in
             b @
+            # (`before`: the struct, or the global, that it was made of)
+            sw-g @ sw-op @ is? [SW-GLOBAL | SW-LESS] not if drop sw-s @ sr-ent StructRec.born@ end let of in
             while dup do
-                dup Entry.name@ over Entry.name_len@ a n s= if ret end
+                dup Entry.name@ over Entry.name_len@ a n s= and-if dup Entry.before@ of == end if ret end
                 Entry.next@
             end
             drop
@@ -910,7 +913,7 @@ word sw-late
             Entry.size halloc
             let t tn e:Entry in
                 e Entry.size 0 fill-bytes
-                a n c-copy e.name! n e.name_len! 6 e.kind! -1 e.label!
+                a n c-copy e.name! n e.name_len! 6 e.kind! -1 e.label! of e.before!
                 b @ e.next! b e !
                 cur @ src-end @
                 let c se in
@@ -918,6 +921,86 @@ word sw-late
                 end
                 e
             end
+            end
+        end
+    end
+end
+
+# What a name found so is, where compile-time code has run it before: reading a field
+# is what such code does most, and nothing of it need be looked up again.
+struct LateField
+    field name ptr          # the name's record, as the code has it
+    field gen int           # late-gen then
+    field entry Entry*      # its word
+    field what int          # LATE_...
+    field value int
+end
+const LATE_WORD 0           # the word runs
+const LATE_GET 1            # a cell at the address on top, `value` further
+const LATE_SET 2            # the same, stored
+const LATE_NUMBER 3         # the number `value`
+const LATES 1024
+
+global late-fields          # LATES of them, each at a place its name's record gives
+
+[* | name:ptr] -> [* | r:LateField]
+word late-field
+    late-fields @ 0 == if LATES LateField.size * dup halloc dup late-fields! swap 0 fill-bytes end
+    late-fields @ swap 3 shr LATES 1 - band LateField.[]
+end
+
+# Notes the word that sw-late has given for the name.
+[*, name:ptr | entry:Entry] -> [*]
+word late-note
+    let name e:Entry in
+        name late-field let r:LateField in
+            name r.name! late-gen @ r.gen! e r.entry! LATE_WORD r.what! 0 r.value!
+            e.name@ e.name_len@ sw-read let op in
+                op is? [SW-GET | SW-SET | SW-SIZE | SW-OFFSET | SW-COUNT] not if ret end
+                sw-f @ let f:FieldRec in
+                    op match
+                        [SW-GET] => f.access@ 1 == if LATE_GET r.what! sw-off @ r.value! end
+                        [SW-SET] => f.access@ 1 == if LATE_SET r.what! sw-off @ r.value! end
+                        [SW-SIZE] => LATE_NUMBER r.what! f sf-size r.value!
+                        [SW-OFFSET] => LATE_NUMBER r.what! sw-off @ r.value!
+                        [_] => LATE_NUMBER r.what! f.count@ r.value!
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Runs the name's word when it is noted (0: it is not; ct-late finds it).
+[* | name:ptr] -> [* | ran:bool]
+word late-run?
+    let name in
+        name late-field let r:LateField in
+            r.name@ name == r.gen@ late-gen @ == and not if 0 ret end
+            # (another text may be where the record was; and a word of that name defined since)
+            name str-text let a n in
+                r.entry@ let e:Entry in a n e.name@ e.name_len@ s= not end or-if a n find-name end if 0 ret end
+            end
+            # (the word itself where its run is told of, or is an error)
+            ct-breaks @ tr @ or ct-exec-wanted? or if r.entry@ ct-call 1 ret end
+            ct-sp @ ct-floor @ - Value.size / ct-sp @ let depth sp in
+                r.what@ match
+                    [LATE_GET] =>
+                        depth 1 >= and-if sp Value.size - Value.kind@ 0 == end and-if sp Value.size - Value.payload@ 65536 u>= end if
+                            sp Value.size - let v:Value in v.payload@ r.value@ + @ v.payload! end 1 ret
+                        end
+                    [LATE_SET] =>
+                        depth 2 >= and-if sp Value.size - Value.kind@ sp Value.size 2 * - Value.kind@ bor 0 == end
+                        and-if sp Value.size 2 * - Value.payload@ 65536 u>= end if
+                            sp Value.size 2 * - Value.payload@ r.value@ + sp Value.size - Value.payload@ !
+                            ct-sp sp Value.size 2 * - !
+                            1 ret
+                        end
+                    [LATE_NUMBER] => r.value@ cpush-int 1 ret
+                    [_] =>
+                end
+            end
+            r.entry@ ct-call 1
         end
     end
 end

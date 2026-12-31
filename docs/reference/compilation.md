@@ -69,6 +69,7 @@ In a handler of these events the program can be read. A definition is the handle
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list:any]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
 | `ct-program-types` | `[*] -> [* \| list:any]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? open? signed?}` (`open?`: an array of open length, `count` 0 and `size` one element's; `holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-type` | `[* \| name:any] -> [* \| type:any]` | the type of that name, one of the maps above, or nil: much faster than looking through all |
 | `ct-program-imports` | `[*] -> [* \| list:any]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list:any]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h:any] -> [* \| list:any]` | the definitions it calls, each once, by their first call |
@@ -77,7 +78,7 @@ In a handler of these events the program can be read. A definition is the handle
 | `ct-def-own?` | `[* \| h:any] -> [* \| bool]` | whether it is in one of the program's own files (not the stdlib's) |
 
 While the program is still being read they are errors (`ct-argument-invalid`), except
-`ct-program-types`, which gives the types read so far. `ct-type-last [*] -> [* | name:any]`
+`ct-program-types` and `ct-program-type`, which know the types read so far. `ct-type-last [*] -> [* | name:any]`
 is the type read last in this file (nil: none), and `ct-program-events? [*] -> [* | bool]`
 tells whether the `program.*` events come: not in an eval or the REPL.
 

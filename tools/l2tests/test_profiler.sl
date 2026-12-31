@@ -255,6 +255,20 @@ test "--profile-use"
     end
 end
 
+# (compile-time code that runs has a timer of its own: a profile went on without samples
+# after the program's first eval)
+test "a program that evals"
+    "e.sl" "extern eval 2 0\n" PROGRAM str_cat "word main" "word early 1 end immediate compile-only\nword main\n    \"word now 1 drop end immediate now\" eval" replace write-scratch 2drop
+    scratch l2s-in "e.sl --no-cache --profile -l" args "build/libl2.a" root-path cmd_arg "-o e" args 300000 cmd_timeout run
+    "the build" ok
+    "e" scratch-path in-scratch
+    code 0 assert=
+    "e l2prof.out --hot hot.txt" l2prof
+    "l2prof" ok
+    "l2prof.out" scratch-path file_size 800 assert>
+    "hot.txt" read-scratch split_ws "slow" strlist_contains? assert-true
+end
+
 # (--profile's plugin takes nothing from the program: neither the stdlib
 # it does not import nor a word of the same name)
 test "--profile of a program without the stdlib, and beside a plugins/profile.sl of its own"

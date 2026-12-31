@@ -216,16 +216,6 @@ word __sa-fill
 end
 compile-only
 
-# The struct, cstruct ... of that name as ct-program-types has it, else nil.
-[* | name:any] -> [* | type:any]
-word __sa-type
-    ct-program-types let name l in
-        l list-length for i in l i list-get let t in t "name" __sa-get name string-equal? if t ret end end end
-        nil
-    end
-end
-compile-only
-
 [* | field:any] -> [* | bool]
 word __sa-array? "array?" __sa-get end
 compile-only
@@ -317,7 +307,7 @@ word __sa-field
                 ret
             end
             f "struct" __sa-holds? if
-                f "kind" __sa-get dup __sa-type "fields" __sa-get let S fs in
+                f "kind" __sa-get dup ct-program-type "fields" __sa-get let S fs in
                     fs list-length for i in
                         fs i list-get "." over "name" __sa-get string-append let g name in
                             d w name string-append at " " string-append S string-append name string-append ".addr" string-append g __sa-field
@@ -386,7 +376,7 @@ compile-only
 word __sa-relative?
     let name in
         "relptr:" name string-append ct-store-has? if 1 ret end
-        name __sa-type "fields" __sa-get let fs in
+        name ct-program-type "fields" __sa-get let fs in
             fs list-length for i in
                 fs i list-get let f in f "struct" __sa-holds? if f "kind" __sa-get __sa-relative? if 1 ret end end end
             end
@@ -400,7 +390,7 @@ compile-only
 [*, soa:any, T:any | token:any] -> [* | fields:any]
 word __sa-fields
     let soa T tok in
-        "Soa(" T string-append "): " string-append T __sa-type let what t in
+        "Soa(" T string-append "): " string-append T ct-program-type let what t in
             t nil? if 0 else "struct cstruct cunion" " " string-split t "form" __sa-get list-contains? end not if
                 what T string-append " is no struct" string-append tok __sa-fail
             end

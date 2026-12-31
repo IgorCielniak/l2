@@ -1205,7 +1205,7 @@ word __id-type?
     let k in
         k "JsonNode" string-equal? k "f32" string-equal? or k "f64" string-equal? or k "u64" string-equal? or if 1 ret end
         k __id-int-range nip nip if 1 ret end
-        __id-types k map-get if "form" __id-get "enum" string-equal? ret end drop
+        k ct-program-type let t in t nil? not if t "form" __id-get "enum" string-equal? ret end end
         k __id-base let b in
             b "int" string-equal? b "float" string-equal? or b "bool" string-equal? or b "str" string-equal? or
         end

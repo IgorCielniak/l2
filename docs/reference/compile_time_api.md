@@ -239,6 +239,7 @@ directive's SourceOrigin at key `source-origin`.
   errno.
 - `ct-program-defs` `[*] -> [* | list:any]`\
   `ct-program-types` `[*] -> [* | list:any]`\
+  `ct-program-type` `[* | name:any] -> [* | type:any]`\
   `ct-program-imports` `[*] -> [* | list:any]`\
   `ct-program-files` `[*] -> [* | list:any]`\
   `ct-def-callees` `[* | handle:any] -> [* | list:any]`\
@@ -247,12 +248,12 @@ directive's SourceOrigin at key `source-origin`.
   `ct-def-own?` `[* | handle:any] -> [* | bool]`\
   The program as a handler of a `program.*` event finds it: its
   definitions (handles), types (maps `{name form size align file line
-  own? fields}`), imports (`{path resolved file line column own?}`) and
+  own? fields}`), one type by its name (nil: none), imports (`{path resolved file line column own?}`) and
   files (paths);
   the definitions one calls and those that call it, whether the program
   gets to it, and whether it is in one of the program's own files. An
-  error while the program is still being read (but `ct-program-types`:
-  the types read so far). See [The program
+  error while the program is still being read (but `ct-program-types`
+  and `ct-program-type`: the types read so far). See [The program
   model](compilation.md#the-program-model); `--emit-model FILE` writes it as JSON.
 - `ct-type-last` `[*] -> [* | name:any]`\
   The name of the struct, enum, bits type, variant or kind read last

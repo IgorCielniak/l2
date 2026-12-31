@@ -1573,7 +1573,7 @@ end
 [*] -> [*]
 word ev-tables-rollback
     while sr-n @ m-nstructs @ > do
-        sr-n sr-n @ 1 - !
+        sr-n sr-n @ 1 - ! late-gen 1 +!
         sr-n @ sr-ent dup StructRec.name@ over StructRec.name_len@ sr-bucket swap StructRec.prev@ !
     end
     sf-n m-nfields @ !

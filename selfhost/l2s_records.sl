@@ -171,6 +171,7 @@ struct StructRec
     field letname int       # a let name has its kind
     field at ptr            # where its words are made: its name, or the token
                             # ct-struct-record ran at
+    field born int          # late-gen when it was made: no other struct has it
 end
 
 # A field (sf-tab, its id its number there), a struct's one after the other.

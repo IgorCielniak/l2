@@ -275,6 +275,82 @@ test "queries: lists, a row, single values"
     end
 end
 
+# ( ? twice: once in what a name stands for )
+query near(by:int) -> List(int)
+    SELECT stars + {by} AS n FROM repos WHERE n > {by} ORDER BY n
+end
+struct Said field w str end
+query as-given(what:str) -> List(Said)
+    SELECT {what} AS w FROM repos WHERE w <> 'none' ORDER BY w
+end
+
+# What the queries answer, as one text.
+[*, db:Sqlite | least:int] -> [* | own s:str]
+word answers
+    256 strbuf_new let db:Sqlite least sb in
+        "Ann" "Bob" "nobody" 3 for let who:str in
+            db who user-named let u:User in sb u if u.name@ else "-" end strbuf_append ' ' strbuf_append_char drop end
+            db who best foreach let r:Repo in sb r.name@ strbuf_append ',' strbuf_append_char drop end end
+        end end
+        db least idle foreach let u:User in sb u.name@ strbuf_append '/' strbuf_append_char drop end end
+        db least "l" repo-lines foreach let r:Line in sb r.name@ strbuf_append r.n@ strbuf_append_int ';' strbuf_append_char drop end end
+        db least near foreach let n in sb n strbuf_append_int '+' strbuf_append_char drop end end
+        db 1 as UserId repos-of foreach let r:Repo in sb r.name@ strbuf_append '.' strbuf_append_char drop end end
+        db 1 as UserId mean float>int let n in sb n strbuf_append_int drop end
+        sb strbuf_detach
+    end
+end
+
+# A file that is opened anew has no statement that it knows.
+[*, db:Sqlite | least:int] -> [*]
+word same-anew
+    let db:Sqlite least in
+        db least answers db.path@ sq_open let known:str new:Sqlite in
+            defer known str_free new sq_close end
+            new least answers let first:str in known first assert-str= first str_free end
+        end
+    end
+end
+
+test "a query that is asked again"
+    "again.db" fresh let db:Sqlite in
+        defer db sq_close end
+        arena-scope
+            db filled let ann bob in
+                3 for 12 for i in db i same-anew end end
+                # other rows, more of them, none
+                40 for i in
+                    ann i "lib%d" sprintf let name:str in name repo let r:Repo in i 7 % r.stars! i int>float r.score! db r repos.add drop end name str_free end
+                    i 10 % 0 == if db i 5 % same-anew end
+                end
+                db 5 same-anew
+                db 1 as RepoId 4 starred  db 3 same-anew
+                db ann forget drop  db 3 same-anew  db 0 same-anew
+                # (a text of another length, and none)
+                db "abc" as-given let l:List(Said) in l da_len 1 assert=  l 0 da_get Said.w@ "abc" assert-str= end
+                db "none" as-given da_len 0 assert=
+                db "a longer one than before" as-given let l:List(Said) in l 0 da_get Said.w@ "a longer one than before" assert-str= end
+            end
+        end
+    end
+end
+
+test "a query that is asked again when the tables are others"
+    "again2.db" fresh let db:Sqlite in
+        defer db sq_close end
+        arena-scope
+            db filled let ann bob in
+                db 2 same-anew
+                db.path@ "alter table users add column more text; create index often on repos(stars); insert into users(id, name) values (77, 'Cy');" sqlite3 str_free
+                db "Cy" user-named let u:User in u.name@ "Cy" assert-str= u.id@ as int 77 assert= end
+                db 2 same-anew
+                db.path@ "drop index often; delete from repos;" sqlite3 str_free
+                db repo-count 0 assert=  db 2 same-anew
+            end
+        end
+    end
+end
+
 test "UPDATE and DELETE"
     "changes.db" fresh let db:Sqlite in
         defer db sq_close end

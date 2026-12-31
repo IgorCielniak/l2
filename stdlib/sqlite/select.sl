@@ -406,6 +406,14 @@ struct SqSelect
     field group_terms ptr
     field t1 ptr
     field t2 ptr
+    # a statement that is asked again
+    field keeps i64             # 1: what was read of it is kept as it was, for the next time
+    field sql_at ptr            # where its text was, by which it is found then
+    field asks List(SqSelectNode)    # the nodes that have the value of a ?
+    field base ptr              # where the arena's first bytes are,
+    field mark ptr              # and its end when the statement was read
+    field image ptr             # all of it then: this record and those bytes; 0: there is none
+    field tables ptr            # the db's list of tables that it was read with
     field x SqValue
     field y SqValue
     field z SqValue
@@ -523,6 +531,7 @@ word __sqs_given
                 vs q.asked@ 1 - n.value.addr as SqValue _sq_value_at
             end
             q.asked@ n.asked!
+            q.asks@ n da_push q.asks!
             n
         end
     end
@@ -1007,6 +1016,7 @@ word __sqs_column
                             to r SqSelectNode.size memcpy 2drop 0 to.next!
                             to.op@ SqSelectOp.sums == if q.sums@ to da_push q.sums! end
                             0 to.sb!
+                            to.asked@ if q.asks@ to da_push q.asks! end
                             to
                         end
                         ret
@@ -3756,9 +3766,9 @@ end
 [* | l:SqSelectLoop] -> [*]
 word __sqs_place_free let l:SqSelectLoop in l.place@ if l.place@ sq_values_free 0 l.place! end end end
 
-# Forgets the statement and all that was found.
+# Forgets how the statement is answered and all that was found.
 [* | q:SqSelect] -> [*]
-word __sqs_drop
+word __sqs_clear
     let q:SqSelect in
         q.loops@ da_len for i in
             q.loops@ i da_get let l:SqSelectLoop in
@@ -3771,19 +3781,30 @@ word __sqs_drop
                 l.table@ __sqs_table_free
             end
         end
-        q.sources@ da_len for i in q i __sqs_table SqSelectSource.used@ let used in used if used da_free end end end
         q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.table@ __sqs_table_free n.numbers@ __sqs_table_free end end
         q.seen_rows@ __sqs_table_free  q.group_table@ __sqs_table_free  q.set@ __sqs_table_free
-        q.inners@ da_len for i in q.inners@ i da_get sq_select_free end
-        q.inners@ da_clear drop  q.given@ da_clear drop
         q.kept@ if q.kept@ arena_free 0 q.kept! end
-        0 q.set! 0 q.nulls! 0 q.kept_used! 0 q.loaded! 0 q.fresh! 0 q.order_terms! 0 q.group_terms!
         q.bufs@ da_len for i in q.bufs@ i da_get strbuf_free end
         q.sort@ __sqs_sort_free
-        q.loops@ da_clear drop  q.sources@ da_clear drop  q.sums@ da_clear drop  q.bufs@ da_clear drop
+        q.loops@ da_clear drop  q.bufs@ da_clear drop
         q.bare@ da_clear drop  q.group_list@ da_clear drop  q.rows@ da_clear drop
+        q.store@ arena_reset drop  q.keep@ arena_reset drop
+    end
+end
+
+# Forgets the statement too.
+[* | q:SqSelect] -> [*]
+word __sqs_drop
+    let q:SqSelect in
+        q __sqs_clear
+        q.sources@ da_len for i in q i __sqs_table SqSelectSource.used@ let used in used if used da_free end end end
+        q.inners@ da_len for i in q.inners@ i da_get sq_select_free end
+        q.inners@ da_clear drop  q.given@ da_clear drop  q.asks@ da_clear drop
+        q.image@ if q.image@ hfree 0 q.image! end
+        0 q.set! 0 q.nulls! 0 q.kept_used! 0 q.loaded! 0 q.fresh! 0 q.order_terms! 0 q.group_terms!
+        q.sources@ da_clear drop  q.sums@ da_clear drop
         q.names@ strlist_free strlist_new q.names!
-        q.arena@ arena_reset drop  q.store@ arena_reset drop  q.keep@ arena_reset drop
+        q.arena@ arena_reset drop
         0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
         0 q.distinct! 0 q.results! 0 q.where! 0 q.groups! 0 q.having! 0 q.orders! 0 q.limit! 0 q.offset!
         0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
@@ -3797,7 +3818,7 @@ word sq_select_free
         q __sqs_drop
         q.held@ if q.db@ sq_release end
         q.loops@ da_free q.sources@ da_free q.sums@ da_free q.bufs@ da_free q.bare@ da_free q.group_list@ da_free q.rows@ da_free
-        q.inners@ da_free q.given@ da_free
+        q.inners@ da_free q.given@ da_free q.asks@ da_free
         q.names@ strlist_free  q.sql@ str_free
         q.arena@ arena_free q.store@ arena_free q.keep@ arena_free
         q.t1@ strbuf_free q.t2@ strbuf_free
@@ -3909,9 +3930,171 @@ end
 word __sqs_prepare
     let q:SqSelect in
         q _sq_select_read
+        q.keeps@ if q __sqs_photo end
+        q __sqs_planned
+    end
+end
+
+[* | q:SqSelect] -> [*]
+word __sqs_planned
+    let q:SqSelect in
         q __sqs_ways
         q.inners@ da_len if 1 q.hold! end
         q.db@ _sq_stamp q.stamp!
+    end
+end
+
+# ---- Statements that are asked again ----
+#
+# How a statement is answered depends on its values and on what is in the file, so that is found
+# anew each time; but what was read of its text is the same as long as the tables are. That is in
+# the arena, with addresses in it: put back byte for byte it is as it was.
+
+# Keeps the statement as it is now, just read, and those inside it.  (Not when its
+# nodes are in several pieces of memory.)
+[* | q:SqSelect] -> [*]
+word __sqs_photo
+    let q:SqSelect in
+        q.arena@ arena_chunks 1 != if ret end
+        q.inners@ da_len for i in
+            q.inners@ i da_get let inner:SqSelect in inner __sqs_photo inner.image@ 0 == if ret end end
+        end
+        q.arena@ arena_mark q.mark!  q.db@ Sqlite.tables@ q.tables!
+        q.mark@ q.base@ - let bytes in
+            SqSelect.size bytes + halloc let to in
+                to q SqSelect.size memcpy 2drop
+                to SqSelect.size + q.base@ bytes memcpy 2drop
+                to q.image!
+            end
+        end
+    end
+end
+
+# The statement as it was when __sqs_photo was called.
+[* | q:SqSelect] -> [*]
+word __sqs_photo_back
+    let q:SqSelect in
+        q.inners@ da_len for i in q.inners@ i da_get __sqs_photo_back end
+        q __sqs_clear
+        # (these have grown, maybe)
+        q.image@ q.loops@ q.bufs@ q.bare@ q.group_list@ q.rows@ let image loops bufs bare group_list rows in
+            q image SqSelect.size memcpy 2drop
+            image q.image! loops q.loops! bufs q.bufs! bare q.bare! group_list q.group_list! rows q.rows!
+            q.arena@ q.mark@ arena_release
+            q.base@ image SqSelect.size + q.mark@ q.base@ - memcpy 2drop
+        end
+    end
+end
+
+# The values that its ? stand for now.
+[*, q:SqSelect | values:SqValues] -> [*]
+word __sqs_photo_values
+    let q:SqSelect values:SqValues in
+        values q.values!
+        q.asks@ da_len for i in
+            q.asks@ i da_get let n:SqSelectNode in values n.asked@ 1 - n.value.addr as SqValue _sq_value_at end
+        end
+        q.inners@ da_len for i in q.inners@ i da_get values __sqs_photo_values end
+    end
+end
+
+const _SQS_KEPT 64              # so many statements are kept for a file,
+const _SQS_KEPT_NEAR 4          # each at one of so many places
+
+# The place, from 0, of the statement's i-th place.
+[*, db:Sqlite, sql_at:ptr | i:int] -> [* | at:ptr]
+word __sqs_kept_at let db:Sqlite sql_at i in db.statements@ sql_at as int dup 6 shr bxor i + _SQS_KEPT 1 - band 8 * + end end
+
+# Frees all that are kept.
+[* | db:Sqlite] -> [*]
+word __sqs_kept_free
+    let db:Sqlite in
+        _SQS_KEPT for i in db.statements@ i 8 * + @ as SqSelect let q:SqSelect in q if q sq_select_free end end end
+        db.statements@ hfree 0 db.statements!
+    end
+end
+
+# The statement if it is kept, 0 if not; it is not kept from here on, for another
+# task may ask the same.
+[*, db:Sqlite | sql:str] -> [* | q:SqSelect|0]
+word __sqs_kept_take
+    let db:Sqlite sql:str in
+        db.statements@ 0 == if 0 as SqSelect ret end
+        _SQS_KEPT_NEAR for i in
+            db sql.ptr i __sqs_kept_at let at in
+                at @ as SqSelect let q:SqSelect in
+                    q and-if q.sql@ sql streq end if
+                        at 0 !
+                        q.tables@ db.tables@ == if q ret end
+                        q sq_select_free
+                        0 as SqSelect ret
+                    end
+                end
+            end
+        end
+        0 as SqSelect
+    end
+end
+
+# sq_select_with for a statement that is likely asked again: _sq_select_done frees it,
+# or keeps it for the next time.
+[*, db:Sqlite, sql:str | values:SqValues] -> [* | q:SqSelect]
+word _sq_select_again
+    let db:Sqlite sql:str values:SqValues in
+        db sq_hold
+        defer db sq_release end
+        db sql __sqs_kept_take let q:SqSelect in
+            q 0 != let known in
+                known not if db sql values _sq_select_new q! end
+                defer on-failure q sq_select_free end
+                known and-if values if values.count@ else 0 end q.asked@ == end if
+                    q values __sqs_photo_values
+                    q __sqs_planned
+                else
+                    values q.values! 1 q.keeps! sql.ptr q.sql_at!
+                    q __sqs_prepare
+                end
+            end
+            q
+        end
+    end
+end
+must-use
+
+[* | own q:SqSelect] -> [*]
+word _sq_select_done
+    let q:SqSelect in
+ifdef __L2_CHECK_MEMORY
+        # (what is used too long is told of memory that is freed)
+        q sq_select_free
+elsedef
+        # (nor one that has got large)
+        q.image@ 0 == or-if q.rows@ da_len 4096 > end or-if q.t1@ strbuf_cap q.t2@ strbuf_cap max 65536 > end if q sq_select_free ret end
+        q.db@ let db:Sqlite in
+            q.held@ if db sq_release end
+            q __sqs_photo_back
+            db.statements@ 0 == if
+                _SQS_KEPT 8 * halloc db.statements!  db.statements@ _SQS_KEPT 8 * memzero
+                &__sqs_kept_free db.statements_end!
+            end
+            0 as ptr let free_ in
+                _SQS_KEPT_NEAR for i in
+                    db q.sql_at@ i __sqs_kept_at let at in
+                        at @ as SqSelect let other:SqSelect in
+                            other 0 == if at free_!
+                            # (another task asked it at the same time)
+                            elif other.sql@ q.sql@ streq if q sq_select_free ret end
+                        end
+                    end
+                end
+                free_ 0 == if
+                    db q.sql_at@ db.statement_next@ _SQS_KEPT_NEAR % __sqs_kept_at free_!  1 db.statement_next+!
+                    free_ @ as SqSelect sq_select_free
+                end
+                free_ q !
+            end
+        end
+endif
     end
 end
 
@@ -3966,9 +4149,10 @@ word _sq_select_new
             q SqSelect.size memzero
             db q.db!  sql str_copy q.sql!  values q.values!
             4 da_new q.loops! 4 da_new q.sources! 4 da_new q.sums! 4 da_new q.bufs! 4 da_new q.bare! 4 da_new q.group_list! 64 da_new q.rows!
-            2 da_new q.inners! 2 da_new q.given!
+            2 da_new q.inners! 2 da_new q.given! 2 da_new q.asks!
             strlist_new q.names!
-            4096 arena_new_heap q.arena! 65536 arena_new_heap q.store! 65536 arena_new_heap q.keep!
+            65536 arena_new_heap q.arena! 16384 arena_new_heap q.store! 16384 arena_new_heap q.keep!
+            q.arena@ arena_mark q.base!
             64 strbuf_new q.t1! 64 strbuf_new q.t2!
             q
         end

@@ -175,6 +175,10 @@ struct Sqlite
     field writes i64            # counts the changes: a walk looks for its place anew
     field sort_room i64         # how many bytes of rows an index is sorted in
     field foreign_keys i64      # 1: REFERENCES are checked
+    # (sqlite/select.sl's)
+    field statements ptr        # those that are kept for the next time
+    field statement_next i64
+    field statements_end ptr(db:Sqlite -> )    # frees them
 end
 
 # A list of values: a key to look for, or a new row.
@@ -3123,6 +3127,7 @@ end
 word sq_close
     let db:Sqlite in
         db.finish@ if db db.finish@ call end
+        db.statements@ if db db.statements_end@ call end
         db.walks@ if db.path@ SQ_MISUSE "sq_close, but a walk is not freed yet" str_copy _sq_fail end
         db _sq_cache_drop
         while db.spare@ do db.spare@ let c:SqRows in c.own@ db.spare!  c __sq_rows_drop end end

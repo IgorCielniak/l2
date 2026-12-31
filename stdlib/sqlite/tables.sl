@@ -122,7 +122,7 @@ word _sqd_run
     let db:Sqlite vs:SqValues sql:str most in
         db sq_hold
         defer db sq_release end
-        db sql vs sq_select_with let q:SqSelect in
+        db sql vs _sq_select_again let q:SqSelect in
             defer on-failure q sq_select_free end
             1 q.hold!  most q.most!
             q SQ_SELECT_ALL sq_select_step drop
@@ -136,7 +136,7 @@ end
 word _sqd_list
     let db:Sqlite vs:SqValues sql:str size fill in
         db vs sql 0 _sqd_run let q:SqSelect in
-            defer q sq_select_free end
+            defer q _sq_select_done end
             _sqd_memory q sq_select_rows let ar n in
                 n ar arena_memory da_new_in ar n size * 1 max arena_zalloc let l:List(ptr) at in
                     n for i in
@@ -156,7 +156,7 @@ end
 word _sqd_first
     let db:Sqlite vs:SqValues sql:str size fill in
         db vs sql 1 _sqd_run let q:SqSelect in
-            defer q sq_select_free end
+            defer q _sq_select_done end
             q sq_select_rows 0 == if 0 as ptr ret end
             _sqd_memory size arena_zalloc let r in q 0 r fill call r end
         end
@@ -167,7 +167,7 @@ end
 [*, db:Sqlite, vs:SqValues | sql:str] -> [* | l:List(int)]
 word _sqd_ints
     0 _sqd_run let q:SqSelect in
-        defer q sq_select_free end
+        defer q _sq_select_done end
         q sq_select_rows let n in
             n _sqd_memory arena_memory da_new_in let l:List(int) in
                 n for i in l q i 0 sq_select_int da_push l! end
@@ -181,7 +181,7 @@ end
 [*, db:Sqlite, vs:SqValues | sql:str] -> [* | int]
 word _sqd_int
     1 _sqd_run let q:SqSelect in
-        defer q sq_select_free end
+        defer q _sq_select_done end
         q sq_select_rows if q 0 0 sq_select_int else 0 end
     end
 end
@@ -189,7 +189,7 @@ end
 [*, db:Sqlite, vs:SqValues | sql:str] -> [* | float]
 word _sqd_real
     1 _sqd_run let q:SqSelect in
-        defer q sq_select_free end
+        defer q _sq_select_done end
         q sq_select_rows if q 0 0 sq_select_real else 0.0 as float end
     end
 end
@@ -197,7 +197,7 @@ end
 [*, db:Sqlite, vs:SqValues | sql:str] -> [* | str]
 word _sqd_str
     1 _sqd_run let q:SqSelect in
-        defer q sq_select_free end
+        defer q _sq_select_done end
         q sq_select_rows if q 0 0 sq_select_text _sqd_text else "" end
     end
 end
@@ -341,7 +341,7 @@ word _sqd_change
             defer ks sq_values_free new sq_values_free end
             defer on-failure db own _sqd_undo end
             db vs sql 0 _sqd_run keys 1 max let q:SqSelect first in
-                defer q sq_select_free end
+                defer q _sq_select_done end
                 q sq_select_rows let n in
                     cols.len if
                         n for i in

@@ -196,7 +196,7 @@
  "diagnostics: err.sl L2_FORCE_COLOR=1": "exit 1\n--- stderr\nerror[emission-unknown-word]: unknown word 'frob'\n  --> <scratch>/err.sl:4:3\n    |\n  4 |   frob 0\n    |   ^\n    |\n    = help: check spelling and ensure the word is defined/imported before use\n    = help: if this word is compile-time only, avoid calling it from runtime code\n\n1 error(s) emitted\n",
  "diagnostics: redef.sl =": "exit 0\n--- stderr\n[warn] redefining word labs (priority -1)\n",
  "diagnostics: warn.sl L2_FORCE_COLOR=yes": "exit 0\n--- stderr\n[stack-check] warning: in 'main': '+' needs 2 values, but only 1 on the stack\n",
- "docs: ": "exit 0\n--- stdout\n4459 lines, hash 7519833fb911bc22, the last: http_run_workers         [*, s:HttpServer | count:int] -> [* | exit_code:int]  [<root>/stdlib/web/workers.sl:606]\n--- stderr\n[info] docs entries: 4459\n",
+ "docs: ": "exit 0\n--- stdout\n4459 lines, hash 9baaf66a8be05ba5, the last: http_run_workers         [*, s:HttpServer | count:int] -> [* | exit_code:int]  [<root>/stdlib/web/workers.sl:608]\n--- stderr\n[info] docs entries: 4459\n",
  "docs: --docs-query;list": "exit 0\n--- stdout\n171 lines, hash 7d6b5328011caa29, the last: https_listen             [*, s:HttpServer, address:str, port:int, cert:str, key:str | handler:ptr(HttpExchange -> )] -> [* | ok:bool]  [<root>/stdlib/web/server_tls.sl:241]\n--- stderr\n[info] docs entries: 171\n",
  "docs: --docs-query;nothing such": "exit 0\n--- stdout\n--- stderr\n[info] docs entries: 0\n",
  "errors: :asm f { nop / ": "exit 1\n--- stderr\nerror[parser-asm-invalid]: missing '}' to terminate asm body\n  --> <scratch>/err.sl:1:1\n    |\n  1 | :asm f { nop\n    | ^^^^\n\n1 error(s) emitted\n",

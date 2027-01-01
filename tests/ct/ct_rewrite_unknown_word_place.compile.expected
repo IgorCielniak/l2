@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'no_such_word'
   --> ct_rewrite_unknown_word_place.sl:10:13
      |
   10 | word main 1 zz 0 end
-     |             ^
+     |             ^^
      | = note: while emitting 'main'
      |
      = help: check spelling and ensure the word is defined/imported before use

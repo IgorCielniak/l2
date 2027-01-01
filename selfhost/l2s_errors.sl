@@ -958,11 +958,11 @@ word ref-unknown
             end
             # (its report, made for the handlers too, at the call)
             dg-emit e.by@ !
-            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+            e.file@ e.line@ e.col@ mark-at
             pend-da e.name@ ! pend-dn e.name_len@ !
             2 "emission-unknown-word" "emission_error" recover pend-dn 0 ! not if
                 dg-emit e.by@ !
-                dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+                e.file@ e.line@ e.col@ mark-at
                 ct-tb-n @
                 let s in
                     "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append

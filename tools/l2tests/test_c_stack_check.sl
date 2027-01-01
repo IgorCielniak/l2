@@ -1,8 +1,8 @@
 # The stack check of the compiler under test (support.sl's compiler-path) warns
 # as recorded in tools/l2tests/data/goldens/test_c_stack_check.json: the data stack
-# analysis ("warning: stack effect: ..."), the call-site checks
-# ("[stack-check] ...", "[extern-type-check] ...") and the return stack
-# analysis ("warning: return stack: ...", --check-rstack).  The files are
+# analysis (warning-stack-effect), the call-site checks (warning-stack-check,
+# warning-extern-type-check) and the return stack analysis
+# (warning-return-stack, --check-rstack).  The files are
 # the cases in tools/l2tests/data/stack_check, written to be warned about (each
 # must compile and be warned about), and the programs of tests, examples
 # and extra_tests (not in a build directory); each is compiled from the
@@ -167,10 +167,8 @@ end
 [*, addr:ptr | len:int] -> [* | bool]
 word warning?
     let a n in
-        a n "warning: stack effect:" starts_with? a n "error: stack effect:" starts_with? or
-        a n "[stack-check]" starts_with? or
-        a n "[extern-type-check]" starts_with? or
-        a n "warning: return stack:" starts_with? or
+        a n "[warning-stack-effect]: " contains? a n "[warning-stack-check]: " contains? or
+        a n "[warning-extern-type-check]: " contains? or a n "[warning-return-stack]: " contains? or
         a n "error[effect-wrong]:" starts_with? or
     end
 end
@@ -192,7 +190,7 @@ word warnings
             end
             strlist_sort join-lines
         end
-        code 0 == err "error[effect-wrong]" contains? or err "[stack-check] error: " contains? or
+        code 0 == err "error[effect-wrong]" contains? or err "error[warning-stack-check]" contains? or
     end
 end
 

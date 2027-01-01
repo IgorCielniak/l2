@@ -66,8 +66,8 @@ end
 # inputs an effect lists, with each callee's effect from the stack built-ins,
 # a declared effect, the effect the check found from its code alone, or its
 # effect; and C functions given too few arguments.  A declared effect's
-# outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
-# ...", "[extern-type-check] warning: ...").
+# outputs are checked at the end.  Warnings on stderr
+# (warning-stack-check, warning-extern-type-check).
 
 # A text stands right after the word on its line, as `puts "hi"` has it, or a number that is
 # not the last thing there (`drop 0 end` leaves the exit code).
@@ -212,7 +212,7 @@ word ct-call-sites-of
                                     0 dk!
                                 elif d ci < if
                                     ct-tb-n @
-                                    "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
+                                    "warning: in '" tb-append e.name@ e.name_len@ tb-append
                                     "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                     " value" tb-append ci plural-s tb-append ", but only " tb-append
                                     d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
@@ -321,7 +321,7 @@ word call-sites-of
                                                 let ci co in
                                                     known 0 >= d ci < and pass 0 == and opt-noext @ not and if
                                                         ct-tb-n @
-                                                        "[extern-type-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
+                                                        "warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                         "': extern '" tb-append a n tb-append "' expects " tb-append
                                                         ci tb-dec " argument" tb-append ci plural-s tb-append
                                                         ", but only " tb-append d tb-dec " value" tb-append d plural-s tb-append
@@ -342,7 +342,7 @@ word call-sites-of
                                                     known 0 >= d ci < and if
                                                         pass 1 == opt-nofx @ not and if
                                                             ct-tb-n @
-                                                            "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
+                                                            "warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                             "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                                             " value" tb-append ci plural-s tb-append ", but only " tb-append
                                                             d tb-dec " on the stack" tb-append d 0 == and-if p q values-after? end if ": values stand before the word that takes them" tb-append end e xi-def-tb "\n" tb-append
@@ -372,7 +372,7 @@ word call-sites-of
             # (an effect above the word that is wrong is told at it)
             pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and e lw-rec Def.effect@ 0 == and if
                 ct-tb-n @
-                "[stack-check] warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
+                "warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
                 " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec e xi-def-tb "\n" tb-append
                 let s in
                     "warning-stack-check" ct-tb s + ct-tb-n @ s - e def-place chk-notice

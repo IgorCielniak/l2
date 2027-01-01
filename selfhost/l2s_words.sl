@@ -497,7 +497,7 @@ word check-irecs
                     let s in
                         # (while emitting the inline word: a note)
                         dg-emit dict i Entry.[] !
-                        dg-col t.col@ ! dg-len 1 ! dg-line t.line@ !
+                        t.file@ t.line@ t.col@ mark-at
                         "[emission-inline-invalid] recursive inline word '" tb-append t.name@ t.name_len@ tb-append
                         "'" tb-append
                         s tb-take str-text 0 0 t.file@ t.line@ fail-at
@@ -525,7 +525,7 @@ word check-taints
                             ct-tb-n @
                             let s in
                                 dg-emit dict i Entry.[] !
-                                dg-col t.col@ ! dg-len 1 ! dg-line t.line@ !
+                                t.file@ t.line@ t.col@ mark-at
                                 t.via@ if dg-len t.via@ WordRun.len@ ! t t.via@ via-note end
                                 "[emission-compile-only-word] word '" tb-append t.name@ t.name_len@ tb-append
                                 "' is compile-time only and cannot be used at runtime" tb-append
@@ -626,7 +626,7 @@ end
 word ref-ct-only
     let e:Ref in
         dg-emit e.by@ !
-        dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+        e.file@ e.line@ e.col@ mark-at
         ct-tb-n @
         let s in
             "[emission-compile-only-word] word '" tb-append e.name@ e.name_len@ tb-append
@@ -667,7 +667,7 @@ word taint-pre-refs
                         if
                             e.name@ u8@ '`' == if
                                 dg-emit d !
-                                dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+                                e.file@ e.line@ e.col@ mark-at
                                 "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                                 0 0 e.file@ e.line@ fail-at
                             end
@@ -795,7 +795,7 @@ word check-refs
                     e.why@ 3 == if
                         rch if
                             dg-emit e.by@ !
-                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+                            e.file@ e.line@ e.col@ mark-at
                             ct-tb-n @
                             let s in
                                 "[emission-op-unsupported] unsupported operation '" tb-append e.name@ e.name_len@ tb-append
@@ -808,7 +808,7 @@ word check-refs
                     e.why@ 4 == if
                         rch and-if e ref-runtime-only? end if
                             dg-emit e.by@ !
-                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+                            e.file@ e.line@ e.col@ mark-at
                             ct-tb-n @
                             let s in
                                 "[ct-runtime-only-target] word '" tb-append e.name@ e.name_len@ tb-append
@@ -835,7 +835,7 @@ word check-refs
                         # where it is emitted)
                         e.name@ u8@ '`' == if
                             dg-emit e.by@ !
-                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
+                            e.file@ e.line@ e.col@ mark-at
                             "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                             0 0 e.file@ e.line@ fail-at
                         end

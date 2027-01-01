@@ -326,9 +326,9 @@ word main \"hi\" puts \"hi\" puts 0 end
     "ext.sl" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" write-scratch
     let bad badn in
         compile bad badn cmd_arg "--no-artifact" cmd_arg temp-dir run
-        terr "[extern-type-check]" assert-contains
+        terr "[warning-extern-type-check]" assert-contains
         compile bad badn cmd_arg "--no-artifact" cmd_arg "--no-extern-type-check" cmd_arg temp-dir run
-        terr "[extern-type-check]" assert-not-contains
+        terr "[warning-extern-type-check]" assert-not-contains
     end
 end
 
@@ -756,7 +756,7 @@ test "--check is strict"
     let src srcn in
         compile src srcn cmd_arg "--check" cmd_arg temp-dir run
         assert-ok
-        terr "word 'g' leaves 1 extra cells on the return stack" assert-contains
+        terr "'g' leaves 1 extra cell on the return stack" assert-contains
         compile src srcn cmd_arg "--check" cmd_arg "--Werror" cmd_arg temp-dir run
         rc 1 assert=
     end

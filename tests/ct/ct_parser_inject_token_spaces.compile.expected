@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'pu ts'
   --> ct_parser_inject_token_spaces.sl:8:16
     |
   8 | word main "hi" inj cr 0 end
-    |                ^
+    |                ^^^
     | = note: while emitting 'main'
     |
     = help: did you mean 'puts'?

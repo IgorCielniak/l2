@@ -19,7 +19,7 @@ word rstack-warnings
             strlist_new
             sl strlist_len for
                 sl sl strlist_len r@ - strlist_get
-                2dup "warning: return stack" starts_with? >r 2dup "error[effect-wrong]" starts_with? r> or if strlist_push else 2drop end
+                2dup "warning[warning-return-stack]" starts_with? >r 2dup "error[effect-wrong]" starts_with? r> or if strlist_push else 2drop end
             end
         end
     end
@@ -88,9 +88,9 @@ word ct-loops 2 for 3 for 1 if 9 ret end -1 as Err ?ret end end 0 end compile-on
 word calls-old-toint old-toint end
 word main 0 end
 " write-scratch rstack-warnings show
-    "warning: return stack: word 'branchy' two paths reach op 4 with return stack depths 1 and 0 (a loop or branch pushes or pops without undoing it)
-warning: return stack: word 'old-find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
-warning: return stack: word 'old-toint' removes 2 cells of its caller's from the return stack
+    "warning[warning-return-stack]: 'branchy' has 1 of its cells on the return stack on one path and 0 on another where they meet (a loop or branch pushes or pops without undoing it)
+warning[warning-return-stack]: 'old-find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
+warning[warning-return-stack]: 'old-toint' removes 2 cells of its caller's from the return stack
 " assert-str=
 end
 
@@ -159,7 +159,7 @@ word any rpick end
 word main 0 end
 " write-scratch rstack-warnings show
     "error[effect-wrong]: 'third' reaches 3 cells of its caller's return stack, but its effect has no R:
-error[effect-wrong]: 'leaky' leaves 1 extra cells on the return stack
+error[effect-wrong]: 'leaky' leaves 1 extra cell on the return stack
 " assert-str=
 end
 
@@ -173,9 +173,9 @@ word bad 1 >r end compile-only
 word bad2 r> end compile-only
 word main 0 end
 " write-scratch rstack-warnings show
-    "warning: return stack: word 'bad' leaves 1 extra cells on the return stack
-warning: return stack: word 'bad2' removes 1 cells of its caller's from the return stack
-warning: return stack: word 'deep' reaches 3 cells of its caller's return stack, but its effect has no R:
+    "warning[warning-return-stack]: 'bad' leaves 1 extra cell on the return stack
+warning[warning-return-stack]: 'bad2' removes 1 cell of its caller's from the return stack
+warning[warning-return-stack]: 'deep' reaches 3 cells of its caller's return stack, but its effect has no R:
 " assert-str=
 end
 

@@ -1327,9 +1327,9 @@ test-each "a text where a number is asked, texts compared with =="
 end
 
 test-each "a main that takes what nobody has put there"
-    ( "let a in a puti end 0" "word 'main' takes 1 cell that nothing has put there (line 2): the stack is empty when the program starts" )
-    ( "let a b in end 0" "word 'main' takes 2 cells that nothing has put there" )
-    ( "for i in end 0" "word 'main' takes 1 cell" )
+    ( "let a in a puti end 0" "'main' takes 1 cell that nothing has put there: the stack is empty when the program starts" )
+    ( "let a b in end 0" "'main' takes 2 cells that nothing has put there" )
+    ( "for i in end 0" "'main' takes 1 cell" )
     ( "drop 0" "in 'main': 'drop' needs 1 value, but only 0 on the stack" )
     ( "1 let a in a puti end 0" "" )
     let b bn m mn in

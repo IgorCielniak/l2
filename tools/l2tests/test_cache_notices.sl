@@ -28,7 +28,7 @@ word main 1 bad drop leaky rdrop 0 end
 " write-scratch 2drop
     2 for
         "fx.sl --no-artifact --check-rstack --temp-dir fx" comp
-        err "warning: stack effect: word 'bad' leaves" assert-contains
-        err "warning: return stack: word 'leaky'" assert-contains
+        err "warning[warning-stack-effect]: 'bad' leaves" assert-contains
+        err "warning[warning-return-stack]: 'leaky'" assert-contains
     end
 end

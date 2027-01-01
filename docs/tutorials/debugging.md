@@ -44,7 +44,6 @@ l2 build stack.sl -o stack
 ```
 
 ```text
-[stack-check] error: in 'main': 'greet' needs 2 values, but only 0 on the stack
 error[effect-wrong]: 'square' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]
   --> /home/you/stack.sl:4:23
     |
@@ -55,6 +54,11 @@ error[effect-wrong]: 'to-byte' leaves the stack +1 on one path and +0 on another
     |
   8 | [* | x:int] -> [* | int]
     | ^^^^^^^^^^^^^^^^^^^^^^^^
+error[warning-stack-check]: in 'main': 'greet' needs 2 values, but only 0 on the stack
+  --> /home/you/stack.sl:20:5
+     |
+  20 |     greet
+     |     ^^^^^
 
 3 error(s) emitted
 ```

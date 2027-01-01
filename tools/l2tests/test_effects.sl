@@ -786,7 +786,7 @@ test "what always fails when it runs is an error"
     err "error[warning-kinds]: 'p' is a List(int); an Arr is stored in it" assert-contains
     "se.sl" "import stdlib.sl\nimport fmt.sl\nword main \"%d %s\\n\" printf 0 end\n" write-scratch 2drop
     scratch l2s-in "se.sl --no-cache --no-artifact" args run code 1 assert=
-    err "error: stack effect: word 'main' takes 3 cells that nothing has put there (line 3)" assert-contains
+    err "error[warning-stack-effect]: 'main' takes 3 cells that nothing has put there" assert-contains err "se.sl:3:" assert-contains
 end
 
 test "the body of a test is checked as a word that takes and leaves nothing"

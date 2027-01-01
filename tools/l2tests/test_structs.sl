@@ -275,7 +275,7 @@ test-each "a field's type and count that are wrong" (
 ) ( "struct S field a 4 0 end" "[parser-struct-invalid]: the field 'a' of 'S' needs a positive count, got 0"
 ) ( "const N 0\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
 ) ( "const N N\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
-) ( "word N 3 end\nstruct S field a 4 N end" "expected field or end: N"
+) ( "word N 3 end\nstruct S field a 4 N end" "[parser-struct-invalid]: expected `field` or `end`, got 'N'"
 ) ( "struct S field a 4 field b 1 field a end" "[parser-struct-invalid]: the field 'a' is in struct 'S' twice" )
     let s sn m mn in s sn "\nword main 0 end\n" str_cat m mn fails end
 end

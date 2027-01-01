@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'in'
   --> compile_error_handler_fails_emit.sl:16:16
      |
   16 |         helper in puti cr
-     |                ^
+     |                ^^
      | = note: error recovery retry limit (8) reached
      |
      = help: did you mean 'inc'?

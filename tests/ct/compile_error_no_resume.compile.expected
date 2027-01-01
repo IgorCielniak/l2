@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'missing_without_repair'
   --> compile_error_no_resume.sl:7:5
     |
   7 |     missing_without_repair
-    |     ^
+    |     ^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code

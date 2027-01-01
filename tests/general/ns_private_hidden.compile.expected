@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word '__h'
   --> ns_private_hidden.sl:3:11
     |
   3 | word main __h 0 end
-    |           ^
+    |           ^^^
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code

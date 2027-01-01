@@ -1,9 +1,13 @@
-[stack-check] error: in 'main': 'nip' needs 2 values, but only 1 on the stack
+error[warning-stack-check]: in 'main': 'nip' needs 2 values, but only 1 on the stack
+  --> no_stdlib_stack_word_order.sl:4:13
+    |
+  4 | word main 1 nip nosuchq 0 end
+    |             ^^^
 error[emission-compile-only-word]: word 'nip' is compile-time only and cannot be used at runtime
   --> no_stdlib_stack_word_order.sl:4:13
     |
   4 | word main 1 nip nosuchq 0 end
-    |             ^
+    |             ^^^
     | = note: compile-time-only words cannot be emitted into runtime code
     | = note: while emitting 'main'
     |

@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'missing_word'
   --> compile_error_retry_limit_emit.sl:12:11
      |
   12 | word main missing_word puti cr 0 end
-     |           ^
+     |           ^^^^^^^^^^^^
      | = note: error recovery retry limit (2) reached
      |
      = help: check spelling and ensure the word is defined/imported before use

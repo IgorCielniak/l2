@@ -335,6 +335,8 @@ word hab-word
             ["^"] => "" "bxor"
             ["~"] => "" "bnot"
             ["mod"] => "" "%"
+            ["_"] => "in a `match`, a clause is `[_] => CODE`" ""
+            ["=>"] => "`=>` stands after a clause's pattern in a `match`: `[1] => CODE`" ""
             ["negate"] => "" "neg"
             ["invert"] => "" "bnot"
             ["xor"] => "" "bxor"

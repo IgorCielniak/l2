@@ -2,7 +2,7 @@ error[emission-compile-only-word]: word 'gensym' is compile-time only and cannot
   --> diagnostic_help_compile_only.sl:2:5
     |
   2 |     gensym
-    |     ^
+    |     ^^^^^^
     | = note: compile-time-only words cannot be emitted into runtime code
     | = note: while emitting 'main'
     |

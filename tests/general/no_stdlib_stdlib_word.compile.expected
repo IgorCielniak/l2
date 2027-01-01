@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'band'
   --> no_stdlib_stdlib_word.sl:4:15
     |
   4 | word main 1 2 band nosuchq 0 end
-    |               ^
+    |               ^^^^
     |
     = help: 'band' comes with stdlib.sl: add `import stdlib.sl`
 

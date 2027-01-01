@@ -3,7 +3,7 @@ b'
   --> ct_odd_token_error.sl:8:13
     |
   8 | word main 1 bad 0 end
-    |             ^
+    |             ^^^
     | = note: while emitting 'main'
     |
     = help: check spelling and ensure the word is defined/imported before use

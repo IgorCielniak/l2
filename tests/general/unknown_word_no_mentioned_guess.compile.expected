@@ -2,7 +2,7 @@ error[emission-unknown-word]: unknown word 'nosuch1'
   --> unknown_word_no_mentioned_guess.sl:5:8
     |
   5 | word a nosuch1 end
-    |        ^
+    |        ^^^^^^^
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code

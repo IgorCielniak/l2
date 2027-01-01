@@ -4,6 +4,6 @@
     "--check-rstack"
   ],
   "expected_exit": 134,
-  "compile_output_regex": "warning: return stack: word 'wrongly' has the effect R: \\[0 in\\] -> \\[2 out\\] \\(net \\+2\\) but its net effect on the return stack is \\+1",
+  "compile_output_regex": "warning\\[warning-return-stack\\]: 'wrongly' has the effect R: \\[0 in\\] -> \\[2 out\\] \\(net \\+2\\) but its net effect on the return stack is \\+1",
   "stderr_regex": "error: return stack changed by word: wrongly"
 }

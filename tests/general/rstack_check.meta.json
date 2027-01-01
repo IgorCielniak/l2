@@ -4,6 +4,6 @@
     "--check-rstack"
   ],
   "expected_exit": 134,
-  "compile_output_regex": "warning: return stack: word 'bad' leaves 1 extra cells on the return stack",
+  "compile_output_regex": "warning\\[warning-return-stack\\]: 'bad' leaves 1 extra cell on the return stack",
   "stderr_regex": "error: return stack changed by word: bad"
 }

@@ -1,3 +1,7 @@
-[stack-check] error: in 'main': 'drop' needs 1 value, but only 0 on the stack
+error[warning-stack-check]: in 'main': 'drop' needs 1 value, but only 0 on the stack
+  --> werror_stack_check.sl:10:12
+     |
+  10 |     1 pair drop
+     |            ^^^^
 
 1 error(s) emitted

@@ -1061,7 +1061,7 @@ error[emission-unknown-word]: unknown word 'sqaure'
   --> /home/you/typo.sl:5:8
     |
   5 |     10 sqaure puti cr
-    |        ^
+    |        ^^^^^^
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code
@@ -1139,7 +1139,6 @@ l2 check warnings.sl
 ```
 
 ```text
-[stack-check] error: in 'main': 'average' needs 2 values, but only 0 on the stack
 error[effect-wrong]: 'average' leaves the stack +0 on one path and -1 on another where they meet (line 10)
   --> /home/you/warnings.sl:7:1
     |
@@ -1150,6 +1149,11 @@ error[warning-kinds]: address and value look swapped: '!' takes [addr value], bu
      |
   16 |     7 total !
      |             ^
+error[warning-stack-check]: in 'main': 'average' needs 2 values, but only 0 on the stack
+  --> /home/you/warnings.sl:15:5
+     |
+  15 |     average drop
+     |     ^^^^^^^
 
 3 error(s) emitted
 ```

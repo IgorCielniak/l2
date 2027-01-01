@@ -577,7 +577,7 @@ end
 test "--no-stack-check"
     "se" bad-effect "--check" build
     err "error[effect-wrong]: 'two' leaves 0 cells, but its effect says 2" assert-contains
-    err "[stack-check] error: in 'main'" assert-contains
+    err "error[warning-stack-check]: in 'main'" assert-contains
     "se" bad-effect "--no-artifact --no-stack-check" build
     code 0 assert=
     err "warning" assert-not-contains
@@ -585,7 +585,7 @@ end
 
 test "--no-extern-type-check"
     "ext" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" "-o ext" build
-    err "[extern-type-check] error: in 'main': extern 'labs' expects 1 argument, but only 0 values on the stack" assert-contains
+    err "error[warning-extern-type-check]: in 'main': extern 'labs' expects 1 argument, but only 0 values on the stack" assert-contains
     "ext" "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n" "-o ext --no-extern-type-check --no-stack-check" build
     code 0 assert=
     err "extern-type-check" assert-not-contains

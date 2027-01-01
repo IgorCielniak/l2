@@ -100,7 +100,7 @@ word c-type
         let a n in
             n 0 == if
                 default 0 < if
-                    "expected a C type" fail-tok
+                    "[parser-extern-invalid] expected a C type" fail-got
                 end
                 default
             else
@@ -209,7 +209,7 @@ word read-params
                 begin
                     token
                     tok-len @ 0 == if
-                        "unterminated extern signature" fail
+                        "[parser-extern-invalid] the declaration of a C function does not end: `)` is missing" fail
                     end
                     "," tok= ")" tok= or if
                         ")" tok= closing!
@@ -222,7 +222,7 @@ word read-params
                 count 1 == if
                     parts text-of "..." s= if
                         closing not if
-                            "expected ) after ..." fail-tok
+                            "[parser-extern-invalid] expected `)` after `...`" fail-got
                         end
                         n 1 ret
                     end
@@ -231,7 +231,7 @@ word read-params
                     "[parser-extern-invalid] a parameter that is a function pointer is written void*" fail-tok
                 end
                 count 0 == if
-                    "missing parameter type" fail-tok
+                    "[parser-extern-invalid] expected the type of a parameter" fail-got
                 end
                 count 1 == n 0 == and closing and if
                     parts text-of "void" s= if
@@ -258,7 +258,7 @@ word read-params
                         end
                     end
                     n 64 >= if
-                        "too many parameters" fail
+                        "[parser-extern-invalid] too many parameters" fail
                     end
                     xargs n 8 * + parts types stars -1 c-type !
                     1 n+!
@@ -318,7 +318,7 @@ word compile-fnptr
             ds-end tok @ tok-len @ + !
             let n variadic in
                 n 64 >= if
-                    "too many parameters" fail
+                    "[parser-extern-invalid] too many parameters" fail
                 end
                 xargs n 8 * + C_FNPTR !
                 tok a ! tok-len k !
@@ -428,7 +428,7 @@ word compile-extern-decl
             let result n variadic in
                 tok a ! tok-len k !
                 k 0 == if
-                    "expected a function name" fail-tok
+                    "[parser-extern-invalid] expected the name of a C function" fail-got
                 end
                 add-word n variadic 0 result put-signature extern-entry
             end
@@ -857,7 +857,7 @@ word put-extern-call
         sig.count@
         sig.variadic@ if
             lit-taken? not if
-                "a variadic C function takes the count of its extra arguments, a literal, last" fail-tok
+                "[parser-extern-invalid] a variadic C function takes the count of its extra arguments, a literal, last" fail-got
             end
             # (the stack cache's constants on top pushed as literals before
             # it)
@@ -881,7 +881,7 @@ word put-extern-call
             # xmm registers, the first in the low byte) or a struct on the
             # stack (6)
             argc 64 > if
-                "too many arguments" fail-tok
+                "[parser-extern-invalid] too many arguments" fail-got
             end
             argc for
                 argc r@ -
@@ -1206,7 +1206,7 @@ end
 word compile-struct
     token
     tok-len @ 0 == if
-        "struct without a name" fail
+        "[parser-struct-invalid] a struct without a name" fail
     end
     struct-name tok @ ! struct-name-len tok-len @ !
     gen-place sr-begin
@@ -1215,14 +1215,14 @@ word compile-struct
         begin
             token
             tok-len @ 0 == if
-                "unterminated struct" fail
+                "[parser-struct-invalid] the struct does not end: `end` is missing" fail
             end
             "end" tok= if
                 break
             end
             "field" tok= not if
                 "{" tok= if "a struct is written `struct NAME field x int field y int end`" help+ end
-                "expected field or end" fail-tok
+                "[parser-struct-invalid] expected `field` or `end`" fail-got
             end
             token
             off field-read off!
@@ -1390,7 +1390,7 @@ word compile-cstruct
             end
             let fa fn size align cls count in
                 size 0 <= if
-                    "invalid cfield type" fail-tok
+                    "[parser-struct-invalid] expected the type of a cfield" fail-got
                 end
                 union if
                     0 off!

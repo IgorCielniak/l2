@@ -204,7 +204,7 @@ test "a program as other languages have it"
     # (a word before its values)
     "puts \"hi\"" in-main check out+err "'puts' needs 2 values, but only 0 on the stack: values stand before the word that takes them" assert-contains
     "drop" in-main check out+err "'drop' needs 1 value, but only 0 on the stack\"" assert-contains
-    "for i in 10 i puti end" in-main check out+err "word 'main' takes 1 cell that nothing has put there" assert-contains
+    "for i in 10 i puti end" in-main check out+err "'main' takes 1 cell that nothing has put there" assert-contains
 end
 
 test "an effect after the word's name"
@@ -508,5 +508,20 @@ test-each "what a first program often has is told how it is written"
         "a.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
         scratch l2s-in "a.sl --no-artifact" args run
         err said assert-contains
+    end
+end
+
+# What is wrong is named at its place, not at the start of the block that it is in.
+test-each "the word that is wrong is marked"
+    ( "word main\n    1 puti cr\n    5 +\n    drop 0\nend" "error[warning-stack-check]: in 'main': '+' needs 2 values, but only 1 on the stack" ":4:7" )
+    ( "struct Box\n    field x int\n    y int\nend\nword main 0 end" "error[parser-struct-invalid]: expected `field` or `end`, got 'y'" ":4:5" )
+    ( "word main\n    1 match\n        [1] 5\n        [_] => 6\n    end drop 0\nend" "error[match-pattern-invalid]: expected `=>` or `when` after the pattern, got '5'" ":4:13" )
+    ( "word main\n    1 match\n        [1] => 5\n        [_] 6\n    end drop 0\nend" "in a `match`, a clause is `[_] => CODE`" ":5:10" )
+    ( "extern int puts(const char* s\nword main 0 end" "error[parser-extern-invalid]: the declaration of a C function does not end" ":2:1" )
+    let code:str told:str at:str in
+        "at.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "at.sl --no-cache --no-artifact" args run
+        err told assert-contains
+        err "at.sl" at str_cat assert-contains
     end
 end

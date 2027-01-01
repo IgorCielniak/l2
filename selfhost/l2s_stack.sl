@@ -10,7 +10,7 @@
 # deeper than the inputs its effect lists.  An :asm word's effect is read
 # from its add/sub of r12 and its [r12 + N] operands, a compile-time
 # built-in's from the compile-time reference.  Problems are warnings
-# ("warning: stack effect: word 'NAME' ...").
+# ("warning[warning-stack-effect]: 'NAME' ...").
 
 table fx-taint 0x4000000        # the definitions followed: one taken from a
                                 # comment or a busy one used (a cell each)
@@ -1518,9 +1518,7 @@ word fx-empty
                 ct-tb-n @
                 let f:File line col s in
                     "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
-                    " that nothing has put there (" tb-append
-                    f e lw-rec Def.file@ == if "line " else f.path@ f.path_len@ file-base tb-append ":" end tb-append line tb-dec
-                    "): the stack is empty when the program starts" tb-append
+                    " that nothing has put there: the stack is empty when the program starts" tb-append
                     e s tb-take fx-problem
                     e fx-rec let r:FxRec in f r.file! line r.line! col r.col! 3 r.side! end
                 end
@@ -1733,7 +1731,7 @@ word fx-analyse
     fx-follow-all
     opt-eff @ 4 == if kx-rounds ret end
     dfr-check-bodies
-    "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
+    "warning: '" 48 "warning-stack-effect" fx-report
     sf-types-known
     ef-types-known
     kw-report
@@ -1848,9 +1846,9 @@ word rs-compare
                 got net != if
                     fx-rok @ not if
                         got 0 > if
-                            "leaves " tb-append got tb-dec " extra cells on the return stack" tb-append
+                            "leaves " tb-append got tb-dec " extra cell" tb-append got plural-s tb-append " on the return stack" tb-append
                         else
-                            "removes " tb-append 0 got - tb-dec " cells of its caller's from the return stack" tb-append
+                            "removes " tb-append 0 got - tb-dec " cell" tb-append 0 got - plural-s tb-append " of its caller's from the return stack" tb-append
                         end
                     else
                         "has the effect R: [" tb-append fx-rin @ tb-dec " in] -> [" tb-append fx-rout @ tb-dec
@@ -2011,8 +2009,8 @@ word rs-follow
                                             note 0 == if
                                                 ct-tb-n @
                                                 let s in
-                                                    "two paths reach op " tb-append pc tb-dec " with return stack depths " tb-append
-                                                    sdep pc 8 * + @ tb-dec " and " tb-append depth tb-dec
+                                                    "has " tb-append sdep pc 8 * + @ tb-dec " of its cells on the return stack on one path and " tb-append
+                                                    depth tb-dec " on another where they meet" tb-append
                                                     " (a loop or branch pushes or pops without undoing it)" tb-append
                                                     s tb-take note!
                                                 end
@@ -2213,7 +2211,7 @@ word rstack-check
             1 i+!
         end
     end
-    "warning: return stack: word '" 24 "warning-return-stack" fx-report
+    "warning: '" 24 "warning-return-stack" fx-report
 end
 
 global fx-told           # the first definition problems are told of (`l2 live`: the text's own)

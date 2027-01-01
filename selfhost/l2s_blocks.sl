@@ -2849,7 +2849,7 @@ word expect
                 "[match-pattern-invalid] a match guard ('when') has no '=>'" fail-tok
             end
         end
-        "unexpected" fail-tok
+        ct-tb-n @ let s in "[parser-control-mismatch] unexpected '" tb-append tok @ tok-len @ tb-append "'" tb-append s tb-take str-text fail-here end
     end
 end
 
@@ -4732,7 +4732,7 @@ end
 word match-emit-fail
     let ma mn l c in
         dg-pemit cur-def @ !
-        dg-col c ! dg-len 1 ! dg-line l !
+        file @ l c mark-at
         ma mn 0 0 file @ l fail-at
     end
 end noreturn
@@ -5020,7 +5020,7 @@ word compile-match-clauses
                 begin
                     token
                     tok-len @ 0 == if
-                        "unterminated pattern" fail
+                        "[match-pattern-invalid] the pattern does not end: `]` is missing" fail
                     end
                     "]" tok= "|" tok= or if
                         nt 0 == if
@@ -5187,7 +5187,7 @@ word compile-match-clauses
                     next branch rc-internal
                 else
                     "=>" tok= not if
-                        "expected => or when" fail-tok
+                        "[match-pattern-invalid] expected `=>` or `when` after the pattern" fail-got
                     end
                     wild if 2 wild! end
                 end

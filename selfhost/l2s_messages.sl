@@ -906,34 +906,6 @@ end
 
 var chk-errs                    # the checkers' warnings --Werror made errors (the compile fails)
 
-# A checker's warning ("warning: ..." or "[stack-check] warning: ...", a
-# newline after) at a place (line 0: none): an error under --Werror, a record
-# of its own in --diagnostics-format json/sarif.
-[*, code-a:ptr, code-n:int, text-a:ptr, text-n:int, file:File, line:int | column:int] -> [*]
-word chk-notice
-    let ca cn ta tn f l c in
-        f quiet-file? if ret end
-        # (-v: the call-site check's warnings counted, see call-sites)
-        vb @ if vb @ dup Verbose.issues@ 1 + Verbose.issues! end
-        0
-        let w in
-            while w 9 + tn <= and-if ta w + 9 "warning: " s= not end do 1 w+! end
-            opt-werror @ if chk-errs chk-errs @ 1 + ! end
-            opt-dfmt @ if
-                opt-werror @ if "error" else "warning" end ca cn
-                ta w + 9 + tn w - 9 - 1 -
-                l 0 > f 0 != and if f file-abs-path str-text l c 1 else 0 0 0 0 0 end
-                notice-record-at
-            elif opt-werror @ if
-                2 ta w write-all 2 "error: " write-all
-                2 ta w + 9 + tn w - 9 - write-all
-            else
-                2 ta tn write-all
-            end
-        end
-    end
-end
-
 # Where a definition is in the source: its first op that has a place
 # (line 0: none).
 [* | entry:Entry] -> [*, file:File|0, line:int | column:int]
@@ -1469,6 +1441,48 @@ word dg-level-color
     "warning" s= if "\e[1;33m" else "\e[1;34m" end
 end
 
+# How long the token at that place is, in bytes (1 when the line is not there).
+[*, path-a:ptr, path-n:int, line:int | column:int] -> [* | n:int]
+word token-length-at
+    let pa pn l c in
+        pa pn l source-line let a n found in
+            found c n <= and c 0 > and not if 1 ret end
+            a c + 1 - n c - 1 + let t left in
+                # (a name ends where a bracket begins)
+                1 while dup left < and-if t over + u8@ dup 32 > swap is? ['(' | ')' | '[' | ']' | '{' | '}' | ';' | ',' | '"'] not and end do 1 + end
+            end
+        end
+    end
+end
+
+# The next error's place, and the mark under the whole token there.
+[*, file:File, line:int | column:int] -> [*]
+word mark-at
+    let f l c in
+        dg-col c ! dg-line l !
+        dg-len f 0 != if f file-abs-path str-text l c token-length-at else 1 end !
+    end
+end
+
+# A checker's warning ("warning: ...", a newline after) at a place (line 0: none): an error under --Werror, a record
+# of its own in --diagnostics-format json/sarif.  At a place it is told as any
+# other: its code, the line and a mark under the word.
+[*, code-a:ptr, code-n:int, text-a:ptr, text-n:int, file:File, line:int | column:int] -> [*]
+word chk-notice
+    let ca cn ta tn f l c in
+        f quiet-file? if ret end
+        # (-v: the call-site check's warnings counted, see call-sites)
+        vb @ if vb @ dup Verbose.issues@ 1 + Verbose.issues! end
+        opt-werror @ if "error" else "warning" end ta 9 + tn 10 - let la ln ma mn in
+            opt-werror @ if chk-errs else dg-warns end dup @ 1 + !
+            l 0 > f 0 != and if f file-abs-path str-text l c else 0 0 0 0 end let pa pn pl pc in
+                opt-dfmt @ if la ln ca cn ma mn pa pn pl pc pl 0 > notice-record-at
+                else la ln ca cn ma mn pa pn pl pc pl if pa pn pl pc token-length-at else 0 end dg-render end
+            end
+        end
+    end
+end
+
 # What the unknown word at that place of the file was meant to be.
 [*, addr:ptr, n:int, f:File, line:int | col:int] -> [*]
 word ref-help
@@ -1819,6 +1833,15 @@ word fail-here
         dg-len 1 !
     end
     fail
+end noreturn
+
+# At the token, which is named: "MSG, got 'TOKEN'".
+[*, msg-addr:ptr | msg-len:int] -> [*]
+word fail-got
+    ct-tb-n @ let a n s in
+        a n tb-append ", got '" tb-append tok @ tok-len @ tb-append "'" tb-append
+        s tb-take str-text fail-here
+    end
 end noreturn
 
 # At the token dispatched last, without the parser's

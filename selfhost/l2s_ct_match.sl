@@ -939,7 +939,7 @@ word parse-capture
             el.constraint!
         end
         el.text@ StrRec.len@ 0 == if
-            "a binding without a name" fail-tok
+            "[match-pattern-invalid] expected the name of a binding" fail-got
         end
     end
 end
@@ -1152,7 +1152,7 @@ word parse-elem
         let a n in
             a n "\\" s= if
                 i 1 + last >= if
-                    "a trailing \\ escapes nothing" fail-tok
+                    "[match-pattern-invalid] a `\\` at the end escapes nothing" fail-here
                 end
                 el 0 i 1 + pat-tok ct-str elem-set
                 i 2 + ret
@@ -1217,7 +1217,7 @@ word parse-elems
             0 expect!
         end
         cnt 0 == if
-            "a pattern must match at least one value" fail-tok
+            "[match-pattern-invalid] a pattern must match at least one value" fail-here
         end
         expect if
             last 1 - "trailing ',' in pattern" pat-fail
@@ -1339,7 +1339,7 @@ word match-header
         begin
             token
             tok-len @ 0 == if
-                "an unterminated pattern" fail
+                "[match-pattern-invalid] the pattern does not end: `]` is missing" fail
             end
             "]" tok= if
                 break
@@ -1349,7 +1349,7 @@ word match-header
                 1 k+!
                 token
                 tok-len @ 0 == if
-                    "an unterminated pattern" fail
+                    "[match-pattern-invalid] the pattern does not end: `]` is missing" fail
                 end
             end
             k pat-put
@@ -1495,7 +1495,7 @@ word ct-match
                         end
                     end
                     "=>" tok= not if
-                        "expected => after [_]" fail-tok
+                        "[match-pattern-invalid] expected `=>` after `[_]`" fail-got
                     end
                     1 dflt!
                     # (a body of _ alone: what it was once, an error)
@@ -1522,7 +1522,7 @@ word ct-match
                     23 vm rm-op
                 else
                     "=>" tok= "when" tok= or not if
-                        "expected => or when after a pattern" fail-tok
+                        "[match-pattern-invalid] expected `=>` or `when` after the pattern" fail-got
                     end
                     18 r as int vm bor rm-op
                     "when" tok= if

@@ -8,7 +8,7 @@ error[emission-unknown-word]: unknown word 'missing_word'
   --> ct_recovery_unknown_point.sl:9:5
     |
   9 |     missing_word
-    |     ^
+    |     ^^^^^^^^^^^^
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code

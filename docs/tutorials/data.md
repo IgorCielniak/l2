@@ -156,7 +156,8 @@ word hour
 end
 ```
 
-Worth keeping: put what you want to have in parentheses, and as much around it as makes it certain.
+Worth keeping: put what you want to have in parentheses, and as much around it as makes it
+certain.
 
 </details>
 
@@ -206,7 +207,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-[* | text:str] -> [* | new:str]
+[* | text:str] -> [* | own new:str]
 ```
 
 ```l2 tests
@@ -244,7 +245,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-[* | text:str] -> [* | new:str]
+[* | text:str] -> [* | own new:str]
 word hide
   "\\d+" 0 regex_compile
   let text:str re in
@@ -297,9 +298,9 @@ when nothing matches.
 
 There is a word for each thing you did above: `Request.matches?`, `Request.count`,
 `Request.find_all`, `Request.split` and `Request.replace`. Options stand at the start of the
-pattern: `(?i)` for `REGEX_ICASE`, `(?m)` and `(?s)` for the two others. A pattern that is wrong is an
-error of the compiler, at the place in the string where it is wrong. The search is also faster,
-as the code is made for this pattern alone.
+pattern: `(?i)` for `REGEX_ICASE`, `(?m)` and `(?s)` for the two others. A pattern that is wrong
+is an error of the compiler, at the place in the string where it is wrong. The search is also
+faster, as the code is made for this pattern alone.
 
 Keep `regex.sl` for the patterns a user gives.
 
@@ -358,8 +359,8 @@ end
 
 1. `(?P<key>\w+)` is a group with the name `key`. In an L2 string `\` is `\\`.
 2. Between the two stand `\s*=\s*`: spaces, or none, around the `=`.
-3. `.*` would take the spaces at the end too. `\S` is a byte that is no space: a value begins with one
-   and ends with one, `\S.*\S`, or is only one.
+3. `.*` would take the spaces at the end too. `\S` is a byte that is no space: a value begins
+   with one and ends with one, `\S.*\S`, or is only one.
 
 </details>
 
@@ -388,8 +389,8 @@ word value_of
 end
 ```
 
-Worth keeping: a pattern with named groups is a struct. The names say what the parts are, and a wrong
-name is an error before the program runs.
+Worth keeping: a pattern with named groups is a struct. The names say what the parts are, and a
+wrong name is an error before the program runs.
 
 </details>
 
@@ -400,37 +401,38 @@ Each page has a record, and a map finds the record by the path:
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
 struct Page
-    field path ptr
-    field len i64
-    field hits i64
-    field errors i64
-    field bytes i64
+    field path str
+    field hits int = 0
+    field errors int = 0
+    field bytes int = 0
 end
 ```
 
 `page-of` makes the record the first time it sees a path. Then a line is counted in a
 few words. `line` is a part of the input buffer and is gone with the next line, so
-`page-of` keeps a copy of the path:
+`page-of` keeps a copy of the path. `Request` is the pattern from above:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
 # Counts a line of the log; one of another form is reported.
-[*, re:ptr, skip:ptr | line:str] -> [*]
+[*, skip:List(ptr) | line:str] -> [*]
 word add-line
-    let re skip line:str in
-        re line regex_search not if line "weblog: not a log line: %s\n" eprintf ret end
-        skip re line 1 group skipped? if ret end
-        re line 1 group page-of let p:Page in
-            1 p.hits+!
-            re line 3 group parse_int drop p.bytes+!
-            re line 2 group parse_int drop 400 >= if 1 p.errors+! end
+    let skip line:str in
+        line Request.search let r:Request in
+            r 0 == if line "weblog: not a log line: %s\n" eprintf ret end
+            skip r.page@ skipped? if ret end
+            r.page@ page-of let p in
+                1 p.hits+!
+                r.bytes@ parse_int drop p.bytes+!
+                r.status@ parse_int drop 400 >= if 1 p.errors+! end
+            end
         end
     end
 end
 ```
 
-The third group may be `-`. `parse_int` then leaves 0 and the flag 0, and dropping the
-flag gives the 0 we want.
+The bytes may be `-`. `parse_int` then leaves 0 and the flag 0, and dropping the flag gives
+the 0 we want. The paths to skip come from the user, so those patterns are `regex.sl`'s.
 
 ## Code as a value: quotations
 
@@ -441,7 +443,7 @@ makes one, and `qcall` runs it:
 import stdlib.sl
 import lang/quot.sl
 
-[*, ... | q:any] -> [*, ...]
+[*, n:int | q:Quot] -> [* | n:int]
 word twice let q in q qcall q qcall end end
 
 word main
@@ -463,8 +465,9 @@ end
 
 The second quotation takes `step` with it: the names before the `|` are copied into the
 quotation when it is made. In the quotation `step` is that copy: a later change of the word's
-`step` does not reach it. Such a quotation has memory of its own, and `qfree` frees it. A quotation without names has
-nothing to free.
+`step` does not reach it. To work with the local itself, write `q( &step | ... )`: then
+`1 step+!` in the quotation changes the word's `step`. A quotation with names has memory of its
+own, and `qfree` frees it. One without names has nothing to free.
 
 Many words of the standard library take a quotation. In `weblog` one says how to sort,
 and another what to do with each page:
@@ -474,26 +477,25 @@ and another what to do with each page:
 # The page with more hits first; of two alike, the one with the smaller path.
 [*, a:Page | b:Page] -> [* | n:int]
 word by-hits
-    let a:Page b:Page in
+    let a b in
         b.hits@ a.hits@ cmp
-        dup 0 == if drop a Page.name b Page.name strcmp end
+        dup 0 == if drop a.path@ b.path@ strcmp end
     end
 end
 
 # The pages in a new array, the busiest first.
-[*] -> [* | arr:ptr]
+[*] -> [* | own pages:List(Page)]
 word ranked
-    16 da_new
-    pages @ as Map(str Page) foreach nip nip da_push end
+    16 da_new as List(Page)
+    all-pages foreach nip nip da_push end
     q( by-hits ) da_sort_by
 end
 ```
 
 `foreach` runs its body with a key (two cells) and a value on the stack. Below
 them is what was there before, here the array. So `nip nip` throws the key away and
-`da_push` adds the page to the array. `q( by-hits )` is a *quotation*: code in brackets
-that is handed to another word, which runs it when it needs to, here for each two pages
-it compares.
+`da_push` adds the page to the array. `da_sort_by` runs `q( by-hits )` for each two pages it
+compares.
 
 The words of `dyn_arr.sl` and `arr.sl` for this are:
 
@@ -515,7 +517,7 @@ word main
         let threes in
             threes q( dup * ) da_map
             let squares in
-                squares foreach puti 32 putc end cr
+                squares foreach puti ' ' putc end cr
                 0 squares foreach + end puti cr
                 squares da_free
             end
@@ -539,7 +541,7 @@ What a word gives its quotation stands in the word's effect, which `l2 docs da_s
 says
 
 ```text
-warning[warning-stack-effect]: the quotation takes 1 cell and leaves 0, but 'da_filter' calls its `fn` as [*, ... | any] -> [*, ... | bool] (dyn_arr.sl:343)
+error[warning-stack-effect]: the quotation takes 1 cell and leaves 0, but 'da_filter' calls its `fn` as (... x:any -> ... bool)
 ```
 
 In a word of your own that takes a quotation, write the same after the name of the input, and
@@ -561,7 +563,7 @@ import stdlib.sl
 import dyn_arr.sl
 import lang/quot.sl
 
-[*, arr:ptr | limit:int] -> [* | n:int]
+[*, arr:List(int) | limit:int] -> [* | n:int]
 word above
   let arr limit in
     q( limit | drop 0 ) let larger in
@@ -603,7 +605,7 @@ import stdlib.sl
 import dyn_arr.sl
 import lang/quot.sl
 
-[*, arr:ptr | limit:int] -> [* | n:int]
+[*, arr:List(int) | limit:int] -> [* | n:int]
 word above
   let arr limit in
     q( limit | limit > ) let larger in
@@ -615,7 +617,8 @@ word above
 end
 ```
 
-Worth keeping: a quotation that takes a name along has memory of its own, so it has to be freed with `qfree`.
+Worth keeping: a quotation that takes a name along has memory of its own, so it has to be freed
+with `qfree`.
 
 </details>
 
@@ -682,17 +685,17 @@ In `weblog` the patterns to skip are compiled as they are read:
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
 # The regular expressions of a JSON array, compiled; a bad one ends the
 # program.
-[* | list:ptr] -> [* | skip:ptr]
+[* | list:ptr] -> [* | own skip:List(ptr)]
 word patterns
     let list in
         4 da_new
         list json_len for i in
-            list i json_at json_str 0 regex_compile
-            dup 0 == if
-                drop list i json_at json_str regex_error "weblog: bad pattern %s: %s\n" eprintf
-                1 exit
+            list i json_at json_str let pattern:str in
+                pattern 0 regex_compile let re in
+                    re 0 == if pattern regex_error "weblog: bad pattern %s: %s\n" eprintf 1 exit end
+                    re da_push
+                end
             end
-            da_push
         end
     end
 end
@@ -768,8 +771,8 @@ word bill
 end
 ```
 
-Worth keeping: a member that is not there is the node 0, and all JSON words take it. Test at the end,
-not on the way.
+Worth keeping: a member that is not there is the node 0, and all JSON words take it. Test at
+the end, not on the way.
 
 </details>
 
@@ -865,7 +868,7 @@ two numbers are there. What the words leave is new, and has to be freed.
 import stdlib.sl
 import decimal.sl
 
-[* | price:str] -> [* | text:str]
+[* | price:str] -> [* | own text:str]
 word gross
   dec_parse drop "1.23" dec_parse drop
   let price:Dec factor:Dec in
@@ -909,7 +912,7 @@ end
 import stdlib.sl
 import decimal.sl
 
-[* | price:str] -> [* | text:str]
+[* | price:str] -> [* | own text:str]
 word gross
   dec_parse drop "1.23" dec_parse drop
   let price:Dec factor:Dec in
@@ -925,8 +928,8 @@ word gross
 end
 ```
 
-Worth keeping: compute with all the digits, and round once, at the end. Rounding is a decision, so it
-has a name.
+Worth keeping: compute with all the digits, and round once, at the end. Rounding is a decision,
+so it has a name.
 
 </details>
 
@@ -940,9 +943,9 @@ object or array, so the calls follow each other:
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
 [* | p:Page] -> [* | node:ptr]
 word page-json
-    let p:Page in
+    let p in
         json_new_object
-        "path" p Page.name json_new_str json_set
+        "path" p.path@ json_new_str json_set
         "hits" p.hits@ json_new_int json_set
         "errors" p.errors@ json_new_int json_set
         "bytes" p.bytes@ json_new_int json_set
@@ -964,7 +967,7 @@ frees all. `json_to_str` gives the text in one line as a new string, and
 import stdlib.sl
 import json.sl
 
-[*, int | y:int] -> [* | text:str]
+[*, x:int | y:int] -> [* | own text:str]
 word point-json
   let x y in
     json_new_object
@@ -1011,7 +1014,7 @@ end
 import stdlib.sl
 import json.sl
 
-[*, int | y:int] -> [* | text:str]
+[*, x:int | y:int] -> [* | own text:str]
 word point-json
   let x y in
     json_new_object
@@ -1025,7 +1028,8 @@ word point-json
 end
 ```
 
-Worth keeping: a node belongs to what it was put into. One `json_free` of the outermost frees them all.
+Worth keeping: a node belongs to what it was put into. One `json_free` of the outermost frees
+them all.
 
 </details>
 
@@ -1071,8 +1075,8 @@ exit 1
 
 1. Write `dates` (`[* | text:str] -> [* | n:int]`): how many dates such as `2026-12-24`
    are in a text.
-2. Write `count-if` (`[*, arr:any | q:any] -> [* | n:int]`): for how many elements of an array the
-   quotation leaves a true flag.
+2. Write `count-if` (`[*, arr:List(int) | q:Quot] -> [* | n:int]`): for how many elements of an
+   array the quotation leaves a true flag.
 
 ### Solutions
 

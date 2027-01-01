@@ -958,6 +958,20 @@ test "-W unused-import: a file another file of the program needs"
     err "import of 'own.sl'" assert-contains
 end
 
+# What a file has through another one goes with that one's import.
+test "-W unused-import: a file that is needed through the one with the import"
+    "deep.sl" "word deep-one 1 end\n" write-scratch 2drop
+    "middle.sl" "import deep.sl\nword middle-one 2 end\n" write-scratch 2drop
+    "above.sl" "import stdlib.sl\nimport middle.sl\nword main deep-one middle-one + puti 0 end\n" "-W unused-import" check-scratch
+    err "unused-import" assert-not-contains
+end
+
+# The `*` of an effect is not the word `*`.
+test "-W unused-import: an effect is no use of `*`"
+    "times.sl" "import core/core.sl\n[*] -> [*]\nword main end\n" "-W unused-import" check-scratch
+    err "import of 'core/core.sl'" assert-contains
+end
+
 # An :asm body is text: the quotes in its comments open nothing, and what it
 # names is used.
 test "-W unused after an :asm body with a quote in a comment"

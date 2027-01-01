@@ -17,8 +17,8 @@ import ../../lang/short_circuit.sl
 [* | defs:any] -> [*]
 word run
     drop
-    ct-program-imports defined-names kept-files map-new own-files map-new
-    let imports names kept words own reads in
+    ct-program-imports defined-names kept-files map-new own-files
+    let imports names kept words own in
         imports imports-of let edges in
             imports list-length for i in
                 imports i list-get let g in
@@ -30,7 +30,7 @@ word run
                             g "resolved" map-get drop makes-marks? if continue end
                             edges g "resolved" map-get drop reached
                             let files in files words f map-get drop names import-used? files kept any-in? or
-                                or-if edges files names words own reads needed-elsewhere? end
+                                or-if edges files names words own needed-elsewhere? end
                             end not if
                                 "unused-import"
                                 "nothing that the import of '" g "path" map-get drop string-append
@@ -175,17 +175,19 @@ word import-used?
 end
 compile-only
 
-# A file of the program's that reads none of the files names a word they
-# define.  reads: what each file reads, by its path, as found so far.
-[*, edges:any, files:any, names:any, words:any, own:any | reads:any] -> [* | bool]
+# A file of the program's that imports none of the files names a word they
+# define (it may have them through the file with the import).
+[*, edges:any, files:any, names:any, words:any | own:any] -> [* | bool]
 word needed-elsewhere?
-    let edges files names words own reads in
-        own list-length for i in
-            own i list-get let f in
-                reads f map-has? not if reads f edges f reached as-keys map-set drop end
-                files reads f map-get drop any-in? if continue end
-                words f map-has? not if words f f ct-file-words map-set drop end
-                files words f map-get drop names names-one? if 1 ret end
+    let edges files names words own in
+        files as-keys let theirs in
+            own list-length for i in
+                own i list-get let f in
+                    theirs f map-has? if continue end
+                    edges f map-get if as-keys files swap any-in? if continue end else drop end
+                    words f map-has? not if words f f ct-file-words map-set drop end
+                    files words f map-get drop names names-one? if 1 ret end
+                end
             end
         end
         0

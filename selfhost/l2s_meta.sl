@@ -2716,6 +2716,8 @@ word file-words-read
                     let from in py not if m from cur @ body-words-counted end end
                     continue
                 end
+                # (an effect's `[*` is no word)
+                "*" tok= and-if tok @ f File.start@ > and-if tok @ 1 - u8@ '[' == end end if continue end
                 m tok @ tok-len @ token-words-counted
             again
         end

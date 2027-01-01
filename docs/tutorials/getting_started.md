@@ -5,7 +5,9 @@ compiler, learn the stack, write words of your own, and end with a program that 
 its input and prints a table.
 
 Every example is a whole program. Save it to a file, run it with `l2 run FILE`, and it
-prints what is shown below it.
+prints what is shown below it. The parts called "Try it" are exercises: write your program
+in an editor of your own, or type `l2 learn`. That opens one exercise after the other, tells
+as you type whether your program is right, and gives hints.
 
 - [Building the compiler](#building-the-compiler)
 - [Your first program](#your-first-program)
@@ -167,8 +169,9 @@ end
 
 This way of writing the stack is used everywhere in L2. `*` is the rest of the stack,
 the deepest cell comes first, and the top cell comes after the `|`. What a word does is
-written as two of them, before and after: `+` is `[*, a:any | b:any] -> [* | sum:any]`. That is
-its *stack effect*.
+written as two of them, before and after: `+` is `[*, a:int | b:int] -> [* | sum:int]`. It takes
+two cells and leaves one. That is its *stack effect*. The names before the `:` are for the
+reader; what stands after it is the cell's *type*, `int` for a whole number.
 
 ### Try it: one more step
 
@@ -307,10 +310,13 @@ end
 27
 ```
 
-`dup` copies the top cell. A `#` starts a comment, but the comment above a word is
-special: the compiler reads the stack effect in it, and warns when the word, or a call
-of it, does not fit. `:int` says what kind of value a cell is. You can leave the kinds
-out; with them the compiler finds more mistakes. Write the effect of every word.
+`dup` copies the top cell. The line above a word is its effect, and the compiler checks it:
+it is an error when the word leaves something else, or when a call gives it a text where an
+`int` belongs. A name may be left out, as in `[* | int]`, the type may not. Write the effect
+of every word; the compiler warns where one is missing. Only `main` needs none, as it is
+always the same.
+
+A `#` starts a comment, which goes to the end of the line.
 
 A name can have nearly any characters: `even?`, `>celsius` and `str-len` are names. It
 ends at a space, so `2dup*` is one word, not two. A word may use words defined further
@@ -495,13 +501,15 @@ You will use these all the time:
 | Word | Effect | |
 |---|---|---|
 | `dup` | `[* \| a] -> [*, a \| a]` | copy the top |
-| `drop` | `[* \| a:any] -> [*]` | throw the top away |
+| `drop` | `[* \| a] -> [*]` | throw the top away |
 | `swap` | `[*, a \| b] -> [*, b \| a]` | exchange the top two |
 | `over` | `[*, a \| b] -> [*, a, b \| a]` | copy the second |
-| `nip` | `[*, a:any \| b] -> [* \| b]` | throw the second away |
+| `nip` | `[*, a \| b] -> [* \| b]` | throw the second away |
 | `rot` | `[*, a, b \| c] -> [*, b, c \| a]` | bring up the third |
 | `-rot` | `[*, a, b \| c] -> [*, c, a \| b]` | send the top down to third |
 | `2dup`, `2drop`, `2swap` | | the same for two cells, a string for example |
+
+A letter alone, `a`, is a cell of any type: what comes out as `a` is what went in as `a`.
 
 ```l2
 import stdlib.sl
@@ -589,7 +597,8 @@ Worth keeping: `swap -` turns the order of a subtraction round.
 ## Names for values: `let`
 
 `let NAMES in ... end` takes cells off the stack and gives them names, the last name
-to the top cell. In the block a name pushes its value, `NAME!` gives it a new one, `NAME+!` adds to it and `NAME-!` subtracts from it:
+to the top cell. In the block a name pushes its value. `NAME!` gives it a new one, `NAME+!` adds
+to it and `NAME-!` subtracts from it:
 
 ```l2
 import stdlib.sl
@@ -738,7 +747,8 @@ end
 1 3 9 27 81 
 ```
 
-`foreach` goes through a list: the body gets each element.
+`foreach` goes through a list: the body gets each element. `[ 3 1 4 ]` makes a list, and
+`arr_free` gives its memory back:
 
 ```l2
 import stdlib.sl
@@ -789,13 +799,16 @@ world
 1235
 ```
 
-To copy a string use `2dup`, to throw one away `2drop`. Cutting a string makes no copy:
-the result is another address and length into the same bytes.
+To push a string once more use `2dup`, to throw one away `2drop`. Cutting a string makes no
+copy of its bytes: the result is another address and length into the same ones.
+`index_of_byte` tells where a character is, and `parse_int` leaves the number and 1, or 0 on
+top when the text is none.
 
 `let s:str in ... end` takes both cells under one name: `s` pushes the string, `s.len`
 its length and `s.ptr` its address.
 
-Printing many values is easier with `fmt.sl`:
+Printing many values is easier with `fmt.sl`. The values come first, in the order in which the
+text uses them: `%d` is a number, `%s` a string, `%8s` is 8 wide and `\n` ends the line.
 
 ```l2
 import stdlib.sl
@@ -830,10 +843,10 @@ word bump 1 calls+! end
 
 word main
     SLOTS cells alloc let a in
+        defer a SLOTS cells free end
         a 42 !                      # cell 0
         a 1 cells + 7 !             # cell 1
         a @ a 1 cells + @ + puti cr
-        a SLOTS cells free
     end
     bump bump
     calls@ puti cr
@@ -846,13 +859,16 @@ end
 2
 ```
 
-`cells` turns a count of cells into bytes, 8 each. `const` gives a number a name.
-`global` makes a variable for the whole program: `calls@` reads it, and `calls!` writes
-it. Its name alone pushes its address, so `calls @` reads it too. Names of constants and globals follow the
-rule for locals: letters, digits and `_`.
+`cells` turns a count of cells into bytes, 8 each. `defer ... end` keeps its code for later: it
+runs when the block around it is left, here the `let`. Write it right after what it gives back,
+and you cannot forget it.
+
+`const` gives a number a name, of letters, digits and `_` as a local's. `global` makes a
+variable for the whole program: `calls@` reads it, `calls!` writes it and `calls+!` adds to it.
+Its name alone pushes its address, so `calls @` reads it too.
 
 `!` takes the address first and the value on top. The other way round is the most
-common mistake in L2, and the compiler warns about most of them. Nothing stops a
+common mistake in L2, and the compiler finds most of them. Nothing stops a
 program from writing past the end of its memory, though. [Memory](memory.md) shows
 which allocator to use and the tools that find such mistakes.
 
@@ -960,7 +976,7 @@ status 2
 
 `eputs` prints to standard error, and `exit` ends the program with a status.
 
-`bufio.sl` reads the input line by line:
+`bufio.sl` reads the input line by line, and `foreach` goes through the lines:
 
 <!-- file: number.sl -->
 ```l2
@@ -968,13 +984,12 @@ import stdlib.sl
 import bufio.sl
 
 word main
-    0 4096 br_new let input in
-        1 while input br_line do
-            2 pick puti ": " write_buf puts
-            1 +
+    0 4096 br_new 1 let input number in
+        defer input br_free end
+        input foreach
+            number puti ": " write_buf puts
+            1 number+!
         end
-        2drop drop
-        input br_free
     end
     0
 end
@@ -988,6 +1003,40 @@ printf 'one\ntwo\n' | l2 run number.sl
 1: one
 2: two
 ```
+
+The 0 of `0 4096 br_new` is the standard input, and 4096 the size of the buffer.
+
+A word that can fail leaves an *error* on top of its results: 0 when all went well, another
+number when not. `file_read` of `fs.sl` leaves a file's text and an error. Look at it first:
+
+<!-- file: show.sl -->
+```l2
+import stdlib.sl
+import fs.sl
+import str.sl
+
+word main
+    "notes.txt" file_read let text:str err in
+        err if "cannot read notes.txt" eputs 1 ret end
+        defer text str_free end
+        text write_buf
+    end
+    0
+end
+```
+
+```bash
+l2 run show.sl
+echo "buy milk" > notes.txt
+l2 run show.sl
+```
+
+```text
+cannot read notes.txt
+buy milk
+```
+
+`ret` leaves the word at once, here with the exit status 1. [Errors](errors.md) has the rest.
 
 ## Reading the compiler's messages
 
@@ -1058,13 +1107,13 @@ error[parser-definition-unclosed]: unclosed definition at EOF
 1 error(s) emitted
 ```
 
-Warnings do not stop the build, but read them. Here a branch leaves too much, a call
-has too few values, and an address and a number are swapped. `l2 check` compiles
-without writing a program:
+The compiler also tells of code that would do something else than you think. Here a branch
+leaves too much, a call has too few values, and an address and a number are swapped. `l2 check`
+compiles without writing a program:
 
 <!-- file: warnings.sl -->
 ```l2
-# docs:skip-check (deliberate warnings)
+# docs:skip-check (deliberate errors)
 import stdlib.sl
 import lang/gvars.sl
 
@@ -1104,9 +1153,12 @@ error[warning-kinds]: address and value look swapped: '!' takes [addr value], bu
 2 error(s) emitted
 ```
 
-By default nothing is checked while the program *runs*. When it crashes, build it with
-`--crash-handler`: it then says in which word. [Finding bugs](debugging.md) is about
-that.
+What says `error` stops the build. A warning does not: the program is built, but read them,
+most are mistakes too.
+
+By default nothing is checked while the program *runs*. When it crashes, run it with
+`l2 run --crash-handler FILE`: it then says in which word. [Finding bugs](debugging.md) is
+about that.
 
 ### Try it: two mistakes
 
@@ -1192,9 +1244,8 @@ end
 word main
     "    C     F" puts
     0 4096 br_new let input in
-        while input br_line do row end
-        2drop
-        input br_free
+        defer input br_free end
+        input foreach row end
     end
     0
 end
@@ -1212,13 +1263,13 @@ not a number: warm
    37    98
 ```
 
-`br_line` leaves a line and 1, or an empty string and 0 at the end of the input, which
-the `2drop` after the loop throws away. `>fahrenheit` knows nothing of input, and `row`
-nothing of where lines come from: small words that do one thing are easy to try and to
-test.
+`trim` cuts the blanks off both ends, and `eprintf` is `printf` to standard error. `>fahrenheit`
+knows nothing of input, and `row` nothing of where lines come from: small words that do one
+thing are easy to try and to test.
 
 ## Where to go next
 
 Read [Control flow and locals](control_flow.md) and [Strings and text](strings.md)
-next; each builds a program about ten times as large as this one. [The recommended ways](../recommended.md) says on one page what to take for each job. The
-[map of the documentation](../README.md) has the rest.
+next; each builds a larger program than this one. [The recommended ways](../recommended.md)
+says on one page what to take for each job. The [map of the documentation](../README.md) has
+the rest.

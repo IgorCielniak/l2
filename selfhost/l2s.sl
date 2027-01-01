@@ -144,7 +144,12 @@ import l2s_decls.sl
 import l2s_cimport.sl
 
 # Compile-time code: its values, its machine code, match
-import l2s_ct.sl
+import l2s_ct.sl                # compile-time values
+import l2s_ct_body.sl           # compile-time code compiled
+import l2s_ct_native.sl         # compile-time code run by the machine
+import l2s_ct_quote.sl          # quotations, and the text and tokens they give
+import l2s_ct_match.sl          # match, in compile-time code and in programs
+import l2s_ct_frames.sl         # control frames of compile-time code
 import l2s_blockwords.sl
 
 # Rewrites

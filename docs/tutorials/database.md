@@ -4,9 +4,9 @@ This tutorial builds `runs`, a log of the runs you made: where, how far and how 
 in a SQLite database file. You will make tables, write and read rows, find them by an index, and
 change many of them in one step that happens as a whole or not at all.
 
-SQLite is the database in most phones and browsers, and its files are documented. `sqlite/sqlite.sl` reads
-them and `sqlite/write.sl` writes them, both without SQLite's own library. Other programs can use
-the same file, also at the same time.
+SQLite is the database in most phones and browsers, and its files are documented.
+`sqlite/sqlite.sl` reads them and `sqlite/write.sl` writes them, both without SQLite's own
+library. Other programs can use the same file, also at the same time.
 
 The whole program is [examples/tutorials/runs.sl](../../examples/tutorials/runs.sl). It uses strings
 ([strings.md](strings.md)), files ([files.md](files.md)) and `throw` and `catch`
@@ -66,7 +66,8 @@ A name that the table does not have is an error when the program runs. The file 
 
 <!-- exercise: distance -->
 
-`distance` shall leave the sum of the kilometers of all runs. The table is `run`, and its column `km`.
+`distance` shall leave the sum of the kilometers of all runs. The table is `run`, and its column
+`km`.
 
 ```l2 start
 import stdlib.sl
@@ -127,16 +128,16 @@ word distance
 end
 ```
 
-Worth keeping: name only the columns you use. The body then says what it needs, and goes on working when
-the table gets more of them.
+Worth keeping: name only the columns you use. The body then says what it needs, and goes on
+working when the table gets more of them.
 
 </details>
 
 ## One row
 
-A row is found by its rowid, however many there are. `sq_row` is a walk over that one row, or over
-none. `sq-update` changes columns of it, and `sq_delete` takes it out. Both leave 1, or 0 when there is
-no such row:
+A row is found by its rowid, however many there are. `sq_row` is a walk over that one row, or
+over none. `sq-update` changes columns of it, and `sq_delete` takes it out. Both leave 1, or 0
+when there is no such row:
 
 ```l2
 import stdlib.sl
@@ -185,9 +186,9 @@ The columns that `sq-update` does not name stay as they are.
 
 <!-- exercise: visit -->
 
-The table `page` counts how often each page was seen, in its column `seen`. `visit` shall add 1 to the
-row with that id, and leave the new count, or 0 when there is no such page. There is only the
-comment yet.
+The table `page` counts how often each page was seen, in its column `seen`. `visit` shall add 1
+to the row with that id, and leave the new count, or 0 when there is no such page. There is only
+the comment yet.
 
 ```l2 start
 import stdlib.sl
@@ -221,10 +222,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. Read the row first: `db "page" id sq_row sq-each seen:int in ... end`. When there is no row, the body
-   does not run.
-2. In the body `db "page" id sq-update seen:int in seen 1 + end drop` writes. A result that is 0 before
-   the loop and is set in the body is right in both cases.
+1. Read the row first: `db "page" id sq_row sq-each seen:int in ... end`. When there is no row,
+   the body does not run.
+2. In the body `db "page" id sq-update seen:int in seen 1 + end drop` writes. A result that is 0
+   before the loop and is set in the body is right in both cases.
 
 </details>
 
@@ -247,7 +248,8 @@ word visit
 end
 ```
 
-Worth keeping: a walk over no rows is no error. What the word leaves then has to be decided before it.
+Worth keeping: a walk over no rows is no error. What the word leaves then has to be decided
+before it.
 
 </details>
 
@@ -299,8 +301,8 @@ river
 | `db "by_age" 7 sq_where_int` | the same for a number |
 
 `run_route` has the routes in order, and for the same route the minutes. So the first row that
-`sq_where_text` gives is the fastest. `sq_reverse` turns any walk round. An index makes writing slower
-and the file larger: have one for what you look for often.
+`sq_where_text` gives is the fastest. `sq_reverse` turns any walk round. An index makes writing
+slower and the file larger: have one for what you look for often.
 
 ### Try it: the best time
 
@@ -344,10 +346,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `db "run_route" route sq_where_text` gives the runs on the route, the fastest first. You need only
-   the first of them.
-2. `ret` in the body of `sq-each` leaves the word, and the walk is ended properly. After the loop comes
-   the case without a run.
+1. `db "run_route" route sq_where_text` gives the runs on the route, the fastest first. You need
+   only the first of them.
+2. `ret` in the body of `sq-each` leaves the word, and the walk is ended properly. After the
+   loop comes the case without a run.
 
 </details>
 
@@ -374,9 +376,9 @@ not a loop.
 
 ## All or nothing: transactions
 
-`runs FILE rename park forest` changes many rows. What if the program is stopped in the middle, or the
-power fails? Half of the runs would have the old name. A *transaction* prevents that. All changes
-between `sq-transaction` and its `end` are in the file together, or none of them:
+`runs FILE rename park forest` changes many rows. What if the program is stopped in the middle,
+or the power fails? Half of the runs would have the old name. A *transaction* prevents that. All
+changes between `sq-transaction` and its `end` are in the file together, or none of them:
 
 ```l2
 import stdlib.sl
@@ -418,21 +420,21 @@ park
 river
 ```
 
-The update had worked, but the transaction was left by an error, so it was undone. `break` or `ret` out
-of the block keeps the changes.
+The update had worked, but the transaction was left by an error, so it was undone. `break` or
+`ret` out of the block keeps the changes.
 
 A write outside of a transaction is one of its own. It waits until the disk has it, which takes
-some milliseconds. So transactions also make a program fast: a thousand rows in one take hardly longer
-than a single row.
+some milliseconds. So transactions also make a program fast: a thousand rows in one take hardly
+longer than a single row.
 
 ### Try it: from one account to another
 
 <!-- exercise: transfer -->
 
-`transfer` shall move an amount from one account to another, and leave 1. The table does not know that
-an account cannot be below 0, so you have to look: when there is not enough, throw an error with
-`throw_msg`. The two updates are there. What is missing is that they belong together, and the test for
-too little money.
+`transfer` shall move an amount from one account to another, and leave 1. The table does not
+know that an account cannot be below 0, so you have to look: when there is not enough, throw an
+error with `throw_msg`. The two updates are there. What is missing is that they belong together,
+and the test for too little money.
 
 ```l2 start
 import stdlib.sl
@@ -521,16 +523,181 @@ word transfer
 end
 ```
 
-Worth keeping: in a transaction you may write first and check after. When the check fails, throw, and
-nothing has happened.
+Worth keeping: in a transaction you may write first and check after. When the check fails,
+throw, and nothing has happened.
+
+</details>
+
+## A table made from a struct
+
+So far the names of the columns were texts, and a wrong one is found when the program runs.
+`sqlite/tables.sl` makes the table from a struct, and a word from each query. The compiler then
+checks the names and the types:
+
+```l2
+import stdlib.sl
+import fmt.sl
+import fs.sl
+import arena.sl
+import lang/fill.sl
+import sqlite/tables.sl
+
+struct Run
+  field id int = 0
+  field route str
+  field km float
+  field minutes int
+end
+
+table runs of Run
+  index route minutes
+end
+
+query runs-on(route:str) -> List(Run)
+  SELECT * FROM runs WHERE route = {route} ORDER BY minutes
+end
+
+query renamed(old:str, new:str) -> int
+  UPDATE runs SET route = {new} WHERE route = {old}
+end
+
+query total() -> float
+  SELECT sum(km) FROM runs
+end
+
+word main
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
+    path sq_create let db in
+      defer db sq_close end
+      db tables_ready
+      arena-scope
+        db runs.new Run{ route: "park" km: 5.2 minutes: 31 } runs.add drop
+        db runs.new Run{ route: "river" km: 10.0 minutes: 58 } runs.add drop
+        db runs.new Run{ route: "park" km: 5.2 minutes: 29 } runs.add drop
+        db "park" runs-on foreach let run in run.minutes@ puti cr end end
+        db "park" "forest" renamed puti " renamed" puts
+        db total "%.1f km\n" printf
+      end
+    end
+    path unlink ignore
+    path str_free
+  end
+  0
+end
+```
+
+```output
+29
+31
+2 renamed
+20.4 km
+```
+
+- `table runs of Run` gives a column to each field. `id` is the key. `index route minutes` is the
+  index from above, and `tables_ready` makes what the file does not have yet.
+- `runs.new` is a struct for a row, `runs.add` puts it into the file and leaves its `id`. There
+  are `runs.get`, `runs.save` and `runs.delete` too.
+- A `query` is a statement of SQL, the language of databases. `{route}` is a value, and never read
+  as a part of the statement, whatever a user typed. What stands after `->` is what the word
+  leaves: a list of rows, one row, or one value.
+- The rows and their texts live in the `arena-scope` ([memory.md](memory.md)), so nothing has to
+  be freed.
+
+Write `SET rout = {new}`, and the compiler says `Run has no field rout`. This is the way for a
+program that has its own tables. The words from before are for a file whose tables you do not
+know, and for the cases where you want to say how the rows are read.
+
+### Try it: the thick books
+
+<!-- exercise: thick -->
+
+`thick` shall give the books with more than `least` pages, the one with the most pages first. Now
+it gives all of them, in any order. Only the statement is to be changed.
+
+```l2 start
+import stdlib.sl
+import arena.sl
+import lang/fill.sl
+import sqlite/tables.sl
+
+struct Book
+  field id int = 0
+  field title str
+  field pages int
+end
+
+table books of Book end
+
+query thick(least:int) -> List(Book)
+  SELECT * FROM books
+end
+```
+
+```l2 tests
+import test.sl
+import fs.sl
+
+test "the thick ones, the thickest first"
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
+    path sq_create let db in
+      db tables_ready
+      arena-scope
+        db books.new Book{ title: "Poems" pages: 60 } books.add drop
+        db books.new Book{ title: "The sea" pages: 410 } books.add drop
+        db books.new Book{ title: "A long war" pages: 1200 } books.add drop
+        db 400 thick let found in
+          found da_len 2 assert=
+          found 0 da_get as Book let b in b.title@ "A long war" assert-str= end
+        end
+        db 2000 thick da_len 0 assert=
+      end
+      db sq_close
+    end
+    path unlink ignore path str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `WHERE pages > {least}` after the name of the table keeps only some rows.
+2. `ORDER BY pages` is from few to many, and `DESC` after it turns that round.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import arena.sl
+import lang/fill.sl
+import sqlite/tables.sl
+
+struct Book
+  field id int = 0
+  field title str
+  field pages int
+end
+
+table books of Book end
+
+query thick(least:int) -> List(Book)
+  SELECT * FROM books WHERE pages > {least} ORDER BY pages DESC
+end
+```
+
+Worth keeping: say in the query which rows you want and in which order. The program needs no loop
+for it.
 
 </details>
 
 ## When it does not work
 
-Nearly every word of these libraries can fail: the disk is full, the file is damaged, another program
-is writing. So they throw. `err_msg` says which file and what is wrong, and `err_code` is a number with
-a name:
+Nearly every word of these libraries can fail: the disk is full, the file is damaged, another
+program is writing. So they throw. `err_msg` says which file and what is wrong, and `err_code`
+is a number with a name:
 
 | Code | When |
 |---|---|
@@ -592,8 +759,8 @@ word rename-route
 end
 ```
 
-While a walk or a transaction is open, other programs have to wait before they can write. Do not leave
-one open while your program waits for a user.
+While a walk or a transaction is open, other programs have to wait before they can write. Do not
+leave one open while your program waits for a user.
 
 ## The whole program
 
@@ -641,8 +808,9 @@ If you have the program `sqlite3`, `sqlite3 my.db "select * from run"` shows the
 
 1. Write `clear-short` (`[*, db:Sqlite | km:float] -> [* | n:int]`): it deletes all runs that are
    shorter, in one transaction, and leaves how many.
-2. Write `count-of` (`[*, db:Sqlite | route:str] -> [* | n:int]`) with `sq_count`, which tells how many
-   rows a walk has. The walk has to be freed with `sq_rows_free`, as no `sq-each` does it.
+2. Write `count-of` (`[*, db:Sqlite | route:str] -> [* | n:int]`) with `sq_count`, which tells
+   how many rows a walk has. The walk has to be freed with `sq_rows_free`, as no `sq-each` does
+   it.
 
 ### Solutions
 
@@ -699,7 +867,7 @@ end
 
 ## Next steps
 
-- [The reference](../reference/stdlib.md#sqlite-files-sqlitesqlitesl) has the rest: keys of several values,
-  tables `WITHOUT ROWID`, locks, what is refused, and how fast it is.
+- [The reference](../reference/stdlib.md#sqlite-files-sqlitesqlitesl) has the rest: keys of
+  several values, tables `WITHOUT ROWID`, locks, what is refused, and how fast it is.
 - [examples/dbview.sl](../../examples/dbview.sl) shows what is in any SQLite file.
 - [Files and processes](files.md): when a text file is enough.

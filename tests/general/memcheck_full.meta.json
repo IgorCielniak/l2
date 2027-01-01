@@ -1,5 +1,5 @@
 {
   "description": "--check-memory=full: a read past a block's end, a write after its free and a read before its start, each reported at the access; exit 1",
-  "compile_args": ["-W", "no-memory", "--check-memory=full"],
+  "compile_args": ["-W", "no-memory", "-W", "no-suspicious", "--check-memory=full"],
   "expected_exit": 1
 }

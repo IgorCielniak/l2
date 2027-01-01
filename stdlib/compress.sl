@@ -50,10 +50,13 @@ end
 # tables of 1024 numbers of 16 bits, the literal/length code's (5560) and the
 # distance code's (7608): for the next 10 bits the symbol they start with
 # times 16, plus its length, or 0 when it is longer (or none).  Last [9656],
-# how many bytes the output may have.
+# how many bytes the output may have, and [9664] another such state that keeps the
+# fixed codes, the same in all data (its first cell says whether they are made yet),
+# or 0: they are made for each block.
 
-const __INF_SIZE 9664
+const __INF_SIZE 9672
 const __INF_MOST 9656
+const __INF_FIXED 9664
 const __ANY_SIZE 0x3fffffffffffffff
 const __INF_LTAB 5560
 const __INF_DTAB 7608
@@ -198,19 +201,19 @@ word __inf_decode
     end
 end
 
-# Decodes a block's symbols with the codes in s: 1 at its end, 0 for an error,
-# 2 when the output needs more room (at least 300 bytes).
+# Decodes a block's symbols with the codes in h (s, or a state that only keeps codes):
+# 1 at its end, 0 for an error, 2 when the output needs more room (at least 300 bytes).
 # (bits holds the n bits read, the first one lowest, and maybe some of the
 # input after them, which are read again; p and end_ are the input's place
 # and end, out the output's, limit the last one a symbol may start at.)
-[* | s:ptr] -> [* | r:int]
+[*, s:ptr | h:ptr] -> [* | r:int]
 word __inf_run
-    dup 24 + @ over 32 + @
+    swap dup 24 + @ over 32 + @
     2 pick @ 3 pick 16 + @ +
     3 pick @ 4 pick 8 + @ +
     4 pick 40 + @ dup @ over 8 + @ + swap dup @ swap 16 + @ + 300 -
     0 0 0 0 0
-    let s bits n p end_ out limit sym k len from r in
+    let h s bits n p end_ out limit sym k len from r in
         begin
             out limit > if 2 r! break end
             n 48 < if
@@ -229,11 +232,11 @@ word __inf_run
                 end
             end
             # a literal or a length
-            s 5560 + bits 1023 band 2 * + u16@ sym!
+            h 5560 + bits 1023 band 2 * + u16@ sym!
             sym 15 band k!
             sym 4 shr sym!
             k 0 == if
-                s 64 + bits n __inf_long k! sym!
+                h 64 + bits n __inf_long k! sym!
                 k 0 == if break end
             end
             n k - n!
@@ -258,11 +261,11 @@ word __inf_run
                 bits k shr bits!
             end
             # its distance
-            s 7608 + bits 1023 band 2 * + u16@ sym!
+            h 7608 + bits 1023 band 2 * + u16@ sym!
             sym 15 band k!
             sym 4 shr sym!
             k 0 == if
-                s 2496 + bits n 0 max __inf_long k! sym!
+                h 2496 + bits n 0 max __inf_long k! sym!
                 k 0 == if break end
             end
             n k - n!
@@ -309,14 +312,21 @@ word __inf_run
 end
 wrapping
 
-# Decodes a block's symbols up to its end, with the codes built in s.
-[* | s:ptr] -> [* | ok:bool]
+# The two tables for the codes built in h.
+[* | h:ptr] -> [*]
+word __inf_tables
+    let h in
+        h __INF_LCOUNT + h __INF_LSYM + h __INF_LTAB + __inf_table
+        h __INF_DCOUNT + h __INF_DSYM + h __INF_DTAB + __inf_table
+    end
+end
+
+# Decodes a block's symbols up to its end, with the codes and tables in h.
+[*, s:ptr | h:ptr] -> [* | ok:bool]
 word __inf_codes
-    let s in
-        s __INF_LCOUNT + s __INF_LSYM + s __INF_LTAB + __inf_table
-        s __INF_DCOUNT + s __INF_DSYM + s __INF_DTAB + __inf_table
+    let s h in
         begin
-            s __inf_run
+            s h __inf_run
             dup 2 != if ret end
             drop
             s 40 + @ strbuf_len s __INF_MOST + @ > if 0 ret end
@@ -325,10 +335,10 @@ word __inf_codes
     end
 end
 
-# A block with the fixed codes.
-[* | s:ptr] -> [* | ok:bool]
-word __inf_fixed
-    let s in
+# The fixed codes and their tables, made in h (s lends the room to do it).
+[*, s:ptr | h:ptr] -> [*]
+word __inf_make_fixed
+    let s h in
         s __INF_LENS +
         let lens in
             288 for j in
@@ -338,11 +348,21 @@ word __inf_fixed
                 else 8 end
                 swap cells lens + swap !
             end
-            s s __INF_LCOUNT + s __INF_LSYM + lens 288 __inf_build drop
+            s h __INF_LCOUNT + h __INF_LSYM + lens 288 __inf_build drop
             30 for j in j cells lens + 5 ! end
-            s s __INF_DCOUNT + s __INF_DSYM + lens 30 __inf_build drop
+            s h __INF_DCOUNT + h __INF_DSYM + lens 30 __inf_build drop
         end
-        s __inf_codes
+        h __inf_tables
+    end
+end
+
+# A block with the fixed codes.
+[* | s:ptr] -> [* | ok:bool]
+word __inf_fixed
+    dup __INF_FIXED + @ let s h in
+        h 0 == if s s __inf_make_fixed s s __inf_codes ret end
+        h @ 0 == if s h __inf_make_fixed h 1 ! end
+        s h __inf_codes
     end
 end
 
@@ -408,12 +428,14 @@ word __inf_dynamic
             s __INF_LCOUNT + nlen __inf_check not if 0 ret end
             s s __INF_DCOUNT + s __INF_DSYM + lens nlen cells + ndist __inf_build
             s __INF_DCOUNT + ndist __inf_check not if 0 ret end
-            s __inf_codes
+            s __inf_tables
+            s s __inf_codes
         end
     end
 end
 
-# A block stored as it is.
+# A block stored as it is.  (When it has more bytes than the output may have, or than the
+# input has, those there are are in the output: one is enough to tell that it is too long.)
 [* | s:ptr] -> [* | ok:bool]
 word __inf_stored
     let s in
@@ -424,8 +446,10 @@ word __inf_stored
             p u16@ p 2 + u16@ 65535 bxor != if 0 ret end
             p u16@
             let n in
-                s 16 + @ 4 + n + s 8 + @ > if 0 ret end
-                s 40 + @ p 4 + n strbuf_append drop
+                s 16 + @ 4 + n + s 8 + @ > if s 8 + @ s 16 + @ - 4 - else n end
+                s __INF_MOST + @ 1 + s 40 + @ strbuf_len - min 0 max
+                s 40 + @ p 4 + 2 pick strbuf_append drop
+                n != if 0 ret end
                 s 16 + n 4 + +!
             end
             1
@@ -518,6 +542,87 @@ word zlib_decompress
             a used 2 + + be32@ oa on adler32 != if oa on str_free 0 0 0 ret end
             oa on 1
         end
+    end
+end
+
+# A decoder of zlib data that is used again and again: where many small pieces are read, most
+# of the time would go into making one.  _unzlib_free frees it.
+const __UNZ_BUF 19344           # (two states, then the output as a strbuf has it)
+const _UNZLIB_ROOM 608          # so many bytes more than the data the output has to have room for
+
+[*] -> [* | own d:ptr]
+word _unzlib_new
+    __UNZ_BUF 32 + halloc let d in
+        d __UNZ_BUF 32 + memzero
+        d __INF_FIXED + d __INF_SIZE + !
+        d 40 + d __UNZ_BUF + !
+        d
+    end
+end
+
+[* | own d:ptr] -> [*]
+word _unzlib_free hfree end
+
+# The decoder set to the data, its output to most bytes at out: 0 when that is no zlib data.
+[*, d:ptr, addr:ptr, len:int, out:ptr | most:int] -> [* | ok:bool]
+word __unz_start
+    let d a n out most in
+        n 2 < if 0 ret end
+        a u8@ a 1 + u8@ let cmf flg in
+            cmf 15 band 8 != cmf 4 shr 7 > or
+            cmf 8 shl flg + 31 % 0 != or flg 32 band or if 0 ret end
+        end
+        d a 2 + ! d 8 + n 2 - ! d 16 + 0 ! d 24 + 0 ! d 32 + 0 ! d 48 + 0 !
+        d __INF_MOST + most !
+        d __UNZ_BUF + let b in b out ! b 8 + 0 ! b 16 + most _UNZLIB_ROOM + ! end
+        1
+    end
+end
+
+# The blocks decoded: whether all went well up to the last one's end.
+[* | d:ptr] -> [* | ok:bool]
+word __unz_blocks
+    let d in
+        begin
+            d 1 __inf_bits d 2 __inf_bits let last type in
+                type 0 == if d __inf_stored
+                elif type 1 == if d __inf_fixed
+                elif type 2 == if d __inf_dynamic
+                else 0 end
+                d 48 + @ not and
+                d __UNZ_BUF + 8 + @ d __INF_MOST + @ <= and
+                not if 0 ret end
+                last if 1 ret end
+            end
+        again
+    end
+end
+
+# zlib data that starts at addr and ends somewhere in the len bytes, decoded to out, which
+# has room for size + _UNZLIB_ROOM bytes: how many bytes it took.  Not ok when it does not
+# stand for size bytes exactly, is malformed or fails its check.
+[*, d:ptr, addr:ptr, len:int, out:ptr | size:int] -> [*, used:int | ok:bool]
+word _unzlib
+    let d a n out size in
+        d a n out size __unz_start not if 0 0 ret end
+        d __unz_blocks not if 0 0 ret end
+        d __UNZ_BUF + 8 + @ size != if 0 0 ret end
+        d 16 + @ 2 + let used in
+            used 4 + n > if 0 0 ret end
+            a used + be32@ out size adler32 != if 0 0 ret end
+            used 4 + 1
+        end
+    end
+end
+
+# The first bytes of such data, at most size (out has room for _UNZLIB_ROOM more): how many
+# there are.  The rest of it is not looked at, so it may be cut off.
+[*, d:ptr, addr:ptr, len:int, out:ptr | size:int] -> [* | got:int]
+word _unzlib_first
+    let d a n out size in
+        d a n out size __unz_start not if 0 ret end
+        d __unz_blocks drop
+        d __UNZ_BUF + 8 + @ size min
     end
 end
 

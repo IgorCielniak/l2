@@ -43,11 +43,11 @@ struct Finding
     field fix str               # a command, or what to do; "": nothing
 end
 
-global g_found                  # the findings (a dyn_arr)
+global g_found:List(Finding)    # the findings
 global g_section                # the section of the next ones
 global g_section_n
-global g_texts                  # texts and lists that go with the section (see kept)
-global g_lists
+global g_texts:List(ptr)        # texts and lists that go with the section (see kept)
+global g_lists:List(ptr)
 global g_home                   # the home folder, "" when it is not known
 global g_home_n
 global g_root                   # the tree this program belongs to
@@ -57,7 +57,7 @@ global g_l2s                    # its compiler
 global g_l2s_n
 global g_version                # what that says it is
 global g_version_n
-global g_reader                 # of /proc
+global g_reader:ProcReader      # of /proc
 global g_uid
 
 # ---------------------------------------------------------------------------
@@ -69,21 +69,21 @@ global g_uid
 [* | name:str] -> [*]
 word section
     g_section_n! g_section!
-    g_texts @ if g_texts @ da_len for i in g_texts @ i da_get hfree end g_texts @ da_free end
-    g_lists @ if g_lists @ da_len for i in g_lists @ i da_get strlist_free end g_lists @ da_free end
+    g_texts@ if g_texts@ da_len for i in g_texts@ i da_get hfree end g_texts@ da_free end
+    g_lists@ if g_lists@ da_len for i in g_lists@ i da_get strlist_free end g_lists@ da_free end
     64 da_new g_texts! 16 da_new g_lists!
 end
 
 # A new text that lives as long as the section, and not longer (one with nothing in
 # it may be a literal).
 [* | text:str] -> [* | text:str]
-word kept dup if over g_texts @ swap da_push g_texts! end end
+word kept dup if over g_texts@ swap da_push g_texts! end end
 
 [*, a:str | b:str] -> [* | text:str]
 word cat str_cat kept end
 
 [* | text:str] -> [* | list:ptr]
-word split-kept split_ws g_lists @ over da_push g_lists! end
+word split-kept split_ws g_lists@ over da_push g_lists! end
 
 [*, name:str, state:State, text:str | fix:str] -> [*]
 word found
@@ -91,7 +91,7 @@ word found
         Finding.size halloc as Finding let f:Finding in
             g_section @ g_section_n @ f.section!
             name str_copy f.name! state f.state! text str_copy f.text! fix str_copy f.fix!
-            g_found @ f da_push g_found!
+            g_found@ f da_push g_found!
         end
     end
 end
@@ -705,7 +705,7 @@ word trial-text
     end
 end
 
-global g_trials                 # those that run (a dyn_arr; 0: none), and their folder
+global g_trials:List(Trial)     # those that run (0: none), and their folder
 global g_trials_dir
 global g_trials_dirn
 
@@ -731,7 +731,7 @@ end
 [*] -> [*]
 word check-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
-    g_trials @ g_trials_dir @ g_trials_dirn @ let l dir:str in
+    g_trials@ g_trials_dir @ g_trials_dirn @ let l dir:str in
         l 0 == if "a program" State.wrong "no folder can be made for it in " temp-dir tilde cat "" found ret end
         l da_len for i in
             l i da_get let t:Trial in
@@ -1070,13 +1070,13 @@ end
 [*] -> [*]
 word check-processes
     0 256 da_new let n pids in
-        g_reader @ pids proc_pids pids!
+        g_reader@ pids proc_pids pids!
         TOOLS " l2 l2s find" str_cat split_ws let names in
             pids da_len for i in
                 pids i da_get let pid in
                     pid getpid == if continue end
                     pid "/proc/%d/status" sprintf kept let p:str in
-                        g_reader @ p proc_text not if 2drop continue end
+                        g_reader@ p proc_text not if 2drop continue end
                         let s:str in
                             s "Name" proc_status str_copy kept s "PPid" proc_status parse_int drop s "Uid" proc_status parse_int drop s "State" proc_status str_copy kept
                             let name:str parent uid state:str in
@@ -1107,14 +1107,14 @@ end
 [* | pid:Pid] -> [* | bool]
 word reaper?
     "/proc/%d/comm" sprintf let p:str in
-        "systemd init tini dumb-init docker-init catatonit" split_ws g_reader @ p proc_text drop trim strlist_contains?
+        "systemd init tini dumb-init docker-init catatonit" split_ws g_reader@ p proc_text drop trim strlist_contains?
     end
 end
 
 # The program that l2 find built, not find(1).
 [* | pid:Pid] -> [* | bool]
 word find-program?
-    "/proc/%d/exe" sprintf let p:str in g_reader @ p proc_link if "/l2/find/" contains? else 2drop 0 end end
+    "/proc/%d/exe" sprintf let p:str in g_reader@ p proc_link if "/l2/find/" contains? else 2drop 0 end end
 end
 
 # Whether a server's socket is still where its clients look: its number is in
@@ -1125,7 +1125,7 @@ word mux-reachable?
         "/proc/net/unix" file_read if 2drop 1 ret end
         lines let l in
             pid "/proc/%d/fd/3" sprintf let p:str in
-                g_reader @ p proc_link not if 2drop 1 ret end
+                g_reader@ p proc_link not if 2drop 1 ret end
                 "socket:[" "" replace "]" "" replace let inode:str in
                     l strlist_len for i in
                         l i strlist_get split-kept let w in
@@ -1148,7 +1148,7 @@ end
 [* | state:State] -> [* | n:int]
 word count-of
     0 let state n in
-        g_found @ as List(Finding) foreach let f:Finding in f.state@ state == if 1 n+! end end end
+        g_found@ foreach let f in f.state@ state == if 1 n+! end end end
         n
     end
 end
@@ -1172,7 +1172,7 @@ end
 word print-text
     1 as Fd isatty "NO_COLOR" getenv nip nip not and "" let colour last:str in
         "l2 doctor: " g_version_n @ if g_version @ g_version_n @ else "L2" end str_cat puts
-        g_found @ as List(Finding) foreach let f:Finding in
+        g_found@ foreach let f in
             f.section@ last streq not if f.section@ last! "" puts last puts end
             "  " write_buf
             f.state@ match
@@ -1201,7 +1201,7 @@ word print-json
         "wrong" State.wrong count-of json_new_int json_set
         "notes" State.note count-of json_new_int json_set
         json_new_array let a in
-            g_found @ as List(Finding) foreach let f:Finding in
+            g_found@ foreach let f in
                 a json_new_object
                 "section" f.section@ json_new_str json_set
                 "name" f.name@ json_new_str json_set

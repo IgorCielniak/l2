@@ -170,9 +170,12 @@ word __hw_number ' ' str_cut drop 2swap parse_int drop end
 
 const __HW_TICKETS 80
 
-# What the processes of a round share: a file in memory with HttpServer's tickets and board.
+# What the processes of a round share: a file in memory with HttpServer's tickets, board and
+# numbers; so large is it.
+[* | count:int] -> [* | size:int]
+word __hw_shared_size 8 _HTTP_NUMBERS + * __HW_TICKETS + end
 [*, file:Fd | count:int] -> [* | p:int]
-word __hw_shared let file:Fd count in 0 as ptr __HW_TICKETS count 8 * + 3 MAP_SHARED file 0 syscall.mmap as int end end
+word __hw_shared let file:Fd count in 0 as ptr count __hw_shared_size 3 MAP_SHARED file 0 syscall.mmap as int end end
 
 # Takes the one that was handed over: "FILE SLOT COUNT".
 [*, s:HttpServer | said:str] -> [*]
@@ -180,8 +183,13 @@ word __hw_take_shared
     let s:HttpServer said:str in
         said __hw_number as Fd let file:Fd in
             __hw_number s.slot! __hw_number s.board_n! 2drop
+            # (the one that watches may be an older program, that shares less)
+            file 0 2 syscall.lseek s.board_n@ __hw_shared_size < if file close ignore ret end
             file s.board_n@ __hw_shared let p in
-                p 0 > if p as ptr s.tickets!  p __HW_TICKETS + as ptr s.board!  s.board@ s.slot@ 8 * + 0 ! end
+                p 0 > if p as ptr s.tickets!  p __HW_TICKETS + as ptr s.board!  s.board@ s.slot@ 8 * + 0 !
+                    s.board@ s.board_n@ 8 * + s.numbers!
+                    s.counts@ if s.numbers@ s.slot@ _HTTP_NUMBERS * + s.counts@ call end
+                end
             end
             file close ignore
         end
@@ -447,7 +455,7 @@ end
 [* | m:__Master] -> [*]
 word __hw_share
     let m:__Master in
-        __HW_TICKETS m.count@ 8 * + let size in
+        m.count@ __hw_shared_size let size in
             m.file@ 0 >= if m.shared@ size syscall.munmap drop m.file@ close ignore end
             -1 as Fd m.file!
             "l2-web\0" drop 1 syscall.memfd_create let file in      # (MFD_CLOEXEC)

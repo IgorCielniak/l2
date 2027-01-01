@@ -2197,6 +2197,32 @@ and a client that is just sending still gets its answer. A worker that crashes i
 New connections go to the workers that have fewer. A client that comes back over TLS goes on with its
 session, whichever worker takes it.
 
+### A log and numbers
+
+`web/server_log.sl` writes a line for each answer, in the format that other servers use and programs
+for logs read, and counts:
+
+```
+import web/server_log.sl
+
+s "access.log" http_log_to let log in 50000000 log.most! end
+s http_count
+```
+
+```
+192.0.2.7 - - [01/Jan/2027:10:00:00 +0000] "GET /a HTTP/2.0" 200 5120 "-" "Mozilla/5.0" 0.002104
+```
+
+| Word | Effect | |
+|---|---|---|
+| `http_log_to` | `[*, s:HttpServer \| path:str] -> [* \| log:HttpLog]` | a line for each answer. Fields of the log: `most`, the bytes after which the file becomes `access.log.1` (10 MB); `kept`, how many old ones stay (5); `query`, whether what follows a `?` is written (0: it may be a secret) |
+| `http_count` | `[* \| s:HttpServer] -> [*]` | counts the answers, for the two below |
+| `http_numbers` | `[*] -> [* \| own n:HttpNumbers]` | of all processes together: `answers`, `sent` (bytes), `open` (connections), `longest_ns`, `by_class` (how many with a status from 200 on, from 300 on, ...). Free it with `hfree` |
+| `http_took_us` | `[*, n:HttpNumbers \| percent:int] -> [* \| us:int]` | so many percent of the answers took no longer |
+| `http_numbers_text` | `[* \| sb:ptr] -> [* \| sb:ptr]` | adds them as Prometheus reads them. The program decides who may see that |
+
+What a client sends cannot make a line of its own: a byte that is no plain character is written as `\x22`.
+
 ## Pages and routes (`web/html.sl`, `web/routes.sl`)
 
 `page NAME(VALUE:TYPE, ...)` of web/html.sl makes a word of an HTML text; `routes NAME` of web/routes.sl

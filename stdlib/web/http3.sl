@@ -1683,7 +1683,7 @@ end
 [* | s:HttpServer] -> [*]
 word http3_serve
     __h3_request_words __h3_words let w:HttpCarrier in
-        &__h3_send w.send!  &__h3_read w.read!  &__h3_cut w.cut!  &__h3_cut w.late!
+        &__h3_send w.send!  &__h3_read w.read!  &__h3_cut w.cut!  &__h3_cut w.late!  "HTTP/3.0" w.version!
     end
     __h3_conn_words __h3_words let w:HttpCarrier in
         &__h3_late w.late!  &__h3_stop w.stop!

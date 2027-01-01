@@ -1,0 +1,10 @@
+{
+  "description": "web/server_log.sl: the lines of an access log, hostile bytes in them, old files, numbers of several processes",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  },
+  "native_only": true
+}

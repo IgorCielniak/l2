@@ -1,0 +1,6 @@
+TAP version 13
+ok 1 - http log/a line for each answer
+ok 2 - http log/what follows the '?', when it is wanted
+ok 3 - http log/a file that is long enough becomes the old one
+ok 4 - http log/the numbers of all processes
+1..4

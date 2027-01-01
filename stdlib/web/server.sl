@@ -104,6 +104,7 @@ struct HttpCarrier
     field cut ptr(HttpConn -> )                     # ends it, called by another task
     field late ptr(HttpConn -> )                    # its time is up
     field stop ptr(HttpConn -> )                    # the server is to end
+    field version str                               # "HTTP/2.0", for a log
 end
 
 struct HttpListener
@@ -155,6 +156,8 @@ struct HttpServer
     field board ptr             # and in memory all of them see: how many connections each has
     field board_n i64           # (-1: that one does not run), so that they share new ones
     field slot i64              # which one this process is
+    field numbers ptr           # there too: _HTTP_NUMBERS bytes of each process, for
+    field counts ptr(ptr -> )   # server_log.sl, whose word takes those of this one
     # the server's own
     field conns HttpConn*
     field open i64
@@ -244,6 +247,8 @@ const _HTTP_CARRIED 16375
 const __HTTP_TURN_BYTES 1048576
 # Room behind a head, for the bytes of a body.
 const _HTTP_BEHIND 4096
+# What a process counts has so much room in the memory that all of them see.
+const _HTTP_NUMBERS 1024
 
 # ---------------------------------------------------------------------------
 #  Setting up

@@ -974,7 +974,7 @@ end
 [* | s:HttpServer] -> [*]
 word http2_serve
     __h2_request_words __h2_words let w:HttpCarrier in
-        &__h2_send w.send!  &__h2_read w.read!  &__h2_cut w.cut!
+        &__h2_send w.send!  &__h2_read w.read!  &__h2_cut w.cut!  "HTTP/2.0" w.version!
     end
     __h2_conn_words __h2_words let w:HttpCarrier in
         &__h2_late w.late!  &__h2_stop w.stop!

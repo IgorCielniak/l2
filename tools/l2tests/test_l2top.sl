@@ -162,7 +162,7 @@ test "texts that are cut anywhere, or are no such text"
 end
 
 # The machine that top_open read.
-[*, t:Top|0, err:Err] -> [* | t:Top]
+[*, t:Top|0 | err:Err] -> [* | t:Top]
 word opened
     0 assert=
     let t:Top in t 0 == if "nothing was read" fail-test end t end

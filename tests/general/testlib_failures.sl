@@ -38,6 +38,9 @@ test "loops"
     begin again
 end
 
+# (the compiler does not check a test that has what before-each leaves)
+before-each end
+
 test "leaves values"
     1 2
 end

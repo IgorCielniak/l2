@@ -319,7 +319,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `open` is a `dyn_arr` with an index for each open `[`. At a `[` add one:
+1. `open` is a list with an index for each open `[`. At a `[` add one:
    `open code code_len da_push open!`, and then `code Op.jz 0 add_op`. The 0 is filled in later.
 2. `da_pop` leaves the array and the last element; `nip` drops the array.
 3. In `close_loop`, `code code_len` is the index the `]` will have. `da_set_at` takes the array, the

@@ -21,8 +21,8 @@ word usage
 l2 fuzz --same OLD NEW [FILE] [OPTIONS]   inputs for which NEW does not do what OLD does
 l2 fuzz --laws [FILE] [OPTIONS]           whether the program's laws hold (law.sl)
 
-The values come from the kinds in the word's effect
-(`#parse_port [* | s:str] -> [*, port:int | ok:bool]`).  A failure is a crash,
+The values come from the types in the word's effect
+(`[* | s:str] -> [*, port:int | ok:bool]`).  A failure is a crash,
 a wrong stack effect, memory used wrongly, a hang, the program's end.  FILE is
 the project (project.sl) when there is none.
 

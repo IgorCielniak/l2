@@ -153,7 +153,7 @@
  "ct-modifier-word": "1\n",
  "ct-op-emit": "9\n",
  "ct-optimizer-set-steps": "2ir_licm\n",
- "ct-optimizer-steps": "ir_rotate_loops\n1\n",
+ "ct-optimizer-steps": "ir_loop_recursion\n1\n",
  "ct-output-append-bss": "1\n",
  "ct-output-append-data": "1\n",
  "ct-output-append-text-preamble": "1\n",

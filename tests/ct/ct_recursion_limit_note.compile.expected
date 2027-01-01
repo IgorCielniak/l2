@@ -1,4 +1,4 @@
-[warn] redefining word foo (priority 0)
+[warn] redefining word foo (priority 0) at ct_recursion_limit_note.sl:6
 error[ct-recursion-limit]: compile-time recursion is too deep: 1000 nested calls, the last of 'foo' (--ct-max-depth raises the limit)
   --> ct_recursion_limit_note.sl:6:10
     |

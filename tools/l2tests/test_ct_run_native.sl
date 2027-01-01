@@ -207,11 +207,11 @@ test "--leak-check leaves out libc's mappings"
     out "mmap leak check passed: leaked_regions=0 leaked_bytes=0 mmap_calls=0" assert-contains
 end
 
-# open-file (opens /etc/hostname) and pipe-ends (a pipe's two ends).
+# open-file (opens /dev/null, which is everywhere) and pipe-ends (a pipe's two ends).
 [*] -> [*, addr:ptr | len:int]
 word fd-prelude
     "import stdlib/stdlib.sl\nimport stdlib/core/linux.sl
-word open-file \"/etc/hostname\" drop 0 0 syscall.open end
+word open-file \"/dev/null\" drop 0 0 syscall.open end
 word pipe-ends 16 alloc dup syscall.pipe drop dup @ 4294967295 band swap dup 4 + @ 4294967295 band swap 16 free end
 "
 end

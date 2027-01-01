@@ -29,7 +29,7 @@ global touched          # the new and changed files, a string list
 sized_global digest 64
 
 # Ends the program with "changed: PATH: why" and status 2.
-[*, path:ptr, path_len:int | err:Err] -> [*]
+[*, path:str | err:Err] -> [*]
 word fatal
   strerror "changed: %s: %s\n" eprintf
   2 exit
@@ -37,7 +37,7 @@ end
 noreturn
 
 # Fills the map old; a missing snapshot is an empty one.
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word load-snapshot
   let path:str in
     path file_read
@@ -45,26 +45,24 @@ word load-snapshot
       err ENOENT neg == if ret end
       err if path err fatal end
       # (the text stays: the map's hashes are views of it)
-      text lines foreach
-        let line:str in
-          line.len 66 > if old @ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
-        end
-      end
+      text lines foreach let line:str in
+        line.len 66 > if old@ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
+      end end
     end
   end
 end
 
 # Prints the path with what happened to it, and keeps the path.
-[*, path:ptr, path_len:int, what:ptr | what_len:int] -> [*]
+[*, path:str | what:str] -> [*]
 word tell
   let path:str what:str in
     what path "%-8s %s\n" printf
-    touched @ path str_copy strlist_push touched!
+    touched@ path str_copy strlist_push touched!
   end
 end
 
 # Compares the file's hash with the snapshot's and adds it to the new one.
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word check-file
   let path:str in
     path file_read
@@ -73,21 +71,21 @@ word check-file
       text digest sha256_hex 2drop
       text str_free
     end
-    old @ path smap_find
+    old@ path smap_find
     let hash known in
       known if
         hash 64 digest 64 streq not if path "changed" tell end
-        old @ path smap_remove 2drop
+        old@ path smap_remove 2drop
       else
         path "new" tell
       end
     end
-    now @ digest 64 strbuf_append "  " strbuf_append path strbuf_append "\n" strbuf_append now!
+    now@ digest 64 strbuf_append "  " strbuf_append path strbuf_append "\n" strbuf_append now!
   end
 end
 
 # One entry of the walk: only plain files count.
-[*, path:ptr, path_len:int | type:any] -> [*]
+[*, path:str | type:int] -> [*]
 word visit
   DT_REG == if check-file else 2drop end
 end
@@ -95,7 +93,7 @@ end
 # What is left in old is gone from the directory.
 [*] -> [*]
 word deleted
-  strlist_new old @ as Map(str str) foreach drop strlist_push end
+  strlist_new old@ as Map(str str) foreach drop strlist_push end
   strlist_sort foreach "deleted" "%-8s " printf puts end
 end
 
@@ -103,12 +101,12 @@ end
 [* | ap:ptr] -> [* | code:int]
 word run-command
   let ap in
-    ap ap_pos_len 2 < touched @ strlist_len 0 == or if 0 ret end
+    ap ap_pos_len 2 < touched@ strlist_len 0 == or if 0 ret end
     ap 1 ap_pos cmd_new
     let cmd in
       defer cmd cmd_free end
       ap ap_pos_len 2 - for i in cmd ap i 2 + ap_pos cmd_arg drop end
-      touched @ as List(str) foreach cmd -rot cmd_arg drop end
+      touched@ as List(str) foreach cmd -rot cmd_arg drop end
       cmd cmd_run
     end
   end
@@ -147,7 +145,7 @@ word main
         code 0 != if "changed: the command failed" eputs code ret end
       end
       ap "dry-run" ap_flag? not if
-        snapshot now @ strbuf_str file_write_atomic
+        snapshot now@ strbuf_str file_write_atomic
         let err in err if snapshot err fatal end end
       end
     end

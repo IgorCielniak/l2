@@ -53,18 +53,20 @@ Each of these words leaves an error on top: 0 when it worked. Here a program tha
 write its file ends with `die`, and what may go wrong at the end without harm is dropped
 with `ignore`.
 
-`temp_file` makes a new, empty file: the text you give it and a few random characters are its name. It
-leaves the path, a new string, the open file, which is closed here at once, and the error.
+`temp_file` makes a new, empty file: the text you give it and a few random characters are its
+name. It leaves the path, a new string, the open file, which is closed here at once, and the
+error. In the table, `str` is a string's two cells, and `own` says that you free it with
+`str_free`:
 
 | Word | Effect |
 |---|---|
-| `file_read` | `[*, path:ptr \| path_len:int] -> [*, own addr:ptr, len:int \| err:Err]`: a new string |
-| `file_write`, `file_append` | `[*, path:ptr, path_len:int, data:ptr \| data_len:int] -> [* \| err:Err]`: all of the data, or an error |
+| `file_read` | `[* \| path:str] -> [*, own text:str \| err:Err]` |
+| `file_write`, `file_append` | `[*, path:str \| data:str] -> [* \| err:Err]`: all of the data, or an error |
 | `file_write_atomic` | the same. The file has its old or its new contents at any moment, never a part |
-| `copy_file`, `rename` | `[*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| err:Err]` |
-| `exists?`, `is_file?`, `is_dir?` | `[*, path:ptr \| path_len:int] -> [* \| bool]` |
-| `file_size`, `file_mtime` | `[*, path:ptr \| path_len:int] -> [*, n:int \| err:Err]` |
-| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[*, path:ptr \| path_len:int] -> [* \| err:Err]` |
+| `copy_file`, `rename` | `[*, from:str \| to:str] -> [* \| err:Err]` |
+| `exists?`, `is_file?`, `is_dir?` | `[* \| path:str] -> [* \| bool]` |
+| `file_size`, `file_mtime` | `[* \| path:str] -> [*, n:int \| err:Err]` |
+| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[* \| path:str] -> [* \| err:Err]` |
 
 `changed` writes its snapshot with `file_write_atomic`. If the program is stopped in the
 middle, the old snapshot is still whole.
@@ -81,7 +83,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-[* | path:str] -> [* | text:str]
+[* | path:str] -> [* | own text:str]
 word settings
   # your code goes here
 end
@@ -121,23 +123,22 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-[* | path:str] -> [* | text:str]
+[* | path:str] -> [* | own text:str]
 word settings
   file_read if 2drop "none" str_copy end
 end
 ```
 
-Worth keeping: a result that is sometimes a new string and sometimes not cannot be freed safely. Copy
-the other one too.
+Worth keeping: a result that is sometimes a new string and sometimes not cannot be freed safely.
+Copy the other one too.
 
 </details>
 
 ## Line by line
 
-A file that is large, or that never ends, is better read in pieces. Open it with
-`open_file` and put a reader of `bufio.sl` on the descriptor. `br_line`
-(`[* | br:any] -> [*, addr:ptr, len:int | ok:bool]`) gives the next line. The line is a view that is valid
-until the next read:
+A file that is large, or that never ends, is better read in pieces. Open it with `open_file`
+and put a reader of `bufio.sl` on the descriptor. `br_line` (`[* | br] -> [*, line:str | ok:bool]`)
+gives the next line. The line is a view that is valid until the next one is read:
 
 ```l2
 import stdlib.sl
@@ -146,15 +147,12 @@ import bufio.sl
 import errno.sl
 
 # The number of lines.
-[*, path:ptr | path_len:int] -> [*, n:int | err:Err]
+[* | path:str] -> [*, n:int | err:Err]
 word count-lines
   O_RDONLY 0 open_file ?ret
-  dup 4096 br_new
-  0
-  let fd reader n in
+  dup 4096 br_new 0 let fd reader n in
     defer reader br_free fd close ignore end
-    while reader br_line do 2drop 1 n+! end
-    2drop
+    while reader br_line do 2drop 1 n+! end 2drop
     n
   end
   0
@@ -185,8 +183,13 @@ end
 No such file or directory
 ```
 
-`open_file` is `[*, path:ptr, path_len:int, flags:int | mode:int] -> [*, fd:Fd | err:Err]`. To write, the flags are
-`O_WRONLY O_CREAT bor O_TRUNC bor` and the mode is the new file's permissions, such as
+When the file cannot be opened, `?ret` leaves the word with the error, and nothing else has to
+be done. The 0 at the end is the error when all went well. At the end of the file `br_line`
+leaves an empty line and 0, so `2drop` follows the loop. A `reader foreach` does all this
+itself, but the compiler cannot count its cells, and a word with `?ret` needs that.
+
+`open_file` is `[*, path:str, flags:int | mode:int] -> [*, fd:Fd | err:Err]`. To write, the
+flags are `O_WRONLY O_CREAT bor O_TRUNC bor` and the mode is the new file's permissions, such as
 `0o644`. Descriptor 0 is standard input: `0 4096 br_new` reads it.
 
 ### Try it: the longest line
@@ -265,8 +268,8 @@ word longest
 end
 ```
 
-Worth keeping: after `while reader br_line do ... end` two cells are left of the line that did not come.
-`2drop` takes them.
+Worth keeping: after `while reader br_line do ... end` two cells are left of the line that did
+not come. `2drop` takes them.
 
 </details>
 
@@ -322,8 +325,8 @@ sums, parts that are there only sometimes.
 <!-- exercise: box -->
 
 A `.box` file begins with the text `BOX1`. Then come the width and the height, 16 bits each, the
-highest byte first, and a title. `area` gets the bytes and shall leave width times height, or -1 when it is no
-such file.
+highest byte first, and a title. `area` gets the bytes and shall leave width times height, or -1
+when it is no such file.
 
 ```l2 start
 import stdlib.sl
@@ -334,7 +337,7 @@ format Box big
   field title str8
 end
 
-[*, data:ptr | len:int] -> [* | n:int]
+[* | data:str] -> [* | n:int]
 word area
   Box.parse let b:Box in
     0
@@ -387,7 +390,7 @@ format Box big
   field title str8
 end
 
-[*, data:ptr | len:int] -> [* | n:int]
+[* | data:str] -> [* | n:int]
 word area
   Box.parse let b:Box in
     b 0 == if -1 ret end
@@ -450,7 +453,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-[*, path:str | ext:str] -> [* | new:str]
+[*, path:str | ext:str] -> [* | own new:str]
 ```
 
 ```l2 tests
@@ -493,7 +496,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-[*, path:str | ext:str] -> [* | new:str]
+[*, path:str | ext:str] -> [* | own new:str]
 word with-ext
   let path:str ext:str in
     path path_dir path path_stem path_join let p:str in
@@ -510,17 +513,18 @@ Worth keeping: the parts of a path are views. `path_join` makes a new string, an
 
 ## Walking a tree
 
-`listdir` (`[*, path:ptr | path_len:int] -> [*, dl:ptr | err:Err]`) lists one directory. `walk`
-(`[*, path:ptr, path_len:int | fn:any] -> [* | err:Err]`) goes through everything below it. It calls a
-quotation with each path and its type, `DT_REG` for a plain file and `DT_DIR` for a
-directory:
+`listdir` (`[* | path:str] -> [*, own dl:ptr | err:Err]`) lists one directory. `walk`
+(`[*, path:str | fn:any] -> [* | err:Err]`) goes through everything below it. `fn` is a
+quotation, code in `q( ... )` that `walk` runs for each entry
+([data.md](data.md#code-as-a-value-quotations)). It is given the path and the type, `DT_REG` for
+a plain file and `DT_DIR` for a directory:
 
 ```l2
 import stdlib.sl
 import fs.sl
 import strbuf.sl
 
-[*, path:ptr, path_len:int | type:any] -> [*]
+[*, path:str | type:int] -> [*]
 word show
   DT_DIR == if write_buf "/" puts else puts end
 end
@@ -556,7 +560,7 @@ its SHA-256 sum (`hash.sl`) and compares it with the one in the map `old`:
 ```l2
 # docs:skip-check (a part of examples/tutorials/changed.sl)
 # Compares the file's hash with the snapshot's and adds it to the new one.
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word check-file
   let path:str in
     path file_read
@@ -565,16 +569,16 @@ word check-file
       text digest sha256_hex 2drop
       text str_free
     end
-    old @ path smap_find
+    old@ path smap_find
     let hash known in
       known if
         hash 64 digest 64 streq not if path "changed" tell end
-        old @ path smap_remove 2drop
+        old@ path smap_remove 2drop
       else
         path "new" tell
       end
     end
-    now @ digest 64 strbuf_append "  " strbuf_append path strbuf_append "\n" strbuf_append now!
+    now@ digest 64 strbuf_append "  " strbuf_append path strbuf_append "\n" strbuf_append now!
   end
 end
 ```
@@ -662,8 +666,8 @@ Worth keeping: what a quotation is to collect can wait on the stack, below what 
 
 ## The command line
 
-`arg` (`[* | n:int] -> [*, addr:ptr | len:int]`) gives one argument, and `argc` their number; argument 0 is
-the program. For options there is `argparse.sl`. You declare them, and it parses, checks and
+`arg` (`[* | n:int] -> [* | text:str]`) gives one argument, and `argc` their number; argument 0
+is the program. For options there is `argparse.sl`. You declare them, and it parses, checks and
 writes the help:
 
 ```l2
@@ -711,8 +715,8 @@ changed: error: missing argument dir
 exit 2
 ```
 
-Afterwards you ask for the values. `ap_flag?` is `[*, ap:ptr, name:ptr | name_len:int] -> [* | bool]`,
-and `ap_get_or` is `[*, ap:ptr, name:ptr, name_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]`:
+Afterwards you ask for the values: `ap_flag?` whether a flag was there, `ap_get` for a text and
+whether it was given, `ap_get_or` for a text or a default, and `ap_get_int` for a number:
 
 <!-- file: shout.sl -->
 
@@ -766,7 +770,7 @@ word main
   "no-such-program" cmd_new dup cmd_run puti cr cmd_free
 
   "echo" cmd_new "two words" cmd_arg
-  dup cmd_output                      # [* | cmd:ptr] -> [*, addr:ptr, len:int | code:int]
+  dup cmd_output                      # what it printed, and the exit code
   let text:str code in
     code puti ": " write_buf text write_buf
     text str_free
@@ -789,7 +793,9 @@ the shell. Never build such a line from text that comes from outside.
 
 A command can have more: `cmd_env` sets a variable of its environment, `cmd_cwd` its
 directory, `cmd_stdin` gives it input, and `cmd_timeout` stops it after some milliseconds.
-`cmd_capture` returns its stdout and its stderr.
+`cmd_capture` returns its stdout and its stderr. A program you do not trust can be locked in
+with `sandbox.sl`: it sees only the files you show it, and no network
+([reference](../reference/stdlib.md)).
 
 `changed` runs the command after `--` with the new and changed files as its last arguments:
 
@@ -799,12 +805,12 @@ directory, `cmd_stdin` gives it input, and `cmd_timeout` stops it after some mil
 [* | ap:ptr] -> [* | code:int]
 word run-command
   let ap in
-    ap ap_pos_len 2 < touched @ strlist_len 0 == or if 0 ret end
+    ap ap_pos_len 2 < touched@ strlist_len 0 == or if 0 ret end
     ap 1 ap_pos cmd_new
     let cmd in
       defer cmd cmd_free end
       ap ap_pos_len 2 - for i in cmd ap i 2 + ap_pos cmd_arg drop end
-      touched @ as List(str) foreach cmd -rot cmd_arg drop end
+      touched@ as List(str) foreach cmd -rot cmd_arg drop end
       cmd cmd_run
     end
   end
@@ -824,7 +830,7 @@ import stdlib.sl
 import str.sl
 import process.sl
 
-[*, program:str | arg:str] -> [* | line:str]
+[*, program:str | arg:str] -> [* | own line:str]
 word said
   let program:str arg:str in
     program cmd_new arg cmd_arg let cmd in
@@ -873,7 +879,7 @@ import stdlib.sl
 import str.sl
 import process.sl
 
-[*, program:str | arg:str] -> [* | line:str]
+[*, program:str | arg:str] -> [* | own line:str]
 word said
   let program:str arg:str in
     program cmd_new arg cmd_arg let cmd in
@@ -961,8 +967,8 @@ new      site/new.txt
 ### Solutions
 
 1. The total is a global, because `walk` calls the quotation with only the path and the type
-on top. (It could also stay on the stack, below them.) A file that is gone before it was measured
-counts as 0: `ignore` drops the error, and the size under it is 0.
+on top. (It could also stay on the stack, below them.) A file that is gone before it was
+measured counts as 0: `ignore` drops the error, and the size under it is 0.
 
 <!-- file: du.sl -->
 
@@ -973,7 +979,7 @@ import lang/gvars.sl
 
 global total
 
-[*, path:ptr, path_len:int | type:any] -> [*]
+[*, path:str | type:int] -> [*]
 word add-size
   DT_REG == if file_size ignore total+! else 2drop end
 end
@@ -981,7 +987,7 @@ end
 word main
   argc 2 < if "usage: du DIR" eputs 2 ret end
   1 arg q( add-size ) walk if "cannot read the directory" eputs 1 ret end
-  total @ puti cr
+  total@ puti cr
   0
 end
 ```
@@ -1003,7 +1009,7 @@ l2 run du.sl one
 # docs:skip-check (an addition to examples/tutorials/changed.sl)
 "quiet" 'q' "print nothing" ap_flag              # in options
 ap "quiet" ap_flag? quiet!                       # in main
-quiet @ not if what path "%-8s %s\n" printf end   # in tell
+quiet@ not if what path "%-8s %s\n" printf end   # in tell
 ```
 
 3.:
@@ -1015,7 +1021,7 @@ import stdlib.sl
 import bufio.sl
 import process.sl
 
-[*, addr:ptr | len:int] -> [* | code:int]
+[* | line:str] -> [* | code:int]
 word echo-line
   let line:str in
     "echo" cmd_new "line:" cmd_arg line cmd_arg
@@ -1024,13 +1030,9 @@ word echo-line
 end
 
 word main
-  0 4096 br_new
-  let reader in
+  0 4096 br_new let reader in
     defer reader br_free end
-    while reader br_line do
-      echo-line dup 0 != if ret end drop
-    end
-    2drop
+    reader foreach echo-line dup 0 != if ret end drop end
   end
   0
 end

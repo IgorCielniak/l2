@@ -103,35 +103,35 @@ enum WtUse
     plus        # NAME V +!
 end
 
-global wt_rule                  # which rule runs: 0 with, 1 upto, 2 range, 3 add, 4 containers
-global wt_blocks:List(WtBlock)  # all blocks of the text
-global wt_open:List(WtBlock)    # those open
-global wt_names:List(WtName)    # all names
-global wt_scope:List(WtName)    # those in scope
-global wt_floor                 # where the names seen here start in wt_scope
-global wt_of                    # per token: the name it is (0: none)
-global wt_dot                   # the name before its dot
-global wt_puts                  # the let name it stores in (NAME!)
-global wt_use                   # what is done there (a WtUse)
-global wt_with                  # the token of the store it goes with
-global wt_n                     # how many tokens
-global wt_base                  # where the text being read starts in the file
-global wt_part                  # 1: a string's text
-global wt_whole                 # 1: it has definitions or an end
-global wt_all:Map(str int)      # the words' effects, of all files: NAME -> in << 8 | out, -1: two have the name
-global wt_mine:Map(str int)     # of the file being migrated
-global wt_files                 # each file's (a da of smaps, 0: none)
-global wt_trails:List(int)      # the comments after code: their offsets in the file
-global wt_given                 # the names the loops got: block, name, its length each
-global wt_deep                  # per byte: how much less deep the line that starts there gets
-global is_els                   # the elements of the chain being read (address and length each)
-global is_keep:List(str)        # the texts of the ranges in it
-global is_first                 # its first token
-global is_wide                  # how many tokens its value is
-global is_took                  # 1: it takes the value
-global is_made                  # 1: the file has a chain written anew
-global wt_old                   # 1: the text read is from before let: a quotation's copy is an address
-global wt_texts:List(int)       # the strings of the text read: offset, length each
+global wt_rule                      # which rule runs: 0 with, 1 upto, 2 range, 3 add, 4 containers
+global wt_blocks:List(WtBlock)      # all blocks of the text
+global wt_open:List(WtBlock)        # those open
+global wt_names:List(WtName)        # all names
+global wt_scope:List(WtName)        # those in scope
+global wt_floor                     # where the names seen here start in wt_scope
+global wt_of                        # per token: the name it is (0: none)
+global wt_dot                       # the name before its dot
+global wt_puts                      # the let name it stores in (NAME!)
+global wt_use                       # what is done there (a WtUse)
+global wt_with                      # the token of the store it goes with
+global wt_n                         # how many tokens
+global wt_base                      # where the text being read starts in the file
+global wt_part                      # 1: a string's text
+global wt_whole                     # 1: it has definitions or an end
+global wt_all:Map(str int)          # the words' effects, of all files: NAME -> in << 8 | out, -1: two have the name
+global wt_mine:Map(str int)         # of the file being migrated
+global wt_files:List(Map(str int))  # each file's (0: none)
+global wt_trails:List(int)          # the comments after code: their offsets in the file
+global wt_given                     # the names the loops got: block, name, its length each
+global wt_deep                      # per byte: how much less deep the line that starts there gets
+global is_els                       # the elements of the chain being read (address and length each)
+global is_keep:List(str)            # the texts of the ranges in it
+global is_first                     # its first token
+global is_wide                      # how many tokens its value is
+global is_took                      # 1: it takes the value
+global is_made                      # 1: the file has a chain written anew
+global wt_old                       # 1: the text read is from before let: a quotation's copy is an address
+global wt_texts:List(int)           # the strings of the text read: offset, length each
 
 const WT_WHY_END "no end found for this block: write it by hand"
 const WT_WHY_TEMPLATE "a backtick quotation in the block uses one of its names: write it by hand"
@@ -1433,7 +1433,7 @@ word is-file
     end
     not if ret end
     lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
-    wt_files @ cur_i @ da_get wt_mine!
+    wt_files@ cur_i @ da_get wt_mine!
     wt-scan 32 da_new is_els! strlist_new is_keep!
     0 while dup wt_n @ < do
         is_els @ da_clear is_els!
@@ -2197,7 +2197,7 @@ word wt-read
                         end
                     end
                     drop
-                    on 0 > if wt_files @ k map da_set_at else map smap_free end
+                    on 0 > if wt_files@ k map da_set_at else map smap_free end
                     o on str_free
                 end
                 names smap_free
@@ -2212,7 +2212,7 @@ end
 # one is needed.
 [*] -> [*]
 word wt-prepare
-    wt_files @ if ret end
+    wt_files@ if ret end
     4096 smap_new wt_all! in_reals@ strlist_len let n in
         n zeros wt_files!
         1 o_optional! choose-l2s not if ret end
@@ -2266,7 +2266,7 @@ word wt-file
     cur-text wt-has-one? not if ret end
     o_rules@ strlist_len 0 > wt_old!
     lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
-    wt_files @ cur_i @ da_get wt_mine! 32 da_new wt_trails!
+    wt_files@ cur_i @ da_get wt_mine! 32 da_new wt_trails!
     cur_path @ cur_path_n @ ".sl" ends_with? if
         cur_text @ cur_text_n @ 0 0 wt-text
         # (the text's tokens again: the edits' lines are told from them)

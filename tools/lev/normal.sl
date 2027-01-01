@@ -855,7 +855,7 @@ word c-q
     g_macro @ if
         # (the q that ends it is not part of it)
         g_macro_keys@ dup da_len 0 > if da_pop drop end drop
-        g_macros @ g_macro @ da_get da_clear g_macro_keys@ da_data g_macro_keys@ da_len da_extend g_macros @ g_macro @ rot da_set_at
+        g_macros@ g_macro @ da_get da_clear g_macro_keys@ da_data g_macro_keys@ da_len da_extend g_macros@ g_macro @ rot da_set_at
         0 g_macro!
         ret
     end
@@ -872,7 +872,7 @@ word play-char
     dup 64 == if drop g_last_macro @ else reg-index end
     dup 1 < over 26 > or if drop "no such macro" say-err ret end
     dup g_last_macro!
-    g_macros @ swap da_get da_clone
+    g_macros@ swap da_get da_clone
     count1 0 g_count!
     # (one inside another: as deep as 100; an error, or a motion that
     # could not move, stops them all)

@@ -70,19 +70,19 @@ global m_copts_n
 global m_verbose
 
 # The suites, by index:
-global m_names:List(str)   # their names
-global m_cmds              # their commands (a string list each)
-global m_pre:List(int)     # 1 for a build that runs first, alone
-global m_state:List(int)   # 0 waiting, 1 running, 2 done
+global m_names:List(str)       # their names
+global m_cmds:List(List(str))  # their commands
+global m_pre:List(int)         # 1 for a build that runs first, alone
+global m_state:List(int)       # 0 waiting, 1 running, 2 done
 global m_pid:List(Pid)
-global m_start:List(int)   # monotonic_ns when it started
-global m_ns:List(int)      # how long it ran
-global m_code:List(int)    # its exit code
-global m_err:List(Err)     # why it could not start, else 0
-global m_late:List(int)    # 1 when it ran past the time limit and was killed
-global m_out:List(ptr)     # its output (a string), and its length
+global m_start:List(int)       # monotonic_ns when it started
+global m_ns:List(int)          # how long it ran
+global m_code:List(int)        # its exit code
+global m_err:List(Err)         # why it could not start, else 0
+global m_late:List(int)        # 1 when it ran past the time limit and was killed
+global m_out:List(ptr)         # its output (a string), and its length
 global m_out_n:List(int)
-global m_commit:List(ptr)  # a tiered suite's commit to record when it passes (a string), else 0
+global m_commit:List(ptr)      # a tiered suite's commit to record when it passes (a string), else 0
 
 global m_env       # an L2_ variable that changes what is tested (a string), or 0
 global m_nasm      # the PATH with the nasm cache first (a string), or 0
@@ -120,7 +120,7 @@ end
 word add-suite
     let na nn cmd pre in
         m_names@ na nn strlist_push m_names!
-        m_cmds @ cmd da_push m_cmds!
+        m_cmds@ cmd da_push m_cmds!
         m_pre@ pre da_push m_pre!
     end
 end
@@ -279,11 +279,11 @@ word corpus? L2TEST strlist_contains? end
 # Each corpus suite's command with --build-dir and its directory.
 [*] -> [*]
 word add-build-dirs
-    m_cmds @ da_len for i in
-        m_cmds @ i da_get
+    m_cmds@ da_len for i in
+        m_cmds@ i da_get
         dup corpus? if
             "--build-dir" strlist_push i build-dir strlist_push
-            m_cmds @ i rot da_set_at
+            m_cmds@ i rot da_set_at
         else
             drop
         end
@@ -295,7 +295,7 @@ end
 word only
     let texts in
         texts strlist_len 0 == if ret end
-        m_names@ m_cmds @ m_pre@
+        m_names@ m_cmds@ m_pre@
         strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
         let names cmds pres in
             names strlist_len for i in
@@ -466,7 +466,7 @@ word record
     let i in
         i m_names@ i strlist_get record-as
         # (with test_own_asm its largest objects, when it had them)
-        m_names@ i strlist_get OWN_ASM_SUITE streq and-if m_cmds @ i da_get NO_LARGE strlist_contains? not end if i LARGE_OBJECTS record-as end
+        m_names@ i strlist_get OWN_ASM_SUITE streq and-if m_cmds@ i da_get NO_LARGE strlist_contains? not end if i LARGE_OBJECTS record-as end
     end
 end
 
@@ -550,7 +550,7 @@ end
 # objects, and the corpus what does not use a changed file.
 [*] -> [*]
 word only-changed
-    m_names@ m_cmds @ m_pre@
+    m_names@ m_cmds@ m_pre@
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
     let names cmds pres in
         names strlist_len for i in
@@ -725,7 +725,7 @@ word start
             drop
             la ln str_free
         end
-        m_cmds @ i da_get
+        m_cmds@ i da_get
         let fd sl in
             sl 0 strlist_get cmd_new
             sl strlist_len for j in
@@ -1095,7 +1095,7 @@ end
 word list-all
     m_names@ strlist_len for i in
         256 strbuf_new m_names@ i strlist_get strbuf_append ":" strbuf_append
-        m_cmds @ i da_get
+        m_cmds@ i da_get
         let sl in
             sl strlist_len for j in
                 j swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted

@@ -180,8 +180,8 @@ end
 # go, and the text S (2 cells) comes there; with B = A it only comes, before
 # A.  Of an edit whose tokens are gone already nothing is done.
 
-global __changes          # those of the pass being made (a dyn_arr)
-global __texts:List(str)  # the texts made for them
+global __changes:List(List(any))  # those of the pass being made
+global __texts:List(str)          # the texts made for them
 
 [*, c:ptr, a:int, b:int | s:str] -> [* | c:ptr]
 word __edit let c a b s:str in c a da_push b da_push s.ptr da_push s.len da_push end end
@@ -193,7 +193,7 @@ word __own 2dup __texts@ -rot strlist_push __texts! end
 # One more change to try (none without edits).
 [* | c:ptr] -> [*]
 word __change
-    let c in c da_len if __changes @ c da_push __changes! else c da_free end end
+    let c in c da_len if __changes@ c da_push __changes! else c da_free end end
 end
 
 # The tokens from A to before B gone.
@@ -419,13 +419,13 @@ word __tell __r@ let r in r.shown@ if r.shown@ qcall end end end
 # still holds.
 [*] -> [*]
 word __try_all
-    __changes @ da_len 0 let n k in
+    __changes@ da_len 0 let n k in
         0 __gone!
         begin
             # (as many as may run)
             while k n < and-if __tries@ da_len __r@ Reducer.jobs@ < __over? not and end do
                 __alive@ da_clone __put @ da_clone let alive put in
-                    __changes @ k da_get alive put __apply if
+                    __changes@ k da_get alive put __apply if
                         alive put __render let s:str in
                             s __measure __size @ >= if s str_free
                             else
@@ -449,7 +449,7 @@ word __try_all
                 __tries@ 0 da_get let t in
                     t.holds@ -1 == if break end
                     t.holds@ if
-                        __changes @ t.at@ da_get __alive@ __put @ __apply drop
+                        __changes@ t.at@ da_get __alive@ __put @ __apply drop
                         __once @ if n else t.at@ 1 + end k! 1 __gone! 1 __any!
                         __r@ let r in r.text@ str_free t.text@ str_copy r.text! end
                         t.text@ __measure __size!
@@ -469,7 +469,7 @@ end
 # and one by one at last.
 [*] -> [*]
 word __groups
-    __changes @ let one in
+    __changes@ let one in
         one da_len let n in
             n 2 < if ret end
             n 2 * da_new n let all g in
@@ -526,7 +526,7 @@ end
 [*] -> [*]
 word __do
     __over? not if __tell __try_all else 0 __gone! end
-    __changes @ let l in l da_len for i in l i da_get da_free end l da_free end
+    __changes@ let l in l da_len for i in l i da_get da_free end l da_free end
     __gone @ if __read end
     __texts@ let l in l strlist_len for i in l i strlist_get str_free end l strlist_free end
 end
@@ -1037,7 +1037,7 @@ word __p_comments
                     end
                 end
             end
-            __changes @ 0 c da_insert __changes!
+            __changes@ 0 c da_insert __changes!
         end
         __do
     end
@@ -1298,7 +1298,7 @@ word __p_locals
                     else 2drop end
                 end
             end
-            __changes @ 0 all da_insert __changes!
+            __changes@ 0 all da_insert __changes!
             seen strlist_free
         end
     end
@@ -2041,7 +2041,7 @@ word __p_names
                     end
                 end
             end
-            __changes @ 0 all da_insert __changes!
+            __changes@ 0 all da_insert __changes!
         end
         names strlist_free
     end

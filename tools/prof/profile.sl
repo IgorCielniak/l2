@@ -36,30 +36,30 @@ const __LP_MAGIC_LINES 0x0300464f5250324c
 # returns to code outside it), and the walk's stops.
 const __LP_COMPLETE 0
 
-global __lp_out                 # the report (a strbuf)
-global __lp_names:List(str)     # each name (copies); a name's id is its index
-global __lp_ids:Map(str int)    # name -> id
-global __lp_saddr:List(int)     # the code symbols' addresses, in order
-global __lp_ssym:List(str)      # their names
-global __lp_sid:List(int)       # the id of each one's word name
-global __lp_slide               # where the program ran, less where nm says
-global __lp_flat:List(int)      # every sample's words (ids), innermost first, one after the other
-global __lp_addrs:List(int)     # and where in each of them it was (a call's last byte)
-global __lp_data                # l2prof.out's bytes
-global __lp_off:List(int)       # where each sample's words start in __lp_flat
-global __lp_len:List(int)       # how many words each sample has
-global __lp_end:List(int)       # why each sample's chain ends
-global __lp_first:List(int)     # each sample's address (where it ran)
-global __lp_walked              # whether the samples have call chains
-global __lp_base                # where the program loaded __l2_install_profiler (walked)
-global __lp_self:List(int)      # samples per name id taken in its own code
-global __lp_incl:List(int)      # samples per name id taken in it or its callees
-global __lp_stamp:List(int)     # per name id, the last sample counted for it (+1)
-global __lp_count:List(int)     # counts the comparators read (per id)
-global __lp_kids                # the call tree: each node's children (or 0)
-global __lp_nname:List(int)     # each node's name id
-global __lp_ncount:List(int)    # each node's samples
-global __lp_child:Map(int int)  # (node, name) -> node
+global __lp_out                   # the report (a strbuf)
+global __lp_names:List(str)       # each name (copies); a name's id is its index
+global __lp_ids:Map(str int)      # name -> id
+global __lp_saddr:List(int)       # the code symbols' addresses, in order
+global __lp_ssym:List(str)        # their names
+global __lp_sid:List(int)         # the id of each one's word name
+global __lp_slide                 # where the program ran, less where nm says
+global __lp_flat:List(int)        # every sample's words (ids), innermost first, one after the other
+global __lp_addrs:List(int)       # and where in each of them it was (a call's last byte)
+global __lp_data                  # l2prof.out's bytes
+global __lp_off:List(int)         # where each sample's words start in __lp_flat
+global __lp_len:List(int)         # how many words each sample has
+global __lp_end:List(int)         # why each sample's chain ends
+global __lp_first:List(int)       # each sample's address (where it ran)
+global __lp_walked                # whether the samples have call chains
+global __lp_base                  # where the program loaded __l2_install_profiler (walked)
+global __lp_self:List(int)        # samples per name id taken in its own code
+global __lp_incl:List(int)        # samples per name id taken in it or its callees
+global __lp_stamp:List(int)       # per name id, the last sample counted for it (+1)
+global __lp_count:List(int)       # counts the comparators read (per id)
+global __lp_kids:List(List(int))  # the call tree: each node's children (or 0)
+global __lp_nname:List(int)       # each node's name id
+global __lp_ncount:List(int)      # each node's samples
+global __lp_child:Map(int int)    # (node, name) -> node
 
 [*] -> [*, addr:ptr | len:int]
 word __lp_usage
@@ -945,9 +945,9 @@ word __lp_node
         let n in
             __lp_nname@ nm da_push __lp_nname!
             __lp_ncount@ 0 da_push __lp_ncount!
-            __lp_kids @ 0 da_push __lp_kids!
-            __lp_kids @ p da_get dup 0 == if drop 4 da_new end
-            n da_push __lp_kids @ p rot da_set_at
+            __lp_kids@ 0 da_push __lp_kids!
+            __lp_kids@ p da_get dup 0 == if drop 4 da_new end
+            n da_push __lp_kids@ p rot da_set_at
             __lp_child@ p 2097152 * nm + 1 + n hm_set __lp_child!
             n
         end
@@ -968,7 +968,7 @@ word __lp_cmp_node __lp_ncount@ swap da_get swap __lp_ncount@ swap da_get - end
 [*, node:int, indent:int, total:int | minimum:float] -> [*]
 word __lp_show
     let node indent total minimum in
-        __lp_kids @ node da_get dup 0 == if drop ret end
+        __lp_kids@ node da_get dup 0 == if drop ret end
         da_clone q( __lp_cmp_node ) da_sort_by
         let kids in
             0

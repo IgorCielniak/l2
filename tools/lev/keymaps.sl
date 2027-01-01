@@ -162,7 +162,7 @@ end
 [* | rec:ptr] -> [* | smap:any]
 word rec-map
     dup 16 + @ OW_CMD == if drop g_cmds@ ret end
-    24 + @ g_maps @ swap da_get
+    24 + @ g_maps@ swap da_get
 end
 
 # Takes the registration away: a timer cancelled; a map or a command back
@@ -294,7 +294,7 @@ word key-map
         let ks in
             ks keys-enc
             let ea en in
-                g_maps @ km da_get dup ea en smap_find not if drop 0 end
+                g_maps@ km da_get dup ea en smap_find not if drop 0 end
                 let sm prev in
                     # (a script's keeps the one before, to put it back)
                     g_owner @ if
@@ -311,7 +311,7 @@ word key-map
                 ks 0 i 1 + da_slice
                 let pk in
                     pk keys-enc
-                    let pa pn in g_prefs @ km da_get pa pn 1 smap_set drop pa pn str_free end
+                    let pa pn in g_prefs@ km da_get pa pn 1 smap_set drop pa pn str_free end
                     pk da_free
                 end
             end
@@ -321,10 +321,10 @@ word key-map
 end
 
 [*, keymap:int, addr:ptr | len:int] -> [*, q:any | found:bool]
-word km-get rot g_maps @ swap da_get -rot smap_find end
+word km-get rot g_maps@ swap da_get -rot smap_find end
 
 [*, keymap:int, addr:ptr | len:int] -> [* | bool]
-word km-prefix? rot g_prefs @ swap da_get -rot smap_contains? end
+word km-prefix? rot g_prefs@ swap da_get -rot smap_contains? end
 
 # ---------------------------------------------------------------------------
 #  The maps of the : commands (:map :nmap :inoremap ...)

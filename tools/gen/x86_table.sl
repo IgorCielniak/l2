@@ -145,14 +145,14 @@ end
 #  macros, | ^ & << >> + - * % ~ and parentheses; UINT64_C(x) is x)
 # ---------------------------------------------------------------------------
 
-global gx_k:Map(str int)     # constant -> value
-global gx_defs:Map(str int)  # define -> index in gx_bodies
-global gx_bodies:List(str)   # the defines' bodies
-global gx_macs:Map(str int)  # macro -> index in gx_mparams and gx_mbodies
-global gx_mparams            # dynamic array of strlists: each macro's parameters
-global gx_mbodies:List(str)  # the macros' bodies
-global gx_busy:Map(str int)  # the defines being evaluated
-global gx_dnames:List(str)   # the defines' names, as read
+global gx_k:Map(str int)           # constant -> value
+global gx_defs:Map(str int)        # define -> index in gx_bodies
+global gx_bodies:List(str)         # the defines' bodies
+global gx_macs:Map(str int)        # macro -> index in gx_mparams and gx_mbodies
+global gx_mparams:List(List(str))  # each macro's parameters
+global gx_mbodies:List(str)        # the macros' bodies
+global gx_busy:Map(str int)        # the defines being evaluated
+global gx_dnames:List(str)         # the defines' names, as read
 
 global ev_a                 # the text being evaluated
 global ev_n
@@ -204,7 +204,7 @@ word read-defines
             re 0 regex_group nip
             let na nn ps pe ba bn next in
                 ps 0 >= if
-                    gx_macs@ na nn gx_mparams @ da_len smap_set drop
+                    gx_macs@ na nn gx_mparams@ da_len smap_set drop
                     a ps + pe ps - 44 split_char
                     strlist_new
                     let raw params in
@@ -212,7 +212,7 @@ word read-defines
                             j raw swap strlist_get trim
                             dup 0 == if 2drop else params -rot str_copy strlist_push params! end
                         end
-                        gx_mparams @ params da_push gx_mparams!
+                        gx_mparams@ params da_push gx_mparams!
                         raw strlist_free
                     end
                     gx_mbodies@ ba bn strlist_push gx_mbodies!
@@ -322,7 +322,7 @@ word ev-call
             end
             gx_macs@ na nn smap_find not if drop ev-bad ret end
             let m in
-                gx_mparams @ m da_get
+                gx_mparams@ m da_get
                 let ps in
                     ps strlist_len nargs != if ev-bad ret end
                     16 smap_new

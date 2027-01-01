@@ -573,7 +573,7 @@ word tr-source-effect
         at line-of let f l in
             l 0 == if "" ret end
             f 1 source-line nip nip not if "" ret end
-            g_files @ f 1 - da_get let sl in
+            g_files@ f 1 - da_get let sl in
                 # (its first line of code: the definition's own, or one under it)
                 l sl strlist_len min l!
                 while l 0 > and-if sl l 1 - strlist_get a n tr-defines? not end do -1 l+! end
@@ -616,9 +616,9 @@ end
 word tr-kind-source
     let a n in
         g_lines@ not if "" ret end
-        g_files @ da_len for f in
+        g_files@ da_len for f in
             f 1 + 1 source-line nip nip if
-                g_files @ f da_get let sl in
+                g_files@ f da_get let sl in
                     sl strlist_len for i in
                         sl i strlist_get let la ln in
                             la ln "type " starts_with? if
@@ -696,9 +696,9 @@ end
 word tr-struct-named?
     let a n in
         g_lines@ not if 0 ret end
-        g_files @ da_len for f in
+        g_files@ da_len for f in
             f 1 + 1 source-line nip nip if
-                g_files @ f da_get let sl in
+                g_files@ f da_get let sl in
                     sl strlist_len for i in
                         sl i strlist_get let la ln in
                             la ln "struct " index_of 0 >= la ln "variant " starts_with? or if

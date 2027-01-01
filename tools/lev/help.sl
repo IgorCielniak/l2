@@ -24,7 +24,7 @@ word help? g_help@ == end
 [*] -> [*]
 word help-snapshot
     KM_COUNT da_new g_defkeys!
-    KM_COUNT for j in j g_defkeys g_maps @ rot da_get smap-clone push end
+    KM_COUNT for j in j g_defkeys g_maps@ rot da_get smap-clone push end
     g_cmds@ smap-clone g_defcmds!
 end
 
@@ -36,9 +36,9 @@ word smap-clone 64 smap_new swap as Map(str any) foreach smap_set end end
 [*, keymap:int, key:ptr | key_len:int] -> [* | bool]
 word key-default?
     let km a n in
-        km g_defkeys @ da_len >= if 0 ret end
-        g_defkeys @ km da_get a n smap_find not if drop 0 ret end
-        g_maps @ km da_get a n smap_find not if 2drop 0 ret end
+        km g_defkeys@ da_len >= if 0 ret end
+        g_defkeys@ km da_get a n smap_find not if drop 0 ret end
+        g_maps@ km da_get a n smap_find not if 2drop 0 ret end
         ==
     end
 end
@@ -291,7 +291,7 @@ end
 word help-other-text
     let k km a n in
         k OW_CMD == if -1 else km end a n user-doc
-        k OW_CMD == if g_cmds@ else g_maps @ km da_get end a n smap_find drop
+        k OW_CMD == if g_cmds@ else g_maps@ km da_get end a n smap_find drop
         let da dn q in
             k km a n q owner-of
             let oa on in
@@ -394,7 +394,7 @@ word help-keys
                 j g_keydocs@ swap da_get
                 dup @ km == if sb swap seen help-key-line drop else drop end
             end
-            sb OW_MAP km g_maps @ km da_get seen help-others drop
+            sb OW_MAP km g_maps@ km da_get seen help-others drop
             seen smap_free
         end
         sb
@@ -647,7 +647,7 @@ word help-umodes
                 g_umodes@ a n smap_find drop
                 1 smap_new
                 let km seen in
-                    sb OW_MAP km g_maps @ km da_get seen help-others drop
+                    sb OW_MAP km g_maps@ km da_get seen help-others drop
                     seen smap_free
                 end
             end

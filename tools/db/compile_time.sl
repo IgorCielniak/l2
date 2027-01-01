@@ -37,31 +37,31 @@ struct Cbreak
     field temp          # until's
 end
 
-global c_cmd:List(str)      # the compiler's command line
-global c_file               # the file compiled: the last argument
+global c_cmd:List(str)          # the compiler's command line
+global c_file                   # the file compiled: the last argument
 global c_filen
-global c_pid:Pid            # l2s, 0: not running
-global c_w:Fd               # commands to it, and its answers
+global c_pid:Pid                # l2s, 0: not running
+global c_w:Fd                   # commands to it, and its answers
 global c_r:Fd
-global c_buf                # what came of them, not yet a line taken (a strbuf)
-global c_stop               # the last stop (a json node), 0: not stopped
-global c_mode               # the last go
+global c_buf                    # what came of them, not yet a line taken (a strbuf)
+global c_stop                   # the last stop (a json node), 0: not stopped
+global c_mode                   # the last go
 global c_moden
 global c_breaks:List(Cbreak)
 global c_num
-global c_watches:List(str)  # expressions
+global c_watches:List(str)      # expressions
 global c_frame
-global c_errors             # stop at errors
-global c_seen               # the text emitted, as last shown (a string)
+global c_errors                 # stop at errors
+global c_seen                   # the text emitted, as last shown (a string)
 global c_seenn
-global c_input              # how much was to be read before the file goes on
-global c_names:List(str)    # the files whose lines were shown,
-global c_files              # and their lines (strlists)
-global c_list_at            # where list shows
+global c_input                  # how much was to be read before the file goes on
+global c_names:List(str)        # the files whose lines were shown,
+global c_files:List(List(str))  # and their lines
+global c_list_at                # where list shows
 global c_list_file
 global c_list_filen
-global c_int:Fd             # Ctrl-C's descriptor
-global c_going              # 1: a go is waited for, 0: an evaluation
+global c_int:Fd                 # Ctrl-C's descriptor
+global c_going                  # 1: a go is waited for, 0: an evaluation
 
 # ---------------------------------------------------------------------------
 #  The compiler
@@ -385,7 +385,7 @@ word c-line
     let a n l in
         c_names@ strlist_len for i in
             c_names@ i strlist_get a n streq if
-                c_files @ i da_get
+                c_files@ i da_get
                 let sl in
                     l 1 < l sl strlist_len > or if "" 0 ret end
                     sl l 1 - strlist_get 1 ret
@@ -393,7 +393,7 @@ word c-line
             end
         end
         c_names@ a n str_copy strlist_push c_names!
-        c_files @ a n file_read if 2drop strlist_new else lines end da_push c_files!
+        c_files@ a n file_read if 2drop strlist_new else lines end da_push c_files!
         a n l c-line
     end
 end

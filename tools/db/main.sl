@@ -222,7 +222,7 @@ global g_base_rsp               # the native stack at its start
 # (-1: not in) and what g_hide is there.
 global g_bps:List(int)
 global g_bpn                    # the last breakpoint's number
-global g_files                  # each source file's lines (a dyn_arr of strlists, 0 until read)
+global g_files:List(List(str))  # each source file's lines (0 until read)
 global g_cur_file               # where list shows (a file of the line table, from 1)
 global g_cur_line
 global g_cwd                    # the working directory, and its length
@@ -1642,12 +1642,12 @@ end
 [*, file:int | line:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word source-line
     let f l in
-        f 1 < f g_files @ da_len > or if 0 0 0 ret end
-        g_files @ f 1 - da_get not if
+        f 1 < f g_files@ da_len > or if 0 0 0 ret end
+        g_files@ f 1 - da_get not if
             f file-name file_read if 2drop 0 0 0 ret end
-            lines g_files @ f 1 - rot da_set_at
+            lines g_files@ f 1 - rot da_set_at
         end
-        g_files @ f 1 - da_get
+        g_files@ f 1 - da_get
         let sl in
             l 1 < l sl strlist_len > or if 0 0 0 ret end
             sl l 1 - strlist_get 1

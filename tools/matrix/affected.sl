@@ -25,13 +25,13 @@ import lang/is.sl
 
 global __af_root
 global __af_root_n
-global __af_files:List(str)     # the paths, below the root
-global __af_index:Map(str int)  # path -> number
-global __af_named               # a smap: last part of a path -> a dyn_arr of numbers
-global __af_users               # a dyn_arr: for each file a dyn_arr of those that use it
-global __af_embeds              # ... that have it in them as text: what it uses is not theirs
-global __af_folders:List(str)   # each "SUITE FOLDER/"
-global __af_hit:List(int)       # 1 for each file that is affected
+global __af_files:List(str)           # the paths, below the root
+global __af_index:Map(str int)        # path -> number
+global __af_named:Map(str List(int))  # last part of a path -> numbers
+global __af_users:List(List(int))     # for each file those that use it
+global __af_embeds:List(List(int))    # ... that have it in them as text: what it uses is not theirs
+global __af_folders:List(str)         # each "SUITE FOLDER/"
+global __af_hit:List(int)             # 1 for each file that is affected
 global __af_all
 
 [* | i:int] -> [* | path:str]
@@ -97,19 +97,19 @@ word __af_word
         name path_ext nip 1 > if
             # (a path of the repository is that file alone: many are called main.sl)
             name '/' index_of_byte 0 > if
-                name __af_find let at in at 0 >= if __af_users @ user at __af_uses ret end end
+                name __af_find let at in at 0 >= if __af_users@ user at __af_uses ret end end
             end
-            __af_named @ name path_base smap_find if
-                let l in l da_len for i in __af_users @ user l i da_get __af_uses end end
+            __af_named@ name path_base smap_find if
+                let l in l da_len for i in __af_users@ user l i da_get __af_uses end end
             else drop end
             ret
         end
         user __af_path affected_suite? not if ret end
         name "build/" starts_with? or-if before "l2" streq end if
             name path_base let tool:str in
-                __af_users @ user "tools/" tool str_cat ".sl" str_cat __af_find __af_uses
-                __af_users @ user "tools/" tool "l2" strip_prefix drop str_cat "/main.sl" str_cat __af_find __af_uses
-                __af_users @ user "tools/l2" tool str_cat ".sl" str_cat __af_find __af_uses
+                __af_users@ user "tools/" tool str_cat ".sl" str_cat __af_find __af_uses
+                __af_users@ user "tools/" tool "l2" strip_prefix drop str_cat "/main.sl" str_cat __af_find __af_uses
+                __af_users@ user "tools/l2" tool str_cat ".sl" str_cat __af_find __af_uses
             end
         end
         while name "/" ends_with? do -1 name.len+! end
@@ -136,10 +136,10 @@ word __af_line
         line split_ws let words in
             words strlist_len 1 > if
                 words 0 strlist_get is? ["import" | "cimport"] if
-                    __af_users @ user user __af_path words 1 strlist_get __af_unquoted __af_import __af_uses
+                    __af_users@ user user __af_path words 1 strlist_get __af_unquoted __af_import __af_uses
                 end
                 words 0 strlist_get "embed" streq words strlist_len 2 > and if
-                    __af_embeds @ user user __af_path words 2 strlist_get __af_unquoted __af_import __af_uses
+                    __af_embeds@ user user __af_path words 2 strlist_get __af_unquoted __af_import __af_uses
                 end
             end
             words strlist_free
@@ -184,10 +184,10 @@ word affected_read
         n da_new __af_users!  n da_new __af_embeds!  n da_new __af_hit!
         n for i in
             __af_index@ i __af_path i smap_set drop
-            __af_users @ 2 da_new da_push __af_users!  __af_embeds @ 2 da_new da_push __af_embeds!
+            __af_users@ 2 da_new da_push __af_users!  __af_embeds@ 2 da_new da_push __af_embeds!
             __af_hit@ 0 da_push __af_hit!
             i __af_path path_base let base:str in
-                __af_named @ base smap_find not if drop 2 da_new end i da_push let l in __af_named @ base l smap_set drop end
+                __af_named@ base smap_find not if drop 2 da_new end i da_push let l in __af_named@ base l smap_set drop end
             end
         end
         n for i in
@@ -216,7 +216,7 @@ word __af_mark
         i 0 < if ret end
         __af_hit@ i da_get if ret end
         __af_hit@ i 1 da_set_at
-        __af_users @ i da_get let l in l da_len for k in l k da_get __af_mark end end
+        __af_users@ i da_get let l in l da_len for k in l k da_get __af_mark end end
     end
 end
 
@@ -244,7 +244,7 @@ word __af_changed
         p __af_find let i in
             i 0 >= if
                 i __af_mark
-                __af_embeds @ i da_get let l in l da_len for k in l k da_get __af_mark end end
+                __af_embeds@ i da_get let l in l da_len for k in l k da_get __af_mark end end
             end
             p ".sl" ends_with? if
                 # (one that is gone: who used it cannot be told)
@@ -255,7 +255,7 @@ word __af_changed
             p "tests/" starts_with? or-if p "examples/" starts_with? end or-if p "extra_tests/" starts_with? end if
                 p __af_beside ret
             end
-            i 0 < or-if __af_users @ i da_get da_len __af_embeds @ i da_get da_len + 0 == end if 1 __af_all! end
+            i 0 < or-if __af_users@ i da_get da_len __af_embeds@ i da_get da_len + 0 == end if 1 __af_all! end
         end
     end
 end

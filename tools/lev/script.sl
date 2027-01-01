@@ -346,7 +346,7 @@ word omap let a n q in KM_MOTION a n q key-map end end
 word mode-define
     let a n in
         g_umodes@ a n smap_contains? if ret end
-        g_umodes@ a n g_maps @ da_len smap_set g_umodes!
+        g_umodes@ a n g_maps@ da_len smap_set g_umodes!
         g_maps 64 smap_new push g_prefs 64 smap_new push
     end
 end

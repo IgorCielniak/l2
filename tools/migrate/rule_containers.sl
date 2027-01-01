@@ -781,7 +781,7 @@ word containers-file
         od-names
         4 wt-file
         lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
-        wt_files @ cur_i @ da_get wt_mine! 8 da_new wt_trails! 4 wt_rule!
+        wt_files@ cur_i @ da_get wt_mine! 8 da_new wt_trails! 4 wt_rule!
         code if
             0 ntoks for i in
                 i tok-off cn-prose

@@ -478,193 +478,193 @@ struct Node
 end
 
 global g_scr:TuiScreen
-global g_bufs:List(Buf)         # every buffer
-global g_wins:List(Win)         # every window
-global g_win:Win                # the current one
-global g_root:Node              # the layout's root node
+global g_bufs:List(Buf)               # every buffer
+global g_wins:List(Win)               # every window
+global g_win:Win                      # the current one
+global g_root:Node                    # the layout's root node
 global g_mode
 global g_quit
 global g_headless
 global g_loop
-global g_msg                    # the message under the windows (a strbuf)
-global g_argx                   # ex-arg's argument with ~ made the home directory (a strbuf)
-global g_failed                 # 1 after an error or a motion that could not move (a macro stops)
-global g_script_depth           # how many scripts are running, one inside another
-global g_play_depth             # how many macros are being played, one inside another
+global g_msg                          # the message under the windows (a strbuf)
+global g_argx                         # ex-arg's argument with ~ made the home directory (a strbuf)
+global g_failed                       # 1 after an error or a motion that could not move (a macro stops)
+global g_script_depth                 # how many scripts are running, one inside another
+global g_play_depth                   # how many macros are being played, one inside another
 global g_msg_err
-global g_cmd                    # the command line (a tui_input)
-global g_cmdkind                # ':', '/' or '?'
-global g_hist:List(str)         # the command lines before, and where Up is
+global g_cmd                          # the command line (a tui_input)
+global g_cmdkind                      # ':', '/' or '?'
+global g_hist:List(str)               # the command lines before, and where Up is
 global g_hist_at
-global g_count                  # the count typed (0: none)
-global g_op                     # the operator waiting for a motion (its key), 0 for none
+global g_count                        # the count typed (0: none)
+global g_op                           # the operator waiting for a motion (its key), 0 for none
 global g_opcount
 global g_opreg
-global g_pend:List(int)         # the keys of a mapping not complete yet
-global g_charq                  # the word a character goes to next (f t r m ' " q @), or 0
+global g_pend:List(int)               # the keys of a mapping not complete yet
+global g_charq                        # the word a character goes to next (f t r m ' " q @), or 0
 global g_charq_arg
-global g_maps                   # the keymaps: a smap each (keys -> quotation)
-global g_prefs                  # each keymap's prefixes (a smap each)
-global g_umodes:Map(str int)    # the scripts' modes: name -> keymap
-global g_umode                  # the script's mode the editor is in (its keymap), or 0
-global g_umode_label            # "-- NAME --" (a strbuf)
-global g_mkind                  # the motion's kind (MK_...)
-global g_keepwant               # 1 after j, k: the column kept
-global g_want_end               # 1 after $
-global g_regs:List(ptr)         # the registers: unnamed, a-z (strbufs), and their kinds
+global g_maps:List(Map(str Quot))     # the keymaps (keys -> quotation)
+global g_prefs:List(Map(str int))     # each keymap's prefixes
+global g_umodes:Map(str int)          # the scripts' modes: name -> keymap
+global g_umode                        # the script's mode the editor is in (its keymap), or 0
+global g_umode_label                  # "-- NAME --" (a strbuf)
+global g_mkind                        # the motion's kind (MK_...)
+global g_keepwant                     # 1 after j, k: the column kept
+global g_want_end                     # 1 after $
+global g_regs:List(ptr)               # the registers: unnamed, a-z (strbufs), and their kinds
 global g_reglines:List(int)
-global g_regsel                 # the register a command uses ("x), -1 for none
-global g_regapp                 # 1: "A-"Z, the register is appended to
-global g_yanking                # 1 while a yank puts its text in a register ("0 too)
-global g_clip_tool              # the system clipboard's program (clip-tool; 0: not looked for yet)
-global g_ic                     # 1: searches ignore case (:set ignorecase), but for a capital
-global g_scs                    # ... typed with smartcase
-global g_clip_unnamed           # 1: what has no register goes to the clipboard (:set clipboard=unnamed)
-global g_keyseq                 # what key-bytes made (a strbuf; 0 until the first)
-global g_sub_re                 # :s's last pattern and replacement (strbufs, 0 until the first)
+global g_regsel                       # the register a command uses ("x), -1 for none
+global g_regapp                       # 1: "A-"Z, the register is appended to
+global g_yanking                      # 1 while a yank puts its text in a register ("0 too)
+global g_clip_tool                    # the system clipboard's program (clip-tool; 0: not looked for yet)
+global g_ic                           # 1: searches ignore case (:set ignorecase), but for a capital
+global g_scs                          # ... typed with smartcase
+global g_clip_unnamed                 # 1: what has no register goes to the clipboard (:set clipboard=unnamed)
+global g_keyseq                       # what key-bytes made (a strbuf; 0 until the first)
+global g_sub_re                       # :s's last pattern and replacement (strbufs, 0 until the first)
 global g_sub_rep
-global g_ins_count              # a count before i a I A o O: the text typed that many times (at Esc)
-global g_ins_mark               # ... where the typing began (a mark), and how: 0 text, 1 lines
+global g_ins_count                    # a count before i a I A o O: the text typed that many times (at Esc)
+global g_ins_mark                     # ... where the typing began (a mark), and how: 0 text, 1 lines
 global g_ins_kind
-global g_creg                   # 1 after Ctrl-R in insert mode: the next key names a register
-global g_cc:List(str)           # the command line's completions (copies; 0: none)
-global g_cc_i                   # ... the one shown, where the word they replace starts, and
-global g_cc_start               # ... the text after the cursor then (a string)
+global g_creg                         # 1 after Ctrl-R in insert mode: the next key names a register
+global g_cc:List(str)                 # the command line's completions (copies; 0: none)
+global g_cc_i                         # ... the one shown, where the word they replace starts, and
+global g_cc_start                     # ... the text after the cursor then (a string)
 global g_cc_tail
 global g_cc_tailn
-global g_cc_pa                  # the prefix the candidates are gathered for
+global g_cc_pa                        # the prefix the candidates are gathered for
 global g_cc_pn
-global g_jumped                 # 1 after a jump (jump-push): the folds where it lands opened
-global g_layout                 # the files' windows: 0 one, 1 -o, 2 -O, 3 -p
-global g_startcmds:List(str)    # the -c and +CMD commands
-global g_first                  # +N's line (-1: none; 0: +, the last)
-global g_startpat               # +/PAT's pattern (0: none)
+global g_jumped                       # 1 after a jump (jump-push): the folds where it lands opened
+global g_layout                       # the files' windows: 0 one, 1 -o, 2 -O, 3 -p
+global g_startcmds:List(str)          # the -c and +CMD commands
+global g_first                        # +N's line (-1: none; 0: +, the last)
+global g_startpat                     # +/PAT's pattern (0: none)
 global g_startpatn
-global g_argbufs:List(Buf)      # the files' buffers, in their order
-global g_ro                     # -R
-global g_rec_keep               # 1: lev ends on a signal, its recovery copies kept
-global g_rec_timer              # the timer that writes the recovery copies after a pause
-global g_sort_how               # :sort's flags: 1 n, 2 i, 4 u
-global g_sub_flags              # ... and its flags: 1 g, 2 i, 4 I, 8 c, 16 n, 32 e
-global g_sub_prev               # (a strbuf: the replacement as it is made)
-global g_sub_set                # 1 once there is a :s to do again
-global g_sub_count              # :s's count after its flags (0 for none)
-global g_sx_one                 # the replacement's case: \u \l (1, 2) for the next byte,
-global g_sx_all                 # \U \L for the rest
-global g_sc_re                  # while :s with c asks: its regex (0 when it does not)
-global g_sc_pos                 # ... where it looks next
-global g_sc_l2                  # ... its range's last line
-global g_sc_lastl               # ... the line of the last match
-global g_sc_cnt                 # ... the replacements and their lines
+global g_argbufs:List(Buf)            # the files' buffers, in their order
+global g_ro                           # -R
+global g_rec_keep                     # 1: lev ends on a signal, its recovery copies kept
+global g_rec_timer                    # the timer that writes the recovery copies after a pause
+global g_sort_how                     # :sort's flags: 1 n, 2 i, 4 u
+global g_sub_flags                    # ... and its flags: 1 g, 2 i, 4 I, 8 c, 16 n, 32 e
+global g_sub_prev                     # (a strbuf: the replacement as it is made)
+global g_sub_set                      # 1 once there is a :s to do again
+global g_sub_count                    # :s's count after its flags (0 for none)
+global g_sx_one                       # the replacement's case: \u \l (1, 2) for the next byte,
+global g_sx_all                       # \U \L for the rest
+global g_sc_re                        # while :s with c asks: its regex (0 when it does not)
+global g_sc_pos                       # ... where it looks next
+global g_sc_l2                        # ... its range's last line
+global g_sc_lastl                     # ... the line of the last match
+global g_sc_cnt                       # ... the replacements and their lines
 global g_sc_nl
-global g_sc_s                   # ... the match asked about
+global g_sc_s                         # ... the match asked about
 global g_sc_e
-global g_sc_rep                 # ... its replacement (a strbuf)
-global g_sc_all                 # ... 1 after a
-global g_sc_grp                 # ... 1 when its undo group is open
-global g_search                 # the last search (a strbuf) and its direction
+global g_sc_rep                       # ... its replacement (a strbuf)
+global g_sc_all                       # ... 1 after a
+global g_sc_grp                       # ... 1 when its undo group is open
+global g_search                       # the last search (a strbuf) and its direction
 global g_sdir
-global g_vanchor                # visual mode's other end (a mark)
+global g_vanchor                      # visual mode's other end (a mark)
 global g_tabstop
 global g_sw
-global g_expand                 # spaces for Tab
+global g_expand                       # spaces for Tab
 global g_autoindent
-global g_ai_line                # the line autoindent indented in this insert, -1 for none
+global g_ai_line                      # the line autoindent indented in this insert, -1 for none
 global g_number
-global g_dot:List(int)          # the keys of the last change
-global g_rec:List(int)          # the keys of the command being typed
-global g_replay                 # > 0 while . plays keys
-global g_isdot                  # 1 while the command is .
-global g_indot                  # 1 while the last change's keys are played: a . in them does nothing
-global g_changes                # changes made to any text (the listeners count)
-global g_keywords:Map(str int)  # keyword?'s words, made when first asked
-global g_changes_at             # ... when the command began
-global g_group_tb               # the text a command's undo group is open on
-global g_incmd                  # 1 between a command's first key and its end
-global g_cmds:Map(str Quot)     # the : commands (name -> quotation)
-global g_ra                     # a : command's range (lines, -1 for none), its !, its argument
+global g_dot:List(int)                # the keys of the last change
+global g_rec:List(int)                # the keys of the command being typed
+global g_replay                       # > 0 while . plays keys
+global g_isdot                        # 1 while the command is .
+global g_indot                        # 1 while the last change's keys are played: a . in them does nothing
+global g_changes                      # changes made to any text (the listeners count)
+global g_keywords:Map(str int)        # keyword?'s words, made when first asked
+global g_changes_at                   # ... when the command began
+global g_group_tb                     # the text a command's undo group is open on
+global g_incmd                        # 1 between a command's first key and its end
+global g_cmds:Map(str Quot)           # the : commands (name -> quotation)
+global g_ra                           # a : command's range (lines, -1 for none), its !, its argument
 global g_rb
 global g_bang
 global g_arg
 global g_argn
-global g_last_f                 # the last f F t T and its character, for ; and ,
+global g_last_f                       # the last f F t T and its character, for ; and ,
 global g_last_fc
-global g_macro                  # the register being recorded into (1-26), 0 for none
-global g_macro_keys:List(int)   # its keys
-global g_macros                 # the macros: a dyn_arr of keys per register
+global g_macro                        # the register being recorded into (1-26), 0 for none
+global g_macro_keys:List(int)         # its keys
+global g_macros:List(List(int))       # the macros: the keys of each register
 global g_last_macro
-global g_pasting                # 1 between the paste markers
-global g_paste_normal           # 1 while a paste begun in normal mode goes in
-global g_hl                     # each byte's class while a line is drawn (a strbuf)
-global g_ctrlw                  # 1 after Ctrl-W
-global g_vert                   # 1 while :vert runs its command (side by side, the width)
-global g_tstart                 # a text object's start (-1: the motion is not one)
-global g_compiler               # the compiler the checks run (a path)
+global g_pasting                      # 1 between the paste markers
+global g_paste_normal                 # 1 while a paste begun in normal mode goes in
+global g_hl                           # each byte's class while a line is drawn (a strbuf)
+global g_ctrlw                        # 1 after Ctrl-W
+global g_vert                         # 1 while :vert runs its command (side by side, the width)
+global g_tstart                       # a text object's start (-1: the motion is not one)
+global g_compiler                     # the compiler the checks run (a path)
 global g_compiler_n
-global g_ana_buf                # the buffer tools/lsp/analysis.sl's analysis is of, and its changes then
+global g_ana_buf                      # the buffer tools/lsp/analysis.sl's analysis is of, and its changes then
 global g_ana_chg
-global g_ana_path               # the path and text it was given (kept while it lives)
+global g_ana_path                     # the path and text it was given (kept while it lives)
 global g_ana_pathn
 global g_ana_text
 global g_ana_textn
-global g_ana_cap                # ... the bytes its block has
-global g_ana_next               # the block for the next analysis's text, and its bytes
+global g_ana_cap                      # ... the bytes its block has
+global g_ana_next                     # the block for the next analysis's text, and its bytes
 global g_ana_nextcap
-global g_popup                  # the text K shows over the windows (a strbuf; empty: none)
-global g_owned:List(ptr)        # what scripts registered (maps, commands, timers): records, oldest first
-global g_owner                  # the script being sourced (a real path), whose they are; 0 for none
+global g_popup                        # the text K shows over the windows (a strbuf; empty: none)
+global g_owned:List(ptr)              # what scripts registered (maps, commands, timers): records, oldest first
+global g_owner                        # the script being sourced (a real path), whose they are; 0 for none
 global g_owner_n
-global g_jumps                  # the jump list: buffer and mark pairs (a dyn_arr), oldest first
-global g_jidx                   # the entry Ctrl-O and Ctrl-I are at (the list's length: none)
-global g_jump                   # 1 while a motion that is a jump runs
-global g_chk_pid:Pid            # the check running: the compiler's pid (0: none), its output
+global g_jumps                        # the jump list: buffer and mark pairs (a dyn_arr), oldest first
+global g_jidx                         # the entry Ctrl-O and Ctrl-I are at (the list's length: none)
+global g_jump                         # 1 while a motion that is a jump runs
+global g_chk_pid:Pid                  # the check running: the compiler's pid (0: none), its output
 global g_chk_fd:Fd
 global g_chk_out
-global g_chk_buf:Buf            # ... the buffer, the changes the text had, the copy checked
+global g_chk_buf:Buf                  # ... the buffer, the changes the text had, the copy checked
 global g_chk_chg
 global g_chk_path
 global g_chk_pathn
-global g_chk_code               # ... its exit code
-global g_chk_w                  # ... the loop's watchers of its output and its end
+global g_chk_code                     # ... its exit code
+global g_chk_w                        # ... the loop's watchers of its output and its end
 global g_chk_cw
-global g_live_pid               # the program :attach chose (0: none)
-global g_live_fd                # :patch's answer is read from there + 1 (0: none waited for),
-global g_live_w                 # the loop's watcher of it,
-global g_live_out               # what has come,
-global g_live_buf:Buf           # the buffer the definition is in (0: gone since),
-global g_live_line              # its first line (from 0)
-global g_live_chg               # and the changes the text had
-global g_chk_next:Buf           # ... the buffer to check after it (0: none)
-global g_changed_at             # when a text last changed (monotonic_ns)
-global g_hooks:List(ptr)        # the scripts' hooks (on): records of an event's name and a quotation
-global g_stk_timer              # the redraw after a pause, for the stack line of a big text
-global g_autocheck              # 1: L2 files are checked as they change (:set check)
-global g_eval_ready             # 1 once the eval session has the libraries scripts use
-global g_git_took               # how long the signs of the file asked last took (nanoseconds)
-global g_git_timer              # the timer that finds guessed ones anew (0: none)
-global g_run_out                # where :run builds programs (a path; 0: not yet)
+global g_live_pid                     # the program :attach chose (0: none)
+global g_live_fd                      # :patch's answer is read from there + 1 (0: none waited for),
+global g_live_w                       # the loop's watcher of it,
+global g_live_out                     # what has come,
+global g_live_buf:Buf                 # the buffer the definition is in (0: gone since),
+global g_live_line                    # its first line (from 0)
+global g_live_chg                     # and the changes the text had
+global g_chk_next:Buf                 # ... the buffer to check after it (0: none)
+global g_changed_at                   # when a text last changed (monotonic_ns)
+global g_hooks:List(ptr)              # the scripts' hooks (on): records of an event's name and a quotation
+global g_stk_timer                    # the redraw after a pause, for the stack line of a big text
+global g_autocheck                    # 1: L2 files are checked as they change (:set check)
+global g_eval_ready                   # 1 once the eval session has the libraries scripts use
+global g_git_took                     # how long the signs of the file asked last took (nanoseconds)
+global g_git_timer                    # the timer that finds guessed ones anew (0: none)
+global g_run_out                      # where :run builds programs (a path; 0: not yet)
 global g_run_out_n
-global g_init                   # -u's file (a path; 0: the default; "NONE": none)
+global g_init                         # -u's file (a path; 0: the default; "NONE": none)
 global g_init_n
-global g_cap_fd:Fd              # while a script runs: the file its output goes to,
-global g_cap_out:Fd             # ... and the editor's own stdout and stderr
+global g_cap_fd:Fd                    # while a script runs: the file its output goes to,
+global g_cap_out:Fd                   # ... and the editor's own stdout and stderr
 global g_cap_err:Fd
-global g_cap_depth              # (captures nest: the outermost one reads)
-global g_showstack              # 1: the stack at the cursor shown under the windows (:set stack)
-global g_stk_text               # the stack shown: its text, and the buffer, changes and position
+global g_cap_depth                    # (captures nest: the outermost one reads)
+global g_showstack                    # 1: the stack at the cursor shown under the windows (:set stack)
+global g_stk_text                     # the stack shown: its text, and the buffer, changes and position
 global g_stk_n
 global g_stk_buf
 global g_stk_chg
 global g_stk_pos
-global g_keydocs:List(ptr)      # what the keys do, for the help: doc-key's records, in order
-global g_cmddocs:List(ptr)      # what the : commands do: doc-cmd's records, in order
-global g_defkeys                # the keymaps as lev starts with them (a smap each), and the
-global g_defcmds:Map(str Quot)  # ... : commands: the help tells the ones a script changed
-global g_userdocs:Map(str ptr)  # the scripts' descriptions (key-doc, command-doc): a strbuf each
-global g_help_topics:List(ptr)  # the help's topics: records of a name, a line for the index, a word
-global g_help:Buf               # the help's buffer (0: not made yet), and the topic it shows
+global g_keydocs:List(ptr)            # what the keys do, for the help: doc-key's records, in order
+global g_cmddocs:List(ptr)            # what the : commands do: doc-cmd's records, in order
+global g_defkeys:List(Map(str Quot))  # the keymaps as lev starts with them, and the
+global g_defcmds:Map(str Quot)        # ... : commands: the help tells the ones a script changed
+global g_userdocs:Map(str ptr)        # the scripts' descriptions (key-doc, command-doc): a strbuf each
+global g_help_topics:List(ptr)        # the help's topics: records of a name, a line for the index, a word
+global g_help:Buf                     # the help's buffer (0: not made yet), and the topic it shows
 global g_help_topic
-global g_help_hist              # the topics before (Ctrl-O): topic and cursor pairs (a dyn_arr)
+global g_help_hist                    # the topics before (Ctrl-O): topic and cursor pairs (a dyn_arr)
 const HF_LIST 1                 # ... (a topic's place when the help's search is what to go back to)
 global g_help_anchors:Map(str int)  # while a topic is made for a lookup: its keys' lines, or 0
 global g_help_win:Win               # the window the help took over (0: none), and what it showed:

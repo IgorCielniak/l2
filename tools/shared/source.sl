@@ -477,7 +477,7 @@ const LD_MEMBER 10      # and its member or case
 
 global ll_paths:List(str)       # the files' paths
 global ll_texts:List(str)       # their texts
-global ll_toks                  # their token lists
+global ll_toks:List(List(int))  # their token lists
 global ll_seen:Map(str int)     # path -> file index (with "PREFIX\n" before it for a prefixed import)
 global ll_defs                  # the definitions
 global ll_names:Map(str int)    # name -> the newest definition's index
@@ -608,7 +608,7 @@ word __ll_file
         ll_paths@ strlist_len
         ll_paths@ pa pn str_copy strlist_push ll_paths!
         ll_texts@ ta tn strlist_push ll_texts!
-        ll_toks @ ta tn ll_tokens da_push ll_toks!
+        ll_toks@ ta tn ll_tokens da_push ll_toks!
         __ll_stamps@ 0 da_push __ll_stamps!
     end
 end
@@ -617,7 +617,7 @@ end
 word _ll_ftext ll_texts@ swap strlist_get end
 
 [* | file:int] -> [* | toks:any]
-word _ll_ftoks ll_toks @ swap da_get end
+word _ll_ftoks ll_toks@ swap da_get end
 
 # The line the definition's name is on (from 1).
 [* | def:int] -> [* | line:any]
@@ -1525,7 +1525,7 @@ word __ll_free
     while dup ll_paths@ strlist_len < do
         ll_paths@ over strlist_get str_free
         dup if ll_texts@ over strlist_get str_free end
-        ll_toks @ over da_get da_free
+        ll_toks@ over da_get da_free
         1 +
     end
     drop
@@ -1536,7 +1536,7 @@ word __ll_free
         1 +
     end
     drop
-    ll_paths@ strlist_free ll_texts@ strlist_free ll_toks @ da_free ll_defs @ da_free
+    ll_paths@ strlist_free ll_texts@ strlist_free ll_toks@ da_free ll_defs @ da_free
     ll_names@ smap_free ll_seen@ smap_free
     ll_made@ strlist_len for j in j ll_made@ swap strlist_get str_free end
     ll_made@ strlist_free ll_made_at@ smap_free
@@ -1846,7 +1846,7 @@ word __ll_update
                                 p ll_kept_from! m n - ll_kept_off!
                                 j t ll_ntoks < if t j 0 ll_tok else n end ll_kept_to!
                                 j __ll_structs_at
-                                ll_toks @ t i j new m n - b p + bq p - __ll_newlines a p + aq p - __ll_newlines - __ll_splice 0 swap da_set_at
+                                ll_toks@ t i j new m n - b p + bq p - __ll_newlines a p + aq p - __ll_newlines - __ll_splice 0 swap da_set_at
                                 i new da_len 5 / +
                                 let k in
                                     new da_free

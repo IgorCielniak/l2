@@ -563,6 +563,10 @@ test-each "a name past its end, a struct as a word, then, const N = 5 and a clau
     ( "word main 1.5 putf 0 end" "`fput` writes a float (`import float.sl`)" )
     ( "word main 5 to_string puts 0 end" "`int>str` makes a text of a number (`import str.sl`)" )
     ( "word main 5 switch drop 0 end" "a choice by a value is `5 match [1] => CODE [_] => CODE end`" )
+    ( "word main\n    2 switch\n        case 1 \"one\" puts\n        default \"many\" puts\n    end\n    0\nend" "a choice by a value is `5 match [1] => CODE [_] => CODE end`" )
+    ( "word main\n    x = 5\n    x puti 0\nend" "a value gets a name by a `let`, and stands before it: `5 let x in ... end`" )
+    ( "word main readline puts 0 end" "a reader of bufio.sl gives the lines of the input" )
+    ( "word main argv 1 get puts 0 end" "`1 arg` the program's first argument" )
     ( "const N = 5\nword main N puti 0 end" "a constant is written without a `=`: `const N 5`" )
     ( "word main\n    5 match\n        1 => 2 puti\n    end\n    0\nend" "a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" )
     let code:str said:str in

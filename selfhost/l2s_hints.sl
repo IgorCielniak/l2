@@ -560,6 +560,8 @@ end
 [*] -> [*]
 word top-end-hint
     last-def @ if last-def @ dup lw-rec hint-swallowed if ret end end
+    # (a block of another language that was none here: its `end` closed the word)
+    last-def @ if last-def @ hab-end-fail-in end
     def-end-hint if ret end
     tl-file @ if
         tl-tok @ tl-len @ find-name 0 == if tl-tok @ tl-len @ std-hint if ret end end

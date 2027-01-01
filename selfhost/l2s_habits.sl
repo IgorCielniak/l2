@@ -368,6 +368,10 @@ word hab-word
             ["emit"] => "`putc` writes a character" "putc"
             ["type"] => "`write_buf` writes a text" "write_buf"
             ["print" | "println" | "echo"] => "`\"text\" puts` writes a text and ends the line, `5 puti cr` a number" ""
+            ["readline" | "read_line" | "readln" | "getline" | "gets" | "scanf" | "cin"] =>
+                "a reader of bufio.sl gives the lines of the input: `0 4096 br_new let r in r br_line if puts else 2drop end r br_free end`" ""
+            ["get"] => "`l 2 da_get` is a list's element, `1 arg` the program's first argument" ""
+            ["println!" | "printf!" | "cout" | "console.log"] => "`\"text\" puts` writes a text and ends the line, `5 puti cr` a number" ""
             ["recurse"] => "a word calls itself by its name" ""
             [";"] => "a word ends with `end`" ""
             [","] => "values stand beside each other with a blank between them: `[ 1 2 3 ]`" ""
@@ -800,6 +804,21 @@ word hab-call?
     end
 end
 
+# A `=` right after the name that begins the line: `x = 5`, as other languages write it.
+[*, line:int, col:int | n:int] -> [* | bool]
+word hab-set?
+    let line col len in
+        line 0 <= col 1 < or if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col cp-offset let a n i in
+            a n + let e in
+                a e hint-token drop a i + 1 - != if 0 ret end
+                a i + 1 - len + e hint-token over - "=" s=
+            end
+        end
+    end
+end
+
 # The start of the line that starts the word the text at a is in (the file's, when none does).
 [*, a:ptr | from:ptr] -> [* | p:ptr]
 word hab-word-start
@@ -899,6 +918,7 @@ word hab-help
                 s tb-take str-text "" line col 1 hab-tell ret
             end
         end
+        line col n hab-set? if "a value gets a name by a `let`, and stands before it: `5 let x in ... end`; `6 x!` changes it" "" line col n hab-tell ret end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n hab-base dup if a swap find-name end let e in
@@ -1062,9 +1082,12 @@ end
 # the definition has a word that ends a block elsewhere (`then`), and it is
 # unknown, that is the error.
 [*] -> [*]
-word hab-end-fail
-    hb-end @ 0 == if ret end
-    hb-def @ cur-def @ != if ret end
+word hab-end-fail cur-def @ hab-end-fail-in end
+
+[* | def:ptr] -> [*]
+word hab-end-fail-in
+    hb-end @ 0 == if drop ret end
+    hb-def @ != if ret end
     hb-end @ hb-endn @ let a n in
         0 hb-end!
         a n find-name if ret end

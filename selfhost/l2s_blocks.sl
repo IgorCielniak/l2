@@ -2533,7 +2533,7 @@ word call-entry
                             s2 tb-take str-text dg-xn swap ! dg-xa swap !
                         end
                     end
-                    dg-col e.body@ col-of ! dg-len 1 ! dg-line e.body_x@ 47 shr !
+                    e.body_x@ 0x7fffffffffff band e.body_x@ 47 shr e.body@ col-of mark-at
                     0 0 e.body_x@ 0x7fffffffffff band dg-line @ fail-at
                 end
             end
@@ -2722,7 +2722,7 @@ word body-fail-place
             tok @ body-place
             let p g in
                 g if
-                    dg-col p col-of ! dg-len 1 ! dg-line g p file-line-of !
+                    g g p file-line-of p col-of mark-at
                     g dg-line @ ret
                 end
             end

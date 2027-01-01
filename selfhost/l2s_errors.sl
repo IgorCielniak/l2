@@ -747,7 +747,7 @@ word rs-check-read
                                     let f p in
                                         rs-sb 0 !
                                         f if
-                                            dg-col p col-of ! dg-len 1 ! dg-line f p file-line-of !
+                                            f f p file-line-of p col-of mark-at
                                             # (the stack after the parse's
                                             # notes)
                                             stack-note dg-nostack 1 !

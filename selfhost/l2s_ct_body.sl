@@ -418,7 +418,7 @@ word splice-error
             "value and must push one (net change 0 or +1), got " tb-append
             left 0 >= if '+' tb-byte end
             left tb-dec
-            dg-col l.col@ ! dg-len 1 ! dg-line l.line@ !
+            l.file@ l.line@ l.col@ mark-at
             s tb-take str-text 0 0 l.file@ l.line@ fail-at
         end
     end

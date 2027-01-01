@@ -440,7 +440,7 @@ word splice-in-rep
                     q u8@ '\n' == if 1 ln+! end
                     1 q+!
                 end
-                dg-col p col-of ! dg-len 1 ! dg-line ln !
+                file @ ln p col-of mark-at
                 0 0 file @ ln fail-at
             end
         end

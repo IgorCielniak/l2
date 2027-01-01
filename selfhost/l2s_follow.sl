@@ -228,12 +228,12 @@ end
 [* | c:int] -> [* | addr:ptr]
 word ft-slot dup 16 shr 0xffffffff band ft-frame FloatFrame.at@ swap 0xffff band 8 * + end
 
-# The address of the frame's cell an op names (__wl_D_K).
+# The address of the frame's cell an op names (__local_D_K).
 [*, addr:ptr | n:int] -> [* | c:int]
 word ft-cell
     let a n in
-        a 5 + u8@ is_digit? not if 0 ret end
-        a 5 + n 5 - kw-number
+        a 8 + u8@ is_digit? not if 0 ret end
+        a 8 + n 8 - kw-number
         let q m d in
             q 1 + m 1 - kw-number nip nip
             ft-fr @
@@ -436,9 +436,9 @@ word ft-word
     let o:LogOp in
         o.a@ o.n@
         let a n in
-            n 5 > and-if a 5 "__wl_" s= end if
+            n 8 > and-if a 8 "__local_" s= end if
                 # (a for loop's number)
-                a n "__wl_idx" s= if K-INT else a n ft-cell end ft-push ret
+                a n "__local_idx" s= if K-INT else a n ft-cell end ft-push ret
             end
             n 1 == if
                 a u8@ '@' == if
@@ -458,12 +458,12 @@ word ft-word
                 end if ft-pop ft-pop 2drop K-INT ft-push ret end
             end
             a u8@ '_' == if
-                a n "__with_leave" s= if ft-fr @ if
+                a n "__let_leave" s= if ft-fr @ if
                     ft-left @ 0 == if ft-left ft-fr @ ! end
                     ft-fr dup @ ft-frame FloatFrame.outer@ !
                 end ret end
-                n 13 > and-if a 13 "__with_enter_" s= end if
-                    a 13 + n 13 - kw-number nip nip ft-enter ret
+                n 12 > and-if a 12 "__let_enter_" s= end if
+                    a 12 + n 12 - kw-number nip nip ft-enter ret
                 end
             end
             a u8@ '`' == if 0 ft-push ret end
@@ -581,7 +581,7 @@ word ft-ends ft-live 0 ! ft-left @ if ft-fr ft-left @ ! end end
 word ft-op
     let o:LogOp in
         o.kind@ is? [3 | 5 | 9 | 10 | 11 | 15] not if ft-left 0 ! end
-        o.kind@ 3 == and-if o.a@ o.n@ "__with_leave" streq not end if ft-left 0 ! end
+        o.kind@ 3 == and-if o.a@ o.n@ "__let_leave" streq not end if ft-left 0 ! end
         ft-two @ if
             o.kind@ 15 == if ret end
             o.kind@ 4 == ft-live @ and if o ft-two-branch ret end

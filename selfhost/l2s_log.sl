@@ -174,10 +174,10 @@ word lg-guard
     end
 end
 
-# __with_leave, once for each of n frames.
+# __let_leave, once for each of n frames.
 [* | n:int] -> [*]
 word lg-leaves
-    for 3 "__with_leave" lg-op end
+    for 3 "__let_leave" lg-op end
 end
 
 # An op of no value at the token.

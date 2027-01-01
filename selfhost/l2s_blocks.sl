@@ -426,7 +426,7 @@ word li-read
         r.kept@ not if r.label@ li-mark end
         li-used 1 !
         ct-tb-n @ "__loop_index_" tb-append li-n @ 1 - i - tb-dec tb-take pv-pend-set
-        3 "__wl_idx" lg-op
+        3 "__local_idx" lg-op
         28 li-rd @ r.depth@ - r.label@ rc-put
     end
 end
@@ -881,7 +881,7 @@ word dfr-cell
     let s:Scope k in
         wdepth @ s.withs@ -
         let dd in
-            ct-tb-n @ "__wl_" tb-append dd tb-dec '_' tb-byte k tb-dec tb-take pv-pend-set
+            ct-tb-n @ "__local_" tb-append dd tb-dec '_' tb-byte k tb-dec tb-take pv-pend-set
             3 dd k wl-name lg-op
             rc-st? if 17 dd k rc-put ret end
             dd 0 == if
@@ -980,9 +980,9 @@ word dfr-frame-linked
     let s:Scope in
         "_dfr_link" find-name 0 == if "[parser-defer-invalid] 'defer' needs core.sl's _dfr_link" fail-tok end
         1 0 0 lg-op 1 0 0 lg-op 1 0 0 lg-op
-        3 "__with_enter_3" lg-op
+        3 "__let_enter_3" lg-op
         3 for
-            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
+            ct-tb-n @ "__local_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
             3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
@@ -1026,9 +1026,9 @@ word dfr-frame
     let s:Scope lk in
         lk rc-st? and if s dfr-frame-linked ret end
         0 dfr-lit 0 dfr-lit 0 dfr-lit
-        3 "__with_enter_3" lg-op
+        3 "__let_enter_3" lg-op
         3 for
-            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
+            ct-tb-n @ "__local_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
             3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
@@ -1208,7 +1208,7 @@ word dfr-add
             s.withs@ if
                 rc-st? wdepth @ s.withs@ == and r.bit@ 31 < and if
                     # (one instruction; the log has the ops it is)
-                    ct-tb-n @ "__wl_0_2" tb-append tb-take pv-pend-set
+                    ct-tb-n @ "__local_0_2" tb-append tb-take pv-pend-set
                     3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r.bit@ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
                     rc-flush
                     "    or qword [rbp - 24], " put 1 r.bit@ shl put-dec nl
@@ -1425,7 +1425,7 @@ word dfr-unlink
     rc-st? not if 0 dfr-cell "@" dfr-call "_dfr_head!" dfr-call ret end
     wdepth @ over Scope.withs@ -
     let s dd in
-        ct-tb-n @ "__wl_" tb-append dd tb-dec "_0" tb-append tb-take pv-pend-set
+        ct-tb-n @ "__local_" tb-append dd tb-dec "_0" tb-append tb-take pv-pend-set
         3 dd 0 wl-name lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
         rc-flush
         dd 0 == if
@@ -1495,7 +1495,7 @@ word dfr-scope-close
             end
         end
         s.withs@ if
-            3 "__with_leave" lg-op
+            3 "__let_leave" lg-op
             1 unwind
             wdepth wdepth @ 1 - !
         end
@@ -2920,12 +2920,12 @@ word frame-enter
     let n in
         ct-tb-n @
         let s in
-            "__with_enter_" tb-append n tb-dec 3 s tb-take str-text lg-op
+            "__let_enter_" tb-append n tb-dec 3 s tb-take str-text lg-op
         end
         n for
             # (the cells as --emit-ir names them, the last name's first:
-            # __wl_0_K)
-            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
+            # __local_0_K)
+            ct-tb-n @ "__local_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
             3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         n li-with
@@ -2951,7 +2951,7 @@ end
 # The innermost let's frame left.
 [*] -> [*]
 word frame-leave
-    3 "__with_leave" lg-op
+    3 "__let_leave" lg-op
     1 unwind
     wdepth wdepth @ 1 - !
 end
@@ -2975,21 +2975,21 @@ word push-cell
     end
 end
 
-global wl-tab           # the names __wl_D_K, 16 bytes each
+global wl-tab           # the names __local_D_K, 16 bytes each
 
-# The name an op of a frame's cell is logged by, __wl_D_K (D frames out,
-# cell K; __wl_far from 16 frames or 64 cells on).
+# The name an op of a frame's cell is logged by, __local_D_K (D frames out,
+# cell K; __local_far from 16 frames or 64 cells on).
 [*, out:int | k:int] -> [*, addr:ptr | n:int]
 word wl-name
     let d k in
-        d 15 > k 63 > or if "__wl_far" ret end
+        d 15 > k 63 > or if "__local_far" ret end
         wl-tab @ not if
             16 64 * 16 * halloc wl-tab!
             1024 for i in
                 wl-tab @ i 16 * +
                 let p in
-                    p "__wl_" memmove
-                    i 64 / dup 9 > if p 5 + '1' u8! p 6 + swap 10 - '0' + u8! p 7 + else p 5 + swap '0' + u8! p 6 + end
+                    p "__local_" memmove
+                    i 64 / dup 9 > if p 8 + '1' u8! p 9 + swap 10 - '0' + u8! p 10 + else p 8 + swap '0' + u8! p 9 + end
                     let q in
                         q '_' u8!
                         i 64 %
@@ -2998,15 +2998,15 @@ word wl-name
                 end
             end
         end
-        wl-tab @ d 64 * k + 16 * + 8 d 9 > if 1 + end k 9 > if 1 + end
+        wl-tab @ d 64 * k + 16 * + 11 d 9 > if 1 + end k 9 > if 1 + end
     end
 end
 
-# The op of a frame's cell (__wl_D_K: D frames out, cell K), its text.
+# The op of a frame's cell (__local_D_K: D frames out, cell K), its text.
 [*, out:int | k:int] -> [*]
 word pv-cell-text
     let d k in
-        ct-tb-n @ "__wl_" tb-append d tb-dec '_' tb-byte k tb-dec
+        ct-tb-n @ "__local_" tb-append d tb-dec '_' tb-byte k tb-dec
         tb-take pv-pend-set
     end
 end

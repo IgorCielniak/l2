@@ -934,12 +934,12 @@ word kw-enter
     end
 end
 
-# The kind of the address of the frame's cell an op names (__wl_D_K).
+# The kind of the address of the frame's cell an op names (__local_D_K).
 [*, addr:ptr | n:int] -> [* | c:int]
 word kw-cell
     let a n in
-        a 5 + u8@ is_digit? not if a 5 + u8@ 'i' == if K-INT else 0 end ret end
-        a 5 + n 5 - kw-number
+        a 8 + u8@ is_digit? not if a 8 + u8@ 'i' == if K-INT else 0 end ret end
+        a 8 + n 8 - kw-number
         let q m d in
             q 1 + m 1 - kw-number nip nip
             kw-fr @
@@ -1008,13 +1008,13 @@ word kw-named
             let c in
                 c '`' == if d 0 kw! 1 ret end
                 c '_' == if
-                    n 5 > and-if a 5 "__wl_" s= end if d a n kw-cell kw! 1 ret end
-                    a n "__with_leave" s= if
+                    n 8 > and-if a 8 "__local_" s= end if d a n kw-cell kw! 1 ret end
+                    a n "__let_leave" s= if
                         kw-fr @ if o d kw-outlives kw-fr dup @ kw-frame KindFrame.outer@ ! end
                         1 ret
                     end
-                    n 13 > and-if a 13 "__with_enter_" s= end if
-                        a 13 + n 13 - kw-number nip nip kw-enter 1 ret
+                    n 12 > and-if a 12 "__let_enter_" s= end if
+                        a 12 + n 12 - kw-number nip nip kw-enter 1 ret
                     end
                 end
             end
@@ -1453,7 +1453,7 @@ word kw-tested-local
         o back LogOp.size * - o!
         o "@" kw-named? not if ret end
         -48 o+!
-        o.kind@ 3 == and-if o.n@ 5 > and-if o.a@ 5 "__wl_" s= end end not if ret end
+        o.kind@ 3 == and-if o.n@ 8 > and-if o.a@ 8 "__local_" s= end end not if ret end
         o.a@ o.n@ kw-cell
         dup KC-CELL band 0 == if drop ret end
         kw-slot
@@ -1645,7 +1645,7 @@ word kd-walk
             kw-heads kw-fwd @ n 1 + 8 * + !
             kw-frs kw-heads @ n 1 + 8 * + !
             # (frame 0 is none)
-            0 n for i in kw-ops @ i LogOp.[] let o:LogOp in o.kind@ 3 == if o.n@ 13 > if o.a@ 13 "__with_enter_" s= if 1 + end end end end end
+            0 n for i in kw-ops @ i LogOp.[] let o:LogOp in o.kind@ 3 == if o.n@ 12 > if o.a@ 12 "__let_enter_" s= if 1 + end end end end end
             let frames in
                 kw-top kw-frs @ frames 1 + KindFrame.[] !
                 p kw-top @ p - 0 fill-bytes
@@ -1788,7 +1788,7 @@ word kw-ops-round
                 else
                     0 live!
                     # (a frame no path enters has its number too)
-                    o.kind@ 3 == if o.n@ 13 > if o.a@ 13 "__with_enter_" s= if kw-frn kw-frn @ 1 + ! end end end
+                    o.kind@ 3 == if o.n@ 12 > if o.a@ 12 "__let_enter_" s= if kw-frn kw-frn @ 1 + ! end end end
                 end
             end
         end
@@ -2113,7 +2113,7 @@ word kw-word-before
             o.kind@ 3 == and-if o.a@ o.n@ "@" s= end if o LogOp.size - o! end
             o.col@ from 1 + != if 0 0 0 ret end
             o.kind@ 3 == if
-                o.n@ 5 > and-if o.a@ 5 "__wl_" s= end
+                o.n@ 8 > and-if o.a@ 8 "__local_" s= end
                 line from + end_ from - gv-global? or
             else o.kind@ 1 == end not if 0 0 0 ret end
             from end_ from - o LogOp.size -

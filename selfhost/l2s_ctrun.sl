@@ -2526,7 +2526,7 @@ word ct-run-ops
                     [24] => arg bind-value cpush
                     [25] => arg ct-call-or-builtin ct-tail @ if ct-tail 0 ! ret end
                     [26] => arg as ptr late-run? not if arg ct-late end ct-tail @ if ct-tail 0 ! ret end
-                    [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
+                    [27] => ct-exec-wanted? if "__let_leave" ct-exec-begin ct-exec-end end
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
                     [29] => arg dict + macro-run
@@ -2562,20 +2562,20 @@ word ct-run-ops
     end
 end
 
-# A with: __with_enter_N, then each cell set from the stack (its __wl_0_K,
+# A let: __let_enter_N, then each cell set from the stack (its __local_0_K,
 # swap and !), the last first.
 [* | n:int] -> [*]
 word ct-enter-events
     let n in
         ct-tb-n @
         let s in
-            "__with_enter_" tb-append n tb-dec
+            "__let_enter_" tb-append n tb-dec
             s tb-take str-text ct-exec-begin ct-exec-end
         end
         n for
             r@ 1 - ct-tb-n @
             let k s in
-                "__wl_0_" tb-append k tb-dec
+                "__local_0_" tb-append k tb-dec
                 s tb-take str-text ct-exec-begin ct-exec-end
             end
             "!" find-name if "!" ct-exec-begin ct-exec-end end
@@ -2583,13 +2583,13 @@ word ct-enter-events
     end
 end
 
-# A local read: __wl_D_K.
+# A local read: __local_D_K.
 [* | arg:int] -> [*]
 word ct-wl-event
     let arg in
         ct-tb-n @
         let s in
-            "__wl_" tb-append arg 16 shr 0xffff band tb-dec '_' tb-byte arg 32 shr tb-dec
+            "__local_" tb-append arg 16 shr 0xffff band tb-dec '_' tb-byte arg 32 shr tb-dec
             s tb-take str-text ct-exec-begin ct-exec-end
         end
     end

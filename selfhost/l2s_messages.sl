@@ -393,8 +393,8 @@ word macro-refs-of
                     dup 1 > and-if over u8@ '&' == end if 1 - swap 1 + swap end
                     let a k in
                         a k "exit" s= a k "CT" s= or
-                        k 4 >= and-if a 4 "__wl" s= end or
-                        k 7 >= and-if a 7 "__with_" s= end or
+                        k 8 >= and-if a 8 "__local_" s= end or
+                        k 6 >= and-if a 6 "__let_" s= end or
                         k 13 > and-if a 13 "__loop_index_" s= end or
                         a k ct-builtin-id 0 != or a u8@ '`' == or
                         not and-if a k find-name 0 == and-if a k sw-read 0 == end end if
@@ -471,8 +471,8 @@ word refs-of
                         a n "exit" s= a n "get_addr" s= or a n "CT" s= or
                         # (a list's [ and ] in a compile-time body's ops, see pv-line-log)
                         a n "[" s= or a n "]" s= or
-                        n 4 >= and-if a 4 "__wl" s= end or
-                        n 7 >= and-if a 7 "__with_" s= end or
+                        n 8 >= and-if a 8 "__local_" s= end or
+                        n 6 >= and-if a 6 "__let_" s= end or
                         n 13 > and-if a 13 "__loop_index_" s= end or
                         a u8@ '`' == or
                         not and-if a n find-name 0 == and-if a n ct-builtin-id 0 == end end if

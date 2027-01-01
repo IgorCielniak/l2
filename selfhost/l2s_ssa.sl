@@ -1284,14 +1284,14 @@ word ssa-op
             elif k 17 == if
                 1 op.kind!
                 # (a frame in memory: its cells in the order the plain code has them, downwards)
-                tx-begin o.z@ if "__wm_" else "__wl_" end tx-append o.x@ tx-int "_" tx-append
+                tx-begin o.z@ if "__frame_" else "__local_" end tx-append o.x@ tx-int "_" tx-append
                 o.z@ if o.z@ 1 - o.y@ - else o.y@ end tx-int tx-string op.data!
             elif k 18 == if
                 1 op.kind!
-                tx-begin "__with_enter_" tx-append o.x@ tx-int tx-string op.data!
+                tx-begin "__let_enter_" tx-append o.x@ tx-int tx-string op.data!
             elif k 19 == if
                 1 op.kind!
-                "__with_leave" c-str-of op.data!
+                "__let_leave" c-str-of op.data!
             elif k 8 == if
                 2 op.kind!
                 o.x@ ssa-label op.data!
@@ -2887,28 +2887,28 @@ word ssa-num
     end
 end
 
-# The word made for one of the form's with words (__with_enter_N,
-# __with_leave, __wl_LEVEL_CELL, and __wm_LEVEL_CELL of a frame that is in memory).
+# The word made for one of the ops of a `let` (__let_enter_N,
+# __let_leave, __local_LEVEL_CELL, and __frame_LEVEL_CELL of a frame that is in memory).
 [*, name:ptr | word:Word] -> [* | bool]
 word ssa-with-word
     0 0 0
     let s w:Word a n body in
         s a!
         s c-strlen n!
-        a n "__with_leave" s= if
+        a n "__let_leave" s= if
             2 w.with_op!
             "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop body!
-        elif a n "__with_enter_" ssa-starts? if
-            a 13 + ssa-num not if drop 0 ret end
+        elif a n "__let_enter_" ssa-starts? if
+            a 12 + ssa-num not if drop 0 ret end
             1 w.with_op!
             dup w.with_a!
             tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
             tx-string body!
-        elif a n "__wl_" ssa-starts? a n "__wm_" ssa-starts? or if
-            a 3 + u8@ 'm' == w.with_mem!
-            a 5 + ssa-num not if drop 0 ret end
+        elif a n "__local_" ssa-starts? a n "__frame_" ssa-starts? or if
+            a 2 + u8@ 'f' == w.with_mem!
+            a 8 + ssa-num not if drop 0 ret end
             dup w.with_a!
-            a 5 +
+            a 8 +
             while dup u8@ '_' != do 1 + end
             1 + ssa-num not if 2drop 0 ret end
             dup w.with_b!

@@ -1817,9 +1817,9 @@ word tb-vb-name
     let o:CodeOp k in
         k 7 == if o.x@ o.y@ tb-append ret end
         k 22 == if o.y@ dup Entry.name@ swap Entry.name_len@ tb-append ret end
-        k 17 == if "__wl_" tb-append o.x@ tb-dec '_' tb-byte o.y@ tb-dec ret end
-        k 18 == if "__with_enter_" tb-append o.x@ tb-dec ret end
-        "__with_leave" tb-append
+        k 17 == if "__local_" tb-append o.x@ tb-dec '_' tb-byte o.y@ tb-dec ret end
+        k 18 == if "__let_enter_" tb-append o.x@ tb-dec ret end
+        "__let_leave" tb-append
     end
 end
 

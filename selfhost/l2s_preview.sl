@@ -226,12 +226,12 @@ word pv-const-text
 end
 
 # The op of a let block's cell a name pushes (local i), its text
-# (__wl_D_K: D frames out, cell K).
+# (__local_D_K: D frames out, cell K).
 [* | i:int] -> [*]
 word pv-local-text
     locals entry
     let e:Local in
-        ct-tb-n @ "__wl_" tb-append wdepth @ e.depth@ - tb-dec '_' tb-byte e.cell@ tb-dec
+        ct-tb-n @ "__local_" tb-append wdepth @ e.depth@ - tb-dec '_' tb-byte e.cell@ tb-dec
         tb-take pv-pend-set
     end
 end
@@ -578,10 +578,10 @@ word pv-cop-unquote
     end
 end
 
-# As many __with_leave ops.
+# As many __let_leave ops.
 [* | n:int] -> [*]
 word pv-cop-leaves
-    dup 0 > if for "__with_leave" pv-cop-add end else drop end
+    dup 0 > if for "__let_leave" pv-cop-add end else drop end
 end
 
 # The digits' buffer: the token's (40 at most), then at 64 the

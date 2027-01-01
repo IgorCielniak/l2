@@ -60,7 +60,7 @@ compile-only
 [*, op:any | way-out:any] -> [* | bool]
 word closing?
     let op out in
-        "__with_leave _try_pop _fin_none" " " string-split op "data" map-get drop list-find nip if 1 ret end
+        "__let_leave _try_pop _fin_none" " " string-split op "data" map-get drop list-find nip if 1 ret end
         op "file" map-has? not if 0 ret end
         out "file" map-get if op "file" map-get drop string-equal? else drop 0 end if
             op "line" map-get drop out "line" map-get drop

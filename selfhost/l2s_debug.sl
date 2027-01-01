@@ -1597,9 +1597,9 @@ word tb-cfg-op
         k 32 == if "err_ret" tb-append ret end
         k 33 == if "push &" tb-append o.x@ o.y@ tb-append ret end
         k 16 == if "push " tb-append o.x@ strings entry as Text text-of tb-py-str ret end
-        k 17 == if "__wl_" tb-append o.x@ tb-dec "_" tb-append o.y@ tb-dec ret end
-        k 18 == if "__with_enter_" tb-append o.x@ tb-dec ret end
-        k 19 == if "__with_leave" tb-append ret end
+        k 17 == if "__local_" tb-append o.x@ tb-dec "_" tb-append o.y@ tb-dec ret end
+        k 18 == if "__let_enter_" tb-append o.x@ tb-dec ret end
+        k 19 == if "__let_leave" tb-append ret end
         k 20 == if "push " tb-append o.y@ tb-idec ret end
         k 0 == o.z@ 1 == and if "list_begin" tb-append ret end
         k 0 == o.z@ 2 == and if "list_end" tb-append ret end

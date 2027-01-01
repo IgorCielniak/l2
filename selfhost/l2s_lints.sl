@@ -393,29 +393,29 @@ end
 [*, op:LogOp, next:LogOp | last:LogOp] -> [*]
 word lint-named-error
     let o:LogOp x:LogOp last:LogOp in
-        x.n@ 13 > and-if x.a@ 13 "__with_enter_" s= end not if ret end
+        x.n@ 12 > and-if x.a@ 12 "__let_enter_" s= end not if ret end
         o.kind@ 3 == and-if o.a@ o.n@ find-name end let e:Entry in
             e 0 == if ret end
             e 0 error-out? not if ret end
         end
-        x.a@ 13 + x.n@ 13 - kw-number nip nip 1 - 0 0 let cell depth less in
+        x.a@ 12 + x.n@ 12 - kw-number nip nip 1 - 0 0 let cell depth less in
             # (past the store into the local)
             x LogOp.size 4 * + let p:LogOp in
                 while p last <= do
                     p.kind@ 3 == and-if p.n@ 5 > end if
                         p.a@ p.n@ let a n in
-                            a n "__with_leave" s= if
+                            a n "__let_leave" s= if
                                 # (those before a ret are not the let's end.  Those before a
                                 # jump may be: a `break`'s, or the last let's of a loop)
                                 p let q:LogOp in
-                                    while q last <= and-if q "__with_leave" kw-named? end do LogOp.size q+! end
+                                    while q last <= and-if q "__let_leave" kw-named? end do LogOp.size q+! end
                                     q last > or-if q.kind@ is? [5 | 9] not end if 1 depth-!
                                     elif q.kind@ 5 == if 1 less+! end
                                 end
                                 depth 0 < if break end
-                            elif n 13 > and-if a 13 "__with_enter_" s= end if 1 depth+!
-                            elif a 5 "__wl_" s= and-if a 5 + u8@ is_digit? end if
-                                a 5 + n 5 - kw-number let q m d in
+                            elif n 12 > and-if a 12 "__let_enter_" s= end if 1 depth+!
+                            elif n 8 > and-if a 8 "__local_" s= end and-if a 8 + u8@ is_digit? end if
+                                a 8 + n 8 - kw-number let q m d in
                                     q 1 + m 1 - kw-number nip nip cell == d depth <= and d depth less - >= and if
                                         # (`swap !` after it sets the local)
                                         p LogOp.size + "swap" kw-named? p LogOp.size 2 * + "!" kw-named? and not if ret end
@@ -572,9 +572,9 @@ word pure-check-word
                     elif k 3 == if
                         p.a@ p.n@
                         let a n in
-                            a n "__wl_" starts? if
+                            a n "__local_" starts? if
                                 m 1 shl 1 bor m!
-                            elif a n "__with_" starts? if
+                            elif a n "__let_" starts? if
                                 0 m!
                             elif a n "@" s= m 1 band 0 != and if
                                 m -2 band m!
@@ -682,7 +682,7 @@ word nr-effect
             [1] => 0 1 [16] => 0 1 [12] => 0 1 [2] => 0 2
             [3] =>
                 o.a@ o.n@ let a n in
-                    a u8@ '_' == if n 5 > and-if a 5 "__wl_" s= end if 0 1 else -1 0 end ret end
+                    a u8@ '_' == if n 8 > and-if a 8 "__local_" s= end if 0 1 else -1 0 end ret end
                     a u8@ '`' == if -1 0 ret end
                     a n fx-effect-of let k net needs taint in
                         k 1 == needs 0 >= and if needs needs net + else -1 0 end
@@ -730,7 +730,7 @@ word nr-value
         o.kind@ 3 != if 0 0 0 ret end
         o "dup" kw-named? o "over" kw-named? or if "" 1 ret end
         o.a@ o.n@ let a n in
-            n 5 > and-if a 5 "__wl_" s= end
+            n 8 > and-if a 8 "__local_" s= end
             or-if a n nr-global? end if
                 o hi < if o LogOp.size + "@" kw-named? if a n 2 ret end end
                 0 0 0 ret

@@ -616,12 +616,12 @@ compile-only
 word __lg-classify-new
     let g n depth in
         g "data" __lg-get n map-get if "data" swap __lg-pair ret end drop
-        n "__w" string-starts-with? if
-            n "__with_enter_" string-starts-with? if "let" "enter" __lg-pair n 13 __lg-from try-string>int drop list-append ret end
-            n "__with_leave" string-equal? if "let" "leave" __lg-pair 0 list-append ret end
-            n "__wl_idx" string-starts-with? if list-new "push" list-append ret end
-            n "__wl_" string-starts-with? if
-                n 5 __lg-from "_" string-split let p in
+        n "__l" string-starts-with? if
+            n "__let_enter_" string-starts-with? if "let" "enter" __lg-pair n 12 __lg-from try-string>int drop list-append ret end
+            n "__let_leave" string-equal? if "let" "leave" __lg-pair 0 list-append ret end
+            n "__local_idx" string-starts-with? if list-new "push" list-append ret end
+            n "__local_" string-starts-with? if
+                n 8 __lg-from "_" string-split let p in
                     "let" "local" __lg-pair p 0 __lg-at try-string>int drop list-append p 1 __lg-at try-string>int drop list-append ret
                 end
             end

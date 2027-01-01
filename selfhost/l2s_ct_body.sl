@@ -530,7 +530,7 @@ end
 word ct-let-cell
     let sl st in
         pv-c? if
-            ct-tb-n @ "__wl_" tb-append sl 16 shr 0xffff band tb-dec '_' tb-byte
+            ct-tb-n @ "__local_" tb-append sl 16 shr 0xffff band tb-dec '_' tb-byte
             sl 32 shr 0xffff band tb-dec pv-cop-made
         end
         9 sl cg-op
@@ -618,9 +618,9 @@ end
 word ct-let-enter
     let onl os cells in
         pv-c? if
-            ct-tb-n @ "__with_enter_" tb-append cells tb-dec pv-cop-made
+            ct-tb-n @ "__let_enter_" tb-append cells tb-dec pv-cop-made
             cells for
-                ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec pv-cop-made
+                ct-tb-n @ "__local_0_" tb-append r@ 1 - tb-dec pv-cop-made
                 "swap" pv-cop-add "!" pv-cop-add
             end
             pv-lg @ if onl ct-let-notes end
@@ -647,7 +647,7 @@ end
 # It left: the locals, the cells and the stores' notes as they were.
 [*, first:int, slot:int | stores:int] -> [*]
 word ct-let-leave
-    "__with_leave" pv-cop-add
+    "__let_leave" pv-cop-add
     27 0 cg-op
     cg-wdepth cg-wdepth @ 1 - !
     let-nst! cg-slot swap ! cg-nloc swap !
@@ -713,7 +713,7 @@ end
 [* | slot:int] -> [*]
 word ct-local-push
     pv-c? if
-        ct-tb-n @ "__wl_" tb-append over 16 shr 0xffff band tb-dec '_' tb-byte
+        ct-tb-n @ "__local_" tb-append over 16 shr 0xffff band tb-dec '_' tb-byte
         over 32 shr 0xffff band tb-dec pv-cop-made
     end
     9 swap cg-op

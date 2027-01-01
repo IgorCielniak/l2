@@ -1106,8 +1106,8 @@ word mz-frame-op?
     let o:LogOp in
         o.a@ o.n@ let a n in
             n 5 < or-if a u8@ dup '_' != swap '`' != and end if 0 ret end
-            a n "__with_enter_" starts_with? if
-                a 13 + n 13 - mz-digits drop let k in
+            a n "__let_enter_" starts_with? if
+                a 12 + n 12 - mz-digits drop let k in
                     mz-ncells @ k + MZ_CELLS >= if MZ_BIG mz-fail 1 ret end
                     mz-fs @ mz-nfr @ 8 * + mz-ncells @ ! mz-nfr 1 +!
                     mz-fr @ mz-ncells @ 8 * + k 8 * 0 fill-bytes
@@ -1115,16 +1115,16 @@ word mz-frame-op?
                 end
                 1 ret
             end
-            a n "__with_leave" s= if
+            a n "__let_leave" s= if
                 mz-nfr @ 0 == if MZ_FRAME mz-fail 1 ret end
                 mz-nfr -1 +! mz-fs @ mz-nfr @ 8 * + @ mz-ncells!
                 1 ret
             end
-            a n "__wl_" starts_with? if
+            a n "__local_" starts_with? if
                 # (a loop's index)
-                a n "__wl_idx" s= if MV_SOME mz-push 1 ret end
-                a 5 + n 5 - mz-digits let d used in
-                    a 5 + used 1 + + n 5 - used - 1 - 0 max mz-digits drop let k in
+                a n "__local_idx" s= if MV_SOME mz-push 1 ret end
+                a 8 + n 8 - mz-digits let d used in
+                    a 8 + used 1 + + n 8 - used - 1 - 0 max mz-digits drop let k in
                         mz-nfr @ 1 - d - dup 0 < if drop MZ_FRAME mz-fail 1 ret end
                         8 shl k 32 shl bor MV_LOCAL bor mz-push
                     end

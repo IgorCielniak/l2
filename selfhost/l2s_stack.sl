@@ -639,12 +639,12 @@ struct KeptFrame
     field cells int 8
 end
 
-# The cell K of the frame D further out, by the name __wl_D_K (0: none kept).
+# The cell K of the frame D further out, by the name __local_D_K (0: none kept).
 [*, frame:KeptFrame, addr:ptr | n:int] -> [* | cell:ptr]
 word kept-cell
     let fr:KeptFrame a n in
-        a 5 + u8@ is_digit? not if 0 ret end
-        a 5 + n 5 - kw-number let b m d in
+        a 8 + u8@ is_digit? not if 0 ret end
+        a 8 + n 8 - kw-number let b m d in
             b 1 + m 1 - kw-number nip nip let k in
                 d for fr if fr.outer@ fr! end end
                 fr 0 == k KEPT_CELLS >= or if 0 ret end
@@ -655,7 +655,7 @@ word kept-cell
 end
 
 # A frame's cell named by the op at pc, on a path with the value's code in
-# qs: read, set (`__wl_D_K swap !`), or its address taken.
+# qs: read, set (`__local_D_K swap !`), or its address taken.
 [*, ops:LogOp, pc:int, n:int, frame:KeptFrame, qs:KeptQuotes | depth:int] -> [*]
 word kept-local
     let ops pc n fr qs depth in
@@ -1087,15 +1087,15 @@ word fx-follow-ops
                                                     a u8@ '`' == if qs depth 0 fxq! 1 depth+! 1 pc+! continue end
                                                     a an fx-entry dup ents pc 8 * + swap ! let ce in
                                                     ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
-                                                    an 5 >= and-if a 5 "__wl_" s= end if
+                                                    an 8 >= and-if a 8 "__local_" s= end if
                                                         kept if ops pc n frames qs depth kept-local else qs depth 0 fxq! end
                                                         1 depth+! 1 pc+! continue
                                                     end
-                                                    an 7 >= and-if a 7 "__with_" s= end if
+                                                    an 6 >= and-if a 6 "__let_" s= end if
                                                         kept if
-                                                            a an "__with_leave" s= if
+                                                            a an "__let_leave" s= if
                                                                 frames if frames KeptFrame.outer@ frames! end
-                                                            elif an 13 > and-if a 13 "__with_enter_" s= end if
+                                                            elif an 12 > and-if a 12 "__let_enter_" s= end if
                                                                 KeptFrame.size fx-room dup KeptFrame.size + fx-room-to let fr:KeptFrame in
                                                                     fr KeptFrame.size 0 fill-bytes
                                                                     frames fr.outer!  fr frames!
@@ -1187,7 +1187,7 @@ word fx-follow-ops
                                                     ops pc o op-known fxq-made
                                                     # (the `@` of a let local: kept-local has put its code there)
                                                     kept pc 1 >= and and-if
-                                                        a an "@" s= and-if o LogOp.size - let p:LogOp in p.kind@ 3 == and-if p.n@ 5 > and-if p.a@ 5 "__wl_" s= end end end end
+                                                        a an "@" s= and-if o LogOp.size - let p:LogOp in p.kind@ 3 == and-if p.n@ 8 > and-if p.a@ 8 "__local_" s= end end end end
                                                     end if 1 else qs a an depth fxq-step end
                                                     a an ce fx-effect-from
                                                     let mk moved ek enet eneeds etaint in
@@ -1995,8 +1995,8 @@ word rs-follow
                                                     a u8@ '`' == if 1 pc+! continue end
                                                     a an fx-entry let ce in
                                                     ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
-                                                    an 13 > and-if a 13 "__with_enter_" s= end if
-                                                        a 13 + an 13 - fx-num drop drop drop
+                                                    an 12 > and-if a 12 "__let_enter_" s= end if
+                                                        a 12 + an 12 - fx-num drop drop drop
                                                         let cells in
                                                             nodes nn PathNode.[] dup depth PathNode.depth! frames PathNode.next!
                                                             nodes nn PathNode.[] frames! 1 nn+!
@@ -2004,11 +2004,11 @@ word rs-follow
                                                         end
                                                         1 pc+! continue
                                                     end
-                                                    a an "__with_leave" s= if
+                                                    a an "__let_leave" s= if
                                                         frames if frames PathNode.depth@ depth! frames PathNode.next@ frames! end
                                                         1 pc+! continue
                                                     end
-                                                    an 5 >= and-if a 5 "__wl_" s= end if 1 pc+! continue end
+                                                    an 8 >= and-if a 8 "__local_" s= end if 1 pc+! continue end
                                                     a an ce rs-effect-from
                                                     pc 0 > if
                                                         ops pc 1 - LogOp.[] dup LogOp.kind@ 1 == over LogOp.n@ 0 == and if LogOp.a@ else drop -1 end

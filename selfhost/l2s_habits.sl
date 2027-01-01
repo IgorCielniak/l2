@@ -349,6 +349,8 @@ word hab-word
             ["("] => "a comment goes from `#` to the end of its line" ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"
+            ["--"] => "a comment goes from `#` to the end of its line" "#"
+            ["/*"] => "a comment goes from `#` to the end of its line" ""
             [_] => a n hab-ends
         end
     end
@@ -416,8 +418,11 @@ word hab-form
             ["constant"] => "a constant is written `const NAME VALUE`" ""
             ["include"] => "" "import"
             ["require"] => "" "import"
+            ["("] => "a comment goes from `#` to the end of its line; what a word takes and leaves is written above it: `[* | n:int] -> [* | r:int]`" ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"
+            ["--"] => "a comment goes from `#` to the end of its line" "#"
+            ["/*"] => "a comment goes from `#` to the end of its line" ""
             [_] => "" ""
         end
     end

@@ -530,7 +530,7 @@ word main squares @ 30 8 * + @ puti cr 0 end
 ```
 
 `make-squares` never runs in the finished program: `squares` leads to the table from the
-first instruction on. That goes for globals, `variable`s and tables, and for memory taken with
+first instruction on. That goes for globals and tables, and for memory taken with
 `halloc`, `alloc`, an arena or `mmap`, so for maps, arrays and strings of the library too. It
 is the program's own memory: it can be changed, grown and freed. What of it is not used is not
 read from the disk. A map of 200000 names takes 90 ms to make at each start, and 0.4 ms to

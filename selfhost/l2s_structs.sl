@@ -289,30 +289,51 @@ word sf-type
     0 0 0 0 0
 end
 
+# The type an address leads to, without its `*`s: whether there is one of that name.
+[*, a:ptr, n:int | f:File] -> [* | bool]
+word sf-pointee-known?
+    let a n f:File in
+        while n 0 > and-if a n + 1 - u8@ '*' == end do -1 n+! end
+        tok @ tok-len @ let t tn in
+            tok a ! tok-len n !
+            field-width let size acc ok in
+                tok t ! tok-len tn !
+                ok or-if a n f kd-resolve 0 >= end or-if a n sr-find 0 >= end
+            end
+        end
+    end
+end
+
 # That is, when all is read: a field's `Map(str Row)` of which there is no Row is an
-# error there.
+# error there, and so is `Row*`.
 [* | f:FieldRec] -> [*]
 word sf-later-known
     let f:FieldRec in
-        f.lazy@ f.struct@ 0 == and and-if f.type_len@ 3 > end and-if f.file@ own-file? end not if ret end
+        f.lazy@ f.struct@ 0 == and and-if f.type_len@ 1 > end and-if f.file@ own-file? end not if ret end
         f.type@ f.type_len@ f.file@
         let a n g:File in
-            a n + 1 - u8@ ')' == and-if a u8@ '(' != end and-if a 4 "ptr(" s= not end not if ret end
             # (a type that compile-time code gave has no place in a file)
             a g.start@ < a g.end@ >= or if ret end
-            a n g kd-resolve 0 >= if ret end
-            a n sr-find 0 >= if ret end
+            a n + 1 - u8@ '*' == let star in
+            star if a n g sf-pointee-known? if ret end
+            else
+                n 3 > and-if a n + 1 - u8@ ')' == end and-if a u8@ '(' != end and-if a 4 "ptr(" s= not end not if ret end
+                a n g kd-resolve 0 >= if ret end
+                a n sr-find 0 >= if ret end
+            end
             g a file-line-of ct-tb-n @
             let line s in
                 "[parser-struct-invalid] invalid type '" tb-append a n tb-append "' of the field '" tb-append
                 f.name@ f.name_len@ tb-append "'" tb-append
-                0 n for i in a i + u8@ '*' == if drop 1 end end if
+                star if ": there is no type of that name" tb-append
+                elif 0 n for i in a i + u8@ '*' == if drop 1 end end if
                     ": in the brackets of a type a struct's address is the struct's name, without `*`" tb-append
                 else
                     ": a name in its brackets is no type" tb-append
                 end
                 dg-col a col-of ! dg-len n ! dg-line line !
                 s tb-take str-text 0 0 g line fail-at
+            end
             end
         end
     end

@@ -283,6 +283,8 @@ end
 test-each "a field's type with a name in its brackets that is none" (
     "field m Map(str A*)" "invalid type 'Map(str A*)' of the field 'm': in the brackets of a type a struct's address is the struct's name, without `*`"
 ) ( "field m List(A*)" "invalid type 'List(A*)' of the field 'm': in the brackets"
+) ( "field next Nope*" "invalid type 'Nope*' of the field 'next': there is no type of that name"
+) ( "field next Nope**" "invalid type 'Nope**' of the field 'next': there is no type of that name"
 ) ( "field m Map(str nope)" "invalid type 'Map(str nope)' of the field 'm': a name in its brackets is no type"
 ) ( "field a int field m List(Map(str nope)) field c int" "invalid type 'List(Map(str nope))' of the field 'm': a name in its brackets is no type"
 ) ( "field m Map(str A)" "" ) ( "field m List(Later)" "" ) ( "field m Map(str List(Later))" "" ) ( "field m List(S)" "" ) ( "field m Map(str ptr)" "" )

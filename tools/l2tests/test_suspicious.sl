@@ -60,10 +60,13 @@ word t hits @ 1 + hits ! end
 [*] -> [*]
 word u hits @ hits ! end
 [* | p:ptr] -> [*]
-word v let p in p @ 1 + p ! end end"
+word v let p in p @ 1 + p ! end end
+[* | n:int] -> [*]
+word w 2 * hits @ bor hits ! end"
     told "5:24 address and value look swapped: `!` takes [addr value], and this stores the address of `hits`: put `hits` before the value, or write `hits!`
 7:20 address and value look swapped: `!` takes [addr value], and this stores the address of `hits`: put `hits` before the value, or write `hits!`
 9:27 address and value look swapped: `!` takes [addr value], and this stores the address at a place made of what is read there
+11:28 address and value look swapped: `!` takes [addr value], and this stores the address of `hits`: put `hits` before the value, or write `hits!`
 " assert-str=
     # a ring of nodes, a table of addresses, and the right order
     "import lang/gvars.sl

@@ -613,10 +613,26 @@ word su-place
 end
 wrapping
 
+# The value is made by operations, no more than that many deep, of what is read at the address.
+[*, id:int, address:int | depth:int] -> [* | bool]
+word su-made-of-read?
+    let id at depth in
+        id su-op? if
+            depth 0 == if 0 ret end
+            id su-node let n:SuNode in
+                n.a@ at depth 1 - su-made-of-read? or-if n.b@ at depth 1 - su-made-of-read? end ret
+            end
+        end
+        id su-node? not if 0 ret end
+        id su-node let n:SuNode in n.op@ SN_READ == n.code@ SR_LEN != and and-if n.a@ at 3 su-same end end
+    end
+end
+
 # `hits @ 1 + hits !`: what is stored is the address that the other was read from.  (A list's
 # `NODE @ NODE !` is meant: of a global it is told, and where something odd was added.)
 [*, address:int | value:int] -> [* | bool]
 word su-swapped?
+    dup su-node? and-if dup su-node SuNode.op@ SN_GLOBAL == end if 4 su-made-of-read? ret end
     0 let id value odd in
         while id su-op? do
             id su-node let n:SuNode in
@@ -629,7 +645,7 @@ word su-swapped?
         id su-node let n:SuNode in
             n.op@ SN_READ != n.code@ SR_LEN == or if 0 ret end
             n.a@ value 3 su-same not if 0 ret end
-            odd 7 band 0 != or-if value su-node? and-if value su-node SuNode.op@ SN_GLOBAL == end end
+            odd 7 band 0 !=
         end
     end
 end

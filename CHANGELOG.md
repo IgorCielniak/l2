@@ -10,6 +10,7 @@ l2c's said `(l2c)`).
 - **A global may have a type**: `global here:Point`, `global jobs:List(Job)`, `global on-hit:ptr(int -> int)|0` ([the reference](docs/reference/types.md#globals)). `here@` gives a Point, whose fields a `let` name then has, and `here!` takes one: another value is told, as is a wrong call through `on-hit@`. `global here` is what it was.
 - A global's type may have types in types, `global rows:List(List(int))`, and name the values of code, `global f:ptr(n:int -> )`.
 - The own assembler knows a line that it has read before again far more often: lev builds a tenth faster.
+- `-W suspicious` tells of a swapped `!` after any arithmetic (`mask hits @ bor hits !`), not only after adding a number.
 - Fixed: `-W unused-import` took the `*` of an effect for a use of the word `*`, so that few unused imports were told of; and told of an import that another file needs through this one.
 - Programs of 5000 words or more compile up to an eighth faster where a processor is free: the stack checks run in a process beside the one that makes the code. What is told and built is the same; `L2_SPLIT=0` does without, `L2_SPLIT=N` takes another number.
 - `-O3` compiles in about 4 % less time (the optimizer's memory is in large pages), and the own assembler reads labels, calls and jumps by a short path.

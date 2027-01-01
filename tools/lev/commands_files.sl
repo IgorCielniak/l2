@@ -131,12 +131,12 @@ end
 word reg-row-of
     let sb c in
         c 58 == if
-            g_hist @ strlist_len 0 == if sb ret end
-            sb c 0 g_hist @ dup strlist_len 1 - strlist_get reg-row ret
+            g_hist@ strlist_len 0 == if sb ret end
+            sb c 0 g_hist@ dup strlist_len 1 - strlist_get reg-row ret
         end
         c 47 == if sb c 0 g_search @ strbuf_str reg-row ret end
         c reg-index
-        let r in sb c g_reglines @ r da_get g_regs @ r da_get strbuf_str reg-row end
+        let r in sb c g_reglines@ r da_get g_regs@ r da_get strbuf_str reg-row end
     end
 end
 
@@ -288,12 +288,12 @@ end
 [*] -> [* | list:ptr]
 word abs-paths
     strlist_new
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get Buf.tb@ tb_path
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get Buf.tb@ tb_path
         dup if path_abs else str_copy end strlist_push
     end
-    g_qf @ da_len for j in
-        j g_qf @ swap da_get dup Qf.path@ swap Qf.pathn@ path_abs strlist_push
+    g_qf@ da_len for j in
+        j g_qf@ swap da_get dup Qf.path@ swap Qf.pathn@ path_abs strlist_push
     end
 end
 
@@ -302,26 +302,26 @@ end
 [* | list:ptr] -> [*]
 word paths-moved
     let sl in
-        g_bufs @ da_len for i in
+        g_bufs@ da_len for i in
             sl i strlist_get
             let a n in
                 n if
                     a n path-from-cwd
-                    let pa pn in g_bufs @ i da_get Buf.tb@ pa pn tb_move_path pa pn str_free end
+                    let pa pn in g_bufs@ i da_get Buf.tb@ pa pn tb_move_path pa pn str_free end
                 end
             end
         end
-        g_qf @ da_len for i in
-            g_qf @ i da_get
+        g_qf@ da_len for i in
+            g_qf@ i da_get
             let e:Qf in
                 e.path@ e.pathn@ str_free
-                sl g_bufs @ da_len i + strlist_get path-from-cwd
+                sl g_bufs@ da_len i + strlist_get path-from-cwd
                 let pa pn in pa e.path! pn e.pathn! end
             end
         end
         sl strlist_len for j in j sl swap strlist_get str_free end
         sl strlist_free
-        g_qf_buf @ if qf-refresh end
+        g_qf_buf@ if qf-refresh end
     end
 end
 
@@ -461,7 +461,7 @@ end
 [*] -> [*]
 word ex-enew
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
-    jump-push "" tb_from buf-new g_win @ swap win-show
+    jump-push "" tb_from buf-new g_win@ swap win-show
 end command "ene" command "enew"
 
 # :new [FILE] and :vne[w] [FILE]: the window split, a new empty buffer (the
@@ -478,9 +478,9 @@ end
 [*] -> [*]
 word ex-sview
     ex-arg nip 0 == if "sview FILE" say-err ret end
-    g_wins @ da_len
+    g_wins@ da_len
     NK_ROWS ex-split
-    g_wins @ da_len < if cbuf 1 Buf.ro! end
+    g_wins@ da_len < if cbuf 1 Buf.ro! end
 end command "sv" command "sview"
 
 # :hid[e]: the window closed, its buffer kept (changes and all); :hide
@@ -507,13 +507,13 @@ end command "winc" command "wincmd"
 [*] -> [*]
 word ex-windo
     ex-arg dup 0 == if 2drop "windo CMD" say-err ret end
-    str_copy g_wins @ da_clone
+    str_copy g_wins@ da_clone
     let a n ws in
         0 g_failed!
         ws da_len for j in
             j ws swap da_get
             let w in
-                g_failed @ not g_wins @ w da_find 0 >= and if g_win w ! a n ex-run end
+                g_failed @ not g_wins@ w da_find 0 >= and if g_win w ! a n ex-run end
             end
         end
         ws da_free a n str_free
@@ -525,14 +525,14 @@ end command "windo"
 [*] -> [*]
 word ex-bufdo
     ex-arg dup 0 == if 2drop "bufdo CMD" say-err ret end
-    str_copy g_bufs @ da_clone
+    str_copy g_bufs@ da_clone
     let a n bs in
         0 g_failed!
         bs da_len for j in
             j bs swap da_get
             let b in
                 g_failed @ not b buf-listed? and b file-buf? and if
-                    b cbuf != if g_win @ b win-show end
+                    b cbuf != if g_win@ b win-show end
                     a n ex-run
                 end
             end
@@ -548,9 +548,9 @@ word ex-tabdo
     str_copy
     let a n in
         0 g_failed!
-        tabs? if g_tabs @ da_len else 1 end
+        tabs? if g_tabs@ da_len else 1 end
         for i in
-            g_failed @ not tabs? if i g_tabs @ da_len < else i 0 == end and if
+            g_failed @ not tabs? if i g_tabs@ da_len < else i 0 == end and if
                 i tab-go a n ex-run
             end
         end
@@ -575,9 +575,9 @@ word cmd-split NK_ROWS ex-split end command "sp" command "split"
 [*] -> [*]
 word cmd-vsplit NK_COLS ex-split end command "vs" command "vsplit"
 [*] -> [*]
-word cmd-close g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end end command "close"
+word cmd-close g_wins@ da_len 1 > if g_win@ win-close else "the last window" say-err end end command "close"
 [*] -> [*]
-word cmd-only while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end end command "only"
+word cmd-only while g_wins@ da_len 1 > do g_wins@ 0 da_get dup g_win@ == if drop g_wins@ 1 da_get end win-close end end command "only"
 [*] -> [*]
 word cmd-bn 1 ex-buffer end command "bn"
 [*] -> [*]
@@ -597,7 +597,7 @@ word cmd-cc ex-arg parse_int if 1 - else drop g_qf_i @ end qf-go end command "cc
 [*] -> [*]
 word cmd-cfirst 0 qf-go end command "cfirst"
 [*] -> [*]
-word cmd-clast g_qf @ da_len 1 - qf-go end command "clast"
+word cmd-clast g_qf@ da_len 1 - qf-go end command "clast"
 [*] -> [*]
 word cmd-tabnext ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go end command "tabn" command "tabnext"
 [*] -> [*]
@@ -647,15 +647,15 @@ word cmd-update ctb tb_modified? if ex-write drop end end command "up" command "
 word cmd-pwd getcwd say-str end command "pwd"
 # buffers and windows
 [*] -> [*]
-word cmd-bfirst g_win @ g_bufs @ 0 da_get win-show end command "bf" command "bfirst"
+word cmd-bfirst g_win@ g_bufs@ 0 da_get win-show end command "bf" command "bfirst"
 [*] -> [*]
-word cmd-blast g_win @ g_bufs @ dup da_len 1 - da_get win-show end command "bl" command "blast"
+word cmd-blast g_win@ g_bufs@ dup da_len 1 - da_get win-show end command "bl" command "blast"
 [*] -> [*]
 word cmd-new NK_ROWS ex-new end command "new"
 [*] -> [*]
 word cmd-vnew NK_COLS ex-new end command "vne" command "vnew"
 [*] -> [*]
-word cmd-cwindow g_qf @ da_len if ex-copen else ex-cclose end end command "cw" command "cwindow"
+word cmd-cwindow g_qf@ da_len if ex-copen else ex-cclose end end command "cw" command "cwindow"
 [*] -> [*]
 word cmd-shell 0 g_argn! ex-term end command "sh" command "shell"
 # maps

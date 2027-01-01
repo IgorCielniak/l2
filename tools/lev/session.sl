@@ -5,7 +5,7 @@
 word ses-start
     ex-tabonly
     cmd-only
-    g_ses @ da_clear drop
+    g_ses@ da_clear drop
 end
 
 # A fold of the file's buffer.
@@ -43,13 +43,13 @@ word ses-buffer buf-open drop end
 word ses-divide
     layout-all
     let n kind in
-        g_win @ 8 da_new
+        g_win@ 8 da_new
         let w0 fr in
             fr 0 da_push fr!
             n 1 - for
                 g_win w0 !
                 kind w0 Win.buf@ win-split
-                fr g_win @ da_push fr!
+                fr g_win@ da_push fr!
             end
             fr w0 da_push fr!
             # (the weights: the last one on top)
@@ -57,7 +57,7 @@ word ses-divide
                 j n swap - fr swap da_get Win.node@ swap Node.wt!
             end
             g_win fr 1 da_get !
-            g_ses @ fr da_push g_ses!
+            g_ses@ fr da_push g_ses!
         end
     end
 end
@@ -71,7 +71,7 @@ word ses-cols NK_COLS ses-divide end
 # The next window of the last ses-divide made the current one.
 [*] -> [*]
 word ses-next
-    g_ses @ da_last
+    g_ses@ da_last
     let fr in
         fr 0 da_get 1 +
         let i in
@@ -83,7 +83,7 @@ end
 
 # The last ses-divide's windows all made.
 [*] -> [*]
-word ses-done g_ses @ da_pop da_free drop end
+word ses-done g_ses@ da_pop da_free drop end
 
 # The current window on the file, the cursor at the line and the byte in
 # it (from 0), its first line shown top.
@@ -94,7 +94,7 @@ word ses-edit
         l 0 max nlines 1 - min
         let ln in ln lstart c 0 max + ln lend min cpos! end
         clamp-normal set-want
-        g_win @ t 0 max nlines 1 - min Win.top!
+        g_win@ t 0 max nlines 1 - min Win.top!
     end
 end
 
@@ -105,7 +105,7 @@ word ses-large
     let pa pn p t in
         pa pn show-file
         p tlen min cpos! clamp-normal set-want
-        g_win @ t tlen min line-of Win.top!
+        g_win@ t tlen min line-of Win.top!
     end
 end
 
@@ -128,7 +128,7 @@ word ses-tab cbuf tab-new end
 # Window i (in the layout's order) made the current one.
 [* | i:int] -> [*]
 word ses-focus
-    8 da_new g_root @ leaf-wins
+    8 da_new g_root@ leaf-wins
     let i l in
         i 0 >= i l da_len < and if g_win l i da_get ! end
         l da_free
@@ -218,8 +218,8 @@ end
 word ses-text
     1024 strbuf_new
     "# lev's session: lev -S FILE, or :source FILE\nses-start\n" strbuf_append
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get
         let b:Buf in
             b git-file? if
                 b.tb@ tb_path ses-path
@@ -249,8 +249,8 @@ word ses-text
     # among those made)
     0 0
     let made cur in
-        tabs? if g_tabs @ da_len else 1 end for i in
-            tabs? if g_tabs @ i da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
+        tabs? if g_tabs@ da_len else 1 end for i in
+            tabs? if g_tabs@ i da_get dup Tab.root@ swap Tab.win@ else g_root@ g_win@ end
             let r w in
                 r ses-win? made 0 == or if
                     tabs? if i g_tab @ == if made cur! end end

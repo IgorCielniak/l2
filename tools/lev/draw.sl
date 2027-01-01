@@ -21,7 +21,7 @@ end
 [*] -> [*]
 word scroll-to-cursor
     g_mode @ M_INSERT == if cbuf cline folds-open-at end
-    g_win @ cline cur-col
+    g_win@ cline cur-col
     let w:Win l c in
         w cbuf w.top@ disp-start Win.top!
         l w.top@ < if w cbuf l disp-start Win.top! end
@@ -138,7 +138,7 @@ end
 # g_shl: where hl-regex matches in the line's text.
 [*, addr:ptr | len:int] -> [*]
 word line-matches
-    g_shl @ da_clear drop
+    g_shl@ da_clear drop
     hl-regex
     let a n re in
         re 0 == if ret end
@@ -160,8 +160,8 @@ end
 [* | off:int] -> [* | bool]
 word in-match?
     let o in
-        0 g_shl @ da_len 2 / for j in
-            j 2 * dup g_shl @ swap da_get swap 1 + g_shl @ swap da_get
+        0 g_shl@ da_len 2 / for j in
+            j 2 * dup g_shl@ swap da_get swap 1 + g_shl@ swap da_get
             let ms me in o ms >= o me < and if drop 1 ret end end
         end
     end
@@ -175,7 +175,7 @@ word draw-note
         n 0 == x 2 + xe >= or if x ret end
         2 x+!
         a n tui_width xe x - min
-        let w in g_scr @ r x a n at w tui_put_pad x w + end
+        let w in g_scr@ r x a n at w tui_put_pad x w + end
     end
 end
 
@@ -202,7 +202,7 @@ word draw-line
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
             w.buf@ hex? if drop w.buf@ l n hx-hl 1 end
-            w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
+            w.buf@ le? if drop a n l w.buf@ g_le_list@ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
             w.buf@ ws-here? dup if a n ws-line end
@@ -232,18 +232,18 @@ word draw-line
                                     let x sign in
                                         a p + u8@
                                         dup 9 == if
-                                            drop ws if r x cw x0 xe at ws-attr ws-tab else g_scr @ r x 1 cw 32 at tui_fill end
+                                            drop ws if r x cw x0 xe at ws-attr ws-tab else g_scr@ r x 1 cw 32 at tui_fill end
                                         elif sign if
-                                            drop g_scr @ r x sign at ws-attr tui_set
+                                            drop g_scr@ r x sign at ws-attr tui_set
                                         else
                                             dup 32 < over 127 == or if
-                                                g_scr @ r x 94 at tui_set
+                                                g_scr@ r x 94 at tui_set
                                                 64 + 127 band
-                                                let cc in g_scr @ r x 1 + cc at tui_set end
+                                                let cc in g_scr@ r x 1 + cc at tui_set end
                                             else
                                                 # (the whole grapheme cluster in its cell)
-                                                drop g_scr @ r x a p + np p - at tui_set_text
-                                                cw 2 == if g_scr @ r x 1 + 0 at tui_set end
+                                                drop g_scr@ r x a p + np p - at tui_set_text
+                                                cw 2 == if g_scr@ r x 1 + 0 at tui_set end
                                             end
                                         end
                                     end
@@ -255,11 +255,11 @@ word draw-line
                     end
                     # (a selected line's end shows as one cell)
                     ls n + ss >= ls n + se < and col left >= and if
-                        col left - x0 + dup xe < if g_scr @ r rot 32 TUI_REVERSE tui_set else drop end
+                        col left - x0 + dup xe < if g_scr@ r rot 32 TUI_REVERSE tui_set else drop end
                     end
                     # (another cursor at the line's end)
-                    g_mc_draw @ and-if g_mc_dpos @ ls n + sorted-has? col left >= and end if
-                        col left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
+                    g_mc_draw @ and-if g_mc_dpos@ ls n + sorted-has? col left >= and end if
+                        col left - x0 + dup xe < if g_scr@ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
                     ws if
                         r x0 xe col left - x0 + left ls n + ss >= ls n + se < and if TUI_REVERSE else TUI_BRIGHT TUI_BLACK + tui_color end ws-ends
@@ -329,11 +329,11 @@ word draw-fold-line
         let l1 l2 in
             TUI_CYAN tui_color
             let at in
-                g_scr @ r w Win.col@ 1 w Win.w@ 45 at tui_fill
+                g_scr@ r w Win.col@ 1 w Win.w@ 45 at tui_fill
                 gw if
-                    g_scr @ r w Win.col@ 1 gw 32 0 tui_fill
+                    g_scr@ r w Win.col@ 1 gw 32 0 tui_fill
                     l1 1 + int>str
-                    let na nn in g_scr @ r w Win.col@ gw nn - 1 - + na nn TUI_BRIGHT TUI_BLACK + tui_color tui_put drop end
+                    let na nn in g_scr@ r w Win.col@ gw nn - 1 - + na nn TUI_BRIGHT TUI_BLACK + tui_color tui_put drop end
                 end
                 64 strbuf_new "+--" strbuf_append
                 l2 l1 - 10 < if 32 strbuf_append_char end
@@ -343,7 +343,7 @@ word draw-fold-line
                 32 strbuf_append_char
                 strbuf_detach
                 let fa fn in
-                    g_scr @ r w Win.col@ gw + fa fn at w Win.w@ gw - fa fn tui_width min 0 max tui_put_pad
+                    g_scr@ r w Win.col@ gw + fa fn at w Win.w@ gw - fa fn tui_width min 0 max tui_put_pad
                     fa fn str_free
                 end
             end
@@ -354,7 +354,7 @@ end
 [* | win:Win] -> [*]
 word draw-win
     let w:Win in
-        g_win @
+        g_win@
         w g_win!
         let saved in
             # (the quickfix list's window follows the entry it is at)
@@ -370,7 +370,7 @@ word draw-win
                         cbuf l disp-next nl!
                         w.row@ i +
                         let r in
-                            g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
+                            g_scr@ r w.col@ 1 w.w@ 32 0 tui_fill
                             l nlines < cbuf l fold-closed-at nip nip and if
                                 w r l gw draw-fold-line
                             elif l nlines < if
@@ -381,7 +381,7 @@ word draw-win
                                     # (the program's line stands out)
                                     cbuf l dbg-line? if drop TUI_REVERSE TUI_BOLD bor end
                                     let na nn at in
-                                        g_number @ if g_scr @ r w.col@ gw nn - 1 - + na nn at tui_put drop end
+                                        g_number @ if g_scr@ r w.col@ gw nn - 1 - + na nn at tui_put drop end
                                     end
                                     w r l draw-sign
                                 end
@@ -389,7 +389,7 @@ word draw-win
                                 l bl1 >= l bl2 <= and if l bc1 bc2 blk-span else ss se end
                                 draw-line
                             else
-                                g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
+                                g_scr@ r w.col@ "~" TUI_BLUE tui_color tui_put drop
                             end
                         end
                     end
@@ -399,7 +399,7 @@ word draw-win
             w.row@ w.h@ +
             w saved == if TUI_REVERSE TUI_BOLD bor else TUI_REVERSE end
             let r at in
-                g_scr @ r w.col@ 1 w.w@ 32 at tui_fill
+                g_scr@ r w.col@ 1 w.w@ 32 at tui_fill
                 64 strbuf_new
                 clarge? if ctb cpos line-label strbuf_append 58 strbuf_append_char else cline 1 + strbuf_append_int 58 strbuf_append_char end
                 # (in a line too long to be one: the byte)
@@ -418,10 +418,10 @@ word draw-win
                     pa pn tui_width
                     let pw in
                         # (the position only where the file's own name and its marks fit too)
-                        pw w status-need + w.w@ <= if g_scr @ r w.col@ w.w@ + pw - pa pn at tui_put drop else 0 pw! end
+                        pw w status-need + w.w@ <= if g_scr@ r w.col@ w.w@ + pw - pa pn at tui_put drop else 0 pw! end
                         # (the name in what is left, cut to fit)
                         w w.w@ pw - status-text
-                        let sa sn in g_scr @ r w.col@ sa sn at w.w@ pw - tui_put_pad sa sn str_free end
+                        let sa sn in g_scr@ r w.col@ sa sn at w.w@ pw - tui_put_pad sa sn str_free end
                     end
                     pa pn str_free
                 end
@@ -443,7 +443,7 @@ word draw-seps
                 let kid:Node in
                     kid draw-seps
                     n.kind@ NK_COLS == kid kids da_last != and if
-                        g_scr @ kid.row@ kid.col@ kid.w@ + kid.h@ TUI_REVERSE tui_vline
+                        g_scr@ kid.row@ kid.col@ kid.w@ + kid.h@ TUI_REVERSE tui_vline
                     end
                 end
             end
@@ -458,7 +458,7 @@ end
 word draw-info
     let rows cols in
         cbuf help? if
-            g_scr @ rows 1 - 0 cols 76 >= if "/ search all the help  ? this page  Enter link  ^O back  q close" else "/ search the help  q close" end
+            g_scr@ rows 1 - 0 cols 76 >= if "/ search all the help  ? this page  Enter link  ^O back  q close" else "/ search the help  q close" end
             TUI_BRIGHT TUI_BLACK + tui_color cols 14 - 0 max tui_put_pad ret
         end
         cline diag-at-line
@@ -467,8 +467,8 @@ word draw-info
                 # (that there is a fix always seen, the message cut before it)
                 d fix-mark let fa fn in
                     cols 14 - 0 max fn if d.msg@ d.msgn@ tui_width swap fn - 0 max min end let mw in
-                        g_scr @ rows 1 - 0 d.msg@ d.msgn@ d.sev@ diag-color tui_color mw tui_put_pad
-                        fn if g_scr @ rows 1 - mw fa fn TUI_BRIGHT TUI_BLACK + tui_color cols 14 - mw - 0 max tui_put_pad end
+                        g_scr@ rows 1 - 0 d.msg@ d.msgn@ d.sev@ diag-color tui_color mw tui_put_pad
+                        fn if g_scr@ rows 1 - mw fa fn TUI_BRIGHT TUI_BLACK + tui_color cols 14 - mw - 0 max tui_put_pad end
                     end
                 end
             end
@@ -479,7 +479,7 @@ word draw-info
         cbuf l2-file? not if ret end
         stack-line
         let sa sn in
-            sn if g_scr @ rows 1 - 0 sa sn TUI_BRIGHT TUI_BLACK + tui_color cols 14 - 0 max tui_put_pad end
+            sn if g_scr@ rows 1 - 0 sa sn TUI_BRIGHT TUI_BLACK + tui_color cols 14 - 0 max tui_put_pad end
         end
     end
 end
@@ -506,13 +506,13 @@ word draw-popup
             let ls in
                 0 ls strlist_len for j in j ls swap strlist_get tui_width max end 2 +
                 ls strlist_len 2 + rows 3 - min
-                g_win @ cline over Win.top@ - swap Win.row@ +
+                g_win@ cline over Win.top@ - swap Win.row@ +
                 let w h cr in
                     cr 1 + h + rows 1 - <= if cr 1 + else cr h - 0 max end
-                    g_win @ Win.col@ g_win @ gutter + cols w - 2 - min 0 max
+                    g_win@ Win.col@ g_win@ gutter + cols w - 2 - min 0 max
                     let r c in
-                        g_scr @ r c h w "" 0 tui_popup
-                        ls strlist_len h 2 - min for i in g_scr @ r i + 1 + c 1 + ls i strlist_get 0 w 2 - tui_put_pad end
+                        g_scr@ r c h w "" 0 tui_popup
+                        ls strlist_len h 2 - min for i in g_scr@ r i + 1 + c 1 + ls i strlist_get 0 w 2 - tui_put_pad end
                     end
                 end
                 ls strlist_free
@@ -527,27 +527,27 @@ end
 [*, rows:int | cols:int] -> [*]
 word draw-cmp
     let rows cols in
-        g_win @ g_cmp_start @ line-of over Win.top@ - swap Win.row@ +
+        g_win@ g_cmp_start @ line-of over Win.top@ - swap Win.row@ +
         let cr in
             # (below the word, or above it when there is more room there)
             rows 2 - cr - cr
             let below above in
-                g_cmp @ strlist_len 10 min below above max 2 - 1 max min
+                g_cmp@ strlist_len 10 min below above max 2 - 1 max min
                 below over 2 + >= below above >= or
                 let h under in
-                    g_cmp_i @ 0 max h 2 / - 0 max g_cmp @ strlist_len h - 0 max min
+                    g_cmp_i @ 0 max h 2 / - 0 max g_cmp@ strlist_len h - 0 max min
                     let first in
                         0 h for j in j first + cmp-label tui_width max end 2 + cols min
-                        g_win @ Win.col@ g_win @ gutter + g_cmp_start @ pos-col g_win @ Win.left@ - +
+                        g_win@ Win.col@ g_win@ gutter + g_cmp_start @ pos-col g_win@ Win.left@ - +
                         let w cc in
                 under if cr 1 + else cr h - 2 - 0 max end
                 cc cols w - min 0 max
                 let r c in
-                    g_scr @ r c h 2 + w "" 0 tui_popup
+                    g_scr@ r c h 2 + w "" 0 tui_popup
                     h for i in
                         first i + g_cmp_i @ == if TUI_REVERSE else 0 end
                         let at in
-                            g_scr @ r i + 1 + c 1 + first i + cmp-label at w 2 - tui_put_pad
+                            g_scr@ r i + 1 + c 1 + first i + cmp-label at w 2 - tui_put_pad
                         end
                     end
                 end
@@ -562,34 +562,34 @@ end
 # Everything onto the screen (tui_render writes what changed).
 [*] -> [*]
 word draw
-    g_scr @ tui_rows g_scr @ tui_cols
+    g_scr@ tui_rows g_scr@ tui_cols
     let rows cols in
         large-sync
         layout-all
         # (a terminal's program told its window's size)
-        g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
+        g_wins@ da_len for j in j g_wins@ swap da_get dup Win.buf@ term? if term-resize else drop end end
         dbg-panel-sync hx-sync
-        g_wins @ da_len for j in j g_wins @ swap da_get draw-win end
-        g_root @ draw-seps
+        g_wins@ da_len for j in j g_wins@ swap da_get draw-win end
+        g_root@ draw-seps
         tabs? if cols draw-tabline end
         g_popup @ strbuf_len if rows cols draw-popup end
-        g_cmp @ g_mode @ M_INSERT == and if rows cols draw-cmp end
+        g_cmp@ g_mode @ M_INSERT == and if rows cols draw-cmp end
         # the last row: the command line, a message or the mode
-        g_scr @ rows 1 - 0 1 cols 32 0 tui_fill
+        g_scr@ rows 1 - 0 1 cols 32 0 tui_fill
         g_mode @ M_CMD == if
-            g_scr @ rows 1 - 0 g_cmdkind @ 0 tui_set
-            g_cmd @ g_scr @ rows 1 - 1 cols 1 - 0 tui_input_draw
+            g_scr@ rows 1 - 0 g_cmdkind @ 0 tui_set
+            g_cmd @ g_scr@ rows 1 - 1 cols 1 - 0 tui_input_draw
             ret
         end
         g_msg @ strbuf_len if
-            g_scr @ rows 1 - 0 g_msg @ strbuf_str g_msg_err @ if TUI_RED tui_color else 0 end cols tui_put_pad
+            g_scr@ rows 1 - 0 g_msg @ strbuf_str g_msg_err @ if TUI_RED tui_color else 0 end cols tui_put_pad
         else
             g_mode @ M_NORMAL == g_umode @ not and if rows cols draw-info end
             mode-label
-            let ma mn in g_scr @ rows 1 - 0 ma mn TUI_BOLD tui_put drop end
+            let ma mn in g_scr@ rows 1 - 0 ma mn TUI_BOLD tui_put drop end
             mc? if
-                g_mc @ da_len 1 + int>str " cursors" str_cat
-                let ca cn in g_scr @ rows 1 - cols 26 - 0 max ca cn TUI_BOLD tui_put drop ca cn str_free end
+                g_mc@ da_len 1 + int>str " cursors" str_cat
+                let ca cn in g_scr@ rows 1 - cols 26 - 0 max ca cn TUI_BOLD tui_put drop ca cn str_free end
             end
             # (insert mode in an L2 file: the effect of the word typed)
             g_mode @ M_INSERT == g_lsp_sig @ 0 != and and-if g_lsp_sig @ strbuf_len end if
@@ -597,32 +597,32 @@ word draw
             elif g_mode @ M_INSERT == if
                 insert-hint
                 let ha hn in
-                    hn if g_scr @ rows 1 - 14 ha hn TUI_BRIGHT TUI_BLACK + tui_color cols 26 - 0 max tui_put_pad end
+                    hn if g_scr@ rows 1 - 14 ha hn TUI_BRIGHT TUI_BLACK + tui_color cols 26 - 0 max tui_put_pad end
                     ha hn str_free
                 end
             end
             g_macro @ if
-                g_scr @ rows 1 - 20 "recording @" TUI_BOLD tui_put
-                let c in g_scr @ rows 1 - c g_macro @ 96 + TUI_BOLD tui_set end
+                g_scr@ rows 1 - 20 "recording @" TUI_BOLD tui_put
+                let c in g_scr@ rows 1 - c g_macro @ 96 + TUI_BOLD tui_set end
             end
         end
         # the keys of a command half typed
         64 strbuf_new
         g_count @ if g_count @ strbuf_append_int end
         g_op @ if g_op @ strbuf_append_char end
-        g_pend @ da_len for j in j g_pend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
-        g_ipend @ da_len for j in j g_ipend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        g_pend@ da_len for j in j g_pend@ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        g_ipend@ da_len for j in j g_ipend@ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
         strbuf_detach
         let ka kn in
-            kn 0 > if g_scr @ rows 1 - cols 12 - 0 max ka kn 0 tui_put drop end
+            kn 0 > if g_scr@ rows 1 - cols 12 - 0 max ka kn 0 tui_put drop end
             ka kn str_free
         end
         # the cursor
-        g_win @ cbuf over Win.top@ cline disp-rows 1 - over Win.row@ + swap
+        g_win@ cbuf over Win.top@ cline disp-rows 1 - over Win.row@ + swap
         dup Win.col@ over gutter + cbuf cline fold-closed-at nip nip if over Win.left@ else cur-col end rot Win.left@ - +
-        g_scr @ -rot tui_cursor
-        g_scr @ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
-        g_pick @ if rows cols draw-pick g_scr @ TUI_CURSOR_BAR tui_cursor_shape end
-        g_hf @ if rows cols hf-draw g_scr @ TUI_CURSOR_BAR tui_cursor_shape end
+        g_scr@ -rot tui_cursor
+        g_scr@ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
+        g_pick@ if rows cols draw-pick g_scr@ TUI_CURSOR_BAR tui_cursor_shape end
+        g_hf @ if rows cols hf-draw g_scr@ TUI_CURSOR_BAR tui_cursor_shape end
     end
 end

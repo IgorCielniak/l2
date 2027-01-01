@@ -4,11 +4,11 @@
 # The list emptied, for what the title says made it next.
 [*, title:ptr | title_len:int] -> [*]
 word qf-clear
-    g_qf @ da_len for j in
-        j g_qf @ swap da_get
+    g_qf@ da_len for j in
+        j g_qf@ swap da_get
         let e:Qf in e.path@ e.pathn@ str_free e.text@ e.textn@ str_free e hfree end
     end
-    g_qf @ da_clear drop 0 g_qf_i!
+    g_qf@ da_clear drop 0 g_qf_i!
     g_qf_title @ strbuf_reset -rot strbuf_append drop
 end
 
@@ -30,7 +30,7 @@ word qf-add
 end
 
 [* | buf:Buf] -> [* | bool]
-word qf? dup 0 != swap g_qf_buf @ == and end
+word qf? dup 0 != swap g_qf_buf@ == and end
 
 # A path under the working directory from there (a part of the path),
 # else as short-path makes it.
@@ -50,8 +50,8 @@ end
 [*] -> [*, addr:ptr | len:int]
 word qf-text
     256 strbuf_new
-    g_qf @ da_len for j in
-        j g_qf @ swap da_get
+    g_qf@ da_len for j in
+        j g_qf@ swap da_get
         let e:Qf in
             e.path@ e.pathn@ rel-path strbuf_append 58 strbuf_append_char
             e.line@ strbuf_append_int 58 strbuf_append_char e.col@ strbuf_append_int
@@ -64,11 +64,11 @@ end
 # The list's buffer (when there is one) made the list again.
 [*] -> [*]
 word qf-refresh
-    g_qf_buf @ 0 == if ret end
+    g_qf_buf@ 0 == if ret end
     qf-text
     let a n in
         a n tb_from dup tb_mark_saved
-        g_qf_buf @ swap buf-retext
+        g_qf_buf@ swap buf-retext
         a n str_free
     end
 end
@@ -76,7 +76,7 @@ end
 # The list's buffer, made the first time.
 [*] -> [* | buf:ptr]
 word qf-buf
-    g_qf_buf @ if g_qf_buf @ ret end
+    g_qf_buf@ if g_qf_buf@ ret end
     qf-text
     let a n in
         a n tb_from dup tb_mark_saved buf-new
@@ -86,14 +86,14 @@ word qf-buf
             g_qf_buf b !
         end
         a n str_free
-        g_qf_buf @
+        g_qf_buf@
     end
 end
 
 # The window that shows the list, 0 for none.
 [*] -> [* | win:any]
 word qf-window
-    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ qf? if ret end drop end
+    g_wins@ da_len for j in j g_wins@ swap da_get dup Win.buf@ qf? if ret end drop end
     0
 end
 
@@ -101,13 +101,13 @@ end
 # list's (or a terminal's): then another that shows a file.
 [*] -> [* | win:any]
 word qf-target
-    g_win @ Win.buf@ dup qf? swap term? or not if g_win @ ret end
-    g_wins @ da_len for j in
-        j g_wins @ swap da_get
+    g_win@ Win.buf@ dup qf? swap term? or not if g_win@ ret end
+    g_wins@ da_len for j in
+        j g_wins@ swap da_get
         dup Win.buf@ dup qf? swap term? or not if ret end
         drop
     end
-    g_win @
+    g_win@
 end
 
 # To entry i of the list (its file in a window that shows files), the
@@ -115,14 +115,14 @@ end
 [* | i:int] -> [*]
 word qf-go
     let i in
-        g_qf @ da_len 0 == if "the quickfix list is empty" say-err ret end
-        i g_qf @ da_len >= if "no entry after the last" say-err ret end
+        g_qf@ da_len 0 == if "the quickfix list is empty" say-err ret end
+        i g_qf@ da_len >= if "no entry after the last" say-err ret end
         i 0 < if "no entry before the first" say-err ret end
         g_qf_i i !
         qf-window dup if
             let qw:Win in qw.cur@ qw.buf@ Buf.tb@ i tb_line_start tb_mark_set end
         else drop end
-        g_qf @ i da_get
+        g_qf@ i da_get
         let e:Qf in
             # (the jump in the window the entry is shown in: Ctrl-O there
             # goes back in it, not to the list)
@@ -133,7 +133,7 @@ word qf-go
             let l in l lstart e.col@ 1 max 1 - + l lend min cpos! end
             clamp-normal set-want
             64 strbuf_new 40 strbuf_append_char i 1 + strbuf_append_int " of " strbuf_append
-            g_qf @ da_len strbuf_append_int ") " strbuf_append e.text@ e.textn@ strbuf_append
+            g_qf@ da_len strbuf_append_int ") " strbuf_append e.text@ e.textn@ strbuf_append
             strbuf_detach say-str
         end
     end
@@ -144,8 +144,8 @@ end
 [*] -> [*]
 word qf-done
     qf-refresh
-    g_qf @ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-err-str ret end
-    g_qf @ da_len 1 > qf-window 0 == and if ex-copen end
+    g_qf@ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-err-str ret end
+    g_qf@ da_len 1 > qf-window 0 == and if ex-copen end
     0 qf-go
 end
 
@@ -155,12 +155,12 @@ end
 word ex-copen
     qf-window dup if drop ret end drop
     NK_ROWS win-room? not if "not enough room" say-err ret end
-    g_win @
+    g_win@
     let prev in
         NK_ROWS qf-buf win-split
         NK_ROWS 0 win-to-edge
-        NK_ROWS g_qf @ da_len 10 min 2 max win-resize
-        g_win @ Win.cur@ g_win @ Win.buf@ Buf.tb@ g_qf_i @ tb_line_start tb_mark_set
+        NK_ROWS g_qf@ da_len 10 min 2 max win-resize
+        g_win@ Win.cur@ g_win@ Win.buf@ Buf.tb@ g_qf_i @ tb_line_start tb_mark_set
         g_win prev !
     end
 end command "copen"
@@ -174,7 +174,7 @@ end command "cclose"
 # :clist: the list, over the windows.
 [*] -> [*]
 word ex-clist
-    g_qf @ da_len 0 == if "the quickfix list is empty" say ret end
+    g_qf@ da_len 0 == if "the quickfix list is empty" say ret end
     qf-text
     let a n in
         g_qf_title @ strbuf_str "\n" str_cat 2dup a n str_cat 2swap str_free
@@ -266,22 +266,22 @@ word c-references
         cbuf l2-file? analyse and dup and-if local-refs end if drop
         elif if
             # (the files analysed, a buffer's text for one open)
-            ll_paths @ strlist_len for i in
-                ll_paths @ i strlist_get
+            ll_paths@ strlist_len for i in
+                ll_paths@ i strlist_get
                 let fa fn in
                     fa fn buf-find
-                    dup if whole-text else drop ll_texts @ i strlist_get str_copy end
+                    dup if whole-text else drop ll_texts@ i strlist_get str_copy end
                     let ta tn in fa fn ta tn na nn refs-in ta tn str_free end
                 end
             end
             # (and the L2 buffers the analysis did not read)
-            g_bufs @ da_len for j in
-                j g_bufs @ swap da_get
+            g_bufs@ da_len for j in
+                j g_bufs@ swap da_get
                 let b in
                     b term? not b l2-file? and if
                         b buf-abs
                         let fa fn in
-                            ll_paths @ fa fn strlist_index_of 0 < if
+                            ll_paths@ fa fn strlist_index_of 0 < if
                                 b Buf.tb@ tb_text
                                 let ta tn in fa fn ta tn na nn refs-in ta tn str_free end
                             end
@@ -301,8 +301,8 @@ word c-references
                 ra rn 0 regex_compile
                 let re in
                     re if
-                        g_bufs @ da_len for j in
-                            j g_bufs @ swap da_get
+                        g_bufs@ da_len for j in
+                            j g_bufs@ swap da_get
                             let b in b git-file? if b re grep-buf end end
                         end
                         re regex_free
@@ -446,6 +446,6 @@ word ex-cdiag
             end
         end
     end
-    g_qf @ da_len 0 == if qf-refresh "no diagnostics (:check makes them)" say ret end
+    g_qf@ da_len 0 == if qf-refresh "no diagnostics (:check makes them)" say ret end
     qf-done
 end command "cdiag"

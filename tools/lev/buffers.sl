@@ -26,18 +26,18 @@ word say-err-str 2dup say-err str_free end
 # ---------------------------------------------------------------------------
 
 [*] -> [* | buf:Buf]
-word cbuf g_win @ Win.buf@ end
+word cbuf g_win@ Win.buf@ end
 
 [*] -> [* | tb:ptr]
-word ctb g_win @ Win.buf@ Buf.tb@ end
+word ctb g_win@ Win.buf@ Buf.tb@ end
 
 # The cursor.
 [*] -> [* | pos:int]
-word cpos g_win @ Win.cur@ tb_mark_pos end
+word cpos g_win@ Win.cur@ tb_mark_pos end
 
 # Moves the cursor (kept in the text).
 [* | pos:int] -> [*]
-word cpos! 0 max ctb tb_len min g_win @ Win.cur@ swap tb_mark_set end
+word cpos! 0 max ctb tb_len min g_win@ Win.cur@ swap tb_mark_set end
 
 [*] -> [* | n:int]
 word tlen ctb tb_len end
@@ -235,7 +235,7 @@ end
 
 # The column j and k keep: the cursor's.
 [*] -> [*]
-word set-want g_win @ g_want_end @ if -1 else cur-col end Win.want! end
+word set-want g_win@ g_want_end @ if -1 else cur-col end Win.want! end
 
 # ---------------------------------------------------------------------------
 #  Buffers and windows
@@ -295,7 +295,7 @@ word buf-retext
             end
         end
         g_group_tb @ b.tb@ == if 0 g_group_tb! end
-        g_mc_buf @ b == if mc-clear end
+        g_mc_buf@ b == if mc-clear end
         # (a selection in the old text: let go)
         g_vanchor @ cbuf b == and if 0 g_vanchor! visual? if g_mode M_NORMAL ! end end
         b folds-clear
@@ -330,16 +330,16 @@ end
 [*, addr:ptr | len:int] -> [* | buf:ptr]
 word buf-find
     let a n in
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             dup Buf.tb@ tb_path a n streq if ret end
             drop
         end
         # (the same file by another path)
         a n realpath if 2drop 0 ret end
         let ra rn in
-            g_bufs @ da_len for j in
-                j g_bufs @ swap da_get
+            g_bufs@ da_len for j in
+                j g_bufs@ swap da_get
                 dup Buf.tb@ tb_path dup if realpath not else 2drop 0 0 0 end
                 if
                     let pa pn in pa pn ra rn streq pa pn str_free end
@@ -421,15 +421,15 @@ word dir-buf
     path_abs
     let a n in
         0
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             dup dir? and-if dup Buf.dir@ over Buf.dirn@ a n streq end
             if nip break end drop
         end
         a n dir-load
         dup 0 == if
             drop "cannot read the directory " a n str_cat say-err-str
-            g_win @ if cbuf else "" tb_from buf-new end
+            g_win@ if cbuf else "" tb_from buf-new end
         end
         a n str_free
     end
@@ -474,7 +474,7 @@ word win-show
     let w:Win b:Buf in
         w.buf@ b != if
             w.buf@ w.cur@ tb_mark_pos Buf.lastpos!
-            w.buf@ dup g_help @ != swap g_qf_buf @ != and if w w.buf@ Win.alt! end
+            w.buf@ dup g_help@ != swap g_qf_buf@ != and if w w.buf@ Win.alt! end
         end
         w.buf@ Buf.tb@ w.cur@ tb_mark_free
         b w.buf!
@@ -666,8 +666,8 @@ end
 # Every window given its place on the screen (all of it but the last row).
 [*] -> [*]
 word layout-all
-    tabs? if g_root @ 1 0 g_scr @ tui_rows 2 - 1 max g_scr @ tui_cols layout ret end
-    g_root @ 0 0 g_scr @ tui_rows 1 - 1 max g_scr @ tui_cols layout
+    tabs? if g_root@ 1 0 g_scr@ tui_rows 2 - 1 max g_scr@ tui_cols layout ret end
+    g_root@ 0 0 g_scr@ tui_rows 1 - 1 max g_scr@ tui_cols layout
 end
 
 # Rows in rows (columns in columns) given up: the node's children put in
@@ -736,7 +736,7 @@ end
 word win-room?
     let kind in
         layout-all
-        g_win @ Win.node@ kind node-ext
+        g_win@ Win.node@ kind node-ext
         kind NK_ROWS == if WIN_MIN_H 2 * else WIN_MIN_W 2 * 1 + end >=
     end
 end
@@ -750,16 +750,16 @@ word win-split
     layout-all
     let kind b in
         kind win-room? not if
-            b cbuf != if jump-push g_win @ b win-show end
+            b cbuf != if jump-push g_win@ b win-show end
             ret
         end
         b win-new
         let nw:Win in
             b cbuf == if
-                nw.cur@ cpos tb_mark_set nw g_win @ Win.top@ Win.top!
-                nw g_win @ Win.want@ Win.want! nw g_win @ Win.left@ Win.left!
+                nw.cur@ cpos tb_mark_set nw g_win@ Win.top@ Win.top!
+                nw g_win@ Win.want@ Win.want! nw g_win@ Win.left@ Win.left!
             end
-            g_win @ Win.node@
+            g_win@ Win.node@
             let old:Node in
                 old kind node-ext kind NK_COLS == if 1 - end 2 max
                 NK_WIN nw node-new
@@ -794,7 +794,7 @@ end
 [* | win:Win] -> [*]
 word win-forget
     let w in
-        g_help_win @ w == if 0 g_help_win! 0 g_help_prev! end
+        g_help_win@ w == if 0 g_help_win! 0 g_help_prev! end
         g_mdrag_win @ w == if 0 g_mdrag! 0 g_mdrag_win! end
         g_mc_win @ w == if -1 g_mc_win! end
     end
@@ -813,7 +813,7 @@ end
 [* | win:Win] -> [*]
 word win-close
     let w:Win in
-        g_wins @ da_len 2 < if ret end
+        g_wins@ da_len 2 < if ret end
         w.node@
         let leaf:Node in
             # (the window that gets the room)
@@ -823,11 +823,11 @@ word win-close
                 dup 1 + kids da_len < if 1 + else 1 - end
                 kids swap da_get node-first-win
             end
-            g_win @ w == if g_win! else drop end
+            g_win@ w == if g_win! else drop end
             leaf node-detach
             leaf.kids@ da_free leaf hfree
         end
-        g_wins @ dup w da_find da_remove 2drop
+        g_wins@ dup w da_find da_remove 2drop
         w win-forget
         w.buf@ Buf.tb@ w.cur@ tb_mark_free
         w hfree
@@ -899,7 +899,7 @@ end
 word win-resize
     layout-all
     let ax n in
-        g_win @ ax win-axis-node
+        g_win@ ax win-axis-node
         dup 0 == if drop ret end
         n ax NK_ROWS == if 1 + end node-resize
     end
@@ -911,7 +911,7 @@ end
 word win-grow
     layout-all
     let ax n in
-        g_win @ ax win-axis-node
+        g_win@ ax win-axis-node
         dup 0 == if drop ret end
         dup ax node-ext n + node-resize
     end
@@ -941,7 +941,7 @@ end
 [* | n:int] -> [*]
 word win-exchange
     let n in
-        g_win @ Win.node@ dup Node.up@
+        g_win@ Win.node@ dup Node.up@
         let leaf:Node p:Node in
             p 0 == if ret end
             p.kids@ dup leaf da_find over da_len
@@ -971,7 +971,7 @@ end
 [*, dir:int | n:int] -> [*]
 word win-rotate
     let dir n in
-        g_win @ Win.node@ Node.up@
+        g_win@ Win.node@ Node.up@
         let p:Node in
             p 0 == if ret end
             p.kids@
@@ -998,20 +998,20 @@ end
 [*, kind:int | first:int] -> [*]
 word win-to-edge
     let kind first in
-        g_wins @ da_len 2 < if ret end
-        g_win @ Win.node@
+        g_wins@ da_len 2 < if ret end
+        g_win@ Win.node@
         let leaf:Node in
             leaf node-detach
-            g_root @ Node.kind@ kind == if
-                g_root @ shares-fix
-                0 g_root @ Node.kids@ da_len for j in j g_root @ Node.kids@ swap da_get Node.wt@ + end
+            g_root@ Node.kind@ kind == if
+                g_root@ shares-fix
+                0 g_root@ Node.kids@ da_len for j in j g_root@ Node.kids@ swap da_get Node.wt@ + end
                 leaf swap Node.wt!
-                g_root @ Node.kids@ first if 0 else dup da_len end leaf da_insert g_root @ swap Node.kids!
-                leaf g_root @ Node.up!
+                g_root@ Node.kids@ first if 0 else dup da_len end leaf da_insert g_root@ swap Node.kids!
+                leaf g_root@ Node.up!
             else
                 kind 0 node-new
                 let par:Node in
-                    g_root @
+                    g_root@
                     let old:Node in
                         1 leaf.wt! 1 old.wt!
                         par.kids@ first if leaf da_push old da_push else old da_push leaf da_push end
@@ -1037,7 +1037,7 @@ word ctrlw-layout
             k 45 == if NK_ROWS n neg win-grow 1 ret end
             k 62 == if NK_COLS n win-grow 1 ret end
             k 60 == if NK_COLS n neg win-grow 1 ret end
-            k 61 == if g_root @ node-equalize 1 ret end
+            k 61 == if g_root@ node-equalize 1 ret end
             k is? [95 | 31] if NK_ROWS g_count @ dup 0 == if drop 100000 end win-resize 1 ret end
             k 124 == if NK_COLS g_count @ dup 0 == if drop 100000 end win-resize 1 ret end
             k is? [120 | 24] if g_count @ win-exchange 1 ret end

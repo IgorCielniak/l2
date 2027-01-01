@@ -180,7 +180,7 @@ word ws-tab
         g_ws @ WS_TAB cells + @ let c1 in
             w for i in
                 x i + x0 >= x i + xe < and if
-                    g_scr @ r x i +
+                    g_scr@ r x i +
                     c1 0 == if 32
                     elif i w 1 - == g_ws @ WS_TAB3 cells + @ and if g_ws @ WS_TAB3 cells + @
                     elif i 0 == if c1
@@ -199,10 +199,10 @@ end
 word ws-ends
     let r x0 xe x left at in
         x x0 >= x xe < and if g_ws @ WS_EOL cells + @ else 0 end
-        dup if g_scr @ r x 3 pick at tui_set end 0 !=
+        dup if g_scr@ r x 3 pick at tui_set end 0 !=
         TUI_BRIGHT TUI_BLACK + tui_color let dim in
-            x xe > if g_ws @ WS_EXT cells + @ let cp in cp if g_scr @ r xe 1 - cp dim tui_set end end end
-            left 0 > x left + x0 > and if g_ws @ WS_PREC cells + @ let cp in cp if g_scr @ r x0 cp dim tui_set end end end
+            x xe > if g_ws @ WS_EXT cells + @ let cp in cp if g_scr@ r xe 1 - cp dim tui_set end end end
+            left 0 > x left + x0 > and if g_ws @ WS_PREC cells + @ let cp in cp if g_scr@ r x0 cp dim tui_set end end end
         end
     end
 end

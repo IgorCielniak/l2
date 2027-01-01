@@ -5,7 +5,7 @@
 word keyword?
     let a n in
         n 0 == n 13 > or if 0 ret end
-        g_keywords @ 0 == if
+        g_keywords@ 0 == if
             64 smap_new
             "word end if else elif while do for let defer arena-scope task-group task-group-ms and-if or-if in begin again ret break continue import const embed global struct field macro inline :asm try catch finally range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
@@ -15,7 +15,7 @@ word keyword?
             end
             g_keywords!
         end
-        g_keywords @ a n smap_contains?
+        g_keywords@ a n smap_contains?
     end
 end
 

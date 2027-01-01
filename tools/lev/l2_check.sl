@@ -97,13 +97,13 @@ end
 word check-done
     g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
     g_chk_code!
-    g_chk_fd @ chk-read-all
-    g_chk_fd @ close ignore
+    g_chk_fd@ chk-read-all
+    g_chk_fd@ close ignore
     g_chk_path @ g_chk_pathn @ unlink ignore
     # (the paths in the records: the copy's, the file's in place)
-    g_chk_buf @ g_chk_out @ strbuf_str diags-parse
-    g_chk_buf @ g_chk_chg @ Buf.diag_chg!
-    g_chk_code @ 0 != g_chk_buf @ Buf.diags@ da_len 0 == and if
+    g_chk_buf@ g_chk_out @ strbuf_str diags-parse
+    g_chk_buf@ g_chk_chg @ Buf.diag_chg!
+    g_chk_code @ 0 != g_chk_buf@ Buf.diags@ da_len 0 == and if
         g_chk_out @ strbuf_str 2dup 10 index_of_byte dup 0 < if drop else nip end
         "check: " g_compiler @ g_compiler_n @ str_cat ": " str_cat 2swap str_cat
         g_chk_code @ 127 == if " (not found)" str_cat end
@@ -112,32 +112,32 @@ word check-done
     g_chk_path @ g_chk_pathn @ str_free
     0 g_chk_pid! 0 g_chk_cw!
     fix-checked
-    g_headless @ not if draw g_scr @ tui_render end
+    g_headless @ not if draw g_scr@ tui_render end
     check-next
 end
 
 # The buffer that waited for a check's end checked.
 [*] -> [*]
 word check-next
-    g_chk_next @ 0 g_chk_next! dup if check-buf else drop end
+    g_chk_next@ 0 g_chk_next! dup if check-buf else drop end
 end
 
 # The buffer goes: no check of it runs or waits.
 [* | buf:Buf] -> [*]
 word check-forget
-    dup g_chk_next @ == if 0 g_chk_next! end
-    g_chk_buf @ == if g_chk_pid @ 0 != check-drop 0 g_chk_buf! if check-next end end
+    dup g_chk_next@ == if 0 g_chk_next! end
+    g_chk_buf@ == if g_chk_pid@ 0 != check-drop 0 g_chk_buf! if check-next end end
 end
 
 # The check that runs ended, what it found not wanted.
 [*] -> [*]
 word check-drop
-    g_chk_pid @ 0 == if ret end
-    g_chk_pid @ SIGTERM kill ignore
+    g_chk_pid@ 0 == if ret end
+    g_chk_pid@ SIGTERM kill ignore
     g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
     g_chk_cw @ if g_chk_cw @ ev_cancel 0 g_chk_cw! end
-    g_chk_pid @ wait_code ignore
-    g_chk_fd @ close ignore
+    g_chk_pid@ wait_code ignore
+    g_chk_fd@ close ignore
     g_chk_path @ g_chk_pathn @ 2dup unlink ignore str_free
     0 g_chk_pid!
 end
@@ -176,8 +176,8 @@ word check-start cbuf check-buf end
 [* | buf:Buf] -> [*]
 word check-buf
     let b:Buf in
-        g_chk_pid @ if
-            g_chk_buf @ b != if b g_chk_next! ret end
+        g_chk_pid@ if
+            g_chk_buf@ b != if b g_chk_next! ret end
             g_chk_chg @ b buf-seq == if ret end
             check-drop
         end
@@ -213,7 +213,7 @@ word check-buf
                         r chk-read-all pid wait_code
                         check-done
                     else
-                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd ignore !
+                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd@ chk-read-all ) ev_on_fd ignore !
                         g_chk_cw g_loop @ pid &check-done quot ev_child ignore !
                     end
                 end
@@ -237,7 +237,7 @@ end
 [*] -> [*]
 word check-written
     cbuf lsp-saved
-    g_asm_buf @ if cbuf g_asm_src @ == if asm-build end end
+    g_asm_buf@ if cbuf g_asm_src@ == if asm-build end end
     cbuf l2-file? if lv-stale end
     # (a file with a server: its diagnostics the server's)
     cbuf lsp-of if ret end

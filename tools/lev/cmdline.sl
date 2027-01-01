@@ -37,16 +37,16 @@ end
 # The command line's completions forgotten.
 [*] -> [*]
 word cc-reset
-    g_cc @ 0 == if ret end
-    g_cc @ strlist_len for j in j g_cc @ swap strlist_get str_free end
-    g_cc @ strlist_free 0 g_cc!
+    g_cc@ 0 == if ret end
+    g_cc@ strlist_len for j in j g_cc@ swap strlist_get str_free end
+    g_cc@ strlist_free 0 g_cc!
     g_cc_tail @ if g_cc_tail @ g_cc_tailn @ str_free 0 g_cc_tail! end
 end
 
 # A candidate (copied) when it starts with the prefix.
 [*, addr:ptr | len:int] -> [*]
 word cc-add
-    2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
+    2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc@ -rot strlist_push g_cc! else 2drop end
 end
 
 # The files and directories the prefix starts the name of (a / after a
@@ -76,7 +76,7 @@ word cc-files
                                         a dl na nn str_cat
                                         da dn na nn path_join 2dup is_dir? -rot str_free
                                         if 2dup "/" str_cat 2swap str_free end
-                                        g_cc @ -rot strlist_push g_cc!
+                                        g_cc@ -rot strlist_push g_cc!
                                     end
                                 end
                             end
@@ -113,17 +113,17 @@ word cc-gather
     let k a n in
         g_cc_pa a ! g_cc_pn n !
         strlist_new g_cc!
-        k 0 == if g_cmds @ as Map(str any) foreach drop cc-add end g_cc @ strlist_sort drop ret end
+        k 0 == if g_cmds@ foreach drop cc-add end g_cc@ strlist_sort drop ret end
         k 1 == if cc-files ret end
         k 2 == if
-            g_bufs @ da_len for j in
-                j g_bufs @ swap da_get buf-name 2dup a n contains? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
+            g_bufs@ da_len for j in
+                j g_bufs@ swap da_get buf-name 2dup a n contains? if str_copy g_cc@ -rot strlist_push g_cc! else 2drop end
             end
             ret
         end
         k 3 == if
-            g_help_topics @ 0 == if ret end
-            g_help_topics @ da_len for j in j g_help_topics @ swap da_get dup @ swap 8 + @ cc-add end
+            g_help_topics@ 0 == if ret end
+            g_help_topics@ da_len for j in j g_help_topics@ swap da_get dup @ swap 8 + @ cc-add end
             ret
         end
         # (options, with no before them too)
@@ -137,10 +137,10 @@ end
 # How long the candidates' common start is.
 [*] -> [* | len:int]
 word cc-common
-    g_cc @ 0 strlist_get
+    g_cc@ 0 strlist_get
     let a n in
-        g_cc @ strlist_len for j in
-            j g_cc @ swap strlist_get
+        g_cc@ strlist_len for j in
+            j g_cc@ swap strlist_get
             let b m in
                 0
                 while dup n < and-if dup m < end and-if a over + u8@ b 2 pick + u8@ == end do 1 + end
@@ -165,11 +165,11 @@ end
 [*] -> [*]
 word cc-show
     256 strbuf_new
-    g_cc @ strlist_len 30 min for i in
+    g_cc@ strlist_len 30 min for i in
         i g_cc_i @ == if "> " else "  " end strbuf_append
-        g_cc @ i strlist_get strbuf_append 10 strbuf_append_char
+        g_cc@ i strlist_get strbuf_append 10 strbuf_append_char
     end
-    g_cc @ strlist_len 30 > if "  ..." strbuf_append end
+    g_cc@ strlist_len 30 > if "  ..." strbuf_append end
     strbuf_detach 2dup popup str_free
 end
 
@@ -179,9 +179,9 @@ end
 [* | dir:int] -> [*]
 word cmd-complete
     let d in
-        g_cc @ if
-            g_cc_i @ d + g_cc @ strlist_len + g_cc @ strlist_len % g_cc_i!
-            g_cc @ g_cc_i @ strlist_get cc-put cc-show ret
+        g_cc@ if
+            g_cc_i @ d + g_cc@ strlist_len + g_cc@ strlist_len % g_cc_i!
+            g_cc@ g_cc_i @ strlist_get cc-put cc-show ret
         end
         g_cmd @ tui_input_text g_cmd @ tui_input_cursor
         let a n cur in
@@ -216,13 +216,13 @@ word cmd-complete
                     st g_cc_start!
                     a cur + n cur - str_copy g_cc_tailn! g_cc_tail!
                     let ta tn in
-                        g_cc @ strlist_len 0 == if cc-reset ta tn str_free "no match" say-err ret end
-                        g_cc @ strlist_len 1 == if g_cc @ 0 strlist_get cc-put cc-reset ta tn str_free ret end
+                        g_cc@ strlist_len 0 == if cc-reset ta tn str_free "no match" say-err ret end
+                        g_cc@ strlist_len 1 == if g_cc@ 0 strlist_get cc-put cc-reset ta tn str_free ret end
                         cc-common
                         dup tn > if
-                            g_cc @ 0 strlist_get drop swap cc-put cc-reset
+                            g_cc@ 0 strlist_get drop swap cc-put cc-reset
                         else
-                            drop 0 g_cc_i! g_cc @ 0 strlist_get cc-put cc-show
+                            drop 0 g_cc_i! g_cc@ 0 strlist_get cc-put cc-show
                         end
                         ta tn str_free
                     end
@@ -248,9 +248,9 @@ word cmd-key
         k 18 == if 1 g_creg! ret end
         g_cmdkind @ 58 == if
             k is? [TUI_KEY_UP | TUI_KEY_DOWN] if
-                g_hist_at @ k TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist @ strlist_len min
+                g_hist_at @ k TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist@ strlist_len min
                 dup g_hist_at!
-                dup g_hist @ strlist_len < if g_hist @ swap strlist_get g_cmd @ -rot tui_input_set else drop g_cmd @ "" tui_input_set end
+                dup g_hist@ strlist_len < if g_hist@ swap strlist_get g_cmd @ -rot tui_input_set else drop g_cmd @ "" tui_input_set end
                 ret
             end
         end
@@ -269,7 +269,7 @@ word cmd-key
                     cmd-done
                     g_cmdkind @ 58 == if
                         # (the history keeps a copy of its own)
-                        n 0 > if g_hist @ a n str_copy strlist_push g_hist! end
+                        n 0 > if g_hist@ a n str_copy strlist_push g_hist! end
                         a n ex-run
                     else
                         n 0 > if g_search @ strbuf_reset a n strbuf_append drop end

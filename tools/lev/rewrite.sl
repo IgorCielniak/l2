@@ -21,8 +21,8 @@ struct LwFile
     field take ptr          # per place whether it is replaced (a dyn_arr)
 end
 
-global g_lw                     # the files while a question is asked (a dyn_arr; 0: none)
-global g_lw_rule                # what is looked for (a Lrw*)
+global g_lw:List(LwFile)        # the files while a question is asked (0: none)
+global g_lw_rule:Lrw            # what is looked for
 global g_lw_in                  # only in the definitions of this word (a string)
 global g_lw_inn
 global g_lw_each                # the place asked about (-1: the question is for all)
@@ -31,15 +31,15 @@ global g_lw_n                   # how many places there are
 # The question over, what was found let go.
 [*] -> [*]
 word lw-forget
-    g_lw @ 0 == if ret end
-    g_lw @ da_len for i in
-        g_lw @ i da_get
+    g_lw@ 0 == if ret end
+    g_lw@ da_len for i in
+        g_lw@ i da_get
         let f:LwFile in
             f.path@ f.pathn@ str_free f.text@ f.textn@ str_free f.take@ da_free f hfree
         end
     end
-    g_lw @ da_free 0 g_lw!
-    g_lw_rule @ lrw_free g_lw_in @ g_lw_inn @ str_free
+    g_lw@ da_free 0 g_lw!
+    g_lw_rule@ lrw_free g_lw_in @ g_lw_inn @ str_free
     lrw_scan_free
 end
 
@@ -113,12 +113,12 @@ word lw-file
         dup if whole-text 1 else drop p pn file-text end
         let t tn ok in
             ok not if t tn str_free ret end
-            g_lw_rule @ t tn lrw_may? not if t tn str_free ret end
-            g_lw_rule @ t tn g_lw_in @ g_lw_inn @ lrw_scan
+            g_lw_rule@ t tn lrw_may? not if t tn str_free ret end
+            g_lw_rule@ t tn g_lw_in @ g_lw_inn @ lrw_scan
             16 da_new 0
             let list take any in
                 list da_len for i in
-                    list i da_get g_lw_rule @
+                    list i da_get g_lw_rule@
                     let pl:LrwPlace r:Lrw in
                         r.rep@ if pl lrw_changes? not if continue end end
                         from 0 >= if
@@ -137,7 +137,7 @@ word lw-file
                 LwFile.size halloc
                 let f:LwFile in
                     p pn str_copy f.pathn! f.path! t f.text! tn f.textn! take f.take!
-                    g_lw @ f da_push g_lw!
+                    g_lw@ f da_push g_lw!
                 end
             end
         end
@@ -194,8 +194,8 @@ end
 word lw-apply
     0 0 0
     let places files skipped in
-        g_lw @ da_len for i in
-            g_lw @ i da_get
+        g_lw@ da_len for i in
+            g_lw@ i da_get
             let f:LwFile in
                 0
                 f.take@ da_len for k in f.take@ k da_get 0 max + end
@@ -208,7 +208,7 @@ word lw-apply
                             t tn f.text@ f.textn@ streq b read-only? not and t tn str_free
                         end
                         if
-                            g_lw_rule @ f.text@ f.textn@ g_lw_in @ g_lw_inn @ lrw_scan 0
+                            g_lw_rule@ f.text@ f.textn@ g_lw_in @ g_lw_inn @ lrw_scan 0
                             let list k in
                                 list da_len for n in
                                     list n da_get
@@ -242,8 +242,8 @@ end
 [*, i:int | bool] -> [*]
 word lw-take!
     let i flag in
-        g_lw @ da_len for n in
-            g_lw @ n da_get
+        g_lw@ da_len for n in
+            g_lw@ n da_get
             let f:LwFile in
                 f.take@ da_len for k in
                     f.take@ k da_get 0 < if continue end
@@ -262,7 +262,7 @@ end
 word lw-ask
     g_lw_each @ g_lw_n @ >= if lw-apply ret end
     g_lw_each @ qf-go
-    g_qf @ g_lw_each @ da_get
+    g_qf@ g_lw_each @ da_get
     let e:Qf in
         g_lw_each @ 1 + g_lw_n @ e.text@ e.textn@ "(%d of %d) %s (y/n/a/q, Esc: change nothing)" sprintf say-str
     end
@@ -335,7 +335,7 @@ word ex-rewrite
         args strlist_len 1 >
         let replace in
             args 0 strlist_get replace if args 1 strlist_get else "" end replace lrw_compile g_lw_rule!
-            g_lw_rule @
+            g_lw_rule@
             let r:Lrw in
                 r.why@ if "rewrite: " r.why@ r.whyn@ str_cat say-err-str r lrw_free ret end
             end
@@ -345,7 +345,7 @@ word ex-rewrite
             replace not g_lw_n @ 0 == or if lw-forget qf-done ret end
             qf-refresh
             qf-window 0 == if ex-copen end
-            g_lw_n @ g_lw_n @ 1 == if "" else "s" end g_lw @ da_len dup 1 == if "" else "s" end
+            g_lw_n @ g_lw_n @ 1 == if "" else "s" end g_lw@ da_len dup 1 == if "" else "s" end
             g_lw_n @ 1 == if "it" else "all of them" end
             "%d place%s in %d file%s: replace %s? (y, n, c: ask for each)" sprintf say-str
         end

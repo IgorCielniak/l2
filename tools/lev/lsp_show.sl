@@ -4,11 +4,11 @@
 # ---------------------------------------------------------------------------
 #  Language servers: inlay hints, semantic tokens, symbols
 
-global g_semb                   # a line's semantic classes, a byte each (a strbuf)
-global g_lsp_syms               # the symbols in the picker: their text (a strlist),
-global g_lsp_syms_uri           # ... URIs (a strlist), places (line, character; a dyn_arr)
-global g_lsp_syms_pos
-global g_lsp_syms_ls            # ... their server
+global g_semb                    # a line's semantic classes, a byte each (a strbuf)
+global g_lsp_syms:List(str)      # the symbols in the picker: their text,
+global g_lsp_syms_uri:List(str)  # ... URIs, places (line, character)
+global g_lsp_syms_pos:List(int)
+global g_lsp_syms_ls:Ls          # ... their server
 
 # The Range of the buffer's whole text.
 [* | buf:Buf] -> [* | node:ptr]
@@ -42,8 +42,8 @@ end
 [*] -> [*]
 word lsp-refresh-all
     g_lsp_hints @ g_lsp_sem @ or not if ret end
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get
         let b in
             b lsp-doc
             let d:Ldoc in
@@ -116,7 +116,7 @@ word draw-hints
                     hs j da_get l == x 1 + xe < and if
                         hs j 2 + da_get hs j 3 + da_get
                         let ha hn in
-                            g_scr @ r x 1 + ha hn TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor xe x - 1 - tui_put_pad
+                            g_scr@ r x 1 + ha hn TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor xe x - 1 - tui_put_pad
                             1 ha hn tui_width + x+!
                         end
                     end
@@ -242,7 +242,7 @@ end
 
 [*] -> [*]
 word lsp-syms-free
-    g_lsp_syms @ if g_lsp_syms @ lsp-sl-free g_lsp_syms_uri @ lsp-sl-free g_lsp_syms_pos @ da_free end
+    g_lsp_syms@ if g_lsp_syms@ lsp-sl-free g_lsp_syms_uri@ lsp-sl-free g_lsp_syms_pos@ da_free end
     0 g_lsp_syms! 0 g_lsp_syms_uri! 0 g_lsp_syms_pos!
 end
 
@@ -262,9 +262,9 @@ word lsp-sym-add
         end
         p "line" json_get json_int 1 + strbuf_append_int
         strbuf_detach
-        let sa sn in g_lsp_syms @ sa sn strlist_push g_lsp_syms! end
-        g_lsp_syms_uri @ ua un str_copy strlist_push g_lsp_syms_uri!
-        g_lsp_syms_pos @ p "line" json_get json_int da_push p "character" json_get json_int da_push g_lsp_syms_pos!
+        let sa sn in g_lsp_syms@ sa sn strlist_push g_lsp_syms! end
+        g_lsp_syms_uri@ ua un str_copy strlist_push g_lsp_syms_uri!
+        g_lsp_syms_pos@ p "line" json_get json_int da_push p "character" json_get json_int da_push g_lsp_syms_pos!
     end
 end
 
@@ -328,11 +328,11 @@ word lsp-on-syms
         s g_lsp_syms_ls!
         r.buf@ lsp-doc
         let d:Ldoc in d.uri@ d.urin@ 0 0 res lsp-doc-syms end
-        g_lsp_syms @ strlist_len 0 == if lsp-syms-free "no symbols" say ret end
+        g_lsp_syms@ strlist_len 0 == if lsp-syms-free "no symbols" say ret end
         strlist_new
         let sl in
-            g_lsp_syms @ strlist_len for j in
-                j g_lsp_syms @ swap strlist_get str_copy
+            g_lsp_syms@ strlist_len for j in
+                j g_lsp_syms@ swap strlist_get str_copy
                 let xa xn in sl xa xn strlist_push sl! end
             end
             sl r.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
@@ -343,15 +343,15 @@ end
 [*, text:ptr | text_len:int] -> [*]
 word lsp-sym-chosen
     let ta tn in
-        g_lsp_syms @ 0 == if ret end
-        g_lsp_syms @ ta tn strlist_index_of
+        g_lsp_syms@ 0 == if ret end
+        g_lsp_syms@ ta tn strlist_index_of
         let i in
             i 0 >= if
-                g_lsp_syms_uri @ i strlist_get lsp_uri_to_path
+                g_lsp_syms_uri@ i strlist_get lsp_uri_to_path
                 let pa pn in
                     jump-push
                     pa pn show-file
-                    g_lsp_syms_ls @ Ls.enc@ ctb g_lsp_syms_pos @ i 2 * da_get g_lsp_syms_pos @ i 2 * 1 + da_get lsp-byte
+                    g_lsp_syms_ls@ Ls.enc@ ctb g_lsp_syms_pos@ i 2 * da_get g_lsp_syms_pos@ i 2 * 1 + da_get lsp-byte
                     cpos! clamp-normal set-want
                     pa pn str_free
                 end

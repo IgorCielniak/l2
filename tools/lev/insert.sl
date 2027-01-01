@@ -144,8 +144,8 @@ word cmp-candidates
         64 smap_new strlist_new
         let sm sl in
             sm sl cbuf pa pn cmp-words sl! sm!
-            g_bufs @ da_len for j in
-                j g_bufs @ swap da_get
+            g_bufs@ da_len for j in
+                j g_bufs@ swap da_get
                 let b in
                     b cbuf != b term? not and if sm sl b pa pn cmp-words sl! sm! end
                 end
@@ -179,7 +179,7 @@ end
 # after it.
 [*] -> [*]
 word cmp-show
-    g_cmp_i @ 0 < if g_cmp_typed @ strbuf_str else g_cmp @ g_cmp_i @ strlist_get end
+    g_cmp_i @ 0 < if g_cmp_typed @ strbuf_str else g_cmp@ g_cmp_i @ strlist_get end
     let a n in
         ctb g_cmp_start @ cpos g_cmp_start @ - a n tb_replace
         g_cmp_start @ n + cpos!
@@ -190,9 +190,9 @@ end
 [*] -> [*]
 word cmp-end
     lsp-cmp-free
-    g_cmp @ 0 == if ret end
-    g_cmp @ strlist_len for j in j g_cmp @ swap strlist_get str_free end
-    g_cmp @ strlist_free 0 g_cmp!
+    g_cmp@ 0 == if ret end
+    g_cmp@ strlist_len for j in j g_cmp@ swap strlist_get str_free end
+    g_cmp@ strlist_free 0 g_cmp!
 end
 
 # Ctrl-N (1) and Ctrl-P (-1): the next or the one before of the
@@ -200,7 +200,7 @@ end
 [* | dir:int] -> [*]
 word cmp-step
     let d in
-        g_cmp @ 0 == if
+        g_cmp@ 0 == if
             cmp-prefix-start
             let st in
                 st cpos st - slice
@@ -219,7 +219,7 @@ word cmp-step
             end
         end
         g_cmp_i @ d + 1 +
-        g_cmp @ strlist_len 1 + % dup 0 < if g_cmp @ strlist_len 1 + + end 1 -
+        g_cmp@ strlist_len 1 + % dup 0 < if g_cmp@ strlist_len 1 + + end 1 -
         g_cmp_i!
         cmp-show
     end
@@ -363,7 +363,7 @@ word insert-key
         # (Ctrl-R {register}: its text typed in)
         g_creg @ if 0 g_creg! k 1114112 < if k ins-register end ret end
         k 18 == g_pasting @ not and if 1 g_creg! ret end
-        g_cmp @ if k cmp-key if ret end end
+        g_cmp@ if k cmp-key if ret end end
         k snip-typing if ret end
         k 14 == if 1 ins-complete ret end
         k 16 == if -1 ins-complete ret end
@@ -389,7 +389,7 @@ word insert-key
         end
         k TUI_KEY_ENTER == if ins-newline ret end
         k is? [TUI_KEY_BACKSPACE | 8] if ins-backspace ret end
-        k TUI_KEY_TAB == if g_snip @ if g_snip_i @ 1 + snip-go ret end ins-tab ret end
+        k TUI_KEY_TAB == if g_snip@ if g_snip_i @ 1 + snip-go ret end ins-tab ret end
         k 23 == if ins-word-back ret end
         k 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
         k TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
@@ -398,10 +398,10 @@ word insert-key
         end
         k TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
         k TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
-        k TUI_KEY_UP == if cline 0 > if cline 1 - g_win @ Win.want@ goto-col cpos! end ret end
-        k TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win @ Win.want@ goto-col cpos! end ret end
+        k TUI_KEY_UP == if cline 0 > if cline 1 - g_win@ Win.want@ goto-col cpos! end ret end
+        k TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win@ Win.want@ goto-col cpos! end ret end
         k TUI_KEY_HOME == if cline lstart cpos! set-want ret end
-        k TUI_KEY_END == if cline lend cpos! g_win @ -1 Win.want! ret end
+        k TUI_KEY_END == if cline lend cpos! g_win@ -1 Win.want! ret end
         k ins-word-key? if k ins-word-move ret end
         k 32 >= k 1114112 < and if
             8 alloc

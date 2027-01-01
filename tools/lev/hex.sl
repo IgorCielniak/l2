@@ -49,10 +49,10 @@ end
 # A field's cells: its offset, its size, its FF_.
 const HF_CELLS 3
 
-global g_hxs                    # the views (a da; 0: none yet)
+global g_hxs:List(Hx)           # the views (0: none yet)
 global g_hx_g                   # a g typed in the bytes: another goes to the start
 global g_hx_sb                  # the listing being made
-global g_hx_new                 # and its view
+global g_hx_new:Hx              # and its view
 global g_hx_err                 # 1: the message was an error at the last draw
 
 # ---------------------------------------------------------------------------
@@ -63,9 +63,9 @@ global g_hx_err                 # 1: the message was an error at the last draw
 [* | buf:Buf] -> [* | hx:Hx|0]
 word hx-of
     let b in
-        g_hxs @ 0 == if 0 ret end
-        g_hxs @ da_len for i in
-            g_hxs @ i da_get let h:Hx in h.buf@ b == h.side@ b == h.side@ 0 != and or if h ret end end
+        g_hxs@ 0 == if 0 ret end
+        g_hxs@ da_len for i in
+            g_hxs@ i da_get let h in h.buf@ b == h.side@ b == h.side@ 0 != and or if h ret end end
         end
         0
     end
@@ -173,8 +173,8 @@ end
 word hx-window
     let b in
         b 0 == if 0 ret end
-        cbuf b == if g_win @ ret end
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == if ret end drop end
+        cbuf b == if g_win@ ret end
+        g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ b == if ret end drop end
         0
     end
 end
@@ -190,8 +190,8 @@ word hx-place
         end
         h.buf@ Buf.tb@ h.at@ h.top@ - let tb k in
             tb k HX_ROW / tb_line_start h k HX_ROW % hx-col + h.put!
-            g_wins @ da_len for i in
-                g_wins @ i da_get let w:Win in w.buf@ h.buf@ == if w.cur@ h.put@ tb_mark_set 0 w.top! end end
+            g_wins@ da_len for i in
+                g_wins@ i da_get let w in w.buf@ h.buf@ == if w.cur@ h.put@ tb_mark_set 0 w.top! end end
             end
         end
     end
@@ -228,7 +228,7 @@ end
 # A field: where it is, and its line (the value's text after the name).
 [*, what:int, at:int, size:int, depth:int, index:int, name:ptr, name_len:int, value:ptr | value_len:int] -> [*]
 word hx-add
-    g_hx_new @ g_hx_sb @
+    g_hx_new@ g_hx_sb @
     let what at size depth index a n va vn h:Hx sb in
         sb strbuf_len if sb 10 strbuf_append_char drop end
         sb strbuf_len let from in
@@ -246,7 +246,7 @@ end
 word hx-field
     let f:FormatField in
         f.what@ is? [FF_FORMAT_END | FF_ARRAY_END] if 1 ret end
-        g_hx_new @ Hx.fields@ da_len HF_CELLS / HX_FIELDS >= if 0 ret end
+        g_hx_new@ Hx.fields@ da_len HF_CELLS / HX_FIELDS >= if 0 ret end
         64 strbuf_new f format_field_append let v in
             f.what@ f.at@ as int f.ctx@ - f.size@ f.depth@ f.index@ f.name@ f.name_len@ v strbuf_str hx-add
             v strbuf_free
@@ -258,7 +258,7 @@ end
 # What is wrong with the file: the last line, and said.
 [*, message:ptr, message_len:int | at:int] -> [*]
 word hx-bad
-    g_hx_new @ let a n at h:Hx in
+    g_hx_new@ let a n at h in
         at 0 max h.size@ 1 - min h.bad!
         g_hx_sb @ dup strbuf_len if 10 strbuf_append_char end "! " strbuf_append a n strbuf_append drop
         h.fields@ h.bad@ da_push 1 da_push FF_BYTES da_push h.fields!
@@ -413,8 +413,8 @@ end
 [*, name:ptr | name_len:int] -> [* | buf:ptr]
 word hx-source
     let a n in
-        g_bufs @ da_len for i in
-            g_bufs @ i da_get let b in
+        g_bufs@ da_len for i in
+            g_bufs@ i da_get let b in
                 b file-buf? and-if b l2-file? end if
                     b Buf.tb@ tb_text let ta tn in ta tn a n hx-describes? ta tn str_free if b ret end end
                 end
@@ -470,7 +470,7 @@ word hx-side-to
         i h.line!
         h.side@ hx-window let w:Win in
             w 0 == if ret end
-            g_win @ let was in
+            g_win@ let was in
                 w g_win!
                 i first-nonblank cpos! scroll-to-cursor
                 was g_win!
@@ -566,9 +566,9 @@ end
 # one buffer where the other's is.
 [*] -> [*]
 word hx-sync
-    g_hxs @ 0 == if ret end
-    g_hxs @ da_len for i in
-        g_hxs @ i da_get let h:Hx in
+    g_hxs@ 0 == if ret end
+    g_hxs@ da_len for i in
+        g_hxs@ i da_get let h in
             h hx-fit
             cbuf h.side@ == h.side@ 0 != and if
                 cline h.line@ != if
@@ -736,8 +736,8 @@ word hx-open
                     fd h.fd! size h.size! 1 h.rows! -1 h.put! -1 h.line! -1 h.bad!
                     HX_ROW halloc h.pg! HX_ROW 8 * halloc h.own! 64 da_new h.fields!
                     "[hex] " a n str_cat 2dup hx-buf h.buf! str_free
-                    g_hxs @ 0 == if 4 da_new g_hxs! end
-                    g_hxs @ h da_push g_hxs!
+                    g_hxs@ 0 == if 4 da_new g_hxs! end
+                    g_hxs@ h da_push g_hxs!
                     h hx-page
                     h
                 end
@@ -749,7 +749,7 @@ end
 [* | hx:Hx] -> [*]
 word hx-free
     let h:Hx in
-        g_hxs @ h da_find let i in i 0 >= if g_hxs @ i da_remove 2drop end end
+        g_hxs@ h da_find let i in i 0 >= if g_hxs@ i da_remove 2drop end end
         h.fd@ close ignore
         h.path@ h.pathn@ str_free
         h.pg@ hfree h.own@ hfree h.fields@ da_free
@@ -781,12 +781,12 @@ word hx-close Hx.buf@ buf-delete end
 word hx-side-open
     let h:Hx in
         h.side@ hx-window if ret end
-        g_win @ let was in
-            h hx-text-col HX_ROW + 26 + g_scr @ tui_cols <= if NK_COLS else NK_ROWS end let kind in
+        g_win@ let was in
+            h hx-text-col HX_ROW + 26 + g_scr@ tui_cols <= if NK_COLS else NK_ROWS end let kind in
                 kind win-room? not if ret end
                 kind h.side@ win-split
                 kind 0 win-to-edge
-                kind NK_COLS == if NK_COLS g_scr @ tui_cols h hx-text-col HX_ROW + 3 + - win-resize end
+                kind NK_COLS == if NK_COLS g_scr@ tui_cols h hx-text-col HX_ROW + 3 + - win-resize end
             end
             was g_win!
         end
@@ -837,7 +837,7 @@ word hx-show
     cbuf hx-of let h:Hx old:Hx in
         # (from the listing: in the bytes' window)
         old if old.buf@ hx-window dup if g_win! else drop end end
-        jump-push g_win @ h.buf@ win-show
+        jump-push g_win@ h.buf@ win-show
         old if
             old.path@ old.pathn@ h.path@ h.pathn@ streq if old.at@ h.at! end
             old hx-close

@@ -26,7 +26,7 @@ const FXW_RESOLVE 3             # ... their edits
 const FXW_DIAGS 4               # ... its messages for the text as it is now
 
 global g_fix_wait
-global g_fix_buf                # the buffer it is for,
+global g_fix_buf:Buf            # the buffer it is for,
 global g_fix_chg                # ... the change its text is at,
 global g_fix_l1                 # ... and the lines
 global g_fix_l2
@@ -34,12 +34,12 @@ global g_fix_all                # 1 for :fixall
 global g_fix_round              # ... its rounds with a fix made
 global g_fix_n                  # ... the fixes made
 global g_fix_acts               # the actions (an array of its own; 0: none)
-global g_fix_srv                # their server, 0 for the compiler's
+global g_fix_srv:Ls             # their server, 0 for the compiler's
 global g_fix_left               # the edits not come yet
-global g_fix_ls                 # what stands for a server when there is none (positions in UTF-16)
+global g_fix_ls:Ls              # what stands for a server when there is none (positions in UTF-16)
 global g_fix_timer
 
-global g_fxl_buf                # the line whose fixes a server was asked for, for the mark:
+global g_fxl_buf:Buf            # the line whose fixes a server was asked for, for the mark:
 global g_fxl_line
 global g_fxl_chg
 global g_fxl_diags              # ... and how many messages there were
@@ -59,7 +59,7 @@ end
 # Whether the buffer and its text are as the run left them; else it ends.
 [*] -> [* | bool]
 word fix-same?
-    g_mode @ M_INSERT != and-if cbuf g_fix_buf @ == end
+    g_mode @ M_INSERT != and-if cbuf g_fix_buf@ == end
     and-if cbuf buf-seq g_fix_chg @ == end
     dup not if
         fix-stop
@@ -98,7 +98,7 @@ end
 [*, uri:ptr | uri_len:int] -> [* | bool]
 word fix-uri-here?
     let ua un in
-        g_fix_srv @ 0 == if 1 ret end
+        g_fix_srv@ 0 == if 1 ret end
         ua un lsp-uri-buf cbuf ==
     end
 end
@@ -127,9 +127,9 @@ end
 # The server for the positions.
 [*] -> [* | ls:any]
 word fix-server
-    g_fix_srv @ dup if ret end drop
-    g_fix_ls @ 0 == if Ls.size halloc g_fix_ls! g_fix_ls @ 16 Ls.enc! end
-    g_fix_ls @
+    g_fix_srv@ dup if ret end drop
+    g_fix_ls@ 0 == if Ls.size halloc g_fix_ls! g_fix_ls@ 16 Ls.enc! end
+    g_fix_ls@
 end
 
 # Where in the text the edit is.
@@ -186,7 +186,7 @@ word fix-make
     g_fix_acts @ swap json_at let a in
         a fix-title let ta tn in
             a fix-edits let es in
-                es if es fix-write elif g_fix_srv @ if g_fix_srv @ a 1 lsp-act-run end
+                es if es fix-write elif g_fix_srv@ if g_fix_srv@ a 1 lsp-act-run end
             end
             ta tn "fix: " starts_with? if ta tn str_copy else "fix: " ta tn str_cat end say-str ta tn str_free
         end
@@ -305,13 +305,13 @@ word fix-write-all
     cbuf buf-seq g_fix_chg!
     fix-free
     0 g_fix_l1! nlines 1 - g_fix_l2!
-    g_fix_srv @ 0 == if fix-ask ret end
+    g_fix_srv@ 0 == if fix-ask ret end
     # (the server's messages for the new text first)
     lsp-flush-all
-    g_headless @ if g_fix_srv @ lsp-sync fix-ask ret end
+    g_headless @ if g_fix_srv@ lsp-sync fix-ask ret end
     FXW_DIAGS g_fix_wait!
     g_fix_timer @ if g_fix_timer @ ev_cancel end
-    g_loop @ 5000 0 q( drop 0 g_fix_timer! g_fix_wait @ FXW_DIAGS == if fix-end draw g_scr @ tui_render end ) ev_timer ignore g_fix_timer!
+    g_loop @ 5000 0 q( drop 0 g_fix_timer! g_fix_wait @ FXW_DIAGS == if fix-end draw g_scr@ tui_render end ) ev_timer ignore g_fix_timer!
 end
 
 # Whether its edit has to be asked for.
@@ -324,7 +324,7 @@ end
 [*] -> [*]
 word fix-resolve
     0 g_fix_left!
-    g_fix_srv @ let s in
+    g_fix_srv@ let s in
         s and-if s Ls.caps@ "codeActionProvider" json_get "resolveProvider" json_get dup if json_bool end end if
             FXW_RESOLVE g_fix_wait!
             # (all counted first: an answer may come while the next is asked for)
@@ -395,10 +395,10 @@ end
 word fix-ask
     fix-free
     cbuf "codeActionProvider" lsp-cap g_fix_srv!
-    g_fix_srv @ if
+    g_fix_srv@ if
         FXW_ANSWER g_fix_wait!
         lsp-flush-all
-        g_fix_srv @ LQ_FIX "textDocument/codeAction" cbuf g_fix_l1 @ g_fix_l2 @ 1 fix-params cbuf lsp-ask drop
+        g_fix_srv@ LQ_FIX "textDocument/codeAction" cbuf g_fix_l1 @ g_fix_l2 @ 1 fix-params cbuf lsp-ask drop
         g_headless @ if g_fix_acts @ if fix-have else FXW_NONE g_fix_wait! end end
         ret
     end
@@ -431,9 +431,9 @@ end
 [*] -> [*]
 word fix-checked
     g_fix_wait @ FXW_CHECK != if ret end
-    g_chk_buf @ g_fix_buf @ != if ret end
+    g_chk_buf@ g_fix_buf@ != if ret end
     # (it could not be run: what check-done said stays)
-    g_chk_code @ 0 != g_chk_buf @ Buf.diags@ da_len 0 == and if fix-stop ret end
+    g_chk_code @ 0 != g_chk_buf@ Buf.diags@ da_len 0 == and if fix-stop ret end
     fix-same? not if ret end
     "" say
     fix-ask
@@ -443,7 +443,7 @@ end
 [*, req:Lreq | result:ptr] -> [*]
 word fix-on-actions
     let r:Lreq res in
-        g_fix_wait @ FXW_ANSWER != r.buf@ g_fix_buf @ != or if ret end
+        g_fix_wait @ FXW_ANSWER != r.buf@ g_fix_buf@ != or if ret end
         fix-free
         res if res lsp-clone else json_new_array end g_fix_acts!
         g_headless @ not if fix-have end
@@ -456,7 +456,7 @@ end
 word fix-on-diags
     let b p in
         -1 g_fxl_line! b cbuf == if fix-look-soon end
-        g_fix_wait @ FXW_DIAGS != b g_fix_buf @ != or if ret end
+        g_fix_wait @ FXW_DIAGS != b g_fix_buf@ != or if ret end
         p "version" json_get let v in
             v json_type JSON_INT == if v json_int b lsp-doc Ldoc.ver@ != if ret end end
         end
@@ -502,7 +502,7 @@ word fix-look?
     g_mode @ M_INSERT == g_fix_wait @ or if 0 ret end
     cbuf lsp-of 0 == if 0 ret end
     cbuf Buf.diags@ da_len 0 == if 0 ret end
-    g_fxl_buf @ cbuf == g_fxl_line @ cline == and g_fxl_chg @ g_changes @ == and g_fxl_diags @ cbuf Buf.diags@ da_len == and if 0 ret end
+    g_fxl_buf@ cbuf == g_fxl_line @ cline == and g_fxl_chg @ g_changes @ == and g_fxl_diags @ cbuf Buf.diags@ da_len == and if 0 ret end
     cline diag-at-line 0 !=
 end
 
@@ -522,7 +522,7 @@ end
 [*, req:Lreq | result:ptr] -> [*]
 word fix-on-look
     let r:Lreq res in
-        r.buf@ g_fxl_buf @ != r.chg@ g_changes @ != or if ret end
+        r.buf@ g_fxl_buf@ != r.chg@ g_changes @ != or if ret end
         0 res json_len for i in res i json_at fix-usable? if 1 + end end
         g_fxl_n!
     end
@@ -544,7 +544,7 @@ word fix-mark
         cbuf Buf.diags@ da_len for i in
             cbuf Buf.diags@ i da_get dup Diag.line@ d.line@ == if Diag.rec@ else drop 0 end if "  g. fixes it" ret end
         end
-        g_fxl_n @ 0 != g_fxl_buf @ cbuf == and g_fxl_line @ cline == and g_fxl_chg @ g_changes @ == and
+        g_fxl_n @ 0 != g_fxl_buf@ cbuf == and g_fxl_line @ cline == and g_fxl_chg @ g_changes @ == and
         if "  g. fixes it" else "" end
     end
 end

@@ -10,10 +10,10 @@
 word cmd-define
     let a n q in
         g_owner @ if
-            g_cmds @ a n smap_find not if drop 0 end
+            g_cmds@ a n smap_find not if drop 0 end
             let prev in OW_CMD 0 a n prev q own drop end
         end
-        g_cmds @ a n q smap_set drop
+        g_cmds@ a n q smap_set drop
     end
 end
 
@@ -194,7 +194,7 @@ word ex-run
                     ret
                 end
                 # (not the last line in its place, which :2,5d would take)
-                g_addrbad @ g_cmds @ na nn smap_contains? and if "past the last line" say-err ret end
+                g_addrbad @ g_cmds@ na nn smap_contains? and if "past the last line" say-err ret end
                 0 g_bang!
                 i n < and-if a i + u8@ 33 == end if 1 g_bang! 1 i+! end
                 a n &i skip-blanks
@@ -210,7 +210,7 @@ word ex-run
                     bar n < if
                         a bar + 1 + n bar - 1 - str_copy
                         let ra rn in
-                            g_cmds @ na nn smap_find
+                            g_cmds@ na nn smap_find
                             if qcall else drop "not a command: " na nn str_cat say-err-str end
                             ra rn ex-run
                             ra rn str_free
@@ -218,7 +218,7 @@ word ex-run
                         ret
                     end
                 end
-                g_cmds @ na nn smap_find
+                g_cmds@ na nn smap_find
                 if qcall ret end
                 drop
                 "not a command: " na nn str_cat say-err-str
@@ -233,13 +233,13 @@ end
 [*, addr:ptr | len:int] -> [* | len:int]
 word cmd-name-fit
     let a n in
-        g_cmds @ a n smap_contains? if n ret end
+        g_cmds@ a n smap_contains? if n ret end
         n 2 == a u8@ 107 == and if a 1 + u8@ is? [97..122] if 1 ret end end
         1
         let i in
             while i n < do
                 a i + u8@ is? [48..57 | 45] if
-                    g_cmds @ a i smap_contains? if i ret end
+                    g_cmds@ a i smap_contains? if i ret end
                 end
                 1 i+!
             end
@@ -300,8 +300,8 @@ word file-id file_mode nip if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end e
 word file-open?
     file-id let dev ino in
         ino -1 == if 0 ret end
-        g_bufs @ da_len for i in
-            g_bufs @ i da_get let b:Buf in
+        g_bufs@ da_len for i in
+            g_bufs@ i da_get let b in
                 b hex? if b hx-path else b.tb@ tb_path end
                 file-id ino == swap dev == and if 1 ret end
             end
@@ -343,7 +343,7 @@ word buf-write
         b text-save dup if tb tb_path rot write-err 0 ret end
         drop
         # (git asked again: its index may have changed meanwhile)
-        g_bufs @ da_len for j in j g_bufs @ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
+        g_bufs@ da_len for j in j g_bufs@ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
         1
     end
 end
@@ -446,11 +446,11 @@ word ex-quit
         g_bang @ not if "the program still runs (:q! ends it)" say-err ret end
         cbuf Buf.term@ Term.pid@ SIGHUP kill ignore
     end
-    g_wins @ da_len 1 > if g_win @ win-close ret end
+    g_wins@ da_len 1 > if g_win@ win-close ret end
     tabs? if g_tab @ tab-close ret end
     g_bang @ not if
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get dup term? not over Buf.tb@ tb_modified? and if
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get dup term? not over Buf.tb@ tb_modified? and if
                 buf-name "no write since last change in " 2swap str_cat " (:wa, or :q!)" str_cat say-err-str ret
             end drop
         end
@@ -460,15 +460,15 @@ end command "q" command "quit"
 
 # Whether the buffer is one of the buffers (not one :bd took away).
 [* | buf:Buf] -> [* | bool]
-word buf-listed? g_bufs @ swap da_find 0 >= end
+word buf-listed? g_bufs@ swap da_find 0 >= end
 
 # Ctrl-^ and :e #: the buffer the window showed before.
 [*] -> [*]
 word c-alternate
-    g_win @ Win.alt@
+    g_win@ Win.alt@
     dup 0 == if drop "no alternate buffer" say-err ret end
     dup buf-listed? not if drop "the alternate buffer was deleted" say-err ret end
-    jump-push g_win @ swap win-show
+    jump-push g_win@ swap win-show
 end
 
 # What a window that showed the buffer shows when it goes: its window's
@@ -477,11 +477,11 @@ end
 [* | buf:Buf] -> [* | other:any]
 word buf-other
     let b in
-        g_win @ Win.alt@ dup b != over buf-listed? and over 0 != and if ret end drop
-        g_bufs @ b da_find
+        g_win@ Win.alt@ dup b != over buf-listed? and over 0 != and if ret end drop
+        g_bufs@ b da_find
         let i in
-            g_bufs @ da_len 1 > if
-                g_bufs @ i 1 + g_bufs @ da_len < if i 1 + else i 1 - end da_get ret
+            g_bufs@ da_len 1 > if
+                g_bufs@ i 1 + g_bufs@ da_len < if i 1 + else i 1 - end da_get ret
             end
         end
         "" tb_from dup tb_mark_saved buf-new
@@ -495,14 +495,14 @@ end
 word buf-delete
     let b:Buf in
         b lsp-detach
-        b g_asm_src @ == if 0 g_asm_src! end
+        b g_asm_src@ == if 0 g_asm_src! end
         b bps-drop-buf b ms-drop-buf b lv-drop-buf b hx-drop-buf
         b check-forget
-        b g_live_buf @ == if 0 g_live_buf! end
+        b g_live_buf@ == if 0 g_live_buf! end
         b buf-other
         let o in
             # (o is in the list before b leaves it)
-            g_bufs @ dup b da_find da_remove 2drop
+            g_bufs@ dup b da_find da_remove 2drop
             all-wins
             let ws in
                 ws da_len for j in
@@ -529,9 +529,9 @@ word buf-delete
             end
         end
         g_jidx @ jump-count min 0 max g_jidx!
-        b g_mc_buf @ == if mc-clear end
-        b g_qf_buf @ == if 0 g_qf_buf! end
-        b g_help @ == if 0 g_help! end
+        b g_mc_buf@ == if mc-clear end
+        b g_qf_buf@ == if 0 g_qf_buf! end
+        b g_help@ == if 0 g_help! end
         b term? if b.term@ dup Term.done@ not if Term.pid@ SIGHUP kill ignore else drop end end
     end
 end
@@ -543,8 +543,8 @@ word term-running? dup term? if Buf.term@ Term.done@ not else drop 0 end end
 # A buffer with changes not written (not a terminal's), 0 for none.
 [*] -> [* | buf:ptr]
 word changed-buf
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get
         dup term? not over Buf.tb@ tb_modified? and if ret end drop
     end
     0
@@ -553,7 +553,7 @@ end
 # A terminal's buffer whose program runs, 0 for none.
 [*] -> [* | buf:ptr]
 word running-buf
-    g_bufs @ da_len for j in j g_bufs @ swap da_get dup term-running? if ret end drop end
+    g_bufs@ da_len for j in j g_bufs@ swap da_get dup term-running? if ret end drop end
     0
 end
 
@@ -576,13 +576,13 @@ word ex-bdelete
         ex-arg
         let a n in
             a n parse_int if
-                dup 1 < over g_bufs @ da_len > or if drop "no buffer " a n str_cat say-err-str ret end
-                1 - g_bufs @ swap da_get
+                dup 1 < over g_bufs@ da_len > or if drop "no buffer " a n str_cat say-err-str ret end
+                1 - g_bufs@ swap da_get
             else
                 drop a n buf-named
                 dup -1 == if drop "no buffer matches " a n str_cat say-err-str ret end
                 dup -2 == if drop "more than one buffer matches " a n str_cat say-err-str ret end
-                g_bufs @ swap da_get
+                g_bufs@ swap da_get
             end
         end
     else
@@ -649,11 +649,11 @@ word rec-read
     end
 end
 
-global g_rec_pid                # in the process a crash writes a copy with: lev's pid (0: this one is lev)
+global g_rec_pid:Pid            # in the process a crash writes a copy with: lev's pid (0: this one is lev)
 
 # The pid of the lev whose recovery copies these are.
 [*] -> [* | pid:any]
-word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
+word rec-pid g_rec_pid@ dup 0 == if drop getpid end end
 
 # Whether the pid is another lev's that still runs.
 [* | pid:Pid] -> [* | bool]
@@ -706,14 +706,14 @@ end
 # rec-write on every buffer.
 [*] -> [*]
 word rec-all
-    g_bufs @ da_len for j in j g_bufs @ swap da_get rec-write end
+    g_bufs@ da_len for j in j g_bufs@ swap da_get rec-write end
 end
 
 # The recovery copies this lev wrote removed (lev ends as asked).
 [*] -> [*]
 word rec-drop-all
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get
         dup Buf.rec_on@ if rec-path 2dup unlink ignore str_free else drop end
     end
 end
@@ -896,9 +896,9 @@ word crash-end
         "lev: crashed (" crash-say sig fault-name crash-say ")" crash-say
         0
         let any in
-            g_bufs @ if
-                g_bufs @ da_len for j in
-                    j g_bufs @ over da_get swap crash-save CRASH_NONE != if 1 any! end
+            g_bufs@ if
+                g_bufs@ da_len for j in
+                    j g_bufs@ over da_get swap crash-save CRASH_NONE != if 1 any! end
                 end
             end
             any not if "; there were no unsaved changes" crash-say end
@@ -1043,7 +1043,7 @@ word ex-edit
     ex-arg "#" streq if c-alternate ret end
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
     ex-arg buf-open
-    g_win @ swap win-show
+    g_win@ swap win-show
     0 g_group_tb!
 end command "e" command "edit"
 
@@ -1090,8 +1090,8 @@ end command "vert" command "vertical"
 word buf-named
     -1
     let a n found in
-        g_bufs @ da_len for i in
-            g_bufs @ i da_get buf-name
+        g_bufs@ da_len for i in
+            g_bufs@ i da_get buf-name
             2dup a n streq if 2drop i ret end
             a n contains? if
                 found -1 == if i found! else -2 found! end
@@ -1112,21 +1112,21 @@ word ex-buffer
                 n 0 == if "a buffer's number or name" say-err ret end
                 a n "#" streq if c-alternate ret end
                 a n parse_int if
-                    dup 1 < over g_bufs @ da_len > or if drop "no buffer " a n str_cat say-err-str ret end
+                    dup 1 < over g_bufs@ da_len > or if drop "no buffer " a n str_cat say-err-str ret end
                     1 -
                 else
                     drop a n buf-named
                     dup -1 == if drop "no buffer matches " a n str_cat say-err-str ret end
                     dup -2 == if drop "more than one buffer matches " a n str_cat say-err-str ret end
                 end
-                g_win @ g_bufs @ rot da_get win-show
+                g_win@ g_bufs@ rot da_get win-show
             end
             ret
         end
-        g_bufs @ cbuf da_find
+        g_bufs@ cbuf da_find
         h +
-        g_bufs @ da_len + g_bufs @ da_len %
-        g_win @ g_bufs @ rot da_get win-show
+        g_bufs@ da_len + g_bufs@ da_len %
+        g_win@ g_bufs@ rot da_get win-show
     end
 end
 
@@ -1134,7 +1134,7 @@ end
 [* | buf:Buf] -> [*, addr:ptr | len:int]
 word ls-mark
     dup cbuf == if drop "%" ret end
-    g_win @ Win.alt@ == if "#" ret end
+    g_win@ Win.alt@ == if "#" ret end
     " "
 end
 
@@ -1142,10 +1142,10 @@ end
 [*] -> [*]
 word ex-ls
     64 strbuf_new
-    g_bufs @ da_len for i in
+    g_bufs@ da_len for i in
         i 0 > if "  " strbuf_append end
         i 1 + strbuf_append_int
-        g_bufs @ i da_get
+        g_bufs@ i da_get
         let b:Buf in
             b ls-mark strbuf_append
             b.tb@ tb_modified? if "+" else " " end strbuf_append
@@ -1328,7 +1328,7 @@ word opt-changed
         i is? [15 | 16] if lsp-reconsider end
         i 25 == if large-reconsider end
         i 26 == if large-arm end
-        i is? [17 | 18] if g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-docs-dirty end lsp-arm end
+        i is? [17 | 18] if g_lsp_servers@ da_len for j in j g_lsp_servers@ swap da_get lsp-docs-dirty end lsp-arm end
     end
 end
 
@@ -1842,8 +1842,8 @@ end command "norm" command "normal"
 # @: : the last command line again (count times).
 [*] -> [*]
 word ex-repeat
-    g_hist @ strlist_len 0 == if "no command line yet" say-err ret end
-    g_hist @ dup strlist_len 1 - strlist_get str_copy
+    g_hist@ strlist_len 0 == if "no command line yet" say-err ret end
+    g_hist@ dup strlist_len 1 - strlist_get str_copy
     count1 0 g_count!
     let a n k in
         k for a n ex-run end
@@ -2314,8 +2314,8 @@ word ex-tilde sub-init ex-arg 1 sub-again end command "~"
 word ex-wall
     1 0
     let ok n in
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             let b:Buf in
                 b.name@ 0 == b.tb@ tb_modified? and if
                     b.tb@ tb_path nip 0 == if

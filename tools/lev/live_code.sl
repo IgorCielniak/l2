@@ -61,21 +61,21 @@ struct Lv
     field last
 end
 
-global g_lvs                    # the marks
+global g_lvs:List(Lv)           # the marks
 global g_lv_seen                # the change seen last
 global g_lv_timer               # the pause's timer (0: none)
 global g_lv_due                 # the marks wait to be run
 global g_lv_step                # LS_: what runs now
-global g_lv_buf                 # the buffer it is for, and the change its text was at
+global g_lv_buf:Buf             # the buffer it is for, and the change its text was at
 global g_lv_seq
-global g_lv_set                 # its marks
+global g_lv_set:List(Lv)        # its marks
 global g_lv_i                   # the one that runs
 global g_lv_lines               # how many lines the file's own text has in the copy
 global g_lv_copy                # the copy (a path), 0: none
 global g_lv_copyn
-global g_lv_pid                 # the compiler's or the program's process
-global g_lv_o                   # what it writes: the pipes' ends and the texts read
-global g_lv_e
+global g_lv_pid:Pid             # the compiler's or the program's process
+global g_lv_o:Fd                # what it writes: the pipes' ends and the texts read
+global g_lv_e:Fd
 global g_lv_ow                  # their watchers, the end's and the time's
 global g_lv_ew
 global g_lv_cw
@@ -92,22 +92,22 @@ global g_lv_mb
 global g_lv_base                # the program's path (its other files' names start with it)
 global g_lv_basen
 global g_lv_sb                  # a note's text
-global g_lv_tt                  # the program's types (typetable.sl's table, a copy), 0: none
+global g_lv_tt:TypeTable        # the program's types (typetable.sl's table, a copy), 0: none
 global g_lv_ttn
-global g_lv_leaves              # what each mark's expression leaves: a list of kinds (JSON), or 0
+global g_lv_leaves:List(ptr)    # what each mark's expression leaves: a list of kinds (JSON), or 0
 global g_lv_mem                 # the memory a run left, and how much
 global g_lv_memn
-global g_lv_show                # how values are shown (a TypeShow)
+global g_lv_show:TypeShow       # how values are shown
 global g_lv_flags               # more options for the compiler, for a buffer (a string)
 global g_lv_flagsn
-global g_lv_flagsbuf
+global g_lv_flagsbuf:Buf
 global g_lv_nolimit             # its tests may take any memory
 global g_lv_input               # what its main reads and its arguments, when it is run as a program (views)
 global g_lv_inputn
 global g_lv_args
 global g_lv_argsn
-global g_lv_first               # runs before marks are (a quotation, 0: none): it may set them
-global g_lv_then                # runs when a file's marks have their results (a quotation, 0: none)
+global g_lv_first:Quot          # runs before marks are (a quotation, 0: none): it may set them
+global g_lv_then:Quot           # runs when a file's marks have their results (a quotation, 0: none)
 
 [*] -> [*]
 word lv-init
@@ -175,7 +175,7 @@ end
 [* | lv:Lv] -> [*]
 word lv-drop
     lv-stop
-    let v in g_lvs @ dup v da_find da_remove 2drop v lv-free end
+    let v in g_lvs@ dup v da_find da_remove 2drop v lv-free end
 end
 
 # Its result (the text copied, on one line).
@@ -202,8 +202,8 @@ word lv-drop-buf
     let b in
         0
         let i in
-            while i g_lvs @ da_len < do
-                g_lvs @ i da_get dup Lv.buf@ b == if lv-drop else drop 1 i+! end
+            while i g_lvs@ da_len < do
+                g_lvs@ i da_get dup Lv.buf@ b == if lv-drop else drop 1 i+! end
             end
         end
     end
@@ -215,8 +215,8 @@ end
 word lv-lines
     let b:Buf in
         8 da_new
-        g_lvs @ da_len for i in
-            g_lvs @ i da_get
+        g_lvs@ da_len for i in
+            g_lvs@ i da_get
             let v:Lv in
                 v.buf@ b == if
                     lv-stop
@@ -255,8 +255,8 @@ end
 # A mark at the cursor's line, or 0.
 [*] -> [* | lv:any]
 word lv-here
-    g_lvs @ da_len for i in
-        g_lvs @ i da_get dup Lv.buf@ cbuf == if dup lv-at cline == if ret end end drop
+    g_lvs@ da_len for i in
+        g_lvs@ i da_get dup Lv.buf@ cbuf == if dup lv-at cline == if ret end end drop
     end
     0
 end
@@ -269,7 +269,7 @@ end
 # is ended, and the marks run after a pause.
 [*] -> [*]
 word lv-tick
-    g_lvs @ da_len 0 == if ret end
+    g_lvs@ da_len 0 == if ret end
     g_changes @ g_lv_seen @ == if ret end
     lv-stop LV_PAUSE lv-arm
 end
@@ -280,7 +280,7 @@ word lv-arm
     g_changes @ g_lv_seen! 1 g_lv_due!
     g_lv_timer @ if g_lv_timer @ ev_cancel 0 g_lv_timer! end
     g_headless @ if drop ret end
-    g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer ignore g_lv_timer!
+    g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr@ tui_render ) ev_timer ignore g_lv_timer!
 end
 
 # Without a terminal: what is due run, and waited for.
@@ -290,8 +290,8 @@ word lv-pump g_lv_due @ if lv-next end end
 # Another file of the programs was written: all are run again.
 [*] -> [*]
 word lv-stale
-    g_lvs @ da_len 0 == if ret end
-    lv-stop g_lvs @ da_len for i in g_lvs @ i da_get -1 Lv.seq! end
+    g_lvs@ da_len 0 == if ret end
+    lv-stop g_lvs@ da_len for i in g_lvs@ i da_get -1 Lv.seq! end
     1 lv-arm
 end
 
@@ -300,10 +300,10 @@ end
 word lv-next
     0 g_lv_due!
     g_lv_step @ LS_NONE != if ret end
-    g_lv_first @ if g_lv_first @ qcall end
+    g_lv_first@ if g_lv_first@ qcall end
     lv-drop-empty
-    g_lvs @ da_len for i in
-        g_lvs @ i da_get let v:Lv in v.seq@ v.buf@ buf-chgs != if v.buf@ lv-build ret end end
+    g_lvs@ da_len for i in
+        g_lvs@ i da_get let v in v.seq@ v.buf@ buf-chgs != if v.buf@ lv-build ret end end
     end
 end
 
@@ -314,7 +314,7 @@ word lv-empty? let v:Lv in v.kind@ LV_SEL == and-if v lv-range >= end end end
 [*] -> [*]
 word lv-drop-empty
     0
-    let i in while i g_lvs @ da_len < do g_lvs @ i da_get dup lv-empty? if lv-drop else drop 1 i+! end end end
+    let i in while i g_lvs@ da_len < do g_lvs@ i da_get dup lv-empty? if lv-drop else drop 1 i+! end end end
 end
 
 # ---------------------------------------------------------------------------
@@ -355,9 +355,9 @@ word lv-end lv-stop end
 # that a slow or busy machine stops nothing).  0 then, else when to look again.
 [*] -> [* | ms:int]
 word lv-look
-    g_lv_pid @ g_lv_cpu @ g_lv_from @ process_late
+    g_lv_pid@ g_lv_cpu @ g_lv_from @ process_late
     let why ms in
-        why if why g_lv_late! g_lv_pid @ SIGKILL kill_tree ignore end
+        why if why g_lv_late! g_lv_pid@ SIGKILL kill_tree ignore end
         ms
     end
 end
@@ -374,7 +374,7 @@ word lv-watch
         0 g_lv_tw!
         lv-look dup if lv-watch else drop end
         # (however late this comes: until they were drawn with it)
-        g_lv_told @ not if g_lv_from @ lv-passed LV_SLOW >= g_lv_told! draw g_scr @ tui_render end
+        g_lv_told @ not if g_lv_from @ lv-passed LV_SLOW >= g_lv_told! draw g_scr@ tui_render end
     ) ev_timer ignore g_lv_tw!
 end
 
@@ -397,9 +397,9 @@ word lv-spawn
             r1 fd-nonblock r2 fd-nonblock
         end
         g_headless @ if lv-wait 1 ret end
-        g_loop @ g_lv_o @ EPOLLIN q( drop g_lv_o @ g_lv_out @ g_lv_ow lv-read ) ev_on_fd ignore g_lv_ow!
-        g_loop @ g_lv_e @ EPOLLIN q( drop g_lv_e @ g_lv_err @ g_lv_ew lv-read ) ev_on_fd ignore g_lv_ew!
-        g_loop @ g_lv_pid @ q( 0 g_lv_cw! lv-ended draw g_scr @ tui_render ) ev_child ignore g_lv_cw!
+        g_loop @ g_lv_o@ EPOLLIN q( drop g_lv_o@ g_lv_out @ g_lv_ow lv-read ) ev_on_fd ignore g_lv_ow!
+        g_loop @ g_lv_e@ EPOLLIN q( drop g_lv_e@ g_lv_err @ g_lv_ew lv-read ) ev_on_fd ignore g_lv_ew!
+        g_loop @ g_lv_pid@ q( 0 g_lv_cw! lv-ended draw g_scr@ tui_render ) ev_child ignore g_lv_cw!
         cpu lv-watch
         1
     end
@@ -431,10 +431,10 @@ end
 word lv-wait
     0
     let st in
-        g_lv_pid @
+        g_lv_pid@
         let pid in
             begin
-                g_lv_o @ g_lv_out @ g_lv_none lv-read g_lv_e @ g_lv_err @ g_lv_none lv-read
+                g_lv_o@ g_lv_out @ g_lv_none lv-read g_lv_e@ g_lv_err @ g_lv_none lv-read
                 pid WNOHANG waitpid ignore st!
                 pid == if break end
                 g_lv_late @ not if lv-look drop end
@@ -457,11 +457,11 @@ end
 [*] -> [*]
 word lv-stop
     g_lv_step @ LS_NONE == if ret end
-    g_lv_pid @ SIGKILL kill_tree ignore
+    g_lv_pid@ SIGKILL kill_tree ignore
     lv-unwatch
-    g_lv_pid @ wait_code ignore
-    g_lv_o @ close ignore g_lv_e @ close ignore
-    0 g_lv_pid! LS_NONE g_lv_step! g_lv_set @ da_clear drop
+    g_lv_pid@ wait_code ignore
+    g_lv_o@ close ignore g_lv_e@ close ignore
+    0 g_lv_pid! LS_NONE g_lv_step! g_lv_set@ da_clear drop
     lv-clean
     1 g_lv_due!
 end
@@ -471,10 +471,10 @@ end
 word lv-ended
     let code in
         # (what a process it left writes is not waited for)
-        g_lv_pid @ SIGKILL kill_tree ignore
+        g_lv_pid@ SIGKILL kill_tree ignore
         lv-unwatch
-        g_lv_o @ g_lv_out @ g_lv_none lv-read g_lv_e @ g_lv_err @ g_lv_none lv-read
-        g_lv_o @ close ignore g_lv_e @ close ignore 0 g_lv_pid!
+        g_lv_o@ g_lv_out @ g_lv_none lv-read g_lv_e@ g_lv_err @ g_lv_none lv-read
+        g_lv_o@ close ignore g_lv_e@ close ignore 0 g_lv_pid!
         g_lv_step @ LS_NONE g_lv_step!
         LS_BUILD == if
             g_lv_copy @ g_lv_copyn @ unlink ignore
@@ -482,7 +482,7 @@ word lv-ended
             lv-types
             0 g_lv_i!
         else
-            g_lv_set @ g_lv_i @ da_get code lv-result
+            g_lv_set@ g_lv_i @ da_get code lv-result
             1 g_lv_i+!
         end
         lv-run
@@ -491,7 +491,7 @@ end
 
 # A program's marks have their results: the files removed, the next one.
 [*] -> [*]
-word lv-over g_lv_set @ da_clear drop lv-clean g_lv_then @ if g_lv_then @ qcall end lv-next end
+word lv-over g_lv_set@ da_clear drop lv-clean g_lv_then@ if g_lv_then@ qcall end lv-next end
 
 # ---------------------------------------------------------------------------
 #  The program
@@ -757,8 +757,8 @@ end
 word lv-build
     find-compiler lv-paths
     let b:Buf in
-        b g_lv_buf! b buf-chgs g_lv_seq! g_lv_set @ da_clear drop
-        g_lvs @ da_len for i in g_lvs @ i da_get dup Lv.buf@ b == over Lv.seq@ g_lv_seq @ != and if g_lv_set swap push else drop end end
+        b g_lv_buf! b buf-chgs g_lv_seq! g_lv_set@ da_clear drop
+        g_lvs@ da_len for i in g_lvs@ i da_get dup Lv.buf@ b == over Lv.seq@ g_lv_seq @ != and if g_lv_set swap push else drop end end
         4096 strbuf_new
         let sb in
             b.tb@ tb_text
@@ -771,8 +771,8 @@ word lv-build
             # (each expression's lines: an error there is its own)
             g_lv_lines @ 0
             let l tests in
-                g_lv_set @ da_len for i in
-                    g_lv_set @ i da_get
+                g_lv_set@ da_len for i in
+                    g_lv_set@ i da_get
                     let v:Lv in
                         v lv-expr
                         let a n in
@@ -788,8 +788,8 @@ word lv-build
                     end
                 end
                 sb lv-runtime "word main\n    __lev_which\n" strbuf_append sb!
-                g_lv_set @ da_len for i in
-                    g_lv_set @ i da_get
+                g_lv_set@ da_len for i in
+                    g_lv_set@ i da_get
                     let v:Lv in
                         v.last@ v.line@ > if
                             sb "    dup " strbuf_append i 1 + strbuf_append_int " == if drop __lev_x" strbuf_append i strbuf_append_int
@@ -807,15 +807,15 @@ word lv-build
                 g_lv_copy @ g_lv_copyn @ sb strbuf_str file_write sb strbuf_free
                 if
                     pa pn str_free "no copy can be written beside the file" lv-all-fail
-                    g_lv_set @ da_clear drop lv-clean ret
+                    g_lv_set@ da_clear drop lv-clean ret
                 end
                 g_compiler @ g_compiler_n @ cmd_new g_lv_copy @ g_lv_copyn @ cmd_arg "-o" cmd_arg g_lv_base @ g_lv_basen @ cmd_arg
                 "--temp-dir" cmd_arg ".d" lv-path let da dn in da dn cmd_arg da dn str_free end
                 "--emit-model" cmd_arg ".json" lv-path let ja jn in ja jn cmd_arg ja jn str_free end "--type-info" cmd_arg
-                g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl foreach cmd_arg end fl strlist_free end end
+                g_lv_flagsbuf@ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl foreach cmd_arg end fl strlist_free end end
                 "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg "" cmd_stdin pa pn path_dir cmd_cwd
                 pa pn str_free
-                LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
+                LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set@ da_clear drop lv-clean end
             end
         end
     end
@@ -823,7 +823,7 @@ end
 
 # The error for each of the program's marks.
 [*, addr:ptr | len:int] -> [*]
-word lv-all-fail let a n in g_lv_set @ da_len for i in g_lv_set @ i da_get a n 3 lv-res! end end end
+word lv-all-fail let a n in g_lv_set@ da_len for i in g_lv_set@ i da_get a n 3 lv-res! end end end
 
 # The program does not compile: the first error, for the expression it is
 # in (the others are built again without it), else for all of them.
@@ -863,8 +863,8 @@ word lv-build-error
             let own in
                 own l g_lv_lines @ > and if
                     # (no mark's: what the text leaves open ends there)
-                    g_lv_set @ da_len for i in
-                        g_lv_set @ i da_get
+                    g_lv_set@ da_len for i in
+                        g_lv_set@ i da_get
                         let v:Lv in
                             l v.line@ > l v.last@ <= and if v ma mn 3 lv-res! ret end
                         end
@@ -888,16 +888,16 @@ end
 # What the program built says of its types and of what the expressions leave.
 [*] -> [*]
 word lv-types
-    g_lv_tt @ if g_lv_tt @ g_lv_ttn @ str_free 0 g_lv_tt! end
+    g_lv_tt@ if g_lv_tt@ g_lv_ttn @ str_free 0 g_lv_tt! end
     "" lv-path 2dup file_read ignore
     let pa pn a n in
         pa pn str_free
         a n tt_in_bytes let t in t if t t TypeTable.bytes@ str_copy g_lv_ttn! g_lv_tt! end end
         a n str_free
     end
-    g_lv_leaves @ da_len for i in g_lv_leaves @ i da_get dup if json_free else drop end end
-    g_lv_leaves @ da_clear g_lv_leaves!
-    g_lv_set @ da_len for i in g_lv_leaves 0 push end
+    g_lv_leaves@ da_len for i in g_lv_leaves@ i da_get dup if json_free else drop end end
+    g_lv_leaves@ da_clear g_lv_leaves!
+    g_lv_set@ da_len for i in g_lv_leaves 0 push end
     ".json" lv-path 2dup file_read ignore
     let pa pn a n in
         pa pn str_free
@@ -911,7 +911,7 @@ word lv-types
                     let r in
                         r if
                             r "name" jstr 7 - swap 7 + swap parse_int if
-                                let i in i g_lv_set @ da_len < if r "leaves" json_get if g_lv_leaves @ i r da_set_at 0 r! end end end
+                                let i in i g_lv_set@ da_len < if r "leaves" json_get if g_lv_leaves@ i r da_set_at 0 r! end end end
                             else drop end
                             r if r json_free end
                         end
@@ -956,15 +956,15 @@ end
 [*, sb:ptr, any, i:int | cells:int] -> [*, sb:ptr | was:int]
 word lv-typed
     let sb x i c in
-        g_lv_leaves @ g_lv_i @ da_get dup if "leaves" json_get end
+        g_lv_leaves@ g_lv_i @ da_get dup if "leaves" json_get end
         let ls in
             ls and-if ls json_len c == end not if sb 0 ret end
             ls c 1 - i - json_at json_str
             let ka kn in
                 ka kn "float" streq if sb x as float f>str_short strbuf_append 1 ret end
-                g_lv_tt @ 0 == kn 0 == or if sb 0 ret end
-                g_lv_tt @ ka kn tt_find
-                let t in t if sb x t g_lv_show @ type_show 1 else sb 0 end end
+                g_lv_tt@ 0 == kn 0 == or if sb 0 ret end
+                g_lv_tt@ ka kn tt_find
+                let t in t if sb x t g_lv_show@ type_show 1 else sb 0 end end
             end
         end
     end
@@ -994,8 +994,8 @@ end
 [*, cmd:ptr | lv:Lv] -> [* | cmd:ptr]
 word lv-program
     let cmd v:Lv in
-        g_lv_flagsbuf @ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
-        v.kind@ LV_PROG == g_lv_flagsbuf @ v.buf@ == and not if cmd "" cmd_stdin ret end
+        g_lv_flagsbuf@ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
+        v.kind@ LV_PROG == g_lv_flagsbuf@ v.buf@ == and not if cmd "" cmd_stdin ret end
         g_lv_args @ g_lv_argsn @ split_ws let ls in cmd ls foreach cmd_arg end cmd! ls strlist_free end
         g_lv_inputn @ if g_lv_input @ g_lv_inputn @ "\n" str_cat let s:str in cmd s cmd_stdin s str_free end else cmd "" cmd_stdin end
     end
@@ -1004,8 +1004,8 @@ end
 # The program run for the mark whose turn it is, or done.
 [*] -> [*]
 word lv-run
-    g_lv_i @ g_lv_set @ da_len >= if lv-over ret end
-    g_lv_set @ g_lv_i @ da_get
+    g_lv_i @ g_lv_set@ da_len >= if lv-over ret end
+    g_lv_set@ g_lv_i @ da_get
     let v:Lv in
         v.kind@ LV_TEST != v.last@ v.line@ == and if
             v "no word is defined here" 3 lv-res! 1 g_lv_i+! lv-run ret
@@ -1016,7 +1016,7 @@ word lv-run
             which v.kind@ LV_TEST == if 255 else g_lv_i @ 1 + end u8!
             ".sel" lv-path 2dup which 1 file_write ignore str_free which hfree
         end
-        v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and lv-command
+        v.kind@ LV_TEST == g_lv_flagsbuf@ v.buf@ == and lv-command
         v.kind@ LV_TEST == if
             "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "-j" cmd_arg "1" cmd_arg
             "--timeout" cmd_arg g_lv_ms @ int>str cmd_arg "--cpu-time" cmd_arg
@@ -1262,21 +1262,21 @@ end
 [* | lv:Lv] -> [*, addr:ptr | len:int]
 word lv-awaited
     let v:Lv in
-        g_lv_step @ LS_NONE == v.buf@ g_lv_buf @ != or if "" ret end
+        g_lv_step @ LS_NONE == v.buf@ g_lv_buf@ != or if "" ret end
         g_lv_from @ lv-passed LV_SLOW < if "" ret end
         g_lv_step @ LS_BUILD == if "still compiling ..." ret end
-        g_lv_set @ g_lv_i @ da_get v == if "still running ..." else "" end
+        g_lv_set@ g_lv_i @ da_get v == if "still running ..." else "" end
     end
 end
 
 # The results at the line: "=> 7", ".. 7" while it is of an older text.
 [*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word lv-note
-    g_lvs @ da_len 0 == if 2drop "" 0 ret end
+    g_lvs@ da_len 0 == if 2drop "" 0 ret end
     g_lv_sb @ strbuf_reset 0
     let b l sb c in
-        g_lvs @ da_len for i in
-            g_lvs @ i da_get
+        g_lvs@ da_len for i in
+            g_lvs@ i da_get
             let v:Lv in
                 v.buf@ b == and-if v lv-at l == v lv-empty? not and end if
                     sb strbuf_len if sb "  " strbuf_append sb! end
@@ -1398,7 +1398,7 @@ word line-def
 end
 
 [*] -> [*]
-word lv-off while g_lvs @ da_len do g_lvs @ 0 da_get lv-drop end end
+word lv-off while g_lvs@ da_len do g_lvs@ 0 da_get lv-drop end end
 
 # :live limit MS [MB].
 [*, args:ptr | args_len:int] -> [*]
@@ -1429,13 +1429,13 @@ word ex-live
         a n "limit" starts_with? n 5 == or-if n 5 > and-if a 5 + u8@ 32 == end end and if a 5 + n 5 - lv-limit ret end
         a n "list" streq if
             lv-drop-empty "live" qf-clear
-            g_lvs @ da_len for i in
-                g_lvs @ i da_get
+            g_lvs@ da_len for i in
+                g_lvs@ i da_get
                 let v:Lv in
                     v.buf@ buf-abs let a n in a n v lv-at 1 + 1 v.res@ v.resn@ qf-add a n str_free end
                 end
             end
-            qf-refresh g_qf @ da_len if ex-copen else "nothing is marked (gl marks)" say end ret
+            qf-refresh g_qf@ da_len if ex-copen else "nothing is marked (gl marks)" say end ret
         end
         cbuf l2-file? not if "live: not an L2 file" say-err ret end
         cbuf LV_EXPR ctb cline tb_line_start a n str_copy lv-new drop lv-go

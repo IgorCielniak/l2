@@ -25,7 +25,7 @@ word capture-begin
     dup 0 < if drop -1 g_cap_fd! ret end
     g_cap_fd!
     1 syscall.dup g_cap_out! 2 syscall.dup g_cap_err!
-    g_cap_fd @ 1 syscall.dup2 drop g_cap_fd @ 2 syscall.dup2 drop
+    g_cap_fd@ 1 syscall.dup2 drop g_cap_fd@ 2 syscall.dup2 drop
 end
 
 # What was written since capture-begin (a new string), stdout and stderr
@@ -33,16 +33,16 @@ end
 [*] -> [*, addr:ptr | len:int]
 word capture-end
     g_cap_depth @ 1 - 0 max g_cap_depth!
-    g_cap_depth @ 0 > g_cap_fd @ 0 < or if "" str_copy ret end
-    g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
-    g_cap_out @ close ignore g_cap_err @ close ignore
-    g_cap_fd @ 0 0 syscall.lseek drop
+    g_cap_depth @ 0 > g_cap_fd@ 0 < or if "" str_copy ret end
+    g_cap_out@ 1 syscall.dup2 drop g_cap_err@ 2 syscall.dup2 drop
+    g_cap_out@ close ignore g_cap_err@ close ignore
+    g_cap_fd@ 0 0 syscall.lseek drop
     256 strbuf_new 4096 alloc
     let sb buf in
-        while g_cap_fd @ buf 4096 read ignore dup 0 > do sb buf rot strbuf_append drop end
+        while g_cap_fd@ buf 4096 read ignore dup 0 > do sb buf rot strbuf_append drop end
         drop
         buf 4096 free
-        g_cap_fd @ close ignore -1 g_cap_fd!
+        g_cap_fd@ close ignore -1 g_cap_fd!
         sb strbuf_detach
     end
 end
@@ -51,8 +51,8 @@ end
 # fault ends lev), what was captured left.
 [*] -> [*]
 word capture-abandon
-    g_cap_depth @ 0 > g_cap_fd @ 0 >= and if
-        g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
+    g_cap_depth @ 0 > g_cap_fd@ 0 >= and if
+        g_cap_out@ 1 syscall.dup2 drop g_cap_err@ 2 syscall.dup2 drop
     end
 end
 
@@ -345,8 +345,8 @@ word omap let a n q in KM_MOTION a n q key-map end end
 [*, name:ptr | name_len:int] -> [*]
 word mode-define
     let a n in
-        g_umodes @ a n smap_contains? if ret end
-        g_umodes @ a n g_maps @ da_len smap_set g_umodes!
+        g_umodes@ a n smap_contains? if ret end
+        g_umodes@ a n g_maps @ da_len smap_set g_umodes!
         g_maps 64 smap_new push g_prefs 64 smap_new push
     end
 end
@@ -355,7 +355,7 @@ end
 [*, name:ptr | name_len:int] -> [* | keymap:any]
 word mode-km
     let a n in
-        g_umodes @ a n smap_find if ret end
+        g_umodes@ a n smap_find if ret end
         drop "no mode " a n str_cat throw_msg
     end
 end
@@ -420,7 +420,7 @@ word on
         let h in
             ea en str_copy h 8 + swap ! h swap !
             h 16 + q !
-            g_hooks @ 0 == if g_hooks 8 da_new ! end
+            g_hooks@ 0 == if g_hooks 8 da_new ! end
             g_hooks h push
             g_owner @ if OW_HOOK 0 "" 0 h own drop end
         end
@@ -459,7 +459,7 @@ word after
         g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
         let r in
-            g_loop @ ms 0 q( sq r | drop r if r 64 + 0 ! end sq qcall draw g_scr @ tui_render ) ev_timer ignore
+            g_loop @ ms 0 q( sq r | drop r if r 64 + 0 ! end sq qcall draw g_scr@ tui_render ) ev_timer ignore
             r if r 64 + swap ! else drop end
         end
     end
@@ -474,7 +474,7 @@ word every
         g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
         let r in
-            g_loop @ ms 1 max ms 1 max q( sq | drop sq qcall draw g_scr @ tui_render ) ev_timer ignore
+            g_loop @ ms 1 max ms 1 max q( sq | drop sq qcall draw g_scr@ tui_render ) ev_timer ignore
             r if r 64 + swap ! else drop end
         end
     end
@@ -518,7 +518,7 @@ word run-out
                         g_loop @ pid q( has r out sq |
                             &has @ @ if
                                 r if r 64 + 0 ! end
-                                out as Fd sq run-out-end draw g_scr @ tui_render
+                                out as Fd sq run-out-end draw g_scr@ tui_render
                             else drop out as Fd close ignore end
                             has hfree
                         ) ev_child ignore drop
@@ -616,7 +616,7 @@ end
 # when another is typed.
 [*, words:ptr | words_len:int] -> [*]
 word help-same
-    str_copy g_hf_same @ dup 0 == if drop strlist_new end -rot strlist_push g_hf_same!
+    str_copy g_hf_same@ dup 0 == if drop strlist_new end -rot strlist_push g_hf_same!
 end
 
 # The keymap of a mode: normal, visual, motion, or a script's (an error,

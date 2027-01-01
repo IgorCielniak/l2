@@ -4,20 +4,20 @@
 # ---------------------------------------------------------------------------
 #  L2: the asm pane (:asm), a word's machine code beside its source
 
-global g_asm_buf                # the pane's buffer (0 until :asm)
-global g_asm_src                # the buffer whose word it shows (0: none)
+global g_asm_buf:Buf            # the pane's buffer (0 until :asm)
+global g_asm_src:Buf            # the buffer whose word it shows (0: none)
 global g_asm_word               # the word (a strbuf)
 global g_asm_o                  # the -O level
-global g_asm_map                # per line of the pane: the source line its code is from (-1: none)
+global g_asm_map:List(int)      # per line of the pane: the source line its code is from (-1: none)
 global g_asm_sl                 # the lines the cursors were on when last kept together
 global g_asm_al
-global g_asm_pid                # the build running (0: none), its child watcher
+global g_asm_pid:Pid            # the build running (0: none), its child watcher
 global g_asm_cw
 global g_asm_base               # its files' paths without their extensions (a strbuf), the
 global g_asm_copy               # ... copy of the source it built (a strbuf)
 
 [* | buf:Buf] -> [* | bool]
-word asm? dup 0 != swap g_asm_buf @ == and end
+word asm? dup 0 != swap g_asm_buf@ == and end
 
 # The word's label, as the compiler writes it (w_ and the name: letters,
 # digits and _ as they are, another byte as _ and two hex digits; a new
@@ -129,20 +129,20 @@ end
 [*, asm:ptr, asm_len:int, nm:ptr, nm_len:int, out:ptr, out_len:int | code:bool] -> [*, addr:ptr | len:int]
 word asm-text
     let aa an ma mn oa on code in
-        g_asm_map @ if g_asm_map @ da_free end 64 da_new g_asm_map!
+        g_asm_map@ if g_asm_map@ da_free end 64 da_new g_asm_map!
         g_asm_word @ strbuf_str asm-mangle
         let la ln in
             1024 strbuf_new "; " strbuf_append g_asm_word @ strbuf_str strbuf_append
             code if
                 "  -O" strbuf_append g_asm_o @ strbuf_append_int ": the build failed\n" strbuf_append
-                g_asm_map @ -1 da_push g_asm_map!
+                g_asm_map@ -1 da_push g_asm_map!
                 # (the copy's name in the messages: the file's)
-                oa on g_asm_copy @ strbuf_str path_base_of g_asm_src @ buf-abs
+                oa on g_asm_copy @ strbuf_str path_base_of g_asm_src@ buf-abs
                 let pa pn in pa pn path_base_of replace pa pn str_free end
                 let ra rn in ra rn strbuf_append ra rn str_free end
                 oa on lines
                 let el in
-                    el strlist_len for g_asm_map @ -1 da_push g_asm_map! end
+                    el strlist_len for g_asm_map@ -1 da_push g_asm_map! end
                     el strlist_free
                 end
                 la ln str_free
@@ -158,10 +158,10 @@ word asm-text
                 ma mn la ln asm-size size!
                 sb "  " strbuf_append size 0 < if "?" strbuf_append else size strbuf_append_int end
                 " bytes  -O" strbuf_append g_asm_o @ strbuf_append_int 10 strbuf_append_char drop
-                g_asm_map @ -1 da_push g_asm_map!
+                g_asm_map@ -1 da_push g_asm_map!
                 from 0 < if
                     sb "; no code: not compiled (not reached, or inlined)\n" strbuf_append drop
-                    g_asm_map @ -1 da_push g_asm_map!
+                    g_asm_map@ -1 da_push g_asm_map!
                 else
                     from 1 +
                     let i in
@@ -180,7 +180,7 @@ word asm-text
                                     fn and-if fa fn g_asm_copy @ strbuf_str path_base_of streq end
                                     if
                                         # (the copy's name: the file's)
-                                        sb xa fa xa - strbuf_append g_asm_src @ buf-abs
+                                        sb xa fa xa - strbuf_append g_asm_src@ buf-abs
                                         let pa pn in pa pn path_base_of strbuf_append pa pn str_free end
                                         fa fn + xa xn + fa fn + - strbuf_append drop
                                         l 1 - cur!
@@ -190,7 +190,7 @@ word asm-text
                                     end
                                 end
                                 sb 10 strbuf_append_char drop
-                                g_asm_map @ cur da_push g_asm_map!
+                                g_asm_map@ cur da_push g_asm_map!
                             end
                             1 i+!
                         end
@@ -230,14 +230,14 @@ word asm-done
             aa an ma mn oa on code 1 == an 0 == or asm-text
             let ta tn in
                 ta tn tb_from dup tb_mark_saved
-                g_asm_buf @ swap buf-retext
+                g_asm_buf@ swap buf-retext
                 ta tn str_free
             end
             aa an str_free ma mn str_free oa on str_free
         end
         -1 g_asm_sl! -1 g_asm_al!
         asm-sync
-        g_headless @ not if draw g_scr @ tui_render end
+        g_headless @ not if draw g_scr@ tui_render end
     end
 end
 
@@ -247,10 +247,10 @@ end
 # background on a terminal.
 [*] -> [*]
 word asm-build
-    g_asm_pid @ if ret end
-    g_asm_src @ 0 == if ret end
+    g_asm_pid@ if ret end
+    g_asm_src@ 0 == if ret end
     find-compiler
-    g_asm_src @ buf-abs
+    g_asm_src@ buf-abs
     let pa pn in
         pa pn path_dir
         let da dn in
@@ -265,7 +265,7 @@ word asm-build
                 end
                 xa xn str_free
             end
-            g_asm_src @ Buf.tb@ tb_text
+            g_asm_src@ Buf.tb@ tb_text
             let ta tn in g_asm_copy @ strbuf_str ta tn file_write ignore ta tn str_free end
             "sh" cmd_new "-c" cmd_arg
             "exec >\"$7\" 2>&1\n\"$1\" \"$2\" --artifact obj -O\"$3\" --emit-asm --annotate-asm -o \"$4\" || exit 1\nnasm -f elf64 -o \"$5\" \"$4\" >/dev/null 2>&1 && nm -n \"$5\" >\"$6\" 2>/dev/null\nexit 0\n" cmd_arg
@@ -298,7 +298,7 @@ end
 # The pane's buffer, made the first time.
 [*] -> [* | buf:ptr]
 word asm-buf
-    g_asm_buf @ if g_asm_buf @ ret end
+    g_asm_buf@ if g_asm_buf@ ret end
     "" tb_from dup tb_mark_saved buf-new
     let b:Buf in
         "[asm]" str_copy
@@ -313,14 +313,14 @@ end
 # The window that shows the pane, 0 for none.
 [*] -> [* | win:any]
 word asm-window
-    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ asm? if ret end drop end
+    g_wins@ da_len for j in j g_wins@ swap da_get dup Win.buf@ asm? if ret end drop end
     0
 end
 
 # A window that shows the pane's source, 0 for none.
 [*] -> [* | win:any]
 word src-window
-    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ g_asm_src @ == if ret end drop end
+    g_wins@ da_len for j in j g_wins@ swap da_get dup Win.buf@ g_asm_src@ == if ret end drop end
     0
 end
 
@@ -346,7 +346,7 @@ word ex-asm
             end
             args strlist_free
             cbuf asm? if
-                g_asm_src @ 0 == if wa wn str_free "asm: its file's buffer is gone" say-err ret end
+                g_asm_src@ 0 == if wa wn str_free "asm: its file's buffer is gone" say-err ret end
                 wn if g_asm_word @ strbuf_reset wa wn strbuf_append drop end
             else
                 cbuf l2-file? not if wa wn str_free "asm: not an L2 file" say-err ret end
@@ -362,9 +362,9 @@ word ex-asm
     # (the pane: at the right of the file's window, which stays the current one)
     asm-window 0 == if
         NK_COLS win-room? if
-            g_win @
+            g_win@
             let prev in
-                NK_COLS g_asm_buf @ win-split
+                NK_COLS g_asm_buf@ win-split
                 NK_COLS 0 win-to-edge
                 g_win prev !
             end
@@ -378,7 +378,7 @@ end command "asm"
 [*, win:any | line:int] -> [*]
 word asm-move
     let w l in
-        g_win @
+        g_win@
         let saved in
             w g_win!
             l 0 max nlines 1 - min first-nonblank cpos!
@@ -393,21 +393,21 @@ end
 # to, the line it is from.
 [*] -> [*]
 word asm-sync
-    g_asm_buf @ 0 == g_asm_src @ 0 == or g_asm_map @ 0 == or if ret end
+    g_asm_buf@ 0 == g_asm_src@ 0 == or g_asm_map@ 0 == or if ret end
     asm-window src-window
     let aw sw in
         aw 0 == sw 0 == or if ret end
         cbuf asm? if
             cline g_asm_al @ == if ret end
             cline g_asm_al!
-            cline g_asm_map @ da_len < if g_asm_map @ cline da_get else -1 end
+            cline g_asm_map@ da_len < if g_asm_map@ cline da_get else -1 end
             let l in l 0 >= if sw l asm-move l g_asm_sl! end end
             ret
         end
-        cbuf g_asm_src @ != if ret end
+        cbuf g_asm_src@ != if ret end
         cline g_asm_sl @ == if ret end
         cline g_asm_sl!
-        g_asm_map @ cline da_find
+        g_asm_map@ cline da_find
         let i in i 0 >= if aw i asm-move i g_asm_al! end end
     end
 end
@@ -474,7 +474,7 @@ word effect-shape-in
     end
 end
 
-global g_eff_defs               # the :effect picker's definitions (a dyn_arr), in its order
+global g_eff_defs:List(int)     # the :effect picker's definitions, in its order
 
 # The program that writes effects (l2 migrate's rule), and what stands before its
 # options.
@@ -599,7 +599,7 @@ word ex-effect
             end
             drop
             analyse not if "effect: not an L2 file" say-err ret end
-            g_eff_defs @ if g_eff_defs @ da_free end 16 da_new g_eff_defs!
+            g_eff_defs@ if g_eff_defs@ da_free end 16 da_new g_eff_defs!
             strlist_new
             let sl in
                 ll_ndefs for d in
@@ -610,10 +610,10 @@ word ex-effect
                             let ni no fok in
                                 fok ni qi == and no qo == and d ll_def_name ll_find d == and if
                                     64 strbuf_new d ll_def_name strbuf_append "  " strbuf_append fa fn strbuf_append
-                                    "  " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base_of strbuf_append
+                                    "  " strbuf_append ll_paths@ d 3 ll_def strlist_get path_base_of strbuf_append
                                     strbuf_detach
                                     let xa xn in sl xa xn strlist_push sl! end
-                                    g_eff_defs @ d da_push g_eff_defs!
+                                    g_eff_defs@ d da_push g_eff_defs!
                                 end
                             end
                         end
@@ -624,7 +624,7 @@ word ex-effect
                 strlist_new
                 let pl in
                     sl strlist_len for j in j sl swap strlist_get str_copy let xa xn in pl xa xn strlist_push pl! end end
-                    g_eff_list @ if g_eff_list @ lsp-sl-free end sl g_eff_list!
+                    g_eff_list@ if g_eff_list@ lsp-sl-free end sl g_eff_list!
                     pl "words with that effect" &effect-chosen quot pick-from
                 end
             end
@@ -632,20 +632,20 @@ word ex-effect
     end
 end command "effect"
 
-global g_eff_list               # the picker's strings, in g_eff_defs's order
+global g_eff_list:List(str)     # the picker's strings, in g_eff_defs's order
 
 # To the chosen word's definition.
 [*, text:ptr | text_len:int] -> [*]
 word effect-chosen
     let ta tn in
-        g_eff_list @ 0 == if ret end
-        g_eff_list @ ta tn strlist_index_of
+        g_eff_list@ 0 == if ret end
+        g_eff_list@ ta tn strlist_index_of
         let i in
             i 0 < if ret end
-            g_eff_defs @ i da_get
+            g_eff_defs@ i da_get
             let d in
                 jump-push
-                ll_paths @ d 3 ll_def strlist_get show-file
+                ll_paths@ d 3 ll_def strlist_get show-file
                 d 4 ll_def tlen min cpos! clamp-normal set-want
             end
         end
@@ -773,7 +773,7 @@ word ex-rename
                 ra rn str_free na nn str_free ret
             end
             d 3 ll_def 0 != if
-                ll_paths @ d 3 ll_def strlist_get
+                ll_paths@ d 3 ll_def strlist_get
                 let fa fn in
                     fa fn buf-find 0 == if
                         "rename: " na nn str_cat " is defined in " str_cat fa fn path_base str_cat
@@ -785,8 +785,8 @@ word ex-rename
         end
         0 0
         let count bufs in
-            g_bufs @ da_len for j in
-                j g_bufs @ swap da_get
+            g_bufs@ da_len for j in
+                j g_bufs@ swap da_get
                 let b in
                     b term? not b l2-file? and if
                         b na nn ra rn rename-in

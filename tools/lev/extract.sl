@@ -11,13 +11,13 @@
 import stdlib.sl
 import lang/is.sl
 
-global g_lx                     # the plan while the question is asked (0: none)
-global g_lx_buf                 # the buffer it is for, and the change its text was at
+global g_lx:LxPlan              # the plan while the question is asked (0: none)
+global g_lx_buf:Buf             # the buffer it is for, and the change its text was at
 global g_lx_chg
 
 # The plan let go.
 [*] -> [*]
-word lx-forget g_lx @ if g_lx @ lx_free 0 g_lx! end end
+word lx-forget g_lx@ if g_lx@ lx_free 0 g_lx! end end
 
 # Why the plan cannot be done, as the message; the plan freed.
 [* | p:LxPlan] -> [*]
@@ -109,8 +109,8 @@ end
 word lx-key
     let k in
         k is? [121 | 110] if
-            g_lx @ 0 g_lx!
-            g_lx_buf @ cbuf != g_lx_chg @ g_changes @ != or if
+            g_lx@ 0 g_lx!
+            g_lx_buf@ cbuf != g_lx_chg @ g_changes @ != or if
                 lx_free "extract: the text has changed" say-err ret
             end
             k 121 == lx-apply ret

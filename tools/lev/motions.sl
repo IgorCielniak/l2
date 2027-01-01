@@ -263,13 +263,13 @@ word m-down
     cbuf any-closed? not if
         cline count1 +
         dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - end
-        g_win @ Win.want@ goto-col ret
+        g_win@ Win.want@ goto-col ret
     end
     # (a closed fold is one line)
     cline count1 for cbuf swap disp-next end
     dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - cbuf swap disp-start end
     g_op @ if cbuf over fold-closed-at if nip nip else 2drop end end
-    g_win @ Win.want@ goto-col
+    g_win@ Win.want@ goto-col
 end
 
 [*] -> [* | pos:any]
@@ -278,12 +278,12 @@ word m-up
     cbuf any-closed? not if
         cline count1 -
         dup 0 < if g_op @ if drop -1 ret end drop 0 end
-        g_win @ Win.want@ goto-col ret
+        g_win@ Win.want@ goto-col ret
     end
     cbuf cline disp-start
     dup count1 < if g_op @ if drop -1 ret end end
     count1 for dup 0 > if 1 - cbuf swap disp-start end end
-    g_win @ Win.want@ goto-col
+    g_win@ Win.want@ goto-col
 end
 
 [*] -> [* | pos:any]
@@ -568,7 +568,7 @@ end
 [* | where:int] -> [* | pos:any]
 word m-screen
     g_mkind MK_LINE !
-    g_win @ Win.top@ g_win @ Win.h@ nlines g_win @ Win.top@ - min
+    g_win@ Win.top@ g_win@ Win.h@ nlines g_win@ Win.top@ - min
     let w top h in
         w 0 == if top count1 1 - + else top h + count1 - end
         w 1 == if drop top h 1 - 2 / + end

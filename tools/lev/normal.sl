@@ -321,7 +321,7 @@ end
 word c-scroll-lines
     scroll-to-cursor
     let d in
-        g_win @ Win.top@
+        g_win@ Win.top@
         count1 for
             d if
                 cbuf over disp-next dup nlines < if nip else drop end
@@ -329,11 +329,11 @@ word c-scroll-lines
                 cbuf swap 1 disp-back
             end
         end
-        g_win @ swap Win.top!
+        g_win@ swap Win.top!
         # (the cursor on a line still shown)
-        cline g_win @ Win.top@ < if g_win @ Win.top@ first-nonblank cpos! ret end
-        cbuf g_win @ Win.top@ cline disp-rows g_win @ Win.h@ > if
-            g_win @ Win.top@ g_win @ Win.h@ 1 - for cbuf swap disp-next end
+        cline g_win@ Win.top@ < if g_win@ Win.top@ first-nonblank cpos! ret end
+        cbuf g_win@ Win.top@ cline disp-rows g_win@ Win.h@ > if
+            g_win@ Win.top@ g_win@ Win.h@ 1 - for cbuf swap disp-next end
             nlines 1 - min first-nonblank cpos!
         end
     end
@@ -344,11 +344,11 @@ end
 [* | how:int] -> [*]
 word c-scroll
     let h in
-        g_win @ Win.h@
+        g_win@ Win.h@
         h 2 < if 2 / 1 max end
         h is? [1 | 3] if neg end
         let k in
-            g_win @ g_win @ Win.top@ k + nlines 1 - min 0 max Win.top!
+            g_win@ g_win@ Win.top@ k + nlines 1 - min 0 max Win.top!
             cline k + 0 max nlines 1 - min first-nonblank cpos!
         end
     end
@@ -360,9 +360,9 @@ end
 word c-z
     let h in
         cline
-        h 0 == if g_win @ Win.h@ 2 / - end
-        h 2 == if g_win @ Win.h@ 1 - - end
-        0 max g_win @ swap Win.top!
+        h 0 == if g_win@ Win.h@ 2 / - end
+        h 2 == if g_win@ Win.h@ 1 - - end
+        0 max g_win@ swap Win.top!
     end
 end
 
@@ -453,7 +453,7 @@ word blk-rect
     let a b in
         a line-of b line-of 2dup min -rot max
         a pos-col b pos-col min
-        g_win @ Win.want@ 0 < if 1 40 shl else a pos-col-end b pos-col-end max end
+        g_win@ Win.want@ 0 < if 1 40 shl else a pos-col-end b pos-col-end max end
     end
 end
 
@@ -702,7 +702,7 @@ word blk-paste
         a n str_copy l
         let ca cn cl in
             blk-delete visual-end
-            g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
+            g_regs@ 0 da_get strbuf_str str_copy g_reglines@ 0 da_get
             let da dn dl in
                 ca cn cl reg-set
                 0 c-paste
@@ -763,7 +763,7 @@ word v-paste
             g_mode @ M_VLINE == if se tlen >= else se se prev-char line-of lend >= end
             let atend in
                 100 v-op
-                g_regs @ 0 da_get strbuf_str str_copy g_reglines @ 0 da_get
+                g_regs@ 0 da_get strbuf_str str_copy g_reglines@ 0 da_get
                 let da dn dl in
                     ca cn cl reg-set
                     cl g_mode @ M_NORMAL == and cl not or if atend c-paste end
@@ -826,10 +826,10 @@ end
 word c-dot
     g_indot @ if ret end
     1 g_isdot!
-    g_dot @ da_len 0 == if ret end
+    g_dot@ da_len 0 == if ret end
     g_count @ 0 g_count!
     let n in
-        n if g_dot @ n dot-keys else g_dot @ da_clone end
+        n if g_dot@ n dot-keys else g_dot@ da_clone end
     end
     let keys in
         1 g_replay+! 1 g_indot!
@@ -846,7 +846,7 @@ word macro-char
     reg-index
     dup 1 < over 26 > or if drop reset-op ret end
     g_macro!
-    g_macro_keys @ da_clear drop
+    g_macro_keys@ da_clear drop
 end
 
 # q: the recording ends, or one starts (with the register next).
@@ -854,8 +854,8 @@ end
 word c-q
     g_macro @ if
         # (the q that ends it is not part of it)
-        g_macro_keys @ dup da_len 0 > if da_pop drop end drop
-        g_macros @ g_macro @ da_get da_clear g_macro_keys @ da_data g_macro_keys @ da_len da_extend g_macros @ g_macro @ rot da_set_at
+        g_macro_keys@ dup da_len 0 > if da_pop drop end drop
+        g_macros @ g_macro @ da_get da_clear g_macro_keys@ da_data g_macro_keys@ da_len da_extend g_macros @ g_macro @ rot da_set_at
         0 g_macro!
         ret
     end
@@ -914,15 +914,15 @@ end
 [*] -> [*]
 word c-cmdline
     58 g_cmdkind! g_cmd @ "" tui_input_set g_mode @ g_charq_arg! g_mode M_CMD !
-    g_hist @ strlist_len g_hist_at!
+    g_hist@ strlist_len g_hist_at!
 end
 
 # The window with the cell (its text or its status line), 0 for none.
 [*, row:int | col:int] -> [* | win:Win|0]
 word win-at
     let r c in
-        g_wins @ da_len for j in
-            j g_wins @ swap da_get
+        g_wins@ da_len for j in
+            j g_wins@ swap da_get
             let w:Win in
                 r w.row@ >= r w.row@ w.h@ + <= and
                 c w.col@ >= and c w.col@ w.w@ + < and if w ret end
@@ -946,7 +946,7 @@ word ctrlw-char
     # (the windows' places as they are now: keys typed ahead come before a draw)
     layout-all
     let k in
-        g_win @ dup Win.row@ over Win.col@ rot Win.h@
+        g_win@ dup Win.row@ over Win.col@ rot Win.h@
         let r c h in
             # (a count typed after Ctrl-W)
             k is? [49..57] k 48 == g_count @ 0 > and or if
@@ -956,7 +956,7 @@ word ctrlw-char
             k is? [115 | 19 | 83] if NK_ROWS user-split ret end
             k is? [118 | 22] if NK_COLS user-split ret end
             k is? [119 | 23] if
-                g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win! ret
+                g_wins@ g_win@ da_find 1 + g_wins@ da_len % g_wins@ swap da_get g_win! ret
             end
             k is? [99 | 113] if
                 cmd-close ret
@@ -968,7 +968,7 @@ word ctrlw-char
             0 0
             let dr dc_ in
                 k is? [104 | TUI_KEY_LEFT] if 0 dr! -2 dc_! end
-                k is? [108 | TUI_KEY_RIGHT] if 0 dr! g_win @ Win.w@ 1 + dc_! end
+                k is? [108 | TUI_KEY_RIGHT] if 0 dr! g_win@ Win.w@ 1 + dc_! end
                 k is? [106 | TUI_KEY_DOWN] if h 1 + dr! 0 dc_! end
                 k is? [107 | TUI_KEY_UP] if -2 dr! 0 dc_! end
                 dr dc_ or if

@@ -21,18 +21,18 @@ const LE_CODE 2
 const LE_GOOD 3
 const LE_BAD 4
 
-global g_le                     # the lessons (a Learn*), 0: not read yet
-global g_le_list                # the list's buffer, the page's,
-global g_le_page
-global g_le_buf                 # the file's
-global g_le_ex                  # the exercise (0: none)
+global g_le:Learn               # the lessons, 0: not read yet
+global g_le_list:Buf            # the list's buffer, the page's,
+global g_le_page:Buf
+global g_le_buf:Buf             # the file's
+global g_le_ex:LearnExercise    # the exercise (0: none)
 global g_le_hints               # how many hints are shown (one more than there are: the solution)
 global g_le_all                 # how many marks it has, and how many are green
 global g_le_good
 global g_le_rows                # per line of the list what it is: a LearnLesson*, a LearnExercise*, 0
-global g_le_kinds               # and whether it is an exercise (dyn_arrs)
-global g_le_shown               # the lesson whose exercises are listed
-global g_le_lines               # per line of the page what it is (LE_)
+global g_le_kinds:List(int)     # and whether it is an exercise
+global g_le_shown:LearnLesson   # the lesson whose exercises are listed
+global g_le_lines:List(int)     # per line of the page what it is (LE_)
 global g_le_sb                  # the page's text while it is made
 global g_le_task                # the page's line with the task,
 global g_le_last                # and the line where the last hint starts
@@ -42,19 +42,19 @@ global g_le_seq                 # the change the file was at when it was opened
 
 # Whether the buffer is the list or the page.
 [* | buf:Buf] -> [* | bool]
-word le? dup 0 != over g_le_list @ == rot g_le_page @ == or and end
+word le? dup 0 != over g_le_list@ == rot g_le_page@ == or and end
 
 # The lessons read, when they are not yet.
 [*] -> [* | ok:bool]
 word le-read
-    g_le @ if 1 ret end
+    g_le@ if 1 ret end
     "L2_LEARN_DOCS" getenv over 0 > and if str_copy else 2drop ll_root @ ll_root_n @ "docs" path_join end
     learn_dir
     let docs:str dir:str in
         docs dir learn_open g_le!
         dir str_free
-        g_le @ Learn.lessons@ da_len 0 == if
-            g_le @ learn_free 0 g_le!
+        g_le@ Learn.lessons@ da_len 0 == if
+            g_le@ learn_free 0 g_le!
             docs "learn: there are no lessons in %s" sprintf say-err-str docs str_free 0 ret
         end
         docs str_free
@@ -78,10 +78,10 @@ word le-buf
             8 da_new
             let tops in
                 var @ if
-                    g_wins @ da_len for i in tops g_wins @ i da_get Win.top@ da_push tops! end
+                    g_wins@ da_len for i in tops g_wins@ i da_get Win.top@ da_push tops! end
                     var @ tb buf-retext
-                    g_wins @ da_len for i in
-                        g_wins @ i da_get
+                    g_wins@ da_len for i in
+                        g_wins@ i da_get
                         let w:Win in w.buf@ var @ == if tops i da_get tb tb_line_count 1 - min w.top! end end
                     end
                 else tb buf-new var over ! drop end
@@ -98,7 +98,7 @@ end
 [* | buf:Buf] -> [* | win:any]
 word le-win-of
     let b in
-        b if g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == if ret end drop end end
+        b if g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ b == if ret end drop end end
         0
     end
 end
@@ -108,11 +108,11 @@ end
 word le-put
     let t:str kind in
         g_le_sb @ t strbuf_append "\n" strbuf_append g_le_sb!
-        t.len 0 == if g_le_lines @ LE_TEXT da_push g_le_lines! ret end
+        t.len 0 == if g_le_lines@ LE_TEXT da_push g_le_lines! ret end
         t lines
         let ls in
             ls foreach
-                "    " starts_with? kind LE_TEXT == and if LE_CODE else kind end g_le_lines @ swap da_push g_le_lines!
+                "    " starts_with? kind LE_TEXT == and if LE_CODE else kind end g_le_lines@ swap da_push g_le_lines!
             end
             ls strlist_free
         end
@@ -129,7 +129,7 @@ word le-put-head "" LE_TEXT le-put LE_HEAD le-put "" LE_TEXT le-put end
 # The page's name, for its status line: where one is, and what is green.
 [*] -> [*, name:ptr | len:int]
 word le-page-name
-    g_le_ex @
+    g_le_ex@
     let e:LearnExercise in
         e.lesson@
         let s:LearnLesson in
@@ -145,11 +145,11 @@ end
 # The page's text for the exercise as things are.
 [*] -> [*]
 word le-page-make
-    g_le_ex @ g_le_page @ le-win-of
+    g_le_ex@ g_le_page@ le-win-of
     let e:LearnExercise w:Win in
         w if w.w@ 1 - else 76 end 24 max
         let wd in
-            g_le_sb @ strbuf_reset g_le_sb! g_le_lines @ da_clear g_le_lines!
+            g_le_sb @ strbuf_reset g_le_sb! g_le_lines@ da_clear g_le_lines!
             e.lesson@ let s:LearnLesson in s.title@ s.titlen@ LE_HEAD le-put end
             e.title@ e.titlen@ LE_HEAD le-put
             # (a step's section is its title)
@@ -159,7 +159,7 @@ word le-page-make
                 e.more@ e.moren@ "The page has more before this: %s (:learn page)." sprintf
                 let m:str in "" LE_TEXT le-put m wd le-put-md m str_free end
             end
-            g_le_lines @ da_len 1 + g_le_task!
+            g_le_lines@ da_len 1 + g_le_task!
             "Your task" le-put-head
             e.task@ e.taskn@ wd le-put-md
             e.args@ if e.args@ e.argsn@ "It is started with the arguments: %s" sprintf let o:str in "" LE_TEXT le-put o LE_TEXT le-put o str_free end end
@@ -173,18 +173,18 @@ word le-page-make
             end
             -1 g_le_last!
             g_le_hints @ e.hints@ strlist_len min for i in
-                g_le_lines @ da_len 1 + g_le_last!
+                g_le_lines@ da_len 1 + g_le_last!
                 i 1 + e.hints@ strlist_len "Hint %d of %d" sprintf let h:str in h le-put-head h str_free end
                 e.hints@ i strlist_get wd le-put-md
             end
             g_le_hints @ e.hints@ strlist_len > if
-                g_le_lines @ da_len 1 + g_le_last!
+                g_le_lines@ da_len 1 + g_le_last!
                 e.lesson@ LearnLesson.project@ if "A solution: what is new or changed" else "A solution" end le-put-head
                 e.part@ e.partn@ 4 indent let o:str in o LE_CODE le-put o str_free end
             end
             "" LE_TEXT le-put
             g_le_whyn @ if
-                g_le_lines @ da_len g_le_last!
+                g_le_lines@ da_len g_le_last!
                 "What happened" LE_BAD le-put "" LE_TEXT le-put
                 g_le_why @ g_le_whyn @ wd le-put-md "" LE_TEXT le-put
             end
@@ -206,7 +206,7 @@ end
 word le-put-done
     let e:LearnExercise wd in
         "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k wd le-put-md k str_free end
-        g_le_buf @ Buf.tb@ tb_text let t:str in
+        g_le_buf@ Buf.tb@ tb_text let t:str in
             e t learn_other_way
             let way:str shorter in
                 way.len if
@@ -229,7 +229,7 @@ end
 # page's end.
 [* | line:int] -> [*]
 word le-scroll
-    g_le_page @ le-win-of
+    g_le_page@ le-win-of
     let l w:Win in
         w 0 == if ret end
         w.buf@ Buf.tb@ tb_line_count w.h@ - 0 max l min
@@ -244,7 +244,7 @@ end
 # The page's window moved when the line and the few after it are not seen.
 [* | line:int] -> [*]
 word le-show-line
-    g_le_page @ le-win-of
+    g_le_page@ le-win-of
     let l w:Win in
         w if l w.top@ < l 5 + w.top@ w.h@ + > or if l 6 + w.h@ - 0 max l min le-scroll end end
     end
@@ -257,24 +257,24 @@ end
 # What was written kept on the disk.
 [*] -> [*]
 word le-save
-    g_le_buf @ if g_le_buf @ dup Buf.tb@ tb_modified? if buf-write drop else drop end end
+    g_le_buf@ if g_le_buf@ dup Buf.tb@ tb_modified? if buf-write drop else drop end end
 end
 
 # The exercise's file saved, its marks gone, the page's window closed.
 [*] -> [*]
 word le-close
     le-save
-    g_le_buf @ if g_le_buf @ lv-drop-buf end
-    g_le_page @ le-win-of dup if win-close else drop end
+    g_le_buf@ if g_le_buf@ lv-drop-buf end
+    g_le_page@ le-win-of dup if win-close else drop end
 end
 
 # The file's tests (its main, for one that prints) marked and run.
 [*] -> [*]
 word le-marks
-    g_le_buf @ g_lv_flagsbuf! g_le_ex @ LearnExercise.flags@ g_lv_flags! g_le_ex @ LearnExercise.flagsn@ g_lv_flagsn! g_le_ex @ learn_compiles? g_lv_nolimit!
-    g_le_ex @ let e:LearnExercise in e.input@ e.inputn@ g_lv_inputn! g_lv_input! e.args@ e.argsn@ g_lv_argsn! g_lv_args! end
-    g_le_buf @ lv-drop-buf 0 g_le_all! 0 g_le_good!
-    le-remark g_le_buf @ le-marked dup da_len g_le_all! da_free
+    g_le_buf@ g_lv_flagsbuf! g_le_ex@ LearnExercise.flags@ g_lv_flags! g_le_ex@ LearnExercise.flagsn@ g_lv_flagsn! g_le_ex@ learn_compiles? g_lv_nolimit!
+    g_le_ex@ let e in e.input@ e.inputn@ g_lv_inputn! g_lv_input! e.args@ e.argsn@ g_lv_argsn! g_lv_args! end
+    g_le_buf@ lv-drop-buf 0 g_le_all! 0 g_le_good!
+    le-remark g_le_buf@ le-marked dup da_len g_le_all! da_free
     1 lv-arm
 end
 
@@ -283,7 +283,7 @@ end
 word le-marked
     8 da_new
     let b at in
-        g_lvs @ da_len for i in g_lvs @ i da_get dup Lv.buf@ b == if lv-at at swap da_push at! else drop end end
+        g_lvs@ da_len for i in g_lvs@ i da_get dup Lv.buf@ b == if lv-at at swap da_push at! else drop end end
         at
     end
 end
@@ -292,8 +292,8 @@ end
 # lines were written or deleted.
 [*] -> [*]
 word le-remark
-    g_le_buf @ 0 == g_le_ex @ 0 == or if ret end
-    g_le_buf @ g_le_ex @ g_le_buf @ le-marked 8 da_new
+    g_le_buf@ 0 == g_le_ex@ 0 == or if ret end
+    g_le_buf@ g_le_ex@ g_le_buf@ le-marked 8 da_new
     let b:Buf e:LearnExercise old now in
         b.tb@ tb_text let t:str in
             t lines let ls in
@@ -351,28 +351,28 @@ word le-to-start ctb le-start-line ctb swap tb_line_start cpos! clamp-normal set
 word le-show
     le-save
     let e:LearnExercise in
-        g_le @ e learn_work let p:str err in
+        g_le@ e learn_work let p:str err in
             err if p err strerror "learn: cannot write %s: %s" sprintf say-err-str p str_free ret end
             # (the window for the file: the one of the file before, else one without the page)
-            g_le_page @ le-win-of g_le_buf @ le-win-of
+            g_le_page@ le-win-of g_le_buf@ le-win-of
             let pw cw in
                 cw 0 == if
-                    g_win @ cw!
-                    g_wins @ da_len for i in cw pw == if g_wins @ i da_get cw! end end
+                    g_win@ cw!
+                    g_wins@ da_len for i in cw pw == if g_wins@ i da_get cw! end end
                     cw pw == if 0 pw! end
                 end
                 cw g_win!
-                g_le_buf @
+                g_le_buf@
                 let old in
-                    p buf-open dup g_le_buf! dup cbuf != if g_win @ swap win-show else drop end
-                    old if old g_le_buf @ != old buf-listed? and if old buf-delete end end
+                    p buf-open dup g_le_buf! dup cbuf != if g_win@ swap win-show else drop end
+                    old if old g_le_buf@ != old buf-listed? and if old buf-delete end end
                 end
                 p str_free
                 e g_le_ex! "" g_le_whyn! g_le_why! 0 g_le_hints! 0 g_le_all! 0 g_le_good! e.lesson@ g_le_shown!
                 pw 0 == if
-                    g_le_page @ 0 == if g_le_page "[learn]" str_copy "" str_copy le-buf end
-                    g_scr @ tui_cols LE_WIDE >= if NK_COLS else NK_ROWS end
-                    let kind in kind win-room? if kind g_le_page @ win-split layout-all end end
+                    g_le_page@ 0 == if g_le_page "[learn]" str_copy "" str_copy le-buf end
+                    g_scr@ tui_cols LE_WIDE >= if NK_COLS else NK_ROWS end
+                    let kind in kind win-room? if kind g_le_page@ win-split layout-all end end
                     cw g_win!
                 end
             end
@@ -387,7 +387,7 @@ end
 # Whether the file's tests are the page's.
 [*] -> [* | bool]
 word le-own?
-    g_le_buf @ Buf.tb@ tb_text g_le_ex @ learn_text
+    g_le_buf@ Buf.tb@ tb_text g_le_ex@ learn_text
     let t:str p:str in
         p LEARN_LINE index_of
         let k in k 0 < or-if t rtrim p rtrim k le-drop ends_with? end end
@@ -401,13 +401,13 @@ word le-drop let n in n - swap n + swap end end
 # The marks have their results (tools/lev/live_code.sl's lv-over).
 [*] -> [*]
 word le-checked
-    g_le_ex @ 0 == g_le_buf @ 0 == or if ret end
+    g_le_ex@ 0 == g_le_buf@ 0 == or if ret end
     0 0 ""
     let good all why:str in
-        g_lvs @ da_len for i in
-            g_lvs @ i da_get
+        g_lvs@ da_len for i in
+            g_lvs@ i da_get
             let v:Lv in
-                v.buf@ g_le_buf @ == v.kind@ is? [LV_TEST | LV_PROG] and if
+                v.buf@ g_le_buf@ == v.kind@ is? [LV_TEST | LV_PROG] and if
                     1 all+!
                     v.how@ 3 == or-if v.res@ v.resn@ "the test " contains? end if why.len 0 == if v.res@ v.resn@ learn_plain why! end end
                     v.how@ 1 == v.seq@ v.buf@ buf-chgs == and if 1 good+! end
@@ -417,8 +417,8 @@ word le-checked
         all 0 == if ret end
         good all == if
             le-own? not if "learn: the tests are not the page's any more (:learn reset sets the file back)" say-err ret end
-            g_le_ex @ LearnExercise.state@ LEARN_DONE != if
-                g_le @ g_le_ex @ LEARN_DONE learn_mark
+            g_le_ex@ LearnExercise.state@ LEARN_DONE != if
+                g_le@ g_le_ex@ LEARN_DONE learn_mark
                 let err in err if err strerror "learn: what is done cannot be kept: %s" sprintf say-err-str end end
             end
         end
@@ -426,12 +426,12 @@ word le-checked
         good g_le_good @ != all g_le_all @ != or why.ptr g_le_why @ != or if
             good g_le_good! all g_le_all! why g_le_whyn! g_le_why! le-page-make
             why.len if g_le_last @ le-show-line end
-            good all == if g_le_page @ Buf.tb@ tb_line_count le-scroll "All green: Enter opens the next one" say end
+            good all == if g_le_page@ Buf.tb@ tb_line_count le-scroll "All green: Enter opens the next one" say end
         end
         # (one began to write: the task is what one looks at)
-        g_le_seq @ g_le_buf @ buf-chgs != g_le_seq @ 0 >= and if
+        g_le_seq @ g_le_buf@ buf-chgs != g_le_seq @ 0 >= and if
             -1 g_le_seq!
-            g_le_page @ le-win-of let w:Win in w if w.top@ w.h@ + g_le_page @ Buf.tb@ tb_line_count < if g_le_task @ le-scroll end end end
+            g_le_page@ le-win-of let w:Win in w if w.top@ w.h@ + g_le_page@ Buf.tb@ tb_line_count < if g_le_task @ le-scroll end end end
         end
     end
 end
@@ -439,15 +439,15 @@ end
 # The next exercise; one that is not done is skipped.
 [*] -> [*]
 word le-next
-    g_le_ex @ 0 == if g_le @ learn_current dup if le-show else drop le-list end ret end
-    g_le_ex @ LearnExercise.state@ LEARN_DONE != if g_le @ g_le_ex @ LEARN_SKIPPED learn_mark ignore end
-    g_le @ g_le_ex @ learn_next
+    g_le_ex@ 0 == if g_le@ learn_current dup if le-show else drop le-list end ret end
+    g_le_ex@ LearnExercise.state@ LEARN_DONE != if g_le@ g_le_ex@ LEARN_SKIPPED learn_mark ignore end
+    g_le@ g_le_ex@ learn_next
     let e in e if e le-show else le-list "That was the last exercise" say end end
 end
 
 [*] -> [*]
 word le-before
-    g_le_ex @ if g_le @ g_le_ex @ learn_before else 0 end
+    g_le_ex@ if g_le@ g_le_ex@ learn_before else 0 end
     let e in e if e le-show else "learn: this is the first exercise" say-err end end
 end
 
@@ -455,8 +455,8 @@ end
 [* | n:int] -> [*]
 word le-hint
     let n in
-        g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
-        g_le_ex @ LearnExercise.hints@ strlist_len
+        g_le_ex@ 0 == if "learn: no exercise is open (:learn)" say-err ret end
+        g_le_ex@ LearnExercise.hints@ strlist_len
         let all in
             n all 1 + min g_le_hints!
             le-page-make g_le_last @ le-scroll
@@ -468,17 +468,17 @@ end
 # The file as it was at the start (u takes it back).
 [*] -> [*]
 word le-reset
-    g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
-    g_le @ g_le_ex @ learn_start le-retext
+    g_le_ex@ 0 == if "learn: no exercise is open (:learn)" say-err ret end
+    g_le@ g_le_ex@ learn_start le-retext
     "The file is as it was at the start (u: what you had)" say
 end
 
 # The file with the page's program of the step before, not one's own.
 [*] -> [*]
 word le-take
-    g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
-    g_le_ex @ LearnExercise.lesson@ LearnLesson.project@ not if "learn: only a project's step has a program to take" say-err ret end
-    g_le_ex @ learn_text le-retext
+    g_le_ex@ 0 == if "learn: no exercise is open (:learn)" say-err ret end
+    g_le_ex@ LearnExercise.lesson@ LearnLesson.project@ not if "learn: only a project's step has a program to take" say-err ret end
+    g_le_ex@ learn_text le-retext
     "The page's program of the step before (u: what you had)" say
 end
 
@@ -486,10 +486,10 @@ end
 [*, text:ptr | len:int] -> [*]
 word le-retext
     let t:str in
-        g_le_buf @ Buf.tb@ dup tb_group_begin dup 0 over tb_len t tb_replace tb_group_end
+        g_le_buf@ Buf.tb@ dup tb_group_begin dup 0 over tb_len t tb_replace tb_group_end
         t str_free
     end
-    g_win @ Win.buf@ g_le_buf @ == if le-to-start end
+    g_win@ Win.buf@ g_le_buf@ == if le-to-start end
     le-save le-marks le-page-make
 end
 
@@ -502,18 +502,18 @@ end
 word le-row
     let t:str what ex in
         g_le_sb @ t strbuf_append "\n" strbuf_append g_le_sb! t str_free
-        g_le_rows @ what da_push g_le_rows! g_le_kinds @ ex da_push g_le_kinds!
+        g_le_rows @ what da_push g_le_rows! g_le_kinds@ ex da_push g_le_kinds!
     end
 end
 
 # The list's text; the exercises of the lesson shown under it.
 [*] -> [*]
 word le-list-make
-    g_le_sb @ strbuf_reset g_le_sb! g_le_rows @ da_clear g_le_rows! g_le_kinds @ da_clear g_le_kinds!
+    g_le_sb @ strbuf_reset g_le_sb! g_le_rows @ da_clear g_le_rows! g_le_kinds@ da_clear g_le_kinds!
     "L2, step by step" str_copy 0 0 le-row "" str_copy 0 0 le-row
     0 0 0
     let done all part in
-        g_le @ Learn.lessons@ foreach
+        g_le@ Learn.lessons@ foreach
             let s:LearnLesson in
                 s.project@ part != if
                     s.project@ part!
@@ -535,7 +535,7 @@ word le-list-make
                         sb strbuf_free
                     end
                 end
-                s g_le_shown @ == if
+                s g_le_shown@ == if
                     s.exercises@ foreach
                         let e:LearnExercise in
                             e.state@ LEARN_DONE == if "#" elif e.state@ LEARN_SKIPPED == if "-" else "." end
@@ -564,13 +564,13 @@ word le-line-of g_le_rows @ swap da_find 0 max end
 [*] -> [*]
 word le-list
     le-close
-    g_le @ learn_current
+    g_le@ learn_current
     let e:LearnExercise in
-        g_le_shown @ 0 == e and if e.lesson@ g_le_shown! end
+        g_le_shown@ 0 == e and if e.lesson@ g_le_shown! end
         le-list-make
-        cbuf g_le_list @ != if g_win @ g_le_list @ win-show end
-        g_le_ex @ if g_le_ex @ LearnExercise.state@ LEARN_DONE != if g_le_ex @ e! end end
-        e if e.lesson@ g_le_shown @ != if e.lesson@ else e end le-line-of else 2 end lstart cpos!
+        cbuf g_le_list@ != if g_win@ g_le_list@ win-show end
+        g_le_ex@ if g_le_ex@ LearnExercise.state@ LEARN_DONE != if g_le_ex@ e! end end
+        e if e.lesson@ g_le_shown@ != if e.lesson@ else e end le-line-of else 2 end lstart cpos!
     end
     clamp-normal set-want
 end
@@ -578,13 +578,13 @@ end
 [* | key:int] -> [* | taken:int]
 word le-list-key
     let k in
-        g_le_rows @ cline 0 da_get_or g_le_kinds @ cline 0 da_get_or
+        g_le_rows @ cline 0 da_get_or g_le_kinds@ cline 0 da_get_or
         let what ex in
             k TUI_KEY_ENTER == what and if ex if what else what learn_lesson_next end le-show 1 ret end
             k TUI_KEY_TAB == what and if
                 ex if what LearnExercise.lesson@ else what end
                 let s in
-                    s g_le_shown @ == if 0 else s end g_le_shown!
+                    s g_le_shown@ == if 0 else s end g_le_shown!
                     le-list-make s le-line-of lstart cpos! clamp-normal set-want
                 end
                 1 ret
@@ -599,10 +599,10 @@ end
 # q in the list: another buffer, or the end of lev when there is none.
 [*] -> [*]
 word le-leave
-    g_bufs @ da_len for i in
-        g_bufs @ i da_get
+    g_bufs@ da_len for i in
+        g_bufs@ i da_get
         let b:Buf in
-            b le? b g_le_buf @ == or b.tb@ tb_len 0 == or not if g_win @ b win-show ret end
+            b le? b g_le_buf@ == or b.tb@ tb_len 0 == or not if g_win@ b win-show ret end
         end
     end
     ex-quit
@@ -612,7 +612,7 @@ end
 [*] -> [*]
 word le-try
     le-close
-    g_le @ Learn.dir@ g_le @ Learn.dirn@
+    g_le@ Learn.dir@ g_le@ Learn.dirn@
     let d:str in
         d mkdir_p ignore d "try.sl" path_join
         let p:str in
@@ -629,7 +629,7 @@ end
 " file_write ignore
             end
             p buf-open let b:Buf in
-                b cbuf != if g_win @ b win-show end
+                b cbuf != if g_win@ b win-show end
                 b lv-drop-buf
                 nlines for i in
                     i ltext let l:str in
@@ -652,8 +652,8 @@ end
 [* | key:int] -> [* | taken:int]
 word le-key
     let k in
-        cbuf g_le_list @ == if k le-list-key ret end
-        k TUI_KEY_ENTER == cbuf g_le_buf @ == cbuf g_le_page @ == or and g_le_ex @ 0 != and
+        cbuf g_le_list@ == if k le-list-key ret end
+        k TUI_KEY_ENTER == cbuf g_le_buf@ == cbuf g_le_page@ == or and g_le_ex@ 0 != and
         if g_le_all @ g_le_good @ == g_le_all @ 0 != and if le-next 1 ret end end
         0
     end
@@ -663,7 +663,7 @@ end
 [*, addr:ptr, len:int, line:int | list?:bool] -> [*]
 word le-hl
     let t:str l in_list in
-        in_list not if g_le_lines @ l LE_TEXT da_get_or LE_CODE == if t 0 hl-line drop ret end end
+        in_list not if g_le_lines@ l LE_TEXT da_get_or LE_CODE == if t 0 hl-line drop ret end end
         g_hl @ strbuf_reset t.len 0 strbuf_pad_to drop
         in_list if
             l 0 == if 0 t.len HL_NAME hl-set end
@@ -671,7 +671,7 @@ word le-hl
             g_le_rows @ l 0 da_get_or if t.len for i in t.ptr i + u8@ '#' == if i i 1 + HL_STRING hl-set end end end
             ret
         end
-        g_le_lines @ l LE_TEXT da_get_or
+        g_le_lines@ l LE_TEXT da_get_or
         match
             [LE_HEAD] => 0 t.len HL_NAME hl-set
             [LE_GOOD] => 0 t.len HL_STRING hl-set
@@ -706,14 +706,14 @@ word ex-learn
             ["take"] => le-take
             ["try"] => le-try
             ["page"] =>
-                g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
-                g_le_ex @
+                g_le_ex@ 0 == if "learn: no exercise is open (:learn)" say-err ret end
+                g_le_ex@
                 let e:LearnExercise in
-                    e.lesson@ let s:LearnLesson in le-close s.path@ s.pathn@ buf-open g_win @ swap win-show end
+                    e.lesson@ let s:LearnLesson in le-close s.path@ s.pathn@ buf-open g_win@ swap win-show end
                     e.line@ 1 - lstart cpos! clamp-normal set-want 1 c-z
                 end
             [_] =>
-                g_le @ a learn_find
+                g_le@ a learn_find
                 let e in e if e le-show else a "learn: there is no lesson %s (:learn lists them)" sprintf say-err-str end end
         end
     end
@@ -729,7 +729,7 @@ end
 [*, arg:ptr | len:int] -> [*]
 word le-cmd
     let a:str in
-        g_le @ 0 == if "no lesson is open (:learn)" say-err ret end
+        g_le@ 0 == if "no lesson is open (:learn)" say-err ret end
         "learn " a str_cat let c:str in c ex-run c str_free end
     end
 end

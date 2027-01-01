@@ -16,8 +16,8 @@ word term-append
             let old in
                 tb old a n tb_insert
                 tb tb_mark_saved
-                g_wins @ da_len for j in
-                    j g_wins @ swap da_get
+                g_wins@ da_len for j in
+                    j g_wins@ swap da_get
                     dup Win.buf@ b == if
                         dup Win.cur@ tb_mark_pos old >= if Win.cur@ tb tb_len tb_mark_set else drop end
                     else
@@ -63,8 +63,8 @@ word term-redraw
             end
             # (the windows that follow, as they were: on the screen's text, or typing to it)
             4 da_new
-            g_wins @ da_len for j in
-                j g_wins @ swap da_get
+            g_wins@ da_len for j in
+                j g_wins@ swap da_get
                 dup b term-at-cursor? over Win.buf@ b == g_mode @ M_INSERT == and or if da_push else drop end
             end
             v vt_take_scrolled v vt_text
@@ -134,7 +134,7 @@ word show-at
         pa pn str_copy
         let fa fn in
             file-window g_win!
-            g_win @ fa fn buf-open win-show
+            g_win@ fa fn buf-open win-show
             fa fn str_free
         end
         jump-push
@@ -159,7 +159,7 @@ end
 # and the mode kept.
 [*, addr:ptr | len:int] -> [*]
 word show-place
-    g_win @ g_mode @
+    g_win@ g_mode @
     let w m in
         open-place
         g_win w ! g_mode m !
@@ -243,7 +243,7 @@ end
 # Without a terminal: every running program's output read.
 [*] -> [*]
 word pump-terms
-    g_bufs @ da_len for j in j g_bufs @ swap da_get dup term? if term-pump else drop end end
+    g_bufs@ da_len for j in j g_bufs@ swap da_get dup term? if term-pump else drop end end
 end
 
 # The command on a pseudo-terminal, its output a new buffer in a window
@@ -251,7 +251,7 @@ end
 [*, cmd:ptr, name:ptr | name_len:int] -> [*]
 word term-start
     let cmd na nn in
-        g_win @ Win.h@ 2 / 5 max g_win @ Win.w@ 20 max
+        g_win@ Win.h@ 2 / 5 max g_win@ Win.w@ 20 max
         let rows cols in
             # (the program knows it is in lev's terminal, an xterm's)
             cmd "LEV_TERM" "1" cmd_env "TERM" "xterm-256color" cmd_env drop
@@ -271,8 +271,8 @@ word term-start
                     g_headless @ if
                         b term-pump
                     else
-                        t g_loop @ fd EPOLLIN q( b | drop b term-read 0 <= if b Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd ignore Term.w!
-                        t g_loop @ pid q( b | b swap term-ended draw g_scr @ tui_render ) ev_child ignore Term.cw!
+                        t g_loop @ fd EPOLLIN q( b | drop b term-read 0 <= if b Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr@ tui_render ) ev_on_fd ignore Term.w!
+                        t g_loop @ pid q( b | b swap term-ended draw g_scr@ tui_render ) ev_child ignore Term.cw!
                     end
                 end
             end
@@ -495,8 +495,8 @@ end command "repl"
 word running-term
     let na nn in
         0
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             let b:Buf in
                 b term? if
                     b.term@ Term.done@ not b buf-name na nn starts_with? and if drop b end
@@ -574,7 +574,7 @@ word ex-send
         let sb in
             # (a REPL started for none, the cursor kept in this window)
             repl-buf
-            dup 0 == if drop g_win @ ex-repl g_win! repl-buf end
+            dup 0 == if drop g_win@ ex-repl g_win! repl-buf end
             dup 0 == if drop sb strbuf_free "send: no REPL" say-err ret end
             sb strbuf_str term-send
             sb strbuf_free
@@ -656,7 +656,7 @@ word live-diag
         d m mn "warning" index_of 0 >= if 2 else 1 end Diag.sev!
         d m mn str_copy d swap Diag.msgn! Diag.msg!
         d 0 Diag.rec!
-        g_live_buf @ Buf.diags@ d da_push g_live_buf @ swap Buf.diags!
+        g_live_buf@ Buf.diags@ d da_push g_live_buf@ swap Buf.diags!
     end
 end
 
@@ -664,9 +664,9 @@ end
 # that follows it (one in another file, or with none, at the definition).
 [*, reply:ptr | len:int] -> [*]
 word live-diags
-    g_live_buf @ diags-clear
-    g_live_buf @ g_live_chg @ Buf.diag_chg!
-    g_live_buf @ buf-abs
+    g_live_buf@ diags-clear
+    g_live_buf@ g_live_chg @ Buf.diag_chg!
+    g_live_buf@ buf-abs
     let pa pn in
         lines
         0 0
@@ -707,13 +707,13 @@ word live-done
     g_live_fd @ 1 - close ignore 0 g_live_fd!
     g_live_out @ strbuf_str live_answer
     let r rn status in
-        g_live_buf @ if r rn live-diags end
+        g_live_buf@ if r rn live-diags end
         # (its first line; the program that ended says nothing)
         r rn 2dup 10 index_of_byte dup 0 < if drop else nip end
         dup 0 == if 2drop "live: nothing changed" end
         status if say-err else say end
     end
-    g_headless @ not if draw g_scr @ tui_render end
+    g_headless @ not if draw g_scr@ tui_render end
 end
 
 # What has come of the answer, read (until it would block).
@@ -923,8 +923,8 @@ end
 # when there is none.
 [*] -> [* | win:any]
 word file-window
-    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? not if ret end drop end
-    g_win @
+    g_wins@ da_len for j in j g_wins@ swap da_get dup Win.buf@ term? not if ret end drop end
+    g_win@
 end
 
 # The definition's source in its file: from its line to its end (the line
@@ -932,7 +932,7 @@ end
 # string).
 [* | def:int] -> [*, addr:ptr | len:int]
 word def-source
-    dup 3 ll_def ll_texts @ swap strlist_get rot 5 ll_def
+    dup 3 ll_def ll_texts@ swap strlist_get rot 5 ll_def
     let a n at in
         at
         while dup 0 > and-if a over 1 - + u8@ 10 != end do 1 - end
@@ -1074,7 +1074,7 @@ word ex-doc
             512 strbuf_new a n strbuf_append
             d ll_hover_effect let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
-            ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
+            ll_paths@ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d ll_def_line strbuf_append_int
             "\n\n" strbuf_append
             d ll_doc let da dn in dn if da dn strbuf_append "\n\n" strbuf_append end da dn str_free end

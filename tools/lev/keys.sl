@@ -199,7 +199,7 @@ word define-keys
     KM_NORMAL "ZQ" q( "q!" ex-run ) key-map
     KM_NORMAL "<C-w>" q( 1 g_ctrlw! ) key-map
     KM_NORMAL "<C-g>" &file-info quot key-map
-    KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
+    KM_NORMAL "<C-l>" q( g_headless @ not if g_scr@ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
     dbg-keys lv-keys lx-keys rp-keys le-keys cm-keys
     # visual mode
@@ -424,14 +424,14 @@ word normal-key
         end
         k 3 == if TUI_KEY_ESC k! end
         g_ctrlw @ if 0 g_ctrlw! k ctrlw-char g_ctrlw @ not if 0 g_count! end ret end
-        k TUI_KEY_ESC == g_pend @ da_len 0 == and if
+        k TUI_KEY_ESC == g_pend@ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
             g_mode @ M_NORMAL != if visual-end clamp-normal ret end
             g_umode @ if mode-leave end
             ret
         end
         # a count
-        g_pend @ da_len 0 == if
+        g_pend@ da_len 0 == if
             k is? [49..57] k 48 == g_count @ 0 > and or if
                 g_count g_count @ 10 * k 48 - + 99999999 min !
                 ret
@@ -439,21 +439,21 @@ word normal-key
         end
         g_pend k push
         # the operator again: lines
-        g_op @ if g_pend @ da_len 1 == k g_op @ dup CM_OP == if drop 99 end == and if g_pend @ da_clear drop op-lines ret end end
+        g_op @ if g_pend@ da_len 1 == k g_op @ dup CM_OP == if drop 99 end == and if g_pend@ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
-            g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
+            g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend@ xmap-find
             let r kind in
-                kind 2 == if g_pend @ da_clear drop 0 g_xheld! r xmap-run ret end
+                kind 2 == if g_pend@ da_clear drop 0 g_xheld! r xmap-run ret end
                 kind 1 == if 1 g_xheld! map-wait ret end
             end
         end
-        g_pend @ keys-enc
+        g_pend@ keys-enc
         let ea en in
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if
                 g_umode @ ea en km-get
                 if
-                    ea en str_free g_pend @ da_clear drop qcall
+                    ea en str_free g_pend@ da_clear drop qcall
                     g_charq @ 0 == g_ctrlw @ not and if 0 g_count! end
                     ret
                 end
@@ -463,7 +463,7 @@ word normal-key
                 g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea en km-get
                 if
                     ea en selection-too-big? if drop ea en str_free reset-op ret end
-                    ea en str_free g_pend @ da_clear drop qcall
+                    ea en str_free g_pend@ da_clear drop qcall
                     # (a command waiting for a character, or for the key after Ctrl-W, keeps the count for it)
                     g_charq @ 0 == g_ctrlw @ not and if 0 g_count! end
                     ret
@@ -471,14 +471,14 @@ word normal-key
                 drop
             end
             KM_MOTION ea en km-get
-            if ea en str_free g_pend @ da_clear drop run-motion ret end
+            if ea en str_free g_pend@ da_clear drop run-motion ret end
             drop
             g_op @ 0 == and-if g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end ea en km-prefix? end
             KM_MOTION ea en km-prefix? or
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea en km-prefix? or end
             ea en str_free
             # (keys held for a map that they are not: typed again, the first without the maps)
-            if 0 g_xheld! elif g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end
+            if 0 g_xheld! elif g_xheld @ g_pend@ da_len 1 > and if pend-retype else reset-op end
         end
     end
 end
@@ -525,7 +525,7 @@ end
 
 # The file's buffer in the window.
 [*, path:ptr | path_len:int] -> [*]
-word show-file buf-open dup cbuf != if g_win @ swap win-show else drop end end
+word show-file buf-open dup cbuf != if g_win@ swap win-show else drop end end
 
 # The directory's (or the file's) buffer in the window, a jump to come
 # back to; the cursor on the line of NAME when the buffer lists it.
@@ -594,7 +594,7 @@ end
 [*] -> [*]
 word ex-open
     ex-arg nip 0 == if
-        jump-push "" tb_from buf-new g_win @ swap win-show ret
+        jump-push "" tb_from buf-new g_win@ swap win-show ret
     end
     ex-edit
 end command "open"
@@ -627,7 +627,7 @@ word handle-one
         k TUI_KEY_FOCUS_OUT == if ret end
         map-wait-end
         g_popup @ strbuf_reset drop
-        g_pick @ if k pick-key ret end
+        g_pick@ if k pick-key ret end
         g_hf @ if k hf-key ret end
         k mouse-key? if k mouse-event ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them; to
@@ -638,10 +638,10 @@ word handle-one
         end
         g_macro @ g_mc_play @ not and g_maprun @ not and if g_macro_keys k push end
         g_sc_re @ if k sc-key ret end
-        g_lx @ if k lx-key ret end
-        g_lw @ if k lw-key ret end
+        g_lx@ if k lx-key ret end
+        g_lw@ if k lw-key ret end
         # (in the lessons' windows, and Enter in an exercise that is done)
-        g_mode @ M_NORMAL == g_le @ 0 != and if idle? if k le-key if ret end end end
+        g_mode @ M_NORMAL == g_le@ 0 != and if idle? if k le-key if ret end end end
         g_mode @ M_INSERT == cbuf term? and if k term-key ret end
         g_mode @ M_INSERT == if k rec-key k typed-key g_incmd @ idle? and if command-end end ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter

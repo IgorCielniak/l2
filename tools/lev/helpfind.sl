@@ -572,25 +572,25 @@ struct HfEntry
     field listed i64            # the search that listed it (or one with its text) last
 end
 
-global g_hf                     # 1: the list is open
-global g_hf_ix                  # the index (0: not made yet) and its entries
-global g_hf_ents
-global g_hf_q                   # what was typed (a strbuf), and the search before it
+global g_hf                      # 1: the list is open
+global g_hf_ix:SearchIndex       # the index (0: not made yet) and its entries
+global g_hf_ents:List(HfEntry)
+global g_hf_q                    # what was typed (a strbuf), and the search before it
 global g_hf_last
-global g_hf_rows                # the list: HF_, and its hit, or its word's number
-global g_hf_sel                 # the row chosen
-global g_hf_at                  # the row n and N go on from, -1: they search the page
-global g_hf_marks               # what of a line is highlighted (a da)
-global g_hf_docs                # how many words `l2docs` has for it: -1 not known, -2 not asked
-global g_hf_docs_w              # the timer's or the process's watcher
-global g_hf_docs_pid
-global g_hf_docs_fd
-global g_hf_top                 # where the list was drawn: its first row on the screen,
-global g_hf_first               # and the first of its rows shown there
+global g_hf_rows:List(int)       # the list: HF_, and its hit, or its word's number
+global g_hf_sel                  # the row chosen
+global g_hf_at                   # the row n and N go on from, -1: they search the page
+global g_hf_marks:List(int)      # what of a line is highlighted
+global g_hf_docs                 # how many words `l2docs` has for it: -1 not known, -2 not asked
+global g_hf_docs_w               # the timer's or the process's watcher
+global g_hf_docs_pid:Pid
+global g_hf_docs_fd:Fd
+global g_hf_top                  # where the list was drawn: its first row on the screen,
+global g_hf_first                # and the first of its rows shown there
 global g_hf_shown
-global g_hf_count               # counts the searches
-global g_hf_called              # where a row's words are in HELP_CALLED (an smap)
-global g_hf_same                # the groups that scripts added (a strlist)
+global g_hf_count                # counts the searches
+global g_hf_called:Map(str int)  # where a row's words are in HELP_CALLED
+global g_hf_same:List(str)       # the groups that scripts added
 
 # ---------------------------------------------------------------------------
 #  The entries
@@ -648,8 +648,8 @@ word hf-names
         sb la ln strbuf_append 32 strbuf_append_char drop
         # (a command's row: the names doc-cmd has for it)
         ln 1 > and-if la u8@ 58 == end if
-            g_cmddocs @ da_len for i in
-                g_cmddocs @ i da_get let c in
+            g_cmddocs@ da_len for i in
+                g_cmddocs@ i da_get let c in
                     c 16 + @ c 24 + @ la ln streq if
                         c @ c 8 + @ split_ws let parts in
                             parts strlist_len for k in
@@ -700,24 +700,24 @@ end
 word hf-called
     let e r la ln in
         32 strbuf_new r la ln hf-called-key let sb in
-            g_hf_called @ sb strbuf_str smap_find let at found in
+            g_hf_called@ sb strbuf_str smap_find let at found in
                 32 strbuf_new 10 strbuf_append_char sb strbuf_str strbuf_append 10 strbuf_append_char let line in
-                    HELP_BASIC line strbuf_str index_of 0 >= if g_hf_ix @ e 118 search_boost end
+                    HELP_BASIC line strbuf_str index_of 0 >= if g_hf_ix@ e 118 search_boost end
                     line strbuf_free
                 end
                 found if
                     HELP_CALLED at - swap at + swap let wa wn in
-                        wa wn 10 index_of_byte let k in g_hf_ix @ e wa k 0 < if wn else k end search_also end
+                        wa wn 10 index_of_byte let k in g_hf_ix@ e wa k 0 < if wn else k end search_also end
                     end
                 end
             end
             r @ r 8 + @ "options" streq if
                 sb strbuf_str 2 - swap 2 + swap opt-id let o in
                     o if
-                        g_hf_ix @ e "set option turn switch toggle enable disable on off" search_also
+                        g_hf_ix@ e "set option turn switch toggle enable disable on off" search_also
                         o opt-kind 0 == if
                             sb strbuf_reset "no" strbuf_append o opt-short strbuf_append " no" strbuf_append o opt-name strbuf_append drop
-                            g_hf_ix @ e sb strbuf_str search_also
+                            g_hf_ix@ e sb strbuf_str search_also
                         end
                     end
                 end
@@ -737,7 +737,7 @@ word hf-called-read
                 k 0 < if n i - k! end
                 a i + k 32 index_of_byte 1 + let t in
                     a i + t + k t - 32 index_of_byte t + let u in
-                        g_hf_called @ a i + u i u + 1 + smap_set g_hf_called!
+                        g_hf_called@ a i + u i u + 1 + smap_set g_hf_called!
                     end
                 end
                 k 1 + i+!
@@ -752,13 +752,13 @@ word hf-add
     let r l ha hn ta tn left starts na nn weight in
         HfEntry.size halloc as HfEntry let e:HfEntry in
             r e.topic!  l e.line!  ha hn str_copy e.head_len! e.head!
-            ta e.text!  tn e.text_len!  left e.left!  starts e.starts!  g_hf_ents @ da_len e.same!  0 e.listed!
+            ta e.text!  tn e.text_len!  left e.left!  starts e.starts!  g_hf_ents@ da_len e.same!  0 e.listed!
             64 strbuf_new r @ r 8 + @ strbuf_append 32 strbuf_append_char ha hn strbuf_append let sb in
-                g_hf_ix @ na nn sb strbuf_str ta left + tn left - weight search_add
+                g_hf_ix@ na nn sb strbuf_str ta left + tn left - weight search_add
                 left 2 > if r ta left 2 - hf-called else drop end
                 sb strbuf_free
             end
-            g_hf_ents @ e da_push g_hf_ents!
+            g_hf_ents@ e da_push g_hf_ents!
         end
     end
 end
@@ -893,38 +893,38 @@ end
 # The index and its entries let go.
 [*] -> [*]
 word hf-free
-    g_hf_ix @ 0 == if ret end
-    g_hf_ix @ search_free 0 g_hf_ix!
-    g_hf_ents @ da_len for i in
-        g_hf_ents @ i da_get let e:HfEntry in
+    g_hf_ix@ 0 == if ret end
+    g_hf_ix@ search_free 0 g_hf_ix!
+    g_hf_ents@ da_len for i in
+        g_hf_ents@ i da_get let e in
             e.head@ e.head_len@ str_free  e.text@ e.text_len@ str_free  e.starts@ da_free  e hfree
         end
     end
-    g_hf_ents @ da_clear drop
+    g_hf_ents@ da_clear drop
 end
 
 # The index made of the help as it is now.
 [*] -> [*]
 word hf-build
     hf-free
-    g_hf_ents @ 0 == if
+    g_hf_ents@ 0 == if
         1024 da_new g_hf_ents! 64 da_new g_hf_rows! 32 strbuf_new g_hf_q! 32 strbuf_new g_hf_last! 16 da_new g_hf_marks!
     end
     search_new g_hf_ix!
     hf-called-read
-    g_hf_ix @ SEARCH_ENGLISH search_stop_words
-    g_hf_ix @ SEARCH_ENGLISH_WEAK search_weak_words
+    g_hf_ix@ SEARCH_ENGLISH search_stop_words
+    g_hf_ix@ SEARCH_ENGLISH_WEAK search_weak_words
     HELP_SAME lines let ls in
-        ls strlist_len for i in g_hf_ix @ ls i strlist_get search_same end
+        ls strlist_len for i in g_hf_ix@ ls i strlist_get search_same end
         ls strlist_free
     end
-    g_hf_same @ if g_hf_same @ strlist_len for i in g_hf_ix @ g_hf_same @ i strlist_get search_same end end
-    g_help_topics @ da_len for i in g_help_topics @ i da_get hf-page end
-    g_hf_called @ smap_free
+    g_hf_same@ if g_hf_same@ strlist_len for i in g_hf_ix@ g_hf_same@ i strlist_get search_same end end
+    g_help_topics@ da_len for i in g_help_topics@ i da_get hf-page end
+    g_hf_called@ smap_free
     # (the same row on several pages: listed once)
     1024 smap_new let seen in
-        g_hf_ents @ da_len for i in
-            g_hf_ents @ i da_get let e:HfEntry in
+        g_hf_ents@ da_len for i in
+            g_hf_ents@ i da_get let e in
                 seen e.text@ e.text_len@ smap_find if e.same! else drop seen e.text@ e.text_len@ i smap_set drop end
             end
         end
@@ -940,8 +940,8 @@ end
 # others; when there are none, or a word that nothing has, what is near.
 [*] -> [*]
 word hf-search
-    g_hf_ix @ as SearchIndex let ix:SearchIndex in
-        g_hf_rows @ da_clear drop 0 g_hf_sel! 0 g_hf_first!
+    g_hf_ix@ let ix in
+        g_hf_rows@ da_clear drop 0 g_hf_sel! 0 g_hf_first!
         hf-docs-stop
         g_hf_q @ strbuf_str let qa qn in
             ix qa qn search_find drop
@@ -951,7 +951,7 @@ word hf-search
             page if
                 ix.hits@ da_len for i in
                     ix i search_hit let h:SearchHit in
-                        g_hf_ents @ h.entry@ da_get HfEntry.topic@ page == if h.score@ 120 * 100 / h.score! end
+                        g_hf_ents@ h.entry@ da_get HfEntry.topic@ page == if h.score@ 120 * 100 / h.score! end
                     end
                 end
                 ix search_sort
@@ -960,29 +960,29 @@ word hf-search
         1 g_hf_count+!
         ix.hits@ da_len for i in
             ix i search_hit let h:SearchHit in
-                h.score@ 12 * ix 0 search_hit SearchHit.score@ < g_hf_rows @ da_len HF_MOST 2 * >= or if break end
-                g_hf_ents @ g_hf_ents @ h.entry@ da_get HfEntry.same@ da_get let e:HfEntry in
+                h.score@ 12 * ix 0 search_hit SearchHit.score@ < g_hf_rows@ da_len HF_MOST 2 * >= or if break end
+                g_hf_ents@ g_hf_ents@ h.entry@ da_get HfEntry.same@ da_get let e in
                     e.listed@ g_hf_count @ != if
                         g_hf_count @ e.listed!
-                        g_hf_rows @ HF_HIT da_push i da_push g_hf_rows!
+                        g_hf_rows@ HF_HIT da_push i da_push g_hf_rows!
                     end
                 end
             end
         end
-        ix.unknown@ strlist_len ix.fixed@ strlist_len or g_hf_rows @ da_len 0 == or if
-            ix.near@ strlist_len for i in g_hf_rows @ HF_NEAR da_push i da_push g_hf_rows! end
+        ix.unknown@ strlist_len ix.fixed@ strlist_len or g_hf_rows@ da_len 0 == or if
+            ix.near@ strlist_len for i in g_hf_rows@ HF_NEAR da_push i da_push g_hf_rows! end
             hf-docs-later
         end
-        g_hf_rows @ da_len 0 == if g_hf_rows @ HF_INDEX da_push 0 da_push g_hf_rows! end
+        g_hf_rows@ da_len 0 == if g_hf_rows@ HF_INDEX da_push 0 da_push g_hf_rows! end
     end
 end
 
 # Row i of the list.
 [* | i:int] -> [*, kind:any | value:any]
-word hf-row-kind 2 * let k in g_hf_rows @ k da_get g_hf_rows @ k 1 + da_get end end
+word hf-row-kind 2 * let k in g_hf_rows@ k da_get g_hf_rows@ k 1 + da_get end end
 
 [*] -> [* | n:int]
-word hf-row-count g_hf_rows @ da_len 2 / end
+word hf-row-count g_hf_rows@ da_len 2 / end
 
 # How many of the rows are hits (they come first).
 [*] -> [* | n:int]
@@ -993,8 +993,8 @@ end
 # A hit's entry, and where in its text it is.
 [* | row:int] -> [*, e:HfEntry | pos:int]
 word hf-hit-of
-    hf-row-kind nip g_hf_ix @ swap search_hit let h:SearchHit in
-        g_hf_ents @ h.entry@ da_get let e:HfEntry in
+    hf-row-kind nip g_hf_ix@ swap search_hit let h:SearchHit in
+        g_hf_ents@ h.entry@ da_get let e in
             e h.pos@ e.left@ + e.text_len@ min
         end
     end
@@ -1017,7 +1017,7 @@ end
 # another was taken for), else all that was typed.
 [*] -> [*, addr:ptr | len:int]
 word hf-docs-word
-    g_hf_ix @ as SearchIndex let ix:SearchIndex in
+    g_hf_ix@ let ix in
         ix.unknown@ strlist_len if ix.unknown@ 0 strlist_get ret end
         ix.fixed@ strlist_len if ix.fixed@ 0 strlist_get ret end
         g_hf_q @ strbuf_str trim
@@ -1028,9 +1028,9 @@ end
 [*] -> [*]
 word hf-docs-stop
     g_hf_docs_w @ if g_hf_docs_w @ ev_cancel 0 g_hf_docs_w! end
-    g_hf_docs_pid @ if
-        g_hf_docs_pid @ SIGKILL kill_tree ignore g_hf_docs_pid @ wait_code ignore
-        g_hf_docs_fd @ close ignore 0 g_hf_docs_pid!
+    g_hf_docs_pid@ if
+        g_hf_docs_pid@ SIGKILL kill_tree ignore g_hf_docs_pid@ wait_code ignore
+        g_hf_docs_fd@ close ignore 0 g_hf_docs_pid!
     end
     -2 g_hf_docs!
 end
@@ -1059,8 +1059,8 @@ word hf-docs-ask
             pid g_hf_docs_pid! r g_hf_docs_fd!
         end
     end
-    g_headless @ if g_hf_docs_pid @ wait_code ignore hf-docs-read ret end
-    g_loop @ g_hf_docs_pid @ q( drop 0 g_hf_docs_w! hf-docs-read draw g_scr @ tui_render ) ev_child ignore g_hf_docs_w!
+    g_headless @ if g_hf_docs_pid@ wait_code ignore hf-docs-read ret end
+    g_loop @ g_hf_docs_pid@ q( drop 0 g_hf_docs_w! hf-docs-read draw g_scr@ tui_render ) ev_child ignore g_hf_docs_w!
 end
 
 # The process ended: the count it wrote.  When there is one and the list has
@@ -1069,8 +1069,8 @@ end
 [*] -> [*]
 word hf-docs-read
     256 halloc let buf in
-        g_hf_docs_fd @ buf 256 read ignore 0 max let n in
-            g_hf_docs_fd @ close ignore 0 g_hf_docs_pid!
+        g_hf_docs_fd@ buf 256 read ignore 0 max let n in
+            g_hf_docs_fd@ close ignore 0 g_hf_docs_pid!
             buf n "entries: " index_of let at in
                 at 0 < if 0 else
                     buf at + 9 + n at - 9 - 2dup 47 index_of_byte 0 max nip parse_int not if drop 0 end
@@ -1082,8 +1082,8 @@ word hf-docs-read
     end
     g_hf_docs @ 0 > hf-hit-count 0 == and if
         hf-row-count and-if hf-row-count 1 - hf-row-kind drop HF_INDEX == end let index in
-            index if g_hf_rows @ dup da_len 2 - da_truncate g_hf_rows! end
-            g_hf_rows @ HF_DOCS da_push 0 da_push index if HF_INDEX da_push 0 da_push end g_hf_rows!
+            index if g_hf_rows@ dup da_len 2 - da_truncate g_hf_rows! end
+            g_hf_rows@ HF_DOCS da_push 0 da_push index if HF_INDEX da_push 0 da_push end g_hf_rows!
         end
     end
 end
@@ -1140,7 +1140,7 @@ word hf-goto
             e pos hf-line-of let k in
                 e.topic@ e.line@ k + help-show
                 # (the row's first line over it, when there is room)
-                k 0 > k g_win @ Win.h@ 1 - < and if g_win @ e.line@ Win.top! end
+                k 0 > k g_win@ Win.h@ 1 - < and if g_win@ e.line@ Win.top! end
             end
         end
         row g_hf_at!
@@ -1205,7 +1205,7 @@ end
 # The word nothing has replaced by the i-th near one, and searched again.
 [* | i:int] -> [*]
 word hf-take-near
-    g_hf_ix @ as SearchIndex let i ix:SearchIndex in
+    g_hf_ix@ let i ix in
         ix.near@ i strlist_get str_copy g_hf_q @ strbuf_str str_copy let na nn qa qn in
             ix.unknown@ strlist_len if qa qn ix.unknown@ 0 strlist_get 0 tui_find_ci else -1 end
             ix.unknown@ strlist_len if ix.unknown@ 0 strlist_get nip else 0 end
@@ -1312,7 +1312,7 @@ end
 # through its hits.
 [*, addr:ptr | len:int] -> [*]
 word hf-line-matches
-    let a n in g_shl @ da_clear g_hf_ix @ swap a n search_marks g_shl! end
+    let a n in g_shl@ da_clear g_hf_ix@ swap a n search_marks g_shl! end
 end
 
 # ---------------------------------------------------------------------------
@@ -1324,13 +1324,13 @@ end
 word hf-put
     let r c a n at w in
         w 0 <= if ret end
-        g_scr @ r c a n at w tui_put_pad
-        g_hf_marks @ da_clear g_hf_ix @ swap a n search_marks g_hf_marks!
-        g_hf_marks @ da_len 2 / for i in
-            g_hf_marks @ i 2 * da_get g_hf_marks @ i 2 * 1 + da_get let s e in
+        g_scr@ r c a n at w tui_put_pad
+        g_hf_marks@ da_clear g_hf_ix@ swap a n search_marks g_hf_marks!
+        g_hf_marks@ da_len 2 / for i in
+            g_hf_marks@ i 2 * da_get g_hf_marks@ i 2 * 1 + da_get let s e in
                 a s tui_width let x in
                     a s + e s - tui_width w x - min let cw in
-                        cw 0 > if g_scr @ r c x + cw at TUI_BOLD bor TUI_YELLOW tui_fg tui_attr_range end
+                        cw 0 > if g_scr@ r c x + cw at TUI_BOLD bor TUI_YELLOW tui_fg tui_attr_range end
                     end
                 end
             end
@@ -1365,8 +1365,8 @@ word hf-draw-row
     let r c w i in
         i g_hf_sel @ == let sel in
             sel if TUI_REVERSE else 0 end let at in
-                g_scr @ r c 1 w 32 at tui_fill
-                g_scr @ r c sel if ">" else " " end at tui_put drop
+                g_scr@ r c 1 w 32 at tui_fill
+                g_scr@ r c sel if ">" else " " end at tui_put drop
                 i hf-row-kind let kind v in
                     kind HF_HIT == if
                         w 96 >= if 28 elif w 70 >= if 18 else 0 end let hw in
@@ -1384,14 +1384,14 @@ word hf-draw-row
                     end
                     64 strbuf_new let sb in
                         kind HF_NEAR == if
-                            sb "perhaps " strbuf_append g_hf_ix @ SearchIndex.near@ v strlist_get strbuf_append drop
+                            sb "perhaps " strbuf_append g_hf_ix@ SearchIndex.near@ v strlist_get strbuf_append drop
                         elif kind HF_DOCS == if
                             sb ":docs " strbuf_append hf-docs-word strbuf_append "   the L2 documentation has it (" strbuf_append
                             g_hf_docs @ strbuf_append_int ")" strbuf_append drop
                         else
                             sb ":help   the list of the help's topics" strbuf_append drop
                         end
-                        g_scr @ r c 2 + sb strbuf_str at w 3 - tui_put_pad
+                        g_scr@ r c 2 + sb strbuf_str at w 3 - tui_put_pad
                         sb strbuf_free
                     end
                 end
@@ -1411,7 +1411,7 @@ end
 # a word nothing has.
 [*] -> [* | sb:ptr]
 word hf-note
-    g_hf_ix @ as SearchIndex 64 strbuf_new let ix:SearchIndex sb in
+    g_hf_ix@ 64 strbuf_new let ix sb in
         ix.unknown@ strlist_len if
             sb hf-hit-count if "nothing has " else "nothing in the help has " end strbuf_append drop
             ix.unknown@ strlist_len for i in
@@ -1442,12 +1442,12 @@ word hf-draw-tips
         "a few words, in any order: copy line, replace all files
 a key: ctrl-w  C-w  ^W  shift f7
 a command, an option, a script's word: :w  number  cursor!" lines let ls in
-            ls strlist_len n min for i in g_scr @ r i + c 2 + ls i strlist_get TUI_DIM w 3 - tui_put_pad end
+            ls strlist_len n min for i in g_scr@ r i + c 2 + ls i strlist_get TUI_DIM w 3 - tui_put_pad end
             ls strlist_free
         end
         n 3 > g_hf_last @ strbuf_len and if
             "Enter: the last search again, " g_hf_last @ strbuf_str str_cat let a an in
-                g_scr @ r 3 + c 2 + a an TUI_DIM w 3 - tui_put_pad a an str_free
+                g_scr@ r 3 + c 2 + a an TUI_DIM w 3 - tui_put_pad a an str_free
             end
         end
     end
@@ -1458,12 +1458,12 @@ end
 [*, row:int, col:int, width:int | lines:int] -> [*]
 word hf-draw-whole
     let r c w n in
-        g_scr @ r c w TUI_DIM tui_hline
+        g_scr@ r c w TUI_DIM tui_hline
         g_hf_sel @ hf-row-count < and-if g_hf_sel @ hf-row-kind drop HF_HIT == end not if ret end
         g_hf_sel @ hf-hit-of let e:HfEntry pos in
             64 strbuf_new 32 strbuf_append_char e.topic@ @ e.topic@ 8 + @ strbuf_append
             ": " strbuf_append e.head@ e.head_len@ strbuf_append 32 strbuf_append_char let sb in
-                g_scr @ r c 2 + sb strbuf_str TUI_DIM c w + 2 - tui_put_clip drop sb strbuf_free
+                g_scr@ r c 2 + sb strbuf_str TUI_DIM c w + 2 - tui_put_clip drop sb strbuf_free
             end
             e.text@ e.text_len@ w 4 - tui_wrap_text let ta tn in
                 ta tn lines let ls in
@@ -1494,24 +1494,24 @@ word hf-draw
     let rows cols in
         cols 124 min rows 1 - 44 min let w h in
             cols w - 2 / rows 1 - h - 2 / h 9 >= let c r framed in
-                g_scr @ r c h w 32 0 tui_fill
+                g_scr@ r c h w 32 0 tui_fill
                 framed if
-                    g_scr @ r c h w " search all of the help " 0 tui_box
+                    g_scr@ r c h w " search all of the help " 0 tui_box
                     hf-hit-count let n in
                         n if
                             32 strbuf_new 32 strbuf_append_char g_hf_sel @ 1 + n min strbuf_append_int " of " strbuf_append n strbuf_append_int 32 strbuf_append_char let sb in
-                                w 50 >= if g_scr @ r c w + sb strbuf_len - 2 - sb strbuf_str 0 tui_put drop end sb strbuf_free
+                                w 50 >= if g_scr@ r c w + sb strbuf_len - 2 - sb strbuf_str 0 tui_put drop end sb strbuf_free
                             end
                         end
                     end
                     1 r+! 1 c+! -2 w+! -2 h+!
                 end
                 # what was typed (its end, when it is long)
-                g_scr @ r c "/" TUI_BOLD tui_put drop
+                g_scr@ r c "/" TUI_BOLD tui_put drop
                 g_hf_q @ strbuf_str let qa qn in
                     0 while qa over + qn 2 pick - tui_width w 4 - > do dup qa qn rot utf8-len-at + end let from in
-                        g_scr @ r c 2 + qa from + qn from - 0 w 3 - tui_put_pad
-                        g_scr @ r c 2 + qa from + qn from - tui_width + tui_cursor
+                        g_scr@ r c 2 + qa from + qn from - 0 w 3 - tui_put_pad
+                        g_scr@ r c 2 + qa from + qn from - tui_width + tui_cursor
                     end
                 end
                 g_hf_q @ strbuf_str trim nip 0 == if r 1 + c w h 1 - hf-draw-tips
@@ -1519,7 +1519,7 @@ word hf-draw
                     r 1 + h 1 - let y left in
                         hf-note let sb in
                             sb strbuf_len left 1 > and if
-                                g_scr @ y c 2 + sb strbuf_str TUI_ITALIC w 3 - tui_put_pad
+                                g_scr@ y c 2 + sb strbuf_str TUI_ITALIC w 3 - tui_put_pad
                                 1 y+! -1 left+!
                             end
                             sb strbuf_free
@@ -1540,7 +1540,7 @@ word hf-draw
                 end
             end
         end
-        g_scr @ rows 1 - 0 1 cols 32 0 tui_fill
-        g_scr @ rows 1 - 0 cols 64 >= if "Enter goes there, ^O comes back   Up Down choose   Esc closes" else "Enter goes there  Esc closes" end TUI_DIM cols tui_put_pad
+        g_scr@ rows 1 - 0 1 cols 32 0 tui_fill
+        g_scr@ rows 1 - 0 cols 64 >= if "Enter goes there, ^O comes back   Up Down choose   Esc closes" else "Enter goes there  Esc closes" end TUI_DIM cols tui_put_pad
     end
 end

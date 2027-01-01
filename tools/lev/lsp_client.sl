@@ -60,15 +60,15 @@ struct Lreq
     field datan
 end
 
-global g_lsp_confs              # the configurations (LsConf records), the first one for an extension wins
-global g_lsp_servers            # the servers started (Ls records)
-global g_lsp_on                 # 1: files get their language's server (:set lsp)
-global g_lsp_l2                 # 1: L2 files too, through `l2 lsp` (:set l2lsp); 0: lev's own analysis
-global g_lsp_hints              # 1: the servers' inlay hints shown (:set hints)
-global g_lsp_sem                # 1: the servers' semantic tokens colour the text (:set semantic)
-global g_lsp_keep               # 1: the message being handled is kept (not freed after)
-global g_lsp_timer              # the changes sent after a pause (a watcher; 0: none)
-global g_lsp_pipe               # 1 once SIGPIPE has its handler
+global g_lsp_confs:List(LsConf)  # the configurations, the first one for an extension wins
+global g_lsp_servers:List(Ls)    # the servers started
+global g_lsp_on                  # 1: files get their language's server (:set lsp)
+global g_lsp_l2                  # 1: L2 files too, through `l2 lsp` (:set l2lsp); 0: lev's own analysis
+global g_lsp_hints               # 1: the servers' inlay hints shown (:set hints)
+global g_lsp_sem                 # 1: the servers' semantic tokens colour the text (:set semantic)
+global g_lsp_keep                # 1: the message being handled is kept (not freed after)
+global g_lsp_timer               # the changes sent after a pause (a watcher; 0: none)
+global g_lsp_pipe                # 1 once SIGPIPE has its handler
 
 # SIGPIPE, a server gone while lev writes to it: nothing (the write fails).
 [* | sig:any] -> [*]
@@ -123,8 +123,8 @@ end
 [*, name:ptr | name_len:int] -> [* | conf:any]
 word lsp-conf-find
     let a n in
-        g_lsp_confs @ da_len for j in
-            j g_lsp_confs @ swap da_get
+        g_lsp_confs@ da_len for j in
+            j g_lsp_confs@ swap da_get
             dup LsConf.name@ over LsConf.namen@ a n streq if ret end
             drop
         end
@@ -173,8 +173,8 @@ word lsp-server
         let c:LsConf in
             ea en lsp-words
             let exts in
-                g_lsp_confs @ da_len for j in
-                    j g_lsp_confs @ swap da_get
+                g_lsp_confs@ da_len for j in
+                    j g_lsp_confs@ swap da_get
                     dup c != if dup LsConf.exts@ exts 0 lsp-sl-without LsConf.exts! else drop end
                 end
                 c.exts@ lsp-sl-free exts c.exts!
@@ -263,8 +263,8 @@ word lsp-conf-for
         b lsp-ext
         let ea en in
             en 0 == if 0 ret end
-            g_lsp_confs @ da_len for j in
-                j g_lsp_confs @ swap da_get
+            g_lsp_confs@ da_len for j in
+                j g_lsp_confs@ swap da_get
                 let c:LsConf in
                     c.exts@ ea en strlist_index_of 0 >= if
                         c.cmdn@ 0 == if 0 ret end
@@ -721,7 +721,7 @@ word lsp-read-avail
             end
         end
         s lsp-parse
-        g_headless @ not over 0 > and if draw g_scr @ tui_render end
+        g_headless @ not over 0 > and if draw g_scr@ tui_render end
         drop
         eof if s lsp-eof end
     end
@@ -1204,8 +1204,8 @@ end
 [*, conf:LsConf, root:ptr | root_len:int] -> [* | ls:any]
 word lsp-server-at
     let c ra rn in
-        g_lsp_servers @ da_len for j in
-            j g_lsp_servers @ swap da_get
+        g_lsp_servers@ da_len for j in
+            j g_lsp_servers@ swap da_get
             dup Ls.conf@ c == over Ls.root@ 2 pick Ls.rootn@ ra rn streq and if
                 dup Ls.state@ LS_OFF == over Ls.state@ LS_DEAD == or if dup lsp-start end
                 ret
@@ -1252,8 +1252,8 @@ end
 # Every server stopped (lev ends).
 [*] -> [*]
 word lsp-stop-all
-    g_lsp_servers @ 0 == if ret end
-    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-stop end
+    g_lsp_servers@ 0 == if ret end
+    g_lsp_servers@ da_len for j in j g_lsp_servers@ swap da_get lsp-stop end
 end
 
 # The client's state, and the servers lev knows.

@@ -13,8 +13,8 @@ import json.sl
 import lang/short_circuit.sl
 
 global g_dbg_ct                 # 1: what is debugged is the compile of the file
-global g_cdb_win                # the window of the line being read (0: not made)
-global g_cdb_at                 # its buffer and the line in the text compiled, from 0
+global g_cdb_win:Win            # the window of the line being read (0: not made)
+global g_cdb_at:Buf             # its buffer and the line in the text compiled, from 0
 global g_cdb_atl
 
 # :debug's arguments without a --ct before them, which says what is debugged.
@@ -37,18 +37,18 @@ end
 [*, buf:ptr | line:int] -> [* | bool]
 word cdb-line?
     let b l in
-        b g_cdb_at @ == b 0 != and and-if cdb-source end and-if b g_cdb_atl @ dbg-now-line l == end
+        b g_cdb_at@ == b 0 != and and-if cdb-source end and-if b g_cdb_atl @ dbg-now-line l == end
     end
 end
 
 [* | buf:ptr] -> [* | bool]
-word cdb-signs? g_cdb_at @ == g_cdb_at @ 0 != and and-if cdb-source 0 != end end
+word cdb-signs? g_cdb_at@ == g_cdb_at@ 0 != and and-if cdb-source 0 != end end
 
 # The line's window, when it is still there.
 [*] -> [* | win:any]
 word cdb-live-window
-    g_cdb_win @ if g_wins @ g_cdb_win @ da_find 0 < if 0 g_cdb_win! end end
-    g_cdb_win @
+    g_cdb_win@ if g_wins@ g_cdb_win@ da_find 0 < if 0 g_cdb_win! end end
+    g_cdb_win@
 end
 
 # Whether the window is the line's: the code is shown in another.
@@ -64,17 +64,17 @@ word cdb-show
         buf-open g_cdb_at! s "line" json-num 1 - g_cdb_atl!
         # (nothing moves under what is being typed)
         g_mode @ M_NORMAL != if ret end
-        g_win @
+        g_win@
         let w in
             cdb-live-window 0 == if
-                g_cdb_at @ dbg-window g_win!
+                g_cdb_at@ dbg-window g_win!
                 NK_ROWS win-room? not if w g_win! ret end
-                NK_ROWS g_cdb_at @ win-split
-                g_win @ g_cdb_win!
-                NK_ROWS g_scr @ tui_rows 6 / 3 max win-resize layout-all
-            else g_cdb_win @ g_win! end
-            g_cdb_at @ cbuf != if g_win @ g_cdb_at @ win-show end
-            g_cdb_at @ dup g_cdb_atl @ dbg-now-line
+                NK_ROWS g_cdb_at@ win-split
+                g_win@ g_cdb_win!
+                NK_ROWS g_scr@ tui_rows 6 / 3 max win-resize layout-all
+            else g_cdb_win@ g_win! end
+            g_cdb_at@ cbuf != if g_win@ g_cdb_at@ win-show end
+            g_cdb_at@ dup g_cdb_atl @ dbg-now-line
             let b l in
                 l lstart s "col" json-num 1 - 0 max + cpos! clamp-normal set-want
                 b l folds-open-at
@@ -88,7 +88,7 @@ end
 # The debugger is let go: the line's window too.
 [*] -> [*]
 word cdb-close
-    cdb-live-window if g_wins @ da_len 1 > if g_cdb_win @ win-close end end
+    cdb-live-window if g_wins@ da_len 1 > if g_cdb_win@ win-close end end
     0 g_cdb_win! 0 g_cdb_at!
 end
 

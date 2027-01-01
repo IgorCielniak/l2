@@ -65,7 +65,7 @@ word stack-line
     g_headless @ not g_stk_text @ 0 != and g_stk_buf @ cbuf == and g_stk_chg @ g_changes @ != and
     ctb tb_len 100000 > and monotonic_ns g_changed_at @ - 300000000 < and if
         g_stk_timer @ if g_stk_timer @ ev_cancel end
-        g_stk_timer g_loop @ 320 0 q( drop 0 g_stk_timer! draw g_scr @ tui_render ) ev_timer ignore !
+        g_stk_timer g_loop @ 320 0 q( drop 0 g_stk_timer! draw g_scr@ tui_render ) ev_timer ignore !
         g_stk_text @ g_stk_n @ ret
     end
     g_stk_text @ if g_stk_text @ g_stk_n @ str_free end
@@ -75,7 +75,7 @@ word stack-line
 end
 
 global g_shints                 # the stack hints of the current L2 buffer: line, byte column,
-global g_shints_buf             # ... text (4 cells each, as a server's inlay hints), for that
+global g_shints_buf:Buf         # ... text (4 cells each, as a server's inlay hints), for that
 global g_shints_chg             # ... buffer at that change
 global g_stackhints             # :set stackhints: the stack after each line of a word, shown
 global g_stackline              # :set stackline: only on the cursor's line
@@ -92,7 +92,7 @@ end
 # lines, columns and texts as draw-hints takes them.
 [*] -> [* | hints:any]
 word stack-hints
-    g_shints_buf @ cbuf == g_shints_chg @ g_changes @ == and g_shints @ 0 != and if g_shints @ ret end
+    g_shints_buf@ cbuf == g_shints_chg @ g_changes @ == and g_shints @ 0 != and if g_shints @ ret end
     shints-clear
     cbuf g_shints_buf! g_changes @ g_shints_chg!
     analyse not if g_shints @ ret end
@@ -143,13 +143,13 @@ end
 
 # (the words' kinds: macros, compile-time words, :asm words, locals)
 
-global g_kinds                  # the analysed text's coloured word tokens: start, end, class
+global g_kinds:List(int)        # the analysed text's coloured word tokens: start, end, class
 global g_kinds_from             # ... (3 cells each, in order), of its bytes from here
 global g_kinds_to               # ... up to here (0: none yet)
 global g_kinds_show             # (kinds-run's: those that end after this are kept)
-global g_kinds_safe             # offsets of tokens outside of every definition, in order from
+global g_kinds_safe:List(int)   # offsets of tokens outside of every definition, in order from
                                 # 0: the colours can be found from each on
-global g_kinds_ct               # per definition 2 cells: 0 not known yet, 1 runtime, 2
+global g_kinds_ct:List(int)     # per definition 2 cells: 0 not known yet, 1 runtime, 2
 global g_ct_known               # ... compile-time, and where the text that says so ends; how
                                 # many definitions it has
 global g_wordkinds              # :set wordkinds: the words coloured by kind
@@ -231,14 +231,14 @@ end
 [* | def:int] -> [* | bool]
 word def-ct?
     let d in
-        while g_kinds_ct @ da_len d 2 * <= do g_kinds_ct @ 0 da_push 0 da_push g_kinds_ct! end
-        g_kinds_ct @ d 2 * da_get
+        while g_kinds_ct@ da_len d 2 * <= do g_kinds_ct@ 0 da_push 0 da_push g_kinds_ct! end
+        g_kinds_ct@ d 2 * da_get
         dup 0 == if
             drop 1 0
             d 2 ll_def LD_WORD == if
                 d 3 ll_def
                 let f in
-                    f _ll_ftoks ll_texts @ f strlist_get
+                    f _ll_ftoks ll_texts@ f strlist_get
                     let toks ta tn in
                         toks ta tn f d 4 ll_def ll_tok_index def-end-tok
                         let e in
@@ -252,8 +252,8 @@ word def-ct?
                     end
                 end
             end
-            g_kinds_ct @ d 2 * 1 + rot da_set_at
-            dup g_kinds_ct @ d 2 * rot da_set_at
+            g_kinds_ct@ d 2 * 1 + rot da_set_at
+            dup g_kinds_ct@ d 2 * rot da_set_at
         end
         2 ==
     end
@@ -263,8 +263,8 @@ end
 # the document's words with the change in what says them are forgotten.
 [*] -> [*]
 word cts-moved
-    g_kinds_ct @ da_data
-    g_kinds_ct @ da_len 2 / for j in
+    g_kinds_ct@ da_data
+    g_kinds_ct@ da_len 2 / for j in
         j let ct d in
             ct d 16 * + @ if
                 d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
@@ -288,7 +288,7 @@ end
 # A coloured word, when it is to be kept.
 [*, start:any, end:int | class:int] -> [*]
 word kinds-add
-    let s e c in e g_kinds_show @ > if g_kinds @ s da_push e da_push c da_push g_kinds! end end
+    let s e c in e g_kinds_show @ > if g_kinds@ s da_push e da_push c da_push g_kinds! end end
 end
 
 # The class of a word that names a definition: a macro's, an :asm word's,
@@ -320,14 +320,14 @@ word kinds-run
     dup g_kinds_show!
     let from to show in
         0 _ll_ftoks g_ana_text @ g_ana_textn @ strlist_new 16 da_new 0 from ll_tok_index 0 max 0
-        g_kinds_safe @ da_last
+        g_kinds_safe@ da_last
         let toks ta tn locs blk i def safe in
             while i toks ll_ntoks < and-if toks i 0 ll_tok to < end do
                 # (a place to begin at, every 2000 bytes or so)
                 blk da_len locs strlist_len or def or not if
                     toks i 0 ll_tok
                     let at in
-                        at safe 2000 + >= if at safe! g_kinds_safe @ at da_push g_kinds_safe! end
+                        at safe 2000 + >= if at safe! g_kinds_safe@ at da_push g_kinds_safe! end
                     end
                 end
                 toks i 4 ll_tok LK_WORD == if
@@ -406,19 +406,19 @@ end
 # Nothing is known of the kinds of the words: another text is analysed.
 [*] -> [*]
 word kinds-forget
-    g_kinds @ 0 == if 64 da_new g_kinds! 1024 da_new g_kinds_ct! 64 da_new g_kinds_safe! end
-    g_kinds @ da_clear g_kinds! g_kinds_ct @ da_clear g_kinds_ct! g_kinds_safe @ da_clear 0 da_push g_kinds_safe!
+    g_kinds@ 0 == if 64 da_new g_kinds! 1024 da_new g_kinds_ct! 64 da_new g_kinds_safe! end
+    g_kinds@ da_clear g_kinds! g_kinds_ct@ da_clear g_kinds_ct! g_kinds_safe@ da_clear 0 da_push g_kinds_safe!
     g_kinds_from 0 ! g_kinds_to 0 !
 end
 
 # How many of the places in g_kinds_safe are at the offset or before it.
 [* | offset:int] -> [* | i:int]
 word safe-index
-    0 g_kinds_safe @ da_len
+    0 g_kinds_safe@ da_len
     let at lo hi in
         while lo hi < do
             lo hi + 2 /
-            let m in g_kinds_safe @ m da_get at <= if m 1 + lo! else m hi! end end
+            let m in g_kinds_safe@ m da_get at <= if m 1 + lo! else m hi! end end
         end
         lo
     end
@@ -429,25 +429,25 @@ end
 # definitions end where they did.
 [*] -> [*]
 word kinds-moved
-    g_kinds @ 0 == if ret end
+    g_kinds@ 0 == if ret end
     cts-moved
-    g_kinds @ da_clear g_kinds! g_kinds_from 0 ! g_kinds_to 0 !
+    g_kinds@ da_clear g_kinds! g_kinds_from 0 ! g_kinds_to 0 !
     # (the places before the change, and those after it, moved)
     ll_kept_from @ 16 - safe-index 1 max ll_kept_to @ 1 - safe-index
-    g_kinds_safe @ da_len
+    g_kinds_safe@ da_len
     let before after n in
         n after - 0 max da_new
         let rest in
-            n after - 0 max for j in j after + g_kinds_safe @ swap da_get ll_kept_off @ + rest swap da_push drop end
-            g_kinds_safe @ before da_truncate g_kinds_safe!
+            n after - 0 max for j in j after + g_kinds_safe@ swap da_get ll_kept_off @ + rest swap da_push drop end
+            g_kinds_safe@ before da_truncate g_kinds_safe!
             rest da_len if
-                g_kinds_safe @ da_last rest 0 da_get 1 62 shl kinds-run
+                g_kinds_safe@ da_last rest 0 da_get 1 62 shl kinds-run
                 let at outside in
                     outside at rest 0 da_get == and if
                         # (it may have put the first there itself)
                         rest da_len for j in
                             j rest swap da_get
-                            dup g_kinds_safe @ da_last > if g_kinds_safe @ swap da_push g_kinds_safe! else drop end
+                            dup g_kinds_safe@ da_last > if g_kinds_safe@ swap da_push g_kinds_safe! else drop end
                         end
                     end
                 end
@@ -462,17 +462,17 @@ end
 [*, from:int | to:int] -> [* | kinds:any]
 word kinds-of
     let from to in
-        analyse not if g_kinds @ 0 == if kinds-forget end g_kinds @ ret end
-        g_kinds @ 0 == if kinds-forget end
-        from g_kinds_from @ >= to g_kinds_to @ <= and if g_kinds @ ret end
+        analyse not if g_kinds@ 0 == if kinds-forget end g_kinds@ ret end
+        g_kinds@ 0 == if kinds-forget end
+        from g_kinds_from @ >= to g_kinds_to @ <= and if g_kinds@ ret end
         # (the lines around too: they are asked for next)
-        g_kinds @ da_clear g_kinds!
+        g_kinds@ da_clear g_kinds!
         from 4000 - 0 max to 8000 +
         let a b in
-            g_kinds_safe @ a safe-index 1 - da_get b a kinds-run drop
+            g_kinds_safe@ a safe-index 1 - da_get b a kinds-run drop
             b max g_kinds_to! a g_kinds_from!
         end
-        g_kinds @
+        g_kinds@
     end
 end
 
@@ -560,7 +560,7 @@ word c-hover
             d ll_hover_effect
             let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
-            ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
+            ll_paths@ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d ll_def_line strbuf_append_int
             d ll_doc
             let da dn in
@@ -610,7 +610,7 @@ word jump-go
     dup g_jidx!
     jump-at
     let b pos in
-        b cbuf != if g_win @ b win-show end
+        b cbuf != if g_win@ b win-show end
         pos tlen min cpos! clamp-normal set-want
     end
 end
@@ -671,9 +671,9 @@ word c-definition
             d 0 < if "no definition found" say-err ret end
             jump-push
             d 3 ll_def 0 != if
-                ll_paths @ d 3 ll_def strlist_get str_copy
+                ll_paths@ d 3 ll_def strlist_get str_copy
                 let pa pn in
-                    g_win @ pa pn buf-open win-show
+                    g_win@ pa pn buf-open win-show
                     pa pn str_free
                 end
             end

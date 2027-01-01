@@ -65,19 +65,19 @@ struct MDef
     field ct                    # it is compiled only for the compiler (immediate, compile-only)
 end
 
-global g_ms_prof                # what is shown: :profile's, :coverage's, :heap's (0: nothing)
-global g_ms_cov
-global g_ms_heap
-global g_ms_opt                 # (:optimizer)
-global g_ms_new                 # the one its program runs for now (0: none)
-global g_ms_buf                 # its terminal's buffer
+global g_ms_prof:Meas           # what is shown: :profile's, :coverage's, :heap's (0: nothing)
+global g_ms_cov:Meas
+global g_ms_heap:Meas
+global g_ms_opt:Meas            # (:optimizer)
+global g_ms_new:Meas            # the one its program runs for now (0: none)
+global g_ms_buf:Buf             # its terminal's buffer
 global g_ms_out                 # where its program is built (a string)
 global g_ms_outn
 global g_ms_had                 # the file its data goes to was there before
 global g_ms_last                # the program measured last, for a file that is none
 global g_ms_lastn
 global g_ms_sb                  # a note's text
-global g_ms_stamp               # counts the lines' samples: file and line -> the last sample
+global g_ms_stamp:Map(int int)  # counts the lines' samples: file and line -> the last sample
 
 # ---------------------------------------------------------------------------
 #  A program's files and their definitions
@@ -203,8 +203,8 @@ word ms-capture
         k MS_OPT == if strlist_new m.notes! end
         strlist_new m.paths! strlist_new m.texts!
         8 da_new m.lines! 8 da_new m.nlines! 64 da_new m.defs! 8 da_new m.first! 8 da_new m.srcs!
-        ll_paths @ strlist_len for i in
-            ll_paths @ i strlist_get
+        ll_paths@ strlist_len for i in
+            ll_paths@ i strlist_get
             let pa pn in
                 pa pn file_read if 2drop "" str_copy end
                 let ta tn in m.texts@ ta tn strlist_push m.texts! end
@@ -310,8 +310,8 @@ word ms-count
                             m f l ms-line
                             let c in
                                 k 0 == if c @ 1 + c swap ! end
-                                g_ms_stamp @ at hm_find not if drop -1 end s != if
-                                    g_ms_stamp @ at s hm_set g_ms_stamp!
+                                g_ms_stamp@ at hm_find not if drop -1 end s != if
+                                    g_ms_stamp@ at s hm_set g_ms_stamp!
                                     c 8 + @ 1 + c 8 + swap !
                                 end
                             end
@@ -362,7 +362,7 @@ word ms-profile-read
             4096 hm_new g_ms_stamp!
             l2prof_samples m.total!
             m.total@ for s in m names keys s ms-count end
-            g_ms_stamp @ hm_free names smap_free keys hm_free
+            g_ms_stamp@ hm_free names smap_free keys hm_free
         end
         l2prof_free
         1
@@ -642,13 +642,13 @@ end
 word ms-write
     1
     let ok in
-        g_bufs @ da_len for i in
-            g_bufs @ i da_get
+        g_bufs@ da_len for i in
+            g_bufs@ i da_get
             let b in
                 b git-file? and-if b l2-file? b Buf.tb@ tb_modified? and end if
                     b buf-abs
                     let pa pn in
-                        ll_paths @ pa pn strlist_index_of 0 >= if b buf-write not if 0 ok! end end
+                        ll_paths@ pa pn strlist_index_of 0 >= if b buf-write not if 0 ok! end end
                         pa pn str_free
                     end
                 end
@@ -683,7 +683,7 @@ end
 [*, kind:int, args:ptr | args_len:int] -> [*]
 word ms-start
     let k aa an in
-        g_ms_new @ if "a program is measured already (:profile stop ends it)" say-err ret end
+        g_ms_new@ if "a program is measured already (:profile stop ends it)" say-err ret end
         k ms-program let m:Meas in m if m aa an ms-spawn end end
     end
 end
@@ -707,15 +707,15 @@ word ms-spawn
             aa an split_ws let ws in ws strlist_len for i in ws i strlist_get cmd_arg end ws strlist_free end
             k match [1] => "[profiled] " [2] => "[covered] " [_] => "[heap] " end m.paths@ 0 strlist_get path_base_of str_cat
             let cmd na nn in
-                g_ms_buf @ if g_ms_buf @ dbg-term-close 0 g_ms_buf! end
+                g_ms_buf@ if g_ms_buf@ dbg-term-close 0 g_ms_buf! end
                 m g_ms_new!
-                g_win @ cbuf
+                g_win@ cbuf
                 let w b in
                     cmd na nn term-start na nn str_free
                     cbuf term? not if m ms-free 0 g_ms_new! ret end
                     cbuf g_ms_buf!
-                    g_win @ w == if w b win-show else
-                        NK_ROWS 0 win-to-edge NK_ROWS g_scr @ tui_rows 5 / 3 max win-resize
+                    g_win@ w == if w b win-show else
+                        NK_ROWS 0 win-to-edge NK_ROWS g_scr@ tui_rows 5 / 3 max win-resize
                         w g_win!
                     end
                 end
@@ -723,9 +723,9 @@ word ms-spawn
             k ms-name ": building" str_cat 2dup say str_free
             # (no loop: waited for)
             g_headless @ if
-                g_ms_buf @
+                g_ms_buf@
                 let b in 60 for i in b Buf.term@ Term.done@ if break end 1000 b Buf.term@ swap Term.wait! b term-pump end end
-                g_ms_buf @ if g_ms_buf @ Buf.term@ Term.done@ if g_ms_buf @ ms-ended end end
+                g_ms_buf@ if g_ms_buf@ Buf.term@ Term.done@ if g_ms_buf@ ms-ended end end
             end
         end
     end
@@ -738,11 +738,11 @@ end
 word ms-fit
     0 qf-window
     let t q in
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ g_ms_buf @ == if t! else drop end end
+        g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ g_ms_buf@ == if t! else drop end end
         t 0 == q 0 == or if ret end
-        t Win.buf@ Buf.tb@ tb_line_count g_scr @ tui_rows 6 / min 3 max
-        g_qf @ da_len 10 min 2 max
-        g_win @
+        t Win.buf@ Buf.tb@ tb_line_count g_scr@ tui_rows 6 / min 3 max
+        g_qf@ da_len 10 min 2 max
+        g_win@
         let th qh w in
             # (the lower one first: what it gives goes to the other, and from
             # there to the text)
@@ -758,8 +758,8 @@ end
 # A terminal's program ended: when it was measured, what it cost is shown.
 [* | buf:Buf] -> [*]
 word ms-ended
-    g_ms_buf @ != g_ms_new @ 0 == or if ret end
-    g_ms_new @
+    g_ms_buf@ != g_ms_new@ 0 == or if ret end
+    g_ms_new@
     let m:Meas in
         0 g_ms_new!
         g_ms_out @ g_ms_outn @ is_file? not if
@@ -783,7 +783,7 @@ end
 [* | buf:Buf] -> [*]
 word ms-drop-buf
     let b in
-        b g_ms_buf @ == b 0 != and if 0 g_ms_buf! g_ms_new @ if g_ms_new @ ms-free 0 g_ms_new! end end
+        b g_ms_buf@ == b 0 != and if 0 g_ms_buf! g_ms_new@ if g_ms_new@ ms-free 0 g_ms_new! end end
         4 for i in
             i 1 + ms-shown @
             let m:Meas in
@@ -889,11 +889,11 @@ end
 # line what the whole of it took, or that it never ran.
 [*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word ms-note
-    g_ms_prof @ g_ms_cov @ bor g_ms_heap @ bor g_ms_opt @ bor 0 == if 2drop "" 0 ret end
+    g_ms_prof@ g_ms_cov@ or g_ms_heap@ or g_ms_opt@ or not if 2drop "" 0 ret end
     g_ms_sb @ 0 == if 64 strbuf_new g_ms_sb! end
     g_ms_sb @ strbuf_reset 0
     let b l sb c in
-        g_ms_prof @
+        g_ms_prof@
         let m:Meas in
             m if
                 m b l ms-at
@@ -922,7 +922,7 @@ word ms-note
                 end
             end
         end
-        g_ms_cov @
+        g_ms_cov@
         let m:Meas in
             m if
                 m b l ms-at
@@ -943,7 +943,7 @@ word ms-note
                 end
             end
         end
-        g_ms_heap @
+        g_ms_heap@
         let m:Meas in
             m if
                 m b l ms-at
@@ -973,7 +973,7 @@ word ms-note
                 end
             end
         end
-        g_ms_opt @
+        g_ms_opt@
         let m:Meas in
             m if
                 m b l ms-at
@@ -999,14 +999,14 @@ end
 [*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word ms-sign
     let b l in
-        g_ms_cov @
+        g_ms_cov@
         let m:Meas in
             m if
                 m b l ms-at
                 let f o in o 0 >= if m.lines@ f da_get if m f o ms-line @ 1 == if "✗" TUI_RED ret end end end end
             end
         end
-        g_ms_prof @
+        g_ms_prof@
         let m:Meas in
             m if
                 m b l ms-at
@@ -1017,7 +1017,7 @@ word ms-sign
                 end
             end
         end
-        g_ms_heap @
+        g_ms_heap@
         let m:Meas in
             m if
                 m b l ms-at
@@ -1037,9 +1037,9 @@ end
 [* | buf:Buf] -> [* | bool]
 word ms-signs?
     let b in
-        g_ms_prof @ if g_ms_prof @ b ms-src 0 >= if 1 ret end end
-        g_ms_cov @ if g_ms_cov @ b ms-src 0 >= if 1 ret end end
-        g_ms_heap @ if g_ms_heap @ b ms-src 0 >= if 1 ret end end
+        g_ms_prof@ if g_ms_prof@ b ms-src 0 >= if 1 ret end end
+        g_ms_cov@ if g_ms_cov@ b ms-src 0 >= if 1 ret end end
+        g_ms_heap@ if g_ms_heap@ b ms-src 0 >= if 1 ret end end
         0
     end
 end
@@ -1062,12 +1062,12 @@ word ms-command
             k MS_HEAP == and-if a n "leaks" streq end if
                 at @ 0 == if "nothing measured: :heap runs the program" say-err ret end
                 at @ 1 ms-heap-list
-                g_qf @ da_len 0 == if "everything was freed" say ret end
+                g_qf@ da_len 0 == if "everything was freed" say ret end
                 ex-copen at @ ms-say ret
             end
             a n "stop" streq if
-                g_ms_new @ 0 == if "no program is measured now" say-err ret end
-                g_ms_buf @ 3 key-bytes term-send ret
+                g_ms_new@ 0 == if "no program is measured now" say-err ret end
+                g_ms_buf@ 3 key-bytes term-send ret
             end
             a n "-- " starts_with? if 3 a+! -3 n+! end
             k a n ms-start

@@ -4,18 +4,18 @@
 # ---------------------------------------------------------------------------
 #  Language servers: edits, completion (snippets), signature help
 
-global g_lsp_cmp_root           # the completion's answer (a JSON root kept; 0: none)
-global g_lsp_cmp_items          # ... its items, in the order shown (a dyn_arr of nodes)
-global g_lsp_cmp_disp           # ... what the list shows of each (a strlist of new strings)
-global g_lsp_cmp_dir            # the completion asked for: 1 Ctrl-N, -1 Ctrl-P, 0 a trigger character
-global g_snip                   # a snippet's places (start and end marks, in their order; 0: none)
-global g_snip_i                 # ... the one the cursor is at
-global g_snip_tb                # ... the text they are marks of
-global g_snip_sel               # 1: what is typed replaces the place's text (its placeholder)
-global g_snip_out               # the snippet's text as it is parsed (a strbuf), and its
-global g_snip_stops             # ... places: number, offset, length (3 cells each; a dyn_arr)
-global g_lsp_sig                # the signature shown in insert mode (a strbuf; empty: none)
-global g_lsp_sig_s              # ... the active parameter's bytes in it
+global g_lsp_cmp_root             # the completion's answer (a JSON root kept; 0: none)
+global g_lsp_cmp_items:List(ptr)  # ... its items, in the order shown (nodes)
+global g_lsp_cmp_disp:List(str)   # ... what the list shows of each (new strings)
+global g_lsp_cmp_dir              # the completion asked for: 1 Ctrl-N, -1 Ctrl-P, 0 a trigger character
+global g_snip:List(ptr)           # a snippet's places (start and end marks, in their order; 0: none)
+global g_snip_i                   # ... the one the cursor is at
+global g_snip_tb                  # ... the text they are marks of
+global g_snip_sel                 # 1: what is typed replaces the place's text (its placeholder)
+global g_snip_out                 # the snippet's text as it is parsed (a strbuf), and its
+global g_snip_stops:List(int)     # ... places: number, offset, length (3 cells each)
+global g_lsp_sig                  # the signature shown in insert mode (a strbuf; empty: none)
+global g_lsp_sig_s                # ... the active parameter's bytes in it
 global g_lsp_sig_e
 
 # The place in the text of a Position.
@@ -91,7 +91,7 @@ end
 [*, num:int, start:int | end:int] -> [*]
 word lsp-snip-stop
     let k s e in
-        g_snip_stops @ k da_push s da_push e s - da_push g_snip_stops!
+        g_snip_stops@ k da_push s da_push e s - da_push g_snip_stops!
     end
 end
 
@@ -169,14 +169,14 @@ end
 [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | stops:ptr]
 word lsp-snippet
     g_snip_out @ 0 == if 256 strbuf_new g_snip_out! 16 da_new g_snip_stops! end
-    g_snip_out @ strbuf_reset drop g_snip_stops @ da_clear drop
+    g_snip_out @ strbuf_reset drop g_snip_stops@ da_clear drop
     lsp-snip-parse
     g_snip_out @ strbuf_str str_copy
     16 da_new 16 da_new
     let keys_ out_ in
         # (by number, 0 last; a number's first place)
-        g_snip_stops @ da_len 3 / for i in
-            g_snip_stops @ i 3 * da_get dup 0 == if drop 1000000 end 20 shl i bor
+        g_snip_stops@ da_len 3 / for i in
+            g_snip_stops@ i 3 * da_get dup 0 == if drop 1000000 end 20 shl i bor
             keys_ swap da_push keys_!
         end
         keys_ da_sort keys_!
@@ -184,10 +184,10 @@ word lsp-snippet
         keys_ da_len for k in
             k keys_ swap da_get 1048575 band 3 *
             let j in
-                g_snip_stops @ j da_get
+                g_snip_stops@ j da_get
                 2dup == if drop else
                     nip
-                    out_ g_snip_stops @ j 1 + da_get da_push g_snip_stops @ j 2 + da_get da_push out_!
+                    out_ g_snip_stops@ j 1 + da_get da_push g_snip_stops@ j 2 + da_get da_push out_!
                 end
             end
         end
@@ -200,9 +200,9 @@ end
 # The snippet's places let go.
 [*] -> [*]
 word snip-end
-    g_snip @ 0 == if ret end
-    g_snip @ da_len for j in j g_snip_tb @ g_snip @ rot da_get tb_mark_free end
-    g_snip @ da_free 0 g_snip! 0 g_snip_sel!
+    g_snip@ 0 == if ret end
+    g_snip@ da_len for j in j g_snip_tb @ g_snip@ rot da_get tb_mark_free end
+    g_snip@ da_free 0 g_snip! 0 g_snip_sel!
 end
 
 # The cursor to the snippet's place i (its text then replaced by what is
@@ -210,14 +210,14 @@ end
 [* | i:int] -> [*]
 word snip-go
     let i in
-        i 2 * g_snip @ da_len >= g_snip_tb @ ctb != or if snip-end ret end
+        i 2 * g_snip@ da_len >= g_snip_tb @ ctb != or if snip-end ret end
         i g_snip_i!
-        g_snip @ i 2 * da_get tb_mark_pos g_snip @ i 2 * 1 + da_get tb_mark_pos
+        g_snip@ i 2 * da_get tb_mark_pos g_snip@ i 2 * 1 + da_get tb_mark_pos
         let p q in
             p cpos!
             q p > g_snip_sel!
             # (the last place, with nothing to replace: the snippet ends there)
-            i 1 + 2 * g_snip @ da_len >= q p == and if snip-end end
+            i 1 + 2 * g_snip@ da_len >= q p == and if snip-end end
         end
     end
 end
@@ -251,11 +251,11 @@ word snip-typing
     let k in
         g_snip_sel @ not if 0 ret end
         0 g_snip_sel!
-        g_snip @ 0 == if 0 ret end
+        g_snip@ 0 == if 0 ret end
         k is? [TUI_KEY_BACKSPACE | 8]
         let bs in
             k 32 >= k 1114112 < and bs or not if 0 ret end
-            g_snip @ g_snip_i @ 2 * da_get tb_mark_pos g_snip @ g_snip_i @ 2 * 1 + da_get tb_mark_pos
+            g_snip@ g_snip_i @ 2 * da_get tb_mark_pos g_snip@ g_snip_i @ 2 * 1 + da_get tb_mark_pos
             let p q in
                 q p > if p q p - del p cpos! end
             end
@@ -267,16 +267,16 @@ end
 # What the completion's list shows of candidate i.
 [* | i:int] -> [*, addr:ptr | len:int]
 word cmp-label
-    g_lsp_cmp_disp @ if g_lsp_cmp_disp @ swap strlist_get ret end
-    g_cmp @ swap strlist_get
+    g_lsp_cmp_disp@ if g_lsp_cmp_disp@ swap strlist_get ret end
+    g_cmp@ swap strlist_get
 end
 
 # The server's completion let go (its answer, its list).
 [*] -> [*]
 word lsp-cmp-free
     g_lsp_cmp_root @ if g_lsp_cmp_root @ json_free 0 g_lsp_cmp_root! end
-    g_lsp_cmp_items @ if g_lsp_cmp_items @ da_free 0 g_lsp_cmp_items! end
-    g_lsp_cmp_disp @ if g_lsp_cmp_disp @ lsp-sl-free 0 g_lsp_cmp_disp! end
+    g_lsp_cmp_items@ if g_lsp_cmp_items@ da_free 0 g_lsp_cmp_items! end
+    g_lsp_cmp_disp@ if g_lsp_cmp_disp@ lsp-sl-free 0 g_lsp_cmp_disp! end
 end
 
 # The server's candidate kept (the completion ends): its other edits made
@@ -285,8 +285,8 @@ end
 [* | snippet:int] -> [*]
 word lsp-cmp-accept
     let snip in
-        g_lsp_cmp_items @ 0 == g_cmp_i @ 0 < or if ret end
-        g_lsp_cmp_items @ g_cmp_i @ da_get
+        g_lsp_cmp_items@ 0 == g_cmp_i @ 0 < or if ret end
+        g_lsp_cmp_items@ g_cmp_i @ da_get
         let it in
             cbuf lsp-of
             let s in
@@ -440,11 +440,11 @@ word lsp-on-complete
                             let ka kn in ka kn + 7 - 7 parse_int drop 1000000 - end
                             items swap json_at
                             let it in
-                                g_lsp_cmp_items @ it da_push g_lsp_cmp_items!
+                                g_lsp_cmp_items@ it da_push g_lsp_cmp_items!
                                 it lsp-item-plain
                                 let xa xn in sl xa xn strlist_push sl! end
                                 it lsp-item-disp
-                                let xa xn in g_lsp_cmp_disp @ xa xn strlist_push g_lsp_cmp_disp! end
+                                let xa xn in g_lsp_cmp_disp@ xa xn strlist_push g_lsp_cmp_disp! end
                             end
                         end
                         sl g_cmp! st g_cmp_start! -1 g_cmp_i!
@@ -499,7 +499,7 @@ word lsp-typed
                 if s lsp-sig-ask end
             end
         else drop end
-        g_cmp @ if ret end
+        g_cmp@ if ret end
         cbuf "completionProvider" lsp-cap
         dup if
             dup Ls.caps@ "completionProvider" json_get "triggerCharacters" json_get k lsp-has-char?
@@ -549,9 +549,9 @@ word draw-sig
     let r c w in
         g_lsp_sig @ strbuf_str
         let a n in
-            g_scr @ r c a n TUI_BRIGHT TUI_BLACK + tui_color w tui_put_pad
+            g_scr@ r c a n TUI_BRIGHT TUI_BLACK + tui_color w tui_put_pad
             g_lsp_sig_e @ g_lsp_sig_s @ > g_lsp_sig_e @ n <= and if
-                g_scr @ r c a g_lsp_sig_s @ tui_width + a g_lsp_sig_s @ + g_lsp_sig_e @ g_lsp_sig_s @ - TUI_BOLD tui_put drop
+                g_scr@ r c a g_lsp_sig_s @ tui_width + a g_lsp_sig_s @ + g_lsp_sig_e @ g_lsp_sig_s @ - TUI_BOLD tui_put drop
             end
         end
     end
@@ -563,7 +563,7 @@ end
 global g_lsp_files              # the files the last workspace edit changed
 global g_lsp_acts_root          # the code actions offered (a JSON root kept; 0: none)
 global g_lsp_acts               # ... their array
-global g_lsp_acts_ls            # ... their server
+global g_lsp_acts_ls:Ls         # ... their server
 
 # Whether a capability's value says yes (an object, or true).
 [* | node:ptr] -> [* | bool]
@@ -854,7 +854,7 @@ word lsp-act-chosen
         g_lsp_acts @ json_len for j in
             j g_lsp_acts @ swap json_at
             dup "disabled" json_get 0 == over "title" json_get json_str ta tn streq and if
-                g_lsp_acts_ls @ swap 1 lsp-act-run
+                g_lsp_acts_ls@ swap 1 lsp-act-run
                 lsp-acts-free ret
             end
             drop

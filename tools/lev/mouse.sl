@@ -14,8 +14,8 @@ end
 [*, row:int | col:int] -> [*, win:Win|0 | part:int]
 word win-under
     let r c in
-        g_wins @ da_len for j in
-            j g_wins @ swap da_get
+        g_wins@ da_len for j in
+            j g_wins@ swap da_get
             let w:Win in
                 r w.row@ >= c w.col@ >= and if
                     r w.row@ w.h@ + < c w.col@ w.w@ + < and if w 1 ret end
@@ -33,10 +33,10 @@ end
 [*, row:int | col:int] -> [* | pos:any]
 word mouse-pos
     let r c in
-        cbuf g_win @ Win.top@ disp-start
-        r g_win @ Win.row@ - 0 max for dup nlines 1 - < if cbuf swap disp-next else end end
+        cbuf g_win@ Win.top@ disp-start
+        r g_win@ Win.row@ - 0 max for dup nlines 1 - < if cbuf swap disp-next else end end
         nlines 1 - min
-        c g_win @ Win.col@ - g_win @ gutter - 0 max g_win @ Win.left@ +
+        c g_win@ Win.col@ - g_win@ gutter - 0 max g_win@ Win.left@ +
         goto-col
     end
 end
@@ -53,7 +53,7 @@ word mouse-click
             w 0 == if ret end
             g_mdrag part ! g_mdrag_win w !
             part 1 != if ret end
-            w g_win @ != g_bi @ or if mouse-leave-modes end
+            w g_win@ != g_bi @ or if mouse-leave-modes end
             cmp-end
             g_win w !
             cbuf term? if ret end
@@ -73,17 +73,17 @@ word mouse-drag
     tui_mouse_row tui_mouse_col
     let r c in
         g_mdrag @ 0 == if ret end
-        g_mdrag_win @ g_wins @ over da_find 0 < if drop 0 g_mdrag! ret end
+        g_mdrag_win @ g_wins@ over da_find 0 < if drop 0 g_mdrag! ret end
         let w:Win in
             g_mdrag @ 2 == if
-                g_win @ g_win w ! NK_ROWS r w.row@ - 1 max win-resize g_win!
+                g_win@ g_win w ! NK_ROWS r w.row@ - 1 max win-resize g_win!
                 ret
             end
             g_mdrag @ 3 == if
-                g_win @ g_win w ! NK_COLS c w.col@ - 1 max win-resize g_win!
+                g_win@ g_win w ! NK_COLS c w.col@ - 1 max win-resize g_win!
                 ret
             end
-            w g_win @ != if ret end
+            w g_win@ != if ret end
             cbuf term? if ret end
             # (in the text: a selection from the click, as v makes one)
             visual? not g_mode @ M_NORMAL == and if M_VISUAL c-visual end
@@ -101,19 +101,19 @@ word mouse-wheel
     let d w in
         w 0 == if ret end
         w Win.buf@ hx-bytes? if w Win.buf@ hx-of let h in h if h d hx-scroll end end ret end
-        g_win @ g_win w !
+        g_win@ g_win w !
         let saved in
             d 0 > if
-                cbuf g_win @ Win.top@ disp-start d for dup nlines 1 - < if cbuf swap disp-next end end
+                cbuf g_win@ Win.top@ disp-start d for dup nlines 1 - < if cbuf swap disp-next end end
             else
-                cbuf g_win @ Win.top@ 0 d - disp-back
+                cbuf g_win@ Win.top@ 0 d - disp-back
             end
             nlines 1 - min 0 max
-            g_win @ swap Win.top!
+            g_win@ swap Win.top!
             # (the cursor onto the lines shown)
-            cline g_win @ Win.top@ < if g_win @ Win.top@ first-nonblank cpos! end
-            cbuf g_win @ Win.top@ cline disp-rows g_win @ Win.h@ > if
-                cbuf g_win @ Win.top@ disp-start g_win @ Win.h@ 1 - for cbuf swap disp-next end
+            cline g_win@ Win.top@ < if g_win@ Win.top@ first-nonblank cpos! end
+            cbuf g_win@ Win.top@ cline disp-rows g_win@ Win.h@ > if
+                cbuf g_win@ Win.top@ disp-start g_win@ Win.h@ 1 - for cbuf swap disp-next end
                 nlines 1 - min first-nonblank cpos!
             end
             g_mode @ M_NORMAL == if clamp-normal end
@@ -144,7 +144,7 @@ word mouse-event
         k tui_key_base TUI_KEY_CLICK == k TUI_MOD_CTRL TUI_MOD_ALT bor band 0 != and if
             tui_mouse_row tui_mouse_col win-under
             let w part in
-                w g_win @ == part 1 == and cbuf term? not and if tui_mouse_row tui_mouse_col mouse-pos mc-toggle-at end
+                w g_win@ == part 1 == and cbuf term? not and if tui_mouse_row tui_mouse_col mouse-pos mc-toggle-at end
             end
             ret
         end

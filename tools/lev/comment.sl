@@ -15,7 +15,7 @@ import stdlib.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
-global g_cm_types               # the signs (CmType records), the last ones first looked at
+global g_cm_types:List(CmType)  # the signs, the last ones first looked at
 
 struct CmType
     field names ptr             # a strlist: extensions (".c"), file names ("Makefile")
@@ -31,7 +31,7 @@ end
 [*, names:ptr, names_len:int, sign:ptr | sign_len:int] -> [*]
 word comment-sign
     let na nn sa sn in
-        g_cm_types @ 0 == if 64 da_new g_cm_types! end
+        g_cm_types@ 0 == if 64 da_new g_cm_types! end
         CmType.size halloc as CmType let t:CmType in
             na nn split_ws t.names!
             sa sn "%s" index_of let at in
@@ -43,7 +43,7 @@ word comment-sign
                     end
                 end
             end
-            g_cm_types @ t da_push g_cm_types!
+            g_cm_types@ t da_push g_cm_types!
         end
     end
 end
@@ -80,13 +80,13 @@ end
 word cm-type
     dup cm-file let b fa fn ea en in
         fn if
-            g_cm_types @ da_len for i in
-                g_cm_types @ g_cm_types @ da_len 1 - i - da_get let t:CmType in
+            g_cm_types@ da_len for i in
+                g_cm_types@ g_cm_types@ da_len 1 - i - da_get let t in
                     t.names@ fa fn strlist_index_of 0 >= en if t.names@ ea en strlist_index_of 0 >= or end if t ret end
                 end
             end
         end
-        b Buf.tb@ dup tb_len 1 > if dup 0 tb_byte 35 == swap 1 tb_byte 33 == and else drop 0 end if g_cm_types @ 0 da_get else 0 end
+        b Buf.tb@ dup tb_len 1 > if dup 0 tb_byte 35 == swap 1 tb_byte 33 == and else drop 0 end if g_cm_types@ 0 da_get else 0 end
     end
 end
 

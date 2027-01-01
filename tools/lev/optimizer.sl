@@ -11,9 +11,9 @@ import strs.sl
 import lang/short_circuit.sl
 import ./profile.sl
 
-global g_on_new                 # the measurement whose compile runs (0: none)
-global g_on_pid
-global g_on_fd                  # what it writes, and what was read of it (a strbuf)
+global g_on_new:Meas            # the measurement whose compile runs (0: none)
+global g_on_pid:Pid
+global g_on_fd:Fd               # what it writes, and what was read of it (a strbuf)
 global g_on_out
 global g_on_w                   # the watches of its output and its end
 global g_on_cw
@@ -121,7 +121,7 @@ end
 word on-read-all
     4096 alloc let buf in
         begin
-            g_on_fd @ buf 4096 read ignore let n in
+            g_on_fd@ buf 4096 read ignore let n in
                 n 0 <= if break end
                 g_on_out @ buf n strbuf_append g_on_out!
             end
@@ -135,9 +135,9 @@ end
 word on-done
     let code in
         g_on_w @ if g_on_w @ ev_cancel 0 g_on_w! end
-        on-read-all g_on_fd @ close ignore
+        on-read-all g_on_fd@ close ignore
         0 g_on_cw! 0 g_on_pid!
-        g_on_new @ 0 g_on_new! let m:Meas in
+        g_on_new@ 0 g_on_new! let m in
             code if
                 m ms-free
                 g_on_out @ strbuf_str "error" index_of let at in
@@ -147,23 +147,23 @@ word on-done
                 end
             else
                 m on-read
-                g_ms_opt @ m g_ms_opt! dup if ms-free else drop end
+                g_ms_opt@ m g_ms_opt! dup if ms-free else drop end
                 m on-say
             end
         end
-        g_headless @ not if draw g_scr @ tui_render end
+        g_headless @ not if draw g_scr@ tui_render end
     end
 end
 
 # The compile that runs is ended.
 [*] -> [*]
 word on-stop
-    g_on_pid @ 0 == if ret end
-    g_on_pid @ SIGTERM kill ignore
+    g_on_pid@ 0 == if ret end
+    g_on_pid@ SIGTERM kill ignore
     g_on_w @ if g_on_w @ ev_cancel 0 g_on_w! end
     g_on_cw @ if g_on_cw @ ev_cancel 0 g_on_cw! end
-    g_on_pid @ wait_code ignore g_on_fd @ close ignore
-    0 g_on_pid! g_on_new @ ms-free 0 g_on_new!
+    g_on_pid@ wait_code ignore g_on_fd@ close ignore
+    0 g_on_pid! g_on_new@ ms-free 0 g_on_new!
 end
 
 # The program (the current file, or the one measured last) compiled for its notes.
@@ -203,12 +203,12 @@ end
 word ex-optimizer
     ex-arg let a n in
         a n "off" streq if
-            on-stop g_ms_opt @ if g_ms_opt @ ms-free 0 g_ms_opt! else "no notes are shown" say end ret
+            on-stop g_ms_opt@ if g_ms_opt@ ms-free 0 g_ms_opt! else "no notes are shown" say end ret
         end
         a n "list" streq if
-            g_ms_opt @ 0 == if "no notes: :optimizer compiles the program" say-err ret end
-            g_ms_opt @ on-list g_qf @ da_len 0 == if "everything was done" say ret end
-            ex-copen g_ms_opt @ on-say ret
+            g_ms_opt@ 0 == if "no notes: :optimizer compiles the program" say-err ret end
+            g_ms_opt@ on-list g_qf@ da_len 0 == if "everything was done" say ret end
+            ex-copen g_ms_opt@ on-say ret
         end
         n if "optimizer: list, off or nothing" say-err ret end
         on-start

@@ -25,8 +25,8 @@ const RJ_CHECK 2                # the comparison
 const RJ_CHECK_MS 300000        # how long that may take, in milliseconds
 
 global g_rj                     # RJ_
-global g_rj_pid
-global g_rj_fd                  # what it writes
+global g_rj_pid:Pid
+global g_rj_fd:Fd               # what it writes
 global g_rj_w                   # the watchers of that, of its end and of its time
 global g_rj_cw
 global g_rj_tw
@@ -34,8 +34,8 @@ global g_rj_out                 # what was read (a strbuf)
 global g_rj_copy                # the lint's copy of the text, or the directory of the check's
 global g_rj_copyn
 
-global g_rf                     # the findings (RpFind*), 0: none were looked for
-global g_rf_buf                 # the buffer they are of, and the change its text was at
+global g_rf:List(RpFind)        # the findings, 0: none were looked for
+global g_rf_buf:Buf             # the buffer they are of, and the change its text was at
 global g_rf_seq
 global g_rf_all                 # those with no place in the buffer too
 global g_rf_name                # what to do with them when they are there: the word's name
@@ -69,11 +69,11 @@ word rj-spawn
             err if r close ignore 0 ret end
             pid g_rj_pid! r g_rj_fd! what g_rj!
         end
-        g_headless @ if r rj-read-all g_rj_pid @ wait_code rj-ended 1 ret end
+        g_headless @ if r rj-read-all g_rj_pid@ wait_code rj-ended 1 ret end
         r fd-nonblock
         g_loop @ r EPOLLIN q( drop rj-read ) ev_on_fd ignore g_rj_w!
-        g_loop @ g_rj_pid @ q( 0 g_rj_cw! rj-ended draw g_scr @ tui_render ) ev_child ignore g_rj_cw!
-        g_loop @ ms 0 q( drop 0 g_rj_tw! g_rj_pid @ SIGKILL kill_tree ignore ) ev_timer ignore g_rj_tw!
+        g_loop @ g_rj_pid@ q( 0 g_rj_cw! rj-ended draw g_scr@ tui_render ) ev_child ignore g_rj_cw!
+        g_loop @ ms 0 q( drop 0 g_rj_tw! g_rj_pid@ SIGKILL kill_tree ignore ) ev_timer ignore g_rj_tw!
         1
     end
 end
@@ -84,7 +84,7 @@ word rj-read
     4096 halloc
     let buf in
         begin
-            g_rj_fd @ buf 4096 read
+            g_rj_fd@ buf 4096 read
             let n err in
                 err 0 == n 0 == and g_rj_w @ 0 != and if g_rj_w @ ev_cancel 0 g_rj_w! end
                 err n 0 == or if break end
@@ -114,7 +114,7 @@ word rj-close
     g_rj_w @ if g_rj_w @ ev_cancel 0 g_rj_w! end
     g_rj_cw @ if g_rj_cw @ ev_cancel 0 g_rj_cw! end
     g_rj_tw @ if g_rj_tw @ ev_cancel 0 g_rj_tw! end
-    g_rj_fd @ close ignore
+    g_rj_fd@ close ignore
     g_rj_copy @ g_rj_copyn @ 2dup rm_tree ignore str_free
     0 g_rj_pid! 0 g_rj_copy! RJ_NONE g_rj!
 end
@@ -123,7 +123,7 @@ end
 [*] -> [*]
 word rj-stop
     g_rj @ RJ_NONE == if ret end
-    g_rj_pid @ SIGKILL kill_tree ignore g_rj_pid @ wait_code ignore
+    g_rj_pid@ SIGKILL kill_tree ignore g_rj_pid@ wait_code ignore
     rj-close
 end
 
@@ -141,7 +141,7 @@ end
 # ---------------------------------------------------------------------------
 
 [*] -> [*]
-word rf-forget g_rf @ if g_rf @ rp_free 0 g_rf! end end
+word rf-forget g_rf@ if g_rf@ rp_free 0 g_rf! end end
 
 # The lint's copy of the file: beside it, so what it imports is found (a new
 # string).
@@ -205,7 +205,7 @@ word rf-linted
             ret
         end
         # (the copy's name is the file's again)
-        g_rf_buf @ buf-abs
+        g_rf_buf@ buf-abs
         let pa pn in
             pa pn rf-copy-name
             let xa xn in
@@ -222,11 +222,11 @@ end
 # :repeated! those with none here too, at their first place).
 [*] -> [*]
 word rf-list
-    g_rf_buf @ buf-abs
+    g_rf_buf@ buf-abs
     let pa pn in
         "repeated code" qf-clear
-        g_rf @ da_len for i in
-            g_rf @ i da_get
+        g_rf@ da_len for i in
+            g_rf@ i da_get
             let f:RpFind in
                 f pa pn rp_first dup 0 == g_rf_all @ and if drop f.places@ 0 da_get end
                 let p:RpPlace in
@@ -238,7 +238,7 @@ word rf-list
             end
         end
         pa pn str_free
-        g_qf @ da_len 0 == if qf-refresh "no repeated code" say ret end
+        g_qf@ da_len 0 == if qf-refresh "no repeated code" say ret end
         qf-done
     end
 end
@@ -246,12 +246,12 @@ end
 # The finding with a place on the cursor's line (the shortest), 0 for none.
 [*] -> [* | f:RpFind|0]
 word rf-here
-    g_rf @ 0 == if 0 ret end
+    g_rf@ 0 == if 0 ret end
     analyse not if 0 ret end
     cbuf buf-abs 0 0
     let pa pn best size in
-        g_rf @ da_len for i in
-            g_rf @ i da_get
+        g_rf@ da_len for i in
+            g_rf@ i da_get
             let f:RpFind in
                 f.places@ da_len for k in
                     f.places@ k da_get
@@ -271,7 +271,7 @@ end
 
 # Whether the findings are of the text as it is.
 [*] -> [* | bool]
-word rf-fresh? g_rf @ 0 != g_rf_buf @ cbuf == and and-if g_rf_seq @ cbuf buf-seq == end end
+word rf-fresh? g_rf@ 0 != g_rf_buf@ cbuf == and and-if g_rf_seq @ cbuf buf-seq == end end
 
 # The finding at the cursor is to become the word: now, or when the lint has
 # read the text as it is.

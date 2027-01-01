@@ -148,8 +148,8 @@ end
 [* | q:any] -> [*]
 word owned-forget
     let q in
-        g_owned @ da_len for j in
-            j g_owned @ swap da_get
+        g_owned@ da_len for j in
+            j g_owned@ swap da_get
             let r in
                 r 48 + @ q == if r 48 + 0 ! end
                 r 56 + @ q == if r 56 + 0 ! end
@@ -161,7 +161,7 @@ end
 # The map a map's or a command's record is in.
 [* | rec:ptr] -> [* | smap:any]
 word rec-map
-    dup 16 + @ OW_CMD == if drop g_cmds @ ret end
+    dup 16 + @ OW_CMD == if drop g_cmds@ ret end
     24 + @ g_maps @ swap da_get
 end
 
@@ -188,8 +188,8 @@ word rec-undo
                     end
                 else
                     # (who came after it puts the one before back)
-                    g_owned @ da_len for j in
-                        j g_owned @ swap da_get
+                    g_owned@ da_len for j in
+                        j g_owned@ swap da_get
                         dup 48 + @ nw == if 48 + r 48 + @ ! else drop end
                     end
                 end
@@ -204,8 +204,8 @@ end
 [* | hook:ptr] -> [*]
 word hook-remove
     let h in
-        g_hooks @ da_len for j in
-            j g_hooks @ over da_get h == if g_hooks @ swap da_remove drop g_hooks! break else drop end
+        g_hooks@ da_len for j in
+            j g_hooks@ over da_get h == if g_hooks@ swap da_remove drop g_hooks! break else drop end
         end
         h @ h 8 + @ str_free h 16 + @ qfree h hfree
     end
@@ -215,15 +215,15 @@ end
 [*, event:ptr | event_len:int] -> [*]
 word hooks-run
     let ea en in
-        g_hooks @ 0 == if ret end
+        g_hooks@ 0 == if ret end
         # (a copy: a hook may add or take away hooks)
-        g_hooks @ da_clone
+        g_hooks@ da_clone
         let hs in
             hs da_len for j in
                 j hs swap da_get
                 let h in
                     # (not one an earlier hook took away)
-                    g_hooks @ h da_find 0 >= if
+                    g_hooks@ h da_find 0 >= if
                         h @ h 8 + @ ea en streq if h 16 + @ qcall end
                     end
                 end
@@ -244,11 +244,11 @@ word buf-shown
         b.tb@ tb_path nip 0 == if ret end
         b lsp-attach
         b rec-notice
-        g_win @
+        g_win@
         let saved in
             g_win w ! "open" hooks-run
             # (the window may have gone)
-            g_wins @ da_len for j in j g_wins @ swap da_get saved == if g_win saved ! end end
+            g_wins@ da_len for j in j g_wins@ swap da_get saved == if g_win saved ! end end
         end
     end
 end
@@ -256,15 +256,15 @@ end
 # Takes away what the script registered (the newest first): how many.
 [*, path:ptr | path_len:int] -> [* | n:int]
 word unload-owner
-    g_owned @ da_len 0
+    g_owned@ da_len 0
     let a n i count_ in
         while i 0 > do
             -1 i+!
-            g_owned @ i da_get
+            g_owned@ i da_get
             let r in
                 r @ r 8 + @ a n streq if
                     r rec-undo
-                    g_owned @ i da_remove drop g_owned!
+                    g_owned@ i da_remove drop g_owned!
                     r @ r 8 + @ str_free r 32 + @ r 40 + @ str_free
                     r hfree
                     1 count_+!
@@ -353,8 +353,8 @@ end
 word xmap-find
     let m ks in
         0
-        g_xmaps @ da_len for j in
-            j g_xmaps @ swap da_get
+        g_xmaps@ da_len for j in
+            j g_xmaps@ swap da_get
             let r:Xmap in
                 r.mode@ m == if
                     r.lhs@ ks keys-starts? if
@@ -381,16 +381,16 @@ end
 # the modes' for 0) taken away: how many.
 [*, modes:int | keys:ptr] -> [* | n:int]
 word xmap-remove
-    g_xmaps @ da_len 0
+    g_xmaps@ da_len 0
     let m ks i count_ in
         while i 0 > do
             -1 i+!
-            g_xmaps @ i da_get
+            g_xmaps@ i da_get
             let r:Xmap in
                 r.mode@ m band
                 ks if r.lhs@ ks keys-starts? r.lhs@ da_len ks da_len == and and end
                 if
-                    g_xmaps @ i da_remove drop g_xmaps!
+                    g_xmaps@ i da_remove drop g_xmaps!
                     r xmap-free
                     1 count_+!
                 end
@@ -449,7 +449,7 @@ word rec-key g_maprun @ if drop else g_rec swap push end end
 # typed with no map, the others again (kept for . once).
 [*] -> [*]
 word pend-retype
-    g_pend @ da_clone g_pend @ da_clear drop 0 g_xheld!
+    g_pend@ da_clone g_pend@ da_clear drop 0 g_xheld!
     let ks in
         1 g_xskip! ks 0 da_get normal-key 0 g_xskip!
         1 g_maprun+!
@@ -468,7 +468,7 @@ word typed-plain g_mode @ M_INSERT == if insert-key else cmd-key end end
 # with no map, for all).
 [* | all:int] -> [*]
 word ipend-retype
-    g_ipend @ da_clone g_ipend @ da_clear drop
+    g_ipend@ da_clone g_ipend@ da_clear drop
     let all ks in
         ks 0 da_get typed-plain
         1 g_maprun+!
@@ -486,11 +486,11 @@ end
 [* | key:int] -> [*]
 word typed-key
     let k in
-        g_noremap @ g_pasting @ or g_ipend @ da_len 0 == and if k typed-plain ret end
+        g_noremap @ g_pasting @ or g_ipend@ da_len 0 == and if k typed-plain ret end
         g_ipend k push
-        g_mode @ M_INSERT == if XM_I else XM_C end g_ipend @ xmap-find
+        g_mode @ M_INSERT == if XM_I else XM_C end g_ipend@ xmap-find
         let r kind in
-            kind 2 == if g_ipend @ da_clear drop r xmap-run ret end
+            kind 2 == if g_ipend@ da_clear drop r xmap-run ret end
             kind 1 == if map-wait ret end
         end
         0 ipend-retype
@@ -506,14 +506,14 @@ word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel 0 g_map_timer! end en
 word map-wait
     g_headless @ if ret end
     map-wait-end
-    g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr @ tui_render ) ev_timer ignore !
+    g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr@ tui_render ) ev_timer ignore !
 end
 
 # No key came after keys held for a map: they are typed as they are.
 [*] -> [*]
 word map-timeout
-    g_ipend @ da_len if 1 ipend-retype end
-    g_pend @ da_len g_xheld @ and if pend-retype end
+    g_ipend@ da_len if 1 ipend-retype end
+    g_pend@ da_len g_xheld @ and if pend-retype end
     g_incmd @ idle? and if command-end end
 end
 
@@ -533,8 +533,8 @@ word map-list
     let m la ln in
         la ln parse-keys 256 strbuf_new 0
         let ks sb k in
-            g_xmaps @ da_len for j in
-                j g_xmaps @ swap da_get
+            g_xmaps@ da_len for j in
+                j g_xmaps@ swap da_get
                 let r:Xmap in
                     r.mode@ m band r.lhs@ ks keys-starts? and if
                         k if sb 10 strbuf_append_char drop end

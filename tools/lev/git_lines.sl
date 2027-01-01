@@ -37,7 +37,7 @@ word git-forget
 end
 
 [*] -> [*]
-word git-forget-all g_bufs @ da_len for j in j g_bufs @ swap da_get git-forget end end
+word git-forget-all g_bufs@ da_len for j in j g_bufs@ swap da_get git-forget end end
 
 # The buffer's file as git's index has it (git show :./NAME), once: none
 # when it is not in one (or git is not there).
@@ -151,8 +151,8 @@ word git-signs-later
     g_loop @ 250 0 q( drop
         0 g_git_timer!
         monotonic_ns g_changed_at @ - 200000000 < if git-signs-later else
-            g_bufs @ da_len for i in g_bufs @ i da_get -1 Buf.git_chg! end
-            draw g_scr @ tui_render
+            g_bufs@ da_len for i in g_bufs@ i da_get -1 Buf.git_chg! end
+            draw g_scr@ tui_render
         end
     ) ev_timer ignore g_git_timer!
 end
@@ -181,14 +181,14 @@ end
 word draw-sign
     let w:Win r l in
         cbuf l dbg-sign
-        let a n co in n if g_scr @ r w.col@ a n co tui_color TUI_BOLD bor tui_put drop ret end end
+        let a n co in n if g_scr@ r w.col@ a n co tui_color TUI_BOLD bor tui_put drop ret end end
         cbuf l ms-sign
-        let a n co in n if g_scr @ r w.col@ a n co tui_color tui_put drop ret end end
+        let a n co in n if g_scr@ r w.col@ a n co tui_color tui_put drop ret end end
         cbuf l git-sign-at
         let sg in
             sg 0 == if ret end
             sg sign-look tui_color TUI_BOLD bor
-            let a n at in g_scr @ r w.col@ a n at tui_put drop end
+            let a n at in g_scr@ r w.col@ a n at tui_put drop end
         end
     end
 end

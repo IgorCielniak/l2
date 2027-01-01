@@ -67,22 +67,22 @@ const DS_RUN 2
 const DS_STOP 3
 const DS_END 4                  # it ended: it can be run again
 
-global g_bps                    # the breakpoints (Bp records)
+global g_bps:List(Bp)           # the breakpoints
 global g_dbg_state
-global g_dbg_in                 # l2db's commands go here, its answers come from there
-global g_dbg_out
+global g_dbg_in:Fd              # l2db's commands go here, its answers come from there
+global g_dbg_out:Fd
 global g_dbg_w                  # the loop's watcher of the answers
 global g_dbg_buf                # what came of an answer's line (a strbuf)
 global g_dbg_id                 # the last command's number
 global g_dbg_waits              # the answers to come: 3 cells each, the number, DK_..., arg
-global g_dbg_term               # the program's terminal's buffer
+global g_dbg_term:Buf           # the program's terminal's buffer
 global g_dbg_file               # the file debugged and :debug's arguments (strings)
 global g_dbg_filen
 global g_dbg_args
 global g_dbg_argsn
 global g_dbg_built              # 1: the file is a program, not built (:debug!)
 global g_dbg_pid                # the running program that is debugged (:debug --attach; 0: none)
-global g_dbg_srcs               # the texts it was built from (Dsrc records)
+global g_dbg_srcs:List(Dsrc)    # the texts it was built from
 global g_dbg_json               # the last answer with a state (a json node; 0: none)
 global g_dbg_st                 # ... its state
 global g_dbg_ser                # counts the states (what is made of one is made again)
@@ -94,8 +94,8 @@ global g_dbg_slow               # the timer that tells the program goes on runni
 global g_dbg_lines              # how many lines the texts had when the panel was made
 global g_dbg_temp               # the number of the breakpoint at the start (0: none)
 global g_dbg_watch              # the watched expressions (a strlist)
-global g_dbg_panel              # the panel's buffer (0: not made yet)
-global g_dbg_rows               # its lines: 2 cells each, DR_... and which
+global g_dbg_panel:Buf          # the panel's buffer (0: not made yet)
+global g_dbg_rows:List(int)     # its lines: 2 cells each, DR_... and which
 global g_dbg_auto               # 1: the panel opens at the next stop
 global g_dbg_notes              # the values at the lines' ends: 3 cells each, the line, the text
 global g_dbg_nser               # ... of the state, and the text's changes, they were made for
@@ -122,8 +122,8 @@ word bp-line let b:Bp in b.buf@ Buf.tb@ b.mark@ tb_mark_pos tb_line_of end end
 [*, buf:Buf | line:int] -> [* | bp:Bp|0]
 word bp-at
     let b l in
-        g_bps @ da_len for i in
-            g_bps @ i da_get
+        g_bps@ da_len for i in
+            g_bps@ i da_get
             let p:Bp in p.buf@ b == if p bp-line l == if p ret end end end
         end
         0
@@ -134,7 +134,7 @@ end
 [* | buf:ptr] -> [* | bool]
 word bps-in?
     let b in
-        g_bps @ da_len for i in g_bps @ i da_get Bp.buf@ b == if 1 ret end end
+        g_bps@ da_len for i in g_bps@ i da_get Bp.buf@ b == if 1 ret end end
         0
     end
 end
@@ -175,7 +175,7 @@ word bp-drop
         end
         p.buf@ Buf.tb@ p.mark@ tb_mark_free
         p.cond@ if p.cond@ p.condn@ str_free end
-        g_bps @ dup p da_find da_remove 2drop
+        g_bps@ dup p da_find da_remove 2drop
         p hfree
     end
 end
@@ -184,15 +184,15 @@ end
 [* | buf:Buf] -> [*]
 word bps-drop-buf
     let b in
-        g_bps @ da_len for i in
+        g_bps@ da_len for i in
             # (from the last: a removal moves only those seen)
-            g_bps @ g_bps @ da_len 1 - i - 0 max dup g_bps @ da_len < if da_get dup Bp.buf@ b == if bp-drop else drop end else 2drop end
+            g_bps@ g_bps@ da_len 1 - i - 0 max dup g_bps@ da_len < if da_get dup Bp.buf@ b == if bp-drop else drop end else 2drop end
         end
         b g_dbg_at @ == if 0 g_dbg_at! end
-        b g_dbg_term @ == if 0 g_dbg_term! dbg-close end
-        b g_dbg_panel @ == if 0 g_dbg_panel! end
-        g_dbg_srcs @ da_len for i in
-            g_dbg_srcs @ i da_get dup Dsrc.buf@ b == if dsrc-free g_dbg_srcs @ i da_remove 2drop break else drop end
+        b g_dbg_term@ == if 0 g_dbg_term! dbg-close end
+        b g_dbg_panel@ == if 0 g_dbg_panel! end
+        g_dbg_srcs@ da_len for i in
+            g_dbg_srcs@ i da_get dup Dsrc.buf@ b == if dsrc-free g_dbg_srcs@ i da_remove 2drop break else drop end
         end
     end
 end
@@ -203,8 +203,8 @@ end
 word bps-lines
     let b:Buf in
         8 da_new
-        g_bps @ da_len for i in
-            g_bps @ i da_get
+        g_bps@ da_len for i in
+            g_bps@ i da_get
             let p:Bp in
                 p.buf@ b == if p da_push p bp-line da_push b.tb@ p.mark@ tb_mark_free end
             end
@@ -292,7 +292,7 @@ end
 # ---------------------------------------------------------------------------
 
 [*] -> [*]
-word dsrcs-free g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-free end g_dbg_srcs @ da_clear drop end
+word dsrcs-free g_dbg_srcs@ da_len for i in g_dbg_srcs@ i da_get dsrc-free end g_dbg_srcs@ da_clear drop end
 
 # A text (taken) the buffer's was or may be another of.
 [*, buf:Buf, text:ptr | text_len:int] -> [* | src:Dsrc]
@@ -319,7 +319,7 @@ end
 [* | buf:Buf] -> [* | src:ptr]
 word dsrc-of
     let b in
-        g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dup Dsrc.buf@ b == if ret end drop end
+        g_dbg_srcs@ da_len for i in g_dbg_srcs@ i da_get dup Dsrc.buf@ b == if ret end drop end
         b dup buf-abs
         let pa pn in pa pn file_read if 2drop "" str_copy end pa pn str_free end
         dsrc-new
@@ -447,7 +447,7 @@ end
 [*] -> [* | bool]
 word dbg-changed?
     g_dbg_built @ if 0 ret end
-    g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-changed? if 1 ret end end
+    g_dbg_srcs@ da_len for i in g_dbg_srcs@ i da_get dsrc-changed? if 1 ret end end
     0
 end
 
@@ -456,7 +456,7 @@ end
 # ---------------------------------------------------------------------------
 
 [*] -> [* | bool]
-word dbg-live? g_dbg_in @ 0 >= end
+word dbg-live? g_dbg_in@ 0 >= end
 
 # A command to l2db, its answer for kind.
 [*, addr:ptr, len:int, kind:int | arg:Bp] -> [*]
@@ -466,7 +466,7 @@ word dbg-send
         1 g_dbg_id+!
         g_dbg_waits @ g_dbg_id @ da_push kind da_push arg da_push g_dbg_waits!
         64 strbuf_new g_dbg_id @ strbuf_append_int 32 strbuf_append_char a n strbuf_append 10 strbuf_append_char
-        let sb in g_dbg_in @ sb strbuf_str write_all ignore sb strbuf_free end
+        let sb in g_dbg_in@ sb strbuf_str write_all ignore sb strbuf_free end
     end
 end
 
@@ -476,7 +476,7 @@ word dbg-run-cmd
     g_dbg_state @ DS_STOP != if 2drop "the program is not stopped" say-err ret end
     DK_RUN 0 dbg-send
     DS_RUN g_dbg_state!
-    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer ignore g_dbg_slow! end
+    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr@ tui_render ) ev_timer ignore g_dbg_slow! end
 end
 
 # The place in the past the program is looked at (l2db's recording; 0: what is
@@ -562,12 +562,12 @@ end
 word dbg-close
     g_dbg_w @ if g_dbg_w @ ev_cancel 0 g_dbg_w! end
     dbg-slow-end
-    dbg-live? if g_dbg_in @ close ignore g_dbg_out @ close ignore -1 g_dbg_in! -1 g_dbg_out! end
+    dbg-live? if g_dbg_in@ close ignore g_dbg_out@ close ignore -1 g_dbg_in! -1 g_dbg_out! end
     DS_OFF g_dbg_state! 0 g_dbg_at! 0 g_dbg_temp! 0 g_dbg_pid!
     g_dbg_waits @ da_clear drop g_dbg_buf @ strbuf_reset drop
     g_dbg_json @ if g_dbg_json @ json_free 0 g_dbg_json! 0 g_dbg_st! end
     1 g_dbg_ser+!
-    g_bps @ da_len for i in g_bps @ i da_get let p:Bp in 0 p.num! 0 p.nocode! end end
+    g_bps@ da_len for i in g_bps@ i da_get let p in 0 p.num! 0 p.nocode! end end
     dsrcs-free
     cdb-close
     dbg-panel-make
@@ -594,9 +594,9 @@ end
 # in time, -1 at its end.
 [* | wait_ms:int] -> [* | n:int]
 word dbg-read
-    g_dbg_out @ POLLIN rot wait_fd ignore 0 <= if 0 ret end
+    g_dbg_out@ POLLIN rot wait_fd ignore 0 <= if 0 ret end
     g_dbg_buf @ 65536 strbuf_reserve g_dbg_buf!
-    g_dbg_out @ g_dbg_buf @ strbuf_data g_dbg_buf @ strbuf_len + 65536 syscall.read
+    g_dbg_out@ g_dbg_buf @ strbuf_data g_dbg_buf @ strbuf_len + 65536 syscall.read
     let n in
         n 0 <= if dbg-eof -1 ret end
         g_dbg_buf @ 8 + n +!
@@ -620,7 +620,7 @@ end
 
 # The loop's: something came.
 [* | events:any] -> [*]
-word dbg-ready drop 0 dbg-read drop draw g_scr @ tui_render end
+word dbg-ready drop 0 dbg-read drop draw g_scr@ tui_render end
 
 # Without a terminal: the answers waited for (as long as a build takes; a
 # program that runs on or waits for input, 1.5 seconds).
@@ -848,11 +848,11 @@ end
 word dbg-window
     # (:debug --ct's window of the line being read is not one)
     let b in
-        cbuf b == g_win @ cdb-not-window? not and if g_win @ ret end
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == over cdb-not-window? not and if ret end drop end
-        cbuf git-file? g_win @ cdb-not-window? not and if g_win @ ret end
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ git-file? over cdb-not-window? not and if ret end drop end
-        g_win @
+        cbuf b == g_win@ cdb-not-window? not and if g_win@ ret end
+        g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ b == over cdb-not-window? not and if ret end drop end
+        cbuf git-file? g_win@ cdb-not-window? not and if g_win@ ret end
+        g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ git-file? over cdb-not-window? not and if ret end drop end
+        g_win@
     end
 end
 
@@ -869,8 +869,8 @@ word dbg-show-line
                 b g_dbg_at! f "line" json-num 1 - g_dbg_atl!
                 b dbg-window
                 let w in
-                    w g_win @ == g_mode @ M_NORMAL != and if ret end
-                    g_win @ w g_win!
+                    w g_win@ == g_mode @ M_NORMAL != and if ret end
+                    g_win@ w g_win!
                     b cbuf != if jump-push w b win-show end
                     b g_dbg_atl @ dbg-now-line
                     let l in
@@ -1017,7 +1017,7 @@ word dbg-note
                 g_dbg_notes @ i 3 * da_get l == if g_dbg_notes @ i 3 * 1 + da_get g_dbg_notes @ i 3 * 2 + da_get ret end
             end
         end
-        g_bps @ da_len if
+        g_bps@ da_len if
             b l bp-at
             let p in p if p Bp.cond@ if g_dbg_cond @ strbuf_reset "if " strbuf_append p Bp.cond@ p Bp.condn@ strbuf_append strbuf_str ret end end end
         end
@@ -1030,17 +1030,17 @@ end
 # ---------------------------------------------------------------------------
 
 [* | buf:Buf] -> [* | bool]
-word dbg-panel? dup 0 != swap g_dbg_panel @ == and end
+word dbg-panel? dup 0 != swap g_dbg_panel@ == and end
 
 [*] -> [* | win:any]
 word dbg-panel-window
-    g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ dbg-panel? if ret end drop end
+    g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ dbg-panel? if ret end drop end
     0
 end
 
 # The panel's line ended: what it is.
 [*, sb:ptr, kind:int | which:int] -> [* | sb:ptr]
-word dbg-row g_dbg_rows @ rot da_push swap da_push g_dbg_rows! 10 strbuf_append_char end
+word dbg-row g_dbg_rows@ rot da_push swap da_push g_dbg_rows! 10 strbuf_append_char end
 
 # A stack: its count, its cells from the top.
 [*, sb:ptr, name:ptr, name_len:int, stack:ptr | max:int] -> [* | sb:ptr]
@@ -1051,7 +1051,7 @@ word cells-text
         let n top in
             sb 10 strbuf_append_char na nn strbuf_append "  " strbuf_append n strbuf_append_int
             # (two lines: the empty one, the heading)
-            g_dbg_rows @ DR_NONE da_push 0 da_push g_dbg_rows!
+            g_dbg_rows@ DR_NONE da_push 0 da_push g_dbg_rows!
             DR_NONE 0 dbg-row sb!
             top json_len m min for i in
                 sb "  " strbuf_append top i json_at
@@ -1082,7 +1082,7 @@ end
 # What the panel shows (a new string), g_dbg_rows made for it.
 [*] -> [*, addr:ptr | len:int]
 word dbg-panel-text
-    g_dbg_rows @ da_clear drop
+    g_dbg_rows@ da_clear drop
     512 strbuf_new
     g_dbg_state @
     match
@@ -1101,8 +1101,8 @@ word dbg-panel-text
         dbg-recording? if "recorded: C N S F back, W who wrote it" strbuf_append DR_NONE 0 dbg-row end
     end
     dbg-live? g_dbg_built @ not and if
-        g_dbg_srcs @ da_len for i in
-            g_dbg_srcs @ i da_get
+        g_dbg_srcs@ da_len for i in
+            g_dbg_srcs@ i da_get
             let s:Dsrc in
                 s dsrc-changed? if s.buf@ buf-name rel-path strbuf_append " is not what was built" strbuf_append g_dbg_pid @ 0 == if " (r builds it again)" strbuf_append end DR_NONE 0 dbg-row end
             end
@@ -1163,10 +1163,10 @@ word dbg-panel-text
                     end
                 end
             end
-            g_bps @ da_len if
+            g_bps@ da_len if
                 sb "BREAKPOINTS" dbg-head sb!
-                g_bps @ da_len for i in
-                    g_bps @ i da_get
+                g_bps@ da_len for i in
+                    g_bps@ i da_get
                     let p:Bp in
                         sb "  " strbuf_append p.buf@ buf-name rel-path strbuf_append 58 strbuf_append_char p bp-line 1 + strbuf_append_int
                         p.cond@ if " if " strbuf_append p.cond@ p.condn@ strbuf_append end
@@ -1187,7 +1187,7 @@ end
 # The panel's text made again, its windows where they were.
 [*] -> [*]
 word dbg-panel-make
-    g_dbg_panel @ 0 == if ret end
+    g_dbg_panel@ 0 == if ret end
     dbg-line-counts g_dbg_lines!
     all-wins
     let ws in
@@ -1199,10 +1199,10 @@ word dbg-panel-make
         let keep in
             dbg-panel-text
             let ta tn in
-                g_dbg_panel @ ta tn tb_from dup tb_mark_saved buf-retext
+                g_dbg_panel@ ta tn tb_from dup tb_mark_saved buf-retext
                 ta tn str_free
             end
-            g_dbg_panel @ Buf.tb@
+            g_dbg_panel@ Buf.tb@
             let tb in
                 keep da_len 3 / for i in
                     keep i 3 * da_get
@@ -1219,15 +1219,15 @@ end
 
 [*] -> [* | n:int]
 word dbg-line-counts
-    0 g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get Dsrc.buf@ Buf.tb@ tb_line_count + end
-    g_bps @ da_len for i in g_bps @ i da_get Bp.buf@ Buf.tb@ tb_line_count + end
+    0 g_dbg_srcs@ da_len for i in g_dbg_srcs@ i da_get Dsrc.buf@ Buf.tb@ tb_line_count + end
+    g_bps@ da_len for i in g_bps@ i da_get Bp.buf@ Buf.tb@ tb_line_count + end
 end
 
 # Before a draw: the panel's line numbers made again when lines were put in
 # or taken away.
 [*] -> [*]
 word dbg-panel-sync
-    g_dbg_panel @ 0 == if ret end
+    g_dbg_panel@ 0 == if ret end
     dbg-panel-window if dbg-line-counts g_dbg_lines @ != if dbg-panel-make end end
 end
 
@@ -1235,22 +1235,22 @@ end
 [*] -> [*]
 word dbg-panel-open
     dbg-panel-window if ret end
-    g_dbg_panel @ 0 == if
+    g_dbg_panel@ 0 == if
         "" tb_from dup tb_mark_saved buf-new
         let b:Buf in "[debug]" str_copy b.namen! b.name! b g_dbg_panel! end
         dbg-panel-make
     end
-    g_scr @ tui_cols 100 >= dbg-term-window
+    g_scr@ tui_cols 100 >= dbg-term-window
     let wide tw in
-        g_win @
+        g_win@
         # (a narrow screen: beside the program's window, at the bottom)
         wide not tw 0 != and if tw g_win! end
         wide tw 0 != or if NK_COLS else NK_ROWS end
         let kind in
             kind win-room? not if g_win! ret end
-            kind g_dbg_panel @ win-split
-            wide if kind 0 win-to-edge kind g_scr @ tui_cols 3 / 36 max win-resize
-            else NK_ROWS g_scr @ tui_rows 3 / 5 max win-resize end
+            kind g_dbg_panel@ win-split
+            wide if kind 0 win-to-edge kind g_scr@ tui_cols 3 / 36 max win-resize
+            else NK_ROWS g_scr@ tui_rows 3 / 5 max win-resize end
         end
         g_win!
     end
@@ -1259,7 +1259,7 @@ end
 # The program's window, 0 for none.
 [*] -> [* | win:any]
 word dbg-term-window
-    g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ g_dbg_term @ == g_dbg_term @ 0 != and if ret end drop end
+    g_wins@ da_len for i in g_wins@ i da_get dup Win.buf@ g_dbg_term@ == g_dbg_term@ 0 != and if ret end drop end
     0
 end
 
@@ -1272,7 +1272,7 @@ word dbg-panel-close dbg-panel-window dup if win-close else drop end end
 [* | key:int] -> [* | done:int]
 word dbg-key
     let k in
-        cline 2 * dup g_dbg_rows @ da_len < if g_dbg_rows @ over da_get swap 1 + g_dbg_rows @ swap da_get else drop 0 0 end
+        cline 2 * dup g_dbg_rows@ da_len < if g_dbg_rows@ over da_get swap 1 + g_dbg_rows@ swap da_get else drop 0 0 end
         let kind i in
             k 87 == if
                 kind DR_LOCAL == if g_dbg_st @ "locals" json_get i json_at "name" json-text dbg-last-write
@@ -1283,12 +1283,12 @@ word dbg-key
             k TUI_KEY_ENTER == if
                 kind DR_FRAME == if i dbg-frame-go end
                 kind DR_THREAD == if i dbg-thread-go end
-                kind DR_BREAK == if i g_bps @ da_len < if g_bps @ i da_get bp-go end end
+                kind DR_BREAK == if i g_bps@ da_len < if g_bps@ i da_get bp-go end end
                 1 ret
             end
             k 100 == if
                 kind DR_WATCH == if i dbg-unwatch end
-                kind DR_BREAK == if i g_bps @ da_len < if g_bps @ i da_get bp-drop dbg-panel-make end end
+                kind DR_BREAK == if i g_bps@ da_len < if g_bps@ i da_get bp-drop dbg-panel-make end end
                 1 ret
             end
         end
@@ -1315,7 +1315,7 @@ word bp-go
     let p:Bp in
         p.buf@ dbg-window g_win!
         jump-push
-        p.buf@ cbuf != if g_win @ p.buf@ win-show end
+        p.buf@ cbuf != if g_win@ p.buf@ win-show end
         p bp-line first-nonblank cpos! clamp-normal set-want
     end
 end
@@ -1374,7 +1374,7 @@ end
 # Every breakpoint and watched expression told to a new debugger.
 [*] -> [*]
 word dbg-breaks-send
-    g_bps @ da_len for i in g_bps @ i da_get bp-send end
+    g_bps@ da_len for i in g_bps@ i da_get bp-send end
     g_dbg_watch @ strlist_len for i in
         "watch " g_dbg_watch @ i strlist_get str_cat
         dbg-say
@@ -1387,7 +1387,7 @@ end
 word dbg-go
     "run"
     let ta tn ra rn in
-        tn 0 == g_bps @ da_len 0 == and if g_dbg_ct @ if "step" rn! ra! else "main" tn! ta! end end
+        tn 0 == g_bps@ da_len 0 == and if g_dbg_ct @ if "step" rn! ra! else "main" tn! ta! end end
         tn if
             "break " ta tn str_cat
             let ca cn in ca cn DK_TEMP 0 dbg-send ca cn str_free end
@@ -1417,7 +1417,7 @@ end
 [*, cmd_out:any | ans_in:any] -> [*]
 word dbg-listen
     g_dbg_out! g_dbg_in! DS_BUILD g_dbg_state!
-    g_headless @ not if g_loop @ g_dbg_out @ EPOLLIN &dbg-ready quot ev_on_fd ignore g_dbg_w! end
+    g_headless @ not if g_loop @ g_dbg_out@ EPOLLIN &dbg-ready quot ev_on_fd ignore g_dbg_w! end
 end
 
 # The program that runs debugged: stopped where it is, and left running
@@ -1425,7 +1425,7 @@ end
 [* | pid:int] -> [*]
 word dbg-attach
     let pid in
-        g_dbg_term @
+        g_dbg_term@
         let old in
             dbg-close
             old if old dbg-term-close end
@@ -1463,7 +1463,7 @@ end
 [*, temp:ptr | temp_len:int] -> [*]
 word dbg-start
     let ta tn in
-        g_dbg_term @
+        g_dbg_term@
         let old in
             dbg-close
             old if old dbg-term-close end
@@ -1484,7 +1484,7 @@ word dbg-start
                 end
             end
             let cmd in
-                g_win @ cbuf
+                g_win@ cbuf
                 let w b in
                     "[debugged] " g_dbg_file @ g_dbg_filen @ path_base_of str_cat
                     let na nn in
@@ -1495,8 +1495,8 @@ word dbg-start
                     r1 close ignore w2 close ignore
                     cbuf term? not if w1 close ignore r2 close ignore ret end
                     cbuf g_dbg_term!
-                    g_win @ w == if w b win-show else
-                        NK_ROWS 0 win-to-edge NK_ROWS g_scr @ tui_rows 5 / 3 max win-resize
+                    g_win@ w == if w b win-show else
+                        NK_ROWS 0 win-to-edge NK_ROWS g_scr@ tui_rows 5 / 3 max win-resize
                         w g_win!
                     end
                 end
@@ -1504,7 +1504,7 @@ word dbg-start
             w1 r2 dbg-listen
         end
         # (what the files have now is what is built)
-        g_dbg_built @ not if g_bufs @ da_len for i in g_bufs @ i da_get dup git-file? if dup l2-file? if dsrc-of drop else drop end else drop end end end
+        g_dbg_built @ not if g_bufs@ da_len for i in g_bufs@ i da_get dup git-file? if dup l2-file? if dsrc-of drop else drop end else drop end end end
         dbg-breaks-send
         ta tn dbg-go
         "debug: building" say
@@ -1524,10 +1524,10 @@ end
 [* | buf:Buf] -> [*]
 word dbg-term-close
     let b in
-        g_bufs @ b da_find 0 < if ret end
-        g_wins @ da_len for i in
-            g_wins @ da_len 1 - i - 0 max
-            let k in k g_wins @ da_len < if g_wins @ k da_get dup Win.buf@ b == if win-close else drop end end end
+        g_bufs@ b da_find 0 < if ret end
+        g_wins@ da_len for i in
+            g_wins@ da_len 1 - i - 0 max
+            let k in k g_wins@ da_len < if g_wins@ k da_get dup Win.buf@ b == if win-close else drop end end end
         end
         b buf-delete
     end
@@ -1549,8 +1549,8 @@ word dbg-write
     g_dbg_built @ if 1 ret end
     1
     let ok in
-        g_bufs @ da_len for i in
-            g_bufs @ i da_get
+        g_bufs@ da_len for i in
+            g_bufs@ i da_get
             let b in
                 b git-file? if b l2-file? b Buf.tb@ tb_modified? and if
                     # (a file not of this program: left alone)
@@ -1568,7 +1568,7 @@ end
 word dbg-file?
     let b in
         b Buf.tb@ tb_path g_dbg_file @ g_dbg_filen @ streq if 1 ret end
-        g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get Dsrc.buf@ b == if 1 ret end end
+        g_dbg_srcs@ da_len for i in g_dbg_srcs@ i da_get Dsrc.buf@ b == if 1 ret end end
         0
     end
 end
@@ -1736,7 +1736,7 @@ end command "break"
 [*] -> [*]
 word ex-nobreak
     g_bang @ if
-        while g_bps @ da_len do g_bps @ da_last bp-drop end
+        while g_bps@ da_len do g_bps@ da_last bp-drop end
     else
         cbuf cline bp-at
         let p in p if p bp-drop else "no breakpoint on this line" say-err end end
@@ -1748,8 +1748,8 @@ end command "nobreak"
 [*] -> [*]
 word ex-breaks
     "breakpoints" qf-clear
-    g_bps @ da_len for i in
-        g_bps @ i da_get
+    g_bps@ da_len for i in
+        g_bps@ i da_get
         let p:Bp in
             p.buf@ Buf.tb@ tb_path p bp-line 1 + 1
             32 strbuf_new p.cond@ if "if " strbuf_append p.cond@ p.condn@ strbuf_append "  " strbuf_append end
@@ -1759,7 +1759,7 @@ word ex-breaks
             let ta tn in ta tn qf-add ta tn str_free end
         end
     end
-    g_bps @ da_len 0 == if qf-refresh "no breakpoints (F9 sets one)" say ret end
+    g_bps@ da_len 0 == if qf-refresh "no breakpoints (F9 sets one)" say ret end
     qf-done
 end command "breaks"
 
@@ -1780,8 +1780,8 @@ word ses-watch let a n in g_dbg_watch @ a n str_copy strlist_push g_dbg_watch! e
 [*, sb:ptr | buf:Buf] -> [* | sb:ptr]
 word ses-breaks-text
     let sb b:Buf in
-        g_bps @ da_len for i in
-            g_bps @ i da_get
+        g_bps@ da_len for i in
+            g_bps@ i da_get
             let p:Bp in
                 p.buf@ b == if
                     b.tb@ tb_path ses-path
@@ -1811,8 +1811,8 @@ end
 word margin-click
     let r in
         cbuf l2-file? not if 0 ret end
-        cbuf g_win @ Win.top@ disp-start
-        r g_win @ Win.row@ - for cbuf swap disp-next end
+        cbuf g_win@ Win.top@ disp-start
+        r g_win@ Win.row@ - for cbuf swap disp-next end
         let l in l nlines < if cbuf l bp-toggle end end
         1
     end

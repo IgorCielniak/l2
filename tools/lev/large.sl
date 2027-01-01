@@ -68,7 +68,7 @@ word large? Buf.tb@ tb_large? end
 
 # Whether the current buffer is a large file.
 [*] -> [* | bool]
-word clarge? g_win @ dup if Win.buf@ large? end end
+word clarge? g_win@ dup if Win.buf@ large? end end
 
 # Whether the file is one to open as a large one.
 [*, addr:ptr | len:int] -> [* | bool]
@@ -98,8 +98,8 @@ end
 # files without changes that are open the other way read again.
 [*] -> [*]
 word large-reconsider
-    g_bufs @ da_len for i in
-        g_bufs @ i da_get
+    g_bufs@ da_len for i in
+        g_bufs@ i da_get
         let b:Buf in
             b view? not b.tb@ tb_modified? not and and-if
                 b.tb@ tb_path dup if large-file? b large? != else nip end
@@ -125,23 +125,23 @@ word big-wait
         monotonic_ns
         let now in
             g_big_until @ if g_big_until @ now < dup g_big_stop! ret end
-            g_headless @ g_scr @ 0 == or if 0 ret end
+            g_headless @ g_scr@ 0 == or if 0 ret end
             now g_big_last @ - 100000000 < if 0 ret end
             now g_big_last!
             tui_take_interrupt if 1 g_big_stop! 1 ret end
             now g_big_from @ - 300000000 < if 0 ret end
         end
-        g_scr @ tui_rows 1 - g_scr @ tui_cols
+        g_scr@ tui_rows 1 - g_scr@ tui_cols
         let r cols in
             64 strbuf_new "going through the file: " strbuf_append
             d a 1048576 / 1 max / 100 * 1048576 / 100 min strbuf_append_int "% (Ctrl-C stops)" strbuf_append
             strbuf_detach
             let ta tn in
-                g_scr @ r 0 1 cols 32 0 tui_fill
-                g_scr @ r 0 ta tn 0 tui_put drop
+                g_scr@ r 0 1 cols 32 0 tui_fill
+                g_scr@ r 0 ta tn 0 tui_put drop
                 ta tn str_free
             end
-            g_scr @ tui_render
+            g_scr@ tui_render
         end
         0
     end
@@ -351,7 +351,7 @@ end
 # counted).
 [*] -> [* | percent:int]
 word win-percent
-    g_win @
+    g_win@
     let w:Win in
         counted? if w.top@ 100 * nlines w.h@ - / ret end
         w.top@ lstart 100 * tlen /
@@ -476,12 +476,12 @@ end
 [*] -> [*]
 word large-sync
     lines-free? not if ret end
-    g_wins @ da_len for i in g_wins @ i da_get lines-around end
-    g_bufs @ da_len for i in
-        g_bufs @ i da_get lines-settle
+    g_wins@ da_len for i in g_wins@ i da_get lines-around end
+    g_bufs@ da_len for i in
+        g_bufs@ i da_get lines-settle
     end
-    g_wins @ da_len for i in
-        i g_wins @ da_len < if g_wins @ i da_get Win.buf@ large-watch end
+    g_wins@ da_len for i in
+        i g_wins@ da_len < if g_wins@ i da_get Win.buf@ large-watch end
     end
 end
 
@@ -515,8 +515,8 @@ end
 # The next large file of the windows that has lines to count, 0 for none.
 [*] -> [* | buf:Buf|0]
 word large-next
-    g_wins @ da_len for i in
-        g_wins @ i da_get Win.buf@
+    g_wins@ da_len for i in
+        g_wins@ i da_get Win.buf@
         let b:Buf in
             b large? and-if b.tb@ tb_counted < end if b ret end
         end
@@ -546,7 +546,7 @@ word large-tick
             again
             b.tb@ tb_counted >= from g_large_drawn @ - 500000000 > or if
                 from g_large_drawn!
-                draw g_scr @ tui_render
+                draw g_scr@ tui_render
             end
         end
     end

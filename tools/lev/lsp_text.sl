@@ -105,8 +105,8 @@ end
 word lsp-docs-of
     8 da_new
     let s arr in
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             dup lsp-of s == if arr swap da_push arr! else drop end
         end
         arr
@@ -165,11 +165,11 @@ end
 # were told something waited for, the hints and tokens asked for again.
 [*] -> [*]
 word lsp-pump
-    g_lsp_servers @ da_len 0 == if ret end
+    g_lsp_servers@ da_len 0 == if ret end
     # (one that ended: started again now, where a terminal's loop would after a pause)
-    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get dup Ls.state@ LS_DEAD == if lsp-start else drop end end
+    g_lsp_servers@ da_len for j in j g_lsp_servers@ swap da_get dup Ls.state@ LS_DEAD == if lsp-start else drop end end
     lsp-flush-all
-    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-sync end
+    g_lsp_servers@ da_len for j in j g_lsp_servers@ swap da_get lsp-sync end
     lsp-refresh-all
     fix-look
 end
@@ -189,19 +189,19 @@ end
 word lsp-status
     256 strbuf_new
     let sb in
-        g_lsp_servers @ da_len for j in
-            j g_lsp_servers @ swap da_get
+        g_lsp_servers@ da_len for j in
+            j g_lsp_servers@ swap da_get
             let s:Ls in
                 sb s lsp-name strbuf_append ": " strbuf_append s lsp-state-name strbuf_append
                 s.pid@ if " (pid " strbuf_append s.pid@ as int strbuf_append_int 41 strbuf_append_char end
                 " in " strbuf_append s.root@ s.rootn@ strbuf_append 10 strbuf_append_char drop
             end
         end
-        g_lsp_servers @ da_len 0 == if sb "no server started\n" strbuf_append drop end
+        g_lsp_servers@ da_len 0 == if sb "no server started\n" strbuf_append drop end
         sb "servers (:set " strbuf_append g_lsp_on @ not if "no" strbuf_append end "lsp, :set " strbuf_append
         g_lsp_l2 @ not if "no" strbuf_append end "l2lsp):\n" strbuf_append drop
-        g_lsp_confs @ da_len for j in
-            j g_lsp_confs @ swap da_get
+        g_lsp_confs@ da_len for j in
+            j g_lsp_confs@ swap da_get
             let c:LsConf in
                 sb "  " strbuf_append c.name@ c.namen@ strbuf_append " (" strbuf_append
                 c.exts@ lsp-sl-join
@@ -289,8 +289,8 @@ end command "action"
 # go of theirs (their diagnostics too), those shown that should given one.
 [*] -> [*]
 word lsp-reconsider
-    g_bufs @ da_len for j in
-        j g_bufs @ swap da_get
+    g_bufs@ da_len for j in
+        j g_bufs@ swap da_get
         let b:Buf in
             b.lsp@ if
                 b lsp-conf-for 0 == if b lsp-detach b diags-clear end
@@ -447,8 +447,8 @@ word lsp-vtd let d:Ldoc in d lsp-td "version" d.ver@ json_new_int json_set end e
 [*, uri:ptr | uri_len:int] -> [* | buf:ptr]
 word lsp-uri-buf
     let ua un in
-        g_bufs @ da_len for j in
-            j g_bufs @ swap da_get
+        g_bufs@ da_len for j in
+            j g_bufs@ swap da_get
             dup lsp-doc dup if dup Ldoc.uri@ swap Ldoc.urin@ ua un streq else drop 0 end
             if ret end
             drop
@@ -579,7 +579,7 @@ end
 # Every buffer's changes not sent yet sent.
 [*] -> [*]
 word lsp-flush-all
-    g_bufs @ da_len for j in j g_bufs @ swap da_get lsp-flush-doc end
+    g_bufs@ da_len for j in j g_bufs@ swap da_get lsp-flush-doc end
 end
 
 # After :w: the buffer's server told (didSave; its text too when it asks

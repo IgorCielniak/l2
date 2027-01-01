@@ -17,7 +17,7 @@ const HELP_LEFT 38              # a left part that goes further has them under i
 
 # Whether the buffer is the help's.
 [* | buf:Buf] -> [* | bool]
-word help? g_help @ == end
+word help? g_help@ == end
 
 # The keymaps and the : commands as lev starts with them, so that the help
 # tells the keys and commands a script changed.
@@ -25,7 +25,7 @@ word help? g_help @ == end
 word help-snapshot
     KM_COUNT da_new g_defkeys!
     KM_COUNT for j in j g_defkeys g_maps @ rot da_get smap-clone push end
-    g_cmds @ smap-clone g_defcmds!
+    g_cmds@ smap-clone g_defcmds!
 end
 
 # A new map of the same keys and values (the values not copied).
@@ -47,8 +47,8 @@ end
 [*, name:ptr | name_len:int] -> [* | bool]
 word cmd-default?
     let a n in
-        g_defcmds @ a n smap_find not if drop 0 ret end
-        g_cmds @ a n smap_find not if 2drop 0 ret end
+        g_defcmds@ a n smap_find not if drop 0 ret end
+        g_cmds@ a n smap_find not if 2drop 0 ret end
         ==
     end
 end
@@ -193,11 +193,11 @@ end
 [*, sb:ptr, prefix:ptr, prefix_len:int, key:ptr | key_len:int] -> [* | sb:ptr]
 word help-anchor
     let sb pa pn a n in
-        g_help_anchors @ 0 == if sb ret end
+        g_help_anchors@ 0 == if sb ret end
         pa pn a n str_cat
         let ka kn in
-            g_help_anchors @ ka kn smap_contains? not if
-                g_help_anchors @ ka kn sb strbuf_str 10 count_byte smap_set drop
+            g_help_anchors@ ka kn smap_contains? not if
+                g_help_anchors@ ka kn sb strbuf_str 10 count_byte smap_set drop
             end
             ka kn str_free
         end
@@ -243,11 +243,11 @@ end
 [*, keymap:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word user-doc!
     let km a n ta tn in
-        g_userdocs @ 0 == if 16 smap_new g_userdocs! end
+        g_userdocs@ 0 == if 16 smap_new g_userdocs! end
         km a n user-doc-key
         let ka kn in
-            g_userdocs @ ka kn smap_find if strbuf_free else drop end
-            g_userdocs @ ka kn tn 1 + strbuf_new ta tn strbuf_append smap_set drop
+            g_userdocs@ ka kn smap_find if strbuf_free else drop end
+            g_userdocs@ ka kn tn 1 + strbuf_new ta tn strbuf_append smap_set drop
             ka kn str_free
         end
     end
@@ -259,7 +259,7 @@ end
 word user-doc
     user-doc-key
     let a n in
-        g_userdocs @ dup if a n smap_find else 0 end
+        g_userdocs@ dup if a n smap_find else 0 end
         a n str_free
         if strbuf_str else drop "" end
     end
@@ -270,10 +270,10 @@ end
 [*, kind:int, keymap:int, key:ptr, key_len:int | q:any] -> [*, addr:ptr | len:int]
 word owner-of
     let k km a n q in
-        g_owned @ da_len
+        g_owned@ da_len
         while dup 0 > do
             1 -
-            g_owned @ over da_get
+            g_owned@ over da_get
             let r in
                 r 16 + @ k == r 56 + @ q == and
                 k OW_CMD == r 24 + @ km == or and
@@ -291,7 +291,7 @@ end
 word help-other-text
     let k km a n in
         k OW_CMD == if -1 else km end a n user-doc
-        k OW_CMD == if g_cmds @ else g_maps @ km da_get end a n smap_find drop
+        k OW_CMD == if g_cmds@ else g_maps @ km da_get end a n smap_find drop
         let da dn q in
             k km a n q owner-of
             let oa on in
@@ -390,8 +390,8 @@ word help-keys
     let sb km in
         64 smap_new
         let seen in
-            g_keydocs @ da_len for j in
-                j g_keydocs @ swap da_get
+            g_keydocs@ da_len for j in
+                j g_keydocs@ swap da_get
                 dup @ km == if sb swap seen help-key-line drop else drop end
             end
             sb OW_MAP km g_maps @ km da_get seen help-others drop
@@ -408,8 +408,8 @@ word help-keys-of
     let sb km la ln in
         64 smap_new
         let seen in
-            g_keydocs @ da_len for j in
-                j g_keydocs @ swap da_get
+            g_keydocs@ da_len for j in
+                j g_keydocs@ swap da_get
                 let r in
                     r @ km == r 16 + @ 0 > and if
                         la ln r 8 + @ r 16 + @ first-word word-in? if sb r seen help-key-line drop end
@@ -460,8 +460,8 @@ end
 word help-cmds
     64 smap_new
     let sb seen in
-        g_cmddocs @ da_len for j in j sb g_cmddocs @ rot da_get seen help-cmd-line drop end
-        sb OW_CMD 0 g_cmds @ seen help-others drop
+        g_cmddocs@ da_len for j in j sb g_cmddocs@ rot da_get seen help-cmd-line drop end
+        sb OW_CMD 0 g_cmds@ seen help-others drop
         seen smap_free
         sb
     end
@@ -473,8 +473,8 @@ word help-cmds-of
     let sb la ln in
         64 smap_new
         let seen in
-            g_cmddocs @ da_len for j in
-                j g_cmddocs @ swap da_get
+            g_cmddocs@ da_len for j in
+                j g_cmddocs@ swap da_get
                 let r in
                     r 8 + @ if
                         la ln r @ r 8 + @ first-word word-in? if sb r seen help-cmd-line drop end
@@ -538,8 +538,8 @@ end
 [*, name:ptr | name_len:int] -> [* | topic:any]
 word help-topic
     let a n in
-        g_help_topics @ da_len for j in
-            j g_help_topics @ swap da_get
+        g_help_topics@ da_len for j in
+            j g_help_topics@ swap da_get
             dup @ over 8 + @ a n streq if ret end
             drop
         end
@@ -552,8 +552,8 @@ end
 word help-topic-prefix
     0 0
     let a n found count_ in
-        g_help_topics @ da_len for j in
-            j g_help_topics @ swap da_get
+        g_help_topics@ da_len for j in
+            j g_help_topics@ swap da_get
             dup @ over 8 + @ a n starts_with? if found! 1 count_+! else drop end
         end
         count_ 1 == if found else 0 end
@@ -600,8 +600,8 @@ keys are written as nmap reads them: <C-w> is Ctrl-W, <CR> Enter, <Esc>,
 
 TOPICS
 " strbuf_append
-    g_help_topics @ da_len for j in
-        j g_help_topics @ swap da_get
+    g_help_topics@ da_len for j in
+        j g_help_topics@ swap da_get
         let r in
             r @ r 8 + @ "index" streq not if
                 64 strbuf_new 124 strbuf_append_char r @ r 8 + @ strbuf_append 124 strbuf_append_char strbuf_detach
@@ -638,13 +638,13 @@ end
 # The keys of the scripts' modes, under a heading each.
 [* | sb:ptr] -> [* | sb:ptr]
 word help-umodes
-    strlist_new g_umodes @ as Map(str any) foreach drop strlist_push end strlist_sort
+    strlist_new g_umodes@ foreach drop strlist_push end strlist_sort
     let sb names in
         names strlist_len for j in
             j names swap strlist_get
             let a n in
                 sb "\nTHE SCRIPT'S MODE " strbuf_append a n strbuf_append 10 strbuf_append_char drop
-                g_umodes @ a n smap_find drop
+                g_umodes@ a n smap_find drop
                 1 smap_new
                 let km seen in
                     sb OW_MAP km g_maps @ km da_get seen help-others drop
@@ -1252,8 +1252,8 @@ word help-anchor-in
         r 0 == if -1 ret end
         16 smap_new g_help_anchors!
         r help-text str_free
-        g_help_anchors @ a n smap_find not if drop -1 end
-        g_help_anchors @ smap_free 0 g_help_anchors!
+        g_help_anchors@ a n smap_find not if drop -1 end
+        g_help_anchors@ smap_free 0 g_help_anchors!
     end
 end
 
@@ -1346,15 +1346,15 @@ end
 [*] -> [*]
 word help-take-window
     cbuf help? if ret end
-    g_help_win @ dup g_wins @ swap da_find 0 >= if
+    g_help_win@ dup g_wins@ swap da_find 0 >= if
         dup Win.buf@ help? if g_win! ret end
     end
     drop
-    g_win @ g_help_win!
+    g_win@ g_help_win!
     g_help_prev cbuf ! g_help_pos cpos !
-    g_help_top g_win @ Win.top@ ! g_help_left g_win @ Win.left@ ! g_help_want g_win @ Win.want@ !
+    g_help_top g_win@ Win.top@ ! g_help_left g_win@ Win.left@ ! g_help_want g_win@ Win.want@ !
     help-hist-clear
-    g_win @ g_help @ win-show
+    g_win@ g_help@ win-show
 end
 
 # The topic in the help's window, its line at the window's top with the
@@ -1365,15 +1365,15 @@ word help-show
         r help-text
         let ta tn in ta tn tb_from ta tn str_free end
         let tb in
-            g_help @ 0 == if tb buf-new g_help! else g_help @ tb buf-retext end
-            g_help @ Buf.tb@ tb_mark_saved
+            g_help@ 0 == if tb buf-new g_help! else g_help@ tb buf-retext end
+            g_help@ Buf.tb@ tb_mark_saved
         end
-        g_help @ Buf.name@ if g_help @ Buf.name@ g_help @ Buf.namen@ str_free end
-        "[help] " r @ r 8 + @ str_cat g_help @ swap Buf.namen! g_help @ swap Buf.name!
+        g_help@ Buf.name@ if g_help@ Buf.name@ g_help@ Buf.namen@ str_free end
+        "[help] " r @ r 8 + @ str_cat g_help@ swap Buf.namen! g_help@ swap Buf.name!
         g_help_topic r !
         help-take-window
         l nlines 1 - min 0 max
-        dup lstart cpos! g_win @ swap Win.top! g_win @ 0 Win.left!
+        dup lstart cpos! g_win@ swap Win.top! g_win@ 0 Win.left!
         clamp-normal set-want
     end
 end
@@ -1404,7 +1404,7 @@ word help-forget-jumps
                 i 2 * da_remove
                 let arr m in
                     g_jumps arr !
-                    g_help @ Buf.tb@ m tb_mark_free
+                    g_help@ Buf.tb@ m tb_mark_free
                 end
                 i
             end
@@ -1420,14 +1420,14 @@ end
 word help-close
     help-forget-jumps
     g_hf_at @ 0 >= if g_msg @ strbuf_reset drop -1 g_hf_at! end
-    g_win @ g_help_win @ == g_help_prev @ and if
-        g_win @ g_help_prev @ win-show
+    g_win@ g_help_win@ == g_help_prev@ and if
+        g_win@ g_help_prev@ win-show
         g_help_pos @ tlen min cpos! clamp-normal
-        g_win @ g_help_top @ Win.top! g_win @ g_help_left @ Win.left! g_win @ g_help_want @ Win.want!
+        g_win@ g_help_top @ Win.top! g_win@ g_help_left @ Win.left! g_win@ g_help_want @ Win.want!
         0 g_help_win! 0 g_help_prev!
         ret
     end
-    g_win @ g_bufs @ 0 da_get win-show
+    g_win@ g_bufs@ 0 da_get win-show
 end
 
 # Whether the byte goes on a link's name: a letter, a digit, - or _.
@@ -1544,7 +1544,7 @@ end
 # undone).
 [*] -> [*]
 word help-guard
-    g_help @ 0 == if ret end
+    g_help@ 0 == if ret end
     cbuf help? not if ret end
     g_mode @ M_INSERT == ctb tb_modified? or not if ret end
     g_mode @ M_INSERT == if TUI_KEY_ESC handle end

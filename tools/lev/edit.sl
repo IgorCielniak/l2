@@ -144,8 +144,8 @@ word clip-read
             2drop
         end
         lk 0 >= if
-            g_regs @ 27 da_get strbuf_reset la ln strbuf_append drop
-            g_reglines @ 27 lk da_set_at
+            g_regs@ 27 da_get strbuf_reset la ln strbuf_append drop
+            g_reglines@ 27 lk da_set_at
         end
         la if la ln str_free end
     end
@@ -171,24 +171,24 @@ end
 [*, reg:int, addr:ptr, len:int | lines:int] -> [*]
 word reg-put
     let r a n l in
-        g_regapp @ r 1 >= and r 26 <= and g_regs @ r da_get strbuf_len 0 > and if
-            g_regs @ r da_get
+        g_regapp @ r 1 >= and r 26 <= and g_regs@ r da_get strbuf_len 0 > and if
+            g_regs@ r da_get
             let sb in
                 # (lines after characters, or the other way: lines)
-                l g_reglines @ r da_get or
+                l g_reglines@ r da_get or
                 let k in
                     k if
                         sb strbuf_len 0 > if sb strbuf_str + 1 - u8@ 10 != if sb 10 strbuf_append_char drop end end
                     end
                     sb a n strbuf_append drop
                     k if sb strbuf_str + 1 - u8@ 10 != if sb 10 strbuf_append_char drop end end
-                    g_reglines @ k 1 min l 2 == if drop 2 end r swap da_set_at
+                    g_reglines@ k 1 min l 2 == if drop 2 end r swap da_set_at
                 end
             end
             ret
         end
-        g_regs @ r da_get strbuf_reset a n strbuf_append drop
-        g_reglines @ r l da_set_at
+        g_regs@ r da_get strbuf_reset a n strbuf_append drop
+        g_reglines@ r l da_set_at
     end
 end
 
@@ -216,11 +216,11 @@ word reg-put-all
             r_ 29 == if ret end
             r_ 0 < g_clip_unnamed @ and if 27 r_! end
             r_ 0 max a n l reg-put
-            r_ 27 == if g_regs @ 27 da_get strbuf_str g_reglines @ 27 da_get clip-write end
+            r_ 27 == if g_regs@ 27 da_get strbuf_str g_reglines@ 27 da_get clip-write end
             # (the unnamed register: what the named one has now)
             r_ 0 > if
-                g_regs @ r_ da_get strbuf_str str_copy
-                let ca cn in 0 ca cn g_reglines @ r_ da_get reg-put ca cn str_free end
+                g_regs@ r_ da_get strbuf_str str_copy
+                let ca cn in 0 ca cn g_reglines@ r_ da_get reg-put ca cn str_free end
             end
             g_yanking @ r_ 0 <= r_ 27 == or and if 28 a n l reg-put end
         end
@@ -237,7 +237,7 @@ word reg-get
     dup 0 < g_clip_unnamed @ and if drop 27 end
     0 max
     dup 27 == if clip-read end
-    dup g_regs @ swap da_get strbuf_str rot g_reglines @ swap da_get
+    dup g_regs@ swap da_get strbuf_str rot g_reglines@ swap da_get
 end
 
 # ---------------------------------------------------------------------------
@@ -333,7 +333,7 @@ word command-start
     # (a map's keys are a part of the command that typed it)
     g_maprun @ if ret end
     1 g_incmd!
-    g_rec @ da_clear drop
+    g_rec@ da_clear drop
     0 g_isdot!
     g_changes @ g_changes_at!
     g_replay @ 0 == g_mc_grp @ 0 == and if ctb dup tb_group_begin g_group_tb! end
@@ -351,8 +351,8 @@ word command-end
         # (j and k go on in the column the change left the cursor in)
         g_changes @ g_changes_at @ != visual? not and if 0 g_want_end! set-want end
         g_changes @ g_changes_at @ != g_isdot @ not and if
-            g_dot @ da_clear drop
-            g_rec @ da_len for j in j g_dot g_rec @ rot da_get push end
+            g_dot@ da_clear drop
+            g_rec@ da_len for j in j g_dot g_rec@ rot da_get push end
         end
     end
 end
@@ -360,7 +360,7 @@ end
 # 1 when no command is half typed.
 [*] -> [* | bool]
 word idle?
-    g_pend @ da_len 0 == g_op @ 0 == and g_count @ 0 == and g_charq @ 0 == and
+    g_pend@ da_len 0 == g_op @ 0 == and g_count @ 0 == and g_charq @ 0 == and
     g_regsel @ 0 < and g_ctrlw @ 0 == and
     g_mode @ M_NORMAL == visual? or and
 end
@@ -368,7 +368,7 @@ end
 # Forgets what was half typed.
 [*] -> [*]
 word reset-op
-    0 g_op! 0 g_opcount! 0 g_count! 0 g_charq! g_pend @ da_clear drop 0 g_xheld!
+    0 g_op! 0 g_opcount! 0 g_count! 0 g_charq! g_pend@ da_clear drop 0 g_xheld!
     -1 g_regsel! 0 g_regapp! 0 g_ctrlw!
 end
 

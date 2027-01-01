@@ -75,29 +75,29 @@ const LSP_LOG_WARNING 2
 const LSP_LOG_INFO 3
 const LSP_LOG_LOG 4
 
-global __lsp_requests   # method -> handler
-global __lsp_notes      # method -> handler
-global __lsp_caps       # the capabilities (a JSON object), or 0
-global __lsp_name       # the server's name and version (strings), or 0
+global __lsp_requests                     # method -> handler
+global __lsp_notes                        # method -> handler
+global __lsp_caps                         # the capabilities (a JSON object), or 0
+global __lsp_name                         # the server's name and version (strings), or 0
 global __lsp_name_n
 global __lsp_version
 global __lsp_version_n
-global __lsp_state      # 0 before initialize, 1 running, 2 shut down
-global __lsp_err_code   # the error lsp_fail gave the request (0: none)
-global __lsp_err_msg    # its message (a string of its own)
+global __lsp_state                        # 0 before initialize, 1 running, 2 shut down
+global __lsp_err_code                     # the error lsp_fail gave the request (0: none)
+global __lsp_err_msg                      # its message (a string of its own)
 global __lsp_err_n
-global __lsp_in         # the input read and not taken yet (a strbuf)
-global __lsp_in_at      # where in it the next message starts
-global __lsp_docs       # uri -> the document's index in __lsp_doc_*
-global __lsp_doc_uris   # the open documents' URIs (a string list of copies; "" once closed)
-global __lsp_doc_texts  # their texts (a strbuf each, 0 once closed)
-global __lsp_doc_vers   # their versions
-global __lsp_next_id    # the next id of a request the server sends
-global __lsp_idle       # the idle handler, or 0
-global __lsp_ending     # shutdown is being answered
-global __lsp_wait_fn    # lsp_on_wait's handler, or 0
-global __lsp_wait_fd    # its descriptor (-1: none)
-global __lsp_wait_end   # when its time is up (monotonic_ns; 0: never)
+global __lsp_in                           # the input read and not taken yet (a strbuf)
+global __lsp_in_at                        # where in it the next message starts
+global __lsp_docs:Map(str int)            # uri -> the document's index in __lsp_doc_*
+global __lsp_doc_uris:List(str)           # the open documents' URIs (copies; "" once closed)
+global __lsp_doc_texts:List(ptr)          # their texts (a strbuf each, 0 once closed)
+global __lsp_doc_vers:List(int)           # their versions
+global __lsp_next_id                      # the next id of a request the server sends
+global __lsp_idle:ptr( -> )               # the idle handler, or 0
+global __lsp_ending                       # shutdown is being answered
+global __lsp_wait_fn:ptr(ready:bool -> )  # lsp_on_wait's handler, or 0
+global __lsp_wait_fd                      # its descriptor (-1: none)
+global __lsp_wait_end                     # when its time is up (monotonic_ns; 0: never)
 
 # The tables, the first time.
 [*] -> [*]
@@ -550,7 +550,7 @@ end
 # The open document's index, or -1.
 [*, uri:ptr | uri_len:int] -> [* | index:int]
 word __lsp_doc_index
-    __lsp_docs @ -rot smap_find not if drop -1 end
+    __lsp_docs@ -rot smap_find not if drop -1 end
 end
 
 # The text of an open document (valid until it changes).
@@ -559,14 +559,14 @@ word lsp_doc
     __lsp_init
     __lsp_doc_index
     dup 0 < if drop 0 0 0 ret end
-    __lsp_doc_texts @ swap da_get dup strbuf_data swap strbuf_len 1
+    __lsp_doc_texts@ swap da_get dup strbuf_data swap strbuf_len 1
 end
 
 # The version the client gave the open document (-1: not open).
 [*, uri:ptr | uri_len:int] -> [* | version:any]
 word lsp_doc_version
     __lsp_doc_index dup 0 < if ret end
-    __lsp_doc_vers @ swap da_get
+    __lsp_doc_vers@ swap da_get
 end
 
 # The URIs of the open documents (a new string list of the store's
@@ -576,8 +576,8 @@ word lsp_docs
     __lsp_init
     strlist_new 0
     let sl i in
-        while i __lsp_doc_uris @ strlist_len < do
-            __lsp_doc_texts @ i da_get if sl __lsp_doc_uris @ i strlist_get strlist_push sl! end
+        while i __lsp_doc_uris@ strlist_len < do
+            __lsp_doc_texts@ i da_get if sl __lsp_doc_uris@ i strlist_get strlist_push sl! end
             1 i+!
         end
         sl
@@ -593,18 +593,18 @@ word __lsp_open
             drop
             ua un str_copy
             let ca cn in
-                __lsp_doc_uris @ strlist_len
-                __lsp_doc_uris @ ca cn strlist_push __lsp_doc_uris!
-                __lsp_docs @ ca cn 3 pick smap_set __lsp_docs!
-                __lsp_doc_texts @ 0 da_push __lsp_doc_texts!
-                __lsp_doc_vers @ 0 da_push __lsp_doc_vers!
+                __lsp_doc_uris@ strlist_len
+                __lsp_doc_uris@ ca cn strlist_push __lsp_doc_uris!
+                __lsp_docs@ ca cn 3 pick smap_set __lsp_docs!
+                __lsp_doc_texts@ 0 da_push __lsp_doc_texts!
+                __lsp_doc_vers@ 0 da_push __lsp_doc_vers!
             end
         end
         let i in
-            __lsp_doc_texts @ i da_get dup if strbuf_free else drop end
+            __lsp_doc_texts@ i da_get dup if strbuf_free else drop end
             tn 1 + strbuf_new ta tn strbuf_append
-            __lsp_doc_texts @ i rot da_set_at
-            __lsp_doc_vers @ i v da_set_at
+            __lsp_doc_texts@ i rot da_set_at
+            __lsp_doc_vers@ i v da_set_at
         end
     end
 end
@@ -614,9 +614,9 @@ word __lsp_close
     __lsp_doc_index
     dup 0 < if drop ret end
     let i in
-        __lsp_doc_texts @ i da_get strbuf_free
-        __lsp_doc_texts @ i 0 da_set_at
-        __lsp_docs @ __lsp_doc_uris @ i strlist_get smap_remove 2drop
+        __lsp_doc_texts@ i da_get strbuf_free
+        __lsp_doc_texts@ i 0 da_set_at
+        __lsp_docs@ __lsp_doc_uris@ i strlist_get smap_remove 2drop
     end
 end
 
@@ -625,7 +625,7 @@ end
 [*, index:int | change:ptr] -> [*]
 word __lsp_edit
     let i c in
-        __lsp_doc_texts @ i da_get
+        __lsp_doc_texts@ i da_get
         c "text" json_get json_str
         c "range" json_get
         let sb ta tn r in
@@ -673,7 +673,7 @@ word __lsp_store
                     end
                     drop
                 end
-                __lsp_doc_vers @ p "textDocument" json_get "version" json_get json_int i swap da_set_at
+                __lsp_doc_vers@ p "textDocument" json_get "version" json_get json_int i swap da_set_at
             end
             ret
         end
@@ -725,7 +725,7 @@ word __lsp_request
         end
         a n "shutdown" streq if
             # (the work put off, done before the server stops)
-            __lsp_idle @ if 1 __lsp_ending! __lsp_idle @ call 0 __lsp_ending! end
+            __lsp_idle@ if 1 __lsp_ending! __lsp_idle@ call 0 __lsp_ending! end
             2 __lsp_state! id 0 0 __lsp_respond ret
         end
         __lsp_requests @ a n smap_find not if
@@ -783,7 +783,7 @@ end
 word __lsp_wait
     16 alloc
     let pfd in
-        while __lsp_wait_fn @ and-if __lsp_unread lsp_frame_find drop 0 < end do
+        while __lsp_wait_fn@ and-if __lsp_unread lsp_frame_find drop 0 < end do
             pfd 0 u32! pfd 4 + 1 u32!
             pfd 8 + __lsp_wait_fd @ u32! pfd 12 + 1 u32!
             pfd 2
@@ -793,7 +793,7 @@ word __lsp_wait
                 n 0 < n -4 != and if break end
                 n 0 > if pfd 4 + u32@ 16 shr if break end end
                 n 0 > n 0 == __lsp_wait_end @ monotonic_ns <= and or if
-                    __lsp_wait_fn @ 0 __lsp_wait_fn! n 0 > swap call
+                    __lsp_wait_fn@ 0 __lsp_wait_fn! n 0 > swap call
                 end
             end
         end
@@ -806,15 +806,15 @@ end
 [*] -> [*]
 word __lsp_free
     __lsp_requests @ 0 == if ret end
-    __lsp_requests @ smap_free __lsp_notes @ smap_free __lsp_docs @ smap_free
+    __lsp_requests @ smap_free __lsp_notes @ smap_free __lsp_docs@ smap_free
     0
-    while dup __lsp_doc_uris @ strlist_len < do
-        __lsp_doc_uris @ over strlist_get str_free
-        __lsp_doc_texts @ over da_get dup if strbuf_free else drop end
+    while dup __lsp_doc_uris@ strlist_len < do
+        __lsp_doc_uris@ over strlist_get str_free
+        __lsp_doc_texts@ over da_get dup if strbuf_free else drop end
         1 +
     end
     drop
-    __lsp_doc_uris @ strlist_free __lsp_doc_texts @ da_free __lsp_doc_vers @ da_free
+    __lsp_doc_uris@ strlist_free __lsp_doc_texts@ da_free __lsp_doc_vers@ da_free
     __lsp_in @ strbuf_free
     __lsp_name @ if __lsp_name @ __lsp_name_n @ str_free __lsp_version @ __lsp_version_n @ str_free end
     __lsp_caps @ if __lsp_caps @ json_free end
@@ -827,7 +827,7 @@ end
 word lsp_run
     __lsp_init
     while
-        __lsp_idle @ if __lsp_waiting? not if __lsp_idle @ call end end
+        __lsp_idle@ if __lsp_waiting? not if __lsp_idle@ call end end
         __lsp_wait
         __lsp_read
     do

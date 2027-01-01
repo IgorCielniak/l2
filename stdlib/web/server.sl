@@ -230,11 +230,11 @@ struct HttpExchange
     field data ptr              # the handler's own
 end
 
-global __http_server_now
+global __http_server_now:HttpServer
 
 # The server that runs in this process.
 [*] -> [* | s:HttpServer]
-inline word http_server __http_server_now @ as HttpServer end
+inline word http_server __http_server_now@ end
 
 # What http_refuse throws, with a status added; alone: the client is gone.
 const __HTTP_STOP 18432

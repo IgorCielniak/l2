@@ -470,7 +470,7 @@ end
 # the program goes on), the terminal restored.
 [* | sig:any] -> [*]
 word __tui_on_fatal
-    __tui_crash_word @ if __tui_crash_word @ call dup 0 == if drop ret end end
+    __tui_crash_word@ if __tui_crash_word@ call dup 0 == if drop ret end end
     __tui_leave 128 + exit
 end
 callback void __tui_on_fatal(int sig)
@@ -492,8 +492,8 @@ word __tui_on_stop
 end
 callback void __tui_on_stop(int sig)
 
-global __tui_crash_word         # tui_on_crash's word (0: none)
-global __tui_crashed            # 1 once a fault came (a second one in the word: not run again)
+global __tui_crash_word:ptr(sig:a -> sig:a)  # tui_on_crash's word (0: none)
+global __tui_crashed  # 1 once a fault came (a second one in the word: not run again)
 
 # A fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the terminal restored, the
 # program's tui_on_crash word run first, the signal's default action back; the
@@ -504,8 +504,8 @@ global __tui_crashed            # 1 once a fault came (a second one in the word:
 # terminal.
 [* | sig:any] -> [*]
 word __tui_on_crash
-    __tui_crashed @ not __tui_crash_word @ 0 != and if
-        1 __tui_crashed! __tui_crash_word @ call
+    __tui_crashed @ not __tui_crash_word@ 0 != and if
+        1 __tui_crashed! __tui_crash_word@ call
         0 __tui_crashed!
     end
     __tui_leave
@@ -1078,26 +1078,26 @@ end
 
 const TUI_CLUSTER 0x80000000
 
-global __tui_cl_s           # the clusters' texts (dyn_arr of addresses), or 0
-global __tui_cl_n           # and their lengths
+global __tui_cl_s:List(ptr)  # the clusters' texts (addresses), or 0
+global __tui_cl_n:List(int)  # and their lengths
 
 # The number of the cluster with that text (a new one when it is not in
 # the table); 1 and up.
 [*, addr:ptr | len:int] -> [* | id:any]
 word __tui_cluster_id
-    __tui_cl_s @ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
+    __tui_cl_s@ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
     let s n in
         0
-        while dup __tui_cl_s @ da_len < do
-            __tui_cl_n @ over da_get n == if
-                __tui_cl_s @ over da_get s n memeq if 1 + ret end
+        while dup __tui_cl_s@ da_len < do
+            __tui_cl_n@ over da_get n == if
+                __tui_cl_s@ over da_get s n memeq if 1 + ret end
             end
             1 +
         end
         drop
-        __tui_cl_s @ s n str_copy drop da_push __tui_cl_s!
-        __tui_cl_n @ n da_push __tui_cl_n!
-        __tui_cl_s @ da_len
+        __tui_cl_s@ s n str_copy drop da_push __tui_cl_s!
+        __tui_cl_n@ n da_push __tui_cl_n!
+        __tui_cl_s@ da_len
     end
 end
 
@@ -1105,7 +1105,7 @@ end
 [* | low:int] -> [*, addr:ptr | len:int]
 word __tui_cluster_text
     TUI_CLUSTER 1 - band 1 -
-    __tui_cl_s @ over da_get swap __tui_cl_n @ swap da_get
+    __tui_cl_s@ over da_get swap __tui_cl_n@ swap da_get
 end
 
 # Appends what a cell's low half draws: its code point or its cluster.

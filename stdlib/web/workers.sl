@@ -78,15 +78,15 @@ struct __Master
     field code i64              # the exit code
 end
 
-global __hw_master
+global __hw_master:__Master
 global __hw_user
 global __hw_user_len
-global __hw_ready
-global __hw_own_ready          # the program's HttpServer.ready
-global __hw_line
+global __hw_ready:Fd
+global __hw_own_ready:ptr( -> )  # the program's HttpServer.ready
+global __hw_line:Fd
 
 [*] -> [* | m:__Master]
-inline word __hw __hw_master @ as __Master end
+inline word __hw __hw_master@ end
 
 # The user the workers and this process run as, once the addresses are open.
 # Nothing happens when the program was not started as root.
@@ -138,7 +138,7 @@ end
 # http_tell's text, to the one that watches.  It waits while that one is behind.
 [*, text:ptr | n:int] -> [*]
 word __hw_tell
-    let text n in __hw_line @ as Fd text n async_write_all ignore end
+    let text n in __hw_line@ text n async_write_all ignore end
 end
 
 # Hears what the other workers say.
@@ -147,7 +147,7 @@ word __hw_hear
     HTTP_TELL_MOST halloc let buf in
         defer buf hfree end
         begin
-            __hw_line @ as Fd buf HTTP_TELL_MOST async_read ignore let n in
+            __hw_line@ buf HTTP_TELL_MOST async_read ignore let n in
                 n 0 <= if break end
                 http_server HttpServer.told@ let told in told if buf n told call end end
             end
@@ -159,9 +159,9 @@ end
 [*] -> [*]
 word __hw_tell_ready
     q( __hw_hear ) task_start
-    1 let one in __hw_ready @ as Fd &one 1 syscall.write drop end
-    __hw_ready @ as Fd close ignore
-    __hw_own_ready @ as ptr let own in own if own call end end
+    1 let one in __hw_ready@ &one 1 syscall.write drop end
+    __hw_ready@ close ignore
+    __hw_own_ready@ let own in own if own call end end
 end
 
 # The next number of a text "12 13 ...", and what is behind it.
@@ -204,8 +204,8 @@ word __hw_work
         said 'k' cut_char let file:str in said! file.len if s file __hw_take_shared end end
         said rtrim said!
         said __hw_number drop said!
-        said __hw_number __hw_ready! said!
-        said __hw_number __hw_line! said!
+        said __hw_number as Fd __hw_ready! said!
+        said __hw_number as Fd __hw_line! said!
         said __hw_number as Fd s.passed! said!
         said __hw_number as Fd s.elder! said!
         &__hw_tell s.tell!

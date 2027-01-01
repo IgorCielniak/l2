@@ -147,8 +147,8 @@ struct LiveAct
     field wrongs List(str)      # a field and a text, and so on
 end
 
-global __live_acts              # a da of those that are being answered
-global __live_key               # 32 bytes, 0: not made yet
+global __live_acts:List(LiveAct)  # those that are being answered
+global __live_key                 # 32 bytes, 0: not made yet
 
 # ---- The key -------------------------------------------------------------------
 
@@ -262,16 +262,16 @@ word __live_task sched_current 0 == if 0 as ptr else current_task end end
 # The one this task answers, 0 for none.
 [*] -> [* | a:LiveAct]
 word __live_act
-    __live_acts @ 0 == if 0 as LiveAct ret end
-    __live_acts @ as List(LiveAct) foreach let a in a.task@ __live_task == if a ret end end end
+    __live_acts@ 0 == if 0 as LiveAct ret end
+    __live_acts@ foreach let a in a.task@ __live_task == if a ret end end end
     0 as LiveAct
 end
 
 [* | a:LiveAct] -> [*]
 word _live_act_over
     let a:LiveAct in
-        __live_acts @ da_len for i in
-            __live_acts @ i da_get a == if __live_acts @ i da_remove drop __live_acts! ret end
+        __live_acts@ da_len for i in
+            __live_acts@ i da_get a == if __live_acts@ i da_remove drop __live_acts! ret end
         end
     end
 end
@@ -322,8 +322,8 @@ word _live_begin_act
         end
         a.signed@ drop __LIVE_SIGNED + a.at!
         a _live_get_str a.name! a _live_get_str a.id!
-        __live_acts @ 0 == if 4 da_new __live_acts! end
-        __live_acts @ a da_push __live_acts!
+        __live_acts@ 0 == if 4 da_new __live_acts! end
+        __live_acts@ a da_push __live_acts!
         a
     end
 end

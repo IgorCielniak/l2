@@ -1191,7 +1191,7 @@ end
 # ---------------------------------------------------------------------------
 
 global __slot
-global __body
+global __body:ptr(... -> ...)
 
 # One run in a process of its own: _l2t_child_run's result.
 [*, seed:int, limit:int | quiet:bool] -> [* | how:int]
@@ -1200,7 +1200,7 @@ word __run
         __limit! __seed!
         quiet not __shown!
         __shared @ __LINES_AT memzero
-        __body @ &__begin __slot @ quiet _l2t_child_run
+        __body@ &__begin __slot @ quiet _l2t_child_run
     end
 end
 

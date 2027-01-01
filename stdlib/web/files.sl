@@ -135,14 +135,14 @@ end
 
 struct __HfPacked field bytes str end
 
-global __hf_kept               # a smap: which file, and its __HfPacked
+global __hf_kept:Map(str __HfPacked)  # by which file
 global __hf_size
 
 # What is kept under that name.
 [* | which:str] -> [*, packed:str | there:bool]
 word __hf_kept_as
     let which:str in
-        __hf_kept @ if __hf_kept @ which smap_find if as __HfPacked __HfPacked.bytes@ 1 ret end drop end
+        __hf_kept@ if __hf_kept@ which smap_find if __HfPacked.bytes@ 1 ret end drop end
         "" 0
     end
 end
@@ -153,10 +153,10 @@ end
 word __hf_packed
     let which:str bytes:str in
         which __hf_kept_as if ret end 2drop
-        __hf_kept @ not if 64 smap_new __hf_kept! end
+        __hf_kept@ not if 64 smap_new __hf_kept! end
         __hf_size @ __HF_KEPT_MOST > if
             # (all of it goes: what is used comes back at once)
-            __hf_kept @ as Map(str ptr) foreach let path:str packed in packed hfree end end  __hf_kept @ smap_free 64 smap_new __hf_kept!
+            __hf_kept@ foreach let path:str packed in packed hfree end end  __hf_kept@ smap_free 64 smap_new __hf_kept!
             0 __hf_size!
         end
         bytes gzip let packed:str in
@@ -165,7 +165,7 @@ word __hf_packed
                 p as ptr __HfPacked.size + packed memcpy 2drop
                 packed.len if packed str_free end
                 p as ptr __HfPacked.size + packed.len p.bytes!
-                __hf_kept @ which p as int smap_set drop
+                __hf_kept@ which p smap_set drop
                 __hf_size packed.len which.len + 64 + +!
                 p.bytes@
             end
@@ -481,8 +481,8 @@ const __HF_LOOK_MS 100
 const __HF_FILES 256
 const __HF_SMALL 16384
 
-global __hf_files               # a smap: the folder and the path, and its __HfFile
-global __hf_files_size          # of all bytes that the files have in memory
+global __hf_files:Map(str __HfFile)  # by the folder and the path
+global __hf_files_size               # of all bytes that the files have in memory
 
 [* | f:__HfFile] -> [*]
 word __hf_free
@@ -516,8 +516,8 @@ end
 
 [*] -> [*]
 word __hf_drop_all
-    __hf_files @ as Map(str __HfFile) foreach let path:str file in file __hf_drop end end
-    __hf_files @ smap_clear drop
+    __hf_files@ foreach let path:str file in file __hf_drop end end
+    __hf_files@ smap_clear drop
 end
 
 # The headers of an answer with that mark.
@@ -581,10 +581,10 @@ end
 [*, x:HttpExchange, folder:str | path:str] -> [*, f:__HfFile|0 | err:Err]
 word __hf_file
     let x:HttpExchange folder:str path:str in
-        __hf_files @ not if __HF_FILES smap_new __hf_files! end
+        __hf_files@ not if __HF_FILES smap_new __hf_files! end
         x.memory@ folder.len path.len + 1 + arena_alloc folder.len path.len + 1 + let key:str in
             key.ptr folder memcpy 2drop  key.ptr folder.len + 0 u8!  key.ptr folder.len + 1 + path memcpy 2drop
-            __hf_files @ key smap_find monotonic_ns 1000000 / let f:__HfFile kept now in
+            __hf_files@ key smap_find monotonic_ns 1000000 / let f:__HfFile kept now in
                 kept and-if now f.looked@ - __HF_LOOK_MS < end if f 0 ret end
                 x folder path __hf_file_new let new:__HfFile err in
                     err as int neg is? [ENFILE | EMFILE] if
@@ -596,12 +596,12 @@ word __hf_file
                             new __hf_free  now f.looked!  f 0 ret
                         end
                     end
-                    kept if __hf_files @ key smap_remove drop drop f __hf_drop end
+                    kept if __hf_files@ key smap_remove drop drop f __hf_drop end
                     err ?ret
                     now new.looked!
                     new.main.kind@ 8 != if 1 new.old! new 0 ret end
-                    __hf_files @ smap_len __HF_FILES >= if __hf_drop_all end
-                    __hf_files @ key new smap_set drop
+                    __hf_files@ smap_len __HF_FILES >= if __hf_drop_all end
+                    __hf_files@ key new smap_set drop
                     new 0
                 end
             end

@@ -193,11 +193,11 @@ end
 [* | l:HttpListener] -> [*]
 word _https_start HttpListener.data@ as HttpsData HttpsData.ctx@ _https_tickets end
 
-global __https_words
+global __https_words:HttpTransport
 
 [*] -> [* | t:HttpTransport]
 word __https_transport
-    __https_words @ dup if as HttpTransport ret end drop
+    __https_words@ dup if ret end drop
     HttpTransport.size halloc as HttpTransport let t:HttpTransport in
         t HttpTransport.size memzero
         &__https_open t.open!

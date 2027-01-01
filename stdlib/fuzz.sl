@@ -159,13 +159,13 @@ end
 const _FZ_STACK 65536
 const _FZ_CANARY 0x5ca1ab1e5ca1ab1e
 
-global _fz              # the Fuzz
-global _fz_rax          # where a point's code keeps rax (plugins/fuzz.sl)
-global _fz_sh           # its shared part (the signal handler's)
-sized_global _fz_old 512    # the handlers there were, by signal
+global _fz:Fuzz
+global _fz_rax            # where a point's code keeps rax (plugins/fuzz.sl)
+global _fz_sh:FuzzShared  # its shared part (the signal handler's)
+sized_global _fz_old 512  # the handlers there were, by signal
 
 [*] -> [* | f:Fuzz]
-word _fz_f _fz @ as Fuzz end
+word _fz_f _fz@ end
 
 # ---------------------------------------------------------------------------
 #  What is near the machine

@@ -76,9 +76,9 @@ struct HttpNumbers
     field steps i64 96          # how many took so long (http_step_us)
 end
 
-global __hl_log                 # HttpLog, 0: no file
-global __hl_own                 # this process's HttpNumbers, 0: nothing is counted
-global __hl_before              # the program's own HttpServer.log
+global __hl_log:HttpLog                   # 0: no file
+global __hl_own:HttpNumbers               # this process's, 0: nothing is counted
+global __hl_before:ptr(HttpExchange -> )  # the program's own HttpServer.log
 
 # ---------------------------------------------------------------------------
 #  The file
@@ -211,9 +211,9 @@ end
 word http_numbers
     http_server HttpNumbers.size halloc as HttpNumbers let s:HttpServer all:HttpNumbers in
         all HttpNumbers.size memzero
-        s 0 == or-if __hl_own @ 0 == end if all ret end
+        s 0 == or-if __hl_own@ 0 == end if all ret end
         s.numbers@ if s.board_n@ else 1 end for i in
-            s.numbers@ if s.numbers@ i _HTTP_NUMBERS * + else __hl_own @ as ptr end as HttpNumbers let n:HttpNumbers in
+            s.numbers@ if s.numbers@ i _HTTP_NUMBERS * + else __hl_own@ end as HttpNumbers let n in
                 n.since@ 0 == if continue end
                 all.since@ if all.since@ n.since@ min else n.since@ end all.since!
                 all.longest_ns@ n.longest_ns@ max all.longest_ns!
@@ -267,9 +267,9 @@ end
 [* | x:HttpExchange] -> [*]
 word __hl_answered
     let x:HttpExchange in
-        __hl_own @ as HttpNumbers let n:HttpNumbers in n if n x __hl_count end end
-        __hl_log @ as HttpLog let l:HttpLog in l if l x __hl_line end end
-        __hl_before @ as ptr let own in own if x own call end end
+        __hl_own@ let n in n if n x __hl_count end end
+        __hl_log@ let l in l if l x __hl_line end end
+        __hl_before@ let own in own if x own call end end
     end
 end
 
@@ -299,7 +299,7 @@ end
 [* | s:HttpServer] -> [*]
 word http_count
     let s:HttpServer in
-        __hl_own @ if ret end
+        __hl_own@ if ret end
         HttpNumbers.size _HTTP_NUMBERS > if "HttpNumbers is larger than its room" die end
         HttpNumbers.size halloc as HttpNumbers let n:HttpNumbers in
             n HttpNumbers.size memzero  realtime_ns 1000000000 / n.since!  n __hl_own!
@@ -314,6 +314,6 @@ end
 word __hl_place
     as HttpNumbers let n:HttpNumbers in
         n HttpNumbers.size memzero  realtime_ns 1000000000 / n.since!
-        __hl_own @ as ptr hfree n __hl_own!
+        __hl_own@ hfree n __hl_own!
     end
 end

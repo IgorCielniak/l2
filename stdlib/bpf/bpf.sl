@@ -111,7 +111,7 @@ end
 # How often bpf_at and bpf_add_at found no room, by the map's index.
 bpf-map bpf_lost_counts percpu-array int 64
 
-global __bpf_maps               # the maps that are open
+global __bpf_maps:BpfMap        # the maps that are open
 global __bpf_progs              # the programs: a cell each, the next one's before it
 global __bpf_said               # bpf_error's text, and its length
 global __bpf_said_len
@@ -801,7 +801,7 @@ word bpf_close
         end
     end
     while __bpf_maps@ do
-        __bpf_maps@ as BpfMap let m in
+        __bpf_maps@ let m in
             m BpfMap.ring@ dup if
                 let r in
                     r @ 4096 munmap drop

@@ -905,7 +905,7 @@ global __l2t_fxslot
 global __l2t_childfail
 global __l2t_captures       # the captures around the code that runs: of stdout, and 1000 for each of stderr
 global __l2t_seed
-global __l2t_cur
+global __l2t_cur:L2tCase
 global __l2t_cwd
 global __l2t_cwd_len
 global __l2t_tmp
@@ -1969,8 +1969,8 @@ end
 [*] -> [*]
 word __l2t_casefail
     __l2t_count_failed
-    __l2t_cur @ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
-    ":" __l2t_out __l2t_cur @ L2tCase.line@ __l2t_outi ": " __l2t_out
+    __l2t_cur@ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
+    ":" __l2t_out __l2t_cur@ L2tCase.line@ __l2t_outi ": " __l2t_out
 end
 
 # Adds "N value" or "N values".
@@ -1987,7 +1987,7 @@ word __l2t_case_fails
     depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @ __l2t_dtop 24 +
     let d0 p0 f0 s0 in
         __l2t_push_vals
-        __l2t_cur @ L2tCase.body@ __l2t_call if
+        __l2t_cur@ L2tCase.body@ __l2t_call if
             # (ended early: the case's values are still there)
             depth d0 - for drop end
             # abort-test or skip-test end the test; fail-test fails the case
@@ -2179,14 +2179,14 @@ end
 # seed), then run again with its messages.
 [*] -> [*]
 word __l2t_property
-    __l2t_cur @ L2tCase.arg@ call __l2t_gens!
+    __l2t_cur@ L2tCase.arg@ call __l2t_gens!
     __l2t_gens @ @ __l2t_ngens!
     __l2t_ngens @ 16 * dup halloc __l2t_vals! halloc __l2t_cand!
     RNG_SIZE alloc
-    __l2t_seed @ __l2t_cur @ L2tCase.index@ 1 + -7046029254386353131 * bxor
+    __l2t_seed @ __l2t_cur@ L2tCase.index@ 1 + -7046029254386353131 * bxor
     xs64_init __l2t_rng!
     0 __l2t_tries! 0 __l2t_shrinks!
-    __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end
+    __l2t_cur@ L2tCase.runs@ dup 0 <= if drop 100 end
     let runs in
         1 __l2t_quiet!
         0
@@ -2217,7 +2217,7 @@ wrapping
 
 # How often the running test is to run its body (@runs, 100 without it).
 [*] -> [* | n:int]
-word _l2t_runs __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end end
+word _l2t_runs __l2t_cur@ L2tCase.runs@ dup 0 <= if drop 100 end end
 
 # The run's seed (--seed, or a new one).
 [*] -> [* | seed:int]
@@ -2265,7 +2265,7 @@ word _l2t_child_run
             end
             slot __l2t_slot!
             # (the fixtures have run in the test's process)
-            __l2t_cur @
+            __l2t_cur@
             dup 0 L2tCase.kind! dup 0 L2tCase.arg! dup body L2tCase.body!
             dup 0 L2tCase.be! dup 0 L2tCase.ae!
             setup call
@@ -2316,10 +2316,10 @@ word _l2t_slot_text dup L2T_SLOT_HDR + swap 32 + @ end
 # The test itself: its row's values and its body, or its property.
 [*] -> [*]
 word __l2t_main_body
-    __l2t_cur @ L2tCase.kind@ 1 == if __l2t_property ret end
-    __l2t_cur @ L2tCase.kind@ 2 == if __l2t_cur @ dup L2tCase.body@ swap L2tCase.arg@ call ret end
-    __l2t_cur @ L2tCase.arg@ dup if call else drop end
-    __l2t_cur @ L2tCase.body@ call
+    __l2t_cur@ L2tCase.kind@ 1 == if __l2t_property ret end
+    __l2t_cur@ L2tCase.kind@ 2 == if __l2t_cur@ dup L2tCase.body@ swap L2tCase.arg@ call ret end
+    __l2t_cur@ L2tCase.arg@ dup if call else drop end
+    __l2t_cur@ L2tCase.body@ call
 end
 
 # Runs a test, its fixtures and the stack checks; the result goes to the
@@ -2329,7 +2329,7 @@ word __l2t_exec
     __l2t_cur!
     depth __l2t_rtop __l2t_dtop 16 +
     let d0 r0 s0 in
-        __l2t_cur @ L2tCase.be@ dup if
+        __l2t_cur@ L2tCase.be@ dup if
             __l2t_call if __l2t_slot @ 1 ! ret end
         else drop end
         depth 0
@@ -2365,7 +2365,7 @@ word __l2t_exec
                 drop
             end
         end
-        __l2t_cur @ L2tCase.ae@ dup if __l2t_call drop else drop end
+        __l2t_cur@ L2tCase.ae@ dup if __l2t_call drop else drop end
         depth d0 - dup 0 != if
             __l2t_casefail "after-each changed the data stack by " __l2t_out __l2t_cells "\n" __l2t_out
         else
@@ -2386,7 +2386,7 @@ const L2T_XFAILED 4
 const L2T_XPASSED 5
 const L2T_TODOED 6
 
-global __l2t_cases
+global __l2t_cases:L2tCase
 global __l2t_ncases
 global __l2t_sel
 global __l2t_nsel
@@ -2527,7 +2527,7 @@ end
 [*, prev:a, body:ptr, arg:any, kind:int, name:ptr, name_len:int, suite:ptr, suite_len:int, file:ptr, file_len:int, line:int, flags:int, reason:ptr, reason_len:int, timeout:int, runs:int, be:any, ae:any, ba:any, aa:any | index:int] -> [* | prev:a]
 word __l2t_store
     let prev body arg kind na nl sa sl fa fl line flags ra rl tmo runs be ae ba aa idx in
-        __l2t_cases @ idx L2tCase.size * +
+        __l2t_cases@ idx L2tCase.size * +
         dup na L2tCase.name! dup nl L2tCase.name_len!
         dup sa L2tCase.suite! dup sl L2tCase.suite_len!
         dup fa L2tCase.file! dup fl L2tCase.file_len!
@@ -2585,7 +2585,7 @@ word __l2t_select
     0 __l2t_nsel!
     0 __l2t_only!
     0 while dup __l2t_ncases @ < do
-        dup L2tCase.size * __l2t_cases @ +
+        dup L2tCase.size * __l2t_cases@ +
         dup __l2t_matches if
             dup L2tCase.flags@ L2T_ONLY band if 1 __l2t_only! end
             __l2t_sel @ __l2t_nsel @ 8 * + swap !

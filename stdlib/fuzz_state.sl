@@ -47,8 +47,8 @@ const _FS_MUCH 4            # it leads to more memory than is compared
 const _FS_PAIRS 1024        # blocks compared for one cell
 const _FS_CELLS 0x20000     # cells of blocks compared for one cell
 
-global _fs_ranges           # FsRange each (dyn_arr.sl)
-global _fs_names            # FsName each
+global _fs_ranges:List(FsRange)
+global _fs_names:List(FsName)
 global _fs_all              # how many cells there are
 global _fs_marks            # shared: a byte for each cell
 sized_global _fs_lists 32   # cell and value each
@@ -127,11 +127,11 @@ global _fs_b
 word _fs_range
     let at n in
         n 8 < if ret end
-        _fs_ranges @ 0 == if 4 da_new _fs_ranges! end
+        _fs_ranges@ 0 == if 4 da_new _fs_ranges! end
         FsRange.size halloc as FsRange let r:FsRange in
             at r.at! n 8 / r.cells! _fs_all @ r.first!
             r.cells@ _fs_all+!
-            _fs_ranges @ r da_push _fs_ranges!
+            _fs_ranges@ r da_push _fs_ranges!
         end
     end
 end
@@ -140,10 +140,10 @@ end
 [*, name:str, at:ptr | bytes:int] -> [*]
 word _fs_name
     let a n at size in
-        _fs_names @ 0 == if 64 da_new _fs_names! end
+        _fs_names@ 0 == if 64 da_new _fs_names! end
         FsName.size halloc as FsName let m:FsName in
             a m.name! n m.len! at m.at! size m.size!
-            _fs_names @ m da_push _fs_names!
+            _fs_names@ m da_push _fs_names!
         end
     end
 end
@@ -202,8 +202,8 @@ word _fs_keep
     _fs_marks!
     # (`rand` would take the time for its first number)
     0x5851f42d4c957f2d tls 8 + swap !
-    _fs_ranges @ da_len for i in
-        _fs_ranges @ i da_get let r:FsRange in
+    _fs_ranges@ da_len for i in
+        _fs_ranges@ i da_get let r in
             0 r.cells@ 8 * 3 34 -1 0 mmap r.was!
             r.was@ r.at@ r.cells@ 8 * memcpy 2drop
         end
@@ -224,8 +224,8 @@ word _fs_take
         # (what bw_stdout's buffer has after its last byte is of no use)
         tls TLS_BW_STDOUT + let b in b 16 + @ let n in n 0 >= n 4096 < and if b 48 + n + 4096 n - memzero end end end
         _fs_lists k 8 * + @ let to in
-            _fs_ranges @ da_len for i in
-                _fs_ranges @ i da_get let r:FsRange in r.at@ r.was@ r.cells@ r.first@ to _fs_scan to! end
+            _fs_ranges@ da_len for i in
+                _fs_ranges@ i da_get let r in r.at@ r.was@ r.cells@ r.first@ to _fs_scan to! end
             end
             _fs_counts k 8 * + to _fs_lists k 8 * + @ - 16 / !
         end
@@ -243,8 +243,8 @@ word _fs_note let k i in _fs_lists k 8 * + @ i 16 * + dup @ swap 8 + @ end end
 [* | cell:int] -> [* | r:FsRange]
 word _fs_range_of
     let c in
-        0 _fs_ranges @ da_len for i in
-            drop _fs_ranges @ i da_get
+        0 _fs_ranges@ da_len for i in
+            drop _fs_ranges@ i da_get
             dup as FsRange let r:FsRange in c r.first@ r.cells@ + < if break end end
         end
         as FsRange
@@ -431,8 +431,8 @@ word _fs_add_name
     let sb c in
         c _fs_range_of let r:FsRange in
             r.at@ c r.first@ - 8 * + r.at@ 0 let at low best in
-                _fs_names @ da_len for i in
-                    _fs_names @ i da_get let m:FsName in
+                _fs_names@ da_len for i in
+                    _fs_names@ i da_get let m in
                         m.at@ at <= m.at@ low >= and if m.at@ low! m best! end
                     end
                 end

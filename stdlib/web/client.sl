@@ -527,7 +527,7 @@ end
 # What a request gives whose host is at an address that http_only_to refused.
 const E_HTTP_REACH -1141
 
-global __http_reach
+global __http_reach:ptr(ptr -> bool)
 
 # Asks the word about each address before a request is sent there (its socket address; 0: do
 # not), the same one that is then connected to: what a name leads to cannot change in between.
@@ -547,7 +547,7 @@ word _http_dial
         defer sa hfree end
         url url_host url url_port sa dns_resolve_sa ?ret
         not if DNS_E_NAME fail-ret end
-        __http_reach @ if sa __http_reach @ as ptr __reach_asked not if E_HTTP_REACH fail-ret end end
+        __http_reach@ if sa __http_reach@ __reach_asked not if E_HTTP_REACH fail-ret end end
         sa tcp_connect_sa ?ret
         # (without the limit, a refused option: it only waits longer)
         dup ms sock_set_timeout ignore 0

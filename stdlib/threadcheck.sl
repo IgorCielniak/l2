@@ -120,12 +120,12 @@ global _tc_on                   # the checks run
 global _tc_l1                   # by address >> 24: the memory kept for those 16 MiB
 global __lock
 global __buckets                # the syncs, by address
-global __threads                # the list of threads
+global __threads:__Thread       # the list of threads
 global __count                  # the threads made
 global __tids                   # the thread numbers used
 global __slab                   # room for this file's own data
 global __slab_left
-global __blocks                 # the blocks allocated
+global __blocks:__Block         # the blocks allocated
 global __blocks_cap
 global __blocks_n
 global __io                     # what system calls order threads by
@@ -137,10 +137,10 @@ global __pairs                  # the pairs of places reported
 global __pairs_n
 global __races                  # the races reported, and the other reports
 global __others
-global __fine                   # the memory marked by thread_note_races
+global __fine:__Fine            # the memory marked by thread_note_races
 global __line_n
 global __ended
-global _tc_from                   # before the first thread: the place the stdlib was called at
+global _tc_from                 # before the first thread: the place the stdlib was called at
 sized_global __vfree 256        # free clock arrays by the log of their size
 sized_global __line 8192
 
@@ -529,7 +529,7 @@ word __thread_new
     let by:__Thread t:__Thread tid in
         # the number of a thread that ended, when `by` has heard of its end
         by if
-            __threads @
+            __threads@
             let o:__Thread in
                 while o do
                     o.over@ and-if by.vc@ o.tid@ cell@ o.clock@ >= __tids @ __TIDS 1 - >= or end
@@ -548,7 +548,7 @@ word __thread_new
             __TIDS 8 * __map t.vc!
             __TIDS 8 * __map t.hard!
             __tids @ t.tid! 1 __tids+!
-            __threads @ t.next! t __threads!
+            __threads@ t.next! t __threads!
         end
         by if
             t.vc@ by.vc@ __tids @ __join
@@ -563,7 +563,7 @@ word __thread_new
 end
 
 # Who a thread number was, by clock (numbers are used again).
-global __names
+global __names:__Name
 struct __Name
     field next __Name*
     field tid i64
@@ -577,7 +577,7 @@ word __renamed
     let t:__Thread in
         __Name.size __mem
         let n:__Name in
-            __names @ n.next! t.tid@ n.tid! t.clock@ n.clock! t.name@ n.name! t.start@ n.start!
+            __names@ n.next! t.tid@ n.tid! t.clock@ n.clock! t.name@ n.name! t.start@ n.start!
             n __names!
         end
     end
@@ -587,7 +587,7 @@ end
 [* | key:int] -> [* | n:__Name]
 word __name_of
     dup 10 shr __TIDS 1 - band swap 24 shr
-    __names @
+    __names@
     let tid clock n:__Name in
         while n and-if n.tid@ tid != n.clock@ clock > or end do n.next@ n! end
         n
@@ -601,7 +601,7 @@ word _tc_adopt
     __lock _tls_lock
     0 __thread_new
     let t:__Thread in
-        __threads @
+        __threads@
         let o:__Thread in
             while o do
                 t o != if
@@ -750,7 +750,7 @@ word __slot
     dup 3 shr 0x9E3779B97F4A7C15 * 20 shr
     let a i in
         while 1 do
-            __blocks @ i __blocks_cap @ 1 - band __Block.size * +
+            __blocks@ i __blocks_cap @ 1 - band __Block.size * +
             dup @ is? [0 | a] if ret end drop
             1 i+!
         end
@@ -772,7 +772,7 @@ end
 # (Those freed, of size -1, left out.)
 [*] -> [*]
 word __blocks_grow
-    __blocks @ __blocks_cap @ 0
+    __blocks@ __blocks_cap @ 0
     let old cap live in
         cap for i in old i __Block.size * + __Block.size@ 0 >= if 1 live+! end end
         live 4 * 4096 max __log2 1 swap shl
@@ -792,7 +792,7 @@ end
 # The block at addr, or 0.
 [* | addr:ptr] -> [* | b:__Block]
 word __block_find
-    __blocks @ 0 == if drop 0 ret end
+    __blocks@ 0 == if drop 0 ret end
     __slot dup __Block.at@ over __Block.size@ 0 >= and 0 == if drop 0 end
 end
 
@@ -1228,7 +1228,7 @@ word __block_of
     0 as __Block
     let a best:__Block in
         __blocks_cap @ for i in
-            __blocks @ i __Block.size * +
+            __blocks@ i __Block.size * +
             let b:__Block in
                 b.at@ 0 != b.size@ 0 > and if
                     a b.at@ - dup 0 >= swap b.size@ < and if
@@ -1245,7 +1245,7 @@ end
 [*, addr:ptr | n:int] -> [*]
 word __say_what
     let a n in
-        __threads @
+        __threads@
         let t:__Thread in
             while t do
                 t.handle@ and-if a t.handle@ - dup 0 >= swap t.size@ < and end if
@@ -1474,7 +1474,7 @@ end
 
 [*, addr:ptr | n:int] -> [* | bool]
 word __fine_at?
-    __fine @
+    __fine@
     let a n f:__Fine in
         while f do
             a f.end_@ u< a n + f.at@ u> and if 1 ret end
@@ -1960,7 +1960,7 @@ word _tci_thread_note_races
     let a n in
         __lock _tls_lock
         __Fine.size __mem
-        let f:__Fine in a f.at! a n + f.end_! __fine @ f.next! f __fine! end
+        let f:__Fine in a f.at! a n + f.end_! __fine@ f.next! f __fine! end
         __lock _tls_unlock
     end
 end
@@ -2199,7 +2199,7 @@ word _tci__thread_spawn_flags
             t __thread_new
             let c:__Thread in
                 fn c.fn! arg c.arg! p as int t.tag@ 0xffffffffffff band bor c.start! 0 c.handle!
-                __names @ c.start@ __Name.start!
+                __names@ c.start@ __Name.start!
                 t __tick
                 t __out
                 &_tc_run c ds rs ns fl _thread_spawn_flags

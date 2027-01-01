@@ -251,7 +251,7 @@ end
 const SD_OUT 65536
 const SD_MAP 1048576
 
-global __sd_now
+global __sd_now:Sd
 
 # Where b is in a (-1: nowhere).
 [*, a:ptr, n:int, b:ptr | m:int] -> [* | i:int]
@@ -270,7 +270,7 @@ word __sd_index
 end
 
 [*] -> [* | s:Sd]
-inline word __sd __sd_now @ as Sd end
+inline word __sd __sd_now@ end
 
 [*, a:ptr:rdi, n:int:rsi | to:ptr:rdx] -> [*]
 :asm __sd_put_text {

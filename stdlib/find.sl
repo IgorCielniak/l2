@@ -197,13 +197,13 @@ struct Find
     field show int              # how many are shown
 end
 
-global _find
+global _find:Find
 global _find_in                 # in a word (the signal handler's)
 global _find_ticks              # the timer's, since the word began
 sized_global _find_regs 64
 
 [*] -> [* | f:Find]
-word _find_f _find @ as Find end
+word _find_f _find@ end
 
 # ---------------------------------------------------------------------------
 #  What is near the machine
@@ -1167,13 +1167,13 @@ word _find_check
     end
 end
 
-global _find_odds               # the programs left out: their texts (a string list)
+global _find_odds:List(str)     # the programs left out: their texts
 
 # The program does something else each time.
 [*, f:Find | path:ptr] -> [*]
 word _find_odd
-    _find_odds @ 0 == if strlist_new _find_odds! end
-    _find_program _find_odds @ -rot strlist_push _find_odds!
+    _find_odds@ 0 == if strlist_new _find_odds! end
+    _find_program _find_odds@ -rot strlist_push _find_odds!
 end
 
 # A pass, with as many children as it takes.
@@ -1441,8 +1441,8 @@ end
 #  The words
 # ---------------------------------------------------------------------------
 
-global _find_rows               # the lines about the words, and the addresses (dyn_arr.sl)
-global _find_addrs
+global _find_rows:List(str)     # the lines about the words, and the addresses
+global _find_addrs:List(ptr)
 global _find_files              # the files the program was made of, a line each
 global _find_files_n
 
@@ -1450,15 +1450,15 @@ global _find_files_n
 # effect, the comment, how many words call it, whether it is a basic one; tabs between them.
 [* | s:str] -> [*]
 word find_rows
-    _find_rows @ 0 == if strlist_new _find_rows! end
-    '\n' split_char let l in l strlist_len for i in l i strlist_get dup if let a n in _find_rows @ a n strlist_push _find_rows! end else 2drop end end l strlist_free end
+    _find_rows@ 0 == if strlist_new _find_rows! end
+    '\n' split_char let l in l strlist_len for i in l i strlist_get dup if let a n in _find_rows@ a n strlist_push _find_rows! end else 2drop end end l strlist_free end
 end
 
 # The address of the next of them.
 [* | word:ptr] -> [*]
 word find_addr
-    _find_addrs @ 0 == if 64 da_new _find_addrs! end
-    _find_addrs @ swap da_push _find_addrs!
+    _find_addrs@ 0 == if 64 da_new _find_addrs! end
+    _find_addrs@ swap da_push _find_addrs!
 end
 
 # The files the program was made of, a line each.
@@ -1548,11 +1548,11 @@ end
 [* | f:Find] -> [*]
 word _find_words
     0 let f:Find most in
-        _find_rows @ 0 == if ret end
-        _find_rows @ strlist_len for i in
-            _find_rows @ i strlist_get '\t' split_char let c in
+        _find_rows@ 0 == if ret end
+        _find_rows@ strlist_len for i in
+            _find_rows@ i strlist_get '\t' split_char let c in
                 f _FD_WORD _find_step_new let s:FindStep in
-                    _find_addrs @ i da_get s.addr!
+                    _find_addrs@ i da_get s.addr!
                     c 0 strlist_get s.name_len! s.name! c 1 strlist_get s.takes_len! s.takes!
                     c 2 strlist_get s.leaves_len! s.leaves! c 3 strlist_get s.module_len! s.module!
                     c 4 strlist_get s.effect_len! s.effect! c 5 strlist_get s.about_len! s.about!
@@ -2043,10 +2043,10 @@ end
 # The programs that were left out.
 [*] -> [*]
 word _find_say_odd
-    _find_odds @ 0 == if ret end
+    _find_odds@ 0 == if ret end
     "(left out, as what they leave changes with the memory they run in: " ewrite_buf
-    _find_odds @ strlist_len 5 min for i in i if ", " ewrite_buf end _find_odds @ i strlist_get ewrite_buf end
-    _find_odds @ strlist_len 5 > if " ..." ewrite_buf end
+    _find_odds@ strlist_len 5 min for i in i if ", " ewrite_buf end _find_odds@ i strlist_get ewrite_buf end
+    _find_odds@ strlist_len 5 > if " ..." ewrite_buf end
     ")\n" ewrite_buf
 end
 
@@ -2145,9 +2145,9 @@ end
 # A line for each word that is tried: its name, effect and module.
 [*] -> [*]
 word _find_tried
-    _find_rows @ 0 == if ret end
-    _find_rows @ strlist_len for i in
-        _find_rows @ i strlist_get '\t' split_char let c in
+    _find_rows@ 0 == if ret end
+    _find_rows@ strlist_len for i in
+        _find_rows@ i strlist_get '\t' split_char let c in
             c 0 strlist_get write_buf "  " write_buf c 4 strlist_get write_buf "  " write_buf c 3 strlist_get puts
             c strlist_free
         end
@@ -2205,7 +2205,7 @@ word find_main
         f _find_show let shown in
             _find_say_odd
             shown 0 == if
-                "nothing does that: " ewrite_buf _find_rows @ strlist_len int>str ewrite_buf " words were tried, " ewrite_buf
+                "nothing does that: " ewrite_buf _find_rows@ strlist_len int>str ewrite_buf " words were tried, " ewrite_buf
                 f.sh@ FindShared.tries@ int>str ewrite_buf " times\n" ewrite_buf 1 ret
             end
             shown f.show@ >= f.examples@ 1 == and f.told@ not and if "(more examples leave fewer: 3 4 -> 7 ; 5 5 -> 10)\n" ewrite_buf end

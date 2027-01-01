@@ -238,7 +238,7 @@ end
 [*] -> [* | ms:int]
 word __h3_ms monotonic_ns 1000000 / end
 
-global __h3_transport         # an HttpTransport
+global __h3_transport:HttpTransport
 global __h3_hearing           # there is a task for what another process sends
 
 # ---------------------------------------------------------------------------
@@ -1515,7 +1515,7 @@ end
 word __h3_go_on
     http_server HttpServer.listeners@ let l:HttpListener in
         while l do
-            l.transport@ __h3_transport @ == if
+            l.transport@ __h3_transport@ == if
                 l.data@ as Http3 let e:Http3 in e.reader@ e.ssl@ 0 == or not if e __h3_begin_reading end end
             end
             l.next@ l!
@@ -1528,7 +1528,7 @@ end
 word __h3_at
     http_server HttpServer.listeners@ let place l:HttpListener in
         while l place 0 > and do l.next@ l! -1 place+! end
-        l 0 != and-if l.transport@ __h3_transport @ == end if l.data@ else 0 end as Http3
+        l 0 != and-if l.transport@ __h3_transport@ == end if l.data@ else 0 end as Http3
     end
 end
 
@@ -1674,7 +1674,7 @@ word __h3_beside
         l over HttpListener.size memcpy 2drop
         e Http3.size memzero
         e l.data!  l e.listener!  over e.over!
-        __h3_transport @ as HttpTransport l.transport!
+        __h3_transport@ l.transport!
         l over.next!
     end
 end

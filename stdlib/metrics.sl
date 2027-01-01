@@ -99,12 +99,12 @@ const __STEPS 16                # a power of two's
 const __BUCKETS 960
 const METRIC_HISTOGRAM_BYTES 7688
 
-global __lock                   # a mutex: over all the names and the list of blocks
-global __first                  # the metrics, in the order they were made
-global __last
-global __names                  # name{labels} -> its __Metric
-global __blocks                 # the threads' blocks
-global __used                   # how much of each is given to metrics
+global __lock                     # a mutex: over all the names and the list of blocks
+global __first:__Metric           # the metrics, in the order they were made
+global __last:__Metric
+global __names:Map(str __Metric)  # by name{labels}
+global __blocks:__Block           # the threads' blocks
+global __used                     # how much of each is given to metrics
 
 # ---------------------------------------------------------------------------
 #  Counting
@@ -137,7 +137,7 @@ word __cells __mine dup if ret end drop __block_new end
 word __block_new
     __lock mutex_lock
     defer __lock mutex_unlock end
-    thread_self_id __blocks @ as __Block
+    thread_self_id __blocks@
     let me b:__Block in
         while b and-if b.owner@ me __ended? not end do b.next@ b! end
         b not if
@@ -145,7 +145,7 @@ word __block_new
             dup 0 < if "error: metrics: no memory for a thread's counts" eputs 1 exit_process end
             as __Block b!
             b __ROOM "each thread counts in cells of its own, a reader may miss the last ones" thread_note_races
-            __blocks @ as __Block b.next!
+            __blocks@ b.next!
             b __blocks!
         end
         me b.owner!
@@ -277,10 +277,10 @@ word __new
         name 1 __name? not if name "is no name for a metric: letters, digits, _ and :" __wrong end
         __lock mutex_lock
         defer __lock mutex_unlock end
-        __names @ 0 == if 32 smap_new __names! end
-        __names @ name smap_find
+        __names@ 0 == if 32 smap_new __names! end
+        __names@ name smap_find
         if
-            as __Metric let m:__Metric in
+            let m in
                 m.kind@ kind != if name "is a metric of another kind already" __wrong end
                 m ret
             end
@@ -291,9 +291,9 @@ word __new
             name str_copy m.name_len! m.name!
             help str_copy m.help_len! m.help!
             # (published whole: others read the list without the lock)
-            __last @ if __last @ as __Metric __Metric.next.addr else __first end m atomic_store
+            __last@ if __last@ __Metric.next.addr else __first end m atomic_store
             m __last!
-            __names @ name m smap_set __names!
+            __names@ name m smap_set __names!
             m
         end
     end
@@ -361,7 +361,7 @@ word __with
             __lock mutex_lock
             defer __lock mutex_unlock end
             m.step.addr 1 atomic_store
-            __names @ sb strbuf_str smap_find if as __Metric ret end drop
+            __names@ sb strbuf_str smap_find if ret end drop
             m.kind@ m.unit@ __make
             # (no room: counted where there is)
             dup 0 == if drop m ret end
@@ -371,7 +371,7 @@ word __with
                 sb strbuf_str start - swap start + swap str_copy n.labels_len! n.labels!
                 f.last@ if f.last@ __Metric.next.addr else f.first.addr end n atomic_store
                 n f.last!
-                __names @ sb strbuf_str n smap_set __names!
+                __names@ sb strbuf_str n smap_set __names!
                 n
             end
         end
@@ -393,7 +393,7 @@ word histogram_with __with as Histogram end
 # other thread counts any more.  (Their Counters and so on are then none.)
 [*] -> [*]
 word metrics_free
-    __first @ as __Metric
+    __first@
     let m:__Metric in
         while m do
             m.first@
@@ -402,8 +402,8 @@ word metrics_free
         end
     end
     0 __first! 0 __last! 0 __used!
-    __names @ if __names @ smap_free 0 __names! end
-    __blocks @ as __Block
+    __names@ if __names@ smap_free 0 __names! end
+    __blocks@
     let b:__Block in while b do b b.next@ b! __ROOM syscall.munmap drop end end
     0 __blocks!
     tls __CELL + 0 !
@@ -426,7 +426,7 @@ end
 [* | at:int] -> [* | n:int]
 word __sum
     __lock mutex_lock
-    0 __blocks @ as __Block
+    0 __blocks@
     let at n b:__Block in
         while b do b at + atomic_load n+! b.next@ b! end
         __lock mutex_unlock
@@ -448,7 +448,7 @@ word __copy
     0 rot as __Metric let to count h:__Metric in
         to __BUCKETS 8 * memzero
         __lock mutex_lock
-        __blocks @ as __Block
+        __blocks@
         let b:__Block in
             while b do
                 b h.at@ + 8 +

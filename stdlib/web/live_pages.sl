@@ -121,13 +121,13 @@ struct __Change
     field at int            # monotonic ms
 end
 
-global __live_listeners     # a da of them
-global __live_changes       # the last changes, a ring
-global __live_changes_n     # how many there were
-global __live_since         # what changed before this is not known (monotonic ms; 0: not begun)
-global __live_rights        # live_may!'s
+global __live_listeners:List(__Listener)
+global __live_changes:__Change  # the last changes, a ring
+global __live_changes_n         # how many there were
+global __live_since             # what changed before this is not known (monotonic ms; 0: not begun)
+global __live_rights:__Rights   # live_may!'s
 global __live_version
-global __live_at            # what comes before /live.js and /live (NUL-terminated, 0: nothing)
+global __live_at                # what comes before /live.js and /live (NUL-terminated, 0: nothing)
 
 [*] -> [* | ms:int]
 word __live_now monotonic_ns 1000000 / end
@@ -190,13 +190,13 @@ end
 word __live_told
     ' ' str_cut drop let at:str name:str in
         at parse_int drop let ms in
-            __live_changes @ __live_changes_n @ __LIVE_KEPT % __Change.size * + as __Change let c:__Change in
+            __live_changes@ __live_changes_n @ __LIVE_KEPT % __Change.size * + as __Change let c:__Change in
                 # (what is thrown away is not known any more)
                 c.at@ if c.at@ __live_since! c.name@ str_free end
                 name str_copy c.name! ms c.at!
             end
             1 __live_changes_n+!
-            __live_listeners @ as List(__Listener) foreach let l in
+            __live_listeners@ foreach let l in
                 l name __live_waits? if l name ms __live_say l.x@ http_wake end
             end end
         end
@@ -227,7 +227,7 @@ word __live_catch_up
         __live_changes_n @ let n in
             n __LIVE_KEPT min let k in k for i in
                 # (the oldest first)
-                __live_changes @ n k - i + __LIVE_KEPT % __Change.size * + as __Change let c:__Change in
+                __live_changes@ n k - i + __LIVE_KEPT % __Change.size * + as __Change let c:__Change in
                     # (in the same millisecond: rather once too often)
                     c.at@ since >= and-if l c.name@ __live_waits? end if l c.name@ c.at@ __live_say end
                 end
@@ -241,8 +241,8 @@ end
 [* | l:__Listener] -> [*]
 word __live_leave
     let l:__Listener in
-        __live_listeners @ da_len for i in
-            __live_listeners @ i da_get l == if __live_listeners @ i da_remove drop __live_listeners! break end
+        __live_listeners@ da_len for i in
+            __live_listeners@ i da_get l == if __live_listeners@ i da_remove drop __live_listeners! break end
         end
         l.names@ str_free l.out@ strbuf_free l hfree
     end
@@ -250,7 +250,7 @@ end
 
 [*, x:HttpExchange | name:str] -> [* | bool]
 word __live_allowed?
-    __live_rights @ as __Rights let r:__Rights in r if r.may@ call else 2drop drop 1 end end
+    __live_rights@ let r in r if r.may@ call else 2drop drop 1 end end
 end
 
 # The names asked for that may be heard, between blanks.
@@ -284,7 +284,7 @@ word live-events
         __Listener.size halloc as __Listener let names:str since l:__Listener in
             x l.x! names l.names! 256 strbuf_new l.out! 0 l.all!
             defer l __live_leave end
-            __live_listeners @ l da_push __live_listeners!
+            __live_listeners@ l da_push __live_listeners!
             x "text/event-stream" resp_type
             x "Cache-Control" "no-store" resp_header
             x "X-Accel-Buffering" "no" resp_header

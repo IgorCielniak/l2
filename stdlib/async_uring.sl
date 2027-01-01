@@ -110,7 +110,7 @@ const __AU_NOBODY 1             # cancelling, an entry taken back
 const __AU_LOOP 0               # the poll of ev_sched_run's loop
 
 global __au_off                 # async_uring_off
-global __au_spare               # a ring of the main thread's, kept for its next scheduler
+global __au_spare:__Ring        # a ring of the main thread's, kept for its next scheduler
 
 # Why the thread's last ring could not be had.
 [*] -> [* | cell:ptr]
@@ -134,7 +134,7 @@ end
 word __au_ring_new
     # (the main thread's alone: no other looks at it)
     __au_main_thread? if
-        __au_spare @ 0 __au_spare!
+        __au_spare@ 0 __au_spare!
         let r:__Ring in
             r if
                 r.ring@ uring_live? if r ret end
@@ -161,7 +161,7 @@ word __au_ring_over
     let r:__Ring in
         # (making one takes longer than a small task-group)
         r.out@ 0 == __au_main_thread? and if
-            __au_spare @ 0 == r.ring@ uring_live? and if
+            __au_spare@ 0 == r.ring@ uring_live? and if
                 # (MADV_DONTNEED: all zeros again)
                 r.fds@ __AU_FDS 4 * 4 syscall.madvise drop
                 r __au_spare!
@@ -177,7 +177,7 @@ end
 # may be taking it).
 [*] -> [*]
 word hshutdown
-    __au_spare @ 0 != and-if __au_main_thread? end if __au_spare @ 0 __au_spare! __au_ring_free end
+    __au_spare@ 0 != and-if __au_main_thread? end if __au_spare@ 0 __au_spare! __au_ring_free end
     _au_plain_hshutdown
 end
 

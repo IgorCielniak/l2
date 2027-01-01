@@ -41,11 +41,11 @@ struct __Huffman
     field limit i64 32          # and the first code after them, as if it had 32 bits
 end
 
-global __huffman_made
+global __huffman_made:__Huffman
 
 [*] -> [* | h:__Huffman]
 word __huffman
-    __huffman_made @ dup if as __Huffman ret end drop
+    __huffman_made@ dup if ret end drop
     __Huffman.size halloc as __Huffman 0 0 let h:__Huffman code n in
         32 for bits in
             bits code h.first![]

@@ -90,7 +90,7 @@ const __FL_ENTRY 304
 
 # Called about every 4 MB of a long pass with what is done and what there is
 # at most: 1 to stop it.
-global __fl_wait
+global __fl_wait:ptr(done:int total:int -> stop:bool)
 
 # The word (its address: &NAME, 0 for none) long passes call now and then,
 # with the bytes done and the bytes there are at most: 1 stops them, and the
@@ -101,8 +101,8 @@ word fl_on_wait __fl_wait! end
 # Whether to stop, asked of fl_on_wait's word.
 [*, done:int | total:int] -> [* | stop:bool]
 word fl_wait
-    __fl_wait @ 0 == if 2drop 0 ret end
-    __fl_wait @ call
+    __fl_wait@ 0 == if 2drop 0 ret end
+    __fl_wait@ call
 end
 
 # The newlines in the bytes (16 at a time).

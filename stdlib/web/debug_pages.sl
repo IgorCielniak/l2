@@ -59,16 +59,16 @@ struct __WdFile
     field waits bool            # its text is another one, and not in the program yet
 end
 
-global __wd_files               # a da of them
-global __wd_dirs                # the directories watched, a strlist
-global __wd_watch               # their inotify descriptor
-global __wd_listeners           # a da of the exchanges that listen
-global __wd_start               # tells this start of the program from another
-global __wd_version             # how many times something was taken in
-global __wd_whole               # the browsers load the whole page again
-global __wd_busy                # it is being built
-global __wd_error               # what is wrong (a strbuf)
-global __wd_exe                 # the program's file (a C string)
+global __wd_files:List(__WdFile)
+global __wd_dirs:List(str)                # the directories watched
+global __wd_watch:Fd                      # their inotify descriptor
+global __wd_listeners:List(HttpExchange)  # the exchanges that listen
+global __wd_start                         # tells this start of the program from another
+global __wd_version                       # how many times something was taken in
+global __wd_whole                         # the browsers load the whole page again
+global __wd_busy                          # it is being built
+global __wd_error                         # what is wrong (a strbuf)
+global __wd_exe                           # the program's file (a C string)
 
 # ---- What was built in ---------------------------------------------------------------------
 
@@ -86,7 +86,7 @@ extern l2_live_info
 [* | path:str] -> [* | f:__WdFile|0]
 word __wd_file
     let path:str in
-        __wd_files @ as List(__WdFile) foreach let f in f.path@ path streq if f ret end end end
+        __wd_files@ foreach let f in f.path@ path streq if f ret end end end
         0 as __WdFile
     end
 end
@@ -118,9 +118,9 @@ end
 [* | dir:str] -> [*]
 word __wd_watched
     let dir:str in
-        __wd_dirs @ as List(str) dir strlist_contains? if ret end
-        __wd_dirs @ as List(str) dir strlist_push __wd_dirs!
-        __wd_watch @ as Fd dir IN_CLOSE_WRITE IN_MOVED_TO bor inotify_add ignore drop
+        __wd_dirs@ dir strlist_contains? if ret end
+        __wd_dirs@ dir strlist_push __wd_dirs!
+        __wd_watch@ dir IN_CLOSE_WRITE IN_MOVED_TO bor inotify_add ignore drop
     end
 end
 
@@ -129,7 +129,7 @@ end
 word __wd_add
     __WdFile.size halloc as __WdFile let path:str crc user:__WdFile f:__WdFile in
         path str_copy f.path! crc f.crc! user f.user! 0 f.waits!
-        __wd_files @ f da_push __wd_files!
+        __wd_files@ f da_push __wd_files!
         path path_dir __wd_watched
         f
     end
@@ -170,7 +170,7 @@ end
 # ---- What the browsers hear ------------------------------------------------------------------
 
 [*] -> [*]
-word __wd_tell __wd_listeners @ as List(HttpExchange) foreach let x in x http_wake end end end
+word __wd_tell __wd_listeners@ foreach let x in x http_wake end end end
 
 # What is wrong, for the pages and the terminal ("": nothing).
 [* | text:str] -> [*]
@@ -201,10 +201,10 @@ end
 [* | x:HttpExchange] -> [*]
 word __wd_listen
     let x:HttpExchange in
-        __wd_listeners @ x da_push __wd_listeners!
+        __wd_listeners@ x da_push __wd_listeners!
         defer
-            __wd_listeners @ da_len for i in
-                __wd_listeners @ i da_get x == if __wd_listeners @ i da_remove drop __wd_listeners! break end
+            __wd_listeners@ da_len for i in
+                __wd_listeners@ i da_get x == if __wd_listeners@ i da_remove drop __wd_listeners! break end
             end
         end
         x "text/event-stream" resp_type
@@ -334,8 +334,8 @@ end
 word __wd_look
     0 let any in
         # (what a file names comes to the end of the list meanwhile)
-        __wd_files @ da_len for i in
-            __wd_files @ i da_get as __WdFile let f:__WdFile in
+        __wd_files@ da_len for i in
+            __wd_files@ i da_get let f in
                 f.path@ __wd_crc let crc in
                     crc -1 != crc f.crc@ != and if
                         1 any!
@@ -356,7 +356,7 @@ end
 # may be in the next.
 [*] -> [*]
 word __wd_take_all
-    __wd_files @ as List(__WdFile) 1024 strbuf_new 0 0 let files:List(__WdFile) sb some unfit in
+    __wd_files@ 1024 strbuf_new 0 0 let files:List(__WdFile) sb some unfit in
         defer sb strbuf_free end
         begin
             0 0 let taken left in
@@ -406,9 +406,9 @@ word __wd_task
         getpid as int "<begin>" 1 "" live_connect let fd err in err 0 == if fd __wd_all str_free end end
         begin
             __wd_look if __wd_take_all end
-            __wd_watch @ as Fd await_readable
+            __wd_watch@ await_readable
             __WD_QUIET_MS async_sleep_ms
-            while __wd_watch @ as Fd room 4096 inotify_read ignore 0 > do end
+            while __wd_watch@ room 4096 inotify_read ignore 0 > do end
         again
     end
 end
@@ -419,7 +419,7 @@ word web_debug_begin
     __wd_start @ if ret end
     realtime_ns 1000000 / __wd_start!
     32 da_new __wd_files! 8 da_new __wd_listeners! strlist_new __wd_dirs! 256 strbuf_new __wd_error!
-    inotify_new ?fail "web: no watch for the files" as int __wd_watch!
+    inotify_new ?fail "web: no watch for the files" __wd_watch!
     "/proc/self/exe" realpath ignore drop __wd_exe!
     # the files of the table: a path and a text each, after five shorter tables
     __wd_info 8 + 5 for dup @ 16 * + 8 + end let at in
@@ -432,8 +432,8 @@ word web_debug_begin
         end
     end
     # (and what they name beside them, once all are known)
-    __wd_files @ da_len for i in
-        __wd_files @ i da_get as __WdFile let f:__WdFile in
+    __wd_files@ da_len for i in
+        __wd_files@ i da_get let f in
             f.path@ file_read ignore let text:str in text.ptr if f text __wd_named text str_free end end
         end
     end

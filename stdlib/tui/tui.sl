@@ -4,7 +4,7 @@
 # one-line text input, tabs, bars of key hints, boxes, popups, a
 # completion menu)
 #
-#   import ../stdlib/tui/tui.sl                     # (from tools/; stdlib/tui/tui.sl)
+#   import tui/tui.sl
 #
 #   tui_init not if "not a terminal" die end  # raw mode, alternate screen
 #   tui_term_size tui_screen_new              # scr: a screen that size
@@ -1855,7 +1855,7 @@ end
 # A list widget is a selection in count items and the first one shown;
 # the program draws the items (tui_list_draw calls a word for each row):
 #
-#   #draw-item [*, scr:any, row:int, col:int, width:int, index:int | selected:any] -> [*]
+#   [*, scr:any, row:int, col:int, width:int, index:int | selected:any] -> [*]
 #   word draw-item
 #       if TUI_REVERSE else 0 end
 #       let scr r c w i a in scr r c i item-name a w tui_put_pad end

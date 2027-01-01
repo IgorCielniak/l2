@@ -1,12 +1,12 @@
 # sqlite/write - SQLite database files (version 3), written without SQLite's
 # library; sqlite.sl reads them, and comes with this file
 #
-#   import write.sl
+#   import sqlite/write.sl
 #
 #   "log.db" sq_create let db:Sqlite in          # the file, made when it is not there
 #       defer db sq_close end
 #       db "CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, time INT, cpu REAL)" sq_define drop
-#       db "log" sq-insert time:int cpu:float in now load end drop       # one row
+#       db "log" sq-insert time:int cpu:float in realtime drop 0.5 end drop    # one row
 #       db sq-transaction                                                # many as one
 #           1000 for i in db "log" sq-insert time:int in i end drop end
 #       end

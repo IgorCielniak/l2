@@ -1,7 +1,7 @@
 # tui/table - a table for tui.sl's programs: columns with titles, sorted and
 # filtered, with a selection, scrolled both ways
 #
-#   import table.sl                  # (it imports tui.sl)
+#   import tui/table.sl                  # (it imports tui.sl)
 #
 # The rows stay with the program: the table asks for the text of a cell when
 # it draws the cell, so 100,000 rows cost nothing until they are shown.  Rows

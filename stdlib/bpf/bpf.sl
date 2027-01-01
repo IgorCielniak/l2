@@ -1,18 +1,18 @@
 # bpf/bpf - small programs that the kernel runs, written in L2
 #
-#   import bpf.sl
+#   import bpf/bpf.sl
 #
 #   bpf-license "GPL"
 #   bpf-map calls hash u32 int 4096        # a table: name, kind, key, value, entries
 #
-#   #on_call [* | ctx:ptr] -> [* | n:int]
+#   [* | ctx:ptr] -> [* | n:int]
 #   word on_call
 #       drop
 #       bpf_pid let pid in 1 &pid calls bpf_add_at end
 #       0
 #   end bpf-program "tracepoint/raw_syscalls/sys_enter"
 #
-#   #show [*, key:ptr | value:ptr] -> [*]
+#   [*, key:ptr | value:ptr] -> [*]
 #   word show let key value in key u32@ value @ "%d made %d calls" sprintf 2dup puts str_free end end
 #
 #   word main

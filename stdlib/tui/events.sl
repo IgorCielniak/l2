@@ -1,9 +1,9 @@
 # tui/events - a tui.sl program's keys and resizes from an evloop.sl loop
 #
-#   ev_new
+#   ev_new ignore
 #   tui_init drop  tui_term_size tui_screen_new
 #   let loop scr in
-#       loop q( loop scr | on-key ) tui_ev_attach     # te
+#       loop q( loop scr | loop scr on-key ) tui_ev_attach   # te; on-key: [*, key, loop | scr]
 #       ... (timers, descriptors, children on the same loop)
 #       loop ev_run
 #       tui_ev_detach  scr tui_screen_free  tui_end  loop ev_free

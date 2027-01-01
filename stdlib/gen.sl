@@ -6,7 +6,8 @@
 # scheduler, and one may drive another.
 #
 # Usage:
-#   word count_to            # [* | n:int] -> [*]: yields 1 .. n
+#   [* | n:int] -> [*]
+#   word count_to            # yields 1 .. n
 #       1 swap for dup gen_yield 1 + end drop
 #   end
 #

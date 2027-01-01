@@ -1,7 +1,8 @@
 # fault.sl: a stack overflow a program can handle.
 #
 #   import fault.sl
-#   word on-fault                 # [* | sig:any] -> [*]: save what can be saved
+#   [* | sig:int] -> [*]
+#   word on-fault                 # save what can be saved
 #       drop fault_stack ewrite_buf ecr 1 exit
 #   end
 #   callback void on-fault(int sig)

@@ -1,7 +1,7 @@
 # sqlite/sqlite - SQLite database files (version 3), read without SQLite's library;
 # sqlite/write.sl writes them
 #
-#   import sqlite.sl
+#   import sqlite/sqlite.sl
 #
 #   "shop.db" sq_open let db:Sqlite in
 #       defer db sq_close end

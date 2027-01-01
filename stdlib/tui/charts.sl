@@ -1,6 +1,6 @@
 # tui/charts - charts (chart.sl) and other coloured text on a tui.sl screen
 #
-#   import charts.sl
+#   import tui/charts.sl
 #
 #   chart_new let c:Chart in
 #       c "load" vals n chart_series

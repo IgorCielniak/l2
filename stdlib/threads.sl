@@ -1,6 +1,7 @@
 # threads - OS threads, mutexes, condition variables, semaphores and atomics
 #
-#   word square dup * end           # [* | arg:any] -> [* | result:any]
+#   [* | arg:int] -> [* | result:int]
+#   word square dup * end           # what it leaves is the thread's result
 #   &square 7 thread_spawn          # a handle, and an error when there is none
 #   dup thread_join puti cr         # 49: what the word left on its stack
 #   thread_free

@@ -1,7 +1,7 @@
 # sqlite/tables - the tables of a SQLite file made from structs, and queries that
 # are checked while the program is compiled
 #
-#   import tables.sl
+#   import sqlite/tables.sl
 #
 #   type UserId int
 #   type RepoId int

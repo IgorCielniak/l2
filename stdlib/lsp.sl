@@ -1,9 +1,9 @@
 # lsp.sl: language servers in L2 (the Language Server Protocol, JSON-RPC
 # over stdin and stdout)
 #
-#   import ../stdlib/lsp.sl
+#   import lsp.sl
 #
-#   #hover [* | params:any] -> [* | result:any]
+#   [* | params:any] -> [* | result:any]
 #   word hover
 #       dup lsp_param_uri lsp_doc not if 2drop drop 0 ret end ...
 #       "some text" json_new_str ...    # the result: a JSON node (json.sl), or 0 for null

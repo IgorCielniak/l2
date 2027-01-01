@@ -3,7 +3,7 @@
 #
 #   import plugins/registry.sl
 #
-#   #cmd-build [* | args:any] -> [* | code:any]
+#   [* | args:any] -> [* | code:any]
 #   word cmd-build ... end command "build" "compile a program"
 #   word cmd-remove ... end command "remove" command "rm"
 #

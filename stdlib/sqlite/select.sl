@@ -1,6 +1,6 @@
 # sqlite/select - SELECT on a SQLite database file, without SQLite's library
 #
-#   import select.sl
+#   import sqlite/select.sl
 #
 #   "shop.db" sq_open let db:Sqlite in
 #       db "SELECT name, count(*) FROM users GROUP BY name" sq_select let q:SqSelect in

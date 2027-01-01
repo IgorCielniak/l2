@@ -18,28 +18,34 @@ import fs.sl
 import fmt.sl
 import errno.sl
 import except.sl
+import lang/during.sl
+import lang/fill.sl
 import lang/gvars.sl
 
 const E_SYNTAX 1
 const E_DEEP 2
 const MAX_DEPTH 8
 
+# Where the program reads, for messages.
+struct Place
+  field file str
+  field line int
+end
+
 global depth-now        # how many files are open, one including the next
-global file             # the file being read, and the line: for messages
-global file-len
-global line-no
+global place            # the Place being read
 
 # Throws an error with the code and the message, after the file and the line.
-[*, code:int, addr:ptr | len:int] -> [*]
+[*, code:int | why:str] -> [*]
 word fail
-  let code why:str in
-    code file @ file-len @ line-no @ why "%s:%d: %s" sprintf err_new throw
+  place@ as Place let code why:str at in
+    code at.file@ at.line@ why "%s:%d: %s" sprintf err_new throw
   end
 end
 noreturn
 
 # The file's text (a new string).
-[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
+[* | path:str] -> [* | own text:str]
 word text-of
   let path:str in
     path file_read
@@ -51,7 +57,7 @@ word text-of
 end
 
 # One `key = value` line, printed.
-[*, addr:ptr | len:int] -> [*]
+[* | line:str] -> [*]
 word setting
   '=' str_cut not if E_SYNTAX "expected key = value" fail end
   let key:str value:str in
@@ -61,39 +67,34 @@ word setting
 end
 
 # Prints the settings of the file and of the ones it includes.
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word load
-  depth-now @ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
-  file @ file-len @ line-no @
-  let path:str old:str old_line in
-    1 depth-now+!
-    defer -1 depth-now+! old file-len! file! old_line line-no! end
-    path text-of
-    let text:str in
+  depth-now@ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
+  let path:str in
+    path text-of let text:str in
       defer text str_free end
-      path file-len! file!
-      0 line-no!
-      text lines
-      let ls in
-        defer ls strlist_free end
-        ls foreach
-          1 line-no+!
-          trim load-line
-        end
+      text lines Place.size halloc Place{ file: path  line: 0 } let ls here in
+        defer ls strlist_free here hfree end
+        depth-now@ 1 + depth-now during here place during
+          ls foreach
+            1 here.line+!
+            trim load-line
+          end
+        end end
       end
     end
   end
 end
 
 # One line of the file, white space around it removed.
-[*, addr:ptr | len:int] -> [*]
+[* | line:str] -> [*]
 word load-line
   let line:str in
     line.len 0 == if ret end
     line "#" starts_with? if ret end
     line "include " strip_prefix if
       # (the name is relative to the file's directory)
-      trim file @ file-len @ path_dir 2swap path_from
+      trim place@ Place.file@ path_dir 2swap path_from
       let other:str in
         defer other str_free end
         other load
@@ -105,12 +106,12 @@ word load-line
 end
 
 # Loads the file: 0 when it failed, the error reported.
-[*, path:ptr | path_len:int] -> [* | bool]
+[* | path:str] -> [* | bool]
 word load-ok?
   let path:str in
     try
       path load 1
-    catch                       # [* | err]
+    catch
       let err in
         err err_msg 2dup eputs str_free
         err err_free

@@ -201,7 +201,7 @@ end
 
 Your own words have all of this too: it is enough that their effect ends with `err:Err`.
 
-The compiler does not see an error that you gave a name and never looked at. So write the
+An error that you gave a name with `let` and never looked at is a warning too. So write the
 `err if`, the `?ret` or the `ignore` at once, before the code for the good case.
 
 ## A result that may be missing
@@ -246,7 +246,8 @@ warning[warning-maybe]: `find-byte` may leave 0 (nothing found) here: test it be
 [info] built value
 ```
 
-The program would read at the address 1 and crash. A test makes it right, and the warning goes away:
+The program would read at the address 1 and crash. A test makes it right, and the warning goes
+away:
 
 ```l2
 import stdlib.sl
@@ -452,18 +453,18 @@ import str.sl
 import errno.sl
 import except.sl
 
-[*, addr:ptr | len:int] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word port
   parse_int not if "not a number" throw_msg end
   dup 1 < over 65535 > or if ERANGE neg throw end
 end
 
-[*, addr:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word show-port
   let text:str in
     try
       text port "port " write_buf puti cr
-    catch                          # [* | err]
+    catch                          # the error is on the stack
       let err in
         text write_buf ": " write_buf err err_msg puts
         err err_free
@@ -492,8 +493,8 @@ error record with a code and a message:
 | Word | Effect |
 |---|---|
 | `throw` | `[* \| err:any] -> [*]`: throw a number or a record |
-| `throw_msg` | `[*, addr:ptr \| len:int] -> [*]`: throw a new record with this message and the code 1 |
-| `err_new` | `[*, code:int, addr:ptr \| len:int] -> [* \| err:ptr]`: a record, not thrown yet |
+| `throw_msg` | `[* \| message:str] -> [*]`: throw a new record with this message and the code 1 |
+| `err_new` | `[*, code:int \| message:str] -> [* \| err:ptr]`: a record, not thrown yet |
 | `err_code`, `err_msg` | read either kind; the message of a number is what `strerror` says of it |
 | `err_free` | `[* \| err:ptr] -> [*]`: frees a record, does nothing for a number |
 | `rethrow` | `[* \| err:any] -> [*]`: throw it again, to the `try` around this one |
@@ -758,6 +759,7 @@ scope that is left run first, then the `catch` part:
 import stdlib.sl
 import except.sl
 
+[*] -> [*]
 word work
   "open" puts
   defer "close" puts end
@@ -776,31 +778,31 @@ close
 it broke
 ```
 
-`load` uses three of them. They free the text, free the list of lines, and put the
-place for error messages back to the file that has the `include`:
+`load` has two of them. They free the text, the list of lines and the record that says where the
+program reads.
+
+It also changes two globals for as long as it reads the file: `place`, for the messages, and how
+deep the includes are. `VALUE GLOBAL during ... end` (`lang/during.sl`) does that. The global has
+another value while the block runs, and its old one again however the block is left, also by a
+throw:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
 # Prints the settings of the file and of the ones it includes.
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word load
-  depth-now @ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
-  file @ file-len @ line-no @
-  let path:str old:str old_line in
-    1 depth-now+!
-    defer -1 depth-now+! old file-len! file! old_line line-no! end
-    path text-of
-    let text:str in
+  depth-now@ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
+  let path:str in
+    path text-of let text:str in
       defer text str_free end
-      path file-len! file!
-      0 line-no!
-      text lines
-      let ls in
-        defer ls strlist_free end
-        ls foreach
-          1 line-no+!
-          trim load-line
-        end
+      text lines Place.size halloc Place{ file: path  line: 0 } let ls here in
+        defer ls strlist_free here hfree end
+        depth-now@ 1 + depth-now during here place during
+          ls foreach
+            1 here.line+!
+            trim load-line
+          end
+        end end
       end
     end
   end
@@ -888,7 +890,8 @@ Worth keeping: `defer` runs on every way out, also when something is thrown.
 ### Only when it goes wrong
 
 Some cleanup is right only after a failure. A word that makes a block and returns it must
-not free it, unless a later step fails. Write `on-failure` at the start of the `defer`:
+not free it, unless a later step fails. Write `on-failure` of `lang/on_failure.sl` at the start
+of the `defer`:
 
 ```l2
 import stdlib.sl
@@ -1019,10 +1022,10 @@ the mistake knows, so `fail` puts the place into the message:
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
 # Throws an error with the code and the message, after the file and the line.
-[*, code:int, addr:ptr | len:int] -> [*]
+[*, code:int | why:str] -> [*]
 word fail
-  let code why:str in
-    code file @ file-len @ line-no @ why "%s:%d: %s" sprintf err_new throw
+  place@ as Place let code why:str at in
+    code at.file@ at.line@ why "%s:%d: %s" sprintf err_new throw
   end
 end
 noreturn
@@ -1043,12 +1046,12 @@ command line. One bad file must not stop the others:
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
 # Loads the file: 0 when it failed, the error reported.
-[*, path:ptr | path_len:int] -> [* | bool]
+[* | path:str] -> [* | bool]
 word load-ok?
   let path:str in
     try
       path load 1
-    catch                       # [* | err]
+    catch
       let err in
         err err_msg 2dup eputs str_free
         err err_free
@@ -1125,9 +1128,8 @@ uncaught error: Permission denied (-13)
   thrown in word main
 ```
 
-For a small script that is often good enough. `die` (`[*, addr:ptr | len:int] -> [*]`) prints
-`error: ` and a message, and ends the program with status 1. `dief` of `fmt.sl` formats
-the message as `printf` does.
+For a small script that is often good enough. `"MESSAGE" die` prints `error: ` and the message,
+and ends the program with status 1. `dief` of `fmt.sl` formats the message as `printf` does.
 
 ## Try the failures: `l2 db --fail`
 
@@ -1170,9 +1172,9 @@ l2 db --fail list.sl < /dev/null
 (one again, with what it writes: l2 db --fail N:ERROR ...)
 ```
 
-A file that cannot be opened is handled, a full disk is not: `ignore` was the wrong word there. The
-program says `saved` and the bread is forgotten. `write_all` goes on after half a write, and its
-error says whether all went out:
+A file that cannot be opened is handled, a full disk is not: `ignore` was the wrong word there.
+The program says `saved` and the bread is forgotten. `write_all` goes on after half a write, and
+its error says whether all went out:
 
 ```l2
 import stdlib.sl
@@ -1199,7 +1201,8 @@ end
 saved
 ```
 
-[The tools](../tools.md#when-a-system-call-fails) has the rest: `--save` makes a test of what was found.
+[The tools](../tools.md#when-a-system-call-fails) has the rest: `--save` makes a test of what was
+found.
 
 ## Which one to use
 
@@ -1216,8 +1219,8 @@ saved
 1. Write `retry` (`[* | n:int] -> [*, value:int | err:Err]`) that calls a word `attempt`
    (`[*] -> [*, value:int | err:Err]`) up to n times, until it does not fail, and leaves what the
    last call left.
-2. Write `sum-file` (`[*, path:ptr | path_len:int] -> [* | sum:any]`): the sum of the numbers in a file, one in
-   each line. Throw a message when the file cannot be read or a line is no number. Leak
+2. Write `sum-file` (`[* | path:str] -> [* | sum:int]`): the sum of the numbers in a file, one
+   in each line. Throw a message when the file cannot be read or a line is no number. Leak
    nothing in either case.
 
 ### Solutions
@@ -1234,7 +1237,7 @@ global tries
 
 # Fails twice, then works.
 [*] -> [*, value:int | err:Err]
-word attempt 1 tries+! tries @ 3 < if EAGAIN fail-ret end 7 0 end
+word attempt 1 tries+! tries@ 3 < if EAGAIN fail-ret end 7 0 end
 
 [* | n:int] -> [*, value:int | err:Err]
 word retry
@@ -1247,7 +1250,7 @@ word retry
   end
 end
 
-[*, path:ptr | path_len:int] -> [* | sum:any]
+[* | path:str] -> [* | sum:int]
 word sum-file
   file_read ?fail "cannot read the file"
   let text:str in
@@ -1264,7 +1267,7 @@ word sum-file
   end
 end
 
-[*, path:ptr | path_len:int] -> [*]
+[* | path:str] -> [*]
 word show-sum
   try sum-file puti cr catch nip nip dup err_msg puts err_free end
 end

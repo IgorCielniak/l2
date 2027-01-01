@@ -1,17 +1,18 @@
 # Structs, variants and derive
 
-This tutorial builds `scene`. It reads the shapes of a picture as JSON, leaves out the ones that
-are there twice, adds up their area and writes the picture as SVG. You will describe your data
-once, as types, and let the compiler write the words that print it, compare it and turn it into
-JSON and back.
+This tutorial builds `scene`. It reads the shapes of a picture as JSON, leaves out the ones
+that are there twice, adds up their area and writes the picture as SVG. You will describe your
+data once, as types, and let the compiler write the words that print it, compare it and turn it
+into JSON and back.
 
 The whole program is [examples/tutorials/scene.sl](../../examples/tutorials/scene.sl). It uses
-`let` and `match` ([control_flow.md](control_flow.md)) and the kinds of [kinds.md](kinds.md).
+`let` and `match` ([control_flow.md](control_flow.md)) and memory ([memory.md](memory.md)).
 
 ## A record
 
-A *struct* is a piece of memory with named parts. Each field has a type. On a `let` name with
-the struct's kind, `v.x@` reads a field, `5 v.x!` sets it, `5 v.x+!` adds to it and `5 v.x-!` subtracts from it:
+A *struct* is a piece of memory with named parts. Each field has a type. On a `let` name of
+the struct's type, `v.x@` reads a field, `5 v.x!` sets it, `5 v.x+!` adds to it and `5 v.x-!`
+subtracts from it:
 
 ```l2
 import stdlib.sl
@@ -22,13 +23,12 @@ struct Vec
 end
 
 word main
-  Vec.size alloc
-  let v:Vec in
+  Vec.size alloc let v:Vec in
+    defer v Vec.size free end
     3 v.x!  4 v.y!
     v.x@ v.y@ + puti cr
     10 v.x+!
     v.x@ puti cr
-    v Vec.size free
   end
   Vec.size puti cr
   0
@@ -41,14 +41,15 @@ end
 8
 ```
 
-`v` is the record's address, one cell. `alloc` gives the memory, and `Vec.size` is the number of
-bytes a `Vec` takes. The memory holds old bytes at first, so set every field.
+`v` is the record's address, one cell. `alloc` gives the memory, and `Vec.size` is the number
+of bytes a `Vec` takes. Memory of `alloc` is zeroed, that of `halloc` or a pool holds old
+bytes: set every field.
 
-The types are `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `ptr`, `f32` and `f64`, and the
-name of another struct or kind. With `str.sl` imported a field can be a text, `field name str`: 16 bytes,
-its address and its length. A field without a type, `field x`, is a cell of 8 bytes, and the
-compiler does not check what you put there. The fields lie one after the other, with nothing in between. (When
-C reads the record too, use `cstruct`: see [calling_c.md](calling_c.md).)
+The type of a field is `int`, `bool`, `float` or `ptr`, each a cell of 8 bytes, or the name of
+another type. Where a record shall be small, take `i8`, `u8`, `i16`, `u16`, `i32`, `u32` or
+`f32`. With `str.sl` imported a field can be a text, `field name str`: 16 bytes, its address
+and its length. The fields lie one after the other, with nothing in between. (When C reads the
+record too, use `cstruct`: see [calling_c.md](calling_c.md).)
 
 Without a `let` name, the same words have the struct's name. The address comes first, then
 the value: `v Vec.x@` and `v 5 Vec.x!`.
@@ -118,20 +119,148 @@ Worth keeping: `r.w@` reads a field of a local, and `x r.w!` writes it.
 
 </details>
 
-## Words for a type
+## All fields at once
 
-A *method* is a word like any other. Give it the type's name and a dot, and the type as the kind
-of its input:
+With `lang/fill.sl` you write a whole struct in one go. `Vec{ x: 3  y: 4 }` takes an address,
+sets each field and leaves the address. After a colon stands any code that leaves the value:
 
 ```l2
 import stdlib.sl
+import str.sl
+import fmt.sl
+import lang/fill.sl
+
+struct Server
+  field host str = "localhost"
+  field port int = 80
+  field workers int
+end
+
+word main
+  Server.size halloc Server{ port: 8000 80 +  workers: 4 } let s:Server in
+    defer s hfree end
+    s.host@ s.port@ s.workers@ "%s:%d, %d workers\n" printf
+  end
+  0
+end
+```
+
+```output
+localhost:8080, 4 workers
+```
+
+A field may have a value in the struct, after `=`, for where it is not named. One without is
+never forgotten: leave out `workers`, and the compiler says `'Server' needs workers too`.
+
+The other way round, `let { x y }:Vec in` takes the address of a struct and makes locals of
+its fields. And `const NAME Vec{ ... }` is a struct that is made by the compiler and lies in
+the program: nothing allocates it, frees it or writes to it.
+
+```l2
+import stdlib.sl
+import lang/fill.sl
 
 struct Vec field x i32 field y i32 end
 
-[*, int | y:int] -> [* | v:Vec]
+const START Vec{ x: 3  y: 4 }
+
+[* | v:Vec] -> [* | n:int]
+word distance
+  let { x y }:Vec in x abs y abs + end
+end
+
+word main
+  START distance puti cr
+  0
+end
+```
+
+```output
+7
+```
+
+The locals are copies: `5 x!` changes the local, not the struct.
+
+### Try it: one more than the last
+
+<!-- exercise: next -->
+
+`next-version` gets a `Version` and shall leave a new one on the heap, with the same `major`
+and a `minor` that is one higher. Use `let { ... }` and `Version{ ... }`.
+
+```l2 start
+import stdlib.sl
+import hma.sl
+import lang/fill.sl
+
+struct Version field major int field minor int end
+
+[* | v:Version] -> [* | own next:Version]
+word next-version
+  let { major minor }:Version in
+    Version.size halloc
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+const OLD Version{ major: 2  minor: 9 }
+
+test "after 2.9 comes 2.10"
+  OLD next-version let v:Version in
+    v.major@ 2 assert=
+    v.minor@ 10 assert=
+    v hfree
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The memory is there and its address on the stack. `Version{ ... }` comes right after it.
+2. Both fields have to be named: `major: major`, and for `minor` the code that adds one.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import hma.sl
+import lang/fill.sl
+
+struct Version field major int field minor int end
+
+[* | v:Version] -> [* | own next:Version]
+word next-version
+  let { major minor }:Version in
+    Version.size halloc Version{ major: major  minor: minor 1 + }
+  end
+end
+```
+
+Worth keeping: `T{ ... }` sets every field, and the compiler tells which one you forgot.
+
+</details>
+
+## Words for a type
+
+A *method* is a word like any other. Give it the type's name and a dot, and the type as the
+type of its input:
+
+```l2
+import stdlib.sl
+import lang/fill.sl
+
+struct Vec field x i32 field y i32 end
+
+[*, x:int | y:int] -> [* | own v:Vec]
 word Vec.new
-  Vec.size alloc
-  let x y v:Vec in x v.x! y v.y! v end
+  let x y in Vec.size alloc Vec{ x: x  y: y } end
 end
 
 # Moves v.
@@ -143,15 +272,14 @@ word Vec.add
   end
 end
 
-[* | v:Vec] -> [*]
+[* | own v:Vec] -> [*]
 word Vec.free Vec.size free end
 
 word main
-  10 20 Vec.new 1 2 Vec.new
-  let place step in
+  10 20 Vec.new 1 2 Vec.new let place step in
+    defer place Vec.free step Vec.free end
     3 for place step Vec.add end
-    place Vec.x@ puti ' ' putc place Vec.y@ puti cr
-    place Vec.free step Vec.free
+    place.x@ puti ' ' putc place.y@ puti cr
   end
   0
 end
@@ -161,8 +289,9 @@ end
 13 26
 ```
 
-The dot is only a letter of the name. But the kinds are checked: a `Box` given to
-`Vec.add` is a warning.
+The dot is only a letter of the name. But the types are checked: a `Box` given to
+`Vec.add` is an error. `place` and `step` need no type in the `let`, as the compiler knows
+what `Vec.new` leaves.
 
 ### Try it: change a field
 
@@ -201,9 +330,8 @@ end
 <details>
 <summary>Hints</summary>
 
-1. Read the old width, add, and store the new one. Then the same for the height.
-2. On a `let` name the value comes first, then the store: `VALUE r.w!`. The value is
-   `r.w@ by +`.
+1. A field of a `let` name can be added to, as the name itself can.
+2. `by r.w+!` makes it wider. Then the same for the height.
 
 </details>
 
@@ -295,7 +423,8 @@ word Rect.new
 end
 ```
 
-Worth keeping: `NAME.size alloc` is the memory for one record. Then set every field.
+Worth keeping: `NAME.size alloc` is the memory for one record. Then set every field, one by
+one or with `NAME{ ... }`.
 
 </details>
 
@@ -305,6 +434,7 @@ A field whose type is a struct holds the whole struct. The dots go on, `b.min.x@
 
 ```l2
 import stdlib.sl
+import lang/fill.sl
 
 struct Vec field x i32 field y i32 end
 
@@ -313,16 +443,14 @@ struct Box
   field max Vec
 end
 
-[*, v:Vec, int | y:int] -> [*]
-word Vec.set let v:Vec x y in x v.x! y v.y! end end
+[* | v:Vec] -> [*]
+word Vec.print let { x y }:Vec in x puti ' ' putc y puti cr end end
 
 word main
-  Box.size alloc
-  let b:Box in
-    b.min.addr 10 20 Vec.set
-    b.max.addr 50 80 Vec.set
+  Box.size alloc Box{ min: Vec{ x: 10  y: 20 }  max: Vec{ x: 50  y: 80 } } let b in
+    defer b Box.size free end
     b.max.x@ b.min.x@ - puti cr
-    b Box.size free
+    b.max.addr Vec.print
   end
   Box.size puti cr
   0
@@ -331,22 +459,23 @@ end
 
 ```output
 40
+50 80
 16
 ```
 
-`b.min.addr` is the address of the inner `Vec`. It is a `Vec` like any other, so `Vec.set`
-takes it. There is no `b.min@`: a whole struct does not fit in a cell, and the compiler says so.
+`b.max.addr` is the address of the inner `Vec`. It is a `Vec` like any other, so `Vec.print`
+takes it. There is no `b.max@`: a whole struct does not fit in a cell, and the compiler says
+so.
 
-A field `next Node*` is different. It holds only the address of a `Node`, one cell, and may be 0.
-Use it for lists and trees, where a record points to others.
+A field `next Node*` is different. It holds only the address of a `Node`, one cell, and may be
+0. Use it for lists and trees, where a record points to others.
 
 ### Try it: one dot more
 
 <!-- exercise: wide -->
 
 A `Box` has two corners, and each is a `Vec`. `Box.width` shall leave how wide the box is:
-the x of `max` less the x of `min`. There
-is only the effect yet. Write the whole word.
+the x of `max` less the x of `min`. There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
@@ -376,8 +505,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. Give the box a name with its kind: `let b:Box in`. Then `b.max.x@` reads one of the two
-   numbers.
+1. Give the box a name: `let b:Box in`. Then `b.max.x@` reads one of the two numbers.
 2. `A B -` is A - B, so `max` comes first and `min` second.
 
 </details>
@@ -485,13 +613,12 @@ struct Name
   field bytes u8 ...
 end
 
-[*, text:ptr | len:int] -> [* | n:Name]
+[* | text:str] -> [* | own n:Name]
 word Name.new
-  let text len in
-    len Name.size_for alloc as Name
-    let n:Name in
-      len n.len!
-      n.bytes.addr text len memcpy 2drop
+  let text:str in
+    text.len Name.size_for alloc let n:Name in
+      text.len n.len!
+      n.bytes.addr text memcpy 2drop
       n
     end
   end
@@ -556,7 +683,7 @@ end
 <summary>Hints</summary>
 
 1. The number of the element comes first, then the field with `@[]`.
-2. `i w.hours@[]` leaves the hours of day i. Add them to `sum`, and store it with `sum!`.
+2. `i w.hours@[]` leaves the hours of day i. Add them to `sum` with `sum+!`.
 
 </details>
 
@@ -574,7 +701,7 @@ end
 word Week.sum
   0 let w:Week sum in
     7 for i in
-      sum i w.hours@[] + sum!
+      i w.hours@[] sum+!
     end
     sum
   end
@@ -752,7 +879,7 @@ warning[ct-warning-raised]: match on Shape (line 13) has no clause for dot and n
 [info] built shapes
 ```
 
-A field of a case is one cell. To put a struct there, use its name as the kind. The cell is
+A field of a case is one cell. To put a struct there, use its name as the type. The cell is
 then the struct's address. This is the type of `scene`:
 
 ```l2
@@ -838,40 +965,38 @@ case is new.
 
 ## derive: words you do not write
 
-The last line above asks the compiler for words. `lang/derive.sl` reads the fields of a type and makes
-them:
+The last line above asks the compiler for words. `lang/derive.sl` reads the fields of a type
+and makes them:
 
 | `derive` | makes | Effect |
 |---|---|---|
-| `show` | `T.show` | `[*, sb:a \| v:any] -> [* \| sb:a]`: the value as text, added to a string buffer |
-| `eq` | `T.eq` | `[*, a:any \| b:any] -> [* \| bool]`: whether all fields are equal |
-| `hash` | `T.hash` | `[* \| v:any] -> [* \| n:int]`: a number, the same for equal values |
-| `json` | `T.json` | `[* \| v:any] -> [* \| node:any]`: a node of `json.sl` |
-| | `T.from-json` | `[* \| node:any] -> [*, v:any \| ok:bool]`: a new value; `ok` is 0 when the JSON does not fit |
+| `show` | `T.show` | `[*, sb:ptr \| v:T] -> [* \| sb:ptr]`: the value as text, added to a string buffer |
+| `eq` | `T.eq` | `[*, a:T \| b:T] -> [* \| bool]`: whether all fields are equal |
+| `hash` | `T.hash` | `[* \| v:T] -> [* \| n:int]`: a number, the same for equal values |
+| `json` | `T.json` | `[* \| v:T] -> [* \| node:ptr]`: a node of `json.sl` |
+| | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:bool]`: a new value; `ok` is 0 when the JSON does not fit |
 
-`printf` has `%v` for a value with a `show` word. You do not name the type: the compiler knows it
-from the kind.
+`printf` has `%v` for a value with a `show` word. You do not name the type: the compiler knows
+it.
 
 ```l2
 import stdlib.sl
 import lang/derive.sl
+import lang/fill.sl
 import fmt.sl
 
 struct Vec field x i32 field y i32 end derive show eq hash
 struct Box field min Vec field max Vec end derive show
 
+const A Vec{ x: 3  y: 4 }
+const B Vec{ x: 3  y: 4 }
+const BOX Box{ min: Vec{ x: 0  y: 0 }  max: Vec{ x: 7  y: 9 } }
+
 word main
-  Vec.size alloc Vec.size alloc Box.size alloc
-  let a:Vec b:Vec box:Box in
-    3 a.x! 4 a.y!
-    3 b.x! 4 b.y!
-    a "a is %v\n" printf
-    a b == a b Vec.eq "same address: %d, same fields: %d\n" printf
-    a Vec.hash b Vec.hash == puti cr
-    0 box.min.x! 0 box.min.y! 7 box.max.x! 9 box.max.y!
-    box "%v\n" printf
-    a Vec.size free b Vec.size free box Box.size free
-  end
+  A "a is %v\n" printf
+  A B == A B Vec.eq "same address: %d, same fields: %d\n" printf
+  A Vec.hash B Vec.hash == puti cr
+  BOX "%v\n" printf
   0
 end
 ```
@@ -894,9 +1019,7 @@ needs its own `derive show`. When you want another text, write the word `Vec.sho
 [*, shapes:List(Shape) | s:Shape] -> [* | bool]
 word known?
   let shapes s in
-    shapes da_len for i in
-      shapes i da_get s Shape.eq if 1 ret end
-    end
+    shapes foreach s Shape.eq if 1 ret end end
   end
   0
 end
@@ -924,7 +1047,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, int | y:int] -> [* | p:Point]
+[*, x:int | y:int] -> [* | p:Point]
 word point Point.size alloc let x y p:Point in x p.x! y p.y! p end end
 
 test "3,4 and 3,4 are the same"
@@ -977,15 +1100,13 @@ import fmt.sl
 
 struct Vec field x i32 field y i32 end derive show json
 
-[*, addr:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word try-vec
   json_parse let node in
-    node Vec.from-json if
-      let v:Vec in v "%v\n" printf v hfree end
-    else
-      drop "no Vec" puts
+    defer node json_free end
+    node Vec.from-json let v ok in
+      ok if v "%v\n" printf v hfree else "no Vec" puts end
     end
-    node json_free
   end
 end
 
@@ -1069,13 +1190,15 @@ each `match` without a clause for it is a warning.
 `derive` can learn new names. Say that your structs often go into CSV files. `derive csv` shall
 make a word `T.csv` that adds the fields to a string buffer, with commas between them.
 
-The word that makes it runs while the program is compiled. It gets the type as a map, with `name`
-and the list `fields`, and leaves the source of the new word as a string.
+The word that makes it runs while the program is compiled. It gets the type as a map, with
+`name` and the list `fields`, and leaves the source of the new word as a string. `any` in its
+effect is a value of the compiler's, and `compile-only` keeps the word out of the program.
 `derive-register` gives it a name:
 
 ```l2
 import stdlib.sl
 import lang/derive.sl
+import lang/fill.sl
 import strbuf.sl
 
 [* | type:any] -> [* | text:any]
@@ -1103,13 +1226,13 @@ derive-register csv csv-of
 struct Vec field x i32 field y i32 end derive csv
 struct Sale field day i32 field count i32 field cents i64 end derive csv
 
+const PLACE Vec{ x: 3  y: 4 }
+const SALE Sale{ day: 12  count: 2  cents: 599 }
+
 word main
-  Vec.size alloc Sale.size alloc 64 strbuf_new
-  let v:Vec s:Sale sb in
-    3 v.x! 4 v.y!
-    12 s.day! 2 s.count! 599 s.cents!
-    sb v Vec.csv "\n" strbuf_append s Sale.csv strbuf_str puts
-    sb strbuf_free v Vec.size free s Sale.size free
+  64 strbuf_new PLACE Vec.csv "\n" strbuf_append SALE Sale.csv let sb in
+    sb strbuf_str puts
+    sb strbuf_free
   end
   0
 end
@@ -1196,17 +1319,19 @@ has the rules.
 
 ## Common mistakes
 
-- **`v x v.x!`**. On a `let` name the value alone comes before the store: `x v.x!`. The long form
-  takes the address first: `v x Vec.x!`.
-- **A `let` name without its kind.** `let v in v.x@` is an unknown word. Write `let v:Vec in`,
-  or give the word that made the value an effect with `v:Vec`.
-- **A field read before it was set.** `alloc` does not clear. `v Vec.size memzero` does.
+- **`v x v.x!`**. On a `let` name the value alone comes before the store: `x v.x!`. The long
+  form takes the address first: `v x Vec.x!`.
+- **A `let` name of no known type.** In `let v in v.x@` the compiler has to know what `v` is,
+  else `v.x@` is an unknown word. Write `let v:Vec in`, or give the word that made the value
+  an effect with `v:Vec`.
+- **A field read before it was set.** `halloc` and pools do not clear the memory. `Vec{ ... }`
+  sets every field.
 - **`free` for what `from-json` or a variant's constructor made.** Structs of `from-json` go to
   `hfree`, and variants to `Shape.free`.
 
 ## Exercises
 
-1. Add a word `Box.has? [*, b:Box, any | y:any] -> [* | bool]`. Is the edge inside?
+1. Write `Box.has?`, `[*, b:Box, x:int | y:int] -> [* | bool]`. Is the edge inside?
 2. Add a case `line from:Vec to:Vec` to `scene`. Compile, and follow the warnings.
 3. Write `derive zero`, which makes `T.zero [* | v:T] -> [*]`. It sets every field to 0.
 
@@ -1216,11 +1341,14 @@ has the rules.
 
 ```l2
 import stdlib.sl
+import lang/fill.sl
 
 struct Vec field x i32 field y i32 end
 struct Box field min Vec field max Vec end
 
-[*, b:Box, int | y:int] -> [* | bool]
+const PAGE Box{ min: Vec{ x: 0  y: 0 }  max: Vec{ x: 10  y: 5 } }
+
+[*, b:Box, x:int | y:int] -> [* | bool]
 word Box.has?
   let b:Box x y in
     x b.min.x@ >= x b.max.x@ <= and
@@ -1229,12 +1357,7 @@ word Box.has?
 end
 
 word main
-  Box.size alloc
-  let b:Box in
-    0 b.min.x! 0 b.min.y! 10 b.max.x! 5 b.max.y!
-    b 10 5 Box.has? puti b 11 5 Box.has? puti cr
-    b Box.size free
-  end
+  PAGE 10 5 Box.has? puti PAGE 11 5 Box.has? puti cr
   0
 end
 ```

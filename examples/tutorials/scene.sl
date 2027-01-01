@@ -11,6 +11,7 @@
 import stdlib.sl
 import lang/enum.sl
 import lang/derive.sl
+import lang/fill.sl
 import json.sl
 import fmt.sl
 import strbuf.sl
@@ -36,11 +37,8 @@ variant Shape
 end
 derive show eq json
 
-[*, v:Vec, int | y:int] -> [*]
-word Vec.set let v:Vec x y in x v.x! y v.y! end end
-
 # Makes the box as large as it takes to hold the point.
-[*, b:Box, int | y:int] -> [*]
+[*, b:Box, x:int | y:int] -> [*]
 word Box.add
   let b:Box x y in
     x b.min.x@ min b.min.x!  y b.min.y@ min b.min.y!
@@ -106,16 +104,14 @@ end
 [*, shapes:List(Shape) | s:Shape] -> [* | bool]
 word known?
   let shapes s in
-    shapes da_len for i in
-      shapes i da_get s Shape.eq if 1 ret end
-    end
+    shapes foreach s Shape.eq if 1 ret end end
   end
   0
 end
 
 # Element i of the JSON array added to the shapes, unless it is there; bad is
 # 1 when it is no shape.
-[*, shapes:ptr, node:ptr | i:int] -> [*, shapes:ptr | bad:int]
+[*, shapes:List(Shape), node:ptr | i:int] -> [*, shapes:List(Shape) | bad:int]
 word load
   let shapes node i in
     node i json_at Shape.from-json not if
@@ -134,11 +130,10 @@ word load
 end
 
 # The shapes as SVG, as large as they take.
-[* | shapes:ptr] -> [*]
+[* | shapes:List(Shape)] -> [*]
 word print-picture
-  Box.size alloc let shapes:List b:Box in
-    b.min.addr 1000000 1000000 Vec.set
-    b.max.addr -1000000 -1000000 Vec.set
+  Box.size alloc Box{ min: Vec{ x: 1000000  y: 1000000 }  max: Vec{ x: -1000000  y: -1000000 } }
+  let shapes b:Box in         # (the box holds nothing yet: the first point makes it right)
     shapes foreach b Shape.into-box end
     b "scene: %v\n" eprintf
     b.max.x@ b.min.x@ - b.max.y@ b.min.y@ -
@@ -155,7 +150,7 @@ end
 word main
   read_stdin if 2drop "scene: cannot read" eputs 2 ret end
   let text:str in text json_parse text str_free end
-  8 da_new 0 let node shapes:List bad in
+  8 da_new 0 let node shapes:List(Shape) bad in
     node 0 == if json_error "scene: %s\n" eprintf shapes da_free 2 ret end
     node json_len for i in
       shapes node i load bad+! shapes!

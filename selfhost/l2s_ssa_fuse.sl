@@ -882,7 +882,7 @@ word ir_tight_loop?
 end
 
 # Whether a processor runs the instruction of the line and a jump on the
-# condition after it as one operation: a compare, test, add, sub or and, not of
+# condition after it as one operation: a compare, test, add, sub, and, inc or dec, not of
 # a constant and memory; a sign or parity jump after a test or an and only.
 [*, line:ptr | cond:ptr] -> [* | bool]
 word ir_joined?
@@ -890,6 +890,11 @@ word ir_joined?
         line i32@ 0x20202020 != if 0 ret end
         line 4 + i32@
         let op in
+            # (inc and dec leave the carry: not with a jump that reads it)
+            op 0x20636564 == op 0x20636e69 == or if
+                cond u8@ dup 'n' == if drop cond 1 + u8@ end
+                is? ['e' | 'z' | 'g' | 'l'] line '[' c-strchr 0 == and ret
+            end
             op 0x74736574 == op 0x20646e61 == or not if
                 op 0x20706d63 == op 0x20646461 == or op 0x20627573 == or not if 0 ret end
                 cond u8@ dup 'n' == if drop cond 1 + u8@ end
@@ -906,29 +911,141 @@ word ir_joined?
     end
 end
 
-# The jumps of a loop's block written (its lines from the from-th on): the own
+# The line put before the at-th.
+[*, text:StrVec, at:int | line:ptr] -> [*]
+word ir_line_before
+    let text:StrVec at line in
+        text line vec-push
+        text.data@ at 1 + 3 shl + text.data@ at 3 shl + text.len@ 1 - at - 3 shl c-memmove drop
+        text.data@ at 3 shl + line !
+    end
+end
+
+# The jumps in the word's lines from the from-th to before the to-th: the own
 # assembler is told (";@") to keep each, with the compare before it that a
 # processor joins to it, off a 32-byte boundary (oa-jump-place).
-[*, L:IrLower | from:int] -> [*]
-word ir_place_jumps
-    0 0
-    let L:IrLower from text:StrVec at in
-        "ir_place_jumps" drop ir_pass_off if ret end
-        L.out@ FunctionEmitter.text@ text!
-        while from text.len@ < do
+[*, text:StrVec, from:int | to:int] -> [*]
+word ir_place_jumps_in
+    0
+    let text:StrVec from to at in
+        while from to < do
             text.data@ from 3 shl + @ i32@ 0x20202020 == and-if text.data@ from 3 shl + @ 4 + u8@ 'j' == end if
                 from at!
                 at 0 > if
                     text.data@ at 1 - 3 shl + @ text.data@ at 3 shl + @ 5 + ir_joined? if -1 at+! end
                 end
-                text ";@" drop str_dup vec-push
-                text.data@ at 3 shl + text.data@ text.len@ 1 - 3 shl + @
-                text.data@ at 1 + 3 shl + text.data@ at 3 shl + text.len@ 1 - at - 3 shl c-memmove drop
-                !
-                1 from+!
+                text at ";@" drop str_dup ir_line_before
+                1 from+! 1 to+!
             end
             1 from+!
         end
+    end
+end
+
+# Those of a loop's block written (its lines from the from-th on).
+[*, L:IrLower | from:int] -> [*]
+word ir_place_jumps
+    let L:IrLower from in
+        "ir_place_jumps" drop ir_pass_off if ret end
+        L.out@ FunctionEmitter.text@ dup StrVec.len@ let text to in text from to ir_place_jumps_in end
+    end
+end
+
+# Whether the line is a jump to the label of n characters.
+[*, line:ptr, label:ptr | n:int] -> [* | bool]
+word ir_jump_to?
+    let s l n in
+        s i32@ 0x20202020 == and-if s 4 + u8@ 'j' == end not if 0 ret end
+        s 4 + " " drop c-strcspn s + 5 + l n ir_label_at?
+    end
+end
+
+# Whether the loop from the label on line from to the jump back on line last has
+# no loop in it, no call, and no align before it.
+[*, text:StrVec, from:int | last:int] -> [* | bool]
+word ir_short_loop?
+    0 let text:StrVec from last s:ptr in
+        from if text.data@ from 1 - 3 shl + @ "    align" ir_starts? if 0 ret end end
+        last from - for i in
+            text.data@ from i + 3 shl + @ s!
+            s "    call" ir_starts? s "    syscall" ir_starts? or s "    rep" ir_starts? or if 0 ret end
+            i and-if s u8@ 32 != s u8@ ';' != and end if
+                # (a label: one that is jumped back to before the loop's end)
+                last from i + - for j in
+                    text.data@ last j - 3 shl + @ s s c-strlen 1 - ir_jump_to? if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+
+# Whether the code from the label on line from goes on elsewhere for good: its
+# first jump before line last is a jmp.
+[*, text:StrVec, from:int | last:int] -> [* | bool]
+word ir_leaves?
+    let text:StrVec from last in
+        while 1 from+! from last < do
+            text.data@ from 3 shl + @
+            dup "    jmp " ir_starts? if drop 1 ret end
+            "    j" ir_starts? if 0 ret end
+        end
+        0
+    end
+end
+
+# The jumps of the loops in the lines from the from-th on, which are an :asm
+# word's or a block's that is in no loop: from a label to the last jump back to it.
+[*, text:StrVec | from:int] -> [*]
+word ir_place_loop_jumps
+    0 0 0 0
+    let text:StrVec from s:ptr n last done in
+        "ir_place_jumps" drop ir_pass_off if ret end
+        while from text.len@ < do
+            text.data@ from 3 shl + @ s!
+            s u8@ 32 == s u8@ 0 == or if 0 else s c-strlen 1 - end n!
+            n 0 > and-if s n + u8@ ':' == end if
+                text.len@ 1 - last!
+                while last from > and-if text.data@ last 3 shl + @ s n ir_jump_to? not end do -1 last+! end
+                # (code that several places end in, which goes on elsewhere: no loop)
+                last from > and-if text from last ir_leaves? end if from last! end
+                last from > if
+                    text.len@
+                    text from done max last 1 + ir_place_jumps_in
+                    text.len@ swap - last 1 + + done max done!
+                    # (a short one's head at 32 bytes: see ir_tight_loop?)
+                    last from - 24 < and-if text from last ir_short_loop? end if
+                        text from "    align 32" drop str_dup ir_line_before
+                        1 from+! 1 done+!
+                    end
+                end
+            end
+            1 from+!
+        end
+    end
+end
+
+# An :asm word's lines written for its register entry (ad-wr-emit).
+[*, a:ptr | n:int] -> [*]
+word ad-wr-body
+    1 StrVec.size ir_calloc
+    let a n text:StrVec in
+        a n + a
+        let en p in
+            while p en < do
+                p en line-end
+                let q in
+                    tx-begin
+                    p u8@ '.' == q 1 - u8@ ':' == or not if "    " tx-append end
+                    p q p - tx-append
+                    text tx-string vec-push
+                    q 1 + p!
+                end
+            end
+        end
+        text 0 text.len@ ir_place_jumps_in
+        text.len@ for i in text.data@ i 3 shl + @ dup dup c-strlen say c-free end
+        text.data@ c-free text c-free
     end
 end
 

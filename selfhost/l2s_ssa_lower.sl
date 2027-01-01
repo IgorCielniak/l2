@@ -216,7 +216,7 @@ word ir_lower
                 depth ret_only bi 3 shl + @ 2 == and bi ir_cold? not and if fr.matches.addr bi vec-push end
             end
             -1 L.tail_call!
-            depth bi ir_cold? not and if L from ir_place_jumps end
+            bi ir_cold? not if L from ir_place_jumps end
             depth in_loops bi 3 shl + @ 32 shr - depth!
             1 oi_4+!
         end

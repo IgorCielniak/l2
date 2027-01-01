@@ -1230,20 +1230,7 @@ word ad-wr-emit
             s tb-take r.wrl!
         end
         ":" say
-        r.mid@ str-text
-        let a n in
-            a n + a
-            let en p in
-                while p en < do
-                    p en line-end
-                    let q in
-                        p u8@ '.' == q 1 - u8@ ':' == or not if "    " put end
-                        p q p - say
-                        q 1 + p!
-                    end
-                end
-            end
-        end
+        r.mid@ str-text ad-wr-body
         "    ret" say
         r.flags@ 2 bor r.flags!
     end

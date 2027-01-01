@@ -27,6 +27,41 @@ import ../l2diff.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
+# What `l2` alone says: the commands a day needs, each in a line.
+[*] -> [* | text:str]
+word overview
+    "l2: one entry point for the L2 toolchain.
+
+Begin
+    l2 learn                 lessons with exercises, from the first program on
+    l2 new NAME              a project in the folder NAME (--web: a web application)
+    l2 repl                  a prompt that runs what is typed
+    l2 docs [WORD]           the documentation: every word, and the language
+
+Write and run
+    l2 run [FILE [ARGS]]     compile and run a file, or the project
+    l2 build [FILE]          compile it (--release: as fast as it gets)
+    l2 check [FILE]          only look for mistakes
+    l2 test [PATH...]        run the tests
+    l2 fmt FILE...           format
+    l2 lev [FILE...]         the editor; l2 editor NAME sets up vim, emacs, vscode, helix
+
+Look closer
+    l2 explain CODE          what the code in an error's brackets means
+    l2 db [FILE [ARGS]]      the debugger
+    l2 prof [FILE [ARGS]]    where the time goes (--heap: the memory)
+    l2 cov [FILE [ARGS]]     which lines ran
+    l2 fuzz [FILE] WORD      inputs that make a word fail
+    l2 find '3 4 -> 7'       the word that does what an example says
+
+Libraries of others
+    l2 add URL, l2 update, l2 remove NAME, l2 audit
+
+    l2 help COMMAND          more about one
+    l2 help all              all commands (there are about fifty)
+    l2 help options          the compiler's options"
+end
+
 [*] -> [*, addr:ptr | len:int]
 word usage
     "l2: one entry point for the L2 toolchain.
@@ -1852,7 +1887,7 @@ word say-help
         ca cn "options" streq if strlist_new args strlist_len if "--help" else "--help-all" end strlist_push args append "" cmd-help-flag ret end
         ca cn command-find
         let fn found in
-            found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
+            found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help all lists them)" str_cat eputs 2 ret end
             "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
@@ -1955,17 +1990,18 @@ word dispatch
         end
         drop
         "l2: unknown command '" ca cn str_cat "'" str_cat
-        ca cn command-names did_you_mean dup 0 == if 2drop " (l2 help lists them)" end str_cat eputs 2
+        ca cn command-names did_you_mean dup 0 == if 2drop " (l2 help all lists them)" end str_cat eputs 2
     end
 end
 
 word main
     set-root
-    argc 2 < if usage puts 0 ret end
+    argc 2 < if overview puts 0 ret end
     1 arg
     let ca cn in
         ca cn help? ca cn "help" streq or if
-            argc 2 > if 2 arg help? else 1 end if usage puts 0 ret end
+            argc 2 > if 2 arg help? else 1 end if overview puts 0 ret end
+            2 arg "all" streq if usage puts 0 ret end
             strlist_new
             let args in
                 argc 3 - for i in args i 3 + arg strlist_push args! end

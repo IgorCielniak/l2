@@ -44,10 +44,10 @@ The installation:
 ## The `l2` command
 
 `l2` is one command for all the tools. `l2 run hello.sl` compiles and runs a file, `l2 new app`
-makes a project, `l2 test` runs its tests (`l2 --help` lists the commands; `l2 help COMMAND` or
-`l2 COMMAND --help` tells more about one, `l2 help options` about the compiler's options). In
-the repository it is `./l2`. It builds and runs with `l2s` (`--compiler PATH` names another
-compiler):
+makes a project, `l2 test` runs its tests. `l2` alone says what there is for every day,
+`l2 help all` lists all commands; `l2 help COMMAND` or `l2 COMMAND --help` tells more about one,
+`l2 help options` about the compiler's options. In the repository it is `./l2`. It builds and runs
+with `l2s` (`--compiler PATH` names another compiler):
 
 **Build and run**
 

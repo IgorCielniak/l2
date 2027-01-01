@@ -168,7 +168,7 @@ end
 # nothing changed (a cached build would skip what they report).
 test-each "reports on unchanged rebuilds" ( "--ct-break probe" ) ( "--macro-preview" ) ( "--macro-profile" )
     "m.sl" "import stdlib.sl\nword probe 1 drop end\ncompile-time probe
-macro twice (x) `$x $x` emit ;\nword main 3 twice + puti cr 0 end\n" write-scratch 2drop
+macro twice (x) `$x $x` emit ;\nword main twice 3 + puti cr 0 end\n" write-scratch 2drop
     let f fn in
         f fn rebuild-report
         f fn rebuild-report
@@ -821,16 +821,34 @@ word helps
     end
 end
 
+test "l2 alone, l2 help and l2 --help say the same few commands"
+    require-l2s
+    "none" mkdir-scratch 2drop
+    "none" "help" l2-in code 0 assert= out str_copy commands as List(str) let few:str names:List(str) in
+        "none" "--help" l2-in code 0 assert= out few assert-str=
+        "none" "" l2-in code 0 assert= out few assert-str=
+        few '\n' count_byte 40 < assert-true
+        # (each of them is a command)
+        few lines foreach let line:str in
+            line "    l2 " starts_with? if
+                line.ptr 7 + line.len 7 - ' ' cut_char 2drop let name:str in
+                    names name strlist_contains? name "help" streq or not if "l2 help names a command that is none: " name str_cat fail-test end
+                end
+            end
+        end end
+    end
+end
+
 # Every command there is, with a project and without one: --help, -h and
 # `l2 help NAME` print its help and do nothing else, an option it has not
-# is an error that names the command, and `l2 help` lists it.
+# is an error that names the command, and `l2 help all` lists it.
 test "each l2 command has a help and refuses an unknown option"
     require-l2s
     "" g_faultsn! g_faults!
     "none" mkdir-scratch 2drop
     "proj" mkdir-scratch 2drop
     "proj/project.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
-    "none" "help" l2-in
+    "none" "help all" l2-in
     code 0 assert=
     out str_copy commands
     let ua un names in
@@ -840,7 +858,7 @@ test "each l2 command has a help and refuses an unknown option"
         names strlist_len for i in
             names i strlist_get
             let n nn in
-                ua un "\n    l2 " n nn str_cat contains? not n nn "l2 help does not list it" fault-if
+                ua un "\n    l2 " n nn str_cat contains? not n nn "l2 help all does not list it" fault-if
                 2 for k in
                     k if "proj" else "none" end
                     let d dn in

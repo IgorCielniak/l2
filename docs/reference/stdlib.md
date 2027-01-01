@@ -578,6 +578,7 @@ Import them with their folder: `import tui/tui.sl`.
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
+| `git.sl` | git repositories read without the git program: branches and tags, commits, folders and files, the history of a path, what two commits have different (see [Git repositories](#git-repositories-gitsl)) |
 | `sqlite/select.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers |
 | `bindings/l2.h`, `bindings/l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
@@ -2805,6 +2806,151 @@ one field), on an i5-8600T:
 So a Soa is the slower one where the data fits the cache and a loop uses many fields one
 value at a time, and takes twice the time where elements are picked in no order. For that
 keep structs in a row (`S.[]`).
+
+## Git repositories (`git.sl`)
+
+`git.sl` reads a git repository from its files: the `git` program is not started and need not be
+there. It never writes.
+
+```l2
+import stdlib.sl
+import fs.sl
+import process.sl
+import git.sl
+
+# A small repository to read (the library makes none: this is the git program).
+[* | folder:str] -> [* | status:int]
+word make-one
+    let folder:str in
+        "sh" cmd_new "-c" cmd_arg
+        "git init -q -b main . && mkdir src
+         echo hello > README && echo 1 > src/a && git add . && git commit -qm 'the start'
+         echo 2 > src/a && git commit -qam 'a is two' && git tag v1
+         echo bye >> README && git commit -qam 'bye'" cmd_arg
+        folder cmd_cwd
+        "GIT_AUTHOR_NAME" "Ann" cmd_env "GIT_AUTHOR_EMAIL" "ann@example.org" cmd_env
+        "GIT_COMMITTER_NAME" "Ann" cmd_env "GIT_COMMITTER_EMAIL" "ann@example.org" cmd_env
+        cmd_run
+    end
+end
+
+[* | path:str] -> [* | err:Err]
+word show
+    git_open ?ret let g:Git in
+        defer g git_close end
+        g "main" git_find ?ret let main:GitId in
+            # the last commits
+            g main "" 10 git_log ?ret let ids:List(GitId) in
+                defer ids da_free end
+                ids foreach let id:GitId in
+                    g id git_commit ?ret let c:GitCommit in
+                        c.author.name@ write_buf ": " write_buf c git_subject puts
+                        c git_commit_free
+                    end
+                end end
+            end
+            # the top folder, and which commit changed each entry last
+            g main git_tree ?ret g main "" git_last_commits ?ret let t:GitTree last:List(GitId) in
+                defer t git_tree_free last da_free end
+                t foreach i in
+                    let e:GitEntry in e.kind@ GitKind.name write_buf " " write_buf e.name@ write_buf end
+                    g last i da_get git_commit ?ret let c:GitCommit in " - " write_buf c git_subject puts c git_commit_free end
+                end
+            end
+            # a file
+            g main "README" git_file ?ret let o:GitObject in o git_data write_buf o git_object_free end
+            # what came after v1
+            g g "v1" git_find ?ret main 100 git_diff ?ret let changes:GitChanges in
+                changes foreach let x:GitChange in x.what@ GitWhat.name write_buf " " write_buf x.path@ puts end end
+                changes git_changes_free
+            end
+        end
+    end
+    0
+end
+
+word main
+    "/tmp/git-" mkdtemp ignore let folder:str in
+        defer folder rm_tree ignore folder str_free end
+        folder make-one if "no git program here" eputs 1 ret end
+        folder show let err in err 0 != if err git_error eputs end end
+    end
+    0
+end
+```
+
+```output
+Ann: bye
+Ann: a is two
+Ann: the start
+blob README - bye
+tree src - a is two
+hello
+bye
+changed README
+```
+
+`git_open` takes the folder of a work tree (a linked one too) or a bare repository. Folders above it
+are not searched. It is ended with `git_close`; what was read and is the caller's may be used and
+freed after that.
+
+An **id** is a `GitId`, the address of 20 bytes. One that `git_find`, `git_log` or `git_last_commits`
+gives is good until `git_close`, one in a commit, a tree, a tag or a list as long as that.
+`git_id_text` writes it out, `git_id_append` into a string buffer, `a b git_same?` compares two.
+
+| Word | Leaves | |
+|---|---|---|
+| `g "main" git_find` | an id | of a branch, a tag, `origin/main`, `HEAD`, 40 characters or the first ones of an id (4 at least) |
+| `g git_head` | a text | the branch that is checked out, `refs/heads/main`; `""` when it is a commit alone |
+| `g "refs/heads/" git_refs` | a `GitRefs` | all refs that begin so, in order: `name`, `short` (without the prefix), `id`, `target`, `peeled` |
+| `g id git_commit` | a `GitCommit` | `tree`, `author` and `committer` (`name`, `email`, `time`, `zone` in minutes), `message`, `encoding`, `parent_count`; `c i git_parent`, `c git_subject` |
+| `g id git_tree` | a `GitTree` | a folder's entries: `name`, `mode`, `kind`, `id` |
+| `g id "src/a" git_entry` | a `GitEntry` | what is at the path |
+| `g id "src/a" git_file` | a `GitObject` | the file there: `git_data` is its bytes, `size` how many |
+| `g id git_object` | a `GitObject` | any object as it is |
+| `g id git_stat` | kind, size | without unpacking it: for a large file as fast as for a small one |
+| `g id git_tag` | a `GitTag` | an annotated tag: `target`, `target_kind`, `name`, `tagger`, `message` |
+| `g id "src" 50 git_log` | a list of ids | at most 50 commits back from that one, in the order of `git log`; with a path that is not `""` those that changed it |
+| `g id "src" git_last_commits` | a list of ids | for each entry of the folder the last commit that changed it |
+| `g old new 100 git_diff` | a `GitChanges` | the paths that are different: `what`, `path`, `old_mode`, `old_id`, `new_mode`, `new_id`; `more` says that there are over 100. 0 is a tree without anything, so `g 0 id n git_diff` lists all files of a commit |
+
+Each leaves an `Err` on top. What is the caller's is freed with the word of its type's name:
+`git_commit_free`, `git_refs_free`, `git_changes_free`, ...; the lists of ids with `da_free`.
+Where a commit, a tree or a file is asked for, the id of a tag will do, and for a tree or a file
+that of a commit.
+
+For commits from several starts, or one at a time, there is the walk below `git_log`:
+`g "src" git_walk`, then `w id git_walk_from` for each start, `w git_walk_next` until it gives 0,
+`git_walk_free`. The history of a path is git's: of a merge, only the parent is followed that has
+the same there, if there is one. Renames are not followed.
+
+`g.most!` sets how large an object may be to be read (512 MB at first): a few bytes can stand for very
+many.
+
+| Error | |
+|---|---|
+| `GIT_NO_REPOSITORY` | there is none |
+| `GIT_SHA256`, `GIT_UNSUPPORTED` | one with SHA-256 ids; one of a format or with an extension that is not known, such as reftable |
+| `GIT_NOT_FOUND` | no such name, object or path |
+| `GIT_AMBIGUOUS` | several ids begin so |
+| `GIT_WRONG_KIND` | another kind of object: a folder where a file was asked for |
+| `GIT_TOO_LARGE` | over `g.most`, or a difference of more than ten million folders |
+| `GIT_DAMAGED` | a file that does not hold together |
+
+`git_error` words them, and those of the system. A damaged file, also one made to do harm, gives an
+error and never a read outside of it. As in git, that an object is whole but not the one its id says
+is not noticed.
+
+Objects are found in files of their own, in packs (also those of an older index format) and in the
+repositories this one borrows from. A new pack is found while the repository is open. The `commit-graph`
+file is used when there is one; the index for several packs and a `commit-graph` in several files are not
+needed and passed by. Not read: the index, `refs/replace` and `info/grafts`. What git puts
+behind a name (`main~2`, `v1^{}`) is not understood. A `Git` is for one thread; two threads open the
+repository twice.
+
+On this repository (3400 commits, a pack of 200 MB) the top folder with the last commit of each of its 20
+entries takes 7 ms with the start of the program, 20 times `git log -1` 70 ms; the history of one
+file 10 ms, `git log` 18 ms.
 
 ## Binary formats (`format.sl`)
 

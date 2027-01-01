@@ -4,11 +4,19 @@
 word low dup is? [65..90] if 32 + end end
 
 # The candidates that match what was typed, the best first (ties: the
-# shorter, then the first), the first one chosen.
+# shorter, then the first; nothing typed: the shortest first), the first one chosen.
 [*] -> [*]
 word pick-filter
     g_pick_hits @ da_free
-    g_pick @ g_pick_q @ strbuf_str fuzzy_order g_pick_hits!
+    g_pick_q @ strbuf_len if g_pick @ g_pick_q @ strbuf_str fuzzy_order
+    else
+        g_pick @ strlist_len dup da_new let hits in
+            for i in hits g_pick @ i strlist_get nip 20 shl i bor da_push hits! end
+            hits da_sort hits!
+            hits da_len for i in hits i over i da_get 1048575 band da_set_at end
+            hits
+        end
+    end g_pick_hits!
     0 g_pick_sel!
 end
 

@@ -9,7 +9,11 @@ reference](README.md).)
 - [Promises: `lang/never.sl`](#promises-langneversl)
 - [Promises about the stacks: `lang/max_stack.sl`](#promises-about-the-stacks-langmax_stacksl)
 - [Data that belongs to a lock: `lang/lock_guards.sl`](#data-that-belongs-to-a-lock-langlock_guardssl)
+- [A start that is already finished: `lang/prepared.sl`](#a-start-that-is-already-finished-langpreparedsl)
 - [Worked examples](#worked-examples)
+
+The language's own modifiers are listed in [Definitions](definitions.md#modifiers). This page
+has those the library adds, and how to make one.
 
 A modifier of your own is a name written next to a definition, as `inline` or
 `noinline` are, whose handler runs at compile time with the definition's handle.
@@ -90,7 +94,9 @@ end
 compile-only
 compile-time defs
 
+[* | n:int] -> [* | int]
 word half 2 / end leaf traced
+[* | n:int] -> [* | int]
 leaf
 word first dup 0 < if drop 0 ret end 1 + end traced
 
@@ -112,7 +118,7 @@ end
 
 `first` is left at its `ret`, and the wrap's `after` runs there too. `leaf` is
 written as a suffix (on the line of `half`'s `end`) and as a prefix (on a line of
-its own before `first`); the second warns, `warning[warning-modifier]: not a leaf:
+its own before `first`, under the effect); the second warns, `warning[warning-modifier]: not a leaf:
 too long`, at the modifier. Its handler reads the body in `leaf-do`, which
 `ct-modifier-later` runs at once after a definition and once the definition is
 read before one.
@@ -248,6 +254,7 @@ extern long labs(long n)
 trust labs no-alloc
 trust each_sample no-alloc
 
+[* | int] -> [* | int]
 no-alloc inline word clamp16 -32768 max 32767 min end
 
 # Calls f on each.
@@ -277,7 +284,7 @@ of the last call:
 
 ```text
 error[promise-broken]: 'mix_audio' is no-alloc, but takes memory: mix_audio -> push_sample
--> da_push -> da_reserve -> a_realloc (called at stdlib/dyn_arr.sl:95)
+-> da_push -> da_reserve -> a_realloc (called at stdlib/dyn_arr.sl:99)
 ```
 
 (For `no-alloc` the way ends at the first word known to be an allocator.) A word that
@@ -354,7 +361,9 @@ import lang/max_stack.sl
 # (fib calls itself with a smaller number: at most 25 deep from 25)
 trust fib max-nested 25
 
+[* | n:int] -> [* | int]
 word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+[* | n:int] -> [* | int]
 word work fib end max-stack 4096
 
 word main
@@ -371,8 +380,8 @@ end
 The error is at the promise, with the way that goes deepest and what each word on it adds:
 
 ```text
-error[max-stack-broken]: 'handler' promises max-stack 40, but can take 88 bytes of the native stack:
-  handler 16 -> deep 8 -> puti 64
+error[max-stack-broken]: 'handler' promises max-stack 40, but can take 80 bytes of the native stack:
+  handler 8 -> deep 8 -> puti 64
 ```
 
 `l2 stack-depth FILE` prints the same for a whole program (see [the tools](../tools.md#how-deep-the-stacks-go)).
@@ -511,7 +520,7 @@ same, byte for byte, with the declarations and without them.
 What a word marked `prepared` does is done while the program is compiled, and the memory it
 changed is saved in the executable:
 
-```
+```l2
 import stdlib.sl
 import hma.sl
 import lang/prepared.sl
@@ -529,6 +538,10 @@ end prepared
 word main squares @ 30 8 * + @ puti cr 0 end
 ```
 
+```output
+900
+```
+
 `make-squares` never runs in the finished program: `squares` leads to the table from the
 first instruction on. That goes for globals and tables, and for memory taken with
 `halloc`, `alloc`, an arena or `mmap`, so for maps, arrays and strings of the library too. It
@@ -544,10 +557,10 @@ by each build, also when no source changed: a file they read may have.
 What cannot be saved is an error at the word, which says what it was:
 
 ```
-error[prepared]: what this word does cannot be saved: a file is still open at the end: /etc/passwd
+error[prepared]: what this word does cannot be saved: it asks for the time (system call 228)
 ```
 
-So are other processes and threads, the time, random numbers, signal handlers, writing files,
+So are a file left open, other processes and threads, random numbers, signal handlers, writing files,
 the environment and the program's arguments. Files may be read: the program has what was in them
 when it was compiled. With `--pie` a program is elsewhere each time it runs, and a number that
 was worked out from an address (a hash of one) is an error as well.
@@ -584,8 +597,8 @@ word subtracts 5 3 - 3 == end test
 word gen-run-tests
   "test" ct-defs-tagged "word run-tests\n"
   let tests src in
-    tests list-length for
-      tests tests list-length r@ - list-get ct-def-name
+    tests list-length for i in
+      tests i list-get ct-def-name
       let n in
         src n string-append " if \"" string-append n string-append " ok\" else \"" string-append
         n string-append " FAIL\" end puts\n" string-append src!
@@ -671,8 +684,8 @@ word leave "bye" puts end command "bye"
 word gen-dispatch
   "command" ct-defs-tagged "word dispatch\n"
   let cmds src in
-    cmds list-length for
-      cmds cmds list-length r@ - list-get
+    cmds list-length for i in
+      cmds i list-get
       let h in
         src "  2dup " string-append h ct-tags-of "command" map-get drop string-append
         " streq if 2drop " string-append h ct-def-name string-append " ret end\n" string-append src!
@@ -808,6 +821,7 @@ word defs "deprecated" "deprecated-h" "suffix" list-new "word" list-append ct-mo
 compile-only
 compile-time defs
 
+[*, int | int] -> [* | int]
 word old-add + end deprecated "use +"
 
 word main 2 3 old-add puti cr 0 end

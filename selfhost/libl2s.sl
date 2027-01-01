@@ -966,14 +966,17 @@ global heap-hint        # where the next region is mapped (0: anywhere)
 word lib-no-map 2 "[error] eval: cannot map memory\n" write-all 1 exit end
 noreturn
 
-# The address range of a context: l2s's tables, stacks, code and data, and 4 GiB for what
-# compile-time code maps (l2s itself has 16 there), which costs nothing until it is used.
-const LIB_REGION 0x49f800000
+# The address range of a context: l2s's tables, stacks, code and data, and room for what compile-time
+# code maps: 4 GiB (l2s itself has 16 there) where nothing else was asked for with cth-room.  It costs
+# nothing until it is used.
+[* | room:int] -> [* | bytes:int]
+inline word lib-region 0x39f800000 + end
 
 # l2s's region mapped (private: no helper shares it).
 [*] -> [*]
 word lib-heap-init
-    heap-hint @ dup 0 == if drop 0x20000000 end LIB_REGION 0 0x4022 -1 0 syscall.mmap
+    cth-room @ 0 == if cth-room 0x100000000 ! end
+    heap-hint @ dup 0 == if drop 0x20000000 end cth-room @ lib-region 0 0x4022 -1 0 syscall.mmap
     dup 0 < if lib-no-map end
     let r in
         l2s-base r !
@@ -982,9 +985,9 @@ word lib-heap-init
         r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
         r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
         r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and
-        r 0x39f800000 + 0x100000000 3 0x4032 -1 0 syscall.mmap r 0x39f800000 + == and
-        not if r LIB_REGION syscall.munmap drop lib-no-map end
-        mem-fd -1 ! cth-room 0x100000000 !
+        r 0x39f800000 + cth-room @ 3 0x4032 -1 0 syscall.mmap r 0x39f800000 + == and
+        not if r cth-room @ lib-region syscall.munmap drop lib-no-map end
+        mem-fd -1 !
         helper-hook &lib-helper !
         tables-guard
     end
@@ -3044,7 +3047,7 @@ word ctx-unmap
             drop
         end
         c st-tab ctx-cell dup if c st-cap ctx-cell NameAt.size * syscall.munmap end drop
-        c l2s-base ctx-cell LIB_REGION syscall.munmap drop
+        c l2s-base ctx-cell c cth-room ctx-cell lib-region syscall.munmap drop
     end
 end
 

@@ -262,7 +262,9 @@ end
 word live-first-body
     live-info dup 0 == if "[error] live: the program was not built with --live" l2s-die end
     # (the region's code and compile-time memory, its last 1.25 GB, in reach
-    # of the program's code and data: right below it)
+    # of the program's code and data: 256 MB below it, and half of these are
+    # for what compile-time code maps)
+    cth-room 0x8000000 !
     -0x200000 band 0x10000000 - 0x39f800000 - heap-hint swap !
     lib-heap-init
     lib-begin

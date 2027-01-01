@@ -44,9 +44,9 @@
 #
 # A quotation's kind is Quot, a struct's (a `ptr` and a value of no known
 # kind fit it): a word that takes one says so, `q:Quot`, and a word's
-# address or a number given there is a kind warning.  A word that calls a
-# word by its address (call, thread_spawn, ...) takes a WordAddr, which
-# a Quot does not fit.
+# address or a number given there is an error.  A word that calls a
+# word by its address (call, thread_spawn, ...) takes a `ptr(... -> ...)`,
+# which a Quot does not fit.
 #
 # curry, compose and quot allocate with hma.sl's halloc (which locks once
 # threads run): free what is made for a while with qfree, keep what lives

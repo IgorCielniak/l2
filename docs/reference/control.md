@@ -4,17 +4,22 @@ Decisions, loops and `match`. (Part of the [language reference](README.md).)
 
 - [`if`, `elif` and `else`](#if-elif-and-else)
 - [`and-if` and `or-if`](#and-if-and-or-if)
+- [One of some values: `is?`](#one-of-some-values-is)
 - [`for`](#for)
 - [`range`](#range)
-- [`parallel`](#parallel)
 - [`while ... do ... end`](#while--do--end)
 - [`begin ... again`](#begin--again)
 - [`break` and `continue`](#break-and-continue)
+- [`foreach`](#foreach)
+- [`parallel`](#parallel)
+- [`during`](#during)
 - [`match` in runtime code](#match-in-runtime-code)
 - [Naming the value of a `match`](#naming-the-value-of-a-match)
+- [Patterns of your own in a `match`](#patterns-of-your-own-in-a-match)
 - [`match` in compile-time code](#match-in-compile-time-code)
 
-Every block is closed by `end`, except `begin ... again`. Blocks nest freely.
+Every block is closed by `end`, except `begin ... again`. Blocks nest freely. A word
+that needs an import says so; the others are always there.
 
 ## `if`, `elif` and `else`
 
@@ -29,6 +34,7 @@ the `elif`'s own level is the one that continues the chain:
 ```l2
 import stdlib.sl
 
+[* | n:int] -> [* | str]
 word classify
   dup 0 < if drop "negative"
   elif dup 0 == if drop "zero"
@@ -59,10 +65,6 @@ An `elif` that no `if` follows before the branch ends, and an `elif` outside an
 An `if` after an `else` is a block of its own, with its own `end`:
 `c1 if A else c2 if B else C end end` is the chain above written as nested blocks.
 Loops, `let` and `match` always need their own `end`, and so does the definition.
-Older code chained by layout (an `if` on the same line as an `else` continued the
-else's chain, and the parser counted the `end`s that followed); `build/l2migrate`
-(tools/migrate/main.sl) rewrites such code into `elif` chains, given an l2s from before
-that rule went.
 
 ## `and-if` and `or-if`
 
@@ -112,6 +114,51 @@ An `and` or `or` with a pointer that one side tests and the other reads
 `let` names, globals and copies on the stack (`dup 0 != over @ and`), when both sides are code without
 branches.
 
+## One of some values: `is?`
+
+`lang/is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,
+else 0:
+
+```l2
+import stdlib.sl
+import lang/is.sl
+
+[* | c:int] -> [* | bool]
+word blank? is? [' ' | '\t' | '\r' | '\n'] end
+[* | c:int] -> [* | bool]
+word name-char? is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_'] end
+[* | word:str] -> [* | bool]
+word opens? is? ["if" | "while" | "for"] end
+
+word main
+  ' ' blank? puti 'x' blank? puti cr
+  '_' name-char? puti '-' name-char? puti cr
+  "while" opens? puti "end" opens? puti cr
+  7 let limit in
+    7 is? [limit | 0 | 100..199] if "a limit" puts end
+  end
+  0
+end
+```
+
+```output
+10
+10
+10
+a limit
+```
+
+An element is what a `match` clause has: a number or a character, a range of them (both ends
+are in it), or the name of a `const` or of an enum's member. A local's name stands for its value. Or all
+elements are strings; `V` is then an address and a length. `dup is? [...]` keeps the value.
+A mistake between the brackets is the error `is-invalid`.
+
+For numbers the code has no jumps. Elements side by side become one range, a range is one
+comparison, and four or more that lie within 64 of each other are one test of a bit. It costs no
+more than `c A == c B == or` written out, and less with ranges or many elements. For strings it is a `match`,
+so it does not work with the strings of `immediate` and `compile-only` words; with their numbers it does,
+though a range is slower there than `>=` and `<=` (its `u<` is an `:asm` word).
+
 ## `for`
 
 `N for BODY end` pops N and runs the body N times; a count of 0 or less runs it
@@ -154,6 +201,90 @@ end
 012
 000 010 020 101 111 121 
 04 13 22 31 
+```
+
+## `range`
+
+`A B range NAME in BODY end` (`arr.sl`, or `lang/foreach.sl` alone) runs BODY with NAME A, A + 1, ... B - 1, and not at all
+when B is A or less. It is a `for` loop of B - A turns (with B kept on the return stack under
+its counter), so `loop-index` reads its index too, and `r@` its counter. The name must be given.
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+  2 5 range i in i puti end cr                          # 234
+  5 2 range i in i puti end cr                          # nothing
+  2 5 range i in i puti r@ puti 32 putc end cr          # 23 32 41
+  0
+end
+```
+
+```output
+234
+
+23 32 41 
+```
+
+## `while ... do ... end`
+
+`while COND do BODY end` runs COND, pops a cell, and runs BODY and goes back to
+COND while that cell is nonzero.
+
+```l2
+import stdlib.sl
+
+# The greatest common divisor.
+[*, a:int | b:int] -> [* | int]
+word gcd
+  let a b in
+    while b 0 != do
+      b a b % b! a!
+    end
+    a
+  end
+end
+
+word main
+  48 36 gcd puti cr
+  0
+end
+```
+
+```output
+12
+```
+
+## `begin ... again`
+
+`begin BODY again` runs BODY for ever; leave it with `break`, `ret` or `exit`.
+
+## `break` and `continue`
+
+They work in `for`, `while` and `begin` loops and act on the innermost one.
+`break` leaves it (dropping a `for` loop's counter); `continue` goes on with the
+next iteration (in `for` it counts the iteration, in `while` it tests the
+condition again, in `begin` it goes back to `begin`). Outside a loop they are an
+error. Leaving a `let` block this way drops its frame.
+
+```l2
+import stdlib.sl
+
+word main
+  3 for r@ puti end cr                                  # 321
+  3 while dup 0 > do dup puti 1 - end drop cr           # 321
+  0 begin 1 + dup 5 == if break end again puti cr       # 5
+  5 for r@ 2 % 0 == if continue end r@ puti end cr      # 531
+  0
+end
+```
+
+```output
+321
+321
+5
+531
 ```
 
 ## `foreach`
@@ -283,80 +414,6 @@ A type with parameters may have one `each-with` for all, `each-with Map by _hm_n
 some, `each-with Map(str any) by _smap_next`: the one that says more is taken. A type made of
 another one (`type Ages Map(str int)`) is gone over as that one is, unless it has its own.
 
-## `range`
-
-`A B range NAME in BODY end` runs BODY with NAME A, A + 1, ... B - 1, and not at all
-when B is A or less. It is a `for` loop of B - A turns (with B kept on the return stack under
-its counter), so `loop-index` reads its index too, and `r@` its counter. The name must be given:
-to have the index on the stack, write it (`2 5 range i in i ... end`).
-
-```l2
-import stdlib.sl
-import arr.sl
-
-word main
-  4 for i in i puti end cr                             # 0123
-  2 5 range i in i puti 0 loop-index puti end cr        # 223344
-  0
-end
-```
-
-```output
-0123
-223344
-```
-
-```l2
-import stdlib.sl
-import arr.sl
-
-word main
-  4 for j in j puti end cr                                    # 0123
-  2 5 range j in j puti end cr                                 # 234
-  0 10 for j in j + end puti cr                               # 45
-  0
-end
-```
-
-```output
-0123
-234
-45
-```
-
-## `during`
-
-`VALUE ADDRESS during BODY end` ([lang/during.sl](../../stdlib/lang/during.sl)) gives a global
-another value while the body runs. After it the old one is back, also when the body is left by
-`break`, `continue`, `ret`, `?ret` or a `throw`.
-
-```l2
-import stdlib.sl
-import lang/gvars.sl
-import lang/during.sl
-
-global base
-
-[* | n:int] -> [*]
-word show base @ puti ": " write_buf puti cr end
-
-word main
-  10 base!
-  16 base during 255 show end
-  255 show
-  0
-end
-```
-
-```output
-16: 255
-10: 255
-```
-
-The address is that of a cell of 8 bytes: a name made with `global` or `var`, or `&x` for a
-local. The body works on the stack as it was before the value. In compile-time code there is no
-`defer`, so no `during` either.
-
 ## `parallel`
 
 `parallel` before a `foreach` or a `range` runs the loop's rounds on all cores
@@ -424,41 +481,38 @@ Starting the threads takes about a tenth of a millisecond, so a loop that is ove
 slower. A loop that only copies or adds up big arrays waits for the memory and gains little.
 Inside of a parallel loop another one runs as an ordinary loop.
 
-## `while ... do ... end`
+## `during`
 
-`while COND do BODY end` runs COND, pops a cell, and runs BODY and goes back to
-COND while that cell is nonzero.
-
-## `begin ... again`
-
-`begin BODY again` runs BODY for ever; leave it with `break`, `ret` or `exit`.
-
-## `break` and `continue`
-
-They work in `for`, `while` and `begin` loops and act on the innermost one.
-`break` leaves it (dropping a `for` loop's counter); `continue` goes on with the
-next iteration (in `for` it counts the iteration, in `while` it tests the
-condition again, in `begin` it goes back to `begin`). Outside a loop they are an
-error. Leaving a `let` block this way drops its frame.
+`VALUE ADDRESS during BODY end` ([lang/during.sl](../../stdlib/lang/during.sl)) gives a global
+another value while the body runs. After it the old one is back, also when the body is left by
+`break`, `continue`, `ret`, `?ret` or a `throw`.
 
 ```l2
 import stdlib.sl
+import lang/gvars.sl
+import lang/during.sl
+
+global base
+
+[* | n:int] -> [*]
+word show base @ puti ": " write_buf puti cr end
 
 word main
-  3 for r@ puti end cr                                  # 321
-  3 while dup 0 > do dup puti 1 - end drop cr           # 321
-  0 begin 1 + dup 5 == if break end again puti cr       # 5
-  5 for r@ 2 % 0 == if continue end r@ puti end cr      # 531
+  10 base!
+  16 base during 255 show end
+  255 show
   0
 end
 ```
 
 ```output
-321
-321
-5
-531
+16: 255
+10: 255
 ```
+
+The address is that of a cell of 8 bytes: a name made with `global` or `var`, or `&x` for a
+local. The body works on the stack as it was before the value. In compile-time code there is no
+`defer`, so no `during` either.
 
 ## `match` in runtime code
 
@@ -664,48 +718,6 @@ costs what the test costs written by hand, and the language's own alternatives b
 are tested first. A match with such a clause has no jump table; a match without one is
 compiled as if the module were not there. In `immediate` and `compile-only` words, where `match` tests
 tokens, there are no such patterns.
-
-## One of some values: `is?`
-
-`lang/is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,
-else 0:
-
-```l2
-import stdlib.sl
-import lang/is.sl
-
-word blank? is? [' ' | '\t' | '\r' | '\n'] end
-word name-char? is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_'] end
-word opens? is? ["if" | "while" | "for"] end        # a string: two cells
-
-word main
-  ' ' blank? puti 'x' blank? puti cr
-  '_' name-char? puti '-' name-char? puti cr
-  "while" opens? puti "end" opens? puti cr
-  7 let limit in
-    7 is? [limit | 0 | 100..199] if "a limit" puts end
-  end
-  0
-end
-```
-
-```output
-10
-10
-10
-a limit
-```
-
-An element is what a `match` clause has: a number or a character, a range of them (both ends
-are in it), or the name of a `const` or of an enum's member. A local's name stands for its value. Or all
-elements are strings; `V` is then an address and a length. `dup is? [...]` keeps the value.
-A mistake between the brackets is the error `is-invalid`.
-
-For numbers the code has no jumps. Elements side by side become one range, a range is one
-comparison, and four or more that lie within 64 of each other are one test of a bit. It costs no
-more than `c A == c B == or` written out, and less with ranges or many elements. For strings it is a `match`,
-so it does not work with the strings of `immediate` and `compile-only` words; with their numbers it does,
-though a range is slower there than `>=` and `<=` (its `u<` is an `:asm` word).
 
 ## `match` in compile-time code
 

@@ -3,8 +3,50 @@
 Names for what a cell holds, and the check that uses them. (Part of the [language
 reference](README.md).)
 
-A kind says what a stack cell holds. Kinds make no code: a program with them compiles
-to the same assembly as without.
+A kind is the type of a stack cell: what the cell holds. A word's
+[effect](definitions.md#stack-effects) names the kinds it takes and leaves, and the compiler
+checks each call against them. Kinds make no code: a program with them compiles to the same
+assembly as without (but for the operators of floats, [below](#kinds-and-floats)).
+
+- [How a kind is declared and used](#how-a-kind-is-declared-and-used)
+- [What fits](#what-fits)
+- [Kinds and floats](#kinds-and-floats)
+- [Checkpoints](#checkpoints)
+- [What a list, a map or an address holds](#what-a-list-a-map-or-an-address-holds)
+- [Code given to a word](#code-given-to-a-word)
+
+```l2
+import stdlib.sl
+
+struct Point field x int field y int end
+type Meters int
+
+[* | p:Point] -> [*]
+word show-point let p in p.x@ puti " " write_buf p.y@ puti cr end end
+
+[* | m:Meters] -> [*]
+word show-meters as int puti " m" puts end
+
+word main
+  Point.size alloc as Point let p in
+    3 p.x! 4 p.y!
+    p show-point
+    p Point.size free
+  end
+  12 as Meters show-meters
+  0
+end
+```
+
+```output
+3 4
+12 m
+```
+
+`5 as int show-meters` in it would be an error: `'show-meters' takes m:Meters, but gets an int;
+write `as Meters` if it is one`.
+
+## How a kind is declared and used
 
 ```
 type Fd int                 # an int of its own: a file descriptor
@@ -39,6 +81,8 @@ of its own over `int`.
   ([`let` locals](locals.md#let-locals)), and one of three or more cells is an error.
 - A program that defines a word named `type` or `as` keeps it: from there on the name is
   that word. A local named `as` or `type` is the local inside its block.
+
+## What fits
 
 The stack check knows the kinds of the cells it follows, through locals, branches, loops
 and stack words. What a word is given and cannot take is an error (`error[warning-kinds]`):
@@ -95,11 +139,11 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
 - `core/linux.sl` also has `type Pid int`, a process's or a thread's id: what `fork`,
   `cmd_spawn` and `getpid` leave, `waitpid` and `kill` take. A number read from a
   text or a file is one with `as Pid`.
-- A quotation is a `Quot` (lang/quot.sl's struct), a word's address a `WordAddr`, and neither
-  fits the other. `q( ... )`, `quot`, `curry` and `compose` make a `Quot`;
-  `qcall`, `task_start`, `sort_by`, `da_map` and the others that take a quotation ask for one.
-  `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
-  `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
+- Code comes in two kinds. A quotation is a `Quot` (lang/quot.sl's struct): `q( ... )`, `quot`,
+  `curry` and `compose` make one, and `qcall`, `task_start`, `sort_by`, `da_map` and others ask
+  for one. A word's address is a `ptr(... -> ...)`: `&NAME` makes one, and `call`, `quot`,
+  `thread_spawn`, `sched_spawn` and `gen_new` ask for one. Neither fits the other: `&fetch task_start`
+  is an error that says to write `q( fetch )` or `&fetch quot`. A word of your own says
   it the same way: `[*, list:ptr | f:(int -> )] -> [*]`, with what it calls the code with, see
   [Code given to a word](#code-given-to-a-word).
 - A call of a word whose effect varies (`[*, ... | q:Quot] -> [*, ...]`) has the inputs after its `...` checked.
@@ -108,11 +152,13 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
   still on the stack at its block's `end` is told as `warning[warning-local-address]`
   ([locals](locals.md#the-address-of-a-local-x)).
 - Compile-time words and those the stack check gives up on are not checked, but for a number,
-  a word's address or a quotation given right before a word that asks for a `Quot` or a `WordAddr`
+  a word's address or a quotation given right before a word that asks for the other of the two
   (`&w qcall`).
 
 `-W no-kinds` turns the warnings off (a library's about kinds too), `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
+
+## Kinds and floats
 
 With `float.sl` imported, `+ - * /` and `== != < > <= >=` on two values known to be floats are
 the float words: `x x * y y * + fsqrt` compiles as `x x f* y y f* f+ fsqrt`. Known are float
@@ -123,25 +169,28 @@ is not known there: if the stack check finds later that both sides are floats, t
 (`kind-float-late`). A float and an integer are never converted: that is a warning, write
 `2 int>float` or `2.0`.
 
-A checkpoint, a comment that starts with `#:`, says what a word's stack holds at that place:
-the word's own cells, its inputs included, the top one last. It makes no code; the compiler
-warns (`warning[warning-stack-checkpoint]`) when the depth or a kind is another:
+## Checkpoints
+
+A checkpoint, a comment that starts with `#:`, says what a word's stack holds at that place,
+written as one side of an effect: the word's own cells, its inputs included, the top one last.
+It makes no code; the compiler warns (`warning[warning-stack-checkpoint]`) when the depth or a
+kind is another:
 
 ```
 [*, w:int | h:int] -> [* | int]
 word area
-    over over    #: [w:int h:int w:int h:int]
-    * nip nip    #: [area:int]
+    over over    #: [*, w:int, h:int, w:int | h:int]
+    * nip nip    #: [* | area:int]
 end
 ```
 
-Its items are written as an effect's; `any` fits every cell. An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
-only the cells on top are listed: `#: [... s:str]`. In a word that the stack check does not
-follow (a runtime `match`, a varying effect) a checkpoint is a warning of its own, as nothing can
-be said there. `#:` without a `[` after it is a plain comment.
+`any` fits every cell. An item with a kind also gives it to a cell whose kind is not known from
+there on. After `...` only the cells on top are listed: `#: [*, ... | s:str]`. In a word that the
+stack check does not follow (one with a varying effect, say) a checkpoint is a warning of its own,
+as nothing can be said there. `#:` without a `[` after it is a plain comment.
 
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
-(`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
+(`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `type`, a `let`
 or after `as` is `error[parser-kind-invalid]`.
 
 ## What a list, a map or an address holds
@@ -180,7 +229,7 @@ with: the code's own effect in round brackets, `ptr` in front of it for a word's
 
 ```l2
 # Sorts the n cells at addr by cmp, which leaves a negative number when a goes first.
-[*, addr:ptr, n:int | cmp:(a a -> order:int)] -> [*]
+[*, arr:ptr, len:int | cmp:(a a -> order:int)] -> [*]
 ```
 
 The code given is then checked where it is given:
@@ -190,7 +239,7 @@ xs 5 q( drop drop ) sort_by
 ```
 
 ```text
-warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'sort_by' calls its `cmp` as (a a -> order:int) (arr.sl:962)
+error[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'sort_by' calls its `cmp` as (a:any b:any -> order:int)
 ```
 
 - A struct's field has it as its type: `field cells (sb:ptr row:int col:int -> ptr)` holds a

@@ -746,13 +746,18 @@ end
 word sorted-lines lines strlist_sort "\n" join end
 
 # (a + in the place of the ? keeps the condition from the index: the answer has to be the same)
-test-each "x IN (...), and x = 1 OR x = 2, look their rows up by the index"
+test-each "x IN (...), x = 1 OR x = 2, and x = 1 OR y = 2 look their rows up by the index"
     ( "SELECT v, g FROM e WHERE ?g IN (7, 3, 3, NULL, 900)" 20 ) ( "SELECT v FROM e WHERE ?g = 7 OR g = 3 OR g IN (5, 6)" 40 )
     ( "SELECT v FROM e WHERE ?id IN (7, 9, 11.0, 11.5, 'x', 99999)" 3 ) ( "SELECT v FROM e WHERE ?g IN (SELECT id FROM e WHERE id < 4)" 33 )
     ( "SELECT count(*), sum(v), min(s), count(DISTINCT s) FROM e WHERE ?g IN (7, 3)" 20 ) ( "SELECT g, count(*) FROM e WHERE ?g IN (7, 3) GROUP BY g" 20 )
     ( "SELECT v FROM e WHERE ?g IN (7, 3) ORDER BY v DESC LIMIT 4" 20 ) ( "SELECT v FROM e WHERE ?g IN (7, 3) AND v > 2000" 20 )
     ( "SELECT v FROM e WHERE ?s IN ('s5', 7, 's9')" 20 ) ( "SELECT v FROM e WHERE ?g IN (SELECT 1 FROM e WHERE id < 0)" 0 )
     ( "SELECT e.v, o.v FROM e JOIN e o ON o.id = e.g WHERE ?e.g IN (7, 3)" 40 )
+    ( "SELECT v, g FROM e WHERE ?g = 7 OR ?s = 's9'" 20 ) ( "SELECT v FROM e WHERE ?g = 7 OR ?s = 's7' OR ?id = 8" 11 )
+    ( "SELECT v FROM e WHERE (?g = 7 AND v < 2000) OR (v > 5 AND ?s IN ('s9', 's5')) ORDER BY v DESC LIMIT 7" 30 )
+    ( "SELECT count(*), max(v) FROM e WHERE (?g = 7 OR ?s = 's9') AND v > 100" 20 ) ( "SELECT g, count(*) FROM e WHERE ?g = 7 OR ?s = 's9' GROUP BY g" 20 )
+    ( "SELECT v FROM e WHERE ?g = 7777 OR ?s = 'none'" 0 ) ( "SELECT v FROM e WHERE ?g = 7 OR v = 12" 3000 ) ( "SELECT v FROM e WHERE ?g = 7 OR NOT (?s = 's9')" 3000 )
+    ( "SELECT e.v, o.v FROM e JOIN e o ON o.id = e.g WHERE ?e.g = 7 OR ?e.s = 's9'" 40 )
     let sql:str most in
         "each.db" scratch-path let path:str in
             path exists? not if

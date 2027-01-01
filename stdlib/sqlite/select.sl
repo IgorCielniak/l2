@@ -39,7 +39,8 @@
 # is read in the order of an index when that saves the sorting, and only the
 # index when that has all the columns; the conditions on an index's first
 # columns say which part of it is read (__sqs_shorter), and the values of an IN or
-# of x = 1 OR x = 2 are looked up in it one after the other (__sqs_by_each).  A SELECT inside another
+# of x = 1 OR x = 2 are looked up in it one after the other (__sqs_by_each); of x = 1 OR y = 2 each side
+# is looked up in an index of its own (__sqs_by_either).  A SELECT inside another
 # is a query of its own (n.inner@); it is answered again only when a value it
 # takes from the outer one has changed.
 #
@@ -3664,10 +3665,11 @@ word __sqs_each_sort
     end end
 end
 
-# About how many rows the index, 0: the rowids, has of all those values: some are tried.
-[*, q:SqSelect, t:SqTable, ix:SqIndex | rows:List(SqSelectRow)] -> [* | n:int]
+# About how many rows the index, 0: the rowids, has of all those values: some are tried,
+# no more than `most` rows of one counted.
+[*, q:SqSelect, t:SqTable, ix:SqIndex, rows:List(SqSelectRow) | most:int] -> [* | n:int]
 word __sqs_each_rows
-    let q:SqSelect t:SqTable ix:SqIndex rows:List(SqSelectRow) in
+    let q:SqSelect t:SqTable ix:SqIndex rows:List(SqSelectRow) most in
         rows da_len let all in
             ix 0 == all 0 == or if all ret end
             sq_values_new q.db@ ix t.key@ != if ix.name@ sq_rows_by else t.name@ sq_rows end let key:SqValues c:SqRows in
@@ -3676,11 +3678,124 @@ word __sqs_each_rows
                     tries for i in
                         key sq_values_clear
                         key rows i all * tries / da_get __sqs_cells as SqValue _sq_add_value
-                        c sq_rewind key sq_only 1000 sq_skip sum+!  1 seen+!
+                        c sq_rewind key sq_only most sq_skip sum+!  1 seen+!
                     end
                     sum all * seen /
                 end
             end
+        end
+    end
+end
+
+# One side of an `or`: the values to look for, and the index that has them.
+struct SqSelectSide
+    field index SqIndex*        # 0: they are rowids
+    field rows List(SqSelectRow)
+end
+
+# The sides of the `or`, each with the index that has the fewest rows of it, are added to the
+# das; about how many rows they are, -1: one of them can be looked for in no index.  Of an
+# `and` one half is enough: the whole condition is looked at again for each row.
+[*, q:SqSelect, l:SqSelectLoop, t:SqTable, n:SqSelectNode, sides:List(SqSelectSide) | total:int] -> [*, sides:List(SqSelectSide) | found:int]
+word __sqs_sides_of
+    let q:SqSelect l:SqSelectLoop t:SqTable n:SqSelectNode sides:List(SqSelectSide) total in
+        n.op@ is? [SqSelectOp.or | SqSelectOp.and] n.no@ not and if
+            sides da_len let start in
+                q l t n.a@ sides total __sqs_sides_of let a in sides!
+                    n.op@ SqSelectOp.or == if
+                        a 0 < if sides -1 ret end
+                        q l t n.b@ sides total __sqs_sides_of let b in sides! sides b 0 < if -1 else a b + end end
+                        ret
+                    end
+                    sides da_len let middle in
+                        q l t n.b@ sides total __sqs_sides_of let b in sides!
+                            b 0 < if sides middle da_truncate a ret end
+                            a 0 >= a b <= and if sides middle da_truncate a ret end
+                            sides da_len middle - for i in sides start i + sides middle i + da_get da_set_at end
+                            sides start sides da_len middle - + da_truncate b
+                        end
+                    end
+                end
+            end
+            ret
+        end
+        q l n 0 as SqSelectNode 0 8 da_new as List(SqSelectRow) __sqs_each_of let side:SqSelectNode by rows:List(SqSelectRow) ok in
+            ok not if rows da_free sides -1 ret end
+            rows da_len 0 == if rows da_free sides 0 ret end
+            0 as SqIndex -1 let best:SqIndex least in
+                side.col@ SQ_ROWID == if
+                    rows da_len least!
+                    rows foreach let row:SqSelectRow in row __sqs_cells as SqValue let v:SqValue in v.kind@ SqKind.int != if -1 least! end end end end
+                else
+                    t sq_index_count for k in
+                        t k sq_index_at let ix:SqIndex in
+                            ix __sqs_sound? and-if ix 0 sq_key_at let key:SqKey in key.column@ side.col@ == key.collation@ as int by == and end end if
+                                q t ix rows total 8 / 1000 max __sqs_each_rows let found in
+                                    least 0 < found least < or if found least! ix best! end
+                                end
+                            end
+                        end
+                    end
+                end
+                least 0 < if rows da_free sides -1 ret end
+                q.arena@ SqSelectSide.size arena_zalloc as SqSelectSide let one:SqSelectSide in
+                    best one.index! rows one.rows!
+                    sides one da_push least
+                end
+            end
+        end
+    end
+end
+
+# The rowids of the rows that the sides have, in their order and each once.
+[*, q:SqSelect, t:SqTable | sides:List(SqSelectSide)] -> [* | rows:List(SqSelectRow)]
+word __sqs_side_rows
+    64 da_new let q:SqSelect t:SqTable sides:List(SqSelectSide) ids in
+        defer ids da_free end
+        sides foreach let one:SqSelectSide in
+            one.index@ let ix:SqIndex in
+                ix 0 == if
+                    one.rows@ foreach let row:SqSelectRow in ids row __sqs_cells as SqValue SqValue.v@ da_push ids! end end
+                else
+                    sq_values_new q.db@ ix.name@ sq_rows_by let key:SqValues c:SqRows in
+                        defer key sq_values_free c sq_rows_free end
+                        one.rows@ foreach let row:SqSelectRow in
+                            key sq_values_clear
+                            key row __sqs_cells as SqValue _sq_add_value
+                            c sq_rewind key sq_only drop
+                            while c sq_next do ids c sq_rowid da_push ids! end
+                        end end
+                    end
+                end
+            end
+        end end
+        ids da_sort drop
+        ids da_len da_new as List(SqSelectRow) q.z.addr as SqValue let rows:List(SqSelectRow) v:SqValue in
+            SqKind.int v.kind!
+            ids da_len for i in
+                ids i da_get let id in
+                    i 0 == or-if ids i 1 - da_get id != end if id v.v! rows q q.arena@ v 1 __sqs_keep da_push rows! end
+                end
+            end
+            rows
+        end
+    end
+end
+
+# The same as __sqs_by_each for a condition of several columns (x = 1 OR y = 2): each side is
+# looked for in an index of its own, and the rows of all are read by their rowids.
+[*, q:SqSelect, l:SqSelectLoop, t:SqTable, n:SqSelectNode, total:int | cost:int] -> [* | bool]
+word __sqs_by_either
+    let q:SqSelect l:SqSelectLoop t:SqTable n:SqSelectNode total cost in
+        t.key@ if 0 ret end
+        q l t n 4 da_new as List(SqSelectSide) total __sqs_sides_of let sides:List(SqSelectSide) found in
+            defer sides foreach SqSelectSide.rows@ da_free end sides da_free end
+            found 0 < or-if found 27000 * q.orders@ if found 500 * + end total / cost >= end if 0 ret end
+            SqSelectWay.rowid l.way!  0 as SqIndex l.index!
+            q t sides __sqs_side_rows l.each!  SQ_SELECT_NONE l.as!
+            q SqSelectOp.value "" __sqs_named l.key!
+            # (the condition stays: a side may be one half of an `and`)
+            1
         end
     end
 end
@@ -3707,7 +3822,7 @@ word __sqs_by_each
                                         count 0 == if 0 as SqIndex elif k if t k 1 - sq_index_at else t.key@ end let ix:SqIndex in
                                             count 0 == or-if ix and-if ix __sqs_sound? end and-if ix 0 sq_key_at let key:SqKey in key.column@ side.col@ == key.collation@ as int by == and end end end if
                                                 q rows by ix if ix 0 sq_key_at SqKey.desc@ 0 != else 0 end __sqs_each_sort rows!
-                                                q t ix rows __sqs_each_rows let found in
+                                                q t ix rows total 8 / 1000 max __sqs_each_rows let found in
                                                     rows da_len 15000 * found ix 0 == if 0 elif s ix __sqs_covers? if 1000 else 25000 end * +
                                                     q.orders@ if found 500 * + end total / cost < if
                                                         ix if SqSelectWay.index else SqSelectWay.rowid end l.way!  ix l.index!
@@ -3724,6 +3839,10 @@ word __sqs_by_each
                             end
                             rows da_free
                         end
+                    end
+                    n.op@ SqSelectOp.or == if
+                        total 0 == if q l.source@ __sqs_rows_of 1 max total! end
+                        q l t n total cost __sqs_by_either if 1 ret end
                     end
                 end
             end

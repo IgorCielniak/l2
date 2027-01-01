@@ -64,6 +64,14 @@ test-each "memory of each kind is in the program, and is its own"
     end
 end
 
+test "a signal mask call that changes nothing is let through, one that does is not"
+    # (--check-memory asks with one whether a place of the stack can be read, when its walk comes to another page)
+    "global n\n[*] -> [*]\nword one -1 0 0 8 syscall.rt_sigprocmask n! end prepared\nword main n @ puti cr 0 end\n" "" built ok
+    run-it ok out "0\n" assert-str=
+    "global n\n[*] -> [*]\nword one 0 0 0 8 syscall.rt_sigprocmask n! end prepared\nword main n @ puti cr 0 end\n" "" built
+    err "it sets what a signal does (system call 14)" assert-contains
+end
+
 test "the words run in their order, once, and only what they need is on the disk"
     "global n\n[*] -> [*]\nword one n @ 10 * 1 + n! end prepared\n[*] -> [*]\nword two n @ 10 * 2 + n! end prepared\nword main n @ puti cr one n @ puti cr 0 end\n" "" built ok
     run-it ok out "12\n121\n" assert-str=

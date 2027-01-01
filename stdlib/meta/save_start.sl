@@ -124,6 +124,8 @@ end
 [*, r:__Run | g:__Regs] -> [* | changed:bool]
 word __enter
     let r:__Run g:__Regs in
+        # (one with no command changes nothing: --check-memory asks with it whether a place can be read)
+        g.orig@ 14 == and-if g.rdi@ -1 == end if 0 ret end
         g.orig@ __refused let what:str in
             what.len if
                 64 strbuf_new "it " strbuf_append what strbuf_append " (system call " strbuf_append g.orig@ strbuf_append_int ")" strbuf_append r.why! 0 ret

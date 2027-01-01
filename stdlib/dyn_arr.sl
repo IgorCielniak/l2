@@ -103,14 +103,16 @@ word da_reserve
     end
 end
 
+# The full array with room for twice its elements, for 8 at least.
+# (noinline: a push is in many loops, and seldom comes here; str.sl has it too)
+[* | own arr:List(a)] -> [* | own arr:List(a)]
+word _da_grow dup da_cap 2 * 8 max da_reserve end noinline
+
 # Push element onto array, growing if needed
 [*, own arr:List(a) | a] -> [* | own arr:List(a)]
 word da_push
     swap
-    dup da_len over da_cap >= if
-        dup da_cap dup 1 < if drop 1 end 2 *
-        da_reserve
-    end
+    dup da_len over da_cap >= if _da_grow end
 
     # Store x at data[len]
     dup da_data over da_len 8 * + rot !

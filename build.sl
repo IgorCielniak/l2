@@ -38,7 +38,7 @@ targets (--list names them all):
                l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package
                gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
-  bench        build/bench_compile, build/bench_runtime, build/bench_sqlite and
+  bench        build/bench_compile, build/bench_runtime, build/bench_library, build/bench_sqlite and
                build/bench_history
   man          build/man/man1/l2s.1 and l2.1
   test         the corpus (tools/l2test.sl; ARGUMENTS are its options)
@@ -808,9 +808,10 @@ word targets
     "bin/l2db" q( "build/l2db" "bin/l2db" 0o755 put 0 ) target-add "l2db" target-dep "bin/l2db" target-output
     "bin/test" "tools/matrix/testsuite.sl" "bin/test" program
 
-    "bench" 0 target-add "bench_compile bench_runtime bench_sqlite bench_history" deps
+    "bench" 0 target-add "bench_compile bench_runtime bench_library bench_sqlite bench_history" deps
     "bench_compile" "tools/bench/bench_compile.sl" "build/bench_compile" program
     "bench_runtime" "tools/bench/bench_runtime.sl" "build/bench_runtime" program
+    "bench_library" "tools/bench/bench_library.sl" "build/bench_library" program
     "bench_sqlite" "tools/bench/bench_sqlite.sl" "build/bench_sqlite" program
     "bench_history" "tools/bench/bench_history.sl" "build/bench_history" program
 

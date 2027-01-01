@@ -319,7 +319,15 @@ must-use
 
 # Adds a string at the end (the list may move: use the one returned).
 [*, own sl:List(str), addr:ptr | len:int] -> [* | own sl:List(str)]
-word strlist_push rot as List(any) -rot >r da_push r> da_push as List(str) end
+word strlist_push
+    rot as List(any)
+    dup da_len 2 + over da_cap > if _da_grow end
+    let p n sl in
+        sl da_data sl da_len 8 * + dup p ! 8 + n !
+        sl da_len 2 + sl swap !
+        sl as List(str)
+    end
+end
 
 # The number of strings in the list.
 [* | sl:List(str)] -> [* | n:int]
@@ -384,14 +392,21 @@ end
 # The strings of the list with sep between them, as a new string.
 [*, sl:List(str), sep_addr:ptr | sep_len:int] -> [*, own addr:ptr | len:int]
 word join
+    0 max
     let sl sep m in
-        64 strbuf_new
-        sl strlist_len for
-            sl strlist_len r@ -
-            dup 0 > if swap sep m strbuf_append swap end
-            sl swap strlist_get strbuf_append
+        # (the whole length first: one allocation)
+        sl strlist_len let n in
+            n 1 - 0 max m *
+            n for i in sl i strlist_get nip 0 max + end
+            dup 1 + halloc dup let to in
+                n for i in
+                    i if to sep m memcpy drop m + to! end
+                    sl i strlist_get 0 max let a k in to a k memcpy 2drop k to+! end
+                end
+                to 0 u8!
+            end
+            swap
         end
-        strbuf_detach
     end
 end
 

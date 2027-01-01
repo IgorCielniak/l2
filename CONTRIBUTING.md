@@ -50,7 +50,7 @@ Other targets:
 |---|---|
 | `./build.sh libl2s-full` | `build/libl2s-full.a`: l2s's static library with `l2_cli` (l2s's command line), which `build/libl2s.a` leaves out |
 | `./build.sh man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
-| `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime` and `build/bench_history` |
+| `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime`, `build/bench_library` and `build/bench_history` |
 | `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix/main.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
 | `./l2 bisect --bench FILE.sl GOOD`, `--test PATTERN GOOD` | the commit that made FILE's program slower, or broke a test ([docs/tools.md](docs/tools.md#the-commit-that-broke-it)) |
 | `./l2 reduce FILE.sl -- COMMAND` | a small program that still fails as FILE does, for a report or a test ([docs/tools.md](docs/tools.md#a-small-program-that-still-fails)) |
@@ -483,6 +483,11 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   (`tools/bench/c`), built with `gcc -O2` or the compiler `CC` names: the CPU
   time of both, and how many times C's it is. The C has the same algorithm, data
   layout and output; the outputs are compared.
+- `build/bench_library` (`tools/bench/bench_library.sl`): what the words of the
+  library cost, one at a time, next to the same in C (`tools/bench/library`);
+  `--than ../other-checkout` puts another library beside them, and a name or a
+  part of one runs only those cases. A faster word is measured with it, and a
+  new one that many programs will use gets a case.
 - `build/bench_history record` and `build/bench_history trend`
   (`./build.sh bench_history`, `tools/bench/bench_history.sl`): one run of the compile
   and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the

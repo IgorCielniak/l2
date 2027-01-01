@@ -52,18 +52,32 @@ endif
 # MiB on.  Two cells of bits say which lists have a block (a list's cell
 # means nothing while its bit is 0).
 #
+# A freed block of up to 536 bytes is first only put aside, as it is, in the
+# list of the kept ones of exactly its size, from where the next allocation of
+# that size has it back: most programs free and allocate the same few sizes
+# over and over, and merging and cutting the blocks each time is several times
+# the work.  To the heap a kept block is an allocated one (but not a live one:
+# halloc_count leaves it out).  When the kept ones are more than 256 KiB, or an
+# allocation would need a new region, all of them are freed for good.  A kept
+# block's first payload cell is the next one.
+#
 # State (_H_STATE_SIZE bytes):
 #   [0]   1 once the heap is initialized    [8]  the top, or 0
 #   [16]  the newest region          [24]  the smallest region mapped
 #   [32]  live allocations           [40]  1 while the static region is used
 #   [48]  the spare region           [56]  the lists' bits (two cells)
 #   [72]  the lists: their first blocks (128 cells)
-const _H_STATE_SIZE 1096
+#   [1096]  the first kept block of each size: 32, 40, ... 536 (64 cells)
+#   [1608]  the kept blocks' bytes
+const _H_STATE_SIZE 1616
+
+# A kept list's place in the state, less the size of its blocks.
+const __H_KEPT 1064
 
 [*] -> [*]
 word __h_state_reserve
     "alignb 16" ct-output-append-bss
-    "h_state_global: resb 1096" ct-output-append-bss
+    "h_state_global: resb 1616" ct-output-append-bss
 end
 immediate compile-only
 __h_state_reserve
@@ -103,10 +117,11 @@ word __h_init_flag!
     h_state swap !
 end
 
-# No free block.
+# No free block, and none kept.
 [*] -> [*]
 word __h_no_free
     h_state 8 + 0 ! h_state 56 + 0 ! h_state 64 + 0 !
+    h_state 1096 + 520 0 memset_bytes
 end
 
 # The newest of the mapped regions (its base), or 0.
@@ -323,6 +338,14 @@ word __h_take
     h_state 0 0
     let need state block rest in
         need 544 < if
+            # (a kept one is as it was when it was in use)
+            state need + __H_KEPT + @ block!
+            block if
+                state need + __H_KEPT + block 8 + @ !
+                state 1608 + dup @ need - !
+                state 32 + 1 +!
+                block 8 + ret
+            end
             state 56 + @ need 32 - 3 shr shr rest!
             rest if state 40 + need + rest __h_low_bit 8 * + @ block! end
         elif state 64 + @ if
@@ -401,14 +424,11 @@ word __h_new_top
     end
 end
 
-# Frees the block, merged with the free ones beside it.  todo is 0, or what
-# is left to do: the region the block was the last one of (not in a list
-# then), plus 1 when no live allocation is left.
-[* | ptr] -> [* | todo:any]
-word __h_put
-    dup 0 == if ret end
-    h_state @ 0 == if drop 0 ret end
-    8 - dup @ 1 - 0 h_state dup 8 + @
+# Frees a block of size bytes for good, merged with the free ones beside it:
+# the region it was the last one of (not in a list then), or 0.
+[*, block:ptr | size:int] -> [* | region:ptr|0]
+word __h_merge
+    0 h_state dup 8 + @
     let block size beside state top in
         # the block before it, by its footer
         block 8 - @ beside!
@@ -432,10 +452,7 @@ word __h_put
             # 16 bytes) the region is empty
             block size + @ 17 == if
                 block top == if state 8 + 0 ! end
-                state 32 + @ dup 0 > if
-                    1 - dup state 32 + swap ! 0 == block + 40 - ret
-                end
-                drop block 40 - ret
+                block 40 - ret
             end
         end
         block top == if
@@ -446,9 +463,47 @@ word __h_put
         else
             block __h_free_list_insert
         end
-        state 32 + @ dup 0 <= if drop 0 ret end
-        1 - dup state 32 + swap !
-        0 ==
+        0
+    end
+end
+
+# Frees the block: one of up to 536 bytes is kept.
+# todo is 0, or what is left to do: a region that is empty now (not in a
+# list then), plus 1 when no live allocation is left.
+[* | ptr] -> [* | todo:any]
+word __h_put
+    dup 0 == if ret end
+    h_state @ 0 == if drop 0 ret end
+    8 - dup @ 1 - h_state
+    let block size state in
+        state 32 + @ 1 - dup 0 < if drop 0 else dup state 32 + swap ! 0 == end
+        size 544 < if
+            block 8 + state size + __H_KEPT + @ !
+            state size + __H_KEPT + block !
+            state 1608 + size +!
+            # (with no live one left the heap is shut down)
+            state 1608 + @ 262144 > if dup not if __h_free_kept end end
+        else
+            block size __h_merge +
+        end
+    end
+end
+
+# A block for size bytes off the top's start, when the top is twice as large at
+# least; else 0.  One that had to move to grow will most likely grow again, and
+# there it can where it is.
+[* | size:int] -> [* | ptr|0]
+word __h_take_top
+    23 + 7 bnot band h_state dup 8 + @
+    let need state block in
+        need 544 < block 0 == or if 0 ret end
+        block @ need 2 * < if 0 ret end
+        block need + block @ need - __h_free_block
+        state 8 + block need + !
+        block need 1 + !
+        block need + 8 - need 1 + !
+        state 32 + 1 +!
+        block 8 +
     end
 end
 
@@ -692,8 +747,25 @@ word __halloc_slow
             size __h_take dup if ret end drop
         end
         need 0 == if 0 ret end
+        __h_free_kept
+        size __h_take dup if ret end drop
         need __h_new_top not if need __h_grow end
         size __h_take
+    end
+end noinline
+
+# The kept blocks freed for good.
+[*] -> [*]
+word __h_free_kept
+    h_state 1608 + 0 !
+    h_state 1096 + let lists in
+        64 for i in
+            lists i cells + dup @ swap 0 !
+            while dup do
+                dup 8 + @ swap i cells 32 + __h_merge dup if __h_unmap_region else drop end
+            end
+            drop
+        end
     end
 end noinline
 
@@ -739,7 +811,16 @@ elsedef
     2dup __h_resize if drop ret end
 endif
     # a new block, larger: the old one's bytes copied, the old one freed
-    __halloc dup 0 == if nip ret end
+    dup __h_take_top dup if
+ifdef __L2_HEAP_PROFILE
+        dup rot 1 _hp_new
+elsedef
+        nip
+endif
+    else
+        drop __halloc
+    end
+    dup 0 == if nip ret end
     2dup swap dup 8 - __h_block_size 16 - memcpy 2drop
     swap __hfree
 end
@@ -948,7 +1029,7 @@ word __h_dump_block
     "block size: " write_buf __h_block_size puti cr
 end
 
-# Debug helper: print free list blocks and sizes.
+# Debug helper: prints the free blocks, and the ones that are kept.
 [*] -> [*]
 word halloc_dump
     "free list:" puts
@@ -963,4 +1044,10 @@ word halloc_dump
     end
     drop
     h_state 8 + @ dup if __h_dump_block else drop end
+    h_state 1608 + @ if "kept:" puts end
+    64 for i in
+        h_state 1096 + i cells + @
+        while dup do dup __h_dump_block 8 + @ end
+        drop
+    end
 end

@@ -15,10 +15,12 @@
 #
 # arena_alloc only moves a pointer, so it is much cheaper than halloc, and
 # nothing is freed one by one: arena_reset and arena_free drop every
-# allocation at once.  When a chunk is full the arena maps a new one (an
-# allocation larger than the chunk size gets a chunk of its own); the
-# chunks are mmap'ed and unmapped by reset and free.  Memory from
-# arena_alloc is not cleared after a reset (arena_zalloc clears it).
+# allocation at once.  When a chunk is full the arena maps a new one, twice
+# as large as the last up to 1 MiB (an allocation larger than that gets a
+# chunk of its own); the chunks are mmap'ed and unmapped by reset and free,
+# except that the program keeps one of up to 1 MiB for the next arena, so
+# that arenas made and freed over and over cost no system call.  Memory from
+# arena_alloc is not cleared (arena_zalloc clears it).
 #
 # arena_new_heap's arena takes its chunks from hma.sl's heap (halloc)
 # instead: a small arena then costs no system call, but it is no more
@@ -31,7 +33,7 @@
 #   [ar + 0]   the chunk allocations come from
 #   [ar + 8]   next free address in it
 #   [ar + 16]  end of that chunk
-#   [ar + 24]  size of new chunks
+#   [ar + 24]  size of new chunks at least
 # The first allocation starts at first chunk + 48.
 #
 # `arena-scope BODY end`
@@ -55,18 +57,62 @@ import stdlib.sl
 import hma.sl
 import blk.sl
 import lang/quot.sl
+import lang/gvars.sl
 import lang/short_circuit.sl
 import core/control.sl
 
-# A chunk of size bytes (a multiple of 16), from the heap or mapped, its
-# size recorded; 0 when there is no memory for it.
+# 1: a mapped chunk is kept for the next arena.  Not for the checkers and the
+# heap profile, which are to see every one.
+ifdef __L2_CHECK_MEMORY
+const __ARENA_KEEPS 0
+elsedef
+ifdef __L2_CHECK_THREADS
+const __ARENA_KEEPS 0
+elsedef
+ifdef __L2_HEAP_PROFILE
+const __ARENA_KEEPS 0
+elsedef
+ifdef __L2_LEAK_CHECK
+const __ARENA_KEEPS 0
+elsedef
+const __ARENA_KEEPS 1
+endif
+endif
+endif
+endif
+
+# The mapped chunk kept for the next arena, one for the whole program (0: none).
+global __arena_spare
+
+# What the cell held, the value now in it, in one step for all threads.
+[*, addr:ptr:rdi | value:any:rax] -> [* | old:any:rax]
+:asm __arena_swap { xchg [rdi], rax }
+;
+
+# The kept chunk, or a mapped one put in its place: the larger of the two stays.
+[* | chunk:ptr] -> [*]
+word __arena_keep
+    dup 8 + @ 1048576 > if dup 8 + @ free ret end
+    __arena_spare 0 __arena_swap
+    dup if 2dup 8 + @ swap 8 + @ > if swap end dup 8 + @ free else drop end
+    __arena_spare swap __arena_swap
+    dup if dup 8 + @ free else drop end
+end
+
+# A chunk of size bytes at least (a multiple of 16), from the heap or mapped,
+# its size recorded; 0 when there is no memory for it.
 [*, heap:bool | size:int] -> [* | chunk:ptr]
 word __arena_chunk
     swap if
-        dup try_halloc dup 0 < if 2drop 0 ret end
+        dup try_halloc dup 0 == if 2drop 0 ret end
         tuck 8 + swap 1 + !
     else
-        dup try_alloc dup 0 < if 2drop 0 ret end
+        __ARENA_KEEPS if
+            # (a kept one that is too small gives way to a larger)
+            __arena_spare 0 __arena_swap
+            dup if dup 8 + @ 2 pick >= if nip ret end dup 8 + @ free else drop end
+        end
+        dup try_alloc dup 0 == if 2drop 0 ret end
         tuck 8 + swap !
     end
 end
@@ -75,10 +121,10 @@ end
 [* | chunk:ptr] -> [* | size:int]
 word __arena_chunk_size 8 + @ -2 band end
 
-# Gives a chunk back to the heap or unmaps it.
+# Gives a chunk back to the heap, or unmaps or keeps it.
 [* | chunk:ptr] -> [*]
 word __arena_chunk_free
-    dup 8 + @ dup 1 band if drop hfree else free end
+    dup 8 + @ dup 1 band if drop hfree else __ARENA_KEEPS if drop __arena_keep else free end end
 end
 
 # An arena whose chunks are of chunk_size bytes at least; 0 when there is
@@ -99,7 +145,7 @@ ifdef __L2_CHECK_MEMORY
 elsedef
         dup 24 + over 48 + !
 endif
-        dup 32 + over cs + !
+        dup 32 + over dup __arena_chunk_size + !
         dup 40 + cs !
         16 +
     end
@@ -124,14 +170,16 @@ word __arena_grow
     let a n in
         a @ 8 + @ 1 band
         dup if 15 else 4095 end
-        n 16 + a 24 + @ max + over if -16 else -4096 end band
+        # (twice the last one's, so that there are few)
+        a @ __arena_chunk_size 2 * 1048576 min a 24 + @ max
+        n 16 + max + over if -16 else -4096 end band
         let h cs in
             h cs __arena_chunk
             dup 0 != if
                 dup a @ !
                 a over !
                 a 8 + over 16 + !
-                a 16 + swap cs + !
+                a 16 + swap dup __arena_chunk_size + !
                 1
             end
         end
@@ -151,7 +199,7 @@ elsedef
 word arena_alloc
 endif
     let a n in
-        n 0 < n 4611686018427387904 > or if 0 ret end
+        n 4611686018427387904 u> if 0 ret end
         n 7 + -8 band n!
         a 8 + @ n + a 16 + @ u> if
             a n __arena_grow not if 0 ret end
@@ -171,7 +219,7 @@ ifdef __L2_CHECK_MEMORY
 word arena_alloc
     _mc_on? not if __arena_bump ret end
     let a n in
-        n 0 < n 4611686018427387904 > or if 0 ret end
+        n 4611686018427387904 u> if 0 ret end
         n _mc_raw_size
         let rs in
             a rs __arena_bump
@@ -187,7 +235,7 @@ end noinline
 word arena_alloc_aligned
     _mc_on? not if __arena_bump_aligned ret end
     let a n al in
-        n 0 < n 4611686018427387904 > or if 0 ret end
+        n 4611686018427387904 u> if 0 ret end
         # (the guard before the block: a multiple of align, 16 bytes at least)
         al 16 max
         let bf in
@@ -239,7 +287,7 @@ elsedef
 word arena_alloc_aligned
 endif
     let a n al in
-        n 0 < n 4611686018427387904 > or if 0 ret end
+        n 4611686018427387904 u> if 0 ret end
         a 8 + @ al 1 - + al neg band
         dup n + a 16 + @ u> if
             drop

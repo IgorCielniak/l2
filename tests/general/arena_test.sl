@@ -29,9 +29,9 @@ word main
     # mark, allocate a lot, release
     dup arena_mark let m in
         0 while dup 300 < do swap dup 100 arena_alloc drop swap 1 + end drop
-        dup arena_chunks puti space             # 11
+        dup arena_chunks puti space             # 4: each twice the last
         dup m arena_release
-        dup arena_chunks puti space             # 4: as at the mark
+        dup arena_chunks puti space             # 3: as at the mark
         dup arena_mark m == puti cr           # 1
     end
     dup 8 arena_alloc 42 !
@@ -54,7 +54,7 @@ word main
     dup arena_mark let m in
         0 while dup 20 < do swap dup 24 arena_alloc 24 'z' memset_bytes swap 1 + end drop
         dup 5000 arena_alloc dup 5000 'w' memset_bytes 4999 + u8@ puti space   # 119
-        dup arena_chunks puti space             # 7
+        dup arena_chunks puti space             # 4
         dup m arena_release
         dup arena_chunks puti space             # 1
     end
@@ -62,6 +62,18 @@ word main
     arena_reset
     dup arena_chunks puti cr                    # 1
     arena_free
+
+    # the chunk a freed arena leaves for the next one: as large as asked for,
+    # and cleared memory is cleared, whoever had it before
+    0 200 for i in
+        8192 arena_new let ar in
+            ar i 997 * arena_zalloc let p in
+                i if p u8@ + p i 997 * + 1 - u8@ + p i 997 * 255 memset_bytes end
+            end
+            ar arena_free
+        end
+    end
+    puti cr                                     # 0
 
     # sizes below 0 or too large: 0, the arena as it was; lengths below 0
     # copy and set nothing

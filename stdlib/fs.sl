@@ -172,8 +172,11 @@ word path_join
         bn 0 == if a an str_copy ret end
         while an 0 > and-if a an + 1 - u8@ 47 == end do -1 an+! end
         while bn 0 > and-if b u8@ 47 == end do 1 b+! -1 bn+! end
-        an bn + 1 + strbuf_new a an strbuf_append 47 strbuf_append_char b bn strbuf_append
-        strbuf_detach
+        an bn + 2 + halloc
+        dup a an memcpy 2drop
+        dup an + 47 u8!
+        dup an + 1 + b bn memcpy + 0 u8!
+        an bn + 1 +
     end
 end
 

@@ -29,7 +29,7 @@ word main
     hfree _h_static_used@ puti 32 putc _h_regions@ as int puti cr
     # the static region given back (empty) while a mapping is in use, then
     # taken again when the heap grows
-    16 halloc 2000000 halloc
+    1000 halloc 2000000 halloc
     swap hfree _h_static_used@ puti 32 putc
     8000 halloc dup in_static puti 32 putc _h_static_used@ puti cr
     hfree hfree
@@ -40,5 +40,15 @@ word main
     100 halloc dup 777 ! dup in_static puti 32 putc
     dup @ puti 32 putc swap @ puti cr
     hfree                           # the new heap shuts down (unmapped)
+    # small blocks freed are kept, 256 KiB of them at most, and freed for good
+    # before the heap grows: all of the region is there for a large one again
+    1000 halloc
+    20000 cells alloc let p in
+        20000 for i in 24 halloc p i cells + swap ! end
+        20000 for i in p i cells + @ hfree end
+        p 20000 cells free
+    end
+    _h_regions@ 1000000 halloc swap _h_regions@ == puti 32 putc   # 1
+    hfree hfree halloc_count puti cr                # 0
     0
 end

@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **The library is faster**, and there is a tool that says so: `build/bench_library` times about seventy of its words next to the same in C. `halloc` and `hfree` put a small block aside and have it back at once (40 % less time; a string made and freed 40 %, a map filled 20 %); an arena that is freed leaves a piece of memory for the next one (a thousand allocations 2.5 us in place of 36), and its chunks get twice as large each; `join` and `path_join` allocate once; `index_of_byte` looks at 64 bytes at a time; a list's first push makes room for 8 elements.
+- hma.sl: a freed block of up to 536 bytes is merged with its neighbours only when more than 256 KiB of them wait, or before the heap grows; `halloc_dump` shows them under `kept:`.
+- `-O3` places the jumps of `:asm` words, and those outside of loops, where Intel's processors before the 10th generation run them fast: `parse_int` takes a third less, a sort a fifth; programs are 0.4 % larger.
 - A new tutorial and lesson, [Mending programs](docs/tutorials/mending.md) (`l2 learn mending`): seven small broken programs, first with the compiler's help, then where it says nothing.
 - **A word that has something of unknown effect in it is checked all the same** (`sprintf` with a text chosen at run time, `call` of a plain address, a C function of any number of arguments): branches that leave other depths are told before it and after it. Before, nothing in such a word was looked at.
 - `-W suspicious` tells of `hits @ 1 + hits !`: what is stored is the address that the value was read from, so the two are swapped; before, such a program only crashed.

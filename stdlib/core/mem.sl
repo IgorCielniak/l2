@@ -1158,6 +1158,38 @@ end
     jb .short
     lea rdx, [rcx - 16]    ; the last block's offset
     xor esi, esi
+    cmp rcx, 192
+    jb .blocks
+    lea rcx, [rcx - 64]    ; (long, and not near: sixty-four at a time)
+.near:
+    movdqu xmm0, [rdi + rsi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .found
+    add rsi, 16
+    cmp rsi, 64
+    jb .near
+.four:
+    movdqu xmm0, [rdi + rsi]
+    movdqu xmm2, [rdi + rsi + 16]
+    movdqu xmm3, [rdi + rsi + 32]
+    movdqu xmm4, [rdi + rsi + 48]
+    pcmpeqb xmm0, xmm1
+    pcmpeqb xmm2, xmm1
+    pcmpeqb xmm3, xmm1
+    pcmpeqb xmm4, xmm1
+    por xmm2, xmm0
+    por xmm4, xmm3
+    por xmm4, xmm2
+    pmovmskb eax, xmm4
+    test eax, eax
+    jnz .blocks            ; it is among these
+    add rsi, 64
+    cmp rsi, rcx
+    jbe .four
+    cmp rsi, rdx
+    jae .last
 .blocks:
     movdqu xmm0, [rdi + rsi]
     pcmpeqb xmm0, xmm1
@@ -1167,6 +1199,7 @@ end
     add rsi, 16
     cmp rsi, rdx
     jb .blocks
+.last:
     mov rsi, rdx
     movdqu xmm0, [rdi + rsi]
     pcmpeqb xmm0, xmm1

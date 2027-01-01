@@ -613,7 +613,7 @@ test "--check: other effects are told, and what does not compile stays out"
     err "l2 rewrite: warning: the pattern takes 1 and leaves 2, the replacement takes 1 and leaves 1" assert-contains
     err "error[effect-wrong]: 'f' " assert-contains
     # (a word without an effect above it)
-    "bare.sl" LIB "[* | a:any] -> [* | b:any]" "# f" replace write-scratch 2drop
+    "bare.sl" LIB "[* | a:any] -> [* | b:any]" "# f" replace "main 3 f" "main 3 3 f" replace write-scratch 2drop
     "dup 0 ==" "0 ==" "--check bare.sl" rw code 0 assert=
     err "bare.sl:4: warning: f takes 2 and leaves 1, before the change it takes 1 and leaves 1" assert-contains
     "dup 0 ==" "nope" "--check lib.sl" rw code 2 assert=

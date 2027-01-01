@@ -472,6 +472,7 @@ word cmd-audit
     project-or-fail let names all update project:str in
         project auto-deps
         names project __au_known
+        project all-deps dup strlist_len 0 == swap strlist_free if "the project has no dependencies" puts 0 ret end
         sandbox_works? not if
             "l2 audit: the compiler cannot be locked in here, and code of the dependencies may run while it reads them: " 2swap str_cat fail
         end 2drop
@@ -489,7 +490,6 @@ word cmd-audit
                         end
                     end
                 end
-                locks strlist_len 0 == if "the project has no dependencies" puts end
             end
             r.code@ 0 !=
         end

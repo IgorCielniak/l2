@@ -189,6 +189,14 @@ test "a dependency that stays in the program"
     out "  1 file, 1 definition\n    reaches nothing outside of the program\n" assert-ends-with
 end
 
+test "l2 audit in a project without dependencies"
+    app
+    "app" "audit" l2 ok out "the project has no dependencies\n" assert-str=
+    "app" "audit --update" l2 ok out "the project has no dependencies\n" assert-str=
+    "app" "audit nope" l2
+    code 1 assert= err "l2: no dependency named nope" assert-contains
+end
+
 test "l2 update tells first what the program loses, and what is new"
     require-git require-sandbox
     "lib" "lib.sl" "import stdlib.sl\n\n[* | n:int] -> [* | n:int]\nword one 1 + end\n\n[* | n:int] -> [* | n:int]\nword two 2 + end\n\n[*] -> [*]\nword other end\n" git-repo

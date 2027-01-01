@@ -570,7 +570,7 @@ test "nothing outlives the debugger, also when it is killed"
             200 for copies 3 >= if break end 20 sleep_ms end
             copies 3 >= 1 assert=
             pid SIGKILL kill ignore
-            c pid cmd_wait_status drop
+            c pid cmd_wait_status ignore
             200 for copies 0 == if break end 20 sleep_ms end
             copies 0 assert=
             to close ignore from close ignore

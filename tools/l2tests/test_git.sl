@@ -586,7 +586,7 @@ test "files, entries and tags"
             g g "big-file" git_find fine git_tree nip as int GIT_WRONG_KIND assert=
             g head git_tag nip as int GIT_WRONG_KIND assert=
             g g "0123456789012345678901234567890123456789" git_find fine git_object nip as int GIT_NOT_FOUND assert=
-            g g "0123456789012345678901234567890123456789" git_find fine git_stat drop nip as int 0 assert=
+            g g "0123456789012345678901234567890123456789" git_find fine git_stat ignore nip as int 0 assert=
         end
         g git_close
     end

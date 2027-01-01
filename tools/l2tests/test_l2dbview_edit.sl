@@ -307,7 +307,7 @@ test "changes, new rows and deletions are written together"
             end
         end
         # what was written is no change from there on
-        try e f dbe_try drop 0 catch end "item 1 was changed by another program (title)" error-is
+        try e f dbe_try ignore 0 catch end "item 1 was changed by another program (title)" error-is
         e dbe_free f dbv_close
     end
 end

@@ -520,15 +520,25 @@ immediate
 compile-only
 __l2t-register
 
+# The effect written above a test's body: it takes and leaves nothing, unless what
+# before-each leaves is there.
+[*] -> [* | tokens:any]
+word __l2t-body-effect
+    "l2t.be" ct-store-has? "l2t.ae" ct-store-has? or if list-new else `[*] -> [*]` syntax>list end
+end
+compile-only
+
 # `test "NAME" BODY end`: declares a test.
 [*] -> [*]
 word test
     __l2t-name                                   # anchor name
     __l2t-mark
+    over >r
     __l2t-body-name dup >r                       # anchor name body
     >r 0 nil r> __l2t-record
     __l2t-done
-    `word $(r>)` emit
+    r> r> "word" token-with-lexeme               # body word
+    __l2t-body-effect `$( ) $( ) $( )` emit
 end
 immediate compile-only
 
@@ -542,7 +552,7 @@ word _l2t-driven
     __l2t-body-name dup "l2t.cur-body" swap ct-store-set
     2 r> rot __l2t-record
     __l2t-done
-    `word $("l2t.cur-body" __l2t-get)` emit
+    __l2t-body-effect `$( ) word $("l2t.cur-body" __l2t-get)` emit
 end
 compile-only
 

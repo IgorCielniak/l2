@@ -548,7 +548,7 @@ test "Ctrl-C just as a thread goes into a call that waits"
                 heard 40 assert=
             end
             to close ignore from close ignore
-            c pid cmd_wait_status drop
+            c pid cmd_wait_status ignore
         end
     end
 end
@@ -575,7 +575,7 @@ test "nothing is left of a program with threads when the debugger is killed"
             200 for copies 2 >= if break end 20 sleep_ms end
             copies 2 >= 1 assert=
             pid SIGKILL kill ignore
-            c pid cmd_wait_status drop
+            c pid cmd_wait_status ignore
             200 for copies 0 == if break end 20 sleep_ms end
             copies 0 assert=
             to close ignore from close ignore

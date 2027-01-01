@@ -305,7 +305,7 @@ test "a file without a table, an empty table, a table of one row"
     "e.db" scratch-path dbv_open let f:DbvFile in
         f "a" dbv_set let s:DbvSet in s dbv_plan s 0 check-set s 0 0 by-column drop s 0 check-set s dbv_set_free end
         f "b" dbv_set let s:DbvSet in s dbv_plan s 1 check-set s 0 1 by-column drop s 1 check-set s dbv_set_free end
-        0 try f "c" dbv_set drop catch caught end SQ_NOT_FOUND assert=
+        0 try f "c" dbv_set ignore catch caught end SQ_NOT_FOUND assert=
         f dbv_close
     end
 end

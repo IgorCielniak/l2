@@ -631,7 +631,7 @@ test "--watch builds again when the source changes"
                 sb strbuf_str "[watch] w.sl changed; building again" assert-contains
             end
             pid 15 kill ignore
-            pid wait_code drop
+            pid wait_code ignore
             out_fd syscall.close drop
         end
     end
@@ -652,7 +652,7 @@ test "--watch tells a failed build"
                 sb strbuf_str "[watch] built" assert-not-contains
             end
             pid 15 kill ignore
-            pid wait_code drop
+            pid wait_code ignore
             out_fd syscall.close drop
         end
     end

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The body of a `test` is checked as a word that takes and leaves nothing: a wrong stack or a value of another type in it is an error when it is compiled, not a crash when it runs. (In a suite with `before-each` or `after-each` the body is as it was: it has what they leave.)
 - `l2` alone, `l2 help` and `l2 --help` say the commands for every day, in 30 lines; all of them are in `l2 help all`.
 - What people write who come from other languages is answered with what to write here: `fn main() { ... }`, `print`, code outside a word, a word before its values (`puts "hi"`), a `for` in `main` without its number.
 - Another type stored in a local that has one (`[ 1 2 ] let p:List(int) in`, `7 p!` of a `Point`) is an error, as an argument of another type is; `as` says that it is meant. So is a `main` that takes cells nobody has put there, by itself or by a call (`drop` at its start, a `printf` with too few values): the program would always crash.

@@ -101,7 +101,7 @@ end
 
 test "a change that was not finished is no state to read"
     "hot.db" copied "hot.db-journal" copied 2drop let path:str in
-        0 try path sq_open drop catch caught end SQ_HOT_JOURNAL assert=
+        0 try path sq_open ignore catch caught end SQ_HOT_JOURNAL assert=
         caught-msg "hot.db: a program was stopped while it wrote to it: open it for writing once" assert-contains
         # a journal that says it is empty, and one of a program that is at work
         "hot.db" copied ".at-work" str_cat drop drop
@@ -128,7 +128,7 @@ test "the read lock: from the first walk to the last"
                 50 db.wait!  20 other.wait!
                 # (what a writer needs at its commit)
                 other other.fd@ 1 0x40000002 510 _sq_lock 0 assert=
-                0 try db "people" sq_rows drop catch caught end SQ_LOCKED assert=
+                0 try db "people" sq_rows ignore catch caught end SQ_LOCKED assert=
                 caught-msg "kinds.db: locked by another program that writes" assert-ends-with
                 db.walks@ 0 assert=  db.holds@ 0 assert=
                 other other.fd@ 2 0x40000002 510 _sq_lock 0 assert=
@@ -230,7 +230,7 @@ test "a row by its rowid, and where a walk goes on from it"
             c sq_rewind sq_next assert-true  c sq_rowid -5 assert=
             c sq_rows_free
         end
-        0 try db "word" 1 sq_row drop catch caught end SQ_MISUSE assert=
+        0 try db "word" 1 sq_row ignore catch caught end SQ_MISUSE assert=
         db.walks@ 0 assert=
         db sq_close
     end
@@ -282,9 +282,9 @@ test "finding by an index"
         db "word" v sq_where names-of "kot," assert-str=
         db "word_n" 2 sq_where_int names-of "cat,kot," assert-str=
         v "x" sq_add_text
-        0 try db "word" v sq_where drop catch caught end SQ_MISUSE assert=
-        0 try db "nothing" 1 sq_where_int drop catch caught end SQ_NOT_FOUND assert=
-        0 try db "people" 1 sq_where_int drop catch caught end SQ_NOT_FOUND assert=
+        0 try db "word" v sq_where ignore catch caught end SQ_MISUSE assert=
+        0 try db "nothing" 1 sq_where_int ignore catch caught end SQ_NOT_FOUND assert=
+        0 try db "people" 1 sq_where_int ignore catch caught end SQ_NOT_FOUND assert=
         db.walks@ 0 assert=
         v sq_values_free
         db sq_close
@@ -356,7 +356,7 @@ test "the tables, their columns and indexes"
         db "old" sq_table SqTable.form@ SqForm.view assert=
         db "people_age" sq_index SqIndex.unique@ 0 assert=
         db "people" sq_has_table? assert-true  db "peoples" sq_has_table? assert-false
-        0 try db "old" sq_rows drop catch caught end SQ_UNSUPPORTED assert=
+        0 try db "old" sq_rows ignore catch caught end SQ_UNSUPPORTED assert=
         caught-msg "old is a view: its rows are not in the file" assert-contains
         0 try db "peoples" sq_table drop catch caught end SQ_NOT_FOUND assert=
         0 try db 4 sq_table_at drop catch caught end SQ_MISUSE assert=
@@ -367,11 +367,11 @@ test "the tables, their columns and indexes"
 end
 
 test "files that are no database, and an empty one"
-    0 try "nothing.db" recorded sq_open drop catch caught end ENOENT neg assert=
+    0 try "nothing.db" recorded sq_open ignore catch caught end ENOENT neg assert=
     caught-msg "nothing.db: cannot open it: No such file or directory" assert-ends-with
-    0 try "make.sh" recorded sq_open drop catch caught end SQ_NOT_A_DATABASE assert=
-    0 try "short" "SQLite" write-scratch sq_open drop catch caught end SQ_NOT_A_DATABASE assert=
-    0 try "tools" sq_open drop catch caught end 0 assert!=
+    0 try "make.sh" recorded sq_open ignore catch caught end SQ_NOT_A_DATABASE assert=
+    0 try "short" "SQLite" write-scratch sq_open ignore catch caught end SQ_NOT_A_DATABASE assert=
+    0 try "tools" sq_open ignore catch caught end 0 assert!=
     "empty" "" write-scratch sq_open let db:Sqlite in
         db sq_table_count 0 assert=
         db "sqlite_schema" sq_rows sq_rows_free
@@ -425,7 +425,7 @@ test "a file that sqlite3 changes between two walks"
                 old sq_rows_of names-of "1,2," assert-str=
                 db "sqlite_autoindex_u_1" "x" sq_where_text names-of "x," assert-str=
                 path "drop table t; vacuum;" sqlite3 "" assert-str=
-                0 try old sq_rows_of drop catch caught end SQ_NOT_FOUND assert=
+                0 try old sq_rows_of ignore catch caught end SQ_NOT_FOUND assert=
                 old.name@ "t" assert-str=
             end
             # a walk shows the state it began with, and has the writer wait

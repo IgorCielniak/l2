@@ -335,7 +335,7 @@ end
             500 for "pids" scratch-path exists? if break end 20 sleep_ms end
             "pids" scratch-path file_read 0 assert= split_ws let pids in
                 pid SIGKILL kill ignore
-                c pid cmd_wait_status drop
+                c pid cmd_wait_status ignore
                 pids strlist_len 2 assert=
                 2 for i in
                     pids i strlist_get parse_int assert-true as Pid let p in

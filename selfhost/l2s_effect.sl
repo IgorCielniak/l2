@@ -1426,7 +1426,12 @@ word ef-tell
             r.file@ quiet-file? if ret end
             r.file@ own-file? opt-werror @ or let own in
                 own if "error" else "warning" end "effect-wrong" m mn
-                r.effect@ dup side if side ef-side-text else ef-first-line end ef-place-at
+                r.effect@ dup Effect.text@ addr-file if
+                    dup side if side ef-side-text else ef-first-line end ef-place-at
+                else
+                    # (code wrote the effect: where the word is)
+                    drop r.file@ r.line@ r lw-col 4
+                end
                 let f l c n in f file-abs-path str-text l c n end dg-render
                 # (as a warning of --Werror: a program.checked handler may still change the body)
                 own if chk-errs else dg-warns end dup @ 1 + !

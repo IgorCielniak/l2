@@ -537,7 +537,7 @@ word dap-bp
             end
             Dbp.size alloc
             let b:Dbp in
-                b 0 Dbp.size memset_bytes
+                b Dbp.size 0 memset_bytes
                 1 g_dap_last+! g_dap_last @ b.id!
                 kind b.kind! line b.line! 1 b.kept!
                 a n str_copy b.atn! b.at! ca cn str_copy b.condn! b.cond!

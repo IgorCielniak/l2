@@ -1277,6 +1277,15 @@ test-each "address 0 and division by 0, where it is certain"
     end
 end
 
+test-each "memset with the length 0: C's order"
+    ( "gh 0 8 memset" 1 ) ( "gh 0 n memset" 1 ) ( "gh 0 8 memset_bytes" 1 ) ( "0 let z in gh z 8 memset end" 1 )
+    ( "gh 8 0 memset" 0 ) ( "gh n 0 memset" 0 ) ( "gh 0 as int 8 memset" 0 ) ( "0 8 let k z in gh z k memset end" 0 )
+    let b bn told in
+        b bn small-program
+        err "is given the length 0 and does nothing: it takes [addr len value]" contains? told assert=
+    end
+end
+
 test-each "a 0 that is meant, only passed on, or not certain"
     ( "0 as ptr @ drop 0 as ptr 0 ! n 0 as int / drop" )
     ( "0 free 0 0 == drop x 0 == drop" )

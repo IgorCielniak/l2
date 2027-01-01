@@ -631,6 +631,14 @@ word kw-plain
     end
 end
 
+# `addr 0 len memset`, as C has it: a literal 0 as the length fills nothing.
+[*, op:LogOp | e:Entry] -> [*]
+word kw-fills-none
+    let o:LogOp e:Entry in
+        o.a@ o.n@ is? ["memset" | "memset_bytes"] and-if e lw-rec Def.file@ file-stdlib? end if o 42 0 0 0 kw-warn end
+    end
+end
+
 # neg, abs, bnot, inc and dec: of a number.
 [*, op:LogOp | c:int] -> [* | c:int]
 word kw-unary
@@ -1033,6 +1041,7 @@ word kw-named
                 kw-callee e !
                 d 1 - kw@ let v in
                     v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
+                    d 2 - kw@ KC-ZERO band if o e kw-fills-none end
                 end
                 fv-n @ if o kw-e @ fv-op dup if a n d nd o fv-called 1 ret end drop end
                 e kf-of
@@ -2276,6 +2285,8 @@ word kw-tb-message
                         "': `" tb-append a n tb-append "` alone is the address of the global's value" tb-append
                     end
                 [22] => o kw-tb-op " divides by 0: the program stops there (`0 as int` is not checked)" tb-append
+                [42] =>
+                    o kw-tb-op " is given the length 0 and does nothing: it takes [addr len value], not C's order (`0 as int` is not checked)" tb-append
                 [23] =>
                     o kw-tb-op " takes a number, and this is a text: its length is taken, its address stays on the stack" tb-append
                     o.a@ o.n@

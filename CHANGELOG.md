@@ -57,6 +57,7 @@ l2c's said `(l2c)`).
   - A mark that is not so is an error: an `:asm` word marked `pure` that stores or makes a system call, a `known-as` of a word with other cells.
   - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
   - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
+  - `p 0 n memset`, C's order, is told: `memset` takes [addr len value], and with the length 0 it fills nothing.
   - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
 - **`text:ptr in sb`**: a result's effect says in which input's memory it lives ([reference](docs/reference/definitions.md#memory-that-lives-in-another-in)). The compiler warns where it is used or returned after that was freed, also by a `defer`, and where it is freed on its own. `strbuf_str`, `da_data`, `arena_alloc`, `json_get`, `sq_text` and 25 more words of the library have it.
 - **What the optimizer did at each line**: `-O3 --opt-notes` prints it, and lev's `:optimizer` and the language server's `l2.optimizer` show it beside the code: which words were copied in, how many rounds of a loop go at once, which call is made once, and what was not done and why ([docs](docs/compiler.md#what-was-done-at-each-line)).

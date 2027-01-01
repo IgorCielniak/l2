@@ -392,7 +392,25 @@ end
     mov rdx, [r12 + 8]
     mov rsi, [r12 + 16]
     add r12, 8
+    mov eax, 0x5b5b5b5b         ; "[[[["
+    movd xmm1, eax
+    pshufd xmm1, xmm1, 0
 .top:
+    lea rax, [rcx + 16]
+    cmp rax, rdx
+    ja .one
+    ; (16 bytes at once up to the next [)
+    movdqu xmm0, [rsi + rcx]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .found
+    add rcx, 16
+    jmp .top
+.found:
+    bsf eax, eax
+    add rcx, rax
+.one:
     lea rax, [rcx + 6]
     cmp rax, rdx
     jae .none

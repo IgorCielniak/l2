@@ -18,45 +18,38 @@ import fmt.sl
 import errno.sl
 import argparse.sl
 import threads.sl
+import lang/fill.sl
 import lang/gvars.sl
 
 struct Job
-  field path ptr
-  field path_len
-  field lines
-  field words
-  field bytes
-  field err Err           # of the read, 0 when it worked
+  field path str
+  field lines int = 0
+  field words int = 0
+  field bytes int = 0
+  field err Err = 0       # of the read, 0 when it worked
 end
 
 global queue            # the channel of jobs
 
 # Fills in the job from the file's text.
-[*, job:Job, text:ptr | text_len:int] -> [*]
+[*, job:Job | text:str] -> [*]
 word count
-  0 0 0
-  let job text:str lines words inside in
-    text.len for i in
-      text.ptr i + u8@
-      let c in
-        c 10 == if 1 lines+! end
-        c is_space? if 0 inside!
-        elif inside not if 1 inside! 1 words+!
-        end
+  0 let job text:str inside in
+    text.len for i in text.ptr i + u8@ let c in
+      c '\n' == if 1 job.lines+! end
+      c is_space? if 0 inside!
+      elif inside not if 1 inside! 1 job.words+!
       end
-    end
-    job lines Job.lines!
-    job words Job.words!
-    job text.len Job.bytes!
+    end end
+    text.len job.bytes!
   end
 end
 
 [* | job:Job] -> [*]
 word work
   let job in
-    job Job.path@ job Job.path_len@ file_read
-    let text:str err in
-      err if job err Job.err! ret end
+    job.path@ file_read let text:str err in
+      err if err job.err! ret end
       job text count
       text str_free
     end
@@ -66,39 +59,30 @@ end
 # A thread: does jobs until there are no more.  How many it did.
 [* | arg:any] -> [* | n:int]
 word worker
-  drop 0
-  let n in
-    begin
-      queue @ chan_get not if drop n ret end
-      let job in
-        job work
-        1 n+!
-      end
-    again
+  drop 0 let n in
+    while queue@ chan_get do as Job work 1 n+! end drop
+    n
   end
 end
 
-[*, lines:any, words:any, bytes:int, name:ptr | name_len:int] -> [*]
+[*, lines:int, words:int, bytes:int | name:str] -> [*]
 word row "%7d %7d %7d %s\n" printf end
 
 # The files in order, then the total: 1 when one could not be read.
-[* | jobs:ptr] -> [* | status:int]
+[* | jobs:List(Job)] -> [* | status:int]
 word report
-  0 0 0 0
-  let jobs:List lines words bytes bad in
-    jobs foreach
-      let job in
-        job Job.err@ if
-          job Job.path@ job Job.path_len@ job Job.err@ strerror "pwc: %s: %s\n" eprintf
-          1 bad!
-          continue
-        end
-        job Job.lines@ job Job.words@ job Job.bytes@ job Job.path@ job Job.path_len@ row
-        job Job.lines@ lines+!
-        job Job.words@ words+!
-        job Job.bytes@ bytes+!
+  0 0 0 0 let jobs lines words bytes bad in
+    jobs foreach let job in
+      job.err@ if
+        job.path@ job.err@ strerror "pwc: %s: %s\n" eprintf
+        1 bad!
+        continue
       end
-    end
+      job.lines@ job.words@ job.bytes@ job.path@ row
+      job.lines@ lines+!
+      job.words@ words+!
+      job.bytes@ bytes+!
+    end end
     lines words bytes "total" row
     bad
   end
@@ -107,48 +91,41 @@ end
 # Starts n workers and waits until all of them are done.
 [* | n:int] -> [*]
 word run-workers
-  dup da_new
-  let n threads in
+  dup da_new let n threads in
     n for
       &worker 0 thread_spawn
       dup if strerror "cannot start a thread: %s\n" dief end drop
       threads swap da_push threads!
     end
-    threads foreach dup thread_join drop thread_free end
+    threads as List foreach dup thread_join drop thread_free end
     threads da_free
   end
 end
 
-[*, path:ptr | path_len:int] -> [* | job:ptr]
-word new-job
-  let path:str in
-    Job.size alloc                    # (all fields 0)
-    let job in path job swap Job.path_len! job swap Job.path! job end
-  end
-end
+[* | path:str] -> [* | own job:Job]
+word new-job let path:str in Job.size halloc Job{ path: path } end end
 
 word main
   "pwc" "Counts lines, words and bytes of files, in parallel." ap_new
   "jobs" 'j' "how many threads" ap_option
   "file" "a file; more may follow" ap_positional
   let ap in
+    defer ap ap_free end
     ap ap_parse match
       [AP_OK] =>
       [AP_HELP] => 0 ret
       [_] => 2 ret
     end
     ap "jobs" cpu_count ap_get_int not if drop "bad number of threads" die end
-    ap ap_pos_len da_new
-    let n jobs in
+    ap ap_pos_len da_new as List(Job) let n jobs in
       ap ap_pos_len for i in jobs ap i ap_pos new-job da_push jobs! end
       jobs da_len chan_new queue!
-      jobs foreach queue @ swap chan_put drop end
-      queue @ chan_close
+      jobs foreach queue@ swap chan_put drop end
+      queue@ chan_close
       n 1 max jobs da_len min run-workers
-      queue @ chan_free
+      queue@ chan_free
       jobs report
-      jobs da_free
-      ap ap_free
+      jobs foreach hfree end jobs da_free
     end
   end
 end

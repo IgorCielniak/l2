@@ -1,24 +1,191 @@
 # Threads and channels
 
 This tutorial builds `pwc`, a word count like `wc` that reads many files at once. It starts
-with one thread, shows what goes wrong when two of them touch the same memory, and then
-uses a channel to hand out the work.
+with a loop that uses all cores of the processor. Then it shows what is under that: threads, what
+goes wrong when two of them touch the same memory, and a channel that hands out the work.
 
 The whole program is [examples/tutorials/pwc.sl](../../examples/tutorials/pwc.sl). It uses
 an array of records ([containers.md](containers.md)) and `argparse.sl`
 ([files.md](files.md)).
 
+## A loop on all cores: `parallel`
+
+Write `parallel` before a `foreach` or a `range`, and its rounds run on all cores at once. The
+program goes on when all of them are done:
+
+```l2
+import stdlib.sl
+import dyn_arr.sl
+import parallel.sl
+import lang/fill.sl
+
+struct Task
+  field n int
+  field sum int = 0
+end
+
+[* | t:Task] -> [*]
+word add-up let t in t.n@ for i in i 1 + t.sum+! end end end
+
+word main
+  Task{ n: 100 } Task{ n: 1000 } Task{ n: 10000 } let a b c in
+    4 da_new a da_push b da_push c da_push as List(Task) let tasks in
+      tasks parallel foreach add-up end
+      tasks foreach let t in t.sum@ puti cr end end
+      tasks da_free
+    end
+  end
+  0
+end
+```
+
+```output
+5050
+500500
+50005000
+```
+
+Nobody knows which round comes first. So each round must do its work without the others. Here
+each one writes only into its own `Task`, and that is always safe.
+
+What all rounds would write to is not safe. Two rounds that add 1 to the same number may both
+read the same old value, and then one of the two is lost. This is a *race*. The compiler
+refuses `1 found+!` in such a loop when `found` is a local from outside of it. `atomic_add`
+(`[*, addr:ptr | n:int] -> [* | old:int]`) reads, adds and writes in one step, and `&found` is
+the local's address:
+
+```l2
+import stdlib.sl
+import parallel.sl
+
+[* | n:int] -> [* | yes:bool]
+word prime?
+  let n in
+    n 2 < if 0 ret end
+    2 let d in
+      while d d * n <= do
+        n d % 0 == if 0 ret end
+        1 d+!
+      end
+    end
+    1
+  end
+end
+
+[* | n:int] -> [* | found:int]
+word primes-below
+  0 let n found in
+    0 n parallel range i in
+      i prime? if &found 1 atomic_add drop end
+    end
+    found
+  end
+end
+
+word main
+  100000 primes-below puti cr
+  0
+end
+```
+
+```output
+9592
+```
+
+`break` and `ret` cannot leave such a loop, as other rounds are running. Starting it takes about
+100 microseconds, so it is for work that takes longer than that. It can go over what has a
+length, such as a list or a range, but not over a map or the lines of a file.
+
+### Try it: count on all cores
+
+<!-- exercise: how-long -->
+
+`longer` shall leave how many texts of a list have more than `n` bytes, on all cores. It was
+written for one core. With `parallel` the compiler refuses it. Mend it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import parallel.sl
+
+[*, texts:List(str) | n:int] -> [* | found:int]
+word longer
+  0 let texts n found in
+    texts parallel foreach let t:str in
+      t.len n > if 1 found+! end
+    end end
+    found
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "two of four"
+  strlist_new "tea" strlist_push "coffee" strlist_push "" strlist_push "lemonade" strlist_push
+  let drinks in
+    drinks 3 longer 2 assert=
+    drinks 100 longer 0 assert=
+    drinks da_free
+  end
+end
+
+test "a long list"
+  strlist_new 20000 for "ab" strlist_push end let many in
+    many 1 longer 20000 assert=
+    many da_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. All rounds would change `found` at once. The compiler's message says what to write instead.
+2. `atomic_add` takes an address and a number, and leaves the old number, which nobody needs:
+   `&found 1 atomic_add drop`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import parallel.sl
+
+[*, texts:List(str) | n:int] -> [* | found:int]
+word longer
+  0 let texts n found in
+    texts parallel foreach let t:str in
+      t.len n > if &found 1 atomic_add drop end
+    end end
+    found
+  end
+end
+```
+
+Worth keeping: a parallel round writes to a place of its own, or adds with `atomic_add`.
+
+</details>
+
+For a loop, this is all you need. The rest of the page is for threads that do different things,
+or that live longer than one loop.
+
 ## One thread
 
-`thread_spawn` (`[*, fn:ptr(... -> ...) | arg:any] -> [*, thread:ptr | err:Err]`) runs a word in a thread of its own. The word
-gets one cell and leaves one cell. `thread_join` waits for the end and gives that cell.
+A *thread* is a part of the program that runs beside the others. `thread_spawn`
+(`[*, word:ptr | arg:any] -> [*, own thread:ptr | err:Err]`) runs a word in a thread of its own.
+The word gets one cell and leaves one cell. `thread_join` waits for the end and gives that cell.
 `thread_free` gives the thread's stacks back:
 
 ```l2
 import stdlib.sl
 import threads.sl
 
-[* | n:int] -> [* | sum:any]
+[* | n:int] -> [* | sum:int]
 word sum-to 0 swap for i in i 1 + + end end
 
 word main
@@ -122,11 +289,10 @@ after the other.
 
 ## Two threads, one number
 
-Suppose two threads add 1 to the same global with `1 counter+!`. The processor reads the
-number, adds, and writes it back. When both threads read the same old value, one of the two
-additions is lost. The result is too small, by a different amount in each run. This is a *race*.
-
-`atomic_add` (`[*, addr:ptr | n:int] -> [* | old:int]`) does the three steps as one:
+Suppose two threads add 1 to the same global with `1 counter+!`. That is the race from above:
+the result is too small, by a different amount in each run. And nothing warns you here, as the
+compiler does not know which words run at the same time. `atomic_add` is right. The name of a
+global alone is its address:
 
 ```l2
 import stdlib.sl
@@ -167,10 +333,10 @@ global largest
 [* | n:int] -> [* | int]
 word record
   for i in
-    lock @ mutex_lock
+    lock@ mutex_lock
     i total+!
-    i largest @ > if i largest! end
-    lock @ mutex_unlock
+    i largest@ > if i largest! end
+    lock@ mutex_unlock
   end
   0
 end
@@ -180,8 +346,8 @@ word main
   &record 1000 thread_spawn ignore
   &record 2000 thread_spawn ignore
   2 for dup thread_join drop thread_free end
-  lock @ mutex_free
-  total @ puti 32 putc largest @ puti cr
+  lock@ mutex_free
+  total@ puti ' ' putc largest@ puti cr
   0
 end
 ```
@@ -213,7 +379,7 @@ global door
 [* | n:int] -> [* | zero:int]
 word deposit
   for
-    balance @ 1 sleep_ms 1 + balance!
+    balance@ 1 sleep_ms 1 + balance!
   end
   0
 end
@@ -226,23 +392,23 @@ test "20 and 20 are 40"
   mutex_new door!
   &deposit 20 thread_spawn ignore &deposit 20 thread_spawn ignore
   2 for dup thread_join drop thread_free end
-  balance @ 40 assert=
+  balance@ 40 assert=
 end
 
 test "the door is open again"
   mutex_new door!
   1 deposit drop
   1 deposit drop
-  balance @ 2 assert=
+  balance@ 2 assert=
 end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. While one thread is between `balance @` and `balance!`, the other must wait. So the lock
+1. While one thread is between `balance@` and `balance!`, the other must wait. So the lock
    begins before the reading and ends after the writing.
-2. `door @ mutex_lock` stands at the beginning of the loop's body, and `door @ mutex_unlock`
+2. `door@ mutex_lock` stands at the beginning of the loop's body, and `door@ mutex_unlock`
    at its end.
 
 </details>
@@ -262,16 +428,16 @@ global door
 [* | n:int] -> [* | zero:int]
 word deposit
   for
-    door @ mutex_lock
-    balance @ 1 sleep_ms 1 + balance!
-    door @ mutex_unlock
+    door@ mutex_lock
+    balance@ 1 sleep_ms 1 + balance!
+    door@ mutex_unlock
   end
   0
 end
 ```
 
-Worth keeping: read, change and write are one step only inside a lock. For a plain sum `atomic_add` is
-enough.
+Worth keeping: read, change and write are one step only inside a lock. For a plain sum
+`atomic_add` is enough.
 
 </details>
 
@@ -307,7 +473,7 @@ word main
   2 chan_new
   let ch in
     &squares ch thread_spawn ignore
-    while ch chan_get do puti 32 putc end drop cr
+    while ch chan_get do puti ' ' putc end drop cr
     dup thread_join drop thread_free
     ch chan_free
   end
@@ -335,7 +501,7 @@ it, and leave 0. There is only the effect yet. Write the whole word. (Without th
 import stdlib.sl
 import threads.sl
 
-[* | ch:any] -> [* | zero:int]
+[* | ch:ptr] -> [* | zero:int]
 ```
 
 ```l2 tests
@@ -380,7 +546,8 @@ word send-down
 end
 ```
 
-Worth keeping: who puts into a channel closes it. That is how the others learn that nothing more comes.
+Worth keeping: who puts into a channel closes it. That is how the others learn that nothing more
+comes.
 
 </details>
 
@@ -391,12 +558,11 @@ Worth keeping: who puts into a channel closes it. That is how the others learn t
 ```l2
 # docs:skip-check (a part of examples/tutorials/pwc.sl)
 struct Job
-  field path ptr
-  field path_len
-  field lines
-  field words
-  field bytes
-  field err Err           # of the read, 0 when it worked
+  field path str
+  field lines int = 0
+  field words int = 0
+  field bytes int = 0
+  field err Err = 0       # of the read, 0 when it worked
 end
 ```
 
@@ -408,21 +574,18 @@ are none left:
 # A thread: does jobs until there are no more.  How many it did.
 [* | arg:any] -> [* | n:int]
 word worker
-  drop 0
-  let n in
-    begin
-      queue @ chan_get not if drop n ret end
-      let job in
-        job work
-        1 n+!
-      end
-    again
+  drop 0 let n in
+    while queue@ chan_get do as Job work 1 n+! end drop
+    n
   end
 end
 ```
 
 A big file keeps one worker busy while the others take the small ones. Nobody has to divide the
 files in advance.
+
+(`jobs parallel foreach work end` does the same as the channel, `worker` and `run-workers`
+together. Only `-j` would be missing: `parallel` takes all cores.)
 
 There is no lock. A worker writes only to the job it took, and no other thread looks at that
 job until all workers are done. An error is put into the record too, and `main` prints it.
@@ -432,14 +595,13 @@ job until all workers are done. An error is put into the record too, and `main` 
 # Starts n workers and waits until all of them are done.
 [* | n:int] -> [*]
 word run-workers
-  dup da_new
-  let n threads in
+  dup da_new let n threads in
     n for
       &worker 0 thread_spawn
       dup if strerror "cannot start a thread: %s\n" dief end drop
       threads swap da_push threads!
     end
-    threads foreach dup thread_join drop thread_free end
+    threads as List foreach dup thread_join drop thread_free end
     threads da_free
   end
 end
@@ -497,18 +659,18 @@ import test.sl
 test "three workers, 100 numbers"
   8 chan_new queue!
   3 for &worker 0 thread_spawn ignore end
-  100 for i in queue @ i 1 + chan_put drop end
-  queue @ chan_close
+  100 for i in queue@ i 1 + chan_put drop end
+  queue@ chan_close
   3 for dup thread_join drop thread_free end
-  total @ 5050 assert=
-  queue @ chan_free
+  total@ 5050 assert=
+  queue@ chan_free
 end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. The loop is `while queue @ chan_get do ... end drop`. In it the number is on the stack.
+1. The loop is `while queue@ chan_get do ... end drop`. In it the number is on the stack.
 2. `atomic_add` takes the address first: `total swap atomic_add drop`.
 
 </details>
@@ -527,12 +689,13 @@ global total
 [* | arg:any] -> [* | zero:int]
 word worker
   drop
-  while queue @ chan_get do total swap atomic_add drop end drop
+  while queue@ chan_get do total swap atomic_add drop end drop
   0
 end
 ```
 
-Worth keeping: any number of threads may take from one channel. Each cell goes to exactly one of them.
+Worth keeping: any number of threads may take from one channel. Each cell goes to exactly one of
+them.
 
 </details>
 
@@ -543,7 +706,7 @@ Worth keeping: any number of threads may take from one channel. Each cell goes t
 - One object used by two threads at once is your problem: a `strbuf`, a map, a `bufio.sl`
   writer. Give it to one thread, or put a mutex around it.
 - `puts`, `puti` and `cr` write at once, each on its own. Pieces of two threads' lines can
-  mix. `thread_puts` and `thread_putsi` (`[*, addr:ptr, len:int | n:int] -> [*]`, a text and a number) write
+  mix. `thread_puts` and `thread_putsi` (`[*, text:str | n:int] -> [*]`) write
   a whole line in one go.
 - Join every thread before `main` returns. `exit` in a thread ends only that thread.
   `exit_process` ends the program.
@@ -583,7 +746,7 @@ import threads.sl
 
 const QUARTER 1000000
 
-[* | k:int] -> [* | sum:any]
+[* | k:int] -> [* | sum:int]
 word sum-quarter
   QUARTER * 0
   let from sum in
@@ -621,28 +784,28 @@ global group
 [* | arg:any] -> [* | int]
 word squarer
   drop
-  while numbers @ chan_get do dup * squares @ swap chan_put drop end drop
-  group @ wg_done
+  while numbers@ chan_get do dup * squares@ swap chan_put drop end drop
+  group@ wg_done
   0
 end
 
 [* | arg:any] -> [* | int]
-word closer drop group @ wg_wait squares @ chan_close 0 end
+word closer drop group@ wg_wait squares@ chan_close 0 end
 
 word main
   4 chan_new numbers!
   4 chan_new squares!
   wg_new group!
-  group @ 2 wg_add
+  group@ 2 wg_add
   &squarer 0 thread_spawn ignore &squarer 0 thread_spawn ignore &closer 0 thread_spawn ignore
   let a b c in
-    4 for i in numbers @ i 1 + chan_put drop end
-    numbers @ chan_close
-    0 while squares @ chan_get do + end drop puti cr
+    4 for i in numbers@ i 1 + chan_put drop end
+    numbers@ chan_close
+    0 while squares@ chan_get do + end drop puti cr
     a thread_join drop b thread_join drop c thread_join drop
     a thread_free b thread_free c thread_free
   end
-  numbers @ chan_free squares @ chan_free group @ wg_free
+  numbers@ chan_free squares@ chan_free group@ wg_free
   0
 end
 ```

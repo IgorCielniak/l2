@@ -13,7 +13,7 @@ import pty.sl
 import app.sl
 import ../../../stdlib/tui/vt.sl
 
-[*, path:ptr, path_len:int, want:ptr | want_len:int] -> [*]
+[*, path:str | want:str] -> [*]
 word file-is
   let path:str want:str in
     path file_read if 2drop "no file" fail-test ret end
@@ -22,7 +22,7 @@ word file-is
 end
 
 # The screen, 6 rows of 40, after the keys were typed.
-[*, app:App, keys:ptr | len:int] -> [*, screen:ptr | len:int]
+[*, app:App | keys:str] -> [* | own screen:str]
 word after
   let app:App keys:str in
     keys tui_feed
@@ -49,13 +49,13 @@ end
 
 after-each
   as App let app:App in
-    app.path@ app.path_len@ let path:str in path unlink ignore path str_free end
+    app.path@ let path:str in path unlink ignore path str_free end
     app App.free
   end
 end
 
 # After the keys the screen holds the text.
-[*, app:App, keys:ptr, keys_len:int, want:ptr | len:int] -> [* | app:App]
+[*, app:App, keys:str | want:str] -> [* | app:App]
 word shows
   let app:App keys:str want:str in
     app keys after let screen:str in
@@ -75,7 +75,7 @@ end
 
 test "Space marks an item and writes the file"
   " " "2 of 2 done" shows
-  dup App.path@ over App.path_len@ "[x] milk\n[x] bread\n" file-is
+  dup App.path@ "[x] milk\n[x] bread\n" file-is
 end
 
 test "Down, then Space"
@@ -84,7 +84,7 @@ end
 
 test "a, a text and Enter add an item"
   "a eggs \r" " [ ] eggs\n" shows
-  dup App.path@ over App.path_len@ "[ ] milk\n[x] bread\n[ ] eggs\n" file-is
+  dup App.path@ "[ ] milk\n[x] bread\n[ ] eggs\n" file-is
 end
 
 test "Esc adds nothing"
@@ -119,10 +119,11 @@ end
 
 test "a file that cannot be written"
   let app:App in
-    app.path@ app.path_len@
-    "/no/such/dir" app.path_len! app.path!
-    app " " "not saved: No such file" shows
-    let app:App in app.path_len! app.path! app end
+    app.path@ let path:str in
+      "/no/such/dir" app.path!
+      app " " "not saved: No such file" shows
+      path app.path!
+    end
   end
 end
 
@@ -134,7 +135,7 @@ end-suite
 
 # Reads what the program draws until the screen holds the text; 0 after
 # ten seconds, or when the program is gone.
-[*, vt:VT, master:Fd, want:ptr | len:int] -> [* | found:int]
+[*, vt:VT, master:Fd | want:str] -> [* | found:bool]
 word wait-for
   let vt master:Fd want:str in
     500 for

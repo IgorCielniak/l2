@@ -45,9 +45,12 @@ word load-snapshot
       err ENOENT neg == if ret end
       err if path err fatal end
       # (the text stays: the map's hashes are views of it)
-      text lines foreach let line:str in
-        line.len 66 > if old@ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
-      end end
+      text lines let all in
+        all foreach let line:str in
+          line.len 66 > if old@ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
+        end end
+        all strlist_free
+      end
     end
   end
 end

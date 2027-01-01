@@ -1,15 +1,17 @@
 # A terminal program
 
-You will build `todo`, a to-do list that fills the terminal: arrow keys move, Space marks an item as done,
-`a` adds one, `d` deletes one. The list is a text file. The library for this is `stdlib/tui/tui.sl`. It
-reads keys, draws a screen of cells, and has ready widgets such as lists and input lines.
+You will build `todo`, a to-do list that fills the terminal: arrow keys move, Space marks an
+item as done, `a` adds one, `d` deletes one. The list is a text file. The library for this is
+`stdlib/tui/tui.sl`. It reads keys, draws a screen of cells, and has ready widgets such as lists
+and input lines.
 
 The tutorial also shows how to *test* such a program. That decides its form: the part that knows the
 to-do list never touches the terminal.
 
-The whole program is in [examples/tutorials/todo/](../../examples/tutorials/todo/): `app.sl` is the
-list, its screen and its keys, `todo.sl` runs it in the terminal, and `test_todo.sl` tests both. Read
-[structs.md](structs.md), [files.md](files.md) and the start of [testing.md](testing.md) first.
+The whole program is in [examples/tutorials/todo/](../../examples/tutorials/todo/): `app.sl` is
+the list, its screen and its keys, `todo.sl` runs it in the terminal, and `test_todo.sl` tests
+both. Read [structs.md](structs.md), [files.md](files.md) and the start of
+[testing.md](testing.md) first.
 
 ## A screen without a terminal
 
@@ -42,9 +44,10 @@ end
 ```
 
 - `5 40 tui_screen_new` makes a screen of 5 rows and 40 columns. Rows and columns count from 0.
-- `tui_bar [*, scr:any, row:int, addr:ptr, len:int | attr:any] -> [*]` fills a row and writes text at its start.
-- `tui_put [*, scr:any, row:int, col:int, addr:ptr, len:int | attr:any] -> [* | col:int]` writes text, and leaves the column after
-  it.
+- `tui_bar`, `[*, scr:TuiScreen, row:int, text:str | attr:int] -> [*]`, fills a row and writes
+  text at its start.
+- `tui_put`, `[*, scr:TuiScreen, row:int, col:int, text:str | attr:int] -> [* | col:int]`,
+  writes text, and leaves the column after it.
 - The last argument is how it looks: `TUI_BOLD`, `TUI_DIM`, `TUI_REVERSE`, or a color such as
   `TUI_RED tui_fg`. `bor` puts them together. 0 is plain text.
 
@@ -62,7 +65,7 @@ two of its cells.
 import stdlib.sl
 import tui/tui.sl
 
-[*, scr:any | name:str] -> [*]
+[*, scr:TuiScreen | name:str] -> [*]
 word title
   let scr name:str in
     # your code goes here
@@ -116,7 +119,8 @@ word title
 end
 ```
 
-Worth keeping: a word that draws gets the screen from its caller. So a test can give it one, and look.
+Worth keeping: a word that draws gets the screen from its caller. So a test can give it one, and
+look.
 
 </details>
 
@@ -160,12 +164,13 @@ l2s keys.sl -o keys
 ./keys
 ```
 
-- `tui_init` takes over the terminal: keys come at once, without Enter, and the shell's screen is put
-  aside. It leaves 0 when there is no terminal, for example in a pipe. `tui_end` gives it back.
+- `tui_init` takes over the terminal: keys come at once, without Enter, and the shell's screen
+  is put aside. It leaves 0 when there is no terminal, for example in a pipe. `tui_end` gives it
+  back.
 - `tui_render` sends the cells that changed since the last time. So you can draw everything new
   each time. That is simple, and still cheap.
-- `-1 tui_read_key` waits for a key. A letter is its character code, Enter is `TUI_KEY_ENTER`, the up arrow is
-  `TUI_KEY_UP`. A new size of the window comes as a key too, `TUI_KEY_RESIZE`.
+- `-1 tui_read_key` waits for a key. A letter is its character code, Enter is `TUI_KEY_ENTER`,
+  the up arrow is `TUI_KEY_UP`. A new size of the window comes as a key too, `TUI_KEY_RESIZE`.
 
 Without a terminal it says so:
 
@@ -183,28 +188,27 @@ status 2
 
 ## The items
 
-Now the list itself, in `app.sl`. An item has a text, in a `strbuf`, and is done or not. The whole
+Now the list itself, in `app.sl`. An item has a text and is done or not. The whole
 program's state is one struct, `App`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
 struct Item
-  field done i64
-  field text ptr        # a strbuf
+  field done bool = 0
+  field text str
 end
 ```
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
 struct App
-  field path ptr        # the file (the path is the caller's)
-  field path_len i64
+  field path str        # the file (the path is the caller's)
   field items List(Item)
   field list ptr        # the list on the screen
   field input ptr       # the line a new item is typed on
-  field adding i64      # whether it is open
-  field quit i64
-  field error Err       # why the file was not read or written, or 0
+  field adding bool = 0 # whether it is open
+  field quit bool = 0
+  field error Err = 0   # why the file was not read or written, or 0
 end
 ```
 
@@ -213,37 +217,35 @@ The file has a line for each item, so that people can read and edit it too:
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
 # "[x] milk" is done, "[ ] milk" is not, and "milk" is taken as not done.
-[*, line:ptr | len:int] -> [* | item:Item]
+[* | line:str] -> [* | own item:Item]
 word Item.parse
   let line:str in
     line "[x] " starts_with? let done in
       done line "[ ] " starts_with? or if line.ptr 4 + line.len 4 - else line end
-      Item.new let item:Item in done item.done! item end
+      Item.new let item in done item.done! item end
     end
   end
 end
 ```
 
-`App.new` reads the file. Look at the end: a file that is not there is fine, it is a new list. Any other error must
-not be ignored. If we showed an empty list, the next save would write over a file that we could not read.
+`App.new` reads the file. Look at the end: a file that is not there is fine, it is a new list.
+Any other error must not be ignored. If we showed an empty list, the next save would write over
+a file that we could not read.
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
 # The items of the file; none when there is no such file yet.  When it is
 # there and cannot be read, the error is in the App.
-[*, path:ptr | len:int] -> [* | app:App]
+[* | path:str] -> [* | own app:App]
 word App.new
   let path:str in
-    App.size alloc as App let app:App in
-      path.ptr app.path!  path.len app.path_len!
-      8 da_new app.items!  tui_list_new app.list!  tui_input_new app.input!
-      path file_read
-      let text:str err in
-        text let rest:str in
-          while rest.len do
-            rest '\n' str_cut drop rest!
-            let line:str in line.len if app line Item.parse App.add end end
-          end
+    App.size halloc App{ path: path items: 8 da_new list: tui_list_new input: tui_input_new } let app in
+      path file_read let text:str err in
+        text lines let all in
+          all foreach let line:str in
+            line.len if app line Item.parse App.add end
+          end end
+          all strlist_free
         end
         text str_free
         err ENOENT neg != if err app.error! end
@@ -255,8 +257,8 @@ word App.new
 end
 ```
 
-`App.save` writes it. `file_write_atomic` writes a new file and then gives it the old one's name, so a crash
-leaves the old list or the new one, never half of one:
+`App.save` writes it. `file_write_atomic` writes a new file and then gives it the old one's
+name, so a crash leaves the old list or the new one, never half of one:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
@@ -265,13 +267,11 @@ leaves the old list or the new one, never half of one:
 word App.save
   let app:App in
     256 strbuf_new let sb in
-      app App.count for i in
-        app i App.item let item:Item in
-          sb item.done@ if "[x] " else "[ ] " end strbuf_append
-          item Item.str strbuf_append "\n" strbuf_append sb!
-        end
-      end
-      app.path@ app.path_len@ sb strbuf_str file_write_atomic app.error!
+      app.items@ foreach let item in
+        sb item.done@ if "[x] " else "[ ] " end strbuf_append
+        item.text@ strbuf_append "\n" strbuf_append drop
+      end end
+      app.path@ sb strbuf_str file_write_atomic app.error!
       sb strbuf_free
     end
   end
@@ -368,20 +368,20 @@ Worth keeping: a file that people edit too will have lines you did not write. De
 
 ## Drawing the list
 
-`tui/tui.sl` has a list widget. It knows how many items there are, which one is selected and which one is at the top of
-the screen. What an item looks like is our part: a word that draws one row.
+`tui/tui.sl` has a list widget. It knows how many items there are, which one is selected and
+which one is at the top of the screen. What an item looks like is our part: a word that draws
+one row.
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:bool] -> [*]
 word draw-item
   let scr row col width index selected in
-    g_app @ as App index App.item let item:Item in
+    g_app@ as App index App.item let item in
       item.done@ if TUI_DIM TUI_STRIKE bor else 0 end
       selected if TUI_REVERSE bor end
       let attr in
-        item.done@ if " [x] " else " [ ] " end item Item.str str_cat
-        let line:str in
+        item.done@ if " [x] " else " [ ] " end item.text@ str_cat let line:str in
           scr row col line attr width tui_put_pad
           line str_free
         end
@@ -399,7 +399,7 @@ global. `tui_put_pad` fills the row up to `width`, and so the selected row is a 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
 # Draws everything: the title, the items, and the line at the bottom.
-[*, app:App | scr:ptr] -> [*]
+[*, app:App | scr:TuiScreen] -> [*]
 word App.draw
   let app:App scr in
     scr tui_rows 1 - let last in
@@ -419,8 +419,8 @@ word App.draw
 end
 ```
 
-`tui_hints` draws key hints: items with two spaces between them, the key in one style and its meaning in
-another. Now look at it:
+`tui_hints` draws key hints: items with two spaces between them, the key in one style and its
+meaning in another. Now look at it:
 
 ```l2
 import stdlib.sl
@@ -461,7 +461,7 @@ row is a full bar in reverse, as wide as the screen. The others are plain.
 import stdlib.sl
 import tui/tui.sl
 
-[*, scr:any, row:int, text:str | selected:bool] -> [*]
+[*, scr:TuiScreen, row:int, text:str | selected:bool] -> [*]
 word draw-row
   let scr row text:str selected in
     # your code goes here
@@ -590,9 +590,9 @@ Worth keeping: `0 max` and `last min` keep a number inside its limits, without a
 
 ## The keys
 
-`tui_list_key` moves the selection. It takes the arrows, PgUp, PgDn, Home, End, the mouse wheel and a click. It leaves 1
-when it used the key, 2 for a click on the item already selected, and 0 when the key means nothing to it. The rest is
-ours:
+`tui_list_key` moves the selection. It takes the arrows, PgUp, PgDn, Home, End, the mouse wheel
+and a click. It leaves 1 when it used the key, 2 for a click on the item already selected, and 0
+when the key means nothing to it. The rest is ours:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
@@ -618,10 +618,10 @@ word App.key
 end
 ```
 
-While `adding` is on, every key goes to the input line. So `q` is a letter there, and does not quit.
-In raw mode Ctrl-C is a key as well, number 3, so we must ask for it. `TUI_KEY_EOF` comes when the terminal is gone.
-Without that line the loop would then run for ever.
-`tui_input_key` edits the line, and tells us what happened:
+While `adding` is on, every key goes to the input line. So `q` is a letter there, and does not
+quit. In raw mode Ctrl-C is a key as well, number 3, so we must ask for it. `TUI_KEY_EOF` comes
+when the terminal is gone. Without that line the loop would then run for ever. `tui_input_key`
+edits the line, and tells us what happened:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
@@ -642,15 +642,15 @@ word App.input-key
 end
 ```
 
-Nothing here reads the keyboard. `App.key` takes a key as a number. `tui_feed` takes text as if it was typed, and
-`tui_next_key` decodes one key from it. So a program can press keys:
+Nothing here reads the keyboard. `App.key` takes a key as a number. `tui_feed` takes text as if
+it was typed, and `tui_next_key` decodes one key from it. So a program can press keys:
 
 ```l2
 import stdlib.sl
 import examples/tutorials/todo/app.sl
 
 # Types the keys, and prints the screen.
-[*, app:App, keys:ptr | len:int] -> [*]
+[*, app:App | keys:str] -> [*]
 word press
   let app:App keys:str in
     keys tui_feed
@@ -716,7 +716,7 @@ word press
     ['q'] => 1 quit!
     ['a'] => 1 adding!
     [TUI_KEY_ENTER] => 0 adding!
-    [_] => adding @ if 1 letters+! end
+    [_] => adding@ if 1 letters+! end
   end
 end
 ```
@@ -729,17 +729,17 @@ word type tui_feed while tui_pending do tui_next_key press end end
 
 test "a new item with q and a"
   "aquark cake" type
-  quit @ 0 assert=
-  letters @ 10 assert=
+  quit@ 0 assert=
+  letters@ 10 assert=
 end
 
 test "q quits after Enter"
-  "aquark\r" type quit @ 0 assert=
-  "q" type quit @ 1 assert=
+  "aquark\r" type quit@ 0 assert=
+  "q" type quit@ 1 assert=
 end
 
 test "q quits"
-  "q" type quit @ 1 assert=
+  "q" type quit@ 1 assert=
 end
 ```
 
@@ -748,7 +748,7 @@ end
 
 1. While an item is typed, only Enter means something special. Ask for that first, before the
    `match`.
-2. `adding @ if TUI_KEY_ENTER == if 0 adding! else 1 letters+! end ret end` stands before the
+2. `adding@ if TUI_KEY_ENTER == if 0 adding! else 1 letters+! end ret end` stands before the
    `match`. The arms for Enter and for the other keys then have nothing to do.
 
 </details>
@@ -767,7 +767,7 @@ global letters                # typed so far
 
 [* | key:int] -> [*]
 word press
-  adding @ if
+  adding@ if
     TUI_KEY_ENTER == if 0 adding! else 1 letters+! end
     ret
   end
@@ -779,7 +779,8 @@ word press
 end
 ```
 
-Worth keeping: a key means something else in another state. Look at the state first, then at the key.
+Worth keeping: a key means something else in another state. Look at the state first, then at the
+key.
 
 </details>
 
@@ -787,8 +788,8 @@ Worth keeping: a key means something else in another state. Look at the state fi
 
 Our items have one text each. A list of files or of processes has columns, and people want to
 sort it. `stdlib/tui/table.sl` has a table for that. It is a file of its own, and imports
-`tui/tui.sl`. You give it the columns, and a quotation that writes the text of one cell. It asks only
-for the cells on the screen:
+`tui/tui.sl`. You give it the columns, and a quotation that writes the text of one cell. It asks
+only for the cells on the screen:
 
 ```l2
 import stdlib.sl
@@ -1018,13 +1019,13 @@ end
 
 after-each
   as App let app:App in
-    app.path@ app.path_len@ let path:str in path unlink ignore path str_free end
+    app.path@ let path:str in path unlink ignore path str_free end
     app App.free
   end
 end
 
 # After the keys the screen holds the text.
-[*, app:App, keys:ptr, keys_len:int, want:ptr | len:int] -> [* | app:App]
+[*, app:App, keys:str | want:str] -> [* | app:App]
 word shows
   let app:App keys:str want:str in
     app keys after let screen:str in
@@ -1044,7 +1045,7 @@ end
 
 test "Space marks an item and writes the file"
   " " "2 of 2 done" shows
-  dup App.path@ over App.path_len@ "[x] milk\n[x] bread\n" file-is
+  dup App.path@ "[x] milk\n[x] bread\n" file-is
 end
 
 test "Down, then Space"
@@ -1052,11 +1053,11 @@ test "Down, then Space"
 end
 ```
 
-`after` types the keys and gives the screen, as `press` did above. These tests take about a millisecond
-each, so write many.
+`after` types the keys and gives the screen, as `press` did above. These tests take about a
+millisecond each, so write many.
 
-They do not prove that `todo.sl` works in a real terminal. For that, one test starts the program in a
-*pseudo-terminal*. The program cannot tell it from a real one. `pty_spawn` starts it, and
+They do not prove that `todo.sl` works in a real terminal. For that, one test starts the program
+in a *pseudo-terminal*. The program cannot tell it from a real one. `pty_spawn` starts it, and
 `stdlib/tui/vt.sl` is a terminal's screen in memory: it reads the output, with all its escape
 sequences, and knows what stands where.
 
@@ -1064,7 +1065,7 @@ sequences, and knows what stands where.
 # docs:skip-check (a part of examples/tutorials/todo/test_todo.sl)
 # Reads what the program draws until the screen holds the text; 0 after
 # ten seconds, or when the program is gone.
-[*, vt:VT, master:Fd, want:ptr | len:int] -> [* | found:int]
+[*, vt:VT, master:Fd | want:str] -> [* | found:bool]
 word wait-for
   let vt master:Fd want:str in
     500 for
@@ -1135,7 +1136,7 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
    ```l2
    # docs:skip-check (it goes into app.sl)
-   [*, app:App | by:any] -> [*]
+   [*, app:App | by:int] -> [*]
    word App.move
      let app:App by in
        app.list@ tui_list_sel let from in
@@ -1154,8 +1155,9 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
    `App.key` gets two lines: `['J'] => app 1 App.move` and `['K'] => app -1 App.move`.
 
-2. Give `App` a field `deleted ptr`. `App.delete` puts the item there and does not free it (it frees the one that
-   was there before). `u` adds it with `App.add` and sets the field to 0. `App.free` must free it too.
+2. Give `App` a field `deleted Item|0 = 0`. `App.delete` puts the item there and does not free
+   it (it frees the one that was there before). `u` adds it with `App.add` and sets the field to
+   0. `App.free` must free it too.
 
 3. Add 20 items, feed `\e[F` (End), and check that the screen holds the last one and not the first.
 

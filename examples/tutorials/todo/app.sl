@@ -8,6 +8,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import lang/gvars.sl
+import lang/fill.sl
 import fs.sl
 import errno.sl
 import fmt.sl
@@ -18,46 +19,35 @@ import ../../../stdlib/tui/tui.sl
 # ---------------------------------------------------------------------------
 
 struct Item
-  field done i64
-  field text ptr        # a strbuf
+  field done bool = 0
+  field text str
 end
 
-[*, text:ptr | len:int] -> [* | item:Item]
-word Item.new
-  let text:str in
-    Item.size alloc as Item let item:Item in
-      text.len 16 + strbuf_new text strbuf_append item.text!
-      item
-    end
-  end
-end
+[* | text:str] -> [* | own item:Item]
+word Item.new str_copy let text:str in Item.size halloc Item{ text: text } end end
 
-[* | item:Item] -> [*]
-word Item.free let item:Item in item.text@ strbuf_free item Item.size free end end
-
-[* | item:Item] -> [*, text:ptr | len:int]
-word Item.str Item.text@ strbuf_str end
+[* | own item:Item] -> [*]
+word Item.free let item in item.text@ str_free item hfree end end
 
 # "[x] milk" is done, "[ ] milk" is not, and "milk" is taken as not done.
-[*, line:ptr | len:int] -> [* | item:Item]
+[* | line:str] -> [* | own item:Item]
 word Item.parse
   let line:str in
     line "[x] " starts_with? let done in
       done line "[ ] " starts_with? or if line.ptr 4 + line.len 4 - else line end
-      Item.new let item:Item in done item.done! item end
+      Item.new let item in done item.done! item end
     end
   end
 end
 
 struct App
-  field path ptr        # the file (the path is the caller's)
-  field path_len i64
+  field path str        # the file (the path is the caller's)
   field items List(Item)
   field list ptr        # the list on the screen
   field input ptr       # the line a new item is typed on
-  field adding i64      # whether it is open
-  field quit i64
-  field error Err       # why the file was not read or written, or 0
+  field adding bool = 0 # whether it is open
+  field quit bool = 0
+  field error Err = 0   # why the file was not read or written, or 0
 end
 
 [* | app:App] -> [* | n:int]
@@ -67,7 +57,7 @@ word App.count App.items@ da_len end
 word App.item let app:App i in app.items@ i da_get end end
 
 # Adds the item at the end, and selects it.
-[*, app:App | item:Item] -> [*]
+[*, app:App | own item:Item] -> [*]
 word App.add
   let app:App item:Item in
     app.items@ item da_push app.items!
@@ -78,19 +68,16 @@ end
 
 # The items of the file; none when there is no such file yet.  When it is
 # there and cannot be read, the error is in the App.
-[*, path:ptr | len:int] -> [* | app:App]
+[* | path:str] -> [* | own app:App]
 word App.new
   let path:str in
-    App.size alloc as App let app:App in
-      path.ptr app.path!  path.len app.path_len!
-      8 da_new app.items!  tui_list_new app.list!  tui_input_new app.input!
-      path file_read
-      let text:str err in
-        text let rest:str in
-          while rest.len do
-            rest '\n' str_cut drop rest!
-            let line:str in line.len if app line Item.parse App.add end end
-          end
+    App.size halloc App{ path: path items: 8 da_new list: tui_list_new input: tui_input_new } let app in
+      path file_read let text:str err in
+        text lines let all in
+          all foreach let line:str in
+            line.len if app line Item.parse App.add end
+          end end
+          all strlist_free
         end
         text str_free
         err ENOENT neg != if err app.error! end
@@ -101,12 +88,12 @@ word App.new
   end
 end
 
-[* | app:App] -> [*]
+[* | own app:App] -> [*]
 word App.free
   let app:App in
-    app App.count for i in app i App.item Item.free end
+    app.items@ foreach Item.free end
     app.items@ da_free  app.list@ tui_list_free  app.input@ tui_input_free
-    app App.size free
+    app hfree
   end
 end
 
@@ -115,13 +102,11 @@ end
 word App.save
   let app:App in
     256 strbuf_new let sb in
-      app App.count for i in
-        app i App.item let item:Item in
-          sb item.done@ if "[x] " else "[ ] " end strbuf_append
-          item Item.str strbuf_append "\n" strbuf_append sb!
-        end
-      end
-      app.path@ app.path_len@ sb strbuf_str file_write_atomic app.error!
+      app.items@ foreach let item in
+        sb item.done@ if "[x] " else "[ ] " end strbuf_append
+        item.text@ strbuf_append "\n" strbuf_append drop
+      end end
+      app.path@ sb strbuf_str file_write_atomic app.error!
       sb strbuf_free
     end
   end
@@ -133,15 +118,14 @@ end
 
 global g_app            # the App that draw-item draws an item of
 
-[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:bool] -> [*]
 word draw-item
   let scr row col width index selected in
-    g_app @ as App index App.item let item:Item in
+    g_app@ as App index App.item let item in
       item.done@ if TUI_DIM TUI_STRIKE bor else 0 end
       selected if TUI_REVERSE bor end
       let attr in
-        item.done@ if " [x] " else " [ ] " end item Item.str str_cat
-        let line:str in
+        item.done@ if " [x] " else " [ ] " end item.text@ str_cat let line:str in
           scr row col line attr width tui_put_pad
           line str_free
         end
@@ -150,10 +134,10 @@ word draw-item
   end
 end
 
-[*, app:App | scr:ptr] -> [*]
+[*, app:App | scr:TuiScreen] -> [*]
 word App.draw-title
   let app:App scr in
-    0 app App.count for i in app i App.item Item.done@ + end let done in
+    0 app.items@ foreach Item.done@ + end let done in
       app.error@ if
         app.error@ strerror " not saved: %s" sprintf
       else
@@ -168,7 +152,7 @@ word App.draw-title
 end
 
 # Draws everything: the title, the items, and the line at the bottom.
-[*, app:App | scr:ptr] -> [*]
+[*, app:App | scr:TuiScreen] -> [*]
 word App.draw
   let app:App scr in
     scr tui_rows 1 - let last in
@@ -195,7 +179,7 @@ end
 word App.toggle
   let app:App in
     app App.count 0 == if ret end
-    app app.list@ tui_list_sel App.item let item:Item in item.done@ not item.done! end
+    app app.list@ tui_list_sel App.item let item in item.done@ not item.done! end
     app App.save
   end
 end

@@ -741,6 +741,49 @@ test-each "conditions on the first columns of an index say which part of it is r
     end
 end
 
+# The lines in the order of their bytes.
+[* | text:str] -> [* | text:str]
+word sorted-lines lines strlist_sort "\n" join end
+
+# (a + in the place of the ? keeps the condition from the index: the answer has to be the same)
+test-each "x IN (...), and x = 1 OR x = 2, look their rows up by the index"
+    ( "SELECT v, g FROM e WHERE ?g IN (7, 3, 3, NULL, 900)" 20 ) ( "SELECT v FROM e WHERE ?g = 7 OR g = 3 OR g IN (5, 6)" 40 )
+    ( "SELECT v FROM e WHERE ?id IN (7, 9, 11.0, 11.5, 'x', 99999)" 3 ) ( "SELECT v FROM e WHERE ?g IN (SELECT id FROM e WHERE id < 4)" 33 )
+    ( "SELECT count(*), sum(v), min(s), count(DISTINCT s) FROM e WHERE ?g IN (7, 3)" 20 ) ( "SELECT g, count(*) FROM e WHERE ?g IN (7, 3) GROUP BY g" 20 )
+    ( "SELECT v FROM e WHERE ?g IN (7, 3) ORDER BY v DESC LIMIT 4" 20 ) ( "SELECT v FROM e WHERE ?g IN (7, 3) AND v > 2000" 20 )
+    ( "SELECT v FROM e WHERE ?s IN ('s5', 7, 's9')" 20 ) ( "SELECT v FROM e WHERE ?g IN (SELECT 1 FROM e WHERE id < 0)" 0 )
+    ( "SELECT e.v, o.v FROM e JOIN e o ON o.id = e.g WHERE ?e.g IN (7, 3)" 40 )
+    let sql:str most in
+        "each.db" scratch-path let path:str in
+            path exists? not if
+                path sq_create let db:Sqlite in
+                    db sq_no_sync
+                    db sq-transaction
+                        db "CREATE TABLE e(id INTEGER PRIMARY KEY, g INT, s TEXT, v INT)" sq_define drop
+                        db "CREATE INDEX e_g ON e(g DESC)" sq_define drop
+                        db "CREATE INDEX e_s ON e(s, v)" sq_define drop
+                        3000 for i in i 300 % "s%d" sprintf let s:str in db "e" sq-insert g:int s:str v:int in i 300 % s i end drop end end
+                    end
+                    db sq_close
+                end
+            end
+            path dbv_open let f:DbvFile in
+                # (in an order of their own, which nobody asked for)
+                sql "?" "" replace let plain:str in
+                    f.db@ plain sq_select let q:SqSelect in
+                        q DBV_ALL sq_select_step drop
+                        q.seen@ most <= assert-true
+                        q sq_select_free
+                    end
+                    f plain 0 answer sorted-lines f sql "?" "+" replace 0 answer sorted-lines assert-str=
+                    f plain -1 answer f plain 0 answer assert-str=
+                end
+                f dbv_close
+            end
+        end
+    end
+end
+
 test "no more rows than wanted are kept, and what was taken is forgotten"
     "n.db" 3000 numbers
     "n.db" scratch-path dbv_open let f:DbvFile in

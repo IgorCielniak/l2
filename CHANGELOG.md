@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - **An `end` too few or too many is looked for**: the error at the end of the file names the `end` that stands further left than the block it closes (``the `end` at 5:1 closes the `if` at 3:5``), and an `end` that closes nothing names the one that ended the definition before. Where a block begins and ends on one line, or all `end`s stand right, nothing is guessed.
 - `puts("hi")`, `0..10 for`, `True` and `n 1 + n =` are answered with how it is written here; "redefining word" says where; a text given to `putc` is told once; a word outside of a definition is marked whole.
+- sqlite/select.sl: `x IN (1, 2)`, `x IN (SELECT ...)` and `x = 1 OR x = 2` look their rows up by the rowid or an index, one value after the other, where that is less work than reading the table: on 200000 rows under 1 ms in place of 10 to 18.
 - `"a" "b" + puts` is answered with `str_cat`; where a word takes one cell too many and has `let own x in`, the error says that this makes a local called own.
 - `-W memory` also tells when a word frees text that lives in something its caller gave it: `ap "log" ap_get if str_free`. More words of the library say where their text lives: `ap_get`, `req_path`, `req_field`, `form_field`, `git_data`, `vt_title` and others.
 - Fixed: `:asm` code run at compile time that divides by zero, is no instruction, or puts other addresses in the registers of the stacks ended the compiler by a signal, without a word. Now it is an error at its place (`ct-argument-invalid`, `ct-memory-fault`).

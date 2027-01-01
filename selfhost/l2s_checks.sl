@@ -268,13 +268,14 @@ word put-start-checks
     end
     opt-ch @ if "    call __l2_install_crash_handler" say end
     fault-line? if "    call __l2_fault_install" say end
-    &put-start-call each-start
+    # (before the words at the start, which may allocate too)
     mc-on? if
         "_mc_start" find-name
         let e in
             e if "    call " put e Entry.name@ e Entry.name_len@ put-name nl end
         end
     end
+    &put-start-call each-start
 end
 
 # The text of the label written for the definition.

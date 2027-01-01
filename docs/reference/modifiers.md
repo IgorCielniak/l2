@@ -506,6 +506,57 @@ own with `trust`. `-W no-lock-guards` turns the warning off. Files of the stdlib
 looked at; `-D LOCK_GUARDS_ALL` looks at them too and names the words that could not be followed. The program is the
 same, byte for byte, with the declarations and without them.
 
+## A start that is already finished: `lang/prepared.sl`
+
+What a word marked `prepared` does is done while the program is compiled, and the memory it
+changed is saved in the executable:
+
+```
+import stdlib.sl
+import hma.sl
+import lang/prepared.sl
+
+global squares                  # the address of a table
+
+[*] -> [*]
+word make-squares
+    8000 halloc let t:ptr in
+        1000 for i in t i 8 * + i i * ! end
+        t squares!
+    end
+end prepared
+
+word main squares @ 30 8 * + @ puti cr 0 end
+```
+
+`make-squares` never runs in the finished program: `squares` leads to the table from the
+first instruction on. That goes for globals, `variable`s and tables, and for memory taken with
+`halloc`, `alloc`, an arena or `mmap`, so for maps, arrays and strings of the library too. It
+is the program's own memory: it can be changed, grown and freed. What of it is not used is not
+read from the disk. A map of 200000 names takes 90 ms to make at each start, and 0.4 ms to
+have (with `--pie` 27 ms, as each address in it is put right then); the executable is as
+much larger as the map (42 MB).
+
+The words take and leave nothing, `[*] -> [*]`. There may be any number: they run in the order
+they are written, before `main`. What they print is seen while compiling. The program is written
+by each build, also when no source changed: a file they read may have.
+
+What cannot be saved is an error at the word, which says what it was:
+
+```
+error[prepared]: what this word does cannot be saved: a file is still open at the end: /etc/passwd
+```
+
+So are other processes and threads, the time, random numbers, signal handlers, writing files,
+the environment and the program's arguments. Files may be read: the program has what was in them
+when it was compiled. With `--pie` a program is elsewhere each time it runs, and a number that
+was worked out from an address (a hash of one) is an error as well.
+
+The compiler runs the program twice for this, up to the end of those words, and compares the
+two. C functions that remember something in their library (`malloc` does) cannot be used there.
+A program that is run without being written (`--ct-run-main`) runs the words at its start.
+`prepared` needs an executable: a library has no start.
+
 ## Worked examples
 
 Each is a whole program. `test` tags words, and compile-time code after them

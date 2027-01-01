@@ -863,6 +863,7 @@ word ir_lower_word
         g_ir_dump @ if
             b name fr.L.addr ir_dump
         end
+        nt-memory fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - !
         g_ir_report @ if
             regmode if 0 else g_ir_reg_why name strmap_get end why!
             tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.nmade@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop

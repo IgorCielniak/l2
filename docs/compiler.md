@@ -112,7 +112,7 @@ output. No word goes through the form
   (`--no-peephole`, `--no-auto-inline`, ...);
 - in the code of an `eval`.
 
-`--ir-report` and `--dump-ir` tell of the words that went through the form.
+`--opt-notes` says at each line of your files what was done there and what not and why ([below](#what-was-done-at-each-line)). `--ir-report` and `--dump-ir` tell of the words that went through the form.
 
 ### What `-O3` does
 
@@ -167,6 +167,33 @@ a number of values not known, a syscall whose number or count is not known) is
 compiled as `-O2` compiles a word without a loop (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
 those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
 given out.
+
+### What was done at each line
+
+`-O3 --opt-notes` prints a line on stderr for each thing that was done at a line of your own files, and for what
+was not done:
+
+```
+app.sl:12: copied: `sq` is copied in here
+app.sl:12: vectors: 4 rounds at once, in vectors
+app.sl:20: once: `steps` is called once, before the loop
+app.sl:31: vectors: one round after the other: a division
+app.sl:40: called: `big` is called in each round: 90 operations, and up to 64 are copied in (`inline` asks for it)
+```
+
+| Kind | |
+|---|---|
+| `copied` | the word's code is in place of its call (not said of `inline` words, which ask for it) |
+| `called` | a call in a loop that stays one, and why |
+| `vectors` | how many rounds of a loop go at once; or why one goes after the other, with the line when it is another |
+| `unrolled` | rounds between two tests of a loop's end (`--profile-use`) |
+| `once` | a call of a `pure` word, made before the loop |
+| `same` | a call of a `pure` word that was made already |
+| `law` | one of the program's [laws](reference/laws.md) was used |
+| `memory` | values of a word with a loop for which there was no register |
+| `slower` | the word is compiled as at `-O2`, and why |
+
+The code is the same with it and without it. In lev, `:optimizer` shows the notes beside the lines.
 
 ### Single optimizations
 

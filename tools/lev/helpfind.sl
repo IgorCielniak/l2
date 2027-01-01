@@ -444,6 +444,7 @@ normal g. quick fix quickfix auto fix error apply suggestion lightbulb code acti
 : :profile measure speed slow performance cpu time hot spots optimize benchmark
 : :coverage which lines tested code test
 : :heap memory usage leaks leaking allocations consumption
+: :optimizer optimize optimized inlined vectorized simd loop unrolled hoisted compiler notes remarks why slow
 : :live evaluate inline show results values as you type watch expression
 : :source load reload run script config init.sl vimrc settings
 : :l2 evaluate run code expression scripting calculator

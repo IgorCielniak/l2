@@ -2446,6 +2446,13 @@ line has the bytes it allocated and what of them was never freed (`4.8%  300 B i
 those with blocks never freed. For all, `list` shows the list again, `stop` ends
 a program that runs on (what it did so far is shown), `off` takes the marks away.
 
+**What the optimizer did, beside the code.** `:optimizer` compiles the program with `-O3 --opt-notes`
+in the background and says it at each line: `copied in: sq, area` (the words' code is in place of their
+calls), `4 rounds at once, in vectors`, `` `steps` is called once, before the loop ``; and in yellow what
+was not done and why, as `one round after the other: a division` or `` `big` is called in each round: 90
+operations, and up to 64 are copied in ``. `:optimizer list` has these on the quickfix list, `:optimizer
+off` takes the notes away. A note goes when its word's text changes.
+
 **Results as you type.** `gl` on a word or a test, or on an expression selected in visual
 mode, marks it: after each pause in typing it runs, and its result stands at the line's
 end: the stack it leaves (`=> 7 "abc" 1.5`, `=> Point(x: 1, y: 2) Color.red`) and its output's first line, `passed` or what a
@@ -2612,5 +2619,8 @@ editor, with the language server; nothing is downloaded. For debugging see
 defines a quick fix adds the import; other messages that know the right text (`=` for `==`, `for i` for
 `for i in`, a name with a letter wrong) have one too, and those that are certain are marked preferred. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
-other places, and a quick fix makes it a word. The files are in
+other places, and a quick fix makes it a word. The server's command `l2.optimizer` with the document's URI (in VS
+Code "L2: Show What the Optimizer Did") compiles the document with `-O3 --opt-notes` and shows with the
+inlay hints what was done at each line and what not ([the kinds](compiler.md#what-was-done-at-each-line)); given again, it stops. In Neovim:
+`:lua vim.lsp.buf_request(0, 'workspace/executeCommand', { command = 'l2.optimizer', arguments = { vim.uri_from_bufnr(0) } })`. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

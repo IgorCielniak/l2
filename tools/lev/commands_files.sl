@@ -886,6 +886,7 @@ word define-command-docs
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
     dbg-cmd-docs
     ms-cmd-docs
+    on-cmd-docs
     lv-cmd-docs
     "SCRIPTS" doc-cmd-head
     "source so" ":source FILE" "evaluate the file as a script (:so FILE too)" doc-cmd

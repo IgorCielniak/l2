@@ -25,11 +25,20 @@ import lang/short_circuit.sl
 const MS_PROF 1
 const MS_COV 2
 const MS_HEAP 3
+const MS_OPT 4                  # the optimizer's notes (tools/lev/optimizer.sl)
+
+# A line's cells when the measurement is the optimizer's notes.
+struct NoteLine
+    field note i32              # 1 + the number of its text in the Meas' notes (0: none)
+    field copies i32            # the last thing said of it is what was copied in
+    field undone                # something was not done
+end
 
 struct Meas
     field kind
     field total                 # the samples (a millisecond each); the lines with code; the bytes allocated
     field ran                   # the lines that ran (coverage); the bytes never freed (heap)
+    field notes                 # the optimizer's notes: a line's text each (a string list; 0: another kind)
     field heap                  # the heap profile (0: another kind)
     field paths                 # the files of the program (a string list), the file run the first,
     field texts                 # and their texts as built
@@ -59,6 +68,7 @@ end
 global g_ms_prof                # what is shown: :profile's, :coverage's, :heap's (0: nothing)
 global g_ms_cov
 global g_ms_heap
+global g_ms_opt                 # (:optimizer)
 global g_ms_new                 # the one its program runs for now (0: none)
 global g_ms_buf                 # its terminal's buffer
 global g_ms_out                 # where its program is built (a string)
@@ -75,7 +85,7 @@ global g_ms_stamp               # counts the lines' samples: file and line -> th
 
 # The command of the kind of measurement.
 [* | kind:int] -> [*, addr:ptr | len:int]
-word ms-name match [1] => "profile" [2] => "coverage" [_] => "heap" end end
+word ms-name match [1] => "profile" [2] => "coverage" [3] => "heap" [_] => "optimizer" end end
 
 # The file its program writes.
 [* | kind:any] -> [*, addr:ptr | len:int]
@@ -83,12 +93,13 @@ word ms-file match [1] => "l2prof.out" [2] => "l2cov.out" [_] => "l2heap.out" en
 
 # Where the measurement shown is kept.
 [* | kind:int] -> [* | cell:ptr]
-word ms-shown match [1] => g_ms_prof [2] => g_ms_cov [_] => g_ms_heap end end
+word ms-shown match [1] => g_ms_prof [2] => g_ms_cov [3] => g_ms_heap [_] => g_ms_opt end end
 
 [* | meas:Meas] -> [*]
 word ms-free
     let m:Meas in
         m.heap@ if m.heap@ heap_free end
+        m.notes@ if m.notes@ strs_free end
         m.paths@ strs_free m.texts@ strs_free
         m.lines@ da_len for i in m.lines@ i da_get dup if hfree else drop end end
         m.lines@ da_free m.nlines@ da_free
@@ -189,6 +200,7 @@ word ms-capture
     let k m:Meas in
         m Meas.size 0 memset
         k m.kind!
+        k MS_OPT == if strlist_new m.notes! end
         strlist_new m.paths! strlist_new m.texts!
         8 da_new m.lines! 8 da_new m.nlines! 64 da_new m.defs! 8 da_new m.first! 8 da_new m.srcs!
         ll_paths @ strlist_len for i in
@@ -646,25 +658,33 @@ word ms-write
     end
 end
 
-# The program measured: the current file (one that is no program: the one
-# measured last), its changes written, built and run in a window.
+# The program to measure: the current file (one that is no program: the one
+# measured last), its changes written (0: none, and why is said).
+[* | kind:int] -> [* | meas:Meas]
+word ms-program
+    let k in
+        cbuf l2-file? not if k ms-name ": not an L2 file" str_cat 2dup say-err str_free 0 ret end
+        # (from anew: another file of it may have changed)
+        0 g_ana_buf! analyse not ms-write not or if 0 ret end
+        k ms-capture
+        let m:Meas in
+            m ms-runs? not g_ms_last @ 0 != and if
+                g_ms_last @ g_ms_lastn @ analyse-path if ms-write not if m ms-free 0 ret end m ms-free k ms-capture m! end
+            end
+            m ms-runs? not if m ms-free "the file has no main and no tests" say-err 0 ret end
+            g_ms_last @ if g_ms_last @ g_ms_lastn @ str_free end
+            m.paths@ 0 strlist_get str_copy g_ms_lastn! g_ms_last!
+            m
+        end
+    end
+end
+
+# It is built and run in a window.
 [*, kind:int, args:ptr | args_len:int] -> [*]
 word ms-start
     let k aa an in
         g_ms_new @ if "a program is measured already (:profile stop ends it)" say-err ret end
-        cbuf l2-file? not if k ms-name ": not an L2 file" str_cat 2dup say-err str_free ret end
-        # (from anew: another file of it may have changed)
-        0 g_ana_buf! analyse not ms-write not or if ret end
-        k ms-capture
-        let m:Meas in
-            m ms-runs? not g_ms_last @ 0 != and if
-                g_ms_last @ g_ms_lastn @ analyse-path if ms-write not if m ms-free ret end m ms-free k ms-capture m! end
-            end
-            m ms-runs? not if m ms-free "the file has no main and no tests" say-err ret end
-            g_ms_last @ if g_ms_last @ g_ms_lastn @ str_free end
-            m.paths@ 0 strlist_get str_copy g_ms_lastn! g_ms_last!
-            m aa an ms-spawn
-        end
+        k ms-program let m:Meas in m if m aa an ms-spawn end end
     end
 end
 
@@ -764,7 +784,7 @@ end
 word ms-drop-buf
     let b in
         b g_ms_buf @ == b 0 != and if 0 g_ms_buf! g_ms_new @ if g_ms_new @ ms-free 0 g_ms_new! end end
-        3 for i in
+        4 for i in
             i 1 + ms-shown @
             let m:Meas in
                 m if
@@ -869,7 +889,7 @@ end
 # line what the whole of it took, or that it never ran.
 [*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word ms-note
-    g_ms_prof @ g_ms_cov @ bor g_ms_heap @ bor 0 == if 2drop "" 0 ret end
+    g_ms_prof @ g_ms_cov @ bor g_ms_heap @ bor g_ms_opt @ bor 0 == if 2drop "" 0 ret end
     g_ms_sb @ 0 == if 64 strbuf_new g_ms_sb! end
     g_ms_sb @ strbuf_reset 0
     let b l sb c in
@@ -947,6 +967,24 @@ word ms-note
                                     sb x m.total@ ms-heap-add sb!
                                     x.bytes@ m.total@ ms-weight dup if c! else drop end
                                 end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        g_ms_opt @
+        let m:Meas in
+            m if
+                m b l ms-at
+                let f o in
+                    o 0 >= and-if m.lines@ f da_get end if
+                        m f o ms-line
+                        let x:NoteLine in
+                            x.note@ if
+                                sb strbuf_len if sb "  " strbuf_append sb! end
+                                sb m.notes@ x.note@ 1 - strlist_get strbuf_append sb!
+                                x.undone@ if TUI_YELLOW c! end
                             end
                         end
                     end
@@ -1100,7 +1138,20 @@ word of the library that allocates counts for the line that called it:
 The quickfix list has the lines by their bytes, :heap leaks those with
 blocks never freed.  The way that led to a block: l2 prof --heap --paths.
 
+WHAT THE OPTIMIZER DID
+
+:optimizer compiles the program with -O3 in the background and says it at
+each line:
+
+" strbuf_append
+    "copied in: sq, area" "the code of these words is in place of their calls" help-row
+    "4 rounds at once" "the loop goes through its arrays in vectors" help-row
+    "`f` is called once" "the same for all rounds: made before the loop" help-row
+    "one round after..." "yellow: what was not done, and why" help-row
+    "
+:optimizer list has what was not done on the quickfix list.
+
 COMMANDS
 " strbuf_append
-    "profile coverage heap" help-cmds-of
+    "profile coverage heap optimizer" help-cmds-of
 end

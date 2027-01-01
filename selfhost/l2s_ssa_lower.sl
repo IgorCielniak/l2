@@ -671,6 +671,7 @@ word ir_flatten_word
         cstk @ fr! cstk fr IrFlattenWordFrame.size + !
         fr.stack.addr vec-init
         fr.stack.addr def.name@ vec-push
+        nt-on @ if def.name@ nt-begin end
         0 b.inlined_ops!
         def.l2s_refused@ if
             def.l2s_refused@ 1 == if "l2s: code it writes as text (a match, a { } list, a label or goto, here)" drop elif def.l2s_refused@ 6 == if "l2s: a definition inside it" drop elif def.l2s_refused@ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end str_dup b.fail!

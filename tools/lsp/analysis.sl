@@ -1606,6 +1606,10 @@ global ls_job_copy
 global ls_job_copy_n
 global ls_job_model
 global ls_job_model_n
+global ls_job_notes     # it is for what the optimizer did, not for the diagnostics
+global ls_notes_on      # `l2.optimizer` was asked for
+global ls_notes_want    # the documents compiled for it once no other waits (their URIs)
+global ls_notes         # URI -> what the compiler said of its lines (a JSON string)
 global ls_changed       # when a document was last typed in (monotonic_ns; 0: opened or saved since)
 
 const __LS_QUIET_MS 150     # a document is checked once nothing was typed for that long
@@ -1627,10 +1631,14 @@ word __ls_job_start
         ua un str_copy ls_job_uri_n! ls_job_uri!
         256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
         ls_job_copy @ ls_job_copy_n @ ta tn file_write if pa pn str_free __ls_job_end 0 ret end
-        ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
-        "--diagnostics-format" cmd_arg "json" cmd_arg
-        "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
-        ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
+        ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
+        # (as an object: a file without a main has its notes too)
+        ls_job_notes @ if "-O3" cmd_arg "--opt-notes" cmd_arg "--artifact" cmd_arg "obj" cmd_arg "--no-artifact" cmd_arg
+        else
+            "--check" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+            "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg
+        end
+        ls_lints @ ls_job_notes @ not and if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free
         open_pipe
         let cmd r w err in
@@ -1698,13 +1706,82 @@ end
 # sent.
 [* | ran:int] -> [*]
 word __ls_job_done
+    ls_job_notes @ if __ls_notes_done ret end
     let ran in
         # (its exit status: 127 when its program could not be started)
         ran ls_job_pid @ 0 > and if ls_job_pid @ wait_code 0 ls_job_pid! dup 0 < swap 127 == or not ran! end
         ls_job_uri @ ls_job_uri_n @ ran __ls_job_result
     end
     __ls_publish
+    ls_notes_on @ if ls_job_uri @ ls_job_uri_n @ __ls_notes_mark end
     __ls_job_end
+end
+
+# The document is to be compiled for its notes.
+[*, uri:ptr | uri_len:int] -> [*]
+word __ls_notes_mark
+    let ua un in
+        ls_notes_want @ ua un strlist_contains? not if ls_notes_want @ ua un str_copy strlist_push ls_notes_want! end
+    end
+end
+
+# The client is to ask for the hints again.
+[*] -> [*]
+word __ls_hints_again "workspace/inlayHint/refresh" 0 lsp_request drop end
+
+# The document's notes go.
+[*, uri:ptr | uri_len:int] -> [*]
+word __ls_notes_drop
+    let ua un in
+        ls_notes @ ua un smap_find if json_free else drop end
+        ls_notes @ ua un smap_remove drop ls_notes!
+    end
+end
+
+# The compiler ended that ran for a document's notes: kept, the client told.
+[* | ran:int] -> [*]
+word __ls_notes_done
+    drop ls_job_pid @ 0 > if ls_job_pid @ wait_code ignore 0 ls_job_pid! end
+    ls_job_uri @ ls_job_uri_n @ __ls_notes_drop
+    ls_notes @ ls_job_uri @ ls_job_uri_n @ ls_job_out @ strbuf_str json_new_str smap_set ls_notes!
+    __ls_job_end 0 ls_job_notes!
+    __ls_hints_again
+end
+
+# The compiler started on the next document that waits for its notes.
+[*] -> [* | started:int]
+word __ls_notes_next
+    while ls_notes_want @ strlist_len 0 > do
+        ls_notes_want @ 0 strlist_get
+        ls_notes_want @ 0 da_remove drop 0 da_remove drop ls_notes_want!
+        2dup lsp_doc nip nip not if str_free continue end
+        1 ls_job_notes!
+        2dup __ls_job_start -rot str_free
+        0 > if 1 ret end
+        __ls_job_end 0 ls_job_notes!
+    end
+    0
+end
+
+# `l2.optimizer` with a document's URI: what the optimizer does at each line of it is
+# shown with the hints, until it is asked for again.
+[* | params:ptr] -> [* | result:ptr]
+word ls_execute
+    let p in
+        p "command" json_get json_str "l2.optimizer" streq if
+            p "arguments" json_get 0 json_at json_str let ua un in
+                ls_notes_on @ not ls_notes_on!
+                ls_notes_on @ if un if ua un __ls_notes_mark end
+                else
+                    ls_job_notes @ if __ls_job_end 0 ls_job_notes! end
+                    ls_notes @ as Map(str ptr) foreach let ka kn node:ptr in node json_free end end
+                    ls_notes @ smap_clear ls_notes!
+                    __ls_hints_again
+                end
+            end
+        end
+        0
+    end
 end
 
 # lsp_on_wait's handler as the compiler runs: its output read, and at its
@@ -2113,7 +2190,7 @@ word __ls_fix_actions
         p lsp_param_uri
         let arr ua un in
             # (the fixes come from the document's current diagnostics)
-            ls_dirty @ ua un strlist_contains? ua un __ls_job_of? or if __ls_settle end
+            ls_dirty @ ua un strlist_contains? ua un __ls_job_of? ls_job_notes @ not and or if __ls_settle end
             ls_diags @ ua un smap_find not if drop arr ret end
             p "range" json_get
             let kept rg in
@@ -2675,6 +2752,56 @@ word __ls_body_in?
     end
 end
 
+# A hint at the end of the document's line (from 0), when it is in the range.
+[*, hints:ptr, text:ptr, text_len:int, line:int, line1:int, line2:int, label:ptr | label_len:int] -> [* | hints:ptr]
+word __ls_end_hint
+    0 let arr ta tn l l1 l2 la ln from in
+        l l1 < l l2 > or if arr ret end
+        l for ta from + tn from - 10 index_of_byte dup 0 < if drop arr ret end 1 + from+! end
+        ta from + tn from - 2dup 10 index_of_byte dup 0 >= if nip else drop end let va vn in
+            arr json_new_object "position" l va vn lsp_utf16_len lsp_pos json_set
+            "label" la ln json_new_str json_set "paddingLeft" 1 json_new_bool json_set json_push
+        end
+    end
+end
+
+# What the optimizer did at the lines of the range (`l2.optimizer`): a hint a line.
+[*, hints:ptr, uri:ptr, uri_len:int, line1:int | line2:int] -> [* | hints:ptr]
+word __ls_notes_hints
+    let arr ua un l1 l2 in
+        ls_notes @ ua un smap_find not if drop arr ret end
+        ua un lsp_doc not if 2drop drop arr ret end
+        -1 64 strbuf_new let node ta tn at sb in
+            node json_str lines let ls in
+                ls strlist_len for i in
+                    ls i strlist_get let a n in
+                        # (.l2lsp-N.sl:LINE: KIND: TEXT, of the copy compiled)
+                        a n ".l2lsp-" starts_with? not if continue end
+                        a n ".sl:" index_of 4 + let k in
+                            a k + n k - 2dup 58 index_of_byte let b bn c in
+                                b c 0 max parse_int drop 1 - let line in
+                                    line at != sb strbuf_len 0 > and if
+                                        arr ta tn at l1 l2 sb strbuf_str __ls_end_hint arr! sb strbuf_reset sb!
+                                    end
+                                    line at!
+                                    sb strbuf_len if sb "; " strbuf_append sb! end
+                                    b c + 2 + bn c - 2 - 0 max 2dup ": " index_of 2 + let t tn2 d in
+                                        sb t d + tn2 d - strbuf_append sb!
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                ls strlist_free
+            end
+            sb strbuf_len if arr ta tn at l1 l2 sb strbuf_str __ls_end_hint arr! end
+            sb strbuf_free
+        end
+        arr
+    end
+end
+
 # In the words of the range: the stack after the last token of each line
 # of their bodies that changes it (as `l2 stack` follows it).
 [* | params:ptr] -> [* | result:ptr]
@@ -2719,6 +2846,7 @@ word ls_inlay_hints
                     end
                     1 d+!
                 end
+                ls_notes_on @ if arr p lsp_param_uri l1 l2 __ls_notes_hints arr! end
                 arr
             end
         end
@@ -2758,7 +2886,8 @@ end
 [* | params:ptr] -> [*]
 word ls_did_change
     lsp_param_uri
-    2dup __ls_job_of? if __ls_job_end end
+    2dup __ls_job_of? if __ls_job_end 0 ls_job_notes! end
+    2dup __ls_notes_drop
     __ls_mark
     monotonic_ns ls_changed!
 end
@@ -2777,7 +2906,8 @@ end
 word ls_did_close
     lsp_param_uri
     let ua un in
-        ua un __ls_job_of? if __ls_job_end end
+        ua un __ls_job_of? if __ls_job_end 0 ls_job_notes! end
+        ua un __ls_notes_drop
         "textDocument/publishDiagnostics"
         json_new_object "uri" ua un json_new_str json_set "diagnostics" json_new_array json_set
         lsp_notify
@@ -2818,7 +2948,11 @@ end
 [*] -> [*]
 word ls_idle
     lsp_ending? if __ls_settle ret end
-    ls_job_uri @ ls_dirty @ strlist_len 0 == or if ret end
+    ls_job_uri @ if ret end
+    ls_dirty @ strlist_len 0 == if
+        __ls_notes_next if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait end
+        ret
+    end
     ls_changed @ if
         __LS_QUIET_MS monotonic_ns ls_changed @ - 1000000 / -
         dup 0 > if -1 swap &__ls_quiet lsp_on_wait ret end
@@ -2854,6 +2988,7 @@ end
 [*] -> [* | status:any]
 word ls_serve
     strlist_new ls_dirty! 16 smap_new ls_diags! 16 smap_new ls_models!
+    strlist_new ls_notes_want! 16 smap_new ls_notes!
     "initialize" &ls_initialize lsp_on_request
     "textDocument/hover" &ls_hover lsp_on_request
     "textDocument/definition" &ls_definition lsp_on_request
@@ -2868,6 +3003,7 @@ word ls_serve
     "textDocument/foldingRange" &ls_folding lsp_on_request
     "textDocument/semanticTokens/full" &ls_semantic_tokens lsp_on_request
     "textDocument/inlayHint" &ls_inlay_hints lsp_on_request
+    "workspace/executeCommand" &ls_execute lsp_on_request
     "textDocument/didOpen" &ls_did_open lsp_on_notify
     "textDocument/didChange" &ls_did_change lsp_on_notify
     "textDocument/didSave" &ls_did_open lsp_on_notify
@@ -2886,6 +3022,7 @@ word ls_serve
     "codeActionProvider" json_new_object "codeActionKinds" json_new_array "quickfix" json_new_str json_push "refactor.extract" json_new_str json_push json_set json_set
     "foldingRangeProvider" 1 json_new_bool json_set
     "inlayHintProvider" 1 json_new_bool json_set
+    "executeCommandProvider" json_new_object "commands" json_new_array "l2.optimizer" json_new_str json_push json_set json_set
     "semanticTokensProvider" json_new_object "legend" __ls_legend json_set "full" 1 json_new_bool json_set json_set
     lsp_capabilities
     "l2lsp" __ls_version lsp_server_info

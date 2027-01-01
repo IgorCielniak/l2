@@ -724,7 +724,9 @@ word ir_unroll_hot
                 dup IrBlock.term@ 2 == over IrBlock.then_e.target@ bi == and swap IrBlock.else_e.target@ bi != and
                 and-if b bi 0 ir_block_heat 100 * g_ir_pgo_n @ >= end and-if b bi ir_loop_vector? not end if
                     b bi ir_unroll_copies
-                    dup if b bi rot ir_unroll_one if 1 done! end else drop end
+                    dup if let k in
+                        b bi k ir_unroll_one if 1 done! nt-on @ if b bi k nt-unrolled end end
+                    end else drop end
                 end
             end
             1 i+!

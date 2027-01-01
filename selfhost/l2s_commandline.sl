@@ -489,6 +489,7 @@ word long-option?
         a n "--emit-touches" s= if opt-eff 5 ! 1 ret end
         a n "--ir-report" s= if opt-irrep dup @ 1 bor ! 1 ret end
         a n "--o3-fallbacks" s= if opt-irrep dup @ 2 bor ! 1 ret end
+        a n "--opt-notes" s= if opt-irrep dup @ 4 bor ! 1 ret end
         # (read by the checks of the options together)
         a n "--profile-layout" s= if 1 ret end
         a n "--dump-ir" s= if opt-irdump 1 ! 1 ret end

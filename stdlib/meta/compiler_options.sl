@@ -1346,6 +1346,28 @@ as at -O2 (correct, but slower): where each is defined and why, on stderr,
 and how many there are.  Needs -O3.
 examples:
   %c app.sl -O3 --o3-fallbacks -o app" option_long
+    "--opt-notes" option_new
+        "-O3: say at each line of your files what the optimizer
+did there, and what not and why" option_short
+        "-O3"
+            "--opt-notes needs -O3, whose work it tells" option_needs
+        "--debug"
+            "--opt-notes needs -O3, whose work it tells" option_refuses
+        "--opt-notes
+With -O3: a line on stderr for each thing the optimizer did at a line of
+the program's own files, or did not do, `FILE:LINE: KIND: TEXT`:
+  copied    a word's code is put in place of its call
+  called    a call in a loop that stays one, and why
+  vectors   how many rounds of a loop go at once, or why one after the other
+  unrolled  rounds between two tests of a loop's end (--profile-use)
+  once      a call of a pure word made before the loop
+  same      a call of a pure word that was made already
+  law       a law of the program was used (lang/law.sl)
+  memory    values of a word with a loop that have no register
+  slower    the word is compiled as at -O2, and why
+lev shows them beside the code (:optimizer), and the language server too.
+examples:
+  %c app.sl -O3 --opt-notes --no-artifact" option_long
     "--ir-report" option_new
         "-O3: say for each word whether it went through the SSA
 form, or why not" option_short

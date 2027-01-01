@@ -656,6 +656,13 @@ word lv-start
     end
 end
 
+# --opt-notes: why it cannot be done, when no one instruction is the reason.
+[*, a:ptr | n:int] -> [*]
+word lv-stays
+    nt-on @ 0 == if 2drop ret end
+    let a n in lv LvLoop.b@ lv-block IrBlock.cond@ a n nt-stays end
+end
+
 # The loop's instructions looked at: whether it can be done.
 [*] -> [* | ok:bool]
 word lv-loop?
@@ -664,14 +671,18 @@ word lv-loop?
     0
     let i in
         while i lv-block IrBlock.insns.len@ < do
-            lv-block IrBlock.insns.data@ i 8 * + @ lv-look not if 0 ret end
+            lv-block IrBlock.insns.data@ i 8 * + @ dup lv-look not if
+                nt-on @ if lv LvLoop.b@ swap lv LvLoop.w@ nt-stays-at else drop end
+                0 ret
+            end
+            drop
             1 i+!
         end
     end
     lv LvLoop.mems@ IntVec.len@ 0 == if 0 ret end
-    lv-sums-ok? not if 0 ret end
-    lv-test not if 0 ret end
-    lv-pairs not if 0 ret end
+    lv-sums-ok? not if "a value goes from one round to the next, and not as a sum" lv-stays 0 ret end
+    lv-test not if "how many rounds there are is not known as it starts" lv-stays 0 ret end
+    lv-pairs not if "what a round writes may be what the next ones read" lv-stays 0 ret end
     lv-start
     16 lv LvLoop.w@ / lv swap LvLoop.lanes!
     lv LvLoop.w@ 4 >= lv LvLoop.nops@ lv LvLoop.mems@ IntVec.len@ + LV_FEW <= and if 2 else 1 end lv swap LvLoop.times!
@@ -1496,8 +1507,8 @@ word lv-close
     g_lv @ c-free
 end
 
-# The loop bi, when it can be done and has the rounds.
-[*, b:IrBuilder | bi:int] -> [* | done:bool]
+# The loop bi, when it can be done and has the rounds: how many go at once (0: it stays).
+[*, b:IrBuilder | bi:int] -> [* | rounds:int]
 word lv-one
     lv-open
     lv-loop? and-if lv-rounds dup 0 < swap lv LvLoop.lanes@ lv LvLoop.times@ * > or end
@@ -1512,6 +1523,8 @@ word lv-one
             lv LvLoop.splat@ c-free lv LvLoop.line@ c-free
             lv LvLoop.gargs@ ir_vec_drop lv LvLoop.starts@ ir_vec_drop lv LvLoop.nexts@ ir_vec_drop
         end
+        nt-on @ ok not and nt-why @ 0 == and if "too few rounds" lv-stays end
+        ok if lv LvLoop.lanes@ lv LvLoop.times@ * ok! end
         lv-close
         ok
     end
@@ -1556,6 +1569,7 @@ word ir_loop_vectors
     let b:IrBuilder name i order:IntVec seen in
         ir_fp_on? not if ret end
         "ir_loop_vectors" drop ir_pass_off if ret end
+        nt-on @ if b nt-loops end
         # (not the first block: nothing goes before it)
         while i b.order.len@ < do
             b b.order.data@ i 8 * + @ lv-maybe? if
@@ -1569,7 +1583,11 @@ word ir_loop_vectors
         while i order.len@ < do
             order.data@ i 8 * + @
             let bi in
-                b bi lv-maybe? if b bi lv-one if 1 seen! end end
+                b bi lv-maybe? if
+                    nt-why 0 !
+                    b bi lv-one dup if 1 seen! end
+                    nt-on @ if let rounds in b bi rounds nt-loop end else drop end
+                end
             end
             1 i+!
         end

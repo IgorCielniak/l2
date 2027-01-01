@@ -37,6 +37,9 @@ the extension was made, "l2.serverCommand" is its path by default.  Settings:
   l2.trace.server           log the LSP messages ("messages", "verbose")
 
 The command "L2: Restart Language Server" restarts it.
+"L2: Show What the Optimizer Did (on/off)" compiles the file with -O3 and shows at
+each line what was copied in, done several rounds at once or made once, and
+what was not and why.
 
 Debugging: F5 in a .sl file builds it and runs it to the first breakpoint.
 A launch.json ("L2: ..." among its snippets) gives a program arguments, a

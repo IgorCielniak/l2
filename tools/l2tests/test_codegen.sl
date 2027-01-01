@@ -681,6 +681,100 @@ word main 1 \"hi\\n\" 1 raw drop 3 sq puti cr 0 end
     end
 end
 
+# A program with one thing at each line for --opt-notes to say.
+const NOTED "import stdlib.sl
+import float.sl
+import lang/law.sl
+law $a $b + $b - => $a
+[* | n:int] -> [* | r:int]
+word sq let n in n n * end end
+[* | n:int] -> [* | r:int]
+word steps
+    0 let n k in
+        while n 1 > do
+            n 2 % if n 3 * 1 + else n 2 / end n! 1 k+!
+        end
+        k
+    end
+end pure
+[*, a:ptr | n:int] -> [* | s:int]
+word sum
+    0 let a n s in
+        n for i in a i 8 * + @ s + s! end
+        s
+    end
+end
+[*, a:ptr | n:int] -> [* | s:float]
+word fsum
+    0.0 let a n s:float in
+        n for i in a i 8 * + @ as float s f+ s! end
+        s
+    end
+end
+[*, a:ptr | n:int] -> [* | s:int]
+word work
+    0 let a n s in
+        n for i in
+            n steps s + s!
+            a i 8 * + dup @ i 1 + / swap !
+        end
+        n for i in a i 24 * + 5 ! end
+        n for i in a i 8 * + dup @ sq ! end
+        n sq n + n - s + s!
+        n for i in i n + kept s + s! end
+        s
+    end
+end
+[* | n:int] -> [* | r:int]
+word kept 1 + end noinline
+word main
+    800 alloc let a in
+        100 for i in a i 8 * + i ! end
+        a 20 sum puti a 20 fsum float>int puti a 9 work puti cr
+        a 800 free
+    end
+    0
+end
+"
+
+test "--opt-notes: what -O3 did at each line, and what not and why; the code is the same"
+    "on.sl" NOTED write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --no-cache -o" args "on1" scratch-path cmd_arg run "without notes" ok
+        l2s src srcn cmd_arg "-O3 --opt-notes --no-cache -o" args "on2" scratch-path cmd_arg run "with notes" ok
+        "on1" read-scratch "on2" read-scratch assert-str=
+        err lines let ls in
+            64 strbuf_new let sb in
+                ls strlist_len for i in
+                    ls i strlist_get 2dup "on.sl:" index_of let at in
+                        at 0 >= if at - swap at + swap sb -rot strbuf_append "\n" strbuf_append sb! else 2drop end
+                    end
+                end
+                sb strbuf_str "on.sl:10: vectors: one round after the other: a branch in it
+on.sl:19: vectors: 4 rounds at once, in vectors
+on.sl:26: vectors: one round after the other: doubles are added up, and another order of adding gives another result
+on.sl:32: memory: 1 value has no register, and a place in memory
+on.sl:33: vectors: one round after the other: a division (line 35)
+on.sl:34: once: `steps` is called once, before the loop
+on.sl:37: vectors: one round after the other: what it reads or writes here does not lie one element after the other
+on.sl:38: copied: `sq` is copied in here
+on.sl:38: vectors: one round after the other: there is no instruction for vectors that multiplies numbers of this size (only 2 bytes) (line 6)
+on.sl:39: copied: `sq` is copied in here
+on.sl:39: law: $a $b + $b - => $a
+on.sl:40: called: `kept` is called in each round: it is marked `noinline`
+on.sl:40: vectors: one round after the other: a call in it
+on.sl:48: vectors: 4 rounds at once, in vectors
+on.sl:49: copied: `fsum` is copied in here
+on.sl:49: copied: `sum` is copied in here
+" assert-str=
+            end
+        end
+        l2s src srcn cmd_arg "-O2 --opt-notes -o" args "on2" scratch-path cmd_arg run
+        code 2 assert=
+        err "[error] --opt-notes needs -O3" assert-contains
+    end
+end
+
 test "a word with a defer or a try is compiled at -O3 like any other"
     "df.sl" "import stdlib.sl
 import dyn_arr.sl

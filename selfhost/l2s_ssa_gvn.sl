@@ -691,7 +691,10 @@ word ir_gvn_block
             end
             table fr.key_2.addr ir_gvn_find found!
             found 0 >= if
-                v ir_pure_call? if g_ir_pure_won v.ext@ ir_note_word end
+                v ir_pure_call? if
+                    g_ir_pure_won v.ext@ ir_note_word
+                    nt-on @ if b id found nt-same end
+                end
                 repl id 3 shl + found !
                 0 v.kind!
                 0 v.k!

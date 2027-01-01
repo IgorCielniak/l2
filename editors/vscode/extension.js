@@ -104,6 +104,14 @@ async function activate(context) {
       await stopClient();
       await startClient(context);
     }),
+    // (the server compiles the document with -O3 --opt-notes, and has its hints asked for again)
+    vscode.commands.registerCommand('l2.showOptimizer', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (client && editor && editor.document.languageId === 'l2') {
+        await client.request('workspace/executeCommand',
+          { command: 'l2.optimizer', arguments: [editor.document.uri.toString()] });
+      }
+    }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration('l2.serverCommand') ||
           event.affectsConfiguration('l2.serverArgs') ||

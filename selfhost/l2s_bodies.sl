@@ -243,7 +243,7 @@ end
 # places too keep theirs).  (ct-program-call-lines' places are these.)
 [*] -> [* | place:any]
 word ov-place
-    cfg-at @ opt-cov @ or opt-annot @ 3 band or opt-pgo @ or if cfg-place ret end
+    cfg-at @ opt-cov @ or opt-annot @ 3 band or opt-pgo @ or opt-irrep @ 4 band or if cfg-place ret end
     tok @ addr-file if cfg-place ret end
     mdepth @ 0x7fffffffffff band as InputFrame
     let m:InputFrame in

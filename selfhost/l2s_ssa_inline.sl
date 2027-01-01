@@ -573,6 +573,7 @@ word ir_flatten
                             tx-begin "__ir_end" tx-append inner tx-cstr tx-string fr.end_.data!
                             out_ fr.end_.addr ir_op_push
                         end
+                        nt-on @ if fr.op.loc@ word_ nt-copied end
                         1 i+! continue
                     end
                     outer out_.len!
@@ -595,6 +596,7 @@ word ir_flatten
                     b tx-begin "calls " tx-append word_.name@ tx-cstr " (its effect is not known)" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
+                nt-on @ if b body i word_ copies nt-called end
                 goto sw_end_ir_flatten_2
             end
             sw_2 6 == if

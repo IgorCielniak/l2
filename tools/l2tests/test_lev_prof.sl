@@ -149,6 +149,37 @@ end
     lev-quit
 end
 
+test "what the optimizer did at each line, the list, gone with the word's text, :optimizer off"
+    "import stdlib.sl
+[* | n:int] -> [* | r:int]
+word sq let n in n n * end end
+[*, a:ptr | n:int] -> [* | s:int]
+word sum
+    0 let a n s in
+        n for i in a i 8 * + @ sq s + s! end
+        n for i in a i 8 * + @ i 1 + / s + s! end
+        s
+    end
+end
+word main
+    80 alloc let a in a 10 sum puti a 80 free end
+    0
+end
+" 44 160 measured
+    ":optimizer\r" keys "optimizer: " wait-screen
+    "one round after the other: a division" wait-screen
+    screen "copied in: sq; one round after the other: there is no instruction" assert-contains
+    screen "a 10 sum puti a 80 free end  copied in: sum" assert-contains
+    "8G$a 1 +\e" keys "a division" wait-gone
+    "u" keys "a division" wait-screen
+    ":optimizer list\r" keys "p.sl:7:1" wait-screen
+    screen "(line 3)" assert-contains
+    ":cclose\r:optimizer off\r" keys "copied in" wait-gone
+    ":optimizer list\r" keys "no notes: " wait-screen
+    ":%s/sq s/zork s/\r:optimizer\r" keys "optimizer: error" wait-screen
+    lev-quit
+end
+
 test "a program that reads, one that runs on, a file that is none"
     "import stdlib.sl no-effects
 import fs.sl

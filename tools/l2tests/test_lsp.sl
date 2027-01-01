@@ -1030,6 +1030,76 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\
     end
 end
 
+# The hints of opt.sl asked for.
+[*, to:Fd | id:int] -> [*]
+word ask-hints
+    "textDocument/inlayHint" "{\"textDocument\":" "opt.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":4,\"character\":0},\"end\":{\"line\":9,\"character\":0}}}" str_cat request
+    say-all
+end
+
+test "l2.optimizer: what the optimizer did at each line among the hints, until the text changes or it is asked for again"
+    begin-session
+    # (a library: it has no main)
+    "ws/opt.sl" "import stdlib.sl
+[* | n:int] -> [* | r:int]
+word sq let n in n n * end end
+[*, a:ptr | n:int] -> [* | s:int]
+word sum
+    0 let a n s in
+        n for i in a i 8 * + @ sq s + s! end    # é
+        s
+    end
+end
+" write-scratch 2drop
+    "opt.sl" open-doc
+    l2lsp-cmd cmd_spawn_pipes 0 assert=
+    1024 strbuf_new
+    let pid to from heard in
+        pid 0 assert>
+        to say-all
+        from heard "publishDiagnostics" hear heard!
+        "workspace/executeCommand" "{\"command\":\"l2.optimizer\",\"arguments\":[" "opt.sl" uri-of quoted str_cat "]}" str_cat
+        let m mn p pn in
+            2 m mn p pn request to say-all
+            from heard "workspace/inlayHint/refresh" hear heard!
+            to 3 ask-hints
+            from heard "\"id\":3" hear heard!
+            heard strbuf_str
+            2dup "\"position\":{\"line\":6,\"character\":51},\"label\":\"`sq` is copied in here; one round after the other: " assert-contains
+            "(line 3)\"" assert-contains
+            heard strbuf_reset heard!
+            # (typed: the notes are of another text, and made again)
+            "textDocument/didChange" "{\"textDocument\":{\"uri\":" "opt.sl" uri-of quoted str_cat
+            ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":2,\"character\":19},\"end\":{\"line\":2,\"character\":20}},\"text\":\"3\"}]}"
+            str_cat notify
+            to 4 ask-hints
+            from heard "\"id\":4" hear heard!
+            heard strbuf_str "copied in" assert-not-contains
+            from heard "workspace/inlayHint/refresh" hear heard!
+            to 5 ask-hints
+            from heard "copied in here" hear heard!
+            heard strbuf_reset heard!
+            6 m mn p pn request to say-all
+            from heard "workspace/inlayHint/refresh" hear heard!
+            to 7 ask-hints
+            from heard "\"id\":7" hear heard!
+            heard strbuf_str "copied in" assert-not-contains
+        end
+        8 "shutdown" "null" request
+        "exit" "null" notify
+        to say-all
+        from heard "\"id\":8" hear heard!
+        to close ignore from close ignore
+        pid wait_code 0 assert=
+        "ws" scratch-path listdir ignore
+        let dl in
+            dl dl_len for dl r@ 1 - dl_name ".l2lsp-" assert-not-contains end
+            dl dl_free
+        end
+    end
+end
+
 # Every kind of definition, and a word that uses some (line 17).
 [*] -> [*, addr:ptr | len:int]
 word leak-text

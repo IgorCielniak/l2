@@ -254,6 +254,10 @@
       {
         "command": "l2.restartServer",
         "title": "L2: Restart Language Server"
+      },
+      {
+        "command": "l2.showOptimizer",
+        "title": "L2: Show What the Optimizer Did (on/off)"
       }
     ],
     "configurationDefaults": {

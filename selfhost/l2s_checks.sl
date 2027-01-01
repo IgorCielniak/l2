@@ -214,7 +214,7 @@ end
 [*] -> [*]
 word ops-places
     crl-begin
-    opt-cov @ opt-annot @ opt-pgo @ or rc-plain? and or opt-ov @ or tc-checks? or opt-cfg @ 0 == and if opt-cfg 2 ! end
+    opt-cov @ opt-annot @ opt-pgo @ or opt-irrep @ 4 band or rc-plain? and or opt-ov @ or tc-checks? or opt-cfg @ 0 == and if opt-cfg 2 ! end
 end
 
 # The routines of the checks, in the program's text.

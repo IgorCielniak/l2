@@ -81,6 +81,7 @@ class Client {
     this.subscriptions = [];
     this.diagnostics = vscode.languages.createDiagnosticCollection('l2');
     this.starts = [];
+    this.hintsChanged = new vscode.EventEmitter();
     this.reset();
   }
 
@@ -222,6 +223,9 @@ class Client {
       this.diagnostics.set(vscode.Uri.parse(message.params.uri), message.params.diagnostics.map(diagnostic));
     } else if (message.method === 'window/logMessage') {
       this.output.appendLine(message.params.message);
+    } else if (message.method === 'workspace/inlayHint/refresh') {
+      this.hintsChanged.fire();
+      this.send({ id: message.id, result: null });
     } else if (message.id !== undefined) {
       this.send({ id: message.id, error: { code: -32601, message: `no ${message.method}` } });
     }
@@ -333,6 +337,7 @@ class Client {
         (l) => l.map((f) => new vscode.FoldingRange(f.startLine, f.endLine))),
     });
     offer('inlayHintProvider', 'registerInlayHintsProvider', {
+      onDidChangeInlayHints: this.hintsChanged.event,
       provideInlayHints: (document, where) => ask('inlayHint', { textDocument: id(document), range: lspRange(where) },
         (l) => l.map((h) => {
           const made = new vscode.InlayHint(position(h.position), h.label, h.kind);

@@ -2678,7 +2678,7 @@ word ssa-def-make
             # copy of its cell once they are past)
             cv-n @ opt-cov @ if e ssa-cov-plan else 0 end cv-n @ 0 0
             # (ct-program-call-lines: an inline word's ops are at its call's)
-            opt-annot @ opt-pgo @ or if
+            opt-annot @ opt-pgo @ or nt-on @ or if
                 opt-annot @ 7 band 4 == e rc-flag-inline? and if 0 else e rc-dl-slot @ end
             else 0 end 0
             let c0 ct c1 cd i pl pi in 0 let sn in
@@ -3613,7 +3613,8 @@ word ssa-setup
     emit_tail_calls opt-leak @ opt-prof @ 2 band or not !
     emit_ct_run_main ct-main? !
     g_ir_report opt-irrep @ 1 band !
-    g_ir_annot opt-annot @ if 1 elif opt-pgo @ if 2 else 0 end !
+    nt-on opt-irrep @ 4 band !
+    g_ir_annot opt-annot @ if 1 elif opt-pgo @ nt-on @ or if 2 else 0 end !
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !
@@ -3724,13 +3725,14 @@ end
 # take: where it is defined and why.
 [* | entry:Entry] -> [* | bool]
 word ssa-emit
-    opt-irrep @ 2 band 0 == if ssa-form ret end
+    opt-irrep @ 6 band 0 == if ssa-form ret end
     ssa-setup
-    g_ir_why 0 !
+    g_ir_why 0 ! nt-memory 0 !
     dup ssa-form g_ir_why @
     let e:Entry done why in
         done why or if g_ir_ntried g_ir_ntried @ 1 + ! end
-        why if
+        e why nt-word-made
+        why opt-irrep @ 2 band and if
             g_ir_nleft g_ir_nleft @ 1 + !
             tx-begin
             e def-place drop
@@ -3748,6 +3750,7 @@ end
 # --o3-fallbacks' last line.
 [*] -> [*]
 word ssa-fallbacks-end
+    nt-tell
     opt-irrep @ 2 band 0 == if ret end
     tx-begin "[info] -O3: " tx-append
     ssa-on? 0 == if "this build's options compile every word as at -O2" tx-append
@@ -3827,6 +3830,7 @@ end
 import l2s_ssa_records.sl       # the form's records and globals
 import l2s_ssa_base.sl          # maps, strings, the text of an :asm body
 import l2s_ssa_state.sl         # values, blocks, the edges between them, and the stack as each block has it
+import l2s_ssa_notes.sl         # --opt-notes: what was done at each line, and what not and why
 import l2s_ssa_inline.sl        # words known by their bodies, and bodies put in place of calls
 import l2s_ssa_asm.sl           # :asm words as calls in registers
 import l2s_ssa_build.sl         # a definition's ops made into values

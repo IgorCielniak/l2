@@ -779,6 +779,7 @@ import helpfind.sl          # the search through all of the help
 import debugger.sl          # debugging
 import ctdebug.sl           # the same for compile-time code
 import profile.sl           # what a run cost, beside the text
+import optimizer.sl         # what the optimizer did, beside the text
 import live_code.sl         # results as you type
 import extract.sl           # the code selected made a word of its own
 import comment.sl           # lines commented out and back

@@ -1411,6 +1411,7 @@ const vscode = {
   DocumentSymbol: made('name', 'detail', 'kind', 'range', 'selectionRange'), CodeActionKind: { QuickFix: 'quickfix' },
   SymbolInformation: made('name', 'kind', 'containerName', 'location'),
   CompletionItem: made('label', 'kind'), CompletionList: made('items', 'isIncomplete'), SnippetString: made('value'),
+  InlayHint: made('position', 'label', 'kind'), EventEmitter: class { constructor() { this.event = event(); } fire(e) { this.event.fire(e); } },
   Uri: { parse: (s) => ({ scheme: s.split(':')[0], toString: () => s }) },
   commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} }; } },
   debug: { registerDebugConfigurationProvider: () => ({ dispose() {} }), registerDebugAdapterDescriptorFactory: () => ({ dispose() {} }) },
@@ -1453,6 +1454,13 @@ const diagnosed = () => new Promise((resolve) => { shown = resolve; });
   const change = new vscode.Range(new vscode.Position(6, 12), new vscode.Position(6, 17));
   vscode.workspace.onDidChangeTextDocument.fire({ document, contentChanges: [{ range: change, text: 'twice' }] });
   console.log('corrected: ' + (await answer).length);
+  vscode.window.activeTextEditor = { document };
+  const again = new Promise((resolve) => providers.registerInlayHintsProvider.onDidChangeInlayHints(resolve));
+  await commands['l2.showOptimizer']();
+  await again;
+  const lines = new vscode.Range(new vscode.Position(0, 0), new vscode.Position(7, 0));
+  const hints = await providers.registerInlayHintsProvider.provideInlayHints(document, lines);
+  console.log('optimizer: ' + hints.some((h) => h.position.line === 6 && h.label === '`twice` is copied in here'));
   await commands['l2.restartServer']();
   console.log('restarted: ' + ('registerHoverProvider' in providers));
   await deactivate();
@@ -1472,7 +1480,7 @@ test "VS Code: the client and the language server"
         scratch cmd_cwd 120000 cmd_timeout run ok
     end
     out "diagnostics: 1 severity 0 line 6 " assert-contains
-    out "hover: true\nsymbols: twice main\ncompletion: true\ncorrected: 0\nrestarted: true\nstopped: 0\nerror: L2: could not start the language server (/no/such/l2" assert-contains
+    out "hover: true\nsymbols: twice main\ncompletion: true\ncorrected: 0\noptimizer: true\nrestarted: true\nstopped: 0\nerror: L2: could not start the language server (/no/such/l2" assert-contains
 end
 
 # ---------------------------------------------------------------------------

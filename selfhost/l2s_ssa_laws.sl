@@ -255,6 +255,7 @@ word vl-use?
                 vl-new @ c-free
                 let to in
                     to v == if 0 ret end
+                    nt-on @ if b v w.text@ str-text nt-law end
                     b v to ir_substitute
                     b v ir_kill
                 end

@@ -443,6 +443,7 @@ word ir_hoist_pure_from
                         end
                         ok and-if b d h in_loop bi ir_sure_in_loop? end if
                             g_ir_pure_won v.ext@ ir_note_word
+                            nt-on @ if b t.insns.data@ i 3 shl + @ nt-once end
                             b h pre ir_loop_entry
                             let at in b bi i at ir_move_call end
                             1 ret

@@ -1,7 +1,7 @@
 # Macro expansion switch: between `macros-off` and `macros-on`, a
 # macro name is compiled as an ordinary word call instead of being expanded.
 #
-#   import macro_switch.sl
+#   import lang/macro_switch.sl
 #   macros-off
 #   word f FD_STDOUT end      # calls a word named FD_STDOUT (not the constant)
 #   macros-on

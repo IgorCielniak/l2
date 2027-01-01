@@ -1,6 +1,7 @@
 # lang/fill - a whole struct made in one go, its fields as locals, and fixed data made of it
 #
 #   import lang/fill.sl
+#   import str.sl                  # for a field `str`
 #
 #   struct Point field x i32 field y i32 end
 #   struct Server field host str = "localhost" field port int = 80 field at Point end

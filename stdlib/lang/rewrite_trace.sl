@@ -1,7 +1,7 @@
 # Rewrite tracing: report every applied reader or grammar rewrite as a
 # compiler note.
 #
-#   import rewrite_trace.sl
+#   import lang/rewrite_trace.sl
 #   rewrite-trace-on
 #   ...                    # each rewrite applied here is reported
 #   rewrite-trace-off

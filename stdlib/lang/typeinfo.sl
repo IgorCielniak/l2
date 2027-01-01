@@ -1,7 +1,7 @@
 # lang/typeinfo - what a program knows of its types while it runs: their fields,
 # names and cases, and any value of them printed
 #
-#   import typeinfo.sl
+#   import lang/typeinfo.sl
 #
 #   struct Point field x i32 field y i32 end type-info
 #   enum Color red green end

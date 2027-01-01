@@ -1,7 +1,7 @@
 # lang/max_stack - promises about how much a word takes of the stacks, proved from
 # the program's code when it is compiled
 #
-#   import max_stack.sl
+#   import lang/max_stack.sl
 #
 #   word handler ... end max-stack 2048          # at most 2048 bytes of each stack
 #   word parse ... end max-stack data 256 native 1024      # of these two

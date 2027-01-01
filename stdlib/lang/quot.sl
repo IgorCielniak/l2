@@ -1,13 +1,14 @@
 # lang/quot - quotations: code with the values it captured, called later
 #
-#   import quot.sl
+#   import lang/quot.sl
 #
 #   q( 1 + )                        # [* | q]: a quotation of no cells
 #   5 over qcall                    # 6
 #   10 swap curry                   # [* | q']: pushes 10, then runs q
 #   qcall                           # 11
 #
-#   word adder                      # [* | n:int] -> [* | q:any]
+#   [* | n:int] -> [* | q:Quot]
+#   word adder
 #       let n in q( n | n + ) end
 #   end
 #   3 adder 4 over qcall puti cr qfree    # 7

@@ -1,10 +1,10 @@
 # lang/law - rewrite rules that test themselves
 #
-#   import law.sl
+#   import lang/law.sl
 #
 #   law reverse reverse =>                  # both together do nothing
 #   law $x 0 + => $x                        # $x: a number, a constant, a local
-#   law [* | s:str] to_upper str_len => str_len
+#   law [* | s:str] to_upper to_upper => to_upper
 #
 # A law says that two pieces of code do the same.  The compiler puts the right
 # side in place of the left one in the program's own words, and `l2 test` and

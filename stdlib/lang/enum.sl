@@ -1,6 +1,6 @@
 # Enums, bit sets and variants, written as compile-time code.
 #
-#   import enum.sl
+#   import lang/enum.sl
 #   enum Color red green 5 blue end
 #
 # defines the constants Color.red (0), Color.green (5) and Color.blue (6): a

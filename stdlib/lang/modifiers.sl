@@ -1,7 +1,7 @@
 # Modifiers of your own, made with ct-modifier-define (see the reference's
 # "User-defined modifiers"), and the words that make the common kinds.
 #
-#   import modifiers.sl
+#   import lang/modifiers.sl
 #   word sq dup * end hot                 # inline at every call
 #   word fetch ... end traced             # "> fetch" and "< fetch" on stderr
 #   word step ... end timed               # "step: N ns" on stderr each call
@@ -11,8 +11,14 @@
 #
 # Making more (at compile time):
 #   modifier-word fast sets inline preserve ;
-#   "logged" "\"enter {name}\" eputs" "\"leave {name}\" eputs" wrap-modifier
-#   "small" "small-check" check-modifier   # small-check: [* | handle:any] -> [*]
+#
+#   [*] -> [*]
+#   word modifiers
+#       "logged" "\"enter {name}\" eputs" "\"leave {name}\" eputs" wrap-modifier
+#       "small" "small-check" check-modifier   # small-check: [* | handle:any] -> [*]
+#   end
+#   compile-only
+#   compile-time modifiers
 #
 # Each is written before a definition or after its end (or ;).  A wrap's
 # texts may name the word with {name}.

@@ -1,6 +1,6 @@
 # lang/hook - words whose meaning is set while the program runs (Forth's DEFER)
 #
-#   import hook.sl
+#   import lang/hook.sl
 #
 #   # Called for each request that fails.
 #   [*, code:int | msg:str] -> [*]

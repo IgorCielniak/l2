@@ -1,7 +1,7 @@
 # lang/derive - words made for a type: its text, equality, hash and JSON
 #
-#   import derive.sl
-#   import ../json.sl                      # for json
+#   import lang/derive.sl
+#   import json.sl                      # for json
 #
 #   struct Point field x i32 field y i32 end derive show eq hash json
 #   enum Color red green end derive show

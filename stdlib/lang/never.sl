@@ -1,7 +1,7 @@
 # lang/never - promises about what a word calls, checked when the program is
 # compiled
 #
-#   import never.sl
+#   import lang/never.sl
 #
 #   word mix_audio ... end no-alloc              # takes no memory
 #   word checksum ... end never puts             # puts is not called

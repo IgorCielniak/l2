@@ -1,6 +1,6 @@
 # lang/on_failure - a defer that runs only when its scope fails
 #
-#   import on_failure.sl
+#   import lang/on_failure.sl
 #
 # A scope fails when a throw (`?fail` is one) leaves it, or an error that `?ret`
 # hands on: return one of your own with `ENOENT fail-ret` (core.sl's), for a plain

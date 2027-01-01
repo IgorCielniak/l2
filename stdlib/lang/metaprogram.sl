@@ -1,6 +1,6 @@
 # lang/metaprogram - a program that follows its own compilation in one loop
 #
-#   import metaprogram.sl
+#   import lang/metaprogram.sl
 #
 #   word my-build
 #       while compiler-next-message do          # the event's map

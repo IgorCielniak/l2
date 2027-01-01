@@ -1,7 +1,7 @@
 # lang/lock_guards - which lock protects which data, said once and checked when the
 # program is compiled
 #
-#   import lock_guards.sl
+#   import lang/lock_guards.sl
 #
 #   global jobs_lock   global jobs   global jobs_n
 #   lock-guards jobs_lock jobs jobs_n            # a line outside the words

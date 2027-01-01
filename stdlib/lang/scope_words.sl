@@ -2,7 +2,7 @@
 # `defer` reads, for one that does more than block-word (control.sl) can say
 # (docs/reference/locals.md has a `defer` that says when it runs).
 #
-#   import scope_words.sl
+#   import lang/scope_words.sl
 #
 #   scope-names             let's names, to its `in`: a frame's `locals`
 #   "defer" scope-body      a body, to its `end`: for ct-scope-on-exit

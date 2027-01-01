@@ -1,6 +1,6 @@
 # Compile-time key/value store shared by every macro and compile-time word.
 #
-#   import ct_store.sl
+#   import lang/ct_store.sl
 #   macro remember (x) "last" $x ct-store-set ;
 #   macro recall () `$( "last" ct-store-get drop )` emit ;
 #

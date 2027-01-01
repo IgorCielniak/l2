@@ -1,7 +1,7 @@
 # Variadic macro arguments: a macro body takes the rest of its input up
 # to a terminator, as one Syntax value.
 #
-#   import macro_variadic.sl
+#   import lang/macro_variadic.sl
 #
 #   # sum-of 1 2 3 end-sum   ->   1 2 + 3 +
 #   macro sum-of ()

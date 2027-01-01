@@ -1,11 +1,11 @@
 # lang/template - words and types written once for every type (generics)
 #
-#   import template.sl
+#   import lang/template.sl
 #
 #   template Stack(T)
 #       struct Stack field len i64 field data ptr end
 #
-#       #Stack.push [*, s:Stack | v:T] -> [*]
+#       [*, s:Stack | v:T] -> [*]
 #       # Puts v on top.
 #       word Stack.push ... end
 #   end

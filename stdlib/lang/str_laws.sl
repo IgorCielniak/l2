@@ -1,6 +1,6 @@
 # lang/str_laws - laws (law.sl) for the words of texts and output: opt-in
 #
-#   import str_laws.sl
+#   import lang/str_laws.sl
 #
 # or, with the source as it is, l2s -p ./stdlib/lang/str_laws.sl app.sl.  The
 # program's own words then do with one word what they did with two:

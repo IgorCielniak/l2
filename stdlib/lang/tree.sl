@@ -1,6 +1,6 @@
 # lang/tree - the trees of definitions (ct-def-tree), walked by compile-time code
 #
-#   import tree.sl
+#   import lang/tree.sl
 #
 #   # in a program.checked handler: every `puts` of the word h an `eputs`
 #   h ct-def-tree dup tree-nodes 0 let tree nodes changed in

@@ -2499,7 +2499,7 @@ word lint-plugins
         lint-defs @ @ 2 / for i in
             lint-now lint-defs @ i 2 * list-at Value.payload@ !
             ct-sp@
-            let sp in
+            let sp:Value in
                 2 defs list-copy cpush
                 lint-defs @ i 2 * 1 + list-at Value.payload@ str-text find-name ct-call
                 ct-sp@ sp != if

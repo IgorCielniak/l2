@@ -136,7 +136,7 @@ end
 word ir_step_take
     let b:IrBuilder p:IrStep in
         p.run@ let run in run if b run call ret end end
-        ct-sp@ let depth in
+        ct-sp@ let depth:Value in
             0 b cpush p.own@ ct-call
             ct-sp@ depth != if
                 ct-tb-n @ let s in

@@ -2630,7 +2630,7 @@ word md-bind-from
         md-ctx-save
         md-pend-n from ! md-q-n q0 !
         last-def@
-        let e in
+        let e:Entry in
             np from - for
                 md-pend@ np r@ - ModUse.[]
                 let p:ModUse in

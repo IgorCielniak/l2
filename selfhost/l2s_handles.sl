@@ -74,7 +74,7 @@ global af-n
 word addr-file
     let a in
         # (most often the file of the last address asked about)
-        af-n @ nfiles @ == if af-file@ let f in f.start@ a <= f.end@ a > and if f ret end end end
+        af-n @ nfiles @ == if af-file@ let f:File in f.start@ a <= f.end@ a > and if f ret end end end
         nfiles @ for
             nfiles @ r@ - files entry
             dup File.start@ a <= over File.end@ a > and if

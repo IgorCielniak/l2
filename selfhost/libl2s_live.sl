@@ -411,7 +411,7 @@ word live-rename-file
                 let be in
                     ns-nskip 0 !
                     b be ns-names
-                    file@ let f in f.dev@ f.ino@ f.path@ f.path_len@ end ns-prefixes
+                    file@ let f:File in f.dev@ f.ino@ f.path@ f.path_len@ end ns-prefixes
                     b be ns-only-scan or
                     ns-nskip 0 !
                     s e ns-only-scan drop

@@ -1072,7 +1072,7 @@ end
 word ef-passed?
     "[" tok= if ef-starts? else ef-token? end not if 0 ret end
     ef-pend@
-    let was in
+    let was:Effect in
         0 ef-pend! 1 ef-names! effect-read was ef-pend!
         1
     end

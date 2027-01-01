@@ -2120,7 +2120,7 @@ word ct-list-open
         dup dup OpenLists.room@ 2 * OpenLists.room!
         ct-lsts!
     end
-    ct-lsts@ let b in b.count@ swap b.bases![] 1 b.count+! end
+    ct-lsts@ let b:OpenLists in b.count@ swap b.bases![] 1 b.count+! end
 end
 
 # A list literal's ]: the values since its [ (integers) in place of a

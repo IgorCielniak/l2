@@ -216,7 +216,7 @@ end
 word may-asks
     let v in
         v mv-mem? and-if v mv-site mz-kind MB_TAKEN == end if
-            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m in m.asked@ bor m.asked! end
+            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m:MaybeFact in m.asked@ bor m.asked! end
         end
     end
 end
@@ -250,8 +250,8 @@ word may-note
         s mz-kind MB_TAKEN == if
             may-telling @ how 8 band 0 == and if
                 1 mz-site@ s MemSite.[] MemSite.a@ shl let bit in
-                    how 1 band if may-self@ let m in m.use0@ bit bor m.use0! end end
-                    how 4 band if may-self@ let m in m.usee@ bit bor m.usee! end end
+                    how 1 band if may-self@ let m:MaybeFact in m.use0@ bit bor m.use0! end end
+                    how 4 band if may-self@ let m:MaybeFact in m.usee@ bit bor m.usee! end end
                 end
             end
             s MY_TOLD mz-state! ret
@@ -333,7 +333,7 @@ end
 # What the word returns, where its effect says that it is there.
 [*] -> [*]
 word may-returned
-    may-self@ let f in
+    may-self@ let f:MaybeFact in
         f.nin@ 0 < f.nout@ mz-nstk @ != or if ret end
         f.nout@ for j in
             mz-stk @ j 8 * + @ let v in
@@ -421,7 +421,7 @@ word may-plus
                     v mv-site mz-kind MB_TAKEN == if
                         # (address + number, or a number: only noted that it may be the last)
                         may-telling @ mz-st @ v mv-site + u8@ MY_UN band 0 != and v mv-off 0 == and if
-                            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m in m.usee@ bor m.usee! end
+                            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m:MaybeFact in m.usee@ bor m.usee! end
                         end
                     elif v mv-site may-zero? not if v mv-site 4 mz-pc @ may-note end
                 end
@@ -840,7 +840,7 @@ word may-walk
                     end
                 end
                 0 may-telling!
-                may-self@ let m in m.nin@ mz-nin @ == if 1 m.walked! end end
+                may-self@ let m:MaybeFact in m.nin@ mz-nin @ == if 1 m.walked! end end
                 may-on @ 4 band if
                     0 mz-nsites @ for i in i mz-kind MB_MAYBE == if 1 + end end "S" may-count-line
                 end

@@ -982,7 +982,7 @@ word guard-ok?
                 m "captures" 8 cm map-sput
             end
             ct-sp@
-            let sp0 in
+            let sp0:Value in
                 8 m cpush
                 e ct-call
                 ct-sp@ sp0 Value.size + != if

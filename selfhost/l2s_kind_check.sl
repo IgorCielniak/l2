@@ -512,7 +512,7 @@ end
 # What the called word's text says it does with memory (0: nothing is known, or it is no :asm).
 [*] -> [* | touch:AsmTouch|0]
 word kw-callee-touch
-    kw-callee@ let e in
+    kw-callee@ let e:Entry in
         e 0 == if 0 ret end
         # (a word that is one call only: another name of it)
         e.flags@ 16 band 0 == if
@@ -548,7 +548,7 @@ word kw-zero-given
         t 0 == if
             # (a struct's field at 0)
             i 0 == if
-                kw-callee@ let e in
+                kw-callee@ let e:Entry in
                     e 0 == if ret end
                     e.name@ e.name_len@ sw-read
                 end
@@ -597,7 +597,7 @@ end
 word kw-texts-left
     kw-textn @ 0 == if drop ret end
     let d in
-        kw-e@ let e in
+        kw-e@ let e:Entry in
             e fx-decl
             fd-hi @ fd-ho @ and if fd-out @ fd-in @ - d == else e.name@ e.name_len@ "main" s= not end if ret end
         end
@@ -1280,7 +1280,7 @@ word kq-field-code
             s tb-take str-text ef-form nip
             0 == ef-codes@ 0 == or if 0 0 ret end
         end
-        ef-codes@ let g in g.text@ g.text_len@ end
+        ef-codes@ let g:GivenCode in g.text@ g.text_len@ end
     end
 end
 
@@ -1638,7 +1638,7 @@ word kw-begin
         kf-tabn @ for i in kf-tab @ i 8 * + @ sig-free end
         kf-tab @ hfree
     end
-    kq-all@ let q in
+    kq-all@ let q:CodeEffect in
         while q do q.next@ q.sig@ hfree q hfree q! end
     end
     kq-all 0 !

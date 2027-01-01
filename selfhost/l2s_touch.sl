@@ -454,12 +454,12 @@ word at-insn
                 at-operand at-operand let a an b bn in
                     a an at-read b bn at-read let x y in
                         # (with itself or 0: whether there is one)
-                        a an b bn s= b bn "0" s= or if at-t@ let t in t.asked@ x AT_LOADED 1 - band bor t.asked! end end
+                        a an b bn s= b bn "0" s= or if at-t@ let t:AsmTouch in t.asked@ x AT_LOADED 1 - band bor t.asked! end end
                     end
                 end
                 ret
             ["syscall"] =>
-                at-t@ let t in
+                at-t@ let t:AsmTouch in
                     t.other@ 7 bor t.other!
                     7 at-of 6 at-of bor 2 at-of bor 10 at-of bor 8 at-of bor 9 at-of bor AT_LOADED 1 - band let bits in
                         at-num @ at-kept? if t.keeps@ bits bor t.keeps! else t.given@ bits at-inputs bor t.given! end

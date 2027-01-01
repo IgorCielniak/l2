@@ -1011,7 +1011,7 @@ word late-note
             name r.name! late-gen @ r.gen! e r.entry! LATE_WORD r.what! 0 r.value!
             e.name@ e.name_len@ sw-read let op in
                 op is? [SW-GET | SW-SET | SW-SIZE | SW-OFFSET | SW-COUNT] not if ret end
-                sw-f@ let f in
+                sw-f@ let f:FieldRec in
                     op match
                         [SW-GET] => f.access@ 1 == if LATE_GET r.what! sw-off @ r.value! end
                         [SW-SET] => f.access@ 1 == if LATE_SET r.what! sw-off @ r.value! end

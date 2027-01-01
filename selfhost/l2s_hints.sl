@@ -333,7 +333,7 @@ word hint-look
         # (the other folders after the rest: when there is one, no other is told)
         2 for round in
             hint-n @ round 0 != lim 0 != and or if break end
-            hint-names@ let e in
+            hint-names@ let e:StdName in
                 hint-names-n @ for
                     e.larger@ round == and-if types not e.sort@ 1 == or end if
                         lim 0 == if e a n hint-same? if e 0 hint-hit end

@@ -1,15 +1,115 @@
-# Build scripts
+# Projects and build scripts
 
-One program needs one command: `l2s app.sl -o app`. A project has more: two programs, a
-library, tests, options that nobody wants to type. In L2 you write that down as a program
-too, `build.sl`, and `l2 build` runs it. There is no other language to learn.
+One program needs one command: `l2s app.sl -o app`. A project has more: several files, tests, code
+of other people. `l2 new` makes one that builds without a script. Later, with two programs, a
+library, or options that nobody wants to type, you write down how it is built. In L2 that is a
+program too, `build.sl`, and `l2 build` runs it. There is no other language to learn.
 
-This tutorial makes the build script of a small project. The
-[reference](../reference/build.md) lists all the words.
+## A project in one command
 
-## The project
+```bash
+l2 new bakery
+cd bakery
+l2 run
+l2 test
+```
 
-Two programs share a file. (`mkdir -p shop/src` makes the directories.)
+```text
+created bakery: project.sl, src/main.sl, tests/hello.sl
+next: cd bakery && l2 run
+Hello from bakery!
+PASS /home/you/bakery/tests/hello.sl
+1 passed, 0 failed
+```
+
+- `src/main.sl` is the program. `l2 build` makes `build/bakery` of it, and `l2 run` starts that
+  too.
+- `project.sl` holds the options for the compiler, such as `flags "-o build/bakery"`, and imports
+  `src/main.sl`.
+- Each program in `tests/` is run by `l2 test`. What it prints must be the same as the file
+  `NAME.expected` beside it. ([testing.md](testing.md) shows tests that check single words.)
+
+## Code of other people
+
+A library is a git repository. Here is a small one, in a folder beside the project:
+
+<!-- run -->
+
+```bash
+mkdir sizes
+```
+
+<!-- file: sizes/sizes.sl -->
+
+```l2
+import stdlib.sl
+
+# How many kilobytes that are.
+[* | bytes:int] -> [* | n:int]
+word kilobytes 1000 / end
+```
+
+<!-- run -->
+
+```bash
+cd sizes
+git init -q
+git add sizes.sl
+git -c user.name=You -c user.email=you@example.com commit -q -m "sizes"
+```
+
+`l2 add` takes the address of a repository, in most cases one that begins with `https://`:
+
+<!-- file: bakery/src/main.sl -->
+
+```l2
+# docs:skip-check (it imports the library)
+import stdlib.sl
+import sizes/sizes.sl
+
+word main 12345 kilobytes puti " kB" puts 0 end
+```
+
+```bash
+cd bakery
+l2 add ../sizes
+l2 run
+```
+
+```text
+l2: fetching sizes from ../sizes
+added sizes: import sizes/FILE.sl
+12 kB
+```
+
+The code is in `deps/sizes` now. `l2.lock` holds its exact version, so everybody who builds the
+project gets the same one. Keep that file in your repository. `l2 update` goes to the newest
+version. It first says what changes for your program, and changes nothing when the program would
+not work with it.
+
+Before you trust a library, ask what it can do. `l2 audit` follows every call in it:
+
+<!-- not run: it needs a sandbox, which not every test machine has -->
+
+```bash
+cd bakery
+l2 audit
+```
+
+```text
+sizes  c6078f4cd6b9  1 file, 1 definition
+    reaches nothing outside of the program
+```
+
+It opens no files, uses no network and starts no programs. If it did, you would see the word
+that does it, and its line. [The tools](../tools.md#what-a-dependency-can-do) explain the rest.
+
+The rest of this page is about `build.sl`. The [reference](../reference/build.md) lists all its
+words.
+
+## Two programs and a file they share
+
+This is the project for the script. (`mkdir -p shop/src` makes the directories.)
 
 <!-- run -->
 
@@ -180,7 +280,7 @@ import stdlib.sl
 import build.sl
 
 # The compilation of src/NAME.sl into build/NAME.
-[* | name:str] -> [* | c:ptr]
+[* | name:str] -> [* | own c:ptr]
 word program
     let name:str in
         "src/" name str_cat ".sl" str_cat "build/" name str_cat let source:str output:str in
@@ -252,7 +352,7 @@ import lang/gvars.sl
 global done
 
 [* | n:int] -> [* | zero:int]
-word did done @ 10 * + done! 0 end
+word did done@ 10 * + done! 0 end
 
 [*] -> [* | targets:ptr]
 word steps
@@ -266,12 +366,12 @@ import test.sl
 
 test "code, test, ship"
   steps "all" targets-run 0 assert=
-  done @ 123 assert=
+  done@ 123 assert=
 end
 
 test "only what is needed"
   steps "test" targets-run 0 assert=
-  done @ 12 assert=
+  done@ 12 assert=
 end
 ```
 
@@ -296,7 +396,7 @@ import lang/gvars.sl
 global done
 
 [* | n:int] -> [* | zero:int]
-word did done @ 10 * + done! 0 end
+word did done@ 10 * + done! 0 end
 
 [*] -> [* | targets:ptr]
 word steps
@@ -371,8 +471,8 @@ word old?
 end
 ```
 
-Worth keeping: all that a build tool knows is which file is newer. `target-compile` and `target-input`
-ask this for you.
+Worth keeping: all that a build tool knows is which file is newer. `target-compile` and
+`target-input` ask this for you.
 
 </details>
 

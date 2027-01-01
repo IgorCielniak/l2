@@ -2105,6 +2105,17 @@ word kw-tb-got
     end
 end
 
+# `"a" "b" + puts`: what is left of two texts when a + joined the address and the length of the
+# second, a length where an address belongs.
+[*, op:LogOp | got:int] -> [*]
+word kw-tb-joined
+    let o:LogOp c in
+        c 0xffffff band K-STR 1 16 shl bor == and-if o lg-buf > end and-if o LogOp.size - as LogOp let p:LogOp in p.kind@ 3 == and-if p.a@ p.n@ "+" s= end end end if
+            "; `+` adds numbers, two texts are joined by `str_cat` (str.sl)" tb-append
+        end
+    end
+end
+
 # The word of a line that ends before `end`, when op (or the two that read a
 # local) is what it was read as and it only puts one cell on the stack: a
 # number, a local, a global. Then the op before it (0: it is not).
@@ -2214,7 +2225,7 @@ word kw-tb-message
                     "the effect of '" tb-append w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append
                     "' names the type '" tb-append x y tb-append "', which is not defined" tb-append
                     x y kd-tb-near
-                [1] => o kw-tb-op " takes " tb-append x kw-tb-item x y z kw-tb-got
+                [1] => o kw-tb-op " takes " tb-append x kw-tb-item x y z kw-tb-got o y kw-tb-joined
                 [2] =>
                     '\'' tb-byte x y tb-append "' is " tb-append z 0xffff band kw-tb-id
                     "; " tb-append z 32 shr if "a word's address" tb-append

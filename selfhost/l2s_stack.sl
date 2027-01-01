@@ -116,6 +116,29 @@ word fx-tb-extra
     end
 end
 
+# `let own x in`: in a let that is a local called own, which takes a cell too.
+# Whether the line has one: 1, and it is told; 2 when the line begins with `end`.
+[*, file:File | line:int] -> [* | found:int]
+word fx-tb-own
+    let f:File line in
+        f 0 == if 2 ret end
+        f file-abs-path str-text line source-line not if 2drop 2 ret end
+        let a n in
+            a n "let own " has-text? if "; `own` is a local of its own in a `let`: only an effect says it" tb-append 1 ret end
+            n 3 >= and-if a 3 "end" s= end if 2 else 0 end
+        end
+    end
+end
+
+# The same for a word that takes one cell too many.
+[* | entry:Entry] -> [*]
+word fx-tb-own-in
+    def-place drop let f:File line in
+        line 0 <= if ret end
+        300 for i in f line i + fx-tb-own if break end end
+    end
+end
+
 # The effect found against the one above the word.
 [*, entry:Entry, net:int | needs:any] -> [*]
 word fx-compare
@@ -131,6 +154,7 @@ word fx-compare
                 let s in
                     needs 0 >= needs fd-in @ > and if
                         "takes " tb-append needs ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
+                        needs fd-in @ 1 + == if e fx-tb-own-in end
                         e 1 fx-side!
                     elif expected net != fd-in @ net + 0 < and if
                         "takes " tb-append net neg ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
@@ -1519,6 +1543,7 @@ word fx-empty
                 let f:File line col s in
                     "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
                     " that nothing has put there: the stack is empty when the program starts" tb-append
+                    f line fx-tb-own drop
                     e s tb-take fx-problem
                     e fx-rec let r:FxRec in f r.file! line r.line! col r.col! 3 r.side! end
                 end

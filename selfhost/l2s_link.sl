@@ -204,7 +204,12 @@ word oa-step
             end
             try if
                 oa-free
-                code on @ op oa-build-obj if oa-times-line oa-done 1 ret end
+                code on @ op oa-build-obj if
+                    # (the assembly newer than it: nasm, asked for later,
+                    # makes its own)
+                    -100 ".asm" temp-path 0 0 syscall.utimensat drop
+                    oa-times-line oa-done 1 ret
+                end
                 oa-why @ ra! oa-why @ strlen rn!
             end
             oa-done

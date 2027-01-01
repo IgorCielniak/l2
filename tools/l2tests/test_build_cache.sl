@@ -206,6 +206,18 @@ test "an output of the same name elsewhere: linked again"
     out "is up to date" assert-contains
 end
 
+# An object of the other assembler, left in the same directory, is not taken
+# for nasm's: the own one's has its jumps placed (see ir_place_jumps_in).
+test "nasm asked for after the own assembler"
+    "nasm" have? not if "nasm is not installed" skip-test end
+    "j.sl" "import stdlib.sl\nword main 0 1000 for 1 + dup 7 % 0 == if 3 + end end puti cr 0 end\n" write-scratch 2drop
+    "j.sl -O3 --artifact obj --temp-dir t1 --backend nasm -o n.o" build-in-cache ok
+    "j.sl -O3 --artifact obj --temp-dir t2 --backend native -o o.o" build-in-cache ok
+    "j.sl -O3 --artifact obj --temp-dir t2 --backend nasm -o m.o" build-in-cache ok
+    "m.o" read-scratch "n.o" read-scratch assert-str=
+    "m.o" read-scratch "o.o" read-scratch streq assert-false
+end
+
 # Builds p.sl with EN_MODE set to the value (or unset).
 [*, value:ptr, value_len:int | set:bool] -> [*]
 word env-build

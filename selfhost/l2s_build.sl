@@ -879,7 +879,7 @@ word tb-fingerprint
     " libc=" tb-append opt-libc @ tb-dec
     " strip=" tb-append opt-strip @ tb-dec
     " c=" tb-append uses-c? tb-dec
-    " backend=" tb-append "L2_BACKEND" oa-getenv dup if dup strlen tb-append else drop end
+    " backend=" tb-append oa-backend 1 == if "nasm" else "native" end tb-append
     "\nlink=" tb-append
     ct-tb-n @
     let s in
@@ -2196,13 +2196,13 @@ word write-output
                 # (the tools on PATH, or the one missing reported)
                 own not if "nasm" tool-check end
                 lk-tools
-                # (nasm when the object is older than the assembly, an align
+                # (nasm unless the object is newer than the assembly, an align
                 # in code padded with long nops: without --debug in the
                 # assembly's directory with its bare name, so that the
                 # object's file symbol is the same whatever the build
                 # directory; written beside the object and renamed)
                 own not and-if
-                    opt-force @ changed or op file-there? not or op ap mtime-before? or
+                    opt-force @ changed or op file-there? not or ap op mtime-before? not or
                 end
                 if
                     vb-t0 now-ns ! "assemble (nasm)" tr-in

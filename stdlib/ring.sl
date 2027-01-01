@@ -68,7 +68,7 @@ word ring_add
 end
 
 # The last n cells, or as many as there are, the oldest first: an array that is
-# good until the next push.
+# good until the next ring_add.
 [*, r:Ring | n:int] -> [*, vals:ptr | n:int]
 word ring_last
     let r:Ring n in

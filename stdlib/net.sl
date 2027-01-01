@@ -739,7 +739,7 @@ word unix_connect
 end
 
 # A time limit for each receive and send on the socket (0: none): a call
-# that waits longer fails with -11 (EAGAIN)..
+# that waits longer fails with -11 (EAGAIN).
 [*, fd:Fd | ms:int] -> [* | err:Err]
 word sock_set_timeout
     16 alloc

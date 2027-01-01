@@ -390,8 +390,8 @@ word __tb_crlf_text?
     end
 end
 
-# A buffer of the file (an empty one when there is no file: res -2, and
-# saving creates it), and an error.  A file whose every line
+# A buffer of the file, and an error.  When there is no file the buffer is
+# empty, the error is -ENOENT and saving creates the file.  A file whose every line
 # ends in CR LF is read without the CRs (tb_crlf?).  A large file whose
 # lines do not end in CR LF is mapped, not read: opening costs no copy of
 # it and the text is paged in as it is used.

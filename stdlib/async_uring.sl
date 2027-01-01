@@ -20,13 +20,13 @@
 # all tasks until the disk has answered.  With a ring only the task that reads
 # waits:
 #
-#   async_open         [*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
-#   async_read_at      [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
-#   async_write_at     [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
-#   async_fsync        [* | fd:Fd] -> [* | res:int]
-#   async_stat         [*, path:ptr, path_len:int | st:ptr] -> [* | res:int]
-#   async_file_read    [*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int | ok:bool]
-#   async_file_write   [*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | res:int]
+#   async_open         [*, path:ptr, path_len:int, flags:int | mode:int] -> [*, fd:Fd | err:Err]
+#   async_read_at      [*, fd:Fd, buf:ptr, len:int | offset:int] -> [*, n:int | err:Err]
+#   async_write_at     [*, fd:Fd, buf:ptr, len:int | offset:int] -> [*, n:int | err:Err]
+#   async_fsync        [* | fd:Fd] -> [* | err:Err]
+#   async_stat         [*, path:ptr, path_len:int | st:ptr] -> [* | err:Err]
+#   async_file_read    [*, path:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
+#   async_file_write   [*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | err:Err]
 #
 # Without a ring, and outside a task, they do the same as ordinary calls (all
 # wait).  async_read and async_write_all of a file go by its current place.

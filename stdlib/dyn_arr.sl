@@ -111,14 +111,14 @@ word _da_grow dup da_cap 2 * 8 max da_reserve end noinline
 # Push element onto array, growing if needed
 [*, own arr:List(a) | a] -> [* | own arr:List(a)]
 word da_push
-    swap
-    dup da_len over da_cap >= if _da_grow end
-
-    # Store x at data[len]
-    dup da_data over da_len 8 * + rot !
-
-    # Increment len
-    dup @ 1 + over swap !
+    swap dup da_len let x arr n in
+        n arr da_cap >= if arr _da_grow arr! end
+        # (the length read once, and written before the element: read again after a
+        # store it would wait for it, in a loop of pushes each for the one before)
+        arr n 1 + !
+        arr da_data n 8 * + x !
+        arr
+    end
 end
 
 # Pop element from array (returns 0 if empty)

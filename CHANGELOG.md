@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The tutorials show today's language: types and owners in every effect, tables made from structs, a site with pages, `parallel`, `prepared`, dependencies and `l2 audit`, a Python module from a library. `l2 learn` has five more lessons: `structs/next`, `containers/countdown`, `database/thick`, `networking/guest-list` and `threads/how-long`.
+- Fixed: `l2 audit` in a project without dependencies said that the compiler cannot be locked in; it says that there are none.
 - Fixed: `foreach`, and the choice between `+` and `f+`, did not know the types of what lay on the stack before a struct's size or a quotation: `xs Point.size alloc let xs p in xs foreach ...`, `xs q( higher ) da_sort_by foreach ...`.
 - **A start that is already finished**: `word make-table ... end prepared` ([lang/prepared.sl](stdlib/lang/prepared.sl), [the reference](docs/reference/modifiers.md#a-start-that-is-already-finished-langpreparedsl)) runs while the program is compiled, and the memory it made (maps, arrays, arenas, globals) is saved in the executable. What cannot be saved is an error at the word.
 - A field `next Nope*` of a type that does not exist is an error; it was taken without a word. Comments written as other languages do (`( )`, `/*`, `--`) are told how they are written in L2.

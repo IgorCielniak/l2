@@ -11,11 +11,11 @@
 # not.  (Of a word whose effect says nothing, a comment, its code is asked: MaybeFact.asked,
 # use0, usee and walked.)
 
-# What the sites are.
+# What the sites are (after the numbers of l2s_memory.sl, whose code works on them too).
 import lang/short_circuit.sl
-const MB_MAYBE 4            # a: the op of the call, b: the output
-const MB_BESIDE 5
-const MB_TAKEN 6            # an input of the word followed: a: its number
+const MB_MAYBE 5            # a: the op of the call, b: the output
+const MB_BESIDE 6
+const MB_TAKEN 7            # an input of the word followed: a: its number
 
 # The states of such a site, on the paths that meet here.
 const MY_UN 1               # not tested

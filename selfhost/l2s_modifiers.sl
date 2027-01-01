@@ -2472,6 +2472,15 @@ end
 # may be between the two.
 [* | how:int] -> [*]
 word decl-check
+    # (an effect read since belongs to the word after it)
+    ef-pend @ if
+        ct-tb-n @ let s in
+            "[definition-modifier-invalid] '" tb-append tok @ tok-len @ tb-append
+            "' follows a word, and the effect above it is the next one's: write it after that word's end, `end " tb-append
+            tok @ tok-len @ tb-append "`" tb-append
+            s tb-take str-text tok-fail
+        end
+    end
     let how in
         decl-at @ if
             how 1 == if decl-at @ decl-at-n @ "extern" s= if ret end end

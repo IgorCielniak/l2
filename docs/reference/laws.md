@@ -3,6 +3,7 @@
 - [An example](#an-example)
 - [Writing a law](#writing-a-law)
 - [Where a law is used](#where-a-law-is-used)
+- [On values, not only on words](#on-values-not-only-on-words)
 - [What is tested, and what is not seen](#what-is-tested-and-what-is-not-seen)
 - [Laws nothing can test](#laws-nothing-can-test)
 - [Laws that never end](#laws-that-never-end)
@@ -106,9 +107,40 @@ It is not used
   itself;
 - in `compile-only` and `immediate` words, in code that `eval` compiles, and in the REPL.
 
-The left side is looked for in the source's words, before anything is inlined. A law in an
+The left side is looked for in the source's words, before anything is inlined; a law about
+numbers then also in the values ([below](#on-values-not-only-on-words)). A law in an
 imported file counts for the whole program. Where two laws fit, the one written first is
 used. The result is looked at again, so one law can prepare the place for another.
+
+## On values, not only on words
+
+A law about values alone is used on what a word computes as well, whatever stands between
+the law's words in the source. `law $a $b + $b - => $a` finds
+
+```sl
+let a b in
+    b a + let s in
+        s b -           # this is a
+    end
+end
+```
+
+although no two words of the law stand side by side here: the sum is in a local, and its
+operands are the other way round. A word that was copied into its caller, and a branch or a
+loop between the two parts, do not matter either. The left side's own words are seen the same
+way, so `law twice half =>` also finds `2 * ... 2 /` written out.
+
+This is the compiler's optimizer with a rule of yours, and it works where that does: in
+every word at `-O3`, in words with a loop without it. The law must be one that
+
+- is made of numbers: a word with a `str` or a `ptr` in its effect, a literal text, and words
+  that read or write memory, print or are called (not copied) leave it to the source's words;
+- has holes that stand for any value (`$x`, not `$x:int`), or none.
+
+Operands of `+ * band bor bxor min max` and of comparisons are found in either order; those of
+float words only as the law has them, because the results stay the same bit for bit.
+
+Laws that make each other's left side stop after a few turns, without a message.
 
 ## What is tested, and what is not seen
 
@@ -165,8 +197,8 @@ the law any more. The same goes for laws that make each other's left side.
 
 | Option | |
 |---|---|
-| `-p law=show` | a note at each place where a law was used |
-| `-p law=cost` | how often each was used, and the time that took |
+| `-p law=show` | a note at each place where a law was used, and one for each word in whose values it was |
+| `-p law=cost` | how often each was used in the source's words, and the time that took |
 | `-p law=off` | none is used: to compare the results or the speed |
 
 ```console

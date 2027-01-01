@@ -3675,6 +3675,7 @@ word ssa-setup
             1 i+!
         end
     end
+    vl-laws-n @ if vl-read end
     ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
 end
 
@@ -3831,6 +3832,7 @@ import l2s_ssa_asm.sl           # :asm words as calls in registers
 import l2s_ssa_build.sl         # a definition's ops made into values
 import l2s_ssa_simplify.sl      # what nothing uses dropped, ifs made values, sums of constants made
 import l2s_ssa_gvn.sl           # which block comes before which, and values made twice made once
+import l2s_ssa_laws.sl          # a program's own laws used on values
 import l2s_ssa_branch.sl        # branches whose way is known, code shared by both ways, blocks merged
 import l2s_ssa_loops.sl         # loops that count, and the stack's cells they keep made values
 import l2s_ssa_memory.sl        # what is stored and read again

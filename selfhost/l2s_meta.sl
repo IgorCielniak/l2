@@ -2063,6 +2063,40 @@ word b-def-tree
     end
 end
 
+# ---- Laws on values -----------------------------------------------------------
+
+# Two words that do the same: where the SSA form finds the values of the left
+# one, it makes those of the right one (l2s_ssa_laws.sl).
+struct ValueLaw
+    field left Entry*
+    field right Entry*
+    field text ptr          # (a string's cell)
+    field show bool         # tell where it is used
+    field lb ptr            # the sides in the form (0: none yet, or not values alone)
+    field rb ptr
+    field uses int          # in the word at hand
+end
+
+global vl-laws              # the laws, their number and the room
+global vl-laws-n
+global vl-laws-cap
+
+# ct-value-law [*, left:any, right:any, text:str | show:bool] -> [*]
+[*] -> [*]
+word b-value-law
+    "[ct-argument-type] ct-value-law expects a flag" 0 cpop-int-as "ct-value-law" cpop-string-for "ct-value-law" md-reader "ct-value-law" md-reader
+    let show text right left in
+        "ct-value-law" left md-word-check
+        "ct-value-law" right md-word-check
+        vl-laws vl-laws-n vl-laws-cap ValueLaw.size sr-room
+        vl-laws @ vl-laws-n @ ValueLaw.[] let w:ValueLaw in
+            w ValueLaw.size 0 fill-bytes
+            left w.left! right w.right! text w.text! show 0 != w.show!
+        end
+        vl-laws-n vl-laws-n @ 1 + !
+    end
+end
+
 # ---- Lints as plugins (-W NAME) ----------------------------------------------
 #
 # A lint l2s does not have itself is stdlib/plugins/lint/NAME.sl (or

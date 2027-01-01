@@ -187,6 +187,17 @@ test "a suffix modifier needs a definition in its own file"
     err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
 end
 
+test "a suffix modifier between a word's effect and the word"
+    "bad" "import stdlib.sl
+word a 1 end
+[* | n:int] -> [* | n:int]
+noinline word b 2 + end
+word main a b end
+" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'noinline' follows a word, and the effect above it is the next one's: write it after that word's end, `end noinline`" assert-contains
+end
+
 # A suffix modifier after a declaration changed the word above it, or the last
 # one the declaration made, or nothing.
 test-each "a suffix modifier cannot follow" (

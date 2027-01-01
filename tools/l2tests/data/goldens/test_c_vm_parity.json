@@ -263,6 +263,7 @@
  "ct-tokenizer-set-config": "{\"separators\":[\"+\",\"->\"]}\n\n5\n->\n\n",
  "ct-type-last": "Tl\n",
  "ct-type-words": "code \n{\n}\n",
+ "ct-value-law": "",
  "diagnostic-category": "my_cat\n\n",
  "diagnostic-code": "c1\n\n",
  "diagnostic-message": "hello\n\n",

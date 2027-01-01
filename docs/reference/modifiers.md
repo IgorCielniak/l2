@@ -81,8 +81,8 @@ compile-only
 # leaf-do run once the definition is read (at once after it, later before it).
 [* | h:any] -> [*]
 word leaf-h "leaf-do" ct-modifier-later end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs
   "traced" "traced-h" "suffix" nil ct-modifier-define
   "leaf" "leaf-h" "both" list-new "word" list-append ct-modifier-define
@@ -517,8 +517,8 @@ import stdlib.sl
 # test: the word ([*] -> [* | bool]) is one of the tests run-tests runs.
 [* | h:any] -> [*]
 word test-h "test" 1 ct-def-tag end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs "test" "test-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
@@ -577,8 +577,8 @@ word export-h
     ct-def-register-source drop
   end
 end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs "export" "export-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
@@ -603,8 +603,8 @@ import stdlib.sl
 word command-h
   ct-parser-consume token-lexeme "command" swap ct-def-tag
 end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs "command" "command-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
@@ -672,8 +672,8 @@ word memoize-h
     "(memoize)" ct-tokenizer-run ct-parser-inject
   end
 end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs "memoize" "memoize-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
@@ -751,8 +751,8 @@ word deprecated-h
     end
   end
 end
-[*] -> [*]
 compile-only
+[*] -> [*]
 word defs "deprecated" "deprecated-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs

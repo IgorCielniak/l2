@@ -23,6 +23,11 @@
 #   $x           any such value of one cell
 #   $x:int       a literal: int, float, char or string (a string is two cells)
 #
+# A law about values alone (numbers; no text, no memory, holes without a type) is used on
+# what the words compute too, whatever stands between its words in the source: a `let`,
+# a word copied in, a loop.  That is in the compiler's SSA form: every word at -O3, those
+# with a loop below it.
+#
 #   l2s -p law=show app.sl                  a note where each law was used
 #   l2s -p law=cost app.sl                  how often, and what it cost
 #   l2s -p law=off app.sl                   without them, to compare
@@ -840,12 +845,56 @@ word _law-woken
 end
 compile-only
 
+# The law is about values alone: no text, no address, and every hole any value.
+[* | law:any] -> [* | bool]
+word _law-of-values?
+    let w in
+        w "holes" _vals-get let hs in hs list-length for i in hs i list-get 1 list-get "any" string-equal? not if 0 ret end end end
+        w "effect" _vals-get dup nil? if drop "" end "str" string-contains? if 0 ret end
+        w "left" _vals-get list-clone w "right" _vals-get list-extend let nodes in
+            nodes list-length for i in
+                nodes i list-get let n in
+                    n node-op "str" string-equal? if 0 ret end
+                    n "def" map-get if
+                        ct-def-name ct-def-kinds let text in
+                            text nil? if continue end
+                            ":ptr :str :any... ptr] str]" " " string-split let marks in marks list-length for k in text marks k list-get string-contains? if 0 ret end end end
+                        end
+                    else drop end
+                end
+            end
+        end
+        1
+    end
+end
+compile-only
+
+# Gives the compiler those about values: it uses them on what the program's words
+# compute, whatever stands between a law's words in the source.
+[*, laws:any, off:any | show:any] -> [*]
+word _law-values
+    let all off show in
+        "law.values" ct-store-has? if ret end
+        "law.values" 1 ct-store-set
+        all list-length for i in
+            all i list-get let w in
+                off w "n" _vals-get map-has? w _law-of-values? not or if continue end
+                w _law-check
+                w "why" map-get if drop w "trusted" _vals-get not if continue end else drop end
+                w "ldef" _vals-get w "rdef" _vals-get w "text" _vals-get show ct-value-law
+            end
+        end
+    end
+end
+compile-only
+
 # Those that may be used, "places" the words where; a warning, once, for one that
 # nothing can test.  (One of a file that is not the program's own costs nothing more
 # when it has no place.)
-[*] -> [* | laws:any]
+[* | mode:any] -> [* | laws:any]
 word _law-prepare
-    _law-sides list-new "law.off" map-new ct-store-get-or "law.told" ct-store-has? let all out off told in
+    _law-sides list-new "law.off" map-new ct-store-get-or "law.told" ct-store-has? let mode all out off told in
+        all off mode "show" string-equal? _law-values
         all list-length for i in
             all i list-get let w in
                 w "places" off w "n" _vals-get map-has? if map-new else w _law-places end map-set drop
@@ -1283,7 +1332,7 @@ word _law-use
                         0 == if nil ret end
                     end
                 end
-                0 map-new _law-prepare let longest places laws in
+                0 map-new mode _law-prepare let longest places laws in
                     laws list-length for i in
                         laws i list-get let w in
                             map-new w "holes" _vals-get let cons hs in

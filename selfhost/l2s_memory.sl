@@ -329,6 +329,19 @@ end
 [* | site:int] -> [* | site:int]
 word mz-part-of let s in mz-site @ s MemSite.[] let r:MemSite in r.kind@ MB_IN == if r.a@ mz-part-of else s end end end end
 
+# What memory living in the site's memory is said to live in: of a part, the whole (a loop
+# that goes from part to part would make a place in each round).
+[* | site:int] -> [* | site:int]
+word mz-whole
+    let s in
+        mz-site @ s MemSite.[] let r:MemSite in
+            r.kind@ MB_IN == if r.a@ ret end
+            r.kind@ MB_HELD == and-if r.a@ mz-kind MB_IN == end if mz-site @ r.a@ MemSite.[] MemSite.a@ ret end
+            s
+        end
+    end
+end
+
 # The site is `of`, or held in it.
 [*, site:int | of:int] -> [* | bool]
 word mz-of? let s of in s of == s mz-base of == or end end
@@ -1315,7 +1328,7 @@ word mz-result
         o.kind@ MO_SOME == if MV_SOME ret end
         lives 0 >= if
             mz-args @ lives 8 * + @ let v in
-                v mv-mem? if MB_IN v mv-site mz-pc @ 64 * j 63 min + mz-site-of 0 mv-mem else 0 end
+                v mv-mem? if MB_IN v mv-site mz-whole mz-pc @ 64 * j 63 min + mz-site-of 0 mv-mem else 0 end
             end
             ret
         end

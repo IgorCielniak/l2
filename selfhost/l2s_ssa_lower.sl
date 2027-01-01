@@ -985,6 +985,12 @@ word ir_build_word_once
         "ir_gvn" drop ir_pass_off not if
             b ir_gvn
         end
+        vl-build @ if 1 ret end
+        vl-rules-n @ if
+            "ir_laws" drop ir_pass_off not if
+                b def ir_laws
+            end
+        end
         "ir_hoist_pure" drop ir_pass_off not if
             b ir_hoist_pure
         end

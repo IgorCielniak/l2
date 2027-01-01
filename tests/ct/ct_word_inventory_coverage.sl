@@ -457,6 +457,7 @@ word verify_ct_word_inventory_coverage
   "ct-def-rename" ct-def-exists? static-assert
   "ct-def-repeats" ct-def-exists? static-assert
   "ct-def-replace" ct-def-exists? static-assert
+  "ct-value-law" ct-def-exists? static-assert
   "ct-def-set-asm" ct-def-exists? static-assert
   "ct-def-set-body" ct-def-exists? static-assert
   "ct-def-set-doc" ct-def-exists? static-assert

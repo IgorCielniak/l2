@@ -121,7 +121,7 @@ through an SSA form (static single assignment) instead of the stack cache. Its
 stack values, return-stack values (`for` counters) and locals become values
 in registers, given out by linear scan over the whole word, across its branches
 and loops. Words of up to 64 operations are inlined into it (a word into itself
-once), at most 2048 operations of inlined code a word. On the form: value numbering, if-conversion to `cmov`, loop rotation,
+once), at most 2048 operations of inlined code a word. On the form: value numbering, the program's own [laws](reference/laws.md#on-values-not-only-on-words), if-conversion to `cmov`, loop rotation,
 addressing modes (a global's cells read and written as `[rel label + offset]`, a
 cell loaded, changed and stored back changed in place: `add qword [mem], 1`),
 stores to data stack cells that nothing reads after them dropped,

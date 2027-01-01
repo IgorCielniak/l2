@@ -264,6 +264,13 @@ directive's SourceOrigin at key `source-origin`.
 - `ct-type-last` `[*] -> [* | name:any]`\
   The name of the struct, enum, bits type, variant or kind read last
   in the file being read, nil when there is none.
+- `ct-value-law` `[*, left:any, right:any, text:str | show:bool] -> [*]`\
+  Two words of the program (handles), without branches, that do the same: where the
+  optimizer's SSA form finds the values the left one computes, it makes those of the right
+  one. A pair whose left side is not made of values alone changes nothing. text is what it is
+  called in the note given for each word it was used in, when show is true (or with
+  `--ir-report`). To be called while `program.parsed` is handled. `lang/law.sl` gives its laws
+  to it.
 - `ct-program-events?` `[*] -> [* | bool]`\
   Whether the `program.*` events come: 0 in an eval and in the REPL.
 - `ct-def-tree` `[* | def:any] -> [* | tree:any]`\

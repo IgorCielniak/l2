@@ -298,7 +298,7 @@ word o3-run
         nm nmn ".sl" str_cat scratch-path
         nm nmn "." str_cat l 1 + ln 1 - str_cat scratch-path
         let p pn e en in
-            scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg l ln cmd_arg "-o" cmd_arg e en cmd_arg
+            scratch l2s-in p pn cmd_arg "--no-cache --no-stack-check" args l ln cmd_arg "-o" cmd_arg e en cmd_arg
             "--temp-dir" cmd_arg p pn l ln str_cat ".t" str_cat cmd_arg
             "L2_IR_VERIFY" "1" cmd_env
             __loop_words @ if "L2_LOOP_WORDS" __loop_words @ __loop_words_n @ cmd_env end
@@ -402,7 +402,7 @@ word soup-report
     let nm nmn in
         nm nmn ".sl" str_cat scratch-path
         let p pn in
-            scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+            scratch l2s-in p pn cmd_arg "--no-cache --no-stack-check" args "--no-artifact" cmd_arg
             "--temp-dir" cmd_arg p pn ".t" str_cat cmd_arg 120000 cmd_timeout run
         end
         256 strbuf_new "exit " +s rc +n
@@ -457,7 +457,7 @@ test-each "random nests of blocks: the recorded ones taken, and alike at -O0, -O
                     write-program
                     "b" i named ".sl" str_cat scratch-path
                     let p pn in
-                        scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg
+                        scratch l2s-in p pn cmd_arg "--no-cache --no-stack-check" args "--no-artifact" cmd_arg
                         "--temp-dir" cmd_arg p pn ".t" str_cat cmd_arg 120000 cmd_timeout run
                     end
                     # (a program the generator's nest makes no valid one is

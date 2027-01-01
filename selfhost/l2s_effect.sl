@@ -1416,15 +1416,39 @@ word ef-tell-of
     end
 end
 
+# What is wrong with a test's body, as its writer knows it: its word has a name that nobody
+# gave, and an effect that nobody wrote (a new string).
+[*, message:ptr | n:int] -> [*, message:ptr | n:int]
+word ef-of-test
+    let m mn in
+        ct-tb-n @ let s in
+            "the test" tb-append
+            m 1 + mn 1 - '\'' index_of_byte 2 + let cut in
+                ", but its effect says 0" let p pn in
+                    m mn p pn text-find let at in
+                        at 0 < if m cut + mn cut - tb-append
+                        else
+                            m cut + at cut - tb-append ", and is to leave the stack as it was" tb-append
+                            m at pn + + mn at pn + - tb-append
+                        end
+                    end
+                end
+            end
+            s tb-take str-text
+        end
+    end
+end
+
 # In the standard library a warning: the program gave a word it calls another
-# effect.
+# effect.  In a test too, which runs all the same: the word it tests may be unfinished.
 [*, entry:Entry, message:ptr, n:int | side:int] -> [*]
 word ef-tell
     let e:Entry m mn side in
-        e lw-rec
-        let r:Def in
+        e lw-rec e "crash-tells" md-tagged?
+        let r:Def test in
             r.file@ quiet-file? if ret end
-            r.file@ own-file? opt-werror @ or let own in
+            test if m mn ef-of-test mn! m! end
+            r.file@ own-file? test not and opt-werror @ or let own in
                 own if "error" else "warning" end "effect-wrong" m mn
                 r.effect@ dup Effect.text@ addr-file if
                     dup side if side ef-side-text else ef-first-line end ef-place-at

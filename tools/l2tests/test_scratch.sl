@@ -11,7 +11,7 @@ import ./support.sl
 test \"keeps its files\"
     \"mine\" \"here\" write-scratch 2drop
     \"WHO\" getenv not if 2drop \"\" end let who:str in
-        who \"-pid\" str_cat root-path getppid int>s file_write ignore
+        who \"-pid\" str_cat root-path getppid as int int>s file_write ignore
         who \"slow\" streq if
             begin \"over\" root-path exists? if break end 20 sleep_ms again
         end

@@ -346,12 +346,13 @@ A new corpus case with stack-effect warnings needs them recorded
 | `test_c_leak_check` | `--leak-check` reports of `tools/l2tests/data/leak_check` (addresses masked) and of a few of the corpus (that none of it leaks is the corpus's own run) |
 | `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/l2tests/data/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
+| `test_layers` | the layers of l2s's files ([Source layout](selfhost/README.md#source-layout)): a file uses what its own layer and those below it define, and what goes up is in the suite's list with its reason |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour with no `-O` and at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
 | `test_feature_fuzz` | random programs that combine defer, let, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
-l2s's diagnostic tables (codes, help, `--explain`: `selfhost/l2s_base.sl`), the
-compile-time built-ins' effects (`selfhost/l2s_messages.sl`) and the table of
+l2s's diagnostic tables (codes, help: `selfhost/l2s_base.sl`; `--explain`: `selfhost/l2s_docs.sl`), the
+compile-time built-ins' effects (`selfhost/l2s_effect.sl`) and the table of
 its options (`stdlib/meta/compiler_options.sl`: which take a value, `--help`, `--help-all` and `--help OPTION`) are
 edited by hand. The man pages come from `--help-all`: `./build.sh man` runs `tools/gen/man.sl`
 (`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help-all` and l2(1) from

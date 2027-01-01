@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the built-ins, language
-# packs, compiled code run in the compiler.
+# Of l2s.sl, the compiler: the built-ins of compile-time code, language packs, and compiled
+# code run in the compiler.
 
 import errno.sl only strerror
 
@@ -833,8 +833,6 @@ var tw-split                    # the rewrite window's first token is a quotatio
 var tw-orig 64                  # (7 cells) the lexer after that quotation
 var cl-map                      # the frame whose close ops end places (0: none)
 var cl-i                        # the close op of it being placed
-var fe-rg                       # the texts of frontends' tokens: start, end, unit (24 bytes each)
-var fe-rgn                      # how many
 var hk-chg                      # the rules change because the token hooks do (rw-hook-changed)
 var bq-open                     # the token is an unclosed quotation's backtick, for the hooks
 var bq-noalt                    # an unclosed quotation is the error (no hook took its backtick)
@@ -1330,21 +1328,6 @@ word b-lang-adopt
                 1 cpush-int
             end
         end
-    end
-end
-
-# i, or -1: the string's index in a list of strings.
-[*, list:CtList, addr:ptr | n:int] -> [* | i:int]
-word list-index-text
-    0
-    let l:CtList a n i in
-        while i l.count@ < do
-            l i list-at Value.payload@ str-text a n s= if
-                i ret
-            end
-            1 i+!
-        end
-        -1
     end
 end
 
@@ -2820,97 +2803,6 @@ table-at asm-data-base 0x35f800000 0x40000000
 [*] -> [* | int]
 inline word asm-data-size 0x40000000 end
 
-# Where the text first has the other in it (-1: nowhere).
-# (The assembly and the sources are searched so: 16 places at a time for
-# the two bytes it starts with, the rest compared where they are.  The 17
-# bytes read are the text's: 16 places are left, and the other is 2 or more.)
-[*, addr:ptr:rsi, n:int:rcx, sa:any:r8 | sn:any:r9] -> [* | index:int:rax]
-:asm text-find {
-    mov rdi, rsi
-    sub rcx, r9            ; the last place it can be at
-    jl .none
-    test r9, r9
-    jle .found
-    movzx edx, byte [r8]
-    cmp r9, 2
-    jb .scan
-    cmp rcx, 15
-    jl .scan
-    imul edx, edx, 0x01010101
-    movd xmm1, edx
-    pshufd xmm1, xmm1, 0
-    movzx edx, byte [r8 + 1]
-    imul edx, edx, 0x01010101
-    movd xmm2, edx
-    pshufd xmm2, xmm2, 0
-.block:
-    movdqu xmm0, [rsi]
-    movdqu xmm3, [rsi + 1]
-    pcmpeqb xmm0, xmm1
-    pcmpeqb xmm3, xmm2
-    pand xmm0, xmm3
-    pmovmskb edx, xmm0
-    test edx, edx
-    jnz .places
-.next_block:
-    add rsi, 16
-    sub rcx, 16
-    cmp rcx, 15
-    jge .block
-    movzx edx, byte [r8]
-    test rcx, rcx
-    jns .scan
-    jmp .none
-.places:
-    bsf eax, edx
-    add rax, rsi
-    mov r10d, 2
-.tail:
-    cmp r10, r9
-    jae .at
-    movzx r11d, byte [rax + r10]
-    cmp r11b, [r8 + r10]
-    jne .not_there
-    inc r10
-    jmp .tail
-.at:
-    mov rsi, rax
-    jmp .found
-.not_there:
-    lea eax, [rdx - 1]
-    and edx, eax
-    jnz .places
-    jmp .next_block
-.scan:
-    cmp [rsi], dl
-    jne .next
-    mov r10d, 1
-.rest:
-    cmp r10, r9
-    jae .found
-    movzx r11d, byte [rsi + r10]
-    cmp r11b, [r8 + r10]
-    jne .next
-    inc r10
-    jmp .rest
-.next:
-    inc rsi
-    dec rcx
-    jns .scan
-.none:
-    mov rax, -1
-    jmp .done
-.found:
-    mov rax, rsi
-    sub rax, rdi
-.done:
-}
-;
-
-# The text has sa sn in it.
-[*, addr:ptr, n:int, sa:ptr | sn:int] -> [* | bool]
-word has-text? text-find 0 >= end
-
 # The text copied to dst, a 0 after it (next: past the 0).
 [*, dst:ptr, addr:ptr | n:int] -> [* | next:ptr]
 word cmd-str
@@ -3294,6 +3186,8 @@ word asm-place
     end
 end
 
+global ct-args-cells        # sys_argc and sys_argv in compile-time code's memory
+
 # The memory mapped and the runtime's labels placed (once).
 [*] -> [*]
 word asm-init
@@ -3418,14 +3312,6 @@ word ct-label-at
         dup and-if dup Entry.ct@ over Entry.asmtext@ or 0 != end if wp-stub 1 ret end
         drop 0 0
     end
-end
-
-# A lowercase hexadecimal digit's value (-1: none).
-[* | c:int] -> [* | value:int]
-word hex-digit
-    dup is? ['0'..'9'] if '0' - ret end
-    dup is? ['a'..'f'] if 'a' - 10 + ret end
-    drop -1
 end
 
 # The word whose label (after w_) is the text, put-mangled's way (_ and
@@ -3598,6 +3484,211 @@ word ct-getenv
     end
 end
 
+# What the build cache notes of machine code run: whether it may do something a
+# cached compile would not do again.
+
+# After "mov ": rax or eax, a comma and a number (its value).
+[*, addr:ptr | n:int] -> [*, value:int | bool]
+word asm-mov-rax
+    let a n in
+        while n 0 > and-if a u8@ is? [32 | 9] end do 1 a+! -1 n+! end
+        n 3 < if 0 0 ret end
+        a 3 "rax" s= a 3 "eax" s= or not if 0 0 ret end
+        3 a+! -3 n+!
+        while n 0 > and-if a u8@ is? [32 | 9] end do 1 a+! -1 n+! end
+        n 0 == if 0 0 ret end
+        a u8@ ',' != if 0 0 ret end
+        1 a+! -1 n+!
+        while n 0 > and-if a u8@ is? [32 | 9] end do 1 a+! -1 n+! end
+        n 0 == if 0 0 ret end
+        a u8@ '0' < a u8@ '9' > or if 0 0 ret end
+        0 10
+        let v base in
+            n 2 > if a 2 "0x" s= if 16 base! 2 a+! -2 n+! end end
+            begin
+                n 0 == if v 1 ret end
+                a u8@
+                let c in
+                    c is? ['0'..'9'] if c '0' -
+                    elif c is? ['a'..'f'] base 16 == and if c 'a' - 10 +
+                    elif c is? ['A'..'F'] base 16 == and if c 'A' - 10 +
+                    else -1 end
+                    dup 0 < if
+                        drop
+                        c is_alnum? c '_' == or if 0 0 ret end
+                        v 1 ret
+                    end
+                    v base * + v!
+                end
+                1 a+! -1 n+!
+            again
+        end
+    end
+end
+
+# The line's first word is one of the list's.
+[*, start:ptr, end:ptr, list-addr:ptr | list-n:int] -> [* | bool]
+word asm-first?
+    let s e l ln in
+        0
+        let k in
+            while s k + e < and-if s k + u8@ dup 32 > swap ',' != and end do 1 k+! end
+            k and-if s k l ln word-listed? end
+        end
+    end
+end
+
+# What an :asm body run at compile time reads or changes outside of what the
+# cache knows: 1 it may (the compile is not cached), 0 nothing, 2 nothing but
+# the file its mmap may map (the descriptor is a cell of the word's).
+# A system call is one without effects outside the process and without an
+# input (munmap, brk, mremap, exit, exit_group, mmap of no file) only when the
+# lines before it, back to the last label, set rax to its number and nothing
+# else touches rax after that.
+[*, addr:ptr | n:int] -> [* | k:int]
+word asm-volatile?
+    # (nr: the number in rax, -1 not known; anon: r8 is -1)
+    -1 0 0
+    let a n nr anon k in
+        a n +
+        let end_ in
+            while a end_ < do
+                a end_ line-end
+                let q in
+                    a
+                    let c in
+                        while c q < and-if c u8@ ';' != end do 1 c+! end
+                        a c trim-span
+                    end
+                    let s e in
+                        # (a label: come to from elsewhere)
+                        s
+                        let c in
+                            while c e < and-if c u8@ is_alnum? c u8@ '_' == or c u8@ '.' == or c u8@ '$' == or c u8@ '?' == or end do 1 c+! end
+                            c e < c s > and and-if c u8@ ':' == end if
+                                -1 nr! 0 anon!
+                                c 1 + e trim-span e! s!
+                            end
+                        end
+                        e s > if
+                            s e "syscall " asm-first? if
+                                nr is? [11 | 12 | 25 | 60 | 231] not if
+                                    nr 9 == not if 1 ret end
+                                    anon not if 2 k! end
+                                end
+                                -1 nr!
+                            elif s e "sysenter int rdtsc rdtscp rdrand rdseed rdpmc rdpid cpuid xgetbv in out insb outsb db dw dd dq incbin times rep.syscall " asm-first? if
+                                1 ret
+                            elif s u8@ '%' == if
+                                1 ret
+                            else s e "mov " asm-first? if s 4 + e over - asm-mov-rax else 0 0 end if
+                                nr!
+                            else
+                                drop
+                                s e over - "r8" has-text? if s e over - "-1" has-text? s e "mov " asm-first? and anon! end
+                                s e over - "rax" has-text? s e over - "eax" has-text? or s e over - "ax" has-text? or
+                                s e over - "al" has-text? or s e over - "ah" has-text? or if -1 nr! end
+                                s e "mul imul div idiv cqo cdq lodsb lodsd lodsq xlatb cmpxchg " asm-first? if -1 nr! end
+                            end end
+                        end
+                    end
+                    q 1 + a!
+                end
+            end
+        end
+        k
+    end
+end
+
+# An :asm word about to be assembled for compile-time code: what it may read
+# or change noted.
+[* | entry:Entry] -> [*]
+word bc-asm-note
+    let e:Entry in
+        bc-on @ 0 == e.asmtext@ 0 == or if ret end
+        e.asmtext@ str-text asm-volatile?
+        dup 2 == if
+            # (mmap's own word: its descriptor is looked at each time it runs,
+            # this one too)
+            drop e "mmap" std-word? if bc-mmap e ! bc-mmap-note ret end
+            1
+        end
+        if bc-fx 1 ! end
+    end
+end
+
+# The word is one of the list's (each followed by a space).
+[*, addr:ptr, n:int, list-addr:ptr | list-n:int] -> [* | bool]
+word word-listed?
+    let a n l ln in
+        0
+        let i in
+            while i ln < do
+                0
+                let k in
+                    while l i + k + u8@ 32 != do 1 k+! end
+                    l i + k a n s= if 1 ret end
+                    k 1 + i+!
+                end
+            end
+        end
+        0
+    end
+end
+
+# The call of fopen or open about to be made only reads: its mode is "r" or
+# "rb", its flags 0.
+[* | entry:Entry] -> [* | bool]
+word bc-reads?
+    Entry.body@
+    let sig:ExternSig in sig.bare@ sig.variadic@ or if 0 else sig.count@ end end
+    let argc in
+        argc 2 < ct-sp @ ct-floor @ - Value.size / argc < or if 0 ret end
+        ct-sp @ argc 1 - Value.size * - val@
+        let k v in
+            k 0 == v 0 == and if 1 ret end
+            k 1 == if v str-text elif k 0 == v 4096 > and if v dup strlen else 0 ret end
+            2dup "r" s= if 2drop 1 ret end
+            "rb" s=
+        end
+    end
+end
+
+# A C function called at compile time: one without effects is
+# not noted; any other has them (the compile not cached).
+[* | entry:Entry] -> [*]
+word bc-extern-note
+    bc-on @ 0 == if drop ret end
+    dup Entry.name@ over Entry.name_len@
+    let e:Entry a n in
+        # (C's pure functions, and those reading a file opened by one below,
+        # an input already)
+        a n "strlen strcmp strncmp strchr strrchr strstr memcmp memcpy memmove memset malloc calloc realloc free abs labs llabs atoi atol strtol strtod sqrt sin cos tan atan atan2 exp log log10 pow floor ceil fabs fmod round trunc toupper tolower isalpha isdigit isspace isalnum fclose fread fgets fgetc getc feof ferror fseek ftell rewind closedir readdir "
+        word-listed? if ret end
+        # (one opening a file to read it: the file an input, or its
+        # absence; what the others tell of a file, its times, its rights or
+        # a directory's names, is not kept)
+        a n "fopen open " word-listed? and-if e bc-reads? end if
+            e.body@
+            let sig:ExternSig in sig.bare@ if 0 else sig.count@ end end
+            let argc in
+                argc 0 > ct-sp @ ct-floor @ - 16 / argc >= and if
+                    ct-sp @ argc Value.size * - val@
+                    let k v in
+                        k 1 == if v str-text drop elif k 3 == if v TokenValue.text@ str-text drop else
+                        k 0 == v 4096 > and if v else 0 end end
+                    end
+                    dup and-if dup u8@ 0 != end if
+                        dup file-there? if 'f' else 'a' end swap bc-note-c ret
+                    end
+                    drop
+                end
+            end
+        end
+        bc-fx 1 !
+    end
+end
+
 # The :asm word's code (made once; 0: it cannot run here), assembled by
 # the own assembler (an instruction it rejects is an error, own-check).
 [* | entry:Entry] -> [* | code:any]
@@ -3637,9 +3728,6 @@ end
 
 # ---- The cells an :asm body certainly reads --------------------------------
 
-[* | c:int] -> [* | bool]
-word ws? is? [32 | 9] end
-
 # A byte of a register's or label's name.
 [* | c:int] -> [* | bool]
 word idb?
@@ -3656,22 +3744,6 @@ word skip-ws
     let p e in
         while p e < and-if p u8@ ws? end do 1 p+! end
         p
-    end
-end
-
-# The bytes, lowercased, are the string.
-[*, addr:ptr, n:int, str-addr:ptr | str-n:int] -> [* | bool]
-word lc-is?
-    let a n sa sn in
-        n sn != if 0 ret end
-        0
-        let i in
-            while i n < do
-                a i + u8@ char_lower sa i + u8@ != if 0 ret end
-                1 i+!
-            end
-        end
-        1
     end
 end
 
@@ -4206,107 +4278,6 @@ word ct-limits-end
 end
 
 # ---- repr: a value as compact JSON (map keys sorted) -----------------------
-
-# n as 4 hexadecimal digits.
-[* | n:int] -> [*]
-word tb-hex4
-    4 for
-        dup r@ 1 - 4 * shr 15 band
-        dup 10 < if
-            '0' +
-        else
-            87 +
-        end
-        tb-byte
-    end
-    drop
-end
-
-# A byte below 128 of a JSON string.
-[* | c:int] -> [*]
-word tb-json-byte
-    let c in
-        c '"' == if
-            "\\\"" tb-append ret
-        end
-        c '\\' == if
-            "\\\\" tb-append ret
-        end
-        c '\n' == if
-            "\\n" tb-append ret
-        end
-        c '\r' == if
-            "\\r" tb-append ret
-        end
-        c '\t' == if
-            "\\t" tb-append ret
-        end
-        c 8 == if
-            "\\b" tb-append ret
-        end
-        c 12 == if
-            "\\f" tb-append ret
-        end
-        c 32 < if
-            "\\u" tb-append c tb-hex4 ret
-        end
-        c tb-byte
-    end
-end
-
-# The text as a JSON string (other characters than ASCII as
-# \uXXXX, in two halves past U+FFFF).
-[*, addr:ptr | n:int] -> [*]
-word tb-json
-    let a n in
-        '"' tb-byte
-        0
-        let i in
-            while i n < do
-                a i + u8@
-                dup 0x80 < if
-                    tb-json-byte
-                    1 i+!
-                else
-                    # (its code point: the lead byte's bits, six of each next)
-                    dup 0xe0 < if
-                        31 band 2
-                    else
-                        dup 0xf0 < if
-                            15 band 3
-                        else
-                            7 band 4
-                        end
-                    end
-                    1
-                    let cp len j in
-                        while j len < and-if i j + n < end do
-                            cp 6 shl a i j + + u8@ 63 band bor cp!
-                            1 j+!
-                        end
-                        cp 0x10000 >= if
-                            -0x10000 cp+!
-                            "\\u" tb-append cp 10 shr 0xd800 + tb-hex4
-                            "\\u" tb-append cp 1023 band 0xdc00 + tb-hex4
-                        else
-                            "\\u" tb-append cp tb-hex4
-                        end
-                        j i+!
-                    end
-                end
-            end
-        end
-        '"' tb-byte
-    end
-end
-
-# The text, made in the text buffer from start, as a JSON string.
-[* | start:int] -> [*]
-word tb-json-made
-    let s in
-        s tb-take str-text tb-json
-    end
-end
 
 # A map key's text (as Python's str shows it).
 [*, kind:int | payload:any] -> [* | rec:any]

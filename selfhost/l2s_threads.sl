@@ -25,7 +25,6 @@
 # (TURN_WORDS), and _tc_ask before the one that makes a thread.
 
 import lang/short_circuit.sl
-global opt-tc           # 1: --check-threads, 2: --check-threads=order
 global tc-words         # by entry number: _tcb_, _tca_, _tci_'s entries, 1 once looked for
 global tc-sites         # the places: two cells each
 global tc-n
@@ -49,10 +48,6 @@ struct TcWords
     field known bool
     field always bool       # in threads.sl too (--check-threads=order)
 end
-
-# The program checks itself (--check-threads).
-[*] -> [* | bool]
-word tc-checks? opt-tc @ 1 == end
 
 # As if none was given: the last one counts.
 [*] -> [*]

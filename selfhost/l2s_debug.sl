@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the frame table, DWARF,
-# --dump-cfg.
+# Of l2s.sl, the compiler: the frame table, DWARF, --dump-cfg, and what -v tells.
 
 # ---- The frame table (--profile, --crash-handler, --debug) ----------------
 #
@@ -1503,100 +1502,6 @@ global cfg-block        # the block each one is in
 global cfg-edges        # the edges (CfgEdge)
 global cfg-ne
 
-# Where the places of the definition's ops are kept.
-[* | entry:Entry] -> [* | addr:ptr]
-word rc-dl-slot
-    dict - Entry.size /
-    let i in
-        i rc-dlcap @ >= if
-            i 1024 + rc-dlcap @ 2 * max
-            let c in
-                rc-dl rc-dl @ c 8 * hrealloc !
-                rc-dl @ rc-dlcap @ 8 * + c rc-dlcap @ - 8 * 0 fill-bytes
-                rc-dlcap c !
-            end
-        end
-        rc-dl @ i 8 * +
-    end
-end
-
-# The place of a label, jump or branch read near the one the pass copied
-# last that is the same as op (-1: none).
-[* | op:CodeOp] -> [* | place:any]
-word cfg-same-place
-    let o:CodeOp in
-        o.kind@ 8 - 3 u< not if -1 ret end
-        rc-lln @ 4 - 0 max
-        let i in
-            while i rc-wn @ < i rc-lln @ 8 + < and do
-                rc-wp @ as CodeOp i CodeOp.[]
-                let w:CodeOp in
-                    w.kind@ o.kind@ == w.x@ o.x@ == and w.y@ o.y@ == and if
-                        rc-wl @ i 8 * + @ ret
-                    end
-                end
-                1 i+!
-            end
-        end
-        -1
-    end
-end
-
-# The ops made from now on are that in the graph (the text so far an op of its
-# own).
-[* | mark:any] -> [*]
-word cfg-mark!
-    opt-cfg @ rc-st? and rc-mute @ 0 == and if rc-flush cfg-mark swap ! else drop end
-end
-
-# The place of the token read (an expansion's: its origin's).
-[*] -> [* | place:any]
-word cfg-place
-    cfg-at @ dup if ret end drop
-    tok-place
-    let l c f in l 47 shl f bor end
-end
-
-[* | n:int] -> [*]
-word tb-hexd dup 10 < if '0' + else 87 + end tb-byte end
-
-# Python's repr() of the text.
-[*, addr:ptr | n:int] -> [*]
-word tb-py-str
-    let a n in
-        a n "'" has-text? a n "\"" has-text? not and if 34 else 39 end
-        0
-        let q i in
-            q tb-byte
-            while i n < do
-                a i + u8@
-                let c in
-                    c 92 == if
-                        92 tb-byte 92 tb-byte
-                    elif c q == if
-                        92 tb-byte q tb-byte
-                    elif c 10 == if
-                        92 tb-byte 'n' tb-byte
-                    elif c 13 == if
-                        92 tb-byte 'r' tb-byte
-                    elif c 9 == if
-                        92 tb-byte 't' tb-byte
-                    elif c 0 == if
-                        # (a NUL in a string is shown as FF)
-                        255 tb-byte
-                    elif c 32 < c 127 == or if
-                        92 tb-byte 'x' tb-byte c 4 shr tb-hexd c 15 band tb-hexd
-                    else
-                        c tb-byte
-                    end
-                end
-                1 i+!
-            end
-            q tb-byte
-        end
-    end
-end
-
 # The text in an HTML label (& < > " escaped).
 [*, addr:ptr | n:int] -> [*]
 word tb-dot-esc
@@ -1667,13 +1572,6 @@ word tb-lname
         end
     end
     "L_" tb-append tb-dec
-end
-
-# A signed integer (a sign only when negative).
-[* | n:int] -> [*]
-word tb-idec
-    dup 0x8000000000000000 == if drop "-9223372036854775808" tb-append ret end
-    dup 0 < if '-' tb-byte 0 swap - end tb-dec
 end
 
 # The op, as the graph shows it.
@@ -2200,7 +2098,6 @@ word v1-emitted
     end
 end
 
-var t-start                     # when l2s started (ns)
 var t-parsed                    # and when its parse ended (with -v)
 
 # -v's lines of the compile's steps (see "-v: what the passes and the

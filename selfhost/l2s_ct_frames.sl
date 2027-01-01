@@ -148,26 +148,6 @@ word control-override?
     end
 end
 
-# A copy (its keys and values lists new).
-[* | map:CtMap] -> [* | map:CtMap]
-word map-copy
-    map-alloc
-    let m:CtMap c:CtMap in
-        m.keys@ list-copy c.keys!
-        m.vals@ list-copy c.vals!
-        c map-indexed
-        c
-    end
-end
-
-# The map's string key set.
-[*, map:CtMap, addr:ptr, n:int, kind:int | payload:any] -> [*]
-word map-sput
-    let m a n k v in
-        m 1 a n ct-str k v map-put
-    end
-end
-
 # A frame's type ("" when it has none).
 [* | map:CtMap] -> [*, addr:ptr | n:int]
 word frame-type
@@ -194,6 +174,10 @@ word frame-loop-kind
         0
     end
 end
+
+var lbl-ren                     # l2s's label ids written with a suffix
+var lbl-ren-n                   # (label-renamed?): how many, the room
+var lbl-ren-c
 
 # A new label's name, L_<prefix>_<n>.
 [*, addr:ptr | n:int] -> [* | rec:StrRec]
@@ -249,22 +233,6 @@ word label-renamed?
             end
         end
         0
-    end
-end
-
-# A value put first.
-[*, list:CtList, kind:int | payload:any] -> [*]
-word list-front
-    let l:CtList k v in
-        l k v list-push
-        l.count@ 1 - 0 max
-        let j in
-            while j 0 > do
-                l.items@ j Value.[] l.items@ j 1 - Value.[] val@ val-put
-                -1 j+!
-            end
-        end
-        l.items@ k v val-put
     end
 end
 

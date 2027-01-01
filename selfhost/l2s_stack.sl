@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the checks of the two
-# stacks and of the call sites.
+# Of l2s.sl, the compiler: the checks of the two stacks: each definition's operations
+# followed on all their paths.
 
 # ---- The stack effect check ------------------------------------------------
 # Every definition's data stack effect is followed without running it, on its
@@ -12,7 +12,6 @@
 # built-in's from the compile-time reference.  Problems are warnings
 # ("warning: stack effect: word 'NAME' ...").
 
-table fx-tab 0x4000000          # of each definition (FxRec)
 table fx-taint 0x4000000        # the definitions followed: one taken from a
                                 # comment or a busy one used (a cell each)
 table fx-scr 0x4000000          # each definition's work (to src-scr)
@@ -39,51 +38,11 @@ end
 word fx-room-reset fx-sp fx-scr ! fx-bsp fx-big @ ! end
 
 var fx-td                       # the definitions followed (fx-taint)
-var opt-nofx                    # --no-stack-check, --fast-build
-var fd-c                        # a definition's effect: one above it, inputs and
-var fd-hi                       # outputs given, their counts, declared
-var fd-ho                       # (ct-def-set-effect)
-var fd-in
-var fd-out
-var fd-x
-
-[* | entry:Entry] -> [* | rec:FxRec]
-word fx-rec entry-no FxRec.size * fx-tab + end
-
-# Its effect (fd-*), the one above it and a declared one.
-[* | entry:Entry] -> [*]
-word fx-decl
-    dup fx-read
-    fd-c fx-ok @ ! fd-hi fx-ok @ and-if fx-in @ 0 >= end ! fd-ho fx-ok @ and-if fx-out @ 0 >= end !
-    fd-in fd-hi @ if fx-in @ else 0 end ! fd-out fd-ho @ if fx-out @ else 0 end ! fd-x 0 !
-    effect-of
-    let r:SetEffect in
-        r if
-            fd-hi r.ins@ 0 >= ! fd-ho r.outs@ 0 >= !
-            fd-in r.ins@ 0 max ! fd-out r.outs@ 0 max !
-            fd-x fd-hi @ fd-ho @ and !
-        end
-    end
-end
-
-# Its declared effect, none when it
-# does not give both sides.
-[* | entry:Entry] -> [*, kind:int, net:any | needs:any]
-word fx-declared
-    fx-decl
-    fd-hi @ fd-ho @ and if 1 fd-out @ fd-in @ - fd-in @ else 0 0 -1 end
-end
 
 # Its effect says that it varies (a ... side).
 [* | entry:Entry] -> [* | bool]
 word fx-varying?
     fx-decl fd-c @ fd-hi @ fd-ho @ and not and
-end
-
-# As %+d.
-[* | n:int] -> [*]
-word tb-sdec
-    dup 0 >= if "+" tb-append end tb-dec
 end
 
 # The side of the word's effect that its note is about (1 what it takes, 2 what
@@ -214,55 +173,6 @@ word fx-compare
         end
     end
 end
-
-# A word that does not return: a compile-time built-in that does not, or
-# one marked noreturn.
-[*, addr:ptr | n:int] -> [* | bool]
-word fx-noret?
-    let a n in
-        a n find-name dup if Entry.flags@ 0x800000000 band 0 != ret end drop
-        a n ct-noret-name?
-    end
-end
-
-# The text starts with the word (not
-# followed by a letter, digit or _).
-[*, addr:ptr, n:int, word-addr:ptr | word-n:int] -> [* | bool]
-word fx-word-at?
-    let a n ca cn in
-        n cn < if 0 ret end
-        a cn ca cn s= not if 0 ret end
-        n cn == if 1 ret end
-        a cn + u8@ dup is_alnum? swap '_' == or not
-    end
-end
-
-# Past the white space.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word fx-skip
-    let a n in
-        while n 0 > and-if a u8@ c-space? end do 1 a+! -1 n+! end
-        a n
-    end
-end
-
-# A decimal number (strtol's: its digits).
-[*, addr:ptr | n:int] -> [*, value:int, addr:ptr, n:int | ok:bool]
-word fx-num
-    let a n in
-        n 0 == if 0 a n 0 ret end
-        a u8@ digit-value 10 < not if 0 a n 0 ret end
-        0
-        let v in
-            while n 0 > and-if a u8@ digit-value 10 < end do
-                v 10 * a u8@ '0' - + v! 1 a+! -1 n+!
-            end
-            v a n 1
-        end
-    end
-end
-
-table fx-line-buf 0x4000000     # an :asm line, lowercase
 
 # The effect of an :asm body that only moves r12 by
 # constants on its one path (needs -1: an address not a constant offset of
@@ -550,17 +460,6 @@ word fx-targets
     end
 end
 
-# An immediate or compile-only word (not one made so by what it calls).
-[* | entry:Entry] -> [* | bool]
-word ct-def?
-    Entry.flags@
-    dup 1 band 0 != swap dup 4 band 0 != swap 0x8000000 band 0 == and or
-end
-
-# The definition of a name, 0 when none.
-[*, addr:ptr | n:int] -> [* | e:Entry]
-word fx-entry find-name end
-
 # The effect found, for the words that call it.  A word with a problem is
 # reported, its callers are not: they take what its effect says.
 [*, entry:Entry | rec:FxRec] -> [*, kind:int, net:any, needs:any | inexact:int]
@@ -648,17 +547,6 @@ word fx-effect-from
                 e r fx-for-callers
             end
         end
-    end
-end
-
-# An op's text: unquote-begin (1), unquote-end (2), else 0.
-[*, addr:ptr | n:int] -> [* | kind:int]
-word unquote-mark
-    let a n in
-        n 1 > and-if a u8@ 1 == end not if 0 ret end
-        a 1 + n 1 - "unquote-begin" s= if 1 ret end
-        a 1 + n 1 - "unquote-end" s= if 2 ret end
-        0
     end
 end
 
@@ -1835,27 +1723,6 @@ word err-exits-ready
     err-exits-n @ err-exits-ok!
 end
 
-var opt-eff                     # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4), --emit-touches (5)
-
-# A definition's name as its source writes it: a private name without the
-# file's prefix (FILE.sl:), and the word that takes the error for `?ret` and `?fail` by those.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word fx-source-name
-    2dup "_err_dup" s= if 2drop "?ret or ?fail" ret end
-    0
-    let a n i in
-        while i n < do
-            a i + u8@ ':' == if
-                i 3 >= and-if a i + 3 - 3 ".sl" s= end if
-                    a i + 1 + n i - 1 - ret
-                end
-            end
-            1 i+!
-        end
-        a n
-    end
-end
-
 # The cells the definition takes and leaves, as fx-analyse found them
 # (-1 taken: it did not find them; -1 left: it does not return).
 [* | entry:Entry] -> [*, cells:int | left:int]
@@ -1930,135 +1797,6 @@ end
 # word that uses jmp, or calls one whose effect is not known (a stack switch),
 # is not checked.
 
-# What it found of a definition: in fx-tab, before the stack effect check
-# uses it.
-struct RsRec
-    field known int         # it was computed
-    field net int           # its net effect in cells (-1000000000: not known,
-                            # -999999999: it does not return)
-    field busy int          # it is being followed
-    field note StrRec*      # a problem (0: none)
-    field needs int         # the caller's cells it reaches
-end
-
-[* | entry:Entry] -> [* | rec:RsRec]
-inline word rs-rec fx-rec as RsRec end
-
-# The return stack cells an :asm body pushes, moving r13 only by add or
-# sub of constants (-1000000000: not known), and the caller's cells its
-# [r13 + N] operands reach (one with a register index reaches as far as it
-# runs, which is not counted).
-[*, addr:ptr | n:int] -> [*, cells:any | need:any]
-word rs-asm-effect
-    0 0
-    let p left cells need in
-        while left 0 > do
-            0
-            let ln in
-                while ln left < and-if p ln + u8@ '\n' != end do 1 ln+! end
-                ln 511 min
-                let cn in
-                    cn for
-                        p cn r@ - + u8@ dup is? ['A'..'Z'] if 32 + end
-                        fx-line-buf cn r@ - + swap u8!
-                    end
-                    ln left < if 1 ln+! end
-                    ln p+! left ln - left!
-                    # (to its comment)
-                    0
-                    let k in
-                        while k cn < and-if fx-line-buf k + u8@ ';' != end do 1 k+! end
-                        k cn!
-                    end
-                    # (the cells its operands reach, before the line moves r13)
-                    0
-                    let m in
-                        while m 4 + cn <= do
-                            fx-line-buf m + 4 "[r13" s= if
-                                fx-line-buf m + 4 + cn m - 4 - fx-skip
-                                let o on in
-                                    on 0 > and-if o u8@ '+' == end if
-                                        o 1 + on 1 - fx-skip fx-num
-                                        let v ea en ok in
-                                            ok if
-                                                ea en fx-skip
-                                                let d dn in
-                                                    dn 0 > and-if d u8@ ']' == end v 0 >= and if
-                                                        v 8 / cells - 1 + dup need > if need! else drop end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    else
-                                        on 0 > and-if o u8@ ']' == end if
-                                            1 cells - dup need > if need! else drop end
-                                        end
-                                    end
-                                end
-                            end
-                            1 m+!
-                        end
-                    end
-                    fx-line-buf cn fx-skip
-                    let a an in
-                        0
-                        let ml in
-                            while ml an < and-if a ml + u8@ dup ' ' != swap '\t' != and end do 1 ml+! end
-                            a ml + an ml - fx-skip
-                            let b bn in
-                                bn 3 >= and-if b 3 "r13" s= end
-                                and-if bn 3 == or-if b 3 + u8@ is_alnum? not end end
-                                if
-                                    b 3 + bn 3 - fx-skip
-                                    let c cl in
-                                        cl 0 > and-if c u8@ ',' == end if
-                                            ml 3 == and-if a 3 "mov" s= a 3 "lea" s= or a 3 "pop" s= or end
-                                            ml 4 == and-if a 4 "xchg" s= end or
-                                            ml 4 >= and-if a 4 "cmov" s= end or
-                                            if -1000000000 0 ret end
-                                            ml 3 == and-if a 3 "add" s= a 3 "sub" s= or end if
-                                                c 1 + cl 1 - fx-skip fx-num
-                                                let v ea en ok in
-                                                    ok if
-                                                        ea en fx-skip
-                                                        let d dn in
-                                                            dn 0 ==
-                                                        end
-                                                        if
-                                                            v 8 % if -1000000000 0 ret end
-                                                            a u8@ 's' == if v 8 / cells+! else cells v 8 / - cells! end
-                                                            0 cells - dup need > if need! else drop end
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        cells need
-    end
-end
-
-# Its return stack effect (fx-rok and the rest): declared
-# (ct-def-set-rstack-effect), else the one above it.
-[* | entry:Entry] -> [*]
-word fx-rdecl
-    dup fx-read
-    1 + effect-of
-    dup if
-        dup SetEffect.ins@ swap SetEffect.outs@
-        let ri ro in
-            fx-rok 1 ! fx-rkn ri 0 >= ro 0 >= and ! fx-rin ri 0 max ! fx-rout ro 0 max ! fx-rbt 0 !
-        end
-    else drop end
-end
-
 # What the word does against what its R: effect (fx-rok and the rest) says:
 # a note (0: none).
 [*, net:int | need:int] -> [* | note:StrRec|0]
@@ -2097,14 +1835,6 @@ word rs-compare
             end
         end
     end
-end
-
-# A definition whose R: effect is `R: ?`.
-[* | entry:Entry] -> [* | bool]
-word rq-word?
-    dup Entry.kind@ 7 == if drop 0 ret end
-    dup Entry.flags@ 16 band or-if dup lw-rec Def.logged@ end
-    if fx-rdecl fx-rq @ else drop 0 end
 end
 
 # A compile-time built-in's return stack effect: >r, r>, r@, rdrop, rswap
@@ -2500,14 +2230,3 @@ word fx-report
         end
     end
 end
-
-# ---- The call-site checks ----------------------------------------------------
-# After the stack effect check: underflowing calls in the runtime words main
-# reaches (a string literal is two cells), from main's empty stack or the
-# inputs an effect lists, with each callee's effect from the stack built-ins,
-# a declared effect, the effect the check found from its code alone, or its
-# effect; and C functions given too few arguments.  A declared effect's
-# outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
-# ...", "[extern-type-check] warning: ...").
-
-var opt-noext                   # --no-extern-type-check, --fast-build

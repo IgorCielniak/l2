@@ -1,5 +1,264 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the tables, the words
-# and what is recorded of each.
+# Of l2s.sl, the compiler: the dictionary, what is recorded of each word and of what it
+# names, and the events of definitions and imports.
+
+table lw-tab 0x4000000
+table own-c 0x4000000           # of each file: 0 not known, 1 the stdlib's, 2 the program's; file-stdlib?'s: + 4 no, + 8 yes
+table edges 0x4000000           # (ImportEdge)
+var nedges                      # the imports (edges)
+
+# The built-in syscall's entry.
+var syscall-entry
+var warn-redef                  # -W redefine (-W all, --lint)
+
+# (the refs a definition had when it first used a compile-only word: the
+# ones before it stay when the definition becomes compile-only: the program
+# meets them first)
+var taint-nrefs
+
+# (the record of the immediate word that emitted the first compile-only
+# word a definition used, 0: none)
+var taint-via
+
+# (the record of the immediate word running (see emit-rec): the inputs
+# pushed while it runs, the text it emits, have it)
+var emit-src
+
+# (-W no-implicit-compile-only given: the warning, on by default, off)
+var ico-off
+
+# Its number in the dictionary.
+[* | entry:Entry] -> [* | i:int]
+inline word entry-no dict - Entry.size / end
+
+# Its record in the table of definitions.
+[* | entry:Entry] -> [* | rec:Def]
+word lw-rec entry-no Def.size * lw-tab + end
+
+# The absolute path is below a stdlib/ with stdlib.sl in it.
+[*, addr:ptr | n:int] -> [* | bool]
+word l2-stdlib?
+    let a n in
+        a n "/stdlib/" has-text? not if 0 ret end
+        # (the one of the install, else a copy)
+        1 incs entry dup Text.at@ swap Text.len@
+        let r rn in n rn > and-if a rn r rn s= end end
+        if 1 ret end
+        0
+        while dup 8 + n <= do
+            dup a + 8 "/stdlib/" s= if
+                pool-free @
+                let i c in
+                    a i 8 + pool-append "stdlib.sl" pool-append 0 pool-byte
+                    c 0 syscall.access 0 ==
+                    pool-free c !
+                    if 1 ret end
+                    i
+                end
+            end
+            1 +
+        end
+        drop 0
+    end
+end
+
+# The file (a files entry; 0: none, a built-in's) is in the stdlib's
+# directory (the second import directory, its real path) (the optimizer's
+# rules take only the stdlib's words for what they mean, see known-name).
+[* | file:File] -> [* | bool]
+word file-stdlib?
+    dup 0 == if drop 1 ret end
+    let f:File in
+        f files - File.size / own-c + u8@ 12 band let known in known if known 8 == ret end end
+        std-cache @ 0 == if
+            1 incs entry dup Text.at@ swap Text.len@ real-path-of
+            let a n in
+                ct-tb-n @
+                let s in
+                    a n tb-append n 0 > if '/' tb-byte end
+                    # (kept: not in compile-time memory, which an eval that fails gives back)
+                    ct-tb s + ct-tb-n @ s -
+                    let pa pn in
+                        StrRec.size pn + 1 + halloc
+                        dup pn StrRec.len! dup StrRec.size + pa pn memmove
+                        std-cache swap !
+                    end
+                    ct-tb-n s !
+                end
+            end
+        end
+        f.path@ f.path_len@ real-path-of
+        std-cache @ str-text
+        let a n sa sn in
+            sn 0 > n sn > and and-if a sn sa sn s= end
+            f files - File.size / own-c + let oc in oc over if 8 else 4 end oc u8@ bor u8! end
+        end
+    end
+end
+
+# One of the program's own (not in l2's stdlib: a directory of that name with
+# stdlib.sl in it).
+[* | file:File] -> [* | bool]
+word own-file?
+    let f:File in
+        f 0 == if 0 ret end
+        # (what is typed at the prompt is the program's own)
+        f.path@ u8@ '<' == if opt-repl @ 0 != ret end
+        f files - File.size / own-c +
+        let oc in
+            oc u8@ 3 band let known in known if known 2 == ret end end
+            f file-abs-path str-text l2-stdlib? if 1 else 2 end
+            oc over oc u8@ bor u8!
+            2 ==
+        end
+    end
+end
+
+# Its warnings are not told: one of the stdlib/ of the install, for a
+# program that is not below the install itself (in l2's repository all are told).
+[* | file:File|0] -> [* | bool]
+word quiet-file?
+    let f:File in
+        f 0 == if 0 ret end
+        0 incs entry dup Text.at@ swap Text.len@ f file-abs-path str-text
+        let r rn p n in
+            rn 0 == n rn <= or if 0 ret end
+            p rn r rn s= not if 0 ret end
+            p rn + n rn - "stdlib/" starts? not if 0 ret end
+            input-file file-abs-path str-text
+            let mp mn in
+                mn rn > if mp rn r rn s= not else 1 end
+            end
+        end
+    end
+end
+
+# The last definition is another file's (an import's): a suffix
+# modifier is not its.  (Not in the new bodies compile-time code gave: each
+# definition there has its own modifiers after it.)
+[*] -> [* | bool]
+word last-def-elsewhere?
+    bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
+    last-def @ dup 0 == if ret end
+    lw-rec Def.file@
+    dup file @ == if drop 0 ret end
+    # (at the prompt: the definition typed before this line)
+    dup 0 != file @ 0 != and if
+        dup dup File.path@ swap File.path_len@ "<repl>" s=
+        file @ dup File.path@ swap File.path_len@ "<repl>" s= and if drop 0 ret end
+    end
+    # (both of what an imported library's code put in the input: the file they
+    # were written in)
+    tok @ addr-place drop !=
+end
+
+# The definition's place in the table: the keyword before its
+# name (the token) and its file.
+[* | entry:Entry] -> [*]
+word lw-note
+    lw-rec
+    let r:Def in
+        0 r.at! file @ r.file! 0 r.logged! 0 r.intext! 0 r.shown!
+        ef-pend @ r.effect! 0 ef-pend!
+        file @ if
+            tok @ file @ File.start@ > tok @ file @ File.end@ < and
+            let intext in
+                # (the keyword: the token before the name, in a text the
+                # compiler made too, up to a NUL)
+                tok @ tok-line @ intext if file @ File.start@ else tok @ 256 - end
+                let p l st in
+                    while p st > and-if p 1 - u8@ dup c-space? swap 0 != and end do
+                        -1 p+! p u8@ '\n' == if -1 l+! end
+                    end
+                    while p st > and-if p 1 - u8@ dup c-space? not swap 0 != and end do -1 p+! end
+                    p r.at!
+                    intext if
+                        l r.line! 1 r.intext! p r.shown!
+                    elif sbo-decl dup if
+                        # (a body set: its declaration's, for its comment)
+                        dup addr-file
+                        let d f in
+                            f if
+                                d r.at! f r.file! f d file-line-of r.line! 1 r.intext! d r.shown!
+                            end
+                        end
+                    elif drop gen-at GenAt.at@ and-if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and end if
+                        gen-at GenAt.file@ r.file! gen-at GenAt.line@ r.line! gen-at GenAt.at@ r.shown!
+                        r pm-note-made
+                    else
+                        # (text compile-time code emitted: where its keyword's
+                        # text came from)
+                        p addr-place
+                        let pf pa in
+                            pf if
+                                pf r.file! pf pa file-line-of r.line! pa r.shown!
+                            end
+                        end
+                        r pm-note-made
+                    end
+                end
+            end
+        else
+            r pm-note-made
+        end
+    end
+end
+
+# Its ops are logged, and it is of a file of the program's
+# own, written there.
+[* | entry:Entry] -> [* | bool]
+word lint-own?
+    lw-rec
+    let r:Def in
+        r.logged@ and-if r.file@ own-file? r.shown@ 0 != and end
+    end
+end
+
+# The name of a word made by a macro is written in the program's own text,
+# an argument of the macro's (`defw made`), not in the text it emits.
+[* | entry:Entry] -> [* | bool]
+word lint-named-by-hand?
+    let e:Entry in
+        e.name@ addr-place
+        let pf pa in
+            pf and-if pf own-file? end not if 0 ret end
+            pa e.name_len@ e.name@ e.name_len@ s= not if 0 ret end
+            # (after the keyword of the emitted text: the macro's own name)
+            e lw-rec Def.shown@
+            while dup u8@ c-space? not do 1 + end
+            while dup u8@ c-space? do 1 + end
+            pa !=
+        end
+    end
+end
+
+# w_ and the name, as put-name writes it, at dst.
+[*, addr:ptr, n:int | dst:ptr] -> [* | n:int]
+word mangle-at
+    let a n d in
+        d 'w' u8! d 1 + '_' u8!
+        n 0 == if d 2 + 'a' u8! 3 ret end
+        2
+        let k in
+            a u8@ is? ['0'..'9'] if d k + '_' u8! 1 k+! end
+            0
+            let i in
+                while i n < do
+                    a i + u8@
+                    dup is_alnum? over '_' == or if
+                        d k + swap u8! 1 k+!
+                    else
+                        d k + '_' u8!
+                        dup 4 shr hex_char d k + 1 + swap u8!
+                        15 band hex_char d k + 2 + swap u8!
+                        3 k+!
+                    end
+                    1 i+!
+                end
+            end
+            k
+        end
+    end
+end
 
 # ---- Tables ----------------------------------------------------------------
 
@@ -147,70 +406,6 @@ word call-add
         n c.name_len!
     end
     ncalls ncalls @ 1 + !
-end
-
-table osa-rows 0x4000000
-# The optimal-string-alignment distance of the
-# two (a swap of neighbours counts 1), limit + 1 once it is known to be
-# more.
-[*, a:ptr, n:int, b:ptr, m:int | limit:int] -> [* | distance:any]
-word osa
-    let a n b m lim in
-        n m - dup 0 < if 0 swap - end lim > if
-            lim 1 + ret
-        end
-        osa-rows osa-rows 0x8000 + osa-rows 0x10000 + -1
-        let p2 p cr res in
-            m 1 + for
-                m 1 + r@ -
-                let j in
-                    p j 8 * + j !
-                end
-            end
-            1
-            let i in
-                while i n <= res 0 < and do
-                    cr i !
-                    i
-                    let best in
-                        1
-                        let j in
-                            while j m <= do
-                                a i + 1 - u8@ b j + 1 - u8@ == if 0 else 1 end
-                                let cost in
-                                    p j 8 * + @ 1 +
-                                    cr j 1 - 8 * + @ 1 + min
-                                    p j 1 - 8 * + @ cost + min
-                                    i 1 > j 1 > and if
-                                        a i + 1 - u8@ b j + 2 - u8@ ==
-                                        a i + 2 - u8@ b j + 1 - u8@ == and if
-                                            p2 j 2 - 8 * + @ 1 + min
-                                        end
-                                    end
-                                    dup cr j 8 * + swap !
-                                    best min best!
-                                end
-                                1 j+!
-                            end
-                        end
-                        best lim > if
-                            lim 1 + res!
-                        end
-                    end
-                    p2 p cr
-                    let t0 t1 t2 in
-                        t1 p2! t2 p! t0 cr!
-                    end
-                    1 i+!
-                end
-            end
-            res 0 < if
-                p m 8 * + @
-            else
-                res
-            end
-        end
-    end
 end
 
 # "did you mean 'NAME'?", of the runtime word closest to the
@@ -906,8 +1101,6 @@ struct ArgPlace
     field how int           # see put-extern-call
 end
 
-var bk-mask                     # the hash chains of the dictionary in use, less 1
-
 # The address of the name's hash chain.
 [*, addr:ptr:rsi | n:int:rcx] -> [* | chain:any:rax]
 :asm bucket {
@@ -1219,53 +1412,8 @@ word publish
     end
 end
 
-var opt-nopass                  # the optimization passes turned off
 var ltok-depth                  # the expansions the last token read came from (mdepth's)
                                 # (1 loop-unroll, 2 peephole, 4 constant-fold)
-
-# A path made absolute (the working directory before it)
-# and without its . and .. parts, as realpath gives it (links not followed).
-[*, addr:ptr | n:int] -> [* | str:StrRec]
-word abs-path-str
-    Text.size ct-alloc
-    let a n r:Text in
-        a r.at! n r.len!
-        # (a File's first two fields)
-        r as File file-abs-path
-    end
-end
-
-# An absolute path without its . and .. parts and doubled /.
-[* | str:StrRec] -> [* | str:StrRec]
-word norm-path
-    str-text ct-tb-n @
-    let a n s in
-        0
-        let i in
-            while i n < do
-                # (a part: from i to the next /)
-                while i n < and-if a i + u8@ '/' == end do 1 i+! end
-                i
-                while i n < and-if a i + u8@ '/' != end do 1 i+! end
-                i over -
-                let ps pn in
-                    pn 0 == a ps + pn "." s= or if
-                    elif a ps + pn ".." s= if
-                        # (back to the / before the last part)
-                        while ct-tb-n @ s > and-if ct-tb ct-tb-n @ + 1 - u8@ '/' != end do
-                            ct-tb-n ct-tb-n @ 1 - !
-                        end
-                        ct-tb-n @ s > if ct-tb-n ct-tb-n @ 1 - ! end
-                    else
-                        '/' tb-byte a ps + pn tb-append
-                    end
-                end
-            end
-        end
-        ct-tb-n @ s == if '/' tb-byte end
-        s tb-take
-    end
-end
 
 # An optimization pass's event.
 [*, name-addr:ptr, name-n:int, pass-addr:ptr | pass-n:int] -> [*]
@@ -2399,5 +2547,27 @@ word rename-labels-from
                 end
             end
         end
+    end
+end
+
+# What the compiler knows the definition as: the name of a word of the library's, its own there,
+# or the one it is marked `known-as` ("": it is not known).
+[* | entry:Entry] -> [*, a:ptr | n:int]
+word known-name
+    dup lw-rec let e:Entry r:Def in
+        r.known_as@ if r.known_as@ str-text
+        elif r.file@ file-stdlib? if e.name@ e.name_len@
+        else 0 0 end
+    end
+end
+
+# The word an op calls, as known-name has it (its own name where it is not known).
+[* | op:LogOp] -> [*, a:ptr | n:int]
+word op-known
+    let o:LogOp in
+        known-marks @ if
+            o.a@ o.n@ find-name let e:Entry in e and-if e lw-rec Def.known_as@ end if e known-name ret end end
+        end
+        o.a@ o.n@
     end
 end

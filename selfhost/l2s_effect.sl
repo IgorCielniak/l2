@@ -1608,3 +1608,948 @@ end
 # "2 cells".
 [* | n:int] -> [*]
 word ef-tb-cells dup tb-dec 1 == if " cell" else " cells" end tb-append end
+
+# ---- Effects read from their text (the last one kept) ----------------------------
+
+var fx-ok                       # an effect was read (fx-read): the outputs'
+var fx-out                      # count (-1: varying), the tags of the inputs' top
+var fx-in                       # (the inputs' count)
+var fx-ina                      # and of the outputs' (address, length; 0 0: none)
+var fx-inn
+var fx-outa
+var fx-outn
+
+# The side of an effect ([...]) counted: -1 varying (a ...),
+# else its items (separated by , or |, other than *), one of a kind of
+# more cells (s:str) counted as those.
+[*, addr:ptr | n:int] -> [* | count:int]
+word fx-count
+    let a n in
+        0
+        let i in
+            while i 2 + n < do
+                a i + u8@ '.' == and-if a i + 3 "..." s= end if -1 ret end
+                1 i+!
+            end
+        end
+        0 0
+        let k st in
+            0
+            let i in
+                while i n <= do
+                    i n == or-if a i + u8@ is? [',' | '|'] end if
+                        a st + i st - fx-trim
+                        let ta tn in
+                            tn 0 > and-if tn 1 == and-if ta u8@ '*' == end not end if
+                                ta tn kd-item-cells k+!
+                            end
+                        end
+                        i 1 + st!
+                    end
+                    1 i+!
+                end
+            end
+            k
+        end
+    end
+end
+
+# Without the white space around it.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-trim
+    let a n in
+        while n 0 > and-if a u8@ c-space? end do 1 a+! -1 n+! end
+        while n 0 > and-if a n + 1 - u8@ c-space? end do -1 n+! end
+        a n
+    end
+end
+
+# An item without its mark: `own NAME` (the word that calls has to free it, or gives
+# it away), `tmp NAME` (a later call overwrites it).  An item that is only named so
+# has none.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-bare
+    let a n in
+        n 4 > if a 4 "own " s= a 4 "tmp " s= or if 4 a+! -4 n+! end end
+        a n fx-trim
+    end
+end
+
+global fx-txa       # the text of the effect fx-read found
+global fx-txn
+
+# The outputs, with the alternatives after the effect (`|| [...]`, from
+# at on): -1 (varying) when one leaves another number of values.
+[*, addr:ptr, n:int, at:int | out:int] -> [* | out:int]
+word fx-alts
+    let a n r out in
+        1 0
+        let go e in
+            while go do
+                0 go!
+                while r n < and-if a r + u8@ c-space? end do 1 r+! end
+                n r - 2 >= and-if a r + 2 "||" s= end if
+                    2 r+!
+                    while r n < and-if a r + u8@ c-space? end do 1 r+! end
+                    r n < and-if a r + u8@ '[' == end if
+                        r 1 + e!
+                        while e n < and-if a e + u8@ ']' != end do 1 e+! end
+                        e n < if
+                            a r + 1 + e r - 1 - fx-count out != if -1 out! end
+                            e 1 + r!
+                            1 go!
+                        end
+                    end
+                end
+            end
+        end
+        out
+    end
+end
+
+# Past the `|| [...]` alternatives from at on.
+[*, addr:ptr, n:int | at:int] -> [* | at:int]
+word fx-alts-end
+    let a n r in
+        begin
+            r
+            let q in
+                while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                n q - 2 >= and-if a q + 2 "||" s= end not if r ret end
+                2 q+!
+                while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                q n < and-if a q + u8@ '[' == end not if r ret end
+                q 1 +
+                let e in
+                    while e n < and-if a e + u8@ ']' != end do 1 e+! end
+                    e n >= if r ret end
+                    e 1 + r!
+                end
+            end
+        again
+    end
+end
+
+# The name of a side's top item, without its :type ([* | n:int] gives n;
+# 0 0: none).
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-topname
+    let a n in
+        0 0 0
+        let ta tn st in
+            0
+            let i in
+                while i n <= do
+                    i n == or-if a i + u8@ is? [',' | '|'] end if
+                        a st + i st - fx-trim
+                        let xa xn in
+                            xn 0 > and-if xn 1 == and-if xa u8@ '*' == end not end if
+                                xa ta! xn tn!
+                            end
+                        end
+                        i 1 + st!
+                    end
+                    1 i+!
+                end
+            end
+            tn 0 == if 0 0 ret end
+            0
+            let i in
+                while i tn < and-if ta i + u8@ ':' != end do 1 i+! end
+                ta i fx-trim fx-bare
+            end
+        end
+    end
+end
+
+# It has a `...`.
+[*, addr:ptr | n:int] -> [* | bool]
+word fx-dots?
+    let a n in
+        0
+        let i in
+            while i 2 + n < do
+                a i + u8@ '.' == and-if a i + 3 "..." s= end if 1 ret end
+                1 i+!
+            end
+        end
+        0
+    end
+end
+
+# A side counted by the data stack's top input ([*, n ... | x], n that
+# input's name, in fx-tna): its items other than `n ...`, else -1.
+[*, addr:ptr | n:int] -> [* | fixed:any]
+word fx-byname
+    let a n in
+        0 0 0 0
+        let k c st bad in
+            0
+            let i in
+                while i n <= do
+                    i n == or-if a i + u8@ is? [',' | '|'] end if
+                        a st + i st - fx-trim
+                        let xa xn in
+                            xn 0 > and-if xn 1 == and-if xa u8@ '*' == end not end if
+                                xn 3 >= and-if xa xn + 3 - 3 "..." s= end if
+                                    xa xn 3 - fx-trim
+                                    let ya yn in
+                                        yn 0 > yn fx-tnn @ == and and-if ya yn fx-tna @ fx-tnn @ s= end if
+                                            1 c+!
+                                        else
+                                            1 bad!
+                                        end
+                                    end
+                                else
+                                    xa xn fx-dots? if 1 bad! else 1 k+! end
+                                end
+                            end
+                        end
+                        i 1 + st!
+                    end
+                    1 i+!
+                end
+            end
+            bad c 1 != or if -1 else k end
+        end
+    end
+end
+
+# The return stack's effect, `R: [ins] -> [outs]` (with `|| [outs]`
+# alternatives), from at on: fx-rok and the rest set when there is one.
+[*, addr:ptr, n:int | at:int] -> [*]
+word fx-rclause
+    let a n r in
+        while r n < and-if a r + u8@ c-space? end do 1 r+! end
+        n r - 2 >= and-if a r + 2 "R:" s= end not if ret end
+        2 r+!
+        while r n < and-if a r + u8@ c-space? end do 1 r+! end
+        # (`R: ?`: not known, and the paths of its callers not checked past
+        # a call of it)
+        r n < and-if a r + u8@ '?' == end if
+            fx-rok 1 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rq 1 !
+            ret
+        end
+        r n < and-if a r + u8@ '[' == end not if ret end
+        r 1 +
+        let j in
+            while j n < and-if a j + u8@ ']' != end do 1 j+! end
+            j n >= if ret end
+            j 1 +
+            let q in
+                while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                n q - 2 >= and-if a q + 2 "->" s= end not if ret end
+                2 q+!
+                while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                q n < and-if a q + u8@ '[' == end not if ret end
+                q 1 +
+                let k in
+                    while k n < and-if a k + u8@ ']' != end do 1 k+! end
+                    k n >= if ret end
+                    a r + 1 + j r - 1 - fx-count
+                    a q + 1 + k q - 1 - fx-count
+                    let ri ro in
+                        a n k 1 + ro fx-alts ro!
+                        fx-rok 1 !
+                        fx-rkn ri 0 >= ro 0 >= and !
+                        fx-rin ri 0 max !
+                        fx-rout ro 0 max !
+                        ri 0 < ro 0 < and if
+                            a r + 1 + j r - 1 - fx-byname
+                            a q + 1 + k q - 1 - fx-byname
+                            let bi bo in
+                                bi 0 >= bo 0 >= and if fx-rbt 1 ! fx-rin bi ! fx-rout bo ! end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The line's comment (after its first #) documents an effect, the
+# inputs and outputs in brackets, an arrow between them
+# (fx-ok and the rest set).
+[*, addr:ptr | n:int] -> [* | bool]
+word fx-line
+    let a n in
+        0
+        let i in
+            while i n < and-if a i + u8@ '#' != end do 1 i+! end
+            i n == if 0 ret end
+            a n i 1 + fx-line-from
+        end
+    end
+end
+
+# The effect in the text from i on (fx-line's, after the comment's #; an
+# :asm word's declaration of its operands).
+[*, addr:ptr, n:int | i:int] -> [* | bool]
+word fx-line-from
+    let a n i in
+            while i n < do
+                a i + u8@ '[' == if
+                    i 1 +
+                    let j in
+                        while j n < and-if a j + u8@ ']' != end do 1 j+! end
+                        j n == if 0 ret end
+                        j 1 +
+                        let q in
+                            while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                            n q - 2 >= and-if a q + 2 "->" s= end if
+                                2 q+!
+                                while q n < and-if a q + u8@ c-space? end do 1 q+! end
+                                q n < and-if a q + u8@ '[' == end if
+                                    q 1 +
+                                    let k in
+                                        while k n < and-if a k + u8@ ']' != end do 1 k+! end
+                                        k n < if
+                                            fx-ok 1 ! fx-txa a i + ! fx-txn k 1 + i - !
+                                            a i + 1 + j i - 1 - fx-count fx-in swap !
+                                            a q + 1 + k q - 1 - fx-count fx-out swap !
+                                            a n k 1 + fx-out @ fx-alts fx-out swap !
+                                            a i + 1 + j i - 1 - fx-topname fx-tnn swap ! fx-tna swap !
+                                            a n a n k 1 + fx-alts-end fx-rclause
+                                            fx-ina a i + 1 + ! fx-inn j i - 1 - !
+                                            fx-outa a q + 1 + ! fx-outn k q - 1 - !
+                                            1 ret
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                1 i+!
+            end
+            0
+    end
+end
+
+# A line of definition modifiers (inline, preserve,
+# runtime, priority N), which may sit between a comment and its definition.
+[*, addr:ptr | n:int] -> [* | bool]
+word fx-modifiers?
+    md-n @ if over over md-line? if 2drop 1 ret end end
+    let a n in
+        0 0
+        let i items in
+            while i n < and-if a i + u8@ c-space? end do 1 i+! end
+            while i n < do
+                0
+                let m in
+                    n i - 6 >= and-if a i + 6 "inline" s= end if 6 i+! 1 m! end
+                    m not if n i - 8 >= and-if a i + 8 "preserve" s= end if 8 i+! 1 m! end end
+                    m not if n i - 7 >= and-if a i + 7 "runtime" s= end if 7 i+! 1 m! end end
+                    m not if n i - 8 >= and-if a i + 8 "priority" s= end if
+                        i 8 +
+                        let j in
+                            j n >= if 0 ret end
+                            a j + u8@ c-space? not if 0 ret end
+                            while j n < and-if a j + u8@ c-space? end do 1 j+! end
+                            j n < and-if a j + u8@ '-' == end if 1 j+! end
+                            j n >= if 0 ret end
+                            a j + u8@ digit-value 10 < not if 0 ret end
+                            while j n < and-if a j + u8@ digit-value 10 < end do 1 j+! end
+                            j i! 1 m!
+                        end
+                    end end
+                    m not if 0 ret end
+                    1 items+!
+                    while i n < and-if a i + u8@ c-space? end do 1 i+! end
+                end
+            end
+            items 0 >
+        end
+    end
+end
+
+# Where a comment starts on a definition's own line, from its keyword on:
+# the first '#' outside a string or character literal (as the lexer reads
+# them: to the next unescaped quote), else end (a literal still open at
+# the line's end, or none).
+[*, from:ptr | end:ptr] -> [* | at:ptr]
+word fx-line-comment
+    let p e in
+        while p e < do
+            p u8@
+            let c in
+                c '#' == if p ret end
+                c is? ['"' | '\''] if
+                    1 p+!
+                    while p e < and-if p u8@ c != end do
+                        p u8@ '\\' == p 1 + e < and if 1 p+! end
+                        1 p+!
+                    end
+                    p e >= if e ret end
+                end
+            end
+            1 p+!
+        end
+        e
+    end
+end
+
+const FX_MEMO 8192
+global fx-of            # the definition whose paths are followed (0: none)
+global fx-memo          # the records (0: none kept, as for libl2, whose texts come and go)
+
+[* | entry:Entry] -> [* | rec:FxMemo]
+inline word fx-memo-rec entry-no FX_MEMO 1 - band FxMemo.size * fx-memo @ + end
+
+[* | entry:Entry] -> [*, keyword:ptr, file:File, place:int, name:ptr, operands:ptr, kinds:any, modifiers:any | units:any]
+word fx-memo-key
+    let e:Entry in
+        e lw-rec let r:Def in r.at@ r.file@ r.intext@ end
+        e.name@
+        e ad-rec dup if AsmDecl.decl@ end
+        kd-n @ md-n @ ns-nunits @
+    end
+end
+
+# The definition is made anew.
+[* | entry:Entry] -> [*]
+word fx-forget
+    fx-memo @ if fx-memo-rec 0 FxMemo.entry! else drop end
+end
+
+# The cells fx-read sets, kept and put back.
+[* | rec:FxMemo] -> [*]
+word fx-save
+    let m:FxMemo in
+        fx-ok @ m.ok! fx-in @ m.in! fx-out @ m.out!
+        fx-ina @ m.ina! fx-inn @ m.inn! fx-outa @ m.outa! fx-outn @ m.outn!
+        fx-rok @ m.rok! fx-rkn @ m.rkn! fx-rin @ m.rin! fx-rout @ m.rout!
+        fx-rbt @ m.rbt! fx-rq @ m.rq!
+        fx-tna @ m.tna! fx-tnn @ m.tnn! fx-txa @ m.txa! fx-txn @ m.txn!
+    end
+end
+
+[* | rec:FxMemo] -> [*]
+word fx-load
+    let m:FxMemo in
+        fx-ok m.ok@ ! fx-in m.in@ ! fx-out m.out@ !
+        fx-ina m.ina@ ! fx-inn m.inn@ ! fx-outa m.outa@ ! fx-outn m.outn@ !
+        fx-rok m.rok@ ! fx-rkn m.rkn@ ! fx-rin m.rin@ ! fx-rout m.rout@ !
+        fx-rbt m.rbt@ ! fx-rq m.rq@ !
+        fx-tna m.tna@ ! fx-tnn m.tnn@ ! fx-txa m.txa@ ! fx-txn m.txn@ !
+    end
+end
+
+# The effect of the definition (fx-read-anew), kept for the next time.
+[* | entry:Entry] -> [*]
+word fx-read
+    dup lw-rec Def.effect@ ef-ready
+    dup if Effect.same@ end
+    dup if
+        over ad-rec ks-n @ bor if drop else
+            EffectText.cells@ fx-load lw-rec Def.file@ kd-file! ret
+        end
+    else drop end
+    fx-memo @ 0 == if fx-read-anew ret end
+    dup fx-memo-key 8 pick fx-memo-rec
+    let e k f p n d kn mn un m:FxMemo in
+        m.entry@ e == if
+            m.at@ k == m.file@ f == and m.intext@ p == and m.name@ n == and
+            m.decl@ d == and m.nkinds@ kn == and m.nmods@ mn == and m.nunits@ un == and if
+                m fx-load
+                kd-file m.kfile@ !
+                ret
+            end
+        end
+        e fx-read-anew
+        e m.entry! k m.at! f m.file! p m.intext! n m.name! d m.decl! kn m.nkinds! mn m.nmods! un m.nunits!
+        m fx-save
+        kd-file @ m.kfile!
+    end
+end
+
+# The effect of the definition, on the line above it (fx-ok 0: none).
+# An :asm word that declares its operands has the declaration's (its
+# registers no :type), its return stack's effect the one above it unless the
+# declaration has one.
+[* | entry:Entry] -> [*]
+word fx-read-anew
+    ks-n @ if dup ks-read if drop ret end end
+    dup lw-rec Def.effect@ if dup ef-read else fx-clear end
+    ad-rec dup 0 == if drop ret end
+    AsmDecl.decl@ str-text
+    let a n in
+        a n "R:" has-text? if
+            fx-clear
+            a n 0 fx-line-from drop
+        else
+            fx-rok @ fx-rkn @ fx-rin @ fx-rout @ fx-rbt @ fx-rq @
+            fx-clear
+            a n 0 fx-line-from drop
+            fx-rq swap ! fx-rbt swap ! fx-rout swap ! fx-rin swap ! fx-rkn swap ! fx-rok swap !
+        end
+    end
+    fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+end
+
+# No effect read.
+[*] -> [*]
+word fx-clear
+    fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+    fx-rok 0 ! fx-rkn 0 ! fx-rin 0 ! fx-rout 0 ! fx-rbt 0 ! fx-rq 0 !
+end
+
+# An effect in the old place, a comment above the word or on its line. It is not
+# read; the warning about the missing effect says how it gets above the word.
+[* | rec:Def] -> [* | bool]
+word fx-old?
+    let r:Def in
+        r.at@ 0 == r.intext@ 0 == or if 0 ret end
+        r.file@ File.start@ r.at@ dup
+        let st kw ls in
+            kw
+            let le in
+                while le u8@ '\n' != and-if le u8@ 0 != end do 1 le+! end
+                kw le fx-line-comment le over - fx-line if 1 ret end
+            end
+            while ls st > and-if ls 1 - u8@ '\n' != end do -1 ls+! end
+            while ls st > do
+                ls 1 - dup
+                let pe ps in
+                    while ps st > and-if ps 1 - u8@ '\n' != end do -1 ps+! end
+                    ps pe trim-span over -
+                    let a n in
+                        n 0 > and-if a u8@ '#' == end if a n fx-line if 1 ret end
+                        elif a n fx-modifiers? not if 0 ret end
+                    end
+                    ps ls!
+                end
+            end
+            0
+        end
+    end
+end
+
+# An item without the register an :asm word names for it, `p:ptr:rax`.
+[*, item:ptr | n:int] -> [*, item:ptr | n:int]
+word mz-no-register
+    let a n in
+        n while dup 0 > and-if a over + 1 - u8@ ':' != end do 1 - end
+        let k in k 1 > if a k + n k - ad-reg -1 != if k 1 - n! end end end
+        a n
+    end
+end
+
+# The item of an effect's side that the cell is in, without its mark (0 0: none).
+[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr|0 | n:int]
+word mz-item
+    0 0 let a n want st at in
+        n 1 + for i in
+            i n == or-if a i + u8@ dup ',' == swap '|' == or end if
+                a st + i st - fx-trim let xa xn in
+                    i 1 + st!
+                    xn 0 > xa xn "*" s= not and if
+                        xa xn fx-bare kd-item-cells at+!
+                        at want > if xa xn fx-bare mz-no-register ret end
+                    end
+                end
+            end
+        end
+        0 0
+    end
+end
+
+# Its name, without the kind.
+[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr | n:int]
+word mz-item-name mz-item 2dup ':' index_of_byte dup 0 < if drop else nip end end
+
+# ---- The effect declared for a word ---------------------------------------------
+
+table fx-tab 0x4000000          # of each definition (FxRec)
+
+[* | entry:Entry] -> [* | rec:FxRec]
+word fx-rec entry-no FxRec.size * fx-tab + end
+
+# Its effect (fd-*), the one above it and a declared one.
+[* | entry:Entry] -> [*]
+word fx-decl
+    dup fx-read
+    fd-c fx-ok @ ! fd-hi fx-ok @ and-if fx-in @ 0 >= end ! fd-ho fx-ok @ and-if fx-out @ 0 >= end !
+    fd-in fd-hi @ if fx-in @ else 0 end ! fd-out fd-ho @ if fx-out @ else 0 end ! fd-x 0 !
+    effect-of
+    let r:SetEffect in
+        r if
+            fd-hi r.ins@ 0 >= ! fd-ho r.outs@ 0 >= !
+            fd-in r.ins@ 0 max ! fd-out r.outs@ 0 max !
+            fd-x fd-hi @ fd-ho @ and !
+        end
+    end
+end
+
+# Its declared effect, none when it
+# does not give both sides.
+[* | entry:Entry] -> [*, kind:int, net:any | needs:any]
+word fx-declared
+    fx-decl
+    fd-hi @ fd-ho @ and if 1 fd-out @ fd-in @ - fd-in @ else 0 0 -1 end
+end
+
+var fd-c                        # a definition's effect: one above it, inputs and
+var fd-hi                       # outputs given, their counts, declared
+var fd-ho                       # (ct-def-set-effect)
+var fd-in
+var fd-out
+var fd-x
+
+# The definition of a name, 0 when none.
+[*, addr:ptr | n:int] -> [* | e:Entry]
+word fx-entry find-name end
+
+# An immediate or compile-only word (not one made so by what it calls).
+[* | entry:Entry] -> [* | bool]
+word ct-def?
+    Entry.flags@
+    dup 1 band 0 != swap dup 4 band 0 != swap 0x8000000 band 0 == and or
+end
+
+# The name of a compile-time built-in that does not return, one the
+# compile-time reference documents as aborting or raising.
+[*, addr:ptr | n:int] -> [* | bool]
+word ct-noret-name?
+    let a n in
+        n 3 > if a 2 + u8@ '-' != else 1 end if 0 ret end
+        a n "ct-parser-error" s= a n "ct-parser-error-at" s= or
+        a n "ct-diagnostic-raise" s= or a n "ct-modifier-error" s= or
+    end
+end
+
+# A word that does not return: a compile-time built-in that does not, or
+# one marked noreturn.
+[*, addr:ptr | n:int] -> [* | bool]
+word fx-noret?
+    let a n in
+        a n find-name dup if Entry.flags@ 0x800000000 band 0 != ret end drop
+        a n ct-noret-name?
+    end
+end
+
+# A word after which a path does not go on (one marked noreturn, a
+# compile-time built-in that does not return).
+[*, addr:ptr | n:int] -> [* | bool]
+word exit-word? fx-noret? end
+
+# A decimal number (strtol's: its digits).
+[*, addr:ptr | n:int] -> [*, value:int, addr:ptr, n:int | ok:bool]
+word fx-num
+    let a n in
+        n 0 == if 0 a n 0 ret end
+        a u8@ digit-value 10 < not if 0 a n 0 ret end
+        0
+        let v in
+            while n 0 > and-if a u8@ digit-value 10 < end do
+                v 10 * a u8@ '0' - + v! 1 a+! -1 n+!
+            end
+            v a n 1
+        end
+    end
+end
+
+# The text starts with the word (not
+# followed by a letter, digit or _).
+[*, addr:ptr, n:int, word-addr:ptr | word-n:int] -> [* | bool]
+word fx-word-at?
+    let a n ca cn in
+        n cn < if 0 ret end
+        a cn ca cn s= not if 0 ret end
+        n cn == if 1 ret end
+        a cn + u8@ dup is_alnum? swap '_' == or not
+    end
+end
+
+# Past the white space.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-skip
+    let a n in
+        while n 0 > and-if a u8@ c-space? end do 1 a+! -1 n+! end
+        a n
+    end
+end
+
+# A definition's name as its source writes it: a private name without the
+# file's prefix (FILE.sl:), and the word that takes the error for `?ret` and `?fail` by those.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-source-name
+    2dup "_err_dup" s= if 2drop "?ret or ?fail" ret end
+    0
+    let a n i in
+        while i n < do
+            a i + u8@ ':' == if
+                i 3 >= and-if a i + 3 - 3 ".sl" s= end if
+                    a i + 1 + n i - 1 - ret
+                end
+            end
+            1 i+!
+        end
+        a n
+    end
+end
+
+# An op's text: unquote-begin (1), unquote-end (2), else 0.
+[*, addr:ptr | n:int] -> [* | kind:int]
+word unquote-mark
+    let a n in
+        n 1 > and-if a u8@ 1 == end not if 0 ret end
+        a 1 + n 1 - "unquote-begin" s= if 1 ret end
+        a 1 + n 1 - "unquote-end" s= if 2 ret end
+        0
+    end
+end
+
+# What it found of a definition: in fx-tab, before the stack effect check
+# uses it.
+struct RsRec
+    field known int         # it was computed
+    field net int           # its net effect in cells (-1000000000: not known,
+                            # -999999999: it does not return)
+    field busy int          # it is being followed
+    field note StrRec*      # a problem (0: none)
+    field needs int         # the caller's cells it reaches
+end
+
+[* | entry:Entry] -> [* | rec:RsRec]
+inline word rs-rec fx-rec as RsRec end
+
+# The return stack cells an :asm body pushes, moving r13 only by add or
+# sub of constants (-1000000000: not known), and the caller's cells its
+# [r13 + N] operands reach (one with a register index reaches as far as it
+# runs, which is not counted).
+[*, addr:ptr | n:int] -> [*, cells:any | need:any]
+word rs-asm-effect
+    0 0
+    let p left cells need in
+        while left 0 > do
+            0
+            let ln in
+                while ln left < and-if p ln + u8@ '\n' != end do 1 ln+! end
+                ln 511 min
+                let cn in
+                    cn for
+                        p cn r@ - + u8@ dup is? ['A'..'Z'] if 32 + end
+                        fx-line-buf cn r@ - + swap u8!
+                    end
+                    ln left < if 1 ln+! end
+                    ln p+! left ln - left!
+                    # (to its comment)
+                    0
+                    let k in
+                        while k cn < and-if fx-line-buf k + u8@ ';' != end do 1 k+! end
+                        k cn!
+                    end
+                    # (the cells its operands reach, before the line moves r13)
+                    0
+                    let m in
+                        while m 4 + cn <= do
+                            fx-line-buf m + 4 "[r13" s= if
+                                fx-line-buf m + 4 + cn m - 4 - fx-skip
+                                let o on in
+                                    on 0 > and-if o u8@ '+' == end if
+                                        o 1 + on 1 - fx-skip fx-num
+                                        let v ea en ok in
+                                            ok if
+                                                ea en fx-skip
+                                                let d dn in
+                                                    dn 0 > and-if d u8@ ']' == end v 0 >= and if
+                                                        v 8 / cells - 1 + dup need > if need! else drop end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    else
+                                        on 0 > and-if o u8@ ']' == end if
+                                            1 cells - dup need > if need! else drop end
+                                        end
+                                    end
+                                end
+                            end
+                            1 m+!
+                        end
+                    end
+                    fx-line-buf cn fx-skip
+                    let a an in
+                        0
+                        let ml in
+                            while ml an < and-if a ml + u8@ dup ' ' != swap '\t' != and end do 1 ml+! end
+                            a ml + an ml - fx-skip
+                            let b bn in
+                                bn 3 >= and-if b 3 "r13" s= end
+                                and-if bn 3 == or-if b 3 + u8@ is_alnum? not end end
+                                if
+                                    b 3 + bn 3 - fx-skip
+                                    let c cl in
+                                        cl 0 > and-if c u8@ ',' == end if
+                                            ml 3 == and-if a 3 "mov" s= a 3 "lea" s= or a 3 "pop" s= or end
+                                            ml 4 == and-if a 4 "xchg" s= end or
+                                            ml 4 >= and-if a 4 "cmov" s= end or
+                                            if -1000000000 0 ret end
+                                            ml 3 == and-if a 3 "add" s= a 3 "sub" s= or end if
+                                                c 1 + cl 1 - fx-skip fx-num
+                                                let v ea en ok in
+                                                    ok if
+                                                        ea en fx-skip
+                                                        let d dn in
+                                                            dn 0 ==
+                                                        end
+                                                        if
+                                                            v 8 % if -1000000000 0 ret end
+                                                            a u8@ 's' == if v 8 / cells+! else cells v 8 / - cells! end
+                                                            0 cells - dup need > if need! else drop end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        cells need
+    end
+end
+
+# Its return stack effect (fx-rok and the rest): declared
+# (ct-def-set-rstack-effect), else the one above it.
+[* | entry:Entry] -> [*]
+word fx-rdecl
+    dup fx-read
+    1 + effect-of
+    dup if
+        dup SetEffect.ins@ swap SetEffect.outs@
+        let ri ro in
+            fx-rok 1 ! fx-rkn ri 0 >= ro 0 >= and ! fx-rin ri 0 max ! fx-rout ro 0 max ! fx-rbt 0 !
+        end
+    else drop end
+end
+
+# A definition whose R: effect is `R: ?`.
+[* | entry:Entry] -> [* | bool]
+word rq-word?
+    dup Entry.kind@ 7 == if drop 0 ret end
+    dup Entry.flags@ 16 band or-if dup lw-rec Def.logged@ end
+    if fx-rdecl fx-rq @ else drop 0 end
+end
+
+# A stack built-in's effect.
+[*, addr:ptr | n:int] -> [*, in:int, out:int | bool]
+word builtin-effect
+    let a n in
+        a n "dup" s= if 1 2 1 ret end a n "drop" s= if 1 0 1 ret end
+        a n "swap" s= if 2 2 1 ret end a n "over" s= if 2 3 1 ret end
+        a n "rot" s= if 3 3 1 ret end a n "nip" s= if 2 1 1 ret end
+        a n "tuck" s= if 2 3 1 ret end
+        a n "not" s= a n "neg" s= or a n "@" s= or a n "@8" s= or
+        a n "@16" s= or a n "@32" s= or if 1 1 1 ret end
+        a n "!" s= a n "!8" s= or a n "!16" s= or a n "!32" s= or if 2 0 1 ret end
+        a n "+" s= a n "-" s= or a n "*" s= or a n "/" s= or a n "mod" s= or
+        a n "=" s= or a n "!=" s= or a n "<" s= or a n ">" s= or a n "<=" s= or
+        a n ">=" s= or a n "and" s= or a n "or" s= or a n "xor" s= or
+        a n "shl" s= or a n "shr" s= or if 2 1 1 ret end
+        0 0 0
+    end
+end
+
+# An extern given a C declaration (NAME(...)).
+[* | entry:Entry] -> [* | bool]
+word extern-c?
+    lw-rec Def.at@
+    let p in
+        p 0 == if 0 ret end
+        while p u8@ '(' != and-if p u8@ '\n' != p u8@ 0 != and end do 1 p+! end
+        p u8@ '(' ==
+    end
+end
+
+# The effect a call of the word is checked with.
+[* | entry:Entry] -> [*, in:any, out:any | bool]
+word callee-effect
+    let e in
+        e Entry.name@ e Entry.name_len@ builtin-effect dup if ret end drop drop drop
+        e Entry.kind@ 7 == if 0 0 0 ret end
+        # (a callback's word pushes its C entry: [*] -> [* | fn_ptr:any])
+        e Entry.flags@ 0x200000 band if 0 1 1 ret end
+        e fx-decl
+        fd-x @ if fd-in @ fd-out @ 1 ret end
+        e fx-rec
+        let r:FxRec in
+            opt-nofx @ not r.known@ 0 != and r.kind@ 1 == and r.inexact@ 0 == and if
+                r.needs@ 0 max r.net@ 0 swap - max
+                dup r.net@ + 1 ret
+            end
+        end
+        e ct-def? not fd-hi @ fd-ho @ and and if fd-in @ fd-out @ 1 ret end
+        0 0 0
+    end
+end
+
+global ce-tab           # the lines of ct-effects by their names' hashes: 2048 cells, a
+                        # line's address or 0, the next cell when one is taken
+
+[*, addr:ptr | n:int] -> [* | slot:int]
+word ce-slot 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 2047 band end
+
+# The table made, at the first name looked for.
+[*] -> [*]
+word ce-fill
+    2048 8 * zero-pages ce-tab!
+    ct-effects over +
+    let p e in
+        while p e < do
+            p
+            while p u8@ ' ' != do 1 p+! end
+            let line in
+                line p line - ce-slot let i in
+                    while ce-tab @ i 8 * + @ do i 1 + 2047 band i! end
+                    ce-tab @ i 8 * + line !
+                end
+            end
+            while p e < and-if p u8@ '\n' != end do 1 p+! end
+            1 p+!
+        end
+    end
+end
+
+# BEGIN CT EFFECTS
+# The compile-time built-ins' effects, a line "NAME IN OUT" each.
+[*] -> [*, addr:ptr | n:int]
+word ct-effects
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-take 2 1\nct-block-define 0 0\nct-modifier-word 0 0\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\ntoken-effect 1 1\nct-def-set-doc 2 0\nct-def-doc 1 1\nct-parser-inject-as 4 0\nct-parser-inject-end 1 0\nct-parser-top-code 0 1\nstring-slice 3 1\ncells>string 2 1\nct-def-wrap 3 0\nct-def-asm 1 1\nct-def-body 1 1\nct-def-candidates 1 1\nct-def-clone 2 1\nct-def-exists? 1 1\nct-def-find 1 1\nct-def-names 1 1\nct-def-predeclare-all 0 0\nct-def-register-source 1 1\nct-def-set-asm 2 0\nct-def-set-kinds 2 1\nct-def-kinds 1 1\nct-def-set-rstack-effect 3 0\nct-def-source 1 1\nct-def-unregister 1 0\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-rewrite 5 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-set-token-hook-words 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-metadata 2 2\nct-macro-metadata-set 3 1\nct-macro-set 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-type-words 3 0\nct-address-word 1 2\nct-let-names 0 2\nct-kind-info 1 1\nct-kind-top 1 1\nct-parser-local-type 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-type 1 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add 4 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear 1 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list 1 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-exit 0 1\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\nidentifier? 1 1\nint>string 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+end
+
+# END CT EFFECTS
+
+# A compile-time built-in's effect (flag 0: none).
+[*, addr:ptr | n:int] -> [*, in:int, out:int | bool]
+word ct-effect
+    ct-effect-at
+    dup 0 == if 0 0 ret end
+    20 fx-num drop drop 1 + 20 fx-num drop drop drop 1
+end
+
+# What follows the name and a space on its line of ct-effects (0: it has none).
+[*, addr:ptr | n:int] -> [* | addr:ptr]
+word ct-effect-at
+    ce-tab @ 0 == if ce-fill end
+    let a n in
+        a n ce-slot let i in
+            begin
+                ce-tab @ i 8 * + @ let line in
+                    line 0 == if 0 ret end
+                    line n + u8@ ' ' == and-if line n a n s= end if line n + 1 + ret end
+                end
+                i 1 + 2047 band i!
+            again
+        end
+    end
+end
+
+table fx-line-buf 0x4000000     # an :asm line, lowercase

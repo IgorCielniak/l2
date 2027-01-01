@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: errors compile-time code
-# handles and raises, source origins.
+# Of l2s.sl, the compiler: errors: the parse going on after one, those compile-time code
+# handles and raises, and where a token came from.
 
 # ---- Compile-error recovery -------------------------------------------------
 #
@@ -134,18 +134,6 @@ var pl-line                     # length
 var pl-col
 var pl-len
 var pl-at                       # the place given by compile-time code
-
-# The decimal digits' value.
-[*, addr:ptr | n:int] -> [* | value:int]
-word dec-of
-    0
-    let a n v in
-        n for
-            v 10 * a n r@ - + u8@ '0' - + v!
-        end
-        v
-    end
-end
 
 # Its related places: the compile-time code that raised it
 # (the note told).
@@ -1273,12 +1261,6 @@ word b-error-at
     end
 end
 
-# The map has the string key.
-[*, map:CtMap, key-addr:ptr | key-n:int] -> [* | bool]
-word map-has-key?
-    map-lookup nip nip
-end
-
 # A Diagnostic popped.
 [*, word-addr:ptr | word-n:int] -> [* | map:CtMap]
 word cpop-diag
@@ -1298,16 +1280,6 @@ word cpop-diag
             m
         end
     end
-end
-
-# A string field's text record (0: not a string).
-[*, map:CtMap, addr:ptr | n:int] -> [* | payload:any]
-word map-str-field
-    map-lookup drop
-    swap 1 == if
-        ret
-    end
-    drop 0
 end
 
 [*] -> [*]
@@ -1513,34 +1485,6 @@ end
 #
 # A map of path, start and end (in code points from the text's start),
 # start_line, start_column, end_line and end_column.
-
-# The file's path, absolute.
-[* | file:File] -> [* | str:StrRec]
-word file-abs-path
-    let f:File in
-        # (source a program.parsed handler added: its name)
-        f pg-added if f.path@ f.path_len@ ct-str ret end
-        ct-tb-n @
-        let s in
-            f.path@ u8@ '/' != if
-                s ct-tb + 4096 syscall.getcwd 0 > if
-                    s ct-tb +
-                    0
-                    let p m in
-                        while p m + u8@ 0 != do
-                            1 m+!
-                        end
-                        ct-tb-n s m + !
-                        '/' tb-byte
-                    end
-                end
-            end
-            f.path@ f.path_len@ tb-append
-            # (without its . and .. parts)
-            s tb-take norm-path
-        end
-    end
-end
 
 global ains-at-last     # the last one ains-index found
 

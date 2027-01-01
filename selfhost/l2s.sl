@@ -100,7 +100,6 @@ import math.sl
 import linedit.sl
 import smap.sl
 import lang/typetable.sl
-import l2s_records.sl
 import lang/short_circuit.sl
 import lang/is.sl
 import lang/fill.sl
@@ -108,109 +107,130 @@ import meta/options.sl
 import meta/clean.sl
 import meta/watch.sl
 
-# How its variables and tables are declared
-import l2s_vars.sl
+# The compiler's files, in layers: a file uses only its own layer and those before it
+# (tools/l2tests/test_layers.sl reads the layers here, and has the list of what still
+# calls up).
 
-# Running machine code, memory, output, errors
-import l2s_base.sl
+# ==== Base: what every part works with ==============================================
 
-# --clean, --watch, --docs
-import l2s_docs.sl
+import l2s_records.sl           # the records more than one part reads
+import l2s_vars.sl              # how variables and tables are declared
+import l2s_base.sl              # memory, the state of a compile, output, the end at an error
+import l2s_values.sl            # compile-time values: texts, lists, maps
+import l2s_text.sl              # texts, numbers, paths, files
+import l2s_options.sl           # the options as they were given
+import l2s_notes.sl             # what the compile reads, noted for the build cache
 
-# The lints
-import l2s_lints.sl
+# ==== Reading: the source, to each definition's operations ==========================
 
-# The checks of the two stacks and of the call sites
-import l2s_stack.sl
-
-# The event stream, diagnostics as text, JSON and SARIF
-import l2s_messages.sl
-
-# Tokens, integer and float literals
-import l2s_tokens.sl
-
-# The tables, the words and what is recorded of each
-import l2s_words.sl
-
-# Code: loops, defer, blocks, lists, match
-import l2s_blocks.sl
-
-# Macros and their expansions
-import l2s_macros.sl
-
-# C functions, structs, directives, aliases and private names
-import l2s_decls.sl
-
-# cimport: C headers
-import l2s_cimport.sl
-
-# Compile-time code: its values, its machine code, match
-import l2s_ct.sl                # compile-time values
+import l2s_tokens.sl            # tokens, integer and float literals
+import l2s_emit_tokens.sl       # --emit-tokens
+import l2s_words.sl             # the dictionary and what is recorded of each word
+import l2s_log.sl               # the log of a definition's operations
+import l2s_bodies.sl            # a body as a list of operations, which its code is made from
+import l2s_places.sl            # the places of the source those keep
+import l2s_reach.sl             # what main reaches
+import l2s_spans.sl             # macros and locals, for --debug
+import l2s_kinds.sl             # kinds: the types of cells
+import l2s_follow.sl            # the types on the stack where the source is read
+import l2s_effect.sl            # stack effects
+import l2s_messages.sl          # events as JSON, errors and warnings
+import l2s_blocks.sl            # code: loops, defer, blocks, lists, match
+import l2s_macros.sl            # macros and their expansions
+import l2s_decls.sl             # C functions, structs, directives, aliases, private names
+import l2s_definitions.sl       # the forms that define words, and labels
+import l2s_cimport.sl           # cimport: C headers
+import l2s_ct.sl                # compile-time values on the stack, origins, cursors
 import l2s_ct_body.sl           # compile-time code compiled
 import l2s_ct_native.sl         # compile-time code run by the machine
 import l2s_ct_quote.sl          # quotations, and the text and tokens they give
 import l2s_ct_match.sl          # match, in compile-time code and in programs
 import l2s_ct_frames.sl         # control frames of compile-time code
-import l2s_blockwords.sl
+import l2s_blockwords.sl        # the words that open and close blocks
+import l2s_rewrite.sl           # rewrites
+import l2s_ctrun.sl             # the built-ins, language packs, compiled code run in the compiler
+import l2s_defs.sl              # definitions cloned and renamed, C functions at compile time
+import l2s_errors.sl            # errors compile-time code handles and raises, source origins
+import l2s_handles.sl           # definitions by handle, parser positions, macro context
+import l2s_events.sl            # events and their built-ins, definitions as values
+import l2s_modifiers.sl         # the operands of :asm words, modifiers, the top level
+import l2s_modwords.sl          # the language's own modifiers
+import l2s_frontends.sl         # a file compiled, custom frontends
+import l2s_structs.sl           # the structs read
+import l2s_meta.sl              # the program's events, and the source their handlers add
+import l2s_fmt.sl               # printf's %v
+import l2s_expand.sl            # what libraries that make definitions from others need
+import l2s_hints.sl             # the library an unknown word is in
+import l2s_habits.sl            # what an unknown word was meant to be
+import l2s_preview.sl           # --preview
+import l2s_ctdebug.sl           # stepping through compile-time code
+import l2s_image.sl             # the compiler's memory in a file
+import l2s_prefix.sl            # the memory after a program's imports, for the next compile
 
-# Rewrites
-import l2s_rewrite.sl
+# ==== Checking: the operations followed, nothing written ============================
 
-# The built-ins, language packs, compiled code run in the compiler
-import l2s_ctrun.sl
+import l2s_touch.sl           # what an :asm word does with memory, read off its text
+import l2s_stack.sl             # the two stacks
+import l2s_lints.sl             # the lints and the calls of C functions
+import l2s_kind_check.sl        # the kinds
+import l2s_infer.sl             # types found in the code
+import l2s_memory.sl            # -W memory
+import l2s_maybe.sl             # -W maybe
+import l2s_fmt_kinds.sl         # the word that prints each value of a %v
+import l2s_show.sl              # what definitions leave, and values shown by their types
 
-# Definitions cloned and renamed, C functions at compile time
-import l2s_defs.sl
+# ==== Code: the operations made faster and written as assembly ======================
 
-# Errors compile-time code handles and raises, source origins
-import l2s_errors.sl
+import l2s_ops.sl               # operations written, the stack cache
+import l2s_opt.sl               # the optimizer, hot words, dead code
+import l2s_peep.sl              # the pass over the code written
+import l2s_ssa.sl               # -O3's SSA form
+import l2s_overflow.sl          # --check-overflow
+import l2s_threads.sl           # --check-threads
+import l2s_data.sl              # the data nothing names, left out
+import l2s_asm.sl               # the own assembler and ELF writer
 
-# Definitions by handle, parser positions, macro context, separators
-import l2s_handles.sl
+# ==== Output: programs, libraries and what goes with them ===========================
 
-# The run-time checks, libraries, --leak-check
-import l2s_checks.sl
+import l2s_checks.sl            # the run-time checks' code, libraries, --leak-check
+import l2s_emit.sl              # the program's start and end
+import l2s_link.sl              # what a program is linked with
+import l2s_elf.sl               # the own linker
+import l2s_debug.sl             # the frame table, DWARF, --dump-cfg
+import l2s_dwarf.sl             # macros and locals in the debug information
+import l2s_crash.sl             # --crash-handler
+import l2s_header.sl            # --emit-header
+import l2s_live.sl              # --live
+import l2s_build.sl             # the build cache, modules, nasm in parts, --build, --time-report
 
-# Events and their built-ins, definitions as values
-import l2s_events.sl
+# ==== Tools: what people start ======================================================
 
-# --repl
-import l2s_repl.sl
-
-# The operands of :asm words, user-defined modifiers
-import l2s_modifiers.sl
-import l2s_modwords.sl
-
-# --preview, --emit-ir, --emit-tokens, custom frontends
-import l2s_emit.sl
-
-# Bodies as ops, the stack cache, calls written in place
-import l2s_ops.sl
-
-# The optimizer, copies for quotations, hot words, dead code
-import l2s_opt.sl
-
-# The pass over the code written
-import l2s_peep.sl
-
-# The own assembler and ELF writer
-import l2s_asm.sl
-
-# --help
-import l2s_help.sl
-
-# What a program is linked with, and the assembly written
-import l2s_link.sl
-
-# The frame table, DWARF, --dump-cfg
-import l2s_debug.sl
-
-# The build cache, modules, nasm in parts, --build, --time-report
-import l2s_build.sl
+import l2s_docs.sl              # --clean, --watch, --docs, --explain
+import l2s_help.sl              # --help
+import l2s_commandline.sl       # the options read
+import l2s_phases.sl            # what follows the parse: the checks, the phases' events
+import l2s_repl.sl              # --repl
+import l2s_session.sl           # its session in a file
 
 # l2s: the compile (l2s-main), then --time-report's report.
 [*] -> [* | status:int]
 word main l2s-main tr-report l2s-quit end noinline
+
+# The pages of the tables every program that imports the standard library
+# fills, given at once (half the cost of a fault for each).
+[*] -> [*]
+word tables-warm
+    mem-fd @ -2 != if ret end
+    # (the static heap, and the cells after it)
+    heap-start -4096 band 0x100000 23 syscall.madvise drop
+    srcbuf 184320 23 syscall.madvise drop
+    ct-heap 184320 23 syscall.madvise drop
+    dict -4096 band 180224 23 syscall.madvise drop
+    lw-tab 90112 23 syscall.madvise drop
+    fx-tab 90112 23 syscall.madvise drop
+    taints 81920 23 syscall.madvise drop
+    irecs 69632 23 syscall.madvise drop
+end
 
 # The program read: the plugins, then the source at the path (0: stdin's).
 [* | input:ptr] -> [*]
@@ -249,52 +269,6 @@ word read-source
         else
             "<stdin>" 0 compile-file
         end
-    end
-end
-
-# The error of an option that would write over a file: "OPT writes to the
-# file it is given, 'PATH' WHY", and the right order; exit 2.
-[*, opt:ptr, opt_n:int, path:ptr, why:ptr | why_n:int] -> [*]
-word out-file-refused
-    let on onn p w wn in
-        ct-tb-n @
-        let s in
-            on onn tb-append " writes to the file it is given, and '" tb-append
-            p dup strlen tb-append "' " tb-append w wn tb-append
-            ": l2s SOURCE.sl " tb-append on onn tb-append
-            on onn + 1 - u8@ '=' != if " " tb-append end "FILE" tb-append
-            ct-tb s + ct-tb-n @ s - die-opt
-        end
-    end
-end
-
-# Nothing of worth is lost when JSON is written to the path: no file is
-# there, no regular one, an empty one, or one that starts with a {.
-[* | path:ptr] -> [* | bool]
-word json-file?
-    pool-free @ Stat.size ct-alloc
-    let p b st:Stat in
-        p st syscall.newstat 0 != if 1 ret end
-        st.mode@ 0xf000 band 0x8000 != st.size@ 0 == or if 1 ret end
-        p 0 0 syscall.open
-        let fd in
-            fd 0 < if 1 ret end
-            fd b 1 syscall.read
-            fd syscall.close drop
-            1 != b u8@ '{' == or
-        end
-    end
-end
-
-# An option's file is not a source (NAME.sl, or the input whatever its
-# name) nor, for a file of JSON, one that was not made so.
-[*, input:ptr, opt:ptr, opt_n:int, path:ptr | json:bool] -> [*]
-word out-file-check
-    let src on onn p json in
-        p 0 == if ret end
-        p dup strlen im-source-name? if on onn p "is a source" out-file-refused end
-        src if src p rp-same-file? if on onn p "is the source" out-file-refused end end
-        json if p json-file? not if on onn p "is there already, with something else in it" out-file-refused end end
     end
 end
 
@@ -707,75 +681,6 @@ word l2s-main
     end
     0
 end
-
-# -O3's SSA form
-import l2s_ssa.sl
-
-# The kinds
-import l2s_touch.sl
-import l2s_kinds.sl
-import l2s_effect.sl
-import l2s_infer.sl
-
-# -W memory
-import l2s_memory.sl
-
-# -W maybe
-import l2s_maybe.sl
-
-# The structs read
-import l2s_structs.sl
-
-# --live
-import l2s_live.sl
-
-# --check-overflow
-import l2s_overflow.sl
-
-# --check-threads
-import l2s_threads.sl
-
-# --emit-header
-import l2s_header.sl
-
-# The own linker
-import l2s_elf.sl
-
-# The macros in the debug information
-import l2s_dwarf.sl
-
-# --crash-handler
-import l2s_crash.sl
-
-# The program's events, and the source their handlers add
-import l2s_meta.sl
-
-# printf's %v
-import l2s_fmt.sl
-
-# What definitions leave, and values shown by their types
-import l2s_show.sl
-
-# What libraries that make definitions from others need
-import l2s_expand.sl
-
-# The data nothing names
-import l2s_data.sl
-
-# Stepping through compile-time code
-import l2s_ctdebug.sl
-
-# The library an unknown word is in
-import l2s_hints.sl
-
-# What an unknown word was meant to be
-import l2s_habits.sl
-
-# The REPL's session in a file
-import l2s_image.sl
-
-# The memory after a program's imports, for the next compile
-import l2s_prefix.sl
 
 ifdef L2S_LIBRARY
     import libl2s_vars.sl

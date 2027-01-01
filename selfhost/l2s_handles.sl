@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: definitions by handle,
-# parser positions, macro context, separators.
+# Of l2s.sl, the compiler: what compile-time code holds: definitions by handle, parser
+# positions, a macro's context, separators.
 
 # ---- Definitions by handle --------------------------------------------------
 #

@@ -39,8 +39,6 @@ struct MaybeFact
     field usee int          # as a number; those it asks about
     field asked int
 end
-
-global may-on                # -W maybe: 1, =all: 2 (the library's words too), =count: 4 (lines to count with, may-tell)
 global may-w                 # this walk is running
 global may-telling           # its state is settled: what is found is told
 global may-tab               # a MaybeFact of each entry

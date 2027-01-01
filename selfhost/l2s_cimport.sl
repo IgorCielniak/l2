@@ -1,4 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: cimport: C headers.
+# Of l2s.sl, the compiler: cimport: C headers.
 
 # ---- C headers (cimport) ---------------------------------------------------
 #
@@ -45,67 +45,11 @@ end
 [* | start:ptr] -> [*, addr:ptr | n:int]
 word cs-done cs-free @ over - end
 
-[* | c:int] -> [* | bool]
-word c-space?
-    is? [32 | 9..13]
-end
-
-# A letter, digit or _ (ASCII).
-[* | c:int] -> [* | bool]
-word c-word?
-    dup is_alnum? swap '_' == or
-end
-
-# A letter or _.
-[* | c:int] -> [* | bool]
-word c-alpha?
-    dup is_alnum? over is_digit? not and swap '_' == or
-end
-
-# 0 past the end.
-[*, addr:ptr, n:int | i:int] -> [* | byte:int]
-word byte-at
-    let a n i in
-        i n < i 0 >= and if a i + u8@ else 0 end
-    end
-end
-
-# The first c at i or after (-1: none).
-[*, addr:ptr, n:int, i:int | c:int] -> [* | pos:int]
-word find-byte
-    let a n i c in
-        a i + n i - c index_of_byte
-        dup 0 >= if i + end
-    end
-end
-
 # The first pa at i or after (-1: none).
 [*, addr:ptr, n:int, i:int, pa:ptr | pn:int] -> [* | pos:int]
 word find-str
     let a n i pa pn in
         a n pa pn i index_of_from
-    end
-end
-
-# addr starts with pa.
-[*, addr:ptr, n:int, pa:ptr | pn:int] -> [* | bool]
-word starts?
-    let a n pa pn in
-        n pn >= and-if a pn pa pn s= end
-    end
-end
-
-# Without white space around it.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word c-trim
-    let a n in
-        while n 0 > and-if a u8@ c-space? end do
-            1 a+! -1 n+!
-        end
-        while n 0 > and-if a n + 1 - u8@ c-space? end do
-            -1 n+!
-        end
-        a n
     end
 end
 
@@ -119,38 +63,6 @@ word c-ident?
             a n + r@ - u8@ c-word? not if 0 ret end
         end
         1
-    end
-end
-
-# A map: a table of 32-byte entries and the address of its count.
-
-# Added (found before the older ones).
-[*, table:ptr, count-addr:ptr, ka:ptr, kn:int, va:any | vn:any] -> [*]
-word map-set
-    let tb cnt ka kn va vn in
-        tb cnt @ NameTo.[]
-        let e:NameTo in
-            ka e.name! kn e.name_len! va e.to! vn e.to_len!
-        end
-        cnt cnt @ 1 + !
-    end
-end
-
-# The newest of that key (0: none).
-[*, table:NameTo, count:ptr, ka:ptr | kn:int] -> [* | entry:NameTo]
-word map-get
-    let tb cnt ka kn in
-        cnt @
-        while dup 0 > do
-            1 -
-            tb over NameTo.[]
-            let e:NameTo in
-                e.name@ e.name_len@ ka kn s= if
-                    drop e ret
-                end
-            end
-        end
-        drop 0
     end
 end
 

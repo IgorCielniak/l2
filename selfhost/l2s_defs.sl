@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: definitions cloned and
-# renamed, C functions at compile time.
+# Of l2s.sl, the compiler: definitions cloned and renamed, C functions at compile time.
 
 import ../tools/shared/cache.sl only cache_use_file cache_clean_sometimes
 
@@ -499,23 +498,6 @@ word helper-text
     end
 end
 
-# n bytes read (all of them).
-[*, fd:int, addr:ptr | n:int] -> [* | bool]
-word read-full
-    let fd a n in
-        while n 0 > do
-            fd a n syscall.read
-            dup 0 <= if
-                drop 0 ret
-            end
-            let got in
-                got a+! n got - n!
-            end
-        end
-        1
-    end
-end
-
 # L2_CHECK_RSTACK asks for --check-rstack: its value trimmed, unless empty, 0,
 # false or no (any case).
 [*] -> [*]
@@ -541,22 +523,6 @@ word rstack-env
         opt-rs 1 !
     end
 end
-
-# The value of the environment variable named a n (a C
-# string), 0 when it is not set.
-[*, a:ptr | n:int] -> [* | addr:ptr]
-word env-value getenv if drop else 2drop 0 end end
-
-# FNV-1a over the bytes.
-[*, h:int, a:ptr | n:int] -> [* | h:int]
-word fnv-bytes
-    let a n in
-        n for
-            a n + r@ - u8@ bxor 0x100000001b3 *
-        end
-    end
-end
-wrapping
 
 # path, or 0: where the helper whose source is addr n is kept between
 # runs (a C string): l2s's cache directory ($XDG_CACHE_HOME/l2s, else

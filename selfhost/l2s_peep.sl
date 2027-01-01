@@ -1,5 +1,53 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the pass over the code
-# written.
+# Of l2s.sl, the compiler: the pass over the code written.
+
+# A label's line in the region read (ao-labs).
+struct AsmLabel
+    field name ptr
+    field name_len int
+    field line int
+end
+
+# A label that maps to another (see ao-alias).
+struct AsmAlias
+    field name ptr
+    field name_len int
+    field to ptr
+    field to_len int
+end
+
+# A cell of the data stack the pass follows (ao-cells).
+struct AsmCell
+    field cell int
+    field count int         # the registers that hold it
+    field regs u8 16        # (rule G: the line of the last store to it, a cell)
+end
+
+# What memory an operand names (see ao-mem-kind).
+struct AsmMem
+    field cell int
+    field kind int          # 0 none, 1 not a cell of the data stack, 2 a cell
+end
+
+# What a line of the code is (ao-line-rec), its text before it.
+struct AsmLine
+    field class int         # 1 a label alone, 2 an instruction, 3 other code, 4
+                            # blank or a comment
+    field len int           # the mnemonic's length and it, in lower case
+    field mnem u8 32
+    field facts int         # (see ao-facts)
+    field fam0 int          # the first operand's register, and 64-bit register
+    field g0 int
+    field g1 int            # the second's 64-bit register
+    field mems AsmMem 2     # the memory the two name
+    field imm1 int          # the second's value
+    field more int          # of an instruction 1 when it goes (A), 2 when an
+                            # operand may name a definition's own label; 1 for a
+                            # line with nothing on it
+    field text ptr          # the line
+    field text_len int
+    field nops int          # its operands (as many as there are; of a label its name)
+    field ops Text 8
+end
 
 # ---- The pass over the code written ----------------------------------------
 #

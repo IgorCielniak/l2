@@ -1,6 +1,6 @@
 # The types of a word's cells found in its code (--emit-types): of an input by
 # what it is given to, of an output by what is left there.  The kind check
-# (l2s_kinds.sl) is made in rounds, each with the kinds the one before found.
+# (l2s_kind_check.sl) is made in rounds, each with the kinds the one before found.
 #
 # While it runs (kx-on) an input whose kind is not known is a value of its own
 # in the kind check: no kind (its low 32 bits 0), the input's number from 1 in

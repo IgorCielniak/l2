@@ -26,7 +26,6 @@ var ssa-bad                     # a word the form cannot take was met: the
 var ssa-strs                    # each string literal's label (C string), by
                                 # its number; the room
 var ssa-scap
-var opt-o3                      # -O3: the SSA form
 var ssa-ready                   # its structures made
 var ssa-alias                   # the definition's merged labels: pairs of label and the one it is
 var ssa-nalias                  # their count
@@ -36,8 +35,6 @@ var ssa-extcap                  # whether its result is pushed (48 bytes each), 
 var ca-bins                     # the C world's heap: its free blocks by size class,
 var ca-cur                      # where the next block is carved from the chunk, the
 var ca-end                      # chunk's end
-var opt-irrep                   # --ir-report: each definition's fate on stderr
-var opt-irdump                  # --dump-ir: the form of each on stderr
 
 # ---- The structures it reads ------------------------------------------------------------
 
@@ -701,13 +698,6 @@ word c-memchr
     end
 end
 
-[* | s:ptr] -> [* | n:int]
-word c-strlen
-    dup
-    while dup u8@ 0 != do 1 + end
-    swap -
-end
-
 [*, a:ptr | b:ptr] -> [* | r:int]
 word c-strcmp
     let a b in
@@ -827,12 +817,6 @@ end
 
 [* | int] -> [* | bool]
 word c-isspace dup 32 == swap dup 9 >= swap 13 <= and or end
-[* | int] -> [* | bool]
-word c-isdigit dup '0' >= swap '9' <= and end
-[* | int] -> [* | bool]
-word c-isalpha 32 bor dup 'a' >= swap 'z' <= and end
-[* | int] -> [* | bool]
-word c-isalnum dup c-isdigit swap c-isalpha or end
 
 # (-1: not one).
 [*, c:int | base:int] -> [* | digit:int]
@@ -2410,19 +2394,34 @@ word ssa-annot-rc
     end
 end
 
-# -O3's SSA form may write the code: --annotate-asm's build is a plain one
-# then, the form writing its notes from the ops' places.
-[*] -> [* | bool]
-word ssa-plain?
-    opt-o3 @ opt-o0 @ opt-noai @ or not and opt-nopass @ 2 band 0 == and
+# The note of the key, a C string (0: none).
+[* | key:int] -> [* | s:ptr]
+word crl-key-text
+    let k in
+        k 0 == if 0 ret end
+        tx-begin "    ;%l2ln " tx-append k 3 shr tx-int tx-string
+        g_ir_last_loc k !
+    end
+end
+
+# In a build written from the ops: the op's note, before its code.
+[*, kind:int | place:int] -> [*]
+word crl-note-rc
+    dup crl-call!
+    # (a build written from the tokens has its notes from them)
+    rc-plain? not if 2drop ret end
+    let k pl in
+        k 4 == k 5 == or k 15 == or k 20 == or k 21 == or k 23 == or if ret end
+        pl crl-site @ crl-pack
+        let key in
+            key 0 == key crl-last @ == or if ret end
+            key crl-last!
+            "    ;%l2ln " put key 3 shr put-dec nl
+        end
+    end
 end
 
 # ---- --check-rstack and --check-dstack: each word's checks around its code --
-
-# A plain build with the stack checks: -O3's, whose words get them at their
-# labels (see ssa-chk-enter), not as the parser reads them.
-[*] -> [* | bool]
-word ssa-chk? opt-rs @ opt-ds @ or and-if ssa-plain? end end
 
 # The word calls one whose R: effect is `R: ?` (in the inline words it
 # copies too): it is not checked, as the parser's checks leave it.
@@ -3276,10 +3275,6 @@ end
 # up to HOT_COPY ops into another.  L2_LOOP_WORDS=OPS is a budget to test with (0:
 # no word).
 
-global hot-tab          # by entry number: 1 a word the form writes, 2 one another
-                        # of them calls (0: none chosen)
-global hot-off          # a flags line gives a level
-
 struct HotCall          # a call the program's words make
     field to int            # the entry number of the word called
     field depth int         # in how many loops
@@ -3314,19 +3309,6 @@ const HOT_SHARE 4
 const HOT_OPS2 20000
 const HOT_SHARE2 8
 const HOT_COPY 32
-
-# The default level (no -O given) or -O2 of a program's plain build: not with an
-# option that checks, traces or measures the words as they are written, nor
-# the library's eval.
-[*] -> [* | bool]
-word hot-build?
-    opt-o2 @ not if opt-olev @ hot-off @ or if 0 ret end end
-    opt-o3 @ opt-nopass @ or opt-noai @ or opt-debug @ or if 0 ret end
-    opt-cov @ opt-prof @ or opt-leak @ or opt-annot @ or opt-rs @ or opt-ds @ or if 0 ret end
-    opt-ch @ opt-ov @ or opt-nofx @ or opt-ir @ or opt-cfg @ or if 0 ret end
-    rc-from @ text-floor @ or if 0 ret end
-    rc-plain?
-end
 
 # Where the last jump back to each label of a word's n ops is.
 [*, p:HotPlan, o:CodeOp | n:int] -> [*]
@@ -3576,18 +3558,6 @@ word ssa-word?
     ssa-on? not if drop 0 ret end
     opt-o3 @ if drop 1 ret end
     dict - Entry.size / hot-tab @ + u8@
-end
-
-# The SSA form writes definitions' code: at -O3 of an optimized plain
-# build (not -O0, --no-peephole, --no-auto-inline or the debug build)
-# each, without an -O and at -O2 those hot-plan chose.
-[*] -> [* | bool]
-word ssa-on?
-    opt-o3 @ not if hot-tab @ 0 != ret end
-    opt-o0 @ opt-noai @ or if 0 ret end
-    opt-nopass @ 2 band if 0 ret end
-    opt-debug @ if 0 ret end
-    rc-plain?
 end
 
 # A line of the output.

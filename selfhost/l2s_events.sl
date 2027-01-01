@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: events and their
-# built-ins, definitions as values.
+# Of l2s.sl, the compiler: events, the built-ins that give them, and definitions as values.
 
 # ---- Events --------------------------------------------------------------
 #
@@ -68,13 +67,6 @@ word cpush-int-after
     else
         drop drop 7 0 cpush 0 cpush-int
     end
-end
-
-# The time, in nanoseconds.
-[*] -> [* | ns:any]
-word now-ns
-    asm-scr dup 0 swap syscall.clock_gettime drop
-    dup @ 1000000000 * swap 8 + @ +
 end
 
 [*] -> [*]
@@ -606,46 +598,6 @@ struct LinePlace
     field at ptr            # the place
     field line int
 end
-
-# The '\n's in the text (16 bytes at a time).
-[*, addr:ptr:rsi | n:int:rcx] -> [* | count:int:rax]
-:asm count-lines {
-    xor eax, eax
-    sub rcx, 16
-    jl .tail
-    mov edx, 0x0a0a0a0a
-    movd xmm1, edx
-    pshufd xmm1, xmm1, 0
-    pxor xmm3, xmm3
-    pxor xmm4, xmm4        ; the count, in its two halves
-.block:
-    movdqu xmm0, [rsi]
-    pcmpeqb xmm0, xmm1     ; (-1 for each)
-    pxor xmm2, xmm2
-    psubb xmm2, xmm0
-    psadbw xmm2, xmm3
-    paddq xmm4, xmm2
-    add rsi, 16
-    sub rcx, 16
-    jge .block
-    movq rax, xmm4
-    psrldq xmm4, 8
-    movq rdx, xmm4
-    add rax, rdx
-.tail:
-    add rcx, 16
-    jle .done
-.byte:
-    cmp byte [rsi], 10
-    jne .no
-    inc rax
-.no:
-    inc rsi
-    dec rcx
-    jnz .byte
-.done:
-}
-;
 
 # The line of the byte in the file's text (from 1).
 [*, file:File | addr:ptr] -> [* | line:int]
@@ -1313,14 +1265,6 @@ word ct-break-check
             2 ct-tb s + ct-tb-n @ s - write-all
             ct-tb-n s !
         end
-    end
-end
-
-# Spaces to pad k characters to w columns.
-[*, k:int | w:int] -> [*]
-word tb-pad
-    let k w in
-        w k - 0 max for ' ' tb-byte end
     end
 end
 
@@ -2601,164 +2545,6 @@ word b-list-clone
     2 cpop-kind list-copy 2 swap cpush
 end
 
-# A copy (the values themselves shared).
-[* | list:CtList] -> [* | list:CtList]
-word list-copy
-    dup CtList.count@ 1 max list-sized
-    let src:CtList l:CtList in
-        src.items@ l.items@ src.count@ Value.size * copy-bytes
-        src.count@ l.count!
-        l
-    end
-end
-
-# Value i taken out, the ones after it moved down.
-[*, list:CtList | i:int] -> [*]
-word list-delete
-    let l:CtList i in
-        l.items@ i Value.[]
-        dup Value.size + swap l.count@ i - 1 - Value.size * copy-bytes
-        -1 l.count+!
-    end
-end
-
-var vq-strict                   # tokens equal only from the same place
-
-# The values are equal, compared as in list-find and a map's keys (strings and
-# tokens by their text, lists and maps by their values).
-[*, ak:int, ap:ptr, bk:int | bp:ptr] -> [* | bool]
-word val-eq?
-    let ak ap bk bp in
-        ak bk != if
-            0 ret
-        end
-        ak
-        match
-            [7] => 1
-            [1] => ap str-text bp str-text s=
-            [3] => ap TokenValue.text@ str-text bp TokenValue.text@ str-text s=
-                   # (strictly: from the same place too)
-                   vq-strict @ if ap TokenValue.at@ bp TokenValue.at@ == ap TokenValue.len@ bp TokenValue.len@ == and and end
-            [4] => ap str-text bp str-text s=
-            [2] => ap bp list-eq?
-            [8] => ap bp map-eq?
-            [_] => ap bp ==
-        end
-    end
-end
-
-[*, CtList | CtList] -> [* | int]
-word list-eq?
-    0
-    let a:CtList b:CtList i in
-        a.count@ b.count@ != if
-            0 ret
-        end
-        while i a.count@ < do
-            a i list-at val@ b i list-at val@ val-eq? not if
-                0 ret
-            end
-            1 i+!
-        end
-        1
-    end
-end
-
-# The first value equal to it, or -1.
-[*, list:CtList, kind:int | payload:any] -> [* | i:int]
-word list-index
-    0
-    let l:CtList k v i in
-        while i l.count@ < do
-            l i list-at val@ k v val-eq? if
-                i ret
-            end
-            1 i+!
-        end
-        -1
-    end
-end
-
-# A map is its keys' list and its values' list, in the order the keys were
-# first set, and the index of its keys (0: none): for 16 keys or more, how
-# many of them it holds, its slots, and in each a key's number from 1.
-
-[*] -> [* | map:CtMap]
-word map-alloc CtMap.size ct-alloc dup 0 CtMap.index! end
-
-[*, kind:int | payload:any] -> [* | h:int]
-word key-hash
-    let k v in
-        k 1 == if v str-text dce-hash else v 0x9e3779b97f4a7c15 * end
-        dup 32 shr bxor
-    end
-end
-
-# A map's index: how many keys it holds, its slots (a power of two), and
-# after them each slot's key, as its number from 1 (0: free).
-struct MapIndex
-    field count int
-    field room int
-end
-
-# The key numbered i put into the index, after the ones of its hash.
-[*, index:MapIndex, kind:int, payload:any | i:int] -> [*]
-word map-index-add
-    let x:MapIndex k v i in
-        x.room@ 1 - let m in
-            k v key-hash m band let h in
-                while x MapIndex.size + h 8 * + @ do h 1 + m band h! end
-                x MapIndex.size + h 8 * + i 1 + !
-            end
-        end
-    end
-end
-
-# The index of the map's keys, when they are 16 or more, made or completed.
-[* | map:CtMap] -> [*]
-word map-indexed
-    let m:CtMap in
-        m.keys@ CtList.count@ 16 < if ret end
-        m.keys@ CtList.count@ m.index@
-        let n x:MapIndex in
-            x if x.count@ 2 * x.room@ >= n 2 * x.room@ > or else 1 end if
-                64 while dup n 4 * < do 2 * end
-                let c in
-                    c 8 * MapIndex.size + ct-alloc x!
-                    x c 8 * MapIndex.size + 0 fill-bytes
-                    c x.room!
-                end
-                x m.index!
-            end
-            while x.count@ n < do
-                x m.keys@ x.count@ list-at val@ x.count@ map-index-add
-                1 x.count+!
-            end
-        end
-    end
-end
-
-# The index of a copy of the map: the same one (it has the keys' numbers, by
-# the hash of what they are).
-[*, from:CtMap | to:CtMap] -> [*]
-word map-index-copy
-    let from:CtMap to:CtMap in
-        from.index@
-        let x:MapIndex in
-            x if x.count@ from.keys@ CtList.count@ != else 1 end if to map-indexed ret end
-            x.room@ 8 * MapIndex.size +
-            let n in n ct-alloc dup to.index! x swap n copy-bytes end
-        end
-    end
-end
-
-[*] -> [* | map:CtMap]
-word map-make
-    map-alloc
-    dup list-make CtMap.keys!
-    dup list-make CtMap.vals!
-end
-
 # A key (a string, an integer or nil).
 [*, kind:int | payload:any] -> [*, kind:int | payload:any]
 word map-key-check
@@ -2769,63 +2555,6 @@ word map-key-check
             over kind-text tb-append "; keys must be strings, integers, booleans, or nil" tb-append
             s tb-take str-text fail-tok
         end
-    end
-end
-
-# The key's index, or -1.
-[*, map:CtMap, kind:int | payload:any] -> [* | i:int]
-word map-find
-    let m:CtMap k v in
-        # (a lookup allocates nothing: the index is map-put's)
-        m.index@ let x:MapIndex in
-            x if x.count@ m.keys@ CtList.count@ != else 1 end if m.keys@ k v list-index ret end
-            x.room@ 1 - k v key-hash over band
-            let t h in
-                while x MapIndex.size + h 8 * + @ dup do
-                    1 - let i in
-                        m.keys@ i list-at val@ k v val-eq? if i ret end
-                    end
-                    h 1 + t band h!
-                end
-                drop -1
-            end
-        end
-    end
-end
-
-[*, map:CtMap, kk:int, kp:StrRec, vk:int | vp:any] -> [*]
-word map-put
-    let m:CtMap kk kp vk vp in
-        m kk kp map-find
-        dup 0 >= if
-            m.vals@ swap list-at vk vp val-put
-        else
-            drop
-            m.keys@ kk kp list-push
-            m.vals@ vk vp list-push
-            m map-indexed
-        end
-    end
-end noinline
-
-[*, CtMap | CtMap] -> [* | int]
-word map-eq?
-    0
-    let a:CtMap b:CtMap i in
-        a.keys@ CtList.count@ b.keys@ CtList.count@ != if
-            0 ret
-        end
-        while i a.keys@ CtList.count@ < do
-            b a.keys@ i list-at val@ map-find
-            dup 0 < if
-                drop 0 ret
-            end
-            b.vals@ swap list-at val@ a.vals@ i list-at val@ val-eq? not if
-                0 ret
-            end
-            1 i+!
-        end
-        1
     end
 end
 
@@ -2898,22 +2627,6 @@ word b-map-clone
     end
 end
 
-# Lists and maps in it copied too.
-[* | list:CtList] -> [* | list:CtList]
-word list-deep
-    list-copy 0
-    let o:CtList i in
-        while i o.count@ < do
-            o.items@ i Value.[]
-            let v:Value in
-                v.kind@ is? [2 | 8] if v v val@ deep-copy val-put end
-            end
-            1 i+!
-        end
-        o
-    end
-end
-
 # Of a handle in the value (9 rewrite, 10 token hook,
 # 11 definition; 0 none).
 [*, kind:int | payload:any] -> [* | kind:int]
@@ -2935,23 +2648,6 @@ word handle-kind-in
             end
         end
         0
-    end
-end
-
-[*, kind:int | payload:any] -> [*, kind:int | payload:any]
-word deep-copy
-    let k v in
-        k 2 == if
-            2 v list-deep ret
-        end
-        k 8 == if
-            map-alloc
-            dup v CtMap.keys@ list-copy CtMap.keys!
-            dup v CtMap.vals@ list-deep CtMap.vals!
-            v over map-index-copy
-            8 swap ret
-        end
-        k v
     end
 end
 
@@ -3294,45 +2990,6 @@ end
 
 # ---- Definitions and macros as values
 
-# Text 1 sorts before text 2 (by bytes).
-[*, a1:ptr, n1:int, a2:ptr | n2:int] -> [* | bool]
-word text<
-    0
-    let a1 n1 a2 n2 i in
-        while i n1 < i n2 < and do
-            a1 i + u8@ a2 i + u8@
-            over over != if
-                < ret
-            end
-            drop drop
-            1 i+!
-        end
-        n1 n2 <
-    end
-end
-
-# The string into the sorted list of strings.
-[*, list:CtList | rec:StrRec] -> [*]
-word sorted-insert
-    let l:CtList s in
-        l 7 0 list-push
-        l.count@ 1 -
-        let i in
-            begin
-                i 0 == if
-                    break
-                end
-                l i 1 - list-at Value.payload@ str-text s str-text text< if
-                    break
-                end
-                l i list-at l i 1 - list-at val@ val-put
-                -1 i+!
-            again
-            l i list-at 1 s val-put
-        end
-    end
-end
-
 # The names of the compile-time built-ins (words of the dictionary, so listed
 # by ct-def-names) that start with the prefix, into the sorted list: those
 # with an effect, and the ones that do not come back.
@@ -3577,29 +3234,6 @@ word syn-ao
                 a q.at@ + q.kind@ q.from@ q.len@ ao-add
             end
         end
-    end
-end
-
-# The value of the map's string key.
-[*, map:CtMap, addr:ptr | n:int] -> [*, kind:int, payload:any | bool]
-word map-lookup
-    let m:CtMap a n in
-        # (a small one, as a control frame is: no string made to look with)
-        m.index@ 0 == if
-            m.keys@ CtList.count@ for i in
-                m.keys@ i list-at let c:Value in
-                    c.kind@ 1 == if
-                        c.payload@ str-text a n s= if m.vals@ i list-at val@ 1 ret end
-                    end
-                end
-            end
-            7 0 0 ret
-        end
-        m 1 a n ct-str map-find
-        dup 0 < if
-            drop 7 0 0 ret
-        end
-        m.vals@ swap list-at val@ 1
     end
 end
 

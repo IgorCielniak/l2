@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: code: loops, defer,
-# blocks, lists, match.
+# Of l2s.sl, the compiler: code inside a definition: loops, defer, blocks, lists, match.
 
 # ---- Code ------------------------------------------------------------------
 
@@ -1851,52 +1850,6 @@ word push-local
     end
 end
 
-# The end of the line at addr (its newline, or end).
-[*, addr:ptr:rsi | end:ptr:rdi] -> [* | eol:ptr:rsi]
-:asm line-end {
-    mov edx, 0x0a0a0a0a
-    movd xmm1, edx
-    pshufd xmm1, xmm1, 0
-.block:                     ; 16 bytes at a time while there are as many
-    lea rdx, [rsi + 16]
-    cmp rdx, rdi
-    ja .bytes
-    movdqu xmm0, [rsi]
-    pcmpeqb xmm0, xmm1
-    pmovmskb eax, xmm0
-    test eax, eax
-    jnz .found
-    mov rsi, rdx
-    jmp .block
-.found:
-    bsf eax, eax
-    add rsi, rax
-    jmp .done
-.bytes:
-    cmp rsi, rdi
-    jae .done
-    cmp byte [rsi], 10
-    je .done
-    inc rsi
-    jmp .bytes
-.done:
-}
-;
-
-# Without the white space around.
-[*, start:ptr | end:ptr] -> [*, start:ptr | end:ptr]
-word trim-span
-    let s e in
-        while s e < and-if s u8@ 33 < end do
-            1 s+!
-        end
-        while e s > and-if e 1 - u8@ 33 < end do
-            -1 e+!
-        end
-        s e
-    end
-end
-
 # (for a trimmed line).
 [*, start:ptr | end:ptr] -> [* | bool]
 word ret-line? over - "ret" s= end
@@ -3640,8 +3593,6 @@ var top-ctl                     # the control depth a run word's body is read at
 var top-n                       # the run words made so far
 var top-list
 var top-cnt
-
-var opt-rtx                     # --extern-runtime
 
 var sandbox                     # a sandboxed eval (l2_ctx_set_sandbox)
 

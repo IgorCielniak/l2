@@ -12,7 +12,7 @@
 # checked.
 #
 # Also: the compiler's table of the compile-time built-ins' effects
-# (selfhost/l2s_messages.sl's ct-effects) is the one
+# (selfhost/l2s_effect.sl's ct-effects) is the one
 # docs/reference/compile_time_api.md documents.
 #
 #   selfhost/l2s tools/l2tests/test_c_stack_check.sl -o build/l2tests/test_c_stack_check
@@ -86,26 +86,26 @@ word documented-rows
     end
 end
 
-# The rows of the compiler's table (selfhost/l2s_messages.sl's ct-effects literal,
+# The rows of the compiler's table (selfhost/l2s_effect.sl's ct-effects literal,
 # between its CT EFFECTS markers: "NAME IN OUT" items between \n escapes),
 # the first for a name, as ct-effect finds it.
 [*] -> [* | sl:List(str)]
 word table-rows
-    "selfhost/l2s_messages.sl" root-path file_read if 2drop "cannot read selfhost/l2s_messages.sl" fail-test strlist_new ret end
+    "selfhost/l2s_effect.sl" root-path file_read if 2drop "cannot read selfhost/l2s_effect.sl" fail-test strlist_new ret end
     let src srcn in
         src srcn "# BEGIN CT EFFECTS" index_of
         src srcn "# END CT EFFECTS" index_of
         let from to in
-            from 0 < to from < or if "selfhost/l2s_messages.sl has no CT EFFECTS table" fail-test strlist_new ret end
+            from 0 < to from < or if "selfhost/l2s_effect.sl has no CT EFFECTS table" fail-test strlist_new ret end
             src from + to from -
         end
     end
     let t tn in
         t tn "word ct-effects\n    \"" index_of
-        dup 0 < if drop "selfhost/l2s_messages.sl has no ct-effects literal" fail-test strlist_new ret end
+        dup 0 < if drop "selfhost/l2s_effect.sl has no ct-effects literal" fail-test strlist_new ret end
         21 +
         t tn "\"" 4 pick index_of_from
-        dup 0 < if 2drop "selfhost/l2s_messages.sl's ct-effects literal is not closed" fail-test strlist_new ret end
+        dup 0 < if 2drop "selfhost/l2s_effect.sl's ct-effects literal is not closed" fail-test strlist_new ret end
         over - swap t + swap
     end
     "\\n" split strlist_new strlist_new
@@ -132,7 +132,7 @@ end
 word show join-lines end
 
 test "the effect table is the documented one"
-    # (when they differ, selfhost/l2s_messages.sl's ct-effects items are to be made
+    # (when they differ, selfhost/l2s_effect.sl's ct-effects items are to be made
     # as the expected text shows them)
     table-rows show documented-rows show assert-str=
 end

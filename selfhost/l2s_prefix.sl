@@ -66,7 +66,6 @@ inline word PI-MORE 100000 end              # and so much more is worth another 
 [*] -> [* | int]
 inline word PI-IMPORTS 1024 end             # imports of the source noted
 
-global map-next             # where own-map maps next (0: anywhere)
 global pi-off               # no images
 global pi-out               # the assembly goes to this descriptor, and l2s is done
                             # (0: not; see pi-check)
@@ -75,14 +74,11 @@ global pi-path              # the second place's image (a C string; 0: none is u
 global pi-path1             # and the first one's
 global pi-s12               # as PrefixHead's
 global pi-s13
-global pi-at                # where in the text the next image may be made (0: not):
 global pi-target            # before the code there
 global pi-last              # whether it is the second place's image
 global pi-at-last           # that one's pi-at and pi-target, when it comes after
 global pi-target-last
 global pi-far               # the end of the second place's line (0: none),
-global pi-looked            # and whether the parser looked past it
-global pi-looked0
 global pi-line              # the second place's line,
 global pi-place             # the hash of that line's text (0: no such place),
 global pi-twice             # and whether the compile before chose it too
@@ -96,8 +92,6 @@ global pi-base              # the text read when the last image was made
 global pi-sum-end           # pi-textsum is of the text up to there
 global pi-imps              # for each import of the source: its line, and how many
 global pi-nimps             # things were read before it
-global pi-form              # the line of the source's form that is read,
-global pi-shared            # and of the one that had the memory shared (0: none)
 global pi-blocks            # the hashes of the text's 4096 byte blocks
 global pi-nblocks
 global pi-flags             # the hash of its preprocessor's lines,
@@ -108,12 +102,10 @@ global pi-tells             # the reasons are told (see pi-tell)
 global pi-dry               # -v: no image is used or written, only told of
 global pi-why               # why the last image tried does not hold (a C string)
 global pi-why-of            # and the file it names (0: none)
-global pi-file              # the source's File
 global pi-raw               # its text's place as it was read,
 global pi-raw-end           # and its end,
 global pi-raw-room          # and the room's
 global pi-start             # the text that is parsed: with the names' prefixes
-global pi-end
 global pi-room
 global pi-ains              # how many prefixes are in it (ains-tab)
 global pi-units             # the units its names asked for, as a hash,
@@ -125,28 +117,9 @@ global pi-kept              # and when the image was made
 global pi-log               # the log's entry there
 global pi-textsum           # and the text's before it
 global pi-fds               # the descriptors open at the start (a bit each)
-global pi-on                # an image is gone on from
 global pi-head              # its PrefixHead (mapped, 0: none was)
 global pi-fd                # and the file
 global pi-writes            # this process writes one
-
-# n bytes of zeros in a mapping of l2s's own, one after another in the zone (a
-# negative errno).
-[* | n:int] -> [* | addr:ptr]
-word own-map
-    let n in
-        map-next @ if
-            map-next @ n 0x200000 >= if 0x1fffff + -0x200000 band end
-            let at in
-                at n 3 0x104022 -1 0 syscall.mmap
-                dup at == if n 4095 + -4096 band at + map-next! ret end
-                dup 0 > if n syscall.munmap end drop
-                0 map-next!
-            end
-        end
-        0 n 3 0x4022 -1 0 syscall.mmap
-    end
-end
 
 # Where the data stack (before this) and the return stack are.
 [*] -> [*, data:int:rax | back:int:rcx]

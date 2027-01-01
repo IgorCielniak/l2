@@ -11,50 +11,14 @@
 # marked `wrapping` keeps the words it calls (and the q( ... ) in it).
 
 import lang/short_circuit.sl
-global opt-ov           # --check-overflow
-global ov-in            # the inline word whose body is read in the caller (0: none)
 global ov-n             # the sites made
 global ov-tab           # the sites (OvSite)
 global ov-cap
-global ov-own           # by entry number, the definition a q( ... )'s word is written in
 
 struct OvSite
     field word int          # the word checked (1 to 10, as ov-word)
     field entry Entry*      # the definition it is called in
     field place int         # as cfg-place's
-end
-
-# Which of the words checked the entry is (0: none): the stdlib's.
-[* | entry:Entry] -> [* | k:int]
-word ov-word
-    let e:Entry in
-        e 0 == if 0 ret end
-        e.flags@ 16 band 0 == if 0 ret end
-        e known-name
-        match
-            ["+"] => 1 ["-"] => 2 ["*"] => 3 ["neg"] => 4 ["abs"] => 5
-            ["inc"] => 6 ["dec"] => 7 ["shl"] => 8 ["sal"] => 9 ["+!"] => 10
-            [_] => 0
-        end
-    end
-end
-
-# The definition is marked `wrapping`, or is a quotation in one that is.
-[* | entry:Entry] -> [* | bool]
-word ov-wraps?
-    begin
-        dup 0 == if drop 0 ret end
-        # (the modifier's flag)
-        dup Entry.flags@ 0x2000000000000 band if drop 1 ret end
-        ov-outer
-    again
-end
-
-# The definition the q( ... )'s word is written in (0: no such word).
-[* | entry:Entry] -> [* | entry:Entry]
-word ov-outer
-    ov-own @ 0 == if drop 0 ret end
-    entry-no 8 * ov-own @ + @
 end
 
 # ov-own, from the calls of the quotations' blocks (NAME_qb).
@@ -83,26 +47,6 @@ word ov-owners
             1 i+!
         end
     end
-end
-
-# An op's place (cfg-place), for an expansion's the line of its call: that
-# of the first text under it which is a file's (the options that read the
-# places too keep theirs).  (ct-program-call-lines' places are these.)
-[*] -> [* | place:any]
-word ov-place
-    cfg-at @ opt-cov @ or opt-annot @ 3 band or opt-pgo @ or if cfg-place ret end
-    tok @ addr-file if cfg-place ret end
-    mdepth @ 0x7fffffffffff band as InputFrame
-    let m:InputFrame in
-        while m do
-            m.cur@ addr-file
-            let f in
-                f if m.line@ 47 shl f bor ret end
-            end
-            m.depth@ 0x7fffffffffff band as InputFrame m!
-        end
-    end
-    cfg-place
 end
 
 # A site's number.
@@ -285,10 +229,6 @@ word ov-apply
         end
     end
 end
-
-# The line of :asm text jumps to a site's report.
-[*, start:ptr | end:ptr] -> [* | bool]
-word ov-jump? over - "L2OV_" has-text? end
 
 # Site n's report: the routine called, and what it says (1 and 2: the
 # first and the second value).

@@ -1173,3 +1173,12 @@ struct ElfRela
     field info int          # the type, the symbol << 32
     field addend int
 end
+
+# A source added.
+struct AddedSource
+    field text StrRec*
+    field handler StrRec*   # what added it
+    field file File*        # the place of the call
+    field line int
+    field read File*        # the file it is read as (0 until then)
+end

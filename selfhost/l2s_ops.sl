@@ -1,5 +1,22 @@
-# Of l2s.sl, the compiler, which imports this file in its place: bodies as ops, the stack
-# cache, calls written in place.
+# Of l2s.sl, the compiler: the code written from a body's operations: the stack cache, and
+# the calls written in place.
+
+# A value the stack cache holds (see Stack cache).
+struct CacheValue
+    field tag int
+    field x int
+end
+
+# The stack cache's tables (sc-m), those of 10 by register.
+struct CacheTables
+    field values CacheValue 64
+    field held int 64       # the registers held
+    field cells int 10      # the stack cell a register holds unchanged
+    field slots int 10      # the frame slot ([rbp - slot]) it holds unchanged,
+                            # or 0
+    field stored int 10     # a flush's cells stored
+    field picked CacheValue 4   # a shuffle's operands
+end
 
 # ---- Runtime bodies as ops --------------------------------------------------
 #
@@ -47,52 +64,6 @@
 # definition's ops are kept by its entry's number (address and count, 16
 # bytes each).
 
-var rc-ops                      # the ops being made: their address,
-var rc-n                        # count and capacity
-var rc-cap
-var rc-mark                     # where the text not in an op yet starts
-var rc-cur                      # the definition being read (0: none)
-var rc-defs                     # the definitions' ops, and the table's
-var rc-dcap                     # capacity (entries)
-var rc-slots                    # the slots: their address, count and
-var rc-ns                       # capacity
-var rc-scap
-var rc-stk                      # the definitions whose reading another
-var rc-sp                       # interrupted (OpenCode), how many
-var rc-start                    # the top-level definition's text's start
-var rc-off                      # the ops are not made (code written)
-var rc-st                       # ops 7 to 15 made (a plain build)
-var rc-mute                     # no ops made (an inline word's text read again)
-var rc-sfx                      # the inline copy being written, plus 1 (0: none)
-var rc-inl                      # inline copies written so far
-var rc-istk                     # the inline words being copied (64 at most),
-var rc-isp                      # how many
-var rc-ep                       # the body being written: its ops,
-var rc-en                       # their count,
-var rc-ei                       # the op being written
-var rc-dep                      # inline copies around it
-
-var opt-noai                    # --no-auto-inline
-var opt-noasm                   # --no-asm-opt
-var opt-nodedup                 # --no-string-dedup
-var rc-info                     # what each :asm word's body is (by entry
-var rc-icap                     # number, 8 bytes each), and the table's capacity
-
-# A definition's text is being made into ops.
-[*] -> [* | bool]
-word rc? rc-cur @ 0 != and-if obuf @ code == end end
-
-# Ops 7 to 15 are made.
-[*] -> [* | bool]
-word rc-st? rc? if rc-st @ else 0 end end
-
-# A plain build (its words' code written from their ops).
-[*] -> [* | bool]
-word rc-plain?
-    # (4, ct-program-call-lines', is taken from the ops' places here too)
-    opt-debug @ opt-annot @ 3 band opt-rs @ or opt-ds @ or ssa-plain? not and or not
-end
-
 # :asm words copied into their callers when small (not --no-auto-inline,
 # not --leak-check, which names them).
 [*] -> [* | bool]
@@ -102,16 +73,6 @@ word rc-auto? opt-noai @ not opt-leak @ not and end
 # --no-auto-inline).
 [*] -> [* | bool]
 word rc-cache? rc-st @ and-if opt-nopass @ 2 band 0 == opt-noai @ not and opt-cov @ not and end end
-
-# In decimal, signed.
-[* | n:int] -> [*]
-word put-sdec
-    dup 0 < if
-        dup 0x8000000000000000 == if drop "-9223372036854775808" put ret end
-        "-" put neg
-    end
-    put-dec
-end
 
 # A float literal pushed, from its data (flt_N, one per value, numbered as the
 # code takes them).
@@ -164,56 +125,6 @@ word rc-lit
     else
         "    mov rax, " put put-sdec nl
         "    mov [r12], rax" say
-    end
-end
-
-# An :asm body's line starts with a label (name:).
-[*, addr:ptr | n:int] -> [* | bool]
-word rc-label-line?
-    trim-blanks
-    let a n in
-        0
-        let i in
-            while i n < and-if
-                a i + u8@
-                let c in c is_alnum? c '_' == or c '.' == or c '$' == or c '@' == or end
-            end do
-                1 i+!
-            end
-            i 0 > i n < and and-if a i + u8@ ':' == end
-        end
-    end
-end
-
-# Its :asm body is copied into its callers when small (no ret before its end,
-# no label, nothing of rsp, no jump (out of the body: a tail jump's target
-# would return past the caller), up to 8 lines but ret).
-[* | entry:Entry] -> [* | bool]
-word rc-asm-small?
-    dup Entry.asmtext@ 0 == if drop 0 ret end
-    Entry.asmtext@ str-text
-    let a n in
-        a n asm-returns-early? if 0 ret end
-        a n + a 0
-        let e p count in
-            while p e < do
-                p e line-end
-                let q in
-                    p q trim-span
-                    let s t in
-                        t s > and-if s t ret-line? not end if
-                            s t s - rc-label-line? if 0 ret end
-                            s u8@ is? ['j' | 'J'] if 0 ret end
-                            s t has-rsp? if 0 ret end
-                            1 count+!
-                            count 8 > if 0 ret end
-                        end
-                    end
-                    q 1 + p!
-                end
-            end
-        end
-        1
     end
 end
 
@@ -403,116 +314,6 @@ word rc-asm-copy-from
     end
 end
 
-# A call of the word (of its name once the program is read; of
-# this one when that is compile-time code).
-[* | entry:Entry] -> [*]
-word rc-word
-    let e:Entry in
-        7 e.name@ e.name_len@ rc-put
-        rc-mute @ not if rc-ops @ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
-    end
-end
-
-# entry, or 0: the word an op 7 calls.
-[* | op:CodeOp] -> [* | entry:Entry]
-word rc-callee
-    dup CodeOp.x@ over CodeOp.y@ find-name
-    let o:CodeOp e in
-        e if
-            e Entry.flags@ 4 band e Entry.kind@ is? [1 | 4 | 5 | 6] or
-            o.z@ 0 != and if o.z@ else e end
-        else
-            o.z@
-        end
-    end
-end
-
-# A copy of the name, kept (compile-time memory: a failed eval gives it back).
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word rc-name
-    let a n in
-        n 1 max ct-alloc dup a n memmove n
-    end
-end
-
-# An op at the end of the list.
-[*, kind:int, a:any | b:any] -> [*]
-word rc-add
-    rc-mute @ if drop drop drop ret end
-    rc-n @ rc-cap @ >= if
-        rc-cap rc-cap @ 2 * !
-        rc-ops rc-ops @ rc-cap @ CodeOp.size * hrealloc !
-        opt-cfg @ if rc-ln rc-ln @ rc-cap @ 8 * hrealloc ! end
-    end
-    opt-cfg @ if rc-ln @ rc-n @ 8 * + opt-ov @ tc-checks? or opt-annot @ 12 band or if ov-place else cfg-place end cfg-mark @ bor ! end
-    rc-ops @ rc-n @ CodeOp.[]
-    let k a b p:CodeOp in
-        k p.kind! a p.x! b p.y! 0 p.z!
-    end
-    rc-n rc-n @ 1 + !
-end
-
-# The text written since the last op, an op of its own.
-[*] -> [*]
-word rc-flush
-    rc-mute @ if rc-mark on @ ! ret end
-    on @ rc-mark @ < if rc-mark on @ ! end
-    on @ rc-mark @ > if
-        0 rc-mark @ on @ rc-mark @ - rc-add
-        rc-mark on @ !
-    end
-end
-
-# An op after the text before it.
-[*, kind:int, a:any | b:any] -> [*]
-word rc-put
-    let k a b in
-        rc-flush
-        k a b rc-add
-        # (a call in a match's guard: no pattern of the peephole's takes it: a
-        # guard is its match's, not the definition's ops)
-        k 7 == rc-fence @ 0 != and if 0 on @ 0 rc-add end
-    end
-end
-
-var rc-fence                    # a match's guard being read (see rc-put)
-
-# op, or 0: the last op, when no text follows it.
-[*] -> [* | op:CodeOp]
-word rc-last
-    rc-flush
-    rc-n @ 0 == if 0 ret end
-    rc-ops @ rc-n @ 1 - CodeOp.[]
-end
-
-# Where --debug, --check-rstack, --check-dstack and --annotate-asm copied an
-# inline word as its call was read.  A plain build copies it once the program is
-# read, so a definition of the name that comes later, or one of a higher
-# priority, is the one copied; these copies are put right then (ic-apply).
-struct InlineCopy
-    field host ptr              # the definition it is in (0: done with)
-    field word ptr              # the word copied
-    field from int              # its first op, and where in the parse's output
-    field from_at int           # its text starts (an op's text may start before)
-    field to int                # the op after it, and where its text ends
-    field to_at int
-end
-
-global ic-tab
-global ic-n
-global ic-op            # ic-final's op
-
-# A copy of the word was just made, from op `from` and the output's `at` on.
-[*, entry:Entry, from:int | at:int] -> [*]
-word ic-note
-    ic-tab @ 0 == if "ic-tab" grow-table ic-tab! end
-    ic-tab @ ic-n @ InlineCopy.[]
-    let e from at c:InlineCopy in
-        rc-cur @ c.host!  e c.word!  from c.from!  at c.from_at!  rc-n @ c.to!  on @ c.to_at!
-    end
-    1 ic-n+!
-end
-
 # The word that a call of entry is once the program is read.
 [* | entry:Entry] -> [* | entry:Entry]
 word ic-final
@@ -655,160 +456,6 @@ word ic-apply
     end
 end
 
-# The definition's ops begin, with its label.
-[* | entry:Entry] -> [*]
-word rc-begin
-    let e in
-        rc-cur @ if
-            rc-flush
-            5 e 0 rc-add
-            rc-stk @ 0 == if rc-stk 64 OpenCode.size * halloc ! end
-            rc-sp @ 64 >= if "definitions read inside definitions nested too deep" die end
-            rc-stk @ rc-sp @ OpenCode.[]
-            let s:OpenCode in
-                rc-ops @ s.ops! rc-n @ s.count! rc-cap @ s.cap! rc-cur @ s.entry! rc-ln @ s.places!
-            end
-            rc-sp rc-sp @ 1 + !
-        else
-            rc-start on @ !
-            rc-st rc-plain? !
-        end
-        rc-ops 256 CodeOp.size * halloc ! rc-n 0 ! rc-cap 256 !
-        opt-cfg @ if rc-ln 256 8 * halloc ! end
-        rc-cur e !
-        rc-mark on @ !
-        4 e 0 rc-add
-    end
-end
-
-# Where the definition's ops are kept.
-[* | entry:Entry] -> [* | rec:CodeOps]
-word rc-rec
-    dict - Entry.size /
-    let i in
-        i rc-dcap @ >= if
-            i 1024 + rc-dcap @ 2 * max
-            let c in
-                rc-defs rc-defs @ c CodeOps.size * hrealloc !
-                rc-defs @ rc-dcap @ CodeOps.[] c rc-dcap @ - CodeOps.size * 0 fill-bytes
-                rc-dcap c !
-            end
-        end
-        rc-defs @ i CodeOps.[]
-    end
-end
-
-# The definition's ops end (its text written).
-[*] -> [*]
-word rc-end
-    rc? not if ret end
-    rc-flush
-    # (as many as there are: most definitions have few)
-    rc-n @ rc-cap @ < if rc-ops rc-ops @ rc-n @ CodeOp.size * hrealloc ! end
-    rc-cur @ rc-rec
-    let r:CodeOps in
-        r.at@ if r.at@ hfree end
-        rc-ops @ r.at! rc-n @ r.count!
-    end
-    opt-cfg @ if rc-cur @ rc-dl-slot rc-ln @ ! end
-    rc-sp @ if
-        rc-sp rc-sp @ 1 - !
-        rc-stk @ rc-sp @ OpenCode.[]
-        let s:OpenCode in
-            rc-ops s.ops@ ! rc-n s.count@ ! rc-cap s.cap@ ! rc-cur s.entry@ ! rc-ln s.places@ !
-        end
-        rc-mark on @ !
-    else
-        rc-ns @ rc-scap @ >= if
-            rc-scap rc-scap @ 2 * 256 max !
-            rc-slots rc-slots @ rc-scap @ CodeSlot.size * hrealloc !
-        end
-        rc-slots @ rc-ns @ CodeSlot.[]
-        let s:CodeSlot in
-            rc-start @ s.start! on @ s.end! rc-cur @ s.entry!
-        end
-        rc-ns rc-ns @ 1 + !
-        rc-cur 0 !
-    end
-end
-
-# The definition's ops made final for its reads of loop indexes (see
-# li-read): a read's offset (op 28's fourth cell: the cells from r13 to its
-# loop's counter) its depth from the loop and a cell for each loop
-# between that keeps N; a break out of a loop that keeps N drops both
-# cells (op 27); a drop of the outer loops' counters (op 29) their cells.
-[*] -> [*]
-word li-resolve
-    li-used @ not if ret end
-    rc-n @ 1 max 8 * halloc 0
-    let stk sp in
-        0
-        let i in
-            while i rc-n @ < do
-                rc-ops @ i CodeOp.[]
-                let o:CodeOp in
-                    o.kind@
-                    let k in
-                        k is? [11 | 30] if stk sp 8 * + o.x@ ! 1 sp+! end
-                        k is? [12 | 31] sp 0 > and if -1 sp+! end
-                        k 13 == sp 0 > and if
-                            stk sp 1 - 8 * + @ li-marked? if 27 o.kind! end
-                        end
-                        k 28 == if o stk sp li-resolve-read end
-                        k 29 == if
-                            o.x@ sp min 0
-                            let nk c in
-                                nk for stk r@ 1 - 8 * + @ li-marked? if 1 c+! end end
-                                c o.y+!
-                            end
-                        end
-                    end
-                end
-                1 i+!
-            end
-        end
-        stk hfree
-    end
-end
-
-# A read's offset: its depth from its loop's counter, and a cell for each
-# loop that keeps N between (the loops open at it on stk, sp of them).
-[*, op:CodeOp, stk:ptr | sp:int] -> [*]
-word li-resolve-read
-    let o:CodeOp stk sp in
-        o.x@ sp
-        let off j in
-            begin
-                j 0 == if break end
-                -1 j+!
-                stk j 8 * + @ o.y@ == if break end
-                stk j 8 * + @ li-marked? if 1 off+! end
-            again
-            off o.z!
-        end
-    end
-end
-
-# The definition taken back (its text dropped from the output):
-# not in the program's code.
-[* | entry:Entry] -> [*]
-word rc-drop
-    let e in
-        rc-cur @ if
-            rc-last dup and-if dup CodeOp.kind@ 5 == over CodeOp.x@ e == and end if
-                drop rc-n rc-n @ 1 - !
-            else
-                drop
-            end
-            rc-mark @ on @ > if rc-mark on @ ! end
-        else
-            rc-ns @ 0 > if
-                rc-slots @ rc-ns @ 1 - CodeSlot.[] CodeSlot.entry@ e == if rc-ns rc-ns @ 1 - ! end
-            end
-        end
-    end
-end
-
 # Its code, from its ops.
 [* | entry:Entry] -> [*]
 word rc-emit
@@ -942,45 +589,6 @@ word cov-point
         end
         put-point
         cv-n cv-n @ 1 + !
-    end
-end
-
-# Its ops' text is an earlier eval's (libl2s): the code buffer holds
-# another text there now, so it is not copied.
-[* | entry:Entry] -> [* | bool]
-word rc-stale-text?
-    dup dict - Entry.size / text-floor @ >= if drop 0 ret end
-    rc-rec dup CodeOps.at@ swap CodeOps.count@
-    let p n in
-        n for
-            p r@ 1 - CodeOp.[]
-            let o:CodeOp in
-                o.kind@ 0 == o.y@ 0 > and if 1 ret end
-            end
-        end
-        0
-    end
-end
-
-# An inline word copied from its ops: they are made, and
-# have no text naming a label (which a copy would repeat).
-[* | entry:Entry] -> [* | bool]
-word rc-inline-ok?
-    dup Entry.kind@ 2 != if drop 0 ret end
-    dup rc-stale-text? if drop 0 ret end
-    rc-rec dup CodeOps.at@ swap CodeOps.count@
-    let p n in
-        n 0 == if 0 ret end
-        n for
-            p r@ 1 - CodeOp.[]
-            let o:CodeOp in
-                o.kind@ 5 == if 0 ret end
-                o.kind@ 0 == if
-                    code o.x@ + o.y@ "L_" has-text? if 0 ret end
-                end
-            end
-        end
-        1
     end
 end
 
@@ -2966,20 +2574,6 @@ word sc-emit-op
     end
 end
 
-# The op made last is a construct's own label, jump or branch (a
-# list's, a match guard's), not one the stack cache models.
-[*] -> [*]
-word rc-internal
-    rc-st? rc-mute @ not and if rc-ops @ rc-n @ 1 - CodeOp.[] 1 CodeOp.z! end
-end
-
-# A word (kind 0), or an inline word compile-time code's flags made one.
-[* | entry:Entry] -> [* | bool]
-word rc-word-kind?
-    dup Entry.kind@ dup 0 == if 2drop 1 ret end
-    2 == swap Entry.flags@ 0x10000000000 band 0 != and
-end
-
 # An inline word (not one compile-time code's flags made a word:
 # 0x10000000000).
 [* | entry:Entry] -> [* | bool]
@@ -3317,80 +2911,6 @@ word sys-reg
     dup 3 == if drop "rdx" ret end
     4 == if "rsi" ret end
     "rdi"
-end
-
-# The integer pushed last is the code written last: taken back (a
-# variadic C function's count of extra arguments).
-[*] -> [* | bool]
-word lit-taken?
-    rc? rc-mute @ and if 1 ret end
-    rc? if
-        rc-last dup and-if dup CodeOp.kind@ 3 == end if
-            drop rc-n rc-n @ 1 - ! 1
-            ret
-        end
-        # (--debug's or --annotate-asm's text since: kept, in its place)
-        dup if
-            dup CodeOp.kind@ 0 == rc-n @ 2 >= and if
-                dup 32 - @ 3 == if
-                    dup CodeOp.x@ obuf @ + over CodeOp.y@ marks-only? if
-                        dup 32 - over 32 memmove
-                        opt-cfg @ if rc-ln @ rc-n @ 1 - 8 * + dup 8 - swap @ ! end
-                        drop rc-n rc-n @ 1 - ! 1 ret
-                    end
-                end
-            end
-        end
-        drop 0
-        ret
-    end
-    on @ lit-end @ != if
-        # (--debug's, --annotate-asm's or coverage's lines since: kept,
-        # in its place)
-        lit-end @ 0 > on @ lit-end @ > and and-if obuf @ lit-end @ + on @ lit-end @ - marks-only? end if
-            obuf @ lit-at @ + obuf @ lit-end @ + on @ lit-end @ - memmove
-            on lit-at @ on @ lit-end @ - + !
-            1 ret
-        end
-        0 ret
-    end
-    on lit-at @ !
-    1
-end
-
-# The text there starts with a line of the points' code (up to its %).
-[*, addr:ptr | n:int] -> [* | bool]
-word point-line?
-    pt-code @ str-text
-    let a n p m in
-        while m 0 > do
-            4 p+! -4 m+!
-            0 while dup p + u8@ dup '%' != swap '\n' != and do 1 + end
-            let k in n k >= if a k p k s= if 1 ret end end end
-            p m '\n' index_of_byte 1 + let k in k p+! m k - m! end
-        end
-    end
-    0
-end
-
-# The lines are --debug's %line, comments or coverage's marks, no code.
-[*, addr:ptr | n:int] -> [* | bool]
-word marks-only?
-    let a n in
-        while n 0 > do
-            # (a line, its leading spaces skipped)
-            while n 0 > and-if a u8@ 32 == end do 1 a+! -1 n+! end
-            n 0 > if
-                a u8@ '\n' == a u8@ ';' == or
-                n 5 >= and-if a 5 "%line" s= end or
-                pt-code @ and-if a n point-line? end or
-                not if 0 ret end
-            end
-            while n 0 > and-if a u8@ '\n' != end do 1 a+! -1 n+! end
-            n 0 > if 1 a+! -1 n+! end
-        end
-        1
-    end
 end
 
 # Bytes of the output.

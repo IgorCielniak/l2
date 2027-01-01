@@ -18,26 +18,12 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 
 | File | What it is |
 |---|---|
-| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl`, `l2s_dwarf.sl`, `l2s_crash.sl`, `l2s_fmt.sl` and `l2s_show.sl`. |
-| `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
-| `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen/x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
-| `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
-| `l2s_kinds.sl` | Kinds: the table of them, `kind`, `as` and the kinds of `let` names and effects. |
-| `l2s_dwarf.sl` | With `--debug`: a macro's expansion as a function inlined where it is called, and the locals the code at each place sees (DWARF). |
-| `l2s_crash.sl` | `--crash-handler`: what a program says when it crashes, and its table of lines. |
-| `l2s_structs.sl` | Structs: what each `struct`, `cstruct` and `cunion` read is made of, and `--emit-structs`. |
-| `l2s_touch.sl` | What an `:asm` word does with memory and what its outputs are made of, read off its text (`asm-touch`, `--emit-touches`), and whether what a mark says is so. |
-| `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
-| `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
-| `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
-| `l2s_expand.sl` | What `lang/template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. And the names a library's defining words make (`ct-parser-register-definition-form`), for `import ... as`, `only` and `private`. |
-| `l2s_ctdebug.sl` | `--ct-control`: a debugger for compile-time code (`l2 db --ct`): breakpoints, steps, the stacks, locals and where in the source it reads. |
-| `l2s_hints.sl` | The help that names the file of stdlib/ an unknown word, kind or type is defined in; stdlib/ is read when the error is told. |
-| `l2s_image.sl` | The REPL's session in a file (`:save`, `:open`, `:build`): the image of l2s's memory, written and put back. |
-| `l2s_show.sl` | The kinds of what a definition leaves (the REPL's stack, `--emit-model`'s `leaves`), and a value written by its type: `Point(x: 1, y: 2)`. |
-| `l2s_fmt.sl` | `%v` in a literal format before a word marked `takes-format` (`printf`): the word that prints each value, picked by its kind. |
+| `l2s.sl` | The compiler: it imports the files of its parts, and has what runs them in their order (`l2s-main`). |
+| `l2s_*.sl` | The compiler's parts, in layers ([below](#source-layout)). |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`bindings/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
 | `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |
+| `libl2s_live.sl` | The library a program built with `--live` compiles its new code with. |
+| `libl2s_vars.sl` | A library session's variables. |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -97,25 +83,38 @@ the compile read are unchanged; `--no-cache` skips it and `--force` builds again
 
 ### Source layout
 
-`l2s.sl` is one file in sections, each begun by a `# ---- NAME ----` banner, in
-this order:
+`l2s.sl` imports the files of the compiler under a heading for each of their layers, the
+lowest first. A file uses only what its own layer and those below it define. The few uses
+that do go up (compile-time `:asm` code needs the assembler, an error in a list needs the
+place being read) are listed with their reasons in `tools/l2tests/test_layers.sl`, which
+fails for every other one, and for a file under no heading. All names are global, so a word
+in the wrong file is just moved.
 
-| Sections (their banners) | What they hold |
-|---|---|
-| Running machine code, Memory, Output, Errors | the runtime of the compiler: its tables, the output buffers, the diagnostics |
-| `--clean`, `--watch`, `--docs` | the options that are not a compile |
-| Lints, The stack effect check, The return stack check, The call-site checks | the checkers |
-| The event stream, `--diagnostics-format` | events and the report formats |
-| Tokens, Literals, Float literals, Tables, Words, Code, Loop indexes, Blocks, Lists, Match | the reader and the parser: definitions, literals, control flow, `match` |
-| Macros, C functions, Structs, Directives, Import aliases, Private names, C headers (`cimport`), C constant expressions | the forms of the language that are expanded or declared |
-| Compile-time code (and its values, bodies, built-ins, control frames, rewrites, language packs, `:asm` words at compile time, C functions at compile time, compile-error recovery) | the compile-time machinery, below |
-| Libraries, `--leak-check`, Events, Built-ins, `--repl`, `--preview`, `--emit-ir`, `--emit-tokens`, Custom frontends | options, the compile-time built-ins and the frontends |
-| Runtime bodies as ops, The stack cache, The builtin `syscall`, The optimizer, `--hot-words`, Dead code, The pass over the code written | the optimizer and the code writer |
-| The own assembler and ELF writer (buffers, scanning, tables, symbols, operands, the native encoder, directives, layout, ELF), The frame table, DWARF, `--dump-cfg` | the assembler and the debug information |
-| The build cache, Compiled modules, nasm in parallel parts | what builds around it |
+| Layer | Files | What they hold |
+|---|---|---|
+| Base | `l2s_records`, `l2s_vars`, `l2s_base` | the records several parts read, how variables and tables are declared, memory, output, the end at an error |
+| | `l2s_values`, `l2s_text` | compile-time texts, lists and maps; texts, numbers, paths and files |
+| | `l2s_options`, `l2s_notes` | the options as given; what the compile reads, for the build cache |
+| Reading | `l2s_tokens`, `l2s_emit_tokens`, `l2s_words` | tokens and literals; the dictionary |
+| | `l2s_log`, `l2s_bodies`, `l2s_places`, `l2s_reach`, `l2s_spans` | a definition's operations as they are read: the log the checks follow, the list the code is made from, their places in the source, what `main` reaches, the macros and locals around them |
+| | `l2s_kinds`, `l2s_follow`, `l2s_effect` | types, the types on the stack at the place read, stack effects |
+| | `l2s_messages`, `l2s_errors`, `l2s_hints`, `l2s_habits` | errors and warnings at their place, going on after one, and the help for an unknown word |
+| | `l2s_blocks`, `l2s_blockwords`, `l2s_macros`, `l2s_decls`, `l2s_structs`, `l2s_definitions`, `l2s_modifiers`, `l2s_modwords`, `l2s_cimport`, `l2s_rewrite`, `l2s_frontends`, `l2s_fmt`, `l2s_expand` | the forms of the language |
+| | `l2s_ct`, `l2s_ct_body`, `l2s_ct_native`, `l2s_ct_quote`, `l2s_ct_match`, `l2s_ct_frames`, `l2s_ctrun`, `l2s_defs`, `l2s_handles`, `l2s_events`, `l2s_meta`, `l2s_ctdebug`, `l2s_preview` | compile-time code: its values, its compiling and running, its built-ins, events, the program's own handlers, the debugger's side, `--preview` |
+| | `l2s_image`, `l2s_prefix` | the compiler's memory in a file, and the start of a compile kept for the next one |
+| Checking | `l2s_stack`, `l2s_touch`, `l2s_lints`, `l2s_kind_check`, `l2s_infer`, `l2s_memory`, `l2s_maybe` | the operations followed: the two stacks, what an `:asm` word does with memory, the lints, the types, types found, `-W memory`, `-W maybe` |
+| | `l2s_fmt_kinds`, `l2s_show` | what the types found are used for: `%v`, values shown |
+| Code | `l2s_ops`, `l2s_opt`, `l2s_peep`, `l2s_ssa` | operations written as assembly through the stack cache, the optimizer, the pass over the text, `-O3`'s SSA form (its parts are `l2s_ssa_*.sl`, which `l2s_ssa.sl` imports) |
+| | `l2s_overflow`, `l2s_threads`, `l2s_data` | `--check-overflow` and `--check-threads` put in, data nothing names left out |
+| | `l2s_asm`, `l2s_x86` | the own assembler, and its table of instructions (`l2s_x86_table.sl`, written by `tools/gen/x86_table.sl`) |
+| Output | `l2s_checks`, `l2s_emit`, `l2s_link`, `l2s_elf` | the run-time checks' code, libraries and `--leak-check`, the program around its words, linking, the own linker |
+| | `l2s_debug`, `l2s_dwarf`, `l2s_crash` | the frame table, DWARF, the crash handler's table |
+| | `l2s_header`, `l2s_live`, `l2s_build` | `--emit-header`, `--live`, the build cache, modules and `--build` |
+| Tools | `l2s_docs`, `l2s_help`, `l2s_commandline`, `l2s_phases` | what l2s does without a program, `--help`, the options read, the phases after the parse |
+| | `l2s_repl`, `l2s_session` | the REPL, and its session in a file |
 
-The file ends with `main`, which runs the steps above in order; it imports
-`l2s_ssa.sl` last.
+Each file begins with what it is, and has its sections under `# ---- NAME` lines.
+
 
 ### Memory
 

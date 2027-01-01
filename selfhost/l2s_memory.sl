@@ -9,8 +9,6 @@
 # or given to a word that keeps it is nobody's here any more.
 
 import lang/short_circuit.sl
-global mz-on                # -W memory: 1, =all: 2, =marks: 4 (the marks in the comments checked), -W maybe: 8,
-                            # without any option 16: as memory, but not what is never freed at all
 
 # What a value is: the tag in its low 3 bits (3 of its uses in bit 3), a site or a
 # local's frame in bits 8 to 31, an offset, a slot or a number above.
@@ -863,39 +861,6 @@ word mz-read
         e fx-read
     end
 end
-
-# An item without the register an :asm word names for it, `p:ptr:rax`.
-[*, item:ptr | n:int] -> [*, item:ptr | n:int]
-word mz-no-register
-    let a n in
-        n while dup 0 > and-if a over + 1 - u8@ ':' != end do 1 - end
-        let k in k 1 > if a k + n k - ad-reg -1 != if k 1 - n! end end end
-        a n
-    end
-end
-
-# The item of an effect's side that the cell is in, without its mark (0 0: none).
-[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr|0 | n:int]
-word mz-item
-    0 0 let a n want st at in
-        n 1 + for i in
-            i n == or-if a i + u8@ dup ',' == swap '|' == or end if
-                a st + i st - fx-trim let xa xn in
-                    i 1 + st!
-                    xn 0 > xa xn "*" s= not and if
-                        xa xn fx-bare kd-item-cells at+!
-                        at want > if xa xn fx-bare mz-no-register ret end
-                    end
-                end
-            end
-        end
-        0 0
-    end
-end
-
-# Its name, without the kind.
-[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr | n:int]
-word mz-item-name mz-item 2dup ':' index_of_byte dup 0 < if drop else nip end end
 
 # The input that is `own` and that this output is again: it has its name, as `arr` of
 # da_push, or its type where one of the two has no name (-1: none).

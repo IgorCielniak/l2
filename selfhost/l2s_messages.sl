@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the event stream,
-# diagnostics as text, JSON and SARIF.
+# Of l2s.sl, the compiler: the event stream, and what is told of the source: errors,
+# warnings and lints at their place, as text, JSON and SARIF.
 
 # ---- The event stream (--events-stream) -------------------------------------
 # Each event published is a line of JSON, {"event", "payload", "timestamp_ns"}
@@ -29,13 +29,8 @@ var evs-bypass                  # a stream error dispatched: no events to the st
 
 var ct-tlim                     # --ct-time-limit + 1 (0: the default),
 var ct-mlim                     # --ct-memory-limit + 1 (0: the default),
-var ct-mend                     # the end of the memory it allows (0: none)
 var exp-budget                  # --max-expansions (0: a million), and the
 var exp-count                   # macro expansions done
-var prof-word                   # the word prof-entry runs at the limit
-var ct-tticks                   # the ticks of compile-time code so far
-var ct-tbase                    # ct-calls of the compile running (a nested one's above 0)
-var ct-tmax                     # the limit's ticks
 
 # The event goes to the stream.
 [*, addr:ptr | n:int] -> [* | bool]
@@ -288,15 +283,6 @@ word b-event-stream-set-enabled
     end
 end
 
-# An error of the options ("[error] ..."), exit 2.
-[*, addr:ptr | n:int] -> [*]
-word die-opt
-    let a n in
-        2 "[error] " write-all 2 a n write-all 2 "\n" write-all
-        2 exit
-    end
-end
-
 # --events-stream's file opened (after the options are read).
 [*] -> [*]
 word events-stream-open
@@ -361,59 +347,6 @@ word evs-fail
     end
 end
 
-
-# A stack built-in's effect.
-[*, addr:ptr | n:int] -> [*, in:int, out:int | bool]
-word builtin-effect
-    let a n in
-        a n "dup" s= if 1 2 1 ret end a n "drop" s= if 1 0 1 ret end
-        a n "swap" s= if 2 2 1 ret end a n "over" s= if 2 3 1 ret end
-        a n "rot" s= if 3 3 1 ret end a n "nip" s= if 2 1 1 ret end
-        a n "tuck" s= if 2 3 1 ret end
-        a n "not" s= a n "neg" s= or a n "@" s= or a n "@8" s= or
-        a n "@16" s= or a n "@32" s= or if 1 1 1 ret end
-        a n "!" s= a n "!8" s= or a n "!16" s= or a n "!32" s= or if 2 0 1 ret end
-        a n "+" s= a n "-" s= or a n "*" s= or a n "/" s= or a n "mod" s= or
-        a n "=" s= or a n "!=" s= or a n "<" s= or a n ">" s= or a n "<=" s= or
-        a n ">=" s= or a n "and" s= or a n "or" s= or a n "xor" s= or
-        a n "shl" s= or a n "shr" s= or if 2 1 1 ret end
-        0 0 0
-    end
-end
-
-# An extern given a C declaration (NAME(...)).
-[* | entry:Entry] -> [* | bool]
-word extern-c?
-    lw-rec Def.at@
-    let p in
-        p 0 == if 0 ret end
-        while p u8@ '(' != and-if p u8@ '\n' != p u8@ 0 != and end do 1 p+! end
-        p u8@ '(' ==
-    end
-end
-
-# The effect a call of the word is checked with.
-[* | entry:Entry] -> [*, in:any, out:any | bool]
-word callee-effect
-    let e in
-        e Entry.name@ e Entry.name_len@ builtin-effect dup if ret end drop drop drop
-        e Entry.kind@ 7 == if 0 0 0 ret end
-        # (a callback's word pushes its C entry: [*] -> [* | fn_ptr:any])
-        e Entry.flags@ 0x200000 band if 0 1 1 ret end
-        e fx-decl
-        fd-x @ if fd-in @ fd-out @ 1 ret end
-        e fx-rec
-        let r:FxRec in
-            opt-nofx @ not r.known@ 0 != and r.kind@ 1 == and r.inexact@ 0 == and if
-                r.needs@ 0 max r.net@ 0 swap - max
-                dup r.net@ + 1 ret
-            end
-        end
-        e ct-def? not fd-hi @ fd-ho @ and and if fd-in @ fd-out @ 1 ret end
-        0 0 0
-    end
-end
-
 # "s" unless n is 1.
 [* | n:int] -> [*, addr:ptr | n:int]
 word plural-s 1 != if "s" else "" end end
@@ -437,153 +370,6 @@ word vb-say
     end
 end
 
-# The check.
-[*] -> [*]
-word call-sites
-    opt-nofx @ opt-noext @ and if ret end
-    vb @ if vb @ 0 Verbose.issues! end
-    mark-reached
-    ct-tb-n @ 0
-    let sx nx in
-        # (the extern issues first: their text from sx, the stack's after)
-        0
-        let pass in
-            while pass 2 < do
-                0
-                let i in
-                    while i nwords @ < do
-                        dict i Entry.[]
-                        let e in
-                            e Entry.before@ 0 == and-if e Entry.name@ e Entry.name_len@ find-name e == end
-                            # (a word made compile-only by a compile-only word in
-                            # it is checked: a runtime word)
-                            and-if e lw-rec Def.logged@ e Entry.flags@ 4 band 0 == taints i Taint.[] Taint.has@ 1 == or e Entry.flags@ 0x4000000 band 0 != or and reached i + u8@ 0 != and end
-                            if e pass call-sites-of end
-                        end
-                        1 i+!
-                    end
-                end
-                1 pass+!
-            end
-        end
-        ct-tb-n @ sx > if
-            2 ct-tb sx + ct-tb-n @ sx - write-all
-        else
-            vb-level 1 >= and-if vb @ Verbose.issues@ 0 == end if "[v1] type-check: no issues found\n" tb-append sx vb-say end
-        end
-        ct-tb-n sx !
-    end
-    opt-nofx @ not if ct-call-sites end
-end
-
-# The compile-time words' calls taking more values than their stack
-# holds, from the depth their effect gives (a string one value): up to a call
-# whose effect is not known (a stack built-in's, a compile-time built-in's or
-# a compile-time word's comment).
-[*] -> [*]
-word ct-call-sites
-    ct-tb-n @
-    let sx in
-        0
-        let i in
-            while i nwords @ < do
-                dict i Entry.[]
-                let e in
-                    e Entry.before@ 0 == and-if e Entry.name@ e Entry.name_len@ find-name e == end
-                    and-if e ct-def? e lw-rec Def.logged@ 0 != and end
-                    if e ct-call-sites-of end
-                end
-                1 i+!
-            end
-        end
-        ct-tb-n @ sx > if
-            2 ct-tb sx + ct-tb-n @ sx - write-all
-        end
-        ct-tb-n sx !
-    end
-end
-
-# The effect a compile-time word's call is checked with.
-[*, addr:ptr | n:int] -> [*, in:any, out:any | bool]
-word ct-call-effect
-    let a n in
-        a n builtin-effect dup if ret end drop drop drop
-        a n find-name
-        let ce in
-            ce 0 == if a n ct-effect ret end
-            ce ct-def? ce lw-rec Def.logged@ 0 != and if
-                ce fx-decl
-                fd-hi @ fd-ho @ and if fd-in @ fd-out @ 1 ret end
-            end
-            0 0 0
-        end
-    end
-end
-
-# What call-sites-of and ct-call-sites-of keep at a list literal's start
-# (in fx-scr).
-struct ListOpen
-    field known int         # the depth was known
-    field depth int
-end
-
-# One compile-time word's (its issues appended to ct-tb).
-[* | entry:Entry] -> [*]
-word ct-call-sites-of
-    dup fx-decl
-    let e:Entry in
-        fd-hi @ not if ret end
-        e lw-rec dup Def.ops@ swap Def.ops_end@
-        fx-scr fd-in @ 1
-        let p:LogOp q lst:ListOpen d dk in
-            while p q < dk and do
-                p.kind@
-                let k in
-                    k 13 == if
-                        dk lst.known! d lst.depth! ListOpen.size lst+!
-                    elif k 14 == if
-                        lst fx-scr > if
-                            lst ListOpen.size - lst!
-                            lst.known@ dk! lst.depth@ 1 + d!
-                        else
-                            0 dk!
-                        end
-                    elif k is? [1 | 12 | 16] if
-                        1 d+!
-                    elif k 3 == if
-                        p.a@ p.n@
-                        let a n in
-                            a n ct-call-effect
-                            let ci co ok in
-                                ok not if
-                                    0 dk!
-                                elif d ci < if
-                                    ct-tb-n @
-                                    "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
-                                    "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
-                                    " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                    d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
-                                    let s in
-                                        "warning-stack-check" ct-tb s + ct-tb-n @ s -
-                                        p.file@ p.line@ p.col@ chk-notice
-                                        ct-tb-n s !
-                                    end
-                                    0 dk!
-                                else
-                                    d co + ci - d!
-                                end
-                            end
-                        end
-                    else
-                        0 dk!
-                    end
-                end
-                LogOp.size p+!
-            end
-        end
-    end
-end
-
 var rc-optd                     # the optimizer run ahead of the call-site checks
 var rc-rsd                      # rc-rs-pre run ahead of fx-analyse
 var rs-raw                      # rs-effect-of's paths as they are (not as effects say): rc-rs-pre
@@ -591,371 +377,6 @@ var ao-next                     # the definition written after the one ao-region
 var ao-vlog                     # -v: what each region's passes rewrote (vb-ao-log)
 var ao-vn
 var ao-vcap
-# The ops of the definition the call-site checks read, those logged as it was
-# read (an optimization can take a call away, `0 +` leaving no `+` to
-# underflow, or merge calls into one the source does not have).
-[* | entry:Entry] -> [*, start:ptr | end:ptr]
-word cs-ops lw-rec dup Def.ops@ swap Def.ops_end@ end
-
-# Where a call the call-site check reports is in the source: its op's
-# place, else the definition's.
-[*, entry:Entry | record:LogOp] -> [*, file:File, line:int | column:int]
-word cs-place
-    let e p:LogOp in
-        p.line@ 0 > if p.file@ p.line@ p.col@ ret end
-        e def-place
-    end
-end
-
-# -v 3's note of a call to a C function the check cannot follow (the
-# stack's depth unknown before it).
-[*, entry:Entry | record:LogOp] -> [*]
-word cs-skipped
-    let e:Entry p:LogOp in
-        p.a@ p.n@ find-name
-        let ce in
-            ce and-if ce Entry.kind@ 7 == end and-if ce extern-c? end if
-                ct-tb-n @
-                let s in
-                    "[v3] type-check: '" tb-append e.name@ e.name_len@ tb-append "' -> extern '" tb-append
-                    ce Entry.name@ ce Entry.name_len@ tb-append "' skipped (unknown depth)\n" tb-append
-                    s vb-say
-                end
-            end
-        end
-    end
-end
-
-# The issues of one definition (pass 0 its extern calls',
-# 1 the stack's), appended to ct-tb.
-[*, entry:Entry | pass:any] -> [*]
-word call-sites-of
-    over fx-decl
-    let e:Entry pass in
-        fd-hi @ if fd-in @ elif e.name@ e.name_len@ "main" s= if 0 else -1 end
-        fd-x @ fd-ho @ and fd-out @
-    let known declared dout in
-        e cs-ops
-        fx-scr 1 known 0 max
-        let p:LogOp q lst:ListOpen dk d in
-            while p q < do
-                p.kind@
-                let k in
-                    dk 0 == k 3 == and pass 0 == and vb-level 3 >= and if e p cs-skipped end
-                    k 13 == if
-                        dk lst.known! d lst.depth! ListOpen.size lst+!
-                    elif k 14 == if
-                        lst fx-scr > if
-                            lst ListOpen.size - lst!
-                            lst.known@ dk and if lst.depth@ 1 + d! else 0 dk! end
-                        else
-                            0 dk!
-                        end
-                    elif dk if
-                        k is? [1 | 12 | 16] if 1 d+! end
-                        k 2 == if 2 d+! end
-                        k is? [10 | 4 | 5 | 6 | 7 | 8] if 0 dk! end
-                        k 3 == if
-                            p.a@ p.n@
-                            let a n in
-                                a u8@ '`' == if
-                                    1 d+!
-                                else
-                                    a n find-name
-                                    let ce in
-                                        # (a compile-time built-in of a stack
-                                        # word, without the stdlib: its effect
-                                        # is known)
-                                        ce 0 == a n ct-builtin-id 0 == and if
-                                            0 dk!
-                                        elif ce and-if ce Entry.kind@ 7 == end and-if ce extern-c? end if
-                                            ce Entry.body@
-                                            let sig:ExternSig in
-                                                sig.count@ sig.result@ 0 != if 1 else 0 end
-                                                let ci co in
-                                                    known 0 >= d ci < and pass 0 == and opt-noext @ not and if
-                                                        ct-tb-n @
-                                                        "[extern-type-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
-                                                        "': extern '" tb-append a n tb-append "' expects " tb-append
-                                                        ci tb-dec " argument" tb-append ci plural-s tb-append
-                                                        ", but only " tb-append d tb-dec " value" tb-append d plural-s tb-append
-                                                        " on the stack\n" tb-append
-                                                        let s in
-                                                            "warning-extern-type-check" ct-tb s + ct-tb-n @ s -
-                                                            e p cs-place chk-notice
-                                                            ct-tb-n s !
-                                                        end
-                                                    end
-                                                    d co + ci - d!
-                                                end
-                                            end
-                                        else
-                                            ce if ce callee-effect else a n builtin-effect end
-                                            let ci co ok in
-                                                ok if
-                                                    known 0 >= d ci < and if
-                                                        pass 1 == opt-nofx @ not and if
-                                                            ct-tb-n @
-                                                            "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
-                                                            "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
-                                                            " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                                            d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
-                                                            let s in
-                                                                "warning-stack-check" ct-tb s + ct-tb-n @ s -
-                                                                e p cs-place chk-notice
-                                                                ct-tb-n s !
-                                                            end
-                                                        end
-                                                        0 dk!
-                                                    else
-                                                        d co + ci - d!
-                                                    end
-                                                else
-                                                    0 dk!
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                LogOp.size p+!
-            end
-            # (an effect above the word that is wrong is told at it)
-            pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and e lw-rec Def.effect@ 0 == and if
-                ct-tb-n @
-                "[stack-check] warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
-                " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec e xi-def-tb "\n" tb-append
-                let s in
-                    "warning-stack-check" ct-tb s + ct-tb-n @ s - e def-place chk-notice
-                    ct-tb-n s !
-                end
-            end
-        end
-    end
-    end
-end
-
-# BEGIN CT EFFECTS
-# The compile-time built-ins' effects, a line "NAME IN OUT" each.
-[*] -> [*, addr:ptr | n:int]
-word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-take 2 1\nct-block-define 0 0\nct-modifier-word 0 0\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\ntoken-effect 1 1\nct-def-set-doc 2 0\nct-def-doc 1 1\nct-parser-inject-as 4 0\nct-parser-inject-end 1 0\nct-parser-top-code 0 1\nstring-slice 3 1\ncells>string 2 1\nct-def-wrap 3 0\nct-def-asm 1 1\nct-def-body 1 1\nct-def-candidates 1 1\nct-def-clone 2 1\nct-def-exists? 1 1\nct-def-find 1 1\nct-def-names 1 1\nct-def-predeclare-all 0 0\nct-def-register-source 1 1\nct-def-set-asm 2 0\nct-def-set-kinds 2 1\nct-def-kinds 1 1\nct-def-set-rstack-effect 3 0\nct-def-source 1 1\nct-def-unregister 1 0\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-rewrite 5 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-set-token-hook-words 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-metadata 2 2\nct-macro-metadata-set 3 1\nct-macro-set 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-type-words 3 0\nct-address-word 1 2\nct-let-names 0 2\nct-kind-info 1 1\nct-kind-top 1 1\nct-parser-local-type 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-type 1 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add 4 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear 1 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list 1 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-exit 0 1\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\nidentifier? 1 1\nint>string 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
-end
-# END CT EFFECTS
-
-# A compile-time built-in's effect (flag 0: none).
-[*, addr:ptr | n:int] -> [*, in:int, out:int | bool]
-word ct-effect
-    ct-effect-at
-    dup 0 == if 0 0 ret end
-    20 fx-num drop drop 1 + 20 fx-num drop drop drop 1
-end
-
-global ce-tab           # the lines of ct-effects by their names' hashes: 2048 cells, a
-                        # line's address or 0, the next cell when one is taken
-
-[*, addr:ptr | n:int] -> [* | slot:int]
-word ce-slot 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 2047 band end
-
-# The table made, at the first name looked for.
-[*] -> [*]
-word ce-fill
-    2048 8 * zero-pages ce-tab!
-    ct-effects over +
-    let p e in
-        while p e < do
-            p
-            while p u8@ ' ' != do 1 p+! end
-            let line in
-                line p line - ce-slot let i in
-                    while ce-tab @ i 8 * + @ do i 1 + 2047 band i! end
-                    ce-tab @ i 8 * + line !
-                end
-            end
-            while p e < and-if p u8@ '\n' != end do 1 p+! end
-            1 p+!
-        end
-    end
-end
-
-# What follows the name and a space on its line of ct-effects (0: it has none).
-[*, addr:ptr | n:int] -> [* | addr:ptr]
-word ct-effect-at
-    ce-tab @ 0 == if ce-fill end
-    let a n in
-        a n ce-slot let i in
-            begin
-                ce-tab @ i 8 * + @ let line in
-                    line 0 == if 0 ret end
-                    line n + u8@ ' ' == and-if line n a n s= end if line n + 1 + ret end
-                end
-                i 1 + 2047 band i!
-            again
-        end
-    end
-end
-
-# must-use: the next op a drop or 2drop of the result of the op's call of
-# a word marked so, or of one whose result may be an error.
-[*, op:LogOp | next:LogOp] -> [*]
-word lint-must-use
-    let o:LogOp x:LogOp in
-        x.kind@ 3 != if ret end
-        x.a@ x.n@
-        let da dn in
-            da dn "drop" s= da dn "2drop" s= or not if ret end
-            o.a@ o.n@ find-name let e:Entry in
-                e 0 == if ret end
-                e.flags@ 0x100000000000 band 0 == if
-                    e da u8@ '2' == error-out? not if ret end
-                end
-            end
-            ct-tb-n @ lint-s swap !
-            "the result of '" tb-append o.a@ o.n@ tb-append
-            "' is dropped: handle it, or drop it with `ignore`" tb-append
-            opt-werror @ mu-err @ if opt-werror 1 ! end
-            "must-use" x dn lint-at-op
-            opt-werror swap !
-        end
-    end
-end
-
-# The same for `X let err in ... end`: the next op is the start of a let, whose last local
-# takes what may be an error, and nothing in it reads that local.
-[*, op:LogOp, next:LogOp | last:LogOp] -> [*]
-word lint-named-error
-    let o:LogOp x:LogOp last:LogOp in
-        x.n@ 13 > and-if x.a@ 13 "__with_enter_" s= end not if ret end
-        o.kind@ 3 == and-if o.a@ o.n@ find-name end let e:Entry in
-            e 0 == if ret end
-            e 0 error-out? not if ret end
-        end
-        x.a@ 13 + x.n@ 13 - kw-number nip nip 1 - 0 0 let cell depth less in
-            # (past the store into the local)
-            x LogOp.size 4 * + let p:LogOp in
-                while p last <= do
-                    p.kind@ 3 == and-if p.n@ 5 > end if
-                        p.a@ p.n@ let a n in
-                            a n "__with_leave" s= if
-                                # (those before a ret are not the let's end.  Those before a
-                                # jump may be: a `break`'s, or the last let's of a loop)
-                                p let q:LogOp in
-                                    while q last <= and-if q "__with_leave" kw-named? end do LogOp.size q+! end
-                                    q last > or-if q.kind@ is? [5 | 9] not end if 1 depth-!
-                                    elif q.kind@ 5 == if 1 less+! end
-                                end
-                                depth 0 < if break end
-                            elif n 13 > and-if a 13 "__with_enter_" s= end if 1 depth+!
-                            elif a 5 "__wl_" s= and-if a 5 + u8@ is_digit? end if
-                                a 5 + n 5 - kw-number let q m d in
-                                    q 1 + m 1 - kw-number nip nip cell == d depth <= and d depth less - >= and if
-                                        # (`swap !` after it sets the local)
-                                        p LogOp.size + "swap" kw-named? p LogOp.size 2 * + "!" kw-named? and not if ret end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    LogOp.size p+!
-                end
-            end
-        end
-        ct-tb-n @ lint-s swap !
-        "the error of '" tb-append o.a@ o.n@ tb-append
-        "' is given a name and never looked at: handle it, or drop it with `ignore`" tb-append
-        opt-werror @ mu-err @ if opt-werror 1 ! end
-        "must-use" o o.n@ lint-at-op
-        opt-werror swap !
-    end
-end
-
-# must-use and null-read, on the word's operations.
-[* | entry:Entry] -> [*]
-word lint-word
-    lw-rec dup Def.ops@ swap Def.ops_end@ 48 - lint-on @ 256 band lint-on @ 512 band
-    let first last mu nr in
-        first let p:LogOp in
-            while p last <= do
-                p.kind@ 3 == if
-                    mu p last < and if
-                        p p LogOp.size + lint-must-use
-                        p LogOp.size + LogOp.kind@ 3 == if p p LogOp.size + last lint-named-error end
-                    end
-                    nr if
-                        p.n@ is? [2 | 3] if
-                            p "and" kw-named? p "or" kw-named? or if first p last nr-check end
-                        end
-                    end
-                end
-                LogOp.size p+!
-            end
-        end
-    end
-end
-
-# Its ops are logged, and it is of a file of the program's
-# own, written there.
-[* | entry:Entry] -> [* | bool]
-word lint-own?
-    lw-rec
-    let r:Def in
-        r.logged@ and-if r.file@ own-file? r.shown@ 0 != and end
-    end
-end
-
-# --check-references: the words named in the definitions (each, run or
-# not) that are not defined are errors (the diagnostics before them dropped
-# when there are any; kept otherwise).
-[*] -> [*]
-word check-references
-    opt-chkref @ not if ret end
-    dg-n @ dg-warns @ dg-errs @
-    let n0 w0 e0 in
-        check-references-of
-        dg-errs @ e0 > if
-            dg-buf n0 + dg-buf dg-n @ n0 - copy-bytes
-            dg-n dg-n @ n0 - !
-            dg-warns dg-warns @ w0 - !
-            dg-finish
-        end
-    end
-end
-
-# The unknown words of the definitions and macros of code, reported.
-[*] -> [*]
-word check-references-of
-    0
-    let i in
-        while i nwords @ < do
-            dict i Entry.[]
-            let e in
-                # (a macro of code: its body is compiled when it is defined)
-                e Entry.flags@ 2 band e Entry.ct@ 0 != and if
-                    e macro-refs-of
-                elif e Entry.before@ 0 == if
-                    e Entry.name@ e Entry.name_len@ find-name
-                    let s in
-                        s and-if s lw-rec Def.logged@ end if s refs-of end
-                    end
-                end
-            end
-            1 i+!
-        end
-    end
-end
-
-# What the unknown word at that place of the file was meant to be.
-[*, addr:ptr, n:int, f:File, line:int | col:int] -> [*]
-word ref-help
-    file @ let a n f line col was in
-        file f !
-        a n line col hab-help not if a n did-you-mean end
-        file was !
-    end
-end
 
 # The unknown words a macro of code names: the names its compiled body
 # finds as it runs (operation 26), placed at their first place in it.
@@ -1078,8 +499,6 @@ word refs-of
     end
 end
 
-var opt-chkref                  # --check-references
-
 # A place lint-token goes on from.
 struct ReadFrom
     field cur ptr
@@ -1113,188 +532,6 @@ word lint-token
                 end
             end
         again
-    end
-end
-
-# The bits of the cells that are a local's address (the top's 1) after a
-# stack word of that name; -1 when it is none.
-[*, mask:int, addr:ptr | n:int] -> [* | mask:int]
-word pure-mask
-    let m a n in
-        a n "dup" s= if m 1 shl m 1 band bor ret end
-        a n "drop" s= if m 1 shr ret end
-        a n "swap" s= if m -4 band m 1 band 1 shl bor m 1 shr 1 band bor ret end
-        a n "over" s= if m 1 shl m 1 shr 1 band bor ret end
-        a n "nip" s= if m 2 shr 1 shl m 1 band bor ret end
-        a n "tuck" s= if
-            m 2 shr 3 shl m 1 band 2 shl bor m 1 shr 1 band 1 shl bor m 1 band bor ret
-        end
-        a n "2dup" s= if m 2 shl m 3 band bor ret end
-        a n "2drop" s= if m 2 shr ret end
-        a n "rot" s= if
-            m 3 shr 3 shl m 2 shr 1 band bor m 1 band 1 shl bor m 1 shr 1 band 2 shl bor ret
-        end
-        a n "-rot" s= if
-            m 3 shr 3 shl m 1 shr 1 band bor m 2 shr 1 band 1 shl bor m 1 band 2 shl bor ret
-        end
-        -1
-    end
-end
-
-# A pure-check message's start, into ct-tb (from lint-s on).
-[* | entry:Entry] -> [*]
-word pure-head
-    ct-tb-n @ lint-s swap !
-    "'" tb-append dup Entry.name@ swap Entry.name_len@ tb-append "' is pure, but it " tb-append
-end
-
-# The message ct-tb holds from lint-s on, an error at the op.
-[*, op:LogOp | length:int] -> [*]
-word pure-report
-    let o:LogOp n in
-        lint-s @ tb-take str-text
-        o.file@ file-abs-path str-text
-        let ma mn pa pn in
-            "error" "definition-pure-error" ma mn pa pn o.line@ o.col@ n 1 max dg-render
-        end
-        dg-errs dg-errs @ 1 + !
-    end
-end
-
-# A pure definition's ops: an error at each one that reads or writes
-# memory other than its locals', makes a list or calls a word that is
-# not pure.  The cells that hold a local's address are followed through
-# literals and the stack words (bits of m), up to a branch or a label.
-[* | entry:Entry] -> [*]
-word pure-check-word
-    dup lw-rec
-    let e r:Def in
-        r.ops@ r.ops_end@ 0
-        let p:LogOp q m in
-            while p q < do
-                p.kind@
-                let k in
-                    k is? [1 | 16] if
-                        m 1 shl m!
-                    elif k 2 == if
-                        # (a string, or here: two cells)
-                        m 2 shl m!
-                    elif k 13 == if
-                        e pure-head "makes a list (a `[ ... ]` allocates)" tb-append
-                        p 1 pure-report
-                        0 m!
-                    elif k 3 == if
-                        p.a@ p.n@
-                        let a n in
-                            a n "__wl_" starts? if
-                                m 1 shl 1 bor m!
-                            elif a n "__with_" starts? if
-                                0 m!
-                            elif a n "@" s= m 1 band 0 != and if
-                                m -2 band m!
-                            elif a n "!" s= m 2 band 0 != and if
-                                m 2 shr m!
-                            elif m a n pure-mask dup -1 != if
-                                m!
-                            else
-                                drop
-                                a n find-name
-                                let c in
-                                    c and-if c Entry.flags@ 0x200000000000 band 0 != end if
-                                        c fx-decl
-                                        fd-hi @ fd-ho @ and if m fd-in @ shr fd-out @ shl m! else 0 m! end
-                                    else
-                                        e pure-head
-                                        a n "@" s= if
-                                            "reads memory with '@' (only its locals' cells)" tb-append
-                                        elif a n "!" s= if
-                                            "writes memory with '!' (only its locals' cells)" tb-append
-                                        else
-                                            "calls '" tb-append a n tb-append "', which is not pure" tb-append
-                                        end
-                                        p n pure-report
-                                        0 m!
-                                    end
-                                end
-                            end
-                        end
-                    else
-                        0 m!
-                    end
-                end
-                LogOp.size p+!
-            end
-        end
-    end
-end
-
-# Each pure word definition checked (pure-check-word; an eval's text's own), and what the
-# other marks say (marks-check).
-[*] -> [*]
-word pure-check
-    rc-from @
-    let i in
-        while i nwords @ < do
-            dict i Entry.[]
-            let e in
-                e Entry.flags@ 0x200000000000 band 0 != e Entry.kind@ is? [0 | 2] and if
-                    e Entry.name@ e Entry.name_len@ find-name e == if
-                        e Entry.flags@ 16 band if e pure-check-asm else e pure-check-word end
-                    end
-                end
-                known-marks @ if e known-as-check end
-            end
-            1 i+!
-        end
-    end
-end
-
-# The name of a word made by a macro is written in the program's own text,
-# an argument of the macro's (`defw made`), not in the text it emits.
-[* | entry:Entry] -> [* | bool]
-word lint-named-by-hand?
-    let e:Entry in
-        e.name@ addr-place
-        let pf pa in
-            pf and-if pf own-file? end not if 0 ret end
-            pa e.name_len@ e.name@ e.name_len@ s= not if 0 ret end
-            # (after the keyword of the emitted text: the macro's own name)
-            e lw-rec Def.shown@
-            while dup u8@ c-space? not do 1 + end
-            while dup u8@ c-space? do 1 + end
-            pa !=
-        end
-    end
-end
-
-# The lints on the definitions of the program's files: l2s's own, then the
-# plugins.
-[*] -> [*]
-word run-lints
-    lint-on @ lint-defs @ or 0 == if ret end
-    lint-held list-make !
-    lint-on @ if own-lints end
-    lint-plugins
-    lint-held @ lint-held 0 ! lint-tell
-end
-
-# The ones that are l2s's own.
-[*] -> [*]
-word own-lints
-    0
-    let i in
-        while i nwords @ < do
-            dict i Entry.[]
-            let e in
-                e Entry.before@ 0 == if
-                    e Entry.name@ e Entry.name_len@ find-name
-                    let s in
-                        s and-if s lint-own? end if s lint-word end
-                    end
-                end
-            end
-            1 i+!
-        end
     end
 end
 
@@ -1711,15 +948,6 @@ word def-place
     0 0 0
 end
 
-[* | n:int] -> [* | digits:int]
-word dec-width
-    1 swap
-    while dup 9 > do
-        10 / swap 1 + swap
-    end
-    drop
-end
-
 # The line of the file (read again).
 [*, path-a:ptr, path-n:int | line:int] -> [*, addr:ptr, n:int | bool]
 word source-line
@@ -1833,22 +1061,6 @@ word dg-render
     end
     nt-n 0 ! hp-n 0 ! fixes-drop
 end
-
-# exit, of every thread: an error in a thread compile-time code started ends
-# the compile, not that thread, and one still running does not keep it from
-# ending.  (In the library: its exit, which ends the eval.)
-ifdef L2S_LIBRARY
-[* | status:int] -> [*]
-word l2s-quit exit end
-elsedef
-[* | status:int:rdi] -> [*]
-:asm l2s-quit {
-    mov eax, 231
-    syscall
-}
-;
-endif
-noreturn
 
 # The diagnostics reported, their count, and exit 1.
 [*] -> [*]
@@ -2126,6 +1338,183 @@ end
 word code-or-compile-error
     dup 0 == if 2drop "compile-error" end
 end
+
+# The code of the first needle in the message
+# (0 0: none).
+[*, msg-a:ptr | msg-n:int] -> [*, code-a:ptr|0 | code-n:int]
+word dg-code-of
+    dg-needles
+    let ma mn ta tn in
+        begin
+            tn 0 <= if
+                0 0 ret
+            end
+            0
+            let k in
+                while k tn < and-if ta k + u8@ '\n' != end do
+                    1 k+!
+                end
+                ma mn ta k 0 tab-field has-text? if
+                    ta k 1 tab-field ret
+                end
+                k 1 + ta+!
+                tn k - 1 - tn!
+            end
+        again
+    end
+end
+
+# An error of compile-time code.
+[*, code-addr:ptr | code-n:int] -> [* | bool]
+word dg-ct-exec?
+    let ca cn in
+        dg-cats ca cn tab-find not if
+            2drop 0 ret
+        end
+        1 tab-field "ct_execution_error" s=
+    end
+end
+
+# A definition_error.
+[*, code-a:ptr | code-n:int] -> [* | bool]
+word dg-def-error?
+    let ca cn in
+        dg-cats ca cn tab-find not if
+            2drop 0 ret
+        end
+        1 tab-field "definition_error" s=
+    end
+end
+
+# An error parsing may go on after.
+[*, code-a:ptr | code-n:int] -> [* | bool]
+word dg-recoverable?
+    let ca cn in
+        dg-cats ca cn tab-find not if
+            2drop 0 ret
+        end
+        1 tab-field
+        let a n in
+            a n "parser_error" s= a n "macro_error" s= or a n "definition_error" s= or
+            a n "import_error" s= or a n "preprocessor_error" s= or
+        end
+    end
+end
+
+# A note of the error being made (one already there is not
+# repeated).
+[*, addr:ptr | n:int] -> [*]
+word note+
+    let a n in
+        nt-buf nt-n @ a n has-text? if
+            ret
+        end
+        a nt-buf nt-n @ + n copy-bytes
+        nt-buf nt-n @ + n + '\n' u8!
+        nt-n nt-n @ n + 1 + !
+    end
+end
+
+[*, a:ptr | n:int] -> [*]
+word help+
+    let a n in
+        a hp-buf hp-n @ + n copy-bytes
+        hp-buf hp-n @ + n + '\n' u8!
+        hp-n hp-n @ n + 1 + !
+    end
+end
+
+# The notes or helps (lines in buf), each a line of the diagnostic: kind 0
+# a note without the source line, 1 a help without it, 2 a note under it,
+# 3 a help under it (pad: the width of its line number), in colours when they
+# are on (dg-hue).
+[*, buf:ptr, n:int, kind:int | pad:int] -> [*]
+word dg-lines
+    let b n kind pad in
+        while n 0 > do
+            0
+            let k in
+                while b k + u8@ '\n' != do
+                    1 k+!
+                end
+                "  " put
+                kind 2 >= if "\e[1;34m" dg-esc pad for ' ' emit end end
+                kind 2 == if " |" put "\e[0m" dg-esc ' ' emit end
+                kind 3 == if " = " put end
+                kind 1 band if
+                    "\e[1;36m" dg-esc "help" put "\e[0m" dg-esc ": " put b k put
+                else
+                    "\e[1;36m" dg-esc "= note: " put b k put "\e[0m" dg-esc
+                end
+                nl
+                k 1 + b+!
+                n k - 1 - n!
+            end
+        end
+    end
+end
+
+# An escape of the diagnostic's colours (nothing when they are off; dg-hue 2: for
+# told-out, which decides).
+[*, addr:ptr | n:int] -> [*]
+word dg-esc
+    dg-hue @ 2 == if 0 emit 1 - swap 1 + swap put ret end
+    dg-hue @ if put else 2drop end
+end
+
+# The level's colour: an error's red, a warning's yellow, another's blue.
+[*, level-a:ptr | level-n:int] -> [*, addr:ptr | n:int]
+word dg-level-color
+    2dup "error" s= if 2drop "\e[1;31m" ret end
+    "warning" s= if "\e[1;33m" else "\e[1;34m" end
+end
+
+# What the unknown word at that place of the file was meant to be.
+[*, addr:ptr, n:int, f:File, line:int | col:int] -> [*]
+word ref-help
+    file @ let a n f line col was in
+        file f !
+        a n line col hab-help not if a n did-you-mean end
+        file was !
+    end
+end
+
+# The column of a definition's keyword (1 when not known).
+[* | rec:Def] -> [* | column:int]
+word lw-col
+    Def.shown@ dup if col-of else drop 1 end
+end
+
+# A lint's report (an error with --Werror).
+[*, name-addr:ptr, name-n:int, message-addr:ptr, message-n:int, file:File|0, line:int, column:int | length:int] -> [*]
+word lint-report
+    3 pick quiet-file? if 2drop 2drop 2drop 2drop ret end
+    lint-held @ if lint-hold ret end
+    let na nn ma mn f l c n in
+        ct-tb-n @
+        let s in
+            na nn "effect-wrong" s= not if "warning-" tb-append end na nn tb-append
+            s tb-take str-text
+        end
+        ma mn
+        f file-abs-path str-text
+        let ca cn ma2 mn2 pa pn in
+            opt-werror @ if "error" else "warning" end ca cn ma2 mn2 pa pn l c n 1 max dg-render
+        end
+        opt-werror @ if dg-errs dg-errs @ 1 + ! else dg-warns dg-warns @ 1 + ! end
+    end
+end
+
+# A lint's report at an op (ct-tb from s on
+# holds the message).
+[*, name-addr:ptr, name-n:int, op:LogOp | length:int] -> [*]
+word lint-at-op
+    let na nn o:LogOp n in
+        na nn lint-s @ tb-take str-text o.file@ o.line@ o.col@ n lint-report
+    end
+end
+
+var lint-s                      # where the message being made starts in ct-tb
 
 # An error at the
 # file's line (with the token's column when it is on it), MSG or "MSG:
@@ -2476,16 +1865,6 @@ word fail-tok
     end
     tok @ tok-len @ file @ tok-line @ fail-at
 end noreturn
-
-# Without a place.
-[*, msg-addr:ptr | msg-len:int] -> [*]
-word l2s-die
-    ecap-end
-    obuf errbuf ! on 0 !
-    "l2s: " put say
-    2 errbuf on @ write-all
-    1 l2s-quit
-end
 
 # After an error parsing may go on from: the input up to the next form, the
 # definitions open dropped

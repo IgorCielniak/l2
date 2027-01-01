@@ -1,5 +1,90 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the operands of :asm
-# words, user-defined modifiers.
+# Of l2s.sl, the compiler: the operands of :asm words, the modifiers of definitions, and the
+# source's top level (`pragma flags`).
+
+# An import's `only` names (ns-onames).
+struct OnlyNames
+    field line int          # the import's
+    field target ptr        # its target as it is written
+    field target_len int
+    field alias ptr
+    field alias_len int
+    field path ptr          # the file
+    field path_len int
+    field room int          # the names there is room for
+    field names Text*       # (ns-on of them)
+end
+
+# A modifier (md-tab).
+struct Modifier
+    field name StrRec*
+    field handler StrRec*
+    field places int        # 1 before the definition, 2 after it, 3 both
+    field kinds int         # the definitions it takes: 0 any, 1 a word, 2 an :asm word
+    # one modifier-word made (no handler):
+    field sets int          # the definition's flags it sets
+    field number int        # a number is read after it: the priority
+    field nexts int 4       # the words one of which follows it (StrRec), how many
+    field nnexts int
+end
+
+# A modifier at its place in the text: one before a definition not read yet
+# (md-pend), or the one whose handler runs (md-ctx).
+struct ModUse
+    field modifier Modifier*
+    field tok ptr
+    field len int
+    field line int
+    field file File*
+    field place int         # 0 none runs, 1 before the definition, 2 after it
+end
+
+# A change waiting for the definition (md-q).
+struct ModChange
+    field use int           # the modifier (its number in md-pend)
+    field op int            # 0 a word of ct-modifier-later, else 1000 + the change (see md-apply)
+    field value Value
+    field value2 Value
+end
+
+# A tag of a definition (md-tags).
+struct ModTag
+    field entry Entry*
+    field tag StrRec*
+    field value Value
+end
+
+# A body a modifier gave a definition (md-bodies).
+struct ModBody
+    field entry Entry*
+    field text StrRec*
+end
+
+# A definition whose new body is read next (md-redef).
+struct ModRedef
+    field entry Entry*
+    field start int         # the body's place in ct-pend
+    field end int
+end
+
+# Where the text of a body a modifier gave starts in what is read next
+# (bd-pend).
+struct BodyStart
+    field text StrRec*
+    field at int
+end
+
+# The state of the reader after an import (see import-resume).
+struct ReaderPlace
+    field cur ptr
+    field end ptr
+    field line int
+    field file File*
+    field depth int         # its mdepth and mfloor
+    field floor int
+end
+
+global top-call             # the reader at a macro called in the text's top-level code (top-code?)
+global top-call-words       # and the words there were
 
 # ---- :asm words that declare their operands --------------------------------
 #
@@ -1245,20 +1330,6 @@ word asm-returns-early?
     end
 end
 
-# Without the blanks around it.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word trim-blanks
-    let a n in
-        while n 0 > and-if a u8@ 32 <= end do
-            1 a+! -1 n+!
-        end
-        while n 0 > and-if a n + 1 - u8@ 32 <= end do
-            -1 n+!
-        end
-        a n
-    end
-end
-
 # An :asm definition's body written, a line each but for the blank ones (a CR
 # ending a line too).
 [*, addr:ptr | n:int] -> [*]
@@ -1531,36 +1602,6 @@ word imported?
             e.dev@ statbuf Stat.dev@ == e.ino@ statbuf Stat.ino@ == and
             e.alias@ e.alias_len@ alias @ alias-len @ s= and or
         end
-    end
-end
-
-[*, path-addr:ptr | path-len:int] -> [*, dir-addr:ptr | dir-len:int]
-word dir-of over swap dir-length end
-
-# The length of the directory part, with its /.
-[*, path-addr:ptr | path-len:int] -> [* | n:int]
-word dir-length
-    let a n in
-        n
-        begin
-            dup 0 == if
-                break
-            end
-            dup 1 - a + u8@ '/' == if
-                break
-            end
-            1 -
-        again
-    end
-end
-
-# A copy with a NUL after it.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word c-string
-    pool-free @
-    let a n start in
-        a n pool-append 0 pool-byte
-        start n
     end
 end
 
@@ -1897,6 +1938,23 @@ word compile-flags
     tok @ 1 + tok-len @ 2 - flags-text
 end
 
+# --live in a flags line: its part is read before the program's files, so the compiler starts
+# again with it on its command line.  (A program that is live takes such a line for read.)
+[*] -> [*]
+word live-asked
+    opt-live @ live-reads @ 0 == or if ret end
+    in-path @ 0 == if "[live-invalid] flags: --live is an option of the command line for a program read from stdin" fail end
+    argc 3 + 8 * ct-alloc
+    let av in
+        av argv @ !
+        av 8 + "--live\0" drop !
+        argc 1 - for i in av i 2 + 8 * + argv i 1 + 8 * + @ ! end
+        av argc 1 + 8 * + 0 !
+        l2s-exe av envp syscall.execve drop
+    end
+    "[live-invalid] flags: the compiler cannot be started again with --live" fail
+end
+
 # A flags pragma's -o: the output, unless the command line names one
 # (noted with the words for the linker, for the build cache).
 [*, addr:ptr | n:int] -> [*]
@@ -2095,34 +2153,6 @@ word add-inc
         nincs @ incs entry
         dup start Text.at! pool-free @ start - Text.len!
         nincs nincs @ 1 + !
-    end
-end
-
-# The environment's value of the name (a C string; 0: none).
-[*, a:ptr | n:int] -> [* | value:ptr]
-word oa-getenv
-    let a n in
-        envp
-        begin
-            dup @ dup 0 == if nip ret end
-            dup a n env-named? if nip n + 1 + ret end
-            drop 8 +
-        again
-    end
-end
-
-# The variable (NAME=value) is named by the n bytes at a
-# (its bytes read up to the first that differs: a variable shorter than
-# the name may end the stack's memory).
-[*, var:ptr, a:ptr | n:int] -> [* | bool]
-word env-named?
-    let v a n in
-        0
-        while dup n < do
-            v over + u8@ a 2 pick + u8@ != if drop 0 ret end
-            1 +
-        end
-        v swap + u8@ '=' ==
     end
 end
 

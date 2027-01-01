@@ -380,6 +380,36 @@ word at-moves?
     end
 end
 
+# An SSE instruction's mnemonic (lowercase, a C string) that writes only
+# its first operand: movsd as the string instruction has no operands.
+[* | mnem:ptr] -> [* | bool]
+word ir_sse_mnem?
+    dup c-strlen
+    match
+        ["movq"] => 1 ["movd"] => 1 ["movsd"] => 1 ["movss"] => 1 ["movapd"] => 1 ["movaps"] => 1
+        ["movupd"] => 1 ["movups"] => 1 ["addsd"] => 1 ["addss"] => 1 ["subsd"] => 1 ["subss"] => 1
+        ["mulsd"] => 1 ["mulss"] => 1 ["divsd"] => 1 ["divss"] => 1 ["sqrtsd"] => 1 ["sqrtss"] => 1
+        ["minsd"] => 1 ["minss"] => 1 ["maxsd"] => 1 ["maxss"] => 1 ["andpd"] => 1 ["andps"] => 1
+        ["andnpd"] => 1 ["andnps"] => 1 ["orpd"] => 1 ["orps"] => 1 ["xorpd"] => 1 ["xorps"] => 1
+        ["ucomisd"] => 1 ["ucomiss"] => 1 ["comisd"] => 1 ["comiss"] => 1 ["cvtsi2sd"] => 1
+        ["cvtsi2ss"] => 1 ["cvttsd2si"] => 1 ["cvttss2si"] => 1 ["cvtsd2si"] => 1 ["cvtss2si"] => 1
+        ["cvtsd2ss"] => 1 ["cvtss2sd"] => 1 ["roundsd"] => 1 ["roundss"] => 1 ["pxor"] => 1
+        ["unpcklpd"] => 1 ["movmskpd"] => 1
+        # the integer ones (SSE2)
+        ["movdqu"] => 1 ["movdqa"] => 1 ["movhlps"] => 1 ["movlhps"] => 1 ["pmovmskb"] => 1
+        ["pshufd"] => 1 ["pshuflw"] => 1 ["pshufhw"] => 1 ["punpcklbw"] => 1 ["punpcklwd"] => 1
+        ["punpckldq"] => 1 ["punpcklqdq"] => 1 ["punpckhbw"] => 1 ["punpckhwd"] => 1
+        ["punpckhdq"] => 1 ["punpckhqdq"] => 1 ["pcmpeqb"] => 1 ["pcmpeqw"] => 1 ["pcmpeqd"] => 1
+        ["pcmpgtb"] => 1 ["pcmpgtw"] => 1 ["pcmpgtd"] => 1 ["pand"] => 1 ["pandn"] => 1 ["por"] => 1
+        ["paddb"] => 1 ["paddw"] => 1 ["paddd"] => 1 ["paddq"] => 1 ["psubb"] => 1 ["psubw"] => 1
+        ["psubd"] => 1 ["psubq"] => 1 ["psadbw"] => 1 ["pmuludq"] => 1 ["pmullw"] => 1
+        ["pmaddwd"] => 1 ["pminub"] => 1 ["pmaxub"] => 1 ["packuswb"] => 1 ["packsswb"] => 1
+        ["pslldq"] => 1 ["psrldq"] => 1 ["psllw"] => 1 ["pslld"] => 1 ["psllq"] => 1 ["psrlw"] => 1
+        ["psrld"] => 1 ["psrlq"] => 1 ["psraw"] => 1 ["psrad"] => 1
+        [_] => 0
+    end
+end
+
 # One that changes its first operand by the others (or itself alone).
 [* | mnem:str] -> [* | bool]
 word at-changes?

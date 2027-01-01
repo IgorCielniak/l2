@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: tokens, integer and
-# float literals.
+# Of l2s.sl, the compiler: the source read token by token, integer and float literals, and
+# the clock of --time-report's phases.
 
 # ---- Tokens ----------------------------------------------------------------
 
@@ -895,82 +895,6 @@ var pl-off                      # the tokens read are no place the reader can be
 var ptop-tab                    # the states with text injected (InjectedAt, by 4096)
 var ptop-n                      # how many (numbered from 1)
 
-var zp-last                     # zero-pages' last mapping (0: none)
-
-# n bytes of zeros in a mapping of their own (kept): a table's, whose pages
-# cost nothing until they are used.  Before them the mapping's size and
-# the one made before it, for libl2's contexts (ctxfree).
-[* | n:int] -> [* | addr:ptr]
-word zero-pages
-    Mapping.size +
-    let n in
-        n own-map
-        dup 0 < if "out of memory" l2s-die end
-        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
-        Mapping.size +
-    end
-end
-
-# As zero-pages, given pages of 2 MiB as they are used, where the kernel
-# has them: a mapping of whole ones, told so before its first use.
-[* | n:int] -> [* | addr:ptr]
-word huge-pages
-    Mapping.size + 0x1fffff + -0x200000 band
-    let n in
-        n own-map
-        dup 0 < if "out of memory" l2s-die end
-        dup n 14 syscall.madvise drop
-        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
-        Mapping.size +
-    end
-end
-
-var gt-last                     # grow-table's last mapping (0: none)
-
-# The room of a table that grows: zeros in a mapping of its own (kept), of
-# 1 GiB, else 64 MiB, else 4 MiB, whose pages cost nothing until they are
-# used.  Its last page is a guard: a table that fills it stops l2s with its
-# name (on-fault).
-[*, name:ptr | name-len:int] -> [* | addr:ptr]
-word grow-table
-    0x40000000 gt-map-try dup if nip nip ret end drop
-    0x4000000 gt-map-try dup if nip nip ret end drop
-    0x400000 gt-map-try dup if nip nip ret end drop
-    2drop "out of memory" l2s-die
-end
-
-# grow-table with a mapping of that size (0: it cannot be mapped).  Before
-# the table: zero-pages' cells, the mapping of the table made before it, its
-# name.
-[*, name:ptr, name-len:int | size:int] -> [*, name:ptr, name-len:int | addr:ptr]
-word gt-map-try
-    let a n size in
-        a n
-        size own-map
-        dup 0 < if drop 0 ret end
-        dup size + 4096 - 4096 0 syscall.mprotect drop
-        # (left out of a core dump: a crash's dump walks none of it)
-        dup size 16 syscall.madvise drop
-        dup size Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
-        dup gt-last @ TableMapping.prev! dup gt-last swap !
-        dup a TableMapping.name! dup n TableMapping.name_len!
-        TableMapping.size +
-    end
-end
-
-# The table that grows whose guard page the address is in (0 0: none).
-[* | addr:ptr] -> [*, name:any | name-len:int]
-word gt-guard-name
-    let at in
-        gt-last @
-        while dup 0 != do
-            dup dup Mapping.bytes@ + 4096 - at swap - 4096 u< if dup TableMapping.name@ swap TableMapping.name_len@ ret end
-            TableMapping.prev@
-        end
-        0
-    end
-end
-
 # The entry of the position.
 [* | pos:int] -> [* | e:ReadToken]
 word log-at
@@ -1193,58 +1117,6 @@ word tok-logged?
         tok-log @ 0 != q 0 >= and q tok-count @ < and
     end
 end
-
-# (not inlined: a call on one way of its `if` makes the SSA form build
-# each word inlining it again for each copy, l2s 25% slower to compile)
-[*, a:ptr:rsi, n:int:rcx, b:ptr:rdi | m:int:rdx] -> [* | same:bool:rax]
-:asm s= {
-    xor eax, eax
-    cmp rcx, rdx
-    jne .done
-    cmp rcx, 8
-    jl .short
-.cells:                     ; a cell at a time from the end, the last one at the start
-    mov r8, [rsi + rdx - 8]
-    cmp r8, [rdi + rdx - 8]
-    jne .done
-    sub rdx, 8
-    cmp rdx, 8
-    jg .cells
-    mov r8, [rsi]
-    cmp r8, [rdi]
-    sete al
-    jmp .done
-.short:
-    cmp rcx, 4
-    jl .bytes
-    mov r8d, [rsi]
-    cmp r8d, [rdi]
-    jne .done
-    mov r8d, [rsi + rdx - 4]
-    cmp r8d, [rdi + rdx - 4]
-    sete al
-    jmp .done
-.bytes:                     ; the first, the last and the middle one of 1 to 3
-    test rcx, rcx
-    jle .same
-    movzx r8d, byte [rsi]
-    cmp r8b, [rdi]
-    jne .done
-    movzx r8d, byte [rsi + rdx - 1]
-    cmp r8b, [rdi + rdx - 1]
-    jne .done
-    shr rdx, 1
-    movzx r8d, byte [rsi + rdx]
-    cmp r8b, [rdi + rdx]
-    jne .done
-.same:
-    mov eax, 1
-.done:
-}
-;
-
-[*, ptr | int] -> [* | bool]
-word tok= tok @ tok-len @ s= end
 
 # ---- --time-report's phases (see tr)
 
@@ -1925,33 +1797,6 @@ word char-value
     tok @ 2 + u8@ '\'' == if 39 ret end
     tok @ 2 + tok-len @ 3 - read-escape drop
     0 == if tok @ 2 + tok-len @ 3 - 1 escape-error end
-end
-
-[* | byte:int] -> [*]
-word pool-byte
-    pool-free @ swap u8!
-    pool-free pool-free @ 1 + !
-end
-
-[*, addr:ptr | n:int] -> [*]
-word pool-append
-    let a n in
-        n for
-            a n + r@ - u8@ pool-byte
-        end
-    end
-end
-
-# The code point's bytes in UTF-8.
-[* | v:int] -> [*]
-word pool-code-point
-    let v in
-        v 0x80 < if v pool-byte ret end
-        v 0x800 < if v 6 shr 0xc0 bor pool-byte 1
-        elif v 0x10000 < if v 12 shr 0xe0 bor pool-byte 2
-        else v 18 shr 0xf0 bor pool-byte 3 end
-        for v r@ 1 - 6 * shr 63 band 0x80 bor pool-byte end
-    end
 end
 
 # The string literal's bytes, NUL after them.

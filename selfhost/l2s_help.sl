@@ -1,5 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: --help, from
-# the table of the options (stdlib/meta/compiler_options.sl).
+# Of l2s.sl, the compiler: --help, from the table of the options
+# (stdlib/meta/compiler_options.sl).
 
 # --help OPTION: what the table says of the option (a C string), on stdout,
 # and exit 0; an option there is none of: an error, exit 2.

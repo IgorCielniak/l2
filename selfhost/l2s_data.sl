@@ -20,11 +20,6 @@
 
 # A run's lines in the output: where they start, the run, whether they stay.
 import lang/short_circuit.sl
-struct DataPiece
-    field at int
-    field run int
-    field file ptr          # whose top level makes them (0: none's)
-end
 
 # A piece as it is written: its text, its last align line.
 struct DataUnit
@@ -39,10 +34,6 @@ struct DataUnit
     field keep int          # 1: stays whatever names it
     field kept int
 end
-
-var data-run                    # the run of compile-time code
-var dp-tab 16                   # the data's pieces and the bss's (DataPiece),
-var dp-n 16                     # how many: two cells each
 var du-tab                      # the units (DataUnit; 0: all is written)
 var du-n
 var du-map                      # a bit for a hash of a label's first 4 bytes
@@ -54,39 +45,13 @@ var du-names                    # the labels: their units (a smap)
 var du-work                     # the units kept whose text is not read yet,
 var du-wn                       # how many
 
-# ---- The pieces -------------------------------------------------------------
-
-# The file whose top level makes the line, by a token written there (0: none).
-# (The file compiled for what is made once the program is read.)
-[*] -> [* | file:File]
-word data-file
-    pg-phase @ 2 >= if main-file @ ret end
-    file @ 0 == if 0 ret end
-    tok @ file @ File.start@ < tok @ file @ File.end@ >= or if 0 ret end
-    cur-def @
-    let d:Entry in
-        d 0 == d top-entry @ == or or-if d.name@ d.name_len@ "__l2s_top_" starts? end
-    end
-    if file @ else 0 end
-end
-
-# A line is appended there.
-[*, bss:int | at:int] -> [*]
-word data-piece
-    let b at in
-        dp-tab b 8 * + dp-n b 8 * +
-        let t n in
-            t @ 0 == if "compile-time data" grow-table t swap ! end
-            # (lines taken back since, a failed eval's or replaced ones)
-            while n @ 0 > and-if t @ as DataPiece n @ 1 - DataPiece.[] DataPiece.at@ at >= end do n -1 +! end
-            n @ if
-                t @ as DataPiece n @ 1 - DataPiece.[]
-                let p:DataPiece in p.run@ data-run @ == p.file@ data-file == and if ret end end
-            end
-            t @ as DataPiece n @ DataPiece.[]
-            let p:DataPiece in at p.at! data-run @ p.run! data-file p.file! end
-            n 1 +!
-        end
+# The bytes before the first newline (or all n).
+[*, addr:ptr | n:int] -> [* | k:int]
+word bss-line-len
+    0
+    let a n k in
+        while k n < and-if a k + u8@ '\n' != end do 1 k+! end
+        k
     end
 end
 

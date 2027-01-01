@@ -208,13 +208,13 @@ test "did you mean, and a fix"
     "[{\"line\":3,\"column\":13,\"length\":4,\"replacement\":\"putc\"}]" assert-str=
 end
 
-# Every code --explain knows: the codes of selfhost/l2s_base.sl's table (its
+# Every code --explain knows: the codes of selfhost/l2s_docs.sl's table (its
 # dg-explain literal, between its DIAGNOSTIC EXPLAIN markers: a line
 # "~~~ CODE" before each code's text, so "~~~ " after the literal's quote
 # or a \n escape, the code up to the next \n).
 [*] -> [* | sl:List(str)]
 word explain-codes
-    "selfhost/l2s_base.sl" root-path file_read if 2drop strlist_new ret end
+    "selfhost/l2s_docs.sl" root-path file_read if 2drop strlist_new ret end
     let src srcn in
         src srcn "BEGIN DIAGNOSTIC EXPLAIN" index_of
         src srcn "END DIAGNOSTIC EXPLAIN" index_of

@@ -1,8 +1,6 @@
-# Of l2s.sl, the compiler, which imports this file in its place: --repl.
+# Of l2s.sl, the compiler: --repl: a prompt that runs each line as compile-time code.
 
 import live_client.sl only live_send
-
-# ---- --repl: an interactive prompt on compile-time code --------------------
 
 # ---- The records of the parts below
 
@@ -62,318 +60,10 @@ struct ExternLine
     field outs int
 end
 
-# A label or a goto of the definition being read (labs).
-struct GotoLabel
-    field goto int
-    field name ptr
-    field name_len int
-    field line int
-end
-
-# An import's `only` names (ns-onames).
-struct OnlyNames
-    field line int          # the import's
-    field target ptr        # its target as it is written
-    field target_len int
-    field alias ptr
-    field alias_len int
-    field path ptr          # the file
-    field path_len int
-    field room int          # the names there is room for
-    field names Text*       # (ns-on of them)
-end
-
-# A modifier (md-tab).
-struct Modifier
-    field name StrRec*
-    field handler StrRec*
-    field places int        # 1 before the definition, 2 after it, 3 both
-    field kinds int         # the definitions it takes: 0 any, 1 a word, 2 an :asm word
-    # one modifier-word made (no handler):
-    field sets int          # the definition's flags it sets
-    field number int        # a number is read after it: the priority
-    field nexts int 4       # the words one of which follows it (StrRec), how many
-    field nnexts int
-end
-
-# A modifier at its place in the text: one before a definition not read yet
-# (md-pend), or the one whose handler runs (md-ctx).
-struct ModUse
-    field modifier Modifier*
-    field tok ptr
-    field len int
-    field line int
-    field file File*
-    field place int         # 0 none runs, 1 before the definition, 2 after it
-end
-
-# A change waiting for the definition (md-q).
-struct ModChange
-    field use int           # the modifier (its number in md-pend)
-    field op int            # 0 a word of ct-modifier-later, else 1000 + the change (see md-apply)
-    field value Value
-    field value2 Value
-end
-
-# A tag of a definition (md-tags).
-struct ModTag
-    field entry Entry*
-    field tag StrRec*
-    field value Value
-end
-
-# A body a modifier gave a definition (md-bodies).
-struct ModBody
-    field entry Entry*
-    field text StrRec*
-end
-
-# A definition whose new body is read next (md-redef).
-struct ModRedef
-    field entry Entry*
-    field start int         # the body's place in ct-pend
-    field end int
-end
-
-# Where the text of a body a modifier gave starts in what is read next
-# (bd-pend).
-struct BodyStart
-    field text StrRec*
-    field at int
-end
-
-# A definition the preview shows, in the order of the forms (pv-fm).
-struct ShownDef
-    field entry Entry*
-    field kind int          # 1 an :asm word, above 1 the text of a compile-time
-                            # body's ops, else a word
-end
-
-# A part of a text.
-struct Span
-    field at ptr
-    field end ptr
-end
-
-# The state of the reader after an import (see import-resume).
-struct ReaderPlace
-    field cur ptr
-    field end ptr
-    field line int
-    field file File*
-    field depth int         # its mdepth and mfloor
-    field floor int
-end
-
-# A definition whose reading another interrupted (rc-stk): the ops made.
-struct OpenCode
-    field ops CodeOp*
-    field count int
-    field cap int
-    field entry Entry*
-    field places ptr        # its ops' places in the source (rc-ln)
-end
-
-# A value the stack cache holds (see Stack cache).
-struct CacheValue
-    field tag int
-    field x int
-end
-
-# The stack cache's tables (sc-m), those of 10 by register.
-struct CacheTables
-    field values CacheValue 64
-    field held int 64       # the registers held
-    field cells int 10      # the stack cell a register holds unchanged
-    field slots int 10      # the frame slot ([rbp - slot]) it holds unchanged,
-                            # or 0
-    field stored int 10     # a flush's cells stored
-    field picked CacheValue 4   # a shuffle's operands
-end
-
-# A rule of the pairs of ops (rc-rules, rc-lrules): two words, or a literal
-# and a word, by the numbers of their names.
-struct PairRule
-    field first int         # the word, or the literal's value
-    field second int
-    field out1 int          # what they become (0: nothing)
-    field out2 int
-    field whole int         # (a rule of two words) it has a replacement
-    field off int           # it is turned off
-end
-
-# A label of a copy: the one it stands for, and it.
-struct LabelPair
-    field from int
-    field to int
-end
-
-# The labels of a word's copy (see qs-label), after their count.
-struct LabelMap
-    field count int
-end
-
-# A label jumped to, and the frames open there.
-struct LabelFrames
-    field label int
-    field frames int
-end
-
-# A word's copy for a quotation (see qs-copy).
-struct QuotCopy
-    field copy Entry*
-    field of Entry*         # the word it is a copy of
-    field name ptr          # the quotation's word
-    field name_len int
-    field addr int          # given its address, which it runs with `call`
-end
-
-# The copies made.
-struct QuotCopies
-    field count int
-    field copies QuotCopy 256
-end
-
-# Ranges of the two texts a diff still compares (see vb-blocks).
-struct DiffRange
-    field alo int
-    field ahi int
-    field blo int
-    field bhi int
-end
-
-# Lines the two texts have in common.
-struct DiffBlock
-    field a int
-    field b int
-    field count int
-end
-
-# A step of a diff: lines a1 to a2 of the first are b1 to b2 of the second.
-struct DiffCode
-    field tag int           # 1 the same lines
-    field a1 int
-    field a2 int
-    field b1 int
-    field b2 int
-end
-
-# Rewrites the asm post-opt made in a region (ao-vlog).
-struct AsmRewrites
-    field block int         # its DCE block (from 1)
-    field round int         # the round and pass, -1 as it is written back, -2
-                            # count is its rounds
-    field kind int
-    field count int
-end
-
-# A block of the code a definition made (dce-blk).
-struct CodeBlock
-    field entry Entry*
-    field start int
-    field end int
-    field gone int          # the bytes dropped before it
-end
-
-# A label and the word it is of (dce-ht).
-struct LabelOwner
-    field name ptr
-    field name_len int
-    field entry Entry*
-end
-
-# A label's line in the region read (ao-labs).
-struct AsmLabel
-    field name ptr
-    field name_len int
-    field line int
-end
-
-# A label that maps to another (see ao-alias).
-struct AsmAlias
-    field name ptr
-    field name_len int
-    field to ptr
-    field to_len int
-end
-
-# A cell of the data stack the pass follows (ao-cells).
-struct AsmCell
-    field cell int
-    field count int         # the registers that hold it
-    field regs u8 16        # (rule G: the line of the last store to it, a cell)
-end
-
-# What memory an operand names (see ao-mem-kind).
-struct AsmMem
-    field cell int
-    field kind int          # 0 none, 1 not a cell of the data stack, 2 a cell
-end
-
-# What a line of the code is (ao-line-rec), its text before it.
-struct AsmLine
-    field class int         # 1 a label alone, 2 an instruction, 3 other code, 4
-                            # blank or a comment
-    field len int           # the mnemonic's length and it, in lower case
-    field mnem u8 32
-    field facts int         # (see ao-facts)
-    field fam0 int          # the first operand's register, and 64-bit register
-    field g0 int
-    field g1 int            # the second's 64-bit register
-    field mems AsmMem 2     # the memory the two name
-    field imm1 int          # the second's value
-    field more int          # of an instruction 1 when it goes (A), 2 when an
-                            # operand may name a definition's own label; 1 for a
-                            # line with nothing on it
-    field text ptr          # the line
-    field text_len int
-    field nops int          # its operands (as many as there are; of a label its name)
-    field ops Text 8
-end
-
 # Text to stdout.
 [*, a:ptr | n:int] -> [*]
 word out-text
     let a n in 1 a n write-all end
-end
-
-# Source text compiled as a file of that name.
-[*, a:ptr, n:int, name-a:ptr | name-n:int] -> [*]
-word compile-text
-    let a n na nn in
-        nfiles @ files entry
-        dup na File.path! dup nn File.path_len! dup 0 File.dev! dup pg-file-rec @ as int File.ino! dup 0 File.alias! dup 0 File.alias_len!
-        nfiles nfiles @ 1 + !
-        # (a 0 before it: a column is counted from its own line's start, not
-        # from the text before it, as a file's)
-        src-free @ 0 u8! src-free src-free @ 1 + !
-        src-free @
-        let rec:File start in
-            a start n copy-bytes
-            src-free src-free @ n + !
-            src-free @ rec.end!
-            start rec.start!
-            cur @ src-end @ lineno @ file @ mfloor @
-            let oc oe ol of omf in
-                file rec !
-                alias-len @
-                let oal in
-                    alias-len 0 !
-                    start src-free @ raw-texts ns-rename-file
-                    drop start!
-                    alias-len oal !
-                end
-                src-free @ rec.end!
-                start rec.start!
-                cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
-                start ow-forget
-                rec start compile-source-nested
-                cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
-                pl-base
-            end
-        end
-        dg-errs @ 0 > if dg-finish end
-    end
 end
 
 # The word opens a definition or a block (depth up one) or ends one
@@ -824,16 +514,6 @@ word rp-def-source
     end
 end
 
-# Without the white space around it.
-[*, a:ptr | n:int] -> [*, a:ptr | n:int]
-word rp-trim
-    let a n in
-        while n 0 > and-if a u8@ is? [' ' | '\t' | '\r' | '\n'] end do 1 a+! -1 n+! end
-        while n 0 > and-if a n + 1 - u8@ is? [' ' | '\t' | '\r' | '\n'] end do -1 n+! end
-        a n
-    end
-end
-
 # A decimal number (a - before it).
 [*, a:ptr | n:int] -> [*, value:int | ok:bool]
 word rp-parse-dec
@@ -914,6 +594,117 @@ word rp-extern
         r
     end
 end
+
+# ---- The REPL's stack --------------------------------------------------------
+
+# How many cells the session's stack has.
+[*] -> [* | n:int]
+word ko-depth ct-sp @ ct-stack - Value.size / end
+
+# Room for the kinds of n cells; the cells that are new are of none.
+[* | n:int] -> [*]
+word ko-keep
+    let n in
+        n ko-cap @ > if
+            n 64 + let c in
+                ko-kinds @ if ko-kinds @ c 8 * hrealloc else c 8 * halloc end ko-kinds!
+                c ko-cap!
+            end
+        end
+        n ko-n @ - dup 0 > if for i in ko-kinds @ ko-n @ i + 8 * + 0 ! end else drop end
+        n ko-n!
+    end
+end
+
+# A run word of an input is about to run: what it leaves, by its code.
+[* | entry:Entry] -> [*]
+word ko-before
+    # (cells an immediate word put there or took have no kind that is known)
+    ko-depth dup ko-n @ != if 0 ko-n! end ko-keep
+    dup ko-fields ko-follow
+end
+
+# It ran: the kinds of what is on the stack now, none known when it is not
+# as deep as its code says.
+[* | entry:Entry] -> [*]
+word ko-after
+    ko-at @ as KoLeft
+    let r:KoLeft in
+        r if ko-n @ r.from@ + dup r.count@ + ko-depth == over 0 >= and else 0 0 end
+        let at ok in
+            ok if
+                ko-depth ko-keep
+                r.count@ for i in ko-kinds @ at i + 8 * + r.kinds@ i 8 * + @ ! end
+            else 0 ko-n! ko-depth ko-keep end
+        end
+    end
+    ko-done
+end
+
+# The stack's cell i (from the bottom) said for :stack by its kind, a space
+# before it: a struct, an enum's name, a float, a text for its two cells.
+[* | i:int] -> [* | shown:bool]
+word ko-show
+    let i in
+        ko-depth ko-n @ != if 0 ret end
+        ct-stack i Value.[] let v:Value in
+            v.kind@ if 0 ret end
+            ko-kinds @ i 8 * + @ let c in
+                c kc-id K-STR == if i c 16 shr 255 band ko-show-str ret end
+                128 strbuf_new " " strbuf_append v.payload@ c c kc-id kd-form 6 == if drop -1 else kc-id end ko-text
+                let sb ok in
+                    ok if sb strbuf_str tb-append end
+                    sb strbuf_free ok
+                end
+            end
+        end
+    end
+end
+
+# `:TYPE` said for the stack's cell i (from the bottom): not for one that is not
+# known, a str's second cell, nor one whose text (in ct-tb, from there on) begins
+# with the type's name, as a struct's and an enum's.
+[*, i:int | from:int] -> [*]
+word ko-show-type
+    let i from in
+        ko-depth ko-n @ != if ret end
+        ct-stack i Value.[] Value.kind@ if ret end
+        ko-kinds @ i 8 * + @ let c in
+            c kc-id let id in
+                id 0 == c 16 shr 255 band 0 != or if ret end
+                id kd-shown let a n in
+                    ct-tb from + 1 + ct-tb-n @ from - 1 - a n starts_with? if ret end
+                    "\e[2m" tb-rp-c ':' tb-byte a n tb-append "\e[0m" tb-rp-c
+                end
+            end
+        end
+    end
+end
+
+# A str's cell: its text for the first, nothing more for the second; as
+# numbers when there is no such text.
+[*, i:int | part:int] -> [* | shown:bool]
+word ko-show-str
+    let i part in
+        i part - 0 max let at in
+            at 1 + ko-n @ >= if 0 ret end
+            ko-kinds @ at 8 * + @ kc-id K-STR == ko-kinds @ at 1 + 8 * + @ 0xffffff band K-STR 0x10000 bor == and not if 0 ret end
+            ct-stack at Value.[] Value.payload@ ct-stack at 1 + Value.[] Value.payload@
+            let a n in
+                n 0 < if 0 ret end
+                128 strbuf_new " " strbuf_append a n ko-how let sb a2 n2 how in
+                    sb a2 n2 how type_show_text how hfree
+                    let s ok in
+                        ok part 0 == and if s strbuf_str tb-append end
+                        s strbuf_free ok
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---- What its commands do -----------------------------------------------------------
 
 # :stack: <depth> and the values (a negative or large cell with its hex too),
 # each with its type behind it when that is known.
@@ -1503,17 +1294,6 @@ word rp-restart
     end
 end
 
-# The two C-string paths name the same file (its device and inode).
-[*, path:ptr | path2:ptr] -> [* | bool]
-word rp-same-file?
-    Stat.size ct-alloc Stat.size ct-alloc
-    let p q sp:Stat sq:Stat in
-        p sp syscall.newstat 0 != if 0 ret end
-        q sq syscall.newstat 0 != if 0 ret end
-        sp.dev@ sq.dev@ == sp.ino@ sq.ino@ == and
-    end
-end
-
 # :edit [file]: the session's source written, the editor run on it (or on
 # the file), and the session reloaded from it when it was the session's.
 [*, a:ptr | n:int] -> [*]
@@ -1555,7 +1335,6 @@ word rp-edit
 end
 
 global rp-top     # the session's first process, the shell's child (0: no input yet)
-global rp-head    # shared: its child the session goes on in (0: the one it made last)
 global rp-dying   # the one of them ended last (0: none)
 global rp-prev    # the process that made this one, as it was before the last input (0: none)
 
@@ -1564,16 +1343,12 @@ inline word RP-BACK-SIZE 0x100000 end
 [*] -> [* | int]
 inline word RP-BACK-EXIT 90 end    # the status of a process that ends for another to go on
 
-global rp-back              # (a ReplBack)
 global rp-mark              # the newest mark
 global rp-defs-n            # how many definitions, imports and files the inputs made or
 global rp-imports-n         # loaded, and texts went to running programs
 global rp-loads-n
 global rp-sent-n
-global top-call             # the reader at a macro called in the text's top-level code (top-code?)
-global top-call-words       # and the words there were
 global rp-input             # the input's text while it is read
-global ct-args-cells        # sys_argc and sys_argv in compile-time code's memory
 
 # The state before the last input is no longer needed: its process, which
 # only waits, is ended, and the session's first adopts this one (else each
@@ -2071,39 +1846,6 @@ word rp-complete
     end
 end
 
-# The variable as a flag: 1 (1, true, yes, on), 0 (0, false, no, off, in any
-# case), -1 (unset, or another value).
-[*, a:ptr | n:int] -> [* | bool]
-word rp-env-flag
-    oa-getenv
-    dup 0 == if drop -1 ret end
-    dup strlen
-    ct-tb-n @
-    let a n s in
-        n for a n + r@ - u8@ dup is? ['A'..'Z'] if 32 + end tb-byte end
-        ct-tb s + n
-        let la ll in
-            ct-tb-n s !
-            la ll "1" s= la ll "true" s= or la ll "yes" s= or la ll "on" s= or if 1 ret end
-            la ll "0" s= la ll "false" s= or la ll "no" s= or la ll "off" s= or if 0 ret end
-        end
-        -1
-    end
-end
-
-# Colours, decided by: L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR, CLICOLOR,
-# then whether fd is a terminal.
-[* | fd:Fd] -> [* | bool]
-word color-on?
-    let fd in
-        "L2_FORCE_COLOR" rp-env-flag dup 0 >= if 1 == ret end drop
-        "CLICOLOR_FORCE" rp-env-flag 1 == if 1 ret end
-        "NO_COLOR" oa-getenv if 0 ret end
-        "CLICOLOR" rp-env-flag 0 == if 0 ret end
-        fd isatty
-    end
-end
-
 # The session's record (see rp).
 [*] -> [*]
 word rp-init
@@ -2575,814 +2317,5 @@ word repl-call
             ct-eb-n ct-eb-base @ !
             ct-floor ofl ! ct-args oargs ! ct-eb-base oeb ! emit-direct odir !
         end
-    end
-end
-
-# ---- Definitions and files -------------------------------------------------
-
-# The token is to be a word's name: one of a keyword could never be called.
-[*] -> [*]
-word callable-name
-    tok @ tok-len @ let a n in
-        # (these are read as more only at other places: such a word can be called)
-        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "jmp" s= or not local-reserved? and
-    end if
-        ct-tb-n @
-        let s in
-            "[parser-definition-name-reserved] '" tb-append tok @ tok-len @ tb-append
-            "' is a keyword and cannot be the name of a word: it could not be called" tb-append
-            s tb-take str-text fail-tok
-        end
-    end
-end
-
-[*] -> [*]
-word compile-word
-    tok @ tok-line @ cur @ src-end @ lineno @ mdepth @ token
-    let wa wl c0 e0 l0 d0 in
-        tok-len @ 0 == if
-            ct-tb-n @
-            let s in
-                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-dsp-at
-                s tb-take str-text fail
-            end
-        end
-        "import" tok= tok-line @ wl > and tok @ first-on-line? and if
-            ct-tb-n @
-            let s in
-                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-dsp-at
-                " (an import line follows it)" tb-append
-                # (the import not read: the parser goes on at it)
-                cur c0 ! src-end e0 ! lineno l0 ! mdepth d0 !
-                s tb-take str-text fail
-            end
-        end
-    end
-    kw-addr tok @ !
-    wordno nwords @ !
-    last-on on @ !
-    last-nrefs nrefs @ !
-    add-word last-entry over ! last-def over !
-    dup sbo-apply
-    pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
-    dup "regular" publish-def
-    dup ct-record
-    # (a word followed by immediate or compile-only runs in the compiler:
-    # its body is not compiled into the program; an error reading ahead is
-    # in the definition)
-    cur-def @ cur-def last-entry @ ! ct-word-ahead? swap cur-def swap !
-    if
-        6 Entry.kind!
-        last-entry @ Entry.ct@ cur @ CtBody.until!
-        "regular" wce-n swap ! wce-a swap !
-        # (its body read now: the immediate words in it run before the
-        # definition ends)
-        rd-tok @ rd-len @ rd-line @ ct-reading @
-        ct-reading last-entry @ Entry.ct@ !
-        # (read in the definition: its errors name it)
-        cur-def @ cur-def last-entry @ !
-        last-entry @ Entry.ct@ ct-eager-logged
-        swap cur-def swap ! >r
-        ct-reading swap ! rd-line swap ! rd-len swap ! rd-tok swap !
-        last-entry @ r> pv-form
-        last-entry @ publish rd-tok 0 !
-        ret
-    end
-    # (a compile-time one can take the place of a keyword: ct-control-register-override)
-    callable-name
-    put-def-label
-    last-entry @ checks-enter
-    li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
-    # (a definition read while another is, by compile-time code: that one
-    # is the parser's again after it; the scan of its blocks is a part of
-    # its parse)
-    cur-def @
-    cur-def last-entry @ !
-    elif-hint 0 !
-    in-rword 1 ! ct-taint 0 !
-    cur @ file @ >r >r
-    last-entry @ lg-begin
-    0 block-body expect-end
-    r> r> last-entry @ word-literal-note
-    # (a block compile-time code opened outside a definition is the innermost
-    # still: the definition's end closes it, and the definition goes on to the
-    # next end)
-    while ctl-n @ ctl-base @ > and-if ctl-fr ctl-n @ 1 - BlockFrame.[] BlockFrame.frame@ 0 != end do
-        # (its operations placed in the definition, the frame still open)
-        ctl-top-frame as CtMap dup frame-check frame-close
-        ctl-n ctl-n @ 1 - !
-        0 block-body expect-end
-    end
-    last-entry @ swap lg-end
-    cur-def swap !
-    last-entry @ lab-check
-    last-entry @ Entry.ct@ cur @ CtBody.until!
-    in-rword 0 !
-    rc-st? if 15 0 0 rc-put else
-        checks-ret
-        "    ret" say
-    end
-    last-entry @ checks-leave
-    li-leave
-    rc-end
-    # (a word that uses a compile-only word is compile-only too: rejected only
-    # where the program would run it)
-    ct-taint @ if
-        taints last-entry @ dict - Entry.size / Taint.[]
-        let t:Taint in
-            taint-name @ t.name! taint-len @ t.name_len! taint-file @ t.file!
-            taint-line @ t.line! taint-col @ t.col! 1 t.has! taint-via @ t.via!
-        end
-        on last-on @ !
-        last-entry @ rc-drop
-        taint-keep-refs
-        pushed -1 !
-        last-entry @ 6 Entry.kind!
-        last-entry @ -1 Entry.label!
-        # (0x8000000: compile-only by what it calls alone, a runtime word
-        # to the effect checks)
-        last-entry @ 4 0x8000000 bor Entry.flags!
-    end
-    "regular" wce-n swap ! wce-a swap !
-    last-entry @ 0 pv-form
-    last-entry @ publish
-end
-
-var embeds                      # the embedded files, the last first (see embed-add)
-var embeds-n                    # how many
-
-# An embedded file added: its number.
-[*, addr:ptr, n:int | path:ptr] -> [* | k:int]
-word embed-add
-    Embed.size ct-alloc
-    let a n p r:Embed in
-        a r.at! n r.len! p r.path!
-        embeds-n @ r.number!
-        0 r.label! 0 r.used!
-        embeds @ r.prev!
-        embeds r !
-        embeds-n embeds-n @ 1 + !
-        r.number@
-    end
-end
-
-# The embedded file whose bytes are at addr (0: none).
-[* | addr:ptr] -> [* | rec:Embed]
-word embed-of
-    embeds @
-    let a r:Embed in
-        while r do
-            r.at@ a == if r ret end
-            r.prev@ r!
-        end
-        0
-    end
-end
-
-# The embedded file the token stands for: the string literal of
-# compile-embed's text (a \, a byte 1 and the file's number); 0: another
-# literal.
-[*] -> [* | rec:Embed]
-word embed-lit
-    embeds @ 0 == if 0 ret end
-    tok-len @ 5 >= and-if tok @ 1 + u8@ '\\' == tok @ 2 + u8@ 1 == and end not if 0 ret end
-    0
-    tok-len @ 4 - for 10 * tok @ tok-len @ + 1 - r@ - u8@ '0' - + end
-    embeds @
-    let k r:Embed in
-        while r do
-            r.number@ k == if r ret end
-            r.prev@ r!
-        end
-        0
-    end
-end
-
-# The path made absolute (a string).
-[*, addr:ptr | n:int] -> [* | path:ptr]
-word embed-abs
-    ct-tb-n @
-    let a n s in
-        a u8@ '/' != if
-            ct-tb s + 4096 syscall.getcwd 0 > if
-                while ct-tb ct-tb-n @ + u8@ do ct-tb-n ct-tb-n @ 1 + ! end
-                '/' tb-byte
-            end
-        end
-        a n tb-append
-        s tb-take
-    end
-end
-
-# Under --watch, the file embedded told to it (watch-fd's descriptor), as
-# a snapshot of meta/watch.sl has it: it is followed too.
-[* | path:ptr] -> [*]
-word embed-watched
-    watch-fd
-    let p fd in
-        fd 0 < if ret end
-        256 strbuf_new p str-text watch_line let sb in fd sb strbuf_str write-all sb strbuf_free end
-    end
-end
-
-# The file named by the token cannot be embedded: at the token.
-[*, text:ptr | n:int] -> [*]
-word embed-fail
-    ct-tb-n @
-    let a n s in
-        "[embed-unresolved] cannot embed '" tb-append tok @ tok-len @ tb-append "'" tb-append a n tb-append
-        # (a token compile-time code took from the file: where it is there)
-        # (the quote is before the token)
-        tok @ 1 - dup ao-find if addr-place else drop 0 0 end
-        let f:File p in
-            f file @ == f 0 != and if
-                dg-col p col-of ! dg-len tok-len @ 2 + ! dg-line f p file-line-of !
-                s tb-take str-text 0 0 f f p file-line-of fail-at
-            end
-        end
-        s tb-take str-text tok-fail
-    end
-end noreturn
-
-# The open file's bytes, a NUL after them.
-[* | fd:int] -> [*, addr:ptr | n:int]
-word embed-read
-    dup statbuf syscall.fstat drop
-    statbuf Stat.mode@ 0xf000 band
-    let fd kind in
-        kind 0x4000 == if fd syscall.close drop ": it is a directory" embed-fail end
-        kind 0x8000 != if fd syscall.close drop ": it is not a regular file" embed-fail end
-        statbuf Stat.size@
-        let size in
-            size 1 + ct-alloc 0
-            let buf got in
-                while got size < do
-                    fd buf got + size got - syscall.read
-                    dup 1 < if drop fd syscall.close drop ": it cannot be read" embed-fail end
-                    got+!
-                end
-                fd syscall.close drop
-                buf size + 0 u8!
-                buf size
-            end
-        end
-    end
-end
-
-# `embed NAME "path"`: a word leaving the address and the length of the
-# file's bytes, which are in the program's read-only data (put-embeds). The
-# word is made as text, `inline word NAME LITERAL end`, the literal standing
-# for the file (embed-lit).
-[*] -> [*]
-word compile-embed
-    token
-    tok-len @ 0 == if '"' else tok @ u8@ end '"' == if
-        "[parser-directive-invalid] 'embed' needs a name and a path: embed NAME \"path\"" fail-dsp
-    end
-    '.' name? tok @ tok-len @ ":" has-text? or aliased-name? or not if
-        ct-tb-n @
-        let s in
-            "[parser-directive-invalid] invalid embed name '" tb-append tok @ tok-len @ tb-append "'" tb-append
-            s tb-take str-text tok-fail
-        end
-    end
-    gen-place
-    tok @ tok-len @ tok-line @
-    token
-    tok-len @ 3 < or-if tok @ u8@ '"' != end if
-        "[parser-directive-invalid] 'embed' needs a path after the name, a string literal: embed NAME \"path\"" fail-dsp
-    end
-    tok tok @ 1 + ! tok-len tok-len @ 2 - !
-    let na nn nl in
-        find-import
-        # (find-import passes over the importing file itself)
-        dup 0 < if 2drop drop file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length open-at end
-        dup 0 < if
-            2drop drop
-            # (its place next to the file: watched until it is there)
-            tok @ u8@ '/' == if tok @ tok-len @ else file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length open-at drop end
-            embed-abs embed-watched
-            ct-tb-n @
-            let s in tb-tried s tb-take str-text embed-fail end
-        end
-        let pa pn fd in
-            pa pn embed-abs dup embed-watched
-            fd embed-read
-            rot embed-add
-        end
-        pool-free @
-        let k start in
-            "inline word " pool-str na nn pool-str " \"\\" pool-str 1 pool-byte k pool-dec "\" end\n" pool-str
-            gen-at GenAt.at@ if gen-at start GenAt.start! gen-at pool-free @ GenAt.end! end
-            start pool-free @ push-input
-        end
-    end
-end
-
-# The embedded files the code names (used: str-used's, 0 all), in the
-# read-only data: `incbin` of the file, a NUL after it.
-[* | used:ptr] -> [*]
-word put-embeds
-    embeds @ 0
-    let used r:Embed some in
-        while r do
-            r.label@ and-if used if used r.label@ 1 - + u8@ else 1 end end if
-                some 0 == if "section .rodata" say 1 some! end
-                "S" put r.label@ 1 - put-dec ":" say
-                r.len@ if
-                    r.path@ str-text
-                    let p n in
-                        p n "\"" has-text? p n "\n" has-text? or if
-                            "    db " put r.at@ r.len@ put-embed-bytes
-                        else
-                            "    incbin \"" put p n put "\", 0, " put r.len@ put-dec
-                            # (the file's bytes told in the assembly's text: a
-                            # change of them alone is one of it)
-                            " ; " put 0xcbf29ce484222325 r.at@ r.len@ fnv-bytes put-hex nl
-                        end
-                    end
-                end
-                "    db 0" say
-            end
-            r.prev@ r!
-        end
-    end
-end
-
-# The bytes of a db, a line's end after them.
-[*, addr:ptr | n:int] -> [*]
-word put-embed-bytes
-    let a n in
-        n for
-            a n + r@ - u8@ put-dec
-            r@ 1 > if ", " put end
-        end
-        nl
-    end
-end
-
-[*] -> [*]
-word compile-const
-    ds-kw tok @ !
-    token
-    tok-len @ 0 == if
-        "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
-    end
-    '.' name? tok @ tok-len @ ":" has-text? or aliased-name? or not if
-        ct-tb-n @
-        let s in
-            "[definition-const-invalid] invalid const name '" tb-append tok @ tok-len @ tb-append "'" tb-append
-            s tb-take str-text fail-dsp
-        end
-    end
-    type-const if ret end
-    prio-set @ tok @ tok-len @ find-name 0 != or
-    add-word
-    token
-    tok-len @ 0 == if
-        "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
-    end
-    let known e in
-        # (a value of one token, not a form's keyword)
-        tok @ tok-len @
-        let va vn in
-            va vn "`" s= va vn ";" s= or va vn "[" s= or va vn "]" s= or
-            va vn "word" s= or va vn "end" s= or va vn ":asm" s= or va vn ":py" s= or
-            va vn "extern" s= or va vn "priority" s= or va vn "ret" s= or va vn "{" s= or
-            va vn "import" s= or va vn "const" s= or va vn "callback" s= or if
-                ct-tb-n @
-                let s in
-                    "[definition-const-invalid] const '" tb-append e Entry.name@ e Entry.name_len@ tb-append
-                    "' needs a single-token value, got '" tb-append va vn tb-append "'" tb-append
-                    s tb-take str-text fail-dsp
-                end
-            end
-        end
-        e ds-kw @ tok @ tok-len @ + ds-note
-        e 1 Entry.kind!
-        e tok @ Entry.body!
-        e tok-len @ Entry.body_n!
-        # (the value's place: its file, line above bit 47)
-        e tok-line @ 47 shl file @ bor Entry.body_x!
-        # (registered at its first use; at once with a priority or when its
-        # name has a definition: an earlier const of it first)
-        e const-before or-if known end
-        if
-            e const-before dup if const-announce else drop end
-            e Entry.flags.addr dup @ 0x40000 bor !
-            e publish
-        else
-            pub-quiet 1 !
-            e publish
-        end
-        ce-from @ if e ce-const end
-        ks-n @ if e ks-const end
-    end
-end
-
-# entry, or 0: an earlier const of its name, not registered yet.
-[* | entry:Entry] -> [* | entry:Entry]
-word const-before
-    dup Entry.name@ over Entry.name_len@ bucket @ 0
-    let e:Entry p:Entry found in
-        while p 0 != do
-            p e != p.name@ p.name_len@ e.name@ e.name_len@ s= and
-            p.kind@ 1 == and p.flags@ 0x40000 band 0 == and if
-                p found!
-            end
-            p.next@ p!
-        end
-        found
-    end
-end
-
-# The body is compiled here as a word's, for the calls before its
-# definition (which word a call means is known once the whole program is
-# read); each call after it compiles the body again.
-[*] -> [*]
-word compile-inline
-    tok @ tok-line @ cur @ src-end @ lineno @ mdepth @ token
-    let wa wl c0 e0 l0 d0 in
-        # (as compile-word's, at the `word` after `inline`)
-        tok-len @ 0 == if
-            ct-tb-n @
-            let s in
-                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append
-                wl tb-dec ":" tb-append wa col-of tb-dec
-                dg-col wa col-of ! dg-len 4 ! dg-line wl !
-                s tb-take str-text 0 0 file @ wl fail-at
-            end
-        end
-        "import" tok= tok-line @ wl > and tok @ first-on-line? and if
-            ct-tb-n @
-            let s in
-                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append
-                wl tb-dec ":" tb-append wa col-of tb-dec
-                " (an import line follows it)" tb-append
-                cur c0 ! src-end e0 ! lineno l0 ! mdepth d0 !
-                dg-col wa col-of ! dg-len 4 ! dg-line wl !
-                s tb-take str-text 0 0 file @ wl fail-at
-            end
-        end
-    end
-    callable-name
-    wordno nwords @ !
-    # (the definition a modifier after it (immediate, compile-only,
-    # noinline, noreturn, ...) applies to, as a word's)
-    last-on on @ !
-    last-nrefs nrefs @ !
-    add-word last-entry over ! last-def over !
-    # (a struct's word is not inline)
-    gen-at GenAt.at@ and-if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and end if
-        dup Entry.flags.addr dup @ 0x800000 bor !
-    end
-    dup "regular" publish-def
-    dup ct-record
-    let e in
-        pres @ if
-            e e Entry.flags@ 512 bor Entry.flags!
-            pres 0 !
-        end
-        e 2 Entry.kind!
-        e cur @ Entry.body!
-        e lineno @ Entry.body_n!
-        e file @ Entry.body_x!
-        e put-def-label
-        li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
-        defining e !
-        cur-def @
-        cur-def e !
-        elif-hint 0 !
-        # (runtime code: a compile-only word it uses is an error where a
-        # word the program runs copies it, see check-taints)
-        in-rword @ ct-taint @ in-rword 1 ! ct-taint 0 !
-        e lg-begin
-        0 block-body expect-end
-        e swap lg-end
-        ct-taint @ if
-            taints e dict - Entry.size / Taint.[]
-            let t:Taint in
-                taint-name @ t.name! taint-len @ t.name_len! taint-file @ t.file!
-                taint-line @ t.line! taint-col @ t.col! 1 t.has! taint-via @ t.via!
-            end
-        end
-        ct-taint swap ! in-rword swap !
-        cur-def swap !
-        e lab-check
-        e Entry.ct@ cur @ CtBody.until!
-        defining 0 !
-        rc-st? if 15 0 0 rc-put else "    ret" say end
-        li-leave
-        rc-end
-        "regular" wce-n swap ! wce-a swap !
-        e 0 pv-form
-        e publish
-    end
-end
-
-# Only blanks before it on its line.
-[* | addr:ptr] -> [* | bool]
-word first-on-line?
-    begin
-        dup file @ File.start@ <= if
-            drop 1 ret
-        end
-        dup 1 - u8@
-        dup is? ['\n' | 0] if
-            2drop 1 ret
-        end
-        is? [' ' | '\t'] not if
-            drop 0 ret
-        end
-        1 -
-    again
-end
-
-# The token as a label of the definition (of an inline word's
-# expansion: one of its own).
-[*] -> [*]
-word put-user-label
-    lab-x @ if
-        "L_X" put lab-x @ put-dec
-    else
-        "L_" put wordno @ put-dec
-    end
-    "_" put tok @ tok-len @ put-mangled
-end
-
-# A plain build's label for the token's label name (its ops').
-[*] -> [* | label:int]
-word user-label-num
-    ct-tb-n @
-    let s in
-        lab-x @ if "L_X" tb-append lab-x @ tb-dec else "L_" tb-append wordno @ tb-dec end
-        "_" tb-append
-        tok @ tok-len @
-        let a n in
-            n 0 == if
-                'a' tb-byte
-            else
-                a u8@ is? ['0'..'9'] if '_' tb-byte end
-                n for
-                    a n + r@ - u8@
-                    let c in
-                        c is_alnum? c '_' == or if
-                            c tb-byte
-                        else
-                            '_' tb-byte c 4 shr hex_char tb-byte c 15 band hex_char tb-byte
-                        end
-                    end
-                end
-            end
-        end
-        s tb-take str-text tok @ tok-len @ ct-str str-text cl-num-as
-    end
-end
-
-# The token, a label's name or a goto's (a label once in the
-# definition).
-[* | goto?:bool] -> [*]
-word lab-note
-    let g in
-        tok-len @ 0 == if
-            g if
-                "[parser-label-invalid] label name missing after 'goto'" fail
-            end
-            "[parser-label-invalid] label name missing after 'label'" fail
-        end
-        tok @ tok-len @ ident-text? not if
-            ct-tb-n @
-            let s in
-                "[parser-label-invalid] invalid label name '" tb-append tok @ tok-len @ tb-append "'" tb-append
-                s tb-take str-text fail-tok
-            end
-        end
-        g not if
-            lab-n @ lab-floor @ - for
-                labs lab-n @ r@ - GotoLabel.[]
-                let l:GotoLabel in
-                    l.goto@ 0 == l.name@ l.name_len@ tok @ tok-len @ s= and if
-                        ct-tb-n @
-                        let s in
-                            "[parser-label-invalid] duplicate label '" tb-append tok @ tok-len @ tb-append
-                            "' in definition '" tb-append cur-def @ Entry.name@ cur-def @ Entry.name_len@ tb-append "'" tb-append
-                            s tb-take str-text fail-tok
-                        end
-                    end
-                end
-            end
-        end
-        labs lab-n @ GotoLabel.[]
-        dup g GotoLabel.goto! dup tok @ GotoLabel.name! dup tok-len @ GotoLabel.name_len! tok-line @ GotoLabel.line!
-        lab-n lab-n @ 1 + !
-    end
-end
-
-# (fails) a goto of the definition without its label.
-[* | entry:Entry] -> [*]
-word lab-check
-    let e:Entry in
-        lab-n @ lab-floor @ - for
-            labs lab-n @ r@ - GotoLabel.[]
-            let g:GotoLabel in
-                g.goto@ 1 == if
-                    0
-                    lab-n @ lab-floor @ - for
-                        labs lab-n @ r@ - GotoLabel.[]
-                        let l:GotoLabel in
-                            l.goto@ 0 == l.name@ l.name_len@ g.name@ g.name_len@ s= and or
-                        end
-                    end
-                    not if
-                        ct-tb-n @
-                        let s in
-                            "[parser-label-invalid] 'goto " tb-append g.name@ g.name_len@ tb-append
-                            "' in '" tb-append e.name@ e.name_len@ tb-append "' has no 'label " tb-append
-                            g.name@ g.name_len@ tb-append "' in the definition" tb-append
-                            s tb-take str-text fail-here
-                        end
-                    end
-                end
-            end
-        end
-    end
-end
-
-# A struct in a definition: read, then the error of the definitions it makes
-# there.
-[*] -> [*]
-word struct-in-def
-    peek-token nip 0 == if
-        "[parser-struct-invalid] struct name missing after 'struct'" fail
-    end
-    token
-    struct-name tok @ ! struct-name-len tok-len @ ! sr-begin
-    tok @ tok-len @ tok-line @ tok-column 0
-    let na nn nl nc off in
-        begin
-            token
-            tok-len @ 0 == if
-                "[parser-struct-invalid] unterminated struct definition (missing 'end')" fail-at-dsp
-            end
-            "end" tok= if
-                break
-            end
-            "field" tok= not if
-                ct-tb-n @
-                let s in
-                    "[parser-struct-invalid] expected 'field' or 'end' in struct '" tb-append na nn tb-append
-                    "' definition" tb-append
-                    s tb-take str-text fail
-                end
-            end
-            peek-token nip 0 == if
-                "[parser-struct-invalid] field name missing in struct definition" fail
-            end
-            token
-            off field-read off!
-        again
-        # (its words' definitions, at its name)
-        tok na ! tok-len nn ! tok-line nl !
-        # (the recovery from the error reads on at the words of its fields, at
-        # the top level: they are made, and the definition's end has nothing
-        # to close)
-        sf-n @ sf-first @ > if
-            # (the error's notes the parser's now, not those of the text
-            # read next)
-            context-notes nt-pre nt-n @ ! dg-noctx 1 !
-            gen-place
-            pool-free @
-            let start in
-                gen-fields
-                gen-at start GenAt.start! gen-at pool-free @ GenAt.end!
-                start pool-free @ push-input
-            end
-        end
-        dg-col nc ! dg-len nn ! dg-line nl !
-        wtop-use 1 !
-        "struct" nested-def-error
-    end
-end
-
-# A cstruct (0) or a cunion (1) in a definition: read (its words' definitions
-# read next, at the top level, as the recovery from the error reads on), then
-# the error of the definitions it makes there, at its name.
-[* | union:bool] -> [*]
-word cstruct-in-def
-    lex-keep
-    let u st in
-        # (the name's place: the token after the keyword)
-        token
-        tok @ tok-len @ tok-line @ tok-column
-        st lex-back
-        let na nn nl nc in
-            u 2 bor compile-cstruct
-            tok na ! tok-len nn ! tok-line nl !
-            dg-col nc ! dg-len nn ! dg-line nl !
-            wtop-use 1 !
-            u if "cunion" else "cstruct" end nested-def-error
-        end
-    end
-end
-
-# A definition in a definition (word, or a struct, cstruct or cunion,
-# whose words are definitions): an error, naming the form.
-[*, addr:ptr | n:int] -> [*]
-word nested-def-error
-    hab-end-fail
-    ct-tb-n @ cur-def @
-    let fa fn s d in
-        "[parser-nested-definition] '" tb-append fa fn tb-append "' inside the definition of '" tb-append
-        d Entry.name@ d Entry.name_len@ tb-append
-        "': nested definitions are not supported" tb-append
-        cur-mac-n @ 0 == if
-            "; is an 'end' missing before it, to close '" tb-append d Entry.name@ d Entry.name_len@ tb-append "'?" tb-append
-            elif-help
-        end
-        s tb-take str-text dg-col @ if 0 0 file @ tok-line @ fail-at else fail end
-    end
-end
-
-# A const in a definition or a macro's body: an error, at the const.
-[*] -> [*]
-word const-in-def
-    "[definition-const-invalid] 'const' must be a top-level form" fail
-end
-
-# A form of the top level read in a definition (which reads them anywhere): an
-# error, after the form is read.
-[*] -> [* | bool]
-word body-form?
-    # (most names begin with none of these)
-    tok @ u8@ is? ['s' | 'c' | 'i' | 'w' | 'm' | ':'] not if 0 ret end
-    # (a word of its name defined: a struct, cstruct or cunion is a call of
-    # it)
-    "struct" tok= "cstruct" tok= or "cunion" tok= or if
-        find-word if 0 ret end
-    end
-    # (inline word, inline :asm: read on, the error the definition's)
-    "inline" tok= if
-        "inline" mw-find mw-inline-of
-        # (a nested word's error at its word)
-        "word" tok= if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! end
-    end
-    "struct" tok= if
-        struct-in-def
-    end
-    "cstruct" tok= if 0 cstruct-in-def end
-    "cunion" tok= if 1 cstruct-in-def end
-    "word" tok= if
-        peek-token nip 0 == if
-            ct-tb-n @
-            let s in
-                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-tok-at
-                s tb-take str-text fail
-            end
-        end
-        "word" nested-def-error
-    end
-    "macro" tok= if
-        "[macro-signature-invalid] macro definitions must be top-level forms" fail
-    end
-    ":py" tok= if
-        ct-tb-n @
-        let s in
-            "[parser-py-invalid] `:py` definitions are not part of L2 at " tb-append tb-tok-at
-            ": write the word in L2 (compile-only words, macros and the compile-time API)" tb-append
-            s tb-take str-text fail
-        end
-    end
-    "callback" tok= ":asm" tok= or if
-        tok @ tok-len @ tok-line @ tok-column
-        let ta tn tl tc in
-            "callback" tok= if cb-only 1 ! compile-callback cb-only 0 ! else compile-asm end
-            dg-col tc ! dg-len tn ! dg-line tl !
-            ta tn "callback" s= if
-                "[parser-extern-invalid] callback declarations must be top-level forms" 0 0 file @ tl fail-at
-            end
-            "[parser-asm-invalid] asm definitions must be top-level forms" 0 0 file @ tl fail-at
-        end
-    end
-    0
-end
-
-# The same name, case and _ against - ignored.
-[*, addr:ptr, n:int, addr2:ptr | n2:int] -> [* | bool]
-word effect=
-    let a n b m in
-        n m != if
-            0 ret
-        end
-        0
-        let i in
-            while i n < do
-                a i + u8@ char_lower dup '_' == if drop '-' end
-                b i + u8@ != if
-                    0 ret
-                end
-                1 i+!
-            end
-        end
-        1
     end
 end

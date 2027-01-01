@@ -1,135 +1,5 @@
-# Of l2s.sl, the compiler, which imports this file in its place: what a program is linked
-# with, and the assembly written.
-
-# A file the linker takes (.o, .a, or a .so).
-[*, addr:ptr | n:int] -> [* | bool]
-word link-file?
-    let a n in
-        n 2 > if
-            a n + 2 - 2 ".o" s= a n + 2 - 2 ".a" s= or if
-                1 ret
-            end
-        end
-        a n ".so" has-text?
-    end
-end
-
-# In single quotes for sh.
-[*, addr:ptr | n:int] -> [*]
-word tb-quote
-    let a n in
-        "'" tb-append
-        n for
-            a n + r@ - u8@
-            dup '\'' == if
-                drop "'\\''" tb-append
-            else
-                tb-byte
-            end
-        end
-        "'" tb-append
-    end
-end
-
-# In single quotes for sh, a space before it.
-[*, addr:ptr | n:int] -> [*]
-word tb-quoted " " tb-append tb-quote end
-
-# The file is in the directory.
-[*, dir:ptr, dn:int, file:ptr | fn:int] -> [* | bool]
-word lib-there?
-    pool-free @
-    let d dn f fn start in
-        d dn pool-append "/" pool-append f fn pool-append 0 pool-byte
-        start file-there?
-        pool-free start !
-    end
-end
-
-# -l's file (libNAME.so for a plain name) is in an -L directory or one of
-# the system's library directories.
-[*, addr:ptr | n:int] -> [* | bool]
-word lib-installed?
-    let a n in
-        a n "/" has-text? if
-            pool-free @ a n c-string drop file-there? swap pool-free swap ! ret
-        end
-        a n ".so" has-text? a n ".a" has-text? or not
-        # (:FILE: the file itself)
-        a u8@ ':' == if drop 0 1 a+! -1 n+! end
-        pool-free @
-        let plain start in
-            plain if "lib" pool-append a n pool-append ".so" pool-append else a n pool-append end
-            start pool-free @ start -
-            let f fn in
-                0 1
-                let hit i in
-                    while i argc < hit 0 == and do
-                        argv i 8 * + @ dup strlen
-                        let b bn in
-                            b bn "-L" s= i 1 + argc < and if
-                                argv i 1 + 8 * + @ dup strlen f fn lib-there? hit!
-                            elif b bn "-L" starts_with? bn 2 > and if
-                                b 2 + bn 2 - f fn lib-there? hit!
-                            end
-                        end
-                        1 i+!
-                    end
-                    hit 0 == if "/lib64" f fn lib-there? hit! end
-                    hit 0 == if "/usr/lib64" f fn lib-there? hit! end
-                    hit 0 == if "/lib" f fn lib-there? hit! end
-                    hit 0 == if "/usr/lib" f fn lib-there? hit! end
-                    hit 0 == if "/usr/local/lib" f fn lib-there? hit! end
-                    hit 0 == if "/lib/x86_64-linux-gnu" f fn lib-there? hit! end
-                    hit 0 == if "/usr/lib/x86_64-linux-gnu" f fn lib-there? hit! end
-                    pool-free start !
-                    hit
-                end
-            end
-        end
-    end
-end
-
-# -l with alternatives, NAME|NAME2|... (a library whose file name differs
-# by version, as OpenSSL's libssl.so.3 and libssl.so.4): the first one
-# installed, else the first.
-[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-word lib-choose
-    let a n in
-        a n '|' oa-chr dup 0 < if drop a n ret end
-        a swap a n
-        let fa fk p m in
-            begin
-                p m '|' oa-chr dup 0 < if drop m end
-                let k in
-                    p k lib-installed? if p k ret end
-                    k m >= if fa fk ret end
-                    k 1 + p+! m k - 1 - m!
-                end
-            again
-        end
-    end
-end
-
-# -l's argument, as ld gets it (alternatives: the first installed; :FILE, as
-# FILE with .so or .a in it: the file of that name).
-[*, addr:ptr | n:int] -> [*]
-word tb-lib
-    lib-choose
-    let a n in
-        # (:FILE, the exact file name, as ld's)
-        a u8@ ':' == if
-            " -l:" tb-append a 1 + n 1 - tb-quote ret
-        end
-        a n "/" has-text? if
-            a n tb-quoted ret
-        end
-        a n ".so" has-text? a n ".a" has-text? or if
-            " -l:" tb-append a n tb-quote ret
-        end
-        " -l" tb-append a n tb-quote
-    end
-end
+# Of l2s.sl, the compiler: what a program is linked with, the assembly's file written, and
+# the own assembler's step of a build.
 
 # The arguments for the linker (-l, -L, -Wl, and the files it takes).
 [*] -> [*]
@@ -316,15 +186,60 @@ word write-temp-asm
     end
 end
 
-# "[info] " a n a2 n2 on a line of stdout.
-[*, a:ptr, n:int, a2:ptr | n2:int] -> [*]
-word info-line
-    # (--build's output is the script's own)
-    opt-build @ if 2drop 2drop ret end
+# The own assembler's step of a build: 0 nasm assembles, 1 the object is at
+# obj-path (the output for --artifact obj), 2 the executable is built.
+[* | obj-path:ptr] -> [* | k:int]
+word oa-step
+    oa-backend
+    let op bk in
+        bk 1 == if 0 ret end
+        0 0 1
+        let ra rn try in
+            opt-debug @ and-if asm-dwarf? not end if "--debug" rn! ra! 0 try! end
+            try art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
+                code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
+                oa-why @ dup strlen "extern" oa-find not if
+                    oa-why @ ra! oa-why @ strlen rn! 0 try!
+                end
+            end
+            try if
+                oa-free
+                code on @ op oa-build-obj if oa-times-line oa-done 1 ret end
+                oa-why @ ra! oa-why @ strlen rn!
+            end
+            oa-done
+            # (no nasm to fall back on: why the own assembler cannot build
+            # it, not only that nasm is missing)
+            "nasm" tool-on-path? not if
+                ct-tb-n @
+                let s in
+                    "[error] backend native: " tb-append ra rn tb-append
+                    "; nasm, which would build it instead, is not on PATH\n" tb-append
+                    2 ct-tb s + ct-tb-n @ s - write-all
+                    1 exit
+                end
+            end
+            # (said when a backend was asked for; the default goes to nasm
+            # quietly)
+            bk 4 == if 0 ret end
+            ct-tb-n @
+            let s in
+                "backend native: " tb-append ra rn tb-append "; using nasm" tb-append
+                ct-tb s + ct-tb-n @ s - 0 0 info-line
+                ct-tb-n s !
+            end
+            0
+        end
+    end
+end
+
+# Arguments for the linker (-l, -L, files) on the command line.
+[*] -> [* | bool]
+word oa-user-libs?
     ct-tb-n @
-    let a n a2 n2 s in
-        "[info] " tb-append a n tb-append a2 n2 tb-append '\n' tb-byte
-        1 ct-tb s + ct-tb-n @ s - write-all
+    let s in
+        tb-link-args
+        ct-tb-n @ s >
         ct-tb-n s !
     end
 end

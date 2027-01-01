@@ -1512,13 +1512,13 @@ test-each "options: --emit-tokens" ( 0 ) ( 1 )
     end
 end
 
-# --explain CODE for each code of l2s's table (dg-explain in l2s_base.sl, its
+# --explain CODE for each code of l2s's table (dg-explain in l2s_docs.sl, its
 # lines "~~~ CODE"): a text that starts with the code and says something; a
 # near miss and an unknown code.
 @timeout 600000
 test "options: --explain"
     need-l2s
-    "selfhost/l2s_base.sl" root-path read-at
+    "selfhost/l2s_docs.sl" root-path read-at
     "\nword dg-explain\n" split dup strlist_len 2 assert>=
     1 strlist_get "\nend\n" split 0 strlist_get
     "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all

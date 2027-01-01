@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: C functions, structs,
-# directives, aliases and private names.
+# Of l2s.sl, the compiler: C functions, structs, directives, aliases and private names.
 
 # ---- C functions -----------------------------------------------------------
 #
@@ -1098,10 +1097,6 @@ word ctype-entry 100 - ctypes entry end
 # to a double), and a field of another width has NAME.F.addr instead; a
 # cstruct's 8-byte fields have @ and !.
 
-# Into the pool.
-[*, addr:ptr | n:int] -> [*]
-word pool-str pool-append end
-
 # "word NAME.FIELDSUFFIX "
 # (NAME the struct's, in the pool before the text, at sa sn).
 [*, field-addr:ptr, field-n:int, suffix-addr:ptr | suffix-n:int] -> [*]
@@ -1952,6 +1947,49 @@ word undefine
     dup 0 < if drop ret end
     ndefs @ 1 - defs entry swap defs entry 64 copy-bytes
     ndefs ndefs @ 1 - !
+end
+
+# --check-memory (its define): the program's exits go through
+# __l2_mc_exit, memcheck.sl's last checks.
+[*] -> [* | bool]
+word mc-on? "__L2_CHECK_MEMORY" defined? end
+
+# --check-memory, on the command line or in a flags pragma: a program's,
+# whose exits run the last checks; its chains need the crash handler's
+# tables.  For another artifact it does nothing.  =full: as -O0 too, where
+# every @ and ! is core.sl's :asm, its check.
+[*] -> [*]
+word mc-options
+    mc-on? not if ret end
+    art-kind @ 0 == if
+        opt-ch 1 !
+    else
+        "__L2_CHECK_MEMORY" undefine "__L2_CHECK_MEMORY_FULL" undefine
+    end
+    "__L2_CHECK_MEMORY_FULL" defined? if opt-nopass dup @ 7 bor ! opt-o0 1 ! opt-o2 0 ! opt-o3 0 ! end
+end
+
+# --check-memory=full: the memory a system call takes or fills is checked before
+# it, by a call of __l2_mc_sys (all registers and the flags are kept).
+[*] -> [* | bool]
+word mc-sys? "__L2_CHECK_MEMORY_FULL" defined? end
+
+# A line of an :asm body written, that call before its syscall instruction.  A line
+# `;checked N` is the call too, with the number N: memcheck.sl's _mc_sys_look
+# has what memory the word is about to use.  The 128 bytes below the stack pointer are the
+# word's (it may have its buffer there): the call's return address goes below them, as lea
+# leaves the flags alone.
+[*, addr:ptr | n:int] -> [*]
+word mc-sys-line
+    2dup ";checked " text-find
+    let a n k in
+        k 0 >= if
+            "    push rax\n    mov eax, " put a k + 9 + n k - 9 - say
+            "    call __l2_mc_sys\n    pop rax" say ret
+        end
+        ct-tb-n @
+        let s in a n "lea rsp, [rsp - 128]\n    call __l2_mc_sys\n    lea rsp, [rsp + 128]\n    syscall" syscall-as s tb-take str-text say end
+    end
 end
 
 # Blank, but the newlines.

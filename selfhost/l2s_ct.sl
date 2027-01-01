@@ -1,4 +1,5 @@
-# Of l2s.sl: the values compile-time code works on.
+# Of l2s.sl, the compiler: compile-time values: the stack they are on, where the text and the
+# tokens made of them come from, source cursors.
 
 # ---- Compile-time code ------------------------------------------------------
 #
@@ -22,40 +23,6 @@
 # A word's place in the source, for code run at compile time, is its
 # entry's ct (CtBody).
 
-var ct-free                     # compile-time memory's next byte
-var ct-sp                       # the data stack (its next value),
-var ct-floor                    # the bottom the code running sees,
-var ct-rp                       # the return stack and the locals'
-var ct-lp                       # frames
-var cg-base                     # the body being compiled: its
-var cg-n                        # operations and their number,
-var cg-nloc                     # its locals' names and the first of
-var cg-locfloor                 # them it sees, the cells of its
-var cg-slots                    # frame and the ones taken, a
-var cg-slot                     # macro's parameters (0: none),
-var cg-params
-var cg-nsegs                    # a quotation's parts
-var ct-args                     # the running macro's arguments
-var ct-eb-n                     # the text emitted, not read yet,
-var ct-tb-n                     # text being made, and the lines
-var ct-data-n                   # for the output's data and bss
-var ct-bss-n
-var ct-gensym                   # gensym's count
-var ct-eb-base                  # where the running word's emitted
-                                # text starts
-
-table ct-heap 0x80000000        # values (256 MiB)
-table ct-stack 0x4000000
-table ct-rstack 0x4000000
-table ct-lstack 0x4000000
-table cg-tmp 0x4000000          # bodies being compiled
-table cg-locs 0x4000000         # locals: name, length, cell
-table cg-segs 0x4000000         # quotations' parts: kind, value
-table ct-eb 0x8000000
-table ct-tb 0x8000000
-table ct-data 0x8000000
-table ct-bss 0x8000000
-
 [*] -> [*]
 word ct-init
     ct-free ct-heap !
@@ -64,61 +31,6 @@ word ct-init
     # (held: the VM runs; see ct-native-stub)
     ctx-lock-cell 1 ! ctx-entry-fn &ctx-enter !
     cg-base cg-tmp !
-end
-
-# (not inlined: a call on one way of its `if` makes the SSA form build
-# each word inlining it again for each copy, l2s 25% slower to compile)
-# n bytes of compile-time memory (kept).
-[* | n:int] -> [* | addr:ptr]
-word ct-alloc
-    ct-free @ swap
-    7 + -8 band ct-free @ + ct-free swap !
-    ct-mend @ if ct-free @ ct-mend @ > if ct-memory-hit end end
-end noinline
-
-# (not inlined: a call on one way of its `if` makes the SSA form build
-# each word inlining it again for each copy, l2s 25% slower to compile)
-[*, addr:ptr, n:int | byte:int] -> [*]
-word fill-bytes
-    # (rep stosb, through the stdlib's memset_bytes; no count, no bytes)
-    over 0 > if memset_bytes else drop 2drop end
-end noinline
-
-# The compile-time memory from addr on free again, zeros as before (records
-# made in it later leave out what is 0).
-[* | addr:ptr] -> [*]
-word ct-give-back
-    dup dup ct-free @ swap - 0 fill-bytes
-    ct-free swap !
-end
-
-# n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
-[*, src:ptr, dst:ptr | n:int] -> [*]
-word copy-bytes >r swap r> memmove end
-
-# A string's record.
-[*, addr:ptr | n:int] -> [* | rec:StrRec]
-word ct-str
-    let a n in
-        n 9 + ct-alloc
-        dup n !
-        a over StrRec.size + n copy-bytes
-        dup StrRec.size + n + 0 u8!
-    end
-end
-
-[* | rec:StrRec] -> [*, addr:ptr | n:int]
-word str-text dup StrRec.size + swap StrRec.len@ end
-
-[* | value:Value] -> [*, kind:int | payload:any]
-inline word val@ dup Value.kind@ swap Value.payload@ end
-
-[*, value:Value, kind:int | payload:any] -> [*]
-word val-put
-    let a:Value k v in
-        k a.kind!
-        v a.payload!
-    end
 end
 
 # ---- Compile-time values
@@ -452,54 +364,6 @@ word rpop
     ct-rp @ val@
 end
 
-# ---- Text being made (ct-tb, as a stack: a part starts where the text is)
-
-[* | int] -> [*]
-word tb-byte
-    ct-tb ct-tb-n @ + swap u8!
-    ct-tb-n ct-tb-n @ 1 + !
-end
-
-[*, addr:ptr | n:int] -> [*]
-word tb-append
-    let a n in
-        a ct-tb ct-tb-n @ + n copy-bytes
-        ct-tb-n ct-tb-n @ n + !
-    end
-end
-
-# The number in decimal, as unsigned below 2^63.
-[* | n:int] -> [*]
-word tb-udec
-    dup 9 > if
-        dup 10 / tb-udec
-    end
-    10 % '0' + tb-byte
-end
-
-# The number in decimal, appended.
-[* | n:any] -> [*]
-word tb-dec
-    # (the most negative number has no positive one)
-    dup 1 63 shl == if
-        drop "-9223372036854775808" tb-append ret
-    end
-    dup 0 < if
-        '-' tb-byte 0 swap -
-    end
-    tb-udec
-end
-
-# The text from start on, as a string record (the text is
-# taken back).
-[* | start:int] -> [* | rec:StrRec]
-word tb-take
-    let s in
-        ct-tb s + ct-tb-n @ s - ct-str
-        ct-tb-n s !
-    end
-end
-
 # The value's text: an integer in decimal, a string as
 # it is, a token's lexeme, Syntax's text, a list's values with spaces.
 [*, kind:int | payload:any] -> [*]
@@ -565,9 +429,6 @@ var sl-used                     # slots, how many are taken
 var wp-tab                      # the entries compile-time code's &name pushed
 var wp-n                        # (call and jmp run them), how
 var wp-cap                      # many, the room
-var opt-given                   # the options given, by name (a list; see note-option)
-var opt-linkf                   # the first link file given (FILE.o, .a, .so), 0 for none
-var opt-olev                    # the last -O given, plus 1 (0: none)
 var ct-rtstr                    # a string literal pushes its address and length,
                                 # as a program's (the REPL's input)
 var ct-tail                     # a jmp ran its word: the word that jumped ends
@@ -948,61 +809,6 @@ word ct-text
     end
 end
 
-# ---- Lists
-
-# An empty list with room for that many values.
-[* | room:int] -> [* | list:CtList]
-word list-sized
-    CtList.size ct-alloc
-    let n l:CtList in
-        0 l.count! n l.room! n Value.size * ct-alloc l.items!
-        l
-    end
-end
-
-[*] -> [* | list:CtList]
-word list-make 8 list-sized end
-
-[*, list:CtList, kind:int | payload:any] -> [*]
-word list-push
-    let l:CtList k v in
-        l.count@ l.room@ == if
-            l.room@ 2 * Value.size * ct-alloc
-            let nb in
-                l.items@ nb l.count@ Value.size * copy-bytes
-                nb l.items!
-                l.room@ 2 * l.room!
-            end
-        end
-        l.items@ l.count@ Value.[] k v val-put
-        1 l.count+!
-    end
-end
-
-# An index from the end when it is negative.
-[*, list:CtList | i:int] -> [* | i:int]
-word list-norm
-    let l:CtList i in
-        i 0 < if
-            i l.count@ +
-        else
-            i
-        end
-    end
-end
-
-# Value i's cells (i from the end when it is negative).
-[*, list:CtList | i:int] -> [* | value:Value]
-word list-at
-    let l:CtList i in
-        l i list-norm i!
-        i 0 < i l.count@ >= or if
-            "compile-time code: a list index out of range" fail-tok
-        end
-        l.items@ i Value.[]
-    end
-end
-
 # ---- Tokens and Syntax
 
 # The parser's token as a token value: its lexeme's record,
@@ -1277,55 +1083,6 @@ end
 
 # ---- Source cursors
 
-# The length of the UTF-8 character there.
-[* | addr:ptr] -> [* | n:int]
-word utf8-len
-    u8@
-    let c in
-        c 0xc0 < if
-            1 ret
-        end
-        c 0xe0 < if
-            2 ret
-        end
-        c 0xf0 < if
-            3 ret
-        end
-        4
-    end
-end
-
-# The code points.
-[*, addr:ptr | n:int] -> [* | count:int]
-word cp-count
-    0
-    let a n c in
-        while n 0 > do
-            a utf8-len n min
-            let k in
-                k a+!
-                n k - n!
-                1 c+!
-            end
-        end
-        c
-    end
-end
-
-# Where code point i starts.
-[*, addr:ptr, n:int | i:int] -> [* | offset:int]
-word cp-offset
-    0
-    let a n i off in
-        i for
-            off n < if
-                a off + utf8-len off+!
-            end
-        end
-        off n min
-    end
-end
-
 [* | cursor:Cursor] -> [* | bool]
 word cursor-eof?
     dup Cursor.byte@ swap Cursor.text@ StrRec.len@ >=
@@ -1351,4 +1108,50 @@ word cursor-cp
         end
     end
     dup Cursor.text@ StrRec.size + swap Cursor.byte@ + utf8-value
+end
+
+# ---- The lines compile-time code appends to the output's data and bss --------------
+
+struct DataPiece
+    field at int
+    field run int
+    field file ptr          # whose top level makes them (0: none's)
+end
+
+var data-run                    # the run of compile-time code
+var dp-tab 16                   # the data's pieces and the bss's (DataPiece),
+var dp-n 16                     # how many: two cells each
+
+# The file whose top level makes the line, by a token written there (0: none).
+# (The file compiled for what is made once the program is read.)
+[*] -> [* | file:File]
+word data-file
+    pg-phase @ 2 >= if main-file @ ret end
+    file @ 0 == if 0 ret end
+    tok @ file @ File.start@ < tok @ file @ File.end@ >= or if 0 ret end
+    cur-def @
+    let d:Entry in
+        d 0 == d top-entry @ == or or-if d.name@ d.name_len@ "__l2s_top_" starts? end
+    end
+    if file @ else 0 end
+end
+
+# A line is appended there.
+[*, bss:int | at:int] -> [*]
+word data-piece
+    let b at in
+        dp-tab b 8 * + dp-n b 8 * +
+        let t n in
+            t @ 0 == if "compile-time data" grow-table t swap ! end
+            # (lines taken back since, a failed eval's or replaced ones)
+            while n @ 0 > and-if t @ as DataPiece n @ 1 - DataPiece.[] DataPiece.at@ at >= end do n -1 +! end
+            n @ if
+                t @ as DataPiece n @ 1 - DataPiece.[]
+                let p:DataPiece in p.run@ data-run @ == p.file@ data-file == and if ret end end
+            end
+            t @ as DataPiece n @ DataPiece.[]
+            let p:DataPiece in at p.at! data-run @ p.run! data-file p.file! end
+            n 1 +!
+        end
+    end
 end

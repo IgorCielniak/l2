@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: macros and their
-# expansions.
+# Of l2s.sl, the compiler: macros and their expansions.
 
 # ---- Macros ----------------------------------------------------------------
 #
@@ -47,31 +46,6 @@ word macro-param-check
                 s tb-take str-text fail-tok
             end
         end
-    end
-end
-
-# A byte of the text is in the set.
-[*, addr:ptr, n:int, set-addr:ptr | set-n:int] -> [* | bool]
-word any-of?
-    let a n sa sn in
-        n for
-            sa sn a n + r@ - u8@ byte-in? if
-                1 ret
-            end
-        end
-        0
-    end
-end
-
-[*, set-addr:ptr, set-n:int | byte:int] -> [* | bool]
-word byte-in?
-    let sa sn b in
-        sn for
-            sa sn + r@ - u8@ b == if
-                1 ret
-            end
-        end
-        0
     end
 end
 
@@ -501,14 +475,6 @@ word has-splice?
     end
 end
 
-# A byte of a parameter's name.
-[* | c:int] -> [* | bool]
-word name-byte?
-    let c in
-        c is_alnum? c '_' == or c 0x7f > or
-    end
-end
-
 # The argument of the parameter named.
 [*, addr:ptr, n:int, params:Names | args:Text] -> [*]
 word put-argument
@@ -756,32 +722,9 @@ var xm-chn                      # how many
 var xm-ct                       # a macro of code about to run: its
 var xm-ta                       # entry and the token that called it
 var xm-tn
-var opt-mprev                   # --macro-preview
-var mprof-to                    # --macro-profile's destination (addr,
-var mprof-ton                   # length; 0: none)
 var mprof-n                     # how many rows it has
 var mprof-tab                   # its rows (MacroRow)
 var xm-t0                       # when the macro of code to run began
-var opt-clean                   # --clean
-var opt-tmp                     # --temp-dir (a C string; 0: build)
-
-# --dump-cfg: the control flow graph of each definition emitted.  While it is
-# asked for, each op's place (its line above bit 47, its file record below) is
-# kept beside it: rc-ln for the ops being made, rc-wl and rc-ol for those a
-# pass reads and makes, rc-dl for each definition's (by its entry's number).
-var opt-cfg                     # --dump-cfg
-var cfg-path                    # its path (a C string; 0: TEMP/STEM.cfg.dot)
-var rc-ln
-var rc-wl
-var rc-ol
-var rc-lln                      # past the op a pass copied last (its ops made: that op's place)
-var rc-dl
-var rc-dlcap
-var rc-cpl                      # the place of the op rc-out copies (-1: none)
-var cfg-at                      # the place the ops made now have (0: the token's)
-var cfg-mark                    # what the ops made now are in the graph (a place's low 3 bits):
-                                # 0 themselves, 1 nothing (a match's tests and guards), 2 a
-                                # match_select, 3 a match_leave, then the op
 var cel-tab                     # ct-op-emit's labels in a plain build's ops: name (an address and
                                 # length) and number, 24 bytes each
 var cel-n
@@ -791,20 +734,9 @@ var oa-doff                     # .data's offset in the executable's file
 var stem-lock                   # <temp>/<stem>.lock held (see write-temp-asm)
 var inc-rel                     # the path -I directories are relative to (0: the file's)
 var inc-rel-n
-var rch-raw                     # mark-reached follows a CT reader's calls as parsed too
 var rwp-tab                     # the rewrites applied (see rwp-add)
 var rwp-n
-var bc-on                       # the build cache is used: what the compile reads recorded
-var bc-fx                       # compile-time code with effects ran
-var bc-deps                     # the files read ('f' and the path) and the places not found ('a'), a list
-var bc-key                      # the options' text (a string record)
-var bc-dir                      # the cache's directory (a C string)
-var bc-man                      # the entry's manifest (a C string)
-var bc-cwd                      # the working directory (a C string)
-var bc-notes                    # what the compile told on stderr
 var bc-off                      # --no-cache
-var opt-force                   # --force
-var mod-on                      # --artifact module
 var mod-list                    # the module's words and their comments (a list)
 var mod-k                       # how many
 var mod-tab                     # each one's label and whether it has code (32 bytes)
@@ -812,19 +744,6 @@ var mb-buf                      # the module's assembly being made
 var mb-n                        # its length
 var lk-lib-lo                   # the eval library's code in a traced program: its start
 var lk-lib-hi                   # its end
-var opt-oset                    # -O on the command line (a flags pragma's not taken)
-var opt-o0                      # -O0 (or --fast-build): no optimization
-var opt-o2                      # -O2: larger words inlined
-var cv-gmode                    # --coverage: in a match's guard
-var cv-gbase                    # the match's place in the points
-var cv-gk                       # its guards' points so far
-var cv-ord                      # the points in order (indexes)
-var cv-mbody                    # a clause's body made
-var cv-gkey                     # a match's guards' points: after this key
-var cv-gk2                      # how many so far
-var cv-ddef                     # the match's tests' place: the word
-var cv-dfile                    # the file
-var cv-dline                    # the line
 var dce-xt                      # each block's code before the asm pass (addr, n)
 var dce-xcap                    # how many blocks it has room for
 var helper-hook                 # libl2s: the helper's requests answered in its own process
@@ -838,31 +757,10 @@ var top-entry                   # <top>: top-level code's definition, read and d
 var oa-tal                      # the own assembler's largest align in .text
 var oa-dal                      # and in .data
 var cv-emw                      # --coverage: the definition whose code is being written
-var opt-align                   # --align: words and for loops' heads at 16-byte boundaries
 var rc-ohw                      # the most ops a pass has made (those taken back keep their places)
-var opt-pgo                     # --profile-use's file (the address of its bytes, their count, --profile-layout given)
-var opt-annot                   # --annotate-asm
-var an-file                     # the place annotated last (file entry,
-var an-line                     # line)
-var opt-pie                     # --pie
-var opt-libc                    # --libc
-var ct-breaks                   # --ct-break's names (a list; 0: none)
-var ctp-on                      # --ct-profile, and its destination (a
-var ctp-to                      # C string; 0: stderr)
 var ctp-n                       # its rows: name (addr, length), calls,
 var ctp-tab                     # time (32 bytes each)
-var opt-debug                   # --debug
-var opt-dbg                     # --dbg
-var opt-cov                     # points are written (ct-program-point-code): recorded
-var cv-n                        # (path, line, word: 24 bytes each),
-var cv-tab                      # and the place recorded last (word,
-var cv-def                      # file, line)
-var cv-file
-var cv-line
 var cv-kept                     # the points of words main reaches
-var opt-prof                    # ct-program-frame-table (--profile's plugin)
-var opt-watch                   # --watch
-var opt-repl                    # --repl, and its inputs run so far
 var repl-n
 var cx-n                        # the words whose ct.execute.end is to
 var cx-tab                      # come: name, length, start (24 bytes)

@@ -1,5 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: the own assembler and
-# ELF writer.
+# Of l2s.sl, the compiler: the own assembler and ELF writer.
 
 # ---- The own assembler and ELF writer (--backend native) -------------------
 #
@@ -19,13 +18,6 @@
 # runs of such bytes, jumps (sized by the layout), labels, alignments and
 # space; .data's bytes and .bss's size are laid out as they are read.  Its
 # buffers are the heap's (halloc), freed when it is done.
-
-# A buffer (oa-buf).
-struct OaBuf
-    field a ptr         # its bytes
-    field n int         # how many are used
-    field cap int       # its room
-end
 
 # A symbol.
 struct OaSym
@@ -238,9 +230,6 @@ var oa-tend                     # address, .bss's
 var oa-daddr
 var oa-baddr
 var oa-times OaTimes            # the phases' times
-var opt-backend                 # --backend: 0 not given, 1 nasm,
-                                # 3 native
-var opt-verbose                 # -v, --verbose
 var oa-alias                    # NAME equ LABEL's (OaAliases, 0: none)
 var oa-hasequ                   # a line looks like an equ
 
@@ -273,42 +262,6 @@ word oa-buf
         v.a!
         0 v.n!
         size v.cap!
-    end
-end
-
-# The buffer at var freed.
-[* | var:OaBuf] -> [*]
-word oa-unbuf
-    let v:OaBuf in
-        v.a@ if v.a@ hfree end
-        0 v.a! 0 v.n! 0 v.cap!
-    end
-end
-
-# Room for need more bytes (and 8 to spare) in the buffer at
-# var, which doubles as it grows.
-[*, var:OaBuf | need:int] -> [*]
-word oa-room
-    let v:OaBuf need in
-        v.n@ need + 8 + v.cap@ > if
-            v.cap@ 2 * v.n@ need + 64 + max
-            let cap in
-                v.a@ cap hrealloc
-                dup 0 == if "out of memory" l2s-die end
-                v.a!
-                cap v.cap!
-            end
-        end
-    end
-end
-
-# The bytes appended to the buffer at var.
-[*, var:OaBuf, a:ptr | n:int] -> [*]
-word oa-put
-    let v:OaBuf a n in
-        v n oa-room
-        v.a@ v.n@ + a n memcpy 2drop
-        n v.n+!
     end
 end
 
@@ -865,22 +818,6 @@ end
     je .done
     inc rax
     jmp .next
-.done:
-} ;
-
-# Where the byte c first is in the text (-1: nowhere).
-[*, a:any:rsi, n:int:rcx | c:any:rdx] -> [* | i:int:rax]
-:asm oa-chr {
-    xor eax, eax
-.next:
-    cmp rax, rcx
-    jae .none
-    cmp [rsi + rax], dl
-    je .done
-    inc rax
-    jmp .next
-.none:
-    mov rax, -1
 .done:
 } ;
 
@@ -5937,21 +5874,6 @@ word oa-write-file
     end
 end
 
-# The directories of the path made (the output's directory).
-[* | path:ptr] -> [*]
-word oa-mkdirs
-    dup strlen pool-free @
-    let pa pn start in
-        pn for
-            pa pn r@ - + u8@ '/' == pn r@ - 0 > and if
-                pa pn r@ - pool-append 0 pool-byte
-                start 0x1ed syscall.mkdir drop
-                pool-free start !
-            end
-        end
-    end
-end
-
 # The static executable built.
 [*, a:ptr, n:int, path:ptr | strip:any] -> [* | bool]
 word oa-build-exe
@@ -6107,17 +6029,6 @@ word oa-backend
     end
 end
 
-# Arguments for the linker (-l, -L, files) on the command line.
-[*] -> [* | bool]
-word oa-user-libs?
-    ct-tb-n @
-    let s in
-        tb-link-args
-        ct-tb-n @ s >
-        ct-tb-n s !
-    end
-end
-
 # The assembly carries its DWARF information (pf-dw-out's): a --debug build of
 # it needs no nasm -g, and the own assembler writes it.
 [*] -> [* | bool]
@@ -6149,52 +6060,5 @@ word tool-on-path?
             end
         end
         0
-    end
-end
-
-# The own assembler's step of a build: 0 nasm assembles, 1 the object is at
-# obj-path (the output for --artifact obj), 2 the executable is built.
-[* | obj-path:ptr] -> [* | k:int]
-word oa-step
-    oa-backend
-    let op bk in
-        bk 1 == if 0 ret end
-        0 0 1
-        let ra rn try in
-            opt-debug @ and-if asm-dwarf? not end if "--debug" rn! ra! 0 try! end
-            try art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
-                code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
-                oa-why @ dup strlen "extern" oa-find not if
-                    oa-why @ ra! oa-why @ strlen rn! 0 try!
-                end
-            end
-            try if
-                oa-free
-                code on @ op oa-build-obj if oa-times-line oa-done 1 ret end
-                oa-why @ ra! oa-why @ strlen rn!
-            end
-            oa-done
-            # (no nasm to fall back on: why the own assembler cannot build
-            # it, not only that nasm is missing)
-            "nasm" tool-on-path? not if
-                ct-tb-n @
-                let s in
-                    "[error] backend native: " tb-append ra rn tb-append
-                    "; nasm, which would build it instead, is not on PATH\n" tb-append
-                    2 ct-tb s + ct-tb-n @ s - write-all
-                    1 exit
-                end
-            end
-            # (said when a backend was asked for; the default goes to nasm
-            # quietly)
-            bk 4 == if 0 ret end
-            ct-tb-n @
-            let s in
-                "backend native: " tb-append ra rn tb-append "; using nasm" tb-append
-                ct-tb s + ct-tb-n @ s - 0 0 info-line
-                ct-tb-n s !
-            end
-            0
-        end
     end
 end

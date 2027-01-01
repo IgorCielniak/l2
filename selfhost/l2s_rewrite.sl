@@ -1,4 +1,4 @@
-# Of l2s.sl, the compiler, which imports this file in its place: rewrites.
+# Of l2s.sl, the compiler: rewrites.
 
 # ---- Rewrites
 #
@@ -92,9 +92,6 @@ end
 # (fails).
 [*, addr:ptr | n:int] -> [*]
 word rw-error 0 0 file @ tok-line @ fail-at end noreturn
-
-[* | int] -> [* | bool]
-word c-digit? is? ['0'..'9'] end
 
 # $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
 # cp-name, cp-cons: whether it is $*, the name, the constraint or 0).

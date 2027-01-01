@@ -3824,14 +3824,15 @@ end
 # Instructions read before, by their line's text: code has the same lines
 # over and over, and one that names no label is the same bytes each time.
 struct OaMemo
-    field tab ptr           # its OaSeen, by the text's hash (the last one of
-                            # a slot kept)
+    field tab ptr           # its OaSeen, by the text's hash (the last one of a slot kept there,
+                            # and the one before it in the slot beside it)
     field mask int          # its size - 1
     field out ptr           # oa-run: where the bytes go
     field end ptr           # the end of the room there
     field count int         # how many instructions they are
     field epoch int         # the entries that count (a %define or a default
                             # ends the ones before)
+    field room ptr          # where the table's memory starts
 end
 struct OaSeen
     field text ptr
@@ -3934,6 +3935,10 @@ global oa-memo:OaMemo
     shl rdx, cl
     xor rax, rdx
 .last:
+    ; (the last letters are in the upper half, which the product's middle does not have)
+    mov rdx, rax
+    shr rdx, 32
+    xor rax, rdx
     imul rax, r8
     shr rax, 32
 } ;
@@ -3974,6 +3979,8 @@ global oa-memo:OaMemo
     movdqu xmm0, [r10]
     pcmpeqb xmm0, xmm4
     pmovmskb ecx, xmm0
+    cmp byte [r10], 59
+    je .comment
     test ecx, ecx
     jz .longer
     bsf ecx, ecx
@@ -4020,6 +4027,9 @@ global oa-memo:OaMemo
     mov ecx, r9d
     xor rax, r8
 .last:
+    mov r11, rax
+    shr r11, 32
+    xor rax, r11
     imul rax, r15
     shr rax, 32
     mov r11, rax
@@ -4027,9 +4037,17 @@ global oa-memo:OaMemo
     shl r11, 5
     add r11, [rdi]
     cmp dword [r11 + 12], eax
+    jne .other
+    cmp byte [r11 + 8], cl
+    je .kept
+.other:
+    ; (the slot beside it, on the same line of the cache)
+    xor r11, 32
+    cmp dword [r11 + 12], eax
     jne .done
     cmp byte [r11 + 8], cl
     jne .done
+.kept:
     movzx eax, word [r11 + 10]
     cmp rax, [rdi + 40]
     jne .done
@@ -4068,6 +4086,15 @@ global oa-memo:OaMemo
     inc rbp
     lea rsi, [r10 + rcx + 1]
     jmp .line
+.comment:
+    ; (a line of its own, in short; `;@` is a jump's place)
+    cmp byte [r10 + 1], 64
+    je .done
+    test ecx, ecx
+    jz .done
+    bsf ecx, ecx
+    lea rsi, [r10 + rcx + 1]
+    jmp .line
 .done:
     mov [rdi + 16], r14
     mov [rdi + 32], rbp
@@ -4096,6 +4123,7 @@ word oa-memo-start
     oa-memo@ 0 == if
         oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
         oa-memo@ 0 OaMemo.tab!
+        oa-memo@ 0 OaMemo.room!
     end
     64 swap 512 / 8192 min
     begin 2dup < not if drop break end swap 2 * swap again
@@ -4105,9 +4133,11 @@ word oa-memo-start
             # (the table of the text before: an eval's assembly frees nothing)
             m.tab@ if
                 m.mask@ n 1 - == if oa-memo-new ret end
-                m.tab@ hfree
+                m.room@ hfree
             end
-            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
+            # (at a multiple of 64: a slot and the one beside it)
+            n OaSeen.size * 64 + halloc dup 0 == if "out of memory" l2s-die end m.room!
+            m.room@ 63 + -64 band m.tab!
             m.tab@ n OaSeen.size * 0 fill-bytes
             n 1 - m.mask!
             1 m.epoch!
@@ -4155,6 +4185,7 @@ word oa-stmt-kept
                     let m:OaMemo h in
                         m.tab@ as OaSeen h m.mask@ band OaSeen.[]
                         let r:OaSeen in
+                            r as int 32 bxor as OaSeen r OaSeen.size memmove
                             a r.text! k r.text_len! len r.len! m.epoch@ r.epoch! h r.hash!
                             r.bytes.addr oa-tb OaBuf.a@ s0 + len memmove
                         end
@@ -4166,14 +4197,70 @@ word oa-stmt-kept
 end
 
 # The text is a symbol, and no register or size word (none of them starts
-# with a dot, has a _ second or is so long).
+# with a dot, has a _ second, is an S and a digit or is so long).
 [*, a:ptr | n:int] -> [* | bool]
 word oa-plain-name?
     let a n in
         n 2 < if 0 ret end
-        a u8@ '.' == a 1 + u8@ '_' == or n 7 > or not if 0 ret end
+        a u8@ '.' == a 1 + u8@ '_' == or n 7 > or a u8@ 'S' == a 1 + u8@ '0' - 10 u< and or not if 0 ret end
         a u8@ '$' == if 0 ret end
         a n oa-identlen n ==
+    end
+end
+
+# `lea REG, [rel NAME]`, `mov REG, [rel NAME]`, `mov [rel NAME], REG` and `add [rel NAME],
+# REG` with a register of 8 bytes, as oa-stmt makes them: the lines that are seldom the same
+# twice (0: another line).
+[*, a:ptr | n:int] -> [* | done:bool]
+word oa-quick-rel
+    let a n in
+        n 16 < if 0 ret end
+        # (the opcode of REG, [..] and of [..], REG; 0: none)
+        a i32@ match
+            [0x2061656c] => 0x8d 0
+            [0x20766f6d] => 0x8b 0x89
+            [0x20646461] => 0x03 0x01
+            [_] => 0 ret
+        end
+        let load store in
+            a 4 + i32@ 0x6c65725b == if
+                # ([rel NAME], REG)
+                store 0 == a 8 + u8@ ' ' != or if 0 ret end
+                a 9 + a n + 4 - over - 0 max store
+            else
+                # (REG, [rel NAME])
+                a 4 + n 4 - ',' index_of_byte dup 2 < over 3 > or if drop 0 ret end
+                4 + let c in
+                    a c + 1 + i32@ 0x65725b20 == a c + 5 + i32@ 0xffff band 0x206c == and a n + 1 - u8@ ']' == and not if 0 ret end
+                    a c + 7 + n c - 8 - load
+                end
+            end
+            let na nn opc in
+                # (the register: behind the name, or after the opcode)
+                a 4 + i32@ 0x6c65725b == if
+                    na nn 4 + ']' index_of_byte nn!
+                    nn 1 < or-if na nn + 1 + u8@ ',' != end or-if na nn + 2 + u8@ ' ' != end if 0 ret end
+                    na nn + 3 + a n + over -
+                else
+                    a 4 + dup n 4 - ',' index_of_byte
+                end
+                oa-key oa-rtab @ oa-tab-get let v in
+                    v 0xff band 'r' == v 16 shr 8 == and not if 0 ret end
+                    na nn oa-plain-name? not if 0 ret end
+                    na nn oa-qsym v 8 shr 0xff band let id r in
+                        oa-tb 64 oa-room
+                        oa-tb OaBuf.n@ oa-tfx OaBuf.n@ let s0 f0 in
+                            oa-iflags 0 !
+                            r 8 >= if 0x4c else 0x48 end oa-b opc oa-b r 7 band 3 shl 5 bor oa-b
+                            id 0 2 4 4 1 oa-ifix 0 4 oa-imm
+                            s0 f0 oa-blob
+                        end
+                        oa-seq oa-seq @ 1 + !
+                        1
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -4222,7 +4309,7 @@ word oa-quick
             oa-seq oa-seq @ 1 + !
             1 ret
         end
-        0
+        a n oa-quick-rel
     end
 end
 
@@ -4291,7 +4378,7 @@ word oa-parse
                     oa-defs OaBuf.n@ if
                         2dup oa-subst
                         # (with a %define's value in it: not kept)
-                        3 pick 2 pick != if oa-stmt 2drop else 2swap 2drop p e oa-stmt-kept end
+                        3 pick 2 pick != if oa-stmt 2drop else 2swap 2drop 2dup oa-quick if 2drop else p e oa-stmt-kept end end
                     else
                         2dup oa-quick if 2drop else p e oa-stmt-kept end
                     end
@@ -5844,7 +5931,7 @@ end
 # The buffers freed (l2s may build again: --watch).
 [*] -> [*]
 word oa-free
-    oa-memo@ if oa-memo@ OaMemo.tab@ dup if hfree else drop end oa-memo@ 0 OaMemo.tab! end
+    oa-memo@ if oa-memo@ OaMemo.room@ dup if hfree else drop end oa-memo@ 0 OaMemo.tab! oa-memo@ 0 OaMemo.room! end
     oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
     oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf

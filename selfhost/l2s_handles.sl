@@ -277,10 +277,8 @@ word def-origin
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rs-regs { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-def-register-source read
-[*] -> [* | p:ptr:rax]
-inline :asm rs-nregs { lea rax, [rel l2s_vars + 0xee0] } ;      # (ReadText)
+var rs-regs                     # the texts ct-def-register-source read
+var rs-nregs                    # (ReadText)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
 # A text ct-def-register-source reads.
@@ -328,10 +326,8 @@ end
 
 # The text a body set by compile-time code is read again from (its
 # definition's events published at the change)
-[*] -> [* | p:ptr:rax]
-inline :asm sb-pa { lea rax, [rel l2s_vars + 0xfb8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm sb-pe { lea rax, [rel l2s_vars + 0xfc0] } ;
+var sb-pa
+var sb-pe
 
 # start, or 0: the start of the text ct-def-register-source
 # read that holds the address.
@@ -404,25 +400,16 @@ word b-def-find
     dup and-if dup own-of @ -1 != end if 11 swap cpush else drop 7 0 cpush end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ds-tab { lea rax, [rel l2s_vars + 0x1e10] } ;      # the declarations' places (DefText; halloc'd)
-[*] -> [* | p:ptr:rax]
-inline :asm ds-n { lea rax, [rel l2s_vars + 0x1e18] } ;        # how many
-[*] -> [* | p:ptr:rax]
-inline :asm ds-cap { lea rax, [rel l2s_vars + 0x1e20] } ;      # and room for how many
-[*] -> [* | p:ptr:rax]
-inline :asm ds-kw { lea rax, [rel l2s_vars + 0x1e28] } ;       # the keyword of the declaration being read
-[*] -> [* | p:ptr:rax]
-inline :asm ds-end { lea rax, [rel l2s_vars + 0x1e30] } ;      # and its end, when read before its entry is made
+var ds-tab                      # the declarations' places (DefText; halloc'd)
+var ds-n                        # how many
+var ds-cap                      # and room for how many
+var ds-kw                       # the keyword of the declaration being read
+var ds-end                      # and its end, when read before its entry is made
 
-[*] -> [* | p:ptr:rax]
-inline :asm mt-tab { lea rax, [rel l2s_vars + 0x1e40] } ;      # the texts macros' expansions gave (MacroText; halloc'd)
-[*] -> [* | p:ptr:rax]
-inline :asm mt-n { lea rax, [rel l2s_vars + 0x1e48] } ;        # how many
-[*] -> [* | p:ptr:rax]
-inline :asm mt-cap { lea rax, [rel l2s_vars + 0x1e50] } ;      # and room for how many
-[*] -> [* | p:ptr:rax]
-inline :asm mt-on { lea rax, [rel l2s_vars + 0x1e58] } ;       # what is emitted now is a macro's expansion
+var mt-tab                      # the texts macros' expansions gave (MacroText; halloc'd)
+var mt-n                        # how many
+var mt-cap                      # and room for how many
+var mt-on                       # what is emitted now is a macro's expansion
 
 # Text a macro's expansion gave, read as input.
 [*, start:ptr | end:ptr] -> [*]
@@ -607,10 +594,8 @@ word def-places
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm sbo-tab { lea rax, [rel l2s_vars + 0x1e60] } ;     # the places of definitions whose bodies were set (BodyText)
-[*] -> [* | p:ptr:rax]
-inline :asm sbo-n { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many
+var sbo-tab                     # the places of definitions whose bodies were set (BodyText)
+var sbo-n                       # how many
 
 # The places of from's definition noted as to's.
 [*, to:Entry | from:Entry] -> [*]

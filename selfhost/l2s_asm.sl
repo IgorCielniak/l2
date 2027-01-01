@@ -149,185 +149,100 @@ struct OaOpnd
     field sized int     # a size was written
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm oa-why { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
-                                        # the program (a C string; 0: it can)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-obj { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
-[*] -> [* | p:ptr:rax]
-inline :asm oa-sect { lea rax, [rel l2s_vars + 0x1920] } ;      # the section read: 1 .text, 2 .data, 3 .bss
-[*] -> [* | p:ptr:rax]
-inline :asm oa-defrel { lea rax, [rel l2s_vars + 0x1928] } ;    # `default rel`
-[*] -> [* | p:ptr:rax]
-inline :asm oa-seq { lea rax, [rel l2s_vars + 0x1930] } ;       # the items read so far, in all
-                                        # sections
-[*] -> [* | p:ptr:rax]
-inline :asm oa-scope { lea rax, [rel l2s_vars + 0x1938] } ;     # the last non-local label (-1: none)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-nequ { lea rax, [rel l2s_vars + 0x1940] } ;      # the equ constants
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-syms { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols (OaSym)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-names { lea rax, [rel l2s_vars + 0x1970] } ;     # their names
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-items { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items (OaItem)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-tb { lea rax, [rel l2s_vars + 0x19a0] } ;        # .text's bytes as read
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-db { lea rax, [rel l2s_vars + 0x19b8] } ;        # .data's bytes
-[*] -> [* | p:ptr:rax]
-inline :asm oa-bssn { lea rax, [rel l2s_vars + 0x19d0] } ;      # .bss's size and its largest alignment
-[*] -> [* | p:ptr:rax]
-inline :asm oa-bssal { lea rax, [rel l2s_vars + 0x19d8] } ;
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-tfx { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-dfx { lea rax, [rel l2s_vars + 0x19f8] } ;       # (OaFix)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-defs { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines (OaDef)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-lbuf { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-img { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-obuf { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-rt { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations (OaRel) in .text and
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-rd { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-gb { lea rax, [rel l2s_vars + 0x4078] } ;      # the DWARF sections' bytes, one after the other
-                                        # (.debug_frame, .debug_info,
-                                        # .debug_abbrev, .debug_line: section
-                                        # 5 to 8, not loaded, their labels
-                                        # offsets in them)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-gfx { lea rax, [rel l2s_vars + 0x4090] } ;      # their fixups
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-rg { lea rax, [rel l2s_vars + 0x40a8] } ;      # their relocations (at offsets in oa-gb)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-rga { lea rax, [rel l2s_vars + 0x40c0] } ;      # a section's as ELF's Rela entries
-[*] -> [* | p:ptr:rax]
-inline :asm oa-raddr { lea rax, [rel l2s_vars + 0x4990] } ;      # .rodata's address and end (section 9,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-rend { lea rax, [rel l2s_vars + 0x4998] } ;       # kept as the DWARF ones are, loaded after the code)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-gsec { lea rax, [rel l2s_vars + 0x49c0] } ;      # 5 cells: where each DWARF section and .rodata start in oa-gb
-                                        # (-1: not given)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-goff { lea rax, [rel l2s_vars + 0x49f0] } ;      # 4 cells: each one's offset in the file written
-[*] -> [* | p:ptr:rax]
-inline :asm oa-groff { lea rax, [rel l2s_vars + 0x4a20] } ;      # 4 cells: those of its relocations (in an object)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-grlen { lea rax, [rel l2s_vars + 0x4a50] } ;      # 4 cells: and their size
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-ids { lea rax, [rel l2s_vars + 0x1aa0] } ;       # symbols to sort, and the sort's room
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-tmp { lea rax, [rel l2s_vars + 0x1ab8] } ;
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-symtab { lea rax, [rel l2s_vars + 0x1ad0] } ;    # the ELF symbol table and its strings
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-strtab { lea rax, [rel l2s_vars + 0x1ae8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-hash { lea rax, [rel l2s_vars + 0x1b00] } ;      # the symbols' hash table (ids + 1), its mask
-[*] -> [* | p:ptr:rax]
-inline :asm oa-hmask { lea rax, [rel l2s_vars + 0x1b08] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-ops { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (OaOpnd)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-mtab { lea rax, [rel l2s_vars + 0x1b18] } ;      # mnemonics, directives and size words by
-[*] -> [* | p:ptr:rax]
-inline :asm oa-rtab { lea rax, [rel l2s_vars + 0x1b20] } ;      # name, registers by name (see oa-key)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-cls { lea rax, [rel l2s_vars + 0x1b28] } ;       # each byte's classes (see oa-init)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-dst { lea rax, [rel l2s_vars + 0x1b30] } ;       # where data goes: its bytes' buffer and
-[*] -> [* | p:ptr:rax]
-inline :asm oa-fxv { lea rax, [rel l2s_vars + 0x1b38] } ;       # its fixups'
-[*] -> [* | p:ptr:rax]
-inline :asm oa-eqa { lea rax, [rel l2s_vars + 0x1b40] } ;       # an equ's value (address, length)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-eqn { lea rax, [rel l2s_vars + 0x1b48] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-rawa { lea rax, [rel l2s_vars + 0x1b50] } ;      # the operand read (address, length)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-rawn { lea rax, [rel l2s_vars + 0x1b58] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-ia { lea rax, [rel l2s_vars + 0x1b60] } ;        # the instruction read (address, length),
-[*] -> [* | p:ptr:rax]
-inline :asm oa-in { lea rax, [rel l2s_vars + 0x1b68] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-mn { lea rax, [rel l2s_vars + 0x1b70] } ;        # its mnemonic's class and parameter,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-ikey { lea rax, [rel l2s_vars + 0x1b78] } ;      # its mnemonic's key,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-nops { lea rax, [rel l2s_vars + 0x1b80] } ;      # its operands,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-ipfx { lea rax, [rel l2s_vars + 0x1b88] } ;      # its prefixes' bytes and their count,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-ipfxn { lea rax, [rel l2s_vars + 0x1b90] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-iflags { lea rax, [rel l2s_vars + 0x1b98] } ;    # its fixups' flags (2 call or jmp, 4 a branch, 8 an imm32 of a
-         # 32-bit operation: zero-extended, R_X86_64_32 as NASM's)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-isjump { lea rax, [rel l2s_vars + 0x1ba0] } ;    # it became a jump item
-[*] -> [* | p:ptr:rax]
-inline :asm e-opc { lea rax, [rel l2s_vars + 0x1ba8] } ;        # oa-emit's opcode (bytes, the first
-[*] -> [* | p:ptr:rax]
-inline :asm e-opn { lea rax, [rel l2s_vars + 0x1bb0] } ;        # lowest) and its length, ModRM's reg,
-[*] -> [* | p:ptr:rax]
-inline :asm e-reg { lea rax, [rel l2s_vars + 0x1bb8] } ;        # the r/m operand, REX.W, the operand
-[*] -> [* | p:ptr:rax]
-inline :asm e-rm { lea rax, [rel l2s_vars + 0x1bc0] } ;         # size prefix (0x66 or 0), a mandatory
-[*] -> [* | p:ptr:rax]
-inline :asm e-w { lea rax, [rel l2s_vars + 0x1bc8] } ;          # prefix (0: none), the immediate's
-[*] -> [* | p:ptr:rax]
-inline :asm e-pfx { lea rax, [rel l2s_vars + 0x1bd0] } ;        # size (0: none), value, label (-1:
-[*] -> [* | p:ptr:rax]
-inline :asm e-mand { lea rax, [rel l2s_vars + 0x1bd8] } ;       # none) and its addend, and the byte
-[*] -> [* | p:ptr:rax]
-inline :asm e-imms { lea rax, [rel l2s_vars + 0x1be0] } ;       # registers to check (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm e-immv { lea rax, [rel l2s_vars + 0x1be8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm e-immsym { lea rax, [rel l2s_vars + 0x1bf0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm e-immadd { lea rax, [rel l2s_vars + 0x1bf8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm e-b1 { lea rax, [rel l2s_vars + 0x1c00] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm e-b2 { lea rax, [rel l2s_vars + 0x1c08] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm m-mode { lea rax, [rel l2s_vars + 0x1c10] } ;       # the r/m operand: 0 a register, 1
-[*] -> [* | p:ptr:rax]
-inline :asm m-modrm { lea rax, [rel l2s_vars + 0x1c18] } ;      # rip-relative, 2 memory; ModRM, SIB
-[*] -> [* | p:ptr:rax]
-inline :asm m-sib { lea rax, [rel l2s_vars + 0x1c20] } ;        # (-1: none), the displacement's size
-[*] -> [* | p:ptr:rax]
-inline :asm m-dsz { lea rax, [rel l2s_vars + 0x1c28] } ;        # and value, and whether a label
-[*] -> [* | p:ptr:rax]
-inline :asm m-dval { lea rax, [rel l2s_vars + 0x1c30] } ;       # fills it
-[*] -> [* | p:ptr:rax]
-inline :asm m-dsym { lea rax, [rel l2s_vars + 0x1c38] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-taddr { lea rax, [rel l2s_vars + 0x1c40] } ;     # .text's address and end, .data's
-[*] -> [* | p:ptr:rax]
-inline :asm oa-tend { lea rax, [rel l2s_vars + 0x1c48] } ;      # address, .bss's
-[*] -> [* | p:ptr:rax]
-inline :asm oa-daddr { lea rax, [rel l2s_vars + 0x1c50] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-baddr { lea rax, [rel l2s_vars + 0x1c58] } ;
-[*] -> [* | t:OaTimes:rax]
-inline :asm oa-times { lea rax, [rel l2s_vars + 0x1c60] } ;     # the phases' times
-[*] -> [* | p:ptr:rax]
-inline :asm opt-backend { lea rax, [rel l2s_vars + 0x1c88] } ;  # --backend: 0 not given, 1 nasm,
-                                        # 3 native
-[*] -> [* | p:ptr:rax]
-inline :asm opt-verbose { lea rax, [rel l2s_vars + 0x1c90] } ;  # -v, --verbose
-[*] -> [* | p:ptr:rax]
-inline :asm oa-alias { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's (OaAliases, 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-hasequ { lea rax, [rel l2s_vars + 0x1c98] } ;    # a line looks like an equ
+var oa-why                      # why the own assembler cannot build
+                                # the program (a C string; 0: it can)
+var oa-obj                      # 1: a relocatable object is made
+var oa-sect                     # the section read: 1 .text, 2 .data, 3 .bss
+var oa-defrel                   # `default rel`
+var oa-seq                      # the items read so far, in all
+                                # sections
+var oa-scope                    # the last non-local label (-1: none)
+var oa-nequ                     # the equ constants
+var oa-syms OaBuf               # symbols (OaSym)
+var oa-names OaBuf              # their names
+var oa-items OaBuf              # .text's items (OaItem)
+var oa-tb OaBuf                 # .text's bytes as read
+var oa-db OaBuf                 # .data's bytes
+var oa-bssn                     # .bss's size and its largest alignment
+var oa-bssal
+var oa-tfx OaBuf                # fixups in .text and in .data
+var oa-dfx OaBuf                # (OaFix)
+var oa-defs OaBuf               # %defines (OaDef)
+var oa-lbuf OaBuf               # a line with its %defines replaced
+var oa-img OaBuf                # the file written
+var oa-obuf OaBuf               # an object's .text
+var oa-rt OaBuf                 # an object's relocations (OaRel) in .text and
+var oa-rd OaBuf                 # .data
+var oa-gb OaBuf                 # the DWARF sections' bytes, one after the other
+                                # (.debug_frame, .debug_info,
+                                # .debug_abbrev, .debug_line: section
+                                # 5 to 8, not loaded, their labels
+                                # offsets in them)
+var oa-gfx OaBuf                # their fixups
+var oa-rg OaBuf                 # their relocations (at offsets in oa-gb)
+var oa-rga OaBuf                # a section's as ELF's Rela entries
+var oa-raddr                    # .rodata's address and end (section 9,
+var oa-rend                     # kept as the DWARF ones are, loaded after the code)
+var oa-gsec 48                  # 5 cells: where each DWARF section and .rodata start in oa-gb
+                                # (-1: not given)
+var oa-goff 48                  # 4 cells: each one's offset in the file written
+var oa-groff 48                 # 4 cells: those of its relocations (in an object)
+var oa-grlen 48                 # 4 cells: and their size
+var oa-ids OaBuf                # symbols to sort, and the sort's room
+var oa-tmp OaBuf
+var oa-symtab OaBuf             # the ELF symbol table and its strings
+var oa-strtab OaBuf
+var oa-hash                     # the symbols' hash table (ids + 1), its mask
+var oa-hmask
+var oa-ops                      # the operands read (OaOpnd)
+var oa-mtab                     # mnemonics, directives and size words by
+var oa-rtab                     # name, registers by name (see oa-key)
+var oa-cls                      # each byte's classes (see oa-init)
+var oa-dst                      # where data goes: its bytes' buffer and
+var oa-fxv                      # its fixups'
+var oa-eqa                      # an equ's value (address, length)
+var oa-eqn
+var oa-rawa                     # the operand read (address, length)
+var oa-rawn
+var oa-ia                       # the instruction read (address, length),
+var oa-in
+var oa-mn                       # its mnemonic's class and parameter,
+var oa-ikey                     # its mnemonic's key,
+var oa-nops                     # its operands,
+var oa-ipfx                     # its prefixes' bytes and their count,
+var oa-ipfxn
+var oa-iflags                   # its fixups' flags (2 call or jmp, 4 a branch, 8 an imm32 of a
+                                # 32-bit operation: zero-extended, R_X86_64_32 as NASM's)
+var oa-isjump                   # it became a jump item
+var e-opc                       # oa-emit's opcode (bytes, the first
+var e-opn                       # lowest) and its length, ModRM's reg,
+var e-reg                       # the r/m operand, REX.W, the operand
+var e-rm                        # size prefix (0x66 or 0), a mandatory
+var e-w                         # prefix (0: none), the immediate's
+var e-pfx                       # size (0: none), value, label (-1:
+var e-mand                      # none) and its addend, and the byte
+var e-imms                      # registers to check (0: none)
+var e-immv
+var e-immsym
+var e-immadd
+var e-b1
+var e-b2
+var m-mode                      # the r/m operand: 0 a register, 1
+var m-modrm                     # rip-relative, 2 memory; ModRM, SIB
+var m-sib                       # (-1: none), the displacement's size
+var m-dsz                       # and value, and whether a label
+var m-dval                      # fills it
+var m-dsym
+var oa-taddr                    # .text's address and end, .data's
+var oa-tend                     # address, .bss's
+var oa-daddr
+var oa-baddr
+var oa-times OaTimes            # the phases' times
+var opt-backend                 # --backend: 0 not given, 1 nasm,
+                                # 3 native
+var opt-verbose                 # -v, --verbose
+var oa-alias                    # NAME equ LABEL's (OaAliases, 0: none)
+var oa-hasequ                   # a line looks like an equ
 
 # The symbol's entry.
 [* | id:int] -> [* | e:OaSym]
@@ -493,27 +408,27 @@ end
 # A byte of .text's bytes.
 [* | byte:int:rax] -> [*]
 :asm oa-b {
-    mov rcx, [rel l2s_vars + 0x19a8]
-    mov rdx, [rel l2s_vars + 0x19a0]
+    mov rcx, [rel v_oa_tb + 8]
+    mov rdx, [rel v_oa_tb]
     mov [rdx + rcx], al
     inc rcx
-    mov [rel l2s_vars + 0x19a8], rcx
+    mov [rel v_oa_tb + 8], rcx
 } ;
 
 # The value's low size bytes (1, 2, 4 or 8) in .text's bytes,
 # little-endian (8 are stored: oa-room leaves 8 to spare).
 [*, value:any:rax | size:int:rcx] -> [*]
 :asm oa-imm {
-    mov rdx, [rel l2s_vars + 0x19a0]
-    add rdx, [rel l2s_vars + 0x19a8]
+    mov rdx, [rel v_oa_tb]
+    add rdx, [rel v_oa_tb + 8]
     mov [rdx], rax
-    add [rel l2s_vars + 0x19a8], rcx
+    add [rel v_oa_tb + 8], rcx
 } ;
 
 # The same in the buffer at oa-dst.
 [*, value:any:rax | size:int:rcx] -> [*]
 :asm oa-dimm {
-    mov rsi, [rel l2s_vars + 0x1b30]
+    mov rsi, [rel v_oa_dst]
     mov rdx, [rsi]
     add rdx, [rsi + 8]
     mov [rdx], rax
@@ -542,7 +457,7 @@ end
     mov rdx, [r12]
     mov rsi, [r12 + 8]
     sub r12, 8
-    mov r9, [rel l2s_vars + 0x1b28]
+    mov r9, [rel v_oa_cls]
     mov rdi, rsi
     xor ecx, ecx
     mov r8, -1
@@ -644,7 +559,7 @@ end
 :asm oa-trim {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
-    mov r9, [rel l2s_vars + 0x1b28]
+    mov r9, [rel v_oa_cls]
     lea rdi, [rsi + rcx]
 .lt:
     cmp rsi, rdi
@@ -729,7 +644,7 @@ end
 .end:
     lea rax, [rdi + 1]
     mov [r12 + 16], rax
-    mov r9, [rel l2s_vars + 0x1b28]
+    mov r9, [rel v_oa_cls]
 .lt:
     cmp rsi, rdi
     jae .tr
@@ -761,7 +676,7 @@ end
     mov rdx, [r12]
     mov rsi, [r12 + 8]
     sub r12, 16
-    mov r9, [rel l2s_vars + 0x1b28]
+    mov r9, [rel v_oa_cls]
     mov r10, 1
 .lead:
     cmp rsi, rdx
@@ -1020,7 +935,7 @@ end
 # The length of the label at the text's start (0: none).
 [*, a:any:rsi | n:int:rcx] -> [* | k:int:rax]
 :asm oa-identlen {
-    mov rdi, [rel l2s_vars + 0x1b28]
+    mov rdi, [rel v_oa_cls]
     xor eax, eax
     test rcx, rcx
     jz .done
@@ -3040,11 +2955,9 @@ word oa-encode1
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm oa-xbuf { lea rax, [rel l2s_vars + 0x38b8] } ;      # the table encoder's results (oa-table)
+var oa-xbuf                     # the table encoder's results (oa-table)
 
-[*] -> [* | p:ptr:rax]
-inline :asm oa-tabled { lea rax, [rel l2s_vars + 0x38c0] } ;   # the instruction read is the table's
+var oa-tabled                   # the instruction read is the table's
 
 # The instruction read is one the hand-written cases encode otherwise
 # than NASM (these go to the table).
@@ -4394,26 +4307,16 @@ end
 
 # ---- Layout
 
-[*] -> [* | p:ptr:rax]
-inline :asm oa-pbase { lea rax, [rel l2s_vars + 0x1ca0] } ;     # the section written: in memory,
-[*] -> [* | p:ptr:rax]
-inline :asm oa-paddr { lea rax, [rel l2s_vars + 0x1ca8] } ;     # its address, its relocations' buffer
-[*] -> [* | p:ptr:rax]
-inline :asm oa-rvar { lea rax, [rel l2s_vars + 0x1cb0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm oa-sortm { lea rax, [rel l2s_vars + 0x1cb8] } ;     # the order oa-sort sorts by
-[*] -> [* | p:ptr:rax]
-inline :asm oa-npass { lea rax, [rel l2s_vars + 0x1cc0] } ;     # the layout's passes
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-lents { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
-[*] -> [* | b:OaBuf:rax]
-inline :asm oa-llab { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-lpar { lea rax, [rel l2s_vars + 0x3900] } ;     # oa-lay-pass's tables (oa-lay-setup)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-lht { lea rax, [rel l2s_vars + 0x3908] } ;     # the labels' hash table: an entry's number + 1 (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-lhcap { lea rax, [rel l2s_vars + 0x3910] } ;     # its size (a power of two)
+var oa-pbase                    # the section written: in memory,
+var oa-paddr                    # its address, its relocations' buffer
+var oa-rvar
+var oa-sortm                    # the order oa-sort sorts by
+var oa-npass                    # the layout's passes
+var oa-lents OaBuf              # the entries of the passes after the first (oa-lent)
+var oa-llab OaBuf               # a label's entry's number by id (oa-lay-ents)
+var oa-lpar                     # oa-lay-pass's tables (oa-lay-setup)
+var ao-lht                      # the labels' hash table: an entry's number + 1 (0: none)
+var ao-lhcap                    # its size (a power of two)
 
 # An entry of the layout's passes after the first (OaLent): head's low
 # byte its kind. The entries are in blocks of 128 (oa-lay-pass).
@@ -6089,12 +5992,10 @@ word oa-build-obj
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm oa-inmem { lea rax, [rel l2s_vars + 0x2800] } ;       # 1: the text is assembled into memory
-[*] -> [* | p:ptr:rax]
-inline :asm oa-resolver { lea rax, [rel l2s_vars + 0x2808] } ;  # the word giving the address of a label
-                                        # the text does not define (a n --
-                                        # address flag; 0: none)
+var oa-inmem                    # 1: the text is assembled into memory
+var oa-resolver                 # the word giving the address of a label
+                                # the text does not define (a n --
+                                # address flag; 0: none)
 
 # The labels the text names but does not define, given the addresses
 # oa-resolver finds for them (absolute: their section 4).

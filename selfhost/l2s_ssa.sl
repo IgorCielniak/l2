@@ -15,54 +15,31 @@
 # narrows).  The structs made by the million (IrValue, IrBlock, IrEdge ...)
 # hold their ints in 4 bytes and their flags in 1.
 
-[*] -> [* | p:ptr:rax]
-inline :asm cstk { lea rax, [rel l2s_vars + 0x3400] } ;       # the struct and array locals' stack (its top)
-[*] -> [* | p:ptr:rax]
-inline :asm cglob { lea rax, [rel l2s_vars + 0x3408] } ;      # the translated code's globals
-[*] -> [* | p:ptr:rax]
-inline :asm tx-stk { lea rax, [rel l2s_vars + 0x3410] } ;     # the texts being formatted (24 bytes each:
-[*] -> [* | p:ptr:rax]
-inline :asm tx-n { lea rax, [rel l2s_vars + 0x3418] } ;       # address, length, room), how many
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-ctx { lea rax, [rel l2s_vars + 0x3420] } ;    # the form's EmitContext, the Dictionary, the
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-dict { lea rax, [rel l2s_vars + 0x3428] } ;   # Parser (the definitions), the builder
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-parser { lea rax, [rel l2s_vars + 0x3430] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-builder { lea rax, [rel l2s_vars + 0x3438] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-bad { lea rax, [rel l2s_vars + 0x3440] } ;    # a word the form cannot take was met: the
-                                        # definition's code is l2s's own
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-strs { lea rax, [rel l2s_vars + 0x3448] } ;   # each string literal's label (C string), by
-                                        # its number; the room
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-scap { lea rax, [rel l2s_vars + 0x3458] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm opt-o3 { lea rax, [rel l2s_vars + 0x3460] } ;     # -O3: the SSA form
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-ready { lea rax, [rel l2s_vars + 0x3468] } ;  # its structures made
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-alias { lea rax, [rel l2s_vars + 0x3470] } ;  # the definition's merged labels: pairs of label and the one it is
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-nalias { lea rax, [rel l2s_vars + 0x3488] } ; # their count
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-ext { lea rax, [rel l2s_vars + 0x3490] } ;    # the C calls l2s wrote as text: where in the code, the
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-next { lea rax, [rel l2s_vars + 0x3498] } ;   # function, the count a variadic one took, its text and
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-extcap { lea rax, [rel l2s_vars + 0x34a0] } ; # whether its result is pushed (48 bytes each), how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8] } ;    # the C world's heap: its free blocks by size class,
-[*] -> [* | p:ptr:rax]
-inline :asm ca-cur { lea rax, [rel l2s_vars + 0x4590] } ;     # where the next block is carved from the chunk, the
-[*] -> [* | p:ptr:rax]
-inline :asm ca-end { lea rax, [rel l2s_vars + 0x4598] } ;     # chunk's end
-[*] -> [* | p:ptr:rax]
-inline :asm opt-irrep { lea rax, [rel l2s_vars + 0x3478] } ;  # --ir-report: each definition's fate on stderr
-[*] -> [* | p:ptr:rax]
-inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480] } ; # --dump-ir: the form of each on stderr
+var cstk                        # the struct and array locals' stack (its top)
+var cglob                       # the translated code's globals
+var tx-stk                      # the texts being formatted (24 bytes each:
+var tx-n                        # address, length, room), how many
+var ssa-ctx                     # the form's EmitContext, the Dictionary, the
+var ssa-dict                    # Parser (the definitions), the builder
+var ssa-parser
+var ssa-builder
+var ssa-bad                     # a word the form cannot take was met: the
+                                # definition's code is l2s's own
+var ssa-strs                    # each string literal's label (C string), by
+                                # its number; the room
+var ssa-scap
+var opt-o3                      # -O3: the SSA form
+var ssa-ready                   # its structures made
+var ssa-alias                   # the definition's merged labels: pairs of label and the one it is
+var ssa-nalias                  # their count
+var ssa-ext                     # the C calls l2s wrote as text: where in the code, the
+var ssa-next                    # function, the count a variadic one took, its text and
+var ssa-extcap                  # whether its result is pushed (48 bytes each), how many, the room
+var ca-bins                     # the C world's heap: its free blocks by size class,
+var ca-cur                      # where the next block is carved from the chunk, the
+var ca-end                      # chunk's end
+var opt-irrep                   # --ir-report: each definition's fate on stderr
+var opt-irdump                  # --dump-ir: the form of each on stderr
 
 # ---- The structures it reads ------------------------------------------------------------
 
@@ -1621,21 +1598,14 @@ end
 # body, the cell dropped first: the drop's text skipped too) and from the
 # label of the next clause's tests.
 
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mstk { lea rax, [rel l2s_vars + 0x1db8] } ;    # the records of the matches open (64 at most)
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mn { lea rax, [rel l2s_vars + 0x1dc0] } ;      # how many
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mskip { lea rax, [rel l2s_vars + 0x1dc8] } ;   # the innermost's tests are skipped
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mdrop { lea rax, [rel l2s_vars + 0x1dd0] } ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
+var ssa-mstk                    # the records of the matches open (64 at most)
+var ssa-mn                      # how many
+var ssa-mskip                   # the innermost's tests are skipped
+var ssa-mdrop                   # the bytes the drop of a clause's cell takes (the text next starts with it)
 
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mguard { lea rax, [rel l2s_vars + 0x1dd8] } ;  # the clause (its record's) whose guard is read
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mgcopy { lea rax, [rel l2s_vars + 0x1de0] } ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-mgstart { lea rax, [rel l2s_vars + 0x1de8] } ; # where its ops start in the definition's body
+var ssa-mguard                  # the clause (its record's) whose guard is read
+var ssa-mgcopy                  # the ops of the copy of the cell before it left (a text and a push for each cell)
+var ssa-mgstart                 # where its ops start in the definition's body
 
 # The innermost match's record.
 [*] -> [* | rec:MatchNote]
@@ -3017,8 +2987,7 @@ word c-dictionary_lookup
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ssa-labmap { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name)
+var ssa-labmap                  # the words' labels made (by name)
 
 # A word's label (w_ and the name mangled as l2s's labels are), one string for each name (the form takes two
 # addresses of one word, its labels the same pointer, for one value).
@@ -3601,8 +3570,7 @@ end
 [* | s:ptr] -> [*]
 word ssa-say dup c-strlen put nl end
 
-[*] -> [* | p:ptr:rax]
-inline :asm c-ready { lea rax, [rel l2s_vars + 0x38b0] } ;    # the C world made
+var c-ready                     # the C world made
 
 # The translated code's memory: its stack of struct and array locals, its
 # globals.

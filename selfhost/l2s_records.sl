@@ -754,6 +754,13 @@ struct TokenPlace
     field file File*
 end
 
+# An :asm definition's name token (asm-nt).
+struct AsmName
+    field name ptr
+    field name_len int
+    field line int
+end
+
 # A file read by a frontend.
 struct FrontUnit
     field path StrRec*      # the file's

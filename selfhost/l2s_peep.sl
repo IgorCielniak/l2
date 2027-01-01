@@ -15,38 +15,22 @@
 # L2_OPT_DISABLE names the rules to leave out ("asm nop", ...). Only a
 # definition's own labels (L_..., .name) may go: a word's label stays.
 
-[*] -> [* | p:ptr:rax]
-inline :asm ao-l { lea rax, [rel l2s_vars + 0x2180] } ;  # the lines' records (a cell each), how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm ao-ln { lea rax, [rel l2s_vars + 0x2188] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-lcap { lea rax, [rel l2s_vars + 0x2190] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-mem { lea rax, [rel l2s_vars + 0x2198] } ;  # the records, how much of the room for them is used
-[*] -> [* | p:ptr:rax]
-inline :asm ao-mn-used { lea rax, [rel l2s_vars + 0x21a0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-mcount { lea rax, [rel l2s_vars + 0x21a8] } ;  # how many are in the table at its start (AO_MEMO)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-cur { lea rax, [rel l2s_vars + 0x21b0] } ;  # the record of the line read (ao-rec)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-cell-k { lea rax, [rel l2s_vars + 0x21c0] } ;  # a data stack cell's offset read
-[*] -> [* | p:ptr:rax]
-inline :asm ao-chg { lea rax, [rel l2s_vars + 0x2260] } ;  # a rule changed the code
-[*] -> [* | p:ptr:rax]
-inline :asm ao-labs { lea rax, [rel l2s_vars + 0x2268] } ;  # the labels, how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm ao-labn { lea rax, [rel l2s_vars + 0x2270] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-labcap { lea rax, [rel l2s_vars + 0x2278] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-cells { lea rax, [rel l2s_vars + 0x2280] } ;  # the data stack cells registers hold
-[*] -> [* | p:ptr:rax]
-inline :asm ao-celln { lea rax, [rel l2s_vars + 0x2288] } ;  # (F) or that were stored to (G)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-offs { lea rax, [rel l2s_vars + 0x2290] } ;  # the rules off (bits; 1 << 62: read)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-off { lea rax, [rel l2s_vars + 0x2298] } ;  # r12's offset from where the run began
+var ao-l                        # the lines' records (a cell each), how many, the room
+var ao-ln
+var ao-lcap
+var ao-mem                      # the records, how much of the room for them is used
+var ao-mn-used
+var ao-mcount                   # how many are in the table at its start (AO_MEMO)
+var ao-cur                      # the record of the line read (ao-rec)
+var ao-cell-k                   # a data stack cell's offset read
+var ao-chg                      # a rule changed the code
+var ao-labs                     # the labels, how many, the room
+var ao-labn
+var ao-labcap
+var ao-cells                    # the data stack cells registers hold
+var ao-celln                    # (F) or that were stored to (G)
+var ao-offs                     # the rules off (bits; 1 << 62: read)
+var ao-off                      # r12's offset from where the run began
 [*] -> [* | ptr]
 inline word ao-mn ao-cur @ AsmLine.len.addr end
 [*] -> [* | ptr]

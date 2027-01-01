@@ -97,60 +97,34 @@ struct PfLine
     field line int
 end
 
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-items { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer of PfItem)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-names { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer of PfName)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-ntext { lea rax, [rel l2s_vars + 0x1f70] } ;       # their text (a buffer)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-dnames { lea rax, [rel l2s_vars + 0x1f88] } ;       # the names data lines give (a buffer of ids)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-hash { lea rax, [rel l2s_vars + 0x1fa0] } ;       # the names' hash table (id + 1, 0: free)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-hmask { lea rax, [rel l2s_vars + 0x1fa8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pf-scope-a { lea rax, [rel l2s_vars + 0x1fb0] } ;       # the last non-local label
-[*] -> [* | p:ptr:rax]
-inline :asm pf-scope-n { lea rax, [rel l2s_vars + 0x1fb8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pf-intext { lea rax, [rel l2s_vars + 0x1fc0] } ;       # the lines are in .text
-[*] -> [* | p:ptr:rax]
-inline :asm pf-rax { lea rax, [rel l2s_vars + 0x1fc8] } ;       # the constant in rax (-1: none known)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-line { lea rax, [rel l2s_vars + 0x1fd0] } ;       # the line read
-[*] -> [* | p:ptr:rax]
-inline :asm pf-tab { lea rax, [rel l2s_vars + 0x1fd8] } ;       # the mnemonics and directives it tells apart (see pf-class)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-saved { lea rax, [rel l2s_vars + 0x1fe0] } ;       # (PfState)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-cfi-out { lea rax, [rel l2s_vars + 0x4008] } ;       # the CFI's bytes are written (else only counted)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-cfi-size { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
-[*] -> [* | p:ptr:rax]
-inline :asm pf-cfi-pend { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
-[*] -> [* | p:ptr:rax]
-inline :asm pf-rows { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows (PfRow)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-dwn { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words, by number: their
-                                        # bytes as a db gives them (a buffer of Text)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-subs { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code (a buffer of PfSub)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-files { lea rax, [rel l2s_vars + 0x4130] } ;       # the source files of %line: their paths as written
-                                        # (a buffer of Text)
-[*] -> [* | b:OaBuf:rax]
-inline :asm pf-lrows { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines (a buffer of PfLine)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-dw { lea rax, [rel l2s_vars + 0x4160] } ;       # the DWARF information is made (the words are named)
-[*] -> [* | p:ptr:rax]
-inline :asm pf-cfile { lea rax, [rel l2s_vars + 0x4168] } ;       # the file and line the code is at
-[*] -> [* | p:ptr:rax]
-inline :asm pf-cline { lea rax, [rel l2s_vars + 0x4170] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pf-lfile { lea rax, [rel l2s_vars + 0x4178] } ;       # those of the last row
-[*] -> [* | p:ptr:rax]
-inline :asm pf-lline { lea rax, [rel l2s_vars + 0x4180] } ;
+var pf-items OaBuf              # the items (a buffer of PfItem)
+var pf-names OaBuf              # the names, by id (a buffer of PfName)
+var pf-ntext OaBuf              # their text (a buffer)
+var pf-dnames OaBuf             # the names data lines give (a buffer of ids)
+var pf-hash                     # the names' hash table (id + 1, 0: free)
+var pf-hmask
+var pf-scope-a                  # the last non-local label
+var pf-scope-n
+var pf-intext                   # the lines are in .text
+var pf-rax                      # the constant in rax (-1: none known)
+var pf-line                     # the line read
+var pf-tab                      # the mnemonics and directives it tells apart (see pf-class)
+var pf-saved                    # (PfState)
+var pf-cfi-out                  # the CFI's bytes are written (else only counted)
+var pf-cfi-size                 # the bytes of the FDE's instructions so far
+var pf-cfi-pend                 # the bytes on the db line being written
+var pf-rows                     # the rows (PfRow)
+var pf-dwn OaBuf                # the crash handler's names of the words, by number: their
+                                # bytes as a db gives them (a buffer of Text)
+var pf-subs OaBuf               # the words' code (a buffer of PfSub)
+var pf-files OaBuf              # the source files of %line: their paths as written
+                                # (a buffer of Text)
+var pf-lrows OaBuf              # the rows of lines (a buffer of PfLine)
+var pf-dw                       # the DWARF information is made (the words are named)
+var pf-cfile                    # the file and line the code is at
+var pf-cline
+var pf-lfile                    # those of the last row
+var pf-lline
 
 # The i-th item.
 [* | i:int] -> [* | e:PfItem]
@@ -2225,10 +2199,8 @@ word v1-emitted
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm t-start { lea rax, [rel l2s_vars + 0x3640] } ;    # when l2s started (ns)
-[*] -> [* | p:ptr:rax]
-inline :asm t-parsed { lea rax, [rel l2s_vars + 0x4728] } ;    # and when its parse ended (with -v)
+var t-start                     # when l2s started (ns)
+var t-parsed                    # and when its parse ended (with -v)
 
 # -v's lines of the compile's steps (see "-v: what the passes and the
 # emission did").

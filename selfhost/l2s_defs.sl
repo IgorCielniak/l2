@@ -83,10 +83,8 @@ end
 
 # The places of the names of definitions cloned or renamed (their names
 # new text; OldName)
-[*] -> [* | p:ptr:rax]
-inline :asm na-tab { lea rax, [rel l2s_vars + 0xfe8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm na-n { lea rax, [rel l2s_vars + 0xff0] } ;
+var na-tab
+var na-n
 
 # The definition's name is at addr in the source.
 [*, entry:Entry | addr:ptr] -> [*]
@@ -370,8 +368,7 @@ word predeclare-now
     ct-calls ct-calls @ 1 - !
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pd-names { lea rax, [rel l2s_vars + 0xa50] } ;     # the names ct-def-predeclare-all registered (a map, 0: none)
+var pd-names                    # the names ct-def-predeclare-all registered (a map, 0: none)
 
 # Each word the input defines from here on (the ones defined already
 # too) defined now for compile-time code (its body compiled when it

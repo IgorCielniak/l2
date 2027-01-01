@@ -1055,8 +1055,7 @@ word rw-deep
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rw-lp { lea rax, [rel l2s_vars + 0x630] } ;   # loop detection's state (rw-lp-block)
+var rw-lp                       # loop detection's state (rw-lp-block)
 
 # Loop detection's state, made once.
 [*] -> [* | state:RuleLoops]
@@ -1965,8 +1964,7 @@ word rw-freeze
     rw-freezing 0 !
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rw-freezing { lea rax, [rel l2s_vars + 0x37e0] } ;  # a body compiled by rw-freeze
+var rw-freezing                 # a body compiled by rw-freeze
 
 global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
 global rw-live     # the program's own then (a copy)

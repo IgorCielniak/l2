@@ -46,65 +46,36 @@
 # definition's ops are kept by its entry's number (address and count, 16
 # bytes each).
 
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ops { lea rax, [rel l2s_vars + 0x2000] } ;      # the ops being made: their address,
-[*] -> [* | p:ptr:rax]
-inline :asm rc-n { lea rax, [rel l2s_vars + 0x2008] } ;        # count and capacity
-[*] -> [* | p:ptr:rax]
-inline :asm rc-cap { lea rax, [rel l2s_vars + 0x2010] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-mark { lea rax, [rel l2s_vars + 0x2018] } ;     # where the text not in an op yet starts
-[*] -> [* | p:ptr:rax]
-inline :asm rc-cur { lea rax, [rel l2s_vars + 0x2020] } ;      # the definition being read (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-defs { lea rax, [rel l2s_vars + 0x2028] } ;     # the definitions' ops, and the table's
-[*] -> [* | p:ptr:rax]
-inline :asm rc-dcap { lea rax, [rel l2s_vars + 0x2030] } ;     # capacity (entries)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-slots { lea rax, [rel l2s_vars + 0x2038] } ;    # the slots: their address, count and
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ns { lea rax, [rel l2s_vars + 0x2040] } ;       # capacity
-[*] -> [* | p:ptr:rax]
-inline :asm rc-scap { lea rax, [rel l2s_vars + 0x2048] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-stk { lea rax, [rel l2s_vars + 0x2050] } ;      # the definitions whose reading another
-[*] -> [* | p:ptr:rax]
-inline :asm rc-sp { lea rax, [rel l2s_vars + 0x2058] } ;       # interrupted (OpenCode), how many
-[*] -> [* | p:ptr:rax]
-inline :asm rc-start { lea rax, [rel l2s_vars + 0x2060] } ;    # the top-level definition's text's start
-[*] -> [* | p:ptr:rax]
-inline :asm rc-off { lea rax, [rel l2s_vars + 0x2068] } ;      # the ops are not made (code written)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-st { lea rax, [rel l2s_vars + 0x2070] } ;       # ops 7 to 15 made (a plain build)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-mute { lea rax, [rel l2s_vars + 0x2078] } ;     # no ops made (an inline word's text read again)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-sfx { lea rax, [rel l2s_vars + 0x2080] } ;      # the inline copy being written, plus 1 (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-inl { lea rax, [rel l2s_vars + 0x2088] } ;      # inline copies written so far
-[*] -> [* | p:ptr:rax]
-inline :asm rc-istk { lea rax, [rel l2s_vars + 0x2090] } ;     # the inline words being copied (64 at most),
-[*] -> [* | p:ptr:rax]
-inline :asm rc-isp { lea rax, [rel l2s_vars + 0x2098] } ;      # how many
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ep { lea rax, [rel l2s_vars + 0x20a0] } ;       # the body being written: its ops,
-[*] -> [* | p:ptr:rax]
-inline :asm rc-en { lea rax, [rel l2s_vars + 0x20a8] } ;       # their count,
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ei { lea rax, [rel l2s_vars + 0x20b0] } ;       # the op being written
-[*] -> [* | p:ptr:rax]
-inline :asm rc-dep { lea rax, [rel l2s_vars + 0x20b8] } ;      # inline copies around it
+var rc-ops                      # the ops being made: their address,
+var rc-n                        # count and capacity
+var rc-cap
+var rc-mark                     # where the text not in an op yet starts
+var rc-cur                      # the definition being read (0: none)
+var rc-defs                     # the definitions' ops, and the table's
+var rc-dcap                     # capacity (entries)
+var rc-slots                    # the slots: their address, count and
+var rc-ns                       # capacity
+var rc-scap
+var rc-stk                      # the definitions whose reading another
+var rc-sp                       # interrupted (OpenCode), how many
+var rc-start                    # the top-level definition's text's start
+var rc-off                      # the ops are not made (code written)
+var rc-st                       # ops 7 to 15 made (a plain build)
+var rc-mute                     # no ops made (an inline word's text read again)
+var rc-sfx                      # the inline copy being written, plus 1 (0: none)
+var rc-inl                      # inline copies written so far
+var rc-istk                     # the inline words being copied (64 at most),
+var rc-isp                      # how many
+var rc-ep                       # the body being written: its ops,
+var rc-en                       # their count,
+var rc-ei                       # the op being written
+var rc-dep                      # inline copies around it
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-noai { lea rax, [rel l2s_vars + 0x20d0] } ;    # --no-auto-inline
-[*] -> [* | p:ptr:rax]
-inline :asm opt-noasm { lea rax, [rel l2s_vars + 0x20d8] } ;   # --no-asm-opt
-[*] -> [* | p:ptr:rax]
-inline :asm opt-nodedup { lea rax, [rel l2s_vars + 0x20e0] } ; # --no-string-dedup
-[*] -> [* | p:ptr:rax]
-inline :asm rc-info { lea rax, [rel l2s_vars + 0x20e8] } ;     # what each :asm word's body is (by entry
-[*] -> [* | p:ptr:rax]
-inline :asm rc-icap { lea rax, [rel l2s_vars + 0x20f0] } ;     # number, 8 bytes each), and the table's capacity
+var opt-noai                    # --no-auto-inline
+var opt-noasm                   # --no-asm-opt
+var opt-nodedup                 # --no-string-dedup
+var rc-info                     # what each :asm word's body is (by entry
+var rc-icap                     # number, 8 bytes each), and the table's capacity
 
 # A definition's text is being made into ops.
 [*] -> [* | bool]
@@ -503,8 +474,7 @@ word rc-put
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rc-fence { lea rax, [rel l2s_vars + 0x3648] } ;    # a match's guard being read (see rc-put)
+var rc-fence                    # a match's guard being read (see rc-put)
 
 # op, or 0: the last op, when no text follows it.
 [*] -> [* | op:CodeOp]
@@ -1163,26 +1133,16 @@ end
 # Registers are numbers: rax rbx rcx rdx rsi rdi r8 r9 r10 r11.  At a loop
 # head the top cell is in r10 (8) and a for loop's counter in r9 (7).
 
-[*] -> [* | p:ptr:rax]
-inline :asm sc-m { lea rax, [rel l2s_vars + 0x2300] } ;     # the cache's tables
-[*] -> [* | p:ptr:rax]
-inline :asm sc-act { lea rax, [rel l2s_vars + 0x2308] } ;   # the code is written through the cache
-[*] -> [* | p:ptr:rax]
-inline :asm sc-base { lea rax, [rel l2s_vars + 0x2310] } ;  # the cells of the stack in memory consumed (r12 not moved yet)
-[*] -> [* | p:ptr:rax]
-inline :asm sc-n { lea rax, [rel l2s_vars + 0x2318] } ;     # the values cached
-[*] -> [* | p:ptr:rax]
-inline :asm sc-nh { lea rax, [rel l2s_vars + 0x2320] } ;    # the registers held (the operands of the op being written)
-[*] -> [* | p:ptr:rax]
-inline :asm sc-rtop { lea rax, [rel l2s_vars + 0x2328] } ;  # the register holding [r13], or -1
-[*] -> [* | p:ptr:rax]
-inline :asm sc-hp { lea rax, [rel l2s_vars + 0x2330] } ;    # loop heads, the labels a later jump goes back to: their
-[*] -> [* | p:ptr:rax]
-inline :asm sc-hn { lea rax, [rel l2s_vars + 0x2338] } ;    # numbers (8 bytes each), how many, the room, and the first of
-[*] -> [* | p:ptr:rax]
-inline :asm sc-hcap { lea rax, [rel l2s_vars + 0x2340] } ;  # the body being written (a word's, or an inline word's copy)
-[*] -> [* | p:ptr:rax]
-inline :asm sc-hb { lea rax, [rel l2s_vars + 0x2348] } ;
+var sc-m                        # the cache's tables
+var sc-act                      # the code is written through the cache
+var sc-base                     # the cells of the stack in memory consumed (r12 not moved yet)
+var sc-n                        # the values cached
+var sc-nh                       # the registers held (the operands of the op being written)
+var sc-rtop                     # the register holding [r13], or -1
+var sc-hp                       # loop heads, the labels a later jump goes back to: their
+var sc-hn                       # numbers (8 bytes each), how many, the room, and the first of
+var sc-hcap                     # the body being written (a word's, or an inline word's copy)
+var sc-hb
 
 # (the addresses of the tables' items)
 [* | i:int] -> [* | value:CacheValue]
@@ -3030,8 +2990,7 @@ end
 # word's quot) called through its code, one with cells by the stdlib's
 # qcall (as a call of a word's address is)
 
-[*] -> [* | p:ptr:rax]
-inline :asm qc-labels { lea rax, [rel l2s_vars + 0x17b8] } ;    # the qcalls written in place, which number their labels
+var qc-labels                   # the qcalls written in place, which number their labels
 
 # The stdlib's qcall, where calls are copied into their callers.
 [* | entry:Entry] -> [* | bool]
@@ -3116,8 +3075,7 @@ end
 # loaded; else the count is read and clamped to [0, 6].  The literals are
 # read back from the code written.
 
-[*] -> [* | p:ptr:rax]
-inline :asm sys-labels { lea rax, [rel l2s_vars + 0x2388] } ;    # the clamped syscalls written, which number their labels
+var sys-labels                  # the clamped syscalls written, which number their labels
 
 # The start of the line of the output that ends at end
 # (after its newline).

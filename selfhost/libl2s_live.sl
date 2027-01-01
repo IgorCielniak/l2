@@ -465,7 +465,7 @@ word live-older
         e.next@
         let p:Entry in
             while p do
-                p.name@ p.name_len@ e.name@ e.name_len@ s= if p entry-no m-nwords @ < if p ret end end
+                p.name@ p.name_len@ e.name@ e.name_len@ s= if p entry-no text-floor @ < if p ret end end
                 p.next@ p!
             end
         end
@@ -488,10 +488,10 @@ end
 # The text's words in force, with what they replace.
 [*] -> [*]
 word live-collect
-    live-new nwords @ m-nwords @ - 1 max LiveWord.size * ct-alloc !
+    live-new nwords @ text-floor @ - 1 max LiveWord.size * ct-alloc !
     live-new-n 0 !
-    nwords @ m-nwords @ - for i in
-        dict m-nwords @ i + Entry.[]
+    nwords @ text-floor @ - for i in
+        dict text-floor @ i + Entry.[]
         let e:Entry in
             e.name@ e.name_len@ find-name e == if
                 live-new-n @ live-word
@@ -858,7 +858,7 @@ word live-body
     dg-errs @ 0 > if dg-finish end
     dg-n 0 ! dg-warns 0 !
     m-on @ rc-assemble-at rc-off 0 !
-    m-nwords @ rename-labels-from
+    text-floor @ rename-labels-from
     live-text-stubs
     ev-epilogue
     ev-place drop

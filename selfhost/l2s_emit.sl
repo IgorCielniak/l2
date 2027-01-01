@@ -12,46 +12,26 @@
 # order the parser takes labels (pv-lab; ct-label-new's too), not by their
 # names in the code: the tests' recorded output has these.
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-prev { lea rax, [rel l2s_vars + 0x1800] } ;     # --preview
-[*] -> [* | p:ptr:rax]
-inline :asm pv-tr { lea rax, [rel l2s_vars + 0x1808] } ;        # the trace: its text (halloc'd), length
-[*] -> [* | p:ptr:rax]
-inline :asm pv-trn { lea rax, [rel l2s_vars + 0x1810] } ;       # and capacity
-[*] -> [* | p:ptr:rax]
-inline :asm pv-trc { lea rax, [rel l2s_vars + 0x1818] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pv-ev { lea rax, [rel l2s_vars + 0x1820] } ;        # the trace's events
-[*] -> [* | p:ptr:rax]
-inline :asm pv-lab { lea rax, [rel l2s_vars + 0x1828] } ;       # the count of the shown labels
-[*] -> [* | p:ptr:rax]
-inline :asm pv-lm { lea rax, [rel l2s_vars + 0x1830] } ;        # the shown name of each label (prefix
-[*] -> [* | p:ptr:rax]
-inline :asm pv-lmc { lea rax, [rel l2s_vars + 0x1838] } ;       # << 32 | count; 0: none), its cells
-[*] -> [* | p:ptr:rax]
-inline :asm pv-side { lea rax, [rel l2s_vars + 0x1840] } ;      # the text of each op logged (a string
-[*] -> [* | p:ptr:rax]
-inline :asm pv-sidec { lea rax, [rel l2s_vars + 0x1848] } ;     # record; 0: the op's own), its cells
-[*] -> [* | p:ptr:rax]
-inline :asm pv-pend { lea rax, [rel l2s_vars + 0x1850] } ;      # the text of the next op logged (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm pv-fm { lea rax, [rel l2s_vars + 0x1858] } ;        # the definitions shown (ShownDef),
-[*] -> [* | p:ptr:rax]
-inline :asm pv-fmc { lea rax, [rel l2s_vars + 0x1860] } ;       # its cells and
-[*] -> [* | p:ptr:rax]
-inline :asm pv-fmn { lea rax, [rel l2s_vars + 0x1868] } ;       # their number
-[*] -> [* | p:ptr:rax]
-inline :asm pv-snap { lea rax, [rel l2s_vars + 0x1870] } ;      # set: ct-invoke keeps the compile-time
-[*] -> [* | p:ptr:rax]
-inline :asm pv-after { lea rax, [rel l2s_vars + 0x1878] } ;     # stack its word leaves (its text)
-[*] -> [* | p:ptr:rax]
-inline :asm pv-fo { lea rax, [rel l2s_vars + 0x1880] } ;        # the names the root file defines
-[*] -> [* | p:ptr:rax]
-inline :asm pv-foc { lea rax, [rel l2s_vars + 0x1888] } ;       # (Text), its cells and
-[*] -> [* | p:ptr:rax]
-inline :asm pv-fon { lea rax, [rel l2s_vars + 0x1890] } ;       # their number (-1: none, all shown)
-[*] -> [* | p:ptr:rax]
-inline :asm pv-indef { lea rax, [rel l2s_vars + 0x1898] } ;     # compile-time WORD is in a definition
+var opt-prev                    # --preview
+var pv-tr                       # the trace: its text (halloc'd), length
+var pv-trn                      # and capacity
+var pv-trc
+var pv-ev                       # the trace's events
+var pv-lab                      # the count of the shown labels
+var pv-lm                       # the shown name of each label (prefix
+var pv-lmc                      # << 32 | count; 0: none), its cells
+var pv-side                     # the text of each op logged (a string
+var pv-sidec                    # record; 0: the op's own), its cells
+var pv-pend                     # the text of the next op logged (0: none)
+var pv-fm                       # the definitions shown (ShownDef),
+var pv-fmc                      # its cells and
+var pv-fmn                      # their number
+var pv-snap                     # set: ct-invoke keeps the compile-time
+var pv-after                    # stack its word leaves (its text)
+var pv-fo                       # the names the root file defines
+var pv-foc                      # (Text), its cells and
+var pv-fon                      # their number (-1: none, all shown)
+var pv-indef                    # compile-time WORD is in a definition
 
 # The array of cells at var (halloc'd) holds cell i, its new
 # cells 0.
@@ -286,23 +266,17 @@ end
 # that read back as the same double, and ".0" after it when it has no point or
 # exponent.  The digits are the token's, rounded.
 
-[*] -> [* | p:ptr:rax]
-inline :asm pv-dgb { lea rax, [rel l2s_vars + 0x18a0] } ;       # the digits (halloc'd, 128 bytes)
+var pv-dgb                      # the digits (halloc'd, 128 bytes)
 
-[*] -> [* | p:ptr:rax]
-inline :asm pv-ctx { lea rax, [rel l2s_vars + 0x18a8] } ;       # the body is read for its ops (a
-                                        # compile-time word's or a macro's, at its
-                                        # definition): its labels counted, its ops' text kept
-[*] -> [* | p:ptr:rax]
-inline :asm pv-cop { lea rax, [rel l2s_vars + 0x18b0] } ;       # that text (halloc'd), its length and
-[*] -> [* | p:ptr:rax]
-inline :asm pv-copn { lea rax, [rel l2s_vars + 0x18b8] } ;      # capacity
-[*] -> [* | p:ptr:rax]
-inline :asm pv-copc { lea rax, [rel l2s_vars + 0x18c0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pv-res { lea rax, [rel l2s_vars + 0x18f8] } ;       # the if_end labels taken for an else-chain
-                                        # split into blocks (the first's number, above 16
-                                        # bits, and how many are left)
+var pv-ctx                      # the body is read for its ops (a
+                                # compile-time word's or a macro's, at its
+                                # definition): its labels counted, its ops' text kept
+var pv-cop                      # that text (halloc'd), its length and
+var pv-copn                     # capacity
+var pv-copc
+var pv-res                      # the if_end labels taken for an else-chain
+                                # split into blocks (the first's number, above 16
+                                # bits, and how many are left)
 
 # The body being compiled is the parse whose ops are logged.
 [*] -> [* | bool]
@@ -324,9 +298,8 @@ word pv-eager
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pv-lg { lea rax, [rel l2s_vars + 0x1ef8] } ;    # the ops of a compile-time word's body logged
-       # (its stack effects checked as a definition's)
+var pv-lg                       # the ops of a compile-time word's body logged
+                                # (its stack effects checked as a definition's)
 
 # pv-eager, the body's ops logged as the definition being read's (not
 # with --preview: its own text of them).
@@ -1610,8 +1583,7 @@ end
 # and the emission, and nothing is built.  They are the ops logged for
 # --preview (with its names of labels and let frames' words).
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-ir { lea rax, [rel l2s_vars + 0x22e8] } ;       # --emit-ir
+var opt-ir                      # --emit-ir
 
 # A string literal's text as --preview has it (\\, \" and \n
 # escaped already), in double quotes, escaped.
@@ -1781,8 +1753,7 @@ word tb-ir-loop
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ir-keys { lea rax, [rel l2s_vars + 0x1cd8] } ;      # each definition's place for --emit-ir's order (by its index)
+var ir-keys                     # each definition's place for --emit-ir's order (by its index)
 
 # A definition's place (its line, then its column): where the text the
 # compiler made it from is (a struct's fields' words: the struct's name), else
@@ -1811,10 +1782,8 @@ word ir-key
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ir-cts { lea rax, [rel l2s_vars + 0x1ce0] } ;      # the text of the ops of each word run in the compiler (by index)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-prev-asked { lea rax, [rel l2s_vars + 0x1ce8] } ;      # --preview given (--emit-ir takes the preview's records too)
+var ir-cts                      # the text of the ops of each word run in the compiler (by index)
+var opt-prev-asked              # --preview given (--emit-ir takes the preview's records too)
 
 # The text starts with the prefix.
 [*, addr:ptr, n:int, prefix-addr:ptr | prefix-n:int] -> [* | bool]
@@ -2012,12 +1981,10 @@ word ir-before?
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ir-text { lea rax, [rel l2s_vars + 0x1cc8] } ;      # --emit-ir's text (address, length), printed once the
-         # program's emission checks pass
+var ir-text 16                  # --emit-ir's text (address, length), printed once the
+                                # program's emission checks pass
 
-[*] -> [* | p:ptr:rax]
-inline :asm ir-alt { lea rax, [rel l2s_vars + 0x4250] } ;       # each definition's entry its place is taken from (by its index)
+var ir-alt                      # each definition's entry its place is taken from (by its index)
 
 # The entry whose place a definition is listed at: the C function that
 # took over its name: the extern's place is kept, or its own.
@@ -2126,10 +2093,8 @@ end
 
 # ---- --emit-tokens: the source file's tokens
 
-[*] -> [* | p:ptr:rax]
-inline :asm et-line { lea rax, [rel l2s_vars + 0xa38] } ;      # the line of the place being read
-[*] -> [* | p:ptr:rax]
-inline :asm et-start { lea rax, [rel l2s_vars + 0xa40] } ;     # and the text's start
+var et-line                     # the line of the place being read
+var et-start                    # and the text's start
 
 # Each token of the text printed (LINE:COLUMN, a tab, the
 # token: in double quotes, escaped, when it has control characters), and
@@ -2475,26 +2440,16 @@ end
 # as a text of its own (a file of the file's path): each token at its line and
 # column (when that is past the last one), so their places are the file's.
 
-[*] -> [* | p:ptr:rax]
-inline :asm fe-unit { lea rax, [rel l2s_vars + 0x3520] } ;     # the unit whose tokens are read (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm fe-force { lea rax, [rel l2s_vars + 0x3528] } ;    # the unit the next file read is, without a header of its own
-[*] -> [* | p:ptr:rax]
-inline :asm fe-calling { lea rax, [rel l2s_vars + 0x3530] } ;  # the unit whose entry runs
-[*] -> [* | p:ptr:rax]
-inline :asm fe-raw { lea rax, [rel l2s_vars + 0x3538] } ;      # the input is a frontend's tokens
-[*] -> [* | p:ptr:rax]
-inline :asm fe-ia { lea rax, [rel l2s_vars + 0x3540] } ;       # a header's implementation path,
-[*] -> [* | p:ptr:rax]
-inline :asm fe-in { lea rax, [rel l2s_vars + 0x3548] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fe-ea { lea rax, [rel l2s_vars + 0x3550] } ;       # its entry,
-[*] -> [* | p:ptr:rax]
-inline :asm fe-en { lea rax, [rel l2s_vars + 0x3558] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fe-hl { lea rax, [rel l2s_vars + 0x3560] } ;       # its line and its width
-[*] -> [* | p:ptr:rax]
-inline :asm fe-hw { lea rax, [rel l2s_vars + 0x3568] } ;
+var fe-unit                     # the unit whose tokens are read (0: none)
+var fe-force                    # the unit the next file read is, without a header of its own
+var fe-calling                  # the unit whose entry runs
+var fe-raw                      # the input is a frontend's tokens
+var fe-ia                       # a header's implementation path,
+var fe-in
+var fe-ea                       # its entry,
+var fe-en
+var fe-hl                       # its line and its width
+var fe-hw
 
 # An error the compilation ends at, a frontend's: at the place (none: line 0).
 [*, msg-a:ptr, msg-n:int, file:File, line:int, column:int | width:int] -> [*]

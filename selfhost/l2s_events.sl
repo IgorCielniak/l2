@@ -290,24 +290,16 @@ word b-event-emit-object
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ev-sb { lea rax, [rel l2s_vars + 0xf88] } ;        # the handler running: its subscription
-[*] -> [* | p:ptr:rax]
-inline :asm ev-di { lea rax, [rel l2s_vars + 0xf90] } ;        # (0: none), dispatch index and event's
-[*] -> [* | p:ptr:rax]
-inline :asm ev-cna { lea rax, [rel l2s_vars + 0xf98] } ;       # name
-[*] -> [* | p:ptr:rax]
-inline :asm ev-cnn { lea rax, [rel l2s_vars + 0xfa0] } ;
+var ev-sb                       # the handler running: its subscription
+var ev-di                       # (0: none), dispatch index and event's
+var ev-cna                      # name
+var ev-cnn
 
-[*] -> [* | p:ptr:rax]
-inline :asm ev-excl-n { lea rax, [rel l2s_vars + 0xfa8] } ;    # the subscriptions a dispatch leaves out
-[*] -> [* | p:ptr:rax]
-inline :asm ev-excl { lea rax, [rel l2s_vars + 0x1000] } ;      # (their ids)
+var ev-excl-n                   # the subscriptions a dispatch leaves out
+var ev-excl 256                 # (their ids)
 
-[*] -> [* | p:ptr:rax]
-inline :asm ev-run-n { lea rax, [rel l2s_vars + 0x33a8] } ;    # the subscriptions whose handlers are running
-[*] -> [* | p:ptr:rax]
-inline :asm ev-run { lea rax, [rel l2s_vars + 0x33b0] } ;      # (their ids, 32 at most)
+var ev-run-n                    # the subscriptions whose handlers are running
+var ev-run 256                  # (their ids, 32 at most)
 
 # The subscription's handler is running (it gets no ct.execute events of
 # its own calls).
@@ -384,10 +376,8 @@ word ev-context
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ev-na { lea rax, [rel l2s_vars + 0x9e0] } ;        # the note of a handler's failure (text, length)
-[*] -> [* | p:ptr:rax]
-inline :asm ev-nn { lea rax, [rel l2s_vars + 0x9e8] } ;
+var ev-na                       # the note of a handler's failure (text, length)
+var ev-nn
 
 # The note of the handler's failure, made.
 [*, name-addr:ptr, name-n:int, sub:Subscription | index:int] -> [*]
@@ -1068,41 +1058,26 @@ word tr-ct-rows
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ct-reread { lea rax, [rel l2s_vars + 0x1708] } ;    # a word's body read again to run it
-[*] -> [* | p:ptr:rax]
-inline :asm xa-tab { lea rax, [rel l2s_vars + 0x1718] } ;       # the macro expansions under way
-[*] -> [* | p:ptr:rax]
-inline :asm xa-n { lea rax, [rel l2s_vars + 0x1720] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pp-empty { lea rax, [rel l2s_vars + 0x17a0] } ;     # the root file has an import with no
-                                        # target
-[*] -> [* | p:ptr:rax]
-inline :asm rs-sb { lea rax, [rel l2s_vars + 0x17a8] } ;        # the entry whose body rs-check reads
-[*] -> [* | p:ptr:rax]
-inline :asm pe-a { lea rax, [rel l2s_vars + 0x1798] } ;         # the end of the error's place (0: its
-                                        # length's)
-[*] -> [* | p:ptr:rax]
-inline :asm cb-only { lea rax, [rel l2s_vars + 0x1790] } ;      # a callback's signature only read
-[*] -> [* | p:AsmName:rax]
-inline :asm asm-nt { lea rax, [rel l2s_vars + 0x1778] } ;       # an :asm definition's name token
-[*] -> [* | p:ptr:rax]
-inline :asm parse-done { lea rax, [rel l2s_vars + 0x1748] } ;   # the input read (the program emitted)
-[*] -> [* | p:ptr:rax]
-inline :asm pd-tok { lea rax, [rel l2s_vars + 0x1750] } ;       # its last token: addr, length, line, file
-[*] -> [* | p:ptr:rax]
-inline :asm rg-tab { lea rax, [rel l2s_vars + 0x1738] } ;       # definitions registered while others
-[*] -> [* | p:ptr:rax]
-inline :asm rg-n { lea rax, [rel l2s_vars + 0x1740] } ;         # were read: (entry, the other)
-[*] -> [* | p:ptr:rax]
-inline :asm ev-cx { lea rax, [rel l2s_vars + 0x1730] } ;        # the words compile-time code ran when
-                                        # the event handler running began
-[*] -> [* | p:ptr:rax]
-inline :asm pl-op { lea rax, [rel l2s_vars + 0x1728] } ;        # the error reported is at an op of
-                                        # compile-time code
-[*] -> [* | p:ptr:rax]
-inline :asm hk-frame { lea rax, [rel l2s_vars + 0x1710] } ;     # the expansion frame of a token hook
-                                        # running (0: none)
+var ct-reread                   # a word's body read again to run it
+var xa-tab                      # the macro expansions under way
+var xa-n
+var pp-empty                    # the root file has an import with no
+                                # target
+var rs-sb                       # the entry whose body rs-check reads
+var pe-a                        # the end of the error's place (0: its
+                                # length's)
+var cb-only                     # a callback's signature only read
+var asm-nt AsmName              # an :asm definition's name token
+var parse-done                  # the input read (the program emitted)
+var pd-tok TokenPlace           # its last token: addr, length, line, file
+var rg-tab                      # definitions registered while others
+var rg-n                        # were read: (entry, the other)
+var ev-cx                       # the words compile-time code ran when
+                                # the event handler running began
+var pl-op                       # the error reported is at an op of
+                                # compile-time code
+var hk-frame                    # the expansion frame of a token hook
+                                # running (0: none)
 
 global ct-exec-gen      # the subscriptions ct-exec-sub is of
 global ct-exec-sub
@@ -1893,8 +1868,7 @@ word ct-word-ahead?
     raw-bq 0 !
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm wa-blocks { lea rax, [rel l2s_vars + 0x4528] } ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
+var wa-blocks                   # ct-word-ahead-scan's blocks by depth: -2 when an elif there
 #        waits for its if, else -1
 
 [* | depth:int] -> [* | addr:ptr]
@@ -2627,8 +2601,7 @@ word list-delete
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm vq-strict { lea rax, [rel l2s_vars + 0xff8] } ;    # tokens equal only from the same place
+var vq-strict                   # tokens equal only from the same place
 
 # The values are equal, compared as in list-find and a map's keys (strings and
 # tokens by their text, lists and maps by their values).
@@ -3281,10 +3254,8 @@ end
 
 # The places of the tokens compile-time code injected (Origin, their
 # at from the text's start), until the text is read
-[*] -> [* | p:ptr:rax]
-inline :asm tr-tab { lea rax, [rel l2s_vars + 0xfc8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm tr-n { lea rax, [rel l2s_vars + 0xfd0] } ;
+var tr-tab
+var tr-n
 
 # The places noted from from on are the text's, by address.
 [*, text:ptr | from:int] -> [*]
@@ -4334,8 +4305,7 @@ word builtin-run
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ct-ms { lea rax, [rel l2s_vars + 0xe80] } ;         # a macro's state before a change to it
+var ct-ms                       # a macro's state before a change to it
 
 # A macro's parameters, body text and metadata.
 [* | entry:Entry] -> [* | map:CtMap]

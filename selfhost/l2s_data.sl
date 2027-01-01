@@ -40,32 +40,19 @@ struct DataUnit
     field kept int
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm data-run { lea rax, [rel l2s_vars + 0x4b10] } ;       # the run of compile-time code
-[*] -> [* | p:ptr:rax]
-inline :asm dp-tab { lea rax, [rel l2s_vars + 0x4b18] } ;         # the data's pieces and the bss's (DataPiece),
-[*] -> [* | p:ptr:rax]
-inline :asm dp-n { lea rax, [rel l2s_vars + 0x4b28] } ;           # how many: two cells each
-[*] -> [* | p:ptr:rax]
-inline :asm du-tab { lea rax, [rel l2s_vars + 0x4b38] } ;         # the units (DataUnit; 0: all is written)
-[*] -> [* | p:ptr:rax]
-inline :asm du-n { lea rax, [rel l2s_vars + 0x4b40] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm du-map { lea rax, [rel l2s_vars + 0x4b48] } ;         # a bit for a hash of a label's first 4 bytes
-[*] -> [* | p:ptr:rax]
-inline :asm du-left { lea rax, [rel l2s_vars + 0x4b68] } ;        # how many units are not kept yet
-[*] -> [* | p:ptr:rax]
-inline :asm du-old { lea rax, [rel l2s_vars + 0x4b70] } ;         # 1: du-map has names of units kept since
-[*] -> [* | p:ptr:rax]
-inline :asm du-plain { lea rax, [rel l2s_vars + 0x4b78] } ;       # 1: the words' code names units by [rel NAME alone
-[*] -> [* | p:ptr:rax]
-inline :asm du-len { lea rax, [rel l2s_vars + 0x4b80] } ;         # the text the units have, of the data and the bss
-[*] -> [* | p:ptr:rax]
-inline :asm du-names { lea rax, [rel l2s_vars + 0x4b50] } ;       # the labels: their units (a smap)
-[*] -> [* | p:ptr:rax]
-inline :asm du-work { lea rax, [rel l2s_vars + 0x4b58] } ;        # the units kept whose text is not read yet,
-[*] -> [* | p:ptr:rax]
-inline :asm du-wn { lea rax, [rel l2s_vars + 0x4b60] } ;          # how many
+var data-run                    # the run of compile-time code
+var dp-tab 16                   # the data's pieces and the bss's (DataPiece),
+var dp-n 16                     # how many: two cells each
+var du-tab                      # the units (DataUnit; 0: all is written)
+var du-n
+var du-map                      # a bit for a hash of a label's first 4 bytes
+var du-left                     # how many units are not kept yet
+var du-old                      # 1: du-map has names of units kept since
+var du-plain                    # 1: the words' code names units by [rel NAME alone
+var du-len                      # the text the units have, of the data and the bss
+var du-names                    # the labels: their units (a smap)
+var du-work                     # the units kept whose text is not read yet,
+var du-wn                       # how many
 
 # ---- The pieces -------------------------------------------------------------
 

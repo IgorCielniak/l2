@@ -135,13 +135,6 @@ struct ModRedef
     field end int
 end
 
-# An :asm definition's name token (asm-nt).
-struct AsmName
-    field name ptr
-    field name_len int
-    field line int
-end
-
 # Where the text of a body a modifier gave starts in what is read next
 # (bd-pend).
 struct BodyStart
@@ -2714,10 +2707,8 @@ word compile-word
     last-entry @ publish
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm embeds { lea rax, [rel l2s_vars + 0x4980] } ;      # the embedded files, the last first (see embed-add)
-[*] -> [* | p:ptr:rax]
-inline :asm embeds-n { lea rax, [rel l2s_vars + 0x4988] } ;    # how many
+var embeds                      # the embedded files, the last first (see embed-add)
+var embeds-n                    # how many
 
 # An embedded file added: its number.
 [*, addr:ptr, n:int | path:ptr] -> [* | k:int]

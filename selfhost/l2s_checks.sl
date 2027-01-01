@@ -1220,18 +1220,13 @@ word coded-entries
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm crash-rpos { lea rax, [rel l2s_vars + 0x40d8] } ;      # where each definition's -O3 register body's
-                                        # label (wr_) is (-1: none; by
-                                        # entry; 0: none recorded)
-[*] -> [* | p:ptr:rax]
-inline :asm crash-rcap { lea rax, [rel l2s_vars + 0x40e0] } ;      # its cells
-[*] -> [* | p:ptr:rax]
-inline :asm lbl-ren { lea rax, [rel l2s_vars + 0x40e8] } ;        # l2s's label ids written with a suffix
-[*] -> [* | p:ptr:rax]
-inline :asm lbl-ren-n { lea rax, [rel l2s_vars + 0x40f0] } ;      # (label-renamed?): how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm lbl-ren-c { lea rax, [rel l2s_vars + 0x40f8] } ;
+var crash-rpos                  # where each definition's -O3 register body's
+                                # label (wr_) is (-1: none; by
+                                # entry; 0: none recorded)
+var crash-rcap                  # its cells
+var lbl-ren                     # l2s's label ids written with a suffix
+var lbl-ren-n                   # (label-renamed?): how many, the room
+var lbl-ren-c
 
 # The definition's register body's label at pos (--crash-handler: the
 # crash handler names the words it runs in by their labels, wr_ too).
@@ -1443,8 +1438,7 @@ word put-db-bytes
     nl
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm le-start { lea rax, [rel l2s_vars + 0x1e38] } ;    # live-entries takes _start too (--source-embed's catalog)
+var le-start                    # live-entries takes _start too (--source-embed's catalog)
 
 # The name of the entry at x before that of the one at y or the same.
 [*, x:ptr | y:ptr] -> [* | bool]

@@ -149,8 +149,7 @@ word call-add
     ncalls ncalls @ 1 + !
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm osa-rows { mov rax, [rel l2s_vars + 0x3350] } ;
+table osa-rows 0x4000000
 # The optimal-string-alignment distance of the
 # two (a swap of neighbours counts 1), limit + 1 once it is known to be
 # more.
@@ -906,8 +905,7 @@ struct ArgPlace
     field how int           # see put-extern-call
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm bk-mask { lea rax, [rel l2s_vars + 0x4b08] } ;    # the hash chains of the dictionary in use, less 1
+var bk-mask                     # the hash chains of the dictionary in use, less 1
 
 # The address of the name's hash chain.
 [*, addr:ptr:rsi | n:int:rcx] -> [* | chain:any:rax]
@@ -923,9 +921,9 @@ inline :asm bk-mask { lea rax, [rel l2s_vars + 0x4b08] } ;    # the hash chains 
     dec rcx
     jnz .byte
 .hashed:
-    and rax, [rel l2s_vars + 0x4b08]    ; bk-mask
+    and rax, [rel v_bk_mask]    ; bk-mask
     shl rax, 3
-    add rax, [rel l2s_vars + 0x3058]    ; buckets
+    add rax, [rel v_buckets]    ; buckets
 }
 ;
 
@@ -995,8 +993,8 @@ end
     dec rdx
     jnz .byte
 .hashed:
-    and rax, [rel l2s_vars + 0x4b08]    ; bk-mask
-    mov rdx, [rel l2s_vars + 0x3058]    ; buckets
+    and rax, [rel v_bk_mask]    ; bk-mask
+    mov rdx, [rel v_buckets]    ; buckets
     mov rax, [rdx + rax * 8]
 .entry:
     test rax, rax
@@ -1091,8 +1089,7 @@ word notice-out
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rp { lea rax, [rel l2s_vars + 0x39e0] } ;           # --repl's session (see repl-run; 0: none)
+var rp                          # --repl's session (see repl-run; 0: none)
 
 # The two externs' signatures are the same: their results, parameters,
 # whether they are variadic or bare calls (one without a signature, an
@@ -1201,14 +1198,10 @@ word shadow-notice
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm wce-a { lea rax, [rel l2s_vars + 0xc38] } ;        # the kind of the definition ending
-[*] -> [* | p:ptr:rax]
-inline :asm wce-n { lea rax, [rel l2s_vars + 0xc40] } ;        # (word.compile.end; 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm wce-k { lea rax, [rel l2s_vars + 0xc60] } ;        # (a word's end being published)
-[*] -> [* | p:ptr:rax]
-inline :asm pub-quiet { lea rax, [rel l2s_vars + 0xc48] } ;    # the next publish tells no one (a const)
+var wce-a                       # the kind of the definition ending
+var wce-n                       # (word.compile.end; 0: none)
+var wce-k                       # (a word's end being published)
+var pub-quiet                   # the next publish tells no one (a const)
 
 # The definition seen from now on, unless one of a higher
 # priority is, and its events published (word.compile.end for a word or an
@@ -1225,11 +1218,9 @@ word publish
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-nopass { lea rax, [rel l2s_vars + 0xc50] } ;   # the optimization passes turned off
-[*] -> [* | p:ptr:rax]
-inline :asm ltok-depth { lea rax, [rel l2s_vars + 0xc58] } ;   # the expansions the last token read came from (mdepth's)
-                                        # (1 loop-unroll, 2 peephole, 4 constant-fold)
+var opt-nopass                  # the optimization passes turned off
+var ltok-depth                  # the expansions the last token read came from (mdepth's)
+                                # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
 # A path made absolute (the working directory before it)
 # and without its . and .. parts, as realpath gives it (links not followed).
@@ -1856,17 +1847,12 @@ end
 # import.end as it is left, with its path and its depth.  Only the event
 # stream takes them (no handler is subscribed yet).
 
-[*] -> [* | p:ptr:rax]
-inline :asm isc-n { lea rax, [rel l2s_vars + 0xc98] } ;        # the files walked: how many,
-[*] -> [* | p:ptr:rax]
-inline :asm isc-tab { lea rax, [rel l2s_vars + 0xca0] } ;      # which (FileId)
-[*] -> [* | p:ptr:rax]
-inline :asm isc-depth { lea rax, [rel l2s_vars + 0xca8] } ;    # the depth of the file being walked
-[*] -> [* | p:ptr:rax]
-inline :asm isc-stop { lea rax, [rel l2s_vars + 0xcb0] } ;     # an import line with no valid target
-                                        # was met: the walk stops there
-[*] -> [* | p:ptr:rax]
-inline :asm isc-flags { lea rax, [rel l2s_vars + 0xcb8] } ;    # a flags line was met
+var isc-n                       # the files walked: how many,
+var isc-tab                     # which (FileId)
+var isc-depth                   # the depth of the file being walked
+var isc-stop                    # an import line with no valid target
+                                # was met: the walk stops there
+var isc-flags                   # a flags line was met
 
 # A character the preprocessor takes as a separator.
 [* | c:int] -> [* | bool]

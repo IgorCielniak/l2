@@ -43,7 +43,6 @@ import ./support.sl
 import json.sl
 import regex.sl
 import dyn_arr.sl
-import set.sl
 import hash.sl
 import lang/short_circuit.sl
 
@@ -512,119 +511,6 @@ suite "min"
 before-all boot-min end
 
 @timeout 300000
-# The cell words that share another's place on purpose, a space around each:
-#   m-nwords (libl2s.sl) is l2s.sl's text-floor: an eval's words start where
-#   the words before its text end.
-const VARS_ALIASES " m-nwords "
-
-# The line of the text that byte i is in.
-[*, a:ptr, n:int | i:int] -> [*, addr:ptr | len:int]
-word vars-line
-    let a n i in
-        a i "\n" last_index_of 1 +
-        let b in
-            a b + n b -
-            2dup "\n" index_of dup 0 >= if nip else drop end
-        end
-    end
-end
-
-# The places of l2s_vars the text names (`l2s_vars + 0xN`): the line of one
-# whose cell ends past size bytes is added to bad, and that of a cell word
-# (`inline :asm NAME ... lea rax, [rel l2s_vars + 0xN]`) at the place of
-# another, which seen has; the others' places are added to seen.
-[*, seen:ptr, bad:ptr, size:int, addr:ptr | len:int] -> [*]
-word vars-uses
-    let seen bad size a n in
-        0
-        let i in
-            while a i + n i - "l2s_vars + 0x" index_of dup 0 >= do
-                i + 13 + i!
-                0 i
-                let v p in
-                    while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! 1 p+! end drop
-                    a n i vars-line
-                    let l ln in
-                        v 8 + size > if
-                            bad "past the end: " strbuf_append l ln strbuf_append "\n" strbuf_append drop
-                        end
-                        l ln "inline :asm " starts_with?
-                        l ln "{ lea rax, [rel l2s_vars + 0x" index_of 0 >= and if
-                            seen v iset_add nip not if
-                                l 12 + ln 12 - " " split 0 strlist_get
-                                VARS_ALIASES 2swap " " 2swap str_cat " " str_cat index_of 0 < if
-                                    bad "taken: " strbuf_append l ln strbuf_append "\n" strbuf_append drop
-                                end
-                            end
-                        end
-                    end
-                end
-            end drop
-        end
-    end
-end
-
-# The bytes l2s_base.sl reserves for l2s_vars.
-[*] -> [* | n:int]
-word vars-size
-    "selfhost/l2s_base.sl" root-path file_read assert-true
-    2dup "l2s_vars: resb 0x" index_of
-    let a n i in
-        i 0 >= assert-true
-        0 i 17 +
-        let v p in
-            while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! 1 p+! end drop
-            a n str_free
-            v
-        end
-    end
-end
-
-test "l2s_vars: each cell of the compiler's sources at a place of its own, inside it"
-    4096 iset_new 256 strbuf_new vars-size
-    let seen bad size in
-        "selfhost" root-path listdir
-        let dl in
-            dl dl_len for j in
-                j dl swap dl_name
-                2dup ".sl" ends_with? if
-                    "selfhost/" 2swap str_cat root-path file_read assert-true
-                    let a n in
-                        seen bad size a n vars-uses
-                        a n str_free
-                    end
-                else 2drop end
-            end
-            dl dl_free
-        end
-        bad strbuf_str "" assert-str=
-        # (and some there: the pattern still finds them)
-        seen iset_len 1000 > assert-true
-    end
-end
-
-test "l2s_vars: what the check finds"
-    64 iset_new 64 strbuf_new
-    let seen bad in
-        seen bad 0x20
-        "x
-[*] -> [* | p:any:rax]
-inline :asm a { lea rax, [rel l2s_vars + 0x8] } ;
-inline :asm b { lea rax, [rel l2s_vars + 0x18]
-[*] -> [* | p:any:rax]
-inline :asm m-nwords { lea rax, [rel l2s_vars + 0x18] } ;
-    mov rax, [rel l2s_vars + 0x8]
-[*] -> [* | p:any:rax]
-inline :asm c { lea rax, [rel l2s_vars + 0x8] } ;
-    mov rax, [rel l2s_vars + 0x20]" vars-uses
-        bad strbuf_str
-        "taken: inline :asm c { lea rax, [rel l2s_vars + 0x8] } ;
-past the end:     mov rax, [rel l2s_vars + 0x20]
-" assert-str=
-        seen iset_len 2 assert=
-    end
-end
-
 test "fixed point"
     need-min
     min-s1 "selfhost/l2s_min.sl" root-path 0 compile-file ran-ok
@@ -2094,9 +1980,10 @@ test "table slots"
     # (the dictionary's guard page, where l2s's region is when the kernel
     # gives the address it asks for)
     "selfhost/l2s_base.sl" root-path read-at
-    "dup (0x[0-9a-f]+) >= over 0x[0-9a-f]+ < and if drop \"dict\" ret end" 0 1 find-all
-    dup strlist_len 0 assert>
-    0 strlist_get 2 drop-front parse_hex drop 536870912 +
+    "\ntable ([a-z]+ 0x[0-9a-f]+)" 0 1 find-all
+    # (the region's first table)
+    0 strlist_get 2dup "dict 0x" starts_with? assert-true
+    7 drop-front parse_hex drop 8192 - 536870912 +
     "import stdlib.sl\nword poke " rot int>s str_cat " 1 ! end\ncompile-time poke\nword main 0 end\n" str_cat
     "poke.sl" 2swap write-scratch
     let p pn in

@@ -1619,22 +1619,15 @@ word c-join-words
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm csl-tab { lea rax, [rel l2s_vars + 0x4540] } ;      # the header's structs' sizes and alignments (map-set entries:
-         # the name, the size, the alignment)
-[*] -> [* | p:ptr:rax]
-inline :asm csl-n { lea rax, [rel l2s_vars + 0x4550] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm csl-off { lea rax, [rel l2s_vars + 0x4560] } ;      # the fields written so far, laid out as gcc does: the offset
-         # after them (a union's size),
-[*] -> [* | p:ptr:rax]
-inline :asm csl-al { lea rax, [rel l2s_vars + 0x4570] } ;      # their alignment, the one of the fields written,
-[*] -> [* | p:ptr:rax]
-inline :asm csl-wal { lea rax, [rel l2s_vars + 0x4578] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm csl-bit { lea rax, [rel l2s_vars + 0x4580] } ;      # a run of bit-fields being placed (its bit position; -1: none)
-[*] -> [* | p:ptr:rax]
-inline :asm csl-union { lea rax, [rel l2s_vars + 0x4588] } ;      # and whether they are a union's
+var csl-tab                     # the header's structs' sizes and alignments (map-set entries:
+                                # the name, the size, the alignment)
+var csl-n
+var csl-off                     # the fields written so far, laid out as gcc does: the offset
+                                # after them (a union's size),
+var csl-al                      # their alignment, the one of the fields written,
+var csl-wal
+var csl-bit                     # a run of bit-fields being placed (its bit position; -1: none)
+var csl-union                   # and whether they are a union's
 
 # Of a field type c-field-decl writes (a struct's: the name after
 # "struct ").
@@ -2396,14 +2389,10 @@ word shadow-dir
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm nshadows { lea rax, [rel l2s_vars + 0xb10] } ;     # the imports told hiding another file
-[*] -> [* | p:ptr:rax]
-inline :asm shadows { mov rax, [rel l2s_vars + 0x32f0] } ;      # (file, name address, length)
-[*] -> [* | p:ptr:rax]
-inline :asm input-dirless { lea rax, [rel l2s_vars + 0xb18] } ; # the input file's path has no /
-[*] -> [* | p:ptr:rax]
-inline :asm main-file { lea rax, [rel l2s_vars + 0xb20] } ;    # the input file's entry
+var nshadows                    # the imports told hiding another file
+table shadows 0x4000000         # (file, name address, length)
+var input-dirless               # the input file's path has no /
+var main-file                   # the input file's entry
 
 # The real path of the open file (relative to the working directory when it is
 # in it), into ct-tb.

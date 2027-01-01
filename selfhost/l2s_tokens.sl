@@ -650,8 +650,7 @@ end
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
-[*] -> [* | p:ptr:rax]
-inline :asm tr { lea rax, [rel l2s_vars + 0x4720] } ;       # the time report's state (0: off)
+var tr                          # the time report's state (0: off)
 
 # The time stamp counter.
 [*] -> [* | ticks:int:rax]
@@ -861,8 +860,7 @@ end
 word token tr @ if tr-token ret end token-read end
 
 # (the position before the last token read: it read again, the same)
-[*] -> [* | p:ptr:rax]
-inline :asm tok-pc { lea rax, [rel l2s_vars + 0x1cf8] } ;
+var tok-pc
 
 # A quotation read as a token: the tokens in it (its backticks and the tokens
 # between them, read as any) logged, each at its position.
@@ -892,17 +890,12 @@ end
 # those not read one by one (a quotation's, an :asm body's, a
 # constant's value), an import's not among them.  By 65536 entries
 # (ReadToken), the table of them made as they are needed.
-[*] -> [* | p:ptr:rax]
-inline :asm tok-log { lea rax, [rel l2s_vars + 0x1cf0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pl-off { lea rax, [rel l2s_vars + 0x1e88] } ;    # the tokens read are no place the reader can be put at
-[*] -> [* | p:ptr:rax]
-inline :asm ptop-tab { lea rax, [rel l2s_vars + 0x1e90] } ;    # the states with text injected (InjectedAt, by 4096)
-[*] -> [* | p:ptr:rax]
-inline :asm ptop-n { lea rax, [rel l2s_vars + 0x1e98] } ;    # how many (numbered from 1)
+var tok-log
+var pl-off                      # the tokens read are no place the reader can be put at
+var ptop-tab                    # the states with text injected (InjectedAt, by 4096)
+var ptop-n                      # how many (numbered from 1)
 
-[*] -> [* | p:ptr:rax]
-inline :asm zp-last { lea rax, [rel l2s_vars + 0x4ad0] } ;   # zero-pages' last mapping (0: none)
+var zp-last                     # zero-pages' last mapping (0: none)
 
 # n bytes of zeros in a mapping of their own (kept): a table's, whose pages
 # cost nothing until they are used.  Before them the mapping's size and
@@ -932,8 +925,7 @@ word huge-pages
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm gt-last { lea rax, [rel l2s_vars + 0x4b00] } ;   # grow-table's last mapping (0: none)
+var gt-last                     # grow-table's last mapping (0: none)
 
 # The room of a table that grows: zeros in a mapping of its own (kept), of
 # 1 GiB, else 64 MiB, else 4 MiB, whose pages cost nothing until they are
@@ -1015,8 +1007,7 @@ word tok-log-put
     dup tok @ ReadToken.at! dup tok-len @ tok-line @ 32 shl bor ReadToken.len_line! file @ ReadToken.file!
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pl-fr { lea rax, [rel l2s_vars + 0x1f38] } ;       # the record of the reader's state made last (see pl-frame)
+var pl-fr                       # the record of the reader's state made last (see pl-frame)
 
 global own-text     # a hook or an immediate word runs in a text read on its own (own-enter; 0: none does)
 

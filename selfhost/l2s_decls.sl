@@ -1254,24 +1254,16 @@ word gen-place
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm cimp-q { lea rax, [rel l2s_vars + 0xb28] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rd-tok { lea rax, [rel l2s_vars + 0xb30] } ;       # the end of a compile-time word read ahead
-[*] -> [* | p:ptr:rax]
-inline :asm rd-len { lea rax, [rel l2s_vars + 0xb38] } ;       # (its address, length and line), where its
-[*] -> [* | p:ptr:rax]
-inline :asm rd-line { lea rax, [rel l2s_vars + 0xb40] } ;      # definition again is told
-[*] -> [* | p:ptr:rax]
-inline :asm et-a { lea rax, [rel l2s_vars + 0xb48] } ;         # ct-word-ahead?: the last end
-[*] -> [* | p:ptr:rax]
-inline :asm et-n { lea rax, [rel l2s_vars + 0xb50] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm et-l { lea rax, [rel l2s_vars + 0xb58] } ;       # the header's name of the last cimport
-[*] -> [* | p:GenAt:rax]
-inline :asm gen-at { mov rax, [rel l2s_vars + 0x32e8] } ;       # where the words of text the compiler makes are
-                                        # (a struct's name): address, file, line, and
-                                        # the text (start, end)
+var cimp-q
+var rd-tok                      # the end of a compile-time word read ahead
+var rd-len                      # (its address, length and line), where its
+var rd-line                     # definition again is told
+var et-a                        # ct-word-ahead?: the last end
+var et-n
+var et-l                        # the header's name of the last cimport
+table gen-at 0x4000000 GenAt    # where the words of text the compiler makes are
+                                # (a struct's name): address, file, line, and
+                                # the text (start, end)
 
 # Of a cfield's type (one token).
 [*, addr:ptr | n:int] -> [*, size:int | alignment:int]
@@ -1925,21 +1917,17 @@ word flags-arg
     drop drop drop 0 0 0
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm kept-n { lea rax, [rel l2s_vars + 0x43c8] } ;   # what was read that may outlive the text it was in, counted: a
-      # form other than top-level code, a preprocessor directive, a
-      # compile-time call (libl2s gives back an eval's top-level code, its
-      # words and their records, when its text read none: see ev-reclaim)
+var kept-n                      # what was read that may outlive the text it was in, counted: a
+                                # form other than top-level code, a preprocessor directive, a
+                                # compile-time call (libl2s gives back an eval's top-level code, its
+                                # words and their records, when its text read none: see ev-reclaim)
 
-[*] -> [* | p:ptr:rax]
-inline :asm std-cache { lea rax, [rel l2s_vars + 0x43d0] } ;   # the stdlib's real path with a / after it (a ct-str; 0: not found
-      # yet), the last file file-stdlib? was asked about and its answer
-      # (cells 0x43d0 to 0x43e0)
+var std-cache 24                # the stdlib's real path with a / after it (a ct-str; 0: not found
+                                # yet), the last file file-stdlib? was asked about and its answer
 
-[*] -> [* | p:ptr:rax]
-inline :asm imp-conts { lea rax, [rel l2s_vars + 0x43e8] } ;   # each import's importer's state after it (a halloc'd cell a file,
-      # by its index: 0 none) and the cells there is room for (0x43e8,
-      # 0x43f0; see import-resume)
+var imp-conts 16                # each import's importer's state after it (a halloc'd cell a file,
+                                # by its index: 0 none) and the cells there is room for (see
+                                # import-resume)
 
 # (a copy: a define's line is made blank).
 [*, addr:ptr | n:int] -> [*]
@@ -2053,7 +2041,7 @@ end noreturn
     jc .done
 .plain:
     xor eax, eax
-    mov [rel l2s_vars + 0x30], rcx
+    mov [rel v_tok_line], rcx
 .word:
     inc rsi
     cmp rsi, rdi
@@ -2065,7 +2053,7 @@ end noreturn
     test rax, rax
     jz .in_comment
     xor eax, eax
-    mov [rel l2s_vars + 0x30], rcx
+    mov [rel v_tok_line], rcx
 .in_comment:
     inc rsi
     cmp rsi, rdi
@@ -2665,34 +2653,21 @@ end
 # `import X only` brings in, X's unit string and a dot before it.  Each is a
 # prefix put in the text (anames' entries: AliasName).
 
-[*] -> [* | p:ptr:rax]
-inline :asm ns-units { lea rax, [rel l2s_vars + 0x4430] } ;     # the units (Unit)
-[*] -> [* | p:ptr:rax]
-inline :asm ns-nunits { lea rax, [rel l2s_vars + 0x4438] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ns-popen { lea rax, [rel l2s_vars + 0x4440] } ;     # an open private block: its private's address (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm ns-pfile { lea rax, [rel l2s_vars + 0x4448] } ;     # and its file
-[*] -> [* | p:ptr:rax]
-inline :asm ns-onames { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names, their count
-[*] -> [* | p:ptr:rax]
-inline :asm ns-on { lea rax, [rel l2s_vars + 0x4458] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ns-skips { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (Range)
-[*] -> [* | p:ptr:rax]
-inline :asm ns-nskip { lea rax, [rel l2s_vars + 0x4468] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm mlate { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (LateName, see match-late)
-[*] -> [* | p:ptr:rax]
-inline :asm mlate-n { lea rax, [rel l2s_vars + 0x4548] } ;
+var ns-units                    # the units (Unit)
+var ns-nunits
+var ns-popen                    # an open private block: its private's address (0: none)
+var ns-pfile                    # and its file
+var ns-onames                   # an import's only names, their count
+var ns-on
+var ns-skips                    # the text's import ... only lines, not renamed (Range)
+var ns-nskip
+var mlate                       # the names a match tests that are not defined where it is (LateName, see match-late)
+var mlate-n
 # (the first of them an eval's text has: libl2s checks and writes those
 # from it; the compiler leaves it 0)
-[*] -> [* | p:ptr:rax]
-inline :asm mlate-from { lea rax, [rel l2s_vars + 0x45a0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm mlit { lea rax, [rel l2s_vars + 0x4558] } ;     # the words whose body is one literal (entry, value; see word-literal-note)
-[*] -> [* | p:ptr:rax]
-inline :asm mlit-n { lea rax, [rel l2s_vars + 0x4568] } ;
+var mlate-from
+var mlit                        # the words whose body is one literal (entry, value; see word-literal-note)
+var mlit-n
 
 # The text there is an import ... only line's.
 [* | addr:ptr] -> [* | bool]

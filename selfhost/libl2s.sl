@@ -37,13 +37,13 @@ priority 100
 .thread:
     ; (no context in the VM, and its lock let go, as when the thread's word
     ; returns: see ct-native-stub)
-    mov qword [rel l2s_vars + 0x4310], 1
-    mov qword [rel l2s_vars + 0x4300], 0
+    mov qword [rel v_ctx_vacant], 1
+    mov qword [rel v_ctx_cur], 0
     xor eax, eax
-    xchg rax, [rel l2s_vars + 0x4318]
+    xchg rax, [rel v_ctx_lock_cell]
     cmp rax, 2
     jne .real
-    lea rdi, [rel l2s_vars + 0x4318]
+    lea rdi, [rel v_ctx_lock_cell]
     mov esi, 129
     mov edx, 1
     mov eax, 202
@@ -135,53 +135,7 @@ inline :asm ev-plain { lea rax, [rel lib_vars + 128] } ;      # the session's ow
                                         # it is read, not optimized
 
 # The session's cells (l2s's variables: a context has its own)
-[*] -> [* | p:any:rax]
-inline :asm lib-ready { lea rax, [rel l2s_vars + 0x2840] } ;      # the session is made
-[*] -> [* | p:any:rax]
-inline :asm st-tab { lea rax, [rel l2s_vars + 0x2848] } ;         # the labels earlier evals placed: a hash
-[*] -> [* | p:any:rax]
-inline :asm st-n { lea rax, [rel l2s_vars + 0x2850] } ;           # table of NameAts
-[*] -> [* | p:any:rax]
-inline :asm st-cap { lea rax, [rel l2s_vars + 0x2858] } ;
-[*] -> [* | p:any:rax]
-inline :asm ev-seq { lea rax, [rel l2s_vars + 0x2860] } ;         # the evals compiled (their run labels)
-[*] -> [* | p:any:rax]
-inline :asm ev-a { lea rax, [rel l2s_vars + 0x2868] } ;           # the text being compiled and its name
-[*] -> [* | p:any:rax]
-inline :asm ev-n { lea rax, [rel l2s_vars + 0x2870] } ;
-[*] -> [* | p:any:rax]
-inline :asm ev-fname { lea rax, [rel l2s_vars + 0x2878] } ;
-[*] -> [* | p:any:rax]
-inline :asm ev-flen { lea rax, [rel l2s_vars + 0x2880] } ;
 # what there was before the text: undone when it fails
-[*] -> [* | p:any:rax]
-inline :asm m-nwords { lea rax, [rel l2s_vars + 0x2888] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-nstrings { lea rax, [rel l2s_vars + 0x2890] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-nflt { lea rax, [rel l2s_vars + 0x3618] } ;    # the float literals before the text (theirs assembled before)
-[*] -> [* | p:any:rax]
-inline :asm m-nbss { lea rax, [rel l2s_vars + 0x2898] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-on { lea rax, [rel l2s_vars + 0x28a0] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-ctdata { lea rax, [rel l2s_vars + 0x28a8] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-ctbss { lea rax, [rel l2s_vars + 0x28b0] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-ctpre { lea rax, [rel l2s_vars + 0x28b8] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-nrefs { lea rax, [rel l2s_vars + 0x28c0] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-ncalls { lea rax, [rel l2s_vars + 0x28c8] } ;
-[*] -> [* | p:any:rax]
-inline :asm m-nalias { lea rax, [rel l2s_vars + 0x28d0] } ;
-[*] -> [* | p:any:rax]
-inline :asm base-ndefs { lea rax, [rel l2s_vars + 0x28d8] } ;     # the defines an eval starts with
-[*] -> [* | p:any:rax]
-inline :asm syscall-put { lea rax, [rel l2s_vars + 0x28e0] } ;    # the syscall word's code is placed
-[*] -> [* | p:any:rax]
-inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest thunk (0: none yet)
 
 # ---- Errors that return ----------------------------------------------------
 
@@ -243,7 +197,7 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest t
     ; (the stack's top and bottom the code sees: see ev-depth-base; the
     ; bottom the library's own stack's when the code runs on it, else the
     ; program's)
-    mov rdx, [rel l2s_vars + 0x3790]
+    mov rdx, [rel v_ev_base]
     test rdx, rdx
     jz .nobase
     push qword [rdx]
@@ -256,7 +210,7 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest t
     cmp rcx, r9
     jbe .bottom
 .prog:
-    mov r8, [rel l2s_vars + 0x3798]
+    mov r8, [rel v_ev_prog_stack]
 .bottom:
     mov [rdx + 8], r8
     jmp .based
@@ -295,7 +249,7 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest t
     pop rbp
     pop r8
     pop rdx
-    mov rax, [rel l2s_vars + 0x3790]
+    mov rax, [rel v_ev_base]
     test rax, rax
     jz .nobase2
     mov [rax], rdx
@@ -421,7 +375,7 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest t
     mov [rel lib_vars + 136], r8
     mov rcx, [r9 + 16]
     mov [rel lib_vars + 144], rcx
-    mov [rel l2s_vars + 0x37f0], rcx
+    mov [rel v_fault_addr], rcx
     mov rcx, [r10 + 160]
     mov [rel lib_vars + 152], rcx
     lea rcx, [rel .report]
@@ -845,10 +799,6 @@ word thunk
     end
 end
 
-[*] -> [* | p:any:rax]
-inline :asm ev-base { lea rax, [rel l2s_vars + 0x3790] } ;    # the cells ev-base-cell made (0: none yet)
-[*] -> [* | p:any:rax]
-inline :asm ev-prog-stack { lea rax, [rel l2s_vars + 0x3798] } ;    # the program's data stack's bottom (ev-args)
 
 # The runtime's data stack the library links (a program's, linked
 # statically).
@@ -1506,7 +1456,7 @@ global m-rc-cur         # and the definition being read
 # What there is before the text, kept.
 [*] -> [*]
 word ev-mark
-    m-nwords nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
+    text-floor nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
     m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     ct-pre-n @ out-pre-floor! ct-data-n @ out-data-floor! ct-bss-n @ out-bss-floor! njit @ out-jit-floor!
@@ -1623,7 +1573,7 @@ word lib-compile-body
     dg-errs @ 0 > if dg-finish end
     # (each text is assembled on its own: its labels are no other's)
     m-on @ il-alias il-nn 0 ! il-vn 0 !
-    m-nwords @ rename-labels-from
+    text-floor @ rename-labels-from
     ev-epilogue
     ev-assemble
     ev-commit
@@ -1676,9 +1626,9 @@ end
 # compile-only word (libl2's eval finds that when the word runs).
 [*] -> [* | all:any]
 word ev-reach
-    m-nwords @
-    m-nwords @ for
-        taints m-nwords @ r@ - Taint.[] Taint.has@ if drop 0 end
+    text-floor @
+    text-floor @ for
+        taints text-floor @ r@ - Taint.[] Taint.has@ if drop 0 end
     end
     dup if
         m-nrefs @ for
@@ -1726,7 +1676,7 @@ end
 # word: errors, as l2s's for the words main reaches.
 [* | all:any] -> [*]
 word ev-check-taints
-    if 0 else m-nwords @ end
+    if 0 else text-floor @ end
     let i in
         while i nwords @ < do
             taints i Taint.[]
@@ -1958,7 +1908,7 @@ end
 # (it starts again where the eval's did; -2: written once, see ct-code-of).
 [*] -> [*]
 word ev-commit
-    nwords @ m-nwords @ - for
+    nwords @ text-floor @ - for
         dict nwords @ r@ - Entry.[] -2 Entry.label!
     end
     on m-on @ !
@@ -2053,11 +2003,11 @@ end
 # What the failed eval made undone, the parser's state as before it.
 [*] -> [*]
 word ev-rollback
-    nwords @ m-nwords @ - for
-        dict m-nwords @ r@ + 1 - Entry.[] ev-unlink
+    nwords @ text-floor @ - for
+        dict text-floor @ r@ + 1 - Entry.[] ev-unlink
     end
-    m-nwords @ nwords @ entries-clear
-    nwords m-nwords @ !
+    text-floor @ nwords @ entries-clear
+    nwords text-floor @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
     flt-n m-nflt @ !
     ct-data-n m-ctdata @ ! ct-bss-n m-ctbss @ ! ct-pre-n m-ctpre @ !
@@ -2091,7 +2041,7 @@ word ev-rc-rollback
     end
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! 0 ic-n! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
-    m-nwords @
+    text-floor @
     let i in
         while i rc-dcap @ < do
             rc-defs @ i CodeOps.[]
@@ -2100,7 +2050,7 @@ word ev-rc-rollback
             1 i+!
         end
         rc-info @ if
-            m-nwords @ i!
+            text-floor @ i!
             while i rc-icap @ < do
                 rc-info @ i 8 * + 0 !
                 1 i+!
@@ -2511,7 +2461,7 @@ word ev-undo-run
     over Snap.ran_asm@ ct-asm-n @ != if over ev-told? if ct-held-n 1 +! end end
     let b:Snap state in
         b nstrings @ flt-n @ ev-strings-stay drop
-        m-nwords b.nwords@ ! m-ncalls b.ncalls@ ! m-nrefs b.nrefs@ !
+        text-floor b.nwords@ ! m-ncalls b.ncalls@ ! m-nrefs b.nrefs@ !
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
         m-ctpre b.ct_pre_n@ ! m-on on @ !
@@ -2886,7 +2836,7 @@ struct LibCtx
     field sandbox int       # sandboxed (l2_ctx_set_sandbox)
 end
 
-# The bytes of l2s's variables (l2s_vars, as l2s.sl declares them).
+# The bytes of l2s's variables (see l2s_vars.sl).
 [*] -> [* | n:int:rax]
 :asm l2s-vars-size {
     lea rax, [rel l2s_vars_end]

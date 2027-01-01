@@ -360,8 +360,7 @@ end
 # The blocks open in a macro's body as it is read, by depth (from 1; their
 # kinds: 1 while_open, 2 while, 3 if, 4 for, 5 begin, 7
 # match, 8 else, 9 list; bit 40: an elif read, its if not yet)
-[*] -> [* | p:ptr:rax]
-inline :asm mb-blocks { mov rax, [rel l2s_vars + 0x3388] } ;
+table mb-blocks 0x4000000
 
 # An elif read in the macro's block at that depth: the next if there
 # continues its chain.
@@ -748,260 +747,137 @@ end
 # its expansion frame.  While the event is wanted, the bytes an expansion
 # copies into the pool are mapped to where they came from.
 
-[*] -> [* | p:ptr:rax]
-inline :asm xm-pub { lea rax, [rel l2s_vars + 0xef8] } ;       # macro.expansion wanted of the expansion
-[*] -> [* | p:ptr:rax]
-inline :asm xm-tab { lea rax, [rel l2s_vars + 0xcc0] } ;       # the pool's copied runs (CopiedRun),
-[*] -> [* | p:ptr:rax]
-inline :asm xm-n { lea rax, [rel l2s_vars + 0xcc8] } ;         # how many
-[*] -> [* | p:ptr:rax]
-inline :asm xm-on { lea rax, [rel l2s_vars + 0xcd0] } ;        # an expansion being mapped
-[*] -> [* | p:ptr:rax]
-inline :asm xm-ch { lea rax, [rel l2s_vars + 0xcd8] } ;        # tokens' frames (TokenFrame),
-[*] -> [* | p:ptr:rax]
-inline :asm xm-chn { lea rax, [rel l2s_vars + 0xce0] } ;       # how many
-[*] -> [* | p:ptr:rax]
-inline :asm xm-ct { lea rax, [rel l2s_vars + 0xce8] } ;        # a macro of code about to run: its
-[*] -> [* | p:ptr:rax]
-inline :asm xm-ta { lea rax, [rel l2s_vars + 0xcf0] } ;        # entry and the token that called it
-[*] -> [* | p:ptr:rax]
-inline :asm xm-tn { lea rax, [rel l2s_vars + 0xcf8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm opt-mprev { lea rax, [rel l2s_vars + 0xd00] } ;    # --macro-preview
-[*] -> [* | p:ptr:rax]
-inline :asm mprof-to { lea rax, [rel l2s_vars + 0xd08] } ;     # --macro-profile's destination (addr,
-[*] -> [* | p:ptr:rax]
-inline :asm mprof-ton { lea rax, [rel l2s_vars + 0xd10] } ;    # length; 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm mprof-n { lea rax, [rel l2s_vars + 0xd18] } ;      # how many rows it has
-[*] -> [* | p:ptr:rax]
-inline :asm mprof-tab { lea rax, [rel l2s_vars + 0xd20] } ;    # its rows (MacroRow)
-[*] -> [* | p:ptr:rax]
-inline :asm xm-t0 { lea rax, [rel l2s_vars + 0xd28] } ;        # when the macro of code to run began
-[*] -> [* | p:ptr:rax]
-inline :asm opt-clean { lea rax, [rel l2s_vars + 0xd30] } ;    # --clean
-[*] -> [* | p:ptr:rax]
-inline :asm opt-tmp { lea rax, [rel l2s_vars + 0xd38] } ;      # --temp-dir (a C string; 0: build)
+var xm-pub                      # macro.expansion wanted of the expansion
+var xm-tab                      # the pool's copied runs (CopiedRun),
+var xm-n                        # how many
+var xm-on                       # an expansion being mapped
+var xm-ch                       # tokens' frames (TokenFrame),
+var xm-chn                      # how many
+var xm-ct                       # a macro of code about to run: its
+var xm-ta                       # entry and the token that called it
+var xm-tn
+var opt-mprev                   # --macro-preview
+var mprof-to                    # --macro-profile's destination (addr,
+var mprof-ton                   # length; 0: none)
+var mprof-n                     # how many rows it has
+var mprof-tab                   # its rows (MacroRow)
+var xm-t0                       # when the macro of code to run began
+var opt-clean                   # --clean
+var opt-tmp                     # --temp-dir (a C string; 0: build)
 
 # --dump-cfg: the control flow graph of each definition emitted.  While it is
 # asked for, each op's place (its line above bit 47, its file record below) is
 # kept beside it: rc-ln for the ops being made, rc-wl and rc-ol for those a
 # pass reads and makes, rc-dl for each definition's (by its entry's number).
-[*] -> [* | p:ptr:rax]
-inline :asm opt-cfg { lea rax, [rel l2s_vars + 0x3570] } ;      # --dump-cfg
-[*] -> [* | p:ptr:rax]
-inline :asm cfg-path { lea rax, [rel l2s_vars + 0x3578] } ;     # its path (a C string; 0: TEMP/STEM.cfg.dot)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ln { lea rax, [rel l2s_vars + 0x3580] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-wl { lea rax, [rel l2s_vars + 0x3588] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ol { lea rax, [rel l2s_vars + 0x3590] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-lln { lea rax, [rel l2s_vars + 0x3598] } ;       # past the op a pass copied last (its ops made: that op's place)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-dl { lea rax, [rel l2s_vars + 0x35a0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-dlcap { lea rax, [rel l2s_vars + 0x35a8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-cpl { lea rax, [rel l2s_vars + 0x35b0] } ;       # the place of the op rc-out copies (-1: none)
-[*] -> [* | p:ptr:rax]
-inline :asm cfg-at { lea rax, [rel l2s_vars + 0x35c0] } ;       # the place the ops made now have (0: the token's)
-[*] -> [* | p:ptr:rax]
-inline :asm cfg-mark { lea rax, [rel l2s_vars + 0x35c8] } ;     # what the ops made now are in the graph (a place's low 3 bits):
-        # 0 themselves, 1 nothing (a match's tests and guards), 2 a
-        # match_select, 3 a match_leave, then the op
-[*] -> [* | p:ptr:rax]
-inline :asm cel-tab { lea rax, [rel l2s_vars + 0x35d0] } ;       # ct-op-emit's labels in a plain build's ops: name (an address and
-          # length) and number, 24 bytes each
-[*] -> [* | p:ptr:rax]
-inline :asm cel-n { lea rax, [rel l2s_vars + 0x35d8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm top-lgm { lea rax, [rel l2s_vars + 0x3608] } ;    # lg-mute and on before top-level code (top-check)
-[*] -> [* | p:ptr:rax]
-inline :asm top-on { lea rax, [rel l2s_vars + 0x3610] } ;
-# (0x3618: libl2s.sl's m-nflt)
-[*] -> [* | p:ptr:rax]
-inline :asm oa-doff { lea rax, [rel l2s_vars + 0x3630] } ;    # .data's offset in the executable's file
-[*] -> [* | p:ptr:rax]
-inline :asm stem-lock { lea rax, [rel l2s_vars + 0x3638] } ;    # <temp>/<stem>.lock held (see write-temp-asm)
-[*] -> [* | p:ptr:rax]
-inline :asm inc-rel { lea rax, [rel l2s_vars + 0x3650] } ;    # the path -I directories are relative to (0: the file's)
-[*] -> [* | p:ptr:rax]
-inline :asm inc-rel-n { lea rax, [rel l2s_vars + 0x3658] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rch-raw { lea rax, [rel l2s_vars + 0x3660] } ;    # mark-reached follows a CT reader's calls as parsed too
-[*] -> [* | p:ptr:rax]
-inline :asm rwp-tab { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied (see rwp-add)
-[*] -> [* | p:ptr:rax]
-inline :asm rwp-n { lea rax, [rel l2s_vars + 0x3670] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm bc-on { lea rax, [rel l2s_vars + 0x3698] } ;    # the build cache is used: what the compile reads recorded
-[*] -> [* | p:ptr:rax]
-inline :asm bc-fx { lea rax, [rel l2s_vars + 0x36a0] } ;    # compile-time code with effects ran
-[*] -> [* | p:ptr:rax]
-inline :asm bc-deps { lea rax, [rel l2s_vars + 0x36a8] } ;    # the files read ('f' and the path) and the places not found ('a'), a list
-[*] -> [* | p:ptr:rax]
-inline :asm bc-key { lea rax, [rel l2s_vars + 0x36b0] } ;    # the options' text (a string record)
-[*] -> [* | p:ptr:rax]
-inline :asm bc-dir { lea rax, [rel l2s_vars + 0x36b8] } ;    # the cache's directory (a C string)
-[*] -> [* | p:ptr:rax]
-inline :asm bc-man { lea rax, [rel l2s_vars + 0x36c0] } ;    # the entry's manifest (a C string)
-[*] -> [* | p:ptr:rax]
-inline :asm bc-cwd { lea rax, [rel l2s_vars + 0x36c8] } ;    # the working directory (a C string)
-[*] -> [* | p:ptr:rax]
-inline :asm bc-notes { lea rax, [rel l2s_vars + 0x36d0] } ;    # what the compile told on stderr
-[*] -> [* | p:ptr:rax]
-inline :asm bc-off { lea rax, [rel l2s_vars + 0x36d8] } ;    # --no-cache
-[*] -> [* | p:ptr:rax]
-inline :asm opt-force { lea rax, [rel l2s_vars + 0x36e0] } ;    # --force
-[*] -> [* | p:ptr:rax]
-inline :asm mod-on { lea rax, [rel l2s_vars + 0x36e8] } ;    # --artifact module
-[*] -> [* | p:ptr:rax]
-inline :asm mod-list { lea rax, [rel l2s_vars + 0x36f0] } ;    # the module's words and their comments (a list)
-[*] -> [* | p:ptr:rax]
-inline :asm mod-k { lea rax, [rel l2s_vars + 0x36f8] } ;    # how many
-[*] -> [* | p:ptr:rax]
-inline :asm mod-tab { lea rax, [rel l2s_vars + 0x3700] } ;    # each one's label and whether it has code (32 bytes)
-[*] -> [* | p:ptr:rax]
-inline :asm mb-buf { lea rax, [rel l2s_vars + 0x3708] } ;    # the module's assembly being made
-[*] -> [* | p:ptr:rax]
-inline :asm mb-n { lea rax, [rel l2s_vars + 0x3710] } ;    # its length
-[*] -> [* | p:ptr:rax]
-inline :asm lk-lib-lo { lea rax, [rel l2s_vars + 0x3718] } ;    # the eval library's code in a traced program: its start
-[*] -> [* | p:ptr:rax]
-inline :asm lk-lib-hi { lea rax, [rel l2s_vars + 0x3720] } ;    # its end
-[*] -> [* | p:ptr:rax]
-inline :asm opt-oset { lea rax, [rel l2s_vars + 0x3728] } ;    # -O on the command line (a flags pragma's not taken)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-o0 { lea rax, [rel l2s_vars + 0x20c0] } ;      # -O0 (or --fast-build): no optimization
-[*] -> [* | p:ptr:rax]
-inline :asm opt-o2 { lea rax, [rel l2s_vars + 0x20c8] } ;      # -O2: larger words inlined
-[*] -> [* | p:ptr:rax]
-inline :asm cv-gmode { lea rax, [rel l2s_vars + 0x3730] } ;    # --coverage: in a match's guard
-[*] -> [* | p:ptr:rax]
-inline :asm cv-gbase { lea rax, [rel l2s_vars + 0x3738] } ;    # the match's place in the points
-[*] -> [* | p:ptr:rax]
-inline :asm cv-gk { lea rax, [rel l2s_vars + 0x3740] } ;    # its guards' points so far
-[*] -> [* | p:ptr:rax]
-inline :asm cv-ord { lea rax, [rel l2s_vars + 0x3748] } ;    # the points in order (indexes)
-[*] -> [* | p:ptr:rax]
-inline :asm cv-mbody { lea rax, [rel l2s_vars + 0x3750] } ;    # a clause's body made
-[*] -> [* | p:ptr:rax]
-inline :asm cv-gkey { lea rax, [rel l2s_vars + 0x3758] } ;    # a match's guards' points: after this key
-[*] -> [* | p:ptr:rax]
-inline :asm cv-gk2 { lea rax, [rel l2s_vars + 0x3760] } ;    # how many so far
-[*] -> [* | p:ptr:rax]
-inline :asm cv-ddef { lea rax, [rel l2s_vars + 0x3768] } ;    # the match's tests' place: the word
-[*] -> [* | p:ptr:rax]
-inline :asm cv-dfile { lea rax, [rel l2s_vars + 0x3770] } ;    # the file
-[*] -> [* | p:ptr:rax]
-inline :asm cv-dline { lea rax, [rel l2s_vars + 0x3778] } ;    # the line
-[*] -> [* | p:ptr:rax]
-inline :asm dce-xt { lea rax, [rel l2s_vars + 0x3780] } ;    # each block's code before the asm pass (addr, n)
-[*] -> [* | p:ptr:rax]
-inline :asm dce-xcap { lea rax, [rel l2s_vars + 0x3788] } ;    # how many blocks it has room for
-# (0x3790, 0x3798: libl2s.sl's ev-base, ev-prog-stack)
-[*] -> [* | p:ptr:rax]
-inline :asm helper-hook { lea rax, [rel l2s_vars + 0x37a0] } ;    # libl2s: the helper's requests answered in its own process
-# (text-floor is libl2s.sl's m-nwords, the same cell on purpose: the words
-# below it are an earlier eval's; the compiler leaves it 0)
-[*] -> [* | p:ptr:rax]
-inline :asm text-floor { lea rax, [rel l2s_vars + 0x2888] } ;    # libl2s's eval: the words before its text's (their code another text's)
-[*] -> [* | p:ptr:rax]
-inline :asm rs-at { lea rax, [rel l2s_vars + 0x3690] } ;    # where the word's --check-rstack prologue is in the output
-[*] -> [* | p:ptr:rax]
-inline :asm prag-list { lea rax, [rel l2s_vars + 0x3688] } ;    # the flags pragmas' words for the linker (a list)
-[*] -> [* | p:ptr:rax]
-inline :asm dce-ebn { lea rax, [rel l2s_vars + 0x3680] } ;    # the entries dce-eb and dce-rb have a cell for
-[*] -> [* | p:ptr:rax]
-inline :asm rwp-ns { lea rax, [rel l2s_vars + 0x3678] } ;    # where rw-preview's row's tokens start in ct-tb
-[*] -> [* | p:ptr:rax]
-inline :asm top-entry { lea rax, [rel l2s_vars + 0x3600] } ;    # <top>: top-level code's definition, read and dropped
-[*] -> [* | p:ptr:rax]
-inline :asm oa-tal { lea rax, [rel l2s_vars + 0x35f0] } ;    # the own assembler's largest align in .text
-[*] -> [* | p:ptr:rax]
-inline :asm oa-dal { lea rax, [rel l2s_vars + 0x35f8] } ;    # and in .data
-[*] -> [* | p:ptr:rax]
-inline :asm cv-emw { lea rax, [rel l2s_vars + 0x35e8] } ;    # --coverage: the definition whose code is being written
-[*] -> [* | p:ptr:rax]
-inline :asm opt-align { lea rax, [rel l2s_vars + 0x35e0] } ;    # --align: words and for loops' heads at 16-byte boundaries
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ohw { lea rax, [rel l2s_vars + 0x35b8] } ;       # the most ops a pass has made (those taken back keep their places)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-pgo { lea rax, [rel l2s_vars + 0x4af0] } ;       # --profile-use's file (the address of its bytes, their count, --profile-layout given)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-annot { lea rax, [rel l2s_vars + 0xd40] } ;    # --annotate-asm
-[*] -> [* | p:ptr:rax]
-inline :asm an-file { lea rax, [rel l2s_vars + 0xd48] } ;      # the place annotated last (file entry,
-[*] -> [* | p:ptr:rax]
-inline :asm an-line { lea rax, [rel l2s_vars + 0xd50] } ;      # line)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-pie { lea rax, [rel l2s_vars + 0xd58] } ;      # --pie
-[*] -> [* | p:ptr:rax]
-inline :asm opt-libc { lea rax, [rel l2s_vars + 0xd60] } ;     # --libc
-[*] -> [* | p:ptr:rax]
-inline :asm ct-breaks { lea rax, [rel l2s_vars + 0xd68] } ;    # --ct-break's names (a list; 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm ctp-on { lea rax, [rel l2s_vars + 0xd70] } ;       # --ct-profile, and its destination (a
-[*] -> [* | p:ptr:rax]
-inline :asm ctp-to { lea rax, [rel l2s_vars + 0xd78] } ;       # C string; 0: stderr)
-[*] -> [* | p:ptr:rax]
-inline :asm ctp-n { lea rax, [rel l2s_vars + 0xd80] } ;        # its rows: name (addr, length), calls,
-[*] -> [* | p:ptr:rax]
-inline :asm ctp-tab { lea rax, [rel l2s_vars + 0xd88] } ;      # time (32 bytes each)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-debug { lea rax, [rel l2s_vars + 0xd90] } ;    # --debug
-[*] -> [* | p:ptr:rax]
-inline :asm opt-dbg { lea rax, [rel l2s_vars + 0xd98] } ;      # --dbg
-[*] -> [* | p:ptr:rax]
-inline :asm opt-cov { lea rax, [rel l2s_vars + 0xda0] } ;      # points are written (ct-program-point-code): recorded
-[*] -> [* | p:ptr:rax]
-inline :asm cv-n { lea rax, [rel l2s_vars + 0xda8] } ;         # (path, line, word: 24 bytes each),
-[*] -> [* | p:ptr:rax]
-inline :asm cv-tab { lea rax, [rel l2s_vars + 0xdb0] } ;       # and the place recorded last (word,
-[*] -> [* | p:ptr:rax]
-inline :asm cv-def { lea rax, [rel l2s_vars + 0xdb8] } ;       # file, line)
-[*] -> [* | p:ptr:rax]
-inline :asm cv-file { lea rax, [rel l2s_vars + 0xdc0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cv-line { lea rax, [rel l2s_vars + 0xdc8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cv-kept { lea rax, [rel l2s_vars + 0xdd0] } ;      # the points of words main reaches
-[*] -> [* | p:ptr:rax]
-inline :asm opt-prof { lea rax, [rel l2s_vars + 0xdd8] } ;     # ct-program-frame-table (--profile's plugin)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-watch { lea rax, [rel l2s_vars + 0xde0] } ;    # --watch
-[*] -> [* | p:ptr:rax]
-inline :asm opt-repl { lea rax, [rel l2s_vars + 0xdf8] } ;     # --repl, and its inputs run so far
-[*] -> [* | p:ptr:rax]
-inline :asm repl-n { lea rax, [rel l2s_vars + 0xe00] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cx-n { lea rax, [rel l2s_vars + 0xe08] } ;         # the words whose ct.execute.end is to
-[*] -> [* | p:ptr:rax]
-inline :asm cx-tab { lea rax, [rel l2s_vars + 0xe10] } ;       # come: name, length, start (24 bytes)
-[*] -> [* | p:ptr:rax]
-inline :asm cx-sv-n { lea rax, [rel l2s_vars + 0xe18] } ;      # those an error unwound last (to begin
-[*] -> [* | p:ptr:rax]
-inline :asm cx-sv { lea rax, [rel l2s_vars + 0xe20] } ;        # again when a handler resumes in place)
-[*] -> [* | p:ptr:rax]
-inline :asm rec-started { lea rax, [rel l2s_vars + 0xe28] } ;  # compile.recovery.start published for
-[*] -> [* | p:ptr:rax]
-inline :asm rec-diag { lea rax, [rel l2s_vars + 0xe30] } ;     # the chain, its last diagnostic, the
-[*] -> [* | p:ptr:rax]
-inline :asm rec-retrying { lea rax, [rel l2s_vars + 0xe38] } ; # retried form read, an
-[*] -> [* | p:ptr:rax]
-inline :asm rec-endp { lea rax, [rel l2s_vars + 0xe40] } ;     # end due at the next form (its attempt
-[*] -> [* | p:ptr:rax]
-inline :asm rec-end-att { lea rax, [rel l2s_vars + 0xe48] } ;  # and limit)
-[*] -> [* | p:ptr:rax]
-inline :asm rec-end-lim { lea rax, [rel l2s_vars + 0xe50] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cx-rt { lea rax, [rel l2s_vars + 0xe60] } ;        # ct.execute's runtime_mode (main run by
-                                        # --ct-run-main)
-[*] -> [* | p:ptr:rax]
-inline :asm cg-wdepth { lea rax, [rel l2s_vars + 0xe58] } ;    # the let blocks open in the code
-                                        # being compiled
+var opt-cfg                     # --dump-cfg
+var cfg-path                    # its path (a C string; 0: TEMP/STEM.cfg.dot)
+var rc-ln
+var rc-wl
+var rc-ol
+var rc-lln                      # past the op a pass copied last (its ops made: that op's place)
+var rc-dl
+var rc-dlcap
+var rc-cpl                      # the place of the op rc-out copies (-1: none)
+var cfg-at                      # the place the ops made now have (0: the token's)
+var cfg-mark                    # what the ops made now are in the graph (a place's low 3 bits):
+                                # 0 themselves, 1 nothing (a match's tests and guards), 2 a
+                                # match_select, 3 a match_leave, then the op
+var cel-tab                     # ct-op-emit's labels in a plain build's ops: name (an address and
+                                # length) and number, 24 bytes each
+var cel-n
+var top-lgm                     # lg-mute and on before top-level code (top-check)
+var top-on
+var oa-doff                     # .data's offset in the executable's file
+var stem-lock                   # <temp>/<stem>.lock held (see write-temp-asm)
+var inc-rel                     # the path -I directories are relative to (0: the file's)
+var inc-rel-n
+var rch-raw                     # mark-reached follows a CT reader's calls as parsed too
+var rwp-tab                     # the rewrites applied (see rwp-add)
+var rwp-n
+var bc-on                       # the build cache is used: what the compile reads recorded
+var bc-fx                       # compile-time code with effects ran
+var bc-deps                     # the files read ('f' and the path) and the places not found ('a'), a list
+var bc-key                      # the options' text (a string record)
+var bc-dir                      # the cache's directory (a C string)
+var bc-man                      # the entry's manifest (a C string)
+var bc-cwd                      # the working directory (a C string)
+var bc-notes                    # what the compile told on stderr
+var bc-off                      # --no-cache
+var opt-force                   # --force
+var mod-on                      # --artifact module
+var mod-list                    # the module's words and their comments (a list)
+var mod-k                       # how many
+var mod-tab                     # each one's label and whether it has code (32 bytes)
+var mb-buf                      # the module's assembly being made
+var mb-n                        # its length
+var lk-lib-lo                   # the eval library's code in a traced program: its start
+var lk-lib-hi                   # its end
+var opt-oset                    # -O on the command line (a flags pragma's not taken)
+var opt-o0                      # -O0 (or --fast-build): no optimization
+var opt-o2                      # -O2: larger words inlined
+var cv-gmode                    # --coverage: in a match's guard
+var cv-gbase                    # the match's place in the points
+var cv-gk                       # its guards' points so far
+var cv-ord                      # the points in order (indexes)
+var cv-mbody                    # a clause's body made
+var cv-gkey                     # a match's guards' points: after this key
+var cv-gk2                      # how many so far
+var cv-ddef                     # the match's tests' place: the word
+var cv-dfile                    # the file
+var cv-dline                    # the line
+var dce-xt                      # each block's code before the asm pass (addr, n)
+var dce-xcap                    # how many blocks it has room for
+var helper-hook                 # libl2s: the helper's requests answered in its own process
+var text-floor                  # libl2s's eval: the words before its text's (their code another
+                                # text's); the compiler leaves it 0
+var rs-at                       # where the word's --check-rstack prologue is in the output
+var prag-list                   # the flags pragmas' words for the linker (a list)
+var dce-ebn                     # the entries dce-eb and dce-rb have a cell for
+var rwp-ns                      # where rw-preview's row's tokens start in ct-tb
+var top-entry                   # <top>: top-level code's definition, read and dropped
+var oa-tal                      # the own assembler's largest align in .text
+var oa-dal                      # and in .data
+var cv-emw                      # --coverage: the definition whose code is being written
+var opt-align                   # --align: words and for loops' heads at 16-byte boundaries
+var rc-ohw                      # the most ops a pass has made (those taken back keep their places)
+var opt-pgo                     # --profile-use's file (the address of its bytes, their count, --profile-layout given)
+var opt-annot                   # --annotate-asm
+var an-file                     # the place annotated last (file entry,
+var an-line                     # line)
+var opt-pie                     # --pie
+var opt-libc                    # --libc
+var ct-breaks                   # --ct-break's names (a list; 0: none)
+var ctp-on                      # --ct-profile, and its destination (a
+var ctp-to                      # C string; 0: stderr)
+var ctp-n                       # its rows: name (addr, length), calls,
+var ctp-tab                     # time (32 bytes each)
+var opt-debug                   # --debug
+var opt-dbg                     # --dbg
+var opt-cov                     # points are written (ct-program-point-code): recorded
+var cv-n                        # (path, line, word: 24 bytes each),
+var cv-tab                      # and the place recorded last (word,
+var cv-def                      # file, line)
+var cv-file
+var cv-line
+var cv-kept                     # the points of words main reaches
+var opt-prof                    # ct-program-frame-table (--profile's plugin)
+var opt-watch                   # --watch
+var opt-repl                    # --repl, and its inputs run so far
+var repl-n
+var cx-n                        # the words whose ct.execute.end is to
+var cx-tab                      # come: name, length, start (24 bytes)
+var cx-sv-n                     # those an error unwound last (to begin
+var cx-sv                       # again when a handler resumes in place)
+var rec-started                 # compile.recovery.start published for
+var rec-diag                    # the chain, its last diagnostic, the
+var rec-retrying                # retried form read, an
+var rec-endp                    # end due at the next form (its attempt
+var rec-end-att                 # and limit)
+var rec-end-lim
+var cx-rt                       # ct.execute's runtime_mode (main run by
+                                # --ct-run-main)
+var cg-wdepth                   # the let blocks open in the code
+                                # being compiled
 
 # An expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again.
@@ -1273,10 +1149,8 @@ word xm-chain
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm xm-tk { lea rax, [rel l2s_vars + 0xfd8] } ;        # the tokens of the expansions told (ChainText),
-[*] -> [* | p:ptr:rax]
-inline :asm xm-tkn { lea rax, [rel l2s_vars + 0xfe0] } ;       # how many
+var xm-tk                       # the tokens of the expansions told (ChainText),
+var xm-tkn                      # how many
 
 # The address the pool's byte there was copied from.
 [* | addr:ptr] -> [*, addr2:ptr | bool]

@@ -11,42 +11,25 @@
 # while they change the body (8 rounds at most).  L2_OPT_DISABLE names rules
 # to leave out.
 
-[*] -> [* | p:ptr:rax]
-inline :asm rc-nm { lea rax, [rel l2s_vars + 0x20f8] } ;       # the names the rules name (id -> addr, length)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-pp { lea rax, [rel l2s_vars + 0x2100] } ;       # the word rule of a pair of names' ids
-[*] -> [* | p:ptr:rax]
-inline :asm rc-rules { lea rax, [rel l2s_vars + 0x2108] } ;    # the word rules (PairRule)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-lrules { lea rax, [rel l2s_vars + 0x2110] } ;   # the literal rules (PairRule), how many:
-[*] -> [* | p:ptr:rax]
-inline :asm rc-nlr { lea rax, [rel l2s_vars + 0x2118] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-use { lea rax, [rel l2s_vars + 0x2120] } ;      # each name's word, when a rewrite may put it in
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ob { lea rax, [rel l2s_vars + 0x2128] } ;       # the ops a pass makes: address,
-[*] -> [* | p:ptr:rax]
-inline :asm rc-on { lea rax, [rel l2s_vars + 0x2130] } ;       # count, capacity
-[*] -> [* | p:ptr:rax]
-inline :asm rc-ocap { lea rax, [rel l2s_vars + 0x2138] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-wp { lea rax, [rel l2s_vars + 0x2140] } ;       # the ops a pass reads: address,
-[*] -> [* | p:ptr:rax]
-inline :asm rc-wn { lea rax, [rel l2s_vars + 0x2148] } ;       # count, capacity
-[*] -> [* | p:ptr:rax]
-inline :asm rc-wcap { lea rax, [rel l2s_vars + 0x2150] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm rc-unr { lea rax, [rel l2s_vars + 0x2158] } ;      # loops unrolled so far
-[*] -> [* | p:ptr:rax]
-inline :asm rc-lsfx { lea rax, [rel l2s_vars + 0x2160] } ;     # a label of an unrolled copy: the label it copies
-[*] -> [* | p:ptr:rax]
-inline :asm rc-lcap { lea rax, [rel l2s_vars + 0x2168] } ;     # and the copy (by label, CopyLabel), capacity
-[*] -> [* | p:ptr:rax]
-inline :asm rc-off3 { lea rax, [rel l2s_vars + 0x2170] } ;     # the other rules off (bits: 1 rot rot rot,
+var rc-nm                       # the names the rules name (id -> addr, length)
+var rc-pp                       # the word rule of a pair of names' ids
+var rc-rules                    # the word rules (PairRule)
+var rc-lrules                   # the literal rules (PairRule), how many:
+var rc-nlr
+var rc-use                      # each name's word, when a rewrite may put it in
+var rc-ob                       # the ops a pass makes: address,
+var rc-on                       # count, capacity
+var rc-ocap
+var rc-wp                       # the ops a pass reads: address,
+var rc-wn                       # count, capacity
+var rc-wcap
+var rc-unr                      # loops unrolled so far
+var rc-lsfx                     # a label of an unrolled copy: the label it copies
+var rc-lcap                     # and the copy (by label, CopyLabel), capacity
+var rc-off3                     # the other rules off (bits: 1 rot rot rot,
 # 2 lit dup, 4 lit drop, 8 lit lit 2drop, 16 lit lit swap, 32 2^n *, 64
 # dead ops after jump, 128 and-branch)
-[*] -> [* | p:ptr:rax]
-inline :asm rc-chg { lea rax, [rel l2s_vars + 0x2178] } ;      # a pass changed the body
+var rc-chg                      # a pass changed the body
 
 # The names: an id each, from 1.
 [*] -> [*, ptr | int]
@@ -664,8 +647,8 @@ end
 # rc-wn), 2 for more.
 [* | label:int:rdx] -> [* | count:int:rax]
 :asm rc-refs {
-    mov rsi, [rel l2s_vars + 0x2140]
-    mov rcx, [rel l2s_vars + 0x2148]
+    mov rsi, [rel v_rc_wp]
+    mov rcx, [rel v_rc_wn]
     xor eax, eax
 .next:
     test rcx, rcx
@@ -3361,10 +3344,8 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2
 
-[*] -> [* | p:ptr:rax]
-inline :asm hot-ws { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each)
-[*] -> [* | p:ptr:rax]
-inline :asm hot-n { lea rax, [rel l2s_vars + 0x1df8] } ;       # how many
+var hot-ws                      # the words (address and length each)
+var hot-n                       # how many
 
 # The words of the file's text, one a line (# starts a comment).
 [*, a:ptr | n:int] -> [*]
@@ -3683,48 +3664,29 @@ end
 # code's text, and its data that stays: l2s_data.sl) or in a word's code kept.  Neither without main, in a
 # library, with --no-dce, nor (the second) with --word-table.
 
-[*] -> [* | p:ptr:rax]
-inline :asm dce-blk { lea rax, [rel l2s_vars + 0x2910] } ;      # the blocks: entry, start, end, the bytes
-[*] -> [* | p:ptr:rax]
-inline :asm dce-nb { lea rax, [rel l2s_vars + 0x2918] } ;       # dropped before it (CodeBlock), how
-[*] -> [* | p:ptr:rax]
-inline :asm dce-bcap { lea rax, [rel l2s_vars + 0x2920] } ;     # many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm dce-eb { lea rax, [rel l2s_vars + 0x2928] } ;       # each entry's block, plus 1 (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm dce-cur { lea rax, [rel l2s_vars + 0x2930] } ;      # the block being written, plus 1
-[*] -> [* | p:ptr:rax]
-inline :asm rch-stk { lea rax, [rel l2s_vars + 0x2938] } ;      # the words reached whose calls are not
-[*] -> [* | p:ptr:rax]
-inline :asm rch-sp { lea rax, [rel l2s_vars + 0x2940] } ;       # followed yet, how many
-[*] -> [* | p:ptr:rax]
-inline :asm rch-idx { lea rax, [rel l2s_vars + 0x2948] } ;      # the calls (cl-tab) by caller: their
-[*] -> [* | p:ptr:rax]
-inline :asm rch-off { lea rax, [rel l2s_vars + 0x2950] } ;      # numbers, each caller's first
-[*] -> [* | p:ptr:rax]
-inline :asm dce-ht { lea rax, [rel l2s_vars + 0x2958] } ;       # the labels: (text, length, entry) by
-[*] -> [* | p:ptr:rax]
-inline :asm dce-hcap { lea rax, [rel l2s_vars + 0x2960] } ;     # hash (LabelOwner), and how many
-[*] -> [* | p:ptr:rax]
-inline :asm dce-kept { lea rax, [rel l2s_vars + 0x2968] } ;     # the blocks kept (a byte each)
-[*] -> [* | p:ptr:rax]
-inline :asm dce-work { lea rax, [rel l2s_vars + 0x2970] } ;     # the blocks kept whose code is not read
-[*] -> [* | p:ptr:rax]
-inline :asm dce-wn { lea rax, [rel l2s_vars + 0x2978] } ;       # yet, how many
-[*] -> [* | p:ptr:rax]
-inline :asm rc-from { lea rax, [rel l2s_vars + 0x2990] } ;      # the first entry the optimizer's passes
-                                        # read (the library's eval: the text's)
-[*] -> [* | p:ptr:rax]
-inline :asm ct-keep-out { lea rax, [rel l2s_vars + 0x2998] } ;  # the next macro ct-invoke runs adds its
-                                        # output to the running macro's
-[*] -> [* | p:ptr:rax]
-inline :asm opt-libdce { lea rax, [rel l2s_vars + 0x29a0] } ;   # --library-dce: a library's dead code left
-                                        # out (its roots its preserve words)
-[*] -> [* | p:ptr:rax]
-inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980] } ;      # the labels written after the words (the
-[*] -> [* | p:ptr:rax]
-inline :asm dce-ran { lea rax, [rel l2s_vars + 0x2988] } ;      # syscall's, a C function's) named (a byte
-                                        # an entry), when drop-unused ran
+var dce-blk                     # the blocks: entry, start, end, the bytes
+var dce-nb                      # dropped before it (CodeBlock), how
+var dce-bcap                    # many, the room
+var dce-eb                      # each entry's block, plus 1 (0: none)
+var dce-cur                     # the block being written, plus 1
+var rch-stk                     # the words reached whose calls are not
+var rch-sp                      # followed yet, how many
+var rch-idx                     # the calls (cl-tab) by caller: their
+var rch-off                     # numbers, each caller's first
+var dce-ht                      # the labels: (text, length, entry) by
+var dce-hcap                    # hash (LabelOwner), and how many
+var dce-kept                    # the blocks kept (a byte each)
+var dce-work                    # the blocks kept whose code is not read
+var dce-wn                      # yet, how many
+var rc-from                     # the first entry the optimizer's passes
+                                # read (the library's eval: the text's)
+var ct-keep-out                 # the next macro ct-invoke runs adds its
+                                # output to the running macro's
+var opt-libdce                  # --library-dce: a library's dead code left
+                                # out (its roots its preserve words)
+var dce-nmd                     # the labels written after the words (the
+var dce-ran                     # syscall's, a C function's) named (a byte
+                                # an entry), when drop-unused ran
 
 # Words are left out (main defined, not a library; or a library
 # built with --library-dce; not --no-dce).
@@ -4040,8 +4002,7 @@ word dce-unreached
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm dce-rb { lea rax, [rel l2s_vars + 0x1e08] } ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
+var dce-rb                      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
 
 # The entries dce-eb and dce-rb have room for, for n: by the thousand, as
 # each eval that defines a word has more of them (arrays of just their size
@@ -4367,8 +4328,7 @@ word dce-name
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm dce-cls { lea rax, [rel l2s_vars + 0x4730] } ;      # 256 bytes, 1 for a label's (dce-label-char?), made once
+var dce-cls                     # 256 bytes, 1 for a label's (dce-label-char?), made once
 
 # dce-cls made.
 [*] -> [*]
@@ -4398,7 +4358,7 @@ end
     mov rdx, [r12 + 16]
     mov rsi, [r12 + 24]
     add r12, 16
-    mov r11, [rel l2s_vars + 0x4730]
+    mov r11, [rel v_dce_cls]
     mov r8, rcx
     lea r9, [rdx - 17]
     mov eax, 0x77777777

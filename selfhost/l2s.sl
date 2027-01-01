@@ -107,6 +107,9 @@ import meta/options.sl
 import meta/clean.sl
 import meta/watch.sl
 
+# How its variables and tables are declared
+import l2s_vars.sl
+
 # Running machine code, memory, output, errors
 import l2s_base.sl
 
@@ -767,9 +770,14 @@ import l2s_image.sl
 # The memory after a program's imports, for the next compile
 import l2s_prefix.sl
 
-# (the last: see l2s-vars-decl)
-global l2s-globals-end
+ifdef L2S_LIBRARY
+    import libl2s_vars.sl
+endif
+
+# (the last: what is kept for each of libl2s's contexts ends here)
 [*] -> [*]
-word l2s-vars-end "l2s_vars_end:" ct-output-append-bss end
+word tables-all 0x34f800000 tables-laid end
 compile-only
-compile-time l2s-vars-end
+compile-time tables-all
+global l2s-globals-end
+compile-time vars-end

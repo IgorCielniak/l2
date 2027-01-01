@@ -16,12 +16,9 @@
 # one in the code -O3 reads (the SSA form keeps values in general registers),
 # and the texts -O3 needs (AsmDecl).
 
-[*] -> [* | p:ptr:rax]
-inline :asm ad-tab { lea rax, [rel l2s_vars + 0x4a90] } ;        # the records (AsmDecl, by entry, 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm ad-cap { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
-[*] -> [* | p:ptr:rax]
-inline :asm ad-cur { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
+var ad-tab                      # the records (AsmDecl, by entry, 0: none)
+var ad-cap                      # ad-tab's entries
+var ad-cur                      # the record of the :asm word being read (0: none)
 
 [*] -> [* | int]
 inline word ad-max 16 end
@@ -1655,8 +1652,7 @@ word tried+
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm imp-pc { lea rax, [rel l2s_vars + 0x1d00] } ;        # the position before an import
+var imp-pc                      # the position before an import
 
 # The file is looked for next to the importing file, then as the path
 # says, then in stdlib/ (-I and the compiler's directory are looked in
@@ -1868,14 +1864,10 @@ word ns-only-check
     ns-on 0 !
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm imp-line { lea rax, [rel l2s_vars + 0xad0] } ;     # the import being read: its line and
-[*] -> [* | p:ptr:rax]
-inline :asm imp-col { lea rax, [rel l2s_vars + 0xad8] } ;      # column (bytes from 1), its target
-[*] -> [* | p:ptr:rax]
-inline :asm imp-ta { lea rax, [rel l2s_vars + 0xae0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm imp-tn { lea rax, [rel l2s_vars + 0xae8] } ;
+var imp-line                    # the import being read: its line and
+var imp-col                     # column (bytes from 1), its target
+var imp-ta
+var imp-tn
 
 # The file read before that is the one open.
 [* | fd:int] -> [* | file:File]
@@ -2198,56 +2190,31 @@ end
 # with the real handle then.  Nothing of this runs while no modifier is
 # defined.
 
-[*] -> [* | p:ptr:rax]
-inline :asm md-tab { lea rax, [rel l2s_vars + 0x4738] } ;      # the modifiers
-[*] -> [* | p:ptr:rax]
-inline :asm md-n { lea rax, [rel l2s_vars + 0x4740] } ;        # how many (none: the parser never looks)
-[*] -> [* | p:ptr:rax]
-inline :asm md-end-line { lea rax, [rel l2s_vars + 0x4748] } ;  # the line of the last definition's end (or of a modifier after it)
-[*] -> [* | p:ptr:rax]
-inline :asm md-end-file { lea rax, [rel l2s_vars + 0x4750] } ;  # and its file
-[*] -> [* | p:ptr:rax]
-inline :asm md-pend-n { lea rax, [rel l2s_vars + 0x4758] } ;    # the modifiers before the next definition
-[*] -> [* | p:ptr:rax]
-inline :asm md-pend { lea rax, [rel l2s_vars + 0x4760] } ;      # each (64 at most)
-[*] -> [* | p:ptr:rax]
-inline :asm md-q { lea rax, [rel l2s_vars + 0x4768] } ;         # the changes waiting for it (1024 at most)
-[*] -> [* | p:ptr:rax]
-inline :asm md-q-n { lea rax, [rel l2s_vars + 0x4770] } ;       # how many
-[*] -> [* | p:ptr:rax]
-inline :asm md-inl { lea rax, [rel l2s_vars + 0x4778] } ;       # inline asked for it: compiled as `inline word`
-[*] -> [* | p:ModUse:rax]
-inline :asm md-ctx { lea rax, [rel l2s_vars + 0x4780] } ;       # the modifier whose handler runs
-[*] -> [* | p:ptr:rax]
-inline :asm md-tags { lea rax, [rel l2s_vars + 0x47b0] } ;      # the definitions' tags
-[*] -> [* | p:ptr:rax]
-inline :asm md-tags-n { lea rax, [rel l2s_vars + 0x47b8] } ;    # how many
-[*] -> [* | p:ptr:rax]
-inline :asm md-tags-cap { lea rax, [rel l2s_vars + 0x47c0] } ;  # and room for how many
-[*] -> [* | p:ptr:rax]
-inline :asm md-bodies { lea rax, [rel l2s_vars + 0x47c8] } ;    # the bodies modifiers gave (md-max at most)
-[*] -> [* | p:ptr:rax]
-inline :asm md-bodies-n { lea rax, [rel l2s_vars + 0x47d0] } ;  # how many
-[*] -> [* | p:ptr:rax]
-inline :asm md-redef { lea rax, [rel l2s_vars + 0x47d8] } ;     # the definitions whose new bodies are read next (md-max at most)
-[*] -> [* | p:ptr:rax]
-inline :asm md-pend-h { lea rax, [rel l2s_vars + 0x47e0] } ;    # its address: the handle of the definition not read yet
-[*] -> [* | p:ptr:rax]
-inline :asm mu-err { lea rax, [rel l2s_vars + 0x47f0] } ;       # 1 when a must-use result dropped is an error (--check)
-[*] -> [* | p:ptr:rax]
-inline :asm pz-stk { lea rax, [rel l2s_vars + 0x47f8] } ;       # the cells pure folding runs a call on (4096)
-[*] -> [* | p:ptr:rax]
-inline :asm pz-sp { lea rax, [rel l2s_vars + 0x4800] } ;       # how many of them are used
-[*] -> [* | p:ptr:rax]
-inline :asm pz-steps { lea rax, [rel l2s_vars + 0x4808] } ;       # the ops pure folding may still run
-[*] -> [* | p:ptr:rax]
-inline :asm pz-depth { lea rax, [rel l2s_vars + 0x4810] } ;       # the calls it has nested
-[*] -> [* | p:ptr:rax]
-inline :asm pz-frm { lea rax, [rel l2s_vars + 0x4818] } ;       # the cells of the locals pure folding makes (8192)
-[*] -> [* | p:ptr:rax]
-inline :asm pz-fp { lea rax, [rel l2s_vars + 0x4820] } ;       # the index of the frame of its innermost locals
-[*] -> [* | p:ptr:rax]
-inline :asm pz-ftop { lea rax, [rel l2s_vars + 0x4828] } ;       # how many of the cells its frames use
+var md-tab                      # the modifiers
+var md-n                        # how many (none: the parser never looks)
+var md-end-line                 # the line of the last definition's end (or of a modifier after it)
+var md-end-file                 # and its file
+var md-pend-n                   # the modifiers before the next definition
+var md-pend                     # each (64 at most)
+var md-q                        # the changes waiting for it (1024 at most)
+var md-q-n                      # how many
+var md-inl                      # inline asked for it: compiled as `inline word`
+var md-ctx ModUse               # the modifier whose handler runs
+var md-tags                     # the definitions' tags
+var md-tags-n                   # how many
+var md-tags-cap                 # and room for how many
+var md-bodies                   # the bodies modifiers gave (md-max at most)
+var md-bodies-n                 # how many
+var md-redef                    # the definitions whose new bodies are read next (md-max at most)
+var md-pend-h                   # its address: the handle of the definition not read yet
+var mu-err                      # 1 when a must-use result dropped is an error (--check)
+var pz-stk                      # the cells pure folding runs a call on (4096)
+var pz-sp                       # how many of them are used
+var pz-steps                    # the ops pure folding may still run
+var pz-depth                    # the calls it has nested
+var pz-frm                      # the cells of the locals pure folding makes (8192)
+var pz-fp                       # the index of the frame of its innermost locals
+var pz-ftop                     # how many of the cells its frames use
 global bd-pend      # the Syntax bodies in ct-pend's text
 global bd-pend-n
 # the most bodies replaced
@@ -2255,8 +2222,7 @@ global bd-pend-n
 inline word md-max 16384 end
 global bd-read-a    # the text of them read last, from its start to its end
 global bd-read-e
-[*] -> [* | p:ptr:rax]
-inline :asm md-redef-n { lea rax, [rel l2s_vars + 0x47e8] } ;   # how many
+var md-redef-n                  # how many
 
 # The modifier of that name (0: none).
 [*, addr:ptr | n:int] -> [* | rec:Modifier]

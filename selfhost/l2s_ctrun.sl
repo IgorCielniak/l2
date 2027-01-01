@@ -725,16 +725,14 @@ end
 [*] -> [*]
 word b-remaining remaining-count cpush-int end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rem-rec { lea rax, [rel l2s_vars + 0x4ac0] } ;   # what remaining-count counted last (see rem-key)
+var rem-rec                     # what remaining-count counted last (see rem-key)
 
 [*] -> [* | int]
 inline word REM_STEP 256 end
 [*] -> [* | int]
 inline word REM_MAX 65536 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm line-rec { lea rax, [rel l2s_vars + 0x4ac8] } ;   # file-line-of's last answer: file, its text, the place, the line
+var line-rec                    # file-line-of's last answer: file, its text, the place, the line
 
 # The record is of the reader's text, read as it reads now (else it is made
 # so, with nothing counted).
@@ -826,34 +824,21 @@ end
 # ct-parser-set-pos [* | pos:any] -> [* | old-pos:any]: l2s moves to the input's
 # end (where ct-parser-inject puts text, compiled after the input) and back
 
-[*] -> [* | p:ptr:rax]
-inline :asm tail-quiet { lea rax, [rel l2s_vars + 0x9d0] } ;   # the definitions compile-time code registered
-                                        # are being compiled
+var tail-quiet                  # the definitions compile-time code registered
+                                # are being compiled
 
-[*] -> [* | p:ptr:rax]
-inline :asm popped-n { lea rax, [rel l2s_vars + 0x37f8] } ;   # the compiler's blocks ct-control-pop took off (above ctl-n)
-[*] -> [* | p:ptr:rax]
-inline :asm ctl-pend { lea rax, [rel l2s_vars + 0x3800] } ;   # 1 + the ending a block taken off met, for the block it is in (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm tw-split { lea rax, [rel l2s_vars + 0x3818] } ;   # the rewrite window's first token is a quotation's backtick
-[*] -> [* | p:ptr:rax]
-inline :asm tw-orig { lea rax, [rel l2s_vars + 0x3820] } ;   # (7 cells) the lexer after that quotation
-[*] -> [* | p:ptr:rax]
-inline :asm cl-map { lea rax, [rel l2s_vars + 0x3808] } ;   # the frame whose close ops end places (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm cl-i { lea rax, [rel l2s_vars + 0x3810] } ;   # the close op of it being placed
-[*] -> [* | p:ptr:rax]
-inline :asm fe-rg { lea rax, [rel l2s_vars + 0x3860] } ;   # the texts of frontends' tokens: start, end, unit (24 bytes each)
-[*] -> [* | p:ptr:rax]
-inline :asm fe-rgn { lea rax, [rel l2s_vars + 0x3868] } ;   # how many
-[*] -> [* | p:ptr:rax]
-inline :asm hk-chg { lea rax, [rel l2s_vars + 0x3870] } ;   # the rules change because the token hooks do (rw-hook-changed)
-[*] -> [* | p:ptr:rax]
-inline :asm bq-open { lea rax, [rel l2s_vars + 0x3878] } ;   # the token is an unclosed quotation's backtick, for the hooks
-[*] -> [* | p:ptr:rax]
-inline :asm bq-noalt { lea rax, [rel l2s_vars + 0x3880] } ;   # an unclosed quotation is the error (no hook took its backtick)
-[*] -> [* | p:ptr:rax]
-inline :asm ptr-reread { lea rax, [rel l2s_vars + 0x37e8] } ;   # an immediate word's address taken: read again as a runtime word
+var popped-n                    # the compiler's blocks ct-control-pop took off (above ctl-n)
+var ctl-pend                    # 1 + the ending a block taken off met, for the block it is in (0: none)
+var tw-split                    # the rewrite window's first token is a quotation's backtick
+var tw-orig 64                  # (7 cells) the lexer after that quotation
+var cl-map                      # the frame whose close ops end places (0: none)
+var cl-i                        # the close op of it being placed
+var fe-rg                       # the texts of frontends' tokens: start, end, unit (24 bytes each)
+var fe-rgn                      # how many
+var hk-chg                      # the rules change because the token hooks do (rw-hook-changed)
+var bq-open                     # the token is an unclosed quotation's backtick, for the hooks
+var bq-noalt                    # an unclosed quotation is the error (no hook took its backtick)
+var ptr-reread                  # an immediate word's address taken: read again as a runtime word
 
 # Text compiled after the input (see compile-tail).
 [*, addr:ptr | n:int] -> [*]
@@ -2127,9 +2112,8 @@ word cpush-rtstr
     let a n in a cpush-int n cpush-int end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ct-lsts { lea rax, [rel l2s_vars + 0x4530] } ;      # the list literals compile-time code has open: a block (their
-         # count, its room, then where each began on the stack), 0 before one
+var ct-lsts                     # the list literals compile-time code has open: a block (their
+                                # count, its room, then where each began on the stack), 0 before one
 
 # The operations from ip on, until a return; a list literal left open in
 # them (a ret in it) is closed by none after (each run's are its own).
@@ -2216,16 +2200,8 @@ end
 # takes it over, as a jmp_buf.
 # The block (TwBlock) is from hma.sl's heap.
 
-[*] -> [* | any]
-inline :asm tw-rec { lea rax, [rel l2s_vars + 0x4ae0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the block of the returns-twice word being called, or returning
-[*] -> [* | any]
-inline :asm tw-list { lea rax, [rel l2s_vars + 0x4ae8]
-    sub r12, 8
-    mov [r12], rax
-} ;
+var tw-rec                      # the block of the returns-twice word being called, or returning
+var tw-list
 
 # The operation that calls the word from compile-time code.
 [* | entry:Entry] -> [* | op:int]
@@ -2295,7 +2271,7 @@ returns-twice
     ret
 .again:
     mov [rdi + 24], r12
-    mov [rel l2s_vars + 0x4ae0], rdi
+    mov [rel v_tw_rec], rdi
     mov r13, [rdi + 56]
     mov rbp, [rdi + 64]
     mov rbx, [rdi + 72]
@@ -2837,12 +2813,10 @@ end
 # bss (and of the runtime: dstack, rstack, print_buf, persistent, ...) from
 # asm-data-base, where they keep their values from one call to the next.
 
-[*] -> [* | p:ptr:rax]
-inline :asm asm-code-base { mov rax, [rel l2s_vars + 0x3398] } ;
+table-at asm-code-base 0x34f800000 0x10000000
 [*] -> [* | int]
 inline word asm-code-size 0x10000000 end
-[*] -> [* | p:ptr:rax]
-inline :asm asm-data-base { mov rax, [rel l2s_vars + 0x33a0] } ;
+table-at asm-data-base 0x35f800000 0x40000000
 [*] -> [* | int]
 inline word asm-data-size 0x40000000 end
 
@@ -3854,8 +3828,7 @@ word asm-line
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm asm-need-tab { lea rax, [rel l2s_vars + 0x4378] } ;   # asm-need's results by body (1024 BodyFacts)
+var asm-need-tab                # asm-need's results by body (1024 BodyFacts)
 
 # The data stack cells the :asm word's body certainly reads: the deepest
 # [r12+k] of its straight-line start, for the check of a compile-time call;
@@ -3906,10 +3879,8 @@ word asm-plain-text
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm sym-gen { lea rax, [rel l2s_vars + 0x4380] } ;   # bumped by each sym-add
-[*] -> [* | p:StackSyms:rax]
-inline :asm stack-syms { lea rax, [rel l2s_vars + 0x4388] } ;   # rt-syms's
+var sym-gen                     # bumped by each sym-add
+var stack-syms StackSyms        # rt-syms's
 
 # The runtime's stacks' labels' places (kept while no label is placed).
 [*] -> [*, dstack:ptr, dstack_top:ptr | rstack_top:ptr]

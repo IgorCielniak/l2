@@ -12,15 +12,11 @@
 # built-in's from the compile-time reference.  Problems are warnings
 # ("warning: stack effect: word 'NAME' ...").
 
-[*] -> [* | p:ptr:rax]
-inline :asm fx-tab { mov rax, [rel l2s_vars + 0x3338] } ;       # of each definition (FxRec)
-[*] -> [* | p:ptr:rax]
-inline :asm fx-taint { mov rax, [rel l2s_vars + 0x3318] } ;     # the definitions followed: one taken from a
-                                        # comment or a busy one used (a cell each)
-[*] -> [* | p:ptr:rax]
-inline :asm fx-scr { mov rax, [rel l2s_vars + 0x3340] } ;       # each definition's work (to src-scr)
-[*] -> [* | p:ptr:rax]
-inline :asm fx-sp { lea rax, [rel l2s_vars + 0xb98] } ;        # the work's free memory
+table fx-tab 0x4000000          # of each definition (FxRec)
+table fx-taint 0x4000000        # the definitions followed: one taken from a
+                                # comment or a busy one used (a cell each)
+table fx-scr 0x4000000          # each definition's work (to src-scr)
+var fx-sp                       # the work's free memory
 global fx-big        # the same for a word fx-scr has no room for (a table that grows)
 global fx-bsp        # and its free memory
 
@@ -42,22 +38,14 @@ end
 [*] -> [*]
 word fx-room-reset fx-sp fx-scr ! fx-bsp fx-big @ ! end
 
-[*] -> [* | p:ptr:rax]
-inline :asm fx-td { lea rax, [rel l2s_vars + 0xba0] } ;        # the definitions followed (fx-taint)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-nofx { lea rax, [rel l2s_vars + 0xba8] } ;     # --no-stack-check, --fast-build
-[*] -> [* | p:ptr:rax]
-inline :asm fd-c { lea rax, [rel l2s_vars + 0xbb0] } ;         # a definition's effect: one above it, inputs and
-[*] -> [* | p:ptr:rax]
-inline :asm fd-hi { lea rax, [rel l2s_vars + 0xbb8] } ;        # outputs given, their counts, declared
-[*] -> [* | p:ptr:rax]
-inline :asm fd-ho { lea rax, [rel l2s_vars + 0xbc0] } ;        # (ct-def-set-effect)
-[*] -> [* | p:ptr:rax]
-inline :asm fd-in { lea rax, [rel l2s_vars + 0xbc8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fd-out { lea rax, [rel l2s_vars + 0xbd0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fd-x { lea rax, [rel l2s_vars + 0xbd8] } ;
+var fx-td                       # the definitions followed (fx-taint)
+var opt-nofx                    # --no-stack-check, --fast-build
+var fd-c                        # a definition's effect: one above it, inputs and
+var fd-hi                       # outputs given, their counts, declared
+var fd-ho                       # (ct-def-set-effect)
+var fd-in
+var fd-out
+var fd-x
 
 [* | entry:Entry] -> [* | rec:FxRec]
 word fx-rec entry-no FxRec.size * fx-tab + end
@@ -274,8 +262,7 @@ word fx-num
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm fx-line-buf { mov rax, [rel l2s_vars + 0x3320] } ;  # an :asm line, lowercase
+table fx-line-buf 0x4000000     # an :asm line, lowercase
 
 # The effect of an :asm body that only moves r12 by
 # constants on its one path (needs -1: an address not a constant offset of
@@ -1591,8 +1578,7 @@ word fx-analyse
     mz-report-all
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-eff { lea rax, [rel l2s_vars + 0x17b0] } ;      # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4)
+var opt-eff                     # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4)
 
 # A definition's name as its source writes it: a private name without the
 # file's prefix (FILE.sl:).
@@ -2266,5 +2252,4 @@ end
 # outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
 # ...", "[extern-type-check] warning: ...").
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-noext { lea rax, [rel l2s_vars + 0xc00] } ;    # --no-extern-type-check, --fast-build
+var opt-noext                   # --no-extern-type-check, --fast-build

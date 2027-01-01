@@ -8,18 +8,12 @@
 # objects ({"kind": "Token", ...}); a map with keys that are not all strings
 # is {"kind": "Map", "entries": [[k, v]...]}.
 
-[*] -> [* | p:ptr:rax]
-inline :asm evs-fd { lea rax, [rel l2s_vars + 0xc08] } ;       # the stream's descriptor (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm evs-fa { lea rax, [rel l2s_vars + 0xc10] } ;       # --events-filter's patterns (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm evs-fn { lea rax, [rel l2s_vars + 0xc18] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm evs-off { lea rax, [rel l2s_vars + 0xc20] } ;      # paused (ct-event-stream-set-enabled)
-[*] -> [* | p:ptr:rax]
-inline :asm evs-pa { lea rax, [rel l2s_vars + 0xc28] } ;       # --events-stream's path (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm noev-json { lea rax, [rel l2s_vars + 0xc30] } ;    # --no-events-json
+var evs-fd                      # the stream's descriptor (0: none)
+var evs-fa                      # --events-filter's patterns (0: none)
+var evs-fn
+var evs-off                     # paused (ct-event-stream-set-enabled)
+var evs-pa                      # --events-stream's path (0: none)
+var noev-json                   # --no-events-json
 
 # No one takes events (none on, or no subscription and no stream).
 [*] -> [* | bool]
@@ -28,33 +22,20 @@ word ev-quiet?
     nsubs @ 0 == evs-fd @ 0 == evs-off @ or and
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ev-jn { lea rax, [rel l2s_vars + 0x34b0] } ;       # the lists and maps ev-json is in,
-[*] -> [* | p:ptr:rax]
-inline :asm ev-jcyc { lea rax, [rel l2s_vars + 0x34b8] } ;     # whether one held itself, and
-[*] -> [* | p:ptr:rax]
-inline :asm ev-jstk { lea rax, [rel l2s_vars + 0x34c0] } ;     # their room (1024)
-[*] -> [* | p:ptr:rax]
-inline :asm evs-bypass { lea rax, [rel l2s_vars + 0x34c8] } ;  # a stream error dispatched: no events to the stream
+var ev-jn                       # the lists and maps ev-json is in,
+var ev-jcyc                     # whether one held itself, and
+var ev-jstk                     # their room (1024)
+var evs-bypass                  # a stream error dispatched: no events to the stream
 
-[*] -> [* | p:ptr:rax]
-inline :asm ct-tlim { lea rax, [rel l2s_vars + 0x34d0] } ;     # --ct-time-limit + 1 (0: the default),
-[*] -> [* | p:ptr:rax]
-inline :asm ct-mlim { lea rax, [rel l2s_vars + 0x34d8] } ;     # --ct-memory-limit + 1 (0: the default),
-[*] -> [* | p:ptr:rax]
-inline :asm ct-mend { lea rax, [rel l2s_vars + 0x34e0] } ;     # the end of the memory it allows (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm exp-budget { lea rax, [rel l2s_vars + 0x34e8] } ;  # --max-expansions (0: a million), and the
-[*] -> [* | p:ptr:rax]
-inline :asm exp-count { lea rax, [rel l2s_vars + 0x34f0] } ;   # macro expansions done
-[*] -> [* | p:ptr:rax]
-inline :asm prof-word { lea rax, [rel l2s_vars + 0x3508] } ;  # the word prof-entry runs at the limit
-[*] -> [* | p:ptr:rax]
-inline :asm ct-tticks { lea rax, [rel l2s_vars + 0x4708] } ;  # the ticks of compile-time code so far
-[*] -> [* | p:ptr:rax]
-inline :asm ct-tbase { lea rax, [rel l2s_vars + 0x4710] } ;  # ct-calls of the compile running (a nested one's above 0)
-[*] -> [* | p:ptr:rax]
-inline :asm ct-tmax { lea rax, [rel l2s_vars + 0x4718] } ;  # the limit's ticks
+var ct-tlim                     # --ct-time-limit + 1 (0: the default),
+var ct-mlim                     # --ct-memory-limit + 1 (0: the default),
+var ct-mend                     # the end of the memory it allows (0: none)
+var exp-budget                  # --max-expansions (0: a million), and the
+var exp-count                   # macro expansions done
+var prof-word                   # the word prof-entry runs at the limit
+var ct-tticks                   # the ticks of compile-time code so far
+var ct-tbase                    # ct-calls of the compile running (a nested one's above 0)
+var ct-tmax                     # the limit's ticks
 
 # The event goes to the stream.
 [*, addr:ptr | n:int] -> [* | bool]
@@ -437,14 +418,11 @@ end
 [* | n:int] -> [*, addr:ptr | n:int]
 word plural-s 1 != if "s" else "" end end
 
-[*] -> [* | p:ptr:rax]
-inline :asm vb { lea rax, [rel l2s_vars + 0x39e8] } ;        # -v's state (see "-v: what the passes and the emission did"; 0: none)
+var vb                          # -v's state (see "-v: what the passes and the emission did"; 0: none)
 
-[*] -> [* | p:ptr:rax]
-inline :asm vb-t0 { lea rax, [rel l2s_vars + 0x39f0] } ;        # when a tool -v times began (ns)
+var vb-t0                       # when a tool -v times began (ns)
 
-[*] -> [* | p:ptr:rax]
-inline :asm dg-hue { lea rax, [rel l2s_vars + 0x39f8] } ;        # the diagnostic being rendered is in colour (color-on? of stderr)
+var dg-hue                      # the diagnostic being rendered is in colour (color-on? of stderr)
 
 # -v's level (0 without -v).
 [*] -> [* | level:any]
@@ -606,20 +584,13 @@ word ct-call-sites-of
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm rc-optd { lea rax, [rel l2s_vars + 0x1f20] } ;     # the optimizer run ahead of the call-site checks
-[*] -> [* | p:ptr:rax]
-inline :asm rc-rsd { lea rax, [rel l2s_vars + 0x4470] } ;     # rc-rs-pre run ahead of fx-analyse
-[*] -> [* | p:ptr:rax]
-inline :asm rs-raw { lea rax, [rel l2s_vars + 0x4478] } ;     # rs-effect-of's paths as they are (not as effects say): rc-rs-pre
-[*] -> [* | p:ptr:rax]
-inline :asm ao-next { lea rax, [rel l2s_vars + 0x4480] } ;     # the definition written after the one ao-region takes, its label next
-[*] -> [* | p:ptr:rax]
-inline :asm ao-vlog { lea rax, [rel l2s_vars + 0x4488] } ;     # -v: what each region's passes rewrote (vb-ao-log)
-[*] -> [* | p:ptr:rax]
-inline :asm ao-vn { lea rax, [rel l2s_vars + 0x4490] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm ao-vcap { lea rax, [rel l2s_vars + 0x4498] } ;
+var rc-optd                     # the optimizer run ahead of the call-site checks
+var rc-rsd                      # rc-rs-pre run ahead of fx-analyse
+var rs-raw                      # rs-effect-of's paths as they are (not as effects say): rc-rs-pre
+var ao-next                     # the definition written after the one ao-region takes, its label next
+var ao-vlog                     # -v: what each region's passes rewrote (vb-ao-log)
+var ao-vn
+var ao-vcap
 # The ops of the definition the call-site checks read, those logged as it was
 # read (an optimization can take a call away, `0 +` leaving no `+` to
 # underflow, or merge calls into one the source does not have).
@@ -1055,8 +1026,7 @@ word refs-of
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-chkref { lea rax, [rel l2s_vars + 0xb60] } ;   # --check-references
+var opt-chkref                  # --check-references
 
 # A place lint-token goes on from.
 struct ReadFrom
@@ -1380,14 +1350,10 @@ word dg-fixes
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm fx-ca { lea rax, [rel l2s_vars + 0xaf0] } ;        # the diagnostic dg-fixes gives the fixes
-[*] -> [* | p:ptr:rax]
-inline :asm fx-cn { lea rax, [rel l2s_vars + 0xaf8] } ;        # of: its code and message
-[*] -> [* | p:ptr:rax]
-inline :asm fx-ma { lea rax, [rel l2s_vars + 0xb00] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fx-mn { lea rax, [rel l2s_vars + 0xb08] } ;
+var fx-ca                       # the diagnostic dg-fixes gives the fixes
+var fx-cn                       # of: its code and message
+var fx-ma
+var fx-mn
 
 # Where a new import goes in the file: after the last of those it begins
 # with, else before the first line that is no comment.
@@ -1472,10 +1438,8 @@ word idiom-fix
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm fx-n { lea rax, [rel l2s_vars + 0xa58] } ;         # the bytes of the fixes
-[*] -> [* | p:ptr:rax]
-inline :asm fx-buf { mov rax, [rel l2s_vars + 0x3328] } ;       # the fixes
+var fx-n                        # the bytes of the fixes
+table fx-buf 0x4000000          # the fixes
 
 # dg-render's diagnostic
 # as a record: a JSON line in dg-buf (json), or a SARIF result kept for the
@@ -1649,8 +1613,7 @@ word notice-record-at
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm chk-errs { lea rax, [rel l2s_vars + 0x4238] } ;      # the checkers' warnings --Werror made errors (the compile fails)
+var chk-errs                    # the checkers' warnings --Werror made errors (the compile fails)
 
 # A checker's warning ("warning: ..." or "[stack-check] warning: ...", a
 # newline after) at a place (line 0: none): an error under --Werror, a record
@@ -1925,13 +1888,10 @@ word frame-name
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm ct-reading { lea rax, [rel l2s_vars + 0xe70] } ;    # the record of the definition read now
-[*] -> [* | p:ptr:rax]
-inline :asm ct-cur-rec { lea rax, [rel l2s_vars + 0xe78] } ;    # the record compile-time code is compiled of
-[*] -> [* | p:ptr:rax]
-inline :asm nt-pre { lea rax, [rel l2s_vars + 0xe68] } ;        # the notes kept before the code's and
-                                         # the compile-time stack's
+var ct-reading                  # the record of the definition read now
+var ct-cur-rec                  # the record compile-time code is compiled of
+var nt-pre                      # the notes kept before the code's and
+                                # the compile-time stack's
 
 # The notes given set aside (k bytes of them), but those of nt-pre.
 [*] -> [* | k:int]
@@ -2036,8 +1996,7 @@ word ct-code?
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm dg-pemit { lea rax, [rel l2s_vars + 0x3518] } ;    # the definition an error found while it is read is told of
+var dg-pemit                    # the definition an error found while it is read is told of
 #        "while emitting" (0: none; this error's only)
 
 # The parser's notes: the definition and the macro being read, the block
@@ -2287,8 +2246,7 @@ word dg-split
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pend-on { lea rax, [rel l2s_vars + 0x44d8] } ;     # pend-make's report (1: being made)
+var pend-on                     # pend-make's report (1: being made)
 # The note of a chain of recovery attempts that reached its limit, once.
 [*] -> [*]
 word retry-note

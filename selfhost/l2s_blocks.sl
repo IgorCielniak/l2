@@ -13,20 +13,13 @@ word put-label
     rc-sfx @ 0 > if "__inl" put rc-sfx @ 1 - put-dec end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm if-pend { lea rax, [rel l2s_vars + 0x2350] } ;    # the elif chains' if ends not placed (PendingIf),
-[*] -> [* | p:ptr:rax]
-inline :asm if-pendn { lea rax, [rel l2s_vars + 0x2358] } ;   # how many, and the room
-[*] -> [* | p:ptr:rax]
-inline :asm if-pendcap { lea rax, [rel l2s_vars + 0x2360] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm c-cbs { lea rax, [rel l2s_vars + 0x2368] } ;    # the program declares a callback
-[*] -> [* | p:ptr:rax]
-inline :asm flt-tab { lea rax, [rel l2s_vars + 0x2370] } ;  # the float literals of a plain build's code (their bits, flt_N
-[*] -> [* | p:ptr:rax]
-inline :asm flt-n { lea rax, [rel l2s_vars + 0x2378] } ;    # in the data), how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm flt-cap { lea rax, [rel l2s_vars + 0x2380] } ;
+var if-pend                     # the elif chains' if ends not placed (PendingIf),
+var if-pendn                    # how many, and the room
+var if-pendcap
+var c-cbs                       # the program declares a callback
+var flt-tab                     # the float literals of a plain build's code (their bits, flt_N
+var flt-n                       # in the data), how many, the room
+var flt-cap
 
 # ---- Loop indexes -----------------------------------------------------------
 #
@@ -49,74 +42,40 @@ inline :asm flt-cap { lea rax, [rel l2s_vars + 0x2380] } ;
 # named range (`lo hi range NAME in`, see arr.sl) pushes hi with >r before
 # its loop (__for_kept): its index is that cell less the counter.
 
-[*] -> [* | p:ptr:rax]
-inline :asm li-stk { lea rax, [rel l2s_vars + 0x45c0] } ;    # the open for loops (Loop), how many, the room
-[*] -> [* | p:ptr:rax]
-inline :asm li-n { lea rax, [rel l2s_vars + 0x45c8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-cap { lea rax, [rel l2s_vars + 0x45d0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-floor { lea rax, [rel l2s_vars + 0x45d8] } ;  # the first record the body being read sees (a definition's, an inline word's copy's)
-[*] -> [* | p:ptr:rax]
-inline :asm li-dflr { lea rax, [rel l2s_vars + 0x45e0] } ;   # the definition's first record
-[*] -> [* | p:ptr:rax]
-inline :asm li-rd { lea rax, [rel l2s_vars + 0x45e8] } ;     # the return stack's depth in cells, as the parse follows it in a loop
-[*] -> [* | p:ptr:rax]
-inline :asm li-unk { lea rax, [rel l2s_vars + 0x45f0] } ;    # how many times the depth was lost (see li-lost)
-[*] -> [* | p:ptr:rax]
-inline :asm li-dead { lea rax, [rel l2s_vars + 0x45f8] } ;   # no way reaches the code being read (after a ret, a jump, ...)
-[*] -> [* | p:ptr:rax]
-inline :asm li-used { lea rax, [rel l2s_vars + 0x4600] } ;   # the definition reads a loop's index
-[*] -> [* | p:ptr:rax]
-inline :asm li-marks { lea rax, [rel l2s_vars + 0x4608] } ;  # a byte for each label: its loop keeps N beside its counter; the room
-[*] -> [* | p:ptr:rax]
-inline :asm li-mcap { lea rax, [rel l2s_vars + 0x4610] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-rfx { lea rax, [rel l2s_vars + 0x4618] } ;    # each word's effect on the return stack (RstackMove, by entry), the room
-[*] -> [* | p:ptr:rax]
-inline :asm li-rcap { lea rax, [rel l2s_vars + 0x4620] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-uname { lea rax, [rel l2s_vars + 0x4628] } ;  # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
-[*] -> [* | p:ptr:rax]
-inline :asm li-ulen { lea rax, [rel l2s_vars + 0x4630] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-uline { lea rax, [rel l2s_vars + 0x4638] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-ukind { lea rax, [rel l2s_vars + 0x4640] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-labs { lea rax, [rel l2s_vars + 0x4648] } ;   # the labels ways go to (LoopLabel), how many, the room, the definition's first
-[*] -> [* | p:ptr:rax]
-inline :asm li-nlab { lea rax, [rel l2s_vars + 0x4650] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-lcap { lea rax, [rel l2s_vars + 0x4658] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-lflr { lea rax, [rel l2s_vars + 0x4660] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-wst { lea rax, [rel l2s_vars + 0x4668] } ;    # the depth before each let frame open (by its depth), the room
-[*] -> [* | p:ptr:rax]
-inline :asm li-wcap { lea rax, [rel l2s_vars + 0x4670] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-lit-tc { lea rax, [rel l2s_vars + 0x4678] } ; # the token count at the last integer literal compiled (loop-index takes it back)
-[*] -> [* | p:ptr:rax]
-inline :asm li-sv { lea rax, [rel l2s_vars + 0x4680] } ;     # the states of the definitions others are read inside (LoopState), how many
-[*] -> [* | p:ptr:rax]
-inline :asm li-svn { lea rax, [rel l2s_vars + 0x4688] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm li-kept { lea rax, [rel l2s_vars + 0x4690] } ;   # the next for loop's index is its counter's distance to the cell over it (__for_kept)
-[*] -> [* | p:ptr:rax]
-inline :asm cli-stk { lea rax, [rel l2s_vars + 0x4698] } ;   # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
-[*] -> [* | p:ptr:rax]
-inline :asm cli-n { lea rax, [rel l2s_vars + 0x46a0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cli-cap { lea rax, [rel l2s_vars + 0x46a8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cli-floor { lea rax, [rel l2s_vars + 0x46b0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cli-lit-at { lea rax, [rel l2s_vars + 0x46b8] } ; # cg-n after compile-time code's last integer literal, and the token count there
-[*] -> [* | p:ptr:rax]
-inline :asm cli-lit-tc { lea rax, [rel l2s_vars + 0x46c0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm cli-kept { lea rax, [rel l2s_vars + 0x46c8] } ;  # compile-time code's next for loop is kept (__for_kept)
+var li-stk                      # the open for loops (Loop), how many, the room
+var li-n
+var li-cap
+var li-floor                    # the first record the body being read sees (a definition's, an inline word's copy's)
+var li-dflr                     # the definition's first record
+var li-rd                       # the return stack's depth in cells, as the parse follows it in a loop
+var li-unk                      # how many times the depth was lost (see li-lost)
+var li-dead                     # no way reaches the code being read (after a ret, a jump, ...)
+var li-used                     # the definition reads a loop's index
+var li-marks                    # a byte for each label: its loop keeps N beside its counter; the room
+var li-mcap
+var li-rfx                      # each word's effect on the return stack (RstackMove, by entry), the room
+var li-rcap
+var li-uname                    # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
+var li-ulen
+var li-uline
+var li-ukind
+var li-labs                     # the labels ways go to (LoopLabel), how many, the room, the definition's first
+var li-nlab
+var li-lcap
+var li-lflr
+var li-wst                      # the depth before each let frame open (by its depth), the room
+var li-wcap
+var li-lit-tc                   # the token count at the last integer literal compiled (loop-index takes it back)
+var li-sv                       # the states of the definitions others are read inside (LoopState), how many
+var li-svn
+var li-kept                     # the next for loop's index is its counter's distance to the cell over it (__for_kept)
+var cli-stk                     # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
+var cli-n
+var cli-cap
+var cli-floor
+var cli-lit-at                  # cg-n after compile-time code's last integer literal, and the token count there
+var cli-lit-tc
+var cli-kept                    # compile-time code's next for loop is kept (__for_kept)
 
 # The open for loop i.
 [* | i:int] -> [* | r:Loop]
@@ -940,8 +899,7 @@ end
 [* | n:int] -> [*]
 word dfr-lit dup 1 swap 0 lg-op push-value end
 
-[*] -> [* | p:ptr:rax]
-inline :asm gs-st { lea rax, [rel l2s_vars + 0x4af8] } ;    # 1: a program may use GS from its start, 2: code does
+var gs-st                       # 1: a program may use GS from its start, 2: code does
 
 # The code being written may find the thread's block through GS with no
 # test: the program is built by the command line into an executable of its
@@ -2956,9 +2914,8 @@ word local-reserved?
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm wtop-use { lea rax, [rel l2s_vars + 0xf80] } ;     # 1: the restore point is
-                                        # a struct's `word` at its name
+var wtop-use                    # 1: the restore point is
+                                # a struct's `word` at its name
 
 # A let's frame entered: its cells from the stack, the last from the top.
 [* | cells:int] -> [*]
@@ -3680,8 +3637,7 @@ end
 # order (top-list, top-cnt), for the eval to call once the text is read
 # (2: the REPL's, whose imported files are read as files; 3: a program's,
 # whose compile-time code asked for it, b-top-code)
-[*] -> [* | p:ptr:rax]
-inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810] } ;
+var top-eval
 
 # The top-level code read here is made run words (top-eval's text: the
 # REPL's own, not the files it imports).
@@ -3689,23 +3645,16 @@ inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810] } ;
 word top-code?
     top-eval @ dup 2 == if drop file @ File.path@ u8@ '<' == end
 end
-[*] -> [* | p:ptr:rax]
-inline :asm top-ctl { lea rax, [rel l2s_vars + 0x2818] } ;       # the control depth a run word's body is read at (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm top-n { lea rax, [rel l2s_vars + 0x2820] } ;         # the run words made so far
-[*] -> [* | p:ptr:rax]
-inline :asm top-list { lea rax, [rel l2s_vars + 0x2828] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm top-cnt { lea rax, [rel l2s_vars + 0x2830] } ;
+var top-ctl                     # the control depth a run word's body is read at (0: none)
+var top-n                       # the run words made so far
+var top-list
+var top-cnt
 
-[*] -> [* | p:ptr:rax]
-inline :asm opt-rtx { lea rax, [rel l2s_vars + 0x2900] } ;       # --extern-runtime
+var opt-rtx                     # --extern-runtime
 
-[*] -> [* | p:ptr:rax]
-inline :asm sandbox { lea rax, [rel l2s_vars + 0x2838] } ;       # a sandboxed eval (l2_ctx_set_sandbox)
+var sandbox                     # a sandboxed eval (l2_ctx_set_sandbox)
 
-[*] -> [* | p:ptr:rax]
-inline :asm raw-bq { lea rax, [rel l2s_vars + 0x2908] } ;       # a backtick read as a token of its own (ct-parser-consume)
+var raw-bq                      # a backtick read as a token of its own (ct-parser-consume)
 
 # In a sandboxed eval, what is refused (unless the
 # stdlib's own text has it): an error that ends the eval.
@@ -3759,8 +3708,7 @@ word effect-ahead?
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm top-line { lea rax, [rel l2s_vars + 0x4b88] } ;      # the line a run word began on
+var top-line                    # the line a run word began on
 
 # `type NAME BASE` starts here: a program's own word of that name stays one.
 # (`kind`, its name of before, is told of by compile-kind.)
@@ -3983,10 +3931,8 @@ word put-list-end
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm bl-buf { lea rax, [rel l2s_vars + 0x2390] } ;     # a { } list's values read, and the room
-[*] -> [* | p:ptr:rax]
-inline :asm bl-cap { lea rax, [rel l2s_vars + 0x2398] } ;
+var bl-buf                      # a { } list's values read, and the room
+var bl-cap
 
 # A { } list's value i kept.
 [*, value:int | i:int] -> [*]
@@ -4145,8 +4091,7 @@ end
 # ssa-match-begin) each match keeps a MatchNote, named by an op of kind 24
 # before its code.
 
-[*] -> [* | p:ptr:rax]
-inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0] } ;      # the record of the match whose tests are read (0: none kept)
+var mn-cur                      # the record of the match whose tests are read (0: none kept)
 
 # A match's record begun (0: none is kept): with -O3's SSA form its op
 # is made; in a plain build it is for the jump table alone (see

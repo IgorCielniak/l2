@@ -127,20 +127,13 @@ word rec-progress
     dup "limit" 0 rec-chain-limit @ map-sput
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pl-f { lea rax, [rel l2s_vars + 0xc68] } ;         # the place of the error reported last:
-[*] -> [* | p:ptr:rax]
-inline :asm pl-pa { lea rax, [rel l2s_vars + 0xc70] } ;        # its file, the path given instead
-[*] -> [* | p:ptr:rax]
-inline :asm pl-pn { lea rax, [rel l2s_vars + 0xc78] } ;        # (0: none), its line, column and
-[*] -> [* | p:ptr:rax]
-inline :asm pl-line { lea rax, [rel l2s_vars + 0xc80] } ;      # length
-[*] -> [* | p:ptr:rax]
-inline :asm pl-col { lea rax, [rel l2s_vars + 0xc88] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pl-len { lea rax, [rel l2s_vars + 0xc90] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm pl-at { lea rax, [rel l2s_vars + 0xf58] } ;        # the place given by compile-time code
+var pl-f                        # the place of the error reported last:
+var pl-pa                       # its file, the path given instead
+var pl-pn                       # (0: none), its line, column and
+var pl-line                     # length
+var pl-col
+var pl-len
+var pl-at                       # the place given by compile-time code
 
 # The decimal digits' value.
 [*, addr:ptr | n:int] -> [* | value:int]
@@ -269,10 +262,8 @@ word diag-make
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm pend-da { lea rax, [rel l2s_vars + 0x9f0] } ;      # the name an unknown word's report suggests
-[*] -> [* | p:ptr:rax]
-inline :asm pend-dn { lea rax, [rel l2s_vars + 0x9f8] } ;      # one for (text, length; 0: none)
+var pend-da                     # the name an unknown word's report suggests
+var pend-dn                     # one for (text, length; 0: none)
 
 # The error being dispatched, as it is printed if a handler
 # fails (pend-buf).  The notes and helps given stay for its own report.
@@ -1961,28 +1952,17 @@ end
 # token's chain is its template's, then the frames of the text it was read
 # in (outermost first).
 
-[*] -> [* | p:ptr:rax]
-inline :asm xr-tab { lea rax, [rel l2s_vars + 0x1ea0] } ;    # the regions (by 4096)
-[*] -> [* | p:ptr:rax]
-inline :asm xr-n { lea rax, [rel l2s_vars + 0x1ea8] } ;    # how many (numbered from 1)
-[*] -> [* | p:ptr:rax]
-inline :asm xr-ct { lea rax, [rel l2s_vars + 0x1eb0] } ;    # a macro about to run: its entry and the token that
-[*] -> [* | p:ptr:rax]
-inline :asm xr-ta { lea rax, [rel l2s_vars + 0x1eb8] } ;    # called it
-[*] -> [* | p:ptr:rax]
-inline :asm xr-tn { lea rax, [rel l2s_vars + 0x1ec0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm hk-name { lea rax, [rel l2s_vars + 0x1ec8] } ;    # a token hook running (its name; 0: none) and its token
-[*] -> [* | p:ptr:rax]
-inline :asm hk-ta { lea rax, [rel l2s_vars + 0x1ed0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm hk-tn { lea rax, [rel l2s_vars + 0x1ed8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm xr-pend { lea rax, [rel l2s_vars + 0x1ee0] } ;    # the macro whose output ct-flush reads next (0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm xp-tab { lea rax, [rel l2s_vars + 0x1ee8] } ;    # the outputs of macros a running macro's body ran, by their
-[*] -> [* | p:ptr:rax]
-inline :asm xp-n { lea rax, [rel l2s_vars + 0x1ef0] } ;    # places in the text emitted (MacroOutput)
+var xr-tab                      # the regions (by 4096)
+var xr-n                        # how many (numbered from 1)
+var xr-ct                       # a macro about to run: its entry and the token that
+var xr-ta                       # called it
+var xr-tn
+var hk-name                     # a token hook running (its name; 0: none) and its token
+var hk-ta
+var hk-tn
+var xr-pend                     # the macro whose output ct-flush reads next (0: none)
+var xp-tab                      # the outputs of macros a running macro's body ran, by their
+var xp-n                        # places in the text emitted (MacroOutput)
 
 # The n-th region.
 [* | n:int] -> [* | region:Region]

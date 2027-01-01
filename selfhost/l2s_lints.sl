@@ -7,87 +7,54 @@
 # they compile.  The table of definitions (lw-rec) holds a Def of each
 # dictionary entry.
 
-[*] -> [* | p:ptr:rax]
-inline :asm lint-on { lea rax, [rel l2s_vars + 0xa60] } ;      # the lints on, a bit each (lint-bit)
-[*] -> [* | p:ptr:rax]
-inline :asm opt-werror { lea rax, [rel l2s_vars + 0xa68] } ;   # --Werror
-[*] -> [* | p:ptr:rax]
-inline :asm lg-n { lea rax, [rel l2s_vars + 0xa70] } ;         # the log's bytes
-[*] -> [* | p:ptr:rax]
-inline :asm lg-mute { lea rax, [rel l2s_vars + 0xa78] } ;      # > 0: a body copied (a const's, an inline word's)
-[*] -> [* | p:ptr:rax]
-inline :asm lg-on { lea rax, [rel l2s_vars + 0xa80] } ;        # a definition of the program's is logged
-[*] -> [* | p:ptr:rax]
-inline :asm fx-ok { lea rax, [rel l2s_vars + 0xa88] } ;        # an effect was read (fx-read): the outputs'
-[*] -> [* | p:ptr:rax]
-inline :asm fx-out { lea rax, [rel l2s_vars + 0xa90] } ;       # count (-1: varying), the tags of the inputs' top
-[*] -> [* | p:ptr:rax]
-inline :asm fx-in { lea rax, [rel l2s_vars + 0xbe0] } ;        # (the inputs' count)
-[*] -> [* | p:ptr:rax]
-inline :asm fx-ina { lea rax, [rel l2s_vars + 0xa98] } ;       # and of the outputs' (address, length; 0 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm fx-inn { lea rax, [rel l2s_vars + 0xaa0] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fx-outa { lea rax, [rel l2s_vars + 0xaa8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm fx-outn { lea rax, [rel l2s_vars + 0xab0] } ;
+var lint-on                     # the lints on, a bit each (lint-bit)
+var opt-werror                  # --Werror
+var lg-n                        # the log's bytes
+var lg-mute                     # > 0: a body copied (a const's, an inline word's)
+var lg-on                       # a definition of the program's is logged
+var fx-ok                       # an effect was read (fx-read): the outputs'
+var fx-out                      # count (-1: varying), the tags of the inputs' top
+var fx-in                       # (the inputs' count)
+var fx-ina                      # and of the outputs' (address, length; 0 0: none)
+var fx-inn
+var fx-outa
+var fx-outn
 # The built-in syscall's entry.
-[*] -> [* | p:ptr:rax]
-inline :asm syscall-entry { lea rax, [rel l2s_vars + 0x4000] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm warn-redef { lea rax, [rel l2s_vars + 0xab8] } ;   # -W redefine (-W all, --lint)
-[*] -> [* | p:ptr:rax]
-inline :asm nedges { lea rax, [rel l2s_vars + 0xac0] } ;       # the imports (edges)
-[*] -> [* | p:ptr:rax]
-inline :asm lw-tab { mov rax, [rel l2s_vars + 0x3330] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm own-c { mov rax, [rel l2s_vars + 0x32d0] } ;        # of each file: 0 not known, 1 the stdlib's, 2 the program's
-[*] -> [* | p:ptr:rax]
-inline :asm edges { mov rax, [rel l2s_vars + 0x32d8] } ;        # (ImportEdge)
-[*] -> [* | p:ptr:rax]
-inline :asm lg-buf { mov rax, [rel l2s_vars + 0x32a8] } ;      # (a mapping of its own, lg-log-init: the match guards' ops in the
-         # first 8 MiB, lg-guards, then the definitions'; its slot's 256 MiB
-         # in the region when that cannot be mapped)
-[*] -> [* | p:ptr:rax]
-inline :asm lg-buf-cell { lea rax, [rel l2s_vars + 0x32a8] } ;
+var syscall-entry
+var warn-redef                  # -W redefine (-W all, --lint)
+var nedges                      # the imports (edges)
+table lw-tab 0x4000000
+table own-c 0x4000000           # of each file: 0 not known, 1 the stdlib's, 2 the program's
+table edges 0x4000000           # (ImportEdge)
+table lg-buf 0x10000000         # (a mapping of its own, lg-log-init: the match guards' ops in the
+                                # first 8 MiB, lg-guards, then the definitions'; its slot's 256 MiB
+                                # in the region when that cannot be mapped)
+var lg-buf-cell
 # (the guard page at the end of the log's own mapping: 0 without one)
-[*] -> [* | p:ptr:rax]
-inline :asm lg-guard-page { lea rax, [rel l2s_vars + 0x45b8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm lg-pend { mov rax, [rel l2s_vars + 0x3310] } ;      # labels not logged: the next one logged is theirs
-[*] -> [* | p:ptr:rax]
-inline :asm lg-npend { lea rax, [rel l2s_vars + 0xb68] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm lg-start { lea rax, [rel l2s_vars + 0xb70] } ;     # where the definition's ops begin
-[*] -> [* | p:ptr:rax]
-inline :asm lg-gn { lea rax, [rel l2s_vars + 0xbe8] } ;        # the guards' ops: from 24 MiB into the log
+var lg-guard-page
+table lg-pend 0x4000000         # labels not logged: the next one logged is theirs
+var lg-npend
+var lg-start                    # where the definition's ops begin
+var lg-gn                       # the guards' ops: from 24 MiB into the log
 # (set once an op did not fit in the log: a definition whose ops are
 # not all there is no logged one, and the stack effect check reads its
 # comment, as of one not logged)
-[*] -> [* | p:ptr:rax]
-inline :asm lg-full { lea rax, [rel l2s_vars + 0x45a8] } ;
+var lg-full
 # (the refs a definition had when it first used a compile-only word: the
 # ones before it stay when the definition becomes compile-only: the program
 # meets them first)
-[*] -> [* | p:ptr:rax]
-inline :asm taint-nrefs { lea rax, [rel l2s_vars + 0x45b0] } ;
+var taint-nrefs
 # (the record of the immediate word running (see emit-rec): the inputs
 # pushed while it runs, the text it emits, have it)
-[*] -> [* | p:ptr:rax]
-inline :asm emit-src { lea rax, [rel l2s_vars + 0x46f8] } ;
+var emit-src
 # (the record of the immediate word that emitted the first compile-only
 # word a definition used, 0: none)
-[*] -> [* | p:ptr:rax]
-inline :asm taint-via { lea rax, [rel l2s_vars + 0x46f0] } ;
+var taint-via
 # (-W no-implicit-compile-only given: the warning, on by default, off)
-[*] -> [* | p:ptr:rax]
-inline :asm ico-off { lea rax, [rel l2s_vars + 0x46e8] } ;
-[*] -> [* | p:ptr:rax]
-inline :asm lg-lim { lea rax, [rel l2s_vars + 0xbf0] } ;       # where the ops being logged must end
-[*] -> [* | p:ptr:rax]
-inline :asm lg-mt { mov rax, [rel l2s_vars + 0x3308] } ;        # matches: the cells tested, the first and last
-[*] -> [* | p:ptr:rax]
-inline :asm lg-mtn { lea rax, [rel l2s_vars + 0xbf8] } ;       # guard (each: the next, its ops' start and end)
+var ico-off
+var lg-lim                      # where the ops being logged must end
+table lg-mt 0x4000000           # matches: the cells tested, the first and last
+var lg-mtn                      # guard (each: the next, its ops' start and end)
 
 # The bit of a lint of l2s's own (0: it is none).
 [*, addr:ptr | n:int] -> [* | bit:int]
@@ -1109,8 +1076,7 @@ word lint-at-op
     end
 end
 
-[*] -> [* | p:ptr:rax]
-inline :asm lint-s { lea rax, [rel l2s_vars + 0xac8] } ;       # where the message being made starts in ct-tb
+var lint-s                      # where the message being made starts in ct-tb
 
 # The name of a compile-time built-in that does not return, one the
 # compile-time reference documents as aborting or raising.

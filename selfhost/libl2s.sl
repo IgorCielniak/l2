@@ -2917,6 +2917,9 @@ word ctx-restore
             l2s-globals l2s-globals-size 0 memset_bytes
             h_state HEAP_STATE 0 memset_bytes
             h_state HEAP_STATIC + 1 !
+            # (no large mapping for its heap, as try_alloc makes one: given back in pieces, it has
+            # gaps that another thread's memory may be in by the time the context goes)
+            1 heap-end!
         end
     end
 end

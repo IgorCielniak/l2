@@ -17,6 +17,7 @@ import dyn_arr.sl
 import fmt.sl
 import intern.sl
 import str.sl
+import lang/fill.sl
 import lang/short_circuit.sl
 
 const DEFAULT_TOP 10
@@ -24,19 +25,13 @@ const DEFAULT_TOP 10
 # The words seen so far and how often each came.
 struct Freq
     field words ptr         # an intern table: each word has a number, from 0
-    field counts ptr        # a dyn_arr: how often the word of that number came
+    field counts List(int)  # how often the word of that number came
     field total int         # all words, repeats included
 end
 
 [*] -> [* | f:Freq]
 word freq_new
-    Freq.size halloc
-    let f:Freq in
-        intern_new f.words!
-        8 da_new f.counts!
-        0 f.total!
-        f
-    end
+    Freq.size halloc Freq{ words: intern_new  counts: 8 da_new  total: 0 }
 end
 
 [* | f:Freq] -> [*]
@@ -53,7 +48,7 @@ end
 word word_byte? dup is_alpha? swap '\'' == or end
 
 # Where the word ends that begins at AT: AT itself when no letter is there.
-[*, line:ptr, len:int | at:int] -> [* | stop:int]
+[*, line:str | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
@@ -63,7 +58,7 @@ word word_end
 end
 
 # The word came once more, in whatever case.
-[*, f:Freq, name:ptr | len:int] -> [*]
+[*, f:Freq | name:str] -> [*]
 word count_word
     to_lower
     let f:Freq name:str in
@@ -78,7 +73,7 @@ word count_word
 end
 
 # Counts each word of the line.
-[*, f:Freq, line:ptr | len:int] -> [*]
+[*, f:Freq | line:str] -> [*]
 word count_line
     0
     let f:Freq line:str at in

@@ -33,6 +33,7 @@ paths are not found.
 
 ```l2 start
 import stdlib.sl
+import lang/fill.sl
 import web/client.sl
 import str.sl
 import strbuf.sl
@@ -49,12 +50,7 @@ end
 [*] -> [* | s:Server]
 word server_new
     Server.size halloc
-    let s:Server in
-        REQ_CAP http_request_new s.request!
-        64 strbuf_new s.text!
-        0 s.served! 1 s.running!
-        s
-    end
+    Server{ request: REQ_CAP http_request_new  text: 64 strbuf_new  served: 0  running: 1 }
 end
 
 [* | s:Server] -> [*]

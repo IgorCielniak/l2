@@ -47,11 +47,11 @@ word board_new WIDTH HEIGHT * dup alloc tuck swap memzero end
 [* | board:ptr] -> [*]
 word board_free WIDTH HEIGHT * free end
 
-[*, int | y:int] -> [* | bool]
+[*, x:int | y:int] -> [* | bool]
 word on_board? 2drop 1 end
 
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
-[*, board:ptr, int | y:int] -> [* | alive:int]
+[*, board:ptr, x:int | y:int] -> [* | alive:int]
 word cell
     let board x y in
         0
@@ -59,7 +59,7 @@ word cell
 end
 
 # Beyond the edge it does nothing.
-[*, board:ptr, int, y:int | alive:int] -> [*]
+[*, board:ptr, x:int, y:int | alive:int] -> [*]
 word set_cell
     let board x y alive in
     end
@@ -113,7 +113,7 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-[*, int | y:int] -> [* | bool]
+[*, x:int | y:int] -> [* | bool]
 word on_board?
     let x y in
         x 0 >= x WIDTH < and y 0 >= y HEIGHT < and and
@@ -121,7 +121,7 @@ word on_board?
 end
 
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
-[*, board:ptr, int | y:int] -> [* | alive:int]
+[*, board:ptr, x:int | y:int] -> [* | alive:int]
 word cell
     let board x y in
         x y on_board? if board y WIDTH * + x + u8@ else 0 end
@@ -129,7 +129,7 @@ word cell
 end
 
 # Beyond the edge it does nothing.
-[*, board:ptr, int, y:int | alive:int] -> [*]
+[*, board:ptr, x:int, y:int | alive:int] -> [*]
 word set_cell
     let board x y alive in
         x y on_board? if board y WIDTH * + x + alive u8! end
@@ -155,7 +155,7 @@ itself does not count.
 
 ```l2 start
 # How many of the eight cells around it live.
-[*, board:ptr, int | y:int] -> [* | n:int]
+[*, board:ptr, x:int | y:int] -> [* | n:int]
 word neighbours
     0
     let board x y n in
@@ -200,7 +200,7 @@ end
 
 ```l2 solution
 # How many of the eight cells around it live.
-[*, board:ptr, int | y:int] -> [* | n:int]
+[*, board:ptr, x:int | y:int] -> [* | n:int]
 word neighbours
     0
     let board x y n in
@@ -329,7 +329,7 @@ makes a cell live, any other character makes it dead, and a space begins the nex
 ```l2 start
 # Draws the shape with its upper left corner at x y: `#` is a living cell, a
 # space begins the next row.
-[*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
+[*, board:ptr, x:int, y:int | shape:str] -> [*]
 word seed
     let board x y shape:str in
         x
@@ -382,7 +382,7 @@ end
 ```l2 solution
 # Draws the shape with its upper left corner at x y: `#` is a living cell, a
 # space begins the next row.
-[*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
+[*, board:ptr, x:int, y:int | shape:str] -> [*]
 word seed
     let board x y shape:str in
         x

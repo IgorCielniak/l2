@@ -25,6 +25,7 @@ import stdlib.sl
 import bufio.sl
 import hashmap.sl
 import intern.sl
+import lang/fill.sl
 import lang/is.sl
 import math.sl
 import str.sl
@@ -37,17 +38,13 @@ struct Calc
     field error str         # what is wrong, "" for nothing
     field error_at int      # and where
     field names ptr         # an intern table: a variable's name -> its number
-    field values ptr        # a hashmap: that number -> the value
+    field values Map(int int)   # that number -> the value
 end
 
 [*] -> [* | c:Calc]
 word calc_new
     Calc.size halloc
-    let c:Calc in
-        c Calc.size memzero
-        intern_new c.names! 16 hm_new c.values!
-        c
-    end
+    Calc{ src: ""  pos: 0  error: ""  error_at: 0  names: intern_new  values: 16 hm_new }
 end
 
 [* | c:Calc] -> [*]
@@ -81,7 +78,7 @@ end
 word name_byte? dup is_alnum? swap '_' == or end
 
 # The name at pos (letters, digits, _), taken; a view of the line.
-[* | c:Calc] -> [*, addr:ptr | len:int]
+[* | c:Calc] -> [* | name:str]
 word scan_name
     let c:Calc in
         c.pos@
@@ -111,7 +108,7 @@ end
 word failed? let c:Calc in c.error@ nip 0 != end end
 
 # Records an error found at the position AT, unless one already was.
-[*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
+[*, c:Calc, msg:str | at:int] -> [*]
 word fail_at
     let c:Calc msg:str at in
         c failed? if ret end
@@ -120,7 +117,7 @@ word fail_at
 end
 
 # Records an error at what comes next.
-[*, c:Calc, msg:ptr | msg_len:int] -> [*]
+[*, c:Calc | msg:str] -> [*]
 word fail
     let c:Calc msg:str in
         c peek drop
@@ -131,7 +128,7 @@ end
 # ── Variables ─────────────────────────────────────────────────
 
 # The variable's value; AT is where the name stands, for the error.
-[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
+[*, c:Calc, name:str | at:int] -> [* | value:int]
 word lookup
     let c:Calc name:str at in
         c.names@ name intern_id
@@ -142,7 +139,7 @@ word lookup
     end
 end
 
-[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:str | value:int] -> [*]
 word assign
     let c:Calc name:str value in
         c.names@ name intern nip
@@ -269,7 +266,7 @@ word whole
 end
 
 # Whether the line begins with NAME = (taken then).
-[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
+[* | c:Calc] -> [*, name:str | bool]
 word assignment?
     let c:Calc in
         c peek is_digit? if "" 0 ret end
@@ -310,7 +307,7 @@ word show_error
     end
 end
 
-[*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc | line:str] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts

@@ -42,6 +42,7 @@ wall is there.
 import stdlib.sl
 import dyn_arr.sl
 import lang/enum.sl
+import lang/fill.sl
 import math.sl
 
 const WIDTH 20
@@ -54,7 +55,7 @@ enum State playing lost won quit end
 
 struct Game
     field board ptr         # a byte for each place, 1 where the snake is
-    field body ptr          # the snake's places, a dyn_arr, the head last
+    field body List(int)    # the snake's places, the head last
     field dir Dir           # where it goes
     field food int          # the food's place
     field state State
@@ -82,10 +83,9 @@ end
 [*] -> [* | g:Game]
 word game_new
     Game.size halloc
+    Game{ board: WIDTH HEIGHT * halloc  body: 16 da_new  dir: Dir.right  food: -1  state: State.playing }
     let g:Game in
-        WIDTH HEIGHT * dup halloc tuck swap memzero g.board!
-        16 da_new g.body!
-        Dir.right g.dir! State.playing g.state! -1 g.food!
+        g.board@ WIDTH HEIGHT * memzero
         3 for i in g HEIGHT 2 / WIDTH * WIDTH 2 / + 2 - i + put_head end
         g
     end
@@ -117,7 +117,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-[*, int, y:int | dir:Dir] -> [* | place:int]
+[*, x:int, y:int | dir:Dir] -> [* | place:int]
 word before_head
     game_new let x y dir g:Game in
         dir g.dir! g y WIDTH * x + put_head

@@ -149,7 +149,7 @@ word from_text
                     line ' ' str_cut drop
                     let name:str value:str in b d name value parse_int drop dict_add end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
         end
         d
@@ -166,7 +166,7 @@ word start monotonic_ns started! end
 # With an argument: how long it is since start.
 [* | what:str] -> [*]
 word took
-    monotonic_ns started @ - 1000 /
+    monotonic_ns started@ - 1000 /
     let what:str us in
         argc 1 > if what us "%-22s %8d us\n" printf end
     end

@@ -84,7 +84,7 @@ word naturals
 end
 
 # Yields the numbers from the generator src that p does not divide.
-[*, src:ptr | p:int] -> [*]
+[*, src:Gen(int) | p:int] -> [*]
 word sieve_filter
     let src p in
         begin
@@ -95,7 +95,7 @@ word sieve_filter
 end
 
 # A generator that runs sieve_filter.
-[*, src:ptr | p:int] -> [* | gen:ptr]
+[*, src:Gen(int) | p:int] -> [* | gen:Gen(int)]
 word filter_new
     &sieve_filter gen_new
     let src p gen in
@@ -187,7 +187,7 @@ word main
     cr
     LIMIT WORKERS "primes below %d, counted by %d threads:\n" printf
     LIMIT count_primes
-    total @ "total: %d\n" printf
+    total@ "total: %d\n" printf
     LIMIT sieve_count "the sieve of Eratosthenes: %d\n" printf
     0
 end

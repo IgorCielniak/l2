@@ -46,13 +46,13 @@ global stdin_len
 # ── Searching one text ────────────────────────────────────────
 
 # Whether the line is selected: it matches, or with -v it does not.
-[*, g:Grep, line:ptr | len:int] -> [* | bool]
+[*, g:Grep | line:str] -> [* | bool]
 word selected?
     let g:Grep line:str in g.re@ line regex_search 0 != g.invert?@ 0 != != end
 end
 
 # "NAME:" and "LINENO:" as the options ask.
-[*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
+[*, g:Grep, name:str | lineno:int] -> [*]
 word prefix
     let g:Grep name:str lineno in
         g.name?@ if name write_buf ':' putc end
@@ -61,7 +61,7 @@ word prefix
 end
 
 # -o: each match in the line on a line of its own.
-[*, g:Grep, line:ptr | len:int] -> [*]
+[*, g:Grep | line:str] -> [*]
 word print_matches
     0
     let g:Grep line:str at in
@@ -78,12 +78,12 @@ word print_matches
 end
 
 # Prints the selected lines of the text (or their count with -c).
-[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
+[*, g:Grep, name:str | text:str] -> [*]
 word grep_text
     1 0
     let g:Grep name:str text:str lineno count in
         while text.len do
-            text 10 str_cut drop
+            text '\n' str_cut drop
             let line:str rest:str in
                 g line selected? if
                     1 count+!
@@ -92,7 +92,7 @@ word grep_text
                         g.only?@ g.invert?@ not and if g line print_matches else line puts end
                     end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
             1 lineno+!
         end
@@ -107,14 +107,14 @@ end
 # ── Inputs ────────────────────────────────────────────────────
 
 # Standard input, read to its end the first time.
-[*] -> [*, text:ptr | len:int]
+[*] -> [* | text:str]
 word stdin_text
-    stdin_addr @ 0 == if read_stdin if "cannot read standard input" die end stdin_len! stdin_addr! end
-    stdin_addr @ stdin_len @
+    stdin_addr@ 0 == if read_stdin if "cannot read standard input" die end stdin_len! stdin_addr! end
+    stdin_addr@ stdin_len@
 end
 
 # Searches the file; 0 (after a message) when it cannot be read.
-[*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
+[*, g:Grep | name:str] -> [* | ok:bool]
 word grep_file
     let g name:str in
         name file_read if
@@ -216,5 +216,5 @@ end
 
 word main
     argc 1 == if run_demo 0 else argv 8 + argc 1 - minigrep end
-    stdin_addr @ if stdin_addr @ stdin_len @ str_free end
+    stdin_addr@ if stdin_addr@ stdin_len@ str_free end
 end

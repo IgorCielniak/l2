@@ -528,7 +528,7 @@ word start monotonic_ns started! end
 # With an argument: how long it is since start.
 [* | what:str] -> [*]
 word took
-    monotonic_ns started @ - 1000 /
+    monotonic_ns started@ - 1000 /
     let what:str us in
         argc 1 > if what us "%-22s %8d us\n" printf end
     end
@@ -569,7 +569,7 @@ end
 <summary>Hints</summary>
 
 1. `while text.len do text '\n' str_cut drop let line:str rest:str in` takes one line after the other.
-   `rest text.len! text.ptr!` goes on.
+   `rest text!` goes on.
 2. A line is cut again, at the blank: `line ' ' str_cut drop let name:str value:str in`.
 3. A step that is measured: `start path VERSION Dict.open let m in "open it" took`.
 
@@ -591,7 +591,7 @@ word from_text
                     line ' ' str_cut drop
                     let name:str value:str in b d name value parse_int drop dict_add end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
         end
         d

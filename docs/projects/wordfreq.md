@@ -51,7 +51,7 @@ import lang/short_circuit.sl
 word word_byte? dup is_alpha? swap '\'' == or end
 
 # Where the word ends that begins at AT: AT itself when no letter is there.
-[*, line:ptr, len:int | at:int] -> [* | stop:int]
+[*, line:str | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at
@@ -110,7 +110,7 @@ end
 
 ```l2 solution
 # Where the word ends that begins at AT: AT itself when no letter is there.
-[*, line:ptr, len:int | at:int] -> [* | stop:int]
+[*, line:str | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
@@ -133,6 +133,7 @@ gets 0, the next one 1, and a word it knows gets the number it had. Then the cou
 array: place 0 belongs to word 0. That is quick, and later a number is easy to sort.
 
 The struct `Freq` holds both, and the number of all words. `freq_new` and `freq_free` are there.
+`Freq{ ... }`, of `lang/fill.sl`, sets all fields of a new one at once.
 
 "The" and "the" are the same word, so it is put in lower case first.
 
@@ -146,23 +147,18 @@ the end of the array first. Also count it in `f.total`.
 ```l2 start
 import dyn_arr.sl
 import intern.sl
+import lang/fill.sl
 
 # The words seen so far and how often each came.
 struct Freq
     field words ptr         # an intern table: each word has a number, from 0
-    field counts ptr        # a dyn_arr: how often the word of that number came
+    field counts List(int)  # how often the word of that number came
     field total int         # all words, repeats included
 end
 
 [*] -> [* | f:Freq]
 word freq_new
-    Freq.size halloc
-    let f:Freq in
-        intern_new f.words!
-        8 da_new f.counts!
-        0 f.total!
-        f
-    end
+    Freq.size halloc Freq{ words: intern_new  counts: 8 da_new  total: 0 }
 end
 
 [* | f:Freq] -> [*]
@@ -175,7 +171,7 @@ word freq_free
 end
 
 # The word came once more, in whatever case.
-[*, f:Freq, name:ptr | len:int] -> [*]
+[*, f:Freq | name:str] -> [*]
 word count_word
     let f:Freq name:str in
     end
@@ -185,7 +181,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, f:Freq, name:ptr | len:int] -> [* | n:int]
+[*, f:Freq | name:str] -> [* | n:int]
 word times_of
     let f:Freq name:str in
         f.words@ name intern_id
@@ -238,7 +234,7 @@ end
 
 ```l2 solution
 # The word came once more, in whatever case.
-[*, f:Freq, name:ptr | len:int] -> [*]
+[*, f:Freq | name:str] -> [*]
 word count_word
     to_lower
     let f:Freq name:str in
@@ -270,7 +266,7 @@ line; the new word does the same, and counts where `main` prints.
 
 ```l2 start
 # Counts each word of the line.
-[*, f:Freq, line:ptr | len:int] -> [*]
+[*, f:Freq | line:str] -> [*]
 word count_line
     0
     let f:Freq line:str at in
@@ -281,7 +277,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, f:Freq, name:ptr | len:int] -> [* | n:int]
+[*, f:Freq | name:str] -> [* | n:int]
 word times_of
     let f:Freq name:str in
         f.words@ name intern_id
@@ -326,7 +322,7 @@ end
 
 ```l2 solution
 # Counts each word of the line.
-[*, f:Freq, line:ptr | len:int] -> [*]
+[*, f:Freq | line:str] -> [*]
 word count_line
     0
     let f:Freq line:str at in

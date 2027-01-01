@@ -38,6 +38,7 @@ number began.
 import stdlib.sl
 import hashmap.sl
 import intern.sl
+import lang/fill.sl
 import lang/is.sl
 import math.sl
 import str.sl
@@ -48,17 +49,13 @@ struct Calc
     field error str         # what is wrong, "" for nothing
     field error_at int      # and where
     field names ptr         # an intern table: a variable's name -> its number
-    field values ptr        # a hashmap: that number -> the value
+    field values Map(int int)   # that number -> the value
 end
 
 [*] -> [* | c:Calc]
 word calc_new
     Calc.size halloc
-    let c:Calc in
-        c Calc.size memzero
-        intern_new c.names! 16 hm_new c.values!
-        c
-    end
+    Calc{ src: ""  pos: 0  error: ""  error_at: 0  names: intern_new  values: 16 hm_new }
 end
 
 [* | c:Calc] -> [*]
@@ -100,7 +97,7 @@ end
 word failed? let c:Calc in c.error@ nip 0 != end end
 
 # Records an error found at the position AT, unless one already was.
-[*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
+[*, c:Calc, msg:str | at:int] -> [*]
 word fail_at
     let c:Calc msg:str at in
         c failed? if ret end
@@ -115,7 +112,7 @@ word main 0 end
 import test.sl
 
 # A calculator at the start of the line.
-[*, line:ptr | len:int] -> [* | c:Calc]
+[* | line:str] -> [* | c:Calc]
 word on let line:str in calc_new let c:Calc in line c.src! c end end end
 
 test "peek skips spaces and takes nothing"
@@ -208,7 +205,7 @@ Write `expr`. `"7 - 2 + 1"` is 6: it goes from left to right.
 
 ```l2 start
 # Records an error at what comes next.
-[*, c:Calc, msg:ptr | msg_len:int] -> [*]
+[*, c:Calc | msg:str] -> [*]
 word fail
     let c:Calc msg:str in
         c peek drop
@@ -237,7 +234,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[* | line:str] -> [*, value:int | error:str]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -340,7 +337,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[* | line:str] -> [*, value:int | error:str]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -449,7 +446,7 @@ word unary atom end
 ```l2 tests
 import test.sl
 
-[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[* | line:str] -> [*, value:int | error:str]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -566,7 +563,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[* | line:str] -> [*, value:int | error:str]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -667,7 +664,7 @@ word whole expr end
 [* | c:Calc] -> [*]
 word show_error drop end
 
-[*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc | line:str] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts
@@ -742,7 +739,7 @@ word show_error
     end
 end
 
-[*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc | line:str] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts
@@ -793,16 +790,16 @@ store a value under a name, `lookup` leave it; `at` is where the name stands, fo
 word name_byte? dup is_alnum? swap '_' == or end
 
 # The name at pos (letters, digits, _), taken; a view of the line.
-[* | c:Calc] -> [*, addr:ptr | len:int]
+[* | c:Calc] -> [* | name:str]
 word scan_name
     drop ""
 end
 
 # The variable's value; AT is where the name stands, for the error.
-[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
+[*, c:Calc, name:str | at:int] -> [* | value:int]
 word lookup 2drop 2drop 0 end
 
-[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:str | value:int] -> [*]
 word assign 2drop 2drop end
 ```
 
@@ -855,7 +852,7 @@ end
 
 ```l2 solution
 # The name at pos (letters, digits, _), taken; a view of the line.
-[* | c:Calc] -> [*, addr:ptr | len:int]
+[* | c:Calc] -> [* | name:str]
 word scan_name
     let c:Calc in
         c.pos@
@@ -867,7 +864,7 @@ word scan_name
 end
 
 # The variable's value; AT is where the name stands, for the error.
-[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
+[*, c:Calc, name:str | at:int] -> [* | value:int]
 word lookup
     let c:Calc name:str at in
         c.names@ name intern_id
@@ -878,7 +875,7 @@ word lookup
     end
 end
 
-[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:str | value:int] -> [*]
 word assign
     let c:Calc name:str value in
         c.names@ name intern nip
@@ -933,7 +930,7 @@ nothing is stored. With this input:
 word list_vars drop end
 
 # Whether the line begins with NAME = (taken then).
-[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
+[* | c:Calc] -> [*, name:str | bool]
 word assignment? drop "" 0 end
 
 # NAME = EXPR, `vars`, or an expression, whose value is printed.
@@ -1003,7 +1000,7 @@ word list_vars
 end
 
 # Whether the line begins with NAME = (taken then).
-[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
+[* | c:Calc] -> [*, name:str | bool]
 word assignment?
     let c:Calc in
         c peek is_digit? if "" 0 ret end
@@ -1035,7 +1032,7 @@ word statement
     end
 end
 
-[*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc | line:str] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts

@@ -201,11 +201,11 @@ import gen.sl
 word naturals drop end
 
 # Yields the numbers from the generator src that p does not divide.
-[*, src:ptr | p:int] -> [*]
+[*, src:Gen(int) | p:int] -> [*]
 word sieve_filter 2drop end
 
 # A generator that runs sieve_filter.
-[*, src:ptr | p:int] -> [* | gen:ptr]
+[*, src:Gen(int) | p:int] -> [* | gen:Gen(int)]
 word filter_new
     &sieve_filter gen_new
     let src p gen in
@@ -218,7 +218,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, gen:ptr | want:int] -> [*]
+[*, gen:Gen(int) | want:int] -> [*]
 word next= let g want in g gen_next 1 assert= want assert= end end
 
 test "the numbers"
@@ -272,7 +272,7 @@ word naturals
 end
 
 # Yields the numbers from the generator src that p does not divide.
-[*, src:ptr | p:int] -> [*]
+[*, src:Gen(int) | p:int] -> [*]
 word sieve_filter
     let src p in
         begin
@@ -386,7 +386,7 @@ looks at the others.
 A thread's word gets one cell. More than one value goes into a struct, a `Job`, and the thread gets
 its address. What the word leaves, `thread_join` gives to the one who waits.
 
-Each thread also adds its count to the global `total`. With `total @ + total!` two threads could
+Each thread also adds its count to the global `total`. With `total@ + total!` two threads could
 read the same old number, and one count would be lost. `atomic_add` reads, adds and writes in one
 go. It leaves the old value.
 
@@ -430,7 +430,7 @@ import test.sl
 test "one"
     0 total!
     0 100 job_start job_end 25 assert=
-    total @ 25 assert=
+    total@ 25 assert=
 end
 
 test "four at once"
@@ -439,7 +439,7 @@ test "four at once"
     let a:Job b:Job c:Job d:Job in
         a job_end 168 assert= b job_end 135 assert= c job_end 127 assert= d job_end 120 assert=
     end
-    total @ 550 assert=
+    total@ 550 assert=
 end
 
 test "the ends of a slice"
@@ -583,7 +583,7 @@ word main
     cr
     LIMIT WORKERS "primes below %d, counted by %d threads:\n" printf
     LIMIT count_primes
-    total @ "total: %d\n" printf
+    total@ "total: %d\n" printf
     LIMIT sieve_count "the sieve of Eratosthenes: %d\n" printf
     0
 end

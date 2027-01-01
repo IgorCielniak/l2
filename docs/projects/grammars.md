@@ -293,6 +293,8 @@ the same place.
 Count in both actions. Then let `ini` print the counts at the end: `2 sections, 4 keys`.
 
 ```l2 start
+import lang/fill.sl
+
 struct Counts field sections int field keys int end
 ```
 
@@ -322,7 +324,7 @@ end
 <summary>Hints</summary>
 
 1. The head: `grammar Ini with seen:Counts`. In an action: `1 seen.keys+!`.
-2. In `ini` make the `Counts` with `Counts.size halloc` and set both fields to 0.
+2. In `ini` make the `Counts` with `Counts.size halloc Counts{ sections: 0  keys: 0 }`.
 3. `text seen Ini.parse let err:str in`. The struct is freed in both cases.
 
 </details>
@@ -349,8 +351,7 @@ end
 # Prints the sections and entries of the text, and how many there are.
 [* | text:str] -> [*]
 word ini
-    Counts.size halloc let text:str seen:Counts in
-        0 seen.sections! 0 seen.keys!
+    Counts.size halloc Counts{ sections: 0  keys: 0 } let text:str seen:Counts in
         text seen Ini.parse let err:str in
             err nip if err puts err str_free else
                 seen.sections@ puti " sections, " write_buf seen.keys@ puti " keys" puts

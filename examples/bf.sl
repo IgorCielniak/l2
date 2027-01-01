@@ -20,6 +20,7 @@
 import stdlib.sl
 import dyn_arr.sl
 import lang/enum.sl
+import lang/fill.sl
 import fmt.sl
 import fs.sl
 import math.sl
@@ -39,15 +40,12 @@ end
 
 # A translated program: operation I is kinds[I] with args[I].
 struct Code
-    field kinds ptr         # a dyn_arr
-    field args ptr          # and another
+    field kinds List(Op)
+    field args List(int)
 end
 
 [*] -> [* | code:Code]
-word code_new
-    Code.size halloc
-    let code:Code in 64 da_new code.kinds! 64 da_new code.args! code end
-end
+word code_new Code.size halloc Code{ kinds: 64 da_new  args: 64 da_new } end
 
 [* | code:Code] -> [*]
 word code_free
@@ -77,7 +75,7 @@ end
 
 # The commands UP and DOWN from AT on as one number, up to another command:
 # the UPs less the DOWNs, and where the other one is.
-[*, src:ptr, len:int, at:int, up:int | down:int] -> [*, sum:int | next:int]
+[*, src:str, at:int, up:int | down:int] -> [*, sum:int | next:int]
 word fold
     0
     let src:str at up down sum in
@@ -97,7 +95,7 @@ end
 
 # Whether the bracket at AT is a loop that only counts its cell down (or up,
 # until it wraps), so the cell is 0 after it.
-[*, src:ptr, len:int | at:int] -> [* | bool]
+[*, src:str | at:int] -> [* | bool]
 word clear?
     let src:str at in
         src.ptr at + src.len at -
@@ -106,7 +104,7 @@ word clear?
 end
 
 # A `]`: it and the last open `[` get each other's index.
-[*, code:Code | open:ptr] -> [*]
+[*, code:Code | open:List(int)] -> [*]
 word close_loop
     let code:Code open in
         open da_len 0 == if "unmatched ']'" die end
@@ -120,7 +118,7 @@ end
 
 # Translates the source (free the code with code_free).  A bracket without its
 # partner ends the program.
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -179,7 +177,7 @@ word run
     end
 end
 
-[*, src:ptr | len:int] -> [* | n:int]
+[* | src:str] -> [* | n:int]
 word count_commands
     0
     let src:str n in
@@ -189,7 +187,7 @@ word count_commands
 end
 
 # Compiles and runs a program, then reports its size and the steps it took.
-[*, src:ptr | len:int] -> [*]
+[* | src:str] -> [*]
 word bf
     2dup compile
     let src:str code:Code in

@@ -45,7 +45,7 @@ import str.sl
 word bw_json_char bw_char end
 
 # The bytes as a JSON string, in quotes.
-[*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
+[*, bw:ptr | s:str] -> [* | bw:ptr]
 word bw_json_string bw_write end
 
 word main 0 end
@@ -104,7 +104,7 @@ word bw_json_char
 end
 
 # The bytes as a JSON string, in quotes.
-[*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
+[*, bw:ptr | s:str] -> [* | bw:ptr]
 word bw_json_string
     let bw s:str in
         bw '"' bw_char
@@ -151,7 +151,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, text:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word show
     json_parse let doc in
         bw_stdout doc 0 pp bw_flush drop
@@ -228,7 +228,7 @@ word bw_next 2drop end
 ```l2 tests
 import test.sl
 
-[*, text:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word show
     json_parse let doc in
         bw_stdout doc 0 pp bw_flush drop
@@ -320,7 +320,7 @@ import fmt.sl
 import fs.sl
 
 # The document, or the program's end with what is wrong and where.
-[*, text:ptr | len:int] -> [* | doc:ptr]
+[* | text:str] -> [* | doc:ptr]
 word parse_or_die
     json_parse
     let doc in
@@ -434,11 +434,11 @@ whole path, and leave the node or 0. The empty path is the root itself.
 ```l2 start
 # One part of a path: an index into an array, else a key of an object; 0 when
 # it is not there.
-[*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
+[*, node:ptr | part:str] -> [* | node:ptr]
 word step 2drop drop 0 end
 
 # The node at the path, or 0.  The empty path is the root.
-[*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
+[*, root:ptr | path:str] -> [* | node:ptr]
 word find 2drop end
 ```
 
@@ -489,7 +489,7 @@ end
 ```l2 solution
 # One part of a path: an index into an array, else a key of an object; 0 when
 # it is not there.
-[*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
+[*, node:ptr | part:str] -> [* | node:ptr]
 word step
     let node part:str in
         node json_type
@@ -504,14 +504,14 @@ word step
 end
 
 # The node at the path, or 0.  The empty path is the root.
-[*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
+[*, root:ptr | path:str] -> [* | node:ptr]
 word find
     let node path:str in
         while path.len node 0 != and do
             path '.' str_cut drop
             let part:str rest:str in
                 node part step node!
-                rest path.len! path.ptr!
+                rest path!
             end
         end
         node
@@ -549,7 +549,7 @@ word print_length drop end
 word print_node drop end
 
 # Prints "path = value" for one path (or "path: not found").
-[*, root:ptr, path:ptr | len:int] -> [*]
+[*, root:ptr | path:str] -> [*]
 word query 2drop drop end
 ```
 
@@ -618,7 +618,7 @@ word print_node
 end
 
 # Prints "path = value" for one path (or "path: not found").
-[*, root:ptr, path:ptr | len:int] -> [*]
+[*, root:ptr | path:str] -> [*]
 word query
     let root path:str in
         path write_buf

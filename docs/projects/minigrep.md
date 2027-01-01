@@ -19,9 +19,9 @@ messages where they belong, and an exit status that a script can ask. The search
 The struct `Grep` holds what to look for, and later the options and what was found. `re` is the
 pattern, compiled once with `regex_compile`, since it is used for each line.
 
-A text is cut into lines one after the other: `text 10 str_cut` leaves what is before the first
-byte 10, the newline, what is after it, and whether there was one. When the last line has no
-newline, the part after it is empty, and that is the end, too.
+A text is cut into lines one after the other: `text '\n' str_cut` leaves what is before the first
+newline, what is after it, and whether there was one. When the last line has no newline, the part
+after it is empty, and that is the end, too.
 
 ### To do
 
@@ -47,13 +47,13 @@ struct Grep
 end
 
 # Whether the line is selected: it matches.
-[*, g:Grep, line:ptr | len:int] -> [* | bool]
+[*, g:Grep | line:str] -> [* | bool]
 word selected?
     let g:Grep line:str in 0 end
 end
 
 # Prints the selected lines of the text.
-[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
+[*, g:Grep, name:str | text:str] -> [*]
 word grep_text
     let g:Grep name:str text:str in
     end
@@ -65,7 +65,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-[*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
+[*, text:str | pattern:str] -> [*]
 word grep_for
     Grep.size halloc let text:str pattern:str g:Grep in
         g Grep.size memzero
@@ -92,8 +92,8 @@ end
 
 1. `regex_search` takes the pattern and a text, and leaves whether there is a match anywhere in it.
 2. `while text.len do` goes on until nothing is left.
-3. In it: `text 10 str_cut drop`, then `let line:str rest:str in`. At the end the rest becomes the
-   text: `rest text.len! text.ptr!`, the length first, since it is on top.
+3. In it: `text '\n' str_cut drop`, then `let line:str rest:str in`. At the end the rest becomes the
+   text: `rest text!` stores its address and its length.
 
 </details>
 
@@ -102,20 +102,20 @@ end
 
 ```l2 solution
 # Whether the line is selected: it matches.
-[*, g:Grep, line:ptr | len:int] -> [* | bool]
+[*, g:Grep | line:str] -> [* | bool]
 word selected?
     let g:Grep line:str in g.re@ line regex_search end
 end
 
 # Prints the selected lines of the text.
-[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
+[*, g:Grep, name:str | text:str] -> [*]
 word grep_text
     let g:Grep name:str text:str in
         while text.len do
-            text 10 str_cut drop
+            text '\n' str_cut drop
             let line:str rest:str in
                 g line selected? if line puts end
-                rest text.len! text.ptr!
+                rest text!
             end
         end
     end
@@ -145,7 +145,7 @@ decides later about the exit status.
 
 ```l2 start
 # "NAME:" and "LINENO:" as the options ask.
-[*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
+[*, g:Grep, name:str | lineno:int] -> [*]
 word prefix
     let g:Grep name:str lineno in
     end
@@ -158,7 +158,7 @@ import test.sl
 import fmt.sl
 
 # Three lines searched for "a", with the letters as options.
-[*, options:ptr | len:int] -> [*]
+[* | options:str] -> [*]
 word grep_as
     Grep.size halloc let options:str g:Grep in
         g Grep.size memzero
@@ -204,13 +204,13 @@ end
 
 ```l2 solution
 # Whether the line is selected: it matches, or with -v it does not.
-[*, g:Grep, line:ptr | len:int] -> [* | bool]
+[*, g:Grep | line:str] -> [* | bool]
 word selected?
     let g:Grep line:str in g.re@ line regex_search 0 != g.invert?@ 0 != != end
 end
 
 # "NAME:" and "LINENO:" as the options ask.
-[*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
+[*, g:Grep, name:str | lineno:int] -> [*]
 word prefix
     let g:Grep name:str lineno in
         g.name?@ if name write_buf ':' putc end
@@ -219,18 +219,18 @@ word prefix
 end
 
 # Prints the selected lines of the text (or their count with -c).
-[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
+[*, g:Grep, name:str | text:str] -> [*]
 word grep_text
     1 0
     let g:Grep name:str text:str lineno count in
         while text.len do
-            text 10 str_cut drop
+            text '\n' str_cut drop
             let line:str rest:str in
                 g line selected? if
                     1 count+!
                     g.count?@ not if g name lineno prefix line puts end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
             1 lineno+!
         end
@@ -265,7 +265,7 @@ printed. With `-v` there is no match to print, so then the line is printed as be
 
 ```l2 start
 # -o: each match in the line on a line of its own.
-[*, g:Grep, line:ptr | len:int] -> [*]
+[*, g:Grep | line:str] -> [*]
 word print_matches
     0
     let g:Grep line:str at in
@@ -276,7 +276,7 @@ end
 ```l2 tests
 import test.sl
 
-[*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
+[*, text:str | pattern:str] -> [*]
 word only
     Grep.size halloc let text:str pattern:str g:Grep in
         g Grep.size memzero 1 as bool g.only?! 1 as bool g.number?!
@@ -310,7 +310,7 @@ end
 
 ```l2 solution
 # -o: each match in the line on a line of its own.
-[*, g:Grep, line:ptr | len:int] -> [*]
+[*, g:Grep | line:str] -> [*]
 word print_matches
     0
     let g:Grep line:str at in
@@ -327,12 +327,12 @@ word print_matches
 end
 
 # Prints the selected lines of the text (or their count with -c).
-[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
+[*, g:Grep, name:str | text:str] -> [*]
 word grep_text
     1 0
     let g:Grep name:str text:str lineno count in
         while text.len do
-            text 10 str_cut drop
+            text '\n' str_cut drop
             let line:str rest:str in
                 g line selected? if
                     1 count+!
@@ -341,7 +341,7 @@ word grep_text
                         g.only?@ g.invert?@ not and if g line print_matches else line puts end
                     end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
             1 lineno+!
         end
@@ -378,7 +378,7 @@ import fmt.sl
 import fs.sl
 
 # Searches the file; 0 (after a message) when it cannot be read.
-[*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
+[*, g:Grep | name:str] -> [* | ok:bool]
 word grep_file drop 2drop 1 end
 ```
 
@@ -386,7 +386,7 @@ word grep_file drop 2drop 1 end
 import test.sl
 
 # The file searched for "o", and what grep_file leaves.
-[*, name:ptr | len:int] -> [*]
+[* | name:str] -> [*]
 word in_file
     Grep.size halloc let name:str g:Grep in
         g Grep.size memzero 1 as bool g.name?!
@@ -422,7 +422,7 @@ end
 
 ```l2 solution
 # Searches the file; 0 (after a message) when it cannot be read.
-[*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
+[*, g:Grep | name:str] -> [* | ok:bool]
 word grep_file
     let g name:str in
         name file_read if
@@ -466,10 +466,10 @@ global stdin_addr           # standard input, read once (a str_free string)
 global stdin_len
 
 # Standard input, read to its end the first time.
-[*] -> [*, text:ptr | len:int]
+[*] -> [* | text:str]
 word stdin_text
-    stdin_addr @ 0 == if read_stdin if "cannot read standard input" die end stdin_len! stdin_addr! end
-    stdin_addr @ stdin_len @
+    stdin_addr@ 0 == if read_stdin if "cannot read standard input" die end stdin_len! stdin_addr! end
+    stdin_addr@ stdin_len@
 end
 
 [*] -> [* | ap:ptr]
@@ -579,7 +579,7 @@ end
 
 word main
     argv 8 + argc 1 - minigrep
-    stdin_addr @ if stdin_addr @ stdin_len @ str_free end
+    stdin_addr@ if stdin_addr@ stdin_len@ str_free end
 end
 ```
 
@@ -714,7 +714,7 @@ end
 
 word main
     argc 1 == if run_demo 0 else argv 8 + argc 1 - minigrep end
-    stdin_addr @ if stdin_addr @ stdin_len @ str_free end
+    stdin_addr@ if stdin_addr@ stdin_len@ str_free end
 end
 ```
 

@@ -28,12 +28,13 @@ import stdlib.sl
 import bufio.sl
 import fmt.sl
 import fs.sl
+import lang/fill.sl
 import smap.sl
 import str.sl
 import strbuf.sl
 
 struct Store
-    field map ptr           # an smap: key -> its Value
+    field map Map(str Value)
     field path str          # the file (a copy)
     field log str           # and the journal (another)
 end
@@ -44,24 +45,17 @@ end
 
 # ── The map ───────────────────────────────────────────────────
 
-[*, text:ptr | len:int] -> [* | v:Value]
-word value_new
-    str_copy Value.size halloc
-    let text:str v:Value in text v.text! v end
-end
+[* | text:str] -> [* | v:Value]
+word value_new let text:str in Value.size halloc Value{ text: text str_copy } end end
 
 [* | v:Value] -> [*]
 word value_free let v:Value in v.text@ str_free v hfree end end
 
 # An empty store for the file (nothing is read yet).
-[*, path:ptr | len:int] -> [* | s:Store]
+[* | path:str] -> [* | s:Store]
 word store_new
-    Store.size halloc
-    let path:str s:Store in
-        16 smap_new s.map!
-        path str_copy s.path!
-        path ".log" str_cat s.log!
-        s
+    let path:str in
+        Store.size halloc Store{ map: 16 smap_new  path: path str_copy  log: path ".log" str_cat }
     end
 end
 
@@ -69,7 +63,7 @@ end
 word store_len Store.map@ smap_len end
 
 # The key's value (a view: it is gone at the next change).
-[*, s:Store, key:ptr | len:int] -> [*, value:ptr, value_len:int | found:bool]
+[*, s:Store | key:str] -> [*, value:str | found:bool]
 word store_get
     let s:Store key:str in
         s.map@ key smap_find
@@ -80,7 +74,7 @@ word store_get
 end
 
 # Removes the key; 0 when it was not there.
-[*, s:Store, key:ptr | len:int] -> [* | found:bool]
+[*, s:Store | key:str] -> [* | found:bool]
 word store_del
     let s:Store key:str in
         s.map@ key smap_find
@@ -91,7 +85,7 @@ word store_del
     end
 end
 
-[*, s:Store, key:ptr, key_len:int, value:ptr | len:int] -> [*]
+[*, s:Store, key:str | value:str] -> [*]
 word store_set
     let s:Store key:str value:str in
         value value_new                          # (first: the value may be the old one's text)
@@ -105,7 +99,7 @@ end
 [* | s:Store] -> [*]
 word store_clear
     let s:Store in
-        s.map@ as Map(str Value) foreach value_free 2drop end
+        s.map@ foreach value_free 2drop end
         s.map@ smap_clear drop
     end
 end
@@ -119,16 +113,16 @@ word store_free
     end
 end
 
-# The keys in the order of the alphabet (a strlist of views; free the list).
-[* | s:Store] -> [* | keys:ptr]
-word store_keys strlist_new swap Store.map@ as Map(str Value) foreach drop strlist_push end strlist_sort end
+# The keys in the order of the alphabet (views; free the list).
+[* | s:Store] -> [* | keys:List(str)]
+word store_keys strlist_new swap Store.map@ foreach drop strlist_push end strlist_sort end
 
 # A line for each entry.
 [* | s:Store] -> [*]
 word store_list
     let s in
         s store_keys
-        let keys:List(str) in
+        let keys in
             keys foreach
                 let key:str in key s key store_get drop "%-8s %s\n" printf end
             end
@@ -140,12 +134,12 @@ end
 # ── The file ──────────────────────────────────────────────────
 
 # The file's text: a line KEY=VALUE for each entry (a new string).
-[* | s:Store] -> [*, text:ptr | len:int]
+[* | s:Store] -> [* | text:str]
 word store_text
     256 strbuf_new
     let s sb in
         s store_keys
-        let keys:List(str) in
+        let keys in
             keys foreach
                 let key:str in
                     sb key strbuf_append "=" strbuf_append
@@ -159,17 +153,17 @@ word store_text
 end
 
 # The entries of such a text added.  A line without a key is left out.
-[*, s:Store, text:ptr | len:int] -> [*]
+[*, s:Store | text:str] -> [*]
 word store_read
     let s text:str in
         while text.len do
-            text 10 str_cut drop
+            text '\n' str_cut drop
             let line:str rest:str in
                 line '=' str_cut
                 let key:str value:str found in
                     found key.len and if s key value store_set end
                 end
-                rest text.len! text.ptr!
+                rest text!
             end
         end
     end
@@ -207,14 +201,14 @@ end
 # ── The journal ───────────────────────────────────────────────
 
 # The first word, and what comes after it and its spaces.
-[*, text:ptr | len:int] -> [*, word:ptr, word_len:int, rest:ptr | rest_len:int]
+[* | text:str] -> [*, word:str | rest:str]
 word split_word
     ltrim ' ' str_cut drop ltrim
 end
 
 # A command that changes the store: `set KEY VALUE`, `del KEY` or `clear`; 0
 # when it is none of them, or the key is not there.
-[*, s:Store, line:ptr | len:int] -> [* | done:bool]
+[*, s:Store | line:str] -> [* | done:bool]
 word apply
     split_word
     let s name:str rest:str in
@@ -232,7 +226,7 @@ word apply
 end
 
 # The command applied, and written to the journal.
-[*, s:Store, line:ptr | len:int] -> [* | done:bool]
+[*, s:Store | line:str] -> [* | done:bool]
 word change
     let s:Store line:str in
         s line apply dup if
@@ -247,21 +241,21 @@ end
 
 # The commands of a journal applied again.  A last line without its newline was
 # not finished, and does not count.
-[*, s:Store, text:ptr | len:int] -> [*]
+[*, s:Store | text:str] -> [*]
 word replay
     let s text:str in
-        while text 10 index_of_byte 0 >= do
-            text 10 str_cut drop
+        while text '\n' index_of_byte 0 >= do
+            text '\n' str_cut drop
             let line:str rest:str in
                 s line apply drop
-                rest text.len! text.ptr!
+                rest text!
             end
         end
     end
 end
 
 # The store of the file, with the changes that were not saved.
-[*, path:ptr | len:int] -> [* | s:Store]
+[* | path:str] -> [* | s:Store]
 word store_open
     store_new
     let s:Store in
@@ -282,7 +276,7 @@ end
 
 # ── Commands ──────────────────────────────────────────────────
 
-[*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
+[*, s:Store, line:str | key:str] -> [*]
 word set_command
     let s line:str key:str in
         key.len 0 == if "usage: set KEY VALUE" puts
@@ -304,7 +298,7 @@ word save_command
 end
 
 # Runs one line.
-[*, s:Store, line:ptr | len:int] -> [*]
+[*, s:Store | line:str] -> [*]
 word command
     let s line:str in
         "> " write_buf line puts
@@ -349,7 +343,7 @@ word run_commands
 end
 
 # The commands on the store in the file.
-[*, path:ptr | len:int] -> [*]
+[* | path:str] -> [*]
 word run_file
     store_open
     let s in s run_commands s store_free end

@@ -13,6 +13,7 @@
 
 import stdlib.sl
 import str.sl
+import lang/fill.sl
 import float.sl
 import peg.sl
 
@@ -87,8 +88,7 @@ end
 # Prints the sections and entries of the text, and how many there are.
 [* | text:str] -> [*]
 word ini
-    Counts.size halloc let text:str seen:Counts in
-        0 seen.sections! 0 seen.keys!
+    Counts.size halloc Counts{ sections: 0  keys: 0 } let text:str seen:Counts in
         text seen Ini.parse let err:str in
             err nip if err puts err str_free else
                 seen.sections@ puti " sections, " write_buf seen.keys@ puti " keys" puts

@@ -40,6 +40,7 @@ number. `+` is `Op.add` with 1, `-` is `Op.add` with -1. So there are fewer kind
 import stdlib.sl
 import dyn_arr.sl
 import lang/enum.sl
+import lang/fill.sl
 
 # The kinds of operations, and what the argument is.
 enum Op
@@ -54,15 +55,12 @@ end
 
 # A translated program: operation I is kinds[I] with args[I].
 struct Code
-    field kinds ptr         # a dyn_arr
-    field args ptr          # and another
+    field kinds List(Op)
+    field args List(int)
 end
 
 [*] -> [* | code:Code]
-word code_new
-    Code.size halloc
-    let code:Code in 64 da_new code.kinds! 64 da_new code.args! code end
-end
+word code_new Code.size halloc Code{ kinds: 64 da_new  args: 64 da_new } end
 
 [* | code:Code] -> [*]
 word code_free
@@ -82,7 +80,7 @@ word add_op
 end
 
 # Translates the source (free the code with code_free).
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 0
     let src:str code:Code at in
@@ -134,7 +132,7 @@ end
 
 ```l2 solution
 # Translates the source (free the code with code_free).
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 0
     let src:str code:Code at in
@@ -289,7 +287,7 @@ emits `Op.jnz` with the index of the `[`. In `run`, both set `pc` to their argum
 
 ```l2 start
 # A `]`: it and the last open `[` get each other's index.
-[*, code:Code | open:ptr] -> [*]
+[*, code:Code | open:List(int)] -> [*]
 word close_loop 2drop end
 ```
 
@@ -335,7 +333,7 @@ end
 
 ```l2 solution
 # A `]`: it and the last open `[` get each other's index.
-[*, code:Code | open:ptr] -> [*]
+[*, code:Code | open:List(int)] -> [*]
 word close_loop
     let code:Code open in
         open da_pop nip
@@ -347,7 +345,7 @@ word close_loop
 end
 
 # Translates the source (free the code with code_free).
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -456,7 +454,7 @@ end
 
 ```l2 solution
 # A `]`: it and the last open `[` get each other's index.
-[*, code:Code | open:ptr] -> [*]
+[*, code:Code | open:List(int)] -> [*]
 word close_loop
     let code:Code open in
         open da_len 0 == if "unmatched ']'" die end
@@ -470,7 +468,7 @@ end
 
 # Translates the source (free the code with code_free).  A bracket without its
 # partner ends the program.
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -531,7 +529,7 @@ end
 
 # The commands UP and DOWN from AT on as one number, up to another command:
 # the UPs less the DOWNs, and where the other one is.
-[*, src:ptr, len:int, at:int, up:int | down:int] -> [*, sum:int | next:int]
+[*, src:str, at:int, up:int | down:int] -> [*, sum:int | next:int]
 word fold
     0
     let src:str at up down sum in
@@ -580,7 +578,7 @@ end
 ```l2 solution
 # The commands UP and DOWN from AT on as one number, up to another command:
 # the UPs less the DOWNs, and where the other one is.
-[*, src:ptr, len:int, at:int, up:int | down:int] -> [*, sum:int | next:int]
+[*, src:str, at:int, up:int | down:int] -> [*, sum:int | next:int]
 word fold
     0
     let src:str at up down sum in
@@ -600,7 +598,7 @@ end
 
 # Translates the source (free the code with code_free).  A bracket without its
 # partner ends the program.
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -634,20 +632,20 @@ Worth keeping: work done once while translating is saved in every round while ru
 
 `[-]` takes 1 away until the cell is 0. There is no other way in this language to clear a cell, so
 it stands in most programs. For a cell of 200 it is 400 operations, and all it says is "0". `[+]`
-does the same the other way round, since after 255 comes 0. `compile` can know both, and add_op one
+does the same the other way round, since after 255 comes 0. `compile` can know both, and emit one
 `Op.clear`.
 
 ### To do
 
 <!-- exercise: clear -->
 
-`clear?` shall say whether `[-]` or `[+]` begins at `at`. `compile` shall then add_op `Op.clear` with
+`clear?` shall say whether `[-]` or `[+]` begins at `at`. `compile` shall then emit `Op.clear` with
 0 and go on after it, and `run` shall know it.
 
 ```l2 start
 # Whether the bracket at AT is a loop that only counts its cell down (or up,
 # until it wraps), so the cell is 0 after it.
-[*, src:ptr, len:int | at:int] -> [* | bool]
+[*, src:str | at:int] -> [* | bool]
 word clear? drop 2drop 0 end
 ```
 
@@ -659,7 +657,7 @@ test-each "is it one?"
     let src:str at want in src at clear? want assert= end
 end
 
-[*, src:ptr | len:int] -> [* | steps:int]
+[* | src:str] -> [* | steps:int]
 word steps_of compile let code:Code in code run code code_free end end
 
 test "one step in place of many"
@@ -687,7 +685,7 @@ end
 ```l2 solution
 # Whether the bracket at AT is a loop that only counts its cell down (or up,
 # until it wraps), so the cell is 0 after it.
-[*, src:ptr, len:int | at:int] -> [* | bool]
+[*, src:str | at:int] -> [* | bool]
 word clear?
     let src:str at in
         src.ptr at + src.len at -
@@ -697,7 +695,7 @@ end
 
 # Translates the source (free the code with code_free).  A bracket without its
 # partner ends the program.
-[*, src:ptr | len:int] -> [* | code:Code]
+[* | src:str] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -765,8 +763,8 @@ Worth keeping: a compiler gets better by knowing the patterns people really writ
 
 What is left is around it. `bf` runs a text and reports: how many commands it had, how many
 operations became of them, and how many steps they took. `main` runs the program in a file, when
-one is named: `file_read` leaves the text and an error, 0 when it worked. Without a name it runs two that
-it brings along.
+one is named: `file_read` leaves the text and an error, 0 when it worked. Without a name it runs two
+that it brings along.
 
 ### To do
 
@@ -794,11 +792,11 @@ With this input:
 ```l2 start
 import fs.sl
 
-[*, src:ptr | len:int] -> [* | n:int]
+[* | src:str] -> [* | n:int]
 word count_commands 2drop 0 end
 
 # Compiles and runs a program, then reports its size and the steps it took.
-[*, src:ptr | len:int] -> [*]
+[* | src:str] -> [*]
 word bf 2drop end
 ```
 
@@ -829,7 +827,7 @@ racecar a ,stressed desserts
 <summary>Solution</summary>
 
 ```l2 solution
-[*, src:ptr | len:int] -> [* | n:int]
+[* | src:str] -> [* | n:int]
 word count_commands
     0
     let src:str n in
@@ -839,7 +837,7 @@ word count_commands
 end
 
 # Compiles and runs a program, then reports its size and the steps it took.
-[*, src:ptr | len:int] -> [*]
+[* | src:str] -> [*]
 word bf
     2dup compile
     let src:str code:Code in

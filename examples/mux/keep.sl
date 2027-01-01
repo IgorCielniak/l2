@@ -30,18 +30,18 @@ end
 [*] -> [* | text:str]
 word state
     1024 strbuf_new sessions let sb all in
-        all da_len for i in
-            all i da_get let s in
+        all foreach
+            let s in
                 sb "session\t" strbuf_append s "#S" session-format put
                 "\t" strbuf_append s "#{session_path}" session-format put "\n" strbuf_append sb!
                 s windows let ws in
-                    ws da_len for j in
-                        ws j da_get let w in
+                    ws foreach
+                        let w in
                             sb "window\t" strbuf_append w "#W" window-format put
                             "\t" strbuf_append w "#{window_layout}" window-format put "\n" strbuf_append sb!
                             w panes let ps in
-                                ps da_len for k in
-                                    sb "pane\t" strbuf_append ps k da_get "#{pane_current_path}" pane-format put "\n" strbuf_append sb!
+                                ps foreach
+                                    let p in sb "pane\t" strbuf_append p "#{pane_current_path}" pane-format put "\n" strbuf_append sb! end
                                 end
                                 ps da_free
                             end
@@ -59,8 +59,8 @@ end
 [*] -> [*]
 word save
     state let now:str in
-        now.len 0 == now saved @ saved_len @ streq or if now str_free ret end
-        saved @ if saved @ saved_len @ str_free end
+        now.len 0 == now saved@ saved_len@ streq or if now str_free ret end
+        saved@ if saved@ saved_len@ str_free end
         now saved_len! saved!
         file path_dir mkdir_p ignore
         file now file_write_atomic if "the sessions cannot be saved" error end

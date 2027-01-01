@@ -111,7 +111,7 @@ word append_file_path
 end
 
 # Checks append_file_path (want: the path, when the status is Status.ok).
-[*, path:ptr, path_len:int, hidden:bool, want:str | status:Status] -> [*]
+[*, path:str, hidden:bool, want:str | status:Status] -> [*]
 word file_path_is
     let path:str hidden want:str status in
         64 strbuf_new

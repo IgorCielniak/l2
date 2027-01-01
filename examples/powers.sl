@@ -1,5 +1,7 @@
 # Rewrite rules with a guard: a general word made cheaper where it can be.
 #
+#   l2 run examples/powers.sl
+#
 # `pow` multiplies in a loop.  For some uses the compiler can do better: a
 # power of two is one shift, a number that is squared one multiplication.  A
 # rewrite rule finds such a use by its tokens and writes the better code in its

@@ -5,16 +5,18 @@
 # as it is typed, and who has the list open sees what others add to it.  All of it works
 # without scripts too.
 #
-#   l2 examples/web/repos.sl            then http://127.0.0.1:8080
-#   l2 examples/web/repos.sl 0.0.0.0 80     for other computers too, on port 80
+#   l2 run examples/web/repos.sl                then http://127.0.0.1:8080
+#   l2 run examples/web/repos.sl 0.0.0.0 80     for other computers too, on port 80
 #
 # The repositories are in the SQLite file repos.db of the current directory, which is
-# made when it is not there.
+# made when it is not there.  Each answer is a line in access.log beside it
+# (web/server_log.sl).
 
 import stdlib.sl
 import arena.sl
 import lang/enum.sl
 import web/server.sl
+import web/server_log.sl
 import web/html.sl
 import web/routes.sl
 import web/live_pages.sl
@@ -241,6 +243,7 @@ word main
     http_server_new let s:HttpServer in
         1 arg dup 0 == if 2drop "127.0.0.1" end 2 arg parse_int not if drop 8080 end let address:str port in
             s address port &site http_listen
+            s "access.log" http_log_to drop
             "http://" write_buf address write_buf ":" write_buf port puti cr
         end
         s http_run

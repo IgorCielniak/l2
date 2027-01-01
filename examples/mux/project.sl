@@ -20,8 +20,8 @@ word there?
     let name:str in
         sessions let all in
             defer all da_free end
-            all da_len for i in
-                all i da_get "#S" session-format let other:str in other name streq other str_free end if 1 ret end
+            all foreach
+                "#S" session-format let other:str in other name streq other str_free end if 1 ret end
             end
         end
         0

@@ -1,8 +1,7 @@
 # typed_config - a configuration file whose types the compiler makes
 #
-#   l2s examples/typed_config.sl -o typed_config
-#   ./typed_config                       # the file it was compiled with
-#   ./typed_config my.json               # another one, checked against its types
+#   l2 run examples/typed_config.sl              # the file it was compiled with
+#   l2 run examples/typed_config.sl my.json      # another one, checked against its types
 #
 # import-json reads typed_config.json while this file is compiled: `Config` is a
 # struct with the fields of the file, so `c.server.prot@` is an error of the
@@ -38,7 +37,7 @@ end
 
 word main
     # Config.sample is the text of the file the program was compiled with
-    argc 1 > if 1 argv@ dup strlen Config.load else Config.sample Config.parse end
+    argc 1 > if 1 arg Config.load else Config.sample Config.parse end
     exit_if_error
     let c:Config in
         c.name@ write_buf " on " write_buf c.server.host@ write_buf ":" write_buf c.server.port@ puti

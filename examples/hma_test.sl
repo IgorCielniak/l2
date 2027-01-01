@@ -1,3 +1,7 @@
+# The free list of the hma.sl heap, and the stack, after each halloc and hfree.
+#
+#   l2 run examples/hma_test.sl
+
 import hma.sl
 import debug.sl
 
@@ -12,7 +16,7 @@ word main
     "------------------------------------" puts
     20 halloc
     30 halloc
-    
+
     "----------- blocks dump2 -----------" puts
     halloc_dump
     "------------------------------------" puts

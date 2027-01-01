@@ -1,5 +1,7 @@
 # Tokens of your own: times of day and lengths of time, with a language pack.
 #
+#   l2 run examples/timetable.sl
+#
 # `9:30` and `45min` are no words and no numbers of L2.  A word can not add
 # them, since there is one for every time.  A token hook can: the compiler
 # shows it each token of the program first, and the hook gives other tokens in
@@ -82,7 +84,6 @@ word times-off "times" ct-lang-deactivate drop end immediate compile-only
 
 # ---- 3. A program that uses it -----------------------------------------------
 
-
 times-on
 
 # The time of day, as 09:30.
@@ -91,7 +92,7 @@ word put_time
     let t in t 60 / t 60 % "%02d:%02d" printf end
 end
 
-[*, start:int, length:int, name:ptr | name_len:int] -> [*]
+[*, start:int, length:int | name:str] -> [*]
 word lesson
     let start length name:str in
         start put_time " - " write_buf start length + put_time "  " write_buf name write_buf

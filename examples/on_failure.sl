@@ -1,4 +1,6 @@
-# Cleaning up only when something fails: `defer on-failure` (on_failure.sl).
+# Cleaning up only when something fails: `defer on-failure` (lang/on_failure.sl).
+#
+#   l2 run examples/on_failure.sl
 #
 # A word that makes several things and hands them to its caller must take
 # back the ones it made when a later one fails, and must not when all went
@@ -24,7 +26,7 @@ struct Store
 end
 
 # Opens the store's two files in the directory, or neither.
-[*, s:Store, dir:ptr | dir_len:int] -> [* | err:Err]
+[*, s:Store | dir:str] -> [* | err:Err]
 word store_open
     let s:Store dir:str in
         dir "data" path_join let path:str in
@@ -45,7 +47,7 @@ word store_close
     let s:Store in s.data@ close ignore s.index@ close ignore end
 end
 
-[*, dir:ptr | dir_len:int] -> [*]
+[* | dir:str] -> [*]
 word try_store
     Store.size halloc let dir:str s:Store in
         defer s hfree end
@@ -67,7 +69,7 @@ end
 
 # A person with room for the scores.  Throws when a part of it is wrong;
 # then nothing stays allocated.
-[*, name:ptr, name_len:int | scores:int] -> [* | p:Person]
+[*, name:str | scores:int] -> [* | p:Person]
 word person_new
     let name:str n in
         Person.size halloc let p:Person in
@@ -88,7 +90,7 @@ word person_free
     let p:Person in p.scores@ hfree p.tags@ hfree p.name@ str_free p hfree end
 end
 
-[*, name:ptr, name_len:int | scores:int] -> [*]
+[*, name:str | scores:int] -> [*]
 word try_person
     halloc_count let name:str n before in
         try
@@ -105,7 +107,7 @@ end
 # ---- 3. A file that is written whole or not at all --------------------------
 
 # Writes the rows to a new file.  When one cannot be written there is no file.
-[*, path:ptr, path_len:int | rows:int] -> [* | err:Err]
+[*, path:str | rows:int] -> [* | err:Err]
 word report_write
     let path:str rows in
         path O_WRONLY O_CREAT bor O_EXCL bor 0o644 open_file ?ret let fd in
@@ -122,7 +124,7 @@ word report_write
     end
 end
 
-[*, path:ptr, path_len:int | rows:int] -> [*]
+[*, path:str | rows:int] -> [*]
 word try_report
     let path:str rows in
         path rows report_write let err in

@@ -1,4 +1,4 @@
 {
-  "description": "a SQLite file written (sqlite_write.sl) and shown (sqlite.sl): its tables, rows found by an index and by reading all",
+  "description": "a SQLite file written (sqlite/write.sl) and shown (sqlite/sqlite.sl): its tables, rows found by an index and by reading all",
   "run_example": true
 }

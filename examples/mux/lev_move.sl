@@ -3,7 +3,8 @@
 #
 # lev has to give the key back at its edge.  In ~/.config/lev/init.sl:
 #
-#   word mux-move           # [notation:str way:str]
+#   [*, key:str | way:str] -> [*]
+#   word mux-move
 #       let key:str way:str in
 #           g_win @ let before in
 #               key keys

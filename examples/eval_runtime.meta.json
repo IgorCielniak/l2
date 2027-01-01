@@ -1,9 +1,9 @@
 {
-  "description": "eval and eval_program: eval_program runs programs that print, eval returns values",
+  "description": "eval.sl: texts that take a number and leave one, a definition that stays, an error that ends only its text, and a text compiled once",
   "run_example": true,
-  "use_l2": true,
+  "stderr_regex": "unknown word 'cube'",
   "libs": [
-    "build/libl2.a"
+    "build/libl2s.a"
   ],
   "runtime_timeout": 15
 }

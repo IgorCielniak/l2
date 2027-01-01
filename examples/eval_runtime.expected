@@ -1,22 +1,5 @@
-eval_program:
-
-3
-99
-28
-21
-60
-15
-15
-42
-777
-888
-eval:
-
-49
-18
-15
-24
-42
-16
-test complete
-
+7 square -> 49
+3 both 1 + -> 16
+3 cube -> an error
+3 cube -> 27
+1 2 5 10 17 

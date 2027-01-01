@@ -1,12 +1,14 @@
-import stdlib/stdlib.sl
-import stdlib/time.sl
+# How long a sleep of one second really takes, in nanoseconds.
+#
+#   l2 run examples/time_accuracy.sl
 
-# Prints measured sleep duration in nanoseconds.
+import stdlib.sl
+import time.sl
+
 word main
-    0 let t0_ in
-        monotonic_ns t0_!
+    monotonic_ns let began in
         1 sleep_seconds
-        monotonic_ns t0_ -
-        puti cr
+        monotonic_ns began - puti cr
     end
+    0
 end

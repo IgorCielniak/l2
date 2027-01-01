@@ -28,6 +28,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [grammars.sl](grammars.sl) | `peg.sl`: grammars in the source that become parsers: arithmetic with precedence, INI, a subset of JSON as a tree, errors with line and column |
 | [kvstore.sl](kvstore.sl) | a key-value store (`set`, `get`, `del`, `list`) kept in a file that is always whole, with a journal of the changes: a crash loses nothing |
 | [dbview.sl](dbview.sl) | `sqlite/sqlite.sl`, `sqlite/write.sl`: writes a SQLite file and shows what is in any, without SQLite: its tables, all rows of one, the rows with a value, by an index when there is one |
+| [git_log.sl](git_log.sl) | `git.sl`: the last commits of a repository and the files each one changed, or the history of one path, without the git program |
 | [mapped_dict.sl](mapped_dict.sl) | a dictionary in a file that is mapped and searched without loading it: a tree with relative pointers (`relptr.sl`); with an argument it prints how long each step takes |
 | [on_failure.sl](on_failure.sl) | cleaning up only when something fails (`defer on-failure`): two files both open or neither, a struct with several allocations, a file written whole or not at all |
 
@@ -38,7 +39,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it): the shortest server, to read first |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task per connection (`async.sl`), all in one `task-group`, each with a time limit: what changes when many clients come at once; `serve/` is a whole server built this way |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
-| [web/](web/repos.sl) | a small web application: a list to look through, search, add to and delete from; pages of `web/html.sl` checked while compiling, routes and forms of `web/routes.sl`, answered by `web/server.sl`; `web/app/` is the application that `l2 new --web` makes |
+| [web/](web/repos.sl) | a small web application: a list to look through, search, add to and delete from; pages of `web/html.sl` checked while compiling, routes and forms of `web/routes.sl`, answered by `web/server.sl`, with a log of `web/server_log.sl`; `web/app/` is the application that `l2 new --web` makes |
 | [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
 | [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `stdlib/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
 
@@ -50,7 +51,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [timetable.sl](timetable.sl) | tokens of your own: `9:30` and `45min` as numbers, by a language pack (a token hook, a macro and a rewrite rule) that is switched on and off |
 | [powers.sl](powers.sl) | rewrite rules that write better code for some uses of a word, with a guard that may refuse and priorities; a dry run shows what they do |
 | [icons.sl](icons.sl) | an error of the compiler repaired by the program: `icon.heart` is defined when it is first used, from a table |
-| [eval_runtime.sl](eval_runtime.sl) | `eval` and `eval_program` from `libl2`: L2 source compiled and run by the program itself |
+| [eval_runtime.sl](eval_runtime.sl) | `eval.sl`: L2 text compiled and run by the program itself, on its own stack; an error ends only the text |
 
 **Small ones, and parts of a project**
 
@@ -87,13 +88,6 @@ selfhost/l2s examples/bf.sl -o bf
 ./bf < examples/bf.stdin
 selfhost/l2s -O3 examples/primes.sl -o primes   # -O3: the release build
 ./primes
-```
-
-`eval_runtime.sl` calls into the runtime library, so it is linked with it:
-
-```bash
-selfhost/l2s examples/eval_runtime.sl -l build/libl2.a -o eval_runtime
-./l2 run -l build/libl2.a examples/eval_runtime.sl
 ```
 
 ## In the test suite

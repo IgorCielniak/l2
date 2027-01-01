@@ -2,9 +2,8 @@
 # stdlib/taskgroup.sl), so a slow or idle client does not hold up the others.
 # It shows only that; serve/ is a whole file server built on tasks.
 #
-#   l2s examples/http_server_async.sl -o http_server_async
-#   ./http_server_async            # listens on 127.0.0.1:8080
-#   ./http_server_async 9000       # or on another port
+#   l2 run examples/http_server_async.sl            # listens on 127.0.0.1:8080
+#   l2 run examples/http_server_async.sl 9000       # or on another port
 #
 # The routes are those of examples/http_server.sl:
 #   GET /          an HTML page linking the other routes
@@ -21,6 +20,7 @@
 # its defers close what it had open.
 
 import stdlib.sl
+import lang/fill.sl
 import lang/gvars.sl
 import str.sl
 import strbuf.sl
@@ -36,62 +36,44 @@ const BACKLOG 4096
 const REQ_CAP 8192
 const CLIENT_MS 30000
 
-global acceptor
+global acceptor             # the task that accepts connections
 global served
 global open_conns
 
 # ---------------------------------------------------------------------------
-#  Connections
+#  Connections and responses
 # ---------------------------------------------------------------------------
 
-# A connection record (24 bytes):
-#   [conn + 0]   the client's socket
-#   [conn + 8]   its request (stdlib/web/client.sl)
-#   [conn + 16]  1 when the response carries a body (0 for HEAD)
-
-[* | conn:ptr] -> [* | fd:any]
-word conn_fd @ end
-
-[* | conn:ptr] -> [* | req:any]
-word conn_req 8 + @ end
-
-[* | conn:ptr] -> [* | bool]
-word conn_body? 16 + @ end
-
-[*, conn:ptr | bool] -> [*]
-word conn_set_body swap 16 + swap ! end
-
-# ---------------------------------------------------------------------------
-#  Responses
-# ---------------------------------------------------------------------------
-
-[*, conn:ptr, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr | body_len:int] -> [*]
-word respond
-    6 pick conn_body? http_build_response
-    over conn_fd swap http_send_async
-    ignore drop
+struct Conn
+    field fd Fd
+    field request ptr       # web/client.sl's
+    field body bool         # whether the answer carries one: not for HEAD
 end
 
-[* | conn:ptr] -> [*]
-word method_not_allowed
-    256 strbuf_new
-    "405 Method Not Allowed" "text/plain" 32 http_response_head
-    "Allow: GET, HEAD\r\n\r\n" strbuf_append
-    "only GET and HEAD are supported\n" strbuf_append
-    over conn_fd swap http_send_async
-    ignore drop
+[*, c:Conn, status:str, kind:str | body:str] -> [*]
+word respond
+    let c:Conn status:str kind:str body:str in
+        c.fd@ status kind body c.body@ http_respond_async ignore
+    end
+end
+
+[* | c:Conn] -> [*]
+word refuse_method
+    let c:Conn in
+        "only GET and HEAD are supported\n" let body:str in
+            c.fd@
+            256 strbuf_new "405 Method Not Allowed" "text/plain" body.len http_response_head
+            "Allow: GET, HEAD\r\n\r\n" strbuf_append body strbuf_append
+            http_send_async ignore
+        end
+    end
 end
 
 # ---------------------------------------------------------------------------
 #  Routes
 # ---------------------------------------------------------------------------
 
-[*, conn:ptr, addr:ptr | len:int] -> [*, conn:ptr | bool]
-word path=
-    2 pick conn_req http_path streq
-end
-
-[*] -> [*, ptr | int]
+[*] -> [* | html:str]
 word index_page
 "<!doctype html>
 <html><head><title>L2 async HTTP server</title></head>
@@ -110,37 +92,39 @@ non-blocking sockets and poll().</p>
 "
 end
 
-[* | conn:ptr] -> [*]
+[* | c:Conn] -> [*]
 word stats_page
     64 strbuf_new
-    "requests served: " strbuf_append served @ strbuf_append_int
-    "\nopen connections: " strbuf_append open_conns @ strbuf_append_int
+    "requests served: " strbuf_append served@ strbuf_append_int
+    "\nopen connections: " strbuf_append open_conns@ strbuf_append_int
     "\n" strbuf_append
-    >r "200 OK" "text/plain" r@ strbuf_str respond
-    r> strbuf_free
+    let c text in
+        c "200 OK" "text/plain" text strbuf_str respond
+        text strbuf_free
+    end
 end
 
 # Stops accepting; HEAD changes nothing.
-[* | conn:ptr] -> [*]
+[* | c:Conn] -> [*]
 word shutdown_page
-    dup conn_body? if acceptor @ task_cancel end
-    "200 OK" "text/plain" "bye\n" respond
+    let c:Conn in
+        c.body@ if acceptor@ task_cancel end
+        c "200 OK" "text/plain" "bye\n" respond
+    end
 end
 
-[* | conn:ptr] -> [*]
+[* | c:Conn] -> [*]
 word route
-    "/" path= if
-        "200 OK" "text/html; charset=utf-8" index_page respond
-    elif "/hello" path= if
-        "200 OK" "text/plain" "Hello from L2!\n" respond
-    elif "/stats" path= if
-        stats_page
-    elif "/echo" path= if
-        "200 OK" "text/plain" 4 pick conn_req http_raw respond
-    elif "/shutdown" path= if
-        shutdown_page
-    else
-        "404 Not Found" "text/plain" "not found\n" respond
+    let c:Conn in
+        c.request@ http_path
+        match
+            ["/"] => c "200 OK" "text/html; charset=utf-8" index_page respond
+            ["/hello"] => c "200 OK" "text/plain" "Hello from L2!\n" respond
+            ["/stats"] => c stats_page
+            ["/echo"] => c "200 OK" "text/plain" c.request@ http_raw respond
+            ["/shutdown"] => c shutdown_page
+            [_] => c "404 Not Found" "text/plain" "not found\n" respond
+        end
     end
 end
 
@@ -149,42 +133,33 @@ end
 # ---------------------------------------------------------------------------
 
 # Answers a request whose request line was read.
-[* | conn:ptr] -> [*]
+[* | c:Conn] -> [*]
 word handle_request
-    served 1 +!
-    dup conn_req http_method write_buf " " write_buf
-    dup conn_req http_path puts
-    dup conn_req http_method
-    2dup "GET" streq if
-        2drop dup 1 conn_set_body route
-    elif "HEAD" streq if
-        dup 0 conn_set_body route
-    else
-        dup 1 conn_set_body method_not_allowed
+    1 served+!
+    let c:Conn in
+        c.request@ http_method write_buf " " write_buf c.request@ http_path puts
+        c.request@ http_method
+        match
+            ["GET"] => c route
+            ["HEAD"] => 0 as bool c.body! c route
+            [_] => c refuse_method
+        end
     end
 end
 
 # Serves one connection: reads its request, answers it, closes it.
 [* | fd:Fd] -> [*]
 word serve_client
-    24 alloc REQ_CAP http_request_new
-    let fd conn req in
-        defer
-            fd sock_close
-            req http_request_free
-            conn 24 free
-            -1 open_conns+!
-        end
-        1 open_conns+!
-        conn fd !
-        conn 8 + req !
-        req fd http_read_async if
-            conn handle_request
-        elif req http_raw nip 0 > if
-            # Something that is not a request line; a client that sent
-            # nothing just goes away.
-            conn 1 conn_set_body
-            conn "400 Bad Request" "text/plain" "bad request\n" respond
+    let fd in
+        Conn.size halloc Conn{ fd: fd  request: REQ_CAP http_request_new  body: 1 as bool }
+        let c:Conn in
+            1 open_conns+!
+            defer fd sock_close c.request@ http_request_free c hfree -1 open_conns+! end
+            c.request@ fd http_read_async if c handle_request
+            elif c.request@ http_raw nip if
+                # (no request line; one that sent nothing gets no answer)
+                c "400 Bad Request" "text/plain" "bad request\n" respond
+            end
         end
     end
 end
@@ -197,7 +172,7 @@ word client_task
         try
             CLIENT_MS task-group-ms fd serve_client end
         catch
-            dup err_msg eputs err_free
+            let err in err err_msg eputs err err_free end
         end
     end
 end
@@ -219,27 +194,27 @@ end
 #  Startup
 # ---------------------------------------------------------------------------
 
-[*] -> [* | port:int]
-word parse_port
-    active_argc 2 >= if
-        1 active_arg parse_int drop          # value is 0 when invalid
-    else
-        DEFAULT_PORT
-    end
-    dup 1 < over 65535 > or if drop "invalid port (expected 1-65535)" die end
+# The port that is meant, 0 when the text is none.
+[* | text:str] -> [* | port:int]
+word port_number
+    parse_int
+    let n number in number n 1 >= and n 65535 <= and if n else 0 end end
 end
 
 word main
-    parse_port
-    dup INADDR_LOOPBACK swap BACKLOG tcp_listen
-    if "could not listen (port already in use?)" die end
-    let port listener in
-        listener set_nonblocking if "the socket cannot be made nonblocking" die end
-        "listening on http://127.0.0.1:" write_buf port puti cr
-        task-group
-            q( listener | listener acceptor_task ) task_call acceptor!
+    argc 1 > if 1 arg port_number else DEFAULT_PORT end
+    let port in
+        port 0 == if "invalid port (expected 1-65535)" die end
+        INADDR_LOOPBACK port BACKLOG tcp_listen
+        if "could not listen (port already in use?)" die end
+        let listener in
+            listener set_nonblocking if "the socket cannot be made nonblocking" die end
+            "listening on http://127.0.0.1:" write_buf port puti cr
+            task-group
+                q( listener | listener acceptor_task ) task_call acceptor!
+            end
         end
     end
-    "served " write_buf served @ putu " requests, shutting down\n" write_buf
+    "served " write_buf served@ puti " requests, shutting down" puts
     0
 end

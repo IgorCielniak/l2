@@ -1,7 +1,6 @@
 # state_machine - a compile-time DSL: state machines compiled to tables
 #
-#   l2s examples/state_machine.sl -o state_machine
-#   ./state_machine
+#   l2 run examples/state_machine.sl
 #
 # `machine NAME ... end` describes a finite state machine over bytes:
 #
@@ -20,12 +19,12 @@
 # 255 for "no transition") and writes it into the program's data section.
 # What it leaves in the program is only that table and these words:
 #
-#   NAME            [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  the input's label, "" if rejected
-#   NAME.run        [*, addr:ptr | len:int] -> [* | state:any]      the final state, -1 if stuck
-#   NAME.step       [*, state:a | byte:any] -> [* | state:a]    one transition
-#   NAME.label      [* | state:any] -> [*, addr:ptr | len:int]      "" for a non-accepting state
-#   NAME.state-name [* | state:any] -> [*, addr:ptr | len:int]
-#   NAME.table      [*] -> [* | addr:ptr]                   the table
+#   NAME            [* | text:str] -> [* | label:str]               "" when it is rejected
+#   NAME.run        [* | text:str] -> [* | state:int]               the last state, -1 when stuck
+#   NAME.step       [*, state:int | byte:int] -> [* | state:int]    one transition
+#   NAME.label      [* | state:int] -> [* | label:str]              "" when it may not end there
+#   NAME.state-name [* | state:int] -> [* | name:str]
+#   NAME.table      [*] -> [* | table:ptr]
 #
 # The table is computed while compiling, so running a machine costs one
 # load per input byte.  Mistakes in a description (an unknown class or
@@ -41,7 +40,7 @@ import lang/short_circuit.sl
 
 # ── The DSL: words the compiler runs ──────────────────────────
 # Compile-time code works on values: strings, lists and maps are one value
-# each here, and the stack comments count values.
+# each here, and an effect counts values.
 
 # The code points of a string, as a list of integers.
 [* | text:any] -> [* | list:any]
@@ -224,19 +223,22 @@ compile-only
 word fsm-emit-words
     "fsm.states" ct-store-get drop
     let states in
-        `word $(fsm-name).step
+        `[*, state:int | byte:int] -> [* | state:int]
+        word $(fsm-name).step
             swap 256 * + $(fsm-name).table + u8@
             dup 255 == if drop -1 end
         end` emit
 
-        `word $(fsm-name).label match` emit
+        `[* | state:int] -> [* | label:str]
+        word $(fsm-name).label match` emit
         states list-length for i in
             states i list-get "accept" map-get drop
             dup nil? if drop else `[ $(i) ] => $( )` emit end
         end
         `[_] => "" end end` emit
 
-        `word $(fsm-name).state-name match` emit
+        `[* | state:int] -> [* | name:str]
+        word $(fsm-name).state-name match` emit
         states list-length for i in
             # the name as a string literal: a token with the quotes
             states i list-get "token" map-get drop
@@ -246,8 +248,10 @@ word fsm-emit-words
         end
         `[_] => "stuck" end end` emit
 
-        `word $(fsm-name).run $(fsm-name).table fsm-run end` emit
-        `word $(fsm-name) $(fsm-name).run $(fsm-name).label end` emit
+        `[* | text:str] -> [* | state:int]
+        word $(fsm-name).run $(fsm-name).table fsm-run end
+        [* | text:str] -> [* | label:str]
+        word $(fsm-name) $(fsm-name).run $(fsm-name).label end` emit
         states list-length `const $(fsm-name).states $( )` emit
     end
 end
@@ -265,16 +269,14 @@ immediate compile-only
 
 # ── The runtime part ──────────────────────────────────────────
 
-# Runs a machine's table over the bytes from state 0: the final state, or
-# -1 when a byte had no transition.
-[*, addr:ptr, len:int | table:ptr] -> [* | state:int]
+# Runs a machine's table over the text from state 0: the last state, or -1 when
+# a byte had no transition.
+[*, s:str | table:ptr] -> [* | state:int]
 word fsm-run
-    0 let s n table state in
-        n for
-            table state 256 * + s u8@ + u8@
-            dup 255 == if drop -1 state! break end
-            state!
-            1 s+!
+    0 let s:str table state in
+        s.len for i in
+            table state 256 * + s.ptr i + u8@ + u8@ state!
+            state 255 == if -1 ret end
         end
         state
     end
@@ -319,45 +321,37 @@ end
 # ── Using them ────────────────────────────────────────────────
 
 # The input and what it is: a number or a time, or neither.
-[*, addr:ptr | len:int] -> [*]
+[* | s:str] -> [*]
 word classify
-    2dup "%-9s" printf
-    2dup number dup 0 > if
-        2swap 2drop "number: " write_buf puts
-    else
-        2drop clock dup 0 > if "clock: " write_buf puts else 2drop "rejected" puts end
+    let s:str in
+        s "%-9s" printf
+        s number s clock let kind:str time:str in
+            kind.len if "number: " write_buf kind puts
+            elif time.len if "clock: " write_buf time puts
+            else "rejected" puts
+            end
+        end
     end
 end
 
 # The states the number machine goes through on the input.
-[*, addr:ptr | len:int] -> [*]
+[* | s:str] -> [*]
 word trace
-    2dup "%s:" printf
-    0 -rot                                       # state addr len
-    0 number.state-name " " write_buf write_buf
-    for
-        dup u8@ rot swap number.step             # addr state'
-        dup number.state-name " -> " write_buf write_buf
-        dup 0 < if break end
-        swap 1 +
+    0 let s:str state in
+        s write_buf ": " write_buf state number.state-name write_buf
+        s.len for i in
+            state s.ptr i + u8@ number.step state!
+            " -> " write_buf state number.state-name write_buf
+            state 0 < if break end
+        end
+        cr
     end
-    2drop cr
 end
 
 word main
-    "42" classify
-    "-7" classify
-    "3.25" classify
-    ".5" classify
-    "6.02e23" classify
-    "1e-9" classify
-    "1e" classify
-    "+." classify
-    "0:00" classify
-    "7:45" classify
-    "23:59" classify
-    "24:00" classify
-    "12:60" classify
+    "42" classify "-7" classify "3.25" classify ".5" classify
+    "6.02e23" classify "1e-9" classify "1e" classify "+." classify
+    "0:00" classify "7:45" classify "23:59" classify "24:00" classify "12:60" classify
     cr
     "-1.5e3" trace
     "12x" trace

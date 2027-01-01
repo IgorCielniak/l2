@@ -15,12 +15,13 @@
 
 import stdlib.sl
 import build.sl
+import fmt.sl
 
 # A compilation of a program at -O2.
-[*, src:ptr, src_len:int, out:ptr | out_len:int] -> [* | c:ptr]
+[*, src:str | out:str] -> [* | c:ptr]
 word program
-    let sa sn oa on in
-        compilation-new sa sn compilation-add-file oa on compilation-output
+    let src:str out:str in
+        compilation-new src compilation-add-file out compilation-output
         2 compilation-opt
     end
 end
@@ -37,12 +38,10 @@ word compile-all
     "build/libshapes.a" compilation-output "static" compilation-artifact da_push
     let list in
         list build-jobs compilation-run-all
-        list da_len for i in
-            list i da_get
+        list foreach
             let c in
                 c compilation-ok? if
-                    "built " write_buf c compilation-artifact-path path_base write_buf
-                    " in " write_buf c compilation-ms int>str write_buf " ms" puts
+                    c compilation-artifact-path path_base c compilation-ms "built %s in %d ms\n" printf
                 end
                 c compilation-free
             end
@@ -52,14 +51,14 @@ word compile-all
 end
 
 # The shell command's output is the text.
-[*, cmd:ptr, cmd_len:int, want:ptr | want_len:int] -> [* | ok:bool]
+[*, cmd:str | want:str] -> [* | ok:bool]
 word expect
-    let ca cn wa wn in
-        ca cn shell_output
-        let oa on code in
-            code 0 == oa on wa wn streq and
-            dup not if "unexpected output of " ca cn str_cat ": " str_cat oa on str_cat eputs end
-            oa on str_free
+    let cmd:str want:str in
+        cmd shell_output
+        let out:str code in
+            defer out str_free end
+            code 0 == out want streq and
+            dup not if cmd out "unexpected output of %s: %s\n" eprintf end
         end
     end
 end

@@ -1,5 +1,7 @@
 # Repairing an error of the compiler: words that are made when they are used.
 #
+#   l2 run examples/icons.sl
+#
 # A table names many things (here ten signs for the terminal), and a program
 # uses three of them.  `icon.heart` is defined nowhere.  When the
 # compiler does not know the word, it tells the program's own handler before it
@@ -66,7 +68,7 @@ word make-icon
                 ret
             end
             # (a word without an effect above it would be told)
-            "[*] -> [*, addr:ptr | len:int]\ninline word " name string-append " " string-append text string-append " end\n" string-append
+            "[*] -> [* | text:str]\ninline word " name string-append " " string-append text string-append " end\n" string-append
             ct-def-register-source drop
             ct-recovery-resume drop
         end
@@ -75,7 +77,7 @@ end on-event compiler.error
 
 # ---- A program that uses some of them ----------------------------------------
 
-[*, done:bool, name:ptr | name_len:int] -> [*]
+[*, done:bool | name:str] -> [*]
 word task
     let done name:str in
         done if icon.check else icon.cross end write_buf " " write_buf name puts

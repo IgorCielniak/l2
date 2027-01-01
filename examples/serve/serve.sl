@@ -1,9 +1,9 @@
 # serve - the files of a directory over HTTP
 #
-#   l2s -O3 examples/serve/serve.sl -o serve
-#   ./serve                        # this directory, at http://127.0.0.1:8000/
-#   ./serve -p 9000 ~/Videos       # another one, on another port
-#   ./serve -b 0.0.0.0 dist        # for the whole network, not only this machine
+#   l2 run examples/serve/serve.sl          # this directory, at http://127.0.0.1:8000/
+#   l2 build --release examples/serve/serve.sl -o serve        # a program of its own
+#   ./serve -p 9000 ~/Videos                # another directory, on another port
+#   ./serve -b 0.0.0.0 dist                 # for the whole network, not only this machine
 #   ./serve --help
 #
 # What it does: a page for each directory (or its index.html), content

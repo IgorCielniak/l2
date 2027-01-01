@@ -39,5 +39,6 @@ word main
     width puti cr shown@ let s in s.w@ puti cr end
     L.Tin.size alloc let t:L.Tin in 8 t.h! t L.put end
     L.height puti cr L.tin@ let s in s.h@ puti cr end
+    here@ Point.size free jobs@ da_free shown@ Box.size free L.tin@ L.Tin.size free
     0
 end

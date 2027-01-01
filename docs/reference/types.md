@@ -424,6 +424,7 @@ word main
     here@ let p in 3 p.x! 4 p.y! end
     here@ Point.y@ puti cr
     on-move@ if "set" else "not set" end puts
+    here@ Point.size free
     0
 end
 ```

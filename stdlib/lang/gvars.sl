@@ -94,7 +94,8 @@ word gvars-typed-name
                 ct-parser-consume token-lexeme let t in
                     t "(" string-equal? if 1 depth+! end
                     t ")" string-equal? if -1 depth+! end
-                    ty depth 1 == t "(" string-equal? and t ")" string-equal? or ty "(" string-ends-with? or if "" else " " end
+                    # (no blank before a `(`, nor before a `)` but one after an arrow: `List(ptr(int -> ))`)
+                    ty t "(" string-equal? t ")" string-equal? ty "->" string-ends-with? not and or ty "(" string-ends-with? or if "" else " " end
                     string-append t string-append ty!
                 end
                 depth 0 == if break end

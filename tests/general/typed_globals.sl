@@ -19,10 +19,14 @@ global speed:float
 global n:int
 global plain
 global later:ptr(int int -> int)|0
+global rows:List(List(int))
+global named:ptr(n:int -> )|0
 word ct 5 n! 2 n+! 1 n-! n@ 6 == static-assert 0 n! end compile-only
 compile-time ct
 [* | n:int] -> [* | int]
 word twice 2 * end
+[* | n:int] -> [*]
+word show puti cr end
 [*] -> [* | code:int]
 word main
     Point.size alloc here!
@@ -39,6 +43,9 @@ word main
     width puti cr shown@ let s in s.w@ puti cr end
     L.Tin.size alloc let t:L.Tin in 8 t.h! t L.put end
     L.height puti cr L.tin@ let s in s.h@ puti cr end
+    2 da_new rows! rows@ 2 da_new 6 da_push da_push rows!
+    &show named! named@ let f in f if rows@ 0 da_get 0 da_get f call end end
+    rows@ 0 da_get da_free rows@ da_free
     here@ Point.size free jobs@ da_free shown@ Box.size free L.tin@ L.Tin.size free
     0
 end

@@ -235,7 +235,8 @@ word ad-kind
     let a n it o in
         a n + 1 - u8@ ':' == if a n + 1 - 1 ret end
         n
-        while dup 0 > and-if dup a + 1 - u8@ ':' != end do 1 - end
+        # (a `:` in brackets is the kind's: `ptr(x:int -> )`, and no register ends with one)
+        while dup 0 > and-if dup a + 1 - u8@ dup ')' == if 2drop 0 0 else ':' != end end do 1 - end
         let k in
             k 0 == if
                 # (one part: a register, or a kind)

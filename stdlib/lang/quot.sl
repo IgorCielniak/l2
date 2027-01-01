@@ -270,7 +270,7 @@ compile-only
 # Compile time: a block in the body gives the name anew: it is in a list of
 # names before an `in` (`let a b:int in`), or in the pattern of a match clause.
 [*, body:any | name:any] -> [* | bool]
-word __q-rebinds?
+word _q-rebinds?
     let body name in
         0 body list-length for i in                     # in the names from here to an in
             body i list-get token-lexeme let t in
@@ -346,7 +346,7 @@ word __q-lost-store
         end
         drop
         at 0 < if -1 ret end
-        body name __q-rebinds? if -1 ret end
+        body name _q-rebinds? if -1 ret end
         body __q-may-loop? if 0 else at 1 + end
         while dup body list-length < do
             body over name __q-store? not
@@ -476,7 +476,7 @@ word __q-capture-itself
             n ct-parser-local-kind dup nil? if drop "" end "let" string-equal? not if
                 "'&" n string-append "': only a name of a let block (not a str) can be captured itself; keep the value in a box (box_new)" string-append ct-parser-error
             end
-            body n __q-rebinds? if
+            body n _q-rebinds? if
                 "'&" n string-append "': the quotation gives '" string-append n string-append "' to something else; name that otherwise" string-append ct-parser-error
             end
             "__q_" n string-append gensym let at in

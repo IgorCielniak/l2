@@ -31,7 +31,7 @@ import short_circuit.sl
 # The tokens up to the `end` closing the block (nested blocks included, those of
 # words that register as block openers too).
 [*] -> [* | body:any]
-word __fw-collect-body
+word _fw-collect-body
     ct-parser-collect-block not if
         "unterminated 'foreach' or 'range' block (missing 'end')" ct-parser-error
     end
@@ -49,7 +49,7 @@ compile-only
 # Appends the space-separated words of text to out as tokens, each with the
 # template token's origin.
 [*, out:a, tpl:any | text:any] -> [* | out:a]
-word __fw-append-words
+word _fw-append-words
     " " string-split
     let out_ tpl words in
         0 while dup words list-length < do
@@ -64,7 +64,7 @@ compile-only
 # `NAME in` after the block's word: its name's token, both read (nil when
 # the block has no name: nothing read).
 [*] -> [* | name:any]
-word __fw-named
+word _fw-named
     0 ct-parser-peek dup nil? if exit end
     1 ct-parser-peek dup nil? if drop drop nil exit end
     token-lexeme "in" string-equal? not if drop nil exit end
@@ -83,17 +83,17 @@ word __fe-counted
             "0 let __fe_a __fe_i in while __fe_i __fe_a " lenw string-append
             " < do __fe_a __fe_i " string-append getw string-append
             " __fe_i 1 + __fe_i!" string-append
-            __fw-append-words
+            _fw-append-words
             body list-extend
-            tpl "end end" __fw-append-words
+            tpl "end end" _fw-append-words
         else
             "let __fe_a in __fe_a " lenw string-append " for" string-append
-            __fw-append-words
+            _fw-append-words
             name list-append
             tpl "in __fe_a " name token-lexeme string-append " " string-append
-            getw string-append __fw-append-words
+            getw string-append _fw-append-words
             body list-extend
-            tpl "end end" __fw-append-words
+            tpl "end end" _fw-append-words
         end
         ct-parser-inject
     end
@@ -106,9 +106,9 @@ word __fe-cells
     let tpl body in
         list-new tpl
         "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ 1 __fe_i+!"
-        __fw-append-words
+        _fw-append-words
         body list-extend
-        tpl "end end" __fw-append-words
+        tpl "end end" _fw-append-words
         ct-parser-inject
     end
 end
@@ -119,9 +119,9 @@ compile-only
 [*, pull_word:any, tpl:any | body:any] -> [*]
 word __fe-pulled
     let pull tpl body in
-        list-new tpl "let __fe_g in while __fe_g " pull string-append " do" string-append __fw-append-words
+        list-new tpl "let __fe_g in while __fe_g " pull string-append " do" string-append _fw-append-words
         body list-extend
-        tpl "end end" __fw-append-words
+        tpl "end end" _fw-append-words
         ct-parser-inject
     end
 end
@@ -132,9 +132,9 @@ compile-only
 [*, step_word:any, tpl:any | body:any] -> [*]
 word __fe-stepped
     let step tpl body in
-        list-new tpl "0 as any let __fe_a __fe_at in while __fe_a __fe_at " step string-append " do __fe_at!" string-append __fw-append-words
+        list-new tpl "0 as any let __fe_a __fe_at in while __fe_a __fe_at " step string-append " do __fe_at!" string-append _fw-append-words
         body list-extend
-        tpl "end end" __fw-append-words
+        tpl "end end" _fw-append-words
         ct-parser-inject
     end
 end
@@ -148,10 +148,10 @@ word __fe-through
         list-new tpl
         start " let __fe_t in " string-append
         free_ nil? not if "defer __fe_t " string-append free_ string-append " end " string-append end
-        "__fe_t foreach" string-append __fw-append-words
-        name nil? not if name list-append tpl "in" __fw-append-words end
+        "__fe_t foreach" string-append _fw-append-words
+        name nil? not if name list-append tpl "in" _fw-append-words end
         body list-extend
-        tpl "end end" __fw-append-words
+        tpl "end end" _fw-append-words
         ct-parser-inject
     end
 end
@@ -237,7 +237,7 @@ compile-only
 # How foreach goes over the type of that name, or over what it is made of: the
 # words of its each-with (nil: it has none).
 [* | type:any] -> [* | way:any]
-word __fe-way
+word _fe-way
     begin
         let type in
             type nil? if nil exit end
@@ -268,13 +268,13 @@ word foreach
     # (the token anchors the generated ones, taken before the body is read)
     0 ct-kind-top ct-parser-current
     let type tpl in
-        type __fe-way let way in
+        type _fe-way let way in
             way nil? if
                 type nil? or-if type "ptr" string-equal? end if "foreach does not know the type of what it goes over: say it, `xs as List foreach` or `let xs:List in`"
                 else "foreach cannot go over a '" type string-append "': its library has no `each-with` for it (`xs as List foreach` when it is a list)" string-append end
                 ct-parser-error
             end
-            __fw-named __fw-collect-body let name body in
+            _fw-named _fw-collect-body let name body in
                 way 0 list-get let first in
                     first "through" string-equal? if
                         way 1 list-get way list-length 2 > if way 2 list-get else nil end tpl name body __fe-through
@@ -300,15 +300,15 @@ throws
 # return stack under its counter.
 [*] -> [*]
 word range
-    ct-parser-current __fw-named
+    ct-parser-current _fw-named
     dup nil? if "'range' needs a name for its index: `lo hi range NAME in ... end`" ct-parser-error end
-    __fw-collect-body
+    _fw-collect-body
     let tpl name body in
-        list-new tpl "dup >r swap - __for_kept for" __fw-append-words
+        list-new tpl "dup >r swap - __for_kept for" _fw-append-words
         name list-append
-        tpl "in" __fw-append-words
+        tpl "in" _fw-append-words
         body list-extend
-        tpl "end rdrop" __fw-append-words
+        tpl "end rdrop" _fw-append-words
         ct-parser-inject
     end
 end

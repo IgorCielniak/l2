@@ -157,7 +157,7 @@
 
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
-    "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>" "ret" "exit" "foreach"
+    "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>" "ret" "exit" "foreach" "parallel"
     "range" "during" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 

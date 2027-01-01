@@ -41,7 +41,7 @@ syn keyword l2Builtin @ ! u8@ u8! @64 !64 call jmp depth emit syscall
 syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot shl shr sar neg
 syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else elif
-syn keyword l2Repeat for while do begin again break continue foreach range during
+syn keyword l2Repeat for while do begin again break continue foreach range during parallel
 syn keyword l2Exception try catch finally throw rethrow throw_msg
 syn keyword l2Keyword end in match when => defer arena-scope task-group task-group-ms and-if or-if
 syn keyword l2Keyword let nextgroup=l2Locals skipwhite

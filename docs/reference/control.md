@@ -6,6 +6,7 @@ Decisions, loops and `match`. (Part of the [language reference](README.md).)
 - [`and-if` and `or-if`](#and-if-and-or-if)
 - [`for`](#for)
 - [`range`](#range)
+- [`parallel`](#parallel)
 - [`while ... do ... end`](#while--do--end)
 - [`begin ... again`](#begin--again)
 - [`break` and `continue`](#break-and-continue)
@@ -354,6 +355,73 @@ end
 The address is that of a cell of 8 bytes: a name made with `global` or `var`, or `&x` for a
 local. The body works on the stack as it was before the value. In compile-time code there is no
 `defer`, so no `during` either.
+
+## `parallel`
+
+`parallel` before a `foreach` or a `range` runs the loop's rounds on all cores
+([parallel.sl](../../stdlib/parallel.sl)):
+
+```l2
+import stdlib.sl
+import parallel.sl
+
+# How many steps n takes to come down to 1.
+[* | n:int] -> [* | steps:int]
+word steps
+    0 let n k in
+        while n 1 > do
+            n 2 % if n 3 * 1 + else n 2 / end n!
+            1 k+!
+        end
+        k
+    end
+end
+
+word main
+    0 100000 8 * alloc let total out in
+        0 100000 parallel range i in
+            out i 8 * + i steps !           # a place of its own for each round
+            &total i 2 % atomic_add drop    # one place for all: atomic
+        end
+        total puti cr
+        out 27 8 * + @ puti cr
+        out 100000 8 * free
+    end
+    0
+end
+```
+
+```output
+50000
+111
+```
+
+`xs parallel foreach let x in ... end end` and `xs parallel foreach i in ... end` go over a
+list, and over a type of yours with `each-with TYPE LEN GET`. What gives one value after the
+other (a map, a reader) has no middle to go on from, and is an error.
+
+The word goes on after the loop when all rounds are done. They run in no order, and the
+body sees the locals around the loop as they were when it started. So no round may change
+what another one uses. The compiler tells what it sees of that:
+
+| | |
+|---|---|
+| `total!`, `total+!` of a local around the loop | the error `parallel-shared` |
+| a store to a global, or to a field of a struct around the loop | the warning `parallel-shared` |
+| a word of the program that the body calls and that sets a global, by other words too | the same |
+| a body, or a word, that takes a lock (`mutex_lock`, `rw_write_lock`) | nothing is told: it knows what it does |
+
+What a word writes through an address it was given is not seen here;
+[`--check-threads`](../compiler.md#data-races-and-the-order-of-locks) finds it when the
+program runs.
+
+`continue` goes on with the next round. `break` and `ret` are errors, since other cores are
+in other rounds. When a round throws, no new rounds start, and the error is thrown after the
+loop.
+
+Starting the threads takes about a tenth of a millisecond, so a loop that is over in less gets
+slower. A loop that only copies or adds up big arrays waits for the memory and gains little.
+Inside of a parallel loop another one runs as an ordinary loop.
 
 ## `while ... do ... end`
 

@@ -23,24 +23,24 @@ import threads.sl
 import time.sl
 
 global g_code           # how the last one ended, what it printed, and why it could not start
-global g_out
-global g_outn
-global g_err
-global g_errn
-global g_why
-global g_whyn
+global g_out:ptr
+global g_outn:int
+global g_err:ptr
+global g_errn:int
+global g_why:ptr
+global g_whyn:int
 global g_works
-global g_reason
-global g_reasonn
+global g_reason:ptr
+global g_reasonn:int
 
 [*] -> [* | s:str]
-word printed g_out@ as ptr g_outn@ as int end
+word printed g_out@ g_outn@ end
 
 [*] -> [* | s:str]
-word complained g_err@ as ptr g_errn@ as int end
+word complained g_err@ g_errn@ end
 
 [*] -> [* | s:str]
-word why g_why@ as ptr g_whyn@ as int end
+word why g_why@ g_whyn@ end
 
 [*] -> [* | path:str]
 word inside-path tools-dir "/inside" str_cat end
@@ -57,7 +57,7 @@ end
 # At the start of each test.
 [*] -> [*]
 word need-sandbox
-    g_works@ not if "no sandboxes here: " g_reason@ as ptr g_reasonn@ as int str_cat skip-test end
+    g_works@ not if "no sandboxes here: " g_reason@ g_reasonn@ str_cat skip-test end
 end
 
 # Runs the command in the sandbox, and frees it.

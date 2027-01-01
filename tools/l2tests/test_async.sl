@@ -455,8 +455,8 @@ test-async "timers run once, or until cancelled"
     end
 end
 
-global pipe-r
-global pipe-w
+global pipe-r:Fd
+global pipe-w:Fd
 global the-sched
 
 [*] -> [*]
@@ -465,7 +465,7 @@ word step-sleeper 40000 async_sleep_ms 5 in-order end
 [*] -> [*]
 word step-reader
     64 alloc let buf in
-        pipe-r @ as Fd buf 64 async_read 0 assert= buf swap "hi" assert-str=
+        pipe-r@ buf 64 async_read 0 assert= buf swap "hi" assert-str=
         buf 64 free
     end
     4 in-order
@@ -475,7 +475,7 @@ end
 [*] -> [*]
 word step-spawned
     2 in-order
-    the-loop @ 15000 0 q( drop 3 in-order pipe-w @ as Fd "hi" syscall.write drop ) ev_timer 0 assert= drop
+    the-loop @ 15000 0 q( drop 3 in-order pipe-w@ "hi" syscall.write drop ) ev_timer 0 assert= drop
 end
 
 [*] -> [*]
@@ -492,7 +492,7 @@ end
 test-async "tasks, watchers and a pipe on one loop"
     0 order!
     open_pipe 0 assert= pipe-w! pipe-r!
-    pipe-r @ as Fd set_nonblocking ignore
+    pipe-r@ set_nonblocking ignore
     monotonic_ns ev_new 0 assert= 8 sched_new 0 box_new let t0 loop sched ticks in
         loop the-loop! sched the-sched!
         loop 1000 1000 q( ticks | ticks dup box@ rot + box! ) ev_timer 0 assert= let w in
@@ -506,7 +506,7 @@ test-async "tasks, watchers and a pipe on one loop"
         ticks box_free
         loop ev_free
     end
-    pipe-r @ as Fd close ignore pipe-w @ as Fd close ignore
+    pipe-r@ close ignore pipe-w@ close ignore
 end
 
 # ---- Groups, watchers and tasks on one loop ----

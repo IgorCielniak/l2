@@ -356,7 +356,7 @@ end
 # may be in the next.
 [*] -> [*]
 word __wd_take_all
-    __wd_files@ 1024 strbuf_new 0 0 let files:List(__WdFile) sb some unfit in
+    __wd_files@ 1024 strbuf_new 0 0 let files sb some unfit in
         defer sb strbuf_free end
         begin
             0 0 let taken left in

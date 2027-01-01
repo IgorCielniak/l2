@@ -24,9 +24,9 @@ query person-named(name:str) -> Person
     SELECT * FROM people WHERE name = {name}
 end
 
-global db_
+global db_:Sqlite
 [*] -> [* | db:Sqlite]
-word db db_ @ as Sqlite end
+word db db_@ end
 
 struct LoginForm
     field name str

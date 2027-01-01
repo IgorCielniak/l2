@@ -166,14 +166,14 @@ end
 word chmod-writable 0o644 chmod ignore end
 
 # All files of the repository that say something (strings of the heap).
-global files
+global files:List(str)
 
 [*, path:str | type:int] -> [*]
 word note-file
     let path:str type in
         type DT_REG == if
             path "/hooks/" contains? path ".sample" ends_with? or path "/description" ends_with? or path ".rev" ends_with? or not if
-                files @ as List(str) path str_copy strlist_push files!
+                files@ path str_copy strlist_push files!
             end
         end
     end
@@ -182,7 +182,7 @@ end
 # One file of the repository is damaged.
 [* | repo:str] -> [*]
 word wrong-bytes
-    files @ as List(str) let repo:str all:List(str) in
+    files@ let repo:str all in
         all all strlist_len pick_ strlist_get let path:str in
             path file_read if "cannot read a file" eputs 1 exit end let whole:str in
                 whole str_copy let bad:str in

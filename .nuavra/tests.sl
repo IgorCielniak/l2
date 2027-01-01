@@ -7,7 +7,7 @@ import ci.sl
 word main
     "build" "./build.sh" run-measured
     "compiler" "selfhost/l2s" file_size ignore "bytes" measured
-    "builds itself" "selfhost/l2s selfhost/l2s.sl -O3 --no-cache -o build/again && build/again selfhost/l2s.sl -O3 --no-cache -o build/third && cmp build/again build/third" run
+    "builds itself" "unset L2_ROOT; selfhost/l2s selfhost/l2s.sl -O3 --no-cache -o build/again && build/again selfhost/l2s.sl -O3 --no-cache -o build/third && cmp build/again build/third" run
     "tests" "./build.sh test -j 3" run
     0
 end

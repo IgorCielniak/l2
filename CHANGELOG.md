@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `-W memory` also tells when a word frees text that lives in something its caller gave it: `ap "log" ap_get if str_free`. More words of the library say where their text lives: `ap_get`, `req_path`, `req_field`, `form_field`, `git_data`, `vt_title` and others.
+- `-W else-if` is silent about an `else` that stores something or leaves a value before its `if`: that is a step, not a condition.
 - **Fixed: a word that is defined again was not checked**: a wrong effect or type in the new definition was told only of a word that something calls by name. Called by its address alone, its returns with an error (`?ret`, `fail-ret`) left no zeros under the error, so its caller found too few values.
 - Fixed: `-W all` could stop with "its table 'srcbuf' is full" when compile-time code took a word's last `end` and put it in the input again: the word's text was looked for up to another text's place.
 - `ptr(int -> int)` as the type of a local or after `as` is answered with what to write; before it was "unknown type '->'".

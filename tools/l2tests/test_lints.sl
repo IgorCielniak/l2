@@ -718,6 +718,9 @@ word f
         x if drop 5 else x if drop 6 end drop 7 end
         x 1 == if drop 8 else x if x 5 < else 0 end if drop 9 end end
         x x 1 == if drop else if 10 else 11 end drop end
+        # (no conditions: one stores first, one leaves a number for its if)
+        x 1 == if 1 x! else 2 x! x 2 == if 3 x! end end
+        x 1 == if 1 else 2 x 2 == if 3 + end end drop
     end
 end
 word main 1 f puti cr 0 end

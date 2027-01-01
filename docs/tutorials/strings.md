@@ -11,9 +11,10 @@ The whole program is
 
 ## A string is two cells
 
-A string is an address and a length, with the length on top: `[*, addr | len]`.
-The bytes can be anywhere in memory. A `let` name with the kind `str` holds
-both cells. `s` pushes the two, `s.ptr` the address and `s.len` the length:
+A string is an address and a length, with the length on top: `[*, addr:ptr | len:int]`,
+or `[* | s:str]`, which says the same. The bytes can be anywhere in memory. A `let` name of
+the type `str` holds both cells. `s` pushes the two, `s.ptr` the address and `s.len` the
+length:
 
 ```l2
 import stdlib.sl
@@ -175,12 +176,13 @@ source.
 ## Who frees a string
 
 Some words give you a view and some give you a new string on the heap. You free
-the new ones, with `str_free` (`[*, addr:ptr | len:int] -> [*]`):
+the new ones, with `str_free`. A word's effect says so with `own`: `str_copy` is
+`[* | s:str] -> [* | own s:str]`, and `trim` has no `own`.
 
 | You got it from | Free it? |
 |---|---|
 | a literal, `"text"` | no: it is part of the program |
-| `trim`, `str_cut`, `split`, `strlist_get`, a slice | no: a view of another string |
+| `trim`, `str_cut`, `strlist_get`, the strings in a list of `split` | no: a view of another string |
 | `str_copy`, `str_cat`, `replace`, `to_upper`, `join`, `sprintf`, `strbuf_detach`, `file_read` | yes, `str_free` |
 | `int>str`, `int>hex`, `int>base` | no: a buffer the next of these calls overwrites |
 
@@ -269,10 +271,9 @@ Worth keeping: Who gets a new string gives it back with `str_free`.
 ## Cutting a line
 
 A line of the input has three fields with `;` between them. `str_cut`
-(`[*, addr:ptr, len:int | byte:any] -> [*, head:ptr, head_len:int, tail:ptr, tail_len:int | found:any]`) cuts a
-string at the first such byte. When the byte is not there, the head is the whole
-string, the tail is empty and `found` is 0. `trim` drops the white space at both
-ends. All of these are views:
+(`[*, s:str | byte:int] -> [*, head:str, tail:str | found:bool]`) cuts a string at the first
+such byte. When the byte is not there, the head is the whole string, the tail is empty and
+`found` is 0. `trim` drops the white space at both ends. All of these are views:
 
 ```l2
 import stdlib.sl
@@ -298,8 +299,8 @@ end
 
 When the number of fields is not known, `split_char` (by a byte) and `split` (by
 a string) return a *string list*. `foreach BODY end` runs its body with each string on
-the stack. The list holds views, so `strlist_free` frees the list and not the text. `join` puts a list
-together again, as a new string:
+the stack. The list holds views, so `strlist_free` frees the list and not the text. `join`
+puts a list together again, as a new string:
 
 ```l2
 import stdlib.sl
@@ -325,9 +326,9 @@ red+green++blue
 
 `split_ws` splits at runs of white space and gives no empty parts.
 
-A list of strings that were made for it has to free them too. That is `strs.sl`'s: `strs_push_copy`
-adds a copy of a string, `strs_push_own` a new string, which is the list's from then on, and
-`strs_free` frees the strings and the list. The `strlist_` words read it:
+A list of strings that were made for it has to free them too. That is `strs.sl`'s:
+`strs_push_copy` adds a copy of a string, `strs_push_own` a new string, which is the list's
+from then on, and `strs_free` frees the strings and the list. The `strlist_` words read it:
 
 ```l2
 import stdlib.sl
@@ -495,11 +496,11 @@ Worth keeping: `split_ws` makes a list, and `strlist_free` gives it back.
 
 | Word | Effect |
 |---|---|
-| `index_of`, `last_index_of` | `[*, addr:ptr, len:int, sub:ptr \| sub_len:int] -> [* \| index:int]`, -1 when absent |
-| `index_of_byte` | `[*, addr:ptr, len:int \| byte:int] -> [* \| index:int]` |
-| `contains?`, `starts_with?`, `ends_with?` | `[*, addr:ptr, len:int, sub:ptr \| sub_len:int] -> [* \| bool]` |
-| `strip_prefix`, `strip_suffix` | `[*, addr:ptr, len:int, part:ptr \| part_len:int] -> [*, addr:ptr, len:int \| found:bool]` |
-| `streq`, `streq_ci` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| bool]`; `_ci` ignores ASCII case |
+| `index_of`, `last_index_of` | `[*, s:str \| part:str] -> [* \| index:int]`, -1 when absent |
+| `index_of_byte` | `[*, s:str \| byte:int] -> [* \| index:int]`, -1 when absent |
+| `contains?`, `starts_with?`, `ends_with?` | `[*, s:str \| part:str] -> [* \| bool]` |
+| `strip_prefix`, `strip_suffix` | `[*, s:str \| part:str] -> [*, s:str \| found:bool]` |
+| `streq`, `streq_ci` | `[*, a:str \| b:str] -> [* \| bool]`; `_ci` ignores ASCII case |
 
 ```l2
 import stdlib.sl
@@ -583,7 +584,7 @@ name.
 
 ## From text to numbers
 
-`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. The flag is on top, so test it
+`parse_int` is `[* | s:str] -> [*, value:int | ok:bool]`. The flag is on top, so test it
 first. It wants the number and nothing else: `trim` before it.
 
 Prices such as `12.50` are not whole numbers. Money should not be a floating
@@ -594,7 +595,7 @@ import stdlib.sl
 import str.sl
 
 # "12.50", "12.5" or "12" in hundredths: 1250, 1250, 1200.
-[*, addr:ptr | len:int] -> [*, cents:int | ok:bool]
+[* | text:str] -> [*, cents:int | ok:bool]
 word parse-cents
   2dup '-' index_of_byte 0 >= if 2drop 0 0 ret end
   '.' str_cut drop                # the text before and after the point
@@ -611,7 +612,7 @@ word parse-cents
   end
 end
 
-[*, addr:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word show
   parse-cents if puti cr else drop "no price" puts end
 end
@@ -708,7 +709,7 @@ import stdlib.sl
 import strbuf.sl
 
 # 1250 is "12.50" (a new string).
-[* | cents:int] -> [*, addr:ptr | len:int]
+[* | cents:int] -> [* | own text:str]
 word cents>str
   let n in 16 strbuf_new n 2 strbuf_append_fixed strbuf_detach end
 end
@@ -835,8 +836,9 @@ id-007
 ```
 
 `sprintf` makes a new string, `strbuf_printf` appends to a strbuf, and `eprintf`
-writes to stderr. Nothing counts the arguments for you: with too few, `printf`
-takes the cells below them. The header of `stdlib/fmt.sl` lists the placeholders.
+writes to stderr. The compiler reads a format that stands right before the word: it counts
+the arguments and tells when a `%s` gets a number. The header of `stdlib/fmt.sl` lists the
+placeholders.
 
 ### Try it: a neat list
 
@@ -906,8 +908,8 @@ Worth keeping: `%-8s` fills up on the right, `%4d` on the left.
 ## Columns and UTF-8
 
 Text is UTF-8, so one character can be several bytes. The width in `printf`'s
-`%-16s` counts bytes, and the table would be crooked after `Crème brûlée`. `unicode.sl` has
-`str_width`: the number of columns a terminal gives the text. Japanese
+`%-16s` counts bytes, and the table would be crooked after `Crème brûlée`. `unicode.sl`
+has `str_width`: the number of columns a terminal gives the text. Japanese
 characters take two columns each:
 
 ```l2
@@ -915,7 +917,7 @@ import stdlib.sl
 import str.sl
 import unicode.sl
 
-[*, addr:ptr | len:int] -> [*]
+[* | s:str] -> [*]
 word measure
   let s:str in
     s.len puti " bytes, " write_buf
@@ -939,13 +941,13 @@ end
 ```
 
 `invoice` pads the names by itself. A name that is too long is cut with
-`utf8_truncate` (`[*, addr:ptr, len:int | max:int] -> [*, addr:ptr | len:int]`), which keeps at most
+`utf8_truncate` (`[*, s:str | max:int] -> [* | s:str]`), which keeps at most
 `max` bytes and never cuts a character in half:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/invoice.sl)
 # The name in NAME_WIDTH columns, cut with "..." when it is longer.
-[*, addr:ptr | len:int] -> [*]
+[* | name:str] -> [*]
 word put-name
   let name:str in
     name str_width NAME_WIDTH <= if
@@ -959,7 +961,7 @@ word put-name
 end
 ```
 
-To walk over the characters, `utf8_next` (`[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | cp:int]`)
+To walk over the characters, `utf8_next` (`[* | s:str] -> [*, s:str | cp:int]`)
 takes one code point off the front of the string:
 
 ```l2
@@ -968,7 +970,7 @@ import str.sl
 
 word main
   "aé☺"
-  while dup 0 > do utf8_next puti 32 putc end
+  while dup 0 > do utf8_next puti ' ' putc end
   2drop cr
   0
 end
@@ -985,8 +987,8 @@ these.
 ## Changing text
 
 `replace`, `to_upper` and `to_lower` give a new string. `to_upper!` and
-`to_lower!` change the bytes in place. Never use them on a literal: equal
-literals share their bytes:
+`to_lower!` change the bytes in place. Never use them on a literal: its bytes cannot be
+written to, and the program crashes. Take a copy first:
 
 ```l2
 import stdlib.sl
@@ -1016,7 +1018,7 @@ first thing that is wrong:
 ```l2
 # docs:skip-check (a part of examples/tutorials/invoice.sl)
 # One line of the input: its row, or why it is bad.
-[*, addr:ptr | len:int] -> [*]
+[* | line:str] -> [*]
 word item
   ';' str_cut drop ';' str_cut drop
   let name:str quantity:str price:str in
@@ -1051,9 +1053,9 @@ exit 1
 
 ## Exercises
 
-1. Write `initials` (`[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]`): the first letter of each
+1. Write `initials` (`[* | name:str] -> [* | own text:str]`): the first letter of each
    word in upper case, as a new string. `"ada king lovelace"` gives `AKL`.
-2. Write `palindrome?` (`[*, addr:ptr | len:int] -> [* | bool]`): whether the letters read
+2. Write `palindrome?` (`[* | text:str] -> [* | bool]`): whether the letters read
    the same backwards, ignoring case and anything that is not a letter or digit.
 
 ### Solutions
@@ -1063,7 +1065,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+[* | name:str] -> [* | own text:str]
 word initials
   split_ws 8 strbuf_new
   let words sb in
@@ -1075,7 +1077,7 @@ word initials
   end
 end
 
-[*, addr:ptr | len:int] -> [* | bool]
+[* | text:str] -> [* | bool]
 word palindrome?
   let s:str in
     0 s.len 1 -
@@ -1084,11 +1086,11 @@ word palindrome?
         s.ptr i + u8@ s.ptr j + u8@
         let a b in
           a is_alnum? not if 1 i+! continue end
-          b is_alnum? not if -1 j+! continue end
+          b is_alnum? not if 1 j-! continue end
           a char_lower b char_lower != if 0 ret end
         end
         1 i+!
-        -1 j+!
+        1 j-!
       end
     end
     1
@@ -1112,5 +1114,5 @@ AKL
 ## Next steps
 
 - [containers.md](containers.md): keep what you read in arrays, maps and queues.
-- [data.md](data.md): structs, JSON and regular expressions.
+- [data.md](data.md): regular expressions, quotations and JSON.
 - [The reference](../reference/core_words.md#strings) lists the string words.

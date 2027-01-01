@@ -23,7 +23,7 @@ global bad-lines
 global total            # in hundredths
 
 # "12.50", "12.5" or "12" in hundredths: 1250, 1250, 1200.
-[*, addr:ptr | len:int] -> [*, cents:int | ok:bool]
+[* | text:str] -> [*, cents:int | ok:bool]
 word parse-cents
   2dup '-' index_of_byte 0 >= if 2drop 0 0 ret end
   '.' str_cut drop                # the text before and after the point
@@ -41,13 +41,13 @@ word parse-cents
 end
 
 # 1250 is "12.50" (a new string).
-[* | cents:int] -> [*, addr:ptr | len:int]
+[* | cents:int] -> [* | own text:str]
 word cents>str
   let n in 16 strbuf_new n 2 strbuf_append_fixed strbuf_detach end
 end
 
 # The name in NAME_WIDTH columns, cut with "..." when it is longer.
-[*, addr:ptr | len:int] -> [*]
+[* | name:str] -> [*]
 word put-name
   let name:str in
     name str_width NAME_WIDTH <= if
@@ -61,7 +61,7 @@ word put-name
 end
 
 # One row: the name, the quantity, the price and the sum.
-[*, name:ptr, name_len:int, quantity:int | cents:int] -> [*]
+[*, name:str, quantity:int | cents:int] -> [*]
 word put-row
   let name:str quantity cents in
     name put-name
@@ -72,16 +72,16 @@ word put-row
 end
 
 # Reports the line on stderr.
-[*, addr:ptr | len:int] -> [*]
+[* | why:str] -> [*]
 word bad-line
   let why:str in
-    line-no @ why "line %d: %s\n" eprintf
+    line-no@ why "line %d: %s\n" eprintf
     1 bad-lines+!
   end
 end
 
 # One line of the input: its row, or why it is bad.
-[*, addr:ptr | len:int] -> [*]
+[* | line:str] -> [*]
 word item
   ';' str_cut drop ';' str_cut drop
   let name:str quantity:str price:str in
@@ -99,22 +99,22 @@ word main
   '-' NAME_WIDTH 27 + rule
   0 4096 br_new
   let reader in
-    while reader br_line do
+    defer reader br_free end
+    reader foreach
       1 line-no+!
-      trim
-      let line:str in
+      trim let line:str in
         line.len 0 == if continue end
         line "#" starts_with? if continue end
         line item
       end
     end
-    2drop
-    reader br_free
   end
   '-' NAME_WIDTH 27 + rule
-  "total" total @ cents>str
-  let sum:str in "%-16s" printf sum "%27s\n" printf sum str_free end
-  bad-lines @ 0 >
+  total@ cents>str let sum:str in
+    "total" sum "%-16s%27s\n" printf
+    sum str_free
+  end
+  bad-lines@ 0 >
 end
 
 # A line of n times the byte.

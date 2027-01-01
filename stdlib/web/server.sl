@@ -58,6 +58,7 @@ import ../lang/enum.sl
 import ../hma.sl
 import ../hashmap.sl
 import ../math.sl
+import ../fs.sl
 import ../arena.sl
 import ../str.sl
 import ../strbuf.sl
@@ -1683,6 +1684,8 @@ end
 word http_run
     let s:HttpServer in
         s __http_server_now!
+        # (a connection is an open file)
+        raise_open_files drop
         s.listeners@ let l:HttpListener in
             while l do
                 l _http_listener_open_or_say not if 1 ret end

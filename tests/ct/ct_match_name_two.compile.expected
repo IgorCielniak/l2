@@ -5,6 +5,6 @@ error[ct-parser-error-raised]: a match clause gives the value one name: 'm' is o
     |                  ^^
     | = note: compile-time stack: _mn-at-match -> match_name.sl:__mn-check -> ct-parser-error-at
     | = note: while parsing definition 'main'
-    | = note: raised by compile-time code at: stdlib/lang/match_name.sl:235:87
+    | = note: raised by compile-time code at: stdlib/lang/match_name.sl:245:87
 
 1 error(s) emitted

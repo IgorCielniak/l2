@@ -316,6 +316,22 @@ word open_file
     -rot syscall.open checked
 end
 
+# Lets the process have as many files open at once as the system allows it (most start with
+# 1024, far below that): how many.  Programs it starts later have the same limit.
+[*] -> [* | n:int]
+word raise_open_files
+    16 alloc let now:ptr in
+        defer now 16 free end
+        # (7: RLIMIT_NOFILE; a limit is two cells, the one in force and what it may be raised to)
+        0 7 0 as ptr now syscall.prlimit64 0 < if 1024 ret end
+        now @ now 8 + @ == if now @ ret end
+        now @ let before in
+            now now 8 + @ !
+            0 7 now 0 as ptr syscall.prlimit64 0 < if before else now @ end
+        end
+    end
+end
+
 # The whole file as a new string (NUL-terminated; free it with str_free).
 [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word file_read

@@ -39,7 +39,7 @@ word new_pipe
 end
 
 [*] -> [*]
-word crowd-open CROWD 16 * alloc crowd! CROWD for i in new_pipe let r w in crowd @ i 16 * + dup r ! 8 + w ! end end end
+word crowd-open raise_open_files drop CROWD 16 * alloc crowd! CROWD for i in new_pipe let r w in crowd @ i 16 * + dup r ! 8 + w ! end end end
 [*] -> [*]
 word crowd-close CROWD 2 * for i in crowd @ i 8 * + @ as Fd close ignore end crowd @ CROWD 16 * free end
 
@@ -750,6 +750,7 @@ test "a number closed and used again by a new task in the same turn" &same-turn 
 
 const LIMITED 1500
 test "1500 tasks that wait, each with a time limit: one more costs what it costs alone, and each is told once that its time is up"
+    raise_open_files drop
     new_pipe let r w in
         0 done! 0 log!
         task-group

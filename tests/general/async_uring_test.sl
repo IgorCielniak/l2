@@ -348,6 +348,7 @@ word test_last_block
 end
 
 word main
+    raise_open_files drop
     test_time_limits
     test_many
     test_large

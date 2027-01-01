@@ -177,6 +177,7 @@ word discount let price in price 100 > if price 10 - else price end end end
 # docs:skip-check (needs libl2)
 import stdlib.sl
 import eval.sl
+import lang/foreach.sl
 
 [* | price:int] -> [* | tax:int]
 preserve word tax let price in price 3 * 100 / end end
@@ -187,10 +188,8 @@ word main
 
     "discount dup tax +" compile-word let final in    # compiled once
         final 0 == if 1 ret end
-        [ 50 200 1000 ] let prices in
-            prices @ for i in
-                prices i 1 + 8 * + @ final call puti cr
-            end
+        [ 50 200 1000 ] let prices:List(int) in
+            prices foreach final call puti cr end
         end
     end
     0
@@ -277,8 +276,8 @@ word change-all
 end
 ```
 
-Worth keeping: compile a text once when it runs often. A call of the address costs no more than a call
-of any other word.
+Worth keeping: compile a text once when it runs often. A call of the address costs no more than
+a call of any other word.
 
 </details>
 
@@ -420,8 +419,8 @@ stderr here too.
 
 ## Compiling whole programs
 
-An editor, or a tool that makes L2, wants to compile a program from memory and get the
-errors as data. That is a *build*. `l2build.sl` has it for L2, and `bindings/l2.h` for C, with the same
+An editor, or a tool that makes L2, wants to compile a program from memory and get the errors as
+data. That is a *build*. `l2build.sl` has it for L2, and `bindings/l2.h` for C, with the same
 names:
 
 <!-- file: check.sl -->
@@ -435,7 +434,7 @@ import l2build.sl
 word main
     l2_build_new let b in
         b "main.sl" "import stdlib.sl\nimport rules.sl\nword main 3 half oops 0 end\n" l2_build_source
-        b "rules.sl" "[* | n:int] -> [* | int]\nword half 2 / end\n" l2_build_source
+        b "rules.sl" "[* | n:int] -> [* | r:int]\nword half 2 / end\n" l2_build_source
         b "--check" l2_build_option
         b l2_build_run "status %d\n" printf
         b l2_build_diags for i in
@@ -530,7 +529,8 @@ word mistakes
 end
 ```
 
-Worth keeping: the compiler as a library gives you its messages as data: the line, the text, the kind.
+Worth keeping: the compiler as a library gives you its messages as data: the line, the text, the
+kind.
 
 </details>
 

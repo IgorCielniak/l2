@@ -496,7 +496,9 @@ import lang/gvars.sl
 macro counter (name)
     "count" gensym let var in
         `global $( var )
+         [*] -> [* | n:int]
          word $name $( var ) 1 +! $( var ) @ end
+         [*] -> [*]
          word reset-$( $name ) $( var ) 0 ! end` emit
     end
 ;
@@ -520,6 +522,9 @@ end
 1
 ```
 
+The effects are there for the same reason as above any word: the compiler checks the words that a
+macro writes too.
+
 ### Try it: a word from a name
 
 <!-- exercise: switch -->
@@ -535,6 +540,7 @@ import lang/gvars.sl
 macro switch (name)
   "switch" gensym let var in
     `global $( var )
+     [*] -> [*]
      word $( $name )-on $( var ) 1 ! end` emit
   end
 ;
@@ -579,8 +585,11 @@ import lang/gvars.sl
 macro switch (name)
   "switch" gensym let var in
     `global $( var )
+     [*] -> [*]
      word $( $name )-on $( var ) 1 ! end
+     [*] -> [*]
      word $( $name )-off $( var ) 0 ! end
+     [*] -> [* | on:bool]
      word $( $name )? $( var ) @ end` emit
   end
 ;

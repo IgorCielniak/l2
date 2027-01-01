@@ -20,7 +20,7 @@ import stdlib.sl
 word count-words
     0 0 let text:str n inside in
         text.len for i in
-            text.ptr i + u8@ 32 == if
+            text.ptr i + u8@ ' ' == if
                 0 inside!
             elif inside not if
                 1 n+!
@@ -77,11 +77,11 @@ FAIL words on two lines (words_test.sl:14)
 - The first line has a character for each test, `.` or `F`. The report shows the check that
   failed, with its line. The program ends with status 1.
 
-A line break is not a space, so the two lines are one word. Compare with `32 <=` instead of
-`32 ==`: then every control character ends a word too.
+A line break is not a space, so the two lines are one word. Compare with `' ' <=` instead of
+`' ' ==`: then every control character ends a word too.
 
 ```bash
-sed -i 's/32 ==/32 <=/' words.sl
+sed -i "s/' ' ==/' ' <=/" words.sl
 l2 run words_test.sl
 ```
 
@@ -123,7 +123,7 @@ hook count-words
 word right
   0 0 let text:str n inside in
     text.len for i in
-      text.ptr i + u8@ 32 <= if 0 inside!
+      text.ptr i + u8@ ' ' <= if 0 inside!
       elif inside not if 1 n+! 1 inside! end
     end
     n
@@ -142,7 +142,7 @@ word not-empty 2dup nip 0 == if 2drop 1 else right end end
 word gaps
   let text:str in
     text.len 0 == if 0 ret end
-    1 text.len for i in text.ptr i + u8@ 32 == if 1 + end end
+    1 text.len for i in text.ptr i + u8@ ' ' == if 1 + end end
   end
 end
 
@@ -439,11 +439,11 @@ import stdlib.sl
 import str.sl
 
 # The first letter of each word.
-[* | text:str] -> [* | s:str]
+[* | text:str] -> [* | own s:str]
 word initials
     16 strbuf_new let text:str sb in
         text.len for i in
-            text.ptr i + u8@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+            text.ptr i + u8@ ' ' == if sb text.ptr i 1 + + 1 strbuf_append sb! end
             i 0 == if sb text.ptr 1 strbuf_append sb! end
         end
         sb strbuf_str str_copy sb strbuf_free
@@ -475,6 +475,9 @@ the end of the readable memory, so that one byte too far is a crash and not luck
 writes a test of it into a file. Then the word is mended, and the test stays.
 [The reference](../reference/fuzz.md) tells what else is a failure.
 
+When you write a word anew, `l2 fuzz --same OLD NEW FILE` looks for an input for which the two do
+not do the same.
+
 ### Try it: the input that l2 fuzz found
 
 <!-- exercise: initials -->
@@ -487,11 +490,11 @@ not right either. Mend it.
 import stdlib.sl
 import str.sl
 
-[* | text:str] -> [* | s:str]
+[* | text:str] -> [* | own s:str]
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
-      text.ptr i + u8@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+      text.ptr i + u8@ ' ' == if sb text.ptr i 1 + + 1 strbuf_append sb! end
       i 0 == if sb text.ptr 1 strbuf_append sb! end
     end
     sb strbuf_str str_copy sb strbuf_free
@@ -520,8 +523,8 @@ end
 2. The test for a letter that counts:
 
    ```
-   text.ptr i + u8@ 32 != if
-     i 0 == or-if text.ptr i 1 - + u8@ 32 == end if ... end
+   text.ptr i + u8@ ' ' != if
+     i 0 == or-if text.ptr i 1 - + u8@ ' ' == end if ... end
    end
    ```
 
@@ -534,12 +537,12 @@ end
 import stdlib.sl
 import str.sl
 
-[* | text:str] -> [* | s:str]
+[* | text:str] -> [* | own s:str]
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
-      text.ptr i + u8@ 32 != if
-        i 0 == or-if text.ptr i 1 - + u8@ 32 == end if
+      text.ptr i + u8@ ' ' != if
+        i 0 == or-if text.ptr i 1 - + u8@ ' ' == end if
           sb text.ptr i + 1 strbuf_append sb!
         end
       end
@@ -654,7 +657,7 @@ end
 
 global live
 before-all halloc_count live! end
-after-all halloc_count live @ - 0 assert= end
+after-all halloc_count live@ - 0 assert= end
 ```
 
 <details>
@@ -802,9 +805,9 @@ word pay 20 async_sleep_ms end
 
 [*] -> [* | ok:bool]
 word buy
-  left @ 0 == if 0 ret end
+  left@ 0 == if 0 ret end
   pay
-  left @ 1 - left!
+  left@ 1 - left!
   1
 end
 ```
@@ -825,15 +828,15 @@ end end
 test-async "enough for all"
   5 left!
   3 sell-to
-  sold @ 3 assert=
-  left @ 2 assert=
+  sold@ 3 assert=
+  left@ 2 assert=
 end
 
 test-async "more buyers than tickets"
   3 left!
   6 sell-to
-  sold @ 3 assert=
-  left @ 0 assert=
+  sold@ 3 assert=
+  left@ 0 assert=
 end
 
 test-async "paying still takes its time"
@@ -865,8 +868,8 @@ word pay 20 async_sleep_ms end
 
 [*] -> [* | ok:bool]
 word buy
-  left @ 0 == if 0 ret end
-  left @ 1 - left!
+  left@ 0 == if 0 ret end
+  left@ 1 - left!
   pay
   1
 end
@@ -932,6 +935,20 @@ words on two lines
 - A file with a `main` of its own calls `run-tests` in it, which leaves the exit status.
 - `--help` lists the other options. `L2TEST_OPTS` holds options for every run.
 
+`l2 cov` runs the tests and says how many lines of each file they reached:
+
+```bash
+l2 cov words_test.sl | grep lines
+```
+
+```text
+/home/you/words.sl: 11/11 lines (100.0%)
+/home/you/words_test.sl: 7/7 lines (100.0%)
+total: 18/18 lines (100.0%)
+```
+
+Lines that no test reached are listed under their file. They are the place for the next test.
+
 ## A test that passes only sometimes
 
 Yesterday it failed, today it passes, and nobody changed anything. Such a test depends on how fast
@@ -948,10 +965,10 @@ PASS tests/words.sl (100 runs)
 1 passed every run, 1 did not
 ```
 
-With threads there is a surer way than luck. `l2 test --order 1:50` runs the test in 50 orders of its
-threads and says which one failed. The same number gives the same order again, so you can look at
-that run in the debugger: [threads.md](threads.md) and [the tools](../tools.md#tests-that-pass-only-sometimes)
-show how.
+With threads there is a surer way than luck. `l2 test --order 1:50` runs the test in 50 orders
+of its threads and says which one failed. The same number gives the same order again, so you can
+look at that run in the debugger: [threads.md](threads.md) and
+[the tools](../tools.md#tests-that-pass-only-sometimes) show how.
 
 ## Tests next to the code
 
@@ -1012,7 +1029,7 @@ import test.sl
 word count-words
     0 0 let text:str n inside in
         text.len for i in
-            text.ptr i + u8@ 32 <= if 0 inside!
+            text.ptr i + u8@ ' ' <= if 0 inside!
             elif inside not if 1 n+! 1 inside! end
         end
         n

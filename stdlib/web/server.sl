@@ -129,6 +129,7 @@ struct HttpServer
     field head_ms i64           # for a whole head to arrive (10 s)
     field idle_ms i64           # between two requests (60 s)
     field move_ms i64           # for the next piece of a body or an answer (30 s)
+    field slowest i64           # bytes a second: who sends or takes fewer has move_ms in all (240; 0: any)
     field answer_ms i64         # for a handler to send something (60 s)
     field stop_ms i64           # for the open answers when the server ends (30 s)
     field https_only_s i64      # so long is a browser that came by https to take no other way (0: as it likes)
@@ -181,6 +182,8 @@ struct HttpConn
     field phase HttpPhase
     field deadline i64          # when the keeper ends it (monotonic ms)
     field late bool             # its time for a request was up
+    field waited_from i64       # the client is waited for since then (monotonic ms)
+    field slow_ms i64           # so much longer than its bytes take at the slowest speed that is allowed
     field waits_to i64          # until when http_wait waits (0: it does not)
     field woken bool            # http_wake was called
     field stirs bool            # a read of it is over, with HTTP_STIRRED, once waits_to is 0
@@ -350,7 +353,7 @@ word http_server_new
         16384 s.head_most!  1048576 s.body_most!
         1024 s.connections!  100 s.per_address!  200 s.at_once!
         -1 as Fd s.passed!  -1 as Fd s.elder!
-        10000 s.head_ms!  60000 s.idle_ms!  30000 s.move_ms!  60000 s.answer_ms!  30000 s.stop_ms!
+        10000 s.head_ms!  60000 s.idle_ms!  30000 s.move_ms!  240 s.slowest!  60000 s.answer_ms!  30000 s.stop_ms!
         s
     end
 end
@@ -436,6 +439,21 @@ word __now_ms monotonic_ns 1000000 / end
 # Gives the connection that long from now.
 [*, c:HttpConn | ms:int] -> [*]
 word _http_allow __now_ms + HttpConn.deadline! end
+
+# The client is waited for from now on, with a piece of a body or of an answer.
+[* | c:HttpConn] -> [*]
+word _http_waits let c:HttpConn in __now_ms c.waited_from! end end
+
+# n bytes of it came or went: the next piece has its time.  Waiting that the bytes do not
+# make up for adds up, and who sends a byte now and then comes to an end as well.
+[*, c:HttpConn | n:int] -> [*]
+word _http_moved
+    http_server __now_ms let c:HttpConn n s:HttpServer now in
+        s.slowest@ 0 > if c.slow_ms@ now c.waited_from@ - + n 1000 * s.slowest@ / - 0 max c.slow_ms! end
+        now c.waited_from!
+        now s.move_ms@ c.slow_ms@ - 0 max + c.deadline!
+    end
+end
 
 # Fills in whom the connection is from.
 [*, c:HttpConn | sa:ptr] -> [*]
@@ -642,12 +660,13 @@ end
 [*, c:HttpConn | text:str] -> [* | ok:bool]
 word __http_conn_write
     let c:HttpConn text:str in
+        c _http_waits
         while text.len 0 > do
             text.len __HTTP_PIECE min let n in
                 c text.ptr n _http_conn_write not if 0 ret end
                 text.ptr n + text.len n - text!
+                c n _http_moved
             end
-            c http_server HttpServer.move_ms@ _http_allow
         end
         1
     end
@@ -740,10 +759,11 @@ word __http_fill
                 base c.start!
             end
         end
+        c _http_waits
         c c.room@ c.have@ + http_server HttpServer.head_most@ _HTTP_BEHIND + c.have@ - _http_conn_read
         dup 0 <= if drop c.late@ if 408 http_refuse else __http_gone end end
-        c.have@ + c.have!
-        c http_server HttpServer.move_ms@ _http_allow
+        dup c.have@ + c.have!
+        c swap _http_moved
     end
 end
 
@@ -786,10 +806,11 @@ word req_read
                 end
             end
             # (nothing is waiting here: straight to where it is wanted)
+            c _http_waits
             c buf n x.left@ min _http_conn_read let got in
                 got 0 <= if c.late@ if 408 http_refuse else __http_gone end end
                 x.left@ got - x.left!
-                c http_server HttpServer.move_ms@ _http_allow
+                c got _http_moved
                 got
             end
         end
@@ -1074,6 +1095,7 @@ word resp_file
                     end
                 end
             else
+                c _http_waits
                 while count 0 > do
                     # (sendfile moves `first` on by itself)
                     c.socket@ file &first count __HTTP_TURN_BYTES min syscall.sendfile
@@ -1085,8 +1107,8 @@ word resp_file
                         drop __http_gone
                     else
                         dup __HTTP_TURN_BYTES == if yield end
+                        c over _http_moved
                         count swap - count!
-                        c http_server HttpServer.move_ms@ _http_allow
                     end
                 end
             end

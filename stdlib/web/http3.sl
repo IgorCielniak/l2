@@ -620,6 +620,7 @@ end
 [*, st:Http3Stream, text:str | last:bool] -> [* | ok:bool]
 word __h3_put
     0 let st:Http3Stream text:str last done in
+        st.http@ if st.http@ _http_waits end
         begin
             st.gone@ if 0 ret end
             text.len 0 == if
@@ -634,7 +635,8 @@ word __h3_put
                         res 0 > if
                             st.conn@ Http3Conn.engine@ __h3_due
                             done text.ptr+! done neg text.len+!
-                            st.http@ if st.http@ http_server HttpServer.move_ms@ _http_allow end
+                            # (the requests of a connection share its speed)
+                            st.http@ if st.http@ done st.conn@ Http3Conn.count@ 1 max * _http_moved end
                             text.len 0 == if last if 1 st.closed! end break end
                             yield
                             continue
@@ -801,11 +803,12 @@ word __h3_read
                     res 0 <= if res 0 == if 0 x.left! end res ret end
                 end
             end
+            st.http@ _http_waits
             st buf n st.left@ min __h3_get let got in
                 got 0 == if st __H3_FRAME_WRONG __h3_refuse_all ret end
                 got 0 < if -1 ret end
                 st.left@ got - st.left!
-                st.http@ http_server HttpServer.move_ms@ _http_allow
+                st.http@ got st.conn@ Http3Conn.count@ 1 max * _http_moved
                 got
             end
         end

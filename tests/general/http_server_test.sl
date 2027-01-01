@@ -271,6 +271,24 @@ test "the head may take as long as it is allowed to, not a wait at each byte"
     end
 end
 
+test "a body a byte at a time ends as well, one that is slow and whole does not"
+    connected let fd:Fd in
+        defer fd sock_close end
+        fd "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n" say
+        0 let n in
+            # (each of them comes in time)
+            while n 100 < and-if fd 50 sock_readable? not end do fd "x" say 1 n+! end
+            n 100 < assert-true
+        end
+    end
+    connected let fd:Fd in
+        defer fd sock_close end
+        fd "POST /echo HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 2000\r\n\r\n" say
+        40 for fd "01234567890123456789012345678901234567890123456789" say 50 sleep_ms end
+        fd heard 200 status_is
+    end
+end
+
 test "a body the handler does not read"
     "POST /unread HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nGET /GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n" ask let got:str in
         got "HTTP/1.1 200 OK" times 2 assert=

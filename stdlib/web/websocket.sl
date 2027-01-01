@@ -129,8 +129,9 @@ word __ws_flush
                 w.going@ strbuf_str let rest:str in
                     while rest.len 0 > do
                         rest.len __WS_PIECE min let n in
-                            c http_server HttpServer.move_ms@ _http_allow
+                            c http_server HttpServer.move_ms@ _http_allow  c _http_waits
                             c rest.ptr n _http_conn_write not if w.going@ strbuf_reset drop w __ws_gone ret end
+                            c n _http_moved
                             n w.exchange@ HttpExchange.sent.addr swap +!
                             rest.ptr n + rest.len n - rest!
                         end

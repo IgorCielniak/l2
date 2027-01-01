@@ -1940,6 +1940,7 @@ They are fields of `HttpServer`, set before `http_run`:
 | `per_second`, `at_once` | 0 (no limit), 200 | requests from one address over time, in a process; how many may come together before that counts. What is too much gets the status 429 |
 | `head_ms` | 10 s | for a whole head, however it is sent |
 | `move_ms` | 30 s | for the next piece of a body or an answer |
+| `slowest` | 240 | bytes a second, for a body that comes and an answer that is taken: waiting for the client that its bytes do not make up for may add up to `move_ms`, so a byte now and then keeps no connection. What the server itself takes long for does not count. 0: no lowest speed |
 | `idle_ms` | 60 s | between two requests of a connection |
 | `answer_ms` | 60 s | for the word to send something (`http_allow` gives it more) |
 | `stop_ms` | 30 s | for the answers under way when the server ends |

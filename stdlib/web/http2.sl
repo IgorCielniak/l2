@@ -359,6 +359,7 @@ word __h2_send
                             all if 1 s.closed! 1 ret end
                         end
                     end
+                    c _http_waits
                     while text.len 0 > do
                         s __h2_turn not if 0 ret end
                         text.len _HTTP_CARRIED min s.window@ min h.window@ min let n in
@@ -367,10 +368,11 @@ word __h2_send
                             h.out@ text.ptr n strbuf_append h.out!
                             n text.ptr+!  n neg text.len+!
                             s.window@ n - s.window!  h.window@ n - h.window!
+                            # (the requests of a connection share its speed)
+                            c n h.count@ 1 max * _http_moved
                         end
                         h.turn@ 1 + dup h.turn! s.turn!
                         h __h2_wake
-                        c http_server HttpServer.move_ms@ _http_allow
                     end
                     last s.closed@ not and if
                         h __H2Type.data as int __H2_LAST s.id@ 0 __h2_frame
@@ -407,6 +409,7 @@ word __h2_read
                             end
                         end
                         s.ended@ if 0 x.left! 0 ret end
+                        x.conn@ _http_waits
                         1 s.reading!
                         task_park
                         0 s.reading!
@@ -747,7 +750,7 @@ word __h2_on_data
                     s.came@ s.length@ > s.ended@ s.came@ s.length@ != and or
                 end if h s __H2Error.protocol __h2_refuse ret end
                 s.reading@ if
-                    s.http@ http_server HttpServer.move_ms@ _http_allow
+                    s.http@ text.len h.count@ 1 max * _http_moved
                     s.http@ HttpConn.task@ task_wake
                 end
                 text.len 0 == s.ended@ not and if h __h2_idle_frame ret end

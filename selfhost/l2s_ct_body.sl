@@ -473,12 +473,12 @@ word ct-let-name
             '_' name? not local-reserved? or bn 0 == or
             tok-len n !
             if
-                1 lit-place "[parser-let-invalid] invalid variable name in 'let'" fail-tok
+                1 lit-place let-help "[parser-let-invalid] invalid variable name in 'let'" fail-tok
             end
             cg-nloc @ first - for
                 cg-locs cg-nloc @ r@ - CtLocal.[]
                 dup CtLocal.name@ swap CtLocal.name_len@ a bn s= if
-                    1 lit-place "[parser-let-invalid] duplicate variable name in 'let'" fail-tok
+                    1 lit-place "a `let`'s names end with `in`: `1 2 let a b in ... end`" help+ "[parser-let-invalid] duplicate variable name in 'let'" fail-tok
                 end
             end
             c 0 >= and-if a c + 1 + n c - 1 - kd-local 2 == end

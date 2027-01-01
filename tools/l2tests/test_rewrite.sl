@@ -257,7 +257,7 @@ word in-asm
     end
 end
 
-const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer range try catch finally foreach dup foreach foreach foreach task-group-ms and-if or-if test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar table static-assert const global field cfield as ; ( ) [ ] { } , block-opener"
+const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer range try catch finally foreach dup foreach foreach foreach task-group-ms and-if or-if test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar table static-assert const global field cfield as ; ( ) [ ] { } , block-opener modifier-word wrap-modifier check-modifier"
 
 # Whether token i can be a hole.
 [*, toks:ptr, i:int, text:ptr | len:int] -> [* | bool]

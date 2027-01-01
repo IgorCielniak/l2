@@ -294,6 +294,13 @@ word hab-effect?
     end
 end
 
+# The help for a token that is no name, in the place of one after a `let`.
+[*] -> [*]
+word let-help
+    "=" tok= if "the value stands before the `let`: `5 let x in ... end`" help+
+    else "a name has letters, digits and `_`, and is none of the language's words; `in` ends the names" help+ end
+end
+
 # What a word of Forth or C is here: the help (none: "write `FIX`") and the
 # text to write (either may be none; both: it is no such word).
 [*, a:ptr | n:int] -> [*, help:str | fix:str]
@@ -346,6 +353,7 @@ word hab-word
             ["type"] => "`write_buf` writes a text" "write_buf"
             ["recurse"] => "a word calls itself by its name" ""
             [";"] => "a word ends with `end`" ""
+            [","] => "values stand beside each other with a blank between them: `[ 1 2 3 ]`" ""
             ["("] => "a comment goes from `#` to the end of its line" ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"

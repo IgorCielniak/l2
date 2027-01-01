@@ -905,6 +905,42 @@ word ct-unknown
     end
 end
 
+# The help for a name that is only in the effect of the word it is used in:
+# [* | n:int] makes no local. Whether it is one.
+[*, a:ptr, n:int | by:Entry] -> [* | told:bool]
+word effect-name-help
+    let a n by:Entry in
+        by 0 == if 0 ret end
+        by fx-read
+        fx-inn @ 0 > not if 0 ret end
+        0 let cell in
+            begin
+                fx-ina @ fx-inn @ cell mz-item-name let xa xn in
+                    xa 0 == if 0 ret end
+                    xa xn a n s= if break end
+                end
+                1 cell+!
+            again
+        end
+        ct-tb-n @ let s in
+            "'" tb-append a n tb-append "' is a name of the effect above the word, which says what is on the stack: `let " tb-append
+            0 let cell in
+                begin
+                    fx-ina @ fx-inn @ cell mz-item-name let xa xn in
+                        xa 0 == if break end
+                        # (a str's two cells have one name)
+                        cell and-if fx-ina @ fx-inn @ cell 1 - mz-item-name drop xa == end not if xa xn tb-append ' ' tb-byte end
+                    end
+                    1 cell+!
+                again
+            end
+            "in ... end` takes it from there" tb-append
+            s tb-take str-text help+
+        end
+        1
+    end
+end
+
 # A word a definition calls that is not defined, dispatched (see
 # recover) and looked up again (the definitions registered compiled) when a
 # handler resumes.
@@ -931,7 +967,7 @@ word ref-unknown
                 let s in
                     "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
                     e.name@ e.name_len@ sw-help
-                    e.name@ e.name_len@ e.line@ e.col@ hab-help not if e.name@ e.name_len@ did-you-mean end
+                    e.name@ e.name_len@ e.line@ e.col@ hab-help not and-if e.name@ e.name_len@ e.by@ effect-name-help not end if e.name@ e.name_len@ did-you-mean end
                     s tb-take str-text 0 0 e.file@ e.line@ fail-at
                 end
             end

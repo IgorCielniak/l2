@@ -1697,6 +1697,7 @@ word char-error
     let s in
         "[lexer-invalid-char-literal] character literal " tb-append tok @ tok-len @ tb-pystr
         " must contain exactly one character or one escape" tb-append
+        tok-len @ 3 > and-if tok @ 1 + u8@ '\\' != end if "; a text stands in double quotes" tb-append end
         dg-noctx 1 !
         s tb-take str-text tok-place fail-tok-origin
     end

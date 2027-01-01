@@ -478,3 +478,21 @@ test-each "a word that took its container, or left it, is refused by its older n
         end
     end
 end
+
+test-each "what a first program often has is told how it is written"
+    ( "word main let x = 5 in x puti end 0 end" "the value stands before the `let`: `5 let x in ... end`" )
+    ( "word main 5 let x x puti end 0 end" "a `let`'s names end with `in`" )
+    ( "[* | n:int] -> [* | int]\nword f n 2 * end\nword main 3 f puti 0 end" "'n' is a name of the effect above the word, which says what is on the stack: `let n in ... end` takes it from there" )
+    ( "[*, s:str | n:int] -> [* | int]\nword f n 2 * end\nword main \"a\" 3 f puti 0 end" "`let s n in ... end` takes it from there" )
+    ( "word main 5 let x in 6 x ! end 0 end" "'!' takes an address, but gets an int; the local is set by `x!`" )
+    ( "word main 'hello' puts 0 end" "a text stands in double quotes" )
+    ( "struct P { x int; y int }\nword main 0 end" "a struct is written `struct NAME field x int field y int end`" )
+    ( "word main [1, 2] drop 0 end" "values stand beside each other with a blank between them" )
+    ( "( hello )\nword main 0 end" "a comment goes from `#` to the end of its line" )
+    ( "/* hello */\nword main 0 end" "a comment goes from `#` to the end of its line" )
+    let code:str said:str in
+        "a.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "a.sl --no-artifact" args run
+        err said assert-contains
+    end
+end

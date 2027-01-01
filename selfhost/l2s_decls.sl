@@ -1221,6 +1221,7 @@ word compile-struct
                 break
             end
             "field" tok= not if
+                "{" tok= if "a struct is written `struct NAME field x int field y int end`" help+ end
                 "expected field or end" fail-tok
             end
             token

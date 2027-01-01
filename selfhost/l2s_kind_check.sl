@@ -2183,6 +2183,20 @@ word kw-fix
     end
 end
 
+# The name before a `!` that stands alone, in the source: one that is no word, so a local (0 0: none).
+[* | op:LogOp] -> [*, a:ptr | n:int]
+word kw-before-op
+    let o:LogOp in
+        o.n@ 1 == and-if o.a@ u8@ '!' == end and-if o.a@ addr-file end not if 0 0 ret end
+        o.a@ 0 let e n in
+            while e 1 - u8@ ' ' == do -1 e+! end
+            while e n - 1 - u8@ 33 >= do 1 n+! end
+            n 0 == or-if e n - u8@ 32 bor 'a' - 26 u< not end or-if e n - n find-name end if 0 0 ret end
+            e n - n
+        end
+    end
+end
+
 [* | warning:KindWarning] -> [*]
 word kw-tb-message
     let w:KindWarning in
@@ -2221,7 +2235,10 @@ word kw-tb-message
                 [8] => "a float is tested: compare it with f== or the like" tb-append
                 [9] =>
                     o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
-                    x kc-part-id K-INT == if " (`as ptr` when it is one)" tb-append end
+                    o kw-before-op let la ln in
+                        ln if "; the local is set by `" tb-append la ln tb-append "!`" tb-append
+                        elif x kc-part-id K-INT == if " (`as ptr` when it is one)" tb-append end
+                    end
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
                 [16] => w kq-tb-cells
                 [17 | 19] => w kq-tb-kind

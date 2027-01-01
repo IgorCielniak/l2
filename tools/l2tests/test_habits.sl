@@ -163,6 +163,7 @@ test "words that write"
     "3 . cr" in-main "`puti` writes a number, `cr` a new line" "3 puti cr" in-main becomes
     "65 emit" in-main "`putc` writes a character" "65 putc" in-main becomes
     "\"a\" type" in-main "`write_buf` writes a text" "\"a\" write_buf" in-main becomes
+    "\"a\" print" in-main "`\"text\" puts` writes a text and ends the line, `5 puti cr` a number" says
     ".\" hello\" cr" in-main "write `\"hello\" write_buf`" "\"hello\" write_buf cr" in-main becomes
 end
 
@@ -191,6 +192,19 @@ test "a word, a variable, a constant made as elsewhere"
     "import stdlib.sl\nconst five 5\nword main five puti 0 end\n" becomes
     "import stdlib.sl\ncompile-time \"x\" puts\nword main 0 end\n"
     "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" says
+end
+
+test "a program as other languages have it"
+    "what a program does stands in a word, and it starts in `main`: `word main ... end`" let in_a_word:str in
+        "import stdlib.sl\nprint \"hi\"\n" in_a_word says
+        "import stdlib.sl\n\"hi\" puts\n" in_a_word says
+    end
+    "import stdlib.sl\nfn main() { puts(\"hi\") }\n" check
+    out+err "got 'puts' (code stands between words: `word main ... end`, `x 0 == if ... end`)" assert-contains
+    # (a word before its values)
+    "puts \"hi\"" in-main check out+err "'puts' needs 2 values, but only 0 on the stack: values stand before the word that takes them" assert-contains
+    "drop" in-main check out+err "'drop' needs 1 value, but only 0 on the stack\"" assert-contains
+    "for i in 10 i puti end" in-main check out+err "word 'main' takes 1 cell that nothing has put there" assert-contains
 end
 
 test "an effect after the word's name"

@@ -3927,7 +3927,8 @@ word top-form-check
             # (`here` too: a literal of its place)
             tok @ u8@ '"' == tok @ u8@ '`' == or tl-op @ or parse-number nip or parse-float nip or "here" tok= or if
                 "top-level literals or word references are not supported yet" tb-append
-                hab-constant
+                # (not for a program that has a main)
+                hab-constant fg-n @ 0 == and-if "main" find-name 0 == end if "what a program does stands in a word, and it starts in `main`: `word main ... end`" help+ end
             else
                 find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
                 find-word 0 != if "' used outside a definition" else "' outside a definition" end tb-append

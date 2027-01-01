@@ -1,4 +1,4 @@
-error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'do'
+error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'do' (code stands between words: `word main ... end`, `x 0 == if ... end`)
   --> let_inner_let_reserved.sl:7:25
     |
   7 |         0 while dup 6 < { do

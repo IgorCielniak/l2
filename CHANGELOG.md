@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- What people write who come from other languages is answered with what to write here: `fn main() { ... }`, `print`, code outside a word, a word before its values (`puts "hi"`), a `for` in `main` without its number.
 - Another type stored in a local that has one (`[ 1 2 ] let p:List(int) in`, `7 p!` of a `Point`) is an error, as an argument of another type is; `as` says that it is meant. So is a `main` that takes cells nobody has put there, by itself or by a call (`drop` at its start, a `printf` with too few values): the program would always crash.
 - `--leak-check` no longer counts what words that run before main leave, the tables of `prepared` words: it is the program's for as long as it runs.
 - An unknown word `Vec.set` of a program that defines `Vec` itself is no longer answered with the library file that has another `Vec`.

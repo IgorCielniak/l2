@@ -3967,6 +3967,8 @@ word compile-bss-list
                         tok @ tok-len @ tb-append "'" tb-append
                         count 0 == tok-len @ 1 > and and-if tok @ tok-len @ + 1 - u8@ ':' == end if
                             " (`T{ x: 1 }` fills a struct: the name before this '{' is not one's here)" tb-append
+                        elif count 0 == and-if tok @ u8@ 32 bor 'a' - 26 u< end if
+                            " (code stands between words: `word main ... end`, `x 0 == if ... end`)" tb-append
                         end
                         s tb-take str-text fail
                     end

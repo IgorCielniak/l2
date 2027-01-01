@@ -982,7 +982,7 @@ end
 
 test-each "an else in the text an ifdef leaves out" (
     "ifdef FAST\nword a 1 end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "4:1" "at line 2 leaves out"
-) ( "word main\n  ifdef FAST\n    1\n  else\n    2\n  endif\n  drop 0\nend\n" 1 "5:3" "at line 3 leaves out"
+) ( "word main\n  ifdef FAST\n    1\n  else\n    2\n  endif\n  0\nend\n" 1 "5:3" "at line 3 leaves out"
 ) ( "word b if 1 else 2 end end\nifdef FAST\nword a if 1 else 2 end end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "5:1" ""
 ) ( "# (the else of an if around it, and of one in the text)\nword main\n  1 if\n    3\n  ifdef FAST\n    4 +\n  else\n    5 +\n  endif\n  end drop 0\nend\n" 0 "" ""
 ) ( "ifdef FAST\nword a\n  if\n    1\n  else\n    2\n  end\nend\nendif\nword main 0 end\n" 0 "" ""

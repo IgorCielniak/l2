@@ -1383,6 +1383,8 @@ word fx-follow-ops
                             e and-if e fx-decl ct not fd-hi @ fd-ho @ and or end if
                                 note if e note fx-problem else us e ops n ex nex sdep nk if need else -1 end uneven-check end
                             end
+                            # (what the first round takes is known)
+                            note 0 == e 0 != and ct not and nk need 0 > and and if e ops n seen sdep need fx-empty end
                             0 0 -1 ret
                         end
                         us.counted@ ct and if e and-if e fx-decl fd-hi @ fd-ho @ and end not if 0 0 -1 ret end end

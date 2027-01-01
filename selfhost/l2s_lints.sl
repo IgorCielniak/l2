@@ -69,6 +69,15 @@ end
 # outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
 # ...", "[extern-type-check] warning: ...").
 
+# A text stands right after the word on its line, as `puts "hi"` has it, or a number that is
+# not the last thing there (`drop 0 end` leaves the exit code).
+[*, op:LogOp | end:LogOp] -> [* | bool]
+word values-after?
+    swap dup LogOp.line@ swap LogOp.size + let end_:LogOp line o:LogOp in
+        o end_ < and-if o.line@ line == end and-if o.kind@ 2 == o.kind@ is? [1 | 16] o LogOp.size + end_ < and or end
+    end
+end
+
 # A finding in that word: in main, which begins with an empty stack, the call fails whenever it
 # is reached, so there it is an error.
 [*, code:ptr, code-n:int, text:ptr, text-n:int, file:File, line:int, column:int | entry:Entry] -> [*]
@@ -336,7 +345,7 @@ word call-sites-of
                                                             "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                             "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                                             " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                                            d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
+                                                            d tb-dec " on the stack" tb-append d 0 == and-if p q values-after? end if ": values stand before the word that takes them" tb-append end e xi-def-tb "\n" tb-append
                                                             let s in
                                                                 "warning-stack-check" ct-tb s + ct-tb-n @ s -
                                                                 e p cs-place e cs-tell

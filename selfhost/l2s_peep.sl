@@ -71,7 +71,8 @@ var ao-mn-used
 var ao-mcount                   # how many are in the table at its start (AO_MEMO)
 var ao-cur:AsmLine              # the record of the line read (ao-rec)
 var ao-cell-k                   # a data stack cell's offset read
-var ao-chg                      # a rule changed the code
+var ao-chg                      # the changes the rules made to lines, and the regions begun
+var ao-ran 56                   # by rule: that count after it last ran and changed nothing
 var ao-labs:AsmLabel            # the labels, how many, the room
 var ao-labn
 var ao-labcap
@@ -325,7 +326,7 @@ end
 [*, i:int, addr:ptr | n:int] -> [*]
 word ao-set
     ao-line-rec ao-l @ rot 8 * + swap !
-    ao-chg 1 !
+    ao-chg ao-chg @ 1 + !
 end
 
 # Line i blank.
@@ -923,7 +924,7 @@ word ao-rule-a
         while i ao-ln @ < do
             i ao-parse-line and-if ao-cur@ AsmLine.more@ 1 band end
             if
-                ao-chg 1 !
+                ao-chg ao-chg @ 1 + !
                 # (-v's count: a nop, a self move or trivial arithmetic)
                 ao-id
                 let id in
@@ -1544,7 +1545,6 @@ end
 [*, addr:ptr | n:int] -> [* | bool]
 word ao-split-line
     let a n in
-        a n ':' ao-has? not if 0 ret end
         0
         let st in
             while st n < and-if a st + u8@ ao-space? end do 1 st+! end
@@ -1586,6 +1586,21 @@ word ao-add-line
     over over ao-split-line if 2drop else ao-push-line end
 end
 
+# A rule (A to G: 0 to 6) over the region; nothing where no line changed since it
+# last found nothing to do.
+[* | rule:int] -> [*]
+word ao-rule
+    let k in
+        ao-ran k 8 * + @ ao-chg @ == if ret end
+        ao-chg @
+        k match
+            [0] => ao-rule-a [1] => ao-rule-b [2] => ao-rule-c [3] => ao-rule-d
+            [4] => ao-rule-e [5] => ao-rule-f [_] => ao-rule-g
+        end
+        ao-chg @ == if ao-ran k 8 * + ao-chg @ ! end
+    end
+end
+
 # The pass over the output from start to its end (a definition's
 # code), its time counted for the time report.
 [* | start:int] -> [*]
@@ -1623,16 +1638,15 @@ word ao-region-run
             vb-ao-snap
             0
             let round in
+                # (what the rules last saw was another region)
+                ao-chg ao-chg @ 1 + !
                 while round 10 < do
-                    ao-chg 0 !
-                    ao-rule-a round 0 vb-ao-pass
-                    ao-rule-b round 1 vb-ao-pass
-                    ao-rule-c round 2 vb-ao-pass
-                    ao-rule-d round 3 vb-ao-pass
-                    ao-rule-e round 4 vb-ao-pass
-                    256 ao-on? if ao-rule-f round 5 vb-ao-pass end
-                    512 ao-on? if ao-rule-g round 6 vb-ao-pass end
-                    ao-chg @ 0 == if break end
+                    ao-chg @
+                    7 for k in
+                        k match [5] => 256 ao-on? [6] => 512 ao-on? [_] => 1 end
+                        if k ao-rule round k vb-ao-pass end
+                    end
+                    ao-chg @ == if break end
                     1 round+!
                 end
                 round 1 + 10 min vb-ao-rounds

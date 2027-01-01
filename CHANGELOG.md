@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **A word with a `foreach` over a reader, a map, a set or a generator is checked**: its stack effect and the types in it were not looked at, as the word behind such a loop leaves a value and a flag or the flag alone (`[*, value | more:bool] || [* | more:bool]`). The same goes for a word of your own with such an effect when a branch follows the call. `?ret` can be used in these loops.
 - The tutorials show today's language: types and owners in every effect, tables made from structs, a site with pages, `parallel`, `prepared`, dependencies and `l2 audit`, a Python module from a library. `l2 learn` has five more lessons: `structs/next`, `containers/countdown`, `database/thick`, `networking/guest-list` and `threads/how-long`.
 - Fixed: `l2 audit` in a project without dependencies said that the compiler cannot be locked in; it says that there are none.
 - Fixed: `foreach`, and the choice between `+` and `f+`, did not know the types of what lay on the stack before a struct's size or a quotation: `xs Point.size alloc let xs p in xs foreach ...`, `xs q( higher ) da_sort_by foreach ...`.

@@ -396,34 +396,16 @@ word ft-asm
     end
 end
 
-# A word that leaves values and a flag, or only the flag (`[*, value | more] || [* | more]`):
-# the stack is that of the first, and the branch after it takes the values off where the
-# flag is 0.
+# A word that leaves values and a flag, or only the flag (fx-two-ways): the stack is that of
+# the first, and the branch after it takes the values off where the flag is 0.
 [* | entry:Entry] -> [* | done:bool]
 word ft-two-ways
-    let e:Entry in
-        e.kind@ if 0 ret end
-        e lw-rec Def.effect@ let f:Effect in
-            f and-if f.text@ f.text_len@ "||" index_of 0 >= end not if 0 ret end
-            e fx-read
-            fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 < and fx-outa @ 0 != and end not if 0 ret end
-            f.text@ f.text_len@ 2dup "||" index_of let a n at in
-                while at n < and-if a at + u8@ '[' != end do 1 at+! end
-                at 1 + at! at
-                while dup n < and-if dup a + u8@ ']' != end do 1 + end
-                let end_ in
-                    fx-outa @ fx-outn @ fx-count
-                    a at + end_ at - 0 max fx-count
-                    let most least in
-                        least 1 != most 2 < or if 0 ret end
-                        kf-quiet 1 !
-                        e most kf-made let s in s ft-call s sig-free end
-                        kf-quiet 0 !
-                        most least - ft-two!
-                    end
-                end
-            end
-        end
+    dup fx-two-ways let e:Entry most in
+        most 0 == if 0 ret end
+        kf-quiet 1 !
+        e most kf-made let s in s ft-call s sig-free end
+        kf-quiet 0 !
+        most 1 - ft-two!
         1
     end
 end

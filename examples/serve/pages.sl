@@ -98,7 +98,7 @@ end
 
 # The table of a directory.  The entries come from a generator, so their
 # order and what is left out are entries' business alone.
-[*, l:Listing | sb:a] -> [* | sb:a]
+[*, l:Listing | sb:ptr] -> [* | sb:ptr]
 word append_listing
     let l:Listing sb in
         sb "<table>\n<tr><th>Name</th><th class=n>Size</th><th class=n>Changed (UTC)</th></tr>\n" strbuf_append drop

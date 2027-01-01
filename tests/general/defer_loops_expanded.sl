@@ -62,7 +62,7 @@ word main
     2 for i in
         arena-scope arena_current 0 != puti i 1 == if break end end
     end
-    arena_current puti cr
-    clears arena_current puti cr
+    arena_current as int puti cr
+    clears arena_current as int puti cr
     0
 end

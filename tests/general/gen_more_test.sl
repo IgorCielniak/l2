@@ -17,7 +17,7 @@ end
 # Prints every value the generator yields, then frees it.
 [* | gen:ptr] -> [*]
 word show_all
-    dup dup as Gen foreach puti 32 putc end cr
+    dup as Gen foreach puti 32 putc end cr
     gen_free
 end
 

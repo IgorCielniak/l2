@@ -150,7 +150,7 @@ word first
     &mixed gen_new
     let g in
         defer g gen_free end
-        g dup foreach ret end
+        g foreach ret end
         0
     end
 end

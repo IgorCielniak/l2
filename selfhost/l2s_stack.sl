@@ -1191,6 +1191,22 @@ word fx-follow-ops
                                                     end if 1 else qs a an depth fxq-step end
                                                     a an ce fx-effect-from
                                                     let mk moved ek enet eneeds etaint in
+                                                        # (values and a flag, or the flag alone, and a
+                                                        # branch right after it: each goes its way)
+                                                        ek 0 == ce 0 != and ct not and and-if pc 1 + n < and-if ops pc 1 + LogOp.[] LogOp.kind@ 4 == tgt pc 1 + 8 * + @ 0 != and end end if
+                                                            ce fx-two-ways let most in
+                                                                most if
+                                                                    qs fxq-clear
+                                                                    fx-in @ depth &nk &need fx-reach
+                                                                    depth fx-in @ - most + 1 - depth!
+                                                                    seen pc + 1 + 1 u8!
+                                                                    sdep pc 1 + 8 * + depth 1 + !
+                                                                    work nw PathLeft.[] dup tgt pc 1 + 8 * + @ 1 - PathLeft.pc! dup depth most - 1 + PathLeft.depth! dup lists PathLeft.open! frames PathLeft.frames!
+                                                                    1 nw+!
+                                                                    2 pc+! continue
+                                                                end
+                                                            end
+                                                        end
                                                         # (-W memory: what its effect says, or what it was
                                                         # found to do)
                                                         ek 0 == mz-on @ 0 != and ct not and e 0 != and if

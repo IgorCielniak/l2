@@ -1183,6 +1183,31 @@ word kf-alone
     end
 end
 
+# A word that leaves values and a flag, or only the flag (`[*, value | more] || [* | more]`):
+# how many cells with the values (0: it is no such word).  A branch right after it goes the
+# first way for 1 and the other one for 0.  Its effect is the one just read (fx-read) then.
+[* | entry:Entry] -> [* | most:int]
+word fx-two-ways
+    let e:Entry in
+        e.kind@ if 0 ret end
+        e lw-rec Def.effect@ let f:Effect in
+            f and-if f.text@ f.text_len@ "||" index_of 0 >= end not if 0 ret end
+            e fx-read
+            fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 < and fx-outa @ 0 != and end not if 0 ret end
+            f.text@ f.text_len@ 2dup "||" index_of let a n at in
+                while at n < and-if a at + u8@ '[' != end do 1 at+! end
+                at 1 + at! at
+                while dup n < and-if dup a + u8@ ']' != end do 1 + end
+                let end_ in
+                    fx-outa @ fx-outn @ fx-count
+                    a at + end_ at - 0 max fx-count
+                    let most least in least 1 == most 2 >= and if most else 0 end end
+                end
+            end
+        end
+    end
+end
+
 # The signature its effect or its operands' declaration gives (0:
 # it has none, or the effect varies); kf-ino is set when it says a kind or
 # has a name on both sides.
@@ -1191,7 +1216,9 @@ word kf-build
     let e:Entry in
         e.kind@ 7 == if e kf-extern ret end
         e fx-read
-        fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 >= and end not if 0 ret end
+        fx-ok @ and-if fx-in @ 0 >= end not if 0 ret end
+        # (one that leaves values and a flag, or the flag alone: as with the values)
+        fx-out @ 0 < if e fx-two-ways let most in most if e most kf-made else 0 end ret end end
         # (another word's with the same effect)
         e lw-rec Def.effect@ dup if Effect.same@ end
         dup and-if dup EffectText.cells@ FxMemo.ina@ fx-ina @ == end not if drop 0 end

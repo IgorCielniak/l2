@@ -767,3 +767,13 @@ test "compile-time code with a `for i` is checked against its effect"
     "ct.sl" "import stdlib.sl\n[* | name:any] -> [* | n:any]\nword q\n    0 let name n in\n        3 for i in name strlen_of i + n+! end\n        3 for i in \"  \" i int>string string-append ewrite_buf end\n        n\n    end\nend\ncompile-only\n[*, a:ptr | n:int] -> [* | n:int]\nword strlen_of nip end\nword main 0 end\n" write-scratch 2drop
     scratch l2s-in "ct.sl --no-cache --check" args run code 0 assert= err "" assert-str=
 end
+
+test "a foreach over what gives its elements one by one is checked"
+    "fe.sl" "import stdlib.sl\nimport bufio.sl\n[* | r:BufReader] -> [* | n:int]\nword none let r:BufReader in r foreach let l:str in l puts end end end end\n[* | r:BufReader] -> [*]\nword each-one let r:BufReader in r foreach let l:str in l end end end end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "fe.sl --no-cache --check" args run code 1 assert=
+    err "error[effect-wrong]: 'none' leaves 0 cells, but its effect says 1" assert-contains
+    err "error[effect-wrong]: 'each-one' has a loop at line 6 that leaves 2 cells a round" assert-contains
+    # (right, with a `?ret` and a `ret` out of the loop)
+    "fe.sl" "import stdlib.sl\nimport bufio.sl\nimport set.sl\nimport except.sl\n[* | l:str] -> [*, n:int | err:Err]\nword num let l:str in l.len 0 == if EINVAL fail-ret end l.len 0 end end\n[* | r:BufReader] -> [*, n:int | err:Err]\nword sum let r:BufReader in 0 let all in r foreach let l:str in l num ?ret all+! end end all 0 end end end\n[*, s:Set(int) | x:int] -> [* | bool]\nword in-it let s:Set(int) x in s foreach let m in m x == if 1 ret end end end 0 end end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "fe.sl --no-cache --check" args run code 0 assert= err "" assert-str=
+end

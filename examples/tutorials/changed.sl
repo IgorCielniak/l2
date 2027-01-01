@@ -96,7 +96,7 @@ end
 # What is left in old is gone from the directory.
 [*] -> [*]
 word deleted
-  strlist_new old@ as Map(str str) foreach drop strlist_push end
+  strlist_new old@ as Map(str ptr) foreach drop strlist_push end
   strlist_sort foreach "deleted" "%-8s " printf puts end
 end
 

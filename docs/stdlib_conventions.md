@@ -57,8 +57,16 @@ console and descriptor I/O. Every other module is imported by its path below `st
 - A new module is added to `stdlib/find_all.sl`, so that `l2 find '3 4 -> 7'` looks in it;
   one whose words are no use there (they are for files, or change the program) goes in
   `NOT_SEARCHED` in `tools/l2tests/test_find.sl` instead.
-- Words whose names start with `__` are a module's own helpers. They can change
-  without notice; don't call them.
+- Words whose names start with `__`, and those in a `private ... end` block, are a module's own: no
+  other file sees them ([Private names](reference/definitions.md#private-names)). A name that starts
+  with one `_` is shared by files of the library. It can change without notice; don't call it.
+
+## Effects and comments
+
+- Every word has its effect on the line above it, with types, and with a name for each value whose
+  meaning the type does not say: `[*, arr:ptr, i:int | x:int] -> [*]`.
+- The comment above that says what the word does, in a sentence or two, and what is special. It does
+  not repeat the effect. `l2 docs` shows both.
 
 ## Strings
 
@@ -111,7 +119,7 @@ that it throws, and gives its codes names.
 ## The return stack
 
 A word that reads, takes or leaves cells of its caller's return stack says so with
-an `R:` effect after its data stack effect: `#>r [* | any] -> [*]  R: [*] -> [* | any]`.
+an `R:` effect after its data stack effect: `>r` has `[* | any] -> [*]  R: [*] -> [* | any]`.
 `--check-rstack` checks every word against it, and every module compiles clean
 under it.
 

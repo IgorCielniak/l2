@@ -95,6 +95,7 @@ The [examples](../examples/README.md) are larger programs to read and change.
 | what a compiler option does | `l2s --help OPTION`, and [The compiler](compiler.md) for what is behind it |
 | what an error means | `l2 explain CODE`, with the code in the message's brackets |
 | what else the `l2` command can do, the REPL, the editor | [The tools](tools.md), and `l2 --help` |
+| how an L2 program from before is made one of today | [Changes of the language](migrate.md) |
 | a short answer | [Questions and answers](faq.md) |
 | why L2 is as it is | [The philosophy of L2](philosophy.md) |
 

@@ -66,7 +66,7 @@ rest of the stack, which the word does not touch. A string is two cells, its add
 and its length (the length on top).
 `...` stands for as many cells as the word is told to take or leaves: `[*, ... | n]`
 takes `n` cells and their number. The compiler's stack check compares a word with its
-comment, but not a side with `...`.
+effect, but not a side with `...`.
 
 The examples that print something are followed by their output; the test suite
 compiles and runs them.

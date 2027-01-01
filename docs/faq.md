@@ -2,6 +2,8 @@
 
 Short answers, with a link to the long one.
 
+- [Where does L2 run?](#where-does-l2-run)
+- [Do I have to free memory myself?](#do-i-have-to-free-memory-myself)
 - [How do I debug an L2 program?](#how-do-i-debug-an-l2-program)
 - [How do I see the generated assembly?](#how-do-i-see-the-generated-assembly)
 - [How do I call L2 words from C?](#how-do-i-call-l2-words-from-c)
@@ -26,18 +28,26 @@ Short answers, with a link to the long one.
 - [How do I make my program faster?](#how-do-i-make-my-program-faster)
 - [What does the optimizer do?](#what-does-the-optimizer-do)
 
+## Where does L2 run?
+
+On Linux on x86-64, and nowhere else. The compiler writes the machine's code and the system's calls
+itself.
+
+## Do I have to free memory myself?
+
+Yes. There is no garbage collector, and nothing stops you from using memory after you freed it. There is
+help: `defer` frees when a block is left, `arena-scope` much at once; the compiler warns of memory that
+is freed twice or used afterwards, `--check-memory` stops the program there, and `--leak-check` says what
+was never freed. See [Memory](tutorials/memory.md).
+
 ## How do I debug an L2 program?
 
-Build with `--debug`, and add `--dbg` to start gdb on the program:
-
-```bash
-l2s my_program.sl --debug --dbg
-```
-
-Each word is a function gdb knows by its name, so `break area` stops in the word
-`area` and `list` shows its source. The data stack is in `r12`: `x/4gx $r12` shows
-its four top cells, the top one first. [Finding bugs](tutorials/debugging.md) begins
-with what is quicker than a debugger: the compiler's checks and `--leak-check`.
+With `l2 db my_program.sl`, L2's own debugger: `break area` stops in the word `area`, `next` goes on
+a line, `stack` shows the data stack, and `help` lists the rest. It can also
+[go back](tools.md#going-back). `l2 debug my_program.sl` starts gdb instead, which knows the words by
+their names too; there the data stack is in `r12`, and `x/4gx $r12` shows its four top cells, the top one
+first. [Finding bugs](tutorials/debugging.md) begins with what is quicker than a debugger: the compiler's
+checks and `--leak-check`.
 
 ## How do I see the generated assembly?
 
@@ -293,6 +303,7 @@ Write `compile-time` and the name of a word that is defined already:
 ```l2
 import stdlib.sl
 
+[*] -> [*]
 word hello "compiling" puts end
 compile-time hello
 
@@ -392,7 +403,7 @@ dot -Tpng build/prog.cfg.dot -o cfg.png
 
 ## How do I make my program faster?
 
-Build it with `-O3` first (`l2 --release`), then let `l2 prof prog.sl` say where the time
+Build it with `-O3` first (`l2 build --release`), then let `l2 prof prog.sl` say where the time
 goes. [Performance](tutorials/performance.md) goes on from there.
 
 ## What does the optimizer do?
@@ -403,4 +414,4 @@ of words with loops in registers instead of on the stack (`-O1` does not). `-O2`
 longer words too and does this for more words with loops, and `-O3` keeps every word's values in registers. `-O0`
 turns it off, and `--no-folding`, `--no-peephole`, `--no-auto-inline`,
 `--no-loop-unroll`, `--no-string-dedup` and `--no-dce` turn off a part.
-`l2 --release` builds with `-O3`.
+[The compiler](compiler.md#optimization-levels) says more of each level.

@@ -29,7 +29,7 @@ and is called from C, and its compiler, editor and tools are written in L2.
    is small, and you can read and change it. You own every allocation and every free.
 2. **Transparency.** `--emit-asm` shows exactly what runs on the metal.
 3. **Composability.** Small words build big programs. The stack is the universal
-   interface: if it fits on the stack, it composes. The kinds you may write next to
+   interface: if it fits on the stack, it composes. The types you may write next to
    values are there to catch mistakes, not to stand in your way.
 4. **Metaprogrammability.** The language is yours to extend: macros, rewrite rules,
    immediate words, modifiers and plugins reshape it at compile time. Compile-time

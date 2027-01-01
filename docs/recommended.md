@@ -11,6 +11,7 @@ documents and the examples use it too.
 | say what a word takes and leaves | its effect on the line above, with types: `[*, text:str \| n:int] -> [* \| bool]` | a comment, or none |
 | hold a value for more than two or three steps | `let a b in ... end` | `rot`, `pick`, `>r` |
 | change it | `v x!`, `1 n+!` | a global |
+| set a global, and back when the block is left | `during` ([control](reference/control.md#during)) | the old value kept by hand |
 | hand on its address | `&x` | a cell of `alloc` |
 | choose one of two or three | `if ... elif ... else ... end` | `if` in `else` |
 | choose by a value, a text or a variant | `match` | many `==` |
@@ -30,6 +31,10 @@ documents and the examples use it too.
 | a text | `str`: `let s:str in`, `s.len`; two cells, the bytes are not copied |
 | put a text together | `sprintf` (`fmt.sl`) for a line, a `strbuf` for more |
 | things that belong together | `struct`, and `let p:Point in p.x@` |
+| all its fields at once | `Point{ x: 3 y: 4 }` (`lang/fill.sl`): a field that is forgotten is an error |
+| some of its fields as names | `let { x y }:Point in` |
+| data that never changes | `const ORIGIN Point{ x: 0 y: 0 }`, `const SIZES [ 1 2 3 ]` |
+| a number that is not any number | a type of its own: `type Port int` |
 | one of several shapes | `variant`, with `match` |
 | a row of values that grows | `dyn_arr.sl` (`da_`), `List(Person)` in the effect; of texts: `strlist`, `List(str)` |
 | look up by a text | `smap.sl`; by a number: `hashmap.sl`; `Map(str int)` in the effect |
@@ -44,7 +49,7 @@ documents and the examples use it too.
 | a word that can fail | leave an error on top of the results, 0 when all went well: `-> [*, fd:Fd \| err:Err]` |
 | look at it | `let fd err in err if ... end` right after the call |
 | hand it on | `?ret` |
-| make one | `EINVAL fail-ret` |
+| make one | `EINVAL fail-ret` (the names are in `errno.sl`) |
 | drop it on purpose | `ignore` (`drop` warns) |
 | a raw system call's number | `syscall.NAME checked`, which leaves the value and the error |
 | a search that may find nothing | leave 0, and say so: `-> [* \| p:ptr\|0]`; where 0 may be a value, a flag on top: `-> [*, n:int \| found:bool]` |
@@ -67,9 +72,24 @@ documents and the examples use it too.
 | Job | Take |
 |---|---|
 | wait for many things | tasks: `task-group ... end` (`taskgroup.sl`) |
-| use more than one CPU | threads: `thread_spawn` and `thread_join` (`threads.sl`) |
+| do the rounds of a loop on all cores | `xs parallel foreach`, `a b parallel range i in` (`parallel.sl`) |
+| let something else go on beside it | a thread: `thread_spawn` and `thread_join` (`threads.sl`) |
 | hand values from one to another | a channel (`chan_new`, `chan_put`, `chan_get`) |
 | share a value | `mutex_lock` around it; `atomic_add` and its kind for one number |
+
+## What the compiler can know
+
+A word can say more of itself than its effect does, and the compiler holds it, or those who call it, to
+that. The mark stands after the word's `end`.
+
+| Job | Take |
+|---|---|
+| a result that nobody should drop | `must-use` (an error, an `Err`, needs none) |
+| a word that gives the same for the same, and does nothing else | `pure`: the optimizer may make equal calls once |
+| a word that must not allocate, or not call another | `no-alloc`, `never WORD` ([never.sl](reference/modifiers.md#promises-langneversl)) |
+| data that is used with its lock held | `lock-guards` ([lock_guards.sl](reference/modifiers.md#data-that-belongs-to-a-lock-langlock_guardssl)) |
+| tables that a program makes at its start | `prepared`: they are made while it is compiled ([prepared.sl](reference/modifiers.md#a-start-that-is-already-finished-langpreparedsl)) |
+| a value that the caller has to free, or that lasts until the next call | `own`, `tmp` in the effect |
 
 ## All of it at work
 
@@ -95,7 +115,7 @@ word count-one
 end
 
 # How often each word is in the text.
-[* | text:str] -> [* | own m:ptr]
+[* | text:str] -> [* | own m:Map(str int)]
 word count-words
     16 smap_new 0 0 let text:str m from at in
         while at text.len <= do

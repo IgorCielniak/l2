@@ -185,12 +185,12 @@ enum Stop
 end
 
 global g_prog                   # the program and its arguments (a cmd)
-global g_elf
-global g_lines                  # its line table, or 0
-global g_inl                    # the macros' expansions (elf_inlines)
+global g_elf:Elf
+global g_lines:ElfLines         # its line table, or 0
+global g_inl:ElfInlines         # the macros' expansions (elf_inlines)
 global g_hide                   # how many of those the program is in are not shown (see the top)
-global g_syms                   # its code symbols' indexes, by address (a dyn_arr)
-global g_names                  # their names (a strlist, a word's as written)
+global g_syms:List(int)         # its code symbols' indexes, by address
+global g_names:List(str)        # their names (a strlist, a word's as written)
 global g_text_lo                # its code's addresses
 global g_text_hi
 global g_dtop                   # dstack_top, rstack_top
@@ -199,15 +199,15 @@ global g_main_dtop              # the main thread's (g_dtop, g_rtop, g_base_rsp:
 global g_main_rtop
 global g_main_rsp
 global g_bias                   # how far the program is from where its file says (--pie)
-global g_pid                    # the program, or 0
-global g_tid                    # the thread looked at (stopped, but while a word waits)
-global g_thrs                   # its threads (a dyn_arr of Thr), and the last one's number
+global g_pid:Pid                # the program, or 0
+global g_tid:Pid                # the thread looked at (stopped, but while a word waits)
+global g_thrs:List(Thr)         # its threads, and the last one's number
 global g_thr_n
-global g_said                   # the thread last said to be looked at
+global g_said:Pid               # the thread last said to be looked at
 global g_attached               # it was running before l2db (attach): it goes on after it
 global g_left                   # the command left the program running (detach)
 global g_sigs                   # room for a thread's signals
-global g_kids                   # processes it made, stopped at their start (a dyn_arr)
+global g_kids:List(Pid)         # processes it made, stopped at their start
 global g_int3                   # the thread stopped at a breakpoint's int3
 global g_free                   # the others run while a thread does a step (a system call)
 global g_quick                  # the step is an instruction that does not wait
@@ -220,7 +220,7 @@ global g_base_rsp               # the native stack at its start
 # The breakpoints: 4 cells each, the address, the number (0: a temporary
 # one; a line of a macro has several of one number), the byte under the int3
 # (-1: not in) and what g_hide is there.
-global g_bps
+global g_bps:List(int)
 global g_bpn                    # the last breakpoint's number
 global g_files                  # each source file's lines (a dyn_arr of strlists, 0 until read)
 global g_cur_file               # where list shows (a file of the line table, from 1)
@@ -230,22 +230,22 @@ global g_cwdn
 global g_lev                    # run in a lev window (LEV_TERM): the stops shown in its file window
 global g_conds                  # the breakpoints' conditions: 3 cells each, the breakpoint's number and
                                 # the expression (address, length)
-global g_frames                 # the frames where the program stopped: 4 cells each, the address, what
+global g_frames:List(int)       # the frames where the program stopped: 4 cells each, the address, what
                                 # g_hide is there, rbp and r13 (empty: not looked for yet)
 global g_frame                  # the one looked at (0: the innermost)
-global g_watches                # the expressions shown at each stop (a strlist)
+global g_watches:List(str)      # the expressions shown at each stop
 global g_shown                  # a place was shown since the last command
 # --control: commands on a descriptor, a line of JSON for each on another
 global g_ctl                    # it is on
-global g_in                     # the descriptors
-global g_out
+global g_in:Fd                  # the descriptors
+global g_out:Fd
 global g_text                   # what the command said (a strbuf)
 global g_inbuf                  # the input read and not yet used (a strbuf)
-global g_later                  # the commands that wait for the program to stop (a strlist)
-global g_poll                   # a poller of the input and the signals' descriptors, and room for its events
+global g_later:List(str)        # the commands that wait for the program to stop
+global g_poll:Fd                # a poller of the input and the signals' descriptors, and room for its events
 global g_events
-global g_sigfd                  # SIGCHLD's, and with attach SIGINT's
-global g_intfd
+global g_sigfd:Fd               # SIGCHLD's, and with attach SIGINT's
+global g_intfd:Fd
 global g_steps                  # instructions stepped (the input is looked at now and then)
 global g_moves                  # another number each time the program went on
 global g_ctl_stop               # the program was asked to stop,
@@ -266,14 +266,14 @@ global g_end_sig
 # Text said: written, or with --control kept for the reply (g_text; l2 trace
 # keeps it too, for when it cannot start).
 [*, addr:ptr | len:int] -> [*]
-word put g_hidden @ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
+word put g_hidden@ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
 
 # What a program writes while many orders are tried goes to a file in memory (fd 1
 # and 2 are that): it is shown only of a run that did not end well, before the
 # first word about it.
-global g_hidden                    # that file (0: the program writes where l2db does)
+global g_hidden:Fd                 # that file (0: the program writes where l2db does)
 global g_hidden_at                 # so many bytes of it were shown
-global g_hidden_err                # --expect: another such file, for fd 2 (else 0)
+global g_hidden_err:Fd             # --expect: another such file, for fd 2 (else 0)
 global g_hidden_err_at
 global g_want                      # --expect: the output each run is to have (0: any)
 global g_want_len
@@ -292,27 +292,27 @@ end
 [*] -> [*]
 word out-hide
     0 g_hidden_at! 0 g_hidden_err_at!
-    g_hidden_err @ if g_hidden_err @ 0 syscall.ftruncate drop end
-    g_hidden @ if g_hidden @ 0 syscall.ftruncate drop ret end
+    g_hidden_err@ if g_hidden_err@ 0 syscall.ftruncate drop end
+    g_hidden@ if g_hidden@ 0 syscall.ftruncate drop ret end
     out-file g_hidden! g_want @ if out-file g_hidden_err! end
 end
 
 # Whether the run wrote something else than --expect's text.
 [*] -> [* | bool]
 word out-wrong?
-    g_want @ 0 == g_hidden @ 0 == or if 0 ret end
+    g_want @ 0 == g_hidden@ 0 == or if 0 ret end
     out-text let a n in a n g_want @ g_want_len @ streq not a n str_free end
 end
 
 # All that the run wrote on fd 1.
 [*] -> [* | own text:str]
-word out-text g_hidden @ 0 0 syscall.lseek drop g_hidden @ fd_read_all ignore end
+word out-text g_hidden@ 0 0 syscall.lseek drop g_hidden@ fd_read_all ignore end
 
 # What the program wrote since the last time.
 [*] -> [*]
 word out-show
-    g_hidden @ g_hidden_at out-show-file
-    g_hidden_err @ if g_hidden_err @ g_hidden_err_at out-show-file end
+    g_hidden@ g_hidden_at out-show-file
+    g_hidden_err@ if g_hidden_err@ g_hidden_err_at out-show-file end
 end
 
 [*, fd:Fd | shown:ptr] -> [*]
@@ -335,7 +335,7 @@ end
 
 # The program writes where l2db does again.
 [*] -> [*]
-word out-back g_hidden @ if g_hidden @ close ignore 0 g_hidden! end end
+word out-back g_hidden@ if g_hidden@ close ignore 0 g_hidden! end end
 
 # A line said.
 [*, addr:ptr | len:int] -> [*]
@@ -358,11 +358,11 @@ word pt g_core @ if core-pt else syscall.ptrace end end
 [* | addr:int] -> [* | cell:any]
 word peek
     g_cell @ 0 !
-    PT_PEEKDATA g_tid @ rot g_cell @ pt drop g_cell @ @
+    PT_PEEKDATA g_tid@ rot g_cell @ pt drop g_cell @ @
 end
 
 [*, addr:int | cell:int] -> [*]
-word poke let a v in PT_POKEDATA g_tid @ a v pt drop end end
+word poke let a v in PT_POKEDATA g_tid@ a v pt drop end end
 
 [* | offset:int] -> [* | value:int]
 word reg g_regs @ + @ end
@@ -372,12 +372,12 @@ word reg g_regs @ + @ end
 word reg!
     let o v in
         g_regs @ o + v !
-        PT_SETREGS g_tid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid@ 0 g_regs @ pt drop
     end
 end
 
 [*] -> [*]
-word get-regs PT_GETREGS g_tid @ 0 g_regs @ pt drop end
+word get-regs PT_GETREGS g_tid@ 0 g_regs @ pt drop end
 
 [*] -> [* | address:int]
 word rip R_RIP reg end
@@ -418,10 +418,10 @@ import ./dap.sl
 import ../shared/firstdiff.sl
 
 [*] -> [* | n:int]
-word thr-count g_thrs @ da_len end
+word thr-count g_thrs@ da_len end
 
 [* | i:int] -> [* | thr:any]
-word thr-at g_thrs @ swap da_get end
+word thr-at g_thrs@ swap da_get end
 
 # The thread, or 0.
 [* | tid:Pid] -> [* | thr:any]
@@ -439,7 +439,7 @@ word thr-new
     let id t:Thr in
         id t.tid! 1 g_thr_n+! g_thr_n @ t.num!
         0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held! 0 t.asked!
-        g_thrs @ t da_push g_thrs!
+        g_thrs@ t da_push g_thrs!
         g_dap @ if "started" t.num@ dap-thread-event end
         t
     end
@@ -449,7 +449,7 @@ end
 [* | thr:Thr] -> [*]
 word thr-drop
     let t in
-        thr-count for i in i thr-at t == if g_thrs @ i da_remove 2drop break end end
+        thr-count for i in i thr-at t == if g_thrs@ i da_remove 2drop break end end
         g_dap @ if "exited" t Thr.num@ dap-thread-event end
         t hfree
     end
@@ -458,7 +458,7 @@ end
 [*] -> [*]
 word thrs-clear
     thr-count for i in i thr-at hfree end
-    g_thrs @ da_clear g_thrs! 0 g_thr_n!
+    g_thrs@ da_clear g_thrs! 0 g_thr_n!
 end
 
 # "/proc/PID/NAME".
@@ -467,12 +467,12 @@ word proc-path let pid a n in pid as int a n "/proc/%d/%s" sprintf end end
 
 # A thread of the program has the id.
 [* | tid:Pid] -> [* | bool]
-word task? as int int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? end
+word task? as int int>str "task/" 2swap str_cat g_pid@ -rot proc-path exists? end
 
 # The main thread ended (a zombie until the others have).
 [* | tid:Pid] -> [* | bool]
 word thr-gone?
-    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read if 2drop 1 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid@ -rot proc-path file_read if 2drop 1 ret end
     let a n in
         # (PID (NAME) STATE: a name may have a parenthesis)
         a n ")" last_index_of
@@ -503,7 +503,7 @@ end
 [* | thr:Thr] -> [*]
 word thr-go
     let t:Thr in
-        g_resumed @ PT_SINGLESTEP == and-if t.tid@ g_tid @ == end if PT_SINGLESTEP
+        g_resumed @ PT_SINGLESTEP == and-if t.tid@ g_tid@ == end if PT_SINGLESTEP
         elif t.held@ if PT_LISTEN
         else PT_CONT end
         # (a stop asked for before it is said to run, by a signal: now, it stops as
@@ -522,7 +522,7 @@ end
 word resume
     dup g_resumed! 0 g_sig!
     PT_SINGLESTEP == if
-        g_tid @ thr-find dup if dup Thr.pend@ 0 < if thr-go else drop end else drop end
+        g_tid@ thr-find dup if dup Thr.pend@ 0 < if thr-go else drop end else drop end
     else
         thr-count for i in
             i thr-at let t:Thr in t.run@ 0 == t.pend@ 0 < and if t thr-go end end
@@ -536,7 +536,7 @@ word look-at
     let t:Thr in
         t.tid@ g_tid! get-regs
         g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp!
-        t.tid@ g_pid @ == if ret end
+        t.tid@ g_pid@ == if ret end
         t.tid@ thread-tops
     end
 end
@@ -567,7 +567,7 @@ end
 # "[thread N] ", when a stop is told of another thread than before.
 [*] -> [*]
 word thr-say
-    thr-id g_said @ != g_said @ 0 != and if "[thread " put g_tid @ thr-find Thr.num@ say-int "] " put end
+    thr-id g_said@ != g_said@ 0 != and if "[thread " put g_tid@ thr-find Thr.num@ say-int "] " put end
     thr-id g_said!
 end
 
@@ -580,7 +580,7 @@ word bp-back
         g_regs2 @ R_RIP + @ 1 -
         let a in
             bp-count for i in
-                i bp-addr a == g_bps @ i 4 * 2 + da_get -1 != and if
+                i bp-addr a == g_bps@ i 4 * 2 + da_get -1 != and if
                     g_regs2 @ R_RIP + a !
                     PT_SETREGS id 0 g_regs2 @ pt drop
                     1 ret
@@ -609,7 +609,7 @@ word waited let id status err in err if err as Pid else id end status end end
 word wait-for
     let id in
         g_tr_buf @ if id wait-traced ret end
-        g_intfd @ not if id WAIT_ALL waitpid waited ret end
+        g_intfd@ not if id WAIT_ALL waitpid waited ret end
         g_tickbuf @ 0 g_ticks!
         let b in
             begin
@@ -671,11 +671,11 @@ word wait-ends
     let sig in
         "l2db: the program does not answer\n" ewrite_buf
         g_attached @ if
-            g_pid @ "mem" proc-path drop 1 0 syscall.open
+            g_pid@ "mem" proc-path drop 1 0 syscall.open
             let fd in
                 fd 0 >= if
                     bp-count for i in
-                        g_bps @ i 4 * 2 + da_get let v in
+                        g_bps@ i 4 * 2 + da_get let v in
                             v 0 >= if g_cell @ v ! fd g_cell @ 1 i bp-addr syscall.pwrite64 drop end
                         end
                     end
@@ -695,11 +695,11 @@ word child-off
     let id own in
         # (it stops at its start: waited for, when that was not yet)
         0
-        g_kids @ da_len for i in g_kids @ i da_get id == if g_kids @ i da_remove 2drop drop 1 break end end
+        g_kids@ da_len for i in g_kids@ i da_get id == if g_kids@ i da_remove 2drop drop 1 break end end
         not if id wait-for 2drop end
         own if
             bp-count for i in
-                g_bps @ i 4 * 2 + da_get
+                g_bps@ i 4 * 2 + da_get
                 let b in
                     b 0 >= if
                         g_cell @ 0 ! PT_PEEKDATA id i bp-addr g_cell @ pt drop
@@ -778,7 +778,7 @@ word thr-wait
         0 0
         let st n in
             begin
-                t.tid@ WAIT_ALL t.tid@ g_pid @ == if WNOHANG bor end waitpid waited
+                t.tid@ WAIT_ALL t.tid@ g_pid@ == if WNOHANG bor end waitpid waited
                 let r s in
                     r 0 < if 2 t.run! ret end
                     r if s st! break end
@@ -790,7 +790,7 @@ word thr-wait
             again
             0 t.run!
             st 255 band 127 != if
-                t.tid@ g_pid @ == if st t.pend! else t thr-drop end ret
+                t.tid@ g_pid@ == if st t.pend! else t thr-drop end ret
             end
             t st thr-event
             let ev in
@@ -805,7 +805,7 @@ word thr-wait
             st 8 shr 255 band
             let s in
                 s 5 == if
-                    t.tid@ bp-back not g_resumed @ PT_SINGLESTEP == t.tid@ g_tid @ == and and if st t.pend! end
+                    t.tid@ bp-back not g_resumed @ PT_SINGLESTEP == t.tid@ g_tid@ == and and if st t.pend! end
                 elif s quiet-signal? if s t.sig!
                 else st t.pend! end
             end
@@ -824,7 +824,7 @@ word thrs-stop
         dup thr-at let t:Thr in t.run@ 1 == if t thr-wait end end
     end
     drop
-    g_pid @ "task" proc-path listdir ignore
+    g_pid@ "task" proc-path listdir ignore
     let d in
         d dl_len for i in
             d i dl_name parse_int drop as Pid
@@ -881,9 +881,9 @@ word thr-report
         t.pend@ -1 t.pend!
         let st in
             st 255 band 127 != if
-                t.tid@ g_pid @ == if st the-end Stop.ended ret end
+                t.tid@ g_pid@ == if st the-end Stop.ended ret end
                 # (stepped to its end: another one is looked at)
-                g_resumed @ PT_SINGLESTEP == t.tid@ g_tid @ == and
+                g_resumed @ PT_SINGLESTEP == t.tid@ g_tid@ == and
                 let stepped in
                     t thr-drop
                     stepped if
@@ -900,9 +900,9 @@ word thr-report
                 ev PT_EV_EXEC == if
                     # (the other threads are gone, the memory is another program's)
                     thr-count for i in i thr-at let o:Thr in o t != if 2 o.run! end end end
-                    bps-forget g_bps @ da_clear g_bps!
+                    bps-forget g_bps@ da_clear g_bps!
                     t thrs-look
-                    "[the program became " put g_pid @ exe-of put " (exec): its words are not known, continue lets it run]" say
+                    "[the program became " put g_pid@ exe-of put " (exec): its words are not known, continue lets it run]" say
                     "exec" reason Stop.signal ret
                 end
                 ev PT_EV_STOP == if
@@ -912,11 +912,11 @@ word thr-report
                         g_ctl_pause @ if
                             0 g_ctl_pause!
                             # (in the thread looked at before, when it is still there)
-                            g_tid @ thr-find dup 0 == if drop t end thrs-look
+                            g_tid@ thr-find dup 0 == if drop t end thrs-look
                             "pause" reason g_ctl @ not if "Interrupted" say end Stop.signal ret
                         end
                         t.tid@ call-again
-                        g_tid @ thr-find dup 0 == if drop t end thrs-look
+                        g_tid@ thr-find dup 0 == if drop t end thrs-look
                         Stop.asked ret
                     end
                     t thr-go -1 ret
@@ -943,8 +943,8 @@ end
 # is waited for as it is.
 [*] -> [*, tid:Pid | status:any]
 word wait-child
-    g_quick @ if g_tid @ wait-for ret end
-    g_poll @ if wait-polled else -1 wait-for end
+    g_quick @ if g_tid@ wait-for ret end
+    g_poll@ if wait-polled else -1 wait-for end
 end
 
 # Waits for the program to stop or end; an end and a signal are said (but
@@ -958,7 +958,7 @@ word wait-stop
         thr-count for i in
             i thr-at
             let t:Thr in
-                t.pend@ 0 >= t.tid@ g_tid @ == g_resumed @ PT_SINGLESTEP != or g_free @ or and if drop t break end
+                t.pend@ 0 >= t.tid@ g_tid@ == g_resumed @ PT_SINGLESTEP != or g_free @ or and if drop t break end
             end
         end
         let t:Thr in
@@ -971,7 +971,7 @@ word wait-stop
                     elif st 255 band 127 == if
                         # (a thread the program made; or a process, told of by its maker)
                         id task? if id thr-new g_resumed @ PT_SINGLESTEP == g_free @ not and if drop else thr-go end
-                        else g_kids @ id da_push g_kids! end
+                        else g_kids@ id da_push g_kids! end
                     end
                 end
             end
@@ -983,19 +983,19 @@ end
 # Says so when the program is not running.
 [*] -> [* | bool]
 word running?
-    g_pid @ if 1 ret end
-    g_elf @ if "the program is not running (run starts it)" else "no program (attach PID debugs one that runs)" end say 0
+    g_pid@ if 1 ret end
+    g_elf@ if "the program is not running (run starts it)" else "no program (attach PID debugs one that runs)" end say 0
 end
 
 [*] -> [*]
 word kill-it
     rc-gone
-    g_pid @ not if ret end
+    g_pid@ not if ret end
     g_core @ if it-is-gone ret end
-    g_pid @ 9 kill ignore
+    g_pid@ 9 kill ignore
     begin
         -1 wait-for
-        let id st in id 0 < id g_pid @ == st 255 band 127 != and or if break end end
+        let id st in id 0 < id g_pid@ == st 255 band 127 != and or if break end end
     again
     it-is-gone
 end
@@ -1005,7 +1005,7 @@ end
 [*] -> [*]
 word leave-it
     rc-off
-    g_pid @ not if ret end
+    g_pid@ not if ret end
     g_core @ if it-is-gone ret end
     thrs-stop bps-remove
     thr-count for i in
@@ -1056,8 +1056,8 @@ end
 # (--pie) is where the kernel put it.
 [*] -> [*]
 word place-program
-    g_elf @ Elf.data@ 16 + u16@ 3 != if ret end
-    g_pid @ base-of g_bias @ -
+    g_elf@ Elf.data@ 16 + u16@ 3 != if ret end
+    g_pid@ base-of g_bias @ -
     dup if program-moved else drop end
 end
 
@@ -1065,9 +1065,9 @@ end
 [* | by:int] -> [*]
 word program-moved
     let d in
-        g_elf @ g_lines @ g_inl @ d elf_move
+        g_elf@ g_lines@ g_inl@ d elf_move
         d g_bias+! d g_text_lo+! d g_text_hi+! d g_main_dtop+! d g_main_rtop+!
-        bp-count for i in g_bps @ i bp-addr d + i 4 * swap da_set_at end
+        bp-count for i in g_bps@ i bp-addr d + i 4 * swap da_set_at end
     end
 end
 
@@ -1081,7 +1081,7 @@ word forked
             # (what --control blocks and ignores is l2db's own)
             g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
             g_dap @ if dap-child end
-            g_hidden @ if g_hidden @ 1 syscall.dup2 drop g_hidden_err @ dup not if drop g_hidden @ end 2 syscall.dup2 drop end
+            g_hidden@ if g_hidden@ 1 syscall.dup2 drop g_hidden_err@ dup not if drop g_hidden@ end 2 syscall.dup2 drop end
             w close ignore
             r g_cell @ 1 read ignore 1 != if 127 exit end
             g_prog @ cmd_exec ignore
@@ -1130,7 +1130,7 @@ word l2-elf? dup "dstack_top" elf_sym_find nip swap elf_free end
 
 # Another program is to be debugged.
 [*] -> [*]
-word unload g_bps @ da_clear g_bps! g_conds @ da_clear g_conds! 0 g_bias! 0 g_cur_file! end
+word unload g_bps@ da_clear g_bps! g_conds @ da_clear g_conds! 0 g_bias! 0 g_cur_file! end
 
 # Why the kernel does not let l2db trace the process.
 [*, pid:Pid | error:int] -> [*]
@@ -1228,23 +1228,23 @@ end
 # than it.
 [*] -> [*]
 word said-changes
-    g_pid @ exe-of
+    g_pid@ exe-of
     let xa xn in
         xa xn " (deleted)" ends_with? if
             xa xn 10 - 2dup exists? if put " was built again since the program started: it is debugged as it was" say
             else put " is there no more: the program is debugged as it was" say end
         end
     end
-    g_pid @ "exe" proc-path file_mtime_ns if drop else said-sources end
+    g_pid@ "exe" proc-path file_mtime_ns if drop else said-sources end
 end
 
 # Says so when a source is newer than the program.
 [* | built:int] -> [*]
 word said-sources
-    g_lines @ not if drop ret end
+    g_lines@ not if drop ret end
     let built in
-        g_lines @ elf_line_files for i in
-            g_lines @ i 1 + elf_line_file
+        g_lines@ elf_line_files for i in
+            g_lines@ i 1 + elf_line_file
             let a n in
                 a n file_mtime_ns ignore built > if
                     i 1 + file-shown put " was changed since the program was built: its lines may be others now" say ret
@@ -1260,7 +1260,7 @@ word cmd-attach
     trim parse_int swap as Pid swap
     let pid ok in
         ok pid 0 > and not if "attach PID: the number of a process (pgrep NAME, l2 live)" say ret end
-        g_pid @ if "a program is debugged already (detach or kill ends that)" say ret end
+        g_pid@ if "a program is debugged already (detach or kill ends that)" say ret end
         pid "status" proc-path file_read if 2drop "no process " put pid as int say-int "" say ret end
         "Tgid:" status-field parse_int drop as Pid
         let main_ in main_ pid != if pid as int say-int " is a thread of process " put main_ as int say-int ": attach " put main_ as int say-int "" say ret end end
@@ -1301,8 +1301,8 @@ end
 word cmd-detach
     running? not if ret end
     g_core @ if it-is-gone "The core file is closed" say ret end
-    g_pid @ leave-it
-    "Detached from " put say-int ": it runs on" say
+    g_pid@ leave-it
+    "Detached from " put as int say-int ": it runs on" say
     1 g_left!
 end
 
@@ -1310,7 +1310,7 @@ end
 [*] -> [*]
 word cmd-threads
     rt-threads if ret end
-    g_tid @ g_hide @
+    g_tid@ g_hide @
     let was hide in
         thr-count for i in
             i thr-at
@@ -1355,16 +1355,16 @@ end
 # ---------------------------------------------------------------------------
 
 [*] -> [* | n:int]
-word bp-count g_bps @ da_len 4 / end
+word bp-count g_bps@ da_len 4 / end
 
 [* | i:int] -> [* | address:any]
-word bp-addr g_bps @ swap 4 * da_get end
+word bp-addr g_bps@ swap 4 * da_get end
 
 [* | i:int] -> [* | n:int]
-word bp-num g_bps @ swap 4 * 1 + da_get end
+word bp-num g_bps@ swap 4 * 1 + da_get end
 
 [* | i:int] -> [* | n:int]
-word bp-hide g_bps @ swap 4 * 3 + da_get end
+word bp-hide g_bps@ swap 4 * 3 + da_get end
 
 # The breakpoint at the address (a numbered one before a temporary one), or -1.
 [* | address:int] -> [* | i:int]
@@ -1382,11 +1382,11 @@ word bp-at
 end
 
 [*, address:int, number:int | hide:any] -> [*]
-word bp-add let a n h in g_bps @ a da_push n da_push -1 da_push h da_push g_bps! end end
+word bp-add let a n h in g_bps@ a da_push n da_push -1 da_push h da_push g_bps! end end
 
 [* | i:int] -> [*]
 word bp-remove
-    4 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove drop k da_remove 2drop end
+    4 * let k in g_bps@ k da_remove drop k da_remove drop k da_remove drop k da_remove 2drop end
 end
 
 # The breakpoint's condition ("": none).
@@ -1448,13 +1448,13 @@ end
 
 # The program is gone, and its int3s with it.
 [*] -> [*]
-word bps-forget bp-count for i in g_bps @ i 4 * 2 + -1 da_set_at end end
+word bps-forget bp-count for i in g_bps@ i 4 * 2 + -1 da_set_at end end
 
 # SIGINT, SIGTERM and SIGHUP blocked (or no more): with the int3s in a
 # program that is to live on, l2db does not end before they are out.
 [* | sig-word:ptr] -> [*]
 word leave-signals
-    let w in g_attached @ g_intfd @ and if SIGINT w call ignore SIGTERM w call ignore SIGHUP w call ignore end end
+    let w in g_attached @ g_intfd@ and if SIGINT w call ignore SIGTERM w call ignore SIGHUP w call ignore end end
 end
 
 # The int3s in, at each breakpoint (one per address).
@@ -1462,18 +1462,18 @@ end
 word bps-insert
     &sig_block leave-signals
     bp-count for i in
-        g_bps @ i 4 * 2 + da_get 0 < i bp-num BP_PLACE == if rt-places-on? else 1 end and if
+        g_bps@ i 4 * 2 + da_get 0 < i bp-num BP_PLACE == if rt-places-on? else 1 end and if
             i bp-addr
             let a in
                 a peek
                 let v in
                     # (another breakpoint at the address is in already)
-                    -1 i for j in j bp-addr a == g_bps @ j 4 * 2 + da_get 0 >= and if drop j end end
+                    -1 i for j in j bp-addr a == g_bps@ j 4 * 2 + da_get 0 >= and if drop j end end
                     0 < if
-                        g_bps @ i 4 * 2 + v 255 band da_set_at
+                        g_bps@ i 4 * 2 + v 255 band da_set_at
                         a v -256 band 204 bor poke
                     else
-                        g_bps @ i 4 * 2 + -2 da_set_at
+                        g_bps@ i 4 * 2 + -2 da_set_at
                     end
                 end
             end
@@ -1488,11 +1488,11 @@ word bps-remove
     while dup 0 > do
         1 -
         let i in
-            g_bps @ i 4 * 2 + da_get
+            g_bps@ i 4 * 2 + da_get
             let b in
                 b 0 >= if i bp-addr dup peek -256 band b bor poke end
             end
-            g_bps @ i 4 * 2 + -1 da_set_at
+            g_bps@ i 4 * 2 + -1 da_set_at
             i
         end
     end
@@ -1506,21 +1506,21 @@ end
 
 # sort_by's order of two symbols (by address).
 [*, i:int | j:int] -> [* | order:any]
-word sym-before? let i j in g_elf @ i elf_sym_value g_elf @ j elf_sym_value - end end
+word sym-before? let i j in g_elf@ i elf_sym_value g_elf@ j elf_sym_value - end end
 
 [*] -> [*]
 word load-symbols
     256 da_new g_syms!
-    g_elf @ elf_sym_count for i in
-        g_elf @ i elf_sym_code? if
-            g_elf @ i elf_sym_name elf_word_symbol? if g_syms @ i da_push g_syms! end
+    g_elf@ elf_sym_count for i in
+        g_elf@ i elf_sym_code? if
+            g_elf@ i elf_sym_name elf_word_symbol? if g_syms@ i da_push g_syms! end
         end
     end
-    g_syms @ da_data g_syms @ da_len q( sym-before? ) sort_by
+    g_syms@ da_data g_syms@ da_len q( sym-before? ) sort_by
     strlist_new g_names!
-    g_syms @ da_len for j in
-        j g_syms @ swap da_get g_elf @ swap elf_sym_name elf_word_name
-        g_names @ -rot strlist_push g_names!
+    g_syms@ da_len for j in
+        j g_syms@ swap da_get g_elf@ swap elf_sym_name elf_word_name
+        g_names@ -rot strlist_push g_names!
     end
 end
 
@@ -1528,12 +1528,12 @@ end
 [* | address:int] -> [* | k:int]
 word sym-find
     let a in
-        0 g_syms @ da_len
+        0 g_syms@ da_len
         let lo hi in
             while lo hi < do
                 lo hi + 2 /
                 let m in
-                    g_elf @ g_syms @ m da_get elf_sym_value a <= if m 1 + lo! else m hi! end
+                    g_elf@ g_syms@ m da_get elf_sym_value a <= if m 1 + lo! else m hi! end
                 end
             end
             lo 1 -
@@ -1546,22 +1546,22 @@ end
 word word-at
     dup g_text_lo @ < over g_text_hi @ >= or if drop "??" ret end
     sym-find dup 0 < if drop "??" ret end
-    g_names @ swap strlist_get
+    g_names@ swap strlist_get
 end
 
 [* | address:int] -> [*, file:any | line:any]
-word line-of g_lines @ not if drop 0 0 ret end g_lines @ swap elf_line_of end
+word line-of g_lines@ not if drop 0 0 ret end g_lines@ swap elf_line_of end
 
 # A line's code starts at the address.
 [* | address:int] -> [* | bool]
 word row-start?
-    g_lines @ not if drop 0 ret end
+    g_lines@ not if drop 0 ret end
     let a in
-        g_lines @ a elf_line_find
+        g_lines@ a elf_line_find
         let i in
             i 0 < if 0 ret end
-            g_lines @ i elf_line_end? if 0 ret end
-            g_lines @ i elf_line_row 2drop a ==
+            g_lines@ i elf_line_end? if 0 ret end
+            g_lines@ i elf_line_row 2drop a ==
         end
     end
 end
@@ -1571,8 +1571,8 @@ end
 [*, address:int | n:int] -> [* | i:int]
 word inl-nth
     let a n in
-        g_inl @ a elf_inline_at
-        n for dup 0 < not if g_inl @ swap elf_inline_in end end
+        g_inl@ a elf_inline_at
+        n for dup 0 < not if g_inl@ swap elf_inline_in end end
     end
 end
 
@@ -1585,7 +1585,7 @@ word inl-starts
             a over inl-nth
             let i in
                 i 0 < if break end
-                g_inl @ i elf_inline_range drop a != if break end
+                g_inl@ i elf_inline_range drop a != if break end
             end
             1 +
         again
@@ -1596,8 +1596,8 @@ end
 [*, address:int | i:int] -> [* | bool]
 word inl-in?
     let a i in
-        g_inl @ a elf_inline_at
-        while dup i != over 0 >= and do g_inl @ swap elf_inline_in end
+        g_inl@ a elf_inline_at
+        while dup i != over 0 >= and do g_inl@ swap elf_inline_in end
         i ==
     end
 end
@@ -1608,7 +1608,7 @@ end
 word frame-name
     let a h in
         a h inl-nth
-        let i in i 0 < if a word-at else g_inl @ i elf_inline_name end end
+        let i in i 0 < if a word-at else g_inl@ i elf_inline_name end end
     end
 end
 
@@ -1617,12 +1617,12 @@ end
 word frame-line
     let a h in
         h 0 == if a line-of ret end
-        g_inl @ a h 1 - inl-nth elf_inline_call
+        g_inl@ a h 1 - inl-nth elf_inline_call
     end
 end
 
 [* | file:int] -> [*, addr:ptr | len:int]
-word file-name g_lines @ swap elf_line_file end
+word file-name g_lines@ swap elf_line_file end
 
 # The file's name as said: from the working directory when it is in it.
 [* | file:int] -> [*, addr:ptr | len:int]
@@ -1700,7 +1700,7 @@ end
 word step-insn
     0 g_hide! frames-old 1 g_moves+!
     rc-on? if rc-step-insn ret end
-    g_tid @
+    g_tid@
     let id in
         begin
             g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
@@ -1717,10 +1717,10 @@ word step-insn
             PT_SINGLESTEP resume
             wait-stop
             0 g_quick!
-            g_free @ if 0 g_free! g_pid @ if bps-remove end end
+            g_free @ if 0 g_free! g_pid@ if bps-remove end end
             let why in
                 why Stop.asked == if ctl-later
-                elif why Stop.trap == g_tid @ id != and if
+                elif why Stop.trap == g_tid@ id != and if
                     rip stops-at? if frames-old id step-over-with Stop.other ret end
                     # (a breakpoint not for it: on with the step)
                     id thr-find dup 0 == if drop Stop.other ret end look-at
@@ -1735,7 +1735,7 @@ end
 [* | tid:Pid] -> [*]
 word step-over-with
     thr-find
-    let t:Thr in t if t.pend@ 0x57f == t.tid@ g_tid @ != and if -1 t.pend! end end end
+    let t:Thr in t if t.pend@ 0x57f == t.tid@ g_tid@ != and if -1 t.pend! end end end
 end
 
 # Threads that stopped at a breakpoint before, and now go on, are to be
@@ -1745,7 +1745,7 @@ word thrs-past-bps
     thr-count for i in
         i thr-at
         let t:Thr in
-            t.tid@ g_tid @ != t.at@ 0 != and t.run@ 0 == and t.pend@ 0 < and if
+            t.tid@ g_tid@ != t.at@ 0 != and t.run@ 0 == and t.pend@ 0 < and if
                 PT_GETREGS t.tid@ 0 g_regs2 @ pt drop
                 t.at@ g_regs2 @ R_RIP + @ == t.at@ bp-at 0 >= and if
                     PT_SINGLESTEP t.tid@ 0 0 pt drop
@@ -1781,7 +1781,7 @@ word go
         bps-insert
         PT_CONT resume
         wait-stop
-        g_pid @ if bps-remove end
+        g_pid@ if bps-remove end
         dup Stop.asked == if drop continue end
         dup Stop.trap != g_int3 @ not or if ret end
         rip bp-at bp-hide g_hide!
@@ -1820,7 +1820,7 @@ word run-until
                 rip bp-hit 0 >= if break end
             again
             bp-count for i in i bp-addr a == i bp-num 0 == and if i bp-remove break end end
-            done_ not g_pid @ and if report-bp rip show-place end
+            done_ not g_pid@ and if report-bp rip show-place end
             done_
         end
     end
@@ -1879,14 +1879,14 @@ word stepper
     wt-look-off
     let mode in
         mode Mode.finish == if "finish" else "step" end reason
-        g_lines @ not mode Mode.finish != and if
+        g_lines@ not mode Mode.finish != and if
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
         # (at the call of a macro: into it)
         mode Mode.step == g_hide @ 0 > and if -1 g_hide+! frames-old rip show-place ret end
         rip g_hide @ frame-line rip g_hide @ inl-nth
-        g_lines @ if g_lines @ rip elf_line_find else -1 end
-        dup 0 >= if g_lines @ swap elf_line_row 2drop else drop -1 end
+        g_lines@ if g_lines@ rip elf_line_find else -1 end
+        dup 0 >= if g_lines@ swap elf_line_row 2drop else drop -1 end
         rsp
         let f0 l0 i0 a0 s0 in
             begin
@@ -1896,7 +1896,7 @@ word stepper
                     dup Stop.trap != if
                         # (another thread is at a breakpoint)
                         Stop.other == if report-bp end
-                        g_pid @ if rip show-place end ret
+                        g_pid@ if rip show-place end ret
                     end
                     drop
                     r1 s1 call-taken? if
@@ -1925,7 +1925,7 @@ end
 #  Commands
 # ---------------------------------------------------------------------------
 
-global g_places                 # where a breakpoint goes: 2 cells each, the address and its g_hide
+global g_places:List(int)       # where a breakpoint goes: 2 cells each, the address and its g_hide
 
 # ---------------------------------------------------------------------------
 #  Frames
@@ -1933,22 +1933,22 @@ global g_places                 # where a breakpoint goes: 2 cells each, the add
 
 # The program goes on: its frames are to be looked for again.
 [*] -> [*]
-word frames-old g_frames @ da_clear g_frames! 0 g_frame! end
+word frames-old g_frames@ da_clear g_frames! 0 g_frame! end
 
 [*] -> [* | n:int]
-word frame-count g_frames @ da_len 4 / end
+word frame-count g_frames@ da_len 4 / end
 
 [* | i:int] -> [* | address:any]
-word frame-addr g_frames @ swap 4 * da_get end
+word frame-addr g_frames@ swap 4 * da_get end
 
 [* | i:int] -> [* | n:int]
-word frame-hide g_frames @ swap 4 * 1 + da_get end
+word frame-hide g_frames@ swap 4 * 1 + da_get end
 
 [* | i:int] -> [* | any]
-word frame-rbp g_frames @ swap 4 * 2 + da_get end
+word frame-rbp g_frames@ swap 4 * 2 + da_get end
 
 [* | i:int] -> [* | any]
-word frame-r13 g_frames @ swap 4 * 3 + da_get end
+word frame-r13 g_frames@ swap 4 * 3 + da_get end
 
 # The frames of the code at the address: the macros it is in, without the
 # first hide, and the word.
@@ -1956,7 +1956,7 @@ word frame-r13 g_frames @ swap 4 * 3 + da_get end
 word frames-add
     let a h bp rp in
         begin
-            g_frames @ a da_push h da_push bp da_push rp da_push g_frames!
+            g_frames@ a da_push h da_push bp da_push rp da_push g_frames!
             a h inl-nth 0 < if ret end
             1 h+!
         again
@@ -1969,7 +1969,7 @@ end
 [*, address:int, rbp:int | r13:int] -> [*, rbp:int | r13:int]
 word caller-regs
     let a bp rp in
-        g_inl @ a elf_block_at nip nip
+        g_inl@ a elf_block_at nip nip
         let n in
             n 0xffff band 0 == if bp rp n 16 shr 8 * + ret end
             n 0xffff band 1 - for bp peek bp! end
@@ -1983,7 +1983,7 @@ end
 # in the program's code.
 [*] -> [*]
 word frames-find
-    g_pid @ not frame-count or if ret end
+    g_pid@ not frame-count or if ret end
     rip g_hide @ R_RBP reg R_R13 reg frames-add
     rip R_RBP reg R_R13 reg rsp
     let a bp rp p in
@@ -2032,7 +2032,7 @@ word cell-at
             g_lits @ strbuf_data a LITERALS - + @ 1 ret
         end
         g_cell @ 0 !
-        PT_PEEKDATA g_tid @ a g_cell @ pt 0 == g_cell @ @ swap
+        PT_PEEKDATA g_tid@ a g_cell @ pt 0 == g_cell @ @ swap
     end
 end
 
@@ -2078,7 +2078,7 @@ end
 word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
 
 # How values are shown: structs three deep, ten of a list, a line's length.
-global g_show                   # (a TypeShow)
+global g_show:TypeShow
 global g_types                  # the types shown so far: each one's type and its table (3
                                 # cells: the type, the table, and the record in it)
 global g_added                  # while a table is made: its types, and where they are in it
@@ -2096,7 +2096,7 @@ word members-of
     ElfType.size alloc
     let at f in
         0
-        begin g_inl @ f at elf_field at! at 0 == if break end 1 + again
+        begin g_inl@ f at elf_field at! at 0 == if break end 1 + again
         f ElfType.size free
     end
 end
@@ -2120,14 +2120,14 @@ word type-add
         g_added @ da_len 2 / for i in
             g_added @ i 2 * da_get ty == if g_added @ i 2 * 1 + da_get ret end
         end
-        g_inl @ t ty elf_type drop
+        g_inl@ t ty elf_type drop
         b t.name@ t.name_len@ case if TF_CASE else t.kind@ shown-form end t.size@ 8 t.first@ members-of tt_add
         let r in
             g_added @ ty da_push r da_push g_added!
             t.first@ 0
             let at i in
                 begin
-                    g_inl @ f at elf_field at!
+                    g_inl@ f at elf_field at!
                     at 0 == if break end
                     t.kind@ ELF_T_STRUCT == if b r i f case field-add else
                         t.kind@ ELF_T_VARIANT == if f.of@ case-of else 0 end
@@ -2148,7 +2148,7 @@ end
 word case-of
     ElfType.size alloc
     let ty t:ElfType in
-        g_inl @ t ty elf_type drop
+        g_inl@ t ty elf_type drop
         t.first@ members-of if ty else 0 end
         t ElfType.size free
     end
@@ -2160,12 +2160,12 @@ word field-add
     ElfType.size alloc ElfType.size alloc
     let b r i f:ElfType case e:ElfType to_:ElfType in
         defer e ElfType.size free to_ ElfType.size free end
-        g_inl @ e f.of@ elf_type drop
+        g_inl@ e f.of@ elf_type drop
         # (what it, or an array's element, is: its type, name and what it holds)
         f.of@ -1 0 e.size@
         let ty n of bytes in
             e.kind@ ELF_T_ARRAY == if
-                e.count@ n! e.of@ ty! g_inl @ e ty elf_type drop e.size@ bytes!
+                e.count@ n! e.of@ ty! g_inl@ e ty elf_type drop e.size@ bytes!
                 e.name@ e.name_len@ "byte" streq if
                     b r i f.name@ f.name_len@ "" TM_BYTES 0 -1 n f.offset@ tt_member! ret
                 end
@@ -2178,7 +2178,7 @@ word field-add
                     [ELF_T_FLOAT] => TM_FLOAT
                     [ELF_T_INT] => TM_INT
                     [ELF_T_PTR] =>
-                        g_inl @ to_ e.of@ elf_type drop
+                        g_inl@ to_ e.of@ elf_type drop
                         to_.kind@ ELF_T_VARIANT == to_.kind@ ELF_T_STRUCT == case and or if e.of@ of! TM_TYPE
                         else to_.name@ if "*" sn! suffix! end TM_PTR end
                         to_.name@ to_.name_len@ e.name_len! e.name!
@@ -2203,7 +2203,7 @@ end
 word typed-to
     let sb v ty in
         g_types @ da_len 3 / for i in
-            g_types @ i 3 * da_get ty == if sb v g_types @ i 3 * 2 + da_get g_show @ type_show ret end
+            g_types @ i 3 * da_get ty == if sb v g_types @ i 3 * 2 + da_get g_show@ type_show ret end
         end
         g_added @ da_clear g_added!
         tt_new
@@ -2212,7 +2212,7 @@ word typed-to
             b tt_done
             let table in g_types @ ty da_push table da_push table 0 tt_at da_push g_types! end
         end
-        sb v g_types @ da_last g_show @ type_show
+        sb v g_types @ da_last g_show@ type_show
     end
 end
 
@@ -2221,7 +2221,7 @@ end
 word text-at-to
     let sb a n in
         n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a as int hex-to ">" strbuf_append ret end
-        sb a n g_show @ type_show_text not if "<cannot read " strbuf_append a as int hex-to ">" strbuf_append end
+        sb a n g_show@ type_show_text not if "<cannot read " strbuf_append a as int hex-to ">" strbuf_append end
     end
 end
 
@@ -2273,7 +2273,7 @@ word cell-to
         ElfType.size alloc
         let t:ElfType in
             defer t ElfType.size free end
-            g_inl @ t ty elf_type not if sb x strbuf_append_int ret end
+            g_inl@ t ty elf_type not if sb x strbuf_append_int ret end
             t.kind@ match
                 [ELF_T_FLOAT] => sb x f>str_short strbuf_append
                 [ELF_T_ENUM] => sb x ty typed-to
@@ -2281,10 +2281,10 @@ word cell-to
                 [ELF_T_PTR] =>
                     t.of@
                     let of in
-                        g_inl @ t of elf_type drop
+                        g_inl@ t of elf_type drop
                         t.kind@ is? [ELF_T_VARIANT | ELF_T_STRUCT] if sb x of typed-to
                         else
-                            t.kind@ ELF_T_CHAR == x 0 != and if sb x -1 g_show @ type_show_text if ret end drop end
+                            t.kind@ ELF_T_CHAR == x 0 != and if sb x -1 g_show@ type_show_text if ret end drop end
                             sb x hex-to
                         end
                     end
@@ -2301,22 +2301,22 @@ word field-to
         ElfType.size alloc ElfType.size alloc
         let t:ElfType f:ElfType in
             defer t ElfType.size free f ElfType.size free end
-            g_inl @ t ty elf_type not if sb "?" strbuf_append ret end
+            g_inl@ t ty elf_type not if sb "?" strbuf_append ret end
             t.kind@ ELF_T_STRUCT == t.name@ t.name_len@ "str" streq and if
                 a 8 mem-load a 8 + 8 mem-load
                 let n k1 p k2 in k1 k2 and if sb p n text-at-to else sb "?" strbuf_append end end ret
             end
             t.kind@ ELF_T_STRUCT == if sb a ty typed-to ret end
             t.kind@ ELF_T_ARRAY == if
-                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@
+                t.count@ t.of@ g_inl@ f t.of@ elf_type drop f.size@
                 let n of size in
                     f.name@ f.name_len@ "byte" streq if sb "<" strbuf_append n strbuf_append_int " bytes>" strbuf_append ret end
                     sb "[" strbuf_append
-                    n 0 max g_show @ as TypeShow TypeShow.items@ min for i in
+                    n 0 max g_show@ TypeShow.items@ min for i in
                         i if ", " strbuf_append end
                         a i size * + of field-to
                     end
-                    n g_show @ as TypeShow TypeShow.items@ > if ", ..." strbuf_append end
+                    n g_show@ TypeShow.items@ > if ", ..." strbuf_append end
                     "]" strbuf_append ret
                 end
             end
@@ -2364,7 +2364,7 @@ end
 word frame-locals
     frames-find
     g_frame @ frame-count >= if 0 0 ret end
-    g_inl @ g_frame @ frame-addr elf_block_at drop
+    g_inl@ g_frame @ frame-addr elf_block_at drop
 end
 
 # A local's address (kind 1) or value (2; a loop's index), in the frame
@@ -2372,7 +2372,7 @@ end
 [* | i:int] -> [*, any | kind:int]
 word local-place
     let i in
-        g_inl @ i elf_local_expr g_frame @ frame-rbp g_frame @ frame-r13 expr-value
+        g_inl@ i elf_local_expr g_frame @ frame-rbp g_frame @ frame-r13 expr-value
         let x k in
             # (an index is less than its count)
             k 2 == x 0 < x 0x10000000000 > or and if 0 0 else x k end
@@ -2394,7 +2394,7 @@ word local-text
             2 for k in
                 i k if 1 - else 1 + end let j in
                     j first < j first c + >= or if continue end
-                    g_inl @ i elf_local_name g_inl @ j elf_local_name text-names? not if continue end
+                    g_inl@ i elf_local_name g_inl@ j elf_local_name text-names? not if continue end
                     i local-cell j local-cell let a ka n kn in
                         ka kn and and-if a n text-there? end if sb a n text-at-to 1 ret end
                     end
@@ -2417,9 +2417,9 @@ word local-to
             ElfType.size alloc
             let t:ElfType in
                 defer t ElfType.size free end
-                g_inl @ i elf_local_type
+                g_inl@ i elf_local_type
                 let ty in
-                    g_inl @ t ty elf_type drop
+                    g_inl@ t ty elf_type drop
                     t.kind@ ELF_T_PTR == if
                         x 8 mem-load not if drop sb "?" strbuf_append ret end
                         let v in sb v ty cell-to end ret
@@ -2437,7 +2437,7 @@ word cmd-locals
     let first n in
         n 0 == if "no locals here" say ret end
         n for i in
-            g_inl @ first i + elf_local_name put " = " put
+            g_inl@ first i + elf_local_name put " = " put
             64 strbuf_new first i + local-to dup strbuf_str say strbuf_free
         end
     end
@@ -2533,13 +2533,13 @@ end
 [*, addr:ptr | len:int] -> [* | i:int]
 word local-named
     let a n in
-        g_tr_items @ if
-            g_tr_items @ da_len for i in g_tr_items @ i da_get let it:TrItem in it.name@ it.name_len@ a n streq if TR_LOCAL i + ret end end end
+        g_tr_items@ if
+            g_tr_items@ da_len for i in g_tr_items@ i da_get let it in it.name@ it.name_len@ a n streq if TR_LOCAL i + ret end end end
             -1 ret
         end
         frame-locals
         let first c in
-            c for i in g_inl @ first i + elf_local_name a n streq if first i + ret end end
+            c for i in g_inl@ first i + elf_local_name a n streq if first i + ret end end
         end
         -1
     end
@@ -2552,14 +2552,14 @@ word ev-local
         i TR_LOCAL >= if i tr-ev-item ret end
         i local-place
         let x k in
-            k 0 == if "the value of " g_inl @ i elf_local_name str_cat " is not known here" str_cat cannot 0 ev-push ret end
+            k 0 == if "the value of " g_inl@ i elf_local_name str_cat " is not known here" str_cat cannot 0 ev-push ret end
             k 2 == if x ev-push ret end
             ElfType.size alloc
             let t:ElfType in
                 defer t ElfType.size free end
-                g_inl @ i elf_local_type
+                g_inl@ i elf_local_type
                 let ty in
-                    g_inl @ t ty elf_type drop
+                    g_inl@ t ty elf_type drop
                     t.kind@ ELF_T_STRUCT == if x 8 + 8 0 ev-load x 8 0 ev-load ty g_ev_type! ret end
                     x 8 0 ev-load ty g_ev_type!
                 end
@@ -2580,10 +2580,10 @@ word ev-field
             i ev-local ev-pop
             let at in
                 i TR_LOCAL >= if
-                    g_inl @ t g_tr_items @ i TR_LOCAL - da_get TrItem.type@ elf_type drop
+                    g_inl@ t g_tr_items@ i TR_LOCAL - da_get TrItem.type@ elf_type drop
                 else
-                    g_inl @ t g_inl @ i elf_local_type elf_type drop
-                    g_inl @ t t.of@ elf_type drop
+                    g_inl@ t g_inl@ i elf_local_type elf_type drop
+                    g_inl@ t t.of@ elf_type drop
                 end
                 a n "@[]" strip_suffix
                 let elem in
@@ -2597,20 +2597,20 @@ word ev-field
                             t.first@ 0
                             let next found in
                                 while next found not and do
-                                    g_inl @ f next elf_field next!
+                                    g_inl@ f next elf_field next!
                                     next if f.name@ f.name_len@ path k strlist_get streq found! end
                                 end
                                 found not if "no field " path k strlist_get str_cat cannot 0 ev-push ret end
                             end
                             f.offset@ at+!
                             f.of@
-                            let of in g_inl @ t of elf_type drop of f.of! end
+                            let of in g_inl@ t of elf_type drop of f.of! end
                         end
                     end
                     f.of@
                     let ty in
                         elem t.kind@ ELF_T_ARRAY == and if
-                            t.of@ ty! g_inl @ t ty elf_type drop
+                            t.of@ ty! g_inl@ t ty elf_type drop
                             ev-pop t.size@ * at+!
                         end
                         t.kind@ is? [ELF_T_STRUCT | ELF_T_ARRAY] if
@@ -2634,18 +2634,18 @@ word global-named
     "_global" str_cat
     let a n in
         defer a n str_free end
-        g_elf @ a n elf_sym_find dup if ret end 2drop
+        g_elf@ a n elf_sym_find dup if ret end 2drop
         "w_" a n str_cat
         let wa wn in
-            g_elf @ elf_sym_count for i in
-                g_elf @ i elf_sym_name
+            g_elf@ elf_sym_count for i in
+                g_elf@ i elf_sym_name
                 let sa sn in
                     sa sn "_global" ends_with? sa sn 95 index_of_byte sn 7 - < and if
                         "w_" sa sn str_cat 2dup elf_word_name
                         let ea en in
                             str_free ea en a n streq ea en str_free
                         end
-                        if wa wn str_free g_elf @ i elf_sym_value 1 ret end
+                        if wa wn str_free g_elf@ i elf_sym_value 1 ret end
                     end
                 end
             end
@@ -2739,10 +2739,10 @@ end
 # 64 cells), in the frame looked at.  0: why not is in g_why_not.
 [*, addr:ptr | len:int] -> [* | ok:bool]
 word eval
-    g_tr_items @ not if frames-find end
+    g_tr_items@ not if frames-find end
     g_why_not @ strbuf_reset drop g_lits @ strbuf_reset drop g_ev @ da_clear g_ev!
     # (l2 trace's: the names of a word's effect, nothing under them)
-    R_R12 reg g_tr_items @ if dup else g_dtop @ end
+    R_R12 reg g_tr_items@ if dup else g_dtop @ end
     let t b in
         b t - 8 / 0 max 64 min
         let k in k for i in k i - 1 - 8 * t + peek ev-push end end
@@ -2795,7 +2795,7 @@ word eval-to
             # (a str: its text)
             n 2 >= g_ev_type @ 0 != and if g_ev_type @ -2 == if 1 else
                 ElfType.size alloc
-                let t:ElfType in g_inl @ t g_ev_type @ elf_type drop t.kind@ ELF_T_STRUCT == g_ev_mem @ not and t ElfType.size free end
+                let t:ElfType in g_inl@ t g_ev_type @ elf_type drop t.kind@ ELF_T_STRUCT == g_ev_mem @ not and t ElfType.size free end
             end else 0 end
             let str in
                 n str if 2 else 1 end - for i in
@@ -2823,8 +2823,8 @@ word cmd-print trim dup if print-expr else 2drop "print EXPR: a local's name, `p
 
 [*] -> [*]
 word show-watches
-    g_watches @ strlist_len for i in
-        g_watches @ i strlist_get 2dup put " = " put print-expr
+    g_watches@ strlist_len for i in
+        g_watches@ i strlist_get 2dup put " = " put print-expr
     end
 end
 
@@ -2832,12 +2832,12 @@ end
 [*, addr:ptr | len:int] -> [*]
 word cmd-watch
     trim
-    dup 0 == if 2drop g_pid @ if show-watches end ret end
+    dup 0 == if 2drop g_pid@ if show-watches end ret end
     str_copy
     let a n in
-        g_watches @ a n strlist_push g_watches!
+        g_watches@ a n strlist_push g_watches!
         g_ctl @ not if
-            g_pid @ if a n put " = " put a n print-expr else "watch " put g_watches @ strlist_len say-int ": " put a n say end
+            g_pid@ if a n put " = " put a n print-expr else "watch " put g_watches@ strlist_len say-int ": " put a n say end
         end
     end
 end
@@ -2846,15 +2846,15 @@ end
 [*, addr:ptr | len:int] -> [*]
 word cmd-unwatch
     trim
-    dup 0 == if 2drop g_watches @ strlist_free strlist_new g_watches! ret end
+    dup 0 == if 2drop g_watches@ strlist_free strlist_new g_watches! ret end
     parse_int not if drop "unwatch N" say ret end
     let n in
-        n 1 < n g_watches @ strlist_len > or if "no watch " put n say-int "" say ret end
+        n 1 < n g_watches@ strlist_len > or if "no watch " put n say-int "" say ret end
         strlist_new
-        g_watches @ strlist_len for i in
-            i 1 + n != if g_watches @ i strlist_get strlist_push end
+        g_watches@ strlist_len for i in
+            i 1 + n != if g_watches@ i strlist_get strlist_push end
         end
-        g_watches @ strlist_free g_watches!
+        g_watches@ strlist_free g_watches!
     end
 end
 
@@ -2875,12 +2875,12 @@ end
 # The file main is in (0: none known).
 [*] -> [* | file:any]
 word main-file
-    g_elf @ "w_main" elf_sym_find not if drop 0 ret end
+    g_elf@ "w_main" elf_sym_find not if drop 0 ret end
     line-of drop
 end
 
 [*, address:int | hide:int] -> [*]
-word place-add let a h in g_places @ a da_push h da_push g_places! end end
+word place-add let a h in g_places@ a da_push h da_push g_places! end end
 
 # The file's path ends with the name.
 [*, file:int, name:ptr | name_len:int] -> [* | bool]
@@ -2917,9 +2917,9 @@ word find-line
         0x7fffffffffffffff
         let best in
             2 for round in
-                g_lines @ elf_line_count for i in
-                    g_lines @ i elf_line_end? not if
-                        g_lines @ i elf_line_row
+                g_lines@ elf_line_count for i in
+                    g_lines@ i elf_line_end? not if
+                        g_lines@ i elf_line_row
                         let ra rf rl in
                             round 0 == if
                                 rl l >= rl best < and if rf fa fn file-is? if rl best! end end
@@ -2939,10 +2939,10 @@ end
 [*, address:any, hide:int | expansion:int] -> [* | bool]
 word place-new?
     let a h inl in
-        g_places @ da_len 2 / for j in
+        g_places@ da_len 2 / for j in
             j 2 *
             let k in
-                g_places @ k da_get g_places @ k 1 + da_get inl-nth inl == if 0 ret end
+                g_places@ k da_get g_places@ k 1 + da_get inl-nth inl == if 0 ret end
             end
         end
         1
@@ -2953,10 +2953,10 @@ end
 [*, addr:ptr | len:int] -> [* | address:any]
 word find-word
     let a n in
-        g_syms @ da_len for k in
-            g_names @ k strlist_get a n streq if
-                g_elf @ g_syms @ k da_get elf_sym_name "wr_" starts_with? not if
-                    g_elf @ g_syms @ k da_get elf_sym_value ret
+        g_syms@ da_len for k in
+            g_names@ k strlist_get a n streq if
+                g_elf@ g_syms@ k da_get elf_sym_name "wr_" starts_with? not if
+                    g_elf@ g_syms@ k da_get elf_sym_value ret
                 end
             end
         end
@@ -2968,9 +2968,9 @@ end
 [*, addr:ptr | len:int] -> [*]
 word find-macro
     let a n in
-        g_inl @ elf_inline_count for i in
-            g_inl @ i elf_inline_name a n streq if
-                g_inl @ i elf_inline_range drop
+        g_inl@ elf_inline_count for i in
+            g_inl@ i elf_inline_name a n streq if
+                g_inl@ i elf_inline_range drop
                 let at in
                     0 while at over inl-nth dup i != swap 0 >= and do 1 + end
                     at swap place-add
@@ -2984,7 +2984,7 @@ end
 # LINE.
 [*, addr:ptr | len:int] -> [*]
 word spec-places
-    g_places @ da_clear g_places!
+    g_places@ da_clear g_places!
     let a n in
         a n parse_int if
             g_cur_file @ dup 0 == if drop main-file end
@@ -2996,7 +2996,7 @@ word spec-places
         let c in
             c 0 > if
                 a c + 1 + n c - 1 - parse_int if
-                    g_lines @ not if drop ret end
+                    g_lines@ not if drop ret end
                     a c rot find-line ret
                 end
                 drop
@@ -3013,8 +3013,8 @@ word bps-make
     let ca cn in
         1 g_bpn+!
         cn if g_conds @ g_bpn @ da_push ca cn str_copy let xa xn in xa da_push xn da_push end g_conds! end
-        g_places @ da_len 2 / for j in
-            j 2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
+        g_places@ da_len 2 / for j in
+            j 2 * let k in g_places@ k da_get g_bpn @ g_places@ k 1 + da_get bp-add end
         end
         g_bpn @
     end
@@ -3043,9 +3043,9 @@ word cmd-break
         ca cn
     end
     let a n ca cn in
-        g_places @ da_len 0 == if "no code for " put a n say ret end
+        g_places@ da_len 0 == if "no code for " put a n say ret end
         ca cn bps-make g_new_bp!
-        g_places @ 0 da_get g_places @ 1 da_get
+        g_places@ 0 da_get g_places@ 1 da_get
         let addr h in
             "Breakpoint " put g_bpn @ say-int " at " put addr say-hex ": " put
             addr h frame-name put
@@ -3055,7 +3055,7 @@ word cmd-break
             end
         end
         cn if " if " put ca cn put end
-        g_places @ da_len 2 / dup 1 > if " (" put say-int " places)" put else drop end
+        g_places@ da_len 2 / dup 1 > if " (" put say-int " places)" put else drop end
         "" say
     end
 end
@@ -3182,7 +3182,7 @@ word cmd-list
             let l in
                 g_cur_file @ l source-line not if 2drop ret end
                 2drop
-                l g_cur_line @ == g_pid @ and if "=> " else "   " end put
+                l g_cur_line @ == g_pid@ and if "=> " else "   " end put
                 g_cur_file @ l show-line
             end
         end
@@ -3288,7 +3288,7 @@ word command
         end
         let ca cn aa an in
             # (no program yet: only what needs none)
-            g_elf @ not if
+            g_elf@ not if
                 "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
             ca cn core-refuses? if 0 ret end
@@ -3353,8 +3353,8 @@ word ctl-open
         a n 44 index_of_byte
         let c in
             c 0 <= if 0 ret end
-            a c parse_int not if drop 0 ret end g_in!
-            a c + 1 + n c - 1 - parse_int not if drop 0 ret end g_out!
+            a c parse_int not if drop 0 ret end as Fd g_in!
+            a c + 1 + n c - 1 - parse_int not if drop 0 ret end as Fd g_out!
         end
     end
     ctl-start 1
@@ -3365,12 +3365,12 @@ end
 word ctl-start
     256 strbuf_new g_inbuf! strlist_new g_later!
     # (the program does not get them)
-    g_in @ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out @ F_SETFD FD_CLOEXEC syscall.fcntl drop
+    g_in@ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out@ F_SETFD FD_CLOEXEC syscall.fcntl drop
     # (Ctrl-C in the terminal is for the program)
     SIGINT signal_ignore ignore SIGPIPE signal_ignore ignore
     SIGCHLD signalfd_new if drop -1 as Fd end g_sigfd! poller_new ignore g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
-    g_poll @ g_in @ POLLIN 0 poller_add ignore
-    g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
+    g_poll@ g_in@ POLLIN 0 poller_add ignore
+    g_poll@ g_sigfd@ POLLIN 1 poller_add ignore
     1 g_ctl!
 end
 
@@ -3384,13 +3384,13 @@ word ctl-send
     256 strbuf_new over json_emit 10 strbuf_append_char
     let node sb in
         node json_free
-        g_out @ sb strbuf_str write_all sb strbuf_free
+        g_out@ sb strbuf_str write_all sb strbuf_free
         if ctl-gone end
     end
 end
 
 [*] -> [*]
-word ctl-started g_dap @ if dap-started ret end json_new_object "running" g_pid @ json_new_int json_set ctl-send end
+word ctl-started g_dap @ if dap-started ret end json_new_object "running" g_pid@ as int json_new_int json_set ctl-send end
 
 # {word, file, line} (no file and line where there is no line).
 [*, address:int | hide:int] -> [* | node:ptr]
@@ -3427,7 +3427,7 @@ word locals-json
     for i in
         let first in
             json_new_object
-            "name" g_inl @ first i + elf_local_name json_new_str json_set
+            "name" g_inl@ first i + elf_local_name json_new_str json_set
             "value" 64 strbuf_new first i + local-to text-json json_set
             json_push first
         end
@@ -3438,9 +3438,9 @@ end
 [*] -> [* | node:ptr]
 word watches-json
     json_new_array
-    g_watches @ strlist_len for i in
-        json_new_object "expr" g_watches @ i strlist_get json_new_str json_set
-        64 strbuf_new g_watches @ i strlist_get eval-to
+    g_watches@ strlist_len for i in
+        json_new_object "expr" g_watches@ i strlist_get json_new_str json_set
+        64 strbuf_new g_watches@ i strlist_get eval-to
         let sb ok in
             ok if "value" sb text-json json_set
             else sb strbuf_free "error" g_why_not @ strbuf_str json_new_str json_set end
@@ -3451,7 +3451,7 @@ end
 
 [*] -> [* | node:ptr]
 word threads-json
-    g_tid @ g_hide @
+    g_tid@ g_hide @
     let was hide in
         json_new_array
         thr-count for i in
@@ -3487,7 +3487,7 @@ word state-json
     "rstack" R_R13 reg g_rtop @ cells-json json_set
     "locals" locals-json json_set
     "watches" watches-json json_set
-    thr-count 1 > if "thread" g_tid @ thr-find Thr.num@ json_new_int json_set "threads" threads-json json_set end
+    thr-count 1 > if "thread" g_tid@ thr-find Thr.num@ json_new_int json_set "threads" threads-json json_set end
 end
 
 # The answer to a command: what it said and what it made; with the state when
@@ -3508,13 +3508,13 @@ word ctl-answer
         end
         g_left @ if 0 g_left! "detached" 1 json_new_bool json_set end
         later not if
-            g_ran @ g_pid @ not and if
+            g_ran @ g_pid@ not and if
                 "end" json_new_object
                 g_end_sig @ if "signal" g_end_sig @ signal_name json_new_str json_set
                 else "code" g_end_code @ json_new_int json_set end
                 json_set
             end
-            g_ran @ looks or g_pid @ and if "state" state-json json_set end
+            g_ran @ looks or g_pid@ and if "state" state-json json_set end
         end
         ctl-send
     end
@@ -3564,7 +3564,7 @@ end
 [*] -> [*]
 word ctl-read
     g_inbuf @ 4096 strbuf_reserve g_inbuf!
-    g_in @ g_inbuf @ strbuf_data g_inbuf @ strbuf_len + 4096 syscall.read
+    g_in@ g_inbuf @ strbuf_data g_inbuf @ strbuf_len + 4096 syscall.read
     dup 0 <= if drop ctl-gone end
     g_inbuf @ 8 + swap +!
 end
@@ -3600,10 +3600,10 @@ word ctl-while
                 f strlist_len 1 > if f 1 strlist_get else "" end
                 let ca cn in
                     ca cn "pause" streq if 1 g_ctl_pause! ctl-ask-stop f "" ctl-note
-                    elif "kill k" ca cn word-index 0 >= if rc-kill-now g_pid @ 9 kill ignore f "" ctl-note
+                    elif "kill k" ca cn word-index 0 >= if rc-kill-now g_pid@ 9 kill ignore f "" ctl-note
                     elif "quit q" ca cn word-index 0 >= if ctl-gone
                     elif "break b delete d watch w unwatch uw info i" ca cn word-index 0 >= if
-                        g_later @ a n str_copy strlist_push g_later! ctl-ask-stop
+                        g_later@ a n str_copy strlist_push g_later! ctl-ask-stop
                     elif f strlist_len if f "the program is running\n" ctl-note end
                 end
                 f strlist_free
@@ -3615,17 +3615,17 @@ end
 
 # The input looked at, not waited for.
 [*] -> [*]
-word ctl-look g_dap @ if dap-while end g_in @ POLLIN 0 wait_fd ignore 0 > if ctl-read ctl-while end end
+word ctl-look g_dap @ if dap-while end g_in@ POLLIN 0 wait_fd ignore 0 > if ctl-read ctl-while end end
 
 # The commands that waited for the program to stop.
 [*] -> [*]
 word ctl-later
     g_dap @ if dap-later ret end
     begin
-        g_later @ strlist_len 0 == if ret end
-        g_later @ 0 strlist_get str_copy
-        strlist_new g_later @ strlist_len 1 - for i in g_later @ i 1 + strlist_get strlist_push end
-        g_later @ strlist_free g_later!
+        g_later@ strlist_len 0 == if ret end
+        g_later@ 0 strlist_get str_copy
+        strlist_new g_later@ strlist_len 1 - for i in g_later@ i 1 + strlist_get strlist_push end
+        g_later@ strlist_free g_later!
         let a n in a n 1 ctl-run drop a n str_free end
     again
 end
@@ -3645,11 +3645,11 @@ end
 # What comes meanwhile, waited for as long (ms, -1: until there is something).
 [* | timeout:int] -> [*]
 word wait-look
-    let t in g_poll @ g_events @ 4 t poller_wait ignore end
+    let t in g_poll@ g_events @ 4 t poller_wait ignore end
     for i in
         g_events @ i poll_event nip match
             [0] => ctl-read ctl-while
-            [1] => begin g_sigfd @ signalfd_read ignore 0 <= if break end again
+            [1] => begin g_sigfd@ signalfd_read ignore 0 <= if break end again
             [4] => 0 dap-output
             [5] => 1 dap-output
             [_] => polled-signal
@@ -3692,7 +3692,7 @@ word polled-signal
     let sig sent in
         g_sigbuf @ not if 128 alloc g_sigbuf! end
         begin
-            g_intfd @ g_sigbuf @ 128 syscall.read 128 != if break end
+            g_intfd@ g_sigbuf @ 128 syscall.read 128 != if break end
             SIGINT sig!
             # (from kill, not from the terminal, which the program is told by too)
             g_sigbuf @ 8 + i32@ 0 <= if 1 sent! end
@@ -3714,17 +3714,17 @@ end
 # before they end l2db.
 [*] -> [*]
 word signals-open
-    g_poll @ 0 == if
+    g_poll@ 0 == if
         SIGCHLD signalfd_new if drop -1 as Fd end g_sigfd! poller_new ignore g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
-        g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
+        g_poll@ g_sigfd@ POLLIN 1 poller_add ignore
         SIGINT signal_default ignore
     end
     g_tickbuf @ not if SIGALRM on-wait-tick.cb signal_handle ignore SIGALRM no-restart end
-    g_intfd @ not if SIGINT signalfd_new ignore g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore end
+    g_intfd@ not if SIGINT signalfd_new ignore g_intfd! g_poll@ g_intfd@ POLLIN 2 poller_add ignore end
     g_attached @ g_endfds @ not and if
         1 g_endfds!
-        g_poll @ SIGTERM signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
-        g_poll @ SIGHUP signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
+        g_poll@ SIGTERM signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
+        g_poll@ SIGHUP signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
     end
     g_attached @ if &sig_unblock leave-signals else SIGINT sig_block ignore end
 end
@@ -3748,10 +3748,10 @@ end
 word cmd-until
     trim 2dup spec-places
     let a n in
-        g_places @ da_len 0 == if "no code for " put a n say ret end
+        g_places@ da_len 0 == if "no code for " put a n say ret end
     end
     1 g_ran! "until" reason
-    g_places @ da_len 2 / for i in g_places @ i 2 * da_get 0 g_places @ i 2 * 1 + da_get bp-add end
+    g_places@ da_len 2 / for i in g_places@ i 2 * da_get 0 g_places@ i 2 * 1 + da_get bp-add end
     go
     0 bps-drop drop
     Stop.ended == if ret end
@@ -3800,19 +3800,19 @@ word load
     dup 0 == if drop "l2db: not an x86-64 ELF program: " put say 0 ret end
     g_elf!
     2drop
-    g_elf @ ".text" elf_section drop
+    g_elf@ ".text" elf_section drop
     let off size addr in
         g_text_lo addr ! g_text_hi addr size + !
     end
-    g_elf @ "dstack_top" elf_sym_find drop g_main_dtop!
-    g_elf @ "rstack_top" elf_sym_find drop g_main_rtop!
-    g_elf @ elf_lines g_lines!
-    g_elf @ g_lines @ elf_inlines g_inl!
+    g_elf@ "dstack_top" elf_sym_find drop g_main_dtop!
+    g_elf@ "rstack_top" elf_sym_find drop g_main_rtop!
+    g_elf@ elf_lines g_lines!
+    g_elf@ g_lines@ elf_inlines g_inl!
     16 da_new
-    g_lines @ if g_lines @ elf_line_files for 0 da_push end end
+    g_lines@ if g_lines@ elf_line_files for 0 da_push end end
     g_files!
     load-symbols
-    g_lines @ not if "l2db: no line table (build with --debug for source lines)" say end
+    g_lines@ not if "l2db: no line table (build with --debug for source lines)" say end
     1
 end
 
@@ -3850,7 +3850,7 @@ word main
         first 1 + arg
         let a n in
             n 0 == g_ctl @ not and if usage eputs 2 ret end
-            n if a n cmd-attach g_pid @ not if 1 ret end end
+            n if a n cmd-attach g_pid@ not if 1 ret end end
         end
     elif first arg "--core" streq if
         argc first 2 + < if core-help say 2 ret end
@@ -3882,7 +3882,7 @@ word main
                 la ln str_free 2dup str_copy ln! la!
             end
             command if break end
-            g_shown @ g_pid @ and if show-watches end 0 g_shown!
+            g_shown @ g_pid@ and if show-watches end 0 g_shown!
         again
         la ln str_free
         le le_free

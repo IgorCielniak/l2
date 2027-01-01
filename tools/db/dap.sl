@@ -72,8 +72,8 @@ global g_dap                    # it is on
 global g_dap_seq                # the last message's number
 global g_dap_l2                 # the l2 command
 global g_dap_l2n
-global g_dap_held               # messages read and not yet looked at (a dyn_arr of nodes)
-global g_dap_wait               # requests that wait for the program to stop
+global g_dap_held:List(ptr)     # messages read and not yet looked at (nodes)
+global g_dap_wait:List(ptr)     # requests that wait for the program to stop
 global g_dap_launch             # the launch or attach request (kept)
 global g_dap_attach             # it is attach
 global g_dap_quiet              # noDebug: no breakpoints
@@ -81,10 +81,10 @@ global g_dap_line0              # the client counts lines (columns) from 0
 global g_dap_col0
 global g_dap_terms              # it can start the program in a terminal
 global g_dap_term               # so it is
-global g_dap_bps                # Dbp records
+global g_dap_bps:List(Dbp)
 global g_dap_last               # the last one's id
 global g_dap_refs
-global g_dap_tid                # the thread that stopped, and g_hide there
+global g_dap_tid:Pid            # the thread that stopped, and g_hide there
 global g_dap_hide
 global g_dap_exc                # what stopped it: a Dbp of errors, 1: a signal, 0: no error
 global g_dap_fds                # the ends of the pipes its output comes from (2 cells),
@@ -136,7 +136,7 @@ word dap-send
     1 g_dap_seq+!
     "seq" g_dap_seq @ j-int lsp_frame
     let a n in
-        g_out @ a n write_all a n str_free
+        g_out@ a n write_all a n str_free
         if ctl-gone end
     end
 end
@@ -247,7 +247,7 @@ end
 # The next message, or 0: none has come whole yet.
 [*] -> [* | node:any]
 word dap-next
-    g_dap_held @ da_len if g_dap_held @ 0 da_remove nip ret end
+    g_dap_held@ da_len if g_dap_held@ 0 da_remove nip ret end
     dap-take
 end
 
@@ -265,7 +265,7 @@ word dap-pipes
         open_pipe if "l2db: no pipe" eputs 1 exit end let r w in
             r F_SETFL O_NONBLOCK syscall.fcntl drop r cloexec
             g_dap_fds @ k 8 * + r ! g_dap_ends @ k 8 * + w !
-            g_poll @ r POLLIN k 4 + poller_add ignore
+            g_poll@ r POLLIN k 4 + poller_add ignore
         end
     end
 end
@@ -324,7 +324,7 @@ word dap-output
                         let ra rn in sb strbuf_reset ra rn strbuf_append part swap ! ra rn str_free end
                     end
                     n 0 == if
-                        g_poll @ fd poller_remove ignore fd close ignore
+                        g_poll@ fd poller_remove ignore fd close ignore
                         g_dap_fds @ k 8 * + 0 ! ret
                     end
                     n 0 < if ret end
@@ -401,7 +401,7 @@ word dap-terminal
             json_set
             "env" dap-conf let e in e json_len if "env" e json_to_str json_parse json_set end end
             json_set lsp_frame
-            let a n in g_out @ a n write_all ignore a n str_free end
+            let a n in g_out@ a n write_all ignore a n str_free end
             r1 seq dap-helper
         end
         let pid in
@@ -423,7 +423,7 @@ word dap-helper
                 fd POLLIN 20 wait_fd ignore 0 > if
                     fd b 32 syscall.read let n in b n 0 max trim parse_int not if drop -1 end end ret
                 end
-                g_in @ POLLIN 0 wait_fd ignore 0 > if ctl-read end
+                g_in@ POLLIN 0 wait_fd ignore 0 > if ctl-read end
                 begin
                     dap-take
                     let m in
@@ -433,7 +433,7 @@ word dap-helper
                                 "the editor could not start the program in a terminal: " put m "message" json_get json_str say m json_free -1 ret
                             end
                             m json_free
-                        else m "command" json_get json_str "disconnect" streq if m dap-disconnect end g_dap_held @ m da_push g_dap_held! end
+                        else m "command" json_get json_str "disconnect" streq if m dap-disconnect end g_dap_held@ m da_push g_dap_held! end
                     end
                 again
                 monotonic_ns t0 - 30000000000 > if "the editor's terminal did not start the program (in 30 seconds)" say -1 ret end
@@ -450,7 +450,7 @@ end
 [* | number:any] -> [* | dbp:Dbp|0]
 word dap-bp-of
     let n in
-        g_dap_bps @ da_len for i in g_dap_bps @ i da_get let b:Dbp in b.num@ n == if b ret end end end
+        g_dap_bps@ da_len for i in g_dap_bps@ i da_get let b in b.num@ n == if b ret end end end
         0
     end
 end
@@ -459,13 +459,13 @@ end
 [*, path:ptr | path_len:int] -> [* | file:int]
 word dap-file-of
     let a n in
-        g_lines @ not if 0 ret end
-        g_lines @ elf_line_files for i in i 1 + file-name a n streq if i 1 + ret end end
+        g_lines@ not if 0 ret end
+        g_lines@ elf_line_files for i in i 1 + file-name a n streq if i 1 + ret end end
         # (by another way: a link, a relative path)
         a n realpath if str_free 0 ret end
         let ra rn in
             0
-            g_lines @ elf_line_files for i in
+            g_lines@ elf_line_files for i in
                 i 1 + file-name 2dup path_base ra rn path_base streq if
                     realpath let fa fn err in err 0 == fa fn ra rn streq and fa fn str_free end if drop i 1 + break end
                 else 2drop end
@@ -480,15 +480,15 @@ end
 word dap-throwers
     match
         ["uncaught"] =>
-            g_syms @ da_len for k in
-                g_names @ k strlist_get ":__uncaught" ends_with? if g_elf @ g_syms @ k da_get elf_sym_value 0 place-add end
+            g_syms@ da_len for k in
+                g_names@ k strlist_get ":__uncaught" ends_with? if g_elf@ g_syms@ k da_get elf_sym_value 0 place-add end
             end
         ["throw"] => "throw" find-word dup 0 >= if 0 place-add else drop end
         ["check"] =>
             "__l2_dstack_fail __rstack_fail __l2_ov_fail" split_ws
             let l in
                 l strlist_len for i in
-                    g_elf @ l i strlist_get elf_sym_find if 0 place-add else drop end
+                    g_elf@ l i strlist_get elf_sym_find if 0 place-add else drop end
                 end
                 l strlist_free
             end
@@ -500,8 +500,8 @@ end
 [* | dbp:Dbp] -> [*]
 word dap-places
     let b:Dbp in
-        g_places @ da_clear g_places!
-        g_elf @ not if ret end
+        g_places@ da_clear g_places!
+        g_elf@ not if ret end
         b.at@ b.atn@ b.kind@
         match
             [DB_LINE] =>
@@ -529,8 +529,8 @@ word dap-bp
     let kind a n line node in
         node "condition" json_get json_str trim node "hitCondition" json_get json_str trim node "logMessage" json_get json_str
         let ca cn ha hn la ln in
-            g_dap_bps @ da_len for i in
-                g_dap_bps @ i da_get
+            g_dap_bps@ da_len for i in
+                g_dap_bps@ i da_get
                 let b:Dbp in
                     b.kept@ not b kind a n line ca cn ha hn la ln dap-bp-same? and if 1 b.kept! b ret end
                 end
@@ -544,9 +544,9 @@ word dap-bp
                 ha hn str_copy b.hitn! b.hit! la ln str_copy b.logn! b.log!
                 g_dap_quiet @ not if
                     b dap-places
-                    g_places @ da_len if ca cn bps-make b.num! end
+                    g_places@ da_len if ca cn bps-make b.num! end
                 end
-                g_dap_bps @ b da_push g_dap_bps!
+                g_dap_bps@ b da_push g_dap_bps!
                 b
             end
         end
@@ -554,20 +554,20 @@ word dap-bp
 end
 
 [*] -> [*]
-word dap-bps-start g_dap_bps @ da_len for i in g_dap_bps @ i da_get let b:Dbp in 0 b.kept! end end end
+word dap-bps-start g_dap_bps@ da_len for i in g_dap_bps@ i da_get let b in 0 b.kept! end end end
 
 # Those of the kind (and of the file, for lines) that the client's list has
 # no more are gone.
 [*, kind:int, at:ptr | at_len:int] -> [*]
 word dap-bps-end
     let kind a n in
-        g_dap_bps @ da_len
+        g_dap_bps@ da_len
         while dup 0 > do
-            1 - dup g_dap_bps @ swap da_get
+            1 - dup g_dap_bps@ swap da_get
             let b:Dbp in
                 b.kind@ kind == b.kept@ not and kind DB_LINE != b.at@ b.atn@ a n streq or and if
                     b.num@ if b.num@ bps-drop drop end
-                    dup g_dap_bps @ swap da_remove 2drop
+                    dup g_dap_bps@ swap da_remove 2drop
                     b.at@ b.atn@ str_free b.cond@ b.condn@ str_free b.hit@ b.hitn@ str_free b.log@ b.logn@ str_free
                     b Dbp.size free
                 end
@@ -603,7 +603,7 @@ word dap-stops?
             b 0 == if 1 ret end
             b.seen@ g_moves @ == if b.stops@ ret end
             g_moves @ b.seen!
-            g_rc_past @ g_rc_saved @ or if b.logn@ 0 == dup b.stops! ret end
+            g_rc_past @ g_rc_saved@ or if b.logn@ 0 == dup b.stops! ret end
             1 b.hits+!
             1
             b.hitn@ if
@@ -690,7 +690,7 @@ word dap-bp-node
             "message"
             g_dap_quiet @ if "the program runs without the debugger"
             elif b.kind@ DB_LINE == if
-                g_lines @ not if "the program has no line table: build it with --debug"
+                g_lines@ not if "the program has no line table: build it with --debug"
                 elif b.at@ b.atn@ dap-file-of if "there is no code on this line or after it"
                 else "the program has no code from this file" end
             elif b.kind@ DB_WORD == if "the program has no word or macro of this name (or it is not used)"
@@ -801,7 +801,7 @@ end
 word dap-thread-of
     let n in
         thr-count for i in i thr-at let t:Thr in t.num@ n == t.run@ 2 != and if t ret end end end
-        g_dap_tid @ thr-find
+        g_dap_tid@ thr-find
     end
 end
 
@@ -809,12 +809,12 @@ end
 [* | frame:int] -> [* | ok:bool]
 word dap-look
     let id in
-        g_pid @ not if 0 ret end
+        g_pid@ not if 0 ret end
         id 256 / dap-thread-of
         let t:Thr in
             t 0 == if 0 ret end
-            t.tid@ g_tid @ != if t look-at frames-old end
-            t.tid@ g_dap_tid @ == if g_dap_hide @ else 0 end
+            t.tid@ g_tid@ != if t look-at frames-old end
+            t.tid@ g_dap_tid@ == if g_dap_hide @ else 0 end
             let h in h g_hide @ != if h g_hide! frames-old end end
             frames-find
             id 256 % dup frame-count < if g_frame! 1 else drop 0 end
@@ -881,7 +881,7 @@ end
 word dap-ref-cell swap 1 - DREF_CELLS * + g_dap_refs @ swap da_get end
 
 [*] -> [* | id:any]
-word dap-frame-now g_tid @ thr-find Thr.num@ 256 * g_frame @ + end
+word dap-frame-now g_tid@ thr-find Thr.num@ 256 * g_frame @ + end
 
 # For a value of the type a pointer is to (x: the address): a struct or a
 # variant's case can be opened; else 0.
@@ -893,12 +893,12 @@ word dap-val-ref
         x 0 == ty 0 == or if 0 ret end
         x 8 mem-load let tag ok in
             ok not if 0 ret end
-            g_inl @ t ty elf_type not if 0 ret end
+            g_inl@ t ty elf_type not if 0 ret end
             t.kind@ ELF_T_VARIANT == if
                 # (the case's struct: its fields' places are the variant's)
                 t.first@ let at in
                     begin
-                        g_inl @ t at elf_field at!
+                        g_inl@ t at elf_field at!
                         at 0 == if 0 ret end
                         t.offset@ tag == if break end
                     again
@@ -917,14 +917,14 @@ word dap-at-ref
     ElfType.size alloc
     let a ty na nn t:ElfType in
         defer t ElfType.size free end
-        g_inl @ t ty elf_type not if 0 ret end
+        g_inl@ t ty elf_type not if 0 ret end
         t.kind@ match
             [ELF_T_STRUCT] =>
                 t.name@ t.name_len@ "str" streq if 0 ret end
                 DV_STRUCT a ty dap-frame-now na nn dap-ref
             [ELF_T_ARRAY] =>
                 t.count@ let n in
-                    g_inl @ t t.of@ elf_type drop
+                    g_inl@ t t.of@ elf_type drop
                     n 0 <= t.name@ t.name_len@ "byte" streq or if 0 ret end
                 end
                 DV_ARRAY a ty dap-frame-now na nn dap-ref
@@ -940,11 +940,11 @@ word dap-type-to
     ElfType.size alloc
     let sb ty t:ElfType in
         defer t ElfType.size free end
-        g_inl @ t ty elf_type not if sb ret end
+        g_inl@ t ty elf_type not if sb ret end
         t.kind@ ELF_T_ARRAY == if t.count@ let n in sb t.of@ dap-type-to "[" strbuf_append n strbuf_append_int "]" strbuf_append end ret end
         t.kind@ ELF_T_PTR == if
             t.of@ let of in
-                g_inl @ t of elf_type not if sb "ptr" strbuf_append ret end
+                g_inl@ t of elf_type not if sb "ptr" strbuf_append ret end
                 sb of dap-type-to
                 # (a struct is had by its address)
                 t.kind@ is? [ELF_T_STRUCT | ELF_T_VARIANT] not if "*" strbuf_append end ret
@@ -977,7 +977,7 @@ word dap-var-ref
         o "variablesReference" r j-int
         r 0 dap-ref-cell DV_ARRAY == if
             ElfType.size alloc let t:ElfType in
-                g_inl @ t r 2 dap-ref-cell elf_type drop "indexedVariables" t.count@ j-int
+                g_inl@ t r 2 dap-ref-cell elf_type drop "indexedVariables" t.count@ j-int
                 t ElfType.size free
             end
         end
@@ -990,12 +990,12 @@ word dap-locals
     json_new_array frame-locals
     let l first n in
         n for i in
-            g_inl @ first i + elf_local_name
+            g_inl@ first i + elf_local_name
             let na nn in
                 # (one of the same name nearer hides it)
                 na nn local-named first i + != if continue end
                 na nn 64 strbuf_new first i + local-to dap-var
-                g_inl @ first i + elf_local_type first i + local-place
+                g_inl@ first i + elf_local_type first i + local-place
                 let o ty x k in
                     o ty dap-var-type "evaluateName" na nn j-str
                     k 1 == if x ty na nn dap-at-ref dap-var-ref end
@@ -1060,11 +1060,11 @@ end
 word dap-fields
     ElfType.size alloc
     let ty t:ElfType in
-        g_inl @ t ty elf_type drop
+        g_inl@ t ty elf_type drop
         16 da_new t.first@
         let l at in
             begin
-                g_inl @ t at elf_field at!
+                g_inl@ t at elf_field at!
                 at 0 == if break end
                 l t.name@ da_push t.name_len@ da_push t.offset@ da_push t.of@ da_push l!
             again
@@ -1118,15 +1118,15 @@ end
 
 [* | type:ptr] -> [* | bool]
 word pointer?
-    ElfType.size alloc let ty t:ElfType in g_inl @ t ty elf_type drop t.kind@ ELF_T_PTR == t ElfType.size free end
+    ElfType.size alloc let ty t:ElfType in g_inl@ t ty elf_type drop t.kind@ ELF_T_PTR == t ElfType.size free end
 end
 
 [*, ref:int, start:int | count:int] -> [* | list:ptr]
 word dap-elements
     ElfType.size alloc
     let r from count t:ElfType in
-        g_inl @ t r 2 dap-ref-cell elf_type drop
-        t.count@ t.of@ g_inl @ t t.of@ elf_type drop t.size@ r 1 dap-ref-cell r 4 dap-ref-cell r 5 dap-ref-cell
+        g_inl@ t r 2 dap-ref-cell elf_type drop
+        t.count@ t.of@ g_inl@ t t.of@ elf_type drop t.size@ r 1 dap-ref-cell r 4 dap-ref-cell r 5 dap-ref-cell
         let n of size a pa pn in
             t ElfType.size free
             from 0 max from!
@@ -1223,7 +1223,7 @@ word mem-store
                     1 n 8 * shl 1 - a c - 8 * shl
                     let mask in old mask -1 bxor band x a c - 8 * shl mask band bor x! end
                 end
-                PT_POKEDATA g_tid @ c x pt 0 ==
+                PT_POKEDATA g_tid@ c x pt 0 ==
             end
         end
     end
@@ -1238,7 +1238,7 @@ word enum-value
         a n "." last_index_of 1 + let k in k a+! n k - n! end
         t.first@ let at in
             begin
-                g_inl @ f at elf_field at!
+                g_inl@ f at elf_field at!
                 at 0 == if 0 0 ret end
                 f.name@ f.name_len@ a n streq if f.offset@ 1 ret end
             again
@@ -1254,7 +1254,7 @@ word dap-store
     let a ty size ea en t:ElfType in
         defer t ElfType.size free end
         dap-fixed? if 0 ret end
-        ty 0 > if g_inl @ t ty elf_type drop else t ElfType.size 0 memset_bytes end
+        ty 0 > if g_inl@ t ty elf_type drop else t ElfType.size 0 memset_bytes end
         t.kind@ is? [ELF_T_STRUCT | ELF_T_ARRAY] if "its parts can be set, not the whole" cannot 0 ret end
         ea en trim t.kind@ ELF_T_ENUM == if 2dup t -rot enum-value else 0 0 end
         let xa xn x named in
@@ -1282,7 +1282,7 @@ end
 
 [* | type:ptr] -> [* | bytes:int]
 word dap-size-of
-    ElfType.size alloc let ty t:ElfType in g_inl @ t ty elf_type if t.size@ else 8 end 1 max 8 min t ElfType.size free end
+    ElfType.size alloc let ty t:ElfType in g_inl@ t ty elf_type if t.size@ else 8 end 1 max 8 min t ElfType.size free end
 end
 
 # setVariable's and setExpression's answer: the new value.
@@ -1309,7 +1309,7 @@ word dap-set-variable
                             i 0 < if m "no such local" dap-fail ret end
                             i local-place let x k in
                                 k 1 != if m "it has no place in the memory (a loop's index, or computed)" dap-fail ret end
-                                x a! g_inl @ i elf_local_type ty! ty dap-size-of size!
+                                x a! g_inl@ i elf_local_type ty! ty dap-size-of size!
                             end
                         end
                     [DV_STRUCT] =>
@@ -1324,10 +1324,10 @@ word dap-set-variable
                         ty -2 == if m "no such field" dap-fail ret end
                     [DV_ARRAY] =>
                         ElfType.size alloc let t:ElfType in
-                            g_inl @ t r 2 dap-ref-cell elf_type drop
+                            g_inl@ t r 2 dap-ref-cell elf_type drop
                             na nn dap-index let i in
                                 i 0 < i t.count@ >= or if t ElfType.size free m "no such element" dap-fail ret end
-                                t.of@ ty! g_inl @ t ty elf_type drop i t.size@ * a+! t.size@ 1 max 8 min size!
+                                t.of@ ty! g_inl@ t ty elf_type drop i t.size@ * a+! t.size@ 1 max 8 min size!
                             end
                             t ElfType.size free
                         end
@@ -1410,7 +1410,7 @@ word dap-value
                         a n 32 index_of_byte 0 >= if drop 0 end dap-at-ref
                     else
                         ElfType.size alloc let t:ElfType in
-                            g_inl @ t ty elf_type and-if t.kind@ ELF_T_PTR == end if
+                            g_inl@ t ty elf_type and-if t.kind@ ELF_T_PTR == end if
                                 x t.of@ a n a n local-named 0 < if drop 0 end dap-val-ref
                             else 0 end
                             t ElfType.size free
@@ -1463,12 +1463,12 @@ word dap-typed
                 a k "record" streq if dap-offer-back end ret
             end
             DAP_RUNS a k word-index 0 >= if
-                g_pid @ not if m "the program is not running" dap-fail ret end
+                g_pid@ not if m "the program is not running" dap-fail ret end
                 a k "run" streq g_attached @ or a k "kill" streq not and if m "the program is started by the editor" dap-fail ret end
                 g_text @ strbuf_reset drop
                 a k core-refuses? if m dap-said ret end
                 m json_new_object "result" "" j-str "variablesReference" 0 j-int dap-reply
-                a k "kill" streq not if json_new_object "threadId" g_tid @ thr-find Thr.num@ j-int "allThreadsContinued" 1 j-bool "continued" dap-event end
+                a k "kill" streq not if json_new_object "threadId" g_tid@ thr-find Thr.num@ j-int "allThreadsContinued" 1 j-bool "continued" dap-event end
                 a n str_copy let la ln in la ln 1 dap-go la ln str_free end ret
             end
             m
@@ -1499,12 +1499,12 @@ end
 [*] -> [*]
 word dap-ran
     dap-drain
-    g_pid @ not if dap-ended ret end
-    g_tid @ g_dap_tid! g_hide @ g_dap_hide!
+    g_pid@ not if dap-ended ret end
+    g_tid@ g_dap_tid! g_hide @ g_dap_hide!
     # (a step that ends at a breakpoint: a log point there says its text, a hit is counted)
     g_why @ g_whyn @ "step" streq if rip bp-hit drop g_dap_hide @ g_hide! end
     frames-old
-    json_new_object "threadId" g_tid @ thr-find Thr.num@ j-int "allThreadsStopped" 1 j-bool
+    json_new_object "threadId" g_tid@ thr-find Thr.num@ j-int "allThreadsStopped" 1 j-bool
     g_why @ g_whyn @
     let o a n in
         a n match
@@ -1554,11 +1554,11 @@ end
 word dap-can-go?
     let m a n in
         g_text @ strbuf_reset drop
-        g_pid @ not if m "the program is not running" dap-fail 0 ret end
+        g_pid@ not if m "the program is not running" dap-fail 0 ret end
         a n core-refuses? if m dap-said 0 ret end
         m "threadId" dap-arg json_int let num in
             num 256 * dap-look drop 0 g_frame!
-            g_tid @ g_dap_tid @ != if g_tid @ thr-find let t:Thr in rip t.at! t.sig@ g_sig! end end
+            g_tid@ g_dap_tid@ != if g_tid@ thr-find let t:Thr in rip t.at! t.sig@ g_sig! end end
         end
         1
     end
@@ -1575,7 +1575,7 @@ end
 
 # Steps are to be instructions: asked for, or there are no lines.
 [* | request:ptr] -> [* | bool]
-word dap-by-insn? "granularity" dap-arg json_str "instruction" streq g_lines @ not or end
+word dap-by-insn? "granularity" dap-arg json_str "instruction" streq g_lines@ not or end
 
 # One instruction, a call as a whole.
 [*] -> [*]
@@ -1625,7 +1625,7 @@ word dap-error-to
             g_text @ strbuf_len let from in
                 g_sig @ signal_name put
                 128 alloc let info in
-                    g_core @ if info core-siginfo else PT_GETSIGINFO g_tid @ 0 info pt 0 == end
+                    g_core @ if info core-siginfo else PT_GETSIGINFO g_tid@ 0 info pt 0 == end
                     if g_sig @ info signal-why end
                     info 128 free
                 end
@@ -1657,7 +1657,7 @@ end
 word word-label
     let a in
         "__l2_dstack_fail __rstack_fail __l2_ov_fail" split_ws let l in
-            3 for i in g_elf @ l i strlist_get elf_sym_find swap a == and if l i strlist_get ret end end
+            3 for i in g_elf@ l i strlist_get elf_sym_find swap a == and if l i strlist_get ret end end
         end
         ""
     end
@@ -1682,8 +1682,8 @@ end
 [* | request:ptr] -> [*]
 word dap-error-info
     let m in
-        g_dap_exc @ 0 == g_pid @ 0 == or if m "no error stopped the program" dap-fail ret end
-        g_dap_tid @ thr-find Thr.num@ 256 * dap-look drop
+        g_dap_exc @ 0 == g_pid@ 0 == or if m "no error stopped the program" dap-fail ret end
+        g_dap_tid@ thr-find Thr.num@ 256 * dap-look drop
         128 strbuf_new dap-error-to
         let ia in_ sb in
             sb strbuf_str str_copy sb strbuf_free
@@ -1751,7 +1751,7 @@ word dap-objdump
     let from to in
         "objdump" cmd_new "-d" cmd_arg "-w" cmd_arg "-M" cmd_arg "intel" cmd_arg
         "--start-address=0x" from g_bias @ - int>hex str_cat cmd_arg "--stop-address=0x" to g_bias @ - int>hex str_cat cmd_arg
-        g_dap_argv @ json_len if g_dap_exe @ g_dap_exen @ else g_pid @ exe-of end cmd_arg
+        g_dap_argv @ json_len if g_dap_exe @ g_dap_exen @ else g_pid@ exe-of end cmd_arg
         dup cmd_output let c a n code in c cmd_free a n lines end
     end
 end
@@ -1781,7 +1781,7 @@ word dap-insn-node
             f strlist_free
         end
         at sym-find let k in
-            k 0 >= if g_elf @ g_syms @ k da_get elf_sym_value at == if "symbol" g_names @ k strlist_get j-str end end
+            k 0 >= if g_elf@ g_syms@ k da_get elf_sym_value at == if "symbol" g_names@ k strlist_get j-str end end
         end
         at row-start? if
             at line-of let f l in l if "location" f dap-source json_set "line" l dap-line j-int end end
@@ -1794,17 +1794,17 @@ end
 [* | request:ptr] -> [*]
 word dap-disassemble
     let m in
-        g_elf @ not if m "no program" dap-fail ret end
+        g_elf@ not if m "no program" dap-fail ret end
         m dap-address m "instructionOffset" dap-arg json_int m "instructionCount" dap-arg json_int 0 max 10000 min
         let base off count in
-            base g_text_lo @ < base g_text_hi @ >= or if g_text_lo @ elif base sym-find dup 0 < if drop g_text_lo @ else g_elf @ g_syms @ rot da_get elf_sym_value end
+            base g_text_lo @ < base g_text_hi @ >= or if g_text_lo @ elif base sym-find dup 0 < if drop g_text_lo @ else g_elf@ g_syms@ rot da_get elf_sym_value end
             1
             let from back in
                 # (enough words before it for those asked for)
                 begin
                     0 off - 0 max 4 * from base swap - swap < from g_text_lo @ > and not if break end
                     from 1 - sym-find dup 0 < if drop break end
-                    g_elf @ g_syms @ rot da_get elf_sym_value from!
+                    g_elf@ g_syms@ rot da_get elf_sym_value from!
                 again
                 from base off count + 0 max 15 * + 15 + g_text_hi @ min dap-objdump
                 128 da_new 0
@@ -1954,17 +1954,17 @@ word dap-attach
         let ca cn in
             cn if
                 ca cn dap-abs "program" dap-conf json_str dup if dap-abs end core-open not if m dap-said ret end
-                g_pid @ exe-of g_dap_exen! g_dap_exe!
+                g_pid@ exe-of g_dap_exen! g_dap_exe!
             else
                 "pid" dap-conf dup 0 == if drop "processId" dap-conf end
                 let p in p json_type JSON_INT == if p json_int int>str else p json_str end end
                 dup 0 == if 2drop m "attach: \"pid\" (a process) or \"core\" (a core file) is missing" dap-fail ret end
-                cmd-attach g_pid @ not if m dap-said ret end
-                g_pid @ exe-of str_copy g_dap_exen! g_dap_exe!
+                cmd-attach g_pid@ not if m dap-said ret end
+                g_pid@ exe-of str_copy g_dap_exen! g_dap_exe!
             end
         end
         dap-notes
-        g_tid @ g_dap_tid! g_hide @ g_dap_hide!
+        g_tid@ g_dap_tid! g_hide @ g_dap_hide!
         1 g_dap_from! dap-started 0 "initialized" dap-event
         g_dap_first @ if g_dap_first @ json_free end m json_to_str json_parse g_dap_first!
     end
@@ -1988,7 +1988,7 @@ end
 [*] -> [*]
 word dap-started
     g_dap_exe @ g_dap_exen @ let a n in
-        json_new_object "name" a n path_base j-str "systemProcessId" g_pid @ j-int "isLocalProcess" 1 j-bool
+        json_new_object "name" a n path_base j-str "systemProcessId" g_pid@ as int j-int "isLocalProcess" 1 j-bool
         "startMethod" g_dap_attach @ if "attach" else "launch" end j-str "pointerSize" 64 j-int "process" dap-event
     end
 end
@@ -2005,7 +2005,7 @@ word dap-configured
     g_text @ strbuf_reset drop 0 g_hit! 0 g_dap_exc! "" reason
     g_core @ if
         dap-first-reply dap-offer-back
-        g_dap_tid @ thr-find look-at
+        g_dap_tid@ thr-find look-at
         g_sig @ 0 != if "signal" else "pause" end reason dap-ran ret
     end
     g_dap_attach @ if
@@ -2031,8 +2031,8 @@ word dap-disconnect
     let m in
         m "terminateDebuggee" dap-arg dup if json_bool else drop g_attached @ not end
         let kills in
-            g_pid @ if
-                kills if rc-kill-now 0 g_attached! g_core @ not if g_pid @ 9 kill ignore end kill-it else leave-it end
+            g_pid@ if
+                kills if rc-kill-now 0 g_attached! g_core @ not if g_pid@ 9 kill ignore end kill-it else leave-it end
             end
             dap-drain
             m 0 dap-reply
@@ -2107,7 +2107,7 @@ word dap-while
                 ["disconnect"] => m dap-disconnect
                 [_] =>
                     m "command" json_get json_str let a n in
-                        a n "set" starts_with? a n "Breakpoints" ends_with? and if g_dap_wait @ m da_push g_dap_wait! ctl-ask-stop
+                        a n "set" starts_with? a n "Breakpoints" ends_with? and if g_dap_wait@ m da_push g_dap_wait! ctl-ask-stop
                         else m "notStopped" dap-fail m json_free end
                     end
             end
@@ -2119,8 +2119,8 @@ end
 [*] -> [*]
 word dap-later
     begin
-        g_dap_wait @ da_len 0 == if ret end
-        g_dap_wait @ 0 da_remove nip
+        g_dap_wait@ da_len 0 == if ret end
+        g_dap_wait@ 0 da_remove nip
         g_text @ g_ran @ g_why @ g_whyn @ g_hit @
         let m text ran why whyn hit in
             256 strbuf_new g_text!
@@ -2148,14 +2148,14 @@ word dap-main
                 m json_free continue
             end
         end
-        g_poll @ g_events @ 4 -1 poller_wait ignore
+        g_poll@ g_events @ 4 -1 poller_wait ignore
         for i in
             g_events @ i poll_event nip match
                 [0] => ctl-read
-                [1] => begin g_sigfd @ signalfd_read ignore 0 <= if break end again
+                [1] => begin g_sigfd@ signalfd_read ignore 0 <= if break end again
                 [4] => 0 dap-output
                 [5] => 1 dap-output
-                [_] => begin g_intfd @ signalfd_read ignore 0 <= if break end again
+                [_] => begin g_intfd@ signalfd_read ignore 0 <= if break end again
             end
         end
     again

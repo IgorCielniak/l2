@@ -26,20 +26,20 @@ const PT_GETFPREGS 14
 const AT_PHNUM 5
 const AT_ENTRY 9
 
-global g_core                   # the file's bytes (0: no core file is looked at), and how many
+global g_core                    # the file's bytes (0: no core file is looked at), and how many
 global g_core_n
-global g_core_segs              # its memory: 4 cells each, the address, how much, how much of it is in the
-                                # file, and where there (a dyn_arr)
-global g_core_last              # the one used last
-global g_core_threads           # each thread's NOTE_PRSTATUS (a dyn_arr of addresses in the file)
-global g_core_info              # its NOTE_SIGINFO, NOTE_PRPSINFO, NOTE_AUXV (and its length) and NOTE_FILE, or 0
+global g_core_segs:List(int)     # its memory: 4 cells each, the address, how much, how much of it is in the
+                                 # file, and where there (a dyn_arr)
+global g_core_last               # the one used last
+global g_core_threads:List(ptr)  # each thread's NOTE_PRSTATUS (addresses in the file)
+global g_core_info               # its NOTE_SIGINFO, NOTE_PRPSINFO, NOTE_AUXV (and its length) and NOTE_FILE, or 0
 global g_core_ps
 global g_core_auxv
 global g_core_auxn
 global g_core_files
-global g_core_prog              # the program's file (its bytes; 0: not known yet), how far from where it
-global g_core_bias              # says it was
-global g_core_path              # the core file's name
+global g_core_prog:Elf           # the program's file (its bytes; 0: not known yet), how far from where it
+global g_core_bias               # says it was
+global g_core_path               # the core file's name
 global g_core_pathn
 
 # ---------------------------------------------------------------------------
@@ -50,10 +50,10 @@ global g_core_pathn
 [* | address:int] -> [* | i:int]
 word core-seg
     let a in
-        g_core_last @ let i in a g_core_segs @ i da_get - dup 0 >= swap g_core_segs @ i 1 + da_get < and if i ret end end
-        g_core_segs @ da_len 4 / for i in
-            a g_core_segs @ i 4 * da_get - let o in
-                o 0 >= o g_core_segs @ i 4 * 1 + da_get < and if i 4 * g_core_last! i 4 * ret end
+        g_core_last @ let i in a g_core_segs@ i da_get - dup 0 >= swap g_core_segs@ i 1 + da_get < and if i ret end end
+        g_core_segs@ da_len 4 / for i in
+            a g_core_segs@ i 4 * da_get - let o in
+                o 0 >= o g_core_segs@ i 4 * 1 + da_get < and if i 4 * g_core_last! i 4 * ret end
             end
         end
         -1
@@ -71,9 +71,9 @@ word elf-u16 swap Elf.data@ + u16@ end
 # write, and how many bytes there are from there (0: it is not in it).
 [* | address:int] -> [*, at:any | bytes:any]
 word core-code
-    g_core_prog @ 0 == if drop 0 0 ret end
+    g_core_prog@ 0 == if drop 0 0 ret end
     g_core_bias @ - let a in
-        g_core_prog @ let e:Elf in
+        g_core_prog@ let e in
             e 32 elf-u64 e 56 elf-u16 let off n in
                 n for i in
                     off i 56 * + let h in
@@ -101,9 +101,9 @@ word core-bytes
     let a in
         a core-seg let i in
             i 0 >= if
-                a g_core_segs @ i da_get - let o in
-                    g_core_segs @ i 2 + da_get o - let n in
-                        g_core_segs @ i 3 + da_get o + let at in
+                a g_core_segs@ i da_get - let o in
+                    g_core_segs@ i 2 + da_get o - let n in
+                        g_core_segs@ i 3 + da_get o + let at in
                             g_core_n @ at - n min n!
                             n 0 > if g_core @ at + n ret end
                         end
@@ -147,8 +147,8 @@ end
 [* | tid:Pid] -> [* | note:any]
 word core-note-of
     let id in
-        g_core_threads @ da_len for i in
-            g_core_threads @ i da_get dup 32 + i32@ id == if ret end drop
+        g_core_threads@ da_len for i in
+            g_core_threads@ i da_get dup 32 + i32@ id == if ret end drop
         end
         0
     end
@@ -218,15 +218,15 @@ end
 [* | room:ptr] -> [* | known:int]
 word core-siginfo
     let room in
-        g_core_threads @ 0 da_get let s in
+        g_core_threads@ 0 da_get let s in
             s core-in-report? if s 112 + R_RBX + @ 304 + 128 room core-copy if 1 ret end end
             g_core_info @ 0 == if 0 ret end
             room g_core_info @ 128 memcpy 2drop
             # (sent by itself)
-            room 8 + i32@ -6 == room 16 + i32@ g_pid @ == and if
+            room 8 + i32@ -6 == room 16 + i32@ g_pid@ == and if
                 128 alloc let first in
                     s 112 + R_RIP + @ s 112 + R_GS + @ let rip gs in
-                        g_elf @ "__l2_fault_stack" elf_sym_find if dup 16384 + first rip core-first-info else drop 0 end
+                        g_elf@ "__l2_fault_stack" elf_sym_find if dup 16384 + first rip core-first-info else drop 0 end
                         dup 0 == gs 0 != and if drop gs 20480 - gs first rip core-first-info end
                     end
                     if room first 128 memcpy 2drop end
@@ -246,7 +246,7 @@ word signal-why
             code 0 <= if
                 code 0 == code -6 == or if
                     info 16 + i32@ let who in
-                        who g_pid @ == if ", which it gave itself" put else ", sent by process " put who say-int end
+                        who g_pid@ == if ", which it gave itself" put else ", sent by process " put who say-int end
                     end
                 end
             elif sig 11 == code 128 == and if ": an address that cannot be one (or the kernel's)" put
@@ -298,7 +298,7 @@ word core-notes
                         head dn + left > if break end
                         p head + let d in
                             kind match
-                                [NOTE_PRSTATUS] => dn PRSTATUS_SIZE >= if g_core_threads @ d da_push g_core_threads! end
+                                [NOTE_PRSTATUS] => dn PRSTATUS_SIZE >= if g_core_threads@ d da_push g_core_threads! end
                                 [NOTE_PRPSINFO] => dn PRPSINFO_SIZE >= if d g_core_ps! end
                                 [NOTE_AUXV] => d g_core_auxv! dn g_core_auxn!
                                 [NOTE_FILE] => d g_core_files!
@@ -380,7 +380,7 @@ word core-read
                     h 56 + g_core_n @ > if break end
                     h core-u32 4 == if h 8 + core-u64 h 32 + core-u64 core-notes end
                     h core-u32 1 == if
-                        g_core_segs @ h 16 + core-u64 da_push h 40 + core-u64 da_push h 32 + core-u64 da_push h 8 + core-u64 da_push g_core_segs!
+                        g_core_segs@ h 16 + core-u64 da_push h 40 + core-u64 da_push h 32 + core-u64 da_push h 8 + core-u64 da_push g_core_segs!
                         h 8 + core-u64 h 32 + core-u64 + max
                     end
                 end
@@ -392,7 +392,7 @@ word core-read
                 end
             end
         end
-        g_core_threads @ da_len 0 == if a n put " has no notes of a process: it is no core file, or was cut short" say core-forget 0 ret end
+        g_core_threads@ da_len 0 == if a n put " has no notes of a process: it is no core file, or was cut short" say core-forget 0 ret end
         1
     end
 end
@@ -405,10 +405,10 @@ word core-build-id
         at g_core_bias @ + let from in
             from core-seg let i in
                 i 0 < if -1 ret end
-                from g_core_segs @ i da_get - let o in
-                    g_core_segs @ i 3 + da_get o + let there in
+                from g_core_segs@ i da_get - let o in
+                    g_core_segs@ i 3 + da_get o + let there in
                         # (not all of a part is in the file)
-                        o n + g_core_segs @ i 2 + da_get > there n + g_core_n @ > or if -1 ret end
+                        o n + g_core_segs@ i 2 + da_get > there n + g_core_n @ > or if -1 ret end
                         a g_core @ there + n memeq
                     end
                 end
@@ -432,8 +432,8 @@ word core-misfit
         e core-build-id dup 0 == if drop "it was made of something else (its build id is another)" ret end
         1 == if e g_core_prog! "" ret end
         e g_core_prog!
-        g_core_segs @ da_len 4 / for i in
-            g_core_segs @ i 4 * da_get g_core_segs @ i 4 * 2 + da_get g_core_segs @ i 4 * 3 + da_get let a n at in
+        g_core_segs@ da_len 4 / for i in
+            g_core_segs@ i 4 * da_get g_core_segs@ i 4 * 2 + da_get g_core_segs@ i 4 * 3 + da_get let a n at in
                 n 0 == at n + g_core_n @ > or if continue end
                 a core-code let own m in
                     m if own g_core @ at + n m min memeq not if 0 g_core_prog! "its code is another" ret end end
@@ -477,8 +477,8 @@ end
 [*, prog:ptr | prog_len:int] -> [*]
 word core-argv
     cmd_new let c in
-        g_elf @ "sys_argc" elf_sym_find if core-cell if else drop 0 end else drop 0 end
-        g_elf @ "sys_argv" elf_sym_find if core-cell if else drop 0 end else drop 0 end
+        g_elf@ "sys_argc" elf_sym_find if core-cell if else drop 0 end else drop 0 end
+        g_elf@ "sys_argv" elf_sym_find if core-cell if else drop 0 end else drop 0 end
         let n argv in
             n 1 - 0 max 4096 min for i in
                 argv i 1 + 8 * + core-cell not if drop break end
@@ -506,21 +506,21 @@ end
 # end of its memory.
 [*] -> [* | address:any]
 word core-stack-start
-    g_elf @ "sys_argv" elf_sym_find if core-cell if else drop 0 end else drop 0 end
+    g_elf@ "sys_argv" elf_sym_find if core-cell if else drop 0 end else drop 0 end
     dup if dup core-seg 0 >= if 8 - ret end end drop
-    R_RSP g_core_threads @ 0 da_get 112 + + @ dup core-seg let sp i in
-        i 0 < if sp else g_core_segs @ i da_get g_core_segs @ i 1 + da_get + end
+    R_RSP g_core_threads@ 0 da_get 112 + + @ dup core-seg let sp i in
+        i 0 < if sp else g_core_segs@ i da_get g_core_segs@ i 1 + da_get + end
     end
 end
 
 [* | i:int] -> [* | tid:any]
-word core-tid g_core_threads @ swap da_get 32 + i32@ end
+word core-tid g_core_threads@ swap da_get 32 + i32@ end
 
 # The core file looked at, with the program ("": the one it names).
 [*, path:ptr, path_len:int, prog:ptr | prog_len:int] -> [* | ok:bool]
 word core-open
     let a n pa pn in
-        g_pid @ if "a program is debugged already (detach or kill ends that)" say 0 ret end
+        g_pid@ if "a program is debugged already (detach or kill ends that)" say 0 ret end
         64 da_new g_core_segs! 8 da_new g_core_threads! 0 g_core_last!
         a n core-read not if 0 ret end
         pa pn a n core-program not if 2drop core-forget 0 ret end pn! pa!
@@ -528,7 +528,7 @@ word core-open
         pa pn str_copy pn! pa!
         g_core_bias @ let by in
             unload pa pn load not if core-forget 0 ret end
-            g_elf @ g_core_prog!
+            g_elf@ g_core_prog!
             by if by program-moved end
         end
         a n str_copy g_core_pathn! g_core_path!
@@ -536,25 +536,25 @@ word core-open
         frames-old 0 g_hide! 0 g_resumed!
         core-stack-start g_main_rsp!
         # (thread 1 is the main one, the others as they were made)
-        g_pid @ core-note-of if g_pid @ thr-new drop end
-        g_core_threads @ da_len for
-            0 g_core_threads @ da_len for i in
+        g_pid@ core-note-of if g_pid@ thr-new drop end
+        g_core_threads@ da_len for
+            0 g_core_threads@ da_len for i in
                 i core-tid let id in id thr-find not if dup 0 == if drop id else id min end end end
             end
             dup if thr-new drop else drop end
         end
         # (the first is the one that got the signal)
         0 core-tid dup g_said! thr-find look-at
-        g_tid @ thr-find rip Thr.at!
+        g_tid@ thr-find rip Thr.at!
         pa pn core-argv
-        "Core file of process " put g_pid @ say-int
+        "Core file of process " put g_pid@ as int say-int
         g_core_ps @ if ": " put g_core_ps @ 56 + 80 0 index_of_byte dup 0 < if drop 80 end g_core_ps @ 56 + swap trim put end
         thr-count 1 > if " (" put thr-count say-int " threads)" put end "" say
         a n file_mtime_ns ignore let made in
-            pa pn file_mtime_ns ignore made > g_elf @ core-build-id 1 != and if pa pn put " was built again since: if it changed, what follows is wrong" say
+            pa pn file_mtime_ns ignore made > g_elf@ core-build-id 1 != and if pa pn put " was built again since: if it changed, what follows is wrong" say
             else made said-sources end
         end
-        g_core_threads @ 0 da_get 12 + u16@ dup g_sig! core-why
+        g_core_threads@ 0 da_get 12 + u16@ dup g_sig! core-why
         1 g_ran! "core" reason
         rip show-place
         1
@@ -610,7 +610,7 @@ end
 # ---------------------------------------------------------------------------
 
 global g_gc_notes               # the notes (a strbuf)
-global g_gc_maps                # the memory: 5 cells each, the start, the end, what may be done there (1 run,
+global g_gc_maps:List(int)      # the memory: 5 cells each, the start, the end, what may be done there (1 run,
                                 # 2 write, 4 read; 8: all of it is read, what the program did not touch
                                 # too), how much is written, where in the file
 global g_gc_buf                 # room for what is copied
@@ -634,7 +634,7 @@ word gc-thread
         PRSTATUS_SIZE 512 + alloc let b in
             b PRSTATUS_SIZE 512 + memzero
             PT_GETREGS t.tid@ 0 b 112 + pt 0 < if b PRSTATUS_SIZE 512 + free ret end
-            t.tid@ g_tid @ == if g_sig @ else 0 end let sig in b sig u32! b 12 + sig u16! end
+            t.tid@ g_tid@ == if g_sig @ else 0 end let sig in b sig u32! b 12 + sig u16! end
             b 32 + t.tid@ u32! b 328 + 1 u32!
             NOTE_PRSTATUS b PRSTATUS_SIZE gc-note
             PT_GETFPREGS t.tid@ 0 b PRSTATUS_SIZE + pt 0 == if NOTE_FPREGS b PRSTATUS_SIZE + 512 gc-note end
@@ -649,22 +649,22 @@ end
 word gc-process
     PRPSINFO_SIZE alloc let b in
         b PRPSINFO_SIZE memzero
-        b 24 + g_pid @ u32!
-        g_pid @ "cmdline" proc-path file_read if 2drop "" end let a n in
+        b 24 + g_pid@ u32!
+        g_pid@ "cmdline" proc-path file_read if 2drop "" end let a n in
             n 0 max 79 min for i in a i + u8@ dup 0 == if drop 32 end b 56 + i + swap u8! end
         end
-        g_pid @ "comm" proc-path file_read if 2drop "" end trim let a n in b 40 + a n 15 min memcpy 2drop end
+        g_pid@ "comm" proc-path file_read if 2drop "" end trim let a n in b 40 + a n 15 min memcpy 2drop end
         NOTE_PRPSINFO b PRPSINFO_SIZE gc-note
         b PRPSINFO_SIZE free
     end
     g_sig @ if
         128 alloc let b in
             b 128 memzero
-            PT_GETSIGINFO g_tid @ 0 b pt 0 == if NOTE_SIGINFO b 128 gc-note end
+            PT_GETSIGINFO g_tid@ 0 b pt 0 == if NOTE_SIGINFO b 128 gc-note end
             b 128 free
         end
     end
-    g_pid @ "auxv" proc-path file_read if 2drop else NOTE_AUXV -rot gc-note end
+    g_pid@ "auxv" proc-path file_read if 2drop else NOTE_AUXV -rot gc-note end
 end
 
 # A line of /proc/PID/maps taken into g_gc_maps, and the file mapped there
@@ -686,10 +686,10 @@ word gc-map
                             may 4 band not if drop 0
                             elif pn may 2 band 0 == and if
                                 # (what the files have: of all but the program's the first page is enough)
-                                pa pn g_pid @ exe-of streq not if drop 4096 end
+                                pa pn g_pid@ exe-of streq not if drop 4096 end
                             end
                             let bytes in
-                                g_gc_maps @ from da_push to da_push may da_push bytes da_push 0 da_push g_gc_maps!
+                                g_gc_maps@ from da_push to da_push may da_push bytes da_push 0 da_push g_gc_maps!
                             end
                         end
                         pa pn 1
@@ -704,13 +704,13 @@ end
 [*] -> [*]
 word gc-memory
     64 strbuf_new 256 strbuf_new 0 let ranges names count in
-        g_pid @ "maps" proc-path file_read if 2drop "" end 2dup lines let ma mn ls in
+        g_pid@ "maps" proc-path file_read if 2drop "" end 2dup lines let ma mn ls in
             ls strlist_len for i in
                 ls i strlist_get 2dup let la ln in
                     gc-map if
                         let pa pn in
                             pn if
-                                g_gc_maps @ dup da_len 5 - let m k in
+                                g_gc_maps@ dup da_len 5 - let m k in
                                     ranges m k da_get strbuf_append_u64 m k 1 + da_get strbuf_append_u64
                                     la ln split_ws dup 2 strlist_get parse_hex drop 12 shr swap strlist_free strbuf_append_u64 ranges!
                                 end
@@ -737,7 +737,7 @@ word strbuf_append_u64 g_cell @ swap ! g_cell @ 8 strbuf_append end
 # be is put in g_gc_maps.
 [* | fd:Fd] -> [* | ok:bool]
 word gc-headers
-    g_gc_maps @ da_len 5 / let fd count in
+    g_gc_maps@ da_len 5 / let fd count in
         256 strbuf_new 127 strbuf_append_char "ELF" strbuf_append 2 strbuf_append_char 1 strbuf_append_char 1 strbuf_append_char 9 strbuf_append_zeros
         0x3e0004 1 32 shl bor strbuf_append_u64 0 strbuf_append_u64 64 strbuf_append_u64 0 strbuf_append_u64
         # (no flags; the sizes of a header and of a part's; how many parts)
@@ -749,12 +749,12 @@ word gc-headers
         let sb at in
             count for i in
                 i 5 * let k in
-                    g_gc_maps @ k 2 + da_get let may in sb 1 may 7 band 32 shl bor strbuf_append_u64 sb! end
-                    g_gc_maps @ k 4 + at da_set_at
-                    sb at strbuf_append_u64 g_gc_maps @ k da_get strbuf_append_u64 0 strbuf_append_u64
-                    g_gc_maps @ k 3 + da_get strbuf_append_u64
-                    g_gc_maps @ k 1 + da_get g_gc_maps @ k da_get - strbuf_append_u64 4096 strbuf_append_u64 sb!
-                    g_gc_maps @ k 3 + da_get at+!
+                    g_gc_maps@ k 2 + da_get let may in sb 1 may 7 band 32 shl bor strbuf_append_u64 sb! end
+                    g_gc_maps@ k 4 + at da_set_at
+                    sb at strbuf_append_u64 g_gc_maps@ k da_get strbuf_append_u64 0 strbuf_append_u64
+                    g_gc_maps@ k 3 + da_get strbuf_append_u64
+                    g_gc_maps@ k 1 + da_get g_gc_maps@ k da_get - strbuf_append_u64 4096 strbuf_append_u64 sb!
+                    g_gc_maps@ k 3 + da_get at+!
                 end
             end
             sb g_gc_notes @ strbuf_str strbuf_append sb!
@@ -773,13 +773,13 @@ word gc-touched? 12 shr 8 * + @ 62 shr 0 != end
 [*, fd:Fd, mem:Fd, pagemap:Fd | k:int] -> [* | bytes:any]
 word gc-part
     let fd mem map k in
-        g_gc_maps @ k da_get g_gc_maps @ k 3 + da_get g_gc_maps @ k 4 + da_get 0
+        g_gc_maps@ k da_get g_gc_maps@ k 3 + da_get g_gc_maps@ k 4 + da_get 0
         g_gc_buf @ GC_BUF +
         let a left at sum marks in
             while left 0 > do
                 left GC_BUF min let n in
                     # (256 pages at a time, 8 bytes a page; without marks all is read)
-                    map 0 >= g_gc_maps @ k 2 + da_get 8 band 0 == and and-if map marks n 4095 + 12 shr 8 * a 12 shr 8 * syscall.pread64 n 4095 + 12 shr 8 * == end
+                    map 0 >= g_gc_maps@ k 2 + da_get 8 band 0 == and and-if map marks n 4095 + 12 shr 8 * a 12 shr 8 * syscall.pread64 n 4095 + 12 shr 8 * == end
                     let known in
                         0 let from in
                             while from n < do
@@ -814,12 +814,12 @@ end
 word gc-bytes-back
     let fd in
         bp-count for i in
-            g_bps @ i 4 * 2 + da_get let b in
+            g_bps@ i 4 * 2 + da_get let b in
                 b 0 < if continue end
-                g_gc_maps @ da_len 5 / for j in
-                    i bp-addr g_gc_maps @ j 5 * da_get - let o in
-                        o 0 >= o g_gc_maps @ j 5 * 3 + da_get < and if
-                            g_cell @ b u8! fd g_cell @ 1 g_gc_maps @ j 5 * 4 + da_get o + syscall.pwrite64 drop
+                g_gc_maps@ da_len 5 / for j in
+                    i bp-addr g_gc_maps@ j 5 * da_get - let o in
+                        o 0 >= o g_gc_maps@ j 5 * 3 + da_get < and if
+                            g_cell @ b u8! fd g_cell @ 1 g_gc_maps@ j 5 * 4 + da_get o + syscall.pwrite64 drop
                         end
                     end
                 end
@@ -838,15 +838,15 @@ end
 [*, addr:ptr, n:int, fd:Fd | mem:Fd] -> [*]
 word gc-write
     let a n fd mem in
-        g_pid @ "pagemap" proc-path O_RDONLY 0 open_file if drop -1 as Fd end GC_BUF 4096 + alloc g_gc_buf!
+        g_pid@ "pagemap" proc-path O_RDONLY 0 open_file if drop -1 as Fd end GC_BUF 4096 + alloc g_gc_buf!
         let map in
             fd gc-headers let ok in
-                0 g_gc_maps @ da_len 5 / for k in
+                0 g_gc_maps@ da_len 5 / for k in
                     ok if fd mem map k 5 * gc-part dup 0 < if drop 0 ok! else + end end
                 end
                 ok if
                     fd gc-bytes-back
-                    "Core file of " put g_pid @ say-int " written: " put a n put " (" put size-put ")" say
+                    "Core file of " put g_pid@ as int say-int " written: " put a n put " (" put size-put ")" say
                 else drop "cannot write " put a n put ": the disk is full, or a limit (ulimit -f)" say end
             end
             map 0 >= if map close ignore end
@@ -858,17 +858,17 @@ end
 # gcore [FILE]: a core file of the program as it is now (core.PID).
 [*, addr:ptr | len:int] -> [*]
 word cmd-gcore
-    trim dup 0 == if 2drop "core." g_pid @ int>str str_cat end
+    trim dup 0 == if 2drop "core." g_pid@ as int int>str str_cat end
     let a n in
         # (the program first: a core file without its memory is none, and a file that is there stays)
-        g_pid @ "mem" proc-path O_RDONLY 0 open_file let mem err in
+        g_pid@ "mem" proc-path O_RDONLY 0 open_file let mem err in
             err if "cannot write " put a n put ": the program's memory cannot be read: " put err strerror say ret end
             1024 strbuf_new g_gc_notes! 64 da_new g_gc_maps!
             # (first the thread looked at: the one it is about)
-            g_tid @ thr-find gc-thread
+            g_tid@ thr-find gc-thread
             gc-process gc-memory
-            thr-count for i in i thr-at let t:Thr in t.tid@ g_tid @ != t.run@ 2 != and if t gc-thread end end end
-            g_gc_maps @ da_len 0 == if
+            thr-count for i in i thr-at let t:Thr in t.tid@ g_tid@ != t.run@ 2 != and if t gc-thread end end end
+            g_gc_maps@ da_len 0 == if
                 "cannot write " put a n put ": where the program has memory (/proc/PID/maps) cannot be read" say
             else
                 a n O_RDWR O_CREAT bor O_TRUNC bor 384 open_file let fd err in
@@ -877,7 +877,7 @@ word cmd-gcore
                 end
             end
             mem close ignore
-            g_gc_notes @ strbuf_free g_gc_maps @ da_free
+            g_gc_notes @ strbuf_free g_gc_maps@ da_free
         end
     end
 end

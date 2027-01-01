@@ -37,31 +37,31 @@ struct Cbreak
     field temp          # until's
 end
 
-global c_cmd            # the compiler's command line (a strlist)
-global c_file           # the file compiled: the last argument
+global c_cmd:List(str)      # the compiler's command line
+global c_file               # the file compiled: the last argument
 global c_filen
-global c_pid            # l2s, 0: not running
-global c_w              # commands to it, and its answers
-global c_r
-global c_buf            # what came of them, not yet a line taken (a strbuf)
-global c_stop           # the last stop (a json node), 0: not stopped
-global c_mode           # the last go
+global c_pid:Pid            # l2s, 0: not running
+global c_w:Fd               # commands to it, and its answers
+global c_r:Fd
+global c_buf                # what came of them, not yet a line taken (a strbuf)
+global c_stop               # the last stop (a json node), 0: not stopped
+global c_mode               # the last go
 global c_moden
-global c_breaks         # Cbreak records (a dyn_arr)
+global c_breaks:List(Cbreak)
 global c_num
-global c_watches        # expressions (a strlist)
+global c_watches:List(str)  # expressions
 global c_frame
-global c_errors         # stop at errors
-global c_seen           # the text emitted, as last shown (a string)
+global c_errors             # stop at errors
+global c_seen               # the text emitted, as last shown (a string)
 global c_seenn
-global c_input          # how much was to be read before the file goes on
-global c_names          # the files whose lines were shown (a strlist),
-global c_files          # and their lines (strlists)
-global c_list_at        # where list shows
+global c_input              # how much was to be read before the file goes on
+global c_names:List(str)    # the files whose lines were shown,
+global c_files              # and their lines (strlists)
+global c_list_at            # where list shows
 global c_list_file
 global c_list_filen
-global c_int            # Ctrl-C's descriptor
-global c_going          # 1: a go is waited for, 0: an evaluation
+global c_int:Fd             # Ctrl-C's descriptor
+global c_going              # 1: a go is waited for, 0: an evaluation
 
 # ---------------------------------------------------------------------------
 #  The compiler
@@ -73,7 +73,7 @@ word c-send
     let a n in
         256 strbuf_new a n strbuf_append 10 strbuf_append_char
         let sb in
-            c_w @ sb strbuf_str write_all ignore sb strbuf_free
+            c_w@ sb strbuf_str write_all ignore sb strbuf_free
         end
     end
 end
@@ -105,7 +105,7 @@ end
 [*] -> [* | ok:bool]
 word c-more
     c_buf @ 65536 strbuf_reserve c_buf!
-    c_r @ c_buf @ strbuf_data c_buf @ strbuf_len + 65536 syscall.read
+    c_r@ c_buf @ strbuf_data c_buf @ strbuf_len + 65536 syscall.read
     dup 0 <= if drop 0 ret end
     c_buf @ 8 + swap +! 1
 end
@@ -130,15 +130,15 @@ end
 word c-wait-input
     24 alloc
     let p in
-        p c_r @ 1 32 shl bor !
-        p 8 + g_ctl @ if g_in @ else c_int @ end 1 32 shl bor !
+        p c_r@ 1 32 shl bor !
+        p 8 + g_ctl @ if g_in@ else c_int@ end 1 32 shl bor !
         p 2 -1 syscall.poll drop
         p @ 48 shr p 8 + @ 48 shr p 24 free
         let r other in
             other if
                 g_ctl @ if ctl-read c-while
                 else
-                    c_int @ signalfd_read ignore drop
+                    c_int@ signalfd_read ignore drop
                     "pause" c-send
                 end
             end
@@ -150,8 +150,8 @@ end
 # l2s killed, if it runs.
 [*] -> [*]
 word c-gone
-    c_pid @ if
-        c_pid @ 9 kill ignore
+    c_pid@ if
+        c_pid@ 9 kill ignore
         c-reap drop
     end
 end
@@ -159,8 +159,8 @@ end
 # l2s is done: how it ended.
 [*] -> [* | status:int]
 word c-reap
-    c_pid @ 0 waitpid ignore nip 0 c_pid!
-    c_w @ close ignore c_r @ close ignore
+    c_pid@ 0 waitpid ignore nip 0 c_pid!
+    c_w@ close ignore c_r@ close ignore
     c_buf @ strbuf_reset c_buf!
     c_stop @ if c_stop @ json_free 0 c_stop! end
 end
@@ -170,26 +170,26 @@ end
 word c-start
     c-gone
     0 c_frame! "" c-emitted! 0 c_input!
-    c_breaks @ da_len for i in c_breaks @ i da_get 0 Cbreak.hits! end
+    c_breaks@ da_len for i in c_breaks@ i da_get 0 Cbreak.hits! end
     open_pipe open_pipe
     let r1 w1 why1 r2 w2 why2 in
         why1 why2 or if "no pipe" say 0 ret end
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
-        c_cmd @ 0 strlist_get cmd_new
-        c_cmd @ strlist_len 1 - for i in c_cmd @ i 1 + strlist_get cmd_arg end
+        c_cmd@ 0 strlist_get cmd_new
+        c_cmd@ strlist_len 1 - for i in c_cmd@ i 1 + strlist_get cmd_arg end
         "--check" cmd_arg "--ct-control" cmd_arg
         r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
         dup cmd_spawn rot cmd_free let pid why in
             r1 close ignore w2 close ignore
             why if
                 w1 close ignore r2 close ignore
-                "cannot run " put c_cmd @ 0 strlist_get say 0 ret
+                "cannot run " put c_cmd@ 0 strlist_get say 0 ret
             end
             pid c_pid!
         end
         w1 c_w! r2 c_r!
     end
-    c_breaks @ da_len for i in c_breaks @ i da_get c-break-send end
+    c_breaks@ da_len for i in c_breaks@ i da_get c-break-send end
     c_errors @ not if "errors 0" c-send end
     1
 end
@@ -223,10 +223,10 @@ word c-go 1 c_going! c-go-on 0 c_going! end
 [*, mode:ptr | len:int] -> [*]
 word c-go-on
     c_moden! c_mode!
-    c_pid @ 0 == if c-start not if ret end end
+    c_pid@ 0 == if c-start not if ret end end
     c_stop @ if c_stop @ json_free 0 c_stop! end
     0 c_frame!
-    g_ctl @ if json_new_object "running" c_pid @ json_new_int json_set ctl-send end
+    g_ctl @ if json_new_object "running" c_pid@ as int json_new_int json_set ctl-send end
     begin
         64 strbuf_new "go " strbuf_append c_mode @ c_moden @ strbuf_append
         dup strbuf_str c-send strbuf_free
@@ -254,7 +254,7 @@ word c-stop c_stop @ dup if "stop" json_get end end
 [* | num:int] -> [* | break:any]
 word c-break-of
     let n in
-        c_breaks @ da_len for i in c_breaks @ i da_get dup Cbreak.num@ n == if ret end drop end
+        c_breaks@ da_len for i in c_breaks@ i da_get dup Cbreak.num@ n == if ret end drop end
         0
     end
 end
@@ -292,8 +292,8 @@ word c-ended
     1 g_ran!
     g_end_sig @ if "[the compiler was ended by " put g_end_sig @ signal_name put "]" say
     else "[the compile ended, exit status " put g_end_code @ say-int "]" say end
-    c_breaks @ da_len for i in
-        c_breaks @ i da_get
+    c_breaks@ da_len for i in
+        c_breaks@ i da_get
         let b:Cbreak in
             b.hits@ 0 == b.temp@ 0 == and if
                 "breakpoint " put b.num@ say-int " (" put b c-spec-shown put ") was never reached: no compile-time code ran there" say
@@ -308,8 +308,8 @@ end
 word c-temp-off
     0
     let i in
-        while i c_breaks @ da_len < do
-            c_breaks @ i da_get
+        while i c_breaks@ da_len < do
+            c_breaks@ i da_get
             let b:Cbreak in
                 b.temp@ if b i c-break-drop else 1 i+! end
             end
@@ -320,8 +320,8 @@ end
 [*, break:Cbreak | i:int] -> [*]
 word c-break-drop
     let b:Cbreak i in
-        c_pid @ if "delete" b.num@ "" c-send-num end
-        c_breaks @ i da_remove 2drop
+        c_pid@ if "delete" b.num@ "" c-send-num end
+        c_breaks@ i da_remove 2drop
         b.spec@ b.specn@ str_free b.cond@ b.condn@ str_free
         b Cbreak.size free
     end
@@ -383,8 +383,8 @@ end
 [*, path:ptr, len:int | line:int] -> [*, addr:ptr, len:int | ok:bool]
 word c-line
     let a n l in
-        c_names @ strlist_len for i in
-            c_names @ i strlist_get a n streq if
+        c_names@ strlist_len for i in
+            c_names@ i strlist_get a n streq if
                 c_files @ i da_get
                 let sl in
                     l 1 < l sl strlist_len > or if "" 0 ret end
@@ -392,7 +392,7 @@ word c-line
                 end
             end
         end
-        c_names @ a n str_copy strlist_push c_names!
+        c_names@ a n str_copy strlist_push c_names!
         c_files @ a n file_read if 2drop strlist_new else lines end da_push c_files!
         a n l c-line
     end
@@ -569,9 +569,9 @@ end
 
 [*] -> [*]
 word c-show-watches
-    c_watches @ strlist_len for i in
-        i 1 + say-int ": " put c_watches @ i strlist_get put
-        c_watches @ i strlist_get c-eval
+    c_watches@ strlist_len for i in
+        i 1 + say-int ": " put c_watches@ i strlist_get put
+        c_watches@ i strlist_get c-eval
         let a n ok in
             ok if " = " else ": " end put a n say a n str_free
         end
@@ -688,8 +688,8 @@ word c-break-add
         let temp sa sn b:Cbreak in
             1 c_num+! c_num @ b.num! sa b.spec! sn b.specn!
             ca cn str_copy b.condn! b.cond! 0 b.hits! temp b.temp!
-            c_breaks @ b da_push c_breaks!
-            c_pid @ if b c-break-send end
+            c_breaks@ b da_push c_breaks!
+            c_pid@ if b c-break-send end
             b
         end
     end
@@ -719,14 +719,14 @@ word c-delete
     trim
     let a n in
         n 0 == if
-            while c_breaks @ da_len do c_breaks @ 0 da_get 0 c-break-drop end
+            while c_breaks@ da_len do c_breaks@ 0 da_get 0 c-break-drop end
             "all breakpoints deleted" say ret
         end
         a n parse_int
         let num ok in
             ok if
-                c_breaks @ da_len for i in
-                    c_breaks @ i da_get dup Cbreak.num@ num == if i c-break-drop ret end drop
+                c_breaks@ da_len for i in
+                    c_breaks@ i da_get dup Cbreak.num@ num == if i c-break-drop ret end drop
                 end
             end
         end
@@ -736,9 +736,9 @@ end
 
 [*] -> [*]
 word c-info
-    c_breaks @ da_len 0 == if "no breakpoints" say end
-    c_breaks @ da_len for i in
-        c_breaks @ i da_get
+    c_breaks@ da_len 0 == if "no breakpoints" say end
+    c_breaks@ da_len for i in
+        c_breaks@ i da_get
         let b:Cbreak in
             b.num@ say-int "  " put b c-spec-shown put
             b.condn@ if " if " put b.cond@ b.condn@ put end
@@ -795,9 +795,9 @@ word c-unwatch
         n 0 == if strlist_new c_watches! ret end
         a n parse_int
         let k ok in
-            ok k 1 >= and k c_watches @ strlist_len <= and not if "no watch " put a n say ret end
+            ok k 1 >= and k c_watches@ strlist_len <= and not if "no watch " put a n say ret end
             strlist_new
-            c_watches @ strlist_len for i in i 1 + k != if c_watches @ i strlist_get strlist_push end end
+            c_watches@ strlist_len for i in i 1 + k != if c_watches@ i strlist_get strlist_push end end
             c_watches!
         end
     end
@@ -826,21 +826,21 @@ word c-command
             ca cn "info" "i" is-cmd? if c-info 0 ret end
             ca cn "run" "r" is-cmd? if c-gone 1 g_ran! "run" c-go 0 ret end
             ca cn "continue" "c" is-cmd? if c-stopped? if 1 g_ran! "run" c-go end 0 ret end
-            ca cn "step" "s" is-cmd? if 1 g_ran! c_pid @ if "step" else "start" end c-go 0 ret end
-            ca cn "next" "n" is-cmd? if 1 g_ran! c_pid @ if "next" else "start" end c-go 0 ret end
-            ca cn "stepi" "si" is-cmd? if 1 g_ran! c_pid @ if "stepi" else "start" end c-go 0 ret end
+            ca cn "step" "s" is-cmd? if 1 g_ran! c_pid@ if "step" else "start" end c-go 0 ret end
+            ca cn "next" "n" is-cmd? if 1 g_ran! c_pid@ if "next" else "start" end c-go 0 ret end
+            ca cn "stepi" "si" is-cmd? if 1 g_ran! c_pid@ if "stepi" else "start" end c-go 0 ret end
             ca cn "finish" "f" is-cmd? if c-stopped? if 1 g_ran! "finish" c-go end 0 ret end
             ca cn "until" "u" is-cmd? if
                 an if 1 g_ran! aa an 1 c-break-add drop "run" c-go else "until LINE" say end 0 ret
             end
             ca cn "errors" "errors" is-cmd? if
                 aa an "off" streq if 0 c_errors! elif aa an "on" streq if 1 c_errors! end
-                c_pid @ if c_errors @ if "errors 1" else "errors 0" end c-send end
+                c_pid@ if c_errors @ if "errors 1" else "errors 0" end c-send end
                 c_errors @ if "it stops at errors" else "it does not stop at errors" end say 0 ret
             end
             ca cn "watch" "w" is-cmd? if
                 an 0 == if "watch EXPR" say 0 ret end
-                c_watches @ aa an str_copy strlist_push c_watches!
+                c_watches@ aa an str_copy strlist_push c_watches!
                 g_ctl @ not c_stop @ 0 != and if c-show-watches end 0 ret
             end
             ca cn "unwatch" "uw" is-cmd? if aa an c-unwatch 0 ret end
@@ -895,9 +895,9 @@ word c-state
         dup if c-copy else drop json_new_array end
         "locals" rot json_set
         "watches" json_new_array
-        c_watches @ strlist_len for i in
-            json_new_object "expr" c_watches @ i strlist_get json_new_str json_set
-            c_watches @ i strlist_get c-eval
+        c_watches@ strlist_len for i in
+            json_new_object "expr" c_watches@ i strlist_get json_new_str json_set
+            c_watches@ i strlist_get c-eval
             let a n ok in
                 ok if "value" else "error" end a n json_new_str json_set a n str_free
             end
@@ -927,7 +927,7 @@ word c-ctl-answer
                 end
             end
             st if "state" st json_set
-            elif g_ran @ c_pid @ 0 == and if
+            elif g_ran @ c_pid@ 0 == and if
                 "end" json_new_object
                 g_end_sig @ if "signal" g_end_sig @ signal_name json_new_str json_set
                 else "code" g_end_code @ json_new_int json_set end
@@ -986,7 +986,7 @@ word c-while
                 a c parse_int drop a c + n c - trim
                 let id ca cn in
                     ca cn "pause" streq if "pause" c-send id "" c-note
-                    elif ca cn "kill" "k" is-cmd? if c_pid @ 9 kill ignore id "" c-note
+                    elif ca cn "kill" "k" is-cmd? if c_pid@ 9 kill ignore id "" c-note
                     elif ca cn "quit" "q" is-cmd? if c-gone 0 exit
                     elif ca cn "break " starts_with? ca cn "delete" starts_with? or if
                         g_text @ g_new_bp @ g_ran @

@@ -111,36 +111,36 @@ struct TrThread
     field tls int               # its block (0: not looked for yet)
 end
 
-global g_tr                     # 1: words are traced
-global g_tr_args                # the words asked for (a strlist), and whether each has code
-global g_tr_found
-global g_tr_words               # (a dyn_arr of TrWord)
-global g_tr_points              # (a hash map: the address, its TrPoint)
-global g_tr_threads             # (a dyn_arr of TrThread)
-global g_tr_mem                 # the program's memory (a descriptor)
-global g_tr_out                 # where the lines go (a descriptor), and those not written yet
+global g_tr                          # 1: words are traced
+global g_tr_args:List(str)           # the words asked for, and whether each has code
+global g_tr_found:List(int)
+global g_tr_words:List(TrWord)
+global g_tr_points:Map(int TrPoint)  # by address
+global g_tr_threads:List(TrThread)
+global g_tr_mem:Fd                   # the program's memory
+global g_tr_out:Fd                   # where the lines go, and those not written yet
 global g_tr_sb
-global g_tr_file                # it is a file (-o): written in larger parts
-global g_tr_slots               # the room for slots: where the next goes, and its end
+global g_tr_file                     # it is a file (-o): written in larger parts
+global g_tr_slots                    # the room for slots: where the next goes, and its end
 global g_tr_slots_end
-global g_tr_map                 # the mapped memory (address, bytes)
-global g_tr_cost                # how long a stop and going on take, in ns
-global g_tr_if                  # --if: the expression (address, length), and whether it needs the results
+global g_tr_map                      # the mapped memory (address, bytes)
+global g_tr_cost                     # how long a stop and going on take, in ns
+global g_tr_if                       # --if: the expression (address, length), and whether it needs the results
 global g_tr_ifn
 global g_tr_late
-global g_tr_first               # --first N (0: all)
-global g_tr_failed              # --failed
-global g_tr_summary             # --summary
-global g_tr_untimed             # --no-times
-global g_tr_shown               # the calls shown
-global g_tr_over                # no more are to be
-global g_tr_int                 # Ctrl-C was pressed (attached)
-global g_tr_buf                 # room for what is read from the program (4096 bytes)
-global g_tr_switches            # it has tasks or generators, with stacks of their own
-global g_tr_ran                 # threads there were
-global g_tr_call                # the call whose inputs have names in an expression (0: none),
-global g_tr_items               # its items (TrItems, a dyn_arr: the inputs, or the results after them)
-global g_tr_vals                # and their first cells (a dyn_arr)
+global g_tr_first                    # --first N (0: all)
+global g_tr_failed                   # --failed
+global g_tr_summary                  # --summary
+global g_tr_untimed                  # --no-times
+global g_tr_shown                    # the calls shown
+global g_tr_over                     # no more are to be
+global g_tr_int                      # Ctrl-C was pressed (attached)
+global g_tr_buf                      # room for what is read from the program (4096 bytes)
+global g_tr_switches                 # it has tasks or generators, with stacks of their own
+global g_tr_ran                      # threads there were
+global g_tr_call                     # the call whose inputs have names in an expression (0: none),
+global g_tr_items:List(TrItem)       # its items (the inputs, or the results after them)
+global g_tr_vals                     # and their first cells (a dyn_arr)
 
 # (local-named's numbers of a call's items start here)
 const TR_LOCAL 0x40000000
@@ -150,10 +150,10 @@ const TR_LOCAL 0x40000000
 # ---------------------------------------------------------------------------
 
 [*, address:int, buf:ptr | n:int] -> [* | ok:bool]
-word tr-read let a b n in g_tr_mem @ b n a syscall.pread64 n == end end
+word tr-read let a b n in g_tr_mem@ b n a syscall.pread64 n == end end
 
 [*, address:int, buf:ptr | n:int] -> [* | ok:bool]
-word tr-write let a b n in g_tr_mem @ b n a syscall.pwrite64 n == end end
+word tr-write let a b n in g_tr_mem@ b n a syscall.pwrite64 n == end end
 
 # The cell there (0: it cannot be read).
 [* | address:int] -> [* | any]
@@ -369,17 +369,17 @@ global g_tr_save                # its registers meanwhile
 [*] -> [* | ok:bool]
 word tr-goes
     begin
-        PT_CONT g_tid @ 0 0 pt drop
-        g_tid @ wait-for nip
+        PT_CONT g_tid@ 0 0 pt drop
+        g_tid@ wait-for nip
         let s in
             s 255 band 127 != if 0 ret end
             s 0x57f == if 1 ret end
-            s 16 shr 0 == if g_tr_later @ s 8 shr 255 band da_push g_tr_later! end
+            s 16 shr 0 == if g_tr_later@ s 8 shr 255 band da_push g_tr_later! end
         end
     again
 end
 
-global g_tr_later               # those signals (a dyn_arr)
+global g_tr_later:List(int)     # those signals
 
 # A system call made in the program: the thread looked at is stopped, and all
 # others.
@@ -392,11 +392,11 @@ word tr-syscall
         g_regs @ R_RAX + nr ! g_regs @ R_ORIG + -1 ! g_regs @ R_RIP + at !
         g_regs @ R_RDI + a ! g_regs @ R_RSI + b ! g_regs @ R_RDX + c !
         g_regs @ R_R10 + d ! g_regs @ R_R8 + e ! g_regs @ R_R9 + f !
-        PT_SETREGS g_tid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid@ 0 g_regs @ pt drop
         tr-goes if get-regs R_RAX reg else -3 end
         g_cell @ was ! at g_cell @ 8 tr-write drop
         g_regs @ g_tr_save @ 216 memcpy 2drop
-        PT_SETREGS g_tid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid@ 0 g_regs @ pt drop
     end
 end
 
@@ -430,7 +430,7 @@ word tr-measure
         s g_tr_buf @ 64 tr-write not if times da_free ret end
         g_tr_save @ g_regs @ 216 memcpy 2drop
         g_regs @ R_ORIG + -1 ! g_regs @ R_RIP + s !
-        PT_SETREGS g_tid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid@ 0 g_regs @ pt drop
         64 for i in
             monotonic_ns
             tr-goes not if drop times da_free ret end
@@ -438,7 +438,7 @@ word tr-measure
         end
         times da_sort 32 da_get g_tr_cost! times da_free
         g_regs @ g_tr_save @ 216 memcpy 2drop
-        PT_SETREGS g_tid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid@ 0 g_regs @ pt drop
     end
 end
 
@@ -448,7 +448,7 @@ end
 
 # The place there, or 0.
 [* | address:int] -> [* | point:any]
-word tr-point g_tr_points @ swap hm_find not if drop 0 end end
+word tr-point g_tr_points@ swap hm_find not if drop 0 end end
 
 # The place there, made when there is none (0: the memory cannot be written).
 [* | address:int] -> [* | point:any]
@@ -460,10 +460,10 @@ word tr-point-new
         let p:TrPoint in
             p TrPoint.size 0 memset_bytes
             a p.addr!
-            g_tr_points @ a p hm_set drop
+            g_tr_points@ a p hm_set drop
             # (in g_bps too, with its byte: what takes breakpoints out takes it out)
             a -1 0 bp-add
-            g_bps @ g_tr_buf @ u8@ bp-count 1 - 4 * 2 + swap da_set_at
+            g_bps@ g_tr_buf @ u8@ bp-count 1 - 4 * 2 + swap da_set_at
             a g_tr_buf @ tr-slot p.slot!
             a 204 tr-byte! drop
             p
@@ -475,7 +475,7 @@ end
 [* | address:int] -> [* | byte:any]
 word tr-byte-of
     let a in
-        bp-count for i in i bp-addr a == if g_bps @ i 4 * 2 + da_get ret end end
+        bp-count for i in i bp-addr a == if g_bps@ i 4 * 2 + da_get ret end end
         0
     end
 end
@@ -500,17 +500,17 @@ end
 #  What a word takes and leaves
 # ---------------------------------------------------------------------------
 
-global g_tr_info                # the text at l2_trace_info (its lines, a strlist; 0: none)
+global g_tr_info:List(str)      # the text at l2_trace_info (its lines; 0: none)
 
 [*] -> [*]
 word tr-info-read
-    g_elf @ "l2_trace_info" elf_sym_find not if drop ret end
+    g_elf@ "l2_trace_info" elf_sym_find not if drop ret end
     g_bias @ -
     let at in
         # (its place in the file: that of the section it is in)
-        g_elf @ ".data" elf_section let off size addr found in
+        g_elf@ ".data" elf_section let off size addr found in
             found at addr >= and at addr size + < and not if ret end
-            g_elf @ elf_data off + at addr - +
+            g_elf@ elf_data off + at addr - +
         end
         dup 0 while over over + u8@ do 1 + end nip
         lines g_tr_info!
@@ -521,9 +521,9 @@ end
 [*, sort:int, name:ptr | name_len:int] -> [* | fields:ptr|0]
 word tr-info
     let sort a n in
-        g_tr_info @ not if 0 ret end
-        g_tr_info @ strlist_len for i in
-            g_tr_info @ i strlist_get let la ln in
+        g_tr_info@ not if 0 ret end
+        g_tr_info@ strlist_len for i in
+            g_tr_info@ i strlist_get let la ln in
                 ln 2 > and-if la u8@ sort == end if
                     la ln 9 split_char let f in
                         f strlist_len 4 > if f 1 strlist_get a n streq if f ret end end
@@ -606,8 +606,8 @@ end
 [*, name:ptr | name_len:int] -> [* | type:ptr|0]
 word tr-type-named
     let a n in
-        g_inl @ a n elf_type_named dup if ret end drop
-        g_inl @ "." a n str_cat elf_type_ending
+        g_inl@ a n elf_type_named dup if ret end drop
+        g_inl@ "." a n str_cat elf_type_ending
     end
 end
 
@@ -615,7 +615,7 @@ end
 [*, name:ptr | name_len:int] -> [*, base:ptr | base_len:int]
 word tr-kind-source
     let a n in
-        g_lines @ not if "" ret end
+        g_lines@ not if "" ret end
         g_files @ da_len for f in
             f 1 + 1 source-line nip nip if
                 g_files @ f da_get let sl in
@@ -695,7 +695,7 @@ end
 [*, name:ptr | name_len:int] -> [* | bool]
 word tr-struct-named?
     let a n in
-        g_lines @ not if 0 ret end
+        g_lines@ not if 0 ret end
         g_files @ da_len for f in
             f 1 + 1 source-line nip nip if
                 g_files @ f da_get let sl in
@@ -896,7 +896,7 @@ word tr-item-to
                 [TR_TEXT] => sb x c 8 + @ text-at-to
                 [TR_TYPED] => sb x it.type@ typed-to
                 [TR_CODE] => x word-at 2dup "??" streq if 2drop sb x hex-to else let wa wn in sb "&" strbuf_append wa wn strbuf_append end end
-                [TR_CHARS] => sb x -1 g_show @ type_show_text not if "0" strbuf_append end
+                [TR_CHARS] => sb x -1 g_show@ type_show_text not if "0" strbuf_append end
                 [_] =>
                     sb x strbuf_append_int
                     x 0 < x -4096 > and it.fd@ and if " " strbuf_append x tr-errno strbuf_append end
@@ -957,7 +957,7 @@ word tr-reg-out match [0] => R_RAX [1] => R_RDX [2] => R_RCX [_] => R_RSI end re
 # ---------------------------------------------------------------------------
 
 [*] -> [*]
-word tr-flush g_tr_out @ g_tr_sb @ strbuf_str write_all ignore g_tr_sb @ strbuf_reset drop end
+word tr-flush g_tr_out@ g_tr_sb @ strbuf_str write_all ignore g_tr_sb @ strbuf_reset drop end
 
 [*, addr:ptr | len:int] -> [*]
 word tr-put g_tr_sb @ rot rot strbuf_append g_tr_sb! end
@@ -1023,8 +1023,8 @@ word tr-named g_tr_vals! g_tr_items! end
 [* | i:int] -> [*]
 word tr-ev-item
     TR_LOCAL - let i in
-        g_tr_vals @ i for k in g_tr_items @ k da_get let it:TrItem in it.cells@ 8 * + end end
-        g_tr_items @ i da_get
+        g_tr_vals @ i for k in g_tr_items@ k da_get let it in it.cells@ 8 * + end end
+        g_tr_items@ i da_get
         let c it:TrItem in
             it.form@ TR_LENGTH == if c 8 - @ ev-push ret end
             c @ ev-push
@@ -1057,13 +1057,13 @@ end
 [* | tid:Pid] -> [* | thread:TrThread]
 word tr-thread
     let id in
-        g_tr_threads @ da_len for i in
-            g_tr_threads @ i da_get let t:TrThread in t.tid@ id == if t ret end end
+        g_tr_threads@ da_len for i in
+            g_tr_threads@ i da_get let t in t.tid@ id == if t ret end end
         end
         TrThread.size halloc let t:TrThread in
             t TrThread.size 0 memset_bytes
             id t.tid! 8 da_new t.calls!
-            g_tr_threads @ t da_push g_tr_threads!
+            g_tr_threads@ t da_push g_tr_threads!
             t
         end
     end
@@ -1077,7 +1077,7 @@ word tr-stack
         g_tr_switches @ not if 0 ret end
         t.tls@ 0 == if
             R_GS reg dup if 8 + tr-cell end
-            dup 0 == if drop g_elf @ "__tls_main" elf_sym_find drop end
+            dup 0 == if drop g_elf@ "__tls_main" elf_sym_find drop end
             t.tls!
         end
         t.tls@ TLS_DSTACK + tr-cell
@@ -1201,8 +1201,8 @@ word tr-own-entry?
         at g_text_lo @ < at g_text_hi @ >= or if 0 ret end
         at sym-find let k in
             k 0 < if 0 ret end
-            g_names @ k strlist_get w.name@ w.name_len@ streq not if 0 ret end
-            g_elf @ g_syms @ k da_get elf_sym_name "w_" starts_with?
+            g_names@ k strlist_get w.name@ w.name_len@ streq not if 0 ret end
+            g_elf@ g_syms@ k da_get elf_sym_name "w_" starts_with?
         end
     end
 end
@@ -1413,7 +1413,7 @@ end
 # A call has not returned.
 [*] -> [* | bool]
 word tr-any-open?
-    g_tr_threads @ da_len for i in g_tr_threads @ i da_get let t:TrThread in t.calls@ da_len if 1 ret end end end
+    g_tr_threads@ da_len for i in g_tr_threads@ i da_get let t in t.calls@ da_len if 1 ret end end end
     0
 end
 
@@ -1442,13 +1442,13 @@ word tr-status
                 st 255 band 127 == if
                     # (a new thread; or a process, told of by its maker)
                     id task? if id thr-new let n:Thr in 1 n.run! 1 g_tr_ran+! PT_CONT id 0 0 pt drop end
-                    else g_kids @ id da_push g_kids! end
+                    else g_kids@ id da_push g_kids! end
                 end
                 ret
             end
             0 h.run!
             st 255 band 127 != if
-                id g_pid @ == if
+                id g_pid@ == if
                     thr-count for i in i thr-at tr-gone end
                     st wifexited if 0 g_end_sig! st wexitstatus g_end_code!
                     else st 127 band g_end_sig! "[the program was ended by " tr-put st 127 band signal_name tr-put "]" tr-put tr-line-end end
@@ -1459,7 +1459,7 @@ word tr-status
             h st thr-event let ev in
                 ev PT_EV_EXEC == if
                     h tr-gone
-                    "[the program became " tr-put g_pid @ exe-of tr-put " (exec): its words are not known, it is not traced on]" tr-put tr-line-end
+                    "[the program became " tr-put g_pid@ exe-of tr-put " (exec): its words are not known, it is not traced on]" tr-put tr-line-end
                     PT_DETACH id 0 0 pt drop
                     1 g_left! 1 g_tr_over! ret
                 end
@@ -1492,7 +1492,7 @@ callback void tr-on-tick(int sig)
 # The thread sleeps in a system call.
 [* | tid:Pid] -> [* | bool]
 word tr-waits?
-    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read if 2drop 0 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid@ -rot proc-path file_read if 2drop 0 ret end
     2dup ") S " contains? -rot str_free
 end
 
@@ -1503,8 +1503,8 @@ end
 word tr-tick
     tr-held? not if
         monotonic_ns let now in
-            g_tr_threads @ da_len for i in
-                g_tr_threads @ i da_get let t:TrThread in
+            g_tr_threads@ da_len for i in
+                g_tr_threads@ i da_get let t in
                     t.calls@ da_len if
                         t.calls@ da_last let c:TrCall in now c.t0@ - 150000000 > g_tr_untimed @ not t.tid@ tr-waits? or and if t c tr-show-start end end
                     end
@@ -1579,10 +1579,10 @@ global g_tr_map_end
 word tr-loop
     begin
         g_tr_int @ g_tr_over @ or if g_left @ not if tr-leave end ret end
-        g_pid @ not if ret end
+        g_pid@ not if ret end
         # (what a step by hand said instead)
         thr-count for i in i thr-at let h:Thr in h.pend@ 0 >= h.run@ 0 == and if h.tid@ h.pend@ -1 h.pend! tr-status end end end
-        g_pid @ not if ret end
+        g_pid@ not if ret end
         -1 g_cell @ WAIT_ALL 0 syscall.wait4
         monotonic_ns g_tr_now!
         let id in
@@ -1625,21 +1625,21 @@ word tr-unknown? g_why_not @ strbuf_str let a n in a n "unknown word" starts_wit
 # The word was asked for by its name, not by a pattern.
 [*, name:ptr | len:int] -> [* | bool]
 word tr-asked?
-    let a n in g_tr_args @ a n strlist_index_of 0 >= g_tr_args @ a n tr-plain-name strlist_index_of 0 >= or end
+    let a n in g_tr_args@ a n strlist_index_of 0 >= g_tr_args@ a n tr-plain-name strlist_index_of 0 >= or end
 end
 
 # The words asked for, and where their code starts.
 [*] -> [*]
 word tr-find-words
-    g_syms @ da_len for k in
-        g_elf @ g_syms @ k da_get elf_sym_name let sa sn in
+    g_syms@ da_len for k in
+        g_elf@ g_syms@ k da_get elf_sym_name let sa sn in
             sa sn "w_" starts_with? sa sn "wr_" starts_with? or not if continue end
-            g_names @ k strlist_get let a n in
-                g_tr_args @ strlist_len for i in
-                    g_tr_args @ i strlist_get let pa pn in
+            g_names@ k strlist_get let a n in
+                g_tr_args@ strlist_len for i in
+                    g_tr_args@ i strlist_get let pa pn in
                         a n pa pn glob_match? a n tr-plain-name pa pn glob_match? or if
-                            g_tr_found @ i 1 da_set_at
-                            a n g_elf @ g_syms @ k da_get elf_sym_value sa sn "wr_" starts_with? tr-word-at
+                            g_tr_found@ i 1 da_set_at
+                            a n g_elf@ g_syms@ k da_get elf_sym_value sa sn "wr_" starts_with? tr-word-at
                             break
                         end
                     end
@@ -1654,8 +1654,8 @@ end
 word tr-word-at
     let a n at regs in
         0
-        g_tr_words @ da_len for i in g_tr_words @ i da_get let w:TrWord in w.name@ w.name_len@ a n streq if drop w end end end
-        dup 0 == if drop a n at tr-word-new g_tr_words @ over da_push g_tr_words! end
+        g_tr_words@ da_len for i in g_tr_words@ i da_get let w in w.name@ w.name_len@ a n streq if drop w end end end
+        dup 0 == if drop a n at tr-word-new g_tr_words@ over da_push g_tr_words! end
         let w:TrWord in g_tr_places @ at da_push w da_push regs da_push g_tr_places! end
     end
 end
@@ -1667,19 +1667,19 @@ global g_tr_places              # where they start: 3 cells each, the address, t
 [*] -> [* | n:int]
 word tr-missing
     0
-    g_tr_args @ strlist_len for i in
-        g_tr_found @ i da_get if continue end
+    g_tr_args@ strlist_len for i in
+        g_tr_found@ i da_get if continue end
         1 +
-        g_tr_args @ i strlist_get let a n in
-            g_places @ da_clear g_places! a n find-macro
+        g_tr_args@ i strlist_get let a n in
+            g_places@ da_clear g_places! a n find-macro
             128 strbuf_new "'" strbuf_append a n strbuf_append "' " strbuf_append
-            g_places @ da_len if
-                "is a macro: its code is in the words that use it (at " strbuf_append g_places @ da_len 2 / strbuf_append_int
+            g_places@ da_len if
+                "is a macro: its code is in the words that use it (at " strbuf_append g_places@ da_len 2 / strbuf_append_int
                 " places), it is not called" strbuf_append
             else
                 'w' a n tr-info dup if dup strlist_free end if
                     "has no code of its own: it is a short :asm word, copied where it is used, or a call of it is worked out while compiling" strbuf_append
-                elif g_tr_info @ if
+                elif g_tr_info@ if
                     "is no word the program uses" strbuf_append
                 else
                     "is no word the program has code for: it does not use it, or its calls were put in place (an inline word, an optimized program).  A program built with -p trace=" strbuf_append
@@ -1694,7 +1694,7 @@ end
 # The int3s in, for the first time (every thread is stopped).
 [*] -> [* | ok:bool]
 word tr-start
-    "/proc/" g_pid @ int>str str_cat "/mem" str_cat O_RDWR 0 open_file if drop "the program's memory cannot be written" tr-say 0 ret end
+    "/proc/" g_pid@ as int int>str str_cat "/mem" str_cat O_RDWR 0 open_file if drop "the program's memory cannot be written" tr-say 0 ret end
     g_tr_mem!
     0x40000 tr-map g_tr_map! g_tr_map @ if
         g_tr_map @ g_tr_slots! g_tr_map @ 0x40000 + dup g_tr_slots_end! g_tr_map_end!
@@ -1706,12 +1706,12 @@ word tr-start
             p if g_tr_places @ i 3 * 1 + da_get p.enter! g_tr_places @ i 3 * 2 + da_get p.regs! end
         end
     end
-    g_syms @ da_len for k in
-        g_names @ k strlist_get let a n in
+    g_syms@ da_len for k in
+        g_names@ k strlist_get let a n in
             a n "except.sl:__try_resume" streq a n "except.sl:__uncaught" streq 2 * +
-            g_elf @ g_syms @ k da_get elf_sym_name "w_" starts_with? and
+            g_elf@ g_syms@ k da_get elf_sym_name "w_" starts_with? and
             let sort in
-                sort if g_elf @ g_syms @ k da_get elf_sym_value tr-point-new dup if let p:TrPoint in sort p.catch! end else drop end end
+                sort if g_elf@ g_syms@ k da_get elf_sym_value tr-point-new dup if let p:TrPoint in sort p.catch! end else drop end end
             end
             a n "async.sl:" starts_with? a n "gen.sl:" starts_with? or a n "gen_next" streq or a n "sched_run" streq or if 1 g_tr_switches! end
         end
@@ -1722,10 +1722,10 @@ end
 # --summary: a line for each word, the one that took longest first.
 [*] -> [*]
 word tr-totals
-    g_tr_words @ da_data g_tr_words @ da_len q( tr-longer? ) sort_by
+    g_tr_words@ da_data g_tr_words@ da_len q( tr-longer? ) sort_by
     "     calls    failed         total          mean           min           max  word" tr-put tr-line-end
-    g_tr_words @ da_len for i in
-        g_tr_words @ i da_get let w:TrWord in
+    g_tr_words@ da_len for i in
+        g_tr_words@ i da_get let w in
             w.calls@ int>str 10 tr-right w.thrown@ w.bad@ + int>str 10 tr-right
             g_tr_untimed @ w.calls@ 0 == or if 4 for k in "-" 14 tr-right end
             else
@@ -1789,7 +1789,7 @@ word tr-options
                     elif a n "--attach" streq vn 0 > and if va pa! vn pn! 1 i+!
                     elif a n "-" starts_with? n 1 > and if
                         "l2 trace: no option " a n str_cat " (l2 trace --help)" str_cat eputs i 2 ret
-                    else g_tr_args @ a n strlist_push g_tr_args! g_tr_found @ 0 da_push g_tr_found! end
+                    else g_tr_args@ a n strlist_push g_tr_args! g_tr_found@ 0 da_push g_tr_found! end
                 end
             end
             pa g_tr_pid! pn g_tr_pidn!
@@ -1810,18 +1810,18 @@ word tr-main
     tr-options
     let i code in
         code 0 >= if code ret end
-        g_tr_args @ strlist_len 0 == g_tr_pidn @ 0 == i argc >= and or if tr-usage eputs 2 ret end
+        g_tr_args@ strlist_len 0 == g_tr_pidn @ 0 == i argc >= and or if tr-usage eputs 2 ret end
         1 g_tr!
         g_tr_pidn @ if g_tr_pid @ g_tr_pidn @ cmd-attach
         else i tr-program end
         # (what was said meanwhile: why not)
-        g_elf @ 0 == g_tr_pidn @ g_pid @ not and or if g_text @ strbuf_str tr-put tr-flush 1 ret end
+        g_elf@ 0 == g_tr_pidn @ g_pid@ not and or if g_text @ strbuf_str tr-put tr-flush 1 ret end
         g_text @ strbuf_reset g_text!
         g_bias @ g_tr_bias!
         tr-info-read tr-find-words
-        tr-missing g_tr_args @ strlist_len == if tr-flush g_attached @ if leave-it end 2 ret end
-        0 g_tr_words @ da_len for k in
-            g_tr_words @ k da_get let w:TrWord in
+        tr-missing g_tr_args@ strlist_len == if tr-flush g_attached @ if leave-it end 2 ret end
+        0 g_tr_words@ da_len for k in
+            g_tr_words@ k da_get let w in
                 w tr-word-late if 1 + else 1 w.skip! g_why_not @ strbuf_str g_text @ strbuf_reset -rot strbuf_append g_text! end
                 # (a word that a pattern found: its lines have a ? there)
                 w.ways@ da_len 0 == w.name@ w.name_len@ tr-asked? and if 
@@ -1833,7 +1833,7 @@ word tr-main
             "--if " g_tr_if @ g_tr_ifn @ str_cat ": " str_cat g_text @ strbuf_str str_cat tr-say tr-flush g_attached @ if leave-it end 2 ret
         end
         g_attached @ not if start not if g_text @ strbuf_str tr-put tr-flush 1 ret end end
-        g_pid @ g_tr_child!
+        g_pid@ g_tr_child!
         # (before an int3 is in the program: a Ctrl-C from here on takes them out again)
         g_attached @ if
             SIGINT sig_unblock ignore SIGTERM sig_unblock ignore SIGHUP sig_unblock ignore
@@ -1863,13 +1863,13 @@ global g_tr_bias                # g_bias when the words were looked for
 # The program that l2db started, let go, is waited for.
 [*] -> [*]
 word tr-untraced
-    g_tr_child @ 0 waitpid rot drop let s err in
+    g_tr_child@ 0 waitpid rot drop let s err in
         err if ret end
         s wifexited if 0 g_end_sig! s wexitstatus g_end_code! else s 127 band g_end_sig! end
     end
 end
 
-global g_tr_child
+global g_tr_child:Pid
 
 # The program and its arguments, from argument i on.
 [* | i:int] -> [*]

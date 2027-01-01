@@ -29,8 +29,8 @@ const WT_LIB "mutex_unlock cond_signal cond_broadcast sem_post sem_trywait __thr
 # What can be asked of a thread that is only looked at.
 const WT_VIEWS "where bt stack .s rstack .r regs x list l frame fr locals lo print p threads th thread t watch w unwatch uw info i break b delete d help h"
 
-global g_wt_held                # the locks asked for (a dyn_arr of HELD_CELLS each)
-global g_wt_list                # the threads that wait (WAITS_CELLS each)
+global g_wt_held:List(int)      # the locks asked for (HELD_CELLS each)
+global g_wt_list:List(int)      # the threads that wait (WAITS_CELLS each)
 global g_wt_buf
 global g_wt_via                 # the last library word before the user's place (wt-user-at)
 global g_wt_vian
@@ -46,10 +46,10 @@ global g_wt_hide
 [*, lock:any, what:int | rip:int] -> [*]
 word wt-took
     let m what at in
-        g_wt_held @ not if 64 da_new g_wt_held! HELD_STACK 8 * alloc g_wt_buf! end
+        g_wt_held@ not if 64 da_new g_wt_held! HELD_STACK 8 * alloc g_wt_buf! end
         g_wt_buf @ HELD_STACK 8 * memzero
         310 rsp g_wt_buf @ HELD_STACK 8 * rc-mem-move drop
-        g_wt_held @ g_rt_cur @ da_push m da_push what da_push at da_push
+        g_wt_held@ g_rt_cur @ da_push m da_push what da_push at da_push
         HELD_STACK for i in g_wt_buf @ i 8 * + @ da_push end
         g_wt_held!
     end
@@ -59,25 +59,25 @@ end
 [* | lock:any] -> [*]
 word wt-gave
     let m in
-        g_wt_held @ not if ret end
-        g_wt_held @ da_len HELD_CELLS / -1
+        g_wt_held@ not if ret end
+        g_wt_held@ da_len HELD_CELLS / -1
         let n at in
             n for i in
-                g_wt_held @ i HELD_CELLS * 1 + da_get m == if
-                    g_wt_held @ i HELD_CELLS * da_get g_rt_cur @ == if i at!
-                    elif at 0 < if i at! elif at HELD_CELLS * g_wt_held @ swap da_get g_rt_cur @ != if i at! end
+                g_wt_held@ i HELD_CELLS * 1 + da_get m == if
+                    g_wt_held@ i HELD_CELLS * da_get g_rt_cur @ == if i at!
+                    elif at 0 < if i at! elif at HELD_CELLS * g_wt_held@ swap da_get g_rt_cur @ != if i at! end
                 end
             end
             at 0 < if ret end
-            g_wt_held @ da_data at HELD_CELLS * 8 * +
+            g_wt_held@ da_data at HELD_CELLS * 8 * +
             let p in p p HELD_CELLS 8 * + n at - 1 - HELD_CELLS * 8 * memmove end
-            g_wt_held @ g_wt_held @ da_len HELD_CELLS - !
+            g_wt_held@ g_wt_held@ da_len HELD_CELLS - !
         end
     end
 end
 
 [*] -> [*]
-word wt-forget g_wt_held @ if g_wt_held @ da_free 0 g_wt_held! g_wt_buf @ HELD_STACK 8 * free end 0 g_wt_look! end
+word wt-forget g_wt_held@ if g_wt_held@ da_free 0 g_wt_held! g_wt_buf @ HELD_STACK 8 * free end 0 g_wt_look! end
 
 # ---------------------------------------------------------------------------
 #  The user's place
@@ -118,7 +118,7 @@ word wt-user-at
                     begin
                         a h frame-line
                         let f l in
-                            l if f wt-user? elif g_lines @ if 0 else a h frame-name wt-lib? not end
+                            l if f wt-user? elif g_lines@ if 0 else a h frame-name wt-lib? not end
                             if a h 1 ret end
                         end
                         a h frame-name rt-plain g_wt_vian! g_wt_via!
@@ -170,7 +170,7 @@ end
 # The name of a variable as written.
 [* | i:int] -> [*]
 word wt-sym-put
-    g_elf @ swap elf_sym_name
+    g_elf@ swap elf_sym_name
     let a n in
         a n "_global" ends_with? not if a n put ret end
         "w_" a n 7 - str_cat
@@ -185,16 +185,16 @@ word wt-name-put
     let m in
         -1 4096 0
         let near by inside in
-            g_elf @ elf_sym_count for i in
-                g_elf @ i elf_sym_value
+            g_elf@ elf_sym_count for i in
+                g_elf@ i elf_sym_value
                 let v in
                     v 0 == if continue end
-                    g_elf @ i elf_sym_code? if continue end
+                    g_elf@ i elf_sym_code? if continue end
                     v m == if i wt-sym-put ret end
-                    g_elf @ i elf_sym_size
+                    g_elf@ i elf_sym_size
                     let size in
                         size 0 > if m v > m v size + < and if i near! m v - by! 1 inside! break end end
-                        size 8 == size 0 == g_elf @ i elf_sym_name "_global" ends_with? and or if
+                        size 8 == size 0 == g_elf@ i elf_sym_name "_global" ends_with? and or if
                             v peek
                             let x in
                                 x m == if i wt-sym-put ret end
@@ -242,7 +242,7 @@ word wt-find
                 what WT_COND == if -24 m+! WT_RW what!
                 elif what WT_MUTEX == if -16 m+! WT_RW what! end
             end
-            g_wt_list @ t.num@ da_push what da_push m da_push free da_push g_wt_list!
+            g_wt_list@ t.num@ da_push what da_push m da_push free da_push g_wt_list!
         end
     end
 end
@@ -251,7 +251,7 @@ end
 [* | num:int] -> [* | i:int]
 word wt-of
     let n in
-        g_wt_list @ da_len WAITS_CELLS / for i in g_wt_list @ i WAITS_CELLS * da_get n == if i WAITS_CELLS * ret end end
+        g_wt_list@ da_len WAITS_CELLS / for i in g_wt_list@ i WAITS_CELLS * da_get n == if i WAITS_CELLS * ret end end
         -1
     end
 end
@@ -261,17 +261,17 @@ end
 [* | i:int] -> [* | bool]
 word wt-has?
     let i in
-        g_wt_held @ i HELD_CELLS * da_get g_wt_held @ i HELD_CELLS * 1 + da_get
+        g_wt_held@ i HELD_CELLS * da_get g_wt_held@ i HELD_CELLS * 1 + da_get
         let num m in
             num wt-of
             let w in
                 w 0 < if 1 ret end
-                g_wt_list @ w 3 + da_get m == if 0 ret end
-                g_wt_list @ w 2 + da_get m != if 1 ret end
+                g_wt_list@ w 3 + da_get m == if 0 ret end
+                g_wt_list@ w 2 + da_get m != if 1 ret end
             end
             # (the last time it asked is what it waits in)
-            g_wt_held @ da_len HELD_CELLS / i - 1 - for k in
-                g_wt_held @ i 1 + k + HELD_CELLS * da_get num == g_wt_held @ i 1 + k + HELD_CELLS * 1 + da_get m == and if 1 ret end
+            g_wt_held@ da_len HELD_CELLS / i - 1 - for k in
+                g_wt_held@ i 1 + k + HELD_CELLS * da_get num == g_wt_held@ i 1 + k + HELD_CELLS * 1 + da_get m == and if 1 ret end
             end
             0
         end
@@ -284,21 +284,21 @@ end
 word wt-holders
     let num m in
         0
-        g_wt_held @ not if ret end
-        g_wt_held @ da_len HELD_CELLS / for i in
+        g_wt_held@ not if ret end
+        g_wt_held@ da_len HELD_CELLS / for i in
             i HELD_CELLS *
             let e in
-                g_wt_held @ e 1 + da_get m == and-if i wt-has? end if
+                g_wt_held@ e 1 + da_get m == and-if i wt-has? end if
                     dup 0 == if ", which " else " and " end put
                     1 +
-                    g_wt_held @ e da_get
+                    g_wt_held@ e da_get
                     let who in
                         rt-set drop who rts-find
                         let there in
                             who num == if "it holds itself" elif "thread " put who say-int there if " holds" else " (it has ended) holds" end put
                         end
                     end
-                    g_wt_held @ e 3 + da_get 0 g_wt_held @ da_data e 4 + 8 * + HELD_STACK 0 wt-user-at
+                    g_wt_held@ e 3 + da_get 0 g_wt_held@ da_data e 4 + 8 * + HELD_STACK 0 wt-user-at
                     let a h ok in ok if a h frame-line nip if " since " else ", taken in " end put a h wt-line-put end end
                 end
             end
@@ -311,9 +311,9 @@ end
 [*, i:int | asked:a] -> [* | asked:a]
 word wt-say
     let i asked in
-        "  thread " put g_wt_list @ i da_get say-int " waits" put
+        "  thread " put g_wt_list@ i da_get say-int " waits" put
         wt-user-now let a h ok in ok if " " put a h wt-place-put else 0 g_wt_vian! end end
-        g_wt_list @ i 1 + da_get g_wt_list @ i 2 + da_get
+        g_wt_list@ i 1 + da_get g_wt_list@ i 2 + da_get
         let what m in
             g_wt_vian @ if WT_PLAIN g_wt_via @ g_wt_vian @ word-index 0 < what WT_RW != and if " in " put g_wt_via @ g_wt_vian @ put end end
             what WT_END == if " for the end of thread " put m say-int "" say asked ret end
@@ -326,7 +326,7 @@ word wt-say
                 [_] => " for the futex "
             end put
             m wt-name-put
-            what WT_MUTEX == what WT_RW == or if g_wt_list @ i da_get m wt-holders 0 == if
+            what WT_MUTEX == what WT_RW == or if g_wt_list@ i da_get m wt-holders 0 == if
                 g_rt_order @ if ", taken before the first thread started, or by code that is not known" put else 1 asked! end
             end end
             "" say
@@ -371,8 +371,8 @@ word wt-sum
     64 strbuf_new 0
     let sb some in
         2 for round in
-            g_wt_list @ da_len WAITS_CELLS / for k in
-                g_wt_list @ k WAITS_CELLS * da_get g_wt_list @ k WAITS_CELLS * 1 + da_get g_wt_list @ k WAITS_CELLS * 2 + da_get
+            g_wt_list@ da_len WAITS_CELLS / for k in
+                g_wt_list@ k WAITS_CELLS * da_get g_wt_list@ k WAITS_CELLS * 1 + da_get g_wt_list@ k WAITS_CELLS * 2 + da_get
                 let num what m in
                     what WT_MUTEX == what WT_RW == or if m wt-holder else 0 end
                     let h in
@@ -406,9 +406,9 @@ end
 [* | lock:any] -> [* | num:any]
 word wt-holder
     let m in
-        g_wt_held @ not if 0 ret end
-        g_wt_held @ da_len HELD_CELLS / for i in
-            g_wt_held @ i HELD_CELLS * 1 + da_get m == and-if i wt-has? end if g_wt_held @ i HELD_CELLS * da_get ret end
+        g_wt_held@ not if 0 ret end
+        g_wt_held@ da_len HELD_CELLS / for i in
+            g_wt_held@ i HELD_CELLS * 1 + da_get m == and-if i wt-has? end if g_wt_held@ i HELD_CELLS * da_get ret end
         end
         0
     end
@@ -419,7 +419,7 @@ end
 word wt-tell
     64 da_new g_wt_list! 0 g_wt_asked!
     &wt-find wt-each &wt-say-one wt-each wt-sum
-    g_wt_list @ da_free 0 g_wt_list!
+    g_wt_list@ da_free 0 g_wt_list!
     g_wt_asked @ if "  (with record order SEED it is known who holds a lock)" say end
 end
 

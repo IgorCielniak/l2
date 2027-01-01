@@ -33,12 +33,22 @@ compile-only
 word __mn-joins? "| .. ," " " string-split swap list-contains? end
 compile-only
 
+# A number, a character or a text.
+[* | lexeme:any] -> [* | bool]
+word __mn-literal?
+    dup string-length 0 == if drop 0 ret end
+    0 1 string-slice "0123456789'\"" swap string-contains?
+end
+compile-only
+
 # Whether the pattern (its tokens) ends in a name: after an element, that is
 # not after a | or in a range.
 [* | pat:any] -> [* | bool]
 word __mn-named?
     let pat in
         pat list-length 2 < if 0 ret end
+        # (most end in a number or a text: those need no more)
+        pat pat list-length 1 - _mc-lexeme __mn-literal? if 0 ret end
         # (match_pattern.sl's: what is after its arguments)
         pat _mc-last-alt let at in
             pat at _mc-lexeme _mc-pattern dup nil? if drop

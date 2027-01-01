@@ -54,6 +54,8 @@ compile-only
 # The data label of the global named name.
 [* | name:any] -> [* | label:any]
 word gvars-label
+    # (most are a name of letters, digits and _, with a - here and there)
+    dup "-" "_" string-replace identifier? over string-length 2 pick string-utf8-length == and if "-" "_2d" string-replace "_global" string-append ret end
     "" source-cursor-new dup source-cursor-peek gvars-digit? if "_" else "" end 0
     let c out from in                       # from: where the characters kept begin
         while c source-cursor-eof? not do

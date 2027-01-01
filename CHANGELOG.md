@@ -16,6 +16,7 @@ l2c's said `(l2c)`).
 - `--script` and `--ct-run-main` say so when the program ended by a signal (`SIGSEGV, it read or wrote memory it may not use`); before, only the exit code 139 told of it.
 - sqlite/select.sl: `x IN (1, 2)`, `x IN (SELECT ...)` and `x = 1 OR x = 2` look their rows up by the rowid or an index, one value after the other, where that is less work than reading the table: on 200000 rows under 1 ms in place of 10 to 18.
 - sqlite/select.sl: `x = 1 OR y = 2` looks each side up in an index of its own, also where a side is one half of an `AND` (`(x = 1 AND z > 3) OR y = 2`): on 300000 rows 3 ms in place of 280.
+- sqlite/select.sl, `l2 dbview`, queries of sqlite/tables.sl: a `SELECT` in `FROM`, also joined with tables and with others: `SELECT max(n) FROM (SELECT count(*) AS n FROM book GROUP BY author)`.
 - `"a" "b" + puts` is answered with `str_cat`; where a word takes one cell too many and has `let own x in`, the error says that this makes a local called own.
 - `-W memory` also tells when a word frees text that lives in something its caller gave it: `ap "log" ap_get if str_free`. More words of the library say where their text lives: `ap_get`, `req_path`, `req_field`, `form_field`, `git_data`, `vt_title` and others.
 - Fixed: `:asm` code run at compile time that divides by zero, is no instruction, or puts other addresses in the registers of the stacks ended the compiler by a signal, without a word. Now it is an error at its place (`ct-argument-invalid`, `ct-memory-fault`).

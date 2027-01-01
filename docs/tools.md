@@ -1816,7 +1816,7 @@ another as a value, in `IN` and in `EXISTS`; `count`,
 `trim`, `typeof`, `unicode` and `upper`. Values, their comparison and collation, and the order of rows that are
 grouped are as in SQLite. `sqlite_schema` is a table too.
 
-What it does not have is an error that says so, never another answer: a `SELECT` in `FROM`,
+What it does not have is an error that says so, never another answer:
 `UNION`, `WITH`, windows, `RIGHT` and `FULL JOIN`, `USING`, parameters, views, virtual tables,
 `REGEXP`, functions of dates and of JSON. A blob is `LIKE` nothing; some builds of SQLite take it for
 a text.

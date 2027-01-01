@@ -679,7 +679,8 @@ word _sqd_starless
                             end
                         end
                         q.sources@ n.source@ da_get let s:SqSelectSource in
-                            sb '"' strbuf_append_char s.alias@ strbuf_append "\".\"" strbuf_append n.name@ strbuf_append '"' strbuf_append_char sb!
+                            s.alias@ nip if sb '"' strbuf_append_char s.alias@ strbuf_append "\"." strbuf_append sb! end
+                            sb '"' strbuf_append_char n.name@ strbuf_append '"' strbuf_append_char sb!
                         end
                     end
                 end

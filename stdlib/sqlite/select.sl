@@ -15,10 +15,10 @@
 #
 # What it knows: SELECT [DISTINCT] of expressions, FROM tables with JOIN and
 # LEFT JOIN, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT and OFFSET, and a SELECT
-# inside another as a value, in IN and in EXISTS.  The answers are SQLite's: its
-# types, comparisons, collations and conversions.  What it does not know (a
-# SELECT in FROM, UNION, WITH, windows, dates) is an error that says so, never
-# another answer.
+# inside another as a value, in IN, in EXISTS and as a table in FROM.  The
+# answers are SQLite's: its types, comparisons, collations and conversions.
+# What it does not know (UNION, WITH, windows, dates) is an error that says so,
+# never another answer.
 #
 # sq_select reads the statement, sq_select_step works on the answer until the
 # time given (a monotonic_ns, SQ_SELECT_ALL: as long as it takes) and leaves 1
@@ -252,6 +252,7 @@ struct SqSelectSource
     field slots ptr             # and where its columns are there: numbers
     field used ptr              # a da of the columns that are needed
     field none i64              # 1: the row of NULLs of a LEFT JOIN
+    field inner SqSelect*       # FROM (SELECT ...): its rows are the table's, 0: one of the file
 end
 
 enum SqSelectWay scan rowid index hash rows end
@@ -649,7 +650,12 @@ grammar _SqSelectSql with q:SqSelect
         / (K_CROSS / K_INNER)? K_JOIN { 0 q.left! }
     rule on = K_ON e:expr { q.sources@ da_last let s:SqSelectSource in e s.on! end }
         / K_USING { "USING is not supported: ON a.x = b.x says the same" peg peg_fail }
-    rule table "a table" = "(" { "a SELECT or a join in parentheses is not supported in FROM" peg peg_fail }
+    rule table "a table" = i:inner (K_AS a:label / a:name)? {
+            # (it knows nothing of the other tables in FROM)
+            0 as SqSelect i.outside!
+            q "" a q.left@ __sqs_source let s:SqSelectSource in i s.inner! end
+        }
+        / "(" { "a join in parentheses is not supported in FROM" peg peg_fail }
         / t:name ("." u:name { t "main" streq_ci not if "only tables of the file itself (main) can be read" peg peg_fail end u t! })?
           ("(" { "functions that give tables are not supported" peg peg_fail })?
           (K_AS a:label / a:name)?
@@ -944,7 +950,11 @@ word __sqs_where
                 n.of@ let of:str in of.len 0 == of s.alias@ streq_ci or end if
                     1 tables+!
                     s.table@ sq_column_count for k in
-                        s.table@ k sq_column_at SqColumn.name@ n.name@ streq_ci if 1 found+!  i source!  k col! end
+                        s.table@ k sq_column_at SqColumn.name@ n.name@ streq_ci if
+                            1 found+!  i source!  k col!
+                            # (a SELECT in FROM can have two of the name: the first counts)
+                            break
+                        end
                     end
                 end
             end
@@ -2987,10 +2997,24 @@ word __sqs_about
     end
 end
 
+# The rows of a SELECT in FROM, which is answered when they are asked for first.
+[* | i:SqSelect] -> [* | rows:List(SqSelectRow)]
+word __sqs_filled
+    let i:SqSelect in
+        i.fresh@ not if
+            i __sqs_again
+            i SQ_SELECT_ALL __sqs_run drop
+            1 i.fresh!
+        end
+        i.rows@ as List(SqSelectRow)
+    end
+end
+
 # About how many rows the table has.
 [*, q:SqSelect | source:int] -> [* | n:int]
 word __sqs_rows_of
     let q:SqSelect source in
+        q source __sqs_table SqSelectSource.inner@ let i:SqSelect in i if i __sqs_filled da_len ret end end
         q.db@ q source __sqs_table SqSelectSource.table@ SqTable.name@ sq_rows let c:SqRows in
             defer c sq_rows_free end
             c _SQS_COUNTED __sqs_about
@@ -3039,6 +3063,7 @@ word __sqs_passing
         l.after@ da_len for i in l.after@ i da_get let n:SqSelectNode in n.refs@ me == n.in_range@ not and if conds n da_push conds! end end end
         conds da_len 0 == if 1.0 ret end
         q l.source@ __sqs_table let s:SqSelectSource in
+            s.inner@ if 1.0 ret end
             try
                 q.db@ s.table@ SqTable.name@ sq_rows let c:SqRows in
                     defer 0 s.walk! 1 s.walks+! c sq_rows_free end
@@ -3271,7 +3296,10 @@ word __sqs_plan
                                 end
                             end
                             let worth in
-                                i 0 == if
+                                i 0 == s.inner@ and if
+                                    SqSelectWay.rows l.way!
+                                    count 1 > if q l __sqs_coming coming! end
+                                elif i 0 == if
                                     worth 3 == if SqSelectWay.rowid l.way! elif worth 2 == if SqSelectWay.index l.way! else q l __sqs_limits end
                                     count 1 > if
                                         worth match
@@ -4068,7 +4096,12 @@ end
 word __sqs_drop
     let q:SqSelect in
         q __sqs_clear
-        q.sources@ da_len for i in q i __sqs_table SqSelectSource.used@ let used in used if used da_free end end end
+        q.sources@ da_len for i in
+            q i __sqs_table let s:SqSelectSource in
+                s.used@ if s.used@ da_free end
+                s.inner@ s.table@ and if s.table@ let t:SqTable in t.columns@ da_free t.indexes@ da_free end end
+            end
+        end
         q.inners@ da_len for i in q.inners@ i da_get sq_select_free end
         q.inners@ da_clear drop  q.given@ da_clear drop  q.asks@ da_clear drop
         q.image@ if q.image@ hfree 0 q.image! end
@@ -4142,6 +4175,29 @@ word _sq_select_read
     end
 end
 
+# The table that a SELECT in FROM is: the columns of its answer, without a rowid or an index.
+[*, q:SqSelect | s:SqSelectSource] -> [*]
+word __sqs_inner_table
+    dup SqSelectSource.inner@ let q:SqSelect s:SqSelectSource i:SqSelect in
+        i __sqs_names
+        q.arena@ SqTable.size arena_zalloc as SqTable let t:SqTable in
+            t s.table!  4 da_new s.used!  1 s.walks!
+            q.db@ t.db!  s.alias@ t.name!  -1 t.rowid!  1 t.keyed!  i.width@ t.width!
+            i.width@ da_new as List(SqColumn) t.columns!  1 da_new as List(SqIndex) t.indexes!
+            i.results@ SqSelectNode.list@ 0 let r:SqSelectNode k in
+                while r do
+                    q.arena@ SqColumn.size arena_zalloc as SqColumn let c:SqColumn in
+                        i.names@ k strlist_get c.name!  k c.slot!
+                        r.affinity@ as SqAffinity c.affinity!  r.how@ __sqs_how as SqCollation c.collation!
+                        t.columns@ c da_push t.columns!
+                    end
+                    r.next@ r!  1 k+!
+                end
+            end
+        end
+    end
+end
+
 # Looks up what the names in the statement mean.
 [* | q:SqSelect] -> [*]
 word __sqs_names
@@ -4149,6 +4205,7 @@ word __sqs_names
         q.db@ let db:Sqlite in
             q.sources@ da_len for i in
                 q i __sqs_table let s:SqSelectSource in
+                    s.inner@ if q s __sqs_inner_table continue end
                     db s.name@ _sq_find_table let t:SqTable in
                         t s.table!  4 da_new s.used!  1 s.walks!
                         t.form@ SqForm.view == if t.name@ "%s is a view: only tables can be read" sprintf __sqs_fail end
@@ -4700,41 +4757,71 @@ word __sqs_step_table
     end
 end
 
+# Keeps the row that the loop's table is on.
+[*, q:SqSelect | l:SqSelectLoop] -> [*]
+word __sqs_load_row
+    let q:SqSelect l:SqSelectLoop in
+        q l.source@ __sqs_table let s:SqSelectSource in
+            q.cells@ 0 __sqs_cell SqKind.null SqValue.kind!
+            l.way@ SqSelectWay.hash == if
+                q l.side@ __sqs_v q.z.addr as SqValue __sqs_copy
+                q.z.addr as SqValue let v:SqValue in
+                    l.as@ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply end
+                    v q.cells@ 0 __sqs_cell __sqs_copy
+                end
+            end
+            q.cells@ 0 __sqs_cell SqValue.kind@ SqKind.null != l.way@ SqSelectWay.rows == or if
+                s.used@ da_len for i in
+                    s.used@ i da_get q.cells@ i 1 + __sqs_cell let col to:SqValue in
+                        s.row@ if s.row@ as SqSelectRow __sqs_cells col __sqs_cell to __sqs_copy else s.walk@ col to _sq_get_to end
+                    end
+                end
+                q q.kept@ q.cells@ s.used@ da_len 1 + __sqs_keep let row:SqSelectRow in
+                    l.way@ SqSelectWay.hash == if
+                        l.table@ row __sqs_cells __sqs_table_hash let h in
+                            l.table@ row __sqs_cells h __sqs_table_find let old:SqSelectRow in
+                                old if
+                                    old.tail@ if old.tail@ else old end row SqSelectRow.link!  row old.tail!
+                                else l.table@ row h __sqs_table_add end
+                            end
+                        end
+                    else l.rows@ row da_push l.rows! end
+                end
+            end
+        end
+    end
+end
+
+# Keeps the rows of a SELECT in FROM that its own conditions leave.
+[*, q:SqSelect | l:SqSelectLoop] -> [*]
+word __sqs_load_inner
+    let q:SqSelect l:SqSelectLoop in
+        q l.source@ __sqs_table let s:SqSelectSource in
+            # (until they are kept each column is in the cell of its number)
+            s.slots@ q.arena@ s.table@ sq_column_count 1 + 8 * arena_alloc let slots own in
+                s.table@ sq_column_count for k in own k 8 * + k ! end
+                own s.slots!
+                s.inner@ __sqs_filled foreach let row:SqSelectRow in
+                    row s.row!  1 s.serial+!  1 q.seen+!
+                    q l.loads@ __sqs_hold? if q l __sqs_load_row end
+                end end
+                0 s.row!  slots s.slots!
+            end
+        end
+    end
+end
+
 # Keeps the rows of a further table, those that its own conditions leave.
 [*, q:SqSelect, l:SqSelectLoop | until:int] -> [* | done:bool]
 word __sqs_load
     0 let q:SqSelect l:SqSelectLoop until steps in
         q l.source@ __sqs_table let s:SqSelectSource in
-            l.walk@ 0 == if q l __sqs_open end
             q.kept@ 0 == if 65536 arena_new_heap q.kept! end
+            s.inner@ if q l __sqs_load_inner 1 ret end
+            l.walk@ 0 == if q l __sqs_open end
             while l.walk@ sq_next do
                 1 s.serial+!  1 q.seen+!
-                q l.loads@ __sqs_hold? if
-                    q.cells@ 0 __sqs_cell SqKind.null SqValue.kind!
-                    l.way@ SqSelectWay.hash == if
-                        q l.side@ __sqs_v q.z.addr as SqValue __sqs_copy
-                        q.z.addr as SqValue let v:SqValue in
-                            l.as@ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply end
-                            v q.cells@ 0 __sqs_cell __sqs_copy
-                        end
-                    end
-                    q.cells@ 0 __sqs_cell SqValue.kind@ SqKind.null != l.way@ SqSelectWay.rows == or if
-                        s.used@ da_len for i in
-                            s.walk@ s.used@ i da_get q.cells@ i 1 + __sqs_cell _sq_get_to
-                        end
-                        q q.kept@ q.cells@ s.used@ da_len 1 + __sqs_keep let row:SqSelectRow in
-                            l.way@ SqSelectWay.hash == if
-                                l.table@ row __sqs_cells __sqs_table_hash let h in
-                                    l.table@ row __sqs_cells h __sqs_table_find let old:SqSelectRow in
-                                        old if
-                                            old.tail@ if old.tail@ else old end row SqSelectRow.link!  row old.tail!
-                                        else l.table@ row h __sqs_table_add end
-                                    end
-                                end
-                            else l.rows@ row da_push l.rows! end
-                        end
-                    end
-                end
+                q l.loads@ __sqs_hold? if q l __sqs_load_row end
                 1 steps+!
                 steps 63 band 0 == if until __sqs_late? if 0 ret end end
             end
@@ -4802,7 +4889,7 @@ word __sqs_begin
             q.grouping@ if SqSelectPhase.grouped else SqSelectPhase.sort end q.phase!
             ret
         end
-        q.loaded@ if q.loops@ da_len else 1 end q.loading!
+        q.loaded@ if q.loops@ da_len else 0 end q.loading!
         SqSelectPhase.load q.phase!
     end
 end

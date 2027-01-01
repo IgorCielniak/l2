@@ -1455,7 +1455,7 @@ end
 
 It knows expressions, `JOIN` and `LEFT JOIN`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `DISTINCT` and
 `LIMIT`, and a `SELECT` inside another as a value, in `IN` and in `EXISTS`, which can use the outer
-one's columns. It answers as SQLite does. What it does not know (a `SELECT` in `FROM`, `UNION`, `WITH`)
+one's columns, and as a table: `FROM (SELECT ...) AS s`. It answers as SQLite does. What it does not know (`UNION`, `WITH`)
 is an error, never another answer. A `?` in the statement is the next value of an `SqValues` that
 `sq_select_with` takes: a text of someone else belongs there and not in the statement.
 `sq_select_int`, `sq_select_real` and `sq_select_text` give a value as that type, with 0 or `""` for

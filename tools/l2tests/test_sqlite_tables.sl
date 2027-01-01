@@ -129,6 +129,19 @@ query best(who:str) -> List(Repo)
     SELECT * FROM repos r WHERE owner IN (SELECT id FROM users WHERE name = {who})
         AND stars = (SELECT max(stars) FROM repos WHERE owner = r.owner)
 end
+# (a SELECT in FROM, with a name and without one)
+query busy(least:int) -> List(Busy)
+    SELECT *, 7 AS seven FROM (SELECT u.name AS name, count(*) AS n FROM users u JOIN repos r ON r.owner = u.id GROUP BY u.id) WHERE n >= {least} ORDER BY name
+end
+query busiest -> int
+    SELECT max(c.n) FROM (SELECT count(*) AS n FROM repos GROUP BY owner) AS c
+end
+struct Busy
+    field name str
+    field n int
+    field seven int
+end
+
 query braces -> str
     SELECT '{ {{name} "q" \ -- ''x' FROM users LIMIT 1
 end

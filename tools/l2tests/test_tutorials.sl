@@ -244,12 +244,12 @@ word check-parts
 end
 
 test-each "transcripts"
-    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" )
+    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "mending.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" )
     run-transcripts
 end
 
 test-each "parts"
-    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" ) ( "mux.md" )
+    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "mending.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" ) ( "mux.md" )
     check-parts
 end
 
@@ -277,7 +277,7 @@ test-each "projects"
 end
 
 test-each "exercises"
-    ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
+    ( "getting_started" ) ( "control_flow" ) ( "mending" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
     ( "kinds" ) ( "data" ) ( "files" ) ( "database" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "mux" ) ( "testing" )
     ( "debugging" ) ( "performance" ) ( "build" ) ( "calling_c" ) ( "c_library" ) ( "embedding" )
     ( "macros" ) ( "ct_dsl" ) ( "modifiers_and_plugins" )

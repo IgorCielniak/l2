@@ -17,6 +17,8 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 - [Getting started](tutorials/getting_started.md): build the compiler, learn the stack,
   write words. Begin here, also if you know Forth.
 - [Decisions, loops and `match`](tutorials/control_flow.md)
+- [Mending programs](tutorials/mending.md): small broken programs, first with the compiler's help, then
+  where it says nothing
 - [Strings](tutorials/strings.md)
 - [Memory](tutorials/memory.md): where it comes from, how to give it back, how to find
   what you forgot

@@ -1372,6 +1372,7 @@ end
 
 ## Next steps
 
+- [mending.md](mending.md): small broken programs to mend, and how to find what is wrong.
 - [memory.md](memory.md): where memory comes from, and how to give it back.
 - [errors.md](errors.md): errors on top of the results, and exceptions.
 - [The reference](../reference/control.md) has every control word.

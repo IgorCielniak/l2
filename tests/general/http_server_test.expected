@@ -13,19 +13,20 @@ ok 11 - http server/a head that is too long
 ok 12 - http server/a chunked body that is too long
 ok 13 - http server/slow clients
 ok 14 - http server/the head may take as long as it is allowed to, not a wait at each byte
-ok 15 - http server/a body the handler does not read
-ok 16 - http server/100-continue
-ok 17 - http server/answers without a body
-ok 18 - http server/errors of the handler
-ok 19 - http server/no header can be made of what a client sent
-ok 20 - http server/somewhere else
-ok 21 - http server/an answer in pieces
-ok 22 - http server/files
-ok 23 - http server/a large answer, and a client that leaves in the middle of one
-ok 24 - http server/an answer under way when the server is told to end
-ok 25 - http server/a handler that waits: woken, its time over, its client gone, the server's end
-ok 26 - http server's limits/connections from one address
-ok 27 - http server's limits/requests from one address over time
-ok 28 - http server's limits/when all are taken, one between two requests makes room
-ok 29 - http server's limits/error pages of one's own
-1..29
+ok 15 - http server/a body a byte at a time ends as well, one that is slow and whole does not
+ok 16 - http server/a body the handler does not read
+ok 17 - http server/100-continue
+ok 18 - http server/answers without a body
+ok 19 - http server/errors of the handler
+ok 20 - http server/no header can be made of what a client sent
+ok 21 - http server/somewhere else
+ok 22 - http server/an answer in pieces
+ok 23 - http server/files
+ok 24 - http server/a large answer, and a client that leaves in the middle of one
+ok 25 - http server/an answer under way when the server is told to end
+ok 26 - http server/a handler that waits: woken, its time over, its client gone, the server's end
+ok 27 - http server's limits/connections from one address
+ok 28 - http server's limits/requests from one address over time
+ok 29 - http server's limits/when all are taken, one between two requests makes room
+ok 30 - http server's limits/error pages of one's own
+1..30

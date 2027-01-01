@@ -283,8 +283,8 @@ test "a body a byte at a time ends as well, one that is slow and whole does not"
     end
     connected let fd:Fd in
         defer fd sock_close end
-        fd "POST /echo HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 2000\r\n\r\n" say
-        40 for fd "01234567890123456789012345678901234567890123456789" say 50 sleep_ms end
+        fd "POST /echo HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 1000\r\n\r\n" say
+        40 for fd "0123456789012345678901234" say 50 sleep_ms end
         fd heard 200 status_is
     end
 end

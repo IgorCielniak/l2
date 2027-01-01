@@ -294,6 +294,8 @@ end
 word sf-pointee-known?
     let a n f:File in
         while n 0 > and-if a n + 1 - u8@ '*' == end do -1 n+! end
+        # (`char*`: a C string, which a debugger shows as one)
+        a n "char" s= if 1 ret end
         tok @ tok-len @ let t tn in
             tok a ! tok-len n !
             field-width let size acc ok in

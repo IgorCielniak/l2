@@ -325,6 +325,25 @@ word same-anew
     end
 end
 
+test "a SELECT in FROM: its columns go into a struct, its number is one"
+    "inner.db" fresh let db:Sqlite in
+        defer db sq_close end
+        db tables_ready
+        arena-scope
+            db "Bob" user users.add db "Ann" user users.add db "Eve" user users.add let bob ann eve in
+                db bob "l2" repo repos.add drop  db bob "x" repo repos.add drop  db ann "y" repo repos.add drop
+                db 1 busy let l:List(Busy) in
+                    l da_len 2 assert=
+                    l 0 da_get let b:Busy in b.name@ "Ann" assert-str=  b.n@ 1 assert=  b.seven@ 7 assert= end
+                    l 1 da_get let b:Busy in b.name@ "Bob" assert-str=  b.n@ 2 assert=  b.seven@ 7 assert= end
+                end
+                db 2 busy da_len 1 assert=  db 3 busy da_len 0 assert=
+                db busiest 2 assert=
+            end
+        end
+    end
+end
+
 test "a query that is asked again"
     "again.db" fresh let db:Sqlite in
         defer db sq_close end

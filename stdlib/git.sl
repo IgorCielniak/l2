@@ -29,6 +29,9 @@
 # What a word leaves is the caller's, and freed with the word its comment names; it may be
 # freed after git_close too.  A Git and what it gave are for one thread at a time.
 #
+# A long history takes seconds: g.pause! sets a word that is called now and then meanwhile, which
+# lets others run or says that it has been long enough.
+#
 # A file that is damaged, or was made to do harm, ends in an error.  As with git, an object
 # that is whole but is not the one its id says is not noticed (that would need its SHA-1).
 # The packs are mapped: a program that reads repositories others may cut short while it does
@@ -61,6 +64,7 @@ const GIT_AMBIGUOUS -1205       # more than one object's id starts so
 const GIT_DAMAGED -1206         # a file does not hold together
 const GIT_WRONG_KIND -1207      # an object of another kind than was asked for
 const GIT_TOO_LARGE -1208       # an object of more than g.most bytes, or more trees than it is sensible to read
+const GIT_STOPPED -1209         # g.pause said so
 
 # The error in words, those of errno.sl too.
 [* | err:Err] -> [* | text:str]
@@ -74,6 +78,7 @@ word git_error
         [GIT_DAMAGED] => drop "a damaged git repository"
         [GIT_WRONG_KIND] => drop "a git object of another kind"
         [GIT_TOO_LARGE] => drop "too large to be read from a git repository"
+        [GIT_STOPPED] => drop "reading the git repository was stopped"
         [_] => strerror
     end
 end
@@ -147,6 +152,9 @@ struct Git
     field dir str               # the repository's folder; a work tree's own, when there are several
     field common str            # the folder with the objects and the branches
     field most int              # an object of more bytes is not read (GIT_TOO_LARGE)
+    field pause ptr(arg:int -> stop:bool) # called after every 64 commits or folders of a long walk, 0: none
+    field pause_arg int         # what it is given
+    field steps_ int
     field stores_ __GitStore*
     field packs_ __GitPack*
     field loaded_ int
@@ -1782,6 +1790,18 @@ struct GitTag
     field object_ GitObject*
 end
 
+# One step of a walk.
+[* | g:Git] -> [* | err:Err]
+word __g_step
+    let g:Git in
+        1 g.steps_+!
+        g.pause@ let pause in
+            pause if g.steps_@ 63 band 0 == if g.pause_arg@ pause call if GIT_STOPPED fail-ret end end end
+        end
+        0 as Err
+    end
+end
+
 # The id behind the key at the start of a line put in out: where the next line is, 0 when it is
 # another line.
 [*, p:ptr, e:ptr, key:str | out:ptr] -> [* | next:ptr|0]
@@ -2529,6 +2549,7 @@ word __w_next
     let w:GitWalk in
         begin
             w.heap_len_@ 0 == if 0 as __GitNode 0 ret end
+            w.git_@ __g_step ?ret
             w __w_pop let n:__GitNode in
                 1 -1 let changed only in
                     w.parts_@ strlist_len if
@@ -2669,6 +2690,7 @@ word git_last_commits
                             left halloc dup n.set! left 1 memset
                             w n __w_push
                             while left 0 > w.heap_len_@ 0 > and do
+                                g __g_step ?ret
                                 w __w_pop let c:__GitNode in
                                     # (a parent that is newer than its child comes more than once; no
                                     # history has that often)
@@ -2754,6 +2776,7 @@ word __d_open
         id 0 == if 0 as GitObject 0 ret end
         1 c.trees_+!
         c.trees_@ __G_TREES > if GIT_TOO_LARGE fail-ret end
+        c.git_@ __g_step ?ret
         c.git_@ id as GitId git_object ?ret let o:GitObject in
             o.kind@ GitKind.tree != if o git_object_free GIT_DAMAGED fail-ret end
             it o __g_scan

@@ -646,6 +646,30 @@ test "a large file: its size without its bytes, and a limit"
     end
 end
 
+global g_pauses
+
+# The word in g.pause: it ends the walk at the time-th call.
+[* | time:int] -> [* | stop:bool]
+word pausing g_pauses 1 +! g_pauses @ == end
+
+test "a long walk pauses, and is stopped"
+    "git init -q -b main r; cd r; echo 1 > a; save 0; tree=$(git rev-parse 'HEAD^{tree}'); at=$(git rev-parse HEAD); for i in $(seq 200); do at=$(git commit-tree $tree -p $at -m $i); done; git reset -q $at" shell
+    "r" opened let g:Git in
+        &pausing g.pause!
+        g "HEAD" git_find fine let id in
+            g id "a" 10 git_log fine let ids in ids da_len 1 assert= ids da_free end
+            g_pauses @ 3 assert=
+            g id "" git_last_commits fine let ids in ids 0 da_get as GitId git_id_text "" assert-str!= ids da_free end
+            g_pauses @ 6 assert=
+            8 g.pause_arg!
+            g id "a" 10 git_log nip as int GIT_STOPPED assert=
+            10 g.pause_arg!
+            g id "" git_last_commits nip as int GIT_STOPPED assert=
+        end
+        g git_close
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  What is refused
 # ---------------------------------------------------------------------------

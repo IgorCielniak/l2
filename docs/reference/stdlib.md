@@ -2927,6 +2927,10 @@ the same there, if there is one. Renames are not followed.
 `g.most!` sets how large an object may be to be read (512 MB at first): a few bytes can stand for very
 many.
 
+A walk through a long history, or what two large trees have different, can take seconds. The word that
+`g.pause!` sets is called after every 64 commits or folders, with `g.pause_arg@`: a server lets its other
+tasks run there, and with 1 the walk ends with `GIT_STOPPED`.
+
 | Error | |
 |---|---|
 | `GIT_NO_REPOSITORY` | there is none |
@@ -2935,6 +2939,7 @@ many.
 | `GIT_AMBIGUOUS` | several ids begin so |
 | `GIT_WRONG_KIND` | another kind of object: a folder where a file was asked for |
 | `GIT_TOO_LARGE` | over `g.most`, or a difference of more than ten million folders |
+| `GIT_STOPPED` | the word in `g.pause` said so |
 | `GIT_DAMAGED` | a file that does not hold together |
 
 `git_error` words them, and those of the system. A damaged file, also one made to do harm, gives an

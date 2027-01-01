@@ -177,7 +177,7 @@ word discount let price in price 100 > if price 10 - else price end end end
 # docs:skip-check (needs libl2)
 import stdlib.sl
 import eval.sl
-import lang/foreach.sl
+import arr.sl
 
 [* | price:int] -> [* | tax:int]
 preserve word tax let price in price 3 * 100 / end end
@@ -188,8 +188,9 @@ word main
 
     "discount dup tax +" compile-word let final in    # compiled once
         final 0 == if 1 ret end
-        [ 50 200 1000 ] let prices:List(int) in
+        [ 50 200 1000 ] let prices:Arr(int) in
             prices foreach final call puti cr end
+            prices arr_free
         end
     end
     0

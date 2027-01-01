@@ -68,11 +68,12 @@ compile-only
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
-# SET.run [* | name:str] -> [* | found:bool]: runs the command do-NAME.
+# SET.run: runs the command do-NAME, and tells whether there is one.
 [*, set:any | names:any] -> [*]
 word emit-run
     let set names in
-        `word $( set token-lexeme ).run let name:str in` emit
+        `[* | name:str] -> [* | found:bool]
+         word $( set token-lexeme ).run let name:str in` emit
         names list-length for i in
             names i list-get let name in
                 `name $( name set text-literal ) streq if do-$( name ) 1 ret end` emit
@@ -83,11 +84,12 @@ word emit-run
 end
 compile-only
 
-# SET.help [*] -> [*]: prints a line for each command.
+# SET.help: prints a line for each command.
 [*, set:any, names:any | helps:any] -> [*]
 word emit-help
     let set names helps in
-        `word $( set token-lexeme ).help` emit
+        `[*] -> [*]
+         word $( set token-lexeme ).help` emit
         names list-length for i in
             "  " names i list-get string-append ": " string-append
             helps i list-get string-append let line in

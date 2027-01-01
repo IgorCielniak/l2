@@ -32,6 +32,7 @@ the source as it likes. What it has read is gone, and what it emits comes next.
 import stdlib.sl
 
 # check EXPR ... => EXPECTED
+[*] -> [*]
 word check
     list-new let expr in
         begin
@@ -64,7 +65,7 @@ end
 ```output
 ok
 ok
-wrong in line 28
+wrong in line 29
 ```
 
 The four steps are the same in every such word: read, check, build, emit. `list>syntax`
@@ -83,6 +84,7 @@ the program gets the two numbers. The first one is read.
 import stdlib.sl
 
 # ratio A : B: the two numbers
+[*] -> [*]
 word ratio
   ct-parser-consume let a in
     # read the colon and the second number here
@@ -120,6 +122,7 @@ end
 import stdlib.sl
 
 # ratio A : B: the two numbers
+[*] -> [*]
 word ratio
   ct-parser-consume let a in
     ct-parser-consume drop
@@ -131,7 +134,8 @@ end
 immediate compile-only
 ```
 
-Worth keeping: what your word has read is gone from the program, and what it emits stands in its place.
+Worth keeping: what your word has read is gone from the program, and what it emits stands in its
+place.
 
 </details>
 
@@ -146,6 +150,7 @@ Worth keeping: what your word has read is gone from the program, and what it emi
 import stdlib.sl
 
 # total N ... end: the sum of the numbers
+[*] -> [*]
 word total
   `0` emit
   begin
@@ -192,6 +197,7 @@ end
 import stdlib.sl
 
 # total N ... end: the sum of the numbers
+[*] -> [*]
 word total
   `0` emit
   begin
@@ -205,8 +211,8 @@ end
 immediate compile-only
 ```
 
-Worth keeping: read, check, build, emit. And always ask `ct-parser-eof?`, or a forgotten `end` reads the
-whole file.
+Worth keeping: read, check, build, emit. And always ask `ct-parser-eof?`, or a forgotten `end`
+reads the whole file.
 
 </details>
 
@@ -329,7 +335,8 @@ end
 immediate compile-only
 ```
 
-Worth keeping: a token knows its line and its column. That is enough for a language where lines matter.
+Worth keeping: a token knows its line and its column. That is enough for a language where lines
+matter.
 
 </details>
 
@@ -382,7 +389,7 @@ l2s twice.sl --no-artifact 2>&1 | grep -A 4 '^error' | grep -v -e '-->'
 ```text
 error[ct-parser-error-raised]: commands: this command is there twice
       |
-  128 |     up    : start again at 0
+  130 |     up    : start again at 0
       |     ^^
 ```
 
@@ -399,11 +406,12 @@ them together have to be L2:
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
-# SET.run [* | name:str] -> [* | found:bool]: runs the command do-NAME.
+# SET.run: runs the command do-NAME, and tells whether there is one.
 [*, set:any | names:any] -> [*]
 word emit-run
     let set names in
-        `word $( set token-lexeme ).run let name:str in` emit
+        `[* | name:str] -> [* | found:bool]
+         word $( set token-lexeme ).run let name:str in` emit
         names list-length for i in
             names i list-get let name in
                 `name $( name set text-literal ) streq if do-$( name ) 1 ret end` emit
@@ -455,6 +463,7 @@ end
 compile-only
 
 # rooms NAME ... end
+[*] -> [*]
 word rooms
   names-to-end let names in
     names list-length for i in
@@ -509,6 +518,7 @@ end
 compile-only
 
 # rooms NAME ... end
+[*] -> [*]
 word rooms
   names-to-end let names in
     names list-length for i in
@@ -522,8 +532,8 @@ end
 immediate compile-only
 ```
 
-Worth keeping: read everything first, then write the definitions. Then the code you emit can depend on
-all of it.
+Worth keeping: read everything first, then write the definitions. Then the code you emit can
+depend on all of it.
 
 </details>
 
@@ -738,6 +748,7 @@ The first:
 ```l2
 import stdlib.sl
 
+[*] -> [*]
 word times
     ct-parser-consume token-lexeme try-string>int let n ok in
         ok not if "times: write a number" ct-parser-error end

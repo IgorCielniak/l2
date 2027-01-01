@@ -26,7 +26,7 @@ global stock
 
 # Takes n pieces out of the stock, or all there are.  How many it took.
 [* | n:int] -> [* | taken:int]
-word take stock @ min dup stock @ swap - stock! end
+word take stock@ min dup stock@ swap - stock! end
 must-use
 
 word main
@@ -81,7 +81,7 @@ global stock
 
 # Takes n pieces out of the stock, or all there are.  How many it took.
 [* | n:int] -> [* | taken:int]
-word take stock @ min dup stock @ swap - stock! end
+word take stock@ min dup stock@ swap - stock! end
 must-use
 
 [* | n:int] -> [*]
@@ -127,7 +127,7 @@ global stock
 
 # Takes n pieces out of the stock, or all there are.  How many it took.
 [* | n:int] -> [* | taken:int]
-word take stock @ min dup stock @ swap - stock! end
+word take stock@ min dup stock@ swap - stock! end
 must-use
 
 [* | n:int] -> [*]
@@ -141,8 +141,8 @@ word sent
 end
 ```
 
-Worth keeping: mark a word with `must-use` when a caller who drops its result has made a mistake. The
-compiler then remembers it for you.
+Worth keeping: mark a word with `must-use` when a caller who drops its result has made a
+mistake. The compiler then remembers it for you.
 
 </details>
 
@@ -156,7 +156,7 @@ An `int` has 64 bits. A sum or a product that does not fit loses its high bits, 
 ```l2
 import stdlib.sl
 
-[*, addr:ptr | len:int] -> [* | hash:int]
+[* | s:str] -> [* | hash:int]
 word fnv1a
   let s:str in
     0xcbf29ce484222325
@@ -326,16 +326,16 @@ inline word digit dup 10 < if '0' + else 10 - 'a' + end end
 ```
 
 Use it for a very small word in a hot loop, and measure. l2s puts small words in place by itself
-at every level but `-O0`, so it is seldom needed: see [performance.md](performance.md). An inline word cannot
-call itself. The opposite is `noinline`.
+at every level but `-O0`, so it is seldom needed: see [performance.md](performance.md). An
+inline word cannot call itself. The opposite is `noinline`.
 
 ## never: a promise about what is called
 
-A word that plays sound must be ready in time, each time. So it may not take memory, and it may not
-wait for the system. The next person who works on it does not know that. `lang/never.sl` turns the rule
-into a modifier. `no-alloc` promises that the word takes no memory, `never syscall` that it makes no
-system call, and `never NAME` that it does not call that word. All of this counts for the words it
-calls too, and for those that they call:
+A word that plays sound must be ready in time, each time. So it may not take memory, and it may
+not wait for the system. The next person who works on it does not know that. `lang/never.sl`
+turns the rule into a modifier. `no-alloc` promises that the word takes no memory,
+`never syscall` that it makes no system call, and `never NAME` that it does not call that word.
+All of this counts for the words it calls too, and for those that they call:
 
 <!-- file: play.sl -->
 
@@ -365,10 +365,10 @@ l2s play.sl -o play 2>&1 | grep '^error' | sed 's/ (called.*//'
 error[promise-broken]: 'play' is no-alloc, but takes memory: play -> tell -> str_cat -> halloc
 ```
 
-The message shows the way from the word to the call. The compiler checks this in the source, so a promise
-costs nothing in the program. Some calls it cannot follow, such as one of a C function. For those you give your
-own word: `trust labs no-alloc`. [The reference](../reference/modifiers.md#promises-langneversl) has the
-rules.
+The message shows the way from the word to the call. The compiler checks this in the source, so
+a promise costs nothing in the program. Some calls it cannot follow, such as one of a C
+function. For those you give your own word: `trust labs no-alloc`.
+[The reference](../reference/modifiers.md#promises-langneversl) has the rules.
 
 ### Try it: keep the promise
 
@@ -426,8 +426,8 @@ word stars
 end no-alloc
 ```
 
-Worth keeping: a word that gets its buffer from the caller needs no memory of its own, and can promise
-it.
+Worth keeping: a word that gets its buffer from the caller needs no memory of its own, and can
+promise it.
 
 </details>
 
@@ -457,17 +457,18 @@ l2s report.sl -o report 2>&1 | grep '^error' | sed 's/, but.*//'
 error[max-stack-broken]: 'report' promises max-stack 64
 ```
 
-The message goes on with what it can take, and with the way that goes deepest: `report 16 -> puti 64`.
-With `max-stack 256` the program compiles, and stays
-as it was: this promise costs nothing either. `l2 stack-depth report.sl` prints the numbers for a
-whole program. A word that calls itself needs your word for how often:
-`trust fib max-nested 25`. [The reference](../reference/modifiers.md#promises-about-the-stacks-langmax_stacksl)
-has the rules, and a thread whose stack is just as large as it must be.
+The message goes on with what it can take, and with the way that goes deepest:
+`report 16 -> puti 64`. With `max-stack 256` the program compiles, and stays as it was: this
+promise costs nothing either. `l2 stack-depth report.sl` prints the numbers for a whole program.
+A word that calls itself needs your word for how often: `trust fib max-nested 25`.
+[The reference](../reference/modifiers.md#promises-about-the-stacks-langmax_stacksl) has the
+rules, and a thread whose stack is just as large as it must be.
 
 ## hook: a word that can be exchanged
 
-A library wants to say something, but the program decides where it goes: to the terminal, to a file, or nowhere.
-With `lang/hook.sl` the library's word is a *hook*, and `is` gives it another meaning while the program runs:
+A library wants to say something, but the program decides where it goes: to the terminal, to a
+file, or nowhere. With `lang/hook.sl` the library's word is a *hook*, and `is` gives it another
+meaning while the program runs:
 
 <!-- file: report.sl -->
 
@@ -506,9 +507,9 @@ half done
 ```
 
 `hook NAME` takes the effect above it. `&puts` is what it does at first. `is` refuses a word
-with another number of cells. `report.handler@` leaves what it does now, so that you can put it back. A call costs one jump
-more than that of an ordinary word. A test can put a word of its own in the place of one that uses the
-network.
+with another number of cells. `report.handler@` leaves what it does now, so that you can put it
+back. A call costs one jump more than that of an ordinary word. A test can put a word of its own
+in the place of one that uses the network.
 
 ### Try it: nobody sends anything
 
@@ -541,7 +542,7 @@ global seen
 [* | name:str] -> [*]
 word count 2drop 1 seen+! end
 
-[*] -> [* | names:ptr]
+[*] -> [* | own names:List(str)]
 word names "Ann,Bo,Cy" ',' split_char end
 
 test "at first it prints"
@@ -551,7 +552,7 @@ end
 test "with another handler nothing is sent"
   &count is send
   "" assert-stdout ( names dup remind strlist_free )
-  seen @ 3 assert=
+  seen@ 3 assert=
 end
 ```
 
@@ -587,8 +588,8 @@ Worth keeping: a hook is the place where a program, or a test, may put a word of
 
 ## Ready-made modifiers
 
-`lang/modifiers.sl` has some more. `traced` prints when a word starts and when it is left, `timed` how
-long it took:
+`lang/modifiers.sl` has some more. `traced` prints when a word starts and when it is left,
+`timed` how long it took:
 
 <!-- file: traced.sl -->
 
@@ -656,13 +657,13 @@ end
 compile-only
 compile-time modifiers
 
-[*, a:any | b:any] -> [*]
+[*, a:int | b:int] -> [*]
 word print-sum + puti end line-after
 
-[*, w:any | h:any] -> [* | n:int]
+[*, w:int | h:int] -> [* | n:int]
 word area * end short
 
-[*, w:any, h:any | d:any] -> [* | n:int]
+[*, w:int, h:int | d:int] -> [* | n:int]
 word volume let w h d in w 0 > h 0 > and d 0 > and if w h * d * else 0 end end end short
 
 word main 1 2 print-sum 3 4 area puti cr 0 end
@@ -750,7 +751,8 @@ compile-only
 compile-time modifiers
 ```
 
-Worth keeping: what many words do before and after their work belongs in a modifier, not in the words.
+Worth keeping: what many words do before and after their work belongs in a modifier, not in the
+words.
 
 </details>
 
@@ -761,10 +763,13 @@ It would be nice to write the label next to the word, and nothing else:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
+# How many lines were read.
 [*] -> [* | n:int]
-word names-read names @ end stat "names"
+word names-read names@ end stat "names"
+
+# How many IDs were taken already.
 [*] -> [* | n:int]
-word ids-taken clashes @ end stat "clashes"
+word ids-taken clashes@ end stat "clashes"
 ```
 
 `stat` is a modifier of the program. `ct-modifier-define` makes one from four things: its name,
@@ -776,7 +781,6 @@ of what it may stand on:
 # stat LABEL: the word's number is a line of print-stats.
 [* | h:any] -> [*]
 word stat-h "stat" ct-parser-consume token-lexeme ct-def-tag end
-compile-only
 ```
 
 The handler gets the definition as a *handle*. It reads its argument from the source with
@@ -803,8 +807,6 @@ word gen-print-stats
     source "end" string-append ct-def-register-source drop
   end
 end
-compile-only
-compile-time gen-print-stats
 ```
 
 For our two words the text is this:
@@ -843,23 +845,22 @@ clashes: 0
 A modifier changes one word. A *plugin* sees the whole program, and the program's source does not
 change for it. A *lint* is a plugin that gives warnings.
 
-The project's rule is: every word has an effect. The lint is a file in
+The project's rule is: a comment above each word says what it does. The lint is a file in
 `plugins/lint/`, and its name is the file's name:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/plugins/lint/documented.sl)
-# A warning at each word without an effect; main needs none, and what a macro
+# A warning at each word without a comment; main needs none, and what a macro
 # made has no line of its own.
 [* | defs:any] -> [*]
 word check
   let defs in
     defs list-length for i in
-      defs i list-get
-      let h in
+      defs i list-get let h in
         h ct-def-name "main" string-equal? if continue end
         h ct-def-made-by nil? not if continue end
-        h ct-def-effect swap drop nil? if
-          "documented" "'" h ct-def-name string-append "' has no effect" string-append h ct-lint-warn
+        h ct-def-name ct-def-doc nil? if
+          "documented" "no comment says what '" h ct-def-name string-append "' does" string-append h ct-lint-warn
         end
       end
     end
@@ -870,33 +871,28 @@ end compile-only
 word plugin-init "documented" "check" ct-lint-define end compile-only
 ```
 
-The compiler runs `plugin-init` when it loads the file. `ct-lint-define` names the word to
-call when the program is compiled. That word gets a list with the handles of the program's own
-definitions, not the library's, and asks each for its effect. `ct-lint-warn` takes the lint's
-name, the text, and a place: here the definition itself.
+The compiler runs `plugin-init` when it loads the file. `ct-lint-define` names the word to call
+when the program is compiled. That word gets a list with the handles of the program's own
+definitions, not the library's, and asks each for its comment (`ct-def-doc`). `ct-lint-warn`
+takes the lint's name, the text, and a place: here the definition itself.
 
 `-W NAME` turns a lint on. The compiler finds the file in the working directory's `plugins/lint/`:
 
 ```bash
 cp -r examples/tutorials/shortid project
 cd project
-echo 'word twice dup + end' >> shortid.sl
+printf '[* | n:int] -> [* | r:int]\nword twice dup + end\n' >> shortid.sl
 l2s -W documented shortid.sl -o shortid
 ```
 
 ```text
-warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:127:1
+warning[warning-documented]: no comment says what 'twice' does
+  --> /home/you/project/shortid.sl:132:1
       |
-  127 | word twice dup + end
-      | ^^^^
-warning[warning-documented]: 'twice' has no effect
-  --> /home/you/project/shortid.sl:127:1
-      |
-  127 | word twice dup + end
+  132 | word twice dup + end
       | ^^^^
 
-2 warning(s) emitted
+1 warning(s) emitted
 [info] built shortid
 ```
 
@@ -910,21 +906,18 @@ A plugin can also add to the program. This one gives it a word `version`:
 word plugin-init
   ct-plugin-arg dup nil? if drop "unknown" end
   let text in
-    "[*] -> [*, addr:ptr | len:int]\nword version \"" text string-append "\" end" string-append
+    "[*] -> [* | s:str]\nword version \"" text string-append "\" end" string-append
     ct-def-register-source drop
   end
 end compile-only
 ```
 
 `-p NAME=ARG` loads `plugins/NAME.sl`, and `ct-plugin-arg` is the ARG. The program must compile
-without the plugin too, so it has a `version` of its own. `priority -1` makes it the weaker one: when
-there is another, that one is taken:
+without the plugin too, so it has a `version` of its own. `priority -1` makes it the weaker one:
+when there is another, that one is taken:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-# The build's (build.sl gives it with the plugin stamp), else this one.
-[*] -> [*, addr:ptr | len:int]
-priority -1
 word version "development" end
 ```
 
@@ -937,22 +930,8 @@ l2s -p stamp=1.2 shortid.sl -o release
 ```
 
 ```text
-warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:127:1
-      |
-  127 | word twice dup + end
-      | ^^^^
-
-1 warning(s) emitted
 [info] built mine
 development
-warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:127:1
-      |
-  127 | word twice dup + end
-      | ^^^^
-
-1 warning(s) emitted
 [info] built release
 1.2
 ```
@@ -969,7 +948,7 @@ Nobody types these options each time. `build.sl` does it, and every build has th
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/build.sl)
 # The compilation: every lint l2s has, the project's own, and no warning.
-[*] -> [* | c:ptr]
+[*] -> [* | own c:ptr]
 word shortid
   compilation-new
   "shortid.sl" compilation-add-file
@@ -977,19 +956,21 @@ word shortid
 end
 
 # "stamp=VERSION", from the command line.
-[*] -> [*, addr:ptr | len:int]
+[*] -> [* | own s:str]
 word stamp
   "VERSION" build-option not if 2drop "development" end
   let version:str in "stamp=" version str_cat end
 end
 ```
 
-`stamp compilation-plugin` in `main` hands the plugin on. `--Werror` makes a warning an error, so the word without a
-comment stops the build:
+`stamp compilation-plugin` in `main` hands the plugin on. `--Werror` makes a warning an error,
+so the word without a comment stops the build. So does a word that nobody uses, which `-W all`
+finds:
 
 ```bash
 cd project
 l2 build || echo "status $?"
+sed -i '/^word twice/d' shortid.sl
 sed -i '$d' shortid.sl
 l2 build . -- VERSION=1.2
 build/shortid --version
@@ -997,12 +978,10 @@ build/shortid --version
 
 ```text
 [build] all
-error[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:127:1
 error[warning-unused]: 'twice' is never used
-  --> /home/you/project/shortid.sl:127:1
-error[warning-documented]: 'twice' has no effect
-  --> /home/you/project/shortid.sl:127:1
+  --> /home/you/project/shortid.sl:132:1
+error[warning-documented]: no comment says what 'twice' does
+  --> /home/you/project/shortid.sl:132:1
 build: build/shortid failed (status 1)
 status 1
 [build] all
@@ -1016,6 +995,8 @@ status 1
 - What a word does is decided while the program runs: a hook.
 - The same thing happens around, or for, many words: a modifier of your own.
 - A rule for the whole program, or something the source should not know about: a plugin.
+- A word works out at each start what is always the same: `prepared`, which puts the finished
+  memory into the program ([performance.md](performance.md#work-that-is-done-before-the-start)).
 - Options, files and steps: the build script.
 
 A plugin runs in the compiler, with your rights. Load only what you would run.
@@ -1063,7 +1044,7 @@ import lang/modifiers.sl
 [* | n:int] -> [*]
 word show puti cr end
 
-[*, a:any | b:any] -> [*]
+[*, a:int | b:int] -> [*]
 word show-sum + show end leaf
 
 word main 1 2 show-sum 0 end

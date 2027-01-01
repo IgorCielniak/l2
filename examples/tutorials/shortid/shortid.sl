@@ -19,27 +19,30 @@ import errno.sl
 import lang/gvars.sl
 
 # The build's (build.sl gives it with the plugin stamp), else this one.
-[*] -> [*, addr:ptr | len:int]
+[*] -> [* | s:str]
 priority -1
 word version "development" end
 
-global names            # how many lines were read
-global clashes          # how many IDs were taken
+global names
+global clashes
 
 # stat LABEL: the word's number is a line of print-stats.
 [* | h:any] -> [*]
 word stat-h "stat" ct-parser-consume token-lexeme ct-def-tag end
 compile-only
 
+# Makes stat a modifier that stands after the word.
 [*] -> [*]
 word modifiers "stat" "stat-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time modifiers
 
+# base multiplied by itself, n times.
 [*, base:int | n:int] -> [* | r:int]
 word power let base n in 1 n for base * end end end pure
 
-[*, addr:ptr | len:int] -> [* | hash:int]
+# The FNV-1a hash of the text.
+[* | s:str] -> [* | hash:int]
 word fnv1a
   let s:str in
     0xcbf29ce484222325
@@ -52,6 +55,7 @@ wrapping
 [* | d:int] -> [* | char:int]
 inline word digit dup 10 < if '0' + else 10 - 'a' + end end
 
+# A number that six digits can write.
 [* | hash:int] -> [* | n:int]
 word short-id 36 6 power u% end
 
@@ -69,10 +73,13 @@ word add-id
   end
 end
 
+# How many lines were read.
 [*] -> [* | n:int]
-word names-read names @ end stat "names"
+word names-read names@ end stat "names"
+
+# How many IDs were taken already.
 [*] -> [* | n:int]
-word ids-taken clashes @ end stat "clashes"
+word ids-taken clashes@ end stat "clashes"
 
 # Defines print-stats: a line on stderr for each word marked with stat.
 [*] -> [*]
@@ -93,9 +100,9 @@ compile-only
 compile-time gen-print-stats
 
 # "ID NAME" and a newline; seen has the hash each ID was given for.
-[*, sb:ptr, seen:ptr, addr:ptr | len:int] -> [* | sb:ptr]
+[*, sb:ptr, seen:Map(int int) | name:str] -> [* | sb:ptr]
 word add-line
-  let sb seen name:str in
+  let sb seen:Map(int int) name:str in
     name fnv1a dup short-id let hash n in
       seen n hm_find if hash != if 1 clashes+! end else drop end
       seen n hash hm_set drop
@@ -108,11 +115,8 @@ end
 word main
   argc 1 > if 1 arg "--version" streq if version puts 0 ret end end
   0 as Fd 4096 br_new 1024 strbuf_new 1024 hm_new
-  let reader sb seen in
-    while reader br_line do
-      let line:str in sb seen line add-line sb! end
-    end
-    2drop
+  let reader sb seen:Map(int int) in
+    reader foreach let line:str in sb seen line add-line sb! end end
     argc 1 > if
       1 arg sb strbuf_str file_write
       dup if strerror "shortid: %s\n" eprintf 2 ret end drop
@@ -122,5 +126,5 @@ word main
     seen hm_free sb strbuf_free reader br_free
   end
   print-stats
-  clashes @ 0 !=
+  clashes@ 0 !=
 end

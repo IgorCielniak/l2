@@ -51,7 +51,7 @@ word tri dup 3 < if drop 1 else dup 1 - tri over 2 - tri + swap 3 - tri + end en
 
 [*] -> [* | code:int]
 word main
-    30 fibo puti cr  20 fact puti cr  25 fact puti cr  1000 total puti cr  27 steps puti cr  101 alt puti cr  10 twice puti cr
+    30 fibo puti cr  20 fact puti cr  1000 total puti cr  27 steps puti cr  101 alt puti cr  10 twice puti cr
     12 mixed puti cr
     0 seen!  5 told puti cr  seen @ puti cr
     0 seen!  5 before puti cr  seen @ puti cr

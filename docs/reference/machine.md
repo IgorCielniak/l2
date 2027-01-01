@@ -53,8 +53,7 @@ is in words marked `wrapping`. The line is that of the source: a macro's call, a
 inline word's own body. Not checked: compile-time code, `:asm` words, the unsigned and
 floating-point words, `for`'s counter. The option goes with every `-O` level,
 `--debug`, `--ct-run-main` and `--leak-check`; sums of constants are then done at run
-time, and each operation takes a few instructions more. Without it the code is the
-same as ever.
+time, and each operation takes a few instructions more.
 
 A program that wants to handle an overflow installs its handler with
 `signal_handle_fault` of `fault.sl`, which runs it on stacks with room (`stack_guard`
@@ -71,10 +70,11 @@ needs it); `fault_stack` names the stack that overflowed. `tui/tui.sl` does both
 | `.bss` | the stacks, `{ ... }` lists, the main thread's block `tls` points at |
 | anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
 
-`alloc` (`[* | size:int] -> [* | addr:ptr]`) maps `size` zeroed bytes with `mmap`;
-`free` (`[*, addr:ptr | size:int] -> [*]`) unmaps them, so it needs the size that was
-allocated. `realloc` (`[*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]`) copies into
-a new mapping and frees the old one. When no memory can be had `alloc`, `realloc`,
+`alloc` (`[* | size:int] -> [* | own addr:ptr]`) maps `size` zeroed bytes with `mmap`;
+`free` (`[*, own addr:ptr | size:int] -> [*]`) unmaps them, so it needs the size that was
+allocated. `realloc` (`[*, own addr:ptr, old_len:int | new_len:int] -> [* | own new_addr:ptr]`)
+copies into a new mapping and frees the old one. Each takes whole pages of 4 KB: for many small
+blocks use the heap, `halloc` and `hfree` of `hma.sl` ([allocators](stdlib.md)). When no memory can be had `alloc`, `realloc`,
 `halloc` and `hrealloc` call `oom_handler` (a word pointer set with `&word oom_handler!`)
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
 exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` leave 0
@@ -96,7 +96,7 @@ they do nothing, and without them the code is unchanged. See
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the
-address. Free it with `dup @ 1 + 8 * free`. `{ 1 2 3 }` has the same layout in a
+address. Free it with `arr_free` of `arr.sl`, which is `dup @ 1 + 8 * free`. `{ 1 2 3 }` has the same layout in a
 block of `.bss` of its own; it holds integer and character literals only, and the
 code stores them into the block each time it runs. `{ 1 2 }:5` has 5 cells (the
 missing ones 0) and `{}:5` five zeros.

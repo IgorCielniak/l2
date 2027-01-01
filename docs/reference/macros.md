@@ -3,6 +3,30 @@
 Code as a value at compile time, and macros that make code. (Part of the [language
 reference](README.md).)
 
+- [Native code at compile time](#native-code-at-compile-time)
+- [The words compile-time code calls](#the-words-compile-time-code-calls)
+
+```l2
+import stdlib.sl
+
+macro sq (x) `$x $x *` emit ;
+macro unless (cond body) `$cond if else $body end` emit ;
+const LIMIT 10
+
+word main
+  sq 7 puti cr                          # 7 7 *
+  unless `0` `"zero" puts`              # 0 if else "zero" puts end
+  LIMIT puti cr
+  0
+end
+```
+
+```output
+49
+zero
+10
+```
+
 A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
 tokens between the backticks; nothing in it runs when it is built. Quotations exist
 only at compile time. Inside one:
@@ -28,27 +52,6 @@ from the input as the macro has parameters, without expanding them; the body run
 on a compile-time stack of its own, and what it emits replaces the call. Macros are
 not hygienic; `gensym` makes unique names. `--macro-preview` prints each expansion.
 
-```l2
-import stdlib.sl
-
-macro sq (x) `$x $x *` emit ;
-macro unless (cond body) `$cond if else $body end` emit ;
-const LIMIT 10
-
-word main
-  sq 7 puti cr                          # 7 7 *
-  unless `0` `"zero" puts`              # 0 if else "zero" puts end
-  LIMIT puti cr
-  0
-end
-```
-
-```output
-49
-zero
-10
-```
-
 ## Native code at compile time
 
 Compile-time code runs `:asm` words as native code, and a word pointer it makes (`&name`)
@@ -63,9 +66,11 @@ code as its address and length, and a list or map as a handle:
 import stdlib.sl
 import gen.sl
 
+[* | n:int] -> [*]
 word count-to let n in n for i in i 1 + gen_yield end end end
 
 # SUM: 1 + 2 + ... + 10, added while compiling
+[*] -> [*]
 word SUM
   ct-parser-current
   0 &count-to 10 gen_new_arg

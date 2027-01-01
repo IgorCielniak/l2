@@ -1,5 +1,7 @@
 # Rewrite rules that test themselves (`law`)
 
+(Part of the [language reference](README.md).)
+
 - [An example](#an-example)
 - [Writing a law](#writing-a-law)
 - [Where a law is used](#where-a-law-is-used)
@@ -47,9 +49,9 @@ not:
 ```console
 $ l2 test scale.sl
 PASS scale.sl
-PASS law $x 0 + => $x  (scale.sl:11, 3000 runs)
-PASS law to_upper to_upper => to_upper  (scale.sl:12, 746 runs)
-FAIL law twice half =>  (scale.sl:13)
+PASS law $x 0 + => $x  (scale.sl:12, 3000 runs)
+PASS law to_upper to_upper => to_upper  (scale.sl:13, 2422 runs)
+FAIL law twice half =>  (scale.sl:14)
   the right side: does not do what the left side does
   the left side: n = -4611686018427387904
   the right side: n = 4611686018427387904
@@ -69,7 +71,7 @@ law is used from the moment it is written, so run the tests before you trust it.
 
 ```text
 law LEFT => RIGHT
-law [INPUTS] LEFT => RIGHT
+law [* | INPUTS] LEFT => RIGHT
 law [* | INPUTS] -> [* | OUTPUTS] LEFT => RIGHT
 trusted-law ...
 ```
@@ -90,7 +92,8 @@ which changes the source, writes its holes like this too.)
 The same hole twice on the left is the same value twice: `law $x $x - => 0`.
 
 The kinds of the inputs come from the effects of the words. When these do not say
-enough, write them: `law [s:str] 2dup 2drop =>`.
+enough, write them, as in an [effect](definitions.md#stack-effects):
+`law [* | n:int] int>str write_buf => puti`. Here a number may also have a range, `b:0..255`.
 
 ## Where a law is used
 
@@ -176,16 +179,13 @@ law is not used, and the compiler says so:
 warning[law-untested]: the law is not used, because nothing can test it: `addr` is a plain ptr, ...
 ```
 
-Write the inputs' kinds, or `trusted-law` when you know that it is right. It is used then, and
+Write the inputs' kinds (`law [* | p:Point] ...`), or `trusted-law` when you know that it is right. It is used then, and
 `l2 test` prints `SKIP`, or tests it when it can.
 
-`law [b:int] 255 band =>` is right for a byte only, but `255 band` takes any number, and
+`law [* | b:0..255] 255 band =>` is right for a byte only, but `255 band` takes any number, and
 the place where it is used does not tell which it has. That is `warning[law-narrow]`: put
 what makes it a byte on the left (`law 255 band 255 band => 255 band`), or trust it.
 
-## In an eval
-
-Laws are for programs: an eval and the REPL do not use them.
 
 ## Laws that never end
 
@@ -203,7 +203,7 @@ the law any more. The same goes for laws that make each other's left side.
 
 ```console
 $ l2s -p law=cost scale.sl
-laws: 3 places in 1 word, 16.7 ms
+laws: 3 places in 1 word, 3.0 ms
   1  law $x 0 + => $x
   1  law to_upper to_upper => to_upper
   1  law twice half =>
@@ -218,25 +218,21 @@ is one `trim`, and more; the file is the list. It is not part of `stdlib.sl`.
 ## What they cost and bring
 
 Nothing, for a program without `lang/law.sl`: its assembly is the same, byte for byte. With it,
-building takes about 25 ms more for the compile-time code of `lang/law.sl` itself. Looking for the
-21 laws of `lang/str_laws.sl` in the biggest program here (the editor `lev`, 0.9 s to build) takes
-80 ms more.
+the compiler also runs the compile-time code of `lang/law.sl`, and looks for the left sides in
+the program's words: some milliseconds for a small program.
 
 What the laws for texts save, in a loop that does nothing else (nanoseconds for one time,
-a text of 43 bytes with nine words, without `-O3`; the machine was busy, so read them as sizes):
+a text of 43 bytes with nine words, without `-O3`; read them as sizes):
 
 | | before | after |
 |---|---|---|
 | `strcmp 0 ==`, other length | 5 to 7 | 1.5 |
 | `strcasecmp 0 ==`, other length | 4 to 12 | 1.4 |
-| `strcasecmp 0 ==`, same text | no difference that could be told from the noise | |
 | `split strlist_len` | 300 | 60 |
 | `split_char strlist_len` | 240 | 9 |
 | `to_upper to_lower` | 104 | 70 |
-| `trim trim`, `int>str write_buf` | no difference that could be told from the noise | |
+| `strcasecmp 0 ==` of equal texts, `trim trim`, `int>str write_buf` | no difference that could be told | |
 
-Whole programs do not get faster. Of the 517 programs and libraries tried here, four have a
-place for one of these laws, all of them `strcasecmp 0 ==` or `!=`, and `l2 docs` takes the same
-25 ms with and without. Code written with care has few places for general laws. They are
-worth it for the words of your own program: a law keeps the readable form in the source and
-the fast one in the program, and its test tells when the two are no longer the same.
+Whole programs do not get faster by these: code written with care has few places for general
+laws. They are worth it for the words of your own program: a law keeps the readable form in the
+source and the fast one in the program, and its test tells when the two are no longer the same.

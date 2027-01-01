@@ -1,5 +1,7 @@
 # Finding a word by an example (`l2 find`)
 
+(Part of the [language reference](README.md).)
+
 - [Examples](#examples)
 - [Right by accident](#right-by-accident)
 - [What an example is](#what-an-example-is)
@@ -55,9 +57,9 @@ what only these do:
 ```console
 $ l2 find '3 4 -> 7'
 (these do -3 4 -> 1)
-+  [*, any | any] -> [* | any]  import stdlib.sl
++  [*, x1:any | x2:any] -> [* | any]  import stdlib.sl
     x1 + x2, wrapping at 64 bits.
-sat+  [*, a:int | b:int] -> [* | c:int]  import math.sl
+sat+  [*, a:int | b:int] -> [* | r:int]  import math.sl
     a + b clamped to INT_MIN .. INT_MAX.
 
 (these do -3 4 -> -3)
@@ -69,7 +71,7 @@ bxor  [*, any | any] -> [* | any]  import stdlib.sl
     Bitwise exclusive or.
 
 (these do -3 4 -> -1)
-usat+  [*, a:int | b:int] -> [* | c:int]  import math.sl
+usat+  [*, a:int | b:int] -> [* | r:int]  import math.sl
     Unsigned a + b, at most 2^64-1 (-1).
 (one more example chooses: l2 find '3 4 -> 7 ; -3 4 -> 1')
 ```
@@ -155,13 +157,13 @@ The exact and simple ones come first:
 
 ## In the REPL and in the explorer
 
-In the REPL (`l2 repl`), `:find` also tries the words of the session. A comment typed before a
-definition belongs to it:
+In the REPL (`l2 repl`), `:find` also tries the words of the session that have an effect:
 
 ```
-l2> #sixfold [* | n:int] -> [* | m:int]
-l2> word sixfold 6 * end
+l2> [* | n:int] -> [* | m:int]
+... word sixfold 6 * end
 l2> :find 5 -> 30 ; 7 -> 42
+sixfold  [* | n:int] -> [* | m:int]  session.sl
 ```
 
 `l2 docs '3 4 -> 7'` prints the same as `l2 find`. In the explorer type `/`, the example and

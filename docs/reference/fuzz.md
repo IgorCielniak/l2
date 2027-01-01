@@ -1,5 +1,7 @@
 # Finding inputs that make a word fail (`l2 fuzz`)
 
+(Part of the [language reference](README.md).)
+
 - [An example](#an-example)
 - [What the word is given](#what-the-word-is-given)
 - [What is a failure](#what-is-a-failure)
@@ -53,7 +55,7 @@ was found, 1 when something was, 2 when the word could not be tried.
 
 The kinds in the effect say it:
 
-| In the comment | The values |
+| In the effect | The values |
 |---|---|
 | `n:int`, `b:int`, `f:bool`, a kind over `int` | 0, 1, -1, the limits, numbers of every size, numbers the program compares with |
 | `x:float` | the same, and NaN, the infinities, -0 and subnormals |
@@ -218,8 +220,8 @@ it:
 
 ```console
 save_all: makes a system call that is not allowed here: open, for writing
-  in open_file at stdlib/fs.sl:293
-  called from fs.sl:__fs_write at stdlib/fs.sl:380
+  in open_file at stdlib/fs.sl:313
+  called from fs.sl:__fs_write at stdlib/fs.sl:376
   called from save_all at save.sl:4
 ```
 
@@ -263,6 +265,7 @@ struct Point field x i32 field y i32 end
 
 sized_global seed 24
 
+[*, n:int, s:str | p:Point] -> [*]
 word my_word 2drop 2drop end
 
 word main

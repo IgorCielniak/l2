@@ -6,8 +6,28 @@ the [language reference](README.md).)
 - [`extern`](#extern)
 - [`cimport`](#cimport)
 - [`callback`](#callback)
-- [C functions](#c-functions)
+- [What a call of C keeps](#what-a-call-of-c-keeps)
 - [A library's C header](#a-librarys-c-header)
+- [A Python module](#a-python-module)
+
+```l2
+import stdlib.sl
+import float.sl
+
+extern double pow(double x, double y)
+extern int atoi(const char *text)
+
+word main
+  2.0 0.5 pow fputln
+  "42 apples" drop atoi puti cr     # a literal's address is a C string
+  0
+end
+```
+
+```output
+1.414214
+42
+```
 
 ## `extern`
 
@@ -76,7 +96,7 @@ Compile-time code can use such a word too, with an address that compile-time cod
 ### Kinds, linking
 
 The types are [kinds](kinds.md) for the stack check: `double` and `float` are `float`,
-`bool` a `flag`, `struct NAME`, `NAME *` of a struct and `enum NAME` that name's kind, another
+`bool` a `bool`, `struct NAME`, `NAME *` of a struct and `enum NAME` that name's kind, another
 pointer a `ptr`, C's integer types and the names in `_t` an `int`; `uintptr_t`, `intptr_t` and
 unknown names have none. The extra arguments of a variadic function are not checked.
 
@@ -119,7 +139,32 @@ callback RET NAME(TYPE name, ...)
 ```
 
 makes the word `NAME` callable from C: `NAME.cb` pushes the address of a C function
-with that signature. When C calls it, the arguments are pushed in C order (the
+with that signature.
+
+```l2
+import stdlib.sl
+
+extern void qsort(void *base, size_t n, size_t size, void *compare)
+
+[*, a:ptr | b:ptr] -> [* | order:int]
+word ascending @ swap @ swap - end
+callback int ascending(const void *a, const void *b)
+
+word main
+  [3 1 2] let xs in
+    xs 8 + 3 8 ascending.cb qsort    # a list is its length, then its cells
+    xs 8 + 3 put_cells
+    xs 4 8 * free
+  end
+  0
+end
+```
+
+```output
+1 2 3
+```
+
+When C calls it, the arguments are pushed in C order (the
 first deepest; narrower integers extended by their types, a `float` as a double),
 `NAME` runs on the program's stacks, and the top cell is returned (nothing for
 `void`; narrowed back to single precision for `float`). The entry point saves the
@@ -133,7 +178,7 @@ which it keeps until the program ends. A program that declares a callback has th
 thread headers on from its start (with a `_start` of its own: from threads.sl's
 first `thread_spawn`). Callbacks run only in native code, not in the compile-time VM. See [tutorials/calling_c.md](../tutorials/calling_c.md).
 
-## C functions
+## What a call of C keeps
 
 An `extern` call moves the arguments into the SysV registers, aligns `rsp` and
 calls; C preserves `rbx`, `rbp`, `r12`-`r15` and `rsp`, so the stacks survive it.
@@ -157,13 +202,13 @@ struct Point field x i64 field y i64 end
 word area f* end
 
 [* | p:Point] -> [* | n:int]
-word Point.len2 let p in p Point.x@ dup * p Point.y@ dup * + end end
+word Point.len2 let p in p.x@ dup * p.y@ dup * + end end
 
 [*, a:int | b:int] -> [*, q:int | r:int]
 word divmod 2dup / -rot % end
 ```
 
-`l2s geo.sl --artifact shared --c-abi --emit-header` makes `libgeo.so` and `libgeo.h`:
+With that in `geo.sl`, `l2s geo.sl --artifact shared --c-abi --emit-header` makes `libgeo.so` and `libgeo.h`:
 
 ```text
 struct Point {
@@ -186,7 +231,7 @@ parameters, the deepest first (`NULL`: not wanted).
 |---|---|
 | `int`, no kind | `int64_t` |
 | `float` | `double` |
-| `flag` | `int`, 0 or 1 |
+| `bool` | `int`, 0 or 1 |
 | `ptr` | `void *` |
 | `str` | `const char *s, size_t s_len`; as a result, `const char **s, size_t *s_len` |
 | `type Fd int` | `typedef int64_t Fd` |

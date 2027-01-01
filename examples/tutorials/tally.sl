@@ -21,33 +21,26 @@ import str.sl
 import bufio.sl
 import arena.sl
 import pool.sl
-import blk.sl
 import dyn_arr.sl
 import smap.sl
+import fmt.sl
+import lang/fill.sl
 
 struct Entry
-  field text ptr        # the first spelling (in the arena)
-  field len u32
-  field count u32
+  field text str        # the first spelling (in the arena)
+  field count int
 end
 
 # An entry for the line, its text copied into the arena, its count 0.
-[*, pool:ptr, arena:ptr, addr:ptr | len:int] -> [* | entry:ptr]
+[*, pool:ptr, arena:ptr | line:str] -> [* | entry:Entry]
 word new-entry
-  let pool arena s:str in
-    pool pool_alloc
-    let e in
-      arena s arena_strdup
-      e swap Entry.len!
-      e swap Entry.text!
-      e 0 Entry.count!
-      e
-    end
+  let pool arena line:str in
+    pool pool_alloc Entry{ text: arena line arena_strdup  count: 0 }
   end
 end
 
 # The line's entry: the one of its lower-case key, or a new one.
-[*, map:ptr, list:ptr, pool:ptr, arena:ptr, addr:ptr | len:int] -> [* | entry:any]
+[*, map:Map(str Entry), list:List(Entry), pool:ptr, arena:ptr | line:str] -> [* | entry:Entry]
 word entry-for
   let map list pool arena line:str in
     arena-scope
@@ -67,52 +60,33 @@ word entry-for
 end
 
 # Each entry: its count and its first spelling.
-[* | list:ptr] -> [*]
+[* | list:List(Entry)] -> [*]
 word report
-  let list in
-    list da_len for i in
-      list i da_get
-      let e in
-        e Entry.count@ int>str 4 32 pad_left 2dup write_buf str_free
-        "  " write_buf
-        e Entry.text@ e Entry.len@ puts
-      end
+  foreach let e:Entry in e.count@ e.text@ "%4d  %s\n" printf end end
+end
+
+# Counts the lines of the input and prints the report.
+[*] -> [*]
+word tally
+  Entry.size pool_new 65536 arena_new let pool arena in
+    defer pool pool_free end
+    defer arena arena_free end
+    16 arena arena_memory da_new_in 64 smap_new 0 4096 br_new
+    let list:List(Entry) map:Map(str Entry) reader in
+      defer map smap_free reader br_free end
+      reader foreach trim let line:str in
+        line.len 0 == if continue end
+        map list pool arena line entry-for let e:Entry in 1 e.count+! end
+      end end
+      list report
     end
   end
 end
 
 word main
-  halloc_count
-  Entry.size pool_new
-  65536 arena_new
-  let before pool arena in
-    arena arena_allocator
-    let A in
-      16 A da_new_in
-      64 smap_new
-      let list map in
-        0 4096 br_new
-        let reader in
-          while reader br_line do
-            trim
-            let line:str in
-              line.len 0 == if continue end
-              map list pool arena line entry-for
-              dup Entry.count@ 1 + Entry.count!
-            end
-          end
-          2drop
-          reader br_free
-        end
-        list report
-        map smap_free
-        list da_free
-      end
-      A allocator_free
-    end
-    arena arena_free
-    pool pool_free
-    halloc_count before - "heap blocks left: " write_buf puti cr
+  halloc_count let before in
+    tally
+    halloc_count before - "heap blocks left: %d\n" printf
   end
   0
 end

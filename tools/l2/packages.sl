@@ -118,6 +118,10 @@ word git
     end
 end
 
+# The same where only whether it failed is asked.
+[* | sl:List(str)] -> [* | failed:int]
+word git-fails? git let said:str code in said str_free code end end
+
 # git's arguments for a command in DIR (-C DIR), to add to.
 [*, dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word git-in let da dn in strlist_new "-C" strlist_push da dn strlist_push end end
@@ -277,18 +281,27 @@ word sync-deps
     end
 end
 
+# Where the dependency is, in the project's folder.
+[*, dir:str | name:str] -> [* | own path:str]
+word dep-folder let dir:str name:str in dir "deps/" path_join let deps:str in deps name str_cat deps str_free end end end
+
+# What the project in the folder needs, as dep-lines gives it.
+[* | folder:str] -> [* | own sl:List(str)]
+word needs-of "project.sl" path_join let path:str in path dep-lines path str_free end end
+
 # The dependencies of the project and those of each, as far as they are there: three strings each, as
 # dep-lines gives them.
 [* | project:str] -> [* | own sl:List(str)]
 word all-deps
     2dup dep-lines 0 let project:str deps i in
         while i deps strlist_len < do
-            project path_dir "deps/" path_join deps i strlist_get str_cat "project.sl" path_join dep-lines let more in
+            project path_dir deps i strlist_get dep-folder let folder:str in folder needs-of folder str_free end let more in
                 more strlist_len 3 / for k in
                     deps more k 3 * strlist_get triple-find 0 < if
                         3 for j in deps more k 3 * j + strlist_get strlist_push deps! end
                     end
                 end
+                more strlist_free
             end
             3 i+!
         end

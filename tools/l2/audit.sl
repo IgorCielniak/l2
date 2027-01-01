@@ -201,7 +201,7 @@ word __au_compiling
         r __au_lines for i in
             r i __au_line let l:AuditLine in
                 l.kind@ "file" streq and-if l.dep@ dep streq end if
-                    tree l.file@ path_join file_read if 2drop else let text:str in
+                    tree l.file@ path_join let path:str in path file_read path str_free end if 2drop else let text:str in
                         text lines let all in
                             all strlist_len for k in
                                 all k strlist_get trim let line:str in
@@ -380,13 +380,16 @@ word __au_news
         project path_dir project all-deps let dir:str deps in
             deps strlist_len 3 / for i in
                 deps i 3 * strlist_get let name:str in
-                    dir "deps/" path_join name str_cat tmp name path_join let at:str to:str in
-                        names strlist_len 0 == names name strlist_contains? or if
+                    names strlist_len 0 == names name strlist_contains? or if
+                        # (the list keeps its texts as they are: what goes into it is not freed)
+                        dir name dep-folder tmp name path_join let at:str to:str in
+                            defer at str_free end
                             at git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push
-                            git nip nip if "l2: cannot fetch " name str_cat fail end
+                            git-fails? if "l2: cannot fetch " name str_cat fail end
                             at deps i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat deps i 3 * 2 + strlist_get str_cat "'" str_cat fail end
                             at "HEAD" rev-commit drop let new:str old:str in
-                                new old streq not if
+                                defer old str_free end
+                                new old streq if new str_free to str_free else
                                     at new to __au_checkout
                                     news name strlist_push to strlist_push new strlist_push news!
                                 end
@@ -398,16 +401,17 @@ word __au_news
             # (what the new versions need and the project has not)
             0 let k in
                 while k news strlist_len < do
-                    news k 1 + strlist_get "project.sl" path_join dep-lines let more in
+                    news k 1 + strlist_get needs-of let more in
+                        defer more strlist_free end
                         more strlist_len 3 / for i in
                             more i 3 * strlist_get let name:str in
-                                tmp name path_join let to:str in
-                                    dir "deps/" path_join name str_cat exists? to exists? or not if
+                                tmp name path_join dir name dep-folder let to:str at:str in
+                                    at exists? to exists? or at str_free if to str_free else
                                         strlist_new "clone" strlist_push "--quiet" strlist_push "--no-checkout" strlist_push more i 3 * 1 + strlist_get strlist_push to strlist_push
-                                        git nip nip if "l2: cannot clone " more i 3 * 1 + strlist_get str_cat fail end
+                                        git-fails? if "l2: cannot clone " more i 3 * 1 + strlist_get str_cat fail end
                                         to more i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat more i 3 * 2 + strlist_get str_cat "'" str_cat fail end
                                         let commit:str in
-                                            to git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push commit strlist_push git 2drop drop
+                                            to git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push commit strlist_push git-fails? drop
                                             news name strlist_push to strlist_push commit strlist_push news!
                                         end
                                     end
@@ -428,9 +432,9 @@ end
 word __au_checkout
     let clone:str commit:str to:str in
         strlist_new "clone" strlist_push "--quiet" strlist_push "--shared" strlist_push "--no-checkout" strlist_push clone strlist_push to strlist_push
-        git nip nip if "l2: cannot copy " clone str_cat fail end
+        git-fails? if "l2: cannot copy " clone str_cat fail end
         to git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push commit strlist_push
-        git nip nip if "l2: cannot check out " commit str_cat fail end
+        git-fails? if "l2: cannot check out " commit str_cat fail end
     end
 end
 
@@ -443,9 +447,10 @@ word __au_tell_news
         project path_dir let old:AuditReport new:AuditReport dir:str in
             news strlist_len 3 / for i in
                 news i 3 * strlist_get news i 3 * 1 + strlist_get news i 3 * 2 + strlist_get let name:str tree:str commit:str in
-                    dir "deps/" path_join name str_cat let at:str in
+                    dir name dep-folder let at:str in
+                        defer at str_free end
                         at exists? if
-                            at "HEAD" rev-commit drop let from:str in name from short commit short "%s  %s -> %s\n" printf end
+                            at "HEAD" rev-commit drop let from:str in name from short commit short "%s  %s -> %s\n" printf from str_free end
                             new __au_lines if old new name __au_tell_broken n+! end
                             old new name at tree __au_tell_added
                         else name commit short "%s  %s (new: another one needs it)\n" printf end
@@ -480,7 +485,7 @@ word cmd-audit
                 locks strlist_len 3 / for i in
                     locks i 3 * strlist_get let name:str in
                         names strlist_len 0 == names name strlist_contains? or if
-                            r name locks i 3 * 2 + strlist_get dir "deps/" path_join name str_cat all __au_tell
+                            r name locks i 3 * 2 + strlist_get dir name dep-folder let at:str in at all __au_tell at str_free end
                         end
                     end
                 end

@@ -136,8 +136,8 @@ word open-error
 end
 ```
 
-Worth keeping: a raw call leaves one number for the result and the error. `checked` makes two cells of
-it.
+Worth keeping: a raw call leaves one number for the result and the error. `checked` makes two
+cells of it.
 
 </details>
 
@@ -260,8 +260,8 @@ word countdown
 end
 ```
 
-Worth keeping: a writer collects the pieces, and `bw_free` or `bw_flush` sends them. Forget it, and the
-output is lost.
+Worth keeping: a writer collects the pieces, and `bw_free` or `bw_flush` sends them. Forget it,
+and the output is lost.
 
 </details>
 
@@ -460,7 +460,7 @@ callback void on-signal(int sig)
 word main
     SIGUSR1 on-signal.cb signal_handle ?fail "cannot install the handler"
     SIGUSR1 raise ignore
-    "got signal " write_buf got @ puti cr
+    "got signal " write_buf got@ puti cr
 
     # a child without a handler is ended by the signal
     fork ?fail "cannot start a process" let pid in
@@ -521,12 +521,12 @@ import test.sl
 test "three signals"
   watch
   3 for SIGUSR1 raise ignore end
-  seen @ 3 assert=
+  seen@ 3 assert=
 end
 
 test "none yet"
   watch
-  seen @ 0 assert=
+  seen@ 0 assert=
 end
 ```
 
@@ -561,7 +561,8 @@ word watch
 end
 ```
 
-Worth keeping: a handler only makes a note in a global. The work is done where the program looks at it.
+Worth keeping: a handler only makes a note in a global. The work is done where the program looks
+at it.
 
 </details>
 
@@ -744,8 +745,8 @@ word both-prices
 end
 ```
 
-Worth keeping: start all calls first, then ask for the results. The group waits for all its tasks, on
-every way out.
+Worth keeping: start all calls first, then ask for the results. The group waits for all its
+tasks, on every way out.
 
 </details>
 
@@ -781,7 +782,8 @@ good morning
 The import does more than add words: it puts all tasks of the program on *io_uring*, Linux's
 queue of system calls. A server with many connections takes less processor time, and you change
 nothing in it. Where a kernel does not allow it, the program runs as before.
-[The reference](../reference/stdlib.md#tasks-on-io_uring-async_uringsl) has the numbers, and what to know.
+[The reference](../reference/stdlib.md#tasks-on-io_uring-async_uringsl) has the numbers, and
+what to know.
 
 ### Try it: many files at once
 
@@ -808,7 +810,7 @@ word all-bytes
       end end
     end
   end
-  total @
+  total@
 end
 ```
 
@@ -862,7 +864,7 @@ word all-bytes
       end end
     end
   end
-  total @
+  total@
 end
 ```
 
@@ -1024,8 +1026,8 @@ shows what each takes. `ev_sched_run` runs `async.sl`'s tasks in the same loop.
 ## A look into the kernel
 
 Linux can run small programs of yours inside itself (eBPF), each time something happens there: a
-program starts, a packet comes, a function of the kernel is called. With `bpf/bpf.sl` such a program is
-a word. This one counts how many programs the machine starts in ten seconds:
+program starts, a packet comes, a function of the kernel is called. With `bpf/bpf.sl` such a
+program is a word. This one counts how many programs the machine starts in ten seconds:
 
 ```l2
 import stdlib.sl
@@ -1050,9 +1052,10 @@ word main
 end
 ```
 
-`on_start` runs in the kernel, `main` in your program, and the map `started` is what both of them see.
-The number is right also when two processors start a program at the same moment: that is what
-`bpf_add_at` is for. The kernel lets only root do this, so build it, then run it with `sudo`:
+`on_start` runs in the kernel, `main` in your program, and the map `started` is what both of
+them see. The number is right also when two processors start a program at the same moment: that
+is what `bpf_add_at` is for. The kernel lets only root do this, so build it, then run it with
+`sudo`:
 
 <!-- not run: it needs root -->
 ```bash
@@ -1068,9 +1071,9 @@ the kernel refuses the map 'started': that needs root (CAP_BPF and CAP_PERFMON),
 
 The kernel reads the program first and refuses one that might not end or might read memory that
 is not there; `bpf_error` then names the line and what to change. The
-[reference](../reference/stdlib.md#programs-in-the-kernel-bpfbpfsl) lists the places, the maps and what such a
-program can use. A program made this way is in `l2 top`: with `sudo l2 top`, the view `4` shows what
-each program sends and receives, which Linux itself does not count.
+[reference](../reference/stdlib.md#programs-in-the-kernel-bpfbpfsl) lists the places, the maps
+and what such a program can use. A program made this way is in `l2 top`: with `sudo l2 top`, the
+view `4` shows what each program sends and receives, which Linux itself does not count.
 
 ## Exercises
 

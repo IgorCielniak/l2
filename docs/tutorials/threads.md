@@ -27,13 +27,14 @@ end
 [* | t:Task] -> [*]
 word add-up let t in t.n@ for i in i 1 + t.sum+! end end end
 
+[*, tasks:List(Task) | n:int] -> [* | tasks:List(Task)]
+word add-task let n in Task.size alloc Task{ n: n } da_push end end
+
 word main
-  Task{ n: 100 } Task{ n: 1000 } Task{ n: 10000 } let a b c in
-    4 da_new a da_push b da_push c da_push as List(Task) let tasks in
-      tasks parallel foreach add-up end
-      tasks foreach let t in t.sum@ puti cr end end
-      tasks da_free
-    end
+  4 da_new 100 add-task 1000 add-task 10000 add-task let tasks in
+    tasks parallel foreach add-up end
+    tasks foreach let t in t.sum@ puti cr t Task.size free end end
+    tasks da_free
   end
   0
 end

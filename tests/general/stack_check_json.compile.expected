@@ -1,2 +1,2 @@
-{"severity":"warning","code":"warning-stack-check","message":"in 'main': 'drop' needs 1 value, but only 0 on the stack","path":"stack_check_json.sl","line":12,"column":15,"length":1,"notes":[],"helps":[],"fixes":[]}
+{"severity":"error","code":"warning-stack-check","message":"in 'main': 'drop' needs 1 value, but only 0 on the stack","path":"stack_check_json.sl","line":12,"column":15,"length":1,"notes":[],"helps":[],"fixes":[]}
 {"severity":"error","code":"effect-wrong","message":"'twice' leaves 2 cells, [*, int | int], but its effect says 1, [* | b:any]","path":"stack_check_json.sl","line":5,"column":16,"length":11,"notes":[],"helps":[],"fixes":[]}

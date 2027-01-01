@@ -1366,7 +1366,7 @@ word main-sl
     let na nn in
         "import stdlib.sl
 
-[*] -> [* | code:any]
+[*] -> [* | code:int]
 word main
     \"Hello from " na nn str_cat "!\" puts
     0

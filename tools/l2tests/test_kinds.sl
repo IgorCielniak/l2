@@ -397,12 +397,12 @@ word told
     end
 end
 
-# The message is about what a word is given: an error. (A wrong local and two
+# The message is about what a word or a local with a type is given: an error. (Two
 # values that do not go together are a warning.)
 [* | m:str] -> [* | bool]
 word wrong-call?
     # (a number's word given a text gets its length: it may be meant so)
-    let m:str in m " takes " contains? m "and this is a text" contains? not and end
+    let m:str in m " takes " contains? m " stored in it" contains? or m "and this is a text" contains? not and end
 end
 
 # The findings about types there.
@@ -1331,10 +1331,10 @@ test-each "a main that takes what nobody has put there"
     ( "1 let a in a puti end 0" "" )
     let b bn m mn in
         "m" "word main " b bn str_cat " end\n" str_cat "-O0 --no-artifact" build
-        code 0 assert=
+        code mn 0 != assert=
         mn 0 == if err "" assert-str= ret end
         err m mn assert-contains
-        err "\n" split strlist_len 2 assert=
+        err "1 error(s) emitted" assert-contains
     end
 end
 

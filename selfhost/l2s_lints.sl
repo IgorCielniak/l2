@@ -69,6 +69,18 @@ end
 # outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
 # ...", "[extern-type-check] warning: ...").
 
+# A finding in that word: in main, which begins with an empty stack, the call fails whenever it
+# is reached, so there it is an error.
+[*, code:ptr, code-n:int, text:ptr, text-n:int, file:File, line:int, column:int | entry:Entry] -> [*]
+word cs-tell
+    dup Entry.name@ swap Entry.name_len@ "main" s= and-if fx-evals? not end
+    opt-werror @ let sure was in
+        sure if opt-werror 1 ! end
+        chk-notice
+        opt-werror was !
+    end
+end
+
 # The check.
 [*] -> [*]
 word call-sites
@@ -307,7 +319,7 @@ word call-sites-of
                                                         " on the stack\n" tb-append
                                                         let s in
                                                             "warning-extern-type-check" ct-tb s + ct-tb-n @ s -
-                                                            e p cs-place chk-notice
+                                                            e p cs-place e cs-tell
                                                             ct-tb-n s !
                                                         end
                                                     end
@@ -327,7 +339,7 @@ word call-sites-of
                                                             d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
                                                             let s in
                                                                 "warning-stack-check" ct-tb s + ct-tb-n @ s -
-                                                                e p cs-place chk-notice
+                                                                e p cs-place e cs-tell
                                                                 ct-tb-n s !
                                                             end
                                                         end

@@ -1139,7 +1139,7 @@ l2 check warnings.sl
 ```
 
 ```text
-[stack-check] warning: in 'main': 'average' needs 2 values, but only 0 on the stack
+[stack-check] error: in 'main': 'average' needs 2 values, but only 0 on the stack
 error[effect-wrong]: 'average' leaves the stack +0 on one path and -1 on another where they meet (line 10)
   --> /home/you/warnings.sl:7:1
     |
@@ -1151,7 +1151,7 @@ error[warning-kinds]: address and value look swapped: '!' takes [addr value], bu
   16 |     7 total !
      |             ^
 
-2 error(s) emitted
+3 error(s) emitted
 ```
 
 What says `error` stops the build. A warning does not: the program is built, but read them,

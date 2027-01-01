@@ -2067,6 +2067,48 @@ word lk-resolve
     end
 end
 
+# Mapped by a word that runs before main (ct-program-at-start): what those leave is the
+# program's for as long as it runs, as the tables of a `prepared` word.
+[* | site:ptr] -> [* | bool]
+word lk-before-main?
+    let si in
+        start-list @ 0 == or-if si 0 == end or-if si @ 0 == end if 0 ret end
+        lk-fnn @ -1 == if lk-load-names end
+        lk-fnn @ 0 == if 0 ret end
+        1 si @ 1 max range i in
+            # (what was called, by the call before a return address)
+            si i 1 + 8 * + @ let rt in
+                rt 5 - lk-code if
+                    dup u8@ 0xe8 != if drop continue end
+                    1 + u32@ dup 0x80000000 band if 0x100000000 - end rt + lk-function let f in
+                        f 0 < if continue end
+                        start-list @ @ for k in
+                            start-list @ k list-at 8 + @ str-text f lk-fname s= if 1 ret end
+                        end
+                    end
+                else drop end
+            end
+        end
+        0
+    end
+end
+
+# Those regions are no leaks.
+[*] -> [*]
+word lk-drop-start
+    0 let kept in
+        lk-nmreg @ for i in
+            lk-mreg @ i LeakRegion.[] let r:LeakRegion in
+                r.site@ lk-before-main? not if
+                    r lk-mreg @ kept LeakRegion.[] LeakRegion.size copy-bytes
+                    1 kept+!
+                end
+            end
+        end
+        lk-nmreg kept !
+    end
+end
+
 # ---- The report: lines grouped by (kind, call site), the biggest groups
 # first
 
@@ -2452,7 +2494,7 @@ word lk-run
                 lk-mem @ 0 >= if
                     lk-mem @ syscall.close drop
                 end
-                lk-report-maps lk-report-fds or
+                lk-drop-start lk-report-maps lk-report-fds or
                 dup lk-issues swap !
                 1 asm-tmp drop syscall.unlink drop
                 if 1 else code 0xff band end

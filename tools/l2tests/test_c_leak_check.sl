@@ -123,6 +123,15 @@ test "the cases are there"
     "tools/l2tests/data/leak_check" ".sl" files-in strlist_len 0 assert>
 end
 
+test "what a prepared word leaves is the program's own"
+    "p.sl" "import stdlib.sl\nimport lang/gvars.sl\nimport lang/prepared.sl\nglobal tab\n[*] -> [*]\nword make-it 5000 alloc tab! end prepared\nword main 100 alloc ignore tab@ u8@ puti cr 0 end\n" write-scratch let p pn in
+        l2s p pn cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
+        code 1 assert=
+        err "leaked_regions=1 leaked_bytes=100 " assert-contains
+        err "make-it" assert-not-contains
+    end
+end
+
 # An int3 in a traced program: the tracer passes its SIGTRAP on (an exec's
 # stop is the tracer's event, not a signal), so the program ends there and
 # the compiler reports status 133; in a process the program forks too.

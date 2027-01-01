@@ -777,3 +777,13 @@ test "a foreach over what gives its elements one by one is checked"
     "fe.sl" "import stdlib.sl\nimport bufio.sl\nimport set.sl\nimport except.sl\n[* | l:str] -> [*, n:int | err:Err]\nword num let l:str in l.len 0 == if EINVAL fail-ret end l.len 0 end end\n[* | r:BufReader] -> [*, n:int | err:Err]\nword sum let r:BufReader in 0 let all in r foreach let l:str in l num ?ret all+! end end all 0 end end end\n[*, s:Set(int) | x:int] -> [* | bool]\nword in-it let s:Set(int) x in s foreach let m in m x == if 1 ret end end end 0 end end\nword main 0 end\n" write-scratch 2drop
     scratch l2s-in "fe.sl --no-cache --check" args run code 0 assert= err "" assert-str=
 end
+
+test "what always fails when it runs is an error"
+    # (a local with a type, given another one; a main that takes what is not there)
+    "se.sl" "import stdlib.sl\nimport dyn_arr.sl\n[*] -> [*]\nword a [ 1 2 ] let p:List(int) in p da_len puti end end\nword main a 0 end\n" write-scratch 2drop
+    scratch l2s-in "se.sl --no-cache --no-artifact" args run code 1 assert=
+    err "error[warning-kinds]: 'p' is a List(int); an Arr is stored in it" assert-contains
+    "se.sl" "import stdlib.sl\nimport fmt.sl\nword main \"%d %s\\n\" printf 0 end\n" write-scratch 2drop
+    scratch l2s-in "se.sl --no-cache --no-artifact" args run code 1 assert=
+    err "error: stack effect: word 'main' takes 3 cells that nothing has put there (line 3)" assert-contains
+end

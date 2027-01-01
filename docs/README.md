@@ -45,7 +45,7 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 - [Performance](tutorials/performance.md): measure, find the slow part, change it; what the
   optimizer does
 - [Testing](tutorials/testing.md) with `stdlib/test.sl`
-- [Build scripts](tutorials/build.md) with `stdlib/build.sl`
+- [Projects and build scripts](tutorials/build.md): `l2 new`, tests, `build.sl`
 
 **L2 and C**
 

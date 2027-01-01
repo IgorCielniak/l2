@@ -106,8 +106,9 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
 - A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
   (`f32`, `f64`), a `ptr` or an `int` (`u8`); one given by a width (`field x`) has none.
 - A `let` name without a kind has that of what is stored in it.
+- Another kind stored in a local that has one (`5 let p:Point in`, `7 p!`) is an error too; `as` says that it is meant.
 - Other findings are warnings (`warning[warning-kinds]`): two values that do not go together (`1.5 2 +`, two addresses
-  added), another kind stored in a local, a text's length where a number is asked (`"abc" puti`), an argument at the REPL's
+  added), a text's length where a number is asked (`"abc" puti`), an argument at the REPL's
   prompt. `-W no-kinds` turns all of them off.
 - An address that is certainly 0 (a literal, a const, a local that holds nothing else, a pointer in the branch where it was
   found to be 0) is told where a word surely reads or writes there: `@`, `!`, `u8@`, `u8!` and the like, `+!`, `cell@`, `memcpy`,

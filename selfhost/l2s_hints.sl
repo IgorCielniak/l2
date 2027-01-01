@@ -434,7 +434,8 @@ word std-hint
         n 0 == if 0 ret end
         a n 0 0 hint-look a n hint-tell if 1 ret end
         a n '.' index_of_byte let k in
-            k 0 > and-if a k 0 1 hint-look a k hint-tell end
+            # (not for a type that is there, a type of the program's own)
+            k 0 > and-if a k kd-find 0 < end and-if a k 0 1 hint-look a k hint-tell end
         end
     end
 end

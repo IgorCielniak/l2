@@ -69,7 +69,8 @@ word documented-rows
             re 0 regex_group nip at!
             re 1 regex_group over - swap t + swap
             let na nn in
-                seen_ na nn strlist_contains? not if
+                # (one that does not come back is not in the table: the check knows it by name)
+                seen_ na nn strlist_contains? t at + tn at - "`, does not come back" starts_with? or not if
                     seen_ na nn strlist_push seen_!
                     re 2 regex_group over - swap t + swap count-items
                     re 3 regex_group over - swap t + swap count-items
@@ -166,7 +167,7 @@ end
 [*, addr:ptr | len:int] -> [* | bool]
 word warning?
     let a n in
-        a n "warning: stack effect:" starts_with?
+        a n "warning: stack effect:" starts_with? a n "error: stack effect:" starts_with? or
         a n "[stack-check]" starts_with? or
         a n "[extern-type-check]" starts_with? or
         a n "warning: return stack:" starts_with? or
@@ -176,7 +177,7 @@ end
 
 # Compiles the file (its path from the root) with --no-artifact
 # --check-rstack: its warnings, sorted, a line each, and whether it
-# compiled (exit status 0, within 300 seconds; or its effects are wrong).
+# compiled (exit status 0, within 300 seconds; or its effects, or a call in main, are wrong).
 [*, rel:ptr | rel_len:int] -> [*, addr:ptr, len:int | compiled:bool]
 word warnings
     let p pn in
@@ -191,7 +192,7 @@ word warnings
             end
             strlist_sort join-lines
         end
-        code 0 == err "error[effect-wrong]" contains? or
+        code 0 == err "error[effect-wrong]" contains? or err "[stack-check] error: " contains? or
     end
 end
 

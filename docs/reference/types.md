@@ -822,17 +822,22 @@ template Stack(T)
 
   [* | s:Stack] -> [* | v:T]
   word Stack.pop let s:Stack in 1 s.len-! s.data@ s.len@ 8 * + @ as T end end
+
+  [* | own s:Stack] -> [*]
+  word Stack.free let s:Stack in s.data@ s.cap@ 8 * free s Stack.size free end end
 end
 
 struct Point field x i32 field y i32 end
 make Points Stack(Point)
 make Ints Stack(int)
 
+[*] -> [* | code:int]
 word main
   Point.size alloc as Point let p in 3 p.x! 7 p.y!
-    2 Points.new let ps in ps p Points.push ps Points.pop Point.y@ puti cr end
+    2 Points.new let ps in ps p Points.push ps Points.pop Point.y@ puti cr ps Points.free end
+    p Point.size free
   end
-  2 Ints.new let is in 5 for i in is i Ints.push end is Ints.pop puti cr end
+  2 Ints.new let is in 5 for i in is i Ints.push end is Ints.pop puti cr is Ints.free end
   0
 end
 ```
@@ -888,8 +893,9 @@ struct Point field x i32 field y i32 end derive eq
 make Two Pair(Point)
 make Ends Pair(int)
 
+[*] -> [* | code:int]
 word main
-  Ends.size alloc as Ends let e in 5 e.a! 5 e.b! e Ends.same? puti cr end
+  Ends.size alloc as Ends let e in 5 e.a! 5 e.b! e Ends.same? puti cr e Ends.size free end
   0
 end
 ```

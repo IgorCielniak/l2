@@ -23,10 +23,10 @@
 # first is answered: http_read_next has it, http_read would begin anew.
 #
 # The client side (http:// only, no TLS):
-#   "http://example.com/" http_get              # resp, or a negative error
-#   dup 0 > if
-#       dup http_resp_status puti  dup http_resp_body write_buf
-#       http_resp_free
+#   "http://example.com/" http_get let resp err in
+#       err if "no answer: " write_buf err strerror puts ret end
+#       resp http_resp_status puti cr  resp http_resp_body write_buf
+#       resp http_resp_free
 #   end
 #
 # http_fetch sends any method with a body; the response is read to its end

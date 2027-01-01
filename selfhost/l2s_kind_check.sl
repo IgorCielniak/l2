@@ -2393,11 +2393,12 @@ word kw-wrong?
 end
 
 # An argument that its word cannot take: a cell of another type, an address that
-# is none, code with another effect. (What an operator makes of its two values,
+# is none, code with another effect; the same stored in a local with a type. (What an operator makes of its two values,
 # and what may be meant so, stays a warning.)
 [* | warning:KindWarning] -> [* | bool]
 word kw-call?
-    let w:KindWarning in w.op@ 0 != w.what@ is? [1 | 9 | 10 | 16 | 17 | 19 | 21 | 26 | 28 | 29] and end
+    # (one stored by the `let` itself has no op)
+    let w:KindWarning in w.op@ 0 != w.what@ 2 == or w.what@ is? [1 | 2 | 9 | 10 | 16 | 17 | 19 | 21 | 26 | 28 | 29] and end
 end
 
 global kw-told          # the first definition warnings are told of (the prompt: the input's)

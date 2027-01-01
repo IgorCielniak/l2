@@ -788,7 +788,7 @@ test "the kinds of a variant's fields"
     code 1 assert=
     err "'p' is a Pt; a Shape is stored in it" assert-contains
     err "'Shape.at.p!' takes " assert-contains
-    err "1 error(s) and 1 warning(s) emitted" assert-contains
+    err "2 error(s) emitted" assert-contains
     "import lang/enum.sl\nvariant S case a x end\nword main 0 let s:S in s.a.y@ end 0 end\n"
     "'s' is a S: the struct 'S' has no field 'a.y' (it has a.x)" fails
 end

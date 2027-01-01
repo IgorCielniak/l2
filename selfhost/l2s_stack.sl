@@ -46,7 +46,7 @@ word fx-varying?
 end
 
 # The side of the word's effect that its note is about (1 what it takes, 2 what
-# it leaves).
+# it leaves; 3: no effect, what a main takes that is not there).
 [*, entry:Entry | side:int] -> [*]
 word fx-side! swap fx-rec swap FxRec.side! end
 
@@ -1500,7 +1500,7 @@ word fx-empty
                     "): the stack is empty when the program starts" tb-append
                     e s tb-take fx-problem
                 end
-                e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! end
+                e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! 3 r.side! end
             end
         end
     end
@@ -2235,9 +2235,12 @@ word fx-report
                             best ct-tb s + pn 1 - + ct-tb-n @ s - pn - ct-str str-text best fx-rec FxRec.side@ ef-wrong
                             ct-tb-n s ! best last! continue
                         end
+                        # (a main that takes what is not there always fails: an error)
+                        opt-werror @ best fx-rec FxRec.side@ 3 == if opt-werror 1 ! end
                         ca cn ct-tb s + ct-tb-n @ s -
                         best fx-rec FxRec.line@ if best fx-rec let r:FxRec in r.file@ r.line@ r.col@ end else best def-place end
                         chk-notice
+                        opt-werror swap !
                         ct-tb-n s !
                     end
                     best last!

@@ -65,7 +65,7 @@ word start
         18000 free_port the_port!
         the_port @ int>str let port:str in
             "/tmp/l2_http_log_" port str_cat the_file_len! the_file!
-            0 arg cmd_new "serve" cmd_arg port cmd_arg file cmd_arg workers cmd_arg most cmd_arg query cmd_arg cmd_spawn 0 assert= as int the_pid!
+            "/proc/self/exe" cmd_new "serve" cmd_arg port cmd_arg file cmd_arg workers cmd_arg most cmd_arg query cmd_arg cmd_spawn 0 assert= as int the_pid!
         end
         200 for INADDR_LOOPBACK the_port @ tcp_connect let fd:Fd err in err 0 == if fd sock_close break end end 20 sleep_ms end
     end

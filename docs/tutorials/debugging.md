@@ -44,7 +44,7 @@ l2 build stack.sl -o stack
 ```
 
 ```text
-[stack-check] warning: in 'main': 'greet' needs 2 values, but only 0 on the stack
+[stack-check] error: in 'main': 'greet' needs 2 values, but only 0 on the stack
 error[effect-wrong]: 'square' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]
   --> /home/you/stack.sl:4:23
     |
@@ -56,7 +56,7 @@ error[effect-wrong]: 'to-byte' leaves the stack +1 on one path and +0 on another
   8 | [* | x:int] -> [* | int]
     | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-2 error(s) emitted
+3 error(s) emitted
 ```
 
 - `main` calls `greet` without a name. `greet` would print whatever lies below the stack.
@@ -241,12 +241,13 @@ runs over:
 <!-- file: short.sl -->
 
 ```l2
+# docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 
 [*, a:int, b:int | c:int] -> [* | sum:int]
 word add3 + + end
 
-# 1 + 2 + ... + n, and 100 more. (With an effect the compiler would find the mistake.)
+# 1 + 2 + ... + n, and 100 more.
 word total
     let n in 0 n for i in i 1 + + end end
     100 add3                         # add3 needs three
@@ -259,7 +260,7 @@ end
 ```
 
 ```bash
-l2s short.sl --debug -o short 2> /dev/null
+l2s short.sl --debug --no-stack-check -o short 2> /dev/null
 ./short || echo "exit $?"
 ```
 
@@ -268,6 +269,9 @@ l2s short.sl --debug -o short 2> /dev/null
 error: data stack underflow in word: add3
 exit 134
 ```
+
+(`--no-stack-check` is there for the example only: without it the compiler finds this mistake itself,
+`in 'main': 'total' needs 2 values, but only 1 on the stack`.)
 
 <!-- file: deep.sl -->
 

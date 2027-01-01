@@ -29,7 +29,7 @@
 # the other formats.  A misspelt field is then an error of the compiler.
 #
 # FILE is a sample, not a schema.  What is made of its values:
-#   true, false         flag
+#   true, false         bool
 #   12                  int, when all of them are
 #   1.5, 1e3            float, also when only some of them are
 #   "text"              str
@@ -41,14 +41,14 @@
 #   several of these, only null, {} and []'s elements
 #                       JsonNode, a json.sl node (0: none)
 # A field that some of the objects do not have, or that is null in one, may be
-# missing: beside `mail` the struct has the flag `mail?`.  A file whose value
+# missing: beside `mail` the struct has the bool `mail?`.  A file whose value
 # is an array, and an array in an array, is a struct with one field, `items`.
 # A name no field can have is written with _ for what is wrong in it
 # ("max size": max_size, "2nd": _2nd).
 #
 # CSV: the header has the fields' names; NAME has one field, the array `items`
 # of NAME.Items.  A column is int, float (as JSON writes them: 007 is a str) or
-# flag when all its fields are, or are empty (then it may be missing); else str.
+# bool when all its fields are, or are empty (then it may be missing); else str.
 # INI: a section is a struct, the keys before the first section are NAME's own.
 #
 # What the sample cannot say is said after it:

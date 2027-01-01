@@ -17,8 +17,38 @@ imports what it needs. The folders say what a module is for:
 What many programs use (`str.sl`, `fs.sl`, `json.sl`, ...) is in none of them. Old names, from before
 the folders (`import enum.sl`, `import libs/html.sl`), are changed by `l2 migrate`.
 
-The tables below go by what one wants to do, not by folder. Each module's header comment shows its use, and each word has its stack
-effect.
+The tables below go by what one wants to do, not by folder. The comment at the top of each
+module shows its use, and each of its words has its effect above it. [`l2 docs`](../tools.md)
+searches them all, and [`l2 find`](find.md) finds a word by an example of what it does.
+
+More about some of them, further down:
+
+- Tasks and processes: [task groups](#task-groups-taskgroupsl),
+  [tasks on io_uring](#tasks-on-io_uring-async_uringsl),
+  [programs beside tasks](#programs-beside-tasks-async_processsl),
+  [programs locked in](#programs-locked-in-sandboxsl), [tests of tasks](#tests-of-tasks-async_testsl),
+  [telling `--check-threads`](#telling---check-threads-what-orders-what)
+- The system: [programs in the kernel](#programs-in-the-kernel-bpfbpfsl),
+  [files larger than the memory](#files-larger-than-the-memory-file_linessl),
+  [git repositories](#git-repositories-gitsl)
+- Words and memory: [hooks](#hooks-langhooksl), [stacks of your own](#stacks-of-your-own-stacksl),
+  [structs of arrays](#structs-of-arrays-soasl), [relative pointers](#relative-pointers-relptrsl)
+- Data: [types from data files](#types-from-data-files-import_datasl),
+  [parsers from a grammar](#parsers-from-a-grammar-pegsl), [SQLite files](#sqlite-files-sqlitesqlitesl),
+  [patterns as words](#patterns-as-words-regex_wordssl), [decimals](#decimals-decimalsl),
+  [binary formats](#binary-formats-formatsl), [searching a help text](#searching-a-help-text-searchsl)
+- Logging in: [secrets](#secrets-secretsl), [passwords and codes](#logging-in-passwordsl-totpsl)
+- The terminal and numbers: [tables](#tables-in-the-terminal-tuitablesl),
+  [charts](#charts-in-the-terminal-chartsl), [metrics](#metrics-metricssl)
+- The web: [a server](#a-web-server-webserversl), [pages and routes](#pages-and-routes-webhtmlsl-webroutessl),
+  [pages that change in place](#pages-that-change-in-place-weblive_pagessl),
+  [components](#components-webcomponentsl), [ready-made parts](#ready-made-parts-webpartssl),
+  [accounts](#logging-in-webloginsl), [Markdown](#markdown-webmarkdownsl),
+  [source code as HTML](#source-code-as-html-webhighlightsl)
+
+## All modules
+
+### Texts, numbers, common formats
 
 | Module | What it has |
 |---|---|
@@ -29,26 +59,60 @@ effect.
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
 | `simd.sl` | vectors of 128 bits (SSE2), each a value of two cells of a kind of its own: `v2f` (2 doubles), `v4f` (4 floats), `v2i` and `v4i` (integers of 64 and 32 bits), `v16b` (16 bytes); loads and stores (`v4f@`, `v4f!`, `v4f_aligned@`), `v4f_splat`, `v4f_make`, lanes (`v4f_0`, `v4f_lane`, `v4f_set_lane`), arithmetic (`v4f+`, `v4f_min`, `v4f_sqrt`; `v16b_adds` saturates), comparisons to masks with `v4f_select` and `v4f_mask`, bits, shifts, shuffles (`v4f_reverse`, `v4f_zip_lo`), `v4f_sum`, conversions (`v4i>v4f`); at `-O3` they stay in xmm registers; see [tutorials/performance.md](../tutorials/performance.md#several-numbers-at-once) |
+| `fuzzy.sl` | what was typed found in names, its letters in order with others between them (`fuzzy_order` gives the best first, `fuzzy_marks` the letters to show in bold) |
+| `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
+| `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
+| `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
+| `csv.sl`, `ini.sl`, `toml.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; TOML 1.1 files read into json.sl's tree (`toml_parse`, `toml_error`, `toml_date?`); line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`, and `gunzip_most` with a limit for data of strangers) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
+| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
+
+### Lists, maps and memory
+
+| Module | What it has |
+|---|---|
 | `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (sorting, ...); [`foreach`](control.md#foreach), the one loop over these and every other container, and the counted loop `range` (lang/foreach.sl); `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `blk.sl` | the memory of the containers: `blk_alloc`, `blk_alloc0`, `blk_free`, `blk_realloc` (each given the block's size): hma's `halloc` up to `BLK_BIG` (256 KiB) bytes, a mapping of its own above, grown with `mremap` |
 | `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size:int] -> [* \| ptr]`, free `[*, ptr \| size:int] -> [*]` and realloc `[*, ptr, old:int \| new:int] -> [* \| ptr:ptr]`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
 | `lru.sl` | a cache with a size limit (`lru_new`, `lru_put`, `lru_find`): what was not used for the longest time goes first, each value to the word that frees it |
-| `fuzzy.sl` | what was typed found in names, its letters in order with others between them (`fuzzy_order` gives the best first, `fuzzy_marks` the letters to show in bold) |
 | `ring.sl` | the last N cells of a series (`ring_add`, `ring_last`: in one piece, for a chart or an average), nothing allocated after `ring_new` |
-| `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror`, which make text of an `Err` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
-| `lang/gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
-| `lang/enum.sl` | `enum` (see [Enums](types.md#enums-langenumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-langenumsl)) and `variant` (see [Variants](types.md#variants-variant-langenumsl)) |
-| `lang/modifiers.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `wrap-modifier`, `check-modifier` (see [lang/modifiers.sl](modifiers.md#langmodifierssl)) |
-| `lang/never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-langneversl)) |
-| `lang/max_stack.sl`, `lang/stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-langmax_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
-| `lang/lock_guards.sl` | which lock protects which data, said once (`lock-guards jobs_lock jobs`): a use without the lock is a warning; `needs-lock` for a word whose caller holds it (see [Data that belongs to a lock](modifiers.md#data-that-belongs-to-a-lock-langlock_guardssl)) |
+| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
+| `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong type put in one is an error |
+| `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
+| `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
+
+### Files, programs, time
+
+| Module | What it has |
+|---|---|
+| `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror`, which make text of an `Err` (either sign) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_join`, which always joins; `path_from` for a path that may be absolute, as an argument or an import, and is then taken as it is; `path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
-| `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`) |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
+| `core/linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
+| `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
+| `bpf/bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-bpfbpfsl)) |
+| `bpf/packets.sl` | how many bytes each program sends and receives, counted that way |
+| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-searchsl)) |
+| `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving; also of a file larger than the memory (see [Files larger than the memory](#files-larger-than-the-memory-file_linessl)) |
+| `file_lines.sl` | the lines of a file of any size, found where one looks (see the same place) |
+| `map_guard.sl` | a mapped file that another program cuts shorter gives zeros and no crash |
+| `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
+| `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
+| `git.sl` | git repositories read without the git program: branches and tags, commits, folders and files, the history of a path, what two commits have different (see [Git repositories](#git-repositories-gitsl)) |
+
+### The network
+
+| Module | What it has |
+|---|---|
+| `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`) |
+
+### Several things at once
+
+| Module | What it has |
+|---|---|
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
 | `parallel.sl` | `xs parallel foreach let x in ... end end` and `lo hi parallel range i in ... end`: a loop's rounds on all cores (see [`parallel`](control.md#parallel)) |
@@ -56,59 +120,116 @@ effect.
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `async_process.sl` | programs that run beside the tasks of `async.sl`: `async_output`, or a `Process` to write to and read from (see [Programs beside tasks](#programs-beside-tasks-async_processsl)) |
 | `sandbox.sl` | programs run locked in, without root: only the files they are shown, no network, limits, nothing left behind: `sandbox_new`, `sandbox_system`, `cmd_sandbox` (see [Programs locked in](#programs-locked-in-sandboxsl)) |
-| `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
-| `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
-| `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
-| `csv.sl`, `ini.sl`, `toml.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; TOML 1.1 files read into json.sl's tree (`toml_parse`, `toml_error`, `toml_date?`); line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`, and `gunzip_most` with a limit for data of strangers) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
-| `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
-| `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
-| `metrics.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal (see [Metrics](#metrics-metricssl)) |
-| `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
-| `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
-| `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
-| `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `async_test.sl` | tests of programs with tasks: `test-async` runs its body in many orders, on a clock that jumps to the next timer (see [Tests of tasks](#tests-of-tasks-async_testsl)) |
-| `lang/values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
-| `find.sl`, `find_all.sl`, `plugins/find.sl` | what `l2 find` puts into the program it runs: the search for words by an example, and the modules it looks in (see [Finding a word by an example](find.md)) |
-| `plugins/audit.sl` | what the words of some files can reach outside of the program, and what runs while it is compiled: what [`l2 audit`](../tools.md#what-a-dependency-can-do) asks the compiler with |
-| `plugins/python.sl` | a Python module out of a library: [`l2 python`](c.md#a-python-module) |
-| `lang/law.sl`, `lang/str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
-| `lang/quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `q( &a | ... )` (the local `a` itself: `a x da_push a!` in it changes the one outside), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
-| `lang/prepared.sl` | `word make-table ... end prepared`: what the word does is done while compiling, and the memory it made is saved in the program (see [A start that is already finished](modifiers.md#a-start-that-is-already-finished-langpreparedsl)) |
-| `lang/during.sl` | [`16 base during ... end`](control.md#during): a global with another value while a block runs |
-| `lang/on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw, or an error that `?ret` or `fail-ret` hands on, leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
-| `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
-| `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
-| `core/linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lang/lambda.sl`, `lang/meta.sl`, `lang/ct_store.sl`, `lang/metaprogram.sl`, `lang/macro_switch.sl`, `lang/macro_variadic.sl`, `lang/rewrite_trace.sl`, `core/control.sl`, `core/blocks.sl`, `core/marks.sl`, `lang/scope_words.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, block words of your own, the language's own block words, and what a `let` or a `defer` of your own reads |
-| `lang/derive.sl`, `lang/derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-langderivesl)) |
-| `lang/typeinfo.sl`, `lang/typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-langtypeinfosl)); the table's format, for tools |
-| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
-| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out; `secret_text`, `secret_bytes`: random keys (see [Secrets](#secrets-secretsl)) |
-| `password.sl`, `totp.sl` | passwords kept with Argon2id: `password_hash`, `password_check`, `password_old?`; the codes of a login app: `totp_check` (see [Logging in](#logging-in-passwordsl-totpsl)) |
-| `lang/hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-langhooksl)) |
-| `lang/match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
-| `lang/match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `lang/match_clauses.sl` is the part it shares with `lang/match_name.sl` |
-| `lang/is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
-| `lang/short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
-| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
+
+### Data and databases
+
+| Module | What it has |
+|---|---|
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
 | `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
 | `sqlite/sqlite.sl`, `sqlite/sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesqlitesl)) |
 | `sqlite/write.sl` | the same files written: tables, indexes, rows (`db "users" sq-insert name:str age:int in "Ann" 30 end`), transactions that a crash leaves whole (see [Writing](#writing-sqlitewritesl)) |
 | `sqlite/select.sl` | `SELECT` on such a file, with joins, groups and `?` for values (see [SELECT](#select-sqliteselectsl)) |
 | `sqlite/tables.sl` | tables made from structs, and queries checked while compiling: `table repos of Repo`, `query repos-of(owner:UserId) -> List(Repo)` (see [Tables from structs](#tables-from-structs-sqlitetablessl)) |
-| `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
-| `lang/template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-langtemplatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
-| `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
-| `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
-| `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
+| `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
+
+### Passwords and secrets
+
+| Module | What it has |
+|---|---|
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out; `secret_text`, `secret_bytes`: random keys (see [Secrets](#secrets-secretsl)) |
+| `password.sl`, `totp.sl` | passwords kept with Argon2id: `password_hash`, `password_check`, `password_old?`; the codes of a login app: `totp_check` (see [Logging in](#logging-in-passwordsl-totpsl)) |
+
+### The web
+
+| Module | What it has |
+|---|---|
+| `web/server.sl`, `web/http2.sl`, `web/http3.sl`, `web/http_head.sl`, `web/http_fields.sl`, `web/hpack.sl`, `web/qpack.sl`, `web/server_tls.sl`, `web/acme.sl`, `web/websocket.sl`, `web/workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`web/acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-webserversl)) |
+| `web/html.sl`, `web/routes.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-webhtmlsl-webroutessl)) |
+| `web/live_pages.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-weblive_pagessl)) |
+| `web/component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-webcomponentsl)) |
+| `web/parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-webpartssl)) |
+| `web/login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-webloginsl)) |
+| `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
+| `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [*, own resp:ptr\|0 \| err:Err]` |
+| `web/websocket_client.sl`, `web/websocket_client_tls.sl` | the client's end of a WebSocket at `ws://` (`ws_connect`) and `wss://` (`wss_connect`) addresses (see [A WebSocket client](#a-websocket-client)) |
+| `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
+| `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
+| `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
+| `web/highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-webhighlightsl)) |
+| `web/debug_pages.sl` | what `l2 run --debug` adds to an application: its pages as their files are now (see [the tools](../tools.md#a-web-application-l2-run---debug)) |
+
+### The terminal
+
+| Module | What it has |
+|---|---|
+| `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
+| `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
+| `tui/tui.sl`, `tui/events.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
+| `tui/table.sl` | a table for `tui/tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-tuitablesl)) |
+| `tui/charts.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui/tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `tui/vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
+
+### Building, testing, looking
+
+| Module | What it has |
+|---|---|
+| `metrics.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal (see [Metrics](#metrics-metricssl)) |
+| `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
+| `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
+| `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
+| `async_test.sl` | tests of programs with tasks: `test-async` runs its body in many orders, on a clock that jumps to the next timer (see [Tests of tasks](#tests-of-tasks-async_testsl)) |
+| `lang/values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
+| `find.sl`, `find_all.sl`, `plugins/find.sl` | what `l2 find` puts into the program it runs: the search for words by an example, and the modules it looks in (see [Finding a word by an example](find.md)) |
+| `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
+| `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
+| `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
+| `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
+| `bindings/l2.h`, `bindings/l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+### What adds to the language
+
+| Module | What it has |
+|---|---|
+| `lang/gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
+| `lang/enum.sl` | `enum` (see [Enums](types.md#enums-langenumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-langenumsl)) and `variant` (see [Variants](types.md#variants-variant-langenumsl)) |
+| `lang/modifiers.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `wrap-modifier`, `check-modifier` (see [lang/modifiers.sl](modifiers.md#langmodifierssl)) |
+| `lang/never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-langneversl)) |
+| `lang/max_stack.sl`, `lang/stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-langmax_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
+| `lang/lock_guards.sl` | which lock protects which data, said once (`lock-guards jobs_lock jobs`): a use without the lock is a warning; `needs-lock` for a word whose caller holds it (see [Data that belongs to a lock](modifiers.md#data-that-belongs-to-a-lock-langlock_guardssl)) |
+| `lang/law.sl`, `lang/str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
+| `lang/quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `q( &a | ... )` (the local `a` itself: `a x da_push a!` in it changes the one outside), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
+| `lang/prepared.sl` | `word make-table ... end prepared`: what the word does is done while compiling, and the memory it made is saved in the program (see [A start that is already finished](modifiers.md#a-start-that-is-already-finished-langpreparedsl)) |
+| `lang/during.sl` | [`16 base during ... end`](control.md#during): a global with another value while a block runs |
+| `lang/on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw, or an error that `?ret` or `fail-ret` hands on, leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
+| `lang/lambda.sl`, `lang/meta.sl`, `lang/ct_store.sl`, `lang/metaprogram.sl`, `lang/macro_switch.sl`, `lang/macro_variadic.sl`, `lang/rewrite_trace.sl`, `core/control.sl`, `core/blocks.sl`, `core/marks.sl`, `lang/scope_words.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, block words of your own, the language's own block words, and what a `let` or a `defer` of your own reads |
+| `lang/derive.sl`, `lang/derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-langderivesl)) |
+| `lang/typeinfo.sl`, `lang/typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-langtypeinfosl)); the table's format, for tools |
+| `lang/hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-langhooksl)) |
+| `lang/match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
+| `lang/match_pattern.sl` | patterns of your own for `match`: `[starts "GET "] =>`, `[re "[0-9]+"] =>`, `[above 100 \| 7] =>`, made with `match-pattern` (see [Control words](control.md#patterns-of-your-own-in-a-match)); `lang/match_clauses.sl` is the part it shares with `lang/match_name.sl` |
+| `lang/is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
+| `lang/short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
+| `lang/template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-langtemplatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `lang/tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
+| `lang/fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
+| `lang/fill.sl` | a whole struct in one go: `Point{ x: 3 y: 4 }`, fixed data `const NAME T{ ... }` and `let { x y }:Point in` (see [A whole struct at once](types.md#a-whole-struct-at-once-langfillsl)) |
+
+### What the tools are made of
+
+| Module | What it has |
+|---|---|
+| `plugins/audit.sl` | what the words of some files can reach outside of the program, and what runs while it is compiled: what [`l2 audit`](../tools.md#what-a-dependency-can-do) asks the compiler with |
+| `plugins/python.sl` | a Python module out of a library: [`l2 python`](c.md#a-python-module) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/trace.sl` | keeps the words of `-p trace=WORD,...` out of line and notes their effects for [`l2 trace`](../tools.md#every-call-of-a-word-l2-trace) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+| `plugins/coverage.sl`, `plugins/profile.sl`, `plugins/heap.sl`, `plugins/stack-depth.sl`, `plugins/law.sl`, `plugins/typeinfo.sl` | what `l2 cov`, `l2 prof`, `--heap-profile`, `l2 stack-depth`, `-p law=show` and `--type-info` put into a program |
+| `memcheck.sl`, `threadcheck.sl`, `threadorder.sl` | the same for `--check-memory` and `--check-threads` |
+| `meta/options.sl`, `meta/compiler_options.sl`, `meta/default.sl`, `meta/watch.sl`, `meta/clean.sl`, `meta/save_start.sl` | the compiler's options and what its `--watch`, `--clean` and `prepared` do, for [metaprograms](compilation.md) |
 
 ## Task groups: `taskgroup.sl`
 
@@ -544,45 +665,6 @@ word main
 end
 ```
 
-## The larger libraries
-
-Import them with their folder: `import tui/tui.sl`.
-
-| Library | What it has |
-|---|---|
-| `web/server.sl`, `web/http2.sl`, `web/http3.sl`, `web/http_head.sl`, `web/http_fields.sl`, `web/hpack.sl`, `web/qpack.sl`, `web/server_tls.sl`, `web/acme.sl`, `web/websocket.sl`, `web/workers.sl` | an HTTP/1.1, HTTP/2 and HTTP/3 server for the internet: requests read strictly, limits for size, time and connections, answers in pieces and files, HTTPS (`web/acme.sl` gets and renews the certificate), several processes and new versions without a lost request (see [A web server](#a-web-server-webserversl)) |
-| `web/html.sl`, `web/routes.sl` | web applications: pages of HTML with L2 in them, checked while compiling, and which word answers which address, forms and cookies (see [Pages and routes](#pages-and-routes-webhtmlsl-webroutessl)) |
-| `web/live_pages.sl` | pages that change in place, answer as one types and follow what changes on the server, with no script to write (see [Pages that change in place](#pages-that-change-in-place-weblive_pagessl)) |
-| `web/component.sl` | parts of a page with a state of their own and words that change it, forms that say what is wrong, all without a script to write (see [Components](#components-webcomponentsl)) |
-| `web/parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-webpartssl)) |
-| `web/login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-webloginsl)) |
-| `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
-| `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [*, own resp:ptr\|0 \| err:Err]` |
-| `web/websocket_client.sl`, `web/websocket_client_tls.sl` | the client's end of a WebSocket at `ws://` (`ws_connect`) and `wss://` (`wss_connect`) addresses (see [A WebSocket client](#a-websocket-client)) |
-| `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
-| `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
-| `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
-| `web/highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-webhighlightsl)) |
-| `lang/fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
-| `tui/tui.sl`, `tui/events.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
-| `tui/table.sl` | a table for `tui/tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-tuitablesl)) |
-| `tui/charts.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui/tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
-| `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
-| `bpf/bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-bpfbpfsl)) |
-| `bpf/packets.sl` | how many bytes each program sends and receives, counted that way |
-| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-searchsl)) |
-| `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving; also of a file larger than the memory (see [Files larger than the memory](#files-larger-than-the-memory-file_linessl)) |
-| `file_lines.sl` | the lines of a file of any size, found where one looks (see the same place) |
-| `map_guard.sl` | a mapped file that another program cuts shorter gives zeros and no crash |
-| `tui/vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
-| `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
-| `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
-| `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
-| `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `git.sl` | git repositories read without the git program: branches and tags, commits, folders and files, the history of a path, what two commits have different (see [Git repositories](#git-repositories-gitsl)) |
-| `sqlite/select.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers |
-| `bindings/l2.h`, `bindings/l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
-
 ## Programs in the kernel (`bpf/bpf.sl`)
 
 Linux runs small programs inside itself at places you name: at each system call, when a function of
@@ -833,18 +915,18 @@ Mercury         4879
 
 | Word | Effect | |
 |---|---|---|
-| `tui_table_new`, `tui_table_free` | `[* \| cells:any] -> [* \| t:any]`, `[* \| t:any] -> [*]` | cells: `[*, sb:any, row:int \| col:int] -> [* \| sb:int]`, appends a cell's text |
-| `tui_table_column` | `[*, t:any, title:any, len:int, width:int \| flags:any] -> [*]` | one more column |
+| `tui_table_new`, `tui_table_free` | `[* \| cells:Quot] -> [* \| t:TuiTable]`, `[* \| t:TuiTable] -> [*]` | cells: `[*, sb:ptr, row:int \| col:int] -> [* \| sb:ptr]`, appends a cell's text |
+| `tui_table_column` | `[*, t:TuiTable, title:str, width:int \| flags:int] -> [*]` | one more column |
 | `tui_table_set_count` | `[*, t:TuiTable \| n:int] -> [*]` | there are n rows now: after every change of the rows |
 | `tui_table_draw` | `[*, t:TuiTable, scr:ptr, row:int, col:int, height:int \| width:int] -> [*]` | |
 | `tui_table_key` | `[*, t:TuiTable \| key:int] -> [* \| result:int]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
 | `tui_table_row`, `tui_table_sel` | `[* \| t:TuiTable] -> [* \| row:int]` | the row selected, or -1; its place on the list |
-| `tui_table_select`, `tui_table_select_at` | `[*, t:any \| row:int] -> [* \| bool]`, `[*, t:any \| i:int] -> [*]` | |
-| `tui_table_count`, `tui_table_row_at` | `[* \| t:any] -> [* \| n:int]`, `[*, t:any \| i:int] -> [* \| row:int]` | the rows after the filter, and which is at place i |
+| `tui_table_select`, `tui_table_select_at` | `[*, t:TuiTable \| row:int] -> [* \| bool]`, `[*, t:TuiTable \| i:int] -> [*]` | |
+| `tui_table_count`, `tui_table_row_at` | `[* \| t:TuiTable] -> [* \| n:int]`, `[*, t:TuiTable \| i:int] -> [* \| row:int]` | the rows after the filter, and which is at place i |
 | `tui_table_sort` | `[*, t:TuiTable, col:int \| dir:int] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
-| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t:TuiTable \| col:int] -> [*]`, `[*, t:any \| by:any] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
-| `tui_table_filter` | `[*, t:any, text:any \| len:int] -> [*]` | only rows with each word of the text |
-| `tui_table_show`, `tui_table_title` | `[*, t:TuiTable, col:int \| title:str] -> [*]`, `[*, t:any, col:int, title:any \| len:int] -> [*]` | hides or shows a column, another title |
+| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t:TuiTable \| col:int] -> [*]`, `[*, t:TuiTable \| by:int] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
+| `tui_table_filter` | `[*, t:TuiTable \| text:str] -> [*]` | only rows with each word of the text |
+| `tui_table_show`, `tui_table_title` | `[*, t:TuiTable, col:int \| shown:bool] -> [*]`, `[*, t:TuiTable, col:int \| title:str] -> [*]` | hides or shows a column, another title |
 | `tui_table_refresh` | `[* \| t:TuiTable] -> [*]` | filters and sorts again |
 
 The width of a column is exact, or with a flag the least it gets. The flags are or-ed together:
@@ -931,8 +1013,8 @@ read error
 ## Stacks of your own (`stack.sl`)
 
 `stack NAME N`, at the top level, defines a stack of N cells beside the data stack. N is a
-number or a `const`. `stack NAME:KIND N` gives its cells a kind of one cell: another kind
-put on it is a warning.
+number or a `const`. `stack NAME:TYPE N` gives its cells a type of one cell, which the program
+has defined (`type Fd int`): another type put on it is an error.
 
 ```l2
 import stdlib.sl
@@ -1021,8 +1103,8 @@ error: config.json:4:3: users[1]: the field 'id' is missing: expected an int
 
 | Word | Effect | |
 |---|---|---|
-| `NAME.load` | `[*, path:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
-| `NAME.parse` | `[*, text:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | the same for a text |
+| `NAME.load` | `[* \| path:str] -> [*, v:NAME, err:ptr \| err_len:int]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
+| `NAME.parse` | `[* \| text:str] -> [*, v:NAME, err:ptr \| err_len:int]` | the same for a text |
 | `NAME.save` | `[*, v:NAME \| path:str] -> [* \| err:Err]` | writes it to a file |
 | `NAME.text` | `[*, sb:ptr \| v:NAME] -> [* \| sb:ptr]` | appends it to a `strbuf.sl` buffer |
 | `NAME.free` | `[* \| v:NAME] -> [*]` | frees it with all its strings and arrays |
@@ -1034,7 +1116,7 @@ FILE is a sample, not a schema. This is made of its values:
 
 | In the file | The field |
 |---|---|
-| `true`, `false` | `flag` |
+| `true`, `false` | `bool` |
 | `12` | `int`, when all of them are |
 | `1.5`, `1e3` | `float`, also when only some of them are |
 | `"text"` | `str` |
@@ -1043,12 +1125,12 @@ FILE is a sample, not a schema. This is made of its values:
 | several of these, only `null`, `{}`, the elements of `[]` | `JsonNode`, a `json.sl` node (0: none) |
 
 - A field that some of the objects do not have, or that is `null` in one, may be missing: beside
-  `mail` the struct has the flag `mail?`.
+  `mail` the struct has the `bool` `mail?`.
 - A file whose value is an array, and an array in an array, is a struct with one field, `items`.
 - What a field's name cannot have is written `_`: `"max size"` is `max_size`, `"2nd"` is `_2nd`.
 - CSV: the header names the fields; `NAME` has the array `items` of `NAME.Items`. A column is
-  `int`, `float` or `flag` when all its fields are (`007` is a `str`); empty ones may be missing.
-- INI: a section is a struct, the keys before the first section are NAME's own. A flag may also
+  `int`, `float` or `bool` when all its fields are (`007` is a `str`); empty ones may be missing.
+- INI: a section is a struct, the keys before the first section are NAME's own. A `bool` may also
   be `yes`, `on`, `1`, `no`, `off` or `0`, here and in CSV.
 
 What the sample cannot say stands after it, in `with ... end`:
@@ -1114,9 +1196,9 @@ to match it.
 |---|---|
 | `skip E` | what may stand between tokens: blanks, comments |
 | `token NAME ["what"] = E` | a piece of text, nothing skipped inside |
-| `rule NAME ["what"] [*] -> [* \| KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
+| `rule NAME ["what"] [-> KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
 | `node NAME ["what"] = E` | a rule that makes a node of a tree |
-| `operators NAME ["what"] [*] -> [* \| KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
+| `operators NAME ["what"] [-> KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
 
 `"what"` is what an error calls it. In an expression E:
 
@@ -1152,7 +1234,7 @@ to match it.
 
 | Word | Effect | |
 |---|---|---|
-| `NAME.parse` | `[*, text:any \| len:int] -> [*, v:any, err:ptr \| err_len:int]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
+| `NAME.parse` | `[* \| text:str] -> [*, v:any, err:ptr \| err_len:int]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
 | `NAME.show` | `[*, sb:ptr \| node:PegNode] -> [* \| sb:ptr]` | a tree as text: `(sum (num "1") (num "2"))` |
 | `NAME.kind_name` | `[* \| kind:any] -> [*, addr:ptr \| len:int]` | the name of a node's kind |
 | `peg_free` | `[* \| root:PegNode] -> [*]` | frees a tree at once |
@@ -1556,13 +1638,13 @@ A group that took no part in the match is "" at address 0.
 
 | Word | Effect | What it does |
 |---|---|---|
-| `NAME.matches?` | `[*, text:any \| len:int] -> [* \| bool]` | whether it matches somewhere in the text |
-| `NAME.search` | `[*, text:any \| len:int] -> [* \| m:NAME]` | the first match, 0 for none; `m` is one place for the pattern, which the next `NAME.search` writes again |
-| `NAME.search_from` | `[*, m:NAME, text:any, len:int \| start:any] -> [* \| found:any]` | the first match from the position `start` on, into an `m` of your own |
-| `NAME.next` | `[*, m:NAME, text:any \| len:int] -> [* \| found:any]` | the match after the one in `m`, or the first when `m` is zeros |
-| `NAME.count` | `[*, text:any \| len:int] -> [* \| n:int]` | how many matches there are |
-| `NAME.find_all`, `NAME.split` | `[*, text:any \| len:int] -> [* \| sl:any]` | `regex_find_all`, `regex_split`: a string list |
-| `NAME.replace` | `[*, text:any, len:int, new:ptr \| new_len:int] -> [*, addr:ptr \| len:int]` | `regex_replace`: a new string, with `\1` and `\g<N>` for the groups |
+| `NAME.matches?` | `[* \| text:str] -> [* \| bool]` | whether it matches somewhere in the text |
+| `NAME.search` | `[* \| text:str] -> [* \| m:NAME]` | the first match, 0 for none; `m` is one place for the pattern, which the next `NAME.search` writes again |
+| `NAME.search_from` | `[*, m:NAME, text:str \| start:int] -> [* \| bool]` | the first match from the position `start` on, into an `m` of your own |
+| `NAME.next` | `[*, m:NAME \| text:str] -> [* \| bool]` | the match after the one in `m`, or the first when `m` is zeros |
+| `NAME.count` | `[* \| text:str] -> [* \| n:int]` | how many matches there are |
+| `NAME.find_all`, `NAME.split` | `[* \| text:str] -> [* \| sl:ptr]` | `regex_find_all`, `regex_split`: a string list |
+| `NAME.replace` | `[*, text:str, new:ptr \| new_len:int] -> [*, addr:ptr \| len:int]` | `regex_replace`: a new string, with `\1` and `\g<N>` for the groups |
 
 - Options stand in the pattern, at its start: `(?i)`, `(?m)`, `(?s)`, or together `(?im)`.
 - A wrong pattern is the error `regex-invalid`, at its place in the string:
@@ -1759,8 +1841,8 @@ The numbers:
 
 | Word | Effect | |
 |---|---|---|
-| `chart_bar`, `chart_bar_f` | `[*, c:Chart, label:ptr, len:int \| value:float] -> [*]` | one more bar, of a whole number or a float |
-| `chart_series`, `chart_series_f` | `[*, c:Chart, name:ptr, len:int, vals:ptr \| n:int] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
+| `chart_bar`, `chart_bar_f` | `[*, c:Chart, label:str \| value:int] -> [*]`, `[*, c:Chart, label:str \| value:float] -> [*]` | one more bar, of a whole number or a float |
+| `chart_series`, `chart_series_f` | `[*, c:Chart, name:str, vals:ptr \| n:int] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
 | `chart_clear` | `[* \| c:Chart] -> [*]` | takes them all off |
 
 The pictures, each `[*, sb:a | c:any] -> [* | sb:a]`:
@@ -1829,17 +1911,17 @@ end
 
 | Word | Effect | |
 |---|---|---|
-| `counter_new` | `[*, name:ptr, len:int, help:ptr \| len:int] -> [* \| c:Counter]` | a counter, or the one of that name |
-| `counter_inc`, `counter_add` | `[* \| c]`, `[*, c:any \| n:int] -> [*]` | one more, n more |
-| `gauge_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| g:Gauge]` | |
+| `counter_new` | `[*, name:str \| help:str] -> [* \| c:Counter]` | a counter, or the one of that name |
+| `counter_inc`, `counter_add` | `[* \| c:Counter] -> [*]`, `[*, c:Counter \| n:int] -> [*]` | one more, n more |
+| `gauge_new` | `[*, name:str, help:str \| unit:int] -> [* \| g:Gauge]` | |
 | `gauge_set`, `gauge_add` | `[*, g:Gauge \| n:int] -> [*]` | |
-| `gauge_call` | `[*, name:ptr, len:int, help:ptr, len:int, unit:int \| q:Quot] -> [*]` | a gauge whose number the quotation gives when it is read |
-| `histogram_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| h:Histogram]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
+| `gauge_call` | `[*, name:str, help:str, unit:int \| q:Quot] -> [*]` | a gauge whose number the quotation gives when it is read |
+| `histogram_new` | `[*, name:str, help:str \| unit:int] -> [* \| h:Histogram]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
 | `histogram_observe` | `[*, h:Histogram \| int] -> [*]` | one more number |
 | `timed` | `[*, h:Histogram \| q:Quot] -> [*]` | calls the quotation and counts how long it took |
 | `histogram_since` | `[*, h:Histogram \| start:int] -> [*]` | the time since `start` (a `monotonic_ns`) |
-| `counter_with`, `gauge_with`, `histogram_with` | `[*, m:Histogram, label:ptr, len:int, value:ptr \| len:int] -> [* \| m:Histogram]` | the metric with that label |
-| `counter_value`, `gauge_value` | `[* \| m:Gauge] -> [* \| n:int]` | |
+| `counter_with`, `gauge_with`, `histogram_with` | `[*, m:Counter, label:str \| value:str] -> [* \| m:Counter]`, ... | the metric with that label |
+| `counter_value`, `gauge_value` | `[* \| m:Counter] -> [* \| n:int]`, `[* \| m:Gauge] -> [* \| n:int]` | |
 | `histogram_count`, `histogram_sum` | `[* \| h:Histogram] -> [* \| n:int]` | |
 | `histogram_percentile` | `[*, h:Histogram \| p:float] -> [* \| int]` | the number p percent are not above (a float; 100.0: the greatest) |
 | `histogram_range` | `[*, h:Histogram, low:int \| high:int] -> [*]` | the sizes Prometheus is told about |
@@ -1897,14 +1979,14 @@ What is asked:
 | `req_field` | `[*, x:HttpExchange \| name:str] -> [*, value:str \| found:bool]` | a header |
 | `req_body` | `[* \| x:HttpExchange] -> [* \| body:str]` | the whole body, good until the word returns |
 | `req_read` | `[*, x:HttpExchange, buf:ptr \| n:int] -> [* \| n:int]` | the next bytes of a body of any size, 0 at its end |
-| `req_peer`, `req_secure?` | `[* \| x:HttpExchange] -> [*, ...]` | the client's address; whether it came over TLS |
+| `req_peer`, `req_secure?` | `[* \| x:HttpExchange] -> [* \| address:str]`, `[* \| x:HttpExchange] -> [* \| bool]` | the client's address; whether it came over TLS |
 
 The answer:
 
 | Word | Effect | |
 |---|---|---|
 | `resp_status` | `[*, x:HttpExchange \| status:int] -> [*]` | 200 when it is not set |
-| `resp_type`, `resp_header` | `[*, x:HttpExchange, name:str \| value:str] -> [*]` | a value with a line's end in it is an error, not a second header |
+| `resp_type`, `resp_header` | `[*, x:HttpExchange \| type:str] -> [*]`, `[*, x:HttpExchange, name:str \| value:str] -> [*]` | a value with a line's end in it is an error, not a second header |
 | `resp_write` | `[*, x:HttpExchange \| text:str] -> [*]` | adds to the body |
 | `resp_flush` | `[* \| x:HttpExchange] -> [*]` | sends what there is; the rest follows in chunks |
 | `resp_unsent` | `[* \| x:HttpExchange] -> [* \| n:int]` | the bytes that the client has not said to have: a handler can leave out what would come too late |
@@ -2788,24 +2870,24 @@ A field `f` has these words, which take and leave the kinds of `Point.f@` and `P
 
 | Word | Effect | |
 |---|---|---|
-| `Points.f@`, `Points.f!` | `[*, ps:any \| i:int] -> [* \| v:any]`, `[*, ps:any, i:int \| v:any] -> [*]` | the field of element i |
-| `Points.f.addr` | `[*, ps:any \| i:int] -> [* \| addr:ptr]` | its address |
-| `Points.f.column` | `[* \| ps:any] -> [*, addr:ptr \| n:int]` | the column as an array |
-| `Points.f.data`, `Points.f.size` | `[* \| ps:any] -> [* \| addr:ptr]`, `[*] -> [* \| bytes:any]` | its address, and the step from one to the next |
-| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps:any, i:int \| k:any] -> [* \| v:any]`, `[*, ps:any, i:int, k:any \| v:any] -> [*]`, `[*, ps:any, i:int \| k:any] -> [* \| addr:ptr]` | element k of a field that is an array |
+| `Points.f@`, `Points.f!` | `[*, ps:Points \| i:int] -> [* \| v:any]`, `[*, ps:Points, i:int \| v:any] -> [*]` | the field of element i |
+| `Points.f.addr` | `[*, ps:Points \| i:int] -> [* \| addr:ptr]` | its address |
+| `Points.f.column` | `[* \| ps:Points] -> [*, addr:ptr \| n:int]` | the column as an array |
+| `Points.f.data`, `Points.f.size` | `[* \| ps:Points] -> [* \| addr:ptr]`, `[*] -> [* \| bytes:int]` | its address, and the step from one to the next |
+| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps:Points, i:int \| k:int] -> [* \| v:any]`, `[*, ps:Points, i:int, k:int \| v:any] -> [*]`, `[*, ps:Points, i:int \| k:int] -> [* \| addr:ptr]` | element k of a field that is an array |
 | `Points.pos.x@`, `Points.pos.x!`, ... | as `Points.f@` | a field of a struct in the struct |
 
 and the whole has
 
 | Word | Effect | |
 |---|---|---|
-| `Points.new`, `Points.new_in` | `[* \| cap:any] -> [* \| ps:Points]`, `[*, cap:any \| A:any] -> [* \| ps:any]` | empty; `_in` with an allocator of `blk.sl` |
+| `Points.new`, `Points.new_in` | `[* \| cap:int] -> [* \| ps:Points]`, `[*, cap:int \| al:Allocator] -> [* \| ps:Points]` | empty; `_in` with an allocator of `blk.sl` |
 | `Points.push` | `[*, ps:Points \| p:Point] -> [* \| ps:Points]` | adds a copy of the struct at p |
 | `Points.add` | `[* \| ps:Points] -> [*, ps:Points \| i:int]` | adds an element whose fields are not set yet |
-| `Points.get`, `Points.set_at` | `[*, ps:Points, i:int \| p:Point] -> [* \| p:Point]`, `[*, ps:any, i:int \| p:any] -> [*]` | element i copied to the struct at p, and from it |
-| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps:a] -> [* \| ps:a]`, `[*, ps:a \| i:int] -> [* \| ps:a]` | takes one out |
-| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps:any \| n:int] -> [* \| ps:Points]` | new elements of `resize` are zero |
-| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps:b, a:any \| n:int] -> [* \| ps:b]`, `[*, ps:any \| a:any] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
+| `Points.get`, `Points.set_at` | `[*, ps:Points, i:int \| p:Point] -> [* \| p:Point]`, `[*, ps:Points, i:int \| p:Point] -> [*]` | element i copied to the struct at p, and from it |
+| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps:Points] -> [* \| ps:Points]`, `[*, ps:Points \| i:int] -> [* \| ps:Points]` | takes one out |
+| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps:Points \| n:int] -> [* \| ps:Points]` | new elements of `resize` are zero |
+| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps:Points, a:ptr \| n:int] -> [* \| ps:Points]`, `[*, ps:Points \| a:ptr] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
 | `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
 
 On a `let` name the fields are the name's words, with the same code: `i ps.x@`,
@@ -2879,11 +2961,16 @@ word show
                 end end
             end
             # the top folder, and which commit changed each entry last
-            g main git_tree ?ret g main "" git_last_commits ?ret let t:GitTree last:List(GitId) in
-                defer t git_tree_free last da_free end
-                t foreach i in
-                    let e:GitEntry in e.kind@ GitKind.name write_buf " " write_buf e.name@ write_buf end
-                    g last i da_get git_commit ?ret let c:GitCommit in " - " write_buf c git_subject puts c git_commit_free end
+            g main git_tree ?ret let t:GitTree in
+                defer t git_tree_free end
+                g main "" git_last_commits ?ret let last:List(GitId) in
+                    defer last da_free end
+                    t foreach i in
+                        let e:GitEntry in e.kind@ GitKind.name write_buf " " write_buf e.name@ write_buf end
+                        g last i da_get git_commit ?ret let c:GitCommit in
+                            " - " write_buf c git_subject puts c git_commit_free
+                        end
+                    end
                 end
             end
             # a file
@@ -3074,30 +3161,30 @@ the address of its bytes, and a field costs the instructions of a struct's.
 
 | Word | Effect | |
 |---|---|---|
-| `T.at` | `[*, addr:ptr \| len:int] -> [* \| v:any]` | the bytes there, checked; 0 when they are none |
+| `T.at` | `[*, addr:ptr \| len:int] -> [* \| v:T]` | the bytes there, checked; 0 when they are none |
 | `T.size`, `T.f.offset`, `T.f.addr`, `T.[]` | | as a struct's |
-| `T.seal` | `[* \| v:any] -> [*]` | its sums computed, in place |
+| `T.seal` | `[* \| v:T] -> [*]` | its sums computed, in place |
 
 **Any other format** is read into a record. Its texts, bytes and arrays are parts of the
 input, not copied, so the input must stay as long as the record is used.
 
 | Word | Effect | |
 |---|---|---|
-| `T.parse` | `[*, addr:ptr \| len:int] -> [* \| v:any]` | 0 when they are none |
-| `T.used` | `[* \| v:any] -> [* \| bytes:any]` | how many bytes it took |
-| `T.free` | `[* \| v:any] -> [*]` | what `T.parse` or `T.new` made |
+| `T.parse` | `[*, addr:ptr \| len:int] -> [* \| v:T]` | 0 when they are none |
+| `T.used` | `[* \| v:T] -> [* \| bytes:int]` | how many bytes it took |
+| `T.free` | `[* \| v:T] -> [*]` | what `T.parse` or `T.new` made |
 
 Both have
 
 | Word | Effect | |
 |---|---|---|
-| `T.new` | `[*] -> [* \| v:any]` | all 0 but for the `=` fields |
-| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v:any] -> [* \| any]`, `[*, v:any \| any] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
+| `T.new` | `[*] -> [* \| v:T]` | all 0 but for the `=` fields |
+| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v:T] -> [* \| x:any]`, `[*, v:T \| x:any] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
 | `T.f@`, `T.f.len`, `T.f[]`, `T.f@[]` | | an array: its address and count, the count, element i's address and its value |
-| `T.write` | `[*, sb:a \| v:any] -> [*, sb:a \| ok:bool]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
-| `T.len` | `[* \| v:any] -> [* \| bytes:any]` | how many bytes that is |
-| `T.show` | `[*, sb:a \| v:any] -> [* \| sb:a]` | `Chunk(size: 6, kind: "tEXt", ...)` |
-| `T.fields` | `[*, addr:ptr, len:int, fn:any \| ctx:any] -> [* \| ok:bool]` | calls `fn [* \| f:FormatField] -> [* \| in:any]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
+| `T.write` | `[*, sb:ptr \| v:T] -> [*, sb:ptr \| ok:bool]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
+| `T.len` | `[* \| v:T] -> [* \| bytes:int]` | how many bytes that is |
+| `T.show` | `[*, sb:ptr \| v:T] -> [* \| sb:ptr]` | `Chunk(size: 6, kind: "tEXt", ...)` |
+| `T.fields` | `[*, addr:ptr, len:int, fn:ptr \| ctx:any] -> [* \| ok:bool]` | calls `fn [* \| f:FormatField] -> [* \| in:any]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
 
 On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is not there (in an
 `if`) is 0. No index is checked.
@@ -3187,17 +3274,17 @@ and `rel64!` read and write one relative pointer at an address.
 
 | Word | Effect | |
 |---|---|---|
-| `rel_new`, `rel_free` | `[* \| max:RelBlock] -> [* \| b:any]`, `[* \| b:any] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
-| `rel_alloc`, `rel_str` | `[*, b:RelBlock \| n:str] -> [* \| p:str]`, `[*, b:any, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]` | zeroed bytes in it, a copy of a string in it |
-| `S.new_in`, `S.array_in` | `[* \| b:any] -> [* \| s:any]`, `[*, b:any \| n:int] -> [* \| s:any]` | a zeroed S in the block, n of them |
-| `S.save` | `[*, b:any, root:any, version:any, path:any \| len:int] -> [* \| err:Err]` | writes the file, whole or not at all |
-| `S.seal` | `[*, b:any, root:any \| version:any] -> [*, addr:ptr \| len:int]` | the same bytes, in place |
-| `S.open` | `[*, path:any, len:int \| version:any] -> [*, m:any \| err:Err]` | the file mapped to read; the error is the system's or one of `REL_...` |
+| `rel_new`, `rel_free` | `[* \| max:int] -> [* \| own b:RelBlock]`, `[* \| b:RelBlock] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
+| `rel_alloc`, `rel_str` | `[*, b:RelBlock \| n:int] -> [* \| p:ptr]`, `[*, b:RelBlock \| s:str] -> [* \| copy:str]` | zeroed bytes in it, a copy of a string in it |
+| `S.new_in`, `S.array_in` | `[* \| b:RelBlock] -> [* \| s:S]`, `[*, b:RelBlock \| n:int] -> [* \| s:S]` | a zeroed S in the block, n of them |
+| `S.save` | `[*, b:RelBlock, root:S, version:int \| path:str] -> [* \| err:Err]` | writes the file, whole or not at all |
+| `S.seal` | `[*, b:RelBlock, root:S \| version:int] -> [*, addr:ptr \| len:int]` | the same bytes, in place |
+| `S.open` | `[*, path:str \| version:int] -> [*, m:RelFile \| err:Err]` | the file mapped to read; the error is the system's or one of `REL_...` |
 | `S.open_checked` | the same | with the checksum and every pointer checked |
-| `S.at` | `[*, addr:ptr, len:int \| version:any] -> [*, m:any \| err:Err]` | the same for bytes in memory (an `embed`), not to be closed |
-| `S.root`, `S.verify` | `[* \| m:any] -> [* \| s:any]`, `[* \| m:any] -> [* \| bool]` | the root; whether every pointer stays inside |
+| `S.at` | `[*, addr:ptr, len:int \| version:int] -> [*, m:RelFile \| err:Err]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.root`, `S.verify` | `[* \| m:RelFile] -> [* \| s:S]`, `[* \| m:RelFile] -> [* \| bool]` | the root; whether every pointer stays inside |
 | `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
-| `S.layout` | `[*] -> [* \| hash:any]` | what the file's structs are compared by |
+| `S.layout` | `[*] -> [* \| hash:int]` | what the file's structs are compared by |
 
 - The file starts with 64 bytes: a magic number, the version given, a hash of the layout, the
   size, the root and a checksum. The hash is of the names, types and places of all fields of S

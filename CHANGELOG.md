@@ -36,6 +36,8 @@ l2c's said `(l2c)`).
 - A mark that stands between a word's effect and the word (`[* | n:int] -> [*]`, then `noinline word w`) marked the word above without a message. It is an error now: `end noinline`.
 - Words with a `defer`, and most with a `try`, are compiled like all others at `-O3` and where they have a loop: a loop beside `defer xs da_free end` ran at the speed of `-O2`, and is up to 2.5 times faster now. 24 words of lev were left to `-O2`, 2 are.
 - Fixed: a throw out of a `foreach` over a generator, in a scope whose `defer`s call nothing that throws, did not run them.
+- Fixed: after a `?ret` the types of what was named before it were not known any more, so that a `foreach` over a
+  list named above it, or `+` of two such floats, was an error.
 - `exists_in?` and `is_file_in?` ([fs.sl](stdlib/fs.sl)): whether a directory has something, or a file, of that name.
 - Fixed: 31 places in the tools that lost a path or a text in each round of a loop, found by the new check.
 - **One way to fail.** A word of the library that can fail leaves an error on top of its results, an `Err`: 0 when all went well, else a negative number (`-2` for ENOENT). Where it once left a negative number in the place of a value, a flag, or how many bytes it had written, it is now `open_file  # fd err`, `file_read  # addr len err`, `write_all  # err`. The values under an error mean nothing.

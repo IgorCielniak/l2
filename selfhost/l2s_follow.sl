@@ -620,7 +620,7 @@ word ft-op
             [4] => ft-pop drop o ft-way
             [5] => o ft-way ft-ends
             [7] => ft-pop drop o ft-way
-            [9] => o.a@ 1 == if ft-forget else ft-ends end
+            [9] => ft-ends
             [10] => o ft-way
             [11] =>
             [13] => o ft-way

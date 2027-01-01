@@ -171,12 +171,13 @@ syntax or a word the seed does not have. Otherwise an older seed builds the curr
 
 1. add the feature to `l2s.sl` (and the stdlib) without using it there;
 2. build (`./build.sh`): the current seed builds that `l2s.sl`;
-3. run `tools/refresh_seed.sh` (from `selfhost/l2s`, or `--from L2S`): it builds
-   `l2s.sl` to its fixed point at `-O3` (`tools/bootstrap_l2s.sh`), writes that and
-   its `--emit-asm` as the new `seed/l2s` and `seed/l2s.asm`, and checks that the
-   new seed builds `l2s.sl` into itself;
-4. commit both files (`git add selfhost/seed/l2s selfhost/seed/l2s.asm`);
-5. then use the feature in `l2s.sl`.
+3. use the feature in `l2s.sl`;
+4. run `tools/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
+   `--from L2S`): it builds `l2s.sl` to its fixed point at `-O3`
+   (`tools/bootstrap_l2s.sh`), writes that and its `--emit-asm` as the new `seed/l2s`
+   and `seed/l2s.asm`, and checks that the new seed builds `l2s.sl` into itself. It
+   makes none while the old seed still builds the compiler (`--force` does);
+5. commit both files with the change (`git add selfhost/seed/l2s selfhost/seed/l2s.asm`).
 
 The assembly makes the seed again without trusting the executable (to audit it, or
 where a committed binary is not wanted), with nasm and ld:

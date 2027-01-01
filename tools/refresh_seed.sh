@@ -6,6 +6,10 @@
 #
 #   tools/refresh_seed.sh               # from selfhost/l2s (./build.sh's)
 #   tools/refresh_seed.sh --from L2S    # from another l2s
+#   tools/refresh_seed.sh --force       # although the seed still does
+#
+# A seed that still builds l2s.sl and reads build.sl is left as it is: each
+# new one adds some 3 MB to the repository for good.
 #
 # The compiler it starts from (selfhost/l2s, or --from's) builds l2s.sl to
 # its fixed point, at -O3 as the build does (tools/bootstrap_l2s.sh); that
@@ -22,21 +26,23 @@
 # them take some twenty minutes on the whole file).  The executable is
 # larger than the seed, and builds l2s.sl byte for byte as the seed does.
 #
-# When: before selfhost/l2s.sl (or the stdlib it imports) uses syntax or a
-# word the seed does not have.  Add the feature to l2s.sl first without
-# using it, build (./build.sh), run this, commit the seed, then use the
-# feature in l2s.sl.  The seed is not refreshed otherwise: an older seed
-# builds the current l2s.sl, and test_seed checks that both of its forms
-# still reach the fixed point.
+# When: selfhost/l2s.sl (or the stdlib it imports) is to use syntax or a
+# word the seed does not have.  Add it to l2s.sl first without using it and
+# build (./build.sh: the old seed still builds that); then use it in l2s.sl,
+# run this (the l2s just built knows it), and commit the seed with the
+# change.  test_seed checks that both of the seed's forms still reach the
+# fixed point.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FROM="${ROOT}/selfhost/l2s"
+FORCE=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --from) FROM="$2"; shift 2 ;;
+        --force) FORCE=1; shift ;;
         -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
-        *) echo "refresh_seed.sh: unknown option '$1' (--from, --help)" >&2; exit 2 ;;
+        *) echo "refresh_seed.sh: unknown option '$1' (--from, --force, --help)" >&2; exit 2 ;;
     esac
 done
 if [[ ! -x "${FROM}" ]]; then
@@ -47,6 +53,14 @@ cd "${ROOT}"
 work="${ROOT}/build/seed_refresh"
 rm -rf "${work}"
 mkdir -p "${work}"
+SEED="${ROOT}/selfhost/seed/l2s"
+if [[ ${FORCE} = 0 && -x "${SEED}" ]] \
+    && "${SEED}" selfhost/l2s.sl -O3 --no-cache -W no-kinds --temp-dir "${work}/tmp" -o "${work}/old" >/dev/null 2>&1 \
+    && "${SEED}" --build . -W no-kinds -- --list >/dev/null 2>&1; then
+    rm -rf "${work}"
+    echo "[info] the seed still builds the compiler: no new one is needed (--force makes one)"
+    exit 0
+fi
 bash tools/bootstrap_l2s.sh --seed "${FROM}" -o "${work}/l2s" --stages "${work}/stages"
 "${work}/l2s" selfhost/l2s.sl -O3 --no-cache --temp-dir "${work}/tmp" --emit-asm -o "${work}/l2s.asm" >/dev/null
 # (the new seed builds itself)

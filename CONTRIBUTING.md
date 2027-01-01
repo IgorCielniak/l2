@@ -71,16 +71,18 @@ keeps the stages there).
 
 The seed is not refreshed as `l2s.sl` changes: an older seed builds the current
 `l2s.sl`. It must be refreshed only before `selfhost/l2s.sl`, or the stdlib it
-imports, uses syntax or a word the seed does not have:
+imports, uses syntax or a word the seed does not have (each new seed adds some 3 MB to the
+repository for good, so `tools/refresh_seed.sh` makes none while the old one still
+builds the compiler; `--force` does):
 
 1. add the feature to `l2s.sl` (and the stdlib) without using it there;
 2. `./build.sh`: the current seed builds the new `l2s.sl`;
-3. `tools/refresh_seed.sh` (from `selfhost/l2s`, or `--from L2S`): it builds `l2s.sl`
-   to its fixed point at `-O3`, writes it and its `--emit-asm` as the new
-   `selfhost/seed/l2s` and `selfhost/seed/l2s.asm`, and checks that the new seed
-   builds itself again;
-4. commit both files of the seed;
-5. then use the feature in `l2s.sl`.
+3. use the feature in `l2s.sl`;
+4. `tools/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
+   `--from L2S`): it builds `l2s.sl` to its fixed point at `-O3`, writes it and its
+   `--emit-asm` as the new `selfhost/seed/l2s` and `selfhost/seed/l2s.asm`, and checks
+   that the new seed builds itself again;
+5. commit both files of the seed with the change.
 
 `tools/l2tests/test_seed.sl` (a suite of the matrix) checks that both forms of the
 seed reach `selfhost/l2s`: the executable through `tools/bootstrap_l2s.sh`, and its

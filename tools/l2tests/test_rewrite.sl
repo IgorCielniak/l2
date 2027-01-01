@@ -352,6 +352,8 @@ word from-code
             let before in
                 # (nor from the type after an `as`: by itself `List(any)` is no code, but four tokens)
                 t tn toks before ll_text "as" streq if at da_free 0 ret end
+                # (the same for a field's type, after `field NAME`)
+                before 0 > and-if t tn toks before 1 - ll_text "field" streq end if at da_free 0 ret end
                 t tn toks before ll_text
             end
             "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in? if at da_free 0 ret end

@@ -6,8 +6,8 @@ program in L2. So a key can do whatever you can write: here you will make a comm
 status line, a layout for a project, and a word that is told when a window is made.
 
 Read [getting_started.md](getting_started.md) and [strings.md](strings.md) first. You need no
-multiplexer that runs already: everything happens in a server of its own, named `demo`, and nothing in
-your home folder changes until the last section.
+multiplexer that runs already: everything happens in a server of its own, named `demo`, and
+nothing in your home folder changes until the last section.
 
 ## A command of your own
 
@@ -23,8 +23,9 @@ import tools/mux/api.sl
 ```
 
 There is no `main`. What stands outside of words runs once, from top to bottom, when the server
-starts. The first line sets an option, as `set base-index 1` does in tmux. The second gives a *quotation* a
-name: code between `q(` and `)` that runs later, each time somebody asks for `hello`.
+starts. The first line sets an option, as `set base-index 1` does in tmux. The second gives a
+*quotation* a name: code between `q(` and `)` that runs later, each time somebody asks for
+`hello`.
 
 ```bash
 l2 mux -L demo -f demo.sl new -d -s work
@@ -66,9 +67,9 @@ import tools/mux/api.sl
 "T" "where this pane is" key-doc
 ```
 
-`bind` is for a key after Ctrl-b, `bind-root` for one that needs none, here Alt-z. A key may run more than one
-command: `T` asks for the pane's directory and shows it. `this-pane` is the pane where the key
-was pressed. The names between `#{` and `}` are those of the status line.
+`bind` is for a key after Ctrl-b, `bind-root` for one that needs none, here Alt-z. A key may run
+more than one command: `T` asks for the pane's directory and shows it. `this-pane` is the pane
+where the key was pressed. The names between `#{` and `}` are those of the status line.
 
 A script does not have to wait for you to press a key. `keys` types for you:
 
@@ -95,8 +96,8 @@ bind-key    -T prefix        |           # demo.sl
 l2 mux: there is no command hello
 ```
 
-`source-file` reads the file again. What the old one had made is taken back first, so `hello` is gone.
-`panes` gives the panes of a window in a dynamic array, `da_len` counts them.
+`source-file` reads the file again. What the old one had made is taken back first, so `hello` is
+gone. `panes` gives the panes of a window in a dynamic array, `da_len` counts them.
 
 ## When something is wrong
 
@@ -122,14 +123,15 @@ l2 mux: demo.sl:5: there is no option status-lift
 ```
 
 The message has the line. The file is left as a whole, and the one before goes on. That is also
-what happens when it does not compile. A script is a process of its own: when it crashes or never comes
-back, it is ended, and your shells do not notice. `l2 check demo.sl` finds many mistakes
-before.
+what happens when it does not compile. A script is a process of its own: when it crashes or
+never comes back, it is ended, and your shells do not notice. `l2 check demo.sl` finds many
+mistakes before.
 
 ## The status line
 
-`status-part` makes a part of the status line: a name, how often it is made anew in milliseconds, and a
-quotation that leaves the text. This one shows how many lines of `todo.txt` are not done:
+`status-part` makes a part of the status line: a name, how often it is made anew in
+milliseconds, and a quotation that leaves the text. This one shows how many lines of `todo.txt`
+are not done:
 
 <!-- file: demo.sl -->
 
@@ -142,6 +144,7 @@ import tools/mux/api.sl
 word open-items
     lines let all in
         0 all foreach let line:str in line.len and-if line "x " starts_with? not end if 1 + end end end
+        all strlist_free
     end
 end
 
@@ -167,23 +170,24 @@ l2 mux -L demo display-message -p '#{todo}'
 all done
 ```
 
-`#[fg=yellow]` is a style, for the text after it. A script works in the folder of its file, so `todo.txt` is
-the one beside `demo.sl`. `file_read` leaves the text and an error. When there is no such
-file the text is empty, which is right here, so `ignore` drops the error. The picture never waits for the quotation: until a new
-text comes, the last one is shown. So a slow file system makes the number old, and nothing else.
+`#[fg=yellow]` is a style, for the text after it. A script works in the folder of its file, so
+`todo.txt` is the one beside `demo.sl`. `file_read` leaves the text and an error. When there is
+no such file the text is empty, which is right here, so `ignore` drops the error. The picture
+never waits for the quotation: until a new text comes, the last one is shown. So a slow file
+system makes the number old, and nothing else.
 
 ### Try it: a bar
 
 <!-- exercise: bar -->
 
-A number is quicker to see as a bar. `bar` takes a share in percent and leaves ten characters, a `#` for each full
-ten percent and a `.` for the rest: 34 gives `###.......`. More than 100 is a full bar, less than 0 an
-empty one. Here you write the whole word.
+A number is quicker to see as a bar. `bar` takes a share in percent and leaves ten characters, a
+`#` for each full ten percent and a `.` for the rest: 34 gives `###.......`. More than 100 is a
+full bar, less than 0 an empty one. Here you write the whole word.
 
 ```l2 start
 import stdlib.sl
 
-[* | percent:int] -> [* | text:str]
+[* | percent:int] -> [* | own text:str]
 ```
 
 ```l2 tests
@@ -209,10 +213,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `strbuf_new` makes a text that grows (`import strbuf.sl`), and `strbuf_append_char` puts one character
-   at its end. `strbuf_detach` leaves the text.
-2. Go through the ten places with `10 for i in ... end`. The place `i` is a `#` when `i` is less than the
-   percent divided by 10. Then the numbers above 100 and below 0 need no extra care.
+1. `strbuf_new` makes a text that grows (`import strbuf.sl`), and `strbuf_append_char` puts one
+   character at its end. `strbuf_detach` leaves the text.
+2. Go through the ten places with `10 for i in ... end`. The place `i` is a `#` when `i` is less
+   than the percent divided by 10. Then the numbers above 100 and below 0 need no extra care.
 
 </details>
 
@@ -223,7 +227,7 @@ end
 import stdlib.sl
 import strbuf.sl
 
-[* | percent:int] -> [* | text:str]
+[* | percent:int] -> [* | own text:str]
 word bar
   10 / let full in
     10 strbuf_new
@@ -233,11 +237,11 @@ word bar
 end
 ```
 
-Worth keeping: let the loop's own range do the limits. Ten places are always ten characters, whatever the
-number was.
+Worth keeping: let the loop's own range do the limits. Ten places are always ten characters,
+whatever the number was.
 
-In the status line: `"load" 5000 q( ... bar ) status-part`. A `#` there begins a style, so a text for the
-status line is better off with another character, such as `=`.
+In the status line: `"load" 5000 q( ... bar ) status-part`. A `#` there begins a style, so a
+text for the status line is better off with another character, such as `=`.
 
 </details>
 
@@ -281,14 +285,15 @@ tea:0.2 32x11
 tea:1.0 80x24
 ```
 
-- `new-session`, `new-window` and `new-pane` leave the new one. Their texts of options are those of the
-  commands `new-window` and `split-window`; the last text is the command to run, `""` a shell.
+- `new-session`, `new-window` and `new-pane` leave the new one. Their texts of options are those
+  of the commands `new-window` and `split-window`; the last text is the command to run, `""` a
+  shell.
 - `Session`, `Window` and `Pane` are [kinds](kinds.md). Give a window where a pane belongs, and the
   compiler says so. `da_get` leaves just a cell, so `as Pane` tells what it is.
 - `type-text` writes for the program in a pane, `\r` is Enter.
 
-[examples/mux/project.sl](../../examples/mux/project.sl) is such a command to use every day: it shows the
-session when it is there already.
+[examples/mux/project.sl](../../examples/mux/project.sl) is such a command to use every day: it
+shows the session when it is there already.
 
 ## What happens by itself
 
@@ -305,7 +310,7 @@ import tools/mux/api.sl
 global made
 
 "window-created" q( 1 made+! ) on
-"made" q( made @ "%d windows" sprintf puts ) command
+"made" q( made@ "%d windows" sprintf puts ) command
 
 "count" q(
     "seq 1000 | wc -l" q(
@@ -329,13 +334,15 @@ l2 mux -L demo show-messages
 1000 lines
 ```
 
-The events are listed in [tools.md](../tools.md#settings-and-scripts). A quotation has five seconds; then
-its script is ended, as something in it must hang. What may take longer is for `run-out`.
+The events are listed in [tools.md](../tools.md#settings-and-scripts). A quotation has five
+seconds; then its script is ended, as something in it must hang. What may take longer is for
+`run-out`.
 
 ## At home
 
 Your own file is `~/.config/l2/mux.sl`. Start with what you know from here, or with
-[examples/mux/mux.sl](../../examples/mux/mux.sl). If you have a `tmux.conf`, one line is enough at first:
+[examples/mux/mux.sl](../../examples/mux/mux.sl). If you have a `tmux.conf`, one line is enough
+at first:
 
 ```l2
 # docs:skip-check (a script of l2 mux: it has no main)
@@ -360,7 +367,8 @@ gone
 ## Exercises
 
 1. Let Ctrl-b `H` show the time for two seconds in the status line.
-2. Write a command `quiet` that closes all windows of the session but the one you are in, after a question.
+2. Write a command `quiet` that closes all windows of the session but the one you are in, after
+   a question.
 3. Let a pane that is closed say how many there are left in its window.
 
 ### Solutions
@@ -368,19 +376,19 @@ gone
 1. `"H" q( "display-message -d 2000 %H:%M:%S" mux ) bind`
 2. The multiplexer can ask by itself:
    `"quiet" q( "confirm-before -p 'close the others? (y/n)' 'kill-window -a'" mux ) command`
-3. `this-window` is the one the event is about. It may be gone with its last pane, and then asking about it is an
-   error that is thrown:
+3. `this-window` is the one the event is about. It may be gone with its last pane, and then
+   asking about it is an error that is thrown:
 
    ```l2
    # docs:skip-check (it goes into the script)
    "pane-closed" q(
-       try this-window panes da_len "%d left" sprintf message catch drop end
+       try this-window panes da_len "%d left" sprintf message catch err_free end
    ) on
    ```
 
 ## Next steps
 
-- [examples/mux](../../examples/mux/): the load and the battery, moving between panes and an editor's windows
-  with the same keys, sessions that are there again after a restart.
+- [examples/mux](../../examples/mux/): the load and the battery, moving between panes and an
+  editor's windows with the same keys, sessions that are there again after a restart.
 - [tools.md](../tools.md#settings-and-scripts): all words of a script.
 - [terminal_app.md](terminal_app.md): a program that fills a pane.

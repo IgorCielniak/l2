@@ -111,14 +111,13 @@ its `if` had, and where two paths meet a cell that differs is written `a|b`; `?`
 where the stack is not known. Behind the `:` is the type, when it is known.
 
 `l2 check FILE` looks for mistakes without building, and is stricter: a value of the wrong
-[kind](kinds.md) and a forgotten error code are errors there. FILE may be a library, without `main`: all
-its words are checked. `l2 lint FILE` adds more
-warnings, such as words nobody uses. `l2 explain CODE` explains a message, with the code
-that stands in its brackets.
+[kind](kinds.md) and a forgotten error code are errors there. FILE may be a library, without
+`main`: all its words are checked. `l2 lint FILE` adds more warnings, such as words nobody uses.
+`l2 explain CODE` explains a message, with the code that stands in its brackets.
 
 ### Try it: what the compiler says
 
-<!-- exercise: to-byte --Werror -->
+<!-- exercise: to-byte -->
 
 This is `to-byte` from above. It shall keep a number between 0 and 255. The compiler has a
 complaint about it, and the tests cannot run before that is gone. Read it, and mend the word.
@@ -126,7 +125,7 @@ complaint about it, and the tests cannot run before that is gone. Read it, and m
 ```l2 start
 import stdlib.sl
 
-[* | int] -> [* | y:int]
+[* | x:int] -> [* | y:int]
 word to-byte
   dup 255 > if drop 255 end
   dup 0 < if 0 end
@@ -163,15 +162,15 @@ end
 ```l2 solution
 import stdlib.sl
 
-[* | int] -> [* | y:int]
+[* | x:int] -> [* | y:int]
 word to-byte
   dup 255 > if drop 255 end
   dup 0 < if drop 0 end
 end
 ```
 
-Worth keeping: a warning about the stack is almost always a bug. Look at it before you look at anything
-else.
+Worth keeping: a warning about the stack is almost always a bug. Look at it before you look at
+anything else.
 
 </details>
 
@@ -185,7 +184,7 @@ What the compiler cannot see, the program can check while it runs. Here a list i
 import stdlib.sl
 
 # The sum of a [ ... ] list's cells (its count is in the first cell).
-[* | list:ptr] -> [* | sum:any]
+[* | list:ptr] -> [* | sum:int]
 word sum-list
     0 let list sum in
         list @ for i in
@@ -244,7 +243,7 @@ runs over:
 ```l2
 import stdlib.sl
 
-[*, a:int, b:int | c:int] -> [* | sum:any]
+[*, a:int, b:int | c:int] -> [* | sum:int]
 word add3 + + end
 
 # 1 + 2 + ... + n, and 100 more. (With an effect the compiler would find the mistake.)
@@ -446,8 +445,8 @@ word first-even
 end
 ```
 
-Worth keeping: a way out in the middle must tidy up as the end does. With a `let` name for the counter
-there is nothing to tidy.
+Worth keeping: a way out in the middle must tidy up as the end does. With a `let` name for the
+counter there is nothing to tidy.
 
 </details>
 
@@ -507,8 +506,8 @@ the margin and press F5. Neovim and Emacs need [a few lines](../tools.md#in-an-e
 
 ### After the crash
 
-A program that crashed somewhere else, or once in a week, leaves a core file, when the shell that started it
-allows that:
+A program that crashed somewhere else, or once in a week, leaves a core file, when the shell
+that started it allows that:
 
 <!-- not run: whether and where the kernel writes the file depends on the machine -->
 
@@ -518,10 +517,11 @@ ulimit -c unlimited
 l2 db --core core.48213
 ```
 
-Then `where`, `locals`, `print` and `stack` show the program as it was at its end, all
-threads too. Nothing runs any more, so `step` and `continue` do not work. `run` starts the
-program again, with the arguments it had. Keep the program you built: the core file has its memory, but not its
-code. [The tools](../tools.md#a-program-that-crashed) says where core files go on your system.
+Then `where`, `locals`, `print` and `stack` show the program as it was at its end, all threads
+too. Nothing runs any more, so `step` and `continue` do not work. `run` starts the program
+again, with the arguments it had. Keep the program you built: the core file has its memory, but
+not its code. [The tools](../tools.md#a-program-that-crashed) says where core files go on your
+system.
 
 ### Going back
 
@@ -546,7 +546,7 @@ end
 word main
     50 g_limit!
     20 take 5 take 250 take 15 take
-    g_sum @ 100 * g_limit @ / puti cr
+    g_sum@ 100 * g_limit@ / puti cr
     0
 end
 ```
@@ -577,7 +577,7 @@ l2 db limit.sl < back.txt; echo
 (l2db) Recording starts when the program does
 (l2db) Program received SIGFPE
 main at limit.sl:16
-16	    g_sum @ 100 * g_limit @ / puti cr
+16	    g_sum@ 100 * g_limit@ / puti cr
 (l2db) g_limit is written here
 (past 2) take at limit.sl:9
 9	    dup 100 > if drop 0 g_limit! ret end
@@ -609,6 +609,7 @@ gave back. `l2 trace` shows that, by the names of the effect:
 ```l2
 import stdlib.sl
 import except.sl
+import lang/fill.sl
 
 struct Item
     field price int
@@ -631,12 +632,12 @@ end
 word pay let i:Item code:str in i cost code discount end end
 
 [*, price:int | count:int] -> [* | item:Item]
-word item let p c in Item.size alloc as Item let i:Item in p i.price! c i.count! i end end end
+word item let p c in Item.size alloc Item{ price: p count: c } end end
 
 word main
     3 4 item "" pay puti cr
     10 5 item "half" pay puti cr
-    try 7 1 item "hafl" pay puti cr catch drop "not paid" puts end
+    try 7 1 item "hafl" pay puti cr catch err_free "not paid" puts end
     0
 end
 ```
@@ -663,8 +664,8 @@ pay threw "no such code"
 not paid
 ```
 
-A call made inside another is indented. The last customer wrote `hafl`. When there are thousands of calls, ask for
-the ones that matter: those that fail, or those where a condition holds.
+A call made inside another is indented. The last customer wrote `hafl`. When there are thousands
+of calls, ask for the ones that matter: those that fail, or those where a condition holds.
 
 ```bash
 l2 trace discount --failed --no-times -- shop.sl
@@ -682,9 +683,9 @@ cost(item: Item(price: 10, count: 5)) -> total: 50
 not paid
 ```
 
-Without `--no-times` each line ends with the time the call took. `--summary` counts the calls and adds up their times, and
-`--attach PID` looks at a program that runs. [The tools](../tools.md#every-call-of-a-word-l2-trace)
-has the rest.
+Without `--no-times` each line ends with the time the call took. `--summary` counts the calls
+and adds up their times, and `--attach PID` looks at a program that runs.
+[The tools](../tools.md#every-call-of-a-word-l2-trace) has the rest.
 
 ### Try it: read the trace
 
@@ -744,8 +745,8 @@ word digit-sum
 end
 ```
 
-Worth keeping: in a word that calls itself, look for the innermost call whose answer is wrong. The mistake
-is there, not in the calls around it.
+Worth keeping: in a word that calls itself, look for the innermost call whose answer is wrong.
+The mistake is there, not in the calls around it.
 
 </details>
 
@@ -831,15 +832,16 @@ word main
 end
 ```
 
-Worth keeping: when a line of stack words is hard to follow, print the stack after each step, or give
-the cells names with `let`.
+Worth keeping: when a line of stack words is hard to follow, print the stack after each step, or
+give the cells names with `let`.
 
 </details>
 
 ## Make it small: `l2 reduce`
 
-Your program has 2,000 lines, and somewhere in it something goes wrong. In a program of ten lines you would
-see it. `l2 reduce` takes out what it can while the program still fails in the same way:
+Your program has 2,000 lines, and somewhere in it something goes wrong. In a program of ten
+lines you would see it. `l2 reduce` takes out what it can while the program still fails in the
+same way:
 
 <!-- file: average.sl -->
 
@@ -853,12 +855,12 @@ global g_sum
 word add g_sum+! end
 
 [* | n:int] -> [* | average:int]
-word average g_sum @ swap / end
+word average g_sum@ swap / end
 
 word main
     "the shop" puts
     12 add 30 add
-    "sum " write_buf g_sum @ puti cr
+    "sum " write_buf g_sum@ puti cr
     0 average puti cr
     0
 end
@@ -868,25 +870,26 @@ end
 l2 reduce average.sl --crash < /dev/null
 ```
 
-<!-- varies: l2 reduce: 57 -->
+<!-- varies: l2 reduce: 55 -->
 
 ```text
 l2 reduce: the program ends by SIGFPE in average
-import stdlib.sl
+import lang/gvars.sl
+global a
 [* | price:int] -> [*]
-word a drop end
+word b drop end
 [* | n:int] -> [* | average:int]
-word average 0 swap / end
+word average a@ / end
 word main
     0 average
 end
-l2 reduce: 57 tokens down to 37 in 254 runs, 1 second
+l2 reduce: 55 tokens down to 38 in 305 runs, 3 seconds
 ```
 
-`--crash` says what it has to go on doing. `--error CODE` is for a message of the compiler, `--hangs
-SECONDS` for a program that does not end, and after `--` comes any command of yours that succeeds while
-the mistake is there. Your file stays as it is. [The tools](../tools.md#a-small-program-that-still-fails)
-has all of it.
+`--crash` says what it has to go on doing. `--error CODE` is for a message of the compiler,
+`--hangs SECONDS` for a program that does not end, and after `--` comes any command of yours
+that succeeds while the mistake is there. Your file stays as it is.
+[The tools](../tools.md#a-small-program-that-still-fails) has all of it.
 
 ## For editors and scripts
 

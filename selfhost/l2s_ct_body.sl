@@ -1054,6 +1054,7 @@ word ct-late
         end
 ifdef L2S_FULL_EVAL
         nm str-text "l2s-eval" s= if fe-eval ret end
+        nm str-text "l2s-replace" s= if fe-replace ret end
         nm str-text fe-bound dup if asm-run ret end drop
 endif
         e 0 == if nm str-text sw-late dup if nm over late-note ct-call ret end drop end

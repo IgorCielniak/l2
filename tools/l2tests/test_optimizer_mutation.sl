@@ -426,13 +426,13 @@ word ssa-sources
 end
 
 # The passes L2_IR_OFF turns off (`"NAME" drop ir_pass_off` in
-# selfhost/l2s_ssa_*.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
+# selfhost/l2s_ssa_*.sl, and the steps of ir_step_word, each once, sorted), or those L2_MUTATION_IR_PASSES
 # names; the test fails naming the ones it does not have.
 [*] -> [* | sl:List(str)]
 word ir-pass-names
     ssa-sources
     let t tn in
-        strlist_new t tn "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
+        strlist_new t tn "\"(ir_[a-z_0-9]+)\"(?: drop ir_pass_off|\\] => &)" firsts
         strlist_new
         let all uniq in
             all strlist_len for j in

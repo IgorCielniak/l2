@@ -2095,7 +2095,7 @@ word ct-builtin-id
         ["token-effect"] => 452
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-program-type"] => 459 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-def-set-kinds"] => 375 ["ct-def-kinds"] => 376 ["ct-struct-record"] => 377
-        ["ct-kind-fields"] => 378 ["ct-type-words"] => 460 ["ct-address-word"] => 461 ["ct-let-names"] => 462 ["ct-value-law"] => 463 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
+        ["ct-kind-fields"] => 378 ["ct-type-words"] => 460 ["ct-address-word"] => 461 ["ct-let-names"] => 462 ["ct-value-law"] => 463 ["ct-optimizer-steps"] => 464 ["ct-optimizer-set-steps"] => 465 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -5050,7 +5050,7 @@ word ct-builtin
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
         [373] => b-kind-define [374] => b-kind-info [457] => b-local-type [453] => b-kind-top
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
-        [378] => b-kind-fields [460] => b-type-words [461] => b-address-word [462] => b-let-names [463] => b-value-law [379] => b-macro-metadata [458] => b-macro-metadata-set
+        [378] => b-kind-fields [460] => b-type-words [461] => b-address-word [462] => b-let-names [463] => b-value-law [464] => 0 b-optimizer-steps [465] => 1 b-optimizer-steps [379] => b-macro-metadata [458] => b-macro-metadata-set
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

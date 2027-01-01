@@ -275,7 +275,7 @@ word ir_inline_limit
     pgo-load
     pgo-def-share 100 * g_ir_pgo_n @ < if drop 64 ret end
     0 pgo-count 200 * g_ir_pgo_n @ < if 64 else 160 end
-end
+end replaceable
 
 struct IrFlattenFrame
     field op Op

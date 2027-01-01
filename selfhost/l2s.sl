@@ -158,6 +158,7 @@ import l2s_modwords.sl          # the language's own modifiers
 import l2s_frontends.sl         # a file compiled, custom frontends
 import l2s_structs.sl           # the structs read
 import l2s_meta.sl              # the program's events, and the source their handlers add
+import l2s_replace.sl           # words of l2s a program may replace
 import l2s_fmt.sl               # printf's %v
 import l2s_expand.sl            # what libraries that make definitions from others need
 import l2s_hints.sl             # the library an unknown word is in

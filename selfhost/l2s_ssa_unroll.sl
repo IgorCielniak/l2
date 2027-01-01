@@ -312,7 +312,7 @@ word ir_unroll_copies
         dup 14 <= if drop 4 ret end
         30 <= if 2 else 0 end
     end
-end
+end replaceable
 
 [*] -> [* | v:ptr]
 word ir_vec_new IntVec.size c-zalloc dup vec-init end
@@ -807,7 +807,7 @@ word ir_cold_last
         heat ca-free
         b ir_cold_order
     end
-end
+end replaceable
 
 # The blocks that are not cold in their order, then the cold ones.
 [* | b:IrBuilder] -> [*]

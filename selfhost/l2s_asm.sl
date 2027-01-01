@@ -5834,7 +5834,7 @@ word oa-assemble
         oa-times oa-now OaTimes.laid!
         1
     end
-end
+end replaceable
 
 # The bytes written to path (a C string) through
 # path.tmp, renamed over it, or to path itself when path.tmp cannot be

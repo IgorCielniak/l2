@@ -737,6 +737,59 @@ word main
 end
 "
 
+const STEPPED "import stdlib.sl
+STEPS
+[* | n:int] -> [* | r:int]
+word pure-one 3 * 1 + end pure noinline
+[* | n:int] -> [* | r:int]
+word sum
+    0 let n s in
+        n for i in n pure-one s + s! end
+        s
+    end
+end
+word main 10 sum puti cr 0 end
+"
+
+# STEPPED with the text for STEPS, built at -O3 as NAME.
+[*, steps:ptr, steps_n:int, name:ptr | name_n:int] -> [*]
+word stepped
+    let s sn p pn in
+        "st.sl" STEPPED "STEPS" s sn replace write-scratch
+        let src srcn in
+            l2s src srcn cmd_arg "-O3 --opt-notes --no-cache -o" args p pn scratch-path cmd_arg run
+        end
+    end
+end
+
+test "the optimizer's steps: one left out, one of the program's, all gone, and what is wrong"
+    "" "st0" stepped "its build" ok
+    err "st.sl:8: once: `pure-one` is called once, before the loop" assert-contains
+    "word off ct-optimizer-steps dup \"ir_hoist_pure\" list-find if list-remove drop else drop end ct-optimizer-set-steps end
+compile-only compile-time off" "st1" stepped "its build" ok
+    err "st.sl" assert-contains
+    err "is called once" assert-not-contains
+    # (one of its own, in a list that goes around three times)
+    "[* | form:ptr] -> [*] word seen drop \"seen\" puts end compile-only
+word own list-new list-new \"seen\" list-append list-append ct-optimizer-set-steps end compile-only compile-time own" "st2" stepped "its build" ok
+    out "seen\nseen\nseen\nseen\nseen\nseen\n" assert-contains
+    "word none list-new ct-optimizer-set-steps end compile-only compile-time none" "st3" stepped "its build" ok
+    4 for i in
+        "st" i int>s str_cat scratch-path cmd_new run "its run" ok
+        out "310\n" assert-str=
+    end
+    "[* | form:ptr] -> [* | p:ptr] word left end compile-only
+word own ct-optimizer-steps \"left\" list-append ct-optimizer-set-steps end compile-only compile-time own" "st4" stepped
+    code 1 assert=
+    err "error[ct-argument-invalid]: the optimizer's step 'left' takes the word's form, one cell, and leaves nothing" assert-contains
+    "word own list-new \"nosuch\" list-append ct-optimizer-set-steps end compile-only compile-time own" "st4" stepped
+    code 1 assert=
+    err "'nosuch' is no step of the optimizer and no word" assert-contains
+    "word own 5 ct-optimizer-set-steps end compile-only compile-time own" "st4" stepped
+    code 1 assert=
+    err "error[ct-argument-type]: ct-optimizer-set-steps expects a list of names" assert-contains
+end
+
 test "--opt-notes: what -O3 did at each line, and what not and why; the code is the same"
     "on.sl" NOTED write-scratch
     let src srcn in

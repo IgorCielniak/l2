@@ -2097,6 +2097,102 @@ word b-value-law
     end
 end
 
+# ---- The optimizer's steps ----------------------------------------------------
+
+# What is done to each word in the SSA form, in this order (ir_run_steps, l2s_ssa_steps.sl):
+# the steps in a [ ] again and again until none of them changes the word, three times at most.
+[*] -> [*, addr:ptr | n:int]
+word ir-steps-text
+    "ir_rotate_loops ir_thread_jumps ir_if_convert ir_thread_jumps ir_merge_blocks ir_fold_known
+ir_thread_jumps ir_merge_blocks ir_forward_puts ir_fold_known ir_prune_unreachable ir_simplify_params
+ir_fold_known ir_simplify_flags ir_fuse_bounds ir_prune_unreachable ir_gvn ir_laws ir_hoist_pure
+[ ir_known_branches ir_hoist_join_ops ir_thread_known ir_thread_jumps ir_merge_blocks
+ir_simplify_params ir_fold_known ]
+ir_merge_blocks ir_prune_unreachable ir_hoist_common ir_if_convert ir_thread_jumps ir_merge_blocks
+ir_count_loops ir_close_loops ir_unroll_hot ir_split_branches ir_forward_puts ir_drop_same_puts
+ir_drop_dead_puts ir_dup_returns ir_regroup_sums ir_fold_addresses ir_drop_dead_stores ir_pre_loads
+ir_licm ir_sink_counts ir_sink_adjs ir_thread_jumps ir_dup_returns ir_drop_dead_params
+ir_drop_unused ir_sink_loads"
+end
+
+global ir-steps-own         # the program's list (0: the one above)
+
+# A name of it.
+[*, addr:ptr | n:int] -> [* | bool]
+word ir-step?
+    let a n in
+        ir-steps-text let t tn in
+            while tn 0 > do
+                t tn token-len let k in
+                    k n == and-if t k a n s= end if 1 ret end
+                    k t+! tn k - tn!
+                    while tn 0 > and-if t u8@ 33 < end do 1 t+! -1 tn+! end
+                end
+            end
+        end
+        0
+    end
+end
+
+# The characters up to a blank.
+[*, addr:ptr | n:int] -> [* | len:int]
+word token-len
+    let a n in
+        0 let i in while i n < and-if a i + u8@ 32 > end do 1 i+! end i end
+    end
+end
+
+# The list above as compile-time code has it.
+[*] -> [* | list:CtList]
+word ir-steps-list
+    list-make dup ir-steps-text let all into t tn in
+        while tn 0 > do
+            t tn token-len let k in
+                t k "[" s= if list-make into! all 2 into list-push
+                elif t k "]" s= if all into!
+                else into 1 t k ct-str list-push end
+                k t+! tn k - tn!
+                while tn 0 > and-if t u8@ 33 < end do 1 t+! -1 tn+! end
+            end
+        end
+        all
+    end
+end
+
+# A step of a list given: a name of the compiler's, or a word of the program's.
+[*, value:Value | inner:bool] -> [*]
+word ir-step-check
+    let v:Value inner in
+        v.kind@ 2 == and-if inner not end if
+            v.payload@ let l:CtList in l.count@ for i in l i list-at 1 ir-step-check end end ret
+        end
+        v.kind@ 1 != if "[ct-argument-type] ct-optimizer-set-steps expects a list of names, and of lists of names" fail-tok end
+        v.payload@ str-text let a n in
+            a n ir-step? if ret end
+            a n find-name dup if "ct-optimizer-set-steps" rot md-word-check ret end drop
+            ct-tb-n @ let s in
+                "[ct-argument-invalid] ct-optimizer-set-steps: '" tb-append a n tb-append
+                "' is no step of the optimizer and no word" tb-append
+                s tb-take str-text fail-tok
+            end
+        end
+    end
+end
+
+# ct-optimizer-steps [*] -> [* | names] and ct-optimizer-set-steps [* | names] -> [*]
+[* | op:int] -> [*]
+word b-optimizer-steps
+    if
+        cpop let k v in
+            k 2 != if "[ct-argument-type] ct-optimizer-set-steps expects a list of names, and of lists of names" fail-tok end
+            v as CtList let l:CtList in l.count@ for i in l i list-at 0 ir-step-check end end
+            2 v deep-copy nip ir-steps-own!
+        end
+    else
+        2 ir-steps-own @ dup 0 == if drop ir-steps-list end deep-copy cpush
+    end
+end
+
 # ---- Lints as plugins (-W NAME) ----------------------------------------------
 #
 # A lint l2s does not have itself is stdlib/plugins/lint/NAME.sl (or

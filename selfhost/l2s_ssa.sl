@@ -465,7 +465,7 @@ struct IrBuilder
     field loops StrMap      # label -> it is jumped back to (after a restart)
     field changes int       # counts the changes of the passes ir_due? knows
     field ran_at int        # `changes` as the pass now running began
-    field clean int 7       # `changes` + 1 as each last ran and changed nothing
+    field clean int 16      # `changes` + 1 as each last ran and changed nothing
     field cur int           # the block being built, -1: unreachable code
     field st IrState
     field entry IntVec      # entry cell -> its value, -1
@@ -3845,6 +3845,7 @@ import l2s_ssa_alloc.sl         # a register or a place in the frame for each va
 import l2s_ssa_insn.sl          # the code of one value
 import l2s_ssa_flow.sl          # moves at the edges, jumps, returns, switches, tail calls
 import l2s_ssa_fuse.sl          # instructions that do the work of several, and where the jumps and lines go
+import l2s_ssa_steps.sl         # the steps of the optimizer, in a list a program may change
 import l2s_ssa_lower.sl         # a whole form written out, shown and checked
 import l2s_ssa_unroll.sl        # loops unrolled, and the code seldom run put last
 import l2s_ssa_word.sl          # a word from its ops to its code, and which words take their arguments in registers

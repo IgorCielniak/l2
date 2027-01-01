@@ -734,7 +734,8 @@ A build script, a plugin and a metaprogram have the trust of any program you run
 `selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh
 never does it) builds an l2s whose compile-time
 code calls any of l2s's own words as `l2s.NAME` and compiles text into the
-program with `l2s-eval`; see [Eval](compile_time_api.md#eval). It carries
+program with `l2s-eval`, and puts words of the program in the place of some of l2s's (the
+register allocator, the assembler ...) with `l2s-replace`; see [Eval](compile_time_api.md#eval). It carries
 its word table, so it is about 1.5 MB larger; it compiles as fast and writes
 the same programs.  The l2s built without the define has none of it.
 Compile-time code then does anything l2s can do: build it only for sources

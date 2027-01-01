@@ -1630,7 +1630,7 @@ word ir_allocate
         fr.active.addr vec-free
         cstk fr !
     end end
-end
+end replaceable
 
 # The slot that saves a move for v, one of the frame's: the one of a value it is
 # passed as, of one passed as it, or of an operand (slots: each value's, + 1;

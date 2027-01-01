@@ -4143,6 +4143,30 @@ test "L2S_FULL_EVAL: l2s.NAME and l2s-eval"
         fa fn cmd_new "r.sl" scratch-path cmd_arg run
         code 0 assert!=
         err "unknown word 'l2s.find-name'" assert-contains
+        # (words of l2s replaced: the limit for copies, asked again of l2s's own; the registers; a wrong one)
+        "s.sl" "import stdlib.sl
+[*, place:int | def:ptr] -> [* | ops:int]
+word limit l2s.ir_inline_limit 64 == if 1 else 0 end end
+compile-only
+[* | lower:ptr] -> [*]
+word registers \"r\" puts l2s.ir_allocate end
+compile-only
+word swap-parts \"ir_inline_limit\" \"limit\" l2s-replace \"ir_allocate\" \"registers\" l2s-replace \"ir_cold_last\" \"registers\" l2s-replace \"ir_cold_last\" \"\" l2s-replace end
+compile-only
+compile-time swap-parts
+[* | n:int] -> [* | r:int]
+word poly dup dup * 3 * swap 5 * + 7 + end
+word main 10 poly puti cr 0 end
+" write-scratch 2drop
+        fa fn cmd_new "s.sl" scratch-path cmd_arg "-O3 --opt-notes --no-cache -o" args "s" scratch-path cmd_arg run ran-ok
+        out "r\nr\n" assert-contains
+        err "copied" assert-not-contains
+        "s" scratch-path cmd_new run ran-ok
+        out "357\n" assert-str=
+        "t.sl" "import stdlib.sl\nword t \"ir_lower\" \"t\" l2s-replace end\ncompile-only\ncompile-time t\nword main 0 end\n" write-scratch 2drop
+        fa fn cmd_new "t.sl" scratch-path cmd_arg run
+        code 0 assert!=
+        err "'ir_lower' is no word of l2s's that can be replaced; those are ir_allocate ir_allocate_fp ir_cold_last ir_inline_limit ir_unroll_copies oa-assemble" assert-contains
     end
     # (the l2s built without the define)
     root s1-in "p.sl" scratch-path cmd_arg run

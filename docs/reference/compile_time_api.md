@@ -271,6 +271,25 @@ directive's SourceOrigin at key `source-origin`.
   called in the note given for each word it was used in, when show is true (or with
   `--ir-report`). To be called while `program.parsed` is handled. `lang/law.sl` gives its laws
   to it.
+- `ct-optimizer-steps` `[*] -> [* | names:any]`\
+  `ct-optimizer-set-steps` `[* | names:any] -> [*]`\
+  The steps `-O3` takes with each word in its SSA form (`-O2` with the words that have a
+  loop), in their order: a list of names (`ir_gvn`, `ir_licm` ...), and the list they are to
+  be. A list inside the list goes around until nothing changes, three times at most. Left
+  out is turned off; a name may come more than once. Every step may go: the program is then
+  slower, not wrong. A name that is none of the compiler's is a word of the program's,
+  `[* | form:ptr] -> [*]`, run with the address of the form of each word compiled: an
+  `IrBuilder` of [l2s_ssa.sl](../../selfhost/l2s_ssa.sl), which it may read; the words to
+  change it with are l2s's own, for [the full l2s](#eval). To be called at the top level or
+  while `program.parsed` or `program.checked` is handled. This turns one step off:
+
+  ```
+  word no-motion
+      ct-optimizer-steps dup "ir_licm" list-find if list-remove drop else drop end
+      ct-optimizer-set-steps
+  end
+  compile-only
+  ```
 - `ct-program-events?` `[*] -> [* | bool]`\
   Whether the `program.*` events come: 0 in an eval and in the REPL.
 - `ct-def-tree` `[* | def:any] -> [* | tree:any]`\
@@ -1514,6 +1533,32 @@ sources you trust.
 
   ```
   "answer" l2s.find-name   # the entry of the definition, or 0
+  ```
+- `l2s-replace` `[*, name:str | word:str] -> [*]` (the full l2s only)\
+  One of l2s's words is the program's from now on, in this compile; with `""` for the
+  word it is l2s's own again. While the program's word runs, `l2s.NAME` is l2s's own, so it
+  can do a part and leave the rest to it. These can be replaced, and their names,
+  what they take and what they leave stay as they are:
+
+  | Word | What it does |
+  | --- | --- |
+  | `ir_allocate` `[* \| lower:ptr] -> [*]` | gives each value of a word a register, or a place in the frame (`IrLower`) |
+  | `ir_allocate_fp` `[* \| lower:ptr] -> [*]` | the same for doubles |
+  | `ir_inline_limit` `[*, place:int \| def:ptr] -> [* \| ops:int]` | the most operations of a word that is copied into a caller |
+  | `ir_unroll_copies` `[*, form:ptr \| block:int] -> [* \| n:int]` | how many rounds of a loop go between two tests (`--profile-use`) |
+  | `ir_cold_last` `[* \| form:ptr] -> [*]` | the order of the blocks: those seldom run last |
+  | `oa-assemble` `[*, addr:ptr, len:int \| object:int] -> [* \| ok:bool]` | the assembler: a program's whole text to its bytes |
+
+  Everything else in l2s may change with any commit, its records too. The steps of the
+  optimizer are put in and left out with `ct-optimizer-set-steps`, in any l2s.
+
+  ```
+  [*, place:int | def:ptr] -> [* | ops:int]
+  word at-most-20 l2s.ir_inline_limit 20 min end
+  compile-only
+  word smaller "ir_inline_limit" "at-most-20" l2s-replace end
+  compile-only
+  compile-time smaller
   ```
 - `l2s-eval` (the full l2s only)\
   Takes a string, or an address and a length, and leaves nothing. The text compiled into the program as if it were written

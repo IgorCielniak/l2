@@ -195,6 +195,9 @@ app.sl:40: called: `big` is called in each round: 90 operations, and up to 64 ar
 
 The code is the same with it and without it. In lev, `:optimizer` shows the notes beside the lines.
 
+The steps themselves are a list, which a program or a plugin can read and change
+(`ct-optimizer-steps`, see [the compile-time words](reference/compile_time_api.md)).
+
 ### Single optimizations
 
 `--debug` builds as `-O0` whatever `-O` is given;

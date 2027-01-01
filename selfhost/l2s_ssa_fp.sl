@@ -964,7 +964,7 @@ word ir_allocate_fp
         end
         vs c-free
     end end
-end
+end replaceable
 
 # A new cell of the frame for v, two for a vector.
 [*, L:IrLower | v:int] -> [* | slot:int]

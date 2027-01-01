@@ -689,6 +689,9 @@ word ct-code
             # error, not told again)
             r ct-failed? if dg-errs @ if dg-finish end end
             r ct-failed-add ct-ran-n 1 +!
+            # (the code of a word from before an eval's text is in the eval's
+            # memory: made again when the eval fails)
+            r as int ev-ct-from @ < if r.code.addr ev-keep-cell end
             r cd-on @ if cd-compile else ct-compile end r.code!
             ct-failed-n ct-failed-n @ 1 - !
         end

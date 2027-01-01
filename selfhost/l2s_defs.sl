@@ -252,13 +252,41 @@ word wr-rename
     end
 end
 
+ifdef L2S_LIBRARY
+# The definitions of the list (ev-names) have the names they had, the last
+# renamed first, each before the older ones of its name.
+[* | names:CtList] -> [*]
+word names-back
+    let l:CtList in
+        l 0 == if ret end
+        l.count@ 3 / for
+            l r@ 1 - 3 * list-at Value.payload@ l r@ 1 - 3 * 1 + list-at Value.payload@ l r@ 1 - 3 * 2 + list-at Value.payload@
+            let e:Entry a n in
+                e unlink-entry e.name@ e.name_len@
+                a e.name! n e.name_len!
+                a n bucket
+                let at in
+                    while at @ e > do at @ as Entry Entry.next.addr at! end
+                    at @ e.next! at e !
+                end
+                reselect a n reselect
+            end
+        end
+    end
+end
+endif
+
 # ct-def-rename's work: the definition under another name.
 [*, entry:Entry, name-addr:ptr | name-n:int] -> [*]
 word def-rename
     1 new-name-check
     let e:Entry na nn in
         # (one of the eval's own goes with it)
-        e ct-held-entry
+        ev-rules @ 0 == if e ct-held-entry
+        elif e entry-no text-floor @ < if
+            ev-names @ 0 == if list-make ev-names! end
+            ev-names @ 0 e list-push ev-names @ 0 e.name@ list-push ev-names @ 0 e.name_len@ list-push
+        end
         e.name@ e.name_len@
         over over find-name na nn find-name
         "definition.candidates.changed" ev-wanted? if e def-record else 0 end

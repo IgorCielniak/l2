@@ -1464,7 +1464,7 @@ word ev-mark
     rc-cur @ m-rc-cur!
     nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks! fv-n @ m-nfmt!
     njit @ m-njit! ct-failed-n @ m-ct-failed!
-    ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
+    ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells! 0 ev-names! ct-free @ ev-ct-from!
 end
 
 # A copy of the rules (rw-keep's; 0 and 1: none) let go of.
@@ -2008,6 +2008,7 @@ word ev-rollback
     end
     text-floor @ nwords @ entries-clear
     nwords text-floor @ !
+    ev-names @ names-back 0 ev-names!
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
     flt-n m-nflt @ !
     ct-data-n m-ctdata @ ! ct-bss-n m-ctbss @ ! ct-pre-n m-ctpre @ !
@@ -2128,6 +2129,7 @@ struct Snap
     field held int
     field rules ptr         # ev-rules and ev-cells once the text is read
     field cells ptr
+    field names ptr         # ev-names then
     field code_end ptr      # ev-code-end then
 end
 
@@ -2146,7 +2148,7 @@ word ev-snap
         sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! fv-n @ b.nfmt! njit @ b.njit! ct-failed-n @ b.nfailed!
         pool-free @ b.pool_free! lg-mtn @ b.lg_mtn! ct-nlocs @ b.ct_nlocs! ains-n @ b.ains_n!
         ao-n @ b.ao_n! ao-lo @ b.ao_lo! ao-hi @ b.ao_hi! so-used @ b.so_used! labels @ b.labels! pv-lab @ b.pv_lab! ssa-next @ b.ssa_next!
-        asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells!
+        asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells! 0 b.names!
         b
     end
 end
@@ -2467,7 +2469,7 @@ word ev-undo-run
         m-ctpre b.ct_pre_n@ ! m-on on @ !
         b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks! b.nfmt@ m-nfmt!
         b.njit@ m-njit! b.nfailed@ m-ct-failed!
-        ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
+        ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells! b.names@ ev-names!
         ev-rollback
         state ev-before-back
         b 1 ev-release
@@ -2500,6 +2502,7 @@ word ceval
             a n pa pn lib-compile
             # (kept for ev-undo-run: an eval its code runs takes its own)
             before ev-rules @ Snap.rules! 0 ev-rules! before ev-cells @ Snap.cells!
+            before ev-names @ Snap.names!
             before ev-code-end @ Snap.code_end!
             ev-snap
             let saved run ok read in

@@ -342,6 +342,29 @@ test "failing evals that import, or use compile-time libraries, keep no memory"
     out "done\n" assert-str=
 end
 
+@timeout 600000
+test "failing imports of modules that rename the library's words or change the rules keep no memory"
+    # (the few KB are tables that grow; each of these evals takes up to 47 MB)
+    grow-host cmd_new "import stdlib.sl" cmd_arg "10" cmd_arg "10" cmd_arg "1500" cmd_arg
+    "import async_uring.sl nosuch" cmd_arg "import async_test.sl nosuch" cmd_arg "import sqlite/tables.sl nosuch" cmd_arg
+    "import typeinfo.sl nosuch" cmd_arg "import web/login.sl nosuch" cmd_arg 290000 cmd_timeout run
+    code 0 assert=
+    out "done\n" assert-str=
+end
+
+test "a word a failed eval gave another name has its own again"
+    "    run(\"word fa 1 end word fb 2 end word fa 3 end fa\");
+    run(\"word ren \\\"fa\\\" \\\"fz\\\" ct-def-rename \\\"fa\\\" \\\"fy\\\" ct-def-rename \\\"fb\\\" \\\"fa\\\" ct-def-rename end compile-only compile-time ren word fb 9 end nosuch\");
+    run(\"fa fb 10 * +\");
+    run(\"fz\");
+    run(\"word ren \\\"fb\\\" \\\"fz\\\" ct-def-rename end compile-only compile-time ren word fb 9 end 0 @\");
+    run(\"fa fb 10 * +\");
+    run(\"word ren \\\"fb\\\" \\\"fz\\\" ct-def-rename end compile-only compile-time ren word fb 9 end fb fz +\");
+    run(\"fb fz +\");
+" evals
+    out "0 3\n1 0\n0 23\n1 0\n1 0\n0 23\n0 11\n0 11\n" assert-str=
+end
+
 # (Where the importer of a file went on was kept by the file's number, in
 # memory the failed eval gave back: the next file of the number crashed.)
 test "a file a failed eval imported is read again by the next"

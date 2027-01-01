@@ -3407,7 +3407,8 @@ end
 [*, op:int, k1:int, v1:any, k2:int, v2:any | entry:Entry] -> [*]
 word md-apply
     let op k1 v1 k2 v2 e in
-        op 2 == if ct-held-n 1 +! else e ct-held-entry end
+        # (a new name is undone: def-rename)
+        op 2 == not if e ct-held-entry end
         op md-op-name
         let wa wn in
             op match

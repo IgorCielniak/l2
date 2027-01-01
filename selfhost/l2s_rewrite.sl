@@ -49,7 +49,7 @@ word rw-changed
     rw-snap @ if ret end
     ev-rules @ 1 == if rw-keep ev-rules! end
     rw-classify
-    rw-epoch rw-epoch @ 1 + !
+    rw-epoch ev-keep-cell rw-epoch rw-epoch @ 1 + !
 end
 
 # The token hooks are about to change: the bodies read with them are read again
@@ -1974,6 +1974,12 @@ global ev-rules    # an eval's text is read (libl2s.sl): 1, then a copy of the
 global ev-cells    # the cells the text changed in place: a list of each's
                    # address and what it held, 0 for none
 
+global ev-ct-from  # where compile-time memory was free before the text
+
+global ev-names    # the definitions from before the text that it gave another
+                   # name: a list of each and the name it had (the place of
+                   # its text and its length), 0 for none
+
 # The cell is about to change: what it holds kept while an eval's text is
 # read, for when it fails.
 [* | cell:ptr] -> [*]
@@ -2218,7 +2224,7 @@ word rw-classify
                                         end
                                         snap
                                     end
-                                    r.epoch!
+                                    r.epoch.addr ev-keep-cell r.epoch!
                                 end
                             end
                         end

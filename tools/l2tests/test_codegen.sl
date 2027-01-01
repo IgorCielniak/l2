@@ -336,6 +336,24 @@ word main -13 m puti cr -13 mn puti cr -13 dn puti cr 13 dn puti cr 0 end
     end
 end
 
+# (nothing calls itself any more; an effect after the call keeps it)
+test "-O3: a recursion that only adds to its result is a loop"
+    "rs.sl" "import stdlib.sl
+[* | n:int] -> [* | r:int]
+word total dup 0 == if else dup 1 - total + end end noinline
+[* | n:int] -> [* | r:int]
+word told dup 0 == if else dup 1 - told over puti cr + end end noinline
+word main 3000000 total puti cr 2 told puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "rs" scratch-path "-O3" compile
+        "rs" scratch-path stdout-of "4500001500000\n1\n2\n3\n" assert-str=
+        src srcn "rs.asm" scratch-path "-O3 --emit-asm" compile
+        "rs.asm" read-scratch "wr_total" "wr_told:" body "call wr_total" assert-not-contains
+        "rs.asm" read-scratch "wr_told" "wr_main:" body "call wr_told" assert-contains
+    end
+end
+
 # (exit's syscall, then the next block: no move of the value the join
 # would have taken)
 test "-O3: nothing after a call that does not return"

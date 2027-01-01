@@ -2103,7 +2103,7 @@ end
 # the steps in a [ ] again and again until none of them changes the word, three times at most.
 [*] -> [*, addr:ptr | n:int]
 word ir-steps-text
-    "ir_rotate_loops ir_thread_jumps ir_if_convert ir_thread_jumps ir_merge_blocks ir_fold_known
+    "ir_loop_recursion ir_rotate_loops ir_thread_jumps ir_if_convert ir_thread_jumps ir_merge_blocks ir_fold_known
 ir_thread_jumps ir_merge_blocks ir_forward_puts ir_fold_known ir_prune_unreachable ir_simplify_params
 ir_fold_known ir_simplify_flags ir_fuse_bounds ir_prune_unreachable ir_gvn ir_laws ir_hoist_pure
 [ ir_known_branches ir_hoist_join_ops ir_thread_known ir_thread_jumps ir_merge_blocks

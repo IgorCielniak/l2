@@ -60,6 +60,7 @@ word ir_step_word
         ["ir_if_convert"] => &ir_if_convert
         ["ir_known_branches"] => &ir_known_branches
         ["ir_licm"] => &ir_licm
+        ["ir_loop_recursion"] => &ir_loop_recursion
         ["ir_merge_blocks"] => &ir_merge_blocks
         ["ir_pre_loads"] => &ir_pre_loads
         ["ir_prune_unreachable"] => &ir_prune_unreachable

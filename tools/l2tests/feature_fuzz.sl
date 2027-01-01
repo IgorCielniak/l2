@@ -1004,11 +1004,11 @@ end
 [* | n:ptr] -> [*]
 word o-body o-in o-block o-out o-nl end
 
-# Whether an `if` is written anywhere in the tree.
+# Whether an `if` is written anywhere in the tree (a ?fail is code with one).
 [* | n:ptr] -> [* | bool]
 word has-if?
     let n in
-        n nk E_IF == n nk S_IF == or n nk E_VARIANT == or if 1 ret end
+        n nk E_IF == n nk S_IF == or n nk E_VARIANT == or n nk E_FAIL == or if 1 ret end
         n nlen for i in n i kid has-if? if 1 ret end end
         0
     end

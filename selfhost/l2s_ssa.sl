@@ -3839,6 +3839,7 @@ import l2s_ssa_gvn.sl           # which block comes before which, and values mad
 import l2s_ssa_laws.sl          # a program's own laws used on values
 import l2s_ssa_branch.sl        # branches whose way is known, code shared by both ways, blocks merged
 import l2s_ssa_loops.sl         # loops that count, and the stack's cells they keep made values
+import l2s_ssa_recur.sl         # a word that calls itself last and adds up the results made a loop
 import l2s_ssa_memory.sl        # what is stored and read again
 import l2s_ssa_hoist.sl         # what a loop does not change made before it
 import l2s_ssa_alloc.sl         # a register or a place in the frame for each value

@@ -2,7 +2,8 @@
 # memory.
 #
 #   "huge.log" fl_open                        # at once: nothing is read yet
-#   let f err in                              # (err, f 0: no such file, ...)
+#   let f err in                              # f 0 and an error: no such file, ...
+#       err if "cannot open it" eputs 1 exit end
 #       f f fl_len 1 - fl_line_of             # the last line's number: its block read
 #       f over fl_start putu                  # where it starts
 #       f 1000000 fl_true_start putu          # line 1000001: what is before it counted

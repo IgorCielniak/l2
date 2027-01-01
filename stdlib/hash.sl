@@ -9,9 +9,9 @@
 #   "abc" buf sha512                    # the 64-byte digest (sha512_hex: 128 hex digits; the
 #                                       # streaming words as SHA-256's, SHA512_CTX_SIZE)
 #
-#   32 alloc with digest in
-#       "abc" digest @ sha256           # the 32-byte digest at digest
-#       digest @ 32 64 alloc hex_encode write_buf cr ...
+#   32 alloc let digest in
+#       "abc" digest sha256             # the 32-byte digest at digest
+#       digest 32 64 alloc hex_encode write_buf cr ...
 #   end
 #
 #   "abc" buf sha256_hex puts           # the 64 hex digits, written to buf (64 bytes)

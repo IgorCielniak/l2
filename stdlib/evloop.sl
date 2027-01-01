@@ -1,6 +1,9 @@
 # evloop - an event loop: descriptors, timers, signals, file changes and
 # children, each with a quotation to run
 #
+#   import evloop.sl
+#   import except.sl                                # ?fail
+#
 #   ev_new ?fail "no event loop"
 #   dup 500 0 q( drop "half a second" puts ) ev_timer ignore drop
 #   dup SIGINT q( drop "interrupted" puts ) ev_signal ignore drop

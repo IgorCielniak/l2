@@ -4,6 +4,8 @@
 #   dup big_mul                                         # a*a
 #   dup big_to_str puts str_free big_free ...
 #
+# (str_free: strbuf.sl)
+#
 # A big is a value from hma.sl's halloc that no word changes: each word
 # returns a new one, freed with big_free (big_free of 0 does nothing).
 # The arithmetic is Python's: big_div and big_mod floor (the remainder takes

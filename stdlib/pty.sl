@@ -2,11 +2,11 @@
 #
 #   "sh" cmd_new "-c" cmd_arg "ls --color=auto" cmd_arg
 #   24 80 pty_spawn ?fail "no terminal"   # pid master
-#   with pid m in
-#       ... m @ buf 4096 syscall.read ... # its output, colours and all
-#       m @ "q" write_all ignore          # what it reads, as if typed
-#       m @ 40 120 pty_resize ignore      # a new size (it gets SIGWINCH)
-#       m @ close ignore  pid @ wait_code
+#   let pid m in
+#       ... m buf 4096 syscall.read ...   # its output, colours and all
+#       m "q" write_all ignore            # what it reads, as if typed
+#       m 40 120 pty_resize ignore        # a new size (it gets SIGWINCH)
+#       m close ignore  pid wait_code
 #   end
 #
 # A pseudo-terminal is a pair of descriptors: what is written to the

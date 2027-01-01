@@ -2,6 +2,7 @@
 #
 #   map_guard ignore                       # once, early in main
 #   0 size PROT_READ MAP_PRIVATE fd 0 mmap
+#   checked ?fail "mmap"                   # except.sl
 #   let at in
 #       at size map_watch                  # a cut no longer ends the program
 #       ...

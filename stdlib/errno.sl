@@ -1,5 +1,8 @@
 # errno - the Linux error numbers: constants, names and messages
 #
+#   import errno.sl
+#   import fs.sl                      # open_file
+#
 #   "/nope" O_RDONLY 0 open_file nip  # -2
 #   dup errno_name puts               # ENOENT
 #   strerror puts                     # No such file or directory

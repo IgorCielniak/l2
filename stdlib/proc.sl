@@ -4,8 +4,13 @@
 #   import proc.sl
 #
 #   "" proc_new let r:ProcReader in           # "": the running machine
-#       r "/proc/meminfo" proc_text if ProcMem.parse@ ... else 2drop end
-#       r proc_pids ...
+#       ProcMem.size halloc as ProcMem let m:ProcMem in
+#           r "/proc/meminfo" proc_text let s:str ok in
+#               ok if m s ProcMem.parse if m.total@ puti cr end end
+#           end
+#           m hfree
+#       end
+#       r 64 da_new proc_pids ... da_free       # the processes' numbers
 #       r proc_free
 #   end
 #

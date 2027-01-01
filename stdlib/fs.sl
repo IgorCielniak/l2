@@ -408,7 +408,7 @@ word dl_len dup if @ end as int end
 word __dl_entry 24 * swap 16 + @ strbuf_data + end
 
 # The name of entry i (from 0; the entries are sorted by name).
-[*, dl:ptr | i:int] -> [*, addr:ptr | len:int]
+[*, dl:ptr | i:int] -> [*, addr:ptr in dl | len:int]
 word dl_name
     over swap __dl_entry
     swap 8 + @ strbuf_data over @ + swap 8 + @

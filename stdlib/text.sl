@@ -1400,7 +1400,7 @@ end
 # ---------------------------------------------------------------------------
 
 # The buffer's file ("" for none).
-[* | tb:ptr] -> [*, addr:ptr | len:int]
+[* | tb:ptr] -> [*, addr:ptr in tb | len:int]
 word tb_path dup 88 + @ dup if swap 96 + @ else nip 0 end end
 
 # Sets the file the buffer saves to.

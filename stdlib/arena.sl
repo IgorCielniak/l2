@@ -147,7 +147,7 @@ word __arena_bump
 elsedef
 # size bytes, 8-byte aligned; their contents are undefined.  0 for a size
 # below 0 or over 2^62, or when there is no memory for a new chunk.
-[*, arena:ptr | size:int] -> [* | addr:ptr]
+[*, arena:ptr | size:int] -> [* | addr:ptr in arena]
 word arena_alloc
 endif
     let a n in
@@ -167,7 +167,7 @@ end
 ifdef __L2_CHECK_MEMORY
 # size bytes, 8-byte aligned; their contents are undefined.  0 for a size
 # below 0 or over 2^62, or when there is no memory for a new chunk.
-[*, arena:ptr | size:int] -> [* | addr:ptr]
+[*, arena:ptr | size:int] -> [* | addr:ptr in arena]
 word arena_alloc
     _mc_on? not if __arena_bump ret end
     let a n in
@@ -183,7 +183,7 @@ end noinline
 
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
-[*, arena:ptr, size:int | align:int] -> [* | addr:ptr]
+[*, arena:ptr, size:int | align:int] -> [* | addr:ptr in arena]
 word arena_alloc_aligned
     _mc_on? not if __arena_bump_aligned ret end
     let a n al in
@@ -235,7 +235,7 @@ word __arena_bump_aligned
 elsedef
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
-[*, arena:ptr, size:int | align:int] -> [* | addr:ptr]
+[*, arena:ptr, size:int | align:int] -> [* | addr:ptr in arena]
 word arena_alloc_aligned
 endif
     let a n al in
@@ -254,14 +254,14 @@ endif
 end
 
 # size bytes, 8-byte aligned, cleared to 0 (0 as for arena_alloc).
-[*, arena:ptr | size:int] -> [* | addr:ptr]
+[*, arena:ptr | size:int] -> [* | addr:ptr in arena]
 word arena_zalloc
     dup >r arena_alloc dup if dup r> memzero else rdrop end
 end
 
 # A NUL-terminated copy of the string in the arena (0 0 when there is no
 # memory for it).
-[*, arena:ptr, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+[*, arena:ptr, addr:ptr | len:int] -> [*, addr:ptr in arena | len:int]
 word arena_strdup
     let a p n in
         a n 1 + arena_alloc

@@ -2867,7 +2867,7 @@ end
 
 # The value as a text, in UTF-8; of a number its digits, "" for NULL.  It is
 # good until the walk goes to another row.
-[*, c:SqRows | col:int] -> [*, addr:ptr | len:int]
+[*, c:SqRows | col:int] -> [*, addr:ptr in c | len:int]
 word sq_text
     let c:SqRows col in
         c col _sq_get
@@ -2882,7 +2882,7 @@ end
 
 # The value's bytes.  (sq_text gives the same for a blob; of a text both give
 # UTF-8.)
-[*, c:SqRows | col:int] -> [*, addr:ptr | len:int]
+[*, c:SqRows | col:int] -> [*, addr:ptr in c | len:int]
 word sq_blob sq_text end
 
 # The value's first bytes as sq_text gives them, at most `most` (1 or more;

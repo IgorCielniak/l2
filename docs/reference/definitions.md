@@ -331,7 +331,8 @@ with, `cmp:(int int -> int)`, and what is given to it is checked against that: s
 
 ### Who frees it: `own` and `tmp`
 
-A mark in front of an item says whose memory it is:
+A mark in front of an item says whose memory it is (and `in NAME` behind a result
+[in whose memory it lives](#memory-that-lives-in-another-in)):
 
 | Mark | On a result | On an input |
 |---|---|---|
@@ -343,7 +344,7 @@ A mark in front of an item says whose memory it is:
 str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]
 int>str [* | n:int] -> [*, tmp addr:ptr | len:int]
 trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]                (a part of the input)
-strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]                     (a part of the buffer)
+strbuf_str [* | sb:ptr] -> [*, addr:ptr in sb | len:int]               (a part of the buffer)
 strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]          (the buffer is gone then)
 file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 da_push [*, own arr:ptr | any] -> [* | own arr:ptr]                      (the array may move)
@@ -362,6 +363,45 @@ utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
   has to live.
 - The marks change nothing in the program or in the other checks: kinds and counts are
   read as without them.
+
+### Memory that lives in another: `in`
+
+`in NAME` behind a result says that its memory is a part of what the input `NAME` holds: it
+is gone when that is freed, and it is never freed on its own.
+
+```l2
+import stdlib.sl
+import strbuf.sl
+
+# The text after its first n bytes.
+[*, sb:ptr | n:int] -> [*, rest:ptr in sb | len:int]
+word rest-of
+  let sb n in
+    sb strbuf_str n - swap n + swap
+  end
+end
+
+word main
+  strbuf_new "hello" strbuf_append
+  let sb in
+    sb 2 rest-of puts      # llo
+    sb strbuf_free
+  end
+  0
+end
+```
+
+With the two last lines the other way round, the compiler tells it:
+
+```
+warning[warning-memory]: the result of `rest-of` (line 15) is used, but the memory it lives in, which `strbuf_new` makes (line 13), was freed on line 16
+```
+
+The same goes for a result that the word returns while a `defer` frees what it lives in, and
+for one in another (a member of a JSON object in the object of a parsed text). A word that
+gives on what such a word gave it needs no mark of its own to be followed, but a reader is
+glad of it. The library has the mark where it holds: `strbuf_str`, `da_data`, `arena_alloc`,
+`json_get`, `json_str`, `sq_text`, `dl_name`, `ini_get`, `br_line` and others.
 
 ### The return stack: `R:`
 

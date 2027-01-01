@@ -77,7 +77,7 @@ end
 
 test "what a freed value held"
     "memory" "word f 64 strbuf_new \"ab\" strbuf_append let sb in\n sb strbuf_str let a n in sb strbuf_free\n a n puts end end end" told
-    "4 memory held by what `strbuf_new` makes (line 2) is used after it was freed on line 3\n" assert-str=
+    "4 the result of `strbuf_str` (line 3) is used, but the memory it lives in, which `strbuf_new` makes (line 2), was freed on line 3\n" assert-str=
 end
 
 test "freed on one way, not on another"
@@ -196,6 +196,37 @@ test "own and tmp in an effect above the word"
     "4 the memory `out` makes is never freed\n" assert-str=
     "memory" "[*] -> [* | tmp p:ptr:rax]\n:asm buf { xor eax, eax } ;\nword a buf hfree end" told
     "4 the result of `buf` (line 4) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
+end
+
+test "a result that lives in another's memory: `text:ptr in sb`"
+    # (used after it was freed, by the library's word or one that gives it on)
+    "memory" "word f 16 strbuf_new let sb in sb strbuf_str let t n in\n sb strbuf_free\n t n puts end end end" told
+    "4 the result of `strbuf_str` (line 2) is used, but the memory it lives in, which `strbuf_new` makes (line 2), was freed on line 3\n" assert-str=
+    "memory" "word g strbuf_str end\nword f 16 strbuf_new let sb in sb g let t n in\n sb strbuf_free\n t n puts end end end" told
+    "5 the result of `g` (line 3) is used, but the memory it lives in, which `strbuf_new` makes (line 3), was freed on line 4\n" assert-str=
+    # (returned, and freed by a defer)
+    "memory" "word f 16 strbuf_new let sb in defer sb strbuf_free end\n sb strbuf_str end end" told
+    "3 the word returns the result of `strbuf_str` (line 3), but the memory it lives in, which `strbuf_new` makes (line 2), was freed on line 2\n" assert-str=
+    # (one in one in it; an input's)
+    "memory" "[* | own p:ptr] -> [*]\nword done hfree end\n[* | p:ptr] -> [* | q:ptr in p]\nword part 8 + @ as ptr end\nword f 8 halloc let p in p part part let q in\n p done\n q @ puti end end end" told
+    "8 the result of `part` (line 6) is used, but the memory it lives in, which `halloc` makes (line 6), was freed on line 7\n" assert-str=
+    # (freed on its own)
+    "memory" "word f 16 strbuf_new let sb in\n sb strbuf_str str_free\n sb strbuf_free end end" told
+    "3 the result of `strbuf_str` (line 3) is freed on its own: it lives in the memory `strbuf_new` makes (line 2)\n" assert-str=
+    "word f 16 strbuf_new let sb in sb strbuf_str puts sb strbuf_free end end" silent
+    "word f 3 for 16 strbuf_new let sb in sb strbuf_str let t n in t n puts sb strbuf_free end end end end" silent
+    "word f let k in 16 strbuf_new let sb in sb strbuf_str let t n in k if sb strbuf_free else t n puts sb strbuf_free end end end end end" silent
+    # (what was in it is the text that strbuf_detach leaves)
+    "word f 16 strbuf_new let sb in sb strbuf_str drop let t in sb strbuf_detach t u8@ puti str_free end end end" silent
+    "word f 16 strbuf_new let sb in \"\" let t n in 3 for i in sb strbuf_str n! t! end t n puts sb strbuf_free end end end" silent
+end
+
+test "`in` names an input, at what a word leaves"
+    "in.sl" "import stdlib.sl\n[* | sb:ptr] -> [* | t:ptr in sc]\nword a end\n[* | sb:ptr in x] -> [*]\nword b drop end\n[* | p:ptr] -> [* | x:ptr in]\nword c end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "in.sl --check --no-cache" args run
+    err "`in sc`: no input has that name" assert-contains
+    err "`in` stands at what a word leaves, and names an input" assert-contains
+    err "`in` is followed by the name of an input: `text:ptr in buffer`" assert-contains
 end
 
 test "a list a word gives back"

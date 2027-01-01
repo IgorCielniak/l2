@@ -27,7 +27,7 @@ import hma.sl
 import blk.sl
 
 # The address of the contents; it changes when the buffer grows.
-[* | sb:ptr] -> [* | addr:ptr]
+[* | sb:ptr] -> [* | addr:ptr in sb]
 word strbuf_data @ end
 
 # The number of bytes in the buffer.
@@ -127,7 +127,7 @@ word strbuf_reset
 end
 
 # The contents so far (not NUL-terminated).
-[* | sb:ptr] -> [*, addr:ptr | len:int]
+[* | sb:ptr] -> [*, addr:ptr in sb | len:int]
 word strbuf_str
     dup strbuf_data swap strbuf_len
 end

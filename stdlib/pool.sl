@@ -77,7 +77,7 @@ word __pool_grow
 end
 
 # An object: a released one when there is one, else a new one.
-[* | pool:ptr] -> [* | addr:ptr]
+[* | pool:ptr] -> [* | addr:ptr in pool]
 word pool_alloc
     let p in
         p @ dup 0 != if

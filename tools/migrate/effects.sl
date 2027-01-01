@@ -154,6 +154,8 @@ word me-item
             a t.mark! 3 t.mark_len!
             a 4 + n 4 - trim n! a!
         end
+        # (`text:ptr in sb`)
+        a n " in " index_of dup 0 > if n! else drop end
         # (several words that say what it is: no name)
         a n ' ' index_of_byte 0 >= if
             # (`args ...`, `x0 ... xn`: any number)

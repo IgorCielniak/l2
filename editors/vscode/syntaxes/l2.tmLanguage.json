@@ -95,7 +95,7 @@
                   "name": "keyword.operator.effect.l2"
                 },
                 {
-                  "match": "\\b(own|tmp)\\b",
+                  "match": "\\b(own|tmp)\\b|\\bin(?=\\s+[^\\s\\]:,|]+\\s*[\\],|])",
                   "name": "storage.modifier.effect.l2"
                 },
                 {

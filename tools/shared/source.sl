@@ -2194,6 +2194,8 @@ end
 word __ll_no_mark
     let a n in
         n 4 > if a n "own " starts_with? a n "tmp " starts_with? or if 4 a+! -4 n+! end end
+        # (`text:ptr in sb`: whose memory it lives in)
+        a n " in " index_of dup 0 > if n! else drop end
         a n trim
     end
 end

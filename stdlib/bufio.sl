@@ -321,7 +321,7 @@ end
 # At the end of input the rest is returned (ok 1) if there is any, else
 # ok is 0 (and addr len are 0 0).  The text stays valid until the next
 # read from this reader.
-[*, br:BufReader | delim:int] -> [*, tmp addr:ptr, len:int | ok:bool]
+[*, br:BufReader | delim:int] -> [*, tmp addr:ptr in br, len:int | ok:bool]
 word br_until
     0 let br delim scanned in
         begin
@@ -347,7 +347,7 @@ word br_until
 end
 
 # The next line without its '\n'; see br_until.
-[* | br:BufReader] -> [*, tmp addr:ptr, len:int | ok:bool]
+[* | br:BufReader] -> [*, tmp addr:ptr in br, len:int | ok:bool]
 word br_line 10 br_until end
 
 # `br foreach let line:str in ... end end`: each line to the end of the input.

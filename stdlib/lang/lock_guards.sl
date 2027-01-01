@@ -503,6 +503,7 @@ word __lg-items
                     x "" string-equal? x "*" string-equal? or if continue end
                     x "own " string-starts-with? let own in
                         own if x 4 __lg-from string-strip x! end
+                        x " in " string-split 0 __lg-at x!
                         x ":" string-split let q in
                             q list-length 1 > if q 0 __lg-at q 1 __lg-at else "" x end let n kind in
                                 kind "str" string-equal? if 2 else 1 end for i in

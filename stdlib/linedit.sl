@@ -199,7 +199,7 @@ word le_tty? 152 + @ end
 word le_history_count 80 + @ end
 
 # The history's line i (0 the oldest).
-[*, le:ptr | i:int] -> [*, addr:ptr | n:int]
+[*, le:ptr | i:int] -> [*, addr:ptr in le | n:int]
 word le_history_get
     let le i in
         le 56 + @ i 8 * + @

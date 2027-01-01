@@ -155,7 +155,7 @@ syn match l2Delimiter /[()\[\]{},]/
 " [*, n:int | str] -> [* | int] above a word, an :asm word's items with registers (int:rax),
 " R: [*] -> [*] behind it
 syn match l2EffectArrow /->\||\|\.\.\./ contained
-syn match l2EffectMark /\<\%(own\|tmp\)\>/ contained
+syn match l2EffectMark /\<\%(own\|tmp\|in\ze\s\+[^]:,| \t]\+\s*[],|]\)\>/ contained
 syn match l2EffectName /[^][ \t():|]\+\ze:/ contained
 syn match l2EffectRegister /:\zs\%(r[a-ds][xip]\|r\d\+\|[xy]mm\d\+\)\>/ contained
 syn match l2Effect /^\s*\zs\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\(\_s*||\_s*\[\_s*\*\_[^\]]*\]\)*\(\_s*R:\_s*\(\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2EffectMark,l2EffectName,l2EffectRegister,l2Comment

@@ -72,22 +72,22 @@ end
 [*, req:ptr, offset:int | value:any] -> [*]
 word __http_field! -rot + swap ! end
 
-[* | req:ptr] -> [* | addr:ptr]
+[* | req:ptr] -> [* | addr:ptr in req]
 word http_buf @ end
 
 # The bytes read for the request.
-[* | req:ptr] -> [*, addr:ptr | len:int]
+[* | req:ptr] -> [*, addr:ptr in req | len:int]
 word http_raw dup @ swap 16 + @ end
 
-[* | req:ptr] -> [*, addr:ptr | len:int]
+[* | req:ptr] -> [*, addr:ptr in req | len:int]
 word http_method dup 24 + @ swap 32 + @ end
 
 # The request target without its query string ("/a/b" for "/a/b?x=1").
-[* | req:ptr] -> [*, addr:ptr | len:int]
+[* | req:ptr] -> [*, addr:ptr in req | len:int]
 word http_path dup 40 + @ swap 48 + @ end
 
 # The query string after '?', empty when there is none.
-[* | req:ptr] -> [*, addr:ptr | len:int]
+[* | req:ptr] -> [*, addr:ptr in req | len:int]
 word http_query dup 56 + @ swap 64 + @ end
 
 # 1 once the bytes read contain the blank line that ends the headers.
@@ -322,7 +322,7 @@ end
 
 # The value of a header of the request read (the name in any case, the
 # value trimmed): a piece of its buffer, or 0 0 0.
-[*, req:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
+[*, req:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr in req, len:int | found:bool]
 word http_header
     rot http_raw 2swap __http_find_header
 end
@@ -441,14 +441,14 @@ end
 word http_resp_status 16 + @ end
 
 # The value of one of the response's headers, as http_header.
-[*, resp:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
+[*, resp:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr in resp, len:int | found:bool]
 word http_resp_header
     rot dup 24 + @ swap 32 + @ 2swap __http_find_header
 end
 
 # The response's body (decoded when it came in chunks), valid until
 # http_resp_free.
-[* | resp:ptr] -> [*, addr:ptr | len:int]
+[* | resp:ptr] -> [*, addr:ptr in resp | len:int]
 word http_resp_body dup 40 + @ swap 48 + @ end
 
 [* | own resp:ptr] -> [*]

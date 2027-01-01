@@ -13,6 +13,7 @@ l2c's said `(l2c)`).
   - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
   - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
   - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
+- **`text:ptr in sb`**: a result's effect says in which input's memory it lives ([reference](docs/reference/definitions.md#memory-that-lives-in-another-in)). The compiler warns where it is used or returned after that was freed, also by a `defer`, and where it is freed on its own. `strbuf_str`, `da_data`, `arena_alloc`, `json_get`, `sq_text` and 25 more words of the library have it.
 - Words with a `defer`, and most with a `try`, are compiled like all others at `-O3` and where they have a loop: a loop beside `defer xs da_free end` ran at the speed of `-O2`, and is up to 2.5 times faster now. 24 words of lev were left to `-O2`, 2 are.
 - Fixed: a throw out of a `foreach` over a generator, in a scope whose `defer`s call nothing that throws, did not run them.
 - `exists_in?` and `is_file_in?` ([fs.sl](stdlib/fs.sl)): whether a directory has something, or a file, of that name.

@@ -164,7 +164,7 @@ word json_bool
 end
 
 # A JSON_STRING's decoded text or a JSON_NUMBER's text, else 0 0.
-[* | node:ptr] -> [*, addr:ptr | len:int]
+[* | node:ptr] -> [*, addr:ptr in node | len:int]
 word json_str
     dup json_type is? [JSON_STRING | JSON_NUMBER] if
         dup 8 + @ swap 16 + @
@@ -181,7 +181,7 @@ end
 
 # Item i of an array, or the value of member i of an object; 0 when i is
 # out of range.
-[*, node:ptr | i:int] -> [* | node:ptr]
+[*, node:ptr | i:int] -> [* | value:ptr in node]
 word json_at
     let n i in
         i 0 < i n json_len >= or if
@@ -197,7 +197,7 @@ word json_at
 end
 
 # The key of member i of an object (0 0 when there is none).
-[*, node:ptr | i:int] -> [*, addr:ptr | len:int]
+[*, node:ptr | i:int] -> [*, addr:ptr in node | len:int]
 word json_key_at
     let n i in
         n json_type JSON_OBJECT == i 0 >= and i n json_len < and if
@@ -331,7 +331,7 @@ end
 
 # The value of an object's member with that key (the first, when the key
 # repeats), or 0.
-[*, node:ptr, addr:ptr | len:int] -> [* | node:ptr]
+[*, node:ptr, addr:ptr | len:int] -> [* | value:ptr in node]
 word json_get
     __json_find dup 0 != if 16 + @ end
 end

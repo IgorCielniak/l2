@@ -420,7 +420,7 @@ word _cmd_error! 88 -rot __cmd_set_field drop end
 # Why the last start of the command failed, in words, when more is known
 # than the errno (a command of sandbox.sl), else "".  It is there until
 # the next start or cmd_free.
-[* | cmd:ptr] -> [*, addr:ptr | len:int]
+[* | cmd:ptr] -> [*, addr:ptr in cmd | len:int]
 word cmd_error
     88 + @ dup if strbuf_str else drop "" end
 end

@@ -317,9 +317,21 @@ word __ll_item_end
     end
 end
 
-# An item of an effect, to the buffer as NAME:TYPE.
+# An item of an effect, to the buffer as NAME:TYPE, and past its `in NAME`.
 [*, sb:ptr, text:ptr, text_len:int | at:int] -> [*, sb:ptr | end:any]
 word __ll_form_item
+    2 pick 2 pick let a n in
+        __ll_form_marked let j in
+            a n j __ll_blank_end let k in
+                a n k "in" __ll_text_at? and-if a n k 2 + __ll_blank_end k 2 + > end if a n a n k 2 + __ll_blank_end __ll_item_end j! end
+            end
+            j
+        end
+    end
+end
+
+[*, sb:ptr, text:ptr, text_len:int | at:int] -> [*, sb:ptr | end:any]
+word __ll_form_marked
     let sb a n i in
         a n i __ll_item_end
         # (what is no item goes as it is)
@@ -332,7 +344,7 @@ word __ll_form_item
                     a n j __ll_blank_end
                     let k in
                         k n < and-if a k + u8@ ",]|" rot index_of_byte 0 < end
-                        if sb a n k __ll_form_item ret end
+                        if sb a n k __ll_form_marked ret end
                     end
                 end
                 j n < and-if a j + u8@ '(' == end if

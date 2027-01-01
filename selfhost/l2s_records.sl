@@ -48,6 +48,14 @@ struct GivenCode
     field next GivenCode*
 end
 
+# An output's `in NAME`: its memory lives in that input's.
+struct LivesIn
+    field item int              # where the output's item starts in the effect's form
+    field name ptr
+    field name_len int
+    field next LivesIn*
+end
+
 # What fx-read found, by the definition's number modulo FX_MEMO: a check
 # asks for a definition's effect at each call of it.
 struct FxMemo
@@ -93,6 +101,7 @@ struct Effect
     field form_len int
     field hash int              # its line's (ef-hash), when it is not read yet
     field codes GivenCode*
+    field inside LivesIn*
     field needs int             # the cells it takes (0 when their number varies)
     field regs int              # an item names a register: an :asm word's operands
     field same EffectText*      # the types are built in, one cell each: what is known

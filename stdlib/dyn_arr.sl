@@ -70,7 +70,7 @@ word da_len @ end
 word da_cap 8 + @ end
 
 # The address of the array's first element.
-[* | arr:List(a)] -> [* | ptr]
+[* | arr:List(a)] -> [* | data:ptr in arr]
 word da_data 16 + @ end
 
 # Frees the array: its header and elements, sized by its capacity.

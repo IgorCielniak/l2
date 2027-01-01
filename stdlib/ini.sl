@@ -36,7 +36,7 @@ word __ini_find
 end
 
 # The key's value in the section, or 0 0 0.
-[*, ini:ptr, section_addr:ptr, section_len:int, key_addr:ptr | key_len:int] -> [*, addr:ptr, len:int | found:bool]
+[*, ini:ptr, section_addr:ptr, section_len:int, key_addr:ptr | key_len:int] -> [*, addr:ptr in ini, len:int | found:bool]
 word ini_get
     __ini_find dup 0 == if 0 0 ret end
     dup 32 + @ swap 40 + @ 1
@@ -47,7 +47,7 @@ end
 word ini_len da_len end
 
 # Entry i: its section, key and value.
-[*, ini:ptr | i:int] -> [*, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int]
+[*, ini:ptr | i:int] -> [*, sa:ptr in ini, sn:int, ka:ptr in ini, kn:int, va:ptr in ini | vn:int]
 word ini_entry
     da_get let e in
         e @ e 8 + @ e 16 + @ e 24 + @ e 32 + @ e 40 + @

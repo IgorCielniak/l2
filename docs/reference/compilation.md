@@ -283,6 +283,9 @@ or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-wo
 words it calls, and warns where one of these is certain:
 
 - memory is used after it was freed, freed twice, or returned after it was freed;
+- so is memory that lives in what was freed, such as the text of a `strbuf`, where the
+  effect says so ([`text:ptr in sb`](definitions.md#memory-that-lives-in-another-in)), or it is
+  freed on its own;
 - memory is freed with another allocator's word: `halloc`'s with `free`, `alloc`'s with
   `hfree` or `str_free`;
 - memory that is freed on one way through the word is not freed on another (an early `ret`);

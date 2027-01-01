@@ -137,6 +137,8 @@ word _vals-side
                     item "own " string-starts-with? item "tmp " string-starts-with? or if
                         item 4 item string-length string-slice string-strip item!
                     end
+                    # (`text:ptr in sb`: in whose memory it lives)
+                    item " in " string-split 0 list-get item!
                     item ":" string-split let p in
                         p list-length 1 > if p 0 list-get p 1 p list-length list-slice ":" string-join else item item end
                         "|" string-split 0 list-get let name kind in

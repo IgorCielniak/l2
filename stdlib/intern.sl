@@ -89,7 +89,7 @@ word intern_id
 end
 
 # The table's copy of the string with that id.
-[*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
+[*, tbl:ptr | id:int] -> [*, addr:ptr in tbl | len:int]
 word intern_str
     16 * swap 8 + @ + dup @ swap 8 + @
 end

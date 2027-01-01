@@ -364,6 +364,48 @@ word ef-code-sides
     1 == if ef-p @ 2 - 2 "[effect-invalid] a second -> in the effect" ef-fail end
 end
 
+global ef-outs          # the sides read are what the word leaves
+
+# `in NAME` after an item, which starts at `item` in the form: kept with the effect.
+[* | item:int] -> [*]
+word ef-lives-in
+    ef-p @ let item back in
+        ef-skip ef-p @ let at in
+            ef-word "in" s= not if back ef-p! ret end
+            ef-skip ef-word let a n in
+                n 0 == if at 2 "[effect-invalid] `in` is followed by the name of an input: `text:ptr in buffer`" ef-fail ret end
+                ef-outs @ not if at 2 "[effect-invalid] `in` stands at what a word leaves, and names an input" ef-fail ret end
+                LivesIn.size ct-alloc let l:LivesIn in
+                    item l.item! a l.name! n l.name_len!
+                    ef-now @ Effect.inside@ l.next! ef-now @ l Effect.inside!
+                end
+            end
+        end
+    end
+end
+
+# Each `in NAME` names an input (the error is at the first that does not).
+[* | effect:Effect] -> [*]
+word ef-inside-check
+    let e:Effect in
+        fx-clear e.form@ e.form_len@ 0 fx-line-from drop
+        0 e.inside@ let wrong:LivesIn l:LivesIn in
+            while l do
+                0 fx-in @ 0 max 60 min for i in fx-ina @ fx-inn @ i mz-item-name l.name@ l.name_len@ s= or end
+                not if l wrong! end
+                l.next@ l!
+            end
+            fx-clear
+            wrong if
+                ct-tb-n @ let s in
+                    "[effect-invalid] `in " tb-append wrong.name@ wrong.name_len@ tb-append "`: no input has that name" tb-append
+                    wrong.name@ wrong.name_len@ ct-tb s + ct-tb-n @ s - rc-name ct-tb-n s ! ef-fail
+                end
+            end
+        end
+    end
+end
+
 # `[*, ITEM, ITEM | ITEM]` (0: it is not written so).
 [*] -> [* | ok:bool]
 word ef-side
@@ -381,7 +423,7 @@ word ef-side
                 last c ',' == c '|' == or not or ef-at-bars? or if 0 ret end
                 1 ef-p+! ef-skip
                 ef-c "]|,*" rot byte-in? ef-c 0 == or if 0 ret end
-                c '|' == ef-tb-part ef-item
+                c '|' == ef-tb-part ct-tb-n @ ef-item ef-lives-in
                 # (a `|` stands before the top, which is one cell, and only there)
                 c '|' == if
                     ef-dots @ if 0 ret end 1 last!
@@ -396,9 +438,11 @@ end
 # SIDE -> SIDE || SIDE ...
 [*] -> [* | ok:bool]
 word ef-sides
+    0 ef-outs!
     ef-side not if 0 ret end
     ef-skip "->" ef-at? not if 0 ret end
     2 ef-p+! " -> " tb-append
+    1 ef-outs!
     begin
         ef-side not if 0 ret end
         ef-p @ ef-skip
@@ -457,8 +501,11 @@ word ef-tb-right
                     ef-p @ ef-past-item ef-p @ over -
                     let at an in
                         at an "word" s= at an ":asm" s= or if break end
+                        # (`text:ptr in sb`)
+                        n tn 0 == and bars 0 == and at an "in" s= and if
+                            ef-skip ef-past-item ef-p @ a - n!
                         # (T | 0 is T|0, and so is what stands behind the top)
-                        n bars and tn 0 == and and-if bars 1 > at an ef-digits? or at an ':' index_of_byte 0 < and end if
+                        elif n bars and tn 0 == and and-if bars 1 > at an ef-digits? or at an ':' index_of_byte 0 < and end if
                             at ta! an tn! 1 ef-joined!
                         else
                             a n ta tn 0 ef-tb-item 0 tn!
@@ -973,10 +1020,14 @@ word ef-fill
         ct-tb s + ct-tb-n @ s - rc-name e.form_len! e.form!
         e.codes@
         let g:GivenCode in while g do g.item@ s - g.item! g.next@ g! end end
+        e.inside@ let l:LivesIn in while l do l.item@ s - l.item! l.next@ l! end end
         ef-p @ e.text@ - e.text_len!
         ct-tb-n s !
-        e.text_len@ line_n == and-if e.codes@ 0 == e.regs@ 0 == e.hash@ 0 != or and end if e e.text_len@ ef-text-keep
-        else fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear end
+        e.text_len@ line_n == and-if e.codes@ 0 == e.inside@ 0 == and e.regs@ 0 == e.hash@ 0 != or and end if e e.text_len@ ef-text-keep
+        else
+            fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear
+            e.inside@ if e ef-inside-check end
+        end
         1
     end
 end

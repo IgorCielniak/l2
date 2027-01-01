@@ -3247,6 +3247,53 @@ word oa-repeat
     end
 end
 
+# The bytes of `97, 108, 0`, decimal numbers below 256 and nothing else, put at out: how many
+# they are (-1: it is something else).
+[*, a:ptr:rsi, n:int:rcx | out:ptr:rdi] -> [* | count:int:rax]
+:asm oa-decimals {
+    add rcx, rsi
+    mov r9, rdi
+.number:
+    cmp rsi, rcx
+    jae .other
+    movzx eax, byte [rsi]
+    sub eax, 48
+    cmp eax, 9
+    ja .other
+.digit:
+    inc rsi
+    cmp rsi, rcx
+    jae .last
+    movzx edx, byte [rsi]
+    lea r8d, [rdx - 48]
+    cmp r8d, 9
+    ja .end
+    lea eax, [rax + rax*4]
+    lea eax, [r8 + rax*2]
+    cmp eax, 255
+    jbe .digit
+    jmp .other
+.end:
+    cmp edx, 44
+    jne .other
+    mov [rdi], al
+    inc rdi
+    inc rsi
+    cmp byte [rsi], 32
+    jne .number
+    inc rsi
+    jmp .number
+.last:
+    mov [rdi], al
+    inc rdi
+    mov rax, rdi
+    sub rax, r9
+    jmp .done
+.other:
+    mov rax, -1
+.done:
+} ;
+
 # Db, dw, dd, dq (the text after the directive).
 [*, a:ptr, n:int, size:int | rep:int] -> [*]
 word oa-data
@@ -3256,6 +3303,11 @@ word oa-data
         oa-fxv! oa-dst!
         oa-dst@ OaBuf.n@ oa-fxv@ OaBuf.n@
         let d0 f0 in
+            # (a text's letters, the most of them)
+            size 1 == if
+                oa-dst@ n oa-room
+                a n oa-dst@ OaBuf.a@ d0 + oa-decimals dup 0 > if d0 + oa-dst@ swap OaBuf.n! 0 n! else drop end
+            end
             a n oa-trim nip 0 > if
                 a a n +
                 let p e in

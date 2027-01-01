@@ -4165,6 +4165,67 @@ word oa-stmt-kept
     end
 end
 
+# The text is a symbol, and no register or size word (none of them starts
+# with a dot, has a _ second or is so long).
+[*, a:ptr | n:int] -> [* | bool]
+word oa-plain-name?
+    let a n in
+        n 2 < if 0 ret end
+        a u8@ '.' == a 1 + u8@ '_' == or n 7 > or not if 0 ret end
+        a u8@ '$' == if 0 ret end
+        a n oa-identlen n ==
+    end
+end
+
+# The lines that name something and say little else (a third of the code's: a
+# label, a call of one, a jump to one, a jump's place), read as oa-stmt reads
+# them without trying all it may be; 0: another line.
+[*, a:ptr | n:int] -> [* | done:bool]
+word oa-quick
+    let a n in
+        oa-sect @ 1 != if 0 ret end
+        a u8@ ';' == if
+            n 2 != if 0 ret end
+            6 0 0 0 oa-item 32 oa-tal @ > if oa-tal 32 ! end
+            1 ret
+        end
+        a n + 1 - u8@ ':' == if
+            a n 1 - oa-plain-name? not if 0 ret end
+            a n 1 - oa-qsym
+            a u8@ '.' != if dup oa-scope! end
+            oa-label
+            1 ret
+        end
+        n 7 < if 0 ret end
+        a u8@ 'j' == if
+            a n oa-splen let k in
+                k 5 > if 0 ret end
+                a k + 1 + n k - 1 - oa-plain-name? not if 0 ret end
+                a k oa-key oa-mtab @ oa-tab-get let v in
+                    v 0xff band is? [2 | 3] not if 0 ret end
+                    2 a k + 1 + n k - 1 - oa-qsym 0 v 0xff band 2 == if -1 else v 8 shr end 1 + 2 8 shl bor oa-item
+                end
+            end
+            oa-seq oa-seq @ 1 + !
+            1 ret
+        end
+        a i32@ 0x6c6c6163 == and-if a 4 + u8@ ' ' == end if
+            a 5 + n 5 - oa-plain-name? not if 0 ret end
+            a 5 + n 5 - oa-qsym
+            oa-tb 64 oa-room
+            oa-tb OaBuf.n@ oa-tfx OaBuf.n@
+            let id s0 f0 in
+                oa-iflags 6 !
+                0xe8 oa-b id 0 2 4 4 0 oa-ifix 0 4 oa-imm
+                s0 f0 oa-blob
+            end
+            oa-seq oa-seq @ 1 + !
+            1 ret
+        end
+        0
+    end
+end
+
 # The assembly read: %defines first, then equs (NASM lets code use
 # them before they are defined), then the rest.
 [*, a:ptr | n:int] -> [*]
@@ -4232,7 +4293,7 @@ word oa-parse
                         # (with a %define's value in it: not kept)
                         3 pick 2 pick != if oa-stmt 2drop else 2swap 2drop p e oa-stmt-kept end
                     else
-                        p e oa-stmt-kept
+                        2dup oa-quick if 2drop else p e oa-stmt-kept end
                     end
                     oa-why @ if ret end
                 end

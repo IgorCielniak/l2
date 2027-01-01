@@ -730,7 +730,7 @@ runtime: `--repl FILE` loads FILE first. Definitions (`word`, `:asm`, `extern`,
 `macro`, `struct`, ...) and imports extend the session; any other line runs at once,
 and its values stay on the stack. A definition or block goes on over several lines
 until it is closed (or end a line with `\`). A line of comment belongs to the definition typed
-after it, as its documentation (`:doc`). The commands:
+after it, as its documentation (`:doc`). The commands (`help` and `quit` alone do too):
 
 | Command | Does |
 |---|---|

@@ -237,7 +237,7 @@ test "a large body, taken as it is read, and a large answer"
         defer block hfree c client_free end
         block 1048576 'x' memset
         c "2 0 - #000400;0 0 1 @POST /count" frames
-        c 0 stream_of let s:Stream in
+        c 0 stream_of assert-found let s:Stream in
             64 strbuf_new 0 number+ 1048576 number+ let sb in c s sb strbuf_str 0 send_all sb strbuf_free end
             c s block 1048576 1 send_all
         end
@@ -245,7 +245,7 @@ test "a large body, taken as it is read, and a large answer"
         c.told@ strbuf_str "0=200 0+1048576 0." assert-str=
         # (one that is larger than req_body takes)
         c "4 0 1 @POST /echo" frames
-        c 4 stream_of let s:Stream in
+        c 4 stream_of assert-found let s:Stream in
             64 strbuf_new 0 number+ 700000 number+ let sb in c s sb strbuf_str 0 send_all sb strbuf_free end
             c s block 700000 1 send_all
         end
@@ -271,7 +271,7 @@ test "one that waits is woken by another, and ends when its client goes"
         c.told@ strbuf_str "0=200 0+woken 0." contains? assert-true
         c "8 1 1 @GET /wait" frames
         c "" 50 listen
-        c 8 stream_of let s:Stream in 268 let code in s.ssl@ &code 8 SSL_stream_reset drop end s.ssl@ SSL_free c s stream_drop end
+        c 8 stream_of assert-found let s:Stream in 268 let code in s.ssl@ &code 8 SSL_stream_reset drop end s.ssl@ SSL_free c s stream_drop end
         c "" 50 listen
         c.told@ strbuf_reset c.told!
         c "12 1 1 @GET /gone" frames

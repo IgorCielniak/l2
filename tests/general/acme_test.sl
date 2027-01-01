@@ -323,7 +323,7 @@ test "port 80 sends the rest to https"
     defer end_ end
     "/ /x?y /.well-known/acme-challenge/ /.well-known/acme-challenge/none /.well-known/acme-challenge/..%2f..%2faccount.pem /.well-known/acme-challenge/../account.pem"
     " " split foreach let path:str in
-        web_port @ path "http://127.0.0.1:%d%s" sprintf http_get ignore let r in
+        web_port @ path "http://127.0.0.1:%d%s" sprintf http_get ignore assert-found let r in
             r http_resp_status is? [308 | 400] assert-true
             r http_resp_body "KEY" contains? assert-false
         end

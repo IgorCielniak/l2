@@ -3128,6 +3128,17 @@ word mod-runtime-only
     end
 end
 
+# The definition has the tag.
+[*, entry:Entry, tag:ptr | tag_len:int] -> [* | bool]
+word md-tagged?
+    let e t tn in
+        md-tags-n @ for i in
+            md-tags @ i ModTag.[] let q:ModTag in q.entry@ e == and-if q.tag@ str-text t tn s= end if 1 ret end end
+        end
+        0
+    end
+end
+
 # The definition's tag set (again: its value replaced).
 [*, entry:Entry, tag:StrRec, kind:int | payload:any] -> [*]
 word md-tag-add

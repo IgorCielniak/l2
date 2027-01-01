@@ -201,7 +201,7 @@ word level-run
         nm nmn ".sl" str_cat scratch-path
         nm nmn "." str_cat l 1 + ln 1 - str_cat scratch-path
         let p pn e en in
-            scratch l2s-in l ln cmd_arg p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg e en cmd_arg
+            scratch l2s-in l ln cmd_arg p pn cmd_arg "--no-cache --no-stack-check -o" args e en cmd_arg
             "--temp-dir" cmd_arg p pn l ln str_cat ".t" str_cat cmd_arg
             120000 cmd_timeout run
             code if

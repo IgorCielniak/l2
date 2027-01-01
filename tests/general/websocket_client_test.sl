@@ -182,7 +182,7 @@ after-each served end
 
 test "messages both ways, in the open and safe"
     2 for i in
-        i if "/talk" safe else "/talk" open_ end "" 3000 wss_connect 0 assert= let c:WsClient in
+        i if "/talk" safe else "/talk" open_ end "" 3000 wss_connect 0 assert= assert-found let c:WsClient in
             c "hello" wsc_send c "" wsc_send c "\x00\x01\x02" wsc_send_bytes
             c next "text hello" assert-str= c next "text " assert-str= c next "binary \x00\x01\x02" assert-str=
             c "three" wsc_send
@@ -208,7 +208,7 @@ test "messages both ways, in the open and safe"
 end
 
 test "nothing comes: wsc_look and quiet_ms"
-    "/talk" safe "" 3000 wss_connect 0 assert= let c:WsClient in
+    "/talk" safe "" 3000 wss_connect 0 assert= assert-found let c:WsClient in
         c wsc_look WsEvent.quiet assert= 2drop
         30 c.quiet_ms! c next "quiet" assert-str=
         0 c.quiet_ms! c "three" wsc_send c next "text x" assert-str=
@@ -226,7 +226,7 @@ test "nothing comes: wsc_look and quiet_ms"
 end
 
 test "what was sent before the end arrives"
-    "/talk" open_ "" 3000 ws_connect 0 assert= let c:WsClient in
+    "/talk" open_ "" 3000 ws_connect 0 assert= assert-found let c:WsClient in
         200 for c "x" wsc_send end
         c 4000 "enough" wsc_close
         c next "closed 4000 " assert-str=
@@ -235,7 +235,7 @@ test "what was sent before the end arrives"
 end
 
 test "headers of one's own"
-    "/secret" open_ "Authorization: Bearer x\r\n" 3000 ws_connect 0 assert= let c:WsClient in c "a" wsc_send c next "text a" assert-str= c wsc_free end
+    "/secret" open_ "Authorization: Bearer x\r\n" 3000 ws_connect 0 assert= assert-found let c:WsClient in c "a" wsc_send c next "text a" assert-str= c wsc_free end
     "/secret" open_ "" 3000 ws_connect let c err in E_WS_STATUS 403 - err assert= c 0 assert= end
     "/page" open_ "" 3000 ws_connect let c err in E_WS_STATUS 200 - err assert= err wsc_error "the server refuses a WebSocket there" assert-str= end
 end

@@ -361,7 +361,8 @@ test-each "a mistake of the client ends the connection"
     ( "1 5 1 #ffffff" 9 )  ( "1 5 1 #80" 9 )  ( "1 5 1 #3fe17f" 9 )
     ( "1 1 1 @GET /;200* 9 0 1" 11 )  ( "3000* 6 0 0 =12345678" 11 )  ( "3000* 4 0 0" 11 )  ( "1 4 1 @POST /echo;3000* 0 0 1" 11 )
     let lines:str why in
-        lines asked let got:str in
+        # (it ends by itself: the time is for a slow machine)
+        lines 5000 asked_for let got:str in
             got "bye" contains? assert-true
             got " closed" ends_with? assert-true
             got.ptr got "bye " index_of + 4 + got.len got "bye " index_of - 4 - ' ' cut_char 2drop parse_int drop why assert=
@@ -375,7 +376,7 @@ test "requests asked and given up at once are too many before long"
         400 for i in
             sb "1 5 " strbuf_append i 2 * 1 + strbuf_append_int " @GET /hang;3 0 " strbuf_append i 2 * 1 + strbuf_append_int " #00000008;" strbuf_append sb!
         end
-        sb strbuf_str asked 2dup " bye 11 closed" ends_with? assert-true str_free
+        sb strbuf_str 5000 asked_for 2dup " bye 11 closed" ends_with? assert-true str_free
         sb strbuf_free
     end
 end

@@ -99,4 +99,9 @@ FAIL a macro on the line (tests/general/testlib_failures.sl:86)
       expected: 5
         actual: 4
 
-1 passed, 15 failed, 1 xpassed (seed 3)
+FAIL something that is not there (tests/general/testlib_failures.sl:93)
+  tests/general/testlib_failures.sl:95: assert-found failed
+      0 place assert-found
+      expected something, found nothing (0)
+
+1 passed, 16 failed, 1 xpassed (seed 3)

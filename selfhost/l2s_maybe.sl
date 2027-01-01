@@ -259,6 +259,8 @@ word may-tell
         mz-site @ s MemSite.[] let r:MemSite in
             mz-ops @ r.a@ LogOp.[] mz-ops @ mz-pc @ mz-n @ 1 - min LogOp.[] s may-zero? let from:LogOp o:LogOp zero in
                 mz-e @ mz-own? not may-on @ 2 band 0 == and if ret end
+                # (a test that crashes has told it)
+                mz-e @ "crash-tells" md-tagged? if ret end
                 # (an effect that is still a comment has no way to say that it returns such a one)
                 how 8 band 0 != may-on @ 4 band 0 == and may-self @ MaybeFact.anew@ not and if ret end
                 ct-tb-n @ let p in

@@ -472,6 +472,16 @@ word kd-tb-near
     end
 end
 
+# `T|0` where a type stands that no effect has: how it is written, appended.
+[*, type:ptr | n:int] -> [* | told:bool]
+word kd-tb-zero
+    let a n in
+        n 2 > and-if a n + 2 - 2 "|0" s= end dup if
+            ": only an effect says `|0`, that there may be nothing; write `" tb-append a n 2 - tb-append "`" tb-append
+        end
+    end
+end
+
 # "unknown type 'NAME'" with the closest one's name, an error at the token.
 [*, addr:ptr | n:int] -> [*]
 word kd-unknown
@@ -509,6 +519,7 @@ word kd-unknown
             end
         end
         "[parser-kind-invalid] unknown type '" tb-append a n tb-append "'" tb-append
+        a n kd-tb-zero if s tb-take str-text tok-fail ret end
         a n kd-tb-near
         a n std-type-hint
         s tb-take str-text tok-fail

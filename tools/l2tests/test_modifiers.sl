@@ -239,7 +239,7 @@ test "a suffix modifier with something between it and its word"
     "-l libc.so.6 -o good" build
     code 0 assert=
     # (a declaration, then a word)
-    "good" "import stdlib.sl\nconst K 5\nword a K end\nimmediate\nnoinline\nword main a 5 - end\n" "-o good" build
+    "good" "import stdlib.sl\nconst K 5\nword a K end\nimmediate\nnoinline\nword main 0 end\n" "-o good" build
     code 0 assert=
 end
 

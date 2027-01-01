@@ -832,7 +832,7 @@ test "grapheme clusters: width, cells, wrapping and the line editor"
         scr 0 2 tui_cell_text nip puti 32 putc scr 0 3 tui_cell drop puti 32 putc scr 0 4 tui_cell_text nip puti cr
         scr 0 0 12 TUI_BOLD tui_attr_range
         scr 0 1 tui_cell nip TUI_BOLD == puti cr
-        scr 1 3 \"ééé\" 0 6 tui_put_pad drop
+        scr 1 3 \"ééé\" 0 6 tui_put_pad
         scr tui_text write_buf
         scr 0 0 \"👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧\" 0 5 tui_put_clip puti cr
     end

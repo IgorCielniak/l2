@@ -717,3 +717,19 @@ immediate
     # (a line of code came between)
     err "error[definition-modifier-invalid]: 'immediate' must follow a definition directly" assert-contains
 end
+
+test "help, quit and exit typed as at other prompts; where a value went is told once"
+    "help\n?\n" piped
+    out ":autostack [on|off]" count_of 2 assert= err "unknown word" assert-not-contains
+    "bye\n1 puti\n" piped out "l2> " count_of 1 assert=
+    "exit\n1 puti\n" piped code 0 assert= out "l2> " count_of 1 assert=
+    # (a word of that name goes first)
+    "word help 7 puti cr end\nhelp\n" piped out "7\n" assert-contains
+    "1 2 +\n" piped out "the values stay there" assert-not-contains
+    "--repl" pty-start
+    let p in
+        p "1 2 +\r" pty-send p pty-text "the values stay there for the next line" assert-contains
+        p "4\r" pty-send p ":stack\r" pty-send p pty-text let all:str in all "<2> 3:int 4:int" assert-contains all "the values stay there" count_of 1 assert= end
+        p pty-end 0 assert=
+    end
+end

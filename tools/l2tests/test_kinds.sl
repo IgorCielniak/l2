@@ -323,6 +323,8 @@ test "errors"
     "struct P field x end\ntype P int" "type 'P' is already defined as a pointer type" fails
     "word m 3 as end" "error[parser-kind-invalid]: 'as' needs a type after it" fails
     "word m 3 as Itn end" "unknown type 'Itn'" fails
+    "struct P field x end\nword m 0 as P let p:P|0 in p drop end end" "unknown type 'P|0': only an effect says `|0`, that there may be nothing; write `P`" fails
+    "struct P field next P|0 end" "invalid type 'P|0' of the field 'next' in struct 'P': only an effect says `|0`" fails
     "struct Point field x end\nword m let a:Piont in a end end" "unknown type 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains
     "type Two (int int)\nstruct S field a Two end" "the field 'a' of 'S' cannot be a 'Two': it takes 2 cells, and there are no words Two@ and Two!" fails

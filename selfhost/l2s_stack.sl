@@ -1474,6 +1474,25 @@ word fx-call-checked?
     end
 end
 
+# Where the op takes what is not there: its place, or the word's that it calls, when that
+# is another file's and has no effect (a script's code outside of words, in a main that a
+# library writes around it).
+[* | op:LogOp] -> [*, file:File, line:int | column:int]
+word fx-taken-at
+    let o:LogOp in
+        o.kind@ 3 == and-if o.a@ o.n@ fx-entry end if
+            o.a@ o.n@ fx-entry let w:Entry in
+                w lw-rec Def.effect@ 0 == if
+                    w def-place let f:File line col in
+                        line 0 > f o.file@ != and and-if f own-file? end if f line col ret end
+                    end
+                end
+            end
+        end
+        o.file@ o.line@ o.col@
+    end
+end
+
 # A main without an effect that takes cells: the stack is empty when
 # the program starts.  A call that takes them before the first branch is the
 # call check's to tell.
@@ -1495,14 +1514,16 @@ word fx-empty
                 plain o fx-call-checked? and if ret end
                 # (a compile-time word: an error of its own)
                 o.kind@ 3 == if o.a@ o.n@ fx-entry 0 == if o.a@ o.n@ ct-effect nip nip if ret end end end
+                o fx-taken-at
                 ct-tb-n @
-                let s in
+                let f:File line col s in
                     "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
-                    " that nothing has put there (line " tb-append o.line@ tb-dec
+                    " that nothing has put there (" tb-append
+                    f e lw-rec Def.file@ == if "line " else f.path@ f.path_len@ file-base tb-append ":" end tb-append line tb-dec
                     "): the stack is empty when the program starts" tb-append
                     e s tb-take fx-problem
+                    e fx-rec let r:FxRec in f r.file! line r.line! col r.col! 3 r.side! end
                 end
-                e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! 3 r.side! end
             end
         end
     end

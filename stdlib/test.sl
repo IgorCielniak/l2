@@ -73,6 +73,7 @@
 # fails when one of its checks failed):
 #   a b assert=   assert!=  assert<  assert<=  assert>  assert>=
 #   flag assert-true   flag assert-false   x lo hi assert-in-range
+#   v assert-found (v is not 0; it stays, and without it the test ends)
 #   s1 s2 assert-str=  assert-str!=  assert-contains  assert-not-contains
 #   assert-starts-with
 #   assert-ends-with   s pattern assert-match (a regular expression)
@@ -520,11 +521,23 @@ immediate
 compile-only
 __l2t-register
 
-# The effect written above a test's body: it takes and leaves nothing, unless what
-# before-each leaves is there.
+# The mark of a test's body: what may be nothing needs no test before it is used, the
+# test that crashes tells it.
+[* | h:any] -> [*]
+word _l2t-body-h "crash-tells" 1 ct-def-tag end
+compile-only
+
+[*] -> [*]
+word __l2t-body-mark "_l2t-body" "_l2t-body-h" "prefix" nil ct-modifier-define end
+immediate
+compile-only
+__l2t-body-mark
+
+# What stands before a test's body: that it takes and leaves nothing, unless what
+# before-each leaves is there, and the mark.
 [*] -> [* | tokens:any]
 word __l2t-body-effect
-    "l2t.be" ct-store-has? "l2t.ae" ct-store-has? or if list-new else `[*] -> [*]` syntax>list end
+    "l2t.be" ct-store-has? "l2t.ae" ct-store-has? or if `_l2t-body` else `[*] -> [*] _l2t-body` end syntax>list
 end
 compile-only
 
@@ -760,6 +773,13 @@ immediate compile-only
 # `flag assert-false`: the flag is 0.
 [*] -> [*]
 word assert-false "_l2t_false" __l2t-check end
+immediate compile-only
+
+# `v assert-found`: a word that may find nothing found something: v is not 0,
+# and stays.  The test ends when there is nothing.
+#   users "ada" user-named assert-found let u:User in ...
+[*] -> [*]
+word assert-found "_l2t_found" __l2t-check end
 immediate compile-only
 
 # `x lo hi assert-in-range`: lo <= x <= hi (signed).
@@ -1267,6 +1287,17 @@ word _l2t_false
         f not if __l2t_pass ret end
         la ll ea el "assert-false" __l2t_failhead
         "    expected 0 (false), got " __l2t_out f __l2t_outi "\n" __l2t_out
+    end
+end
+
+# assert-found.
+[*, v:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [* | v:any]
+word _l2t_found
+    let v la ll ea el in
+        v if __l2t_pass v ret end
+        la ll ea el "assert-found" __l2t_failhead
+        "    expected something, found nothing (0)\n" __l2t_out
+        abort-test
     end
 end
 

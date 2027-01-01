@@ -165,7 +165,7 @@ end
 [*, t:Top|0 | err:Err] -> [* | t:Top]
 word opened
     0 assert=
-    let t:Top in t 0 == if "nothing was read" fail-test end t end
+    assert-found
 end
 
 # ---- The model ------------------------------------------------------------------

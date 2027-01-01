@@ -189,6 +189,7 @@ Worth keeping: nothing, one, many, and something odd: four inputs find most mist
 |---|---|
 | `a b assert=`, also `assert!=` `assert<` `assert<=` `assert>` `assert>=` | the numbers compare so |
 | `flag assert-true`, `flag assert-false` | the flag is not 0, is 0 |
+| `thing assert-found` | it is not 0, as a word leaves when it finds nothing; the thing stays on the stack |
 | `x low high assert-in-range` | x is from low to high |
 | `s1 s2 assert-str=`, `assert-str!=` | the strings are equal, or not |
 | `text part assert-contains`, `assert-not-contains` | the part is in the text, or not |
@@ -196,7 +197,8 @@ Worth keeping: nothing, one, many, and something odd: four inputs find most mist
 | `text pattern assert-match` | the regular expression fits somewhere |
 | `x y eps assert-float~` | the floats differ by no more than eps |
 
-A check that fails does not end the test, so one run shows all that is wrong.
+A check that fails does not end the test, so one run shows all that is wrong. (Only `assert-found`
+ends it: what would follow has nothing to work with.)
 `"why" fail-test` fails the test and ends it, and `"why" skip-test` ends it as skipped.
 
 Some checks run code, in parentheses after them. Use these for code that prints, ends the

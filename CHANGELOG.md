@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- At the prompt `help`, `quit` and `exit` alone are its commands; the first line that leaves values on the stack shows them and says where they are.
+- `T|0` as the type of a local or a field is answered with what to write: only an effect says it.
+- test.sl: `assert-found`, for a word that may find nothing (0): the value stays, and without one the test ends.
 - The body of a `test` is checked as a word that takes and leaves nothing: a wrong stack or a value of another type in it is an error when it is compiled, not a crash when it runs. (In a suite with `before-each` or `after-each` the body is as it was: it has what they leave.)
 - `l2` alone, `l2 help` and `l2 --help` say the commands for every day, in 30 lines; all of them are in `l2 help all`.
 - What people write who come from other languages is answered with what to write here: `fn main() { ... }`, `print`, code outside a word, a word before its values (`puts "hi"`), a `for` in `main` without its number.

@@ -15,6 +15,7 @@ struct ReplSession
     field dir ptr           # the temp directory, and in it the session's source
     field path ptr          # file (C strings)
     field autostack int     # the stack is shown after each line
+    field told int          # it was told that values stay on the stack (not on a terminal: no need)
     field pid int           # the program the definitions go to (:attach; 0: none)
     field note StrRec*      # comment lines just typed, for the definition after them (0: none)
 end
@@ -1869,6 +1870,7 @@ word rp-init
             t dup strlen tb-append "/repl.sl" tb-append 0 tb-byte
             r.path.addr s tb-take str-text drop !
         end
+        r.line@ le_tty? not r.told!
         r.line@ le_tty? if
             ct-tb-n @
             let s in
@@ -2017,12 +2019,17 @@ end
 # definition or an import and the stack is not empty.
 [*, a:ptr | n:int] -> [*]
 word rp-autostack
-    rp @ ReplSession.autostack@ not if 2drop ret end
+    rp @ ReplSession.autostack@ rp @ ReplSession.told@ not or not if 2drop ret end
     ct-sp @ ct-stack - 0 == if 2drop ret end
     rp-trim rp-first-token
     2dup "import" s= if 2drop ret end
     rp-def-keyword? if ret end
     rp-show-stack
+    # (a terminal is told once where the values went)
+    rp @ ReplSession.told@ not if
+        rp @ 1 ReplSession.told!
+        "\e[2m" "[repl] the values stay there for the next line; :stack shows them, :autostack after each line, `puti cr` writes a number" rp-say
+    end
 end
 
 # How many definitions the input made, whose words are those from that one
@@ -2153,6 +2160,21 @@ word rp-text-open
     end
 end
 
+# What other prompts call their commands, typed alone: the command meant ("" for no
+# such one).  A word of that name goes first (`exit`, with a number on the stack).
+[*, a:ptr | n:int] -> [*, command:ptr | command_len:int]
+word rp-bare-command
+    let a n in
+        a n match
+            ["help" | "?"] => ":help"
+            ["quit" | "bye" | "q"] => ":quit"
+            ["exit"] => ct-sp @ ct-stack == if ":quit" ret end "" ret
+            [_] => "" ret
+        end
+        a n find-name if 2drop "" end
+    end
+end
+
 # The prompt, until the input ends.
 [*] -> [*]
 word repl-loop
@@ -2180,6 +2202,7 @@ word repl-loop
                         ta tn rp-command
                         continue
                     end
+                    qn 0 == and-if ta tn rp-bare-command let c cc in cc if c cc rp-command end cc end end if continue end
                     tn 0 == if continue end
                 end
                 # (the pending input: its own buffer, past the builder's)

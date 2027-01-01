@@ -86,3 +86,11 @@ macro bump () `1 +` emit ;
 test "a macro on the line"
     2 bump 5 assert=  2 bump bump 5 assert=
 end
+
+# (what is found stays, and nothing ends the test)
+[* | n:int] -> [* | ptr|0]
+word place let n in n if "here" drop else 0 as ptr end end end
+test "something that is not there"
+    1 place assert-found u8@ 'h' assert=
+    0 place assert-found u8@ puti
+end

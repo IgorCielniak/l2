@@ -3956,6 +3956,10 @@ end
 word __sqs_photo
     let q:SqSelect in
         q.arena@ arena_chunks 1 != if ret end
+ifdef __L2_CHECK_MEMORY
+        # (a copy of everything there knows no single blocks: read anew each time)
+        ret
+endif
         q.inners@ da_len for i in
             q.inners@ i da_get let inner:SqSelect in inner __sqs_photo inner.image@ 0 == if ret end end
         end

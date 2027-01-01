@@ -787,3 +787,16 @@ test "what always fails when it runs is an error"
     scratch l2s-in "se.sl --no-cache --no-artifact" args run code 1 assert=
     err "error: stack effect: word 'main' takes 3 cells that nothing has put there (line 3)" assert-contains
 end
+
+test "the body of a test is checked as a word that takes and leaves nothing"
+    "tb.sl" "import stdlib.sl\nimport test.sl\nimport str.sl\n[* | n:int] -> [* | ptr|0]\nword place let n in n if \"x\" drop else 0 as ptr end end end
+test \"wrong\"\n    \"a b\" ' ' cut_char let name:str rest:str found in name puts end\nend
+test \"what may be nothing\" 0 place u8@ puti end
+suite \"with a value\"\nbefore-each 5 end\nafter-each drop end\ntest \"has it\" dup 5 assert= end\n" write-scratch 2drop
+    scratch l2s-in "tb.sl --no-cache --no-artifact" args run code 1 assert=
+    err "takes 1 cell, but its effect says 0" assert-contains err "tb.sl:6:1" assert-contains
+    err "error[warning-kinds]: 'rest' is a str; an int is stored in it" assert-contains
+    err "may leave 0" assert-not-contains
+    "tb.sl" "import stdlib.sl\nimport test.sl\nimport str.sl\ntest \"right\" \"a b\" ' ' cut_char 2drop \"a\" assert-str= end\n" write-scratch 2drop
+    scratch l2s-in "tb.sl --no-cache --no-artifact" args run code 0 assert= err "" assert-str=
+end

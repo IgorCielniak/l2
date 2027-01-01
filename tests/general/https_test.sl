@@ -54,22 +54,22 @@ before-each serve end
 after-each served end
 
 test "headers and bodies, safe and in the open"
-    "GET" "/who" safe "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= let r in
+    "GET" "/who" safe "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= assert-found let r in
         r http_resp_status 200 assert= r http_resp_body "Bearer x safe" assert-str= r http_resp_free
     end
-    "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
+    "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
     # (a browser is told to come by https from now on, where it did)
-    "GET" "/who" safe "" "" 3000 https_ask 0 assert= let r in r "Strict-Transport-Security" http_resp_header assert-true "max-age=600" assert-str= r http_resp_free end
-    "GET" "/who" open_ "" "" 3000 https_ask 0 assert= let r in r "Strict-Transport-Security" http_resp_header assert-false 2drop r http_resp_free end
-    "POST" "/echo" safe "" "hello" 3000 https_ask 0 assert= let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
+    "GET" "/who" safe "" "" 3000 https_ask 0 assert= assert-found let r in r "Strict-Transport-Security" http_resp_header assert-true "max-age=600" assert-str= r http_resp_free end
+    "GET" "/who" open_ "" "" 3000 https_ask 0 assert= assert-found let r in r "Strict-Transport-Security" http_resp_header assert-false 2drop r http_resp_free end
+    "POST" "/echo" safe "" "hello" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
     # (one without a body says so)
-    "POST" "/echo" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end
-    "GET" "/nothing" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_status 404 assert= r http_resp_free end
+    "POST" "/echo" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end
+    "GET" "/nothing" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_status 404 assert= r http_resp_free end
 end
 
 test "long answers and ones in pieces"
-    "GET" "/big" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_body nip 500000 assert= r http_resp_free end
-    "GET" "/pieces" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
+    "GET" "/big" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body nip 500000 assert= r http_resp_free end
+    "GET" "/pieces" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
 end
 
 test "what does not work is told"

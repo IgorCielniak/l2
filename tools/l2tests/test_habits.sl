@@ -567,6 +567,12 @@ test-each "a name past its end, a struct as a word, then, const N = 5 and a clau
     ( "word main\n    x = 5\n    x puti 0\nend" "a value gets a name by a `let`, and stands before it: `5 let x in ... end`" )
     ( "word main readline puts 0 end" "a reader of bufio.sl gives the lines of the input" )
     ( "word main argv 1 get puts 0 end" "`1 arg` the program's first argument" )
+    ( "word main\n    while 1 2 <\n        \"x\" puts break\n    end\n    0\nend" "the `while` has no `do`" )
+    ( "word main try 1 drop except \"bad\" puts end 0 end" "stands after the `catch` of a `try`" )
+    ( "word main import math.sl 0 end" "an import stands outside the words" )
+    ( "word add a b\n    a b +\nend\nword main 1 2 add end" "`let a b in ... end` names it" )
+    ( "[*] -> [* | int]\nword main\n    5 let x in x puts end\n    0\nend" "`5 puti cr` writes a number" )
+    ( "[*] -> [* | int]\nword main\n    5 let x in x + 1 puti end\n    0\nend" "both values stand before it" )
     ( "const N = 5\nword main N puti 0 end" "a constant is written without a `=`: `const N 5`" )
     ( "word main\n    5 match\n        1 => 2 puti\n    end\n    0\nend" "a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" )
     let code:str said:str in

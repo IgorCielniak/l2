@@ -2917,11 +2917,22 @@ end
 [* | int] -> [*]
 word expect-end 0 expect end
 
+# A `while` that waits for its `do` is no loop yet: that is what a `break` in it lacks.
+[*] -> [*]
+word while-open-hint
+    ctl-n @ for i in
+        ctl-fr i BlockFrame.[] BlockFrame.w.addr WordFrame.def@ dup if
+            BlockWord.type@ str-text "while_open" s= if "the `while` has no `do`: `while CONDITION do ... end`" help+ ret end
+        else drop end
+    end
+end
+
 # `break` or `continue`: the innermost loop's.
 [* | break?:bool] -> [*]
 word compile-loop-exit
     asm-frame-exit if ret end
     dfr-ctl @ ctl-base @ > if dfr-wrong-tok end
+    while-open-hint
     ct-tb-n @
     let s in
         "[parser-loop-control-outside-loop] '" tb-append tok @ tok-len @ tb-append "' outside a loop at " tb-append

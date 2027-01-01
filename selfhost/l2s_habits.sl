@@ -261,6 +261,8 @@ word hab-ends
             ["switch"] => "a choice by a value is `5 match [1] => CODE [_] => CODE end`" ""
             ["endif"] => "an `if` ends with `end`" "end"
             ["fi"] => "an `if` ends with `end`" "end"
+            ["except" | "rescue"] => "what is to be done with an error stands after the `catch` of a `try`: `try ... catch let e in e err_free end end`" ""
+            ["finally"] => "what is to be done in any case is a `defer ... end` at the block's start" ""
             ["repeat"] => "`begin ... while ... repeat` is `while CONDITION do ... end`" ""
             ["until"] => "a `begin` loop ends with `again`, and `if break end` leaves it" ""
             ["loop"] => "a loop that counts is `N for i in ... end`" ""
@@ -372,6 +374,8 @@ word hab-word
                 "a reader of bufio.sl gives the lines of the input: `0 4096 br_new let r in r br_line if puts else 2drop end r br_free end`" ""
             ["get"] => "`l 2 da_get` is a list's element, `1 arg` the program's first argument" ""
             ["println!" | "printf!" | "cout" | "console.log"] => "`\"text\" puts` writes a text and ends the line, `5 puti cr` a number" ""
+            ["raise"] => "`-1 \"what is wrong\" err_new throw` ends the word with an error" ""
+            ["import"] => "an import stands outside the words: at the start of the file" ""
             ["recurse"] => "a word calls itself by its name" ""
             [";"] => "a word ends with `end`" ""
             [","] => "values stand beside each other with a blank between them: `[ 1 2 3 ]`" ""
@@ -833,6 +837,35 @@ word hab-word-start
     end
 end
 
+# A name that stands after the word's own on its line, as parameters do elsewhere:
+# `word add a b`.
+[*, a:ptr | n:int] -> [* | bool]
+word hab-parameter
+    let a n in
+        a addr-file dup 0 == if ret end
+        File.start@ let from in
+            a from hab-word-start let p in
+                p a over - "word " text-starts? not if 0 ret end
+                p while dup u8@ dup '\n' != swap 0 != and do 1 + end
+                let e in
+                    p 5 + e hint-token nip p!
+                    0 let there in
+                        begin
+                            p e hint-token p! let t in
+                                p t == if there ret end
+                                # (code on that line: it is no list of names)
+                                t u8@ dup is_alpha? swap '_' == or not if 0 ret end
+                                t p over - "end" s= if 0 ret end
+                                a n t p over - s= if 1 there! end
+                            end
+                        again
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The help for an `else` (the token) with no `if` before it, after a `then`.
 [*] -> [*]
 word hab-then
@@ -919,6 +952,7 @@ word hab-help
             end
         end
         line col n hab-set? if "a value gets a name by a `let`, and stands before it: `5 let x in ... end`; `6 x!` changes it" "" line col n hab-tell ret end
+        line and-if a n hab-parameter end if "what a word takes is on the stack: its effect stands on the line above, `[*, a:int | b:int] -> [* | int]`, and `let a b in ... end` names it" help+ 1 ret end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n hab-base dup if a swap find-name end let e in

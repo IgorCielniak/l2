@@ -163,6 +163,16 @@ word fx-written?
     end
 end
 
+# What to do about that: the name of the word that takes too much.
+[*, a:ptr | n:int] -> [*]
+word fx-taker-help
+    match
+        ["puts" | "write_buf" | "eputs"] => "`puts` writes a text, which is an address and a length; `5 puti cr` writes a number" help+
+        ["+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="] => "both values stand before it: `2 3 +`, `x 3 <`" help+
+        [_] =>
+    end
+end
+
 # "; `puts` at line 4 takes more than there is", for the first op that takes from below
 # what the word takes, into ct-tb.
 [*] -> [*]
@@ -182,6 +192,7 @@ word fx-tb-taker
                     takes + 0 < if
                         o fx-written? if "; `" tb-append o.a@ o.n@ fx-source-name tb-append "` at line " else "; line " end tb-append
                         o.line@ tb-dec " takes more than there is" tb-append
+                        o fx-written? if o.a@ o.n@ fx-source-name fx-taker-help end
                         ret
                     end
                 end

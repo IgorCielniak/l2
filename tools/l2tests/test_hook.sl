@@ -93,7 +93,7 @@ end
 
 test-each "a call of a hook is a load and a jump"
     ( "-O2" "    mov rax, [rel h_hook]\n    sub r12, 8\n    mov [r12], rax\n\n    add r12, 8\n    jmp rax\n" )
-    ( "-O3" "    mov rax, [rel h_hook]\n    jmp rax\n" )
+    ( "-O3" "    mov rax, [rel h_hook]\n;@\n    jmp rax\n" )
     let o on c cn in
         "c" "word main 0 0 0 h drop 0 end\n" o on " --emit-asm -o c.asm" str_cat compile-src
         code 0 assert=

@@ -97,7 +97,7 @@ word ir_callable
             out_ rw.out@ !
             1 ret
         end
-        word_ in_ out_ fx_word_declared or-if word_ in_ out_ fx_word_comment 0 != end or-if g_fx_exact word_.name@ strmap_get in_ out_ fx_inferred 0 != end ret
+        word_ in_ out_ fx_word_declared or-if word_ in_ out_ fx_word_comment 0 != end or-if word_ ir_found_effect in_ out_ fx_inferred 0 != end ret
     end end
 end
 

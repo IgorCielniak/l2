@@ -1214,6 +1214,13 @@ word ad-apply
     end
 end
 
+# What writes the lines of a register entry: the optimizer's (ad-wr-body), which
+# places the jumps in them.
+global wr-body-word
+
+[*, a:ptr, n:int | writes:ptr(ptr int -> )] -> [*]
+word wr-body-by call end
+
 # -O3's register entry, wr_NAME, after the word's code (ad-wr?): its body
 # (ad-mid) with the inputs in their registers, the outputs left in theirs.
 [* | entry:Entry] -> [*]
@@ -1230,7 +1237,7 @@ word ad-wr-emit
             s tb-take r.wrl!
         end
         ":" say
-        r.mid@ str-text ad-wr-body
+        r.mid@ str-text wr-body-word @ wr-body-by
         "    ret" say
         r.flags@ 2 bor r.flags!
     end

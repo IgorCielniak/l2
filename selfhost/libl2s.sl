@@ -1115,6 +1115,7 @@ word lib-begin
     # (the words of every eval stay for the evals after it: none left out)
     no-dce 1 !
     out-fd 1 !
+    &ad-wr-body wr-body-word!
     rec-limit 8 !
     nseps -1 !
     ct-init

@@ -1267,7 +1267,7 @@ test ":asm words that declare their operands at -O3: in their registers"
     let a n in
         # (the bodies with labels called at wr_NAME, the operands in their
         # registers: an xmm one in a general register moved in and out)
-        a n "wr_clamp0:\n    test rax, rax\n    jns .ok\n    xor eax, eax\n.ok:\n    ret\n" assert-contains
+        a n "wr_clamp0:\n;@\n    test rax, rax\n    jns .ok\n    xor eax, eax\n.ok:\n    ret\n" assert-contains
         a n "    call wr_clamp0\n" assert-contains
         # (nothing calls the word's own code: not written)
         a n "\nw_clamp0:" assert-not-contains

@@ -212,6 +212,7 @@ import l2s_docs.sl              # --clean, --watch, --docs, --explain
 import l2s_help.sl              # --help
 import l2s_commandline.sl       # the options read
 import l2s_phases.sl            # what follows the parse: the checks, the phases' events
+import l2s_split.sl             # the stack checks beside the making of the code
 import l2s_repl.sl              # --repl
 import l2s_session.sl           # its session in a file
 
@@ -298,6 +299,7 @@ word l2s-main
     t-start now-ns !
     lg-log-init
     out-fd 1 !
+    &ad-wr-body wr-body-word!
     rec-limit 8 !
     # (must-use, the one lint on by default)
     lint-on 1792 !
@@ -553,7 +555,8 @@ word l2s-main
         "[emission-main-missing] missing 'main' definition" ltok-at fail-at
     end
     # (the stack checks as the emission begins: before its errors)
-    program-checks
+    split-begin
+    split-maker? if checks-left-out else program-checks end
     # (--ct-run-main among the source's flags: the command line's is
     # refused with the options)
     opt-ctmain @ opt-lib @ and if
@@ -579,8 +582,9 @@ word l2s-main
     tr-out
     vb-dce
     now-ns
-    "checks" tr-in "call sites" tr-in call-sites tr-out tr-out
+    "checks" tr-in "call sites" tr-in split-maker? not if call-sites end tr-out tr-out
     opt-nofx @ opt-noext @ and not vb-level 1 >= and if "type/stack checking" rot vb-time else drop end
+    split-decide
     ecap-end
     vb-emitting
     "emission" tr-in check-only? if rc-checked else rc-assemble end tr-out
@@ -652,6 +656,7 @@ word l2s-main
         lk-issues @ not if info-skipped end
         ret
     end
+    split-wait
     pi-check
     bc-save
     # (--emit-asm writes the assembly with --no-artifact too)

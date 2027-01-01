@@ -669,7 +669,7 @@ word fx_word_comment
     end
 end
 
-[*, inf:Fx, in_:ptr | out_:ptr] -> [* | r:bool]
+[*, inf:Fx|0, in_:ptr | out_:ptr] -> [* | r:bool]
 word fx_inferred
     0
     let inf:Fx in_ out_ reads in

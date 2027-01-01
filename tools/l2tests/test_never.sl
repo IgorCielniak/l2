@@ -51,7 +51,7 @@ end
 
 test "the way to the call, at the promise's line"
     "word push_sample da_push drop end\nword mix_audio 0 0 push_sample end no-alloc"
-    "error[promise-broken]: 'mix_audio' is no-alloc, but takes memory: mix_audio -> push_sample -> da_push -> da_reserve -> a_realloc (called at " breaks
+    "error[promise-broken]: 'mix_audio' is no-alloc, but takes memory: mix_audio -> push_sample -> da_push -> _da_grow -> da_reserve -> a_realloc (called at " breaks
     err "dyn_arr.sl:" assert-contains
     err "bad.sl:13:36" assert-contains
     "word deep 1 2 say end\nno-alloc never puts\nword top deep end"

@@ -2085,7 +2085,7 @@ word nm-drop
         "test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@*' '--strip-symbol=[!_.]*.*'" tb-append
         " '--strip-symbol=_[!_]*.*' '--strip-symbol=__l2_[!p]*.*'" tb-append
         opt-debug @ not code on @ "global L" has-text? not and if
-            " '--strip-symbol=L_*[0-9]*' '--strip-symbol=L2D[KS][0-9]*' '--strip-symbol=L2R[CS][0-9]*' '--strip-symbol=qcall_[0-9]*' '--strip-symbol=syscall_[0-9]*'" tb-append
+            " '--strip-symbol=S[0-9]' '--strip-symbol=S[0-9]*[0-9]' '--strip-symbol=L_*[0-9]*' '--strip-symbol=L2D[KS][0-9]*' '--strip-symbol=L2R[CS][0-9]*' '--strip-symbol=qcall_[0-9]*' '--strip-symbol=syscall_[0-9]*'" tb-append
         end
         o on2 tb-quoted " >&2" tb-append
         ct-tb s + ct-tb-n @ s - sh-run drop

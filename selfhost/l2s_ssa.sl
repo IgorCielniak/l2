@@ -1152,6 +1152,40 @@ word c-zalloc dup ca-get if nip else dup rot 0 fill-bytes end end
 [* | entry:Entry] -> [* | s:ptr]
 word ssa-name dup Entry.name@ swap Entry.name_len@ c-str-of end
 
+# The effect the stack check found of it, noted in g_fx_exact when it is exact.
+[* | entry:Entry] -> [*]
+word ssa-fx-note
+    dup fx-rec
+    let e r:FxRec in
+        r.known@ 0 != r.kind@ 1 == and r.inexact@ 0 == and if
+            Fx.size c-zalloc
+            dup 1 Fx.kind!
+            dup r.net@ Fx.net!
+            dup r.needs@ Fx.needs!
+            g_fx_exact e ssa-name rot strmap_set
+        end
+    end
+end
+
+# The effect the stack check found of the word (0: none); where another process
+# makes the checks (see l2s_split.sl), it is found now: a field's or a global's word,
+# as the program's others have theirs written.
+[* | word_:Word] -> [* | fx:Fx|0]
+word ir_found_effect
+    let w:Word in
+        g_fx_exact w.name@ strmap_get dup split-maker? not or if ret end drop
+        w.l2s_entry@ dup 0 == if ret end
+        let e in
+            # (one made since has no place in the tables)
+            e entry-no kf-tabn @ >= if 0 ret end
+            e Entry.seen@ not e fx-rec FxRec.known@ or if 0 ret end
+            e Entry.name@ e Entry.name_len@ e fx-effect-from 2drop 2drop
+            e ssa-fx-note
+        end
+        g_fx_exact w.name@ strmap_get
+    end
+end
+
 # A StackEffect of the entry's declared (or commented) effect.
 [*, entry:Entry | fx:StackEffect] -> [*]
 word ssa-fx
@@ -3619,16 +3653,7 @@ word ssa-setup
             i 128 * dict +
             let e:Entry in
                 e.seen@ opt-nofx @ not and if
-                    e fx-rec
-                    let r:FxRec in
-                        r.known@ 0 != r.kind@ 1 == and r.inexact@ 0 == and if
-                            Fx.size c-zalloc
-                            dup 1 Fx.kind!
-                            dup r.net@ Fx.net!
-                            dup r.needs@ Fx.needs!
-                            g_fx_exact e ssa-name rot strmap_set
-                        end
-                    end
+                    e ssa-fx-note
                 end
             end
             1 i+!

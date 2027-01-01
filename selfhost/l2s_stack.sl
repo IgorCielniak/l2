@@ -1873,14 +1873,20 @@ word kx-rounds
     0 kx-on!
 end
 
+# The tables of the walk, with nothing found yet.
+[*] -> [*]
+word fx-begin
+    kw-begin mz-begin may-begin
+    fx-room-reset fx-td 0 !
+    fx-tab nwords @ FxRec.size * 0 fill-bytes
+end
+
 # The check, on the definitions selected, in the order they were
 # made; its problems told, in the order of their names.
 [*] -> [*]
 word fx-analyse
     opt-nofx @ if err-exits-ready ret end
-    kw-begin mz-begin may-begin
-    fx-room-reset fx-td 0 !
-    fx-tab nwords @ FxRec.size * 0 fill-bytes
+    fx-begin
     fx-follow-all
     opt-eff @ 4 == if kx-rounds ret end
     dfr-check-bodies
@@ -1898,9 +1904,7 @@ global err-exits-ok             # of so many it was found
 [*] -> [*]
 word err-exits-ready
     err-exits-ok @ err-exits-n @ >= if ret end
-    kw-begin mz-begin may-begin
-    fx-room-reset fx-td 0 !
-    fx-tab nwords @ FxRec.size * 0 fill-bytes
+    fx-begin
     err-exits-ok @ 1 max let i in
         while i err-exits-n @ < do
             err-exits i ErrorExit.[] let x:ErrorExit in

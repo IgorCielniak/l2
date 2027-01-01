@@ -57,7 +57,8 @@ endif
 # that size has it back: most programs free and allocate the same few sizes
 # over and over, and merging and cutting the blocks each time is several times
 # the work.  To the heap a kept block is an allocated one (but not a live one:
-# halloc_count leaves it out).  When the kept ones are more than 256 KiB, or an
+# halloc_count leaves it out).  When the kept ones are more than 256 KiB, or more
+# than 64 KiB and the top would be cut, or an
 # allocation would need a new region, all of them are freed for good.  A kept
 # block's first payload cell is the next one.
 #
@@ -362,7 +363,9 @@ word __h_take
             end
         else
             state 8 + @ block!
-            block 0 == if 0 ret end
+            # (with many kept, 0 too: __halloc_slow frees them first, or a program
+            # that changes the size of its blocks would put more and more aside)
+            block 0 == state 1608 + @ 65536 > or if 0 ret end
             block @ need - rest!
             rest 32 >= if
                 block need + rest __h_free_block

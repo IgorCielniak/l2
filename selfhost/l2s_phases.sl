@@ -41,6 +41,20 @@ word cut-bytes
     end
 end
 
+# The words that reach their caller's return stack found, for the optimizer.
+[*] -> [*]
+word rstack-known rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end end
+
+# What the code needs of the stack checks, when another process makes them (see
+# l2s_split.sl).
+[*] -> [*]
+word checks-left-out
+    rstack-known
+    # (an effect may be asked for later: ir_found_effect)
+    opt-nofx @ not if fx-begin end
+    err-exits-ready
+end
+
 # The checks of the definitions selected that need no code, made
 # before any is written: their errors come before the emission's.
 [*] -> [*]
@@ -51,7 +65,7 @@ word stack-checks
     "label clashes" tr-in label-clash-check tr-out
     "return stack" tr-in rstack-check tr-out
     "stack effects" tr-in
-    rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
+    rstack-known
     0 ef-left-of!
     fx-analyse
     # (--no-kinds, --no-type-check)

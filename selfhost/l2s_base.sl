@@ -1087,8 +1087,31 @@ word write-all
     end
 end
 
+# Two processes may make the program, one the stack checks and one the code
+# (see l2s_split.sl).
+global split-as         # 0 alone, 1 the one that makes the code, 2 the one that checks
+global split-fd         # the pipe's end: the word to go on
+global split-held       # 1: nothing is written before split-wait
+
+[*] -> [* | bool]
+word split-maker? split-as @ 1 == end
+
+# The one that makes the code waits until the checks are done; something was told:
+# it ends here.
+[*] -> [*]
+word split-wait
+    split-held @ not if ret end
+    0 let c in
+        begin split-fd @ &c 1 syscall.read dup -4 != if break end drop again
+        1 != if 0 syscall.exit_group drop end
+    end
+    split-fd @ syscall.close drop
+    0 split-held!
+end
+
 [*, fd:int, addr:ptr | n:int] -> [*]
 word write-plain
+    dup 0 > split-held @ and if split-wait end
     let fd a n in
         while n 0 > do
             fd a n syscall.write

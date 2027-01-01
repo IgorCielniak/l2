@@ -87,7 +87,9 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     # is followed by the other words', a compile-time word's error is the last)
     # (a let block of compile-time code: its errors have the compile-time stack too)
     # (`let { x y }:T`, a struct's fields among the names: the compiler's own let only)
-    differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages
+    # (a block of compile-time code is not among those whose `end` is looked for by where it stands)
+    differing "DIFF tests/ct/ct_short_circuit_no_end.sl: fails on both sides (exit 1), with different output
+DIFF tests/general/flags_preview.sl: the same assembly, different messages
 DIFF tests/general/let_name_struct.sl: fails on both sides (exit 1), with different output
 DIFF tests/general/struct_take.sl: fails only on the new side (exit 1)
 " assert-str=

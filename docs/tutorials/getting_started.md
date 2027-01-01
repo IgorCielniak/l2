@@ -1077,7 +1077,8 @@ A word of a module you did not import gives the same error. `l2 explain CODE`, w
 code in the brackets, says more about any error.
 
 When an `end` is missing, the error is at the end of the *file*, as each `end` closes
-the innermost block that is open. Look for the missing one further up:
+the innermost block that is open. The help names the first `end` that does not stand under what
+it closes, and that is where to look:
 
 <!-- file: unclosed.sl -->
 ```l2
@@ -1103,7 +1104,7 @@ error[parser-definition-unclosed]: unclosed definition at EOF
     | ^^^
     | = note: a definition was opened but not closed before end-of-file
     |
-    = help: add a matching `end` for the current definition
+    = help: the `end` at 8:1 closes the `if` at 5:11, and stands further left than it: is that one's own `end` missing?
 
 1 error(s) emitted
 ```

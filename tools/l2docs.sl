@@ -36,6 +36,7 @@ import arr.sl
 import smap.sl
 import encoding.sl
 import find.sl
+import fuzzy.sl
 import shared/effects.sl
 import lang/short_circuit.sl
 import lang/is.sl
@@ -889,35 +890,15 @@ end
 
 global g_fuzzy                  # 1 while a search matches names loosely (fuzzy-score)
 
-# Where the term's k-th letter is in the name when its letters are found
-# in order, each as early as it can be (ignoring the case of ASCII
-# letters), or -1.
-[*, name:ptr, name_len:int, term:ptr, term_len:int | k:int] -> [* | at:any]
-word fuzzy-at
-    0 -1
-    let na nn t tn k j at in
-        k 1 + for k in
-            k t swap + u8@ char_lower
-            let b in
-                while j nn < and-if na j + u8@ char_lower b != end do 1 j+! end
-                j nn >= if -1 ret end
-                j at! 1 j+!
-            end
-        end
-        at
-    end
-end
-
 # How well a name holds the term's letters in order (`strcat` in
-# `str_cat`): 60 less the letters between them, 1 at least; 0 when it
-# does not (or the term is shorter than 2).
+# `str_cat`): 1 to 60; 0 when it does not (or the term is shorter than 2).
 [*, name:ptr, name_len:int, term:ptr | term_len:int] -> [* | score:int]
 word fuzzy-score
     let na nn t tn in
         tn 2 < if 0 ret end
-        na nn t tn tn 1 - fuzzy-at
-        dup 0 < if drop 0 ret end
-        na nn t tn 0 fuzzy-at - 1 + tn - 60 swap - 1 max
+        t tn fuzzy_new let f in f na nn fuzzy_score f fuzzy_free end
+        dup 0 <= if drop 0 ret end
+        tn / 1 60 clamp
     end
 end
 
@@ -2814,13 +2795,18 @@ word hl-terms
                             end
                         else
                             drop
-                            # (a fuzzy search: the term's letters where fuzzy-at finds them)
-                            g_tfuzzy t cells + @ and-if s n ta tn tn 1 - fuzzy-at 0 >= end if
-                                tn for k in
-                                    s s n ta tn k fuzzy-at tui_width
-                                    let x in
-                                        x 1 + mw <= if scr r c x + 1 a tui_attr_range end
+                            # (a fuzzy search: the letters it found)
+                            g_tfuzzy t cells + @ tn 1 > and if
+                                ta tn fuzzy_new let f in
+                                    f s n fuzzy_marks let marks in
+                                        marks foreach let k:int in
+                                            s k tui_width let x in
+                                                x 1 + mw <= if scr r c x + 1 a tui_attr_range end
+                                            end
+                                        end end
+                                        marks da_free
                                     end
+                                    f fuzzy_free
                                 end
                             end
                         end

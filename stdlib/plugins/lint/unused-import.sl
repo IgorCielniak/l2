@@ -7,7 +7,9 @@
 # imports: nothing is said of it, nor of the import of a file of the program's
 # with a `preserve` word, which is there for who links it, nor of one that
 # another file of the program's needs: that names a word of it and does not
-# import it itself (a big program's main file imports all its parts).
+# import it itself (a big program's main file imports all its parts), nor of
+# the import of a file that defines marks (ct-modifier-define), which no word
+# names.
 
 import ../../core/core.sl
 import ../../lang/short_circuit.sl
@@ -25,6 +27,7 @@ word run
                         let f in
                             names f map-has? not if continue end
                             words f map-has? not if words f f ct-file-words map-set drop end
+                            g "resolved" map-get drop makes-marks? if continue end
                             edges g "resolved" map-get drop reached
                             let files in files words f map-get drop names import-used? files kept any-in? or
                                 or-if edges files names words own reads needed-elsewhere? end
@@ -107,6 +110,10 @@ word kept-files
         m
     end
 end
+compile-only
+
+[* | file:any] -> [* | bool]
+word makes-marks? ct-file-words "ct-modifier-define" map-has? end
 compile-only
 
 [*, files:any | map:any] -> [* | bool]

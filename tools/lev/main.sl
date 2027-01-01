@@ -216,6 +216,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import diff.sl
+import fuzzy.sl
 import smap.sl
 import fs.sl
 import hma.sl

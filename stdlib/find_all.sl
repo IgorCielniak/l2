@@ -38,6 +38,7 @@ import float.sl
 import fmt.sl
 import format.sl
 import fs.sl
+import fuzzy.sl
 import gen.sl
 import hash.sl
 import hashmap.sl
@@ -47,6 +48,7 @@ import import_data.sl
 import ini.sl
 import inotify.sl
 import intern.sl
+import lru.sl
 import core/io.sl
 import json.sl
 import lang/lambda.sl
@@ -98,6 +100,7 @@ import term.sl
 import termios.sl
 import threads.sl
 import time.sl
+import toml.sl
 import tls.sl
 import totp.sl
 import lang/tree.sl

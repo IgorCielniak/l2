@@ -896,6 +896,12 @@ test "-W unused-import: code made under the name of no file"
     err "nothing that the import of 'float.sl' defines" assert-contains
 end
 
+test "-W unused-import: a file that only defines a mark"
+    "marks.sl" "import stdlib.sl\n[* | h:any] -> [*]\nword mark-loud drop end\ncompile-only\nword def \"loud\" \"mark-loud\" \"suffix\" list-new \"word\" list-append ct-modifier-define end\ncompile-only\ncompile-time def\n" write-scratch 2drop
+    "marked.sl" "import stdlib.sl\nimport marks.sl\nword a 1 puti end loud\nword main a 0 end\n" "-W unused-import" check-scratch
+    err "unused-import" assert-not-contains
+end
+
 test "-W unused-import: a file another file of the program needs"
     "low.sl" "word low-one 1 end\n" write-scratch 2drop
     "own.sl" "word own-one 1 end\n" write-scratch 2drop

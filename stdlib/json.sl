@@ -91,7 +91,7 @@ __json_emit_data
 # The address of the last parse's report: offset, line, column, message
 # address and message length.
 [*] -> [* | addr:ptr:rax]
-:asm __json_err {
+:asm _json_err {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -125,7 +125,7 @@ end
 # A string or number node from the heap holding a copy of the bytes (in
 # the node's own memory).
 [*, type:int, addr:ptr | len:int] -> [* | node:ptr]
-word __json_text_node
+word _json_text_node
     let t p k in
         k 33 + halloc
         dup t !
@@ -397,7 +397,7 @@ must-use
 # A string node holding a copy of the bytes.
 [*, addr:ptr | len:int] -> [* | own node:ptr]
 word json_new_str
-    JSON_STRING -rot __json_text_node
+    JSON_STRING -rot _json_text_node
 end
 must-use
 
@@ -1079,14 +1079,14 @@ end
 [* | ps:ptr] -> [*]
 word __json_report
     let ps in
-        __json_err 24 + ps 24 + @ !
-        __json_err 32 + ps 32 + @ !
+        _json_err 24 + ps 24 + @ !
+        _json_err 32 + ps 32 + @ !
         ps 24 + @ 0 == if
-            __json_err -1 !
-            __json_err 8 + 0 !
-            __json_err 16 + 0 !
+            _json_err -1 !
+            _json_err 8 + 0 !
+            _json_err 16 + 0 !
         else
-            __json_err ps 40 + @ ps @ - !
+            _json_err ps 40 + @ ps @ - !
             # line and column, counted from 1
             1 ps @ ps @ let line p sol in
                 while p ps 40 + @ < do
@@ -1096,8 +1096,8 @@ word __json_report
                     end
                     1 p+!
                 end
-                __json_err 8 + line !
-                __json_err 16 + ps 40 + @ sol - 1 + !
+                _json_err 8 + line !
+                _json_err 16 + ps 40 + @ sol - 1 + !
             end
         end
     end
@@ -1107,7 +1107,7 @@ end
 [* | node:ptr] -> [* | node:ptr]
 word __json_heap_copy
     dup json_type dup is? [JSON_STRING | JSON_NUMBER] if
-        swap json_str __json_text_node
+        swap json_str _json_text_node
     else
         swap 8 + @ __json_node
     end
@@ -1183,16 +1183,16 @@ end
 
 # The message of the last json_parse's error, "" when it succeeded.
 [*] -> [*, addr:ptr | len:int]
-word json_error __json_err 24 + @ __json_err 32 + @ end
+word json_error _json_err 24 + @ _json_err 32 + @ end
 
 # The byte offset of the last json_parse's error, -1 when it succeeded.
 [*] -> [* | offset:int]
-word json_error_pos __json_err @ end
+word json_error_pos _json_err @ end
 
 # The line and column (from 1, in bytes) of the last json_parse's error,
 # 0 0 when it succeeded.
 [*] -> [*, line:int | column:int]
-word json_error_line __json_err 8 + @ __json_err 16 + @ end
+word json_error_line _json_err 8 + @ _json_err 16 + @ end
 
 # ── Writing ───────────────────────────────────────────────────
 
@@ -1283,7 +1283,7 @@ end
 [* | xf:float] -> [* | own node:ptr]
 word json_new_float
     dup fnan? over finf? or if drop json_new_null ret end
-    JSON_NUMBER swap f>str_short __json_text_node
+    JSON_NUMBER swap f>str_short _json_text_node
 end
 must-use
 

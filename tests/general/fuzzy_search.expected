@@ -1,0 +1,16 @@
+main: main MainCat src/web/main.sl tools/very/long/path/main.sl domain
+STRCAT: strcat str_cat
+mc: MainCat
+main src: src/web/main.sl
+  sl   main tools : tools/very/long/path/main.sl
+: src/web/main.sl README.md str_cat strcat stdlib/strs.sl MainCat domain tools/very/long/path/main.sl main
+zz:
+yes 8 9 10 11
+yes 2 3 4 5
+yes 0 0 1 1 2
+yes 3 7
+-1
+-1
+0
+-1
+yes 0 1

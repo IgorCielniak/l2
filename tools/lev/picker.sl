@@ -3,68 +3,12 @@
 [* | byte:int] -> [* | byte:int]
 word low dup is? [65..90] if 32 + end end
 
-# One way of matching the query's bytes in the text's, in order (case
-# ignored): each as soon as it can from the start (dir 1) or from the end
-# (dir -1).  -1 when they do not match; more for bytes side by side, at a
-# name's start (after / _ - . or a space) and in the last part of a path,
-# less for a long text.  With marks (a dyn_arr; else 0), the positions
-# matched pushed on it.
-[*, text:ptr, text_len:int, query:ptr, query_len:int, dir:int | marks:ptr] -> [* | score:int]
-word fuzzy-pass
-    let a n qa qn d marks in
-        qn 0 == if 1000 n - 0 max ret end
-        d 0 > if 0 n else qn 1 - -1 end
-        -100 0 0
-        let j i prev sc slash in
-            a n 47 last_index_of_byte 1 + slash!
-            d 0 < if n 1 - i! end
-            while i 0 >= i n < and j 0 >= and j qn < and do
-                a i + u8@ low qa j + u8@ low == if
-                    10 sc+!
-                    prev i d - == if 15 sc+! end
-                    i 0 == or-if a i + 1 - u8@ is? [47 | 95 | 45 | 46 | 32] end
-                    if 20 sc+! end
-                    i slash >= if 5 sc+! end
-                    marks if marks i da_push drop end
-                    i prev! d j+!
-                end
-                d i+!
-            end
-            d 0 > if j qn < else j 0 >= end if -1 ret end
-            sc n - 0 max 1 +
-        end
-    end
-end
-
-# How well the query matches the text: fuzzy-pass's better way (-1 when
-# it does not match).
-[*, text:ptr, text_len:int, query:ptr | query_len:int] -> [* | score:int]
-word fuzzy-score
-    let a n qa qn in
-        a n qa qn 1 0 fuzzy-pass
-        a n qa qn -1 0 fuzzy-pass
-        max
-    end
-end
-
 # The candidates that match what was typed, the best first (ties: the
 # shorter, then the first), the first one chosen.
 [*] -> [*]
 word pick-filter
-    g_pick_hits @ da_clear drop
-    g_pick_q @ strbuf_str
-    let qa qn in
-        g_pick @ strlist_len for i in
-            g_pick @ i strlist_get qa qn fuzzy-score
-            dup 0 >= if
-                # (ordered by the key: the score's complement, then the index)
-                1000000 swap - 0 max 20 shl i bor
-                g_pick_hits @ swap da_push g_pick_hits!
-            else drop end
-        end
-    end
-    g_pick_hits @ da_sort g_pick_hits!
-    g_pick_hits @ da_len for i in g_pick_hits @ i over i da_get 1048575 band da_set_at end
+    g_pick_hits @ da_free
+    g_pick @ g_pick_q @ strbuf_str fuzzy_order g_pick_hits!
     0 g_pick_sel!
 end
 
@@ -165,7 +109,7 @@ word draw-pick
     end
 end
 
-# The text's bytes that the query matches (fuzzy-score's better way)
+# The text's bytes that the query matches (fuzzy_marks)
 # drawn again in bold, on its row from col, in width cells.
 [*, row:int, col:int, addr:ptr, len:int, attr:int | width:int] -> [*]
 word pick-bold
@@ -173,11 +117,8 @@ word pick-bold
         g_pick_q @ strbuf_str
         let qa qn in
             qn 0 == if ret end
-            a n qa qn 1 0 fuzzy-pass a n qa qn -1 0 fuzzy-pass >= if 1 else -1 end
-            # (at most one for each byte of the query)
-            qn da_new
-            let d marks in
-                a n qa qn d marks fuzzy-pass drop
+            qa qn fuzzy_new let f in
+                f a n fuzzy_marks let marks in
                 # (a byte's cell: the characters that start before it)
                 0 0
                 let x k in
@@ -191,6 +132,8 @@ word pick-bold
                     end
                 end
                 marks da_free
+                end
+                f fuzzy_free
             end
         end
     end

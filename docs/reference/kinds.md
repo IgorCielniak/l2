@@ -170,8 +170,8 @@ end
   words, and `da_push` on it is an error (`as List(any)` for its cells).
 
 The types of the library: `List(a)` (dyn_arr.sl), `Arr(a)` (`[1 2 3]`, arr.sl), `Map(k v)` (hashmap.sl; smap.sl's is `Map(str v)`),
-`SortedMap(v)` (sortedmap.sl), `Set(a)` (set.sl), `Queue(a)` (deque.sl), `PriorityQueue(a)` (pq.sl), `BufReader` (bufio.sl)
-and `Gen(a)` (gen.sl). [`foreach`](control.md#foreach) knows from them how to go over what it is given.
+`SortedMap(v)` (sortedmap.sl), `Set(a)` (set.sl), `Queue(a)` (deque.sl), `PriorityQueue(a)` (pq.sl), `BufReader` (bufio.sl),
+`Lru(v)` (lru.sl) and `Gen(a)` (gen.sl). [`foreach`](control.md#foreach) knows from them how to go over what it is given.
 
 ## Code given to a word
 

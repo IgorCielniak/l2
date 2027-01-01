@@ -173,6 +173,7 @@ The type of `xs` says what is gone over and what the body gets:
 | `Arr(a)`, `List(a)` | `arr.sl`, `dyn_arr.sl` | the element |
 | `Arr(str)`, `List(str)` | `arr.sl`, `str.sl` | the text, two cells |
 | `Map(k v)`, `Map(str v)` | `hashmap.sl`, `smap.sl` | the key, then the value |
+| `Lru(v)` | `lru.sl` | the key (a str), then the value, the one used last first |
 | `SortedMap(v)` | `sortedmap.sl` | the key, then the value, by the order of the keys |
 | `Set(a)`, `Set(str)` | `set.sl` | the member |
 | `Queue(a)` | `deque.sl` | the element, from the front |

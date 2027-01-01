@@ -1,0 +1,27 @@
+{"title":"demo","server":{"ports":[80,443],"host":{"name":"a\\b","the port":31}}}
+{"fruit":[{"name":"apple","look":{"red":true},"kind":[{"n":1},{"n":2}]},{"name":"pear"}]}
+{"a":{"b":1,"c":{"d":2000},"e":[{},[1.5,-1e3]]}}
+{"s":"x y\tz é A\"","l":"one\n''two"}
+{"i":-9223372036854775808,"o":15,"b":10,"f":-0.5,"big":1e+1000,"n":-inf}
+{"d":"2027-02-28T08:30:00Z","t":"07:32:00.5","day":"2024-02-29","z":"1979-05-27T00:32:00-07:00"}
+{}
+{"a":{"b":{"x":1},"y":2}}
+10
+2:3 the key is there already
+3:3 the table is defined already
+2:2 the key's table is defined elsewhere, or is none
+2:4 the key is there already, and is no array of tables
+2:3 the table is defined already
+1:7 the line's end belongs here
+1:8 a comma or the array's ] belongs here
+1:5 an integer that does not fit in 64 bits
+1:5 no text, number, date or true or false
+1:5 no text, number, date or true or false
+1:7 no such date or time
+1:7 the line ends in a text
+1:6 a backslash with no such letter after it
+1:6 no UTF-8
+1:4 a value belongs here
+1:1 a key belongs here
+1:13 a text with no end
+1:517 too many brackets in each other

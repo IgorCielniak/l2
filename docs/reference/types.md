@@ -378,7 +378,7 @@ write yourself take `...`.
 
 ## Globals
 
-`stdlib/lang/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
+`stdlib/lang/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME` and `global NAME:TYPE`, an 8-byte
 variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
 a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
 forms, and each defines these words:
@@ -398,6 +398,40 @@ variable's data label is NAME made into a label as word labels are
 so a global whose `NAME!` names an existing word replaces it (`global cell` would
 replace core's `cell!`). `NAME@` and `NAME-!` are made only when they are used, and a word
 of your own of such a name is the one that is called, before or after the global.
+
+`global NAME:TYPE` says what the global holds, with a type as in an effect: `NAME@` gives one of that
+type and `NAME!` takes one, so a wrong value is told, and a `let` name that is given
+`NAME@` has the fields of its struct. `NAME+!` and `NAME-!` take an int. The type is one
+cell: `int`, a struct, `List(Point)`, `ptr(int -> int)`; not a `str`, which is two. A global
+starts as 0 whatever its type, and 0 may be stored in each; `|0` after the type says to who reads it that this
+happens later too. Without a type `NAME@` is anything, and nothing is told.
+
+```l2
+import stdlib.sl
+import lang/gvars.sl
+
+struct Point
+    field x int
+    field y int
+end
+
+global here:Point
+global on-move:ptr(int -> int)|0
+
+[*] -> [* | code:int]
+word main
+    Point.size alloc here!
+    here@ let p in 3 p.x! 4 p.y! end
+    here@ Point.y@ puti cr
+    on-move@ if "set" else "not set" end puts
+    0
+end
+```
+
+```output
+4
+not set
+```
 
 ```l2
 import stdlib.sl

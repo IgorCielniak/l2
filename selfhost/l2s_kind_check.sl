@@ -1288,6 +1288,18 @@ end
 [*, e:Entry | c:SigCell] -> [* | code:any]
 word kq-make
     let e:Entry c:SigCell in
+        # (a global's NAME@ leaves what its NAME! takes: that one's effect has the text)
+        e.name@ e.name_len@ sw-global dup if
+            global-store dup 0 == if drop 1 ret end let w in
+                w kf-of global-cell let g:SigCell in
+                    g 0 == if 1 ret end
+                    g.code@ 0 == if w g kq-make g.code! end
+                    g.code@ ret
+                end
+            end
+        else
+            drop
+        end
         e fx-read
         0 0 0 0
         let a n f:FieldRec st in

@@ -1834,12 +1834,45 @@ end
 [*, addr:ptr | n:int] -> [* | id:int]
 word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-last end
 
+# The word NAME! of the global (0: none).
+[* | global:Entry] -> [* | entry:Entry|0]
+word global-store
+    ct-tb-n @ swap
+    dup Entry.name@ swap Entry.name_len@ tb-append "!" tb-append tb-take str-text find-name
+end
+
+# What NAME! takes, by its signature, where the global was given a type (gvars.sl's
+# `global NAME:TYPE`; 0: none was).
+[* | sig:any] -> [* | cell:SigCell|0]
+word global-cell
+    let s:Sig in
+        s 100 < if 0 ret end
+        s.ins@ 1 == s.outs@ 0 == and if s 0 kf-cell else 0 end
+    end
+end
+
+# The signature of a global's NAME@ or NAME-! (1: the global has no type).
+[* | less:bool] -> [* | sig:any]
+word kf-global
+    # (kf-quiet: a text being read, when the checks' table is not made)
+    sw-g @ global-store dup if kf-quiet @ if kf-build else kf-of end global-cell end let less from in
+        from 0 == if 1 ret end
+        5 sig-new let s:Sig in
+            less s.ins! less not s.outs!
+            less if s 0 kf-cell K-INT "n" kf-put else from s 0 kf-cell SigCell.size copy-bytes end
+            s
+        end
+    end
+end
+
 # The signature of a struct's word, by its name (1: it is none, a size, an
-# offset or a count, or a global's NAME@ or NAME-!).
+# offset or a count, or a word of a global without a type).
 [* | entry:Entry] -> [* | sig:Sig]
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or over SW-LESS == or swap SW-ROOM == or if 1 else 5 sig-new dup kf-field-sig end
+    dup SW-GLOBAL == if drop 0 kf-global ret end
+    dup SW-LESS == if drop 1 kf-global ret end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or swap SW-ROOM == or if 1 else 5 sig-new dup kf-field-sig end
 end
 
 # The signature of the word sw-read read (no size, offset or count), made

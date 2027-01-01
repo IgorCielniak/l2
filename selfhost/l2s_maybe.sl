@@ -66,6 +66,17 @@ word may-kind
     end
 end
 
+# Where the types or the code in brackets of an item end (such an item is one cell;
+# 0: it has none).
+[*, item:ptr | n:int] -> [* | n:int]
+word may-brackets-end
+    let t n in
+        t n '(' index_of_byte 0 < if 0 ret end
+        while n 0 > and-if t n + 1 - u8@ ')' != end do -1 n+! end
+        n
+    end
+end
+
 # The items of an effect as it is written that have a `|`.
 [*, fact:MaybeFact, text:ptr | n:int] -> [*]
 word may-marks
@@ -81,23 +92,25 @@ word may-marks
                         1 outs! 0 nth! continue
                     end
                     a b a - may-unmarked let t tn in
-                        # (code with its effect has no other value)
-                        t tn '(' index_of_byte 0 >= if 1 nth+! continue end
-                        t tn '|' index_of_byte let bar in
-                            t bar 0 < if tn else bar end let base bn in
-                                ct-tb-n @ let s in
-                                    base bn ':' index_of_byte 0 < if ':' tb-byte end base bn tb-append
-                                    ct-tb s + ct-tb-n @ s - kd-item-cells ct-tb-n s !
-                                    let cells in
-                                        bar 0 > nth 60 < and if
-                                            1 nth shl t bar + 1 + u8@ '0' == let bit zero in
-                                                outs 0 != zero not and if f.oute@ bit bor f.oute!
-                                                elif outs if f.out0@ bit bor f.out0!
-                                                elif zero if f.in0@ bit bor f.in0!
-                                                else f.ine@ bit bor f.ine! end
-                                            end
+                        t tn may-brackets-end let past in
+                            t past + tn past - '|' index_of_byte dup 0 >= if past + end let bar in
+                                t bar 0 < if tn else bar end let base bn in
+                                    ct-tb-n @ let s in
+                                        past if 1 else
+                                            base bn ':' index_of_byte 0 < if ':' tb-byte end base bn tb-append
+                                            ct-tb s + ct-tb-n @ s - kd-item-cells ct-tb-n s !
                                         end
-                                        cells nth+!
+                                        let cells in
+                                            bar 0 > nth 60 < and if
+                                                1 nth shl t bar + 1 + u8@ '0' == let bit zero in
+                                                    outs 0 != zero not and if f.oute@ bit bor f.oute!
+                                                    elif outs if f.out0@ bit bor f.out0!
+                                                    elif zero if f.in0@ bit bor f.in0!
+                                                    else f.ine@ bit bor f.ine! end
+                                                end
+                                            end
+                                            cells nth+!
+                                        end
                                     end
                                 end
                             end
@@ -526,16 +539,16 @@ word may-call
             end let root in
                 # (a field read or set: its struct's address, the first argument)
                 e and-if e sw-own? end and-if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or end let field in
-                n for i in
-                    mz-args @ i 8 * + @ f.ins@ i 8 * + @ let v how in
-                        field if i 0 == if v may-deref end
-                        elif root if
-                            how MU_READ == how MU_WRITE == or if v may-site? if i v may-paired? v mv-site may-zero? and not if v mv-site 1 mz-pc @ may-note end end
-                            elif how MU_NONE == if v may-site? if e i may-size? if v mv-site 4 mz-pc @ may-note else v may-tested end end end
-                        elif m if m e i may-arg end
-                        v mv-tag MV_LOCAL == how MU_READ > and if v -1 mz-given end
+                    n for i in
+                        mz-args @ i 8 * + @ f.ins@ i 8 * + @ let v how in
+                            field if i 0 == if v may-deref end
+                            elif root if
+                                how MU_READ == how MU_WRITE == or if v may-site? if i v may-paired? v mv-site may-zero? and not if v mv-site 1 mz-pc @ may-note end end
+                                elif how MU_NONE == if v may-site? if e i may-size? if v mv-site 4 mz-pc @ may-note else v may-tested end end end
+                            elif m if m e i may-arg end
+                            v mv-tag MV_LOCAL == how MU_READ > and if v -1 mz-given end
+                        end
                     end
-                end
                 end
             end
         end
@@ -565,6 +578,8 @@ word may-word
     let o:LogOp in
         mz-ents @ mz-pc @ 8 * + @ let e in
             e not and-if o mz-frame-op? end if ret end
+            # (code called: its address is used)
+            o op-known "call" s= if 0 mz-top may-deref end
             e if e mz-fact else mz-none @ end let f:MemFact in
                 f 0 == if MZ_NEW mz-fail ret end
                 f.code@ let code in

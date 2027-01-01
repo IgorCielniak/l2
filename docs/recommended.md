@@ -12,6 +12,7 @@ documents and the examples use it too.
 | hold a value for more than two or three steps | `let a b in ... end` | `rot`, `pick`, `>r` |
 | change it | `v x!`, `1 n+!` | a global |
 | set a global, and back when the block is left | `during` ([control](reference/control.md#during)) | the old value kept by hand |
+| a global | `global NAME:TYPE`: what goes into it is checked | `global NAME`, unless it holds anything |
 | hand on its address | `&x` | a cell of `alloc` |
 | choose one of two or three | `if ... elif ... else ... end` | `if` in `else` |
 | choose by a value, a text or a variant | `match` | many `==` |

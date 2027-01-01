@@ -7,8 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **A global may have a type**: `global here:Point`, `global jobs:List(Job)`, `global on-hit:ptr(int -> int)|0` ([the reference](docs/reference/types.md#globals)). `here@` gives a Point, whose fields a `let` name then has, and `here!` takes one: another value is told, as is a wrong call through `on-hit@`. `global here` is what it was.
+- Programs of 5000 words or more compile up to an eighth faster where a processor is free: the stack checks run in a process beside the one that makes the code. What is told and built is the same; `L2_SPLIT=0` does without, `L2_SPLIT=N` takes another number.
+- `-O3` compiles in about 4 % less time (the optimizer's memory is in large pages), and the own assembler reads labels, calls and jumps by a short path.
+- Fixed: `--backend nasm` in a directory where the own assembler had left the program's object took that one. nasm's objects no longer name the program's constants (`S0`, `S1`), as the own assembler's do not.
 - **The library is faster**, and there is a tool that says so: `build/bench_library` times about seventy of its words next to the same in C. `halloc` and `hfree` put a small block aside and have it back at once (40 % less time; a string made and freed 40 %, a map filled 20 %); an arena that is freed leaves a piece of memory for the next one (a thousand allocations 2.5 us in place of 36), and its chunks get twice as large each; `join` and `path_join` allocate once; `index_of_byte` looks at 64 bytes at a time; a list's first push makes room for 8 elements.
-- hma.sl: a freed block of up to 536 bytes is merged with its neighbours only when more than 256 KiB of them wait, or before the heap grows; `halloc_dump` shows them under `kept:`.
+- hma.sl: a freed block of up to 536 bytes is merged with its neighbours only when more than 256 KiB of them wait (64 KiB where the heap would use memory it has not used yet), or before the heap grows; `halloc_dump` shows them under `kept:`.
 - `-O3` places the jumps of `:asm` words, and those outside of loops, where Intel's processors before the 10th generation run them fast: `parse_int` takes a third less, a sort a fifth; programs are 0.4 % larger.
 - A new tutorial and lesson, [Mending programs](docs/tutorials/mending.md) (`l2 learn mending`): seven small broken programs, first with the compiler's help, then where it says nothing.
 - **A word that has something of unknown effect in it is checked all the same** (`sprintf` with a text chosen at run time, `call` of a plain address, a C function of any number of arguments): branches that leave other depths are told before it and after it. Before, nothing in such a word was looked at.

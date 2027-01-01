@@ -275,6 +275,28 @@ word main 1 total! 2 total-! total@ total @ + puti &total@ drop theirs@ 1 theirs
     "\"label\":\"theirs@\"" count_of 1 assert=
 end
 
+test "a global with a type: its name ends at the colon"
+    begin-session
+    "ws/typed.sl" "import stdlib.sl
+import lang/gvars.sl
+struct P field x int end
+# Where.
+global here:P
+word main P.size alloc here! here@ P.x@ puti 0 end
+" write-scratch 2drop
+    "typed.sl" open-doc
+    2 "textDocument/hover" "typed.sl" 5 30 at request
+    3 "textDocument/rename" "typed.sl" 5 30 at 1 - ",\"newName\":\"there\"}" str_cat request
+    4 "textDocument/rename" "typed.sl" 4 8 at 1 - ",\"newName\":\"there\"}" str_cat request
+    end-session
+    2 result "Where." assert-contains
+    3 result let a n in
+        a n "newText" count_of 3 assert=
+        a n "{\"start\":{\"line\":4,\"character\":7},\"end\":{\"line\":4,\"character\":11}}" assert-contains
+        4 result a n assert-str=
+    end
+end
+
 test "a local made of a struct's field keeps the field's name when it is renamed"
     begin-session
     "ws/take.sl" "import stdlib.sl

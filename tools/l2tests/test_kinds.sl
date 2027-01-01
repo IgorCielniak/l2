@@ -1383,3 +1383,56 @@ end
 test "q( is the quotation where a local is called q"
     "qq" "import lang/quot.sl\nword f let q in q( 1 + ) let r in q r qcall end end end\nword main 2 f puti 0 end\n" "" "3" runs
 end
+
+const GLOBALS "import lang/gvars.sl
+import dyn_arr.sl
+struct P field x int field y int end
+global here:P
+global n:int
+global speed:float
+global list:List(P)
+global on:ptr(int -> int)|0
+global plain
+[* | n:int] -> [* | int]
+word twice 2 * end
+"
+
+test-each "a global's type: what its words take and give"
+    ( "5 here!" "'here!' takes value:P, but gets an int" )
+    ( "here@ puti" "'puti' takes n:int, but gets a P" )
+    ( "here@ n!" "'n!' takes value:int, but gets a P" )
+    ( "1.5 n+!" "'n+!' takes n:int, but gets a float" )
+    ( "1.5 speed-!" "'speed-!' takes n:int, but gets a float" )
+    ( "5 speed!" "'speed!' takes value:float, but gets an int" )
+    ( "&twice speed!" "'speed!' takes value:float, but gets a ptr" )
+    ( "list@ 0 da_get puti" "'puti' takes n:int, but gets a P" )
+    ( "3 on@ call puti 1.5 puti" "'puti' takes n:int, but gets a float" )
+    ( "here@ let p in p.z@ puti end" "the struct 'P' has no field 'z'" )
+    ( "0 here! 0 on! here@ plain! plain@ puti 5 plain! here@ let p in p.x@ puti end 1.5 speed! 2 n! 3 n+! 1 n-! &twice on!" "" )
+    let body:str told:str in
+        "tg" GLOBALS "[*] -> [* | code:int]\nword main " str_cat body str_cat " 0 end\n" str_cat "-O0 --no-artifact" build
+        told.len if code 1 assert= err told assert-contains else err "" assert-str= code 0 assert= end
+    end
+end
+
+test-each "a global's type that is none"
+    ( "global a:Nope" "'Nope' is no type" )
+    ( "global a:str" "a global holds one cell, and a `str` is two or more" )
+    ( "global a:" "write the type right after the colon" )
+    ( "global a:List(int" "a global's type has no `)`" )
+    ( "sized_global a:int 8" "a sized_global has no type" )
+    let form:str told:str in
+        "tn" "import lang/gvars.sl\nimport dyn_arr.sl\n" form str_cat "\n[*] -> [* | code:int]\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        code 1 assert= err told assert-contains
+    end
+end
+
+test-each "what may be 0, in brackets and called"
+    ( "[* | n:int] -> [* | l:List(int)|0]\nword w drop 0 end" "1 w da_len puti" "`w` may leave 0 (nothing found) here: test it before `da_len`" )
+    ( "[* | n:int] -> [* | f:ptr(int -> int)|0]\nword w drop 0 end" "2 1 w call puti" "`w` may leave 0 (nothing found) here: test it before `call`" )
+    ( "[* | n:int] -> [* | f:ptr(int -> int)|0]\nword w drop 0 end" "1 w dup if 2 swap call puti else drop end" "" )
+    let def:str body:str told:str in
+        "mz" "import dyn_arr.sl\n" def str_cat "\n[*] -> [* | code:int]\nword main " str_cat body str_cat " 0 end\n" str_cat "-O0 --no-artifact" build
+        told.len if err told assert-contains else err "" assert-str= end
+    end
+end

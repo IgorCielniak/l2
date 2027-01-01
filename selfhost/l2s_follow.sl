@@ -466,7 +466,10 @@ word ft-word
                 e 0 == if
                     # (a struct's word, not made yet)
                     a n sw-read dup if
-                        dup SW-GLOBAL == if drop 0 ft-push ret end
+                        dup SW-GLOBAL == if
+                            drop sw-g @ global-store dup if ft-sig global-cell dup if SigCell.kind@ kc-part-id end end ft-push
+                            ret
+                        end
                         dup SW-LESS == if drop ft-pop drop ret end
                         dup SW-ROOM == if drop ft-pop drop 0 ft-push ret end
                         dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret

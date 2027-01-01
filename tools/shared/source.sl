@@ -528,12 +528,16 @@ word ll_find
     ll_names @ -rot smap_find not if drop -1 end
 end
 
-# The length of NAME in a global's NAME@, NAME! or NAME+!, else 0 (a word
-# defined with that name is none of them).
+# The length of NAME in a global's NAME@, NAME! or NAME+!, and in the NAME:TYPE it is
+# made with, else 0 (a word defined with that name is none of them).
 [*, name:ptr | name_len:int] -> [* | len:int]
 word ll_global_part
     let a n in
         n 2 < if 0 ret end
+        a n ':' index_of_byte dup 0 > if
+            a over ll_find dup 0 >= if 2 ll_def LD_GLOBAL == if ret end else drop end
+        end
+        drop
         a n + 1 - u8@
         dup '@' != swap '!' != and if 0 ret end
         a n ll_find 0 >= if 0 ret end
@@ -1059,7 +1063,11 @@ word __ll_simple
         let j in
             j f _ll_ftoks ll_ntoks >= if ret end
             f j _ll_tok_kind LK_WORD != if ret end
-            pa pn f j _ll_tok_text __ll_name k f f _ll_ftoks j 0 ll_tok
+            # (`global NAME:TYPE`: the name ends at the colon)
+            pa pn f j _ll_tok_text k LD_GLOBAL == if
+                over over ':' index_of_byte dup 0 > if nip else drop end
+            end
+            __ll_name k f f _ll_ftoks j 0 ll_tok
             f _ll_ftoks i 0 ll_tok 0 0 _ll_add_def
         end
     end

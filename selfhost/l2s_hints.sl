@@ -166,7 +166,7 @@ word hint-line
                     p e hint-token let a z in
                         # (a template's name goes to its parenthesis)
                         a while dup z < and-if dup u8@ '(' != end do 1 + end z!
-                        a z a -
+                        a z a - s t over - "global" s= if a swap typed-name-len end
                         s t over - hint-type? if 1 elif s t over - "global" s= s t over - "sized_global" s= or if 2 else 0 end
                         fa fn hint-name
                     end

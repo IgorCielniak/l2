@@ -1411,6 +1411,14 @@ word env-named?
     end
 end
 
+# The length of NAME in `NAME:TYPE`, what stands after `global`.
+[*, addr:ptr | n:int] -> [* | n:int]
+word typed-name-len
+    let a n in
+        a n ':' index_of_byte dup 0 <= if drop n end
+    end
+end
+
 # The value of the environment variable named a n (a C
 # string), 0 when it is not set.
 [*, a:ptr | n:int] -> [* | addr:ptr]

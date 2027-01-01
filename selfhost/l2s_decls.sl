@@ -2636,6 +2636,7 @@ word alias-names
                         p e alias-next
                         let s2 t2 nm2 in
                             nm2 if
+                                s t over - "global" s= if s2 t2 over - typed-name-len s2 + t2! end
                                 s2 t2 over - s t over - alias-struct? add-aname
                             end
                         end
@@ -2940,6 +2941,8 @@ word ns-names-more
                         let s2 t2 nm2 in
                             # (`word $(name)` in a quotation names none)
                             nm2 s2 t2 over - "$" s= not and if
+                                # (a global's type is no part of its name)
+                                s t over - "global" s= if s2 t2 over - typed-name-len s2 + t2! end
                                 s2 t2 over - s t over - alias-struct? add-aname
                                 open s2 t2 over - "__" starts? or ns-mark
                                 s t over - "global" s= s t over - "sized_global" s= or if
@@ -3632,7 +3635,11 @@ word ns-rename-text
                             dup 0 == and-if n 0 > end and-if a n ':' index_of_byte 0 > end if
                                 a n ':' index_of_byte
                                 let k in
-                                    a k lo hi ns-hit and-if s t p0 e ns-binding? end if a k ns-shadow-add end
+                                    a k lo hi ns-hit if
+                                        # (`global NAME:TYPE`: NAME is the one meant)
+                                        s p0 ns-word-before "global" s= if drop k n! a n lo hi ns-hit
+                                        elif s t p0 e ns-binding? if a k ns-shadow-add end
+                                    end
                                 end
                             end
                             dup if

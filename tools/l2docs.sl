@@ -521,6 +521,8 @@ word def-kind
                 end
             end
             0 while dup m < and-if a over + u8@ dup 32 > swap 123 != and end do 1 + end
+            # (`global NAME:TYPE`)
+            kind K_GLOBAL == if a over ':' index_of_byte dup 0 > if nip else drop end end
             a swap kind
         end
     end

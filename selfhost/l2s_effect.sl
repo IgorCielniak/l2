@@ -275,6 +275,8 @@ word ef-item
                 m mn na nn ef-code
                 if "ptr()" else "Quot" end tb-append
                 ef-c ')' == if 1 ef-p+! end
+                # (`ptr(int -> int)|0`: may-be-0 reads that in the effect's text)
+                "|0" ef-at? if 2 ef-p+! end
                 # (a `...` in the brackets is the code's)
                 0 ef-dots! ret
             end

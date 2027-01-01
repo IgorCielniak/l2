@@ -73,18 +73,76 @@ word gvars-label
 end
 compile-only
 
+# The type after the colon of `NAME:TYPE` (the tokens after its first, `List`, `(`,
+# `Point`, `)`, are read here), and the token of NAME alone; "" for none: a private
+# name has a colon too, after its file.
+[* | nameTok:any] -> [*, nameTok:any | type:any]
+word gvars-typed-name
+    dup token-lexeme ":" string-split let tok parts in
+        parts 0 list-get ".sl" string-ends-with? if 2 else 1 end let n in
+            parts list-length n == if tok "" ret end
+            tok parts 0 n list-slice ":" string-join token-with-lexeme
+            parts n parts list-length list-slice ":" string-join
+        end
+    end
+    dup "" string-equal? if "write the type right after the colon: `global NAME:TYPE`" ct-parser-error end
+    # (`List(Point)`, `ptr(int -> int)`)
+    ct-parser-eof? if 0 else 0 ct-parser-peek token-lexeme "(" string-equal? end if
+        0 let ty depth in
+            begin
+                ct-parser-eof? if "a global's type has no `)`" ct-parser-error end
+                ct-parser-consume token-lexeme let t in
+                    t "(" string-equal? if 1 depth+! end
+                    t ")" string-equal? if -1 depth+! end
+                    ty depth 1 == t "(" string-equal? and t ")" string-equal? or ty "(" string-ends-with? or if "" else " " end
+                    string-append t string-append ty!
+                end
+                depth 0 == if break end
+            again
+            # (`|0`: or 0)
+            ct-parser-eof? if 0 else 0 ct-parser-peek token-lexeme "|0" string-equal? end if
+                ct-parser-consume drop ty "|0" string-append ty!
+            end
+            ty
+        end
+    end
+    # (a global is one cell)
+    dup gvars-cells? if
+        "a global holds one cell, and a `" swap string-append "` is two or more: use one for each, or a struct" string-append ct-parser-error
+    end
+end
+compile-only
+
+# Whether a value of the type is more than one cell: a str, or a kind made of some.
+[* | type:any] -> [* | bool]
+word gvars-cells?
+    dup "str" string-equal? if drop 1 ret end
+    ct-kind-info dup nil? if drop 0 ret end
+    "form" map-get if "tuple" string-equal? else drop 0 end
+end
+compile-only
+
 # Emits the global's words: <name> pushes its address, <name>! stores the
 # top of the stack in it and <name>+! adds the top of the stack to it.  Their
 # `:asm` and names are made from the user's name token, so each definition is
-# located at the user's declaration.
-[*, nameTok:any | label:any] -> [*]
+# located at the user's declaration.  Each has its effect, where the global has a
+# type: the compiler takes <name>@'s from <name>!.
+[*, nameTok:any, type:any | label:any] -> [*]
 word gvars-accessor
-    over swap token-with-lexeme over ":asm" token-with-lexeme
-    let name label asm in
+    2 pick ":asm" token-with-lexeme
+    let name ty label asm in
         name token-lexeme let n in
-            `$( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
-            $( asm ) $( name n "!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 mov [rel $( label ) ], rax } ;
-            $( asm ) $( name n "+!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 add [rel $( label ) ], rax } ;` emit
+            ty "" string-equal? if
+                `$( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
+                $( asm ) $( name n "!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 mov [rel $( label ) ], rax } ;
+                $( asm ) $( name n "+!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 add [rel $( label ) ], rax } ;` emit
+            else
+                `[*] -> [* | addr:ptr] $( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
+                [* | $( name "value:" ty string-append token-with-lexeme )] -> [*]
+                $( asm ) $( name n "!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 mov [rel $( label ) ], rax } ;
+                [* | n:int] -> [*]
+                $( asm ) $( name n "+!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 add [rel $( label ) ], rax } ;` emit
+            end
         end
     end
 end
@@ -97,10 +155,14 @@ compile-only
 # are used, as `<name> @` and `neg <name>+!`.  Its address, as a sized_global's, is a multiple of 8,
 # whatever stands before it in the data: a locked instruction and a futex
 # (threads.sl's mutexes, core.sl's _tls_lock) need that of a cell.
+#
+# global <name>:<type>: the same for values of that type, as in an effect: <name>@ gives
+# one, and <name>! takes one (`global here:Point`, `global jobs:List(Job)`).
 [*] -> [*]
 word global
     ct-parser-consume                       # nameTok
-    dup token-lexeme gvars-label            # nameTok label
+    dup token-lexeme ":" string-contains? if gvars-typed-name else "" end
+    over token-lexeme gvars-label           # nameTok type label
     "align 8\n" over string-append ": dq 0" string-append ct-output-append-data
     gvars-accessor
 end
@@ -112,9 +174,11 @@ compile-only
 [*] -> [*]
 word sized_global
     ct-parser-consume                       # nameTok
-    dup token-lexeme gvars-label            # nameTok label
+    dup token-lexeme ":" string-contains? if gvars-typed-name else "" end       # nameTok type
+    dup "" string-equal? not if "a sized_global has no type: it is BYTES bytes, of anything" ct-parser-error end
+    over token-lexeme gvars-label           # nameTok type label
     ct-parser-eof? if "sized_global needs a size" ct-parser-error end
-    ct-parser-consume token-lexeme          # nameTok label size
+    ct-parser-consume token-lexeme          # nameTok type label size
     dup try-string>int not if drop "sized_global needs a size, a number of bytes" ct-parser-error end
     nip dup 0 < if drop "sized_global's size is below 0" ct-parser-error end
     int>string

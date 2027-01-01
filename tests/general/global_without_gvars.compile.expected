@@ -2,7 +2,7 @@ error[emission-top-level-form]: unknown word 'global' outside a definition
   --> global_without_gvars.sl:6:1
     |
   6 | global seed
-    | ^
+    | ^^^^^^
     |
     = help: 'global' is defined in lang/gvars.sl: add `import lang/gvars.sl`
 

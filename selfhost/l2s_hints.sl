@@ -536,7 +536,8 @@ end
 word def-end-hint
     last-def @ 0 == or-if last-def @ lw-rec Def.line@ def-ended @ >= end if 0 ret end
     last-def @ lw-rec let r:Def in
-        r.file@ 0 == if 0 ret end
+        # (one of another file, the last that an import has, is not what this `end` is about)
+        r.file@ 0 == r.file@ file @ != or if 0 ret end
         r.file@ file-abs-path str-text r.line@ source-line let a n found in
             found not if 0 ret end
             1 while dup n <= and-if a over + 1 - u8@ 33 < end do 1 + end

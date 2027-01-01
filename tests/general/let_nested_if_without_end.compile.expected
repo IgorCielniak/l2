@@ -5,7 +5,7 @@ error[parser-definition-unclosed]: unclosed definition at EOF
      | ^^^
      | = note: a definition was opened but not closed before end-of-file
      |
-     = help: add a matching `end` for the current definition
+     = help: the `end` at 12:5 closes the `if` at 10:9, and stands further left than it: is that one's own `end` missing?
 error[parser-control-unclosed]: unclosed control structure at EOF
   --> let_nested_if_without_end.sl:14:1
      |

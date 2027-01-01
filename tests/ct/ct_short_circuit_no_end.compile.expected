@@ -9,5 +9,7 @@ error[parser-nested-definition]: 'word' inside the definition of 'first-is-one':
   11 | word main 0 0 first-is-one 0 end
      | ^^^^
      | = note: while parsing definition 'first-is-one'
+     |
+     = help: the `end` at 9:1 closes the `in` at 6:13, and stands further left than it: is that one's own `end` missing?
 
 1 error(s) emitted

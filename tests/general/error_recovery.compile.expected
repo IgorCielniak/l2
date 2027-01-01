@@ -5,8 +5,7 @@ error[parser-unexpected-end]: unexpected 'end' at 6:9
     |         ^^^
     | = note: `end` must close an active definition or control block
     |
-    = help: remove this `end` or add its matching opener earlier
-    = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+    = help: 'foo' (line 5) ended at the `end` at 6:5: is there an `end` too many in it?
 error[parser-unexpected-end]: unexpected 'end' at 10:9
   --> error_recovery.sl:10:9
      |
@@ -14,7 +13,6 @@ error[parser-unexpected-end]: unexpected 'end' at 10:9
      |         ^^^
      | = note: `end` must close an active definition or control block
      |
-     = help: remove this `end` or add its matching opener earlier
-     = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+     = help: 'bar' (line 9) ended at the `end` at 10:5: is there an `end` too many in it?
 
 2 error(s) emitted

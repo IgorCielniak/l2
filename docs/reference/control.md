@@ -195,7 +195,10 @@ word main
     0 ages foreach let name:str age in age + end end puti cr
     ages smap_free
   end
-  ["mon" "tue"] foreach i in i puti " " write_buf puts end
+  ["mon" "tue"] let days:Arr(str) in
+    days foreach i in i puti " " write_buf puts end
+    days arr_free
+  end
   0
 end
 ```
@@ -256,9 +259,16 @@ word chain
   let c value in Link.size alloc as Link let l in value l.value! c l.next! l as Chain end end
 end
 
+[* | c:Chain] -> [*]
+word chain-free
+  while dup 0 != do dup Link.next@ swap Link.size free end drop
+end
+
 word main
-  0 as Chain 3 chain 2 chain 1 chain
-  foreach let x in x puti " " write_buf end end cr
+  0 as Chain 3 chain 2 chain 1 chain let c:Chain in
+    c foreach let x in x puti " " write_buf end end cr
+    c chain-free
+  end
   0
 end
 ```

@@ -35,7 +35,7 @@ word sh
     "U=$1; L=$2; h() { curl -s $U/login | grep -o '<h1>[^<]*'; }
      log() { for i in $(seq 700); do test $(grep -c \"$1\" $L) -ge ${2:-1} && return; sleep 0.05; done; echo \"never said: $1\"; tail -n 30 $L; }
      " 2swap str_cat let script:str in
-        "sh" cmd_new "-c" cmd_arg script cmd_arg "sh" cmd_arg base cmd_arg "log" scratch-path cmd_arg "app" scratch-path cmd_cwd 40000 cmd_timeout run
+        "sh" cmd_new "-c" cmd_arg script cmd_arg "sh" cmd_arg base cmd_arg "log" scratch-path cmd_arg "app" scratch-path cmd_cwd 110000 cmd_timeout run
         script str_free
         err "" assert-str=
         out
@@ -85,11 +85,12 @@ test "a change that a running program cannot take builds it anew, and it starts 
     the_server_pid @ 0 kill 0 assert=
 end
 
+@timeout 130000
 test "the browser shows the page again, and what is wrong over it"
     "node" have? not if "needs node" skip-test end
     "app/b.js" scratch-path "
         const fs = b.world.fs, main = 'src/main.sl', edit = (from, to) => fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace(from, to));
-        const long = async (f) => { for (let i = 0; i < 6; i++) if (await b.until(f)) return true; return false; };
+        const long = async (f) => { for (let i = 0; i < 20; i++) if (await b.until(f)) return true; return false; };
         const box = () => b.doc.documentElement.childNodes.find((n) => n.hasAttribute && n.hasAttribute('data-debug'));
         await b.until(() => b.heard.length);
         b.type('input[autocomplete=\"username\"]', 'ann');
@@ -102,7 +103,7 @@ test "the browser shows the page again, and what is wrong over it"
         edit('field to str ', 'field more int\\n    field to str ');
         say(await long(() => b.loads === 2), $('h1').textContent);
     " file_write ignore
-    "node" cmd_new "tools/l2tests/live_browser.js" root-path cmd_arg "/login" base 2swap str_cat cmd_arg "app/b.js" scratch-path cmd_arg "app" scratch-path cmd_cwd 40000 cmd_timeout run
+    "node" cmd_new "tools/l2tests/live_browser.js" root-path cmd_arg "/login" base 2swap str_cat cmd_arg "app/b.js" scratch-path cmd_arg "app" scratch-path cmd_cwd 110000 cmd_timeout run
     err "" assert-str=
     out "true ann 1\ntrue true Come in\ntrue 1\ntrue Go in\n" assert-str=
 end

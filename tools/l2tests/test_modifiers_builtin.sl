@@ -86,8 +86,10 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     # (a part of a tool does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)
     # (a let block of compile-time code: its errors have the compile-time stack too)
+    # (`let { x y }:T`, a struct's fields among the names: the compiler's own let only)
     differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages
 DIFF tests/general/let_name_struct.sl: fails on both sides (exit 1), with different output
+DIFF tests/general/struct_take.sl: fails only on the new side (exit 1)
 " assert-str=
     out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifier_forms.sl" assert-contains
     out "+ 2. compile-time _scp-defs @<root>/stdlib/scope_forms.sl" assert-contains

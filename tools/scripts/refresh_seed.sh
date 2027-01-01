@@ -71,7 +71,21 @@ if ! cmp -s "${work}/l2s" "${work}/l2s.again"; then
 fi
 mkdir -p selfhost/seed
 install -m 755 "${work}/l2s" selfhost/seed/l2s
-install -m 644 "${work}/l2s.asm" selfhost/seed/l2s.asm
+# (the files it embeds are written out in it: it is whole without them, wherever it lies)
+while IFS= read -r line || [[ -n "${line}" ]]; do
+    if [[ "${line}" =~ ^\ *incbin\ \"(.*)\",\ *([0-9]+),\ *([0-9]+) ]]; then
+        od -An -v -tu1 -j "${BASH_REMATCH[2]}" -N "${BASH_REMATCH[3]}" "${BASH_REMATCH[1]}" \
+            | sed 's/^ */    db /; s/  */, /g; s/^, db, /    db /'
+    else
+        printf '%s\n' "${line}"
+    fi
+done < <(grep '^ *incbin ' "${work}/l2s.asm") > "${work}/embedded"
+awk -v from="${work}/embedded" '
+    /^ *incbin / { n = $0; sub(/^[^,]*, *[0-9]+, */, "", n); n += 0
+        while (n > 0 && (getline l < from) > 0) { print l; n -= gsub(/,/, ",", l) + 1 }
+        next }
+    { print }' "${work}/l2s.asm" > selfhost/seed/l2s.asm
+chmod 644 selfhost/seed/l2s.asm
 rm -rf "${work}"
 echo "[info] wrote selfhost/seed/l2s ($(wc -c < selfhost/seed/l2s) bytes) and selfhost/seed/l2s.asm ($(wc -c < selfhost/seed/l2s.asm) bytes)"
 echo "[info] commit both: git add selfhost/seed/l2s selfhost/seed/l2s.asm"

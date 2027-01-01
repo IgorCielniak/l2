@@ -320,8 +320,12 @@ compares l2s's compile time and its programs' run time with the base commit's.
 ## Recorded results
 
 Some suites compare what l2s does with results recorded in
-`tools/l2tests/data/goldens/NAME.json`; a change records them again. `support.sl`'s `golden` reads and writes them (sorted keys, an
-indent of 1, as the Python tool that first wrote them did); paths are written as `<root>` and `<tmp>`. A change that
+`tools/l2tests/data/goldens/NAME.json`; a change records them again. `support.sl`'s `golden`
+reads and writes them (sorted keys, an indent of 1); paths are written as `<root>` and
+`<tmp>`, and the lines of the stdlib's files as `_`. Record only what a test is about, and
+check directly what can be: a recording that changes with every change of the library or
+with every new test is read by nobody (`test_selfhost`'s listings leave out what a program
+without words of its own gives too: `not-of-library`). A change that
 alters a recorded result fails the test with a diff; when the change is meant,
 record again (`L2_UPDATE_GOLDENS=1` with the suite's program) and review the
 diff before committing it:
@@ -332,15 +336,14 @@ L2_UPDATE_GOLDENS=1 build/l2tests/test_c_diagnostics
 git diff tools/l2tests/data/goldens
 ```
 
-A new corpus case that `--leak-check` traces needs its report recorded the same
-way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
+A new corpus case with stack-effect warnings needs them recorded
 (`test_c_stack_check`; a file with nothing recorded must have none).
 
 | Suite | Checks against the recordings |
 |---|---|
 | `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/l2tests/data/diagnostics` and the cases that must fail |
 | `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/l2tests/data/stack_check`, and the compile-time built-ins' effects against `docs/reference/compile_time_api.md` |
-| `test_c_leak_check` | `--leak-check` reports over the corpus and `tools/l2tests/data/leak_check` (addresses masked) |
+| `test_c_leak_check` | `--leak-check` reports of `tools/l2tests/data/leak_check` (addresses masked) and of a few of the corpus (that none of it leaks is the corpus's own run) |
 | `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/l2tests/data/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |

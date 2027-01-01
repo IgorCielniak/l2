@@ -20,16 +20,15 @@
 # The recorded texts are in tools/l2tests/data/goldens/test_selfhost.json (gold; record
 # them again with L2_UPDATE_GOLDENS=1 and review git diff tools/l2tests/data/goldens):
 # the root's path written as <root>, a test's scratch directory as
-# <scratch> (normed), for the texts of the whole corpus (--emit-tokens,
-# --emit-ir) a hash of each program's (hash-line), and a long text as its
-# count of lines and its hash (brief; the events' as their counts,
-# events-brief).  Each bootstrap is
+# <scratch> (normed), what a listing tells of the stdlib left out
+# (not-of-library), and a long text as its count of lines and its hash
+# (brief; the events' as their counts, events-brief).  Each bootstrap is
 # built once, by the before-all of its suite, in the runner's scratch
 # directory (build/l2tests/scratch/RUN/RUNNER/boot-min and boot-l2s):
 # the tests' processes inherit where it is; stage 1 is never written over
 # selfhost/l2s.  The long loops are split into tests that run at once
 # (shards: the suite's programs, whose count of passes programs-total adds
-# up after the suite, --emit-tokens, --emit-ir, the compile error suite).
+# up after the suite, --emit-tokens, the compile error suite).
 # The eval library test builds l2s's library with tools/scripts/build_libl2s.sh
 # into its own scratch directory (L2S_OUT), not build/.  Needs nasm and ld
 # (else the tests are skipped) and the compiler under test (a test without
@@ -44,6 +43,7 @@ import json.sl
 import regex.sl
 import dyn_arr.sl
 import hash.sl
+import set.sl
 import lang/short_circuit.sl
 
 # ---------------------------------------------------------------------------
@@ -1151,6 +1151,50 @@ word summary
     end
 end
 
+# The program (a file's path in DIR) with nothing of its own: its imports
+# of the stdlib's files and a main, written as bare.sl in the scratch
+# directory.  What a compile tells of it is told of the library, not of
+# the program (not-of-library).
+[*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*]
+word write-bare
+    path_join read-at "^import +(?:\\S*stdlib/)?(\\S+)" REGEX_MULTILINE 1 find-all "" let sl text n in
+        sl strlist_len for i in
+            sl i strlist_get
+            let f fn in
+                "stdlib/" f fn str_cat root-path exists? if
+                    text n "import " str_cat f fn str_cat "\n" str_cat n! text!
+                end
+            end
+        end
+        "bare.sl" text n "word main 0 end\n" str_cat write-scratch 2drop
+    end
+end
+
+# The text's lines that the bare program's text does not have too, and that
+# name no place in the stdlib: a change of the library changes none.
+[*, addr:ptr, len:int, bare:ptr | bare_len:int] -> [*, addr:ptr | len:int]
+word not-of-library
+    line-list 256 sset_new strlist_new
+    let bare seen keep in
+        bare strlist_len for i in seen bare i strlist_get sset_add 2drop end
+        line-list let sl in
+            sl strlist_len for i in
+                sl i strlist_get
+                let l ln in
+                    seen l ln sset_contains? l ln "stdlib/" contains? or not if keep l ln strlist_push keep! end
+                end
+            end
+        end
+        seen sset_free
+        keep joined
+    end
+end
+
+# Numbers that count what the library has too: a label's, and those of a
+# -v's head lines.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+word unnumbered "L_([a-z_]+)_\\d+" 0 "L_\\1_N" re-replace end
+
 # A text that may be long as a golden records it (normed): itself up to
 # 16 KB, else its summary.
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -1420,50 +1464,69 @@ test "build"
     end
 end
 
-# Appends "PATH HASH" and a newline: the path from the root, the digest
-# of the text normed (a line of a golden of the whole corpus).
-[*, sb:ptr, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | sb:ptr]
-word hash-line
-    let sb p pn t tn in
-        sb p pn rel strbuf_append 32 strbuf_append_char
-        t tn normed digest strbuf_append 10 strbuf_append_char
+# The text is its tokens as --emit-tokens lists them (LINE:COL, a tab, the
+# lexeme): each stands where it says, with blanks and comments between.  (An
+# :asm body is listed as a string; where it ends, the next token tells.)
+[*, text:ptr, text_len:int, tokens:ptr | tokens_len:int] -> [*]
+word tokens-of-text
+    line-list let t tn sl in
+        0 1 0 0 0 let pos line start i any in
+            sl strlist_len for j in
+                sl j strlist_get 9 str_cut drop 2swap 58 str_cut drop parse_int drop -rot parse_int drop swap
+                let w wn l c in
+                    while line l < do t start + tn start - 10 index_of_byte 1 + start+! 1 line+! end
+                    # (a column counts characters)
+                    start t start + tn start - c 1 - utf8_offset +
+                    let at in
+                        any if t pos + at pos - "^(?:\\s|#[^\\n]*(?:\\n|$))*$" 0 re-search? not if
+                            "text left out before " l int>s str_cat ":" str_cat c int>s str_cat fail-test end
+                        end
+                        t at + tn at - w wn starts_with?
+                        dup any! if at wn + pos!
+                        elif w wn "\"" starts_with? not if w wn " is not at its place" str_cat fail-test end
+                    end
+                end
+            end
+            any if t pos + tn pos - "^(?:\\s|#[^\\n]*(?:\\n|$))*$" 0 re-search? assert-true end
+        end
     end
 end
 
-# --emit-tokens: every program of tests/ and the stdlib, and l2s_blocks.sl, in
-# two shards: the hash of each one's status, tokens and stderr.
+# --emit-tokens of every program of tests/ and the stdlib, and l2s_blocks.sl,
+# in two shards.
 @timeout 900000
 test-each "options: --emit-tokens" ( 0 ) ( 1 )
     need-l2s
     let shard in
         "tests" ".sl" files-under "stdlib" ".sl" files-in strlist_extend
-        "selfhost/l2s_blocks.sl" root-path strlist_push 4096 strbuf_new
-        let sl sb in
+        "selfhost/l2s_blocks.sl" root-path strlist_push
+        let sl in
             sl strlist_len for j in
-                j dup 2 % shard == if
-                    sl swap strlist_get
+                j 2 % shard == if
+                    sl j strlist_get
                     let p pn in
                         root s1-in "--emit-tokens" cmd_arg p pn cmd_arg run
-                        sb p pn rep-all hash-line drop
+                        code 0 == if
+                            p pn read-at out tokens-of-text
+                        else rc 1 assert= err "error" assert-contains end
                     end
-                else drop end
+                end
             end
-            "--emit-tokens: shard " shard int>s str_cat sb strbuf_str gold
         end
     end
 end
 
 # --explain CODE for each code of l2s's table (dg-explain in l2s_base.sl, its
-# lines "~~~ CODE"): its text, starting with the code, as recorded (a hash
-# of each); a near miss and an unknown code.
+# lines "~~~ CODE"): a text that starts with the code and says something; a
+# near miss and an unknown code.
 @timeout 600000
 test "options: --explain"
     need-l2s
     "selfhost/l2s_base.sl" root-path read-at
     "\nword dg-explain\n" split dup strlist_len 2 assert>=
     1 strlist_get "\nend\n" split 0 strlist_get
-    "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all 4096 strbuf_new
-    let codes sb in
+    "~~~ ([a-z][a-z0-9-]*)\\\\n" 0 1 find-all
+    let codes in
         codes strlist_len 100 assert>
         codes strlist_len for j in
             j codes swap strlist_get
@@ -1471,10 +1534,9 @@ test "options: --explain"
                 root s1-in "--explain" cmd_arg c cn cmd_arg run
                 c cn rep-all labelled c cn "exit 0\n--- stdout\n" c cn str_cat "\n" str_cat labelled
                 assert-starts-with
-                sb c cn strbuf_append 32 strbuf_append_char rep-all digest strbuf_append 10 strbuf_append_char drop
+                out nip cn 10 + assert>
             end
         end
-        "--explain: the table's codes" sb strbuf_str gold
         "parser-control-mismatc" "no-such-code"
         2 for
             let c cn in
@@ -1743,20 +1805,21 @@ word beside-stdlib
     scratch "cp " s1 shq str_cat " l2s && ln -s " str_cat "stdlib" root-path shq str_cat " stdlib" str_cat shell
 end
 
-# --docs (the whole stdlib's listing: its summary, brief), a query and a
-# query nothing matches.
+# --docs lists the whole stdlib, each entry with its effect and its place; a
+# query those with a word, and nothing for one nothing matches.
 @timeout 300000
-test-each "docs" ( "" ) ( "--docs-query;list" ) ( "--docs-query;nothing such" )
+test "docs"
     need-l2s
-    let x xn in
-        beside-stdlib
-        scratch "l2s" scratch-path cmd-in "--docs" cmd_arg x xn semi-args run
-        "docs: " x xn str_cat
-        "exit " rc int>s str_cat "\n--- stdout\n" str_cat
-        out "stdlib" scratch-path "stdlib" root-path replace brief str_cat
-        "--- stderr\n" str_cat err str_cat
-        gold
-    end
+    beside-stdlib
+    scratch "l2s" scratch-path cmd-in "--docs" cmd_arg run ran-ok
+    out line-list strlist_len 3000 assert>
+    err "[info] docs entries: " out line-list strlist_len int>s str_cat "\n" str_cat assert-str=
+    out "^strlist_push +\\[\\*, .*\\]  \\[\\S*/stdlib/str\\.sl:\\d+\\]$" REGEX_MULTILINE re-search? assert-true
+    scratch "l2s" scratch-path cmd-in "--docs --docs-query strlist_push" args run ran-ok
+    out line-list strlist_len 1 assert>=
+    out line-list let sl in sl strlist_len for i in sl i strlist_get "strlist_push" assert-contains end end
+    scratch "l2s" scratch-path cmd-in "--docs" cmd_arg "--docs-query;nothing such" semi-args run
+    "docs: --docs-query;nothing such" rep-out "--- stderr\n" str_cat err str_cat gold
 end
 
 # (options of an earlier compiler: unknown to l2s)
@@ -2066,7 +2129,7 @@ end
 [*, prog:ptr, prog_len:int, file:ptr, file_len:int, level:ptr | level_len:int] -> [*, addr:ptr | len:int]
 word vb-report
     let p pn f fn l ln in
-        scratch p pn cmd-in f fn root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+        scratch p pn cmd-in own f fn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
         "-o" cmd_arg "vb.asm" scratch-path cmd_arg "-v" cmd_arg l ln cmd_arg 300000 cmd_timeout run
         err line-list
         let sl in
@@ -2095,8 +2158,13 @@ test-each "verbose levels"
     need-l2s
     let f fn l ln in
         beside-stdlib
-        "l2s" scratch-path f fn l ln vb-report
+        "l2s" scratch-path f fn root-path l ln vb-report
         2dup "[v1] definitions: " assert-contains
+        "" root-path f fn write-bare
+        "l2s" scratch-path "bare.sl" scratch-path l ln vb-report unnumbered
+        let bare bn in unnumbered bare bn not-of-library end
+        "\\d+ (high-level|asm)" 0 "N \\1" re-replace
+        "^\\[v.\\] DCE.*\\n" REGEX_MULTILINE "" re-replace
         "verbose levels: " f fn str_cat " -v " str_cat l ln str_cat 2swap brief gold
     end
 end
@@ -2123,9 +2191,8 @@ word ao-report
     end
 end
 
-# The asm post-opt's counts as recorded: its pass is over the whole text
-# once the dead code is gone (the code of the words dropped not counted, a
-# jump to the word written next gone).
+# The asm post-opt's counts: each kind of rewrite counted (which, as
+# recorded), and their sum the total told.
 @timeout 600000
 test-each "asm post-opt counts"
     ( "examples/calc.sl" "4" ) ( "tests/general/bigint_test.sl" "2" ) ( "tests/general/vt_screen.sl" "2" )
@@ -2133,8 +2200,15 @@ test-each "asm post-opt counts"
     let f fn l ln in
         beside-stdlib
         "l2s" scratch-path f fn l ln ao-report
-        2dup "[v1] asm post-opt: " assert-contains
-        "asm post-opt counts: " f fn str_cat " -v " str_cat l ln str_cat 2swap gold
+        let a n in
+            a n "\\[v1\\] asm post-opt: (\\d+)" 0 1 find-all 0 strlist_get parse_int drop
+            a n "asm post-opt [a-z_]+: (\\d+)" 0 1 find-all
+            let total counts in
+                0 counts strlist_len for i in counts i strlist_get parse_int drop + end
+                total assert=
+            end
+            "asm post-opt counts: " f fn str_cat " -v " str_cat l ln str_cat a n "\\d+( rewrite|$)" REGEX_MULTILINE "N\\1" re-replace gold
+        end
     end
 end
 
@@ -2565,6 +2639,12 @@ word macro-profile-case
     end
 end
 
+# The expansions of a --macro-preview report outside the stdlib's files.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+word own-expansions
+    preview-lines "^\\[macro-preview\\] \\S+ at \\S*/stdlib/\\S+\\n(?:  .*\\n)*" REGEX_MULTILINE "" re-replace
+end
+
 @timeout 300000
 test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct" "ct_store_values.sl" )
     ( "tests/macros" "macro_variadic_args.sl" ) ( "tests/macros" "match_alternatives.sl" )
@@ -2573,7 +2653,7 @@ test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct
         d dn root-path
         let w wn in
             "--macro-preview: " d dn str_cat "/" str_cat nm nmn str_cat
-            w wn s1-own-in nm nmn cmd_arg "--no-artifact --macro-preview" args run err preview-lines gold
+            w wn s1-own-in nm nmn cmd_arg "--no-artifact --macro-preview" args run err own-expansions gold
             "" "stdout" "p.txt" scratch-path
             3 for
                 let x xn in
@@ -2614,7 +2694,7 @@ test "--macro-preview: a macro named in a macro's body"
     need-l2s
     "nested.sl" nested-source write-scratch 2drop
     scratch s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "nested.sl --macro-preview -o nested_s" args run
-    "--macro-preview: nested.sl" err preview-lines gold
+    "--macro-preview: nested.sl" err own-expansions gold
     scratch "nested_s" scratch-path cmd-in run out
     split_ws " " join "7 105 1007 10 206 13 17" assert-str=
 end
@@ -2879,40 +2959,10 @@ test-each "optimizer: --emit-ir" ( "" "opt.sl" ) ( "tests/optimizer" "codegen.sl
         let w wn in
             w wn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg nm nmn cmd_arg
             "--emit-ir" cmd_arg run
-            "optimizer: --emit-ir: " d dn str_cat " " str_cat nm nmn str_cat rep-out gold
+            "optimizer: --emit-ir: " d dn str_cat " " str_cat nm nmn str_cat rep-out unnumbered gold
         end
     end
 end
-
-# --emit-ir prints the recorded ops for every program of tests/,
-# extra_tests/, examples/ and docs/ (in four shards): the hash of each
-# one's stdout.
-@timeout 1200000
-test-each "--emit-ir" ( 0 ) ( 1 ) ( 2 ) ( 3 )
-    need-l2s
-    let shard in
-        "tests" ".sl" files-under "extra_tests" ".sl" files-under strlist_extend
-        "examples" ".sl" files-under strlist_extend "docs" ".sl" files-under strlist_extend
-        4096 strbuf_new
-        let sl sb in
-            sl strlist_len 0 assert>
-            sl strlist_len for j in
-                j dup 4 % shard == if
-                    sl swap strlist_get
-                    let p pn in
-                        root s1-in p pn cmd_arg "--emit-ir" cmd_arg 60000 cmd_timeout run
-                        sb p pn out hash-line drop
-                    end
-                else drop end
-            end
-            "--emit-ir: shard " shard int>s str_cat sb strbuf_str gold
-        end
-    end
-end
-
-# The graph with its branch labels' numbers taken out (L_x_N).
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
-word cfg-labels "L_([a-z_]+)_\\d+" 0 "L_\\1_N" re-replace end
 
 @timeout 300000
 test "--dump-cfg"
@@ -2920,7 +2970,7 @@ test "--dump-cfg"
     root s1-in "selfhost/hello.sl" root-path cmd_arg "--no-artifact --dump-cfg" args "s.dot" scratch-path cmd_arg
     run ran-ok
     out "[info] wrote " "s.dot" scratch-path str_cat assert-contains
-    "--dump-cfg: selfhost/hello.sl" "s.dot" read-scratch cfg-labels gold
+    "--dump-cfg: selfhost/hello.sl" "s.dot" read-scratch unnumbered gold
 end
 
 # Words main does not reach, one copied inline, ones reached through a
@@ -3032,17 +3082,13 @@ word eliminated
 end
 
 @timeout 300000
-test-each "dce: dce.eliminate" ( "" "dce.sl" ) ( "tests" "core_bitops.sl" ) ( "tests" "arr_dynamic.sl" )
+test "dce: dce.eliminate"
     need-l2s
-    let d dn nm nmn in
-        "dce.sl" dce-source write-scratch 2drop
-        dn if d dn root-path else scratch end
-        let w wn in
-            w wn nm nmn eliminated
-            dup 0 assert>
-            "dce.eliminate: " d dn str_cat " " str_cat nm nmn str_cat 2swap gold
-        end
-    end
+    "dce.sl" dce-source write-scratch 2drop
+    scratch "dce.sl" eliminated
+    dup 0 assert>
+    scratch "dce.sl" write-bare scratch "bare.sl" eliminated not-of-library
+    "dce.eliminate: dce.sl" 2swap gold
 end
 
 # The builtin syscall with literals before it: a count out of [0, 6]
@@ -3253,7 +3299,8 @@ test-each "--preview" ( "tests/ct" "ct_store_values.sl" "--preview" )
         d dn root-path s1-own-in nm nmn cmd_arg "--no-artifact" args f fn args run
         out "[preview] end" assert-contains
         "--preview: " d dn str_cat " " str_cat nm nmn str_cat " " str_cat f fn str_cat
-        rep-out "\n--- stderr\n" str_cat err preview-warnless str_cat gold
+        rep-out "^\\d+\\. .* @\\S*/stdlib/\\S+\\n(?:   .*\\n)*" REGEX_MULTILINE "" re-replace
+        "^\\d+\\. " REGEX_MULTILINE "- " re-replace "\n--- stderr\n" str_cat err preview-warnless str_cat gold
     end
 end
 
@@ -3499,6 +3546,8 @@ test-each "--events-stream"
         let w wn e en in
             w wn a an e en event-rows
             dup 0 assert>
+            w wn a an "([^;]+\\.sl)" 0 1 find-all 0 strlist_get write-bare
+            scratch a an "[^;]+\\.sl" 0 "bare.sl" re-replace e en event-rows not-of-library
             "--events-stream: " d dn str_cat " " str_cat a an str_cat " " str_cat nm nmn str_cat
             2swap events-brief gold
         end

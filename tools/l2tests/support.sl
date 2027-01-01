@@ -725,13 +725,43 @@ word no-crash
     end
 end
 
-# Checks the text against the one recorded under KEY in
+# The text with the lines and columns of the stdlib's files written as _ (a
+# new string when there are any): a recording is no record of where a word of
+# the library stands.
+[*, text:ptr | text_len:int] -> [*, text:ptr | text_len:int]
+word placeless
+    let t n in
+        t n "<root>/stdlib/" index_of 0 < if t n ret end
+        0 n 16 + strbuf_new
+        let pos sb in
+            while pos n < do
+                t pos + n pos - "<root>/stdlib/" index_of
+                let at in
+                    at 0 < if n pos - at! else at 14 + at! end
+                    sb t pos + at strbuf_append drop at pos+!
+                end
+                # (the file's name, then :LINE and :COL)
+                while pos n < and-if t pos + u8@ let c in c 58 == c 32 <= or c 34 == or not end end do
+                    sb t pos + u8@ strbuf_append_char drop 1 pos+!
+                end
+                while pos 1 + n < and-if t pos + u8@ 58 == t pos 1 + + u8@ is_digit? and end do
+                    sb ":_" strbuf_append drop 1 pos+!
+                    while pos n < and-if t pos + u8@ is_digit? end do 1 pos+! end
+                end
+            end
+            sb strbuf_detach
+        end
+    end
+end
+
+# Checks the text (placeless) against the one recorded under KEY in
 # tools/l2tests/data/goldens/NAME.json: a failure shows how
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
 # (golden-record); review the change with git diff tools/l2tests/data/goldens.  A crash of
 # l2s is a failure then too (no-crash): none is recorded.
 [*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden
+    placeless
     let nm nmn k kn a an in
         a an no-crash
         "L2_UPDATE_GOLDENS" env-set? if nm nmn k kn a an golden-record ret end

@@ -1,61 +1,28 @@
 # The compiler under test (support.sl's compiler-path) runs --leak-check as
-# recorded in tools/l2tests/data/goldens/test_c_leak_check.json: the program's output,
-# the mmap and fd leak reports (call sites included) and the exit status.
+# recorded in tools/l2tests/data/goldens/test_c_leak_check.json: the mmap and fd
+# leak reports (call sites included) and the exit status.
 #
 # The programs are the cases in tools/l2tests/data/leak_check (each must be
-# reported as a leak: exit status 1) and the tests test.py's leak-check
-# mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
-# in a build directory, whose meta file asks for none of compile_only,
-# expect_compile_error, expected_exit, args, compile_args, libs,
-# native_only, use_l2, nor has --leak-check in skip_flags, nor sets ct_run_main false.  (Not process_late: how often it
-# opens /proc's files while it waits depends on the machine's load; nor
-# async_uring_test and async_uring_cancel_test: how many files they open does,
-# and whether there is a ring; test_async_uring looks at them.)  Each
-# is run from the root as `L2C X.sl --leak-check --temp-dir DIR`; its report is the lines of stdout then stderr without
-# the compiler's and the assembler's warnings and notes, addresses (0x...)
-# written as 0x?, DIR as <tmp> and the root as <root>, then "exit STATUS".
-# Skipped where programs cannot be traced (no ptrace).
+# reported as a leak: exit status 1) and a few tests that map memory and open
+# files.  (That no test of the corpus leaks, and that each prints what it
+# should under the checker, is the corpus's own run: l2test --leak-check.)
+# Each is run from the root as `L2C X.sl --leak-check --temp-dir DIR`; of a
+# test the checker's lines are taken, of a case the lines of stdout then
+# stderr without the compiler's and the assembler's warnings and notes,
+# addresses (0x...) written as 0x?, DIR as <tmp> and the root as <root>, then
+# "exit STATUS".  Skipped where programs cannot be traced (no ptrace).
 #
 #   selfhost/l2s tools/l2tests/test_c_leak_check.sl -o build/l2tests/test_c_leak_check
 #   build/l2tests/test_c_leak_check
 
 import ./parity_support.sl
 
-# The programs' paths from the root: the cases, then the tests, each in
-# name order.
+# The programs' paths from the root.
 [*] -> [* | sl:List(str)]
 word programs
     "tools/l2tests/data/leak_check" ".sl" files-in
-    "tests" ".sl" files-under
-    let sl tests in
-        tests strlist_len for j in
-            j tests swap strlist_get
-            let t tn in
-                t tn meta-of
-                let m in
-                    t tn in-build? not
-                    t tn "tests/general/process_late.sl" streq not and
-                    t tn "tests/general/async_uring_test.sl" streq not and
-                    t tn "tests/general/async_uring_cancel_test.sl" streq not and
-                    t tn ".expected" with-suffix exists? and
-                    m "compile_only" meta? not and
-                    m "expect_compile_error" meta? not and
-                    m "expected_exit" meta? not and
-                    m "args" meta? not and
-                    m "compile_args" meta? not and
-                    m "libs" meta? not and
-                    m "native_only" meta? not and
-                    m "use_l2" meta? not and
-                    m "skip_flags" json_get dup if "--leak-check" json_get end 0 == and
-                    m "ct_run_main" json_get dup 0 == if drop 1 else json_bool end and
-                    t tn ".c" with-suffix exists? not and
-                    t tn ".stdin" with-suffix exists? not and
-                    if sl t tn strlist_push sl! end
-                end
-            end
-        end
-        sl
-    end
+    "tests/alloc.sl tests/async_tasks.sl tests/io_read_file.sl tests/io_write_file.sl tests/ct/ct_loop_body_blocks.sl tests/general/arena_test.sl tests/general/bufio_read_error.sl tests/general/io_getc_error.sl tests/general/net_loopback.sl tests/general/process_test.sl tests/general/pty_spawn.sl"
+    split_ws strlist_extend
 end
 
 global __note_re
@@ -86,10 +53,10 @@ word kept?
 end
 
 # The report of running the program (its path from the root) with
-# --leak-check, its build in the scratch directory's tI.
-[*, rel:ptr, rel_len:int | i:int] -> [*, addr:ptr | len:int]
+# --leak-check: every line kept?, or the checker's only; its build in the scratch directory's tI.
+[*, rel:ptr, rel_len:int, i:int | all:bool] -> [*, addr:ptr | len:int]
 word leak-report
-    let p pn i in
+    let p pn i all in
         "t" i int>s str_cat scratch-path
         let tmp tmpn in
             tmp tmpn mkdir_p drop
@@ -101,7 +68,7 @@ word leak-report
                 64 strbuf_new
                 sl strlist_len for j in
                     j sl swap strlist_get
-                    2dup kept? if
+                    2dup all if kept? else "[ctvm]" starts_with? end if
                         "0x[0-9a-f]+" "0x?" re-sub tmp tmpn "<tmp>" replace rel-root
                         strbuf_append 10 strbuf_append_char
                     else 2drop end
@@ -126,24 +93,23 @@ word traceable
     end
 end
 
-# The programs are split among eight tests, which run at once.
+# The programs are split among four tests, which run at once.
 @timeout 600000
-test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
+test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     traceable
     programs
     let shard sl in
-        sl strlist_len 0 assert>
         sl strlist_len for i in
-            i shard 8 shard? if
+            i shard 4 shard? if
                 sl i strlist_get
                 let p pn in
-                    p pn i leak-report
-                    let t tn in
-                        "test_c_leak_check" p pn t tn golden-each
-                        # every case is reported as a leak
-                        p pn "tools/l2tests/data/leak_check/" starts_with? if
-                            t tn "exit 1\n" ends_with? not if
-                                p pn ": not reported as a leak" str_cat "" assert-str=
+                    p pn "tools/" starts_with? let case in
+                        p pn i case leak-report
+                        let t tn in
+                            "test_c_leak_check" p pn t tn golden-each
+                            # every case is reported as a leak, and no other
+                            case if t tn "exit 1\n" else t tn "exit 0\n" end ends_with? not if
+                                p pn ": not reported as a leak, or a leak in a test" str_cat "" assert-str=
                             end
                         end
                     end

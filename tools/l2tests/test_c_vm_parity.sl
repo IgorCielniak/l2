@@ -1217,7 +1217,7 @@ word show
 end
 
 @timeout 600000
-test "the built-ins a runtime word cannot call"
+test "the built-ins a runtime word cannot call: all but the core words"
     strlist_new
     let sl in
         builtins
@@ -1227,7 +1227,10 @@ test "the built-ins a runtime word cannot call"
                 2dup refused? if sl -rot strlist_push sl! else 2drop end
             end
         end
-        "test_c_vm_parity" "compile-only built-ins" sl uniq show golden
+        # (ct-def-predeclare-all is done where it is read)
+        builtins sl minus show
+        "! != % * + - -rot / 2drop 2dup < <= == > >= >r @ abs and band bor ct-def-predeclare-all drop dup max min neg nip not or over pick r> r@ rdrop rot rpick rswap shl shr swap tuck"
+        split_ws show assert-str=
     end
 end
 
@@ -1340,7 +1343,7 @@ end
 [*] -> [*]
 word prune-goldens
     "L2_UPDATE_GOLDENS" env-set? not if ret end
-    strlist_new "compile-only built-ins" strlist_push table 2drop strlist_extend
+    table 2drop
     let keep in
         "build/l2tests/goldens-test_c_vm_parity.lock" root-path drop 0x80241 420 syscall.open
         let fd in

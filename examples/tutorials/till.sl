@@ -105,7 +105,7 @@ word extras-named
 end
 
 global total
-global log
+global log:File
 
 # Prints the order's line, adds it to the total and to the log.
 [*, n:Count, item:Item | e:Extra] -> [*]
@@ -116,7 +116,7 @@ word sell
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!
-      log@ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
+      log@ "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
     end
   end
 end
@@ -139,7 +139,7 @@ word main
   "a" drop fopen log!
   log@ 0 == if "till: cannot open the log" eputs 2 ret end
   0 0 0 4096 br_new let bad number reader in
-    defer reader br_free log@ as File fclose drop end
+    defer reader br_free log@ fclose drop end
     reader foreach
       1 number+!
       order not if

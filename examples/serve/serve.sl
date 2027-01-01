@@ -100,10 +100,10 @@ struct Server
 end
 
 # (one server: its record is made by main and lives as long as it runs)
-global the_server
+global the_server:Server
 
 [*] -> [* | s:Server]
-inline word server the_server @ as Server end
+inline word server the_server@ end
 
 [*] -> [* | ms:int]
 word now_ms monotonic_ns 1000000 / end

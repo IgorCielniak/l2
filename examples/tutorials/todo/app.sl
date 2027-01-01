@@ -116,12 +116,12 @@ end
 #  The screen
 # ---------------------------------------------------------------------------
 
-global g_app            # the App that draw-item draws an item of
+global g_app:App        # the one that draw-item draws an item of
 
 [*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:bool] -> [*]
 word draw-item
   let scr row col width index selected in
-    g_app@ as App index App.item let item in
+    g_app@ index App.item let item in
       item.done@ if TUI_DIM TUI_STRIKE bor else 0 end
       selected if TUI_REVERSE bor end
       let attr in

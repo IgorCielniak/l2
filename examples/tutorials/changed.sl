@@ -23,9 +23,9 @@ import process.sl
 import argparse.sl
 import lang/gvars.sl
 
-global old              # path -> its hash in the snapshot (an address)
-global now              # the new snapshot's text
-global touched          # the new and changed files, a string list
+global old:Map(str ptr)   # path -> its hash in the snapshot (an address)
+global now                # the new snapshot's text
+global touched:List(str)  # the new and changed files
 sized_global digest 64
 
 # Ends the program with "changed: PATH: why" and status 2.
@@ -96,7 +96,7 @@ end
 # What is left in old is gone from the directory.
 [*] -> [*]
 word deleted
-  strlist_new old@ as Map(str ptr) foreach drop strlist_push end
+  strlist_new old@ foreach drop strlist_push end
   strlist_sort foreach "deleted" "%-8s " printf puts end
 end
 
@@ -109,7 +109,7 @@ word run-command
     let cmd in
       defer cmd cmd_free end
       ap ap_pos_len 2 - for i in cmd ap i 2 + ap_pos cmd_arg drop end
-      touched@ as List(str) foreach cmd -rot cmd_arg drop end
+      touched@ foreach cmd -rot cmd_arg drop end
       cmd cmd_run
     end
   end

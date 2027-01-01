@@ -33,11 +33,11 @@ struct Task
   field users List(int)   # the ids of the tasks that need this one
 end
 
-global tasks
-global ids
+global tasks:List(Task)
+global ids:Map(str int)
 
 [*] -> [* | List(Task)]
-word all-tasks tasks@ as List(Task) end
+word all-tasks tasks@ end
 
 [* | id:int] -> [* | t:Task]
 word task all-tasks swap da_get end

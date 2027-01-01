@@ -31,11 +31,11 @@ struct Page
     field bytes int = 0
 end
 
-global pages                    # path -> Page
+global pages:Map(str Page)      # by path
 global rules                    # the rules' root node
 
 [*] -> [* | Map(str Page)]
-word all-pages pages@ as Map(str Page) end
+word all-pages pages@ end
 
 [* | own p:Page] -> [*]
 word Page.free dup Page.path@ str_free hfree end

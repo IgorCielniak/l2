@@ -54,7 +54,7 @@ query repo-count -> int
     SELECT count(*) FROM repos
 end
 
-global db
+global db:Sqlite
 
 # ---- Pages -------------------------------------------------------------------
 

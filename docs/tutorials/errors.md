@@ -1024,7 +1024,7 @@ the mistake knows, so `fail` puts the place into the message:
 # Throws an error with the code and the message, after the file and the line.
 [*, code:int | why:str] -> [*]
 word fail
-  place@ as Place let code why:str at in
+  place@ let code why:str at in
     code at.file@ at.line@ why "%s:%d: %s" sprintf err_new throw
   end
 end

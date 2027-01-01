@@ -20,9 +20,9 @@ import ./data.sl
 
 const EACH 20                   # notes on a page
 
-global db_
+global db_:Sqlite
 [*] -> [* | db:Sqlite]
-word db db_ @ as Sqlite end
+word db db_@ end
 
 # ---- Who asks ----------------------------------------------------------------------------
 

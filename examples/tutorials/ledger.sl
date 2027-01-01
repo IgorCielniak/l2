@@ -26,7 +26,7 @@ const E_NUMBER -1002
 const E_FUNDS -1003
 
 global balance
-global history          # a dyn_arr of the accepted amounts
+global history:List(int)  # the accepted amounts
 global bad-lines
 
 # What went wrong, in words.
@@ -72,7 +72,7 @@ end
 # Each amount with its number, then the count.
 [*] -> [*]
 word show-history
-  history@ let entries:List(int) in
+  history@ let entries in
     entries foreach i in i 1 + puti ": " write_buf puti cr end
     entries da_len puti " entries" puts
   end

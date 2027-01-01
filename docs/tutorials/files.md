@@ -810,7 +810,7 @@ word run-command
     let cmd in
       defer cmd cmd_free end
       ap ap_pos_len 2 - for i in cmd ap i 2 + ap_pos cmd_arg drop end
-      touched@ as List(str) foreach cmd -rot cmd_arg drop end
+      touched@ foreach cmd -rot cmd_arg drop end
       cmd cmd_run
     end
   end

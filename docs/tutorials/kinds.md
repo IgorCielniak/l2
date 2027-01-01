@@ -893,14 +893,14 @@ word sell
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!
-      log@ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
+      log@ "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
     end
   end
 end
 ```
 
-`log` is a global. `log@` leaves a cell of no known kind, so the program says `as File` there.
-Without it the line compiles too, but the compiler could not help you any more. `"..." drop`
+`log` is a global with a type, `global log:File`, so `log@` leaves a `File`. With `global log` alone
+the line compiles too, but the compiler could not help you any more. `"..." drop`
 leaves only the address of a text, which is what C wants ([calling_c.md](calling_c.md)).
 
 ```bash

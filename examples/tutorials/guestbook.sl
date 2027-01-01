@@ -23,7 +23,7 @@ import lang/gvars.sl
 const MAX_HEAD 8192         # the longest request line and headers
 const MAX_ENTRY 1000        # the longest entry
 
-global entries
+global entries:List(str)
 
 # A whole response of plain text.
 [*, fd:Fd, status:str | text:str] -> [*]
@@ -38,7 +38,7 @@ word show-entries
   256 strbuf_new
   let fd page in
     defer page strbuf_free end
-    entries@ as List(str) foreach i in let entry:str in
+    entries@ foreach i in let entry:str in
       page i 1 + strbuf_append_int ". " strbuf_append entry strbuf_append "\n" strbuf_append drop
     end end
     fd "200 OK" page strbuf_str answer

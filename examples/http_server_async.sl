@@ -36,7 +36,7 @@ const BACKLOG 4096
 const REQ_CAP 8192
 const CLIENT_MS 30000
 
-global acceptor             # the task that accepts connections
+global acceptor:TaskCall    # the task that accepts connections
 global served
 global open_conns
 

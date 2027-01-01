@@ -116,7 +116,7 @@ word sell
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!
-      log @ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
+      log@ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
     end
   end
 end
@@ -137,18 +137,17 @@ end
 word main
   argc 1 > if 1 argv@ else "till.log" drop end
   "a" drop fopen log!
-  log @ 0 == if "till: cannot open the log" eputs 2 ret end
+  log@ 0 == if "till: cannot open the log" eputs 2 ret end
   0 0 0 4096 br_new let bad number reader in
-    defer reader br_free log @ as File fclose drop end
-    while reader br_line do
+    defer reader br_free log@ as File fclose drop end
+    reader foreach
       1 number+!
       order not if
         "line " write_buf number puti ": not an order" puts
         1 bad+!
       end
     end
-    2drop
-    "total " write_buf total @ as Cents cents-print cr
+    "total " write_buf total@ as Cents cents-print cr
     bad
   end
 end

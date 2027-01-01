@@ -3,7 +3,8 @@
 This tutorial builds `till`, the till of a small cafe. It reads orders, prints a receipt and
 adds the sales to a log file with C's stdio. A price, a count, a drink and an open file are all
 just 64-bit cells, and it is easy to mix them up. *Kinds* give each of them a name of its own.
-The compiler then tells you when you put one in the place of another.
+The compiler then tells you when you put one in the place of another. (A kind is the type of a
+cell. The compiler's messages and this documentation use both words for the same thing.)
 
 The whole program is [examples/tutorials/till.sl](../../examples/tutorials/till.sl). Read
 [getting_started.md](getting_started.md) first, and [control_flow.md](control_flow.md) for
@@ -38,8 +39,8 @@ program compiles without a word, and it runs.
 
 ## A kind of its own
 
-`type NAME BASE` makes a new kind over another one. An item of an effect is `name` or
-`name:kind`. `as` says which kind the value on top of the stack is:
+`type NAME BASE` makes a new kind over another one. In an effect it stands where `int` stood.
+`as` says which kind the value on top of the stack is:
 
 <!-- file: charge2.sl -->
 
@@ -82,15 +83,14 @@ error[warning-kinds]: 'charge' takes amount:Cents, but gets a User; write `as Ce
 2 error(s) emitted
 ```
 
-Each warning names the word that was called, the input that does not fit, and what it got
-instead. Put the two in the right order, and the warnings are gone.
+Each error names the word that was called, the input that does not fit, and what it got
+instead. Put the two in the right order, and the program builds.
 
-`puti` prints an `int`. A `User` is none, so `charge` says `as int` before it. That is a word more,
-and it is what tells you of a `1.5 puti` or of a printed address.
+`puti` prints an `int`. A `User` is none, so `charge` says `as int` before it. That is a word
+more, and it is what tells you of a `1.5 puti` or of a printed address.
 
-A wrong argument is an error when the called word has an effect with types: the program is not
-built. `--check` looks at a program without building it, and makes the other warnings about types
-errors too. Use it in your editor and in CI:
+`--check` looks at a program without building it. It also makes errors of the warnings about
+types, as the one for a `==` between a `User` and a `Cents`. Use it in your editor and in CI:
 
 <!-- varies: charge2.sl -->
 
@@ -108,10 +108,10 @@ Kinds cost nothing. They make no code, and the program is the same one as withou
 
 ### Try it: the right order
 
-<!-- exercise: order --Werror -->
+<!-- exercise: order -->
 
-This program would charge user 1250 a sum of 7. In this lesson a warning counts as an
-error, so it does not even build. Read what the compiler says, and mend `main`.
+This program would charge user 1250 a sum of 7, so the compiler refuses it. Read what it
+says, and mend `main`.
 
 ```l2 start
 import stdlib.sl
@@ -166,16 +166,16 @@ word main
 end
 ```
 
-Worth keeping: two warnings at one call mostly mean two values in the wrong order.
+Worth keeping: two errors at one call mostly mean two values in the wrong order.
 
 </details>
 
 ## What fits where
 
-You do not have to write a kind everywhere. A cell of which the compiler does not know the
-kind fits everywhere, so old code goes on to work. The rules are short:
+A cell of which the compiler does not know the kind fits everywhere. For the others the rules
+are short:
 
-- A number you write in the source fits every kind over `int`: `7 1250 charge` has no warning.
+- A number you write in the source fits every kind over `int`: `7 1250 charge` is fine.
 - Any other `int` does not. Say what it is: `n as Cents`.
 - A kind does not fit `int` either, and not another kind over `int`.
 - `+`, `-`, comparisons and the other operators want two of the same kind, or a literal.
@@ -455,7 +455,8 @@ word price
 end
 ```
 
-Worth keeping: leave out `[_]` in a `match` over an enum. Then the compiler finds the clause you forgot.
+Worth keeping: leave out `[_]` in a `match` over an enum. Then the compiler finds the clause
+you forgot.
 
 </details>
 
@@ -470,7 +471,7 @@ import lang/enum.sl
 
 bits Extra milk sugar takeaway end
 
-[* | e:Extra] -> [* | cents:any]
+[* | e:Extra] -> [* | cents:int]
 word extras-price
   let e in
     0
@@ -656,8 +657,8 @@ word season-named
 end
 ```
 
-Worth keeping: one word turns text into the kind, and says whether it could. After it, all is of the
-right kind.
+Worth keeping: one word turns text into the kind, and says whether it could. After it, all is
+of the right kind.
 
 </details>
 
@@ -806,11 +807,13 @@ end
 42.500000
 ```
 
-An `int` stored there is an error, and so is `+` with an `int` and what `@` gave. Lists and maps say
-in the same way what they hold: [`List(Person)`](containers.md#say-what-is-in-it-listperson).
+An `int` stored there is an error, and `+` with an `int` and what `@` gave is a warning. Lists
+and maps say in the same way what they hold:
+[`List(Person)`](containers.md#say-what-is-in-it-listperson).
 
-You may leave the brackets of a `ptr` out. The compiler then does not know what `@` leaves and checks nothing.
-`l2s -W bare-types FILE` tells which effects do that, and `ptr(any)` says that it is meant.
+You may leave the brackets of a `ptr` out. The compiler then does not know what `@` leaves and
+checks nothing. `l2s -W bare-types FILE` tells which effects do that, and `ptr(any)` says that
+it is meant.
 
 ### Try it: the warmest
 
@@ -890,14 +893,15 @@ word sell
       e if " with " write_buf e Extra.name write_buf end
       "  " write_buf price cents-print cr
       price total+!
-      log @ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
+      log@ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
     end
   end
 end
 ```
 
-`log` is a global. `@` leaves a cell of no known kind, so the program says `as File` there.
-Without it the line compiles too, but the compiler could not help you any more.
+`log` is a global. `log@` leaves a cell of no known kind, so the program says `as File` there.
+Without it the line compiles too, but the compiler could not help you any more. `"..." drop`
+leaves only the address of a text, which is what C wants ([calling_c.md](calling_c.md)).
 
 ```bash
 cat examples/tutorials/till.stdin
@@ -941,7 +945,7 @@ one build of code that is not yours. `l2s --emit-kinds FILE` lists the kinds of 
 
 ## Exercises
 
-1. Make a word `tip [*, total:Cents | percent:Percent] -> [* | c:Cents]`, with a kind of its own
+1. Write `tip`, `[*, total:Cents | percent:Percent] -> [* | c:Cents]`, with a kind of its own
    for the percentage. What must you write `as` for?
 2. Temperatures: make the kinds `Celsius` and `Kelvin` over `float`, and a word that turns
    one into the other.

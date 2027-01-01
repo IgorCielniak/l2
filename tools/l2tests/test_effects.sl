@@ -801,3 +801,9 @@ suite \"with a value\"\nbefore-each 5 end\nafter-each drop end\ntest \"has it\" 
     "tb.sl" "import stdlib.sl\nimport test.sl\nimport str.sl\ntest \"right\" \"a b\" ' ' cut_char 2drop \"a\" assert-str= end\n" write-scratch 2drop
     scratch l2s-in "tb.sl --no-cache --no-artifact" args run code 0 assert= err "" assert-str=
 end
+
+test "a word defined again is checked as it is now"
+    "tw.sl" "import stdlib.sl\n[*] -> [* | n:int]\nword q 1 end\n[*] -> [* | n:int]\nword q 1 2 end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "tw.sl --no-cache" args run code 1 assert=
+    err "error[effect-wrong]: 'q' leaves 2 cells" assert-contains
+end

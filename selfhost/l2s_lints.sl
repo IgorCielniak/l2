@@ -107,7 +107,7 @@ word call-sites
                     while i nwords @ < do
                         dict i Entry.[]
                         let e in
-                            e Entry.before@ 0 == and-if e Entry.name@ e Entry.name_len@ find-name e == end
+                            e Entry.name@ e Entry.name_len@ find-name e ==
                             # (a word made compile-only by a compile-only word in
                             # it is checked: a runtime word)
                             and-if e lw-rec Def.logged@ e Entry.flags@ 4 band 0 == taints i Taint.[] Taint.has@ 1 == or e Entry.flags@ 0x4000000 band 0 != or and reached i + u8@ 0 != and end
@@ -142,7 +142,7 @@ word ct-call-sites
             while i nwords @ < do
                 dict i Entry.[]
                 let e in
-                    e Entry.before@ 0 == and-if e Entry.name@ e Entry.name_len@ find-name e == end
+                    e Entry.name@ e Entry.name_len@ find-name e ==
                     and-if e ct-def? e lw-rec Def.logged@ 0 != and end
                     if e ct-call-sites-of end
                 end

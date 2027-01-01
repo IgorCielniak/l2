@@ -1691,11 +1691,9 @@ word fx-follow-all
         while i nwords @ < do
             dict i Entry.[]
             let e in
-                e Entry.before@ 0 == if
-                    e Entry.name@ e Entry.name_len@ find-name e == if
-                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if
-                            e Entry.name@ e Entry.name_len@ fx-effect-of drop drop drop drop
-                        end
+                e Entry.name@ e Entry.name_len@ find-name e == if
+                    e lw-rec Def.logged@ e Entry.flags@ 16 band or if
+                        e Entry.name@ e Entry.name_len@ fx-effect-of drop drop drop drop
                     end
                 end
             end
@@ -1820,10 +1818,8 @@ word fx-emit-effects
         while i nwords @ < do
             dict i Entry.[]
             let e in
-                e Entry.before@ 0 == if
-                    e Entry.name@ e Entry.name_len@ find-name e == if
-                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if e fx-emit-one end
-                    end
+                e Entry.name@ e Entry.name_len@ find-name e == if
+                    e lw-rec Def.logged@ e Entry.flags@ 16 band or if e fx-emit-one end
                 end
             end
             1 i+!
@@ -2208,11 +2204,9 @@ word rstack-check
         while i nwords @ < do
             dict i Entry.[]
             let e in
-                e Entry.before@ 0 == if
-                    e Entry.name@ e Entry.name_len@ find-name e == if
-                        e Entry.flags@ 16 band or-if e lw-rec Def.logged@ end if
-                            e Entry.name@ e Entry.name_len@ rs-effect-of drop
-                        end
+                e Entry.name@ e Entry.name_len@ find-name e == if
+                    e Entry.flags@ 16 band or-if e lw-rec Def.logged@ end if
+                        e Entry.name@ e Entry.name_len@ rs-effect-of drop
                     end
                 end
             end

@@ -9,15 +9,18 @@ import ./support.sl
 
 global g_fuzz           # the fuzzer this suite built, or 0
 
-# Runs tools/l2fuzz.sl on bugs.sl in the scratch directory: `WORD OPTIONS`.
-[* | options:str] -> [*]
-word fuzz
-    let a n in
+# Runs tools/l2fuzz.sl on that file, in the scratch directory: `WORD OPTIONS`.
+[*, file:str | options:str] -> [*]
+word fuzz-file
+    let file:str a n in
         scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
-        "bugs.sl" cmd_arg a n args "--compiler" cmd_arg compiler-path cmd_arg
+        file cmd_arg a n args "--compiler" cmd_arg compiler-path cmd_arg
         60000 cmd_timeout run
     end
 end
+
+[* | options:str] -> [*]
+word fuzz "bugs.sl" 2swap fuzz-file end
 
 # The run finds a failure, said so, and prints that call.
 [*, options:str, what:str | call:str] -> [*]
@@ -239,6 +242,16 @@ test-each "nothing is found where nothing is" ( "fine" ) ( "either" ) ( "throws"
         code 0 assert=
         out w wn ": nothing found\n  2000 runs in " str_cat assert-contains
     end
+end
+
+# (the fuzzer uses that file too: its words are defined twice, and called by address)
+test "a word of the library that the fuzzer needs itself"
+    "stdlib/fs.sl" path_abs let file:str in
+        file "file_size --runs 200 --time 20" fuzz-file
+        file str_free
+    end
+    code 0 assert=
+    out "file_size: nothing found" assert-contains
 end
 
 # The word is stopped before it does anything outside the process.

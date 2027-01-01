@@ -3,7 +3,7 @@
 
 var bc-on                       # the build cache is used: what the compile reads recorded
 var bc-fx                       # compile-time code with effects ran
-var bc-deps:CtList                     # the files read ('f' and the path) and the places not found ('a'), a list
+var bc-deps:CtList              # the files read ('f' and the path) and the places not found ('a'), a list
 var bc-key                      # the options' text (a string record)
 var bc-dir                      # the cache's directory (a C string)
 var bc-man                      # the entry's manifest (a C string)

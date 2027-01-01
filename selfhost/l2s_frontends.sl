@@ -11,7 +11,7 @@
 # as a text of its own (a file of the file's path): each token at its line and
 # column (when that is past the last one), so their places are the file's.
 
-var fe-unit:FrontUnit                     # the unit whose tokens are read (0: none)
+var fe-unit:FrontUnit           # the unit whose tokens are read (0: none)
 var fe-force                    # the unit the next file read is, without a header of its own
 var fe-calling                  # the unit whose entry runs
 var fe-raw                      # the input is a frontend's tokens
@@ -698,5 +698,5 @@ word syscall-body
     "    mov rax, [r12]\n    mov rcx, [r12 + 8]\n    add r12, 16\n    cmp rcx, 6\n    jle .args\n    mov rcx, 6\n.args:\n    cmp rcx, 6\n    jl .a5\n    mov r9, [r12]\n    add r12, 8\n.a5:\n    cmp rcx, 5\n    jl .a4\n    mov r8, [r12]\n    add r12, 8\n.a4:\n    cmp rcx, 4\n    jl .a3\n    mov r10, [r12]\n    add r12, 8\n.a3:\n    cmp rcx, 3\n    jl .a2\n    mov rdx, [r12]\n    add r12, 8\n.a2:\n    cmp rcx, 2\n    jl .a1\n    mov rsi, [r12]\n    add r12, 8\n.a1:\n    cmp rcx, 1\n    jl .call\n    mov rdi, [r12]\n    add r12, 8\n.call:\n    syscall\n    sub r12, 8\n    mov [r12], rax"
 end
 
-var fe-rg:FrontText                       # the texts of frontends' tokens: start, end, unit (24 bytes each)
+var fe-rg:FrontText             # the texts of frontends' tokens: start, end, unit (24 bytes each)
 var fe-rgn                      # how many

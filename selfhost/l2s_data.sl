@@ -34,7 +34,7 @@ struct DataUnit
     field keep int          # 1: stays whatever names it
     field kept int
 end
-var du-tab:DataUnit                      # the units (DataUnit; 0: all is written)
+var du-tab:DataUnit             # the units (DataUnit; 0: all is written)
 var du-n
 var du-map                      # a bit for a hash of a label's first 4 bytes
 var du-left                     # how many units are not kept yet

@@ -12,7 +12,7 @@ word put-label
     rc-sfx @ 0 > if "__inl" put rc-sfx @ 1 - put-dec end
 end
 
-var if-pend:PendingIf                     # the elif chains' if ends not placed,
+var if-pend:PendingIf           # the elif chains' if ends not placed,
 var if-pendn                    # how many, and the room
 var if-pendcap
 var c-cbs                       # the program declares a callback
@@ -41,7 +41,7 @@ var flt-cap
 # named range (`lo hi range NAME in`, see arr.sl) pushes hi with >r before
 # its loop (__for_kept): its index is that cell less the counter.
 
-var li-stk:Loop                      # the open for loops, how many, the room
+var li-stk:Loop                 # the open for loops, how many, the room
 var li-n
 var li-cap
 var li-floor                    # the first record the body being read sees (a definition's, an inline word's copy's)
@@ -52,23 +52,23 @@ var li-dead                     # no way reaches the code being read (after a re
 var li-used                     # the definition reads a loop's index
 var li-marks                    # a byte for each label: its loop keeps N beside its counter; the room
 var li-mcap
-var li-rfx:RstackMove                      # each word's effect on the return stack (RstackMove, by entry), the room
+var li-rfx:RstackMove           # each word's effect on the return stack (RstackMove, by entry), the room
 var li-rcap
 var li-uname                    # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
 var li-ulen
 var li-uline
 var li-ukind
-var li-labs:LoopLabel                     # the labels ways go to, how many, the room, the definition's first
+var li-labs:LoopLabel           # the labels ways go to, how many, the room, the definition's first
 var li-nlab
 var li-lcap
 var li-lflr
 var li-wst                      # the depth before each let frame open (by its depth), the room
 var li-wcap
 var li-lit-tc                   # the token count at the last integer literal compiled (loop-index takes it back)
-var li-sv:LoopState                       # the states of the definitions others are read inside, how many
+var li-sv:LoopState             # the states of the definitions others are read inside, how many
 var li-svn
 var li-kept                     # the next for loop's index is its counter's distance to the cell over it (__for_kept)
-var cli-stk:CtLoop                     # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
+var cli-stk:CtLoop              # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
 var cli-n
 var cli-cap
 var cli-floor

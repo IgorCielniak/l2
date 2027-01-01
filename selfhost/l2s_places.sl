@@ -14,7 +14,7 @@ var cv-ddef                     # the match's tests' place: the word
 var cv-dfile                    # the file
 var cv-dline                    # the line
 var cv-n                        # (path, line, word: 24 bytes each),
-var cv-tab:CoverPoint                      # and the place recorded last (word,
+var cv-tab:CoverPoint           # and the place recorded last (word,
 var cv-def                      # file, line)
 var cv-file
 var cv-line

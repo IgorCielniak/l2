@@ -44,7 +44,7 @@ var opt-pgo                     # --profile-use's file (the address of its bytes
 var opt-annot                   # --annotate-asm
 var opt-pie                     # --pie
 var opt-libc                    # --libc
-var ct-breaks:CtList                   # --ct-break's names (a list; 0: none)
+var ct-breaks:CtList            # --ct-break's names (a list; 0: none)
 var ctp-on                      # --ct-profile, and its destination (a
 var ctp-to                      # C string; 0: stderr)
 var opt-debug                   # --debug

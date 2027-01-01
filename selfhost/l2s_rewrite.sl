@@ -2154,7 +2154,7 @@ word rw-copies-cut
             let m in
                 0
                 nwords @ for i in
-                    dict i Entry.[] Entry.ct@ dup if CtBody.epoch@ m == end or
+                    dict i Entry.[] Entry.ct@ dup if CtBody.epoch@ m as int == end or
                 end
                 # (a word of an earlier text's is read with it: its lists stay)
                 if ct-held-n 1 +! else m hfree end

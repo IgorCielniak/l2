@@ -102,16 +102,16 @@ end
 # while they change the body (8 rounds at most).  L2_OPT_DISABLE names rules
 # to leave out.
 
-var rc-nm:Text                       # the names the rules name (id -> addr, length)
+var rc-nm:Text                  # the names the rules name (id -> addr, length)
 var rc-pp                       # the word rule of a pair of names' ids
-var rc-rules:PairRule                    # the word rules
-var rc-lrules:PairRule                   # the literal rules, how many:
+var rc-rules:PairRule           # the word rules
+var rc-lrules:PairRule          # the literal rules, how many:
 var rc-nlr
 var rc-use                      # each name's word, when a rewrite may put it in
-var rc-ob:CodeOp                       # the ops a pass makes: address,
+var rc-ob:CodeOp                # the ops a pass makes: address,
 var rc-on                       # count, capacity
 var rc-ocap
-var rc-wp:CodeOp                       # the ops a pass reads: address,
+var rc-wp:CodeOp                # the ops a pass reads: address,
 var rc-wn                       # count, capacity
 var rc-wcap
 var rc-unr                      # loops unrolled so far
@@ -3185,7 +3185,7 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2
 
-var hot-ws:Text                      # the words (address and length each)
+var hot-ws:Text                 # the words (address and length each)
 var hot-n                       # how many
 
 # The words of the file's text, one a line (# starts a comment).
@@ -3505,12 +3505,12 @@ end
 # code's text, and its data that stays: l2s_data.sl) or in a word's code kept.  Neither without main, in a
 # library, with --no-dce, nor (the second) with --word-table.
 
-var dce-blk:CodeBlock                     # the blocks: entry, start, end, the bytes
+var dce-blk:CodeBlock           # the blocks: entry, start, end, the bytes
 var dce-nb                      # dropped before it (CodeBlock), how
 var dce-bcap                    # many, the room
 var dce-eb                      # each entry's block, plus 1 (0: none)
 var dce-cur                     # the block being written, plus 1
-var dce-ht:LabelOwner                      # the labels: (text, length, entry) by
+var dce-ht:LabelOwner           # the labels: (text, length, entry) by
 var dce-hcap                    # hash (LabelOwner), and how many
 var dce-kept                    # the blocks kept (a byte each)
 var dce-work                    # the blocks kept whose code is not read

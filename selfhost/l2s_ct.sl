@@ -411,12 +411,12 @@ end
 # emitted (eo: offsets in ct-eb) and of the text the parser reads (ao:
 # addresses): the place of a definition read from it is its keyword's origin.
 
-var so-tab:OriginSlot                      # Syntax -> its records
-var so-ob:Origin                       # records being made (a table that grows, as eo-tab, ao-tab and tr-tab)
+var so-tab:OriginSlot           # Syntax -> its records
+var so-ob:Origin                # records being made (a table that grows, as eo-tab, ao-tab and tr-tab)
 var so-obn
-var eo-tab:Origin                      # records of the text emitted
+var eo-tab:Origin               # records of the text emitted
 var eo-n
-var ao-tab:Origin                      # records of the text read (by address)
+var ao-tab:Origin               # records of the text read (by address)
 var ao-n
 var ao-lo                       # the addresses the records of the text read
 var ao-hi                       # cover, from the lowest to past the highest
@@ -426,7 +426,7 @@ var lh-gen                      # how many), the scan's number
 var sl-tab                      # the string literals by their bytes' hash: each
 var sl-cap                      # slot a literal's number plus 1 (0: empty); the
 var sl-used                     # slots, how many are taken
-var wp-tab:WordStub                      # the entries compile-time code's &name pushed
+var wp-tab:WordStub             # the entries compile-time code's &name pushed
 var wp-n                        # (call and jmp run them), how
 var wp-cap                      # many, the room
 var ct-rtstr                    # a string literal pushes its address and length,
@@ -437,7 +437,7 @@ var fx-rkn                      # that R: effect is known (not written with ...)
 var fx-rin                      # its inputs: the caller's return stack cells it reaches
 var fx-rout                     # its outputs
 var rs-net                      # the word being emitted's R: effect's net, which its returns' check allows
-var rsw-tab:RstackCode                     # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
+var rsw-tab:RstackCode          # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
 var rsw-n                       # how many
 var rsw-cap                     # and room for how many
 var fx-rbt                      # the R: effect counted by the top input (fx-rin, fx-rout the rest)

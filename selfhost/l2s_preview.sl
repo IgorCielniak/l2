@@ -35,12 +35,12 @@ var pv-lmc                      # << 32 | count; 0: none), its cells
 var pv-side                     # the text of each op logged (a string
 var pv-sidec                    # record; 0: the op's own), its cells
 var pv-pend                     # the text of the next op logged (0: none)
-var pv-fm:ShownDef                       # the definitions shown,
+var pv-fm:ShownDef              # the definitions shown,
 var pv-fmc                      # its cells and
 var pv-fmn                      # their number
 var pv-snap                     # set: ct-invoke keeps the compile-time
 var pv-after                    # stack its word leaves (its text)
-var pv-fo:Text                       # the names the root file defines
+var pv-fo:Text                  # the names the root file defines
 var pv-foc                      # (Text), its cells and
 var pv-fon                      # their number (-1: none, all shown)
 var pv-indef                    # compile-time WORD is in a definition

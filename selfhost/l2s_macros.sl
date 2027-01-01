@@ -715,18 +715,18 @@ end
 # copies into the pool are mapped to where they came from.
 
 var xm-pub                      # macro.expansion wanted of the expansion
-var xm-tab:CopiedRun                      # the pool's copied runs,
+var xm-tab:CopiedRun            # the pool's copied runs,
 var xm-n                        # how many
 var xm-on                       # an expansion being mapped
-var xm-ch:TokenFrame                       # tokens' frames,
+var xm-ch:TokenFrame            # tokens' frames,
 var xm-chn                      # how many
 var xm-ct                       # a macro of code about to run: its
 var xm-ta                       # entry and the token that called it
 var xm-tn
 var mprof-n                     # how many rows it has
-var mprof-tab:MacroRow                   # its rows
+var mprof-tab:MacroRow          # its rows
 var xm-t0                       # when the macro of code to run began
-var cel-tab:ShownLabel                     # ct-op-emit's labels in a plain build's ops: name (an address and
+var cel-tab:ShownLabel          # ct-op-emit's labels in a plain build's ops: name (an address and
                                 # length) and number, 24 bytes each
 var cel-n
 var top-lgm                     # lg-mute and on before top-level code (top-check)
@@ -735,23 +735,23 @@ var oa-doff                     # .data's offset in the executable's file
 var stem-lock                   # <temp>/<stem>.lock held (see write-temp-asm)
 var inc-rel                     # the path -I directories are relative to (0: the file's)
 var inc-rel-n
-var rwp-tab:Applied                     # the rewrites applied (see rwp-add)
+var rwp-tab:Applied             # the rewrites applied (see rwp-add)
 var rwp-n
 var bc-off                      # --no-cache
 var mod-list                    # the module's words and their comments (a list)
 var mod-k                       # how many
-var mod-tab:ModWord                     # each one's label and whether it has code (32 bytes)
+var mod-tab:ModWord             # each one's label and whether it has code (32 bytes)
 var mb-buf                      # the module's assembly being made
 var mb-n                        # its length
 var lk-lib-lo                   # the eval library's code in a traced program: its start
 var lk-lib-hi                   # its end
-var dce-xt:Text                      # each block's code before the asm pass (addr, n)
+var dce-xt:Text                 # each block's code before the asm pass (addr, n)
 var dce-xcap                    # how many blocks it has room for
 var helper-hook                 # libl2s: the helper's requests answered in its own process
 var text-floor                  # libl2s's eval: the words before its text's (their code another
                                 # text's); the compiler leaves it 0
 var rs-at                       # where the word's --check-rstack prologue is in the output
-var prag-list:CtList                   # the flags pragmas' words for the linker (a list)
+var prag-list:CtList            # the flags pragmas' words for the linker (a list)
 var dce-ebn                     # the entries dce-eb and dce-rb have a cell for
 var rwp-ns                      # where rw-preview's row's tokens start in ct-tb
 var top-entry                   # <top>: top-level code's definition, read and dropped
@@ -760,13 +760,13 @@ var oa-dal                      # and in .data
 var cv-emw                      # --coverage: the definition whose code is being written
 var rc-ohw                      # the most ops a pass has made (those taken back keep their places)
 var ctp-n                       # its rows: name (addr, length), calls,
-var ctp-tab:ProfRow                     # time (32 bytes each)
+var ctp-tab:ProfRow             # time (32 bytes each)
 var cv-kept                     # the points of words main reaches
 var repl-n
 var cx-n                        # the words whose ct.execute.end is to
-var cx-tab:CtRun                      # come: name, length, start (24 bytes)
+var cx-tab:CtRun                # come: name, length, start (24 bytes)
 var cx-sv-n                     # those an error unwound last (to begin
-var cx-sv:CtRun                       # again when a handler resumes in place)
+var cx-sv:CtRun                 # again when a handler resumes in place)
 var rec-started                 # compile.recovery.start published for
 var rec-diag                    # the chain, its last diagnostic, the
 var rec-retrying                # retried form read, an

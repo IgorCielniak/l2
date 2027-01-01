@@ -1,7 +1,7 @@
 # The library's variables of a session (see l2s_vars.sl).
 
 var lib-ready                   # the session is made
-var st-tab:NameAt:NameAt                      # the labels earlier evals placed: a hash
+var st-tab:NameAt               # the labels earlier evals placed: a hash
 var st-n                        # table of NameAts
 var st-cap
 var ev-seq                      # the evals compiled (their run labels)

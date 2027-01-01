@@ -1316,7 +1316,7 @@ struct CtMarks
     field floor int
     field binds int
     field saves int
-    field args int
+    field args Value*
     field emitted int
     field direct int
     field handlers int

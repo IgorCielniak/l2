@@ -650,7 +650,7 @@ end
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
-var tr:TimeState                          # the time report's state (0: off)
+var tr:TimeState                # the time report's state (0: off)
 
 # The time stamp counter.
 [*] -> [* | ticks:int:rax]

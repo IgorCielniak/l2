@@ -69,13 +69,13 @@ var ao-lcap
 var ao-mem                      # the records, how much of the room for them is used
 var ao-mn-used
 var ao-mcount                   # how many are in the table at its start (AO_MEMO)
-var ao-cur:AsmLine                      # the record of the line read (ao-rec)
+var ao-cur:AsmLine              # the record of the line read (ao-rec)
 var ao-cell-k                   # a data stack cell's offset read
 var ao-chg                      # a rule changed the code
-var ao-labs:AsmLabel                     # the labels, how many, the room
+var ao-labs:AsmLabel            # the labels, how many, the room
 var ao-labn
 var ao-labcap
-var ao-cells:AsmCell                    # the data stack cells registers hold
+var ao-cells:AsmCell            # the data stack cells registers hold
 var ao-celln                    # (F) or that were stored to (G)
 var ao-offs                     # the rules off (bits; 1 << 62: read)
 var ao-off                      # r12's offset from where the run began

@@ -725,7 +725,7 @@ end
 [*] -> [*]
 word b-remaining remaining-count cpush-int end
 
-var rem-rec:TokensLeft                     # what remaining-count counted last (see rem-key)
+var rem-rec:TokensLeft          # what remaining-count counted last (see rem-key)
 
 [*] -> [* | int]
 inline word REM_STEP 256 end
@@ -2095,7 +2095,7 @@ word cpush-rtstr
     let a n in a cpush-int n cpush-int end
 end
 
-var ct-lsts:OpenLists                     # the list literals compile-time code has open: a block (their
+var ct-lsts:OpenLists           # the list literals compile-time code has open: a block (their
                                 # count, its room, then where each began on the stack), 0 before one
 
 # The operations from ip on, until a return; a list literal left open in

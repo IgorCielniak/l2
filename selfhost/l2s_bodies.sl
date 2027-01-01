@@ -10,17 +10,17 @@ struct OpenCode
     field places ptr        # its ops' places in the source (rc-ln)
 end
 
-var rc-ops:CodeOp                      # the ops being made: their address,
+var rc-ops:CodeOp               # the ops being made: their address,
 var rc-n                        # count and capacity
 var rc-cap
 var rc-mark                     # where the text not in an op yet starts
 var rc-cur                      # the definition being read (0: none)
-var rc-defs:CodeOps                     # the definitions' ops, and the table's
+var rc-defs:CodeOps             # the definitions' ops, and the table's
 var rc-dcap                     # capacity (entries)
-var rc-slots:CodeSlot                    # the slots: their address, count and
+var rc-slots:CodeSlot           # the slots: their address, count and
 var rc-ns                       # capacity
 var rc-scap
-var rc-stk:OpenCode                      # the definitions whose reading another
+var rc-stk:OpenCode             # the definitions whose reading another
 var rc-sp                       # interrupted (OpenCode), how many
 var rc-start                    # the top-level definition's text's start
 var rc-off                      # the ops are not made (code written)
@@ -30,7 +30,7 @@ var rc-sfx                      # the inline copy being written, plus 1 (0: none
 var rc-inl                      # inline copies written so far
 var rc-istk                     # the inline words being copied (64 at most),
 var rc-isp                      # how many
-var rc-ep:CodeOp                       # the body being written: its ops,
+var rc-ep:CodeOp                # the body being written: its ops,
 var rc-en                       # their count,
 var rc-ei                       # the op being written
 var rc-dep                      # inline copies around it
@@ -620,7 +620,7 @@ var cfg-mark                    # what the ops made now are in the graph (a plac
                                 # match_select, 3 a match_leave, then the op
 
 var rc-lcap                     # and the copy (by label, CopyLabel), capacity
-var rc-lsfx:CopyLabel                     # a label of an unrolled copy: the label it copies
+var rc-lsfx:CopyLabel           # a label of an unrolled copy: the label it copies
 
 # A label's name.
 [* | n:int] -> [*]

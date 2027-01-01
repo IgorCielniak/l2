@@ -2692,20 +2692,20 @@ end
 # `import X only` brings in, X's unit string and a dot before it.  Each is a
 # prefix put in the text (anames' entries: AliasName).
 
-var ns-units:Unit                    # the units
+var ns-units:Unit               # the units
 var ns-nunits
 var ns-popen                    # an open private block: its private's address (0: none)
 var ns-pfile                    # and its file
-var ns-onames:OnlyNames                   # an import's only names, their count
+var ns-onames:OnlyNames         # an import's only names, their count
 var ns-on
-var ns-skips:Range                    # the text's import ... only lines, not renamed
+var ns-skips:Range              # the text's import ... only lines, not renamed
 var ns-nskip
-var mlate:LateName                       # the names a match tests that are not defined where it is (LateName, see match-late)
+var mlate:LateName              # the names a match tests that are not defined where it is (LateName, see match-late)
 var mlate-n
 # (the first of them an eval's text has: libl2s checks and writes those
 # from it; the compiler leaves it 0)
 var mlate-from
-var mlit:LitWord                        # the words whose body is one literal (entry, value; see word-literal-note)
+var mlit:LitWord                # the words whose body is one literal (entry, value; see word-literal-note)
 var mlit-n
 
 # The text there is an import ... only line's.

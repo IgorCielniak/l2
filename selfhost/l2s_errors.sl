@@ -127,7 +127,7 @@ word rec-progress
     dup "limit" 0 rec-chain-limit @ map-sput
 end
 
-var pl-f:File                        # the place of the error reported last:
+var pl-f:File                   # the place of the error reported last:
 var pl-pa                       # its file, the path given instead
 var pl-pn                       # (0: none), its line, column and
 var pl-line                     # length
@@ -1941,7 +1941,7 @@ var hk-name                     # a token hook running (its name; 0: none) and i
 var hk-ta
 var hk-tn
 var xr-pend                     # the macro whose output ct-flush reads next (0: none)
-var xp-tab:MacroOutput                      # the outputs of macros a running macro's body ran, by their
+var xp-tab:MacroOutput          # the outputs of macros a running macro's body ran, by their
 var xp-n                        # places in the text emitted (MacroOutput)
 
 # The n-th region.

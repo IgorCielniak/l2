@@ -277,7 +277,7 @@ word def-origin
     end
 end
 
-var rs-regs:ReadText                     # the texts ct-def-register-source read
+var rs-regs:ReadText            # the texts ct-def-register-source read
 var rs-nregs                    # (ReadText)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
@@ -400,13 +400,13 @@ word b-def-find
     dup and-if dup own-of @ -1 != end if 11 swap cpush else drop 7 0 cpush end
 end
 
-var ds-tab:DefText                      # the declarations' places (DefText; halloc'd)
+var ds-tab:DefText              # the declarations' places (DefText; halloc'd)
 var ds-n                        # how many
 var ds-cap                      # and room for how many
 var ds-kw                       # the keyword of the declaration being read
 var ds-end                      # and its end, when read before its entry is made
 
-var mt-tab:MacroText                      # the texts macros' expansions gave (MacroText; halloc'd)
+var mt-tab:MacroText            # the texts macros' expansions gave (MacroText; halloc'd)
 var mt-n                        # how many
 var mt-cap                      # and room for how many
 var mt-on                       # what is emitted now is a macro's expansion
@@ -614,7 +614,7 @@ word def-places
     end
 end
 
-var sbo-tab:BodyText                     # the places of definitions whose bodies were set
+var sbo-tab:BodyText            # the places of definitions whose bodies were set
 var sbo-n                       # how many
 
 # The places of from's definition noted as to's.

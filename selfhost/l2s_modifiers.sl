@@ -2214,22 +2214,22 @@ end
 # with the real handle then.  Nothing of this runs while no modifier is
 # defined.
 
-var md-tab:Modifier                      # the modifiers
+var md-tab:Modifier             # the modifiers
 var md-n                        # how many (none: the parser never looks)
 var md-end-line                 # the line of the last definition's end (or of a modifier after it)
 var md-end-file                 # and its file
 var md-pend-n                   # the modifiers before the next definition
-var md-pend:ModUse                     # each (64 at most)
-var md-q:ModChange                        # the changes waiting for it (1024 at most)
+var md-pend:ModUse              # each (64 at most)
+var md-q:ModChange              # the changes waiting for it (1024 at most)
 var md-q-n                      # how many
 var md-inl                      # inline asked for it: compiled as `inline word`
 var md-ctx ModUse               # the modifier whose handler runs
-var md-tags:ModTag                     # the definitions' tags
+var md-tags:ModTag              # the definitions' tags
 var md-tags-n                   # how many
 var md-tags-cap                 # and room for how many
-var md-bodies:ModBody                   # the bodies modifiers gave (md-max at most)
+var md-bodies:ModBody           # the bodies modifiers gave (md-max at most)
 var md-bodies-n                 # how many
-var md-redef:ModRedef                    # the definitions whose new bodies are read next (md-max at most)
+var md-redef:ModRedef           # the definitions whose new bodies are read next (md-max at most)
 var md-pend-h                   # its address: the handle of the definition not read yet
 var mu-err                      # 1 when a must-use result dropped is an error (--check)
 var pz-stk                      # the cells pure folding runs a call on (4096)

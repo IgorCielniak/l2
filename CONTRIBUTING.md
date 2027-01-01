@@ -402,7 +402,7 @@ cases do not cover) in `selfhost/l2s_x86.sl`. Both were translated once from the
 and have been edited by hand since.
 
 The compiler's variables and tables are declared with `var` and `table`
-(`selfhost/l2s_vars.sl`): `var NAME`, `var NAME TYPE`, `var NAME BYTES`, `table NAME BYTES`.
+(`selfhost/l2s_vars.sl`): `var NAME`, `var NAME:TYPE` (what it holds), `var NAME TYPE`, `var NAME BYTES`, `table NAME BYTES`.
 An `:asm` body writes `[rel v_NAME]`.
 
 Without an `-O`, and at `-O2`, the words with loops go through the form too, as many as a budget of

@@ -186,12 +186,12 @@ var oa-symtab OaBuf             # the ELF symbol table and its strings
 var oa-strtab OaBuf
 var oa-hash                     # the symbols' hash table (ids + 1), its mask
 var oa-hmask
-var oa-ops:OaOpnd                      # the operands read
+var oa-ops:OaOpnd               # the operands read
 var oa-mtab                     # mnemonics, directives and size words by
 var oa-rtab                     # name, registers by name (see oa-key)
 var oa-cls                      # each byte's classes (see oa-init)
-var oa-dst:OaBuf                      # where data goes: its bytes' buffer and
-var oa-fxv:OaBuf                      # its fixups'
+var oa-dst:OaBuf                # where data goes: its bytes' buffer and
+var oa-fxv:OaBuf                # its fixups'
 var oa-eqa                      # an equ's value (address, length)
 var oa-eqn
 var oa-rawa                     # the operand read (address, length)
@@ -230,7 +230,7 @@ var oa-tend                     # address, .bss's
 var oa-daddr
 var oa-baddr
 var oa-times OaTimes            # the phases' times
-var oa-alias:OaAliases                    # NAME equ LABEL's (OaAliases, 0: none)
+var oa-alias:OaAliases          # NAME equ LABEL's (OaAliases, 0: none)
 var oa-hasequ                   # a line looks like an equ
 
 # The symbol's entry.
@@ -4312,7 +4312,7 @@ var oa-sortm                    # the order oa-sort sorts by
 var oa-npass                    # the layout's passes
 var oa-lents OaBuf              # the entries of the passes after the first (oa-lent)
 var oa-llab OaBuf               # a label's entry's number by id (oa-lay-ents)
-var oa-lpar:OaLay                     # oa-lay-pass's tables (oa-lay-setup)
+var oa-lpar:OaLay               # oa-lay-pass's tables (oa-lay-setup)
 var ao-lht                      # the labels' hash table: an entry's number + 1 (0: none)
 var ao-lhcap                    # its size (a power of two)
 

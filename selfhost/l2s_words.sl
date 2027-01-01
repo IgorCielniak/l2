@@ -1283,7 +1283,7 @@ word notice-out
     end
 end
 
-var rp:ReplSession                          # --repl's session (see repl-run; 0: none)
+var rp:ReplSession              # --repl's session (see repl-run; 0: none)
 
 # The two externs' signatures are the same: their results, parameters,
 # whether they are variadic or bare calls (one without a signature, an
@@ -2001,7 +2001,7 @@ end
 # stream takes them (no handler is subscribed yet).
 
 var isc-n                       # the files walked: how many,
-var isc-tab:FileId                     # which
+var isc-tab:FileId              # which
 var isc-depth                   # the depth of the file being walked
 var isc-stop                    # an import line with no valid target
                                 # was met: the walk stops there

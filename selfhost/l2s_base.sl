@@ -524,7 +524,7 @@ word gt-guard-name
     end
 end
 
-var zp-last:Mapping                     # zero-pages' last mapping (0: none)
+var zp-last:Mapping             # zero-pages' last mapping (0: none)
 var gt-last                     # grow-table's last mapping (0: none)
 
 # What argc, argv and envp give.
@@ -655,7 +655,7 @@ end
 var cur                         # the next byte of the source
 var src-end                     # the end of the current file's text
 var lineno                      # the line cur is on
-var file:File                        # the current file's entry
+var file:File                   # the current file's entry
 var tok                         # the token: its address and length
 var tok-len
 var tok-line
@@ -681,7 +681,7 @@ var last-on                     # the output's length before the last
                                 # last definition was no word)
 var last-nrefs
 var last-entry:Entry
-var last-def:Entry                    # the entry of the last word or :asm definition (noreturn's)
+var last-def:Entry              # the entry of the last word or :asm definition (noreturn's)
 var force-inline                # an inline :asm being read
 var own-start                   # the program has its own :asm _start
 var prio                        # the priority given to the next
@@ -793,7 +793,7 @@ var ds-lab
 var rs-used                     # a return stack check written
 var kw-addr                     # where the word's name is
 var out-path
-var hdr-names:Text                   # the C wrappers' names (address,
+var hdr-names:Text              # the C wrappers' names (address,
 var hdr-n                       # length), for the header
 var pres                        # inline preserve read
 var helper-bin                  # the helper's executable (a C string)
@@ -1182,7 +1182,7 @@ var jb 40                       # the parser's place to go on from: its
 var jb-on                       # whether one is set
 var nt-n
 var hp-n
-var cur-def:Entry                     # the definition being parsed (entry)
+var cur-def:Entry               # the definition being parsed (entry)
 var err-exits-n
 var cur-mac                     # the macro being read: name, length
 var cur-mac-n

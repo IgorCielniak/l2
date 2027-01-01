@@ -15,7 +15,7 @@
 # hold their ints in 4 bytes and their flags in 1.
 
 var cstk                        # the struct and array locals' stack (its top)
-var tx-stk:CBuf                      # the texts being formatted (24 bytes each:
+var tx-stk:CBuf                 # the texts being formatted (24 bytes each:
 var tx-n                        # address, length, room), how many
 var ssa-ctx                     # the form's EmitContext, the Dictionary, the
 var ssa-dict                    # Parser (the definitions), the builder
@@ -27,9 +27,9 @@ var ssa-strs                    # each string literal's label (C string), by
                                 # its number; the room
 var ssa-scap
 var ssa-ready                   # its structures made
-var ssa-alias:SsaAlias                   # the definition's merged labels: pairs of label and the one it is
+var ssa-alias:SsaAlias          # the definition's merged labels: pairs of label and the one it is
 var ssa-nalias                  # their count
-var ssa-ext:ExtCall                     # the C calls l2s wrote as text: where in the code, the
+var ssa-ext:ExtCall             # the C calls l2s wrote as text: where in the code, the
 var ssa-next                    # function, the count a variadic one took, its text and
 var ssa-extcap                  # whether its result is pushed (48 bytes each), how many, the room
 var ca-bins                     # the C world's heap: its free blocks by size class,

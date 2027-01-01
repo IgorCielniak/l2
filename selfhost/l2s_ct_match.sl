@@ -31,7 +31,7 @@ var cimp-ls                     # its file, and the file
 var cimp-f:File
 var cimp-tab                    # each cimport's (CImport)
 var cimp-n
-var ains-tab:Text                    # the prefixes an import's alias put in its
+var ains-tab:Text               # the prefixes an import's alias put in its
 var ains-n                      # text (Text)        # the top-level form is compile-time code's op
 var mb-live                     # a macro's body being read: its depth + 1         # the error is a quotation's (the parse goes on)      # the file read ahead for its strings
 table ct-cstack 0x4000000       # the compile-time words running (entries)

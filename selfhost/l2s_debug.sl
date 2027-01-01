@@ -112,7 +112,7 @@ var pf-saved:PfState
 var pf-cfi-out                  # the CFI's bytes are written (else only counted)
 var pf-cfi-size                 # the bytes of the FDE's instructions so far
 var pf-cfi-pend                 # the bytes on the db line being written
-var pf-rows:PfRow                     # the rows
+var pf-rows:PfRow               # the rows
 var pf-dwn OaBuf                # the crash handler's names of the words, by number: their
                                 # bytes as a db gives them (a buffer of Text)
 var pf-subs OaBuf               # the words' code (a buffer of PfSub)

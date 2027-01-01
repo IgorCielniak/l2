@@ -282,7 +282,7 @@ word b-event-emit-object
     end
 end
 
-var ev-sb:Subscription                       # the handler running: its subscription
+var ev-sb:Subscription          # the handler running: its subscription
 var ev-di                       # (0: none), dispatch index and event's
 var ev-cna                      # name
 var ev-cnn
@@ -1011,18 +1011,18 @@ word tr-ct-rows
 end
 
 var ct-reread                   # a word's body read again to run it
-var xa-tab:Expanding                      # the macro expansions under way
+var xa-tab:Expanding            # the macro expansions under way
 var xa-n
 var pp-empty                    # the root file has an import with no
                                 # target
-var rs-sb:Entry                       # the entry whose body rs-check reads
+var rs-sb:Entry                 # the entry whose body rs-check reads
 var pe-a                        # the end of the error's place (0: its
                                 # length's)
 var cb-only                     # a callback's signature only read
 var asm-nt AsmName              # an :asm definition's name token
 var parse-done                  # the input read (the program emitted)
 var pd-tok TokenPlace           # its last token: addr, length, line, file
-var rg-tab:Registered                      # definitions registered while others
+var rg-tab:Registered           # definitions registered while others
 var rg-n                        # were read: (entry, the other)
 var ev-cx                       # the words compile-time code ran when
                                 # the event handler running began

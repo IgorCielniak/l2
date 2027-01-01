@@ -159,7 +159,8 @@ end
 # All that a server of the other kind says.
 [* | n:int] -> [* | told:str]
 word all_of
-    raw "" 200 ws_connect let c:WsClient err in
+    # (3 is the one that says nothing, for 400 ms: the next waits for its turn)
+    let n in n raw "" n 3 == if 200 else 5000 end ws_connect end let c:WsClient err in
         err if err wsc_error ret end
         64 strbuf_new let sb in
             begin

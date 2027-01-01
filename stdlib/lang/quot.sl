@@ -9,8 +9,7 @@
 #
 #   [* | n:int] -> [* | q:Quot]
 #   word adder
-#       let n in q( n | n + ) end
-#   end
+#       let n in q( n | n + ) end end
 #   3 adder 4 over qcall puti cr qfree    # 7
 #
 # A quotation is a pointer to a block: the code's address, how many
